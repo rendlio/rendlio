@@ -21,6 +21,11 @@ internal static class TestSheets
     /// <param name="kind">Worksheet, chartsheet, dialog sheet or macro sheet.</param>
     /// <param name="name">The sheet name.</param>
     /// <param name="index">The 0-based position in workbook order — what <c>@localSheetId</c> addresses.</param>
+    /// <param name="format">
+    /// <c>sheetFormatPr</c>, or <see langword="null"/> for <see cref="SheetFormat.Unspecified"/>.
+    /// The one member any test here needs it for is <c>@zeroHeight</c>, which FS-03 §3.1 makes the
+    /// answer for every row the file does not state.
+    /// </param>
     /// <returns>The sheet.</returns>
     internal static Sheet Of(
         IReadOnlyList<Row>? rows = null,
@@ -28,14 +33,15 @@ internal static class TestSheets
         IReadOnlyList<ColumnSpan>? columns = null,
         SheetKind kind = SheetKind.Worksheet,
         string name = "Sheet1",
-        int index = 0) => new(
+        int index = 0,
+        SheetFormat? format = null) => new(
         index,
         SheetId: index + 1,
         name,
         kind,
         SheetVisibility.Visible,
         RightToLeft: false,
-        SheetFormat.Unspecified,
+        format ?? SheetFormat.Unspecified,
         columns ?? [],
         rows ?? [],
         merges ?? [],
@@ -79,6 +85,66 @@ internal static class TestSheets
         CustomFormat: true,
         OutlineLevel: 0,
         cells);
+
+    /// <summary>A row carrying <c>@hidden="1"</c> — FS-03 §3.1's first hidden bullet.</summary>
+    /// <param name="index1">The row number, 1-based.</param>
+    /// <param name="cells">Its cells, ascending by column.</param>
+    /// <returns>The row.</returns>
+    internal static Row HiddenRow(int index1, params Cell[] cells) => new(
+        index1,
+        HeightPt: null,
+        Hidden: true,
+        CustomHeight: false,
+        StyleXf: 0,
+        CustomFormat: false,
+        OutlineLevel: 0,
+        cells);
+
+    /// <summary>
+    /// A row stating <c>@ht</c> and <c>@customHeight</c> and no <c>@hidden</c> — which §3.1 does
+    /// <b>not</b> make hidden even at zero, because it gives rows no counterpart to §2.4 step 2's
+    /// <c>width="0"</c> rule (FS-03 OPEN-58).
+    /// </summary>
+    /// <param name="index1">The row number, 1-based.</param>
+    /// <param name="heightPt">The stated <c>@ht</c>, in points.</param>
+    /// <param name="cells">Its cells, ascending by column.</param>
+    /// <returns>The row.</returns>
+    internal static Row RowOfHeight(int index1, double heightPt, params Cell[] cells) => new(
+        index1,
+        heightPt,
+        Hidden: false,
+        CustomHeight: true,
+        StyleXf: 0,
+        CustomFormat: false,
+        OutlineLevel: 0,
+        cells);
+
+    /// <summary>A <c>cols/col</c> span carrying <c>@hidden="1"</c> — §2.4 step 2's first test.</summary>
+    /// <param name="min">First column, 1-based.</param>
+    /// <param name="max">Last column, 1-based and inclusive.</param>
+    /// <returns>The span.</returns>
+    internal static ColumnSpan HiddenColumns(int min, int max) => new(
+        min,
+        max,
+        WidthChars: null,
+        Hidden: true,
+        CustomWidth: false,
+        StyleXf: null,
+        OutlineLevel: 0);
+
+    /// <summary>A <c>cols/col</c> span stating a width — §2.4 step 2's second test at zero.</summary>
+    /// <param name="min">First column, 1-based.</param>
+    /// <param name="max">Last column, 1-based and inclusive.</param>
+    /// <param name="widthChars">The stated <c>@width</c>, in MDW characters.</param>
+    /// <returns>The span.</returns>
+    internal static ColumnSpan ColumnsOfWidth(int min, int max, double widthChars) => new(
+        min,
+        max,
+        widthChars,
+        Hidden: false,
+        CustomWidth: true,
+        StyleXf: null,
+        OutlineLevel: 0);
 
     /// <summary>A cell that exists and carries no value — <c>&lt;c r="A2" s="1"/&gt;</c>.</summary>
     /// <param name="a1">Where it is.</param>

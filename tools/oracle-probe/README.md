@@ -58,6 +58,15 @@ attempt, and §8.4 is the three things it settled without a rig. Record:
 [`docs/internal/oracle-probes/FS-02-S18-battery.md`](../../docs/internal/oracle-probes/FS-02-S18-battery.md).
 Those three are the records here that measure nothing, and their §2s are worth reading before
 anything is queued behind the rig again.
+FS-03 **§4.2's zero-extent rule** (what desktop Excel prints for a sheet whose automatic print range holds
+cells but no visible row — measured 2026-12-09, **nothing**, and the engine corrected to match) — record:
+[`docs/internal/oracle-probes/FS-03-hidden-row-pagination.md`](../../docs/internal/oracle-probes/FS-03-hidden-row-pagination.md).
+Not an `OPEN-n` either: it measured a **defect**, published as a `C-RENDER-FAIL` against the engine by the first
+fidelity score for a document the engine had produced and Excel had not. Two of its ten arms are the **real**
+public-mirror bytes rather than authored lookalikes — `-Verb corpus` copies them from an Apache POI checkout
+after checking each SHA-256 against `docs/internal/corpus-intake/poi-batch-1.json` — which is the pattern to
+borrow whenever a probe is re-taking a reading a scored run already published. It left **OPEN-58** behind for the
+three spellings of a zero-extent axis it did not export.
 FS-01 **OPEN-4** and **OPEN-10** (the built-in `numFmtId` space, and negative serials in both date
 systems, measured 2026-10-27) — record:
 [`docs/internal/oracle-probes/FS-01-open-4-10.md`](../../docs/internal/oracle-probes/FS-01-open-4-10.md).

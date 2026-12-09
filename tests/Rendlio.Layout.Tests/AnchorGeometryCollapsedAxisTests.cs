@@ -271,12 +271,27 @@ public sealed class AnchorGeometryCollapsedAxisTests
 
     /// <summary>
     /// The same sheet through §4.2(e): a frame that covers no cell extends nothing, so the printed
-    /// extent is the one the sheet has with no frame on it at all.
+    /// extent is the one the sheet has with no frame on it at all — which for this sheet is no
+    /// extent at all, because §4.2 does not print a rectangle with no column left in it.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// The control arm is what makes this a claim about the clause rather than about the sheet —
     /// <c>Drawings = []</c> is exactly the state every workbook was in before this branch opened a
     /// drawing part, and <see cref="NoDrawingFacets"/> is its fixed point.
+    /// </para>
+    /// <para>
+    /// <b>This asserted one rectangle, <c>A1:A1</c>, until RE-1455.</b> §4.2's own paragraph on
+    /// OPEN-52 already read the rig's arm (i) as "not merely a narrower extent but a sheet with no
+    /// printable content, which is this section's own <c>W3021</c>" — and the trimming did not
+    /// implement it, so this sheet paginated to one page of nothing. It does not any more, and the
+    /// equality above is the part of this test that was ever about §4.2(e).
+    /// </para>
+    /// <para>
+    /// Empty equals empty is a weak claim on its own, so the second half un-hides the columns and
+    /// leaves everything else alone: the same frame over the same cell on an axis that HAS extent
+    /// does reach past <c>A1</c>. Without it this test would pass with §4.2(e) deleted.
+    /// </para>
     /// </remarks>
     [Fact]
     public void The_printed_extent_of_a_grid_with_no_width_is_the_one_it_has_with_no_frame()
@@ -287,7 +302,11 @@ public sealed class AnchorGeometryCollapsedAxisTests
         SheetPrintRegions control = Paginate(sheet with { Drawings = [] }, LayoutReport.Builder()).Regions;
 
         anchored.Areas.ShouldBe(control.Areas);
-        anchored.Areas.ShouldHaveSingleItem().ShouldBe(TestSheets.Range("A1", "A1"));
+        anchored.Areas.ShouldBeEmpty("§4.2 prints no rectangle whose every column is hidden");
+
+        // The same frame on the same cell, with the one span that hid every column removed.
+        SheetPrintRegions withWidth = Paginate(sheet with { Columns = [] }, LayoutReport.Builder()).Regions;
+        withWidth.Areas.ShouldHaveSingleItem().ShouldNotBe(TestSheets.Range("A1", "A1"));
     }
 
     /// <summary>Every column hidden by one span, which is the one element Excel writes for it.</summary>

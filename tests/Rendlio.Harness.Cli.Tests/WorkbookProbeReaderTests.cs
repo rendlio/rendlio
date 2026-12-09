@@ -1190,8 +1190,8 @@ public sealed class WorkbookProbeReaderTests
         // quintupling rather than assuming it. That is why the three cardinals are asserted
         // separately rather than as one tuple: which of them moved says what kind of change
         // happened.
-        census.Workbooks.ShouldBe(259, RefreshTheProse);
-        census.Packages.ShouldBe(251, RefreshTheProse);
+        census.Workbooks.ShouldBe(260, RefreshTheProse);
+        census.Packages.ShouldBe(252, RefreshTheProse);
         census.ExcelSaves.Count.ShouldBe(40, RefreshTheProse);
 
         // `x15` is what every one of them requires, and it is outside the §2.3 set — so the Choice

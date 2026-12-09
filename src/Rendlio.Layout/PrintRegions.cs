@@ -427,9 +427,16 @@ internal static class PrintRegions
         // say nothing about — which is exactly the sheet §4.2(e) exists for.
         Extend(ref bounds, drawings.AnchorBounds(sheet));
 
-        if (bounds is not { } used)
+        // "No significant cells → the sheet emits zero pages, sheets[].printed=false, W3021" — and
+        // the same for a rectangle that survives the trimming with no row or no column left that
+        // has any extent. The second arm is measured, not reasoned: at the FS-13 §2 rig on
+        // 2026-12-09 a sheet whose four cells all sit in hidden rows exported to a PDF with no page
+        // at all, and so did the same sheet with its four columns hidden instead
+        // (docs/internal/oracle-probes/FS-03-hidden-row-pagination.md). It is §4.2's rule and not
+        // pagination's: the same four hidden rows under an explicit §4.1 print area printed one
+        // (blank) page in the same batch, which is that section's "not trimmed" and is left alone.
+        if (bounds is not { } used || !HasExtent(sheet, used))
         {
-            // "No significant cells → the sheet emits zero pages, sheets[].printed=false, W3021."
             Warn(
                 report,
                 LayoutWarnings.SheetHasNoPrintableContent,
@@ -452,6 +459,90 @@ internal static class PrintRegions
             ReportLocation.ForCell(sheet.Name, Describe(used)));
 
         return new SheetPrintRegions([used], PrintRegionSource.UsedRange);
+    }
+
+    /// <summary>
+    /// §4.2's closing rule: whether the trimmed rectangle has any row and any column left that has
+    /// extent.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Why the trimming needs it at all.</b> None of §4.2's five significance clauses asks
+    /// whether the cell's row or column is displayed — they ask what it holds, how it is styled,
+    /// what covers it and what is anchored over it — so a sheet whose every content row is hidden
+    /// yields a rectangle exactly as one whose rows are visible does. §3.1 then gives each of those
+    /// rows 0 pt and the sheet prints one page of nothing, where Excel prints no page.
+    /// </para>
+    /// <para>
+    /// <b>The rows and columns are not removed from the rectangle, only counted.</b> A hidden row
+    /// inside the range is already 0 pt and moves no ink, and the rig says the range keeps it:
+    /// `hidden-above-visible` — one cell in a hidden row 1, one in a visible row 5, rows 2–4
+    /// visible and empty — printed its 5 three row-heights below the top of the body on <em>both</em>
+    /// sides, which is the rectangle A1:A5 and not the A5:A5 a rule that dropped a hidden cell from
+    /// the significance clauses would have produced. So the only thing the visibility of a row
+    /// decides is whether the rectangle has anything left at all.
+    /// </para>
+    /// <para>
+    /// <b>A stated <c>ht="0"</c> row and a column whose width merely converts to zero are outside
+    /// this test</b>, because they are outside §3.1's and §2.4's own hidden rules — the probe
+    /// measured the <c>@hidden</c> spellings and nothing else, and <b>OPEN-58</b> owns the rest.
+    /// Being narrow is the safe direction here: this rule can only ever suppress a page, so a
+    /// spelling it does not recognise keeps today's behaviour rather than losing a page Excel
+    /// prints.
+    /// </para>
+    /// </remarks>
+    /// <param name="sheet">The sheet the rectangle was trimmed from.</param>
+    /// <param name="used">§4.2's trimmed rectangle.</param>
+    /// <returns><see langword="false"/> when every row of it, or every column of it, is hidden.</returns>
+    private static bool HasExtent(Sheet sheet, CellRange used) =>
+        HasVisibleRow(sheet, used) && HasVisibleColumn(sheet, used);
+
+    /// <summary>Whether any row of the rectangle has height under §3.1.</summary>
+    /// <remarks>
+    /// The stated rows inside the rectangle are walked and nothing else: a row the file does not
+    /// state is hidden exactly when <c>sheetFormatPr/@zeroHeight</c> is set, so one comparison of
+    /// counts settles every unstated row at once. That matters — §4.2's rectangle is bounded by the
+    /// grid and not by the model, so a sheet holding two cells a million rows apart would otherwise
+    /// walk a million indices to answer a question its two <c>row</c> elements already decide.
+    /// </remarks>
+    private static bool HasVisibleRow(Sheet sheet, CellRange used)
+    {
+        long stated = 0;
+        for (int cursor = FirstAtOrAfter(sheet.Rows, used.From.Row1, static row => row.Index1);
+            cursor < sheet.Rows.Count && sheet.Rows[cursor].Index1 <= used.To.Row1;
+            cursor++)
+        {
+            stated++;
+            if (!SheetGridBuilder.RowIsHidden(sheet.Rows[cursor], sheet.Format.ZeroHeight))
+            {
+                return true;
+            }
+        }
+
+        // Every row the file states inside the rectangle is hidden. What is left is the rows it
+        // states nothing about, which §3.1's zeroHeight bullet answers for all of them at once.
+        long rows = (long)used.To.Row1 - used.From.Row1 + 1;
+        return stated < rows && !sheet.Format.ZeroHeight;
+    }
+
+    /// <summary>Whether any column of the rectangle has width under §2.4 step 2.</summary>
+    /// <remarks>
+    /// Through <see cref="SheetGridBuilder.WinningSpans"/> rather than by asking whether some span
+    /// covering the column hides it: §2.4 step 1's tie-break is document order, so a later visible
+    /// <c>col</c> overrides an earlier hidden one and "any covering span" would answer a different
+    /// question. A column no span covers takes §2.3's default width and has extent.
+    /// </remarks>
+    private static bool HasVisibleColumn(Sheet sheet, CellRange used)
+    {
+        foreach (ColumnSpan? span in SheetGridBuilder.WinningSpans(sheet.Columns, used))
+        {
+            if (!SheetGridBuilder.ColumnIsHidden(span))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

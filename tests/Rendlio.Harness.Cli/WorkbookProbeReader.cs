@@ -762,7 +762,7 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
     /// short, which the same sentence covers.</para>
     /// <para><strong>Measured 2026-11-22, re-counted 2026-12-04, and the measurement is why this
     /// row is not closed.</strong>
-    /// Of 259 workbooks under <c>spec/fixtures/</c>, 251 open as packages and
+    /// Of 260 workbooks under <c>spec/fixtures/</c>, 252 open as packages and
     /// <strong>forty</strong> are desktop-Excel saves (<c>fileVersion/@appName="xl"</c>). The
     /// first two totals move whenever a fixture is added — they last did on 2026-12-04, when
     /// RE-1185 landed seven Excel-authored formatting-profile certification fixtures under
