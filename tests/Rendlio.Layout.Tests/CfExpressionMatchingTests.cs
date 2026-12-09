@@ -297,6 +297,199 @@ public sealed class CfExpressionMatchingTests
             .ShouldBe([A1.Parse("A1"), A1.Parse("A2")]);
     }
 
+    [Fact]
+    public void An_engine_fault_posts_FS_04s_refusal_at_the_moment_it_happens()
+    {
+        // What this closes. FS-11 §2.7 (g) case 2 made the fault "a fact about the rule" and the
+        // walk skipped the rule on it — correctly — but nothing was ever recorded. W2502 is a
+        // PREFLIGHT warning, raised when `Prepare` refuses; a rule whose preflight passed and whose
+        // evaluation faulted raised nothing at all, and `F-CF-expression` had already been recorded
+        // `rendered` when the sheet's rules were collected. Every surface a consumer reads first —
+        // the feature rows, the warning list, the exit code — then said the rule rendered, and the
+        // only trace was FS-11 §2.7 (h)'s `refused` counter.
+        const string cause = "defined name 'today' could not be evaluated";
+
+        ReportBuilder report = new(CfWarnings.Messages);
+        CfFakeExpressionEvaluator fake = new CfFakeExpressionEvaluator()
+            .Defaulting(new CellValue.Boolean(true))
+            .FaultingAt(Condition, A1.Parse("A2"), cause);
+
+        CfEvaluator evaluator = Evaluated(fake, report);
+
+        // Non-vacuity, and the control this finding needs most: at collection the record is exactly
+        // the `rendered` occurrence the preflight earned and no refusal at all. Without it every
+        // assertion below could be satisfied by an entry the collection had already posted.
+        CompatibilityReport collected = report.Build(Envelope());
+        collected.Warnings.ShouldNotContain(static warning =>
+            string.Equals(warning.Code, CfWarnings.ExpressionNeedsRecalc, StringComparison.Ordinal));
+        collected.Features.ShouldContain(static entry =>
+            string.Equals(entry.Id, Features.F_CF_Expression, StringComparison.Ordinal)
+            && entry.Status == FeatureStatus.Rendered);
+        collected.Features.ShouldNotContain(static entry => entry.Status == FeatureStatus.Unsupported);
+
+        evaluator.Evaluate(A1.Parse("A1")).Matched.Count.ShouldBe(1);
+        evaluator.Evaluate(A1.Parse("A2")).Matched.ShouldBeEmpty();
+
+        CompatibilityReport faulted = report.Build(Envelope());
+
+        // FS-04 §5.11's refusal, reached at the fault. `{reason}` carries the cause the adapter
+        // constructed from the fault detail ((g) case 2), and it is "stated alone, because naming a
+        // construct would suggest the others were fine" — which is what §5.11 says of a cause that
+        // belongs to the rule as a whole, and what (g) case 2 makes a fault.
+        faulted.Warnings
+            .Where(static warning =>
+                string.Equals(warning.Code, CfWarnings.ExpressionNeedsRecalc, StringComparison.Ordinal))
+            .Select(static warning => warning.Message)
+            .ShouldBe(["CF expression not evaluated (" + cause + "); rule not applied"]);
+
+        // And the feature row a consumer reads. The `rendered` occurrence the collection earned
+        // stays — FS-09 §6 deduplicates on `(featureId, status)`, so the two are separate entries
+        // and the report states both facts rather than rewriting the first.
+        FeatureEntry refused = faulted.Features
+            .Where(static entry =>
+                string.Equals(entry.Id, Features.F_CF_Expression, StringComparison.Ordinal)
+                && entry.Status == FeatureStatus.Unsupported)
+            .ShouldHaveSingleItem();
+        refused.Count.ShouldBe(1);
+        refused.Detail.ShouldBe(CfRuleCollection.ExpressionFaultDetail);
+
+        // The exit code moves with it, which is the surface the finding named last: FS-09 §4's
+        // ladder reads `unsupported` occurrences, so a run that painted nothing no longer reports
+        // the verdict of a run that painted everything.
+        faulted.Result.ExitCode.ShouldBeGreaterThan(collected.Result.ExitCode);
+    }
+
+    [Fact]
+    public void A_fault_at_the_last_cell_of_a_rule_is_still_on_the_record()
+    {
+        // The moment that forces the report to be written at the fault rather than at the skip.
+        // `CfEvaluator` reads `CfPreparedRule.Faulted` at the NEXT cell the rule is a candidate for,
+        // so a rule that faults at the last of its cells is never skipped — there is no next cell.
+        // A refusal posted from the walk's guard would miss this rule entirely, and it is not an
+        // exotic shape: it is every rule whose fault lands on its final cell.
+        ReportBuilder report = new(CfWarnings.Messages);
+        CfFakeExpressionEvaluator fake = new CfFakeExpressionEvaluator()
+            .Defaulting(new CellValue.Boolean(true))
+            .FaultingAt(Condition, A1.Parse("A3"));
+
+        CfEvaluator evaluator = Evaluated(fake, report);
+
+        // The whole range, in order, ending on the cell that faults. Non-vacuity: the first two
+        // really did paint, so this is a rule that rendered right up to the fault.
+        evaluator.Evaluate(A1.Parse("A1")).Matched.Count.ShouldBe(1);
+        evaluator.Evaluate(A1.Parse("A2")).Matched.Count.ShouldBe(1);
+        evaluator.Evaluate(A1.Parse("A3")).Matched.ShouldBeEmpty();
+
+        CompatibilityReport built = report.Build(Envelope());
+
+        built.Warnings
+            .Select(static warning => warning.Code)
+            .ShouldContain(CfWarnings.ExpressionNeedsRecalc);
+        built.Features.ShouldContain(static entry =>
+            string.Equals(entry.Id, Features.F_CF_Expression, StringComparison.Ordinal)
+            && entry.Status == FeatureStatus.Unsupported);
+    }
+
+    [Fact]
+    public void A_faulted_computed_operand_is_filed_against_the_id_its_own_construct_earns()
+    {
+        // §5.1's computed operands are registered against `F-CF-cellis-expr` and not
+        // `F-CF-expression`, and the two are reached by one seam. Dispatching on the rule's @type
+        // would be a different question from which construct carried the refused formula, so the
+        // construct travels with the expression; this is the assertion that tells the two apart.
+        const string operand = "SOMETHING(B1)";
+        const string cause = "function SOMETHING is outside the formatting profile";
+
+        ReportBuilder report = new(CfWarnings.Messages);
+        CfFakeExpressionEvaluator fake = new CfFakeExpressionEvaluator()
+            .Defaulting(new CellValue.Number(5))
+            .FaultingAt(operand, A1.Parse("A2"), cause);
+
+        CfEvaluator evaluator = Over(
+            Rule(CfRuleType.CellIs) with
+            {
+                Operator = CfOperator.Equal,
+                Operands = [new CfOperand(CfOperandKind.Expression, null, operand, null, null, false, false)],
+            },
+            fake,
+            report);
+
+        // Non-vacuity: the operand really was computed and really did match before the fault — the
+        // sheet holds 5 in every cell and the engine answers 5.
+        evaluator.Evaluate(A1.Parse("A1")).Matched.Count.ShouldBe(1);
+        evaluator.Evaluate(A1.Parse("A2")).Matched.ShouldBeEmpty();
+
+        CompatibilityReport built = report.Build(Envelope());
+
+        built.Features.ShouldContain(static entry =>
+            string.Equals(entry.Id, Features.F_CF_CellisExpr, StringComparison.Ordinal)
+            && entry.Status == FeatureStatus.Unsupported);
+
+        // And not against the other id. `F-CF-expression` is the `expression` rule's, and this
+        // workbook states no `expression` rule at all.
+        built.Features.ShouldNotContain(static entry =>
+            string.Equals(entry.Id, Features.F_CF_Expression, StringComparison.Ordinal));
+
+        built.Warnings
+            .Where(static warning =>
+                string.Equals(warning.Code, CfWarnings.ExpressionNeedsRecalc, StringComparison.Ordinal))
+            .Select(static warning => warning.Message)
+            .ShouldBe(["CF expression not evaluated (" + cause + "); rule not applied"]);
+    }
+
+    [Fact]
+    public void The_refusal_is_posted_once_per_rule_however_many_of_its_cells_the_walk_reaches()
+    {
+        // §5.11 puts W2502 "once per rule", and a rule covering ten thousand cells owes the report
+        // one entry. The walk visits every cell of the range after the fault and the record does
+        // not grow: `CfEvaluator`'s skip is what keeps the engine from being re-asked, and
+        // `CfPreparedRule.Fault`'s latch is what keeps the cadence a property of the RULE rather
+        // than of that skip — asserted directly below, because today's two callers cannot drive a
+        // second fault into it (`CfCellIs.Matches` stops at the first operand it cannot resolve,
+        // and the walk skips the rule at the next cell), so a scenario test could not tell a
+        // latched member from an unlatched one.
+        ReportBuilder report = new(CfWarnings.Messages);
+        CfFakeExpressionEvaluator fake = new CfFakeExpressionEvaluator()
+            .Defaulting(new CellValue.Boolean(true))
+            .FaultingAt(Condition, A1.Parse("A1"));
+
+        CfEvaluator evaluator = Evaluated(fake, report);
+
+        foreach (string cell in new[] { "A1", "A2", "A3" })
+        {
+            evaluator.Evaluate(A1.Parse(cell)).Matched.ShouldBeEmpty();
+        }
+
+        CompatibilityReport built = report.Build(Envelope());
+
+        built.Warnings
+            .Count(static warning =>
+                string.Equals(warning.Code, CfWarnings.ExpressionNeedsRecalc, StringComparison.Ordinal))
+            .ShouldBe(1);
+        built.Features
+            .Where(static entry =>
+                string.Equals(entry.Id, Features.F_CF_Expression, StringComparison.Ordinal)
+                && entry.Status == FeatureStatus.Unsupported)
+            .ShouldHaveSingleItem()
+            .Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public void The_fault_latch_answers_true_once_and_false_after()
+    {
+        // The member contract the cadence above rests on, at the unit, since no caller can reach it
+        // twice today. Without the latch the once-per-rule cadence would be a property of
+        // `CfEvaluator`'s skip and `CfCellIs.Matches`'s short-circuit, and §5.1 states it as a
+        // property of the rule: "A rule stating two unevaluable operands is one refusal with one
+        // cause to quote, not two."
+        CfPreparedRule rule = new();
+
+        rule.Fault().ShouldBeTrue();
+        rule.Faulted.ShouldBeTrue();
+        rule.Fault().ShouldBeFalse();
+        rule.Fault().ShouldBeFalse();
+    }
+
     /// <summary>One stated engine answer, by the class it is.</summary>
     private static CfFakeExpressionEvaluator Answer(string answer) =>
         new CfFakeExpressionEvaluator().Defaulting(answer switch

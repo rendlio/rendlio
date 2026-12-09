@@ -81,6 +81,28 @@ internal static class CfRuleCollection
         + "rule is not applied";
 
     /// <summary>
+    /// FS-09 §3 detail for a rule FS-11 §2.7 (g) case 2's engine fault refused <em>after</em>
+    /// collection — the refusal §5.11 states, reached at the fault rather than at the preflight.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>One wording, and it is not <see cref="ExpressionDetail"/>'s.</b> That sentence says
+    /// the preflight refused the expression, which is false of a rule whose preflight passed and
+    /// whose evaluation faulted — an <c>unsupported</c> entry whose detail describes a different
+    /// event is the outcome FS-00 §3's no-silent-approximation rule exists to prevent, one step
+    /// removed. The cause itself travels on W2502's <c>{reason}</c>, once per rule at that rule's own
+    /// location, exactly as it does for a preflight refusal.</para>
+    /// <para><b>Shared by both constructs that can fault after collection</b> — §5.11's condition
+    /// and §5.1's computed operands — because it is a statement about the <em>rule</em>, which is
+    /// what (g) case 2 makes a fault. The feature id the occurrence is filed under is what says
+    /// which construct carried the formula, and <see cref="CfExpressionValues"/> carries it.</para>
+    /// </remarks>
+    internal const string ExpressionFaultDetail =
+        "the rule was not applied: the external engine faulted while it was being evaluated (FS-04 "
+        + "§5.11, refusal after collection), which FS-11 §2.7 (g) case 2 makes a fact about the rule "
+        + "— none of its cells are painted, the ones an earlier ask had already answered for "
+        + "included — and W2502 names the cause at the rule's own location";
+
+    /// <summary>
     /// FS-09 §3 detail for an <c>expression</c> rule that ran and whose condition answered with a
     /// class §5.11 has no reading for — a Text or an Empty (FS-04 <b>Open 43</b>).
     /// </summary>
@@ -736,6 +758,55 @@ internal static class CfRuleCollection
     }
 
     /// <summary>
+    /// FS-04 §5.11's <b>refusal after collection</b> — the one FS-11 §2.7 (g) case 2's engine fault
+    /// produces, for a rule whose preflight had already passed and whose <c>rendered</c> occurrence
+    /// this file had already posted.
+    /// </summary>
+    /// <param name="report">The run accumulator.</param>
+    /// <param name="location">The rule's own location, which every entry about it carries.</param>
+    /// <param name="construct">Which of §5.11's and §5.1's constructs carried the refused formula.</param>
+    /// <param name="refusal">The fault, as the evaluator's adapter constructed it.</param>
+    /// <remarks>
+    /// <para><b>Here and not at the fault site, which is <see cref="CfExpressionValues.At"/>.</b>
+    /// This file and <c>CfTwinMerge</c> are the whole of this front's <c>unsupported</c> sites —
+    /// `docs/rfc/0003-cf-cap-status-fs04-vs-fs09.md` §2.6 rests its second ground on that being true
+    /// and `Rfc0003PointerTests` counts it off the tree — so a refusal posted from a third file
+    /// would falsify a filed ruling's argument without touching it. Keeping the two entries beside
+    /// the preflight's is also what makes the pair legible: §5.11's two moments differ in when they
+    /// fire and in nothing else they report.</para>
+    /// <para><b>The same status and the same code as the preflight, at a later moment.</b> The
+    /// <c>rendered</c> occurrence already posted is not withdrawn: FS-09 §6 deduplicates on
+    /// <c>(featureId, status)</c>, so the report carries both, and both are true — the rule was
+    /// collected and run, then refused. FS-09 §4's ladder reads the <c>unsupported</c> one, which is
+    /// the surface FS-11 §2.7 (g)'s closing paragraph already requires to move.</para>
+    /// <para><b>The cause is stated alone and names no construct.</b> §5.11: "A cause that belongs
+    /// to the rule as a whole … is stated alone, because naming a construct would suggest the others
+    /// were fine" — and (g) case 2 makes a fault exactly that, "a fact about the rule rather than
+    /// about the cells it was asked about". <see cref="Reason"/> reads the same split off the
+    /// refusal, so the wording is the preflight's and not a second one.</para>
+    /// <para><b>Two arms and not a feature id in a field</b> — see
+    /// <see cref="CfExpressionConstruct"/> for why the constant is written out at each. The detail
+    /// is one sentence for both, because it is a statement about the rule; which construct carried
+    /// the formula is what the feature id says.</para>
+    /// </remarks>
+    internal static void ReportExpressionFault(
+        ReportBuilder report,
+        ReportLocation location,
+        CfExpressionConstruct construct,
+        CfExpressionRefusal refusal)
+    {
+        CfWarnings.Warn(report, CfWarnings.ExpressionNeedsRecalc, [Reason(refusal, construct: null)], location);
+
+        if (construct == CfExpressionConstruct.Condition)
+        {
+            report.Add(Features.F_CF_Expression, FeatureStatus.Unsupported, location, ExpressionFaultDetail);
+            return;
+        }
+
+        report.Add(Features.F_CF_CellisExpr, FeatureStatus.Unsupported, location, ExpressionFaultDetail);
+    }
+
+    /// <summary>
     /// FS-04 §5.10's two whole-rule decisions: an <c>@iconSet</c> outside its table (W2508) and a
     /// cfvo count its set does not take (Open 32). Either way the rule is not applied; otherwise it
     /// renders.
@@ -1108,7 +1179,14 @@ internal static class CfRuleCollection
             return true;
         }
 
-        compiled.Prepared.SetCondition(new CfExpressionValues(evaluator, prepared, compiled.Prepared));
+        compiled.Prepared.SetCondition(
+            new CfExpressionValues(
+                evaluator,
+                prepared,
+                compiled.Prepared,
+                report,
+                location,
+                CfExpressionConstruct.Condition));
         report.Add(Features.F_CF_Expression, FeatureStatus.Rendered, location);
         return false;
     }
@@ -1312,7 +1390,13 @@ internal static class CfRuleCollection
             compiled.Prepared.SetOperand(
                 at,
                 rule.Operands.Count,
-                new CfExpressionValues(evaluator, prepared, compiled.Prepared));
+                new CfExpressionValues(
+                    evaluator,
+                    prepared,
+                    compiled.Prepared,
+                    report,
+                    location,
+                    CfExpressionConstruct.CellIsOperand));
         }
 
         // §5.1: "one `rendered` occurrence per rule with a computed operand that did [run]". A rule

@@ -352,7 +352,10 @@ public sealed class RecalcCfExpressionEvaluator : ICfExpressionEvaluator, IDispo
     /// governor, which <see cref="FormattingEvaluation"/> checkpoints for every ask; a token threaded
     /// through FS-04's matchers would be the same stop asked for twice.</para>
     /// </remarks>
-    public CellValue? EvaluateAt(CfPreparedExpression expression, CellRef cell, out bool ruleRefused)
+    public CellValue? EvaluateAt(
+        CfPreparedExpression expression,
+        CellRef cell,
+        out CfExpressionRefusal? ruleRefusal)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(expression);
@@ -367,7 +370,16 @@ public sealed class RecalcCfExpressionEvaluator : ICfExpressionEvaluator, IDispo
 
         ExpressionAnswer answer = _evaluation.EvaluateAt(mine.Recalc, cell, CancellationToken.None);
 
-        ruleRefused = answer.Refusal is not null;
+        // FS-11 §2.7 (g) case 2: "the adapter constructs the refusal with the fault detail as the
+        // cause". Mapped exactly as Prepare maps a preflight refusal — the same two properties of
+        // the same record — because FS-04 §5.11 spends both on W2502's {reason}, and a rule refused
+        // for an engine fault is owed the naming a rule refused at preflight gets. The record
+        // answers BelongsToTheWholeRule for an EngineFault, which is what (g) case 2 makes one: "a
+        // fact about the rule rather than about the cells it was asked about".
+        ruleRefusal = answer.Refusal is { } cause
+            ? new CfExpressionRefusal(cause.Reason, cause.BelongsToTheWholeRule)
+            : null;
+
         return answer.Value;
     }
 

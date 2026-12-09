@@ -241,11 +241,18 @@ public interface ICfExpressionEvaluator
     /// </summary>
     /// <param name="expression">A <see cref="Prepare"/> result from <em>this</em> evaluator.</param>
     /// <param name="cell">The evaluated cell C, re-anchored from the origin by §5.1's Δ rule.</param>
-    /// <param name="ruleRefused">
-    /// Whether FS-11 §2.7 (g) case 2's engine fault has just refused the whole <em>rule</em>. When it
-    /// is <see langword="true"/> the caller must paint none of that rule's cells — the ones an earlier
-    /// ask already answered for included — because (g) case 2 makes a rule's evaluations a unit
-    /// against a fault. A cell simply not answered for leaves it <see langword="false"/>.
+    /// <param name="ruleRefusal">
+    /// FS-11 §2.7 (g) case 2's engine fault, or <see langword="null"/>. Non-null exactly when the
+    /// fault has just refused the whole <em>rule</em>, and the caller must then paint none of that
+    /// rule's cells — the ones an earlier ask already answered for included — because (g) case 2
+    /// makes a rule's evaluations a unit against a fault. A cell simply not answered for leaves it
+    /// <see langword="null"/>.
+    /// <para><b>A refusal and not a flag, because the cause has to reach the report.</b> (g) case 2
+    /// has "the adapter construct the refusal with the fault detail as the cause", and FS-04 §5.11
+    /// spends that cause on W2502's <c>{reason}</c> at the rule's own location — a hole a boolean
+    /// could only fill with a sentence naming the shape instead of what happened. Its
+    /// <see cref="CfExpressionRefusal.BelongsToTheWholeRule"/> is set, because that is what (g) case
+    /// 2 makes a fault.</para>
     /// </param>
     /// <returns>
     /// The value, or <see langword="null"/> where the engine could not answer. FS-04 §5.11 makes a
@@ -265,7 +272,7 @@ public interface ICfExpressionEvaluator
     /// <para><b>It moves no disposition, with one exception, and a rule only ever asked about here is
     /// counted in <c>prepared</c> and in none of the four.</b> That is the documented fallback for
     /// FS-11 <b>OPEN-17</b>, which carries the reading the FS does not state. The exception is
-    /// <paramref name="ruleRefused"/>: a fault posts <c>refused</c>, because (g) case 2 makes it a
+    /// <paramref name="ruleRefusal"/>: a fault posts <c>refused</c>, because (g) case 2 makes it a
     /// fact about the <em>rule</em> rather than about the cells it was asked about, and that is the
     /// one bucket a single cell can establish without a coverage list.</para>
     /// <para><b>It spends nothing through this seam.</b> FS-04 §8 charges this caller at the cell —
@@ -276,7 +283,7 @@ public interface ICfExpressionEvaluator
     public CellValue? EvaluateAt(
         CfPreparedExpression expression,
         CellRef cell,
-        out bool ruleRefused);
+        out CfExpressionRefusal? ruleRefusal);
 }
 
 /// <summary>
@@ -340,7 +347,10 @@ internal sealed class CfUnavailableExpressionEvaluator : ICfExpressionEvaluator
 
     /// <inheritdoc />
     /// <remarks>Unreachable for <see cref="Evaluate"/>'s reason, and it says the same thing.</remarks>
-    public CellValue? EvaluateAt(CfPreparedExpression expression, CellRef cell, out bool ruleRefused) =>
+    public CellValue? EvaluateAt(
+        CfPreparedExpression expression,
+        CellRef cell,
+        out CfExpressionRefusal? ruleRefusal) =>
         throw new ArgumentException(NothingToEvaluate, nameof(expression));
 
     /// <summary>This evaluator's handle. It carries no state: every formula on it is refused.</summary>

@@ -4,6 +4,32 @@ using Rendlio.Report;
 namespace Rendlio.Layout;
 
 /// <summary>
+/// Which construct of FS-04 a prepared expression came from — the one thing a refusal has to know
+/// about it that the formula text does not say.
+/// </summary>
+/// <remarks>
+/// <para><b>Two members and not three.</b> §4's <c>formula</c> cfvo is resolved once, at collection,
+/// through <see cref="CfExpressionValues.Once"/>, and a refusal there is reported by the collector
+/// that asked for it — so no cfvo ever reaches <see cref="CfExpressionValues.At"/> and none is
+/// spelled here. The two below are exactly the constructs FS-11 §2.7 (g) case 2's fault can reach
+/// after collection.</para>
+/// <para><b>An enum and not the feature id itself</b>, because RENDLIO003 (FS-00 §9) takes only a
+/// <c>Features.*</c> constant or a parameter already carrying <see cref="FeatureIdAttribute"/> at
+/// the call site — "a renamed registry entry must break its use sites at the next build, and only a
+/// constant reference does that". A field holding an id would satisfy neither, so the constants stay
+/// written out and this travels instead. Same argument, and the same shape, as
+/// <see cref="CfFeatures"/>.</para>
+/// </remarks>
+internal enum CfExpressionConstruct
+{
+    /// <summary>FS-04 §5.11's condition — an <c>expression</c> rule's own <c>formula[1]</c>.</summary>
+    Condition,
+
+    /// <summary>FS-04 §5.1's computed operand of a <c>cellIs</c> rule.</summary>
+    CellIsOperand,
+}
+
+/// <summary>
 /// One prepared expression's values over the cells of its rule — FS-11 §2.7 (b)'s pass, which runs
 /// <em>ahead</em> of FS-04 §7's walk and answers it from what it computed.
 /// </summary>
@@ -42,6 +68,9 @@ internal sealed class CfExpressionValues
     private readonly ICfExpressionEvaluator _evaluator;
     private readonly CfPreparedExpression _prepared;
     private readonly CfPreparedRule _rule;
+    private readonly ReportBuilder _report;
+    private readonly ReportLocation _location;
+    private readonly CfExpressionConstruct _construct;
 
     // Null until something asks: the great majority of prepared expressions belong to a rule the
     // pass reaches with an empty cell list, and an empty dictionary per rule would cost §8's 65 536
@@ -55,14 +84,30 @@ internal sealed class CfExpressionValues
     /// The rule it belongs to — carried because FS-11 §2.7 (g) case 2 refuses the <em>rule</em> on an
     /// engine fault, so a fault this expression learns about has to reach the rule's other formulas.
     /// </param>
+    /// <param name="report">The run accumulator, for the refusal a fault posts — see <see cref="At"/>.</param>
+    /// <param name="location">The rule's own location, which every entry about it carries.</param>
+    /// <param name="construct">
+    /// Which of §5.11's and §5.1's two constructs this expression is, which is what decides the
+    /// registry id a fault's occurrence is filed under. Carried rather than derived from the rule's
+    /// <c>@type</c> because the two are not the same question: §5.1's computed operands are
+    /// registered against an id of their own, so a dispatch on the type would file a faulted
+    /// <c>cellIs</c> rule against the feature its <em>shape</em> earns rather than the one its
+    /// refused formula did.
+    /// </param>
     internal CfExpressionValues(
         ICfExpressionEvaluator evaluator,
         CfPreparedExpression prepared,
-        CfPreparedRule rule)
+        CfPreparedRule rule,
+        ReportBuilder report,
+        ReportLocation location,
+        CfExpressionConstruct construct)
     {
         _evaluator = evaluator;
         _prepared = prepared;
         _rule = rule;
+        _report = report;
+        _location = location;
+        _construct = construct;
     }
 
     /// <summary>The expression this answers for — FS-04 §5.11's origin and the file's text.</summary>
@@ -150,6 +195,16 @@ internal sealed class CfExpressionValues
     /// <see cref="CfPreparedRule.Faulted"/>, which <c>CfEvaluator</c>'s walk reads beside
     /// <see cref="CfCompiledRule.Refused"/> and skips the rule on — no match at any cell, the
     /// answered ones included, no facet claimed and nothing more charged to §8.</para>
+    /// <para><b>And the report is written here, at the fault.</b> FS-04 §5.11's refusal — one
+    /// <c>unsupported</c> occurrence against this construct's registry id and one W2502 carrying the
+    /// fault's own cause — reached at the one moment it can be, which is what FS-00 §3 R2 asks for
+    /// and what the rest of this module does at collection. There is no later moment: the walk reads
+    /// <see cref="CfPreparedRule.Faulted"/> only at the <em>next</em> cell this rule is a candidate
+    /// for, so a rule that faults at the last of them would be skipped with nothing on the record
+    /// but FS-11 §2.7 (h)'s <c>refused</c> counter, and every surface a consumer reads first — the
+    /// feature rows, the warning list, the exit code — would say the rule rendered. Once per rule,
+    /// because the latch is <see cref="CfPreparedRule.Fault"/>'s and (g) case 2's unit is the
+    /// rule.</para>
     /// <para>It is also how a fault <em>inside the pass</em> reaches the walk at all, since the pass
     /// cannot tell one from a spent budget through a short list: the first cell the walk asks about
     /// re-asks the engine, faults, and the rule is skipped from there. One extra ask and one extra
@@ -162,15 +217,26 @@ internal sealed class CfExpressionValues
             return held;
         }
 
-        CellValue? value = _evaluator.EvaluateAt(_prepared, cell, out bool ruleRefused);
+        CellValue? value = _evaluator.EvaluateAt(_prepared, cell, out CfExpressionRefusal? ruleRefusal);
 
-        if (ruleRefused)
+        if (ruleRefusal is not null)
         {
             // No memo entry for this cell, and none removed for the earlier ones: what ends the
             // rule is the flag, which CfEvaluator's walk reads beside CfCompiledRule.Refused before
             // it reaches this member again. Clearing the dictionary instead would leave the same
             // values reachable through a second ask.
-            _rule.Fault();
+            //
+            // And the report is written here, at the fault, because this is the moment the rule's
+            // disposition is decided (FS-00 §3 R2) and there is no later one: the walk observes
+            // CfPreparedRule.Faulted only at the NEXT cell this rule is a candidate for, so a rule
+            // that faults at the last of them would be skipped silently. Once per rule — the latch
+            // is CfPreparedRule.Fault's, so the cadence is a property of the rule and not of the
+            // walk's skip, which is what (g) case 2's unit and §5.11's cadence both ask for.
+            if (_rule.Fault())
+            {
+                ReportFault(ruleRefusal);
+            }
+
             return null;
         }
 
@@ -178,6 +244,33 @@ internal sealed class CfExpressionValues
         _values[cell] = value;
         return value;
     }
+
+    /// <summary>
+    /// FS-04 §5.11's refusal for a rule FS-11 §2.7 (g) case 2's fault ended, handed to
+    /// <see cref="CfRuleCollection.ReportExpressionFault"/>, which posts it.
+    /// </summary>
+    /// <param name="refusal">The fault, as the evaluator's adapter constructed it.</param>
+    /// <remarks>
+    /// <para><b>Called once per rule</b>, behind <see cref="CfPreparedRule.Fault"/>'s latch — §5.11
+    /// puts W2502 "once per rule" and a rule covering ten thousand cells owes the report one entry.
+    /// <b>Today's callers could not reach it twice anyway</b>, and the latch is still where the
+    /// cadence belongs: <c>CfEvaluator</c> skips a faulted rule at the next cell it is a candidate
+    /// for, and <see cref="CfCellIs"/> stops at the first operand of a rule it cannot resolve, so
+    /// one cell reaches the engine for one of a <c>between</c> rule's two operands and no more.
+    /// That makes the once-per-rule cadence a property of <em>those two guards</em> unless it is
+    /// latched here — and §5.1 states it as a property of the rule ("A rule stating two unevaluable
+    /// operands is one refusal with one cause to quote, not two"), which is what this holds even if
+    /// a later caller asks in a different order.</para>
+    /// <para><b>What it posts is written next to the preflight's refusals and not here</b>, in
+    /// <see cref="CfRuleCollection"/>: that file and <c>CfTwinMerge</c> are the whole of this front's
+    /// <c>unsupported</c> sites, which is a claim `docs/rfc/0003-cf-cap-status-fs04-vs-fs09.md` §2.6
+    /// rests an argument on and `Rfc0003PointerTests` counts off the tree. A refusal posted from
+    /// this file would be the third file and would falsify it. The seam is the right size anyway —
+    /// what this member knows and the collector does not is the fault and the construct, and it
+    /// hands over exactly those two.</para>
+    /// </remarks>
+    private void ReportFault(CfExpressionRefusal refusal) =>
+        CfRuleCollection.ReportExpressionFault(_report, _location, _construct, refusal);
 
     /// <summary>
     /// One expression evaluated <b>once</b>, at one address, outside any pass — FS-04 §4's
@@ -294,12 +387,20 @@ internal sealed class CfPreparedRule
     /// Ends this rule on an engine fault: FS-11 §2.7 (g) case 2's "refuses the whole rule and paints
     /// none of its cells — the first batch's answers included".
     /// </summary>
+    /// <returns>
+    /// <see langword="true"/> for the fault that ended the rule, <see langword="false"/> for every
+    /// one after — so the caller that saw it writes FS-04 §5.11's refusal once, whichever of the
+    /// rule's formulas the engine faulted on. The same latch shape as <see cref="MarkCoerced"/>, and
+    /// for the same reason: a fact about the rule discovered at a cell owes the report one entry.
+    /// </returns>
     /// <remarks>
     /// <para><b>On the rule and not on the formula that faulted.</b> §5.1's <c>between</c> states
     /// two computed operands and §4's colour scale up to three thresholds; the refusal is the
     /// <em>rule</em>'s ((h) rule 3's unit), so a second operand that had already been answered at
     /// four hundred cells stops answering from them too. The rule's <c>refused</c> disposition is
-    /// posted on the other side of the seam, by the evaluator that saw the fault.</para>
+    /// posted on the other side of the seam, by the evaluator that saw the fault; FS-04's own
+    /// refusal — the <c>unsupported</c> occurrence and W2502 — is posted on this side, by
+    /// <see cref="CfExpressionValues.At"/>, and this return is what keeps it to one entry.</para>
     /// <para><b>It stops at the walk, and <see cref="CfExpressionValues.At"/> carries no guard of
     /// its own.</b> <c>CfEvaluator</c> reads <see cref="Faulted"/> beside
     /// <see cref="CfCompiledRule.Refused"/> at the top of its per-rule loop, so the matcher never
@@ -309,7 +410,16 @@ internal sealed class CfPreparedRule
     /// cannot resolve returns "no match" for the cell. A guard inside <c>At</c> would therefore be a
     /// second reading of this flag on a path that no longer runs.</para>
     /// </remarks>
-    internal void Fault() => _faulted = true;
+    internal bool Fault()
+    {
+        if (_faulted)
+        {
+            return false;
+        }
+
+        _faulted = true;
+        return true;
+    }
 
     /// <summary>Records §5.11's prepared condition.</summary>
     /// <param name="values">The expression's per-cell values.</param>
