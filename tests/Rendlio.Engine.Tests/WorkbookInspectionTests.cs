@@ -152,7 +152,9 @@ public sealed class WorkbookInspectionTests
         int emitted = 0;
         ConversionEngine.Convert(
             Request(Path.Combine(RepoPaths.Fixture(Fixture), "input.xlsx")),
-            WorkbookInspection.ForFile(Path.Combine(RepoPaths.Fixture(Fixture), "input.xlsx")),
+            WorkbookInspection.ForFile(
+                Path.Combine(RepoPaths.Fixture(Fixture), "input.xlsx"),
+                RecalcEngineSources.None),
             _ => emitted++);
 
         emitted.ShouldBe(1);
@@ -488,7 +490,10 @@ public sealed class WorkbookInspectionTests
                 .Workbook.Sheets.Count;
         });
 
-        int whole = Checkpoints(input, (context, outputs) => WorkbookInspection.ForFile(input)(context, outputs));
+        int whole = Checkpoints(
+            input,
+            (context, outputs) =>
+                WorkbookInspection.ForFile(input, RecalcEngineSources.None)(context, outputs));
 
         sheets.ShouldBeGreaterThan(
             1,
@@ -532,7 +537,7 @@ public sealed class WorkbookInspectionTests
 
         ConversionOutcome outcome = ConversionEngine.Convert(
             Request(input) with { Options = new ConvertOptions() },
-            WorkbookInspection.ForFile(input),
+            WorkbookInspection.ForFile(input, RecalcEngineSources.None),
             static _ => { });
 
         outcome.Failure.ShouldBeOfType<InvalidOperationException>()
@@ -677,7 +682,10 @@ public sealed class WorkbookInspectionTests
 
         return ConversionEngine.Convert(
             limits is null ? request : request with { Limits = limits },
-            WorkbookInspection.ForFile(input),
+
+            // FS-11 §2.7's engine source stated rather than inherited — RecalcEngineSources says
+            // why a suite inside rendlio.sln may not let the shipped probe decide.
+            WorkbookInspection.ForFile(input, RecalcEngineSources.None),
             static _ => { });
     }
 

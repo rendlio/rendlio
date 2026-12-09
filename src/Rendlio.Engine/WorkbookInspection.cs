@@ -3,6 +3,7 @@ using Rendlio.Layout;
 using Rendlio.Model;
 using Rendlio.Ooxml;
 using Rendlio.Report;
+using IRecalcEngine = Rendlio.Recalc.IRecalcEngine;
 
 namespace Rendlio.Engine;
 
@@ -139,10 +140,26 @@ public static class WorkbookInspection
     /// <see cref="ConversionRequest"/> on purpose: FS-10 §7.1 keeps stream endpoints out of the
     /// options echo, and the request carries no paths at all.
     /// </remarks>
-    public static ConversionPipeline ForFile(string path)
+    public static ConversionPipeline ForFile(string path) => ForFile(path, engineFactory: null);
+
+    /// <summary>
+    /// <see cref="ForFile(string)"/> with FS-11 §2.7's engine source named, for the reason
+    /// <see cref="WorkbookConversion"/>'s own four-argument <c>ForFile</c> gives:
+    /// <c>artifacts/native/</c> is absent on a fresh checkout and present in CI, so a suite
+    /// inside <c>rendlio.sln</c> that let the default composition decide would return a verdict that
+    /// turns on whether a container build had run.
+    /// </summary>
+    /// <param name="path">The container's path.</param>
+    /// <param name="engineFactory">
+    /// FS-11 §4's engine. <see langword="null"/> is the shipped composition — the native adapter,
+    /// probed for under §5.3's layout — and is what the public overload passes.
+    /// </param>
+    /// <returns>A pipeline for <see cref="ConversionEngine.Convert"/>.</returns>
+    /// <exception cref="ArgumentException"><paramref name="path"/> is null or empty.</exception>
+    internal static ConversionPipeline ForFile(string path, Func<IRecalcEngine?>? engineFactory)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
-        return For(governor => GuardedPackage.Open(path, governor));
+        return For(governor => GuardedPackage.Open(path, governor), engineFactory);
     }
 
     /// <summary>
@@ -154,10 +171,26 @@ public static class WorkbookInspection
     /// </param>
     /// <returns>A pipeline for <see cref="ConversionEngine.Convert"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="open"/> is null.</exception>
-    public static ConversionPipeline For(Func<ResourceGovernor, GuardedPackage> open)
+    public static ConversionPipeline For(Func<ResourceGovernor, GuardedPackage> open) =>
+        For(open, engineFactory: null);
+
+    /// <summary>
+    /// <see cref="For(Func{ResourceGovernor, GuardedPackage})"/> with FS-11 §2.7's engine source
+    /// named — see <see cref="ForFile(string, Func{IRecalcEngine})"/> for why a suite has to be able
+    /// to name it.
+    /// </summary>
+    /// <param name="open">Opens the container under the run's governor.</param>
+    /// <param name="engineFactory">
+    /// FS-11 §4's engine. <see langword="null"/> is the shipped composition.
+    /// </param>
+    /// <returns>A pipeline for <see cref="ConversionEngine.Convert"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="open"/> is null.</exception>
+    internal static ConversionPipeline For(
+        Func<ResourceGovernor, GuardedPackage> open,
+        Func<IRecalcEngine?>? engineFactory)
     {
         ArgumentNullException.ThrowIfNull(open);
-        return (context, _) => Inspect(context, open);
+        return (context, _) => Inspect(context, open, engineFactory);
     }
 
     /// <summary>
@@ -183,7 +216,10 @@ public static class WorkbookInspection
             && sheet.Rows.Count > 0;
     }
 
-    private static ReportEnvelope Inspect(ConversionContext context, Func<ResourceGovernor, GuardedPackage> open)
+    private static ReportEnvelope Inspect(
+        ConversionContext context,
+        Func<ResourceGovernor, GuardedPackage> open,
+        Func<IRecalcEngine?>? engineFactory)
     {
         ArgumentNullException.ThrowIfNull(context);
 
@@ -250,12 +286,17 @@ public static class WorkbookInspection
             options.Deterministic,
             referenceDate);
 
-        // FS-11 §2.7's evaluation, composed exactly as WorkbookConversion composes it and disposed
-        // at the end of the pass that asks it anything — which here is the collection rather than
-        // LAYOUT. §2.7 (g) case 1 is the normal state on a build with no formula engine: the three
-        // constructs §5.11 routes through it are then refused per rule with the cause named, which is
-        // precisely the report a diagnose exists to produce.
-        using var expressions = RecalcCfExpressionEvaluator.Create(workbook, cfReferenceDate, governor);
+        // FS-11 §2.7's evaluation, composed exactly as WorkbookConversion composes it — the same
+        // default engine source, so one file's bytes reach the same rung from diagnose and from
+        // convert — and disposed at the end of the pass that asks it anything, which here is the
+        // collection rather than LAYOUT. §2.7 (g) case 1 is the normal state on a checkout carrying
+        // no shim: the three constructs §5.11 routes through it are then refused per rule with the
+        // probe's own cause named, which is precisely the report a diagnose exists to produce.
+        using var expressions = RecalcCfExpressionEvaluator.Create(
+            workbook,
+            cfReferenceDate,
+            governor,
+            engineFactory);
 
         var cfContext = new CfEvaluationContext(cfReferenceDate, workbook.DateSystem);
 

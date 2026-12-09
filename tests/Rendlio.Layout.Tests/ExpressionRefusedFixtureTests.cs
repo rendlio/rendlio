@@ -20,7 +20,7 @@ namespace Rendlio.Layout.Tests;
 /// condition states nothing on §3.3's list, and a <c>notContainsBlanks</c> control that is not an
 /// <c>expression</c> rule at all.</para>
 /// <para><b>Guard style: these assertions are today's behaviour, and they name the two phases that
-/// move them.</b> No evaluator is integrated in this build, so §5.11's preflight refuses on its
+/// move them.</b> The runs below compose no evaluator at all, so §5.11's preflight refuses on its
 /// first listed cause for every rule and one <c>{reason}</c> covers all thirteen. Two later phases
 /// of this programme move that, and each moves a different half:</para>
 /// <list type="bullet">

@@ -255,9 +255,12 @@ internal static class CfRun
     /// <param name="sheetName">The sheet to evaluate; see the overload above.</param>
     /// <param name="expressions">
     /// FS-04 §5.11's engine seam (FS-11 §2.7). Omitted is §2.7 (g) case 1 — no engine — which is
-    /// what every fixture whose subject is the refusal states, and what the real conversion path
-    /// composes on a build with no formula engine. A test whose subject is an evaluated condition
-    /// injects <see cref="CfFakeExpressionEvaluator"/>.
+    /// what every fixture whose subject is the refusal states. It is the same <em>disposition</em>
+    /// the real conversion path reaches on a build carrying no shim and not the same
+    /// <c>{detail}</c>: since RE-1460 that path composes FS-11 §4's adapter and reports what its
+    /// probe looked for, where omitting the seam here reports that nothing was composed at all. A
+    /// test whose subject is an evaluated condition injects
+    /// <see cref="CfFakeExpressionEvaluator"/>.
     /// </param>
     /// <returns>The outcome.</returns>
     /// <remarks>

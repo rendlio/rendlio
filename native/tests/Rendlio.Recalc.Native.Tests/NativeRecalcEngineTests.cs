@@ -584,7 +584,17 @@ public sealed class NativeRecalcEngineTests
             detail.ShouldNotBeNull();
             detail.ShouldContain(ShimLibrary.FileName());
             detail.ShouldContain("tools/recalc-shim/build.ps1");
-            detail.ShouldContain(Path.Combine(empty.FullName, "runtimes"));
+
+            // FS-11 §5.3's layout, named so a reader knows where to put the file — and named
+            // RELATIVE to the application base, with the base itself absent. Since RE-1460 wired
+            // the factory at both composition roots this string reaches the compat report as FS-04
+            // §5.11's {reason}, and FS-00 §3 R4 makes a report a function of the input bytes and
+            // the options alone: a probe root in it would make one file's report differ between two
+            // machines, and would put a host path in a user-facing artefact FS-10 §7.1 keeps
+            // every other path out of. Both halves, because either alone reads as the opposite
+            // claim.
+            detail.ShouldContain("runtimes/" + ShimLibrary.RuntimeIdentifiers()[0] + "/native/");
+            detail.ShouldNotContain(empty.FullName);
         }
         finally
         {
