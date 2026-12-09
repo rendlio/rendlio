@@ -323,6 +323,90 @@ public sealed class ChartRendererTests : IDisposable
         Status(Report(), Features.F_CHT_AxisCategory).ShouldBe(FeatureStatus.Approximated);
     }
 
+    /// <summary>
+    /// A value-axis span that is not a finite number is drawn on §5 step 1's empty scale, and the
+    /// report is what says so — by either of the two routes that reach it.
+    /// </summary>
+    /// <remarks>
+    /// Measured before this guard, on the shipped CLI over <c>CHT/column-clustered-basic</c>: two
+    /// <c>c:v</c> values at ±1e308, with no axis attribute touched, and a <c>c:min</c>/<c>c:max</c>
+    /// pair of the same two numbers, each ended the conversion at exit 5 with zero pages and a
+    /// report carrying no <c>F-CHT-</c> row at all — the differentiator is exactly what a chart that
+    /// takes the converter out loses. Every finiteness test in §5 was over one number at a time, and
+    /// the infinity is made by the subtraction. FS-05 OPEN-26(q).
+    /// </remarks>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_value_axis_span_that_is_not_finite_is_drawn_on_the_empty_scale_and_reported(
+        bool fromTheCache)
+    {
+        ChartPlot plot = fromTheCache
+            ? ColumnPlot() with { Series = [Series(0, "wide", [-1e308, 1e308, 0.0])] }
+            : ColumnPlot();
+
+        IReadOnlyList<ChartAxis> axes = fromTheCache
+            ? Axes()
+            : [Axes()[0], Axes()[1] with { Scaling = new AxisScaling(-1e308, 1e308, null, false) }];
+
+        ChartPlan plan = Plan(Chart(plot, axes)).ShouldNotBeNull();
+
+        // The empty scale is 0..1 by 0.2, so six ticks — not the int.MaxValue the saturated count
+        // named, and not the 361 a bound taken from the frame would have formatted past axisMax.
+        plan.OpCount.ShouldBeLessThan(3 * 362);
+
+        FeatureEntry axis = Report().Features
+            .Where(static entry => string.Equals(entry.Id, Features.F_CHT_AxisValue, StringComparison.Ordinal))
+            .ToList()
+            .ShouldHaveSingleItem();
+
+        axis.Status.ShouldBe(FeatureStatus.Approximated);
+        axis.Detail.ShouldNotBeNull();
+        axis.Detail.ShouldContain("0 to 1 by 0.2");
+    }
+
+    /// <summary>
+    /// §5's density floor thins the gridlines of a <em>deleted</em> category axis too, and the entry
+    /// that owes for it is written where the thinning happens.
+    /// </summary>
+    /// <remarks>
+    /// <c>c:delete val="1"</c> drops an axis's line, ticks and labels (§4 step 4) — and not the
+    /// gridlines its own <c>c:majorGridlines</c> asks for. The record used to sit beside the tick
+    /// marks, in a method <c>PaintAxes</c> does not call for a deleted axis, so the lines were
+    /// thinned in silence. FS-05 OPEN-26(p).
+    /// </remarks>
+    [Fact]
+    public void A_deleted_category_axis_reports_the_gridlines_its_density_thinned()
+    {
+        ChartSeries dense = Series(0, "dense", [10.0, 20.0, 30.0]) with
+        {
+            Values = new DataRef(
+                true,
+                true,
+                false,
+                2000,
+                null,
+                [.. Enumerable.Range(0, 3).Select(at => new CachePoint(at, at + 1.0, null, null))]),
+        };
+
+        IReadOnlyList<ChartAxis> axes =
+        [
+            Axes()[0] with { Deleted = true, MajorGridlines = true },
+            Axes()[1],
+        ];
+
+        Plan(Chart(ColumnPlot() with { Series = [dense] }, axes)).ShouldNotBeNull();
+
+        FeatureEntry category = Report().Features
+            .Where(static entry => string.Equals(entry.Id, Features.F_CHT_AxisCategory, StringComparison.Ordinal))
+            .ToList()
+            .ShouldHaveSingleItem();
+
+        category.Status.ShouldBe(FeatureStatus.Approximated);
+        category.Detail.ShouldNotBeNull();
+        category.Detail.ShouldContain("slot boundary");
+    }
+
     /// <summary>§6's <c>zero</c> does not reach a series that has no cache to hold a blank.</summary>
     /// <remarks>
     /// §2 says a no-cache series "occupies a legend entry and a colour slot but <b>plots
