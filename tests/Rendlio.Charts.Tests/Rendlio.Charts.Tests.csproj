@@ -30,6 +30,23 @@
     <!-- And declared for the same reason: §1-§2's model read resolves an a:schemeClr against a
          ResolvedTheme and its colours are Rgba, both of which these tests name. -->
     <ProjectReference Include="..\..\src\Rendlio.Model\Rendlio.Model.csproj" />
+
+    <!-- FS-05 §3-§10's render fixtures are asserted over a WHOLE conversion, not over the renderer
+         alone: the golden is the canonical IR of `rendlio sheets convert`, and the seam being
+         exercised is Rendlio.Engine's ChartFramePainter composing this front onto
+         Rendlio.Layout.LayoutInputs.ChartPainter (FS-00 §4). A renderer driven directly would prove
+         nothing about the composition, which is the half a chart that draws nothing usually fails
+         at. The expectations stay here rather than moving to Rendlio.Engine.Tests because FS-05 owns
+         what these workbooks are FOR — the same division spec/fixtures/CHT/detect-families/README.md
+         records for the detection package. -->
+    <ProjectReference Include="..\..\src\Rendlio.Engine\Rendlio.Engine.csproj" />
+
+    <!-- The IR the goldens are written in, and the op types the targeted assertions read. -->
+    <ProjectReference Include="..\..\src\Rendlio.Ir\Rendlio.Ir.csproj" />
+
+    <!-- The conversion is run unlicensed, so it resolves a licence outcome to pass to
+         WorkbookConversion.ForFile — the same composition Rendlio.Engine.Tests makes. -->
+    <ProjectReference Include="..\..\src\Rendlio.Licensing\Rendlio.Licensing.csproj" />
   </ItemGroup>
 
 </Project>

@@ -56,11 +56,30 @@ public static class ChartParts
     /// <summary>The token <b>W4021</b> names a chart by when no chart-type child is recognised.</summary>
     public const string UnknownType = "unknown";
 
-    private const string NotRenderedDetail =
+    /// <summary>
+    /// The <c>detail</c> §12's sentence carries for a part nothing drew — the sentence a
+    /// <c>convert</c> run's unconsumed chart parts get.
+    /// </summary>
+    public const string NotRenderedDetail =
         "A chart is present and nothing is drawn in its frame (FS-05 §12). Chart rendering arrives "
-        + "with the M1-stretch families; until then the area the chart occupies is left as the "
-        + "sheet beneath it renders, and each construct the chart part carries is reported "
+        + "family by family; until a part's family lands, the area the chart occupies is left as "
+        + "the sheet beneath it renders, and each construct the chart part carries is reported "
         + "separately so that a report read on ids alone names what was lost.";
+
+    /// <summary>
+    /// The <c>detail</c> §12's sentence carries under a verb that runs no LAYOUT stage.
+    /// </summary>
+    /// <remarks>
+    /// FS-05 <c>OPEN-26</c>'s second policy question. <c>diagnose</c> stops after MODEL (FS-09 §5),
+    /// so it never asks a painter anything and cannot know which charts a <c>convert</c> of the same
+    /// workbook would draw. Reporting them as drawn would be a claim it has not earned, and
+    /// reporting them as <em>not</em> drawn without saying why would be one too, so the sentence
+    /// names the verb and points at the one that is definitive.
+    /// </remarks>
+    public const string NotRenderedByThisVerbDetail =
+        "This report comes from the diagnose verb, which stops after the model is built (FS-09 "
+        + "§5) and runs no layout, so no chart in this workbook was drawn and none was offered to "
+        + "a renderer. Run convert with --report for what is actually drawn (FS-05 §12, OPEN-26).";
 
     /// <summary>
     /// The chart-type children FS-05's scope table puts in its last row — the M6 families and the
@@ -131,11 +150,46 @@ public static class ChartParts
         ResourceGovernor governor,
         ReportBuilder report)
     {
+        ArgumentNullException.ThrowIfNull(report);
+        DetectParts(package, graph, governor, report).Report(report, NotRenderedDetail);
+    }
+
+    /// <summary>
+    /// Reads every chart part the graph found and records what §12's pass saw, <b>without</b>
+    /// reporting any of it.
+    /// </summary>
+    /// <param name="package">The container, already validated by the FS-12 §3 walk.</param>
+    /// <param name="graph">The part graph, from <see cref="OpcPartGraph.Build"/>.</param>
+    /// <param name="governor">The run's governor.</param>
+    /// <param name="report">
+    /// The run accumulator. Nothing §12 owes is written here — but the read itself reports through
+    /// it, because <see cref="PartReader"/> is the one owner of FS-01 §1.4's required-versus-optional
+    /// rule and its own warnings are facts about the package either way.
+    /// </param>
+    /// <returns>The ledger, with one entry per chart part in graph order.</returns>
+    /// <exception cref="ArgumentNullException">Any argument is null.</exception>
+    /// <exception cref="InvalidContainerException">
+    /// A chart part declares an encoding FS-01 §1.4 does not honour: W1004, <c>invalid-input</c>,
+    /// exit 3. §1.4 states that arm unconditionally, so it is fatal for an optional part too.
+    /// </exception>
+    /// <exception cref="ResourceLimitException">A limit was breached while reading (exit 4).</exception>
+    /// <remarks>
+    /// <b>The read stays early and the sentence moves late.</b> See
+    /// <see cref="ChartDetectionLedger"/> for why the two were split, and FS-05 <b>Open 14</b> for
+    /// why this half must run before the intake can throw.
+    /// </remarks>
+    public static ChartDetectionLedger DetectParts(
+        GuardedPackage package,
+        OpcPartGraph graph,
+        ResourceGovernor governor,
+        ReportBuilder report)
+    {
         ArgumentNullException.ThrowIfNull(package);
         ArgumentNullException.ThrowIfNull(graph);
         ArgumentNullException.ThrowIfNull(governor);
         ArgumentNullException.ThrowIfNull(report);
 
+        var ledger = new ChartDetectionLedger();
         var seen = new HashSet<string>(OpcPartName.Comparer);
 
         foreach (GraphPart part in graph.OfRole(PartRole.Chart))
@@ -147,8 +201,6 @@ public static class ChartParts
             {
                 continue;
             }
-
-            var where = ReportLocation.ForObject(null, entry.Name);
 
             ChartDetection detection = PartReader.Read(
                 package,
@@ -163,26 +215,10 @@ public static class ChartParts
                 // NullReferenceException in a stage FS-12 §10.4 makes unconditional.
                 ?? ChartDetection.Empty;
 
-            if (detection.Failure is { } failure)
-            {
-                report.Warn(
-                    ChartWarnings.ChartXmlMalformed,
-                    ChartWarnings.Severity(ChartWarnings.ChartXmlMalformed),
-                    [failure],
-                    where);
-            }
-
-            report.Warn(
-                ChartWarnings.ChartNotRendered,
-                ChartWarnings.Severity(ChartWarnings.ChartNotRendered),
-                [entry.Name, detection.TypeList],
-                where);
-
-            foreach (ChartConstruct construct in detection.Constructs)
-            {
-                Add(report, where, construct);
-            }
+            ledger.Record(entry.Name, detection);
         }
+
+        return ledger;
     }
 
     /// <summary>
@@ -217,6 +253,9 @@ public static class ChartParts
     /// <see cref="ReportBuilder.Add"/> keeps only the first non-null detail per (id, status): the
     /// chart is not drawn. What differs between the rows is the id, which is the thing a reader
     /// filters on.</para>
+    /// <para>This overload is §12's — the chart was <em>not</em> drawn, so every row is
+    /// <c>unsupported</c> and carries that one sentence. A chart a family did render reports
+    /// through the overload below, at the status the renderer decided.</para>
     /// <para><b>Internal rather than private</b>, so the mapping can be driven one construct at a
     /// time. Over a whole package only the <em>union</em> of the ids is observable, and a union
     /// cannot see two rows whose ids were swapped — which is the one mistake twenty-two
@@ -228,75 +267,110 @@ public static class ChartParts
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="construct"/> is not a value FS-05 §12's table declares.
     /// </exception>
-    internal static void Add(ReportBuilder report, ReportLocation where, ChartConstruct construct)
+    internal static void Add(ReportBuilder report, ReportLocation where, ChartConstruct construct) =>
+        Add(report, where, construct, FeatureStatus.Unsupported, NotRenderedDetail);
+
+    /// <summary>
+    /// Records one construct under the feature id FS-05 §12's table gives it, at a status the
+    /// caller decided.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>Why the status is a parameter now.</b> §12's own rows are all <c>unsupported</c>,
+    /// because at M1 nothing in a chart is drawn. Once a family renders, the same table is the id
+    /// list for a chart that <em>was</em> drawn and the status is whatever the renderer decided
+    /// construct by construct — <c>rendered</c> for the bars and the axes, <c>approximated</c> for a
+    /// data label it did not draw, <c>unsupported</c> for a plot child it omitted. One mapping for
+    /// both, so a registry row renamed still breaks this file at the next build and the two callers
+    /// cannot disagree about which id a construct is.</para>
+    /// <para>The twenty-two near-identical arms are what analyzer RENDLIO003 (FS-00 §9) requires: it
+    /// accepts only a literal <c>Features.*</c> constant at a <see cref="ReportBuilder.Add"/> call
+    /// site, so a lookup table of ids — however tidy — could not be reported from.</para>
+    /// </remarks>
+    /// <param name="report">The run accumulator.</param>
+    /// <param name="where">The chart, as FS-09 §2's location.</param>
+    /// <param name="construct">The construct to record.</param>
+    /// <param name="status">What the engine did with it.</param>
+    /// <param name="detail">
+    /// The documented deviation, for <c>approximated</c> and <c>unsupported</c>;
+    /// <see langword="null"/> for <c>rendered</c>, which deviates from nothing.
+    /// </param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="construct"/> is not a value FS-05 §12's table declares.
+    /// </exception>
+    internal static void Add(
+        ReportBuilder report,
+        ReportLocation where,
+        ChartConstruct construct,
+        FeatureStatus status,
+        string? detail)
     {
         switch (construct)
         {
             case ChartConstruct.ColumnClustered:
-                report.Add(Features.F_CHT_ColumnClustered, FeatureStatus.Unsupported, where, NotRenderedDetail);
+                report.Add(Features.F_CHT_ColumnClustered, status, where, detail);
                 break;
             case ChartConstruct.BarClustered:
-                report.Add(Features.F_CHT_BarClustered, FeatureStatus.Unsupported, where, NotRenderedDetail);
+                report.Add(Features.F_CHT_BarClustered, status, where, detail);
                 break;
             case ChartConstruct.Line:
-                report.Add(Features.F_CHT_Line, FeatureStatus.Unsupported, where, NotRenderedDetail);
+                report.Add(Features.F_CHT_Line, status, where, detail);
                 break;
             case ChartConstruct.Pie:
-                report.Add(Features.F_CHT_Pie, FeatureStatus.Unsupported, where, NotRenderedDetail);
+                report.Add(Features.F_CHT_Pie, status, where, detail);
                 break;
             case ChartConstruct.Area:
-                report.Add(Features.F_CHT_Area, FeatureStatus.Unsupported, where, NotRenderedDetail);
+                report.Add(Features.F_CHT_Area, status, where, detail);
                 break;
             case ChartConstruct.Scatter:
-                report.Add(Features.F_CHT_Scatter, FeatureStatus.Unsupported, where, NotRenderedDetail);
+                report.Add(Features.F_CHT_Scatter, status, where, detail);
                 break;
             case ChartConstruct.Stacked:
-                report.Add(Features.F_CHT_Stacked, FeatureStatus.Unsupported, where, NotRenderedDetail);
+                report.Add(Features.F_CHT_Stacked, status, where, detail);
                 break;
             case ChartConstruct.Other:
-                report.Add(Features.F_CHT_Other, FeatureStatus.Unsupported, where, NotRenderedDetail);
+                report.Add(Features.F_CHT_Other, status, where, detail);
                 break;
             case ChartConstruct.AxisValue:
-                report.Add(Features.F_CHT_AxisValue, FeatureStatus.Unsupported, where, NotRenderedDetail);
+                report.Add(Features.F_CHT_AxisValue, status, where, detail);
                 break;
             case ChartConstruct.AxisCategory:
-                report.Add(Features.F_CHT_AxisCategory, FeatureStatus.Unsupported, where, NotRenderedDetail);
+                report.Add(Features.F_CHT_AxisCategory, status, where, detail);
                 break;
             case ChartConstruct.DateAxis:
-                report.Add(Features.F_CHT_DateAxis, FeatureStatus.Unsupported, where, NotRenderedDetail);
+                report.Add(Features.F_CHT_DateAxis, status, where, detail);
                 break;
             case ChartConstruct.SecondaryAxis:
-                report.Add(Features.F_CHT_SecondaryAxis, FeatureStatus.Unsupported, where, NotRenderedDetail);
+                report.Add(Features.F_CHT_SecondaryAxis, status, where, detail);
                 break;
             case ChartConstruct.Gridlines:
-                report.Add(Features.F_CHT_Gridlines, FeatureStatus.Unsupported, where, NotRenderedDetail);
+                report.Add(Features.F_CHT_Gridlines, status, where, detail);
                 break;
             case ChartConstruct.Legend:
-                report.Add(Features.F_CHT_Legend, FeatureStatus.Unsupported, where, NotRenderedDetail);
+                report.Add(Features.F_CHT_Legend, status, where, detail);
                 break;
             case ChartConstruct.Title:
-                report.Add(Features.F_CHT_Title, FeatureStatus.Unsupported, where, NotRenderedDetail);
+                report.Add(Features.F_CHT_Title, status, where, detail);
                 break;
             case ChartConstruct.Markers:
-                report.Add(Features.F_CHT_Markers, FeatureStatus.Unsupported, where, NotRenderedDetail);
+                report.Add(Features.F_CHT_Markers, status, where, detail);
                 break;
             case ChartConstruct.AxisNumberFormat:
-                report.Add(Features.F_CHT_AxisNumfmt, FeatureStatus.Unsupported, where, NotRenderedDetail);
+                report.Add(Features.F_CHT_AxisNumfmt, status, where, detail);
                 break;
             case ChartConstruct.SeriesColors:
-                report.Add(Features.F_CHT_SeriesColors, FeatureStatus.Unsupported, where, NotRenderedDetail);
+                report.Add(Features.F_CHT_SeriesColors, status, where, detail);
                 break;
             case ChartConstruct.Smooth:
-                report.Add(Features.F_CHT_Smooth, FeatureStatus.Unsupported, where, NotRenderedDetail);
+                report.Add(Features.F_CHT_Smooth, status, where, detail);
                 break;
             case ChartConstruct.ManualLayout:
-                report.Add(Features.F_CHT_ManualLayout, FeatureStatus.Unsupported, where, NotRenderedDetail);
+                report.Add(Features.F_CHT_ManualLayout, status, where, detail);
                 break;
             case ChartConstruct.DataLabels:
-                report.Add(Features.F_CHT_DataLabels, FeatureStatus.Unsupported, where, NotRenderedDetail);
+                report.Add(Features.F_CHT_DataLabels, status, where, detail);
                 break;
             case ChartConstruct.PieExplosion:
-                report.Add(Features.F_CHT_PieExplosion, FeatureStatus.Unsupported, where, NotRenderedDetail);
+                report.Add(Features.F_CHT_PieExplosion, status, where, detail);
                 break;
             default:
                 // Unreachable while the enum and this switch agree, which
@@ -332,7 +406,11 @@ public static class ChartParts
         private bool _labelsOpen;
         private bool _labelsDeleted;
 
-        /// <summary>Axis elements seen in the <c>c:plotArea</c> currently open (§12's Open 9 proxy).</summary>
+        /// <summary>
+        /// Axis elements seen in the <c>c:plotArea</c> currently open — the count §12's
+        /// secondary-axis row is keyed on, and keeps
+        /// (<c>docs/internal/oracle-probes/FS-05-open-1-13.md</c> §11).
+        /// </summary>
         private int _axes;
         private bool _rooted;
         private string? _failure;
@@ -496,7 +574,9 @@ public static class ChartParts
                 case "symbol":
                     // §8's vocabulary: a symbol that is not `none` draws a marker. `<c:marker
                     // val="1"/>` under c:lineChart is a different element — a show-markers flag —
-                    // and the auto arm (a c:marker with no c:symbol at all) is FS-05 Open 10.
+                    // and the auto arm (a c:marker under c:ser with no c:symbol at all) is §12's
+                    // measured second arm (docs/internal/oracle-probes/FS-05-open-1-13.md §5),
+                    // which this pass does not key on yet; RE-1163 lands it.
                     if (!string.Equals(reader.GetAttribute("val"), "none", StringComparison.Ordinal))
                     {
                         Record(ChartConstruct.Markers);
@@ -657,8 +737,12 @@ public static class ChartParts
         {
             Record(construct);
 
-            // §12's Open 9 proxy: a plot area needs two axes (one category and one value, or two
-            // value axes for scatter), so a third is a secondary pair.
+            // §12's secondary-axis proxy: a plot area needs two axes (one category and one value,
+            // or two value axes for scatter), so a third is a secondary pair. The count stands —
+            // both shapes Excel authors for a secondary axis declare exactly four axis elements,
+            // Excel writing the unused one as `c:delete val="1"` rather than omitting it, so the
+            // count catches the scatter pair an extra-valAx test would miss
+            // (docs/internal/oracle-probes/FS-05-open-1-13.md §11).
             if (++_axes > 2)
             {
                 Record(ChartConstruct.SecondaryAxis);

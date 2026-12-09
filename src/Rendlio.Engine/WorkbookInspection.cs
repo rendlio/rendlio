@@ -1,3 +1,4 @@
+using Rendlio.Charts;
 using Rendlio.Layout;
 using Rendlio.Model;
 using Rendlio.Ooxml;
@@ -214,10 +215,25 @@ public static class WorkbookInspection
             // under this run's governor, is the one that closes it, and the loader is handed a
             // container it does not own so that a pipeline which reads more of it keeps the same
             // handle.
-            loaded = WorkbookLoading.Load(package, governor, report);
+            loaded = WorkbookLoading.Load(
+                package,
+                governor,
+                report,
+                regional: null,
+
+                // FS-05 §12's sentence is deferred by one statement, not by a stage: this verb
+                // runs no LAYOUT and offers no chart to a renderer, so every chart part is
+                // unconsumed by construction — what the deferral buys is the chance to say SO,
+                // in a detail that names the verb rather than implying a render that was never
+                // attempted. FS-05 OPEN-26's second policy question, and its documented
+                // fallback.
+                deferChartSentence: true);
         }
 
         TimeSpan parsedAt = governor.Elapsed;
+
+        loaded.ChartDetections.Report(report, ChartParts.NotRenderedByThisVerbDetail);
+
         WorkbookModel workbook = loaded.Workbook;
 
         // ---- Stage 4's whole contribution to a diagnose, and it is TWO passes: FS-04 §3's rule

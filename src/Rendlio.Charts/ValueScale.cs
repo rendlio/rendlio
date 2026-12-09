@@ -1,0 +1,326 @@
+namespace Rendlio.Charts;
+
+/// <summary>
+/// One value axis's resolved scale: FS-05 §5 steps 1–8, and the mapping §3's preamble builds on it.
+/// </summary>
+/// <param name="Min">§5's <c>axisMin</c>.</param>
+/// <param name="Max">§5's <c>axisMax</c>.</param>
+/// <param name="Unit">§5's major unit — the tick pitch.</param>
+/// <param name="MaxMin">
+/// <c>c:orientation val="maxMin"</c>: the axis runs the other way and <see cref="Position"/> mirrors.
+/// </param>
+internal sealed record ValueScale(double Min, double Max, double Unit, bool MaxMin)
+{
+    /// <summary>
+    /// Where <paramref name="value"/> sits on this axis as a fraction of its length, 0 at the
+    /// low-coordinate end and 1 at the high-coordinate end.
+    /// </summary>
+    /// <param name="value">A value in axis units.</param>
+    /// <returns>The fraction, unclamped — a caller clamps the value, not the position (§3.1 step 4).</returns>
+    /// <remarks>
+    /// §3's preamble states the vertical case, <c>y(v) = P.bottom − (v − axisMin)/(axisMax − axisMin)
+    /// × H</c>, and "orientation maxMin mirrors". Expressed here as a fraction so the transposed
+    /// axes of a <c>barDir=bar</c> chart (§3.1's last line) are the same arithmetic read along x, and
+    /// so the one place the mirror is applied is this method.
+    /// </remarks>
+    internal double Position(double value)
+    {
+        double span = Max - Min;
+
+        // Steps 1–8 cannot produce a degenerate span — step 2 expands a single value and step 6
+        // snaps outward from it — so this guard is for a caller that constructed a scale directly.
+        // Half is the honest answer for an axis with no extent: every value is at the same place.
+        if (span == 0.0)
+        {
+            return 0.5;
+        }
+
+        double fraction = (value - Min) / span;
+        return MaxMin ? 1.0 - fraction : fraction;
+    }
+
+    /// <summary>The value at tick <paramref name="index"/>, counting from <see cref="Min"/>.</summary>
+    /// <param name="index">The tick's index, 0 at <see cref="Min"/>.</param>
+    /// <returns>§5's <c>axisMin + i·u</c>.</returns>
+    internal double Tick(int index) => Min + (index * Unit);
+
+    /// <summary>How many major ticks the axis carries, <see cref="Min"/> and <see cref="Max"/> included.</summary>
+    /// <remarks>
+    /// Derived by division rather than carried, because §5 step 6 defines <c>d</c> that way and step
+    /// 8's explicit <c>c:majorUnit</c> may leave a unit that does not divide the span exactly. The
+    /// floor is what keeps a tick off the far side of <see cref="Max"/> in that case; the tick AT
+    /// <see cref="Max"/> is the <c>+ 1</c>.
+    /// </remarks>
+    internal int TickCount
+    {
+        get
+        {
+            double divisions = (Max - Min) / Unit;
+            if (!double.IsFinite(divisions) || divisions < 0.0)
+            {
+                return 1;
+            }
+
+            // A hair below an integer from the division above would drop the last tick, which is the
+            // one at axisMax and the one a reader checks first. Nine decimal places is the same
+            // shape of tolerance ValueScaleFactory.Round applies before its own floors, and far
+            // below anything a division count can carry as signal.
+            double rounded = Math.Round(divisions, 9, MidpointRounding.ToEven);
+            return (int)Math.Floor(rounded) + 1;
+        }
+    }
+}
+
+/// <summary>
+/// FS-05 §5's value-axis auto scale, steps 1–8, and nothing else: it decides numbers, draws nothing
+/// and reports nothing.
+/// </summary>
+/// <remarks>
+/// <b>Every arithmetic operation here is IEEE-exact.</b> <c>floor(log10(rough))</c> and <c>10^k</c>
+/// come from <see cref="ChartMath"/> rather than from the C runtime, for the reason that type's
+/// remarks give: a last-place difference in <c>log10</c> moves <c>k</c> across an integer, which
+/// moves the unit, which moves every gridline on the page.
+/// </remarks>
+internal static class ValueScaleFactory
+{
+    /// <summary>The ladder's mantissas, in the order §5 step 5 walks them.</summary>
+    /// <remarks>
+    /// §5 step 5 reads <c>u = (f ≤ 1 ? 1 : f ≤ 2 ? 2 : f ≤ 5 ? 5 : 10) × 10^k</c>, so the sequence
+    /// step 7 steps along is 1, 2, 5, 10, 20, 50, … — <c>{1,2,5} × 10^k</c> with 10 being the next
+    /// decade's 1. This array is the mantissa part; <see cref="Step"/> carries the decade.
+    /// </remarks>
+    private static readonly int[] Mantissas = [1, 2, 5];
+
+    /// <summary>
+    /// Runs §5 steps 1–8 over one axis's plotted data.
+    /// </summary>
+    /// <param name="data">
+    /// The union of plotted numeric values on this axis (§5's <c>dMin</c>/<c>dMax</c>), or
+    /// <see langword="null"/> when no series on it has any — §5 step 1.
+    /// </param>
+    /// <param name="includeZero">
+    /// §5 step 3's rule: <see langword="true"/> for the bar, column and area families,
+    /// <see langword="false"/> for line and scatter.
+    /// </param>
+    /// <param name="scaling">
+    /// <c>c:scaling</c> as the file states it — step 8's <c>c:min</c>, <c>c:max</c> and
+    /// <c>c:orientation</c>. <c>c:logBase</c> is the caller's to report (W4016); this method uses a
+    /// linear scale whatever it says, which is what §5 step 8 states.
+    /// </param>
+    /// <param name="majorUnit">Step 8's explicit <c>c:majorUnit</c>, or <see langword="null"/>.</param>
+    /// <returns>The scale.</returns>
+    internal static ValueScale Create(
+        ValueRange? data,
+        bool includeZero,
+        AxisScaling? scaling,
+        double? majorUnit)
+    {
+        bool maxMin = scaling?.MaxMin ?? false;
+
+        // Step 1. No data at all: the stated empty scale, and straight to step 8.
+        if (data is not { } range)
+        {
+            return Override(
+                new ValueScale(
+                    ChartDefaults.EmptyAxisMin,
+                    ChartDefaults.EmptyAxisMax,
+                    ChartDefaults.EmptyAxisUnit,
+                    maxMin),
+                scaling,
+                majorUnit);
+        }
+
+        double min = range.Min;
+        double max = range.Max;
+
+        // Step 2. A single value, expanded around itself.
+        if (min == max)
+        {
+            double half = Math.Max(Math.Abs(min) / 2.0, ChartDefaults.SingleValueHalfSpanFloor);
+            min -= half;
+            max += half;
+        }
+
+        // Step 3. Include-zero, bar/column/area only.
+        if (includeZero)
+        {
+            if (min > 0.0)
+            {
+                min = 0.0;
+            }
+
+            if (max < 0.0)
+            {
+                max = 0.0;
+            }
+        }
+
+        // Step 4. Pad — and only the end that is not already zero, which is what keeps step 3's
+        // baseline exactly on the zero line.
+        double pad = ChartDefaults.PadFraction * (max - min);
+        if (min != 0.0)
+        {
+            min -= pad;
+        }
+
+        if (max != 0.0)
+        {
+            max += pad;
+        }
+
+        // Step 5. The unit ladder.
+        double span = max - min;
+        double unit = FirstUnit(span);
+
+        // Steps 6 and 7. Snap, then walk the ladder until the division count is in §5's band.
+        (double snappedMin, double snappedMax, int divisions) = Snap(min, max, unit);
+        while (divisions > ChartDefaults.MaxDivisions)
+        {
+            unit = Step(unit, up: true);
+            (snappedMin, snappedMax, divisions) = Snap(min, max, unit);
+        }
+
+        while (divisions < ChartDefaults.MinDivisions)
+        {
+            double candidate = Step(unit, up: false);
+            (double candidateMin, double candidateMax, int candidateDivisions) = Snap(min, max, candidate);
+            if (candidateDivisions > ChartDefaults.MaxDivisions)
+            {
+                break;
+            }
+
+            unit = candidate;
+            (snappedMin, snappedMax, divisions) = (candidateMin, candidateMax, candidateDivisions);
+        }
+
+        return Override(new ValueScale(snappedMin, snappedMax, unit, maxMin), scaling, majorUnit);
+    }
+
+    /// <summary>§5 step 5, on its own: the first unit the ladder offers for a span.</summary>
+    private static double FirstUnit(double span)
+    {
+        // Steps 2 and 4 leave a positive span for every reachable input; a caller that produced
+        // none would divide by zero below and end with a NaN axis rather than an exception.
+        if (!double.IsFinite(span) || span <= 0.0)
+        {
+            return ChartDefaults.EmptyAxisUnit;
+        }
+
+        double rough = span / ChartDefaults.DivisionTarget;
+        int decade = ChartMath.FloorLog10(rough);
+        double power = ChartMath.Pow10(decade);
+        double mantissa = rough / power;
+
+        double chosen = mantissa <= 1.0 ? 1.0
+            : mantissa <= 2.0 ? 2.0
+            : mantissa <= 5.0 ? 5.0
+            : 10.0;
+
+        return chosen * power;
+    }
+
+    /// <summary>§5 step 6: snap the padded bounds outward to whole units, and count the divisions.</summary>
+    private static (double Min, double Max, int Divisions) Snap(double min, double max, double unit)
+    {
+        double snappedMin = Math.Floor(Round(min / unit)) * unit;
+        double snappedMax = Math.Ceiling(Round(max / unit)) * unit;
+        double divisions = Round((snappedMax - snappedMin) / unit);
+        return (snappedMin, snappedMax, (int)Math.Round(divisions, MidpointRounding.AwayFromZero));
+    }
+
+    /// <summary>
+    /// The neighbouring rung of the <c>{1,2,5} × 10^k</c> sequence §5 step 7 walks.
+    /// </summary>
+    /// <param name="unit">The current unit.</param>
+    /// <param name="up">Up the ladder (a coarser unit) or down it (a finer one).</param>
+    /// <returns>The next unit.</returns>
+    private static double Step(double unit, bool up)
+    {
+        int decade = ChartMath.FloorLog10(unit);
+        double power = ChartMath.Pow10(decade);
+        double mantissa = Round(unit / power);
+
+        // Which rung the current unit sits on. A unit that is not a ladder value — which step 8's
+        // explicit c:majorUnit can produce and step 5 cannot — is moved to the nearest rung in the
+        // asked-for direction rather than refused, so that a ladder walk always terminates.
+        int rung = 0;
+        while (rung < Mantissas.Length && Mantissas[rung] < mantissa)
+        {
+            rung++;
+        }
+
+        if (up)
+        {
+            return rung + 1 < Mantissas.Length
+                ? Mantissas[rung + 1] * power
+                : Mantissas[0] * ChartMath.Pow10(decade + 1);
+        }
+
+        return rung - 1 >= 0
+            ? Mantissas[rung - 1] * power
+            : Mantissas[^1] * ChartMath.Pow10(decade - 1);
+    }
+
+    /// <summary>§5 step 8: <c>c:min</c>, <c>c:max</c> and <c>c:majorUnit</c> each replace their computed value.</summary>
+    private static ValueScale Override(ValueScale scale, AxisScaling? scaling, double? majorUnit)
+    {
+        double min = scaling?.Min is { } explicitMin && double.IsFinite(explicitMin) ? explicitMin : scale.Min;
+        double max = scaling?.Max is { } explicitMax && double.IsFinite(explicitMax) ? explicitMax : scale.Max;
+        double unit = majorUnit is { } explicitUnit && double.IsFinite(explicitUnit) && explicitUnit > 0.0
+            ? explicitUnit
+            : scale.Unit;
+
+        // "others recomputed around them" — and the one recomputation §5 leaves undefined is what to
+        // do when the two explicit bounds cross. The scale is used as stated rather than reordered:
+        // reordering would draw an axis the file did not ask for, and Position() answers a
+        // zero-or-negative span without producing NaN coordinates.
+        return scale with { Min = min, Max = max, Unit = unit };
+    }
+
+    /// <summary>
+    /// The one rounding this file applies, and only to a quotient that a snap or a rung test is
+    /// about to floor.
+    /// </summary>
+    /// <remarks>
+    /// <c>0.3 / 0.1</c> is 2.9999999999999996 in IEEE double, and <c>floor</c> of that is 2 where
+    /// the axis wants 3 — a gridline missing from the top of the plot. Twelve significant places is
+    /// far below anything §5's arithmetic can carry as signal and far above anything a double's
+    /// last-place error reaches. <see cref="Math.Round(double, int, MidpointRounding)"/> is exact
+    /// selection, not a transcendental, so it is deterministic across platforms.
+    /// </remarks>
+    private static double Round(double value) =>
+        double.IsFinite(value) ? Math.Round(value, 12, MidpointRounding.ToEven) : value;
+}
+
+/// <summary>The closed interval one axis's plotted data spans — §5's <c>dMin</c>, <c>dMax</c>.</summary>
+/// <param name="Min">The least plotted value.</param>
+/// <param name="Max">The greatest.</param>
+internal readonly record struct ValueRange(double Min, double Max)
+{
+    /// <summary>The range over <paramref name="values"/>, or <see langword="null"/> when there are none.</summary>
+    /// <param name="values">The plotted numeric values, blanks already removed (§6).</param>
+    /// <returns>The range, or <see langword="null"/>.</returns>
+    internal static ValueRange? Of(IEnumerable<double> values)
+    {
+        double min = double.PositiveInfinity;
+        double max = double.NegativeInfinity;
+        bool any = false;
+
+        foreach (double value in values)
+        {
+            // A non-finite cached value is not a number the axis can be scaled to. §6's last
+            // sentence makes an error cached value a blank point, and an infinity is the same
+            // shape of input: it says nothing about where the axis should end.
+            if (!double.IsFinite(value))
+            {
+                continue;
+            }
+
+            any = true;
+            min = Math.Min(min, value);
+            max = Math.Max(max, value);
+        }
+
+        return any ? new ValueRange(min, max) : null;
+    }
+}
