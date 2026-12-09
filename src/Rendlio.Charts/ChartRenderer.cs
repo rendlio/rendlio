@@ -134,6 +134,19 @@ internal sealed partial class ChartPlanBuilder
         "The legend does not fit the reserve FS-05 §4 step 3 caps at 0.30 of the chart's inner "
         + "rectangle, and the entries past it are not drawn (FS-05 §9).";
 
+    /// <summary>The detail §9's truncation arm carries — a name shortened, not an entry dropped.</summary>
+    private const string LegendTruncatedDetail =
+        "A legend entry's text is wider than §9's cap of 0.30 of the chart's inner rectangle, so it "
+        + "is drawn ellipsis-truncated. Every entry the legend has is drawn; what is shortened is a "
+        + "name (FS-05 §9).";
+
+    /// <summary>The detail §5's dense-category arm carries — FS-05 OPEN-26(p).</summary>
+    private const string DenseCategoryAxisDetail =
+        "This axis has more category slots than it has points of length, so its tick marks and "
+        + "gridlines are drawn at every n-th slot boundary rather than at every one — two boundaries "
+        + "closer than a point are one boundary. §5 states the marks and no bound on how many "
+        + "(OPEN-26); the category labels are thinned by §5's own formula either way.";
+
     /// <summary>The detail §10's upright-stack arm carries.</summary>
     private const string RotatedTextDetail =
         "The IR carries no rotation op at this milestone (FS-05 §10), so a value-axis title is "
@@ -147,6 +160,39 @@ internal sealed partial class ChartPlanBuilder
     private const string LogarithmicDetail =
         "A logarithmic value axis is not supported (FS-05 §5 step 8); a linear scale over the same "
         + "bounds is used, so every plotted position is wrong.";
+
+    /// <summary>The detail §4 step 4's deleted-axis arm carries — FS-05 OPEN-26(o).</summary>
+    private const string DeletedAxisTitleDetail =
+        "This axis states c:delete val=\"1\", so §4 step 4 drops its line, its ticks, its labels and "
+        + "its reserve — and with the reserve, the band its title would have been drawn in. FS-05 "
+        + "names only the first three, so whether a deleted axis keeps its title is a silence "
+        + "(OPEN-26); the title is not drawn, and this entry is what says so.";
+
+    /// <summary>The detail a construct on an axis outside the drawn pair carries.</summary>
+    private const string UnboundAxisDetail =
+        "This construct belongs to an axis no chart-type element in this plot names in its c:axId "
+        + "pair, so it is part of a second axis group that is not drawn at this milestone (FS-05 "
+        + "§5.1, W4019).";
+
+    /// <summary>The detail every construct a frame with no room for a plot carries.</summary>
+    private const string NoPlotRoomDetail =
+        "§4 steps 1-4's bands — the title, the legend reserve and the axis label bands — leave this "
+        + "frame no rectangle for the plot, so the series, the axes and the gridlines are not drawn. "
+        + "The chart area, its border and its title are.";
+
+    /// <summary>The detail §5's coarsened-unit arm carries — FS-05 OPEN-26(m).</summary>
+    private const string MajorUnitCoarsenedDetail =
+        "§5 step 8's explicit c:min, c:max and c:majorUnit ask for more major ticks than this frame "
+        + "can draw apart — two ticks closer than a point are one tick. The unit was stepped up §5's "
+        + "own {1,2,5} ladder until the axis fits, so the gridlines and labels are coarser than the "
+        + "file asked for. FS-05 states no bound on these three (OPEN-26).";
+
+    /// <summary>The detail §2's clamped-count arm carries — FS-05 OPEN-26(n).</summary>
+    private const string CategoryCountClampedDetail =
+        "A series cache declares more points than a c:numRef range can address — more than a "
+        + "worksheet column has rows — so the categories past that are not laid out. §2 states no "
+        + "bound on c:ptCount and FS-05 Open 15 records that FS-12 §5 caps no part of a chart's "
+        + "cached data; this is the documented fallback (OPEN-26).";
 
     /// <summary>The detail §2's no-cache arm carries.</summary>
     private const string NoCacheDetail =
@@ -195,7 +241,7 @@ internal sealed partial class ChartPlanBuilder
 
         ChartAxes axes = ResolveAxes(plot);
         IReadOnlyList<PlottedSeries> series = ReadSeries(plot);
-        IReadOnlyList<string> categories = ReadCategories(plot);
+        CategoryLabels categories = ReadCategories(plot);
 
         ValueScale scale = BuildScale(axes, series);
         IReadOnlyList<string> valueLabels = ValueLabels(axes, scale);
@@ -208,6 +254,22 @@ internal sealed partial class ChartPlanBuilder
         LegendPlan? legend = PlanLegend(inner, series);
         IrRect body = legend?.Remaining ?? inner;
         IrRect plotRect = ReserveAxes(body, plot, axes, categories, valueLabels);
+
+        // §4 steps 1-4's bands can take the whole inner rect — a small frame with wide value labels,
+        // a title that wraps to several lines, a legend at its 0.30 cap. Every paint below then
+        // returns early, and the constructs SelectPlot and ResolveAxes recorded `rendered` would
+        // claim geometry no op carries. Recorded here, where the rectangle is known and before
+        // anything reads it, because Record keeps the worse status and this is the worse one.
+        if (plotRect.W <= 0.0 || plotRect.H <= 0.0)
+        {
+            Record(
+                plot.Transposed ? ChartConstruct.BarClustered : ChartConstruct.ColumnClustered,
+                FeatureStatus.Approximated,
+                NoPlotRoomDetail);
+            Record(ChartConstruct.AxisValue, FeatureStatus.Approximated, NoPlotRoomDetail);
+            Record(ChartConstruct.AxisCategory, FeatureStatus.Approximated, NoPlotRoomDetail);
+            Record(ChartConstruct.Gridlines, FeatureStatus.Approximated, NoPlotRoomDetail);
+        }
 
         // §4 steps 6–8, in §4 step 7's paint order. The chart fill and border are already down.
         PaintPlotFill(plotRect);
@@ -284,11 +346,17 @@ internal sealed partial class ChartPlanBuilder
                 FeatureStatus.Rendered);
         }
 
+        (int categories, bool clamped) = PlottedData.CategoryCount(chosen.Series);
+        if (clamped)
+        {
+            Record(ChartConstruct.AxisCategory, FeatureStatus.Approximated, CategoryCountClampedDetail);
+        }
+
         return new BarPlot(
             chosen,
             chosen.BarDir == BarDirection.Bar,
             stacked,
-            PlottedData.CategoryCount(chosen.Series));
+            categories);
     }
 
     /// <summary>§12's table, read off the model: which feature id a chart-type child is.</summary>
@@ -376,22 +444,53 @@ internal sealed partial class ChartPlanBuilder
             }
         }
 
+        // The two loops below are split on whether the axis is one this plot's c:axId pair names,
+        // because only that pair is painted. An axis outside it carries its gridlines and its title
+        // into a group §5.1 does not draw at this milestone, and recording those `rendered` would
+        // claim geometry the paint never emits — which, since FS-09 §6 keeps `rendered` out of a
+        // convert report, would be an omission with no entry at all rather than a wrong one.
         foreach (ChartAxis axis in _chart.PlotArea.Axes)
         {
+            bool bound = ReferenceEquals(axis, value) || ReferenceEquals(axis, category);
+
+            if (axis.MinorGridlines)
+            {
+                // Minor gridlines are not drawn on any axis, bound or not, so this arm does not
+                // depend on the split.
+                Warn(ChartWarnings.MinorGridlinesNotRendered, []);
+                Record(ChartConstruct.Gridlines, FeatureStatus.Approximated, MinorGridlinesDetail);
+            }
+
+            if (!bound)
+            {
+                if (axis.MajorGridlines)
+                {
+                    Record(ChartConstruct.Gridlines, FeatureStatus.Approximated, UnboundAxisDetail);
+                }
+
+                if (axis.Title is not null)
+                {
+                    Record(ChartConstruct.Title, FeatureStatus.Approximated, UnboundAxisDetail);
+                }
+
+                continue;
+            }
+
             if (axis.MajorGridlines)
             {
                 Record(ChartConstruct.Gridlines, FeatureStatus.Rendered);
             }
 
-            if (axis.MinorGridlines)
-            {
-                Warn(ChartWarnings.MinorGridlinesNotRendered, []);
-                Record(ChartConstruct.Gridlines, FeatureStatus.Approximated, MinorGridlinesDetail);
-            }
-
             if (axis.Title is not null)
             {
-                Record(ChartConstruct.Title, FeatureStatus.Rendered);
+                // §4 step 4: a deleted axis drops its reserve, and the title's band is part of that
+                // reserve — so the title the file states is not drawn. ReserveAxes reserves nothing
+                // for it either; AxisTitleOf is the one place that decides, and this is the entry it
+                // owes (FS-05 OPEN-26(o)).
+                Record(
+                    ChartConstruct.Title,
+                    axis.Deleted ? FeatureStatus.Approximated : FeatureStatus.Rendered,
+                    axis.Deleted ? DeletedAxisTitleDetail : null);
             }
         }
 
@@ -436,7 +535,7 @@ internal sealed partial class ChartPlanBuilder
             series.Add(new PlottedSeries(
                 index,
                 one.Name ?? PlottedData.FallbackName(index),
-                PlottedData.Values(one.Values, plot.CategoryCount, blanks),
+                PlottedData.Values(one.Values, hasCache, plot.CategoryCount, blanks),
                 SeriesColor(index, one.Fill),
                 one.Line is { NoLine: false } line ? line : null,
                 hasCache));
@@ -467,34 +566,54 @@ internal sealed partial class ChartPlanBuilder
     }
 
     /// <summary>§2's category labels, formatted through FS-02 where the cache holds numbers.</summary>
-    private IReadOnlyList<string> ReadCategories(BarPlot plot) =>
-        PlottedData.Categories(plot.Plot.Series, plot.CategoryCount, FormatNumber);
+    private CategoryLabels ReadCategories(BarPlot plot) =>
+        CategoryLabels.Of(plot.Plot.Series, plot.CategoryCount, FormatNumber);
 
     // ----------------------------------------------------------------- scale ---
 
     /// <summary>§5 steps 1–8 over the plotted data on this plot's value axis.</summary>
-    private static ValueScale BuildScale(ChartAxes axes, IReadOnlyList<PlottedSeries> series)
+    /// <remarks>
+    /// The scale steps 1–8 produce is then held to what the frame can draw: see
+    /// <see cref="DrawableTicks"/>, and FS-05 <c>OPEN-26</c>(m) for why §5 needed a bound it does
+    /// not state.
+    /// </remarks>
+    private ValueScale BuildScale(ChartAxes axes, IReadOnlyList<PlottedSeries> series)
     {
         var plotted = new List<double>();
         foreach (PlottedSeries one in series)
         {
-            foreach (double? value in one.Values)
-            {
-                if (value is { } number)
-                {
-                    plotted.Add(number);
-                }
-            }
+            plotted.AddRange(one.Values.Plotted);
         }
 
         // §5 step 3: include-zero is the bar, column and area families' rule, and this renderer
         // draws two of the three.
-        return ValueScaleFactory.Create(
+        ValueScale scale = ValueScaleFactory.Create(
             ValueRange.Of(plotted),
             includeZero: true,
             axes.Value?.Scaling,
             axes.Value?.MajorUnit);
+
+        ValueScale drawable = ValueScaleFactory.Coarsen(scale, DrawableTicks);
+        if (drawable.Unit != scale.Unit)
+        {
+            Record(ChartConstruct.AxisValue, FeatureStatus.Approximated, MajorUnitCoarsenedDetail);
+        }
+
+        return drawable;
     }
+
+    /// <summary>
+    /// The most major ticks this frame can draw apart — one per point of its longer side.
+    /// </summary>
+    /// <remarks>
+    /// Two ticks closer together than a point are one tick, so a count above this is geometry no
+    /// page can show and an allocation no markup paid for: <c>c:majorUnit val="1e-9"</c> over a span
+    /// of 100 is 10<sup>11</sup> labels to format, measure and emit, out of one attribute. The frame
+    /// is the bound rather than the plot rectangle because the scale is settled before §4 step 4's
+    /// bands are — step 4 needs the formatted labels — and the plot is never larger than the frame.
+    /// </remarks>
+    private int DrawableTicks =>
+        Math.Max(2, (int)Math.Ceiling(Math.Max(_frame.W, _frame.H)) + 1);
 
     /// <summary>
     /// §5's axis number-format paragraph: one label per major tick, through FS-02's engine.
@@ -502,7 +621,12 @@ internal sealed partial class ChartPlanBuilder
     private string[] ValueLabels(ChartAxes axes, ValueScale scale)
     {
         string? code = AxisFormatCode(axes.Value);
-        string[] labels = new string[scale.TickCount];
+
+        // BuildScale has already coarsened the unit until the count fits DrawableTicks, so this
+        // allocation is bounded by the frame. Taking the minimum again rather than trusting that is
+        // the cheap half of a guard whose expensive half is an OverflowException in a stage FS-12
+        // §10.4 makes unconditional.
+        string[] labels = new string[Math.Min(scale.TickCount, DrawableTicks)];
         for (int index = 0; index < labels.Length; index++)
         {
             labels[index] = FormatNumber(scale.Tick(index), code);

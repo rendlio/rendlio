@@ -1,14 +1,222 @@
+using System.Globalization;
 using Rendlio.Model;
 
 namespace Rendlio.Charts;
 
 /// <summary>
-/// One series as §3 plots it: its name, its colour, and one slot per category holding the value or
-/// <see langword="null"/> for a blank (§6).
+/// One series' plotted values, held as the sparse set FS-05 §2 describes rather than as one slot per
+/// category.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Sparse because <c>c:ptCount</c> is a count the file DECLARES and nothing in the part pays
+/// for.</b> §2 makes a cache "<c>c:ptCount</c> and sparse <c>c:pt idx</c> entries", so
+/// <c>&lt;c:ptCount val="200000000"/&gt;</c> with three <c>c:pt</c> children is two kilobytes of
+/// markup describing two hundred million categories. A slot-per-category array of those is 3.2 GB
+/// per series before a single bar is drawn — an amplification FS-05 <b>Open 15</b> does not cover,
+/// because its reasoning is about <em>reading</em> a hundred million <c>c:pt</c> elements, which
+/// FS-12 §5's byte caps do bound. Holding the points instead means the declared count costs one
+/// <see cref="int"/> and the geometry loop runs once per point that exists.
+/// </para>
+/// <para>
+/// <b>§6's <c>zero</c> is a flag rather than a fill.</b> "Zero substituted for the blank" over a
+/// declared count is the same amplification by another name, and a bar of value zero runs from
+/// <c>y(clamp(0))</c> to <c>y(clamp(0))</c> — a rectangle with no extent, which paints nothing. So
+/// the substitution is carried here and <c>ChartPlanBuilder.PaintSeries</c> emits nothing for a bar
+/// with no extent, which is the same page and a shorter IR.
+/// </para>
+/// </remarks>
+internal sealed class SeriesValues
+{
+    private readonly (int Slot, double Value)[] _points;
+
+    /// <summary>Creates one series' values.</summary>
+    /// <param name="points">The cached points, ascending by slot and each slot stated once.</param>
+    /// <param name="slotCount">§2's <c>n</c> — how many categories the plot has.</param>
+    /// <param name="blanksAreZero">§6's <c>zero</c>: a slot no point names plots as 0.</param>
+    internal SeriesValues((int Slot, double Value)[] points, int slotCount, bool blanksAreZero)
+    {
+        _points = points;
+        SlotCount = slotCount;
+        BlanksAreZero = blanksAreZero;
+    }
+
+    /// <summary>An empty series, for one whose cache is absent (§2's no-data series).</summary>
+    internal static SeriesValues None { get; } = new([], 0, false);
+
+    /// <summary>§2's <c>n</c>.</summary>
+    internal int SlotCount { get; }
+
+    /// <summary>§6's <c>zero</c>.</summary>
+    internal bool BlanksAreZero { get; }
+
+    /// <summary>The cached points, ascending by slot.</summary>
+    internal IReadOnlyList<(int Slot, double Value)> Points => _points;
+
+    /// <summary>Whether any slot of this series is blank — so §6's <c>zero</c> has something to fill.</summary>
+    internal bool HasBlanks => _points.Length < SlotCount;
+
+    /// <summary>
+    /// Every value §5 scales the axis to: the cached points, plus a zero when §6's <c>zero</c> is in
+    /// force and some slot is blank.
+    /// </summary>
+    internal IEnumerable<double> Plotted
+    {
+        get
+        {
+            foreach ((int _, double value) in _points)
+            {
+                yield return value;
+            }
+
+            if (BlanksAreZero && HasBlanks)
+            {
+                yield return 0.0;
+            }
+        }
+    }
+}
+
+/// <summary>
+/// One plot's category labels, read on demand rather than materialised one string per slot.
+/// </summary>
+/// <remarks>
+/// Same reason as <see cref="SeriesValues"/>: §2's <c>"1".."n"</c> fallback over a declared count is
+/// <c>n</c> string allocations for markup that paid for none of them. The stated labels are bounded
+/// by the <c>c:pt</c> elements the part carries; everything else is produced when it is asked for.
+/// </remarks>
+internal sealed class CategoryLabels
+{
+    private readonly Dictionary<int, string> _stated;
+
+    private CategoryLabels(Dictionary<int, string> stated, int count)
+    {
+        _stated = stated;
+        Count = count;
+    }
+
+    /// <summary>A plot with no categories.</summary>
+    internal static CategoryLabels None { get; } = new([], 0);
+
+    /// <summary>§2's <c>n</c>.</summary>
+    internal int Count { get; }
+
+    /// <summary>The label for one slot: the cache's, or §2's <c>"1".."n"</c> fallback.</summary>
+    /// <param name="slot">The slot, 0-based.</param>
+    /// <returns>The label.</returns>
+    internal string this[int slot] =>
+        _stated.TryGetValue(slot, out string? stated) ? stated : Ordinal(slot);
+
+    /// <summary>
+    /// §2's category labels: strings from a <c>strCache</c>, numbers formatted per their
+    /// <c>formatCode</c>, and <c>"1".."n"</c> for every slot no cache names.
+    /// </summary>
+    /// <param name="series">The plot's series, in document order.</param>
+    /// <param name="count">§2's <c>n</c>.</param>
+    /// <param name="format">
+    /// How a numeric cached category is turned into text — FS-02's engine, as the caller composed it.
+    /// </param>
+    /// <returns>The labels.</returns>
+    /// <remarks>
+    /// The <em>first</em> series that states a <c>c:cat</c> is the one read. §2 gives the category
+    /// axis one set of labels and does not say which series' cache wins when two disagree; document
+    /// order is the reading, recorded in FS-05 <c>OPEN-26</c>, and it matches what §2's <c>n</c>
+    /// already does by taking a maximum over all of them rather than trusting one.
+    /// </remarks>
+    internal static CategoryLabels Of(
+        IReadOnlyList<ChartSeries> series,
+        int count,
+        Func<double, string?, string> format)
+    {
+        if (count <= 0)
+        {
+            return None;
+        }
+
+        DataRef? categories = null;
+        foreach (ChartSeries one in series)
+        {
+            if (one.Categories is { HasCache: true } stated)
+            {
+                categories = stated;
+                break;
+            }
+        }
+
+        var labels = new Dictionary<int, string>();
+        if (categories is not null)
+        {
+            foreach (CachePoint point in categories.Points)
+            {
+                if (point.Idx is not { } index || index < 0 || index >= count)
+                {
+                    continue;
+                }
+
+                if (point.Text is { } text)
+                {
+                    labels[index] = text;
+                }
+                else if (point.Number is { } number && double.IsFinite(number))
+                {
+                    labels[index] = format(number, point.FormatCode ?? categories.FormatCode);
+                }
+            }
+        }
+
+        return new CategoryLabels(labels, count);
+    }
+
+    /// <summary>
+    /// The widest label, for §4 step 4's band and §5's label-skipping formula.
+    /// </summary>
+    /// <param name="measure">How a label is measured, in points.</param>
+    /// <returns>The widest, in points; zero when there are no labels.</returns>
+    /// <remarks>
+    /// <b>Bounded by the labels the file states, not by <c>n</c>.</b> Measuring every ordinal of a
+    /// declared two hundred million would be the allocation this type exists to avoid, spent in the
+    /// shaper instead of the heap. So the stated labels are all measured — there are at most as many
+    /// as the part carries <c>c:pt</c> elements — and the ordinal fallback contributes at most
+    /// eleven more: <c>Ordinal(n − 1)</c>, and the same-digit numbers of that many digits, one per
+    /// decimal digit. A shaped run's advance is the sum of its glyphs' advances, so the widest
+    /// <c>d</c>-digit ordinal is <c>d</c> copies of the widest digit — which makes this the exact
+    /// maximum for a face whose digits do not kern against each other, and an upper bound for one
+    /// whose do. Erring wide costs a slightly larger skip, never a missing band.
+    /// </remarks>
+    internal double Widest(Func<string, double> measure)
+    {
+        double widest = 0.0;
+        foreach (string label in _stated.Values)
+        {
+            widest = Math.Max(widest, measure(label));
+        }
+
+        if (_stated.Count >= Count)
+        {
+            return widest;
+        }
+
+        string longest = Ordinal(Count - 1);
+        widest = Math.Max(widest, measure(longest));
+        for (char digit = '0'; digit <= '9'; digit++)
+        {
+            widest = Math.Max(widest, measure(new string(digit, longest.Length)));
+        }
+
+        return widest;
+    }
+
+    /// <summary>§2's <c>"1".."n"</c> fallback label for one slot.</summary>
+    private static string Ordinal(int slot) =>
+        (slot + 1).ToString(CultureInfo.InvariantCulture);
+}
+
+/// <summary>
+/// One series as §3 plots it: its name, its colour, and the values §2 read out of its cache.
 /// </summary>
 /// <param name="Index">The series' position in document order — §7's <c>j</c>.</param>
 /// <param name="Name">§2's name, with its <c>"Series N"</c> fallback already applied.</param>
-/// <param name="Values">One entry per category; <see langword="null"/> where §6 leaves a gap.</param>
+/// <param name="Values">The cached points, sparse — see <see cref="SeriesValues"/>.</param>
 /// <param name="Color">§7's colour for it, with any <c>c:spPr</c> solidFill already applied.</param>
 /// <param name="Outline">
 /// §3.1's "no outline by default; <c>c:spPr/a:ln</c> honoured when explicit" — the line the file
@@ -21,7 +229,7 @@ namespace Rendlio.Charts;
 internal sealed record PlottedSeries(
     int Index,
     string Name,
-    IReadOnlyList<double?> Values,
+    SeriesValues Values,
     Rgba Color,
     LineStyle? Outline,
     bool HasCache);
@@ -41,160 +249,113 @@ internal static class PlottedData
     /// <param name="index">The series' position in document order, 0-based.</param>
     /// <returns>The name.</returns>
     internal static string FallbackName(int index) =>
-        string.Create(
-            System.Globalization.CultureInfo.InvariantCulture,
-            $"Series {index + 1}");
+        string.Create(CultureInfo.InvariantCulture, $"Series {index + 1}");
 
     /// <summary>
-    /// §2's category count: <c>n = max over series of ptCount(cat/val)</c>.
+    /// §2's category count: <c>n = max over series of ptCount(cat/val)</c>, clamped to what a
+    /// <c>c:numRef</c> range can address.
     /// </summary>
     /// <param name="series">The plot's series, in document order.</param>
-    /// <returns>The count; zero when no series states one.</returns>
-    internal static int CategoryCount(IReadOnlyList<ChartSeries> series)
+    /// <returns>The count and whether the clamp bit.</returns>
+    /// <remarks>
+    /// <b>The clamp is FS-05 <c>OPEN-26</c>(n)'s documented fallback.</b> §2 states no bound on
+    /// <c>c:ptCount</c> and FS-05 <b>Open 15</b> records that FS-12 §5 caps nothing in a chart at
+    /// all. <see cref="ChartDefaults.MaxCategorySlots"/> is the format's own column height, which is
+    /// the most cells a <c>c:numRef</c> range can address, so no cache a producer wrote can reach
+    /// it and a cache that declares more is describing a range no workbook has. The caller reports
+    /// the clamp rather than swallowing it.
+    /// </remarks>
+    internal static (int Count, bool Clamped) CategoryCount(IReadOnlyList<ChartSeries> series)
     {
-        int count = 0;
+        long count = 0;
         foreach (ChartSeries one in series)
         {
             count = Math.Max(count, Length(one.Categories));
             count = Math.Max(count, Length(one.Values));
         }
 
-        return count;
+        return count > ChartDefaults.MaxCategorySlots
+            ? (ChartDefaults.MaxCategorySlots, true)
+            : ((int)count, false);
     }
 
     /// <summary>
-    /// §6's reading of one series' cached values, one slot per category.
+    /// §6's reading of one series' cached values.
     /// </summary>
     /// <param name="values">The series' <c>c:val</c> cache, or <see langword="null"/>.</param>
+    /// <param name="hasCache">Whether the series has a cache at all (§2's no-data test).</param>
     /// <param name="categoryCount">§2's <c>n</c>.</param>
     /// <param name="blanks">The chart's <c>c:dispBlanksAs</c>, already defaulted by the caller.</param>
-    /// <returns>The values; <see langword="null"/> entries are §6's gaps.</returns>
+    /// <returns>The points, and §6's blank rule.</returns>
     /// <remarks>
     /// <para><b>A missing <c>idx</c> is a gap, and so is an error.</b> §2 makes a cache
     /// "<c>ptCount</c> + sparse <c>c:pt idx</c>", so a category no point names is blank; §6's last
     /// sentence makes an error cached value a blank point. A point whose <c>@idx</c> is unreadable
     /// keeps its value and states no index (FS-05 Open 16(e)), so it names no category and is not
     /// placed — the alternative, placing it at 0, would put two such points in one slot.</para>
+    /// <para><b>§6's <c>zero</c> does not reach a series with no cache.</b> §2 says such a series
+    /// "occupies a legend entry and a colour slot but <em>plots nothing</em>", and §6's <c>zero</c>
+    /// rule is about a blank point <em>inside</em> a cache — there are no points inside a cache that
+    /// is not there. Zero-filling one would make §11's S7 false and put a degenerate bar in every
+    /// slot.</para>
     /// <para><b><c>span</c> is a line/scatter rule.</b> §6 states it for those two families and says
     /// the others treat it as <c>gap</c>, which is what a bar plot does here.</para>
     /// </remarks>
-    internal static IReadOnlyList<double?> Values(
+    internal static SeriesValues Values(
         DataRef? values,
+        bool hasCache,
         int categoryCount,
         DisplayBlanks blanks)
     {
-        double?[] slots = new double?[categoryCount];
-        if (values is { HasCache: true })
+        if (!hasCache || values is not { HasCache: true } cache || categoryCount <= 0)
         {
-            foreach (CachePoint point in values.Points)
-            {
-                if (point.Idx is not { } index || index < 0 || index >= categoryCount)
-                {
-                    continue;
-                }
-
-                if (point.Number is { } number && double.IsFinite(number))
-                {
-                    slots[index] = number;
-                }
-            }
+            return SeriesValues.None;
         }
 
-        if (blanks == DisplayBlanks.Zero)
-        {
-            for (int index = 0; index < slots.Length; index++)
-            {
-                slots[index] ??= 0.0;
-            }
-        }
-
-        return slots;
-    }
-
-    /// <summary>
-    /// §2's category labels: strings from a <c>strCache</c>, numbers formatted per their
-    /// <c>formatCode</c>, and <c>"1".."n"</c> when no series states a <c>c:cat</c> at all.
-    /// </summary>
-    /// <param name="series">The plot's series, in document order.</param>
-    /// <param name="categoryCount">§2's <c>n</c>.</param>
-    /// <param name="format">
-    /// How a numeric cached category is turned into text — FS-02's engine, as the caller composed it.
-    /// </param>
-    /// <returns>One label per category.</returns>
-    /// <remarks>
-    /// The <em>first</em> series that states a <c>c:cat</c> is the one read. §2 gives the category
-    /// axis one set of labels and does not say which series' cache wins when two disagree; document
-    /// order is the reading, recorded in FS-05 <c>OPEN-26</c>, and it matches what §2's <c>n</c>
-    /// already does by taking a maximum over all of them rather than trusting one.
-    /// </remarks>
-    internal static IReadOnlyList<string> Categories(
-        IReadOnlyList<ChartSeries> series,
-        int categoryCount,
-        Func<double, string?, string> format)
-    {
-        DataRef? categories = null;
-        foreach (ChartSeries one in series)
-        {
-            if (one.Categories is { HasCache: true } stated)
-            {
-                categories = stated;
-                break;
-            }
-        }
-
-        string[] labels = new string[categoryCount];
-        for (int index = 0; index < categoryCount; index++)
-        {
-            labels[index] = Ordinal(index);
-        }
-
-        if (categories is null)
-        {
-            return labels;
-        }
-
-        foreach (CachePoint point in categories.Points)
+        var points = new SortedDictionary<int, double>();
+        foreach (CachePoint point in cache.Points)
         {
             if (point.Idx is not { } index || index < 0 || index >= categoryCount)
             {
                 continue;
             }
 
-            if (point.Text is { } text)
+            if (point.Number is { } number && double.IsFinite(number))
             {
-                labels[index] = text;
-            }
-            else if (point.Number is { } number && double.IsFinite(number))
-            {
-                labels[index] = format(number, point.FormatCode ?? categories.FormatCode);
+                points[index] = number;
             }
         }
 
-        return labels;
-    }
+        var ordered = new (int Slot, double Value)[points.Count];
+        int at = 0;
+        foreach ((int slot, double value) in points)
+        {
+            ordered[at++] = (slot, value);
+        }
 
-    /// <summary>§2's <c>"1".."n"</c> fallback label for one category.</summary>
-    private static string Ordinal(int index) =>
-        (index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return new SeriesValues(ordered, categoryCount, blanks == DisplayBlanks.Zero);
+    }
 
     /// <summary>How many categories one cache accounts for: its stated count, or its widest index.</summary>
     /// <remarks>
     /// <c>c:ptCount</c> is what §2 names, and a cache that states none still accounts for the points
-    /// it holds — a producer that omitted the attribute has not said its series is empty.
+    /// it holds — a producer that omitted the attribute has not said its series is empty. Widened to
+    /// <see cref="long"/> so a <c>ptCount</c> of <c>int.MaxValue</c> beside a stated index cannot
+    /// overflow the maximum its caller takes.
     /// </remarks>
-    private static int Length(DataRef? reference)
+    private static long Length(DataRef? reference)
     {
         if (reference is not { HasCache: true })
         {
             return 0;
         }
 
-        int count = reference.PtCount ?? 0;
+        long count = reference.PtCount is { } stated && stated > 0 ? stated : 0;
         foreach (CachePoint point in reference.Points)
         {
             if (point.Idx is { } index && index >= count)
             {
-                count = index + 1;
+                count = (long)index + 1;
             }
         }
 

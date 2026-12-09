@@ -75,7 +75,7 @@ internal sealed partial class ChartPlanBuilder
         }
         else if (truncated)
         {
-            Record(ChartConstruct.Legend, FeatureStatus.Approximated, LegendClippedDetail);
+            Record(ChartConstruct.Legend, FeatureStatus.Approximated, LegendTruncatedDetail);
         }
 
         return plan;
@@ -256,7 +256,7 @@ internal sealed partial class ChartPlanBuilder
         IrRect inner,
         BarPlot plot,
         ChartAxes axes,
-        IReadOnlyList<string> categories,
+        CategoryLabels categories,
         IReadOnlyList<string> valueLabels)
     {
         FontKey font = _text.Key(_chart.TxPr);
@@ -270,11 +270,11 @@ internal sealed partial class ChartPlanBuilder
             widestValue = Math.Max(widestValue, _text.Measure(label, font, sizePt));
         }
 
-        double widestCategory = 0.0;
-        foreach (string label in categories)
-        {
-            widestCategory = Math.Max(widestCategory, _text.Measure(label, font, sizePt));
-        }
+        // Through CategoryLabels.Widest rather than a loop over n: §2's n is a count the file
+        // declares, and measuring a declared two hundred million ordinals through the shaper is the
+        // same amplification the sparse representation exists to refuse. That type's remarks carry
+        // why the answer is still the widest label.
+        double widestCategory = categories.Widest(label => _text.Measure(label, font, sizePt));
 
         // A deleted axis drops its band and keeps its scale (§4 step 4's last sentence).
         bool valueShown = axes.Value is { Deleted: false };
@@ -290,6 +290,10 @@ internal sealed partial class ChartPlanBuilder
             ? (valueShown ? lineHeight + tick : 0.0)
             : (categoryShown ? lineHeight + tick : 0.0);
 
+        // A deleted axis reserves nothing, and its title is part of what the reserve was for
+        // (§4 step 4's "its reserve is dropped"). AxisTitleOf returns none for one, so the band below
+        // is not taken and left blank; ResolveAxes is where the occurrence that omission owes is
+        // recorded (FS-05 OPEN-26(o)).
         _valueTitle = AxisTitleOf(axes.Value, font, sizePt);
         _categoryTitle = AxisTitleOf(axes.Category, font, sizePt);
 
@@ -338,10 +342,13 @@ internal sealed partial class ChartPlanBuilder
             Math.Max(0.0, inner.H - bottom));
     }
 
-    /// <summary>One axis title's text and metrics, or <see langword="null"/> when the axis has none.</summary>
+    /// <summary>
+    /// One axis title's text and metrics, or <see langword="null"/> when the axis has none — or is
+    /// deleted, which §4 step 4 drops the reserve of.
+    /// </summary>
     private static AxisTitle? AxisTitleOf(ChartAxis? axis, FontKey font, double sizePt)
     {
-        if (axis?.Title?.Runs is not { Count: > 0 } runs)
+        if (axis is { Deleted: true } || axis?.Title?.Runs is not { Count: > 0 } runs)
         {
             return null;
         }
@@ -390,7 +397,14 @@ internal sealed partial class ChartPlanBuilder
 
         if (axes.Category is { MajorGridlines: true } && categoryCount > 0)
         {
-            for (int index = 0; index <= categoryCount; index++)
+            // Every n-th boundary, where n keeps two gridlines at least a point apart. §5 says
+            // "Line ops across the plot at each tick" and states no bound; a declared two hundred
+            // million categories is two hundred million identical lines on a 288 pt plot, which is
+            // over-painting rather than fidelity. Coarsening the step loses no visible line and is
+            // recorded in FS-05 OPEN-26(p); the caller reports it once, beside the tick marks that
+            // take the same step.
+            int step = BoundarySkip(plotRect, plot, categoryCount);
+            for (int index = 0; index <= categoryCount; index += step)
             {
                 double at = SlotBoundary(plotRect, plot, categoryCount, index);
                 _ops.Add(Across(plotRect, !plot.Transposed, at));
@@ -445,13 +459,13 @@ internal sealed partial class ChartPlanBuilder
         for (int j = 0; j < m; j++)
         {
             PlottedSeries one = series[j];
-            for (int i = 0; i < categoryCount && i < one.Values.Count; i++)
-            {
-                if (one.Values[i] is not { } value)
-                {
-                    continue;
-                }
 
+            // Over the points the cache HOLDS, not over the slots it declares. §6's `zero` is the
+            // only thing a blank slot could contribute, and a bar of value zero runs from y(clamp(0))
+            // to y(clamp(0)) — a rectangle with no extent, which paints nothing. So a blank slot
+            // emits nothing under either blank rule and the loop is bounded by the markup.
+            foreach ((int i, double value) in one.Values.Points)
+            {
                 // §3.1 steps 2–3, measured along the category axis from the plot's low-coordinate
                 // edge for a column and from its BOTTOM for a bar (§3's preamble: "barDir=bar: slots
                 // bottom→top, i.e. first category at the BOTTOM").
@@ -460,6 +474,13 @@ internal sealed partial class ChartPlanBuilder
                 double extent = ValuePosition(plotRect, plot, scale, Clamp(value, scale));
                 double low = Math.Min(zero, extent);
                 double high = Math.Max(zero, extent);
+                if (high <= low)
+                {
+                    // §3.1 step 4's FillRect with no extent. Emitting it would put an op on the page
+                    // that paints nothing, and a value of zero under §6's `zero` rule would put one
+                    // in every blank slot.
+                    continue;
+                }
 
                 IrRect bar = plot.Transposed
                     ? new IrRect(low, plotRect.Y + plotRect.H - alongLow - barWidth, high - low, barWidth)
@@ -515,6 +536,31 @@ internal sealed partial class ChartPlanBuilder
             : plotRect.Y + plotRect.H - (fraction * plotRect.H);
     }
 
+    /// <summary>
+    /// The step that keeps two slot boundaries at least a point apart on this plot's category axis.
+    /// </summary>
+    /// <param name="plotRect">§4 step 5's <c>rect_plot</c>.</param>
+    /// <param name="plot">The plot, for §3.1's transposition.</param>
+    /// <param name="categoryCount">§2's <c>n</c>.</param>
+    /// <returns>1 when every boundary is at least a point from its neighbour, and the coarser step otherwise.</returns>
+    private static int BoundarySkip(IrRect plotRect, BarPlot plot, int categoryCount)
+    {
+        double axisLength = plot.Transposed ? plotRect.H : plotRect.W;
+        if (axisLength <= 0.0 || categoryCount <= 0)
+        {
+            return 1;
+        }
+
+        double perPoint = categoryCount / axisLength;
+        if (perPoint <= 1.0)
+        {
+            return 1;
+        }
+
+        double step = Math.Ceiling(perPoint);
+        return step >= categoryCount ? Math.Max(1, categoryCount) : (int)step;
+    }
+
     /// <summary>Where slot boundary <paramref name="index"/> sits along the category axis.</summary>
     private static double SlotBoundary(IrRect plotRect, BarPlot plot, int categoryCount, int index)
     {
@@ -532,7 +578,7 @@ internal sealed partial class ChartPlanBuilder
         BarPlot plot,
         ChartAxes axes,
         ValueScale scale,
-        IReadOnlyList<string> categories,
+        CategoryLabels categories,
         IReadOnlyList<string> valueLabels)
     {
         if (plotRect.W <= 0.0 || plotRect.H <= 0.0)
@@ -632,7 +678,7 @@ internal sealed partial class ChartPlanBuilder
         BarPlot plot,
         ChartAxis axis,
         ValueScale scale,
-        IReadOnlyList<string> categories,
+        CategoryLabels categories,
         FontKey font,
         double sizePt,
         Rgba color)
@@ -662,18 +708,26 @@ internal sealed partial class ChartPlanBuilder
 
         // §5's label skipping: N = ceil(n × maxLabelWidth / axisLengthPt), maxLabelWidth being the
         // widest label + 4 pt, with c:tickLblSkip/c:tickMarkSkip overriding it.
-        double widest = 0.0;
-        foreach (string label in categories)
-        {
-            widest = Math.Max(widest, _text.Measure(label, font, sizePt));
-        }
+        double widest = categories.Widest(label => _text.Measure(label, font, sizePt));
 
         double axisLength = plot.Transposed ? plotRect.H : plotRect.W;
         int computed = axisLength > 0.0
             ? (int)Math.Ceiling(categories.Count * (widest + ChartDefaults.CategoryLabelPadPt) / axisLength)
             : 1;
-        int labelSkip = Math.Max(1, axis.TickLabelSkip ?? computed);
-        int markSkip = Math.Max(1, axis.TickMarkSkip ?? 1);
+
+        // The floor under both skips. §5's own formula already thins the labels of a dense axis, but
+        // an explicit c:tickLblSkip or c:tickMarkSkip of 1 overrides it, and n is a count the file
+        // DECLARES — so "one tick per slot boundary" over a declared two hundred million is two
+        // hundred million line ops on a 288 pt axis. Two boundaries closer than a point are one
+        // boundary, so the floor loses no visible mark; FS-05 OPEN-26(p) carries the silence.
+        int floorSkip = BoundarySkip(plotRect, plot, categories.Count);
+        if (floorSkip > 1)
+        {
+            Record(ChartConstruct.AxisCategory, FeatureStatus.Approximated, DenseCategoryAxisDetail);
+        }
+
+        int labelSkip = Math.Max(floorSkip, Math.Max(1, axis.TickLabelSkip ?? computed));
+        int markSkip = Math.Max(floorSkip, Math.Max(1, axis.TickMarkSkip ?? 1));
         double slot = axisLength / categories.Count;
 
         if (outward > 0.0 || inward > 0.0)
