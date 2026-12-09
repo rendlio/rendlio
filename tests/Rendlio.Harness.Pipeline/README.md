@@ -529,14 +529,15 @@ generator-authored drawing-flagging packages, RE-1179 three more generator-autho
 `CF/`, RE-1153 two more, RE-1163 one, RE-1228 five, RE-1163 six desktop-Excel saves under
 `CHT/`, RE-1233 two generator-authored image fixtures under `IMG/` and `SEC/`, RE-1240 one more
 desktop-Excel save under `CHT/chartex`, RE-1368 one more committed copy of an existing save under
-`LAY/hash-hinting-budget`, RE-1246 seven more desktop-Excel saves under `CHT/` and RE-1185
+`LAY/hash-hinting-budget`, RE-1246 seven more desktop-Excel saves under `CHT/`, RE-1185
 **seven** more under `REC/format-eval-certify-*` — the second, third, fourth, fifth and sixth
 landings to move all three cardinals, the fourth of those without a new Excel reading behind it
-and the last two second in size only to the first, RE-1158's eight), and it is why `OPEN-26` is
-narrowed rather than closed.** The cardinals below are gated rather than recorded —
+and the last two second in size only to the first, RE-1158's eight — and RE-1244 four
+generator-authored render fixtures under `CHT/`, which move the first two only), and it is why
+`OPEN-26` is narrowed rather than closed.** The cardinals below are gated rather than recorded —
 `WorkbookProbeReaderTests` walks the whole of `spec/fixtures/` and asserts each one, so a new Excel
 save or an unexpected wrapped drawing part reddens instead of leaving this paragraph quietly false.
-Of 255 workbooks under `spec/fixtures/`, 247 open as packages and **forty** are desktop-Excel
+Of 259 workbooks under `spec/fixtures/`, 251 open as packages and **forty** are desktop-Excel
 saves — the third cardinal has moved five times since the measurement, when RE-1158's eight and
 RE-1153's two landed, again when RE-1163's six did, again when RE-1240's one did and again when
 RE-1246's seven did and again when RE-1185's seven formatting-profile certification fixtures
@@ -545,11 +546,12 @@ those thirty-one is the counter-example the row is waiting for; one of the forty
 move of that kind at all but a second *copy* of one of RE-1163's six (RE-1368 committed
 `CHT/date-axis`'s bytes again as `LAY/hash-hinting-budget`, for the `@bestFit` column width FS-03
 §8.1 needs and re-packing would destroy), so it is one more package carrying an Excel save's markup
-and no more Excel readings than before; all forty carry
-an `mc:AlternateContent` in `xl/workbook.xml` — the `x15ac:absPath` wrapper, one
+and no more Excel readings than before; RE-1233's two image fixtures and RE-1244's four `CHT/`
+render fixtures moved the first two and not the third, all six being generator-authored; all forty
+carry an `mc:AlternateContent` in `xl/workbook.xml` — the `x15ac:absPath` wrapper, one
 `mc:Choice Requires="x15"` and no `mc:Fallback` — and `x15` is not in `OoxmlNamespaces.Understood`.
 So every workbook desktop Excel saves lands on the drop branch, at the first walk. **Two of the
-thirty-five** packages in the tree that hold a drawing part carry the wrapper, and only one of them
+thirty-nine** packages in the tree that hold a drawing part carry the wrapper, and only one of them
 leaves what the count is evidence for where it was: `LAY/shapes-basic` carries it because RE-1228
 wrote it in on purpose — FS-03 §14's form-control recognition row records Excel writing a control's
 shape inside an `mc:AlternateContent`, so FS-19's fixture carries one for the resolver to be
@@ -576,9 +578,13 @@ wrote carry none, and the one carries it with a Fallback. The twenty-ninth throu
 RE-1246's seven M6 family probes (`docs/internal/oracle-probes/FS-05-m6-families.md`), producer
 saves every one, and not one of their forty-four drawing parts is wrapped — so what separates the
 single wrapped package is measured rather than assumed: it is the only one of the fifteen holding a
-*chartEx* frame, and Excel leaves an ordinary chart frame bare. The cardinal counts packages
+*chartEx* frame, and Excel leaves an ordinary chart frame bare. The thirty-sixth through
+thirty-ninth are RE-1244's four `CHT/` render fixtures — `column-clustered-basic`,
+`bar-clustered-negative`, `axis-autoscale-matrix` and `no-cache-detect` — generator-authored too,
+and none carrying the wrapper either. The cardinal counts packages
 holding a drawing part rather than drawing parts, and since RE-1163 the two differ:
-`LAY/drawing-frame-pages` holds two and each chart probe holds between three and eighteen, and every
+`LAY/drawing-frame-pages` holds two, each chart probe holds between three and eighteen,
+`CHT/axis-autoscale-matrix` holds eight and `CHT/no-cache-detect` two, and every
 part of each is read for the wrapper.
 The question `OPEN-26` now holds is whether a §2.3 drop — content the *engine* does not read
 either — is a short measurement or an agreement with the engine; answering it needs a `@Requires` or

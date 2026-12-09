@@ -22,10 +22,10 @@ of anything.
 | SharpFuzz | 2.3.0 | direct, `tests/Rendlio.Fuzz` | MIT | `MIT` | yes |
 | SharpFuzz.Common | 2.2.0 | transitive | MIT | `MIT` | yes |
 | dnlib | 4.4.0 | transitive | MIT | `MIT` | yes |
-| SkiaSharp | 3.119.0 | transitive, via `src/Rendlio.Layout` | MIT | `MIT` | yes |
+| SkiaSharp | 3.119.0 | transitive, via `src/Rendlio.Layout` and `Rendlio.Charts` | MIT | `MIT` | yes |
 | SkiaSharp.NativeAssets.Win32 | 3.119.0 | transitive | MIT | `MIT` | yes |
 | SkiaSharp.NativeAssets.macOS | 3.119.0 | transitive | MIT | `MIT` | yes |
-| HarfBuzzSharp | 8.3.1.1 | transitive, via `src/Rendlio.Layout` | MIT | `MIT` | yes |
+| HarfBuzzSharp | 8.3.1.1 | transitive, via `src/Rendlio.Layout` and `Rendlio.Charts` | MIT | `MIT` | yes |
 | HarfBuzzSharp.NativeAssets.Win32 | 8.3.1.1 | transitive | MIT | `MIT` | yes |
 | HarfBuzzSharp.NativeAssets.macOS | 8.3.1.1 | transitive | MIT | `MIT` | yes |
 
@@ -43,6 +43,14 @@ packages and their non-mobile native satellites. All six are already recorded un
 nothing new to clear; what moved is this table, which is the harness's own record of its resolved
 graph. Nothing in the harness calls either package: no fuzz target shapes text or rasterises
 anything, and the SVG translator emits path segments rather than pixels (ADR-020 §B.5).
+
+**Amended 2026-12-03 (RE-1244).** Those six rows now have a second route into this graph, and it is
+no more a new package than the first was: FS-05 §7 makes chart text "resolved and shaped by
+`Rendlio.Text`", so RE-1244 gave `Rendlio.Charts` a `Rendlio.Text` reference when it implemented
+§3.1's rendering — and this harness references `Rendlio.Charts` for its ChartML target, so the two
+families would resolve here now even without the `fuzz-svg` route. Both are already pinned in
+`Directory.Packages.props` and cleared under FS-00 §5. The fuzz scope is otherwise unchanged: no
+target reaches either library.
 
 `dnlib` is the IL reader/writer SharpFuzz uses for instrumentation. It arrives even though the
 harness itself never instruments anything — the `Fuzzer` runtime type and the `Instrument` API
@@ -104,14 +112,22 @@ structurally cannot catch a regression of it.
   first-party `Rendlio.Ir.PngDecoder` over encoded image bytes, and `ImageHeader` drives FS-12
   §11.2's header read — both `live` rows in FS-12 §14.1. What this bullet exists to bound is
   unchanged by them: neither reaches a SkiaSharp decode. Both enter through `Rendlio.Ir`, which has
-  no SkiaSharp reference and may not gain one (FS-07 §1), and no project this harness references
-  carries one — so fuzzing an image added nothing to the dependency scope above. **Amended
-  2026-11-29 (RE-1225)**: the two image targets landed with FS-07 §6's decoder; the decision is
-  unchanged, only this description of what the scope contains.
+  no SkiaSharp reference and may not gain one (FS-07 §1) — so fuzzing an image added nothing to the
+  dependency scope above. **Amended 2026-11-29 (RE-1225)**: the two image targets landed with FS-07
+  §6's decoder; the decision is unchanged, only this description of what the scope contains.
+  **Amended again 2026-12-03 (RE-1244)**: this bullet used to add "and no project this harness
+  references carries one", and that clause is now false — `Rendlio.Charts` gained a `Rendlio.Text`
+  reference when FS-05 §3.1's rendering landed, and `Rendlio.Text` is where SkiaSharp and
+  HarfBuzzSharp live. The clause was never what the bullet rested on: what bounds the decision is
+  that **no target** reaches a Skia codec, which is a statement about the entry points in
+  `FuzzTargets` and not about the reference graph. `Rendlio.Ir`'s own half is unchanged, and it is
+  the one FS-07 §1 makes normative.
 
 ## Consequences
 
-- One more entry in the SBOM, in the test scope rather than the shipping scope.
+- More entries in the SBOM, in the test scope rather than the shipping scope — one when this
+  ADR was written and nine since RE-1244 (see the licence table's amendment); none of the six
+  added there is a package this repository did not already ship.
 - Dependabot will propose bumps; each goes through the FS-00 §5 licence check as usual. The
   regression net for a bump is `tests/Rendlio.Fuzz.Tests`, which builds and executes every target
   against the committed seeds on every PR.
