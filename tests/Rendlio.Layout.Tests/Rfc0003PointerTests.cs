@@ -173,8 +173,8 @@ public sealed partial class Rfc0003PointerTests
         // That is also why the count is spelled out in §2.6 and in `CfCaps.Trip`'s remarks and
         // nowhere else: every other sentence that names this census — §5's pointer row, §2.7's
         // edits (b) and (f), this class's own remarks — calls it "call-sites-against-one" and
-        // states no cardinal, so a change to the front moves the sentence this theory watches and
-        // does not quietly falsify a handful it does not. RE-1462 arrived at that the expensive
+        // states no cardinal, so a change to the front moves the two sentences this theory watches
+        // and does not quietly falsify a handful it does not. RE-1462 arrived at that the expensive
         // way, its two new `unsupported` sites having falsified every one of them at once.
         //
         // Both sides are read out of the tree: the counts off the sources, the words off the RFC.
@@ -218,6 +218,23 @@ public sealed partial class Rfc0003PointerTests
             $"at {NumberWords[across]} call sites against {NumberWords[skipped]}", Case.Sensitive);
         rfc.ShouldContain(
             $"{NumberWords[inCollection]} in `CfRuleCollection` and {NumberWords[inTwin]} in `CfTwinMerge`",
+            Case.Sensitive);
+
+        // The SECOND copy of the same cardinal, and the one nothing read until now. `CfCaps.Trip`'s
+        // remarks argue the ruling from this very ratio and cite the RFC by path a sentence earlier,
+        // so the two are one census written twice — but every assertion above reads the RFC alone,
+        // and the edit-letter theory reads this file for its letter and its `skipped` count and
+        // never for this sentence. A branch adding an `unsupported` site was therefore FORCED to
+        // move the RFC (this theory reddens) and NOT forced to move `CfCaps.cs`, which then ships a
+        // cardinal the tree has falsified, in the XML documentation a consumer of this type reads.
+        //
+        // It is falsified at a distance — `CfCaps.cs` need not appear in such a branch's diff at
+        // all — so a diff-scoped review cannot see it, which is what makes a gate the remedy rather
+        // than care. RE-1462 is the demonstration: it added the two sites, moved the RFC, and left
+        // this sentence reading "sixteen" until a later reading of the whole census caught it by
+        // hand. One assertion closes the asymmetry, and it is the same count off the same tree.
+        Unwrapped(LayoutRepoPaths.Doc(CapsSource)).ShouldContain(
+            $"against {NumberWords[across]} <see cref=\"{Unsupported}\"/> sites",
             Case.Sensitive);
     }
 
