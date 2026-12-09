@@ -57,6 +57,27 @@ internal static class CfCfvo
         + "the rule is not applied";
 
     /// <summary>
+    /// FS-09 §3 detail for a rule refused because the engine <b>faulted</b> while it was resolving a
+    /// <c>formula</c> cfvo — FS-11 §2.7 (g) case 2, at FS-04 §4's one evaluation.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>Not <see cref="FormulaRefusedDetail"/>'s, and not
+    /// <see cref="FormulaNotNumericDetail"/>'s.</b> The first says the preflight refused the cfvo,
+    /// which is false of one the preflight accepted; the second says the engine answered with
+    /// something that is not a number, which is false of an engine that answered nothing at all and
+    /// is a statement about the user's file rather than about the run. Both were reachable for this
+    /// outcome before §4 stated it, and the second is the one the tree took.</para>
+    /// <para><b>W2502 and not W2505</b>, and the cause is W2502's, stated alone: (g) case 2 makes a
+    /// fault "a fact about the rule rather than about the cells it was asked about", which is
+    /// §5.11's whole-rule cause. Same code, status and once-per-rule cadence as a preflight refusal
+    /// — the moment differs and nothing else does.</para>
+    /// </remarks>
+    internal const string FormulaFaultedDetail =
+        "a formula conditional-format value object was not evaluated: the external engine faulted "
+        + "while it was being resolved (FS-04 §4, FS-11 §2.7 (g) case 2), and W2502 names the cause "
+        + "at the rule's own location; the rule is not applied";
+
+    /// <summary>
     /// FS-09 §3 detail for a rule refused because a <c>formula</c> cfvo evaluated to something that
     /// is not a number (FS-04 §4, W2505).
     /// </summary>

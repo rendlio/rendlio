@@ -213,10 +213,22 @@ public interface ICfExpressionEvaluator
     /// than the budget's remainder.
     /// </param>
     /// <param name="cancellationToken">The run's token (FS-12 §9).</param>
+    /// <param name="ruleRefusal">
+    /// FS-11 §2.7 (g) case 2's engine fault, or <see langword="null"/> — the same record, for the
+    /// same reason, as <see cref="EvaluateAt"/>'s parameter of that name, and set under the same
+    /// condition: the fault has just refused the whole <em>rule</em>.
+    /// <para><b>Why a short list is not enough to say it.</b> A fault and a budget that ran out both
+    /// leave the return shorter than <paramref name="cells"/>, and FS-04 owes the two different
+    /// records — §8's cut is a rule the run <em>renders</em> for the cells it answered, a fault is a
+    /// rule refused whole. Without this parameter the one caller that has no second cell to re-ask
+    /// through — §4's <c>formula</c> cfvo, resolved once at the origin — cannot tell them apart at
+    /// all, and reports an engine that answered nothing as one that answered with a non-number.</para>
+    /// </param>
     /// <returns>
     /// The values, positional against the <em>first</em> <c>Count</c> cells of
     /// <paramref name="cells"/>. Shorter than that list when the budget ran out mid-request or the
-    /// engine could not answer; a cell with no value takes part in no match (FS-04 §5.11).
+    /// engine could not answer; a cell with no value takes part in no match (FS-04 §5.11). Empty
+    /// whenever <paramref name="ruleRefusal"/> is non-null: a fault keeps nothing.
     /// </returns>
     /// <exception cref="ArgumentNullException">Any reference argument is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="expression"/> came from another evaluator.</exception>
@@ -233,7 +245,8 @@ public interface ICfExpressionEvaluator
         CfPreparedExpression expression,
         IReadOnlyList<CellRef> cells,
         Func<int, bool> spend,
-        CancellationToken cancellationToken);
+        CancellationToken cancellationToken,
+        out CfExpressionRefusal? ruleRefusal);
 
     /// <summary>
     /// Evaluates one prepared expression at <b>one</b> cell, outside the pass — FS-03 §4.2(d)'s
@@ -342,7 +355,8 @@ internal sealed class CfUnavailableExpressionEvaluator : ICfExpressionEvaluator
         CfPreparedExpression expression,
         IReadOnlyList<CellRef> cells,
         Func<int, bool> spend,
-        CancellationToken cancellationToken) =>
+        CancellationToken cancellationToken,
+        out CfExpressionRefusal? ruleRefusal) =>
         throw new ArgumentException(NothingToEvaluate, nameof(expression));
 
     /// <inheritdoc />

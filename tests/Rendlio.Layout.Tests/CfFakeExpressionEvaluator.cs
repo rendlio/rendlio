@@ -163,11 +163,16 @@ internal sealed class CfFakeExpressionEvaluator : ICfExpressionEvaluator
     }
 
     /// <summary>
-    /// One (formula, cell) pair the engine <b>faults</b> on when asked about singly — FS-11 §2.7 (g)
-    /// case 2, reached through <see cref="EvaluateAt"/>.
+    /// One (formula, cell) pair the engine <b>faults</b> on — FS-11 §2.7 (g) case 2, reached through
+    /// either evaluating member.
     /// </summary>
     /// <param name="formulaText">The formula, verbatim.</param>
-    /// <param name="cell">The cell the ask names.</param>
+    /// <param name="cell">
+    /// The cell the ask names. <see cref="EvaluateAt"/> faults when that one cell is this one;
+    /// <see cref="Evaluate"/> faults when this cell is among the ones its budget let it reach, which
+    /// is how a test drives a fault into FS-11 §2.7 (b)'s pass and into §4's single resolution at a
+    /// rule's origin.
+    /// </param>
     /// <param name="reason">
     /// The cause the adapter would construct from the fault detail ((g) case 2), which FS-04 §5.11
     /// spends on W2502's <c>{reason}</c>. Defaulted to the shape
@@ -234,7 +239,8 @@ internal sealed class CfFakeExpressionEvaluator : ICfExpressionEvaluator
         CfPreparedExpression expression,
         IReadOnlyList<CellRef> cells,
         Func<int, bool> spend,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        out CfExpressionRefusal? ruleRefusal)
     {
         ArgumentNullException.ThrowIfNull(expression);
         ArgumentNullException.ThrowIfNull(cells);
@@ -258,6 +264,23 @@ internal sealed class CfFakeExpressionEvaluator : ICfExpressionEvaluator
         }
 
         _evaluations.Add(new CfEvaluateRequest(expression.Origin, expression.FormulaText, [.. cells], granted));
+
+        for (int at = 0; at < granted; at++)
+        {
+            if (!_faults.TryGetValue((expression.FormulaText, cells[at]), out string? faulted))
+            {
+                continue;
+            }
+
+            // FS-11 §2.7 (g) case 2 through the pass's member, as `FormattingEvaluation.Evaluate`
+            // answers it: the refusal, and NO values — "a fault keeps nothing", the first batch's
+            // answers included. Returning the cells before the fault would be half a painted range,
+            // which is the shape (g) case 2 exists to forbid.
+            ruleRefusal = new CfExpressionRefusal(faulted, BelongsToTheWholeRule: true);
+            return [];
+        }
+
+        ruleRefusal = null;
 
         List<CellValue> answered = new(granted);
         for (int at = 0; at < granted; at++)
