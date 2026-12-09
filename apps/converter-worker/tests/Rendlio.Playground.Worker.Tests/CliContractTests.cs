@@ -116,6 +116,37 @@ public sealed class CliContractTests
         CliInvocation.ThumbnailSelection(configured, pageCount).ShouldBe(expected);
     }
 
+    [Theory]
+    [InlineData("first-three")]
+    [InlineData("1-")]
+    [InlineData("1-2,")]
+    [InlineData("1-two")]
+    public void Given_a_selection_the_clamp_cannot_read_When_it_is_built_Then_the_setting_goes_through_untouched(
+        string configured)
+    {
+        // The direction an unreadable value fails in, which is the half the row above cannot show.
+        // `ThumbnailSelection` decides by asking for the largest page the selection names, and that
+        // reading has to answer something for a string it does not understand. It answers 0 — never
+        // greater than a page count — so the setting is passed through as typed and the CLI gets the
+        // last word, which is the pre-clamp behaviour. The other direction is what makes this worth
+        // a row: an unreadable value read as "enormous" would rewrite every configured selection to
+        // `1-{pageCount}` and silently discard whatever the operator actually set.
+        //
+        // Unreachable through WorkerSettings today — ReadThumbnailPages admits only `all` or a
+        // leading contiguous range from 1, so none of these four boots — and asserted anyway
+        // because the method is what the settings reader is trusted BY, not the other way round.
+        CliInvocation.ThumbnailSelection(configured, 2).ShouldBe(configured);
+    }
+
+    [Fact]
+    public void Given_no_selection_at_all_When_the_clamp_is_built_Then_it_refuses_rather_than_inventing_one()
+    {
+        // The vector helper below already refuses a null `pages`; the clamp runs before it, so a
+        // null that reached here would otherwise be dereferenced inside the reading above and fail
+        // as a NullReferenceException from a line that says nothing about the caller's mistake.
+        Should.Throw<ArgumentNullException>(() => CliInvocation.ThumbnailSelection(null!, 2));
+    }
+
     [Fact]
     public void Given_the_C3_output_directory_When_the_vector_is_built_Then_no_trailing_separator_is_added()
     {
