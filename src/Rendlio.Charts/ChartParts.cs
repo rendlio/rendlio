@@ -240,37 +240,6 @@ public static class ChartParts
     }
 
     /// <summary>
-    /// Records one construct under the feature id FS-05 §12's table gives it, at the status §12
-    /// gives every row.
-    /// </summary>
-    /// <remarks>
-    /// <para>Twenty-two near-identical arms, and each one has to be written out: analyzer RENDLIO003
-    /// (FS-00 §9) accepts only a literal <c>Features.*</c> constant at a
-    /// <see cref="ReportBuilder.Add"/> call site, so a lookup table of ids — however tidy — could
-    /// not be reported from. What the repetition buys is the property FS-00 §7 wants: a registry row
-    /// renamed or removed breaks this file at the next build.</para>
-    /// <para>One shared detail for every row, because the reason is the same one for all of them and
-    /// <see cref="ReportBuilder.Add"/> keeps only the first non-null detail per (id, status): the
-    /// chart is not drawn. What differs between the rows is the id, which is the thing a reader
-    /// filters on.</para>
-    /// <para>This overload is §12's — the chart was <em>not</em> drawn, so every row is
-    /// <c>unsupported</c> and carries that one sentence. A chart a family did render reports
-    /// through the overload below, at the status the renderer decided.</para>
-    /// <para><b>Internal rather than private</b>, so the mapping can be driven one construct at a
-    /// time. Over a whole package only the <em>union</em> of the ids is observable, and a union
-    /// cannot see two rows whose ids were swapped — which is the one mistake twenty-two
-    /// near-identical arms invite. The grant is to the test assembly alone.</para>
-    /// </remarks>
-    /// <param name="report">The run accumulator.</param>
-    /// <param name="where">The chart part, as FS-09 §2's <c>objectId</c>.</param>
-    /// <param name="construct">The construct to record.</param>
-    /// <exception cref="ArgumentOutOfRangeException">
-    /// <paramref name="construct"/> is not a value FS-05 §12's table declares.
-    /// </exception>
-    internal static void Add(ReportBuilder report, ReportLocation where, ChartConstruct construct) =>
-        Add(report, where, construct, FeatureStatus.Unsupported, NotRenderedDetail);
-
-    /// <summary>
     /// Records one construct under the feature id FS-05 §12's table gives it, at a status the
     /// caller decided.
     /// </summary>
@@ -284,7 +253,13 @@ public static class ChartParts
     /// cannot disagree about which id a construct is.</para>
     /// <para>The twenty-two near-identical arms are what analyzer RENDLIO003 (FS-00 §9) requires: it
     /// accepts only a literal <c>Features.*</c> constant at a <see cref="ReportBuilder.Add"/> call
-    /// site, so a lookup table of ids — however tidy — could not be reported from.</para>
+    /// site, so a lookup table of ids — however tidy — could not be reported from. What the
+    /// repetition buys is the property FS-00 §7 wants: a registry row renamed or removed breaks this
+    /// file at the next build.</para>
+    /// <para><b>Internal rather than private</b>, so the mapping can be driven one construct at a
+    /// time. Over a whole package only the <em>union</em> of the ids is observable, and a union
+    /// cannot see two rows whose ids were swapped — which is the one mistake twenty-two
+    /// near-identical arms invite. The grant is to the test assembly alone.</para>
     /// </remarks>
     /// <param name="report">The run accumulator.</param>
     /// <param name="where">The chart, as FS-09 §2's location.</param>

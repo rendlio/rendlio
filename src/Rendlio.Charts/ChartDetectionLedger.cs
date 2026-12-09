@@ -95,7 +95,10 @@ public sealed class ChartDetectionLedger
     /// <param name="detail">
     /// The <c>detail</c> every occurrence carries. FS-05 <c>OPEN-27</c> is why it is a parameter: a
     /// <c>diagnose</c> run reaches no LAYOUT stage, so it cannot know what a <c>convert</c> would
-    /// have drawn, and its sentence says so.
+    /// have drawn, and its sentence says so. One shared detail for every row, because the reason is
+    /// the same one for all of them and <see cref="ReportBuilder.Add"/> keeps only the first non-null
+    /// detail per (id, status); what differs between the rows is the id, which is the thing a reader
+    /// filters on.
     /// </param>
     /// <exception cref="ArgumentNullException">Either argument is null.</exception>
     /// <remarks>
@@ -136,7 +139,7 @@ public sealed class ChartDetectionLedger
 
             foreach (ChartConstruct construct in entry.Detection.Constructs)
             {
-                ChartParts.Add(report, where, construct);
+                ChartParts.Add(report, where, construct, FeatureStatus.Unsupported, detail);
             }
         }
     }

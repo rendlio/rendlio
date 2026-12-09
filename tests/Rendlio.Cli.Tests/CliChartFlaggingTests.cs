@@ -192,6 +192,54 @@ public sealed class CliChartFlaggingTests : IDisposable
         }
     }
 
+    [Fact]
+    public void Every_chart_row_a_diagnose_report_carries_names_the_verb_that_wrote_it()
+    {
+        // FS-05 OPEN-27(l)'s second policy question, read off the shipped report rather than off the
+        // constant. `diagnose` stops after MODEL (FS-09 §5) and offers no chart to a renderer, so it
+        // defers §12's sentence and settles it itself — with a detail that names the verb and points
+        // at `convert --report`, instead of the generic one, which says the part's family has not
+        // landed. For `chart2` and `chart3` that generic sentence is now false: `convert` draws both.
+        //
+        // The deferral costs a parameter on the loader and buys nothing unless the payload survives
+        // the trip, and nothing else in the tree reads it: `ChartDetectionLedger.Report` took
+        // `detail`, null-checked it, and dropped it on the floor by calling an overload that
+        // hardcoded the generic text. Every gate stayed green — the null-check is a use, so no
+        // unused-parameter warning — while `diagnose` told a user that a chart `convert` renders
+        // correctly belonged to a family that had not landed.
+        JsonElement report = Diagnose(out _);
+
+        foreach (string id in Features.All.Where(static id =>
+            id.StartsWith("F-CHT-", StringComparison.Ordinal)))
+        {
+            FeatureEntries(report, id)
+                .ShouldHaveSingleItem(id)
+                .GetProperty("detail")
+                .GetString()
+                .ShouldBe(ChartParts.NotRenderedByThisVerbDetail, id);
+        }
+
+        // Non-vacuity, and the reason the sentence matters: the two families this change renders are
+        // among the rows above. A fixture that stopped carrying them would leave the loop true of
+        // nothing but constructs no verb draws, which is the case the generic sentence fits.
+        IReadOnlyList<string> charted =
+        [
+            .. report.GetProperty("features").EnumerateArray()
+                .Select(static feature => feature.GetProperty("id").GetString())
+                .Where(static id => id?.StartsWith("F-CHT-", StringComparison.Ordinal) == true)
+                .Select(static id => id!),
+        ];
+
+        charted.ShouldContain(Features.F_CHT_ColumnClustered);
+        charted.ShouldContain(Features.F_CHT_BarClustered);
+
+        // And the text that was shipped in its place reaches no row of a `diagnose` report at all.
+        report.GetProperty("features").EnumerateArray()
+            .Select(static feature =>
+                feature.TryGetProperty("detail", out JsonElement detail) ? detail.GetString() : null)
+            .ShouldNotContain(ChartParts.NotRenderedDetail);
+    }
+
     /// <summary>
     /// Every W40xx code <see cref="ChartWarnings"/> publishes, read off the type.
     /// </summary>
