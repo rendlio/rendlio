@@ -372,6 +372,63 @@ public sealed class ChartRendererTests : IDisposable
         Status(report, Features.F_CHT_AxisCategory).ShouldBe(FeatureStatus.Approximated);
     }
 
+    /// <summary>
+    /// §9's ellipsis arm and its clipping arm are different deviations, and the detail a reader
+    /// filters on says which one happened.
+    /// </summary>
+    /// <remarks>
+    /// Truncation shortens a name and draws every entry; clipping drops entries and raises W4012.
+    /// Both report <c>F-CHT-legend</c> <c>approximated</c>, so the <c>detail</c> is the only thing
+    /// that tells them apart — and it used to say entries had gone missing when one had merely been
+    /// shortened.
+    /// </remarks>
+    [Fact]
+    public void A_legend_entry_wider_than_section_9s_cap_is_truncated_and_says_that_rather_than_clipped()
+    {
+        ChartPlot plot = ColumnPlot() with
+        {
+            Series = [Series(0, new string('W', 80), [10.0, 20.0, 30.0])],
+        };
+
+        ChartSpace chart = Chart(plot, Axes()) with
+        {
+            Legend = new ChartLegend(LegendPosition.Right, Overlay: false, Layout: null, Fill: null, Line: null, TxPr: null),
+        };
+
+        IReadOnlyList<IrOp> ops = Plan(chart)
+            .ShouldNotBeNull()
+            .Paint(new ChartFrameTransform(0.0, 0.0, 1.0), new IrRect(0, 0, 400, 300));
+
+        // The one entry IS drawn — its sample square is on the page — and its text ends in §9's mark.
+        ops.OfType<IrFillRectOp>()
+            .Count(static op => Math.Abs(op.Rect.W - 7.5) < 0.001 && Math.Abs(op.Rect.H - 7.5) < 0.001)
+            .ShouldBe(1, "§9 draws every entry it did not clip");
+
+        ops.OfType<IrTextOp>()
+            .Select(static op => op.Unicode)
+            .ShouldContain(static text => text.StartsWith('W') && text.EndsWith('\u2026'));
+
+        CompatibilityReport report = Report();
+
+        // No W4012: §9 attaches that code to the clipping arms, and nothing was clipped.
+        report.Warnings.Where(static warning =>
+            string.Equals(warning.Code, ChartWarnings.LegendEntriesClipped, StringComparison.Ordinal))
+            .ShouldBeEmpty();
+
+        FeatureEntry legend = report.Features
+            .Where(static entry => string.Equals(entry.Id, Features.F_CHT_Legend, StringComparison.Ordinal))
+            .ToList()
+            .ShouldHaveSingleItem();
+
+        legend.Status.ShouldBe(FeatureStatus.Approximated);
+        legend.Detail.ShouldNotBeNull();
+        legend.Detail.ShouldContain("ellipsis-truncated");
+        legend.Detail.ShouldNotContain(
+            "are not drawn",
+            Case.Sensitive,
+            "that is the CLIPPING arm's sentence, and nothing was clipped here");
+    }
+
     /// <summary>One axis <c>c:title</c> carrying one run.</summary>
     private static ChartTitle AxisTitleOf(string text) =>
         new([new ChartTextRun(text, null)], Overlay: false, Layout: null, TxPr: null);
