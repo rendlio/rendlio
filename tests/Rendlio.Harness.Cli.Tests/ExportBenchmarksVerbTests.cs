@@ -11,10 +11,17 @@ namespace Rendlio.Harness.Cli.Tests;
 /// <para><strong>Nothing here produces an aggregate over a corpus file.</strong> The refusal rows run
 /// against a synthetic repository with the attestation removed, which is the only place the
 /// signature refusal is still reachable: RUBRIC §12 was signed on 2026-11-27 (RE-1144), so the
-/// committed configuration clears that gate. Every other row runs against a synthetic repository
-/// whose attestation is true of its own temp directory and of nothing else — the arrangement
-/// <c>ScoreVerbTests</c> uses, and for the same reason: it is the only view of the export that
-/// exists on a repository with no scored corpus.</para>
+/// committed configuration clears that gate. Every row that DRIVES the verb runs against a
+/// synthetic repository whose attestation is true of its own temp directory and of nothing else —
+/// the arrangement <c>ScoreVerbTests</c> uses, and for the same reason: it is the only view of the
+/// export that exists on a repository with no scored corpus.</para>
+/// <para><strong>Four rows read the committed tree instead, and read only.</strong> A synthetic
+/// repository proves the verb; it says nothing about the bytes in <c>data/benchmarks/</c>, which
+/// reached the tree by <c>git add</c> and are what FS-13 §5.1 points a scoreboard reader at. Since
+/// 2026-12-04 there is a published aggregate to hold — so the README's own claim about the tree,
+/// the pointer against the dated file it copies, FS-13 §1.6 over the ids that circulate, and the
+/// population against <c>spec/corpus-baseline.json</c> are asserted where they can actually
+/// fail.</para>
 /// <para>RUBRIC §10's own worked example is <see cref="Rubric10WorkedExampleTests"/>. This suite is
 /// the verb's mechanics: what it writes, what it refuses, and what it may not name.</para>
 /// </remarks>
@@ -840,6 +847,153 @@ public sealed class ExportBenchmarksVerbTests
                 + "yet, but the tree holds " + string.Join(", ", committed)
                 + ". Publishing an aggregate means rewriting that section in the same change "
                 + "(FS-13 §5.1).");
+    }
+
+    [Fact]
+    public void The_committed_pointer_holds_the_newest_dated_aggregates_own_bytes()
+    {
+        // The committed half of `Both_artefacts_are_written_and_hold_the_same_bytes`. That row
+        // proves the VERB writes one document twice; these bytes reached the tree by `git add`, and
+        // the document FS-13 §5.1 points a scoreboard reader at is this one rather than one a
+        // synthetic repository produced. A dated file amended without its pointer — or a pointer
+        // refreshed from a run whose dated file was never committed — publishes two answers to one
+        // question, and nothing runs the verb again before the next reader arrives.
+        //
+        // Vacuous until 2026-12-04 and not since: the tree carried no dated aggregate at all until
+        // RE-1155 published one, so the empty arm below was the whole of this row's reach and is
+        // now the branch that never runs.
+        string directory = Path.Combine(TestCorpus.RepoRoot, "data", "benchmarks");
+        string pointer = Path.Combine(directory, ExportBenchmarksRun.LatestFileName);
+
+        // The verb's own newest-dated-stem walk, so whatever this row calls newest is what the next
+        // export chains its `previous` from. The bound is a date no stem can reach, because
+        // `Previous` excludes the one it is given so that a re-run is never its own predecessor.
+        string? newest = ExportBenchmarksRun.Previous(directory, "9999-12-31");
+
+        if (newest is null)
+        {
+            File.Exists(pointer).ShouldBeFalse(
+                ExportBenchmarksRun.DirectoryRelativePath + "/" + ExportBenchmarksRun.LatestFileName
+                    + " is a copy of a dated aggregate (FS-13 §5.1), so one with no dated file beside "
+                    + "it points at a run this repository does not carry.");
+            return;
+        }
+
+        string dated = newest + ExportBenchmarksRun.Extension;
+        byte[] published = File.ReadAllBytes(pointer);
+        byte[] chained = File.ReadAllBytes(Path.Combine(directory, dated));
+
+        string drift = ExportBenchmarksRun.DirectoryRelativePath + "/"
+            + ExportBenchmarksRun.LatestFileName + " is not " + dated + " byte for byte. It is a "
+            + "copy and not a summary (FS-13 §5.1): two documents that could say different things "
+            + "about one run are two runs as far as any reader is concerned. Re-run "
+            + "`harness export-benchmarks`, which writes both, rather than editing either.";
+
+        published.Length.ShouldBe(chained.Length, drift);
+        published.SequenceEqual(chained).ShouldBeTrue(drift);
+    }
+
+    [Fact]
+    public void The_committed_aggregate_names_no_confidential_file()
+    {
+        // FS-13 §1.6 at the one document that is both committed and published. The rows above hold
+        // the verb to it over a synthetic store, which proves what the verb writes; this holds the
+        // bytes that circulate. A `CNF-` id in `perFile` is exactly the leak that rule exists to
+        // stop, and it would reach a reader with no store and no way to learn what the id names.
+        //
+        // Counts are a different question and deliberately not asked here: §1.6 admits a
+        // confidential file into the percentages, so `profiles.<p>.files` may legitimately exceed
+        // the rows below. What it never admits is the id.
+        string[] named =
+        [
+            .. PublishedPerFile()
+                .SelectMany(profile => profile.Ids)
+                .Where(id => !id.StartsWith("PUB-", StringComparison.Ordinal))
+                .Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal),
+        ];
+
+        named.ShouldBeEmpty(
+            "FS-13 §1.6 keeps a confidential file out of a published artefact by id. "
+                + ExportBenchmarksRun.DirectoryRelativePath + "/"
+                + ExportBenchmarksRun.LatestFileName + " names one.");
+    }
+
+    [Fact]
+    public void Every_file_the_committed_aggregate_scores_is_one_the_nightly_gate_watches()
+    {
+        // The claim the first score rests on, and the one nothing else reads: the number published
+        // in data/benchmarks/ and the rows FS-13 §4.2 rule 2 compares the next run against have to
+        // be about the same files. A published row with no baseline row is a figure in the
+        // scoreboard that no regression check covers — the next change can make that file worse and
+        // the gate has nothing to compare it to, while the percentage it moves stays published.
+        //
+        // ONE DIRECTION ONLY, and the other is legitimate. §4.2 rule 4 ratchets the baseline on
+        // every nightly, and the scoreboard is published on its own cadence, so a baseline holding
+        // rows this aggregate predates is the gate covering more than the last publication — which
+        // is the system working. Band and criticals are left alone for the same reason: the ratchet
+        // moves them, and a row asserting equality would red on the first nightly that improved a
+        // file. What cannot drift is membership.
+        BandBaseline.Result loaded = BandBaseline.Load(TestCorpus.RepoRoot);
+
+        loaded.Findings.ShouldBeEmpty();
+        HashSet<(string Id, string Profile)> watched =
+        [
+            .. loaded.Document.ShouldNotBeNull().Entries.Select(entry => (entry.FileId, entry.Profile)),
+        ];
+
+        foreach ((string profile, string[] ids) in PublishedPerFile())
+        {
+            string[] ungated =
+            [
+                .. ids.Where(id => !watched.Contains((id, profile))).Order(StringComparer.Ordinal),
+            ];
+
+            ungated.ShouldBeEmpty(
+                ExportBenchmarksRun.DirectoryRelativePath + "/"
+                    + ExportBenchmarksRun.LatestFileName + " publishes a score for these '" + profile
+                    + "' files and " + BandBaseline.RelativePath + " holds no row for them, so FS-13 "
+                    + "§4.2 rule 2 has nothing to compare the next run's band against while the "
+                    + "percentage they move stays published. The baseline is written from the same "
+                    + "score.json documents the aggregate is composed over — re-take both, or say in "
+                    + "the change why a published file is not gated.");
+        }
+    }
+
+    /// <summary>
+    /// The ids the committed aggregate publishes a per-file row for, by profile.
+    /// </summary>
+    /// <remarks>
+    /// Read from <c>latest.json</c> rather than from the dated file, because that is the document
+    /// FS-13 §5.1 points a reader at;
+    /// <see cref="The_committed_pointer_holds_the_newest_dated_aggregates_own_bytes"/> is what makes
+    /// the two the same bytes, so a drift is reported there once instead of here three times.
+    /// </remarks>
+    private static (string Profile, string[] Ids)[] PublishedPerFile()
+    {
+        string path = Path.Combine(
+            TestCorpus.RepoRoot, "data", "benchmarks", ExportBenchmarksRun.LatestFileName);
+
+        File.Exists(path).ShouldBeTrue(
+            ExportBenchmarksRun.DirectoryRelativePath + "/" + ExportBenchmarksRun.LatestFileName
+                + " is the published scoreboard (FS-13 §5.1) and has been committed since "
+                + "2026-12-04. An aggregate is never unpublished — a later run supersedes it.");
+
+        using var document = JsonDocument.Parse(File.ReadAllBytes(path));
+
+        return
+        [
+            .. document.RootElement
+                .GetProperty("profiles")
+                .EnumerateObject()
+                .Select(profile => (
+                    profile.Name,
+                    Ids: profile.Value
+                        .GetProperty("perFile")
+                        .EnumerateArray()
+                        .Select(row => row.GetProperty("id").GetString() ?? string.Empty)
+                        .ToArray())),
+        ];
     }
 
     [Fact]
