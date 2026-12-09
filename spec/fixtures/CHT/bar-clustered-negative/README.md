@@ -1,0 +1,120 @@
+# CHT/bar-clustered-negative
+
+**Exercises:** FS-05 **§3.1**'s transposed half (`barDir="bar"`), values on both sides of zero,
+`c:orientation val="maxMin"`, §3.1's **defaults** for `c:gapWidth` and `c:overlap`, and §9's
+**row** legend arm — the half of §4 step 3 that `CHT/column-clustered-basic` does not reach.
+
+**Registered under:** `F-CHT-bar-clustered`, `F-CHT-axis-value`, `F-CHT-axis-category`,
+`F-CHT-legend`, `F-CHT-title`, `F-CHT-series-colors`.
+
+## Intent
+
+**The column fixture and this one are a pair, and neither is redundant.** That one states an explicit
+`c:gapWidth` and `c:overlap`, so it pins the *honoured* arm of §3.1 step 1; this one states
+**neither**, so it pins the defaults — 150 and 0 — which FS-05 **Open 1** is about. A change to
+either constant moves this fixture's golden and leaves the other's alone, which is what makes the
+ruling cheap to apply when it lands.
+
+Everything else here is the transposition. §3's preamble says `barDir=bar` swaps the axes and runs
+the category slots **bottom→top, first category at the BOTTOM**; §11's bar-clustered row asks for
+F1–F6 "as columns on transposed axes", F7's "first category at bottom, maxMin reverses" and F8's
+"value-axis labels below plot". All three are drawn here at once.
+
+### The workbook
+
+One sheet, `Variance`, rows 1–5, with the chart's frame anchored below at A6:G22.
+
+| | A | B (`Plan`) | C (`Actual`) |
+|---|---|---|---|
+| 2 | Q1 | −400 | 300 |
+| 3 | Q2 | 250 | −150 |
+| 4 | Q3 | 600 | 520 |
+| 5 | Q4 | −120 | −380 |
+
+Every quarter has one value of each sign somewhere in it, so no bar direction is untested and the
+zero line has bars on both sides of it in three of the four slots.
+
+### The chart part
+
+`c:barChart barDir="bar" grouping="clustered"` with **no `c:gapWidth` and no `c:overlap`**, two
+`c:ser`, a `c:title`, a `c:legend` at **`b`**, a `c:catAx` at `l` carrying a `c:title` of its own,
+and a `c:valAx` at `b` whose `c:scaling` states `c:orientation val="maxMin"`.
+
+## What FS-05 says the output is
+
+### §5 — the value axis, and why the ladder walks twice
+
+Plotted data spans **−400 … 600**. Step 3's include-zero changes nothing (the data already crosses
+zero). Step 4 pads both ends, `pad = 0.05 × 1000 = 50` → **[−450, 650]**. Step 5: `span = 1100`,
+`rough = 220`, `k = 2`, `f = 2.2`, so `u = 5 × 10² =` **500**. Step 6 snaps to `[−500, 1000]`, which
+is `d = 3` — **below** §5 step 7's band of 4, so the ladder steps *down* to `u' = 200`: `[−600, 800]`
+at `d = 7`, which is inside 4–9 and therefore adopted.
+
+| axisMin | axisMax | unit | ticks |
+|---|---|---|---|
+| −600 | 800 | 200 | −600, −400, −200, 0, 200, 400, 600, 800 |
+
+`c:orientation val="maxMin"` mirrors §3's mapping, so **800 is at the plot's left edge and −600 at
+its right**, and the labels read left to right in that order under the plot — §11's F8.
+
+### §3.1 — the bars, transposed
+
+`rect_plot` = **(86.4469, 172.8) 245.9531 × 171.95 pt**. The category axis is the vertical one, so
+`S = H/n = 171.95/4 =` **42.9875**, and with `m = 2`, `g = 1.5`, `o = 0`:
+
+1. `b = S / (m − (m−1)·o + g) = 42.9875 / 3.5 =` **12.2821** — the bar's **height**
+2. `gw = b × 2 =` **24.5642**; the group starts `(S − gw)/2 = 9.2117` into its slot
+3. the two series step by `b·(1−o) =` 12.2821 along the slot
+4. the bar runs from `x(0)` to `x(v)`, `x(v) = P.left + (1 − (v + 600)/1400) × 245.9531`
+
+Measured against the golden: `x(0) =` **226.9915**, and Q1's `Plan` of −400 runs from there to
+`226.9915 + 70.2723 =` 297.26, i.e. **to the right** of zero, because the axis is mirrored. Q3's
+`Plan` of +600 runs from 121.583 **left** of zero. That sign flip is §11's F5 and F7 together.
+
+**First category at the bottom.** Q1's bars have the largest y (323.2562 and 310.9741) and Q4's the
+smallest (194.2938 and 182.0116).
+
+**Series order within a slot is §3.1's transposition, and this project has not measured Excel's.**
+§3.1 step 3 puts series `j` at an increasing along-axis coordinate, and the along-axis here runs
+bottom→top, so `Plan` sits **below** `Actual` in each slot. That is the section applied literally;
+whether desktop Excel orders a bar chart's series the same way is **FS-05 `OPEN-26`**, with a
+discovery task, and nothing here infers it.
+
+### §9 — the row legend
+
+`c:legendPos val="b"`, so §9's other arm: entries fill a row left→right with 10 pt gaps, wrapping,
+and rows past the 0.30-of-inner-height cap are clipped with W4012. Two entries fit one row, so
+nothing is clipped and no code fires — the samples sit at x **56.4** and **94.4049**, sharing a y.
+
+### §10 — the category-axis title
+
+On a `barDir=bar` chart the **category** axis is the vertical one, so it is `quarter` that becomes
+§10's upright stack and raises **W4010** — the exact transposition of the column fixture, where the
+value-axis title does. One `text` op per grapheme cluster at an 11 pt pitch.
+
+## Expected report
+
+One `info` warning, **W4010**, on the frame. Every construct is `rendered` and FS-09 §6 keeps
+`rendered` out of a `convert` report, so `features[]` carries no `F-CHT-*` row; terminal condition
+`warnings`, exit 1.
+
+## Provenance
+
+Hand-authored OPC package, generated by
+`tests/Rendlio.Ooxml.Tests/ChartFixtures.BarClusteredNegative.cs` over the shared builder —
+see `spec/fixtures/CHT/column-clustered-basic/README.md` §Provenance for the theme, the style table
+and the `CT_*` sequence rule, all of which this package shares.
+
+### Desktop Excel verdict
+
+`spec/excel-verdicts.json` carries the row. Nothing here is meant to be refused.
+
+## Assertions
+
+`tests/Rendlio.Charts.Tests/ChartRenderFixtureTests.cs`:
+
+- `The_committed_golden_is_the_canonical_IR_of_the_conversion` and `S8…identical_IR`.
+- `F1_to_F8_the_bar_family_is_the_column_family_on_transposed_axes` — one height for every bar, the
+  first category at the bottom, the `maxMin` sign flip, and the value labels below the plot.
+- `The_bar_fixture_states_no_gapWidth_and_no_overlap_so_it_pins_the_defaults` — the slot pitch is
+  `3.5 × b`, which is §3.1 step 1 with `g = 1.5` and `o = 0` and with nothing else.

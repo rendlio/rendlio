@@ -129,6 +129,29 @@ public sealed class CorpusBatchTests
     }
 
     /// <summary>
+    /// The flagging entries whose whole surface has since reached the release, and the change that
+    /// took it there.
+    /// </summary>
+    /// <remarks>
+    /// <para>A flagging entry graduating is RUBRIC §8 working, not an entry going wrong: the file was
+    /// built to prove the engine tells the truth about a surface it could not draw, and the surface
+    /// landed. What it must not do is graduate <em>silently</em>, because an entry with an empty
+    /// <em>O(f)</em> checks nothing and reads exactly like one whose tags were mistyped. So the
+    /// event is recorded here, by id, with the change that caused it.</para>
+    /// <para>The exemption is exact in both directions: a listed entry must have <b>no</b>
+    /// beyond-release tag left, so an entry half-way through graduating still fails, and an unlisted
+    /// one must have at least one.</para>
+    /// </remarks>
+    private static readonly Dictionary<string, string> Graduated = new(StringComparer.Ordinal)
+    {
+        ["PUB-0352"] =
+            "RE-1244 landed FS-05 §3.1's two clustered bar families over the §4 pipeline, which took "
+            + "F-CHT-column-clustered, F-CHT-axis-category and F-CHT-axis-value — this entry's whole "
+            + "surface — from M1S to M1. Its workbook is a clustered column chart on bare axes and "
+            + "nothing else, so there is no fourth tag left beyond the release.",
+    };
+
+    /// <summary>
     /// The gap-closure entries carry M1 tags and nothing else, and the flagging entries carry at
     /// least one tag beyond M1 — RUBRIC §7.3's two sides of the G1 denominator.
     /// </summary>
@@ -144,17 +167,26 @@ public sealed class CorpusBatchTests
                     !string.Equals(registry[feature], "M1", StringComparison.Ordinal)),
             ];
 
-            if (entry.Title.StartsWith("flag-", StringComparison.Ordinal))
-            {
-                beyondM1.Length.ShouldBeGreaterThan(
-                    0,
-                    entry.Id + " is a flagging entry with nothing for RUBRIC §8 to check");
-            }
-            else
+            if (!entry.Title.StartsWith("flag-", StringComparison.Ordinal))
             {
                 beyondM1.ShouldBeEmpty(
                     entry.Id + " is a gap-closure entry and must stay in the G1 denominator");
+                continue;
             }
+
+            if (Graduated.TryGetValue(entry.Id, out string? why))
+            {
+                beyondM1.ShouldBeEmpty(
+                    entry.Id + " is recorded as graduated (" + why + "), so every tag it carries "
+                    + "must be in the release. One that is not means the record is half true.");
+                continue;
+            }
+
+            beyondM1.Length.ShouldBeGreaterThan(
+                0,
+                entry.Id + " is a flagging entry with nothing for RUBRIC §8 to check. If a release "
+                + "has since landed its whole surface, that is the rule working — record it in "
+                + "Graduated with the change that did it rather than deleting the assertion.");
         }
     }
 

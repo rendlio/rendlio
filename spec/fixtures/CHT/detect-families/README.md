@@ -6,9 +6,10 @@ reached by a `chart` relationship, one forward-only pass over the part's element
 the same eight parts read into the `ChartSpace` model the families of §3 will render from. One
 package, two readers, and the second one owes the first nothing: §12's sentence is unchanged.
 
-**Registered under:** all **22** `F-CHT-*` rows (FS-05). Milestones M1S, M4 and M6 — every one of
-them is beyond the release under test, which makes detection and honest flagging mandatory rather
-than optional: `docs/RUBRIC.md` §8 forbids a beyond-release tag from being absent or `rendered`, and
+**Registered under:** all **22** `F-CHT-*` rows (FS-05). Milestones M1, M1S, M4 and M6 — nine of the
+twenty-two reached **M1** when RE-1244 landed the clustered bar families, and the other thirteen
+are still beyond the release under test, which makes detection and honest flagging mandatory
+rather than optional for them: `docs/RUBRIC.md` §8 forbids a beyond-release tag from being absent or `rendered`, and
 FS-00 §7's "silence is a defect".
 
 ## Intent
@@ -191,16 +192,17 @@ resolution itself is `tests/Rendlio.Ooxml.Tests/DrawingMlColorsTests.cs`'.
 
 **Met, and this fixture arrives with its implementation rather than ahead of it.** CONTRIBUTING.md's hard
 rule puts fixtures before implementation and `spec/fixtures/CHT/` was empty for several milestones —
-FS-05's fixture table names fifteen render fixtures and not one of them is on disk, because rendering
-charts is M1-stretch and none of it exists. (The table's other fifteen rows are not render fixtures.
-Two are detection fixtures and both are on disk: this package, and `CHT/chartex`, which RE-1240
-added when the oracle rig measured the `chartEx` relationship type. The other thirteen are RE-1163's
-six M4 measurement workbooks and RE-1246's seven M6 family probes, and the paragraph below says why
-they are not render fixtures either.)
+FS-05's fixture table named fifteen render fixtures and, when this package landed, not one of them was
+on disk, because rendering charts was M1-stretch and none of it existed. (The table's other fifteen
+rows are not render fixtures. Two are detection fixtures and both are on disk: this package, and
+`CHT/chartex`, which RE-1240 added when the oracle rig measured the `chartEx` relationship type. The
+other thirteen are RE-1163's six M4 measurement workbooks and RE-1246's seven M6 family probes, and
+the paragraph below says why they are not render fixtures either.)
 What did exist was a measured honest-flagging failure
 (`docs/internal/corpus-intake/gap-batch-2-flagging.json`: 214 chart file-tag pairs, every one
 `absent`), which RUBRIC §8 calls "a release blocker at every gate, regardless of visual scores". This
-package is the detection half of that, and the fifteen render fixtures are still owed.
+package is the detection half of that, and it is still the whole of what a family that has not landed
+gets.
 
 RE-1163 has since added thirteen **measurement** fixtures beside this one. Six are M4 —
 `CHT/data-labels-defaults`, `CHT/secondary-axis`, `CHT/date-axis`, `CHT/smooth-curves`,
@@ -210,17 +212,32 @@ RE-1163 has since added thirteen **measurement** fixtures beside this one. Six a
 Excel-authored workbooks carrying the behaviour FS-05's M4 and M6 sections were written from
 (`docs/internal/oracle-probes/FS-05-m4-features.md` and `FS-05-m6-families.md`), not render
 fixtures: none of them asserts rendered output either, and the fifteen the sentence above counts are
-unchanged. The M4 six are each registered on their own M4 `F-CHT-*` id **in addition to** this
-package; the M6 seven are registered on `F-CHT-stacked` and `F-CHT-other`, which this package
-already reaches. So the 22-id union asserted below is untouched by either set.
+unchanged. Four of those fifteen have since landed — see "What is still owed" below. The M4 six are
+each registered on their own M4 `F-CHT-*` id **in addition to** this package; the M6 seven are
+registered on `F-CHT-stacked` and `F-CHT-other`, which this package already reaches. So the 22-id
+union asserted below is untouched by either set.
 
-**What is still owed here.** When a family lands, its rows in the table above flip from
-`unsupported` to `rendered` or `approximated`, W4021 stops firing for that part, and the
-family-specific codes FS-05 already publishes — W4002, W4003, W4007, W4013 — start doing so instead.
-Landing the first family therefore has to red this package **on purpose**, which is the device the
-IMG fixtures used for four milestones. Assertion 3's "the whole registry at `unsupported`" is the
-line that will move first.
+**The first family has landed, and the red this package promised was taken.** RE-1244 implemented
+FS-05 §3.1's two clustered bar families over the §4 pipeline, so `xl/charts/chart2.xml` (column) and
+`xl/charts/chart3.xml` (bar) are now **drawn**: their frames carry geometry, they raise **no W4021**,
+and the constructs in them are reported at the status the renderer decided rather than at §12's
+`unsupported`. The other six parts are unmoved — a pie, a line, a percent-stacked line, a scatter, an
+area/line combo and a doughnut, each waiting for its own child.
 
-The model read does **not** move it, and that is the point of landing it separately: §1–§2 build the
-`ChartSpace` and render nothing from it, so every warning, every `features[]` entry and every exit
-code this package produces is what it produced before. The fifteen render fixtures are still owed.
+That split is a **per-part table** now rather than one sentence, and it lives in
+`ChartFixtureTests.The_two_bar_charts_render_and_the_other_six_keep_section_12s_sentence`, which
+drives the package through a whole conversion. A count could not see two parts swapping sides.
+
+**§12's own stage did not move, and that is why assertions 1–8 above did not either.** The detection
+pass reports what a part *carries*; a family landing changes what a *conversion* draws. The two are
+on opposite sides of the intake by design (**Open 14**), and RE-1244 split §12's read from §12's
+sentence rather than moving either: the read stays ahead of the intake, and the sentence is written
+after LAYOUT for the parts no plan consumed. So this package still produces, through
+`ChartRun.Fixture`, exactly what it produced before — eight W4021s and the whole registry at
+`unsupported` — and through `rendlio sheets convert` it produces six of the eight.
+
+**What is still owed.** Four of FS-05's fifteen render fixtures have landed beside this package —
+`CHT/column-clustered-basic`, `CHT/bar-clustered-negative`, `CHT/axis-autoscale-matrix` and
+`CHT/no-cache-detect`, each with a golden IR — so **eleven** are still owed, one family at a time:
+line, pie, area and scatter, with their markers, their smooth curves and their data labels. Each
+takes one more pair of rows out of the table above.
