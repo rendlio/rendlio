@@ -92,6 +92,15 @@ internal sealed record ValueScale(double Min, double Max, double Unit, bool MaxM
     }
 }
 
+/// <summary>What FS-05 §5 steps 1–8 decided, and whether a documented fallback was taken to get there.</summary>
+/// <param name="Scale">The scale.</param>
+/// <param name="SpanNotFinite">
+/// Whether the bounds §5 arrived at named a span that is not a finite number, so that step 1's empty
+/// scale stands in their place — FS-05 <c>OPEN-26</c>(q). The factory reports nothing; this is what
+/// the caller reports from.
+/// </param>
+internal readonly record struct ScaleDecision(ValueScale Scale, bool SpanNotFinite);
+
 /// <summary>
 /// FS-05 §5's value-axis auto scale, steps 1–8, and nothing else: it decides numbers, draws nothing
 /// and reports nothing.
@@ -129,8 +138,8 @@ internal static class ValueScaleFactory
     /// linear scale whatever it says, which is what §5 step 8 states.
     /// </param>
     /// <param name="majorUnit">Step 8's explicit <c>c:majorUnit</c>, or <see langword="null"/>.</param>
-    /// <returns>The scale.</returns>
-    internal static ValueScale Create(
+    /// <returns>The scale, and whether a documented fallback was taken to reach it.</returns>
+    internal static ScaleDecision Create(
         ValueRange? data,
         bool includeZero,
         AxisScaling? scaling,
@@ -138,17 +147,52 @@ internal static class ValueScaleFactory
     {
         bool maxMin = scaling?.MaxMin ?? false;
 
+        ValueScale computed = Computed(data, includeZero, maxMin, out bool spanNotFinite);
+        ValueScale scale = Override(computed, scaling, majorUnit);
+
+        // Step 8's three overrides are the file's own numbers and each is tested for finiteness on
+        // its own above — but a c:min of −1e308 beside a c:max of 1e308 is a pair of ordinary
+        // doubles whose DIFFERENCE is not one, and the span is what §3's y(v) divides by and what
+        // §5's ladder walks the decades of. The pair is dropped whole rather than in half: half of a
+        // pair the file stated together is a scale it asked for no more than the whole.
+        if (IsFiniteSpan(scale.Min, scale.Max))
+        {
+            return new ScaleDecision(scale, spanNotFinite);
+        }
+
+        return new ScaleDecision(Empty(maxMin), SpanNotFinite: true);
+    }
+
+    /// <summary>§5 step 1's scale: what an axis with nothing it can be scaled to is given.</summary>
+    /// <param name="maxMin"><c>c:orientation</c>, which is about the axis's direction and not its extent.</param>
+    /// <returns>The scale.</returns>
+    internal static ValueScale Empty(bool maxMin) => new(
+        ChartDefaults.EmptyAxisMin,
+        ChartDefaults.EmptyAxisMax,
+        ChartDefaults.EmptyAxisUnit,
+        maxMin);
+
+    /// <summary>§5 steps 1–7: everything the plotted data decides, before step 8's overrides.</summary>
+    /// <param name="data">§5's <c>dMin</c>/<c>dMax</c>, or <see langword="null"/>.</param>
+    /// <param name="includeZero">Step 3's family rule.</param>
+    /// <param name="maxMin">Step 8's <c>c:orientation</c>, carried through.</param>
+    /// <param name="spanNotFinite">
+    /// Whether the bounds steps 2–4 arrived at name a span that is not a finite number, so that step
+    /// 1's empty scale was used in their place.
+    /// </param>
+    /// <returns>The computed scale.</returns>
+    private static ValueScale Computed(
+        ValueRange? data,
+        bool includeZero,
+        bool maxMin,
+        out bool spanNotFinite)
+    {
+        spanNotFinite = false;
+
         // Step 1. No data at all: the stated empty scale, and straight to step 8.
         if (data is not { } range)
         {
-            return Override(
-                new ValueScale(
-                    ChartDefaults.EmptyAxisMin,
-                    ChartDefaults.EmptyAxisMax,
-                    ChartDefaults.EmptyAxisUnit,
-                    maxMin),
-                scaling,
-                majorUnit);
+            return Empty(maxMin);
         }
 
         double min = range.Min;
@@ -189,6 +233,21 @@ internal static class ValueScaleFactory
             max += pad;
         }
 
+        // Steps 5–7 divide by the span, walk its decades and take floor(log10()) of a fifth of it;
+        // §3's y(v) divides by it again. A span that is not a finite number is not a scale, and two
+        // ordinary finite cached values make one — 1e308 and −1e308 are doubles a cache can state
+        // and their difference is not — as can step 4's pad at the top of the range. Measured before
+        // this guard: the ladder walked ~920 rungs to an infinite unit, the division count went NaN,
+        // and the walk back down called FloorLog10(∞), which throws by contract and ended the
+        // conversion at exit 5 with no report. FS-05 states no rule for it (OPEN-26(q)); step 1's
+        // empty scale is this module's own answer to "nothing this axis can be scaled to", and the
+        // caller reports the fallback rather than swallowing it.
+        if (!IsFiniteSpan(min, max))
+        {
+            spanNotFinite = true;
+            return Empty(maxMin);
+        }
+
         // Step 5. The unit ladder.
         double span = max - min;
         double unit = FirstUnit(span);
@@ -214,8 +273,20 @@ internal static class ValueScaleFactory
             (snappedMin, snappedMax, divisions) = (candidateMin, candidateMax, candidateDivisions);
         }
 
-        return Override(new ValueScale(snappedMin, snappedMax, unit, maxMin), scaling, majorUnit);
+        return new ValueScale(snappedMin, snappedMax, unit, maxMin);
     }
+
+    /// <summary>
+    /// Whether two bounds name a span the rest of §5 — and §3's <c>y(v)</c> — can divide by.
+    /// </summary>
+    /// <param name="min">The lower bound.</param>
+    /// <param name="max">The upper bound.</param>
+    /// <returns>Whether the span is a finite number.</returns>
+    /// <remarks>
+    /// One test rather than three: the difference of two doubles is finite only when both of them
+    /// are, so this covers a non-finite bound and a finite pair whose difference overflows alike.
+    /// </remarks>
+    private static bool IsFiniteSpan(double min, double max) => double.IsFinite(max - min);
 
     /// <summary>§5 step 5, on its own: the first unit the ladder offers for a span.</summary>
     private static double FirstUnit(double span)
@@ -306,6 +377,16 @@ internal static class ValueScaleFactory
     /// unit. Neither is drawable and both are a few bytes of markup, so the renderer coarsens and
     /// reports rather than allocating. The walk terminates because each rung is at least twice the
     /// last, so the count at least halves per step.
+    /// <para>
+    /// <b>For a span that is finite it always fits, and that is the bound every tick loop in the
+    /// plan stands on.</b> The decade jump below lands the unit within a factor of ten of
+    /// <c>span/maxTicks</c>, so the walk that follows takes at most a few rungs to reach it — and
+    /// <see cref="Create"/> is what guarantees the span is finite, by refusing to return a scale
+    /// whose span is not. The escape below is therefore not a second bound but the end of the ladder:
+    /// reaching it needs a unit near the top of the double range, and no finite span holds more than
+    /// two ticks of one that large. <c>ValueScaleTests</c> pins the property over the extremes rather
+    /// than leaving it to this paragraph.
+    /// </para>
     /// </remarks>
     internal static ValueScale Coarsen(ValueScale scale, int maxTicks)
     {
@@ -337,8 +418,11 @@ internal static class ValueScaleFactory
             double next = Step(coarsened.Unit, up: true);
 
             // A unit that cannot grow — non-finite, or at the top of the double range — would spin
-            // here. There is nothing further to coarsen to, so the caller gets the scale it has and
-            // the clamp in ValueScale.TickCount is what keeps the allocation bounded.
+            // here. There is nothing further to coarsen to, so the caller gets the scale it has.
+            // Note what this does NOT promise: a scale returned here can still name more ticks than
+            // maxTicks, and TickCount's clamp bounds that count at int.MaxValue and not at anything
+            // drawable. What keeps the plan's tick loops bounded is the finite span Create
+            // guarantees, under which this line is the end of a ladder nothing walks to.
             if (!double.IsFinite(next) || next <= coarsened.Unit)
             {
                 return coarsened;

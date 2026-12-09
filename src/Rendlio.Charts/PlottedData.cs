@@ -178,10 +178,16 @@ internal sealed class CategoryLabels
     /// shaper instead of the heap. So the stated labels are all measured — there are at most as many
     /// as the part carries <c>c:pt</c> elements — and the ordinal fallback contributes at most
     /// eleven more: <c>Ordinal(n − 1)</c>, and the same-digit numbers of that many digits, one per
-    /// decimal digit. A shaped run's advance is the sum of its glyphs' advances, so the widest
-    /// <c>d</c>-digit ordinal is <c>d</c> copies of the widest digit — which makes this the exact
-    /// maximum for a face whose digits do not kern against each other, and an upper bound for one
-    /// whose do. Erring wide costs a slightly larger skip, never a missing band.
+    /// decimal digit. A shaped run's advance is the sum of its glyphs' advances, so <c>d</c> copies
+    /// of the widest digit is at least as wide as any <c>d</c>-digit ordinal.
+    /// <para>
+    /// <b>An upper bound, and not in general a label the axis carries.</b> Over 1 048 576 slots the
+    /// candidate measured is <c>"9999999"</c>, while every seven-digit ordinal on that axis begins
+    /// <c>10</c>. For a face whose digits share an advance — the tabular figures the bundled faces
+    /// have — the bound is the widest label exactly; for a proportional one it is wider than any of
+    /// them. Erring wide costs a slightly larger band and a slightly coarser skip, never a missing
+    /// band, which is why the bound is taken rather than the labels enumerated.
+    /// </para>
     /// </remarks>
     internal double Widest(Func<string, double> measure)
     {
@@ -283,7 +289,6 @@ internal static class PlottedData
     /// §6's reading of one series' cached values.
     /// </summary>
     /// <param name="values">The series' <c>c:val</c> cache, or <see langword="null"/>.</param>
-    /// <param name="hasCache">Whether the series has a cache at all (§2's no-data test).</param>
     /// <param name="categoryCount">§2's <c>n</c>.</param>
     /// <param name="blanks">The chart's <c>c:dispBlanksAs</c>, already defaulted by the caller.</param>
     /// <returns>The points, and §6's blank rule.</returns>
@@ -297,17 +302,18 @@ internal static class PlottedData
     /// "occupies a legend entry and a colour slot but <em>plots nothing</em>", and §6's <c>zero</c>
     /// rule is about a blank point <em>inside</em> a cache — there are no points inside a cache that
     /// is not there. Zero-filling one would make §11's S7 false and put a degenerate bar in every
-    /// slot.</para>
+    /// slot. The <c>HasCache</c> test in the guard below is the whole of that rule: what carries it
+    /// is <see cref="SeriesValues.None"/>, whose <see cref="SeriesValues.BlanksAreZero"/> is
+    /// <see langword="false"/>, and not a second parameter saying the same thing.</para>
     /// <para><b><c>span</c> is a line/scatter rule.</b> §6 states it for those two families and says
     /// the others treat it as <c>gap</c>, which is what a bar plot does here.</para>
     /// </remarks>
     internal static SeriesValues Values(
         DataRef? values,
-        bool hasCache,
         int categoryCount,
         DisplayBlanks blanks)
     {
-        if (!hasCache || values is not { HasCache: true } cache || categoryCount <= 0)
+        if (values is not { HasCache: true } cache || categoryCount <= 0)
         {
             return SeriesValues.None;
         }

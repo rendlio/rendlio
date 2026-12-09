@@ -114,12 +114,14 @@ finding is the output, and every reading it has given is in
 | Reading | Population | Artifact | Result |
 | --- | --- | --- | ---: |
 | 2026-10-30 | all 360 entries | `gap-batch-2-flagging.json` (`schemaVersion` 1) | 61 of 145 |
-| 2026-12-02 | the 328 POI entries alone | `poi-batch-1-flagging.json` (`schemaVersion` 2) | 65 of 123 |
-| 2026-12-02 | all 360 entries, both halves rebuilt | `mirror-360-flagging.json` (`schemaVersion` 2) | **79 of 140** |
+| 2026-12-02 | the 328 POI entries alone | superseded in place by the row below it | 65 of 123 |
+| 2026-12-02 | all 360 entries, both halves rebuilt | superseded in place by the row below it | 79 of 140 |
+| 2026-12-03 | the 328 POI entries alone | `poi-batch-1-flagging.json` (`schemaVersion` 2) | 70 of 122 |
+| 2026-12-03 | all 360 entries, both halves rebuilt | `mirror-360-flagging.json` (`schemaVersion` 2) | **83 of 138** |
 
-The third is the current one and the second is its POI half taken separately — row for row
+The last is the current one and the one above it is its POI half taken separately — row for row
 identical, which is what a run over the whole mirror and a run over one half of it should be. §3.1
-attributes every file of the movement between the first and the third.
+attributes every file of the movement between the first and the last.
 
 **Both `schemaVersion` 2 artifacts were re-emitted on 2026-12-03 from the probe as it now stands**,
 each over a mirror rebuilt from this repository and verified entry by entry against the batch records,
@@ -128,8 +130,23 @@ What did move is the population. `F-SEC-image-guard` was promoted from M1S to M1
 in review (RE-1233), and *O(f)* is every sidecar tag whose milestone is not M1, so the id and its
 **21 file-tag pairs** left both artifacts: 402 pairs to **381** on the whole mirror, 369 to **348** on
 the POI half, and `absentUnreferenced` 21 to **0** on each. Every other id, status, count and pass
-flag is byte-equal across the promotion. The dates in the table are the dates the *readings* were
-first taken, which is what they are for; the artifacts on disk are reproducible from this tree today,
+flag is byte-equal across the promotion.
+
+**Later the same day a second promotion moved the readings themselves, by the same mechanism**
+(RE-1244, FS-05 §3.1's two clustered bar families over the §4 pipeline). Nine ids went M1S → M1 —
+`F-CHT-column-clustered`, `-bar-clustered`, `-axis-value`, `-axis-category`, `-axis-numfmt`,
+`-gridlines`, `-legend`, `-title`, `-series-colors` — and **166 file-tag pairs across 29 files** left
+*O(f)* with them: 381 pairs to **215** on the whole mirror, 348 to **191** on the POI half,
+`absentUnreported` 103 to **63** and 100 to **60**. Both artifacts were re-taken over rebuilt,
+SHA-256-verified mirrors rather than edited, and again **not one pair that stayed changed its
+verdict**. The numerator moved because the tags six files were failing on are the ones that left, and
+the denominator because two files' *O(f)* went empty (`PUB-0147`, `PUB-0352`) — gap-batch-2.md §3.1
+names all eight. A `diagnose`-only probe sees nothing of the rendering that earned the promotion:
+that verb runs no LAYOUT stage, so the charts front's new occurrences reach `convert` and not this
+measurement.
+
+The dates in the table are the dates the *readings* were
+taken; the artifacts on disk are reproducible from this tree today,
 and a reading that stops being reproducible is now caught without a mirror by
 `CorpusMeasurementLimitTests.Every_id_the_current_readings_measure_is_still_beyond_the_release_under_test`,
 which holds all three to the probe's own population rule over `spec/features.yaml`.

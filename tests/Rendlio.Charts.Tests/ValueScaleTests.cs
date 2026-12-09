@@ -15,7 +15,7 @@ public sealed class ValueScaleTests
     [Fact]
     public void Step_1_gives_an_axis_with_no_data_the_zero_to_one_scale()
     {
-        ValueScale scale = ValueScaleFactory.Create(null, includeZero: true, null, null);
+        ValueScale scale = ValueScaleFactory.Create(null, includeZero: true, null, null).Scale;
 
         scale.Min.ShouldBe(0.0);
         scale.Max.ShouldBe(1.0);
@@ -37,7 +37,7 @@ public sealed class ValueScaleTests
             new ValueRange(value, value),
             includeZero: true,
             null,
-            null);
+            null).Scale;
 
         scale.Min.ShouldBe(min, 1e-9);
         scale.Max.ShouldBe(max, 1e-9);
@@ -50,8 +50,8 @@ public sealed class ValueScaleTests
     {
         var data = new ValueRange(95.0, 210.0);
 
-        ValueScaleFactory.Create(data, includeZero: true, null, null).Min.ShouldBe(0.0);
-        ValueScaleFactory.Create(data, includeZero: false, null, null).Min.ShouldBeGreaterThan(0.0);
+        ValueScaleFactory.Create(data, includeZero: true, null, null).Scale.Min.ShouldBe(0.0);
+        ValueScaleFactory.Create(data, includeZero: false, null, null).Scale.Min.ShouldBeGreaterThan(0.0);
     }
 
     /// <summary>Step 3's second arm: all-negative data has its ceiling pulled to zero.</summary>
@@ -62,7 +62,7 @@ public sealed class ValueScaleTests
             new ValueRange(-50.0, -20.0),
             includeZero: true,
             null,
-            null);
+            null).Scale;
 
         scale.Max.ShouldBe(0.0);
         scale.Min.ShouldBe(-60.0, 1e-9);
@@ -77,7 +77,7 @@ public sealed class ValueScaleTests
             new ValueRange(720.0, 1600.0),
             includeZero: true,
             null,
-            null);
+            null).Scale;
 
         scale.Min.ShouldBe(0.0);
         scale.Max.ShouldBe(2000.0, 1e-9);
@@ -102,7 +102,7 @@ public sealed class ValueScaleTests
             new ValueRange(dataMin, dataMax),
             includeZero: true,
             null,
-            null);
+            null).Scale;
 
         scale.Min.ShouldBe(min, Math.Abs(unit) * 1e-9);
         scale.Max.ShouldBe(max, Math.Abs(unit) * 1e-9);
@@ -120,14 +120,14 @@ public sealed class ValueScaleTests
         var data = new ValueRange(20.0, 80.0);
 
         ValueScaleFactory.Create(data, includeZero: true, new AxisScaling(10.0, 90.0, null, false), 40.0)
-            .ShouldBe(new ValueScale(10.0, 90.0, 40.0, false));
+            .Scale.ShouldBe(new ValueScale(10.0, 90.0, 40.0, false));
 
         // Only the max stated: the min and the unit are still §5's.
         ValueScale partial = ValueScaleFactory.Create(
             data,
             includeZero: true,
             new AxisScaling(null, 90.0, null, false),
-            null);
+            null).Scale;
         partial.Max.ShouldBe(90.0);
         partial.Min.ShouldBe(0.0);
     }
@@ -140,7 +140,7 @@ public sealed class ValueScaleTests
             new ValueRange(0.0, 100.0),
             includeZero: true,
             new AxisScaling(null, null, null, false),
-            null);
+            null).Scale;
         ValueScale mirrored = forward with { MaxMin = true };
 
         forward.Position(forward.Min).ShouldBe(0.0);
@@ -160,7 +160,7 @@ public sealed class ValueScaleTests
             new ValueRange(0.0, 100.0),
             includeZero: true,
             new AxisScaling(0.0, 100.0, null, false),
-            30.0);
+            30.0).Scale;
 
         scale.TickCount.ShouldBe(4);
         scale.Tick(scale.TickCount - 1).ShouldBeLessThanOrEqualTo(scale.Max);
@@ -173,5 +173,101 @@ public sealed class ValueScaleTests
         ValueRange.Of([double.NaN, double.PositiveInfinity]).ShouldBeNull();
         ValueRange.Of([double.NaN, 5.0, 9.0]).ShouldBe(new ValueRange(5.0, 9.0));
         ValueRange.Of([]).ShouldBeNull();
+    }
+
+    /// <summary>
+    /// Two <em>finite</em> numbers can name a span that is not one, by either of the routes that
+    /// reach §5 — the cached values, and step 8's explicit bounds.
+    /// </summary>
+    /// <remarks>
+    /// Every finiteness test in this module used to be over one number at a time, and the infinity
+    /// is made by the subtraction: the ladder then walked to an infinite unit and the walk back down
+    /// called <see cref="ChartMath.FloorLog10"/> of it, which throws by contract — the conversion
+    /// ended at exit 5, with the report that names the deviation never written. FS-05 OPEN-26(q).
+    /// </remarks>
+    [Fact]
+    public void A_span_that_is_not_a_finite_number_falls_back_to_step_1s_empty_scale()
+    {
+        // The cache route: two ordinary c:v values, no axis attribute anywhere.
+        ScaleDecision cached = ValueScaleFactory.Create(
+            new ValueRange(-1e308, 1e308),
+            includeZero: true,
+            null,
+            null);
+
+        cached.SpanNotFinite.ShouldBeTrue();
+        cached.Scale.ShouldBe(new ValueScale(0.0, 1.0, 0.2, false));
+
+        // Step 8's route: each bound is finite and their difference is not.
+        ScaleDecision stated = ValueScaleFactory.Create(
+            new ValueRange(10.0, 20.0),
+            includeZero: true,
+            new AxisScaling(-1e308, 1e308, null, false),
+            null);
+
+        stated.SpanNotFinite.ShouldBeTrue();
+        stated.Scale.ShouldBe(new ValueScale(0.0, 1.0, 0.2, false));
+
+        // c:orientation is about the axis's direction and survives: the empty scale is drawn the
+        // way round the file asked for.
+        ValueScaleFactory.Create(
+            new ValueRange(-1e308, 1e308),
+            includeZero: true,
+            new AxisScaling(null, null, null, true),
+            null)
+            .Scale.MaxMin.ShouldBeTrue();
+    }
+
+    /// <summary>The control: bounds an order of magnitude smaller scale normally.</summary>
+    /// <remarks>
+    /// The fallback above is keyed on the span and not on the size of the numbers — an axis that
+    /// runs from −1e300 to 1e300 is drawn, with §5's own ladder and its own labels.
+    /// </remarks>
+    [Fact]
+    public void Bounds_whose_difference_is_finite_are_scaled_however_large_they_are()
+    {
+        ScaleDecision decision = ValueScaleFactory.Create(
+            new ValueRange(-1e300, 1e300),
+            includeZero: true,
+            null,
+            null);
+
+        decision.SpanNotFinite.ShouldBeFalse();
+        decision.Scale.Min.ShouldBeLessThan(0.0);
+        decision.Scale.Max.ShouldBeGreaterThan(0.0);
+
+        int divisions = decision.Scale.TickCount - 1;
+        divisions.ShouldBeGreaterThanOrEqualTo(4);
+        divisions.ShouldBeLessThanOrEqualTo(9);
+    }
+
+    /// <summary>
+    /// <see cref="ValueScaleFactory.Coarsen"/> reaches the frame's capacity for every finite span,
+    /// which is the property every tick loop in a plan is bounded by.
+    /// </summary>
+    /// <remarks>
+    /// The renderer allocates one label per tick the axis HAS — <c>ValueLabels</c> — and the
+    /// gridlines and the marks run to the same count, so nothing downstream re-bounds it. This is
+    /// that bound, taken at the extremes of the double range rather than left to the argument in
+    /// <see cref="ValueScaleFactory.Coarsen"/>'s remarks.
+    /// </remarks>
+    [Theory]
+    [InlineData(0.0, 100.0, 25.0)]
+    [InlineData(0.0, 100.0, 1e-9)]
+    [InlineData(0.0, 100.0, double.Epsilon)]
+    [InlineData(0.0, double.MaxValue, double.Epsilon)]
+    [InlineData(-1e-320, 1e-320, double.Epsilon)]
+    public void Coarsen_fits_every_finite_span_into_the_frames_capacity(double min, double max, double unit)
+    {
+        // 361 is a 360 pt frame's own capacity — ChartPlanBuilder.DrawableTicks over the fixtures'
+        // frame, which is where the number a shipped run passes comes from.
+        ValueScale coarsened = ValueScaleFactory.Coarsen(new ValueScale(min, max, unit, false), 361);
+
+        coarsened.TickCount.ShouldBeLessThanOrEqualTo(361);
+        coarsened.Unit.ShouldBeGreaterThanOrEqualTo(unit);
+
+        // And every tick it names is a number FS-02 can format: the last one is what a count taken
+        // from the frame rather than from the axis walked past.
+        double.IsFinite(coarsened.Tick(coarsened.TickCount - 1)).ShouldBeTrue();
     }
 }

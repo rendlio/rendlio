@@ -388,6 +388,10 @@ internal sealed partial class ChartPlanBuilder
 
         if (axes.Value is { MajorGridlines: true })
         {
+            // Bounded by the scale's own ticks, which is the same count §5's labels and marks run
+            // to: ChartPlanBuilder.BuildScale returns no scale whose span is not finite and none
+            // whose ticks the frame cannot draw apart. A second bound here — the frame's capacity,
+            // say — would draw lines at values past axisMax rather than fewer lines.
             for (int index = 0; index < scale.TickCount; index++)
             {
                 double at = ValuePosition(plotRect, plot, scale, scale.Tick(index));
@@ -401,9 +405,19 @@ internal sealed partial class ChartPlanBuilder
             // "Line ops across the plot at each tick" and states no bound; a declared two hundred
             // million categories is two hundred million identical lines on a 288 pt plot, which is
             // over-painting rather than fidelity. Coarsening the step loses no visible line and is
-            // recorded in FS-05 OPEN-26(p); the caller reports it once, beside the tick marks that
-            // take the same step.
+            // recorded in FS-05 OPEN-26(p).
             int step = BoundarySkip(plotRect, plot, categoryCount);
+
+            // Recorded HERE and not only beside the tick marks that take the same step, because
+            // PaintAxes does not call PaintCategoryAxis for an axis whose c:delete is "1" — and
+            // c:delete drops that axis's line, ticks and labels, not the gridlines the same element
+            // asked for. A deleted axis therefore had its gridlines thinned with nothing saying so.
+            // Record keeps one entry per construct, so a drawn axis still reports this once.
+            if (step > 1)
+            {
+                Record(ChartConstruct.AxisCategory, FeatureStatus.Approximated, DenseCategoryAxisDetail);
+            }
+
             for (int index = 0; index <= categoryCount; index += step)
             {
                 double at = SlotBoundary(plotRect, plot, categoryCount, index);

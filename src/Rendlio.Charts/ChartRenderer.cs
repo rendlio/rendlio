@@ -142,10 +142,10 @@ internal sealed partial class ChartPlanBuilder
 
     /// <summary>The detail §5's dense-category arm carries — FS-05 OPEN-26(p).</summary>
     private const string DenseCategoryAxisDetail =
-        "This axis has more category slots than it has points of length, so its tick marks and "
-        + "gridlines are drawn at every n-th slot boundary rather than at every one — two boundaries "
-        + "closer than a point are one boundary. §5 states the marks and no bound on how many "
-        + "(OPEN-26); the category labels are thinned by §5's own formula either way.";
+        "This axis has more category slots than it has points of length, so the tick marks and "
+        + "gridlines it asks for are drawn at every n-th slot boundary rather than at every one — "
+        + "two boundaries closer than a point are one boundary. §5 states the marks and no bound "
+        + "on how many (OPEN-26); the category labels are thinned by §5's own formula either way.";
 
     /// <summary>The detail §10's upright-stack arm carries.</summary>
     private const string RotatedTextDetail =
@@ -186,6 +186,14 @@ internal sealed partial class ChartPlanBuilder
         + "can draw apart — two ticks closer than a point are one tick. The unit was stepped up §5's "
         + "own {1,2,5} ladder until the axis fits, so the gridlines and labels are coarser than the "
         + "file asked for. FS-05 states no bound on these three (OPEN-26).";
+
+    /// <summary>The detail §5's non-finite-span arm carries — FS-05 OPEN-26(q).</summary>
+    private const string SpanNotFiniteDetail =
+        "The bounds FS-05 §5 arrived at for this axis are a pair whose difference is not a finite "
+        + "number — two cached values at opposite ends of the double range are enough, as is a "
+        + "c:min/c:max pair — and §3's mapping divides by that span. They were dropped and §5 step "
+        + "1's empty scale, 0 to 1 by 0.2, drawn in their place, so the axis is labelled 0 to 1 and "
+        + "every plotted value is clamped onto it. FS-05 states no rule for this (OPEN-26).";
 
     /// <summary>The detail §2's clamped-count arm carries — FS-05 OPEN-26(n).</summary>
     private const string CategoryCountClampedDetail =
@@ -535,7 +543,7 @@ internal sealed partial class ChartPlanBuilder
             series.Add(new PlottedSeries(
                 index,
                 one.Name ?? PlottedData.FallbackName(index),
-                PlottedData.Values(one.Values, hasCache, plot.CategoryCount, blanks),
+                PlottedData.Values(one.Values, plot.CategoryCount, blanks),
                 SeriesColor(index, one.Fill),
                 one.Line is { NoLine: false } line ? line : null,
                 hasCache));
@@ -587,11 +595,18 @@ internal sealed partial class ChartPlanBuilder
 
         // §5 step 3: include-zero is the bar, column and area families' rule, and this renderer
         // draws two of the three.
-        ValueScale scale = ValueScaleFactory.Create(
+        (ValueScale scale, bool spanNotFinite) = ValueScaleFactory.Create(
             ValueRange.Of(plotted),
             includeZero: true,
             axes.Value?.Scaling,
             axes.Value?.MajorUnit);
+
+        // Recorded before the coarsening below, because Record keeps the FIRST of two equally bad
+        // statuses and this is the stronger claim: the file's bounds were dropped, not stepped.
+        if (spanNotFinite)
+        {
+            Record(ChartConstruct.AxisValue, FeatureStatus.Approximated, SpanNotFiniteDetail);
+        }
 
         ValueScale drawable = ValueScaleFactory.Coarsen(scale, DrawableTicks);
         if (drawable.Unit != scale.Unit)
@@ -622,11 +637,14 @@ internal sealed partial class ChartPlanBuilder
     {
         string? code = AxisFormatCode(axes.Value);
 
-        // BuildScale has already coarsened the unit until the count fits DrawableTicks, so this
-        // allocation is bounded by the frame. Taking the minimum again rather than trusting that is
-        // the cheap half of a guard whose expensive half is an OverflowException in a stage FS-12
-        // §10.4 makes unconditional.
-        string[] labels = new string[Math.Min(scale.TickCount, DrawableTicks)];
+        // One label per tick the axis HAS. That is not the frame's capacity and may not be replaced
+        // by it: Tick(i) past the last tick is axisMin + i·u beyond axisMax, which for a scale at
+        // the top of the double range is an infinity FS-02 rejects by contract — a crash reached by
+        // taking the smaller of the two counts rather than avoided by it. The count is bounded
+        // because BuildScale's scale has a finite span (ValueScaleFactory.Create) and a unit
+        // coarsened until its ticks fit the frame (Coarsen); that pair is the invariant every tick
+        // loop in this plan — these labels, the gridlines, the marks — is bounded by.
+        string[] labels = new string[scale.TickCount];
         for (int index = 0; index < labels.Length; index++)
         {
             labels[index] = FormatNumber(scale.Tick(index), code);
