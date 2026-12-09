@@ -12,6 +12,27 @@
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
     <PackageReference Include="Shouldly" />
+
+    <!-- HarfBuzzSharp 8.3.1.1's own nuspec brings the Win32 and macOS satellites and no Linux one,
+         so `libHarfBuzzSharp` is simply absent on the runner and the first shaping call throws
+         DllNotFoundException out of HarfBuzzSharp's own statics. RE-1244 gave this assembly the
+         FS-06 text stage: FS-05 §7 makes chart text "resolved and shaped by Rendlio.Text", so a
+         render fixture shapes a title, an axis label and a legend entry where nothing in this
+         project used to. Here rather than in src/Rendlio.Charts, because a Linux-only native
+         package on the library would land in every consumer's graph including Windows ones; the
+         CLI's per-RID publish (FS-00 §5) is the shipping side and a separate change. The same
+         line, for the same reason and in the same words, is in tests/Rendlio.Engine.Tests,
+         tests/Rendlio.Layout.Tests and tests/Rendlio.Text.Tests. Already pinned in
+         Directory.Packages.props and already recorded in spec/dependency-policy.json, so this is
+         not a dependency decision. Measured, not assumed: without it
+         `tools/linux-gate/linux-gate.ps1 tests/Rendlio.Charts.Tests` failed 35 of 206 and every
+         Windows gate was green. -->
+    <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" />
+
+    <!-- SkiaSharp 3.119's nuspec brings the same two satellites and no Linux one, so
+         `libSkiaSharp.so` would be absent on the runner for any SkiaSharp call on the conversion
+         path these fixtures drive. Same siting argument as the HarfBuzz line above. -->
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />
   </ItemGroup>
 
   <ItemGroup>
