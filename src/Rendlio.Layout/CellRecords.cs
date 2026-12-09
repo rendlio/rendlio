@@ -1,4 +1,5 @@
 using Rendlio.Report;
+using Rendlio.Text;
 
 namespace Rendlio.Layout;
 
@@ -371,6 +372,34 @@ internal readonly struct CellRecord
     /// </remarks>
     internal CellRecord Arm(CellRecordArm arm) =>
         new(in this, _ledger!.FirstArm(_sheetName!, _cellRef!, arm));
+
+    /// <summary>
+    /// This drawing's answer, for the fronts §8's pass calls that write per-cell entries of their
+    /// own — FS-06 §6's, which are recorded inside <see cref="CellContentLayout.Layout"/> and not by
+    /// it.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>The same answer <see cref="Add"/> and <see cref="Warn"/> ride, handed on rather than asked
+    /// for again.</b> <c>TextShaper</c> and <c>TextDecorator</c> write <c>F-TXT-shaping</c> with its
+    /// <b>W5004</b>, <c>F-TXT-rtl</c> with its <b>W5005</b>, <c>F-TXT-cjk</c>, <c>F-TXT-vertalign</c>,
+    /// <c>F-TXT-vertical</c>, <c>F-TXT-underline</c> and <c>F-TXT-strike</c> at the location this
+    /// pass hands them, once per call — and this pass calls them once per <em>drawing</em>. FS-06 §6's
+    /// opening paragraph is the cadence for those ids, worded there because FS-06 owns them (FS-00
+    /// §15 rule 1), and <c>CellOccasion</c> is the parameter it is answered through. The route is
+    /// this property because the ledger has already been asked: a second question at the front's call
+    /// site would be a second memory to keep in step with this one.
+    /// </para>
+    /// <para>
+    /// <b>The drawing's answer and not an arm's.</b> None of those ids is a
+    /// <see cref="CellRecordArm"/>: each is triggered by the cell's characters and its font — what
+    /// FS-06 §6's input <em>is</em> — rather than by the box or the page segment this drawing was
+    /// handed. Where FS-03 hands one cell two different displays or two different content spans
+    /// across <b>OPEN-43</b>'s rect the first drawing's entries are the ones recorded, which FS-06
+    /// <b>OPEN-22</b> states and owns.
+    /// </para>
+    /// </remarks>
+    internal CellOccasion Occasion => _first ? CellOccasion.First : CellOccasion.Repeat;
 
     /// <summary>Records one occurrence of a feature at this cell, on its first drawing only.</summary>
     /// <param name="featureId">A generated <see cref="Features"/> constant.</param>

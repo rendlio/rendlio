@@ -82,7 +82,8 @@ public sealed class TextDecorator
     /// <remarks>
     /// The common case, and the shape <see cref="TextShaper.Shape"/> produces. A cell FS-03 wrapped
     /// over several segments goes through
-    /// <see cref="DecorateCell(IReadOnlyList{DecoratedSegment}, ReportLocation)"/> instead, so that
+    /// <see cref="DecorateCell(IReadOnlyList{DecoratedSegment}, ReportLocation, CellOccasion)"/>
+    /// instead, so that
     /// the feature entries are recorded once for the cell rather than once per line.
     /// </remarks>
     /// <param name="segment">The shaped segment and what its runs ask for.</param>
@@ -125,6 +126,12 @@ public sealed class TextDecorator
     /// </remarks>
     /// <param name="segments">The cell's segments, in visual order. May be empty.</param>
     /// <param name="location">The cell — where the report should say this happened.</param>
+    /// <param name="occasion">
+    /// Whether this call is the cell's first, and so the one its entries are recorded on (FS-06 §6's
+    /// opening paragraph, which words §8's two ids with the rest). <see cref="CellOccasion.First"/>
+    /// by default; FS-03 §8's pass, which draws one cell on every page that repeats it, passes
+    /// <see cref="CellOccasion.Repeat"/> for the later ones.
+    /// </param>
     /// <returns>One op list per segment, in the order the segments were given.</returns>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="segments"/> or <paramref name="location"/> is <see langword="null"/>, or a
@@ -139,7 +146,8 @@ public sealed class TextDecorator
     /// </exception>
     public IReadOnlyList<IReadOnlyList<IrOp>> DecorateCell(
         IReadOnlyList<DecoratedSegment> segments,
-        ReportLocation location)
+        ReportLocation location,
+        CellOccasion occasion = CellOccasion.First)
     {
         ArgumentNullException.ThrowIfNull(segments);
         ArgumentNullException.ThrowIfNull(location);
@@ -156,7 +164,7 @@ public sealed class TextDecorator
                 drawn = drawn.Or(segmentDrawn);
             }
 
-            Report(drawn, location);
+            Report(drawn, occasion, location);
             return decorated;
         }
     }
@@ -206,6 +214,11 @@ public sealed class TextDecorator
     /// kinds; pass <see cref="CellContentSpan.Unavailable"/> when neither is asked for.
     /// </param>
     /// <param name="location">The cell — where the report should say this happened.</param>
+    /// <param name="occasion">
+    /// Whether this call is the cell's first, and so the one its entries are recorded on — exactly
+    /// as <see cref="DecorateCell"/>'s, and for the same reason: §6.1's repeated title band reaches
+    /// a rotation-255 cell like any other.
+    /// </param>
     /// <returns>The stack's ops in paint order: each cluster's <c>text</c> ops, then its rules.</returns>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="stack"/> or <paramref name="location"/> is <see langword="null"/>.
@@ -218,7 +231,8 @@ public sealed class TextDecorator
         ShapedVerticalText stack,
         RunDecoration decoration,
         CellContentSpan contentSpan,
-        ReportLocation location)
+        ReportLocation location,
+        CellOccasion occasion = CellOccasion.First)
     {
         ArgumentNullException.ThrowIfNull(stack);
         ArgumentNullException.ThrowIfNull(location);
@@ -275,7 +289,7 @@ public sealed class TextDecorator
                         ContentSpan: contentSpan)));
             }
 
-            Report(drawn, location);
+            Report(drawn, occasion, location);
             return ops;
         }
     }
@@ -315,11 +329,24 @@ public sealed class TextDecorator
     /// it happened. FS-09 §3's convert-mode filter drops a <c>rendered</c> entry, so a faithful
     /// workbook costs a reader nothing and <c>--diagnose</c> can still say the rules were drawn.
     /// </para>
+    /// <para>
+    /// <b>And on the cell's first occasion only.</b> Both ids are worded per cell, and FS-03 §8's
+    /// pass — this module's caller for a cell — runs per cell <em>and per page</em>: §6.1's repeated
+    /// title band decorates one sheet cell again on every page that repeats it. See
+    /// <see cref="CellOccasion"/>, and FS-06 §6's opening paragraph, which words the cadence for
+    /// every per-cell entry this document records including these two.
+    /// </para>
     /// </remarks>
     /// <param name="drawn">Which kinds of rule the cell drew.</param>
+    /// <param name="occasion">Whether this is the cell's first drawing, and so the one that records.</param>
     /// <param name="location">The cell.</param>
-    private void Report(DrawnKinds drawn, ReportLocation location)
+    private void Report(DrawnKinds drawn, CellOccasion occasion, ReportLocation location)
     {
+        if (occasion != CellOccasion.First)
+        {
+            return;
+        }
+
         if (drawn.Underline)
         {
             _report.Add(Features.F_TXT_Underline, FeatureStatus.Rendered, location);
