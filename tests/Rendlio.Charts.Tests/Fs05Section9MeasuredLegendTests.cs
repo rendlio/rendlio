@@ -36,6 +36,9 @@ public sealed class Fs05Section9MeasuredLegendTests
     /// <summary>§9's entry → entry gap in a <c>t</c>/<c>b</c> row: a 21.984 pt stride over a 19.116 pt entry.</summary>
     private const double EntryGapPt = 2.87;
 
+    /// <summary>§9's legend box → chart-area edge: 10 pt.</summary>
+    private const double EdgeGapPt = 10.0;
+
     /// <summary>What a comparison taken off a painted page is worth to the last place.</summary>
     /// <remarks>
     /// Two roundings sit between §9's arithmetic and these ops, and neither is slack. The frame
@@ -76,7 +79,7 @@ public sealed class Fs05Section9MeasuredLegendTests
                 "§9's row pitch at 9 pt text");
         }
 
-        // 16.875 / 9 is exactly 1.875, which is the ratio the renderer holds — OPEN-26(r). At §7's
+        // 16.875 / 9 is exactly 1.875, which is the ratio the renderer holds — OPEN-27(r). At §7's
         // own size the ratio and the absolute are the same number, and this is the row that says so.
         RowPitchPt.ShouldBe(1.875 * ChartFixtureExpectations.TextSizePt, 1e-12);
 
@@ -129,6 +132,76 @@ public sealed class Fs05Section9MeasuredLegendTests
             SamplePt + GapPt + text + EntryGapPt,
             Tolerance,
             "§9's row stride is one entry plus one entry gap");
+    }
+
+    /// <summary>
+    /// §9's last row: the legend box stands 10 pt off the chart-area edge it sits against — the
+    /// right-hand one at <c>r</c>, the bottom one at <c>b</c>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The one row of that table which is a <em>placement</em> rather than a metric, and the one a
+    /// re-baseline hides most easily. §4 step 3 states how wide the reserve is and says nothing
+    /// about where in it the box goes, so this is the row that decides that — and a renderer which
+    /// packs the entries flush against the reserve's outer side draws 14 pt here (6 pt inset plus
+    /// the whole of step 3's 8 pt pad) while passing every other row in this file.
+    /// </para>
+    /// <para>
+    /// Measured on the rig's right-hand pages: 10.03 pt at <c>lr</c>, and 10.07 pt at <c>llong</c>
+    /// where the 0.30 cap binds and the distance does not move. §9 states it with no position beside
+    /// it, so both arms are asserted here — <c>OPEN-27</c>(r) carries that reading, and the split of
+    /// step 3's pad it implies.
+    /// </para>
+    /// </remarks>
+    [Fact]
+    public void The_legend_box_stands_the_measured_distance_off_the_chart_area_edge()
+    {
+        ChartConversion column = ChartConversionRun.Convert(ChartRenderFixtures.ColumnClusteredBasic);
+
+        // §4 step 1's border is the chart area's own rectangle: M, three L, Z, and the only stroked
+        // path a chart draws (gridlines are line ops).
+        IrStrokePathOp frame = column.Ops.OfType<IrStrokePathOp>()
+            .Where(static op => op.Rgba == ChartFixtureExpectations.FrameBorder.Value)
+            .ToList()
+            .ShouldHaveSingleItem("the chart area's border");
+
+        IrRect samples = column.Ops.OfType<IrFillRectOp>()
+            .Select(static op => op.Rect)
+            .Where(static rect => Math.Abs(rect.W - SamplePt) < 1e-9 && Math.Abs(rect.H - SamplePt) < 1e-9)
+            .OrderBy(static rect => rect.Y)
+            .First();
+
+        // The box's right edge is its widest entry's, and an entry ends where its glyphs stop
+        // advancing — so this is read off the drawn text rather than off any width the plan held.
+        double content = column.Ops.OfType<IrTextOp>()
+            .Where(op => Math.Abs(op.XPt - (samples.X + SamplePt + GapPt)) < Tolerance)
+            .Max(static op => op.XPt + op.Glyphs.Sum(static glyph => glyph.AdvPt));
+
+        (frame.Path[1].Args[0] - content).ShouldBe(
+            EdgeGapPt,
+            Tolerance,
+            "§9: the r legend's box stands 10 pt off the chart area's right-hand edge");
+
+        // The `b` arm's outer edge is the bottom one. The entries are one line each and sit on one
+        // row, so the box's bottom is the row's: half a pitch below the sample's centre, which is
+        // where §9's swatch sits (OPEN-27(r)).
+        ChartConversion bar = ChartConversionRun.Convert(ChartRenderFixtures.BarClusteredNegative);
+
+        IrStrokePathOp barFrame = bar.Ops.OfType<IrStrokePathOp>()
+            .Where(static op => op.Rgba == ChartFixtureExpectations.FrameBorder.Value)
+            .ToList()
+            .ShouldHaveSingleItem("the chart area's border");
+
+        IrRect first = bar.Ops.OfType<IrFillRectOp>()
+            .Select(static op => op.Rect)
+            .Where(static rect => Math.Abs(rect.W - SamplePt) < 1e-9 && Math.Abs(rect.H - SamplePt) < 1e-9)
+            .OrderBy(static rect => rect.X)
+            .First();
+
+        (barFrame.Path[2].Args[1] - (first.Y + (SamplePt / 2.0) + (RowPitchPt / 2.0))).ShouldBe(
+            EdgeGapPt,
+            Tolerance,
+            "§9: the b legend's box stands 10 pt off the chart area's bottom edge");
     }
 
     /// <summary>

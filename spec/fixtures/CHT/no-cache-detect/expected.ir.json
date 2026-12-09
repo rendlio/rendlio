@@ -914,7 +914,7 @@
         {
           "op": "fillRect",
           "rect": {
-            "x": 280.8574,
+            "x": 284.8574,
             "y": 238.0925,
             "w": 4.94,
             "h": 4.94
@@ -926,7 +926,7 @@
           "fontId": 0,
           "sizePt": 9,
           "rgba": "#595959ff",
-          "xPt": 287.9474,
+          "xPt": 291.9474,
           "yBaselinePt": 243.6387,
           "dir": "ltr",
           "unicode": "measured",
@@ -984,7 +984,7 @@
         {
           "op": "fillRect",
           "rect": {
-            "x": 280.8574,
+            "x": 284.8574,
             "y": 254.9675,
             "w": 4.94,
             "h": 4.94
@@ -996,7 +996,7 @@
           "fontId": 0,
           "sizePt": 9,
           "rgba": "#595959ff",
-          "xPt": 287.9474,
+          "xPt": 291.9474,
           "yBaselinePt": 260.5137,
           "dir": "ltr",
           "unicode": "forecast",

@@ -84,7 +84,7 @@ smallest (193.9594 and 181.8683).
 **Series order within a slot is §3.1's transposition, and this project has not measured Excel's.**
 §3.1 step 3 puts series `j` at an increasing along-axis coordinate, and the along-axis here runs
 bottom→top, so `Plan` sits **below** `Actual` in each slot. That is the section applied literally;
-whether desktop Excel orders a bar chart's series the same way is **FS-05 `OPEN-26`**, with a
+whether desktop Excel orders a bar chart's series the same way is **FS-05 `OPEN-27`**, with a
 discovery task, and nothing here infers it.
 
 ### §9 — the row legend
@@ -92,7 +92,12 @@ discovery task, and nothing here infers it.
 `c:legendPos val="b"`, so §9's other arm: entries fill a row left→right with **2.87 pt** gaps
 (§9's measured stride of 21.984 pt over an entry of 19.116 pt), wrapping, and rows past the
 0.30-of-inner-height cap are clipped with W4012. Two entries fit one row, so nothing is clipped and
-no code fires — the samples sit at x **56.4** and **82.1144**, sharing a y of 365.0925.
+no code fires — the samples sit at x **56.4** and **82.1144**, sharing a y of 363.0925.
+
+That y is §9's last row on the other axis. The row's box runs from 357.125 to **374.0** — one
+16.875 pt pitch, with the 4.94 pt swatch centred in it — and 374.0 is **10 pt** above the chart
+area's bottom edge of 384. In the row arm that 4 pt is the *whole* of step 3's `rowsHeight + 4 pt`
+pad, so this legend sits flush against the plot above it; the split is `OPEN-27`(r)'s.
 
 The step between them is `4.94 + 2.15 + 15.7544 + 2.87 =` **25.7144**: §9's swatch, its gap to the
 text, `Plan` at 9 pt, and the entry gap.

@@ -219,7 +219,7 @@ public sealed class ChartRendererTests : IDisposable
     /// <remarks>
     /// The status is the whole point. A <c>rendered</c> here is invisible on a convert run, because
     /// FS-09 §6 keeps <c>rendered</c> out of one — so a title the engine silently dropped would leave
-    /// the report with no row at all, which is FS-00 §7's silence. FS-05 OPEN-26(o) carries the
+    /// the report with no row at all, which is FS-00 §7's silence. FS-05 OPEN-27(o) carries the
     /// question of whether Excel keeps it.
     /// </remarks>
     [Fact]
@@ -273,7 +273,7 @@ public sealed class ChartRendererTests : IDisposable
     /// Measured before the fix: <c>majorUnit="1e-9"</c> over a span of 100 made
     /// <c>(int)Math.Floor(1e11) + 1</c> wrap to −2 147 483 648, <c>new string[…]</c> threw, and
     /// <c>rendlio sheets convert</c> exited 5 with no report at all — out of one attribute in a
-    /// five-kilobyte workbook. FS-05 OPEN-26(m) carries the bound.
+    /// five-kilobyte workbook. FS-05 OPEN-27(m) carries the bound.
     /// </remarks>
     [Theory]
     [InlineData(1e-9)]
@@ -299,7 +299,7 @@ public sealed class ChartRendererTests : IDisposable
     /// Measured before the fix: a <c>c:ptCount</c> of two hundred million beside three <c>c:pt</c>
     /// children asked for a 3.2 GB <c>double?[]</c> and a 200-million-entry <c>string[]</c> per
     /// series, out of two kilobytes of markup. FS-05 Open 15 records that FS-12 §5 caps no part of a
-    /// chart's cached data; OPEN-26(n) is the bound this takes meanwhile.
+    /// chart's cached data; OPEN-27(n) is the bound this takes meanwhile.
     /// </remarks>
     [Fact]
     public void A_declared_point_count_nothing_in_the_part_pays_for_is_clamped_and_reported()
@@ -333,7 +333,7 @@ public sealed class ChartRendererTests : IDisposable
     /// pair of the same two numbers, each ended the conversion at exit 5 with zero pages and a
     /// report carrying no <c>F-CHT-</c> row at all — the differentiator is exactly what a chart that
     /// takes the converter out loses. Every finiteness test in §5 was over one number at a time, and
-    /// the infinity is made by the subtraction. FS-05 OPEN-26(q).
+    /// the infinity is made by the subtraction. FS-05 OPEN-27(q).
     /// </remarks>
     [Theory]
     [InlineData(true)]
@@ -374,7 +374,7 @@ public sealed class ChartRendererTests : IDisposable
     /// <c>c:delete val="1"</c> drops an axis's line, ticks and labels (§4 step 4) — and not the
     /// gridlines its own <c>c:majorGridlines</c> asks for. The record used to sit beside the tick
     /// marks, in a method <c>PaintAxes</c> does not call for a deleted axis, so the lines were
-    /// thinned in silence. FS-05 OPEN-26(p).
+    /// thinned in silence. FS-05 OPEN-27(p).
     /// </remarks>
     [Fact]
     public void A_deleted_category_axis_reports_the_gridlines_its_density_thinned()
@@ -535,7 +535,7 @@ public sealed class ChartRendererTests : IDisposable
     /// ellipsis. FS-03 §8.5's fill — which §9's wrap cites rather than re-deriving — gives a unit
     /// that fits on no line a line of its own, and that is what leaves the name readable and the
     /// legend one entry tall. It overhangs its reserve and is clipped by the chart area, which is
-    /// the same consequence §5's outermost value label has (<c>OPEN-26</c>(e)).
+    /// the same consequence §5's outermost value label has (<c>OPEN-27</c>(e)).
     /// </remarks>
     [Fact]
     public void A_legend_entry_with_no_break_opportunity_is_drawn_whole_on_one_line()
@@ -557,6 +557,83 @@ public sealed class ChartRendererTests : IDisposable
             .ToList()
             .ShouldHaveSingleItem()
             .ShouldBe(new string('W', 80));
+    }
+
+    /// <summary>
+    /// §9's last row at the two positions no <c>CHT/</c> fixture reaches: the <c>l</c> legend's box
+    /// stands 10 pt off the chart area's <b>left</b> edge, and the <c>t</c> legend's off its
+    /// <b>top</b> one.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// §9 states "legend box to chart-area edge, 10 pt" with no position beside it and the rig
+    /// measured the right-hand pages alone, so applying it at every position is a reading —
+    /// <c>OPEN-27</c>(r) carries it, and a reading nothing exercises is the one that rots.
+    /// <c>Fs05Section9MeasuredLegendTests</c> pins <c>r</c> and <c>b</c> off the two fixtures that
+    /// have them; these are the other two arms, and they are different code — <c>l</c> takes the
+    /// column arm's other origin and <c>t</c> the row arm's, each computed from its own edge rather
+    /// than mirrored from the one beside it.
+    /// </para>
+    /// <para>
+    /// The 4.94 and the 16.875 are transcribed from §9's table, not read from
+    /// <c>ChartDefaults</c>: an assertion that takes its expectation from the constant it is pinning
+    /// passes whatever the constant becomes.
+    /// </para>
+    /// </remarks>
+    [Fact]
+    public void The_l_and_t_legends_stand_the_measured_distance_off_their_own_edges()
+    {
+        const double Sample = 4.94;
+        const double Pitch = 16.875;
+        const double EdgeGap = 10.0;
+
+        ChartSpace LegendAt(LegendPosition position) => Chart(ColumnPlot(), Axes()) with
+        {
+            Legend = new ChartLegend(position, Overlay: false, Layout: null, Fill: null, Line: null, TxPr: null),
+        };
+
+        // Both arms read the chart area off its own painted border — §4 step 1's M, three L, Z, and
+        // the only stroked path a chart draws — so neither asserts against a rectangle this suite
+        // handed the renderer.
+        (IrStrokePathOp Frame, IReadOnlyList<IrRect> Samples) Paint(LegendPosition position)
+        {
+            IReadOnlyList<IrOp> ops = Plan(LegendAt(position))
+                .ShouldNotBeNull()
+                .Paint(new ChartFrameTransform(0.0, 0.0, 1.0), new IrRect(0, 0, 400, 300));
+
+            return (
+                ops.OfType<IrStrokePathOp>()
+                    .Where(static op => op.Rgba == ChartFixtureExpectations.FrameBorder.Value)
+                    .ToList()
+                    .ShouldHaveSingleItem("the chart area's border"),
+                [
+                    .. ops.OfType<IrFillRectOp>()
+                        .Select(static op => op.Rect)
+                        .Where(static rect =>
+                            Math.Abs(rect.W - Sample) < 1e-9 && Math.Abs(rect.H - Sample) < 1e-9),
+                ]);
+        }
+
+        (IrStrokePathOp left, IReadOnlyList<IrRect> leftSamples) = Paint(LegendPosition.Left);
+
+        leftSamples.ShouldNotBeEmpty("an `l` legend draws its samples");
+        (leftSamples.Min(static rect => rect.X) - left.Path[0].Args[0]).ShouldBe(
+            EdgeGap,
+            1e-9,
+            "§9: the l legend's box stands 10 pt off the chart area's left-hand edge");
+
+        (IrStrokePathOp top, IReadOnlyList<IrRect> topSamples) = Paint(LegendPosition.Top);
+
+        topSamples.ShouldNotBeEmpty("a `t` legend draws its samples");
+
+        // The box's top edge is the first row's, and §9 centres the swatch on the row: half a pitch
+        // above the sample's own centre.
+        double box = topSamples.Min(static rect => rect.Y) + (Sample / 2.0) - (Pitch / 2.0);
+
+        (box - top.Path[0].Args[1]).ShouldBe(
+            EdgeGap,
+            1e-9,
+            "§9: the t legend's box stands 10 pt off the chart area's top edge");
     }
 
     /// <summary>One axis <c>c:title</c> carrying one run.</summary>

@@ -96,7 +96,7 @@ internal sealed record ValueScale(double Min, double Max, double Unit, bool MaxM
 /// <param name="Scale">The scale.</param>
 /// <param name="SpanNotFinite">
 /// Whether the bounds §5 arrived at named a span that is not a finite number, so that step 1's empty
-/// scale stands in their place — FS-05 <c>OPEN-26</c>(q). The factory reports nothing; this is what
+/// scale stands in their place — FS-05 <c>OPEN-27</c>(q). The factory reports nothing; this is what
 /// the caller reports from.
 /// </param>
 internal readonly record struct ScaleDecision(ValueScale Scale, bool SpanNotFinite);
@@ -254,7 +254,7 @@ internal static class ValueScaleFactory
         // and their difference is not — as can step 4's pad at the top of the range. Measured before
         // this guard: the ladder walked ~920 rungs to an infinite unit, the division count went NaN,
         // and the walk back down called FloorLog10(∞), which throws by contract and ended the
-        // conversion at exit 5 with no report. FS-05 states no rule for it (OPEN-26(q)); step 1's
+        // conversion at exit 5 with no report. FS-05 states no rule for it (OPEN-27(q)); step 1's
         // empty scale is this module's own answer to "nothing this axis can be scaled to", and the
         // caller reports the fallback rather than swallowing it.
         if (!IsFiniteSpan(min, max))
@@ -377,7 +377,7 @@ internal static class ValueScaleFactory
     /// <exception cref="ArgumentNullException"><paramref name="scale"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxTicks"/> is below 2.</exception>
     /// <remarks>
-    /// <b>FS-05 states no bound on <c>c:majorUnit</c>, and this is <c>OPEN-26</c>(m)'s documented
+    /// <b>FS-05 states no bound on <c>c:majorUnit</c>, and this is <c>OPEN-27</c>(m)'s documented
     /// fallback.</b> A <c>c:majorUnit</c> of <c>1e-9</c> over a span of 100 asks for a hundred
     /// billion gridlines; a <c>c:min</c>/<c>c:max</c> pair can ask for as many with the computed
     /// unit. Neither is drawable and both are a few bytes of markup, so the renderer coarsens and

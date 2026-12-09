@@ -123,11 +123,11 @@ internal sealed partial class ChartPlanBuilder
         "A gradient, pattern or picture fill is drawn as a solid of its first stop or foreground "
         + "colour (FS-05 §7).";
 
-    /// <summary>The detail §7's no-theme arm carries — FS-05 OPEN-26.</summary>
+    /// <summary>The detail §7's no-theme arm carries — FS-05 OPEN-27.</summary>
     private const string NoThemeDetail =
         "This workbook declares no theme, so FS-05 §7's accent cycle has no colours to take a base "
         + "from; the series are drawn in the chart text colour with §7's darker and lighter "
-        + "luminance variants (FS-05 OPEN-26).";
+        + "luminance variants (FS-05 OPEN-27).";
 
     /// <summary>The detail §9's overflow arm carries.</summary>
     private const string LegendClippedDetail =
@@ -140,14 +140,14 @@ internal sealed partial class ChartPlanBuilder
         + "inner rectangle, so §9 wraps it onto further lines rather than shortening it. Every entry "
         + "is drawn whole; what moves is the entries after it, and the plot, because the legend is "
         + "taller than one line per series. §9 states the wrap and not the pitch of the lines it "
-        + "makes (FS-05 OPEN-26).";
+        + "makes (FS-05 OPEN-27).";
 
-    /// <summary>The detail §5's dense-category arm carries — FS-05 OPEN-26(p).</summary>
+    /// <summary>The detail §5's dense-category arm carries — FS-05 OPEN-27(p).</summary>
     private const string DenseCategoryAxisDetail =
         "This axis has more category slots than it has points of length, so the tick marks and "
         + "gridlines it asks for are drawn at every n-th slot boundary rather than at every one — "
         + "two boundaries closer than a point are one boundary. §5 states the marks and no bound "
-        + "on how many (OPEN-26); the category labels are thinned by §5's own formula either way.";
+        + "on how many (OPEN-27); the category labels are thinned by §5's own formula either way.";
 
     /// <summary>The detail §10's upright-stack arm carries.</summary>
     private const string RotatedTextDetail =
@@ -163,12 +163,12 @@ internal sealed partial class ChartPlanBuilder
         "A logarithmic value axis is not supported (FS-05 §5 step 8); a linear scale over the same "
         + "bounds is used, so every plotted position is wrong.";
 
-    /// <summary>The detail §4 step 4's deleted-axis arm carries — FS-05 OPEN-26(o).</summary>
+    /// <summary>The detail §4 step 4's deleted-axis arm carries — FS-05 OPEN-27(o).</summary>
     private const string DeletedAxisTitleDetail =
         "This axis states c:delete val=\"1\", so §4 step 4 drops its line, its ticks, its labels and "
         + "its reserve — and with the reserve, the band its title would have been drawn in. FS-05 "
         + "names only the first three, so whether a deleted axis keeps its title is a silence "
-        + "(OPEN-26); the title is not drawn, and this entry is what says so.";
+        + "(OPEN-27); the title is not drawn, and this entry is what says so.";
 
     /// <summary>The detail a construct on an axis outside the drawn pair carries.</summary>
     private const string UnboundAxisDetail =
@@ -182,27 +182,27 @@ internal sealed partial class ChartPlanBuilder
         + "frame no rectangle for the plot, so the series, the axes and the gridlines are not drawn. "
         + "The chart area, its border and its title are.";
 
-    /// <summary>The detail §5's coarsened-unit arm carries — FS-05 OPEN-26(m).</summary>
+    /// <summary>The detail §5's coarsened-unit arm carries — FS-05 OPEN-27(m).</summary>
     private const string MajorUnitCoarsenedDetail =
         "§5 step 8's explicit c:min, c:max and c:majorUnit ask for more major ticks than this frame "
         + "can draw apart — two ticks closer than a point are one tick. The unit was stepped up §5's "
         + "own {1,2,5} ladder until the axis fits, so the gridlines and labels are coarser than the "
-        + "file asked for. FS-05 states no bound on these three (OPEN-26).";
+        + "file asked for. FS-05 states no bound on these three (OPEN-27).";
 
-    /// <summary>The detail §5's non-finite-span arm carries — FS-05 OPEN-26(q).</summary>
+    /// <summary>The detail §5's non-finite-span arm carries — FS-05 OPEN-27(q).</summary>
     private const string SpanNotFiniteDetail =
         "The bounds FS-05 §5 arrived at for this axis are a pair whose difference is not a finite "
         + "number — two cached values at opposite ends of the double range are enough, as is a "
         + "c:min/c:max pair — and §3's mapping divides by that span. They were dropped and §5 step "
         + "1's empty scale, 0 to 1 by 0.1, drawn in their place, so the axis is labelled 0 to 1 and "
-        + "every plotted value is clamped onto it. FS-05 states no rule for this (OPEN-26).";
+        + "every plotted value is clamped onto it. FS-05 states no rule for this (OPEN-27).";
 
-    /// <summary>The detail §2's clamped-count arm carries — FS-05 OPEN-26(n).</summary>
+    /// <summary>The detail §2's clamped-count arm carries — FS-05 OPEN-27(n).</summary>
     private const string CategoryCountClampedDetail =
         "A series cache declares more points than a c:numRef range can address — more than a "
         + "worksheet column has rows — so the categories past that are not laid out. §2 states no "
         + "bound on c:ptCount and FS-05 Open 15 records that FS-12 §5 caps no part of a chart's "
-        + "cached data; this is the documented fallback (OPEN-26).";
+        + "cached data; this is the documented fallback (OPEN-27).";
 
     /// <summary>The detail §2's no-cache arm carries.</summary>
     private const string NoCacheDetail =
@@ -496,7 +496,7 @@ internal sealed partial class ChartPlanBuilder
                 // §4 step 4: a deleted axis drops its reserve, and the title's band is part of that
                 // reserve — so the title the file states is not drawn. ReserveAxes reserves nothing
                 // for it either; AxisTitleOf is the one place that decides, and this is the entry it
-                // owes (FS-05 OPEN-26(o)).
+                // owes (FS-05 OPEN-27(o)).
                 Record(
                     ChartConstruct.Title,
                     axis.Deleted ? FeatureStatus.Approximated : FeatureStatus.Rendered,
@@ -584,7 +584,7 @@ internal sealed partial class ChartPlanBuilder
     /// <summary>§5 steps 1–8 over the plotted data on this plot's value axis.</summary>
     /// <remarks>
     /// The scale steps 1–8 produce is then held to what the frame can draw: see
-    /// <see cref="DrawableTicks"/>, and FS-05 <c>OPEN-26</c>(m) for why §5 needed a bound it does
+    /// <see cref="DrawableTicks"/>, and FS-05 <c>OPEN-27</c>(m) for why §5 needed a bound it does
     /// not state.
     /// </remarks>
     private ValueScale BuildScale(ChartAxes axes, IReadOnlyList<PlottedSeries> series)
@@ -704,7 +704,7 @@ internal sealed partial class ChartPlanBuilder
     /// colour. Implemented: the literal text segments are the label, the two spacing segments
     /// contribute nothing, and the colour override is not applied; the occurrence is reported
     /// <c>approximated</c> on <c>F-CHT-axis-numfmt</c> where a format code asks for one. FS-05
-    /// <c>OPEN-26</c> carries the question.
+    /// <c>OPEN-27</c> carries the question.
     /// </remarks>
     private string FormatNumber(double value, string? formatCode)
     {
@@ -742,7 +742,7 @@ internal sealed partial class ChartPlanBuilder
     /// <summary>The detail <see cref="FormatNumber"/>'s dropped-segment arm carries.</summary>
     private const string AxisFormatDetail =
         "This axis's number format asks for a cell-width fill, an alignment skip or a section "
-        + "colour, none of which an axis label has (FS-05 §5, OPEN-26); the label carries the "
+        + "colour, none of which an axis label has (FS-05 §5, OPEN-27); the label carries the "
         + "format's literal text at FS-05 §7's colour.";
 
     // --------------------------------------------------------------- §4 step 1 ---
@@ -751,7 +751,7 @@ internal sealed partial class ChartPlanBuilder
     private IrRect PaintFrameAndInner()
     {
         // "default theme bg1" — FS-01 §6.7.2's lt1 slot. A workbook with no theme has no bg1 and no
-        // fill is painted, which is OPEN-26's first arm: the sheet beneath shows through rather than
+        // fill is painted, which is OPEN-27's first arm: the sheet beneath shows through rather than
         // a colour this module invented. An explicit c:spPr on the chart space overrides either way.
         Rgba? fill = _chart.AreaFill switch
         {

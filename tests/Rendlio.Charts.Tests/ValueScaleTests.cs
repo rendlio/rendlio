@@ -208,7 +208,7 @@ public sealed class ValueScaleTests
     /// Every finiteness test in this module used to be over one number at a time, and the infinity
     /// is made by the subtraction: the ladder then walked to an infinite unit and the walk back down
     /// called <see cref="ChartMath.FloorLog10"/> of it, which throws by contract — the conversion
-    /// ended at exit 5, with the report that names the deviation never written. FS-05 OPEN-26(q).
+    /// ended at exit 5, with the report that names the deviation never written. FS-05 OPEN-27(q).
     /// </remarks>
     [Fact]
     public void A_span_that_is_not_a_finite_number_falls_back_to_step_1s_empty_scale()

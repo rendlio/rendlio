@@ -28,7 +28,7 @@ namespace Rendlio.Engine;
 /// <b>One chart, one sentence.</b> FS-05 §12 says a part two graphic frames embed is one chart and
 /// is reported once. Both frames are drawn — they are at different rectangles — and only the first
 /// writes occurrences; the second plans through a discard accumulator, which is what keeps
-/// <c>ReportBuilder</c>'s per-id count at one chart. FS-05 <b>OPEN-26</b> records the consequence: a
+/// <c>ReportBuilder</c>'s per-id count at one chart. FS-05 <b>OPEN-27</b> records the consequence: a
 /// geometry decision the second rectangle would have reported differently (a legend that fits at one
 /// size and clips at the other) is not reported a second time.
 /// </para>
