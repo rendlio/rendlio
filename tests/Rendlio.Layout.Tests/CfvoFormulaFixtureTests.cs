@@ -65,6 +65,17 @@ public sealed class CfvoFormulaFixtureTests
     /// <summary>Block D's range, which is also FS-04 §5.11's origin's column and every entry's location.</summary>
     private const string ScaleRange = $"{ScaleColumn}2:{ScaleColumn}10";
 
+    /// <summary>Block E's column — the icon set's, whose second and third thresholds are formulas.</summary>
+    /// <remarks>
+    /// The one block on this sheet that states two <c>formula</c> cfvos and carries no x14 twin, so
+    /// a rule can be driven into <em>both</em> of §4's W2502 outcomes at once without the twin merge
+    /// taking part in what is being asserted.
+    /// </remarks>
+    private const string IconColumn = "E";
+
+    /// <summary>Block E's range, which is its origin's column and every entry's location.</summary>
+    private const string IconRange = $"{IconColumn}2:{IconColumn}10";
+
     /// <summary>The twinned bar's two thresholds, as <b>both</b> of its carriers spell them.</summary>
     private const string BarMinFormula = "$B$1";
 
@@ -540,6 +551,80 @@ public sealed class CfvoFormulaFixtureTests
         // cfvo a feature of its own for — and which the two-armed seam FS-04 §5.11's later moment
         // posts through could not spell.
         run.HasFeature(Features.F_CF_Expression, FeatureStatus.Unsupported).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void A_rule_whose_preflight_refused_one_threshold_and_faulted_on_another_owes_one_warning()
+    {
+        // §4 fixes W2502's cadence on the CODE — "a formula §5.11's preflight refuses is W2502,
+        // once per rule" — and the fault is that same code at a later moment, so a rule that
+        // reaches both outcomes still owes the report one warning. The icon set is the block that
+        // can state both: two `formula` cfvos, no twin, refused at cfvo 2 and faulted at cfvo 3.
+        const string preflight = "function INDIRECT is outside the formatting profile";
+        const string fault = "engine fault: shim returned ERR_INTERNAL";
+
+        IReadOnlyList<Cfvo> icons = Run().Rules[2].IconSet.ShouldNotBeNull().Cfvos;
+        string refused = icons[1].Formula.ShouldNotBeNull();
+        string faulted = icons[2].Formula.ShouldNotBeNull();
+
+        CfRunResult run = Run(new CfFakeExpressionEvaluator()
+            .Defaulting(new CellValue.Number(4))
+            .Refusing(refused, preflight)
+            .FaultingAt(faulted, A1.Parse($"{IconColumn}{FirstRow}"), fault));
+
+        // One W2502 for the icon set, quoting the FIRST cause — the preflight's, with the cfvo
+        // identification §4 gives one, because that cause belongs to one threshold among several.
+        // The fault that followed states no second cause: §5.1 puts it in so many words, "a rule
+        // stating two unevaluable operands is one refusal with one cause to quote, not two".
+        Refusals(run)
+            .Where(static warning => string.Equals(warning.Location?.Ref, IconRange, StringComparison.Ordinal))
+            .Select(static warning => warning.Message)
+            .ShouldBe([Refusal("cfvo 2 (formula)", preflight)]);
+
+        // And the fault's own cause is nowhere on the report, which is the half a deleted
+        // once-per-rule guard would restore as a second warning about one rule.
+        run.Warnings.ShouldNotContain(warning =>
+            warning.Message.Contains(fault, StringComparison.Ordinal));
+
+        // The occurrence follows the same order: the first outcome is what the detail describes.
+        run.Feature(Features.F_CF_IconSet, FeatureStatus.Unsupported).Count.ShouldBe(1);
+        run.Feature(Features.F_CF_IconSet, FeatureStatus.Unsupported)
+            .Detail.ShouldBe(CfCfvo.FormulaRefusedDetail);
+    }
+
+    [Fact]
+    public void A_fault_on_the_first_threshold_silences_the_preflight_refusal_of_the_second_too()
+    {
+        // The same rule with the two outcomes the other way round, and the direction that says the
+        // fault holds §4's latch rather than merely respecting one the preflight had set. Reading
+        // the cadence off `Refused` alone would leave this run with TWO W2502s about one rule — the
+        // fault's, then the preflight's — which is exactly what §4 forbids and what no assertion
+        // caught before this one.
+        const string fault = "engine fault: shim returned ERR_INTERNAL";
+        const string preflight = "function INDIRECT is outside the formatting profile";
+
+        IReadOnlyList<Cfvo> icons = Run().Rules[2].IconSet.ShouldNotBeNull().Cfvos;
+        string faulted = icons[1].Formula.ShouldNotBeNull();
+        string refused = icons[2].Formula.ShouldNotBeNull();
+
+        CfRunResult run = Run(new CfFakeExpressionEvaluator()
+            .Defaulting(new CellValue.Number(4))
+            .FaultingAt(faulted, A1.Parse($"{IconColumn}{FirstRow}"), fault)
+            .Refusing(refused, preflight));
+
+        // The sheet's only W2502, and it is the icon set's: the fake answers 4 for every other
+        // threshold, so blocks C and D resolve and the count below is a statement about this rule
+        // rather than a filter that happened to match one entry.
+        Refusals(run)
+            .Select(static warning => $"{warning.Location?.Ref} {warning.Message}")
+            .ShouldBe([$"{IconRange} {WholeRuleRefusal(fault)}"]);
+
+        run.Warnings.ShouldNotContain(warning =>
+            warning.Message.Contains(preflight, StringComparison.Ordinal));
+
+        run.Feature(Features.F_CF_IconSet, FeatureStatus.Unsupported).Count.ShouldBe(1);
+        run.Feature(Features.F_CF_IconSet, FeatureStatus.Unsupported)
+            .Detail.ShouldBe(CfCfvo.FormulaFaultedDetail);
     }
 
     [Fact]
