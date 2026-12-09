@@ -110,6 +110,21 @@ internal static class ChartDefaults
     /// <summary>§5 step 7: the lower end of the division band the ladder walks down toward.</summary>
     internal const int MinDivisions = 4;
 
+    /// <summary>
+    /// The most category slots §2's <c>n</c> may reach — the format's own column height.
+    /// </summary>
+    /// <remarks>
+    /// <b>A bound on a count the file DECLARES, not on one it pays for.</b> §2 states none, and
+    /// FS-05 <b>Open 15</b> records that FS-12 §5 caps nothing in a chart; a <c>c:ptCount</c> of two
+    /// hundred million is two kilobytes of markup. 1,048,576 is the number of rows a worksheet
+    /// column has, which is the most cells a <c>c:numRef</c> range can address, so no cache a
+    /// producer wrote can reach it — the same shape of justification
+    /// <c>RENDLIO_MAX_STYLES</c> takes from "the format's own cap". A clamp is reported rather than
+    /// swallowed (FS-05 <c>OPEN-26</c>(n)), and Open 15's discovery task is where a real FS-12
+    /// registry row for chart cache points would land.
+    /// </remarks>
+    internal const int MaxCategorySlots = 1_048_576;
+
     /// <summary>§5: a major gridline's width, in points.</summary>
     internal const double GridlineWidthPt = 0.75;
 

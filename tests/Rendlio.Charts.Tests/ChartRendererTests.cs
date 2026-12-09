@@ -212,6 +212,170 @@ public sealed class ChartRendererTests : IDisposable
         ops.OfType<IrRestoreOp>().Count().ShouldBe(ops.OfType<IrSaveOp>().Count());
     }
 
+    /// <summary>
+    /// §4 step 4 drops a deleted axis's reserve, so its title is not drawn — and the report says so
+    /// rather than claiming it was.
+    /// </summary>
+    /// <remarks>
+    /// The status is the whole point. A <c>rendered</c> here is invisible on a convert run, because
+    /// FS-09 §6 keeps <c>rendered</c> out of one — so a title the engine silently dropped would leave
+    /// the report with no row at all, which is FS-00 §7's silence. FS-05 OPEN-26(o) carries the
+    /// question of whether Excel keeps it.
+    /// </remarks>
+    [Fact]
+    public void A_deleted_axis_draws_no_title_and_the_occurrence_says_so()
+    {
+        IReadOnlyList<ChartAxis> axes =
+        [
+            Axes()[0],
+            Axes()[1] with { Deleted = true, Title = AxisTitleOf("revenue") },
+        ];
+
+        ChartPlan plan = Plan(Chart(ColumnPlot(), axes)).ShouldNotBeNull();
+
+        plan.Paint(new ChartFrameTransform(0.0, 0.0, 1.0), new IrRect(0, 0, 400, 300))
+            .OfType<IrTextOp>()
+            .Select(static op => op.Unicode)
+            .ShouldNotContain("r", "§10's stack would draw the title one grapheme at a time");
+
+        Status(Report(), Features.F_CHT_Title).ShouldBe(FeatureStatus.Approximated);
+    }
+
+    /// <summary>A construct on an axis outside the drawn pair is reported, not claimed drawn.</summary>
+    [Fact]
+    public void A_construct_on_an_unbound_axis_is_reported_rather_than_claimed_drawn()
+    {
+        // A four-axis plot area whose plot names only the first pair: §12's own proxy for a
+        // secondary group, and §5.1 does not draw one at this milestone.
+        IReadOnlyList<ChartAxis> axes =
+        [
+            .. Axes(),
+            Axes()[0] with { Id = 3, CrossAxisId = 4, Title = AxisTitleOf("quarter") },
+            Axes()[1] with { Id = 4, CrossAxisId = 3, MajorGridlines = true },
+        ];
+
+        Plan(Chart(ColumnPlot(), axes)).ShouldNotBeNull();
+
+        CompatibilityReport report = Report();
+        Status(report, Features.F_CHT_Title).ShouldBe(FeatureStatus.Approximated);
+        Status(report, Features.F_CHT_SecondaryAxis).ShouldBe(FeatureStatus.Unsupported);
+
+        // The BOUND value axis carries gridlines too and they ARE drawn, so the worse status is what
+        // the aggregate keeps and the unbound pair is what put it there.
+        Status(report, Features.F_CHT_Gridlines).ShouldBe(FeatureStatus.Approximated);
+    }
+
+    /// <summary>
+    /// §5 step 8's <c>c:majorUnit</c> is the file's number, and a small enough one asks for more
+    /// gridlines than any page can carry.
+    /// </summary>
+    /// <remarks>
+    /// Measured before the fix: <c>majorUnit="1e-9"</c> over a span of 100 made
+    /// <c>(int)Math.Floor(1e11) + 1</c> wrap to −2 147 483 648, <c>new string[…]</c> threw, and
+    /// <c>rendlio sheets convert</c> exited 5 with no report at all — out of one attribute in a
+    /// five-kilobyte workbook. FS-05 OPEN-26(m) carries the bound.
+    /// </remarks>
+    [Theory]
+    [InlineData(1e-9)]
+    [InlineData(0.00001)]
+    [InlineData(double.Epsilon)]
+    public void An_explicit_major_unit_below_what_the_frame_can_draw_is_coarsened_and_reported(double unit)
+    {
+        IReadOnlyList<ChartAxis> axes = [Axes()[0], Axes()[1] with { MajorUnit = unit }];
+
+        ChartPlan plan = Plan(Chart(ColumnPlot(), axes)).ShouldNotBeNull();
+
+        // The frame is 360 × 240 pt, so no more than 361 ticks can be drawn apart. Every op the
+        // gridlines, the tick marks and the labels produce is bounded by that, three ops per tick
+        // being generous.
+        plan.OpCount.ShouldBeLessThan(3 * 362);
+        Status(Report(), Features.F_CHT_AxisValue).ShouldBe(FeatureStatus.Approximated);
+    }
+
+    /// <summary>
+    /// §2's <c>c:ptCount</c> is a count the file DECLARES, and nothing in the part pays for it.
+    /// </summary>
+    /// <remarks>
+    /// Measured before the fix: a <c>c:ptCount</c> of two hundred million beside three <c>c:pt</c>
+    /// children asked for a 3.2 GB <c>double?[]</c> and a 200-million-entry <c>string[]</c> per
+    /// series, out of two kilobytes of markup. FS-05 Open 15 records that FS-12 §5 caps no part of a
+    /// chart's cached data; OPEN-26(n) is the bound this takes meanwhile.
+    /// </remarks>
+    [Fact]
+    public void A_declared_point_count_nothing_in_the_part_pays_for_is_clamped_and_reported()
+    {
+        ChartSeries huge = Series(0, "declared", [10.0, 20.0, 30.0]) with
+        {
+            Values = new DataRef(
+                true,
+                true,
+                false,
+                200_000_000,
+                null,
+                [.. Enumerable.Range(0, 3).Select(at => new CachePoint(at, at + 1.0, null, null))]),
+        };
+
+        ChartPlan plan = Plan(Chart(ColumnPlot() with { Series = [huge] }, Axes())).ShouldNotBeNull();
+
+        // Three points and a frame 360 pt wide: the ops are the frame, the axes, their ticks and
+        // labels, and three bars. A slot-per-category renderer could not have got here at all.
+        plan.OpCount.ShouldBeLessThan(2000);
+        Status(Report(), Features.F_CHT_AxisCategory).ShouldBe(FeatureStatus.Approximated);
+    }
+
+    /// <summary>§6's <c>zero</c> does not reach a series that has no cache to hold a blank.</summary>
+    /// <remarks>
+    /// §2 says a no-cache series "occupies a legend entry and a colour slot but <b>plots
+    /// nothing</b>", and §11's S7 asserts it. Zero-filling one put a degenerate bar in every slot.
+    /// </remarks>
+    [Fact]
+    public void Blanks_as_zero_does_not_make_a_no_cache_series_plot_a_row_of_zeros()
+    {
+        ChartPlot plot = ColumnPlot() with
+        {
+            Series =
+            [
+                Series(0, "measured", [10.0, 20.0, 30.0]),
+                Series(1, "forecast", [0.0]) with { Values = null },
+            ],
+        };
+
+        IReadOnlyList<IrOp> ops = Plan(Chart(plot, Axes()) with { DispBlanksAs = DisplayBlanks.Zero })
+            .ShouldNotBeNull()
+            .Paint(new ChartFrameTransform(0.0, 0.0, 1.0), new IrRect(0, 0, 400, 300));
+
+        // §7's cycle gives the second series accent 2. Not one rectangle carries it: no bar, and this
+        // chart has no legend to put a sample in.
+        ops.OfType<IrFillRectOp>()
+            .Count(static op => op.Rgba == 0xED7D31FFu)
+            .ShouldBe(0);
+    }
+
+    /// <summary>
+    /// A frame whose §4 bands leave no plot rectangle draws its chart area and reports what it did
+    /// not draw.
+    /// </summary>
+    [Fact]
+    public void A_frame_with_no_room_for_a_plot_reports_the_constructs_it_could_not_draw()
+    {
+        // 12 × 12 pt: §4 step 1's 6 pt inset alone takes the whole of it.
+        ChartRenderer.Plan(
+            Chart(ColumnPlot(), Axes()),
+            new IrRect(10.0, 20.0, 12.0, 12.0),
+            Context(),
+            ReportLocation.ForObject("Sheet1", "Chart 1"))
+            .ShouldNotBeNull();
+
+        CompatibilityReport report = Report();
+        Status(report, Features.F_CHT_ColumnClustered).ShouldBe(FeatureStatus.Approximated);
+        Status(report, Features.F_CHT_AxisValue).ShouldBe(FeatureStatus.Approximated);
+        Status(report, Features.F_CHT_AxisCategory).ShouldBe(FeatureStatus.Approximated);
+    }
+
+    /// <summary>One axis <c>c:title</c> carrying one run.</summary>
+    private static ChartTitle AxisTitleOf(string text) =>
+        new([new ChartTextRun(text, null)], Overlay: false, Layout: null, TxPr: null);
+
     private ChartPlan? Plan(ChartSpace chart) => ChartRenderer.Plan(
         chart,
         new IrRect(10.0, 20.0, 360.0, 240.0),

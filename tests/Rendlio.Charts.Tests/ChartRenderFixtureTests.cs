@@ -354,8 +354,10 @@ public sealed class ChartRenderFixtureTests
         (firstSlot[1] - firstSlot[0]).ShouldBe(width * 1.2, 0.001);
         (firstSlot[2] - firstSlot[1]).ShouldBe(width * 1.2, 0.001);
 
-        // F4: heights map to the scale. The tallest value is 1600 and the axis runs 0..2000, so the
-        // tallest bar is 1600/2000 of the plot's height — measured against the shortest, 720.
+        // F4: heights map to the scale, so the ratio of two bars is the ratio of their values and
+        // nothing else. Series 0 over the first and fourth categories — 1200 and 720 — is the pair
+        // read below; one series' own bars are what makes this a claim about y(v) rather than about
+        // which series was drawn where.
         List<IrRect> first =
         [
             .. run.FillsOf(Accents[0].Value)

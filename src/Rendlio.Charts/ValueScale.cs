@@ -46,27 +46,48 @@ internal sealed record ValueScale(double Min, double Max, double Unit, bool MaxM
 
     /// <summary>How many major ticks the axis carries, <see cref="Min"/> and <see cref="Max"/> included.</summary>
     /// <remarks>
+    /// <para>
     /// Derived by division rather than carried, because §5 step 6 defines <c>d</c> that way and step
     /// 8's explicit <c>c:majorUnit</c> may leave a unit that does not divide the span exactly. The
     /// floor is what keeps a tick off the far side of <see cref="Max"/> in that case; the tick AT
     /// <see cref="Max"/> is the <c>+ 1</c>.
+    /// </para>
+    /// <para>
+    /// <b>Saturating, because step 8's three overrides are the file's numbers.</b> §5 steps 5–7 can
+    /// only produce four to nine divisions, but step 8 replaces <c>c:min</c>, <c>c:max</c> and
+    /// <c>c:majorUnit</c> with whatever the part states — and <c>majorUnit="1e-9"</c> over a span of
+    /// 100 is 10<sup>11</sup> divisions, which <c>(int)</c> wraps to a large negative number. A
+    /// wrapped count reached <c>new string[…]</c> and took the whole conversion out as an
+    /// <c>OverflowException</c>, so the cast is clamped here rather than guarded at each of the four
+    /// call sites. What a caller does with a count larger than it can draw is
+    /// <see cref="ValueScaleFactory.Coarsen"/>'s business, and it is reported.
+    /// </para>
     /// </remarks>
     internal int TickCount
     {
         get
         {
             double divisions = (Max - Min) / Unit;
-            if (!double.IsFinite(divisions) || divisions < 0.0)
+            if (double.IsNaN(divisions) || divisions < 0.0)
             {
                 return 1;
+            }
+
+            // A unit small enough to overflow the division is not "one tick" — it is more ticks than
+            // an int can count, which is what the caller has to be told so it can coarsen. A
+            // denormal c:majorUnit reached here and reported ONE tick, which drew a single gridline
+            // at axisMin and said nothing about the millions the file had asked for.
+            if (double.IsPositiveInfinity(divisions))
+            {
+                return int.MaxValue;
             }
 
             // A hair below an integer from the division above would drop the last tick, which is the
             // one at axisMax and the one a reader checks first. Nine decimal places is the same
             // shape of tolerance ValueScaleFactory.Round applies before its own floors, and far
             // below anything a division count can carry as signal.
-            double rounded = Math.Round(divisions, 9, MidpointRounding.ToEven);
-            return (int)Math.Floor(rounded) + 1;
+            double rounded = Math.Floor(Math.Round(divisions, 9, MidpointRounding.ToEven)) + 1.0;
+            return rounded >= int.MaxValue ? int.MaxValue : (int)rounded;
         }
     }
 }
@@ -259,6 +280,74 @@ internal static class ValueScaleFactory
         return rung - 1 >= 0
             ? Mantissas[rung - 1] * power
             : Mantissas[^1] * ChartMath.Pow10(decade - 1);
+    }
+
+    /// <summary>
+    /// Steps the unit up §5's <c>{1,2,5} × 10^k</c> ladder until the axis carries no more ticks than
+    /// <paramref name="maxTicks"/>.
+    /// </summary>
+    /// <param name="scale">The scale steps 1–8 produced.</param>
+    /// <param name="maxTicks">
+    /// The most ticks the caller can draw apart — for <c>ChartPlanBuilder</c>, one per point of the
+    /// frame's longer side, because two ticks closer than a point are one tick.
+    /// </param>
+    /// <returns>
+    /// The same scale when it already fits, and otherwise one whose unit is the first ladder rung
+    /// above it that does. <see cref="ValueScale.Min"/> and <see cref="ValueScale.Max"/> are NOT
+    /// re-snapped: §5 step 8's bounds are the file's where it stated them, and coarsening the unit
+    /// is the smallest thing that can be done to a scale the frame cannot show.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="scale"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxTicks"/> is below 2.</exception>
+    /// <remarks>
+    /// <b>FS-05 states no bound on <c>c:majorUnit</c>, and this is <c>OPEN-26</c>(m)'s documented
+    /// fallback.</b> A <c>c:majorUnit</c> of <c>1e-9</c> over a span of 100 asks for a hundred
+    /// billion gridlines; a <c>c:min</c>/<c>c:max</c> pair can ask for as many with the computed
+    /// unit. Neither is drawable and both are a few bytes of markup, so the renderer coarsens and
+    /// reports rather than allocating. The walk terminates because each rung is at least twice the
+    /// last, so the count at least halves per step.
+    /// </remarks>
+    internal static ValueScale Coarsen(ValueScale scale, int maxTicks)
+    {
+        ArgumentNullException.ThrowIfNull(scale);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxTicks, 2);
+
+        if (scale.TickCount <= maxTicks)
+        {
+            return scale;
+        }
+
+        // Enter the ladder at the decade the count itself names rather than walking up to it one
+        // rung at a time: a denormal c:majorUnit is nine hundred rungs below a drawable one, and
+        // each rung costs a FloorLog10 of its own. The unit has to be at least span/maxTicks, so the
+        // power of ten at or below that is where the walk starts and the loop then takes at most two
+        // more steps. Measured: the denormal row of
+        // ChartRendererTests.An_explicit_major_unit_below_what_the_frame_can_draw... went from ten
+        // seconds to none.
+        double unit = scale.Unit;
+        double needed = (scale.Max - scale.Min) / maxTicks;
+        if (double.IsFinite(needed) && needed > 0.0 && needed > unit)
+        {
+            unit = ChartMath.Pow10(ChartMath.FloorLog10(needed));
+        }
+
+        ValueScale coarsened = scale with { Unit = Math.Max(unit, scale.Unit) };
+        while (coarsened.TickCount > maxTicks)
+        {
+            double next = Step(coarsened.Unit, up: true);
+
+            // A unit that cannot grow — non-finite, or at the top of the double range — would spin
+            // here. There is nothing further to coarsen to, so the caller gets the scale it has and
+            // the clamp in ValueScale.TickCount is what keeps the allocation bounded.
+            if (!double.IsFinite(next) || next <= coarsened.Unit)
+            {
+                return coarsened;
+            }
+
+            coarsened = coarsened with { Unit = next };
+        }
+
+        return coarsened;
     }
 
     /// <summary>§5 step 8: <c>c:min</c>, <c>c:max</c> and <c>c:majorUnit</c> each replace their computed value.</summary>

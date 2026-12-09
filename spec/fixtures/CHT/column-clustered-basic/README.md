@@ -75,13 +75,21 @@ distinct tick positions.
 
 `m = 3`, `g = gapWidth/100 = 0.5`, `o = overlap/100 = −0.2`, `S = W/n = 196.208/4 =` **49.052**.
 
-1. `b = S / (m − (m−1)·o + g) = 49.052 / (3 + 0.4 + 0.5) = 49.052 / 3.9 =` **12.5774**
-2. `gw = b × (m − (m−1)·o) = 12.5774 × 3.4 =` **42.763**; `x0 = P.left + (S − gw)/2 = 97.4186 + 3.1445 =` **100.5631**
-3. `x_j = x0 + j·b·(1−o) = x0 + j × 15.0929` → **100.5629, 115.6558, 130.7488** in slot 0
+1. `b = S / (m − (m−1)·o + g) = 49.052 / (3 + 0.4 + 0.5) = 49.052 / 3.9 = 12.577436`, which the
+   golden holds as **12.5774**
+2. `gw = b × (m − (m−1)·o) = 12.577436 × 3.4 = 42.763282`; `x0 = P.left + (S − gw)/2
+   = 97.4186 + 3.144359 = 100.562959`, which the golden holds as **100.5629**
+3. `x_j = x0 + j·b·(1−o) = x0 + j × 15.092923` → **100.5629, 115.6558, 130.7488** in slot 0
 4. bar extent from `y(0)` to `y(v)`; `y(v) = P.bottom − v/2000 × 188.95`
 
 So `2024`'s North bar is `1200/2000 × 188.95 =` **113.37** pt tall with its top at
-`361.75 − 113.37 =` **248.38** — which is what the golden holds, to the last place.
+`361.75 − 113.37 =` **248.38**, which is what the golden holds.
+
+**Carry the full quotient, not the printed one.** Every operand above is shown at the precision the
+IR prints it and the chain is computed at full precision — rounding `b` to `12.5774` before
+multiplying by 3.4 moves `x0` by a ten-thousandth of a point and puts the prose one digit off its own
+golden. Where the last place of a sum disagrees with the golden it is the printed operand that is
+approximate: **the golden is the authority, and the tests read it.**
 
 ### §7 — the colours
 
