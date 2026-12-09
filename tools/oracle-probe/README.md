@@ -66,7 +66,8 @@ fidelity score for a document the engine had produced and Excel had not. Two of 
 public-mirror bytes rather than authored lookalikes — `-Verb corpus` copies them from an Apache POI checkout
 after checking each SHA-256 against `docs/internal/corpus-intake/poi-batch-1.json` — which is the pattern to
 borrow whenever a probe is re-taking a reading a scored run already published. It left **OPEN-58** behind for the
-three spellings of a zero-extent axis it did not export.
+four arms of a zero-extent axis it did not export — two the shipped guard suppresses and two it prints, which that
+row keeps apart because they move the rule in opposite directions.
 FS-01 **OPEN-4** and **OPEN-10** (the built-in `numFmtId` space, and negative serials in both date
 systems, measured 2026-10-27) — record:
 [`docs/internal/oracle-probes/FS-01-open-4-10.md`](../../docs/internal/oracle-probes/FS-01-open-4-10.md).

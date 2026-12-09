@@ -475,20 +475,31 @@ internal static class PrintRegions
     /// </para>
     /// <para>
     /// <b>The rows and columns are not removed from the rectangle, only counted.</b> A hidden row
-    /// inside the range is already 0 pt and moves no ink, and the rig says the range keeps it:
-    /// `hidden-above-visible` — one cell in a hidden row 1, one in a visible row 5, rows 2–4
-    /// visible and empty — printed its 5 three row-heights below the top of the body on <em>both</em>
-    /// sides, which is the rectangle A1:A5 and not the A5:A5 a rule that dropped a hidden cell from
-    /// the significance clauses would have produced. So the only thing the visibility of a row
-    /// decides is whether the rectangle has anything left at all.
+    /// inside the range is already 0 pt and moves no ink, and a cell in one is still significant:
+    /// the rig's `hidden-above-visible` — one cell in a hidden row 1, one in a visible row 5, rows
+    /// 2–4 visible and empty — printed its 5 three row-heights below the top of the body on
+    /// <em>both</em> sides, which kills the A5:A5 a rule that dropped a hidden cell from the
+    /// significance clauses would have produced. What that arm does <em>not</em> separate is A1:A5
+    /// from A2:A5 — row 1 is 0 pt either way, so both put the 5 at the same 43.8 pt — and A1:A5 is
+    /// §4.2's own arithmetic over five unchanged clauses rather than a reading the rig chose. So the
+    /// only thing the visibility of a row decides is whether the rectangle has anything left at all.
     /// </para>
     /// <para>
-    /// <b>A stated <c>ht="0"</c> row and a column whose width merely converts to zero are outside
-    /// this test</b>, because they are outside §3.1's and §2.4's own hidden rules — the probe
-    /// measured the <c>@hidden</c> spellings and nothing else, and <b>OPEN-58</b> owns the rest.
-    /// Being narrow is the safe direction here: this rule can only ever suppress a page, so a
-    /// spelling it does not recognise keeps today's behaviour rather than losing a page Excel
-    /// prints.
+    /// <b>What counts as no extent is §3.1's and §2.4 step 2's four tests, taken whole</b>, through
+    /// <see cref="SheetGridBuilder.RowIsHidden"/> and <see cref="SheetGridBuilder.ColumnIsHidden"/>:
+    /// <c>row/@hidden</c>, <c>sheetFormatPr/@zeroHeight</c> for a row the file does not state,
+    /// <c>col/@hidden</c>, and a <c>col/@width</c> written <c>0</c>. Reading only the two the probe
+    /// measured would leave the trimming keeping a rectangle the grid gives no extent to, which is
+    /// §4.2 inventing a fifth definition where two other sections own one. A stated <c>ht="0"</c>
+    /// row and a column whose width merely <em>converts</em> to zero are outside all four — the
+    /// owning sections put them there — so this test leaves them printing.
+    /// </para>
+    /// <para>
+    /// <b>OPEN-58 owns the four arms that are open, and they do not all point the same way.</b> Two
+    /// of the tests above are unmeasured and <em>suppress</em> a page today (the <c>zeroHeight</c>
+    /// one and the <c>width="0"</c> one); the two spellings outside the list are unmeasured and
+    /// <em>print</em> one. "Narrow is safe" is true of the second pair only, and the row states the
+    /// direction per arm for that reason.
     /// </para>
     /// </remarks>
     /// <param name="sheet">The sheet the rectangle was trimmed from.</param>

@@ -87,9 +87,12 @@ public sealed class HiddenRowExtentFixtureTests
         // than about this workbook: the committed sheet with one attribute removed and nothing else
         // touched. It is the `rows-one-visible` control of the probe batch, which Excel printed.
         //
-        // The rectangle is still A1:A4 and not A3:A3 — a hidden row keeps its place in the bounding
-        // box, which the rig settled separately (`hidden-above-visible`, three row-heights of drop
-        // on both sides). So this pair also pins that §4.2's significance clauses were left alone.
+        // The rectangle is still A1:A4 and not A3:A3 — a cell in a hidden row is still
+        // significant, which the rig's `hidden-above-visible` arm settled by falsifying the
+        // alternative (its content dropped three row-heights instead of sitting at the top of the
+        // body). That arm fixes no left edge of its own, so A1:A4 here is §4.2's five clauses
+        // applied unchanged; what this pair pins is that the guard counts the rectangle's rows
+        // rather than re-deciding which cells made it.
         Row[] rows = [.. Sheet.Rows.Select(static row =>
             row.Index1 == 3 ? row with { Hidden = false } : row)];
 
