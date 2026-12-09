@@ -222,15 +222,23 @@ public sealed class TextShaper : IDisposable
     /// <para>
     /// The common case, and the FS's own input: "one visual line segment … consisting of styled
     /// runs". A cell FS-03 wrapped over several segments goes through
-    /// <see cref="ShapeCell(IReadOnlyList{IReadOnlyList{StyledRun}}, ReportLocation)"/> instead,
-    /// because §6.7 counts missing glyphs per cell and a count cannot be reported before the last
-    /// segment has been shaped.
+    /// <see cref="ShapeCell(IReadOnlyList{IReadOnlyList{StyledRun}}, ReportLocation, CellOccasion)"/>
+    /// instead, because §6.7 counts missing glyphs per cell and a count cannot be reported before
+    /// the last segment has been shaped.
     /// </para>
     /// <para>
     /// <b>This is a drawing call, so it records.</b> The segment's glyphs are added to
     /// <see cref="Usage"/> — FS-06 §11.1's union for the conversion — before the result comes back.
     /// <see cref="Measure"/> is the entry point for a segment the caller may not draw, and it adds
     /// nothing.
+    /// </para>
+    /// <para>
+    /// <b>And it takes no <see cref="CellOccasion"/>, which its two siblings do.</b> This overload's
+    /// only caller in the engine is FS-03 §11's header and footer composer, whose subject is not a
+    /// cell: a header is drawn once per page <em>by definition</em>, so the cadence
+    /// <see cref="ShapeCell"/> is gated on has nothing to say about it, and a gate here would be
+    /// this module deciding a question FS-03 §11 owns. A caller shaping a cell through this rather
+    /// than through <see cref="ShapeCell"/> has one segment and can pass its occasion there.
     /// </para>
     /// </remarks>
     /// <param name="runs">The segment's styled runs, in logical order. May be empty.</param>
@@ -361,6 +369,12 @@ public sealed class TextShaper : IDisposable
     /// </remarks>
     /// <param name="segments">The cell's visual line segments, in visual order. May be empty.</param>
     /// <param name="location">The cell — where the report should say this happened.</param>
+    /// <param name="occasion">
+    /// Whether this call is the cell's first, and so the one its entries are recorded on (FS-06 §6's
+    /// opening paragraph). <see cref="CellOccasion.First"/> by default, which is the answer every
+    /// caller that draws each cell once gives; a caller that draws one cell on several pages — FS-03
+    /// §8's pass — passes <see cref="CellOccasion.Repeat"/> for the later ones.
+    /// </param>
     /// <returns>The shaped cell.</returns>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="segments"/> or <paramref name="location"/> is <see langword="null"/>, or a
@@ -372,7 +386,10 @@ public sealed class TextShaper : IDisposable
     /// value.
     /// </exception>
     /// <exception cref="ObjectDisposedException">The shaper has been disposed.</exception>
-    public ShapedCell ShapeCell(IReadOnlyList<IReadOnlyList<StyledRun>> segments, ReportLocation location)
+    public ShapedCell ShapeCell(
+        IReadOnlyList<IReadOnlyList<StyledRun>> segments,
+        ReportLocation location,
+        CellOccasion occasion = CellOccasion.First)
     {
         ArgumentNullException.ThrowIfNull(segments);
         ArgumentNullException.ThrowIfNull(location);
@@ -403,9 +420,16 @@ public sealed class TextShaper : IDisposable
             // Called in the FS's own step order, which nothing observable turns on — ReportBuilder
             // orders warnings by severity, then code, then location, so W5004 precedes W5005 in the
             // report whichever way round they were recorded.
-            ReportBidi(rightToLeft, location);
-            Report(missing, vertAligned, location);
-            ReportCjk(cjk, location);
+            //
+            // And on this cell's first occasion only — see CellOccasion. All three are worded "once
+            // per cell" and a caller that draws one cell on several pages asks three times for one
+            // cell's worth of decisions.
+            if (occasion == CellOccasion.First)
+            {
+                ReportBidi(rightToLeft, location);
+                Report(missing, vertAligned, location);
+                ReportCjk(cjk, location);
+            }
 
             // FS-06 §11.1's union, before the result leaves: this call is a drawn cell by
             // definition — Measure is the entry point for one that may not be — so the gids it
@@ -469,6 +493,11 @@ public sealed class TextShaper : IDisposable
     /// neither derived here (see <see cref="VerticalStackOrigin"/>).
     /// </param>
     /// <param name="location">The cell — where the report should say this happened.</param>
+    /// <param name="occasion">
+    /// Whether this call is the cell's first, and so the one its entries are recorded on — exactly
+    /// as <see cref="ShapeCell"/>'s, and for the same reason: §6.1's repeated title band reaches a
+    /// stacked cell like any other.
+    /// </param>
     /// <returns>The stacked clusters and the ops that draw them.</returns>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="text"/>, <paramref name="font"/> or <paramref name="location"/> is
@@ -486,7 +515,8 @@ public sealed class TextShaper : IDisposable
         double sizePt,
         uint rgba,
         VerticalStackOrigin origin,
-        ReportLocation location)
+        ReportLocation location,
+        CellOccasion occasion = CellOccasion.First)
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(font);
@@ -561,11 +591,15 @@ public sealed class TextShaper : IDisposable
             }
 
             // The same three per-cell reports ShapeCell writes, in the same order and for the same
-            // reasons; §9 adds one entry of its own.
-            ReportBidi(rightToLeft, location);
-            Report(missing, vertAligned: false, location);
-            ReportCjk(cjk, location);
-            ReportVerticalStack(ops.Count, location);
+            // reasons; §9 adds one entry of its own. On this cell's first occasion only, for
+            // ShapeCell's reason — §9's entry is worded per cell too, a stack being one cell.
+            if (occasion == CellOccasion.First)
+            {
+                ReportBidi(rightToLeft, location);
+                Report(missing, vertAligned: false, location);
+                ReportCjk(cjk, location);
+                ReportVerticalStack(ops.Count, location);
+            }
 
             // FS-06 §11.1's union, for the reason ShapeCell records: a stacked cell is drawn text
             // and its glyphs are in the subset or they are missing from it.

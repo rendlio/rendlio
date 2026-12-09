@@ -857,7 +857,7 @@ internal sealed class CellContentLayout
             sizePt = shrink.SizePt;
         }
 
-        ShapedCell shaped = _shaper.ShapeCell(pieces.SegmentsAt(sizePt / font.SizePt), location);
+        ShapedCell shaped = _shaper.ShapeCell(pieces.SegmentsAt(sizePt / font.SizePt), location, record.Occasion);
 
         // §8.3: "Content block height = lines × lineHeightPt"; justify and distributed take the top
         // fallback (M4). The line height is the drawn size's, so a shrunk cell's lines close up with
@@ -1049,7 +1049,8 @@ internal sealed class CellContentLayout
             shaped,
             placements,
             ContentSpanOf(horizontal, inner, indentPt),
-            location);
+            location,
+            record.Occasion);
 
         // §8.6 step 5, over exactly those ops. The block's left edge is `contentLeft` — under every
         // §8.2 row the widest line is the one that starts furthest left, so the extreme IS the
@@ -1446,7 +1447,8 @@ internal sealed class CellContentLayout
             font.SizePt,
             rgba,
             new VerticalStackOrigin(0.0, 0.0),
-            location);
+            location,
+            record.Occasion);
 
         // §8.3, with §8.2's own M4 fallback beside it — the same two lines the line-block path runs.
         // Settled before the empty arm below, because the entries that go with it are owed either
@@ -1507,7 +1509,8 @@ internal sealed class CellContentLayout
                 stack,
                 decoration,
                 new CellContentSpan(content.LeftPt - axisXPt, content.WidthPt),
-                location)
+                location,
+                record.Occasion)
             : stack.Ops;
 
         List<IrOp> ops = new(painted.Count);
@@ -1543,6 +1546,10 @@ internal sealed class CellContentLayout
     /// <param name="placements">Where each drawn segment's pen starts, in the order §8.2 placed them.</param>
     /// <param name="content">§8.1/§8.4's content box, cell-local — the accounting kinds' span.</param>
     /// <param name="location">The cell.</param>
+    /// <param name="occasion">
+    /// Whether this drawing is the cell's first — <see cref="CellRecord.Occasion"/>, threaded here
+    /// because the decorator's two entries are the cell's and this pass runs per page.
+    /// </param>
     /// <returns>The cell's ops, in paint order.</returns>
     /// <remarks>
     /// <para>
@@ -1588,7 +1595,8 @@ internal sealed class CellContentLayout
         ShapedCell shaped,
         List<SegmentPlacement> placements,
         ContentBox content,
-        ReportLocation location)
+        ReportLocation location,
+        CellOccasion occasion)
     {
         if (!pieces.Decorated)
         {
@@ -1617,7 +1625,7 @@ internal sealed class CellContentLayout
                 new CellContentSpan(content.LeftPt - placement.PenXPt, content.WidthPt)));
         }
 
-        IReadOnlyList<IReadOnlyList<IrOp>> painted = _decorator.DecorateCell(decorated, location);
+        IReadOnlyList<IReadOnlyList<IrOp>> painted = _decorator.DecorateCell(decorated, location, occasion);
 
         List<IrOp> ops = [];
         for (int index = 0; index < placements.Count; index++)
