@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAtUtc": "2026-12-04T17:10:12Z",
+  "generatedAtUtc": "2026-12-04T20:55:45Z",
   "engine": {
     "version": "1.0.0"
   },
@@ -90,56 +90,56 @@
       "perFile": []
     },
     "ofl-only": {
-      "files": 385,
+      "files": 349,
       "bands": {
         "A": 57,
         "B": 96,
-        "C": 18,
-        "D": 214
+        "C": 16,
+        "D": 180
       },
-      "acceptablePct": 39.7,
+      "acceptablePct": 43.8,
       "g1": {
         "denominator": 217,
         "acceptable": 110,
         "pct": 50.7
       },
       "honestFlagging": {
-        "files": 168,
-        "pass": 130,
-        "pct": 77.4
+        "files": 132,
+        "pass": 94,
+        "pct": 71.2
       },
       "perArea": {
         "PARSE": {
-          "files": 385,
-          "acceptablePct": 39.7
+          "files": 349,
+          "acceptablePct": 43.8
         },
         "STY": {
-          "files": 350,
-          "acceptablePct": 43.4
+          "files": 346,
+          "acceptablePct": 43.9
         },
         "NUM": {
-          "files": 363,
-          "acceptablePct": 42.1
+          "files": 349,
+          "acceptablePct": 43.8
         },
         "LAY": {
-          "files": 360,
-          "acceptablePct": 42.5
+          "files": 349,
+          "acceptablePct": 43.8
         },
         "CF": {
-          "files": 33,
-          "acceptablePct": 12.1
+          "files": 22,
+          "acceptablePct": 18.2
         },
         "CHT": {
-          "files": 45,
+          "files": 27,
           "acceptablePct": 0
         },
         "IMG": {
-          "files": 27,
-          "acceptablePct": 3.7
+          "files": 11,
+          "acceptablePct": 9.1
         },
         "TXT": {
-          "files": 378,
-          "acceptablePct": 40.5
+          "files": 349,
+          "acceptablePct": 43.8
         },
         "PDF": {
           "files": 19,

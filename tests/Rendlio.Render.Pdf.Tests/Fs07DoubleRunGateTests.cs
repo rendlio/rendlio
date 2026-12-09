@@ -530,12 +530,22 @@ public class Fs07DoubleRunGateTests
 
         // The sample exists; the emission does not. This is the half of FS-07 §8 that is still owed,
         // and the assertion is what stops "a sample landed" from being read as "§8 is met".
+        //
+        // A COMMENT LINE IS NOT A READ, and the distinction is not hypothetical: this assertion was
+        // written over the whole file text, and the first thing that tripped it was a comment in
+        // build.yml saying that no workflow reads the sample yet (RE-1155 round 2, the sweep that
+        // corrected the same file's older claim that no sample was defined at all). A guard whose
+        // message is "a workflow now reads this" must not fire on prose saying the opposite, and
+        // the workflow that documents the gap is exactly the workflow most likely to name the file.
+        // So the scan is per line and skips YAML comments; a line that starts with anything else
+        // and names the file is a use — a `run:` step, a path filter, an `env:` value — and reds.
         string[] emitted =
         [
             .. Directory.EnumerateFiles(
                     SpecFixtures.ResolveRepositoryPath(".github/workflows"), "*.yml")
-                .Where(path => File.ReadAllText(path)
-                    .Contains("corpus-sample.json", StringComparison.Ordinal))
+                .Where(path => File.ReadLines(path).Any(line =>
+                    line.Contains("corpus-sample.json", StringComparison.Ordinal)
+                    && !line.TrimStart().StartsWith('#')))
                 .Select(path => ".github/workflows/" + Path.GetFileName(path))
                 .OrderBy(name => name, StringComparer.Ordinal),
         ];

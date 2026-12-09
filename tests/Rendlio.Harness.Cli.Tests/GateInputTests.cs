@@ -111,7 +111,7 @@ public sealed class GateInputTests
         //
         // The baseline is round-tripped through its own reader rather than compared against a
         // literal. It held `entries: []` until 2026-12-04 and a rendered empty document was the
-        // whole assertion; it holds a real population now, and re-rendering a 347-row document from
+        // whole assertion; it holds a real population now, and re-rendering a 349-row document from
         // a literal would be this file carrying a second copy of the corpus. Reading it back and
         // rendering what was read tests the same property — that the committed bytes are the bytes
         // `Render` produces — and keeps testing it as rows come and go. The read itself is asserted
