@@ -49,13 +49,20 @@ namespace Rendlio.Engine;
 /// empty: a location may not be, and a graph that reports no workbook part is unreachable on a
 /// completed build.
 /// </param>
+/// <param name="ChartDetections">
+/// FS-05 §12's pass over the same parts, as a ledger rather than as report entries. A pipeline that
+/// draws charts consumes the parts a painter planned and reports the rest after LAYOUT; a pipeline
+/// that passed <c>deferChartSentence: false</c> is handed one already settled, because
+/// <c>WorkbookLoading.Load</c> reported it before returning. See <see cref="ChartDetectionLedger"/>.
+/// </param>
 public sealed record LoadedWorkbook(
     WorkbookModel Workbook,
     StyleTable Styles,
     ResolvedTheme? Theme,
     IReadOnlyDictionary<string, ChartSpace> Charts,
     FormulaReport Formulas,
-    string WorkbookPart);
+    string WorkbookPart,
+    ChartDetectionLedger ChartDetections);
 
 /// <summary>
 /// FS-00 §3 stages 1 and 2 — PARSE and MODEL — as the one call every pipeline makes to get from
@@ -122,6 +129,14 @@ public static class WorkbookLoading
     /// when the command line passed none. Handed to FS-01 §3.1's read, whose style pass is where a
     /// machine-composed built-in id is either composed from it or left on §16's pin.
     /// </param>
+    /// <param name="deferChartSentence">
+    /// <see langword="false"/> — the default, and every caller that draws no chart — reports FS-05
+    /// §12's sentence for every chart part before returning, which is what this stage did before a
+    /// family rendered. <see langword="true"/> holds it: the caller takes
+    /// <see cref="LoadedWorkbook.ChartDetections"/>, lets a painter consume the parts it draws, and
+    /// reports the rest after LAYOUT. Either way a failure below reports the whole ledger before the
+    /// exception travels on, so FS-05 Open 14's ordering property does not depend on the flag.
+    /// </param>
     /// <returns>The model and the tables beside it.</returns>
     /// <exception cref="ArgumentNullException">Any argument is null.</exception>
     /// <exception cref="InvalidContainerException">
@@ -134,7 +149,8 @@ public static class WorkbookLoading
         GuardedPackage package,
         ResourceGovernor governor,
         ReportBuilder report,
-        RegionalComposition? regional = null)
+        RegionalComposition? regional = null,
+        bool deferChartSentence = false)
     {
         ArgumentNullException.ThrowIfNull(package);
         ArgumentNullException.ThrowIfNull(governor);
@@ -156,15 +172,49 @@ public static class WorkbookLoading
         // chart's element names, and RUBRIC §8 builds O(f) from tag ids, so one "a chart is
         // present" entry would leave every per-family tag failing.
         //
-        // It stays HERE, ahead of the read below, while FS-05 §1–§2's model read sits after it —
+        // The READ stays HERE, ahead of the intake below, while FS-05 §1–§2's model read sits
+        // after it —
         // the two chart stages are deliberately on opposite sides of the intake, and FS-05 Open 14
         // is where that is written down. The intake throws on a malformed required part (W1004),
         // so a detection pass moved behind it reports nothing at all for a workbook whose sheets
         // do not parse, and the report that FS-12 §10.4 publishes anyway would carry no chart
         // sentence. What the model read needs from the intake is the theme; what this pass needs
         // is only the graph, so nothing is gained by moving it and a whole class of report is lost.
-        ChartParts.Report(package, graph, governor, report);
+        ChartDetectionLedger detections = ChartParts.DetectParts(package, graph, governor, report);
 
+        try
+        {
+            return Read(package, graph, governor, report, regional, detections, deferChartSentence);
+        }
+        catch
+        {
+            // Open 14's property, kept rather than promised. The intake below throws on a malformed
+            // required part (W1004) and FS-12 §10.4 publishes the report anyway, so a workbook whose
+            // sheets do not parse still has to carry its chart rows — which is exactly what the
+            // detection staying ahead of the intake buys, and what holding its sentence back would
+            // otherwise give away. ChartDetectionLedger.Report is idempotent, so the caller that
+            // deferred cannot double an entry afterwards.
+            detections.Report(report, ChartParts.NotRenderedDetail);
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// The rest of stages 1–2, after §12's detection has been read off the package.
+    /// </summary>
+    /// <remarks>
+    /// Split out so the failure path above wraps exactly the calls that can throw: a try/catch
+    /// around the detection itself would report a ledger that read nothing.
+    /// </remarks>
+    private static LoadedWorkbook Read(
+        GuardedPackage package,
+        OpcPartGraph graph,
+        ResourceGovernor governor,
+        ReportBuilder report,
+        RegionalComposition? regional,
+        ChartDetectionLedger detections,
+        bool deferChartSentence)
+    {
         // FS-01 §3.1's read: the workbook part, the theme, the styles, the shared strings, the
         // MODEL checkpoint and the per-sheet pass, in the order that section makes normative. It
         // lives in Rendlio.Ooxml rather than here because that section also publishes a
@@ -186,12 +236,12 @@ public static class WorkbookLoading
         // theme to resolve against and every themed series colour would come back unset —
         // silently, because an absent slot and an absent theme look alike to the colour ladder.
         //
-        // It reports nothing. §12's sentence was raised above, off the same part set, before the
+        // It reports nothing. §12's reading was taken above, off the same part set, before the
         // intake could throw; this read adds a model and no entry, so the report is identical
         // whether or not it runs. The two passes derive their part set from the graph
         // independently and neither is the other's guard — what holds them to one list is
         // ChartParts.ChartTypeElements, which both dispatch on.
-        IReadOnlyDictionary<string, ChartSpace> charts =
+        IReadOnlyDictionary<string, ChartSpace> chartModels =
             ChartReader.Read(package, graph, governor, report, intake.Theme);
 
         // FS-01 §2.1's images module, over the frames the pass above has just counted: the
@@ -212,12 +262,21 @@ public static class WorkbookLoading
         FormulaReport formulas = CachedValues.ReportOffMode(workbook, report);
         Staleness.Detect(package, graph, governor, report, workbook);
 
+        // A caller that did not defer gets exactly what this stage did before the split: §12's
+        // sentence for every chart part, at the moment stages 1–2 finish. A caller that deferred
+        // owns the timing instead — it will settle which charts a painter drew and report the rest.
+        if (!deferChartSentence)
+        {
+            detections.Report(report, ChartParts.NotRenderedDetail);
+        }
+
         return new LoadedWorkbook(
             workbook,
             intake.Styles,
             intake.Theme,
-            charts,
+            chartModels,
             formulas,
-            intake.WorkbookPart);
+            intake.WorkbookPart,
+            detections);
     }
 }

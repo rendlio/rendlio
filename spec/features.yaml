@@ -166,15 +166,15 @@ features:
 
   # --- CHT (FS-05) ---
   - { id: F-CHT-area,              area: CHT, title: "area charts (standard grouping)",                 milestone: M1S, fs: FS-05, fixtures: [CHT/detect-families] }
-  - { id: F-CHT-axis-category,     area: CHT, title: "category axis incl. label skipping",              milestone: M1S, fs: FS-05, fixtures: [CHT/detect-families] }
-  - { id: F-CHT-axis-numfmt,       area: CHT, title: "axis label number formats (sourceLinked/explicit)", milestone: M1S, fs: FS-05, fixtures: [CHT/detect-families] }
-  - { id: F-CHT-axis-value,        area: CHT, title: "value axis auto-scaling + explicit overrides",    milestone: M1S, fs: FS-05, fixtures: [CHT/detect-families] }
-  - { id: F-CHT-bar-clustered,     area: CHT, title: "clustered bar charts",                            milestone: M1S, fs: FS-05, fixtures: [CHT/detect-families] }
-  - { id: F-CHT-column-clustered,  area: CHT, title: "clustered column charts",                         milestone: M1S, fs: FS-05, fixtures: [CHT/detect-families] }
+  - { id: F-CHT-axis-category,     area: CHT, title: "category axis incl. label skipping",              milestone: M1,  fs: FS-05, fixtures: [CHT/detect-families, CHT/column-clustered-basic, CHT/bar-clustered-negative] }
+  - { id: F-CHT-axis-numfmt,       area: CHT, title: "axis label number formats (sourceLinked/explicit)", milestone: M1,  fs: FS-05, fixtures: [CHT/detect-families, CHT/column-clustered-basic] }
+  - { id: F-CHT-axis-value,        area: CHT, title: "value axis auto-scaling + explicit overrides",    milestone: M1,  fs: FS-05, fixtures: [CHT/detect-families, CHT/column-clustered-basic, CHT/bar-clustered-negative, CHT/axis-autoscale-matrix, CHT/no-cache-detect] }
+  - { id: F-CHT-bar-clustered,     area: CHT, title: "clustered bar charts",                            milestone: M1,  fs: FS-05, fixtures: [CHT/detect-families, CHT/bar-clustered-negative] }
+  - { id: F-CHT-column-clustered,  area: CHT, title: "clustered column charts",                         milestone: M1,  fs: FS-05, fixtures: [CHT/detect-families, CHT/column-clustered-basic, CHT/axis-autoscale-matrix, CHT/no-cache-detect] }
   - { id: F-CHT-data-labels,       area: CHT, title: "data labels (value)",                             milestone: M4,  fs: FS-05, fixtures: [CHT/detect-families, CHT/data-labels-defaults] }
   - { id: F-CHT-date-axis,         area: CHT, title: "true date axis behaviour",                        milestone: M4,  fs: FS-05, fixtures: [CHT/detect-families, CHT/date-axis] }
-  - { id: F-CHT-gridlines,         area: CHT, title: "major gridlines",                                 milestone: M1S, fs: FS-05, fixtures: [CHT/detect-families] }
-  - { id: F-CHT-legend,            area: CHT, title: "legend positions r/l/t/b/tr",                     milestone: M1S, fs: FS-05, fixtures: [CHT/detect-families] }
+  - { id: F-CHT-gridlines,         area: CHT, title: "major gridlines",                                 milestone: M1,  fs: FS-05, fixtures: [CHT/detect-families, CHT/column-clustered-basic] }
+  - { id: F-CHT-legend,            area: CHT, title: "legend positions r/l/t/b/tr",                     milestone: M1,  fs: FS-05, fixtures: [CHT/detect-families, CHT/column-clustered-basic, CHT/bar-clustered-negative, CHT/no-cache-detect] }
   - { id: F-CHT-line,              area: CHT, title: "line charts (standard grouping)",                 milestone: M1S, fs: FS-05, fixtures: [CHT/detect-families] }
   - { id: F-CHT-manual-layout,     area: CHT, title: "manual plot-area layout",                         milestone: M4,  fs: FS-05, fixtures: [CHT/detect-families, CHT/manual-layout] }
   - { id: F-CHT-markers,           area: CHT, title: "line/scatter markers",                            milestone: M1S, fs: FS-05, fixtures: [CHT/detect-families] }
@@ -183,10 +183,10 @@ features:
   - { id: F-CHT-pie-explosion,     area: CHT, title: "exploded pie slices",                             milestone: M4,  fs: FS-05, fixtures: [CHT/detect-families, CHT/pie-explosion] }
   - { id: F-CHT-scatter,           area: CHT, title: "XY scatter charts",                               milestone: M1S, fs: FS-05, fixtures: [CHT/detect-families] }
   - { id: F-CHT-secondary-axis,    area: CHT, title: "secondary value axes",                            milestone: M4,  fs: FS-05, fixtures: [CHT/detect-families, CHT/secondary-axis] }
-  - { id: F-CHT-series-colors,     area: CHT, title: "how a series is coloured (accent cycle + luminance variants)", milestone: M1S, fs: FS-05, fixtures: [CHT/detect-families] }
+  - { id: F-CHT-series-colors,     area: CHT, title: "how a series is coloured (accent cycle + luminance variants)", milestone: M1,  fs: FS-05, fixtures: [CHT/detect-families, CHT/column-clustered-basic, CHT/bar-clustered-negative, CHT/no-cache-detect] }
   - { id: F-CHT-smooth,            area: CHT, title: "smoothed line/scatter curves",                    milestone: M4,  fs: FS-05, fixtures: [CHT/detect-families, CHT/smooth-curves] }
   - { id: F-CHT-stacked,           area: CHT, title: "stacked/percentStacked groupings",                milestone: M6,  fs: FS-05, fixtures: [CHT/detect-families, CHT/stacked-groupings] }
-  - { id: F-CHT-title,             area: CHT, title: "chart and axis titles",                           milestone: M1S, fs: FS-05, fixtures: [CHT/detect-families] }
+  - { id: F-CHT-title,             area: CHT, title: "chart and axis titles",                           milestone: M1,  fs: FS-05, fixtures: [CHT/detect-families, CHT/column-clustered-basic, CHT/bar-clustered-negative] }
 
   # --- IMG (FS-01) ---
   - { id: F-IMG-metafile,   area: IMG, title: "EMF/WMF vector metafiles (detected, never rendered)",          milestone: OUT, fs: FS-01, fixtures: [IMG/vector-metafile] }

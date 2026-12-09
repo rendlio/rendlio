@@ -25,10 +25,31 @@
                           points downward: stage 5 to stage 2.
          Rendlio.Report — FS-00 §3 R2 and FS-05 §1: every deviation is written to the ReportBuilder
                           at the moment of decision, so the accumulator is threaded in rather than
-                          returned. ChartWarnings publishes FS-05's own table into it. -->
+                          returned. ChartWarnings publishes FS-05's own table into it.
+         Rendlio.Ir     — FS-05's opening sentence: "Everything renders as FillPath/StrokePath/
+                          FillRect/Line/TextRun — no raster". A renderer's output IS the IR op set,
+                          so this edge is what ChartPlan is made of. Stage 6 from stage 5, and a
+                          leaf library with no project references of its own.
+         Rendlio.Text   — §7's fonts and §4/§5/§9/§10's measurement: every chart string is shaped by
+                          the conversion's own FontResolver and TextShaper, which is what keeps
+                          IrTextOp.FontId indexing the one DocumentIr.Fonts table (see
+                          ChartRenderContext). The wrapping of §4 step 2 and the stack of §10 are
+                          the same module's LineBreaker and vertical shaping.
+         Rendlio.NumberFormats — §5's axis-number-format paragraph and §2's numeric category labels
+                          both say "all formatting through the FS-02 engine, workbook locale rules".
+                          A leaf library with no project references, so the edge points downward.
+
+         NOT Rendlio.Layout. FS-00 §4 puts that module and this one at the same stage, so neither
+         may name the other; the seam between them is Rendlio.Layout.IChartFramePainter, which
+         Rendlio.Engine implements over ChartRenderer (FS-00 §4's "the only project that references
+         everything"). ChartFrameTransform is this module's own spelling of the three numbers that
+         seam carries, for the same reason. -->
     <ProjectReference Include="..\Rendlio.Ooxml\Rendlio.Ooxml.csproj" />
     <ProjectReference Include="..\Rendlio.Model\Rendlio.Model.csproj" />
     <ProjectReference Include="..\Rendlio.Report\Rendlio.Report.csproj" />
+    <ProjectReference Include="..\Rendlio.Ir\Rendlio.Ir.csproj" />
+    <ProjectReference Include="..\Rendlio.Text\Rendlio.Text.csproj" />
+    <ProjectReference Include="..\Rendlio.NumberFormats\Rendlio.NumberFormats.csproj" />
   </ItemGroup>
 
   <ItemGroup>

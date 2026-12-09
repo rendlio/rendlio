@@ -80,19 +80,19 @@ public static class Features
     /// <summary>area charts (standard grouping) (FS-05, milestone M1S).</summary>
     public const string F_CHT_Area = "F-CHT-area";
 
-    /// <summary>category axis incl. label skipping (FS-05, milestone M1S).</summary>
+    /// <summary>category axis incl. label skipping (FS-05, milestone M1).</summary>
     public const string F_CHT_AxisCategory = "F-CHT-axis-category";
 
-    /// <summary>axis label number formats (sourceLinked/explicit) (FS-05, milestone M1S).</summary>
+    /// <summary>axis label number formats (sourceLinked/explicit) (FS-05, milestone M1).</summary>
     public const string F_CHT_AxisNumfmt = "F-CHT-axis-numfmt";
 
-    /// <summary>value axis auto-scaling + explicit overrides (FS-05, milestone M1S).</summary>
+    /// <summary>value axis auto-scaling + explicit overrides (FS-05, milestone M1).</summary>
     public const string F_CHT_AxisValue = "F-CHT-axis-value";
 
-    /// <summary>clustered bar charts (FS-05, milestone M1S).</summary>
+    /// <summary>clustered bar charts (FS-05, milestone M1).</summary>
     public const string F_CHT_BarClustered = "F-CHT-bar-clustered";
 
-    /// <summary>clustered column charts (FS-05, milestone M1S).</summary>
+    /// <summary>clustered column charts (FS-05, milestone M1).</summary>
     public const string F_CHT_ColumnClustered = "F-CHT-column-clustered";
 
     /// <summary>data labels (value) (FS-05, milestone M4).</summary>
@@ -101,10 +101,10 @@ public static class Features
     /// <summary>true date axis behaviour (FS-05, milestone M4).</summary>
     public const string F_CHT_DateAxis = "F-CHT-date-axis";
 
-    /// <summary>major gridlines (FS-05, milestone M1S).</summary>
+    /// <summary>major gridlines (FS-05, milestone M1).</summary>
     public const string F_CHT_Gridlines = "F-CHT-gridlines";
 
-    /// <summary>legend positions r/l/t/b/tr (FS-05, milestone M1S).</summary>
+    /// <summary>legend positions r/l/t/b/tr (FS-05, milestone M1).</summary>
     public const string F_CHT_Legend = "F-CHT-legend";
 
     /// <summary>line charts (standard grouping) (FS-05, milestone M1S).</summary>
@@ -131,7 +131,7 @@ public static class Features
     /// <summary>secondary value axes (FS-05, milestone M4).</summary>
     public const string F_CHT_SecondaryAxis = "F-CHT-secondary-axis";
 
-    /// <summary>how a series is coloured (accent cycle + luminance variants) (FS-05, milestone M1S).</summary>
+    /// <summary>how a series is coloured (accent cycle + luminance variants) (FS-05, milestone M1).</summary>
     public const string F_CHT_SeriesColors = "F-CHT-series-colors";
 
     /// <summary>smoothed line/scatter curves (FS-05, milestone M4).</summary>
@@ -140,7 +140,7 @@ public static class Features
     /// <summary>stacked/percentStacked groupings (FS-05, milestone M6).</summary>
     public const string F_CHT_Stacked = "F-CHT-stacked";
 
-    /// <summary>chart and axis titles (FS-05, milestone M1S).</summary>
+    /// <summary>chart and axis titles (FS-05, milestone M1).</summary>
     public const string F_CHT_Title = "F-CHT-title";
 
     /// <summary>EMF/WMF vector metafiles (detected, never rendered) (FS-01, milestone OUT).</summary>
@@ -981,15 +981,15 @@ public static class Features
         new(F_CF_TimePeriod, "M1"),
         new(F_CF_Top10, "M1"),
         new(F_CHT_Area, "M1S"),
-        new(F_CHT_AxisCategory, "M1S"),
-        new(F_CHT_AxisNumfmt, "M1S"),
-        new(F_CHT_AxisValue, "M1S"),
-        new(F_CHT_BarClustered, "M1S"),
-        new(F_CHT_ColumnClustered, "M1S"),
+        new(F_CHT_AxisCategory, "M1"),
+        new(F_CHT_AxisNumfmt, "M1"),
+        new(F_CHT_AxisValue, "M1"),
+        new(F_CHT_BarClustered, "M1"),
+        new(F_CHT_ColumnClustered, "M1"),
         new(F_CHT_DataLabels, "M4"),
         new(F_CHT_DateAxis, "M4"),
-        new(F_CHT_Gridlines, "M1S"),
-        new(F_CHT_Legend, "M1S"),
+        new(F_CHT_Gridlines, "M1"),
+        new(F_CHT_Legend, "M1"),
         new(F_CHT_Line, "M1S"),
         new(F_CHT_ManualLayout, "M4"),
         new(F_CHT_Markers, "M1S"),
@@ -998,10 +998,10 @@ public static class Features
         new(F_CHT_PieExplosion, "M4"),
         new(F_CHT_Scatter, "M1S"),
         new(F_CHT_SecondaryAxis, "M4"),
-        new(F_CHT_SeriesColors, "M1S"),
+        new(F_CHT_SeriesColors, "M1"),
         new(F_CHT_Smooth, "M4"),
         new(F_CHT_Stacked, "M6"),
-        new(F_CHT_Title, "M1S"),
+        new(F_CHT_Title, "M1"),
         new(F_IMG_Metafile, "OUT"),
         new(F_IMG_Picture, "M1S"),
         new(F_IMG_Svg, "M1S"),

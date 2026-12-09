@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using Rendlio.Charts;
 using Rendlio.Ir;
 using Rendlio.Layout;
 using Rendlio.Licensing;
@@ -282,7 +283,10 @@ public static class WorkbookConversion
             LoadedWorkbook workbook;
             using (GuardedPackage package = open(governor))
             {
-                workbook = WorkbookLoading.Load(package, governor, report, regional);
+                // FS-05 §12's sentence is deferred: this pipeline composes a chart painter
+                // below, so which charts are drawn is not settled until LAYOUT has run.
+                workbook = WorkbookLoading.Load(
+                    package, governor, report, regional, deferChartSentence: true);
             }
 
             // After the container handle is closed, so the two reads of one file never overlap, and
@@ -357,6 +361,22 @@ public static class WorkbookConversion
 
         using var expressions = RecalcCfExpressionEvaluator.Create(workbook, cfReferenceDate, governor);
 
+        // FS-05 §1's seam, with FS-06's own resolver and shaper rather than a second pair: a chart's
+        // IrTextOp.FontId has to index the same DocumentIr.Fonts table the sheet's cells do, and
+        // FS-06 §11.1's subset union is accumulated on the shaper this host disposes below.
+        var chartPainter = new ChartFramePainter(
+            loaded.Charts,
+            new ChartRenderContext(
+                fonts,
+                shaper,
+                loaded.Theme,
+                new NumberFormatEngine(),
+                culture,
+                workbook.DateSystem == DateSystem.Date1904,
+                loaded.Styles.Palette.LegacyValues,
+                report),
+            loaded.ChartDetections);
+
         var inputs = new LayoutInputs(
             loaded.Styles,
             normalFace,
@@ -377,11 +397,11 @@ public static class WorkbookConversion
             request.Input.Sha256,
             regional,
 
-            // FS-03 §12's layer 7 seam. Null at this milestone, and stated rather than left to the
-            // default so that the one host FS-00 §4 lets compose a painter says out loud that it
-            // composes none: no chart is drawn, and FS-05 §12's detection entries are what the
-            // report carries for one. RE-1244 is the child that supplies the implementation.
-            ChartPainter: null,
+            // FS-03 §12's layer 7 seam, composed here because FS-00 §4 puts Rendlio.Layout and
+            // Rendlio.Charts at the same stage and this is the only project that references both
+            // (RE-1244). A chart part with no clustered bar plot still comes back unplanned, and
+            // FS-05 §12's sentence is what the report then carries for it — see the ledger below.
+            ChartPainter: chartPainter,
 
             // FS-04 §5.11's seam, composed above. Never null from this host: an evaluator with no
             // engine behind it is FS-11 §2.7 (g) case 1 and refuses per rule with the cause named,
@@ -405,6 +425,13 @@ public static class WorkbookConversion
             () => new LayoutEngine(inputs).Layout(workbook, renderOptions, report));
 
         TimeSpan laidOutAt = governor.Elapsed;
+
+        // FS-05 §12, now that LAYOUT has said which charts a painter planned: a part no plan
+        // consumed keeps the section's sentence — a chart on an unselected sheet, one whose anchor
+        // states no rectangle, one no graphic frame embeds, and one whose family this milestone does
+        // not draw. A part that WAS planned is silent here and carries the renderer's own
+        // occurrences instead, which is how W4021 retires one family at a time.
+        loaded.ChartDetections.Report(report, ChartParts.NotRenderedDetail);
 
         // FS-01 §4.9, against the selection LAYOUT actually considered rather than a second reading
         // of --sheets: PageMaps carries one entry per sheet the stage walked, so a chartsheet inside

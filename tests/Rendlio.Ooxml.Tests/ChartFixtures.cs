@@ -42,7 +42,7 @@ internal sealed record ChartSpec(string PartName, string Body, string FrameName)
 /// <c>c:explosion val="0"</c>, and a scatter chart's two value axes, which are its primary pair
 /// rather than a secondary one.</para>
 /// </remarks>
-internal static class ChartFixtures
+internal static partial class ChartFixtures
 {
     /// <summary>FS-05 §12 — the detection table, one chart part per row.</summary>
     internal const string DetectFamilies = "CHT/detect-families";
@@ -94,7 +94,21 @@ internal static class ChartFixtures
     private const string ChartNamespace = "http://schemas.openxmlformats.org/drawingml/2006/chart";
 
     /// <summary>Every fixture this generator can produce.</summary>
-    internal static IReadOnlyList<string> All => [DetectFamilies];
+    /// <remarks>
+    /// <see cref="DetectFamilies"/> is FS-05 §12's detection package and the four after it are §3.1's
+    /// render fixtures, each in its own partial file. They share this type's <c>ZipBuilder</c>, its
+    /// fixed entry order and its 1980-01-01 timestamps, and nothing else: a render fixture is
+    /// assembled by <see cref="BuildRenderPackage"/>, which writes a theme and a style table the
+    /// detection package deliberately has not got.
+    /// </remarks>
+    internal static IReadOnlyList<string> All =>
+    [
+        DetectFamilies,
+        ColumnClusteredBasic,
+        BarClusteredNegative,
+        AxisAutoscaleMatrix,
+        NoCacheDetect,
+    ];
 
     /// <summary>
     /// <see cref="MainWorkbook"/>'s chart parts, in the order the drawing embeds them. Which
@@ -157,6 +171,10 @@ internal static class ChartFixtures
             (MalformedWorkbook, BuildPackage([MalformedChart], chartFill: false)),
             (DialectWorkbook, BuildPackage([DialectChart], chartFill: false)),
         ],
+        ColumnClusteredBasic => [(MainWorkbook, BuildRenderPackage(ColumnClusteredBasicSheets))],
+        BarClusteredNegative => [(MainWorkbook, BuildRenderPackage(BarClusteredNegativeSheets))],
+        AxisAutoscaleMatrix => [(MainWorkbook, BuildRenderPackage(AxisAutoscaleMatrixSheets))],
+        NoCacheDetect => [(MainWorkbook, BuildRenderPackage(NoCacheDetectSheets))],
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown CHT fixture."),
     };
 
