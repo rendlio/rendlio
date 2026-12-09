@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using Rendlio.Licensing;
+using Rendlio.Recalc;
 using Rendlio.Report;
 
 namespace Rendlio.Engine.Tests;
@@ -31,13 +32,18 @@ internal sealed class ConversionRunResult : IDisposable
     /// The FS-09 §2 <c>input.fileName</c>: the file's own name when left at <c>""</c>, or
     /// <see langword="null"/> to stand in for FS-10 §2's <c>-</c>, which reports no name.
     /// </param>
+    /// <param name="engineFactory">
+    /// FS-11 §2.7's engine source; <see cref="RecalcEngineSources.None"/> when omitted — see that
+    /// type for why this suite never lets the shipped probe decide.
+    /// </param>
     /// <param name="license">The FS-15 §5 outcome; <see cref="ConversionRun.Unlicensed"/> when omitted.</param>
     internal ConversionRunResult(
         ConvertOptions? options = null,
         bool emitIr = false,
         string? path = null,
         string? fileName = "",
-        LicenseOutcome? license = null)
+        LicenseOutcome? license = null,
+        Func<IRecalcEngine?>? engineFactory = null)
     {
         Output = new OutputDirectory();
         string input = path ?? ConversionRun.InputPath;
@@ -50,7 +56,8 @@ internal sealed class ConversionRunResult : IDisposable
                 ConversionDestination.ToFile(
                     Output.PathTo(ConversionRun.DocumentName),
                     emitIr ? Output.PathTo(ConversionRun.IrName) : null),
-                license ?? ConversionRun.Unlicensed),
+                license ?? ConversionRun.Unlicensed,
+                engineFactory ?? RecalcEngineSources.None),
             static _ => { });
     }
 
@@ -186,6 +193,9 @@ internal static class ConversionRun
     /// <param name="emitIr">Whether to ask for FS-10 §2's <c>--emit-ir</c> beside the document.</param>
     /// <param name="path">The input; the fixture's own when omitted.</param>
     /// <param name="fileName">The FS-09 §2 input file name; the file's own when omitted.</param>
+    /// <param name="engineFactory">
+    /// FS-11 §2.7's engine source; <see cref="RecalcEngineSources.None"/> when omitted.
+    /// </param>
     /// <param name="license">The FS-15 §5 outcome; <see cref="Unlicensed"/> when omitted.</param>
     /// <returns>The run. The caller disposes it.</returns>
     internal static ConversionRunResult Run(
@@ -193,6 +203,7 @@ internal static class ConversionRun
         bool emitIr = false,
         string? path = null,
         string? fileName = "",
-        LicenseOutcome? license = null) =>
-        new(options, emitIr, path, fileName, license);
+        LicenseOutcome? license = null,
+        Func<IRecalcEngine?>? engineFactory = null) =>
+        new(options, emitIr, path, fileName, license, engineFactory);
 }

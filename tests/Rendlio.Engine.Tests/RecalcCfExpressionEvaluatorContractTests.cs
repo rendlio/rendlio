@@ -1,7 +1,6 @@
 using Rendlio.Layout;
 using Rendlio.Model;
 using Rendlio.Ooxml;
-using Rendlio.Recalc;
 using Rendlio.Report;
 
 namespace Rendlio.Engine.Tests;
@@ -18,11 +17,19 @@ namespace Rendlio.Engine.Tests;
 /// the one legal order, and the argument checks, which the pipeline is written not to trip. This is
 /// a <c>public sealed</c> type on a shipped assembly, so both are a consumer's contract and neither
 /// had an assertion.</para>
-/// <para><b>What "the engine is unavailable" means here.</b> No <see cref="IRecalcEngine"/> ships in
-/// this build (FS-11 §2.7 (g) case 1), so <see cref="RecalcCfExpressionEvaluator.Create"/> with its
-/// default factory is the only state the engine can be composed in today, and every formula is
-/// refused at preflight. That is the state under test, and where a member's behaviour would differ
-/// with an engine behind it the test says so rather than pretending to cover the other side.</para>
+/// <para><b>What "the engine is unavailable" means here, and why it is stated rather than
+/// assumed.</b> Every test below but one composes the evaluator over
+/// <see cref="RecalcEngineSources.None"/> — FS-11 §2.7 (g) case 1 by construction — so every formula
+/// is refused at preflight whatever is on the box. That is deliberate:
+/// <see cref="RecalcCfExpressionEvaluator.Create"/> with no factory composes the shipped native
+/// adapter, whose probe finds a library or does not depending on whether a container build has run,
+/// and <see cref="RecalcEngineSources"/> sets out why a suite inside <c>rendlio.sln</c> may not let
+/// that decide a verdict. Where a member's behaviour would differ with an engine behind it the test
+/// says so rather than pretending to cover the other side.</para>
+/// <para><b>The one exception is the guard on the composition itself.</b>
+/// <see cref="The_default_composition_reaches_the_native_engine_rather_than_refusing_unprobed"/>
+/// uses no factory, because its whole subject is what the shipped default does — and it is written
+/// to hold in both worlds.</para>
 /// </remarks>
 public sealed class RecalcCfExpressionEvaluatorContractTests
 {
@@ -83,10 +90,65 @@ public sealed class RecalcCfExpressionEvaluatorContractTests
 
         prepared.ShouldBeNull();
         refusal.ShouldNotBeNull();
-        refusal.Reason.ShouldBe("engine unavailable: " + RecalcCfExpressionEvaluator.NoEngineDetail);
+        refusal.Reason.ShouldBe("engine unavailable: " + RecalcEngineSources.NoneDetail);
         refusal.BelongsToTheWholeRule.ShouldBeTrue(
             "FS-04 §5.11 states a cause that belongs to the rule as a whole alone, because naming a "
             + "construct would suggest the rule's other formulas were fine");
+    }
+
+    [Fact]
+    public void The_default_composition_reaches_the_native_engine_rather_than_refusing_unprobed()
+    {
+        // RE-1460, and the only test in this file that uses the shipped default. FS-11 §2.7's
+        // opening sentence makes the formatting scope run "with no flag, whenever the native engine
+        // is available", and what this build did instead was decide there was none WITHOUT LOOKING:
+        // `Create` took the null-factory branch and reported the engine unavailable before anything
+        // probed `runtimes/<rid>/native/`. So a shim built and staged beside the binary changed
+        // nothing, on either shipped pipeline.
+        //
+        // The claim is asserted in a form that holds in BOTH worlds, because which one this host is
+        // in depends on whether a container build has run and must never decide a verdict inside
+        // rendlio.sln (see RecalcEngineSources). Either the probe found a library and the engine
+        // names itself — FS-11 §2.7 (h) rule 2's non-null identity — or it did not and the refusal
+        // carries the adapter's own cause, which names the library, the export or the assembly that
+        // could not answer. Refusing with neither is the defect, and is what this test fails on.
+        using ResourceGovernor governor = Governor();
+        using var evaluator = RecalcCfExpressionEvaluator.Create(Workbook(), ReferenceDate, governor);
+
+        evaluator.Prepare(evaluator.Rule(0, Anchor), Expression, out CfExpressionRefusal? refusal);
+
+        ExpressionEvaluatorReport report = evaluator.ExpressionEvaluator.ShouldNotBeNull(
+            "FS-11 §2.7 (h) rule 1: the object is present whenever the engine was asked for "
+            + "something, and an ask that failed at load is still an ask.");
+
+        string cause = refusal?.Reason ?? string.Empty;
+
+        cause.ShouldNotBe(
+            "engine unavailable: " + RecalcCfExpressionEvaluator.NoEngineDetail,
+            "that constant is the composition's last resort for an adapter that answered 'no "
+            + "engine' with no reason. Reading it back here means the adapter was never asked — "
+            + "which is the state RE-1460 fixed.");
+
+        cause.ShouldNotBe(
+            "engine unavailable: " + RecalcEngineSources.NoneDetail,
+            "the shipped default is not a factory that answers nothing; it is one that looks.");
+
+        // And whatever it says, it says it without naming this machine. The cause reaches the
+        // compat report as FS-04 §5.11's {reason}, and FS-00 §3 R4 makes a report a function of the
+        // input bytes and the options alone — an application base in it would make one file's report
+        // differ between two boxes, and would put a host path in a user-facing artefact that
+        // FS-10 §7.1 keeps every other path out of. ShimLibrary names the probed locations relative
+        // to that base for this reason.
+        cause.ShouldNotContain(AppContext.BaseDirectory, Case.Sensitive);
+
+        (report.Name is not null || cause.Contains("recalc", StringComparison.OrdinalIgnoreCase))
+            .ShouldBeTrue(
+                "the shipped composition either produced an engine and named it, or looked for one "
+                + "and said what it could not use — every cause the adapter builds names the "
+                + "library, the ABI export or the assembly. A refusal naming none of them is a "
+                + "composition that never probed. (A third reading of a red here: a shim IS beside "
+                + "this test host and is broken — a truncated artefact, the wrong architecture, a "
+                + "wrong ABI revision. The message above carries which.)");
     }
 
     [Fact]
@@ -228,9 +290,18 @@ public sealed class RecalcCfExpressionEvaluatorContractTests
     /// <summary>FS-04 §5.7's R for these tests — a stated date, which is §5.7's first branch.</summary>
     private static DateOnly ReferenceDate { get; } = new(2026, 9, 11);
 
-    /// <summary>The adapter as the pipeline composes it: no engine factory, which is (g) case 1.</summary>
+    /// <summary>
+    /// The adapter over a stated FS-11 §2.7 (g) case 1: a factory that produces no engine, so the
+    /// tests below read the same on a box carrying the shim and on one that does not.
+    /// </summary>
+    /// <param name="governor">The run's governor.</param>
+    /// <returns>The evaluator. The caller disposes it.</returns>
     private static RecalcCfExpressionEvaluator Create(ResourceGovernor governor) =>
-        RecalcCfExpressionEvaluator.Create(Workbook(), ReferenceDate, governor);
+        RecalcCfExpressionEvaluator.Create(
+            Workbook(),
+            ReferenceDate,
+            governor,
+            RecalcEngineSources.None);
 
     /// <summary>A governor over the default FS-12 §5 limits. The caller disposes it.</summary>
     private static ResourceGovernor Governor() => new(ResourceLimits.Defaults, CancellationToken.None);

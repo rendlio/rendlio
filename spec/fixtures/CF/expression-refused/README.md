@@ -166,11 +166,15 @@ it.** `scopes.formatting` used to be empty, so *every* function-naming rule was 
 row 13 — `$A1>1`, which names no function at all — was refused by the empty profile too. The scope
 now carries sixty-four certified functions, so a rule here is refused only where its function is
 genuinely outside it, and **row 13 is no longer refused by the profile at all**: what refuses it is
-FS-11 §2.7 (g) case 1, no `engineFactory` being wired into `RecalcCfExpressionEvaluator.Create` on
-any path in this build, so the engine is reported unavailable without a library ever being asked
-for. Nothing in the expected report above moves — the count is unchanged and every rule still
-refuses — but the *cause* for row 13 is now the absent engine rather than the empty promise, and
-phase 3f is where it clears.
+FS-11 §2.7 (g) case 1. **RE-1460 has since wired the engine factory, and that changed which (g)
+case 1 it is without changing this file's expectation.** `RecalcCfExpressionEvaluator.Create` now
+composes FS-11 §4's native adapter whenever its caller supplies no factory, so both shipped
+pipelines probe FS-11 §5.3's `runtimes/<rid>/native/` — but `artifacts/native/` is git-ignored, so
+a checkout that has not run the container build still has no library and the probe still answers
+with none. The runs these guards are taken from reach even less of it: they pass no
+`ICfExpressionEvaluator` to `CfRun.Of`. Nothing in the expected report above moves — the count is
+unchanged and every rule still refuses — but the *cause* for row 13 is the absent library rather
+than the empty promise, and phase 3f is where it clears.
 
 **At phase 3f — the programme acceptance.** The join of the adapter and the certified profile, and
 where row 13 finally renders. `$A1>1` is written against the range's top-left and re-anchored down

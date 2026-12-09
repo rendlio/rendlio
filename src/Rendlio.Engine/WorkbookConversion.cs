@@ -13,6 +13,7 @@ using Rendlio.Render.Png;
 using Rendlio.Report;
 using Rendlio.Text;
 using SkiaSharp;
+using IRecalcEngine = Rendlio.Recalc.IRecalcEngine;
 
 namespace Rendlio.Engine;
 
@@ -136,13 +137,45 @@ public static class WorkbookConversion
     /// <exception cref="ArgumentNullException">Another argument is <see langword="null"/>.</exception>
     /// <remarks>
     /// The path is a parameter of the pipeline rather than of <see cref="ConversionRequest"/>, for
-    /// the reason <see cref="WorkbookInspection.ForFile"/> gives: FS-10 §7.1 keeps stream endpoints
+    /// the reason <see cref="WorkbookInspection.ForFile(string)"/> gives: FS-10 §7.1 keeps stream endpoints
     /// out of the options echo, and the request carries no paths at all.
     /// </remarks>
     public static ConversionPipeline ForFile(
         string path,
         ConversionDestination destination,
-        LicenseOutcome license)
+        LicenseOutcome license) =>
+        ForFile(path, destination, license, engineFactory: null);
+
+    /// <summary>
+    /// <see cref="ForFile(string, ConversionDestination, LicenseOutcome)"/> with FS-11 §2.7's engine
+    /// source named, so a suite inside <c>rendlio.sln</c> can state which of §2.7 (g)'s worlds it is
+    /// asserting about.
+    /// </summary>
+    /// <param name="path">The container's path.</param>
+    /// <param name="destination">Where the document and any <c>--emit-ir</c> diagnostic belong.</param>
+    /// <param name="engineFactory">
+    /// FS-11 §4's engine. <see langword="null"/> is the shipped composition — the native adapter,
+    /// probed for under §5.3's layout — and is what the public overload passes.
+    /// </param>
+    /// <param name="license">What FS-15 §5 concluded for this run.</param>
+    /// <returns>A pipeline for <see cref="ConversionEngine.Convert"/>.</returns>
+    /// <remarks>
+    /// <b>Why this seam exists, and it is not "so a test can inject a fake".</b>
+    /// <c>src/Rendlio.Recalc/Rendlio.Recalc.csproj</c> copies <c>artifacts/native/</c> into the
+    /// output of every project that references it, test assemblies included, and that directory is
+    /// git-ignored: it is absent on a fresh checkout and present in CI, which downloads the
+    /// <c>native-shim</c> job's libraries before it builds. A test that let the default composition
+    /// decide would therefore assert a different thing on each, and
+    /// <c>dotnet test rendlio.sln</c> would return a verdict that depends on whether a container
+    /// build had run — which is the very coupling that keeps <c>native/native.sln</c> outside this
+    /// solution (CONTRIBUTING.md, "Build &amp; test"). So a suite that asserts (g) case 1 says so here,
+    /// and a suite that asserts the shipped probe asserts something true in both worlds.
+    /// </remarks>
+    internal static ConversionPipeline ForFile(
+        string path,
+        ConversionDestination destination,
+        LicenseOutcome license,
+        Func<IRecalcEngine?>? engineFactory)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
 
@@ -153,7 +186,8 @@ public static class WorkbookConversion
             governor => GuardedPackage.Open(path, governor),
             () => File.OpenRead(path),
             destination,
-            license);
+            license,
+            engineFactory);
     }
 
     /// <summary>
@@ -188,14 +222,38 @@ public static class WorkbookConversion
         Func<ResourceGovernor, GuardedPackage> open,
         Func<Stream> openInput,
         ConversionDestination destination,
-        LicenseOutcome license)
+        LicenseOutcome license) =>
+        For(open, openInput, destination, license, engineFactory: null);
+
+    /// <summary>
+    /// <see cref="For(Func{ResourceGovernor, GuardedPackage}, Func{Stream}, ConversionDestination, LicenseOutcome)"/>
+    /// with FS-11 §2.7's engine source named — see
+    /// <see cref="ForFile(string, ConversionDestination, LicenseOutcome, Func{IRecalcEngine})"/> for
+    /// why a suite has to be able to name it.
+    /// </summary>
+    /// <param name="open">Opens the container under the run's governor.</param>
+    /// <param name="openInput">Opens the input's raw bytes from the beginning.</param>
+    /// <param name="destination">Where the document and any <c>--emit-ir</c> diagnostic belong.</param>
+    /// <param name="engineFactory">
+    /// FS-11 §4's engine. <see langword="null"/> is the shipped composition.
+    /// </param>
+    /// <param name="license">What FS-15 §5 concluded for this run.</param>
+    /// <returns>A pipeline for <see cref="ConversionEngine.Convert"/>.</returns>
+    /// <exception cref="ArgumentNullException">Any argument but the last is <see langword="null"/>.</exception>
+    internal static ConversionPipeline For(
+        Func<ResourceGovernor, GuardedPackage> open,
+        Func<Stream> openInput,
+        ConversionDestination destination,
+        LicenseOutcome license,
+        Func<IRecalcEngine?>? engineFactory)
     {
         ArgumentNullException.ThrowIfNull(open);
         ArgumentNullException.ThrowIfNull(openInput);
         ArgumentNullException.ThrowIfNull(destination);
         ArgumentNullException.ThrowIfNull(license);
 
-        return (context, outputs) => Convert(context, outputs, open, openInput, destination, license);
+        return (context, outputs) =>
+            Convert(context, outputs, open, openInput, destination, license, engineFactory);
     }
 
     private static ReportEnvelope Convert(
@@ -204,7 +262,8 @@ public static class WorkbookConversion
         Func<ResourceGovernor, GuardedPackage> open,
         Func<Stream> openInput,
         ConversionDestination destination,
-        LicenseOutcome license)
+        LicenseOutcome license,
+        Func<IRecalcEngine?>? engineFactory)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(outputs);
@@ -351,6 +410,13 @@ public static class WorkbookConversion
         // are all evaluated through it, per rule and then per cell, against the cached values the
         // file already carries; no cell value is recalculated and `formulas.recalcMode` stays `off`.
         //
+        // The engine source is the default one — RecalcCfExpressionEvaluator composes FS-11 §4's
+        // native adapter and probes §5.3's runtimes/<rid>/native/ for a library. §2.7's opening
+        // sentence is what makes that unconditional here: the scope "runs in the default mode, with
+        // no flag, whenever the native engine is available", so this pipeline states no option and
+        // reads none. A build with no library reports §2.7 (g) case 1 per rule and finishes, which
+        // is the property that makes the library optional rather than required (§5.3).
+        //
         // The reference date is CfReferenceDate.Resolve's, the same value the layout stage is given
         // below: FS-11 §2.7 (d) binds TODAY() and NOW() to it, and reading §5.7's precedence a second
         // way here is how the engine's answer and W2503's printed date would come to differ.
@@ -359,7 +425,11 @@ public static class WorkbookConversion
             options.Deterministic,
             DateOnly.FromDateTime(instant.UtcDateTime));
 
-        using var expressions = RecalcCfExpressionEvaluator.Create(workbook, cfReferenceDate, governor);
+        using var expressions = RecalcCfExpressionEvaluator.Create(
+            workbook,
+            cfReferenceDate,
+            governor,
+            engineFactory);
 
         // FS-05 §1's seam, with FS-06's own resolver and shaper rather than a second pair: a chart's
         // IrTextOp.FontId has to index the same DocumentIr.Fonts table the sheet's cells do, and
@@ -403,9 +473,10 @@ public static class WorkbookConversion
             // FS-05 §12's sentence is what the report then carries for it — see the ledger below.
             ChartPainter: chartPainter,
 
-            // FS-04 §5.11's seam, composed above. Never null from this host: an evaluator with no
-            // engine behind it is FS-11 §2.7 (g) case 1 and refuses per rule with the cause named,
-            // which is what a conversion on a build with no formula engine has to report.
+            // FS-04 §5.11's seam, composed above. Never null from this host: an evaluator whose
+            // probe found no library is FS-11 §2.7 (g) case 1 and refuses per rule with the cause
+            // named, which is what a conversion on a build carrying no shim has to report — and is
+            // a different thing from a host that composed no evaluator at all.
             expressions);
 
         var renderOptions = new RenderOptions(

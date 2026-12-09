@@ -159,10 +159,19 @@ internal static class ShimLibrary
     /// <returns><see langword="true"/> when a library file exists at one of the probed paths.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="baseDirectory"/> is null.</exception>
     /// <remarks>
-    /// Probing is separated from loading so that FS-11 §2.7 (g) case 1's <em>detail</em> can name
-    /// the paths that were tried. A bare <see cref="DllNotFoundException"/> message names the
-    /// library and no directory, which tells a reader nothing about whether the build step was
-    /// skipped or the layout is wrong.
+    /// <para>Probing is separated from loading so that FS-11 §2.7 (g) case 1's <em>detail</em> can
+    /// name the locations that were tried. A bare <see cref="DllNotFoundException"/> message names
+    /// the library and no directory, which tells a reader nothing about whether the build step was
+    /// skipped or the layout is wrong.</para>
+    /// <para><b>The locations are named relative to the application base, and the base itself is
+    /// not printed.</b> <c>Rendlio.Engine</c>'s composition (RE-1460) carries
+    /// this string into the compat report as FS-04 §5.11's <c>{reason}</c>, and a report is FS-00
+    /// §3 R4's output: identical input bytes and identical options must produce identical report
+    /// bytes, which an absolute path makes false on the next machine. The same reasoning is already
+    /// in FS-10 §7.1's keeping stream endpoints out of the options echo — the request carries no
+    /// paths at all — so a host path arriving here through the engine would be the one that got in.
+    /// What is left says everything a reader can act on: the RID directory the layout wants, the
+    /// flattened fallback, and the command that produces the file.</para>
     /// </remarks>
     internal static bool TryResolvePath(string baseDirectory, out string path, out string detail)
     {
@@ -174,7 +183,10 @@ internal static class ShimLibrary
         foreach (string rid in RuntimeIdentifiers())
         {
             string candidate = Path.Combine(baseDirectory, RuntimesDirectory, rid, NativeDirectory, file);
-            tried.Add(candidate);
+
+            // Written with '/' rather than the host's separator, so the message does not gain a
+            // second axis of variation beyond the RID it already names.
+            tried.Add(RuntimesDirectory + "/" + rid + "/" + NativeDirectory + "/" + file);
             if (File.Exists(candidate))
             {
                 path = candidate;
@@ -188,7 +200,7 @@ internal static class ShimLibrary
         // path — but a host that stages the library beside the assembly by hand is exactly the
         // deployment FS-11 §5.3 does not forbid, and refusing to look costs nothing to support.
         string beside = Path.Combine(baseDirectory, file);
-        tried.Add(beside);
+        tried.Add(file);
         if (File.Exists(beside))
         {
             path = beside;
@@ -198,7 +210,8 @@ internal static class ShimLibrary
 
         path = string.Empty;
         detail = "the native formula-engine shim (" + file + ") is not beside this build. "
-            + "Looked in: " + string.Join("; ", tried) + ". Build it with `" + BuildCommand + "`.";
+            + "Looked under the application base for: " + string.Join("; ", tried)
+            + ". Build it with `" + BuildCommand + "`.";
         return false;
     }
 

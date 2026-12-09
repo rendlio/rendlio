@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
 using Rendlio.Model;
@@ -124,7 +125,7 @@ public sealed class NativeRecalcEngine : IRecalcEngine
     /// </remarks>
     public static bool TryCreate(
         EvalOptions options,
-        out NativeRecalcEngine? engine,
+        [NotNullWhen(true)] out NativeRecalcEngine? engine,
         out string? unavailableDetail) =>
         TryCreate(options, AppContext.BaseDirectory, out engine, out unavailableDetail);
 
@@ -151,7 +152,7 @@ public sealed class NativeRecalcEngine : IRecalcEngine
     internal static bool TryCreate(
         EvalOptions options,
         string probeRoot,
-        out NativeRecalcEngine? engine,
+        [NotNullWhen(true)] out NativeRecalcEngine? engine,
         out string? unavailableDetail)
     {
         ArgumentNullException.ThrowIfNull(options);

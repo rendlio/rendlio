@@ -4,8 +4,8 @@ namespace Rendlio.Engine.Tests;
 
 /// <summary>
 /// FS-04 §5.11's engine seam through the whole conversion — the claim no unit test can make:
-/// a workbook stating CF expressions converts, on a build with no formula engine, with an honest
-/// per-rule refusal that names why.
+/// a workbook stating CF expressions converts, on a run that composes no formula engine, with an
+/// honest per-rule refusal that names why.
 /// </summary>
 /// <remarks>
 /// <para><b>Why the whole command and not the evaluator directly.</b> <c>Rendlio.Layout.Tests</c>
@@ -14,10 +14,18 @@ namespace Rendlio.Engine.Tests;
 /// message a seam that is filled and unavailable does, and the two are indistinguishable from below.
 /// These run the same bytes a user would hand the CLI.</para>
 /// <para><b>The refusal is the expected state, not a failure.</b> FS-11 §2.7 (g) case 1 is "no
-/// engine instance was ever produced", the adapter that produces one is a different phase of
-/// RE-1153, and §2.7's whole disposition for that state is that the rule is refused, the cause is
-/// reported and the conversion finishes. So a page is written, an exit code is given, and the reason
-/// is on the report.</para>
+/// engine instance was ever produced", and §2.7's whole disposition for that state is that the rule
+/// is refused, the cause is reported and the conversion finishes. So a page is written, an exit code
+/// is given, and the reason is on the report.</para>
+/// <para><b>The engine source is stated, not inherited.</b> Every run below goes through
+/// <see cref="ConversionRun"/>, which passes <see cref="RecalcEngineSources.None"/>; the shipped
+/// composition probes for a library whose presence depends on whether a container build has run, and
+/// <see cref="RecalcEngineSources"/> sets out why this assembly may never let that decide a verdict.
+/// What is asserted here is therefore the <em>disposition</em> of (g) case 1 — per-rule refusal,
+/// named cause, completed conversion, the counts of (h) rule 3 — and not which of its causes a box
+/// happens to have. That the shipped pipeline reaches a probe at all is
+/// <c>RecalcCfExpressionEvaluatorContractTests</c>' claim, and it is asserted there in a form that
+/// holds whether or not the shim is beside the test host.</para>
 /// </remarks>
 public sealed class CfExpressionConversionTests
 {
@@ -60,12 +68,20 @@ public sealed class CfExpressionConversionTests
 
         warning.Severity.ShouldBe(WarningSeverity.Warn);
         warning.Message.ShouldStartWith("CF expression not evaluated (engine unavailable: ");
-        warning.Message.ShouldContain(RecalcCfExpressionEvaluator.NoEngineDetail, Case.Sensitive);
+        warning.Message.ShouldContain(RecalcEngineSources.NoneDetail, Case.Sensitive);
         warning.Message.ShouldEndWith("); rule not applied");
 
         // And the cause is the HOST's, not the seam's own "nobody composed one" — the two details
         // are different strings on purpose, and this is what tells them apart from above.
         warning.Message.ShouldNotContain(CfUnavailableExpressionEvaluatorDetail(), Case.Sensitive);
+
+        // Nor the composition's own last resort. RecalcCfExpressionEvaluator.NoEngineDetail is what
+        // it reports when the native adapter answers "no engine" and gives no reason, which is a
+        // defect in that adapter rather than a state of this run; seeing it here would mean the
+        // factory this test states was never consulted.
+        warning.Message.ShouldNotContain(
+            RecalcCfExpressionEvaluator.NoEngineDetail,
+            Case.Sensitive);
     }
 
     [Fact]
