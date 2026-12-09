@@ -66,16 +66,22 @@ itself needs.
 over the registered store's 35 confidential templates. `export-benchmarks` names the dated file
 after the day it runs and excludes that stem from its own `previous` lookup, so a second run on one
 day supersedes the first rather than chaining to it — which is why `run.previous` is `null` here and
-why there is one file and not two. The second population contains the first.
+why there is one file and not two. The two populations are disjoint: no file is in both.
 
-**Its population is 385 files under one profile: 349 public and 36 in the registered store.**
-`profiles.ofl-only.perFile` holds **349** rows and they are all `PUB-`, because FS-13 §1.6 admits a
-confidential file into aggregate counts and into nothing else. The counts name none of them and the
-isolation guard reads the whole rendered document before a byte reaches this directory, so that is a
-property of the file rather than a convention its author kept.
+**Its population is 349 files under one profile, all public tier, all scored by one engine build.**
+`profiles.ofl-only.perFile` holds the same **349** rows and they are all `PUB-`, because FS-13 §1.6
+admits a confidential file into aggregate counts and into nothing else. The counts name none of them
+and the isolation guard reads the whole rendered document before a byte reaches this directory, so
+that is a property of the file rather than a convention its author kept.
 
-**The numbers, so they are legible without opening the JSON:** bands A/B/C/D **57/96/18/214**,
-acceptable **39.7 %**, G1 **110 of 217 = 50.7 %**, honest flagging **130 of 168 = 77.4 %**. It is a
+**The registered store's own scores are not in this document, and that is deliberate.** They were
+taken under two earlier engine builds, and an aggregate reports one `engine{version}`; counting them
+here would attribute one build's bands to another, which is the arm FS-13 `OPEN-32` names as wrong.
+The population is one run. `docs/internal/fidelity/first-score/README.md` §9 has the whole of it,
+including the guard that should have refused the first attempt and is filed separately.
+
+**The numbers, so they are legible without opening the JSON:** bands A/B/C/D **57/96/16/180**,
+acceptable **43.8 %**, G1 **110 of 217 = 50.7 %**, honest flagging **94 of 132 = 71.2 %**. It is a
 low number and it was expected to be. 98.7 % of the 8,294 CRITICAL findings over the public tier are
 three text-layer codes — `C-TEXT-NUM`, `C-TEXT-MISSING`, `C-TEXT-EXTRA`.
 

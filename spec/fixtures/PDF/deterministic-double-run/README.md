@@ -136,16 +136,25 @@ the slot meanwhile would mean adding an orphan object to satisfy an assertion.
 
 **The corpus-sample half of §8's acceptance is not met here either.** §8 asks for the corpus sample
 to be emitted on linux-x64 and win-x64 and cross-compared; the corpus is not in this repository
-(`.github/workflows/corpus-nightly.yml`'s header says why) and the sample is FS-13's to define. The
-cross-compare therefore runs, really, over this front's own fixtures, and
-`Fs07DoubleRunGateTests.The_corpus_sample_half_of_the_row_is_not_claimed` asserts the absence so the
-distinction cannot be lost the next time someone reads a passing suite. What it asserts absent is a
-*committed declaration* of the sample — a key naming one (sample or subset, at any depth) in
-`spec/harness-config.yaml`, FS-13 §1.2's file of pins, or a committed entry beside it under `spec/`
-— and not the `corpus/` mirror, which is git-ignored and is a local checkout anyone running
-`tests/Rendlio.Harness` is told to make. `The_harness_config_names_no_corpus_sample`, carried into
-this class from RE-906's tripwires, pins that file's top-level keys as a set as well, so a subset
-under any name reds it. The definition itself is FS-13 OPEN-20's to give.
+(`.github/workflows/corpus-nightly.yml`'s header says why), so the cross-compare runs, really, over
+this front's own fixtures, and
+`Fs07DoubleRunGateTests.The_corpus_sample_half_of_the_row_is_not_claimed` asserts the gap so the
+distinction cannot be lost the next time someone reads a passing suite.
+
+**What that test asserts moved on 2026-12-04, and it is worth reading as two halves.** FS-13
+`OPEN-20` is ruled (RE-1155): the sample is the `smoke: true` set of FS-13 §4.1, committed as the
+explicit id list `spec/corpus-sample.json`. So the half that used to be asserted — that *nothing* in
+the tree declares a sample — is now false on purpose, and the test pins the declaration instead:
+exactly one committed sample file, and no sample-shaped key (sample or subset, at any depth) in
+`spec/harness-config.yaml`, FS-13 §1.2's file of pins, because the ruling put the definition in one
+place and a second one would make "the corpus sample" ambiguous for the two FS-07 rows that consume
+it. `The_harness_config_names_no_corpus_sample`, carried into this class from RE-906's tripwires,
+pins that file's top-level keys as a set and is the other side of the same rule. The half that is
+still owed is the **emission**: no workflow reads `spec/corpus-sample.json`, so nothing renders the
+sample on two operating systems and compares the bytes, and the test reddens on the day one does —
+which is the change that replaces it (RE-906, RE-980). The `corpus/` mirror is still not what is
+read: it is git-ignored, and it is the local checkout anyone running `tests/Rendlio.Harness` is told
+to make.
 
 **`PdfProfile.PdfA2b` is refused by the M1 emitter until `F-PDF-a2b` lands.** `BeginDoc` asked for
 FS-07 §7's profile throws `NotSupportedException` naming that feature, before any object exists,
