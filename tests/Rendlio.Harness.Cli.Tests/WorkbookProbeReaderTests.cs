@@ -1171,7 +1171,15 @@ public sealed class WorkbookProbeReaderTests
         // argument survives a sixth authoring run rather than being assumed to. None carries a
         // drawing part, so the fourth cardinal does not move.
         //
-        // So the first two totals stand sixty-four above the 2026-11-22 measurement and the third
+        // The twentieth is RE-1244's four FS-05 §3.1 render fixtures under spec/fixtures/CHT/ —
+        // column-clustered-basic, bar-clustered-negative, axis-autoscale-matrix and
+        // no-cache-detect — which move the first two by four and leave the third alone for the
+        // same reason RE-1233's two did: ChartFixtures writes them stored, and none is a save.
+        // They move the fourth by four rather than by twelve: axis-autoscale-matrix holds eight
+        // drawing parts and no-cache-detect two, and that cardinal counts packages holding a
+        // drawing, not drawings.
+        //
+        // So the first two totals stand sixty-eight above the 2026-11-22 measurement and the third
         // stands thirty-two above it, at forty — of which thirty-one are new saves and one is a
         // copy.
         //
@@ -1182,8 +1190,8 @@ public sealed class WorkbookProbeReaderTests
         // quintupling rather than assuming it. That is why the three cardinals are asserted
         // separately rather than as one tuple: which of them moved says what kind of change
         // happened.
-        census.Workbooks.ShouldBe(255, RefreshTheProse);
-        census.Packages.ShouldBe(247, RefreshTheProse);
+        census.Workbooks.ShouldBe(259, RefreshTheProse);
+        census.Packages.ShouldBe(251, RefreshTheProse);
         census.ExcelSaves.Count.ShouldBe(40, RefreshTheProse);
 
         // `x15` is what every one of them requires, and it is outside the §2.3 set — so the Choice
@@ -1251,10 +1259,11 @@ public sealed class WorkbookProbeReaderTests
         // CHT/chartex; twenty-eight since RE-1368's LAY/hash-hinting-budget, which is the last
         // of RE-1163's six committed a second time under a LAY README for FS-03 §8.1 — the same
         // bytes, so the same answer, and the only increment this cardinal has taken that adds no
-        // evidence either way; and thirty-five since RE-1246's seven M6 family probes under
-        // CHT/, which carry between three and fourteen drawing parts each and again count once
-        // apiece. The
-        // first eighteen were generator-authored, so "no drawing part a producer
+        // evidence either way; thirty-five since RE-1246's seven M6 family probes under CHT/, which
+        // carry between three and fourteen drawing parts each and again count once apiece; and
+        // thirty-nine since RE-1244's four CHT/ render fixtures, which hold twelve drawing parts
+        // between them and none of those wrapped either, so the claim below is unchanged by that
+        // landing too. The first eighteen were generator-authored, so "no drawing part a producer
         // wrote carries the wrapper" was a statement about our own writers. RE-1163's six are
         // desktop-Excel saves, the tree's first drawing parts a real producer wrote, and not one
         // carries an mc:AlternateContent. RE-1240's is a desktop-Excel save too, and it DOES carry
@@ -1264,7 +1273,7 @@ public sealed class WorkbookProbeReaderTests
         // parts is wrapped — so the counter-example stays the single chartEx package, and what
         // separates it is measured rather than assumed: Excel wraps a chartEx graphic frame and
         // leaves an ordinary chart frame bare.
-        census.DrawingParts.ShouldBe(35, RefreshTheProse);
+        census.DrawingParts.ShouldBe(39, RefreshTheProse);
 
         // **The tree now holds two wrapped drawing parts, and they are not the same evidence.**
         //
