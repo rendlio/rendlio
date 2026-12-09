@@ -279,13 +279,15 @@ Four reasons, in decreasing order of weight.
    is. FS-01 applies the same test to itself elsewhere: a dropped overlapping merge is recorded
    `approximated` rather than `skipped` precisely because "§7's status policy reserves `skipped` for
    'no visual impact'".
-2. **FS-04's own convention, at sixteen call sites against one.** Every other way a CF rule fails to
+2. **FS-04's own convention, at eighteen call sites against one.** Every other way a CF rule fails to
    run is reported `unsupported`: an expression rule FS-11 §2.7's preflight refused, one stating no
    single condition, a computed `cellIs` operand the same preflight refused, an expression rule or a
-   computed operand with no usable `@sqref` range to anchor at, pivot CF, an
+   computed operand FS-11 §2.7 (g) case 2's engine fault refused *after* that preflight passed
+   (FS-04 §5.11's "refusal after collection" — two of the sites, one per construct), an expression
+   rule or a computed operand with no usable `@sqref` range to anchor at, pivot CF, an
    unresolvable `@dxfId` twin, an unknown icon set, a malformed cfvo, a `formula` cfvo refused or
    answered with something that is not a number, an absent `@text`, an absent `@rank`, an unpaired
-   operator count — fifteen in `CfRuleCollection` and one in `CfTwinMerge`. `CfCaps.Trip` is the
+   operator count — seventeen in `CfRuleCollection` and one in `CfTwinMerge`. `CfCaps.Trip` is the
    **only** `FeatureStatus.Skipped` in the whole of the CF front.
    And one stage earlier the FS-01 reader already reports a CF rule it drops as `unsupported`
    (`ConditionalFormattingReader.Dropped` → `F-PARSE-worksheet`, `RuleDroppedDetail`, "Formatting the

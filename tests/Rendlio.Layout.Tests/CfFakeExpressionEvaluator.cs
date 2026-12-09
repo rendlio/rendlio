@@ -58,6 +58,13 @@ public sealed record CfEvaluateAtRequest(CellRef Origin, string FormulaText, Cel
 /// </remarks>
 internal sealed class CfFakeExpressionEvaluator : ICfExpressionEvaluator
 {
+    /// <summary>
+    /// What <see cref="FaultingAt(string, CellRef, string)"/> states when a test does not: the
+    /// <c>{reason}</c> <c>Rendlio.Recalc.ExpressionRefusal</c> composes for an <c>EngineFault</c>
+    /// carrying no detail of its own, which is the head FS-04 §5.11 publishes for one.
+    /// </summary>
+    internal const string DefaultFaultReason = "engine fault";
+
     private readonly Dictionary<string, CfExpressionRefusal> _refusals = new(StringComparer.Ordinal);
     private readonly Dictionary<string, CellValue> _origins = new(StringComparer.Ordinal);
     private readonly Dictionary<(string Formula, CellRef Cell), CellValue> _values = [];
@@ -65,7 +72,7 @@ internal sealed class CfFakeExpressionEvaluator : ICfExpressionEvaluator
     private readonly List<CfPrepareRequest> _prepares = [];
     private readonly List<CfEvaluateRequest> _evaluations = [];
     private readonly List<CfEvaluateAtRequest> _singleAsks = [];
-    private readonly HashSet<(string Formula, CellRef Cell)> _faults = [];
+    private readonly Dictionary<(string Formula, CellRef Cell), string> _faults = [];
 
     private CfExpressionRefusal? _refuseEverything;
     private CellValue? _default;
@@ -161,10 +168,19 @@ internal sealed class CfFakeExpressionEvaluator : ICfExpressionEvaluator
     /// </summary>
     /// <param name="formulaText">The formula, verbatim.</param>
     /// <param name="cell">The cell the ask names.</param>
+    /// <param name="reason">
+    /// The cause the adapter would construct from the fault detail ((g) case 2), which FS-04 §5.11
+    /// spends on W2502's <c>{reason}</c>. Defaulted to the shape
+    /// <c>Rendlio.Recalc.ExpressionRefusal.Reason</c> composes for an <c>EngineFault</c>, so a test
+    /// that does not care still drives the wording the real adapter hands over.
+    /// </param>
     /// <returns>This fake.</returns>
-    internal CfFakeExpressionEvaluator FaultingAt(string formulaText, CellRef cell)
+    internal CfFakeExpressionEvaluator FaultingAt(
+        string formulaText,
+        CellRef cell,
+        string reason = DefaultFaultReason)
     {
-        _faults.Add((formulaText, cell));
+        _faults[(formulaText, cell)] = reason;
         return this;
     }
 
@@ -258,7 +274,10 @@ internal sealed class CfFakeExpressionEvaluator : ICfExpressionEvaluator
     /// are different contracts and a test that means "the pass asked for this list" must not be
     /// satisfiable by FS-03 §4.2(d)'s sweep asking for one of its cells.
     /// </remarks>
-    public CellValue? EvaluateAt(CfPreparedExpression expression, CellRef cell, out bool ruleRefused)
+    public CellValue? EvaluateAt(
+        CfPreparedExpression expression,
+        CellRef cell,
+        out CfExpressionRefusal? ruleRefusal)
     {
         ArgumentNullException.ThrowIfNull(expression);
 
@@ -271,13 +290,15 @@ internal sealed class CfFakeExpressionEvaluator : ICfExpressionEvaluator
 
         _singleAsks.Add(new CfEvaluateAtRequest(expression.Origin, expression.FormulaText, cell));
 
-        if (_faults.Contains((expression.FormulaText, cell)))
+        if (_faults.TryGetValue((expression.FormulaText, cell), out string? reason))
         {
-            ruleRefused = true;
+            // BelongsToTheWholeRule, as FS-11 §2.7 (g) case 2 makes a fault and as
+            // Rendlio.Recalc.ExpressionRefusal answers for an EngineFault.
+            ruleRefusal = new CfExpressionRefusal(reason, BelongsToTheWholeRule: true);
             return null;
         }
 
-        ruleRefused = false;
+        ruleRefusal = null;
         _answeredSingly++;
         return Answer(expression, cell);
     }
