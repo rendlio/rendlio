@@ -70,7 +70,7 @@ public static class ChartParts
     /// The <c>detail</c> §12's sentence carries under a verb that runs no LAYOUT stage.
     /// </summary>
     /// <remarks>
-    /// FS-05 <c>OPEN-26</c>'s second policy question. <c>diagnose</c> stops after MODEL (FS-09 §5),
+    /// FS-05 <c>OPEN-27</c>'s second policy question. <c>diagnose</c> stops after MODEL (FS-09 §5),
     /// so it never asks a painter anything and cannot know which charts a <c>convert</c> of the same
     /// workbook would draw. Reporting them as drawn would be a claim it has not earned, and
     /// reporting them as <em>not</em> drawn without saying why would be one too, so the sentence
@@ -79,7 +79,7 @@ public static class ChartParts
     public const string NotRenderedByThisVerbDetail =
         "This report comes from the diagnose verb, which stops after the model is built (FS-09 "
         + "§5) and runs no layout, so no chart in this workbook was drawn and none was offered to "
-        + "a renderer. Run convert with --report for what is actually drawn (FS-05 §12, OPEN-26).";
+        + "a renderer. Run convert with --report for what is actually drawn (FS-05 §12, OPEN-27).";
 
     /// <summary>
     /// The chart-type children FS-05's scope table puts in its last row — the M6 families and the

@@ -103,7 +103,7 @@ internal static class ChartDefaults
     /// Measured on the rig at build 16.0.20326 by stripping <c>c:majorTickMark</c> and reading back
     /// <c>xlTickMarkCross</c> (record §12), so this is the length every axis whose file omits the
     /// element draws — <c>cross</c> is that element's default, not <c>out</c>. §5 states the length
-    /// of the rule and not how it straddles the line; half each side is <c>OPEN-26</c>(d)'s reading.
+    /// of the rule and not how it straddles the line; half each side is <c>OPEN-27</c>(d)'s reading.
     /// </remarks>
     internal const double CrossTickLengthPt = 5.63;
 
@@ -123,7 +123,7 @@ internal static class ChartDefaults
     /// Measured: data that is all zeros gives 0 … 1 at unit 0.1 on all three families
     /// (<c>docs/internal/oracle-probes/FS-05-open-1-13.md</c> §8). It is also the unit the two
     /// documented fallbacks below step 1 fall back <em>to</em> — a span that is not a finite number
-    /// (<c>OPEN-26</c>(q)) and a degenerate one — so <see cref="ChartRenderer"/> quotes it in the
+    /// (<c>OPEN-27</c>(q)) and a degenerate one — so <see cref="ChartRenderer"/> quotes it in the
     /// report detail for the first of those, and the two numbers move together.
     /// </remarks>
     internal const double EmptyAxisUnit = 0.1;
@@ -167,7 +167,7 @@ internal static class ChartDefaults
     /// column has, which is the most cells a <c>c:numRef</c> range can address, so no cache a
     /// producer wrote can reach it — the same shape of justification
     /// <c>RENDLIO_MAX_STYLES</c> takes from "the format's own cap". A clamp is reported rather than
-    /// swallowed (FS-05 <c>OPEN-26</c>(n)), and Open 15's discovery task is where a real FS-12
+    /// swallowed (FS-05 <c>OPEN-27</c>(n)), and Open 15's discovery task is where a real FS-12
     /// registry row for chart cache points would land.
     /// </remarks>
     internal const int MaxCategorySlots = 1_048_576;
@@ -248,7 +248,7 @@ internal static class ChartDefaults
 
     /// <summary>§9: an entry line's pitch as a multiple of the font size.</summary>
     /// <remarks>
-    /// <b>§9 states an absolute and this is a ratio, which is a reading — <c>OPEN-26</c>(r).</b> The
+    /// <b>§9 states an absolute and this is a ratio, which is a reading — <c>OPEN-27</c>(r).</b> The
     /// row pitch was measured as <c>Legend.Height</c> for one row: <b>16.875 pt at 9 pt text</b>, and
     /// the qualifier is the section's own. 16.875 / 9 is exactly 1.875, so at
     /// <see cref="TextSizePt"/> — the size every chart this milestone draws uses, and the size the
@@ -258,8 +258,24 @@ internal static class ChartDefaults
     /// </remarks>
     internal const double LegendLineHeightFactor = 1.875;
 
-    /// <summary>§9: the vertical padding above and below a legend's entries, in points.</summary>
-    internal const double LegendPaddingPt = 2.0;
+    /// <summary>§9: the gap from the legend box to the chart-area edge it sits against, in points.</summary>
+    /// <remarks>
+    /// <para>
+    /// The last row of §9's table, and the one number in it that is a <em>placement</em> rather than
+    /// a metric: it says where inside §4 step 3's reserve the box sits, which step 3 does not. With
+    /// step 1's 6 pt inset (<see cref="InnerInsetPt"/>) it puts the box's outer edge <c>10 − 6</c> pt
+    /// inside the inner rect, and what is left of step 3's own pad falls between the plot and the
+    /// legend: half of <see cref="LegendWidthPadPt"/> at <c>r</c>/<c>l</c>, none of
+    /// <see cref="LegendHeightPadPt"/> at <c>t</c>/<c>b</c>. Neither section states that split —
+    /// <c>OPEN-27</c>(r) carries it.
+    /// </para>
+    /// <para>
+    /// Measured on the right-hand pages alone: 10.03 pt at <c>lr</c>, and 10.07 pt at <c>llong</c>
+    /// where the 0.30 cap binds and the distance does not move (record §9). §9 states it with no
+    /// position beside it, so it is applied at every position.
+    /// </para>
+    /// </remarks>
+    internal const double LegendEdgeGapPt = 10.0;
 
     /// <summary>§9: the gap between entries in a top/bottom legend's row, in points.</summary>
     /// <remarks>A stride of 21.984 pt over an entry of 19.116 pt, which §9 states as 2.87.</remarks>

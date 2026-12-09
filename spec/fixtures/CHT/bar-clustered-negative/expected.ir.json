@@ -1418,7 +1418,7 @@
           "op": "fillRect",
           "rect": {
             "x": 56.4,
-            "y": 365.0925,
+            "y": 363.0925,
             "w": 4.94,
             "h": 4.94
           },
@@ -1430,7 +1430,7 @@
           "sizePt": 9,
           "rgba": "#595959ff",
           "xPt": 63.49,
-          "yBaselinePt": 370.6387,
+          "yBaselinePt": 368.6387,
           "dir": "ltr",
           "unicode": "Plan",
           "glyphs": [
@@ -1464,7 +1464,7 @@
           "op": "fillRect",
           "rect": {
             "x": 82.1144,
-            "y": 365.0925,
+            "y": 363.0925,
             "w": 4.94,
             "h": 4.94
           },
@@ -1476,7 +1476,7 @@
           "sizePt": 9,
           "rgba": "#595959ff",
           "xPt": 89.2044,
-          "yBaselinePt": 370.6387,
+          "yBaselinePt": 368.6387,
           "dir": "ltr",
           "unicode": "Actual",
           "glyphs": [

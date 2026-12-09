@@ -120,7 +120,7 @@ public sealed class Fs05Section7MeasuredPaletteTests
 
     /// <summary>
     /// A workbook with no theme keeps the cycle's shape and loses its accents — FS-05
-    /// <c>OPEN-26</c>(a)'s documented fallback, and three greys rather than one.
+    /// <c>OPEN-27</c>(a)'s documented fallback, and three greys rather than one.
     /// </summary>
     [Fact]
     public void A_themeless_workbook_still_separates_the_three_variant_bands()

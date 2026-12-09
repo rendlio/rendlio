@@ -125,7 +125,7 @@ public sealed class ChartRenderFixtureTests
             .ShouldBe(ChartFixtureExpectations.ColumnValueAxisTitle.Select(static c => c.ToString()));
         // §10's "shared x" is the axis the clusters are centred ON, not their run origins: a
         // narrow glyph and a wide one centred on one line start at different x. That reading is
-        // FS-06 §9's construction, which §10 says this IS, and FS-05 OPEN-26 carries the question.
+        // FS-06 §9's construction, which §10 says this IS, and FS-05 OPEN-27 carries the question.
         List<double> centres =
         [
             .. stack.Select(static op => op.XPt + op.Glyphs.Sum(static glyph => glyph.AdvPt) / 2.0),

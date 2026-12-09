@@ -122,7 +122,14 @@ system colour.
 `c:legendPos val="r"`, so a single column on the right: one **4.94 pt** filled square per series in
 document order, a **2.15 pt** gap to the text, and a row pitch of **16.875 pt** — §9's measured
 `Legend.Height` for one row at the 9 pt text §7 gives it. The three samples share an x
-(**299.0639**) and step 16.875 pt apart: 256.055, 272.93, 289.805.
+(**303.0639**) and step 16.875 pt apart: 256.055, 272.93, 289.805.
+
+That x is §9's last row rather than step 3's arithmetic. The widest entry's text ends at
+**328.4**, which is **10 pt** inside the chart area's right edge of 338.4 — §9's
+"legend box → chart-area edge", measured on the rig at 10.03 pt. Step 3 states how wide the
+reserve is and not where in it the box sits, so half of its 8 pt pad falls outside the box
+(4 pt, on top of step 1's 6 pt inset) and half between the plot and the legend — a split
+neither section states, carried by `OPEN-27`(r).
 
 No entry wraps here. The widest of `2024`/`2025`/`2026` is 18.2461 pt at 9 pt, so the column is
 `4.94 + 2.15 + 18.2461 + 8 =` 33.3361 pt against a cap of `0.30 × 276 =` 82.8 — well under it, and
@@ -153,7 +160,7 @@ bytes to the generator.
 
 Unlike `CHT/detect-families` this package carries **`xl/theme/theme1.xml` and `xl/styles.xml`**: §7's
 colours come out of the theme's accent slots, and a render fixture with no theme would exercise
-FS-05 `OPEN-26`'s grey fallback instead of the cycle it is for. The theme's *shape* is
+FS-05 `OPEN-27`'s grey fallback instead of the cycle it is for. The theme's *shape* is
 `STY/theme-sysclr-no-lastclr`'s — a complete `a:clrScheme` + `a:fontScheme` (with `a:ea` and `a:cs`
 beside every `a:latin`) + `a:fmtScheme` whose four style lists each hold `CT_StyleMatrix`'s minimum
 of three entries — which `spec/fixtures/README.md` §3 measured to be what desktop Excel requires of a
