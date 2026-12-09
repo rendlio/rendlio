@@ -260,9 +260,49 @@ internal sealed class ChartText
             }
         }
 
-        // Not even one unit plus the mark fits. The mark alone is what §9's "ellipsis-truncated"
-        // leaves, and it is still the honest sentence: something was there and is not drawn.
+        // Not one break opportunity fits, which is what a single long word IS — it has exactly one
+        // unit, so the loop above never ran. Cutting at a break opportunity alone would leave the
+        // mark by itself and throw away every character of a name that had one; walking back by code
+        // point keeps the prefix that fits. FS-05 OPEN-26(i) carries the unit §9 does not state.
+        for (int end = LastCodePointBoundary(text, text.Length); end > 0; end = LastCodePointBoundary(text, end))
+        {
+            string candidate = text[..end] + ChartDefaults.LegendEllipsis;
+            if (Measure(candidate, key, sizePt) <= widthPt)
+            {
+                return (candidate, true);
+            }
+        }
+
+        // Not even one code point plus the mark fits, which is a cap narrower than one glyph. The
+        // mark alone is what §9's "ellipsis-truncated" leaves, and it is still the honest sentence:
+        // something was there and is not drawn.
         return (ChartDefaults.LegendEllipsis, true);
+    }
+
+    /// <summary>
+    /// The largest index below <paramref name="end"/> that does not split a UTF-16 surrogate pair.
+    /// </summary>
+    /// <param name="text">The string being cut.</param>
+    /// <param name="end">The exclusive end to step back from.</param>
+    /// <returns>The new exclusive end, or 0 when there is nothing left to keep.</returns>
+    /// <remarks>
+    /// Code points rather than grapheme clusters: a cut here can separate a combining mark from the
+    /// base it sits on, which is a visual artefact in a legend entry that had no break opportunity
+    /// in it at all — and is a great deal better than dropping the name. The cheaper unit is also
+    /// the one with no Unicode table behind it, so it cannot move between platforms, which is what
+    /// the byte-identical golden acceptance asks of everything in this front.
+    /// </remarks>
+    private static int LastCodePointBoundary(string text, int end)
+    {
+        if (end <= 0)
+        {
+            return 0;
+        }
+
+        int next = end - 1;
+        return next > 0 && char.IsLowSurrogate(text[next]) && char.IsHighSurrogate(text[next - 1])
+            ? next - 1
+            : next;
     }
 
     /// <summary>
