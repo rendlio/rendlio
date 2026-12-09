@@ -10,14 +10,17 @@ namespace Rendlio.Layout.Tests;
 /// <remarks>
 /// <para>
 /// <b>Why they need a test of their own.</b> Each is serialized into the compatibility report of
-/// every conversion whose workbook states its construct, so all three are customer-facing prose.
-/// Every assertion on them in this assembly is <c>entry.Detail.ShouldBe(</c>the constant the entry
-/// was emitted from<c>)</c>, which is true whatever the constant says and leaves the text itself
-/// pinned by nothing — the same gap, and the same remedy, as
-/// <see cref="RotationReportDetailTests"/>.
+/// every conversion whose workbook states its construct, so every one of them is user-facing
+/// prose. Every assertion on them in this assembly is <c>entry.Detail.ShouldBe(</c>the constant the
+/// entry was emitted from<c>)</c>, which is true whatever the constant says and leaves the text
+/// itself pinned by nothing — the same gap, and the same remedy, as
+/// <see cref="RotationReportDetailTests"/>. <b>A sentence added to the module and not to
+/// <see cref="Sentences"/> is outside every assertion here</b>, because both censuses below are
+/// hand-written lists and not walks of the tree; the enrolment is the obligation, and it is what
+/// FS-09 §3's shipped set is held to.
 /// </para>
 /// <para>
-/// <b>All three have already outlived two claims, and neither by a change of its own.</b> Each
+/// <b>The first three have already outlived two claims, and neither by a change of its own.</b> Each
 /// first said its construct needed a recalculated value at <b>M4</b> — true while FS-04 §5 and §4
 /// deferred the three constructs to a recalculation milestone, and false the moment FS-04 §5.11 put
 /// them at M1 through an external engine that recalculates no cell at all. Each then said no
@@ -60,20 +63,27 @@ public sealed partial class CfUnevaluatedDetailTests
     ];
 
     /// <summary>
-    /// Every shipped detail beside the registered feature whose entry carries it. §4's cfvo refusal
+    /// Every shipped detail beside the registered feature whose entry carries it. Each cfvo refusal
     /// has three rows because <c>CfRuleCollection.ReportRefused</c> records it under the refused
-    /// rule's own kind — a cfvo feature of its own is what §4 declines to register.
+    /// rule's own kind — a cfvo feature of its own is what §4 declines to register — and
+    /// <c>ExpressionFaultDetail</c> has two because one sentence covers both constructs whose fault
+    /// arrives after collection, with the id saying which carried the formula.
     /// </summary>
     public static TheoryData<string, string> DetailsByFeature => new()
     {
         { CfRuleCollection.ExpressionDetail, Features.F_CF_Expression },
         { CfCellIs.ExpressionOperandDetail, Features.F_CF_CellisExpr },
+        { CfRuleCollection.ExpressionFaultDetail, Features.F_CF_Expression },
+        { CfRuleCollection.ExpressionFaultDetail, Features.F_CF_CellisExpr },
         { CfCfvo.FormulaDetail, Features.F_CF_ColorScale },
         { CfCfvo.FormulaDetail, Features.F_CF_DataBar },
         { CfCfvo.FormulaDetail, Features.F_CF_IconSet },
         { CfCfvo.FormulaRefusedDetail, Features.F_CF_ColorScale },
         { CfCfvo.FormulaRefusedDetail, Features.F_CF_DataBar },
         { CfCfvo.FormulaRefusedDetail, Features.F_CF_IconSet },
+        { CfCfvo.FormulaFaultedDetail, Features.F_CF_ColorScale },
+        { CfCfvo.FormulaFaultedDetail, Features.F_CF_DataBar },
+        { CfCfvo.FormulaFaultedDetail, Features.F_CF_IconSet },
         { CfCfvo.FormulaNotNumericDetail, Features.F_CF_ColorScale },
         { CfCfvo.FormulaNotNumericDetail, Features.F_CF_DataBar },
         { CfCfvo.FormulaNotNumericDetail, Features.F_CF_IconSet },
@@ -84,8 +94,10 @@ public sealed partial class CfUnevaluatedDetailTests
     {
         CfRuleCollection.ExpressionDetail,
         CfCellIs.ExpressionOperandDetail,
+        CfRuleCollection.ExpressionFaultDetail,
         CfCfvo.FormulaDetail,
         CfCfvo.FormulaRefusedDetail,
+        CfCfvo.FormulaFaultedDetail,
         CfCfvo.FormulaNotNumericDetail,
     };
 
@@ -98,6 +110,24 @@ public sealed partial class CfUnevaluatedDetailTests
         CfRuleCollection.ExpressionDetail,
         CfCellIs.ExpressionOperandDetail,
         CfCfvo.FormulaRefusedDetail,
+    };
+
+    /// <summary>
+    /// The two sentences an engine <b>fault</b> carries — FS-11 §2.7 (g) case 2's, the second of
+    /// FS-04 §5.11's two moments, and the ones that exist because a refusal after the preflight
+    /// passed cannot be described by a sentence saying the preflight refused it.
+    /// </summary>
+    /// <remarks>
+    /// Two and not one because the moment differs by construct, not the disposition: §5.11's
+    /// condition and §5.1's operand fault <em>after</em> collection, under the id their own
+    /// construct earns, while §4's <c>formula</c> cfvo is resolved at collection and faults there,
+    /// under its rule's own kind. What they share is what this theory asserts — the cause is
+    /// W2502's, at the rule's own location, exactly as it is for a preflight refusal.
+    /// </remarks>
+    public static TheoryData<string> FaultSentences => new()
+    {
+        CfRuleCollection.ExpressionFaultDetail,
+        CfCfvo.FormulaFaultedDetail,
     };
 
     [Theory]
@@ -165,14 +195,40 @@ public sealed partial class CfUnevaluatedDetailTests
         detail.ShouldContain("location", Case.Sensitive);
     }
 
+    [Theory]
+    [MemberData(nameof(FaultSentences))]
+    public void A_fault_detail_says_where_the_cause_is_too_and_does_not_borrow_the_preflights_words(
+        string detail)
+    {
+        // Same hole, same rule, later moment: FS-11 §2.7 (g) case 2's cause is per rule — whatever
+        // detail the engine put on the fault — so it travels on W2502's {reason} for the reason the
+        // preflight's does, and these sentences point at it rather than quoting one rule's fault at
+        // every other refused rule on the sheet.
+        detail.ShouldContain(CauseClause, Case.Sensitive);
+        detail.ShouldContain("location", Case.Sensitive);
+
+        // And what makes them sentences of their own rather than a reuse of the preflight's: a rule
+        // whose preflight PASSED and whose evaluation faulted is described wrongly by any sentence
+        // saying the preflight refused it. That is the defect this pair was added to close, so the
+        // claim is asserted and not merely commented — a later edit that folded either back onto the
+        // preflight's wording would be the same false sentence returning under a different name.
+        detail.ShouldNotContain("preflight refused", Case.Sensitive);
+        detail.ShouldContain("faulted", Case.Sensitive);
+    }
+
     [Fact]
-    public void The_two_cfvo_sentences_that_are_not_a_preflights_name_their_own_cause()
+    public void The_two_cfvo_sentences_that_defer_to_no_warning_name_their_own_cause()
     {
         // The contrast that makes the theory above a claim rather than a shape. Open 44's refusal
         // and a non-numeric result are decided HERE — one before the engine is asked, one from a
         // value it returned — so each names its own cause outright and neither defers to W2502. A
         // sentence that started deferring would be this module telling a reader to look at a warning
         // that was never raised.
+        //
+        // "Not a preflight's" is what this pair used to be called and no longer identifies them:
+        // `FormulaFaultedDetail` is not a preflight's either and does defer, because its cause is
+        // the engine's and reaches the report the same way a preflight cause does. The line is
+        // whether the module decided the refusal itself, and these two are the ones that did.
         CfCfvo.FormulaDetail.ShouldContain("relative reference", Case.Sensitive);
         CfCfvo.FormulaDetail.ShouldNotContain("W2502", Case.Sensitive);
 

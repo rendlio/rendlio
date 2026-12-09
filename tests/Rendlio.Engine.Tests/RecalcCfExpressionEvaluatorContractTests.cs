@@ -208,7 +208,7 @@ public sealed class RecalcCfExpressionEvaluatorContractTests
         Should.Throw<ObjectDisposedException>(() => evaluator.Rule(0, Anchor));
         Should.Throw<ObjectDisposedException>(() => evaluator.Prepare(rule, Expression, out _));
         Should.Throw<ObjectDisposedException>(
-            () => evaluator.Evaluate(Foreign(), [Anchor], static _ => true, CancellationToken.None));
+            () => evaluator.Evaluate(Foreign(), [Anchor], static _ => true, CancellationToken.None, out _));
         Should.Throw<ObjectDisposedException>(() => evaluator.EvaluateAt(Foreign(), Anchor, out _));
 
         // The last two are handed an expression this evaluator did not prepare — which it would
@@ -235,7 +235,7 @@ public sealed class RecalcCfExpressionEvaluatorContractTests
             .ParamName.ShouldBe("rule");
 
         Should.Throw<ArgumentException>(
-            () => evaluator.Evaluate(Foreign(), [Anchor], static _ => true, CancellationToken.None))
+            () => evaluator.Evaluate(Foreign(), [Anchor], static _ => true, CancellationToken.None, out _))
             .ParamName.ShouldBe("expression");
 
         Should.Throw<ArgumentException>(() => evaluator.EvaluateAt(Foreign(), Anchor, out _))
@@ -258,13 +258,13 @@ public sealed class RecalcCfExpressionEvaluatorContractTests
         Should.Throw<ArgumentNullException>(() => evaluator.Prepare(rule, null!, out _))
             .ParamName.ShouldBe("formulaText");
         Should.Throw<ArgumentNullException>(
-            () => evaluator.Evaluate(null!, [Anchor], static _ => true, CancellationToken.None))
+            () => evaluator.Evaluate(null!, [Anchor], static _ => true, CancellationToken.None, out _))
             .ParamName.ShouldBe("expression");
         Should.Throw<ArgumentNullException>(
-            () => evaluator.Evaluate(Foreign(), null!, static _ => true, CancellationToken.None))
+            () => evaluator.Evaluate(Foreign(), null!, static _ => true, CancellationToken.None, out _))
             .ParamName.ShouldBe("cells");
         Should.Throw<ArgumentNullException>(
-            () => evaluator.Evaluate(Foreign(), [Anchor], null!, CancellationToken.None))
+            () => evaluator.Evaluate(Foreign(), [Anchor], null!, CancellationToken.None, out _))
             .ParamName.ShouldBe("spend");
         Should.Throw<ArgumentNullException>(() => evaluator.EvaluateAt(null!, Anchor, out _))
             .ParamName.ShouldBe("expression");

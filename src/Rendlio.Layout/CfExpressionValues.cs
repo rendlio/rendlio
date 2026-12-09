@@ -8,11 +8,17 @@ namespace Rendlio.Layout;
 /// about it that the formula text does not say.
 /// </summary>
 /// <remarks>
-/// <para><b>Two members and not three.</b> §4's <c>formula</c> cfvo is resolved once, at collection,
-/// through <see cref="CfExpressionValues.Once"/>, and a refusal there is reported by the collector
-/// that asked for it — so no cfvo ever reaches <see cref="CfExpressionValues.At"/> and none is
-/// spelled here. The two below are exactly the constructs FS-11 §2.7 (g) case 2's fault can reach
-/// after collection.</para>
+/// <para><b>Two members and not three, and the third construct is covered somewhere else rather than
+/// uncovered.</b> §4's <c>formula</c> cfvo faults too — through
+/// <see cref="CfExpressionValues.Once"/>, which reports it where it is asked, in
+/// <c>CfRuleCollection.ResolveFormulaCfvo</c>. It is not a member here because the two arms this
+/// enum feeds spell <c>F-CF-expression</c> and <c>F-CF-cellis-expr</c> as constants, and a cfvo's
+/// occurrence is filed against its <em>rule's own kind</em> — a colour scale, a data bar or an icon
+/// set — which is the id <c>CfRuleCollection.ReportRefused</c> already resolves and the one §4
+/// declines to give a cfvo feature of its own. A cfvo arm here would have to answer a question this
+/// type does not carry the rule to answer. The two below are the constructs whose fault arrives
+/// <em>after</em> collection — the moment FS-04 §5.11 names — and those are exactly the ones
+/// <see cref="CfExpressionValues.At"/> and <see cref="CfExpressionValues.Pass"/> see.</para>
 /// <para><b>An enum and not the feature id itself</b>, because RENDLIO003 (FS-00 §9) takes only a
 /// <c>Features.*</c> constant or a parameter already carrying <see cref="FeatureIdAttribute"/> at
 /// the call site — "a renamed registry entry must break its use sites at the next build, and only a
@@ -139,9 +145,27 @@ internal sealed class CfExpressionValues
     /// answered whole, fewer where §8's budget cut it, and zero where the engine faulted or the
     /// budget was already spent.
     /// </returns>
+    /// <remarks>
+    /// <b>A fault here ends the rule here, and is reported here.</b> The seam tells a fault from a
+    /// budget that ran out — both leave the return short, and FS-04 owes them different records —
+    /// so the pass takes §5.11's refusal at the moment it learns of one rather than leaving it to
+    /// the re-ask <see cref="At"/> makes at the walk's first cell. Same latch, same entry, one fewer
+    /// ask; and it reaches the one rule the re-ask cannot, whose every cell a higher-priority
+    /// <c>stopIfTrue</c> claims before the walk asks this rule about any of them.
+    /// </remarks>
     internal int Pass(IReadOnlyList<CellRef> cells, Func<int, bool> spend, CancellationToken cancellationToken)
     {
-        IReadOnlyList<CellValue> answered = _evaluator.Evaluate(_prepared, cells, spend, cancellationToken);
+        IReadOnlyList<CellValue> answered = _evaluator.Evaluate(
+            _prepared,
+            cells,
+            spend,
+            cancellationToken,
+            out CfExpressionRefusal? ruleRefusal);
+
+        if (ruleRefusal is not null && _rule.Fault())
+        {
+            ReportFault(ruleRefusal);
+        }
 
         if (answered.Count > 0)
         {
@@ -205,10 +229,12 @@ internal sealed class CfExpressionValues
     /// feature rows, the warning list, the exit code — would say the rule rendered. Once per rule,
     /// because the latch is <see cref="CfPreparedRule.Fault"/>'s and (g) case 2's unit is the
     /// rule.</para>
-    /// <para>It is also how a fault <em>inside the pass</em> reaches the walk at all, since the pass
-    /// cannot tell one from a spent budget through a short list: the first cell the walk asks about
-    /// re-asks the engine, faults, and the rule is skipped from there. One extra ask and one extra
-    /// unit, once per rule, in exchange for the two states not being conflated.</para>
+    /// <para><b>A fault <em>inside the pass</em> no longer arrives here</b>, because the seam now
+    /// distinguishes it: <see cref="ICfExpressionEvaluator.Evaluate"/> hands the refusal back beside
+    /// the short list and <see cref="Pass"/> latches and reports on it there. This member still
+    /// carries the same two lines, for the caller the pass never ran for — FS-03 §4.2(d)'s sweep,
+    /// which asks before the rendered set exists and so has no pass behind it — and that is the
+    /// caller the unit rule has to be carried out for rather than fall out of a truncated list.</para>
     /// </remarks>
     internal CellValue? At(CellRef cell)
     {
@@ -279,8 +305,19 @@ internal sealed class CfExpressionValues
     /// <param name="evaluator">The evaluator that prepared it.</param>
     /// <param name="prepared">The prepared expression.</param>
     /// <param name="origin">The address to resolve it at.</param>
+    /// <param name="ruleRefusal">
+    /// FS-11 §2.7 (g) case 2's engine fault, or <see langword="null"/> — handed straight out of the
+    /// seam for the caller to report, because the caller is the one that knows which rule and which
+    /// cfvo asked.
+    /// </param>
     /// <returns>The value, or <see langword="null"/> when the evaluator answered for no cell.</returns>
     /// <remarks>
+    /// <para><b>A fault and a silent non-answer are two outcomes and the caller owes them two
+    /// records.</b> Both return <see langword="null"/>, and FS-04 §4 reads a non-Number as W2505
+    /// ("formula result is not a number") — a sentence about the <em>file</em>, which is false of an
+    /// engine that answered nothing at all. That is why the refusal travels out rather than being
+    /// folded into the null: the one caller has no second cell to re-ask through, since §4 resolves
+    /// a threshold once and never again.</para>
     /// <para>Static, and it keeps nothing: §4 resolves a threshold once per rule and every later
     /// reader — §5.8's ramp, §5.9's geometry, §5.10's <c>idx</c> walk — reads the number
     /// <see cref="CfPreparedRule.SetThreshold"/> holds, so there is no per-cell map for this to
@@ -295,13 +332,15 @@ internal sealed class CfExpressionValues
     internal static CellValue? Once(
         ICfExpressionEvaluator evaluator,
         CfPreparedExpression prepared,
-        CellRef origin)
+        CellRef origin,
+        out CfExpressionRefusal? ruleRefusal)
     {
         IReadOnlyList<CellValue> answered = evaluator.Evaluate(
             prepared,
             [origin],
             Grant,
-            CancellationToken.None);
+            CancellationToken.None,
+            out ruleRefusal);
 
         return answered.Count > 0 ? answered[0] : null;
     }

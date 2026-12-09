@@ -391,6 +391,57 @@ public sealed class CfExpressionMatchingTests
     }
 
     [Fact]
+    public void A_fault_inside_the_pass_is_reported_there_rather_than_at_the_walks_re_ask()
+    {
+        // FS-11 §2.7 (b)'s pass is the first caller a fault reaches, and the seam now lets it say
+        // so: `Evaluate` hands the refusal back beside the short list, which is what tells a fault
+        // apart from §8's budget cutting the same list short. Before that the pass could not tell,
+        // and the record was written only when the walk re-asked at the rule's first cell — which
+        // left one shape unreported altogether, the rule whose every cell a higher-priority
+        // `stopIfTrue` claims before this rule is ever asked about one.
+        const string cause = "defined name 'today' could not be evaluated";
+
+        ReportBuilder report = new(CfWarnings.Messages);
+        CfFakeExpressionEvaluator fake = new CfFakeExpressionEvaluator()
+            .Defaulting(new CellValue.Boolean(true))
+            .FaultingAt(Condition, A1.Parse("A2"), cause);
+
+        CfEvaluator evaluator = Evaluated(fake, report);
+
+        evaluator.RunFormattingPass([A1.Parse("A1"), A1.Parse("A2"), A1.Parse("A3")]);
+
+        // Non-vacuity: the pass really did ask, over the rule's whole cell list, and the fault
+        // landed inside that one request rather than on a later single ask.
+        fake.Evaluations.ShouldHaveSingleItem().Cells.Count.ShouldBe(3);
+
+        // The walk then skips the rule from its FIRST candidate cell and re-asks nothing: the latch
+        // is already set, so the extra ask the old route spent per faulted rule is not spent.
+        foreach (string cell in new[] { "A1", "A2", "A3" })
+        {
+            evaluator.Evaluate(A1.Parse(cell)).Matched.ShouldBeEmpty();
+        }
+
+        fake.SingleAsks.ShouldBeEmpty();
+
+        CompatibilityReport built = report.Build(Envelope());
+
+        // One W2502 for the rule, carrying the fault's own cause and stating it alone — (g) case 2
+        // makes a fault a fact about the rule, which is §5.11's whole-rule shape.
+        built.Warnings
+            .Where(static warning =>
+                string.Equals(warning.Code, CfWarnings.ExpressionNeedsRecalc, StringComparison.Ordinal))
+            .Select(static warning => warning.Message)
+            .ShouldBe([$"CF expression not evaluated ({cause}); rule not applied"]);
+
+        built.Features
+            .Where(static entry =>
+                string.Equals(entry.Id, Features.F_CF_Expression, StringComparison.Ordinal)
+                && entry.Status == FeatureStatus.Unsupported)
+            .ShouldHaveSingleItem()
+            .Detail.ShouldBe(CfRuleCollection.ExpressionFaultDetail);
+    }
+
+    [Fact]
     public void A_faulted_computed_operand_is_filed_against_the_id_its_own_construct_earns()
     {
         // §5.1's computed operands are registered against `F-CF-cellis-expr` and not

@@ -59,6 +59,12 @@ public sealed class CfvoFormulaFixtureTests
     /// <summary>Block C's range — the twinned bar's, which its two W2501s are located on.</summary>
     private const string TwinnedBarRange = "C2:C10";
 
+    /// <summary>Block D's column — the colour scale's, whose second threshold is a formula.</summary>
+    private const string ScaleColumn = "D";
+
+    /// <summary>Block D's range, which is also FS-04 §5.11's origin's column and every entry's location.</summary>
+    private const string ScaleRange = $"{ScaleColumn}2:{ScaleColumn}10";
+
     /// <summary>The twinned bar's two thresholds, as <b>both</b> of its carriers spell them.</summary>
     private const string BarMinFormula = "$B$1";
 
@@ -493,6 +499,50 @@ public sealed class CfvoFormulaFixtureTests
     }
 
     [Fact]
+    public void An_engine_fault_while_a_threshold_resolves_is_W2502_and_not_the_non_numeric_arm()
+    {
+        // §4's third outcome for an asked threshold, and the one the section had not stated: FS-11
+        // §2.7 (g) case 2's fault. It answers for NO cell, which is indistinguishable at the return
+        // from a non-answer — so before the seam carried the refusal out, this fell into the arm
+        // above and the run printed W2505 "formula result is not a number" and an `unsupported`
+        // detail about the user's file, for an engine that had answered nothing at all. Both
+        // sentences were false, and this is the pair of assertions that keeps them from returning.
+        const string cause = "defined name 'Scale' could not be evaluated";
+
+        // Read off the file rather than typed here: the block's threshold is the fixture's, and a
+        // formula edited in the workbook without this test moving would otherwise fault nothing and
+        // assert the absence of a warning that was never going to be raised.
+        string threshold = Run().Rules[1].ColorScale.ShouldNotBeNull().Cfvos[1].Formula.ShouldNotBeNull();
+
+        CfRunResult run = Run(new CfFakeExpressionEvaluator()
+            .Defaulting(new CellValue.Number(4))
+            .FaultingAt(threshold, A1.Parse($"{ScaleColumn}{FirstRow}"), cause));
+
+        // W2502, at the rule's own location, carrying the fault's cause — and stated ALONE rather
+        // than after the cfvo's identification, because (g) case 2 makes a fault "a fact about the
+        // rule rather than about the cells it was asked about", which is §5.11's whole-rule shape.
+        Refusals(run)
+            .Select(static warning => $"{warning.Location?.Ref} {warning.Message}")
+            .ShouldBe([$"{ScaleRange} {WholeRuleRefusal(cause)}"]);
+
+        // And NOT W2505. The other two blocks resolve on the same run — the fake answers 4 for
+        // every threshold it is not faulting — so this is a sheet where the non-numeric arm is
+        // reachable and simply was not taken.
+        run.Warnings
+            .Select(static warning => warning.Code)
+            .ShouldNotContain(CfWarnings.MalformedCfvo);
+
+        run.Feature(Features.F_CF_ColorScale, FeatureStatus.Unsupported).Count.ShouldBe(1);
+        run.Feature(Features.F_CF_ColorScale, FeatureStatus.Unsupported)
+            .Detail.ShouldBe(CfCfvo.FormulaFaultedDetail);
+
+        // The occurrence is filed under the RULE's own kind, which is what §4 declines to give a
+        // cfvo a feature of its own for — and which the two-armed seam FS-04 §5.11's later moment
+        // posts through could not spell.
+        run.HasFeature(Features.F_CF_Expression, FeatureStatus.Unsupported).ShouldBeFalse();
+    }
+
+    [Fact]
     public void The_max_the_bars_upper_threshold_is_taken_over_is_the_column_the_formula_names()
     {
         // What makes 9.5 a reading of `MAX($A$2:$A$20)/2` rather than a number in a cell: the
@@ -606,8 +656,13 @@ public sealed class CfvoFormulaFixtureTests
 
     /// <summary>W2502's whole message for a cause that belongs to the rule as a whole (§5.11).</summary>
     /// <returns>The message.</returns>
-    private static string WholeRuleRefusal() =>
-        $"CF expression not evaluated ({CfUnavailableExpressionEvaluator.Reason}); rule not applied";
+    private static string WholeRuleRefusal() => WholeRuleRefusal(CfUnavailableExpressionEvaluator.Reason);
+
+    /// <summary>The same, for a stated cause — FS-11 §2.7 (g)'s two cases both state one.</summary>
+    /// <param name="cause">The whole of <c>{reason}</c>, naming no construct.</param>
+    /// <returns>The message.</returns>
+    private static string WholeRuleRefusal(string cause) =>
+        $"CF expression not evaluated ({cause}); rule not applied";
 
     /// <summary>W2501's whole message for one subject — the row's template, filled.</summary>
     private static string Open44Refusal(string subject) =>

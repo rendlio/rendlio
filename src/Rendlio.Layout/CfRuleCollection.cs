@@ -94,13 +94,19 @@ internal static class CfRuleCollection
     /// <para><b>Shared by both constructs that can fault after collection</b> — §5.11's condition
     /// and §5.1's computed operands — because it is a statement about the <em>rule</em>, which is
     /// what (g) case 2 makes a fault. The feature id the occurrence is filed under is what says
-    /// which construct carried the formula, and <see cref="CfExpressionValues"/> carries it.</para>
+    /// which construct carried the formula, and <see cref="CfExpressionValues"/> carries it. §4's
+    /// <c>formula</c> cfvo faults too and does not share this sentence: it is refused at collection
+    /// under its rule's own kind, with <see cref="CfCfvo.FormulaFaultedDetail"/>.</para>
+    /// <para><b>It closes on the clause every sentence of this set closes on</b> — "the rule is not
+    /// applied" — which <c>CfUnevaluatedDetailTests</c> pins across all of them. A consumer reading
+    /// the report reads the consequence in the same words whatever refused the rule, and the several
+    /// causes differ only in the half of the sentence that names them.</para>
     /// </remarks>
     internal const string ExpressionFaultDetail =
-        "the rule was not applied: the external engine faulted while it was being evaluated (FS-04 "
+        "the external engine faulted while the rule was being evaluated (FS-04 "
         + "§5.11, refusal after collection), which FS-11 §2.7 (g) case 2 makes a fact about the rule "
         + "— none of its cells are painted, the ones an earlier ask had already answered for "
-        + "included — and W2502 names the cause at the rule's own location";
+        + "included — and W2502 names the cause at the rule's own location; the rule is not applied";
 
     /// <summary>
     /// FS-09 §3 detail for an <c>expression</c> rule that ran and whose condition answered with a
@@ -534,7 +540,14 @@ internal static class CfRuleCollection
                 // the cadence above is W2502's and must not turn on two `const string`s the compiler
                 // happens to intern as one literal, because the day either becomes computed the
                 // failure is a silent second W2502.
-                refusalReported |= outcome == FormulaCfvo.Refused;
+                //
+                // Both W2502 outcomes hold the latch, and neither is privileged over the other: the
+                // cadence §4 fixes is the CODE's ("W2502, once per rule"), so a rule whose first
+                // threshold the preflight refused and whose second the engine faulted on owes the
+                // report one warning, and it is the first cause that gets quoted — the same order
+                // `detail` below keeps for the occurrence, and the one ReportBuilder would impose on
+                // an aggregate anyway.
+                refusalReported |= outcome is FormulaCfvo.Refused or FormulaCfvo.Faulted;
                 detail ??= DetailOf(outcome);
                 continue;
             }
@@ -656,7 +669,32 @@ internal static class CfRuleCollection
         // this is the rule's whole engine demand for it. §8 charges it nothing ("preparing a rule's
         // formula, preflighting it and resolving its `formula` cfvos are per-rule work done before
         // the walk"), which is what CfExpressionValues.Spend grants.
-        if (CfExpressionValues.Once(evaluator, prepared, origin) is not CellValue.Number number)
+        CellValue? resolved = CfExpressionValues.Once(
+            evaluator,
+            prepared,
+            origin,
+            out CfExpressionRefusal? fault);
+
+        // FS-11 §2.7 (g) case 2, at §4's one evaluation. Taken BEFORE the non-Number arm below,
+        // because a fault returns no value at all and that arm would otherwise read the absence as
+        // "the engine answered with something that is not a number" — W2505 and a detail describing
+        // the user's file, for an event that happened to the run. The cause is stated alone, as it
+        // is at §5.11's later moment: (g) case 2 makes a fault a fact about the rule.
+        if (fault is not null)
+        {
+            if (!refusalReported)
+            {
+                CfWarnings.Warn(
+                    report,
+                    CfWarnings.ExpressionNeedsRecalc,
+                    [Reason(fault, construct: null)],
+                    location);
+            }
+
+            return FormulaCfvo.Faulted;
+        }
+
+        if (resolved is not CellValue.Number number)
         {
             CfWarnings.Warn(
                 report,
@@ -693,6 +731,14 @@ internal static class CfRuleCollection
         /// <summary>FS-11 §2.7's preflight refused it. W2502, once per rule.</summary>
         Refused,
 
+        /// <summary>
+        /// FS-11 §2.7 (g) case 2: the engine faulted while resolving it. W2502, once per rule, on
+        /// the same latch as <see cref="Refused"/> — §4 states that cadence for the code and not for
+        /// the cause, and §5.1 states it as a property of the rule ("one refusal with one cause to
+        /// quote, not two").
+        /// </summary>
+        Faulted,
+
         /// <summary>It evaluated to something that is not a Number. W2505, raised.</summary>
         NotNumeric,
     }
@@ -703,6 +749,7 @@ internal static class CfRuleCollection
         FormulaCfvo.NoAnchor => NoAnchorDetail,
         FormulaCfvo.RelativeReference => CfCfvo.FormulaDetail,
         FormulaCfvo.Refused => CfCfvo.FormulaRefusedDetail,
+        FormulaCfvo.Faulted => CfCfvo.FormulaFaultedDetail,
         FormulaCfvo.NotNumeric => CfCfvo.FormulaNotNumericDetail,
         _ => throw new ArgumentOutOfRangeException(
             nameof(outcome),

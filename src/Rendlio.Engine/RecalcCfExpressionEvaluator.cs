@@ -315,7 +315,8 @@ public sealed class RecalcCfExpressionEvaluator : ICfExpressionEvaluator, IDispo
         CfPreparedExpression expression,
         IReadOnlyList<CellRef> cells,
         Func<int, bool> spend,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        out CfExpressionRefusal? ruleRefusal)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(expression);
@@ -333,7 +334,17 @@ public sealed class RecalcCfExpressionEvaluator : ICfExpressionEvaluator, IDispo
         _hook.Current = spend;
         try
         {
-            return _evaluation.Evaluate(mine.Recalc, cells, cancellationToken).Values;
+            ExpressionEvaluation evaluation = _evaluation.Evaluate(mine.Recalc, cells, cancellationToken);
+
+            // The same mapping EvaluateAt makes, off the same record, and it is what tells a fault
+            // apart from §8's budget cutting the list short: both answer for fewer cells than were
+            // asked about, and FS-04 owes them different records. `FormattingEvaluation.Evaluate`
+            // keeps nothing on a fault, so `Values` is empty here whenever this is non-null.
+            ruleRefusal = evaluation.Refusal is { } cause
+                ? new CfExpressionRefusal(cause.Reason, cause.BelongsToTheWholeRule)
+                : null;
+
+            return evaluation.Values;
         }
         finally
         {
