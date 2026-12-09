@@ -251,6 +251,162 @@ public sealed class PrintRegionsTests
     }
 
     [Fact]
+    public void A_rectangle_whose_every_row_is_hidden_emits_no_pages_and_says_so_the_same_way()
+    {
+        // §4.2's second W3021 arm, measured at the FS-13 §2 rig on 2026-12-09 (RE-1455): a sheet
+        // whose four cells all sit in hidden rows exported from Excel to a PDF with `/Count 0` and
+        // no `/MediaBox`. Before that measurement this engine paginated it to one page carrying
+        // nothing but a header and a footer, which is how PUB-0076 came to be published as a
+        // C-RENDER-FAIL naming the CANDIDATE engine for a document the candidate did produce.
+        //
+        // The report is asserted to the same shape as the no-significant-cells arm above, and that
+        // is the claim: this is not a new state with a new code, it is §4.2's own W3021 reached by
+        // a second road (FS-00 §15 rule 2 — the W3xxx table has no other row and inventing one
+        // would be an FS change rather than an implementation choice).
+        ReportBuilder builder = LayoutReport.Builder();
+        SheetPrintRegions regions = Run(
+            Of(
+                [
+                    HiddenRow(1, Number("A1", 1)),
+                    HiddenRow(2, Number("A2", 2)),
+                    HiddenRow(3, Number("A3", 3)),
+                    HiddenRow(4, Number("A4", 4)),
+                ],
+                name: "Hidden"),
+            builder);
+
+        regions.Areas.ShouldBeEmpty();
+        regions.Source.ShouldBe(PrintRegionSource.None);
+        regions.Printed.ShouldBeFalse();
+
+        CompatibilityReport report = LayoutReport.Seal(builder);
+        ReportWarning warning = report.Warnings(LayoutWarnings.SheetHasNoPrintableContent).ShouldHaveSingleItem();
+        warning.Severity.ShouldBe(WarningSeverity.Info);
+        warning.Message.ShouldBe("Sheet 'Hidden' has no printable content; skipped");
+        warning.Location.ShouldBe(ReportLocation.ForSheet("Hidden"));
+
+        FeatureEntry entry = report.Feature(Features.F_LAY_UsedRange, FeatureStatus.Rendered).ShouldNotBeNull();
+        entry.Count.ShouldBe(1);
+        entry.Locations.ShouldBe([ReportLocation.ForSheet("Hidden")]);
+    }
+
+    [Fact]
+    public void A_rectangle_whose_every_column_is_hidden_emits_no_pages_too()
+    {
+        // The transposed arm, measured in the same batch with cells alone — FS-03 OPEN-52's arm (i)
+        // had already read the column axis, but with a picture on the sheet, and one axis is never
+        // evidence for the other (CONTRIBUTING.md's clean-room rule) nor one construct for another.
+        Sheet sheet = Of(
+            [PlainRow(1, Number("A1", 1), Number("B1", 2), Number("C1", 3), Number("D1", 4))],
+            columns: [HiddenColumns(1, 4)]);
+
+        Box(sheet).ShouldBeNull();
+    }
+
+    [Fact]
+    public void A_column_whose_stated_width_is_zero_is_hidden_for_this_rule_as_it_is_for_the_grid()
+    {
+        // §2.4 step 2 has TWO tests — @hidden, or a width written as zero — and the guard reads
+        // both through SheetGridBuilder.ColumnIsHidden rather than restating one of them. The
+        // width="0" spelling is not separately measured at the rig; it is §2.4's own definition of
+        // a hidden column, so reading it here is the rule the grid already applies rather than an
+        // extension of the measurement. FS-03 OPEN-58 owns the widths that merely CONVERT to zero.
+        Sheet sheet = Of(
+            [PlainRow(1, Number("A1", 1), Number("B1", 2))],
+            columns: [ColumnsOfWidth(1, 2, 0.0)]);
+
+        Box(sheet).ShouldBeNull();
+    }
+
+    [Fact]
+    public void The_last_cols_span_in_document_order_decides_whether_the_rectangle_has_a_column()
+    {
+        // §2.4 step 1's tie-break is document order, so "some span covering the column hides it" is
+        // a different question from the one §2.4 asks, and a later visible span un-hides an earlier
+        // hidden one. Both directions, because either alone passes under the wrong reading.
+        Box(Of([PlainRow(1, Number("A1", 1), Number("B1", 2))],
+                columns: [HiddenColumns(1, 2), ColumnsOfWidth(1, 2, 8.43)]))
+            .ShouldBe(Range("A1", "B1"), "the later span states a width and wins");
+        Box(Of([PlainRow(1, Number("A1", 1), Number("B1", 2))],
+                columns: [ColumnsOfWidth(1, 2, 8.43), HiddenColumns(1, 2)]))
+            .ShouldBeNull("the later span hides them and wins");
+    }
+
+    [Fact]
+    public void One_visible_row_is_enough_and_the_hidden_ones_stay_inside_the_rectangle()
+    {
+        // The rig separated the two rules that both fit "a sheet of hidden rows prints nothing",
+        // and this is the cell that did it. `hidden-above-visible` — one cell in a hidden row 1,
+        // one in a visible row 5, rows 2-4 visible and empty — printed its row-5 content three
+        // row-heights below the top of the body on BOTH sides. That is the rectangle A1:A5. A rule
+        // that dropped a hidden cell from §4.2's significance clauses would have produced A5:A5 and
+        // put that content at the top of the body, and it is falsified.
+        Box(Of([HiddenRow(1, Number("A1", 1)), PlainRow(5, Number("A5", 5))]))
+            .ShouldBe(Range("A1", "A5"), "a hidden row keeps its place in the bounding box");
+
+        // And the plain one-visible-row sheet, whose Excel answer is one page.
+        Box(Of([HiddenRow(1, Number("A1", 1)), PlainRow(3, Number("A3", 3)), HiddenRow(4, Number("A4", 4))]))
+            .ShouldBe(Range("A1", "A4"));
+    }
+
+    [Fact]
+    public void An_explicit_print_area_over_hidden_rows_still_paginates()
+    {
+        // §4.1's "explicit print areas are NOT trimmed", and the measurement agrees: the same four
+        // hidden rows under an `_xlnm.Print_Area` of $A$1:$A$4 printed ONE page from Excel — blank,
+        // because hidden rows print nothing, but a page. So the zero-extent rule is §4.2's alone,
+        // and an implementation that had put it in pagination or in the grid would contradict this
+        // cell rather than merely go beyond it.
+        DefinedName[] names =
+        [
+            new DefinedName(
+                DefinedName.PrintArea,
+                LocalSheetId: 0,
+                "Sheet1!$A$1:$A$4",
+                [new NameArea("Sheet1", NameAreaKind.Rectangle, Range("A1", "A4"))]),
+        ];
+
+        SheetPrintRegions regions = Run(
+            Of(
+                [
+                    HiddenRow(1, Number("A1", 1)),
+                    HiddenRow(2, Number("A2", 2)),
+                    HiddenRow(3, Number("A3", 3)),
+                    HiddenRow(4, Number("A4", 4)),
+                ]),
+            LayoutReport.Builder(),
+            names);
+
+        regions.Source.ShouldBe(PrintRegionSource.PrintArea);
+        regions.Areas.ShouldHaveSingleItem().ShouldBe(Range("A1", "A4"));
+        regions.Printed.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void A_row_the_file_does_not_state_is_hidden_exactly_when_zeroHeight_is_set()
+    {
+        // §3.1's second hidden bullet, and the only rule whose subject is a row that is not in the
+        // file at all. Rows 2-4 are unstated in both sheets and are the only thing that can carry
+        // the rectangle, because rows 1 and 5 are hidden.
+        Row[] rows = [HiddenRow(1, Number("A1", 1)), HiddenRow(5, Number("A5", 5))];
+
+        Box(Of(rows)).ShouldBe(Range("A1", "A5"), "without zeroHeight the unstated rows have height");
+        Box(Of(rows, format: SheetFormat.Unspecified with { ZeroHeight = true })).ShouldBeNull();
+    }
+
+    [Fact]
+    public void A_stated_height_of_zero_is_not_hidden_so_the_rectangle_survives_it()
+    {
+        // FS-03 OPEN-58's implemented reading, pinned so that widening the guard to this spelling
+        // is a deliberate act with a measurement behind it rather than a quiet one. §3.1 gives rows
+        // no counterpart to §2.4 step 2's width="0" rule, so a row carrying ht="0" and no @hidden
+        // is zero-height and NOT hidden; the rig was not asked about it, and the guard can only
+        // ever suppress a page, so the unmeasured spelling keeps the page it emits today.
+        Box(Of([RowOfHeight(1, 0.0, Number("A1", 1)), RowOfHeight(2, 0.0, Number("A2", 2))]))
+            .ShouldBe(Range("A1", "A2"));
+    }
+
+    [Fact]
     public void An_unresolvable_print_area_warns_once_and_falls_back_to_the_used_range()
     {
         // §4.1's last line. The name is on the model with no areas and its text intact, which is

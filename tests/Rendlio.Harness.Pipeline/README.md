@@ -537,7 +537,7 @@ generator-authored render fixtures under `CHT/`, which move the first two only),
 `OPEN-26` is narrowed rather than closed.** The cardinals below are gated rather than recorded —
 `WorkbookProbeReaderTests` walks the whole of `spec/fixtures/` and asserts each one, so a new Excel
 save or an unexpected wrapped drawing part reddens instead of leaving this paragraph quietly false.
-Of 259 workbooks under `spec/fixtures/`, 251 open as packages and **forty** are desktop-Excel
+Of 260 workbooks under `spec/fixtures/`, 252 open as packages and **forty** are desktop-Excel
 saves — the third cardinal has moved five times since the measurement, when RE-1158's eight and
 RE-1153's two landed, again when RE-1163's six did, again when RE-1240's one did and again when
 RE-1246's seven did and again when RE-1185's seven formatting-profile certification fixtures

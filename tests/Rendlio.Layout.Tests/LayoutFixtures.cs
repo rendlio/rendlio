@@ -70,6 +70,16 @@ internal static class LayoutFixtures
     internal const string PrintAreaWholeColumn = "LAY/print-area-whole-column";
 
     /// <summary>
+    /// FS-03 §4.2's zero-extent rule — <c>PUB-0076</c>'s own shape, reduced to one sheet: four cells
+    /// whose every row states <c>@hidden</c>, so the trimming produces a rectangle with no row of any
+    /// extent and the sheet prints nothing. Measured at the FS-13 §2 rig (RE-1455).
+    /// </summary>
+    internal const string HiddenRowExtent = "LAY/hidden-row-extent";
+
+    /// <summary>The one sheet of <see cref="HiddenRowExtent"/>.</summary>
+    internal const string HiddenRowSheetName = "Hidden";
+
+    /// <summary>
     /// FS-03 §4.2(e) and §14 — the clause neither sibling can state: a sheet whose trimmed
     /// rectangle is decided entirely by <c>xl/drawings/drawing1.xml</c>, because the only cells
     /// (a)–(d) count sit well inside it.
@@ -430,7 +440,15 @@ internal static class LayoutFixtures
 
     /// <summary>Every fixture this generator produces, in ordinal id order.</summary>
     internal static IReadOnlyList<string> All =>
-        [DrawingExtent, DrawingFramePages, PrintAreaMulti, PrintAreaWholeColumn, UsedRangeCf, UsedRangeTrim];
+    [
+        DrawingExtent,
+        DrawingFramePages,
+        HiddenRowExtent,
+        PrintAreaMulti,
+        PrintAreaWholeColumn,
+        UsedRangeCf,
+        UsedRangeTrim,
+    ];
 
     /// <summary>
     /// The page rectangles <see cref="DrawingFramePages"/> asserts, in points, hand-computed from
@@ -598,6 +616,7 @@ internal static class LayoutFixtures
     {
         DrawingExtent => [DrawingWorksheet()],
         DrawingFramePages => [StraddleWorksheet(), ScaledWorksheet()],
+        HiddenRowExtent => [HiddenRowWorksheet()],
         PrintAreaMulti => [PrintAreaWorksheet()],
         PrintAreaWholeColumn => [WholeColumnWorksheet(), WholeRowWorksheet()],
         UsedRangeTrim => [UsedRangeWorksheet()],
@@ -623,6 +642,11 @@ internal static class LayoutFixtures
                 ]),
         ],
         DrawingExtent => [],
+
+        // None, and that is the fixture: §4.1's stated area is not trimmed and prints its page
+        // however little of it is displayed (measured, same batch), so a print area here would
+        // answer a different section.
+        HiddenRowExtent => [],
 
         // Only the second sheet states one. The first is paginated over §4.2's trimmed used range,
         // where clause (e) — its own frames — decides the rectangle; the second states §4.1's
@@ -685,7 +709,8 @@ internal static class LayoutFixtures
     /// <exception cref="ArgumentOutOfRangeException">The id is not one this generator knows.</exception>
     internal static StyleTable Styles(string fixture) => fixture switch
     {
-        DrawingExtent or DrawingFramePages or PrintAreaMulti or PrintAreaWholeColumn or UsedRangeTrim => Styles(),
+        DrawingExtent or DrawingFramePages or HiddenRowExtent or PrintAreaMulti or PrintAreaWholeColumn
+            or UsedRangeTrim => Styles(),
         UsedRangeCf => Table([.. Dxfs.Select(static entry => entry.Record)]),
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown LAY fixture."),
     };
@@ -1231,6 +1256,50 @@ internal static class LayoutFixtures
         Detections: SheetDetections.None,
         Drawings: []);
 
+    /// <summary>
+    /// <see cref="HiddenRowExtent"/>'s one sheet: four cells, each alone in a row that states
+    /// <c>@hidden="1"</c>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Why the cells are numbers in one column.</b> §4.2(a) counts a cached value outright, so
+    /// nothing about the significance of these four cells is in question — the rectangle
+    /// <c>A1:A4</c> is what every clause of §4.2 as written produces, and the fixture's whole subject
+    /// is what happens to it next. A cell whose significance needed an argument would put two
+    /// questions in one workbook.
+    /// </para>
+    /// <para>
+    /// <b>No print area, no <c>zeroHeight</c>, no <c>cols</c> span.</b> Each of those reaches the
+    /// same "nothing to print" by a different rule — §4.1's stated area is not trimmed at all,
+    /// §3.1's <c>zeroHeight</c> bullet answers rows the file does not state, §2.4 step 2 answers
+    /// columns — and this sheet states only the one the rig was asked about.
+    /// </para>
+    /// </remarks>
+    private static Sheet HiddenRowWorksheet() => new(
+        Index: 0,
+        SheetId: 1,
+        Name: HiddenRowSheetName,
+        Kind: SheetKind.Worksheet,
+        Visibility: SheetVisibility.Visible,
+        RightToLeft: false,
+        Format: SheetFormat.Unspecified,
+        Columns: [],
+        Rows:
+        [
+            HiddenRow(1, Number("A1", 1)),
+            HiddenRow(2, Number("A2", 2)),
+            HiddenRow(3, Number("A3", 3)),
+            HiddenRow(4, Number("A4", 4)),
+        ],
+        Merges: [],
+        Hyperlinks: [],
+        ConditionalFormatting: [],
+        ConditionalFormattingExtensions: [],
+        SparklineGroups: [],
+        Print: null,
+        Detections: SheetDetections.None,
+        Drawings: []);
+
     private static Sheet UsedRangeWorksheet() => new(
         Index: 0,
         SheetId: 1,
@@ -1620,11 +1689,18 @@ internal static class LayoutFixtures
         xml.Append("<sheetData>");
         foreach (Row row in sheet.Rows)
         {
+            // @hidden is written from the record rather than folded into one of the two shapes
+            // below, because the two attributes are independent in the schema and a fixture that
+            // needs both would otherwise be unwritable. It is also the one row attribute a fixture
+            // can state that decides whether the sheet prints at all (FS-03 §4.2's zero-extent
+            // rule), so a generator that dropped it would leave the committed bytes describing a
+            // different sheet from the record every assertion reads.
+            string hidden = row.Hidden ? " hidden=\"1\"" : string.Empty;
             xml.Append(row.CustomFormat
                 ? string.Create(
                     CultureInfo.InvariantCulture,
-                    $"<row r=\"{row.Index1}\" s=\"{row.StyleXf}\" customFormat=\"1\">")
-                : string.Create(CultureInfo.InvariantCulture, $"<row r=\"{row.Index1}\">"));
+                    $"<row r=\"{row.Index1}\" s=\"{row.StyleXf}\" customFormat=\"1\"{hidden}>")
+                : string.Create(CultureInfo.InvariantCulture, $"<row r=\"{row.Index1}\"{hidden}>"));
             foreach (Cell cell in row.Cells)
             {
                 xml.Append(CellXml(cell));

@@ -722,6 +722,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/LAY/hidden-row-extent/input.xlsx",
+      "sha256": "0478994a2bc41b4e96c001c8a1944c4afe441a107412c8639175d1a0406631ee",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/hidden-row-extent/README.md §\"Excel verdict\" — the FS-03 §4.2 zero-extent workbook: one worksheet, six parts, no theme, four row elements each carrying @hidden=\"1\" and one numeric c. Nothing in it is meant to be refused; @hidden is an ordinary CT_Row attribute and every element sits in CT_Worksheet's sequence. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt, and the same build's export of this shape is the RE-1455 measurement the fixture exists for.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/LAY/hidden-sheet-selection/input.xlsx",
       "sha256": "03533ab08b96b1971c0e3b20a7bd5e084c8d3348d246d5c15a09cd79d37efbc6",
       "verdict": "opens",

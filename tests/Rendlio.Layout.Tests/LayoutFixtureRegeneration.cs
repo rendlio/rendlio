@@ -100,12 +100,13 @@ public sealed class LayoutFixtureRegeneration
         }
 
         // The sweep is only worth having if it swept something, and a fixture whose cells all
-        // vanished would otherwise pass it in silence. Thirty-eight: the twenty the three §4
+        // vanished would otherwise pass it in silence. Forty-two: the twenty the three §4
         // workbooks carry, plus LAY/print-area-whole-column's eight, plus LAY/drawing-extent's two
         // and LAY/drawing-frame-pages' four per sheet — those last two state their own edges in
         // anchors rather than in cells, which is the point of them, and the eight cells the page
-        // fixture does carry are one label and the three numbers its chart parts cache.
-        seen.Count.ShouldBe(38);
+        // fixture does carry are one label and the three numbers its chart parts cache — plus
+        // LAY/hidden-row-extent's four, one per hidden row (RE-1455).
+        seen.Count.ShouldBe(42);
         seen.ShouldContain("K3");
         seen.ShouldContain("E6");
         seen.ShouldContain("C4");

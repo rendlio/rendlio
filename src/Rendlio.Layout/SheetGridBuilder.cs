@@ -295,15 +295,45 @@ internal static class SheetGridBuilder
     /// <param name="mdwPx">The sheet's MDW in whole pixels; at least 1.</param>
     /// <param name="defaultWidthPt">§2.3's default column width, in points.</param>
     /// <returns>The column's metric.</returns>
-    internal static ColMetric ColumnMetric(int index, ColumnSpan? span, int mdwPx, double defaultWidthPt) => span switch
-    {
-        { Hidden: true } or { WidthChars: 0.0 } => new ColMetric(index, 0.0, Hidden: true),
-        { WidthChars: double stated } => new ColMetric(
-            index,
-            GridMath.PointsFromPixels(GridMath.PixelsFromCharacters(GridMath.ClampStoredWidth(stated), mdwPx)),
-            Hidden: false),
-        _ => new ColMetric(index, defaultWidthPt, Hidden: false),
-    };
+    internal static ColMetric ColumnMetric(int index, ColumnSpan? span, int mdwPx, double defaultWidthPt) =>
+        ColumnIsHidden(span)
+            ? new ColMetric(index, 0.0, Hidden: true)
+            : span switch
+            {
+                { WidthChars: double stated } => new ColMetric(
+                    index,
+                    GridMath.PointsFromPixels(GridMath.PixelsFromCharacters(GridMath.ClampStoredWidth(stated), mdwPx)),
+                    Hidden: false),
+                _ => new ColMetric(index, defaultWidthPt, Hidden: false),
+            };
+
+    /// <summary>§2.4 step 2 alone — whether the column the span describes is hidden.</summary>
+    /// <remarks>
+    /// Split out of <see cref="ColumnMetric"/> so that a caller who needs only the flag does not
+    /// have to hold the two grid metrics a width needs. <see cref="PrintRegions"/> is that caller:
+    /// FS-03 §4.2's closing rule asks whether the trimmed rectangle has any column left, which is a
+    /// question about the file rather than about the Normal font's digits, and it runs before any
+    /// grid exists to have measured them. The extraction is the same one
+    /// <see cref="SheetColumnWidths"/>' remarks argue for — §2.4 gets one spelling, and a column a
+    /// print range was kept for and a column a page slice was cut from cannot disagree.
+    /// </remarks>
+    /// <param name="span">The <c>cols/col</c> entry §2.4 step 1 chose, or <see langword="null"/>.</param>
+    /// <returns><see langword="true"/> when the file states <c>@hidden</c> or a width of zero.</returns>
+    internal static bool ColumnIsHidden(ColumnSpan? span) =>
+        span is { Hidden: true } or { WidthChars: 0.0 };
+
+    /// <summary>§3.1's two hidden rules for one row of a range — <c>@hidden</c>, and the
+    /// <c>zeroHeight</c> bullet for a row the file does not state at all.</summary>
+    /// <remarks>
+    /// The row half of <see cref="ColumnIsHidden"/>, extracted for the same caller and the same
+    /// reason. A stated <c>ht="0"</c> is <b>not</b> hidden: §3.1 gives rows no counterpart to §2.4
+    /// step 2's <c>width="0"</c> rule, and the asymmetry is the document's.
+    /// </remarks>
+    /// <param name="entry">The <c>row</c> element, or <see langword="null"/> when the file states none.</param>
+    /// <param name="zeroHeight"><c>sheetFormatPr/@zeroHeight</c>.</param>
+    /// <returns><see langword="true"/> when the row has no height at all.</returns>
+    internal static bool RowIsHidden(Row? entry, bool zeroHeight) =>
+        entry is null ? zeroHeight : entry.Hidden;
 
     /// <summary>§3.1 and §3.3, applied to every row of the range in ascending order.</summary>
     /// <param name="sheet">The sheet.</param>
@@ -339,31 +369,23 @@ internal static class SheetGridBuilder
                 ? sheet.Rows[cursor]
                 : null;
 
-            if (entry is null)
-            {
-                // §3.1's zeroHeight bullet, and the only rule whose subject is a row that is not in
-                // the file at all: with the flag set, a row with no entry of its own has height 0.
-                // Without it, the sheet default — recorded once for the sheet, not once per row.
-                if (sheet.Format.ZeroHeight)
-                {
-                    rows.Add(new RowMetric(index, 0.0, Hidden: true, AutoGrown: false));
-                    report.Add(Features.F_LAY_RowHidden, FeatureStatus.Rendered, RowAt(sheet.Name, range, index));
-                }
-                else
-                {
-                    rows.Add(new RowMetric(index, defaultHeightPt, Hidden: false, AutoGrown: false));
-                }
-
-                continue;
-            }
-
-            // @hidden wins over every height the entry states — §3.1's own bullet, and §3.3 is what
-            // follows from it. @collapsed is not read, for the reason §2.4's closing paragraph
-            // gives for columns and extends to rows in the same sentence.
-            if (entry.Hidden)
+            // Both of §3.1's hidden bullets, in one test (see RowIsHidden): @hidden wins over every
+            // height the entry states — and §3.3 is what follows from it — while the zeroHeight
+            // bullet is the only rule whose subject is a row that is not in the file at all.
+            // @collapsed is not read, for the reason §2.4's closing paragraph gives for columns and
+            // extends to rows in the same sentence.
+            if (RowIsHidden(entry, sheet.Format.ZeroHeight))
             {
                 rows.Add(new RowMetric(index, 0.0, Hidden: true, AutoGrown: false));
                 report.Add(Features.F_LAY_RowHidden, FeatureStatus.Rendered, RowAt(sheet.Name, range, index));
+                continue;
+            }
+
+            if (entry is null)
+            {
+                // Not zeroHeight, so a row with no entry of its own takes the sheet default —
+                // recorded once for the sheet, not once per row.
+                rows.Add(new RowMetric(index, defaultHeightPt, Hidden: false, AutoGrown: false));
                 continue;
             }
 
