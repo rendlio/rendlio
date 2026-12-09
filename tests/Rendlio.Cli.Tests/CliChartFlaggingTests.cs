@@ -195,7 +195,7 @@ public sealed class CliChartFlaggingTests : IDisposable
     [Fact]
     public void Every_chart_row_a_diagnose_report_carries_names_the_verb_that_wrote_it()
     {
-        // FS-05 OPEN-27(l)'s second policy question, read off the shipped report rather than off the
+        // FS-05 OPEN-32(l)'s second policy question, read off the shipped report rather than off the
         // constant. `diagnose` stops after MODEL (FS-09 §5) and offers no chart to a renderer, so it
         // defers §12's sentence and settles it itself — with a detail that names the verb and points
         // at `convert --report`, instead of the generic one, which says the part's family has not

@@ -93,7 +93,7 @@ public sealed class ChartDetectionLedger
     /// </summary>
     /// <param name="report">The run accumulator.</param>
     /// <param name="detail">
-    /// The <c>detail</c> every occurrence carries. FS-05 <c>OPEN-27</c> is why it is a parameter: a
+    /// The <c>detail</c> every occurrence carries. FS-05 <c>OPEN-32</c> is why it is a parameter: a
     /// <c>diagnose</c> run reaches no LAYOUT stage, so it cannot know what a <c>convert</c> would
     /// have drawn, and its sentence says so. One shared detail for every row, because the reason is
     /// the same one for all of them and <see cref="ReportBuilder.Add"/> keeps only the first non-null

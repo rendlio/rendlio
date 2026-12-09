@@ -24,7 +24,7 @@ namespace Rendlio.Charts;
 /// <para>
 /// <b><see cref="Theme"/> is nullable because a workbook may declare no theme part</b> (FS-01
 /// §6.7 rule 5, and <c>spec/fixtures/CHT/detect-families</c> is a package with none). What §4 and §7
-/// then paint is FS-05 <b>OPEN-27</b>; <see cref="SeriesPalette"/> and <see cref="ChartRenderer"/>
+/// then paint is FS-05 <b>OPEN-32</b>; <see cref="SeriesPalette"/> and <see cref="ChartRenderer"/>
 /// carry the documented fallback.
 /// </para>
 /// <para>

@@ -79,7 +79,7 @@ public sealed class Fs05Section9MeasuredLegendTests
                 "§9's row pitch at 9 pt text");
         }
 
-        // 16.875 / 9 is exactly 1.875, which is the ratio the renderer holds — OPEN-27(r). At §7's
+        // 16.875 / 9 is exactly 1.875, which is the ratio the renderer holds — OPEN-32(r). At §7's
         // own size the ratio and the absolute are the same number, and this is the row that says so.
         RowPitchPt.ShouldBe(1.875 * ChartFixtureExpectations.TextSizePt, 1e-12);
 
@@ -149,7 +149,7 @@ public sealed class Fs05Section9MeasuredLegendTests
     /// <para>
     /// Measured on the rig's right-hand pages: 10.03 pt at <c>lr</c>, and 10.07 pt at <c>llong</c>
     /// where the 0.30 cap binds and the distance does not move. §9 states it with no position beside
-    /// it, so both arms are asserted here — <c>OPEN-27</c>(r) carries that reading, and the split of
+    /// it, so both arms are asserted here — <c>OPEN-32</c>(r) carries that reading, and the split of
     /// step 3's pad it implies.
     /// </para>
     /// </remarks>
@@ -184,7 +184,7 @@ public sealed class Fs05Section9MeasuredLegendTests
 
         // The `b` arm's outer edge is the bottom one. The entries are one line each and sit on one
         // row, so the box's bottom is the row's: half a pitch below the sample's centre, which is
-        // where §9's swatch sits (OPEN-27(r)).
+        // where §9's swatch sits (OPEN-32(r)).
         ChartConversion bar = ChartConversionRun.Convert(ChartRenderFixtures.BarClusteredNegative);
 
         IrStrokePathOp barFrame = bar.Ops.OfType<IrStrokePathOp>()

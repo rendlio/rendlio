@@ -378,7 +378,7 @@ public sealed partial class CliExitCodeLadderTests
                 [FeatureStatus.Approximated.ToToken(), FeatureStatus.Unsupported.ToToken()],
                 Case.Sensitive,
                 "the `approximated` is FS-05 §7's own: this package declares no theme, so the accent "
-                + "cycle has no base and `F-CHT-series-colors` says so (FS-05 OPEN-27). Exit 2 is "
+                + "cycle has no base and `F-CHT-series-colors` says so (FS-05 OPEN-32). Exit 2 is "
                 + "the `unsupported` band's, which is a rung above it.");
 
         WarningCodes(report).ShouldContain(

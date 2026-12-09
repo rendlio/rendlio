@@ -36,7 +36,7 @@ internal readonly record struct RenderCell(string? Text, double? Number)
 /// <para>
 /// <b>Why these packages carry a theme and <c>CHT/detect-families</c> does not.</b> §7's series
 /// colours come out of the theme's accent slots, so a render fixture with no theme would exercise
-/// FS-05 <c>OPEN-27</c>'s grey fallback instead of the cycle the fixture is for. The theme written
+/// FS-05 <c>OPEN-32</c>'s grey fallback instead of the cycle the fixture is for. The theme written
 /// here is <c>STY/theme-sysclr-no-lastclr</c>'s in shape — a complete <c>a:clrScheme</c> +
 /// <c>a:fontScheme</c> (with <c>a:ea</c> and <c>a:cs</c> beside every <c>a:latin</c>) +
 /// <c>a:fmtScheme</c> whose four style lists each hold <c>CT_StyleMatrix</c>'s minimum of three

@@ -42,7 +42,7 @@ internal sealed class ChartText
     /// The family §7 gives every chart text: the theme's minor latin typeface.
     /// </summary>
     /// <remarks>
-    /// <b>A workbook with no theme is FS-05 <c>OPEN-27</c>.</b> §7 names the theme's face and states
+    /// <b>A workbook with no theme is FS-05 <c>OPEN-32</c>.</b> §7 names the theme's face and states
     /// no fallback for a package that declares none. Implemented as the reading FS-01 OPEN-24 and
     /// <c>Rendlio.Layout.NormalFont.FallbackFamily</c> already take for the same shape — there is
     /// nothing to substitute, so FS-06 §1's own last-resort family is what the request carries, and
@@ -96,7 +96,7 @@ internal sealed class ChartText
     /// <param name="centreYPt">The y the text is to be centred on.</param>
     /// <returns>The baseline y, in points.</returns>
     /// <remarks>
-    /// <b>FS-05 states no vertical rule for a label and this is <c>OPEN-27</c>'s second arm.</b> §5
+    /// <b>FS-05 states no vertical rule for a label and this is <c>OPEN-32</c>'s second arm.</b> §5
     /// places a value-axis label "right-aligned 2 pt left of tick" and says where its <em>right
     /// edge</em> goes and nothing about its baseline; §9 gives a legend entry a line height and not
     /// where in it the baseline sits. Implemented as optical centring on FS-06 §5's own metrics —

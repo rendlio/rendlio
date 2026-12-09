@@ -66,7 +66,7 @@ internal sealed partial class ChartPlanBuilder
         // that is the column §4 step 3 reserves — the widest entry plus its pad, capped at 0.30 of
         // the inner width — so nothing wraps until the cap bites and then everything wraps to it.
         // The t/b arm has no column: a row is at most the inner width, and that is its analogue of
-        // "the reserve" across the axis the entries run along (OPEN-27(r)).
+        // "the reserve" across the axis the entries run along (OPEN-32(r)).
         double widestText = 0.0;
         foreach (PlottedSeries one in series)
         {
@@ -147,7 +147,7 @@ internal sealed partial class ChartPlanBuilder
         // §9 gives a column no vertical padding: its table is six metrics and a box-to-edge
         // distance, and none of them is one. What a reader might take for padding is already inside
         // the pitch — an entry box of 10.985 pt in a row of 16.875 — so the band a column packs into
-        // is the whole inner height and that leading is not counted a second time (OPEN-27(r)).
+        // is the whole inner height and that leading is not counted a second time (OPEN-32(r)).
         double available = inner.H;
         int maxColumns = columnWidth > 0.0 ? Math.Max(1, (int)Math.Floor(cap / columnWidth)) : 1;
 
@@ -191,7 +191,7 @@ internal sealed partial class ChartPlanBuilder
         // step 3's 8 pt pad is what lands between the plot and the legend. Step 3 states the
         // reserve's width and not where in it the box goes, so this row is what decides that, in
         // both directions: at `l` the 4 pt is the gap to the left-hand edge and the entries run
-        // rightwards from it (OPEN-27(r)).
+        // rightwards from it (OPEN-32(r)).
         double edge = ChartDefaults.LegendEdgeGapPt - ChartDefaults.InnerInsetPt;
         double left = position == LegendPosition.Left
             ? inner.X + edge
@@ -293,7 +293,7 @@ internal sealed partial class ChartPlanBuilder
         // §9's last row again: the box's outer edge — the top one at `t`, the bottom one at `b` —
         // sits 10 − 6 pt inside the inner rect. Here that is the WHOLE of step 3's 4 pt pad rather
         // than half of it, so a row legend leaves no gap at all between itself and the plot; §4
-        // states neither split (OPEN-27(r)). Unconditional, because §9's row states no exception:
+        // states neither split (OPEN-32(r)). Unconditional, because §9's row states no exception:
         // when a single row is taller than the 0.30 cap — the one case the reserve cannot hold the
         // box — the rows still start from the edge and run over the plot, which is what the `t` arm
         // has always done downward and is now what `b` does upward.
@@ -333,7 +333,7 @@ internal sealed partial class ChartPlanBuilder
     /// The sample is centred on the entry's <b>first</b> line and not on the entry, so a name §9
     /// wrapped keeps its swatch beside the line the reader starts at rather than floating halfway
     /// down the entry. §9 measures the swatch against one-line entries only and states nothing for
-    /// a wrapped one (<c>OPEN-27</c>(r)).
+    /// a wrapped one (<c>OPEN-32</c>(r)).
     /// </remarks>
     private void PaintLegend(LegendPlan? plan)
     {
@@ -424,7 +424,7 @@ internal sealed partial class ChartPlanBuilder
         // A deleted axis reserves nothing, and its title is part of what the reserve was for
         // (§4 step 4's "its reserve is dropped"). AxisTitleOf returns none for one, so the band below
         // is not taken and left blank; ResolveAxes is where the occurrence that omission owes is
-        // recorded (FS-05 OPEN-27(o)).
+        // recorded (FS-05 OPEN-32(o)).
         _valueTitle = AxisTitleOf(axes.Value, font, sizePt);
         _categoryTitle = AxisTitleOf(axes.Category, font, sizePt);
 
@@ -536,7 +536,7 @@ internal sealed partial class ChartPlanBuilder
             // "Line ops across the plot at each tick" and states no bound; a declared two hundred
             // million categories is two hundred million identical lines on a 288 pt plot, which is
             // over-painting rather than fidelity. Coarsening the step loses no visible line and is
-            // recorded in FS-05 OPEN-27(p).
+            // recorded in FS-05 OPEN-32(p).
             int step = BoundarySkip(plotRect, plot, categoryCount);
 
             // Recorded HERE and not only beside the tick marks that take the same step, because
@@ -789,7 +789,7 @@ internal sealed partial class ChartPlanBuilder
             if (plot.Transposed)
             {
                 // §5: "or below for horizontal value axis". Centred on the tick, which is the only
-                // reading that makes a horizontal label belong to the tick it names — FS-05 OPEN-27.
+                // reading that makes a horizontal label belong to the tick it names — FS-05 OPEN-32.
                 _ops.AddRange(_text.Draw(
                     label,
                     font,
@@ -864,7 +864,7 @@ internal sealed partial class ChartPlanBuilder
         // an explicit c:tickLblSkip or c:tickMarkSkip of 1 overrides it, and n is a count the file
         // DECLARES — so "one tick per slot boundary" over a declared two hundred million is two
         // hundred million line ops on a 288 pt axis. Two boundaries closer than a point are one
-        // boundary, so the floor loses no visible mark; FS-05 OPEN-27(p) carries the silence.
+        // boundary, so the floor loses no visible mark; FS-05 OPEN-32(p) carries the silence.
         int floorSkip = BoundarySkip(plotRect, plot, categories.Count);
         if (floorSkip > 1)
         {
@@ -940,7 +940,7 @@ internal sealed partial class ChartPlanBuilder
     /// <para>
     /// §5 measures <c>cross</c> as a rule <b>5.63 pt long across the axis line</b> and states
     /// neither how that length straddles the line nor what <c>in</c>'s length is. Half each side,
-    /// and <c>out</c>'s own 2.25 pt for <c>in</c>, are both <c>OPEN-27</c>(d)'s readings: a rule
+    /// and <c>out</c>'s own 2.25 pt for <c>in</c>, are both <c>OPEN-32</c>(d)'s readings: a rule
     /// "across" a line with no side named is the symmetric one, and the only inward length the
     /// section states anywhere is the one it gives <c>out</c>.
     /// </para>
