@@ -107,6 +107,61 @@ public sealed class HiddenRowExtentFixtureTests
         LayoutReport.Seal(builder).Warnings(LayoutWarnings.SheetHasNoPrintableContent).ShouldBeEmpty();
     }
 
+    [Fact]
+    public void The_committed_bytes_lay_out_to_no_page_at_all_and_no_row_is_reported_hidden()
+    {
+        // The facts above stop at PrintRegions.For over a model this assembly builds. This one runs
+        // the COMMITTED BYTES through the whole layout stage, which is the altitude PUB-0076's
+        // defect was visible at: Excel's export of this shape has `/Count 0` and no `/MediaBox`,
+        // and before RE-1455 this engine laid out one A4 page for it.
+        //
+        // It also pins the half of FS-03 §4.2's "the same report a sheet with no significant cell
+        // produces" that PrintRegions cannot reach, because that is a claim about the SHEET's
+        // report and PrintRegions contributes only part of one. `F-LAY-row-hidden` has a single
+        // emission site — SheetGridBuilder.RowMetrics — and SheetPaginator returns at
+        // `!regions.Printed` before a grid is built, so the four rows this fixture is NAMED for are
+        // now reported by nothing at all, where before this branch each was one `rendered`
+        // occurrence. A silence says nothing on its own, so the control earns it: the same
+        // container with one `@hidden` dropped lays out a page AND reports the three that keep it.
+        LayoutEngineRunResult run = LayoutEngineRun.Layout(LayoutFixtures.HiddenRowExtent);
+
+        run.Result.Ir.Pages.ShouldBeEmpty();
+        run.Result.PageMaps.ShouldBe(
+            [new SheetPageMap(0, LayoutFixtures.HiddenRowSheetName, Printed: false, PageCount: 0)]);
+        run.Report.Feature(Features.F_LAY_RowHidden, FeatureStatus.Rendered).ShouldBeNull();
+
+        // Row 3 un-hidden in the parsed model and nothing else touched — the same container, the
+        // same inputs, the same options.
+        WorkbookModel visible = run.Parse.Workbook with
+        {
+            Sheets =
+            [
+                .. run.Parse.Workbook.Sheets.Select(static sheet => sheet with
+                {
+                    Rows =
+                    [
+                        .. sheet.Rows.Select(static row =>
+                            row.Index1 == 3 ? row with { Hidden = false } : row),
+                    ],
+                }),
+            ],
+        };
+
+        var builder = new ReportBuilder(LayoutEngineRun.Messages);
+        LayoutResult printed;
+        using (var text = TextStage.Create(builder))
+        {
+            printed = new LayoutEngine(LayoutEngineRun.Inputs(run.Parse, run.Container, text))
+                .Layout(visible, LayoutEngineRun.Options, builder);
+        }
+
+        printed.Ir.Pages.Count.ShouldBe(1);
+        printed.PageMaps.ShouldBe(
+            [new SheetPageMap(0, LayoutFixtures.HiddenRowSheetName, Printed: true, PageCount: 1)]);
+        LayoutReport.Seal(builder).Feature(Features.F_LAY_RowHidden, FeatureStatus.Rendered)
+            .ShouldNotBeNull().Count.ShouldBe(3);
+    }
+
     private static Sheet Sheet => LayoutFixtures.Worksheet(LayoutFixtures.HiddenRowExtent);
 
     private static SheetPrintRegions Run(Sheet sheet, ReportBuilder report) => PrintRegions.For(
