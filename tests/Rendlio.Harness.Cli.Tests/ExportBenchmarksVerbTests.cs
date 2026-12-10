@@ -436,7 +436,7 @@ public sealed class ExportBenchmarksVerbTests
     {
         // The shape of every tree a real `score` run writes, and of no other row in this class: the
         // run is filed under the version the binary reported, `1.0.0+<sha>`, and every document in
-        // it says `1.0.0`. So segment and field DIFFER on every real tree, where every synthetic tree
+        // it says `1.0.0`. So segment and field DIFFER on every real tree, where every one-run tree
         // above files its documents under the very string they carry. OPEN-32's build guard compares
         // the pair, and this row holds it to the reading that keeps it a guard and not a wall: one
         // segment and one field are one run however unlike the two strings are, so the tree
