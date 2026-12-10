@@ -64,8 +64,25 @@ internal static class ExportBenchmarksRun
     /// <param name="Id">The <c>&lt;id&gt;/</c> segment — the corpus id, per FS-13 §1.2.</param>
     private sealed record RunDocument(string Path, string Version, string Profile, string Id);
 
+    /// <summary>One document of the run tree, paired with the row the export read out of it.</summary>
+    /// <param name="Document">Where it was filed — the <c>runs/</c> path and its three segments.</param>
+    /// <param name="File">What it says.</param>
+    /// <remarks>
+    /// The two are carried together as far as <see cref="Pins"/> because that method's question is
+    /// which <em>runs</em> the tree holds, and a run is a directory rather than a field: the
+    /// <c>&lt;engineVersion&gt;</c> segment carries build metadata (<c>1.0.0+&lt;sha&gt;</c>) that
+    /// the document's informational <c>engine.version</c> (<c>1.0.0</c>) does not, so two builds are
+    /// two directories and one string. Everything past that method takes the rows alone, which is
+    /// what keeps <see cref="ScoredFile"/> the aggregation's input and nothing else.
+    /// </remarks>
+    private sealed record ScoredDocument(RunDocument Document, ScoredFile File);
+
     /// <summary>The three run-wide values FS-13 §5.2 gives the aggregate one of each.</summary>
-    /// <param name="EngineVersion">The engine under test, at the one version the tree holds.</param>
+    /// <param name="EngineVersion">
+    /// The engine under test, at the one version the tree holds — the documents' own
+    /// <c>engine.version</c>, which is what §5.2's field names. Not the <c>runs/</c> segment: that
+    /// carries the build too, and <see cref="Pins"/> compares it without publishing it.
+    /// </param>
     /// <param name="Oracle">The Excel build and channel every score was measured against.</param>
     /// <param name="RubricVersion">The rubric version every score was computed under.</param>
     private sealed record RunPins(string EngineVersion, OracleInfo Oracle, string RubricVersion);
@@ -184,7 +201,7 @@ internal static class ExportBenchmarksRun
         }
 
         var sidecars = new SidecarReader(tree.Scan().Entries, tree.CorpusName);
-        List<ScoredFile> scored = [];
+        List<ScoredDocument> rows = [];
         bool failed = false;
 
         foreach (RunDocument document in documents)
@@ -193,7 +210,7 @@ internal static class ExportBenchmarksRun
             failed |= errored;
             if (file is not null)
             {
-                scored.Add(file);
+                rows.Add(new ScoredDocument(document, file));
             }
         }
 
@@ -206,12 +223,20 @@ internal static class ExportBenchmarksRun
             return Program.ExitGateFailure;
         }
 
-        if (Pins(scored, authority, stderr) is not { } pins)
+        if (Pins(rows, authority, repoRoot, stderr) is not { } pins)
         {
             return Program.ExitInfrastructure;
         }
 
-        return Write(repoRoot, isolation, clock, pins, scored, policy, tree.CorpusName, stdout);
+        return Write(
+            repoRoot,
+            isolation,
+            clock,
+            pins,
+            [.. rows.Select(row => row.File)],
+            policy,
+            tree.CorpusName,
+            stdout);
     }
 
     /// <summary>
@@ -248,7 +273,8 @@ internal static class ExportBenchmarksRun
     }
 
     /// <summary>
-    /// Composes the run-wide pins, refusing a tree whose documents do not agree on one of them.
+    /// Composes the run-wide pins, refusing a tree that holds more than one run of the engine under
+    /// test, one file's score twice, or documents that do not agree on a pin.
     /// </summary>
     /// <returns>The pins, or null when the tree names more than one of anything.</returns>
     /// <remarks>
@@ -258,21 +284,44 @@ internal static class ExportBenchmarksRun
     /// reproduce, which is the one property RUBRIC §1.3 asks a published result to have. So a tree
     /// holding two of any of them is refused, naming both — FS-13 <c>OPEN-32</c>'s documented
     /// fallback for the engine version, and the same reading applied to the other two.</para>
+    /// <para><strong>A build is a directory, not a field, and the first reading of this rule failed
+    /// open because it compared the field (RE-1444).</strong> §1.2 keys <c>runs/</c> on
+    /// <c>&lt;engineVersion&gt;</c>, and what the harness files there is the version the binary
+    /// reported — <c>1.0.0+&lt;sha&gt;</c>, build metadata and all. The document's
+    /// <c>engine.version</c> is the informational product version, <c>1.0.0</c>, which is the same
+    /// string for every build of one release. So the tree that provoked this row — three commits'
+    /// runs under one <c>1.0.0</c> — was two directories and one string to a guard reading the
+    /// field, and it published: 385 rows over three builds, under one version, with one file counted
+    /// twice (<c>docs/internal/fidelity/first-score/README.md</c> §9 has the measurement). The
+    /// comparison is therefore over the <em>pair</em>, segment and field, and the refusal names the
+    /// segments, because a directory is what an operator has to move apart.</para>
+    /// <para><strong>And a population is de-duplicated by what it is a population of.</strong>
+    /// <c>ProfileAggregate</c> counts rows, so one corpus file scored twice under one profile is two
+    /// files in every number above it — <c>files</c>, a band count, <c>acceptablePct</c>,
+    /// <c>honestFlagging</c> — while <c>perFile</c> would hold the id twice, which §5's amendment
+    /// gives a scoreboard no reading for. The build guard above catches the case where the two
+    /// scores sit under two segments; it cannot catch two roots holding one segment, because the
+    /// segments agree. So the key is <c>(engine, profile, id)</c>, which is exactly the population
+    /// <see cref="BenchmarkAggregation.Compose"/> partitions on, and it covers a competitor's rows
+    /// by the same rule rather than by a second one.</para>
     /// <para>Refused rather than failed: nothing about the corpus is wrong, the run tree simply
     /// holds more than one run. FS-13 §4.2's exit 2 is what says nothing was judged.</para>
-    /// <para>A competitor's version is not checked here and cannot disagree: FS-13 §6 rule 3 makes
-    /// it the <em>pin</em>, so every row of one competitor's benchmark carries the manifest's value,
-    /// and a drift from what the build reported is <c>HRN009</c> in the run's own log.</para>
+    /// <para>A competitor's version is not checked against the engine's and cannot disagree with it:
+    /// FS-13 §6 rule 3 makes it the <em>pin</em>, so every row of one competitor's benchmark carries
+    /// the manifest's value, and a drift from what the build reported is <c>HRN009</c> in the run's
+    /// own log. It is also why the build guard is scoped to the engine under test — §1.2 keys
+    /// <c>runs/</c> on the version alone (FS-13 <c>OPEN-28</c>), so a competitor's leg writes a
+    /// second <c>&lt;engineVersion&gt;</c> segment into a perfectly ordinary tree.</para>
     /// </remarks>
     private static RunPins? Pins(
-        IReadOnlyList<ScoredFile> scored,
+        IReadOnlyList<ScoredDocument> rows,
         ScoringAuthority authority,
+        string repoRoot,
         TextWriter stderr)
     {
-        string[] versions = Distinct(
-            scored.Where(Product).Select(file => file.EngineVersion));
+        ScoredDocument[] product = [.. rows.Where(row => Product(row.File))];
 
-        if (versions.Length == 0)
+        if (product.Length == 0)
         {
             stderr.WriteLine(
                 "harness export-benchmarks: the run tree holds no " + RendlioSheetsCliAdapter.ProductName
@@ -281,19 +330,35 @@ internal static class ExportBenchmarksRun
             return null;
         }
 
-        if (versions.Length > 1)
+        string[] builds = Distinct(product.Select(BuildOf));
+
+        if (builds.Length > 1)
         {
             stderr.WriteLine(
                 "harness export-benchmarks: the run tree holds " + RendlioSheetsCliAdapter.ProductName
-                    + " scores under " + string.Join(" and ", versions)
+                    + " scores under " + Joined(builds)
                     + ". FS-13 §5.2 gives the aggregate one engine.version and one document cannot"
-                    + " carry two runs (FS-13 OPEN-32): aggregate a tree holding one run, or point"
-                    + " paths.runs at one version's subtree.");
+                    + " carry two runs (FS-13 OPEN-32): aggregate a tree holding one run, by moving"
+                    + " the other build's <engineVersion> directory out of every runs/ root this"
+                    + " verb walks.");
+            return null;
+        }
+
+        string[] twice = Twice(rows, repoRoot);
+
+        if (twice.Length > 0)
+        {
+            stderr.WriteLine(
+                "harness export-benchmarks: the run tree holds more than one score for the same file"
+                    + " and profile — " + string.Join("; ", twice)
+                    + ". FS-13 §5.1 aggregates one run, and a file counted twice moves files, a band"
+                    + " count and every percentage over them while perFile would name it twice"
+                    + " (FS-13 OPEN-32): aggregate a tree holding one score per file and profile.");
             return null;
         }
 
         string[] oracles = Distinct(
-            scored.Select(file => file.Oracle.ExcelBuild + "-" + file.Oracle.Channel));
+            rows.Select(row => row.File.Oracle.ExcelBuild + "-" + row.File.Oracle.Channel));
 
         if (oracles.Length > 1)
         {
@@ -304,7 +369,7 @@ internal static class ExportBenchmarksRun
             return null;
         }
 
-        string[] rubrics = Distinct(scored.Select(file => file.RubricVersion));
+        string[] rubrics = Distinct(rows.Select(row => row.File.RubricVersion));
         if (rubrics.Length > 1 || !string.Equals(rubrics[0], authority.RubricVersion, StringComparison.Ordinal))
         {
             stderr.WriteLine(
@@ -315,13 +380,56 @@ internal static class ExportBenchmarksRun
             return null;
         }
 
-        ScoredFile first = scored.First(Product);
-        return new RunPins(versions[0], first.Oracle, authority.RubricVersion);
+        // The document's value and not the segment: §5.2's field is `engine{version}`, which is what
+        // the engine reports about itself, and the guard above has just proved the tree holds one of
+        // it. What the segment carries beyond it is the build, and publishing that is a change to
+        // what §5.2 names rather than a consequence of this refusal.
+        ScoredFile first = product[0].File;
+        return new RunPins(first.EngineVersion, first.Oracle, authority.RubricVersion);
     }
 
     /// <summary>Whether a row is the engine under test's rather than a competitor's.</summary>
     private static bool Product(ScoredFile file) =>
         string.Equals(file.EngineName, RendlioSheetsCliAdapter.ProductName, StringComparison.Ordinal);
+
+    /// <summary>One run of the engine under test, as a refusal names it.</summary>
+    /// <remarks>
+    /// Both readings in one token, segment first: the segment is what an operator moves and the
+    /// field is what would have been published, and a message naming only the second is the message
+    /// that made the defect invisible — three builds of <c>1.0.0</c> read back as one <c>1.0.0</c>.
+    /// </remarks>
+    private static string BuildOf(ScoredDocument row) =>
+        "runs/" + row.Document.Version + "/ (engine.version " + row.File.EngineVersion + ")";
+
+    /// <summary>
+    /// Every <c>(engine, profile, id)</c> the tree holds more than one score for, named by the
+    /// documents that hold them.
+    /// </summary>
+    /// <remarks>
+    /// Keyed on the engine too, so a competitor benchmarked over the same file under the same
+    /// profile is not mistaken for a duplicate: §6's rows are aggregated apart from the engine's and
+    /// a file appears once in each, which is one score per population and not two of one. The key is
+    /// composed with a separator no engine name, §2.5 profile name or §1.2 corpus id carries — the
+    /// shape <see cref="Pins"/>' own oracle comparison already uses for its two fields.
+    /// <para>One string per key, its own documents joined inside it, so the caller can separate the
+    /// keys from each other: a tree where a whole tier was scored into both roots has one of these
+    /// per file, and a single flat list of paths would leave an operator pairing them by eye.</para>
+    /// </remarks>
+    private static string[] Twice(IReadOnlyList<ScoredDocument> rows, string repoRoot) =>
+    [
+        .. rows
+            .GroupBy(
+                row => row.File.EngineName + "/" + row.File.Profile + "/" + row.File.Id,
+                StringComparer.Ordinal)
+            .Where(group => group.Count() > 1)
+            .Select(group => Joined(
+                [
+                    .. group
+                        .Select(row => RepoLocator.Display(repoRoot, row.Document.Path))
+                        .Order(StringComparer.Ordinal),
+                ]))
+            .Order(StringComparer.Ordinal),
+    ];
 
     private static string[] Distinct(IEnumerable<string> values) =>
         [.. values.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
