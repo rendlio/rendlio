@@ -193,3 +193,37 @@ because a stand-in answered them. What moves is which evaluator the cost claims 
 numbers: the fake is the same callback the adapter is handed, so the metering they measure is one
 mechanism. What the fake cannot say is whether the hundred answers are *right*, which is the
 certification phase's measurement and not this cap's.
+
+## What the real engine answers — measured at the seam (RE-1186)
+
+RE-1153's acceptance phase built the shim, composed
+`RecalcCfExpressionEvaluator` over a live `NativeRecalcEngine` and drove `CfEvaluator` over these
+committed bytes at `--reference-date 2026-09-11`. The measurement is pinned in the native lane, in
+`native/tests/Rendlio.Recalc.Native.Tests/CfFixtureEngineTests.cs`, which runs under
+`pwsh -File tools/recalc-shim/build.ps1 && dotnet test native/native.sln` and nowhere else — an
+assertion needing the library present may not live in a `rendlio.sln` assembly. The engine is
+`Formualizer 0.9.3` and the profile is the certified `scopes.formatting` of
+`spec/recalc-profile-v1.yaml`.
+
+**This fixture's row is the one the acceptance phase could not move, and the reason is its
+generator rather than the engine.** Its bytes are not committed: `gen.json` is the fixture and the
+package is built at test time by `CfExpressionBudgetFixture`, which is an `internal` of
+`tests/Rendlio.Layout.Tests` and reaches `Rendlio.Harness`. The native lane references neither, so
+measuring W2512 here from real engine calls means either widening that generator's visibility or
+copying it into the lane, and both are larger changes than the measurement. The five other CF
+fixtures of this programme carry committed `input.xlsx` bytes and are measured; this one is named as
+owed, in `docs/internal/test-results/RE-1153/acceptance.md`, rather than quietly skipped.
+
+What that costs is bounded and worth stating: §8 counts (rule, cell) pairs and has nothing to say
+about what a condition answered, so the product, the trip point and the request shape — everything
+this fixture claims — are already measured exactly by the injected evaluator above. What a real
+engine would add is only that five conditions this profile certifies really do evaluate, which
+`CF/expression-gantt` and `CF/cellis-computed` now say in the lane over committed bytes.
+
+**The milestone row above has not moved, and this section is why it has not.** Neither
+`rendlio sheets convert` nor `rendlio sheets diagnose` composes an engine on this build:
+`WorkbookConversion` and `WorkbookInspection` both call `RecalcCfExpressionEvaluator.Create` without
+an `engineFactory`, so FS-11 §2.7 (g) case 1 refuses every rule on both shipped pipelines whatever is
+staged on disk. Wiring that factory is filed as its own item out of RE-1186's acceptance run; until
+it lands, what a conversion of this workbook does is unchanged and the row above states it correctly.
+The acceptance evidence is `docs/internal/test-results/RE-1153/acceptance.md`.
