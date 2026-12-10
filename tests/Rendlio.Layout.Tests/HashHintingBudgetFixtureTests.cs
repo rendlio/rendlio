@@ -101,13 +101,16 @@ public sealed class HashHintingBudgetFixtureTests
     private const int TwoWidthsFormatId = 168;
 
     /// <summary>Its code: thirteen <c>M</c>s, a hard LF, forty-two commas, then the placeholder.</summary>
-    private const string TwoWidthsCode = "\"MMMMMMMMMMMMM\n,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,\"0";
+    private const string TwoWidthsCode = "\"MMMMMMMMMMMMM\n,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,\"0";
 
     /// <summary>
     /// A 120 pt column (160 px at MDW 7) — <c>wIn</c> 117 pt, which is
     /// <see cref="TwoWidthsFormatId"/>'s two overhangs.
     /// </summary>
     private const double TwoWidthsChars = 22.85;
+
+    /// <summary>§8.1's <c>wIn</c> for that column: <c>120 − 3</c>.</summary>
+    private const double TwoWidthsInnerWidthPt = 117.0;
 
     /// <summary>
     /// A 123 pt column (164 px) — <c>wIn</c> 120 pt, so the same display's widest line is 2.2622 pt
@@ -671,16 +674,6 @@ public sealed class HashHintingBudgetFixtureTests
         hashed.ShouldAllBe(static op => op.Unicode.All(static character => character == '#'));
         Codes(report).ShouldNotContain(LayoutWarnings.NumericDrawnInsideHintingBudget);
 
-        // The premise, read off the arithmetic the two bounds are: a bound from the compared line
-        // would have rescued this very cell, and the display's hashes it. Without this pair the
-        // assertion above could hold because the cell was past BOTH bounds, which would test nothing.
-        double comparedLineBound = CellContentLayout.HintingBudgetPt(13, 1751.0 * 11.0 / 2048.0);
-        double displayBound = CellContentLayout.HintingBudgetPt(13, 511.0 * 11.0 / 2048.0);
-        const double Overhang = 5.2622;
-
-        comparedLineBound.ShouldBeGreaterThan(Overhang);
-        displayBound.ShouldBeLessThan(Overhang);
-
         // And the control that says the bound narrowed rather than the column: the same display in a
         // column wide enough that the WIDEST line is inside the display's own bound is drawn — both
         // lines of it — so the comma has not become a cell-wide veto.
@@ -694,6 +687,40 @@ public sealed class HashHintingBudgetFixtureTests
         Codes(rescued).Count(static code =>
                 string.Equals(code, LayoutWarnings.NumericDrawnInsideHintingBudget, StringComparison.Ordinal))
             .ShouldBe(1);
+
+        // The premise, and it is read off those two ops rather than restated as literals — because the
+        // SHAPE is the whole of what this theory tests, and a display whose second line did not
+        // overflow its own box at all would satisfy every assertion above while demonstrating
+        // nothing. The column is the only thing that differs between the two runs, so the widths
+        // measured here are the widths the hashing run compared. RE-1435 review round 2 noted the
+        // straddle below was literal against literal; the code the straddle describes carried forty
+        // commas rather than the forty-two every document published, and nothing could see it.
+        drawn[0].Unicode.ShouldBe(new string('M', 13));
+        drawn[1].Unicode.ShouldBe(new string(',', 42) + "0");
+
+        double widest = Advance(drawn[0]);
+        double second = Advance(drawn[1]);
+        double comparedLineNarrowest = drawn[0].Glyphs.Min(static glyph => glyph.AdvPt);
+        double displayNarrowest = drawn.Min(static op => op.Glyphs.Min(static glyph => glyph.AdvPt));
+
+        widest.ShouldBe(13 * 1751.0 * 11.0 / 2048.0, tolerance: 0.000001);
+        second.ShouldBe(((42 * 511.0) + 1038.0) * 11.0 / 2048.0, tolerance: 0.000001);
+        comparedLineNarrowest.ShouldBe(1751.0 * 11.0 / 2048.0, tolerance: 0.000001);
+        displayNarrowest.ShouldBe(511.0 * 11.0 / 2048.0, tolerance: 0.000001);
+
+        // Line 2 is narrower than `W` and still past its OWN box by more than a whole comma, which
+        // is FS-03 §8.1's case in one line: the compared-line reading draws this cell, and §8.10 then
+        // takes commas off line 2 whole.
+        second.ShouldBeLessThan(widest);
+        (second - TwoWidthsInnerWidthPt).ShouldBeGreaterThan(displayNarrowest);
+
+        // So the two bounds straddle the widest line's overhang: one read off the compared line
+        // would have rescued this very cell, and the display's hashes it. Without this pair the hash
+        // above could hold because the cell was past BOTH bounds, which would test nothing.
+        double overhang = widest - TwoWidthsInnerWidthPt;
+
+        CellContentLayout.HintingBudgetPt(13, comparedLineNarrowest).ShouldBeGreaterThan(overhang);
+        CellContentLayout.HintingBudgetPt(13, displayNarrowest).ShouldBeLessThan(overhang);
     }
 
     [Fact]

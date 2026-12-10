@@ -2410,15 +2410,20 @@ internal sealed class CellContentLayout
     /// <para>
     /// <b>The assertion that stands behind that sentence is one test, and it is named because it is
     /// one.</b> W3022 is the only warning this module raises whose message holes are <em>numbers</em>
-    /// rather than a reference or a name, so this expression is the whole of the culture surface —
-    /// and since RE-1435 the only committed workbook that reaches it is
-    /// <c>spec/fixtures/LAY/hash-hinting-budget</c>. Its foreign-culture theory is
+    /// rather than a reference or a name, so this expression is the whole of the culture surface.
+    /// <em>Every</em> committed workbook that still raises a W3022 reaches it, since each such
+    /// warning carries two of these holes — <c>HintingBudgetClipBoundTests</c>' <c>ReachedRows</c>
+    /// and <c>BestFit</c> are the two tables that enumerate them, and the count is deliberately left
+    /// to those rather than restated here. What one workbook holds <em>alone</em> is the culture
+    /// coverage: <c>spec/fixtures/LAY/hash-hinting-budget</c> is the only one whose message is read
+    /// back under a foreign culture, by
     /// <c>HashHintingBudgetFixtureTests.Both_widths_are_spelled_with_a_point_under_a_real_foreign_culture</c>.
     /// This used to cite "this module's culture-invariance suites" in the plural: the one that read
     /// the message was <c>MergeSpillCultureInvarianceTests</c>, whose cell OPEN-57's second bound now
     /// hashes, so that suite asserts W3022's <em>absence</em> and no <c>*CultureInvarianceTests</c>
     /// file reaches a raising fixture. RE-1435 review round 1 found the plural pointing at a set that
-    /// no longer covered this.
+    /// no longer covered this; round 2 found its replacement narrowing "reaches" to the one fixture
+    /// that reads the message back, which is a claim about coverage and not about reach.
     /// </para>
     /// </remarks>
     private static string Points(double value) => value.ToString("0.####", CultureInfo.InvariantCulture);
@@ -3321,12 +3326,14 @@ internal sealed class CellContentLayout
         /// <c>innerLeft + (wIn − lineWidth)</c>, so a line narrower than <c>W</c> but still wider than
         /// <c>wIn</c> is clipped by its own smaller overhang, and it loses a whole advance whenever
         /// that overhang reaches its own narrowest one. A bound taken from the widest line alone does
-        /// not cover it: with Carlito 11 an <c>M</c> is 9.4048 pt and a comma 2.7446 pt, so thirteen
-        /// <c>M</c>s against forty-two commas is a display whose second line is only 1.4126 pt
-        /// narrower than <c>W</c>, and in a 120 pt column (<c>wIn</c> 117 pt) the two overhangs are
-        /// 5.2622 pt and 3.8496 pt. The first is inside the 9.3948 pt a bound from line 1 allows —
-        /// so the compared-line reading draws the cell — and the second is past a whole comma, so
-        /// §8.10 takes commas off line 2 entirely. The narrowness of the second line is what makes
+        /// not cover it: with Carlito 11 an <c>M</c> is 9.404785 pt and a comma 2.744629 pt — six
+        /// places, because Carlito's em is 2048 units and the figures below do not reproduce from
+        /// four — so thirteen <c>M</c>s against forty-two commas and a <c>0</c> placeholder
+        /// (5.575195 pt) is a display whose second line is only 1.4126 pt narrower than <c>W</c>, and
+        /// in a 120 pt column (<c>wIn</c> 117 pt) the two overhangs are 5.2622 pt and 3.8496 pt. The
+        /// first is inside the 9.3948 pt a bound from line 1 allows — so the compared-line reading
+        /// draws the cell — and the second is past a whole comma, so §8.10 takes commas off line 2
+        /// entirely. The narrowness of the second line is what makes
         /// it reachable: <c>n = 13</c> leaves the per-advance bound loose enough to rescue line 1 at
         /// all. Taking the minimum over every line makes the promise hold for all of them, and errs
         /// towards FS-02 §17 rule 4 — the faithful behaviour this arm declines — for the displays
