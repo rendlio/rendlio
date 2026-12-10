@@ -222,10 +222,16 @@ reference; `H2` and `I2` take the first weekend and `G2` takes nothing, which is
 above rather than a rectangle. So a real engine agrees with the helper block, which is the one thing
 the fake beside it could never say.
 
-**The milestone row above has not moved, and this section is why it has not.** Neither
-`rendlio sheets convert` nor `rendlio sheets diagnose` composes an engine on this build:
-`WorkbookConversion` and `WorkbookInspection` both call `RecalcCfExpressionEvaluator.Create` without
-an `engineFactory`, so FS-11 §2.7 (g) case 1 refuses every rule on both shipped pipelines whatever is
-staged on disk. Wiring that factory is filed as its own item out of RE-1186's acceptance run; until
-it lands, what a conversion of this workbook does is unchanged and the row above states it correctly.
-The acceptance evidence is `docs/internal/test-results/RE-1153/acceptance.md`.
+**The expectation above has not moved, and this section is why it has not.** The acceptance runs
+this section reports were taken on 2026-12-09, when neither `rendlio sheets convert` nor
+`rendlio sheets diagnose` composed an engine: both callers reached
+`RecalcCfExpressionEvaluator.Create` without an `engineFactory`, and it answered FS-11 §2.7 (g)
+case 1 without probing, whatever was staged on disk. *Since RE-1460 that is a statement about those
+runs and no longer about the build* — `Create` now composes FS-11 §4's native adapter whenever its
+caller supplies no factory, so both shipped pipelines probe FS-11 §5.3's `runtimes/<rid>/native/`.
+The expectation above still does not move: the guards it is taken from pass no
+`ICfExpressionEvaluator` to `CfRun.Of` and take `CfUnavailableExpressionEvaluator` whatever is on
+disk, and on the shipped path `artifacts/native/` is git-ignored, so a checkout that has not run the
+container build has nothing for the probe to find. Converting a workbook with the library actually
+loaded is filed as **RE-1490**; `docs/internal/test-results/RE-1153/acceptance.md` is the acceptance
+evidence, and the record of what the shipped path did before RE-1460.
