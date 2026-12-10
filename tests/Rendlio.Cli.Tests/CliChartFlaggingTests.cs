@@ -1,4 +1,6 @@
+using System.IO.Compression;
 using System.Reflection;
+using System.Text;
 using System.Text.Json;
 using Rendlio.Charts;
 using Rendlio.Report;
@@ -240,6 +242,54 @@ public sealed class CliChartFlaggingTests : IDisposable
             .ShouldNotContain(ChartParts.NotRenderedDetail);
     }
 
+    [Fact]
+    public void A_diagnose_whose_workbook_does_not_parse_names_the_verb_in_every_chart_row_too()
+    {
+        // The same OPEN-32(l) clause on the run that does NOT reach the statement above. FS-01 §1.4
+        // makes a malformed required part fatal, so the loader's failure arm is what publishes §12's
+        // rows (FS-05 Open 14, and FS-12 §10.4 writes the report for the failed run anyway) — and
+        // for one release that arm published the generic sentence whatever the verb, so `diagnose`
+        // over a corrupt workbook told the user that `column-clustered` and `bar-clustered` belong
+        // to a family that has not landed. The clause is unqualified and so is this: a diagnose run
+        // that fails is a diagnose run.
+        //
+        // End to end rather than at the seam, and deliberately: the loader's own suite can hold the
+        // failure arm's payload, but only a run of the binary can say that the verb hands it the
+        // sentence THIS verb owes. The two halves of that are what the defect fell between.
+        JsonElement report = Diagnose(PackageWithUnparsableSheet(), "broken-sheet", out int exitCode);
+
+        exitCode.ShouldBe(
+            ReportStatus.InvalidInput.ToExitCode(),
+            "FS-01 §1.4: the workbook references the sheet, so the malformed part is fatal.");
+        report.GetProperty("result").GetProperty("status").GetString()
+            .ShouldBe(ReportStatus.InvalidInput.ToToken());
+
+        IReadOnlyList<string> charted =
+        [
+            .. report.GetProperty("features").EnumerateArray()
+                .Select(static feature => feature.GetProperty("id").GetString())
+                .Where(static id => id?.StartsWith("F-CHT-", StringComparison.Ordinal) == true)
+                .Select(static id => id!),
+        ];
+
+        // Non-vacuity twice over: the rows survived the failure at all (Open 14's property, which is
+        // why the detection reads ahead of the intake), and the two families `convert` draws are
+        // among them — they are what makes the generic sentence a false statement rather than a
+        // clumsy one.
+        charted.ShouldNotBeEmpty("a failed diagnose still owes §12 its rows.");
+        charted.ShouldContain(Features.F_CHT_ColumnClustered);
+        charted.ShouldContain(Features.F_CHT_BarClustered);
+
+        foreach (string id in charted)
+        {
+            FeatureEntries(report, id)
+                .ShouldHaveSingleItem(id)
+                .GetProperty("detail")
+                .GetString()
+                .ShouldBe(ChartParts.NotRenderedByThisVerbDetail, id);
+        }
+    }
+
     /// <summary>
     /// Every W40xx code <see cref="ChartWarnings"/> publishes, read off the type.
     /// </summary>
@@ -273,22 +323,80 @@ public sealed class CliChartFlaggingTests : IDisposable
     ];
 
     /// <summary>Runs <c>sheets diagnose --report</c> over the fixture and reads the report back.</summary>
-    private JsonElement Diagnose(out int exitCode)
+    private JsonElement Diagnose(out int exitCode) =>
+        Diagnose(CliTestPaths.FixtureInput(Fixture), Fixture.Replace('/', '-'), out exitCode);
+
+    /// <summary>Runs <c>sheets diagnose --report</c> over one workbook and reads the report back.</summary>
+    /// <param name="input">The workbook to diagnose.</param>
+    /// <param name="name">The report file's name, without its extension.</param>
+    /// <param name="exitCode">The exit code the run returned.</param>
+    /// <returns>The report document's root.</returns>
+    private JsonElement Diagnose(string input, string name, out int exitCode)
     {
-        string path = Path.Combine(_scratch, Fixture.Replace('/', '-') + ".json");
-        var run = CliRun.Of(
-            "sheets",
-            "diagnose",
-            CliTestPaths.FixtureInput(Fixture),
-            "--report",
-            path);
+        string path = Path.Combine(_scratch, name + ".json");
+        var run = CliRun.Of("sheets", "diagnose", input, "--report", path);
 
         exitCode = run.ExitCode;
-        File.Exists(path).ShouldBeTrue($"{Fixture}: no report at {path}. {run.Diagnostics}");
+        File.Exists(path).ShouldBeTrue($"{name}: no report at {path}. {run.Diagnostics}");
 
         // Cloned so the document can be disposed and the element still read, as
         // CliDiagnoseFixtureTests does for the same reason.
         using var document = JsonDocument.Parse(File.ReadAllText(path));
         return document.RootElement.Clone();
+    }
+
+    /// <summary>
+    /// The fixture's package with its one worksheet replaced by markup that is not well-formed,
+    /// written into this class's scratch directory.
+    /// </summary>
+    /// <returns>The path of the assembled workbook.</returns>
+    /// <remarks>
+    /// One edit, and every other byte is the committed fixture's: the eight chart parts, the
+    /// drawing that anchors them and the relationships that reach them are untouched, so a chart
+    /// row this run does not carry was lost by the failure and not by the package. Not a fixture —
+    /// nothing but this class reads it — so it needs no <c>spec/excel-verdicts.json</c> row, and it
+    /// is the same construction <c>Rendlio.Engine.Tests.WorkbookLoadingTests</c> makes for the
+    /// loader's own failure arm: transcribed rather than shared, because that is another assembly.
+    /// </remarks>
+    private string PackageWithUnparsableSheet()
+    {
+        const string SheetPart = "xl/worksheets/sheet1.xml";
+
+        // Well-formedness rather than schema, because that is what `PartReader` fails a required
+        // part on (W1004) — a schema-invalid but well-formed sheet parses to a model and warns.
+        const string Unparsable =
+            """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"""
+            + """<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">"""
+            + """<sheetData><row r="1"><c r="A1"><v>1</v></c>""";
+
+        string path = Path.Combine(_scratch, "broken-sheet.xlsx");
+        bool replaced = false;
+
+        using (ZipArchive source = ZipFile.OpenRead(CliTestPaths.FixtureInput(Fixture)))
+        using (FileStream file = File.Create(path))
+        using (var target = new ZipArchive(file, ZipArchiveMode.Create))
+        {
+            foreach (ZipArchiveEntry entry in source.Entries)
+            {
+                bool sheet = string.Equals(entry.FullName, SheetPart, StringComparison.Ordinal);
+                replaced |= sheet;
+
+                using Stream reading = entry.Open();
+                using Stream writing = target.CreateEntry(entry.FullName).Open();
+
+                if (sheet)
+                {
+                    writing.Write(Encoding.UTF8.GetBytes(Unparsable));
+                }
+                else
+                {
+                    reading.CopyTo(writing);
+                }
+            }
+        }
+
+        replaced.ShouldBeTrue($"the package no longer carries {SheetPart}");
+
+        return path;
     }
 }
