@@ -112,11 +112,11 @@ repair prompt rather than an open.
 3. §8.8 raises no `W3xxx` at all — it has no warning row in FS-03's table and none may be
    invented (FS-00 §15 rule 2), and `Admission`'s range does not cross a page break. That holds
    **with** the entry above: FS-00 §15 rule 2 owes a feature occurrence and not a code. The workbook
-   raises **no W3xxx of any section's** — it carried exactly one, §8.1's, between 2026-12-03 and
-   2026-12-04; see the note below.
+   raises **no W3xxx of any section's** — it carried exactly one, §8.1's, from RE-1368 until
+   RE-1435; see the note below.
 
-**`Directions!A7` hashes, stopped hashing on 2026-12-03 (RE-1368), and hashes again since 2026-12-04
-(RE-1435).** Its General display is 58.228 pt in a 53.25 pt inner box — over by 4.978 pt across
+**`Directions!A7` hashes: it stopped hashing with RE-1368, and hashes again since RE-1435.** Its
+General display is 58.228 pt in a 53.25 pt inner box — over by 4.978 pt across
 eleven advances. RE-1368's hinting budget was `11 × 0.75 = 8.25 pt`, which admitted that overhang, so
 §8.1 declined FS-02 §17 rule 4, the digits were drawn, §8.10 clipped them at A's own inner edge, and
 one `F-NUM-hash-fill` `approximated` occurrence and one **W3022** recorded the deviation. RE-1435
@@ -128,8 +128,8 @@ display fits by construction), and rule 4's own sentence keeps the report silent
 the rig measurement that would replace both bounds.
 
 What this row exists to pin is §8.8's first precondition, which is a statement about the FS-02
-**class** and not about the width: a numeric cell takes no neighbour however it is drawn. Between the
-two dates above the row could make a *stronger* claim as well — a number genuinely wider than its
+**class** and not about the width: a numeric cell takes no neighbour however it is drawn. Between
+those two changes the row could make a *stronger* claim as well — a number genuinely wider than its
 box, with two empty neighbours beside it, taking neither — and a hashed display cannot, because
 hashes fit their box and so are never asking to spill. That stronger witness now lives in
 `tests/Rendlio.Layout.Tests/HashHintingBudgetFixtureTests.cs`
