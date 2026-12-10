@@ -169,6 +169,26 @@ public sealed partial class LayFixtureReadmeLayerStateTests
         + "picture painter is composed at this milestone, and every frame this workbook anchors "
         + "is a picture.";
 
+    /// <summary>
+    /// The fourth census's control: the claim <c>LAY/drawing-frame-pages</c> carried until RE-1244
+    /// composed FS-05's painter, in that README's own words.
+    /// </summary>
+    /// <remarks>
+    /// <b>Its own control, because the Fact's other one cannot fail for it.</b>
+    /// <see cref="ComposedChartPainter"/> reads <c>WorkbookConversion</c> and answers "is the
+    /// composition still there"; nothing answers "does the ban still match anything", and that is
+    /// the failure <see cref="Control"/> exists for one census up — a pattern that stopped matching
+    /// leaves the sweep true of nothing and this class green while the READMEs drift. The wrap is
+    /// inside the token rather than where the README put it (after <c>of</c>), on purpose: the
+    /// pattern's only moving parts are its two <c>\s*</c>, a break after <c>of</c> exercises
+    /// neither, and folding a break into the space they have to cross is what
+    /// <see cref="Normalised"/> is here to do.
+    /// </remarks>
+    private const string NullChartPainterControl =
+        "**`expected.ir.json` is here, and it is the run with no painter composed** — which is "
+        + "every run of the product at this milestone, since `WorkbookConversion` passes "
+        + "`ChartPainter:\nnull`.";
+
     /// <summary>What to write instead, quoted in the failure so the fix does not need this file.</summary>
     private const string Remedy =
         "Layers 2 (§7's gridlines), 3 (§12's cell fills), 5 (§9's borders) and 7 (§14's drawing "
@@ -329,8 +349,12 @@ public sealed partial class LayFixtureReadmeLayerStateTests
     [Fact]
     public void No_LAY_fixture_README_claims_the_conversion_composes_no_chart_painter()
     {
-        // The control first, and here it is a fact about another project's source rather than about
-        // a pattern: everything below is false the moment that composition goes away.
+        // Both controls first, as the three Facts above do. This one's pair is unlike theirs: one
+        // reads another project's source — everything below is false the moment that composition
+        // goes away — and one reads the banned wording, so that a sweep matching nothing cannot
+        // pass for a directory that is clean.
+        NullChartPainter().IsMatch(Normalised(NullChartPainterControl)).ShouldBeTrue();
+
         ComposedChartPainter()
             .IsMatch(Normalised(LayoutRepoPaths.Doc(WorkbookConversionSource)))
             .ShouldBeTrue(

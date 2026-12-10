@@ -104,6 +104,42 @@ public sealed class DrawingFramesTests
         entry.Status.ShouldBe(FeatureStatus.Skipped);
     }
 
+    /// <summary>
+    /// A hidden frame's <c>detail</c> is FS-03 OPEN-50's sentence about the flag, not the sentence
+    /// its kind earns when Excel does show it.
+    /// </summary>
+    /// <remarks>
+    /// The status and the detail are settled in two different places — the status above the kind
+    /// switch, the sentence inside <c>Detail</c> — so the Fact above cannot see a pass that grades
+    /// a hidden frame <c>skipped</c> and then hands its reader the kind's own "nothing is drawn for
+    /// it at this milestone" sentence, which is a statement about a frame Excel shows and a
+    /// milestone this one would have outlived. Both halves are asserted, because either alone is
+    /// weak: that the flag is named at all, and that the sentence is <em>not</em> the one the same
+    /// frame earns visible — the second is what fails if the two ever collapse into one string.
+    /// <para><b>Over every reported kind, because only one of them was held.</b>
+    /// <c>DrawingSourceDetailTests.A_hidden_picture_is_skipped_whatever_its_source</c> pins the
+    /// first half for a picture and for its three sources; a text box and a SmartArt diagram had
+    /// nothing. Reading <see cref="ReportedKinds"/> rather than listing the three is what keeps
+    /// that from happening again to the next kind added to it.</para>
+    /// </remarks>
+    [Theory]
+    [MemberData(nameof(ReportedKinds))]
+    public void A_hidden_frames_detail_is_the_flags_sentence_and_not_its_kinds(
+        DrawingFrameKind kind,
+        GraphicFrameContent graphic,
+        string id)
+    {
+        string? shown = Report(Frame(kind, graphic)).Features.ShouldHaveSingleItem().Detail;
+
+        FeatureEntry hidden = Report(Frame(kind, graphic) with { Hidden = true })
+            .Features
+            .ShouldHaveSingleItem();
+
+        hidden.Id.ShouldBe(id);
+        hidden.Detail.ShouldNotBeNull().ShouldContain("xdr:cNvPr/@hidden");
+        hidden.Detail.ShouldNotBe(shown);
+    }
+
     [Fact]
     public void The_location_is_the_sheet_the_anchor_corner_and_the_frame_name()
     {
