@@ -772,10 +772,16 @@ internal sealed class SyntheticRepo : IDisposable
     /// Where the documents go, repo-relative — defaults to the verb's own default, so a caller that
     /// does not care asserts the shipped destination rather than one invented for the test.
     /// </param>
+    /// <param name="adapter">
+    /// The engine stand-in, or null for the pair adapter. A row passes its own only to model what
+    /// the pair adapter will not do: report a render as finished and leave something other than a
+    /// whole document behind it.
+    /// </param>
     /// <param name="ct">Cancellation, as the verb threads it into the per-file loop.</param>
     /// <returns>The exit code and both streams, LF-normalised.</returns>
     internal async Task<(int Exit, string Stdout, string Stderr)> PdfaSample(
         string? outputDirectory = null,
+        Func<CandidateRenderOptions, ICandidateAdapter>? adapter = null,
         CancellationToken ct = default)
     {
         using var stdout = new StringWriter();
@@ -791,7 +797,7 @@ internal sealed class SyntheticRepo : IDisposable
                 outputDirectory ?? PdfaSampleRun.DefaultOutputDirectory),
             stdout,
             stderr,
-            Adapter,
+            adapter ?? Adapter,
             ct);
 
         return (outcome.ExitCode, Normalise(stdout), Normalise(stderr));
