@@ -36,16 +36,23 @@ public sealed class DrawingFramesTests
     public static TheoryData<DrawingFrameKind, GraphicFrameContent, string> ReportedKinds => new()
     {
         { DrawingFrameKind.Picture, GraphicFrameContent.None, Features.F_IMG_Picture },
-        { DrawingFrameKind.Shape, GraphicFrameContent.None, Features.F_LAY_Shape },
         { DrawingFrameKind.TextBox, GraphicFrameContent.None, Features.F_LAY_Textbox },
-        { DrawingFrameKind.Connector, GraphicFrameContent.None, Features.F_LAY_Connector },
-        { DrawingFrameKind.GroupShape, GraphicFrameContent.None, Features.F_LAY_GroupShape },
         { DrawingFrameKind.GraphicFrame, GraphicFrameContent.SmartArt, Features.F_LAY_Smartart },
     };
 
     /// <summary>Every kind the pass is silent about, and the section that owns each silence.</summary>
     public static TheoryData<DrawingFrameKind, GraphicFrameContent> UnreportedKinds => new()
     {
+        // FS-19 §11's split, from the side that gave the rows up: "a frame kind layer 7 draws is
+        // reported by the layer at the moment of drawing; the pre-render emitter reports only the
+        // kinds it does not yet draw, and stops reporting a kind when its rendering child lands."
+        // RE-1162 phase 4a is that child for these three, and `Rendlio.Layout.ShapeFramePainter`
+        // records them at the grade each frame's own rules earn. A `txBox` shape stays above,
+        // because §7's body is phase 5's — its outline is drawn and earns `F-LAY-shape` from the
+        // layer, which is §11's "two true sentences about one object" and not a double count.
+        { DrawingFrameKind.Shape, GraphicFrameContent.None },
+        { DrawingFrameKind.Connector, GraphicFrameContent.None },
+        { DrawingFrameKind.GroupShape, GraphicFrameContent.None },
         // FS-05 §12's: already W4021 plus a per-construct entry, and a second one here would
         // double every construct's count.
         { DrawingFrameKind.GraphicFrame, GraphicFrameContent.Chart },
@@ -119,7 +126,7 @@ public sealed class DrawingFramesTests
     {
         // Substituting a zero for an absent xdr:from would put the frame at A1, a position the file
         // never gave it — the same refusal DrawingAnchor's own remarks make about defaulting.
-        DrawingFrame frame = Frame(DrawingFrameKind.Shape, GraphicFrameContent.None) with
+        DrawingFrame frame = Frame(DrawingFrameKind.TextBox, GraphicFrameContent.None) with
         {
             Anchor = new DrawingAnchor(
                 DrawingAnchorKind.Absolute,
@@ -143,7 +150,7 @@ public sealed class DrawingFramesTests
         // xdr:cNvPr/@name is optional, and a frame without one is still a frame the page loses.
         // ReportLocation refuses to exist with all three components null, so this is also the
         // assertion that the sheet alone is enough to build one.
-        DrawingFrame unnamed = Frame(DrawingFrameKind.Connector, GraphicFrameContent.None) with
+        DrawingFrame unnamed = Frame(DrawingFrameKind.TextBox, GraphicFrameContent.None) with
         {
             Name = null,
         };
@@ -161,9 +168,9 @@ public sealed class DrawingFramesTests
     [Fact]
     public void Two_frames_of_one_kind_are_two_occurrences_on_one_entry()
     {
-        // Per frame, not per part and not per kind-per-sheet: two rectangles are two rectangles
-        // missing from the page. The distinct locations are what make the count checkable.
-        DrawingFrame first = Frame(DrawingFrameKind.Shape, GraphicFrameContent.None);
+        // Per frame, not per part and not per kind-per-sheet: two text boxes are two bodies missing
+        // from the page. The distinct locations are what make the count checkable.
+        DrawingFrame first = Frame(DrawingFrameKind.TextBox, GraphicFrameContent.None);
         DrawingFrame second = first with
         {
             Name = "Second",
@@ -213,7 +220,10 @@ public sealed class DrawingFramesTests
     [Fact]
     public void The_public_locate_answers_exactly_what_the_pass_publishes()
     {
-        DrawingFrame frame = Frame(DrawingFrameKind.Shape, GraphicFrameContent.None);
+        // A text box, because it is the kind this pass still reports (FS-19 §11) and the claim is
+        // about `Locate`, which every kind goes through — including the three the layer took over,
+        // whose own occurrences are written at exactly this location.
+        DrawingFrame frame = Frame(DrawingFrameKind.TextBox, GraphicFrameContent.None);
         Sheet sheet = Workbook(frame).Sheets.ShouldHaveSingleItem();
         ReportLocation published = Report(frame).Features.ShouldHaveSingleItem().Locations.ShouldHaveSingleItem();
 

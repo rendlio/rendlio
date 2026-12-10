@@ -132,11 +132,11 @@ public sealed record LayoutInputs(
 /// and §8.9's merged unions, row-major over the page slice), layer 5
 /// (<see cref="BorderLayer"/>, §9.3) and over them layer 6
 /// (<see cref="PageContent"/>, §8.1–§8.4's cell text, row-major over the page slice), then the header
-/// and footer text runs (layer 8), outside that clip, and FS-15 §9's watermark (layer 9) after them
-/// on an unlicensed run. Layer 7 (<see cref="DrawingLayer"/>, §14's fourth bullet) is wired and
-/// draws what a composed painter gives it — nothing on a run that composes none, which is every run
-/// at this milestone. Layer 4 is still empty: FS-04's CF geometry is its own child's, and it slots
-/// in beside these five in the same list — each is a positioned parameter of
+/// and footer text runs (layer 8), outside that clip. Layer 7 (<see cref="DrawingLayer"/>, §14's fourth bullet) draws: FS-19's
+/// autoshapes, connectors and groups through <see cref="ShapeFramePainter"/>, plus whatever a
+/// composed painter gives it for a chart frame — nothing on a run that composes none, which is
+/// every run at this milestone. Layer 4 is still empty: FS-04's CF geometry is its own child's, and
+/// it slots in beside these six in the same list — each is a positioned parameter of
 /// <see cref="PageAssembly.Page"/> rather than an omission, so an empty one is a page
 /// with nothing of that layer to draw. So the page <em>count</em>, <em>size</em> and
 /// <em>order</em> a full-IR golden already pinned are joined by every printed gridline, every cell
@@ -295,7 +295,8 @@ public sealed class LayoutEngine : ILayoutEngine
                 sheet,
                 _inputs.NormalFace,
                 _inputs.NormalSizePt,
-                _inputs.ChartPainter);
+                _inputs.ChartPainter,
+                report);
 
             if (sheet.Setup is not ResolvedPageSetup setup || sheet.PageCount == 0)
             {
@@ -361,7 +362,7 @@ public sealed class LayoutEngine : ILayoutEngine
                         conditionalFormatting: [],
                         strokes,
                         content.Paint(sheet, placement, merges, frame),
-                        drawings?.Page(placement, titleWidthPt, titleHeightPt, setup) ?? [],
+                        drawings?.Page(placement, area, titleWidthPt, titleHeightPt, setup) ?? [],
                         composer.Compose(state, pageInSheet, page),
                         options.Watermark));
                 }
@@ -665,8 +666,9 @@ internal static class PageAssembly
     /// <param name="drawings">
     /// §12's layer 7 for this page — every frame of a drawing part in document order, each wrapped
     /// in its own <c>save</c>/<c>clipRect</c>/<c>restore</c> (<see cref="DrawingLayer"/>, §14's
-    /// fourth bullet). Empty for a page that holds no part of any frame, and empty on every run
-    /// that composes no painter (<see cref="LayoutInputs.ChartPainter"/>).
+    /// fourth bullet). Empty for a page that holds no part of any frame, and for a sheet whose only
+    /// frames are the kinds nothing draws yet — a picture (RE-1161), or a chart on a run that
+    /// composed no painter (<see cref="LayoutInputs.ChartPainter"/>).
     /// </param>
     /// <param name="headerFooter">§11's ops for this page, in paint order; empty when the page has neither.</param>
     /// <param name="watermark">

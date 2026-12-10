@@ -28,8 +28,12 @@ every one of the flips are in the template corpus**; the bug-report half contrib
 `@rot` and no flip at all. So this fixture's subject is real markup, and the one
 case FS-19 has to guess about (the composition order) is real too.
 
-**Nothing in it is drawn at this milestone.** FS-03 §12's layer 7 is empty and FS-19 is the module
-that fills it; layers 4 and 7 are the two the engine emits nothing into.
+**What is drawn at this milestone, and what is not.** RE-1162 phase 4a fills FS-03 §12's layer 7 with
+FS-19 §2's geometry, §3's transforms, §4's fills, §5's lines and §6's effects, so every frame below
+whose outline FS-19 states is now ink on the page. What it does **not** draw is §7's text bodies,
+which are RE-1162 phase 5's, and §4's gradient banding, which is phase 4b's — so a text-bearing frame
+here moves again at phase 5 and **RE-1162 phase 6 (RE-1251) takes the final regeneration**. Layer 4
+is the one the engine still emits nothing into.
 
 ## The grid is stated, not measured
 
@@ -124,9 +128,13 @@ Letter portrait, and is an assertion about FS-03 §6.3 rather than about Excel.
 
 `tests/Rendlio.Layout.Tests/ShapeFixtureTests.cs`: nine frames out of one part, five
 `DrawingFrameKind.Shape` and four `DrawingFrameKind.TextBox` — the `cNvSpPr/@txBox` split asserted
-rather than assumed — each with its declared name and anchor; none hidden; five `F-LAY-shape` and
-four `F-LAY-textbox` `unsupported` occurrences and no other feature id; and two independent parses
-agreeing.
+rather than assumed — each with its declared name and anchor; none hidden; four `F-LAY-textbox`
+`unsupported` occurrences from the pre-render pass, which is what the four text bodies still owe
+until phase 5 draws them; and two independent parses agreeing.
+
+`tests/Rendlio.Layout.Tests/ShapeRenderFixtureTests.cs` carries the ink: FS-19 §11's occurrences and
+its W42xx rows, both derived from the declaration by §2–§6's own rules rather than transcribed, and
+the geometry each frame lands at, derived from the anchor and the stated grid.
 
 `tests/Rendlio.Layout.Tests/LayGoldenTests.cs` carries the golden: that it is the canonical IR
 (FS-08 §6) of these committed bytes, that it is its own canonical form, that `IrValidator` passes it,
@@ -138,13 +146,17 @@ and that two runs serialize alike.
 portrait, holding FS-03 §12's layer 1 (the page fill), the body clip frame and layer 6's one stated
 cell.
 
-**Nothing in it is a drawing.** The printed rectangle is **`A1:M16`** — thirteen columns of 56.25 pt
-is 731.25 pt, wider than a US Letter portrait body, so FS-03 §6.3 cuts it into two column strips — and
-the second page exists because of `Across The Break`'s anchor. When layer 7 paints, that frame is the
-one the strip boundary runs through, and this golden is what its clip is measured against.
+The printed rectangle is **`A1:M16`** — thirteen columns of 56.25 pt is 731.25 pt, wider than a US
+Letter portrait body, so FS-03 §6.3 cuts it into two column strips — and the second page exists
+because of `Across The Break`'s anchor.
 
-**RE-1162 phases 4a and 5 are the children that draw these frames and phase 6 (RE-1251) regenerates
-this golden.**
+**This is the fixture that shows the clip is the page's block and not the frame's rectangle.** Every
+turned frame here paints outside its own `frameRect`: a 168.75 × 80 pt `rect` at 45° has a 175.89 pt
+bounding box on both axes, and `Across The Break` at 20° spans 714.51 × 325.28 pt against a 731.25 ×
+80 pt anchor. FS-19 §10.1's third measured row clips to the content block, so all of that ink is
+drawn and only the page's own edge cuts it — an implementation that intersected the clip with
+`frameRect` would slice the corners off all four turned frames and off both halves of
+`Across The Break`, which is drawn on both strips at full size.
 
 No row is grown by FS-03 §3.2 (no `F-LAY-row-auto` occurrence), so FS-03 **OPEN-3** cannot
 re-baseline it.

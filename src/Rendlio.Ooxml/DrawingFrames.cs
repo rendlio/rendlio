@@ -219,20 +219,23 @@ public static class DrawingFrames
                 report.Add(Features.F_IMG_Picture, status, where, detail);
                 break;
 
-            case DrawingFrameKind.Shape:
-                report.Add(Features.F_LAY_Shape, status, where, detail);
-                break;
-
             case DrawingFrameKind.TextBox:
                 report.Add(Features.F_LAY_Textbox, status, where, detail);
                 break;
 
+            case DrawingFrameKind.Shape:
             case DrawingFrameKind.Connector:
-                report.Add(Features.F_LAY_Connector, status, where, detail);
-                break;
-
             case DrawingFrameKind.GroupShape:
-                report.Add(Features.F_LAY_GroupShape, status, where, detail);
+                // FS-19 §11: "a frame kind layer 7 draws is reported by the layer at the moment of
+                // drawing; the pre-render emitter reports only the kinds it does not yet draw, and
+                // stops reporting a kind when its rendering child lands." RE-1162 phase 4a is that
+                // child for these three — `Rendlio.Layout.ShapeFramePainter` records
+                // `F-LAY-shape`, `F-LAY-connector` and `F-LAY-group-shape` at the grade each
+                // frame's own rules earn — so reporting them here too would double every one of
+                // them. A TEXT BOX keeps its row above: §7's body is phase 5's, so `F-LAY-textbox`
+                // is still a kind nothing draws. Its *outline* is drawn, and is one
+                // `F-LAY-shape` occurrence written by that painter, which is §11's "a shape with
+                // text is one `F-LAY-shape` AND one `F-LAY-textbox`".
                 break;
 
             case DrawingFrameKind.GraphicFrame when frame.Graphic == GraphicFrameContent.SmartArt:

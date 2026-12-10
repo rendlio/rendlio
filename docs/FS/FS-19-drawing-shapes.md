@@ -169,10 +169,17 @@ resolved.
 `Rendlio.Layout`: the asset and its strict reader (`PresetGeometryAsset`, `PresetGeometryTable`),
 §2.3's evaluator (`GeometryGuideEvaluator`, `GeometryRefusal`), the outline builder
 (`ShapeOutline`, `CustomGeometry`) and the helpers §4's banding and §10's page pass will consume
-(`BezierFlattening`, `PathBounds`). **Nothing is drawn yet**: the outputs are `IrPathSeg` lists in a
-shape's own box, layer 7 is still empty, and no `ReportBuilder` is touched — a refusal is returned
-as a value for the painter to record at the moment of decision. RE-1162 phase 4a is the first
-consumer.
+(`BezierFlattening`, `PathBounds`); a refusal is returned as a value for the painter to record at
+the moment of decision rather than written to a `ReportBuilder` by the geometry itself.
+
+**RE-1162 phase 4a is the consumer, and it draws.** `Rendlio.Layout.ShapeFramePainter` asks
+`ShapeOutline` for the outline of every `xdr:sp`, `xdr:cxnSp` and group member, maps it through §3's
+transform into sheet points and emits it into §12's layer 7 as `fillPath`/`strokePath` — one
+`fillPath` per `a:path` under §2.4's nonzero rule (**OPEN-32**), with §2.1's four shading modes
+applied per sRGB channel by `ShapeStyleTables.Shaded`. A preset outside §2.2's table draws no
+outline and records `F-LAY-shape-geometry-other` `unsupported` with **W4201**; a refusal records
+`F-LAY-shape` `unsupported` with **W4210**. Both are reached by `LAY/shapes-basic`'s `cube`, which
+is the only `F-LAY-shape-geometry-other` occurrence in the tree.
 
 **`rect` is carried, and it is carried because §7.1 reads it.** A `presetShapeDefinition` may state
 an `a:rect` — the *text* rectangle, a sibling of `pathLst` (ECMA-376 Part 1 §20.1.9.22) — whose four
@@ -484,8 +491,14 @@ and rotation — and that the composition is recursive through nested groups.
 2×3 affine in binary64, with `Flip`, `Rotate`, `TryChildSpace` and a `Compose` that is applied once
 per group level, and `PathTransform` to bake it into coordinates — which is the only way the IR can
 carry a transform at all (FS-08 §3.2). `ForFrame` is the flip-then-rotate composition this section
-states. **Nothing is placed on a page yet**: the frame rectangle comes from FS-03 §14 and reaching
-for it is RE-1162 phase 4a's.
+states.
+
+**RE-1162 phase 4a places it.** `ShapeFramePainter` composes `ForFrame(frameRect, flipH, flipV, rot)`
+for a top-level frame — the anchor's rectangle, and the shape's own `a:off`/`a:ext` read for nothing
+(**OPEN-1**) — and for a group composes `Rotate ∘ Flip` about the group box on top of whatever chain
+the group sits in, with each member's box mapped through §9.1's child space first. A flip composed
+with a rotation that is not a multiple of 90° records `approximated` with **W4216**, which is
+OPEN-2's still-open half; a flip alone and a rotation alone compose with nothing and are `rendered`.
 
 **Phase 3 re-read §20.1.7.6 and OPEN-2's premise held.** The element states a flip *"about the center
 of its bounding box"* and a rotation in `ST_Angle`'s units, and states no order for their
@@ -545,6 +558,30 @@ with **`phClr` in the resolved style replaced by the reference's own colour** �
 any `EG_ColorChoice`) the `a:fillRef` carries, resolved through FS-01 §6.7.2's theme table. The
 resolved style is then read by this same table, so a `fillStyleLst` entry that is an `a:gradFill`
 bands exactly as a stated one does.
+
+**What is implemented.** RE-1162 phase 4a implements this table's six rows in
+`ShapeFramePainter.Fill`, over the fill `Rendlio.Ooxml` already resolved: the style matrix is spent
+at read time (§1), so an absent fill element arrives as the row it resolved to and this front reads
+one table rather than two. `a:noFill` and an unresolved absence paint nothing; `a:solidFill` paints
+its alpha with its colour; `a:pattFill` blends §4.1's measured coverage (**W4203**); `a:blipFill`
+paints nothing and records **W4204** (warn) until RE-1161's picture pipeline lands the `image` op;
+`a:grpFill` resolves through the nearest enclosing group's fill by the same table, and no group
+anywhere up the chain is no fill.
+
+**`a:gradFill` is the one row phase 4a does not implement as stated, and it says so at the moment of
+decision.** The banding helper above is RE-1162 phase 4b's, so a gradient is drawn by **FS-01 §6.5's
+own M1 cell rule** — the interpolation of the stops around position 0.5 — which is a rule this
+engine already states rather than a second one invented here. **W4202** is raised with a strip count
+of one and the occurrence's `detail` names §4's banding as the rule that replaces it. Nothing else
+in this section is deferred.
+
+**A `phClr` that reaches a frame paints nothing.** `ShapeColor` keeps the placeholder rather than
+resolving it, so that "the `a:fillRef` stated no colour" stays tellable from "it stated black"; the
+element then names no colour, and a fill element naming none contributes none — the disposition the
+reader already takes for a colour it cannot resolve (W2002). The frame records `approximated`.
+A colour whose `DroppedTransforms` is non-empty records `approximated` too, for the transform FS-01
+§6.7.2 gives no formula: the reader paints nothing, so the front that spends the colour is the one
+that states the deviation (FS-00 §3 R2).
 
 ### 4.1 `ST_PresetPatternVal` coverages
 
@@ -628,6 +665,28 @@ Three rules the table cannot carry:
    the page margin **not** scaling; and a group whose `a:ext` is twice, half or two-by-one its
    `a:chExt` prints its member's stated 3 pt as 3 pt in every case, with the geometry scaled. So a
    group scales geometry alone. **OPEN-4** and **OPEN-20** are both resolved.
+
+**What is implemented.** RE-1162 phase 4a implements every row above in
+`ShapeFramePainter.Stroke`, emitting one `strokePath` per stroked `a:path` at
+`widthPt = @w / 12700 × ScaleFactor` — rule 3's page scale, applied at emission by
+`ShapeFramePlan.Paint` so that one layout serves two pages at two scales. §5.1's arrays are stored
+in multiples of the width and scale with it automatically, which is what makes rule 3's
+`@scale="50"` reading come out as `[6 4.5]` on a halved 3 pt `dash` without a second rule.
+
+**`solid` is `rendered` and raises no W4206.** §5.1 states it as "no dash — the stroke is
+continuous, and no `d` is emitted", which is exactly what is drawn, and W4206's template says the
+stroke was "drawn with its measured array": a template naming an array for a preset whose measured
+array is empty is the false sentence the Warning-codes section below forbids, reached from the
+inside. Every other preset raises it. A `@val` outside `ST_PresetLineDashVal` is drawn continuous
+and raises it too, because §5.1 measured the eleven the type admits and states no array for a
+twelfth.
+
+**W4207 is raised once per frame**, which is the cadence its own row states and the one §6 argues
+for: a frame whose two ends reach different arms names both types and carries both sentences rather
+than raising the code twice. An `a:ln` with no fill child at all, and one carrying `a:noFill`, are
+one branch and draw no stroke whatever `@w` says. An `a:miter/@lim` is read and dropped (rule 1); a
+line stating no join element at all takes the `strokePath` op's own default, which FS-08 §3.1 makes
+`miter`.
 
 ### 5.1 `ST_PresetLineDashVal` arrays
 
@@ -734,8 +793,21 @@ outline, the placement frame, and §5.2's two placement lengths carried beside i
 into the coordinates, so that each of the two sections stays literally what the type implements. A
 width that is not a *drawn* one — zero, negative, or not a number — yields no head rather than the
 clamp's 2 pt one, because §5.2's rule is stated over the drawn width and a stroke that paints
-nothing has no end for a head to sit on. Nothing is emitted: RE-1162 phase 4b draws them, and is
-what raises W4207.
+nothing has no end for a head to sit on.
+
+**RE-1162 phase 4a emits them**, and at the *drawn* width rather than the stated one: §5.2's
+`base(w) = max(w, 2 pt)` is not linear, so a head sized once in sheet points and then scaled would
+be the wrong size on every page whose scale factor is not 1 — `ShapeFramePlan.Paint` therefore builds
+each head on its own page's width. A filled head is a `fillPath` in the line's colour and `arrow` is
+a `strokePath`; rule 2's inset moves the shaft's terminal anchor back along the tangent
+`ArrowheadGeometry.TryFrameFor` already read off the control polygon, and the head is emitted after
+the shaft so the two overlap the way §5.2 measures them.
+
+**Which run of a multi-run outline the ends sit on is not stated**, and **OPEN-36** is the row: §5.2
+and §5.3 are written over "the line end" and "the path tangent at that end", and every preset a
+connector or a `line` shape can carry has exactly one path with one open run. A `custGeom` whose
+outline has several stroked open runs draws **no head** and records `approximated` with **W4207**
+naming the reason — the disposition §5.2 already gives the one type it declines to size.
 
 ## 6. Effects
 
@@ -750,6 +822,12 @@ all arriving together, so this is a real construct rather than a theoretical one
 
 `a:prstTxWarp` — WordArt's text warp — is in the same position and is named in the scope table rather
 than here: it is a property of a text body, no warp is applied, and §7's own `approximated` covers it.
+
+**What is implemented.** RE-1162 phase 4a raises **W4205** once per frame whose effect flags carry
+any of the three — the union the reader already took of `a:effectLst`, `a:scene3d`, `a:sp3d` and a
+resolved `effectRef` (§1) — and grades the frame `approximated`. The shape's fill and its line are
+drawn exactly as they would have been, which is this section's own "what it is not is a *geometry*
+question". `LAY/shapes-basic`'s `Shadowed Rect` is the occurrence.
 
 ## 7. Text bodies
 
@@ -943,6 +1021,22 @@ mirror to keep mirroring is maintenance of the sentence, not an IR change. **If 
 otherwise**, the FS-08 line splits out into its own RFC under `docs/ir-rfc/` and this section keeps a
 pointer to it — the FS-03 half stands either way, because FS-03 owns the order.
 
+### 9.3 What is implemented
+
+RE-1162 phase 4a implements §9.1's mapping and §9.2's order in `ShapeFramePainter`: a group's
+`a:chOff`/`a:chExt` become a child-space transform through `ShapeTransform.TryChildSpace`, each
+member's `a:off`/`a:ext` is mapped through it into the group's own space, and the group's flip and
+rotation are then composed on top — recursively, so a nested group's members map through both. A
+`chExt` with no extent on either axis records `skipped` with **W4211** and draws neither the group
+nor its members; a member stating no `a:xfrm/a:off` and `a:ext` states no box in child space, and is
+skipped with the same code rather than given one.
+
+**A member earns no registry row of its own** (§11): a group is one `F-LAY-group-shape` occurrence
+however many members it holds, and a deviation inside a member is counted against it (the scope
+table's "no row of their own"). Two things do name themselves, because each has its own `objectId`:
+a **hidden member**, which records `skipped`, and a **nested group**, which records its own
+`F-LAY-group-shape` graded by its own subtree. `LAY/group-shapes` carries one of each.
+
 ## 10. Page assembly
 
 ### 10.1 Which pages a frame is drawn on
@@ -1000,7 +1094,32 @@ unchanged; RE-1162 phase 5 inherits the emitter, not the wording.
 | `xdr:clientData/@fPrintsWithSheet="0"` | **no** | `rendered`, with a `detail` | the standard says the frame does not print, so not printing it is *faithful* — there is no deviation to record and no warning to raise (FS-00 §15 rule 2). The census counts 48 of them |
 | `xdr:cNvPr/@hidden="1"` | **no** | `skipped` | FS-03 §14's existing disposition, unchanged: present but outside conversion semantics. The census counts 176 |
 
-### 10.3 What this section changes in FS-03
+### 10.3 What is implemented
+
+`Rendlio.Layout.DrawingLayer`, which RE-1163 wired for FS-03 §14's fourth bullet and RE-1162 phase
+4a extended to this section's three measured rows.
+
+- **The regions.** A page shows up to four windows onto the sheet — its body slice, §6.1's repeated
+  row band, its column twin and their corner — each at the page's own scale and its own origin, and
+  a frame is drawn once in each window its `frameRect` reaches. That is the title-band row above,
+  implemented rather than deferred: the band **is** a place a frame repeats. A page repeating no band
+  has one region and emits exactly what it emitted before this phase, which is what keeps every LAY
+  golden of a sheet without titles byte-identical.
+- **The clip is the region's block ∩ §5.4's printable body, and never the frame's own rectangle.**
+  That is the third row's measured answer, and it is load-bearing rather than cosmetic: §3's rotation
+  takes a shape's ink outside its box — FS-03 §14.1 measures the same thing from the picture side, a
+  rotated frame's "axis-aligned bounding box may exceed `frameRect` on both axes" — so a clip at
+  `frameRect` would slice the corners off every turned shape. `frameRect` decides *which* pages a
+  frame reaches; the block decides what is cut.
+- **The three codes.** **W4212** once per sheet carrying the count of frames a page break cuts,
+  **W4213** per frame reaching a repeated band and **W4214** per frame hanging past an explicit
+  `_xlnm.Print_Area` — all three decided from the sheet's own pagination before any page is
+  assembled, so none of them is a cardinality that tracks how many pages then drew the frame.
+- **§10.2's two flags.** `@fPrintsWithSheet="0"` draws nothing and records `rendered` with a
+  `detail`, `@hidden` draws nothing and records `skipped`, and `LAY/shapes-basic` carries one of each
+  so the two answers cannot be collapsed by accident.
+
+### 10.4 What this section changes in FS-03
 
 - **FS-03 §12 item 7 and FS-08 §5 item 7** name §9.2 and gain the group-member half; the document
   order itself is already theirs (RE-1163).
@@ -1008,9 +1127,12 @@ unchanged; RE-1162 phase 5 inherits the emitter, not the wording.
   (`F-LAY-shape`, `F-LAY-textbox`, `F-LAY-connector`, `F-LAY-group-shape`); `F-LAY-smartart` and
   `F-LAY-form-control` stay with §14, and so does the frame-level flagging pass until §11 replaces
   it.
-- **FS-03 §14's fourth bullet does NOT move.** RE-1163 implemented it as
-  `Rendlio.Layout.DrawingLayer` and §14 states its arithmetic; §10.1 above reaches the same seam from
-  the shape side and the two have not been reconciled — **OPEN-23**.
+- **FS-03 §14's fourth bullet stays §14's, and RE-1162 phase 4a reconciled its text with §10.1's**
+  (~~OPEN-23~~). The two stated the same seam and disagreed about two things, and §10.1's answers are
+  the measured ones: the clip is the page's content block rather than `pageRect ∩ slice ∩ body`, and
+  the repeated title band **is** a place a frame repeats. §14's fourth bullet, its "as arithmetic"
+  paragraph and its OPEN-30 sentence were edited in the same change (FS-00 §15 rule 3); the ownership
+  did not move.
 - **FS-01 §2.1's drawing row.** "parsed, handed to charts/images module (M1S)" names FS-19 too, since
   the shape half of that hand-off now has an owning module.
 
@@ -1034,6 +1156,23 @@ unchanged; RE-1162 phase 5 inherits the emitter, not the wording.
   the preset named in both.
 - **A frame this module skips entirely** — a hidden frame, a group whose child space is degenerate —
   records `skipped`, and `skipped` does not reach exit 2 (FS-09 §4).
+
+**What is implemented.** RE-1162 phase 4a writes every occurrence above from `ShapeFramePainter`, at
+the moment it decides what to draw and once per (sheet, frame) whether or not a page holds the frame
+(FS-00 §3 R2). A frame is `rendered` until one of §2–§6's rules fires, `approximated` when one does,
+`unsupported` for §2.1's tier-2 preset and §2.3 rule 7's refusal, and `skipped` for §10.2's
+`@hidden`, §9.1's degenerate child space and an anchor that resolves to no rectangle. **The `detail`
+is one fixed sentence per rule** and a frame takes the first one it fired in a fixed order, which is
+what FS-09 §6 asks for — it keeps the first `detail` per (id, status) and aggregates the locations
+under it, so a sentence composed per frame would describe one frame and not the entry.
+
+**The pre-render emitter gave up three of its rows in the same change.** `Rendlio.Ooxml.DrawingFrames`
+no longer reports `xdr:sp`, `xdr:cxnSp` or `xdr:grpSp`: a frame kind layer 7 draws is reported by the
+layer at the moment of drawing, the pre-render emitter reports only the kinds it does not yet draw,
+and it stops reporting a kind when its rendering child lands. `F-LAY-textbox` is still its, because
+§7's body is RE-1162 phase 5's — and a text box is therefore the one frame both passes name, which is
+§11's own "a shape with text is one `F-LAY-shape` **and** one `F-LAY-textbox`": its outline is §2–§5's
+and is drawn, its body is not.
 
 ## 12. Limits and determinism
 
@@ -1063,9 +1202,10 @@ RE-1228, because RE-784's own result lists the six ids it created and this is no
 | F-LAY-shape-geometry-other | DrawingML preset geometry outside the tier-1 table, reported and not drawn | M1S | **stays `M1S`; the flag is the feature** |
 | F-LAY-textbox | DrawingML text box (`xdr:sp` with `txBox`) and its text body | M1S | → `M1` at RE-1162 phase 6 (RE-1251) |
 
-**Why `M1S` and not `M1` at this phase, stated because the column is machinery rather than roadmap
-metadata.** This phase renders nothing: FS-19 is text, the rows change owning table, and the five
-fixtures' goldens are the current engine with layer 7 empty. `docs/FEATURE-REGISTRY-TOOLING.md` §6.3
+**Why `M1S` and not `M1` until RE-1162 phase 6, stated because the column is machinery rather than
+roadmap metadata.** The programme is not finished rendering: §7's text bodies are phase 5's and §4's
+gradient banding is phase 4b's, so a frame these fixtures hold can still reach the page short of what
+this document states. `docs/FEATURE-REGISTRY-TOOLING.md` §6.3
 reads `M1` as "Faithful rendering (golden IR / targeted assertions)" against `M1S` as "Honest flagging
 until implemented, fidelity after", and **both are due a fixture at G1** — so keeping `M1S` costs
 these five fixtures nothing. What it buys is correctness in two gates that read the token directly:
@@ -1169,11 +1309,15 @@ than asserted — and it is the one file under `src/` this phase adds.
 All under `spec/fixtures/LAY/<id>/` with `input.xlsx`, `README.md`, and golden `expected.ir.json`
 (canonical serializer, FS-08 §6) unless marked *assertions*.
 
-**Every golden here is the current engine's output, with layer 7 empty.** That is the point of
-authoring them now: a frame appears in these documents only as the printed *extent* it earns through
-FS-03 §4.2(e), so the five goldens are a baseline the rendering phases move rather than an expectation
-they have to invent. **RE-1162 phase 6 (RE-1251) regenerates all five** when the last rendering phase
-lands.
+**All five goldens were regenerated by RE-1162 phase 4a** and now carry §12's layer 7: the outlines,
+fills and strokes §2–§6 state for every `xdr:sp`, `xdr:cxnSp` and `xdr:grpSp` these workbooks hold.
+What they do **not** carry is §7's text, which is RE-1162 phase 5's, and §4's gradient banding, which
+is phase 4b's — so the text-bearing frames move again at phase 5 and **RE-1162 phase 6 (RE-1251)
+takes the final regeneration**. Each README's frame table carries the status and the code its frame
+earns at this phase.
+
+**No other LAY golden moved**, which is the claim that makes the five worth reading: a sheet with no
+drawing emits the same ops it emitted before layer 7 drew anything.
 
 | Fixture id | Exercises | Key assertions |
 |---|---|---|
@@ -1198,7 +1342,7 @@ from the Fallback, a group arriving as one frame however deeply it nests, and tw
 | RE-784 — the `F-LAY-*` rows minted with no owning module | Feature registry entries |
 | RE-1157 — the frame-level `unsupported` pass this module replaces | §11 |
 | FS-03 §14 — the anchor → rectangle maths | §3, §10 |
-| FS-03 §12 layer 7 / FS-08 §5 item 7 — the empty layer and its order | §9.2 |
+| FS-03 §12 layer 7 / FS-08 §5 item 7 — the layer this module fills, and its order | §9.2 |
 | FS-01 §2.1 — the drawing part hand-off | §1 |
 | FS-08 §3.2 — no transforms, no gradients, `clipRect` the only clip | §3, §4, §7.5 |
 | FS-06 §13 — glyph outlines | §7.5 |
@@ -1255,7 +1399,7 @@ build.
 | OPEN-20 | §5: does the line width scale with the sheet's page-scale factor? | **Resolved 2026-12-03 — yes, with the page scale and nothing else.** Record §3.13 / §4.18; probes `page-scale-100`, `page-scale-50`, which share a drawing part byte for byte so the only difference between them is `pageSetup`. At `@scale="50"` a stated 3 pt printed 1.5 and a stated 1 pt printed 0.5, with geometry, sheet-relative origin and the dash array halving and the page margin not. OPEN-4 is the "and nothing else" half | Done. |
 | ~~OPEN-21~~ | The ECMA-376 section numbers in this document were inherited rather than verified — RE-1228 had no copy of the standard. | **CLOSED at RE-1162 phase 3.** The edition is recorded at the head of this document with the archive's SHA-256; every citation was checked and **one had moved** (`ST_ShapeType` §20.1.10.56, not §20.1.10.55, which is `ST_ShapeID`). Two un-numbered citations gained numbers, `a:rect` §20.1.9.22 and `xdr:txBody` §20.5.2.34. | Done. |
 | ~~OPEN-22~~ | §2.1/§7.1: a preset definition that states no `a:rect` — where does the text rectangle go? | **CLOSED at RE-1162 phase 3 by a quotation.** §20.1.9.22: *"The default for this rectangle is the bounding box for the shape."* So §7.1's first arm is the standard's own rule rather than a fallback, `rendered`, no report entry. The two tier-1 presets that state none are `line` and `lineInv`; the census counted 71 occurrences of `line`, so the arm is exercised by real files. | Done. |
-| OPEN-23 | §10.1 and FS-03 §14's fourth bullet state the same page mapping in two modules, which FS-00 §15 rule 3 allows one home for. RE-1163 landed §14's while this module was being written, so neither is a reading of the other, and they differ where it matters: §14 clips to `pageRect ∩ the page's slice ∩ §5.4's printable body` and settles the title band under FS-03 **OPEN-30**, while §10.1 clips to the content block (**OPEN-19**) and holds the title band open (**OPEN-17**). | **FS-03 §14's is the implemented one** — `Rendlio.Layout.DrawingLayer` is what fills layer 7 — and §10.1's *mapping* is still left unchanged pending the ruling. **What has changed since this row was written: OPEN-17, 18 and 19 are no longer open.** RE-1162 phase 7 measured all three on 2026-12-03 (record §3.14–§3.16, §4.15–§4.17), and one of them moved §10.1's text — a frame over a repeated title band repeats on every page clipped to the band, where §10.1 used to say body-slice-only. So the two modules now differ by *more* than this row records, and on a point where one of them is measured. Still no fixture: layer 7 paints nothing at this phase, so no golden can separate the two. | Not a rig task, and the measurements do not pre-empt it. The front steward rules which module is this mapping's normative home (`docs/DEVELOPMENT.md` §7); if it is FS-03 §14, §10.1 becomes a pointer and FS-03 OPEN-30 and §5.4 inherit the measured title-band rule rather than the provisional one. |
+| ~~OPEN-23~~ | §10.1 and FS-03 §14's fourth bullet state the same page mapping in two modules, which FS-00 §15 rule 3 allows one home for. RE-1163 landed §14's while this module was being written, so neither is a reading of the other, and they differed where it matters: §14 clipped to `pageRect ∩ the page's slice ∩ §5.4's printable body` and settled the title band under FS-03 **OPEN-30**, while §10.1 clips to the content block (~~OPEN-19~~) and repeats a frame with its band (~~OPEN-17~~). | **CLOSED at RE-1162 phase 4a, in §10.1's favour on both points, because both of §10.1's are measured and neither of §14's was.** ~~OPEN-17~~, 18 and 19 were measured on 2026-12-03 (record §3.14–§3.16, §4.15–§4.17) and one of them overturned §10.1's own shipped text; §14's two readings had no probe behind either. `Rendlio.Layout.DrawingLayer` now clips to the page's content block and draws a frame again on every page that repeats a band it reaches, and **FS-03 §14's fourth bullet, its "as arithmetic" paragraph and its OPEN-30 sentence were edited in the same commit** (FS-00 §15 rule 3). The home did not move: §14 still owns the anchor → page mapping and §10.1 still states it from the shape side; what closed is the *disagreement*. Pinned by `LAY/shape-rotation`, whose turned frames leave their own rectangles and whose corners a `frameRect` clip would cut. | Closed. The ruling this row asked the front steward for is not needed: the question was which of two unmeasured readings to keep, and the rig answered it for both. |
 | OPEN-24 | §4: a colour element carrying **several** child transforms — a `a:tint` and a `a:shade`, a `a:lumMod` beside a `a:alpha` — and FS-01 §6.7.2 gives each a formula and no order for composing them. The orders differ for any colour carrying both a tint and a shade. | **Document order**, which is the one order the file itself states, implemented in `Rendlio.Model.ShapeColor`. Two exceptions, neither an ordering decision: `a:lumMod`/`a:lumOff` are one formula (`L' = L·mod + off`) applied once at the position of whichever the file wrote first, and `a:alpha` is a channel rather than a step, so where it sits cannot change the answer. No fixture separates the arms — `LAY/shapes-basic` carries one transform per colour | Author one shape whose fill is `accent1` with `<a:tint val="40000"/><a:shade val="60000"/>` and a second with the two reversed; export from Excel and sample both fills. If they differ, the order is document order or its opposite and the sample says which; if they agree, the row closes as "order is not observable" and this reading is exact. |
 | OPEN-25 | §4 resolves an `a:schemeClr` "through FS-01 §6.7.2's theme table", and **that table maps the SpreadsheetML `@theme` *index*** — it states nothing about `ST_SchemeColorVal`'s own names. Four of them, `bg1`/`tx1`/`bg2`/`tx2`, name no `a:clrScheme` element, and whether they are the dk/lt swap of `lt1`/`dk1`/`lt2`/`dk2` is exactly what no section here says. | **The name-identity mapping**: the twelve names that are also `a:clrScheme` element names resolve to that slot, `phClr` is §4's placeholder, and `bg1`/`tx1`/`bg2`/`tx2` resolve to **nothing** — **W2002**, FS-01 §6.7 rule 2's own code for a colour that names nothing, and no colour contributed. CONTRIBUTING.md's answer to an unstated rule is the documented fallback plus this row rather than the inference. **The swap is not baseless and is the row's leading candidate**: FS-01 §6.7.2's `MsftOfcThm_*` rule already maps `Background1`→`lt1` and `Text1`→`dk1` for the same four concepts, but it is stated over a CSS class name in a VML fallback rather than over `ST_SchemeColorVal`. No fixture — `LAY/shapes-basic`'s style refs carry `accent1` and `lt1` | Not a rig task in the first instance: open ECMA-376's `ST_SchemeColorVal` and read whether it states the mapping, which RE-1162 phase 3 is doing anyway for **OPEN-21**. If it does, state it in §4 and the row closes. If it does not, author one shape filled `bg1` and one filled `tx1` over a theme whose `lt1` and `dk1` differ from every other slot, export from Excel and sample both. |
 | OPEN-26 | §4 names `a:solidFill`'s colour and sends it to FS-01 §6.7 — which gives `a:srgbClr`, `a:sysClr` and (through **OPEN-25**) `a:schemeClr` a rule and gives **`a:scrgbClr`, `a:hslClr` and `a:prstClr` none**. The first states three linear-light percentages, the second three HSL components, and the third a `ST_PresetColorVal` name whose sRGB table is the standard's — which this tree has no copy of (**OPEN-21**). | **None of the three is approximated.** Each takes **W2002** and contributes no colour, so a shape whose only fill is one of them is drawn with no fill and the report says why. Inventing a transfer curve, an HSL conversion or 140 preset values would be the guess CONTRIBUTING.md forbids. No fixture — the census observed none of the three, and `spec/fuzz-seeds/DrawingXml/textbox-drawing1.xml` carries all three so the arm is at least exercised | Two halves. `a:prstClr` is a transcription, and RE-1162 phase 3 already opens the standard for **OPEN-6**/**OPEN-21**: transcribe `ST_PresetColorVal`'s table beside `presetShapeDefinitions` and the row's third arm closes with no probe. `a:scrgbClr` and `a:hslClr` want the formulas stated in FS-01 §6.7.2 beside the ones already there — author one shape per form at a value no other form can reach, export, and sample the fill to check whichever curve that section then states. |
@@ -1268,3 +1412,4 @@ build.
 | OPEN-33 | §2.3 rule 7: an `a:custGeom` whose `a:path` does not begin with a `moveTo`. §20.1.9.15's schema fragment gives `CT_Path2D` an `xsd:choice` with `minOccurs="0" maxOccurs="unbounded"` over the six commands, so a conformant producer can write one, and §20.1.9.14 gives the path no current point to draw from. | **A refusal under rule 7** — the whole outline is dropped, W4210 names the rule, the occurrence is `unsupported` and the frame's text body still draws. Not an assumed origin: reading the missing current point as `(0,0)` would put ink where no text in front of this engine puts it. Not an exception either, which is the disposition this case was moved off at RE-1239's review — a `pathLst` is the file's content (FS-12 §4), and `CustomGeometry`'s remarks carry the reasoning. `ShapeOutlineTests` drives it through `ShapeOutline.TryBuild`. No fixture: no committed workbook carries a `custGeom` at all, and RE-1162 phase 4a is what first reads one | Author a `custGeom` whose single path begins with `a:lnTo`, export from Excel, and read whether any ink appears — and if it does, whether the line starts at the shape's origin. One shape settles whether this is a refusal or an implied `moveTo 0 0`. Author a second with an empty `a:path` beside it; this engine draws nothing for that one and the probe says whether Excel agrees. |
 | OPEN-34 | §2.3: a frame box with a side of exactly zero. `ST_PositiveCoordinate` admits `0`, so `a:ext cx="0"` is a shape a file can state, and neither this module nor the standard says what it renders. | **Evaluated, not refused** — the negative and non-finite boxes are what `GeometryRefusalKind.DegenerateBox` covers. Every length guide collapses to zero, the definition evaluates, and the outline is a degenerate figure whose points coincide; a guide that divides by one of the collapsed lengths refuses on rule 7 like any other division by zero. The alternative — refusing the box outright — would report `unsupported` for a shape whose own extent says it shows nothing, which is a claim about the file this engine cannot make. No fixture: `LAY/shapes-basic` states no zero-extent frame | Author a shape with `a:ext cx="0" cy="0"` and a second with `cx="0"` alone, export, and read whether either leaves ink — a degenerate stroke with a round cap can paint a dot, which is the case that would make the refusal the better arm. |
 | OPEN-35 | §5.2: the `stealth` inset row states `len − base` and the readings it was fitted from state that only for `len="sm"` and `len="med"`. Record §3.4's twelve `len="lg"` cells give an "over" of `len − 2 · base` — 6, 6, 9 and 18 at 0.5, 1, 3 and 6 pt, against the row's 8, 8, 12 and 24 — identically on all three `@w` values. The row's other three types reproduce their thirty-six cells exactly, so this is one type's fit and not the table's. | **The row as §5.2 states it is what is implemented**, at every `@len` — the FS text is the requirement and a desk re-read of one table is not a re-measurement. `Rendlio.Layout.ArrowheadGeometry` therefore insets a `stealth len="lg"` head by one base more than the export shows, which is a deviation of one line width on one of the six types; the class carries this row's id. No fixture: nothing paints an arrowhead yet (RE-1162 phase 4b) | Not a new export in the first instance — re-fit the `stealth` inset from record §3.4's thirty-six cells, which are already taken, and state whichever closed form covers all three `@len` values. If none does, re-run the `line-ends-*` sweep for `stealth` alone at a fifth stroke width to tell a `len`-dependent rule from a mis-transcribed `lg` column. |
+| OPEN-36 | §5.2/§5.3: **which run of a shape's outline an `a:headEnd` or an `a:tailEnd` sits on, when the outline has more than one stroked open run.** Both sections are written over "the line end" and "the path tangent at that end" — singular — and every preset the standard puts a head on has exactly one path with one open run: `line`, `lineInv` and the whole `straightConnector1`/`bentConnectorN`/`curvedConnectorN` family. An `a:custGeom` can state several, and §2.2's `bracketPair` and `bracePair` hold two runs apiece, so the case is reachable from a real file. | **No head is drawn**, and the frame records `approximated` with **W4207** naming the reason — the disposition §5.2 already gives `arrow`, the one type it declines to size. A single stroked open run takes the head; a closed run has no end for one to sit on and takes none either. Implemented in `ShapeFramePainter.EndsOn`. **No fixture**: none of the five holds a multi-run outline carrying a line end, and one would pin a fallback rather than a rule. | A probe workbook with a `custGeom` of two open subpaths and an `a:tailEnd type="triangle"`, and one with `prst="bracketPair"` carrying the same, exported per FS-13 §2.2. Which run Excel puts the head on — the first, the last, or every one — settles it; if it is "every one", §5.3's outline table needs no change and only this row's fallback does. |

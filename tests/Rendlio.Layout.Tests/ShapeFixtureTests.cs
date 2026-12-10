@@ -265,75 +265,57 @@ public sealed class ShapeFixtureTests
     }
 
     /// <summary>
-    /// Every frame earns the occurrence FS-03 §14's pass gives its kind today — <c>unsupported</c>,
-    /// or <c>skipped</c> for a hidden one — and FS-19 §11 is what replaces that pass when layer 7
-    /// paints.
+    /// The pre-render pass flags only the kinds layer 7 does not draw — which, since RE-1162 phase
+    /// 4a, is the text box alone.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>This is the fixtures' report-side baseline, and it is deliberately the current engine's.</b>
-    /// Nothing draws a frame yet, so what these five workbooks are worth at this milestone is the
-    /// honest flag: fifteen shapes, eighteen text boxes, forty-two lines and connectors, five groups
-    /// and nine rotated frames, every one of them named in the report with the sheet it sits on and
-    /// its own <c>cNvPr/@name</c>. A rendering phase that starts drawing them moves these entries
-    /// from <c>unsupported</c> to <c>rendered</c>, and this is the row it moves from.
+    /// <b>FS-19 §11's split, from the side that gave the rows up.</b> "A frame kind layer 7 draws is
+    /// reported by the layer at the moment of drawing; the pre-render emitter reports only the kinds
+    /// it does not yet draw, and stops reporting a kind when its rendering child lands." RE-1162
+    /// phase 4a is that child for <c>xdr:sp</c>, <c>xdr:cxnSp</c> and <c>xdr:grpSp</c>, so
+    /// <c>DrawingFrames.Report</c> no longer emits their three ids and the report gains no second
+    /// count of any frame. <c>F-LAY-textbox</c> stays here until phase 5 draws a body.
     /// </para>
     /// <para>
-    /// <b>The expectation is the declaration, again.</b> Each id's count is derived from
-    /// <see cref="ShapeCatalogue"/>'s own frame list rather than written out, so a fixture that gains
-    /// a frame moves both sides. What is written out is the <em>rule</em> — which kind earns which
-    /// id, and that <c>@hidden</c> is the only thing that moves a frame off <c>unsupported</c>.
+    /// <b>A text box is the one frame two passes both name, and they name different things.</b> Its
+    /// outline is §2–§5's and is drawn — one <c>F-LAY-shape</c> occurrence, written by the layer —
+    /// while its body is not, which is the <c>F-LAY-textbox</c> <c>unsupported</c> below. §11 states
+    /// that pair outright: "a shape with text is one <c>F-LAY-shape</c> <b>and</b> one
+    /// <c>F-LAY-textbox</c>, which are two true sentences about one object rather than a double
+    /// count of either."
     /// </para>
     /// </remarks>
     /// <param name="fixture">The <c>LAY/name</c> id.</param>
     [Theory]
     [MemberData(nameof(Fixtures))]
-    public void Every_frame_earns_the_occurrence_its_kind_gives_it_today(string fixture)
+    public void Only_the_kinds_layer_7_leaves_undrawn_are_flagged_before_the_render(string fixture)
     {
         LayoutFixtureRunResult parse = LayoutFixtureRun.Read(fixture);
         var builder = new ReportBuilder(LayoutFixtureRun.ParseMessages);
         DrawingFrames.Report(parse.Workbook, builder);
         CompatibilityReport report = LayoutReport.Seal(builder);
 
-        IReadOnlyList<ShapeFrame> declared =
-            [.. ShapeFixtures.Sheets(fixture).SelectMany(static sheet => sheet.Frames)];
+        IReadOnlyList<ShapeFrame> boxes =
+        [
+            .. ShapeFixtures.Sheets(fixture)
+                .SelectMany(static sheet => sheet.Frames)
+                .Where(static frame => Expected(frame) == DrawingFrameKind.TextBox),
+        ];
 
-        foreach (IGrouping<string, ShapeFrame> byId in declared.GroupBy(Id, StringComparer.Ordinal))
+        if (boxes.Count == 0)
         {
-            foreach (IGrouping<FeatureStatus, ShapeFrame> byStatus in byId.GroupBy(Status))
-            {
-                report.Features
-                    .Single(entry => string.Equals(entry.Id, byId.Key, StringComparison.Ordinal)
-                        && entry.Status == byStatus.Key)
-                    .Count
-                    .ShouldBe(byStatus.Count(), $"{fixture}: {byId.Key} {byStatus.Key}");
-            }
+            report.Features.ShouldBeEmpty(fixture);
+            return;
         }
 
-        // No id beyond the ones the declaration accounts for: a frame kind this generator does not
-        // write — a picture, a chart, a SmartArt frame — would add one, and none of these five
-        // carries any.
-        report.Features.Select(static entry => entry.Id)
-            .Distinct(StringComparer.Ordinal)
-            .Order(StringComparer.Ordinal)
-            .ShouldBe(declared.Select(Id).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal), fixture);
+        // One id and one status: a hidden text box would add `skipped`, and none of the five
+        // fixtures declares one — which this assertion is also what says.
+        report.Features.Select(static entry => (entry.Id, entry.Status))
+            .ShouldBe([(Features.F_LAY_Textbox, FeatureStatus.Unsupported)], fixture);
+
+        report.Features[0].Count.ShouldBe(boxes.Count, fixture);
     }
-
-    /// <summary>The registry id FS-03 §14's table gives a declared frame's kind.</summary>
-    private static string Id(ShapeFrame frame) => Expected(frame) switch
-    {
-        DrawingFrameKind.TextBox => Features.F_LAY_Textbox,
-        DrawingFrameKind.Connector => Features.F_LAY_Connector,
-        DrawingFrameKind.GroupShape => Features.F_LAY_GroupShape,
-        _ => Features.F_LAY_Shape,
-    };
-
-    /// <summary>
-    /// The status FS-03 §14 gives a frame at this milestone: <c>skipped</c> for a hidden one,
-    /// <c>unsupported</c> for every other, because nothing draws it.
-    /// </summary>
-    private static FeatureStatus Status(ShapeFrame frame) =>
-        frame.Hidden ? FeatureStatus.Skipped : FeatureStatus.Unsupported;
 
     private static int Members(ShapeFrame frame) =>
         frame.Members is null ? 0 : frame.Members.Sum(static member => 1 + Members(member));

@@ -21,10 +21,15 @@ row per box. The census behind FS-19 §2.2 measured 713 text bodies across 363 w
 all and `buChar` never at all — so several of the boxes below are the *only* occurrence of their
 construct anywhere this project can reach, and they are here because FS-19 states a rule for each.
 
-**Nothing in it is drawn at this milestone.** FS-03 §12's layer 7 is empty and FS-19 is the module
-that fills it; layers 4 and 7 are the two the engine emits nothing into, and this sheet states no
-gridline option, no cell style and no border, so the golden holds the page fill, the body clip and
-one cell of text per page that carries one.
+**What is drawn at this milestone, and what is not.** RE-1162 phase 4a fills FS-03 §12's layer 7 with
+FS-19 §2's geometry, §3's transforms, §4's fills, §5's lines and §6's effects, so every frame below
+whose outline FS-19 states is now ink on the page. What it does **not** draw is §7's text bodies,
+which are RE-1162 phase 5's, and §4's gradient banding, which is phase 4b's — so a text-bearing frame
+here moves again at phase 5 and **RE-1162 phase 6 (RE-1251) takes the final regeneration**. Layer 4
+is the one the engine still emits nothing into.
+
+This sheet states no gridline option, no cell style and no border, so beside layer 7 the golden holds
+the page fill, the body clip and one cell of text per page that carries one.
 
 ## The grid is stated, not measured
 
@@ -125,8 +130,12 @@ turns on it.
 
 `tests/Rendlio.Layout.Tests/ShapeFixtureTests.cs`: eighteen frames out of one part, every one of them
 `DrawingFrameKind.TextBox` — which is the `cNvSpPr/@txBox` split asserted rather than assumed — each
-with its declared name and anchor, none hidden, eighteen `F-LAY-textbox` `unsupported` occurrences and
-no other feature id, and two independent parses agreeing.
+with its declared name and anchor, none hidden, eighteen `F-LAY-textbox` `unsupported` occurrences
+and no other id from that pass, and two independent parses agreeing.
+
+`tests/Rendlio.Layout.Tests/ShapeRenderFixtureTests.cs` carries the ink: FS-19 §11's occurrences and
+its W42xx rows, both derived from the declaration by §2–§6's own rules rather than transcribed, and
+the geometry each frame lands at, derived from the anchor and the stated grid.
 
 `tests/Rendlio.Layout.Tests/LayGoldenTests.cs` carries the golden: that it is the canonical IR
 (FS-08 §6) of these committed bytes, that it is its own canonical form, that `IrValidator` passes it,
@@ -139,11 +148,16 @@ portrait. Twelve columns of 56.25 pt is 675 pt — wider than the portrait body 
 20 pt is 720 pt, taller than it, so FS-03 §6.3 cuts the sheet into two column strips and two row
 bands.
 
-**Nothing in it is a drawing.** The printed rectangle is **`A1:L36`**, and every edge of it bar row 1
-belongs to a text box. The four pages exist because of eighteen anchors.
+The printed rectangle is **`A1:L36`**, and every edge of it bar row 1 belongs to a text box. The four
+pages exist because of eighteen anchors.
 
-**RE-1162 phase 5 is the child that draws these bodies and phase 6 (RE-1251) regenerates this
-golden.** Every op it then gains is that programme's.
+**Eighteen outlines and no text.** A `txBox` shape is an `xdr:sp` whose `cNvSpPr/@txBox` is set
+(FS-19 §1), so its geometry, fill and line are §2–§5's like any other autoshape's and each box is
+drawn as one 0.75 pt `strokePath` around a `rect`. Its **body** is §7's and is RE-1162 phase 5's, so
+every one of the constructs the frame table above is really about is still invisible here — which is
+also why each box earns one `F-LAY-shape` occurrence from the layer and one `F-LAY-textbox`
+`unsupported` from the pre-render pass, FS-19 §11's "two true sentences about one object". Eight of
+the eighteen are cut by a page break, so the four pages carry twenty-eight pieces of ink.
 
 No row is grown by FS-03 §3.2 (no `F-LAY-row-auto` occurrence), so FS-03 **OPEN-3** cannot
 re-baseline it.

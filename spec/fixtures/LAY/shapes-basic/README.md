@@ -7,11 +7,10 @@ page) — over FS-03 §14, the anchor → rectangle maths every frame here is pl
 **Registered under:** `F-LAY-shape` and `F-LAY-shape-geometry-other` (FS-19). The second row is
 **minted by RE-1228** and this directory is the only one in the tree that carries the construct it
 names: `Cube Tier Two` states a preset outside FS-19 §2.2's tier-1 table, which is exactly what that
-row is for. **It earns no `F-LAY-shape-geometry-other` occurrence yet** — nothing in the tree reads a
-`a:prstGeom/@prst`, so FS-03 §14's frame pass counts that frame as an ordinary `F-LAY-shape`, and
-the occurrence arrives with RE-1162 phase 4a. The row's fixture list names this directory now because
-these are the bytes the occurrence will come out of, which is what `gen-features` REG002 asks for and
-what CONTRIBUTING.md's "fixtures before implementation" means.
+row is for. **RE-1162 phase 4a is the phase that evaluates a preset at all, so the occurrence is
+here now** — `F-LAY-shape-geometry-other` `unsupported`, with `cube` named in the entry's `detail`
+and in W4201, and nothing drawn in the frame's outline. It is the only occurrence of that row
+anywhere in the tree.
 
 ## Intent
 
@@ -20,12 +19,14 @@ One sheet, `Shapes`, holding fifteen frames and four stated cells. It is the fix
 every fill element the schema admits, the style-matrix route that most real shapes take instead, an
 adjust list, a dashed outline, the tier-2 preset, and the two flags.
 
-**Nothing in it is drawn at this milestone.** FS-03 §12's layer 7 is empty — FS-19 is the module that
-fills it and RE-1162's phases 4a/4b/5 are the children that do — so this directory's
-`expected.ir.json` shows the fifteen frames only as the printed *extent* they earn through FS-03
-§4.2(e). Layers 4 and 7 are the two the engine emits nothing into; layers 1, 2, 3, 5, 6 and 8 are
-this workbook's own business, and this sheet states no gridline option, no cell style and no border,
-so what the golden holds is the page fill, the body clip and four cells of text.
+**What is drawn at this milestone, and what is not.** RE-1162 phase 4a fills FS-03 §12's layer 7 with
+FS-19 §2's geometry, §3's transforms, §4's fills, §5's lines and §6's effects, so ten of the fifteen
+frames are ink on the page and the other five are absent for the five reasons the table below names.
+What phase 4a does **not** draw is §7's text bodies (phase 5's) or §4's gradient banding (phase 4b's,
+and the one row of §4 this golden shows as an interim) — so **RE-1162 phase 6 (RE-1251) takes the
+final regeneration**. Layer 4 is the one the engine still emits nothing into; this sheet states no
+gridline option, no cell style and no border, so beside layer 7 the golden holds the page fill, the
+body clip and four cells of text.
 
 ## The sheet
 
@@ -48,23 +49,26 @@ rectangle below is arithmetic — the same reason
 Fifteen, in document order — which is the order FS-19 §9.2 paints them in. Three bands of five, each
 frame three columns wide and four rows tall, except the two that state their anchor another way.
 
-| # | name | anchor | preset | fill | line | text | FS-19 | status today |
+The last column is what the frame earns **at RE-1162 phase 4a** — the occurrence, and the W42xx code
+beside it where one fires. Where the column says the frame moves again, it names the phase.
+
+| # | name | anchor | preset | fill | line | text | FS-19 | at phase 4a |
 |---|---|---|---|---|---|---|---|---|
-| 1 | `Rect Solid` | two-cell `A2:C5` | `rect` | `a:solidFill` 4472C4 | 12700 EMU, 1F3864 | `Rect` | §2, §4 | `F-LAY-shape` `unsupported` |
-| 2 | `RoundRect Adjusted` | two-cell `D2:F5` | `roundRect`, `adj` 30000 | solid ED7D31 | 9525 EMU | — | §2.3 rule 2 | `F-LAY-shape` `unsupported` |
-| 3 | `Ellipse Dashed` | two-cell `G2:I5` | `ellipse` | `a:noFill` | 19050 EMU, `prstDash="dash"` | — | §4, §5 | `F-LAY-shape` `unsupported` |
-| 4 | `Triangle` | two-cell `J2:L5` | `triangle` | solid 70AD47 | `a:noFill` inside `a:ln` | — | §5 | `F-LAY-shape` `unsupported` |
-| 5 | `RightArrow Adjusted` | two-cell `M2:O5` | `rightArrow`, `adj1` 40000 + `adj2` 60000 | solid FFC000 | — | — | §2.3 rule 2 | `F-LAY-shape` `unsupported` |
-| 6 | `Star5` | **one-cell** at `A7`, `ext` 2143125 × 1016000 — `A7:C10` | `star5` | solid FF0000 | — | — | FS-03 §14 bullet 1 | `F-LAY-shape` `unsupported` |
-| 7 | `Gradient Rect` | two-cell `D7:F10` | `rect` | `a:gradFill`, two stops, `a:lin/@ang="5400000"` | — | — | §4's banding | `F-LAY-shape` `unsupported` |
-| 8 | `Pattern Rect` | two-cell `G7:I10` | `rect` | `a:pattFill prst="pct50"` | — | — | §4's `pctN` arm | `F-LAY-shape` `unsupported` |
-| 9 | `Alpha Rect` | **absolute** `pos` (6429375, 1524000), `ext` 2143125 × 1016000 — `J7:L10` | `rect` | solid 4472C4 with `a:alpha val="50000"` | — | — | FS-03 §14 bullet 3, §4 | `F-LAY-shape` `unsupported` |
-| 10 | `Styled Only` | two-cell `M7:O10` | `rect` | **no fill element at all** | **no `a:ln` at all** | `Styled` | §4's style matrix | `F-LAY-shape` `unsupported` |
-| 11 | `Cube Tier Two` | two-cell `A12:C15` | **`cube`** — outside §2.2's table | solid A5A5A5 | — | `Tier 2` | §2.1 | `F-LAY-shape` `unsupported` |
-| 12 | `Hidden Rect` | two-cell `D12:F15`, `cNvPr/@hidden="1"` | `rect` | solid 000000 | — | — | §10.2 | `F-LAY-shape` **`skipped`** |
-| 13 | `Unprinted Rect` | two-cell `G12:I15`, `clientData/@fPrintsWithSheet="0"` | `rect` | solid 7030A0 | — | — | §10.2 | `F-LAY-shape` `unsupported` |
-| 14 | `Alternate Rect` | two-cell `J12:L15`, inside an `mc:AlternateContent` | `rect` | solid 00B0F0 | — | — | §1 | `F-LAY-shape` `unsupported` |
-| 15 | `Shadowed Rect` | two-cell `M12:O15`, `a:effectLst/a:outerShdw` | `rect` | solid FFFFFF | 9525 EMU, 808080 | — | §6 | `F-LAY-shape` `unsupported` |
+| 1 | `Rect Solid` | two-cell `A2:C5` | `rect` | `a:solidFill` 4472C4 | 12700 EMU, 1F3864 | `Rect` | §2, §4 | drawn; `F-LAY-shape` `rendered`. Its `Rect` body waits for phase 5 |
+| 2 | `RoundRect Adjusted` | two-cell `D2:F5` | `roundRect`, `adj` 30000 | solid ED7D31 | 9525 EMU | — | §2.3 rule 2 | drawn at the stated adjust; `rendered` |
+| 3 | `Ellipse Dashed` | two-cell `G2:I5` | `ellipse` | `a:noFill` | 19050 EMU, `prstDash="dash"` | — | §4, §5 | stroke only, dash `[6 4.5]` = §5.1's `[4w 3w]`; `approximated` + **W4206** |
+| 4 | `Triangle` | two-cell `J2:L5` | `triangle` | solid 70AD47 | `a:noFill` inside `a:ln` | — | §5 | fill only — §5's "no stroke, whatever `@w` says"; `rendered` |
+| 5 | `RightArrow Adjusted` | two-cell `M2:O5` | `rightArrow`, `adj1` 40000 + `adj2` 60000 | solid FFC000 | — | — | §2.3 rule 2 | drawn at both adjusts; `rendered` |
+| 6 | `Star5` | **one-cell** at `A7`, `ext` 2143125 × 1016000 — `A7:C10` | `star5` | solid FF0000 | — | — | FS-03 §14 bullet 1 | drawn; `rendered`. The one outline here that does not touch all four edges of its box |
+| 7 | `Gradient Rect` | two-cell `D7:F10` | `rect` | `a:gradFill`, two stops, `a:lin/@ang="5400000"` | — | — | §4's banding | **interim**: FS-01 §6.5's M1 rule, the stops at position 0.5 → `A2B9E2`; `approximated` + **W4202** at one strip. §4's banding is **phase 4b's** |
+| 8 | `Pattern Rect` | two-cell `G7:I10` | `rect` | `a:pattFill prst="pct50"` | — | — | §4's `pctN` arm | blended flat at §4.1's measured 32/64 → `808080`; `approximated` + **W4203** |
+| 9 | `Alpha Rect` | **absolute** `pos` (6429375, 1524000), `ext` 2143125 × 1016000 — `J7:L10` | `rect` | solid 4472C4 with `a:alpha val="50000"` | — | — | FS-03 §14 bullet 3, §4 | drawn `4472C480` — the alpha is the rgba's own byte; `rendered` |
+| 10 | `Styled Only` | two-cell `M7:O10` | `rect` | **no fill element at all** | **no `a:ln` at all** | `Styled` | §4's style matrix | drawn from `fillStyleLst[2]` and `lnStyleLst[1]` at 0.5 pt, both at the reference's `accent1` (this theme's `windowText`, black); `rendered` |
+| 11 | `Cube Tier Two` | two-cell `A12:C15` | **`cube`** — outside §2.2's table | solid A5A5A5 | — | `Tier 2` | §2.1 | **not drawn**; `F-LAY-shape` `unsupported` **and** `F-LAY-shape-geometry-other` `unsupported` + **W4201**. Its body still draws, at phase 5 |
+| 12 | `Hidden Rect` | two-cell `D12:F15`, `cNvPr/@hidden="1"` | `rect` | solid 000000 | — | — | §10.2 | **not drawn**; `F-LAY-shape` **`skipped`** |
+| 13 | `Unprinted Rect` | two-cell `G12:I15`, `clientData/@fPrintsWithSheet="0"` | `rect` | solid 7030A0 | — | — | §10.2 | **not drawn**; `F-LAY-shape` **`rendered`** with a `detail` — the standard says it does not print |
+| 14 | `Alternate Rect` | two-cell `J12:L15`, inside an `mc:AlternateContent` | `rect` | solid 00B0F0 | — | — | §1 | drawn, from the Fallback branch; `rendered` |
+| 15 | `Shadowed Rect` | two-cell `M12:O15`, `a:effectLst/a:outerShdw` | `rect` | solid FFFFFF | 9525 EMU, 808080 | — | §6 | fill and line drawn, shadow not; `approximated` + **W4205** |
 
 `xdr:col` and `xdr:row` are 0-based in the markup and 1-based above, which is the `+ 1` the reader
 undoes. The two-cell rectangles are named by the cells they **cover**, not by the `xdr:to` the file
@@ -165,8 +169,8 @@ say, and FS-19's Open-decisions table names the probe for each rule that turns o
 4. **One frame of each anchor kind**, so FS-03 §14's three bullets are each reached by a real frame.
 5. The `mc:AlternateContent` frame is the **Fallback**, by name.
 6. `Hidden Rect` is the only frame of this part whose `@hidden` is set.
-7. Fourteen `F-LAY-shape` `unsupported` occurrences and one `skipped`, and no other feature id — the
-   report-side baseline FS-19 §11 replaces when layer 7 paints.
+7. Only the kinds layer 7 leaves undrawn are flagged before the render, which for this fixture is
+   none: every frame here is an `xdr:sp` and FS-19 §11 moved all of them to the layer.
 8. Two independent parses produce the same frames (FS-00 §3 R4).
 
 `tests/Rendlio.Layout.Tests/LayGoldenTests.cs` carries the golden: that it is the canonical IR
@@ -176,15 +180,17 @@ and that two runs serialize alike.
 ## Expectation at this milestone
 
 **`expected.ir.json` is here**, and it is the current engine's output: two pages, US Letter portrait,
-holding FS-03 §12's layer 1 (the page fill), the body clip frame and layer 6's four stated cells.
+holding FS-03 §12's layer 1 (the page fill), the body clip frame, layer 6's four stated cells and
+**layer 7's ten drawn frames**.
 
-**Nothing in it is a drawing.** The printed rectangle is **`A1:O15`** — fifteen columns of 56.25 pt
-is 843.75 pt, wider than a US Letter portrait body, so FS-03 §6.3 cuts it into two column strips — and
-every edge of it bar row 1 belongs to a frame. That is the whole of what this fixture's golden claims
-today: the second page exists because of an anchor.
+The printed rectangle is **`A1:O15`** — fifteen columns of 56.25 pt is 843.75 pt, wider than a US
+Letter portrait body, so FS-03 §6.3 cuts it into two column strips — and every edge of it bar row 1
+belongs to a frame. Six frames land on the first strip and six on the second, at the rectangles the
+table above states; `tests/Rendlio.Layout.Tests/ShapeRenderFixtureTests.cs` derives each of those
+rectangles from the anchor and the stated grid and compares it to this golden.
 
-**RE-1162 phase 6 (RE-1251) regenerates it** when the last rendering phase lands, and every op it then
-gains is that programme's.
+**RE-1162 phase 6 (RE-1251) regenerates it** when the last rendering phase lands; what it will move
+is the three frames with a text body and `Gradient Rect`'s interim fill.
 
 No row is grown by FS-03 §3.2 (no `F-LAY-row-auto` occurrence), so FS-03 **OPEN-3** cannot
 re-baseline it.

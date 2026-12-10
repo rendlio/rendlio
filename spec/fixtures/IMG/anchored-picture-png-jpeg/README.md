@@ -18,8 +18,9 @@ all. A JPEG and a PNG are exactly the two payloads FS-08 §3's IR admits, so §2
 through untouched — and for as long as that table's last row read `none` / `none`, that was taken to
 mean the picture needed no report entry either.
 
-It does. Nothing paints a drawing at this milestone (FS-03 §12's layer 7 is empty), so the picture
-is as absent from the printed page as a BMP is. The difference is only *why*, and FS-00 §7 is about
+It does. Nothing paints a *picture* at this milestone — FS-03 §12's layer 7 draws FS-19's shapes,
+connectors and groups since RE-1162 phase 4a and has no picture arm until RE-1161 lands one — so the
+picture is as absent from the printed page as a BMP is. The difference is only *why*, and FS-00 §7 is about
 the loss and not about its cause:
 
 | | `raster-transcode` | **this fixture** |

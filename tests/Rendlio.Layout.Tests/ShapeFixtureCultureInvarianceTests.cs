@@ -149,8 +149,9 @@ public sealed class ShapeFixtureCultureInvarianceTests
     {
         // The whole path — FS-01's parse of the committed bytes, FS-03 §5's resolution, §12's layers
         // and FS-08 §6's canonical serializer — under the foreign culture, against the bytes
-        // committed from the invariant one. Layer 7 is empty at this milestone, so what these five
-        // goldens carry is the grid and the extent; that is still every number FS-03 §2 computes.
+        // committed from the invariant one. Since RE-1162 phase 4a these five goldens carry layer 7
+        // as well as the grid and the extent, so what a culture could now move includes every
+        // coordinate of every outline FS-19 §2 evaluates.
         foreach (string fixture in ShapeFixtures.All)
         {
             byte[] golden = File.ReadAllBytes(LayoutEngineRun.GoldenPath(fixture));
@@ -167,9 +168,10 @@ public sealed class ShapeFixtureCultureInvarianceTests
     [InlineData("el-GR")]
     public void The_shape_fixtures_honest_flag_reads_the_same_under_a_real_foreign_culture(string culture)
     {
-        // What these five workbooks are worth at M1S is the report, not the ink — so the report is
-        // the half of the claim a golden of an empty layer 7 cannot make. Every fixture, because no
-        // single one reaches all four ids the pass emits: shapes-basic carries no connector and
+        // The report as the whole run composes it, which since RE-1162 phase 4a is where FS-19 §11's
+        // occurrences and the W42xx rows live — and the half of the claim the golden above cannot
+        // make, because a `detail`, a warning message and a location list are all text. Every
+        // fixture, because no single one reaches all five ids: shapes-basic carries no connector and
         // connectors carries no group.
         foreach (string fixture in ShapeFixtures.All)
         {
@@ -186,35 +188,27 @@ public sealed class ShapeFixtureCultureInvarianceTests
     /// show.
     /// </summary>
     /// <remarks>
-    /// <b><see cref="Features.F_LAY_ShapeGeometryOther"/> is deliberately not among them.</b> That
-    /// row is minted by RE-1228 and its fixture is <c>LAY/shapes-basic</c>, whose <c>cube</c> frame
-    /// is the tier-2 preset the bucket exists for — but the pass that runs today reads a frame's
-    /// <em>element</em>, not its geometry, so the <c>cube</c> is reported as an ordinary
-    /// <see cref="Features.F_LAY_Shape"/> and the bucket has no occurrence anywhere in the tree.
-    /// Measured here rather than assumed, so that the phase which implements FS-19 §2's preset table
-    /// has a stated baseline to move rather than a silence to interpret.
+    /// <b><see cref="Features.F_LAY_ShapeGeometryOther"/> is now among them.</b> That row is minted
+    /// by RE-1228 and its fixture is <c>LAY/shapes-basic</c>, whose <c>cube</c> frame is the tier-2
+    /// preset the bucket exists for; RE-1162 phase 4a is the phase that evaluates a preset at all,
+    /// so the occurrence the paragraph this replaces called a "stated baseline to move" has been
+    /// moved. It is the only one in the tree.
     /// </remarks>
     [Fact]
-    public void The_reported_ids_are_the_four_this_milestones_pass_emits()
+    public void The_reported_ids_are_the_five_this_milestones_report_emits()
     {
         IReadOnlyList<string> all = [.. ShapeFixtures.All.SelectMany(DrawingReport)];
 
-        foreach (string id in new[]
-        {
-            Features.F_LAY_Shape,
-            Features.F_LAY_Textbox,
-            Features.F_LAY_Connector,
-            Features.F_LAY_GroupShape,
-        })
+        foreach (string id in DrawingIds)
         {
             all.ShouldContain(
                 line => line.StartsWith($"F {id} ", StringComparison.Ordinal),
                 customMessage: id);
         }
 
-        all.ShouldNotContain(
-            line => line.StartsWith($"F {Features.F_LAY_ShapeGeometryOther} ", StringComparison.Ordinal),
-            customMessage: "nothing evaluates a preset at this milestone");
+        // Every W42xx row these five reach, which is what makes the warnings' own messages part of
+        // the culture comparison rather than only their codes.
+        all.ShouldContain(line => line.StartsWith("W W42", StringComparison.Ordinal));
 
         // A count above one and a non-empty location list, which is what the comparison is over.
         all.ShouldContain(line => line.Contains(" x1 [", StringComparison.Ordinal));
@@ -252,12 +246,42 @@ public sealed class ShapeFixtureCultureInvarianceTests
     /// <returns>The projection.</returns>
     private static IReadOnlyList<string> DrawingReport(string fixture)
     {
-        LayoutFixtureRunResult parse = LayoutFixtureRun.Read(fixture);
+        // Both passes, because FS-19 §11 splits them across two stages: `DrawingFrames.Report` runs
+        // after MODEL and flags the kinds layer 7 does not draw, and the layer itself writes the
+        // rest while it draws. A projection over one of them would miss the ids the other owns.
+        LayoutEngineRunResult run = LayoutEngineRun.Layout(fixture);
         var builder = new ReportBuilder(LayoutFixtureRun.ParseMessages);
-        DrawingFrames.Report(parse.Workbook, builder);
+        DrawingFrames.Report(LayoutFixtureRun.Read(fixture).Workbook, builder);
 
-        return ReportShape.Of(LayoutReport.Seal(builder));
+        return
+        [
+            .. ReportShape.Of(run.Report).Where(Drawing),
+            .. ReportShape.Of(LayoutReport.Seal(builder)).Where(Drawing),
+        ];
     }
+
+    /// <summary>
+    /// Whether one projected line is about a drawing frame — one of FS-19's five registry rows, or
+    /// one of its W4201–W4299 codes.
+    /// </summary>
+    /// <remarks>
+    /// The layout report carries the sheet's own rows and FS-06's font ones beside these, and every
+    /// one of them is another module's claim about culture. Narrowing here keeps this theory about
+    /// what its name says while leaving those to the suites that own them.
+    /// </remarks>
+    private static bool Drawing(string line) =>
+        line.StartsWith("W W42", StringComparison.Ordinal)
+        || DrawingIds.Any(id => line.StartsWith($"F {id} ", StringComparison.Ordinal));
+
+    /// <summary>FS-19's five registry rows.</summary>
+    private static readonly string[] DrawingIds =
+    [
+        Features.F_LAY_Shape,
+        Features.F_LAY_ShapeGeometryOther,
+        Features.F_LAY_Textbox,
+        Features.F_LAY_Connector,
+        Features.F_LAY_GroupShape,
+    ];
 
     /// <summary>Runs <paramref name="body"/> under a real named culture, then restores the previous one.</summary>
     /// <typeparam name="T">What the body produces.</typeparam>
