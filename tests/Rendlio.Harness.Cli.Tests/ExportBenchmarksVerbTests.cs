@@ -375,6 +375,54 @@ public sealed class ExportBenchmarksVerbTests
     }
 
     [Fact]
+    public void A_file_scored_under_both_font_profiles_is_one_score_in_each_and_never_a_duplicate()
+    {
+        // The arrangement of every tree FS-13 §4.2's nightly writes: rule 1 scores both §2.5
+        // profiles, so one build files each corpus id twice, once under each profile segment. That
+        // is one score in each of two populations, which URS ENG-22 publishes side by side, and not
+        // two scores of one, so OPEN-32's duplicate refusal keys on the profile as well as on the
+        // engine and the id. A key cut down to (engine, id) would refuse every aggregate of such a
+        // tree, and no other row here holds one id under both profiles: this row is the profile half
+        // of that key, as A_competitors_scores_make_a_competitor_row_and_never_a_profile_one is its
+        // engine half.
+        //
+        // A different band on each side, so a profile that counted the other's document would show.
+        string other = HarnessConfigReader.KnownFontProfiles.Single(name =>
+            !string.Equals(name, Profile, StringComparison.Ordinal));
+
+        using var repo = new SyntheticRepo(signed: true, profile: Profile, secondProfile: other);
+        Score(repo, "PUB-0001");
+        repo.WriteScore(
+            "PUB-0001",
+            SyntheticScores.BandD("PUB-0001", other, repo.RubricVersion),
+            profile: other);
+
+        (int exit, _, string stderr) = repo.Export(Now);
+
+        exit.ShouldBe(Program.ExitPass, stderr);
+
+        JsonElement profiles = Profiles(repo);
+        JsonElement own = profiles.GetProperty(Profile);
+        JsonElement second = profiles.GetProperty(other);
+
+        own.GetProperty("files").GetInt32().ShouldBe(1);
+        own.GetProperty("bands").GetProperty("A").GetInt32().ShouldBe(1);
+        own.GetProperty("bands").GetProperty("D").GetInt32().ShouldBe(0);
+        PerFile(own).ShouldBe(["PUB-0001 A"], ignoreOrder: false);
+
+        second.GetProperty("files").GetInt32().ShouldBe(1);
+        second.GetProperty("bands").GetProperty("A").GetInt32().ShouldBe(0);
+        second.GetProperty("bands").GetProperty("D").GetInt32().ShouldBe(1);
+        PerFile(second).ShouldBe(["PUB-0001 D"], ignoreOrder: false);
+
+        static string[] PerFile(JsonElement results) =>
+        [
+            .. results.GetProperty("perFile").EnumerateArray().Select(row =>
+                row.GetProperty("id").GetString() + " " + row.GetProperty("band").GetString()),
+        ];
+    }
+
+    [Fact]
     public void A_score_that_fails_its_own_schema_check_writes_no_aggregate()
     {
         // HRN010 over the bytes. A percentage over a population one file short of the run is a
