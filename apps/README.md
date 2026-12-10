@@ -309,10 +309,10 @@ one in another repository, which nothing in this tree can check.
 | Since | What moved | Held by |
 |---|---|---|
 | RE-484 | `engine.name` in the report, and the stderr summary banner beside it, became `Rendlio Sheets` | `SummaryLineTests` for the banner; the schema `const` and `SchemaValidatorSelfTests` for the report field |
-| RE-642 | FS-10 §1's product segment — the usage line, the `rendlio --version` line, two new usage errors, and the argument offset | row T13's `no-product-segment` case |
+| RE-642 | FS-10 §1's product segment — the usage text, `rendlio --version` accepted at the top level, two new usage errors, and the argument offset | row T13's `no-product-segment` case for a bare verb; `BinaryUnderTestTests`' top-level `--version` case for the flag |
 | RE-1040 | an unknown `--sheets` name refuses as invalid *input* rather than invalid *usage*: same message, the other arm of exit 3 | row T15 |
 | RE-1037 | FS-10 OPEN-10's refusal of a `--pages` selection naming a page the document has not got — a new exit-3 branch and its message | row T16 |
-| RE-1037 | the report's `options` echo onto FS-10 §7.1's own keys: `timeoutSeconds`, and `maxMemoryBytes` in bytes with `null` for "no cap in force" | `AssertTheLimitsAreEchoedInTheFS10Spelling`, from rows T1 and T2 |
+| RE-1037 | the report's `options` echo onto FS-10 §7.1's own keys: `timeoutSeconds`, and `maxMemoryBytes` in bytes with `null` for "no cap in force" | `AssertTheLimitsAreEchoedInTheFS10Spelling`, from rows T1 and T2, for the two keys and the byte unit |
 
 Read that as a list, not as a count. A row joins it in the same commit that moves the stub's
 behaviour and adds the gate holding it, so the next one to land needs a row here and nothing
