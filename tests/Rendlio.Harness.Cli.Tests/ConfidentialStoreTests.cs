@@ -752,6 +752,56 @@ public sealed class ConfidentialStoreTests
     }
 
     [Fact]
+    public async Task Export_benchmarks_refuses_one_files_score_held_by_both_run_trees()
+    {
+        // The half of FS-13 OPEN-32 the build guard cannot reach, and it is reachable only here.
+        // That guard refuses a tree holding two <engineVersion> segments of the engine under test;
+        // two ROOTS holding ONE segment agree on it, so a file scored into both is two documents,
+        // one build, and no disagreement to find. `ProfileAggregate.Files` counts documents, so the
+        // file is counted twice in `files`, in a band, in `acceptablePct` and in `honestFlagging` —
+        // and a PUBLIC id would then appear twice in `perFile`, which FS-13 §5's amendment gives a
+        // scoreboard no reading for. Measured once already, across builds rather than roots:
+        // docs/internal/fidelity/first-score/README.md §9.
+        //
+        // The corpus holds ONE entry for the id, which is what separates this from
+        // `Export_benchmarks_refuses_a_score_whose_id_both_roots_claim` above: that row is two
+        // SIDECARS and this one is two SCORES, and the sidecar lookup here resolves cleanly.
+        using var repo = new SyntheticRepo(signed: true, confidentialMachine: RegisteredMachine);
+        repo.WriteEntry("PUB-0001", IdenticalPair, features: "F-NUM-locale");
+
+        (int scored, _, string scoreErr) = await repo.Score();
+        scored.ShouldBe(Program.ExitPass, scoreErr);
+
+        // The public tier's score, copied into the store's run tree at the same three segments. A
+        // `score` run cannot write this — it files an entry under its own tier's root — so the tree
+        // is assembled here, which is exactly the tree §5.1's "all score.json files" walks and says
+        // nothing about.
+        string source = repo.RunFile("PUB-0001", ScoreDocument.FileName);
+        string planted = repo.StoreRunFile("PUB-0001", ScoreDocument.FileName);
+
+        Directory.CreateDirectory(Path.GetDirectoryName(planted)!);
+        File.Copy(source, planted);
+
+        (int exit, string stdout, string stderr) = repo.Export(
+            new DateTimeOffset(2026, 9, 13, 8, 0, 0, TimeSpan.Zero));
+
+        exit.ShouldBe(Program.ExitInfrastructure, stderr);
+        stdout.ShouldBeEmpty();
+        stderr.ShouldContain("OPEN-32");
+        stderr.ShouldContain("more than one score for the same file and profile");
+
+        // Both documents, because a refusal an operator cannot act on is a refusal that gets
+        // worked around: one of these two paths is the one to move, and only they say which. Each
+        // in the form `RepoLocator.Display` gives it — repo-relative for the checkout's, absolute
+        // for the store's, which is outside every checkout by construction.
+        stderr.ShouldContain(Path.GetRelativePath(repo.Root, source).Replace('\\', '/'));
+        stderr.ShouldContain(planted.Replace('\\', '/'));
+
+        File.Exists(repo.BenchmarkFile(ExportBenchmarksRun.LatestFileName)).ShouldBeFalse(
+            "a population that counts one file twice is not published while it is being refused.");
+    }
+
+    [Fact]
     public void Export_benchmarks_names_both_run_trees_when_neither_holds_a_score()
     {
         // A refusal is a claim about what was searched, and on the registered machine this verb

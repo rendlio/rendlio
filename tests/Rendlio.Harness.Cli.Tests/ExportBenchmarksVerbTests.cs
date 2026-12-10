@@ -310,6 +310,10 @@ public sealed class ExportBenchmarksVerbTests
     {
         // FS-13 OPEN-32's documented fallback. §5.2 gives the aggregate one engine.version, and the
         // fail-closed direction is the one that cannot publish a figure nobody can reproduce.
+        //
+        // This row is the half the guard could always see: the two runs differ in the FIELD as well
+        // as in the directory. The half it could not is the row below, and it is the one that
+        // happened — so read the two together, because this one passed while the defect was live.
         using SyntheticRepo repo = Repo();
         Score(repo, "PUB-0001");
 
@@ -330,6 +334,44 @@ public sealed class ExportBenchmarksVerbTests
         stderr.ShouldContain("OPEN-32");
         stderr.ShouldContain(SyntheticRepo.EngineVersion);
         stderr.ShouldContain("0.0.1-other");
+    }
+
+    [Fact]
+    public void A_run_tree_holding_two_builds_of_one_engine_version_is_refused()
+    {
+        // The case OPEN-32's refusal was written for and could not see, measured on the rig on
+        // 2026-12-04 and recorded in docs/internal/fidelity/first-score/README.md §9. FS-13 §1.2
+        // keys runs/ on <engineVersion> and the harness files a run under what the binary reported —
+        // build metadata and all, `1.0.0+<sha>` — while the document's engine.version is the
+        // informational product version, `1.0.0`, which every build of one release shares. So two
+        // builds are two DIRECTORIES and one STRING, and a guard reading the string published a
+        // population drawn from three commits under a single version.
+        //
+        // Nothing here differs in the field: both documents say SyntheticRepo.EngineVersion, exactly
+        // as two builds of 1.0.0 both say 1.0.0. The only difference is the segment.
+        const string OtherBuild = SyntheticRepo.EngineVersion + "+2f0b7c1e9a";
+
+        using SyntheticRepo repo = Repo();
+        Score(repo, "PUB-0001");
+
+        repo.WriteEntry("PUB-0002", SyntheticRepo.IdenticalPair, oracle: false, features: [Tag]);
+        repo.WriteScore(
+            "PUB-0002",
+            SyntheticScores.BandA("PUB-0002", Profile, repo.RubricVersion),
+            version: OtherBuild);
+
+        (int exit, string stdout, string stderr) = repo.Export(Now);
+
+        exit.ShouldBe(Program.ExitInfrastructure);
+        stdout.ShouldBeEmpty();
+        stderr.ShouldContain("OPEN-32");
+
+        // Both DIRECTORY segments, which is what the fallback's "naming both" has to mean here: the
+        // field is one value and naming it twice would tell an operator nothing about what to move.
+        stderr.ShouldContain("runs/" + SyntheticRepo.EngineVersion + "/");
+        stderr.ShouldContain("runs/" + OtherBuild + "/");
+
+        File.Exists(repo.BenchmarkFile(ExportBenchmarksRun.LatestFileName)).ShouldBeFalse();
     }
 
     [Fact]
@@ -657,6 +699,13 @@ public sealed class ExportBenchmarksVerbTests
         // leaked either way would move another product's verdicts into the one number FS-13 §5
         // exists to publish — and a row asserting only that a competitor block exists would not see
         // it.
+        //
+        // It is also what keeps OPEN-32's two refusals scoped, and both would redden here if they
+        // were not: this tree holds two <engineVersion> segments and two scores for one (profile,
+        // id), and neither is a second run of the engine under test. A build guard over every
+        // segment, or a de-duplication keyed on (profile, id) alone, would refuse §6's own
+        // arrangement — which OPEN-32 exempts by construction, because §6 rule 3 makes a
+        // competitor's version its pin.
         using SyntheticRepo repo = Repo();
         Score(repo, "PUB-0001");
 
