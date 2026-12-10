@@ -946,6 +946,14 @@ things are exempt from that count for reasons of their own: a competitor's rows 
 text-extraction store have no §2.5 profile where a profile goes, and a walk that took every
 third-level directory would aggregate a review report as a score.
 
+**"Two engine versions" means two `runs/<engineVersion>/` directories, not two values of the
+documents' `engine.version` (RE-1444).** The directory is named for the version the binary reported,
+build metadata and all (`1.0.0+<sha>`); the field is the compat report's, without it (`1.0.0`). So
+two builds of one release are two directories and one string, and the refusal names each directory
+beside the field its documents carry. A tree holding two scores for one `(engine, profile, id)` —
+one file scored into both run roots under one build, say — is refused with the same exit 2, because
+every number in a profile counts documents and `perFile` would name a public id twice.
+
 **FS-13 §1.6, twice over.** `perFile` is public-tier only, and every rendered document goes through
 `HarnessReports.Write`, so a `CNF-` id anywhere in the bytes aborts the run under `HRN008` before a
 byte reaches the disk. The composer's filter is the rule; the guard is what makes it not depend on
