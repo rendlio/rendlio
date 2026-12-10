@@ -371,6 +371,15 @@ public sealed class ExportBenchmarksVerbTests
         stderr.ShouldContain("runs/" + SyntheticRepo.EngineVersion + "/");
         stderr.ShouldContain("runs/" + OtherBuild + "/");
 
+        // And each beside the field its own documents carry, segment first: the token
+        // tests/Rendlio.Harness.Cli/README.md §12 promises when it says the refusal "names each
+        // directory beside the field its documents carry". These two lines hold the message and not
+        // the comparison. A build key cut to the segment alone still refuses this tree and still
+        // names both directories, so the two lines above pass it, and only these see the field go.
+        stderr.ShouldContain(
+            "runs/" + SyntheticRepo.EngineVersion + "/ (engine.version " + SyntheticRepo.EngineVersion + ")");
+        stderr.ShouldContain("runs/" + OtherBuild + "/ (engine.version " + SyntheticRepo.EngineVersion + ")");
+
         File.Exists(repo.BenchmarkFile(ExportBenchmarksRun.LatestFileName)).ShouldBeFalse();
     }
 
