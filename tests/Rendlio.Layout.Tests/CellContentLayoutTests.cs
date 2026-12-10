@@ -104,6 +104,21 @@ public sealed class CellContentLayoutTests
     private const double ShrinkIndentProbe = 1234.0;
 
     /// <summary>
+    /// The value the §8.1 budget-plus-indent pair puts in the narrow column: three digits, 16.726 pt
+    /// against a 16.5 pt box. That is 0.226 pt over on a 5.5752 pt digit, so §8.1's budget rescues it
+    /// flush — and the same cell one indent unit in would be clipped past a whole digit, which is the
+    /// pair.
+    /// </summary>
+    private const double BudgetIndentProbe = 123.0;
+
+    /// <summary>
+    /// The indent that pair states — <b>one</b> unit, which at 7.460 pt is already wider than the
+    /// 5.5752 pt digit §8.10 would take off the leading edge, so a second unit would add nothing to
+    /// what the test says.
+    /// </summary>
+    private const int BudgetIndentUnits = 1;
+
+    /// <summary>
     /// A code whose display is <b>two</b> stretches of text with an FS-02 §17 skip between them — the
     /// one shape that makes §8.5 step 2 run twice on one cell.
     /// </summary>
@@ -1421,6 +1436,80 @@ public sealed class CellContentLayoutTests
         ops.OfType<IrClipRectOp>().Count().ShouldBe(1);
     }
 
+    /// <summary>
+    /// §8.1's budget and §8.4's indent spend one quantity too, and the budget is bounded by what
+    /// §8.10 <em>removes</em>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The pair above, one rule back. §8.2 places the line against <c>wIn − indent</c> while §8.10's
+    /// wrapper is the inner box and carries no indent, so the clip takes <c>W − (wIn − indent)</c> —
+    /// one whole indent unit more than the <c>W − wIn</c> §8.1's trigger compares. A budget measured
+    /// against <c>wIn</c> alone therefore promises what it cannot deliver as soon as a cell states an
+    /// indent, and the promise is §8.1's own words: that the overhang it admits is "strictly narrower
+    /// than every advance the display draws". Measured through <see cref="LayoutEngine"/> before this
+    /// subtraction, <c>12345678</c> in an 8.43-character column at <c>right</c> with one indent unit
+    /// was rescued by the budget and then clipped by 10.812 pt — the whole of its 5.5752 pt leading
+    /// digit and most of the next — with a W3022 in the report and the page reading <c>345678</c>.
+    /// That is the symptom class §8.1's second bound exists to remove, surviving in the one
+    /// configuration the sentence stating it did not enumerate.
+    /// </para>
+    /// <para>
+    /// Both indentable edges are run, because §8.2 puts the overhang on a different side of each —
+    /// <c>right</c> ends at the inner edge minus the indent and runs off the left, <c>left</c> starts
+    /// at the inner edge plus it and runs off the right. The rows §8.4 withholds the indent from are
+    /// the controls, and they are
+    /// <see cref="Only_left_right_and_distributed_are_moved_by_a_stated_indent"/>'s: a <c>general</c>
+    /// numeric cell — which is every cell the <c>NUM</c> fixtures draw — takes no indent at all and
+    /// so compares exactly as it did.
+    /// </para>
+    /// <para>
+    /// This is <b>not</b> OPEN-39. That row is about the trigger's <c>A</c>, which stays <c>wIn</c>
+    /// alone on §8.1's reading; what the subtraction moves is the width the bound is measured
+    /// against, which §8.2 and §8.10 fix between them. A cell whose <c>W</c> is inside <c>wIn</c>
+    /// never reaches this arm and is clipped by the indent with nothing in the report — OPEN-39's
+    /// case, measured on that row and not reachable from here.
+    /// </para>
+    /// </remarks>
+    /// <param name="horizontal">The §8.2 row — one of the two edges §8.4's list gives an indent to.</param>
+    [Theory]
+    [InlineData(HorizontalAlignment.Left)]
+    [InlineData(HorizontalAlignment.Right)]
+    public void A_numeric_cell_that_states_an_indent_is_never_rescued_into_a_clip_that_removes_a_glyph(
+        HorizontalAlignment horizontal)
+    {
+        // The inner box's left edge and §8.4's displacement, both measured off pages this rig draws
+        // rather than transcribed — the reading the §8.4 theory and the §8.7 pair above take.
+        double innerLeft = OneOp(TestSheets.Text("A1", "x"), Xf()).Op.XPt;
+        double indentPt = FirstPen(HorizontalAlignment.Left, BudgetIndentUnits) - FirstPen(HorizontalAlignment.Left, indent: 0);
+
+        // Not vacuous: an indent of no width leaves the two comparisons equal and the pair says nothing.
+        indentPt.ShouldBeGreaterThan(0.0);
+
+        // Flush — the control, and the half that fails if the bound is ever tightened past the arm's
+        // own purpose. 0.226 pt over its box on a 5.5752 pt digit, so §8.1 rescues it, §8.10 takes a
+        // quarter of a point off the leading edge, and every digit keeps ink.
+        IrTextOp flush = OneOp(Number("A1", BudgetIndentProbe), Indented(horizontal, indent: 0)).Op;
+
+        flush.Unicode.ShouldBe("123");
+        Codes(Report(Number("A1", BudgetIndentProbe), Indented(horizontal, indent: 0)))
+            .ShouldContain(LayoutWarnings.NumericDrawnInsideHintingBudget);
+        Outside(flush, innerLeft).ShouldBeLessThan(Narrowest(flush));
+
+        // And the reason the indented cell may not take the same arm, from the same measurement:
+        // §8.10 would remove more than a whole advance of the display it drew.
+        double display = flush.Glyphs.Sum(static glyph => glyph.AdvPt);
+        (display - (NarrowInnerWidth - indentPt)).ShouldBeGreaterThan(Narrowest(flush));
+
+        // So FS-02 §17 rule 4 wins instead — the outcome that at least announces itself — and the
+        // cell that hashes reports nothing, which is rule 4's own sentence.
+        IrTextOp indented = OneOp(Number("A1", BudgetIndentProbe), Indented(horizontal, BudgetIndentUnits)).Op;
+
+        indented.Unicode.ShouldAllBe(static character => character == '#');
+        Codes(Report(Number("A1", BudgetIndentProbe), Indented(horizontal, BudgetIndentUnits)))
+            .ShouldNotContain(LayoutWarnings.NumericDrawnInsideHintingBudget);
+    }
+
     [Fact]
     public void A_cell_no_run_of_which_asks_for_a_rule_draws_text_alone_and_reports_neither_id()
     {
@@ -2255,6 +2344,26 @@ public sealed class CellContentLayoutTests
     /// <param name="op">The op.</param>
     /// <returns>The right edge, in the page's points.</returns>
     private static double Right(IrTextOp op) => op.XPt + op.Glyphs.Sum(static glyph => glyph.AdvPt);
+
+    /// <summary>
+    /// How far outside <see cref="NarrowChars"/>' inner box an op falls, on whichever side §8.2 put
+    /// the overhang — which is what §8.10's wrapper, drawn at that same box, then removes.
+    /// </summary>
+    /// <param name="op">The op.</param>
+    /// <param name="innerLeft">The inner box's left edge in page coordinates.</param>
+    /// <returns>The larger of the two sides' overhangs; negative where the op is inside at both.</returns>
+    private static double Outside(IrTextOp op, double innerLeft) => Math.Max(
+        innerLeft - op.XPt,
+        Right(op) - (innerLeft + NarrowInnerWidth));
+
+    /// <summary>The narrowest advance an op draws that carries extent — §8.1's second bound.</summary>
+    /// <param name="op">The op.</param>
+    /// <returns>The advance, in points; zero where no glyph of it has one.</returns>
+    private static double Narrowest(IrTextOp op) => op.Glyphs
+        .Where(static glyph => glyph.AdvPt > 0.0)
+        .Select(static glyph => glyph.AdvPt)
+        .DefaultIfEmpty(0.0)
+        .Min();
 
     /// <summary>
     /// A Thai run with no space in it — one UAX #14 break-unit however long it grows, because the
