@@ -556,13 +556,15 @@ internal static class WorkbookProbeMapping
     /// at RE-1147 and again at RE-1162 phase 4a. The engine <em>does</em> read drawing anchors now —
     /// <c>Rendlio.Ooxml.DrawingReader</c> takes them into <c>Sheet.Drawings</c> and FS-03 §14's
     /// <c>AnchorGeometry</c> resolves each to a rectangle — since RE-1163 §12's layer 7 maps that
-    /// rectangle onto the pages that hold it, and since phase 4a it draws FS-19's autoshapes,
-    /// connectors and groups into it. What it does not draw is a <em>chart</em>: that arm paints
-    /// through <c>LayoutInputs.ChartPainter</c> and no run composes one, so no op the engine emits
-    /// says where on a page a chart frame sits. So there
-    /// is still no engine behaviour of a <em>chart</em> frame's position on a page to mirror, and on
-    /// a sheet that <em>printed</em>, an anchor outside the metrics stays a refusal rather than a
-    /// guess.
+    /// rectangle onto the pages that hold it, since phase 4a it draws FS-19's autoshapes,
+    /// connectors and groups into it, and since RE-1244 it draws a <em>chart</em> too: that arm
+    /// paints through <c>LayoutInputs.ChartPainter</c>, and <c>WorkbookConversion</c> composes one on
+    /// every conversion. The premise this refusal used to rest on is therefore gone, and the refusal
+    /// stands without it: a frame outside the metrics is on no page at all, so clipping it to them
+    /// would not trim a rectangle but move one, onto the edge of the grid where nothing is drawn.
+    /// That is a guess whatever the frame's family renders, where the clip above only removes area
+    /// no page shows — so on a sheet that <em>printed</em>, an anchor outside the metrics stays a
+    /// refusal.
     /// <strong>On a sheet that printed no page it does not</strong>, and that is not a clip either:
     /// such a sheet's grid is empty, so every anchor on it is past the metrics, and there is no page
     /// for the frame to be missing from. <c>WorkbookProbeSource.Collect</c>'s chart arm is where that

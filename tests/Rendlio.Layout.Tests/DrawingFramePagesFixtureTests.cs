@@ -9,9 +9,11 @@ namespace Rendlio.Layout.Tests;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Why a fake and not a chart.</b> No <em>chart</em> painter exists at this milestone (RE-1244
-/// lands it), so the seam's own arithmetic — which pages hold a frame, where on each of them, and at
-/// what scale — would otherwise have no observable at all. Filling the frame's own mapped rectangle
+/// <b>Why a fake and not a chart.</b> RE-1244's chart painter has landed, but this assembly composes
+/// none — it does not reference <c>Rendlio.Charts</c>, and <see cref="LayoutEngineRun"/>'s inputs
+/// default <c>chartPainter</c> to null — so the seam's own arithmetic — which pages hold a frame,
+/// where on each of them, and at what scale — would otherwise have no observable here at all.
+/// Filling the frame's own mapped rectangle
 /// is the smallest possible plan: the op's rectangle <em>is</em> the answer, and a painter that laid
 /// anything else out would put its own geometry between the assertion and the thing being asserted.
 /// </para>
@@ -85,8 +87,8 @@ internal sealed class SilentChartPainter : IChartFramePainter
 /// a workbook whose page rectangles are hand-computed in its <c>README.md</c>.
 /// </summary>
 /// <remarks>
-/// The observable is <see cref="FillClipChartPainter"/>, because no real chart painter exists yet
-/// and every frame this workbook anchors is a chart. What
+/// The observable is <see cref="FillClipChartPainter"/>, because this assembly composes no real chart
+/// painter and every frame this workbook anchors is a chart. What
 /// each assertion is about is the projection: which pages hold a frame, the rectangle it is clipped
 /// to on each of them, §5.3's scale, OPEN-50's hidden frame, and the plan/paint cadence FS-00 §3 R2
 /// asks for.
@@ -413,8 +415,8 @@ public sealed class DrawingFramePagesFixtureTests
     }
 
     /// <summary>
-    /// With no chart painter composed — which is every product run — layer 7 emits nothing for this
-    /// workbook's five chart frames, and so does a painter whose plan paints nothing.
+    /// With no chart painter composed — which is every run this assembly makes — layer 7 emits
+    /// nothing for this workbook's five chart frames, and so does a painter whose plan paints nothing.
     /// </summary>
     /// <remarks>
     /// <b>Not an empty <c>save</c>/<c>restore</c> pair.</b> The two runs are compared as canonical

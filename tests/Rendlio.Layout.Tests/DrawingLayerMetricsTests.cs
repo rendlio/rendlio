@@ -121,7 +121,7 @@ public sealed class DrawingLayerMetricsTests
         _ = Lay(TestSheets.Of([TestSheets.PlainRow(1, TestSheets.Text("A1", "x"))]), painter);
         painter.Requests.ShouldBeEmpty();
 
-        // And with a frame but no painter — the run every conversion makes at this milestone — the
+        // And with a frame but no painter — the run every LAY golden is written under — the
         // guard returns before the sheet is measured at all. That skip is a cost and leaves no
         // trace to read; what it must not do is change the page, so what is asserted is the
         // difference the painter makes to one, which is exactly this sheet's one frame and its

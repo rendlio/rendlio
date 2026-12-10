@@ -638,9 +638,11 @@ range *beginning* past the extent contributes no region and no diagnostic: it me
 frame is refused instead, and the asymmetry is deliberate — narrowly so since RE-1147. The engine
 does read drawing anchors now (`Rendlio.Ooxml.DrawingReader` into `Sheet.Drawings`, resolved by
 FS-03 §14's `AnchorGeometry`), and since RE-1162 phase 4a §12's layer 7 draws FS-19's autoshapes,
-connectors and groups. **What it still does not draw is a chart**: FS-05's painter is composed by no
-run, so no op the engine emits says where on a page a *chart* frame sits and a clip there would
-still be a guess.
+connectors and groups — and a chart too, since RE-1244 composes FS-05's painter on every conversion.
+**The premise this refusal used to rest on is therefore gone, and the refusal stands without it**: a
+frame outside the metrics is on no page at all, so clipping it to them would not trim a rectangle but
+move one, onto the edge of the grid where nothing is drawn — a guess whatever the frame's family
+renders, where the CF clip above only removes area no page shows.
 **With one exception, and it is the same argument the CF sentence above makes:** on a sheet that
 printed **no page at all** the frame is no region and no diagnostic either. Such a sheet's grid is
 empty, so every anchor on it is past the metrics; there is no page for the frame to be missing from;

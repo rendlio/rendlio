@@ -181,8 +181,10 @@ internal static class LayoutEngineRun
     /// <param name="text">The FS-06 stage.</param>
     /// <param name="chartPainter">
     /// FS-03 §12's layer 7 for a chart frame, or <see langword="null"/> — the default, and what
-    /// every golden is written under, because no chart painter exists at this milestone. The shape,
-    /// connector and group arm beside it needs no seam: it is composed on every run.
+    /// every golden is written under. RE-1244's painter is <c>Rendlio.Engine</c>'s composition and
+    /// not this assembly's, which references no chart module; a golden laid out with one would be a
+    /// chart's geometry rather than this seam's. The shape, connector and group arm beside it needs
+    /// no seam at all: it is composed on every run.
     /// </param>
     /// <returns>The inputs.</returns>
     internal static LayoutInputs Inputs(
