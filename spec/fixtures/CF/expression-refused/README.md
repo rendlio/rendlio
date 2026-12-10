@@ -202,3 +202,43 @@ entries for this fixture. Then re-probe **both** ledger rows; changing the bytes
 `fixture-verdicts check` with `XLV032` until a human confirms each verdict still holds, and
 `excel-refused.xlsx`'s cannot be restored by the driver at all (it can never promote a refusal to
 `refuses-by-design` — `spec/fixtures/README.md` §4).
+
+## What the real engine answers — measured at the seam (RE-1186)
+
+RE-1153's acceptance phase built the shim, composed
+`RecalcCfExpressionEvaluator` over a live `NativeRecalcEngine` and drove `CfEvaluator` over these
+committed bytes at `--reference-date 2026-09-11`. The measurement is pinned in the native lane, in
+`native/tests/Rendlio.Recalc.Native.Tests/CfFixtureEngineTests.cs`, which runs under
+`pwsh -File tools/recalc-shim/build.ps1 && dotnet test native/native.sln` and nowhere else — an
+assertion needing the library present may not live in a `rendlio.sln` assembly. The engine is
+`Formualizer 0.9.3` and the profile is the certified `scopes.formatting` of
+`spec/recalc-profile-v1.yaml`.
+
+**This is the measurement this file says is owed.** The section above states it plainly — "What no
+test in `rendlio.sln` can assert is that a *real* preflight assigns the causes in this file's first
+table to these thirteen rules" — and before the acceptance phase every rule here carried one copy of
+one sentence, because no engine existed to reach the construct-specific rows behind FS-11 §2.7 (g)
+case 1. With one present, each refusal names its own cause at its own rule's location:
+
+| location | cause, as the engine states it |
+|---|---|
+| `A1` | `function BAHTTEXT is outside the formatting profile` |
+| `A2` | `function RAND is on the excluded-by-design list` |
+| `A3` | `function INDIRECT is on the excluded-by-design list` |
+| `A4` | `function OFFSET is on the excluded-by-design list` |
+| `A5` | `the formula reaches an external reference` |
+| `A8` | `defined name 'nosuchname' could not be evaluated` |
+| `A10` | `the formula breaches a structural limit: nesting depth 65 exceeds 64` |
+
+Seven rules, seven distinct sentences — the property the fixture exists for, and the one a
+single-cause build satisfies vacuously, so the native-lane guard asserts the distinctness and not
+just the texts. `F-CF-expression` is `unsupported` seven times and `rendered` twice: the rules naming
+no unsupported construct evaluate, and all twelve populated cells still claim the row-14 format.
+
+**The milestone row above has not moved, and this section is why it has not.** Neither
+`rendlio sheets convert` nor `rendlio sheets diagnose` composes an engine on this build:
+`WorkbookConversion` and `WorkbookInspection` both call `RecalcCfExpressionEvaluator.Create` without
+an `engineFactory`, so FS-11 §2.7 (g) case 1 refuses every rule on both shipped pipelines whatever is
+staged on disk. Wiring that factory is filed as its own item out of RE-1186's acceptance run; until
+it lands, what a conversion of this workbook does is unchanged and the row above states it correctly.
+The acceptance evidence is `docs/internal/test-results/RE-1153/acceptance.md`.

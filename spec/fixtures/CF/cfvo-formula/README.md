@@ -255,3 +255,31 @@ RENDLIO_WRITE_FIXTURES=1 dotnet test tests/Rendlio.Ooxml.Tests -f net10.0 --filt
 
 Then re-probe the ledger row — changing the bytes fails `fixture-verdicts check` with `XLV032` until
 a human confirms the verdict still holds.
+
+## What the real engine answers — measured at the seam (RE-1186)
+
+RE-1153's acceptance phase built the shim, composed
+`RecalcCfExpressionEvaluator` over a live `NativeRecalcEngine` and drove `CfEvaluator` over these
+committed bytes at `--reference-date 2026-09-11`. The measurement is pinned in the native lane, in
+`native/tests/Rendlio.Recalc.Native.Tests/CfFixtureEngineTests.cs`, which runs under
+`pwsh -File tools/recalc-shim/build.ps1 && dotnet test native/native.sln` and nowhere else — an
+assertion needing the library present may not live in a `rendlio.sln` assembly. The engine is
+`Formualizer 0.9.3` and the profile is the certified `scopes.formatting` of
+`spec/recalc-profile-v1.yaml`.
+
+Measured: `F-CF-cfvo-formula` `rendered` three times, **no W2502 at all**, and
+`formulas.expressionEvaluator` reads `prepared: 3, evaluated: 3, refused: 0` — three, not five,
+because blocks `C`, `D` and `E` state five `formula` thresholds between them and are three rules, and
+FS-11 §2.7 (h) rule 3 counts rules. All twenty-seven cells of the three blocks claim a facet.
+
+Block `F` is unchanged and that is the point: FS-04 **Open 44** refuses its relative reference before
+the engine is asked, so it draws W2501 rather than W2502 and appears in neither count. An engine that
+had started answering for it would be answering a question Open 44 has not decided.
+
+**The milestone row above has not moved, and this section is why it has not.** Neither
+`rendlio sheets convert` nor `rendlio sheets diagnose` composes an engine on this build:
+`WorkbookConversion` and `WorkbookInspection` both call `RecalcCfExpressionEvaluator.Create` without
+an `engineFactory`, so FS-11 §2.7 (g) case 1 refuses every rule on both shipped pipelines whatever is
+staged on disk. Wiring that factory is filed as its own item out of RE-1186's acceptance run; until
+it lands, what a conversion of this workbook does is unchanged and the row above states it correctly.
+The acceptance evidence is `docs/internal/test-results/RE-1153/acceptance.md`.

@@ -1362,6 +1362,7 @@
         "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
+        "native/tests/Rendlio.Recalc.Native.Tests",
         "src/Rendlio.Cli",
         "src/Rendlio.Engine",
         "src/Rendlio.Render.Pdf",
@@ -1372,7 +1373,7 @@
         "tests/Rendlio.Render.Png.Tests",
         "tools/cli-spec"
       ],
-      "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host, and via Microsoft.Extensions.Logging in the engine's PDF graph — PDFsharp's nuspec makes that one non-declinable (ADR-001 Addendum A §A.7)."
+      "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host, and via Microsoft.Extensions.Logging in the engine's PDF graph — PDFsharp's nuspec makes that one non-declinable (ADR-001 Addendum A §A.7). native/tests/Rendlio.Recalc.Native.Tests reaches that same PDF graph through the Rendlio.Engine project reference RE-1186 added for the CF fixtures' end-to-end measurement; it declares none of this family itself."
     },
     {
       "id": "Microsoft.Extensions.DependencyInjection.Abstractions",
@@ -1387,6 +1388,7 @@
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
         "apps/playground-email/tests/Rendlio.Playground.Email.Tests",
+        "native/tests/Rendlio.Recalc.Native.Tests",
         "src/Rendlio.Cli",
         "src/Rendlio.Engine",
         "src/Rendlio.Render.Pdf",
@@ -1397,7 +1399,7 @@
         "tests/Rendlio.Render.Png.Tests",
         "tools/cli-spec"
       ],
-      "why": "Transitive: IServiceCollection, which the lane's options and ports are registered on, and part of the closure PDFsharp's nuspec forces into the engine's PDF graph (ADR-001 Addendum A §A.7)."
+      "why": "Transitive: IServiceCollection, which the lane's options and ports are registered on, and part of the closure PDFsharp's nuspec forces into the engine's PDF graph (ADR-001 Addendum A §A.7). native/tests/Rendlio.Recalc.Native.Tests reaches that same PDF graph through the Rendlio.Engine project reference RE-1186 added for the CF fixtures' end-to-end measurement; it declares none of this family itself."
     },
     {
       "id": "Microsoft.Extensions.Diagnostics",
@@ -1519,6 +1521,7 @@
         "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
+        "native/tests/Rendlio.Recalc.Native.Tests",
         "src/Rendlio.Cli",
         "src/Rendlio.Engine",
         "src/Rendlio.Render.Pdf",
@@ -1529,7 +1532,7 @@
         "tests/Rendlio.Render.Png.Tests",
         "tools/cli-spec"
       ],
-      "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host, and a declared dependency of PDFsharp in all three of its nuspec groups — which is the whole reason the engine's PDF graph carries this family (ADR-001 Addendum A §A.7)."
+      "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host, and a declared dependency of PDFsharp in all three of its nuspec groups — which is the whole reason the engine's PDF graph carries this family (ADR-001 Addendum A §A.7). native/tests/Rendlio.Recalc.Native.Tests reaches that same PDF graph through the Rendlio.Engine project reference RE-1186 added for the CF fixtures' end-to-end measurement; it declares none of this family itself."
     },
     {
       "id": "Microsoft.Extensions.Logging.Abstractions",
@@ -1544,6 +1547,7 @@
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
         "apps/playground-email/tests/Rendlio.Playground.Email.Tests",
+        "native/tests/Rendlio.Recalc.Native.Tests",
         "src/Rendlio.Cli",
         "src/Rendlio.Engine",
         "src/Rendlio.Render.Pdf",
@@ -1554,7 +1558,7 @@
         "tests/Rendlio.Render.Png.Tests",
         "tools/cli-spec"
       ],
-      "why": "ILogger for the fallback IOpsAlerter and IMetrics implementations, and the LoggerMessage source generator they use; also under Microsoft.Extensions.Logging in the engine's PDF graph (ADR-001 Addendum A §A.7)."
+      "why": "ILogger for the fallback IOpsAlerter and IMetrics implementations, and the LoggerMessage source generator they use; also under Microsoft.Extensions.Logging in the engine's PDF graph (ADR-001 Addendum A §A.7). native/tests/Rendlio.Recalc.Native.Tests reaches that same PDF graph through the Rendlio.Engine project reference RE-1186 added for the CF fixtures' end-to-end measurement; it declares none of this family itself."
     },
     {
       "id": "Microsoft.Extensions.Logging.Configuration",
@@ -1644,6 +1648,7 @@
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
         "apps/playground-email/tests/Rendlio.Playground.Email.Tests",
+        "native/tests/Rendlio.Recalc.Native.Tests",
         "src/Rendlio.Cli",
         "src/Rendlio.Engine",
         "src/Rendlio.Render.Pdf",
@@ -1654,7 +1659,7 @@
         "tests/Rendlio.Render.Png.Tests",
         "tools/cli-spec"
       ],
-      "why": "Transitive: IOptions/IValidateOptions, the typed-options model every FS-18 app setting is bound to; also under Microsoft.Extensions.Logging in the engine's PDF graph (ADR-001 Addendum A §A.7)."
+      "why": "Transitive: IOptions/IValidateOptions, the typed-options model every FS-18 app setting is bound to; also under Microsoft.Extensions.Logging in the engine's PDF graph (ADR-001 Addendum A §A.7). native/tests/Rendlio.Recalc.Native.Tests reaches that same PDF graph through the Rendlio.Engine project reference RE-1186 added for the CF fixtures' end-to-end measurement; it declares none of this family itself."
     },
     {
       "id": "Microsoft.Extensions.Options.ConfigurationExtensions",
@@ -1684,6 +1689,7 @@
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
         "apps/playground-email/tests/Rendlio.Playground.Email.Tests",
+        "native/tests/Rendlio.Recalc.Native.Tests",
         "src/Rendlio.Cli",
         "src/Rendlio.Engine",
         "src/Rendlio.Render.Pdf",
@@ -1694,7 +1700,7 @@
         "tests/Rendlio.Render.Png.Tests",
         "tools/cli-spec"
       ],
-      "why": "Transitive via the Microsoft.Extensions.* family, in the Lane B hosts and in the engine's PDF graph under PDFsharp (ADR-001 Addendum A §A.7)."
+      "why": "Transitive via the Microsoft.Extensions.* family, in the Lane B hosts and in the engine's PDF graph under PDFsharp (ADR-001 Addendum A §A.7). native/tests/Rendlio.Recalc.Native.Tests reaches that same PDF graph through the Rendlio.Engine project reference RE-1186 added for the CF fixtures' end-to-end measurement; it declares none of this family itself."
     },
     {
       "id": "Microsoft.Identity.Client",

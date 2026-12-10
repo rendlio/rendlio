@@ -222,3 +222,32 @@ RENDLIO_WRITE_FIXTURES=1 dotnet test tests/Rendlio.Ooxml.Tests -f net10.0 --filt
 
 Then re-probe the ledger row — changing the bytes fails `fixture-verdicts check` with `XLV032` until
 a human confirms the verdict still holds.
+
+## What the real engine answers — measured at the seam (RE-1186)
+
+RE-1153's acceptance phase built the shim, composed
+`RecalcCfExpressionEvaluator` over a live `NativeRecalcEngine` and drove `CfEvaluator` over these
+committed bytes at `--reference-date 2026-09-11`. The measurement is pinned in the native lane, in
+`native/tests/Rendlio.Recalc.Native.Tests/CfFixtureEngineTests.cs`, which runs under
+`pwsh -File tools/recalc-shim/build.ps1 && dotnet test native/native.sln` and nowhere else — an
+assertion needing the library present may not live in a `rendlio.sln` assembly. The engine is
+`Formualizer 0.9.3` and the profile is the certified `scopes.formatting` of
+`spec/recalc-profile-v1.yaml`.
+
+Measured, over the seven computed operands: `F-CF-cellis-expr` `rendered` six times and
+`unsupported` once, with a **single** W2502 whose text is
+`CF expression not evaluated (operand 'INDIRECT("A1")': function INDIRECT is on the
+excluded-by-design list); rule not applied` — FS-04 §5.11's per-formula `{reason}` shape, from a real
+preflight rather than a stand-in, naming the operand the cause belongs to.
+
+Column `D`'s operand is `B1*2`, relative on both parts, and the painted set is `D2`…`D5` with `D6`
+untouched: the Δ moves per cell, so a front that asked once at the rule's anchor and reused the
+answer would paint the whole block or none of it.
+
+**The milestone row above has not moved, and this section is why it has not.** Neither
+`rendlio sheets convert` nor `rendlio sheets diagnose` composes an engine on this build:
+`WorkbookConversion` and `WorkbookInspection` both call `RecalcCfExpressionEvaluator.Create` without
+an `engineFactory`, so FS-11 §2.7 (g) case 1 refuses every rule on both shipped pipelines whatever is
+staged on disk. Wiring that factory is filed as its own item out of RE-1186's acceptance run; until
+it lands, what a conversion of this workbook does is unchanged and the row above states it correctly.
+The acceptance evidence is `docs/internal/test-results/RE-1153/acceptance.md`.

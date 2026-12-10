@@ -162,3 +162,34 @@ dotnet run --project tools/fixture-verdicts -- probe --path spec/fixtures/CF/def
 **Re-authoring is not idempotent and is not a tidy-up** — see `CF/expression-gantt/README.md`
 §Rebuilding for what an Excel save embeds and why `XLV032` is the correct response to it. Hand-editing
 the ledger hash is banned (`spec/fixtures/README.md` §4).
+
+## What the real engine answers — measured at the seam (RE-1186)
+
+RE-1153's acceptance phase built the shim, composed
+`RecalcCfExpressionEvaluator` over a live `NativeRecalcEngine` and drove `CfEvaluator` over these
+committed bytes at `--reference-date 2026-09-11`. The measurement is pinned in the native lane, in
+`native/tests/Rendlio.Recalc.Native.Tests/CfFixtureEngineTests.cs`, which runs under
+`pwsh -File tools/recalc-shim/build.ps1 && dotnet test native/native.sln` and nowhere else — an
+assertion needing the library present may not live in a `rendlio.sln` assembly. The engine is
+`Formualizer 0.9.3` and the profile is the certified `scopes.formatting` of
+`spec/recalc-profile-v1.yaml`.
+
+Measured: Sheet1 paints exactly `A2 A3 A5` and **Sheet2 paints exactly `A5`**, which is the
+sheet-scoped `today` winning over the workbook-scoped one — the expectation this fixture exists for
+and the one no helper value can reach. `F-CF-cellis-expr` `rendered` once, `F-CF-expression`
+`rendered` twice.
+
+`=A2>bad` stays refused, so W2502 does not reach zero here — the difference from
+`CF/expression-gantt` that the table above states. One correction to the row's wording, from the
+measurement: the engine names the **defined name** rather than the function inside it, so the
+message reads `CF expression not evaluated (defined name 'bad' could not be evaluated); rule not
+applied` and not a sentence naming `INDIRECT`. The refusal is the expected one; only its subject is
+the name.
+
+**The milestone row above has not moved, and this section is why it has not.** Neither
+`rendlio sheets convert` nor `rendlio sheets diagnose` composes an engine on this build:
+`WorkbookConversion` and `WorkbookInspection` both call `RecalcCfExpressionEvaluator.Create` without
+an `engineFactory`, so FS-11 §2.7 (g) case 1 refuses every rule on both shipped pipelines whatever is
+staged on disk. Wiring that factory is filed as its own item out of RE-1186's acceptance run; until
+it lands, what a conversion of this workbook does is unchanged and the row above states it correctly.
+The acceptance evidence is `docs/internal/test-results/RE-1153/acceptance.md`.

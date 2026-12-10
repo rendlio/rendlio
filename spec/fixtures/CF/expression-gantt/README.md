@@ -203,3 +203,29 @@ which fails `fixture-verdicts check` with `XLV032` until a human re-probes and c
 still holds. Hand-editing the hash instead is banned for the reason `spec/fixtures/README.md` §4
 gives. Re-author only to change what the fixture *is*, and when you do, re-run `-Verb verify`: the
 match grid above moves with the bytes and the guard compares the two.
+
+## What the real engine answers — measured at the seam (RE-1186)
+
+RE-1153's acceptance phase built the shim, composed
+`RecalcCfExpressionEvaluator` over a live `NativeRecalcEngine` and drove `CfEvaluator` over these
+committed bytes at `--reference-date 2026-09-11`. The measurement is pinned in the native lane, in
+`native/tests/Rendlio.Recalc.Native.Tests/CfFixtureEngineTests.cs`, which runs under
+`pwsh -File tools/recalc-shim/build.ps1 && dotnet test native/native.sln` and nowhere else — an
+assertion needing the library present may not live in a `rendlio.sln` assembly. The engine is
+`Formualizer 0.9.3` and the profile is the certified `scopes.formatting` of
+`spec/recalc-profile-v1.yaml`.
+
+Measured, over the four rules this workbook states: **no W2502 at all**, `F-CF-expression`
+`rendered` with count 4, `prepared` 4 and `refused` 0. The today rule paints column `N` — the
+2026-09-11 column — for every one of the twelve task rows, which is the Δ moving the *column*
+reference; `H2` and `I2` take the first weekend and `G2` takes nothing, which is the match grid
+above rather than a rectangle. So a real engine agrees with the helper block, which is the one thing
+the fake beside it could never say.
+
+**The milestone row above has not moved, and this section is why it has not.** Neither
+`rendlio sheets convert` nor `rendlio sheets diagnose` composes an engine on this build:
+`WorkbookConversion` and `WorkbookInspection` both call `RecalcCfExpressionEvaluator.Create` without
+an `engineFactory`, so FS-11 §2.7 (g) case 1 refuses every rule on both shipped pipelines whatever is
+staged on disk. Wiring that factory is filed as its own item out of RE-1186's acceptance run; until
+it lands, what a conversion of this workbook does is unchanged and the row above states it correctly.
+The acceptance evidence is `docs/internal/test-results/RE-1153/acceptance.md`.

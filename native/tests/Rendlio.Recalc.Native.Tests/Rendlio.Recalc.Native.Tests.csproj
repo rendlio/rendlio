@@ -75,6 +75,21 @@
          for all four gate scopes. Adding a ProjectReference anywhere in that chain therefore also
          means adding the target to this solution. -->
     <ProjectReference Include="..\..\..\src\Rendlio.Recalc\Rendlio.Recalc.csproj" />
+
+    <!-- RE-1186 (RE-1153 phase 3f). The engine, for the CF fixtures' end-to-end measurement:
+         CfFixtureEngineTests composes RecalcCfExpressionEvaluator (Rendlio.Engine) over a real
+         NativeRecalcEngine and drives Rendlio.Layout's CfEvaluator over the committed CF fixtures,
+         which is the FIRST place in the tree where the real engine, the certified profile of
+         spec/recalc-profile-v1.yaml and FS-04 Section 5.11's seam meet. It cannot live in
+         rendlio.sln for this project's own reason, stated above: it fails rather than skips without
+         the shim.
+
+         Adding this reference is what put Rendlio.Engine and the eight projects it reaches into
+         native/native.sln — Rendlio.Cli.Tests' PlatformSensitivityGateTests
+         .Every_project_a_gate_scope_builds_is_one_its_solution_lists walks this closure and holds
+         the solution to it, and a project the solution does not list builds Debug whatever `-c`
+         asked for (the measurement recorded in the comment above). -->
+    <ProjectReference Include="..\..\..\src\Rendlio.Engine\Rendlio.Engine.csproj" />
   </ItemGroup>
 
 </Project>
