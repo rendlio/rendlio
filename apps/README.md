@@ -298,10 +298,25 @@ The bootstrap source predates this repo's style gate, so it needed conforming: b
 statement (`IDE0011`), explicit types where the type is not on the line (`IDE0008`), disposing the
 stdin stream (`CA2000`), and two top-level local constants renamed to camelCase (in a top-level
 program `const string StubVersion` is a *local*, so the root `.editorconfig`'s
-`locals_are_camelcase` rule applies). One behaviour change has landed since: RE-642 moved the
-grammar onto FS-10 §1's product segment, which the bootstrap file predates, so the usage line and
-the argument offset are this repository's. Every other emitted string and every numeric constant is
-identical to the bootstrap file; the conformance rows are what hold that claim up.
+`locals_are_camelcase` rule applies).
+
+**The bootstrap file is where `Program.cs` began; it is not a source to re-sync it from.** Behaviour
+has landed on top of it since, each change deliberate and this repository's own — taking the
+bootstrap copy again would silently revert the lot. The third column is the point: what makes the
+stub trustworthy is that these are asserted against the binary, not that the file still resembles
+one in another repository, which nothing in this tree can check.
+
+| Since | What moved | Held by |
+|---|---|---|
+| RE-484 | `engine.name` in the report, and the stderr summary banner beside it, became `Rendlio Sheets` | `SummaryLineTests` for the banner; the schema `const` and `SchemaValidatorSelfTests` for the report field |
+| RE-642 | FS-10 §1's product segment — the usage line, the `rendlio --version` line, two new usage errors, and the argument offset | row T13's `no-product-segment` case |
+| RE-1040 | an unknown `--sheets` name refuses as invalid *input* rather than invalid *usage*: same message, the other arm of exit 3 | row T15 |
+| RE-1037 | FS-10 OPEN-10's refusal of a `--pages` selection naming a page the document has not got — a new exit-3 branch and its message | row T16 |
+| RE-1037 | the report's `options` echo onto FS-10 §7.1's own keys: `timeoutSeconds`, and `maxMemoryBytes` in bytes with `null` for "no cap in force" | `AssertTheLimitsAreEchoedInTheFS10Spelling`, from rows T1 and T2 |
+
+Read that as a list, not as a count. A row joins it in the same commit that moves the stub's
+behaviour and adds the gate holding it, so the next one to land needs a row here and nothing
+re-counted anywhere.
 
 **Swap day** (bootstrap README §3, CONFORMANCE.md §5). Two steps, and the first one is months
 earlier than the second:
