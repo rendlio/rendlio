@@ -10,10 +10,11 @@ onto a page.
 **Registered under:** nothing new. This directory mints no feature id, because a frame nothing paints
 is already reported by FS-03 §14's own pass (`F-LAY-*`, RE-1157) and what lands here is the
 *projection* rather than a construct that is or is not rendered. Every frame here is a chart, and
-the chart painter that would make layer 7 draw one is RE-1244's; until it exists the golden below
-is a page with an **empty** layer 7, which is itself the assertion that the seam costs nothing when
-nobody is composed into it. RE-1162 phase 4a's shape painter is composed on every run and claims no
-frame in this workbook.
+the painter that makes layer 7 draw one is RE-1244's, which has landed: a *product* conversion of
+this workbook draws chart ink on all three of its pages. The golden below composes none —
+`Rendlio.Layout.Tests` does not reference `Rendlio.Charts` — so its layer 7 is **empty**, which is
+itself the assertion that the seam costs nothing when nobody is composed into it. RE-1162 phase 4a's
+shape painter is composed on every run and claims no frame in this workbook.
 
 ## Intent
 
@@ -78,8 +79,11 @@ For a page, §14's fourth bullet is
 pageRect = (frameRect − sliceOrigin) × s/100 + bodyOrigin
 ```
 
-then intersected with the page's own body slice and with the printable body. Neither page of this
-sheet repeats a title band, so `bodyOrigin` is the block origin `(50.4, 54)` and `s/100` is 1.
+then intersected with the page's own body slice, which is what decides *whether* the frame is drawn
+here at all. What the `clipRect` cuts it to is the region's block ∩ §5.4's printable body, and never
+the frame's own rectangle (FS-19 §10.1). Neither page of this sheet repeats a title band, so each
+page opens exactly one region whose block **is** its body slice — the two readings give the same
+rectangle in every row below — and `bodyOrigin` is the block origin `(50.4, 54)` with `s/100` at 1.
 
 **Page 1** — slice rows 1–34, columns 1–4. `sliceOrigin = (0, 0)`; the slice is 225 × 680 pt at
 `(50.4, 54)`, i.e. y ∈ [54, 734).
@@ -256,9 +260,13 @@ underneath: OPEN-51's two readings, the transform's composition, and the interse
 ## Expectation at this milestone
 
 **`expected.ir.json` is here, and it is the run with no chart painter composed** — which is every
-run of the product at this milestone, since `WorkbookConversion` passes `ChartPainter: null`. Its three
-pages hold §12's layer 1, the body clip frame and layer 6's cells, and **nothing in layer 7**.
+run `LayoutEngineRun` makes, since its `Inputs` defaults `chartPainter` to null. It is no longer
+every run of the *product*: `WorkbookConversion` composes FS-05's painter (RE-1244), and a conversion
+of this workbook draws chart ink on all three pages. The golden's three pages hold §12's layer 1, the
+body clip frame and layer 6's cells, and **nothing in layer 7**.
 
 That is not a placeholder. It is the claim that the seam is free when nobody is behind it: a frame
-considered and declined emits no op at all, so this golden is what RE-1244's chart painter, RE-1248's
-picture painter and RE-1245's shape painter each have to move *on purpose* when they land.
+considered and declined emits no op at all, so this golden is what a painter has to move *on purpose*.
+Two of the three have landed and neither moved it — RE-1162 phase 4a's shape painter is composed on
+every run and this workbook anchors no shape, and RE-1244's chart painter is `Rendlio.Engine`'s
+composition rather than this assembly's — and RE-1248's picture painter is the one still to come.

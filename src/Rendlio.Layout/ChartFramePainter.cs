@@ -137,8 +137,11 @@ public interface IChartFramePlan
     /// </summary>
     /// <param name="transform">Sheet points → this page's points (FS-03 §5.3).</param>
     /// <param name="clip">
-    /// The page rectangle the ops are clipped to — the frame's own page rectangle intersected with
-    /// the page's body slice and with §5.4's printable body. <see cref="DrawingLayer"/> emits the
+    /// The page rectangle the ops are clipped to — the block of the region this page opens onto the
+    /// sheet, intersected with §5.4's printable body, and never the frame's own rectangle (FS-19
+    /// §10.1: a rotated shape's ink leaves its box, so a <c>frameRect</c> clip would cut its
+    /// corners). It is therefore the same rectangle for every frame of a region, and the frame's own
+    /// rectangle decides only which pages reach it. <see cref="DrawingLayer"/> emits the
     /// <c>save</c>/<c>clipRect</c>/<c>restore</c> around the result, so an implementation does not
     /// emit them itself; the rectangle is passed because a painter may use it to skip work that
     /// falls entirely outside.
@@ -159,8 +162,9 @@ public interface IChartFramePlan
 /// <b>Why an interface and not a reference.</b> FS-00 §4 puts <c>Rendlio.Charts</c> above this
 /// module, so this module cannot name it; the host composes the painter onto
 /// <see cref="LayoutInputs.ChartPainter"/> exactly as it composes the font resolver and the shaper.
-/// A run that composes none — every run at this milestone — paints no chart, and §12's detection
-/// sentence for charts stands unchanged.
+/// A run that composes none paints no chart, and §12's detection sentence for charts stands
+/// unchanged; a conversion composes one (RE-1244), and a host that lays a sheet out without
+/// reaching for FS-05 — every LAY golden — is the case that sentence is still written for.
 /// </para>
 /// <para>
 /// <b>Charts only, deliberately.</b> Pictures (RE-1161) and shapes, connectors and groups (RE-1162)

@@ -9,7 +9,9 @@ namespace Rendlio.Layout.Tests;
 /// child and §9's border child, nor by naming a layer this engine already emits among the ones still
 /// to come, nor by a painter nothing composes. All three children landed — RE-648, RE-625 and
 /// RE-1162 phase 4a — and an empty gridline, border, content or drawing layer in a LAY golden is
-/// now a fact about the workbook, not about the tree.
+/// now a fact about the workbook, not about the tree. A fourth census sits beside them for the
+/// failure the other three are the wrong shape for: a claim about a <em>different</em> module's
+/// composition, which a sibling's merge can falsify without anyone editing the sentence.
 /// </summary>
 /// <remarks>
 /// <para><b>A wrong reason for a right emptiness, which is why nothing else can catch it.</b> The
@@ -89,15 +91,25 @@ public sealed partial class LayFixtureReadmeLayerStateTests
     /// exactly what it meant for layers 2, 3, 5 and 6: the engine has a layer that draws, so an
     /// empty layer 7 in a golden is a fact about the workbook — or about which kinds the frames on
     /// it are — rather than about a child the tree still owes. A LAY README may still say that no
-    /// <em>chart</em> is painted at this milestone, because no run composes FS-05's painter, and
-    /// that no <em>picture</em> is (RE-1161). What it may no longer say is that no <em>shape</em>,
-    /// connector or group is — RE-1162 phase 4a composes that painter on every run — nor that
-    /// layer 7 itself is somebody's unlanded child.
+    /// <em>picture</em> is painted at this milestone (RE-1161), because no picture painter exists
+    /// anywhere in <c>src/</c>, and that its own golden holds no <em>chart</em>, because this
+    /// assembly lays every golden out with none composed. What it may no longer say is that no
+    /// <em>shape</em>, connector or group is painted — RE-1162 phase 4a composes that painter on
+    /// every run — nor that a <em>product</em> run paints no chart, which RE-1244 made false and
+    /// <see cref="No_LAY_fixture_README_claims_the_conversion_composes_no_chart_painter"/> is the
+    /// guard for — nor that layer 7 itself is somebody's unlanded child.
     /// </remarks>
     private static readonly int[] Emitted = [1, 2, 3, 5, 6, 7, 8];
 
     /// <summary>The engine whose remarks <see cref="Emitted"/> is a transcription of.</summary>
     private const string LayoutEngineSource = "src/Rendlio.Layout/LayoutEngine.cs";
+
+    /// <summary>
+    /// The conversion that composes FS-05's painter onto §12's layer-7 seam. Read by path rather
+    /// than referenced: FS-00 §4 puts <c>Rendlio.Engine</c> above this assembly, and what is wanted
+    /// here is the composition's text and not its behaviour.
+    /// </summary>
+    private const string WorkbookConversionSource = "src/Rendlio.Engine/WorkbookConversion.cs";
 
     /// <summary>
     /// The retired sentence, in the spelling and with the line wrap
@@ -133,16 +145,29 @@ public sealed partial class LayFixtureReadmeLayerStateTests
         + "painter is composed at this milestone, and this workbook anchors no frame.";
 
     /// <summary>
-    /// The negative control, in <c>LAY/drawing-frame-pages</c>' own spelling. A README whose frames
-    /// are all charts may still say a painter is uncomposed, because none is: what
-    /// <see cref="UncomposedPainter"/> bans is the <em>unqualified</em> claim, and the pattern
-    /// discriminates by requiring the words to be adjacent. A pattern loosened until it matched
-    /// this sentence would ban the one true spelling along with the false one, which is why the
+    /// The negative control: <see cref="PainterControl"/> with one word inserted, and the tail made
+    /// true of it. A README whose frames are all pictures may still say a painter is uncomposed,
+    /// because none is — there is no picture painter anywhere in <c>src/</c> (RE-1161 lands the
+    /// first). What <see cref="UncomposedPainter"/> bans is the <em>unqualified</em> claim, and the
+    /// pattern discriminates by requiring the words to be adjacent. A pattern loosened until it
+    /// matched this sentence would ban a true spelling along with the false one, which is why the
     /// control is asserted rather than the exclusion being described.
     /// </summary>
+    /// <remarks>
+    /// <b>A minimal pair, and the kind has to be one that is still true.</b> This was
+    /// <c>LAY/drawing-frame-pages</c>' <em>chart</em> sentence until RE-1244 composed FS-05's
+    /// painter in <c>WorkbookConversion</c> and made the half of it that spoke for the product
+    /// false — a control is an exemplar of a true sentence, so a sibling landing can turn a guard
+    /// into a licence without anyone touching the guard. The picture spelling is the one kind no
+    /// module in the tree paints, and differing from the positive control by a single word is what
+    /// makes this an assertion about adjacency rather than about two unrelated sentences.
+    /// <see cref="No_LAY_fixture_README_claims_the_conversion_composes_no_chart_painter"/> is what
+    /// now holds the chart half, and it reads a call rather than a wording.
+    /// </remarks>
     private const string QualifiedPainterControl =
-        "**`expected.ir.json` is here, and it is the run with no chart painter composed** — which "
-        + "is every run of the product at this milestone.";
+        "Layer 7 (§14's fourth bullet) is wired and is empty here for a different\nreason: no "
+        + "picture painter is composed at this milestone, and every frame this workbook anchors "
+        + "is a picture.";
 
     /// <summary>What to write instead, quoted in the failure so the fix does not need this file.</summary>
     private const string Remedy =
@@ -239,9 +264,9 @@ public sealed partial class LayFixtureReadmeLayerStateTests
     public void No_LAY_fixture_README_explains_an_empty_layer_7_by_an_uncomposed_painter()
     {
         // Both controls first, and the negative one is the half that matters here: a pattern
-        // loosened until it caught "no chart painter composed" would ban the sentence
-        // LAY/drawing-frame-pages is right to make, and this Fact would then be a fault generator
-        // rather than a guard.
+        // loosened until it caught "no picture painter is composed" would ban a sentence a LAY
+        // README is right to make, and this Fact would then be a fault generator rather than a
+        // guard. The two controls differ by one word, so what is asserted is the adjacency.
         UncomposedPainter().IsMatch(Normalised(PainterControl)).ShouldBeTrue();
         UncomposedPainter().IsMatch(Normalised(QualifiedPainterControl)).ShouldBeFalse();
 
@@ -260,10 +285,79 @@ public sealed partial class LayFixtureReadmeLayerStateTests
         stale.ShouldBeEmpty(
             "RE-1162 phase 4a composes Rendlio.Layout.ShapeFramePainter on every run, so an empty "
             + "layer 7 in a LAY golden is a fact about which kinds the workbook's frames are — it "
-            + "anchors none, or the ones it anchors are a chart (no run composes FS-05's painter) "
-            + "or a picture (RE-1161) — and not about a painter the tree still owes. Name the kind, "
-            + "e.g. \"Layer 7 — §14's drawing frames — is wired, and draws nothing here: this "
-            + "workbook anchors no frame.\"");
+            + "anchors none, or the ones it anchors are a picture (RE-1161; no picture painter "
+            + "exists anywhere) or a chart (this assembly composes none, and references no chart "
+            + "module; a conversion does — RE-1244) — and not about a painter the tree still owes. "
+            + "Name the kind, e.g. \"Layer 7 — §14's drawing frames — is wired, and draws nothing "
+            + "here: this workbook anchors no frame.\"");
+    }
+
+    /// <summary>
+    /// No LAY README tells its reader that the conversion composes no chart painter, because
+    /// <c>WorkbookConversion</c> composes FS-05's and passes it as <c>ChartPainter</c> on every run
+    /// (RE-1244).
+    /// </summary>
+    /// <remarks>
+    /// <para><b>A code fact, not a phrasing, because this claim went false without being written
+    /// again.</b> The three censuses above read wording, and wording is the right instrument for a
+    /// sentence that spreads by copy. This one is for the other failure: a sentence that was true
+    /// when it was written and that somebody else's merge falsified. These READMEs carried "the run
+    /// with no chart painter composed … which is every run of the product, since
+    /// <c>WorkbookConversion</c> passes <c>ChartPainter: null</c>" — a checkable claim about a call
+    /// that now reads <c>ChartPainter: chartPainter</c>. No phrasing census can see that, because
+    /// nothing about the phrasing changed.</para>
+    /// <para><b>What a README may still say.</b> The true version is about its own golden:
+    /// <see cref="LayoutEngineRun"/> defaults <c>chartPainter</c> to null and this assembly
+    /// references no chart module, so a LAY golden's layer 7 holds no chart whatever
+    /// <c>Rendlio.Engine</c> composes. Which run, not which milestone — that is the whole
+    /// distinction this Fact keeps.</para>
+    /// <para><b>The control is the half that moves.</b> A wording census fails when an author
+    /// writes the banned words; this one has to fail when another module changes, so the positive
+    /// control reads the composition out of <c>WorkbookConversion</c> itself. If that call ever
+    /// goes back to null, the control fails first and says so, rather than this Fact going on
+    /// banning a sentence that had become true again.</para>
+    /// <para><b>Scope, stated because it is narrower than the claim, and the residue named rather
+    /// than implied.</b> This reads the LAY READMEs, which is this class's remit.
+    /// <c>docs/FS/FS-03-layout-print.md</c>'s fixture table and FS-13's <c>OPEN-27</c> carried the
+    /// same sentence and are not in this scan. They are corrected on this tree and they are not
+    /// equally held: <c>Fs13OpenRowTests.PipelineImplemented</c> pins <c>OPEN-27</c>'s subject and
+    /// its citing file from the harness assembly, whereas FS-03's fixture table has no census over
+    /// its rows at all and is the FS-03 front's to gate if it ever wants one. So this is a ratchet
+    /// on the copies here, and the third copy is held by nothing — which is the shape of the next
+    /// failure, and is said here so a later reader does not have to rediscover it.</para>
+    /// </remarks>
+    [Fact]
+    public void No_LAY_fixture_README_claims_the_conversion_composes_no_chart_painter()
+    {
+        // The control first, and here it is a fact about another project's source rather than about
+        // a pattern: everything below is false the moment that composition goes away.
+        ComposedChartPainter()
+            .IsMatch(Normalised(LayoutRepoPaths.Doc(WorkbookConversionSource)))
+            .ShouldBeTrue(
+                $"{WorkbookConversionSource} is where a conversion composes FS-05's painter onto "
+                + "FS-03 §12's layer-7 seam, and this Fact bans the LAY READMEs from saying "
+                + "otherwise. If that composition moved or went away, move this control with it — "
+                + "and re-read every LAY README before deciding the sentences it bans have become "
+                + "true again.");
+
+        var stale = new List<string>();
+
+        foreach ((string fixture, string normalised) in Readmes())
+        {
+            foreach (Match match in NullChartPainter().Matches(normalised))
+            {
+                int start = Math.Max(0, match.Index - 90);
+                int end = Math.Min(normalised.Length, match.Index + match.Length + 40);
+                stale.Add($"LAY/{fixture}: \"…{normalised[start..end]}…\"");
+            }
+        }
+
+        stale.ShouldBeEmpty(
+            "WorkbookConversion composes FS-05's painter and passes it as ChartPainter on every "
+            + "conversion (RE-1244), so no LAY README may tell its reader the product passes null. "
+            + "The true claim is about the golden: LayoutEngineRun defaults chartPainter to null "
+            + "and Rendlio.Layout.Tests references no chart module, so a LAY golden's layer 7 holds "
+            + "no chart. Say which run makes it, not which milestone it is.");
     }
 
     /// <summary>
@@ -401,15 +495,34 @@ public sealed partial class LayFixtureReadmeLayerStateTests
     /// sibling files RE-1162 phase 4a corrected beside them (<c>LayoutEngineTests</c>,
     /// <c>AssemblyOrderFixtures</c>, <c>DrawingFramePagesFixtureTests</c>) and a README author
     /// copies from whatever is nearest. Adjacency is what makes them discriminate:
-    /// <c>no chart painter is composed</c> and <c>no picture painter exists</c> name a kind between
-    /// the words and are true, so neither matches — <see cref="QualifiedPainterControl"/> is the
-    /// assertion of that rather than the description of it.
+    /// <c>no picture painter is composed</c> names a kind between the words, so it does not match
+    /// — <see cref="QualifiedPainterControl"/> is the assertion of that rather than the description
+    /// of it. Naming a kind is what takes a sentence out of <em>this</em> census; it is not what
+    /// makes it true, and the two are worth keeping apart, because
+    /// <c>no chart painter is composed</c> also names one and is true only of the runs this
+    /// assembly makes. <see cref="No_LAY_fixture_README_claims_the_conversion_composes_no_chart_painter"/>
+    /// is what holds that half, by reading the composition rather than the words.
     /// </summary>
     [GeneratedRegex(
         @"no\s+painter\s+(?:is|was)\s+composed|no\s+painter\s+exists"
         + @"|painter\s+no\s+run\s+composes",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex UncomposedPainter();
+
+    /// <summary>
+    /// The composition <see cref="No_LAY_fixture_README_claims_the_conversion_composes_no_chart_painter"/>
+    /// reads as its control: the named argument as <c>WorkbookConversion</c> writes it, over text
+    /// folded to single spaces so a re-wrap of that call does not read as its removal.
+    /// </summary>
+    [GeneratedRegex(@"ChartPainter\s*:\s*chartPainter", RegexOptions.CultureInvariant)]
+    private static partial Regex ComposedChartPainter();
+
+    /// <summary>
+    /// The claim about that call which is false. Spelled as the call is, because that is how the
+    /// READMEs quoted it and because a claim in those words is one an author can check in a minute.
+    /// </summary>
+    [GeneratedRegex(@"ChartPainter\s*:\s*null", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex NullChartPainter();
 
     /// <summary>
     /// The constructions that put a layer in the future. Broader than <see cref="Retired"/> on

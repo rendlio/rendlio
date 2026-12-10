@@ -134,9 +134,10 @@ public sealed record LayoutInputs(
 /// (<see cref="PageContent"/>, §8.1–§8.4's cell text, row-major over the page slice), then the header
 /// and footer text runs (layer 8), outside that clip. Layer 7 (<see cref="DrawingLayer"/>, §14's fourth bullet) draws: FS-19's
 /// autoshapes, connectors and groups through <see cref="ShapeFramePainter"/>, plus whatever a
-/// composed painter gives it for a chart frame — nothing on a run that composes none, which is
-/// every run at this milestone. Layer 4 is still empty: FS-04's CF geometry is its own child's, and
-/// it slots in beside these six in the same list — each is a positioned parameter of
+/// composed painter gives it for a chart frame — FS-05's, which a conversion composes (RE-1244),
+/// and nothing at all on a host that composes none. Layer 4 is still empty: FS-04's CF geometry is
+/// its own child's, and it slots in beside these six in the same list — each is a positioned
+/// parameter of
 /// <see cref="PageAssembly.Page"/> rather than an omission, so an empty one is a page
 /// with nothing of that layer to draw. So the page <em>count</em>, <em>size</em> and
 /// <em>order</em> a full-IR golden already pinned are joined by every printed gridline, every cell

@@ -97,7 +97,8 @@ internal sealed class DrawingLayer
     /// <param name="normalSizePt">The size the Normal font record states, in points.</param>
     /// <param name="chartPainter">
     /// The run's chart painter (<see cref="LayoutInputs.ChartPainter"/>), or <see langword="null"/>
-    /// when none was composed — which is every run at this milestone.
+    /// when none was composed. A conversion composes one (FS-05, RE-1244); a host that composes
+    /// none paints no chart, and FS-05 §12's detection sentence is what its report then carries.
     /// </param>
     /// <param name="report">The run accumulator: FS-19 §11's occurrences and §10.1's codes.</param>
     /// <returns>

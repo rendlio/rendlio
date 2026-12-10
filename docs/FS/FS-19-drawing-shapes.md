@@ -1160,7 +1160,10 @@ unchanged; RE-1162 phase 5 inherits the emitter, not the wording.
   takes a shape's ink outside its box — FS-03 §14.1 measures the same thing from the picture side, a
   rotated frame's "axis-aligned bounding box may exceed `frameRect` on both axes" — so a clip at
   `frameRect` would slice the corners off every turned shape. `frameRect` decides *which* pages a
-  frame reaches; the block decides what is cut.
+  frame reaches; the block decides what is cut. It governs a **chart** frame as well, because the
+  mapping is layer 7's and not one kind's: the `CHT/` render goldens moved with this phase, each
+  one's chart ink unchanged and only its `clipRect`'s top and height — from the frame's own
+  rectangle to the page's content block. That is the whole of what this rule changed outside `LAY/`.
 - **The three codes.** **W4212** once per sheet carrying the count of frames a page break cuts,
   **W4213** per frame reaching a repeated band and **W4214** per frame hanging past an explicit
   `_xlnm.Print_Area` — all three decided from the sheet's own pagination before any page is
