@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Rendlio.Harness.Cli.Tests;
 
 /// <summary>
@@ -25,6 +27,15 @@ public sealed class PdfaSampleVerbTests
     private const string First = "PUB-0001";
     private const string Second = "PUB-0002";
     private const string Pair = SyntheticRepo.IdenticalPair;
+
+    // What an engine that reported a render can leave at the document's path without the document
+    // being whole — the three readings PdfaSampleRun's own check takes of it.
+    private const string EmptyFile = "an empty file";
+    private const string NoFile = "no file";
+    private const string WholeDocument = "a whole document";
+
+    // What an operator's file at the destination says, so a row can tell it was left alone.
+    private const string OperatorsFile = "an operator's file";
 
     /// <summary>A repository with two sample entries, both renderable.</summary>
     private static SyntheticRepo Ready()
@@ -503,5 +514,250 @@ public sealed class PdfaSampleVerbTests
         stderr.ShouldContain(CorpusSample.RelativePath);
         stderr.ShouldContain("harness " + Verbs.PdfaSampleVerb + ": ");
         stderr.ShouldNotContain("Exception");
+    }
+
+    /// <summary>
+    /// A render the engine reported and did not finish fails its own entry, and is neither counted
+    /// nor printed as a document of the sample.
+    /// </summary>
+    /// <param name="exitCode">What the stand-in engine exits with for <see cref="Second"/>.</param>
+    /// <param name="leaves">What it leaves at that entry's document path.</param>
+    /// <remarks>
+    /// <para>The pair adapter cannot reach this check, which is why no row above does: it either
+    /// copies a whole committed PDF and exits 0, or exits non-zero with no compat report — and a
+    /// missing report is refused one step earlier, as <c>HRN020</c>. What is left is a render that
+    /// DID report, and whose document the verb has to judge from the disk and the exit code rather
+    /// than from the report's presence.</para>
+    /// <para><strong>Exit 5 for the third row, and not 3 or 4.</strong> FS-10 §4 promises "No
+    /// output" on exit 3 and deletes partial outputs on exit 4, so a whole document beside either
+    /// would be an engine defect. Exit 5 is the internal-error rung, which promises nothing about what
+    /// was written before it, so bytes on disk are not evidence of a finished render there. The verb
+    /// refuses them on the exit code alone, and this row is what holds that half of the check.</para>
+    /// </remarks>
+    [Theory]
+    [InlineData(0, EmptyFile)]
+    [InlineData(0, NoFile)]
+    [InlineData(5, WholeDocument)]
+    public async Task A_render_reported_without_a_whole_document_fails_its_entry_and_is_not_counted(
+        int exitCode,
+        string leaves)
+    {
+        // PdfaSampleRun calls this check its last line: after it the only reader is veraPDF, and a
+        // document that is not there has no failed rules of its own. So an empty document, an absent
+        // one, or one beside an exit FS-10 §4 does not stand behind has to fail ITS entry here. That
+        // means exit 1, the entry named, and the entry left out of the table, rather than counted as
+        // one of the sample's documents.
+        using SyntheticRepo repo = Ready();
+        byte[] whole = File.ReadAllBytes(SyntheticRepo.Fixture(Pair, SyntheticRepo.CandidatePdf));
+
+        (int exit, string stdout, string stderr) = await repo.PdfaSample(
+            adapter: _ => new LeavingAdapter(repo, whole, exitCode, leaves));
+
+        exit.ShouldBe(Program.ExitGateFailure, stderr);
+        repo.Renders.ShouldBe(2, "an unfinished entry is not a reason to stop rendering the rest");
+
+        string state = leaves switch
+        {
+            EmptyFile => "0 bytes",
+            NoFile => "no file",
+            _ => whole.Length.ToString(CultureInfo.InvariantCulture) + " bytes",
+        };
+
+        stderr.ShouldContain(
+            "harness " + Verbs.PdfaSampleVerb + ": " + Second + " produced no PDF/A-2b document (exit "
+                + exitCode.ToString(CultureInfo.InvariantCulture) + ", " + state + " at "
+                + PdfaSampleRun.DefaultOutputDirectory + "/" + Second + "/" + Second + ".pdf)");
+
+        // What the engine said, which is the half of a refusal that makes it reproducible.
+        stderr.ShouldContain(LeavingAdapter.Said);
+
+        // And the table is the run's claim about what it wrote: the entry that rendered and only
+        // that one, counted in the singular.
+        stdout.ShouldContain(First);
+        stdout.ShouldNotContain(Second);
+        stdout.ShouldContain("1 document written to " + PdfaSampleRun.DefaultOutputDirectory + ".");
+    }
+
+    [Fact]
+    public async Task A_corpus_root_that_holds_no_entry_is_refused_by_where_it_looked()
+    {
+        // This is the state of a nightly whose mirror fetch came back empty. The corpus root is
+        // there, so the dispatcher's no-corpus check lets the run through, and no tier directory
+        // under it holds an entry. FS-13 §4.2's rule for a run that looked at nothing applies:
+        // exit 2. The refusal has to say WHERE it looked and what fills it, because that is what an
+        // operator reading a CI log cannot reconstruct. The id-by-id refusal one step later would
+        // also exit 2, but it names every declared id as missing, which reads as a fault in the
+        // sample rather than in the fetch.
+        using var repo = new SyntheticRepo(signed: true);
+        repo.WriteCorpusSample([First, Second]);
+        Directory.CreateDirectory(Path.Combine(repo.CorpusRoot, CorpusScanner.PublicTierDirectory));
+        repo.Report = CompatReportFacts.Empty;
+
+        (int exit, string stdout, string stderr) = await repo.PdfaSample();
+
+        exit.ShouldBe(Program.ExitInfrastructure, stderr);
+        repo.Renders.ShouldBe(0);
+        stdout.ShouldBeEmpty("a refused run prints no table");
+
+        stderr.ShouldContain(
+            "'corpus' holds no " + CorpusScanner.PublicTierDirectory + "/<id>/ or "
+                + CorpusScanner.ConfidentialTierDirectory + "/<id>/ entry");
+        stderr.ShouldContain("not one of the 2 ids " + CorpusSample.RelativePath + " names is here");
+        stderr.ShouldContain(".github/workflows/corpus-nightly.yml");
+    }
+
+    [Fact]
+    public async Task An_out_that_names_a_file_is_refused_by_name_and_the_file_is_left_alone()
+    {
+        // `--out` is a path an operator typed, and the verb's first act on it is to clear the entry
+        // directories a previous run left. On a path that names a FILE, that is an IOException out
+        // of Directory.CreateDirectory. The verb catches it and says which option it could not use.
+        // If the exception reached Program's catch-all instead, the answer would be the same exit 2
+        // with a stack trace that names the framework rather than the option. The exit code cannot
+        // tell the two apart; the diagnostic and the untouched file are what do.
+        using SyntheticRepo repo = Ready();
+        string occupied = Occupy(repo, "artifacts/occupied");
+
+        (int exit, string stdout, string stderr) = await repo.PdfaSample("artifacts/occupied");
+
+        exit.ShouldBe(Program.ExitInfrastructure, stderr);
+        repo.Renders.ShouldBe(0, "nothing is rendered into a destination that could not be prepared");
+        stdout.ShouldBeEmpty("a refused run prints no table");
+        stderr.ShouldContain("harness " + Verbs.PdfaSampleVerb + ": could not clear 'artifacts/occupied'");
+        File.ReadAllText(occupied).ShouldBe(OperatorsFile);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("artifacts/occupied")]
+    public void The_dispatcher_routes_the_verb_and_hands_it_its_out_and_its_default_profile(
+        string? outputDirectory)
+    {
+        // Every row above calls PdfaSampleRun.ExecuteAsync directly, so none of them touches
+        // Program's own `pdfa-sample` arm. PageCountVerbTests and ScoreVerbTests close the same gap
+        // for their verbs. Here it is sharper, because Program.PdfaSample builds the options record
+        // positionally out of two strings: `--out` and `--profile` swapped, or a default dropped,
+        // compiles and leaves every row above green.
+        //
+        // The run is over the synthetic repository rather than the committed one. The default
+        // profile is `ofl-only`, and whether the committed lock verifies depends on whether this box
+        // has fetched it; the synthetic lock is true of its own directory everywhere. The
+        // destination is a FILE, so the run stops at the clear. By then the declaration, the corpus,
+        // the tier guard and the profile have all been passed, and the real engine the dispatcher
+        // hands this verb has not been started.
+        using SyntheticRepo repo = Ready();
+        string destination = outputDirectory ?? PdfaSampleRun.DefaultOutputDirectory;
+        string occupied = Occupy(repo, destination);
+
+        string[] args = outputDirectory is null
+            ? [Verbs.PdfaSampleVerb, Verbs.RepoRootOption, repo.Root]
+            : [Verbs.PdfaSampleVerb, Verbs.OutOption, outputDirectory, Verbs.RepoRootOption, repo.Root];
+
+        ToolRun run = TestCorpus.Run(args);
+
+        run.ExitCode.ShouldBe(Program.ExitInfrastructure, run.Stderr);
+        run.Stdout.ShouldBeEmpty("a refused run prints no table");
+
+        // The route reached the run, the run was handed this destination, and the profile it was
+        // handed is one this repository locks. A swapped pair would have refused at the profile
+        // instead, with the destination named as a profile that does not exist.
+        run.Stderr.ShouldContain(
+            "harness " + Verbs.PdfaSampleVerb + ": could not clear '" + destination + "'");
+        run.Stderr.ShouldNotContain("FNT", Case.Sensitive);
+        run.Stderr.ShouldNotContain("is not in fontProfiles", Case.Sensitive);
+        File.ReadAllText(occupied).ShouldBe(OperatorsFile);
+    }
+
+    [Fact]
+    public void The_dispatcher_hands_the_verb_the_profile_it_was_given()
+    {
+        // The other string in the options record. `ms-fonts` is a profile FS-13 §2.5 defines and
+        // this repository does not run, so the run refuses at the profile and names the profile it
+        // was asked for. It refuses before the destination is touched, which is the order
+        // ExecuteAsync fixes. If the run were handed the destination in the profile's place, it
+        // would name that as an unknown profile instead.
+        using SyntheticRepo repo = Ready();
+        Occupy(repo, "artifacts/occupied");
+
+        ToolRun run = TestCorpus.Run(
+            Verbs.PdfaSampleVerb,
+            Verbs.ProfileOption,
+            "ms-fonts",
+            Verbs.OutOption,
+            "artifacts/occupied",
+            Verbs.RepoRootOption,
+            repo.Root);
+
+        run.ExitCode.ShouldBe(Program.ExitInfrastructure, run.Stderr);
+        run.Stdout.ShouldBeEmpty("a refused run prints no table");
+        run.Stderr.ShouldContain("profile 'ms-fonts' is not in fontProfiles");
+        run.Stderr.ShouldNotContain("could not clear", Case.Sensitive);
+    }
+
+    /// <summary>Puts an operator's file where a run's destination directory would go.</summary>
+    /// <param name="repo">The repository.</param>
+    /// <param name="relative">The destination, repo-relative and forward-slashed.</param>
+    /// <returns>The file's absolute path.</returns>
+    private static string Occupy(SyntheticRepo repo, string relative)
+    {
+        string occupied = Path.Combine(repo.Root, relative.Replace('/', Path.DirectorySeparatorChar));
+        Directory.CreateDirectory(Path.GetDirectoryName(occupied)!);
+        File.WriteAllText(occupied, OperatorsFile);
+        return occupied;
+    }
+
+    /// <summary>
+    /// An engine stand-in that renders every entry the way the pair adapter does, except
+    /// <see cref="Second"/>, which it reports as rendered and leaves in the state a row names.
+    /// </summary>
+    /// <param name="repo">The repository whose render count it keeps.</param>
+    /// <param name="whole">A whole committed PDF, which is what a finished render writes.</param>
+    /// <param name="exitCode">What it exits with for <see cref="Second"/>.</param>
+    /// <param name="leaves">What it leaves at <see cref="Second"/>'s document path.</param>
+    private sealed class LeavingAdapter(SyntheticRepo repo, byte[] whole, int exitCode, string leaves)
+        : ICandidateAdapter
+    {
+        /// <summary>What it writes to stderr for the entry it leaves unfinished.</summary>
+        internal const string Said = "the stand-in engine stopped before the document was whole";
+
+        public string Name => SyntheticRepo.EngineName;
+
+        public string Version => SyntheticRepo.EngineVersion;
+
+        public string CacheIdentity => "synthetic:leaving";
+
+        public Task<AdapterResult> ConvertAsync(string xlsxPath, string pdfOutPath, CancellationToken ct)
+        {
+            repo.CountRender();
+
+            // The entry directory's name is the corpus id (FS-13 §1.2), the same reading the pair
+            // adapter takes.
+            string id = Path.GetFileName(Path.GetDirectoryName(xlsxPath)!);
+            if (!string.Equals(id, Second, StringComparison.Ordinal))
+            {
+                File.WriteAllBytes(pdfOutPath, whole);
+                return Reported(0, string.Empty);
+            }
+
+            if (string.Equals(leaves, EmptyFile, StringComparison.Ordinal))
+            {
+                File.WriteAllBytes(pdfOutPath, []);
+            }
+            else if (string.Equals(leaves, WholeDocument, StringComparison.Ordinal))
+            {
+                File.WriteAllBytes(pdfOutPath, whole);
+            }
+
+            return Reported(exitCode, Said);
+        }
+
+        // A compat report on every render, the unfinished one included. Without one the verb refuses
+        // as HRN020 before it looks at the document, which is a different row's check.
+        private static Task<AdapterResult> Reported(int exit, string diagnostics) =>
+            Task.FromResult(
+                new AdapterResult(exit, SyntheticRepo.EngineName, SyntheticRepo.EngineVersion, null, diagnostics)
+                {
+                    Report = CompatReportFacts.Empty,
+                });
     }
 }
