@@ -17,14 +17,14 @@ namespace Rendlio.Layout.Tests;
 /// to it. Same shape, and the same reason, as <see cref="Fs03WarningTableTests"/>.
 /// </para>
 /// <para>
-/// <b>There is no severity-of-an-emitted-code half here, and that is the whole state of this
-/// front.</b> RE-1228 writes FS-19, its registry rows and its five fixtures and renders nothing, so
-/// no code below has an emit site to drive. <see cref="Fs03WarningTableTests"/>'s
-/// <c>EmittedCodes</c> covers exactly that gap for its own module and says so ("the child that
-/// raises one brings its drive here"); the same applies to every row of this table, and RE-1162's
-/// rendering phases bring the drives. What stands in for it meanwhile is
-/// <c>ShapeWarnings.Severity</c> — the accessor those drives will read — asserted against the FS
-/// column directly, because a severity round-tripped through <see cref="ReportBuilder"/> is the
+/// <b>The severity-of-an-emitted-code half lives in <c>ShapeRenderFixtureTests</c>, not here.</b>
+/// RE-1228 wrote FS-19, its registry rows and its five fixtures and rendered nothing; RE-1162 phase
+/// 4a gave every row but W4208 and W4209 — §7's, and phase 5's — an emit site, and the drives are
+/// over the five committed workbooks, where a raised row can be counted against the rule that raised
+/// it. What this class holds instead is the transcription and the two things only the document can
+/// settle: <c>ShapeWarnings.Severity</c> and <c>ShapeWarnings.Cadence</c>, the two accessors an
+/// emitter reads, asserted against FS-19's own columns. Neither is asserted through a warning this
+/// suite formatted for itself — a severity round-tripped through <see cref="ReportBuilder"/> is the
 /// caller's own argument coming back.
 /// </para>
 /// <para>
@@ -58,7 +58,7 @@ public sealed partial class Fs19WarningTableTests
         get
         {
             var data = new TheoryData<string, string>();
-            foreach ((string code, string _, string message) in WarningTable())
+            foreach ((string code, string _, string message, string _) in WarningTable())
             {
                 data.Add(code, message);
             }
@@ -75,7 +75,7 @@ public sealed partial class Fs19WarningTableTests
         // the section that opens a code cell at all, so a reformatted table fails here rather than
         // silently shrinking the set under test.
         string section = WarningCodesSection();
-        (string Code, string Severity, string Message)[] rows = WarningTable();
+        (string Code, string Severity, string Message, string When)[] rows = WarningTable();
 
         rows.Length.ShouldBe(CodeRowStart().Count(section));
         rows.Length.ShouldBeGreaterThan(10);
@@ -192,10 +192,10 @@ public sealed partial class Fs19WarningTableTests
     [Fact]
     public void No_template_calls_a_value_provisional_in_either_document()
     {
-        (string Code, string Severity, string Message)[] rows = WarningTable();
+        (string Code, string Severity, string Message, string When)[] rows = WarningTable();
         rows.Length.ShouldBeGreaterThan(10);
 
-        foreach ((string code, string _, string message) in rows)
+        foreach ((string code, string _, string message, string _) in rows)
         {
             foreach (string claim in OutlivedClaims)
             {
@@ -270,7 +270,7 @@ public sealed partial class Fs19WarningTableTests
     [Fact]
     public void The_severity_column_uses_only_the_names_FS_09_defines()
     {
-        foreach ((string code, string severity, string _) in WarningTable())
+        foreach ((string code, string severity, string _, string _) in WarningTable())
         {
             severity.ShouldBeOneOf(["error", "warn", "info"], code);
         }
@@ -293,10 +293,145 @@ public sealed partial class Fs19WarningTableTests
     [Fact]
     public void Every_row_the_FS_writes_is_registered_with_the_FS_severity()
     {
-        foreach ((string code, string severity, string _) in WarningTable())
+        foreach ((string code, string severity, string _, string _) in WarningTable())
         {
             ShapeWarnings.Severity(code).ShouldBe(Severity(severity), code);
         }
+    }
+
+    /// <summary>
+    /// The cadence half of the transcription: FS-19's <em>When</em> column against the cadence
+    /// <see cref="ShapeWarnings"/> registered for the same code.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>This column decides what a report says about a group.</b> A painter plans one anchored
+    /// frame and walks every shape under it, so a group holding two shadowed members reaches §6's
+    /// rule twice; <c>ShapeWarnings.Cadence</c> is what turns the second reach into no second row,
+    /// and FS-19's column is the only thing that says which rows work that way. Without this
+    /// assertion the two can part exactly as the severity column and <c>Severity</c> could — silently,
+    /// and visibly only in a report nobody is diffing.
+    /// </para>
+    /// <para>
+    /// <b>The third value is read out of the document too.</b> FS-19's column states a cadence for
+    /// most rows and states none for the rest, and its Warning-codes section resolves the silence: a
+    /// row that states no cadence carries an <c>{objectId}</c> and is raised at the object its
+    /// sentence names. So the parse below has three arms and the test beneath it holds the document
+    /// to the second half of that sentence — a cadence-less row whose template names no object would
+    /// leave the rule with nothing to mean.
+    /// </para>
+    /// </remarks>
+    [Fact]
+    public void Every_row_the_FS_writes_is_registered_with_the_FS_cadence()
+    {
+        foreach ((string code, string _, string _, string when) in WarningTable())
+        {
+            ShapeWarnings.Cadence(code).ShouldBe(Cadence(when), $"{code}: '{when}'");
+        }
+    }
+
+    /// <summary>
+    /// FS-19's rule for a row whose <em>When</em> column states no cadence: it names its object.
+    /// </summary>
+    /// <remarks>
+    /// The rule is the Warning-codes section's, and it is what lets the parse above treat silence as
+    /// a value rather than as a gap. A row stating neither a cadence nor an <c>{objectId}</c> would
+    /// be a row nothing in either document places: not per frame, not per sheet, and with no object
+    /// in its sentence to be raised at. Asserted over FS-19's own message cell, because the FS is
+    /// where the hole is written by name.
+    /// </remarks>
+    [Fact]
+    public void A_row_that_states_no_cadence_names_the_object_it_is_raised_at()
+    {
+        (string Code, string Severity, string Message, string When)[] rows = WarningTable();
+        rows.Length.ShouldBeGreaterThan(10);
+
+        string[] silent =
+        [
+            .. rows.Where(static row => Cadence(row.When) == ShapeWarningCadence.PerObject)
+                .Select(static row => row.Code),
+        ];
+
+        silent.Length.ShouldBeGreaterThan(0, $"{Fs19} states a cadence for every row");
+
+        foreach ((string code, string _, string message, string _) in rows)
+        {
+            if (!silent.Contains(code, StringComparer.Ordinal))
+            {
+                continue;
+            }
+
+            message.ShouldContain(
+                ObjectHole,
+                Case.Sensitive,
+                $"{Fs19}'s {code} row states no cadence, so its template must carry {ObjectHole} — "
+                    + "the Warning-codes section raises such a row at the object its sentence names.");
+        }
+
+        // And the paragraph that states the rule lists the class, in the table's order. Counted off
+        // the table rather than read, for the reason the family paragraph below is: a prose
+        // enumeration twelve lines from the rows it enumerates is not edited when a row is, and
+        // this project has already lost that paragraph's cardinal once.
+        string[] named =
+        [
+            .. CodeMention().Matches(CadenceParagraph())
+                .Select(static hit => hit.Value)
+                .Distinct(StringComparer.Ordinal),
+        ];
+
+        named.ShouldBe(silent, $"{Fs19}'s cadence paragraph names a different class than its table holds");
+    }
+
+    /// <summary>The phrase the Warning-codes section's cadence-less-row paragraph opens with.</summary>
+    private const string CadenceRule = "A row that states no cadence carries";
+
+    /// <summary>That paragraph, sliced out of the section by its opening phrase.</summary>
+    /// <remarks>
+    /// Same shape, and the same reason, as <see cref="FamilyParagraph"/>: found by its own words so
+    /// that a rewrite past recognition reds here instead of leaving the assertion above with nothing
+    /// to disagree with. The comparison is against the paragraph's <em>whole</em> mention set, which
+    /// is why W4213 and W4214 — which carry an <c>{objectId}</c> and a cadence both — are stated in
+    /// a paragraph of their own below it rather than in a closing sentence of this one. That is not
+    /// the test bending the document: the two are a different claim, and a reader looking up why a
+    /// row with both is not a contradiction should not have to find it inside the rule for rows
+    /// with neither.
+    /// </remarks>
+    private static string CadenceParagraph()
+    {
+        string[] paragraphs = WarningCodesSection()
+            .Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Split("\n\n", StringSplitOptions.RemoveEmptyEntries);
+
+        string[] stating =
+            [.. paragraphs.Where(static text => text.Contains(CadenceRule, StringComparison.Ordinal))];
+
+        stating.Length.ShouldBe(
+            1,
+            $"{Fs19}'s Warning-codes section should hold exactly one '{CadenceRule}' paragraph");
+
+        return stating[0];
+    }
+
+    /// <summary>The hole FS-19 writes for the object a cadence-less row is raised at.</summary>
+    private const string ObjectHole = "{objectId}";
+
+    /// <summary>FS-19's <em>When</em> cell as a cadence.</summary>
+    /// <remarks>
+    /// Two phrasings and a default, which is exactly what the column holds: "per frame", "once per
+    /// sheet", and silence. The silence is not a gap — the Warning-codes section states what it
+    /// means, and <see cref="A_row_that_states_no_cadence_names_the_object_it_is_raised_at"/> holds
+    /// the table to the half of that sentence a parse cannot check for itself.
+    /// </remarks>
+    private static ShapeWarningCadence Cadence(string when)
+    {
+        if (when.Contains("once per sheet", StringComparison.Ordinal))
+        {
+            return ShapeWarningCadence.PerSheet;
+        }
+
+        return when.Contains("per frame", StringComparison.Ordinal)
+            ? ShapeWarningCadence.PerFrame
+            : ShapeWarningCadence.PerObject;
     }
 
     /// <summary>
@@ -374,7 +509,7 @@ public sealed partial class Fs19WarningTableTests
         "seven", "eight", "nine", "ten", "eleven", "twelve",
     ];
 
-    private static (string Code, string Severity, string Message)[] WarningTable() =>
+    private static (string Code, string Severity, string Message, string When)[] WarningTable() =>
     [
         .. CodeRow().Matches(WarningCodesSection()).Select(static row => (
             row.Groups["code"].Value,
@@ -382,7 +517,8 @@ public sealed partial class Fs19WarningTableTests
 
             // The message cell is a markdown code span in this module's table. The backticks are
             // formatting, not wording.
-            row.Groups["message"].Value.Trim('`'))),
+            row.Groups["message"].Value.Trim('`'),
+            row.Groups["when"].Value)),
     ];
 
     /// <summary>Every code <see cref="ShapeWarnings"/> declares, in declaration order.</summary>
@@ -442,7 +578,7 @@ public sealed partial class Fs19WarningTableTests
 
     /// <summary>One row of the FS's markdown table: <c>| code | severity | message | when |</c>.</summary>
     [GeneratedRegex(
-        @"^\|\s*(?<code>W[0-9]{4})\s*\|\s*(?<severity>[a-z/]+)\s*\|\s*(?<message>[^|]*?)\s*\|",
+        @"^\|\s*(?<code>W[0-9]{4})\s*\|\s*(?<severity>[a-z/]+)\s*\|\s*(?<message>[^|]*?)\s*\|\s*(?<when>[^|]*?)\s*\|",
         RegexOptions.Multiline | RegexOptions.CultureInvariant)]
     private static partial Regex CodeRow();
 

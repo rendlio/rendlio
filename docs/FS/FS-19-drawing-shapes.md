@@ -688,6 +688,25 @@ one branch and draw no stroke whatever `@w` says. An `a:miter/@lim` is read and 
 line stating no join element at all takes the `strokePath` op's own default, which FS-08 §3.1 makes
 `miter`.
 
+**A value outside the range its own schema type states is refused, not spent — OPEN-38.** `@w` is
+declared `ST_LineWidth` and `a:custDash/a:ds/@d` and `@sp` are declared `ST_PositivePercentage`, and
+neither admits a negative number; the reader admits any signed `int32` for both, because the model
+records what the file said, so the range check belongs at the front that spends the value and this is
+it. A `@w` below zero draws **no stroke** and a `a:custDash` with any negative stop draws the stroke
+**continuous** at its stated width, each recording `approximated` with **W4215** naming the attribute.
+What that refusal stops is not a wrong dash: a negative entry spent would reach `IrValidator` as
+`NegativeLength` (FS-08 §7) and end the run there, so the same workbook would answer differently with
+`--emit-ir` and without it — an unhandled exception in one and a page in the other. The whole array goes
+rather than the one stop, so what is drawn is a pattern the file stated or no pattern at all, never a
+shorter one nobody wrote.
+
+**A dash array of nothing but zeros is emitted as no array.** Every entry of §5.1's table is a
+multiple of the line width, so `@w="0"` — which `ST_LineWidth` admits and this table's first row
+resolves to 0 pt — takes any dash to `[0, 0, …]`: a list FS-08 §7 admits, being non-negative, and a
+pattern with no period for a renderer to step through. The ink is the same either way, because a dash
+of zero length draws nothing and a gap of zero hides nothing, so this is representability and not a
+deviation: no code, no occurrence, and the stroke is the hairline `@w="0"` already asked for.
+
 ### 5.1 `ST_PresetLineDashVal` arrays
 
 Observed on Excel 16.0.20326.20144, 2026-12-03 —
@@ -998,6 +1017,21 @@ its own members map through both. The census counts one `a:chOff` per `xdr:grpSp
 A `chExt` of zero on either axis makes the mapping undefined; the group and its members are not drawn
 and the frame records `skipped` with **W4211**.
 
+**A group that does not state both `a:chOff` and `a:chExt` has no mapping at all, and none is
+invented for it.** Both are `minOccurs="0"` in `CT_GroupTransform2D`, so a conformant producer can
+write a group carrying neither, or carrying one of the two, and the mapping above needs both; the
+census counted one `a:chOff` per `xdr:grpSp`, so nothing in either corpus has reached it. That
+mapping is what carries a member's **EMU** coordinates onto a group box this engine has already
+resolved to **points**, so there is no identity to fall back on: reading the group's own box as its
+child space spends every member's `a:off` as though EMU were points, which is a factor of 12700 and
+puts the ink off the page. Until the case is
+measured the group and its members are **not drawn**, the frame records `unsupported` with **W4211**,
+and **OPEN-37** is the row. `unsupported` rather than the degenerate `chExt`'s `skipped`, and the
+distinction is FS-09 §3's own: `unsupported` is "present in the file, not rendered" and `skipped` is
+"present but intentionally outside conversion semantics (not a fidelity gap)". A `chExt` of zero is a
+group whose own extent says it shows nothing; this is a group that shows something nobody has
+measured where, which is a fidelity gap and reaches exit 2 like one.
+
 `a:grpFill` on a member inherits the **nearest enclosing group's** fill (§4), resolved by §4's table.
 A `a:grpFill` with no enclosing group is no fill.
 
@@ -1028,14 +1062,30 @@ RE-1162 phase 4a implements §9.1's mapping and §9.2's order in `ShapeFramePain
 member's `a:off`/`a:ext` is mapped through it into the group's own space, and the group's flip and
 rotation are then composed on top — recursively, so a nested group's members map through both. A
 `chExt` with no extent on either axis records `skipped` with **W4211** and draws neither the group
-nor its members; a member stating no `a:xfrm/a:off` and `a:ext` states no box in child space, and is
-skipped with the same code rather than given one.
+nor its members; a group not stating both `a:chOff` and `a:chExt` records `unsupported` with the
+same code and draws neither (OPEN-37); a member stating no `a:xfrm/a:off` and `a:ext` states no box in
+child space, and is skipped with the same code rather than given one.
 
 **A member earns no registry row of its own** (§11): a group is one `F-LAY-group-shape` occurrence
 however many members it holds, and a deviation inside a member is counted against it (the scope
-table's "no row of their own"). Two things do name themselves, because each has its own `objectId`:
-a **hidden member**, which records `skipped`, and a **nested group**, which records its own
-`F-LAY-group-shape` graded by its own subtree. `LAY/group-shapes` carries one of each.
+table's "no row of their own"). **A member that is not drawn at all names itself; a deviation inside
+a member that is drawn does not.** Three things are in the first class, because each has its own
+`objectId` and each is a thing the report would otherwise not name: a **hidden member**, which
+records `skipped`; a **member with no box in child space**, which records `skipped` beside its
+W4211; and a **nested group**, which records its own `F-LAY-group-shape` graded by its own subtree.
+All three record under the **frame's** id — the id is the frame's kind and the member is part of that
+frame — so what the member brings is the `objectId` and not a second id. `LAY/group-shapes` carries
+the hidden member and the nested group.
+
+Everything else a member brings is the frame's. A tier-2 preset inside a group is **one**
+`F-LAY-shape-geometry-other` for the frame however many of its members reach §2.1's second arm, with
+**one** W4201 naming the first of them, and the frame's own occurrence is `unsupported`; a pattern
+blend, a reduced line or an effect inside a member is the frame's grade and the frame's single row of
+whichever code the Warning-codes section marks *per frame*. The alternative — a row per member — makes
+"one occurrence per frame per id" false of exactly the frames §9.1 exists for, and there is no
+authored object for the extra rows to be about: a member is not anchored, and §11's `ref` is the
+anchor's from-cell, so two rows for one frame differ in their `objectId` and in nothing else a reader
+could act on.
 
 ## 10. Page assembly
 
@@ -1155,16 +1205,19 @@ unchanged; RE-1162 phase 5 inherits the emitter, not the wording.
 - **An unimplemented preset is never silent.** `F-LAY-shape-geometry-other` `unsupported` + **W4201**,
   the preset named in both.
 - **A frame this module skips entirely** — a hidden frame, a group whose child space is degenerate —
-  records `skipped`, and `skipped` does not reach exit 2 (FS-09 §4).
+  records `skipped`, and `skipped` does not reach exit 2 (FS-09 §4). **Drawing nothing is not by
+  itself `skipped`**: a group that does not state both `a:chOff` and `a:chExt` draws nothing and
+  records `unsupported`, because what the two say about the file is different — see §9.1.
 
 **What is implemented.** RE-1162 phase 4a writes every occurrence above from `ShapeFramePainter`, at
 the moment it decides what to draw and once per (sheet, frame) whether or not a page holds the frame
 (FS-00 §3 R2). A frame is `rendered` until one of §2–§6's rules fires, `approximated` when one does,
-`unsupported` for §2.1's tier-2 preset and §2.3 rule 7's refusal, and `skipped` for §10.2's
-`@hidden`, §9.1's degenerate child space and an anchor that resolves to no rectangle. **The `detail`
-is one fixed sentence per rule** and a frame takes the first one it fired in a fixed order, which is
-what FS-09 §6 asks for — it keeps the first `detail` per (id, status) and aggregates the locations
-under it, so a sentence composed per frame would describe one frame and not the entry.
+`unsupported` for §2.1's tier-2 preset, §2.3 rule 7's refusal and §9.1's absent child space, and
+`skipped` for §10.2's `@hidden`, §9.1's degenerate child space and an anchor that resolves to no
+rectangle. **The `detail` is one fixed sentence per rule** and a frame takes the first one it fired
+in a fixed order, which is what FS-09 §6 asks for — it keeps the first `detail` per (id, status) and
+aggregates the locations under it, so a sentence composed per frame would describe one frame and not
+the entry.
 
 **The pre-render emitter gave up three of its rows in the same change.** `Rendlio.Ooxml.DrawingFrames`
 no longer reports `xdr:sp`, `xdr:cxnSp` or `xdr:grpSp`: a frame kind layer 7 draws is reported by the
@@ -1247,6 +1300,28 @@ FS-01 W4101–W4199). That row is edited in the same change as this table.
 | W4215 | info | `Line of '{objectId}' approximated: {detail}` | §5 |
 | W4216 | info | `Transform of '{objectId}' approximated: {detail}` | §3, OPEN-2 |
 
+**The *When* column says how often a row may be raised, and a frame is not a shape.** A row marked
+**per frame** is raised **once for the anchored frame**, however many shapes under it fire the rule:
+a group holding two shadowed members is one W4205, and a group holding two tier-2 presets is one
+W4201 naming the first. That is §6's "once per frame — not once per effect" applied to the other
+axis, and it is the axis that matters for a group, because §9.1 makes a frame a whole subtree. Where
+two firings differ in their arguments the **first** is the one reported, which is FS-09 §6's own rule
+for a `detail`, and the frame's occurrence is what records that the rule fired at all.
+
+**A row that states no cadence carries an `{objectId}` and is raised at the object its sentence
+names** — which inside a group is the **member**. W4209, W4210, W4211, W4215 and W4216 are that
+class: each says *whose* text, geometry, frame, line or transform it is about, so two of them under
+one frame are two different sentences rather than a row repeated. §9.3's "a member stating no
+`a:xfrm/a:off` and `a:ext` … is skipped with the same code" is this rule at work — the member names
+itself in W4211 while the frame keeps the one registry occurrence §11 gives it.
+
+Two rows carry an `{objectId}` **and** a cadence, and the two agree rather than competing: §10.1 is
+about the placement of a frame, so the object **W4213** and **W4214** name is that frame.
+
+`Rendlio.Layout.ShapeWarnings.Cadence` is the accessor an emitter reads, and
+`tests/Rendlio.Layout.Tests/Fs19WarningTableTests.cs` pins it to this column in both directions — and
+holds the second paragraph's own premise, that every cadence-less row does carry an `{objectId}`.
+
 **The four `approximated: {detail}` codes are split by *what* they are about, not by convenience.**
 W4207 is a line-end deviation, W4209 a text-body one, W4215 a stroke one and W4216 a transform one,
 and each says so in its own first word. A frame can take any of the four without taking the others —
@@ -1295,14 +1370,17 @@ in and would hold whatever this table said. `WarningMessageTable.Combine` throws
 rather than picking a winner, so the check is the only thing standing between a re-used code and a
 hard failure in whichever run happens to compose both tables first.
 
-**The table is registered and composed before anything raises a row, deliberately.** RE-1228 renders
-nothing, so no code above has an emit site yet; what it has is a place in
-`Rendlio.Engine.EngineWarnings` and in `Rendlio.Layout.LayoutStageMessages`, the two expressions a
-run composes. A module left out of them fails at the *first* `Warn` its stage reaches, on an
-operator's machine; `ConversionEngineTests` censuses every warning-code constant the module
-assemblies declare against the composed table, so a table added and not joined fails on the day it is
-added instead. Registering here is therefore the cheapest way to make the sub-range claim true rather
-than asserted — and it is the one file under `src/` this phase adds.
+**The table was registered and composed a phase before anything raised a row, deliberately.**
+RE-1228 rendered nothing, so it gave every code above a place in `Rendlio.Engine.EngineWarnings` and
+in `Rendlio.Layout.LayoutStageMessages` — the two expressions a run composes — and no emit site. A
+module left out of them fails at the *first* `Warn` its stage reaches, on an operator's machine;
+`ConversionEngineTests` censuses every warning-code constant the module assemblies declare against
+the composed table, so a table added and not joined fails on the day it is added instead. Registering
+a phase early was therefore the cheapest way to make the sub-range claim true rather than asserted.
+**Every row above but two has an emit site now**: RE-1162 phase 4a raises them all except **W4208**
+and **W4209**, which belong to §7's text bodies and arrive with RE-1162 phase 5. What the early
+registration bought is that not one of them had to be added to a table at the moment it was first
+raised.
 
 ## Fixtures
 
@@ -1413,3 +1491,5 @@ build.
 | OPEN-34 | §2.3: a frame box with a side of exactly zero. `ST_PositiveCoordinate` admits `0`, so `a:ext cx="0"` is a shape a file can state, and neither this module nor the standard says what it renders. | **Evaluated, not refused** — the negative and non-finite boxes are what `GeometryRefusalKind.DegenerateBox` covers. Every length guide collapses to zero, the definition evaluates, and the outline is a degenerate figure whose points coincide; a guide that divides by one of the collapsed lengths refuses on rule 7 like any other division by zero. The alternative — refusing the box outright — would report `unsupported` for a shape whose own extent says it shows nothing, which is a claim about the file this engine cannot make. No fixture: `LAY/shapes-basic` states no zero-extent frame | Author a shape with `a:ext cx="0" cy="0"` and a second with `cx="0"` alone, export, and read whether either leaves ink — a degenerate stroke with a round cap can paint a dot, which is the case that would make the refusal the better arm. |
 | OPEN-35 | §5.2: the `stealth` inset row states `len − base` and the readings it was fitted from state that only for `len="sm"` and `len="med"`. Record §3.4's twelve `len="lg"` cells give an "over" of `len − 2 · base` — 6, 6, 9 and 18 at 0.5, 1, 3 and 6 pt, against the row's 8, 8, 12 and 24 — identically on all three `@w` values. The row's other three types reproduce their thirty-six cells exactly, so this is one type's fit and not the table's. | **The row as §5.2 states it is what is implemented**, at every `@len` — the FS text is the requirement and a desk re-read of one table is not a re-measurement. `Rendlio.Layout.ArrowheadGeometry` therefore insets a `stealth len="lg"` head by one base more than the export shows, which is a deviation of one line width on one of the six types; the class carries this row's id. No fixture: nothing paints an arrowhead yet (RE-1162 phase 4b) | Not a new export in the first instance — re-fit the `stealth` inset from record §3.4's thirty-six cells, which are already taken, and state whichever closed form covers all three `@len` values. If none does, re-run the `line-ends-*` sweep for `stealth` alone at a fifth stroke width to tell a `len`-dependent rule from a mis-transcribed `lg` column. |
 | OPEN-36 | §5.2/§5.3: **which run of a shape's outline an `a:headEnd` or an `a:tailEnd` sits on, when the outline has more than one stroked open run.** Both sections are written over "the line end" and "the path tangent at that end" — singular — and every preset the standard puts a head on has exactly one path with one open run: `line`, `lineInv` and the whole `straightConnector1`/`bentConnectorN`/`curvedConnectorN` family. An `a:custGeom` can state several, and §2.2's `bracketPair` and `bracePair` hold two runs apiece, so the case is reachable from a real file. | **No head is drawn**, and the frame records `approximated` with **W4207** naming the reason — the disposition §5.2 already gives `arrow`, the one type it declines to size. A single stroked open run takes the head; a closed run has no end for one to sit on and takes none either. Implemented in `ShapeFramePainter.EndsOn`. **No fixture**: none of the five holds a multi-run outline carrying a line end, and one would pin a fallback rather than a rule. | A probe workbook with a `custGeom` of two open subpaths and an `a:tailEnd type="triangle"`, and one with `prst="bracketPair"` carrying the same, exported per FS-13 §2.2. Which run Excel puts the head on — the first, the last, or every one — settles it; if it is "every one", §5.3's outline table needs no change and only this row's fallback does. |
+| OPEN-37 | §9.1: **an `xdr:grpSp` whose `grpSpPr/a:xfrm` does not state both `a:chOff` and `a:chExt`.** Both are `minOccurs="0"` in `CT_GroupTransform2D`, so a file stating neither — or one of the two — is conformant, and §9.1's mapping — the one thing that carries a member's EMU coordinates onto a group box resolved to points — is stated over those two attributes and over nothing else. The census found one `a:chOff` per `xdr:grpSp` in both corpora, 212 against 212, so no workbook in front of this engine has reached it. | **Neither the group nor its members is drawn**, the frame records `unsupported` with **W4211**, and the detail names this row. Not an identity: the two sides of the mapping are in different units, so reading the group's own box as its child space spends every member's `a:off` as though EMU were points — a factor of 12700, and the ink leaves the page. Not `skipped` either: that grade is for a group whose own extent says it shows nothing (a zero `chExt`), and this one shows something nobody has measured where. Implemented in `ShapeFramePainter.Child`; driven by `ShapeFramePainterTests`. **No fixture**: `LAY/group-shapes`' five groups all state both, which is what makes them the control | Author a group with two members at known `a:off`/`a:ext` and delete `a:chOff`/`a:chExt` from its `grpSpPr/a:xfrm`, export per FS-13 §2.2, and read where the members land. The three candidate answers are distinguishable by construction: the members' own EMU coordinates read as the group's space, the group box's space (a scale), or nothing drawn. One group settles it. |
+| OPEN-38 | §5: **an `a:ln` value outside the range its own schema type states** — `@w` below zero against `ST_LineWidth`, and `a:custDash/a:ds/@d` or `@sp` below zero against `ST_PositivePercentage`. `DrawingMlReader` admits any signed `int32` for all three, because the model records what the file said; this section is the first to spend them, and neither the standard nor this document says what a negative one draws. | **Refused, and reported**: a negative `@w` draws no stroke, a `a:custDash` with any negative stop draws the stroke continuous at its stated width, and each records `approximated` with **W4215** naming the attribute. The alternative is not a different picture but a broken run — a negative dash entry reaches `IrValidator` as `NegativeLength` (FS-08 §7) and `WorkbookConversion.WriteIr` throws, so the same workbook answers differently with `--emit-ir` and without it. The whole array is dropped rather than the one stop, so what is drawn is the file's pattern or none. Implemented in `ShapeFramePainter.Stroke` and `.Custom`; driven by `ShapeFramePainterTests`. **No fixture**: every committed workbook is schema-valid and a fixture for this would pin a fallback rather than a rule | Author `<a:ln w="-12700">` on one shape and `<a:custDash><a:ds d="-50000" sp="50000"/></a:custDash>` on another and try to open the package. If Excel repairs the file, the repair log is the answer and this row closes as "not reachable from a file Excel will open"; if it opens and draws, what it draws for each is the reading. |

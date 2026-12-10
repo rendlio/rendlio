@@ -377,7 +377,11 @@ public sealed class ShapeRenderFixtureTests
     /// report: a frame is <c>rendered</c> until one of the sections fires, <c>approximated</c> when
     /// one does, <c>unsupported</c> when §2.1's tier-1 table does not hold its preset, and
     /// <c>skipped</c> when §10.2's <c>@hidden</c> keeps it off the page. A fixture that gained a
-    /// dashed line would move both sides of this together.
+    /// dashed line would move both sides of this together. Those are §11's grades <em>the five
+    /// reach</em> and not all of them: §9.1's absent child space is <c>unsupported</c> too, and
+    /// none of the five declares a group without one — that case is FS-19 OPEN-37's, and a fixture
+    /// for it would commit a workbook pinning the fallback the rig is asked to replace, so
+    /// <see cref="ShapeFramePainterTests"/> builds the model directly instead.
     /// </para>
     /// <para>
     /// <b>§10.2's two flags are not the same answer.</b> A hidden frame is <c>skipped</c> and an
@@ -564,16 +568,34 @@ public sealed class ShapeRenderFixtureTests
 
         yield return (id, Grade(frame));
 
-        if (frame.Preset is { } preset && !PresetGeometryTable.TryGet(preset, out _))
+        // §2.1's second row, ONCE for the frame: §9.3 gives a member no registry row of its own, so
+        // a group holding two tier-2 members is one row and not two. The walk is the whole subtree
+        // because the frame is the whole subtree (§9.1).
+        if (TierTwo(frame))
         {
             yield return (Features.F_LAY_ShapeGeometryOther, FeatureStatus.Unsupported);
         }
 
+        foreach ((string Id, FeatureStatus Status) named in Members(frame))
+        {
+            yield return named;
+        }
+    }
+
+    /// <summary>
+    /// The occurrences a group's members add to their frame's — §9.3's members that name themselves.
+    /// </summary>
+    /// <remarks>
+    /// <b>A member that is not drawn at all names itself; a deviation inside a drawn member does
+    /// not.</b> So a hidden member and a nested group are here, at any depth, and an ordinary
+    /// member's tier-2 preset or reduced line is not — that is the frame's grade and the frame's
+    /// single row, which is what <see cref="Grade"/> and <see cref="TierTwo"/> account for. A hidden
+    /// member is not descended into, because the painter draws neither it nor anything under it.
+    /// </remarks>
+    private static IEnumerable<(string Id, FeatureStatus Status)> Members(ShapeFrame frame)
+    {
         foreach (ShapeFrame member in frame.Members ?? [])
         {
-            // §11: a group is ONE `F-LAY-group-shape` occurrence however many members it holds, so
-            // an ordinary member adds none — but a hidden one and a nested group each name
-            // themselves, which is what their own objectId is for.
             if (member.Hidden)
             {
                 yield return (Features.F_LAY_GroupShape, FeatureStatus.Skipped);
@@ -582,12 +604,30 @@ public sealed class ShapeRenderFixtureTests
 
             if (member.Element == ShapeFrameElement.Group)
             {
-                foreach ((string Id, FeatureStatus Status) nested in Occurrences(member))
-                {
-                    yield return nested;
-                }
+                yield return (Features.F_LAY_GroupShape, Grade(member));
+            }
+
+            foreach ((string Id, FeatureStatus Status) deeper in Members(member))
+            {
+                yield return deeper;
             }
         }
+    }
+
+    /// <summary>Whether §2.1's tier-1 table holds no geometry for this frame or anything under it.</summary>
+    private static bool TierTwo(ShapeFrame frame)
+    {
+        if (frame.Hidden || !frame.Anchor.PrintsWithSheet)
+        {
+            return false;
+        }
+
+        if (frame.Preset is { } preset && !PresetGeometryTable.TryGet(preset, out _))
+        {
+            return true;
+        }
+
+        return (frame.Members ?? []).Any(TierTwo);
     }
 
     /// <summary>The grade FS-19 §2–§6 give one frame and the subtree below it.</summary>
@@ -599,7 +639,7 @@ public sealed class ShapeRenderFixtureTests
             return FeatureStatus.Rendered;
         }
 
-        if (frame.Preset is { } preset && !PresetGeometryTable.TryGet(preset, out _))
+        if (TierTwo(frame))
         {
             return FeatureStatus.Unsupported;
         }
@@ -607,12 +647,37 @@ public sealed class ShapeRenderFixtureTests
         return Codes(frame).Any() ? FeatureStatus.Approximated : FeatureStatus.Rendered;
     }
 
-    /// <summary>Every W42xx row one declared frame and its members raise.</summary>
+    /// <summary>Every W42xx row one declared frame raises, at FS-19's own cadence for each.</summary>
     /// <remarks>
-    /// The walk mirrors <c>ShapeFramePainter</c>'s sections in FS-19's own order, and a hidden
-    /// member raises none: it is not drawn, so no rule of §2–§6 reaches it.
+    /// <b>The cadence is read off <c>ShapeWarnings.Cadence</c>, which
+    /// <see cref="Fs19WarningTableTests"/> pins to FS-19's <em>When</em> column.</b> A frame is a
+    /// whole subtree (§9.1), so the walk below reaches a rule once per shape while the table says
+    /// most of these rows are raised once per <em>frame</em> — a group with two shadowed members is
+    /// one W4205. Deriving the expectation from the column the painter also reads is what stops this
+    /// theory encoding one cadence while the document states another; what it does not do is take
+    /// the painter's word for it, since the column is FS-19's and the walk below is this file's.
     /// </remarks>
     private static IEnumerable<string> Codes(ShapeFrame frame)
+    {
+        HashSet<string> once = new(StringComparer.Ordinal);
+
+        foreach (string code in Reached(frame))
+        {
+            if (ShapeWarnings.Cadence(code) == ShapeWarningCadence.PerFrame && !once.Add(code))
+            {
+                continue;
+            }
+
+            yield return code;
+        }
+    }
+
+    /// <summary>Every W42xx rule one declared frame and its members reach, before the cadence.</summary>
+    /// <remarks>
+    /// The walk mirrors <c>ShapeFramePainter</c>'s sections in FS-19's own order, and a hidden
+    /// member reaches none: it is not drawn, so no rule of §2–§6 reaches it.
+    /// </remarks>
+    private static IEnumerable<string> Reached(ShapeFrame frame)
     {
         if (frame.Hidden || !frame.Anchor.PrintsWithSheet)
         {
@@ -664,7 +729,7 @@ public sealed class ShapeRenderFixtureTests
 
         foreach (ShapeFrame member in frame.Members ?? [])
         {
-            foreach (string code in Codes(member))
+            foreach (string code in Reached(member))
             {
                 yield return code;
             }

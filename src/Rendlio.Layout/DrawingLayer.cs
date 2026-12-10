@@ -269,6 +269,9 @@ internal sealed class DrawingLayer
     /// so the three questions §10.1 asks are answered once per frame here rather than accumulated
     /// across a page walk — which is what keeps the cardinality a fact about the frames (FS-00 §3 R2)
     /// and keeps a sheet whose pages are never assembled reporting the same thing as one whose are.
+    /// That is also why these two need no cadence gate of the kind <c>ShapeFramePainter.Warn</c>
+    /// keeps: the table marks W4213 and W4214 <em>per frame</em> and this method is called once per
+    /// frame, so the structure is the cadence. The painter needs one because it walks a subtree.
     /// </para>
     /// <para>
     /// <b>W4214 is raised for a frame the print area cuts and not for one it contains.</b> §10.1's
