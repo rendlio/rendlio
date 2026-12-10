@@ -22,8 +22,12 @@ workbooks — 211 of them in the template corpus and **one** in the bug-report c
 regression specimen is one shape in isolation. So FS-19 §9.1's mapping is load-bearing for exactly
 the corpus half that looks like a real document, and it is never skipped.
 
-**Nothing in it is drawn at this milestone.** FS-03 §12's layer 7 is empty and FS-19 is the module
-that fills it; layers 4 and 7 are the two the engine emits nothing into.
+**What is drawn at this milestone, and what is not.** RE-1162 phase 4a fills FS-03 §12's layer 7 with
+FS-19 §2's geometry, §3's transforms, §4's fills, §5's lines and §6's effects, so every frame below
+whose outline FS-19 states is now ink on the page. What it does **not** draw is §7's text bodies,
+which are RE-1162 phase 5's, and §4's gradient banding, which is phase 4b's — so a text-bearing frame
+here moves again at phase 5 and **RE-1162 phase 6 (RE-1251) takes the final regeneration**. Layer 4
+is the one the engine still emits nothing into.
 
 ## The grid is stated, not measured
 
@@ -114,8 +118,14 @@ flipped group is the FS-13 §2.2 rig's to say.
 `DrawingFrameKind.GroupShape`; the member count derived from the declaration and asserted to be
 larger than the frame count, so the fixture actually separates "a group is one frame" from "a group
 is one frame per member"; the nested group counted as a member rather than as a frame; no frame
-hidden and exactly one member hidden; five `F-LAY-group-shape` `unsupported` occurrences and no other
-feature id; and two independent parses agreeing.
+hidden and exactly one member hidden; and two independent parses agreeing. The pre-render pass flags
+nothing here — a group is a kind layer 7 draws — and the layer's own occurrences are six
+`F-LAY-group-shape` entries for the five frames and the nested group, plus one `skipped` for the
+hidden member.
+
+`tests/Rendlio.Layout.Tests/ShapeRenderFixtureTests.cs` carries the ink: FS-19 §11's occurrences and
+its W42xx rows, both derived from the declaration by §2–§6's own rules rather than transcribed, and
+the geometry each frame lands at, derived from the anchor and the stated grid.
 
 `tests/Rendlio.Layout.Tests/LayGoldenTests.cs` carries the golden: that it is the canonical IR
 (FS-08 §6) of these committed bytes, that it is its own canonical form, that `IrValidator` passes it,
@@ -127,11 +137,17 @@ and that two runs serialize alike.
 portrait. Eleven columns of 56.25 pt is 618.75 pt, wider than the portrait body, so FS-03 §6.3 cuts
 the sheet into two column strips.
 
-**Nothing in it is a drawing.** The printed rectangle is **`A1:K11`**, and every edge of it bar row 1
-belongs to a group's anchor — not to a member, because a member has no anchor.
+The printed rectangle is **`A1:K11`**, and every edge of it bar row 1 belongs to a group's anchor —
+not to a member, because a member has no anchor.
 
-**RE-1162 phase 4a is the child that draws these groups and phase 6 (RE-1251) regenerates this
-golden.**
+**Every member is drawn inside its group's box**, mapped through §9.1's child space: `Scaled Group`'s
+`chExt` is half its `ext`, so its two shape members come out at twice their child-space extent;
+`Nested Outer` draws three members through two levels of the recursion; `Rotated Group` and
+`Flipped Group` turn theirs about the group box's centre, and their ink leaves the group's rectangle
+where the rotation takes it. `Filled Group` draws its `a:grpFill` member in the group's own
+`D9D9D9`, skips its hidden member, and gives its connector an oval head at `med` and a triangle tail
+at `lg`. Its hidden member and the nested group each earn an occurrence of their own, under their own
+`cNvPr/@name`.
 
 No row is grown by FS-03 §3.2 (no `F-LAY-row-auto` occurrence), so FS-03 **OPEN-3** cannot
 re-baseline it.

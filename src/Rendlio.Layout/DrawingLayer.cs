@@ -1,6 +1,7 @@
 using Rendlio.Ir;
 using Rendlio.Model;
 using Rendlio.Ooxml;
+using Rendlio.Report;
 using Rendlio.Text;
 
 namespace Rendlio.Layout;
@@ -13,10 +14,11 @@ namespace Rendlio.Layout;
 /// <para>
 /// <b>What §14's fourth bullet asks for, as arithmetic.</b> §14's three bullets give a frame a
 /// rectangle in sheet points; this maps that rectangle onto a page — <c>(sheetRect − sliceOrigin) ×
-/// ScaleFactor + bodyOrigin</c> — intersects it with the page's own slice and with §5.4's printable
-/// body, and wraps the painter's ops in <c>save</c>/<c>clipRect(that rect)</c>/…/<c>restore</c>. A
+/// ScaleFactor + bodyOrigin</c> — and paints the frame on every page whose own slice that rectangle
+/// overlaps, wrapping the painter's ops in
+/// <c>save</c>/<c>clipRect(that page's block ∩ §5.4's printable body)</c>/…/<c>restore</c>. A
 /// frame straddling a page break is painted on <em>every</em> page it touches and each page is
-/// clipped to its own part, so the halves meet at the break rather than each page carrying the
+/// clipped to its own block, so the halves meet at the break rather than each page carrying the
 /// whole frame. The projection is <see cref="FrameTransform"/>, and it is the same arithmetic
 /// <c>PageContent.Place</c> applies to a cell's ops — §5.3's "at emission every coordinate, font
 /// size and glyph advance is multiplied by <c>s/100</c>", applied to layer 7 exactly as to every
@@ -33,27 +35,34 @@ namespace Rendlio.Layout;
 /// <see cref="SheetGridBuilder.ColumnMetric"/>'s widths and the same resolved heights.
 /// </para>
 /// <para>
-/// <b>Scoped to the page's body slice, never to the repeated title band.</b> §6.1's band is a
-/// second copy of rows or columns from elsewhere on the sheet, and FS-03 <b>OPEN-30</b> records
-/// that layer 6 is the one body layer that paints into it while every other is scoped to the slice
-/// ("cell fills, row-major over the page slice", §9.3 step 1's edge grids, §7's gridlines). Layer 7
-/// is one of those others: a frame is painted where the sheet puts it and not a second time over a
-/// band that repeats the rows underneath it.
+/// <b>The page's body slice, and the repeated title band beside it.</b> §6.1's band is a second
+/// copy of rows or columns from elsewhere on the sheet, and FS-03 <b>OPEN-30</b> records that layer
+/// 6 is the one body layer that paints into it while every other is scoped to the slice ("cell
+/// fills, row-major over the page slice", §9.3 step 1's edge grids, §7's gridlines). Layer 7 is
+/// <em>not</em> one of those others, and that is measured rather than assumed: FS-19 §10.1's
+/// title-band row (OPEN-17, resolved 2026-12-03) reports a frame spanning rows 1–6 of a sheet with
+/// <c>titlesRows</c> <c>$1:$3</c> printing on all seven pages of the export, full size each time and
+/// clipped to the three title rows on pages 2 through 7. So a page shows up to four regions of the
+/// sheet — the body slice, the two bands and their corner — each with its own origin in the same
+/// scale, and a frame is drawn once in each region it reaches (<see cref="Region"/>).
 /// </para>
 /// <para>
 /// <b>One pass per page over every frame kind, in drawing-part document order.</b> §12's layer 7
 /// and FS-08 §5's item 7 both say so, and <see cref="Plan"/>'s switch is the one place a kind is
-/// dispatched on. Only the chart arm is live: <b>RE-1245</b> adds the shape, connector and group
-/// arms and <b>RE-1248</b> adds the picture arm, each to that same switch and each keeping the
-/// walk's order — because the order is the walk's and not the switch's, an arm can be added without
-/// moving any other frame on the page. Until then the kinds nothing draws are carried by
+/// dispatched on. Two arms are live: the chart arm (RE-1235) and the shape, connector and group arm
+/// (<b>RE-1245</b>, FS-19 §2–§6); <b>RE-1248</b> adds the picture arm to that same switch, keeping
+/// the walk's order — because the order is the walk's and not the switch's, an arm can be added
+/// without moving any other frame on the page. The kinds nothing draws are carried by
 /// <c>Rendlio.Ooxml.DrawingFrames</c>' honest flagging (RE-1157), which this layer does not
-/// duplicate: a frame no painter claims produces no op and no report entry here.
+/// duplicate: a frame no painter claims produces no op and no report entry here, and a kind this
+/// layer <em>does</em> draw is one that pass no longer reports (FS-19 §11).
 /// </para>
 /// <para>
 /// <b>A hidden frame is skipped</b> — <c>xdr:cNvPr/@hidden</c>, FS-03 <b>OPEN-50</b>'s "a hidden
 /// frame covers no cell", which is the same reading §4.2(e) takes and the only one under which the
-/// printed page matches what a user sees.
+/// printed page matches what a user sees. For a kind this layer draws it is also an occurrence:
+/// FS-19 §10.2 records it `skipped`, which is what keeps a hidden shape and an absent one different
+/// answers in the report.
 /// </para>
 /// <para>
 /// <b>Nothing is emitted for a frame that paints nothing.</b> A painter that returns no plan, a
@@ -89,12 +98,16 @@ internal sealed class DrawingLayer
     /// The run's chart painter (<see cref="LayoutInputs.ChartPainter"/>), or <see langword="null"/>
     /// when none was composed — which is every run at this milestone.
     /// </param>
+    /// <param name="report">The run accumulator: FS-19 §11's occurrences and §10.1's codes.</param>
     /// <returns>
     /// The layer, or <see langword="null"/> when the sheet paints no frame at all — no drawing, or
     /// no painter for any kind it carries. A null layer is a sheet whose pages carry no layer 7 and
     /// costs nothing per page.
     /// </returns>
-    /// <exception cref="ArgumentNullException"><paramref name="sheet"/> or <paramref name="normalFace"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="sheet"/>, <paramref name="normalFace"/> or <paramref name="report"/> is
+    /// <see langword="null"/>.
+    /// </exception>
     /// <remarks>
     /// <para>
     /// <b>Once per (sheet, frame), before any page is assembled.</b> The occurrences a painter's
@@ -108,34 +121,46 @@ internal sealed class DrawingLayer
     /// depends on which pages exist.
     /// </para>
     /// <para>
-    /// <b>The painter guard is what keeps a workbook full of pictures free.</b> Resolving anchors
-    /// needs <see cref="SheetAxisMetrics"/>, which walks the sheet's columns and rows; a run that
-    /// composed no painter would build it for a frame nothing can draw. The guard below is the list
-    /// of composed painters and grows by one condition with each arm RE-1245 and RE-1248 add.
+    /// <b>The painter guard is what keeps a workbook of frames nothing draws free.</b> Resolving
+    /// anchors needs <see cref="SheetAxisMetrics"/>, which walks the sheet's columns and rows; a run
+    /// whose only frames are pictures would build it for a frame nothing can draw.
+    /// <see cref="Drawn"/> is the list of composed painters and grows by one arm when RE-1248 lands
+    /// its picture one.
     /// </para>
     /// </remarks>
     internal static DrawingLayer? Plan(
         SheetPages sheet,
         ResolvedFont normalFace,
         double normalSizePt,
-        IChartFramePainter? chartPainter)
+        IChartFramePainter? chartPainter,
+        ReportBuilder report)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(normalFace);
+        ArgumentNullException.ThrowIfNull(report);
 
-        if (sheet.Sheet.Drawings.Count == 0 || chartPainter is null)
+        if (sheet.Sheet.Drawings.Count == 0)
         {
             return null;
         }
 
         SheetAxisMetrics? metrics = null;
         List<PlannedFrame>? planned = null;
+        int cut = 0;
 
         foreach (DrawingFrame frame in sheet.Sheet.Drawings)
         {
+            if (!Drawn(frame, chartPainter))
+            {
+                continue;
+            }
+
             // OPEN-50: a hidden frame is not shown in Excel, covers no cell and paints nothing.
+            // FS-19 §10.2 additionally records it, which is why the skip is not a bare `continue`
+            // for the kinds this layer draws.
             if (frame.Hidden)
             {
+                Skip(sheet.Sheet, frame, report, ShapeFrameSkip.Hidden);
                 continue;
             }
 
@@ -144,23 +169,33 @@ internal sealed class DrawingLayer
             // §14's three bullets. A null rect is an anchor that does not state the elements its own
             // kind is defined by, and §14 defines no rectangle for one; a rect with no area on
             // either axis intersects no page (OPEN-49's reading, which §14 states for the section).
-            if (AnchorGeometry.Rect(frame.Anchor, metrics) is not { W: > 0.0, H: > 0.0 } rect)
+            if (AnchorGeometry.Rect(frame.Anchor, metrics) is not IrRect stated)
             {
+                Skip(sheet.Sheet, frame, report, ShapeFrameSkip.NoRectangle);
                 continue;
             }
 
+            if (stated is not { W: > 0.0, H: > 0.0 } rect)
+            {
+                Skip(sheet.Sheet, frame, report, ShapeFrameSkip.NoArea);
+                continue;
+            }
+
+            ReportLocation where = DrawingFrames.Locate(sheet.Sheet, frame);
+
             // ONE switch over the frame's kind, and the only place layer 7 dispatches on one. The
             // walk's order is the drawing part's document order and this switch does not touch it,
-            // so RE-1245's shape/connector/group arms and RE-1248's picture arm slot in here and
-            // reorder nothing.
+            // so RE-1248's picture arm slots in here and reorders nothing.
             IChartFramePlan? plan = frame switch
             {
                 { Kind: DrawingFrameKind.GraphicFrame, Graphic: GraphicFrameContent.Chart } =>
-                    chartPainter.Plan(new ChartFramePlanRequest(
-                        sheet.Sheet,
-                        frame,
-                        rect,
-                        DrawingFrames.Locate(sheet.Sheet, frame))),
+                    chartPainter?.Plan(new ChartFramePlanRequest(sheet.Sheet, frame, rect, where)),
+
+                // FS-19 §2–§6 and §11: the autoshape, the text box's outline, the connector and the
+                // group, all four through one painter because §8 says a connector's geometry, fill,
+                // line and transform are §2–§5's unchanged and §9 says a group's members are shapes.
+                { Kind: DrawingFrameKind.Shape or DrawingFrameKind.TextBox or DrawingFrameKind.Connector or DrawingFrameKind.GroupShape } =>
+                    ShapeFramePainter.Plan(frame, rect, where, report),
 
                 // Every other kind: no painter at this milestone. A null plan means "nothing
                 // painted; the §12 detection sentence stands" — RE-1157's report pass is what says
@@ -168,12 +203,32 @@ internal sealed class DrawingLayer
                 _ => null,
             };
 
+            // §10.1's three page-assembly codes are the frame's whatever a painter made of it: they
+            // are facts about where the sheet puts the rectangle, so a frame whose painter declined
+            // still earns none of them and a frame that drew earns them from the rectangle alone.
             if (plan is null)
             {
                 continue;
             }
 
+            if (Pagination(sheet, metrics, rect, where, report))
+            {
+                cut++;
+            }
+
             (planned ??= []).Add(new PlannedFrame(rect, plan));
+        }
+
+        if (cut > 0)
+        {
+            // §10.1: once per sheet, carrying the count of frames in that position — the cadence
+            // FS-03 §8.9's W3013 paragraph fixes, decided from the sheet's frames and never from
+            // how many pages then drew them.
+            report.Warn(
+                ShapeWarnings.FrameCutByPageBreak,
+                ShapeWarnings.Severity(ShapeWarnings.FrameCutByPageBreak),
+                [cut],
+                ReportLocation.ForSheet(sheet.Sheet.Name));
         }
 
         // Both are non-null together — a planned frame is one whose rect came off the metrics — and
@@ -182,8 +237,132 @@ internal sealed class DrawingLayer
         return planned is not null && metrics is not null ? new DrawingLayer(planned, metrics) : null;
     }
 
+    /// <summary>Whether any painter this run composed draws frames of this frame's kind.</summary>
+    /// <remarks>
+    /// The guard is per <em>kind</em> and not per frame, so it can be asked before the sheet's
+    /// metrics are built. A chart frame needs a composed painter and the four FS-19 kinds do not:
+    /// FS-19 is this module's own, so the painter is always there.
+    /// </remarks>
+    private static bool Drawn(DrawingFrame frame, IChartFramePainter? chartPainter) => frame switch
+    {
+        { Kind: DrawingFrameKind.GraphicFrame, Graphic: GraphicFrameContent.Chart } => chartPainter is not null,
+        _ => ShapeFramePainter.Draws(frame.Kind),
+    };
+
+    /// <summary>FS-19 §10.2's and §11's entry for a frame this layer draws but this one is not.</summary>
+    private static void Skip(Sheet sheet, DrawingFrame frame, ReportBuilder report, ShapeFrameSkip reason)
+    {
+        if (ShapeFramePainter.Draws(frame.Kind))
+        {
+            ShapeFramePainter.Skip(frame, DrawingFrames.Locate(sheet, frame), report, reason);
+        }
+    }
+
+    /// <summary>
+    /// FS-19 §10.1's two per-frame codes, and whether this frame is one a page break cuts.
+    /// </summary>
+    /// <returns><see langword="true"/> when more than one page's body slice holds part of it.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>Decided off the sheet's own pagination, not off the pages as they are assembled.</b> Every
+    /// slice this sheet will be cut into is already on <see cref="SheetPages.Areas"/> when this runs,
+    /// so the three questions §10.1 asks are answered once per frame here rather than accumulated
+    /// across a page walk — which is what keeps the cardinality a fact about the frames (FS-00 §3 R2)
+    /// and keeps a sheet whose pages are never assembled reporting the same thing as one whose are.
+    /// </para>
+    /// <para>
+    /// <b>W4214 is raised for a frame the print area cuts and not for one it contains.</b> §10.1's
+    /// row is about a frame "hanging past an explicit <c>Print_Area</c>"; a sheet whose region came
+    /// from the used range (<see cref="PrintRegionSource.UsedRange"/>) states no area to hang past,
+    /// and one wholly outside every area is not emitted at all, which is the row's own second half.
+    /// </para>
+    /// </remarks>
+    private static bool Pagination(
+        SheetPages sheet,
+        SheetAxisMetrics metrics,
+        IrRect rect,
+        ReportLocation where,
+        ReportBuilder report)
+    {
+        int slices = 0;
+        bool band = false;
+        bool inside = false;
+        bool reached = false;
+
+        foreach (AreaPages area in sheet.Areas)
+        {
+            IrRect areaRect = Bounds(metrics, area.Columns.First, area.Columns.Last, area.Rows.First, area.Rows.Last);
+            inside |= Contains(areaRect, rect);
+            reached |= Intersect(rect, areaRect) is not null;
+
+            foreach (PagePlacement placement in area.Pages)
+            {
+                if (Intersect(rect, Bounds(metrics, placement.Slice.C1, placement.Slice.C2, placement.Slice.R1, placement.Slice.R2)) is not null)
+                {
+                    slices++;
+                }
+
+                band |= placement.Slice.TitleRows
+                    && Intersect(rect, Bounds(metrics, placement.Slice.C1, placement.Slice.C2, area.Rows.FirstTitleIndex, area.Rows.LastTitleIndex)) is not null;
+
+                band |= placement.Slice.TitleCols
+                    && Intersect(rect, Bounds(metrics, area.Columns.FirstTitleIndex, area.Columns.LastTitleIndex, placement.Slice.R1, placement.Slice.R2)) is not null;
+            }
+        }
+
+        if (band)
+        {
+            report.Warn(
+                ShapeWarnings.FrameOverTitleBand,
+                ShapeWarnings.Severity(ShapeWarnings.FrameOverTitleBand),
+                [where.ObjectId ?? string.Empty],
+                where);
+        }
+
+        if (reached && !inside && sheet.Regions.Source == PrintRegionSource.PrintArea)
+        {
+            report.Warn(
+                ShapeWarnings.FramePastPrintArea,
+                ShapeWarnings.Severity(ShapeWarnings.FramePastPrintArea),
+                [where.ObjectId ?? string.Empty],
+                where);
+        }
+
+        return slices > 1;
+    }
+
+    /// <summary>A span of an area's columns and rows as a sheet-space rectangle.</summary>
+    /// <remarks>
+    /// The far edges are the first column and row <em>after</em> the span, which is the half-open
+    /// reading §14 states for a frame's own edges (FS-03 OPEN-49) and the one
+    /// <see cref="Page"/>'s slice rectangle takes. An index of zero is a band an area does not
+    /// repeat — <see cref="PaginationAxis.LastTitleIndex"/> is zero where there is none — and the
+    /// rectangle then has no extent, which intersects nothing.
+    /// </remarks>
+    private static IrRect Bounds(SheetAxisMetrics metrics, int c1, int c2, int r1, int r2)
+    {
+        double x = metrics.ColumnOffsetPt(c1);
+        double y = metrics.RowOffsetPt(r1);
+        return new IrRect(
+            x,
+            y,
+            c2 >= c1 ? metrics.ColumnOffsetPt(c2 + 1) - x : 0.0,
+            r2 >= r1 ? metrics.RowOffsetPt(r2 + 1) - y : 0.0);
+    }
+
+    /// <summary>Whether the first rectangle holds the whole of the second.</summary>
+    private static bool Contains(IrRect outer, IrRect inner) =>
+        inner.X >= outer.X
+        && inner.Y >= outer.Y
+        && inner.X + inner.W <= outer.X + outer.W
+        && inner.Y + inner.H <= outer.Y + outer.H;
+
     /// <summary>§12's layer 7 for one page, in drawing-part document order.</summary>
     /// <param name="placement">The page, as §6.5 placed it.</param>
+    /// <param name="area">
+    /// The print area this page belongs to, for §6.1's repeated title band indices — which rows and
+    /// columns the band is a copy of, not just how wide it is.
+    /// </param>
     /// <param name="titleWidthPt">
     /// §6.1's repeated title columns' extent in sheet points where this page repeats them, zero
     /// where it does not — the same number <see cref="BorderLayer"/> is handed.
@@ -195,13 +374,22 @@ internal sealed class DrawingLayer
     /// <exception cref="ArgumentOutOfRangeException">
     /// Either title extent is not a finite, non-negative number of points.
     /// </exception>
+    /// <remarks>
+    /// <b>Region-major, with the body first.</b> A page with no repeated title band has exactly one
+    /// region and this walk is then the frame walk it was before FS-19 §10.1's title-band row was
+    /// measured — which is what keeps every LAY golden of a sheet without titles byte-identical.
+    /// Where a band is repeated, each region keeps the frames in document order inside it (§9.2) and
+    /// the regions cover disjoint parts of the page, so the order between them decides no z-order.
+    /// </remarks>
     internal IReadOnlyList<IrOp> Page(
         PagePlacement placement,
+        AreaPages area,
         double titleWidthPt,
         double titleHeightPt,
         ResolvedPageSetup setup)
     {
         ArgumentNullException.ThrowIfNull(placement);
+        ArgumentNullException.ThrowIfNull(area);
         ArgumentNullException.ThrowIfNull(setup);
 
         double scale = placement.ScaleFactor;
@@ -209,40 +397,81 @@ internal sealed class DrawingLayer
         // Where the page's BODY slice begins, on the page and on the sheet. §6.5 anchors the whole
         // content block — titles first, then the body — so the body's own origin is the block's plus
         // the band's scaled extent, which is exactly what PageAxis's offsets already carry for a cell.
-        double bodyOriginXPt = placement.OriginXPt + (scale * Extent(titleWidthPt, nameof(titleWidthPt)));
-        double bodyOriginYPt = placement.OriginYPt + (scale * Extent(titleHeightPt, nameof(titleHeightPt)));
-        double sliceOriginXPt = _metrics.ColumnOffsetPt(placement.Slice.C1);
-        double sliceOriginYPt = _metrics.RowOffsetPt(placement.Slice.R1);
-
-        var transform = new FrameTransform(
-            bodyOriginXPt - (scale * sliceOriginXPt),
-            bodyOriginYPt - (scale * sliceOriginYPt),
-            scale);
-
-        // The page's own part of the sheet, as a page rectangle. Read off the same prefix sums the
-        // transform is composed from, so "the frame's rect ∩ the page's slice" is one comparison in
-        // one coordinate system; the far edges are the first column and row AFTER the slice, which
-        // is the half-open reading §14 states for a frame's own edges (OPEN-49).
-        var slice = new IrRect(
-            bodyOriginXPt,
-            bodyOriginYPt,
-            scale * (_metrics.ColumnOffsetPt(placement.Slice.C2 + 1) - sliceOriginXPt),
-            scale * (_metrics.RowOffsetPt(placement.Slice.R2 + 1) - sliceOriginYPt));
+        double titleW = Extent(titleWidthPt, nameof(titleWidthPt));
+        double titleH = Extent(titleHeightPt, nameof(titleHeightPt));
+        double bodyOriginXPt = placement.OriginXPt + (scale * titleW);
+        double bodyOriginYPt = placement.OriginYPt + (scale * titleH);
 
         IrRect body = PageGeometry.BodyRect(setup);
 
         List<IrOp>? ops = null;
+
+        // The body slice: the page's own part of the sheet, always drawn.
+        Paint(
+            ref ops,
+            Region(placement.Slice.C1, placement.Slice.C2, placement.Slice.R1, placement.Slice.R2, bodyOriginXPt, bodyOriginYPt, scale),
+            body);
+
+        // §6.1's repeated bands, where this page repeats them. Each is a second window onto rows or
+        // columns from elsewhere on the sheet, at the same scale and its own origin, and FS-19
+        // §10.1 measures a frame reaching one as drawn there too, clipped to the band.
+        if (titleH > 0.0)
+        {
+            Paint(
+                ref ops,
+                Region(placement.Slice.C1, placement.Slice.C2, area.Rows.FirstTitleIndex, area.Rows.LastTitleIndex, bodyOriginXPt, placement.OriginYPt, scale),
+                body);
+        }
+
+        if (titleW > 0.0)
+        {
+            Paint(
+                ref ops,
+                Region(area.Columns.FirstTitleIndex, area.Columns.LastTitleIndex, placement.Slice.R1, placement.Slice.R2, placement.OriginXPt, bodyOriginYPt, scale),
+                body);
+        }
+
+        if (titleW > 0.0 && titleH > 0.0)
+        {
+            Paint(
+                ref ops,
+                Region(area.Columns.FirstTitleIndex, area.Columns.LastTitleIndex, area.Rows.FirstTitleIndex, area.Rows.LastTitleIndex, placement.OriginXPt, placement.OriginYPt, scale),
+                body);
+        }
+
+        return ops ?? [];
+    }
+
+    /// <summary>Every frame that reaches one region of the page, in document order.</summary>
+    /// <remarks>
+    /// <b>The clip is the region's own block, and never the frame's rectangle.</b> FS-19 §10.1's
+    /// third measured row asks that question outright — "the clip at the page edge — the content
+    /// block or the body rect" — and answers <em>the content block</em>, with a straddling frame
+    /// "drawn on both pages, each time at full size and each time clipped to that page's own content
+    /// block". FS-03 §14.1 measures the same thing from the picture side: a rotated frame's
+    /// "axis-aligned bounding box may exceed <c>frameRect</c> on both axes", and it is drawn whole.
+    /// So <c>frameRect</c> decides <em>which</em> pages a frame reaches and this rectangle decides
+    /// what is cut; trimming to the frame's own box as well would slice the corners off every
+    /// rotated shape (FS-19 §3) — which is visible ink, not a rounding.
+    /// </remarks>
+    private void Paint(ref List<IrOp>? ops, (FrameTransform Transform, IrRect Rect) region, IrRect body)
+    {
+        if (Intersect(region.Rect, body) is not { } clip)
+        {
+            return;
+        }
+
         foreach (PlannedFrame frame in _frames)
         {
-            // §14: "clipped to the page body rect", and to the page's own part of the frame, so a
-            // frame straddling a break does not paint its other half into this page's slack.
-            if (Intersect(transform.Map(frame.SheetRect), slice) is not { } onSlice
-                || Intersect(onSlice, body) is not { } clip)
+            // §10.1: a frame is drawn on every page whose slice its frameRect overlaps. A zero-area
+            // overlap is not an overlap (FS-03 OPEN-49's half-open reading applied to the page),
+            // which is what keeps a frame ending exactly on a break off the page it ends at.
+            if (Intersect(region.Transform.Map(frame.SheetRect), region.Rect) is null)
             {
                 continue;
             }
 
-            IReadOnlyList<IrOp> painted = frame.Plan.Paint(transform, clip);
+            IReadOnlyList<IrOp> painted = frame.Plan.Paint(region.Transform, clip);
             if (painted.Count == 0)
             {
                 continue;
@@ -254,8 +483,37 @@ internal sealed class DrawingLayer
             ops.AddRange(painted);
             ops.Add(new IrRestoreOp());
         }
+    }
 
-        return ops ?? [];
+    /// <summary>
+    /// One window a page opens onto the sheet: the projection into it, and the page rectangle it
+    /// occupies.
+    /// </summary>
+    /// <remarks>
+    /// The rectangle's far edges are the first column and row AFTER the span, which is the half-open
+    /// reading §14 states for a frame's own edges (FS-03 OPEN-49); its extents are read off the same
+    /// prefix sums the transform is composed from, so "the frame's rect ∩ the region" is one
+    /// comparison in one coordinate system.
+    /// </remarks>
+    private (FrameTransform Transform, IrRect Rect) Region(
+        int c1,
+        int c2,
+        int r1,
+        int r2,
+        double originXPt,
+        double originYPt,
+        double scale)
+    {
+        double sheetXPt = _metrics.ColumnOffsetPt(c1);
+        double sheetYPt = _metrics.RowOffsetPt(r1);
+
+        return (
+            new FrameTransform(originXPt - (scale * sheetXPt), originYPt - (scale * sheetYPt), scale),
+            new IrRect(
+                originXPt,
+                originYPt,
+                scale * (_metrics.ColumnOffsetPt(c2 + 1) - sheetXPt),
+                scale * (_metrics.RowOffsetPt(r2 + 1) - sheetYPt)));
     }
 
     /// <summary>One repeated-title extent, checked the way <see cref="BorderLayer"/> checks it.</summary>

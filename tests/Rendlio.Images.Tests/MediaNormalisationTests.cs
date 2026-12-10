@@ -380,9 +380,18 @@ public sealed class MediaNormalisationTests
     /// member of a <b>group</b> frame, so it admits nothing and is reported as the group it is.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// The narrowing is <c>DrawingReader</c>'s and this pass inherits it: the content element at
     /// the anchor's own child depth decides the frame's kind, and a group's subtree is consumed
-    /// whole. RE-1162 owns what a group's members become.
+    /// whole. RE-1162 owns what a group's members become — and since its phase 4a drew layer 7,
+    /// <c>F-LAY-group-shape</c> is written by <c>Rendlio.Layout.ShapeFramePainter</c> at the moment
+    /// of drawing rather than by the pre-render pass this run reaches (FS-19 §11).
+    /// </para>
+    /// <para>
+    /// So the assertion below is the <em>absence</em> of a picture and of an id, which is the whole
+    /// of what this module has to say about the frame: the group's own occurrence is a stage away
+    /// and <c>Rendlio.Engine.Tests.DrawingFlaggingFixtureTests</c> is where it is read.
+    /// </para>
     /// </remarks>
     [Fact]
     public void A_picture_inside_a_group_admits_nothing()
@@ -395,7 +404,15 @@ public sealed class MediaNormalisationTests
         run.Media.ShouldBeEmpty();
         run.MediaWarnings.ShouldBeEmpty();
         run.HasFeature(Features.F_IMG_Picture, FeatureStatus.Unsupported).ShouldBeFalse();
-        run.Feature(Features.F_LAY_GroupShape, FeatureStatus.Unsupported).Count.ShouldBe(1);
+        run.HasFeature(Features.F_LAY_GroupShape, FeatureStatus.Unsupported).ShouldBeFalse();
+
+        // And the frame really is there to have been read as a group — the negative above is about
+        // a package that states one, not about a package that states nothing.
+        run.Workbook.ShouldNotBeNull()
+            .Sheets
+            .SelectMany(static sheet => sheet.Drawings)
+            .Select(static frame => frame.Kind)
+            .ShouldBe([DrawingFrameKind.GroupShape]);
     }
 
     /// <summary>

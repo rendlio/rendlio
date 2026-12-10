@@ -89,8 +89,16 @@ public sealed class DrawingLayerPageMappingTests
         painter.Requests.ShouldHaveSingleItem();
         painter.Paints.Count.ShouldBe(2);
 
-        IrRect first = Filled(result, page: 0).ShouldHaveSingleItem();
-        IrRect second = Filled(result, page: 1).ShouldHaveSingleItem();
+        // FS-19 §10.1: the painter draws the whole frame on each page — 112.5 pt of it, twice — and
+        // the clip is what each page shows of it.
+        IrRect firstPaint = Filled(result, page: 0).ShouldHaveSingleItem();
+        IrRect secondPaint = Filled(result, page: 1).ShouldHaveSingleItem();
+
+        firstPaint.W.ShouldBe(2.0 * ColumnWidthPt);
+        secondPaint.W.ShouldBe(2.0 * ColumnWidthPt);
+
+        IrRect first = Visible(result, page: 0, firstPaint);
+        IrRect second = Visible(result, page: 1, secondPaint);
 
         // Page 1: the frame's left edge is where the sheet puts it, and the cut is the slice's own
         // right edge — nine columns of body, not the 511.2 pt the body would have allowed.
@@ -112,6 +120,55 @@ public sealed class DrawingLayerPageMappingTests
         (first.W + second.W).ShouldBe(2.0 * ColumnWidthPt, CutTolerancePt);
     }
 
+    /// <summary>What one page shows of one painted rectangle: it, cut by the clip around it.</summary>
+    /// <remarks>
+    /// FS-19 §10.1's measured clip is the page's own content block, so the visible part of a frame
+    /// is no longer an op and has to be composed — which is the shape of the rule rather than a
+    /// weakening of the assertion: the block is what the device cuts with, and a renderer applying
+    /// it arrives at exactly this rectangle.
+    /// </remarks>
+    private static IrRect Visible(LayoutResult result, int page, IrRect painted)
+    {
+        IReadOnlyList<IrOp> ops = result.Ir.Pages[page].Ops;
+
+        for (int at = 1; at < ops.Count; at++)
+        {
+            if (ops[at] is not IrFillRectOp { Rgba: FillClipChartPainter.Rgba } fill || fill.Rect != painted)
+            {
+                continue;
+            }
+
+            IrRect clip = ops[at - 1].ShouldBeOfType<IrClipRectOp>().Rect;
+
+            return new IrRect(
+                Math.Max(clip.X, painted.X),
+                Math.Max(clip.Y, painted.Y),
+                Overlap(painted.X, painted.W, clip.X, clip.W),
+                Overlap(painted.Y, painted.H, clip.Y, clip.H));
+        }
+
+        throw new InvalidOperationException($"page {page} paints no frame at {painted}.");
+    }
+
+    /// <summary>One axis of a painted rectangle's overlap with the clip around it.</summary>
+    /// <remarks>
+    /// <b>An extent one of the two already has is not recomputed</b>, which is the rule
+    /// <c>DrawingLayer.Overlap</c> states and the reason it states it: a 112.5 pt frame at page
+    /// x 162.9 has far edge 275.4, and neither number is exact in binary, so <c>275.4 − 162.9</c> is
+    /// 112.49999999999997. The device applying this clip would show the frame's own width, so a
+    /// helper that derived it would be measuring its own subtraction rather than the layer.
+    /// </remarks>
+    private static double Overlap(double paintedStart, double paintedExtent, double clipStart, double clipExtent)
+    {
+        double paintedEnd = paintedStart + paintedExtent;
+        double clipEnd = clipStart + clipExtent;
+
+        return paintedStart >= clipStart && paintedEnd <= clipEnd
+            ? paintedExtent
+            : clipStart >= paintedStart && clipEnd <= paintedEnd
+                ? clipExtent
+                : Math.Min(paintedEnd, clipEnd) - Math.Max(paintedStart, clipStart);
+    }
     /// <summary>
     /// §14's "clipped to the page body rect": a frame wider than §5.4's printable body is cut by it,
     /// even where the page's slice is wider still.
@@ -128,15 +185,19 @@ public sealed class DrawingLayerPageMappingTests
         var painter = new FillClipChartPainter();
         LayoutResult result = Lay(OversizeColumnSheet(), painter);
 
-        IrRect clip = Filled(result, page: 0).ShouldHaveSingleItem();
+        IrRect painted = Filled(result, page: 0).ShouldHaveSingleItem();
+        painted.W.ShouldBe(600.0);
+
+        IrRect clip = Visible(result, page: 0, painted);
 
         clip.X.ShouldBe(BodyLeftPt);
         clip.W.ShouldBe(PrintableWidthPt, CutTolerancePt);
 
         // And the body really did the cutting: the frame is 600 pt wide and the slice wider than
-        // that, so a layer clipping only to its slice would have emitted the whole 600.
+        // that, so a layer clipping only to its slice would have shown the whole 600.
         clip.W.ShouldBeLessThan(600.0);
-        painter.Paints.ShouldHaveSingleItem().Clip.ShouldBe(clip);
+        painter.Paints.ShouldHaveSingleItem().Clip.X.ShouldBe(clip.X);
+        painter.Paints[0].Clip.W.ShouldBe(clip.W, CutTolerancePt);
     }
 
     /// <summary>The arguments the layer refuses rather than maps a frame from.</summary>
@@ -153,31 +214,38 @@ public sealed class DrawingLayerPageMappingTests
         LayoutFixtureRunResult parse = LayoutFixtureRun.Read(LayoutFixtures.DrawingFramePages);
         SheetPages sheet = LayoutEngineRun.Paginate(parse, LayoutFixtures.StraddleSheetName);
 
+        var report = new ReportBuilder(LayoutEngineRun.Messages);
+
         DrawingLayer layer = DrawingLayer.Plan(
             sheet,
             LayoutEngineRun.NormalFace,
             LayoutEngineRun.NormalSizePt,
-            new FillClipChartPainter()).ShouldNotBeNull();
+            new FillClipChartPainter(),
+            report).ShouldNotBeNull();
 
-        PagePlacement placement = sheet.Pages.First();
+        AreaPages area = sheet.Areas[0];
+        PagePlacement placement = area.Pages[0];
         ResolvedPageSetup setup = sheet.Setup.ShouldNotBeNull();
 
         // The control: with those very arguments the page draws something, so every refusal below
         // is about the argument it names and not about a layer that had nothing to paint.
-        layer.Page(placement, 0.0, 0.0, setup).ShouldNotBeEmpty();
+        layer.Page(placement, area, 0.0, 0.0, setup).ShouldNotBeEmpty();
 
         Should.Throw<ArgumentNullException>(() => DrawingLayer.Plan(
-            null!, LayoutEngineRun.NormalFace, LayoutEngineRun.NormalSizePt, new FillClipChartPainter()));
+            null!, LayoutEngineRun.NormalFace, LayoutEngineRun.NormalSizePt, new FillClipChartPainter(), report));
         Should.Throw<ArgumentNullException>(() => DrawingLayer.Plan(
-            sheet, null!, LayoutEngineRun.NormalSizePt, new FillClipChartPainter()));
-        Should.Throw<ArgumentNullException>(() => layer.Page(null!, 0.0, 0.0, setup));
-        Should.Throw<ArgumentNullException>(() => layer.Page(placement, 0.0, 0.0, null!));
+            sheet, null!, LayoutEngineRun.NormalSizePt, new FillClipChartPainter(), report));
+        Should.Throw<ArgumentNullException>(() => DrawingLayer.Plan(
+            sheet, LayoutEngineRun.NormalFace, LayoutEngineRun.NormalSizePt, new FillClipChartPainter(), null!));
+        Should.Throw<ArgumentNullException>(() => layer.Page(null!, area, 0.0, 0.0, setup));
+        Should.Throw<ArgumentNullException>(() => layer.Page(placement, null!, 0.0, 0.0, setup));
+        Should.Throw<ArgumentNullException>(() => layer.Page(placement, area, 0.0, 0.0, null!));
 
-        Should.Throw<ArgumentOutOfRangeException>(() => layer.Page(placement, -1.0, 0.0, setup));
-        Should.Throw<ArgumentOutOfRangeException>(() => layer.Page(placement, 0.0, -1.0, setup));
-        Should.Throw<ArgumentOutOfRangeException>(() => layer.Page(placement, double.NaN, 0.0, setup));
-        Should.Throw<ArgumentOutOfRangeException>(() => layer.Page(placement, 0.0, double.NaN, setup));
-        Should.Throw<ArgumentOutOfRangeException>(() => layer.Page(placement, double.PositiveInfinity, 0.0, setup));
+        Should.Throw<ArgumentOutOfRangeException>(() => layer.Page(placement, area, -1.0, 0.0, setup));
+        Should.Throw<ArgumentOutOfRangeException>(() => layer.Page(placement, area, 0.0, -1.0, setup));
+        Should.Throw<ArgumentOutOfRangeException>(() => layer.Page(placement, area, double.NaN, 0.0, setup));
+        Should.Throw<ArgumentOutOfRangeException>(() => layer.Page(placement, area, 0.0, double.NaN, setup));
+        Should.Throw<ArgumentOutOfRangeException>(() => layer.Page(placement, area, double.PositiveInfinity, 0.0, setup));
     }
 
     /// <summary>Every rectangle the fake painter filled on one page, in emission order.</summary>

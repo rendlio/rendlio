@@ -24,9 +24,15 @@ values now** (OPEN-10, OPEN-11, OPEN-12, measured 2026-12-03 —
 `docs/internal/oracle-probes/FS-19-open-rows.md`), and this sheet is still the only place in the
 tree where the constructs themselves occur.
 
-**Nothing in it is drawn at this milestone.** FS-03 §12's layer 7 is empty and FS-19 is the module
-that fills it; layers 4 and 7 are the two the engine emits nothing into, and this sheet states no
-gridline option, no cell style and no border.
+**What is drawn at this milestone, and what is not.** RE-1162 phase 4a fills FS-03 §12's layer 7 with
+FS-19 §2's geometry, §3's transforms, §4's fills, §5's lines and §6's effects, so every frame below
+whose outline FS-19 states is now ink on the page. What it does **not** draw is §7's text bodies,
+which are RE-1162 phase 5's, and §4's gradient banding, which is phase 4b's — so a text-bearing frame
+here moves again at phase 5 and **RE-1162 phase 6 (RE-1251) takes the final regeneration**. Layer 4
+is the one the engine still emits nothing into.
+
+This sheet states no gridline option, no cell style and no border, so what the golden holds beside
+layer 7 is the page fill, the body clip and one cell of text.
 
 ## The grid is stated, not measured
 
@@ -135,8 +141,12 @@ carry the rules.
 
 `tests/Rendlio.Layout.Tests/ShapeFixtureTests.cs`: forty-two frames out of one part; twenty
 `DrawingFrameKind.Shape` and twenty-two `DrawingFrameKind.Connector`, each with its declared name and
-anchor; none hidden; the matching `F-LAY-shape` and `F-LAY-connector` `unsupported` counts and no
-other feature id; and two independent parses agreeing.
+anchor; none hidden; and two independent parses agreeing. The pre-render pass flags nothing here:
+every frame is a kind layer 7 draws, so FS-19 §11 moved both ids to the layer.
+
+`tests/Rendlio.Layout.Tests/ShapeRenderFixtureTests.cs` carries the ink: FS-19 §11's occurrences and
+its W42xx rows, both derived from the declaration by §2–§6's own rules rather than transcribed, and
+the geometry each frame lands at, derived from the anchor and the stated grid.
 
 `tests/Rendlio.Layout.Tests/LayGoldenTests.cs` carries the golden: that it is the canonical IR
 (FS-08 §6) of these committed bytes, that it is its own canonical form, that `IrValidator` passes it,
@@ -148,11 +158,15 @@ and that two runs serialize alike.
 portrait. Twelve columns of 56.25 pt is 675 pt, wider than the portrait body, so FS-03 §6.3 cuts the
 sheet into two column strips.
 
-**Nothing in it is a drawing.** The printed rectangle is **`A1:L21`**, and every edge of it bar row 1
-belongs to a frame.
+The printed rectangle is **`A1:L21`**, and every edge of it bar row 1 belongs to a frame.
 
-**RE-1162 phase 4b is the child that draws these lines and phase 6 (RE-1251) regenerates this
-golden.**
+**Every one of the forty-two frames is drawn**: one `strokePath` per shaft at `@w / 12700`, §5.1's
+measured array on each of the eleven dash presets, §5.2's line ends at `k(sm, med, lg) = (2, 3, 5)`
+times `max(w, 2 pt)` — so at this sheet's 1.5 pt the clamp binds and a `sm` head is 4 pt long — and
+the closed heads as `fillPath` in the line's colour with the shaft inset behind them. The three
+frames the column break cuts are drawn on both pages, each clipped to that page's own content block.
+`tests/Rendlio.Layout.Tests/ShapeRenderFixtureTests.cs` reads the arrays and the head lengths off
+this golden.
 
 No row is grown by FS-03 §3.2 (no `F-LAY-row-auto` occurrence), so FS-03 **OPEN-3** cannot
 re-baseline it.

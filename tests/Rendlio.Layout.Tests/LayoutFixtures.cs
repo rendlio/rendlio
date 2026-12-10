@@ -480,6 +480,15 @@ internal static class LayoutFixtures
         /// <summary>The straddling frame on page 1 — its first 100 pt, ending at the break.</summary>
         internal static IrRect StraddleFirstPage { get; } = new(162.9, 634.0, 112.5, 100.0);
 
+        /// <summary>
+        /// The same frame as its painter lays it out on page 1: FS-19 §10.1's "at full size", which
+        /// the page's own block then cuts to <see cref="StraddleFirstPage"/>.
+        /// </summary>
+        internal static IrRect StraddleFirstPageWhole { get; } = new(162.9, 634.0, 112.5, 160.0);
+
+        /// <summary>Its twin on page 2, whose block cuts it to <see cref="StraddleSecondPage"/>.</summary>
+        internal static IrRect StraddleSecondPageWhole { get; } = new(162.9, -46.0, 112.5, 160.0);
+
         /// <summary>The straddling frame on page 2 — its remaining 60 pt, at the body's top edge.</summary>
         internal static IrRect StraddleSecondPage { get; } = new(162.9, 54.0, 112.5, 60.0);
 

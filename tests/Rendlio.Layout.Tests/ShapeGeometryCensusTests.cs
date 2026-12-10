@@ -29,8 +29,15 @@ public sealed class ShapeGeometryCensusTests
 {
     /// <summary>
     /// The files that compute a shape's geometry — FS-19 §2's own surface, plus the trig it rests
-    /// on.
+    /// on and the three RE-1162 phase 4a added to draw with it.
     /// </summary>
+    /// <remarks>
+    /// The painter is in scope rather than exempt. It computes no guide, but it places an outline on
+    /// a page, sizes a line end off a tangent and composes a group's transforms — every one of which
+    /// is an angle's worth of arithmetic away from rule 8, and none of which may reach <c>libm</c>
+    /// for it. Listing them costs nothing while they are clean and is what makes a later
+    /// <c>Math.Cos</c> in one of them a red test rather than a platform difference in a golden.
+    /// </remarks>
     private static readonly string[] GeometryFiles =
     [
         "src/Rendlio.Layout/ArrowheadGeometry.cs",
@@ -43,7 +50,10 @@ public sealed class ShapeGeometryCensusTests
         "src/Rendlio.Layout/PathTransform.cs",
         "src/Rendlio.Layout/PresetGeometryAsset.cs",
         "src/Rendlio.Layout/PresetGeometryTable.cs",
+        "src/Rendlio.Layout/ShapeFramePaint.cs",
+        "src/Rendlio.Layout/ShapeFramePainter.cs",
         "src/Rendlio.Layout/ShapeOutline.cs",
+        "src/Rendlio.Layout/ShapeStyleTables.cs",
         "src/Rendlio.Layout/ShapeTransform.cs",
     ];
 

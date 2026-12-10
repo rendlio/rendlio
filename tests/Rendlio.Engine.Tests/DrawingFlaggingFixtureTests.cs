@@ -41,10 +41,28 @@ public sealed class DrawingFlaggingFixtureTests
     /// the count.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// The counts are per <em>frame</em> and not per part, which is what separates this pass from
     /// <c>MediaParts</c>: <c>LAY/shapes-flagged</c> anchors two <c>xdr:sp</c> with a preset
     /// geometry, so <c>F-LAY-shape</c> is 2 and not 1, and its hidden third one is a different
     /// row because FS-03 OPEN-50 makes it <c>skipped</c>.
+    /// </para>
+    /// <para>
+    /// <b>Three of these ids moved from <c>unsupported</c> to <c>rendered</c> at RE-1162 phase
+    /// 4a</b>, and that is the change rather than a relaxation: layer 7 draws an autoshape, a
+    /// connector and a group now (FS-19 §11), so <c>Rendlio.Layout.ShapeFramePainter</c> writes
+    /// them at the grade its own rules earn and these frames earn <c>rendered</c>. Every one of
+    /// them states an <c>a:prstGeom</c> and <b>no fill, no <c>a:ln</c> and no <c>xdr:style</c></b>,
+    /// so FS-19 §4's last row and §5's fourth give them no fill and no line — which is what is
+    /// drawn, exactly, and therefore not a deviation. The page is unchanged and the report now says
+    /// why.
+    /// </para>
+    /// <para>
+    /// <b>The exit code is unchanged and still the point.</b> <c>LAY/shapes-flagged</c> keeps its
+    /// <c>F-LAY-textbox</c> <c>unsupported</c> — §7's body is RE-1162 phase 5's — and
+    /// <c>LAY/form-control-flagged</c> its <c>F-LAY-form-control</c>, so both stay at FS-09 §4's
+    /// exit 2. What would have been a silence is still not one.
+    /// </para>
     /// </remarks>
     public static TheoryData<string, string, FeatureStatus, int> Occurrences => new()
     {
@@ -52,24 +70,43 @@ public sealed class DrawingFlaggingFixtureTests
         // unsupported: §2.1 passes their bytes through verbatim, and nothing draws either.
         { AnchoredPicture, Features.F_IMG_Picture, FeatureStatus.Unsupported, 2 },
 
-        // rect + roundRect. The text box is NOT here: cNvSpPr/@txBox is what splits the two ids.
-        { ShapesFlagged, Features.F_LAY_Shape, FeatureStatus.Unsupported, 2 },
+        // The text box's BODY, which §7 leaves for RE-1162 phase 5. Its outline is drawn and is in
+        // DrawnOccurrences below, under `F-LAY-shape`.
         { ShapesFlagged, Features.F_LAY_Textbox, FeatureStatus.Unsupported, 1 },
-        { ShapesFlagged, Features.F_LAY_Connector, FeatureStatus.Unsupported, 1 },
 
-        // One occurrence for the whole group, though it holds two members: a group is one anchored
-        // frame, because the group's anchor is the only one the markup states.
-        { ShapesFlagged, Features.F_LAY_GroupShape, FeatureStatus.Unsupported, 1 },
-
-        // The hidden rectangle, and the reason this fixture carries one.
-        { ShapesFlagged, Features.F_LAY_Shape, FeatureStatus.Skipped, 1 },
-
-        // One button is two sentences on purpose — FS-03 OPEN-53. The shape is an xdr:sp like any
-        // other and is counted as one; the control is counted off its ctrlProp part.
+        // One button is two sentences on purpose — FS-03 OPEN-53. The control is counted off its
+        // ctrlProp part, by this pass; the shape is an xdr:sp like any other and is drawn.
         { FormControlFlagged, Features.F_LAY_FormControl, FeatureStatus.Unsupported, 1 },
-        { FormControlFlagged, Features.F_LAY_Shape, FeatureStatus.Unsupported, 1 },
 
         { SmartArtFlagged, Features.F_LAY_Smartart, FeatureStatus.Unsupported, 1 },
+    };
+
+    /// <summary>
+    /// The occurrences RE-1162 phase 4a's layer 7 writes that a <b>conversion's</b> report carries.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>One row, because FS-09 §3 drops <c>rendered</c> from a convert-mode report and every
+    /// frame in these two packages is drawn faithfully.</b> Each of them states an
+    /// <c>a:prstGeom</c> and <b>no fill, no <c>a:ln</c> and no <c>xdr:style</c></b>, so FS-19 §4's
+    /// last row and §5's fourth give it no fill and no line — which is exactly what is drawn, and
+    /// therefore not a deviation. That is the change and not a relaxation: before RE-1162 phase 4a
+    /// these frames were `unsupported` because nothing drew them, and the page is unchanged.
+    /// <c>Rendlio.Layout.Tests.ShapeRenderFixtureTests</c> is where the <c>rendered</c> grades
+    /// themselves are asserted, off the builder the stage writes to.
+    /// </para>
+    /// <para>
+    /// <b>The exit code is unchanged and still the point.</b> <c>LAY/shapes-flagged</c> keeps its
+    /// <c>F-LAY-textbox</c> <c>unsupported</c> — §7's body is RE-1162 phase 5's — and
+    /// <c>LAY/form-control-flagged</c> its <c>F-LAY-form-control</c>, so both stay at FS-09 §4's
+    /// exit 2.
+    /// </para>
+    /// </remarks>
+    public static TheoryData<string, string, FeatureStatus, int> DrawnOccurrences => new()
+    {
+        // The hidden rectangle, and the reason this fixture carries one: FS-19 §10.2 records it
+        // `skipped`, which a convert-mode report keeps.
+        { ShapesFlagged, Features.F_LAY_Shape, FeatureStatus.Skipped, 1 },
     };
 
     /// <summary>Each fixture's sheet, and the exit code FS-09 §4's ladder gives it.</summary>
@@ -96,6 +133,77 @@ public sealed class DrawingFlaggingFixtureTests
 
         entry.Count.ShouldBe(count, $"{fixture}/{id}/{status}");
         entry.Detail.ShouldNotBeNullOrWhiteSpace($"{fixture}/{id}/{status}");
+    }
+
+    /// <summary>
+    /// The occurrences layer 7 writes are on the <b>conversion's</b> report, at the grade FS-19
+    /// §2–§6's rules give each frame.
+    /// </summary>
+    /// <remarks>
+    /// A conversion rather than a diagnose, because FS-09 §5 stops a diagnose at FS-00 §3's stage 2
+    /// and layer 7 is stage 5's: the pipeline that draws is the only one that can report what
+    /// drawing decided. <see cref="Drawn_kinds_are_absent_from_a_diagnose"/> is the other half of
+    /// that sentence and states what it costs.
+    /// </remarks>
+    [Theory]
+    [MemberData(nameof(DrawnOccurrences))]
+    public void Each_fixture_records_the_occurrences_layer_7_draws_for_it(
+        string fixture,
+        string id,
+        FeatureStatus status,
+        int count)
+    {
+        FeatureEntry entry = Converted(fixture)
+            .SingleOrDefault(entry => string.Equals(entry.Id, id, StringComparison.Ordinal)
+                && entry.Status == status)
+            .ShouldNotBeNull($"{fixture} should record {id} {status} on a conversion.");
+
+        entry.Count.ShouldBe(count, $"{fixture}/{id}/{status}");
+        entry.Detail.ShouldNotBeNullOrWhiteSpace($"{fixture}/{id}/{status}");
+    }
+
+    /// <summary>
+    /// A diagnose reports none of the three kinds layer 7 took over — which is a <b>gap</b>, stated
+    /// here so that a fix has an assertion to move.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// FS-19 §11 moves a kind out of the pre-render emitter when its rendering child lands, and
+    /// RE-1162 phase 4a is that child for the three below. But FS-09 §5's diagnose runs FS-00 §3's
+    /// stages 1–2 and stops, so nothing in a diagnose evaluates §2–§6: a diagnose of a workbook
+    /// whose shapes carry a tier-2 preset, a gradient fill or a picture fill now says <b>nothing</b>
+    /// about them, where before this phase it said <c>unsupported</c> for every one.
+    /// </para>
+    /// <para>
+    /// <b>On these two packages the exit code does not move</b>, because each keeps an
+    /// <c>unsupported</c> row of another kind — the text box's body and the form control. A package
+    /// whose only drawing is a tier-2 autoshape would drop from exit 2 to exit 0 on a diagnose while
+    /// its conversion still reported the loss, which is the shape of the defect. A follow-up work
+    /// item carries the two candidate designs: evaluate §2–§6 without a page, or give a diagnose the
+    /// layer's decisions some other way.
+    /// </para>
+    /// </remarks>
+    [Fact]
+    public void Drawn_kinds_are_absent_from_a_diagnose()
+    {
+        string[] drawn = [Features.F_LAY_Shape, Features.F_LAY_Connector, Features.F_LAY_GroupShape];
+
+        Entries(ShapesFlagged)
+            .Select(static entry => entry.Id)
+            .Where(id => drawn.Contains(id, StringComparer.Ordinal))
+            .ShouldBeEmpty("FS-09 §5's diagnose stops before layer 7, so it reports none of them");
+
+        // The conversion does see them — and carries the ones its mode keeps. FS-09 §3 drops
+        // `rendered`, so what survives here is the hidden frame's `skipped`.
+        Converted(ShapesFlagged)
+            .Where(entry => drawn.Contains(entry.Id, StringComparer.Ordinal))
+            .Select(static entry => (entry.Id, entry.Status))
+            .ShouldBe([(Features.F_LAY_Shape, FeatureStatus.Skipped)]);
+
+        // And the loss that made this fixture worth having is still reported, by the row §7 keeps.
+        Converted(ShapesFlagged)
+            .Select(static entry => (entry.Id, entry.Status))
+            .ShouldContain((Features.F_LAY_Textbox, FeatureStatus.Unsupported));
     }
 
     [Theory]
@@ -154,17 +262,19 @@ public sealed class DrawingFlaggingFixtureTests
     public void A_frames_location_carries_the_anchor_cell_and_the_frame_name()
     {
         // FS-09 §2's three components, all filled from one frame: the sheet, xdr:from in A1, and
-        // xdr:cNvPr/@name. The first anchor of LAY/shapes-flagged is col=1,row=1 zero-based, which
-        // is B2 — asserted rather than described, because an off-by-one here would be invisible in
-        // a report and wrong in every one of them.
+        // xdr:cNvPr/@name. The text box of LAY/shapes-flagged is anchored at col=9,row=1
+        // zero-based, which is J2 — asserted rather than described, because an off-by-one here
+        // would be invisible in a report and wrong in every one of them. A text box, because it is
+        // the kind this pass still reports (FS-19 §11); the layer composes the same location for
+        // the three it took over, through the same `DrawingFrames.Locate`.
         ReportLocation location = Entries(ShapesFlagged)
-            .Single(static entry => entry.Id == Features.F_LAY_Shape
+            .Single(static entry => entry.Id == Features.F_LAY_Textbox
                 && entry.Status == FeatureStatus.Unsupported)
             .Locations[0];
 
         location.Sheet.ShouldBe("Shapes");
-        location.Ref.ShouldBe("B2");
-        location.ObjectId.ShouldBe("Rectangle 1");
+        location.Ref.ShouldBe("J2");
+        location.ObjectId.ShouldBe("TextBox 3");
     }
 
     [Fact]
@@ -217,7 +327,7 @@ public sealed class DrawingFlaggingFixtureTests
         // matter — a reader that ignored @hidden would put six unsupported shapes on this sheet,
         // and one that treated every frame as hidden would land the fixture on exit 0.
         IReadOnlyList<FeatureEntry> skipped =
-            [.. Entries(ShapesFlagged).Where(static entry => entry.Status == FeatureStatus.Skipped)];
+            [.. Converted(ShapesFlagged).Where(static entry => entry.Status == FeatureStatus.Skipped)];
 
         FeatureEntry entry = skipped.ShouldHaveSingleItem();
         entry.Id.ShouldBe(Features.F_LAY_Shape);
@@ -229,6 +339,13 @@ public sealed class DrawingFlaggingFixtureTests
         CompatibilityReportSerializer.ToJson(report with { Timings = Timings.Zero });
 
     private static IReadOnlyList<FeatureEntry> Entries(string fixture) => Inspect(fixture).Report.Features;
+
+    /// <summary>One fixture's features as a <em>conversion</em> reports them — layer 7 included.</summary>
+    private static IReadOnlyList<FeatureEntry> Converted(string fixture)
+    {
+        using var run = new ConversionRunResult(path: Path.Combine(RepoPaths.Fixture(fixture), "input.xlsx"));
+        return run.Report.Features;
+    }
 
     private static ConversionOutcome Inspect(string fixture)
     {

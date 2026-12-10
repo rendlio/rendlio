@@ -11,9 +11,9 @@ namespace Rendlio.Layout.Tests;
 /// <para>
 /// <b>Why a fake and not a chart.</b> No painter exists at this milestone (RE-1244 lands the chart
 /// one), so the seam's own arithmetic — which pages hold a frame, where on each of them, and at
-/// what scale — would otherwise have no observable at all. Filling the clip is the smallest
-/// possible plan: the op's rectangle <em>is</em> the answer, and a painter that laid anything out
-/// would put its own geometry between the assertion and the thing being asserted.
+/// what scale — would otherwise have no observable at all. Filling the frame's own mapped rectangle
+/// is the smallest possible plan: the op's rectangle <em>is</em> the answer, and a painter that laid
+/// anything else out would put its own geometry between the assertion and the thing being asserted.
 /// </para>
 /// <para>
 /// <b>It also pins the two halves of the seam's cadence.</b> <see cref="Requests"/> grows once per
@@ -49,7 +49,14 @@ internal sealed class FillClipChartPainter : IChartFramePainter
         public IReadOnlyList<IrOp> Paint(FrameTransform transform, IrRect clip)
         {
             painter._paints.Add((request, transform, clip));
-            return [new IrFillRectOp(clip, Rgba)];
+
+            // The frame's own rectangle through the page transform, at FULL SIZE and uncut. That is
+            // what FS-19 §10.1 measures a painter doing — "a frame straddling a break is drawn on
+            // both pages, each time at full size and each time clipped to that page's own content
+            // block" — and what makes this fake an observable of the projection rather than of the
+            // clip: the `clipRect` the layer opens around it is the same rectangle for every frame
+            // on a page, so a fake that filled it would say nothing about which frame it was.
+            return [new IrFillRectOp(transform.Map(request.SheetRect), Rgba)];
         }
     }
 }
@@ -109,11 +116,20 @@ public sealed class DrawingFramePagesFixtureTests
     /// part — and the two parts meet exactly at the break.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// This is the assertion the fixture exists for. The frame is 160 pt tall in sheet space and the
-    /// break falls 100 pt into it, so page 1 carries 100 pt ending at the body slice's bottom edge
-    /// and page 2 carries the remaining 60 pt from the body's top edge. A layer that clipped only to
-    /// §5.4's printable body — which is 684 pt tall against the slice's 680 — would paint 104 pt on
-    /// page 1 and repeat those last 4 pt at the top of page 2.
+    /// break falls 100 pt into it, so page 1 shows 100 pt ending at the body slice's bottom edge
+    /// and page 2 the remaining 60 pt from the body's top edge. A layer that clipped only to §5.4's
+    /// printable body — which is 684 pt tall against the slice's 680 — would show 104 pt on page 1
+    /// and repeat those last 4 pt at the top of page 2.
+    /// </para>
+    /// <para>
+    /// <b>The painter draws the whole frame on each page and the clip is what cuts it</b>, which is
+    /// FS-19 §10.1's measured rule — "drawn on both pages, each time at full size and each time
+    /// clipped to that page's own content block" — so this reads the halves off the clip rather than
+    /// off the fill. Clipping the <em>painter</em> to the frame's own rectangle instead would lose
+    /// every rotated shape's corners (FS-19 §3), which is the same seam from the other side.
+    /// </para>
     /// </remarks>
     [Fact]
     public void A_frame_straddling_a_break_is_painted_on_both_pages_clipped_to_each_pages_own_part()
@@ -121,16 +137,62 @@ public sealed class DrawingFramePagesFixtureTests
         var painter = new FillClipChartPainter();
         LayoutEngineRunResult run = LayoutEngineRun.Layout(Fixture, LayoutEngineRun.Options, painter);
 
-        IReadOnlyList<IrRect> first = Filled(run, page: 0);
-        IReadOnlyList<IrRect> second = Filled(run, page: 1);
+        // Full size on both pages, at the position each page's own origin puts it.
+        Filled(run, page: 0).ShouldContain(LayoutFixtures.FramePageRects.StraddleFirstPageWhole);
+        Filled(run, page: 1).ShouldContain(LayoutFixtures.FramePageRects.StraddleSecondPageWhole);
 
-        first.ShouldContain(LayoutFixtures.FramePageRects.StraddleFirstPage);
-        second.ShouldContain(LayoutFixtures.FramePageRects.StraddleSecondPage);
+        // And what each page shows of it is that page's block ∩ the frame.
+        Visible(run, page: 0, LayoutFixtures.FramePageRects.StraddleFirstPageWhole)
+            .ShouldBe(LayoutFixtures.FramePageRects.StraddleFirstPage);
+        Visible(run, page: 1, LayoutFixtures.FramePageRects.StraddleSecondPageWhole)
+            .ShouldBe(LayoutFixtures.FramePageRects.StraddleSecondPage);
 
         // The halves are a partition of the frame's height, not two copies of it: 100 + 60 = 160,
         // which is the eight 20 pt rows C30:E38 spans.
         (LayoutFixtures.FramePageRects.StraddleFirstPage.H + LayoutFixtures.FramePageRects.StraddleSecondPage.H)
             .ShouldBe(160.0);
+    }
+
+    /// <summary>What one page shows of one painted rectangle: the clip the layer opened around it.</summary>
+    private static IrRect Visible(LayoutEngineRunResult run, int page, IrRect painted)
+    {
+        IReadOnlyList<IrOp> ops = run.Result.Ir.Pages[page].Ops;
+
+        for (int at = 2; at < ops.Count; at++)
+        {
+            if (ops[at] is IrFillRectOp { Rgba: FillClipChartPainter.Rgba } fill && fill.Rect == painted)
+            {
+                IrRect clip = ops[at - 1].ShouldBeOfType<IrClipRectOp>().Rect;
+
+                return new IrRect(
+                    Math.Max(clip.X, painted.X),
+                    Math.Max(clip.Y, painted.Y),
+                    Overlap(painted.X, painted.W, clip.X, clip.W),
+                    Overlap(painted.Y, painted.H, clip.Y, clip.H));
+            }
+        }
+
+        throw new InvalidOperationException($"page {page} paints no frame at {painted}.");
+    }
+
+    /// <summary>One axis of a painted rectangle's overlap with the clip around it.</summary>
+    /// <remarks>
+    /// <b>An extent one of the two already has is not recomputed</b>, which is the rule
+    /// <c>DrawingLayer.Overlap</c> states and the reason it states it: a 112.5 pt frame at page
+    /// x 162.9 has far edge 275.4, and neither number is exact in binary, so <c>275.4 − 162.9</c> is
+    /// 112.49999999999997. The device applying this clip would show the frame's own width, so a
+    /// helper that derived it would be measuring its own subtraction rather than the layer.
+    /// </remarks>
+    private static double Overlap(double paintedStart, double paintedExtent, double clipStart, double clipExtent)
+    {
+        double paintedEnd = paintedStart + paintedExtent;
+        double clipEnd = clipStart + clipExtent;
+
+        return paintedStart >= clipStart && paintedEnd <= clipEnd
+            ? paintedExtent
+            : clipStart >= paintedStart && clipEnd <= paintedEnd
+                ? clipExtent
+                : Math.Min(paintedEnd, clipEnd) - Math.Max(paintedStart, clipStart);
     }
 
     /// <summary>A frame wholly inside one page's slice is painted on that page and on no other.</summary>
@@ -140,7 +202,11 @@ public sealed class DrawingFramePagesFixtureTests
         var painter = new FillClipChartPainter();
         LayoutEngineRunResult run = LayoutEngineRun.Layout(Fixture, LayoutEngineRun.Options, painter);
 
+        // A frame one page holds whole is painted at its own rectangle and cut by nothing, so the
+        // fill and what the page shows of it are the same thing.
         Filled(run, page: 0).ShouldContain(LayoutFixtures.FramePageRects.AbsoluteFirstPage);
+        Visible(run, page: 0, LayoutFixtures.FramePageRects.AbsoluteFirstPage)
+            .ShouldBe(LayoutFixtures.FramePageRects.AbsoluteFirstPage);
         Filled(run, page: 1).ShouldNotContain(LayoutFixtures.FramePageRects.AbsoluteFirstPage);
 
         // Page 2 draws one frame and it is the straddling one's tail, so the absolute frame is
@@ -170,13 +236,21 @@ public sealed class DrawingFramePagesFixtureTests
 
     /// <summary>
     /// Every drawn frame is wrapped in its own <c>save</c>/<c>clipRect</c>/<c>restore</c>, and the
-    /// clip is the rectangle the frame was painted into.
+    /// clip is the page's own content block cut by §5.4's printable body.
     /// </summary>
     /// <remarks>
-    /// §14's fourth bullet clips a drawing to the page body, and a frame cut by a break has to be
-    /// clipped to its own part of it — so the wrapper is per frame rather than one around layer 7,
-    /// which is also what lets RE-1245's and RE-1248's arms land beside this one without sharing a
-    /// clip with it.
+    /// <para>
+    /// §14's fourth bullet clips a drawing to the page body and FS-19 §10.1 measures which rectangle
+    /// that is — the page's <em>content block</em>, not the frame's own rectangle — so a frame cut
+    /// by a break is drawn whole and cut by the block it is drawn under. The wrapper is per frame
+    /// rather than one around layer 7, which is what lets RE-1248's arm land beside this one without
+    /// sharing a graphics state with it.
+    /// </para>
+    /// <para>
+    /// This page's block is the eight 56.25 pt columns and the thirty-four 20 pt rows its slice
+    /// carries, which is inside the body on both axes — so the intersection is the block itself and
+    /// every frame on the page opens the same rectangle.
+    /// </para>
     /// </remarks>
     [Fact]
     public void Each_painted_frame_is_wrapped_in_its_own_save_clip_restore()
@@ -199,10 +273,25 @@ public sealed class DrawingFramePagesFixtureTests
             (at + 1).ShouldBeLessThan(ops.Count, "a frame paint with no room after it for restore");
 
             ops[at - 2].ShouldBeOfType<IrSaveOp>();
-            ops[at - 1].ShouldBeOfType<IrClipRectOp>().Rect.ShouldBe(fill.Rect);
+            ops[at - 1].ShouldBeOfType<IrClipRectOp>().Rect.ShouldBe(Block);
             ops[at + 1].ShouldBeOfType<IrRestoreOp>();
+
+            // The fill is the frame, and the clip is not: this page holds a frame the break cuts,
+            // so a run in which the two were equal would be one that had gone back to clipping a
+            // painter to its own rectangle.
+            _ = fill;
         }
+
+        run.Result.Ir.Pages[0].Ops.OfType<IrFillRectOp>()
+            .Any(static fill => fill.Rgba == FillClipChartPainter.Rgba && fill.Rect != Block)
+            .ShouldBeTrue("no frame on this page is painted at anything but the clip");
     }
+
+    /// <summary>
+    /// <c>Straddle</c>'s first page's content block: four columns of 56.25 pt and thirty-four rows
+    /// of 20 pt, from §5.4's body origin. Inside the 511.2 × 684 pt body on both axes.
+    /// </summary>
+    private static IrRect Block { get; } = new(50.4, 54.0, 225.0, 680.0);
 
     /// <summary>
     /// Layer 7 is painted after layer 6, and its frames are in the drawing part's document order.
@@ -237,7 +326,10 @@ public sealed class DrawingFramePagesFixtureTests
         // holds both — so document order is observable on this page as x 162.9 before x 50.4, which
         // no other ordering (by anchor, by rectangle, by name) would produce.
         Filled(run, page: 0).ShouldBe(
-            [LayoutFixtures.FramePageRects.StraddleFirstPage, LayoutFixtures.FramePageRects.AbsoluteFirstPage]);
+            [
+                LayoutFixtures.FramePageRects.StraddleFirstPageWhole,
+                LayoutFixtures.FramePageRects.AbsoluteFirstPage,
+            ]);
     }
 
     /// <summary>

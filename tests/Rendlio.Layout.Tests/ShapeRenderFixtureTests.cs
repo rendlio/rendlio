@@ -1,0 +1,850 @@
+using Rendlio.Ir;
+using Rendlio.Report;
+
+namespace Rendlio.Layout.Tests;
+
+/// <summary>
+/// What FS-19 §2–§6 and §10 put on the page for the five shape fixtures, read off the committed
+/// goldens and checked against each README's own frame table.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>The expectation is arithmetic over the declared anchor, not a transcription of the golden.</b>
+/// Every one of these sheets states its grid — <see cref="ShapeFixtures.ColumnWidthPt"/> per column
+/// and <see cref="ShapeFixtures.RowHeightPt"/> per row — so a frame's rectangle in sheet points is
+/// <c>(col − 1) × 56.25</c> by <c>(row − 1) × 20</c> and its page rectangle is that plus §5.4's body
+/// origin less the page slice's own. A golden that moved a frame by a column would have to move this
+/// file's arithmetic too, which is what makes the pair worth having.
+/// </para>
+/// <para>
+/// <b>Per frame, and matched positionally.</b> FS-19 §9.2 paints every frame of a drawing part in
+/// document order, so the <c>save</c>/<c>clipRect</c>/…/<c>restore</c> groups on a page are the
+/// drawn frames of that page in the order the declaration lists them. That is the property these
+/// tests lean on and also one of the things they check: a group whose ink sat somewhere else would
+/// fail on the rectangle, and one that arrived out of order would fail on the next frame's.
+/// </para>
+/// </remarks>
+public sealed class ShapeRenderFixtureTests
+{
+    /// <summary>§5.4's printable body on the default page setup: the 0.7 in left margin.</summary>
+    private const double BodyLeftPt = 50.4;
+
+    /// <summary>Its row twin: the 0.75 in top margin.</summary>
+    private const double BodyTopPt = 54.0;
+
+    /// <summary>What a coordinate this file derives is compared to a golden's within.</summary>
+    /// <remarks>
+    /// The WI's own figure. Every number here is a sum of exact binary fractions — 56.25, 20 and the
+    /// two margins all are — so the real residual is zero on the unrotated frames; the tolerance is
+    /// for the rotated ones, whose coordinates come out of <see cref="DegreeTrig"/>.
+    /// </remarks>
+    private const double TolerancePt = 1e-4;
+
+    /// <summary>One frame's ink on one page: the ops between a <c>save</c> and its <c>restore</c>.</summary>
+    /// <param name="Clip">The <c>clipRect</c> the group opens with.</param>
+    /// <param name="Bounds">The bounding box of every path coordinate in the group.</param>
+    /// <param name="Fills">How many <c>fillPath</c> ops the group holds.</param>
+    /// <param name="Strokes">How many <c>strokePath</c> ops it holds.</param>
+    private sealed record Painted(IrRect Clip, IrRect Bounds, int Fills, int Strokes);
+
+    /// <summary>One frame this file expects on one page, in the declaration's own order.</summary>
+    /// <param name="Name">The frame's <c>cNvPr/@name</c>, for the assertion message.</param>
+    /// <param name="Bounds">Where its ink is expected, derived from the anchor and the grid.</param>
+    /// <param name="Fills">How many <c>fillPath</c> ops it owes.</param>
+    /// <param name="Strokes">How many <c>strokePath</c> ops it owes.</param>
+    /// <param name="Spans">
+    /// Whether the outline touches all four edges of <paramref name="Bounds"/>. True for every
+    /// preset these fixtures carry but one — a five-pointed star's leftmost point sits a fraction
+    /// inside its box — and a frame that does not span it is checked for containment instead.
+    /// </param>
+    private sealed record Expect(string Name, IrRect Bounds, int Fills, int Strokes, bool Spans = true);
+
+    /// <summary>
+    /// <c>LAY/shapes-basic</c>: fifteen frames, ten of which draw, each on the page and at the
+    /// rectangle its anchor states.
+    /// </summary>
+    /// <remarks>
+    /// The sheet is fifteen columns of 56.25 pt — 843.75 pt against a 511.2 pt body — so FS-03 §6.3
+    /// cuts it after column I and the second strip carries columns J–O. Every rectangle below is the
+    /// README's row read as arithmetic, and the five frames that are absent are absent for the five
+    /// reasons the README's last column names: a tier-2 preset draws no outline (§2.1), a hidden
+    /// frame and an <c>fPrintsWithSheet="0"</c> one draw nothing at all (§10.2), and neither of the
+    /// two that do draw is on this page.
+    /// </remarks>
+    [Fact]
+    public void Shapes_basic_draws_each_frame_in_its_anchor_rectangle()
+    {
+        IReadOnlyList<IReadOnlyList<Painted>> pages = Ink(ShapeFixtures.ShapesBasic);
+        pages.Count.ShouldBe(2);
+
+        // Page 1 — columns A-I, so the sheet origin and the page origin differ by the margin alone.
+        Frames(
+            pages[0],
+            new Expect("Rect Solid", Rect(1, 2, 3, 5), 1, 1),
+            new Expect("RoundRect Adjusted", Rect(4, 2, 6, 5), 1, 1),
+            new Expect("Ellipse Dashed", Rect(7, 2, 9, 5), 0, 1),
+            new Expect("Star5", Rect(1, 7, 3, 10), 1, 0, Spans: false),
+            new Expect("Gradient Rect", Rect(4, 7, 6, 10), 1, 0),
+            new Expect("Pattern Rect", Rect(7, 7, 9, 10), 1, 0));
+
+        // Page 2 — columns J-O, so the slice's own origin is subtracted: nine columns of 56.25.
+        Frames(
+            pages[1],
+            new Expect("Triangle", Rect(10, 2, 12, 5, strip: 9), 1, 0),
+            new Expect("RightArrow Adjusted", Rect(13, 2, 15, 5, strip: 9), 1, 0),
+            new Expect("Alpha Rect", Rect(10, 7, 12, 10, strip: 9), 1, 0),
+            new Expect("Styled Only", Rect(13, 7, 15, 10, strip: 9), 1, 1),
+            new Expect("Alternate Rect", Rect(10, 12, 12, 15, strip: 9), 1, 0),
+            new Expect("Shadowed Rect", Rect(13, 12, 15, 15, strip: 9), 1, 1));
+    }
+
+    /// <summary>
+    /// <c>LAY/textbox-rich</c>: eighteen boxes, each drawn at its anchor rectangle on every page
+    /// its rectangle reaches.
+    /// </summary>
+    /// <remarks>
+    /// The point of this fixture here is that a <c>txBox</c> shape's <em>outline</em> is §2–§5's like
+    /// any other autoshape's — one 0.75 pt stroke around a <c>rect</c> — while its body waits for
+    /// RE-1162 phase 5. Six columns of four and six bands of five run past both of the page's edges,
+    /// so the sheet cuts into four pages and thirteen of the eighteen boxes are drawn more than once.
+    /// </remarks>
+    [Fact]
+    public void Textbox_rich_draws_each_box_outline_at_its_anchor_rectangle()
+    {
+        IReadOnlyList<IReadOnlyList<Painted>> pages = Ink(ShapeFixtures.TextboxRich);
+        pages.Count.ShouldBe(4);
+
+        foreach (IReadOnlyList<Painted> page in pages)
+        {
+            foreach (Painted frame in page)
+            {
+                frame.Fills.ShouldBe(0);
+                frame.Strokes.ShouldBe(1);
+
+                // Every box is four columns by five rows, wherever the page put it.
+                frame.Bounds.W.ShouldBe(4.0 * ShapeFixtures.ColumnWidthPt, TolerancePt);
+                frame.Bounds.H.ShouldBe(5.0 * ShapeFixtures.RowHeightPt, TolerancePt);
+            }
+        }
+
+        // The first band of the first page is the first three boxes of the declaration, at the
+        // three rectangles A2:D6, E2:H6 and I2:L6.
+        Frames(
+            [.. pages[0].Take(3)],
+            new Expect("Single Run", Rect(1, 2, 4, 6), 0, 1),
+            new Expect("Mixed Runs", Rect(5, 2, 8, 6), 0, 1),
+            new Expect("Aligned", Rect(9, 2, 12, 6), 0, 1));
+
+        // Eighteen boxes become twenty-eight pieces of ink, which is FS-19 §10.1's "drawn on every
+        // page it reaches" counted: the twelve boxes the column break cuts are drawn twice and the
+        // three the row break cuts are too, with one box cut by both.
+        pages.Sum(static page => page.Count).ShouldBe(28);
+    }
+
+    /// <summary>
+    /// <c>LAY/shape-rotation</c>: §3's flip and rotation turn the outline about the frame box's
+    /// centre, and the ink leaves the box.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>The expected extent is the closed form for a rotated rectangle</b> —
+    /// <c>w·|cos θ| + h·|sin θ|</c> by <c>w·|sin θ| + h·|cos θ|</c>, about the box's own centre —
+    /// which every preset here spans its box under: a <c>rect</c> exactly, and <c>ellipse</c> and
+    /// <c>rightArrow</c> because their outlines touch all four edges. A flip alone moves nothing,
+    /// which is the other half of what §3 states and what the two flip-only frames check.
+    /// </para>
+    /// <para>
+    /// <b>It is the clip that makes this a regression test.</b> FS-19 §10.1's third measured row
+    /// clips a frame to the page's content block and not to its own rectangle, and every frame here
+    /// paints outside its rectangle — so an implementation that intersected the clip with
+    /// <c>frameRect</c> would cut the corners off all four of the turned frames and off both halves
+    /// of <c>Across The Break</c>.
+    /// </para>
+    /// </remarks>
+    [Fact]
+    public void Shape_rotation_turns_each_outline_about_its_own_centre()
+    {
+        IReadOnlyList<IReadOnlyList<Painted>> pages = Ink(ShapeFixtures.ShapeRotation);
+        pages.Count.ShouldBe(2);
+
+        Frames(
+            pages[0],
+            new Expect("Rect 45", Turned(Rect(1, 2, 3, 5), 2700000), 1, 0),
+            new Expect("Ellipse FlipV", Rect(4, 2, 6, 5), 1, 0),
+            new Expect("Arrow FlipH", Rect(7, 2, 9, 5), 1, 0),
+            new Expect("Text Rot90", Turned(Rect(1, 7, 3, 10), 5400000), 0, 1),
+            new Expect("Text Rot270", Turned(Rect(4, 7, 6, 10), 16200000), 0, 1),
+            new Expect("Body Rot90", Rect(7, 7, 9, 10), 0, 1),
+            new Expect("Across The Break", Turned(Rect(1, 13, 13, 16), 1200000), 1, 1));
+
+        Frames(
+            pages[1],
+            new Expect("Arrow FlipH Rot90", Turned(Rect(10, 2, 12, 5, strip: 9), 5400000), 1, 0),
+            new Expect("Upright Rotated", Turned(Rect(10, 7, 12, 10, strip: 9), 5400000), 0, 1),
+            new Expect("Across The Break", Turned(Rect(1, 13, 13, 16, strip: 9), 1200000), 1, 1));
+
+        // §10.1's "drawn clipped on each page it reaches", and the frame the fixture carries for it:
+        // the two halves are the same ink at the same sheet position, one page apart.
+        Painted first = pages[0][^1];
+        Painted second = pages[1][^1];
+        second.Bounds.W.ShouldBe(first.Bounds.W, TolerancePt);
+        second.Bounds.H.ShouldBe(first.Bounds.H, TolerancePt);
+        second.Bounds.Y.ShouldBe(first.Bounds.Y, TolerancePt);
+        (first.Bounds.X - second.Bounds.X).ShouldBe(9.0 * ShapeFixtures.ColumnWidthPt, TolerancePt);
+
+        // And each half is cut by that page's own block rather than by the frame: the clip is the
+        // page's, so both halves carry the block and neither carries the frame's own rectangle.
+        first.Clip.ShouldBe(second.Clip with { X = first.Clip.X, W = first.Clip.W });
+        first.Clip.W.ShouldBe(9.0 * ShapeFixtures.ColumnWidthPt, TolerancePt);
+        second.Clip.W.ShouldBe(4.0 * ShapeFixtures.ColumnWidthPt, TolerancePt);
+    }
+
+    /// <summary>
+    /// <c>LAY/connectors</c>: §5.1's eleven dash arrays, exactly, in multiples of the drawn width.
+    /// </summary>
+    /// <remarks>
+    /// Every line here is 19050 EMU — 1.5 pt — so each array below is §5.1's own row times 1.5, and
+    /// a reader that took the arrays as absolute points rather than as multiples would be wrong on
+    /// all ten. <c>solid</c> emits no <c>d</c> at all, which is §5.1's first row and the reason it
+    /// alone stays <c>rendered</c>.
+    /// </remarks>
+    [Fact]
+    public void Connectors_draws_the_measured_dash_array_of_every_preset()
+    {
+        DocumentIr ir = LayoutEngineRun.Layout(ShapeFixtures.Connectors).Result.Ir;
+
+        const double W = 1.5;
+        (string Preset, double[]? Array)[] expected =
+        [
+            ("solid", null),
+            ("dot", [1 * W, 3 * W]),
+            ("dash", [4 * W, 3 * W]),
+            ("lgDash", [8 * W, 3 * W]),
+            ("dashDot", [4 * W, 3 * W, 1 * W, 3 * W]),
+            ("lgDashDot", [8 * W, 3 * W, 1 * W, 3 * W]),
+            ("lgDashDotDot", [8 * W, 3 * W, 1 * W, 3 * W, 1 * W, 3 * W]),
+            ("sysDash", [3 * W, 1 * W]),
+            ("sysDot", [1 * W, 1 * W]),
+            ("sysDashDot", [3 * W, 1 * W, 1 * W, 1 * W]),
+            ("sysDashDotDot", [3 * W, 1 * W, 1 * W, 1 * W, 1 * W, 1 * W]),
+        ];
+
+        // Each preset's frame is two columns by two rows, the six of a band side by side, and the
+        // stroke it draws runs corner to corner — so the stroke is found by the page point its own
+        // anchor puts its first vertex at, and not by a position in the walk. That matters here:
+        // three of the eleven straddle the column break and are drawn twice.
+        for (int at = 0; at < expected.Length; at++)
+        {
+            int fromCol = 1 + (2 * (at % 6));
+            int fromRow = at < 6 ? 2 : 5;
+            int page = fromCol <= 9 ? 0 : 1;
+            int strip = page == 0 ? 0 : 9;
+
+            IrRect where = Rect(fromCol, fromRow, fromCol + 1, fromRow + 1, strip);
+            IrStrokePathOp stroke = Starting(ir.Pages[page], where.X, where.Y);
+
+            if (expected[at].Array is not { } array)
+            {
+                stroke.Dash.ShouldBeNull(expected[at].Preset);
+                continue;
+            }
+
+            stroke.Dash.ShouldNotBeNull(expected[at].Preset).ShouldBe(array, expected[at].Preset);
+        }
+    }
+
+    /// <summary>The one stroke of a page whose path begins at a stated point.</summary>
+    private static IrStrokePathOp Starting(IrPage page, double xPt, double yPt) =>
+        page.Ops.OfType<IrStrokePathOp>()
+            .Where(stroke => stroke.Path.Count > 0
+                && Math.Abs(stroke.Path[0].Args[0] - xPt) < TolerancePt
+                && Math.Abs(stroke.Path[0].Args[1] - yPt) < TolerancePt)
+            .ToList()
+            .ShouldHaveSingleItem();
+
+    /// <summary>
+    /// <c>LAY/connectors</c>: §5's widths, caps and §5.2's line ends, at the sizes the rule states.
+    /// </summary>
+    /// <remarks>
+    /// <c>k(sm, med, lg) = (2, 3, 5)</c> over <c>base(w) = max(w, 2 pt)</c>, so at this fixture's
+    /// 1.5 pt the base is the clamp's 2 pt and a <c>sm</c> head is 4 pt long. The <c>triangle</c>
+    /// head is the one whose whole outline is three points, so its length is readable off the golden
+    /// without flattening anything and without depending on how the connector is angled.
+    /// </remarks>
+    [Fact]
+    public void Connectors_sizes_every_line_end_by_the_measured_rule()
+    {
+        DocumentIr ir = LayoutEngineRun.Layout(ShapeFixtures.Connectors).Result.Ir;
+
+        IReadOnlyList<IrStrokePathOp> strokes =
+            [.. ir.Pages.SelectMany(static page => page.Ops).OfType<IrStrokePathOp>()];
+
+        // §5's `pt = emu / 12700` over the four widths the fixture states, and its default.
+        IReadOnlyList<double> widths = [.. strokes.Select(static stroke => stroke.WidthPt).Distinct().Order()];
+        widths.ShouldBe([0.5, 0.75, 1.0, 1.5, 2.25, 3.0]);
+
+        // §5's three caps, each on its own frame. Every other line states none and takes `flat`.
+        strokes.Select(static stroke => stroke.Cap).Distinct().Order()
+            .ShouldBe([IrLineCap.Butt, IrLineCap.Round, IrLineCap.Square]);
+
+        // §5.2: the three closed types the fixture states at three sizes each, filled. `arrow` is
+        // stroked and `none` draws nothing, so the filled heads are triangle, stealth, diamond and
+        // oval at three sizes, on both ends of each connector, and every one of them appears twice
+        // where the column break cuts its frame.
+        IReadOnlyList<IrFillPathOp> heads =
+            [.. ir.Pages.SelectMany(static page => page.Ops).OfType<IrFillPathOp>()];
+        heads.ShouldNotBeEmpty();
+
+        // A `triangle` head is exactly three points and a `Z` — tip, then the two back corners —
+        // so its LENGTH is the distance from the tip to the midpoint of the back edge, whichever way
+        // the connector is angled. §5.2: len = k(@len) × max(w, 2 pt), and at this fixture's 1.5 pt
+        // the clamp binds, so k(sm, med, lg) = (2, 3, 5) gives exactly 4, 6 and 10 points.
+        IReadOnlyList<double> lengths =
+        [
+            .. heads.Where(static head => head.Path.Count == 4)
+                .Select(static head => HeadLength(head.Path))
+                .Select(static length => Math.Round(length, 6))
+                .Distinct()
+                .Order(),
+        ];
+
+        lengths.ShouldBe([4.0, 6.0, 10.0]);
+    }
+
+    /// <summary>A closed head's length: its tip to the midpoint of the edge opposite.</summary>
+    private static double HeadLength(IReadOnlyList<IrPathSeg> path)
+    {
+        double tipX = path[0].Args[0];
+        double tipY = path[0].Args[1];
+        double backX = (path[1].Args[0] + path[2].Args[0]) / 2.0;
+        double backY = (path[1].Args[1] + path[2].Args[1]) / 2.0;
+
+        return Math.Sqrt(((tipX - backX) * (tipX - backX)) + ((tipY - backY) * (tipY - backY)));
+    }
+
+    /// <summary>
+    /// <c>LAY/group-shapes</c>: §9.1's child-space mapping, its recursion, and §4's <c>a:grpFill</c>.
+    /// </summary>
+    /// <remarks>
+    /// <c>Scaled Group</c> states a <c>chExt</c> of half its <c>ext</c> on both axes, so a member
+    /// two-and-a-bit columns wide in child units is drawn at twice that — which is the one number
+    /// that separates §9.1's mapping from ignoring it. <c>Filled Group</c>'s <c>a:grpFill</c> member
+    /// is the other: its colour is the group's own <c>D9D9D9</c> and nothing else on the sheet
+    /// states it.
+    /// </remarks>
+    [Fact]
+    public void Group_shapes_maps_every_member_through_its_groups_child_space()
+    {
+        IReadOnlyList<IReadOnlyList<Painted>> pages = Ink(ShapeFixtures.GroupShapes);
+
+        // Five groups; the third is cut by the column break, so its ink lands on both pages and the
+        // page-one walk carries four of them.
+        pages[0].Count.ShouldBe(5);
+        pages[1].Count.ShouldBe(1);
+
+        // Each group's ink is inside the rectangle its own anchor states — the members are mapped
+        // into the group box and do not escape it, which is what a mapping applied twice, or not at
+        // all, would break.
+        Painted scaled = pages[0][0];
+        Inside(scaled.Bounds, Rect(1, 2, 3, 5));
+        scaled.Fills.ShouldBe(2);
+
+        Painted nested = pages[0][1];
+        Inside(nested.Bounds, Rect(5, 2, 7, 5));
+
+        // §9.1's recursion: `Nested Outer` holds one shape and one nested group of two, so three
+        // members draw under one frame.
+        nested.Fills.ShouldBe(3);
+
+        // §4's `a:grpFill` and §3's hidden member, in one frame: three members, one of them hidden,
+        // and the connector's two line ends beside its shaft.
+        Painted filled = pages[0][4];
+        filled.Fills.ShouldBe(3);
+        filled.Strokes.ShouldBe(1);
+
+        DocumentIr ir = LayoutEngineRun.Layout(ShapeFixtures.GroupShapes).Result.Ir;
+        ir.Pages[0].Ops.OfType<IrFillPathOp>()
+            .Count(static fill => fill.Rgba == 0xD9D9D9FFu)
+            .ShouldBe(1, "the a:grpFill member takes the group's own fill and nothing else states it");
+    }
+
+    /// <summary>
+    /// FS-19 §11: one occurrence per frame per id, at the grade that frame's own rules earn.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>The expectation is the declaration walked by §2–§6's rules</b>, not a transcription of the
+    /// report: a frame is <c>rendered</c> until one of the sections fires, <c>approximated</c> when
+    /// one does, <c>unsupported</c> when §2.1's tier-1 table does not hold its preset, and
+    /// <c>skipped</c> when §10.2's <c>@hidden</c> keeps it off the page. A fixture that gained a
+    /// dashed line would move both sides of this together.
+    /// </para>
+    /// <para>
+    /// <b>§10.2's two flags are not the same answer.</b> A hidden frame is <c>skipped</c> and an
+    /// <c>fPrintsWithSheet="0"</c> one is <c>rendered</c> — "the standard says the frame does not
+    /// print, so not printing it is faithful" — and <c>LAY/shapes-basic</c> carries one of each so
+    /// the two cannot be collapsed by accident.
+    /// </para>
+    /// </remarks>
+    /// <param name="fixture">The <c>LAY/name</c> id.</param>
+    [Theory]
+    [MemberData(nameof(Fixtures))]
+    public void Layer_7_records_one_occurrence_per_frame_per_id(string fixture)
+    {
+        CompatibilityReport report = LayoutEngineRun.Layout(fixture).Report;
+
+        Dictionary<(string Id, FeatureStatus Status), int> expected = [];
+        foreach (ShapeFrame frame in ShapeFixtures.Sheets(fixture).SelectMany(static sheet => sheet.Frames))
+        {
+            foreach ((string Id, FeatureStatus Status) one in Occurrences(frame))
+            {
+                expected[one] = expected.GetValueOrDefault(one) + 1;
+            }
+        }
+
+        foreach (KeyValuePair<(string Id, FeatureStatus Status), int> one in expected)
+        {
+            report.Features
+                .Single(entry => string.Equals(entry.Id, one.Key.Id, StringComparison.Ordinal)
+                    && entry.Status == one.Key.Status)
+                .Count
+                .ShouldBe(one.Value, $"{fixture}: {one.Key.Id} {one.Key.Status}");
+        }
+
+        // And nothing else from this front. The five ids FS-19's registry table names are the whole
+        // of what a drawing frame can earn, and `F-LAY-textbox` is the pre-render pass's until phase
+        // 5 draws a body — so an arm that reported a frame twice, or under a second id, shows up
+        // here rather than in a count. The sheet's own rows (F-LAY-margins, F-LAY-scale, …) are
+        // FS-03's and are not this front's to account for.
+        string[] drawn =
+        [
+            Features.F_LAY_Shape,
+            Features.F_LAY_ShapeGeometryOther,
+            Features.F_LAY_Connector,
+            Features.F_LAY_GroupShape,
+            Features.F_LAY_Textbox,
+        ];
+
+        report.Features
+            .Where(entry => drawn.Contains(entry.Id, StringComparer.Ordinal))
+            .Select(static entry => (entry.Id, entry.Status))
+            .Except([(Features.F_LAY_Textbox, FeatureStatus.Unsupported)])
+            .Order()
+            .ShouldBe(expected.Keys.Order(), fixture);
+    }
+
+    /// <summary>
+    /// FS-19's Warning-codes table: which W42xx rows each fixture raises, and how many of each.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Every count is a cadence claim.</b> W4205 is "once per frame, not once per effect"; W4207
+    /// is once per frame however many line ends it states; W4212 is once per <em>sheet</em> carrying
+    /// a count of frames. A code raised per occurrence of its construct rather than per frame would
+    /// fail here rather than quietly inflate the report.
+    /// </para>
+    /// <para>
+    /// <b>W4212's count is the sheet's pagination, read off the grid.</b> A page's slice is nine
+    /// columns of 56.25 pt (506.25 against §5.4's 511.2 pt body) and thirty-four rows of 20 pt (680
+    /// against 684), so a frame is cut exactly when its own span crosses column 9/10 or row 34/35.
+    /// </para>
+    /// </remarks>
+    /// <param name="fixture">The <c>LAY/name</c> id.</param>
+    /// <param name="cutByABreak">How many of the sheet's frames a page break cuts (W4212's count).</param>
+    [Theory]
+    [InlineData(ShapeFixtures.ShapesBasic, 0)]
+    [InlineData(ShapeFixtures.Connectors, 7)]
+    [InlineData(ShapeFixtures.GroupShapes, 1)]
+    [InlineData(ShapeFixtures.ShapeRotation, 1)]
+    [InlineData(ShapeFixtures.TextboxRich, 8)]
+    public void Layer_7_raises_the_W42xx_rows_its_rules_state(string fixture, int cutByABreak)
+    {
+        CompatibilityReport report = LayoutEngineRun.Layout(fixture).Report;
+
+        Dictionary<string, int> expected = new(StringComparer.Ordinal);
+        foreach (ShapeFrame frame in ShapeFixtures.Sheets(fixture).SelectMany(static sheet => sheet.Frames))
+        {
+            foreach (string code in Codes(frame))
+            {
+                expected[code] = expected.GetValueOrDefault(code) + 1;
+            }
+        }
+
+        if (cutByABreak > 0)
+        {
+            expected[ShapeWarnings.FrameCutByPageBreak] = 1;
+        }
+
+        IReadOnlyList<ReportWarning> raised =
+            [.. report.Warnings.Where(static warning => warning.Code.StartsWith("W42", StringComparison.Ordinal))];
+
+        raised.GroupBy(static warning => warning.Code, StringComparer.Ordinal)
+            .Select(static group => (group.Key, Count: group.Count()))
+            .OrderBy(static pair => pair.Key, StringComparer.Ordinal)
+            .ShouldBe(
+                expected.Select(static pair => (pair.Key, Count: pair.Value))
+                    .OrderBy(static pair => pair.Key, StringComparer.Ordinal),
+                fixture);
+
+        // §10.1's count is the sheet's frames and never its pages, which is FS-03 §8.9's W3013
+        // cadence taken for the same reason: a cardinality that tracked the pages would change with
+        // the paper size.
+        if (cutByABreak > 0)
+        {
+            raised.Single(static warning =>
+                    string.Equals(warning.Code, ShapeWarnings.FrameCutByPageBreak, StringComparison.Ordinal))
+                .Message
+                .ShouldContain($"{cutByABreak} drawing frames cut by a page break");
+        }
+    }
+
+    /// <summary>
+    /// <c>LAY/shapes-basic</c>'s three frames that are not simply drawn: §2.1's tier-2 preset and
+    /// §10.2's two flags.
+    /// </summary>
+    /// <remarks>
+    /// <c>Cube Tier Two</c> is the only occurrence of <c>F-LAY-shape-geometry-other</c> anywhere in
+    /// the tree, and §2.1 makes the honest flag that row's <em>specified behaviour</em>: the preset
+    /// is named in the occurrence and in W4201, nothing is drawn in its outline, and the frame's own
+    /// <c>F-LAY-shape</c> row is <c>unsupported</c> beside it.
+    /// </remarks>
+    [Fact]
+    public void Shapes_basic_flags_its_tier_two_preset_and_its_two_unprinted_frames()
+    {
+        CompatibilityReport report = LayoutEngineRun.Layout(ShapeFixtures.ShapesBasic).Report;
+
+        FeatureEntry other = report.Features.Single(static entry =>
+            string.Equals(entry.Id, Features.F_LAY_ShapeGeometryOther, StringComparison.Ordinal));
+
+        other.Status.ShouldBe(FeatureStatus.Unsupported);
+        other.Count.ShouldBe(1);
+        other.Detail.ShouldNotBeNull().ShouldContain("cube");
+        other.Locations.ShouldHaveSingleItem().ObjectId.ShouldBe("Cube Tier Two");
+
+        ReportWarning w4201 = report.Warnings.Single(static warning =>
+            string.Equals(warning.Code, ShapeWarnings.PresetNotImplemented, StringComparison.Ordinal));
+        w4201.Message.ShouldContain("cube");
+        w4201.Location.ShouldNotBeNull().ObjectId.ShouldBe("Cube Tier Two");
+
+        // §10.2's two rows, which are two different answers: the hidden frame is `skipped` and the
+        // unprinted one is `rendered` with a detail, and neither draws.
+        report.Features
+            .Single(static entry => string.Equals(entry.Id, Features.F_LAY_Shape, StringComparison.Ordinal)
+                && entry.Status == FeatureStatus.Skipped)
+            .Locations
+            .ShouldHaveSingleItem()
+            .ObjectId
+            .ShouldBe("Hidden Rect");
+
+        report.Features
+            .Single(static entry => string.Equals(entry.Id, Features.F_LAY_Shape, StringComparison.Ordinal)
+                && entry.Status == FeatureStatus.Rendered)
+            .Locations
+            .Select(static location => location.ObjectId)
+            .ShouldContain("Unprinted Rect");
+    }
+
+    /// <summary>Every occurrence one declared frame owes layer 7, by id and status.</summary>
+    private static IEnumerable<(string Id, FeatureStatus Status)> Occurrences(ShapeFrame frame)
+    {
+        string id = frame.Element switch
+        {
+            ShapeFrameElement.Connector => Features.F_LAY_Connector,
+            ShapeFrameElement.Group => Features.F_LAY_GroupShape,
+            _ => Features.F_LAY_Shape,
+        };
+
+        if (frame.Hidden)
+        {
+            // §10.2 and §3: a hidden frame, and a hidden member of a group, are `skipped` under the
+            // id of the frame they belong to.
+            yield return (id, FeatureStatus.Skipped);
+            yield break;
+        }
+
+        yield return (id, Grade(frame));
+
+        if (frame.Preset is { } preset && !PresetGeometryTable.TryGet(preset, out _))
+        {
+            yield return (Features.F_LAY_ShapeGeometryOther, FeatureStatus.Unsupported);
+        }
+
+        foreach (ShapeFrame member in frame.Members ?? [])
+        {
+            // §11: a group is ONE `F-LAY-group-shape` occurrence however many members it holds, so
+            // an ordinary member adds none — but a hidden one and a nested group each name
+            // themselves, which is what their own objectId is for.
+            if (member.Hidden)
+            {
+                yield return (Features.F_LAY_GroupShape, FeatureStatus.Skipped);
+                continue;
+            }
+
+            if (member.Element == ShapeFrameElement.Group)
+            {
+                foreach ((string Id, FeatureStatus Status) nested in Occurrences(member))
+                {
+                    yield return nested;
+                }
+            }
+        }
+    }
+
+    /// <summary>The grade FS-19 §2–§6 give one frame and the subtree below it.</summary>
+    private static FeatureStatus Grade(ShapeFrame frame)
+    {
+        if (!frame.Anchor.PrintsWithSheet)
+        {
+            // §10.2: the standard says it does not print, so not printing it is faithful.
+            return FeatureStatus.Rendered;
+        }
+
+        if (frame.Preset is { } preset && !PresetGeometryTable.TryGet(preset, out _))
+        {
+            return FeatureStatus.Unsupported;
+        }
+
+        return Codes(frame).Any() ? FeatureStatus.Approximated : FeatureStatus.Rendered;
+    }
+
+    /// <summary>Every W42xx row one declared frame and its members raise.</summary>
+    /// <remarks>
+    /// The walk mirrors <c>ShapeFramePainter</c>'s sections in FS-19's own order, and a hidden
+    /// member raises none: it is not drawn, so no rule of §2–§6 reaches it.
+    /// </remarks>
+    private static IEnumerable<string> Codes(ShapeFrame frame)
+    {
+        if (frame.Hidden || !frame.Anchor.PrintsWithSheet)
+        {
+            yield break;
+        }
+
+        if (frame.OuterShadow)
+        {
+            yield return ShapeWarnings.EffectsNotRendered;
+        }
+
+        if (frame.Preset is { } preset && !PresetGeometryTable.TryGet(preset, out _))
+        {
+            yield return ShapeWarnings.PresetNotImplemented;
+            yield break;
+        }
+
+        switch (frame.Fill?.Kind)
+        {
+            case ShapeFillKind.Gradient:
+                yield return ShapeWarnings.GradientBanded;
+                break;
+
+            case ShapeFillKind.Pattern:
+                yield return ShapeWarnings.PatternTextureNotDrawn;
+                break;
+
+            default:
+                break;
+        }
+
+        if (frame.Line is { } line)
+        {
+            if (line.PresetDash is { } dash && !string.Equals(dash, "solid", StringComparison.Ordinal))
+            {
+                yield return ShapeWarnings.DashPhaseNotDerived;
+            }
+
+            if (Heads(line.Head) || Heads(line.Tail))
+            {
+                yield return ShapeWarnings.ArrowheadApproximated;
+            }
+
+            if (line.Compound is not null || line.Alignment is not null)
+            {
+                yield return ShapeWarnings.LineApproximated;
+            }
+        }
+
+        foreach (ShapeFrame member in frame.Members ?? [])
+        {
+            foreach (string code in Codes(member))
+            {
+                yield return code;
+            }
+        }
+    }
+
+    /// <summary>Whether a declared line end states a type §5.2 draws.</summary>
+    private static bool Heads(ShapeLineEnd? end) =>
+        end is { } stated && !string.Equals(stated.Type, "none", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Two runs over the same bytes produce byte-identical canonical IR, on all five (FS-00 §3 R4).
+    /// </summary>
+    /// <remarks>
+    /// The rule this front could break is FS-19 §2.3 rule 8's: every angle goes through
+    /// <see cref="DegreeTrig"/> rather than through <c>libm</c>, whose results differ across
+    /// platforms. A double run in one process cannot see that difference — what it does see is a
+    /// dictionary iterated in hash order, a <c>DateTime</c> reached for, or a collection ordered by
+    /// something that is not the declaration, which are the failures determinism actually meets here.
+    /// </remarks>
+    [Theory]
+    [MemberData(nameof(Fixtures))]
+    public void Two_runs_over_one_workbook_serialize_alike(string fixture)
+    {
+        LayoutEngineRun.Layout(fixture).Canonical.ShouldBe(LayoutEngineRun.Layout(fixture).Canonical, fixture);
+    }
+
+    /// <summary>The five fixtures FS-19 states, as theory data.</summary>
+    public static TheoryData<string> Fixtures =>
+    [
+        ShapeFixtures.ShapesBasic,
+        ShapeFixtures.Connectors,
+        ShapeFixtures.GroupShapes,
+        ShapeFixtures.ShapeRotation,
+        ShapeFixtures.TextboxRich,
+    ];
+
+    /// <summary>Every frame's ink on every page of one fixture, in emission order.</summary>
+    private static List<IReadOnlyList<Painted>> Ink(string fixture)
+    {
+        DocumentIr ir = LayoutEngineRun.Layout(fixture).Result.Ir;
+        List<IReadOnlyList<Painted>> pages = [];
+
+        foreach (IrPage page in ir.Pages)
+        {
+            List<Painted> painted = [];
+
+            // The body clip FS-03 §12 opens for layers 2-7 is the page's first save, and layer 7's
+            // own groups sit inside it — so a group is a save whose next op is a clipRect and whose
+            // ops are paths, which the body clip is not (its first op is a fillRect or another save).
+            for (int at = 0; at < page.Ops.Count; at++)
+            {
+                if (page.Ops[at] is not IrSaveOp || page.Ops[at + 1] is not IrClipRectOp clip)
+                {
+                    continue;
+                }
+
+                List<IrPathSeg> segments = [];
+                int fills = 0;
+                int strokes = 0;
+                int end = at + 2;
+                for (; end < page.Ops.Count && page.Ops[end] is not IrRestoreOp; end++)
+                {
+                    switch (page.Ops[end])
+                    {
+                        case IrFillPathOp fill:
+                            fills++;
+                            segments.AddRange(fill.Path);
+                            break;
+
+                        case IrStrokePathOp stroke:
+                            strokes++;
+                            segments.AddRange(stroke.Path);
+                            break;
+
+                        default:
+                            break;
+                    }
+                }
+
+                if (fills + strokes > 0)
+                {
+                    painted.Add(new Painted(clip.Rect, Bounds(segments), fills, strokes));
+                    at = end;
+                }
+            }
+
+            pages.Add(painted);
+        }
+
+        return pages;
+    }
+
+    /// <summary>The bounding box of a list of path segments' coordinates.</summary>
+    private static IrRect Bounds(IReadOnlyList<IrPathSeg> segments)
+    {
+        double minX = double.MaxValue;
+        double minY = double.MaxValue;
+        double maxX = double.MinValue;
+        double maxY = double.MinValue;
+
+        foreach (IrPathSeg segment in segments)
+        {
+            for (int at = 0; at + 1 < segment.Args.Length; at += 2)
+            {
+                minX = Math.Min(minX, segment.Args[at]);
+                maxX = Math.Max(maxX, segment.Args[at]);
+                minY = Math.Min(minY, segment.Args[at + 1]);
+                maxY = Math.Max(maxY, segment.Args[at + 1]);
+            }
+        }
+
+        return new IrRect(minX, minY, maxX - minX, maxY - minY);
+    }
+
+    /// <summary>
+    /// One two-cell anchor as a page rectangle: the cells it covers, less the strip's own columns.
+    /// </summary>
+    /// <param name="fromCol1">The 1-based first column, as the README's table names it.</param>
+    /// <param name="fromRow1">The 1-based first row.</param>
+    /// <param name="toCol1">The 1-based last column the frame covers — <c>xdr:to</c> less one.</param>
+    /// <param name="toRow1">The 1-based last row it covers.</param>
+    /// <param name="strip">How many columns the page's slice starts after, zero on the first strip.</param>
+    private static IrRect Rect(int fromCol1, int fromRow1, int toCol1, int toRow1, int strip = 0) => new(
+        BodyLeftPt + ((fromCol1 - 1 - strip) * ShapeFixtures.ColumnWidthPt),
+        BodyTopPt + ((fromRow1 - 1) * ShapeFixtures.RowHeightPt),
+        (toCol1 - fromCol1 + 1) * ShapeFixtures.ColumnWidthPt,
+        (toRow1 - fromRow1 + 1) * ShapeFixtures.RowHeightPt);
+
+    /// <summary>§3's rotation about a box's centre, as the box's own axis-aligned bounding box.</summary>
+    /// <param name="box">The frame rectangle.</param>
+    /// <param name="rotation">The <c>@rot</c>, in 60000ths of a degree — <see cref="DegreeTrig"/>'s own unit.</param>
+    /// <returns>The bounding box of the turned rectangle, about the same centre.</returns>
+    private static IrRect Turned(IrRect box, double rotation)
+    {
+        double cos = Math.Abs(DegreeTrig.Cos(rotation));
+        double sin = Math.Abs(DegreeTrig.Sin(rotation));
+
+        double width = (box.W * cos) + (box.H * sin);
+        double height = (box.W * sin) + (box.H * cos);
+
+        return new IrRect(
+            box.X + ((box.W - width) / 2.0),
+            box.Y + ((box.H - height) / 2.0),
+            width,
+            height);
+    }
+
+    /// <summary>Every frame of one page, in order, against its name, rectangle and op counts.</summary>
+    private static void Frames(IReadOnlyList<Painted> page, params Expect[] expected)
+    {
+        page.Count.ShouldBe(expected.Length);
+
+        for (int at = 0; at < expected.Length; at++)
+        {
+            Expect one = expected[at];
+
+            if (one.Spans)
+            {
+                page[at].Bounds.X.ShouldBe(one.Bounds.X, TolerancePt, one.Name);
+                page[at].Bounds.Y.ShouldBe(one.Bounds.Y, TolerancePt, one.Name);
+                page[at].Bounds.W.ShouldBe(one.Bounds.W, TolerancePt, one.Name);
+                page[at].Bounds.H.ShouldBe(one.Bounds.H, TolerancePt, one.Name);
+            }
+            else
+            {
+                Inside(page[at].Bounds, one.Bounds);
+            }
+
+            page[at].Fills.ShouldBe(one.Fills, one.Name);
+            page[at].Strokes.ShouldBe(one.Strokes, one.Name);
+        }
+    }
+
+    /// <summary>One rectangle wholly inside another, within the tolerance.</summary>
+    private static void Inside(IrRect inner, IrRect outer)
+    {
+        inner.X.ShouldBeGreaterThanOrEqualTo(outer.X - TolerancePt);
+        inner.Y.ShouldBeGreaterThanOrEqualTo(outer.Y - TolerancePt);
+        (inner.X + inner.W).ShouldBeLessThanOrEqualTo(outer.X + outer.W + TolerancePt);
+        (inner.Y + inner.H).ShouldBeLessThanOrEqualTo(outer.Y + outer.H + TolerancePt);
+    }
+}

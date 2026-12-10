@@ -13,11 +13,12 @@ namespace Rendlio.Layout.Tests;
 /// both from the file. <see cref="Band"/> is the one place that arithmetic lives.
 /// </para>
 /// <para>
-/// <b>Nothing here is drawn at this milestone.</b> FS-03 §12's layer 7 is empty — FS-19 is the
-/// module that fills it and RE-1162's later phases are the children that do — so each fixture's
-/// <c>expected.ir.json</c> shows the frames only as the printed <em>extent</em> they earn through
-/// FS-03 §4.2(e). That is deliberate: it is what makes these five goldens a baseline the rendering
-/// phases move rather than an expectation they have to invent.
+/// <b>Every outline here is drawn, and none of the text is.</b> RE-1162 phase 4a fills FS-03 §12's
+/// layer 7 with FS-19 §2–§6 — the geometry, the fill, the line and the effects of every frame
+/// declared below — so each fixture's <c>expected.ir.json</c> now shows the frames as ink as well as
+/// the printed <em>extent</em> they earn through FS-03 §4.2(e). What it does not show is §7's text
+/// bodies (phase 5's) or §4's gradient banding (phase 4b's), so the goldens move again before
+/// RE-1162 phase 6 takes the last regeneration.
 /// </para>
 /// </remarks>
 internal static class ShapeCatalogue

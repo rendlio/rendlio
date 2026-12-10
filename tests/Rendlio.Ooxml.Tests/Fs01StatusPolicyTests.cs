@@ -70,18 +70,19 @@ public sealed partial class Fs01StatusPolicyTests
         (Features.F_PARSE_Phonetic, [FeatureStatus.Skipped, FeatureStatus.Unsupported], "§7 names phonetics *displayed*; present-but-not-displayed has no visual impact"),
         (Features.F_LAY_Chartsheet, [FeatureStatus.Skipped, FeatureStatus.Unsupported], "§7 names a chartsheet *selected* pre-M1S; an unselected one prints nothing anyway"),
 
-        // ---- FS-03 §14's anchored frames: the same split six times, and it is the frame's own
-        // @hidden that decides which. Nothing paints a drawing at this milestone (§12's layer 7 is
-        // empty), so a frame Excel WOULD have printed is absent from the page — §7's second band —
-        // while one carrying xdr:cNvPr/@hidden is not shown in Excel either and covers no cell
-        // (FS-03 OPEN-50), which is a detection with no visual impact and so §7's first. The
-        // wording is deliberately identical across the six: what differs between them is the id, an
-        // occurrence's location and the detail, never the band.
+        // ---- FS-03 §14's anchored frames: the same split, and it is the frame's own @hidden that
+        // decides which. This front paints nothing at all, so a frame of a kind IT reports is absent
+        // from the page — §7's second band — while one carrying xdr:cNvPr/@hidden is not shown in
+        // Excel either and covers no cell (FS-03 OPEN-50), which is a detection with no visual
+        // impact and so §7's first. The wording is deliberately identical across the rows: what
+        // differs between them is the id, an occurrence's location and the detail, never the band.
+        //
+        // **Three ids left this list with RE-1162 phase 4a** — F-LAY-shape, F-LAY-connector and
+        // F-LAY-group-shape — because this front no longer records them: FS-19 §11 gives a kind
+        // layer 7 draws to the layer, which grades it `rendered` or `approximated` as its own rules
+        // decide. Their bands are FS-19's to state and this policy has nothing to say about them.
         (Features.F_IMG_Picture, [FeatureStatus.Skipped, FeatureStatus.Unsupported], "FS-01 §2.1 + FS-03 §14: an anchored picture is not drawn; a hidden one would not have printed"),
-        (Features.F_LAY_Shape, [FeatureStatus.Skipped, FeatureStatus.Unsupported], "FS-03 §14: an autoshape is not drawn; a hidden one would not have printed"),
-        (Features.F_LAY_Textbox, [FeatureStatus.Skipped, FeatureStatus.Unsupported], "FS-03 §14: a text box and its text are not drawn; a hidden one would not have printed"),
-        (Features.F_LAY_Connector, [FeatureStatus.Skipped, FeatureStatus.Unsupported], "FS-03 §14: a connector is not drawn; a hidden one would not have printed"),
-        (Features.F_LAY_GroupShape, [FeatureStatus.Skipped, FeatureStatus.Unsupported], "FS-03 §14: a group and its members are not drawn; a hidden one would not have printed"),
+        (Features.F_LAY_Textbox, [FeatureStatus.Skipped, FeatureStatus.Unsupported], "FS-03 §14: a text box's text is not drawn; a hidden one would not have printed"),
         (Features.F_LAY_Smartart, [FeatureStatus.Skipped, FeatureStatus.Unsupported], "FS-03 §14: a SmartArt frame is not drawn; a hidden one would not have printed"),
         (Features.F_PARSE_Workbook, [FeatureStatus.Rendered, FeatureStatus.Skipped, FeatureStatus.Unsupported], "§4.1 read as written; §4.9's dialog/macro sheets take the same selected/unselected split as a chartsheet"),
         (Features.F_PARSE_DefinedNames, [FeatureStatus.Rendered, FeatureStatus.Skipped, FeatureStatus.Unsupported], "§4.6: a name that is not a literal reference union is unsupported when it is a print name (it would change printed output) and skipped otherwise"),

@@ -16,8 +16,9 @@ namespace Rendlio.Layout;
 /// </para>
 /// <para>
 /// <b>What it does not do.</b> §14's last bullet maps <c>frameRect</c> "through pagination (§6) to
-/// page coordinates", paints it in layer 7 of §12 and clips it to the page body rect. None of that
-/// is here — it is <see cref="DrawingLayer"/>'s — and the split is the section's own: this type
+/// page coordinates", paints it in layer 7 of §12 and clips it to the page's own content block.
+/// None of that is here — it is <see cref="DrawingLayer"/>'s — and the split is the section's own:
+/// this type
 /// answers "where is the frame on the sheet", which is what both of §14's consumers start from.
 /// §4.2(e) asks it at §3.1's base heights and stops at <see cref="Cells"/>; the page mapping asks
 /// it at the paginated grid's grown ones (FS-03 ~~OPEN-51~~) and carries the rectangle on. The

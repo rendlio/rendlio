@@ -28,12 +28,21 @@ named. Document order, which is the order the file paints in:
 
 | # | markup | `@name` | id | status |
 |---|---|---|---|---|
-| 1 | `xdr:sp`, `prstGeom prst="rect"` | `Rectangle 1` | `F-LAY-shape` | `unsupported` |
-| 2 | `xdr:sp`, `prstGeom prst="roundRect"` | `Rounded Rectangle 2` | `F-LAY-shape` | `unsupported` |
+| 1 | `xdr:sp`, `prstGeom prst="rect"` | `Rectangle 1` | `F-LAY-shape` | `rendered` |
+| 2 | `xdr:sp`, `prstGeom prst="roundRect"` | `Rounded Rectangle 2` | `F-LAY-shape` | `rendered` |
 | 3 | `xdr:sp`, **`cNvSpPr txBox="1"`**, a run of real text | `TextBox 3` | `F-LAY-textbox` | `unsupported` |
-| 4 | `xdr:cxnSp` | `Straight Arrow Connector 4` | `F-LAY-connector` | `unsupported` |
-| 5 | `xdr:grpSp` holding **two** members | `Group 5` | `F-LAY-group-shape` | `unsupported` |
-| 6 | `xdr:sp`, `prstGeom prst="rect"`, **`cNvPr/@hidden="1"`** | `Rectangle 8` | `F-LAY-shape` | **`skipped`** |
+| 4 | `xdr:cxnSp` | `Straight Arrow Connector 4` | `F-LAY-connector` | `rendered` |
+| 5 | `xdr:grpSp` holding **two** members | `Group 5` | `F-LAY-group-shape` | `rendered` |
+
+**RE-1162 phase 4a moved four of these rows.** Layer 7 draws an `xdr:sp`, an `xdr:cxnSp` and an
+`xdr:grpSp` now (FS-19 §11), so their occurrences are written by
+`Rendlio.Layout.ShapeFramePainter` at the grade §2–§6's rules earn, and every frame in this package
+earns **`rendered`**: each states an `a:prstGeom` and no fill, no `a:ln` and no `xdr:style`, so
+FS-19 §4's last row and §5's fourth give it no fill and no line — which is exactly what is drawn. A
+convert-mode report drops `rendered` (FS-09 §3), so what this package still says out loud is the
+text box's body (`F-LAY-textbox` `unsupported`, §7 being RE-1162 phase 5's) and the hidden
+rectangle's `skipped`. **The exit code is unchanged at 2.** A `diagnose` reports none of the four,
+because FS-09 §5 stops before layer 7 — a filed follow-up carries that gap.| 6 | `xdr:sp`, `prstGeom prst="rect"`, **`cNvPr/@hidden="1"`** | `Rectangle 8` | `F-LAY-shape` | **`skipped`** |
 
 Four things in that table are the fixture's actual claims rather than its contents.
 

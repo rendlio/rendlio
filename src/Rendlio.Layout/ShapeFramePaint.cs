@@ -1,0 +1,312 @@
+using System.Collections.Immutable;
+using Rendlio.Ir;
+
+namespace Rendlio.Layout;
+
+/// <summary>
+/// One <c>a:headEnd</c> or <c>a:tailEnd</c> as FS-19 §5 states it: a type and the two independent
+/// sizes §5.2 multiplies the drawn line width by.
+/// </summary>
+/// <param name="Type">The <c>@type</c>, mapped onto §5.3's outline table.</param>
+/// <param name="Width">The <c>@w</c>, §5.2's <c>k(@w)</c>.</param>
+/// <param name="Length">The <c>@len</c>, §5.2's <c>k(@len)</c>.</param>
+/// <remarks>
+/// The two are carried rather than folded into a length, because §5.2 sizes a head from the
+/// <em>drawn</em> width — <c>base(w) = max(w, 2 pt)</c> — and the drawn width is the sheet width
+/// times the page's scale factor (§5 rule 3). A clamp is not linear, so a head sized once in sheet
+/// points and then scaled would be the wrong size on every page whose scale is not 1. The head is
+/// therefore built at emission, from this record and that page's width.
+/// </remarks>
+internal readonly record struct ShapeArrowhead(ArrowheadType Type, ArrowheadSize Width, ArrowheadSize Length);
+
+/// <summary>
+/// FS-19 §5's line as one stroke, in <b>sheet</b> points — the width and the dash pitch the page
+/// scale is applied to at emission (§5 rule 3).
+/// </summary>
+/// <param name="Rgba">The stroke colour, resolved sRGB with its alpha (FS-00 §6).</param>
+/// <param name="WidthPt">The width in sheet points: <c>@w / 12700</c>, or §5's default.</param>
+/// <param name="DashPt">
+/// §5.1's array in sheet points, or empty for a continuous stroke. Empty rather than
+/// <see langword="null"/> so the record has one absent value; <see cref="IrStrokePathOp.Dash"/>
+/// takes <see langword="null"/>, which is what an empty array becomes at emission (FS-08 §3.1
+/// refuses an empty one).
+/// </param>
+/// <param name="Cap">§5's <c>@cap</c> mapping.</param>
+/// <param name="Join">§5's <c>a:round</c> / <c>a:bevel</c> / <c>a:miter</c> mapping.</param>
+/// <param name="Head">The <c>a:headEnd</c>, or <see langword="null"/> for none.</param>
+/// <param name="Tail">The <c>a:tailEnd</c>, or <see langword="null"/> for none.</param>
+internal sealed record ShapeStrokeStyle(
+    uint Rgba,
+    double WidthPt,
+    ImmutableArray<double> DashPt,
+    IrLineCap Cap,
+    IrLineJoin Join,
+    ShapeArrowhead? Head,
+    ShapeArrowhead? Tail);
+
+/// <summary>One thing a frame paints, laid out in sheet points and emitted once per page.</summary>
+/// <remarks>
+/// <b>Sheet space, exactly as <see cref="ChartFramePlanRequest.SheetRect"/> is.</b> A frame
+/// straddling a page break is emitted on every page it reaches (FS-19 §10.1) and each page has its
+/// own origin and scale; laying out in page points would mean laying the frame out once per page,
+/// at which point two pages could disagree about what the shape is.
+/// </remarks>
+internal abstract record ShapePaintOp
+{
+    private protected ShapePaintOp()
+    {
+    }
+}
+
+/// <summary>One <c>a:path</c>'s contribution to FS-19 §4's fill.</summary>
+/// <param name="Segments">The subpath, in sheet points.</param>
+/// <param name="Rgba">The fill colour, after §2.1's shading mode and §4's own table.</param>
+/// <remarks>
+/// One op per <c>a:path</c> and not one per frame — FS-19 <b>OPEN-32</b>: a single path's
+/// <c>M</c>-delimited runs have to reach the nonzero rule in one operation, which is what punches
+/// <c>donut</c>'s hole, and two paths with different <c>@fill</c> shading modes are two colours.
+/// </remarks>
+internal sealed record ShapeFillOp(ImmutableArray<IrPathSeg> Segments, uint Rgba) : ShapePaintOp;
+
+/// <summary>One <c>a:path</c>'s contribution to FS-19 §5's stroke.</summary>
+/// <param name="Segments">The subpath, in sheet points.</param>
+/// <param name="Style">The stroke, in sheet points.</param>
+/// <param name="Ends">
+/// Whether this subpath is the one §5.2's line ends sit on. False on every subpath of a shape whose
+/// outline has more than one stroked open run (FS-19 <b>OPEN-36</b>), and on a closed run, which
+/// has no end for a head to sit on.
+/// </param>
+internal sealed record ShapeStrokeOp(
+    ImmutableArray<IrPathSeg> Segments,
+    ShapeStrokeStyle Style,
+    bool Ends) : ShapePaintOp;
+
+/// <summary>
+/// FS-19 §10.1's half of one drawn frame: what it paints, in sheet points, emitted once per page
+/// that holds part of it.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>It implements <see cref="IChartFramePlan"/>, which is the layer's plan contract rather than
+/// a chart one.</b> <see cref="DrawingLayer"/> holds one plan per drawn frame and asks each of them
+/// for one page's ops; the interface states exactly that and nothing about charts, so RE-1245's
+/// shape, connector and group arms plan through it rather than through a second copy of it. What is
+/// chart-specific is <see cref="IChartFramePainter"/> — the seam a module <em>above</em> this one
+/// implements — and this front needs none, because FS-19 is this module's own.
+/// </para>
+/// <para>
+/// <b>Every report entry this frame owes was written when the plan was made</b> (FS-00 §3 R2), so
+/// this method records nothing: it runs once per page and a frame straddling a break would
+/// otherwise be counted twice.
+/// </para>
+/// </remarks>
+internal sealed class ShapeFramePlan : IChartFramePlan
+{
+    private readonly ImmutableArray<ShapePaintOp> _ops;
+
+    internal ShapeFramePlan(ImmutableArray<ShapePaintOp> ops)
+    {
+        _ops = ops;
+    }
+
+    /// <summary>The ops, in paint order — fills before lines per shape, shapes in document order.</summary>
+    internal ImmutableArray<ShapePaintOp> Ops => _ops;
+
+    /// <inheritdoc/>
+    public IReadOnlyList<IrOp> Paint(FrameTransform transform, IrRect clip)
+    {
+        if (_ops.IsDefaultOrEmpty)
+        {
+            return [];
+        }
+
+        List<IrOp> emitted = [];
+        foreach (ShapePaintOp op in _ops)
+        {
+            switch (op)
+            {
+                case ShapeFillOp fill:
+                    emitted.Add(new IrFillPathOp(
+                        [.. Map(fill.Segments, transform)],
+                        fill.Rgba,
+                        ShapeOutline.FillRule));
+                    break;
+
+                case ShapeStrokeOp stroke:
+                    Stroke(emitted, stroke, transform);
+                    break;
+
+                default:
+                    break;
+            }
+        }
+
+        return emitted;
+    }
+
+    /// <summary>One sheet-space subpath as a page-space one.</summary>
+    private static ImmutableArray<IrPathSeg> Map(ImmutableArray<IrPathSeg> segments, FrameTransform transform) =>
+        PathTransform.Apply(
+            segments,
+            new ShapeTransform(transform.Scale, 0.0, 0.0, transform.Scale, transform.OriginXPt, transform.OriginYPt));
+
+    /// <summary>
+    /// One stroked subpath on one page: FS-19 §5's stroke at the drawn width, with §5.2's line ends
+    /// built at that width and the shaft stopped where each head begins.
+    /// </summary>
+    private static void Stroke(List<IrOp> emitted, ShapeStrokeOp op, FrameTransform transform)
+    {
+        ImmutableArray<IrPathSeg> path = Map(op.Segments, transform);
+        double widthPt = transform.Scaled(op.Style.WidthPt);
+
+        // §5.2 is stated over the DRAWN width — base(w) = max(w, 2 pt) — so the heads are built
+        // here, on the page's own width, and not once in sheet space. `ArrowheadGeometry.Build`
+        // returns no head for a width that paints nothing, which is the same guard from the other
+        // side.
+        List<IrOp>? heads = null;
+        if (op.Ends)
+        {
+            path = WithHead(op.Style.Head, path, atStart: true, widthPt, op.Style, ref heads);
+            path = WithHead(op.Style.Tail, path, atStart: false, widthPt, op.Style, ref heads);
+        }
+
+        emitted.Add(new IrStrokePathOp(
+            [.. path],
+            op.Style.Rgba,
+            widthPt,
+            Dash(op.Style.DashPt, transform),
+            op.Style.Cap,
+            op.Style.Join));
+
+        // After the shaft, so a filled head covers the stroke's own end rather than being covered
+        // by it — §5.2's insets leave the two overlapping by design ("no cap shows behind the head").
+        if (heads is not null)
+        {
+            emitted.AddRange(heads);
+        }
+    }
+
+    /// <summary>
+    /// One end of one stroked subpath: the head's ops, and the shaft shortened by §5.2's inset.
+    /// </summary>
+    /// <returns>The path, with its terminal vertex pulled back where the head asks for one.</returns>
+    private static ImmutableArray<IrPathSeg> WithHead(
+        ShapeArrowhead? end,
+        ImmutableArray<IrPathSeg> path,
+        bool atStart,
+        double widthPt,
+        ShapeStrokeStyle style,
+        ref List<IrOp>? heads)
+    {
+        if (end is not ShapeArrowhead head || head.Type == ArrowheadType.None)
+        {
+            return path;
+        }
+
+        Arrowhead built = ArrowheadGeometry.Build(head.Type, head.Width, head.Length, widthPt);
+        if (built.Segments.IsDefaultOrEmpty
+            || !ArrowheadGeometry.TryFrameFor(path, atStart, out ShapeTransform frame))
+        {
+            return path;
+        }
+
+        // §5.3: the head's own frame has its origin at the tip and +x pointing the way the head
+        // points, and §5.2 says where that tip sits relative to the line end — at it for `triangle`
+        // and `stealth`, `len/2` beyond it for the two heads it measures as centred on the end
+        // point. The overhang is therefore a translation along the head's own +x, applied before
+        // the frame places it, and not a second rotation.
+        ImmutableArray<IrPathSeg> segments = PathTransform.Apply(
+            Shifted(built.Segments, built.OverhangPt),
+            frame);
+
+        (heads ??= []).Add(built.Filled
+            ? new IrFillPathOp([.. segments], style.Rgba, ShapeOutline.FillRule)
+            : new IrStrokePathOp([.. segments], style.Rgba, widthPt, Dash: null, style.Cap, style.Join));
+
+        // Rule 2's inset: the shaft stops where the head begins. The direction is the frame's own
+        // first column, which is the unit tangent `TryFrameFor` read off the control polygon, so
+        // nothing is differentiated a second time here.
+        return built.InsetPt > 0.0 ? PulledBack(path, atStart, built.InsetPt, frame.A, frame.B) : path;
+    }
+
+    /// <summary>The head's outline moved along its own <c>+x</c> by <paramref name="byPt"/>.</summary>
+    private static ImmutableArray<IrPathSeg> Shifted(ImmutableArray<IrPathSeg> segments, double byPt)
+    {
+        if (byPt == 0.0)
+        {
+            return segments;
+        }
+
+        ImmutableArray<IrPathSeg>.Builder shifted = ImmutableArray.CreateBuilder<IrPathSeg>(segments.Length);
+        foreach (IrPathSeg segment in segments)
+        {
+            double[] args = [.. segment.Args];
+            for (int a = 0; a + 1 < args.Length; a += 2)
+            {
+                args[a] += byPt;
+            }
+
+            shifted.Add(new IrPathSeg(segment.Cmd, args));
+        }
+
+        return shifted.MoveToImmutable();
+    }
+
+    /// <summary>
+    /// The subpath with its first or last <em>anchor point</em> moved back along the tangent.
+    /// </summary>
+    /// <remarks>
+    /// The anchor alone moves, and a curve's control points stay where the file put them: the
+    /// alternative is re-parameterising the terminal Bézier, which is a different curve rather than
+    /// a shorter one. On a straight connector — every connector preset but the curved family, and
+    /// every <c>line</c> shape — the two are the same thing, and where they are not, W4207 already
+    /// reports the end as approximated.
+    /// </remarks>
+    private static ImmutableArray<IrPathSeg> PulledBack(
+        ImmutableArray<IrPathSeg> path,
+        bool atStart,
+        double byPt,
+        double cos,
+        double sin)
+    {
+        int at = atStart ? 0 : path.Length - 1;
+
+        // A `Z` carries no coordinates, so a closed run's last segment is not the vertex to move.
+        // `Ends` is false for a closed run, so this cannot be reached; it is tested rather than
+        // asserted because the alternative is an index into an empty argument array.
+        while (at >= 0 && at < path.Length && path[at].Args.Length < 2)
+        {
+            at += atStart ? 1 : -1;
+        }
+
+        if (at < 0 || at >= path.Length)
+        {
+            return path;
+        }
+
+        IrPathSeg terminal = path[at];
+        double[] args = [.. terminal.Args];
+        int point = atStart ? 0 : args.Length - 2;
+        args[point] -= cos * byPt;
+        args[point + 1] -= sin * byPt;
+
+        return path.SetItem(at, new IrPathSeg(terminal.Cmd, args));
+    }
+
+    /// <summary>§5.1's array at the page's scale, or <see langword="null"/> for a continuous stroke.</summary>
+    private static double[]? Dash(ImmutableArray<double> dashPt, FrameTransform transform)
+    {
+        if (dashPt.IsDefaultOrEmpty)
+        {
+            return null;
+        }
+
+        double[] scaled = new double[dashPt.Length];
+        for (int i = 0; i < scaled.Length; i++)
+        {
+            scaled[i] = transform.Scaled(dashPt[i]);
+        }
+
+        return scaled;
+    }
+}
