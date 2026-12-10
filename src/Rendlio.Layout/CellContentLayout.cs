@@ -760,6 +760,15 @@ internal sealed class CellContentLayout
         // cell that states an indent, which hashes under one reading and renders under the other.
         // §8.1's is implemented, because §8 is the section that owns this decision and states it
         // twice in its own arithmetic; FS-03 OPEN-39 carries the reconciliation.
+        //
+        // What the row now records, and what this site cannot fix: under §8.1's reading the cell
+        // does not merely render, it renders PAST THE CLIP. §8.2 places it at `wIn − indent` while
+        // §8.10's wrapper is the whole inner box, so a cell that clears this trigger by fitting
+        // `wIn` can still lose a whole advance off its leading edge with nothing in the report —
+        // measured, `12345678` at `right indent="1"` in a 9.2-character column is cut by 7.062 pt
+        // against a 5.5752 pt digit and no warning of any code is raised. §8.1's budget cannot
+        // reach it: that arm is offered only to the cells this trigger chose. Closing it means
+        // moving `A` itself, which is OPEN-39's ruling to make in both modules at once (FS-00 §15).
         IReadOnlyList<OutSegment> segments = display.Segments;
 
         // Rule 3's trigger, and nothing shaped for the page yet: a width decides what a numeric
@@ -806,8 +815,29 @@ internal sealed class CellContentLayout
                 // hold. It is the WHOLE DISPLAY'S narrowest rather than the compared line's, because
                 // §8.10 clips every line the cell draws; WidestMeasureAt's remarks give that argument
                 // and the shape that breaks the narrower reading.
+                //
+                // `innerWidth - indentPt` and not `innerWidth`: the bound is about what §8.10
+                // REMOVES, and §8.2 places the line against `wIn − indent` (ContentGeometry
+                // .HorizontalStart, below) while §8.10's wrapper is the inner box and carries no
+                // indent — so the clip takes `W − (wIn − indent)`, one whole indent unit more than
+                // the trigger's own `W − wIn`, on the same side §8.2 put the overhang. Without the
+                // subtraction the promise below is false by 7.460 pt per indent step at Carlito 11,
+                // which is wider than any digit: measured through LayoutEngine, `12345678` in an
+                // 8.43-character column at `horizontal="right" indent="1"` was rescued and then
+                // clipped by 10.812 pt — the whole of its 5.5752 pt leading digit and most of the
+                // next — with a W3022 in the report and the page reading `345678`. `indentPt` is
+                // already zero wherever §8.4 withholds the indent (`horizontal.TakesIndent`, above),
+                // so every other row is untouched by this — `general`, `center`, `centerContinuous`,
+                // `fill` and `justify` alike, which is HorizontalRule.Of's table exhausted — and the
+                // numeric cells the NUM fixtures draw, all of them `general`, compare as before.
+                //
+                // This does NOT move OPEN-39. That row is about the TRIGGER's `A`, which stays
+                // `wIn` alone on §8.1's reading; what changes here is the width the BOUND is
+                // measured against, which §8.2 and §8.10 already fix between them. The two are
+                // independent, and a cell below the trigger is still OPEN-39's — see that row for
+                // the silent case this subtraction cannot reach.
                 if (hashes
-                    && formattedWidth <= innerWidth
+                    && formattedWidth <= innerWidth - indentPt
                         + HintingBudgetPt(measured.Advances, measured.NarrowestAdvancePt)
                         + LayoutConstants.Eps)
                 {
@@ -2249,12 +2279,29 @@ internal sealed class CellContentLayout
     /// <c>narrowest − EPS</c>, so it is strictly narrower than every advance the display draws —
     /// which makes it impossible for §8.10 to remove the whole of any of them, on whichever side §8.2
     /// put the overhang (and on both, halved, for a <c>center</c>), <b>on every line</b> rather than
-    /// only on the compared one: each line's own overhang is at most <c>W − wIn</c>, so the one bound
-    /// covers all of them once it is taken over all of them. It does <b>not</b> promise that every
+    /// only on the compared one: each line's own overhang is at most what the clip takes from the
+    /// widest, so the one bound covers all of them once it is taken over all of them. It does <b>not</b> promise that every
     /// glyph is drawn whole: a wide leading digit can still lose the narrowest advance's worth of its
     /// left edge. It promises that no advance disappears, which is the clause FS-03 OPEN-57 asks for
     /// in those words ("the clip may not remove a whole advance"), and the alternative for a cell
     /// that fails it is the hash rather than the draw — also that row's.
+    /// </para>
+    /// <para>
+    /// <b>It promises that only because the CALLER compares against <c>wIn − indent</c>.</b> This
+    /// method returns a width and knows nothing about where §8.2 put the line; what makes the
+    /// paragraph above true is that the arm subtracts §8.4's indent before adding this budget, since
+    /// §8.10's wrapper is the inner box while §8.2 placed the line an indent inside it. Handed
+    /// <c>wIn</c> instead, the same number admits an overhang a whole indent unit past its own bound
+    /// — 7.460 pt at Carlito 11, wider than any digit — and the promise is simply false for the three
+    /// rows §8.4 grants an indent to. That is a property of the comparison and not of the budget, so
+    /// it is stated at the arm too; changing either without the other reopens it.
+    /// </para>
+    /// <para>
+    /// <b>And it is a promise about rescued cells only.</b> A cell whose <c>W</c> is inside
+    /// <c>wIn</c> is never offered to this arm, so no bound here is asked of it — and an indented one
+    /// is still placed past the clip, losing a whole advance with nothing in the report. FS-03
+    /// OPEN-39 owns that case, has the measurement, and is the row that can close it, because closing
+    /// it means moving the trigger's own <c>A</c>.
     /// </para>
     /// <para>
     /// <b>The narrowest advance and not the leading one</b>, though the leading one is what the clip
@@ -3323,11 +3370,13 @@ internal sealed class CellContentLayout
         /// asymmetry between the two numbers this walk returns. §8.1's second bound is what §8.10's
         /// clip may remove without losing a whole advance — and §8.10 clips <em>every</em> line the
         /// cell draws, not only the widest. §8.2 right-aligns each line at
-        /// <c>innerLeft + (wIn − lineWidth)</c>, so a line narrower than <c>W</c> but still wider than
-        /// <c>wIn</c> is clipped by its own smaller overhang, and it loses a whole advance whenever
-        /// that overhang reaches its own narrowest one. A bound taken from the widest line alone does
-        /// not cover it: with Carlito 11 an <c>M</c> is 9.404785 pt and a comma 2.744629 pt — six
-        /// places, because Carlito's em is 2048 units and the figures below do not reproduce from
+        /// <c>innerLeft + (wIn − indent − lineWidth)</c> — the indent is zero for a <c>general</c>
+        /// cell, which is what this paragraph is about, and the arm's own comment is where it is
+        /// not — so a line narrower than <c>W</c> but still wider than <c>wIn</c> is clipped by its
+        /// own smaller overhang, and it loses a whole advance whenever that overhang reaches its
+        /// own narrowest one. A bound taken from the widest line alone does not cover it: with
+        /// Carlito 11 an <c>M</c> is 9.404785 pt and a comma 2.744629 pt — six places, because
+        /// Carlito's em is 2048 units and the figures below do not reproduce from
         /// four — so thirteen <c>M</c>s against forty-two commas and a <c>0</c> placeholder
         /// (5.575195 pt) is a display whose second line is only 1.4126 pt narrower than <c>W</c>, and
         /// in a 120 pt column (<c>wIn</c> 117 pt) the two overhangs are 5.2622 pt and 3.8496 pt. The

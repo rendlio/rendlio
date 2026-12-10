@@ -655,7 +655,8 @@ public sealed class HashHintingBudgetFixtureTests
     public void The_whole_advance_bound_is_the_displays_narrowest_and_not_the_compared_lines()
     {
         // RE-1435 review round 1's Low, as behaviour. §8.10 clips EVERY line the cell draws, and §8.2
-        // right-aligns each at `innerLeft + (wIn − lineWidth)` — so a line narrower than `W` but
+        // right-aligns each at `innerLeft + (wIn − indent − lineWidth)`, the indent being zero for the
+        // `general` cell this fixture states — so a line narrower than `W` but
         // still wider than the box is clipped by its own, smaller overhang, and loses a whole advance
         // whenever that overhang reaches its own narrowest one. A bound read off the compared line
         // alone does not see it.
