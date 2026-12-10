@@ -1448,11 +1448,13 @@ public sealed class CellContentLayoutTests
     /// against <c>wIn</c> alone therefore promises what it cannot deliver as soon as a cell states an
     /// indent, and the promise is §8.1's own words: that the overhang it admits is "strictly narrower
     /// than every advance the display draws". Measured through <see cref="LayoutEngine"/> before this
-    /// subtraction, <c>12345678</c> in an 8.43-character column at <c>right</c> with one indent unit
-    /// was rescued by the budget and then clipped by 10.812 pt — the whole of its 5.5752 pt leading
-    /// digit and most of the next — with a W3022 in the report and the page reading <c>345678</c>.
-    /// That is the symptom class §8.1's second bound exists to remove, surviving in the one
-    /// configuration the sentence stating it did not enumerate.
+    /// subtraction, <c>12345678</c> in a column whose <c>@width</c> is <b>stated</b> as 8.43 — §2.2's
+    /// <c>wIn</c> 41.25 pt, and <b>not</b> the default column §2.3 derives at 64 px for <c>wIn</c>
+    /// 45 pt, where the same cell is inside its box and is OPEN-39's silent case instead — at
+    /// <c>right</c> with one indent unit was rescued by the budget and then clipped by 10.812 pt,
+    /// the whole of its 5.5752 pt leading digit and most of the next, with a W3022 in the report and
+    /// the page reading <c>345678</c>. That is the symptom class §8.1's second bound exists to
+    /// remove, surviving in the one configuration the sentence stating it did not enumerate.
     /// </para>
     /// <para>
     /// Both indentable edges are run, because §8.2 puts the overhang on a different side of each —
