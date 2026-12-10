@@ -367,6 +367,15 @@ internal static class LayoutConstants
     /// measure, which is OPEN-57's discovery task; moving it for any other reason is the guess about
     /// Excel's behaviour CONTRIBUTING.md's first hard rule forbids.
     /// </para>
+    /// <para>
+    /// <b>This rate is not the whole budget, and the other half is not a constant.</b> §8.1 takes the
+    /// lesser of <c>n ×</c> this and <b>one whole advance of the compared line</b> — see
+    /// <c>CellContentLayout.HintingBudgetPt</c> — because a rate multiplied by <c>n</c> admits an
+    /// overhang of more than one glyph on a ten-glyph display, and §8.10 cuts that off the
+    /// <em>leading</em> side of a right-aligned number, so the rescued cell draws a value the page
+    /// does not show. The second bound is a property of the measured line rather than of the grid, so
+    /// it has no constant here; it is provisional under OPEN-57 on exactly these terms.
+    /// </para>
     /// </remarks>
     internal const double HintingBudgetPtPerAdvance = 0.75;
 }

@@ -62,15 +62,25 @@ public sealed class HashHintingBudgetFixtureTests
 
     /// <summary>A code whose literal carries a hard LF, so its display divides into two lines.</summary>
     /// <remarks>
-    /// Rendered over the value <c>0</c>: line 1 is <c>1234567890</c> (ten advances) and line 2 is
-    /// <c>12345678900</c> — the literal's second stretch plus the <c>0</c> placeholder, eleven
-    /// advances and 61.32 pt, which is the one <c>W</c> the trigger compares. Twenty-two characters
-    /// over the whole display, which is what the pre-review count would have budgeted for.
+    /// <para>
+    /// Rendered over the value <c>0</c>: line 1 is <c>1234</c> (four advances) and line 2 is
+    /// <c>12340</c> — the literal's second stretch plus the <c>0</c> placeholder, five advances and
+    /// 27.876 pt, which is the one <c>W</c> the trigger compares. Nine advances over the whole
+    /// display, which is what the pre-review count would have budgeted for.
+    /// </para>
+    /// <para>
+    /// <b>Five advances and not eleven, since OPEN-57's second bound landed.</b> The budget is the
+    /// lesser of <c>n × 0.75</c> and one whole advance, and a display of digits has a 5.5752 pt
+    /// narrowest — so for any <c>n</c> from eight up the whole-advance bound is the binding one and
+    /// the count would no longer decide anything. At five advances the per-advance bound is 3.75 pt,
+    /// under that ceiling, so the LF claim is still observable in what the page draws: the line's own
+    /// budget hashes this cell and the display's 6.75 pt would not have.
+    /// </para>
     /// </remarks>
     private const int LinesFormatId = 166;
 
     /// <summary>Its code. The <c>\n</c> is a literal newline inside a quoted literal, which FS-02 passes through.</summary>
-    private const string LinesCode = "\"1234567890\n1234567890\"0";
+    private const string LinesCode = "\"1234\n1234\"0";
 
     /// <summary>A code whose literal is a non-BMP codepoint — two <c>char</c>s, one shaped advance.</summary>
     private const int NonBmpFormatId = 167;
@@ -79,17 +89,23 @@ public sealed class HashHintingBudgetFixtureTests
     private const string NonBmpCode = "\"\U0001D7E0\"0";
 
     /// <summary>
-    /// A 52.5 pt column (70 px at MDW 7) — <c>wIn</c> 49.5 pt, so <see cref="LinesFormatId"/>'s
-    /// widest line overhangs by 11.82 pt: past its own 8.25 pt budget, inside the 16.5 pt a count
-    /// over the display would have given.
+    /// A 26.25 pt column (35 px at MDW 7) — <c>wIn</c> 23.25 pt, so <see cref="LinesFormatId"/>'s
+    /// widest line overhangs by 4.626 pt: past its own 3.75 pt budget, inside the 5.5652 pt a count
+    /// over the display would have given (the whole-advance bound caps that one at a digit).
     /// </summary>
-    private const double TwoLineNarrowChars = 10.0;
+    private const double TwoLineNarrowChars = 5.0;
 
     /// <summary>
-    /// A 57.75 pt column (77 px) — <c>wIn</c> 54.75 pt, overhang 6.57 pt, inside the same 8.25 pt
+    /// A 27.75 pt column (37 px) — <c>wIn</c> 24.75 pt, overhang 3.126 pt, inside the same 3.75 pt
     /// budget. The control that says the fix narrowed the budget rather than disabling it.
     /// </summary>
-    private const double TwoLineWideChars = 11.0;
+    private const double TwoLineWideChars = 5.3;
+
+    /// <summary>
+    /// A column wide enough that nothing measured in it reaches §8.1's trigger — for the test whose
+    /// subject is the advance <em>count</em> and not any width.
+    /// </summary>
+    private const double CountProbeChars = 20.0;
 
     /// <summary>Its code — the same date and nine advances more, in the same column.</summary>
     private const string DateTimeCode = @"yyyy\-mm\-dd hh:mm:ss";
@@ -102,6 +118,28 @@ public sealed class HashHintingBudgetFixtureTests
 
     /// <summary>The advances a <c>yyyy-mm-dd</c> date is summed from: eight digits and two hyphens.</summary>
     private const int DateAdvances = 10;
+
+    /// <summary>
+    /// A digit's advance in this workbook's resolved face at 11 pt, in points — read off the page by
+    /// <see cref="The_narrowest_advance_the_budget_is_bounded_by_is_the_drawn_lines_own"/> rather
+    /// than assumed here.
+    /// </summary>
+    private const double DigitAdvancePt = 5.5752;
+
+    /// <summary>
+    /// The hyphen's, which is the narrowest advance of a <c>yyyy-mm-dd</c> date and therefore §8.1's
+    /// whole-advance bound for every cell of this fixture.
+    /// </summary>
+    private const double HyphenAdvancePt = 3.3677;
+
+    /// <summary>
+    /// An advance wide enough that §8.1's per-advance bound is the lesser of the two for every count
+    /// the arithmetic test uses — so that test reads the rate and not the second bound.
+    /// </summary>
+    private const double WideAdvancePt = 100.0;
+
+    /// <summary>A digit's advance, for the arithmetic test that reads the whole-advance bound.</summary>
+    private const double NarrowAdvancePt = DigitAdvancePt;
 
     /// <summary>
     /// Rows enough that the title-band sheet paginates — a default-height row is 15 pt against a
@@ -224,12 +262,18 @@ public sealed class HashHintingBudgetFixtureTests
             .Count(rect => Math.Abs(rect.Rect.W - InnerWidthPt) <= LayoutConstants.Eps)
             .ShouldBe(DateCells);
 
-        // The budget is ten advances wide — eight digits and two hyphens — and the overhang is a
-        // seventh of it. That gap is the whole reason this arm exists: a column Excel fitted to the
-        // string is over by about a pixel and a half, not by a glyph.
-        double budget = CellContentLayout.HintingBudgetPt(DateAdvances);
-        budget.ShouldBe(10 * LayoutConstants.HintingBudgetPtPerAdvance);
+        // The budget here is one hyphen — the narrowest of the ten advances, OPEN-57's second bound
+        // being the lesser of the two on a ten-glyph display — and the overhang is under a third of
+        // it. That gap is the whole reason this arm exists: a column Excel fitted to the string is
+        // over by about a pixel and a half, not by a glyph.
+        double budget = CellContentLayout.HintingBudgetPt(DateAdvances, HyphenAdvancePt);
+        budget.ShouldBe(HyphenAdvancePt - (2 * LayoutConstants.Eps));
+        budget.ShouldBeLessThan(10 * LayoutConstants.HintingBudgetPtPerAdvance);
         overhang.ShouldBeLessThan(budget);
+
+        // And the clip therefore leaves ink of every advance inside the box, which is what the second
+        // bound is for: the leading digit is narrowed, not removed.
+        overhang.ShouldBeLessThan(date.Glyphs[0].AdvPt);
 
         // And the count is the drawn op's own, so the budget is bounding this width and not a number
         // arrived at some other way (RE-1368 review round 1's Medium).
@@ -343,13 +387,16 @@ public sealed class HashHintingBudgetFixtureTests
         //
         // Title columns A:B and a merged B3:F3 whose anchor is a date. C, D and E are narrow enough
         // that the page drawing only B and F still leaves the cell inside the budget, so BOTH
-        // drawings rescue and it is the ledger under test here rather than the trigger.
-        double[] widths = [10.5, 24.0, 1.5, 1.5, 1.5, 24.75];
+        // drawings rescue and it is the ledger under test here rather than the trigger. The gap is
+        // 1.5 pt rather than the 4.5 pt this row carried before OPEN-57's second bound: that bound
+        // is one hyphen (3.3577 pt) for an ISO date, so the seam's `wIn` has to be within a hyphen
+        // of the date's width for the second drawing to be rescued at all.
+        double[] widths = [10.5, 27.0, 0.5, 0.5, 0.5, 24.75];
         (double union, double seam) = SeamWidths(widths);
 
         // The premise, read off the projector rather than transcribed: two pages, two widths.
         union.ShouldBe(ColumnWidthPt, LayoutConstants.Eps);
-        seam.ShouldBe(48.75, LayoutConstants.Eps);
+        seam.ShouldBe(51.75, LayoutConstants.Eps);
         seam.ShouldBeLessThan(union);
 
         (IReadOnlyList<IrTextOp> first, IReadOnlyList<IrTextOp> second, CompatibilityReport report) =
@@ -438,13 +485,15 @@ public sealed class HashHintingBudgetFixtureTests
         // (RE-1401) — would publish no record at all for a page that draws a clipped number. That is
         // the silence this budget exists to remove, and it is why `CellRecordLedger` answers
         // `FirstArm(…, CellRecordArm.HintingBudget)` here and `FirstDrawing` for those.
-        double[] widths = [10.5, 24.0, 3.0, 3.0, 3.0, 24.75];
+        double[] widths = [10.5, 27.0, 2.0, 2.0, 2.0, 24.75];
         (double union, double seam) = SeamWidths(widths);
 
         // The premise, read off the projector: two pages, two widths, and the wider one is the
         // drawing the walk reaches first. Whether `W` fits inside each is then read off the page.
+        // As in the row above, the seam is 51.75 pt rather than 48.75: OPEN-57's second bound is one
+        // hyphen wide, so a seam three points narrower would hash instead of being rescued.
         union.ShouldBe(57.75, LayoutConstants.Eps);
-        seam.ShouldBe(48.75, LayoutConstants.Eps);
+        seam.ShouldBe(51.75, LayoutConstants.Eps);
         seam.ShouldBeLessThan(union);
 
         (IReadOnlyList<IrTextOp> first, IReadOnlyList<IrTextOp> second, CompatibilityReport report) =
@@ -484,13 +533,47 @@ public sealed class HashHintingBudgetFixtureTests
     {
         // §8.1's arithmetic and nothing else — the count is the measurement's (see the two tests
         // below), so what is left here is that the rate is 1 px at 96 dpi and that a negative count
-        // is refused rather than quietly yielding a negative budget that would rescue nothing.
-        CellContentLayout.HintingBudgetPt(0).ShouldBe(0.0);
-        CellContentLayout.HintingBudgetPt(1).ShouldBe(0.75);
-        CellContentLayout.HintingBudgetPt(10).ShouldBe(7.5);
-        CellContentLayout.HintingBudgetPt(10).ShouldBe(10 * LayoutConstants.HintingBudgetPtPerAdvance);
+        // is refused rather than quietly yielding a negative budget that would rescue nothing. A
+        // wide narrowest advance throughout, so it is the per-advance bound being read here and not
+        // the whole-advance one (which the test below owns).
+        CellContentLayout.HintingBudgetPt(0, WideAdvancePt).ShouldBe(0.0);
+        CellContentLayout.HintingBudgetPt(1, WideAdvancePt).ShouldBe(0.75);
+        CellContentLayout.HintingBudgetPt(10, WideAdvancePt).ShouldBe(7.5);
+        CellContentLayout.HintingBudgetPt(10, WideAdvancePt)
+            .ShouldBe(10 * LayoutConstants.HintingBudgetPtPerAdvance);
 
-        Should.Throw<ArgumentOutOfRangeException>(static () => CellContentLayout.HintingBudgetPt(-1));
+        Should.Throw<ArgumentOutOfRangeException>(static () =>
+            CellContentLayout.HintingBudgetPt(-1, WideAdvancePt));
+        Should.Throw<ArgumentOutOfRangeException>(static () => CellContentLayout.HintingBudgetPt(1, -1.0));
+    }
+
+    [Fact]
+    public void The_budget_never_admits_an_overhang_as_wide_as_one_advance_of_the_line()
+    {
+        // OPEN-57's second bound, as arithmetic. The per-advance bound scales with `n` while the
+        // divergence it models is per advance, so on a ten-glyph display it admitted 7.5 pt — more
+        // than a whole 5.5752 pt digit — and §8.10 cut that off the LEADING side of a right-aligned
+        // number: `8:42:27 AM` was drawn and the page showed `:42:27 AM`. The budget is now the
+        // lesser of the two, so the clip can never remove the whole of any advance.
+        //
+        // Twice EPS below the advance, because the caller's comparison gives one EPS back
+        // (`W <= wIn + budget + EPS`): what has to survive is a strict shortfall against the advance,
+        // not an equality the clip could satisfy by removing all of it.
+        CellContentLayout.HintingBudgetPt(10, NarrowAdvancePt)
+            .ShouldBe(NarrowAdvancePt - (2 * LayoutConstants.Eps));
+        CellContentLayout.HintingBudgetPt(10, NarrowAdvancePt)
+            .ShouldBeLessThan(10 * LayoutConstants.HintingBudgetPtPerAdvance);
+
+        // The per-advance bound still binds where it is the lesser: a short display of wide glyphs
+        // is bounded by `n × 0.75` exactly as before, so this is a second ceiling and not a
+        // replacement.
+        CellContentLayout.HintingBudgetPt(3, NarrowAdvancePt).ShouldBe(2.25);
+
+        // Both ends of the degenerate case answer 0 rather than a negative budget that the caller's
+        // `+ EPS` would turn back into a rescue: a line with no advance carrying extent (0), and one
+        // whose narrowest is thinner than the tolerance itself.
+        CellContentLayout.HintingBudgetPt(10, 0.0).ShouldBe(0.0);
+        CellContentLayout.HintingBudgetPt(10, LayoutConstants.Eps).ShouldBe(0.0);
     }
 
     [Fact]
@@ -501,10 +584,11 @@ public sealed class HashHintingBudgetFixtureTests
         // of the display — so a numeric display carrying a hard LF got a budget for both its lines
         // while the width it was bounding was one line's.
         //
-        // This code renders eleven advances on its widest line (`12345678900`, 61.32 pt) and
-        // twenty-two characters over the display. In a 52.5 pt column — `wIn` 49.5 pt — the overhang
-        // is 11.82 pt: past the widest line's 8.25 pt budget, and inside the 16.5 pt a count over the
-        // display would have given. So this cell hashes, and hashed only after the fix.
+        // This code renders five advances on its widest line (`12340`, 27.876 pt) and nine over the
+        // display. In a 26.25 pt column — `wIn` 23.25 pt — the overhang is 4.626 pt: past the widest
+        // line's 3.75 pt budget, and inside the 5.5652 pt a count over the display would have given
+        // (nine advances would be 6.75 pt, which OPEN-57's whole-advance bound then caps at one
+        // digit). So this cell hashes, and hashed only after the fix.
         (IReadOnlyList<IrTextOp> hashed, CompatibilityReport report) = SyntheticOps(
             new ModelValue.Number(0.0),
             LinesFormatId,
@@ -515,15 +599,15 @@ public sealed class HashHintingBudgetFixtureTests
         Codes(report).ShouldNotContain(LayoutWarnings.NumericDrawnInsideHintingBudget);
 
         // The control, and it is the half that says the fix did not simply disable the budget for an
-        // LF display: the same display in a 57.75 pt column — `wIn` 54.75 pt, overhang 6.57 pt — is
-        // inside that same 8.25 pt budget and is drawn. Both lines of it.
+        // LF display: the same display in a 27.75 pt column — `wIn` 24.75 pt, overhang 3.126 pt — is
+        // inside that same 3.75 pt budget and is drawn. Both lines of it.
         (IReadOnlyList<IrTextOp> drawn, CompatibilityReport rescued) = SyntheticOps(
             new ModelValue.Number(0.0),
             LinesFormatId,
             TwoLineWideChars);
 
         drawn.Count.ShouldBe(2);
-        drawn.Select(static op => op.Unicode).ShouldBe(["1234567890", "12345678900"]);
+        drawn.Select(static op => op.Unicode).ShouldBe(["1234", "12340"]);
         Codes(rescued).Count(static code =>
                 string.Equals(code, LayoutWarnings.NumericDrawnInsideHintingBudget, StringComparison.Ordinal))
             .ShouldBe(1);
@@ -544,7 +628,7 @@ public sealed class HashHintingBudgetFixtureTests
         (IReadOnlyList<IrTextOp> drawn, _) = SyntheticOps(
             new ModelValue.Number(0.0),
             NonBmpFormatId,
-            TwoLineWideChars);
+            CountProbeChars);
 
         IrTextOp op = drawn.ShouldHaveSingleItem();
         op.Unicode.ShouldBe("\U0001D7E00");
@@ -552,8 +636,165 @@ public sealed class HashHintingBudgetFixtureTests
         op.Glyphs.Count.ShouldBe(
             2,
             "one advance for the surrogate pair — present or .notdef — and one for the '0'. The "
-            + "budget counts these, so it is 1.5 pt here; a count over the three chars would have "
-            + "been 2.25 pt, bounding a width that was never measured.");
+            + "budget counts these, so its per-advance bound is 1.5 pt here; a count over the three "
+            + "chars would have been 2.25 pt, bounding a width that was never measured.");
+    }
+
+    [Fact]
+    public void The_narrowest_advance_the_budget_is_bounded_by_is_the_drawn_lines_own()
+    {
+        // OPEN-57's second bound reads a width off the same measurement `W` came from, so what has to
+        // be true is that the advance it takes is one of the drawn line's. Read off the page: a
+        // `yyyy-mm-dd` date is eight digits and two hyphens, and the hyphen is the narrowest of the
+        // ten — which is why this fixture's 1.0869 pt overhang is still rescued while the seven NUM
+        // fixtures' six-point ones are not.
+        LayoutEngineRunResult run = LayoutEngineRun.Layout(Fixture);
+        IrTextOp date = TextOps(run)
+            .First(op => string.Equals(op.Unicode, GapDays[0], StringComparison.Ordinal));
+
+        IReadOnlyList<double> advances = [.. date.Glyphs.Select(static glyph => glyph.AdvPt)];
+        advances.Count.ShouldBe(DateAdvances);
+        advances.Count(static advance => Math.Abs(advance - DigitAdvancePt) <= 0.0005).ShouldBe(8);
+        advances.Count(static advance => Math.Abs(advance - HyphenAdvancePt) <= 0.0005).ShouldBe(2);
+        advances.Min().ShouldBe(HyphenAdvancePt, tolerance: 0.0005);
+
+        // And the budget the cell was rescued under is that hyphen rather than ten advances' worth:
+        // the second bound is the binding one here, and the cell is inside it anyway.
+        double budget = CellContentLayout.HintingBudgetPt(DateAdvances, advances.Min());
+        budget.ShouldBe(HyphenAdvancePt - (2 * LayoutConstants.Eps), tolerance: 0.0005);
+        (Advance(date) - InnerWidthPt).ShouldBeLessThan(budget);
+    }
+
+    [Fact]
+    public void A_rescued_number_is_drawn_wider_than_its_box_and_still_takes_no_neighbour()
+    {
+        // §8.8's first precondition, with the witness `spec/fixtures/LAY/spill`'s `Directions!A7`
+        // carried between RE-1368 and RE-1435. That row is a fifteen-digit number with two empty
+        // neighbours, and while §8.1's budget rescued it the fixture could say something a hashed
+        // cell cannot: a number GENUINELY WIDER than its box, beside cells that would admit it,
+        // taking neither. OPEN-57's whole-advance bound hashes that cell — 4.978 pt is most of its
+        // leading digit — and a hash display fits its box by construction, so the fixture is back to
+        // the weaker witness and this is where the stronger one lives now.
+        //
+        // The same geometry, synthetically: the date in B, with A1 and C1 empty and of the same
+        // width, so every §8.8 clause but the first is satisfied and the budget's own arm is what
+        // draws the number over its edge. Row 2 holds text in A and C for one reason — to put those
+        // two columns inside §4.2's trimmed used range, so that the empty neighbours beside the date
+        // are cells a walk could reach rather than columns the page never draws.
+        Sheet sheet = Of(
+            [
+                PlainRow(1, new Cell(Ref("B1"), new ModelValue.Number(FirstDateSerial), XfIndex: 0, Formula: null)),
+                PlainRow(2, TestSheets.Text("A2", "x"), TestSheets.Text("C2", "x")),
+            ],
+            columns: [new ColumnSpan(1, 3, AutoFitChars, Hidden: false, CustomWidth: true, StyleXf: null, OutlineLevel: 0)]);
+
+        (LayoutResult result, CompatibilityReport report) = Run(sheet, DateFormatId, definedNames: []);
+        IReadOnlyList<IrOp> ops = [.. result.Ir.Pages.ShouldHaveSingleItem().Ops];
+
+        // Drawn rather than hashed, and genuinely over its box: this is the claim a `#` display
+        // could not make.
+        IrTextOp date = ops.OfType<IrTextOp>()
+            .Where(op => string.Equals(op.Unicode, GapDays[0], StringComparison.Ordinal))
+            .ToList()
+            .ShouldHaveSingleItem();
+        Advance(date).ShouldBeGreaterThan(InnerWidthPt + LayoutConstants.Eps);
+
+        // And §8.8 admitted nothing: the wrapper §8.10 cut it with is one column's inner box — B's
+        // own — so the overhang is clipped at B's inner edge rather than allowed into A, which is
+        // what "numbers never spill" comes to on the page. One wrapper, and it is not two columns
+        // wide.
+        IrRect box = ops.OfType<IrClipRectOp>()
+            .Select(static clip => clip.Rect)
+            .Where(rect => Math.Abs(rect.H - MergeRowHeightPt) <= LayoutConstants.Eps)
+            .ToList()
+            .ShouldHaveSingleItem();
+        box.W.ShouldBe(InnerWidthPt, tolerance: LayoutConstants.Eps);
+        box.W.ShouldBeLessThan(ColumnWidthPt + InnerWidthPt);
+        date.XPt.ShouldBeLessThan(box.X - LayoutConstants.Eps, "the overhang is on the leading side");
+
+        // The neighbours are there and they are empty: two `x` cells on row 2 put A and C in the used
+        // range, and neither column carries ink on row 1.
+        ops.OfType<IrTextOp>().Count(static op => string.Equals(op.Unicode, "x", StringComparison.Ordinal))
+            .ShouldBe(2);
+        ops.OfType<IrTextOp>()
+            .Where(op => Math.Abs(op.YBaselinePt - date.YBaselinePt) <= LayoutConstants.Eps)
+            .ToList()
+            .ShouldHaveSingleItem()
+            .Unicode.ShouldBe(GapDays[0]);
+
+        // One rescue, and nothing about a spill: §8.8 raises no code and records no occurrence for a
+        // cell its first precondition excluded. (The FS-06 substitution code every run of this
+        // synthetic sheet carries is not this section's — `Codes` is filtered to the W3xxx table.)
+        Codes(report)
+            .Where(static code => code.StartsWith("W3", StringComparison.Ordinal))
+            .ShouldBe([LayoutWarnings.NumericDrawnInsideHintingBudget]);
+        report.Features
+            .Any(static feature => string.Equals(feature.Id, Features.F_LAY_Spill, StringComparison.Ordinal))
+            .ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData("tr-TR")]
+    [InlineData("de-DE")]
+    [InlineData("el-GR")]
+    public void Both_widths_are_spelled_with_a_point_under_a_real_foreign_culture(string culture)
+    {
+        // W3022 is the only warning this module raises whose message holes are **numbers** rather
+        // than a reference or a name, and `CellContentLayout.Points` is the single expression
+        // standing between them and the ambient culture — its own remarks cite "this module's
+        // culture-invariance suites" as what forbids a comma there, so this is the assertion that
+        // sentence rests on. It lives here rather than in `MergeSpillCultureInvarianceTests`, which
+        // held it from RE-1368 until RE-1435: OPEN-57's whole-advance bound hashes `LAY/spill`'s
+        // `Directions!A7`, so this fixture's eighteen rescues are now the only W3022 any committed
+        // workbook raises. A de-DE run reproduces the code, the severity and the location exactly
+        // while reporting "51,3369 pt in a 50,25 pt inner box" — measured, by flipping `Points` to
+        // the ambient culture: this theory reddens on all three locales and nothing else in the file
+        // moves.
+        //
+        // Not a `*CultureInvarianceTests` file of its own, deliberately: `AlignmentCultureInvariance`
+        // -Tests' remarks enumerate this project's culture suites by name and scope, and a new file
+        // would falsify that prose rather than being covered by it.
+        LayoutEngineRunResult foreign = InCulture(culture, () => LayoutEngineRun.Layout(Fixture));
+
+        IReadOnlyList<ReportWarning> rescues =
+            foreign.WarningsOf(LayoutWarnings.NumericDrawnInsideHintingBudget);
+        rescues.Count.ShouldBe(DateCells, culture);
+        rescues[0].Message.ShouldBe(
+            "Numeric cell A2 measures 51.3369 pt in a 50.25 pt inner box; drawn clipped inside the "
+            + "hinting budget rather than hashed (OPEN-57)",
+            customMessage: culture);
+        rescues.ShouldAllBe(warning => !warning.Message.Contains(',', StringComparison.Ordinal));
+
+        // And the drawn dates carry their own separators, so the run really did reach FS-02 under the
+        // foreign culture rather than short-circuiting before it formatted anything.
+        TextOps(foreign).Select(static op => op.Unicode).ShouldContain(GapDays[0], customMessage: culture);
+    }
+
+    /// <summary>Runs <paramref name="body"/> under a real named culture, then restores the previous one.</summary>
+    /// <typeparam name="T">What the body produces.</typeparam>
+    /// <param name="culture">The culture name.</param>
+    /// <param name="body">The work to do under it.</param>
+    /// <returns>What the body produced.</returns>
+    /// <remarks>
+    /// Real cultures rather than a hand-built <see cref="NumberFormatInfo"/>, and the assertion that
+    /// setting one did something, for the reasons <c>PageSetupCultureInvarianceTests</c> gives: the
+    /// ICU build on the Linux runner is not this box's (row 3 of the platform checklist), and a tree
+    /// that opted back in to <c>InvariantGlobalization</c> could otherwise pass this vacuously.
+    /// </remarks>
+    private static T InCulture<T>(string culture, Func<T> body)
+    {
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            var hostile = new CultureInfo(culture);
+            CultureInfo.CurrentCulture = hostile;
+            hostile.NumberFormat.NumberDecimalSeparator.ShouldBe(",", culture);
+            return body();
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
     }
 
     /// <summary>A shaped run's width: the sum of its glyph advances, which is rule 2's <c>W</c>.</summary>

@@ -15,8 +15,9 @@ namespace Rendlio.Layout.Tests;
 /// golden says <c>1234.5</c> while every comparison in the invariant culture stayed green. §8.8 and
 /// §8.9 add two workbooks to that path and neither was under it: <c>LAY/spill</c>'s
 /// <c>Directions</c> row 7 is a fifteen-digit <b>number</b> that §8.8's first precondition excludes,
-/// and whose formatted width then decides which arm of §8.1 it takes — since RE-1368 the hinting
-/// budget's rather than FS-02 §17 rule 4's, which is a threshold a moved separator could cross — and
+/// and whose formatted width then decides which arm of §8.1 it takes — RE-1368 made that the hinting
+/// budget's and RE-1435's whole-advance bound made it FS-02 §17 rule 4's again, and the boundary
+/// between them is a threshold a moved separator could cross either way — and
 /// <c>LAY/merged-layout</c> stores a number in a non-anchor member §8.9 must ignore. A group
 /// separator that moved would move the first decision and nothing would say so.
 /// </para>
@@ -35,6 +36,14 @@ namespace Rendlio.Layout.Tests;
 /// </remarks>
 public sealed class MergeSpillCultureInvarianceTests
 {
+    /// <summary>
+    /// The <c>#</c> repeats FS-02 §17 rule 4 fills <c>Directions!A7</c>'s box with:
+    /// <c>Floor(53.25 / 5.4785)</c> at this face and size. A culture that moved a separator would
+    /// move the display's width and so which arm §8.1 takes, which is why the count is asserted and
+    /// not only the character.
+    /// </summary>
+    private const int SpillHashRepeats = 9;
+
     [Theory]
     [InlineData("tr-TR")]
     [InlineData("de-DE")]
@@ -83,23 +92,28 @@ public sealed class MergeSpillCultureInvarianceTests
         // numbers/dates — §8.1 hash rule". A group separator that a culture moved would change that
         // width, and with it which arm of §8.1 the cell takes.
         //
-        // Since RE-1368 that arm is §8.1's hinting budget rather than FS-02 §17 rule 4: the display
-        // is 4.978 pt over a 53.25 pt box across eleven advances, inside a budget of 8.25 pt, so the
-        // digits are drawn and W3022 is raised. Which makes the culture question sharper rather than
-        // softer — the budget is a *threshold*, and a separator that widened the display would push
-        // it past one, so this asserts the characters and the warning together.
+        // RE-1368 made that arm §8.1's hinting budget rather than FS-02 §17 rule 4, and RE-1435 gave
+        // it back: the display is 4.978 pt over a 53.25 pt box across eleven advances, inside the old
+        // 8.25 pt per-advance budget but past OPEN-57's second bound, which is one whole advance of
+        // the line — 2.7769 pt here, the `.` — because a clip that wide removed the leading digit and
+        // the page read `.23457E+14`. So the cell hashes again, and rule 4's own sentence keeps the
+        // report silent about it. Which makes the culture question sharper rather than softer: the
+        // bound is a *threshold* in both directions, and a separator that narrowed or widened the
+        // display would move which side of it this cell lands on, so this asserts the drawn
+        // characters and the silence together.
         MergeSpillRun foreign = InCulture(culture, () => MergeSpillRun.Of(MergeSpillFixtures.Spill));
 
+        foreign.Texts.ShouldAllBe(static text => !text.Text.Contains("E+", StringComparison.Ordinal));
+
         PageText drawn = foreign.Texts
-            .Where(static text => text.Text.Contains("E+", StringComparison.Ordinal))
+            .Where(static text => text.Text.Contains('#', StringComparison.Ordinal))
             .ToList()
             .ShouldHaveSingleItem();
         drawn.Page.ShouldBe(0);
-        drawn.Text.ShouldBe("1.23457E+14");
-        foreign.Texts.ShouldAllBe(static text => !text.Text.Contains('#'));
+        drawn.Text.ShouldAllBe(static character => character == '#');
+        drawn.Text.Length.ShouldBe(SpillHashRepeats);
 
-        foreign.Run.LayoutWarnings.ShouldHaveSingleItem()
-            .Code.ShouldBe(LayoutWarnings.NumericDrawnInsideHintingBudget);
+        foreign.Run.LayoutWarnings.ShouldBeEmpty();
 
         // And no cell of either workbook drew a decimal comma where the invariant run drew a point:
         // the merged-layout workbook's ignored non-anchor number is the one digit sequence in it.
@@ -134,36 +148,41 @@ public sealed class MergeSpillCultureInvarianceTests
     [InlineData("tr-TR")]
     [InlineData("de-DE")]
     [InlineData("el-GR")]
-    public void Section_8_1s_rescue_spells_both_its_widths_with_a_point_under_a_real_foreign_culture(string culture)
+    public void Section_8_1s_silent_hash_leaves_this_workbook_reporting_nothing_in_every_culture(string culture)
     {
-        // `Directions!A7` is the one cell in either workbook that §8.1's hinting budget rescues, and
-        // W3022 is the only warning this module raises whose message holes are **numbers** rather
-        // than a reference or a name. `CellContentLayout.Points` is the single expression standing
-        // between them and the ambient culture, and its own remarks cite "this module's
-        // culture-invariance suites" as what forbids a comma there — so this is the assertion that
-        // sentence rests on, and until RE-1368 nothing read the message at all. Every other
-        // assertion on this record, here and in `SpillFixtureTests`, stops at the code, the severity
-        // and the location, and a de-DE run reproduces all three exactly while reporting
-        // "58,228 pt in a 53,25 pt inner box" — measured, by flipping `Points` to the ambient
-        // culture: this theory reddens on all three locales and nothing else in the file moves.
+        // What this row used to pin, and where that pin went. Until RE-1435 `Directions!A7` was the
+        // one cell in either workbook that §8.1's hinting budget rescued, and W3022 — the only
+        // warning this module raises whose message holes are **numbers** rather than a reference or a
+        // name — was read here in full, because `CellContentLayout.Points` is the single expression
+        // standing between those numbers and the ambient culture and its own remarks cite "this
+        // module's culture-invariance suites" as what forbids a comma there. OPEN-57's second bound
+        // hashes that cell, so the message is no longer raised by either of these workbooks and the
+        // pin moved to the fixture that still rescues:
+        // `HashHintingBudgetFixtureTests.Both_widths_are_spelled_with_a_point_under_a_real_foreign_culture`,
+        // which is the assertion that sentence now rests on.
         //
-        // The whole report rather than the message alone, for the reason the test above gives: the
-        // feature id beside it and the entry order are equally culture-comparable.
+        // What is left here is the other half, and it is not nothing: rule 4's silence is itself a
+        // culture-sensitive claim, because the arm that produces it is chosen by a measured width. So
+        // the whole report is compared — the reason the test above gives, the feature ids and the
+        // entry order being equally culture-comparable — and the absence of W3022 is asserted rather
+        // than assumed.
         LayoutEngineRunResult invariant = LayoutEngineRun.Layout(MergeSpillFixtures.Spill);
         LayoutEngineRunResult foreign = InCulture(culture, () => LayoutEngineRun.Layout(MergeSpillFixtures.Spill));
 
         ReportShape.Of(foreign.Report).ShouldBe(ReportShape.Of(invariant.Report), culture);
 
-        // Not vacuous: the run really did take the budget arm rather than FS-02 §17 rule 4, and both
-        // widths are spelled with a point in all three locales — every one of which writes the
-        // decimal separator `InCulture` above has just proved is a comma.
-        ReportWarning rescue = foreign.Warning(LayoutWarnings.NumericDrawnInsideHintingBudget);
-        rescue.Message.ShouldBe(
-            "Numeric cell A7 measures 58.228 pt in a 53.25 pt inner box; drawn clipped inside the "
-            + "hinting budget rather than hashed (OPEN-57)",
-            customMessage: culture);
-        rescue.Location!.Sheet.ShouldBe(MergeSpillFixtures.SheetNames(MergeSpillFixtures.Spill)[0]);
-        foreign.Feature(Features.F_NUM_HashFill, FeatureStatus.Approximated).Count.ShouldBe(1);
+        // Not vacuous: the run really did take FS-02 §17 rule 4's arm rather than the budget's, which
+        // this module reports by reporting nothing — no W3022, and no occurrence on the id the
+        // rescue would have carried.
+        foreign.Report.Warnings
+            .Select(static warning => warning.Code)
+            .ShouldNotContain(LayoutWarnings.NumericDrawnInsideHintingBudget, customMessage: culture);
+        foreign.Report.Features
+            .Any(static feature => string.Equals(feature.Id, Features.F_NUM_HashFill, StringComparison.Ordinal))
+            .ShouldBeFalse(culture);
+
+        // And the report this workbook does carry is §8.8's, so the comparison above has a subject.
+        foreign.Feature(Features.F_LAY_Spill, FeatureStatus.Rendered).Count.ShouldBe(9);
     }
 
     /// <summary>Runs <paramref name="body"/> under a real named culture, then restores the previous one.</summary>

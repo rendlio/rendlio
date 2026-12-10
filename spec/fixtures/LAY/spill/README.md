@@ -27,7 +27,7 @@ nine columns of extent is exactly two strips. That is what makes the strip-edge 
 | `Directions` | 1 | `left-aligned → right`; B and C admit, D holds a value | A's inner left → D's left edge |
 | `Directions` | 3 | `right-aligned → left`; D and C admit, B holds a value | C's left edge → E's inner right |
 | `Directions` | 5 | `center → both`; D and F admit, C and G hold values | D's left edge → F's right edge |
-| `Directions` | 7 | a number: §8.8's first precondition excludes it, so it is clipped at its own edge however wide it is drawn (§8.1's hinting budget draws it rather than hashing it — see below) | A's own inner box |
+| `Directions` | 7 | a number: §8.8's first precondition excludes it, so it takes no neighbour however it is drawn (§8.1's hinting budget hashes it — see below) | A's own inner box, and the hash fits it |
 | `Admission` | 1 | "style-only cells admit spill": B has a style and no value, C has one | one column |
 | `Admission` | 3 | "is not part of a merged range": D3:E3 stops it although it holds nothing | two columns |
 | `Admission` | 5 | step 5's mutual stop: A and D both spill right and meet exactly | two columns each |
@@ -112,18 +112,30 @@ repair prompt rather than an open.
 3. §8.8 raises no `W3xxx` at all — it has no warning row in FS-03's table and none may be
    invented (FS-00 §15 rule 2), and `Admission`'s range does not cross a page break. That holds
    **with** the entry above: FS-00 §15 rule 2 owes a feature occurrence and not a code. The workbook
-   raises exactly one W3xxx and it is **§8.1's**, at `Directions!A7` — see the note below.
+   raises **no W3xxx of any section's** — it carried exactly one, §8.1's, between 2026-12-03 and
+   2026-12-04; see the note below.
 
-**`Directions!A7` stopped hashing on 2026-12-03 (RE-1368), and this fixture came out stronger.** Its
-General display is 58.228 pt in a 53.25 pt inner box — over by 4.978 pt across eleven advances,
-inside FS-03 §8.1's provisional hinting budget of `11 × 0.75 = 8.25 pt` — so §8.1 declines FS-02 §17
-rule 4, the digits are drawn, §8.10 clips them at A's own inner edge, and one `F-NUM-hash-fill`
-`approximated` occurrence and one **W3022** record the deviation (FS-03 **OPEN-57** owns the rule and
-the rig measurement that would replace it). What this row exists to pin is §8.8's first
-precondition, and a hashed display could never have tested it: hashes fit their box by construction,
-so nothing was ever asking to spill. A number genuinely wider than its box, with two empty
-neighbours beside it, taking neither — that is the claim, and only now is the row making it. The
-golden moved for this one cell and for nothing else.
+**`Directions!A7` hashes, stopped hashing on 2026-12-03 (RE-1368), and hashes again since 2026-12-04
+(RE-1435).** Its General display is 58.228 pt in a 53.25 pt inner box — over by 4.978 pt across
+eleven advances. RE-1368's hinting budget was `11 × 0.75 = 8.25 pt`, which admitted that overhang, so
+§8.1 declined FS-02 §17 rule 4, the digits were drawn, §8.10 clipped them at A's own inner edge, and
+one `F-NUM-hash-fill` `approximated` occurrence and one **W3022** recorded the deviation. RE-1435
+bounded the budget by **one whole advance of the compared line** — FS-03 **OPEN-57**'s own "second
+bound", 2.7769 pt here (the `.`) — because 4.978 pt of leading clip removed very nearly the whole of
+the leading `1` and the page read `.23457E+14`: a *wrong number*, where the hash it replaced at least
+announced itself. So rule 4 applies again, the box holds nine `#`, §8.10 needs no wrapper (a hash
+display fits by construction), and rule 4's own sentence keeps the report silent. OPEN-57 still owns
+the rig measurement that would replace both bounds.
+
+What this row exists to pin is §8.8's first precondition, which is a statement about the FS-02
+**class** and not about the width: a numeric cell takes no neighbour however it is drawn. Between the
+two dates above the row could make a *stronger* claim as well — a number genuinely wider than its
+box, with two empty neighbours beside it, taking neither — and a hashed display cannot, because
+hashes fit their box and so are never asking to spill. That stronger witness now lives in
+`tests/Rendlio.Layout.Tests/HashHintingBudgetFixtureTests.cs`
+(`A_rescued_number_is_drawn_wider_than_its_box_and_still_takes_no_neighbour`), over a synthetic sheet
+whose cell the bound still rescues. The golden moved for this one cell and for nothing else, both
+times.
 
 `tests/Rendlio.Layout.Tests/CellSpillTests.cs` carries the clauses no workbook here declares: the
 shrink, rotation and stacked preconditions, `justify`/`distributed` (which state no `wrapText` and
