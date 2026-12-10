@@ -24,12 +24,17 @@ namespace Rendlio.Recalc.Native.Tests;
 /// each workbook's Excel-saved helper block. This file is the third reading and the only one that
 /// can say a <em>real</em> engine agrees.</para>
 /// <para><b>What it deliberately does NOT assert, and why.</b> It never claims that
-/// <c>rendlio sheets convert</c> or <c>diagnose</c> produce these results, because on this build
-/// they do not: <c>WorkbookConversion</c> and <c>WorkbookInspection</c> both call
+/// <c>rendlio sheets convert</c> or <c>diagnose</c> produce these results, because nothing here
+/// runs either verb. When the RE-1153 acceptance measured them on 2026-12-09 they composed no
+/// engine at all: <c>WorkbookConversion</c> and <c>WorkbookInspection</c> both called
 /// <see cref="RecalcCfExpressionEvaluator.Create(WorkbookModel, DateOnly, ResourceGovernor, Func{IRecalcEngine?}?)"/>
-/// without an <c>engineFactory</c>, so FS-11 §2.7 (g) case 1 refuses every rule on both shipped
-/// pipelines whatever is on disk. Measured on 2026-12-09 over the RE-1153 acceptance templates and
-/// filed as its own item; the evidence is <c>docs/internal/test-results/RE-1153/acceptance.md</c>.
+/// without an <c>engineFactory</c>, and it answered FS-11 §2.7 (g) case 1 without probing,
+/// whatever was on disk. <b>RE-1460 has since made that a statement about those runs rather than
+/// about the build</b>: the null branch now composes FS-11 §4's native adapter and probes
+/// §5.3's <c>runtimes/&lt;rid&gt;/native/</c>, so a wired host is no longer hypothetical. A lane
+/// that converts a workbook with the library actually loaded is filed as RE-1490; the evidence for
+/// what the shipped verbs did before RE-1460 is
+/// <c>docs/internal/test-results/RE-1153/acceptance.md</c>.
 /// The composition below — an evaluator built over a real engine and handed to
 /// <see cref="CfEvaluator.Create"/> — is what a wired host would compose, so these tests measure the
 /// join of the programme's phases and not the CLI.</para>
