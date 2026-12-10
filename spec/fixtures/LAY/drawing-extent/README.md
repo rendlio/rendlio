@@ -11,7 +11,10 @@ construct that is or is not rendered — and the second lists it because `drawin
 carries two `xdr:sp` beside its two `xdr:pic`, so the construct RE-784 named is in these committed
 bytes. Since RE-1162 phase 4a the layer draws an `xdr:sp`, and it writes an `F-LAY-shape`
 occurrence for each of these two at `rendered` — which FS-09 §3 drops from a convert-mode report
-and FS-09 §5's diagnose never reaches, so nothing here asserts one. What would move this
+and a diagnose keeps since RE-1434 gave it the layer's grade (FS-09 §5). The two are asserted where
+every drawing fixture's frames are, beside the layer's own report
+(`Rendlio.Layout.Tests.DrawingLayerClassifyTests`, `Rendlio.Engine.Tests.WorkbookInspectionTests`),
+and by none of this directory's own assertions. What would move this
 directory's golden is a fill or a line on either rectangle, not the arrival of a painter; the
 paragraph under **Expectation** below states why the bytes as they stand emit no op.
 

@@ -68,8 +68,9 @@ an implementation reading, and the row says so.
 
 ## Assertions
 
-`tests/Rendlio.Engine.Tests/DrawingFlaggingFixtureTests`, through the FS-09 §5 diagnose pipeline and
-— since RE-1162 phase 4a drew layer 7 — through a conversion for the row the layer now owns:
+`tests/Rendlio.Engine.Tests/DrawingFlaggingFixtureTests`, through the FS-09 §5 diagnose pipeline —
+which since RE-1434 grades the button's shape as layer 7 does, so both of OPEN-53's rows are read
+off one report:
 
 - `F-LAY-form-control` `unsupported`, count 1, located `(Controls, —, "xl/ctrlProps/ctrlProp1.xml")`
   — the sheet *and* the part. The `objectId` is the part name because §2.4 forbids opening it, so
@@ -80,8 +81,9 @@ an implementation reading, and the row says so.
   purpose. The button's own `xdr:sp` states an `a:prstGeom` and no fill, no `a:ln` and no
   `xdr:style`, so FS-19 §4's last row and §5's fourth draw it with neither — which is exactly what
   is drawn, and why the grade is `rendered` rather than the `unsupported` this row carried before
-  layer 7 existed. It is therefore dropped from a convert-mode report (FS-09 §3) and absent from a
-  diagnose (which stops before layer 7); the exit code below is the form control's alone;
+  layer 7 existed. It is therefore dropped from a convert-mode report (FS-09 §3) and kept by a
+  diagnose, which is where it is asserted (FS-09 §5); the exit code below is the form control's
+  alone;
 - exit **2**;
 - no W1009 anywhere: the `ctrlProp` relationship type is registered, so the part is recorded
   silently and never warned about.

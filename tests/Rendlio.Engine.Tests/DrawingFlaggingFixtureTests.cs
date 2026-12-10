@@ -15,8 +15,10 @@ namespace Rendlio.Engine.Tests;
 /// these run the same bytes a user would hand the CLI, through
 /// <see cref="ConversionEngine.Convert"/>, and read the report that comes out.</para>
 /// <para><b>Diagnose rather than convert</b>, because FS-09 §3's convert-mode filter drops
-/// <c>rendered</c> entries and this file asserts over statuses that survive either way — so the
-/// mode that lists everything is the one that can also prove nothing extra appeared.</para>
+/// <c>rendered</c> entries — and the frames layer 7 draws faithfully are <c>rendered</c>, which a
+/// diagnose grades too since RE-1434 — so the mode that lists everything is the one that can also
+/// prove nothing extra appeared. A conversion is run beside it where the claim is about what the
+/// drawing pipeline itself reports.</para>
 /// <para><b>The exit code is asserted per fixture, and it is the point.</b> FS-09 §4's ladder puts
 /// an <c>unsupported</c> occurrence at exit 2; before this change every one of these packages
 /// converted at exit 0 while losing every shape on the page, which is the silence RUBRIC §8 calls
@@ -44,10 +46,8 @@ public sealed class DrawingFlaggingFixtureTests
     /// <para>
     /// The counts are per <em>frame</em> and not per part, which is what separates this pass from
     /// <c>MediaParts</c>: <c>IMG/anchored-picture-png-jpeg</c> anchors two pictures, so
-    /// <c>F-IMG-picture</c> is 2 and not 1. The example that used to be here was
-    /// <c>LAY/shapes-flagged</c>'s two <c>xdr:sp</c>, and it moved rather than lapsing — layer 7
-    /// writes those occurrences now (FS-19 §11), so the per-frame claim about them is in
-    /// <see cref="DrawnOccurrences"/> and in <c>Rendlio.Layout.Tests.ShapeRenderFixtureTests</c>.
+    /// <c>F-IMG-picture</c> is 2 and not 1, and <c>LAY/shapes-flagged</c>'s two rectangles and its
+    /// text box's outline are three <c>F-LAY-shape</c> occurrences and not one.
     /// </para>
     /// <para>
     /// <b>Three of these ids moved from <c>unsupported</c> to <c>rendered</c> at RE-1162 phase
@@ -57,7 +57,9 @@ public sealed class DrawingFlaggingFixtureTests
     /// them states an <c>a:prstGeom</c> and <b>no fill, no <c>a:ln</c> and no <c>xdr:style</c></b>,
     /// so FS-19 §4's last row and §5's fourth give them no fill and no line — which is what is
     /// drawn, exactly, and therefore not a deviation. The page is unchanged and the report now says
-    /// why.
+    /// why. <b>They are rows here again since RE-1434</b>, because a diagnose grades every frame
+    /// layer 7 draws without a page (FS-09 §5) — and a diagnose is the one mode whose report keeps a
+    /// <c>rendered</c> row (FS-09 §3), so this is the only place their counts can be read off a run.
     /// </para>
     /// <para>
     /// <b>The exit code is unchanged and still the point.</b> <c>LAY/shapes-flagged</c> keeps its
@@ -72,13 +74,23 @@ public sealed class DrawingFlaggingFixtureTests
         // unsupported: §2.1 passes their bytes through verbatim, and nothing draws either.
         { AnchoredPicture, Features.F_IMG_Picture, FeatureStatus.Unsupported, 2 },
 
-        // The text box's BODY, which §7 leaves for RE-1162 phase 5. Its outline is drawn and is in
-        // DrawnOccurrences below, under `F-LAY-shape`.
+        // The text box's BODY, which §7 leaves for RE-1162 phase 5. Its outline is drawn and is one
+        // of the three `F-LAY-shape` occurrences below.
         { ShapesFlagged, Features.F_LAY_Textbox, FeatureStatus.Unsupported, 1 },
 
+        // Layer 7's grades, through the diagnose's classification (RE-1434): two rectangles and the
+        // text box's outline, the connector, the group as ONE occurrence however many members it
+        // holds, and the hidden rectangle FS-19 §10.2 records `skipped`.
+        { ShapesFlagged, Features.F_LAY_Shape, FeatureStatus.Rendered, 3 },
+        { ShapesFlagged, Features.F_LAY_Connector, FeatureStatus.Rendered, 1 },
+        { ShapesFlagged, Features.F_LAY_GroupShape, FeatureStatus.Rendered, 1 },
+        { ShapesFlagged, Features.F_LAY_Shape, FeatureStatus.Skipped, 1 },
+
         // One button is two sentences on purpose — FS-03 OPEN-53. The control is counted off its
-        // ctrlProp part, by this pass; the shape is an xdr:sp like any other and is drawn.
+        // ctrlProp part, by this pass; the shape is an xdr:sp like any other and is drawn, and the
+        // second row is that shape's own, asserted rather than tolerated.
         { FormControlFlagged, Features.F_LAY_FormControl, FeatureStatus.Unsupported, 1 },
+        { FormControlFlagged, Features.F_LAY_Shape, FeatureStatus.Rendered, 1 },
 
         { SmartArtFlagged, Features.F_LAY_Smartart, FeatureStatus.Unsupported, 1 },
     };
@@ -94,8 +106,9 @@ public sealed class DrawingFlaggingFixtureTests
     /// last row and §5's fourth give it no fill and no line — which is exactly what is drawn, and
     /// therefore not a deviation. That is the change and not a relaxation: before RE-1162 phase 4a
     /// these frames were `unsupported` because nothing drew them, and the page is unchanged.
-    /// <c>Rendlio.Layout.Tests.ShapeRenderFixtureTests</c> is where the <c>rendered</c> grades
-    /// themselves are asserted, off the builder the stage writes to.
+    /// The <c>rendered</c> grades themselves are asserted through the diagnose, in
+    /// <see cref="Occurrences"/>, and off the builder the stage writes to in
+    /// <c>Rendlio.Layout.Tests.ShapeRenderFixtureTests</c>.
     /// </para>
     /// <para>
     /// <b>The exit code is unchanged and still the point.</b> <c>LAY/shapes-flagged</c> keeps its
@@ -142,10 +155,9 @@ public sealed class DrawingFlaggingFixtureTests
     /// §2–§6's rules give each frame.
     /// </summary>
     /// <remarks>
-    /// A conversion rather than a diagnose, because FS-09 §5 stops a diagnose at FS-00 §3's stage 2
-    /// and layer 7 is stage 5's: the pipeline that draws is the only one that can report what
-    /// drawing decided. <see cref="Drawn_kinds_are_absent_from_a_diagnose"/> is the other half of
-    /// that sentence and states what it costs.
+    /// The conversion's half of the claim; <see cref="Occurrences"/> holds the diagnose's, and
+    /// <see cref="Drawn_kinds_are_graded_by_a_diagnose_as_a_conversion_grades_them"/> ties the two
+    /// together row by row.
     /// </remarks>
     [Theory]
     [MemberData(nameof(DrawnOccurrences))]
@@ -165,42 +177,58 @@ public sealed class DrawingFlaggingFixtureTests
     }
 
     /// <summary>
-    /// A diagnose reports none of the three kinds layer 7 took over — which is a <b>gap</b>, stated
-    /// here so that a fix has an assertion to move.
+    /// A diagnose grades the three kinds layer 7 took over exactly as a conversion grades them —
+    /// the assertion that used to pin the gap, moved to pin its closing (RE-1434).
     /// </summary>
     /// <remarks>
     /// <para>
     /// FS-19 §11 moves a kind out of the pre-render emitter when its rendering child lands, and
-    /// RE-1162 phase 4a is that child for the three below. But FS-09 §5's diagnose runs FS-00 §3's
-    /// stages 1–2 and stops, so nothing in a diagnose evaluates §2–§6: a diagnose of a workbook
-    /// whose shapes carry a tier-2 preset, a gradient fill or a picture fill now says <b>nothing</b>
-    /// about them, where before this phase it said <c>unsupported</c> for every one.
+    /// RE-1162 phase 4a is that child for the three below. FS-09 §5's diagnose runs no LAYOUT stage,
+    /// so from that phase until RE-1434 nothing in a diagnose evaluated §2–§6 and a diagnose of this
+    /// package reported none of the three kinds. It now grades every frame layer 7 draws without a
+    /// page, and what that must produce is the conversion's own rows — no fewer and no others.
     /// </para>
     /// <para>
-    /// <b>On these two packages the exit code does not move</b>, because each keeps an
-    /// <c>unsupported</c> row of another kind — the text box's body and the form control. A package
-    /// whose only drawing is a tier-2 autoshape would drop from exit 2 to exit 0 on a diagnose while
-    /// its conversion still reported the loss, which is the shape of the defect. A follow-up work
-    /// item carries the two candidate designs: evaluate §2–§6 without a page, or give a diagnose the
-    /// layer's decisions some other way.
+    /// <b>Two modes, one difference.</b> Every row of the three ids a conversion's report keeps, the
+    /// diagnose's keeps with the same count, locations and detail; and every row the diagnose has
+    /// beyond those is <c>rendered</c>, which FS-09 §3 drops from a convert-mode report and nothing
+    /// else does. On this package the exit code moved neither before nor after, because the text
+    /// box's body is <c>unsupported</c> either way — <c>LAY/shapes-basic</c> is the package where it
+    /// moves, and <c>WorkbookInspectionTests</c> pins that one.
     /// </para>
     /// </remarks>
     [Fact]
-    public void Drawn_kinds_are_absent_from_a_diagnose()
+    public void Drawn_kinds_are_graded_by_a_diagnose_as_a_conversion_grades_them()
     {
         string[] drawn = [Features.F_LAY_Shape, Features.F_LAY_Connector, Features.F_LAY_GroupShape];
 
-        Entries(ShapesFlagged)
-            .Select(static entry => entry.Id)
-            .Where(id => drawn.Contains(id, StringComparer.Ordinal))
-            .ShouldBeEmpty("FS-09 §5's diagnose stops before layer 7, so it reports none of them");
+        IReadOnlyList<FeatureEntry> diagnosed =
+            [.. Entries(ShapesFlagged).Where(entry => drawn.Contains(entry.Id, StringComparer.Ordinal))];
+        IReadOnlyList<FeatureEntry> converted =
+            [.. Converted(ShapesFlagged).Where(entry => drawn.Contains(entry.Id, StringComparer.Ordinal))];
 
-        // The conversion does see them — and carries the ones its mode keeps. FS-09 §3 drops
-        // `rendered`, so what survives here is the hidden frame's `skipped`.
-        Converted(ShapesFlagged)
-            .Where(entry => drawn.Contains(entry.Id, StringComparer.Ordinal))
-            .Select(static entry => (entry.Id, entry.Status))
+        // The conversion carries the one its mode keeps: the hidden frame's `skipped`.
+        converted.Select(static entry => (entry.Id, entry.Status))
             .ShouldBe([(Features.F_LAY_Shape, FeatureStatus.Skipped)]);
+
+        foreach (FeatureEntry expected in converted)
+        {
+            FeatureEntry actual = diagnosed
+                .Where(entry => entry.Id == expected.Id && entry.Status == expected.Status)
+                .ToList()
+                .ShouldHaveSingleItem($"{expected.Id} {expected.Status}");
+
+            actual.Count.ShouldBe(expected.Count);
+            actual.Detail.ShouldBe(expected.Detail);
+            actual.Locations.ShouldBe(expected.Locations);
+        }
+
+        // And the diagnose's rows beyond those are the `rendered` ones, and only those.
+        diagnosed.Where(entry => !converted.Any(kept => kept.Id == entry.Id && kept.Status == entry.Status))
+            .ShouldAllBe(entry => entry.Status == FeatureStatus.Rendered);
+
+        diagnosed.Select(static entry => entry.Id).Distinct().Order(StringComparer.Ordinal)
+            .ShouldBe(drawn.Order(StringComparer.Ordinal), "all three kinds are graded, not merely one");
 
         // And the loss that made this fixture worth having is still reported, by the row §7 keeps.
         Converted(ShapesFlagged)

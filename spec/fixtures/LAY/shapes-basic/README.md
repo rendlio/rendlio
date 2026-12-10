@@ -177,6 +177,13 @@ say, and FS-19's Open-decisions table names the probe for each rule that turns o
 (FS-08 §6) of these committed bytes, that it is its own canonical form, that `IrValidator` passes it,
 and that two runs serialize alike.
 
+`tests/Rendlio.Engine.Tests/WorkbookInspectionTests.cs` runs both verbs over these bytes (RE-1434):
+`diagnose` and `convert` report the same `F-LAY-shape-geometry-other` `unsupported` row for
+`Cube Tier Two`, the preset named in it and again in W4201, and both exit **2**. This is the package
+on which the diagnose's exit code moved: the cube is its only unsupported construct, so a diagnose
+that reported no frame — every one from RE-1162 phase 4a, which took these frames out of the
+pre-render pass, until RE-1434 — left it at exit 0 while its conversion said 2.
+
 ## Expectation at this milestone
 
 **`expected.ir.json` is here**, and it is the current engine's output: two pages, US Letter portrait,

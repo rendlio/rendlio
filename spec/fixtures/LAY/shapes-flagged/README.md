@@ -46,19 +46,19 @@ line — which is exactly what is drawn. Row 6 changed hands and kept its grade,
 a hidden frame either way. Only row 3 stayed with the pre-render pass: §7's text body is RE-1162
 phase 5's. A convert-mode report drops `rendered` (FS-09 §3), so what this package says out loud is
 that row and row 6 — the text box's body `unsupported` and the hidden rectangle's `skipped`.
-**The exit code is unchanged at 2.** A `diagnose` reports none of the five, because FS-09 §5 stops
-before layer 7 — a filed follow-up carries that gap.
+**The exit code is unchanged at 2.** A `diagnose` reports all five at the same grades since RE-1434,
+which gave it FS-19 §2–§6's grade without a page (FS-09 §5) — and it is the one mode whose report
+keeps the four `rendered` rows.
 
 Four things in that table are the fixture's actual claims rather than its contents.
 
 **Two rectangles, not one.** Two `xdr:sp` at different preset geometries, so neither is a copy of
 the other and a pass that reported one occurrence per id per sheet — which every single-shape
 fixture would accept — had to be red here. Since RE-1162 phase 4a the pair's occurrences are
-`rendered`, which FS-09 §3 drops from a convert report and FS-09 §5's diagnose never reaches, so
-the per-frame counting property is pinned by FS-19's own fixtures instead —
-`Rendlio.Layout.Tests.ShapeRenderFixtureTests`, which reads the builder the layer writes to over
-`LAY/shapes-basic` and `LAY/group-shapes` — and what this package still counts is one location on
-each row its report keeps.
+`rendered`, which FS-09 §3 drops from a convert report and a diagnose keeps — so since RE-1434,
+which gave a diagnose layer 7's grade, the per-frame count is read off this package again:
+`F-LAY-shape` `rendered` count **3**, the two rectangles and frame 3's outline, which is FS-19
+§11's "a shape with text is one `F-LAY-shape` **and** one `F-LAY-textbox`".
 
 **The text box differs from the shapes by one attribute.** FS-03 §14's table splits `xdr:sp` on
 `cNvSpPr/@txBox` and on nothing else. Frames 1, 2 and 6 carry a bare `<xdr:cNvSpPr/>` and frame 3
@@ -103,14 +103,17 @@ directory claims an Excel connector classification.
 
 ## Assertions
 
-`tests/Rendlio.Engine.Tests/DrawingFlaggingFixtureTests`, over **both** pipelines since RE-1162
-phase 4a — a diagnose for the row the pre-render pass keeps, a conversion for the rows layer 7 took
-over, because FS-09 §5 stops a diagnose at FS-00 §3's stage 2 and the layer is stage 5's:
+`tests/Rendlio.Engine.Tests/DrawingFlaggingFixtureTests`, over **both** pipelines — a diagnose for
+every row, which since RE-1434 includes the rows layer 7 writes (FS-09 §5), and a conversion beside
+it for what the drawing pipeline itself reports:
 
-- on the diagnose, `F-LAY-textbox` `unsupported` count **1** — row 3, the only one of the six this
-  pass still reports — and none of `F-LAY-shape`, `F-LAY-connector` or `F-LAY-group-shape`;
+- on the diagnose, `F-LAY-textbox` `unsupported` count **1** — row 3's body, the only one of the
+  six this pass still reports — and layer 7's grades: `F-LAY-shape` `rendered` count **3**,
+  `F-LAY-connector` `rendered` **1**, `F-LAY-group-shape` `rendered` **1** and `F-LAY-shape`
+  `skipped` **1**;
 - on the conversion, `F-LAY-shape` `skipped` count **1**, which is what FS-09 §3's convert-mode
-  filter keeps of the five rows the layer writes;
+  filter keeps of the rows the layer writes — and the diagnose's row for it is the same row, at the
+  same count, location and detail;
 - every location of every reported frame names sheet `Shapes`;
 - the text box's location is `(Shapes, J2, "TextBox 3")` — all three of FS-09 §2's components, and
   an A1 cell that would be `A1` under an off-by-one in the 0-based → 1-based conversion. It is the
@@ -125,7 +128,7 @@ over, because FS-09 §5 stops a diagnose at FS-00 §3's stage 2 and the layer is
 All four ids are **M1S**, and `spec/features.yaml` still says so: what RE-1162 phase 4a moved is
 where the occurrence is written and at what grade, not the milestone the registry carries. Phase 6
 is the front that takes `F-LAY-shape` and `F-LAY-textbox` to `M1`. What must not happen quietly is
-an entry disappearing: a construct that stops being reported here has either started being drawn —
-in which case the layer owes the occurrence and the assertion about it moves to the conversion, as
-the hidden rectangle's just did — or has been lost, and the two look identical in a report that has
-gone silent. The rows above are what force the difference to be a deliberate edit.
+an entry disappearing: a construct that stops being reported by the pre-render pass has either
+started being drawn — in which case the layer owes the occurrence, in a diagnose as much as in a
+conversion (FS-19 §11) — or has been lost, and the two look identical in a report that has gone
+silent. The rows above are what force the difference to be a deliberate edit.

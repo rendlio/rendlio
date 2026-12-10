@@ -149,6 +149,118 @@ internal sealed class ShapeFramePainter
     }
 
     /// <summary>
+    /// FS-09 §5's diagnose reading of <see cref="Plan"/>: one frame graded by §2–§6 over the box its
+    /// own markup states, with no rectangle, no page and no plan.
+    /// </summary>
+    /// <param name="frame">
+    /// The frame — not hidden, and anchored by a rectangle its markup does not collapse.
+    /// <see cref="DrawingLayer.Classify"/> settles both first, as <see cref="DrawingLayer"/>'s
+    /// <c>Plan</c> settles them before it calls <see cref="Plan"/>.
+    /// </param>
+    /// <param name="where">FS-09 §2's location for the frame (<c>DrawingFrames.Locate</c>).</param>
+    /// <param name="report">The run accumulator.</param>
+    /// <exception cref="ArgumentNullException">Any argument is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// <para>
+    /// <b>The same walk, so the same entries.</b> This is <see cref="Plan"/>'s walk over the same
+    /// frame, writing the same occurrences and the same W42xx rows at the same cadence, and dropping
+    /// the ops: a run that cuts no page has nowhere to put them. Every rule of §2–§6 reads the frame
+    /// and not the place it landed — the preset's tier, the fill and line elements, the effect flags,
+    /// the flip beside a rotation, a group's child space — which is what lets a diagnose state them at
+    /// all (RE-1434). §10.1's three page-assembly codes are not here because they are facts about a
+    /// pagination, and this is the one call that never has one.
+    /// </para>
+    /// <para>
+    /// <b>Which box, and the one rule that reads it.</b> §2.3 evaluates a geometry's guides against
+    /// the box's two sides, so a guide whose divisor, root or <c>at2</c> turns on the box's shape can
+    /// refuse in one box and evaluate in another — rule 7's value refusals, and nothing else of
+    /// §2–§6. A conversion evaluates in FS-03 §14's <c>frameRect</c>, which is resolved through
+    /// column widths and row heights a run that measures no grid does not have. So the box here is
+    /// the size the file states for the frame (<see cref="StatedBox"/>), which for a one-cell or an
+    /// absolute anchor is <c>frameRect</c>'s own size and for a two-cell anchor is the extent the
+    /// frame was authored at. Where the two boxes differ, the two verbs can differ only in a refusal
+    /// of that kind — and in the fill and line rows it stops short of, because a refused outline
+    /// ends that shape's walk — and FS-09 §5 says so.
+    /// </para>
+    /// </remarks>
+    internal static void Grade(DrawingFrame frame, ReportLocation where, ReportBuilder report)
+    {
+        ArgumentNullException.ThrowIfNull(frame);
+        ArgumentNullException.ThrowIfNull(where);
+        ArgumentNullException.ThrowIfNull(report);
+
+        _ = new ShapeFramePainter(report, frame, where).Run(StatedBox(frame));
+    }
+
+    /// <summary>
+    /// The box <see cref="Grade"/> evaluates a frame in: the size the frame's own markup states, in
+    /// points, at the sheet origin.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>A one-cell or an absolute anchor states its size outright</b> — <c>xdr:ext</c> — and FS-03
+    /// §14 takes that size for <c>frameRect</c> whatever the grid is, so for those two kinds this
+    /// is the box a conversion evaluates in, exactly. Only the origin differs, and no rule of §2–§6
+    /// reads an origin.
+    /// </para>
+    /// <para>
+    /// <b>A two-cell anchor's size is the grid's</b>, so it is taken from the frame's own
+    /// <c>a:xfrm/a:ext</c> instead: the extent the shape was authored at, which FS-19 §3 reads for
+    /// placement nowhere (OPEN-1 measured the anchor winning) and which is the nearest statement of
+    /// <c>frameRect</c>'s proportions the markup holds without a grid.
+    /// </para>
+    /// <para>
+    /// <b>A frame that states neither has <see cref="UnstatedBox"/></b> — a one-point square —
+    /// because nothing in the file gives it a size or a proportion, and inventing one from the cells
+    /// its corners name would be inventing a grid. No rule of §2–§6 reads the box's size but a
+    /// guide's evaluation, so the choice reaches only rule 7's value refusals, which
+    /// <see cref="Grade"/>'s remarks bound.
+    /// </para>
+    /// </remarks>
+    private static IrRect StatedBox(DrawingFrame frame)
+    {
+        if (frame.Anchor is { Kind: DrawingAnchorKind.OneCell or DrawingAnchorKind.Absolute, Extent: { } anchored }
+            && Sized(anchored) is IrRect box)
+        {
+            return box;
+        }
+
+        EmuVector? authored = frame.Content switch
+        {
+            ShapeContent shape => shape.Transform?.Extent,
+            ConnectorContent connector => connector.Transform?.Extent,
+            GroupContent group => group.Transform?.Extent,
+            _ => null,
+        };
+
+        return authored is EmuVector extent && Sized(extent) is IrRect sized ? sized : UnstatedBox;
+    }
+
+    /// <summary>
+    /// One stated extent as a box at the origin, or <see langword="null"/> where it has no area.
+    /// </summary>
+    /// <remarks>
+    /// Divided before the sign is dropped, so the one <see cref="long"/> with no positive twin is a
+    /// <see cref="double"/> by the time <see cref="Math.Abs(double)"/> sees it: a hostile
+    /// <c>@cx</c> of <see cref="long.MinValue"/> would otherwise throw from the integer overload, on a
+    /// path FS-12 §4 keeps exception-free. The magnitude, because <see cref="AnchorGeometry"/>
+    /// normalises a negative extent to its bounding box for <c>frameRect</c> too.
+    /// </remarks>
+    private static IrRect? Sized(EmuVector extent)
+    {
+        double width = Math.Abs(extent.XEmu / EmuPerPoint);
+        double height = Math.Abs(extent.YEmu / EmuPerPoint);
+
+        return width > 0.0 && height > 0.0 ? new IrRect(0.0, 0.0, width, height) : null;
+    }
+
+    /// <summary>
+    /// The box <see cref="StatedBox"/> falls back to for a frame whose markup states no size: one
+    /// point by one point, FS-00 §6's unit.
+    /// </summary>
+    private static readonly IrRect UnstatedBox = new(0.0, 0.0, 1.0, 1.0);
+
+    /// <summary>
     /// Records FS-19 §10.2's two flags and §11's "a frame this module skips entirely" for a frame
     /// nothing will be planned for.
     /// </summary>
