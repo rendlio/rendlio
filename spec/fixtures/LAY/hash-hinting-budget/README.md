@@ -63,15 +63,22 @@ Text, by §8.1's `W` — FS-02 §17 rule 2's sum over the display, in the resolv
 Aptos Narrow onto **Carlito**, whose digit and hyphen advances are the same):
 
 ```
-"2024-01-01"  = 8 digits × 5.5748 pt + 2 hyphens × 3.3675 pt = 51.3369 pt
+"2024-01-01"  = 8 digits × 5.575195 pt + 2 hyphens × 3.367676 pt = 51.336914 pt
 ```
+
+Six places, because a reader checking that line by hand needs the advances the engine sums rather
+than the ones the IR prints. Carlito's em is 2048 units, a digit is 1038 of them and a hyphen 627, so
+FS-08 §6's canonical serializer rounds them to `5.5752` and `3.3677` — and a hand-sum of *that* pair
+gives 51.3370, one ten-thousandth above the `51.3369` the W3022 message carries. The unrounded sum is
+`9558 × 11 / 2048 = 51.336914`, which is what both the trigger and the message are computed from.
+`HashHintingBudgetFixtureTests` pins all three figures against the drawn op.
 
 So `W − wIn` = **1.0869 pt** = 1.45 px, and rule 4's trigger fires — on a column Excel fitted to this
 very string. The two sides are not the same measurement: Excel fitted the column with GDI-hinted,
 whole-pixel advances (7 px per digit — exactly the MDW §2.1's table records), and `W` is summed from
 unhinted ones (7.434 px per digit). §8.1's budget is the **lesser** of `n × 0.75 pt` and one whole
-advance of the compared line, so for this ten-advance display it is the hyphen: `3.3675 − 2 × EPS =
-3.3575 pt`, under the 7.5 pt the per-advance bound allows. 1.0869 is inside it — under a third of it —
+advance of the display, so for this ten-advance display it is the hyphen: `3.367676 − 2 × EPS =
+3.357676 pt` (`EPS` is 0.005), under the 7.5 pt the per-advance bound allows. 1.0869 is inside it — under a third of it —
 so the date is drawn.
 
 **The second bound is why that gap matters.** It landed with RE-1435 because the per-advance bound
@@ -109,8 +116,8 @@ workbook, because a hand-edited package would be bytes no Excel has opened.
    `yyyy-mm-dd hh:mm:ss` code — nineteen advances, about 41 pt of overhang against either bound —
    still hashes, and still reports nothing.
 7. **Which bound binds, and that the clip leaves ink of every advance.** The rescue here is the
-   hyphen's 3.3575 pt and not ten advances' 7.5 pt, read off the drawn op's own glyph advances; and
-   the 1.0869 pt clipped is under the leading digit's 5.5748 pt, so the most significant glyph is
+   hyphen's 3.3577 pt and not ten advances' 7.5 pt, read off the drawn op's own glyph advances; and
+   the 1.0869 pt clipped is under the leading digit's 5.5752 pt, so the most significant glyph is
    narrowed rather than removed. That is OPEN-57's second bound as a property of this page.
 
 **Three things this workbook cannot show, pinned on synthetic sheets in the same test class.** Each

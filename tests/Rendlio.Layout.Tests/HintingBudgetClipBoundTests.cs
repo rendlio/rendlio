@@ -20,14 +20,18 @@ namespace Rendlio.Layout.Tests;
 /// fixtures are therefore the subject: what is asserted is what a reader of the page would see.
 /// </para>
 /// <para>
-/// <b>The list is the measured population.</b> <see cref="Reached"/> is every committed workbook
-/// that raised a W3022 at that commit — the whole of the arm's reach over <c>spec/fixtures</c>, taken
-/// from a sweep of all 287 of them rather than from the section's prose. Two of the nine kept every
-/// rescue they had (<c>CHT/date-axis</c> and its byte-identical twin
-/// <c>LAY/hash-hinting-budget</c>, the one column in this tree Excel itself AutoFitted, over by a
-/// pixel and a half); the other seven lost sixteen rescues between them and kept seven. Those two
-/// are <c>HashHintingBudgetFixtureTests</c>' subject and are named here only so that this file's
-/// claim about the population is complete.
+/// <b>The two lists are the measured population, between them.</b> <b>Eleven</b> committed workbooks
+/// raised a W3022 at that commit — the whole of the arm's reach over <c>spec/fixtures</c>, taken from
+/// a sweep of <em>every</em> committed workbook rather than from the section's prose. The scope is
+/// stated and the cardinal is not, deliberately: a sibling landing a fixture moves the count and
+/// would leave a number here that no gate reads. <see cref="Reached"/> is <b>nine</b> of the eleven and
+/// <see cref="BestFit"/> is the other two, and the split is by outcome: those two kept every rescue
+/// they had (<c>CHT/date-axis</c> and its byte-identical twin <c>LAY/hash-hinting-budget</c>, the one
+/// column in this tree Excel itself AutoFitted, over by a pixel and a half), while the nine lost
+/// sixteen rescues between them and kept seven. So <see cref="Reached"/> is not the population on its
+/// own and does not claim to be; the two members together are. They are asserted by different shapes
+/// because refs are what the nine are pinned by, and a count is what the two byte-identical
+/// eighteens are.
 /// </para>
 /// <para>
 /// <b>What the geometric assertion can and cannot say.</b> The IR records a text op's pen origin and
@@ -63,13 +67,14 @@ public sealed class HintingBudgetClipBoundTests
     ];
 
     /// <summary>
-    /// Every committed workbook §8.1's budget rescued a cell in at <c>0bfed5a13</c>, and the cells it
-    /// still rescues in each — the refs W3022 names, in report order.
+    /// Nine of the eleven committed workbooks §8.1's budget rescued a cell in before this bound, and
+    /// the cells it still rescues in each — the refs W3022 names, in report order.
     /// </summary>
     /// <remarks>
-    /// The two <c>@bestFit</c> workbooks carry eighteen apiece and are byte-identical to one another,
-    /// so their refs are read off the run rather than listed: <see cref="BestFit"/> holds the count
-    /// instead.
+    /// The other two are <see cref="BestFit"/>'s. They carry eighteen rescues apiece and are
+    /// byte-identical to one another, so their refs are read off the run rather than listed and
+    /// <see cref="BestFit"/> holds the count instead — which is why the population is split across
+    /// two members rather than stated by this one.
     /// </remarks>
     public static TheoryData<string, string[]> Reached
     {
@@ -144,7 +149,7 @@ public sealed class HintingBudgetClipBoundTests
     public void No_drawn_text_loses_a_whole_advance_to_section_8_10s_clip(string fixture, int leadingClipped)
     {
         // OPEN-57's second bound, as the property a reader of the page cares about: a clip narrower
-        // than every advance of the line it cuts cannot remove the whole of any of them, so the most
+        // than every advance of the display it cuts cannot remove the whole of any of them, so the most
         // significant glyph of a right-aligned number is narrowed and never lost. Asserted over every
         // text op each fixture draws rather than over the rescued cells alone — a cell the trigger
         // never fired for is drawn inside its box and satisfies this trivially, which is the point:

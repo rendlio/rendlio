@@ -82,6 +82,41 @@ public sealed class HashHintingBudgetFixtureTests
     /// <summary>Its code. The <c>\n</c> is a literal newline inside a quoted literal, which FS-02 passes through.</summary>
     private const string LinesCode = "\"1234\n1234\"0";
 
+    /// <summary>
+    /// A code whose two lines carry advances of very different widths — the shape that says §8.1's
+    /// whole-advance bound is the <b>display's</b> narrowest and not the compared line's.
+    /// </summary>
+    /// <remarks>
+    /// Line 1 is thirteen <c>M</c>s (9.404785 pt each, 122.2622 pt, and the widest, so it is the `W`
+    /// the trigger compares and the <c>n = 13</c> the per-advance bound is 9.75 pt of). Line 2 is
+    /// forty-two commas plus the <c>0</c> placeholder — 120.8496 pt over 43 advances, <em>narrower</em>
+    /// than `W` and still far wider than the box, whose narrowest advance is the comma's 2.744629 pt.
+    /// In a 120 pt column (<c>wIn</c> 117 pt) the widest line is over by 5.2622 pt: inside the
+    /// 9.3948 pt a bound read off line 1 alone would allow, and past the 2.7346 pt the display's
+    /// narrowest allows. Line 2's own overhang is 3.8496 pt, more than a whole comma — so a bound
+    /// taken from the compared line would draw this cell and §8.10 would remove commas whole from its
+    /// second line. RE-1435 review round 1 raised the equal-width case; this is the strictly-narrower
+    /// one, which the same reading answers.
+    /// </remarks>
+    private const int TwoWidthsFormatId = 168;
+
+    /// <summary>Its code: thirteen <c>M</c>s, a hard LF, forty-two commas, then the placeholder.</summary>
+    private const string TwoWidthsCode = "\"MMMMMMMMMMMMM\n,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,\"0";
+
+    /// <summary>
+    /// A 120 pt column (160 px at MDW 7) — <c>wIn</c> 117 pt, which is
+    /// <see cref="TwoWidthsFormatId"/>'s two overhangs.
+    /// </summary>
+    private const double TwoWidthsChars = 22.85;
+
+    /// <summary>
+    /// A 123 pt column (164 px) — <c>wIn</c> 120 pt, so the same display's widest line is 2.2622 pt
+    /// over, inside the 2.7346 pt the display's narrowest advance allows. The control that says the
+    /// second bound narrowed rather than vetoed: a comma on line 2 does not stop a cell whose
+    /// overhang is under one.
+    /// </summary>
+    private const double TwoWidthsWideChars = 23.4;
+
     /// <summary>A code whose literal is a non-BMP codepoint — two <c>char</c>s, one shaped advance.</summary>
     private const int NonBmpFormatId = 167;
 
@@ -121,7 +156,7 @@ public sealed class HashHintingBudgetFixtureTests
 
     /// <summary>
     /// A digit's advance in this workbook's resolved face at 11 pt, in points — read off the page by
-    /// <see cref="The_narrowest_advance_the_budget_is_bounded_by_is_the_drawn_lines_own"/> rather
+    /// <see cref="The_narrowest_advance_the_budget_is_bounded_by_is_read_off_the_page"/> rather
     /// than assumed here.
     /// </summary>
     private const double DigitAdvancePt = 5.5752;
@@ -614,6 +649,54 @@ public sealed class HashHintingBudgetFixtureTests
     }
 
     [Fact]
+    public void The_whole_advance_bound_is_the_displays_narrowest_and_not_the_compared_lines()
+    {
+        // RE-1435 review round 1's Low, as behaviour. §8.10 clips EVERY line the cell draws, and §8.2
+        // right-aligns each at `innerLeft + (wIn − lineWidth)` — so a line narrower than `W` but
+        // still wider than the box is clipped by its own, smaller overhang, and loses a whole advance
+        // whenever that overhang reaches its own narrowest one. A bound read off the compared line
+        // alone does not see it.
+        //
+        // This code is that shape at both ends (see `TwoWidthsFormatId`): line 1 is thirteen `M`s, so
+        // the compared line's narrowest is 9.404785 pt and a bound from it would be 9.3948 pt; line 2
+        // is forty-two commas and the placeholder, 1.4 pt narrower than `W`, whose narrowest is
+        // 2.744629 pt. The widest line is 5.2622 pt over its box and line 2 is 3.8496 pt over its
+        // own — more than a whole comma. So the cell hashes, and hashed only after the fix.
+        (IReadOnlyList<IrTextOp> hashed, CompatibilityReport report) = SyntheticOps(
+            new ModelValue.Number(0.0),
+            TwoWidthsFormatId,
+            TwoWidthsChars);
+
+        hashed.ShouldNotBeEmpty();
+        hashed.ShouldAllBe(static op => op.Unicode.All(static character => character == '#'));
+        Codes(report).ShouldNotContain(LayoutWarnings.NumericDrawnInsideHintingBudget);
+
+        // The premise, read off the arithmetic the two bounds are: a bound from the compared line
+        // would have rescued this very cell, and the display's hashes it. Without this pair the
+        // assertion above could hold because the cell was past BOTH bounds, which would test nothing.
+        double comparedLineBound = CellContentLayout.HintingBudgetPt(13, 1751.0 * 11.0 / 2048.0);
+        double displayBound = CellContentLayout.HintingBudgetPt(13, 511.0 * 11.0 / 2048.0);
+        const double Overhang = 5.2622;
+
+        comparedLineBound.ShouldBeGreaterThan(Overhang);
+        displayBound.ShouldBeLessThan(Overhang);
+
+        // And the control that says the bound narrowed rather than the column: the same display in a
+        // column wide enough that the WIDEST line is inside the display's own bound is drawn — both
+        // lines of it — so the comma has not become a cell-wide veto.
+        (IReadOnlyList<IrTextOp> drawn, CompatibilityReport rescued) = SyntheticOps(
+            new ModelValue.Number(0.0),
+            TwoWidthsFormatId,
+            TwoWidthsWideChars);
+
+        drawn.Count.ShouldBe(2);
+        drawn.ShouldAllBe(static op => !op.Unicode.Contains('#', StringComparison.Ordinal));
+        Codes(rescued).Count(static code =>
+                string.Equals(code, LayoutWarnings.NumericDrawnInsideHintingBudget, StringComparison.Ordinal))
+            .ShouldBe(1);
+    }
+
+    [Fact]
     public void A_surrogate_pair_is_one_advance_of_the_width_and_so_one_of_the_budget()
     {
         // The other half of the same Medium, at the premise rather than at a tuned width. The budget
@@ -641,10 +724,10 @@ public sealed class HashHintingBudgetFixtureTests
     }
 
     [Fact]
-    public void The_narrowest_advance_the_budget_is_bounded_by_is_the_drawn_lines_own()
+    public void The_narrowest_advance_the_budget_is_bounded_by_is_read_off_the_page()
     {
         // OPEN-57's second bound reads a width off the same measurement `W` came from, so what has to
-        // be true is that the advance it takes is one of the drawn line's. Read off the page: a
+        // be true is that the advance it takes is one the display actually draws. Read off the page: a
         // `yyyy-mm-dd` date is eight digits and two hyphens, and the hyphen is the narrowest of the
         // ten — which is why this fixture's 1.0869 pt overhang is still rescued while the seven NUM
         // fixtures' six-point ones are not.
@@ -657,6 +740,15 @@ public sealed class HashHintingBudgetFixtureTests
         advances.Count(static advance => Math.Abs(advance - DigitAdvancePt) <= 0.0005).ShouldBe(8);
         advances.Count(static advance => Math.Abs(advance - HyphenAdvancePt) <= 0.0005).ShouldBe(2);
         advances.Min().ShouldBe(HyphenAdvancePt, tolerance: 0.0005);
+
+        // The unrounded advances, which the fixture README's arithmetic block invites a reader to
+        // check by hand: Carlito's em is 2048 units, a digit is 1038 of them and a hyphen 627, so
+        // the figures the canonical serializer rounds to 5.5752 and 3.3677 are these — and their sum
+        // is 51.336914, which is the 51.3369 W3022 prints rather than the 51.3370 a hand-sum of the
+        // rounded pair gives. Pinned to six places because the README publishes them.
+        advances.Max().ShouldBe(1038.0 * 11.0 / 2048.0, tolerance: 0.000001);
+        advances.Min().ShouldBe(627.0 * 11.0 / 2048.0, tolerance: 0.000001);
+        Advance(date).ShouldBe(((8 * 1038.0) + (2 * 627.0)) * 11.0 / 2048.0, tolerance: 0.000001);
 
         // And the budget the cell was rescued under is that hyphen rather than ten advances' worth:
         // the second bound is the binding one here, and the cell is inside it anyway.
@@ -1018,6 +1110,7 @@ public sealed class HashHintingBudgetFixtureTests
                 [DateFormatId] = DateCode,
                 [DateTimeFormatId] = DateTimeCode,
                 [LinesFormatId] = LinesCode,
+                [TwoWidthsFormatId] = TwoWidthsCode,
                 [NonBmpFormatId] = NonBmpCode,
             },
             fonts: [FontRecord.Default],

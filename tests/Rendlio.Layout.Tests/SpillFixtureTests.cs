@@ -111,7 +111,7 @@ public sealed class SpillFixtureTests
         // **What the cell draws moved twice, and it is a `#` display again.** Its General display is
         // 58.228 pt in a 53.25 pt inner box — over by 4.978 pt across eleven advances. RE-1368's
         // hinting budget was `11 × 0.75 = 8.25 pt`, so §8.1 declined FS-02 §17 rule 4 and drew the
-        // digits; RE-1435 bounded that budget by one whole advance of the line (OPEN-57's second
+        // digits; RE-1435 bounded that budget by one whole advance of the display (OPEN-57's second
         // bound, 2.7769 pt here — the `.`), because 4.978 pt of leading clip removed the whole of the
         // `1` and the page read `.23457E+14`. So rule 4 applies again, and with it rule 4's silence.
         //
