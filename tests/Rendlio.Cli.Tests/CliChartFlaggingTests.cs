@@ -9,7 +9,8 @@ namespace Rendlio.Cli.Tests;
 
 /// <summary>
 /// FS-05 <b>§12</b>'s detection read back out of a report a real run wrote: <c>sheets diagnose
-/// --report</c> over the committed <c>CHT/detect-families</c> package.
+/// --report</c> over the committed <c>CHT/detect-families</c> package — and, for the one sentence
+/// that differs by verb, <c>sheets convert --report</c> beside it.
 /// </summary>
 /// <remarks>
 /// <para><b>Why here rather than beside the stage.</b> <c>Rendlio.Charts.Tests</c> drives
@@ -290,6 +291,55 @@ public sealed class CliChartFlaggingTests : IDisposable
         }
     }
 
+    [Fact]
+    public void A_convert_whose_workbook_does_not_parse_keeps_section_12s_own_sentence_in_every_chart_row()
+    {
+        // The other verb on the same failure arm, and the half the test above cannot see. `convert`
+        // defers §12's sentence as well — its painter consumes what it draws, so the settling call
+        // waits for LAYOUT — and since RE-1453 it names that sentence at the deferral, because a load
+        // that throws publishes the ledger itself and the call after LAYOUT is never reached. For this
+        // verb the text is §12's own: OPEN-32(l) keeps it for every part no painter consumed, and a
+        // run that failed before LAYOUT consumed none.
+        //
+        // What this pins is the argument, not the arm. The loader's failure arm is shared and the
+        // test above holds it to the deferring caller's words; nothing there can tell which words
+        // THIS verb hands over. One copied from diagnose would have a failed convert tell its user
+        // that the report comes from the diagnose verb, and send them to `convert --report` — the
+        // command they just ran.
+        JsonElement report = Convert(PackageWithUnparsableSheet(), "broken-sheet-convert", out int exitCode);
+
+        exitCode.ShouldBe(
+            ReportStatus.InvalidInput.ToExitCode(),
+            "FS-01 §1.4: the workbook references the sheet, so the malformed part is fatal.");
+        report.GetProperty("result").GetProperty("status").GetString()
+            .ShouldBe(ReportStatus.InvalidInput.ToToken());
+
+        IReadOnlyList<string> charted =
+        [
+            .. report.GetProperty("features").EnumerateArray()
+                .Select(static feature => feature.GetProperty("id").GetString())
+                .Where(static id => id?.StartsWith("F-CHT-", StringComparison.Ordinal) == true)
+                .Select(static id => id!),
+        ];
+
+        // Non-vacuity, and the reason it is these two: a convert that succeeds DRAWS them, so its
+        // report carries no row for either (FS-09 §3 keeps `rendered` out of a convert report).
+        // Present here, they are the ledger's — the run failed before a painter could consume a
+        // part — and they are the rows a verb's sentence would be most wrong about.
+        charted.ShouldNotBeEmpty("a failed convert still owes §12 its rows.");
+        charted.ShouldContain(Features.F_CHT_ColumnClustered);
+        charted.ShouldContain(Features.F_CHT_BarClustered);
+
+        foreach (string id in charted)
+        {
+            FeatureEntries(report, id)
+                .ShouldHaveSingleItem(id)
+                .GetProperty("detail")
+                .GetString()
+                .ShouldBe(ChartParts.NotRenderedDetail, id);
+        }
+    }
+
     /// <summary>
     /// Every W40xx code <see cref="ChartWarnings"/> publishes, read off the type.
     /// </summary>
@@ -337,6 +387,40 @@ public sealed class CliChartFlaggingTests : IDisposable
         var run = CliRun.Of("sheets", "diagnose", input, "--report", path);
 
         exitCode = run.ExitCode;
+        return ReportAt(path, name, run);
+    }
+
+    /// <summary>
+    /// Runs <c>sheets convert --report</c> over one workbook, writing the document beside the
+    /// report, and reads the report back.
+    /// </summary>
+    /// <param name="input">The workbook to convert.</param>
+    /// <param name="name">The report file's name, without its extension; the PDF takes the same.</param>
+    /// <param name="exitCode">The exit code the run returned.</param>
+    /// <returns>The report document's root.</returns>
+    private JsonElement Convert(string input, string name, out int exitCode)
+    {
+        string path = Path.Combine(_scratch, name + ".json");
+        var run = CliRun.Of(
+            "sheets",
+            "convert",
+            input,
+            "-o",
+            Path.Combine(_scratch, name + ".pdf"),
+            "--report",
+            path);
+
+        exitCode = run.ExitCode;
+        return ReportAt(path, name, run);
+    }
+
+    /// <summary>The report one run wrote, read back.</summary>
+    /// <param name="path">Where the run was told to write it.</param>
+    /// <param name="name">The report file's name, for the failure message.</param>
+    /// <param name="run">The run, whose diagnostics explain a missing report.</param>
+    /// <returns>The report document's root.</returns>
+    private static JsonElement ReportAt(string path, string name, CliRun run)
+    {
         File.Exists(path).ShouldBeTrue($"{name}: no report at {path}. {run.Diagnostics}");
 
         // Cloned so the document can be disposed and the element still read, as
