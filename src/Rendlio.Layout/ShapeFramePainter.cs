@@ -69,8 +69,15 @@ internal sealed class ShapeFramePainter
     private readonly ImmutableArray<ShapePaintOp>.Builder _ops =
         ImmutableArray.CreateBuilder<ShapePaintOp>();
 
+    /// <summary>The W42xx rows FS-19's table marks <em>per frame</em> that this frame has raised.</summary>
+    private readonly HashSet<string> _raised = new(StringComparer.Ordinal);
+
     private FeatureStatus _status = FeatureStatus.Rendered;
     private Rule _rule = Rule.None;
+
+    /// <summary>The first preset §2.1's second arm refused anywhere in this frame, or null.</summary>
+    /// <remarks>Held rather than emitted, for the reason <see cref="EmitGeometryOther"/> gives.</remarks>
+    private string? _geometryOther;
 
     private ShapeFramePainter(ReportBuilder report, DrawingFrame frame, ReportLocation where)
     {
@@ -96,9 +103,12 @@ internal sealed class ShapeFramePainter
         GeometryOther,
         GeometryRefused,
         DegenerateGroup,
+        NoChildSpace,
         PictureFill,
         Gradient,
         Pattern,
+        LineWidthRefused,
+        DashRefused,
         Arrowhead,
         DashPreset,
         CompoundLine,
@@ -119,9 +129,9 @@ internal sealed class ShapeFramePainter
     /// <param name="report">The run accumulator.</param>
     /// <returns>
     /// The plan, or <see langword="null"/> when the frame paints nothing at all — a
-    /// <c>@fPrintsWithSheet="0"</c> frame, a group whose child space is degenerate, a shape whose
-    /// geometry refused, or one that simply states no fill and no line. A null plan emits no ops
-    /// and no <c>save</c>/<c>restore</c> pair; the occurrence is written either way.
+    /// <c>@fPrintsWithSheet="0"</c> frame, a group whose child space is degenerate or absent, a
+    /// shape whose geometry refused, or one that simply states no fill and no line. A null plan
+    /// emits no ops and no <c>save</c>/<c>restore</c> pair; the occurrence is written either way.
     /// </returns>
     /// <exception cref="ArgumentNullException">Any argument is <see langword="null"/>.</exception>
     internal static ShapeFramePlan? Plan(
@@ -172,9 +182,8 @@ internal sealed class ShapeFramePainter
                 break;
 
             case ShapeFrameSkip.NoRectangle:
-                report.Warn(
+                painter.Warn(
                     ShapeWarnings.FrameSkipped,
-                    ShapeWarnings.Severity(ShapeWarnings.FrameSkipped),
                     [where.ObjectId ?? string.Empty, "its anchor states no rectangle (FS-03 §14)"],
                     where);
                 painter.Emit(FeatureStatus.Skipped, where, NoRectangleDetail);
@@ -273,6 +282,12 @@ internal sealed class ShapeFramePainter
         }
 
         Emit(_status, _where, _rule == Rule.None ? RenderedDetail() : Sentence(_rule));
+
+        if (_geometryOther is string refused)
+        {
+            EmitGeometryOther(refused);
+        }
+
         return _ops.Count == 0 ? null : new ShapeFramePlan(_ops.ToImmutable());
     }
 
@@ -303,7 +318,9 @@ internal sealed class ShapeFramePainter
         if (effects.Any)
         {
             // §6: once per frame, not once per effect — one shape losing its shadow and its glow is
-            // one deviation with two causes.
+            // one deviation with two causes. `effects.Any` is the union of the three flags, which
+            // covers "not once per effect"; `Warn`'s per-frame cadence covers a group whose second
+            // member states one too.
             Note(Rule.Effects, FeatureStatus.Approximated);
             Warn(ShapeWarnings.EffectsNotRendered, [], where);
         }
@@ -366,9 +383,22 @@ internal sealed class ShapeFramePainter
             Warn(ShapeWarnings.EffectsNotRendered, [], where);
         }
 
-        // §9.1's mapping is stated over `a:chOff`/`a:chExt`; a group that states neither is read at
-        // the identity, which is the mapping its own box already is.
-        IrRect child = Child(group.Transform, box);
+        if (Child(group.Transform) is not IrRect child)
+        {
+            // §9.1's mapping is stated over `a:chOff` and `a:chExt` together and over nothing
+            // else, and its two sides are in different units — see `Child`. So a group missing
+            // either is one this module cannot place the members of, and the documented fallback is
+            // draw none of them and say so rather than to invent a space for them (FS-19 OPEN-37).
+            // `unsupported` rather than `skipped`: a degenerate `chExt` is a group whose own extent
+            // says it shows nothing, and this is a group that shows something nobody here has
+            // measured where.
+            Note(Rule.NoChildSpace, FeatureStatus.Unsupported);
+            Warn(
+                ShapeWarnings.FrameSkipped,
+                [where.ObjectId ?? string.Empty, "its grpSpPr/a:xfrm does not state both a:chOff and a:chExt, so §9.1's child-space mapping is not stated for it (FS-19 OPEN-37)"],
+                where);
+            return;
+        }
 
         if (!ShapeTransform.TryChildSpace(child, box, out ShapeTransform toGroup))
         {
@@ -515,7 +545,7 @@ internal sealed class ShapeFramePainter
                     // honest flag, and the frame's text body still draws (§7, phase 5's).
                     Note(Rule.GeometryOther, FeatureStatus.Unsupported);
                     Warn(ShapeWarnings.PresetNotImplemented, [preset.Name], where);
-                    EmitGeometryOther(where, preset.Name);
+                    _geometryOther ??= preset.Name;
                     return false;
                 }
 
@@ -750,6 +780,15 @@ internal sealed class ShapeFramePainter
         double widthPt = (line.Width ?? DefaultLineWidthEmu) / EmuPerPoint;
         if (!double.IsFinite(widthPt) || widthPt < 0.0)
         {
+            // §5's first row is stated over `ST_LineWidth`, which admits 0 upwards; `@w="-12700"`
+            // is a width this table has no row for and a stroke this engine has no width to draw.
+            // Reported rather than dropped in silence (FS-00 §3 R2): the file asked for a line and
+            // there is none on the page, and OPEN-38 is the row that asks what Excel does with it.
+            Note(Rule.LineWidthRefused, FeatureStatus.Approximated);
+            Warn(
+                ShapeWarnings.LineApproximated,
+                [where.ObjectId ?? string.Empty, "@w is outside ST_LineWidth's non-negative range, so no stroke is drawn (FS-19 OPEN-38)"],
+                where);
             return null;
         }
 
@@ -775,7 +814,32 @@ internal sealed class ShapeFramePainter
     }
 
     /// <summary>§5.1's array in sheet points, or empty for a continuous stroke.</summary>
+    /// <remarks>
+    /// <b>An array of nothing but zeros is emitted as no array at all.</b> Every entry below is a
+    /// multiple of the line width, so <c>@w="0"</c> — which §5's own first row admits, and
+    /// <c>ST_LineWidth</c> with it — takes any dash to <c>[0, 0, …]</c>: a pattern with no period,
+    /// which FS-08 §7 admits as a list of non-negative lengths and which no renderer can step
+    /// through. The ink is the same either way, because a dash of zero length draws nothing and a
+    /// gap of zero hides nothing, so this is a representability guard and not a deviation — §5's
+    /// prose carries it.
+    /// </remarks>
     private ImmutableArray<double> Dash(LineDash? dash, double widthPt, ReportLocation where)
+    {
+        ImmutableArray<double> stated = Stated(dash, widthPt, where);
+
+        foreach (double entry in stated)
+        {
+            if (entry > 0.0)
+            {
+                return stated;
+            }
+        }
+
+        return [];
+    }
+
+    /// <summary>§5.1's array as the file states it, before <see cref="Dash"/>'s zero guard.</summary>
+    private ImmutableArray<double> Stated(LineDash? dash, double widthPt, ReportLocation where)
     {
         switch (dash)
         {
@@ -804,7 +868,7 @@ internal sealed class ShapeFramePainter
 
             case LineDash.Custom custom:
                 // §5's exact row: `ds/@d` and `@sp` are thousandths of a percent of the width.
-                return Custom(custom.Stops, widthPt);
+                return Custom(custom.Stops, widthPt, where);
 
             default:
                 return [];
@@ -822,10 +886,39 @@ internal sealed class ShapeFramePainter
         return scaled.MoveToImmutable();
     }
 
-    private static ImmutableArray<double> Custom(IReadOnlyList<DashStop> stops, double widthPt)
+    /// <summary>§5's <c>a:custDash</c> row, with the range its own schema type states.</summary>
+    /// <remarks>
+    /// <b>A negative stop is refused rather than spent.</b> <c>ST_PositivePercentage</c> is the type
+    /// <c>a:ds/@d</c> and <c>@sp</c> are declared with and it admits nothing below zero, while
+    /// <c>DrawingMlReader.Percent</c> admits any signed <c>int32</c> — this is the first front that
+    /// spends the value, so the range check belongs here. What it stops is not a wrong dash: a
+    /// negative entry reaches <c>IrValidator</c> as <c>NegativeLength</c> (FS-08 §7) and
+    /// <c>WorkbookConversion.WriteIr</c> throws, so the same workbook converts with <c>--emit-ir</c>
+    /// and without it to two different answers. Dropping the whole array rather than the one stop
+    /// keeps the pattern the file stated from being replaced by a shorter one nobody wrote.
+    /// </remarks>
+    private ImmutableArray<double> Custom(
+        IReadOnlyList<DashStop> stops,
+        double widthPt,
+        ReportLocation where)
     {
         if (stops.Count == 0)
         {
+            return [];
+        }
+
+        foreach (DashStop stop in stops)
+        {
+            if (stop.Dash >= 0 && stop.Space >= 0)
+            {
+                continue;
+            }
+
+            Note(Rule.DashRefused, FeatureStatus.Approximated);
+            Warn(
+                ShapeWarnings.LineApproximated,
+                [where.ObjectId ?? string.Empty, "an a:custDash stop states a @d or @sp outside ST_PositivePercentage's range, so the dash is dropped and the stroke drawn continuous (FS-19 OPEN-38)"],
+                where);
             return [];
         }
 
@@ -859,9 +952,11 @@ internal sealed class ShapeFramePainter
         return new ShapeArrowhead(type, Size(stated.Width), Size(stated.Length));
     }
 
-    /// <summary>§5.2's deviation for one frame's line ends — <b>once</b>, however many it states.</summary>
+    /// <summary>§5.2's deviation for one shape's line ends — <b>once</b>, however many it states.</summary>
     /// <remarks>
-    /// <b>Per frame, which is the cadence FS-19's table states for W4207</b> and the one §6 argues for
+    /// <b>Both ends in one row here, and the frame's cadence in <see cref="Warn"/>.</b> W4207's row
+    /// says <em>per frame</em> and a frame can hold many shapes, so the join below covers one shape's
+    /// two ends and <see cref="Warn"/> covers the frame's many shapes — the same answer §6 argues for
     /// its own code: one shape losing the shape of both its heads is one deviation with two causes.
     /// §5.2's closing paragraph splits the <em>arm</em> into the detail rather than into a second
     /// code — what is approximated is the head's outline for the four types it fits with residual
@@ -1000,16 +1095,28 @@ internal sealed class ShapeFramePainter
             where);
     }
 
-    /// <summary>§9.1's child-space rectangle — <c>a:chOff</c> and <c>a:chExt</c>, in EMU.</summary>
-    private static IrRect Child(ModelShapeTransform? xfrm, IrRect box)
+    /// <summary>
+    /// §9.1's child-space rectangle — <c>a:chOff</c> and <c>a:chExt</c>, in EMU — or
+    /// <see langword="null"/> where the group states neither.
+    /// </summary>
+    /// <remarks>
+    /// <b>There is no identity to fall back on, and that is the whole of this method's care.</b>
+    /// §9.1's mapping carries a member's <c>a:off</c>/<c>a:ext</c> from child space — <b>EMU</b> —
+    /// onto the group's box, which this module has already resolved to <b>points</b>; the two sides
+    /// are in different units and the mapping is what converts them. A group that does not state
+    /// both has no identity available: reading the group's own box as its child space makes
+    /// <c>TryChildSpace</c> the identity over points and spends every member's EMU offset as
+    /// if it were one, which is a factor of 12700 and puts the ink off the page. §9.1 states the
+    /// mapping over <c>chOff</c> and <c>chExt</c> together, and both are <c>minOccurs="0"</c> in
+    /// <c>CT_GroupTransform2D</c>, so a file stating neither — or one of the two — is valid and the
+    /// document is silent about it. FS-19
+    /// <b>OPEN-37</b> is the row, and the fallback until it is measured is <see cref="Group"/>'s.
+    /// </remarks>
+    private static IrRect? Child(ModelShapeTransform? xfrm)
     {
         if (xfrm?.ChildOffset is not EmuVector offset || xfrm.ChildExtent is not EmuVector extent)
         {
-            // A group that states no child space is read at the identity: its members' coordinates
-            // are the group box's own. That is the only mapping available from what the file states
-            // and is the one the census says is never reached — one `a:chOff` per `xdr:grpSp`, 212
-            // against 212.
-            return box;
+            return null;
         }
 
         return new IrRect(offset.XEmu, offset.YEmu, extent.XEmu, extent.YEmu);
@@ -1264,6 +1371,10 @@ internal sealed class ShapeFramePainter
         Rule.DegenerateGroup =>
             "§9.1: the group's a:chExt has no extent on one axis, so the child-space mapping is "
             + "undefined and neither the group nor its members are drawn.",
+        Rule.NoChildSpace =>
+            "§9.1: the group does not state both a:chOff and a:chExt, and §9.1 states its members' "
+            + "mapping over those two together, so no member of it is placed and none is drawn "
+            + "(OPEN-37).",
         Rule.PictureFill =>
             "§4: a:blipFill is not rendered at M1, so the shape is drawn without its picture fill; "
             + "the image op arrives with RE-1161's picture pipeline.",
@@ -1273,6 +1384,12 @@ internal sealed class ShapeFramePainter
         Rule.Pattern =>
             "§4.1: a:pattFill is blended flat at its measured coverage — out = fg×c + bg×(1−c) per "
             + "sRGB channel — so the colour is right and the texture is not drawn.",
+        Rule.LineWidthRefused =>
+            "§5: the a:ln states a @w outside ST_LineWidth's non-negative range, so there is no "
+            + "width to stroke at and no stroke is drawn; the shape keeps its fill (OPEN-38).",
+        Rule.DashRefused =>
+            "§5: an a:custDash stop states a @d or @sp outside ST_PositivePercentage's range, so "
+            + "the dash is dropped and the stroke is drawn continuous at its stated width (OPEN-38).",
         Rule.Arrowhead =>
             "§5.2: the line end is drawn from §5.3's outline table; W4207 carries which of the two "
             + "arms this frame reached.",
@@ -1306,15 +1423,43 @@ internal sealed class ShapeFramePainter
         + "and its line, in the rectangle FS-03 §14 resolves its anchor to. Nothing about it is "
         + "approximated, reduced or unsupported.";
 
-    /// <summary>Raises one W42xx row at its own severity, from FS-19's table and never from here.</summary>
-    private void Warn(string code, object?[] args, ReportLocation where) =>
-        _report.Warn(code, ShapeWarnings.Severity(code), args, where);
+    /// <summary>Raises one W42xx row at its own severity and its own cadence, both FS-19's.</summary>
+    /// <remarks>
+    /// <b>The cadence is why this is a method and not a call to <see cref="ReportBuilder.Warn"/>.</b>
+    /// A painter is one anchored frame, and a frame is a whole subtree: a group holding two shadowed
+    /// members reaches §6's rule twice and a group holding two tier-2 presets reaches §2.1's twice.
+    /// FS-19's table answers that in its <em>When</em> column — the rows marked <em>per frame</em>
+    /// are raised once however many shapes inside it fire, and the rows that state no cadence carry
+    /// an <c>{objectId}</c> and are raised at the object their sentence names, which inside a group
+    /// is the member. The first firing's arguments are the ones reported, for the reason
+    /// <see cref="Rule"/> gives about a <c>detail</c>: FS-09 §6 keeps the first and aggregates the
+    /// rest under it, so a second row varying only in its arguments describes one shape and not the
+    /// frame.
+    /// </remarks>
+    private void Warn(string code, object?[] args, ReportLocation where)
+    {
+        if (ShapeWarnings.Cadence(code) == ShapeWarningCadence.PerFrame && !_raised.Add(code))
+        {
+            return;
+        }
 
-    /// <summary>§2.1's second arm as its own registry row.</summary>
-    private void EmitGeometryOther(ReportLocation where, string preset) => _report.Add(
+        _report.Warn(code, ShapeWarnings.Severity(code), args, where);
+    }
+
+    /// <summary>
+    /// §2.1's second arm as its own registry row — <b>once for the frame</b>, at its own location.
+    /// </summary>
+    /// <remarks>
+    /// Deferred to the end of <see cref="Run"/> rather than written where the preset was refused,
+    /// because §9.3 gives a group member no registry row of its own and §11 opens with "one
+    /// occurrence per frame per id": a group holding two tier-2 members is one frame that lost two
+    /// outlines, not two frames. The preset named is the first one refused, which is the same choice
+    /// W4201 makes and for the same reason.
+    /// </remarks>
+    private void EmitGeometryOther(string preset) => _report.Add(
         Features.F_LAY_ShapeGeometryOther,
         FeatureStatus.Unsupported,
-        where,
+        _where,
         "§2.1: the preset is outside FS-19 §2.2's tier-1 table. Nothing is drawn in its outline "
             + "and W4201 names it; the honest flag is this row's specified behaviour rather than a "
             + $"gap in it. Preset: {preset}.");

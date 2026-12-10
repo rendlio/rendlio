@@ -79,17 +79,17 @@ public sealed class Fs19OpenRowsRecordTests
     /// words. <see cref="OpenRowsWord"/> is that spelling; declared as a pair for the reason
     /// <see cref="AuthoredInputs"/> and <see cref="AuthoredWord"/> are.
     /// </summary>
-    private const int OpenRows = 36;
+    private const int OpenRows = 38;
 
     /// <inheritdoc cref="OpenRows"/>
-    private const string OpenRowsWord = "thirty-six";
+    private const string OpenRowsWord = "thirty-eight";
 
     /// <summary>How <see cref="MeasuredRows"/>'s length is spelt in both documents' prose.</summary>
     private const string MeasuredWord = "eighteen";
 
     /// <summary>
     /// The rows of <see cref="OpenRows"/> this phase did not measure — OPEN-6, 7, 21, 22, 23, 24,
-    /// 25, 26 and 27 through 36. Held as a number rather than a list because what the record's
+    /// 25, 26 and 27 through 38. Held as a number rather than a list because what the record's
     /// header claims about them is a count, and the count is what closes its arithmetic.
     /// </summary>
     /// <remarks>
@@ -101,24 +101,25 @@ public sealed class Fs19OpenRowsRecordTests
     /// did not. Dropping the struck three would break the split rather than update it.
     /// </para>
     /// <para>
-    /// Thirteen of the eighteen were filed after the run and could not have been measured by it:
+    /// Fifteen of the twenty were filed after the run and could not have been measured by it:
     /// RE-1236's three §4 colour-transform rows, RE-1162 phase 3's nine, and RE-1162 phase 4a's
-    /// one. Their ids are not spelled out, for the reason the assertion below gives —
+    /// three. Their ids are not spelled out, for the reason the assertion below gives —
     /// <c>Fs04FixtureWiringTests</c> sweeps every <c>*.cs</c> of this assembly for the literal of
     /// FS-04's percentile row, and one of the three shares its number today.
     /// </para>
     /// <para>
-    /// <b>It counts the same as <see cref="MeasuredWord"/> now, and the two are still different
-    /// claims.</b> Eighteen rows named a rig task and this run measured every one of them; eighteen
-    /// others did not, for reasons spread over four phases. The record's header states the two in
-    /// two sentences and the assertions below read each from its own — a single number could not
-    /// have told them apart either, and the pair is what makes the arithmetic close.
+    /// <b>It counted the same as <see cref="MeasuredWord"/> until RE-1162 phase 4a's review round
+    /// filed two more, and the two were always different claims.</b> Eighteen rows named a rig task
+    /// and this run measured every one of them; twenty others did not, for reasons spread over four
+    /// phases. The record's header states the two in two sentences and the assertions below read
+    /// each from its own — a single number could not have told them apart either, and the pair is
+    /// what makes the arithmetic close.
     /// </para>
     /// </remarks>
-    private const int UnmeasuredRows = 18;
+    private const int UnmeasuredRows = 20;
 
     /// <inheritdoc cref="UnmeasuredRows"/>
-    private const string UnmeasuredWord = "eighteen";
+    private const string UnmeasuredWord = "twenty";
 
     /// <summary>A row of §2.1's digest table: the input, its route, its frames, and its two digests.</summary>
     private static readonly Regex DigestRow = new(

@@ -14,7 +14,52 @@ namespace Rendlio.Layout;
 /// <param name="Code">The W42xx code.</param>
 /// <param name="Severity">The severity FS-19's table assigns the row.</param>
 /// <param name="Template">The message template, as a composite format string.</param>
-internal sealed record ShapeWarning(string Code, WarningSeverity Severity, string Template);
+/// <param name="Cadence">How often FS-19's <em>When</em> column says the row may be raised.</param>
+internal sealed record ShapeWarning(
+    string Code,
+    WarningSeverity Severity,
+    string Template,
+    ShapeWarningCadence Cadence);
+
+/// <summary>
+/// How often FS-19's Warning-codes table says one of its rows may be raised — the <em>When</em>
+/// column's cadence, as data.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Read off the column, not decided here.</b> FS-19's table states a cadence for most of its
+/// rows ("per frame", "once per sheet") and states none for the rest; its Warning-codes section
+/// resolves the silence — a row that states no cadence carries an <c>{objectId}</c> and is raised at
+/// the object its sentence names, which inside a group is the <em>member</em>. So the column has
+/// three values and this enum has three members, and <c>Fs19WarningTableTests</c> parses the column
+/// and compares.
+/// </para>
+/// <para>
+/// <b>It is load-bearing for one caller.</b> <c>ShapeFramePainter</c> plans an anchored frame and
+/// walks every shape inside it, so a group holding two shadowed members reaches §6's rule twice; the
+/// cadence is what turns the second reach into no second row. Without it "once per frame — not once
+/// per effect" is true of a bare shape and false of a group, which is the one case FS-19 §6's
+/// sentence exists to cover.
+/// </para>
+/// </remarks>
+internal enum ShapeWarningCadence
+{
+    /// <summary>
+    /// Once for the anchored frame, however many shapes inside it fire the rule. The first firing's
+    /// arguments are the ones reported, which is FS-09 §6's own rule for a <c>detail</c>.
+    /// </summary>
+    PerFrame,
+
+    /// <summary>
+    /// Once for each object the sentence names — a frame, or a member inside one. Every row in this
+    /// class carries an <c>{objectId}</c>, which is what makes the second row a different sentence
+    /// rather than a repeat of the first.
+    /// </summary>
+    PerObject,
+
+    /// <summary>Once for the sheet, carrying a count of the frames it is about.</summary>
+    PerSheet,
+}
 
 /// <summary>
 /// The FS-19 warning table: every code the drawing-shapes module owns, with the wording FS-19
@@ -112,46 +157,83 @@ public static class ShapeWarnings
         new(
             PresetNotImplemented,
             WarningSeverity.Warn,
-            "Shape preset '{0}' not implemented; outline not drawn"),
-        new(GradientBanded, WarningSeverity.Info, "Gradient fill banded into {0} strips"),
+            "Shape preset '{0}' not implemented; outline not drawn",
+            ShapeWarningCadence.PerFrame),
+        new(
+            GradientBanded,
+            WarningSeverity.Info,
+            "Gradient fill banded into {0} strips",
+            ShapeWarningCadence.PerFrame),
         new(
             PatternTextureNotDrawn,
             WarningSeverity.Info,
-            "Pattern '{0}' blended flat at its measured coverage of {1}; the texture is not drawn"),
+            "Pattern '{0}' blended flat at its measured coverage of {1}; the texture is not drawn",
+            ShapeWarningCadence.PerFrame),
         new(
             PictureFillNotRendered,
             WarningSeverity.Warn,
-            "Picture fill not rendered; shape drawn without it"),
-        new(EffectsNotRendered, WarningSeverity.Info, "Shape effects and 3-D not rendered"),
+            "Picture fill not rendered; shape drawn without it",
+            ShapeWarningCadence.PerFrame),
+        new(
+            EffectsNotRendered,
+            WarningSeverity.Info,
+            "Shape effects and 3-D not rendered",
+            ShapeWarningCadence.PerFrame),
         new(
             DashPhaseNotDerived,
             WarningSeverity.Info,
-            "Dash preset '{0}' drawn with its measured array; phase and cap not re-derived"),
-        new(ArrowheadApproximated, WarningSeverity.Info, "Arrowhead '{0}' approximated: {1}"),
+            "Dash preset '{0}' drawn with its measured array; phase and cap not re-derived",
+            ShapeWarningCadence.PerFrame),
+        new(
+            ArrowheadApproximated,
+            WarningSeverity.Info,
+            "Arrowhead '{0}' approximated: {1}",
+            ShapeWarningCadence.PerFrame),
         new(
             ShapeRunsOutlined,
             WarningSeverity.Info,
-            "{0} shape text runs emitted as outlines; not text-extractable"),
-        new(TextApproximated, WarningSeverity.Info, "Text in '{0}' approximated: {1}"),
+            "{0} shape text runs emitted as outlines; not text-extractable",
+            ShapeWarningCadence.PerSheet),
+        new(
+            TextApproximated,
+            WarningSeverity.Info,
+            "Text in '{0}' approximated: {1}",
+            ShapeWarningCadence.PerObject),
         new(
             GeometryNotEvaluable,
             WarningSeverity.Warn,
-            "Custom geometry in '{0}' could not be evaluated: {1}"),
-        new(FrameSkipped, WarningSeverity.Warn, "Drawing frame '{0}' skipped: {1}"),
+            "Custom geometry in '{0}' could not be evaluated: {1}",
+            ShapeWarningCadence.PerObject),
+        new(
+            FrameSkipped,
+            WarningSeverity.Warn,
+            "Drawing frame '{0}' skipped: {1}",
+            ShapeWarningCadence.PerObject),
         new(
             FrameCutByPageBreak,
             WarningSeverity.Info,
-            "{0} drawing frames cut by a page break; drawn clipped per page"),
+            "{0} drawing frames cut by a page break; drawn clipped per page",
+            ShapeWarningCadence.PerSheet),
         new(
             FrameOverTitleBand,
             WarningSeverity.Info,
-            "Drawing frame '{0}' repeated with its title band; drawn once per page it reaches"),
+            "Drawing frame '{0}' repeated with its title band; drawn once per page it reaches",
+            ShapeWarningCadence.PerFrame),
         new(
             FramePastPrintArea,
             WarningSeverity.Info,
-            "Drawing frame '{0}' past the print area drawn clipped to the page's content block"),
-        new(LineApproximated, WarningSeverity.Info, "Line of '{0}' approximated: {1}"),
-        new(TransformApproximated, WarningSeverity.Info, "Transform of '{0}' approximated: {1}"),
+            "Drawing frame '{0}' past the print area drawn clipped to the page's content block",
+            ShapeWarningCadence.PerFrame),
+        new(
+            LineApproximated,
+            WarningSeverity.Info,
+            "Line of '{0}' approximated: {1}",
+            ShapeWarningCadence.PerObject),
+        new(
+            TransformApproximated,
+            WarningSeverity.Info,
+            "Transform of '{0}' approximated: {1}",
+            ShapeWarningCadence.PerObject),
     ];
 
     /// <summary>The FS-19 warning-code table (W42xx), built from the rows FS-19 publishes.</summary>
@@ -164,13 +246,24 @@ public static class ShapeWarnings
     /// <param name="code">A W42xx code.</param>
     /// <returns>The severity from FS-19's own row.</returns>
     /// <exception cref="ArgumentException">The code is not one FS-19 publishes.</exception>
-    internal static WarningSeverity Severity(string code)
+    internal static WarningSeverity Severity(string code) => Row(code).Severity;
+
+    /// <summary>
+    /// The cadence FS-19's <em>When</em> column states for a code, as the emitter wants it.
+    /// </summary>
+    /// <param name="code">A W42xx code.</param>
+    /// <returns>The cadence from FS-19's own row.</returns>
+    /// <exception cref="ArgumentException">The code is not one FS-19 publishes.</exception>
+    internal static ShapeWarningCadence Cadence(string code) => Row(code).Cadence;
+
+    /// <summary>FS-19's row for one code.</summary>
+    private static ShapeWarning Row(string code)
     {
         foreach (ShapeWarning row in Rows)
         {
             if (string.Equals(row.Code, code, StringComparison.Ordinal))
             {
-                return row.Severity;
+                return row;
             }
         }
 
