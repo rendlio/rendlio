@@ -822,14 +822,17 @@ internal sealed class CellContentLayout
                 // indent — so the clip takes `W − (wIn − indent)`, one whole indent unit more than
                 // the trigger's own `W − wIn`, on the same side §8.2 put the overhang. Without the
                 // subtraction the promise below is false by 7.460 pt per indent step at Carlito 11,
-                // which is wider than any digit: measured through LayoutEngine, `12345678` in an
-                // 8.43-character column at `horizontal="right" indent="1"` was rescued and then
-                // clipped by 10.812 pt — the whole of its 5.5752 pt leading digit and most of the
-                // next — with a W3022 in the report and the page reading `345678`. `indentPt` is
-                // already zero wherever §8.4 withholds the indent (`horizontal.TakesIndent`, above),
-                // so every other row is untouched by this — `general`, `center`, `centerContinuous`,
-                // `fill` and `justify` alike, which is HorizontalRule.Of's table exhausted — and the
-                // numeric cells the NUM fixtures draw, all of them `general`, compare as before.
+                // which is wider than any digit: measured through LayoutEngine, `12345678` in a
+                // column whose `@width` is STATED as 8.43 — §2.2's `wIn` 41.25 pt, and NOT the
+                // default column §2.3 derives at 64 px for `wIn` 45 pt, where this same cell is
+                // inside its box, never reaches this arm, and is OPEN-39's silent case below — at
+                // `horizontal="right" indent="1"` was rescued and then clipped by 10.812 pt, the
+                // whole of its 5.5752 pt leading digit and most of the next, with a W3022 in the
+                // report and the page reading `345678`. `indentPt` is already zero wherever §8.4
+                // withholds the indent (`horizontal.TakesIndent`, above), so every other row is
+                // untouched by this — `general`, `center`, `centerContinuous`, `fill` and `justify`
+                // alike, which is HorizontalRule.Of's table exhausted — and the numeric cells the
+                // NUM fixtures draw, all of them `general`, compare as before.
                 //
                 // This does NOT move OPEN-39. That row is about the TRIGGER's `A`, which stays
                 // `wIn` alone on §8.1's reading; what changes here is the width the BOUND is
