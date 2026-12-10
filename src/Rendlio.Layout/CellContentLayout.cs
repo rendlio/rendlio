@@ -839,7 +839,19 @@ internal sealed class CellContentLayout
                 // measured against, which §8.2 and §8.10 already fix between them. The two are
                 // independent, and a cell below the trigger is still OPEN-39's — see that row for
                 // the silent case this subtraction cannot reach.
+                //
+                // Not offered to `fill` at all, because the promise is about a number that is DRAWN
+                // and §8.2's `fill` row draws only whole copies (ContentGeometry.FillCopies, below;
+                // OPEN-8). Every display this arm rescues is wider than its box by construction, so
+                // it would draw none: an empty box where rule 4 puts its hashes, under a W3022 that
+                // says the number was drawn clipped — measured before this condition, `123` in a
+                // 16.5 pt box drew no text op. Declined, the cell takes rule 4, whose hashes fit the
+                // box wherever one `#` does, and the row draws them. Keyed on the row the cell
+                // STATES, so a stacked `fill` cell — which OPEN-44 draws as one column at its edge,
+                // digits and all — is declined with the rest: §8.1's width rules run unchanged
+                // before §8.6's branch is taken, which is OPEN-44's own reading for the hash.
                 if (hashes
+                    && horizontal.Kind != HorizontalKind.Fill
                     && formattedWidth <= innerWidth - indentPt
                         + HintingBudgetPt(measured.Advances, measured.NarrowestAdvancePt)
                         + LayoutConstants.Eps)
@@ -2298,6 +2310,14 @@ internal sealed class CellContentLayout
     /// — 7.460 pt at Carlito 11, wider than any digit — and the promise is simply false for the three
     /// rows §8.4 grants an indent to. That is a property of the comparison and not of the budget, so
     /// it is stated at the arm too; changing either without the other reopens it.
+    /// </para>
+    /// <para>
+    /// <b>And only because the caller does not offer the arm to a <c>fill</c> cell.</b> A bound on
+    /// the overhang is a statement about a display that is drawn, and §8.2's <c>fill</c> row draws
+    /// only whole copies (<see cref="ContentGeometry.FillCopies"/>, OPEN-8), so a display wider than
+    /// its box — which every display this arm rescues is — draws no copy at all. That row places
+    /// neither an edge nor an overhang, so the list of sides above does not reach it; the caller's
+    /// exclusion is what keeps "no advance disappears" true there, by sending the cell to the hash.
     /// </para>
     /// <para>
     /// <b>And it is a promise about rescued cells only.</b> A cell whose <c>W</c> is inside

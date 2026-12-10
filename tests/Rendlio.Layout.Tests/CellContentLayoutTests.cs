@@ -1512,6 +1512,98 @@ public sealed class CellContentLayoutTests
             .ShouldNotContain(LayoutWarnings.NumericDrawnInsideHintingBudget);
     }
 
+    /// <summary>
+    /// §8.1's budget is offered only where the cell then draws the number it rescued — every row of
+    /// §8.2 but <c>fill</c>, whose whole-copies rule draws no copy of a display wider than its box.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The promise is §8.1's: an overhang the budget admits is strictly narrower than every advance,
+    /// so §8.10 cannot remove the whole of any of them. That is a sentence about a display that is
+    /// <em>drawn</em>, and §8.2's <c>fill</c> row does not draw one: it repeats
+    /// <c>k = Floor((wIn + EPS) / textW)</c> whole copies (OPEN-8), a display the arm rescues is wider
+    /// than its box by construction, so <c>k</c> is 0. Measured through <see cref="LayoutEngine"/>
+    /// before the arm declined the row, this value under <c>fill</c> drew no text op at all, while
+    /// W3022 said it was drawn clipped and <c>F-NUM-hash-fill</c> recorded <c>approximated</c> — two
+    /// records of a draw that never happened, and an empty box where FS-02 §17 rule 4 puts its
+    /// hashes. Declined, the cell reaches rule 4, whose hashes fit the box, so the row draws them and
+    /// nothing is reported, which is rule 4's own sentence.
+    /// </para>
+    /// <para>
+    /// <b>Every row, and not only the one that failed</b>, because the promise is quantified over
+    /// them and the argument for it has twice skipped one: §8.4's indent on the three rows that take
+    /// one, then this. The value is the indent pair's, 0.226 pt over a 16.5 pt box on 5.5752 pt
+    /// digits, so it is inside both of §8.1's bounds. <c>justify</c> and <c>distributed</c> reach the
+    /// arm by the wrap they imply rather than state (the trigger reads the stated <c>wrapText</c>),
+    /// and draw left. The stacked pair reads the row as the workbook <em>states</em> it: OPEN-44 draws
+    /// a stacked <c>fill</c> cell as one column at its edge, which would show the digits, and it is
+    /// declined all the same, because §8.1's width rules run unchanged before §8.6's branch is taken
+    /// — the reading OPEN-44 states for the hash itself.
+    /// </para>
+    /// </remarks>
+    /// <param name="horizontal">The §8.2 row the cell states.</param>
+    /// <param name="stacked">Whether it states <c>@textRotation="255"</c> as well.</param>
+    /// <param name="rescued">Whether §8.1's budget is offered to it.</param>
+    [Theory]
+    [InlineData(HorizontalAlignment.General, false, true)]
+    [InlineData(HorizontalAlignment.Left, false, true)]
+    [InlineData(HorizontalAlignment.Center, false, true)]
+    [InlineData(HorizontalAlignment.Right, false, true)]
+    [InlineData(HorizontalAlignment.Fill, false, false)]
+    [InlineData(HorizontalAlignment.CenterContinuous, false, true)]
+    [InlineData(HorizontalAlignment.Justify, false, true)]
+    [InlineData(HorizontalAlignment.Distributed, false, true)]
+    [InlineData(HorizontalAlignment.General, true, true)]
+    [InlineData(HorizontalAlignment.Fill, true, false)]
+    public void The_hinting_budget_is_offered_only_where_the_row_draws_the_number_it_rescues(
+        HorizontalAlignment horizontal,
+        bool stacked,
+        bool rescued)
+    {
+        double innerLeft = OneOp(TestSheets.Text("A1", "x"), Xf()).Op.XPt;
+        CellFormat format = Xf() with
+        {
+            Alignment = CellAlignment.Default with
+            {
+                Horizontal = horizontal,
+                TextRotation = stacked ? CellAlignment.StackedRotation : 0,
+            },
+        };
+
+        IReadOnlyList<IrTextOp> drawn = [.. Ops(Number("A1", BudgetIndentProbe), format).OfType<IrTextOp>()];
+        CompatibilityReport report = Report(Number("A1", BudgetIndentProbe), format);
+        string shown = string.Concat(drawn.Select(static op => op.Unicode));
+
+        if (rescued)
+        {
+            // The number, and every advance of it with some extent inside the box §8.10 clips to.
+            shown.ShouldBe("123");
+            foreach (IrTextOp op in drawn)
+            {
+                double pen = op.XPt;
+                foreach (IrGlyph glyph in op.Glyphs)
+                {
+                    (Math.Min(pen + glyph.AdvPt, innerLeft + NarrowInnerWidth) - Math.Max(pen, innerLeft))
+                        .ShouldBeGreaterThan(0.0);
+                    pen += glyph.AdvPt;
+                }
+            }
+
+            Codes(report).ShouldContain(LayoutWarnings.NumericDrawnInsideHintingBudget);
+            Status(report, Features.F_NUM_HashFill).ShouldBe(FeatureStatus.Approximated);
+        }
+        else
+        {
+            // Rule 4's display, `max(1, Floor(wIn / adv('#')))` hashes, drawn exactly once — they fit
+            // this box, so §8.2's row repeats them once — and a report that is unaffected by it.
+            shown.ShouldNotBeEmpty();
+            shown.ShouldAllBe(static character => character == '#');
+            shown.Length.ShouldBe(Math.Max(1, (int)Math.Floor(NarrowInnerWidth / drawn[0].Glyphs[0].AdvPt)));
+            Codes(report).ShouldNotContain(LayoutWarnings.NumericDrawnInsideHintingBudget);
+            Status(report, Features.F_NUM_HashFill).ShouldBeNull();
+        }
+    }
+
     [Fact]
     public void A_cell_no_run_of_which_asks_for_a_rule_draws_text_alone_and_reports_neither_id()
     {
