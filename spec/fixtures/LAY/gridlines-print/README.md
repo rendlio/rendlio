@@ -171,8 +171,7 @@ borders) and layer 6 (§8's cell content), and nothing else. The cells' `x` cont
 `text` ops for the workbook's 96 content cells, sixteen on every page but the `Hidden` sheet's,
 whose hidden row and hidden column account for the other seven. Layer 4 — FS-04's CF geometry — is
 still its own child's, and it will regenerate this golden when it lands. Layer 7 — §14's drawing
-frames — is wired, and draws nothing here: no painter is composed at this milestone, and this
-workbook anchors no frame.
+frames — is wired, and draws nothing here: this workbook anchors no frame.
 
 **Layer 3 is one op here, and where it is not is the point.** Since RE-657 the `Fills` sheet's amber
 appears: a single `fillRect` at `(98.4, 69)` sized `48 × 15`, `#fff2ccff` — `C3`'s own cell rect, the

@@ -8,8 +8,11 @@ namespace Rendlio.Ooxml;
 /// carries, so that nothing a workbook draws is absent from its report (FS-00 §7).
 /// </summary>
 /// <remarks>
-/// <para><b>Why this exists, and why it is a pass of its own.</b> Layer 7 of FS-03 §12 is empty at
-/// this milestone: no drawing is painted, so every frame a file anchors is missing from the output.
+/// <para><b>Why this exists, and why it is a pass of its own.</b> Layer 7 of FS-03 §12 draws the
+/// three kinds RE-1162 phase 4a landed and no others, so every frame of a kind it does not claim —
+/// a picture, a chart, SmartArt, a form control — is anchored by the file and missing from the
+/// output. Those are the kinds this pass still reports, and only those: a kind layer 7 draws
+/// reports itself at the moment of drawing (FS-19 §11) and falls through the switch below.
 /// Until RE-784 there was not even an id to say so with — the registry named a raster needing
 /// transcode, a metafile and an embedded object's cached image, and named neither a picture's
 /// presence nor DrawingML geometry at all. RE-784 minted the seven rows (FS-01 §2.1's
@@ -64,7 +67,7 @@ public static class DrawingFrames
 {
     private const string PictureDetail =
         "An anchored picture is present and nothing is drawn in its anchor rectangle (FS-01 §2.1, "
-        + "FS-03 §14). Layer 7 of FS-03 §12 paints no drawing at this milestone, so the area the "
+        + "FS-03 §14). Layer 7 of FS-03 §12 paints no picture at this milestone, so the area the "
         + "picture occupies is left as the sheet beneath it renders. This entry is about the "
         + "picture's presence; what its bytes are — a pass-through JPEG or PNG, a raster needing "
         + "transcode, a metafile — is FS-01 §2.1's own row on the media part.";
@@ -82,38 +85,22 @@ public static class DrawingFrames
         + "is drawn in its anchor rectangle. Rendlio Sheets reads no file the input does not carry, "
         + "so this is the final reading rather than a milestone gap.";
 
-    private const string ShapeDetail =
-        "A DrawingML autoshape is present and nothing is drawn in its anchor rectangle (FS-03 §14). "
-        + "Layer 7 of FS-03 §12 paints no drawing at this milestone, so the area the shape occupies "
-        + "is left as the sheet beneath it renders.";
-
     private const string TextBoxDetail =
-        "A DrawingML text box is present and neither its outline nor its text is drawn (FS-03 §14). "
-        + "Layer 7 of FS-03 §12 paints no drawing at this milestone, so the area the text box "
-        + "occupies is left as the sheet beneath it renders — text a reader can see in Excel is "
-        + "absent from the page rather than merely unstyled.";
-
-    private const string ConnectorDetail =
-        "A DrawingML connector is present and nothing is drawn in its anchor rectangle (FS-03 §14). "
-        + "Layer 7 of FS-03 §12 paints no drawing at this milestone, so the area the connector "
-        + "occupies is left as the sheet beneath it renders.";
-
-    private const string GroupShapeDetail =
-        "A DrawingML group shape is present and nothing in it is drawn (FS-03 §14). A group is one "
-        + "anchored frame however many members it holds — the group's anchor is the only one the "
-        + "markup states — so this is one occurrence for the whole group, and layer 7 of FS-03 §12 "
-        + "paints none of it at this milestone.";
+        "A DrawingML text box is present and its text is not drawn (FS-03 §14). Layer 7 of "
+        + "FS-03 §12 paints no text body at this milestone, so text a reader can see in Excel is "
+        + "absent from the page rather than merely unstyled. The box's own outline and fill are "
+        + "drawn (FS-19), and are one F-LAY-shape occurrence beside this one.";
 
     private const string SmartArtDetail =
         "A SmartArt diagram frame is present and nothing is drawn in its anchor rectangle (FS-03 "
         + "§14). The diagram's own parts are recorded and never opened (FS-01 §2.4), and layer 7 of "
-        + "FS-03 §12 paints no drawing at this milestone, so the area the diagram occupies is left "
+        + "FS-03 §12 paints no SmartArt diagram at this milestone, so the area it occupies is left "
         + "as the sheet beneath it renders.";
 
     private const string FormControlDetail =
         "A native form control — a button, a check box, a list box — is present and is not drawn "
         + "(FS-03 §14). FS-01 §2.4 records the control's properties part and never opens it, and "
-        + "layer 7 of FS-03 §12 paints no drawing at this milestone, so the control is absent from "
+        + "layer 7 of FS-03 §12 paints no form control at this milestone, so the control is absent from "
         + "the page. Excel prints a form control by default, so this is a visible loss rather than "
         + "a screen-only one.";
 
@@ -207,7 +194,6 @@ public static class DrawingFrames
     {
         ReportLocation where = Locate(sheet, frame);
         FeatureStatus status = frame.Hidden ? FeatureStatus.Skipped : FeatureStatus.Unsupported;
-        string detail = frame.Hidden ? HiddenDetail : Detail(frame);
 
         // Twenty rows would be one lookup table if the registry allowed it: analyzer RENDLIO003
         // (FS-00 §9) accepts only a literal Features.* constant at a ReportBuilder.Add call site,
@@ -216,11 +202,11 @@ public static class DrawingFrames
         switch (frame.Kind)
         {
             case DrawingFrameKind.Picture:
-                report.Add(Features.F_IMG_Picture, status, where, detail);
+                report.Add(Features.F_IMG_Picture, status, where, Detail(frame));
                 break;
 
             case DrawingFrameKind.TextBox:
-                report.Add(Features.F_LAY_Textbox, status, where, detail);
+                report.Add(Features.F_LAY_Textbox, status, where, Detail(frame));
                 break;
 
             case DrawingFrameKind.Shape:
@@ -239,7 +225,7 @@ public static class DrawingFrames
                 break;
 
             case DrawingFrameKind.GraphicFrame when frame.Graphic == GraphicFrameContent.SmartArt:
-                report.Add(Features.F_LAY_Smartart, status, where, detail);
+                report.Add(Features.F_LAY_Smartart, status, where, Detail(frame));
                 break;
 
             case DrawingFrameKind.GraphicFrame:
@@ -257,8 +243,11 @@ public static class DrawingFrames
         }
     }
 
-    private static string Detail(DrawingFrame frame) => frame.Kind switch
+    private static string Detail(DrawingFrame frame) => frame.Hidden ? HiddenDetail : frame.Kind switch
     {
+        // No arm for Shape, Connector or GroupShape, and none is reachable: the switch in `Record`
+        // publishes no detail for the three kinds layer 7 draws (FS-19 §11), so this is called
+        // only where its result is spent. Their three strings went with the rows.
         // §2.1 owes a picture with no bytes a different sentence from one whose bytes this
         // milestone does not draw, and the frame carries which it is. The status is the same
         // `unsupported` either way — the page loses a picture in all three cases — so these do not
@@ -271,10 +260,7 @@ public static class DrawingFrames
             PictureSource.Linked => LinkedPictureDetail,
             _ => PictureDetail,
         },
-        DrawingFrameKind.Shape => ShapeDetail,
         DrawingFrameKind.TextBox => TextBoxDetail,
-        DrawingFrameKind.Connector => ConnectorDetail,
-        DrawingFrameKind.GroupShape => GroupShapeDetail,
         _ => SmartArtDetail,
     };
 

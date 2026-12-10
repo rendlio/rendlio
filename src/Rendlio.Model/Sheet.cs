@@ -203,7 +203,7 @@ public sealed record SheetDetections(
 /// <param name="Detections">What the sheet contains that is detected and not rendered.</param>
 /// <param name="Drawings">
 /// The anchored frames of the sheet's <c>xl/drawings/drawingN.xml</c> part, in document order —
-/// the order the file paints them in, and the order FS-03 §12's layer 7 will. Empty for a sheet
+/// the order the file paints them in, and the order FS-03 §12's layer 7 draws them in. Empty for a sheet
 /// that anchors no drawing and for one whose drawing part could not be read (W1005).
 /// <para>
 /// The <em>legacy</em> VML drawing a sheet may also carry (<c>legacyDrawing</c>: note shapes and

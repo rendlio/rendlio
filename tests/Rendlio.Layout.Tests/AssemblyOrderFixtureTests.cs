@@ -95,7 +95,7 @@ public sealed class AssemblyOrderFixtureTests
     /// </para>
     /// <para>
     /// Layers 4 and 7 have no workbook spelling — FS-04's geometry is still its own child's, and
-    /// layer 7 draws only through a painter no run composes at this milestone — so what pins their
+    /// this workbook anchors no drawing part for layer 7 to draw from — so what pins their
     /// <em>slots</em> is
     /// <c>LayoutEngineTests.The_body_layers_emit_in_section_12s_order_…</c>, over lists nothing has to
     /// declare.

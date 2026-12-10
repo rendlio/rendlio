@@ -7,8 +7,9 @@ namespace Rendlio.Layout.Tests;
 /// No <c>spec/fixtures/LAY/*/README.md</c> explains an empty layer by a child that has already
 /// landed: neither in the retired sentence's three phrasings, whose subject was FS-03 §7's gridline
 /// child and §9's border child, nor by naming a layer this engine already emits among the ones still
-/// to come. Both children landed — RE-648 and RE-625 — and an empty gridline, border or content
-/// layer in a LAY golden is now a fact about the workbook, not about the tree.
+/// to come, nor by a painter nothing composes. All three children landed — RE-648, RE-625 and
+/// RE-1162 phase 4a — and an empty gridline, border, content or drawing layer in a LAY golden is
+/// now a fact about the workbook, not about the tree.
 /// </summary>
 /// <remarks>
 /// <para><b>A wrong reason for a right emptiness, which is why nothing else can catch it.</b> The
@@ -36,7 +37,10 @@ namespace Rendlio.Layout.Tests;
 /// exist — so a census that had to be extended by hand for each new fixture would be extended by the
 /// same author who copied the sentence. Every directory under <c>spec/fixtures/LAY</c> is read, and
 /// a fixture added tomorrow is in scope the day its README is.</para>
-/// <para><b>Two censuses, because a list of phrasings cannot see the subject.</b> The three patterns
+/// <para><b>Two censuses of this kind, because a list of phrasings cannot see the subject</b> — and
+/// a third, <see cref="No_LAY_fixture_README_explains_an_empty_layer_7_by_an_uncomposed_painter"/>,
+/// for the one claim neither of them can reach, which names no layer as pending and so is invisible
+/// to a subject reader as well. The three patterns
 /// ban three spellings of the retired sentence; they do not ban the claim it makes. Two READMEs
 /// outside the fourteen — <c>LAY/border-conflict</c> and <c>LAY/gridlines-print</c>, the two a
 /// border- or gridline-minded author is likeliest to copy from — said the same thing about layers 2
@@ -83,10 +87,12 @@ public sealed partial class LayFixtureReadmeLayerStateTests
     /// <remarks>
     /// <b>Layer 7 joined the list when RE-1163 wired §14's fourth bullet</b>, and "emitted" means
     /// exactly what it meant for layers 2, 3, 5 and 6: the engine has a layer that draws, so an
-    /// empty layer 7 in a golden is a fact about the workbook — or about the run composing no
-    /// painter — rather than about a child the tree still owes. A LAY README may still say that no
-    /// chart, picture or shape is *painted* at this milestone, because no painter exists to compose;
-    /// what it may no longer say is that layer 7 itself is somebody's unlanded child.
+    /// empty layer 7 in a golden is a fact about the workbook — or about which kinds the frames on
+    /// it are — rather than about a child the tree still owes. A LAY README may still say that no
+    /// <em>chart</em> is painted at this milestone, because no run composes FS-05's painter, and
+    /// that no <em>picture</em> is (RE-1161). What it may no longer say is that no <em>shape</em>,
+    /// connector or group is — RE-1162 phase 4a composes that painter on every run — nor that
+    /// layer 7 itself is somebody's unlanded child.
     /// </remarks>
     private static readonly int[] Emitted = [1, 2, 3, 5, 6, 7, 8];
 
@@ -114,6 +120,29 @@ public sealed partial class LayFixtureReadmeLayerStateTests
     private const string EmittedLayerControl =
         "Layers 2–4 and 6–7 are their own children's and slot in around it, so the golden is "
         + "regenerated when they land.";
+
+    /// <summary>
+    /// The third census's control: the clause twenty-six of these READMEs carried until RE-1162
+    /// phase 4a, wrapped where they wrapped it. Its subject is a <em>painter</em> rather than a
+    /// layer number, which is why neither Fact above could see it — layer 7 has been in
+    /// <see cref="Emitted"/> since RE-1163, so the number census reads the sentence as true, and
+    /// the wording is none of <see cref="Retired"/>'s three.
+    /// </summary>
+    private const string PainterControl =
+        "Layer 7 (§14's fourth bullet) is wired and is empty here for a different\nreason: no "
+        + "painter is composed at this milestone, and this workbook anchors no frame.";
+
+    /// <summary>
+    /// The negative control, in <c>LAY/drawing-frame-pages</c>' own spelling. A README whose frames
+    /// are all charts may still say a painter is uncomposed, because none is: what
+    /// <see cref="UncomposedPainter"/> bans is the <em>unqualified</em> claim, and the pattern
+    /// discriminates by requiring the words to be adjacent. A pattern loosened until it matched
+    /// this sentence would ban the one true spelling along with the false one, which is why the
+    /// control is asserted rather than the exclusion being described.
+    /// </summary>
+    private const string QualifiedPainterControl =
+        "**`expected.ir.json` is here, and it is the run with no chart painter composed** — which "
+        + "is every run of the product at this milestone.";
 
     /// <summary>What to write instead, quoted in the failure so the fix does not need this file.</summary>
     private const string Remedy =
@@ -184,6 +213,57 @@ public sealed partial class LayFixtureReadmeLayerStateTests
             + "gridlines, no fill, no styled edge, no cell value, no frame a composed painter "
             + "draws — and not because the tree owes it. Name the declaration that is missing "
             + $"instead, and leave the still-its-own-child's list to layer 4 — e.g. \"{Remedy}\"");
+    }
+
+    /// <summary>
+    /// No LAY README explains an empty layer 7 by a painter nothing composes, because
+    /// <c>Rendlio.Layout.ShapeFramePainter</c> is composed on every run since RE-1162 phase 4a.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>A third census, because the second cannot see a reason that names no layer as
+    /// pending.</b> The clause <see cref="PainterControl"/> quotes puts no layer in the future —
+    /// it says layer 7 is <em>wired</em> — so <see cref="StillToCome"/> never reads it, and layer 7
+    /// has been in <see cref="Emitted"/> since RE-1163 in any case. It is the same failure the two
+    /// Facts above exist for, one step further out: a wrong <em>reason</em> for a right emptiness,
+    /// and the twenty-six copies of it were as green here as the sixteen were before RE-1025.</para>
+    /// <para><b>Why a phrasing list is the right instrument for once.</b> The second census reads
+    /// the subject rather than the wording precisely because a list of phrasings cannot see a
+    /// claim. This one is narrow on purpose: it bans the spelling that <em>propagated</em> through
+    /// this directory and the two it wore in the files beside it, because the next README here
+    /// will be written by copying one of them. What it cannot catch
+    /// is a fourth spelling — and that is what a sweep at the moment a painter lands is for; the
+    /// technique is recorded with the change that landed this one. So this Fact is a ratchet on the
+    /// copies, not a proof that the claim is gone.</para>
+    /// </remarks>
+    [Fact]
+    public void No_LAY_fixture_README_explains_an_empty_layer_7_by_an_uncomposed_painter()
+    {
+        // Both controls first, and the negative one is the half that matters here: a pattern
+        // loosened until it caught "no chart painter composed" would ban the sentence
+        // LAY/drawing-frame-pages is right to make, and this Fact would then be a fault generator
+        // rather than a guard.
+        UncomposedPainter().IsMatch(Normalised(PainterControl)).ShouldBeTrue();
+        UncomposedPainter().IsMatch(Normalised(QualifiedPainterControl)).ShouldBeFalse();
+
+        var stale = new List<string>();
+
+        foreach ((string fixture, string normalised) in Readmes())
+        {
+            foreach (Match match in UncomposedPainter().Matches(normalised))
+            {
+                int start = Math.Max(0, match.Index - 90);
+                int end = Math.Min(normalised.Length, match.Index + match.Length + 40);
+                stale.Add($"LAY/{fixture}: \"…{normalised[start..end]}…\"");
+            }
+        }
+
+        stale.ShouldBeEmpty(
+            "RE-1162 phase 4a composes Rendlio.Layout.ShapeFramePainter on every run, so an empty "
+            + "layer 7 in a LAY golden is a fact about which kinds the workbook's frames are — it "
+            + "anchors none, or the ones it anchors are a chart (no run composes FS-05's painter) "
+            + "or a picture (RE-1161) — and not about a painter the tree still owes. Name the kind, "
+            + "e.g. \"Layer 7 — §14's drawing frames — is wired, and draws nothing here: this "
+            + "workbook anchors no frame.\"");
     }
 
     /// <summary>
@@ -313,6 +393,23 @@ public sealed partial class LayFixtureReadmeLayerStateTests
         @"have\s+not\s+landed|children\s+land|none\s+of\s+layers\s+2",
         RegexOptions.CultureInvariant)]
     private static partial Regex Retired();
+
+    /// <summary>
+    /// Three spellings of the uncomposed-painter claim. The first is the one that actually
+    /// propagated here — twenty-six of these READMEs carried it; the other two are banned ahead of
+    /// a copy rather than after one, because they are what the same sentence looked like in the
+    /// sibling files RE-1162 phase 4a corrected beside them (<c>LayoutEngineTests</c>,
+    /// <c>AssemblyOrderFixtures</c>, <c>DrawingFramePagesFixtureTests</c>) and a README author
+    /// copies from whatever is nearest. Adjacency is what makes them discriminate:
+    /// <c>no chart painter is composed</c> and <c>no picture painter exists</c> name a kind between
+    /// the words and are true, so neither matches — <see cref="QualifiedPainterControl"/> is the
+    /// assertion of that rather than the description of it.
+    /// </summary>
+    [GeneratedRegex(
+        @"no\s+painter\s+(?:is|was)\s+composed|no\s+painter\s+exists"
+        + @"|painter\s+no\s+run\s+composes",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex UncomposedPainter();
 
     /// <summary>
     /// The constructions that put a layer in the future. Broader than <see cref="Retired"/> on

@@ -117,7 +117,6 @@ implemented; this workbook declares neither printed gridlines nor a border, so t
 nothing here. Layer 3 (§12's cell fills) is implemented as well, and this workbook declares no
 filled cell, so it contributes nothing here. Layer 4 — FS-04's CF geometry — is still its own
 child's and slots in between the `clipRect` and the `restore` without moving anything after them.
-Layer 7 — §14's drawing frames — is wired and sits in that same span, drawing nothing here: no
-painter is composed at this milestone, and this workbook anchors no frame. This golden already pins
-glyphs, positions, sizes, colours and fonts: layer 8's on every page, and layer 6's for the five
-valued cells.
+Layer 7 — §14's drawing frames — is wired and sits in that same span, drawing nothing here: this
+workbook anchors no frame. This golden already pins glyphs, positions, sizes, colours and fonts:
+layer 8's on every page, and layer 6's for the five valued cells.

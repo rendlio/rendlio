@@ -181,7 +181,8 @@ internal static class LayoutEngineRun
     /// <param name="text">The FS-06 stage.</param>
     /// <param name="chartPainter">
     /// FS-03 §12's layer 7 for a chart frame, or <see langword="null"/> — the default, and what
-    /// every golden is written under, because no painter exists at this milestone.
+    /// every golden is written under, because no chart painter exists at this milestone. The shape,
+    /// connector and group arm beside it needs no seam: it is composed on every run.
     /// </param>
     /// <returns>The inputs.</returns>
     internal static LayoutInputs Inputs(

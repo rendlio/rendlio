@@ -107,9 +107,10 @@ public sealed class LayoutEngineTests
         // The frame test above drives the engine, and on a one-cell sheet only layer 6 is ever
         // non-empty — so it cannot see the order of the rest. This asks PageAssembly directly,
         // which is where §12's order is decided, with EVERY body list non-empty and each op
-        // distinguishable by reference — including layers 4 and 7, which no workbook can yet fill
-        // (FS-04's geometry has no child, and layer 7 draws only through a painter no run composes)
-        // and which a golden therefore cannot pin at all. Layer 8 is here for the half a count
+        // distinguishable by reference — including layers 4 and 7. Layer 4 no workbook can fill at
+        // all, FS-04's geometry having no child; layer 7 one can fill since RE-1162 phase 4a, but
+        // only by anchoring a drawing part, which a hand-built page has none of — so no golden
+        // pins the two of them side by side. Layer 8 is here for the half a count
         // cannot see: §12 puts the header and footer OUTSIDE the body clip, so what is asserted is
         // that layer 6 precedes the `restore` and layer 8 follows it — swap those two and every op
         // count still agrees while the header paints inside the clip that exists to keep it out.
