@@ -33,7 +33,48 @@ internal sealed record CandidateRenderOptions(
     string Culture,
     DateOnly ReferenceDate,
     string FontProfileName,
-    string FontsDirectory);
+    string FontsDirectory)
+{
+    /// <summary>
+    /// FS-10 §2's <c>--format</c> for this render. <see cref="CandidateFormat.Pdf"/> unless the
+    /// caller says otherwise, which every scoring path is.
+    /// </summary>
+    /// <remarks>
+    /// <para><strong>An init-only property with a default rather than a positional parameter</strong>
+    /// — the shape <see cref="AdapterResult.Report"/> already uses, and for the same reason: every
+    /// existing construction site is a scoring render and would have to restate <c>pdf</c> to say
+    /// nothing new. What reads it is <see cref="RendlioSheetsCli.Arguments"/> and
+    /// <see cref="RendlioSheetsCli.CacheIdentity"/>, so a format is a pin like the other four rather
+    /// than a flag one call site spells for itself.</para>
+    /// <para><strong>It is in the cache identity, and that is load-bearing.</strong> Two formats over
+    /// one workbook under one set of pins are two different documents; sharing a raster-cache entry
+    /// between them would hand step 2 the wrong bytes. The identity's <c>format=</c> field used to be
+    /// the literal <c>pdf</c>, so a <see cref="CandidateFormat.Pdf"/> render's key is unchanged by
+    /// this member existing.</para>
+    /// </remarks>
+    internal CandidateFormat Format { get; init; } = CandidateFormat.Pdf;
+}
+
+/// <summary>
+/// The <c>--format</c> values a candidate render may be taken in — FS-10 §2's own spellings, which
+/// are what reach the command line.
+/// </summary>
+/// <remarks>
+/// <c>png</c> is FS-10 §2's third value and is deliberately absent: every consumer in this harness
+/// reads a PDF, and a member nothing can produce a reading from would be a command line this tree
+/// cannot carry out.
+/// </remarks>
+internal enum CandidateFormat
+{
+    /// <summary>FS-07 §1's <c>PdfProfile.Pdf17</c> — FS-13 §3 step 1's render, and the default.</summary>
+    Pdf,
+
+    /// <summary>
+    /// FS-07 §1's <c>PdfProfile.PdfA2b</c>, which FS-10 §2 spells <c>pdfa</c> — the profile §7's
+    /// veraPDF row sets its zero-failed-rules bar over.
+    /// </summary>
+    Pdfa,
+}
 
 /// <summary>
 /// FS-13 §3 step 1 against the surface under test: the Rendlio Sheets CLI, invoked as a process.
@@ -115,7 +156,7 @@ internal static class RendlioSheetsCli
             "--output",
             outputPath,
             "--format",
-            "pdf",
+            Spell(options.Format),
             "--culture",
             options.Culture,
             FontsDirOption,
@@ -159,13 +200,30 @@ internal static class RendlioSheetsCli
 
         return string.Join(
             ' ',
-            "format=pdf",
+            "format=" + Spell(options.Format),
             "deterministic=true",
             "culture=" + options.Culture,
             "reference-date=" + options.ReferenceDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             "font-profile=" + options.FontProfileName,
             "system-fonts=false");
     }
+
+    /// <summary>FS-10 §2's own spelling of a format, which is what the command line carries.</summary>
+    /// <param name="format">The render's format.</param>
+    /// <returns>The <c>--format</c> value.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">A member neither arm names.</exception>
+    /// <remarks>
+    /// Switched rather than lower-cased off the member name: the two vocabularies agree today by
+    /// coincidence of spelling, and a third member whose CLI value is not its identifier would be
+    /// translated silently into a command line FS-10 §2 does not define. The throwing default is
+    /// what turns that into a build-time decision.
+    /// </remarks>
+    internal static string Spell(CandidateFormat format) => format switch
+    {
+        CandidateFormat.Pdf => "pdf",
+        CandidateFormat.Pdfa => "pdfa",
+        _ => throw new ArgumentOutOfRangeException(nameof(format)),
+    };
 
     /// <summary>
     /// The built <c>rendlio</c> binary this repo produced for the configuration the caller was

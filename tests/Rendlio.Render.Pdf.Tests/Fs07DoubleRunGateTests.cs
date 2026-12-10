@@ -48,18 +48,26 @@ namespace Rendlio.Render.Pdf.Tests;
 /// opens to look at a produced page.
 /// </para>
 /// <para>
-/// <b>The corpus half, and where its definition lives.</b> FS-07 §8 and §7 both consume "the corpus
-/// sample" and neither defines it; nothing in FS-13 does either, and FS-13 OPEN-20 is the row that
-/// holds that gap — the selection basis, the file it would be written in, and the FS-13 §1.6
-/// question of whether a digest of a confidential render may be committed at all. Until it is
-/// answered the corpus half is unclaimed, and two tests here keep it so by watching the places a
-/// definition would land: <see cref="The_harness_config_names_no_corpus_sample"/> over
-/// <c>spec/harness-config.yaml</c>'s keys, and
-/// <see cref="The_corpus_sample_half_of_the_row_is_not_claimed"/> over that file and the committed
-/// entries of <c>spec/</c>. Neither watches the git-ignored <c>corpus/</c> mirror: it is a local
-/// checkout CONTRIBUTING.md tells a reader to make, so its presence is not the sample landing, and a red
-/// keyed on it is a red on the operator's own rig with no diff behind it — RE-689's review said so
-/// of this class, and RE-906's remarks recorded the same cost from the other side of the trade.
+/// <b>The corpus half, and which of the two halves is still open.</b> FS-07 §8 and §7 both consume
+/// "the corpus sample" and neither defined it; FS-13 <c>OPEN-20</c> held that gap — the selection
+/// basis, the file it would be written in, and the FS-13 §1.6 question of whether a digest of a
+/// confidential render may be committed at all. <strong>It is ruled (RE-1155) and the two halves
+/// have since parted (RE-980).</strong> §7's veraPDF row is claimed: <c>harness pdfa-sample</c>
+/// renders the sample under <see cref="PdfProfile.PdfA2b"/> and
+/// <c>.github/workflows/corpus-nightly.yml</c> hands the documents to <c>tools/verapdf-gate</c> at
+/// that row's zero-failed-rules bar — written, and unexecuted while that job stays disabled, which
+/// FS-07 §7 states in those words. <strong>§8's half — this class's own acceptance sentence — is
+/// still owed</strong>, and RE-906 is that work: nothing renders the sample on linux-x64 and
+/// win-x64 and cross-compares the bytes. Two tests here keep the distinction honest:
+/// <see cref="The_harness_config_names_no_corpus_sample"/> over <c>spec/harness-config.yaml</c>'s
+/// keys, and <see cref="The_corpus_sample_half_of_the_row_is_not_claimed"/> over the committed
+/// entries of <c>spec/</c> and the declaration's own contents. Neither watches the git-ignored
+/// <c>corpus/</c> mirror: it is a local checkout CONTRIBUTING.md tells a reader to make, so its presence
+/// is not a landing, and a red keyed on it is a red on the operator's own rig with no diff behind it
+/// — RE-689's review said so of this class, and RE-906's remarks recorded the same cost from the
+/// other side of the trade. Neither is keyed on a workflow MENTIONING the declaration either, and
+/// that is RE-980's measurement rather than a preference: the arm that was, stayed green across the
+/// very change it was written to announce, because the consumer is the verb.
 /// </para>
 /// <para>
 /// <b>What this class replaced.</b> RE-906 landed a class of this name that pinned FS-07 §8's
@@ -91,7 +99,8 @@ public class Fs07DoubleRunGateTests
     /// the sample is the <c>smoke: true</c> set of FS-13 §4.1, thirty-one public entries, written as
     /// an explicit id list because FS-07 §8 cross-compares it on two operating systems and a
     /// derivation that moved as the corpus grew would not be a constant. This class asserts that the
-    /// declaration is here and nowhere else; emitting it is still owed (RE-906, RE-980).
+    /// declaration is here and nowhere else. Emitting it for §7's veraPDF row is done (RE-980,
+    /// <c>harness pdfa-sample</c>); emitting it for §8's cross-OS compare is still owed (RE-906).
     /// </remarks>
     private const string CorpusSample = "spec/corpus-sample.json";
 
@@ -456,19 +465,26 @@ public class Fs07DoubleRunGateTests
         // in the tree declares a sample — is false now, deliberately, and asserting it would redden
         // on the landing it was written to announce.
         //
-        // What is still true is the half the class exists for: a sample now EXISTS and is still not
-        // EMITTED. FS-07 §8 wants every file of it rendered on linux-x64 and win-x64 and the bytes
-        // cross-compared, and nothing does that — the corpus is git-ignored (FS-13 §1.1), so a CI
-        // job has to fetch it before it can render anything, which is .github/workflows/
-        // corpus-nightly.yml's business and not this front's. RE-906 is FS-07 §8's corpus half and
-        // RE-980 is the promotion the ruling unblocks.
+        // RE-980 MOVED IT AGAIN, and this time the two halves parted. FS-07 §7's veraPDF row and
+        // §8's cross-OS compare consume one phrase, and until now they were owed together. §7's
+        // half is owed no longer: `harness pdfa-sample` renders the sample under PdfProfile.PdfA2b
+        // and corpus-nightly.yml hands the documents to tools/verapdf-gate at §7's
+        // zero-failed-rules bar (FS-13 §7, amended 2026-12-09). §8's half IS still owed — nothing
+        // renders the sample on linux-x64 and win-x64 and cross-compares the bytes, and RE-906 is
+        // that work.
         //
-        // So the needle is re-aimed rather than removed, exactly as the old message asked of
-        // whoever landed something that was not the sample: the definition is now pinned to ONE
-        // committed declaration, and a SECOND one — a sample key in spec/harness-config.yaml, or a
-        // second sample-shaped file under spec/ — reddens, because two definitions of a set two
-        // FS-07 rows consume is the gap this row held reopened under another name. Delete this test
-        // in the change that extends the compare over the sample, and not before.
+        // WHY THIS TEST'S NAME STILL READS AS IT DOES. It was named for a row that was unclaimed on
+        // both halves, and renaming it would move a reader's citation for a distinction that is
+        // still half true. What it guards now is stated arm by arm below: ONE declaration of the
+        // set (OPEN-20's ruling, which §7's emission consumes and must not fork), and NO committed
+        // digest for it (§8's mechanism, which is what would make its compare real). Delete it in
+        // the change that extends the compare over the sample, and not before.
+        //
+        // The needle is re-aimed rather than removed, exactly as the old message asked of whoever
+        // landed something that was not the compare: a SECOND definition — a sample key in
+        // spec/harness-config.yaml, or a second sample-shaped file under spec/ — reddens, because
+        // two definitions of a set two FS-07 rows consume is the gap this row held reopened under
+        // another name.
         //
         // The mirror is still not read: corpus/ is the git-ignored local checkout CONTRIBUTING.md tells a
         // reader to make, and its presence is not the sample landing.
@@ -528,37 +544,56 @@ public class Fs07DoubleRunGateTests
              wholesale and re-aim this assertion in the same change.
              """);
 
-        // The sample exists; the emission does not. This is the half of FS-07 §8 that is still owed,
-        // and the assertion is what stops "a sample landed" from being read as "§8 is met".
+        // §7's HALF IS CLAIMED NOW; §8's IS NOT, and that split is the whole of what is left to
+        // guard here. The arm that used to stand in this place could not express it: it asked
+        // whether any workflow named the sample file on a non-comment line, and RE-980 landed §7's
+        // half without one — `.github/workflows/corpus-nightly.yml` runs `harness pdfa-sample`, and
+        // the VERB reads the declaration. Measured rather than reasoned about: that arm was still
+        // GREEN on the branch that wired the emission, which is a tripwire blind to the landing it
+        // was written to announce. A textual proxy for "somebody consumes this file" does not
+        // survive the consumer moving one level down, so this arm is keyed on the MECHANISM §8
+        // needs instead of on a mention of the file.
         //
-        // A COMMENT LINE IS NOT A READ, and the distinction is not hypothetical: this assertion was
-        // written over the whole file text, and the first thing that tripped it was a comment in
-        // build.yml saying that no workflow reads the sample yet (RE-1155 round 2, the sweep that
-        // corrected the same file's older claim that no sample was defined at all). A guard whose
-        // message is "a workflow now reads this" must not fire on prose saying the opposite, and
-        // the workflow that documents the gap is exactly the workflow most likely to name the file.
-        // So the scan is per line and skips YAML comments; a line that starts with anything else
-        // and names the file is a use — a `run:` step, a path filter, an `env:` value — and reds.
-        string[] emitted =
+        // What §8 needs, in this class's own words above: "one committed constant per fixture ...
+        // that the Windows run and the Ubuntu run assert against identically". For the corpus
+        // sample that is a committed digest per id, and OPEN-20 ruled the declaration to be IDS
+        // ONLY. So a digest appearing inside it — or in a companion beside it — is §8's compare
+        // landing, and is the change that replaces this test. Nothing in RE-980 writes one:
+        // `harness pdfa-sample` renders into a git-ignored artefacts directory and veraPDF's report
+        // is an uploaded artefact, not a commit.
+        string declaration = SpecFixtures.ReadRepositoryText(CorpusSample);
+
+        // Firing control first, for the two negatives below: a reader handed an empty or moved file
+        // would satisfy both without having read anything.
+        Assert.Contains("\"ids\"", declaration, StringComparison.Ordinal);
+
+        Assert.DoesNotContain("sha256", declaration, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("digest", declaration, StringComparison.OrdinalIgnoreCase);
+
+        string[] companions =
         [
             .. Directory.EnumerateFiles(
-                    SpecFixtures.ResolveRepositoryPath(".github/workflows"), "*.yml")
-                .Where(path => File.ReadLines(path).Any(line =>
-                    line.Contains("corpus-sample.json", StringComparison.Ordinal)
-                    && !line.TrimStart().StartsWith('#')))
-                .Select(path => ".github/workflows/" + Path.GetFileName(path))
+                    SpecFixtures.ResolveRepositoryPath("spec"), "*", SearchOption.AllDirectories)
+                .Select(path => Path.GetFileName(path))
+                .Where(name => name.Contains("corpus-sample", StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(name, Path.GetFileName(CorpusSample), StringComparison.Ordinal))
                 .OrderBy(name => name, StringComparer.Ordinal),
         ];
 
         Assert.True(
-            emitted.Length == 0,
+            companions.Length == 0,
             $"""
-             A workflow now reads {CorpusSample} — [{string.Join(", ", emitted)}]. That is FS-07 §8's corpus
-             half starting to run, so the cross-platform compare in this class should be extended over the
-             sample rather than running on this front's fixtures alone, and this test replaced by it.
-             RE-906 is FS-07 §8's corpus half; RE-980 is the promotion FS-13 OPEN-20's ruling unblocked.
-             FS-13 §1.6 is why the sample is public-tier only, so every id in it may carry a committed
-             digest.
+             {CorpusSample} has grown a companion — [{string.Join(", ", companions)}]. FS-13 OPEN-20 ruled
+             the declaration to be one file of ids and nothing else, and what FS-07 §8 is still missing is a
+             committed constant per id: the sample emitted on linux-x64 and win-x64 and the bytes
+             cross-compared, which is the shape the fixture half of this class already runs in. So this is
+             §8's corpus half landing — extend the cross-platform theories above over the sample and delete
+             this test, which is RE-906's work.
+
+             §7's half is NOT what this guards and is claimed already: RE-980 wired `harness pdfa-sample`
+             and tools/verapdf-gate into corpus-nightly.yml, and NightlyWorkflowTests pins that command
+             line against this project's own parser. FS-13 §1.6 is why the sample is public-tier only, so
+             every id in it may carry a committed digest when §8's half comes.
              """);
     }
 

@@ -146,7 +146,7 @@ for byte, which is the property this fence exists to keep.
 
 ## 2. Verbs
 
-All eleven verbs of FS-13 §7 parse, route and are implemented.
+All twelve verbs of FS-13 §7 parse, route and are implemented.
 
 | Verb | Status |
 |---|---|
@@ -161,8 +161,9 @@ All eleven verbs of FS-13 §7 parse, route and are implemented.
 | `harness competitors [--name <n>]` | implemented — and refuses while `tools/competitors.lock.json` pins nothing (§11 below) |
 | `harness export-benchmarks` | implemented — and refuses a run tree while RUBRIC §12 is unsigned, and today an empty one for a reason of its own (§12 below) |
 | `harness battery (--plan or --score or --aggregate) [--dir <d>] [--dataset <n>] [--sample <n>] [--seed <s>] [--run <id>] [--profile <p>] [--report <path>]` | implemented — and refuses on every machine but the registered confidential one, and refuses a score while RUBRIC §12 is unsigned (§18 below) |
+| `harness pdfa-sample [--out <dir>] [--profile <p>]` | implemented — FS-07 §7's corpus half; refuses without a corpus holding all thirty-one sample ids, and takes neither RUBRIC §12's signature nor FS-13 §2.3's oracle pin (§19 below) |
 
-Seven of the eleven answer a refusal today and that is not the same as being unimplemented: they
+Eight of the twelve answer a refusal today and that is not the same as being unimplemented: they
 parse, route and carry their FS section out to the end, and what stops them is a rule or a missing
 precondition rather than a gap. RUBRIC §12's blank signatures were that rule for five of them until
 2026-11-27. §12 is signed now (RE-1144) and FS-13 §2.3's oracle build is pinned (RE-1143), so what
@@ -173,7 +174,10 @@ it needs is two of them under `oracle/`. `export-benchmarks` refuses an empty ru
 of its own (§12 below), `competitors` stops on FS-13 `OPEN-6`'s undecided competitor list, and
 `battery` refuses on every machine that is not the registered confidential store — a property of the
 box rather than of this tree, so on the registered machine what stops its `--score` is the same
-font-profile lock (§18 below).
+font-profile lock (§18 below). `pdfa-sample` is the eighth, and its precondition is neither a rule
+nor a lock but the corpus itself: it renders the thirty-one ids `spec/corpus-sample.json` names and
+refuses a tree holding fewer, so a checkout with no `corpus/` mirror stops it before a font profile
+is even selected (§19 below).
 
 The rows above state the signature rule **conditionally**, which is why they did not go false on
 2026-11-27 and are left as they are. They deliberately carry no "and today at …" suffix: which gate
@@ -1310,3 +1314,73 @@ none.
 arm. Both are read at the process entry point and passed down; neither is a clock, and no verdict
 turns on the second. A suite that names neither gets a public run on every box, which is what keeps
 the public-mode assertions the same assertions on the registered workstation and on Linux CI.
+
+## 19. `harness pdfa-sample` — FS-07 §7, FS-13 §7
+
+The twelfth verb, and the only one whose requirement is another module's. FS-07 §7's PDF/A-2b
+checklist closes with *"CI gate: veraPDF (approved, CI only) runs on every PdfA2b fixture **and on the
+corpus sample**; **zero** failed rules is the acceptance bar."* RE-690 wired the fixture half and
+declined to claim the row whole, because "the corpus sample" then had no definition anywhere — the
+gap FS-13's Open-decisions table held. It is ruled (RE-1155) and FS-13 §1 states the answer: the
+sample is `spec/corpus-sample.json`. This verb is the emission the ruling's closing sentence said was
+all that remained.
+
+```bash
+dotnet build src/Rendlio.Cli                         # the binary the adapter starts
+dotnet run --project tests/Rendlio.Harness.Cli -- pdfa-sample --corpus <mirror>
+pwsh -File tools/verapdf-gate/verapdf-gate.ps1 -Documents artifacts/pdf-a2b-corpus
+```
+
+### What it does, and what it deliberately does not
+
+It reads the committed id list, refuses anything but the whole of it, selects the FS-13 §2.5 font
+profile, and renders each entry through §3 step 1's argument vector with `--format pdfa` in place of
+`pdf` — one document per id at `<out>/<id>/<id>.pdf`, with the engine's own compat report beside it.
+Then it stops. **The verdict is veraPDF's and not this binary's:** veraPDF is GPL and Java,
+`spec/dependency-policy.json` records it as never-a-dependency, FS-00 §5 admits Java in CI only, and
+the last line this verb prints is the gate invocation that takes the bar. It is the same split
+`oracle-export` makes — the half that is a pure function of the corpus and the pins is a verb, and
+the outside instrument is a workflow step.
+
+**It takes neither RUBRIC §12's signature gate nor FS-13 §2.3's oracle pin**, and it is the only
+rendering verb that takes neither. Those two guard the production of *fidelity* results: a band, a
+`score.json`, a `C-`code about a corpus file measured against Excel. This verb produces none of
+that. What it asserts about a document is ISO 19005-2's and an outside validator says it, so gating
+it on a signed rubric or a pinned Excel build would block a conformance bar on a rig it never reads.
+It does take §2.5's font-profile lock, because a render still has to be handed a font directory.
+
+### Why `--profile` defaults to `ofl-only` and `pagecount`'s to `ms-fonts`
+
+PDF/A-2b conformance is a property of how a document embeds whatever faces it used, not of which
+faces those were — so unlike a page count, the profile is not part of the measurement and the choice
+is free. It is spent on reachability: `ofl-only` is materialised from the committed lock by
+`tools/font-profiles/fetch.ps1` (ADR-014) on any machine, while `ms-fonts` holds Microsoft's faces
+and exists only on the licensed rig. Defaulting to the latter would put FS-07 §7's corpus bar out of
+reach of every machine that is not that one. `--profile ms-fonts` still renders the same sample under
+the other set where it exists, and the documents are validated identically.
+
+### Why `--out` defaults beside the fixture half and not inside it
+
+`artifacts/pdf-a2b-corpus`, a sibling of `artifacts/pdf-a2b`. That tree is cleared and then asserted
+*exactly* by `Fs07PdfA2bChecklistTests`, and `verapdf-gate.ps1` searches it recursively — so a corpus
+document written inside it would either be deleted by that clear or counted as a fixture by that
+gate, and the fixture half's document count would stop meaning what FS-07 §7 says it means. The two
+halves are two directories, two gate runs and two `summary.json` artefacts, which is also what lets
+a reader of the evidence tell which half passed.
+
+This verb clears the `<id>/` directories it owns and nothing else: `--out` is a path an operator
+typed, so deleting it wholesale would make a mistyped one destructive.
+
+### Where it runs
+
+`.github/workflows/corpus-nightly.yml`, after the blob fetch — never `build.yml`, which has no
+corpus checkout. **That job is disabled and the step has therefore never executed:**
+`NIGHTLY_ENABLED` is unset and it still names a self-hosted `corpus` runner and a
+`CORPUS_STORAGE_ACCOUNT` that do not exist (FS-13 §4.2, an operator lane). The step is *written* —
+`NightlyWorkflowTests` replays its command line through this project's own parser, so it is a line
+this build can carry out — and FS-07 §7, this gate's README and the gate's own `summary.json` all say
+"wired, unexecuted in CI" rather than claiming a nightly has taken the bar.
+
+Two further preconditions are the runner's and are worth stating because they are invisible from
+here: the job needs `pwsh` 7 and a `java` on `PATH` for the gate step, neither of which a
+self-hosted runner has by default.

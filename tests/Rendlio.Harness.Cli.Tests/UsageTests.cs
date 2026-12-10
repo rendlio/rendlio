@@ -4,12 +4,12 @@ using System.Text.RegularExpressions;
 namespace Rendlio.Harness.Cli.Tests;
 
 /// <summary>
-/// The FS-13 §7 grammar and the FS-13 §4.2 exit codes: all eleven verbs parse, route and are
+/// The FS-13 §7 grammar and the FS-13 §4.2 exit codes: all twelve verbs parse, route and are
 /// implemented, and no invocation that judged nothing exits 0.
 /// </summary>
 public sealed class UsageTests
 {
-    /// <summary>The eleven verbs of FS-13 §7, verbatim and in the FS's order.</summary>
+    /// <summary>The twelve verbs of FS-13 §7, verbatim and in the FS's order.</summary>
     private static readonly string[] Fs13VerbOrder =
     [
         "validate",
@@ -23,6 +23,7 @@ public sealed class UsageTests
         "competitors",
         "export-benchmarks",
         "battery",
+        "pdfa-sample",
     ];
 
     /// <summary>Number words as README §2 spells them, over the range a verb count can take.</summary>
@@ -39,7 +40,7 @@ public sealed class UsageTests
         "eleven", "twelve", "thirteen", "fourteen", "fifteen",
     ];
 
-    /// <summary>The same eleven, one per theory case.</summary>
+    /// <summary>The same twelve, one per theory case.</summary>
     public static TheoryData<string> Fs13Verbs
     {
         get
@@ -55,12 +56,12 @@ public sealed class UsageTests
     }
 
     [Fact]
-    public void The_verb_table_is_exactly_the_eleven_verbs_fs13_names()
+    public void The_verb_table_is_exactly_the_twelve_verbs_fs13_names()
     {
-        // The grammar is settled in FS-13 §7. A twelfth verb, or a renamed one, is an edit to that
-        // table and has to redden this before it can be typed anywhere else — which is exactly the
-        // route `intake` took to become the ninth, `pagecount` the tenth and `battery` the
-        // eleventh.
+        // The grammar is settled in FS-13 §7. A thirteenth verb, or a renamed one, is an edit to
+        // that table and has to redden this before it can be typed anywhere else — which is exactly
+        // the route `intake` took to become the ninth, `pagecount` the tenth, `battery` the
+        // eleventh and `pdfa-sample` the twelfth.
         Verbs.All.Select(verb => verb.Name).ShouldBe(Fs13VerbOrder, ignoreOrder: false);
     }
 
@@ -89,6 +90,43 @@ public sealed class UsageTests
         Program.DefaultPageCountProfile.ShouldBe(stated.Groups["profile"].Value);
     }
 
+    [Fact]
+    public void The_pdfa_sample_defaults_are_the_ones_fs13_states()
+    {
+        // Both of this verb's options are optional, so the parser refuses neither and Program
+        // chooses both. FS-13 §7's row states both choices; two copies nobody compares are two
+        // copies that drift, and these drift silently — every test that omits the options goes on
+        // passing under whatever the new defaults are.
+        //
+        // The profile default is the interesting half: it is deliberately NOT `pagecount`'s, because
+        // PDF/A-2b conformance is not a font-profile measurement and the free choice was spent on
+        // the profile a runner can materialise from the committed lock. A change that quietly made
+        // it `ms-fonts` would put FS-07 §7's corpus bar out of reach of every machine that is not
+        // the licensed rig, and would do it without a failing test — this is that test.
+        string row = Fs13VerbRow(Verbs.PdfaSampleVerb);
+
+        Match profile = Regex.Match(row, @"`--profile` defaults to `(?<profile>[^`]+)`");
+        profile.Success.ShouldBeTrue(
+            "FS-13 §7's `" + Verbs.PdfaSampleVerb + "` row states the default in the form "
+                + "``--profile` defaults to `<name>``. Found: " + row);
+        Program.DefaultPdfaSampleProfile.ShouldBe(profile.Groups["profile"].Value);
+
+        Match destination = Regex.Match(row, @"`--out` defaults to `(?<out>[^`]+)`");
+        destination.Success.ShouldBeTrue(
+            "FS-13 §7's `" + Verbs.PdfaSampleVerb + "` row states the destination in the form "
+                + "``--out` defaults to `<dir>``. Found: " + row);
+        PdfaSampleRun.DefaultOutputDirectory.ShouldBe(destination.Groups["out"].Value);
+
+        // And it is not the fixture half's directory. Fs07PdfA2bChecklistTests clears that tree and
+        // asserts its exact contents, and verapdf-gate.ps1 searches it recursively — so a default
+        // inside it would either lose these documents to that clear or count them as fixtures.
+        PdfaSampleRun.DefaultOutputDirectory.ShouldNotBe("artifacts/pdf-a2b");
+        PdfaSampleRun.DefaultOutputDirectory.StartsWith("artifacts/pdf-a2b/", StringComparison.Ordinal)
+            .ShouldBeFalse(
+                "FS-13 §7 puts this verb's documents BESIDE the fixture half's directory, never "
+                    + "inside it");
+    }
+
     [Theory]
     [MemberData(nameof(Fs13Verbs))]
     public void Every_fs13_verb_is_recognised_rather_than_unknown(string verb)
@@ -99,13 +137,13 @@ public sealed class UsageTests
     }
 
     [Fact]
-    public void Eleven_verbs_are_implemented_in_this_build()
+    public void Twelve_verbs_are_implemented_in_this_build()
     {
-        // Named rather than counted: which eleven is the fact a reader wants, and a count would stay
+        // Named rather than counted: which twelve is the fact a reader wants, and a count would stay
         // green while a verb quietly swapped places with another. Asserted rather than derived, so
         // that flipping `Implemented` is a diff a reviewer sees.
         //
-        // `competitors` is implemented in the sense the other ten are — it parses, routes, and
+        // `competitors` is implemented in the sense the other eleven are — it parses, routes, and
         // carries FS-13 §6 out to the end. What it will not do while tools/competitors.lock.json
         // pins nothing is run a competitor, and that refusal is the verb working (FS-13 OPEN-6);
         // CompetitorVerbTests holds both halves. `run` is the same shape against RUBRIC §12's blank
@@ -117,9 +155,15 @@ public sealed class UsageTests
         // Every row of the table is `Implemented` as of this change, and this row is what says so.
         // There is no companion list of unimplemented verbs to cross-check it against any more, and
         // none is needed: FS-13 §7 settles the grammar and lets a verb enter its table "only by an
-        // edit to this table in the change that implements it", so an eleventh verb arrives already
+        // edit to this table in the change that implements it", so a twelfth verb arrives already
         // implemented and `Implemented: false` cannot recur without that FS edit. The table itself
-        // is pinned by The_verb_table_is_exactly_the_eleven_verbs_fs13_names above.
+        // is pinned by The_verb_table_is_exactly_the_twelve_verbs_fs13_names above.
+        //
+        // `pdfa-sample` is the twelfth and is the same shape a third way over: it carries FS-07 §7's
+        // corpus half out to the end and refuses a tree that does not hold every id
+        // spec/corpus-sample.json names, which PdfaSampleVerbTests holds both halves of. Its
+        // precondition is the corpus rather than a rule, so it is the one row here whose refusal a
+        // signed rubric and a pinned oracle build would not move.
         Verbs.All.Where(verb => verb.Implemented).Select(verb => verb.Name)
             .ShouldBe(
                 [
@@ -134,6 +178,7 @@ public sealed class UsageTests
                     "competitors",
                     "export-benchmarks",
                     "battery",
+                    "pdfa-sample",
                 ],
                 ignoreOrder: false);
     }

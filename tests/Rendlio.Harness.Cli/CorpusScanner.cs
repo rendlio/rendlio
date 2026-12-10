@@ -58,7 +58,9 @@ internal sealed record CorpusEntry(
     internal bool InStore { get; init; }
 
     /// <summary>The id prefix FS-13 §1.2 gives this tier.</summary>
-    internal string RequiredIdPrefix => Tier == CorpusTier.Public ? "PUB" : "CNF";
+    internal string RequiredIdPrefix => Tier == CorpusTier.Public
+        ? CorpusScanner.PublicIdPrefix
+        : CorpusScanner.ConfidentialIdPrefix;
 
     /// <summary>Absolute path of the sidecar, whether or not it exists.</summary>
     internal string SidecarPath => Path.Combine(Directory, CorpusScanner.SidecarFileName);
@@ -127,6 +129,17 @@ internal static class CorpusScanner
 
     /// <summary>The tier directory of <see cref="CorpusTier.Confidential"/>.</summary>
     internal const string ConfidentialTierDirectory = "confidential";
+
+    /// <summary>The id prefix FS-13 §1.2 gives <see cref="CorpusTier.Public"/>.</summary>
+    /// <remarks>
+    /// Here rather than spelled at each reader, because the tier an id claims and the tier its
+    /// directory sits under are the coupling <c>harness validate</c> rule 1 enforces and FS-13 §1.6
+    /// rests on — two literals for one prefix is one of them drifting unnoticed.
+    /// </remarks>
+    internal const string PublicIdPrefix = "PUB";
+
+    /// <summary>The id prefix FS-13 §1.2 gives <see cref="CorpusTier.Confidential"/>.</summary>
+    internal const string ConfidentialIdPrefix = "CNF";
 
     /// <summary>
     /// What every name taken from the registered confidential store opens with, so a diagnostic says

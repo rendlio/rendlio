@@ -24,7 +24,7 @@ internal sealed record RunnerInvocation(
 /// </summary>
 /// <remarks>
 /// Four verbs and four options, so this is written out rather than driven from a table the way
-/// <c>harness</c>'s is: that parser exists because FS-13 §7 fixes eleven verbs with per-verb options
+/// <c>harness</c>'s is: that parser exists because FS-13 §7 fixes twelve verbs with per-verb options
 /// and the grammar had to be settled once as data. Here the grammar is a handful of lines, and a
 /// table would be indirection with nothing to hold.
 /// </remarks>

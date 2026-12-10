@@ -171,6 +171,18 @@ jobs:
       - name: Build harness
         run: dotnet build tests/Rendlio.Harness.Cli -c Release
 
+      # AND the shipped CLI, which the step above does NOT produce. Every verb that renders a
+      # candidate starts `rendlio` as a process (FS-13 §3 step 1, §6.2's ICandidateAdapter), and
+      # tests/Rendlio.Harness.Pipeline deliberately carries no ProjectReference to src/Rendlio.Cli —
+      # RendlioSheetsCli.Binary states why: a byte factory that followed the code under test could
+      # not falsify it, so the binary is LOCATED rather than referenced and its absence is a named
+      # failure pointing at a build. That named failure is what this job would have hit the first
+      # time it got past the gates ahead of scoring, and it is what `pdfa-sample` below would hit
+      # today. One project rather than the solution: this job needs that binary and nothing else a
+      # solution build would produce.
+      - name: Build the CLI the candidate renders start
+        run: dotnet build src/Rendlio.Cli -c Release
+
       # FS-13 §1.3: a missing or invalid sidecar is HRN005, the file is excluded and the run fails.
       # Before scoring, not after: a corpus whose metadata does not describe it produces bands nobody
       # can attribute, and the fetch above is exactly where a partial download shows up.
@@ -229,6 +241,40 @@ jobs:
         run: |
           dotnet run --project tests/Rendlio.Harness.Cli -c Release --no-build -- \
             run --nightly
+
+      # FS-07 §7's OTHER half. That section's checklist closes with "veraPDF (approved, CI only)
+      # runs on every PdfA2b fixture AND ON THE CORPUS SAMPLE; zero failed rules is the acceptance
+      # bar", and until FS-13 OPEN-20 was ruled (RE-1155) the second half had no operand — nothing
+      # in the tree said which files "the corpus sample" was. It is spec/corpus-sample.json now,
+      # thirty-one public ids, and these two steps are the emission and the verdict.
+      #
+      # HERE AND NOT IN build.yml, which has no corpus checkout, and after the fetch above for the
+      # same reason. The verb refuses a tree that does not hold every id the sample names, so a
+      # partial download is an exit 2 naming the missing ones rather than a zero-failed-rules pass
+      # over fewer documents than the bar is set over.
+      #
+      # NOT continue-on-error, and that costs nothing: every step below this one is `if: always()`,
+      # so a hard failure here still runs FS-13 §4.2 rule 3's consequences — the summary, the
+      # baseline write-back, the auto-filed issue and all three uploads.
+      - name: Emit the corpus sample under PdfProfile.PdfA2b (FS-07 §7)
+        run: |
+          dotnet run --project tests/Rendlio.Harness.Cli -c Release --no-build -- \
+            pdfa-sample \
+            --corpus corpus \
+            --out artifacts/pdf-a2b-corpus
+
+      # The verdict is the validator's and never this repository's: veraPDF is GPL and Java,
+      # spec/dependency-policy.json records it as never-a-dependency, FS-00 §5 admits Java in CI
+      # only, and RENDLIO001 forbids Process.Start from src/Rendlio.*. Its own -Output, separate
+      # from build.yml's fixture-half run, so the two halves of §7's one sentence are two artefacts
+      # a reviewer can tell apart instead of one directory whose contents depend on which job wrote
+      # it last. An empty input directory is a FAILURE in that script rather than a pass.
+      #
+      # Two preconditions this job does not provide and the runner must: pwsh 7 and a java on PATH.
+      # Both are present on ubuntu-latest, where build.yml runs the same script; a self-hosted
+      # runner has neither by default. See the header note — this job has never executed.
+      - name: PDF/A-2b conformance — the corpus sample (FS-07 §7)
+        run: pwsh -File tools/verapdf-gate/verapdf-gate.ps1 -Documents artifacts/pdf-a2b-corpus -Output artifacts/verapdf-corpus
 
       # Counts only, never a file's contents. This job scores the confidential tier too, and
       # FS-13 §1.6 keeps those files out of public CI logs, artefacts and the scoreboard —
@@ -324,6 +370,20 @@ jobs:
         with:
           name: corpus-score
           path: runs/*/*/PUB-*/score.json
+          if-no-files-found: warn
+          retention-days: 90
+
+      # FS-07 §7's evidence pack for the corpus half: veraPDF's own machine-readable report and the
+      # failed-rule count as data. The documents themselves are NOT uploaded — the report names each
+      # one and the count is the verdict, so an artefact carrying thirty-one renders would be
+      # megabytes nobody reads. Public tier by construction (FS-13 §1.6): the sample states
+      # `"tier": "public"`, the verb refuses any other, and CorpusSmokeSetTests asserts every id.
+      - name: Upload the PDF/A-2b conformance report (corpus sample)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verapdf-corpus
+          path: artifacts/verapdf-corpus/
           if-no-files-found: warn
           retention-days: 90
 

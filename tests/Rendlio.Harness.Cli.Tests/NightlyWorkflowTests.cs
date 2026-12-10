@@ -182,6 +182,66 @@ public sealed class NightlyWorkflowTests
             $"{Workflow} must validate the sidecars before it scores against them.");
     }
 
+    [Fact]
+    public void The_corpus_half_of_fs07_7_is_emitted_here_and_then_validated_over_what_was_emitted()
+    {
+        // FS-07 §7's veraPDF row runs "on every PdfA2b fixture and on the corpus sample". build.yml
+        // does the fixture half; this workflow is the only one with a corpus, so it does the other.
+        // Two steps, and the failure this pins is the one that would leave both of them green while
+        // measuring nothing: a gate pointed at a directory the emission did not write. `-Documents`
+        // has a DEFAULT, so a dropped `--out` or a mistyped path does not fail the script — it
+        // validates the fixture half's directory instead, or an absent one, and neither answer is
+        // about the corpus sample.
+        List<HarnessStep> steps = HarnessSteps();
+        string yaml = Read();
+
+        int emit = IndexOfVerb(steps, Verbs.PdfaSampleVerb);
+        emit.ShouldBeGreaterThanOrEqualTo(
+            0,
+            $"{Workflow} no longer runs `harness {Verbs.PdfaSampleVerb}`. FS-13 §7's row for that "
+                + "verb and FS-07 §7's own paragraph both name this workflow as where the corpus "
+                + "half runs; a tree where neither does is one where that half is unclaimed again.");
+
+        string[] arguments = steps[emit].Arguments;
+        int flag = Array.IndexOf(arguments, Verbs.OutOption);
+        flag.ShouldBeGreaterThanOrEqualTo(0, $"the `{Verbs.PdfaSampleVerb}` step names no {Verbs.OutOption}.");
+        (flag + 1).ShouldBeLessThan(arguments.Length, $"{Verbs.OutOption} has no value.");
+        string emitted = arguments[flag + 1];
+
+        // The gate, over that directory and not over the default.
+        Match gate = Regex.Match(
+            yaml,
+            @"verapdf-gate\.ps1\s+-Documents\s+(?<documents>\S+)\s+-Output\s+(?<output>\S+)");
+
+        gate.Success.ShouldBeTrue(
+            $"{Workflow} runs no `verapdf-gate.ps1 -Documents <dir> -Output <dir>` step, so nothing "
+                + "here takes FS-07 §7's zero-failed-rules bar over the documents the step above "
+                + "wrote. Emitting them and not validating them is the half of that sentence this "
+                + "workflow exists to close.");
+
+        gate.Groups["documents"].Value.ShouldBe(
+            emitted,
+            $"the gate validates '{gate.Groups["documents"].Value}' and `harness "
+                + $"{Verbs.PdfaSampleVerb}` wrote '{emitted}'. -Documents defaults to the FIXTURE "
+                + "half's directory, so a mismatch is a green step measuring the wrong population.");
+
+        gate.Groups["output"].Value.ShouldNotBe(
+            "artifacts/verapdf",
+            "that is build.yml's fixture-half artefact. Two halves of one sentence sharing one "
+                + "output directory is an evidence pack whose contents depend on which job wrote it "
+                + "last.");
+
+        // And the binary a candidate render starts. This project references src/Rendlio.Cli
+        // deliberately NOT at all (RendlioSheetsCli.Binary), so the harness build above produces no
+        // `rendlio` and the adapter fails naming a build that did not happen.
+        yaml.ShouldContain(
+            "dotnet build src/Rendlio.Cli -c " + Configuration,
+            customMessage: $"{Workflow} renders candidates, and every render starts the shipped CLI "
+                + "as a process. Nothing in the harness build produces it: the pipeline holds no "
+                + "ProjectReference to src/Rendlio.Cli so that a byte factory cannot follow the code "
+                + "under test.");
+    }
+
     /// <summary>
     /// The documents under <c>runs/</c> that may be uploaded whole, and the reason each may.
     /// </summary>
