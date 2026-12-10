@@ -10,19 +10,30 @@ namespace Rendlio.Layout.Tests;
 /// <summary>
 /// The arms of <see cref="ShapeFramePainter"/> that no committed workbook reaches: a group stating
 /// no child space (FS-19 §9.1, <b>OPEN-37</b>), the per-frame cadence of §9.3 and the Warning-codes
-/// table's <em>When</em> column, and §5's two values a schema type forbids (<b>OPEN-38</b>).
+/// table's <em>When</em> column, §5's two values a schema type forbids (<b>OPEN-38</b>), and the
+/// combinations of §4's <c>a:grpFill</c> chain, a fully transparent colour and §9's <c>flipH</c>
+/// that the five fixtures each hold one half of.
 /// </summary>
 /// <remarks>
 /// <para>
 /// <b>Why these are not fixtures.</b> Every committed workbook is schema-valid and every group in
 /// <c>LAY/group-shapes</c> states its <c>a:chOff</c>/<c>a:chExt</c>, which is what makes those five
-/// the control rather than the case. A fixture for any of the four below would commit a workbook
-/// whose only purpose is to pin a <em>fallback</em> — the reading OPEN-37 and OPEN-38 ask the rig to
-/// replace — and FS-19's own rows say so. The model is built here instead. <b>Every one of the four
-/// is reachable from a real file</b>, which is why they are driven at all rather than left to a
-/// defensive branch: OPEN-37's group is schema-valid (both attributes are <c>minOccurs="0"</c>), and
-/// OPEN-38's two are values the reader parses and carries because the model records what the file
-/// said.
+/// the control rather than the case. A fixture for any of the first four below would commit a
+/// workbook whose only purpose is to pin a <em>fallback</em> — the reading OPEN-37 and OPEN-38 ask
+/// the rig to replace — and FS-19's own rows say so. The model is built here instead. <b>Every one
+/// of them is reachable from a real file</b>, which is why they are driven at all rather than left
+/// to a defensive branch: OPEN-37's group is schema-valid (both attributes are
+/// <c>minOccurs="0"</c>), and OPEN-38's two are values the reader parses and carries because the
+/// model records what the file said.
+/// </para>
+/// <para>
+/// <b>The last three are combinations rather than fallbacks.</b> <c>LAY/group-shapes</c> has a group
+/// that states a fill and a member that inherits it, and a different group that is flipped, and
+/// <c>LAY/shapes-basic</c> has a fill at 50 % alpha — so each rule is covered once, and the cases
+/// where two of them meet (a chain that ends in no fill, an alpha of exactly zero, a flipped group
+/// holding the connector) are not. Those are the ones below. Combining them in a fixture would mean
+/// re-authoring a committed workbook and regenerating its golden to reach a case the model can state
+/// in a line, which is the trade the whole class is built on.
 /// </para>
 /// <para>
 /// <b>Each of the first two carries its own control</b>, because both are about ink that is
@@ -311,6 +322,187 @@ public sealed class ShapeFramePainterTests
             .ShouldBe(ShapeWarnings.DashPhaseNotDerived);
     }
 
+    /// <summary>
+    /// FS-19 §4's <c>a:grpFill</c> row through §9.1's chain: a member inheriting its fill from a
+    /// group that states none paints nothing, and does so <em>faithfully</em> — no code, no grade.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>The control is the same group with a fill.</b> Without it the negative half asserts only
+    /// that nothing was painted, which a painter that had lost <see cref="Rendlio.Model.ShapeFill.Group"/>
+    /// altogether would also satisfy. The pair separates "inherited, and there was nothing to
+    /// inherit" from "never inherited at all".
+    /// </para>
+    /// <para>
+    /// <b>Why <c>rendered</c>.</b> §4 resolves <c>a:grpFill</c> by the same table as any other fill
+    /// element and §9.1 makes an empty chain no fill, so the faithful page has no ink there and
+    /// nothing was lost. A warning would report a deviation that did not happen, and an
+    /// <c>approximated</c> grade would spend this frame's occurrence on the file being read
+    /// correctly.
+    /// </para>
+    /// </remarks>
+    [Fact]
+    public void A_grpFill_member_paints_nothing_when_no_group_up_the_chain_states_a_fill()
+    {
+        var control = new ReportBuilder(LayoutStageMessages.Messages);
+        IReadOnlyList<IrOp> inherited = Painted(Plan(
+            FilledGroupFrame(ChildSpace(), GroupFill, Member("Member", fill: FromGroup)),
+            control));
+
+        inherited.OfType<IrFillPathOp>()
+            .ShouldHaveSingleItem("the member takes the fill its group states")
+            .Rgba
+            .ShouldBe(GroupRgba);
+
+        var report = new ReportBuilder(LayoutStageMessages.Messages);
+        IReadOnlyList<IrOp> orphaned = Painted(Plan(
+            FilledGroupFrame(ChildSpace(), groupFill: null, Member("Member", fill: FromGroup)),
+            report));
+
+        orphaned.ShouldBeEmpty("a:grpFill with no fill anywhere up the chain is no fill");
+
+        CompatibilityReport sealed_ = LayoutReport.Seal(report);
+        sealed_.Feature(Features.F_LAY_GroupShape, FeatureStatus.Rendered).ShouldNotBeNull();
+        sealed_.Warnings.ShouldBeEmpty("nothing was lost — the file asked for a fill that is not there");
+    }
+
+    /// <summary>
+    /// FS-19 §9.1's chain is the <em>nearest enclosing group that states one</em>: a nested group
+    /// stating no fill of its own passes its parent's down to its members.
+    /// </summary>
+    /// <remarks>
+    /// The distinction this pins is between <see cref="Rendlio.Model.ShapeFill.Group"/> and a member that states
+    /// no fill element at all — both reach the chain, and a nested group is the one place where the
+    /// two can be told apart from the outside, because the fill the member ends up with came from
+    /// two levels up rather than one.
+    /// </remarks>
+    [Fact]
+    public void A_nested_group_that_states_no_fill_passes_its_parents_down_the_chain()
+    {
+        var report = new ReportBuilder(LayoutStageMessages.Messages);
+        ShapeFramePlan? plan = Plan(
+            FilledGroupFrame(
+                ChildSpace(),
+                GroupFill,
+                NestedGroup("Inner", ChildSpace(), groupFill: null, Member("Member", fill: FromGroup))),
+            report);
+
+        Painted(plan)
+            .OfType<IrFillPathOp>()
+            .ShouldHaveSingleItem("the one member of the one nested group")
+            .Rgba
+            .ShouldBe(GroupRgba, "the nearest group that states a fill is the outer one");
+
+        LayoutReport.Seal(report).Warnings.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// FS-19 §4: a fill whose colour is fully transparent is painted and graded <c>rendered</c> —
+    /// the alpha reaches the op rather than the shape being dropped for showing nothing.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <c>a:alpha val="0"</c> is a schema-valid fill that a renderer composites to nothing, and the
+    /// temptation is to treat "paints no visible ink" as "paints nothing" and skip the op. FS-08 §3
+    /// gives <c>fillPath</c> an <c>rgba</c> and no separate opacity, so dropping the op and emitting
+    /// it with a zero alpha byte are indistinguishable <em>on the page</em> — but not in the IR a
+    /// later stage reads, and not in the report, where a dropped shape is a loss and this is not
+    /// one. The colour is carried through unchanged, which is what the assertion on the alpha byte
+    /// says.
+    /// </para>
+    /// <para>
+    /// The grade is the other half: nothing here is approximated, so this frame must not spend its
+    /// §11 occurrence on anything but <c>rendered</c>.
+    /// </para>
+    /// </remarks>
+    [Fact]
+    public void A_fully_transparent_fill_is_painted_with_its_alpha_and_graded_rendered()
+    {
+        var report = new ReportBuilder(LayoutStageMessages.Messages);
+        ShapeFramePlan? plan = Plan(ShapeFrame(Transparent), report);
+
+        IrFillPathOp fill = Painted(plan).OfType<IrFillPathOp>().ShouldHaveSingleItem();
+        fill.Rgba.ShouldBe(TransparentRgba);
+        ((byte)(fill.Rgba & 0xFFu)).ShouldBe((byte)0, "a:alpha val=\"0\" is the alpha byte, not a dropped op");
+        ((byte)(fill.Rgba >> 24)).ShouldBe((byte)0xFF, "and the colour it qualifies survives it");
+
+        CompatibilityReport sealed_ = LayoutReport.Seal(report);
+        sealed_.Feature(Features.F_LAY_Shape, FeatureStatus.Rendered).ShouldNotBeNull();
+        sealed_.Warnings.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// FS-19 §5.2 and §9: a group's <c>flipH</c> carries the line ends with the path, so a flipped
+    /// connector's head and tail ink is the mirror of the same connector unflipped.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>What could go wrong, and what the assertion catches.</b> §5.3 builds a head from the path
+    /// <em>tangent at the end it sits on</em>, and the path a head reads must be the one the group's
+    /// transform has already turned — build the head in the member's own space and place it
+    /// afterwards, and a flipped group draws its arrowheads at the wrong end pointing the wrong way
+    /// while every other coordinate on the page is right. The mirror below is the whole statement of
+    /// that: every head the flipped group paints is a head the unflipped one paints, reflected in
+    /// the group box's vertical centre line.
+    /// </para>
+    /// <para>
+    /// <b>Why the two ends differ in size.</b> A mirror assertion over a picture that is already
+    /// symmetric proves nothing, so the connector carries an <c>oval</c> <c>sm</c> at one end and a
+    /// <c>triangle</c> <c>lg</c> at the other: the second assertion reads which side the larger of
+    /// the two sits on and requires it to change sides. The connector states no fill of its own, so
+    /// every <see cref="IrFillPathOp"/> in either run is line-end ink and nothing else — the shaft
+    /// is a <see cref="IrStrokePathOp"/>.
+    /// </para>
+    /// </remarks>
+    [Fact]
+    public void A_flipped_groups_connector_mirrors_its_line_ends_with_its_path()
+    {
+        var upright = new ReportBuilder(LayoutStageMessages.Messages);
+        IReadOnlyList<IrOp> plain = Painted(Plan(
+            FilledGroupFrame(ChildSpace(), groupFill: null, ConnectorMember()),
+            upright));
+
+        var flipped = new ReportBuilder(LayoutStageMessages.Messages);
+        IReadOnlyList<IrOp> mirrored = Painted(Plan(
+            FilledGroupFrame(FlippedChildSpace(), groupFill: null, ConnectorMember()),
+            flipped));
+
+        IReadOnlyList<(double X1, double Y1, double X2, double Y2)> plainEnds = Heads(plain);
+        IReadOnlyList<(double X1, double Y1, double X2, double Y2)> mirroredEnds = Heads(mirrored);
+
+        plainEnds.Count.ShouldBe(2, "an a:headEnd and an a:tailEnd, both of them filled types");
+        mirroredEnds.Count.ShouldBe(plainEnds.Count, "a flip turns the picture, it does not lose a head");
+
+        // The mirror, head by head: reflecting the upright run in the box's centre line reproduces
+        // the flipped one exactly, which is only true if the heads were built from the turned path.
+        double axis = Frame.X + (Frame.W / 2.0);
+        foreach ((double X1, double Y1, double X2, double Y2) end in plainEnds)
+        {
+            (double X1, double Y1, double X2, double Y2) reflected =
+                ((2.0 * axis) - end.X2, end.Y1, (2.0 * axis) - end.X1, end.Y2);
+
+            mirroredEnds.ShouldContain(
+                other => Near(other, reflected),
+                $"the head at [{end.X1:F4}, {end.X2:F4}] has no mirror in the flipped group");
+        }
+
+        // And not vacuously: the two ends are different sizes, and the bigger one changes sides.
+        static double Area((double X1, double Y1, double X2, double Y2) box) =>
+            (box.X2 - box.X1) * (box.Y2 - box.Y1);
+
+        (double X1, double Y1, double X2, double Y2) plainLarger = plainEnds.MaxBy(Area);
+        (double X1, double Y1, double X2, double Y2) mirroredLarger = mirroredEnds.MaxBy(Area);
+
+        Area(plainLarger).ShouldBeGreaterThan(
+            Area(plainEnds.MinBy(Area)),
+            "the two line ends must differ, or the mirror above is a symmetry that proves nothing");
+
+        (plainLarger.X1 + plainLarger.X2 > 2.0 * axis)
+            .ShouldNotBe(
+                mirroredLarger.X1 + mirroredLarger.X2 > 2.0 * axis,
+                "the tail's head sits on one side of the group upright and on the other flipped");
+    }
+
     /// <summary>The frame's <c>xdr:cNvPr/@name</c>, which is §11's <c>objectId</c>.</summary>
     private const string FrameName = "Frame";
 
@@ -372,6 +564,13 @@ public sealed class ShapeFramePainterTests
 
     /// <summary>One <c>xdr:grpSp</c> frame holding the members given, or one plain member.</summary>
     private static DrawingFrame GroupFrame(ModelShapeTransform xfrm, params GroupMember[] members) =>
+        FilledGroupFrame(xfrm, groupFill: null, members);
+
+    /// <summary>The same, with the group stating a fill of its own for §4's chain to find.</summary>
+    private static DrawingFrame FilledGroupFrame(
+        ModelShapeTransform xfrm,
+        ModelShapeFill? groupFill,
+        params GroupMember[] members) =>
         new(
             DrawingFrameKind.GroupShape,
             GraphicFrameContent.None,
@@ -381,8 +580,92 @@ public sealed class ShapeFramePainterTests
             ChartPartName: null,
             ImagePartName: null,
             PictureSource.None,
-            new GroupContent(xfrm, Fill: null, ShapeEffects.None, members.Length == 0 ? [Member("Member")] : members),
+            new GroupContent(
+                xfrm,
+                groupFill,
+                ShapeEffects.None,
+                members.Length == 0 ? [Member("Member")] : members),
             PrintsWithSheet: true);
+
+    /// <summary>One <c>xdr:grpSp</c> <em>member</em> — §9.1's recursion, as a group inside a group.</summary>
+    private static GroupMember NestedGroup(
+        string name,
+        ModelShapeTransform xfrm,
+        ModelShapeFill? groupFill,
+        params GroupMember[] members) => new(
+        DrawingFrameKind.GroupShape,
+        GraphicFrameContent.None,
+        name,
+        Hidden: false,
+        new GroupContent(
+            xfrm with { Offset = MemberOffset, Extent = MemberExtent },
+            groupFill,
+            ShapeEffects.None,
+            members),
+        ChartPartName: null,
+        ImagePartName: null,
+        PictureSource.None);
+
+    /// <summary>
+    /// One <c>xdr:cxnSp</c> member spanning the child space, with two line ends of different sizes.
+    /// </summary>
+    /// <remarks>
+    /// It states <b>no fill</b>, so every <see cref="IrFillPathOp"/> the plan paints is §5.2's line
+    /// end ink. <c>straightConnector1</c> is the one preset a connector fixture already uses and is
+    /// in FS-19 §2's tier-1 table, so the outline is drawn rather than reported away.
+    /// </remarks>
+    private static GroupMember ConnectorMember() => new(
+        DrawingFrameKind.Connector,
+        GraphicFrameContent.None,
+        "Connector",
+        Hidden: false,
+        new ConnectorContent(
+            new ShapeGeometry.Preset("straightConnector1", []),
+            new ModelShapeTransform(
+                new EmuVector(0, FrameHeightEmu / 2),
+                new EmuVector(FrameWidthEmu, 0),
+                null,
+                null,
+                null,
+                null,
+                null),
+            Fill: null,
+            new ModelShapeLine(
+                Width: 19050,
+                Cap: null,
+                Compound: null,
+                Alignment: null,
+                Dash: null,
+                Join: null,
+                MiterLimit: null,
+                Head: new LineEnd(LineEndType.Oval, LineEndSize.Small, LineEndSize.Small),
+                Tail: new LineEnd(LineEndType.Triangle, LineEndSize.Large, LineEndSize.Large),
+                Fill: Solid),
+            ShapeEffects.None,
+            StyleReferences: null,
+            StartConnection: null,
+            EndConnection: null),
+        ChartPartName: null,
+        ImagePartName: null,
+        PictureSource.None);
+
+    /// <summary>§9.1's child space with the group's own <c>@flipH</c> set.</summary>
+    private static ModelShapeTransform FlippedChildSpace() =>
+        ChildSpace() with { FlipHorizontal = true };
+
+    /// <summary>The bounding box of each filled line end, one box per <c>fillPath</c>.</summary>
+    private static IReadOnlyList<(double X1, double Y1, double X2, double Y2)> Heads(
+        IReadOnlyList<IrOp> ops) =>
+        [.. ops.OfType<IrFillPathOp>().Select(fill => Bounds([fill]))];
+
+    /// <summary>Whether two bounding boxes are the same box, to <see cref="TolerancePt"/>.</summary>
+    private static bool Near(
+        (double X1, double Y1, double X2, double Y2) left,
+        (double X1, double Y1, double X2, double Y2) right) =>
+        Math.Abs(left.X1 - right.X1) <= MirrorTolerancePt
+        && Math.Abs(left.Y1 - right.Y1) <= MirrorTolerancePt
+        && Math.Abs(left.X2 - right.X2) <= MirrorTolerancePt
+        && Math.Abs(left.Y2 - right.Y2) <= MirrorTolerancePt;
 
     /// <summary>One <c>xdr:sp</c> frame carrying the line given, over a solid-filled rectangle.</summary>
     private static DrawingFrame LineFrame(ModelShapeLine line) => new(
@@ -405,7 +688,18 @@ public sealed class ShapeFramePainterTests
         PrintsWithSheet: true);
 
     /// <summary>One member of a group: a filled rectangle at the middle of the child space.</summary>
-    private static GroupMember Member(string name, string preset = "rect", bool shadow = false) => new(
+    /// <param name="name">The member's <c>cNvPr/@name</c>.</param>
+    /// <param name="preset">Its <c>a:prstGeom/@prst</c>.</param>
+    /// <param name="shadow">Whether it states an <c>a:effectLst</c>.</param>
+    /// <param name="fill">
+    /// Its own fill element; <see langword="null"/> takes <see cref="Solid"/>, which is what every
+    /// member that is not about §4's chain wants.
+    /// </param>
+    private static GroupMember Member(
+        string name,
+        string preset = "rect",
+        bool shadow = false,
+        ModelShapeFill? fill = null) => new(
         DrawingFrameKind.Shape,
         GraphicFrameContent.None,
         name,
@@ -413,7 +707,7 @@ public sealed class ShapeFramePainterTests
         new ShapeContent(
             new ShapeGeometry.Preset(preset, []),
             new ModelShapeTransform(MemberOffset, MemberExtent, null, null, null, null, null),
-            Solid,
+            fill ?? Solid,
             Line: null,
             shadow ? new ShapeEffects(HasEffectList: true, HasScene3D: false, HasShape3D: false) : ShapeEffects.None,
             StyleReferences: null,
@@ -437,6 +731,54 @@ public sealed class ShapeFramePainterTests
 
     /// <summary>An opaque red <c>a:solidFill</c>, so a drawn shape leaves an op.</summary>
     private static ModelShapeFill Solid { get; } = new ModelShapeFill.Solid(ShapeColor.Of(new Rgba(0xFF0000FFu)));
+
+    /// <summary>A grey a group states, so §4's <c>a:grpFill</c> chain has something to find.</summary>
+    private const uint GroupRgba = 0xD9D9D9FFu;
+
+    /// <summary>The same red as <see cref="Solid"/> under <c>a:alpha val="0"</c>.</summary>
+    private const uint TransparentRgba = 0xFF000000u;
+
+    /// <summary>
+    /// What a reflected coordinate may differ by and still be the mirror.
+    /// </summary>
+    /// <remarks>
+    /// Looser than <see cref="TolerancePt"/> because the two sides are reached by different
+    /// arithmetic — one path is transformed by the identity and reflected by the assertion, the
+    /// other by an affine map with a negative <c>a</c> — and tighter by six orders of magnitude than
+    /// any error that could mean the heads did not follow the path, which would put one of them at
+    /// the far end of a 100 pt box.
+    /// </remarks>
+    private const double MirrorTolerancePt = 1e-6;
+
+    /// <summary>The group's own <c>a:solidFill</c>.</summary>
+    private static ModelShapeFill GroupFill { get; } = new ModelShapeFill.Solid(ShapeColor.Of(new Rgba(GroupRgba)));
+
+    /// <summary>A member's <c>a:grpFill</c> — §4's "the nearest enclosing group's fill".</summary>
+    private static ModelShapeFill FromGroup { get; } = new ModelShapeFill.Group();
+
+    /// <summary>A solid fill whose colour is fully transparent.</summary>
+    private static ModelShapeFill Transparent { get; } =
+        new ModelShapeFill.Solid(ShapeColor.Of(new Rgba(TransparentRgba)));
+
+    /// <summary>One <c>xdr:sp</c> frame: a rectangle carrying the fill given, and no line.</summary>
+    private static DrawingFrame ShapeFrame(ModelShapeFill fill) => new(
+        DrawingFrameKind.Shape,
+        GraphicFrameContent.None,
+        Anchor,
+        FrameName,
+        Hidden: false,
+        ChartPartName: null,
+        ImagePartName: null,
+        PictureSource.None,
+        new ShapeContent(
+            new ShapeGeometry.Preset("rect", []),
+            Transform: null,
+            fill,
+            Line: null,
+            ShapeEffects.None,
+            StyleReferences: null,
+            Text: null),
+        PrintsWithSheet: true);
 
     /// <summary>A one-cell anchor; the painter takes its rectangle as an argument, not from here.</summary>
     private static DrawingAnchor Anchor { get; } = new(
