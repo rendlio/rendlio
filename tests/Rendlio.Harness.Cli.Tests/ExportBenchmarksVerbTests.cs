@@ -423,6 +423,86 @@ public sealed class ExportBenchmarksVerbTests
     }
 
     [Fact]
+    public void A_run_filed_under_its_build_metadata_aggregates_and_publishes_the_documents_version()
+    {
+        // The shape of every tree a real `score` run writes, and of no other row in this class: the
+        // run is filed under the version the binary reported, `1.0.0+<sha>`, and every document in
+        // it says `1.0.0`. So segment and field DIFFER on every real tree, where every synthetic tree
+        // above files its documents under the very string they carry. OPEN-32's build guard compares
+        // the pair, and this row holds it to the reading that keeps it a guard and not a wall: one
+        // segment and one field are one run however unlike the two strings are, so the tree
+        // aggregates. And §5.2's engine.version is the documents' field — the guard reads the
+        // segment to tell builds apart and never publishes it, so the build metadata reaches no byte
+        // of the aggregate.
+        const string Filed = SyntheticRepo.EngineVersion + "+2f0b7c1e9a";
+
+        using SyntheticRepo repo = Repo();
+        foreach (string id in (string[])["PUB-0001", "PUB-0002"])
+        {
+            repo.WriteEntry(id, SyntheticRepo.IdenticalPair, oracle: false, features: [Tag]);
+            repo.WriteScore(id, SyntheticScores.BandA(id, Profile, repo.RubricVersion), version: Filed);
+        }
+
+        (int exit, _, string stderr) = repo.Export(Now);
+
+        exit.ShouldBe(Program.ExitPass, stderr);
+
+        string aggregate = repo.ReadBenchmark(ExportBenchmarksRun.LatestFileName);
+        using var document = JsonDocument.Parse(aggregate);
+
+        document.RootElement.GetProperty("engine").GetProperty("version").GetString()
+            .ShouldBe(SyntheticRepo.EngineVersion);
+        document.RootElement.GetProperty("profiles").GetProperty(Profile).GetProperty("files")
+            .GetInt32().ShouldBe(2);
+        aggregate.ShouldNotContain("2f0b7c1e9a", Case.Sensitive);
+    }
+
+    [Fact]
+    public void A_competitor_scored_twice_over_one_file_is_refused_and_never_counted_twice()
+    {
+        // OPEN-32's de-duplication is one rule over every engine, keyed on the engine rather than
+        // scoped to the engine under test, and that is what holds a competitor's population to one
+        // score per file and profile as §5's amendment states it. The shape is a competitor whose
+        // FS-13 §6 rule 3 pin moved between two benchmarks: §1.2 keys runs/ on the version, so the
+        // second benchmark is a second segment beside the first, and the build guard — scoped to the
+        // engine under test, because a competitor's version is its pin — has nothing to say about
+        // it. This refusal is then all that stands between that tree and a competitor row that
+        // counts the file twice.
+        const string Repinned = "0.0.1";
+
+        using SyntheticRepo repo = Repo();
+        Score(repo, "PUB-0001");
+
+        foreach (string version in (string[])[CompetitorVersion, Repinned])
+        {
+            repo.WriteScore(
+                "PUB-0001",
+                SyntheticScores.Render(
+                    "PUB-0001",
+                    Profile,
+                    repo.RubricVersion,
+                    new EngineInfo(Competitor, version)),
+                version: version);
+        }
+
+        (int exit, string stdout, string stderr) = repo.Export(Now);
+
+        exit.ShouldBe(Program.ExitInfrastructure);
+        stdout.ShouldBeEmpty();
+        stderr.ShouldContain("OPEN-32");
+        stderr.ShouldContain("more than one score for the same file and profile");
+
+        // The competitor's two documents and not the engine under test's one: the key carries the
+        // engine, so the product's score of the same file is one score of a population of its own.
+        string tail = "/" + Profile + "/PUB-0001/" + ScoreDocument.FileName;
+        stderr.ShouldContain("runs/" + CompetitorVersion + tail);
+        stderr.ShouldContain("runs/" + Repinned + tail);
+        stderr.ShouldNotContain("runs/" + SyntheticRepo.EngineVersion + "/", Case.Sensitive);
+
+        File.Exists(repo.BenchmarkFile(ExportBenchmarksRun.LatestFileName)).ShouldBeFalse();
+    }
+
+    [Fact]
     public void A_score_that_fails_its_own_schema_check_writes_no_aggregate()
     {
         // HRN010 over the bytes. A percentage over a population one file short of the run is a

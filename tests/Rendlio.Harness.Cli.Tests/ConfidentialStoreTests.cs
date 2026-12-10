@@ -802,6 +802,107 @@ public sealed class ConfidentialStoreTests
     }
 
     [Fact]
+    public void Export_benchmarks_names_every_file_both_run_trees_hold_each_beside_its_own_twin()
+    {
+        // The refusal above over a whole tier rather than one file, which is the shape a run
+        // directory copied from one root into the other actually has. Every file held twice is
+        // named in the one run, so the list an operator works from is complete after it — the rule
+        // this verb's reads already keep — and each file's two documents are joined to each other,
+        // so nobody pairs them by eye out of one flat list of paths.
+        using var repo = new SyntheticRepo(signed: true, confidentialMachine: RegisteredMachine);
+        List<string> twins = [];
+
+        foreach (string id in (string[])["PUB-0001", "PUB-0002"])
+        {
+            repo.WriteEntry(id, IdenticalPair, oracle: false, features: "F-NUM-locale");
+            string score = SyntheticScores.BandA(id, repo.Profile, repo.RubricVersion);
+            repo.WriteScore(id, score);
+
+            string planted = repo.StoreRunFile(id, ScoreDocument.FileName);
+            Directory.CreateDirectory(Path.GetDirectoryName(planted)!);
+            File.WriteAllText(planted, score);
+
+            string[] documents =
+            [
+                Path.GetRelativePath(repo.Root, repo.RunFile(id, ScoreDocument.FileName))
+                    .Replace('\\', '/'),
+                planted.Replace('\\', '/'),
+            ];
+
+            twins.Add(string.Join(" and ", documents.Order(StringComparer.Ordinal)));
+        }
+
+        (int exit, string stdout, string stderr) = repo.Export(
+            new DateTimeOffset(2026, 9, 13, 8, 0, 0, TimeSpan.Zero));
+
+        exit.ShouldBe(Program.ExitInfrastructure, stderr);
+        stdout.ShouldBeEmpty();
+        stderr.ShouldContain("more than one score for the same file and profile");
+
+        foreach (string twin in twins)
+        {
+            stderr.ShouldContain(twin);
+        }
+    }
+
+    [Fact]
+    public void Export_benchmarks_refuses_three_builds_of_one_version_spread_over_both_run_trees()
+    {
+        // The tree RE-1444 was filed from, in miniature; docs/internal/fidelity/first-score/README.md
+        // §9 has the measurement. The checkout's run root holds one build, the store's two others, and
+        // the later of those two holds one score for an id the earlier already holds. Every
+        // document carries one engine.version, as every build of 1.0.0 does, so the only thing that
+        // tells the builds apart is the <engineVersion> directory each was filed under — and the
+        // aggregate published from that tree counted all three under one version.
+        //
+        // The rows in ExportBenchmarksVerbTests hold the build guard on one root. This one holds it
+        // over the walk of both roots together, which is the reading the measured tree needed: a
+        // guard asked per root would find one build in the checkout and nothing to refuse there.
+        const string Checkout = SyntheticRepo.EngineVersion + "+cf00d4cc69";
+        const string Earlier = SyntheticRepo.EngineVersion + "+8c936ae0ee";
+        const string Later = SyntheticRepo.EngineVersion + "+a8405c1323";
+
+        using var repo = new SyntheticRepo(signed: true, confidentialMachine: RegisteredMachine);
+        repo.WriteEntry("PUB-0001", IdenticalPair, oracle: false, features: "F-NUM-locale");
+        repo.WriteScore(
+            "PUB-0001",
+            SyntheticScores.BandA("PUB-0001", repo.Profile, repo.RubricVersion),
+            version: Checkout);
+
+        repo.WriteStoreEntry(StoreId, IdenticalPair, "F-NUM-locale");
+        foreach (string build in (string[])[Earlier, Later])
+        {
+            string score = Path.Combine(
+                repo.Store!.Runs,
+                build,
+                repo.Profile,
+                StoreId,
+                ScoreDocument.FileName);
+
+            Directory.CreateDirectory(Path.GetDirectoryName(score)!);
+            File.WriteAllText(score, SyntheticScores.BandA(StoreId, repo.Profile, repo.RubricVersion));
+        }
+
+        (int exit, string stdout, string stderr) = repo.Export(
+            new DateTimeOffset(2026, 9, 17, 17, 10, 12, TimeSpan.Zero));
+
+        exit.ShouldBe(Program.ExitInfrastructure, stderr);
+        stdout.ShouldBeEmpty();
+        stderr.ShouldContain("OPEN-32");
+
+        // All three, by directory. OPEN-32's fallback promises a refusal "naming both", and with
+        // three builds that has to mean every one of them: a message naming two would send an
+        // operator to move one directory and meet the same refusal again over the next.
+        foreach (string build in (string[])[Checkout, Earlier, Later])
+        {
+            stderr.ShouldContain("runs/" + build + "/");
+        }
+
+        File.Exists(repo.BenchmarkFile(ExportBenchmarksRun.LatestFileName)).ShouldBeFalse(
+            "a population drawn from three builds is not published under one engine.version.");
+    }
+
+    [Fact]
     public void Export_benchmarks_names_both_run_trees_when_neither_holds_a_score()
     {
         // A refusal is a claim about what was searched, and on the registered machine this verb
