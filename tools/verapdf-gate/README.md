@@ -114,6 +114,11 @@ reddens a named test instead of silently shrinking this gate's input set.
 with no evidence behind it — the same reasoning `Fs07DoubleRunGateTests` gives for asserting the
 artefact directory's contents rather than assuming them.
 
+**And a directory holding only *part* of the corpus sample fails for the same reason** — note
+`PARTIAL`, exit 1. Zero failed rules over a subset is that same green row one level up, and the
+counts below are what let the script tell the two apart. A FIXTURE run validates none of the
+declared ids, which is not a shortfall, and exits 0.
+
 ## Both halves of §7's sentence, and which of them has actually run
 
 §7 names "every PdfA2b fixture **and the corpus sample**". One script answers either half; the
@@ -145,9 +150,9 @@ changes, which is exactly what arming `NIGHTLY_ENABLED` would buy.
 **`summary.json` says which half a run was, and counts rather than guesses.** Its `corpusSample`
 object carries the declaration's path, how many ids it declares, how many of them this run
 validated, and a note reading `FIXTURE`, `CORPUS` or `PARTIAL`. The count is taken against
-`spec/corpus-sample.json` itself, so a run pointed at half the sample reports the shortfall instead
-of a clean verdict over a population nobody declared — an evidence-pack review reads the scope off
-the artefact rather than off the directory's name.
+`spec/corpus-sample.json` itself, so a run pointed at half the sample **fails** rather than
+returning a clean verdict over a population nobody declared — and an evidence-pack review reads the
+scope off the artefact rather than off the directory's name.
 
 **What is still owed is FS-07 §8's half, not §7's.** §8 wants the sample emitted on linux-x64 and
 win-x64 and the bytes cross-compared; nothing does that, and `RE-906` is that work.

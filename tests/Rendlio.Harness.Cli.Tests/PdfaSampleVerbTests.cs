@@ -175,6 +175,41 @@ public sealed class PdfaSampleVerbTests
         stderr.ShouldContain("schemaVersion");
     }
 
+    [Theory]
+    [InlineData("1.5")]
+    [InlineData("99999999999")]
+    public async Task A_schema_version_that_is_a_number_but_not_an_int32_is_still_a_finding(
+        string schemaVersion)
+    {
+        // Both of these are ValueKind.Number, so the reader reaches the version comparison holding
+        // them — and GetInt32 would THROW there rather than answer, out of a method whose stated
+        // contract is that every failure is a finding. Measured with GetInt32 put back: both rows
+        // fail with System.FormatException out of System.Text.Json. In the shipped CLI that throw
+        // does not escape — Program.Run's catch-all prints it and returns the same exit 2 asserted
+        // here — so the exit code alone cannot tell the two apart and the DIAGNOSTIC is what does:
+        // the file named, not the parser. The row above covers `2`, which IS an Int32 and so cannot
+        // reach this.
+        using SyntheticRepo repo = Ready();
+        repo.WriteCorpusSampleText(
+            $$"""
+              {
+                "schemaVersion": {{schemaVersion}},
+                "tier": "public",
+                "ids": [
+                  "{{First}}",
+                  "{{Second}}"
+                ]
+              }
+              """);
+
+        (int exit, _, string stderr) = await repo.PdfaSample();
+
+        exit.ShouldBe(Program.ExitInfrastructure, stderr);
+        repo.Renders.ShouldBe(0);
+        stderr.ShouldContain("schemaVersion");
+        stderr.ShouldNotContain("FormatException");
+    }
+
     [Fact]
     public async Task An_empty_sample_is_refused_and_not_a_clean_run_over_nothing()
     {
@@ -193,8 +228,11 @@ public sealed class PdfaSampleVerbTests
     {
         // FS-07 §7's bar is zero failed rules over every entry of the sample, so a file that did not
         // render is a FAILURE here. The alternative — carrying on and handing the validator one
-        // document fewer — is how a gate comes back green having measured less than it was asked to,
-        // and the validator cannot see the difference: an absent document has no failed rules.
+        // document fewer — is how a gate comes back green having measured less than it was asked to.
+        // The validator is a second line and not the reason this refuses: an absent document has no
+        // failed rules of its own, so all verapdf-gate.ps1 can do is count what it validated against
+        // spec/corpus-sample.json and fail the shortfall (note `PARTIAL`, exit 1). WHICH entry went
+        // missing, and why, exists only here.
         using SyntheticRepo repo = Ready();
         repo.RenderExitCode = 4;
 

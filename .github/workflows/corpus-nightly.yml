@@ -253,9 +253,16 @@ jobs:
       # partial download is an exit 2 naming the missing ones rather than a zero-failed-rules pass
       # over fewer documents than the bar is set over.
       #
-      # NOT continue-on-error, and that costs nothing: every step below this one is `if: always()`,
-      # so a hard failure here still runs FS-13 §4.2 rule 3's consequences — the summary, the
-      # baseline write-back, the auto-filed issue and all three uploads.
+      # NOT continue-on-error, and that costs nothing: every CONSEQUENCE step below is
+      # `if: always()`, so a hard failure here still runs FS-13 §4.2 rule 3's consequences — the
+      # summary, the baseline write-back, the auto-filed issue and all three uploads.
+      #
+      # The one step below that is NOT `if: always()` is the validator immediately after this one,
+      # and that is deliberate rather than an omission: a failed emission has written fewer
+      # documents than the sample declares, and §7's bar is set over the whole of it. The two agree
+      # instead of one leaning on the other — were the validator pointed at that directory anyway,
+      # verapdf-gate.ps1 counts the documents against spec/corpus-sample.json and exits 1 on the
+      # shortfall (note `PARTIAL`) rather than passing over a population nobody declared.
       - name: Emit the corpus sample under PdfProfile.PdfA2b (FS-07 §7)
         run: |
           dotnet run --project tests/Rendlio.Harness.Cli -c Release --no-build -- \
