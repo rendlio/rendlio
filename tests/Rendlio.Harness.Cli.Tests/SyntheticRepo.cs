@@ -703,6 +703,78 @@ internal sealed class SyntheticRepo : IDisposable
         return (outcome.ExitCode, Normalise(stdout), Normalise(stderr));
     }
 
+    /// <summary>
+    /// Writes this repository's <c>spec/corpus-sample.json</c> — the declaration FS-13 §1 names.
+    /// </summary>
+    /// <param name="ids">The ids the sample names.</param>
+    /// <param name="tier">The tier it claims, or null to omit the field entirely.</param>
+    /// <param name="schemaVersion">The schema version it claims.</param>
+    /// <remarks>
+    /// Synthetic rather than a copy of the committed file, for the reason every other document here
+    /// is: the committed one lists thirty-one ids of the real mirror, and a suite that had to
+    /// materialise those thirty-one entries to assert a refusal would be asserting the mirror.
+    /// <c>CorpusSmokeSetTests.The_committed_corpus_sample_is_the_smoke_set</c> is what holds the
+    /// real file to the real set; this writes the shape.
+    /// </remarks>
+    internal void WriteCorpusSample(
+        IReadOnlyList<string> ids,
+        string? tier = CorpusSample.PublicTier,
+        int schemaVersion = CorpusSample.SchemaVersion)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+
+        var text = new StringBuilder();
+        text.Append("{\n  \"schemaVersion\": ")
+            .Append(schemaVersion.ToString(CultureInfo.InvariantCulture))
+            .Append(",\n");
+        if (tier is not null)
+        {
+            text.Append("  \"tier\": \"").Append(tier).Append("\",\n");
+        }
+
+        text.Append("  \"ids\": [");
+        for (int index = 0; index < ids.Count; index++)
+        {
+            text.Append(index == 0 ? "\n    \"" : ",\n    \"").Append(ids[index]).Append('"');
+        }
+
+        text.Append(ids.Count == 0 ? "]\n}\n" : "\n  ]\n}\n");
+
+        Write(
+            Path.Combine(Root, CorpusSample.RelativePath.Replace('/', Path.DirectorySeparatorChar)),
+            text.ToString());
+    }
+
+    /// <summary>Runs <c>harness pdfa-sample</c> over this repository with the pair adapter.</summary>
+    /// <param name="outputDirectory">
+    /// Where the documents go, repo-relative — defaults to the verb's own default, so a caller that
+    /// does not care asserts the shipped destination rather than one invented for the test.
+    /// </param>
+    /// <param name="ct">Cancellation, as the verb threads it into the per-file loop.</param>
+    /// <returns>The exit code and both streams, LF-normalised.</returns>
+    internal async Task<(int Exit, string Stdout, string Stderr)> PdfaSample(
+        string? outputDirectory = null,
+        CancellationToken ct = default)
+    {
+        using var stdout = new StringWriter();
+        using var stderr = new StringWriter();
+
+        PdfaSampleRun.Outcome outcome = await PdfaSampleRun.ExecuteAsync(
+            Root,
+            Config(),
+            Roots(),
+            Policy(),
+            new PdfaSampleRun.Options(
+                Profile,
+                outputDirectory ?? PdfaSampleRun.DefaultOutputDirectory),
+            stdout,
+            stderr,
+            Adapter,
+            ct);
+
+        return (outcome.ExitCode, Normalise(stdout), Normalise(stderr));
+    }
+
     /// <summary>Runs <c>harness pagecount</c> over this repository with the pair adapter.</summary>
     /// <param name="ct">Cancellation, as the verb threads it into the per-file loop.</param>
     /// <returns>The exit code and both streams, LF-normalised.</returns>
@@ -1045,9 +1117,24 @@ internal sealed class SyntheticRepo : IDisposable
     /// </remarks>
     internal CandidateRenderOptions? LastRender { get; private set; }
 
+    /// <summary>
+    /// The FS-10 §2 <c>--format</c> of every adapter this repository built, in the order the verb
+    /// asked for them.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="LastRender"/> answers for one render and this answers for all of them, which is
+    /// the distinction a per-file property needs: a verb that rendered the first file under one
+    /// format and the rest under another would satisfy either single-render reading. The pair
+    /// adapter copies a committed PDF whatever it is handed, so the format cannot be read back out
+    /// of the bytes here — the vector that carries it to a real engine is
+    /// <c>RendlioSheetsCli.Arguments</c>, and <c>RendlioSheetsCliTests</c> reads it there.
+    /// </remarks>
+    internal List<CandidateFormat> RenderedFormats { get; } = [];
+
     private ICandidateAdapter Adapter(CandidateRenderOptions options)
     {
         LastRender = options;
+        RenderedFormats.Add(options.Format);
         return new PairAdapter(this, options);
     }
 

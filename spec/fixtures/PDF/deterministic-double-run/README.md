@@ -149,12 +149,21 @@ exactly one committed sample file, and no sample-shaped key (sample or subset, a
 `spec/harness-config.yaml`, FS-13 §1.2's file of pins, because the ruling put the definition in one
 place and a second one would make "the corpus sample" ambiguous for the two FS-07 rows that consume
 it. `The_harness_config_names_no_corpus_sample`, carried into this class from RE-906's tripwires,
-pins that file's top-level keys as a set and is the other side of the same rule. The half that is
-still owed is the **emission**: no workflow reads `spec/corpus-sample.json`, so nothing renders the
-sample on two operating systems and compares the bytes, and the test reddens on the day one does —
-which is the change that replaces it (RE-906, RE-980). The `corpus/` mirror is still not what is
-read: it is git-ignored, and it is the local checkout anyone running `tests/Rendlio.Harness` is told
-to make.
+pins that file's top-level keys as a set and is the other side of the same rule.
+
+**It moved again on 2026-12-09, and this time the two FS-07 rows that consume the phrase parted.**
+§7's veraPDF bar over the sample is claimed: FS-13 §7's twelfth verb `harness pdfa-sample` renders
+the thirty-one ids under `PdfProfile.PdfA2b` and `corpus-nightly.yml` hands them to
+`tools/verapdf-gate` (RE-980) — written, and unexecuted while that job stays disabled. **§8's half —
+this fixture's own row — is still owed:** nothing renders the sample on two operating systems and
+compares the bytes, and RE-906 is that work. So the test's needle moved off the old key and onto the
+mechanism §8 needs, which is a **committed digest** for the sample: `OPEN-20` ruled the declaration
+to be ids only, so a digest inside it or a companion beside it is §8's compare landing, and that is
+the change that replaces the test. The old key — "no workflow reads `spec/corpus-sample.json`" —
+was retired because it was *measured* blind: it stayed green across the very change that wired §7's
+half, since the consumer is a harness verb and not a line of YAML. The `corpus/` mirror is still not
+what is read either: it is git-ignored, and it is the local checkout anyone running
+`tests/Rendlio.Harness` is told to make.
 
 **`PdfProfile.PdfA2b` is refused by the M1 emitter until `F-PDF-a2b` lands.** `BeginDoc` asked for
 FS-07 §7's profile throws `NotSupportedException` naming that feature, before any object exists,

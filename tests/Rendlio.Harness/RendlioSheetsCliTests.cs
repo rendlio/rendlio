@@ -87,6 +87,86 @@ public sealed class RendlioSheetsCliTests
     }
 
     /// <summary>
+    /// The <c>--format</c> the vector carries is the one the options record names, and FS-10 §2
+    /// defines both spellings.
+    /// </summary>
+    /// <remarks>
+    /// <para>The format used to be the literal <c>pdf</c> inside this vector, which was right while
+    /// every render in the harness was a scoring render. FS-07 §7's veraPDF row also runs "on the
+    /// corpus sample", and a PDF/A-2b document is what it runs on — so <c>harness pdfa-sample</c>
+    /// (FS-13 §7, RE-980) renders the same files under <c>pdfa</c>, through this same vector. There
+    /// is still exactly one vector in this tree, which is the property that made adding a format a
+    /// one-line change instead of a second command line to keep equal to this one.</para>
+    /// <para>Both values are read out of FS-10 §2 rather than restated here: §2's <c>--format</c>
+    /// row is normative for the spellings, and a value this harness invented would be a command line
+    /// the engine refuses — or, worse, one it accepts as something else.</para>
+    /// </remarks>
+    [Fact]
+    public void The_vector_carries_the_format_it_was_given()
+    {
+        static string Format(CandidateFormat format) => Value(
+            RendlioSheetsCli.Arguments(
+                Options with { Format = format },
+                "in.xlsx",
+                "out.pdf",
+                "report.json"),
+            "--format");
+
+        // The default, which is what every scoring path passes by not passing anything.
+        Value(RendlioSheetsCli.Arguments(Options, "in.xlsx", "out.pdf", "report.json"), "--format")
+            .ShouldBe("pdf");
+
+        Format(CandidateFormat.Pdf).ShouldBe("pdf");
+        Format(CandidateFormat.Pdfa).ShouldBe("pdfa");
+
+        // FS-10 §2's own row, so neither spelling is this harness's invention. Read as the values of
+        // that row rather than anywhere in the section: `pdf` occurs in §2 as a file extension in
+        // half a dozen examples, so a sweep of the whole section would be satisfied by prose.
+        string row = Fs10FormatRow();
+        foreach (CandidateFormat format in Enum.GetValues<CandidateFormat>())
+        {
+            row.ShouldContain(
+                "`" + RendlioSheetsCli.Spell(format) + "`",
+                customMessage: "FS-10 §2's `--format` row does not offer '"
+                    + RendlioSheetsCli.Spell(format) + "'");
+        }
+
+        // The third value FS-10 §2 defines and this harness deliberately cannot produce: every
+        // consumer here reads a PDF, so a `png` member would be a command line with no reader. Its
+        // presence in the row is also the control — a row scan that matched nothing would satisfy
+        // the loop above over an empty enum.
+        row.ShouldContain("`png`");
+    }
+
+    /// <summary>FS-10 §2's option table row for <c>--format</c>.</summary>
+    /// <returns>The whole line.</returns>
+    private static string Fs10FormatRow()
+    {
+        string cli = File
+            .ReadAllText(Path.Combine(HarnessFixturePaths.Root, "docs", "FS", "FS-10-cli.md"))
+            .Replace("\r\n", "\n", StringComparison.Ordinal);
+
+        int start = cli.IndexOf("\n## 2. ", StringComparison.Ordinal);
+        start.ShouldBeGreaterThan(-1, "FS-10 has no §2");
+        int end = cli.IndexOf("\n## 3. ", start, StringComparison.Ordinal);
+        end.ShouldBeGreaterThan(start, "FS-10 §2 does not end");
+
+        string[] rows =
+        [
+            .. cli[start..end]
+                .Split('\n')
+                .Where(static line => line.StartsWith("| `--format`", StringComparison.Ordinal)),
+        ];
+
+        rows.Length.ShouldBe(
+            1,
+            "FS-10 §2 must have exactly one `--format` row for this to read; found "
+                + rows.Length.ToString(CultureInfo.InvariantCulture));
+
+        return rows[0];
+    }
+
+    /// <summary>
     /// The cache identity carries every pin that changes the document and no path at all.
     /// </summary>
     /// <remarks>
@@ -137,6 +217,35 @@ public sealed class RendlioSheetsCliTests
         RendlioSheetsCli
             .CacheIdentity(new CandidateRenderOptions(culture, new DateOnly(year, 1, 1), profile, "/fonts/x"))
             .ShouldNotBe(RendlioSheetsCli.CacheIdentity(Options));
+    }
+
+    /// <summary>
+    /// And the format is one of them, which is what keeps two documents out of one cache entry.
+    /// </summary>
+    /// <remarks>
+    /// A theory row of its own rather than a fourth case above, because the pin it varies is not a
+    /// string: the other three are values of the record's positional members and this is the
+    /// init-only one, so a row that read <c>Options with { Format = … }</c> in that table would have
+    /// had to stop taking its inputs as theory data. What it holds is the reason the field exists at
+    /// all — <c>format=</c> was the literal <c>pdf</c> until RE-980, and a <c>pdfa</c> render
+    /// sharing a raster-cache key with the <c>pdf</c> one would hand FS-13 §3 step 2 the wrong
+    /// bytes for whichever of the two ran second.
+    /// </remarks>
+    [Fact]
+    public void The_format_changes_the_cache_identity()
+    {
+        string pdf = RendlioSheetsCli.CacheIdentity(Options);
+        string pdfa = RendlioSheetsCli.CacheIdentity(Options with { Format = CandidateFormat.Pdfa });
+
+        pdfa.ShouldNotBe(pdf);
+
+        // The pdf key is UNCHANGED by the field existing, which is what lets RasterCacheTests keep
+        // its committed literal and every warm cache entry keep its meaning.
+        pdf.ShouldContain("format=pdf ");
+        pdfa.ShouldContain("format=pdfa ");
+
+        // Still six fields: the format took the slot that was already there rather than adding one.
+        pdfa.Split(' ').Length.ShouldBe(6);
     }
 
     /// <summary>The materialised directory is not one of them, and that is the point.</summary>

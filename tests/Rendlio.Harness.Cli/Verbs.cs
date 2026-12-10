@@ -78,7 +78,7 @@ internal sealed record Verb(
 /// FS-13 §7's verb table, complete and in the FS's order.
 /// </summary>
 /// <remarks>
-/// <para><strong>All eleven are here, and only these eleven.</strong> A verb is not "added" by a later
+/// <para><strong>All twelve are here, and only these twelve.</strong> A verb is not "added" by a later
 /// change: the grammar is the contract a workflow and an operator's muscle memory are written
 /// against, so a verb that has no implementation yet parses, routes, and exits 2 saying so. The
 /// alternative — a dispatcher that grows a verb at a time — spends the whole of M1 with
@@ -106,6 +106,16 @@ internal sealed record Verb(
 /// verbs share everything below step 1 and nothing above it. Its three modes are one verb for
 /// <c>run</c>'s reason: a plan, a score and an aggregate over one run id are one run, and three
 /// verbs would be three places to spell that id.</para>
+/// <para><strong>Twelve and not eleven.</strong> <c>pdfa-sample</c> is the twelfth, added to FS-13
+/// §7's table by the amendment of 2026-12-09 under the same rule — and it is the first whose
+/// requirement is another module's. FS-07 §7's veraPDF row runs "on every PdfA2b fixture <em>and on
+/// the corpus sample</em>", the fixture half has been wired since RE-690, and the corpus half could
+/// not be until FS-13 §1's ruling of 2026-12-04 said what the sample was. It is a verb rather than a mode of
+/// <c>run --smoke</c>, whose population is the same thirty-one files, because that verb is §4's BAND
+/// gate: its exit code is a statement about fidelity against an oracle, and a conformance emission
+/// folded into it would make one exit code answer two unrelated questions — and would put a
+/// PDF/A-2b render behind §3.1's rubric-signature gate, which has nothing to say about ISO 19005-2.
+/// It is also the only verb that renders without reading an oracle, for that same reason.</para>
 /// <para>The global options are not in §7's table because they are not verb-specific: every verb
 /// needs to know which repo and which corpus it is looking at. They are recorded in FS-13 §7 beside
 /// the table.</para>
@@ -191,6 +201,20 @@ internal static class Verbs
 
     /// <summary>FS-13 §1.8's local fidelity battery — the fourth population, beside §1.1's tiers.</summary>
     internal const string BatteryVerb = "battery";
+
+    /// <summary>
+    /// FS-07 §7's corpus half: the committed sample rendered under <c>PdfProfile.PdfA2b</c> for
+    /// <c>tools/verapdf-gate</c> to validate.
+    /// </summary>
+    internal const string PdfaSampleVerb = "pdfa-sample";
+
+    /// <summary>Where <c>pdfa-sample</c> writes its documents.</summary>
+    /// <remarks>
+    /// A destination and not a report, so it is its own option rather than
+    /// <see cref="ReportOption"/>: what this verb produces is the input to an outside validator, and
+    /// <c>verapdf-gate.ps1 -Documents &lt;dir&gt;</c> is the reader.
+    /// </remarks>
+    internal const string OutOption = "--out";
 
     /// <summary>Walk a directory, sample it, screen the sample, mint the handles (FS-13 §1.8).</summary>
     internal const string PlanOption = "--plan";
@@ -314,6 +338,16 @@ internal static class Verbs
             // BatteryRun refuses a mode that was given none of what §1.8 asks of it.
             ExactlyOneOf = [PlanOption, ScoreOption, AggregateOption],
         },
+        new(
+            PdfaSampleVerb,
+            [
+                new(OutOption, OptionArity.Single, Required: false),
+                new(ProfileOption, OptionArity.Single, Required: false),
+            ],
+            "Render the committed corpus sample under PdfProfile.PdfA2b for tools/verapdf-gate"
+                + " (FS-07 §7); --out defaults to artifacts/pdf-a2b-corpus and --profile to"
+                + " ofl-only.",
+            Implemented: true),
     ];
 
     /// <summary>The verb of that name, or null.</summary>

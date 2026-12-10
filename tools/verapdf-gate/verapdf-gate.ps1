@@ -15,29 +15,49 @@
     `src/Rendlio.*`. So the validator is invoked from here — a workflow step and a developer's
     shell — over documents the test suite has already written to disk.
 
-    WHERE THE DOCUMENTS COME FROM. Two suites write into the tree this searches, and the input set
-    is their recursive union. `Fs07PdfA2bChecklistTests` emits every
+    WHERE THE DOCUMENTS COME FROM, ON A DEFAULT RUN. Three suites write into `artifacts/pdf-a2b`,
+    and the input set is their recursive union. `Fs07PdfA2bChecklistTests` emits every
     `spec/fixtures/PDF/*/input.ir.json` under `PdfProfile.PdfA2b` into
     `artifacts/pdf-a2b/<tfm>/`, discovered rather than listed, and asserts the set of files it
     wrote. `WorkbookToPdfaFixtureTests` adds one more under `artifacts/pdf-a2b/engine-<tfm>/`: the
     emission of `spec/fixtures/PDF/workbook-to-pdfa`, which is a WORKBOOK converted through the
-    engine rather than a hand-authored display list (RE-991) — a sibling directory because the
-    checklist test's clear and its set-equality are both top-directory-only and the two assemblies
-    run concurrently. Run the suite before this script; an empty input directory is a FAILURE here
-    rather than a pass, because a gate that validates nothing is a green row with no evidence
-    behind it.
+    engine rather than a hand-authored display list (RE-991). `MetricSubstituteSubsetPdfaTests`
+    adds three under `artifacts/pdf-a2b/substitutes-<tfm>/`, whose faces came out of FS-06 §3's
+    metric-substitute path rather than from the family the workbook asked for. Both of those are
+    sibling directories because the checklist test's clear and its set-equality are both
+    top-directory-only and the assemblies run concurrently. Run the suite before this script; an
+    empty input directory is a FAILURE here rather than a pass, because a gate that validates
+    nothing is a green row with no evidence behind it.
+
+    The corpus half's documents come from somewhere else entirely — `harness pdfa-sample`, into
+    `artifacts/pdf-a2b-corpus` — which is what the next paragraph is about.
 
     WHAT IT LEAVES BEHIND. `artifacts/verapdf/report.xml` is veraPDF's own machine-readable report
     and `artifacts/verapdf/summary.json` is the failed-rule count as data — the artefact FS-07 §7's
     evidence-pack row can be pointed at, rather than a line in a log that scrolls away.
 
-    THE CORPUS HALF IS NOT CLAIMED, AND THE REASON IS NARROWER THAN IT WAS. §7's sentence names
-    "every PdfA2b fixture **and the corpus sample**". The sample is DEFINED now — FS-13 OPEN-20 was
-    ruled on 2026-12-04 (RE-1155) and `spec/corpus-sample.json` lists its thirty-one public ids — so
-    what stops this gate reaching it is no longer a missing definition but the files: the corpus is
-    not in this repository (`.github/workflows/corpus-nightly.yml`'s header says why), so a run has
-    to fetch the mirror before it can validate a document rendered from it. This gate runs the
-    fixture half, really, and says so; it does not pretend to the other.
+    THE CORPUS HALF IS CLAIMED NOW, AND THIS SCRIPT IS BOTH HALVES. §7's sentence names "every
+    PdfA2b fixture **and the corpus sample**", and one script run answers whichever half it is
+    pointed at — the difference is -Documents and nothing else.
+
+      * The FIXTURE half is the default run, over `artifacts/pdf-a2b`, and `build.yml` takes it on
+        every push and pull request.
+      * The CORPUS half is `-Documents artifacts/pdf-a2b-corpus`, over what `harness pdfa-sample`
+        wrote there: the thirty-one public ids of `spec/corpus-sample.json`, rendered under
+        PdfProfile.PdfA2b. FS-13 OPEN-20 was ruled on 2026-12-04 (RE-1155), which is what gave that
+        phrase an operand, and FS-13 §7's twelfth verb is the emission (RE-980).
+        `.github/workflows/corpus-nightly.yml` is where it runs — never `build.yml`, which has no
+        corpus checkout, because the corpus is git-ignored and a job has to fetch the mirror first.
+
+    WIRED IN CI IS NOT EXECUTED IN CI, and the corpus half has not been. That job is disabled behind
+    the repo variable NIGHTLY_ENABLED and still names a self-hosted `corpus` runner and a
+    CORPUS_STORAGE_ACCOUNT that do not exist (FS-13 §4.2, an operator lane). So no nightly has ever
+    taken the corpus half's bar. It HAS been taken locally, once, on 2026-12-09 (RE-980): the
+    mirror rebuilt from its committed record, all thirty-one ids rendered by `harness pdfa-sample`
+    under the `ofl-only` profile, and this script over them — 31 documents, 31 compliant, 0 failed
+    rules, veraPDF 1.30.2. That is one operator's box and not a gate, which is the whole reason
+    `summary.json` states which half a run was, and the README's
+    "What this gate does not cover" states what is left.
 
 .PARAMETER Documents
     The directory of PDF/A-2b documents to validate, searched recursively. Defaults to
@@ -331,6 +351,59 @@ foreach ($job in $jobs) {
     })
 }
 
+# ---------------------------------------------------------------------------------------------
+# 4a. Which half of FS-07 §7's sentence this run is.
+# ---------------------------------------------------------------------------------------------
+
+# §7 runs "on every PdfA2b fixture AND on the corpus sample", and one script takes either half: the
+# fixture half over artifacts/pdf-a2b, the corpus half over what `harness pdfa-sample` wrote (FS-13
+# §7, RE-980). Read from the committed declaration — FS-13 OPEN-20's ruling put the set in exactly
+# one file — so this is a measurement of the documents in hand rather than a claim derived from the
+# directory's name.
+$declarationPath = 'spec/corpus-sample.json'
+$declaration = Join-Path $root $declarationPath
+
+$sampleIds = @()
+if (Test-Path $declaration) {
+    $parsedSample = Get-Content -Path $declaration -Raw | ConvertFrom-Json
+    if ($parsedSample.PSObject.Properties.Name -contains 'ids') {
+        $sampleIds = @($parsedSample.ids)
+    }
+}
+
+# A validated file counts for an id when its path carries that id, which is the layout
+# `harness pdfa-sample` writes: <out>/<id>/<id>.pdf. Ordinal, via the BCL overload — a PowerShell
+# `-like` here would be a wildcard match and `-match` a regex, and a corpus id is neither.
+$validated = @($records | Where-Object { $null -ne $_.file })
+$validatedIds = @($sampleIds | Where-Object {
+        $id = $_
+        @($validated | Where-Object { $_.file.Contains($id, [StringComparison]::Ordinal) }).Count -gt 0
+    })
+
+# Never "the nightly has verified this". `.github/workflows/corpus-nightly.yml` carries the corpus
+# half and is disabled behind NIGHTLY_ENABLED, with a self-hosted `corpus` runner and a
+# CORPUS_STORAGE_ACCOUNT that do not exist (FS-13 §4.2, an operator lane) — so a reader of this
+# field is told what THIS run measured and nothing about a run that has never happened.
+if ($sampleIds.Count -eq 0) {
+    $note = "$declarationPath is absent or declares no id, so this run cannot say which half of FS-07 section 7 it took"
+}
+elseif ($validatedIds.Count -eq 0) {
+    $note = 'the FIXTURE half of FS-07 section 7: no document in this run is rendered from the corpus sample. The corpus half runs in corpus-nightly.yml over artifacts/pdf-a2b-corpus, and that job is disabled'
+}
+elseif ($validatedIds.Count -eq $sampleIds.Count) {
+    $note = 'the CORPUS half of FS-07 section 7: every id the sample declares was validated in this run'
+}
+else {
+    $note = 'PARTIAL: fewer of the declared ids were validated than the sample names, so zero failed rules here is NOT FS-07 section 7 bar over the corpus sample'
+}
+
+$sample = [ordered]@{
+    declaration = $declarationPath
+    declaredIds = $sampleIds.Count
+    validatedIds = $validatedIds.Count
+    note = $note
+}
+
 $summary = [ordered]@{
     profile = "PDF/A-$Flavour"
 
@@ -344,11 +417,13 @@ $summary = [ordered]@{
     failedRules = $failedRules
     failedChecks = $failedChecks
 
-    # Stated in the artefact rather than only in this script's help, because the artefact is what an
-    # evidence-pack review reads: this run is the fixture half of FS-07 §7's sentence and not the
-    # corpus half. The sample is defined (FS-13 OPEN-20, ruled 2026-12-04 by RE-1155); what this run
-    # does not have is the mirror the ids name, which a CI job has to fetch first.
-    corpusSample = 'not validated here — spec/corpus-sample.json defines the 31 ids (FS-13 OPEN-20, RE-1155); this run is the fixture half of FS-07 §7 and fetches no corpus'
+    # WHICH HALF OF §7'S SENTENCE THIS RUN TOOK, as data rather than as a sentence in this script's
+    # help — the artefact is what an evidence-pack review reads, and one script answers either half
+    # depending only on -Documents. Counted against the committed declaration instead of inferred
+    # from the directory's name: a corpus-half run reports every id it validated, a fixture-half run
+    # reports none, and a run pointed at half the sample reports the shortfall rather than a clean
+    # verdict over a population nobody declared.
+    corpusSample = $sample
     files = $records
 }
 
@@ -359,6 +434,7 @@ Write-Host "verapdf-gate: veraPDF $installedVersion (pinned $Version), profile P
 Write-Host "  documents   : $($records.Count)"
 Write-Host "  compliant   : $($summary.compliant)"
 Write-Host "  failed rules: $failedRules"
+Write-Host "  sample ids  : $($sample.validatedIds)/$($sample.declaredIds) — $note"
 Write-Host "  report      : $report"
 Write-Host "  summary     : $(Join-Path $Output 'summary.json')"
 

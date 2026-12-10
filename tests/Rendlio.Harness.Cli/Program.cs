@@ -246,6 +246,8 @@ internal static class Program
                 new BatteryRun.Host(machineName, userName),
                 stdout,
                 stderr),
+            Verbs.PdfaSampleVerb =>
+                PdfaSample(invocation, repoRoot, config.Config, roots, policy, stdout, stderr),
 
             // Unreachable: the Implemented gate above answers every other verb of the table. Kept
             // rather than defaulted to one of the three, because a verb that quietly ran a different
@@ -695,6 +697,62 @@ internal static class Program
     /// copy of the literal.
     /// </remarks>
     internal const string DefaultPageCountProfile = "ms-fonts";
+
+    /// <summary>FS-13 §7's default for <c>pdfa-sample --profile</c>.</summary>
+    /// <remarks>
+    /// <para>Held against FS-13 §7's row the same way <see cref="DefaultPageCountProfile"/> is, and
+    /// it is the OTHER profile deliberately. A render still has to be given a font directory, so
+    /// this verb still has to name one — but PDF/A-2b conformance is a property of how a document
+    /// embeds whatever faces it used, not of which faces those were, so the choice is free in a way
+    /// <c>pagecount</c>'s is not. <c>ofl-only</c> is the profile a runner can materialise from the
+    /// committed lock (<c>tools/font-profiles/fetch.ps1</c>, ADR-014); <c>ms-fonts</c> holds
+    /// Microsoft's faces and exists only on the licensed rig, so defaulting to it would make FS-07
+    /// §7's corpus bar unreachable on every machine that is not that one.</para>
+    /// <para>Not a weakening of the bar: <c>--profile ms-fonts</c> renders the same sample under the
+    /// other set on a machine that has it, and the documents are validated identically. What the
+    /// default decides is which machines can take the measurement at all.</para>
+    /// </remarks>
+    internal const string DefaultPdfaSampleProfile = "ofl-only";
+
+    /// <summary>
+    /// FS-13 §7's <c>pdfa-sample</c>: FS-07 §7's corpus half, emitted for an outside validator.
+    /// </summary>
+    /// <remarks>
+    /// Joined for <see cref="Score"/>'s reason and by the same route — the work is
+    /// <see cref="PdfaSampleRun"/>'s, and it is asynchronous because a candidate render is a process
+    /// it waits for. Both options are optional and their defaults are applied here rather than
+    /// refused by the parser, which is <c>pagecount</c>'s arrangement: FS-13 §7's row states both,
+    /// so the grammar stays a table a reader can act on without knowing this file.
+    /// </remarks>
+    private static int PdfaSample(
+        Invocation invocation,
+        string repoRoot,
+        HarnessConfig config,
+        TierRoots roots,
+        IsolationPolicy policy,
+        TextWriter stdout,
+        TextWriter stderr)
+    {
+        if (Tiers(Verbs.PdfaSampleVerb, roots, stderr) is null)
+        {
+            return ExitInfrastructure;
+        }
+
+        return PdfaSampleRun
+            .ExecuteAsync(
+                repoRoot,
+                config,
+                roots,
+                policy,
+                new PdfaSampleRun.Options(
+                    invocation.Value(Verbs.ProfileOption) ?? DefaultPdfaSampleProfile,
+                    invocation.Value(Verbs.OutOption) ?? PdfaSampleRun.DefaultOutputDirectory),
+                stdout,
+                stderr)
+            .GetAwaiter()
+            .GetResult()
+            .ExitCode;
+    }
 
     /// <summary>
     /// FS-13 §7's <c>run (--nightly | --smoke)</c>: §4.2's nightly gate and §4.1 rule 2's smoke gate.

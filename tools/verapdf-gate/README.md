@@ -14,9 +14,20 @@ a single failed rule.
 
 ## Running it
 
+The fixture half:
+
 ```bash
 dotnet test tests/Rendlio.Render.Pdf.Tests            # writes artifacts/pdf-a2b/<tfm>/*.pdf
 pwsh -File tools/verapdf-gate/verapdf-gate.ps1
+```
+
+The corpus half, which needs a corpus — `corpus/` is git-ignored, so this is the local mirror
+CONTRIBUTING.md tells a reader to make, or `--corpus <path>` to one kept outside the checkout:
+
+```bash
+dotnet build src/Rendlio.Cli                          # the binary the renders start
+dotnet run --project tests/Rendlio.Harness.Cli -- pdfa-sample --corpus <mirror>
+pwsh -File tools/verapdf-gate/verapdf-gate.ps1 -Documents artifacts/pdf-a2b-corpus -Output artifacts/verapdf-corpus
 ```
 
 The first run downloads and installs veraPDF into `artifacts/verapdf-tool/<version>` (git-ignored);
@@ -69,7 +80,7 @@ check was not at fault: it is what turned a silent classpath break into a loud o
 
 ## Where the documents come from
 
-**Two suites write into this tree, and the gate takes the recursive union.**
+**Three suites write into this tree, and the gate takes the recursive union.**
 
 `tests/Rendlio.Render.Pdf.Tests/Fs07PdfA2bChecklistTests.cs` emits **every**
 `spec/fixtures/PDF/*/input.ir.json` under `PdfProfile.PdfA2b` into `artifacts/pdf-a2b/<tfm>/`, and
@@ -84,6 +95,12 @@ which is a **workbook** converted through `ConversionEngine.Convert` rather than
 display list (RE-991). It is here because the acceptance bar had never been measured on a document a
 parse produced — every input above is an `input.ir.json` nobody read out of a file.
 
+`tests/Rendlio.Engine.Tests/MetricSubstituteSubsetPdfaTests.cs` writes three more, into
+`artifacts/pdf-a2b/substitutes-<tfm>/`: documents whose faces came out of FS-06 §3's
+metric-substitute path rather than from the family the workbook asked for. A substituted face is
+still a face this profile has to embed and subset, so those three are exactly as much §7's business
+as the hand-authored ones — and they are the reason this list says **three** suites and not two.
+
 **A sibling directory, not a second file in `<tfm>/`, and the reason is a race.** The checklist test
 clears `artifacts/pdf-a2b/<tfm>/` and then asserts its *exact* contents, and both of those calls are
 top-directory-only. The two assemblies run concurrently under `dotnet test rendlio.sln`, so a
@@ -97,24 +114,59 @@ reddens a named test instead of silently shrinking this gate's input set.
 with no evidence behind it — the same reasoning `Fs07DoubleRunGateTests` gives for asserting the
 artefact directory's contents rather than assuming them.
 
+## Both halves of §7's sentence, and which of them has actually run
+
+§7 names "every PdfA2b fixture **and the corpus sample**". One script answers either half; the
+difference is `-Documents` and nothing else.
+
+| Half | Documents | Who runs it | Has it run? |
+|---|---|---|---|
+| fixture | `artifacts/pdf-a2b` (the default) | `build.yml`, every push and pull request | yes, on every push |
+| corpus sample | `artifacts/pdf-a2b-corpus`, written by `harness pdfa-sample` | `corpus-nightly.yml`, after the blob fetch | **not in CI — that job is disabled**; taken locally once, 2026-12-09, 0 failed rules |
+
+**The corpus half is wired in CI and unexecuted there, and those are different claims.** FS-13 `OPEN-20` was
+ruled on 2026-12-04 (RE-1155) and `spec/corpus-sample.json` is the sample: thirty-one public ids.
+FS-13 §7's twelfth verb renders them under `PdfProfile.PdfA2b` (RE-980) and
+`.github/workflows/corpus-nightly.yml` hands the directory to this script at the same
+zero-failed-rules bar. What has not happened is a run *in CI*: that job is disabled behind the repo
+variable `NIGHTLY_ENABLED` and still names a self-hosted `corpus` runner and a
+`CORPUS_STORAGE_ACCOUNT` that do not exist (FS-13 §4.2 — an operator lane, not a gap in this tree).
+It is in `corpus-nightly.yml` and never in `build.yml` because the corpus is git-ignored and a job
+has to fetch the mirror before it can render anything from it.
+
+**The bar itself has been taken once, locally, and that is a weaker claim than a gate.** On
+2026-12-09 (RE-980) the mirror was rebuilt from its committed record
+(`tools/corpus-mirror/rebuild-poi-batch-1.ps1` plus `CorpusBatchRegeneration`), `harness
+pdfa-sample` rendered all thirty-one ids under `ofl-only`, and this script validated them:
+**31 documents, 31 compliant, 0 failed rules, veraPDF 1.30.2**, `corpusSample.note` reading
+`CORPUS`. One operator's Windows box on one day is not a gate — nothing re-takes it when the engine
+changes, which is exactly what arming `NIGHTLY_ENABLED` would buy.
+
+**`summary.json` says which half a run was, and counts rather than guesses.** Its `corpusSample`
+object carries the declaration's path, how many ids it declares, how many of them this run
+validated, and a note reading `FIXTURE`, `CORPUS` or `PARTIAL`. The count is taken against
+`spec/corpus-sample.json` itself, so a run pointed at half the sample reports the shortfall instead
+of a clean verdict over a population nobody declared — an evidence-pack review reads the scope off
+the artefact rather than off the directory's name.
+
+**What is still owed is FS-07 §8's half, not §7's.** §8 wants the sample emitted on linux-x64 and
+win-x64 and the bytes cross-compared; nothing does that, and `RE-906` is that work.
+`Fs07DoubleRunGateTests.The_corpus_sample_half_of_the_row_is_not_claimed` is the guard, keyed on the
+absence of a committed digest for the sample — and deliberately **not** on a workflow mentioning the
+declaration, because that key stayed green across the very change that wired §7's half: the consumer
+is the verb, not the YAML.
+
 ## What this gate does not cover
 
-**The corpus sample.** §7's sentence names "every PdfA2b fixture **and the corpus sample**". The
-sample is defined — FS-13 OPEN-20 was ruled on 2026-12-04 (RE-1155) and `spec/corpus-sample.json`
-lists the thirty-one public ids it resolved to — but the corpus itself is not in this repository
-(`.github/workflows/corpus-nightly.yml`'s header says why), so this gate has no document rendered
-from those files to validate. That is the whole of what is missing now, and it is a fetch rather
-than a decision. `Fs07DoubleRunGateTests` still carries the guards: one holds the definition to
-exactly that file, the other reddens when a workflow starts reading it. This gate runs the fixture
-half, and `summary.json` says so in its own `corpusSample` field rather than leaving a reader of the
-artefact to assume otherwise.
-
-**§7 row 5.** `.notdef` never referenced is `F-PDF-embed-subset`'s next child, and no fixture in this
-tree draws a missing glyph — so no document here reaches the rule and veraPDF cannot report on it.
-`Fs07PdfA2bChecklistTests.No_fixture_reaches_row_5_yet_and_this_is_what_says_so` asserts that
-absence, so the day `PDF/a2b-notdef-tofu` lands the checklist says so rather than staying quietly
-nine rows long. **The bar is not weakened for it:** when that fixture arrives it is validated like
-every other, and if row 5 is unimplemented the gate goes red — which is the point.
+Nothing in §7's checklist, as of RE-691. **This section used to say row 5 was uncovered and that is
+no longer true.** `.notdef` never referenced (ISO 19005-2 §6.2.11.8, W7002) had no fixture, because
+no document this tree could produce drew a missing glyph — so veraPDF had nothing to report for that
+row and an absence test said so. RE-691 landed `spec/fixtures/PDF/a2b-notdef-tofu`, that test
+reddened on the fixture it was watching for, and it was replaced by a rule over *every* produced
+PdfA2b page rather than the one new fixture:
+`Fs07PdfA2bChecklistTests.Row_5_notdef_is_never_referenced_by_any_produced_PdfA2b_document`. The
+fixture is validated here like every other, and `spec/fixtures/PDF/a2b-verapdf/README.md`
+§"Row 5 was the one row the bar did not cover" records the whole sequence.
 
 ## The version is pinned — and here is exactly what enforces it
 
@@ -147,10 +199,12 @@ toolchain, not verdicts on the documents.
 
 ## What it found the first time it ran
 
-RE-690 wired this gate and ran it, at that point, over the **six** `spec/fixtures/PDF/*` fixtures
-that existed on its branch — `PDF/metadata-xml-escape` arrived afterwards, with a rebase, and the set
-is **seven** today (fourteen documents, since each is emitted under both target frameworks). The
-sentences below describe that first run and are left in its numbers deliberately. Five were clean;
+RE-690 wired this gate and ran it, at that point, over the **six** `spec/fixtures/PDF/*` emitter
+fixtures that existed on its branch. The set is **ten** today — `PDF/metadata-xml-escape` arrived
+with a rebase and `PDF/a2b-notdef-tofu` with RE-691 — which is twenty documents, since each is
+emitted under both target frameworks, and twenty-four in the directory once the two sibling suites
+above have written theirs. The sentences below describe that first run and are left in its numbers
+deliberately. Five were clean;
 `PDF/min-text` failed **one** rule — ISO 19005-2 **§6.2.11.4.2 test 2**, "if the FontDescriptor dictionary of an embedded
 CID font contains a CIDSet stream, then it shall identify all CIDs which are present in the font
 program, regardless of whether a CID in the font is referenced or used by the PDF or not".

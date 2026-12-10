@@ -747,10 +747,16 @@ jobs:
       # constant that THIS Linux job and the Windows gate assert against identically, which is what
       # a cross-OS compare has to be. §8's acceptance also names the corpus sample; the corpus is
       # not in this repository (see corpus-nightly.yml's header), so the compare runs over this
-      # front's own fixtures and the suite asserts that the corpus half is NOT claimed. The sample
-      # itself has been defined since 2026-12-04 — FS-13 OPEN-20's ruling: the `smoke: true` set,
-      # as the committed id list spec/corpus-sample.json — and no workflow reads it yet. That is
-      # RE-906's emission, and the suite's guard reddens on the day one does.
+      # front's own fixtures and the suite asserts that §8's corpus half is NOT claimed.
+      #
+      # DO NOT READ THAT AS "nothing consumes the sample". It has been defined since 2026-12-04 —
+      # FS-13 OPEN-20's ruling: the `smoke: true` set, as the committed id list
+      # spec/corpus-sample.json — and corpus-nightly.yml now renders it for FS-07 §7's veraPDF bar
+      # (`harness pdfa-sample`, RE-980). What is still owed is §8's half specifically: the sample
+      # emitted on linux-x64 and win-x64 and the bytes cross-compared, which is RE-906. The suite's
+      # guard is keyed on the absence of a committed digest for the sample, because the older key —
+      # "no workflow names the file" — stayed green across the change that wired §7's half: the
+      # consumer is a harness verb, not a line of YAML.
       #
       # What this step adds is the artefact: the emitted PDFs and their digests, per target
       # framework, written by the suite into a git-ignored directory. It runs on always() because a
