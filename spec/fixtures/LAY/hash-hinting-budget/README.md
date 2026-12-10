@@ -69,8 +69,19 @@ Aptos Narrow onto **Carlito**, whose digit and hyphen advances are the same):
 So `W − wIn` = **1.0869 pt** = 1.45 px, and rule 4's trigger fires — on a column Excel fitted to this
 very string. The two sides are not the same measurement: Excel fitted the column with GDI-hinted,
 whole-pixel advances (7 px per digit — exactly the MDW §2.1's table records), and `W` is summed from
-unhinted ones (7.434 px per digit). §8.1's budget for a ten-advance display is `10 × 0.75 = 7.5 pt`,
-and 1.0869 is inside it, so the date is drawn.
+unhinted ones (7.434 px per digit). §8.1's budget is the **lesser** of `n × 0.75 pt` and one whole
+advance of the compared line, so for this ten-advance display it is the hyphen: `3.3675 − 2 × EPS =
+3.3575 pt`, under the 7.5 pt the per-advance bound allows. 1.0869 is inside it — under a third of it —
+so the date is drawn.
+
+**The second bound is why that gap matters.** It landed with RE-1435 because the per-advance bound
+scales with `n` while the divergence it models is per advance, so on a ten-glyph display it admitted
+an overhang of more than one whole digit — and §8.10 cuts that off the *leading* side of a
+right-aligned number. Eleven cells over seven `NUM` fixtures were drawing a different value from the
+one FS-02 produced (`8:42:27 AM` as `:42:27 AM`, `2023-01-01` as `023-01-01`) at the **default**
+column width of every sheet no one sized. This fixture is the other case, and the pair is what says
+the bound discriminates rather than disables: a column Excel *fitted* to the string is over by about
+a pixel and a half, not by a glyph.
 
 **Not a substitution artefact.** The Aptos Narrow the rig box carries has the same `hmtx` advances for
 digits and `-` as Carlito, and the same column with a **Calibri** Normal — also MDW 7 — goes over by
@@ -95,8 +106,12 @@ workbook, because a hand-edited package would be bytes no Excel has opened.
    first digit. That is the trade this arm makes against a column of hashes, and it is pinned rather
    than left to be noticed.
 6. **The budget is a threshold and not a licence.** The same column and the same serial under a
-   `yyyy-mm-dd hh:mm:ss` code — nineteen advances, 14.25 pt of budget, about 41 pt of overhang —
+   `yyyy-mm-dd hh:mm:ss` code — nineteen advances, about 41 pt of overhang against either bound —
    still hashes, and still reports nothing.
+7. **Which bound binds, and that the clip leaves ink of every advance.** The rescue here is the
+   hyphen's 3.3575 pt and not ten advances' 7.5 pt, read off the drawn op's own glyph advances; and
+   the 1.0869 pt clipped is under the leading digit's 5.5748 pt, so the most significant glyph is
+   narrowed rather than removed. That is OPEN-57's second bound as a property of this page.
 
 **Three things this workbook cannot show, pinned on synthetic sheets in the same test class.** Each
 was a review finding on the branch that added them, and each needs a shape these three sheets do not
@@ -116,6 +131,8 @@ Ordinary date-formatted cells throughout; nothing here is meant to be refused. T
 ## What closes this fixture's provisional half
 
 FS-03 **OPEN-57**. Its discovery task measures Excel's *text-side* measure on the FS-13 §2.1 rig; when
-it reports, §8.1's `n × 0.75 pt` is replaced by the measured rule, W3022 may leave FS-03's table
-altogether, and assertion 3 above is re-pinned with it. Assertions 1 and 2 are what the date column
+it reports, **both** of §8.1's bounds are replaced by the measured rule, W3022 may leave FS-03's table
+altogether, and assertion 3 above is re-pinned with it. The rig task owes a **default-width** control
+sheet as well as the AutoFitted one, because the eleven cells the second bound moved were in columns
+no measurement of any string produced. Assertions 1 and 2 are what the date column
 looks like in Excel and are not expected to move.
