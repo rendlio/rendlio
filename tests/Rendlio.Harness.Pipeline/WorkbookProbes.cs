@@ -552,15 +552,16 @@ internal static class WorkbookProbeMapping
     /// That residual is <c>OPEN-27</c>'s, not this method's: the seam is handed one extent and the
     /// pages are indexed into it, so requiring the used range instead would leave such a print area
     /// unplaceable and refuse the sheet outright.</para>
-    /// <para>A chart frame gets the opposite treatment, and since RE-1147 the reason for it is
-    /// narrower than it was. The engine <em>does</em> read drawing anchors now —
+    /// <para>A chart frame gets the opposite treatment, and the reason for it has narrowed twice —
+    /// at RE-1147 and again at RE-1162 phase 4a. The engine <em>does</em> read drawing anchors now —
     /// <c>Rendlio.Ooxml.DrawingReader</c> takes them into <c>Sheet.Drawings</c> and FS-03 §14's
-    /// <c>AnchorGeometry</c> resolves each to a rectangle — and since RE-1163 §12's layer 7 maps
-    /// that rectangle onto the pages that hold it. What it does not do is <em>draw</em> one: the
-    /// layer paints through a composed painter and no run composes one at this milestone, so no op
-    /// the engine emits names a frame. So there
-    /// is still no engine behaviour of a frame's <em>position on a page</em> to mirror, and on a
-    /// sheet that <em>printed</em>, an anchor outside the metrics stays a refusal rather than a
+    /// <c>AnchorGeometry</c> resolves each to a rectangle — since RE-1163 §12's layer 7 maps that
+    /// rectangle onto the pages that hold it, and since phase 4a it draws FS-19's autoshapes,
+    /// connectors and groups into it. What it does not draw is a <em>chart</em>: that arm paints
+    /// through <c>LayoutInputs.ChartPainter</c> and no run composes one, so no op the engine emits
+    /// says where on a page a chart frame sits. So there
+    /// is still no engine behaviour of a <em>chart</em> frame's position on a page to mirror, and on
+    /// a sheet that <em>printed</em>, an anchor outside the metrics stays a refusal rather than a
     /// guess.
     /// <strong>On a sheet that printed no page it does not</strong>, and that is not a clip either:
     /// such a sheet's grid is empty, so every anchor on it is past the metrics, and there is no page

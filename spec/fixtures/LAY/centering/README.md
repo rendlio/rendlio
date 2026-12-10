@@ -85,5 +85,4 @@ different pages now — the content is what §6.5 translates — so the golden c
 and assertion 5 reads it out of the IR. Layer 3 (§12's cell fills) is implemented as well, and this
 workbook declares no filled cell, so it contributes nothing here. Layer 4 is still empty because
 FS-04's CF child has yet to land, and it will regenerate this golden when it does. Layer 7 is wired
-(§14's fourth bullet) and is empty here for a different reason: no painter is composed at this
-milestone, and this workbook anchors no frame.
+(§14's fourth bullet) and is empty here for a different reason: this workbook anchors no frame.

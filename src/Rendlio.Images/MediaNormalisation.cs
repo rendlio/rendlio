@@ -166,7 +166,8 @@ public static class MediaNormalisation
                         // occurrence whose detail says the package holds no bytes for it; what was
                         // missing was a code a reader can filter on, because "a picture is not
                         // drawn at this milestone" and "this file promises a picture it does not
-                        // contain" are the same sentence today and will not be once layer 7 paints.
+                        // contain" are the same sentence today and will not be once layer 7 paints a
+                        // picture (RE-1161); the shape kinds it draws already are a third case.
                         report.Warn(
                             ParseWarnings.PictureBytesMissing,
                             WarningSeverity.Warn,

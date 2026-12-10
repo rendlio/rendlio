@@ -111,8 +111,8 @@ and no cell clip. Layers 2 (§7's gridlines) and 5 (§9's borders) are implement
 declares neither printed gridlines nor a border, so they contribute nothing here. Layer 3 (§12's
 cell fills) is implemented as well, and this workbook declares no filled cell, so it contributes
 nothing here. Layer 4 — FS-04's CF geometry — is still its own child's, and it will regenerate this
-golden when it lands. Layer 7 — §14's drawing frames — is wired, and draws nothing here: no painter
-is composed at this milestone, and this workbook anchors no frame.
+golden when it lands. Layer 7 — §14's drawing frames — is wired, and draws nothing here: this
+workbook anchors no frame.
 
 `A1`, `B1` and `D1` are at the division step 1 gives them and step 2 leaves alone, because no soft
 break divides a line that already fits; `C1` is the one cell here the fill has anything to do, and

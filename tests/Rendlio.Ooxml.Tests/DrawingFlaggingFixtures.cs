@@ -11,10 +11,14 @@ namespace Rendlio.Ooxml.Tests;
 /// <remarks>
 /// <para><b>Why these are separate from <c>LAY/drawing-extent</c>.</b> That fixture's whole subject
 /// is a rectangle — §4.2(e) answered by §14's anchor maths — and its grid is stated so that every
-/// number in it is arithmetic. These three assert something else entirely: that a construct nothing
-/// paints still reaches <c>features[]</c> with a status that is not <c>rendered</c> (FS-00 §7,
-/// <c>docs/RUBRIC.md</c> §8). Nothing here states a column width, because no assertion in these
-/// directories is about one.</para>
+/// number in it is arithmetic. These three assert something else entirely: that every anchored
+/// frame reaches <c>features[]</c>, and that one nothing paints reaches it with a status that is
+/// not <c>rendered</c> (FS-00 §7, <c>docs/RUBRIC.md</c> §8). Since RE-1162 phase 4a that second
+/// half is carried by the kinds layer 7 does not draw — a form control, a diagram, and the text
+/// box's body in <see cref="ShapesFlagged"/> — while the frames the layer does draw reach
+/// <c>features[]</c> at the grade FS-19 §2–§6 earns them, which is the first half stated over
+/// again. Nothing here states a column width, because no assertion in these directories is about
+/// one.</para>
 /// <para><b>Every anchor is a <c>twoCellAnchor</c> and every frame is named.</b> The report location
 /// FS-09 §2 gets from a frame is <c>(sheet, xdr:from in A1, xdr:cNvPr/@name)</c>, so a fixture whose
 /// frames were unnamed or absolutely anchored would pin two thirds of nothing. The names are the

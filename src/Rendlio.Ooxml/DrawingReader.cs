@@ -37,7 +37,7 @@ namespace Rendlio.Ooxml;
 /// schema-first inside <c>xdr:pic</c> — that decides, and a second <c>a:blip</c> deeper in the
 /// subtree (a picture fill on <c>xdr:spPr</c>) no longer overwrites it.</para>
 /// <para><b>Document order is the output order</b>, which is the order the file paints in
-/// (FS-19 §9.2) and the order FS-03 §12's layer 7 will. A frame whose anchor states nothing this
+/// (FS-19 §9.2) and the order FS-03 §12's layer 7 draws in. A frame whose anchor states nothing this
 /// pass can resolve is still emitted: what it contributes to §4.2(e) is the layout module's
 /// question, and dropping it here would make "the file anchors a frame" unanswerable.</para>
 /// <para><b>Namespace-dispatched.</b> <c>xdr:</c> elements steer this walk; every <c>a:</c>

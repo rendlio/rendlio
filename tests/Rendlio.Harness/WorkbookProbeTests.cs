@@ -216,10 +216,10 @@ public sealed class WorkbookProbeTests
     [Fact]
     public void A_chart_frame_past_the_metrics_is_still_refused_and_not_clipped()
     {
-        // The asymmetry OPEN-27 turns on. Since RE-1147 the engine reads drawing anchors, but all
-        // it does with one is extend a used range — nothing draws a frame and no op names one — so
-        // there is still no engine behaviour of a frame's position to mirror, and a clipped frame
-        // would still be a guess about where on the page a chart is.
+        // The asymmetry OPEN-27 turns on. Since RE-1162 phase 4a layer 7 draws FS-19's autoshapes,
+        // connectors and groups — what it still does not draw is a CHART, which is what this
+        // refusal is about: FS-05's painter is composed by no run, so no op the engine emits says
+        // where on a page a chart frame sits, and a clipped one would still be a guess.
         // A CF range beside it on the same sheet does not rescue the run.
         //
         // Column 10 and row 14, not 9 and 13: an anchor may legitimately sit on the TRAILING edge

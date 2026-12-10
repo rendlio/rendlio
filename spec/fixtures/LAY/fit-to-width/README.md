@@ -142,7 +142,6 @@ borders) are implemented; this workbook declares neither printed gridlines nor a
 contribute nothing either. Layer 3 (§12's cell fills) is implemented as well, and this workbook
 declares no filled cell, so it contributes nothing here. Layer 4 — FS-04's CF geometry — is still
 its own child's, and it will regenerate this golden when it lands. Layer 7 — §14's drawing frames —
-is wired, and draws nothing here: no painter is composed at this milestone, and this workbook
-anchors no frame. Beyond the page count and size it therefore already pins those nine cells' glyphs;
-the scale each page is drawn at, and which rows and columns it holds, are the targeted assertions'
-claim above — `PagePlacement` is not in the IR at M1.
+is wired, and draws nothing here: this workbook anchors no frame. Beyond the page count and size it
+therefore already pins those nine cells' glyphs; the scale each page is drawn at, and which rows and
+columns it holds, are the targeted assertions' claim above — `PagePlacement` is not in the IR at M1.

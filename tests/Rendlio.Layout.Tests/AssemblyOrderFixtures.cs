@@ -23,7 +23,7 @@ namespace Rendlio.Layout.Tests;
 /// including a merged union (layer 3), a four-sided border on that union's anchor (layer 5), plain
 /// text — fitting and overflowing — and an angled run (layer 6), and an odd header and footer
 /// (layer 8). Layers 4 and 7 have no workbook spelling at all — FS-04's geometry is still its own
-/// child's, and layer 7 draws only through a painter no run composes at this milestone — so
+/// child's, and this workbook anchors no drawing part for layer 7 to draw from — so
 /// <c>LayoutEngineTests</c> is where their <em>slots</em> are pinned.
 /// </para>
 /// <para>

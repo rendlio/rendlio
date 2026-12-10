@@ -1,7 +1,8 @@
 # LAY/smartart-flagged
 
 **Exercises:** FS-03 §14's `F-LAY-smartart` — an `xdr:graphicFrame` whose `a:graphicData/@uri` is
-the diagram one, reported `unsupported` because nothing paints a drawing at this milestone.
+the diagram one, reported `unsupported` because nothing paints a SmartArt diagram at this
+milestone.
 
 **Registered under:** `F-LAY-smartart` (FS-03 §14).
 

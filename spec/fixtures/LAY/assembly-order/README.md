@@ -106,8 +106,9 @@ all and takes §3.1's default 15 pt; a row with no cell has nothing for §3.2 to
 
 - **No `conditionalFormatting` and no `drawing` part**, so layers 4 and 7 are empty. That is a page
   with nothing of those layers to draw, not a layer that has not been implemented: FS-04's geometry
-  and FS-05's drawings are their own children's. Their *slots* — that an op landing in either would
-  land between layers 3 and 5, and between 6 and the `restore` — are pinned by
+  is its own child's, and layer 7 draws FS-19's autoshapes, connectors and groups since RE-1162
+  phase 4a — it would draw one here if this workbook anchored one. Their *slots* — that an op
+  landing in either would land between layers 3 and 5, and between 6 and the `restore` — are pinned by
   `LayoutEngineTests.The_body_layers_emit_in_section_12s_order_…` over lists nothing has to declare,
   because a workbook cannot state them.
 - **One font record, with no `u` and no `strike`.** FS-06 §8's decoration rules are implemented
@@ -202,9 +203,11 @@ bytes.
 ## Expectation at this milestone
 
 `expected.ir.json` is the canonical IR (FS-08 §6) of the committed workbook: one A4 portrait page of
-68 ops, in §12's order, as tabulated above. Layers 4 and 7 are empty and each will regenerate this
-golden when its child lands — which is the point at which the *slot* assertions in
-`LayoutEngineTests` stop being the only thing pinning where those two go.
+68 ops, in §12's order, as tabulated above. Layer 4 is empty and will regenerate this golden when
+its child lands — which is the point at which the *slot* assertion in `LayoutEngineTests` stops
+being the only thing pinning where it goes. Layer 7 is empty for a reason no child changes: with
+no `drawing` part there is nothing anchored for its painters to draw, so this golden's layer-7
+slot stays pinned by that assertion alone.
 
 Exit **1**, and two `info` warnings: the `W3017` above, and the one `W5002` every LAY fixture raises
 because each declares Calibri, which is not bundled and which FS-06 §3's table maps to the bundled

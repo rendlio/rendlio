@@ -69,8 +69,9 @@ namespace Rendlio.Layout;
 /// plan that returns no ops for a page, a frame whose anchor states no rectangle, a rectangle with
 /// no area, an empty intersection — each produces <em>no ops at all</em> rather than an empty
 /// <c>save</c>/<c>restore</c> pair, so a page's op array is the same whether a frame was considered
-/// and declined or was never there. That is what keeps every LAY golden byte-identical while no
-/// painter is composed.
+/// and declined or was never there. That is what keeps a LAY golden byte-identical over a frame
+/// this layer considers and draws nothing for — a chart on a run that composed no painter, a
+/// picture until RE-1248, a shape whose fill and line both resolve to nothing at all.
 /// </para>
 /// <para>
 /// Pure over (sheet, pages, painter): no clock, no culture, no randomness (FS-00 §3 R3/R4). Frames

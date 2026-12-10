@@ -100,6 +100,5 @@ workbook declares neither printed gridlines nor a border, so they contribute not
 (§12's cell fills) is implemented as well, and this workbook declares no filled cell, so it
 contributes nothing here. Layer 4 — FS-04's CF geometry — is still its own child's, and it will
 regenerate this golden when it lands. Layer 7 — §14's drawing frames — is wired, and draws nothing
-here: no painter is composed at this milestone, and this workbook anchors no frame. The `fonts[]`
-array is the one face the workbook resolves to (Carlito, FS-06 §3's metric substitute for the
-Calibri every LAY fixture declares).
+here: this workbook anchors no frame. The `fonts[]` array is the one face the workbook resolves to
+(Carlito, FS-06 §3's metric substitute for the Calibri every LAY fixture declares).

@@ -637,9 +637,10 @@ demanding the used range instead would leave such a print area unplaceable and r
 range *beginning* past the extent contributes no region and no diagnostic: it meets no page. A chart
 frame is refused instead, and the asymmetry is deliberate — narrowly so since RE-1147. The engine
 does read drawing anchors now (`Rendlio.Ooxml.DrawingReader` into `Sheet.Drawings`, resolved by
-FS-03 §14's `AnchorGeometry`), but all it does with one is extend a used range: §12's layer 7 is
-still empty and no op names a frame, so there is still no engine behaviour of a frame's *position on
-a page* to mirror and a clip there would still be a guess.
+FS-03 §14's `AnchorGeometry`), and since RE-1162 phase 4a §12's layer 7 draws FS-19's autoshapes,
+connectors and groups. **What it still does not draw is a chart**: FS-05's painter is composed by no
+run, so no op the engine emits says where on a page a *chart* frame sits and a clip there would
+still be a guess.
 **With one exception, and it is the same argument the CF sentence above makes:** on a sheet that
 printed **no page at all** the frame is no region and no diagnostic either. Such a sheet's grid is
 empty, so every anchor on it is past the metrics; there is no page for the frame to be missing from;

@@ -132,6 +132,6 @@ holding §12's layer 1, its body clip frame, and layer 6 — three `text` ops on
 they contribute nothing here. Layer 3 (§12's cell fills) is implemented as well, and this workbook
 declares no filled cell, so it contributes nothing here. Layer 4 — FS-04's CF geometry — is still
 its own child's, and it will regenerate this golden when it lands. Layer 7 — §14's drawing frames —
-is wired, and draws nothing here: no painter is composed at this milestone, and this workbook
-anchors no frame. It was regenerated on 2026-11-28 when OPEN-4's quantization reported, which is the
-point of the fixture, and it will be regenerated again if the floor half of that row ever does.
+is wired, and draws nothing here: this workbook anchors no frame. It was regenerated on 2026-11-28
+when OPEN-4's quantization reported, which is the point of the fixture, and it will be regenerated
+again if the floor half of that row ever does.

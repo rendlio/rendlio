@@ -114,5 +114,4 @@ whole union rect" over exactly the geometry `MergeLayout` exposes for it
 this workbook's four ranges states a fill, so the layer contributes no op here and what the golden
 shows of the rule is that no range is painted at all. Layer 4 — FS-04's CF geometry — is still its
 own child's, and it will regenerate this golden when it lands. Layer 7 — §14's drawing frames — is
-wired, and draws nothing here: no painter is composed at this milestone, and this workbook anchors
-no frame.
+wired, and draws nothing here: this workbook anchors no frame.

@@ -160,8 +160,7 @@ are implemented; this workbook declares neither printed gridlines nor a border, 
 nothing here. Layer 3 (§12's cell fills) is implemented as well, and this workbook declares no
 filled cell, so it contributes nothing here. Layer 4 — FS-04's CF geometry — is still its own
 child's, and it will regenerate this golden when it lands. Layer 7 — §14's drawing frames — is
-wired, and draws nothing here: no painter is composed at this milestone, and this workbook anchors
-no frame.
+wired, and draws nothing here: this workbook anchors no frame.
 
 **It will also be regenerated when OPEN-40 is measured**, and by anything that moves Carlito's
 advances: every break position here is the outcome of a shaped width, not a number this fixture

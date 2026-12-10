@@ -43,9 +43,11 @@ public sealed class DrawingFlaggingFixtureTests
     /// <remarks>
     /// <para>
     /// The counts are per <em>frame</em> and not per part, which is what separates this pass from
-    /// <c>MediaParts</c>: <c>LAY/shapes-flagged</c> anchors two <c>xdr:sp</c> with a preset
-    /// geometry, so <c>F-LAY-shape</c> is 2 and not 1, and its hidden third one is a different
-    /// row because FS-03 OPEN-50 makes it <c>skipped</c>.
+    /// <c>MediaParts</c>: <c>IMG/anchored-picture-png-jpeg</c> anchors two pictures, so
+    /// <c>F-IMG-picture</c> is 2 and not 1. The example that used to be here was
+    /// <c>LAY/shapes-flagged</c>'s two <c>xdr:sp</c>, and it moved rather than lapsing — layer 7
+    /// writes those occurrences now (FS-19 §11), so the per-frame claim about them is in
+    /// <see cref="DrawnOccurrences"/> and in <c>Rendlio.Layout.Tests.ShapeRenderFixtureTests</c>.
     /// </para>
     /// <para>
     /// <b>Three of these ids moved from <c>unsupported</c> to <c>rendered</c> at RE-1162 phase

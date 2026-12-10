@@ -9,9 +9,11 @@ onto a page.
 
 **Registered under:** nothing new. This directory mints no feature id, because a frame nothing paints
 is already reported by FS-03 §14's own pass (`F-LAY-*`, RE-1157) and what lands here is the
-*projection* rather than a construct that is or is not rendered. The chart painter that would make
-layer 7 draw is RE-1244's; until it exists the golden below is a page with an **empty** layer 7,
-which is itself the assertion that the seam costs nothing when nobody is composed into it.
+*projection* rather than a construct that is or is not rendered. Every frame here is a chart, and
+the chart painter that would make layer 7 draw one is RE-1244's; until it exists the golden below
+is a page with an **empty** layer 7, which is itself the assertion that the seam costs nothing when
+nobody is composed into it. RE-1162 phase 4a's shape painter is composed on every run and claims no
+frame in this workbook.
 
 ## Intent
 
@@ -253,8 +255,8 @@ underneath: OPEN-51's two readings, the transform's composition, and the interse
 
 ## Expectation at this milestone
 
-**`expected.ir.json` is here, and it is the run with no painter composed** — which is every run of
-the product at this milestone, since `WorkbookConversion` passes `ChartPainter: null`. Its three
+**`expected.ir.json` is here, and it is the run with no chart painter composed** — which is every
+run of the product at this milestone, since `WorkbookConversion` passes `ChartPainter: null`. Its three
 pages hold §12's layer 1, the body clip frame and layer 6's cells, and **nothing in layer 7**.
 
 That is not a placeholder. It is the claim that the seam is free when nobody is behind it: a frame

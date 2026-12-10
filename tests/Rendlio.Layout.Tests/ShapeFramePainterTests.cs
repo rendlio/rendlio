@@ -407,8 +407,10 @@ public sealed class ShapeFramePainterTests
     /// gives <c>fillPath</c> an <c>rgba</c> and no separate opacity, so dropping the op and emitting
     /// it with a zero alpha byte are indistinguishable <em>on the page</em> — but not in the IR a
     /// later stage reads, and not in the report, where a dropped shape is a loss and this is not
-    /// one. The colour is carried through unchanged, which is what the assertion on the alpha byte
-    /// says.
+    /// one. The colour is carried through unchanged, which is what the assertion on the whole
+    /// <c>rgba</c> word says. The two byte assertions after it are a reading aid and not a second
+    /// measurement — <c>ShouldBe(TransparentRgba)</c> has already pinned all thirty-two bits — and
+    /// what they buy is naming which half of the word each clause above is about.
     /// </para>
     /// <para>
     /// The grade is the other half: nothing here is approximated, so this frame must not spend its
@@ -658,7 +660,7 @@ public sealed class ShapeFramePainterTests
         IReadOnlyList<IrOp> ops) =>
         [.. ops.OfType<IrFillPathOp>().Select(fill => Bounds([fill]))];
 
-    /// <summary>Whether two bounding boxes are the same box, to <see cref="TolerancePt"/>.</summary>
+    /// <summary>Whether two boxes are the same box, to <see cref="MirrorTolerancePt"/>.</summary>
     private static bool Near(
         (double X1, double Y1, double X2, double Y2) left,
         (double X1, double Y1, double X2, double Y2) right) =>
