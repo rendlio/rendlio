@@ -200,6 +200,34 @@ internal static class PdfaSampleRun
     /// <summary>A run that emitted nothing: FS-13 §4.2 exit 2.</summary>
     private static Outcome Refused() => new(Program.ExitInfrastructure, []);
 
+    /// <summary>
+    /// Where <c>--out</c> puts the documents: taken as it stands when it is rooted, and otherwise
+    /// read against the repo root.
+    /// </summary>
+    /// <param name="repoRoot">Absolute repo root.</param>
+    /// <param name="outputDirectory"><c>--out</c>, exactly as the command line gave it.</param>
+    /// <returns>An absolute, fully qualified destination.</returns>
+    /// <remarks>
+    /// <para><strong>Rootedness is decided by the characters, not by the host</strong> — see
+    /// <see cref="RepoLocator.LooksRooted"/> for why, and <c>docs/DEVELOPMENT.md</c> §6 checklist
+    /// row 2 for the class of defect it exists to stop.</para>
+    /// <para><strong>The rooted arm is not redundant, though it reads that way on Windows.</strong>
+    /// <see cref="RepoLocator.Absolute"/> is <c>Path.Combine</c>, which returns a rooted second
+    /// operand unchanged — so for most spellings the two arms name the same directory here, and a
+    /// reader is invited to delete the branch. Both platforms have an input where they do not, and
+    /// neither difference is cosmetic. On Windows <c>--out /out</c> combines to <c>\out</c>, which is
+    /// <em>drive-relative</em>: it resolves against whichever drive the process happens to be on,
+    /// rather than the one the operator meant. On Linux <c>--out C:/out</c> is not rooted to
+    /// <see cref="Path.IsPathRooted(string)"/> at all, so it combines to <c>&lt;repoRoot&gt;/C:/out</c>
+    /// — inside the checkout, which is the one place <c>--out</c> was given to escape.
+    /// <c>PdfaSampleVerbTests.A_rooted_out_resolves_as_it_stands_and_a_relative_one_under_the_repo</c>
+    /// holds both, one row per platform.</para>
+    /// </remarks>
+    internal static string Destination(string repoRoot, string outputDirectory) =>
+        RepoLocator.LooksRooted(outputDirectory)
+            ? Path.GetFullPath(outputDirectory)
+            : RepoLocator.Absolute(repoRoot, outputDirectory);
+
     private static async Task<Outcome> EmitAllAsync(
         string repoRoot,
         HarnessConfig config,
@@ -212,9 +240,7 @@ internal static class PdfaSampleRun
         Func<CandidateRenderOptions, ICandidateAdapter>? adapters,
         CancellationToken ct)
     {
-        string destination = RepoLocator.LooksRooted(options.OutputDirectory)
-            ? Path.GetFullPath(options.OutputDirectory)
-            : RepoLocator.Absolute(repoRoot, options.OutputDirectory);
+        string destination = Destination(repoRoot, options.OutputDirectory);
 
         try
         {

@@ -343,11 +343,16 @@ public sealed class PdfaSampleVerbTests
         // `--out` is documented as "repo-relative or rooted, as --out gave it", and those are two
         // branches: the row above takes the relative one, and this is the other. It is not a
         // hypothetical spelling — the whole point of the option is that a CI job or an operator can
-        // send the documents somewhere the gate is already pointed at, and `RepoLocator.Absolute`
-        // REFUSES a rooted input, so a branch collapsed to one arm fails loudly rather than
-        // silently. `LooksRooted` answers for both platforms' spellings — a leading separator of
-        // either kind, or a drive letter — so this is the same row on Windows and on the Ubuntu
-        // runner corpus-nightly.yml names.
+        // send the documents somewhere the gate is already pointed at.
+        //
+        // What this row pins is the far end of that path and NOT the branch at the start of it:
+        // documents land under the rooted directory, the default is left unwritten, and the gate
+        // line the run prints names a directory an operator can paste. It cannot pin the branch,
+        // and no assertion over this input could: `RepoLocator.Absolute` is `Path.Combine`, which
+        // returns a rooted second operand unchanged, so for a path this absolute the two arms are
+        // one string on both platforms. The row that does discriminate them is
+        // `A_rooted_out_resolves_as_it_stands_and_a_relative_one_under_the_repo` below, which names
+        // which of its rows is decisive on which platform.
         using SyntheticRepo repo = Ready();
         string rooted = Path.Combine(repo.Root, "rooted-out");
         RepoLocator.LooksRooted(rooted).ShouldBeTrue(
@@ -363,6 +368,45 @@ public sealed class PdfaSampleVerbTests
         // And the gate invocation the run ends with names that same directory: this verb does not
         // take the verdict, so the line it prints has to be one an operator can paste.
         stdout.ShouldContain("-Documents " + rooted);
+    }
+
+    [Theory]
+    [InlineData("artifacts/elsewhere", true)]
+    [InlineData("/fs07-rooted-out", false)]
+    [InlineData("C:/fs07-rooted-out", false)]
+    public void A_rooted_out_resolves_as_it_stands_and_a_relative_one_under_the_repo(
+        string outputDirectory,
+        bool underRepoRoot)
+    {
+        // The row above cannot see `PdfaSampleRun.Destination`'s branch, and this one is written so
+        // that each platform has a spelling that does. Both assertions are true of every row under
+        // the implementation as written; what differs is WHICH row goes red when the branch is
+        // collapsed to `RepoLocator.Absolute` alone:
+        //
+        //   * `/fs07-rooted-out` is decisive HERE. `Path.Combine(root, @"\fs07-rooted-out")` gives
+        //     `\fs07-rooted-out` — rooted to Windows but drive-RELATIVE, so the destination follows
+        //     whichever drive the process sits on. `IsPathFullyQualified` is the difference.
+        //   * `C:/fs07-rooted-out` is decisive on the Ubuntu leg corpus-nightly.yml names.
+        //     `Path.IsPathRooted` is false for it there, so combining buries it at
+        //     `<repoRoot>/C:/fs07-rooted-out` — inside the checkout `--out` exists to escape.
+        //
+        // Neither is decisive on the other platform, which is the whole reason both are here rather
+        // than one (`docs/DEVELOPMENT.md` §6 checklist row 2). The relative row is the control:
+        // it is the arm that must keep combining, and it fails if the branch is collapsed the other
+        // way. Nothing is created — these are string resolutions, and two of the three name places
+        // no test may write.
+        string repoRoot = Path.GetFullPath("fs07-corpus-sample-repo-root");
+
+        string destination = PdfaSampleRun.Destination(repoRoot, outputDirectory);
+
+        Path.IsPathFullyQualified(destination).ShouldBeTrue(
+            "a destination this verb clears and writes into is absolute, not resolved against the"
+                + " process's current drive or directory: " + destination);
+        destination.StartsWith(repoRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+            .ShouldBe(
+                underRepoRoot,
+                "'" + outputDirectory + "' resolved to '" + destination + "', which is "
+                    + (underRepoRoot ? "outside" : "inside") + " the repo root '" + repoRoot + "'");
     }
 
     [Fact]
