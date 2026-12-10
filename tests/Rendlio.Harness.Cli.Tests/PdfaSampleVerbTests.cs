@@ -336,4 +336,128 @@ public sealed class PdfaSampleVerbTests
             "the default must not be written when --out named somewhere else");
         stdout.ShouldContain("-Documents artifacts/elsewhere");
     }
+
+    [Fact]
+    public async Task A_rooted_destination_is_taken_as_it_stands_and_not_resolved_against_the_repo()
+    {
+        // `--out` is documented as "repo-relative or rooted, as --out gave it", and those are two
+        // branches: the row above takes the relative one, and this is the other. It is not a
+        // hypothetical spelling — the whole point of the option is that a CI job or an operator can
+        // send the documents somewhere the gate is already pointed at, and `RepoLocator.Absolute`
+        // REFUSES a rooted input, so a branch collapsed to one arm fails loudly rather than
+        // silently. `LooksRooted` answers for both platforms' spellings — a leading separator of
+        // either kind, or a drive letter — so this is the same row on Windows and on the Ubuntu
+        // runner corpus-nightly.yml names.
+        using SyntheticRepo repo = Ready();
+        string rooted = Path.Combine(repo.Root, "rooted-out");
+        RepoLocator.LooksRooted(rooted).ShouldBeTrue(
+            "this row is only about the rooted branch if the path it passes is rooted");
+
+        (int exit, string stdout, string stderr) = await repo.PdfaSample(rooted);
+
+        exit.ShouldBe(Program.ExitPass, stderr);
+        File.Exists(Path.Combine(rooted, First, First + ".pdf")).ShouldBeTrue();
+        Directory.Exists(Path.Combine(repo.Root, "artifacts", "pdf-a2b-corpus")).ShouldBeFalse(
+            "the default must not be written when --out named somewhere else");
+
+        // And the gate invocation the run ends with names that same directory: this verb does not
+        // take the verdict, so the line it prints has to be one an operator can paste.
+        stdout.ShouldContain("-Documents " + rooted);
+    }
+
+    [Fact]
+    public async Task A_cancelled_token_is_answered_before_the_first_file_is_rendered()
+    {
+        // ExecuteAsync documents OperationCanceledException and threads the token into the per-file
+        // loop, which is where a Ctrl-C over thirty-one corpus renders has to land — not at the end
+        // of the tree, and not after a render this run will never hand to a validator. The same
+        // assertion PageCountVerbTests makes of `pagecount` and RunVerbTests of the nightly, and it
+        // is the assertion rather than the parameter that holds it: the token reaches this verb
+        // through the same signature either way, and only a check inside the loop makes it mean
+        // anything.
+        using SyntheticRepo repo = Ready();
+
+        await Should.ThrowAsync<OperationCanceledException>(
+            () => repo.PdfaSample(ct: new CancellationToken(canceled: true)));
+
+        repo.Renders.ShouldBe(0, "the token is checked before the candidate is rendered");
+    }
+
+    [Fact]
+    public async Task A_sample_id_found_outside_the_public_tier_is_refused_before_any_render()
+    {
+        // FS-13 §1.6's guard has two readings and this is the one CorpusSample cannot take: that
+        // reader keys on the id's NAME, and this keys on which tier directory the entry was found
+        // under. `harness validate` rule 1 is what normally couples the two and this verb does not
+        // run it, so a PUB- directory sitting under confidential/ is exactly the state a header
+        // check passes and a published validator report — which names every document it read —
+        // would carry out of the confidential tier.
+        using var repo = new SyntheticRepo(signed: true);
+        repo.WriteCorpusSample([First]);
+        repo.WriteEntryIn(CorpusScanner.ConfidentialTierDirectory, First, Pair);
+        repo.Report = CompatReportFacts.Empty;
+
+        (int exit, string stdout, string stderr) = await repo.PdfaSample();
+
+        exit.ShouldBe(Program.ExitInfrastructure, stderr);
+        repo.Renders.ShouldBe(0, "nothing is rendered once an id is found off its tier");
+
+        // HRN008 by code and not only by prose: FS-13 §4.2's diagnostics are what a log is grepped
+        // for, and this is the one refusal here that reuses a numbered one.
+        stderr.ShouldContain("HRN008");
+        stderr.ShouldContain(First);
+        stderr.ShouldContain(CorpusScanner.PublicTierDirectory);
+        stdout.ShouldBeEmpty("a refused run prints no table");
+    }
+
+    /// <summary>
+    /// The malformed shapes of <c>spec/corpus-sample.json</c> that the typed fixture writer cannot
+    /// express, each answered by a finding naming the file.
+    /// </summary>
+    /// <param name="json">The declaration's exact text.</param>
+    /// <param name="expected">The finding it has to produce.</param>
+    /// <remarks>
+    /// <para>One row per branch of <see cref="CorpusSample.Read"/> that no other test reaches. The
+    /// shapes above it — absent file, wrong tier, <c>schemaVersion</c> 2, a number that is not an
+    /// <c>Int32</c>, a <c>CNF-</c> id, an empty list — are held by facts of their own; these are the
+    /// rest, and they are the ones a reader written for the happy path gets wrong.</para>
+    /// <para><strong>Each row states its own finding</strong> rather than asserting "some refusal
+    /// happened": every one of these exits 2, so a single shared assertion would pass with the
+    /// reader answering the wrong question about the wrong field — which is the failure this table
+    /// exists to catch, since the diagnostic is the whole of what a reader of a CI log acts on.</para>
+    /// </remarks>
+    [Theory]
+    [InlineData("not json at all", "is not readable JSON")]
+    [InlineData("""[]""", "is not a JSON object")]
+    [InlineData("""{"schemaVersion": "1", "tier": "public", "ids": ["PUB-0001"]}""", "schemaVersion")]
+    [InlineData("""{"tier": "public", "ids": ["PUB-0001"]}""", "schemaVersion")]
+    [InlineData("""{"schemaVersion": 1, "ids": ["PUB-0001"]}""", "\"tier\": \"public\"")]
+    [InlineData("""{"schemaVersion": 1, "tier": "public"}""", "declares no `ids` array")]
+    [InlineData("""{"schemaVersion": 1, "tier": "public", "ids": "PUB-0001"}""", "declares no `ids` array")]
+    [InlineData("""{"schemaVersion": 1, "tier": "public", "ids": [7]}""", "is not a name")]
+    [InlineData("""{"schemaVersion": 1, "tier": "public", "ids": [""]}""", "is not a name")]
+    public async Task A_malformed_declaration_is_a_finding_that_names_the_file(
+        string json,
+        string expected)
+    {
+        using SyntheticRepo repo = Ready();
+        repo.WriteCorpusSampleText(json);
+
+        (int exit, string stdout, string stderr) = await repo.PdfaSample();
+
+        exit.ShouldBe(Program.ExitInfrastructure, stderr);
+        repo.Renders.ShouldBe(0, "the declaration is read before the corpus is scanned");
+        stdout.ShouldBeEmpty("a refused run prints no table");
+
+        stderr.ShouldContain(expected);
+
+        // The contract this class of failure is written for, in the reader's own words: "a stack
+        // trace out of a JSON reader would name the parser instead of the file". So the file, the
+        // verb, and nothing that reads as a crash — these run through PdfaSampleRun directly, so a
+        // throw would fail the await above rather than reaching an assertion, and what is left to
+        // assert is that the refusal a caller PRINTS is the one a human can act on.
+        stderr.ShouldContain(CorpusSample.RelativePath);
+        stderr.ShouldContain("harness " + Verbs.PdfaSampleVerb + ": ");
+        stderr.ShouldNotContain("Exception");
+    }
 }
