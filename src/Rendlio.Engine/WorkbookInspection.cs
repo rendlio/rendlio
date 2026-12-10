@@ -293,11 +293,21 @@ public static class WorkbookInspection
                 // in a detail that names the verb rather than implying a render that was never
                 // attempted. FS-05 OPEN-32's second policy question, and its documented
                 // fallback.
-                deferChartSentence: true);
+                //
+                // The text travels WITH the deferral rather than waiting for the statement below,
+                // because the intake throws on a malformed required part and FS-12 §10.4 publishes
+                // the report anyway: on that path the loader reports the ledger from its own
+                // failure arm and the line below never runs, so a deferral that named no sentence
+                // would leave a diagnose of an unparseable workbook carrying `convert`'s.
+                deferredChartDetail: ChartParts.NotRenderedByThisVerbDetail);
         }
 
         TimeSpan parsedAt = governor.Elapsed;
 
+        // The statement the deferral above was for, and it has to name the same sentence the
+        // deferral did: a load that threw has already published the ledger with that text, and the
+        // two texts are one verb's answer. Reached only when the load returned, since a throw
+        // carries past it.
         loaded.ChartDetections.Report(report, ChartParts.NotRenderedByThisVerbDetail);
 
         WorkbookModel workbook = loaded.Workbook;

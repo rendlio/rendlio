@@ -343,9 +343,16 @@ public static class WorkbookConversion
             using (GuardedPackage package = open(governor))
             {
                 // FS-05 §12's sentence is deferred: this pipeline composes a chart painter
-                // below, so which charts are drawn is not settled until LAYOUT has run.
+                // below, so which charts are drawn is not settled until LAYOUT has run. The text
+                // is named at the deferral rather than only at the call after LAYOUT, because a
+                // load that throws publishes the ledger itself and that call is never reached —
+                // and for this verb the two are the same sentence, which is §12's own.
                 workbook = WorkbookLoading.Load(
-                    package, governor, report, regional, deferChartSentence: true);
+                    package,
+                    governor,
+                    report,
+                    regional,
+                    deferredChartDetail: ChartParts.NotRenderedDetail);
             }
 
             // After the container handle is closed, so the two reads of one file never overlap, and

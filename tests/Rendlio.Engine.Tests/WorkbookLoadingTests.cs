@@ -203,6 +203,57 @@ public sealed class WorkbookLoadingTests
 
         intact.ShouldNotBeEmpty("the fixture is what makes this test discriminating.");
         ChartIds(failed).ShouldBe(intact);
+
+        // Under §12's own sentence, because this arm named no deferred detail. The rows and their
+        // detail are two separate claims: the loop above is what the failure must not COST the
+        // report, and this is what it must SAY — the half a count cannot see.
+        foreach (FeatureEntry entry in ChartEntries(failed))
+        {
+            entry.Detail.ShouldBe(ChartParts.NotRenderedDetail, entry.Id);
+        }
+    }
+
+    [Fact]
+    public void A_failed_load_publishes_the_detail_the_deferring_caller_named()
+    {
+        // FS-05 OPEN-32(l), on the one path the tests either side of it leave uncovered. The clause
+        // is unqualified — "every unconsumed part keeps §12's sentence at `unsupported`, and a
+        // `diagnose` run's occurrences carry a `detail` naming the verb and pointing at
+        // `convert --report`" — and a diagnose whose intake throws is a diagnose run. Its own
+        // settling call sits AFTER Load returns, so on this path it never runs: what the loader
+        // publishes from its failure arm is the whole of what the user reads, and a loader that
+        // published §12's generic sentence there tells that user that `column-clustered` and
+        // `bar-clustered` belong to a family that has not landed — which `convert` draws.
+        //
+        // The arm above is the same package under the same throw with no detail named, so the pair
+        // separates "the catch reports" from "the catch reports the caller's words"; a catch that
+        // went back to one hardcoded sentence keeps that one green and reds this one.
+        using var scratch = new ScratchDirectory();
+        string path = ChartPackageWithUnparsableSheet(scratch.Path);
+
+        var deferred = new ReportBuilder(EngineWarnings.Messages);
+
+        using (var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None))
+        using (var package = GuardedPackage.Open(path, governor))
+        {
+            Should.Throw<InvalidContainerException>(() => WorkbookLoading.Load(
+                package,
+                governor,
+                deferred,
+                regional: null,
+                deferredChartDetail: ChartParts.NotRenderedByThisVerbDetail));
+        }
+
+        IReadOnlyList<FeatureEntry> charts = ChartEntries(deferred.Build(OutputFixtures.Envelope()));
+
+        // Non-vacuity: Open 14's property first, since a report that carried no chart row at all
+        // would satisfy every assertion below by having nothing to fail.
+        charts.ShouldNotBeEmpty("the failure path still owes every construct its row.");
+
+        foreach (FeatureEntry entry in charts)
+        {
+            entry.Detail.ShouldBe(ChartParts.NotRenderedByThisVerbDetail, entry.Id);
+        }
     }
 
     [Fact]
@@ -240,14 +291,19 @@ public sealed class WorkbookLoadingTests
     private static string Input(string fixture) =>
         Path.Combine(RepoPaths.Fixture(fixture), "input.xlsx");
 
+    /// <summary>Every <c>F-CHT-*</c> entry a report carries, ordered so two reports compare.</summary>
+    /// <param name="report">The sealed report.</param>
+    /// <returns>The entries, by id.</returns>
+    private static IReadOnlyList<FeatureEntry> ChartEntries(CompatibilityReport report) =>
+        [.. report.Features
+            .Where(static entry => entry.Id.StartsWith("F-CHT-", StringComparison.Ordinal))
+            .OrderBy(static entry => entry.Id, StringComparer.Ordinal)];
+
     /// <summary>Every <c>F-CHT-*</c> id a report carries, ordered so two reports compare.</summary>
     /// <param name="report">The sealed report.</param>
     /// <returns>The ids.</returns>
     private static IReadOnlyList<string> ChartIds(CompatibilityReport report) =>
-        [.. report.Features
-            .Where(static entry => entry.Id.StartsWith("F-CHT-", StringComparison.Ordinal))
-            .Select(static entry => entry.Id)
-            .Order(StringComparer.Ordinal)];
+        [.. ChartEntries(report).Select(static entry => entry.Id)];
 
     /// <summary>The report a load that does not fail writes, for the comparison above.</summary>
     /// <param name="fixture">The <c>AREA/name</c> id.</param>

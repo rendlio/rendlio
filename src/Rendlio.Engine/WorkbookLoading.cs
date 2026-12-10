@@ -52,7 +52,7 @@ namespace Rendlio.Engine;
 /// <param name="ChartDetections">
 /// FS-05 §12's pass over the same parts, as a ledger rather than as report entries. A pipeline that
 /// draws charts consumes the parts a painter planned and reports the rest after LAYOUT; a pipeline
-/// that passed <c>deferChartSentence: false</c> is handed one already settled, because
+/// that named no <c>deferredChartDetail</c> is handed one already settled, because
 /// <c>WorkbookLoading.Load</c> reported it before returning. See <see cref="ChartDetectionLedger"/>.
 /// </param>
 public sealed record LoadedWorkbook(
@@ -129,13 +129,25 @@ public static class WorkbookLoading
     /// when the command line passed none. Handed to FS-01 §3.1's read, whose style pass is where a
     /// machine-composed built-in id is either composed from it or left on §16's pin.
     /// </param>
-    /// <param name="deferChartSentence">
-    /// <see langword="false"/> — the default, and every caller that draws no chart — reports FS-05
-    /// §12's sentence for every chart part before returning, which is what this stage did before a
-    /// family rendered. <see langword="true"/> holds it: the caller takes
+    /// <param name="deferredChartDetail">
+    /// <para>
+    /// <see langword="null"/> — the default, and every caller that draws no chart — reports FS-05
+    /// §12's sentence for every chart part before returning, under
+    /// <see cref="ChartParts.NotRenderedDetail"/>, which is what this stage did before a family
+    /// rendered. A non-null value holds it: the caller takes
     /// <see cref="LoadedWorkbook.ChartDetections"/>, lets a painter consume the parts it draws, and
     /// reports the rest after LAYOUT. Either way a failure below reports the whole ledger before the
-    /// exception travels on, so FS-05 Open 14's ordering property does not depend on the flag.
+    /// exception travels on, so FS-05 Open 14's ordering property does not depend on the caller.
+    /// </para>
+    /// <para>
+    /// <b>Why the text and not a flag.</b> A caller that defers owns the sentence as well as the
+    /// timing, and its own call is below the throw: a failure here means the deferring caller never
+    /// runs, so what it <em>would</em> have published is what this stage publishes on its behalf.
+    /// A <see langword="bool"/> could only publish §12's own generic sentence, which is false of a
+    /// <c>diagnose</c> run — FS-05 OPEN-32(l) gives that verb a detail naming it and pointing at
+    /// <c>convert --report</c>, and a workbook whose sheets do not parse is a diagnose run like any
+    /// other. So this stage is told the payload rather than asked to guess it.
+    /// </para>
     /// </param>
     /// <returns>The model and the tables beside it.</returns>
     /// <exception cref="ArgumentNullException">Any argument is null.</exception>
@@ -150,7 +162,7 @@ public static class WorkbookLoading
         ResourceGovernor governor,
         ReportBuilder report,
         RegionalComposition? regional = null,
-        bool deferChartSentence = false)
+        string? deferredChartDetail = null)
     {
         ArgumentNullException.ThrowIfNull(package);
         ArgumentNullException.ThrowIfNull(governor);
@@ -184,7 +196,7 @@ public static class WorkbookLoading
 
         try
         {
-            return Read(package, graph, governor, report, regional, detections, deferChartSentence);
+            return Read(package, graph, governor, report, regional, detections, deferredChartDetail);
         }
         catch
         {
@@ -194,7 +206,15 @@ public static class WorkbookLoading
             // detection staying ahead of the intake buys, and what holding its sentence back would
             // otherwise give away. ChartDetectionLedger.Report is idempotent, so the caller that
             // deferred cannot double an entry afterwards.
-            detections.Report(report, ChartParts.NotRenderedDetail);
+            //
+            // It carries the DEFERRING CALLER'S text, not §12's own: idempotency answers "how many
+            // times", and what a throw puts at stake is "which sentence". The caller that deferred
+            // reports after this call returns, so on this path it never runs at all — publishing
+            // the generic detail here would tell a `diagnose` user that a family `convert` draws
+            // has not landed, which FS-05 OPEN-32(l) settles the other way for every occurrence of
+            // that verb. A caller that deferred nothing gets §12's own sentence, which is the one
+            // the success path would have given it.
+            detections.Report(report, deferredChartDetail ?? ChartParts.NotRenderedDetail);
             throw;
         }
     }
@@ -213,7 +233,7 @@ public static class WorkbookLoading
         ReportBuilder report,
         RegionalComposition? regional,
         ChartDetectionLedger detections,
-        bool deferChartSentence)
+        string? deferredChartDetail)
     {
         // FS-01 §3.1's read: the workbook part, the theme, the styles, the shared strings, the
         // MODEL checkpoint and the per-sheet pass, in the order that section makes normative. It
@@ -266,8 +286,9 @@ public static class WorkbookLoading
 
         // A caller that did not defer gets exactly what this stage did before the split: §12's
         // sentence for every chart part, at the moment stages 1–2 finish. A caller that deferred
-        // owns the timing instead — it will settle which charts a painter drew and report the rest.
-        if (!deferChartSentence)
+        // owns the timing instead — it will settle which charts a painter drew and report the rest,
+        // in the words it named.
+        if (deferredChartDetail is null)
         {
             detections.Report(report, ChartParts.NotRenderedDetail);
         }
