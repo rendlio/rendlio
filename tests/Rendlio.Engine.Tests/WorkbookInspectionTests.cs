@@ -59,6 +59,12 @@ public sealed class WorkbookInspectionTests
     private const string WinlossSparkline = "CF/sparkline-winloss";
 
     /// <summary>
+    /// FS-19's own fixture for §2's tier-1 table, §4's fills and §10.2's two flags — whose one
+    /// unsupported construct is a <c>cube</c>, the preset outside the table (RE-1434).
+    /// </summary>
+    private const string TierTwoShape = "LAY/shapes-basic";
+
+    /// <summary>
     /// A cap no sample can reach, so a checkpoint's memory probe is called — FS-12 §7 samples only
     /// when a cap is set, and <see cref="ResourceLimits.Defaults"/> sets none — and returns without
     /// forcing a collection. The value, and the reason it is not <see cref="long.MaxValue"/>, are
@@ -286,6 +292,122 @@ public sealed class WorkbookInspectionTests
         // Stated outright, so the equalities cannot be satisfied by both verbs sliding together.
         diagnosed.Status.ShouldBe(ReportStatus.UnsupportedContent);
     }
+
+    [Fact]
+    public void One_files_drawings_reach_the_same_rung_from_diagnose_and_from_convert()
+    {
+        // RE-1434's thesis, and the claim the two tests above make for a cfRule and a sparkline,
+        // over drawing frames. Layer 7 started drawing xdr:sp, xdr:cxnSp and xdr:grpSp at RE-1162
+        // phase 4a and the pre-render emitter stopped reporting them (FS-19 §11), so from then until
+        // RE-1434 nothing in a diagnose graded a frame: this package's cube — its only unsupported
+        // construct — took a conversion to exit 2 and left a diagnose of the same bytes at exit 0.
+        string input = FixtureInput(TierTwoShape);
+
+        using ConversionRunResult converted = ConversionRun.Run(path: input);
+        ConversionOutcome diagnosed = Inspect(input);
+
+        // FS-19 §2.1's honest flag, in both reports and as the same sentence about the same frame:
+        // the row is the specified behaviour for a preset outside the tier-1 table, so it is the
+        // one a diagnose that said nothing about shapes lost first.
+        FeatureEntry expected = TierTwo(converted.Report);
+        FeatureEntry actual = TierTwo(diagnosed.Report);
+
+        actual.Status.ShouldBe(FeatureStatus.Unsupported);
+        actual.Count.ShouldBe(expected.Count);
+        actual.Detail.ShouldBe(expected.Detail);
+        actual.Detail.ShouldNotBeNull().ShouldContain("cube");
+        actual.Locations.Select(static location => location.ObjectId)
+            .ShouldBe(expected.Locations.Select(static location => location.ObjectId));
+
+        // And W4201, which names the preset a second time, from both verbs.
+        PresetNotImplemented(diagnosed.Report).Message.ShouldBe(PresetNotImplemented(converted.Report).Message);
+
+        diagnosed.Status.ShouldBe(
+            converted.Outcome.Status,
+            "FS-09 §4's exit 2 is 'this file contains content Rendlio Sheets would not fully "
+            + "render' — a property of the file, not of the command that asked about it.");
+
+        diagnosed.ExitCode.ShouldBe(converted.Outcome.ExitCode);
+
+        // Stated outright, so the equalities cannot be satisfied by both verbs sliding together.
+        diagnosed.Status.ShouldBe(ReportStatus.UnsupportedContent);
+
+        static FeatureEntry TierTwo(CompatibilityReport report) => report.Features
+            .Where(static feature =>
+                string.Equals(feature.Id, Features.F_LAY_ShapeGeometryOther, StringComparison.Ordinal))
+            .ToList()
+            .ShouldHaveSingleItem();
+
+        static ReportWarning PresetNotImplemented(CompatibilityReport report) => report.Warnings
+            .Where(static warning =>
+                string.Equals(warning.Code, ShapeWarnings.PresetNotImplemented, StringComparison.Ordinal))
+            .ToList()
+            .ShouldHaveSingleItem();
+    }
+
+    /// <summary>
+    /// Every frame of every committed workbook that carries one layer 7 grades reaches the same
+    /// report rows and the same rung from both verbs.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The whole FS-19 row set a conversion's report keeps is compared — id, status, count,
+    /// locations and detail, and every W42xx row with its message — not just the verdict: the
+    /// ladder is a maximum over statuses, so two reports could agree on a rung while disagreeing
+    /// about which frame earned it.
+    /// </para>
+    /// <para>
+    /// <b>Two differences are the specification's, and both are left out on purpose.</b> FS-09 §3
+    /// drops <c>rendered</c> from a convert-mode report, so those rows are a diagnose's alone; and
+    /// FS-19 §10.1's three page-assembly codes are facts about a pagination, which a diagnose never
+    /// has. <c>Rendlio.Layout.Tests.DrawingLayerClassifyTests</c> compares the <c>rendered</c> rows
+    /// too, against the layer's own builder.
+    /// </para>
+    /// </remarks>
+    /// <param name="fixture">The <c>LAY/name</c> id.</param>
+    [Theory]
+    [MemberData(nameof(DrawingFixtures))]
+    public void Every_frame_reaches_the_same_report_from_diagnose_and_from_convert(string fixture)
+    {
+        string input = FixtureInput(fixture);
+
+        using ConversionRunResult converted = ConversionRun.Run(path: input);
+        ConversionOutcome diagnosed = Inspect(input);
+
+        Frames(diagnosed.Report).ShouldBe(Frames(converted.Report), fixture);
+
+        diagnosed.Status.ShouldBe(converted.Outcome.Status, fixture);
+        diagnosed.ExitCode.ShouldBe(converted.Outcome.ExitCode, fixture);
+
+        // And the diagnose grades the frames a conversion's mode keeps silent about, rather than
+        // matching it by reporting nothing at all: every package here draws a faithful frame.
+        diagnosed.Report.Features.ShouldContain(
+            entry => entry.Status == FeatureStatus.Rendered
+                && (entry.Id == Features.F_LAY_Shape
+                    || entry.Id == Features.F_LAY_Connector
+                    || entry.Id == Features.F_LAY_GroupShape),
+            fixture);
+    }
+
+    /// <summary>The rows for <see cref="Every_frame_reaches_the_same_report_from_diagnose_and_from_convert"/>.</summary>
+    /// <remarks>
+    /// Every committed workbook whose drawing part states an <c>xdr:sp</c>, an <c>xdr:cxnSp</c> or an
+    /// <c>xdr:grpSp</c> — <c>Rendlio.Layout.Tests.DrawingLayerClassifyTests</c>' list, which says how
+    /// it was counted. <c>LAY/smartart-flagged</c> is not one: its frame is a graphic frame, which
+    /// layer 7 does not draw and the pre-render emitter still reports.
+    /// </remarks>
+    public static TheoryData<string> DrawingFixtures =>
+    [
+        TierTwoShape,
+        "LAY/connectors",
+        "LAY/group-shapes",
+        "LAY/shape-rotation",
+        "LAY/textbox-rich",
+        "LAY/drawing-extent",
+        "LAY/shapes-flagged",
+        "LAY/form-control-flagged",
+        "CHT/chartex",
+    ];
 
     [Fact]
     public void A_sparkline_this_build_draws_is_approximated_rather_than_flagged_unsupported()
@@ -567,6 +689,36 @@ public sealed class WorkbookInspectionTests
             entry.Id == Features.F_CF_SparklineLine
             || entry.Id == Features.F_CF_SparklineColumn
             || entry.Id == Features.F_CF_SparklineWinloss),
+    ];
+
+    /// <summary>
+    /// A report's FS-19 rows that both verbs owe — every status but <c>rendered</c>, and every W42xx
+    /// row but §10.1's three — as text, so a failure prints the row that differs.
+    /// </summary>
+    /// <remarks>
+    /// The four ids are named one by one rather than matched on a shared prefix, for
+    /// <see cref="Sparklines"/>' reason, and the three page-assembly codes by their constants.
+    /// </remarks>
+    private static IReadOnlyList<string> Frames(CompatibilityReport report) =>
+    [
+        .. report.Features
+            .Where(static entry => entry.Status != FeatureStatus.Rendered
+                && (entry.Id == Features.F_LAY_Shape
+                    || entry.Id == Features.F_LAY_Connector
+                    || entry.Id == Features.F_LAY_GroupShape
+                    || entry.Id == Features.F_LAY_ShapeGeometryOther))
+            .Select(static entry =>
+                $"{entry.Id} {entry.Status} x{entry.Count} "
+                + $"[{string.Join("; ", entry.Locations.Select(static location => $"{location.Sheet}!{location.Ref}!{location.ObjectId}"))}]"
+                + $" :: {entry.Detail}"),
+        .. report.Warnings
+            .Where(static warning => warning.Code.StartsWith("W42", StringComparison.Ordinal)
+                && warning.Code != ShapeWarnings.FrameCutByPageBreak
+                && warning.Code != ShapeWarnings.FrameOverTitleBand
+                && warning.Code != ShapeWarnings.FramePastPrintArea)
+            .Select(static warning =>
+                $"{warning.Code} {warning.Severity} "
+                + $"[{warning.Location?.Sheet}!{warning.Location?.Ref}!{warning.Location?.ObjectId}] :: {warning.Message}"),
     ];
 
     /// <summary>A committed fixture's workbook.</summary>

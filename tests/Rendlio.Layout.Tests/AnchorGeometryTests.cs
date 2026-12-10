@@ -201,6 +201,94 @@ public sealed class AnchorGeometryTests
     ];
 
     /// <summary>
+    /// The grid-free question FS-09 §5's diagnose asks — does the anchor state a rectangle at all —
+    /// answers exactly as <see cref="AnchorGeometry.Rect"/> does, on every anchor it refuses.
+    /// </summary>
+    /// <remarks>
+    /// The two members are written separately, because the diagnose builds no metrics to hand
+    /// <see cref="AnchorGeometry.Rect"/>; this row and the next are what keep them one rule.
+    /// </remarks>
+    /// <param name="anchor">One anchor from <see cref="Incomplete"/>.</param>
+    [Theory]
+    [MemberData(nameof(Incomplete))]
+    public void An_anchor_that_states_no_rectangle_says_so_without_a_grid(DrawingAnchor anchor)
+    {
+        AnchorGeometry.Rect(anchor, Metrics()).ShouldBeNull();
+        AnchorGeometry.StatesRectangle(anchor).ShouldBeFalse();
+    }
+
+    /// <summary>The other half: one complete anchor per kind is a rectangle to both members.</summary>
+    /// <param name="anchor">One anchor from <see cref="Complete"/>.</param>
+    [Theory]
+    [MemberData(nameof(Complete))]
+    public void An_anchor_that_states_a_rectangle_says_so_without_a_grid(DrawingAnchor anchor)
+    {
+        AnchorGeometry.Rect(anchor, Metrics()).ShouldNotBeNull();
+        AnchorGeometry.StatesRectangle(anchor).ShouldBeTrue();
+    }
+
+    /// <summary>The rows for <see cref="An_anchor_that_states_a_rectangle_says_so_without_a_grid"/>.</summary>
+    public static TheoryData<DrawingAnchor> Complete =>
+    [
+        new DrawingAnchor(DrawingAnchorKind.OneCell, Cell(2, 2), null, null, new EmuVector(10, 10)),
+        new DrawingAnchor(DrawingAnchorKind.TwoCell, Cell(2, 2), Cell(4, 4), null, null),
+        new DrawingAnchor(DrawingAnchorKind.Absolute, null, null, new EmuVector(0, 0), new EmuVector(10, 10)),
+    ];
+
+    /// <summary>
+    /// The half of "no area" the markup decides, checked against the rectangle a grid with every
+    /// column and row open gives the same anchor.
+    /// </summary>
+    /// <remarks>
+    /// On this grid nothing collapses, so a rectangle has no area exactly when the markup says so —
+    /// which is what makes each row a claim about <see cref="AnchorGeometry.StatesNoArea"/> and not
+    /// about the grid. The four collapsed rows are the shapes the method names; the three that keep
+    /// their area are the near misses — one column at two offsets, two columns at one offset, and a
+    /// stated size with area.
+    /// </remarks>
+    /// <param name="anchor">The anchor.</param>
+    /// <param name="collapsed">Whether its rectangle has no area on one axis.</param>
+    [Theory]
+    [MemberData(nameof(Collapsing))]
+    public void A_rectangle_the_markup_collapses_is_named_without_a_grid(DrawingAnchor anchor, bool collapsed)
+    {
+        IrRect rect = Rect(anchor);
+        (rect.W == 0.0 || rect.H == 0.0).ShouldBe(collapsed, "the grid here collapses nothing");
+
+        AnchorGeometry.StatesNoArea(anchor).ShouldBe(collapsed);
+    }
+
+    /// <summary>The rows for <see cref="A_rectangle_the_markup_collapses_is_named_without_a_grid"/>.</summary>
+    public static TheoryData<DrawingAnchor, bool> Collapsing => new()
+    {
+        { TwoCell(new DrawingAnchorCell(3, 9_525, 2, 0), new DrawingAnchorCell(3, 9_525, 6, 0)), true },
+        { TwoCell(new DrawingAnchorCell(2, 0, 4, 19_050), new DrawingAnchorCell(7, 0, 4, 19_050)), true },
+        { new DrawingAnchor(DrawingAnchorKind.OneCell, Cell(2, 2), null, null, new EmuVector(0, 254_000)), true },
+        { new DrawingAnchor(DrawingAnchorKind.Absolute, null, null, new EmuVector(0, 0), new EmuVector(254_000, 0)), true },
+        { TwoCell(new DrawingAnchorCell(3, 0, 2, 0), new DrawingAnchorCell(3, 9_525, 6, 0)), false },
+        { TwoCell(Cell(3, 2), Cell(4, 6)), false },
+        { new DrawingAnchor(DrawingAnchorKind.OneCell, Cell(2, 2), null, null, new EmuVector(254_000, 127_000)), false },
+    };
+
+    /// <summary>
+    /// The half the markup does not decide: two corners in different columns whose span the grid
+    /// hides has no width, and only the grid can say so.
+    /// </summary>
+    /// <remarks>
+    /// This is FS-09 §5's stated narrowing, pinned from the side that causes it: a diagnose measures
+    /// no grid, so it grades this frame where a conversion skips it. Asserted, so that a change that
+    /// started answering it from the markup — and so started guessing at a grid — has to move this.
+    /// </remarks>
+    [Fact]
+    public void A_span_only_the_grid_collapses_is_not_named_without_a_grid()
+    {
+        DrawingAnchor anchor = TwoCell(Cell(3, 2), Cell(4, 6));
+
+        AnchorGeometry.Rect(anchor, Metrics(hiddenColumn: 3)).ShouldNotBeNull().W.ShouldBe(0.0);
+        AnchorGeometry.StatesNoArea(anchor).ShouldBeFalse();
+    }
+
+    /// <summary>
     /// §4.2(e)'s half-open reading — FS-03 OPEN-49 — on both axes and in both directions.
     /// </summary>
     /// <remarks>
@@ -312,12 +400,17 @@ public sealed class AnchorGeometryTests
         Should.Throw<ArgumentNullException>(() => AnchorGeometry.Rect(null!, Metrics()));
         Should.Throw<ArgumentNullException>(() => AnchorGeometry.Rect(anchor, null!));
         Should.Throw<ArgumentNullException>(() => AnchorGeometry.Cells(new IrRect(0, 0, 1, 1), null!));
+        Should.Throw<ArgumentNullException>(() => AnchorGeometry.StatesRectangle(null!));
+        Should.Throw<ArgumentNullException>(() => AnchorGeometry.StatesNoArea(null!));
         Should.Throw<ArgumentNullException>(() => SheetAxisMetrics.For(null!, LayoutEngineRun.NormalFace, 11.0));
         Should.Throw<ArgumentNullException>(() => SheetAxisMetrics.For(Sheet(), null!, 11.0));
         Should.Throw<ArgumentNullException>(() => new DrawingAnchorBounds(null!, 11.0));
     }
 
     private static DrawingAnchorCell Cell(int column, int row) => new(column, 0, row, 0);
+
+    private static DrawingAnchor TwoCell(DrawingAnchorCell from, DrawingAnchorCell to) =>
+        new(DrawingAnchorKind.TwoCell, from, to, null, null);
 
     private static IrRect Rect(DrawingAnchor anchor) =>
         AnchorGeometry.Rect(anchor, Metrics()).ShouldNotBeNull();

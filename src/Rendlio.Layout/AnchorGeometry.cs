@@ -86,6 +86,70 @@ internal static class AnchorGeometry
     }
 
     /// <summary>
+    /// Whether an anchor states the elements its own kind is defined by — exactly the anchors
+    /// <see cref="Rect"/> answers with a rectangle, asked without a grid.
+    /// </summary>
+    /// <param name="anchor">The anchor, as the file states it.</param>
+    /// <returns>
+    /// <see langword="false"/> for a <c>xdr:oneCellAnchor</c> without an <c>xdr:from</c> or an
+    /// <c>xdr:ext</c>, a <c>xdr:twoCellAnchor</c> missing a corner, and an
+    /// <c>xdr:absoluteAnchor</c> without an <c>xdr:pos</c> or an <c>xdr:ext</c>.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="anchor"/> is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// FS-09 §5's diagnose is the caller: it cuts no page, so it builds no
+    /// <see cref="SheetAxisMetrics"/> to hand <see cref="Rect"/>, and whether an anchor states a
+    /// rectangle at all is a fact about the markup that no metric changes. <c>AnchorGeometryTests</c>
+    /// holds the two members to one answer on every anchor <see cref="Rect"/> refuses and on one it
+    /// accepts per kind.
+    /// </remarks>
+    internal static bool StatesRectangle(DrawingAnchor anchor)
+    {
+        ArgumentNullException.ThrowIfNull(anchor);
+
+        return anchor.Kind switch
+        {
+            DrawingAnchorKind.OneCell => anchor is { From: not null, Extent: not null },
+            DrawingAnchorKind.TwoCell => anchor is { From: not null, To: not null },
+            DrawingAnchorKind.Absolute => anchor is { Position: not null, Extent: not null },
+            _ => false,
+        };
+    }
+
+    /// <summary>
+    /// Whether an anchor's own markup leaves its rectangle no area on one axis, whatever the grid
+    /// is.
+    /// </summary>
+    /// <param name="anchor">An anchor <see cref="StatesRectangle"/> accepts.</param>
+    /// <returns>
+    /// <see langword="true"/> for an <c>xdr:ext</c> of zero on either axis, and for a two-cell
+    /// anchor whose two corners name one column at one offset, or one row at one offset — the shapes
+    /// in which <see cref="Rect"/>'s rectangle has no width or no height under every grid.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="anchor"/> is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// <b>The half of "no area" the markup alone decides.</b> The other half is two corners in
+    /// different cells whose span the grid collapses — a hidden row or a zero-width column between
+    /// them, or an offset that reaches exactly the next cell's edge — and only
+    /// <see cref="SheetAxisMetrics"/> can see it. A run that measures no grid therefore treats such a
+    /// frame as one with area, which is FS-09 §5's stated narrowing and not this method's oversight.
+    /// </remarks>
+    internal static bool StatesNoArea(DrawingAnchor anchor)
+    {
+        ArgumentNullException.ThrowIfNull(anchor);
+
+        return anchor switch
+        {
+            { Kind: DrawingAnchorKind.TwoCell, From: { } from, To: { } to } =>
+                (from.Col1 == to.Col1 && from.ColOffsetEmu == to.ColOffsetEmu)
+                || (from.Row1 == to.Row1 && from.RowOffsetEmu == to.RowOffsetEmu),
+            { Kind: DrawingAnchorKind.OneCell or DrawingAnchorKind.Absolute, Extent: { } extent } =>
+                extent.XEmu == 0 || extent.YEmu == 0,
+            _ => false,
+        };
+    }
+
+    /// <summary>
     /// The cells a <see cref="Rect"/> covers — what FS-03 §4.2(e)'s "a drawing anchor rectangle
     /// intersects it" is asked of.
     /// </summary>

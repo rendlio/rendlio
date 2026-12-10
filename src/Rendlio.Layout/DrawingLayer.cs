@@ -74,11 +74,20 @@ namespace Rendlio.Layout;
 /// picture until RE-1248, a shape whose fill and line both resolve to nothing at all.
 /// </para>
 /// <para>
+/// <b>A diagnose asks this layer for the same decisions without a page</b> (<see cref="Classify"/>,
+/// RE-1434). FS-19 §11 moves a kind out of the pre-render emitter once this layer draws it, and
+/// FS-09 §5's diagnose runs no LAYOUT stage — so without <see cref="Classify"/> a kind this layer
+/// took over would be reported by a conversion and by nothing in a diagnose. That is also why the
+/// type is public, for one member and for RE-1395's reason: FS-09 §5's pipeline lives in
+/// <c>Rendlio.Engine</c>, and no <c>src/</c> assembly opens its internals to another. Everything a
+/// page needs — <see cref="Plan"/>, the page walk, the plan a painter returns — stays internal.
+/// </para>
+/// <para>
 /// Pure over (sheet, pages, painter): no clock, no culture, no randomness (FS-00 §3 R3/R4). Frames
 /// are walked in <c>Sheet.Drawings</c> order, which is the drawing part's document order.
 /// </para>
 /// </remarks>
-internal sealed class DrawingLayer
+public sealed class DrawingLayer
 {
     private readonly IReadOnlyList<PlannedFrame> _frames;
     private readonly SheetAxisMetrics _metrics;
@@ -237,6 +246,81 @@ internal sealed class DrawingLayer
         // the pair is tested rather than asserted, because a null-forgiving operator here would be
         // this file promising what the loop above happens to arrange.
         return planned is not null && metrics is not null ? new DrawingLayer(planned, metrics) : null;
+    }
+
+    /// <summary>
+    /// FS-09 §5's diagnose reading of <see cref="Plan"/>: report every frame of one sheet that this
+    /// layer draws, at the grade FS-19 §2–§6 give it, and keep none of them.
+    /// </summary>
+    /// <param name="sheet">The sheet whose <see cref="Sheet.Drawings"/> are walked.</param>
+    /// <param name="report">
+    /// The run accumulator: FS-19 §11's occurrences, and the W42xx rows §2–§6 raise on the way.
+    /// </param>
+    /// <exception cref="ArgumentNullException">Either argument is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// <para>
+    /// <b>The one member of this layer a project outside <c>Rendlio.Layout</c> can reach</b>, and it
+    /// hands back nothing by decision: a <see cref="DrawingLayer"/> is the input to a page walk, and a
+    /// pipeline that paginates nothing has no page to walk. What a diagnose wants is what the
+    /// decisions put in the report — which FS-19 §11 makes the whole of what a frame owes a reader.
+    /// </para>
+    /// <para>
+    /// <b><see cref="Plan"/>'s per-frame arm, asked without a grid.</b> The same three frames are not
+    /// graded and are recorded instead, for the same three reasons: a hidden one (§10.2), an anchor
+    /// that states no rectangle (W4211) and a rectangle with no area. The first two are facts about
+    /// the markup and come out exactly as a conversion's. The third is decided from the markup alone
+    /// (<see cref="AnchorGeometry.StatesNoArea"/>), so a two-cell anchor whose span only the grid
+    /// collapses is graded here where a conversion skips it — FS-09 §5's narrowing. Every other frame
+    /// is graded by <see cref="ShapeFramePainter.Grade"/>, which writes what
+    /// <see cref="ShapeFramePainter.Plan"/> writes. §10.1's three codes are not raised: they are facts
+    /// about a pagination, and there is none.
+    /// </para>
+    /// <para>
+    /// <b>The kinds it grades are the painter's, and only those.</b> A chart frame is FS-05 §12's
+    /// detection sentence in a diagnose (FS-05 OPEN-32's fallback, raised by the pipeline itself), and
+    /// every other kind is still the pre-render emitter's. A rendering child that takes a kind out of
+    /// that emitter makes the same decision reachable here in the same change — inside the shape
+    /// painter's walk, which <see cref="ShapeFramePainter.Grade"/> already takes, or as an arm of this
+    /// loop for a kind another painter draws — or the kind falls silent in every diagnose from that
+    /// change on (FS-19 §11).
+    /// </para>
+    /// <para>
+    /// Called per sheet, for every sheet: the diagnose takes no <c>--sheets</c>, which is the
+    /// difference FS-09 OPEN-6 records and the one <c>SparklineLayer.Classify</c> already has.
+    /// </para>
+    /// </remarks>
+    public static void Classify(Sheet sheet, ReportBuilder report)
+    {
+        ArgumentNullException.ThrowIfNull(sheet);
+        ArgumentNullException.ThrowIfNull(report);
+
+        foreach (DrawingFrame frame in sheet.Drawings)
+        {
+            if (!ShapeFramePainter.Draws(frame.Kind))
+            {
+                continue;
+            }
+
+            if (frame.Hidden)
+            {
+                Skip(sheet, frame, report, ShapeFrameSkip.Hidden);
+                continue;
+            }
+
+            if (!AnchorGeometry.StatesRectangle(frame.Anchor))
+            {
+                Skip(sheet, frame, report, ShapeFrameSkip.NoRectangle);
+                continue;
+            }
+
+            if (AnchorGeometry.StatesNoArea(frame.Anchor))
+            {
+                Skip(sheet, frame, report, ShapeFrameSkip.NoArea);
+                continue;
+            }
+
+            ShapeFramePainter.Grade(frame, DrawingFrames.Locate(sheet, frame), report);
+        }
     }
 
     /// <summary>Whether any painter this run composed draws frames of this frame's kind.</summary>

@@ -1167,7 +1167,8 @@ unchanged; RE-1162 phase 5 inherits the emitter, not the wording.
 - **The three codes.** **W4212** once per sheet carrying the count of frames a page break cuts,
   **W4213** per frame reaching a repeated band and **W4214** per frame hanging past an explicit
   `_xlnm.Print_Area` — all three decided from the sheet's own pagination before any page is
-  assembled, so none of them is a cardinality that tracks how many pages then drew the frame.
+  assembled, so none of them is a cardinality that tracks how many pages then drew the frame. For
+  the same reason a diagnose, which paginates nothing, raises none of them (§11, FS-09 §5).
 - **§10.2's two flags.** `@fPrintsWithSheet="0"` draws nothing and records `rendered` with a
   `detail`, `@hidden` draws nothing and records `skipped`, and `LAY/shapes-basic` carries one of each
   so the two answers cannot be collapsed by accident.
@@ -1204,7 +1205,10 @@ unchanged; RE-1162 phase 5 inherits the emitter, not the wording.
   first detail describes every occurrence under it.
 - **`rendered` entries appear in `diagnose` mode only** (FS-09 §3). The `detail` on a `rendered`
   occurrence — `@fPrintsWithSheet="0"` above is the one this module states — is read there and
-  nowhere else.
+  nowhere else. **A diagnose reaches them because it grades every frame this module draws without
+  a page** (FS-09 §5, RE-1434): the one mode whose report keeps a `rendered` row is a mode that runs
+  no LAYOUT stage, so without that grade this bullet would have no subject for any of the three
+  kinds layer 7 draws.
 - **An unimplemented preset is never silent.** `F-LAY-shape-geometry-other` `unsupported` + **W4201**,
   the preset named in both.
 - **A frame this module skips entirely** — a hidden frame, a group whose child space is degenerate —
@@ -1222,13 +1226,41 @@ in a fixed order, which is what FS-09 §6 asks for — it keeps the first `detai
 aggregates the locations under it, so a sentence composed per frame would describe one frame and not
 the entry.
 
+**A diagnose writes the same entries without a page (RE-1434).** `Rendlio.Layout.DrawingLayer.Classify`
+walks each sheet's frames as layer 7 does and hands every one it would draw to
+`ShapeFramePainter.Grade`, which is `Plan`'s walk over the same frame — the same occurrences and the
+same W42xx rows at the same cadence, with the ops dropped. Three things differ, and FS-09 §5 states
+each of them as that mode's narrowing:
+
+- **The box.** §2.3 evaluates a geometry's guides against the frame box, and `frameRect` is resolved
+  through FS-03 §14's grid, which a diagnose never measures. So it grades in the size the markup
+  states: the anchor's `xdr:ext` for a one-cell or an absolute anchor, which *is* `frameRect`'s
+  size; the frame's own `a:xfrm/a:ext` for a two-cell anchor — the extent it was authored at, which
+  §3 reads for placement nowhere; and a one-point square for a frame that states neither. Only
+  §2.3 rule 7's value refusals read a box's size — a guide whose divisor, root or `at2` turns on its
+  proportions — so a refusal, and the fill and line rows it stops that shape's walk short of, are
+  the one thing the two verbs can disagree about here.
+- **§10.1's rectangle questions.** An anchor that states no rectangle is skipped with W4211, and one
+  whose markup leaves it no area — an `xdr:ext` of zero, or two corners at one column and one
+  offset or at one row and one offset — is skipped, both exactly as layer 7 skips them. A two-cell
+  span that only hidden or zero-size rows or columns collapse is graded where a conversion skips it,
+  because only the grid can see it. **W4212, W4213 and W4214 are never raised**: they are facts
+  about a pagination, and a diagnose has none.
+- **The sheets.** Every sheet, because the command takes no `--sheets` (FS-09 OPEN-6).
+
 **The pre-render emitter gave up three of its rows in the same change.** `Rendlio.Ooxml.DrawingFrames`
 no longer reports `xdr:sp`, `xdr:cxnSp` or `xdr:grpSp`: a frame kind layer 7 draws is reported by the
 layer at the moment of drawing, the pre-render emitter reports only the kinds it does not yet draw,
 and it stops reporting a kind when its rendering child lands. `F-LAY-textbox` is still its, because
 §7's body is RE-1162 phase 5's — and a text box is therefore the one frame both passes name, which is
 §11's own "a shape with text is one `F-LAY-shape` **and** one `F-LAY-textbox`": its outline is §2–§5's
-and is drawn, its body is not.
+and is drawn, its body is not. **The emitter runs in both verbs and the layer in one**, so a kind
+that leaves the emitter keeps its report in a diagnose only through the grade above (RE-1434). A
+rendering child that takes a kind out of the emitter therefore makes the same decision reachable
+without a page in the same change — inside `ShapeFramePainter`'s walk, which `Grade` already takes,
+or as an arm of `DrawingLayer.Classify` for a kind another painter draws — or that kind falls silent
+in every diagnose from that change on. RE-1162 phase 5's text bodies and RE-1161's pictures are the
+next two kinds to leave.
 
 ## 12. Limits and determinism
 

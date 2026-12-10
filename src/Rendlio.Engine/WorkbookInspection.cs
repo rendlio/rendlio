@@ -11,8 +11,9 @@ namespace Rendlio.Engine;
 /// The FS-09 §5 diagnose pipeline: FS-00 §3 stages 1–2 — <see cref="WorkbookLoading.Load"/> — and,
 /// on top of them, the two passes that are the whole of what stage 4 owes a run which renders
 /// nothing — FS-04 §3's rule <em>collection</em> and FS-04 §9.6's sparkline
-/// <em>classification</em>. It writes no document, so it is a <see cref="ConversionPipeline"/> that
-/// never touches the scope it is handed.
+/// <em>classification</em> — beside the one decision of stage 5 that needs no page: FS-19 §2–§6's
+/// grade for every drawing frame layer 7 draws. It writes no document, so it is a
+/// <see cref="ConversionPipeline"/> that never touches the scope it is handed.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -58,6 +59,21 @@ namespace Rendlio.Engine;
 /// itself, because FS-03 §12's layer 4 is where one would be placed and this run reaches no layer.
 /// </para>
 /// <para>
+/// <b>Why drawing frames are graded, though nothing is drawn</b> (RE-1434, FS-09 §5). FS-19 §11
+/// moves a frame kind out of the pre-render emitter — <c>DrawingFrames.Report</c>, which
+/// <see cref="WorkbookLoading.Load"/> runs at stage 2 — once layer 7 draws it, and RE-1162 phase 4a
+/// did that for <c>xdr:sp</c>, <c>xdr:cxnSp</c> and <c>xdr:grpSp</c>. Layer 7 is stage 5's, so from
+/// that change until this one a diagnose said nothing about any of the three: a workbook whose only
+/// unsupported construct is a tier-2 autoshape — <c>LAY/shapes-basic</c>'s <c>cube</c> — converted
+/// at exit 2 and diagnosed at exit 0. The argument that settles it is the collection's again, reaching a third
+/// section: every grade FS-19 §2–§6 give is decided from the frame — the preset's tier, the fill and
+/// line elements, the effect flags, a flip beside a rotation, a group's child space — and none of it
+/// needs a page, which is why <see cref="DrawingLayer.Classify"/> asks for a sheet and a report and
+/// nothing else. What this run cannot have is FS-03 §14's rectangle, which is resolved through a
+/// grid it never measures; FS-09 §5 states what that leaves the two verbs disagreeing about, and
+/// FS-19 §10.1's three page-assembly codes stay a conversion's because they are facts about pages.
+/// </para>
+/// <para>
 /// <b>Which of FS-04 §8's three caps that spends, precisely.</b> The rule-count cap, and only it.
 /// §8 meters "the rule count at collection, before a cell is looked at", so it is inseparable from
 /// the pass that bounds this report and is enforced here exactly as a conversion enforces it. The
@@ -69,12 +85,16 @@ namespace Rendlio.Engine;
 /// and no cap of its own is invented", and the two bounds it names in their place — FS-12 §3's
 /// per-entry decompressed-byte limit on the worksheet part, and FS-12 §5's used-range cap on the
 /// cells an <c>xm:f</c> can name — are spent at PARSE and by the model, which this pipeline ran in
-/// full before it classified anything.
+/// full before it classified anything. The frame grade spends none of the three and adds none either:
+/// FS-19 §12 states no FS-12 row of its own, because a drawing part is already bounded by FS-12 §4's
+/// hardened reader and §5's registry, both spent at PARSE.
 /// </para>
 /// <para>
 /// <b>Why it stops where it does.</b> FS-10 §3 makes <c>diagnose</c> an answer to "what is in this
-/// workbook and what would Rendlio Sheets do with it" — not a rendering — so the stages that turn a
-/// model into pages have nothing to contribute to it. The report it produces is the FS-09 schema
+/// workbook and what would Rendlio Sheets do with it" — not a rendering — so the work that turns a
+/// model into pages has nothing to contribute to it: no grid, no pagination, no page. What it takes
+/// from stage 5 is the one decision made before any of that, the frame grade above, asked for
+/// without the stage. The report it produces is the FS-09 schema
 /// with <c>mode: "diagnose"</c> and <c>pages.count: 0</c> (FS-09 §5), and the FS-09 §4 ladder gives
 /// it the same exit codes a conversion takes, where exit 2 means "this file contains content
 /// Rendlio Sheets would not fully render".
@@ -102,7 +122,15 @@ namespace Rendlio.Engine;
 /// §9.6 raises no code at all, its three details are compile-time constants of
 /// <see cref="SparklineLayer"/>, and the cached values <c>SparklineValues</c> reads decide whether a
 /// mark is drawn without one of them reaching a string. Its locations are a sheet name and a host
-/// cell's address, which are two of the four kinds FS-09 §2's own shape requires.
+/// cell's address, which are two of the four kinds FS-09 §2's own shape requires. The frame grade
+/// adds none, because a drawing part holds no cell: its details are compile-time constants of
+/// <c>ShapeFramePainter</c>, its locations are the sheet, the anchor's corner and the frame's
+/// <c>xdr:cNvPr/@name</c> — FS-09 §2's <c>objectId</c>, which the pre-render emitter wrote into this
+/// report for every frame before layer 7 drew any — and what its W42xx templates interpolate is
+/// markup read out of the drawing part by the code that reports it: a preset's <c>@prst</c>, a
+/// pattern's or a dash's preset, an arrowhead's type, and the guide formula W4210 names when it
+/// could not evaluate it. A text box's body is on the model and the grade never reads it (FS-19 §7
+/// is RE-1162 phase 5's).
 /// </para>
 /// <para>
 /// <b>The FS-12 protocol still applies, and the cadence this pipeline keeps is item 1's pair plus
@@ -116,15 +144,17 @@ namespace Rendlio.Engine;
 /// exit — and takes a further checkpoint per sheet inside. The classification is the second such
 /// pass, and it runs inside that same bracket and behind that same per-sheet checkpoint rather than
 /// taking one of its own: what the cadence counts is sheets, because that is the quantity FS-12 §5
-/// lets a hostile file make large, and a checkpoint per pass would move with this file instead.
-/// Neither pass is interruptible below one sheet: <c>CfRuleCollection.Collect</c> and
-/// <c>SparklineLayer.Plan</c> both take no governor, which is the granularity a conversion has for
-/// the same two calls too, since its whole LAYOUT stage sits between that stage's own two
-/// checkpoints. The stage label is <see cref="PipelineStage.Layout"/> because
+/// lets a hostile file make large, and a checkpoint per pass would move with this file instead. The
+/// frame grade is the third, on exactly those terms, so the cadence is still the collection's pair
+/// plus one per sheet. None of the three is interruptible below one sheet:
+/// <c>CfRuleCollection.Collect</c>, <c>SparklineLayer.Plan</c> and <c>DrawingLayer.Classify</c> take
+/// no governor, which is the granularity a conversion has for the same calls too, since its whole
+/// LAYOUT stage sits between that stage's own two checkpoints. The stage label is
+/// <see cref="PipelineStage.Layout"/> because
 /// FS-12 §6 pins the enum at six members with none for FS-00 §3's stage 4, and because a conversion
 /// meters this same call under it; the label names a stage in a limit's message and never changes
 /// what a checkpoint enforces, so it decides nothing here, least of all a timing (see the envelope
-/// below, where <c>layoutMs</c> is 0 because stage 5 did not run).
+/// below, where <c>layoutMs</c> is 0 because no LAYOUT stage ran).
 /// </para>
 /// </remarks>
 public static class WorkbookInspection
@@ -273,7 +303,8 @@ public static class WorkbookInspection
         WorkbookModel workbook = loaded.Workbook;
 
         // ---- Stage 4's whole contribution to a diagnose, and it is TWO passes: FS-04 §3's rule
-        // ---- collection, and FS-04 §9.6's sparkline classification beside it (RE-1395). ----
+        // ---- collection, and FS-04 §9.6's sparkline classification beside it (RE-1395). Beside
+        // ---- both, stage 5's one page-free decision: FS-19's grade per drawing frame (RE-1434). ----
         // Through CfReferenceDate.Resolve rather than straight off the option, for the reason
         // WorkbookConversion gives at its own call: §5.7's three-branch precedence has one
         // implementation, and reading it a second way here is how this pipeline's answer and W2503's
@@ -344,6 +375,15 @@ public static class WorkbookInspection
                 // refusals, which a single-sheet list would turn into every cross-sheet sparkline's
                 // refusal.
                 SparklineLayer.Classify(sheet, workbook.Sheets, report);
+
+                // FS-19 §2–§6, beside both and behind the same checkpoint: the pre-render emitter
+                // stopped reporting xdr:sp, xdr:cxnSp and xdr:grpSp when layer 7 started drawing
+                // them, and layer 7 is a stage this pipeline does not run — so without this line a
+                // diagnose said nothing about any of the three while a conversion of the same bytes
+                // reached exit 2 on them (RE-1434). Every sheet again, for the same reason. The grade
+                // is the one layer 7 records, decided without a page; §10.1's page-assembly codes are
+                // a conversion's alone.
+                DrawingLayer.Classify(sheet, report);
             }
         });
 
@@ -387,10 +427,12 @@ public static class WorkbookInspection
             // is the only elapsed time this run measures — and bucketed by WorkbookConversion's own
             // rule: each named field brackets one stage and nothing else, so they sum to less than
             // the total by exactly what runs between them. Here parseMs is stages 1-2 alone, and the
-            // collection is outside every bucket: layoutMs and renderMs are 0 because FS-00 §3's
-            // stages 5 and 7 did not run, and putting stage 4's cost in either — or in parseMs,
-            // which is documented as the parse stage — would name a stage this run has none of.
-            // FS-09 §5 states the two zeroes as a property of the mode.
+            // three passes after it are outside every bucket: layoutMs and renderMs are 0 because no
+            // LAYOUT stage ran — no grid, no pagination, no page — and no EMIT stage either, and
+            // putting the passes' cost in either — or in parseMs, which is documented as the parse
+            // stage — would name a stage this run has none of. The frame grade is layer 7's
+            // decision and not its stage: it is asked for over the frame alone, which is the whole
+            // reason a diagnose can ask it. FS-09 §5 states the two zeroes as a property of the mode.
             Timings = new Timings(
                 (parsedAt - started).TotalMilliseconds,
                 LayoutMs: 0,
