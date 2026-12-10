@@ -570,6 +570,16 @@ public class Fs07DoubleRunGateTests
         Assert.DoesNotContain("sha256", declaration, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("digest", declaration, StringComparison.OrdinalIgnoreCase);
 
+        // TWO ARMS, AND THIS ONE IS THE NARROWER — stated rather than left implicit, because an
+        // unstated proxy is exactly what went blind here before. The two above key on CONTENT and
+        // cover the shape OPEN-20's "ids only" ruling makes most likely: a digest inside the
+        // declaration itself. This one keys on a file NAME. It SEES a companion whose name carries
+        // `corpus-sample` — `spec/corpus-sample.sha256.json` and its kind. It does NOT see a digest
+        // landing as `spec/corpus-digests.json`, as a `sha256:` column in
+        // `spec/harness-config.yaml`, or as per-id files under some other name. That is a narrowing
+        // and not a hole: all three still put §8's constant somewhere under `spec/`, which is where
+        // the FS-13 §1 ruling puts the declaration, and RE-906 is the change that deletes this test
+        // whichever shape it picks.
         string[] companions =
         [
             .. Directory.EnumerateFiles(

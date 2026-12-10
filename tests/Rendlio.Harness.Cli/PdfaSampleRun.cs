@@ -36,7 +36,9 @@ namespace Rendlio.Harness.Cli;
 /// line — so a corpus missing one of the thirty-one is exit 2 and not a zero-failed-rules pass over
 /// thirty. "Zero failed rules" over a subset nobody declared is the shape of a green row with no
 /// evidence behind it, which is the same rule <c>verapdf-gate.ps1</c> applies to an empty input
-/// directory.</para>
+/// directory — and, because this verb's own declaration is what that script counts against, to a
+/// sample it was handed only part of: fewer validated ids than declared is a <c>PARTIAL</c> note
+/// and exit 1 there, not a pass. Two refusals of one shape, so neither leans on the other.</para>
 /// </remarks>
 internal static class PdfaSampleRun
 {

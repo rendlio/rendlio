@@ -48,6 +48,12 @@
         phrase an operand, and FS-13 §7's twelfth verb is the emission (RE-980).
         `.github/workflows/corpus-nightly.yml` is where it runs — never `build.yml`, which has no
         corpus checkout, because the corpus is git-ignored and a job has to fetch the mirror first.
+      * A run that validates SOME of the declared ids is a FAILURE — note `PARTIAL`, exit 1. That is
+        the empty-input rule one level up: a gate that validates less than it was asked to is a
+        green row with no evidence behind it, exactly as one that validates nothing is. The input is
+        a real one — `harness pdfa-sample` exits 1 on a partial emission and deliberately leaves the
+        entries that did render on disk. A FIXTURE run validates none of the declared ids and is not
+        a shortfall; it exits 0.
 
     WIRED IN CI IS NOT EXECUTED IN CI, and the corpus half has not been. That job is disabled behind
     the repo variable NIGHTLY_ENABLED and still names a self-hosted `corpus` runner and a
@@ -384,6 +390,14 @@ $validatedIds = @($sampleIds | Where-Object {
 # half and is disabled behind NIGHTLY_ENABLED, with a self-hosted `corpus` runner and a
 # CORPUS_STORAGE_ACCOUNT that do not exist (FS-13 §4.2, an operator lane) — so a reader of this
 # field is told what THIS run measured and nothing about a run that has never happened.
+#
+# A shortfall is a FAILURE and not just a note — see the exit below. The absent-declaration case is
+# deliberately NOT one: there is then no declared population to fall short OF, and failing the
+# default fixture run because a corpus declaration went missing would red build.yml for a reason
+# that has nothing to do with the half it takes. Fs07DoubleRunGateTests is what holds that file
+# present.
+$sampleShortfall = $false
+
 if ($sampleIds.Count -eq 0) {
     $note = "$declarationPath is absent or declares no id, so this run cannot say which half of FS-07 section 7 it took"
 }
@@ -395,6 +409,7 @@ elseif ($validatedIds.Count -eq $sampleIds.Count) {
 }
 else {
     $note = 'PARTIAL: fewer of the declared ids were validated than the sample names, so zero failed rules here is NOT FS-07 section 7 bar over the corpus sample'
+    $sampleShortfall = $true
 }
 
 $sample = [ordered]@{
@@ -454,6 +469,20 @@ if ($failedRules -gt 0) {
         }
     }
 
+    exit 1
+}
+
+# Every document here passed, and that is still not the bar: the population is short of the one the
+# sample declares. This is the empty-input rule one level up — a gate that validates LESS than it was
+# asked to is a green row with no evidence behind it, exactly as a gate that validates nothing is —
+# and the input that reaches it is real: `harness pdfa-sample` exits 1 on a partial emission and
+# deliberately leaves the entries that did render on disk for the operator to look at.
+if ($sampleShortfall) {
+    Write-Host ''
+    Write-Host "verapdf-gate: FAIL — $($sample.validatedIds) of $($sample.declaredIds) declared sample id(s) were validated, and every one of them passed." -ForegroundColor Red
+    Write-Host "  Zero failed rules over PART of the sample is not FS-07 §7's bar, which is set over the whole of it."
+    Write-Host "  Re-run the emission (``harness pdfa-sample``) and point this gate at a complete sample;"
+    Write-Host "  $declarationPath is the list it is counted against."
     exit 1
 }
 

@@ -85,9 +85,15 @@ internal static class CorpusSample
 
         List<string> findings = [];
 
+        // TryGetInt32 and not GetInt32, because the latter THROWS for a JSON number that is not an
+        // Int32 — `1.5` and `99999999999` are both ValueKind.Number and both FormatException — and
+        // that throw escapes this method: the catch above reads JsonException only, so the caller
+        // would report a System.Text.Json stack trace instead of the finding below. A schemaVersion
+        // that is a number but not this one is the same finding whatever kind of number it is.
         if (!root.TryGetProperty("schemaVersion", out JsonElement schema)
             || schema.ValueKind != JsonValueKind.Number
-            || schema.GetInt32() != SchemaVersion)
+            || !schema.TryGetInt32(out int version)
+            || version != SchemaVersion)
         {
             findings.Add(
                 Line(

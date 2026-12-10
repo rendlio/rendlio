@@ -745,6 +745,28 @@ internal sealed class SyntheticRepo : IDisposable
             text.ToString());
     }
 
+    /// <summary>
+    /// Writes <c>spec/corpus-sample.json</c> VERBATIM, for shapes the typed writer above cannot
+    /// express.
+    /// </summary>
+    /// <param name="json">The file's exact text.</param>
+    /// <remarks>
+    /// <see cref="WriteCorpusSample"/> takes an <see langword="int"/> schemaVersion, so every
+    /// version it can write is one <c>GetInt32</c> would have read. The shapes that are a JSON
+    /// number and NOT an <c>Int32</c> — <c>1.5</c>, <c>99999999999</c> — are reachable only as text,
+    /// and they are the ones <see cref="CorpusSample.Read"/> has to answer with a finding rather
+    /// than with a parser's stack trace. A probe for them written through the typed writer would be
+    /// vacuous.
+    /// </remarks>
+    internal void WriteCorpusSampleText(string json)
+    {
+        ArgumentNullException.ThrowIfNull(json);
+
+        Write(
+            Path.Combine(Root, CorpusSample.RelativePath.Replace('/', Path.DirectorySeparatorChar)),
+            json);
+    }
+
     /// <summary>Runs <c>harness pdfa-sample</c> over this repository with the pair adapter.</summary>
     /// <param name="outputDirectory">
     /// Where the documents go, repo-relative — defaults to the verb's own default, so a caller that
