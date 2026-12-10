@@ -10,8 +10,11 @@ namespace Rendlio.Recalc.Native.Tests;
 /// <summary>
 /// <b>The CF fixtures measured through the real engine.</b> FS-04 §5.11's seam, filled with a live
 /// <see cref="NativeRecalcEngine"/> and the certified <c>scopes.formatting</c> of
-/// <c>spec/recalc-profile-v1.yaml</c>, over the six committed <c>spec/fixtures/CF/</c> workbooks
-/// the RE-1153 programme built for it.
+/// <c>spec/recalc-profile-v1.yaml</c>, over the five committed <c>spec/fixtures/CF/</c> workbooks
+/// the RE-1153 programme built for it. The sixth, <c>CF/expression-budget</c>, has no committed
+/// bytes — <c>gen.json</c> is the fixture and its generator is an <c>internal</c> of
+/// <c>tests/Rendlio.Layout.Tests</c> this lane cannot reach — and is filed as owed rather than
+/// skipped.
 /// </summary>
 /// <remarks>
 /// <para><b>Why the lane, and not <c>rendlio.sln</c>.</b> Every assertion below needs the shim
@@ -184,9 +187,47 @@ public sealed class CfFixtureEngineTests
         // the one a single-cause build satisfies vacuously.
         byCell.Values.Distinct(StringComparer.Ordinal).Count().ShouldBe(byCell.Count);
 
+        // ---- The eighth cause, which this build does NOT report. Pinned, not glossed. ----
+        //
+        // `input.xlsx` states NINE `expression` rules — priorities 1 to 6, 8, 10 and 13 — of which
+        // eight are causes and priority 13 is the rule the profile accepts, so the phase-3f result
+        // this fixture specifies is `unsupported` 8 / `rendered` 1. What runs here is 7 / 2, and
+        // the rule missing from `byCell` above is priority 6 over `A6`, the README's row 6:
+        //
+        //     SUM($A$1:$A$3*$B$1:$B$3)>0
+        //
+        // FS-11 §2.7 (c) **row 4** refuses "any array formula, dynamic or legacy CSE", and §4
+        // makes it one of the engine-decided rows (`ERR_REFUSED` rows 3 to 7). What the shim
+        // actually observes for it is `FLAG_ARRAY_LITERAL`, which
+        // `native/rendlio-recalc-shim/src/preflight.rs` sets for an `ASTNodeType::Array` node and
+        // for nothing else — an inline array constant such as `{1,2;3,4}` — and `wire.rs` says in
+        // as many words that this is deliberate: the flag "is NOT a claim that the CELL is a CSE
+        // or dynamic-array formula, which is a property of how the cell was committed rather than
+        // of the text". A `cfRule/formula` has no `f/@t="array"` to read, so row 4's stated
+        // subject has no counterpart here; `SUM($A$1:$A$3*$B$1:$B$3)` carries no array constant,
+        // preflight passes, and the rule evaluates and paints. `SUM` is certified, so rows 1 and 2
+        // do not catch it either.
+        //
+        // Which of the two is wrong — row 4's wording, the shim's reading of it, or the fixture's
+        // row 6 — is not decided here and is not guessable: filed as RE-1466 out of RE-1186's
+        // acceptance run, evidence in docs/internal/test-results/RE-1153/acceptance.md §3.3.
+        //
+        // Asserted as an absence rather than left out, because an absence is the only thing that
+        // regresses silently — and **this assertion is meant to redden** the day row 4 fires: when
+        // it does, move `A6` into the table above with the cause that change gives it and take the
+        // two counts below to 1 and 8.
+        byCell.ShouldNotContainKey(
+            "A6",
+            "FS-11 §2.7 (c) row 4 refuses any array formula; the shim's flag for it is an array "
+            + "CONSTANT and this formula holds none, so A6 evaluates instead of refusing — see "
+            + "this test's comment and RE-1466. If A6 is now refused, that gap is closed: move it "
+            + "into the table above and take rendered/unsupported to 1 and 8.");
+
         // "the ordinary rule of CF/expression-refused rendered while its siblings refuse with their
-        // reasons": the rules naming no unsupported construct evaluate, and every cell the sheet
-        // populates still claims the row-14 format.
+        // reasons": the rules naming no construct this build can see as unsupported evaluate, and
+        // every cell the sheet populates still claims the row-14 format. `rendered` is 2 rather
+        // than the specified 1 for the reason directly above — priority 13's `$A1>1`, which is the
+        // ordinary rule, plus priority 6's array-shaped formula, which is the divergence.
         Feature(run, Features.F_CF_Expression, FeatureStatus.Rendered).ShouldBe(2);
         Feature(run, Features.F_CF_Expression, FeatureStatus.Unsupported).ShouldBe(7);
         run.Painted["Refused"].Count.ShouldBe(12);

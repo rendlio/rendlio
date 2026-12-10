@@ -157,7 +157,9 @@ path, and it does so with **one** of them: an engine exists, so `Prepare` reache
 Every rule that states a function the profile does not carry is refused with `function X is outside
 the formatting profile`, a different X per rule, and the rows that state no function at all (the
 external reference, the array formula, the structured reference, the parser rejection, the
-structural three) are refused by the engine's own analysis.
+structural three) are refused by the engine's own analysis — **except the array formula, which the
+shim measurably does not see**; §"What the real engine answers" below states why and names the item
+it is filed as.
 `The_report_cannot_yet_tell_the_twelve_causes_apart` is what reddens then; rewrite it to the
 twelve-row mapping in this file's first table.
 
@@ -189,7 +191,9 @@ sees priority 13 above the control on every cause row but the first; and
 `No_refused_rule_claims_a_facet_or_has_its_dxf_graded`, which sees a second `F-CF-dxf` `rendered`.
 `The_refusals_alone_take_the_run_to_exit_2` is **not** among them: the twelve causes still breach
 FS-11 §3.3, so `F-CF-expression` still carries `unsupported` occurrences and the file still
-reaches exit 2.
+reaches exit 2. **Eleven of the twelve, on the build measured at the seam** — §"What the real engine
+answers" below records the twelfth, row 6, which this build does not refuse; it changes neither the
+`unsupported` occurrences nor the exit code, and it is filed.
 
 ## Rebuilding
 
@@ -227,13 +231,37 @@ case 1. With one present, each refusal names its own cause at its own rule's loc
 | `A3` | `function INDIRECT is on the excluded-by-design list` |
 | `A4` | `function OFFSET is on the excluded-by-design list` |
 | `A5` | `the formula reaches an external reference` |
+| `A6` | **nothing — the rule was not refused.** See below |
 | `A8` | `defined name 'nosuchname' could not be evaluated` |
 | `A10` | `the formula breaches a structural limit: nesting depth 65 exceeds 64` |
 
-Seven rules, seven distinct sentences — the property the fixture exists for, and the one a
+Seven distinct sentences for seven rules — the property the fixture exists for, and the one a
 single-cause build satisfies vacuously, so the native-lane guard asserts the distinctness and not
-just the texts. `F-CF-expression` is `unsupported` seven times and `rendered` twice: the rules naming
-no unsupported construct evaluate, and all twelve populated cells still claim the row-14 format.
+just the texts.
+
+**`input.xlsx` carries eight causes, and this measurement accounts for seven.** `F-CF-expression`
+comes back `unsupported` **seven** times and `rendered` **twice**, where the eight causes plus row 13
+specify eight and one. The rule the arithmetic is missing is **row 6**, `SUM($A$1:$A$3*$B$1:$B$3)>0`
+over `A6` — the array-shaped formula. It raises no W2502, evaluates, matches and paints.
+
+The reason is stated here rather than smoothed over, because the two sides of it are both written
+down. FS-11 §2.7 (c) row 4 refuses "any array formula, dynamic or legacy CSE" and §4 makes it one of
+the engine-decided rows, so nothing on the managed side is meant to catch it. What the shim observes
+for row 4 is `FLAG_ARRAY_LITERAL`, which `native/rendlio-recalc-shim/src/preflight.rs` sets for an
+`ASTNodeType::Array` node and for nothing else — an inline array constant such as `{1,2;3,4}` — and
+`wire.rs` records that reading as deliberate: the flag "is NOT a claim that the CELL is a CSE or
+dynamic-array formula, which is a property of how the cell was committed rather than of the text". A
+`cfRule/formula` has no `f/@t="array"` to read and this one carries no array constant, so the flag
+never sets and preflight passes.
+
+So row 4's stated subject and the shape this row states are not the same thing, and which of the
+three — row 4's wording, the shim's reading of it, or this row's claim to be a cause — should move is
+**not decided here and is not guessable from these bytes**. It is filed as **RE-1466**, with the
+`PrepareExpression` output that measured it; `CfFixtureEngineTests` pins the divergence as an
+explicit absence of `A6` so that it reddens the day row 4 fires. Until then the other seven causes
+this workbook carries are unaffected, and every one of the twelve populated cells still claims a
+facet — which is what the native-lane guard measures, and what keeps `A6` painting from being a
+sheet-level regression as well as a rule-level one.
 
 **The milestone row above has not moved, and this section is why it has not.** Neither
 `rendlio sheets convert` nor `rendlio sheets diagnose` composes an engine on this build:

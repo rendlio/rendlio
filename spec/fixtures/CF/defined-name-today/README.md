@@ -115,7 +115,7 @@ The guards live in `tests/Rendlio.Layout.Tests/DefinedNameTodayFixtureTests.cs`.
 |---|---|---|
 | RE-1153 phase 3d | **live** | the seam exists and the engine behind it does not, so every one of the four rules is refused at preflight and **all four now take W2502** — the `cellIs` operand included, which is FS-04 §5.1's "the code is §5.11's, not W2501's" landing. Sheet1: **W2502 ×3** (two `expression` rules and the `cellIs` operand), `F-CF-cellis-expr` `unsupported` ×1 and `F-CF-expression` `unsupported` ×2. Sheet2: **W2502 ×1**, `F-CF-expression` `unsupported` ×1. Every message states its cause alone — an unavailable engine "belongs to the rule as a whole" (§5.11), so `limit` is no longer quoted. **No W1023 anywhere**, all six names recorded as `F-PARSE-defined-names` `skipped`, and no cell claims a facet from any rule. At 3d there is still no engine. **Phase 3e (RE-1185) has since certified the `formatting` scope of `spec/recalc-profile-v1.yaml` and RE-1460 has since wired the engine factory, and this row still does not move — for a reason that is now about these runs rather than about the build.** `RecalcCfExpressionEvaluator.Create` composes FS-11 §4's native adapter whenever its caller supplies no factory, so both shipped pipelines (`WorkbookConversion.cs`, `WorkbookInspection.cs`) probe FS-11 §5.3's `runtimes/<rid>/native/` and a staged shim now reaches them. The runs this row is taken from reach none of that: they pass no `ICfExpressionEvaluator` to `CfRun.Of`, so `CfEvaluator` takes `CfUnavailableExpressionEvaluator` and FS-11 §2.7 (g) case 1 refuses all four rules whatever is on disk. Building the shim still would not move this row; a run that composes the shipped evaluator over one is phase 3f |
 | RE-1153 phase 3d, through a fake | **live** | the per-formula shape of `{reason}`: an injected evaluator naming a cause that belongs to one operand makes the message read `operand '…': {cause}`, which is the form §5.11 spells out and which no run without an engine can reach. The fake looks its answers up in the helper table above and never parses or computes a formula |
-| RE-1153 phase 3f | **pending** | the join of phases 3d and 3e, at `--reference-date 2026-09-11`: the `cellIs` rule applies to `A2 A3 A5` and the Sheet1 `=A2=today` rule matches `A2`; on **Sheet2** `=A2=today` resolves the **sheet-scoped** name and applies to `A5` alone. `F-CF-cellis-expr` and `F-CF-expression` `rendered`. **`=A2>bad` stays refused** — one W2502 naming `INDIRECT`, and one `F-CF-expression` `unsupported` beside the `rendered` ones — so W2502 never reaches zero on this workbook, which is the difference between this fixture and `CF/expression-gantt` |
+| RE-1153 phase 3f | **pending** | the join of phases 3d and 3e, at `--reference-date 2026-09-11`: the `cellIs` rule applies to `A2 A3 A5` and the Sheet1 `=A2=today` rule matches `A2`; on **Sheet2** `=A2=today` resolves the **sheet-scoped** name and applies to `A5` alone. `F-CF-cellis-expr` and `F-CF-expression` `rendered`. **`=A2>bad` stays refused** — one W2502 naming the **defined name** `bad` rather than the `INDIRECT` inside it (`defined name 'bad' could not be evaluated`; corrected in place from the RE-1186 measurement recorded below, which is also why the cause here is FS-11 §2.7 (c) **row 6** and not row 2), and one `F-CF-expression` `unsupported` beside the `rendered` ones — so W2502 never reaches zero on this workbook, which is the difference between this fixture and `CF/expression-gantt` |
 
 The two live rows are what the guard file asserts as behaviour. The pending row is asserted as a
 statement about this table — that it is still pending, and that it names the phase that lands it —
@@ -180,11 +180,13 @@ and the one no helper value can reach. `F-CF-cellis-expr` `rendered` once, `F-CF
 `rendered` twice.
 
 `=A2>bad` stays refused, so W2502 does not reach zero here — the difference from
-`CF/expression-gantt` that the table above states. One correction to the row's wording, from the
-measurement: the engine names the **defined name** rather than the function inside it, so the
-message reads `CF expression not evaluated (defined name 'bad' could not be evaluated); rule not
-applied` and not a sentence naming `INDIRECT`. The refusal is the expected one; only its subject is
-the name.
+`CF/expression-gantt` that the table above states. **The measurement corrected the milestone row's
+wording, and the row now carries the correction rather than this section alone**: the engine names
+the **defined name** rather than the function inside it, so the message reads `CF expression not
+evaluated (defined name 'bad' could not be evaluated); rule not applied` and not a sentence naming
+`INDIRECT`. That text is `ExpressionRefusalKind.UnresolvableName`'s, so the cause is FS-11 §2.7 (c)
+row 6 and not row 2's excluded-by-design list, which is what the row said before. The refusal is the
+expected one; what moved is its subject and the row it comes from.
 
 **The milestone row above has not moved, and this section is why it has not.** Neither
 `rendlio sheets convert` nor `rendlio sheets diagnose` composes an engine on this build:
