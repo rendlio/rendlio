@@ -801,9 +801,11 @@ internal sealed class CellContentLayout
                 // `measured.Advances` and not a count over `segments`: the budget bounds the width
                 // this very call produced, and that width is the WIDEST LINE's, shaped. See
                 // HintingBudgetPt's remarks for the two ways the segment count diverged from it.
-                // `measured.NarrowestAdvancePt` is that same line's, and for the same reason: it is
-                // the second bound OPEN-57 asks for, which is what stops §8.10's clip from removing
-                // a whole advance and printing a number this cell does not hold.
+                // `measured.NarrowestAdvancePt` is the second bound OPEN-57 asks for — what stops
+                // §8.10's clip from removing a whole advance and printing a number this cell does not
+                // hold. It is the WHOLE DISPLAY'S narrowest rather than the compared line's, because
+                // §8.10 clips every line the cell draws; WidestMeasureAt's remarks give that argument
+                // and the shape that breaks the narrower reading.
                 if (hashes
                     && formattedWidth <= innerWidth
                         + HintingBudgetPt(measured.Advances, measured.NarrowestAdvancePt)
@@ -2210,17 +2212,17 @@ internal sealed class CellContentLayout
         };
 
     /// <summary>
-    /// §8.1's hinting budget: the lesser of <c>n × 0.75 pt</c> and one whole advance of the line
-    /// <c>W</c> was measured from, where <c>n</c> is the number of advances that <c>W</c> was summed
-    /// from.
+    /// §8.1's hinting budget: the lesser of <c>n × 0.75 pt</c> and one whole advance of the display,
+    /// where <c>n</c> is the number of advances <c>W</c> was summed from.
     /// </summary>
     /// <param name="advances">
     /// §8.1's <c>n</c> — <see cref="Pieces.WidestMeasureAt"/>'s count for the line whose width is
     /// <c>W</c>, which is one per shaped glyph plus one per FS-02 §17 skip.
     /// </param>
     /// <param name="narrowestAdvancePt">
-    /// The narrowest advance of that same line carrying extent, in points;
-    /// <c>0</c> where none of them does.
+    /// The narrowest advance of the <b>whole display</b> carrying extent, in points; <c>0</c> where
+    /// none of them does. The display's and not the compared line's, because §8.10 clips every line
+    /// the cell draws — <see cref="Pieces.WidestMeasureAt"/>'s remarks give the argument.
     /// </param>
     /// <returns>
     /// The budget in points; <c>0</c> for a measurement summed from no advances, and never negative.
@@ -2244,9 +2246,11 @@ internal sealed class CellContentLayout
     /// <para>
     /// <b>What the bound promises, exactly.</b> With the caller's comparison adding one
     /// <see cref="LayoutConstants.Eps"/> back, an overhang this budget admits is at most
-    /// <c>narrowest − EPS</c>, so it is strictly narrower than every advance of the line — which
-    /// makes it impossible for §8.10 to remove the whole of any of them, on whichever side §8.2 put
-    /// the overhang (and on both, halved, for a <c>center</c>). It does <b>not</b> promise that every
+    /// <c>narrowest − EPS</c>, so it is strictly narrower than every advance the display draws —
+    /// which makes it impossible for §8.10 to remove the whole of any of them, on whichever side §8.2
+    /// put the overhang (and on both, halved, for a <c>center</c>), <b>on every line</b> rather than
+    /// only on the compared one: each line's own overhang is at most <c>W − wIn</c>, so the one bound
+    /// covers all of them once it is taken over all of them. It does <b>not</b> promise that every
     /// glyph is drawn whole: a wide leading digit can still lose the narrowest advance's worth of its
     /// left edge. It promises that no advance disappears, which is the clause FS-03 OPEN-57 asks for
     /// in those words ("the clip may not remove a whole advance"), and the alternative for a cell
@@ -2398,9 +2402,24 @@ internal sealed class CellContentLayout
     /// <param name="value">The width in points.</param>
     /// <returns>The rendered number.</returns>
     /// <remarks>
+    /// <para>
     /// <c>SheetPaginator.Points</c>'s spelling, and for its reason: a warning argument formatted in
     /// the ambient culture would put a comma in the report on a German host, which FS-00 §3 R4's
-    /// determinism contract and this module's culture-invariance suites both forbid.
+    /// determinism contract forbids.
+    /// </para>
+    /// <para>
+    /// <b>The assertion that stands behind that sentence is one test, and it is named because it is
+    /// one.</b> W3022 is the only warning this module raises whose message holes are <em>numbers</em>
+    /// rather than a reference or a name, so this expression is the whole of the culture surface —
+    /// and since RE-1435 the only committed workbook that reaches it is
+    /// <c>spec/fixtures/LAY/hash-hinting-budget</c>. Its foreign-culture theory is
+    /// <c>HashHintingBudgetFixtureTests.Both_widths_are_spelled_with_a_point_under_a_real_foreign_culture</c>.
+    /// This used to cite "this module's culture-invariance suites" in the plural: the one that read
+    /// the message was <c>MergeSpillCultureInvarianceTests</c>, whose cell OPEN-57's second bound now
+    /// hashes, so that suite asserts W3022's <em>absence</em> and no <c>*CultureInvarianceTests</c>
+    /// file reaches a raising fixture. RE-1435 review round 1 found the plural pointing at a set that
+    /// no longer covered this.
+    /// </para>
     /// </remarks>
     private static string Points(double value) => value.ToString("0.####", CultureInfo.InvariantCulture);
 
@@ -2779,12 +2798,14 @@ internal sealed class CellContentLayout
     /// </param>
     private readonly record struct SegmentMeasure(double AdvancePt, int Advances, double NarrowestAdvancePt);
 
-    /// <summary>One line's measurement: its advance width, the number of advances it is summed from, and the narrowest.</summary>
+    /// <summary>One line's measurement: its advance width, the number of advances it is summed from, and the display's narrowest.</summary>
     /// <param name="AdvancePt">The line's advance width in points — FS-02 §17 rule 2's <c>W</c> when it is the widest.</param>
     /// <param name="Advances">§8.1's <c>n</c> for that same line.</param>
     /// <param name="NarrowestAdvancePt">
-    /// The narrowest advance carrying extent in that same line — the width §8.10's clip may not
-    /// remove the whole of. <c>0</c> for a line none of whose advances carries any.
+    /// The narrowest advance carrying extent in the <b>whole display</b> — not only in the line the
+    /// other two members describe, because §8.10 clips every line the cell draws
+    /// (<see cref="Pieces.WidestMeasureAt"/>'s remarks give the argument). The width §8.10's clip may
+    /// not remove the whole of; <c>0</c> for a display none of whose advances carries any extent.
     /// </param>
     private readonly record struct LineMeasure(double AdvancePt, int Advances, double NarrowestAdvancePt);
 
@@ -3293,12 +3314,36 @@ internal sealed class CellContentLayout
         /// the count exactly as it contributes its width to the sum.
         /// </para>
         /// <para>
-        /// <b>The narrowest advance is the same line's too</b>, and a skip is one of its candidates:
-        /// §8.1's second bound is what §8.10's clip may remove without losing a whole advance, and a
-        /// skip moves the pen exactly as a glyph does — a clip wider than one takes the whole of the
-        /// pen movement the display needed. A zero advance is no candidate (see
-        /// <see cref="ProbeMeasurer"/>), which is why the accumulator is seeded at <c>0</c> and read
-        /// as "none seen yet" rather than as a minimum.
+        /// <b>The narrowest advance is the DISPLAY'S, not the compared line's</b>, and that is the one
+        /// asymmetry between the two numbers this walk returns. §8.1's second bound is what §8.10's
+        /// clip may remove without losing a whole advance — and §8.10 clips <em>every</em> line the
+        /// cell draws, not only the widest. §8.2 right-aligns each line at
+        /// <c>innerLeft + (wIn − lineWidth)</c>, so a line narrower than <c>W</c> but still wider than
+        /// <c>wIn</c> is clipped by its own smaller overhang, and it loses a whole advance whenever
+        /// that overhang reaches its own narrowest one. A bound taken from the widest line alone does
+        /// not cover it: with Carlito 11 an <c>M</c> is 9.4048 pt and a comma 2.7446 pt, so thirteen
+        /// <c>M</c>s against forty-two commas is a display whose second line is only 1.4126 pt
+        /// narrower than <c>W</c>, and in a 120 pt column (<c>wIn</c> 117 pt) the two overhangs are
+        /// 5.2622 pt and 3.8496 pt. The first is inside the 9.3948 pt a bound from line 1 allows —
+        /// so the compared-line reading draws the cell — and the second is past a whole comma, so
+        /// §8.10 takes commas off line 2 entirely. The narrowness of the second line is what makes
+        /// it reachable: <c>n = 13</c> leaves the per-advance bound loose enough to rescue line 1 at
+        /// all. Taking the minimum over every line makes the promise hold for all of them, and errs
+        /// towards FS-02 §17 rule 4 — the faithful behaviour this arm declines — for the displays
+        /// where the lines disagree. <c>HashHintingBudgetFixtureTests</c>'
+        /// <c>The_whole_advance_bound_is_the_displays_narrowest_and_not_the_compared_lines</c> is
+        /// that display, with a wider column beside it as the control.
+        /// </para>
+        /// <para>
+        /// <b>So the tie-break below governs <c>n</c> and not this.</b> Two lines of exactly equal
+        /// width both draw and both take the same clip, so a narrowest read off whichever of them the
+        /// walk kept would be a property of <see cref="CellLines"/>' order rather than of the ink;
+        /// RE-1435 review round 1 raised that case, and taking the minimum over every line answers it
+        /// and the strictly-narrower one together. A skip is one of the candidates, since it moves the
+        /// pen exactly as a glyph does and a clip wider than one takes the whole of the pen movement
+        /// the display needed. A zero advance is no candidate (see <see cref="ProbeMeasurer"/>), which
+        /// is why the accumulator is seeded at <c>0</c> and read as "none seen yet" rather than as a
+        /// minimum.
         /// </para>
         /// </remarks>
         internal LineMeasure WidestMeasureAt(double sizePt, Func<IReadOnlyList<StyledRun>, SegmentMeasure> measure)
@@ -3307,12 +3352,12 @@ internal sealed class CellContentLayout
 
             double scale = sizePt / _sizePt;
             var widest = new LineMeasure(0.0, 0, 0.0);
+            double narrowestOfDisplay = 0.0;
 
             foreach (List<Piece> line in _lines)
             {
                 double width = 0.0;
                 int advances = 0;
-                double narrowest = 0.0;
                 foreach (Piece piece in line)
                 {
                     if (piece.Segment < 0)
@@ -3320,23 +3365,23 @@ internal sealed class CellContentLayout
                         double skip = SkipWidth(piece, sizePt);
                         width += skip;
                         advances++;
-                        narrowest = Narrower(narrowest, skip);
+                        narrowestOfDisplay = Narrower(narrowestOfDisplay, skip);
                         continue;
                     }
 
                     SegmentMeasure segment = measure(Scaled(Segments[piece.Segment], scale));
                     width += segment.AdvancePt;
                     advances += segment.Advances;
-                    narrowest = Narrower(narrowest, segment.NarrowestAdvancePt);
+                    narrowestOfDisplay = Narrower(narrowestOfDisplay, segment.NarrowestAdvancePt);
                 }
 
                 if (width > widest.AdvancePt)
                 {
-                    widest = new LineMeasure(width, advances, narrowest);
+                    widest = new LineMeasure(width, advances, NarrowestAdvancePt: 0.0);
                 }
             }
 
-            return widest;
+            return widest with { NarrowestAdvancePt = narrowestOfDisplay };
         }
 
         /// <summary>

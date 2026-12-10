@@ -120,7 +120,7 @@ repair prompt rather than an open.
 eleven advances. RE-1368's hinting budget was `11 × 0.75 = 8.25 pt`, which admitted that overhang, so
 §8.1 declined FS-02 §17 rule 4, the digits were drawn, §8.10 clipped them at A's own inner edge, and
 one `F-NUM-hash-fill` `approximated` occurrence and one **W3022** recorded the deviation. RE-1435
-bounded the budget by **one whole advance of the compared line** — FS-03 **OPEN-57**'s own "second
+bounded the budget by **one whole advance of the display** — FS-03 **OPEN-57**'s own "second
 bound", 2.7769 pt here (the `.`) — because 4.978 pt of leading clip removed very nearly the whole of
 the leading `1` and the page read `.23457E+14`: a *wrong number*, where the hash it replaced at least
 announced itself. So rule 4 applies again, the box holds nine `#`, §8.10 needs no wrapper (a hash
