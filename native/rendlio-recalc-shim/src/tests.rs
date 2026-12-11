@@ -99,6 +99,24 @@ fn gantt_with_name(name: &str, is_formula: bool, text: &str) -> Vec<u8> {
     v
 }
 
+/// The Gantt grid plus several definitions of ONE name, each with its own scope — a sheet index,
+/// or `wire::SCOPE_WORKBOOK` — so a sheet-scoped name and its workbook-scoped twin can be sent
+/// together, in either order.
+fn gantt_with_scoped_name(name: &str, definitions: &[(u32, bool, &str)]) -> Vec<u8> {
+    let mut v = gantt_workbook();
+    v.truncate(v.len() - 4); // the trailing "no defined names" word
+    v.extend_from_slice(&(definitions.len() as u32).to_le_bytes());
+    for (scope, is_formula, text) in definitions {
+        v.extend_from_slice(&(name.len() as u32).to_le_bytes());
+        v.extend_from_slice(name.as_bytes());
+        v.extend_from_slice(&scope.to_le_bytes());
+        v.push(u8::from(*is_formula));
+        v.extend_from_slice(&(text.len() as u32).to_le_bytes());
+        v.extend_from_slice(text.as_bytes());
+    }
+    v
+}
+
 /// One sheet, one cell at A1 holding an ERROR whose kind code is `code` — the input class that
 /// exercises the wire's error-kind table in both directions.
 fn error_cell_workbook(code: f64) -> Vec<u8> {
@@ -943,6 +961,72 @@ fn a_formula_valued_name_that_reads_no_position_of_its_own_still_resolves() {
         let mut out = s.run((11, 4), "=Thresholds", &[(11, 4), (12, 7)]);
         assert_eq!(numbers_of(&out, 2), vec![expected, expected], "{label}");
         unsafe { rendlio_recalc_v1_free(&mut out) };
+    }
+}
+
+/// A sheet-scoped name the shim cannot model still SHADOWS a workbook-scoped name of the same
+/// identifier: a rule on that sheet reading it is refused by name — RE-1461's refusal, under
+/// FS-11 §3.2 step 3 and OPEN-5's fallback ("a resolution this document cannot justify refuses
+/// the rule per §2.7 (c) row 6 rather than guessing a binding").
+///
+/// `load_workbook` delivers a refusal by leaving the name unregistered, and `analyse` asks
+/// `has_name(name, Some(sheet))`, which falls through to the workbook scope when the sheet defines
+/// nothing. So with a workbook-scoped twin present, a rule on the sheet reads a name §3.2 step 3
+/// says its reference does not denote, and answers from it — no refusal and no fault, while the
+/// not-modelled note says every rule that reads the name will be refused. The first two rows are
+/// RE-1461's own shape in both declaration orders; the array constant is the same mechanism
+/// reached by a name the preflight refuses.
+///
+/// The last two rows are the controls a remedy drawn too wide would red: a sheet-scoped name the
+/// shim DOES model shadows its twin, and a workbook-scoped twin the shim cannot model takes nothing
+/// from a sheet-scoped name it can.
+#[test]
+fn a_sheet_scoped_name_the_shim_cannot_model_still_shadows_its_workbook_scoped_twin() {
+    let (sheet, book) = (0, wire::SCOPE_WORKBOOK);
+    for (label, definitions, expected) in [
+        (
+            "a relative-row name, declared before its twin",
+            [(sheet, false, "Sheet1!$C11"), (book, false, "Sheet1!$C$12")],
+            None,
+        ),
+        (
+            "a relative-row name, declared after its twin",
+            [(book, false, "Sheet1!$C$12"), (sheet, false, "Sheet1!$C11")],
+            None,
+        ),
+        ("over a formula-valued twin", [(sheet, false, "Sheet1!$C11"), (book, true, "=5")], None),
+        (
+            "a formula over a relative row",
+            [(sheet, true, "=Sheet1!$C11*1"), (book, false, "Sheet1!$C$12")],
+            None,
+        ),
+        ("an argument-less ROW()", [(sheet, true, "=ROW()"), (book, false, "Sheet1!$C$12")], None),
+        ("an array-constant name", [(sheet, true, "={10,20,30}"), (book, true, "=5")], None),
+        (
+            "control: a sheet-scoped name the shim models",
+            [(sheet, false, "Sheet1!$C$11"), (book, false, "Sheet1!$C$12")],
+            Some(46_098.0),
+        ),
+        (
+            "control: a workbook-scoped twin the shim cannot model",
+            [(book, false, "Sheet1!$C11"), (sheet, false, "Sheet1!$C$12")],
+            Some(46_100.0),
+        ),
+    ] {
+        let s = Session::open(&options(), &gantt_with_scoped_name("Thresholds", &definitions));
+
+        match expected {
+            None => {
+                let (status, p) = s.analyse((11, 4), "=Thresholds");
+                assert_eq!(status, ERR_REFUSED, "{label}: {:?}", p.unresolved);
+                assert_eq!(p.unresolved, vec!["Thresholds"], "{label}");
+            }
+            Some(value) => {
+                let mut out = s.run((11, 4), "=Thresholds", &[(11, 4)]);
+                assert_eq!(numbers_of(&out, 1), vec![value], "{label}");
+                unsafe { rendlio_recalc_v1_free(&mut out) };
+            }
+        }
     }
 }
 

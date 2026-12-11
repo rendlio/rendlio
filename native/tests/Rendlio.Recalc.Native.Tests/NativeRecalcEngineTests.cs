@@ -504,6 +504,126 @@ public sealed class NativeRecalcEngineTests
             .ShouldBe(18);
     }
 
+    /// <summary>
+    /// A sheet-scoped name the shim refuses still SHADOWS a workbook-scoped name of the same
+    /// identifier: a rule on its sheet that reads it is refused by name, never answered from the
+    /// twin — FS-11 §3.2 step 3 under <b>OPEN-5</b>'s fallback, and <b>OPEN-22</b>'s refusal.
+    /// </summary>
+    /// <param name="text">The sheet-scoped name's text, as <c>workbook.xml</c> stores it.</param>
+    /// <param name="isReference">
+    /// Whether FS-01 §4.6's grammar reads <paramref name="text"/> as a reference union, which is
+    /// what decides the shim's route for it.
+    /// </param>
+    /// <remarks>
+    /// <para>The shim delivers a refusal by leaving the name unregistered, and a lookup made from a
+    /// sheet that defines nothing falls through to the workbook scope. So with a workbook-scoped
+    /// twin present the rule reads a name its reference does not denote by §3.2 step 3, and paints
+    /// from it — no refusal and no fault. OPEN-5's fallback says the opposite in terms: "a
+    /// resolution this document cannot justify refuses the rule per §2.7 (c) row 6 rather than
+    /// guessing a binding".</para>
+    /// <para><see cref="A_sheet_scoped_name_shadows_its_workbook_scoped_twin"/> is the control: a
+    /// sheet-scoped name the shim does model shadows the same twin.</para>
+    /// </remarks>
+    [Theory]
+    [InlineData("Gantt!$B2", true)]
+    [InlineData("Gantt!$B2*1", false)]
+    public void A_refused_sheet_scoped_name_still_shadows_its_workbook_scoped_twin(
+        string text,
+        bool isReference)
+    {
+        using NativeRecalcEngine engine = NativeShim.Engine();
+        using IWorkbookHandle workbook = engine.LoadWorkbook(
+            GanttGrid(
+                isReference ? Name("task_start", 0, text) : Formula("task_start", 0, text),
+                Name("task_start", null, "Gantt!$B$3")),
+            CancellationToken.None);
+
+        PreparedExpression prepared =
+            engine.PrepareExpression(workbook, 0, new CellRef(2, 4), "D$1>=task_start");
+
+        ExpressionRefusal refusal = prepared.Refusal.ShouldNotBeNull();
+        refusal.Kind.ShouldBe(ExpressionRefusalKind.UnresolvableName);
+        refusal.Subject.ShouldBe("task_start");
+    }
+
+    /// <summary>
+    /// A sheet-scoped name shadows a workbook-scoped name of the same identifier for a rule on its
+    /// sheet — FS-11 §3.2 step 3 — now that a reference-valued name resolves at all.
+    /// </summary>
+    /// <remarks>
+    /// The control for
+    /// <see cref="A_refused_sheet_scoped_name_still_shadows_its_workbook_scoped_twin"/>: a remedy
+    /// that refused every name with a twin would pass that test and red this one. The count is the
+    /// address — eighteen header days are on or after B3, and all twenty on or after the twin's
+    /// B2.
+    /// </remarks>
+    [Fact]
+    public void A_sheet_scoped_name_shadows_its_workbook_scoped_twin()
+    {
+        using NativeRecalcEngine engine = NativeShim.Engine();
+        using IWorkbookHandle workbook = engine.LoadWorkbook(
+            GanttGrid(Name("task_start", 0, "Gantt!$B$3"), Name("task_start", null, "Gantt!$B$2")),
+            CancellationToken.None);
+
+        PreparedExpression prepared =
+            engine.PrepareExpression(workbook, 0, new CellRef(2, 4), "D$1>=task_start");
+        prepared.Refusal.ShouldBeNull();
+
+        HeaderDaysMatching(engine, workbook, prepared).ShouldBe(18);
+    }
+
+    /// <summary>
+    /// A reference-valued name on a sheet whose name has to be QUOTED resolves on that sheet — the
+    /// shape of the template FS-11 OPEN-22 is about, written absolute.
+    /// </summary>
+    /// <param name="sheet">The sheet's own name.</param>
+    /// <param name="refersTo">The name's text: the sheet quoted, any apostrophe doubled.</param>
+    /// <remarks>
+    /// The shim looks a name's sheet up by the text the engine's parser hands back, so a sheet name
+    /// that came back still quoted, or with its apostrophe still doubled, would find no sheet: the
+    /// name would be "not a statically resolvable reference" and every rule reading it refused.
+    /// </remarks>
+    [Theory]
+    [InlineData("Project schedule", "'Project schedule'!$B$3")]
+    [InlineData("It's Here", "'It''s Here'!$B$3")]
+    public void A_name_on_a_quoted_sheet_resolves_on_that_sheet(string sheet, string refersTo)
+    {
+        using NativeRecalcEngine engine = NativeShim.Engine();
+        using IWorkbookHandle workbook = engine.LoadWorkbook(
+            GanttGridOn(sheet, Name("task_start", 0, refersTo)), CancellationToken.None);
+
+        PreparedExpression prepared =
+            engine.PrepareExpression(workbook, 0, new CellRef(2, 4), "D$1>=task_start");
+        prepared.Refusal.ShouldBeNull();
+
+        HeaderDaysMatching(engine, workbook, prepared).ShouldBe(18);
+    }
+
+    /// <summary>
+    /// A name read from one sheet resolves on the sheet its own text names, never on the reader's.
+    /// </summary>
+    /// <remarks>
+    /// <c>Settings!B3</c> holds the tenth header day, so eleven of the twenty are on or after it.
+    /// The same address on the reader's sheet holds the third, which would make it eighteen.
+    /// </remarks>
+    [Fact]
+    public void A_name_resolves_on_the_sheet_its_text_names_rather_than_the_reader_s()
+    {
+        WorkbookModel grid = GanttGrid(Name("limit", null, "Settings!$B$3"));
+        Sheet settings =
+            NativeShim.Worksheet(1, 2, "Settings", [(3, 2, new CellValue.Number(Thursday1900 + 9))]);
+
+        using NativeRecalcEngine engine = NativeShim.Engine();
+        using IWorkbookHandle workbook = engine.LoadWorkbook(
+            grid with { Sheets = [.. grid.Sheets, settings] }, CancellationToken.None);
+
+        PreparedExpression prepared =
+            engine.PrepareExpression(workbook, 0, new CellRef(2, 4), "D$1>=limit");
+        prepared.Refusal.ShouldBeNull();
+
+        HeaderDaysMatching(engine, workbook, prepared).ShouldBe(11);
+    }
+
     [Fact]
     public void A_formula_over_FS11_3_2_s_nesting_cap_is_a_structural_limit()
     {
@@ -1089,6 +1209,36 @@ public sealed class NativeRecalcEngineTests
         return NativeShim.Workbook(
             DateSystem.Date1900, [NativeShim.Worksheet(0, 1, "Gantt", cells)], names);
     }
+
+    /// <summary><see cref="GanttGrid"/>, on a sheet with a name of the caller's choosing.</summary>
+    /// <param name="sheet">The sheet's name.</param>
+    /// <param name="names">The workbook's defined names, if any.</param>
+    /// <returns>The model, in the 1900 date system.</returns>
+    private static WorkbookModel GanttGridOn(string sheet, params DefinedName[] names)
+    {
+        WorkbookModel grid = GanttGrid(names);
+        return grid with { Sheets = [grid.Sheets[0] with { Name = sheet }] };
+    }
+
+    /// <summary>
+    /// How many of <see cref="GanttGrid"/>'s twenty header days a prepared rule answers TRUE for,
+    /// read along <c>D2:W2</c> — the count the tests over that grid read as an address.
+    /// </summary>
+    /// <param name="engine">The engine.</param>
+    /// <param name="workbook">The loaded grid.</param>
+    /// <param name="prepared">The rule, prepared at <c>D2</c>.</param>
+    /// <returns>The number of TRUE answers.</returns>
+    private static int HeaderDaysMatching(
+        NativeRecalcEngine engine,
+        IWorkbookHandle workbook,
+        PreparedExpression prepared) =>
+        engine.EvaluateExpressions(
+                workbook,
+                prepared,
+                [.. Enumerable.Range(4, 20).Select(static column => new CellRef(2, column))],
+                NativeShim.Options(),
+                CancellationToken.None)
+            .Count(static value => value.Kind == EngineValueKind.Boolean && value.Boolean);
 
     /// <summary>Request blobs the shim's reader must refuse, each broken a different way.</summary>
     /// <returns>The blobs.</returns>
