@@ -39,7 +39,7 @@ public sealed class FormattingEvaluationLifetimeTests
     /// </summary>
     /// <param name="missing">Which argument is passed null.</param>
     [Theory]
-    [InlineData("engineFactory")]
+    [InlineData("engineSource")]
     [InlineData("workbook")]
     [InlineData("profile")]
     [InlineData("governor")]
@@ -50,7 +50,7 @@ public sealed class FormattingEvaluationLifetimeTests
         using ResourceGovernor governor = RecalcFixtures.Governor();
 
         ArgumentNullException thrown = Should.Throw<ArgumentNullException>(() => FormattingEvaluation.Create(
-            missing == "engineFactory" ? null! : () => engine,
+            missing == "engineSource" ? null! : RecalcFixtures.Source(engine),
             missing == "workbook" ? null! : RecalcFixtures.Workbook(),
             RecalcFixtures.ReferenceDate,
             DateSystem.Date1900,
@@ -271,12 +271,19 @@ public sealed class FormattingEvaluationLifetimeTests
     }
 
     /// <summary>
-    /// The same rule at the two points <see cref="FormattingEvaluation.Create"/> can meet a
-    /// cancellation. Neither is FS-11 §2.7 (g) case 1's "no engine was ever produced" nor case 2's
-    /// "the workbook never loaded": both of those return an evaluation that refuses rules and lets
-    /// the conversion finish, which is precisely what a cancelled run must not do.
+    /// The same rule at the two points FS-11 §2.7 (b)'s deferred load can meet a cancellation.
+    /// Neither is FS-11 §2.7 (g) case 1's "no engine was ever produced" nor case 2's "the workbook
+    /// never loaded": both of those refuse the rule and let the conversion finish, which is
+    /// precisely what a cancelled run must not do.
     /// </summary>
     /// <param name="where">Which step raises it.</param>
+    /// <remarks>
+    /// It leaves by <see cref="FormattingEvaluation.Prepare"/> rather than by
+    /// <see cref="FormattingEvaluation.Create"/> because that is where the load now happens — and
+    /// the <b>second</b> ask gets the same answer rather than a refusal, because the attempt is
+    /// made once and its cancellation is not something a later rule may read as an unavailable
+    /// engine.
+    /// </remarks>
     [Theory]
     [InlineData("factory")]
     [InlineData("load")]
@@ -287,24 +294,37 @@ public sealed class FormattingEvaluationLifetimeTests
             LoadFailure = static () => new OperationCanceledException(),
         };
 
+        EngineSource cancelling = static (out string? _) => throw new OperationCanceledException();
+
         using ResourceGovernor governor = RecalcFixtures.Governor();
 
-        Should.Throw<OperationCanceledException>(() => FormattingEvaluation.Create(
-            where == "factory" ? () => throw new OperationCanceledException() : () => engine,
+        using var evaluation = FormattingEvaluation.Create(
+            where == "factory" ? cancelling : RecalcFixtures.Source(engine),
             RecalcFixtures.Workbook(),
             RecalcFixtures.ReferenceDate,
             DateSystem.Date1900,
             RecalcProfile.Published,
             governor,
-            RecalcFixtures.Unlimited()));
+            RecalcFixtures.Unlimited());
+
+        Should.Throw<OperationCanceledException>(
+            () => evaluation.Prepare(0, new CellRef(1, 4), Expression, out _));
+
+        Should.Throw<OperationCanceledException>(
+            () => evaluation.Prepare(0, new CellRef(1, 4), Expression, out _),
+            "the one attempt ended in a cancellation, and a second rule must not be told the "
+            + "engine is unavailable — that refusal lets the conversion finish.");
+
+        evaluation.ExpressionEvaluator.ShouldBeNull(
+            "(h) rule 1's object describes a run that finished. A cancelled run has none.");
     }
 
     /// <summary>
-    /// <see cref="FormattingEvaluation.Create"/> is the point ownership of the engine transfers: on
-    /// every other path the instance it returns holds the engine and releases it in
+    /// The first <see cref="FormattingEvaluation.Prepare"/> is the point ownership of the engine
+    /// transfers: on every other path the instance holds the engine and releases it in
     /// <see cref="FormattingEvaluation.Dispose"/>. A cancellation inside
-    /// <see cref="IRecalcEngine.LoadWorkbook"/> is the one path where no instance is returned, so
-    /// nothing else can ever release the engine the factory just produced — and in a build carrying
+    /// <see cref="IRecalcEngine.LoadWorkbook"/> is the one path where the fields never take it, so
+    /// nothing else can ever release the engine the source just produced — and in a build carrying
     /// the phase 2a adapter that engine is <c>rendlio_recalc_v1_create</c>'s native handle.
     /// </summary>
     [Fact]
@@ -319,18 +339,25 @@ public sealed class FormattingEvaluationLifetimeTests
 
         try
         {
-            Should.Throw<OperationCanceledException>(() => FormattingEvaluation.Create(
-                () => engine,
+            using var evaluation = FormattingEvaluation.Create(
+                RecalcFixtures.Source(engine),
                 RecalcFixtures.Workbook(),
                 RecalcFixtures.ReferenceDate,
                 DateSystem.Date1900,
                 RecalcProfile.Published,
                 governor,
-                RecalcFixtures.Unlimited()));
+                RecalcFixtures.Unlimited());
+
+            engine.Loads.ShouldBe(
+                0,
+                "composing asks the source for nothing (FS-11 §2.7 (b)).");
+
+            Should.Throw<OperationCanceledException>(
+                () => evaluation.Prepare(0, new CellRef(1, 4), Expression, out _));
 
             engine.Disposed.ShouldBeTrue(
-                "Create owns the engine the factory produced from the moment it has it. The "
-                + "caller never receives an evaluation on this path, so an engine left undisposed "
+                "the load owns the engine the source produced from the moment it has it. The "
+                + "instance's fields never take it on this path, so an engine left undisposed "
                 + "here is a native handle nothing in the process can still reach — one per "
                 + "cancelled conversion in a host that embeds Rendlio Sheets rather than shelling "
                 + "out to the CLI.");
@@ -342,7 +369,7 @@ public sealed class FormattingEvaluationLifetimeTests
     }
 
     /// <summary>
-    /// The second point at which ownership can fail to transfer. The constructor reads the engine's
+    /// The second point at which ownership can fail to transfer. The load reads the engine's
     /// identity once, and <c>SafeInfo</c> deliberately lets an
     /// <see cref="OperationCanceledException"/> out; by then
     /// <see cref="IRecalcEngine.LoadWorkbook"/> has already returned a handle, so what nothing can
@@ -352,8 +379,8 @@ public sealed class FormattingEvaluationLifetimeTests
     /// An engine whose <c>Info</c> raises a cancellation is a shape FS-11 §4 does not describe, and
     /// no other test reaches it. It is asserted because it is the far side of the same
     /// ownership-transfer arm as the row above: the two exits are one step apart in
-    /// <see cref="FormattingEvaluation.Create"/>, and leaving one of them to a comment is how the
-    /// first one came to be written without its release.
+    /// <c>EnsureEngine</c>, and leaving one of them to a comment is how the first one came to be
+    /// written without its release.
     /// </remarks>
     [Fact]
     public void A_cancellation_reading_the_engines_identity_releases_the_handle_and_the_engine()
@@ -367,14 +394,17 @@ public sealed class FormattingEvaluationLifetimeTests
 
         try
         {
-            Should.Throw<OperationCanceledException>(() => FormattingEvaluation.Create(
-                () => engine,
+            using var evaluation = FormattingEvaluation.Create(
+                RecalcFixtures.Source(engine),
                 RecalcFixtures.Workbook(),
                 RecalcFixtures.ReferenceDate,
                 DateSystem.Date1900,
                 RecalcProfile.Published,
                 governor,
-                RecalcFixtures.Unlimited()));
+                RecalcFixtures.Unlimited());
+
+            Should.Throw<OperationCanceledException>(
+                () => evaluation.Prepare(0, new CellRef(1, 4), Expression, out _));
 
             engine.Handle.ShouldNotBeNull();
             engine.Handle.Disposed.ShouldBeTrue(
@@ -394,7 +424,7 @@ public sealed class FormattingEvaluationLifetimeTests
     /// one nothing else in this assembly reaches: FS-11 §2.7 (g) <b>case 2</b>'s instance, which
     /// holds an engine and <b>no</b> workbook handle. Case 1 holds neither and the ordinary
     /// instance holds both, so a <c>Dispose</c> that released the engine only where a handle
-    /// existed — or a <c>Create</c> that released it while still returning the instance — would be
+    /// existed — or a load that released it while still keeping the instance usable — would be
     /// green everywhere else on this branch.
     /// </summary>
     /// <remarks>
@@ -418,10 +448,14 @@ public sealed class FormattingEvaluationLifetimeTests
         {
             FormattingEvaluation evaluation = Create(governor, engine);
 
+            // The fault is raised by the first rule's load, not by the composition (FS-11 §2.7 (b)),
+            // so the state under test is reached by asking rather than by constructing.
+            evaluation.Prepare(0, new CellRef(1, 4), Expression, out _).ShouldBeNull();
+
             engine.Handle.ShouldBeNull("load_workbook faulted, so no handle was ever produced.");
             engine.Disposed.ShouldBeFalse(
-                "(g) case 2 hands back an instance, and that instance owns the engine: releasing "
-                + "it inside Create would leave the caller holding an evaluation that names an "
+                "(g) case 2 keeps the instance, and that instance owns the engine: releasing it "
+                + "inside the load would leave the caller holding an evaluation that names an "
                 + "engine already gone.");
 
             evaluation.Dispose();
@@ -453,16 +487,84 @@ public sealed class FormattingEvaluationLifetimeTests
         using ResourceGovernor governor = RecalcFixtures.Governor();
         using FormattingEvaluation evaluation = Create(governor, engine);
 
-        evaluation.EngineIdentity.ShouldBeNull();
-
+        // After the ask, not before it: FS-11 §2.7 (b) creates the engine on the first rule, so a
+        // null read here would be the deferral's null rather than the one (h) rule 2 is about.
         ExpressionEvaluation answered = evaluation.Evaluate(
             Prepare(evaluation),
             RecalcFixtures.Column(3),
             CancellationToken.None);
 
+        evaluation.EngineIdentity.ShouldBeNull();
+
         answered.Disposition.ShouldBe(ExpressionDisposition.Evaluated);
         evaluation.ExpressionEvaluator.ShouldBe(
             new Rendlio.Report.ExpressionEvaluatorReport(null, null, 1, 1, 0, 0, 0));
+    }
+
+    /// <summary>
+    /// FS-11 &#167;2.7 (b)'s "loaded once", read as the whole sentence it is: <b>one</b> engine and
+    /// <b>one</b> handle per conversion, and <b>not before a rule asks for one</b>.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>The "not before" half is what this test is for, and nothing else observes it.</b>
+    /// Composing eagerly costs a conversion the load of a ~37 MB library and the marshalling of its
+    /// entire model across the C ABI, and a workbook stating no conditional formatting prepares no
+    /// rule at all — so that whole cost is spent on a question nobody asks. (h) rule 1 then makes the
+    /// report silent about it, because <see cref="FormattingEvaluation.ExpressionEvaluator"/> is
+    /// absent when no rule needed the engine: there is no artefact in which an eager load differs
+    /// from a deferred one, which is why it went unmeasured until it was looked for.</para>
+    /// <para>The "once" half is asserted over five rules rather than one. FS-11 &#167;2.7 (b) puts one
+    /// engine and one handle on a conversion, and a load moved to the first ask is the shape in
+    /// which "per ask" becomes the easy mistake — five engines and five marshalled copies of the
+    /// model would satisfy every other assertion in this assembly.</para>
+    /// </remarks>
+    [Fact]
+    public void The_engine_is_created_on_the_first_rule_that_asks_and_only_then()
+    {
+        using var engine = new FakeRecalcEngine(_ => FakeRecalcEngine.Accepted("WEEKDAY"));
+        using ResourceGovernor governor = RecalcFixtures.Governor();
+
+        int asked = 0;
+
+        using var evaluation = FormattingEvaluation.Create(
+            (out string? unavailableDetail) =>
+            {
+                unavailableDetail = null;
+                asked++;
+                return engine;
+            },
+            RecalcFixtures.Workbook(),
+            RecalcFixtures.ReferenceDate,
+            DateSystem.Date1900,
+            FormattingPreflightTests.CertifyingProfile("WEEKDAY"),
+            governor,
+            RecalcFixtures.Unlimited());
+
+        asked.ShouldBe(0, "composing is not an ask, and a conversion of a workbook with no "
+            + "conditional formatting never gets any further than this line.");
+        engine.Loads.ShouldBe(0, "and nothing has been marshalled across the ABI either.");
+        evaluation.EngineIdentity.ShouldBeNull("there is no handle yet to have an identity.");
+        evaluation.ExpressionEvaluator.ShouldBeNull(
+            "(h) rule 1: absent when no rule needed the engine — which is also the reason the "
+            + "eager load was invisible in every report it was paid for.");
+
+        // Opening a rule handle is still not an ask: `Rule` asks nothing and counts nothing.
+        PreparedRule opened = evaluation.Rule(0, new CellRef(1, 4));
+        asked.ShouldBe(0);
+        engine.Loads.ShouldBe(0);
+
+        evaluation.Prepare(opened, Expression, out _).ShouldNotBeNull();
+
+        for (int rule = 0; rule < 4; rule++)
+        {
+            evaluation.Prepare(0, new CellRef(1, 4), Expression, out _).ShouldNotBeNull();
+        }
+
+        asked.ShouldBe(1, "FS-11 §2.7 (b): one engine instance per conversion, not per rule.");
+        engine.Loads.ShouldBe(1, "and one IWorkbookHandle per conversion, not per rule.");
+        evaluation.EngineIdentity.ShouldBe(engine.Info);
+        evaluation.ExpressionEvaluator.ShouldBe(
+            new Rendlio.Report.ExpressionEvaluatorReport("fakecalc", "1.2.3", 5, 0, 0, 0, 0));
     }
 
     private static FormattingEvaluation Create(
@@ -470,7 +572,7 @@ public sealed class FormattingEvaluationLifetimeTests
         FakeRecalcEngine engine,
         Func<int, bool>? spend = null) =>
         FormattingEvaluation.Create(
-            () => engine,
+            RecalcFixtures.Source(engine),
             RecalcFixtures.Workbook(),
             RecalcFixtures.ReferenceDate,
             DateSystem.Date1900,

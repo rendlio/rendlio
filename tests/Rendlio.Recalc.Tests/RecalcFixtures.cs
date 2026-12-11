@@ -55,6 +55,19 @@ internal static class RecalcFixtures
     /// <returns>A hook that always grants.</returns>
     internal static Func<int, bool> Unlimited() => static _ => true;
 
+    /// <summary>
+    /// An <see cref="EngineSource"/> over an engine this test already has — the shape every caller
+    /// that composed its own engine takes, which reports no probe detail because it ran no probe.
+    /// </summary>
+    /// <param name="engine">The engine, or <see langword="null"/> for FS-11 §2.7 (g) case 1.</param>
+    /// <returns>The source. <see cref="FormattingEvaluation"/> calls it on the first rule that asks.</returns>
+    internal static EngineSource Source(IRecalcEngine? engine) =>
+        (out string? unavailableDetail) =>
+        {
+            unavailableDetail = null;
+            return engine;
+        };
+
     /// <summary>A run of cells down one column, which is the shape a <c>@sqref</c> column takes.</summary>
     /// <param name="count">How many.</param>
     /// <param name="column">Which column, 1-based.</param>

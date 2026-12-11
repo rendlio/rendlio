@@ -217,7 +217,10 @@ public sealed class PreparedRuleExpression
 /// boolean or a scalar FS-04 consumes to decide whether a rule matches a cell and what threshold it
 /// draws at. <c>formulas.recalcMode</c> stays <c>"off"</c> and the model is never written to.</para>
 /// <para><b>One instance per conversion, prepared per rule, evaluated per rule.</b> One engine and
-/// one workbook handle; then <see cref="Rule"/> once per rule and <see cref="Prepare"/> once per
+/// one workbook handle, <b>created on the first rule that asks</b> and never before (FS-11 §2.7
+/// (b)): a workbook stating no conditional formatting prepares no rule, and composing eagerly would
+/// load the library and marshal the whole model across the C ABI for a conversion that never asks a
+/// question. Then <see cref="Rule"/> once per rule and <see cref="Prepare"/> once per
 /// formula of it, at collection — which is where FS-04 §7 prepares every formula the sheet will
 /// evaluate and where it raises W2502 for the ones it refuses — and then <see cref="Evaluate"/> with
 /// every rendered cell of the rule's applied range, batched internally so the adapter crosses the
@@ -287,15 +290,20 @@ public sealed class FormattingEvaluation : IDisposable
     /// </remarks>
     public const int MaxFormulaTextLength = 8_192;
 
-    private readonly IRecalcEngine? _engine;
-    private readonly IWorkbookHandle? _workbook;
     private readonly RecalcProfile? _profile;
     private readonly IReadOnlySet<string> _formattingScope;
     private readonly EvalOptions? _options;
     private readonly ResourceGovernor? _governor;
     private readonly Func<int, bool>? _spend;
-    private readonly ExpressionRefusal? _engineFailure;
     private readonly int _sheetCount;
+
+    private EngineSource? _engineSource;
+    private WorkbookModel? _model;
+    private IRecalcEngine? _engine;
+    private IWorkbookHandle? _workbook;
+    private ExpressionRefusal? _engineFailure;
+    private bool _loaded;
+    private bool _loadCancelled;
 
     private int _needed;
     private int _prepared;
@@ -306,8 +314,8 @@ public sealed class FormattingEvaluation : IDisposable
     private bool _disposed;
 
     private FormattingEvaluation(
-        IRecalcEngine? engine,
-        IWorkbookHandle? workbook,
+        EngineSource? engineSource,
+        WorkbookModel? model,
         RecalcProfile? profile,
         EvalOptions? options,
         ResourceGovernor? governor,
@@ -315,8 +323,8 @@ public sealed class FormattingEvaluation : IDisposable
         ExpressionRefusal? engineFailure,
         int sheetCount)
     {
-        _engine = engine;
-        _workbook = workbook;
+        _engineSource = engineSource;
+        _model = model;
         _profile = profile;
         _formattingScope = profile?.FunctionsInScope(RecalcProfile.FormattingScope)
             ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -326,19 +334,26 @@ public sealed class FormattingEvaluation : IDisposable
         _engineFailure = engineFailure;
         _sheetCount = sheetCount;
 
-        // Read once, at construction: (h) rule 2 turns on whether a HANDLE was ever produced, and
-        // asking the engine again later could answer differently for a run whose report has to be
-        // one run's record.
-        EngineIdentity = engine is null ? null : SafeInfo(engine);
+        // Nothing left to attempt where no source was handed in — FS-11 §2.7 (g) case 1's own
+        // factory, which already carries its cause.
+        _loaded = engineSource is null;
     }
 
     /// <summary>The engine's identity, or <see langword="null"/> in FS-11 §2.7 (g) case 1.</summary>
     /// <remarks>
-    /// <see langword="null"/> marks the one state in which <b>no handle was ever produced</b> — not
-    /// "the engine failed", which is a different and much larger set. A <c>load_workbook</c> fault
-    /// that takes out every rule still has an identity and reports it (h rule 2).
+    /// <para><see langword="null"/> marks the one state in which <b>no handle was ever produced</b> —
+    /// not "the engine failed", which is a different and much larger set. A <c>load_workbook</c>
+    /// fault that takes out every rule still has an identity and reports it (h rule 2).</para>
+    /// <para><b>Also <see langword="null"/> before the first <see cref="Prepare"/>, which is the
+    /// deferred load's one visible edge.</b> FS-11 §2.7 (b) creates the engine on the first ask, so
+    /// until a rule has asked there is no handle to have an identity — and the field this feeds,
+    /// <see cref="ExpressionEvaluator"/>, is itself absent until then under (h) rule 1. The two
+    /// conditions are the same condition, so no report can observe the gap.</para>
+    /// <para>Read once, when the engine is created: (h) rule 2 turns on whether a handle was ever
+    /// produced, and asking the engine again later could answer differently for a run whose report
+    /// has to be one run's record.</para>
     /// </remarks>
-    public EngineInfo? EngineIdentity { get; }
+    public EngineInfo? EngineIdentity { get; private set; }
 
     /// <summary>
     /// FS-11 §2.7 (h)'s <c>formulas.expressionEvaluator</c> object, or <see langword="null"/> when
@@ -367,12 +382,12 @@ public sealed class FormattingEvaluation : IDisposable
             _skipped);
 
     /// <summary>
-    /// Loads the engine and the workbook for one conversion, or returns the shape FS-11 §2.7 (g)
-    /// describes when either step fails.
+    /// Composes the evaluation for one conversion. The engine is created and the workbook loaded on
+    /// the <b>first rule that asks</b> (FS-11 §2.7 (b)), not here.
     /// </summary>
-    /// <param name="engineFactory">
-    /// Produces the engine. May throw or return <see langword="null"/> when the native library is
-    /// absent, which is (g) <b>case 1</b>.
+    /// <param name="engineSource">
+    /// Produces the engine, on the first <see cref="Prepare"/> and at most once. May throw or
+    /// answer <see langword="null"/> when the native library is absent, which is (g) <b>case 1</b>.
     /// </param>
     /// <param name="workbook">The model, as FS-01's parse left it.</param>
     /// <param name="referenceDate">
@@ -388,27 +403,33 @@ public sealed class FormattingEvaluation : IDisposable
     /// limits argument beside it could disagree with the deadline actually being enforced.
     /// </param>
     /// <param name="spend">FS-11 §2.7 (f)'s budget hook — see <see cref="Evaluate"/>.</param>
-    /// <returns>The evaluation, in one of (g)'s two failed shapes or ready to prepare rules.</returns>
+    /// <returns>The evaluation, ready for the first rule to ask.</returns>
     /// <exception cref="ArgumentNullException">Any argument is null.</exception>
     /// <exception cref="ArgumentException">
     /// <paramref name="dateSystem"/> is not the model's — two date systems for one workbook shift
     /// every serial the engine compares against by 1,462 days.
     /// </exception>
-    /// <exception cref="OperationCanceledException">
-    /// The run was cancelled while the engine was being created or the workbook loaded. It is the
-    /// one failure that is <b>not</b> turned into one of (g)'s shapes: those return an evaluation
-    /// that refuses rules and lets the conversion finish, which is the opposite of what a stopped
-    /// run must do. Any engine already produced is released before this leaves the method.
-    /// </exception>
     /// <remarks>
-    /// <b>A <c>LoadWorkbook</c> fault is (g) case 2, not case 1</b>, and the difference is
-    /// deliberate: <c>load_workbook</c> is handed an engine handle the factory already returned, so
+    /// <para><b>This method asks the engine nothing, and that is FS-11 §2.7 (b)'s "on the first
+    /// rule that needs it".</b> A workbook stating no conditional formatting prepares no rule, so
+    /// composing here would load a ~37 MB library and marshal the entire model across the C ABI for
+    /// a conversion that never asks a question — and (h) rule 1 makes the report silent about it,
+    /// because <see cref="ExpressionEvaluator"/> is absent when no rule needed the engine. MEASURED
+    /// on a 223-page, 2 MB workbook with no conditional formatting of any kind: +417 ms of wall
+    /// clock and +16.7 MB of peak working set, ~17% of the conversion, spent on nothing.</para>
+    /// <para><b>Both of (g)'s shapes are unchanged, only later.</b> The engine source's failure or
+    /// <see langword="null"/> is case 1 and the <c>LoadWorkbook</c> fault is case 2, decided on the
+    /// first <see cref="Prepare"/> and then held for every rule after it — so a run's report is the
+    /// same bytes it was when the load happened here, including the cause text. What moved is when
+    /// the work is done, never what it concludes.</para>
+    /// <para><b>A <c>LoadWorkbook</c> fault is (g) case 2, not case 1</b>, and the difference is
+    /// deliberate: <c>load_workbook</c> is handed an engine handle the source already returned, so
     /// the engine is loaded, running and nameable, and emitting nulls for it would tell every
     /// consumer that the library never loaded — about a run whose engine is sitting right there.
-    /// What records the failure is <c>prepared: 0</c>.
+    /// What records the failure is <c>prepared: 0</c>.</para>
     /// </remarks>
     public static FormattingEvaluation Create(
-        Func<IRecalcEngine?> engineFactory,
+        EngineSource engineSource,
         WorkbookModel workbook,
         DateOnly referenceDate,
         DateSystem dateSystem,
@@ -416,7 +437,7 @@ public sealed class FormattingEvaluation : IDisposable
         ResourceGovernor governor,
         Func<int, bool> spend)
     {
-        ArgumentNullException.ThrowIfNull(engineFactory);
+        ArgumentNullException.ThrowIfNull(engineSource);
         ArgumentNullException.ThrowIfNull(workbook);
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(governor);
@@ -432,79 +453,19 @@ public sealed class FormattingEvaluation : IDisposable
                 nameof(dateSystem));
         }
 
-        IRecalcEngine? engine;
-        try
-        {
-            engine = engineFactory();
-        }
-        catch (Exception failure) when (failure is not OperationCanceledException)
-        {
-            return Unavailable(Describe(failure));
-        }
-
-        if (engine is null)
-        {
-            return Unavailable("the engine factory produced no engine");
-        }
-
-        var options = EvalOptions.For(referenceDate, dateSystem, governor.Limits);
-
-        // From here the engine is this method's to release until an instance takes it. Both
-        // remaining steps can leave by an exception — LoadWorkbook on a cancellation, the
-        // constructor on one raised reading the engine's identity — and on either the caller
-        // receives no FormattingEvaluation, so no Dispose it could call reaches the engine. Hence
-        // one exit point for the ownership transfer and a disposing arm on each step: what would
-        // otherwise be lost is not managed memory but phase 2a's native engine handle, one per
-        // cancelled conversion in a host that embeds Rendlio Sheets.
-        IWorkbookHandle? handle = null;
-        ExpressionRefusal? loadFailure = null;
-
-        try
-        {
-            handle = engine.LoadWorkbook(workbook, governor.Token);
-        }
-        catch (Exception failure) when (failure is not OperationCanceledException)
-        {
-            // (g) case 2, the load_workbook half: no workbook handle to prepare against, so every
-            // rule that needs the engine is refused — with the identity reported, because the
-            // engine handle exists.
-            loadFailure = new ExpressionRefusal(
-                ExpressionRefusalKind.EngineFault,
-                string.Empty,
-                Describe(failure));
-        }
-        catch
-        {
-            // Deliberately NOT (g) case 2: a cancelled run must not be handed back an evaluation
-            // that refuses rules and lets the conversion finish. The engine goes with the
-            // exception because nothing else can still reach it.
-            engine.Dispose();
-            throw;
-        }
-
-        try
-        {
-            // The one construction, for both of (g)'s shapes: handle is null exactly when
-            // loadFailure is not. Keeping it single is what makes the arm below the whole of the
-            // failed-transfer path rather than one of two copies of it.
-            return new FormattingEvaluation(
-                engine,
-                handle,
-                profile,
-                options,
-                governor,
-                spend,
-                loadFailure,
-                workbook.Sheets.Count);
-        }
-        catch
-        {
-            // The constructor reads the identity once, and SafeInfo lets a cancellation out. The
-            // handle LoadWorkbook produced has not reached an owner either, so both close here.
-            handle?.Dispose();
-            engine.Dispose();
-            throw;
-        }
+        // EvalOptions is built here rather than at the first ask, deliberately: it is a pure
+        // function of three values the caller has already resolved, so building it now is free and
+        // keeps the date-system disagreement above an argument error on the composing call rather
+        // than a fault raised somewhere inside a sheet's collection.
+        return new FormattingEvaluation(
+            engineSource,
+            workbook,
+            profile,
+            EvalOptions.For(referenceDate, dateSystem, governor.Limits),
+            governor,
+            spend,
+            engineFailure: null,
+            workbook.Sheets.Count);
     }
 
     /// <summary>
@@ -525,19 +486,19 @@ public sealed class FormattingEvaluation : IDisposable
     {
         ArgumentNullException.ThrowIfNull(detail);
 
-        // No profile, no options, no governor and no budget hook: every one of them is read on a
-        // path this state cannot reach. Prepare refuses before it looks at any of them, so no
-        // PreparedRuleExpression this instance owns can exist and Evaluate is unreachable. Naming a
-        // reference date here to fill EvalOptions would put a date on the record that no run
-        // resolved, which is the one thing FS-11 §2.7 (d) is written to prevent.
+        // No source, no model, no profile, no options, no governor and no budget hook: every one of
+        // them is read on a path this state cannot reach. Prepare refuses before it looks at any of
+        // them, so no PreparedRuleExpression this instance owns can exist and Evaluate is
+        // unreachable. Naming a reference date here to fill EvalOptions would put a date on the
+        // record that no run resolved, which is the one thing FS-11 §2.7 (d) is written to prevent.
         return new FormattingEvaluation(
-            engine: null,
-            workbook: null,
+            engineSource: null,
+            model: null,
             profile: null,
             options: null,
             governor: null,
             spend: null,
-            new ExpressionRefusal(ExpressionRefusalKind.EngineUnavailable, string.Empty, detail),
+            NoEngine(detail),
             sheetCount: 0);
     }
 
@@ -578,6 +539,13 @@ public sealed class FormattingEvaluation : IDisposable
     /// <exception cref="ArgumentException"><paramref name="rule"/> came from another evaluation.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The rule's sheet index names no sheet.</exception>
     /// <exception cref="ObjectDisposedException">This evaluation has been disposed.</exception>
+    /// <exception cref="OperationCanceledException">
+    /// The run was cancelled while this conversion's engine was being created or its workbook
+    /// loaded (FS-12 §9) — which FS-11 §2.7 (b) puts on the first rule that asks. It is the one
+    /// failure of that load that is <b>not</b> turned into one of (g)'s shapes: those refuse the
+    /// rule and let the conversion finish, which is the opposite of what a stopped run must do. Any
+    /// engine and handle already produced are released before this leaves the method.
+    /// </exception>
     /// <remarks>
     /// <para><b>Refuses the rule, never the conversion and never another rule.</b> That is the
     /// deliberate contrast with FS-11 §3.3, where one violation anywhere in the closure refuses the
@@ -620,6 +588,12 @@ public sealed class FormattingEvaluation : IDisposable
 
         int sheetIndex = rule.SheetIndex;
         CellRef origin = rule.Origin;
+
+        // FS-11 §2.7 (b)'s load, on the first rule that asks, and BEFORE the ask is counted. Both
+        // of (g)'s failures return from it, so an ask that failed at load is still counted below —
+        // which is (h) rule 1's own sentence. The one thing that leaves by an exception is FS-12
+        // §9's cancellation, and a run that stopped has no report for the ask to appear in.
+        EnsureEngine();
 
         if (!rule.Needed)
         {
@@ -946,6 +920,138 @@ public sealed class FormattingEvaluation : IDisposable
         _workbook?.Dispose();
         _engine?.Dispose();
     }
+
+    /// <summary>
+    /// FS-11 §2.7 (b)'s load, performed once, on the first rule that asks.
+    /// </summary>
+    /// <exception cref="OperationCanceledException">
+    /// The run was cancelled during the load, or has already been (see the re-entry arm).
+    /// </exception>
+    /// <remarks>
+    /// <para><b>One attempt per instance, whatever it produces</b> — <c>_loaded</c> is set before
+    /// the source is called rather than after it succeeds. A second attempt would hand the same
+    /// source's already-transferred engine out twice, and on the cancellation path it would ask for
+    /// an engine this method has just disposed.</para>
+    /// <para><b>The steps are the ones <c>Create</c> used to take, in the same order and with the
+    /// same arms.</b> The order is load-then-identity and is load-bearing: <c>SafeInfo</c> lets an
+    /// <see cref="OperationCanceledException"/> out, and by the time it is read a handle exists, so
+    /// what nothing could otherwise reach is the handle <b>and</b> the engine under it. From the
+    /// source's return until the fields take it the engine is this method's to release: in a build
+    /// carrying the phase 2a adapter that is <c>rendlio_recalc_v1_create</c>'s native handle, one
+    /// per cancelled conversion in a host that embeds Rendlio Sheets.</para>
+    /// </remarks>
+    private void EnsureEngine()
+    {
+        if (_loadCancelled)
+        {
+            // The one attempt ended in a cancellation, which is not a refusal and must not become
+            // one on a second ask: the engine and any handle went with that exception, so there is
+            // nothing here to prepare a rule against and nothing to report either. FS-12 §9's
+            // answer is the same answer the first ask received.
+            throw new OperationCanceledException(
+                "The run was cancelled while this conversion's formula engine was being loaded "
+                + "(FS-11 §2.7 (b), FS-12 §9). The engine and its workbook handle were released "
+                + "with that cancellation, so there is nothing left here to prepare a rule "
+                + "against.");
+        }
+
+        if (_loaded)
+        {
+            return;
+        }
+
+        _loaded = true;
+
+        EngineSource source = _engineSource ?? throw Unreachable(nameof(_engineSource));
+        WorkbookModel model = _model ?? throw Unreachable(nameof(_model));
+        ResourceGovernor governor = _governor ?? throw Unreachable(nameof(_governor));
+
+        // Neither is read again, and the model is the whole parsed workbook: holding it past the
+        // one load would keep FS-01's model alive for the life of the evaluation, which outlives
+        // LAYOUT in a conversion.
+        _engineSource = null;
+        _model = null;
+
+        IRecalcEngine? engine;
+        string? unavailableDetail;
+
+        try
+        {
+            engine = source(out unavailableDetail);
+        }
+        catch (Exception failure) when (failure is not OperationCanceledException)
+        {
+            _engineFailure = NoEngine(Describe(failure));
+            return;
+        }
+        catch
+        {
+            _loadCancelled = true;
+            throw;
+        }
+
+        if (engine is null)
+        {
+            // (g) case 1. The source's own detail where it gave one — the probed locations and the
+            // build that would produce a library — and this sentence only for a source that
+            // answered no engine and said nothing about why.
+            _engineFailure = NoEngine(
+                string.IsNullOrEmpty(unavailableDetail)
+                    ? "the engine factory produced no engine"
+                    : unavailableDetail);
+            return;
+        }
+
+        IWorkbookHandle? handle = null;
+        ExpressionRefusal? loadFailure = null;
+
+        try
+        {
+            handle = engine.LoadWorkbook(model, governor.Token);
+        }
+        catch (Exception failure) when (failure is not OperationCanceledException)
+        {
+            // (g) case 2, the load_workbook half: no workbook handle to prepare against, so every
+            // rule that needs the engine is refused — with the identity reported, because the
+            // engine handle exists.
+            loadFailure = new ExpressionRefusal(
+                ExpressionRefusalKind.EngineFault,
+                string.Empty,
+                Describe(failure));
+        }
+        catch
+        {
+            // Deliberately NOT (g) case 2: a cancelled run must not go on refusing rules and
+            // finish. The engine goes with the exception because nothing else can still reach it.
+            _loadCancelled = true;
+            engine.Dispose();
+            throw;
+        }
+
+        try
+        {
+            EngineIdentity = SafeInfo(engine);
+        }
+        catch
+        {
+            // SafeInfo lets a cancellation out. The handle LoadWorkbook produced has not reached
+            // an owner either, so both close here.
+            _loadCancelled = true;
+            handle?.Dispose();
+            engine.Dispose();
+            throw;
+        }
+
+        // The one ownership transfer, for both of (g)'s shapes and for the ordinary one: handle is
+        // null exactly when loadFailure is not. From here Dispose releases them.
+        _engine = engine;
+        _workbook = handle;
+        _engineFailure = loadFailure;
+    }
+
+    /// <summary>FS-11 §2.7 (g) case 1's refusal, with the cause the caller established.</summary>
+    private static ExpressionRefusal NoEngine(string detail) =>
+        new(ExpressionRefusalKind.EngineUnavailable, string.Empty, detail);
 
     /// <summary>Records a refusal against (h)'s <c>refused</c> bucket and hands it to the caller.</summary>
     private PreparedRuleExpression? Refuse(

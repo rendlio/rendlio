@@ -120,11 +120,12 @@ public sealed class RecalcCfExpressionEvaluator : ICfExpressionEvaluator, IDispo
     /// <exception cref="ArgumentNullException">
     /// <paramref name="workbook"/> or <paramref name="governor"/> is null.
     /// </exception>
-    /// <exception cref="OperationCanceledException">
-    /// The run was cancelled while the engine was being created or the workbook loaded (FS-12 §9).
-    /// Deliberately not turned into a refusal: a refusal lets the conversion finish, which is the
-    /// opposite of what a stopped run must do.
-    /// </exception>
+    /// <remarks>
+    /// <b>Composing asks the engine nothing.</b> FS-11 §2.7 (b) creates the engine and loads the
+    /// workbook on the first rule that asks, so this call is pure composition: a conversion of a
+    /// workbook stating no conditional formatting reaches the native library not at all, and a
+    /// cancellation during that load leaves by <see cref="Prepare"/> rather than by this method.
+    /// </remarks>
     public static RecalcCfExpressionEvaluator Create(
         WorkbookModel workbook,
         DateOnly referenceDate,
@@ -160,14 +161,20 @@ public sealed class RecalcCfExpressionEvaluator : ICfExpressionEvaluator, IDispo
     /// put the run's frozen clock on the call and let a caller hand the two halves different
     /// values, which is the disagreement FS-11 §4 rule 3 has the adapter construct its way out of.
     /// </para>
-    /// <para><b>The engine is produced before the evaluation asks for it, and ownership moves inside
-    /// the factory.</b> <see cref="FormattingEvaluation.Create"/> owns and releases the instance
-    /// from the moment it calls the factory; what it cannot release is one it never asked for, so
-    /// the local below stays this method's until that call and the <c>finally</c> covers the window
-    /// in between — the one in which an argument could still be rejected. Probing first and creating
-    /// lazily would avoid the window and lose the reason: a <c>create</c> that fails on a library
-    /// that <em>is</em> there has a status to report, and a factory can only answer
-    /// <see langword="null"/>.</para>
+    /// <para><b>The probe runs inside the source, so nothing is loaded for a workbook that never
+    /// asks</b> (FS-11 §2.7 (b)). <see cref="FormattingEvaluation"/> calls it on the first rule and
+    /// at most once, and owns what it returns from that instant — so there is no window here in
+    /// which this method holds a native handle nothing else can release, and no
+    /// <c>finally</c> guarding one. A workbook stating no conditional formatting reaches
+    /// <c>rendlio_recalc_v1_create</c> not at all.</para>
+    /// <para><b>The reason survives because the source can give one.</b>
+    /// <see cref="NativeRecalcEngine.TryCreate(EvalOptions, out NativeRecalcEngine?, out string?)"/>
+    /// documents a detail on every <see langword="false"/> and documents that it never throws for
+    /// any of them; <see cref="EngineSource"/>'s out parameter is what carries that detail through
+    /// unchanged, rather than an exception raised for the state a fresh checkout is normally in.
+    /// A missing library names the locations probed and the build that would produce one, a refused
+    /// <c>create</c> names its status, and a resolver that would not install names itself. Each is
+    /// something a reader can act on; "this build has no engine" was not.</para>
     /// </remarks>
     private static RecalcCfExpressionEvaluator Native(
         WorkbookModel workbook,
@@ -177,53 +184,56 @@ public sealed class RecalcCfExpressionEvaluator : ICfExpressionEvaluator, IDispo
     {
         var options = EvalOptions.For(referenceDate, workbook.DateSystem, governor.Limits);
 
-        NativeRecalcEngine? unowned = null;
-
-        try
-        {
-            if (!NativeRecalcEngine.TryCreate(options, out unowned, out string? missing))
+        return Supplied(
+            (out string? unavailableDetail) =>
             {
-                // FS-11 §2.7 (g) case 1, and the detail is the adapter's rather than a sentence
-                // written here: a missing library names the locations probed and the build that
-                // would produce one, a refused `create` names its status, and a resolver that would
-                // not install names itself. Each is something a reader can act on; "this build has
-                // no engine" was not.
-                return new RecalcCfExpressionEvaluator(
-                    FormattingEvaluation.Unavailable(
-                        string.IsNullOrEmpty(missing) ? NoEngineDetail : missing),
-                    hook);
-            }
-
-            // Non-null because `TryCreate` says so — FS-11 §4's "no engine instance produced" is
-            // the false arm and the adapter carries [NotNullWhen(true)] for it, so there is no
-            // impossible branch here for a reader to wonder about.
-            NativeRecalcEngine created = unowned;
-
-            return Supplied(
-                () =>
+                if (NativeRecalcEngine.TryCreate(options, out NativeRecalcEngine? created, out string? missing))
                 {
-                    // Ownership moves the instant the evaluation asks, and not before: from here
-                    // FormattingEvaluation releases it on every path that fails.
-                    unowned = null;
+                    unavailableDetail = null;
                     return created;
-                },
-                workbook,
-                referenceDate,
-                governor,
-                hook);
-        }
-        finally
-        {
-            // Non-null only in the window above the factory call, which is where an argument this
-            // method chose could still be rejected. Nothing it passes can be today — the date
-            // system is the model's own — and the native handle is worth the three lines that make
-            // that true by construction rather than by reading.
-            unowned?.Dispose();
-        }
+                }
+
+                unavailableDetail = string.IsNullOrEmpty(missing) ? NoEngineDetail : missing;
+                return null;
+            },
+            workbook,
+            referenceDate,
+            governor,
+            hook);
     }
 
     /// <summary>The composition over a factory a caller supplied — FS-11 §2.7 (b)'s "loaded once".</summary>
     /// <param name="engineFactory">Produces the engine (FS-11 §4).</param>
+    /// <param name="workbook">The model, as FS-01's parse left it.</param>
+    /// <param name="referenceDate">FS-04 §5.7's <b>R</b>, already resolved.</param>
+    /// <param name="governor">The run's FS-12 §6 governor.</param>
+    /// <param name="hook">The budget hook this evaluator will hold.</param>
+    /// <returns>The evaluator, ready for every sheet's collection.</returns>
+    /// <remarks>
+    /// A caller that composed its own engine has no probe to report on, so its
+    /// <see langword="null"/> carries no detail and FS-11 §2.7 (g) case 1 names the absence itself
+    /// — "a factory that answers <see langword="null"/> is a <em>different</em> (g) case 1", which
+    /// is the reading <see cref="Create"/> documents.
+    /// </remarks>
+    private static RecalcCfExpressionEvaluator Supplied(
+        Func<IRecalcEngine?> engineFactory,
+        WorkbookModel workbook,
+        DateOnly referenceDate,
+        ResourceGovernor governor,
+        SpendHook hook) =>
+        Supplied(
+            (out string? unavailableDetail) =>
+            {
+                unavailableDetail = null;
+                return engineFactory();
+            },
+            workbook,
+            referenceDate,
+            governor,
+            hook);
+
+    /// <summary>The one composition — FS-11 §2.7 (b)'s evaluation, over whichever engine source.</summary>
+    /// <param name="engineSource">Produces the engine on the first ask, or says why there is none.</param>
     /// <param name="workbook">The model, as FS-01's parse left it.</param>
     /// <param name="referenceDate">FS-04 §5.7's <b>R</b>, already resolved.</param>
     /// <param name="governor">The run's FS-12 §6 governor.</param>
@@ -235,14 +245,14 @@ public sealed class RecalcCfExpressionEvaluator : ICfExpressionEvaluator, IDispo
     /// type's remarks.
     /// </remarks>
     private static RecalcCfExpressionEvaluator Supplied(
-        Func<IRecalcEngine?> engineFactory,
+        EngineSource engineSource,
         WorkbookModel workbook,
         DateOnly referenceDate,
         ResourceGovernor governor,
         SpendHook hook) =>
         new(
             FormattingEvaluation.Create(
-                engineFactory,
+                engineSource,
                 workbook,
                 referenceDate,
                 workbook.DateSystem,

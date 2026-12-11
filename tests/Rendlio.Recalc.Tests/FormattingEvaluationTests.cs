@@ -243,7 +243,7 @@ public sealed class FormattingEvaluationTests
         using var engine = new FakeRecalcEngine(_ => FakeRecalcEngine.Accepted("WEEKDAY"));
         using ResourceGovernor governor = RecalcFixtures.Governor(maxCfEvaluations: 4_321);
         using var evaluation = FormattingEvaluation.Create(
-            () => engine,
+            RecalcFixtures.Source(engine),
             RecalcFixtures.Workbook(dateSystem),
             RecalcFixtures.ReferenceDate,
             dateSystem,
@@ -276,8 +276,9 @@ public sealed class FormattingEvaluationTests
         static (IReadOnlyList<CellValue> Values, ExpressionEvaluatorReport Report) Run()
         {
             using ResourceGovernor governor = RecalcFixtures.Governor();
+            using var engine = new FakeRecalcEngine(_ => FakeRecalcEngine.Accepted("WEEKDAY"));
             using var evaluation = FormattingEvaluation.Create(
-                static () => new FakeRecalcEngine(_ => FakeRecalcEngine.Accepted("WEEKDAY")),
+                RecalcFixtures.Source(engine),
                 RecalcFixtures.Workbook(),
                 RecalcFixtures.ReferenceDate,
                 DateSystem.Date1900,
@@ -611,7 +612,7 @@ public sealed class FormattingEvaluationTests
         FakeRecalcEngine engine,
         Func<int, bool>? spend = null) =>
         FormattingEvaluation.Create(
-            () => engine,
+            RecalcFixtures.Source(engine),
             RecalcFixtures.Workbook(),
             RecalcFixtures.ReferenceDate,
             DateSystem.Date1900,
