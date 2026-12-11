@@ -78,7 +78,7 @@ internal sealed class FakeRig : IOracleRig
     /// <summary>Every call, in order: <c>export &lt;id&gt;</c>, <c>restart</c>, <c>dispose</c>.</summary>
     internal List<string> Calls { get; } = [];
 
-    /// <summary>How many restarts are allowed before one reports failure; -1 for unlimited.</summary>
+    /// <summary>How many restarts succeed before every later one fails; -1 for unlimited.</summary>
     internal int RestartsBeforeFailure { get; set; } = -1;
 
     /// <inheritdoc/>
@@ -118,7 +118,16 @@ internal sealed class FakeRig : IOracleRig
             return null;
         }
 
-        return RestartsBeforeFailure-- > 0 ? null : "Excel would not start";
+        // Held at zero once reached rather than counted past it, where -1 would read as unlimited
+        // and every restart after the first failure would quietly succeed: this count is a rig
+        // that stays down once it has gone down.
+        if (RestartsBeforeFailure == 0)
+        {
+            return "Excel would not start";
+        }
+
+        RestartsBeforeFailure--;
+        return null;
     }
 
     /// <summary>

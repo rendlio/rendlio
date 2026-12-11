@@ -52,6 +52,27 @@ public sealed class OracleRunnerContractTests : IDisposable
     }
 
     [Fact]
+    public void The_texts_a_lost_rig_adds_state_the_budget_with_an_invariant_decimal_point_too()
+    {
+        // The same reader and two new sentences that carry the budget: the reason a run stopped,
+        // which `harness battery --aggregate` repeats when it refuses the run, and the HRN001 of a
+        // file whose fresh instance hung after the first one died.
+        using var stopped = new FakeRig(TestRepo.State, ScriptedAttempt.TimedOut) { RestartsBeforeFailure = 0 };
+        using var lost = new FakeRig(TestRepo.State, ScriptedAttempt.RigLost, ScriptedAttempt.TimedOut);
+
+        (string? reason, string line) = InHostileCulture(() => (
+            ExportRun.Execute([Item(Id)], stopped, TestRepo.Baseline, Clock, TimeSpan.FromSeconds(1.5))
+                .Abandoned,
+            ExportRun.Execute([Item(Id)], lost, TestRepo.Baseline, Clock, TimeSpan.FromSeconds(1.5))
+                .Diagnostics.ShouldHaveSingleItem().Line));
+
+        reason.ShouldNotBeNull().ShouldContain("(timed out after 1.5 s)");
+        line.ShouldContain("then timed out after 1.5 s on a fresh instance");
+        reason.ShouldNotContain("1,5");
+        line.ShouldNotContain("1,5");
+    }
+
+    [Fact]
     public void The_sidecar_a_run_writes_is_the_same_bytes_whatever_culture_the_rig_runs_under()
     {
         ExportOnce();

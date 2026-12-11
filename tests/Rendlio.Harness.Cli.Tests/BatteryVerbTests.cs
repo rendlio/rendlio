@@ -392,6 +392,57 @@ public sealed class BatteryVerbTests
     }
 
     [Fact]
+    public async Task A_score_over_an_export_that_stopped_scores_only_what_opened()
+    {
+        // FS-13 §1.8's other half of the refusal above: `--score` is NOT refused for a run that
+        // stopped, because every handle it scores has a real PDF and sidecar and the verb makes no
+        // claim about the population. What it may not do is score a handle the rig never answered
+        // for — and the arrangement makes that bite: BAT-0002's oracle pair is still on disk from
+        // the synthetic export, as a PDF from an earlier attempt would be, so only its row's
+        // `not-attempted` keeps it out.
+        using var repo = new SyntheticRepo(signed: true, confidentialMachine: Machine);
+
+        string runId = repo.WriteBatteryRun([("BAT-0001", true, true), ("BAT-0002", true, true)]);
+
+        string path = Path.Combine(
+            BatteryRunPaths.Root(repo.Store!, runId),
+            BatteryDocuments.ExportFileName);
+
+        BatteryExportDocument export = BatteryDocuments
+            .ReadExport(File.ReadAllText(path))
+            .ShouldNotBeNull();
+
+        File.WriteAllText(
+            path,
+            BatteryDocuments.Render(export with
+            {
+                Opened = 1,
+                Abandoned = "the rig stopped at BAT-0002 (Excel stopped answering — The RPC server "
+                    + "is unavailable. (0x800706BA)) and a fresh Excel stopped the same way",
+                Handles =
+                [
+                    export.Handles[0],
+                    export.Handles[1] with { Outcome = BatteryExport.NotAttempted },
+                ],
+            }));
+
+        string stale = Path.Combine(
+            BatteryRunPaths.Oracle(BatteryRunPaths.Root(repo.Store!, runId)),
+            "BAT-0002" + OracleRecord.PdfSuffix);
+        File.Exists(stale).ShouldBeTrue("without the stale pair this row would pass for want of one");
+
+        (int exit, string stdout, string stderr) = await repo.Battery(
+            new BatteryRun.Options(BatteryMode.Score, null, null, null, null, runId, repo.Profile, null));
+
+        exit.ShouldBe(Program.ExitPass, stderr);
+        stdout.ShouldContain("1 file scored under " + repo.Profile);
+        stdout.ShouldContain("of 1 file opened and parse-clean.");
+        repo.Renders.ShouldBe(1);
+        Directory.Exists(Path.Combine(BatteryRunPaths.Root(repo.Store!, runId), repo.Profile, "BAT-0002"))
+            .ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task Two_aggregates_of_one_run_write_identical_bytes()
     {
         using var repo = new SyntheticRepo(signed: true, confidentialMachine: Machine);

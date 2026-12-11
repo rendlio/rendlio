@@ -202,6 +202,62 @@ public sealed class RunnerCliTests
     }
 
     [Fact]
+    public void An_export_the_rig_did_not_survive_exits_two_and_leaves_the_rest_to_the_backlog()
+    {
+        // FS-13 §2.2's amendment of 2026-12-09 on the corpus side, through the verb rather than the
+        // loop. The rig dies on PUB-0002 and again on the fresh instance, so the run stops there:
+        // what exported stands, nothing is recorded about the two files it got no answer for, and
+        // the exit is the machine's code — a 1 would say two files were Excel declining them. The
+        // backlog is what makes stopping cheap, so the row ends by asking it: both are queued again.
+        using var repo = new TestRepo();
+        repo.WithEntry("public", "PUB-0001").WithEntry("public", "PUB-0002").WithEntry("public", "PUB-0003");
+
+        using var rig = new FakeRig(
+            TestRepo.State,
+            ScriptedAttempt.Exported,
+            ScriptedAttempt.RigLost,
+            ScriptedAttempt.RigLost);
+        RunnerRun run = repo.Run(Rig(rig), null, "export");
+
+        run.ExitCode.ShouldBe(Program.ExitInfrastructure);
+        run.Codes.ShouldBeEmpty();
+        run.Stdout.ShouldContain("1 file exported, 0 files failed, 2 files not attempted, on RIG-01.");
+        run.Stderr.ShouldContain("oracle-runner export: the rig stopped at PUB-0002");
+        run.Stderr.ShouldContain("2 files were not attempted and nothing is recorded about them.");
+        rig.Calls.ShouldBe(["export PUB-0001", "export PUB-0002", "restart", "export PUB-0002", "dispose"]);
+        File.Exists(Path.Combine(repo.Tree, "PUB-0001.oracle.json")).ShouldBeTrue();
+        File.Exists(Path.Combine(repo.Tree, "PUB-0002.oracle.json")).ShouldBeFalse();
+
+        RunnerRun plan = repo.Run(UnusedRig, null, "plan");
+
+        plan.ExitCode.ShouldBe(Program.ExitPass);
+        plan.Stdout.ShouldContain("2 files to export of 3 files in the corpus.");
+        plan.Stdout.ShouldContain("public/PUB-0002 -> PUB-0002.pdf");
+        plan.Stdout.ShouldContain("public/PUB-0003 -> PUB-0003.pdf");
+    }
+
+    [Fact]
+    public void A_stopped_run_exits_two_even_after_a_file_excel_declined()
+    {
+        // The machine outranks the corpus. The refusal before the stop is real and keeps its
+        // HRN001, but a 1 would tell a workflow the corpus had spoken for the whole queue, when the
+        // rig stopped answering for part of it.
+        using var repo = new TestRepo();
+        repo.WithEntry("public", "PUB-0001").WithEntry("public", "PUB-0002");
+
+        using var rig = new FakeRig(
+            TestRepo.State,
+            ScriptedAttempt.Failed("refused"),
+            ScriptedAttempt.RigLost,
+            ScriptedAttempt.RigLost);
+        RunnerRun run = repo.Run(Rig(rig), null, "export");
+
+        run.ExitCode.ShouldBe(Program.ExitInfrastructure);
+        run.Codes.ShouldBe(["HRN001"]);
+        run.Stdout.ShouldContain("0 files exported, 1 file failed, 1 file not attempted, on RIG-01.");
+    }
+
+    [Fact]
     public void A_confidential_entry_is_HRN008_and_is_never_queued()
     {
         // FS-13 §1.2 puts the oracle tree in blob container corpus-public and §1.6 says any
