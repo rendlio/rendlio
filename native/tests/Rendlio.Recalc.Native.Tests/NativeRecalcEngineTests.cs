@@ -605,6 +605,40 @@ public sealed class NativeRecalcEngineTests
     }
 
     /// <summary>
+    /// A sheet-scoped name the shim refuses shadows its workbook-scoped twin on the sheet that
+    /// declares it when that sheet is not the first, and the first sheet still reads the twin —
+    /// FS-11 §3.2 step 3 for a <c>localSheetId</c> other than 0.
+    /// </summary>
+    /// <remarks>
+    /// The mirror of <see cref="A_refused_sheet_scoped_name_leaves_its_twin_to_every_other_sheet"/>.
+    /// Every other test of the shadow declares the name on the first sheet, which is also the sheet
+    /// the shim evaluates every formula-valued name from, so a shadow cast only by the first sheet's
+    /// declarations would pass them all. Here the name is local to the second sheet and written
+    /// relative to it: the rule there is refused by name, and the same rule on the first sheet
+    /// answers from the twin on <c>Gantt!B3</c>, eighteen header days.
+    /// </remarks>
+    [Fact]
+    public void A_refused_name_local_to_a_later_sheet_shadows_its_twin_there_and_not_on_the_first()
+    {
+        WorkbookModel grid = GanttGrid(
+            Name("task_start", 1, "Other!$B2"), Name("task_start", null, "Gantt!$B$3"));
+        Sheet other = grid.Sheets[0] with { Index = 1, SheetId = 2, Name = "Other" };
+
+        using NativeRecalcEngine engine = NativeShim.Engine();
+        using IWorkbookHandle workbook = engine.LoadWorkbook(
+            grid with { Sheets = [.. grid.Sheets, other] }, CancellationToken.None);
+
+        engine.PrepareExpression(workbook, 1, new CellRef(2, 4), "D$1>=task_start")
+            .Refusal.ShouldNotBeNull().Subject.ShouldBe("task_start");
+
+        PreparedExpression prepared =
+            engine.PrepareExpression(workbook, 0, new CellRef(2, 4), "D$1>=task_start");
+        prepared.Refusal.ShouldBeNull();
+
+        HeaderDaysMatching(engine, workbook, prepared).ShouldBe(18);
+    }
+
+    /// <summary>
     /// A formula-valued name that reads a sheet-scoped name the shim refuses is refused itself, by
     /// its own name, and is never evaluated against that name's workbook-scoped twin.
     /// </summary>
