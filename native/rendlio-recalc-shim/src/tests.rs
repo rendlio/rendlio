@@ -103,10 +103,20 @@ fn gantt_with_name(name: &str, is_formula: bool, text: &str) -> Vec<u8> {
 /// or `wire::SCOPE_WORKBOOK` — so a sheet-scoped name and its workbook-scoped twin can be sent
 /// together, in either order.
 fn gantt_with_scoped_name(name: &str, definitions: &[(u32, bool, &str)]) -> Vec<u8> {
+    let named: Vec<_> = definitions
+        .iter()
+        .map(|&(scope, is_formula, text)| (name, scope, is_formula, text))
+        .collect();
+    gantt_with_names(&named)
+}
+
+/// The Gantt grid plus any defined names, in the order given — `(name, scope, is_formula, text)`,
+/// the scope a sheet index or `wire::SCOPE_WORKBOOK`.
+fn gantt_with_names(definitions: &[(&str, u32, bool, &str)]) -> Vec<u8> {
     let mut v = gantt_workbook();
     v.truncate(v.len() - 4); // the trailing "no defined names" word
     v.extend_from_slice(&(definitions.len() as u32).to_le_bytes());
-    for (scope, is_formula, text) in definitions {
+    for (name, scope, is_formula, text) in definitions {
         v.extend_from_slice(&(name.len() as u32).to_le_bytes());
         v.extend_from_slice(name.as_bytes());
         v.extend_from_slice(&scope.to_le_bytes());
@@ -1023,6 +1033,90 @@ fn a_sheet_scoped_name_the_shim_cannot_model_still_shadows_its_workbook_scoped_t
             }
             Some(value) => {
                 let mut out = s.run((11, 4), "=Thresholds", &[(11, 4)]);
+                assert_eq!(numbers_of(&out, 1), vec![value], "{label}");
+                unsafe { rendlio_recalc_v1_free(&mut out) };
+            }
+        }
+    }
+}
+
+/// A refused sheet-scoped name shadows its workbook-scoped twin in whatever case the reader writes
+/// it, because the engine finds a name in any case: its key is the identifier folded by
+/// `to_lowercase`, Unicode included. A shadow keyed on the name as declared would let `thresholds`
+/// through to the twin, and one folded by `to_ascii_lowercase` would let `ввод` through.
+///
+/// Each row first reads the twin alone in the same spelling, and it answers. That is what makes
+/// the refusal the shadow's: a twin that failed to register would refuse the reader by itself.
+#[test]
+fn a_refused_sheet_scoped_name_shadows_its_twin_in_whatever_case_it_is_read() {
+    let (sheet, book) = (0, wire::SCOPE_WORKBOOK);
+    for (declared, read) in
+        [("Thresholds", "thresholds"), ("Thresholds", "THRESHOLDS"), ("Ввод", "ввод")]
+    {
+        let formula = format!("={read}");
+
+        let twin = Session::open(
+            &options(),
+            &gantt_with_scoped_name(declared, &[(book, false, "Sheet1!$C$12")]),
+        );
+        let mut out = twin.run((11, 4), &formula, &[(11, 4)]);
+        assert_eq!(numbers_of(&out, 1), vec![46_100.0], "{declared} read as {read}, alone");
+        unsafe { rendlio_recalc_v1_free(&mut out) };
+
+        let s = Session::open(
+            &options(),
+            &gantt_with_scoped_name(
+                declared,
+                &[(sheet, false, "Sheet1!$C11"), (book, false, "Sheet1!$C$12")],
+            ),
+        );
+        let (status, p) = s.analyse((11, 4), &formula);
+        assert_eq!(status, ERR_REFUSED, "{declared} read as {read}: {:?}", p.unresolved);
+        assert_eq!(p.unresolved, vec![read], "{declared} read as {read}");
+    }
+}
+
+/// A formula-valued name that reads a refused sheet-scoped name is refused itself, rather than
+/// evaluated against that name's workbook-scoped twin. The shim evaluates a formula-valued name
+/// once, from the first sheet, so this is the same shadow on the other route.
+///
+/// Declaration order is what three rows are about. `load_workbook` reads every name before it
+/// registers any, so a formula-valued name finds a sheet-scoped name declared after it too. The
+/// third row is the order a shim that noted each declaration only as it reached it would get
+/// wrong: the twin already registered and the sheet-scoped name not yet reached. The fourth is
+/// that order with a sheet-scoped name the shim DOES model, which is not registered yet when
+/// `Limit` is evaluated, so it is refused rather than answered from the twin.
+///
+/// The controls: a modelled sheet-scoped name declared first is the one `Limit` reads, and with no
+/// sheet-scoped name at all `Limit` reads the twin. A workbook-scoped answer is wrong only where the
+/// sheet declares the name.
+#[test]
+fn a_formula_valued_name_that_reads_a_refused_sheet_scoped_name_is_refused() {
+    let (sheet, book) = (0, wire::SCOPE_WORKBOOK);
+    let refused = ("Thresholds", sheet, false, "Sheet1!$C11");
+    let modelled = ("Thresholds", sheet, false, "Sheet1!$C$11");
+    let twin = ("Thresholds", book, false, "Sheet1!$C$12");
+    let limit = ("Limit", book, true, "=Thresholds+0");
+    for (label, definitions, expected) in [
+        ("declared after the name it reads", vec![refused, twin, limit], None),
+        ("declared before it", vec![limit, refused, twin], None),
+        ("declared between the twin and the name it reads", vec![twin, limit, refused], None),
+        ("before a modelled name, after the twin", vec![twin, limit, modelled], None),
+        ("control: a modelled name declared first", vec![modelled, twin, limit], Some(46_098.0)),
+        ("control: no sheet-scoped name", vec![twin, limit], Some(46_100.0)),
+    ] {
+        let s = Session::open(&options(), &gantt_with_names(&definitions));
+
+        match expected {
+            None => {
+                let note = last_error(s.engine);
+                assert!(note.contains("Limit ("), "{label}: last_error said {note:?}");
+                let (status, p) = s.analyse((11, 4), "=Limit");
+                assert_eq!(status, ERR_REFUSED, "{label}: {:?}", p.unresolved);
+                assert_eq!(p.unresolved, vec!["Limit"], "{label}");
+            }
+            Some(value) => {
+                let mut out = s.run((11, 4), "=Limit", &[(11, 4)]);
                 assert_eq!(numbers_of(&out, 1), vec![value], "{label}");
                 unsafe { rendlio_recalc_v1_free(&mut out) };
             }
