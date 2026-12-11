@@ -592,14 +592,34 @@ internal static class LayoutFixtures
             0x00, 0x00, 0x00, 0xFF, 0x00, 0x00, 0xFF,
         ];
 
+        // Colour type 2 = truecolour, three channels, no palette.
+        return Png(width: 2, height: 2, colourType: 2, raw);
+    }
+
+    /// <summary>
+    /// An 8-bit PNG over scanlines the caller has already laid out: the signature, <c>IHDR</c>, one
+    /// stored <c>IDAT</c> and <c>IEND</c>.
+    /// </summary>
+    /// <param name="width">The pixel width <c>IHDR</c> declares.</param>
+    /// <param name="height">The pixel height it declares.</param>
+    /// <param name="colourType">PNG 1.2 §11.2.2's colour type: 2 truecolour, 6 truecolour with alpha.</param>
+    /// <param name="raw">Every scanline, each a filter-type byte and then its samples.</param>
+    /// <returns>The image bytes.</returns>
+    /// <remarks>
+    /// The one place this assembly writes a PNG, shared by <see cref="Png()"/> and by
+    /// <see cref="ImageFixtures"/>' RGBA picture, so that the chunk framing and the stored zlib
+    /// stream are one implementation however many fixtures carry a PNG.
+    /// </remarks>
+    internal static byte[] Png(uint width, uint height, byte colourType, byte[] raw)
+    {
         byte[] ihdr = new byte[13];
-        BinaryPrimitives.WriteUInt32BigEndian(ihdr, 2);          // width
-        BinaryPrimitives.WriteUInt32BigEndian(ihdr.AsSpan(4), 2); // height
-        ihdr[8] = 8;    // bit depth
-        ihdr[9] = 2;    // colour type 2 = truecolour, three channels, no palette
-        ihdr[10] = 0;   // compression method 0 = deflate, the only one PNG defines
-        ihdr[11] = 0;   // filter method 0
-        ihdr[12] = 0;   // interlace method 0 = none
+        BinaryPrimitives.WriteUInt32BigEndian(ihdr, width);
+        BinaryPrimitives.WriteUInt32BigEndian(ihdr.AsSpan(4), height);
+        ihdr[8] = 8;            // bit depth
+        ihdr[9] = colourType;
+        ihdr[10] = 0;           // compression method 0 = deflate, the only one PNG defines
+        ihdr[11] = 0;           // filter method 0
+        ihdr[12] = 0;           // interlace method 0 = none
 
         List<byte> png = [0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A];
         Chunk(png, "IHDR", ihdr);

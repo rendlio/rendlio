@@ -146,7 +146,7 @@ public static class Features
     /// <summary>EMF/WMF vector metafiles (detected, never rendered) (FS-01, milestone OUT).</summary>
     public const string F_IMG_Metafile = "F-IMG-metafile";
 
-    /// <summary>anchored picture (xdr:pic) in a worksheet drawing (FS-01, milestone M1S).</summary>
+    /// <summary>anchored JPEG/PNG picture (xdr:pic) drawn at its FS-03 §14 frame (FS-01, milestone M1).</summary>
     public const string F_IMG_Picture = "F-IMG-picture";
 
     /// <summary>SVG pictures translated to IR paths (vector) (FS-01, milestone M1S).</summary>
@@ -1003,7 +1003,7 @@ public static class Features
         new(F_CHT_Stacked, "M6"),
         new(F_CHT_Title, "M1"),
         new(F_IMG_Metafile, "OUT"),
-        new(F_IMG_Picture, "M1S"),
+        new(F_IMG_Picture, "M1"),
         new(F_IMG_Svg, "M1S"),
         new(F_IMG_Transcode, "M1S"),
         new(F_LAY_Background, "M1"),

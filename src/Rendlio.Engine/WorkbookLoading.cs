@@ -245,11 +245,12 @@ public static class WorkbookLoading
 
         // FS-03 §14, and it has to be here rather than beside the three passes above: a frame is on
         // the model, and the sheet it sits on and the cell its anchor hangs off are what let the
-        // report say which picture rather than which part. A frame of a kind FS-03 §12's layer 7
-        // does not draw — a picture, a chart, SmartArt, a form control — is a loss the report owes
+        // report say which frame rather than which part. A frame of a kind FS-03 §12's layer 7
+        // does not draw — a text box's body, SmartArt, a form control — is a loss the report owes
         // a sentence (FS-00 §7); RE-784 minted the seven ids and emitted none of them, and this
-        // call is the emission for the kinds still on that list. The three RE-1162 phase 4a draws
-        // report themselves at the moment of drawing and fall through this pass (FS-19 §11).
+        // call is the emission for the kinds still on that list. The three RE-1162 phase 4a draws,
+        // and the picture RE-1248 draws, report themselves at the moment of drawing and fall
+        // through this pass (FS-19 §11).
         DrawingFrames.Report(workbook, report);
 
         // FS-05 §1–§2's model read, and AFTER the intake because that order is a requirement
@@ -266,11 +267,11 @@ public static class WorkbookLoading
         IReadOnlyDictionary<string, ChartSpace> chartModels =
             ChartReader.Read(package, graph, governor, report, intake.Theme);
 
-        // FS-01 §2.1's images module, over the frames the pass above has just counted: the
-        // pass-through media each anchored picture reaches, onto WorkbookModel.Media, under FS-12
-        // §11.2's pre-decode bounds guard. After that pass rather than before it, because the two
-        // say different things about one picture and this is the order they read in — "an anchored
-        // picture is not drawn", then "and the package does not even hold its bytes".
+        // FS-01 §2.1's images module, over the model's frames: the pass-through media each anchored
+        // picture reaches, onto WorkbookModel.Media, under FS-12 §11.2's pre-decode bounds guard.
+        // The picture's own F-IMG-picture sentence is not written at this stage at all: layer 7's
+        // picture arm writes it when it decides (FS-19 §11, RE-1248) — a conversion over the
+        // sheets it lays out, a diagnose over every sheet — and it reads this table to decide.
         //
         // Deliberately NOT inside FS-01 §3.1's composed intake, and MediaNormalisation's own
         // remarks carry the argument: §3.1's second, report-free form serves FS-13 §3 step 4's

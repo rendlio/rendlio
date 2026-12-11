@@ -1,13 +1,15 @@
 # IMG/anchored-picture-png-jpeg
 
 **Exercises:** FS-01 §2.1's last media-detection row — an anchored **JPEG or PNG** picture, whose
-bytes this engine would pass through verbatim and whose picture is still not drawn — reported as
-`F-IMG-picture` `unsupported` by FS-03 §14's frame pass.
+bytes this engine passes through verbatim — reported once per anchored frame. Until RE-1248 the
+picture was not drawn and FS-03 §14's frame pass reported it `unsupported`; since then FS-03
+§14.1's layer-7 picture arm draws it and grades it `rendered`.
 
-**Registered under:** `F-IMG-picture` (FS-01 — "anchored picture (`xdr:pic`) in a worksheet
-drawing"). This is the fixture FS-01 **OPEN-38 (b)** asks for by name: "a fixture with one JPEG and
-one PNG anchored picture, and the §2.1 table's last row changing with it". Both landed in RE-1157,
-and this directory is the half that pins the report.
+**Registered under:** `F-IMG-picture` (FS-01 — "anchored JPEG/PNG picture (`xdr:pic`) drawn at its
+FS-03 §14 frame"). This is the fixture FS-01 **OPEN-38 (b)** asks for by name: "a fixture with one
+JPEG and one PNG anchored picture, and the §2.1 table's last row changing with it". Both landed in
+RE-1157, and this directory is the half that pins the report; the drawing is pinned by
+[`IMG/anchored-pictures`](../anchored-pictures/README.md)' golden.
 
 ## Intent
 
@@ -18,15 +20,16 @@ all. A JPEG and a PNG are exactly the two payloads FS-08 §3's IR admits, so §2
 through untouched — and for as long as that table's last row read `none` / `none`, that was taken to
 mean the picture needed no report entry either.
 
-It does. Nothing paints a *picture* at this milestone — FS-03 §12's layer 7 draws FS-19's shapes,
-connectors and groups since RE-1162 phase 4a and has no picture arm until RE-1161 lands one — so the
-picture is as absent from the printed page as a BMP is. The difference is only *why*, and FS-00 §7 is about
-the loss and not about its cause:
+It does. Until RE-1248 nothing painted a *picture* — FS-03 §12's layer 7 drew FS-19's shapes,
+connectors and groups and had no picture arm — so the picture was as absent from the printed page
+as a BMP is, and FS-00 §7 is about the loss and not about its cause. RE-1157 made the report say so;
+RE-1248 closed the loss itself, and the entry moved with it:
 
 | | `raster-transcode` | **this fixture** |
 |---|---|---|
-| what the report used to say | `F-IMG-transcode` `unsupported`, W4103, exit 2 | **nothing at all**, exit 0 |
-| what it says now | unchanged | `F-IMG-picture` `unsupported`, no warning, exit 2 |
+| what the report said before RE-1157 | `F-IMG-transcode` `unsupported`, W4103, exit 2 | **nothing at all**, exit 0 |
+| from RE-1157 | unchanged | `F-IMG-picture` `unsupported`, no warning, exit 2 |
+| since RE-1248 | the same rows, its per-frame `F-IMG-picture` `unsupported` now written by the picture arm | `F-IMG-picture` `rendered` ×2, no warning; a diagnose exits 0 |
 
 ## The package
 
@@ -81,23 +84,31 @@ the row records a load observation, not an oracle export.
 `tests/Rendlio.Engine.Tests/DrawingFlaggingFixtureTests`, through the FS-09 §5 diagnose pipeline —
 the whole command over the committed bytes, not a stage:
 
-- `F-IMG-picture` `unsupported`, **count 2** — one per anchored frame.
+- `F-IMG-picture` `rendered`, **count 2** — one per anchored frame, graded by layer 7's picture arm.
 - Locations `(Logos, A1, "Logo PNG")` and `(Logos, C1, "Logo JPEG")`. All three of FS-09 §2's
   components, which is the reason the occurrence is recorded from the model rather than from the
   part graph: a part-graph stage could only have said `xl/media/image1.png`.
-- Exit **2**.
+- Nothing `approximated` or `unsupported`, so the diagnose exits **0**; a conversion of the same
+  bytes carries no picture row at all, because FS-09 §3 drops `rendered` from it.
 - **Neither codec row fires.** `F-IMG-transcode` and `F-IMG-metafile` are absent. A closure of
   OPEN-38 (b) that had widened `F-IMG-transcode` onto pass-through payloads would satisfy the count
   assertion above and fail this one.
+
+`tests/Rendlio.Engine.Tests/WorkbookInspectionTests` holds the two verbs to the same picture rows
+and the same rung over this package and every other that anchors a picture.
 
 `tests/Rendlio.Ooxml.Tests/ImageFixtureTests` holds the other side of that boundary: at the parse
 stage this package raises **no warning at all** and records no feature, because the entry it earns
 belongs to a later stage. The magic-byte assertions there hold the committed PNG signature and the
 JPEG `SOI`/`DQT` prefix independently of the generator.
 
+**No golden** — FS-01's Fixtures table marks this row *(assertions)*. Its subject is the report
+(one sentence per frame, at the right location, and no codec row), which a display list cannot
+carry; what the picture arm draws is `IMG/anchored-pictures`' golden, over every anchor kind.
+
 ## Expectation at this milestone
 
-`F-IMG-picture` is **M1S**. When the images front lands, a JPEG and a PNG are drawn verbatim and
-this fixture's entry becomes `rendered` — the `unsupported` reading here is the honest statement of
-a milestone gap, not a permanent one. The two codec rows move on a different schedule (W4101,
-`rendered`, exit 0) and the metafile row never moves at all.
+`F-IMG-picture` is **M1**, and since RE-1248 a JPEG and a PNG are drawn verbatim — this fixture's
+entry is `rendered`, the reading the `unsupported` one it carried from RE-1157 to RE-1248 promised as
+the close of a milestone gap. The two codec rows move on a different schedule (W4101, `rendered`,
+exit 0) and the metafile row never moves at all.

@@ -1,0 +1,89 @@
+using System.Security.Cryptography;
+using Rendlio.Ir;
+using Rendlio.Model;
+
+namespace Rendlio.Layout;
+
+/// <summary>
+/// FS-08 §3's <c>images[]</c> for one document: the payloads layer 7's picture arm reaches, each
+/// given a dense 0-based id at the moment an <c>image</c> op first names it.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Order of first <em>use</em>, and use means an op.</b> §3 states the ids as "dense, 0-based,
+/// assigned in order of first use", and the use is the <c>image</c> op that names one — so an id is
+/// handed out by <see cref="Use"/>, which the plan calls while it emits a page, and never by the
+/// plan that decided a picture would be drawn. A picture planned on a sheet and then held by no
+/// page (anchored outside the print area, say) therefore puts nothing in the table, and the table
+/// carries no payload an op does not name. Pages are emitted in document order and a page's frames
+/// in drawing-part order, so the numbering is a function of the document and of nothing else — no
+/// dictionary's enumeration order reaches it: the dictionary is consulted, never walked.
+/// </para>
+/// <para>
+/// <b>One entry per media part, however many frames embed it.</b> Two pictures of one logo are two
+/// ops over one entry — the relationship FS-01 §2.1 draws between a frame and a part, and the one
+/// <see cref="WorkbookModel.Media"/> is keyed by. Parts are compared as that table compares them,
+/// ordinal and case-insensitive.
+/// </para>
+/// <para>
+/// <b>The digest is computed once per entry</b>, when the entry is made — FS-08 §3's <c>sha256</c>,
+/// lowercase hex over exactly the bytes the entry carries, which are the part's own: §2.1's
+/// pass-through half hands a JPEG or a PNG on verbatim and so does this. Spelled through
+/// <see cref="Convert.ToHexString(byte[])"/> rather than <c>ToHexStringLower</c>, which arrived in
+/// .NET 9 and this library still ships a <c>net8.0</c> leg.
+/// </para>
+/// <para>
+/// One per <see cref="LayoutEngine.Layout"/> call, and not thread-safe: a conversion lays its pages
+/// out on one thread, in order, which is what makes first use well defined at all.
+/// </para>
+/// </remarks>
+internal sealed class ImageTable
+{
+    private readonly Dictionary<string, int> _ids = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<IrImage> _images = [];
+
+    /// <summary>Starts an empty table over a workbook's admitted media.</summary>
+    /// <param name="media">
+    /// <see cref="WorkbookModel.Media"/>: the payloads FS-01 §2.1's images module admitted, by part
+    /// name. A frame whose part is not here has no bytes layer 7 can draw.
+    /// </param>
+    /// <exception cref="ArgumentNullException"><paramref name="media"/> is <see langword="null"/>.</exception>
+    internal ImageTable(IReadOnlyDictionary<string, MediaImage> media)
+    {
+        ArgumentNullException.ThrowIfNull(media);
+        Media = media;
+    }
+
+    /// <summary>The admitted media this table draws from.</summary>
+    internal IReadOnlyDictionary<string, MediaImage> Media { get; }
+
+    /// <summary>The entries so far, in id order.</summary>
+    internal IReadOnlyList<IrImage> Images => _images;
+
+    /// <summary>
+    /// The id an <c>image</c> op names for a payload — the existing one, or the next dense id if no
+    /// op has named it yet.
+    /// </summary>
+    /// <param name="image">The payload, as <see cref="Media"/> holds it.</param>
+    /// <returns>The payload's id in <c>images[]</c>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="image"/> is <see langword="null"/>.</exception>
+    internal int Use(MediaImage image)
+    {
+        ArgumentNullException.ThrowIfNull(image);
+
+        if (_ids.TryGetValue(image.PartName, out int id))
+        {
+            return id;
+        }
+
+        id = _images.Count;
+        byte[] bytes = image.Bytes.ToArray();
+        _images.Add(new IrImage(
+            id,
+            image.Codec,
+            Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant(),
+            bytes));
+        _ids.Add(image.PartName, id);
+        return id;
+    }
+}

@@ -46,9 +46,9 @@ namespace Rendlio.Images;
 /// classifying, header-reading and the pixel cap are all decisions about one part's bytes, and two
 /// frames anchoring one logo share every one of them. So each part is decided once and each
 /// warning about bytes is raised once, at the first non-hidden frame that reaches it, whose sheet
-/// the message names. <see cref="DrawingFrames"/> counts the opposite way and says why: a picture
-/// the page loses twice is two losses. FS-01 §2.1 states both rules and this pass is the second
-/// one's other half.</para>
+/// the message names. FS-03 §14.1's layer-7 picture arm counts the opposite way, once per frame: a
+/// part two frames anchor is two pictures on the page, drawn or lost twice. FS-01 §2.1 states both
+/// rules and this pass is the second one's other half.</para>
 /// <para><b>Nothing is registered with the governor.</b> FS-12 §11 item 3 registers
 /// <em>decoded</em> pixel buffers — <c>Width × Height × 4</c> — before allocating them, and no
 /// decode happens here: what this pass holds is the encoded part, whose size the container walk
@@ -59,15 +59,15 @@ namespace Rendlio.Images;
 /// will register. A checkpoint <em>is</em> taken per part, on the entry cadence: a workbook whose
 /// thousand media parts are each half a gigabyte must be able to observe the deadline between
 /// them.</para>
-/// <para><b>It records no <c>F-IMG-picture</c> occurrence.</b> Every anchored picture already
-/// earns exactly one, from <see cref="DrawingFrames.Report"/>, located at its frame — and
-/// <see cref="ReportBuilder.Add"/> aggregates by <c>(id, status)</c>, so a second
-/// <c>unsupported</c> entry here would count one picture twice. What the frame pass cannot say is
-/// <em>why</em> a particular picture has no bytes, and it does not have to: the frame carries
-/// <see cref="DrawingFrame.Source"/>, so the wording it chooses is already the right one. What
-/// this pass adds is the warning code FS-01 §2.1 owes the two byteless arms, and FS-12 §11.2's
-/// <c>F-SEC-image-guard</c> — a different feature, about the guard rather than about the
-/// picture.</para>
+/// <para><b>It records no <c>F-IMG-picture</c> occurrence.</b> Every anchored picture earns exactly
+/// one, from layer 7's picture arm (<c>Rendlio.Layout.PictureFramePainter</c>, RE-1248), located at
+/// its frame and written when the arm decides — and <see cref="ReportBuilder.Add"/> aggregates by
+/// <c>(id, status)</c>, so a second entry here would count one picture twice. The arm reads this
+/// pass's answer to decide: a key in <see cref="WorkbookModel.Media"/> is a picture it draws, and
+/// no key is one it reports as <c>unsupported</c> in the words <see cref="DrawingFrame.Source"/>
+/// selects. What this pass adds is the warning code FS-01 §2.1 owes the two byteless arms, and
+/// FS-12 §11.2's <c>F-SEC-image-guard</c> — a different feature, about the guard rather than about
+/// the picture.</para>
 /// </remarks>
 public static class MediaNormalisation
 {
@@ -162,12 +162,12 @@ public static class MediaNormalisation
                 switch (frame.Source)
                 {
                     case PictureSource.Dangling:
-                        // RE-220's silence, closed. The frame already carries an F-IMG-picture
-                        // occurrence whose detail says the package holds no bytes for it; what was
-                        // missing was a code a reader can filter on, because "a picture is not
-                        // drawn at this milestone" and "this file promises a picture it does not
-                        // contain" are the same sentence today and will not be once layer 7 paints a
-                        // picture (RE-1161); the shape kinds it draws already are a third case.
+                        // RE-220's silence, closed. The frame earns an F-IMG-picture occurrence from
+                        // layer 7's picture arm whose detail says the package holds no bytes for it;
+                        // what was missing was a code a reader can filter on, because "this
+                        // picture's payload is not one layer 7 draws" and "this file promises a
+                        // picture it does not contain" are different sentences, and since layer 7
+                        // paints pictures (RE-1248) a third — "drawn" — sits beside them.
                         report.Warn(
                             ParseWarnings.PictureBytesMissing,
                             WarningSeverity.Warn,
@@ -280,14 +280,13 @@ public static class MediaNormalisation
         // pass-through codec as the other still renders; FS-01 OPEN-43 records that the section
         // states no rule for the disagreement and that this is what was implemented.
         //
-        // What is deliberately NOT recorded here is EXIF orientation. header.JpegExifOrientation
-        // can say the picture should be rotated or mirrored, FS-01 §2.1 states no rule for it, and
-        // the bytes go onto the model exactly as written either way — so at this milestone nothing
-        // has been approximated: no stage paints a picture, and an `approximated` occurrence would
-        // claim a rendering that did not happen. The deviation becomes real at the moment a painter
-        // decides not to apply the transform, which is where FS-00 §3 R2 puts the entry. FS-01
-        // OPEN-43 carries the question, the probe task and that siting; the same row covers PNG's
-        // gAMA/iCCP/sRGB chunks, which are unread here for the same reason.
+        // What is deliberately NOT recorded here is EXIF orientation, and the bytes go onto the
+        // model exactly as written either way. RE-1241 measured both halves of what that leaves:
+        // a picture Excel inserted carries its orientation as a:xfrm/@rot, which is FS-03 §14.1's
+        // rotation and layer 7's picture arm reports it there; a picture another producer wrote with
+        // raw EXIF and no @rot is FS-01 OPEN-42, whose implemented fallback is that nothing reads
+        // the tag and the picture draws unrotated. PNG's gAMA/iCCP/sRGB chunks were measured too and
+        // change nothing Excel draws, so FS-01 §2.1 gives them no entry at all.
         media.Add(
             partName,
             new MediaImage(

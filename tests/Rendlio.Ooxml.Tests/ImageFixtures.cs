@@ -87,6 +87,46 @@ internal static class ImageFixtures
     /// </remarks>
     internal const string DanglingBlip = "IMG/dangling-blip";
 
+    /// <summary>
+    /// FS-03 §14.1's layer-7 picture arm (RE-1248): every anchor kind FS-03 §14 names and every
+    /// disposition §14.1 gives a picture, in one workbook of two sheets — the fixture whose golden
+    /// is the IR a product conversion draws.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Not one of <see cref="All"/>.</b> Those four are one-sheet packages of
+    /// <c>oneCellAnchor</c> pictures, one per media part, and <c>ImageFixtureTests</c> holds every
+    /// one of them to that shape. This one is deliberately not that shape — two sheets, three
+    /// anchor kinds, one part embedded three times, frames that draw nothing — so it has its own
+    /// census (<c>AnchoredPicturesFixtureTests</c>) and joins the others only in
+    /// <see cref="Generated"/>, which is the regeneration list.
+    /// </para>
+    /// <para>
+    /// <b>The grid is stated, not measured</b>, as <c>LAY/drawing-extent</c> states it: columns 1–40
+    /// at <c>width="10.7109375"</c> (56.25 pt under the Calibri 11 Normal font's MDW of 7 px) and a
+    /// <c>defaultRowHeight</c> of 20 pt with <c>customHeight</c>, so every rectangle in the README is
+    /// arithmetic: <c>colX(n) = (n − 1) × 56.25</c>, <c>rowY(n) = (n − 1) × 20</c>.
+    /// </para>
+    /// </remarks>
+    internal const string AnchoredPictures = "IMG/anchored-pictures";
+
+    /// <summary><see cref="AnchoredPictures"/>' first sheet: seven pictures, every disposition.</summary>
+    internal const string PicturesSheet = "Pictures";
+
+    /// <summary><see cref="AnchoredPictures"/>' second sheet: one picture across a manual row break.</summary>
+    internal const string BreakSheet = "Break";
+
+    /// <summary>
+    /// The 8 × 8 grey baseline JPEG <c>spec/fixtures/PDF/image-jpeg-passthrough</c> carries as its
+    /// <c>images[0]</c>, byte for byte — 331 bytes, every one of them documented segment by segment
+    /// in that fixture's README, and <c>AnchoredPicturesFixtureTests</c> holds the two equal.
+    /// </summary>
+    internal const string GreyJpegBase64 =
+        "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABALDA4MChAODQ4SERATGCgaGBYWGDEjJR0oOjM9PDkzODdASFxOQERXRTc4UG1RV19iZ2hnPk1xeXBkeFxlZ2P/"
+        + "wAALCAAIAAgBAREA/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEI"
+        + "I0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ip"
+        + "qrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/9oACAEBAAA/ACv/2Q==";
+
     /// <summary>The one sheet of <see cref="RasterTranscode"/>.</summary>
     internal const string RasterSheet = "Rasters";
 
@@ -125,9 +165,15 @@ internal static class ImageFixtures
     /// </summary>
     internal const string DrawingContentType = "application/vnd.openxmlformats-officedocument.drawing+xml";
 
-    /// <summary>Every fixture this generator can produce.</summary>
+    /// <summary>
+    /// The one-sheet fixtures — every one a single <c>oneCellAnchor</c> picture per media part, the
+    /// shape <c>ImageFixtureTests</c> asserts of each.
+    /// </summary>
     internal static IReadOnlyList<string> All =>
         [AnchoredPicture, DanglingBlip, RasterTranscode, VectorMetafile];
+
+    /// <summary>Every fixture this generator can produce: <see cref="All"/> and <see cref="AnchoredPictures"/>.</summary>
+    internal static IReadOnlyList<string> Generated => [.. All, AnchoredPictures];
 
     /// <summary>
     /// <see cref="AnchoredPicture"/>'s media parts, in the order the drawing embeds them: the two
@@ -144,7 +190,7 @@ internal static class ImageFixtures
     /// the package carries and one it only promises.
     /// </summary>
     /// <remarks>
-    /// The present half is <see cref="LayoutFixtures.Png"/>, the same twenty-eight-byte payload
+    /// The present half is <see cref="LayoutFixtures.Png()"/>, the same twenty-eight-byte payload
     /// <see cref="AnchoredMedia"/>'s first part carries — so a report that named the wrong picture
     /// could not hide behind a difference in the bytes. Both specs declare <c>png</c>, which is
     /// what makes the second one's absence the only difference between them.
@@ -179,6 +225,18 @@ internal static class ImageFixtures
         new("xl/media/image2.wmf", "wmf", "image/x-wmf", "Wmf", Wmf()),
     ];
 
+    /// <summary>
+    /// <see cref="AnchoredPictures"/>' three media parts, in the order the package lists them: the
+    /// RGBA PNG and the grey JPEG sheet 1's drawing embeds, then the RGB PNG sheet 2's embeds. Each
+    /// names the first picture that embeds it.
+    /// </summary>
+    internal static IReadOnlyList<MediaSpec> AnchoredPicturesMedia =>
+    [
+        new("xl/media/image1.png", "png", "image/png", "Alpha PNG", AlphaPng()),
+        new("xl/media/image2.jpeg", "jpeg", "image/jpeg", "Grey JPEG", GreyJpeg()),
+        new("xl/media/image3.png", "png", "image/png", "Split PNG", LayoutFixtures.Png()),
+    ];
+
     /// <summary>The media parts of one fixture, in drawing order.</summary>
     /// <param name="fixture">One of the constants on this type.</param>
     /// <returns>The media specs.</returns>
@@ -186,6 +244,7 @@ internal static class ImageFixtures
     internal static IReadOnlyList<MediaSpec> Media(string fixture) => fixture switch
     {
         AnchoredPicture => AnchoredMedia,
+        AnchoredPictures => AnchoredPicturesMedia,
         DanglingBlip => DanglingMedia,
         RasterTranscode => RasterMedia,
         VectorMetafile => VectorMedia,
@@ -199,6 +258,7 @@ internal static class ImageFixtures
     internal static byte[] Build(string fixture) => fixture switch
     {
         AnchoredPicture => BuildPackage(AnchoredSheet, AnchoredMedia),
+        AnchoredPictures => AnchoredPicturesPackage(),
         DanglingBlip => BuildPackage(DanglingSheet, DanglingMedia),
         RasterTranscode => BuildPackage(RasterSheet, RasterMedia),
         VectorMetafile => BuildPackage(VectorSheet, VectorMedia),
@@ -404,6 +464,244 @@ internal static class ImageFixtures
         xml.Append("</Relationships>");
         return xml.ToString();
     }
+
+    /// <summary>
+    /// A 2 × 2 8-bit RGBA PNG with one fully transparent pixel: top row opaque red then transparent,
+    /// bottom row opaque blue then opaque green.
+    /// </summary>
+    /// <returns>The image bytes.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>The transparent pixel is the subject.</b> <see cref="AnchoredPictures"/> anchors this
+    /// picture over four cells filled solid yellow, so the top-right quarter of its frame shows the
+    /// fill through the picture — which is FS-07 §6 row 4's alpha (an <c>SMask</c>) arriving on a page
+    /// from a workbook rather than from a hand-written IR. Its stored RGB is black, the value a
+    /// premultiplied encoder would write for it, so no renderer can be right by accident.
+    /// </para>
+    /// <para>
+    /// Two scanlines of a filter-type byte (0 = None) and two RGBA quadruples, laid out by hand; the
+    /// PNG framing is <see cref="LayoutFixtures.Png(uint, uint, byte, byte[])"/>'s, colour type 6.
+    /// Four different pixels, so a decoder that flipped either axis is visibly wrong.
+    /// </para>
+    /// </remarks>
+    internal static byte[] AlphaPng()
+    {
+        byte[] raw =
+        [
+            0x00, 0xFF, 0x00, 0x00, 0xFF, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0xFF, 0xFF, 0x00, 0xFF, 0x00, 0xFF,
+        ];
+
+        // Colour type 6 = truecolour with alpha, four channels.
+        return LayoutFixtures.Png(width: 2, height: 2, colourType: 6, raw);
+    }
+
+    /// <summary>
+    /// <see cref="GreyJpegBase64"/>'s bytes: the 8 × 8 mid-grey baseline JPEG, every sample 128.
+    /// </summary>
+    /// <returns>The image bytes.</returns>
+    internal static byte[] GreyJpeg() => Convert.FromBase64String(GreyJpegBase64);
+
+    /// <summary>
+    /// <see cref="AnchoredPictures"/>' package: two worksheets over one styles part, each with a
+    /// drawing, and the three media parts of <see cref="AnchoredPicturesMedia"/>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>A styles part, and still no theme.</b> The yellow cell fill the RGBA picture's transparent
+    /// pixel shows is a <c>patternFill</c>, which needs <c>xl/styles.xml</c>; the theme is left out
+    /// for the reason <see cref="BuildPackage"/> gives, and nothing here names a theme colour.
+    /// </para>
+    /// <para>
+    /// <b>Every picture's <c>a:xfrm</c> agrees with its anchor</b>, in sheet EMU, as Excel's writer
+    /// leaves it — FS-03 §14 reads the anchor and never this box, so agreeing costs nothing and keeps
+    /// the package the shape a real one is. The turned picture's <c>@rot</c> and the cropped one's
+    /// <c>a:srcRect</c> are the only attributes that differ from an ordinary picture's.
+    /// </para>
+    /// </remarks>
+    private static byte[] AnchoredPicturesPackage()
+    {
+        IReadOnlyList<MediaSpec> media = AnchoredPicturesMedia;
+
+        var entries = new List<ZipEntrySpec>
+        {
+            ZipEntrySpec.Text("[Content_Types].xml", AnchoredPicturesContentTypes()),
+            ZipEntrySpec.Text("_rels/.rels", PackageRels()),
+            ZipEntrySpec.Text("xl/workbook.xml", AnchoredPicturesWorkbook()),
+            ZipEntrySpec.Text("xl/_rels/workbook.xml.rels", AnchoredPicturesWorkbookRels()),
+            ZipEntrySpec.Text("xl/styles.xml", FilledStyles()),
+            ZipEntrySpec.Text(WorksheetPart, PicturesWorksheet()),
+            ZipEntrySpec.Text("xl/worksheets/_rels/sheet1.xml.rels", SheetDrawingRels(1)),
+            ZipEntrySpec.Text("xl/worksheets/sheet2.xml", BreakWorksheet()),
+            ZipEntrySpec.Text("xl/worksheets/_rels/sheet2.xml.rels", SheetDrawingRels(2)),
+            ZipEntrySpec.Text(DrawingPart, PicturesDrawing()),
+            ZipEntrySpec.Text("xl/drawings/_rels/drawing1.xml.rels", MediaRels(media[0], media[1])),
+            ZipEntrySpec.Text("xl/drawings/drawing2.xml", BreakDrawing()),
+            ZipEntrySpec.Text("xl/drawings/_rels/drawing2.xml.rels", MediaRels(media[2])),
+        };
+
+        foreach (MediaSpec spec in media)
+        {
+            entries.Add(new ZipEntrySpec(spec.PartName, spec.Bytes));
+        }
+
+        return ZipBuilder.BuildStored(entries);
+    }
+
+    private static string AnchoredPicturesContentTypes() => string.Create(
+        CultureInfo.InvariantCulture,
+        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="{OoxmlNamespaces.ContentTypes}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/><Override PartName="/xl/workbook.xml" ContentType="{MainPartContentTypes.Workbook}"/><Override PartName="/{WorksheetPart}" ContentType="{SheetPartContentTypes.Worksheet}"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="{SheetPartContentTypes.Worksheet}"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/{DrawingPart}" ContentType="{DrawingContentType}"/><Override PartName="/xl/drawings/drawing2.xml" ContentType="{DrawingContentType}"/></Types>""");
+
+    private static string AnchoredPicturesWorkbook() => string.Create(
+        CultureInfo.InvariantCulture,
+        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="{OoxmlNamespaces.SpreadsheetMl}" xmlns:r="{OoxmlNamespaces.OfficeDocumentRelationships}"><sheets><sheet name="{PicturesSheet}" sheetId="1" r:id="rId1"/><sheet name="{BreakSheet}" sheetId="2" r:id="rId2"/></sheets></workbook>""");
+
+    private static string AnchoredPicturesWorkbookRels() => string.Create(
+        CultureInfo.InvariantCulture,
+        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="{OoxmlNamespaces.PackageRelationships}"><Relationship Id="rId1" Type="{OoxmlNamespaces.OfficeDocumentRelationships}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="{OoxmlNamespaces.OfficeDocumentRelationships}/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Type="{OoxmlNamespaces.OfficeDocumentRelationships}/styles" Target="styles.xml"/></Relationships>""");
+
+    /// <summary>
+    /// The smallest <c>styles.xml</c> this tree knows desktop Excel opens, plus one solid yellow fill
+    /// and the <c>xf</c> that applies it — cell format 1.
+    /// </summary>
+    private static string FilledStyles() => string.Create(
+        CultureInfo.InvariantCulture,
+        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="{OoxmlNamespaces.SpreadsheetMl}"><fonts count="1"><font><sz val="11"/><name val="Calibri"/><family val="2"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFFF00"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="0" fillId="2" borderId="0" xfId="0" applyFill="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>""");
+
+    /// <summary>
+    /// The grid both sheets state — <c>LAY/drawing-extent</c>'s: 56.25 pt columns and 20 pt rows
+    /// that §3.2 may not grow.
+    /// </summary>
+    private const string StatedGrid =
+        """<sheetFormatPr defaultRowHeight="20" customHeight="1"/><cols><col min="1" max="40" width="10.7109375" customWidth="1"/></cols>""";
+
+    /// <summary>
+    /// Sheet 1: a title in <c>A1</c>, and <c>B2:C3</c> filled yellow with no value — the cells the
+    /// RGBA picture is anchored over.
+    /// </summary>
+    private static string PicturesWorksheet() => string.Create(
+        CultureInfo.InvariantCulture,
+        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="{OoxmlNamespaces.SpreadsheetMl}" xmlns:r="{OoxmlNamespaces.OfficeDocumentRelationships}"><dimension ref="A1:C3"/><sheetViews><sheetView workbookViewId="0"/></sheetViews>{StatedGrid}<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Pictures</t></is></c></row><row r="2"><c r="B2" s="1"/><c r="C2" s="1"/></row><row r="3"><c r="B3" s="1"/><c r="C3" s="1"/></row></sheetData><drawing r:id="{DrawingRelationshipId}"/></worksheet>""");
+
+    /// <summary>
+    /// Sheet 2: a title in <c>A1</c> and one manual row break after row 10 — <c>brk/@id</c> 10,
+    /// FS-03 §6.2's "last row of page 1".
+    /// </summary>
+    private static string BreakWorksheet() => string.Create(
+        CultureInfo.InvariantCulture,
+        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="{OoxmlNamespaces.SpreadsheetMl}" xmlns:r="{OoxmlNamespaces.OfficeDocumentRelationships}"><dimension ref="A1"/><sheetViews><sheetView workbookViewId="0"/></sheetViews>{StatedGrid}<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Break</t></is></c></row></sheetData><rowBreaks count="1" manualBreakCount="1"><brk id="10" max="16383" man="1"/></rowBreaks><drawing r:id="{DrawingRelationshipId}"/></worksheet>""");
+
+    private static string SheetDrawingRels(int sheet) => string.Create(
+        CultureInfo.InvariantCulture,
+        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="{OoxmlNamespaces.PackageRelationships}"><Relationship Id="{DrawingRelationshipId}" Type="{OoxmlNamespaces.OfficeDocumentRelationships}/drawing" Target="../drawings/drawing{sheet}.xml"/></Relationships>""");
+
+    /// <summary>One drawing part's relationships: one <c>image</c> relationship per part, <c>rId1</c> first.</summary>
+    private static string MediaRels(params MediaSpec[] parts)
+    {
+        var xml = new StringBuilder();
+        xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
+        xml.Append(CultureInfo.InvariantCulture, $"""<Relationships xmlns="{OoxmlNamespaces.PackageRelationships}">""");
+        for (int index = 0; index < parts.Length; index++)
+        {
+            xml.Append(
+                CultureInfo.InvariantCulture,
+                $"""<Relationship Id="{EmbedId(index)}" Type="{OoxmlNamespaces.OfficeDocumentRelationships}/image" Target="../media/{FileNameOf(parts[index])}"/>""");
+        }
+
+        xml.Append("</Relationships>");
+        return xml.ToString();
+    }
+
+    /// <summary>
+    /// Sheet 1's drawing: seven pictures, in this document order — the RGBA PNG over <c>B2:C3</c>
+    /// (<c>oneCellAnchor</c>), the JPEG across <c>E2:F3</c> (<c>twoCellAnchor</c>), the RGBA PNG again
+    /// at <c>A6:B7</c> (<c>absoluteAnchor</c>), a hidden picture over <c>C6:D7</c>, an unprinted one
+    /// over <c>E6:F7</c>, a 30° <c>@rot</c> JPEG over <c>A10:B11</c> and an <c>a:srcRect</c> PNG over
+    /// <c>D10:E11</c>.
+    /// </summary>
+    private static string PicturesDrawing()
+    {
+        // Sheet EMU: a column is 714 375 (56.25 pt), a row 254 000 (20 pt). Every picture is two
+        // columns by two rows — 1 428 750 × 508 000 — so its a:ext is one constant.
+        var xml = new StringBuilder();
+        xml.Append(DrawingRoot);
+
+        xml.Append(
+            """<xdr:oneCellAnchor><xdr:from><xdr:col>1</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:ext cx="1428750" cy="508000"/>""");
+        xml.Append(Picture(2, "Alpha PNG", 0, offX: 714_375, offY: 254_000));
+        xml.Append("<xdr:clientData/></xdr:oneCellAnchor>");
+
+        xml.Append(TwoCell(fromCol: 4, fromRow: 1, toCol: 6, toRow: 3));
+        xml.Append(Picture(3, "Grey JPEG", 1, offX: 2_857_500, offY: 254_000));
+        xml.Append("<xdr:clientData/></xdr:twoCellAnchor>");
+
+        xml.Append("""<xdr:absoluteAnchor><xdr:pos x="0" y="1270000"/><xdr:ext cx="1428750" cy="508000"/>""");
+        xml.Append(Picture(4, "Alpha PNG again", 0, offX: 0, offY: 1_270_000));
+        xml.Append("<xdr:clientData/></xdr:absoluteAnchor>");
+
+        xml.Append(TwoCell(fromCol: 2, fromRow: 5, toCol: 4, toRow: 7));
+        xml.Append(Picture(5, "Hidden picture", 0, offX: 1_428_750, offY: 1_270_000, hidden: true));
+        xml.Append("<xdr:clientData/></xdr:twoCellAnchor>");
+
+        xml.Append(TwoCell(fromCol: 4, fromRow: 5, toCol: 6, toRow: 7));
+        xml.Append(Picture(6, "Unprinted picture", 0, offX: 2_857_500, offY: 1_270_000));
+        xml.Append("""<xdr:clientData fPrintsWithSheet="0"/></xdr:twoCellAnchor>""");
+
+        xml.Append(TwoCell(fromCol: 0, fromRow: 9, toCol: 2, toRow: 11));
+        xml.Append(Picture(7, "Turned JPEG", 1, offX: 0, offY: 2_286_000, rotation: " rot=\"1800000\""));
+        xml.Append("<xdr:clientData/></xdr:twoCellAnchor>");
+
+        xml.Append(TwoCell(fromCol: 3, fromRow: 9, toCol: 5, toRow: 11));
+        xml.Append(Picture(8, "Cropped PNG", 0, offX: 2_143_125, offY: 2_286_000, crop: """<a:srcRect l="25000"/>"""));
+        xml.Append("<xdr:clientData/></xdr:twoCellAnchor>");
+
+        xml.Append("</xdr:wsDr>");
+        return xml.ToString();
+    }
+
+    /// <summary>
+    /// Sheet 2's drawing: one RGB PNG over <c>B9:C12</c> — rows 9 and 10 above the manual break
+    /// after row 10, rows 11 and 12 below it — so each half of the picture is on its own page.
+    /// </summary>
+    private static string BreakDrawing()
+    {
+        var xml = new StringBuilder();
+        xml.Append(DrawingRoot);
+        xml.Append(TwoCell(fromCol: 1, fromRow: 8, toCol: 3, toRow: 12));
+        xml.Append(Picture(2, "Split PNG", 0, offX: 714_375, offY: 2_032_000, extY: 1_016_000));
+        xml.Append("<xdr:clientData/></xdr:twoCellAnchor>");
+        xml.Append("</xdr:wsDr>");
+        return xml.ToString();
+    }
+
+    private static string DrawingRoot => string.Create(
+        CultureInfo.InvariantCulture,
+        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><xdr:wsDr xmlns:xdr="{SpreadsheetDrawingNamespace}" xmlns:a="{OoxmlNamespaces.DrawingMl}" xmlns:r="{OoxmlNamespaces.OfficeDocumentRelationships}">""");
+
+    /// <summary>
+    /// A <c>twoCellAnchor</c>'s opening and both corners, every offset zero — so the frame stops
+    /// where the <c>xdr:to</c> column and row begin (FS-03 OPEN-49's half-open reading).
+    /// </summary>
+    private static string TwoCell(int fromCol, int fromRow, int toCol, int toRow) => string.Create(
+        CultureInfo.InvariantCulture,
+        $"""<xdr:twoCellAnchor editAs="oneCell"><xdr:from><xdr:col>{fromCol}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>{fromRow}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>{toCol}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>{toRow}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>""");
+
+    /// <summary>
+    /// One <c>xdr:pic</c> in the element order <c>CT_Picture</c> fixes, embedding the media part at
+    /// <paramref name="embed"/> in its drawing's relationships.
+    /// </summary>
+    private static string Picture(
+        int id,
+        string name,
+        int embed,
+        long offX,
+        long offY,
+        long extY = 508_000,
+        bool hidden = false,
+        string rotation = "",
+        string crop = "") => string.Create(
+        CultureInfo.InvariantCulture,
+        $"""<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="{id}" name="{name}"{(hidden ? " hidden=\"1\"" : string.Empty)}/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="{EmbedId(embed)}"/>{crop}<a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm{rotation}><a:off x="{offX}" y="{offY}"/><a:ext cx="1428750" cy="{extY}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic>""");
 
     /// <summary>
     /// A 2 × 2 24-bit uncompressed BMP: 14-byte <c>BITMAPFILEHEADER</c>, 40-byte

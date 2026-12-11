@@ -80,7 +80,8 @@ name a mirror and cannot name a turn.
 
 **So layer 7 can only report them.** FS-03 §14.1's documented fallback is in force: the
 untransformed picture in its anchor rectangle, plus one `F-IMG-picture` occurrence at
-`approximated` naming the attribute (FS-01 §2.1, FS-09). That is honest, and it is a deviation on
+`approximated` and a **W3023** naming the attribute (FS-01 §2.1, FS-09; drawn and reported since
+RE-1248). That is honest, and it is a deviation on
 22 of 150 pictures in 6 of 35 real workbooks, of which the flips and the rotation — the part this
 RFC is about — are 11 pictures in 3 workbooks.
 
@@ -260,7 +261,7 @@ image with rect.h = -60 (the obvious flipV encoding): valid=False
 ### 2.6 Refuse-and-report with a warning code — **already shipping, and it is the M1S contract**
 
 FS-03 §14.1's fallback is not hypothetical: the untransformed picture in its anchor rectangle plus
-one `F-IMG-picture` occurrence at `approximated` naming the attribute. Recorded here so the ladder
+one `F-IMG-picture` occurrence at `approximated` and a **W3023** naming the attribute. Recorded here so the ladder
 is complete — if every route below were unaffordable, the documented answer is to keep reporting the
 deviation, and no IR change in that direction either. What it costs is stated rather than implied:
 eleven pictures across three of the census's 35 workbooks render mirrored the wrong way round, or
@@ -724,7 +725,11 @@ canonical-JSON rows it holds for a mechanical reason rather than by luck: a docu
 `image` op cannot be touched by a field on `image`, and **all four** documents that do —
 `IR/zorder-standard`'s one op, `PNG/image-resample`'s five, `PDF/image-jpeg-passthrough`'s three and
 `PDF/image-png-alpha`'s two — carry no transform, so every one of those eleven matrices is the
-identity, and §4.1's write-only-when-non-default rule means none is written.
+identity, and §4.1's write-only-when-non-default rule means none is written. A fifth has joined them
+since: RE-1248's `IMG/anchored-pictures`, seven ops, every one untransformed for the same reason —
+its 30° `Turned JPEG` is drawn by FS-03 §14.1's documented fallback — so the field leaves it
+byte-identical too, and that one op moves only when an emitter starts writing the turn, which is the
+change its README already names.
 
 **For the byte-exact PDF pair the 0 is a *condition on the accept branch*, not a mechanical fact,
 and that distinction is new with RE-1231.** Those two fixtures pin an emitted content stream as a

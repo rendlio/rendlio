@@ -4,14 +4,16 @@
 resolves to no image part, reported as **W4106** (warn) beside the `F-IMG-picture` `unsupported`
 occurrence the frame earns anyway.
 
-**Registered under:** `F-IMG-picture` (FS-01 — "anchored picture (`xdr:pic`) in a worksheet
-drawing"), beside [`anchored-picture-png-jpeg`](../anchored-picture-png-jpeg/README.md). That
+**Registered under:** `F-IMG-picture` (FS-01 — "anchored JPEG/PNG picture (`xdr:pic`) drawn at its
+FS-03 §14 frame"), beside [`anchored-picture-png-jpeg`](../anchored-picture-png-jpeg/README.md). That
 fixture pins what the report says about a picture whose bytes are *there*; this one pins what it
 says when they are not.
 
-**Expected outcome:** one **W4106**, located `(Broken, A2, "Missing Logo")`; `F-IMG-picture`
-`unsupported` with **count 2** — both frames — and exit 2. No `W4101`, no `W4102`, no `W4103`: the
-codec rows are about a part's bytes, and the package holds no part for the second frame at all.
+**Expected outcome:** one **W4106**, located `(Broken, C1, "Missing Logo")`; `F-IMG-picture`
+`unsupported` with **count 1** — the dangling frame — and exit 2. `Logo`, whose part is there, is
+drawn by FS-03 §14.1's layer-7 picture arm and graded `rendered`, which a diagnose keeps and a
+conversion's report drops (FS-09 §3). No `W4101`, no `W4102`, no `W4103`: the codec rows are about a
+part's bytes, and the package holds no part for the second frame at all.
 
 ## Intent
 
@@ -25,7 +27,9 @@ tells a reader nothing.
 The distinction matters because the two sentences expire differently. "Not drawn at this milestone"
 is a milestone gap that the layer-7 painter closes. "The package does not hold the bytes" is
 permanent — no release can draw a payload the file does not carry — and a reader who has waited for
-the painter deserves to know which of the two they are looking at *before* it lands.
+the painter deserves to know which of the two they are looking at *before* it lands. It has landed
+(RE-1248), and this package shows the two expiring apart: `Logo` is drawn and graded `rendered`,
+and `Missing Logo` keeps the permanent sentence and its W4106.
 
 So the frame keeps its occurrence and gains a code. What changed in the model to make that possible
 is `Rendlio.Model.DrawingFrame.Source`: `ImagePartName` used to be `null` for three different files
@@ -41,7 +45,7 @@ desktop Excel refuses (`spec/fixtures/README.md` §3).
 | part | declared as | in the container? | anchored by |
 |---|---|---|---|
 | `xl/media/image1.png` | `Default Extension="png"` → `image/png` | **yes** | `Logo`, a `oneCellAnchor` at `A1` |
-| `xl/media/image2.png` | the same `Default` | **no** | `Missing Logo`, a `oneCellAnchor` at `A2` |
+| `xl/media/image2.png` | the same `Default` | **no** | `Missing Logo`, a `oneCellAnchor` at `C1` |
 
 Both `image` relationships are declared by `xl/drawings/_rels/drawing1.xml.rels`, `rId1` and `rId2`,
 and both blips quote one. The whole difference between the two pictures is that the ZIP carries one
@@ -96,9 +100,9 @@ created, and there is no repair prompt — the missing part is simply a picture 
 
 **What Excel *prints* there is not measured, and FS-01 OPEN-43 records the gap.** A placeholder
 box, a red cross, or nothing at all are all plausible and this project does not guess between them
-(CONTRIBUTING.md's first rule). The documented fallback is the one a milestone with no painter can keep
-honestly: **nothing is drawn**, because there are no bytes to draw, and the loss is reported. The
-discovery task is in that row.
+(CONTRIBUTING.md's first rule). The documented fallback, which the picture arm keeps: **nothing is
+drawn**, because there are no bytes to draw, and the loss is reported. The discovery task is in
+that row.
 
 ## Assertions
 
@@ -106,5 +110,6 @@ discovery task is in that row.
 |---|---|
 | the committed bytes are what the generator writes | `Rendlio.Ooxml.Tests.ImageFixtureTests` |
 | W4106 fires once, at the right frame, and the sibling is admitted | `Rendlio.Images.Tests.MediaNormalisationTests.A_dangling_embed_is_W4106_at_the_frame_and_its_sibling_is_admitted` |
-| the frame's own occurrence carries the dangling wording | `Rendlio.Ooxml.Tests.DrawingSourceDetailTests` |
+| the frame's own occurrence carries the dangling wording | `Rendlio.Layout.Tests.PictureFramePainterTests` |
+| `Logo` is drawn and graded `rendered`, `Missing Logo` `unsupported`, by both verbs alike | `Rendlio.Engine.Tests.WorkbookInspectionTests`, `Rendlio.Layout.Tests.DrawingLayerClassifyTests` |
 | the package opens in Excel as the ledger says | `spec/excel-verdicts.json`, `tools/fixture-verdicts -- check` |

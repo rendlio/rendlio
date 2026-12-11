@@ -109,6 +109,13 @@ public static class LayoutWarnings
     public const string NumericDrawnInsideHintingBudget = "W3022";
 
     /// <summary>
+    /// §14.1: a picture construct layer 7 does not reproduce yet — a turn, a mirror, a crop, a tile,
+    /// a blip effect, an outline, a fill, a geometry or an effect — drawn by the documented fallback
+    /// instead. Once per affected picture, naming every construct it carries.
+    /// </summary>
+    public const string PictureConstructNotApplied = "W3023";
+
+    /// <summary>
     /// FS-03's Warning-codes table, in FS order. Compose <see cref="Messages"/> with the other
     /// modules' tables through <see cref="WarningMessageTable.Combine"/> before handing the result to
     /// <see cref="ReportBuilder"/>.
@@ -171,6 +178,11 @@ public static class LayoutWarnings
             WarningSeverity.Warn,
             "Numeric cell {0} measures {1} pt in a {2} pt inner box; drawn clipped inside the hinting "
                 + "budget rather than hashed (OPEN-57)"),
+        new(
+            PictureConstructNotApplied,
+            WarningSeverity.Info,
+            "Picture '{0}': {1} not applied; the whole picture is drawn stretched to its anchor "
+                + "rectangle (FS-03 §14.1)"),
     ];
 
     /// <summary>The FS-03 warning-code table (W3xxx), built from the rows FS-03 publishes.</summary>

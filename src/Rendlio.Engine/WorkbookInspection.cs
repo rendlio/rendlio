@@ -392,8 +392,12 @@ public static class WorkbookInspection
                 // diagnose said nothing about any of the three while a conversion of the same bytes
                 // reached exit 2 on them (RE-1434). Every sheet again, for the same reason. The grade
                 // is the one layer 7 records, decided without a page; §10.1's page-assembly codes are
-                // a conversion's alone.
-                DrawingLayer.Classify(sheet, report);
+                // a conversion's alone. FS-03 §14.1's picture grade rides the same call since
+                // RE-1248 took xdr:pic out of that emitter, and it is why the media table goes in:
+                // whether a picture's bytes were admitted is the one fact its grade needs that the
+                // frame does not carry, and the load above ran FS-01 §2.1's images module for this
+                // verb exactly as for a conversion.
+                DrawingLayer.Classify(sheet, workbook.Media, report);
             }
         });
 

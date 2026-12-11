@@ -18,8 +18,13 @@ namespace Rendlio.Ooxml;
 /// <c>xdr:cxnSp</c> and an <c>xdr:grpSp</c> it additionally reads the DrawingML FS-19 §1 lists —
 /// <c>xdr:spPr</c>, <c>xdr:style</c>, <c>xdr:txBody</c>, <c>xdr:grpSpPr</c> and a connector's
 /// <c>a:stCxn</c>/<c>a:endCxn</c> — through <see cref="DrawingMlReader"/>, which owns the
-/// <c>a:</c> half of the walk. A picture's, a graphic frame's and a content part's subtrees are
-/// still consumed whole: FS-19's scope table gives each of those to another module.</para>
+/// <c>a:</c> half of the walk. A graphic frame's and a content part's subtrees are still consumed
+/// whole: FS-19's scope table gives each of those to another module. A picture's is consumed whole
+/// too except for what FS-03 §14.1 states over its own content element — the turn and mirrors of
+/// its <c>xdr:spPr/a:xfrm</c>, its <c>xdr:blipFill/a:srcRect</c>, whether that fill tiles, and the
+/// names of every other construct it carries (<see cref="PictureConstructs"/>) — which since
+/// RE-1248 reach <see cref="DrawingFrame"/> for layer 7's picture arm, and are read for an
+/// <em>anchored</em> picture only (see <see cref="ReadOpaqueContent"/>).</para>
 /// <para><b><c>@editAs</c> is read by nobody.</b> §14: "<c>@editAs</c> has no print semantics and
 /// is ignored." It is not parsed, so there is no member for a consumer to be tempted by, and FS-19
 /// §1 restates that this module does not widen it.</para>
@@ -84,6 +89,11 @@ public static class DrawingReader
     private const string ContentPartElement = "contentPart";
     private const string GraphicDataElement = "graphicData";
     private const string BlipElement = "blip";
+    private const string PictureFillElement = "blipFill";
+    private const string SourceRectangleElement = "srcRect";
+    private const string TileElement = "tile";
+    private const string ExtensionListElement = "extLst";
+    private const string ExtensionElement = "ext";
     private const string NameAttribute = "name";
     private const string HiddenAttribute = "hidden";
     private const string TextBoxAttribute = "txBox";
@@ -379,6 +389,10 @@ public static class DrawingReader
         PictureSource source = PictureSource.None;
         DrawingContent? content = null;
         bool printsWithSheet = true;
+        PictureTransform? transform = null;
+        PictureCrop? crop = null;
+        bool tiled = false;
+        PictureConstructs? constructs = null;
 
         if (!reader.IsEmptyElement)
         {
@@ -443,7 +457,7 @@ public static class DrawingReader
                             {
                                 frame = Content(reader.LocalName);
 
-                                GroupMember member = ReadFrameContent(
+                                FrameContent read = ReadFrameContent(
                                     reader,
                                     frame,
                                     report,
@@ -451,12 +465,14 @@ public static class DrawingReader
                                     resolve,
                                     drawingMl,
                                     theme,
-                                    shapes);
+                                    shapes,
+                                    anchored: true);
 
                                 // FS-03 §14's table splits `xdr:sp` on `cNvSpPr/@txBox` and on
                                 // nothing else, and FS-19 §1 restates it. The split is settled
                                 // inside the walk, where the attribute is read, and arrives here on
                                 // the member's own kind.
+                                GroupMember member = read.Member;
                                 frame = member.Kind;
                                 graphic = member.Graphic;
                                 name = member.Name;
@@ -465,6 +481,10 @@ public static class DrawingReader
                                 imagePart = member.ImagePartName;
                                 source = member.Source;
                                 content = member.Content;
+                                transform = read.Transform;
+                                crop = read.Crop;
+                                tiled = read.Tiled;
+                                constructs = read.Constructs;
                                 continue;
                             }
 
@@ -489,7 +509,11 @@ public static class DrawingReader
             imagePart,
             source,
             content,
-            printsWithSheet);
+            printsWithSheet,
+            transform,
+            crop,
+            tiled,
+            constructs);
     }
 
     /// <summary>
@@ -500,10 +524,12 @@ public static class DrawingReader
     /// The three kinds FS-19 models get a walk of their own; a picture, a graphic frame and a
     /// content part take <see cref="ReadOpaqueContent"/>, which reads the identity and the two
     /// relationships and consumes the rest. A top-level frame lifts the result onto its own
-    /// members, which is why <see cref="GroupMember"/> is the return type at both depths: the
-    /// record holds exactly the facts that do not depend on having an anchor.
+    /// members, which is why <see cref="GroupMember"/> is what the walk produces at both depths: the
+    /// record holds exactly the facts that do not depend on having an anchor. The picture facts
+    /// FS-03 §14.1 states are the one thing beside it, and only an anchored picture reads them —
+    /// see <see cref="FrameContent"/>.
     /// </remarks>
-    private static GroupMember ReadFrameContent(
+    private static FrameContent ReadFrameContent(
         XmlReader reader,
         DrawingFrameKind frame,
         ReportBuilder report,
@@ -511,7 +537,8 @@ public static class DrawingReader
         Func<string, string?> resolve,
         DrawingMlReader drawingMl,
         ResolvedTheme? theme,
-        CheckpointCounter shapes)
+        CheckpointCounter shapes,
+        bool anchored)
     {
         // FS-19 §12: one checkpoint per SHAPE, taken as the shape is entered, so a part that is one
         // deeply nested group still observes cancellation on the way down.
@@ -519,11 +546,11 @@ public static class DrawingReader
 
         return frame switch
         {
-            DrawingFrameKind.Shape => ReadShape(reader, report, where, drawingMl, theme),
-            DrawingFrameKind.Connector => ReadConnector(reader, report, where, drawingMl, theme),
+            DrawingFrameKind.Shape => new FrameContent(ReadShape(reader, report, where, drawingMl, theme)),
+            DrawingFrameKind.Connector => new FrameContent(ReadConnector(reader, report, where, drawingMl, theme)),
             DrawingFrameKind.GroupShape =>
-                ReadGroup(reader, report, where, resolve, drawingMl, theme, shapes),
-            _ => ReadOpaqueContent(reader, frame, report, where, resolve),
+                new FrameContent(ReadGroup(reader, report, where, resolve, drawingMl, theme, shapes)),
+            _ => ReadOpaqueContent(reader, frame, report, where, resolve, drawingMl, anchored),
         };
     }
 
@@ -703,7 +730,8 @@ public static class DrawingReader
                         resolve,
                         drawingMl,
                         theme,
-                        shapes));
+                        shapes,
+                        anchored: false).Member);
                     return true;
 
                 default:
@@ -930,17 +958,32 @@ public static class DrawingReader
     /// tag.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// A flat walk over the whole subtree, which is what it was before RE-1162 phase 2 and is still
     /// right for these three: none of them nests another content element, so there is no deeper
     /// <c>xdr:cNvPr</c> to be confused by, and what the walk is looking for — an
     /// <c>a:graphicData</c>, an <c>a:blip</c> — sits at a depth the schema does not fix.
+    /// </para>
+    /// <para>
+    /// <b>An anchored picture's FS-03 §14.1 facts are read at the depth the schema does fix</b>, by
+    /// <see cref="PictureFacts"/>: <c>CT_Picture</c> puts <c>xdr:blipFill</c> and <c>xdr:spPr</c>
+    /// directly under the <c>xdr:pic</c>, and their own children directly under those, so each is
+    /// taken only at its own position and an element of the same name anywhere deeper (an
+    /// <c>a:xfrm</c> inside an extension, say) is not mistaken for the picture's.
+    /// <b>A grouped picture reads none of them</b> (<paramref name="anchored"/> is
+    /// <see langword="false"/>): its <c>a:xfrm</c> is in the group's child space and composes with
+    /// the group's own (FS-19 §9.1), which FS-03 <b>OPEN-55</b> records as unmeasured, and nothing
+    /// draws a grouped picture to spend them on.
+    /// </para>
     /// </remarks>
-    private static GroupMember ReadOpaqueContent(
+    private static FrameContent ReadOpaqueContent(
         XmlReader reader,
         DrawingFrameKind frame,
         ReportBuilder report,
         ReportLocation where,
-        Func<string, string?> resolve)
+        Func<string, string?> resolve,
+        DrawingMlReader drawingMl,
+        bool anchored)
     {
         GraphicFrameContent graphic = frame == DrawingFrameKind.GraphicFrame
             ? GraphicFrameContent.Other
@@ -954,10 +997,14 @@ public static class DrawingReader
 
         if (reader.IsEmptyElement)
         {
-            return new GroupMember(frame, graphic, name, hidden, null, chart, image, source);
+            return new FrameContent(new GroupMember(frame, graphic, name, hidden, null, chart, image, source));
         }
 
         int depth = reader.Depth;
+        PictureFacts? facts = anchored && frame == DrawingFrameKind.Picture
+            ? new PictureFacts(depth, drawingMl)
+            : null;
+
         while (reader.Read())
         {
             if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth)
@@ -969,6 +1016,8 @@ public static class DrawingReader
             {
                 continue;
             }
+
+            facts?.Visit(reader);
 
             if (!named
                 && IsDrawing(reader)
@@ -1029,7 +1078,221 @@ public static class DrawingReader
             }
         }
 
-        return new GroupMember(frame, graphic, name, hidden, null, chart, image, source);
+        return new FrameContent(
+            new GroupMember(frame, graphic, name, hidden, null, chart, image, source),
+            facts?.Transform,
+            facts?.Crop,
+            facts?.Tiled ?? false,
+            facts?.Constructs);
+    }
+
+    /// <summary>
+    /// What one content element's walk produced: the member every frame kind carries, and the facts
+    /// FS-03 §14.1 states for an anchored picture's own content element.
+    /// </summary>
+    /// <param name="Member">The identity, the relationships and FS-19's content record.</param>
+    /// <param name="Transform">An anchored picture's <c>a:xfrm</c> turn and mirrors, or null.</param>
+    /// <param name="Crop">An anchored picture's <c>a:srcRect</c>, or null.</param>
+    /// <param name="Tiled">Whether an anchored picture's fill states <c>a:tile</c>.</param>
+    /// <param name="Constructs">Every other construct an anchored picture carries, or null.</param>
+    /// <remarks>
+    /// Private, and beside <see cref="GroupMember"/> rather than on it: the facts are lifted onto
+    /// <see cref="DrawingFrame"/> for a top-level picture and dropped for a grouped one (see
+    /// <see cref="ReadOpaqueContent"/>), so a public member for them on the group record would be a
+    /// fact no consumer may read.
+    /// </remarks>
+    private sealed record FrameContent(
+        GroupMember Member,
+        PictureTransform? Transform = null,
+        PictureCrop? Crop = null,
+        bool Tiled = false,
+        PictureConstructs? Constructs = null);
+
+    /// <summary>
+    /// FS-03 §14.1's facts about one anchored picture's own content element, collected as the flat
+    /// walk passes them.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>By position, because the schema fixes it.</b> <c>CT_Picture</c> puts <c>xdr:blipFill</c>
+    /// and <c>xdr:spPr</c> one level under the <c>xdr:pic</c>; <c>a:blip</c>, <c>a:srcRect</c>,
+    /// <c>a:stretch</c>, <c>a:tile</c> and <c>spPr</c>'s own children one level under those; and a
+    /// blip's effects, a stretch's <c>a:fillRect</c>, an outline's fill and an effect list's effects
+    /// one level further. Each is recognised only on its own path — the open ancestors this type
+    /// keeps, one per level — so the same name anywhere else in the subtree is not the picture's.
+    /// The first <c>a:xfrm</c> and the first <c>a:srcRect</c> win, as the first <c>xdr:cNvPr</c>
+    /// does.
+    /// </para>
+    /// <para>
+    /// <b>What a construct is, and what is not one</b>, is <see cref="PictureConstructs"/>' list:
+    /// everything §14.1's arm would have to paint beyond the blip in its rectangle. An empty
+    /// <c>a:fillRect</c>, an <c>a:ln</c> whose only fill is <c>a:noFill</c> (or that states none, and
+    /// so draws nothing on a picture, which carries no style matrix to supply one), an empty
+    /// <c>a:effectLst</c>, <c>spPr</c>'s <c>a:extLst</c> (Office's hidden fill and line) and the blip's
+    /// other extensions are not.
+    /// </para>
+    /// </remarks>
+    private sealed class PictureFacts(int depth, DrawingMlReader drawingMl)
+    {
+        /// <summary>Office 2010's drawing namespace: <c>a14:imgProps</c>, artistic effects.</summary>
+        private const string Office2010Drawing = "http://schemas.microsoft.com/office/drawing/2010/main";
+
+        /// <summary>The open ancestors, one per level below the <c>xdr:pic</c>: null where off-path.</summary>
+        private readonly string?[] _path = new string?[4];
+
+        private readonly List<string> _constructs = [];
+
+        internal PictureTransform? Transform { get; private set; }
+
+        internal PictureCrop? Crop { get; private set; }
+
+        internal bool Tiled { get; private set; }
+
+        internal PictureConstructs? Constructs =>
+            _constructs.Count == 0 ? null : new PictureConstructs([.. _constructs]);
+
+        /// <summary>One element of the picture's subtree, in document order.</summary>
+        internal void Visit(XmlReader reader)
+        {
+            int level = reader.Depth - depth;
+            if (level < 1 || level > _path.Length + 1)
+            {
+                return;
+            }
+
+            if (level <= _path.Length)
+            {
+                // A new element at this level closes every deeper one the walk had open.
+                Array.Clear(_path, level - 1, _path.Length - (level - 1));
+            }
+
+            switch (level)
+            {
+                case 1:
+                    _path[0] = IsDrawing(reader) ? reader.LocalName : null;
+                    break;
+
+                case 2 when _path[0] is { } branch && IsDrawingMl(reader):
+                    _path[1] = reader.LocalName;
+                    Child(reader, branch, reader.LocalName);
+                    break;
+
+                case 3 when _path[0] is { } root && _path[1] is { } twig && IsDrawingMl(reader):
+                    _path[2] = reader.LocalName;
+                    Grandchild(reader, root, twig, reader.LocalName);
+                    break;
+
+                case 4 when _path[2] is ExtensionListElement && IsDrawingMl(reader):
+                    _path[3] = reader.LocalName;
+                    break;
+
+                // xdr:blipFill / a:blip / a:extLst / a:ext / a14:imgProps — Office's artistic effects,
+                // which change the pixels a renderer would draw. The blip's other extensions do not.
+                case 5 when _path[0] is PictureFillElement
+                    && _path[1] is BlipElement
+                    && _path[3] is ExtensionElement
+                    && string.Equals(reader.NamespaceURI, Office2010Drawing, StringComparison.Ordinal)
+                    && string.Equals(reader.LocalName, "imgProps", StringComparison.Ordinal):
+                    Add("a14:imgProps");
+                    break;
+
+                default:
+                    break;
+            }
+        }
+
+        /// <summary>A child of <c>xdr:blipFill</c> or <c>xdr:spPr</c>.</summary>
+        private void Child(XmlReader reader, string branch, string name)
+        {
+            if (string.Equals(branch, PictureFillElement, StringComparison.Ordinal))
+            {
+                switch (name)
+                {
+                    case SourceRectangleElement:
+                        Crop ??= drawingMl.ReadSourceRectangle(reader);
+                        break;
+
+                    case TileElement:
+                        Tiled = true;
+                        break;
+
+                    default:
+                        break;
+                }
+
+                return;
+            }
+
+            if (!string.Equals(branch, ShapePropertiesElement, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            switch (name)
+            {
+                case TransformElement:
+                    Transform ??= drawingMl.ReadPictureTransform(reader);
+                    break;
+
+                case "prstGeom" when !string.Equals(reader.GetAttribute("prst"), "rect", StringComparison.Ordinal):
+                    Add(string.Concat("a:prstGeom (", reader.GetAttribute("prst") ?? string.Empty, ")"));
+                    break;
+
+                case "custGeom":
+                case "solidFill":
+                case "gradFill":
+                case "pattFill":
+                case PictureFillElement:
+                case "grpFill":
+                case "effectDag":
+                case "scene3d":
+                case "sp3d":
+                    Add("a:" + name);
+                    break;
+
+                default:
+                    // a:prstGeom rect, a:noFill, an a:ln or an a:effectLst still to be read for what
+                    // they hold, a:extLst (hidden fill and line), and anything this list does not
+                    // name: nothing yet.
+                    break;
+            }
+        }
+
+        /// <summary>A grandchild: a blip's effect, a stretch's fill rectangle, an outline's fill, an effect.</summary>
+        private void Grandchild(XmlReader reader, string branch, string twig, string name)
+        {
+            switch (branch, twig)
+            {
+                case (PictureFillElement, BlipElement) when !string.Equals(name, ExtensionListElement, StringComparison.Ordinal):
+                    Add("a:" + name);
+                    break;
+
+                case (PictureFillElement, "stretch")
+                    when string.Equals(name, "fillRect", StringComparison.Ordinal) && drawingMl.StatesInsets(reader, "fillRect"):
+                    Add("a:fillRect");
+                    break;
+
+                case (ShapePropertiesElement, LineElement) when name is "solidFill" or "gradFill" or "pattFill":
+                    Add("a:ln");
+                    break;
+
+                case (ShapePropertiesElement, "effectLst"):
+                    Add("a:effectLst");
+                    break;
+
+                default:
+                    break;
+            }
+        }
+
+        /// <summary>Records a construct once, in the order the walk first met it.</summary>
+        private void Add(string construct)
+        {
+            if (!_constructs.Contains(construct, StringComparer.Ordinal))
+            {
+                _constructs.Add(construct);
+            }
+        }
     }
 
     /// <summary>

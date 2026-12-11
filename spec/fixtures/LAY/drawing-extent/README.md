@@ -208,7 +208,12 @@ from that face — so a rectangle certified under one of them is not certified u
 `SheetPaginator` passes a real `DrawingAnchorBounds`.
 
 **Nothing in it is a drawing**, and since RE-1162 phase 4a that is a fact about these four frames
-rather than about the layer. Two are `xdr:pic`, which nothing paints yet (RE-1161). The other two
+rather than about the layer. Two are `xdr:pic`. One is hidden, which nothing paints (OPEN-50). The
+other is visible, and FS-03 §14.1's picture arm (RE-1248) draws it from `WorkbookModel.Media` — which
+this golden's run does not fill: a layout-suite run is laid out from a parse, and FS-01 §2.1's images
+module runs at MODEL, inside `Rendlio.Engine`. So here the arm grades that picture as one whose
+bytes were not admitted and emits no op; a product conversion of the same workbook draws it, and a
+diagnose grades it `rendered`. The other two
 are `xdr:sp` rectangles stating no `a:solidFill`, no `a:ln` and no `xdr:style` at all, so FS-19
 §4's last row gives them **no fill** and §5's fourth — the arm OPEN-9 measured for a frame with no
 `xdr:style` whatever — **no line**: the shape painter claims them, grades them
@@ -216,8 +221,8 @@ are `xdr:sp` rectangles stating no `a:solidFill`, no `a:ln` and no `xdr:style` a
 deviations). So the golden's two pages hold §12's layer 1 (the page fill), the body clip frame and
 layer 6's two stated cells. The frames are visible in the golden only as the *extent* the pages
 cover — which is the whole of what this fixture claims, and why its golden is worth having: the
-second page exists because of an anchor. It gains ops on the day RE-1161's picture painter lands,
-or on the day either rectangle is given a fill or a line, and every op it then gains is that
+second page exists because of an anchor. It gains ops on the day a layout-suite run fills the media
+table, or on the day either rectangle is given a fill or a line, and every op it then gains is that
 front's.
 
 No row is grown by §3.2 (no `F-LAY-row-auto` occurrence), so **OPEN-3** cannot re-baseline it.

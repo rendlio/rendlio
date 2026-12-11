@@ -167,11 +167,12 @@ public interface IChartFramePlan
 /// reaching for FS-05 — every LAY golden — is the case that sentence is still written for.
 /// </para>
 /// <para>
-/// <b>Charts only, deliberately.</b> Pictures (RE-1161) and shapes, connectors and groups (RE-1162)
-/// paint through <see cref="DrawingLayer"/>'s switch too, and each front lands its own arm and its
-/// own seam beside this one — see that type's remarks for the order. Naming this one for charts is
-/// what keeps an arm's contract legible: a picture painter is handed a decoded image and a chart
-/// painter is handed a chart part, and one interface over both would be an interface over neither.
+/// <b>Charts only, deliberately.</b> Pictures (RE-1248) and shapes, connectors and groups (RE-1162)
+/// paint through <see cref="DrawingLayer"/>'s switch too, each through an arm of its own — and
+/// neither needs a seam, because FS-03 §14.1 and FS-19 are this module's own and their painters
+/// live here. Naming this one for charts is what keeps an arm's contract legible: the picture arm
+/// is handed an admitted payload and a chart painter is handed a chart part, and one interface over
+/// both would be an interface over neither.
 /// </para>
 /// </remarks>
 public interface IChartFramePainter

@@ -10,16 +10,19 @@ namespace Rendlio.Layout.Tests;
 
 /// <summary>
 /// <see cref="DrawingLayer.Classify"/> — FS-09 §5's reading of FS-03 §12's layer 7: every frame the
-/// layer draws, graded by FS-19 §2–§6 without a page (RE-1434).
+/// layer draws, graded by FS-19 §2–§6 (RE-1434) and FS-03 §14.1 (RE-1248) without a page.
 /// </summary>
 /// <remarks>
 /// <para>
 /// <b>The claim is parity, so the first test asks the layer itself.</b> Every committed workbook
 /// carrying a frame layer 7 grades is laid out by the real engine and classified beside it, and the
-/// two reports' FS-19 rows are compared field by field — id, status, count, every location and the
-/// detail, and every W42xx row with its message — leaving out only the three page-assembly codes a
-/// pagination alone can raise. A classification that drifted from the painter in any rule would
-/// show up there as a row, not as a count.
+/// two reports' layer-7 rows are compared field by field — id, status, count, every location and the
+/// detail, and every W42xx and W3023 row with its message — leaving out only the three page-assembly
+/// codes a pagination alone can raise. A classification that drifted from a painter in any rule
+/// would show up there as a row, not as a count. Both sides read the same media table — the parse's,
+/// which in this assembly is empty, so a picture there is graded as one whose bytes were not
+/// admitted on both sides; <c>PictureFramePainterTests</c> holds the drawn grades to parity over a
+/// table that admits them.
 /// </para>
 /// <para>
 /// <b>The rest is what parity over those workbooks cannot see.</b> Every one of them anchors
@@ -35,13 +38,17 @@ public sealed class DrawingLayerClassifyTests
     /// <summary>The frame's <c>xdr:cNvPr/@name</c>, which is FS-19 §11's <c>objectId</c>.</summary>
     private const string FrameName = "Frame";
 
-    /// <summary>FS-19's four ids — the ones layer 7 records and the classification records with it.</summary>
-    private static readonly string[] Fs19Ids =
+    /// <summary>
+    /// The ids layer 7 records and the classification records with it: FS-19's four, and FS-01
+    /// §2.1's picture id, which FS-03 §14.1's arm writes.
+    /// </summary>
+    private static readonly string[] Layer7Ids =
     [
         Features.F_LAY_Shape,
         Features.F_LAY_Connector,
         Features.F_LAY_GroupShape,
         Features.F_LAY_ShapeGeometryOther,
+        Features.F_IMG_Picture,
     ];
 
     /// <summary>FS-19 §10.1's three page-assembly codes, which only a pagination can raise.</summary>
@@ -78,9 +85,10 @@ public sealed class DrawingLayerClassifyTests
         CompatibilityReport drawn = LayoutEngineRun.Layout(fixture).Report;
 
         var builder = new ReportBuilder(LayoutStageMessages.Messages);
-        foreach (Sheet sheet in LayoutFixtureRun.Read(fixture).Workbook.Sheets)
+        WorkbookModel workbook = LayoutFixtureRun.Read(fixture).Workbook;
+        foreach (Sheet sheet in workbook.Sheets)
         {
-            DrawingLayer.Classify(sheet, builder);
+            DrawingLayer.Classify(sheet, workbook.Media, builder);
         }
 
         CompatibilityReport classified = LayoutReport.Seal(builder);
@@ -90,12 +98,10 @@ public sealed class DrawingLayerClassifyTests
 
         Rows(classified).ShouldBe(expected, fixture);
 
-        // And nothing beside them: no fourth id, and none of the three codes only a page can earn.
-        classified.Features.ShouldAllBe(entry => Fs19Ids.Contains(entry.Id, StringComparer.Ordinal), fixture);
-        classified.Warnings.ShouldAllBe(
-            warning => warning.Code.StartsWith("W42", StringComparison.Ordinal)
-                && !PageAssembly.Contains(warning.Code, StringComparer.Ordinal),
-            fixture);
+        // And nothing beside them: no id layer 7 does not write, and none of the three codes only a
+        // page can earn.
+        classified.Features.ShouldAllBe(entry => Layer7Ids.Contains(entry.Id, StringComparer.Ordinal), fixture);
+        classified.Warnings.ShouldAllBe(warning => IsLayer7Code(warning.Code), fixture);
     }
 
     /// <summary>The rows for <see cref="Every_frame_is_graded_as_layer_7_grades_it"/>.</summary>
@@ -103,8 +109,10 @@ public sealed class DrawingLayerClassifyTests
     /// Every committed workbook whose drawing part states an <c>xdr:sp</c>, an <c>xdr:cxnSp</c> or an
     /// <c>xdr:grpSp</c>, counted over <c>spec/fixtures</c> when this theory was written: the five
     /// FS-19 names; the flagging pair whose shapes were the pre-render emitter's until RE-1162 phase
-    /// 4a; <c>LAY/drawing-extent</c>'s two autoshapes; and <c>CHT/chartex</c>, whose two ChartEx
-    /// frames reach the model as their <c>mc:Fallback</c> — a rectangle each. A frame that is
+    /// 4a; <c>LAY/drawing-extent</c>'s two autoshapes (and its two pictures); and
+    /// <c>CHT/chartex</c>, whose two ChartEx frames reach the model as their <c>mc:Fallback</c> — a
+    /// rectangle each. Then every committed workbook anchoring an <c>xdr:pic</c>, which RE-1248 made
+    /// a kind layer 7 grades: the five IMG fixtures and <c>SEC/image-100mp</c>. A frame that is
     /// anything else is no row: <c>LAY/smartart-flagged</c>'s graphic frame, for one, is graded by no
     /// arm of the classification.
     /// </remarks>
@@ -119,6 +127,12 @@ public sealed class DrawingLayerClassifyTests
         "LAY/shapes-flagged",
         "LAY/form-control-flagged",
         "CHT/chartex",
+        "IMG/anchored-picture-png-jpeg",
+        "IMG/anchored-pictures",
+        "IMG/dangling-blip",
+        "IMG/raster-transcode",
+        "IMG/vector-metafile",
+        "SEC/image-100mp",
     ];
 
     /// <summary>
@@ -294,14 +308,13 @@ public sealed class DrawingLayerClassifyTests
     }
 
     /// <summary>
-    /// Only the kinds the painter draws are graded: a picture, a chart and a SmartArt frame are
-    /// another front's, and a text box's outline is this one's.
+    /// Only the kinds a painter of this module draws are graded: a chart and a SmartArt frame are
+    /// another front's, a text box's outline is FS-19's, and a picture is FS-03 §14.1's.
     /// </summary>
     [Fact]
-    public void Only_the_kinds_the_painter_draws_are_graded()
+    public void Only_the_kinds_the_painters_draw_are_graded()
     {
         CompatibilityReport others = Classified(
-            Foreign(DrawingFrameKind.Picture, GraphicFrameContent.None),
             Foreign(DrawingFrameKind.GraphicFrame, GraphicFrameContent.Chart),
             Foreign(DrawingFrameKind.GraphicFrame, GraphicFrameContent.SmartArt),
             Foreign(DrawingFrameKind.Unknown, GraphicFrameContent.None));
@@ -309,10 +322,16 @@ public sealed class DrawingLayerClassifyTests
         others.Features.ShouldBeEmpty();
         others.Warnings.ShouldBeEmpty();
 
-        // The control, so the emptiness above is about the kinds: a text box is an xdr:sp, and FS-19
-        // §11 makes its outline one F-LAY-shape occurrence.
+        // The controls, so the emptiness above is about the kinds: a text box is an xdr:sp, and
+        // FS-19 §11 makes its outline one F-LAY-shape occurrence; and a picture is graded by the
+        // picture arm even when it states no bytes at all (RE-1248 took it out of the pre-render
+        // emitter, so it is this classification's or nobody's).
         Classified(Shape(TwoCellAnchor, RectGeometry, Xfrm(Wide)) with { Kind = DrawingFrameKind.TextBox })
             .Feature(Features.F_LAY_Shape, FeatureStatus.Rendered)
+            .ShouldNotBeNull();
+
+        Classified(Foreign(DrawingFrameKind.Picture, GraphicFrameContent.None))
+            .Feature(Features.F_IMG_Picture, FeatureStatus.Unsupported)
             .ShouldNotBeNull();
     }
 
@@ -341,38 +360,50 @@ public sealed class DrawingLayerClassifyTests
         DrawingFrame frame = Shape(TwoCellAnchor, RectGeometry, xfrm: null);
         var where = new ReportLocation("Sheet1", "B2", FrameName);
 
-        Should.Throw<ArgumentNullException>(() => DrawingLayer.Classify(null!, LayoutReport.Builder()));
-        Should.Throw<ArgumentNullException>(() => DrawingLayer.Classify(TestSheets.Of(), null!));
+        Should.Throw<ArgumentNullException>(() => DrawingLayer.Classify(null!, NoMedia, LayoutReport.Builder()));
+        Should.Throw<ArgumentNullException>(() => DrawingLayer.Classify(TestSheets.Of(), null!, LayoutReport.Builder()));
+        Should.Throw<ArgumentNullException>(() => DrawingLayer.Classify(TestSheets.Of(), NoMedia, null!));
         Should.Throw<ArgumentNullException>(() => ShapeFramePainter.Grade(null!, where, LayoutReport.Builder()));
         Should.Throw<ArgumentNullException>(() => ShapeFramePainter.Grade(frame, null!, LayoutReport.Builder()));
         Should.Throw<ArgumentNullException>(() => ShapeFramePainter.Grade(frame, where, null!));
     }
 
     /// <summary>
-    /// A report's FS-19 rows as text — every field a reader sees, so two reports compare on all of
+    /// A report's layer-7 rows as text — every field a reader sees, so two reports compare on all of
     /// them and a failure prints the row that differs.
     /// </summary>
     private static IReadOnlyList<string> Rows(CompatibilityReport report) =>
     [
         .. report.Features
-            .Where(static entry => Fs19Ids.Contains(entry.Id, StringComparer.Ordinal))
+            .Where(static entry => Layer7Ids.Contains(entry.Id, StringComparer.Ordinal))
             .Select(static entry =>
                 $"{entry.Id} {entry.Status} x{entry.Count} [{string.Join("; ", entry.Locations.Select(Spell))}]"
                 + $"{(entry.LocationsTruncated ? " truncated" : string.Empty)} :: {entry.Detail}"),
         .. report.Warnings
-            .Where(static warning => warning.Code.StartsWith("W42", StringComparison.Ordinal)
-                && !PageAssembly.Contains(warning.Code, StringComparer.Ordinal))
+            .Where(static warning => IsLayer7Code(warning.Code))
             .Select(static warning => $"{warning.Code} {warning.Severity} [{Spell(warning.Location)}] :: {warning.Message}"),
     ];
 
+    /// <summary>
+    /// Whether a code is one a layer-7 decision raises without a page: FS-19's W42xx less §10.1's
+    /// three page-assembly codes, and FS-03 §14.1's W3023.
+    /// </summary>
+    private static bool IsLayer7Code(string code) =>
+        (code.StartsWith("W42", StringComparison.Ordinal) && !PageAssembly.Contains(code, StringComparer.Ordinal))
+        || string.Equals(code, LayoutWarnings.PictureConstructNotApplied, StringComparison.Ordinal);
+
     private static string Spell(ReportLocation? location) =>
         location is null ? string.Empty : $"{location.Sheet}!{location.Ref}!{location.ObjectId}";
+
+    /// <summary>A media table that admits nothing, with the comparer a real one carries.</summary>
+    private static IReadOnlyDictionary<string, MediaImage> NoMedia { get; } =
+        new Dictionary<string, MediaImage>(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>One sheet carrying the frames given, classified into a fresh report.</summary>
     private static CompatibilityReport Classified(params DrawingFrame[] frames)
     {
         var builder = new ReportBuilder(LayoutStageMessages.Messages);
-        DrawingLayer.Classify(TestSheets.Of() with { Drawings = frames }, builder);
+        DrawingLayer.Classify(TestSheets.Of() with { Drawings = frames }, NoMedia, builder);
         return LayoutReport.Seal(builder);
     }
 

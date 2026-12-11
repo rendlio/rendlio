@@ -720,9 +720,10 @@ internal sealed class ShapeFramePainter
                 return Blend(pattern, where);
 
             case ShapeFill.Blip:
-                // §4: nothing at M1. The `image` op arrives with RE-1161's picture pipeline, which
-                // is the front that decodes a blip at all; until then the shape is drawn without it
-                // and W4204 (warn) says so.
+                // §4: nothing at M1. Layer 7 draws an `image` op for an anchored picture since
+                // RE-1248, but a shape's fill reaching it — the blip resolved to a part, the part
+                // admitted, the op clipped to the outline — is RE-1858's; until then the shape is
+                // drawn without it and W4204 (warn) says so.
                 Note(Rule.PictureFill, FeatureStatus.Approximated);
                 Warn(ShapeWarnings.PictureFillNotRendered, [], where);
                 return null;
@@ -1489,7 +1490,8 @@ internal sealed class ShapeFramePainter
             + "(OPEN-37).",
         Rule.PictureFill =>
             "§4: a:blipFill is not rendered at M1, so the shape is drawn without its picture fill; "
-            + "the image op arrives with RE-1161's picture pipeline.",
+            + "an anchored picture's image op exists (RE-1248), and a shape's fill reaching it is "
+            + "RE-1858's.",
         Rule.Gradient =>
             "§4: a:gradFill is drawn as the solid colour FS-01 §6.5's M1 rule takes at position "
             + "0.5; §4's own banding into ≤ 32 strips is RE-1162 phase 4b's.",

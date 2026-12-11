@@ -15,8 +15,8 @@
                           through FS-12 §3's hardened reader and through nothing else, which is why
                           the edge is to the front rather than to System.IO.Compression. It also
                           supplies MediaParts.Classify — the one decision about what a part IS —
-                          and DrawingFrames.Locate, so a picture this module reports and a picture
-                          the frame pass reports name the same place.
+                          and DrawingFrames.Locate, so a picture this module reports and the same
+                          picture layer 7's picture arm reports name the same place.
          Rendlio.Model  — the output. Apply returns the workbook with WorkbookModel.Media filled,
                           and reads Sheet.Drawings to know which parts a picture anchors.
          Rendlio.Report — FS-00 §3 R2 and FS-09 §6: every deviation is written to the ReportBuilder

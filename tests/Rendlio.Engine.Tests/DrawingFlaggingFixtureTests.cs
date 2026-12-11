@@ -4,8 +4,8 @@ namespace Rendlio.Engine.Tests;
 
 /// <summary>
 /// The four flagging fixtures through the FS-09 §5 diagnose pipeline: every construct FS-03 §14
-/// and FS-01 §2.1 name reaches <c>features[]</c> with a status that is not <c>rendered</c>, at a
-/// location that names the sheet.
+/// and FS-01 §2.1 name reaches <c>features[]</c> at the grade its rule gives it — never by silence —
+/// at a location that names the sheet.
 /// </summary>
 /// <remarks>
 /// <para><b>Why the whole command and not <c>DrawingFrames.Report</c> directly.</b> The unit tests
@@ -22,7 +22,10 @@ namespace Rendlio.Engine.Tests;
 /// <para><b>The exit code is asserted per fixture, and it is the point.</b> FS-09 §4's ladder puts
 /// an <c>unsupported</c> occurrence at exit 2; before this change every one of these packages
 /// converted at exit 0 while losing every shape on the page, which is the silence RUBRIC §8 calls
-/// a release blocker.</para>
+/// a release blocker. <c>IMG/anchored-picture-png-jpeg</c> has since left exit 2 the honest way:
+/// RE-1248's layer-7 picture arm draws both of its pictures, so its diagnose is exit 0 because
+/// nothing on its page is lost — and that is asserted too, as the other half of the same
+/// claim.</para>
 /// </remarks>
 public sealed class DrawingFlaggingFixtureTests
 {
@@ -71,8 +74,9 @@ public sealed class DrawingFlaggingFixtureTests
     public static TheoryData<string, string, FeatureStatus, int> Occurrences => new()
     {
         // Two anchored pictures, one PNG and one JPEG — the pair OPEN-38 (b) asks for. Both are
-        // unsupported: §2.1 passes their bytes through verbatim, and nothing draws either.
-        { AnchoredPicture, Features.F_IMG_Picture, FeatureStatus.Unsupported, 2 },
+        // rendered: §2.1 passes their bytes through verbatim, and FS-03 §14.1's arm (RE-1248) draws
+        // each as one image op at its anchor rectangle — neither states a construct it cannot apply.
+        { AnchoredPicture, Features.F_IMG_Picture, FeatureStatus.Rendered, 2 },
 
         // The text box's BODY, which §7 leaves for RE-1162 phase 5. Its outline is drawn and is one
         // of the three `F-LAY-shape` occurrences below.
@@ -124,7 +128,7 @@ public sealed class DrawingFlaggingFixtureTests
         { ShapesFlagged, Features.F_LAY_Shape, FeatureStatus.Skipped, 1 },
     };
 
-    /// <summary>Each fixture's sheet, and the exit code FS-09 §4's ladder gives it.</summary>
+    /// <summary>Each fixture's sheet.</summary>
     public static TheoryData<string, string> Sheets => new()
     {
         { AnchoredPicture, "Logos" },
@@ -132,6 +136,9 @@ public sealed class DrawingFlaggingFixtureTests
         { FormControlFlagged, "Controls" },
         { SmartArtFlagged, "Diagram" },
     };
+
+    /// <summary>The fixtures that still carry an <c>unsupported</c> construct, which FS-09 §4 puts at exit 2.</summary>
+    public static TheoryData<string> Flagged => [ShapesFlagged, FormControlFlagged, SmartArtFlagged];
 
     [Theory]
     [MemberData(nameof(Occurrences))]
@@ -256,15 +263,31 @@ public sealed class DrawingFlaggingFixtureTests
     }
 
     [Theory]
-    [MemberData(nameof(Sheets))]
-    public void Every_fixture_lands_on_exit_2(string fixture, string sheet)
+    [MemberData(nameof(Flagged))]
+    public void Every_flagging_fixture_lands_on_exit_2(string fixture)
     {
-        _ = sheet;
-
         ConversionOutcome outcome = Inspect(fixture);
 
         outcome.Status.ShouldBe(ReportStatus.UnsupportedContent, fixture);
         outcome.ExitCode.ShouldBe(2, fixture);
+    }
+
+    [Fact]
+    public void The_pass_through_pair_is_drawn_so_its_diagnose_lands_on_exit_0()
+    {
+        // The rung moved because the page stopped losing anything, and the report says so: both
+        // pictures are FS-03 §14.1 `rendered`, no occurrence of any id is approximated or
+        // unsupported, and a conversion of the same bytes carries no picture row at all — FS-09
+        // §3 drops `rendered` from it, and nothing else is there to report.
+        ConversionOutcome outcome = Inspect(AnchoredPicture);
+
+        outcome.Report.Features
+            .Where(static entry => entry.Status is FeatureStatus.Approximated or FeatureStatus.Unsupported)
+            .ShouldBeEmpty();
+        outcome.Status.ShouldBe(ReportStatus.Success);
+        outcome.ExitCode.ShouldBe(0);
+
+        Converted(AnchoredPicture).ShouldNotContain(static entry => entry.Id == Features.F_IMG_Picture);
     }
 
     [Theory]
@@ -339,7 +362,7 @@ public sealed class DrawingFlaggingFixtureTests
     [Fact]
     public void The_two_pictures_are_two_occurrences_at_two_different_cells()
     {
-        // One media part embedded twice would be one picture to MediaParts and is two losses on
+        // One media part embedded twice would be one picture to MediaParts and is two frames on
         // the page. These are two parts, but the claim under test is the location: a pass that
         // reported per PART could not have produced two different refs.
         IReadOnlyList<ReportLocation> locations = Entries(AnchoredPicture)

@@ -215,12 +215,14 @@ public sealed class DrawingLayerPageMappingTests
         SheetPages sheet = LayoutEngineRun.Paginate(parse, LayoutFixtures.StraddleSheetName);
 
         var report = new ReportBuilder(LayoutEngineRun.Messages);
+        var images = new ImageTable(parse.Workbook.Media);
 
         DrawingLayer layer = DrawingLayer.Plan(
             sheet,
             LayoutEngineRun.NormalFace,
             LayoutEngineRun.NormalSizePt,
             new FillClipChartPainter(),
+            images,
             report).ShouldNotBeNull();
 
         AreaPages area = sheet.Areas[0];
@@ -232,11 +234,13 @@ public sealed class DrawingLayerPageMappingTests
         layer.Page(placement, area, 0.0, 0.0, setup).ShouldNotBeEmpty();
 
         Should.Throw<ArgumentNullException>(() => DrawingLayer.Plan(
-            null!, LayoutEngineRun.NormalFace, LayoutEngineRun.NormalSizePt, new FillClipChartPainter(), report));
+            null!, LayoutEngineRun.NormalFace, LayoutEngineRun.NormalSizePt, new FillClipChartPainter(), images, report));
         Should.Throw<ArgumentNullException>(() => DrawingLayer.Plan(
-            sheet, null!, LayoutEngineRun.NormalSizePt, new FillClipChartPainter(), report));
+            sheet, null!, LayoutEngineRun.NormalSizePt, new FillClipChartPainter(), images, report));
         Should.Throw<ArgumentNullException>(() => DrawingLayer.Plan(
-            sheet, LayoutEngineRun.NormalFace, LayoutEngineRun.NormalSizePt, new FillClipChartPainter(), null!));
+            sheet, LayoutEngineRun.NormalFace, LayoutEngineRun.NormalSizePt, new FillClipChartPainter(), null!, report));
+        Should.Throw<ArgumentNullException>(() => DrawingLayer.Plan(
+            sheet, LayoutEngineRun.NormalFace, LayoutEngineRun.NormalSizePt, new FillClipChartPainter(), images, null!));
         Should.Throw<ArgumentNullException>(() => layer.Page(null!, area, 0.0, 0.0, setup));
         Should.Throw<ArgumentNullException>(() => layer.Page(placement, null!, 0.0, 0.0, setup));
         Should.Throw<ArgumentNullException>(() => layer.Page(placement, area, 0.0, 0.0, null!));

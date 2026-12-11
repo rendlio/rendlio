@@ -133,10 +133,12 @@ public sealed record LayoutInputs(
 /// (<see cref="BorderLayer"/>, §9.3) and over them layer 6
 /// (<see cref="PageContent"/>, §8.1–§8.4's cell text, row-major over the page slice), then the header
 /// and footer text runs (layer 8), outside that clip. Layer 7 (<see cref="DrawingLayer"/>, §14's fourth bullet) draws: FS-19's
-/// autoshapes, connectors and groups through <see cref="ShapeFramePainter"/>, plus whatever a
-/// composed painter gives it for a chart frame — FS-05's, which a conversion composes (RE-1244),
-/// and nothing at all on a host that composes none. Layer 4 is still empty: FS-04's CF geometry is
-/// its own child's, and it slots in beside these six in the same list — each is a positioned
+/// autoshapes, connectors and groups through <see cref="ShapeFramePainter"/>, every anchored picture
+/// whose bytes the model's media table holds through <see cref="PictureFramePainter"/> (FS-03
+/// §14.1), plus whatever a composed painter gives it for a chart frame — FS-05's, which a
+/// conversion composes (RE-1244), and nothing at all on a host that composes none. Layer 4 is
+/// still empty: FS-04's CF geometry is its own child's, and it slots in beside these six in the
+/// same list — each is a positioned
 /// parameter of
 /// <see cref="PageAssembly.Page"/> rather than an omission, so an empty one is a page
 /// with nothing of that layer to draw. So the page <em>count</em>, <em>size</em> and
@@ -280,6 +282,11 @@ public sealed class LayoutEngine : ILayoutEngine
         // of open faces, and §6.7's entries written once into the report both write to.
         var content = new PageContent(_inputs, _inputs.Shaper, options.Culture, model.DateSystem, report);
 
+        // FS-08 §3's images[], one table for the whole document: the picture arm of §12's layer 7
+        // names an entry the first time a page draws it, so ids follow page order and an image two
+        // sheets draw is one entry (ImageTable's remarks).
+        var images = new ImageTable(model.Media);
+
         List<IrPage> pages = new(physicalTotal);
         for (int index = 0; index < paginated.Count; index++)
         {
@@ -297,6 +304,7 @@ public sealed class LayoutEngine : ILayoutEngine
                 _inputs.NormalFace,
                 _inputs.NormalSizePt,
                 _inputs.ChartPainter,
+                images,
                 report);
 
             if (sheet.Setup is not ResolvedPageSetup setup || sheet.PageCount == 0)
@@ -383,7 +391,8 @@ public sealed class LayoutEngine : ILayoutEngine
         // FS-08 §3's fonts[]: every face the run resolved, in IrFontId order — the ids the text ops
         // above carry. Read after the walk, because a face is resolved by the cell that first asks
         // for it; the resolver's own list is already dense and ordered, and IrValidator refuses a
-        // fontId the document does not declare (FS-08 §7).
+        // fontId the document does not declare (FS-08 §7). images[] is read after the walk for the
+        // same reason: an entry exists once a page's image op has named it, and not before.
         var document = new DocumentIr(
             IrJson.IrVersion,
             // meta.title is FS-10's --title carried verbatim (FS-08 §3), null included: FS-07 §9's
@@ -392,7 +401,7 @@ public sealed class LayoutEngine : ILayoutEngine
             // and FS-10 §7.1's exclusion class 1 keeps those out of a run's identity.
             new IrMeta(_inputs.EngineVersion, _inputs.SourceSha256, options.Deterministic, options.Title),
             _inputs.Fonts.ToIrFonts(),
-            Images: [],
+            [.. images.Images],
             pages);
 
         return new LayoutResult(document, maps);
@@ -668,8 +677,9 @@ internal static class PageAssembly
     /// §12's layer 7 for this page — every frame of a drawing part in document order, each wrapped
     /// in its own <c>save</c>/<c>clipRect</c>/<c>restore</c> (<see cref="DrawingLayer"/>, §14's
     /// fourth bullet). Empty for a page that holds no part of any frame, and for a sheet whose only
-    /// frames are the kinds nothing draws yet — a picture (RE-1161), or a chart on a run that
-    /// composed no painter (<see cref="LayoutInputs.ChartPainter"/>).
+    /// frames draw nothing — a picture whose bytes the model's media table does not hold, a chart
+    /// on a run that composed no painter (<see cref="LayoutInputs.ChartPainter"/>), or a kind no
+    /// painter draws yet.
     /// </param>
     /// <param name="headerFooter">§11's ops for this page, in paint order; empty when the page has neither.</param>
     /// <param name="watermark">

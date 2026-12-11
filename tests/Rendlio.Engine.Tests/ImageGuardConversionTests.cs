@@ -64,9 +64,10 @@ public sealed class ImageGuardConversionTests
         run.Report.Result.Status.ShouldBe(ReportStatus.UnsupportedContent);
 
         // Exit 2 rather than 1, and both halves are true of one report: FS-12 §11.2's skip is
-        // exit >= 1, and the picture's own F-IMG-picture unsupported (FS-01 §2.1) is exit 2 for as
-        // long as nothing paints a picture — layer 7 draws FS-19's shape kinds and not this one
-        // (RE-1161). The guard's own contribution is the skipped entry.
+        // exit >= 1, and the picture's own F-IMG-picture unsupported (FS-01 §2.1) is exit 2 —
+        // layer 7's picture arm (FS-03 §14.1, RE-1248) draws only a payload the media table
+        // admitted, and the guard kept this one out of it, so the page loses the picture. The
+        // guard's own contribution is the skipped entry.
         run.Report.Result.ExitCode.ShouldBe(2);
         Entry(run.Report, Features.F_SEC_ImageGuard, FeatureStatus.Skipped).Count.ShouldBe(1);
         run.Report.Warnings.ShouldContain(warning =>

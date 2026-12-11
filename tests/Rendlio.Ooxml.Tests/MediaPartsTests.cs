@@ -192,18 +192,15 @@ public sealed class MediaPartsTests
     [Theory]
     [InlineData("xl/media/image1.png", "image/png")]
     [InlineData("xl/media/image1.jpeg", "image/jpeg")]
-    public void A_pass_through_payload_is_reported_by_nothing_yet(string partName, string contentType)
+    public void A_pass_through_payload_is_not_this_stages_to_report(string partName, string contentType)
     {
-        // §2.1's pass-through half. Nothing draws a picture at this milestone, so a PNG is missing
-        // from the output as surely as a BMP is — and nothing says so, which is the residual half
-        // of FS-01 OPEN-38 (b) rather than a decision this stage made. Pinned as a silence so that
-        // closing the gap has to change this test on purpose, the way the IMG fixtures' own silence
-        // assertions did.
-        //
-        // Since RE-784 the silence is narrower than it was, and the third assertion is what says
-        // which half moved: the *id* exists — F_IMG_Picture, OPEN-38 (b)'s registry half, minted on
-        // this module's row — and the *occurrence* does not. RE-1157 lands that occurrence together
-        // with the fixture OPEN-38 (b) asks for, and it is this line it has to come through.
+        // §2.1's pass-through half: a JPEG or a PNG needs no codec, so neither codec arm may fire
+        // and this stage says nothing about the payload. The picture is still reported — once per
+        // anchored frame, by FS-03 §14.1's layer-7 picture arm, which draws it from the media table
+        // (RE-1248) — at a stage this harness does not reach. Pinned as a silence for two reasons:
+        // a sentence from this stage as well would be two about one picture (MediaParts' own
+        // remarks draw that boundary), and widening F-IMG-transcode onto a pass-through payload is
+        // the closure FS-01 OPEN-38 (b) rejected.
         WorksheetRunResult result = Run(Anchored(partName, contentType));
 
         result.Warnings.ShouldBeEmpty();

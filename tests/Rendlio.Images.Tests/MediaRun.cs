@@ -62,10 +62,11 @@ internal sealed record MediaRunResult(
 /// <remarks>
 /// <para><b>The whole prefix, not just the call under test.</b> Two of this module's rules are
 /// about what it does <em>not</em> say — a raster part is reported by <c>MediaParts</c> and not
-/// again here, a picture frame is reported by <c>DrawingFrames</c> and not again here — and
-/// neither is assertable against a report that only this pass wrote into. So the rig records what
-/// the stages before it record, and the counts these tests read are the counts a conversion
-/// produces.</para>
+/// again here, and a picture frame is reported by no stage here at all: since RE-1248 its
+/// <c>F-IMG-picture</c> occurrence is layer 7's picture arm's, which reads the media table this pass
+/// fills — and neither is assertable against a report that only this pass wrote into. So the rig
+/// records what the stages before it record, and the counts these tests read are the counts a
+/// conversion's MODEL stage produces.</para>
 /// <para><b>Not through <c>WorkbookLoading</c> itself</b>, which lives in <c>Rendlio.Engine</c> —
 /// one stage further down FS-00 §4's order than this assembly may reference. The two sequences are
 /// held equal by <c>Rendlio.Engine.Tests.WorkbookLoadingTests</c>, which asserts the same media

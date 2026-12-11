@@ -193,14 +193,16 @@ public static class MediaParts
 
                 case MediaFormat.PassThrough:
                 default:
-                    // §2.1's pass-through half, and this stage stays silent about it — now because
+                    // §2.1's pass-through half, and this stage stays silent about it — because
                     // another stage speaks rather than because nothing does. OPEN-38 (b)'s gap is
-                    // closed: Features.F_IMG_Picture is emitted once per anchored picture FRAME by
-                    // DrawingFrames, a stage later, and located by the sheet and the anchor's
-                    // top-left cell instead of by this part name. Emitting it here as well would
-                    // put two sentences about one picture in the report — the boundary this type's
-                    // remarks already draw for the background and chart-sourced arms — and would
-                    // count a part two frames embed once where the page loses it twice.
+                    // closed: Features.F_IMG_Picture is recorded once per anchored picture FRAME by
+                    // FS-03 §14.1's layer-7 picture arm, which draws the frame from the media table
+                    // (it was the pre-render DrawingFrames pass's until that arm landed), and is
+                    // located by the sheet and the anchor's top-left cell instead of by this part
+                    // name. Emitting it here as well would put two sentences about one picture in
+                    // the report — the boundary this type's remarks already draw for the background
+                    // and chart-sourced arms — and would count a part two frames embed once where
+                    // the page draws it twice.
                     //
                     // The two codec rows above are a different claim and are unaffected: they are
                     // about what a part's BYTES are, this silence is about whether a picture is

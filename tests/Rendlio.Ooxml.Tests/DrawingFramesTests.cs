@@ -35,7 +35,6 @@ public sealed class DrawingFramesTests
     /// <summary>Every kind the pass reports, with the id FS-03 §14's table gives it.</summary>
     public static TheoryData<DrawingFrameKind, GraphicFrameContent, string> ReportedKinds => new()
     {
-        { DrawingFrameKind.Picture, GraphicFrameContent.None, Features.F_IMG_Picture },
         { DrawingFrameKind.TextBox, GraphicFrameContent.None, Features.F_LAY_Textbox },
         { DrawingFrameKind.GraphicFrame, GraphicFrameContent.SmartArt, Features.F_LAY_Smartart },
     };
@@ -53,6 +52,11 @@ public sealed class DrawingFramesTests
         { DrawingFrameKind.Shape, GraphicFrameContent.None },
         { DrawingFrameKind.Connector, GraphicFrameContent.None },
         { DrawingFrameKind.GroupShape, GraphicFrameContent.None },
+
+        // The same rule from RE-1248, the child that made a picture draw: FS-03 §14.1's arm,
+        // `Rendlio.Layout.PictureFramePainter`, records every picture's F-IMG-picture — drawn,
+        // approximated, unprinted, hidden or byteless — so this pass records none of them.
+        { DrawingFrameKind.Picture, GraphicFrameContent.None },
         // FS-05 §12's: already W4021 plus a per-construct entry, and a second one here would
         // double every construct's count.
         { DrawingFrameKind.GraphicFrame, GraphicFrameContent.Chart },
@@ -116,11 +120,11 @@ public sealed class DrawingFramesTests
     /// milestone this one would have outlived. Both halves are asserted, because either alone is
     /// weak: that the flag is named at all, and that the sentence is <em>not</em> the one the same
     /// frame earns visible — the second is what fails if the two ever collapse into one string.
-    /// <para><b>Over every reported kind, because only one of them was held.</b>
-    /// <c>DrawingSourceDetailTests.A_hidden_picture_is_skipped_whatever_its_source</c> pins the
-    /// first half for a picture and for its three sources; a text box and a SmartArt diagram had
-    /// nothing. Reading <see cref="ReportedKinds"/> rather than listing the three is what keeps
-    /// that from happening again to the next kind added to it.</para>
+    /// <para><b>Over every reported kind, because only one of them was ever held on its own.</b> A
+    /// picture's hidden sentence was pinned for its three byte sources while a text box and a
+    /// SmartArt diagram had nothing; pictures have since left this pass (RE-1248 — the picture arm's
+    /// own tests hold theirs), and reading <see cref="ReportedKinds"/> rather than listing the kinds
+    /// is what keeps that gap from reopening for the next kind added to it.</para>
     /// </remarks>
     [Theory]
     [MemberData(nameof(ReportedKinds))]
@@ -146,7 +150,7 @@ public sealed class DrawingFramesTests
         // The markup's xdr:col/xdr:row are 0-based and the model adds one, so a frame the reader
         // hands over as (Col1 2, Row1 7) is at B7 — the conversion is the reader's and this is the
         // formatting. FS-09 §2's three components, all filled.
-        ReportLocation location = Report(Frame(DrawingFrameKind.Picture, GraphicFrameContent.None))
+        ReportLocation location = Report(Frame(DrawingFrameKind.TextBox, GraphicFrameContent.None))
             .Features
             .ShouldHaveSingleItem()
             .Locations

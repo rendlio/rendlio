@@ -90,14 +90,14 @@ public sealed partial class LayFixtureReadmeLayerStateTests
     /// <b>Layer 7 joined the list when RE-1163 wired §14's fourth bullet</b>, and "emitted" means
     /// exactly what it meant for layers 2, 3, 5 and 6: the engine has a layer that draws, so an
     /// empty layer 7 in a golden is a fact about the workbook — or about which kinds the frames on
-    /// it are — rather than about a child the tree still owes. A LAY README may still say that no
-    /// <em>picture</em> is painted at this milestone (RE-1161), because no picture painter exists
-    /// anywhere in <c>src/</c>, and that its own golden holds no <em>chart</em>, because this
-    /// assembly lays every golden out with none composed. What it may no longer say is that no
-    /// <em>shape</em>, connector or group is painted — RE-1162 phase 4a composes that painter on
-    /// every run — nor that a <em>product</em> run paints no chart, which RE-1244 made false and
-    /// <see cref="No_LAY_fixture_README_claims_the_conversion_composes_no_chart_painter"/> is the
-    /// guard for — nor that layer 7 itself is somebody's unlanded child.
+    /// it are — rather than about a child the tree still owes. A LAY README may still say that its
+    /// own golden holds no <em>picture</em>, because layer 7's picture arm (RE-1248) draws only a
+    /// payload the media table admitted and a layout-suite run fills none, and that its own golden
+    /// holds no <em>chart</em>, because this assembly lays every golden out with none composed. What
+    /// it may no longer say is that no <em>shape</em>, connector or group is painted — RE-1162 phase
+    /// 4a composes that painter on every run — nor that a <em>product</em> run paints no chart or no
+    /// picture, which RE-1244 and RE-1248 made false (<see cref="No_LAY_fixture_README_claims_the_conversion_composes_no_chart_painter"/>
+    /// is the chart half's guard) — nor that layer 7 itself is somebody's unlanded child.
     /// </remarks>
     private static readonly int[] Emitted = [1, 2, 3, 5, 6, 7, 8];
 
@@ -146,28 +146,30 @@ public sealed partial class LayFixtureReadmeLayerStateTests
 
     /// <summary>
     /// The negative control: <see cref="PainterControl"/> with one word inserted, and the tail made
-    /// true of it. A README whose frames are all pictures may still say a painter is uncomposed,
-    /// because none is — there is no picture painter anywhere in <c>src/</c> (RE-1161 lands the
-    /// first). What <see cref="UncomposedPainter"/> bans is the <em>unqualified</em> claim, and the
-    /// pattern discriminates by requiring the words to be adjacent. A pattern loosened until it
-    /// matched this sentence would ban a true spelling along with the false one, which is why the
-    /// control is asserted rather than the exclusion being described.
+    /// true of it. A README whose frames are all SmartArt diagrams may still say a painter is
+    /// uncomposed, because none is — no module in <c>src/</c> paints one. What
+    /// <see cref="UncomposedPainter"/> bans is the <em>unqualified</em> claim, and the pattern
+    /// discriminates by requiring the words to be adjacent. A pattern loosened until it matched
+    /// this sentence would ban a true spelling along with the false one, which is why the control
+    /// is asserted rather than the exclusion being described.
     /// </summary>
     /// <remarks>
     /// <b>A minimal pair, and the kind has to be one that is still true.</b> This was
     /// <c>LAY/drawing-frame-pages</c>' <em>chart</em> sentence until RE-1244 composed FS-05's
     /// painter in <c>WorkbookConversion</c> and made the half of it that spoke for the product
     /// false — a control is an exemplar of a true sentence, so a sibling landing can turn a guard
-    /// into a licence without anyone touching the guard. The picture spelling is the one kind no
-    /// module in the tree paints, and differing from the positive control by a single word is what
-    /// makes this an assertion about adjacency rather than about two unrelated sentences.
+    /// into a licence without anyone touching the guard. It was then the <em>picture</em> sentence,
+    /// until RE-1248 landed layer 7's picture arm and made that one false too — the second time a
+    /// landing moved this control. The SmartArt spelling is a kind no module in the tree paints,
+    /// and differing from the positive control by a single word is what makes this an assertion
+    /// about adjacency rather than about two unrelated sentences.
     /// <see cref="No_LAY_fixture_README_claims_the_conversion_composes_no_chart_painter"/> is what
     /// now holds the chart half, and it reads a call rather than a wording.
     /// </remarks>
     private const string QualifiedPainterControl =
         "Layer 7 (§14's fourth bullet) is wired and is empty here for a different\nreason: no "
-        + "picture painter is composed at this milestone, and every frame this workbook anchors "
-        + "is a picture.";
+        + "SmartArt painter is composed at this milestone, and every frame this workbook anchors "
+        + "is a SmartArt diagram.";
 
     /// <summary>
     /// The fourth census's control: the claim <c>LAY/drawing-frame-pages</c> carried until RE-1244
@@ -284,7 +286,7 @@ public sealed partial class LayFixtureReadmeLayerStateTests
     public void No_LAY_fixture_README_explains_an_empty_layer_7_by_an_uncomposed_painter()
     {
         // Both controls first, and the negative one is the half that matters here: a pattern
-        // loosened until it caught "no picture painter is composed" would ban a sentence a LAY
+        // loosened until it caught "no SmartArt painter is composed" would ban a sentence a LAY
         // README is right to make, and this Fact would then be a fault generator rather than a
         // guard. The two controls differ by one word, so what is asserted is the adjacency.
         UncomposedPainter().IsMatch(Normalised(PainterControl)).ShouldBeTrue();
@@ -305,9 +307,11 @@ public sealed partial class LayFixtureReadmeLayerStateTests
         stale.ShouldBeEmpty(
             "RE-1162 phase 4a composes Rendlio.Layout.ShapeFramePainter on every run, so an empty "
             + "layer 7 in a LAY golden is a fact about which kinds the workbook's frames are — it "
-            + "anchors none, or the ones it anchors are a picture (RE-1161; no picture painter "
-            + "exists anywhere) or a chart (this assembly composes none, and references no chart "
-            + "module; a conversion does — RE-1244) — and not about a painter the tree still owes. "
+            + "anchors none, or the ones it anchors are a picture (RE-1248's arm draws only a "
+            + "payload the media table admitted, and this assembly's runs fill none; a conversion "
+            + "does), a kind no painter draws (a SmartArt diagram, a form control) or a chart (this "
+            + "assembly composes none, and references no chart module; a conversion does — "
+            + "RE-1244) — and not about a painter the tree still owes. "
             + "Name the kind, e.g. \"Layer 7 — §14's drawing frames — is wired, and draws nothing "
             + "here: this workbook anchors no frame.\"");
     }
@@ -519,7 +523,7 @@ public sealed partial class LayFixtureReadmeLayerStateTests
     /// sibling files RE-1162 phase 4a corrected beside them (<c>LayoutEngineTests</c>,
     /// <c>AssemblyOrderFixtures</c>, <c>DrawingFramePagesFixtureTests</c>) and a README author
     /// copies from whatever is nearest. Adjacency is what makes them discriminate:
-    /// <c>no picture painter is composed</c> names a kind between the words, so it does not match
+    /// <c>no SmartArt painter is composed</c> names a kind between the words, so it does not match
     /// — <see cref="QualifiedPainterControl"/> is the assertion of that rather than the description
     /// of it. Naming a kind is what takes a sentence out of <em>this</em> census; it is not what
     /// makes it true, and the two are worth keeping apart, because

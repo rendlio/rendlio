@@ -153,6 +153,98 @@ public enum PictureSource
 }
 
 /// <summary>
+/// What a picture's own <c>xdr:spPr/a:xfrm</c> states about turning it — its rotation and its two
+/// mirrors (ECMA-376 Part 1 §20.1.7.6; FS-03 §14.1) — and nothing about where it sits.
+/// </summary>
+/// <param name="Rotation">
+/// <c>@rot</c> in 60000ths of a degree, <b>clockwise</b> in the sheet's y-down space, exactly as
+/// written; <c>0</c> when the attribute is absent. Not normalised: <c>21600000</c> is a whole turn and
+/// is carried as the file wrote it, because which turns are the identity is the consumer's question.
+/// </param>
+/// <param name="FlipHorizontal"><c>@flipH</c>; <see langword="false"/> when absent.</param>
+/// <param name="FlipVertical"><c>@flipV</c>; <see langword="false"/> when absent.</param>
+/// <remarks>
+/// <para>
+/// <b><c>a:off</c> and <c>a:ext</c> are not carried, and that is FS-03 §14 rather than an
+/// omission.</b> A top-level picture's rectangle is its anchor's, and §14.1 measured the element as the
+/// <em>unrotated</em> box that a rotation then turns about its centre — so the box's own numbers place
+/// nothing a renderer may use, and a member for them would be a fact no consumer may read. What the
+/// element does decide is the turn and the mirrors, which is the whole of this record.
+/// </para>
+/// <para>
+/// <b>The model's units, not a renderer's.</b> Like <see cref="ShapeTransform"/>, the angle stays in
+/// the file's 60000ths of a degree: nothing here is evaluated, and a conversion to degrees is a
+/// decision about rounding that belongs to the module that draws.
+/// </para>
+/// </remarks>
+public readonly record struct PictureTransform(int Rotation, bool FlipHorizontal, bool FlipVertical);
+
+/// <summary>
+/// A picture's <c>xdr:blipFill/a:srcRect</c>: how much of the <em>source raster</em> is cut away on
+/// each side before it fills its frame (ECMA-376 Part 1 §20.1.8.55; FS-03 §14.1).
+/// </summary>
+/// <param name="Left">
+/// <c>@l</c> in thousandths of a percent of the source raster's width — <c>25000</c> is a quarter —
+/// exactly as written; <c>0</c> when the attribute is absent. Negative values are legal markup (an
+/// outset rather than a crop) and are carried as written.
+/// </param>
+/// <param name="Top"><c>@t</c>, of the source raster's height, the same way.</param>
+/// <param name="Right"><c>@r</c>, of its width.</param>
+/// <param name="Bottom"><c>@b</c>, of its height.</param>
+/// <remarks>
+/// FS-03 §14.1 states what the four mean, measured: fractions of the source's extent, with the
+/// frame rectangle already the cropped one — so the rectangle the whole raster would occupy is
+/// recovered from the frame and these four, and is the consumer's to compute.
+/// </remarks>
+public readonly record struct PictureCrop(int Left, int Top, int Right, int Bottom);
+
+/// <summary>
+/// Every other construct an anchored picture's own content element states that changes how it
+/// paints — beyond its turn (<see cref="PictureTransform"/>), its crop (<see cref="PictureCrop"/>)
+/// and whether it tiles — each by the name the markup gives it, in document order (FS-03 §14.1).
+/// </summary>
+/// <param name="Elements">
+/// The names, each spelled as the markup spells it: an <c>a:blip</c> effect child
+/// (<c>a:grayscl</c>, <c>a:lum</c>, <c>a:alphaModFix</c>, …, the whole of <c>EG_Effect</c> and
+/// anything else the blip states but <c>a:extLst</c>); <c>a14:imgProps</c>, the blip extension
+/// that carries Office's artistic effects; <c>a:fillRect</c> where the <c>a:stretch</c> states
+/// sides (an empty one is the default and is not listed); and from <c>xdr:spPr</c> a geometry other
+/// than <c>rect</c> (<c>a:prstGeom (ellipse)</c>, <c>a:custGeom</c>), a fill behind the picture
+/// (<c>a:solidFill</c>, …), an <c>a:ln</c> that states a fill other than <c>a:noFill</c>, and the
+/// effect blocks (<c>a:effectLst</c> with an effect in it, <c>a:effectDag</c>, <c>a:scene3d</c>,
+/// <c>a:sp3d</c>). Never empty: a picture that states none of them carries no record.
+/// </param>
+/// <remarks>
+/// <para>
+/// <b>Names, not values, and that is deliberate.</b> FS-03 §14.1 measured some of these as rules —
+/// the three recolour transfer functions, the two transparency mechanisms — and the module that
+/// implements one models its values when it does. What every consumer needs from the rest is that
+/// they are there and what they are called, so that a picture drawn without one says so (FS-00 §3
+/// R2); a name is the whole of that and commits the model to no reading of a construct no section
+/// states.
+/// </para>
+/// <para>
+/// <b>What is not here.</b> <c>xdr:spPr/a:extLst</c> — Office's <c>a14:hiddenFill</c> and
+/// <c>a14:hiddenLine</c> persist a fill or a line the user turned off, and print nothing — and the
+/// blip's other extensions, among them <c>a14:useLocalDpi</c> (no paint) and <c>asvg:svgBlip</c>,
+/// whose SVG alternative FS-01 §2.1.1 owns and FS-01 §2.1's detection row reports.
+/// </para>
+/// <para>
+/// A record rather than a bare list so that <see cref="DrawingFrame"/>'s value equality keeps
+/// holding: two reads of one picture are equal frames, and a list compares by reference.
+/// </para>
+/// </remarks>
+public sealed record PictureConstructs(IReadOnlyList<string> Elements)
+{
+    /// <inheritdoc/>
+    public bool Equals(PictureConstructs? other) =>
+        other is not null && ModelSequence.Equal(Elements, other.Elements);
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => ModelSequence.Hash(Elements);
+}
+
+/// <summary>
 /// One corner of a cell-relative anchor: the cell it hangs off, and the offset into that cell
 /// (<c>xdr:from</c> / <c>xdr:to</c>).
 /// </summary>
@@ -258,16 +350,42 @@ public sealed record DrawingAnchor(
 /// <param name="PrintsWithSheet">
 /// <c>xdr:clientData/@fPrintsWithSheet</c>; <see langword="true"/> when the attribute is absent,
 /// which is the schema's own default. A frame that states <c>0</c> is <b>not drawn</b> and that is
-/// <em>faithful</em> rather than a deviation — the standard says the frame does not print — so
-/// FS-19 §10.2 gives it a <c>rendered</c> occurrence with a <c>detail</c> and no warning.
+/// <em>faithful</em> rather than a deviation — the standard says the frame does not print. Each
+/// module that draws a kind grades it in its own words: FS-19 §10.2 gives a shape a
+/// <c>rendered</c> occurrence with a <c>detail</c>, and FS-03 §14.1 gives a picture a
+/// <c>skipped</c> one, both without a warning.
+/// </param>
+/// <param name="Transform">
+/// For a <see cref="DrawingFrameKind.Picture"/>, the rotation and mirrors its own
+/// <c>xdr:spPr/a:xfrm</c> states, or <see langword="null"/> when it states no <c>a:xfrm</c>;
+/// <see langword="null"/> for every other kind, whose transform — where FS-19 reads one — is on
+/// <paramref name="Content"/>. Optional and last, with the two below, so that a frame of a kind that
+/// carries none of the three is written the way it was before RE-1248 read them.
+/// </param>
+/// <param name="Crop">
+/// For a picture, its <c>xdr:blipFill/a:srcRect</c> as written, or <see langword="null"/> when the
+/// fill states none; <see langword="null"/> for every other kind.
+/// </param>
+/// <param name="Tiled">
+/// For a picture, whether its <c>xdr:blipFill</c> states <c>a:tile</c> rather than
+/// <c>a:stretch</c> — FS-03 §14.1's "a construct", as against an empty <c>a:fillRect</c>, which is
+/// the default and is not one. <see langword="false"/> for every other kind.
+/// </param>
+/// <param name="Constructs">
+/// For a picture, every other construct its own content element states that changes how it paints
+/// (<see cref="PictureConstructs"/> lists which), or <see langword="null"/> when it states none —
+/// which is the ordinary picture, and every frame of another kind.
 /// </param>
 /// <remarks>
 /// <para>
 /// <b>What this record carries.</b> The anchor, so the frame's rectangle can join FS-03 §4.2(e)'s
 /// used-range union; enough identity (<paramref name="Kind"/>, <paramref name="Name"/>, the two
 /// part names) for the modules that draw a picture or a chart to attach without re-opening the
-/// part; and, since RE-1162 phase 2, the DrawingML the frame's own content element states
-/// (<paramref name="Content"/>) — FS-19 §1's list, read into <see cref="DrawingContent"/>.
+/// part; since RE-1162 phase 2, the DrawingML the frame's own content element states
+/// (<paramref name="Content"/>) — FS-19 §1's list, read into <see cref="DrawingContent"/>; and,
+/// since RE-1248, the facts FS-03 §14.1 states for a picture's own content element
+/// (<paramref name="Transform"/>, <paramref name="Crop"/>, <paramref name="Tiled"/>) and the names
+/// of every other construct it carries (<paramref name="Constructs"/>).
 /// <b>Nothing here is evaluated or drawn</b>: the geometry is unevaluated (FS-19 §2.3), the
 /// transform places nothing (§3), and the z-order is the list's own order (§9.2).
 /// </para>
@@ -287,4 +405,8 @@ public sealed record DrawingFrame(
     string? ImagePartName,
     PictureSource Source,
     DrawingContent? Content,
-    bool PrintsWithSheet);
+    bool PrintsWithSheet,
+    PictureTransform? Transform = null,
+    PictureCrop? Crop = null,
+    bool Tiled = false,
+    PictureConstructs? Constructs = null);
