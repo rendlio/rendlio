@@ -111,9 +111,9 @@ README may carry on its own (`tools/fixture-verdicts/README.md` §2).
 ## Expectation at this milestone
 
 No `expected.ir.json`: a diagnose run produces no IR, and this fixture's subject is the report.
-When `convert` lands, the same bytes will exit 2 through the convert path as well — with `rendered`
-entries filtered out (FS-09 §3) and `pages.count` above zero — and that belongs in a fixture of the
-convert front's rather than here.
+`convert` has since landed, and over these bytes it does not exit 2: it answers **exit 3** at
+FS-10 §2's pre-flight without reading FS-09 §4's ladder, which *Both verbs* below states as this
+fixture's design.
 
 ## Both verbs
 
