@@ -807,11 +807,12 @@ fn an_undefined_name_is_flagged_and_refused() {
 /// and nothing else — FS-11 §2.7 (c) row 6, whose refusal is of "that rule — never the conversion,
 /// and never another rule".
 ///
-/// Every row below made `load_workbook` fail outright before this round, which under §2.7 (g)
-/// case 2 refuses every rule in the workbook: a page that loses all its conditional formatting
-/// because one unrelated name held an array constant. Each row asserts the three things that
-/// together are the fix — the workbook LOADS (`Session::open` asserts the status), an unrelated
-/// rule still evaluates, and a rule reading the name is refused with the identifier in the payload.
+/// The first five rows made `load_workbook` fail outright before the round that added them, which
+/// under §2.7 (g) case 2 refuses every rule in the workbook: a page that loses all its conditional
+/// formatting because one unrelated name held an array constant. RE-1461's rows below them failed
+/// the other way, registered silently. Each row asserts the three things that together are the fix
+/// — the workbook LOADS (`Session::open` asserts the status), an unrelated rule still evaluates,
+/// and a rule reading the name is refused with the identifier in the payload.
 #[test]
 fn a_name_the_shim_cannot_model_refuses_its_readers_and_nothing_else() {
     for (label, is_formula, text) in [
@@ -823,13 +824,31 @@ fn a_name_the_shim_cannot_model_refuses_its_readers_and_nothing_else() {
         ("a structured-reference name", true, "=SUM(Table1[Amount])"),
         // An excluded family (FS-11 §3.4) reached through a name.
         ("a RAND()-valued name", true, "=RAND()"),
-        // RE-1461's rows. A relative component denotes a different address per referencing
-        // cell, and `NamedDefinition::Cell` holds one — what the stored text is anchored at is
-        // FS-11 **OPEN-22**, so it is refused rather than pinned to the address as written.
+        // RE-1461's rows. A relative component is a different address per referencing cell
+        // under one reading and the address as written under the other, and which holds is
+        // FS-11 **OPEN-22** — so it is refused rather than pinned to either.
         ("a relative-row name", false, "Sheet1!$A1"),
         ("a relative-column name", false, "Sheet1!A$1"),
         ("a wholly relative name", false, "Sheet1!A1"),
         ("a range with a relative corner", false, "Sheet1!$A1:$B$2"),
+        // The same question on the formula route, which is where a text FS-01 §4.6's grammar
+        // rejects arrives. Each of these was evaluated once at the first sheet's A1 and registered
+        // silently: the first answered C11 from every reader, the second is a Gantt duration's
+        // shape and answered 2, `ROW()` answered 1 from anywhere.
+        ("a formula over a relative row", true, "=Sheet1!$C11*1"),
+        ("a duration between two relative rows", true, "=Sheet1!$C11-Sheet1!$B11"),
+        ("a sheetless relative formula", true, "=$C11"),
+        ("a sum over a range with relative rows", true, "=SUM(Sheet1!$B11:$C11)"),
+        ("a sum over a relative whole column", true, "=SUM(Sheet1!C:C)"),
+        ("a sum over a relative whole row", true, "=SUM(Sheet1!11:11)"),
+        ("a 3-D cell with a relative row", true, "=SUM(Sheet1:Sheet1!$C11)"),
+        ("a 3-D range with relative rows", true, "=SUM(Sheet1:Sheet1!$B11:$C11)"),
+        // No reference at all, and the same position read: the engine's own function contracts
+        // mark these two, at arity 0, as the placement-dependent ones.
+        ("an argument-less ROW()", true, "=ROW()"),
+        ("an argument-less COLUMN()", true, "=COLUMN()"),
+        // Implicit intersection picks the operand's cell in the reader's row or column.
+        ("the implicit-intersection operator", true, "=@Sheet1!$C$11:$C$12"),
         // Neither is placement-independent either, and neither may be a fatal load: the sheet a
         // name's TEXT cannot be resolved against is a name this shim cannot model, where the
         // sheet its SCOPE names is a corrupt blob and stays fatal.
@@ -875,6 +894,13 @@ fn an_absolute_reference_valued_defined_name_resolves_rather_than_faulting() {
         // The reference text is normalised with a leading `=` by the caller, so both spellings of
         // the same name reach the parser — FS-11 OPEN-20 records that normalisation.
         ("an =-prefixed cell name", "=Sheet1!$B$12", "=Thresholds", 46_099.0),
+        // A range written from its far corner is the ordered rectangle, which is what FS-01 §4.6
+        // and the managed grammar make of the same text. Built start-to-end as written, the
+        // engine read each of these as holding no cells and answered 0, silently.
+        ("a one-row range, right to left", "Sheet1!$C$11:$B$11", "=SUM(Thresholds)", 92_194.0),
+        ("its rows reversed", "Sheet1!$B$12:$C$11", "=SUM(Thresholds)", 184_393.0),
+        ("its columns reversed", "Sheet1!$C$11:$B$12", "=SUM(Thresholds)", 184_393.0),
+        ("both axes reversed", "Sheet1!$C$12:$B$11", "=SUM(Thresholds)", 184_393.0),
     ] {
         let s = Session::open(&options(), &gantt_with_name("Thresholds", false, text));
 
@@ -888,6 +914,34 @@ fn an_absolute_reference_valued_defined_name_resolves_rather_than_faulting() {
         assert!(p.unresolved.is_empty(), "{label}: {:?}", p.unresolved);
         let mut out = s.run((11, 4), formula, &[(11, 4)]);
         assert_eq!(numbers_of(&out, 1), vec![expected], "{label}");
+        unsafe { rendlio_recalc_v1_free(&mut out) };
+    }
+}
+
+/// The control for the formula route's refusal: a formula-valued name that reads no position of
+/// its own is still evaluated and registered — RE-1461.
+///
+/// `eval_text` refuses a name's text when its value depends on the cell that reads it, and these
+/// are the rows a refusal drawn too wide would also catch: an absolute reference, an open axis
+/// (the row of `$C:$C`, the column of `$11:$11`, neither of which a `$` could pin), and `ROW` and
+/// `COLUMN` given an argument, which read the argument and not the reader. Each is read from two
+/// cells and must answer the same for both.
+#[test]
+fn a_formula_valued_name_that_reads_no_position_of_its_own_still_resolves() {
+    for (label, text, expected) in [
+        ("an absolute cell", "=Sheet1!$C$11*1", 46_098.0),
+        ("an absolute whole column", "=SUM(Sheet1!$C:$C)", 92_198.0),
+        ("an absolute whole row", "=SUM(Sheet1!$11:$11)", 92_194.0),
+        ("ROW of an absolute cell", "=ROW(Sheet1!$C$11)", 11.0),
+        ("COLUMN of an absolute cell", "=COLUMN(Sheet1!$C$11)", 3.0),
+    ] {
+        let s = Session::open(&options(), &gantt_with_name("Thresholds", true, text));
+
+        let note = last_error(s.engine);
+        assert!(!note.contains("Thresholds"), "{label}: last_error said {note:?}");
+
+        let mut out = s.run((11, 4), "=Thresholds", &[(11, 4), (12, 7)]);
+        assert_eq!(numbers_of(&out, 2), vec![expected, expected], "{label}");
         unsafe { rendlio_recalc_v1_free(&mut out) };
     }
 }

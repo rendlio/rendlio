@@ -87,7 +87,10 @@ carries the full record, including what the absent directory cost while the row 
      shapes are registered: a name with a relative component is one fixed `CellRef` under one
      reading and a different cell per referencing cell under another, and which reading holds is
      FS-11 **OPEN-22** rather than something to infer, so such a name is left unmodelled and
-     FS-11 §2.7 (c) row 6 refuses the rules that read it.
+     FS-11 §2.7 (c) row 6 refuses the rules that read it. The formula shape refuses the same
+     thing: it is evaluated once, at the first sheet's A1, so a text whose value depends on the
+     reader's row or column — a relative reference, an argument-less `ROW()` or `COLUMN()`, the
+     `@` operator — is left unmodelled as well, rather than registered with the answer for A1.
 
 5. **The C ABI wire format is a columnar buffer, not UTF-8 JSON** — FS-11 OPEN-1 answered. Three
    planes (a kind byte, an `f64` little-endian word, a pooled UTF-8 string plane with `u32`

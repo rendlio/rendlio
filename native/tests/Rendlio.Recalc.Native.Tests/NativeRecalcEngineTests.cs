@@ -363,9 +363,9 @@ public sealed class NativeRecalcEngineTests
     /// <remarks>
     /// <para>The shape is the Vertex42 Simple Gantt's, which draws its bars through three
     /// sheet-local names whose <c>refersTo</c> carries a relative row — <c>'Project schedule'!$E1</c>
-    /// — and reads them from eight of its nine <c>expression</c> rules. One address cannot hold such
-    /// a name, because it denotes a different cell per referencing cell, and what the stored text is
-    /// anchored at is measured nowhere; OPEN-22's documented fallback is therefore to leave it
+    /// — and reads them from eight of its nine <c>expression</c> rules. Such a name is a different
+    /// cell per referencing cell under one reading and the address as written under the other, and
+    /// which holds is measured nowhere; OPEN-22's documented fallback is therefore to leave it
     /// unregistered so that its readers are refused.</para>
     /// <para><b>Preflight is the half under test, and it is the half that was wrong.</b> Every
     /// reference-valued name used to be registered in a variant the ad-hoc evaluation path does not
@@ -399,6 +399,75 @@ public sealed class NativeRecalcEngineTests
     }
 
     /// <summary>
+    /// The same refusal on the shim's FORMULA route: a name whose text FS-01 §4.6's grammar rejects,
+    /// and whose value depends on the cell that reads it, is refused by name — FS-11 <b>OPEN-22</b>.
+    /// </summary>
+    /// <param name="text">The name's text, in the form <c>workbook.xml</c> stores it.</param>
+    /// <param name="localSheetId">The sheet the name is local to, or <see langword="null"/>.</param>
+    /// <remarks>
+    /// A text the grammar rejects carries no areas, so <c>WriteDefinedNames</c> sends it as a formula
+    /// and the shim evaluates it ONCE, at the first sheet's A1, and registers the answer for every
+    /// reader. These rows are the ones whose answer depends on where they are read from: a relative
+    /// reference inside arithmetic — the second row is a Gantt duration's shape — and the
+    /// argument-less <c>ROW()</c> and <c>COLUMN()</c>. All four used to load silently, the first
+    /// answering B2 from every row; the refusal is what puts the identifier into W2502.
+    /// </remarks>
+    [Theory]
+    [InlineData("Gantt!$B2*1", null)]
+    [InlineData("Gantt!$C2-Gantt!$B2+1", null)]
+    [InlineData("ROW()", null)]
+    [InlineData("COLUMN()", 0)]
+    public void A_formula_valued_name_that_reads_its_reader_s_position_is_refused_by_name(
+        string text,
+        int? localSheetId)
+    {
+        using NativeRecalcEngine engine = NativeShim.Engine();
+        using IWorkbookHandle workbook = engine.LoadWorkbook(
+            GanttGrid(Formula("task_start", localSheetId, text)), CancellationToken.None);
+
+        PreparedExpression prepared =
+            engine.PrepareExpression(workbook, 0, new CellRef(2, 4), "D$1>=task_start");
+
+        ExpressionRefusal refusal = prepared.Refusal.ShouldNotBeNull();
+        refusal.Kind.ShouldBe(ExpressionRefusalKind.UnresolvableName);
+        refusal.Subject.ShouldBe("task_start");
+
+        engine.PrepareExpression(workbook, 0, new CellRef(2, 4), "D$1>=$B2").Refusal.ShouldBeNull();
+    }
+
+    /// <summary>
+    /// A reference-valued name written from its far corner denotes the ORDERED rectangle — FS-01
+    /// §4.6, "the area as a <c>CellRange</c> whose corners are ordered".
+    /// </summary>
+    /// <param name="refersTo">The name's reference text: the same four cells, corners swapped.</param>
+    /// <remarks>
+    /// The managed grammar orders the corners, but the adapter sends the shim the TEXT, which the
+    /// shim parses again. Built start-to-end as written, the engine read each of these as a range
+    /// holding no cells: <c>SUM</c> answered 0, with no refusal and nothing reported.
+    /// </remarks>
+    [Theory]
+    [InlineData("Gantt!$C$3:$B$2")]
+    [InlineData("Gantt!$B$3:$C$2")]
+    [InlineData("Gantt!$C$2:$B$3")]
+    public void A_name_written_from_its_far_corner_denotes_the_ordered_rectangle(string refersTo)
+    {
+        using NativeRecalcEngine engine = NativeShim.Engine();
+        using IWorkbookHandle workbook = engine.LoadWorkbook(
+            GanttGrid(Name("task_range", null, refersTo)), CancellationToken.None);
+
+        PreparedExpression prepared =
+            engine.PrepareExpression(workbook, 0, new CellRef(2, 4), "SUM(task_range)");
+        prepared.Refusal.ShouldBeNull();
+
+        IReadOnlyList<EngineValue> values = engine.EvaluateExpressions(
+            workbook, prepared, [new CellRef(2, 4)], NativeShim.Options(), CancellationToken.None);
+
+        // B2:C3 — both tasks' start days and lengths, so only the whole rectangle sums to this.
+        values.ShouldHaveSingleItem().Kind.ShouldBe(EngineValueKind.Number);
+        values[0].Number.ShouldBe(Thursday1900 + 3 + Saturday1900 + 5);
+    }
+
+    /// <summary>
     /// The other half of OPEN-22's rule: a fully ABSOLUTE reference-valued name resolves, and
     /// carries its value through evaluation rather than faulting there.
     /// </summary>
@@ -413,7 +482,7 @@ public sealed class NativeRecalcEngineTests
     {
         using NativeRecalcEngine engine = NativeShim.Engine();
         using IWorkbookHandle workbook = engine.LoadWorkbook(
-            GanttGrid(Name("task_start", null, "Gantt!$B$2")), CancellationToken.None);
+            GanttGrid(Name("task_start", null, "Gantt!$B$3")), CancellationToken.None);
 
         PreparedExpression prepared =
             engine.PrepareExpression(workbook, 0, new CellRef(2, 4), "D$1>=task_start");
@@ -428,10 +497,11 @@ public sealed class NativeRecalcEngineTests
             NativeShim.Options(),
             CancellationToken.None);
 
-        // `task_start` is B2, which holds the first of the twenty header days, so every day of the
-        // header is on or after it. A name that silently resolved to nothing would answer FALSE.
+        // `task_start` is B3, which holds the third of the twenty header days, so eighteen of them
+        // are on or after it. The count is the address: a name resolving to an empty cell, to B2 or
+        // to either task's length would make all twenty answer TRUE.
         answered.Count(static value => value.Kind == EngineValueKind.Boolean && value.Boolean)
-            .ShouldBe(20);
+            .ShouldBe(18);
     }
 
     [Fact]
@@ -946,16 +1016,6 @@ public sealed class NativeRecalcEngineTests
     }
 
     /// <summary>
-    /// The grid the Gantt template is built on — a twenty-day header at <c>D1:W1</c> and two
-    /// tasks — as a values-only model rather than as a package.
-    /// </summary>
-    /// <returns>The model, in the 1900 date system.</returns>
-    /// <remarks>
-    /// Written in code so the tests that are about the ADAPTER do not also depend on a fixture
-    /// being parseable: the parity measurement against Excel's own saved values is
-    /// <see cref="GanttParityTests"/>'s, and it reads the committed workbook.
-    /// </remarks>
-    /// <summary>
     /// A defined name built the way <c>WorkbookReader</c> builds one — through FS-01 §4.6's own
     /// grammar, so <see cref="DefinedName.IsReferenceUnion"/> is whatever a real parse makes it.
     /// </summary>
@@ -966,10 +1026,10 @@ public sealed class NativeRecalcEngineTests
     /// <remarks>
     /// Hand-writing <c>Areas: []</c> here would be a different test: that flag is what
     /// <c>WriteDefinedNames</c> reads to choose between the shim's reference branch and its
-    /// formula branch, so an empty list routes a reference text down the branch that pre-evaluates
-    /// it once at A1 — silently answering, where the reference branch refuses. §4.6's grammar
-    /// admits a relative component (<c>Sheet1!A1</c> parses), which is what puts the shape below
-    /// on the branch under test at all.
+    /// formula branch, and an empty list sends a reference text down the formula branch, which
+    /// evaluates it once at A1 instead of registering its address — <see cref="Formula"/> is
+    /// that route's builder. §4.6's grammar admits a relative component (<c>Sheet1!A1</c>
+    /// parses), which is what puts the shapes this builds on the reference branch at all.
     /// </remarks>
     private static DefinedName Name(string name, int? localSheetId, string refersTo)
     {
@@ -980,6 +1040,39 @@ public sealed class NativeRecalcEngineTests
         return new DefinedName(name, localSheetId, refersTo, areas ?? []);
     }
 
+    /// <summary>
+    /// A defined name whose text FS-01 §4.6's grammar REJECTS, built as <c>WorkbookReader</c> builds
+    /// one: no areas, so <c>WriteDefinedNames</c> sends it down the shim's formula branch.
+    /// </summary>
+    /// <param name="name">The name.</param>
+    /// <param name="localSheetId">The sheet the name is local to, or <see langword="null"/>.</param>
+    /// <param name="text">The name's text.</param>
+    /// <returns>The name, with no areas.</returns>
+    /// <remarks>
+    /// <see cref="Name"/>'s mirror image, and its assertion is the mirror of that one's: a text the
+    /// grammar accepted would reach the reference branch instead, and a test of the formula
+    /// branch would then pass or fail for a reason that is not its own.
+    /// </remarks>
+    private static DefinedName Formula(string name, int? localSheetId, string text)
+    {
+        DefinedNameGrammar.TryParse(text, out _).ShouldBeFalse(
+            text + " is a reference union by FS-01 §4.6's grammar, so it would reach the shim's "
+            + "reference branch and this test would not be testing what it says");
+
+        return new DefinedName(name, localSheetId, text, []);
+    }
+
+    /// <summary>
+    /// The grid the Gantt template is built on — a twenty-day header at <c>D1:W1</c> and two
+    /// tasks — as a values-only model rather than as a package.
+    /// </summary>
+    /// <param name="names">The workbook's defined names, if any.</param>
+    /// <returns>The model, in the 1900 date system.</returns>
+    /// <remarks>
+    /// Written in code so the tests that are about the ADAPTER do not also depend on a fixture
+    /// being parseable: the parity measurement against Excel's own saved values is
+    /// <see cref="GanttParityTests"/>'s, and it reads the committed workbook.
+    /// </remarks>
     private static WorkbookModel GanttGrid(params DefinedName[] names)
     {
         List<(int Row, int Column, CellValue Value)> cells = [];
