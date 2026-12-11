@@ -79,3 +79,15 @@ FS-06 §12 classifies; FS-03 §8.5 step 2 decides. The greedy fill that consumes
 column width, the indent and a shaped advance, none of which appear anywhere in this directory —
 so `input.xlsx` states no column width and the assertions make no claim about where a line falls.
 When §8.5's soft-wrap half lands, this workbook is the input its end-to-end assertion can use.
+
+## Both verbs
+
+`rendlio sheets diagnose` over these bytes answers **exit 0** where `rendlio sheets convert` answers
+**exit 2**, and that difference is stated rather than accidental (FS-09 §5, FS-09 **OPEN-6**).
+`F-TXT-cjk` is this workbook's only `unsupported` id, and FS-09 §5 rules it outside a diagnose: its
+refusal is "no face in this run's resolved stack covers these characters" (FS-06 §10) — a fact about
+the **host's fonts** rather than about the file, so the same bytes would diagnose one way on a box
+carrying a CJK face and another without it.
+
+`tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` carries this fixture as a stated row and
+**asserts that the two verbs differ**, so the difference cannot quietly stop being true.

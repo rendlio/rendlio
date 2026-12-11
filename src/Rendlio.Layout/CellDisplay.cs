@@ -256,6 +256,48 @@ internal sealed class CellDisplayFormatter
         return new CellDisplay(segments, result.ColorOverride, result.Class, result.NumericHashEligible);
     }
 
+    /// <summary>
+    /// FS-09 §5's diagnose reading of this seam: every format code the style table can hand a cell,
+    /// compiled once, with FS-02's compile-time diagnostics published against one location.
+    /// </summary>
+    /// <param name="location">
+    /// Where the entries are attributed — a workbook-level part, because a run that formats no cell
+    /// has none to name and FS-09 §2 will not take a location built from nothing.
+    /// </param>
+    /// <exception cref="ArgumentNullException"><paramref name="location"/> is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// <para>
+    /// <b>The compile diagnostics and only those.</b> <see cref="FormatResult.Diagnostics"/> is a
+    /// function of a <em>value</em> — FS-02 §1 attributes it to the cell that carried it — and there
+    /// is no cell here; <see cref="CompiledFormat.Diagnostics"/> is a function of the cache key
+    /// alone, which is the code, so it is knowable from <c>styles.xml</c> and is exactly what FS-02
+    /// §5's once-per-key cadence already reports. The same <see cref="_reportedCodes"/> set bounds
+    /// it, so a code reached twice through two <c>xf</c>s is published once.
+    /// </para>
+    /// <para>
+    /// <b>The set is <c>cellXfs</c>, resolved through FS-01 §6.3's ladder</b> — the codes an
+    /// <c>xf</c> a cell can name resolves to — rather than the <c>numFmts</c> table as written. A
+    /// custom code the file declares and no <c>xf</c> references is a code no conversion could ever
+    /// compile, and reporting it would make a diagnose refuse a workbook a conversion renders
+    /// faithfully: the same disagreement this pass exists to close, pointing the other way.
+    /// </para>
+    /// </remarks>
+    internal void ClassifyStyleCodes(ReportLocation location)
+    {
+        ArgumentNullException.ThrowIfNull(location);
+
+        foreach (CellFormat format in _styles.CellFormats)
+        {
+            string code = BuiltInFormatCodes.Resolve(_styles.NumberFormats, format.NumberFormatId, _regional).Code;
+            if (!_reportedCodes.Add(code))
+            {
+                continue;
+            }
+
+            Publish(_engine.Compile(code, _culture, _date1904, _palette).Diagnostics, location);
+        }
+    }
+
     /// <summary>FS-03 §5.5's <c>@errors</c> table over an error cell's FS-02 display.</summary>
     /// <param name="displayed">FS-02 §13's literal for the error, as segments.</param>
     /// <param name="errors">The resolved attribute.</param>

@@ -118,3 +118,15 @@ whatever FS-03 hands it — the opt-in is the harness standing in for that seam,
 stage is optional.
 
 Add `expected.ir.json` when the layout front lands, if the IR is worth pinning here too.
+
+## Both verbs
+
+The two verbs answer this workbook differently, and the difference is the fixture's design rather
+than FS-09 §4's ladder disagreeing with itself. `rendlio sheets convert` is refused by FS-10 §2's
+pre-flight — no sheet here carries printable content — so it answers `invalid-input`, **exit 3**,
+without ever reading the ladder. `rendlio sheets diagnose` has no such pre-flight and reads the
+ladder normally: the chartsheet, the dialog sheet and the macro sheet are `unsupported` (FS-01
+§4.9), so it answers **exit 2**.
+
+`tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` carries this fixture as a stated row and
+asserts the difference, so it cannot be mistaken for the silence RE-1458 closed.

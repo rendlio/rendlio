@@ -120,3 +120,20 @@ child's and slots in between the `clipRect` and the `restore` without moving any
 Layer 7 — §14's drawing frames — is wired and sits in that same span, drawing nothing here: this
 workbook anchors no frame. This golden already pins glyphs, positions, sizes, colours and fonts:
 layer 8's on every page, and layer 6's for the five valued cells.
+
+## Both verbs
+
+`rendlio sheets diagnose` over these bytes answers **exit 2** with the same two `unsupported`
+entries the conversion reports — `F-LAY-hf-path` and `F-LAY-hf-picture`, count 1 each, with `W3019`
+and `W3020` beside them. FS-09 §5's print-settings classification runs §11.1's tokenizer over every
+`headerFooter` string a sheet states, which is where `&Z` and `&G` are found; no page is needed to
+find a character in a string a producer wrote.
+
+**The counts are per stated string here and per selected page in a conversion**, and FS-09 §4's
+ladder is blind to the difference (FS-09 §5). §11.3 picks one of the six strings per page from that
+page's position and parity, so a conversion tokenises a string once per variant some page selected;
+a run that paginates nothing cannot ask which, reads all six, and reads two identical strings once.
+On this workbook the two verbs agree on the numbers as well as on the ids.
+
+Before RE-1458 this workbook diagnosed **exit 0** and converted **exit 2**;
+`tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` is what keeps them together.

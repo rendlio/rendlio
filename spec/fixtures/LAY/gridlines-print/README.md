@@ -182,3 +182,16 @@ resolution (`SheetFills`), so the ink and the suppression cannot disagree. The `
 its hidden row 4 and its hidden column D and contributes **no** `fillRect` at all — both are 0 pt
 (§2.4, §3.1) and paint nothing (§3.3), which is the same zero-extent reading §7's own clause takes
 there (FS-03 OPEN-32).
+
+## Both verbs
+
+`rendlio sheets diagnose` over these bytes answers **exit 2** with the same `unsupported` entry the
+conversion reports — `F-LAY-headings`, count 1, located at the `Headings` sheet. FS-09 §5's
+print-settings classification is what reaches it without a page: `printOptions/@headings` is an
+attribute a producer wrote into the worksheet part, and §7's decision not to draw a band is taken
+from that attribute alone. `W3007` comes with it, at the same sheet.
+
+Before RE-1458 this workbook diagnosed **exit 0** and converted **exit 2**, which is two verdicts for
+one file — the silence FS-00 §7 calls a defect, and the reason FS-09 §4 gives diagnose's exit 2 one
+meaning. `tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` drives both verbs over this
+workbook and every other committed fixture, so the two rungs cannot part again unannounced.

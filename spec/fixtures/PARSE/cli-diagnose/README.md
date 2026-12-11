@@ -114,3 +114,17 @@ No `expected.ir.json`: a diagnose run produces no IR, and this fixture's subject
 When `convert` lands, the same bytes will exit 2 through the convert path as well — with `rendered`
 entries filtered out (FS-09 §3) and `pages.count` above zero — and that belongs in a fixture of the
 convert front's rather than here.
+
+## Both verbs
+
+The other verb over these same bytes answers **exit 3**, and that is this fixture's design rather
+than FS-09 §4's ladder disagreeing with itself: no sheet here carries printable content — every sheet
+part is a stub — so `rendlio sheets convert` is refused by FS-10 §2's pre-flight
+(`invalid-input`) without ever reading the ladder, while the diagnose above reads it and finds the
+three non-worksheets `unsupported`.
+
+`tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` sweeps both verbs over every committed
+workbook fixture and asserts that the exit-2 rung agrees; this fixture is one of its six stated
+rows, where the difference is asserted instead. That sweep is what RE-1458 added after eight
+fixtures were found diagnosing **exit 0** against a conversion's **exit 2** with nothing in the tree
+to see it.
