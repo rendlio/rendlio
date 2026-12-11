@@ -33,18 +33,20 @@ namespace Rendlio.Layout;
 /// status is a hard failure on both paths rather than on one.
 /// </para>
 /// <para>
-/// <b>Which cells: every cell of a worksheet that carries a value.</b> A conversion compiles a
-/// code when a cell carrying it is laid out, and never for a blank — FS-02 §13 renders a blank as
-/// nothing whatever its code — so the set a diagnose may compile is the codes its non-blank cells
-/// name through FS-01 §6.2's <c>s(cell)</c> and §6.3's ladder, and nothing wider: a code the file
-/// declares and no cell names, or that only blank cells name, is a code no conversion compiles, and
-/// refusing a workbook for one would be this same disagreement pointing the other way. It is not
-/// narrower either: which cells a page lays out — the print area, a hidden row or column, a merged
-/// range's non-anchor members — is FS-03 §4's answer and a render's, so a code carried only by a
-/// cell no page lays out is reported here and compiled by no conversion. FS-09 §5 states that as one
-/// of the places the two verbs part. A sheet FS-03 §4.3 does not lay out at all (a chartsheet, a
-/// dialog or a macro sheet) is skipped, as <see cref="PrintSettingsInspection"/> skips it: FS-01
-/// §4.9's unrendered-sheet pass is what the report owes those.
+/// <b>Which cells: every cell of a worksheet that carries a value.</b> A conversion reports a
+/// code's diagnostics when a cell carrying it is laid out, and never for a blank — FS-02 §13
+/// renders a blank as nothing whatever its code — so the set a diagnose may compile is the codes
+/// its non-blank cells name through FS-01 §6.2's <c>s(cell)</c> and §6.3's ladder, and nothing
+/// wider: a code the file declares and no cell names, or that only blank cells name, is a code no
+/// conversion compiles, and refusing a workbook for one would be this same disagreement pointing
+/// the other way. It is not narrower either: which cells a page lays out — the print area, a hidden
+/// row or column, a merged range's non-anchor members — is FS-03 §4's answer and a render's, so a
+/// code carried only by a cell no page lays out is reported here and by no conversion, which
+/// compiles such a code at most while FS-03 §3.2 measures the cell's row, into an accumulator it
+/// drops (<c>AutoHeightCells</c>). FS-09 §5 states that as one of the places the two verbs part. A
+/// sheet FS-03 §4.3 does not lay out at all (a chartsheet, a dialog or a macro sheet) is skipped, as
+/// <see cref="PrintSettingsInspection"/> skips it: FS-01 §4.9's unrendered-sheet pass is what the
+/// report owes those.
 /// </para>
 /// <para>
 /// <b>One instance per run, and that is the cadence.</b> FS-02 §5 publishes a code once per run,
