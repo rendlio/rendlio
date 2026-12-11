@@ -354,6 +354,86 @@ public sealed class NativeRecalcEngineTests
             workbook, prepared, [new CellRef(2, 4)], NativeShim.Options(), CancellationToken.None));
     }
 
+    /// <summary>
+    /// A defined name whose reference carries a RELATIVE component is refused at preflight, by
+    /// name — FS-11 <b>OPEN-22</b>, §2.7 (c) row 6.
+    /// </summary>
+    /// <param name="refersTo">The name's reference text, in the form <c>workbook.xml</c> stores it.</param>
+    /// <param name="localSheetId">The sheet the name is local to, or <see langword="null"/>.</param>
+    /// <remarks>
+    /// <para>The shape is the Vertex42 Simple Gantt's, which draws its bars through three
+    /// sheet-local names whose <c>refersTo</c> carries a relative row — <c>'Project schedule'!$E1</c>
+    /// — and reads them from eight of its nine <c>expression</c> rules. One address cannot hold such
+    /// a name, because it denotes a different cell per referencing cell, and what the stored text is
+    /// anchored at is measured nowhere; OPEN-22's documented fallback is therefore to leave it
+    /// unregistered so that its readers are refused.</para>
+    /// <para><b>Preflight is the half under test, and it is the half that was wrong.</b> Every
+    /// reference-valued name used to be registered in a variant the ad-hoc evaluation path does not
+    /// resolve, so the name passed preflight with no refusal at all and <c>EvaluateExpressions</c>
+    /// then faulted with <c>#NAME?</c> — after FS-04 §5.11 had already reported the rule as one that
+    /// runs. A refusal here is what puts the identifier into W2502 instead of into a fault.</para>
+    /// </remarks>
+    [Theory]
+    [InlineData("Gantt!$B2", null)]
+    [InlineData("Gantt!B$2", null)]
+    [InlineData("Gantt!$B2:$C$3", null)]
+    [InlineData("Gantt!$B2", 0)]
+    public void A_defined_name_with_a_relative_component_is_refused_by_name(
+        string refersTo,
+        int? localSheetId)
+    {
+        using NativeRecalcEngine engine = NativeShim.Engine();
+        using IWorkbookHandle workbook = engine.LoadWorkbook(
+            GanttGrid(Name("task_start", localSheetId, refersTo)), CancellationToken.None);
+
+        PreparedExpression prepared =
+            engine.PrepareExpression(workbook, 0, new CellRef(2, 4), "D$1>=task_start");
+
+        ExpressionRefusal refusal = prepared.Refusal.ShouldNotBeNull();
+        refusal.Kind.ShouldBe(ExpressionRefusalKind.UnresolvableName);
+        refusal.Subject.ShouldBe("task_start");
+
+        // The refusal is the RULE's and never the sheet's: a rule that does not read the name still
+        // prepares. Without this the assertion above would pass on a workbook that failed to load.
+        engine.PrepareExpression(workbook, 0, new CellRef(2, 4), "D$1>=$B2").Refusal.ShouldBeNull();
+    }
+
+    /// <summary>
+    /// The other half of OPEN-22's rule: a fully ABSOLUTE reference-valued name resolves, and
+    /// carries its value through evaluation rather than faulting there.
+    /// </summary>
+    /// <remarks>
+    /// This is the regression. The name below is absolute in both components, so nothing about it
+    /// is undecided — and it too answered <c>#NAME?</c> at evaluation until the shim began
+    /// registering a reference-valued name in a variant the ad-hoc path resolves (ADR-019
+    /// decision 4). Preflight said nothing was wrong, which is what made it invisible.
+    /// </remarks>
+    [Fact]
+    public void An_absolute_defined_name_resolves_rather_than_faulting_at_evaluation()
+    {
+        using NativeRecalcEngine engine = NativeShim.Engine();
+        using IWorkbookHandle workbook = engine.LoadWorkbook(
+            GanttGrid(Name("task_start", null, "Gantt!$B$2")), CancellationToken.None);
+
+        PreparedExpression prepared =
+            engine.PrepareExpression(workbook, 0, new CellRef(2, 4), "D$1>=task_start");
+
+        prepared.Refusal.ShouldBeNull();
+        prepared.NamesReferenced.ShouldBeEmpty();
+
+        IReadOnlyList<EngineValue> answered = engine.EvaluateExpressions(
+            workbook,
+            prepared,
+            [.. Enumerable.Range(4, 20).Select(static column => new CellRef(2, column))],
+            NativeShim.Options(),
+            CancellationToken.None);
+
+        // `task_start` is B2, which holds the first of the twenty header days, so every day of the
+        // header is on or after it. A name that silently resolved to nothing would answer FALSE.
+        answered.Count(static value => value.Kind == EngineValueKind.Boolean && value.Boolean)
+            .ShouldBe(20);
+    }
+
     [Fact]
     public void A_formula_over_FS11_3_2_s_nesting_cap_is_a_structural_limit()
     {
@@ -875,7 +955,32 @@ public sealed class NativeRecalcEngineTests
     /// being parseable: the parity measurement against Excel's own saved values is
     /// <see cref="GanttParityTests"/>'s, and it reads the committed workbook.
     /// </remarks>
-    private static WorkbookModel GanttGrid()
+    /// <summary>
+    /// A defined name built the way <c>WorkbookReader</c> builds one — through FS-01 §4.6's own
+    /// grammar, so <see cref="DefinedName.IsReferenceUnion"/> is whatever a real parse makes it.
+    /// </summary>
+    /// <param name="name">The name.</param>
+    /// <param name="localSheetId">The sheet the name is local to, or <see langword="null"/>.</param>
+    /// <param name="refersTo">The reference text.</param>
+    /// <returns>The name, with its parsed areas.</returns>
+    /// <remarks>
+    /// Hand-writing <c>Areas: []</c> here would be a different test: that flag is what
+    /// <c>WriteDefinedNames</c> reads to choose between the shim's reference branch and its
+    /// formula branch, so an empty list routes a reference text down the branch that pre-evaluates
+    /// it once at A1 — silently answering, where the reference branch refuses. §4.6's grammar
+    /// admits a relative component (<c>Sheet1!A1</c> parses), which is what puts the shape below
+    /// on the branch under test at all.
+    /// </remarks>
+    private static DefinedName Name(string name, int? localSheetId, string refersTo)
+    {
+        DefinedNameGrammar.TryParse(refersTo, out IReadOnlyList<NameArea>? areas).ShouldBeTrue(
+            refersTo + " is not a reference union by FS-01 §4.6's grammar, so it would reach the "
+            + "shim's formula branch and this test would not be testing what it says");
+
+        return new DefinedName(name, localSheetId, refersTo, areas ?? []);
+    }
+
+    private static WorkbookModel GanttGrid(params DefinedName[] names)
     {
         List<(int Row, int Column, CellValue Value)> cells = [];
         for (int day = 0; day < 20; day++)
@@ -888,7 +993,8 @@ public sealed class NativeRecalcEngineTests
         cells.Add((3, 2, new CellValue.Number(Saturday1900)));
         cells.Add((3, 3, new CellValue.Number(5)));
 
-        return NativeShim.Workbook("Gantt", DateSystem.Date1900, [.. cells]);
+        return NativeShim.Workbook(
+            DateSystem.Date1900, [NativeShim.Worksheet(0, 1, "Gantt", cells)], names);
     }
 
     /// <summary>Request blobs the shim's reader must refuse, each broken a different way.</summary>
