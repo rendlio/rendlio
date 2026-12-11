@@ -177,3 +177,18 @@ be refused; the right-to-left text is ordinary inline string content, and the sh
 `rightToLeft` view and no `readingOrder` alignment, both of which are M4's and neither of which this
 fixture needs. The row in [`spec/excel-verdicts.json`](../../../excel-verdicts.json) pins that to
 these exact bytes.
+
+## Both verbs
+
+`rendlio sheets diagnose` over these bytes answers **exit 0** where `rendlio sheets convert` answers
+**exit 2**, and that difference is stated rather than accidental (FS-09 §5, FS-09 **OPEN-6**).
+`F-TXT-rtl` is this workbook's only `unsupported` id, and unlike its `F-TXT-cjk` sibling it *is* a
+fact about the file's characters — FS-06 §6.3 reads their Bidi_Class and nothing else. It is outside
+a diagnose on the other half of the same test: §6.3 raises it once per **shaped** cell, and which
+cells a run shapes is which cells it renders, which is FS-03 §4's answer and the half of FS-09
+OPEN-6 that is still open.
+
+This is therefore the one committed workbook whose diagnose verdict the remaining half of OPEN-6
+would move. `tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` carries it as a stated row and
+**asserts that the two verbs differ**, so the day that half is decided is a red row rather than a
+silent widening.

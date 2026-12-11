@@ -180,6 +180,8 @@ Until M1S a chartsheet in the selection contributes **zero pages** and `sheets[]
 
 All from `xl/worksheets/sheetN.xml` `pageSetup`, `pageMargins`, `printOptions`, `sheetPr/pageSetUpPr`. The `r:id` link to `printerSettings*.bin` is ignored (device-specific binary; everything print-semantic is in the XML).
 
+**Both verbs resolve this section, and that is FS-09 §5's decision rather than this one's.** `rendlio sheets diagnose` runs §5's resolution, §7's `@headings` flag and §11.1's tokenizer over every `headerFooter` string a sheet states, because each of their refusals — `@cellComments ≠ none`, `@headings="1"`, a `&Z` or a `&G` — is an attribute or a character a producer wrote into the worksheet part and none of them needs a page. It stops there: **no print region, no pagination, no titles**, so §4.2's `W3021` and every §6 entry are a conversion's alone, each being a statement about pages, and a sheet §4.3 gives no page setup (a chartsheet, a dialog or a macro sheet) is not resolved from either verb. The practical consequence for anything written below: a refusal added here that reads only the markup is raised by both verbs from the day it lands, and one that reads a rectangle is not — `DiagnoseConvertRungTests` is what says which of the two it turned out to be.
+
 ### 5.1 Paper size
 
 `pageSetup/@paperSize` (default **1**). If `@paperWidth`/`@paperHeight` are both present (ST_PositiveUniversalMeasure, e.g. `210mm`, `8.5in`; units mm|cm|in|pt|pc|pi), they override the code. Unknown code without explicit dimensions → Letter + `W3001`.

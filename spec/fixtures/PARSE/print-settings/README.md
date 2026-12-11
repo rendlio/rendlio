@@ -161,3 +161,17 @@ parse. Every deviation this fixture could produce would be a defect.
 
 `expected.ir.json` is deliberately absent: these settings produce no IR until FS-03 resolves them
 into a `ResolvedPageSetup` and paginates.
+
+## Both verbs
+
+`rendlio sheets diagnose` over these bytes answers **exit 2** with the same two `unsupported`
+entries the conversion reports — `F-LAY-comments-print` and `F-LAY-headings`, count 1 each, with
+`W3016` and `W3007` beside them. Both are `pageSetup` / `printOptions` attributes, so FS-09 §5's
+print-settings classification resolves them with no geometry and no page: the classification runs
+FS-03 §5's resolution and §7's headings flag and stops there — no print region, no pagination, no
+titles — because everything past that is a statement about pages.
+
+`F-LAY-comments-print` here is not the same fact as FS-01 §4.9's `skipped` occurrence on that id for
+a comments *part*; the two readings are FS-01 OPEN-25's, and only the `unsupported` one is FS-03
+§5.5's. Before RE-1458 this workbook diagnosed **exit 0** and converted **exit 2**;
+`tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` drives both verbs over it now.

@@ -67,3 +67,13 @@ RENDLIO_WRITE_FIXTURES=1 dotnet test tests/Rendlio.Ooxml.Tests -f net10.0 \
 Outcome unchanged through M4. At **M5**, when strict support lands, this fixture flips: the same
 bytes must then parse, and it becomes a positive fixture asserting the strict-to-transitional
 element mapping with W1008 gone. Keep the file; change the expectations.
+
+## Both verbs
+
+The two verbs answer this workbook differently by design. `rendlio sheets convert` is refused by
+FS-10 §2's pre-flight — no sheet reaches it with printable content — so it answers `invalid-input`,
+**exit 3**, before FS-09 §4's ladder is read. `rendlio sheets diagnose` has no pre-flight and reads
+the ladder, answering **exit 2** for what the file holds.
+
+`tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` carries this fixture as a stated row and
+asserts the difference.

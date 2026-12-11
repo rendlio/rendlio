@@ -1,6 +1,7 @@
 using Rendlio.Charts;
 using Rendlio.Layout;
 using Rendlio.Model;
+using Rendlio.NumberFormats;
 using Rendlio.Ooxml;
 using Rendlio.Report;
 using IRecalcEngine = Rendlio.Recalc.IRecalcEngine;
@@ -9,10 +10,11 @@ namespace Rendlio.Engine;
 
 /// <summary>
 /// The FS-09 §5 diagnose pipeline: FS-00 §3 stages 1–2 — <see cref="WorkbookLoading.Load"/> — and,
-/// on top of them, the two passes that are the whole of what stage 4 owes a run which renders
-/// nothing — FS-04 §3's rule <em>collection</em> and FS-04 §9.6's sparkline
-/// <em>classification</em> — beside the one decision of stage 5 that needs no page: FS-19 §2–§6's
-/// grade for every drawing frame layer 7 draws. It writes no document, so it is a
+/// on top of them, the four passes that are the whole of what stage 4 owes a run which renders
+/// nothing — FS-04 §3's rule <em>collection</em>, FS-04 §9.6's sparkline
+/// <em>classification</em>, FS-03 §5's print-settings classification and FS-02's format-code
+/// diagnostics — beside the one decision of stage 5 that needs no page: FS-19 §2–§6's grade for
+/// every drawing frame layer 7 draws. It writes no document, so it is a
 /// <see cref="ConversionPipeline"/> that never touches the scope it is handed.
 /// </summary>
 /// <remarks>
@@ -72,6 +74,25 @@ namespace Rendlio.Engine;
 /// nothing else. What this run cannot have is FS-03 §14's rectangle, which is resolved through a
 /// grid it never measures; FS-09 §5 states what that leaves the two verbs disagreeing about, and
 /// FS-19 §10.1's three page-assembly codes stay a conversion's because they are facts about pages.
+/// </para>
+/// <para>
+/// <b>Why print settings and format codes are classified beside them</b> (RE-1458, FS-09 §5,
+/// FS-09 OPEN-6). Nine registered ids were raised only by stage-3/4 code this pipeline never
+/// reached, and eight committed fixtures exited 2 from <c>convert</c> and 0 from <c>diagnose</c> on
+/// that account. <b>Seven of the nine need no page</b>, and the two passes here are what reach them:
+/// <see cref="PrintSettingsInspection.Classify"/> for <c>F-LAY-comments-print</c>
+/// (<c>pageSetup/@cellComments</c>), <c>F-LAY-headings</c> (<c>printOptions/@headings</c>) and
+/// <c>F-LAY-hf-path</c> / <c>F-LAY-hf-picture</c> (a <c>&amp;Z</c> or <c>&amp;G</c> in a
+/// <c>headerFooter</c> string), and <see cref="NumberFormatInspection.Classify"/> for
+/// <c>F-NUM-cjk-era</c>, <c>F-NUM-thai-calendar</c> and <c>F-NUM-lang-modifier</c> — with
+/// <c>F-NUM-locale</c>, which is not one of the nine, reached by the same compile. Each is an
+/// attribute, a character or a format code a producer wrote into a part, so both passes are the
+/// collection's own argument reaching two more fronts unchanged. <b>The other two are FS-06's text
+/// readings</b> — <c>F-TXT-cjk</c> and <c>F-TXT-rtl</c> — and they are deliberately <em>not</em>
+/// here, for the two different reasons FS-09 §5 states: the first turns on whether this host's
+/// fonts cover the characters, which is not a fact about the file at all, and the second is a fact
+/// about the file raised per shaped run of a <em>rendered</em> cell, which is FS-03 §4's answer and
+/// the half of OPEN-6 still open.
 /// </para>
 /// <para>
 /// <b>Which of FS-04 §8's three caps that spends, precisely.</b> The rule-count cap, and only it.
@@ -235,8 +256,10 @@ public static class WorkbookInspection
     /// is empty is FS-03 §4.3's answer and there is no LAYOUT stage here to ask. So the test is the
     /// parse-level reading of FS-10 §2's <c>--sheets</c> default, "all sheets with print content" —
     /// a visible worksheet that carries content. A sheet with content whose print area excludes all
-    /// of it therefore reads <c>true</c> here and would read <c>false</c> from a conversion; that
-    /// narrowing is <b>FS-09 OPEN-6</b>, recorded rather than taken silently.
+    /// of it therefore reads <c>true</c> here and would read <c>false</c> from a conversion, and
+    /// <b>FS-09 OPEN-6 ratified that</b> on 2026-12-09 rather than leaving it provisional: a
+    /// diagnose reports what the file contains, and whether a print area excludes content is a fact
+    /// about a render.
     /// </remarks>
     public static bool WouldPrint(Sheet sheet)
     {
@@ -269,6 +292,13 @@ public static class WorkbookInspection
         DateOnly referenceDate = options.ReferenceDate
             ?? throw WorkbookConversion.HostMustSupply(
                 $"{nameof(ConvertOptions)}.{nameof(ConvertOptions.ReferenceDate)}");
+
+        // FS-02 §15.4's snapshot, resolved here for that same rule rather than at the format-code
+        // pass that needs it: a tag outside the snapshot is refused (FS-02 OPEN-26), the refusal is
+        // knowable before a byte is read, and discovering it after PARSE would spend a workbook's
+        // worth of work to say so. FS-10 §2's reader has already refused it for every CLI run, so
+        // this arm belongs to a library host that skipped its own check.
+        CultureSpec culture = WorkbookConversion.RenderCulture(options);
 
         TimeSpan started = governor.Elapsed;
 
@@ -386,26 +416,61 @@ public static class WorkbookInspection
                 // refusal.
                 SparklineLayer.Classify(sheet, workbook.Sheets, report);
 
-                // FS-19 §2–§6, beside both and behind the same checkpoint: the pre-render emitter
-                // stopped reporting xdr:sp, xdr:cxnSp and xdr:grpSp when layer 7 started drawing
-                // them, and layer 7 is a stage this pipeline does not run — so without this line a
-                // diagnose said nothing about any of the three while a conversion of the same bytes
-                // reached exit 2 on them (RE-1434). Every sheet again, for the same reason. The grade
-                // is the one layer 7 records, decided without a page; §10.1's page-assembly codes are
-                // a conversion's alone. FS-03 §14.1's picture grade rides the same call since
-                // RE-1248 took xdr:pic out of that emitter, and it is why the media table goes in:
-                // whether a picture's bytes were admitted is the one fact its grade needs that the
-                // frame does not carry, and the load above ran FS-01 §2.1's images module for this
-                // verb exactly as for a conversion.
+                // FS-03 §5's print settings, third and for the third time the same argument
+                // (RE-1458): @cellComments, @headings and a &Z or &G in a headerFooter string are
+                // attributes and characters a producer wrote into the worksheet part, so a workbook
+                // whose only unsupported construct is one of them has to reach FS-09 §4's exit 2
+                // from either verb. Every sheet again; the pass itself skips what FS-03 §4.3 gives
+                // no page setup. It resolves §5 and reads §11.1's strings and stops there — no print
+                // region, no pagination — because everything past that is a statement about pages.
+                PrintSettingsInspection.Classify(sheet, report);
+
+                // FS-19 §2–§6, after the three passes above and behind the same checkpoint: the
+                // pre-render emitter stopped reporting xdr:sp, xdr:cxnSp and xdr:grpSp when layer 7
+                // started drawing them, and layer 7 is a stage this pipeline does not run — so
+                // without this line a diagnose said nothing about any of the three while a conversion
+                // of the same bytes reached exit 2 on them (RE-1434). Every sheet again, for the same
+                // reason. The grade is the one layer 7 records, decided without a page; §10.1's
+                // page-assembly codes are a conversion's alone. FS-03 §14.1's picture grade rides the
+                // same call since RE-1248 took xdr:pic out of that emitter, and it is why the media
+                // table goes in: whether a picture's bytes were admitted is the one fact its grade
+                // needs that the frame does not carry, and the load above ran FS-01 §2.1's images
+                // module for this verb exactly as for a conversion.
                 DrawingLayer.Classify(sheet, workbook.Media, report);
             }
+
+            // FS-02's format-code diagnostics, fourth and last, once for the workbook rather than
+            // once per sheet: the style table is a workbook-level part and a code carried by two
+            // sheets is one code (RE-1458). A CJK era, Thai calendar or unrecognised bracketed
+            // modifier is decided while a code is COMPILED, so it is knowable from styles.xml with
+            // no cell formatted — the fourth face of the same asymmetry, and the last three of the
+            // seven page-free ids FS-09 §5 names.
+            //
+            // Inside the bracket and after the loop, so the two checkpoints FS-12 §6 item 1 wants
+            // around input-scaled work still enclose it. It takes none of its own: the work is one
+            // pass over cellXfs, whose size FS-12 §5 bounds at PARSE, and a checkpoint per code
+            // would make the cadence a function of this file's style table where the loop above
+            // makes it a function of its sheets.
+            NumberFormatInspection.Classify(
+                loaded.Styles,
+                culture,
+                workbook.DateSystem,
+                report,
+
+                // The workbook part. FS-09 §2 will not take a location built from nothing, a run
+                // that formats no cell has no cell to name, and the styles part's own name is not
+                // published past MODEL — LoadedWorkbook carries this one precisely for an entry
+                // that has to name a location, and F-PARSE-diagnose below is attributed the same
+                // way.
+                ReportLocation.ForObject(null, loaded.WorkbookPart));
         });
 
         // FS-01 §4.9, with the selection a diagnose run means by it: every sheet. The command takes
         // no `--sheets`, so nothing was excluded, and FS-09 §4 makes diagnose's exit 2 "this file
         // contains content Rendlio Sheets would not fully render" — which a chartsheet is whether
         // or not a pagination this run never performs would have reached it. Reporting the whole
-        // workbook `skipped` instead would answer a question nobody asked. FS-09 OPEN-6.
+        // workbook `skipped` instead would answer a question nobody asked. FS-09 OPEN-6 (b),
+        // ratified with the rest of that row.
         UnrenderedSheets.Report(
             workbook.Sheets,
             workbook.Sheets.Select(static sheet => sheet.Index).ToHashSet(),

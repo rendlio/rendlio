@@ -129,3 +129,23 @@ schema-complete theme part (`a:ea`/`a:cs` beside `a:latin`, and every `a:fmtSche
 `CT_StyleMatrix`'s minimum of three entries). Nothing in it is meant to be refused; the cells' text
 is CJK, which is content and not structure. The row in
 [`spec/excel-verdicts.json`](../../../excel-verdicts.json) pins that to these exact bytes.
+
+## Both verbs
+
+`rendlio sheets diagnose` over these bytes answers **exit 0** where `rendlio sheets convert` answers
+**exit 2**, and that difference is stated rather than accidental (FS-09 §5, FS-09 **OPEN-6**).
+`F-TXT-cjk` is this workbook's only `unsupported` id, and FS-09 §5 rules it outside a diagnose: its
+refusal is "no face in this run's resolved stack covers these characters" (FS-06 §10) — a fact about
+the **host's fonts** rather than about the file. The two variants this fixture is built around are
+the proof: the same bytes report `unsupported` with no `--fonts-dir` and `rendered` with one, so a
+diagnose that raised the id would give one file two verdicts on two machines, and FS-09 §4's exit 2
+would stop being a statement about the file.
+
+Reading the cells is not the objection — FS-09 §5 bounds what a diagnose may *publish*, and a
+diagnose already reads every cell value. The consequence, written down so a consumer need not infer
+it: a `diagnose` that exits 2 names a file a conversion refuses too, and a `diagnose` below it is not
+yet the claim that a conversion will be.
+
+`tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` carries this fixture as a stated row and
+**asserts that the two verbs differ**, so the day FS-09 §5 changes its mind the row reddens rather
+than rotting.

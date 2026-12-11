@@ -169,3 +169,23 @@ Each case asserts, in one place:
   spelling against one fragment per family, in both orders, over four values. It asserts no throw and
   a stable result rather than a golden string: those combinations' Excel behaviour is unmeasured
   (`FS-02-era-fixture-load.md` §5) and pinning an output for them would be a guess.
+
+## Both verbs
+
+`rendlio sheets diagnose` over these bytes answers **exit 2**, with the three FS-02 ids at the counts
+the conversion reports: `F-NUM-cjk-era` 22, `F-NUM-lang-modifier` 2, `F-NUM-thai-calendar` 4. FS-09
+§5's format-code pass is what reaches them — each of the three is decided while a *code* is
+compiled, so it is a fact about `styles.xml` and needs no cell formatted and no page. The pass
+compiles every code the style table's `cellXfs` can hand a cell, once per code, which is the cadence
+FS-02 §5 already states for a conversion.
+
+**`F-TXT-cjk` is reported by `convert` only**, and that is FS-09 §5's ruling rather than a gap: its
+`unsupported` reading is "no face in this run's resolved stack covers these characters" (FS-06 §10),
+which is a fact about the host's fonts and not about the file — the same bytes would diagnose one way
+on a box with a CJK face and another without, and FS-09 §4's exit 2 would stop being a statement
+about the file. This workbook reaches exit 2 from both verbs on the three FS-02 ids regardless;
+`TXT/cjk-detect` is the workbook where that id is the *only* one, and its README carries the same
+sentence with the exit it costs.
+
+Before RE-1458 this workbook diagnosed **exit 0**;
+`tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` drives both verbs over it now.
