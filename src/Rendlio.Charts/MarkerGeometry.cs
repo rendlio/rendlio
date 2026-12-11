@@ -224,20 +224,21 @@ internal static class MarkerGeometry
         switch (symbol)
         {
             case MarkerSymbol.Circle:
-            {
-                // §8: "circle (4-Bézier, k=0.5523)" — one cubic per quadrant, the control points k·r
-                // along the tangent at each end. Clockwise on the page from the 3 o'clock point.
-                double k = ChartDefaults.MarkerCircleKappa * h;
-                return
-                [
-                    Seg('M', cx + h, cy),
-                    Seg('C', cx + h, cy + k, cx + k, cy + h, cx, cy + h),
-                    Seg('C', cx - k, cy + h, cx - h, cy + k, cx - h, cy),
-                    Seg('C', cx - h, cy - k, cx - k, cy - h, cx, cy - h),
-                    Seg('C', cx + k, cy - h, cx + h, cy - k, cx + h, cy),
-                    new IrPathSeg('Z', []),
-                ];
-            }
+                {
+                    // §8: "circle (4-Bézier, k=0.5523)" — one cubic per quadrant, the control
+                    // points k·r along the tangent at each end. Clockwise on the page from the
+                    // 3 o'clock point.
+                    double k = ChartDefaults.MarkerCircleKappa * h;
+                    return
+                    [
+                        Seg('M', cx + h, cy),
+                        Seg('C', cx + h, cy + k, cx + k, cy + h, cx, cy + h),
+                        Seg('C', cx - k, cy + h, cx - h, cy + k, cx - h, cy),
+                        Seg('C', cx - h, cy - k, cx - k, cy - h, cx, cy - h),
+                        Seg('C', cx + k, cy - h, cx + h, cy - k, cx + h, cy),
+                        new IrPathSeg('Z', []),
+                    ];
+                }
 
             case MarkerSymbol.Square:
                 return Closed(
@@ -254,16 +255,16 @@ internal static class MarkerGeometry
                     (cx - h, cy));
 
             case MarkerSymbol.Triangle:
-            {
-                // §8: "triangle (up, equilateral)", side = size — so its height is size·√3/2 and its
-                // bounding box, not its centroid, is what is centred on the point, the way every other
-                // shape here centres its box (FS-05 OPEN-35(f)).
-                double half = TriangleHeightFactor * size / 2.0;
-                return Closed(
-                    (cx, cy - half),
-                    (cx + h, cy + half),
-                    (cx - h, cy + half));
-            }
+                {
+                    // §8: "triangle (up, equilateral)", side = size — so its height is size·√3/2
+                    // and its bounding box, not its centroid, is what is centred on the point, the
+                    // way every other shape here centres its box (FS-05 OPEN-35(f)).
+                    double half = TriangleHeightFactor * size / 2.0;
+                    return Closed(
+                        (cx, cy - half),
+                        (cx + h, cy + half),
+                        (cx - h, cy + half));
+                }
 
             case MarkerSymbol.X:
                 return
@@ -284,28 +285,28 @@ internal static class MarkerGeometry
                 ];
 
             case MarkerSymbol.Dash:
-            {
-                // §8: "dash (short horizontal line 0.75×size)".
-                double half = ChartDefaults.MarkerDashLengthFactor * size / 2.0;
-                return
-                [
-                    Seg('M', cx - half, cy),
-                    Seg('L', cx + half, cy),
-                ];
-            }
+                {
+                    // §8: "dash (short horizontal line 0.75×size)".
+                    double half = ChartDefaults.MarkerDashLengthFactor * size / 2.0;
+                    return
+                    [
+                        Seg('M', cx - half, cy),
+                        Seg('L', cx + half, cy),
+                    ];
+                }
 
             case MarkerSymbol.Dot:
-            {
-                // §8: "dot (filled bar 0.5×size long and 0.19×size tall)" — measured 2.52 × 0.96 pt
-                // at size 5 (record §5).
-                double halfLong = ChartDefaults.MarkerDotLengthFactor * size / 2.0;
-                double halfTall = ChartDefaults.MarkerDotHeightFactor * size / 2.0;
-                return Closed(
-                    (cx - halfLong, cy - halfTall),
-                    (cx + halfLong, cy - halfTall),
-                    (cx + halfLong, cy + halfTall),
-                    (cx - halfLong, cy + halfTall));
-            }
+                {
+                    // §8: "dot (filled bar 0.5×size long and 0.19×size tall)" — measured
+                    // 2.52 × 0.96 pt at size 5 (record §5).
+                    double halfLong = ChartDefaults.MarkerDotLengthFactor * size / 2.0;
+                    double halfTall = ChartDefaults.MarkerDotHeightFactor * size / 2.0;
+                    return Closed(
+                        (cx - halfLong, cy - halfTall),
+                        (cx + halfLong, cy - halfTall),
+                        (cx + halfLong, cy + halfTall),
+                        (cx - halfLong, cy + halfTall));
+                }
 
             case MarkerSymbol.Star:
                 // §8: "star (x plus vertical line)" — measured as three arms, one of them vertical.

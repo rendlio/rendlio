@@ -103,9 +103,8 @@ public sealed partial class ChartRendererTests
     [Fact]
     public void Span_joins_the_numeric_neighbours_across_a_blank()
     {
-        IReadOnlyList<IrOp> ops = Paint(
-            Chart(LinePlot(Line(0, "spanned", [5.0, null, 4.0, null, 6.0], Circle())), Axes())
-                with { DispBlanksAs = DisplayBlanks.Span });
+        ChartSpace chart = Chart(LinePlot(Line(0, "spanned", [5.0, null, 4.0, null, 6.0], Circle())), Axes());
+        IReadOnlyList<IrOp> ops = Paint(chart with { DispBlanksAs = DisplayBlanks.Span });
 
         IrStrokePathOp line = Polylines(ops, Accent1).ShouldHaveSingleItem();
         line.Path.Count.ShouldBe(3, "one vertex per numeric point, none for a blank");
@@ -124,9 +123,8 @@ public sealed partial class ChartRendererTests
     [Fact]
     public void Zero_runs_the_line_through_the_axis_at_each_blank()
     {
-        IReadOnlyList<IrOp> ops = Paint(
-            Chart(LinePlot(Line(0, "zeroed", [5.0, null, 4.0], Circle())), Axes())
-                with { DispBlanksAs = DisplayBlanks.Zero });
+        ChartSpace chart = Chart(LinePlot(Line(0, "zeroed", [5.0, null, 4.0], Circle())), Axes());
+        IReadOnlyList<IrOp> ops = Paint(chart with { DispBlanksAs = DisplayBlanks.Zero });
 
         IrRect plot = SeriesClip(ops);
         IrStrokePathOp line = Polylines(ops, Accent1).ShouldHaveSingleItem();
@@ -156,8 +154,8 @@ public sealed partial class ChartRendererTests
                 [new CachePoint(0, 3.0, null, null), new CachePoint(250_000, 4.0, null, null)]),
         };
 
-        ChartPlan plan = Plan(Chart(LinePlot(sparse with { Marker = Circle() }), Axes())
-            with { DispBlanksAs = DisplayBlanks.Zero }).ShouldNotBeNull();
+        ChartSpace chart = Chart(LinePlot(sparse with { Marker = Circle() }), Axes());
+        ChartPlan plan = Plan(chart with { DispBlanksAs = DisplayBlanks.Zero }).ShouldNotBeNull();
 
         // Points at 0 and 250 000, blanks between and after: M, the stretch's two ends, the point,
         // and the trailing stretch's two ends.
@@ -203,10 +201,8 @@ public sealed partial class ChartRendererTests
     [Fact]
     public void A_plot_level_smooth_flag_is_drawn_straight_with_one_W4004()
     {
-        IReadOnlyList<IrOp> ops = Paint(Chart(
-            LinePlot(Line(0, "first", [10.0, 30.0, 20.0]), Line(1, "second", [5.0, 15.0, 25.0]))
-                with { Smooth = true },
-            Axes()));
+        ChartPlot plot = LinePlot(Line(0, "first", [10.0, 30.0, 20.0]), Line(1, "second", [5.0, 15.0, 25.0]));
+        IReadOnlyList<IrOp> ops = Paint(Chart(plot with { Smooth = true }, Axes()));
 
         Polylines(ops, Accent1).ShouldHaveSingleItem().Path
             .ShouldAllBe(static seg => seg.Cmd == 'M' || seg.Cmd == 'L');
@@ -496,8 +492,8 @@ public sealed partial class ChartRendererTests
             Axes()[1] with { Id = 4, CrossAxisId = 3, MajorGridlines = false },
         ];
 
-        ChartPlot secondary = LinePlot(Line(2, "secondary", [500.0, 800.0, 650.0], Circle()) with { Smooth = true })
-            with { AxisIds = [3, 4] };
+        ChartSeries smoothed = Line(2, "secondary", [500.0, 800.0, 650.0], Circle()) with { Smooth = true };
+        ChartPlot secondary = LinePlot(smoothed) with { AxisIds = [3, 4] };
         Plan(Chart(ColumnPlot(), axes) with
         {
             PlotArea = new PlotArea(Layout: null, [ColumnPlot(), secondary], axes, Fill: null, Line: null),
