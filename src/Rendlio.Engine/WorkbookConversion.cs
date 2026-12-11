@@ -1712,18 +1712,20 @@ public static class WorkbookConversion
     /// <returns>The culture <c>--culture</c> named.</returns>
     /// <exception cref="ArgumentException">The tag is not one FS-02 §15.4 carries.</exception>
     /// <remarks>
+    /// <para>
     /// The refusal is <b>FS-02 OPEN-26</b>'s and is reached only by a host that skipped its own
     /// check — FS-10 §2's reader refuses an unsupported tag with exit 3 before a run begins.
     /// Deliberately not a <see cref="ConversionRefusedException"/>: those are refusals of a run this
     /// pipeline could otherwise have made, and this is a value that never passed the boundary owning
     /// it, which is the same standing <see cref="ConversionEngine.Convert"/> already gives an
     /// undeclared format or recalculation mode.
-    /// </remarks>
-    /// <remarks>
+    /// </para>
+    /// <para>
     /// <b>Assembly-visible rather than private</b>, because <see cref="WorkbookInspection"/> resolves
     /// the same row for FS-09 §5's format-code pass (RE-1458). One implementation, so the code a
     /// <c>diagnose</c> compiles and the code a <c>convert</c> compiles cannot be resolved under two
     /// cultures — the reason <c>CfReferenceDate.Resolve</c> is shared by the same two pipelines.
+    /// </para>
     /// </remarks>
     internal static CultureSpec RenderCulture(ConvertOptions options) =>
         EngineCultures.TryGet(options.Culture, out CultureSpec? culture)
