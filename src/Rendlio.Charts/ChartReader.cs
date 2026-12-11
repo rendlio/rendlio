@@ -443,6 +443,7 @@ public static class ChartReader
             DataLabels? labels = null;
             List<ChartSeries> series = [];
             List<uint> axisIds = [];
+            List<string> decorations = [];
 
             ChartXml.Children(reader, () =>
             {
@@ -453,6 +454,16 @@ public static class ChartReader
 
                 switch (reader.LocalName)
                 {
+                    case "dropLines":
+                    case "hiLowLines":
+                    case "upDownBars":
+                    case "serLines":
+                        // Recorded by name and skipped whole: FS-05 states their geometry only for
+                        // the stock family (§3.9), and on every other plot they are drawn by nothing
+                        // here — which the renderer owes a report entry, not silence (OPEN-35(l)).
+                        decorations.Add(reader.LocalName);
+                        return false;
+
                     case "barDir":
                         barDirection = Direction(reader.GetAttribute("val"));
                         return false;
@@ -525,7 +536,8 @@ public static class ChartReader
                 showMarker,
                 labels,
                 series,
-                axisIds);
+                axisIds,
+                decorations);
         }
 
         private ChartSeries ReadSeries(XmlReader reader)
@@ -544,6 +556,7 @@ public static class ChartReader
             DataRef? yValues = null;
             bool? smooth = null;
             int? explosion = null;
+            List<string> decorations = [];
 
             ChartXml.Children(reader, () =>
             {
@@ -556,6 +569,14 @@ public static class ChartReader
                 {
                     case "idx":
                         idx = ChartXml.Integer(reader) ?? ChartSeries.Unstated;
+                        return false;
+
+                    case "errBars":
+                    case "trendline":
+                        // FS-05 names neither, so neither is drawn: OPEN-33 and OPEN-34 are the rows,
+                        // and their fallback is a report entry on the series' family id. The presence
+                        // is all that needs, so the element is skipped whole.
+                        decorations.Add(reader.LocalName);
                         return false;
 
                     case "order":
@@ -625,7 +646,8 @@ public static class ChartReader
                 xValues,
                 yValues,
                 smooth,
-                explosion);
+                explosion,
+                decorations);
         }
 
         /// <summary>

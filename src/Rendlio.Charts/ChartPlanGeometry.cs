@@ -46,7 +46,6 @@ internal sealed partial class ChartPlanBuilder
         double sizePt = ChartText.Size(props, ChartDefaults.TextSizePt);
         Rgba color = ChartText.Color(props);
         double lineHeight = ChartDefaults.LegendLineHeightFactor * sizePt;
-        double sample = ChartDefaults.LegendSampleSizePt + ChartDefaults.LegendSampleGapPt;
 
         // §4 step 3's "default position r". An out-of-vocabulary token reads the same way: the model
         // carries Unknown for one (FS-05 Open 16(b)) and the file has named no position this section
@@ -73,17 +72,21 @@ internal sealed partial class ChartPlanBuilder
             widestText = Math.Max(widestText, _text.Measure(one.Name, font, sizePt));
         }
 
-        double textWidth = rows
-            ? inner.W - sample
-            : Math.Min(
-                widestText,
-                (ChartDefaults.LegendReserveCap * inner.W) - ChartDefaults.LegendWidthPadPt - sample);
-        textWidth = Math.Max(0.0, textWidth);
-
         var entries = new List<LegendEntry>(series.Count);
         bool wrapped = false;
         foreach (PlottedSeries one in series)
         {
+            // §9's two samples are different widths — a 4.94 pt square for bar/area/pie, a 19.20 pt
+            // line for line/scatter — so the width an entry's text may take is the entry's own, and
+            // in a combo's legend the two kinds sit in one column.
+            double sample = SampleWidth(one) + ChartDefaults.LegendSampleGapPt;
+            double textWidth = rows
+                ? inner.W - sample
+                : Math.Min(
+                    widestText,
+                    (ChartDefaults.LegendReserveCap * inner.W) - ChartDefaults.LegendWidthPadPt - sample);
+            textWidth = Math.Max(0.0, textWidth);
+
             IReadOnlyList<string> lines = _text.Wrap(one.Name, font, sizePt, textWidth);
             wrapped |= lines.Count > 1;
 
@@ -100,7 +103,8 @@ internal sealed partial class ChartPlanBuilder
 
                 // An entry with no text at all still occupies its line: §9 gives one entry per
                 // series and the sample is drawn whether the series is named or not.
-                Math.Max(1, lines.Count) * lineHeight));
+                Math.Max(1, lines.Count) * lineHeight,
+                one.Line));
         }
 
         LegendPlan plan = rows
@@ -158,6 +162,7 @@ internal sealed partial class ChartPlanBuilder
         // gives a wrap unit that fits on no line.
         var packed = new List<PlacedEntry>(entries.Count);
         int column = 0;
+        int columnsUsed = 0;
         double used = 0.0;
         double tallest = 0.0;
 
@@ -176,11 +181,15 @@ internal sealed partial class ChartPlanBuilder
             }
 
             packed.Add(new PlacedEntry(index, column * columnWidth, used));
+            columnsUsed = column + 1;
             used += height;
             tallest = Math.Max(tallest, used);
         }
 
-        int columnsUsed = packed.Count == 0 ? 0 : column + 1;
+        // The columns that HOLD an entry. The break above leaves `column` one past the last of them
+        // when §9 clips, and counting from it reserved a column no entry was drawn in — the cap's
+        // whole width rather than the columns' own, which narrowed the plot and pulled the box off
+        // §9's 10 pt from the chart-area edge on exactly the legends that clip.
         double reserve = Math.Min(columnsUsed * columnWidth, cap);
 
         // The box is exactly as tall as the entries it holds — see `available` above.
@@ -347,15 +356,45 @@ internal sealed partial class ChartPlanBuilder
             LegendEntry entry = legend.Entries[placed.Index];
             double centre = placed.TopPt + (legend.LineHeightPt / 2.0);
 
-            // §9: "sample, bar/area/pie — 4.94 pt filled square, no outline".
-            _ops.Add(new IrFillRectOp(
-                new IrRect(
-                    placed.LeftPt,
-                    centre - (ChartDefaults.LegendSampleSizePt / 2.0),
-                    ChartDefaults.LegendSampleSizePt,
-                    ChartDefaults.LegendSampleSizePt),
-                entry.Color.Value));
+            if (entry.Line is { } look)
+            {
+                // §9: "sample, line/scatter — horizontal line 19.20 pt long at series width/colour,
+                // with the series marker centred on it". A series drawn without a line (its a:ln is
+                // a:noFill) shows its marker alone, and one without a marker its line alone — the
+                // sample is the series' own look, whatever of it there is.
+                double end = placed.LeftPt + ChartDefaults.LegendLineSampleLengthPt;
+                if (look.Stroke is { } stroke)
+                {
+                    _ops.Add(new IrStrokePathOp(
+                        [new IrPathSeg('M', [placed.LeftPt, centre]), new IrPathSeg('L', [end, centre])],
+                        stroke.Color.Value,
+                        stroke.WidthPt));
+                }
 
+                if (look.Marker is { } marker)
+                {
+                    MarkerGeometry.Draw(
+                        marker.Symbol,
+                        placed.LeftPt + (ChartDefaults.LegendLineSampleLengthPt / 2.0),
+                        centre,
+                        marker.SizePt,
+                        marker.Paint,
+                        _ops);
+                }
+            }
+            else
+            {
+                // §9: "sample, bar/area/pie — 4.94 pt filled square, no outline".
+                _ops.Add(new IrFillRectOp(
+                    new IrRect(
+                        placed.LeftPt,
+                        centre - (ChartDefaults.LegendSampleSizePt / 2.0),
+                        ChartDefaults.LegendSampleSizePt,
+                        ChartDefaults.LegendSampleSizePt),
+                    entry.Color.Value));
+            }
+
+            double text = placed.LeftPt + SampleWidth(entry.Line) + ChartDefaults.LegendSampleGapPt;
             for (int line = 0; line < entry.Lines.Count; line++)
             {
                 _ops.AddRange(_text.Draw(
@@ -363,7 +402,7 @@ internal sealed partial class ChartPlanBuilder
                     legend.Font,
                     legend.SizePt,
                     legend.Color,
-                    placed.LeftPt + ChartDefaults.LegendSampleSizePt + ChartDefaults.LegendSampleGapPt,
+                    text,
                     _text.CentredBaseline(
                         legend.Font,
                         legend.SizePt,
@@ -371,6 +410,13 @@ internal sealed partial class ChartPlanBuilder
             }
         }
     }
+
+    /// <summary>§9's sample width for one series: the square's side, or the line's length.</summary>
+    private static double SampleWidth(PlottedSeries series) => SampleWidth(series.Line);
+
+    /// <summary>§9's sample width for a series whose line-family look is <paramref name="line"/>.</summary>
+    private static double SampleWidth(LineLook? line) =>
+        line is null ? ChartDefaults.LegendSampleSizePt : ChartDefaults.LegendLineSampleLengthPt;
 
     // ------------------------------------------------------------- §4 step 4 ---
 
@@ -385,7 +431,7 @@ internal sealed partial class ChartPlanBuilder
     /// </summary>
     private IrRect ReserveAxes(
         IrRect inner,
-        BarPlot plot,
+        PlotGroup plot,
         ChartAxes axes,
         CategoryLabels categories,
         IReadOnlyList<string> valueLabels)
@@ -507,7 +553,7 @@ internal sealed partial class ChartPlanBuilder
     /// <summary>§5's major gridlines: one line across the plot at every tick that asks for them.</summary>
     private void PaintGridlines(
         IrRect plotRect,
-        BarPlot plot,
+        PlotGroup plot,
         ChartAxes axes,
         ValueScale scale,
         int categoryCount)
@@ -564,27 +610,71 @@ internal sealed partial class ChartPlanBuilder
     // ------------------------------------------------------------- §4 step 7 ---
 
     /// <summary>
-    /// §3.1 steps 1–4, wrapped in §4 step 7's <c>save</c>/<c>clipRect</c>/<c>restore</c>.
+    /// §3's series geometry for every planned plot, in document order, wrapped in §4 step 7's
+    /// <c>save</c>/<c>clipRect</c>/<c>restore</c>.
     /// </summary>
+    /// <remarks>
+    /// One clip around every plot rather than one each: §4 step 7 wraps "series geometry" in one
+    /// pair, and a combo's line is series geometry over the bars it is drawn after.
+    /// </remarks>
     private void PaintSeries(
         IrRect plotRect,
-        BarPlot plot,
-        IReadOnlyList<PlottedSeries> series,
+        PlotGroup group,
+        IReadOnlyList<PlotSeries> plots,
         ValueScale scale,
         int categoryCount)
     {
-        if (plot.Stacked || series.Count == 0 || categoryCount == 0
-            || plotRect.W <= 0.0 || plotRect.H <= 0.0)
+        if (categoryCount == 0 || plotRect.W <= 0.0 || plotRect.H <= 0.0)
+        {
+            return;
+        }
+
+        var body = new List<IrOp>();
+        foreach (PlotSeries plot in plots)
+        {
+            if (plot.Plot.Family == PlotFamily.Line)
+            {
+                PaintLines(plotRect, plot, scale, categoryCount, body);
+            }
+            else
+            {
+                PaintBars(plotRect, group, plot, scale, categoryCount, body);
+            }
+        }
+
+        if (body.Count == 0)
+        {
+            return;
+        }
+
+        _ops.Add(new IrSaveOp());
+        _ops.Add(new IrClipRectOp(plotRect));
+        _ops.AddRange(body);
+        _ops.Add(new IrRestoreOp());
+    }
+
+    /// <summary>§3.1 steps 1–4 for one bar plot, appended to the plot's clipped body.</summary>
+    private static void PaintBars(
+        IrRect plotRect,
+        PlotGroup group,
+        PlotSeries bars,
+        ValueScale scale,
+        int categoryCount,
+        List<IrOp> body)
+    {
+        IReadOnlyList<PlottedSeries> series = bars.Series;
+        ChartPlot plot = bars.Plot.Plot;
+        if (bars.Plot.Stacked || series.Count == 0)
         {
             return;
         }
 
         int m = series.Count;
-        double g = (plot.Plot.GapWidth ?? ChartDefaults.GapWidth) / 100.0;
-        double o = (plot.Plot.Overlap ?? ChartDefaults.Overlap) / 100.0;
+        double g = (plot.GapWidth ?? ChartDefaults.GapWidth) / 100.0;
+        double o = (plot.Overlap ?? ChartDefaults.Overlap) / 100.0;
 
         // §3.1's slot width: W/n along the category axis, which for barDir=bar is H/n.
-        double slot = (plot.Transposed ? plotRect.H : plotRect.W) / categoryCount;
+        double slot = (group.Transposed ? plotRect.H : plotRect.W) / categoryCount;
 
         // §3.1 steps 1–2. The denominator cannot be zero for any gapWidth a file states alongside an
         // overlap in ECMA's [−100, 100]; a file that made it so would put every bar at infinite
@@ -598,8 +688,7 @@ internal sealed partial class ChartPlanBuilder
         double barWidth = slot / denominator;
         double groupWidth = barWidth * (m - ((m - 1) * o));
 
-        var body = new List<IrOp>();
-        double zero = ValuePosition(plotRect, plot, scale, Clamp(0.0, scale));
+        double zero = ValuePosition(plotRect, group, scale, Clamp(0.0, scale));
 
         for (int j = 0; j < m; j++)
         {
@@ -616,7 +705,7 @@ internal sealed partial class ChartPlanBuilder
                 // bottom→top, i.e. first category at the BOTTOM").
                 double alongLow = (i * slot) + ((slot - groupWidth) / 2.0) + (j * barWidth * (1.0 - o));
 
-                double extent = ValuePosition(plotRect, plot, scale, Clamp(value, scale));
+                double extent = ValuePosition(plotRect, group, scale, Clamp(value, scale));
                 double low = Math.Min(zero, extent);
                 double high = Math.Max(zero, extent);
                 if (high <= low)
@@ -627,32 +716,24 @@ internal sealed partial class ChartPlanBuilder
                     continue;
                 }
 
-                IrRect bar = plot.Transposed
+                IrRect bar = group.Transposed
                     ? new IrRect(low, plotRect.Y + plotRect.H - alongLow - barWidth, high - low, barWidth)
                     : new IrRect(plotRect.X + alongLow, low, barWidth, high - low);
 
                 body.Add(new IrFillRectOp(bar, one.Color.Value));
 
-                // §3.1 step 4: "No outline by default; c:spPr/a:ln honoured when explicit."
+                // §3.1 step 4: "No outline by default; c:spPr/a:ln honoured when explicit." A
+                // width outside a:ln's type — negative, which the IR validator refuses — is read as
+                // absent, the same guard §3.2's stroke takes.
                 if (one.Outline is { } outline)
                 {
                     body.Add(new IrStrokePathOp(
                         Rectangle(bar),
                         (outline.Color ?? one.Color).Value,
-                        outline.WidthPt ?? ChartDefaults.SeriesLineWidthPt));
+                        Width(outline.WidthPt, ChartDefaults.SeriesLineWidthPt)));
                 }
             }
         }
-
-        if (body.Count == 0)
-        {
-            return;
-        }
-
-        _ops.Add(new IrSaveOp());
-        _ops.Add(new IrClipRectOp(plotRect));
-        _ops.AddRange(body);
-        _ops.Add(new IrRestoreOp());
     }
 
     /// <summary>A closed rectangular path — the one shape §3.1 and §4 step 1 both stroke.</summary>
@@ -673,7 +754,7 @@ internal sealed partial class ChartPlanBuilder
     /// §3's <c>y(v)</c>, and its transposed twin: where a value sits along the value axis, in sheet
     /// points.
     /// </summary>
-    private static double ValuePosition(IrRect plotRect, BarPlot plot, ValueScale scale, double value)
+    private static double ValuePosition(IrRect plotRect, PlotGroup plot, ValueScale scale, double value)
     {
         double fraction = scale.Position(value);
         return plot.Transposed
@@ -685,12 +766,22 @@ internal sealed partial class ChartPlanBuilder
     /// The step that keeps two slot boundaries at least a point apart on this plot's category axis.
     /// </summary>
     /// <param name="plotRect">§4 step 5's <c>rect_plot</c>.</param>
-    /// <param name="plot">The plot, for §3.1's transposition.</param>
+    /// <param name="plot">The plots, for §3.1's transposition.</param>
     /// <param name="categoryCount">§2's <c>n</c>.</param>
     /// <returns>1 when every boundary is at least a point from its neighbour, and the coarser step otherwise.</returns>
-    private static int BoundarySkip(IrRect plotRect, BarPlot plot, int categoryCount)
+    private static int BoundarySkip(IrRect plotRect, PlotGroup plot, int categoryCount) =>
+        BoundarySkip(plot.Transposed ? plotRect.H : plotRect.W, categoryCount);
+
+    /// <summary>
+    /// The step that keeps two slots at least a point apart along an axis of
+    /// <paramref name="axisLength"/> points — the category axis's own marks, and §3.2's substituted
+    /// zeros' markers (FS-05 <c>OPEN-32</c>(p), <c>OPEN-35</c>(h)).
+    /// </summary>
+    /// <param name="axisLength">The category axis's length, in points.</param>
+    /// <param name="categoryCount">§2's <c>n</c>.</param>
+    /// <returns>1 when every slot is at least a point from its neighbour, and the coarser step otherwise.</returns>
+    private static int BoundarySkip(double axisLength, int categoryCount)
     {
-        double axisLength = plot.Transposed ? plotRect.H : plotRect.W;
         if (axisLength <= 0.0 || categoryCount <= 0)
         {
             return 1;
@@ -707,7 +798,7 @@ internal sealed partial class ChartPlanBuilder
     }
 
     /// <summary>Where slot boundary <paramref name="index"/> sits along the category axis.</summary>
-    private static double SlotBoundary(IrRect plotRect, BarPlot plot, int categoryCount, int index)
+    private static double SlotBoundary(IrRect plotRect, PlotGroup plot, int categoryCount, int index)
     {
         double slot = (plot.Transposed ? plotRect.H : plotRect.W) / categoryCount;
         return plot.Transposed
@@ -720,7 +811,7 @@ internal sealed partial class ChartPlanBuilder
     /// <summary>§5's axis lines, tick marks, labels and titles, after the series and before the title.</summary>
     private void PaintAxes(
         IrRect plotRect,
-        BarPlot plot,
+        PlotGroup plot,
         ChartAxes axes,
         ValueScale scale,
         CategoryLabels categories,
@@ -749,7 +840,7 @@ internal sealed partial class ChartPlanBuilder
     /// <summary>§5's value axis: the line at the plot's edge, its ticks and its labels.</summary>
     private void PaintValueAxis(
         IrRect plotRect,
-        BarPlot plot,
+        PlotGroup plot,
         ChartAxis axis,
         ValueScale scale,
         IReadOnlyList<string> labels,
@@ -820,7 +911,7 @@ internal sealed partial class ChartPlanBuilder
     /// <summary>§5's category axis: the line at the value axis's zero crossing, its ticks and labels.</summary>
     private void PaintCategoryAxis(
         IrRect plotRect,
-        BarPlot plot,
+        PlotGroup plot,
         ChartAxis axis,
         ValueScale scale,
         CategoryLabels categories,
@@ -962,7 +1053,7 @@ internal sealed partial class ChartPlanBuilder
     /// <summary>§4 step 4's axis title, horizontal below its axis or §10's upright stack beside it.</summary>
     private void PaintAxisTitle(
         IrRect plotRect,
-        BarPlot plot,
+        PlotGroup plot,
         AxisTitle? title,
         bool onValueAxis,
         FontKey font,
@@ -1036,14 +1127,19 @@ internal sealed partial class ChartPlanBuilder
 /// The entry's text, wrapped to the width §9 gives it — one line for all but a name too wide for
 /// the reserve, and empty for a series with no name at all.
 /// </param>
-/// <param name="Color">The series' colour — the sample's fill.</param>
+/// <param name="Color">The series' colour — the square sample's fill.</param>
 /// <param name="WidthPt">Sample + gap + the widest line, in points.</param>
 /// <param name="HeightPt">One line pitch per line, in points, and never less than one.</param>
+/// <param name="Line">
+/// The line family's stroke and marker, which §9's line sample is drawn from — or
+/// <see langword="null"/> for a series whose sample is the square.
+/// </param>
 internal readonly record struct LegendEntry(
     IReadOnlyList<string> Lines,
     Rgba Color,
     double WidthPt,
-    double HeightPt);
+    double HeightPt,
+    LineLook? Line);
 
 /// <summary>Where §9's packing put one entry.</summary>
 /// <param name="Index">Its position in the entry list.</param>

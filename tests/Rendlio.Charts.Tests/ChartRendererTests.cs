@@ -15,9 +15,10 @@ namespace Rendlio.Charts.Tests;
 /// <c>rendered</c> entries out of a <c>convert</c> report, so a chart that renders leaves no
 /// <c>features[]</c> row for <c>ChartRenderFixtureTests</c> to read; the statuses themselves are
 /// only visible on an accumulator the renderer was handed. The geometry stays over there, where a
-/// whole conversion is what produced it.
+/// whole conversion is what produced it. §3.2's line family is <c>ChartRendererTests.Lines.cs</c>,
+/// over the same helpers.
 /// </remarks>
-public sealed class ChartRendererTests : IDisposable
+public sealed partial class ChartRendererTests : IDisposable
 {
     private readonly FontResolver _fonts;
     private readonly TextShaper _shaper;
@@ -50,7 +51,8 @@ public sealed class ChartRendererTests : IDisposable
             ShowMarker: null,
             Labels: null,
             Series: [],
-            AxisIds: []));
+            AxisIds: [],
+            Decorations: []));
 
         Plan(pie).ShouldBeNull();
 
@@ -106,26 +108,22 @@ public sealed class ChartRendererTests : IDisposable
     }
 
     /// <summary>§1's combo rule: a child this milestone does not draw is omitted and reported.</summary>
+    /// <remarks>
+    /// A bubble plot, because §3.10 keeps that family unsupported for a measured reason: a family a
+    /// later child will draw would turn this row green for the wrong reason the day it lands.
+    /// </remarks>
     [Fact]
-    public void A_non_bar_child_beside_a_bar_one_is_omitted_with_W4002_and_its_own_id()
+    public void A_child_no_family_draws_beside_a_bar_one_is_omitted_with_W4002_and_its_own_id()
     {
-        var chart = new ChartSpace(
-            "xl/charts/chart1.xml",
-            AreaFill: null,
-            AreaLine: null,
-            TxPr: null,
-            Title: null,
-            AutoTitleDeleted: true,
-            new PlotArea(
+        ChartSpace chart = Chart(ColumnPlot(), Axes()) with
+        {
+            PlotArea = new PlotArea(
                 Layout: null,
-                [ColumnPlot(), ColumnPlot() with { Element = "lineChart" }],
+                [ColumnPlot(), ColumnPlot() with { Element = "bubbleChart" }],
                 Axes(),
                 Fill: null,
                 Line: null),
-            Legend: null,
-            DispBlanksAs: null,
-            HasStylePart: false,
-            RoundedCorners: false);
+        };
 
         Plan(chart).ShouldNotBeNull();
 
@@ -133,8 +131,8 @@ public sealed class ChartRendererTests : IDisposable
         report.Warnings.Where(static warning =>
             string.Equals(warning.Code, ChartWarnings.ChartTypeNotSupported, StringComparison.Ordinal))
             .ShouldHaveSingleItem()
-            .Message.ShouldContain("lineChart");
-        Status(report, Features.F_CHT_Line).ShouldBe(FeatureStatus.Unsupported);
+            .Message.ShouldContain("bubbleChart");
+        Status(report, Features.F_CHT_Other).ShouldBe(FeatureStatus.Unsupported);
         Status(report, Features.F_CHT_ColumnClustered).ShouldBe(FeatureStatus.Rendered);
     }
 
@@ -724,7 +722,8 @@ public sealed class ChartRendererTests : IDisposable
         ShowMarker: null,
         Labels: null,
         [Series(0, "first", [10.0, 20.0, 30.0]), Series(1, "second", [15.0, 5.0, 25.0])],
-        [1, 2]);
+        [1, 2],
+        Decorations: []);
 
     private static ChartSeries Series(int index, string name, IReadOnlyList<double> values) => new(
         index,
@@ -752,7 +751,8 @@ public sealed class ChartRendererTests : IDisposable
         XValues: null,
         YValues: null,
         Smooth: null,
-        Explosion: null);
+        Explosion: null,
+        Decorations: []);
 
     private static IReadOnlyList<ChartAxis> Axes() =>
     [

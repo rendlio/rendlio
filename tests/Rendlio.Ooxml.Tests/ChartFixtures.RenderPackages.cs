@@ -7,10 +7,16 @@ namespace Rendlio.Ooxml.Tests;
 /// <param name="Name">The sheet's name.</param>
 /// <param name="Rows">The grid, one entry per row, each a list of cells in column order.</param>
 /// <param name="Charts">The charts, each anchored under the grid in declaration order.</param>
+/// <param name="FrameRows">
+/// How many default rows tall each chart frame is. Every fixture but one takes the shared
+/// <see cref="ChartFixtures.FrameRows"/>; <c>CHT/series-color-cycle</c> takes a shorter frame,
+/// because FS-05 §9's extra-column-then-clip arm needs a column shorter than its eighteen entries.
+/// </param>
 internal sealed record RenderSheet(
     string Name,
     IReadOnlyList<IReadOnlyList<RenderCell>> Rows,
-    IReadOnlyList<ChartSpec> Charts);
+    IReadOnlyList<ChartSpec> Charts,
+    int FrameRows = ChartFixtures.FrameRows);
 
 /// <summary>One cell of a render fixture's grid — a label or a number, never a formula.</summary>
 /// <param name="Text">The inline string, or <see langword="null"/> for a numeric cell.</param>
@@ -66,6 +72,12 @@ internal static partial class ChartFixtures
 
     /// <summary>§2's no-data series and §5 step 1's empty chart.</summary>
     internal const string NoCacheDetect = "CHT/no-cache-detect";
+
+    /// <summary>§3.2's line family over §6's three blank rules, with §8's markers.</summary>
+    internal const string LineMarkersGaps = "CHT/line-markers-gaps";
+
+    /// <summary>§7's eighteen-series cycle, and §9's legend past one column.</summary>
+    internal const string SeriesColorCycle = "CHT/series-color-cycle";
 
     /// <summary>How many columns wide every render fixture's chart frame is.</summary>
     internal const int FrameColumns = 6;
@@ -278,14 +290,14 @@ internal static partial class ChartFixtures
 
         for (int index = 0; index < sheet.Charts.Count; index++)
         {
-            int top = sheet.Rows.Count + FrameGapRows + (index * (FrameRows + FrameGapRows));
+            int top = sheet.Rows.Count + FrameGapRows + (index * (sheet.FrameRows + FrameGapRows));
             xml.Append("<xdr:twoCellAnchor>");
             xml.Append(
                 CultureInfo.InvariantCulture,
                 $"""<xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>{top}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>""");
             xml.Append(
                 CultureInfo.InvariantCulture,
-                $"""<xdr:to><xdr:col>{FrameColumns}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>{top + FrameRows}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>""");
+                $"""<xdr:to><xdr:col>{FrameColumns}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>{top + sheet.FrameRows}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>""");
             xml.Append("""<xdr:graphicFrame macro="">""");
             xml.Append(
                 CultureInfo.InvariantCulture,

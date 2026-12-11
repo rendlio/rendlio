@@ -220,7 +220,10 @@ internal sealed class CategoryLabels
 /// <summary>
 /// One series as §3 plots it: its name, its colour, and the values §2 read out of its cache.
 /// </summary>
-/// <param name="Index">The series' position in document order — §7's <c>j</c>.</param>
+/// <param name="Index">
+/// The series' position among every <c>c:ser</c> of the plot area, in document order — §7's
+/// <c>j</c>, read across a combo's chart-type children (FS-05 <c>OPEN-35</c>(c)).
+/// </param>
 /// <param name="Name">§2's name, with its <c>"Series N"</c> fallback already applied.</param>
 /// <param name="Values">The cached points, sparse — see <see cref="SeriesValues"/>.</param>
 /// <param name="Color">§7's colour for it, with any <c>c:spPr</c> solidFill already applied.</param>
@@ -238,7 +241,45 @@ internal sealed record PlottedSeries(
     SeriesValues Values,
     Rgba Color,
     LineStyle? Outline,
-    bool HasCache);
+    bool HasCache)
+{
+    /// <summary>
+    /// What §3.2, §8 and §9 draw for a line series beyond its values — its stroke and its markers —
+    /// or <see langword="null"/> for a series of a family that has neither (§3.1's bars).
+    /// </summary>
+    internal LineLook? Line { get; init; }
+}
+
+/// <summary>§3.2's stroke for one line series.</summary>
+/// <param name="Color">§7's series colour, as the line is drawn in it.</param>
+/// <param name="WidthPt">§3.2's 2.25 pt, or the width the series' own <c>a:ln</c> states.</param>
+internal readonly record struct LineStroke(Rgba Color, double WidthPt);
+
+/// <summary>One marker §8 draws: its symbol, its side/diameter and its paint.</summary>
+/// <param name="Symbol">The symbol, never <see cref="MarkerSymbol.None"/>.</param>
+/// <param name="SizePt">§8's side/diameter, in points.</param>
+/// <param name="Paint">Its fill and pen.</param>
+internal sealed record SeriesMarker(MarkerSymbol Symbol, double SizePt, MarkerPaint Paint);
+
+/// <summary>What §3.2, §8 and §9 draw for one line series beyond its values.</summary>
+/// <param name="Stroke">
+/// The polyline's stroke, or <see langword="null"/> when the series' own <c>a:ln</c> states
+/// <c>a:noFill</c> — a series drawn as markers alone.
+/// </param>
+/// <param name="Marker">
+/// The series' own marker, which §9's legend sample carries too, or <see langword="null"/> when its
+/// points draw none — §3.2's "line-family default: none unless element present", or a
+/// <c>c:symbol val="none"</c>.
+/// </param>
+/// <param name="PointMarkers">
+/// The <c>c:dPt</c> overrides, keyed by the slot each names. A <see langword="null"/> value is a
+/// point whose override draws no marker; a slot with no key takes <paramref name="Marker"/>. Bounded
+/// by the <c>c:dPt</c> elements the series carries, never by its declared point count.
+/// </param>
+internal sealed record LineLook(
+    LineStroke? Stroke,
+    SeriesMarker? Marker,
+    IReadOnlyDictionary<int, SeriesMarker?> PointMarkers);
 
 /// <summary>
 /// FS-05 §2's series extraction and §6's blank handling, over the model §1–§2 built.

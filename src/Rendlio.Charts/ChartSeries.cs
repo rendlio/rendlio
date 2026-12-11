@@ -59,6 +59,12 @@ public sealed record DataPoint(
 /// <param name="Explosion">
 /// <c>c:explosion/@val</c> on the series, or <see langword="null"/> when absent (§3.3, W4007).
 /// </param>
+/// <param name="Decorations">
+/// The series-level elements FS-05 states no rendering rule for, by local name in document order —
+/// <c>errBars</c> and <c>trendline</c>, one entry per element, empty when the series carries
+/// neither. Their content is not read: FS-05 <c>OPEN-33</c> and <c>OPEN-34</c> leave both undrawn,
+/// and what the renderer owes each is a report entry, for which presence is all it takes.
+/// </param>
 public sealed record ChartSeries(
     int Idx,
     int Order,
@@ -73,7 +79,8 @@ public sealed record ChartSeries(
     DataRef? XValues,
     DataRef? YValues,
     bool? Smooth,
-    int? Explosion)
+    int? Explosion,
+    IReadOnlyList<string> Decorations)
 {
     /// <summary>
     /// The value <see cref="Idx"/> and <see cref="Order"/> take when the file states none.
