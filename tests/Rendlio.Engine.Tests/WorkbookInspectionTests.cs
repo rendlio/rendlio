@@ -118,6 +118,59 @@ public sealed class WorkbookInspectionTests
     }
 
     [Fact]
+    public void Every_sheets_row_states_whether_the_workbook_hides_it()
+    {
+        // FS-09 §2 states `hidden` for every row and not only for the hidden ones, and defines it
+        // as a fact about the file — "`@state` of `hidden` or `veryHidden`" — so `Alpha`, which
+        // carries no `@state` at all, reads false rather than nothing. The six rows cover all three
+        // SheetVisibility members (the fixture's README table; the parse side of it is
+        // WorkbookFixtureTests.All_three_visibilities_round_trip, and ModelRecordTests pins the enum
+        // at exactly those three), so this sequence is the whole domain and not a sample.
+        IReadOnlyList<SheetEntry> sheets = Inspect().Report.Sheets;
+
+        sheets.Select(static sheet => sheet.Hidden)
+            .ShouldBe([false, true, true, false, false, false]);
+
+        // The row's other flag, asserted beside it, because the two are independent and a change
+        // that moved both could otherwise pass as this one. Every sheet here is a stub carrying no
+        // rows, so WouldPrint is false for the visible ones as well as the hidden ones.
+        sheets.Select(static sheet => sheet.Printed)
+            .ShouldBe([false, false, false, false, false, false]);
+    }
+
+    [Theory]
+    [InlineData("PARSE/workbook-sheets", "Beta,Gamma")]
+    [InlineData("PARSE/cli-diagnose", "Beta,Gamma")]
+    [InlineData("LAY/hidden-sheet-selection", "Hidden,VeryHidden")]
+    public void Diagnose_and_convert_agree_about_which_sheets_the_workbook_hides(
+        string fixture,
+        string hidden)
+    {
+        // Every committed workbook whose `xl/workbook.xml` carries `@state` — a zip scan over every
+        // `.xlsx`/`.xlsm` under spec/fixtures and apps/ on 2026-12-09 found these three and no
+        // others; the remaining `input.xlsx` files that are not readable as packages are the
+        // deliberate non-workbooks (SEC/not-a-zip, the CFB fixtures, the CLI placeholders). Two of
+        // the three are the same bytes by construction (PARSE/cli-diagnose's README pins it), and
+        // both are run anyway: the fixture that goes stale is the one nothing reads.
+        string input = FixtureInput(fixture);
+
+        // The conversion refuses on two of these three — six stub sheets paginate nothing, FS-10
+        // §2's zero-page refusal — and that is exactly the run this comparison needs: the refusal
+        // records sheets[] before it throws, so the convert answer exists for a workbook whose
+        // pagination does not.
+        using var converted = new ConversionRunResult(path: input);
+
+        IReadOnlyList<(string Name, bool Hidden)> diagnosed = HiddenRows(Inspect(input).Report);
+
+        // The parity first — one file, two verbs, one answer — and then what the parity is *on*,
+        // because two paths that both said false would satisfy the first assertion while neither
+        // was right. The expected names are each fixture's own README `@state` column.
+        diagnosed.ShouldBe(HiddenRows(converted.Report));
+        diagnosed.Where(static row => row.Hidden).Select(static row => row.Name)
+            .ShouldBe(hidden.Split(','));
+    }
+
+    [Fact]
     public void The_timings_are_the_governors_and_the_two_stages_that_did_not_run_are_zero()
     {
         Timings timings = Inspect().Report.Timings;
@@ -724,6 +777,16 @@ public sealed class WorkbookInspectionTests
     /// <summary>A committed fixture's workbook.</summary>
     private static string FixtureInput(string fixture) =>
         Path.Combine(RepoPaths.Fixture(fixture), "input.xlsx");
+
+    /// <summary>
+    /// A report's <c>sheets[]</c> as the pair the two verbs have to agree on — the name, so a
+    /// mismatch names the sheet, and FS-09 §2's <c>hidden</c>. Not <c>printed</c>: that one is
+    /// FS-09 OPEN-6's narrowing and the two verbs are allowed to differ on it.
+    /// </summary>
+    /// <param name="report">The sealed report.</param>
+    /// <returns>One pair per row, in the report's own order.</returns>
+    private static IReadOnlyList<(string Name, bool Hidden)> HiddenRows(CompatibilityReport report) =>
+        [.. report.Sheets.Select(static sheet => (sheet.Name, sheet.Hidden))];
 
     /// <summary>
     /// <see cref="WinlossSparkline"/>'s package with a second worksheet added and each sheet's
