@@ -573,12 +573,13 @@ paragraph's; a member inheriting a gradient through `a:grpFill` bands it exactly
 
 **`a:gradFill` is banded — RE-1162 phase 4b.** Each filled `a:path` of the shape is cut into **32**
 bands of flat colour by `GradientBands`, and each band is **one `fillPath` carrying every run of that
-path clipped to it** — so a path's runs still reach §2.3 rule 9's nonzero rule together and `donut`'s
-counter-wound hole hollows every band it crosses — while two paths stay two ops, because §2.1's
-shading modes can give them two colours. That is IR-RFC-001 §2.4's "one op, many closed subpaths",
-and it holds a gradient to **≤ 32 ops per path**. The occurrence is `approximated` and **W4202**
-carries the number of bands that reached the outline: a band with no area inside it is dropped and
-not counted. What each piece is built from:
+path clipped to what the band is drawn over** — the band itself and, where the band after it is
+opaque, that one too (below) — so a path's runs still reach §2.3 rule 9's nonzero rule together and
+`donut`'s counter-wound hole hollows every band it crosses, while two paths stay two ops, because
+§2.1's shading modes can give them two colours. That is IR-RFC-001 §2.4's "one op, many closed
+subpaths", and it holds a gradient to **≤ 32 ops per path**. The occurrence is `approximated` and
+**W4202** carries the number of bands that reached the outline: a band with no area inside it is
+dropped and not counted. What each piece is built from:
 
 | piece | what the standard states | what is drawn |
 |---|---|---|
@@ -594,6 +595,21 @@ not counted. What each piece is built from:
 "tolerance stated with the helper": one fifteenth of a 96-dpi device pixel, so a band's clipped edge
 and the curved stroke beside it cannot disagree by a visible amount at any supported scale. The ink
 of a band is that polyline; the shape's own stroke keeps its curves (§2.4).
+
+**Each band is drawn over the next one too, because bands that only abut show the page between
+them.** FS-07 §11 fills every path antialiased, one fill at a time, as MuPDF does over the PDF: where
+two bands share an edge inside a pixel, each covers part of that pixel and the second is composited
+over a pixel the first left partly unpainted, so up to a quarter of the page shows through — a light
+hairline at every band edge, at every resolution except the few that put each edge on a pixel
+boundary. So a band's `fillPath` covers the band and, where the band after it is opaque, that band
+too; the next band is then drawn over a pixel already covered, and the edge the two share is one
+antialiased edge over ink wherever a band is at least as wide as a pixel along the gradient. The
+overlap is **one band** and not the rest of the gradient: the outline's own antialiased edge is
+composited once per band drawn along it, at most twice at any point this way, where bands each drawn
+on to the gradient's end would stack up to 32 times there and harden a curved outline's edge into a
+staircase. A band followed by a **translucent** one is not drawn under it, because it would show
+through, so those two still abut. Which bands reached the outline, and so W4202's count, is read from
+the bands themselves and not from what they are drawn over.
 
 **What reaches no band.** A path §2.1's fill mode leaves unfilled, and one whose runs enclose no area
 — `line`'s single open run takes `norm` by default and still covers nothing — is no place for a fill

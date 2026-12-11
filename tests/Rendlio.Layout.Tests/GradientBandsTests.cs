@@ -8,8 +8,9 @@ namespace Rendlio.Layout.Tests;
 /// <summary>
 /// <see cref="GradientBands"/>, FS-19 §4's banding helper: how many bands, what colour each is, which
 /// way they run — read off ECMA-376 Part 1 §20.1.8.41's own definition of <c>@ang</c> rather than off
-/// intuition — that they partition the outline, that the focus band is the <c>a:fillToRect</c>, and
-/// the rectangle-target case FS-01 §6.5's M4 cell gradients will call it with.
+/// intuition — that they partition the outline, what each is painted over so that no edge between two
+/// of them shows the page, that the focus band is the <c>a:fillToRect</c>, and the rectangle-target
+/// case FS-01 §6.5's M4 cell gradients will call it with.
 /// </summary>
 public sealed class GradientBandsTests
 {
@@ -262,6 +263,115 @@ public sealed class GradientBandsTests
 
         PolygonClipTests.Winding(middle.Polygons, 50.5, 25.0).ShouldBe(0, "the hole's centre");
         PolygonClipTests.Winding(middle.Polygons, 50.5, 2.0).ShouldNotBe(0, "the ring above the hole");
+
+        // And what the band is painted over — it and the next band — is hollowed the same way.
+        PolygonClipTests.Winding(middle.Painted, 53.5, 25.0).ShouldBe(0, "the hole, inside the next band");
+        PolygonClipTests.Winding(middle.Painted, 53.5, 2.0).ShouldNotBe(0, "the ring, inside the next band");
+    }
+
+    [Fact]
+    public void Each_band_is_painted_over_the_next_one_too_which_then_covers_the_overlap()
+    {
+        // GradientBands' remarks: two abutting antialiased fills show the page wherever the edge they
+        // share falls inside a pixel, so a band is painted over its own strip and the next one's, and
+        // the next band, painted after it, lands on ink. At 90° over the box each band is painted from
+        // its own top two strips down — the last band over its own strip, there being nothing after
+        // it — while the strip each band shows on, once all are painted, is still its own.
+        ImmutableArray<GradientBand> bands = GradientBands.Band(
+            new BandedGradient(BlackToWhite, new GradientBandLayout.Linear(5400000, Scaled: false)),
+            Box,
+            Outline("rect"),
+            GradientBands.MaxCount);
+
+        const double strip = 50.0 / 32.0;
+        for (int k = 0; k < 32; k++)
+        {
+            Extent(bands[k].Painted).ShouldBe((0.0, k * strip, 100.0, Math.Min(k + 2, 32) * strip), Tolerant, $"band {k}");
+            Extent(bands[k].Polygons).ShouldBe((0.0, k * strip, 100.0, (k + 1) * strip), Tolerant, $"band {k}");
+        }
+
+        Points(bands[31].Painted).ShouldBe(Points(bands[31].Polygons), "nothing comes after the last band to cover it");
+    }
+
+    [Fact]
+    public void A_ring_is_painted_out_over_the_next_ring_too_and_the_outermost_over_itself_alone()
+    {
+        // The concentric layout paints outward, focus first, so a band reaches over the ring outside
+        // it: the focus out to ring 1's outer edge and ring j out to ring j + 1's — the rectangle
+        // (j + 1)/31 of the way from the focus to the box — and each band's area is its own and the
+        // next one's. The outermost ring has nothing outside it to reach over.
+        ImmutableArray<GradientBand> bands = GradientBands.Band(
+            new BandedGradient(BlackToWhite, new GradientBandLayout.Concentric(new GradientInsets(0.25, 0.2, 0.25, 0.4))),
+            Box,
+            Outline("rect"),
+            GradientBands.MaxCount);
+
+        for (int j = 0; j < 31; j++)
+        {
+            Extent(bands[j].Painted).ShouldBe(Toward((j + 1) / 31.0), Tolerant, $"band {j}");
+            Area(bands[j].Painted).ShouldBe(Area(bands[j].Polygons) + Area(bands[j + 1].Polygons), 1e-9, $"band {j}");
+        }
+
+        Points(bands[31].Painted).ShouldBe(Points(bands[31].Polygons));
+
+        // The focus is (25, 10)–(75, 30) in the 100 × 50 box; each side travels to the box's own.
+        static (double, double, double, double) Toward(double t) =>
+            (25.0 * (1.0 - t), 10.0 * (1.0 - t), 75.0 + (25.0 * t), 30.0 + (20.0 * t));
+    }
+
+    [Fact]
+    public void A_band_is_not_painted_under_a_translucent_one_because_it_would_show_through()
+    {
+        // Black to white over the first half, opaque, then white fading out: bands 0–15 are opaque
+        // and 16–31 translucent. A band followed by an opaque band is painted over it, which hides
+        // it; one followed by a translucent band stops at its own edge — 15 at 16, and every
+        // translucent band at the next — because the later band would let it show through.
+        ImmutableArray<GradientBandStop> fading =
+        [
+            new GradientBandStop(0.0, Rgba.Black),
+            new GradientBandStop(0.5, Rgba.White),
+            new GradientBandStop(1.0, new Rgba(0xFFFFFF00u)),
+        ];
+
+        ImmutableArray<GradientBand> bands = GradientBands.Band(
+            new BandedGradient(fading, new GradientBandLayout.Linear(5400000, Scaled: false)),
+            Box,
+            Outline("rect"),
+            GradientBands.MaxCount);
+
+        const double strip = 50.0 / 32.0;
+        for (int k = 0; k < 32; k++)
+        {
+            bool beforeOpaque = k + 1 < 32 && bands[k + 1].Color.A == byte.MaxValue;
+            beforeOpaque.ShouldBe(k < 15, $"band {k + 1}'s alpha");
+
+            Extent(bands[k].Painted).ShouldBe(
+                (0.0, k * strip, 100.0, (k + (beforeOpaque ? 2 : 1)) * strip),
+                Tolerant,
+                $"band {k}");
+        }
+    }
+
+    [Fact]
+    public void A_band_that_shows_nowhere_is_painted_nowhere()
+    {
+        // At 30° a 100 × 50 donut reaches bands 3–28 of its box (ShapeFrameGradientTests'
+        // A_page_of_bands_passes_IrValidator). Band 2 shows nowhere, so it is painted nowhere —
+        // although the band after it has ink to be painted over — and bands 29–31 lie past the donut.
+        ImmutableArray<GradientBand> bands = GradientBands.Band(
+            new BandedGradient(BlackToWhite, new GradientBandLayout.Linear(1800000, Scaled: false)),
+            Box,
+            Outline("donut"),
+            GradientBands.MaxCount);
+
+        bands[2].IsEmpty.ShouldBeTrue("band 2 shows nowhere");
+        bands[3].IsEmpty.ShouldBeFalse("band 3 does");
+        for (int k = 0; k < 32; k++)
+        {
+            bands[k].Painted.IsDefaultOrEmpty.ShouldBe(bands[k].IsEmpty, $"band {k}");
+        }
+
+        bands.Count(static band => !band.Painted.IsDefaultOrEmpty).ShouldBe(26);
     }
 
     [Fact]
@@ -621,11 +731,23 @@ public sealed class GradientBandsTests
     }
 
     /// <summary>A band's bounding box as (left, top, right, bottom).</summary>
-    private static (double Left, double Top, double Right, double Bottom) Extent(GradientBand band)
+    private static (double Left, double Top, double Right, double Bottom) Extent(GradientBand band) => Extent(band.Polygons);
+
+    /// <summary>Some polygons' bounding box as (left, top, right, bottom).</summary>
+    private static (double Left, double Top, double Right, double Bottom) Extent(
+        ImmutableArray<ImmutableArray<(double X, double Y)>> polygons)
     {
-        (double X, double Y)[] points = [.. band.Polygons.SelectMany(static polygon => polygon)];
+        (double X, double Y)[] points = Points(polygons);
         return (points.Min(static p => p.X), points.Min(static p => p.Y), points.Max(static p => p.X), points.Max(static p => p.Y));
     }
+
+    /// <summary>Some polygons' summed signed area.</summary>
+    private static double Area(ImmutableArray<ImmutableArray<(double X, double Y)>> polygons) =>
+        polygons.Sum(static polygon => PolygonClip.SignedArea(polygon));
+
+    /// <summary>Every vertex of some polygons, in order.</summary>
+    private static (double X, double Y)[] Points(ImmutableArray<ImmutableArray<(double X, double Y)>> polygons) =>
+        [.. polygons.SelectMany(static polygon => polygon)];
 
     /// <summary>Two extents compared corner by corner, within <see cref="Tolerance"/>.</summary>
     private static IEqualityComparer<(double, double, double, double)> Tolerant { get; } = new Near();
@@ -652,12 +774,15 @@ public sealed class GradientBandsTests
 
     private static string Spell(ImmutableArray<GradientBand> bands) => string.Join(
         "|",
-        bands.Select(static band => band.Color.Value.ToString("x8", CultureInfo.InvariantCulture) + ":" + string.Join(
-            ";",
-            band.Polygons.Select(static polygon => string.Join(
-                " ",
-                polygon.Select(static p =>
-                    p.X.ToString("R", CultureInfo.InvariantCulture) + "," + p.Y.ToString("R", CultureInfo.InvariantCulture)))))));
+        bands.Select(static band => band.Color.Value.ToString("x8", CultureInfo.InvariantCulture)
+            + ":" + Spell(band.Polygons) + ":" + Spell(band.Painted)));
+
+    private static string Spell(ImmutableArray<ImmutableArray<(double X, double Y)>> polygons) => string.Join(
+        ";",
+        polygons.Select(static polygon => string.Join(
+            " ",
+            polygon.Select(static p =>
+                p.X.ToString("R", CultureInfo.InvariantCulture) + "," + p.Y.ToString("R", CultureInfo.InvariantCulture)))));
 
     private sealed class Near : IEqualityComparer<(double, double, double, double)>
     {

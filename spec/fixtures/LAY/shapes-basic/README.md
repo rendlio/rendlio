@@ -61,7 +61,7 @@ phase 4a left it. Where the column says the frame moves again, it names the phas
 | 4 | `Triangle` | two-cell `J2:L5` | `triangle` | solid 70AD47 | `a:noFill` inside `a:ln` | — | §5 | fill only — §5's "no stroke, whatever `@w` says"; `rendered` |
 | 5 | `RightArrow Adjusted` | two-cell `M2:O5` | `rightArrow`, `adj1` 40000 + `adj2` 60000 | solid FFC000 | — | — | §2.3 rule 2 | drawn at both adjusts; `rendered` |
 | 6 | `Star5` | **one-cell** at `A7`, `ext` 2143125 × 1016000 — `A7:C10` | `star5` | solid FF0000 | — | — | FS-03 §14 bullet 1 | drawn; `rendered`. The one outline here that does not touch all four edges of its box |
-| 7 | `Gradient Rect` | two-cell `D7:F10` | `rect` | `a:gradFill`, two stops `FFFFFF` → `4472C4`, `a:lin/@ang="5400000"` | — | — | §4's banding | **banded**: 32 horizontal strips, 2.5 pt each, `FCFDFE` at the top to `4774C5` at the bottom — each the stops at its band's centre; `approximated` + **W4202** at 32 strips. Phase 4a drew it as one interim `A2B9E2` solid |
+| 7 | `Gradient Rect` | two-cell `D7:F10` | `rect` | `a:gradFill`, two stops `FFFFFF` → `4472C4`, `a:lin/@ang="5400000"` | — | — | §4's banding | **banded**: 32 horizontal strips, 2.5 pt each, `FCFDFE` at the top to `4774C5` at the bottom — each the stops at its band's centre, and each strip's `fillPath` reaching over the strip below it, which the next band then covers (§4: no page between two bands); `approximated` + **W4202** at 32 strips. Phase 4a drew it as one interim `A2B9E2` solid |
 | 8 | `Pattern Rect` | two-cell `G7:I10` | `rect` | `a:pattFill prst="pct50"` | — | — | §4's `pctN` arm | blended flat at §4.1's measured 32/64 → `808080`; `approximated` + **W4203** |
 | 9 | `Alpha Rect` | **absolute** `pos` (6429375, 1524000), `ext` 2143125 × 1016000 — `J7:L10` | `rect` | solid 4472C4 with `a:alpha val="50000"` | — | — | FS-03 §14 bullet 3, §4 | drawn `4472C480` — the alpha is the rgba's own byte; `rendered` |
 | 10 | `Styled Only` | two-cell `M7:O10` | `rect` | **no fill element at all** | **no `a:ln` at all** | `Styled` | §4's style matrix | drawn from `fillStyleLst[2]` and `lnStyleLst[1]` at 0.5 pt, both at the reference's `accent1` (this theme's `windowText`, black); `rendered` |
@@ -200,8 +200,9 @@ rectangles from the anchor and the stated grid and compares it to this golden.
 
 **RE-1162 phase 4b regenerated it** for `Gradient Rect`, and the change is a size trade worth stating
 — FS-03 OPEN-12's habit for outline flattening, here for banding: the canonical IR went from
-**24 305 to 48 551 bytes** and from 1 220 to 2 429 lines, the 11 `fillPath` ops becoming 42 — one
-interim solid replaced by 32 strips of five segments each. No other LAY golden moved.
+**24 305 to 48 547 bytes** and from 1 220 to 2 429 lines, the 11 `fillPath` ops becoming 42 — one
+interim solid replaced by 32 rectangles of five segments each, every one but the last two strips
+tall because it is drawn over the next band too. No other LAY golden moved.
 
 **RE-1162 phase 6 (RE-1251) regenerates it** when the last rendering phase lands; what it will move
 is the three frames with a text body.

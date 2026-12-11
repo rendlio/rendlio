@@ -105,13 +105,27 @@ internal abstract record GradientBandLayout
 /// <param name="Layout">How the bands are laid out.</param>
 internal sealed record BandedGradient(ImmutableArray<GradientBandStop> Stops, GradientBandLayout Layout);
 
-/// <summary>One band of a gradient: the part of the target inside it, and its one colour.</summary>
+/// <summary>
+/// One band of a gradient: the part of the target inside it, the part it is painted over, and its
+/// one colour.
+/// </summary>
 /// <param name="Polygons">
-/// The target's polygons clipped to the band, in the frame the target was given in. Empty where the
-/// band reaches no part of the target with an area — a band <see cref="ShapeFramePainter"/> drops.
+/// The target's polygons clipped to the band, in the frame the target was given in — where the
+/// band's colour shows once every band is painted. Empty where the band reaches no part of the target
+/// with an area — a band <see cref="ShapeFramePainter"/> drops.
+/// </param>
+/// <param name="Painted">
+/// The target's polygons clipped to what the band is painted over: the band itself and, where the
+/// band after it is opaque, that band too, so that the edge the two share lies over this band's ink
+/// when the next is painted (see <see cref="GradientBands"/>' remarks). The same polygons as
+/// <paramref name="Polygons"/> for the last band and for one followed by a translucent band, and
+/// empty wherever <paramref name="Polygons"/> is.
 /// </param>
 /// <param name="Color">The band's colour: the stops interpolated at the band's centre position.</param>
-internal readonly record struct GradientBand(ImmutableArray<ImmutableArray<(double X, double Y)>> Polygons, Rgba Color)
+internal readonly record struct GradientBand(
+    ImmutableArray<ImmutableArray<(double X, double Y)>> Polygons,
+    ImmutableArray<ImmutableArray<(double X, double Y)>> Painted,
+    Rgba Color)
 {
     /// <summary>Whether the band reaches no part of the target.</summary>
     internal bool IsEmpty => Polygons.IsDefaultOrEmpty;
@@ -166,6 +180,22 @@ internal readonly record struct GradientBand(ImmutableArray<ImmutableArray<(doub
 /// FS-19 <b>OPEN-39 (f)</b>'s reading.
 /// </para>
 /// <para>
+/// <b>A band is painted over the next one too, because abutting bands show the page between
+/// them.</b> A renderer that antialiases each fill on its own — FS-07 §11's, and MuPDF's over the PDF
+/// — composites the second of two bands over a pixel the first covered only partly wherever their
+/// shared edge falls inside the pixel, so up to a quarter of the page shows there: a light hairline
+/// at every band edge, at every resolution except the few that put each edge on a pixel boundary.
+/// So <see cref="GradientBand.Painted"/> is the band and the band after it, and the next band,
+/// painted later, lands on a pixel already covered: the edge the two share is one antialiased edge
+/// over ink, exactly so wherever a band is at least as wide along the gradient as a pixel. The overlap
+/// stops at one band because the outline's own antialiased edge is composited once per band painted
+/// along it: at most twice at any point this way, where bands each painted on to the end of the
+/// gradient would be up to 32 times and would turn a curved outline's edge into a staircase. A band
+/// followed by a translucent one is not painted under it, because it would show through; those two
+/// still abut. The partition stays in <see cref="GradientBand.Polygons"/>, which is what a band's
+/// presence and its area are read from.
+/// </para>
+/// <para>
 /// <b>Colour: per channel in sRGB, alpha included.</b> A band's colour is the stops interpolated at
 /// the band's centre — <see cref="ColourAt"/>, with FS-01 <b>OPEN-29 (g)</b>'s ordering and
 /// surrounding-stop rule and <b>(j)</b>'s rounding half away from zero, through
@@ -197,7 +227,8 @@ internal static class GradientBands
     /// <param name="count">How many bands: 1 to <see cref="MaxCount"/>.</param>
     /// <returns>
     /// Exactly <paramref name="count"/> bands in paint order — position ascending, from the colour
-    /// band's beginning to its end — each with the target's polygons inside it.
+    /// band's beginning to its end — each with the target's polygons inside it and the polygons it is
+    /// painted over.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="gradient"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
@@ -231,20 +262,36 @@ internal static class GradientBands
 
         GradientBandStop[] stops = Ordered(gradient.Stops);
 
-        Region[] regions = gradient.Layout switch
+        Cut cut = gradient.Layout switch
         {
-            GradientBandLayout.Linear linear => Strips(linear, rectangle, count),
-            GradientBandLayout.Concentric concentric => Rings(concentric, rectangle, count),
+            GradientBandLayout.Linear linear => new StripCut(linear, rectangle, count),
+            GradientBandLayout.Concentric concentric => new RingCut(concentric, rectangle, count),
             _ => throw new ArgumentOutOfRangeException(
                 nameof(gradient),
                 gradient.Layout,
                 "FS-19 §4 bands an a:lin or an a:path, and FS-01 §6.5 a linear or a path gradient."),
         };
 
-        ImmutableArray<GradientBand>.Builder bands = ImmutableArray.CreateBuilder<GradientBand>(count);
-        foreach (Region region in regions)
+        var colours = new Rgba[count];
+        for (int k = 0; k < count; k++)
         {
-            bands.Add(new GradientBand(Clipped(target, region.Pieces), Sample(stops, region.Position)));
+            colours[k] = Sample(stops, cut.Position(k));
+        }
+
+        ImmutableArray<GradientBand>.Builder bands = ImmutableArray.CreateBuilder<GradientBand>(count);
+        for (int k = 0; k < count; k++)
+        {
+            ImmutableArray<ImmutableArray<(double X, double Y)>> shows = Clipped(target, cut.Between(k, k + 1));
+
+            // Painted on over the next band where that one is opaque and so covers what it is
+            // painted over; under a translucent one this band would show through, and a band that
+            // shows nowhere is painted nowhere.
+            bool covered = k + 1 < count && colours[k + 1].A == byte.MaxValue;
+            ImmutableArray<ImmutableArray<(double X, double Y)>> painted = shows.IsEmpty || !covered
+                ? shows
+                : Clipped(target, cut.Between(k, k + 2));
+
+            bands.Add(new GradientBand(shows, painted, colours[k]));
         }
 
         return bands.MoveToImmutable();
@@ -356,142 +403,6 @@ internal static class GradientBands
     }
 
     /// <summary>
-    /// §20.1.8.41's strips: <paramref name="count"/> equal widths of the colour band, each the region
-    /// between two lines of constant colour.
-    /// </summary>
-    private static Region[] Strips(GradientBandLayout.Linear linear, IrRect rectangle, int count)
-    {
-        double cos = DegreeTrig.Cos(linear.Angle);
-        double sin = DegreeTrig.Sin(linear.Angle);
-
-        // §20.1.8.41: the colour changes along (cos x, sin x), at right angles to the line of constant
-        // colour (−sin x, cos x) the section states.
-        double dx = cos;
-        double dy = sin;
-
-        if (linear.Scaled)
-        {
-            // "(w cos x, h sin x) (before normalization)". A rectangle with no extent on the axis the
-            // vector needs has no scaled vector to give; the unscaled one is kept, and the rectangle's
-            // zero extent then leaves every band empty below, which is what it bounds.
-            double sx = rectangle.W * cos;
-            double sy = rectangle.H * sin;
-            if (sx != 0.0 || sy != 0.0)
-            {
-                dx = sx;
-                dy = sy;
-            }
-        }
-
-        // The colour band runs between the lines of constant colour through the rectangle's two
-        // extreme corners. Positions along it are projections onto the vector, which needs no
-        // normalising: a common factor scales every projection and every boundary alike.
-        double first = double.PositiveInfinity;
-        double last = double.NegativeInfinity;
-        foreach ((double x, double y) in Corners(rectangle))
-        {
-            double along = (dx * x) + (dy * y);
-            first = Math.Min(first, along);
-            last = Math.Max(last, along);
-        }
-
-        double span = last - first;
-        var regions = new Region[count];
-
-        if (!(span > 0.0) || !double.IsFinite(span))
-        {
-            // No extent along the vector: a rectangle of zero width under a 0° vector, or one with no
-            // area at all. Nothing such a rectangle bounds has an area, so there is no ink to band.
-            for (int k = 0; k < count; k++)
-            {
-                regions[k] = new Region([], (k + 0.5) / count);
-            }
-
-            return regions;
-        }
-
-        // One value per boundary, used once with each sign — so the two strips that share a line cut
-        // every edge that crosses it at the same point (see HalfPlane's remarks).
-        double[] boundaries = new double[count + 1];
-        for (int k = 1; k < count; k++)
-        {
-            boundaries[k] = first + ((span * k) / count);
-        }
-
-        for (int k = 0; k < count; k++)
-        {
-            ImmutableArray<HalfPlane>.Builder planes = ImmutableArray.CreateBuilder<HalfPlane>(2);
-
-            // The first strip has no lower line and the last no upper one: ink beyond the rectangle
-            // takes the end colours (FS-19 OPEN-39 (f)).
-            if (k > 0)
-            {
-                planes.Add(new HalfPlane(dx, dy, boundaries[k]));
-            }
-
-            if (k < count - 1)
-            {
-                planes.Add(new HalfPlane(-dx, -dy, -boundaries[k + 1]));
-            }
-
-            regions[k] = new Region([planes.ToImmutable()], (k + 0.5) / count);
-        }
-
-        return regions;
-    }
-
-    /// <summary>
-    /// The concentric construction: the focus, then the rings between rectangles interpolated edge by
-    /// edge from the focus out to <paramref name="rectangle"/>, the last ring unbounded.
-    /// </summary>
-    private static Region[] Rings(GradientBandLayout.Concentric concentric, IrRect rectangle, int count)
-    {
-        if (count == 1)
-        {
-            // One band is the whole plane at the midpoint — the single-band case both layouts share.
-            return [new Region([[]], 0.5)];
-        }
-
-        var outer = Box.Of(rectangle);
-
-        // §20.1.8.31: the focus is "specified relative to the fill tile rectangle". An edge that is
-        // not a finite number states no focus; the rectangle's own centre point is taken, which is
-        // the one rectangle every finite inset set collapses towards.
-        Box focus = concentric.Focus.Of(rectangle) is IrRect stated
-            ? Box.Of(stated)
-            : new Box(outer.CentreX, outer.CentreY, outer.CentreX, outer.CentreY);
-
-        int rings = count - 1;
-
-        // nested[i] is the rectangle at position i / rings, clipped to the gradient's rectangle: the
-        // focus at 0 and the rectangle itself at 1. Each edge moves monotonically in i — an edge
-        // moving inward stays outside the rectangle until it reaches it — so the clipped rectangles
-        // are nested, and a ring is one minus the one inside it.
-        var nested = new Box[count];
-        for (int i = 0; i < count; i++)
-        {
-            Box at = i == rings ? outer : Box.Lerp(focus, outer, (double)i / rings);
-            nested[i] = at.Within(outer);
-        }
-
-        var regions = new Region[count];
-
-        // The focus band: the centre shade, at the colour band's beginning.
-        regions[0] = new Region(nested[0].IsEmpty ? [] : [nested[0].Planes()], 0.0);
-
-        for (int j = 1; j < rings; j++)
-        {
-            regions[j] = new Region(Difference(nested[j], nested[j - 1]), (j - 0.5) / rings);
-        }
-
-        // The outermost ring is everything outside the last inner rectangle — the rectangle's own
-        // margin and, past it, whatever ink the target has beyond the rectangle.
-        regions[rings] = new Region(Complement(nested[rings - 1]), (rings - 0.5) / rings);
-
-        return regions;
-    }
-
-    /// <summary>
     /// <paramref name="outer"/> less <paramref name="inner"/>, which lies inside it: at most four
     /// rectangles — the slabs above and below the inner one, and the two beside it.
     /// </summary>
@@ -586,13 +497,193 @@ internal static class GradientBands
         (rectangle.X, rectangle.Y + rectangle.H),
     ];
 
-    /// <summary>One band before clipping: the convex pieces its region is made of, and its centre.</summary>
-    /// <param name="Pieces">
-    /// The pieces, each the half-planes it is the intersection of. No pieces is an empty band; one
-    /// piece with no half-plane is the whole plane.
-    /// </param>
-    /// <param name="Position">Where along the colour band the band's colour is taken.</param>
-    private readonly record struct Region(ImmutableArray<ImmutableArray<HalfPlane>> Pieces, double Position);
+    /// <summary>
+    /// A layout cut into bands: where along the colour band each band's colour is taken, and the
+    /// region between two of the boundaries the bands are cut at.
+    /// </summary>
+    /// <remarks>
+    /// Band <c>k</c>'s first boundary is the one it shares with band <c>k − 1</c>, and band 0 has none.
+    /// So band <c>k</c> is <c>Between(k, k + 1)</c>, a band painted on over the next one is
+    /// <c>Between(k, k + 2)</c>, and a region reaching past the last band is unbounded there — the
+    /// end bands' FS-19 <b>OPEN-39 (f)</b>. A region is returned as the convex pieces it is the union
+    /// of, each the half-planes it is the intersection of: no piece is no region, and one piece with
+    /// no half-plane is the whole plane.
+    /// </remarks>
+    private abstract class Cut
+    {
+        /// <summary>Where along the colour band band <paramref name="band"/>'s colour is taken.</summary>
+        internal abstract double Position(int band);
+
+        /// <summary>
+        /// The region from band <paramref name="from"/>'s first boundary to band
+        /// <paramref name="to"/>'s — the bands <paramref name="from"/> to <paramref name="to"/> − 1.
+        /// </summary>
+        internal abstract ImmutableArray<ImmutableArray<HalfPlane>> Between(int from, int to);
+    }
+
+    /// <summary>
+    /// §20.1.8.41's strips: <c>count</c> equal widths of the colour band, each the region between two
+    /// lines of constant colour.
+    /// </summary>
+    private sealed class StripCut : Cut
+    {
+        private readonly int _count;
+        private readonly double _dx;
+        private readonly double _dy;
+
+        /// <summary>
+        /// Each band's first boundary, as a projection onto the gradient vector (index 0 unused), or
+        /// <see langword="null"/> where the rectangle has no extent along the vector.
+        /// </summary>
+        private readonly double[]? _boundaries;
+
+        internal StripCut(GradientBandLayout.Linear linear, IrRect rectangle, int count)
+        {
+            _count = count;
+
+            double cos = DegreeTrig.Cos(linear.Angle);
+            double sin = DegreeTrig.Sin(linear.Angle);
+
+            // §20.1.8.41: the colour changes along (cos x, sin x), at right angles to the line of
+            // constant colour (−sin x, cos x) the section states.
+            _dx = cos;
+            _dy = sin;
+
+            if (linear.Scaled)
+            {
+                // "(w cos x, h sin x) (before normalization)". A rectangle with no extent on the axis
+                // the vector needs has no scaled vector to give; the unscaled one is kept, and the
+                // rectangle's zero extent then leaves every band empty below, which is what it bounds.
+                double sx = rectangle.W * cos;
+                double sy = rectangle.H * sin;
+                if (sx != 0.0 || sy != 0.0)
+                {
+                    _dx = sx;
+                    _dy = sy;
+                }
+            }
+
+            // The colour band runs between the lines of constant colour through the rectangle's two
+            // extreme corners. Positions along it are projections onto the vector, which needs no
+            // normalising: a common factor scales every projection and every boundary alike.
+            double first = double.PositiveInfinity;
+            double last = double.NegativeInfinity;
+            foreach ((double x, double y) in Corners(rectangle))
+            {
+                double along = (_dx * x) + (_dy * y);
+                first = Math.Min(first, along);
+                last = Math.Max(last, along);
+            }
+
+            double span = last - first;
+            if (!(span > 0.0) || !double.IsFinite(span))
+            {
+                // No extent along the vector: a rectangle of zero width under a 0° vector, or one
+                // with no area at all. Nothing such a rectangle bounds has an area, so there is no
+                // ink to band.
+                return;
+            }
+
+            // One value per boundary, used once with each sign — so the two strips that share a line
+            // cut every edge that crosses it at the same point (see HalfPlane's remarks).
+            _boundaries = new double[count];
+            for (int k = 1; k < count; k++)
+            {
+                _boundaries[k] = first + ((span * k) / count);
+            }
+        }
+
+        internal override double Position(int band) => (band + 0.5) / _count;
+
+        internal override ImmutableArray<ImmutableArray<HalfPlane>> Between(int from, int to)
+        {
+            if (_boundaries is null)
+            {
+                return [];
+            }
+
+            ImmutableArray<HalfPlane>.Builder planes = ImmutableArray.CreateBuilder<HalfPlane>(2);
+
+            // The first strip has no lower line and the last no upper one: ink beyond the rectangle
+            // takes the end colours (FS-19 OPEN-39 (f)).
+            if (from > 0)
+            {
+                planes.Add(new HalfPlane(_dx, _dy, _boundaries[from]));
+            }
+
+            if (to < _count)
+            {
+                planes.Add(new HalfPlane(-_dx, -_dy, -_boundaries[to]));
+            }
+
+            return [planes.ToImmutable()];
+        }
+    }
+
+    /// <summary>
+    /// The concentric construction: the focus, then the rings between rectangles interpolated edge by
+    /// edge from the focus out to the gradient's rectangle, the last ring unbounded.
+    /// </summary>
+    private sealed class RingCut : Cut
+    {
+        private readonly int _count;
+
+        /// <summary>
+        /// Band <c>k</c>'s first boundary at <c>[k − 1]</c>: the rectangle at position
+        /// <c>(k − 1) / (count − 1)</c>, clipped to the gradient's rectangle — the focus at 0.
+        /// </summary>
+        private readonly Box[] _nested;
+
+        internal RingCut(GradientBandLayout.Concentric concentric, IrRect rectangle, int count)
+        {
+            _count = count;
+
+            int rings = count - 1;
+            _nested = new Box[rings];
+
+            var outer = Box.Of(rectangle);
+
+            // §20.1.8.31: the focus is "specified relative to the fill tile rectangle". An edge that is
+            // not a finite number states no focus; the rectangle's own centre point is taken, which is
+            // the one rectangle every finite inset set collapses towards.
+            Box focus = concentric.Focus.Of(rectangle) is IrRect stated
+                ? Box.Of(stated)
+                : new Box(outer.CentreX, outer.CentreY, outer.CentreX, outer.CentreY);
+
+            // Each edge moves monotonically in i — an edge moving inward stays outside the rectangle
+            // until it reaches it — so the clipped rectangles are nested, and a ring is one minus the
+            // one inside it.
+            for (int i = 0; i < rings; i++)
+            {
+                _nested[i] = Box.Lerp(focus, outer, (double)i / rings).Within(outer);
+            }
+        }
+
+        /// <remarks>
+        /// One band is the whole plane at the midpoint — the single-band case both layouts share.
+        /// Otherwise the focus band is the centre shade, at the colour band's beginning, and each ring
+        /// is taken at its own centre.
+        /// </remarks>
+        internal override double Position(int band) =>
+            _count == 1 ? 0.5 : band == 0 ? 0.0 : (band - 0.5) / (_count - 1);
+
+        internal override ImmutableArray<ImmutableArray<HalfPlane>> Between(int from, int to)
+        {
+            // The focus band has no first boundary, and a region reaching past the outermost ring is
+            // everything outside its inner rectangle — the rectangle's own margin and, past it,
+            // whatever ink the target has beyond the rectangle.
+            Box? inside = from == 0 ? null : _nested[from - 1];
+            Box? around = to >= _count ? null : _nested[to - 1];
+
+            return (inside, around) switch
+            {
+                (Box inner, Box outer) => Difference(outer, inner),
+                (Box inner, null) => Complement(inner),
+                (null, Box outer) => outer.IsEmpty ? [] : [outer.Planes()],
+                (null, null) => [[]],
+            };
+        }
+    }
 
     /// <summary>An axis-aligned rectangle by its four edges, which may cross — an empty one.</summary>
     private readonly record struct Box(double Left, double Top, double Right, double Bottom)

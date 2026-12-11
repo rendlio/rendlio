@@ -110,7 +110,9 @@ public sealed class ShapeRenderFixtureTests
     /// <c>(cos 90°, sin 90°)</c> points down the page: the strips are horizontal, one thirty-second
     /// of the frame's 80 pt each, the white end at the top. Each strip's colour is the stops'
     /// interpolation at its centre, which <see cref="GradientBands.ColourAt"/> states once and this
-    /// test reads rather than re-deriving.
+    /// test reads rather than re-deriving. Each band but the last is painted over the strip after it
+    /// too, which the next band then covers (<see cref="GradientBand.Painted"/>): so each op starts at
+    /// its own strip's top and reaches two strips down.
     /// </remarks>
     [Fact]
     public void Shapes_basics_gradient_rect_is_32_horizontal_bands_from_white_down_to_its_second_stop()
@@ -136,7 +138,7 @@ public sealed class ShapeRenderFixtureTests
             strip.X.ShouldBe(frame.X, TolerancePt, $"band {k}");
             strip.W.ShouldBe(frame.W, TolerancePt, $"band {k}");
             strip.Y.ShouldBe(frame.Y + (k * frame.H / 32.0), TolerancePt, $"band {k}");
-            strip.H.ShouldBe(frame.H / 32.0, TolerancePt, $"band {k}");
+            strip.H.ShouldBe(Math.Min(2, 32 - k) * frame.H / 32.0, TolerancePt, $"band {k}");
         }
 
         run.Report.Warnings
