@@ -81,6 +81,27 @@ public sealed class RigLossTests
     }
 
     [Fact]
+    public void The_words_are_not_read_only_the_hresult()
+    {
+        // The remarks' reason for a table rather than a message match, held from the side a match
+        // would get wrong: an exception that only SAYS the server is gone, in the very words the rig
+        // logged, carries no HRESULT from the list and is not a loss. The other side — a listed
+        // HRESULT whatever its text says — is every row above, whose messages are the runtime's
+        // own and were never chosen to match anything.
+        RigLoss.IsLoss(new InvalidOperationException("The RPC server is unavailable. (0x800706BA)"))
+            .ShouldBeFalse();
+    }
+
+    [Fact]
+    public void A_null_exception_is_refused_rather_than_answered()
+    {
+        // The documented contract, and not a formality: with the guard gone the chain walk would
+        // answer "not a loss" for nothing at all, which is the refusal reading this table exists to
+        // keep away from anything that is not a refusal.
+        Should.Throw<ArgumentNullException>(() => RigLoss.IsLoss(null!));
+    }
+
+    [Fact]
     public void The_table_carries_no_duplicate_and_names_every_row()
     {
         // The list is the rule, so it is read back rather than restated: a duplicated value is a

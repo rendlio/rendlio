@@ -317,10 +317,10 @@ public sealed class ExportRunTests : IDisposable
     }
 
     [Fact]
-    public void A_hang_then_a_death_is_one_HRN001_and_the_run_goes_on()
+    public void A_death_then_a_hang_is_one_HRN001_and_the_run_goes_on()
     {
-        // The two recovering outcomes meeting on one file. Excel hung, was killed, the fresh
-        // instance took the file and hung again: rule 1's second-timeout arm, unchanged. What the
+        // The two recovering outcomes meeting on one file. Excel died, the rig was rebuilt, and the
+        // fresh instance took the file and hung: rule 1's second-timeout arm, unchanged. What the
         // arm does NOT do is invent a third attempt, and what the message does not do is claim two
         // timeouts when the first was a death.
         using var rig = new FakeRig(
@@ -337,6 +337,99 @@ public sealed class ExportRunTests : IDisposable
         result.Diagnostics.ShouldHaveSingleItem().Line.ShouldEndWith(
             "Excel stopped answering — The RPC server is unavailable. (0x800706BA), then timed out "
                 + "after 300 s on a fresh instance");
+    }
+
+    [Fact]
+    public void A_death_then_a_hang_kills_the_fresh_instance_before_the_next_file()
+    {
+        // The call order the row above does not read. The fresh instance hung, so it still holds
+        // this workbook's handle whatever happened to the one before it, and the second-timeout
+        // arm's restart has to run on the lost path too — a fake that answers PUB-0002 either way
+        // lets the row above pass with that restart gone.
+        using var rig = new FakeRig(
+            TestRepo.State,
+            ScriptedAttempt.RigLost,
+            ScriptedAttempt.TimedOut,
+            ScriptedAttempt.Exported);
+
+        Run(rig, Item("PUB-0001"), Item("PUB-0002"));
+
+        rig.Calls.ShouldBe(
+            ["export PUB-0001", "restart", "export PUB-0001", "restart", "export PUB-0002"]);
+    }
+
+    [Fact]
+    public void A_hang_then_a_death_on_the_fresh_instance_ends_the_run()
+    {
+        // The other order, and the one arm of the change no row reached: Excel hung, was killed,
+        // and the instance that replaced it died on the same file. The run stops there and charges
+        // the file nothing — no third attempt, and no rebuilt rig it would not use. The reason
+        // starts from the hang, because that is what the first attempt was.
+        using var rig = new FakeRig(TestRepo.State, ScriptedAttempt.TimedOut, ScriptedAttempt.RigLost);
+
+        ExportRunResult result = Run(rig, Item("PUB-0001"), Item("PUB-0002"));
+
+        rig.Calls.ShouldBe(["export PUB-0001", "restart", "export PUB-0001"]);
+        result.Exported.ShouldBeEmpty();
+        result.Failed.ShouldBeEmpty();
+        result.Diagnostics.ShouldBeEmpty();
+
+        string abandoned = result.Abandoned.ShouldNotBeNull();
+        abandoned.ShouldStartWith("the rig stopped at PUB-0001 (timed out after 300 s)");
+        abandoned.ShouldContain("The RPC server is unavailable. (0x800706BA)");
+    }
+
+    [Fact]
+    public void A_dead_rig_that_will_not_restart_ends_the_run_in_the_deaths_own_words()
+    {
+        // The restart-failure arm reached from a death rather than a hang, which is the order the
+        // registered rig produced. An operator reading the reason next has a machine to look at,
+        // and is owed the difference between an Excel that stopped answering and one that hung.
+        using var rig = new FakeRig(TestRepo.State, ScriptedAttempt.RigLost) { RestartsBeforeFailure = 0 };
+
+        ExportRunResult result = Run(rig, Item("PUB-0001"), Item("PUB-0002"));
+
+        rig.Calls.ShouldBe(["export PUB-0001", "restart"]);
+        result.Exported.ShouldBeEmpty();
+        result.Failed.ShouldBeEmpty();
+        result.Diagnostics.ShouldBeEmpty();
+        result.Abandoned.ShouldBe(
+            "the rig stopped at PUB-0001 (Excel stopped answering — The RPC server is unavailable. "
+                + "(0x800706BA)) and Excel could not be restarted — Excel would not start");
+    }
+
+    [Fact]
+    public void A_restart_that_fails_after_a_second_hang_ends_the_run_at_the_next_file()
+    {
+        // The second-timeout arm discards its restart's answer and says why: the next file's own
+        // attempt finds a rig that will not restart and ends the run there. Before RE-1487 the same
+        // comment read "the next file's own attempt is where a dead rig becomes visible", and what
+        // became visible was one refusal per file left. The file that hung twice keeps its HRN001 —
+        // Excel did hang on it, twice — and the stop is charged to nothing.
+        //
+        // The next file's attempt is scripted as a hang because that is what the production edge
+        // answers once a restart has failed: the dead instance's apartment stays abandoned, and a
+        // call on it returns TimedOut without waiting.
+        using var rig = new FakeRig(
+            TestRepo.State,
+            ScriptedAttempt.TimedOut,
+            ScriptedAttempt.TimedOut,
+            ScriptedAttempt.TimedOut)
+        {
+            RestartsBeforeFailure = 1,
+        };
+
+        ExportRunResult result = Run(rig, Item("PUB-0001"), Item("PUB-0002"), Item("PUB-0003"));
+
+        rig.Calls.ShouldBe(
+            ["export PUB-0001", "restart", "export PUB-0001", "restart", "export PUB-0002", "restart"]);
+        result.Exported.ShouldBeEmpty();
+        result.Failed.ShouldBe(["PUB-0001"]);
+        result.Diagnostics.ShouldHaveSingleItem().Line.ShouldContain("PUB-0001: timed out twice");
+
+        string abandoned = result.Abandoned.ShouldNotBeNull();
+        abandoned.ShouldStartWith("the rig stopped at PUB-0002 (timed out after 300 s)");
+        abandoned.ShouldContain("could not be restarted");
     }
 
     [Fact]

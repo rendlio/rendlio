@@ -394,6 +394,57 @@ public sealed class BatteryExportTests
     }
 
     [Fact]
+    public void A_run_that_stopped_keeps_the_refusals_it_earned_before_the_stop()
+    {
+        // The separation in both directions in one run. BAT-0001 is a real refusal and stays one —
+        // HRN001, HRN021, a `refused` row carrying the runner's reason, and counted — while the
+        // handles from the death onwards are none of those things. Reason() pairs a refused handle
+        // with its HRN001 by position, so this is also the row that would see a stop knock the two
+        // lists out of step. The exit is still the machine's: whatever a run found before it
+        // stopped, `--aggregate` will not publish it.
+        using var repo = new TestRepo(confidentialMachine: RegisteredMachine);
+        string runId = Ledger(
+            repo,
+            [("BAT-0001", true), ("BAT-0002", true), ("BAT-0003", true), ("BAT-0004", true)]);
+
+        using var rig = new FakeRig(
+            TestRepo.State,
+            ScriptedAttempt.Failed("Excel declined it"),
+            ScriptedAttempt.Exported,
+            ScriptedAttempt.RigLost,
+            ScriptedAttempt.RigLost);
+
+        RunnerRun run = repo.RunOn(
+            RegisteredMachine,
+            Rig(rig),
+            null,
+            Program.BatteryExportVerb,
+            "--run",
+            runId);
+
+        run.ExitCode.ShouldBe(Program.ExitInfrastructure);
+        run.Codes.ShouldBe(["HRN001", "HRN021"], ignoreOrder: false);
+        run.Stderr.ShouldContain("Battery file BAT-0001 not opened by Excel");
+        run.Stdout.ShouldContain(runId + ": 1 file exported, 1 file not opened, 2 files not attempted.");
+
+        BatteryExportDocument document = Export(repo, runId);
+        document.Opened.ShouldBe(1);
+        document.Refused.ShouldBe(1);
+        document.Hrn001.ShouldBe(1);
+        document.Abandoned.ShouldNotBeNull().ShouldStartWith("the rig stopped at BAT-0003");
+
+        document.Handles.Select(row => row.Outcome).ShouldBe(
+            [
+                BatteryExport.Refused,
+                BatteryExport.Opened,
+                BatteryExport.NotAttempted,
+                BatteryExport.NotAttempted,
+            ]);
+        document.Handles[0].Detail.ShouldNotBeNull().ShouldEndWith("BAT-0001: Excel declined it");
+        document.Handles.Skip(1).ShouldAllBe(row => row.Detail == null);
+    }
+
+    [Fact]
     public void The_usage_text_names_the_verb_and_its_one_option()
     {
         using var repo = new TestRepo(confidentialMachine: RegisteredMachine);
