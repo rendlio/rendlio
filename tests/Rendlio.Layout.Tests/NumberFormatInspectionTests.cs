@@ -3,20 +3,27 @@ using Rendlio.Model;
 using Rendlio.NumberFormats;
 using Rendlio.Ooxml;
 using Rendlio.Report;
+using static Rendlio.Layout.Tests.TestSheets;
 
 namespace Rendlio.Layout.Tests;
 
 /// <summary>
-/// FS-09 §5's fourth diagnose pass: FS-02's compile-time diagnostics over the style table's codes,
-/// once per code, with no cell formatted (RE-1458).
+/// FS-09 §5's format-code pass: FS-02's compile-time diagnostics for the code of every cell that
+/// carries a value, once per code per run, with no value formatted (RE-1458).
 /// </summary>
 /// <remarks>
 /// <para>
 /// The <c>[DBNum1]</c> modifier is the vehicle throughout — FS-02's
 /// <c>DiagnosticKind.CjkEraModifier</c>, which <c>CellDisplayFormatter</c> maps to
 /// <c>F-NUM-cjk-era</c> <c>unsupported</c> — because it is decided while the code is
-/// <em>compiled</em>. That is what makes it reachable from a run with no cell, and what the eight
-/// fixtures of RE-1458 were losing.
+/// <em>compiled</em>. That is what makes it reachable from a run that formats no value, and what the
+/// eight fixtures of RE-1458 were losing.
+/// </para>
+/// <para>
+/// The rows are the pass's two boundaries and its cadence: a code reaches the report exactly when a
+/// cell carrying a value names it — through FS-01 §6.2's ladder, not only its own <c>@s</c> — and not
+/// when no cell or only a blank one does, since a conversion compiles neither; it reaches it once per
+/// run, at the first cell; and the walk checkpoints on FS-12 §6 item 2's row cadence.
 /// </para>
 /// <para>
 /// The accumulator is built over FS-02's message table rather than <c>LayoutReport.Builder</c>'s,
@@ -32,89 +39,200 @@ public sealed class NumberFormatInspectionTests
     /// <summary>The first id OOXML leaves to a workbook's own <c>numFmts</c> (FS-01 §6.3).</summary>
     private const int FirstCustomId = 164;
 
-    private static readonly ReportLocation Part = ReportLocation.ForObject(null, "xl/workbook.xml");
+    /// <summary>
+    /// <c>cellXfs</c> 0 is the default and 1 names the era code — the style table every row below
+    /// classifies against, so a row's outcome is decided by which cells name <c>xf</c> 1.
+    /// </summary>
+    private static readonly StyleTable EraStyles = Table(Xf(), Xf(numberFormatId: FirstCustomId));
 
     [Fact]
-    public void A_code_a_cell_format_names_is_compiled_and_its_diagnostic_published()
+    public void A_code_a_cell_carrying_a_value_names_is_published_at_that_cell()
     {
-        CompatibilityReport built = Classify(
-            codes: new Dictionary<int, string> { [FirstCustomId] = CjkEraCode },
-            ids: [FirstCustomId]);
+        CompatibilityReport built = Classify(EraStyles, Of(rows: [PlainRow(2, Number("B2", 1, style: 1))]));
 
         FeatureEntry entry = built.Feature(Features.F_NUM_CjkEra, FeatureStatus.Unsupported).ShouldNotBeNull();
         entry.Count.ShouldBe(1);
-        entry.Locations.ShouldBe([Part]);
+        entry.Locations.ShouldBe([ReportLocation.ForCell("Sheet1", "B2")]);
     }
 
     /// <summary>
-    /// FS-02 §5's cadence, which this pass inherits rather than restates: two <c>xf</c>s naming one
-    /// id are one code, and a diagnose counts codes exactly as a conversion does.
+    /// FS-01 §6.2's <c>s(cell)</c> and not the cell's own <c>@s</c> alone: a cell stating none takes a
+    /// <c>customFormat</c> row's, else a covering <c>cols</c> span's — which is the format a
+    /// conversion lays the cell out under, and so the code it compiles.
     /// </summary>
     [Fact]
-    public void One_code_reached_through_two_cell_formats_is_published_once()
+    public void The_code_is_the_one_the_cells_format_ladder_resolves_to()
     {
-        CompatibilityReport built = Classify(
-            codes: new Dictionary<int, string> { [FirstCustomId] = CjkEraCode },
-            ids: [FirstCustomId, FirstCustomId, FirstCustomId]);
+        CompatibilityReport fromRow = Classify(EraStyles, Of(rows: [StyledRow(1, styleXf: 1, Number("A1", 1))]));
+        CompatibilityReport fromColumn = Classify(
+            EraStyles,
+            Of(rows: [PlainRow(1, Number("C1", 1))], columns: [StyledColumns(3, 3, styleXf: 1)]));
 
-        built.Feature(Features.F_NUM_CjkEra, FeatureStatus.Unsupported).ShouldNotBeNull().Count.ShouldBe(1);
+        fromRow.Feature(Features.F_NUM_CjkEra, FeatureStatus.Unsupported).ShouldNotBeNull();
+        fromColumn.Feature(Features.F_NUM_CjkEra, FeatureStatus.Unsupported).ShouldNotBeNull();
     }
 
     /// <summary>
-    /// The narrowing FS-09 §5 states, and the one that keeps this pass from creating the
-    /// disagreement it closes: a code no <c>xf</c> names is a code no conversion could compile, so a
-    /// diagnose that refused a workbook for one would answer exit 2 where a conversion answers 0.
+    /// FS-02 §5's cadence, which this pass inherits rather than restates: two cells and two sheets
+    /// carrying one code are one code, published once per run at the first cell that carried it.
     /// </summary>
     [Fact]
-    public void A_code_no_cell_format_names_is_not_compiled()
+    public void One_code_on_two_cells_of_two_sheets_is_published_once_at_the_first()
     {
-        CompatibilityReport built = Classify(
-            codes: new Dictionary<int, string> { [FirstCustomId] = CjkEraCode },
-            ids: [0]);
+        ReportBuilder report = Builder();
+        using ResourceGovernor governor = Governor();
+        NumberFormatInspection pass = Pass(EraStyles, report, governor);
 
-        built.Feature(Features.F_NUM_CjkEra, FeatureStatus.Unsupported).ShouldBeNull();
-        built.Warnings.ShouldBeEmpty();
+        pass.Classify(Of(rows: [PlainRow(4, Number("A4", 1, style: 1), Number("B4", 2, style: 1))], name: "First"));
+        pass.Classify(Of(rows: [PlainRow(1, Number("A1", 3, style: 1))], name: "Second", index: 1));
+
+        FeatureEntry entry = LayoutReport.Seal(report).Feature(Features.F_NUM_CjkEra, FeatureStatus.Unsupported).ShouldNotBeNull();
+        entry.Count.ShouldBe(1);
+        entry.Locations.ShouldBe([ReportLocation.ForCell("First", "A4")]);
     }
 
-    /// <summary>The control arm: an ordinary table says nothing.</summary>
+    /// <summary>
+    /// The first of the two boundaries a conversion draws: a code the file declares and no cell
+    /// names is a code no conversion compiles, so a diagnose that refused a workbook for one would
+    /// answer exit 2 where a conversion answers below it.
+    /// </summary>
     [Fact]
-    public void A_table_of_ordinary_codes_publishes_nothing()
+    public void A_code_no_cell_names_is_not_compiled()
     {
-        CompatibilityReport built = Classify(codes: new Dictionary<int, string>(), ids: [0]);
+        CompatibilityReport built = Classify(EraStyles, Of(rows: [PlainRow(1, Number("A1", 1, style: 0))]));
 
         built.Features.ShouldBeEmpty();
         built.Warnings.ShouldBeEmpty();
     }
 
+    /// <summary>
+    /// The second: <c>CellDisplayFormatter.Display</c> compiles no blank's code, FS-02 §13 rendering
+    /// a blank as nothing whatever its code — so a form whose empty input cells carry an era format
+    /// is not a workbook either verb refuses.
+    /// </summary>
+    [Fact]
+    public void A_code_only_a_blank_cell_names_is_not_compiled()
+    {
+        CompatibilityReport built = Classify(
+            EraStyles,
+            Of(rows: [PlainRow(1, Number("A1", 1, style: 0), Blank("B1", style: 1))]));
+
+        built.Features.ShouldBeEmpty();
+        built.Warnings.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// FS-03 §4.3, as the print-settings pass applies it: a sheet that is not a worksheet is laid
+    /// out by neither verb, and FS-01 §4.9's unrendered-sheet pass reports it whole.
+    /// </summary>
+    [Theory]
+    [InlineData(SheetKind.Chartsheet)]
+    [InlineData(SheetKind.DialogSheet)]
+    [InlineData(SheetKind.MacroSheet)]
+    public void A_sheet_that_is_not_a_worksheet_is_not_walked(SheetKind kind)
+    {
+        CompatibilityReport built = Classify(EraStyles, Of(rows: [PlainRow(1, Number("A1", 1, style: 1))], kind: kind));
+
+        built.Features.ShouldBeEmpty();
+        built.Warnings.ShouldBeEmpty();
+    }
+
+    /// <summary>The control arm: cells whose codes compile cleanly say nothing.</summary>
+    [Fact]
+    public void Cells_carrying_ordinary_codes_publish_nothing()
+    {
+        CompatibilityReport built = Classify(
+            Table(Xf(), Xf(numberFormatId: 2)),
+            Of(rows: [PlainRow(1, Number("A1", 1, style: 0), Number("B1", 1.5, style: 1))]));
+
+        built.Features.ShouldBeEmpty();
+        built.Warnings.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// FS-12 §6 item 2's layout-row cadence, observed through the one effect a checkpoint has on a
+    /// host that has cancelled: the throw. The thousandth row checkpoints and the 999th does not,
+    /// and the count runs across sheets, so two sheets of 500 rows reach it in the second.
+    /// </summary>
+    [Theory]
+    [InlineData(999, 0, false)]
+    [InlineData(1_000, 0, true)]
+    [InlineData(500, 499, false)]
+    [InlineData(500, 500, true)]
+    public void The_walk_checkpoints_every_thousand_rows_counted_across_sheets(int first, int second, bool checkpoints)
+    {
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        using var governor = new ResourceGovernor(ResourceLimits.Defaults, cancelled.Token);
+        var pass = NumberFormatInspection.Create(
+            EraStyles,
+            CultureSpec.EnUs,
+            DateSystem.Date1900,
+            Builder(),
+            governor);
+
+        void Walk()
+        {
+            pass.Classify(Of(rows: Rows(first), name: "First"));
+            pass.Classify(Of(rows: Rows(second), name: "Second", index: 1));
+        }
+
+        if (checkpoints)
+        {
+            Should.Throw<OperationCanceledException>(Walk);
+        }
+        else
+        {
+            Should.NotThrow(Walk);
+        }
+
+        // Rows that carry nothing still count: the cadence is a function of the rows the model
+        // holds, so where a run checkpoints never depends on what a row happens to carry.
+        static IReadOnlyList<Row> Rows(int count) => [.. Enumerable.Range(1, count).Select(static index => PlainRow(index))];
+    }
+
     [Fact]
     public void Arguments_are_guarded()
     {
-        StyleTable styles = Table(new Dictionary<int, string>(), [0]);
-        var report = new ReportBuilder(NumberFormatMessages.Messages);
+        ReportBuilder report = Builder();
+        using ResourceGovernor governor = Governor();
 
         Should.Throw<ArgumentNullException>(() =>
-            NumberFormatInspection.Classify(null!, CultureSpec.EnUs, DateSystem.Date1900, report, Part));
+            NumberFormatInspection.Create(null!, CultureSpec.EnUs, DateSystem.Date1900, report, governor));
         Should.Throw<ArgumentNullException>(() =>
-            NumberFormatInspection.Classify(styles, null!, DateSystem.Date1900, report, Part));
+            NumberFormatInspection.Create(EraStyles, null!, DateSystem.Date1900, report, governor));
         Should.Throw<ArgumentNullException>(() =>
-            NumberFormatInspection.Classify(styles, CultureSpec.EnUs, DateSystem.Date1900, null!, Part));
+            NumberFormatInspection.Create(EraStyles, CultureSpec.EnUs, DateSystem.Date1900, null!, governor));
         Should.Throw<ArgumentNullException>(() =>
-            NumberFormatInspection.Classify(styles, CultureSpec.EnUs, DateSystem.Date1900, report, null!));
+            NumberFormatInspection.Create(EraStyles, CultureSpec.EnUs, DateSystem.Date1900, report, null!));
+        Should.Throw<ArgumentNullException>(() => Pass(EraStyles, report, governor).Classify(null!));
     }
 
-    private static CompatibilityReport Classify(IReadOnlyDictionary<int, string> codes, IReadOnlyList<int> ids)
+    private static CompatibilityReport Classify(StyleTable styles, Sheet sheet)
     {
-        var report = new ReportBuilder(NumberFormatMessages.Messages);
-        NumberFormatInspection.Classify(Table(codes, ids), CultureSpec.EnUs, DateSystem.Date1900, report, Part);
+        ReportBuilder report = Builder();
+        using ResourceGovernor governor = Governor();
+        Pass(styles, report, governor).Classify(sheet);
         return LayoutReport.Seal(report);
     }
 
-    /// <summary>A style table whose <c>cellXfs</c> name <paramref name="ids"/> and nothing else.</summary>
-    private static StyleTable Table(IReadOnlyDictionary<int, string> codes, IReadOnlyList<int> ids) => new(
-        cellFormats: [.. ids.Select(id => CellFormat.Default with { NumberFormatId = id })],
+    private static NumberFormatInspection Pass(StyleTable styles, ReportBuilder report, ResourceGovernor governor) =>
+        NumberFormatInspection.Create(styles, CultureSpec.EnUs, DateSystem.Date1900, report, governor);
+
+    /// <summary>
+    /// A governor nothing will trip — no cap set, the default deadline, an uncancelled token — so a
+    /// row's outcome is the classification's alone.
+    /// </summary>
+    private static ResourceGovernor Governor() => new(ResourceLimits.Defaults, CancellationToken.None);
+
+    private static ReportBuilder Builder() => new(NumberFormatMessages.Messages);
+
+    /// <summary>A style table whose <c>cellXfs</c> are <paramref name="formats"/> and whose one custom code is the era code.</summary>
+    private static StyleTable Table(params CellFormat[] formats) => new(
+        cellFormats: formats,
         namedFormats: [CellFormat.Default],
         namedStyles: [new NamedCellStyle("Normal", StyleXfId: 0, BuiltInId: StyleTable.NormalBuiltInId)],
-        numberFormats: codes.ToImmutableDictionary(),
+        numberFormats: new Dictionary<int, string> { [FirstCustomId] = CjkEraCode }.ToImmutableDictionary(),
         fonts: [FontRecord.Default],
         fills: [Fill.None],
         borders: [BorderRecord.None],

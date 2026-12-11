@@ -175,9 +175,10 @@ Each case asserts, in one place:
 `rendlio sheets diagnose` over these bytes answers **exit 2**, with the three FS-02 ids at the counts
 the conversion reports: `F-NUM-cjk-era` 22, `F-NUM-lang-modifier` 2, `F-NUM-thai-calendar` 4. FS-09
 §5's format-code pass is what reaches them — each of the three is decided while a *code* is
-compiled, so it is a fact about `styles.xml` and needs no cell formatted and no page. The pass
-compiles every code the style table's `cellXfs` can hand a cell, once per code, which is the cadence
-FS-02 §5 already states for a conversion.
+compiled, so it is a fact about `styles.xml` and the cells that name the code, and needs no value
+formatted and no page. The pass compiles the code of every cell that carries a value, once per code,
+which is the cadence FS-02 §5 already states for a conversion; a code no cell names, or only a blank
+cell names, is compiled by neither verb.
 
 **`F-TXT-cjk` is reported by `convert` only**, and that is FS-09 §5's ruling rather than a gap: its
 `unsupported` reading is "no face in this run's resolved stack covers these characters" (FS-06 §10),

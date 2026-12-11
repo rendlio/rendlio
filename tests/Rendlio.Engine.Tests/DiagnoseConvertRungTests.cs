@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using Rendlio.Report;
 
 namespace Rendlio.Engine.Tests;
@@ -28,9 +29,9 @@ namespace Rendlio.Engine.Tests;
 /// <para>
 /// <b>Only the rung, deliberately.</b> The two verbs do not produce the same report and are not
 /// asked to: <c>diagnose</c> keeps <c>rendered</c> entries FS-09 §3 drops from a conversion, counts a
-/// header/footer string once per string where a conversion counts it once per selected page, and
-/// runs over every sheet where a conversion runs over §4.3's selection. What FS-09 §4 makes a
-/// contract is the verdict, so the verdict is what this compares. The rung below it —
+/// header/footer string once per slot §11.3 can select where a conversion counts the slots its pages
+/// selected, and runs over every sheet where a conversion runs over §4.3's selection. What FS-09 §4
+/// makes a contract is the verdict, so the verdict is what this compares. The rung below it —
 /// <c>warnings</c>/1, which a diagnose still under-reports for the layout ids that need a page — is
 /// out of this sweep's scope and named in RE-1458.
 /// </para>
@@ -42,6 +43,21 @@ namespace Rendlio.Engine.Tests;
 /// question of the handful of workbooks its own rows name; what this adds is that nobody has to have
 /// named the workbook.
 /// </para>
+/// <para>
+/// <b>Both verbs are given no formula engine</b> — <see cref="RecalcEngineSources.None"/>, FS-11
+/// §2.7 (g) case 1 — because this assembly's rule is to state the source or assert something true
+/// in both worlds, and a CF expression rule is exactly what reads one way on a checkout carrying no
+/// shim and another on a runner that downloaded it. Stating it makes the sweep the same assertion on
+/// every box; the two verbs then agree with each other by construction of the source, which is the
+/// equality this class is about.
+/// </para>
+/// <para>
+/// <b>And the committed fixtures are not the whole of it.</b> FS-09 §5 states where the two verbs
+/// part and why, and the shapes it argues about are mostly ones no committed workbook carries — a
+/// header string §11.3 cannot select, a format code only a blank cell names. Those are pinned by
+/// <see cref="A_one_edit_probe_reaches_the_rung_FS09_section_5_states_for_it"/>, each probe one edit
+/// to a committed package, so the sentences §5 writes about them are measured rather than argued.
+/// </para>
 /// </remarks>
 public sealed class DiagnoseConvertRungTests
 {
@@ -52,18 +68,21 @@ public sealed class DiagnoseConvertRungTests
     /// <remarks>
     /// <para>
     /// Every row is also stated in the fixture's own README, which is the surface the next author of
-    /// that area reads; this table is what makes the README falsifiable. A row that stops
-    /// disagreeing fails <see cref="The_two_verbs_agree_on_the_exit_2_rung"/> — which asserts the
-    /// difference for a stated fixture rather than excusing it — so the table cannot outlive its
-    /// reason.
+    /// that area reads, and <see cref="Every_stated_row_is_stated_in_its_README_too"/> holds the two
+    /// together; this table is what makes the README falsifiable. A row that stops disagreeing fails
+    /// <see cref="The_two_verbs_agree_on_the_exit_2_rung"/> — which asserts the difference for a
+    /// stated fixture rather than excusing it — so the table cannot outlive its reason.
     /// </para>
     /// <para>
-    /// <b>Two shapes, and only two.</b> The first three are FS-10 §2's pre-flight: the workbook has
-    /// no sheet with printable content, so a <em>conversion</em> never reaches FS-09 §4's ladder at
-    /// all and answers <c>invalid-input</c>/3, while the diagnose it cannot stop reads the ladder
-    /// normally. The last three are FS-09 <b>OPEN-6</b>'s remaining half: their only unsupported ids
-    /// are FS-06's two text readings, which FS-09 §5 rules outside a diagnose — one turns on this
-    /// host's fonts rather than on the file, the other on which cells a run shapes.
+    /// <b>Three shapes, and only three.</b> FS-10 §2's pre-flight: the workbook has no sheet with
+    /// printable content, so a <em>conversion</em> never reaches FS-09 §4's ladder at all and answers
+    /// <c>invalid-input</c>/3, while the diagnose it cannot stop reads the ladder normally. FS-09
+    /// <b>OPEN-6</b>'s text half: the only unsupported ids are FS-06's two text readings, which FS-09
+    /// §5 rules outside a diagnose — one turns on this host's fonts rather than on the file, the other
+    /// on which cells a run shapes. And FS-05's chart sentence: a <c>c:barChart</c> a conversion
+    /// draws and grades, which a verb that runs no LAYOUT offers to no renderer and so leaves at §12's
+    /// <c>W4021</c> with every construct of the part <c>unsupported</c> — FS-05 Open 32 (l)'s
+    /// documented fallback.
     /// </para>
     /// </remarks>
     private static readonly IReadOnlyDictionary<string, string> Stated = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -87,7 +106,102 @@ public sealed class DiagnoseConvertRungTests
             "its only unsupported id is F-TXT-rtl, a fact about the file's characters that FS-06 §6.3 "
             + "nonetheless raises once per shaped cell — and which cells a run shapes is FS-03 §4's "
             + "answer, the half of FS-09 OPEN-6 still open.",
+        ["CHT/bar-clustered-negative"] =
+            "a c:barChart ChartRenderer draws: the conversion grades what it drew and refuses nothing, "
+            + "while a diagnose runs no LAYOUT, offers the part to no renderer and keeps FS-05 §12's "
+            + "sentence — W4021 and every construct unsupported (FS-05 Open 32 (l)).",
+        ["CHT/column-clustered-basic"] =
+            "same: a clustered column chart the conversion draws and a diagnose leaves at FS-05 §12's "
+            + "sentence.",
+        ["CHT/manual-layout"] =
+            "same, over three clustered column charts carrying manual layouts and data labels.",
+        ["CHT/no-cache-detect"] =
+            "same, over two clustered column charts — one whose series carries no value cache, which "
+            + "the conversion draws as no-data with W4001, and one stating no series at all.",
     };
+
+    /// <summary>
+    /// The one-edit probes, each a shape FS-09 §5 makes a statement about and no committed workbook
+    /// carries, with the rung it states for each verb.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Every probe is <see cref="ProbeBase"/> with one edit — a <c>headerFooter</c> element added to
+    /// its worksheet, or a <c>[DBNum1]</c> format code added to its style table with or without a
+    /// cell that names it — so a probe that moves a rung moves it for the reason its name gives. The
+    /// two controls are the shapes both verbs must refuse; without them a probe answering
+    /// "not refused" twice could be a build that refuses nothing.
+    /// </para>
+    /// <para>
+    /// The three that are meant to differ are two of FS-09 §5's places where the verbs part. Two are
+    /// the header/footer page residue: §11.3's attributes make a string selectable and a diagnose
+    /// reads it, while the page count — one here — decides that no page takes it, so the conversion
+    /// never tokenises it. The third is the format-code pass's cell set: a value in a hidden row is a
+    /// value the file holds, and a cell no page lays out, so only the diagnose compiles its code.
+    /// They are asserted as the difference, so the day either verb's reading moves they redden
+    /// rather than rot.
+    /// </para>
+    /// </remarks>
+    private static readonly IReadOnlyDictionary<string, Probe> Probes = new Dictionary<string, Probe>(StringComparer.Ordinal)
+    {
+        ["control: a picture in the odd header"] = new(
+            Diagnosed: true,
+            Converted: true,
+            HeaderFooter: "<headerFooter><oddHeader>&amp;C&amp;G</oddHeader></headerFooter>"),
+        ["a picture in an even header no page can select"] = new(
+            Diagnosed: false,
+            Converted: false,
+            HeaderFooter: "<headerFooter><oddHeader>&amp;CPlain</oddHeader><evenHeader>&amp;C&amp;G</evenHeader></headerFooter>"),
+        ["a path in a first footer no page can select"] = new(
+            Diagnosed: false,
+            Converted: false,
+            HeaderFooter: "<headerFooter><oddFooter>&amp;CPlain</oddFooter><firstFooter>&amp;C&amp;Z</firstFooter></headerFooter>"),
+        ["page residue: an even header a one-page sheet never takes"] = new(
+            Diagnosed: true,
+            Converted: false,
+            HeaderFooter: "<headerFooter differentOddEven=\"1\"><oddHeader>&amp;CPlain</oddHeader><evenHeader>&amp;C&amp;G</evenHeader></headerFooter>"),
+        ["page residue: an odd header a one-page sheet under differentFirst never takes"] = new(
+            Diagnosed: true,
+            Converted: false,
+            HeaderFooter: "<headerFooter differentFirst=\"1\"><oddHeader>&amp;C&amp;G</oddHeader><firstHeader>&amp;CPlain</firstHeader></headerFooter>"),
+        ["control: an era code on a cell carrying a value"] = new(
+            Diagnosed: true,
+            Converted: true,
+            EraFormat: true,
+            CellB1: "<c r=\"B1\" s=\"1\"><v>1</v></c>"),
+        ["an era code on an xf no cell names"] = new(
+            Diagnosed: false,
+            Converted: false,
+            EraFormat: true),
+        ["an era code on an xf only a blank cell names"] = new(
+            Diagnosed: false,
+            Converted: false,
+            EraFormat: true,
+            CellB1: "<c r=\"B1\" s=\"1\"/>"),
+        ["cell residue: an era code only a hidden row's cell carries"] = new(
+            Diagnosed: true,
+            Converted: false,
+            EraFormat: true,
+            Row4: "<row r=\"4\" hidden=\"1\"><c r=\"A4\" s=\"1\"><v>1</v></c></row>"),
+    };
+
+    /// <summary>
+    /// The package every probe is one edit of: one worksheet, three inline-string cells in
+    /// <c>A1:A3</c>, one <c>xf</c> and no print settings — a workbook neither verb refuses.
+    /// </summary>
+    private const string ProbeBase = "PDF/workbook-to-pdf";
+
+    /// <summary>
+    /// FS-09 §4's sentence for a diagnose's exit 2, which FS-09 §5's OPEN-6 paragraph and FS-10 §3's
+    /// <c>diagnose</c> bullet carry word for word.
+    /// </summary>
+    private const string ExitTwoSentence =
+        "Exit 2 from a `diagnose` is a statement about the file — it holds content Rendlio Sheets "
+        + "would not fully render — and not a forecast of a conversion's exit: a conversion that "
+        + "selects every sheet reaches the same rung except in the cases FS-09 §5 lists where the two "
+        + "verbs part, each with its reason, and every committed workbook fixture that shows one of "
+        + "those cases is a stated row of `DiagnoseConvertRungTests`; a `diagnose` below 2 is not the "
+        + "claim that a conversion will be.";
 
     /// <summary>Every committed fixture directory that holds an <c>input.xlsx</c>, as <c>AREA/name</c>.</summary>
     /// <remarks>
@@ -103,6 +217,21 @@ public sealed class DiagnoseConvertRungTests
             foreach (string fixture in CommittedWorkbooks())
             {
                 data.Add(fixture);
+            }
+
+            return data;
+        }
+    }
+
+    /// <summary>The names of <see cref="Probes"/>, in ordinal order.</summary>
+    public static TheoryData<string> ProbeNames
+    {
+        get
+        {
+            var data = new TheoryData<string>();
+            foreach (string name in Probes.Keys.Order(StringComparer.Ordinal))
+            {
+                data.Add(name);
             }
 
             return data;
@@ -133,7 +262,28 @@ public sealed class DiagnoseConvertRungTests
             + $"Sheets would not fully render' — so {fixture} may not be unsupported-content from one "
             + "verb and clean from the other. Either the refusal is knowable without a page and FS-09 "
             + "§5 owes it a pass, or it is not and this fixture owes a row in DiagnoseConvertRungTests "
-            + "and a sentence in its README (FS-09 OPEN-6).");
+            + "and a sentence in its README (FS-09 OPEN-6). A chart a conversion now draws is the "
+            + "second case on FS-05 Open 32 (l)'s ground, stated as the CHT rows here are.");
+    }
+
+    [Theory]
+    [MemberData(nameof(ProbeNames))]
+    public void A_one_edit_probe_reaches_the_rung_FS09_section_5_states_for_it(string name)
+    {
+        Probe probe = Probes[name];
+        using var scratch = new OutputDirectory();
+        string input = probe.Build(scratch.PathTo("probe.xlsx"));
+
+        Refused(Diagnose(input)).ShouldBe(
+            probe.Diagnosed,
+            $"diagnose over '{name}': FS-09 §5 states this shape's rung, and the pass that reads it is "
+            + "the one to look at — the header/footer strings §11.3's attributes make selectable, or "
+            + "the codes the file's non-blank cells name.");
+
+        Refused(Convert(input)).ShouldBe(
+            probe.Converted,
+            $"convert over '{name}': the conversion's own reading moved, and FS-09 §5's sentence about "
+            + "this shape moves with it.");
     }
 
     [Fact]
@@ -151,19 +301,72 @@ public sealed class DiagnoseConvertRungTests
     }
 
     [Fact]
+    public void Every_stated_row_is_stated_in_its_README_too()
+    {
+        // The README is where the next author of the area reads why its two verbs differ, so a row
+        // added here without the sentence there would be a difference that is stated to the suite
+        // and to nobody else.
+        foreach (string fixture in Stated.Keys)
+        {
+            string readme = File.ReadAllText(Path.Combine(RepoPaths.Fixture(fixture), "README.md"));
+
+            readme.Contains("## Both verbs", StringComparison.Ordinal).ShouldBeTrue(
+                $"{fixture}'s README has no '## Both verbs' section, and this table states it as a "
+                + "fixture whose two verbs differ by design.");
+
+            readme.Contains(nameof(DiagnoseConvertRungTests), StringComparison.Ordinal).ShouldBeTrue(
+                $"{fixture}'s README does not name {nameof(DiagnoseConvertRungTests)}, so its reader "
+                + "cannot find the row that holds the difference.");
+        }
+    }
+
+    [Fact]
+    public void The_exit_2_sentence_is_one_sentence_at_its_three_sites()
+    {
+        // What a diagnose's exit 2 claims is stated where a reader of each document meets it — FS-09
+        // §4's ladder, §5's ruling on the text readings, FS-10 §3's command — and three copies of a
+        // contract drift unless they are held to one spelling. This class is the one the sentence
+        // names, so it is where the spelling is held.
+        string fs09 = File.ReadAllText(Path.Combine(RepoPaths.Root, "docs", "FS", "FS-09-compat-report.md"));
+        string fs10 = File.ReadAllText(Path.Combine(RepoPaths.Root, "docs", "FS", "FS-10-cli.md"));
+
+        Occurrences(fs09).ShouldBe(
+            2,
+            "FS-09 states a diagnose's exit 2 in §4 and again in §5's OPEN-6 paragraph, in one sentence.");
+        Occurrences(fs10).ShouldBe(
+            1,
+            "FS-10 §3's diagnose bullet carries FS-09 §4's sentence for exit 2, word for word.");
+
+        static int Occurrences(string text)
+        {
+            int count = 0;
+            for (int at = text.IndexOf(ExitTwoSentence, StringComparison.Ordinal);
+                at >= 0;
+                at = text.IndexOf(ExitTwoSentence, at + ExitTwoSentence.Length, StringComparison.Ordinal))
+            {
+                count++;
+            }
+
+            return count;
+        }
+    }
+
+    [Fact]
     public void Adding_a_stated_exception_is_an_FS09_section_5_decision()
     {
         // A speed bump rather than a proof, and it is the one thing the theory above cannot be: that
         // theory already fails a row that stops disagreeing (ShouldNotBe), so a row cannot outlive
-        // its reason — but it would pass a SEVENTH row added to silence a real gap, because silencing
-        // is exactly what a row does. This number is what makes that edit visible, and the sentence
-        // beside it is what the next author has to answer before moving it.
+        // its reason — but it would pass an ELEVENTH row added to silence a real gap, because
+        // silencing is exactly what a row does. This number is what makes that edit visible, and the
+        // sentence beside it is what the next author has to answer before moving it.
         Stated.Count.ShouldBe(
-            6,
-            "six stated exceptions: three FS-10 §2 pre-flight refusals, where a conversion never "
-            + "reaches FS-09 §4's ladder, and the three FS-06 text-shaping workbooks FS-09 §5 rules "
-            + "outside a diagnose. A seventh is an FS-09 §5 decision — either the refusal is knowable "
-            + "without a page and §5 owes it a pass, or §5 owes it a sentence — and not a table edit.");
+            10,
+            "ten stated exceptions: three FS-10 §2 pre-flight refusals, where a conversion never "
+            + "reaches FS-09 §4's ladder; the three FS-06 text-shaping workbooks FS-09 §5 rules "
+            + "outside a diagnose; and four bar charts a conversion draws and a diagnose leaves at "
+            + "FS-05 §12's sentence (FS-05 Open 32 (l)). An eleventh is an FS-09 §5 decision — either "
+            + "the refusal is knowable without a page and §5 owes it a pass, or §5 owes it a "
+            + "sentence — and not a table edit.");
     }
 
     /// <summary>FS-09 §4's exit-2 rung for one run.</summary>
@@ -181,7 +384,7 @@ public sealed class DiagnoseConvertRungTests
                 // a timePeriod rule cannot decide the two verbs differently.
                 Options = new ConvertOptions { ReferenceDate = ConversionRun.ReferenceDate },
             },
-            WorkbookInspection.ForFile(input),
+            WorkbookInspection.ForFile(input, RecalcEngineSources.None),
             static _ => { }).Status;
 
     private static ReportStatus Convert(string input)
@@ -197,7 +400,8 @@ public sealed class DiagnoseConvertRungTests
                 // Unlicensed, as every run in this assembly is: FS-15 §12's W9001 is an `info`
                 // warning and FS-09 §4's severity floor keeps it off the ladder, so it moves neither
                 // verb's rung.
-                ConversionRun.Unlicensed),
+                ConversionRun.Unlicensed,
+                RecalcEngineSources.None),
             static _ => { }).Status;
     }
 
@@ -214,5 +418,110 @@ public sealed class DiagnoseConvertRungTests
                 .Select(path => Path.GetRelativePath(root, Path.GetDirectoryName(path)!).Replace(Path.DirectorySeparatorChar, '/'))
                 .Order(StringComparer.Ordinal),
         ];
+    }
+
+    /// <summary>
+    /// One edit of <see cref="ProbeBase"/>'s package, and the rung FS-09 §5 states for each verb.
+    /// </summary>
+    /// <param name="Diagnosed">Whether a diagnose of the probe reaches exit 2.</param>
+    /// <param name="Converted">Whether a conversion of the probe reaches exit 2.</param>
+    /// <param name="HeaderFooter">A <c>headerFooter</c> element appended to the worksheet, or none.</param>
+    /// <param name="EraFormat">
+    /// Whether the style table gains <c>numFmt</c> 164 = <c>[DBNum1]0</c> — FS-02's
+    /// <c>CjkEraModifier</c>, decided at compile — and a second <c>xf</c>, index 1, naming it.
+    /// </param>
+    /// <param name="CellB1">A <c>B1</c> cell added to row 1, or none.</param>
+    /// <param name="Row4">A fourth row appended to <c>sheetData</c>, or none.</param>
+    /// <remarks>
+    /// Not a fixture — nothing but the theory above reads it, it is assembled into a scratch
+    /// directory and deleted with it — so it needs no <c>spec/fixtures</c> directory, no README and
+    /// no <c>spec/excel-verdicts.json</c> row, on the footing <see cref="WorkbookInspectionTests"/>'
+    /// derived packages stand on.
+    /// </remarks>
+    private sealed record Probe(
+        bool Diagnosed,
+        bool Converted,
+        string? HeaderFooter = null,
+        bool EraFormat = false,
+        string? CellB1 = null,
+        string? Row4 = null)
+    {
+        /// <summary>Writes the probe's package to <paramref name="path"/>.</summary>
+        /// <param name="path">Where the workbook is written.</param>
+        /// <returns><paramref name="path"/>.</returns>
+        internal string Build(string path)
+        {
+            using (ZipArchive source = ZipFile.OpenRead(Path.Combine(RepoPaths.Fixture(ProbeBase), "input.xlsx")))
+            using (FileStream file = File.Create(path))
+            using (var target = new ZipArchive(file, ZipArchiveMode.Create))
+            {
+                foreach (ZipArchiveEntry entry in source.Entries)
+                {
+                    string content;
+                    using (var reader = new StreamReader(entry.Open()))
+                    {
+                        content = reader.ReadToEnd();
+                    }
+
+                    content = entry.FullName switch
+                    {
+                        "xl/worksheets/sheet1.xml" => Sheet(content),
+                        "xl/styles.xml" => Styles(content),
+                        _ => content,
+                    };
+
+                    using Stream written = target.CreateEntry(entry.FullName, CompressionLevel.NoCompression).Open();
+                    written.Write(System.Text.Encoding.UTF8.GetBytes(content));
+                }
+            }
+
+            return path;
+        }
+
+        private string Sheet(string content)
+        {
+            if (CellB1 is not null)
+            {
+                content = Replace(content, "<dimension ref=\"A1:A3\"/>", "<dimension ref=\"A1:B3\"/>");
+                content = Replace(content, "</is></c></row><row r=\"2\">", $"</is></c>{CellB1}</row><row r=\"2\">");
+            }
+
+            if (Row4 is not null)
+            {
+                content = Replace(content, "<dimension ref=\"A1:A3\"/>", "<dimension ref=\"A1:A4\"/>");
+                content = Replace(content, "</row></sheetData>", $"</row>{Row4}</sheetData>");
+            }
+
+            return HeaderFooter is null
+                ? content
+                : Replace(content, "</sheetData></worksheet>", $"</sheetData>{HeaderFooter}</worksheet>");
+        }
+
+        private string Styles(string content)
+        {
+            if (!EraFormat)
+            {
+                return content;
+            }
+
+            content = Replace(
+                content,
+                "<fonts count=\"1\">",
+                "<numFmts count=\"1\"><numFmt numFmtId=\"164\" formatCode=\"[DBNum1]0\"/></numFmts><fonts count=\"1\">");
+
+            return Replace(
+                content,
+                "<cellXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/></cellXfs>",
+                "<cellXfs count=\"2\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/>"
+                + "<xf numFmtId=\"164\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\"/></cellXfs>");
+        }
+
+        /// <summary>A replacement that fails the test rather than silently doing nothing.</summary>
+        private static string Replace(string content, string find, string replacement)
+        {
+            content.Contains(find, StringComparison.Ordinal).ShouldBeTrue(
+                $"{ProbeBase}'s package no longer carries '{find}', so the probe would not be one edit of it.");
+            return content.Replace(find, replacement, StringComparison.Ordinal);
+        }
     }
 }

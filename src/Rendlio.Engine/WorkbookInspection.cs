@@ -87,7 +87,10 @@ namespace Rendlio.Engine;
 /// <c>F-NUM-cjk-era</c>, <c>F-NUM-thai-calendar</c> and <c>F-NUM-lang-modifier</c> — with
 /// <c>F-NUM-locale</c>, which is not one of the nine, reached by the same compile. Each is an
 /// attribute, a character or a format code a producer wrote into a part, so both passes are the
-/// collection's own argument reaching two more fronts unchanged. <b>The other two are FS-06's text
+/// collection's own argument reaching two more fronts unchanged. Each reads exactly as far as the
+/// markup decides and no further: the header/footer strings §11.3's two attributes make selectable,
+/// and the codes the file's non-blank cells name — a string no attribute selects, or a code only a
+/// blank cell carries, is one no conversion reads either. <b>The other two are FS-06's text
 /// readings</b> — <c>F-TXT-cjk</c> and <c>F-TXT-rtl</c> — and they are deliberately <em>not</em>
 /// here, for the two different reasons FS-09 §5 states: the first turns on whether this host's
 /// fonts cover the characters, which is not a fact about the file at all, and the second is a fact
@@ -108,7 +111,12 @@ namespace Rendlio.Engine;
 /// cells an <c>xm:f</c> can name — are spent at PARSE and by the model, which this pipeline ran in
 /// full before it classified anything. The frame grade spends none of the three and adds none either:
 /// FS-19 §12 states no FS-12 row of its own, because a drawing part is already bounded by FS-12 §4's
-/// hardened reader and §5's registry, both spent at PARSE.
+/// hardened reader and §5's registry, both spent at PARSE. Nor do the print-settings and format-code
+/// passes: §5's resolution reads a handful of attributes per sheet and §11.1's tokenizer at most six
+/// strings, all inside the worksheet part FS-12 §3's per-entry limit bounds, and the format-code pass
+/// visits the cells the model holds — FS-12 §5's <c>RENDLIO_MAX_CELLS</c>, spent at PARSE — and
+/// compiles each distinct code once, a set no larger than the <c>cellXfs</c> table
+/// <c>RENDLIO_MAX_STYLES</c> bounds.
 /// </para>
 /// <para>
 /// <b>Why it stops where it does.</b> FS-10 §3 makes <c>diagnose</c> an answer to "what is in this
@@ -151,11 +159,18 @@ namespace Rendlio.Engine;
 /// markup read out of the drawing part by the code that reports it: a preset's <c>@prst</c>, a
 /// pattern's or a dash's preset, an arrowhead's type, and the guide formula W4210 names when it
 /// could not evaluate it. A text box's body is on the model and the grade never reads it (FS-19 §7
-/// is RE-1162 phase 5's).
+/// is RE-1162 phase 5's). The print-settings pass adds two markup tokens and no channel:
+/// <c>W3016</c> quotes <c>@cellComments</c>' value, and <c>W3019</c> the <c>&amp;</c> sequence a
+/// <c>headerFooter</c> string states that §11.1 could not parse — an attribute and characters of the
+/// worksheet part, neither of them in <c>sheetData</c>. The format-code pass reads a cell's value
+/// for one bit, whether it is blank, and publishes the modifier <c>W2102</c> names out of a code in
+/// <c>styles.xml</c>, at the first cell that carried the code — a sheet and a reference, two of the
+/// kinds FS-09 §2's own shape requires.
 /// </para>
 /// <para>
 /// <b>The FS-12 protocol still applies, and the cadence this pipeline keeps is item 1's pair plus
-/// one checkpoint per sheet.</b> This runs inside <see cref="ConversionEngine.Convert"/>, so the
+/// one checkpoint per sheet — and item 2's every thousand rows, inside the one pass that walks
+/// them.</b> This runs inside <see cref="ConversionEngine.Convert"/>, so the
 /// governor's deadline and memory cap are in force, a hostile container is refused by the same
 /// guards a conversion uses, and the report is emitted exactly once whatever the outcome (FS-12
 /// §10.4). The two passes this pipeline had before the collection take no checkpoint of their own
@@ -166,11 +181,16 @@ namespace Rendlio.Engine;
 /// pass, and it runs inside that same bracket and behind that same per-sheet checkpoint rather than
 /// taking one of its own: what the cadence counts is sheets, because that is the quantity FS-12 §5
 /// lets a hostile file make large, and a checkpoint per pass would move with this file instead. The
-/// frame grade is the third, on exactly those terms, so the cadence is still the collection's pair
-/// plus one per sheet. None of the three is interruptible below one sheet:
-/// <c>CfRuleCollection.Collect</c>, <c>SparklineLayer.Plan</c> and <c>DrawingLayer.Classify</c> take
-/// no governor, which is the granularity a conversion has for the same calls too, since its whole
-/// LAYOUT stage sits between that stage's own two checkpoints. The stage label is
+/// print-settings pass, the format-code pass and the frame grade join it on exactly those terms, so
+/// the cadence is the collection's pair plus one per sheet — and, for the one pass that walks rows,
+/// one per FS-12 §6 item 2's thousand rows. Four of the five are not interruptible below one sheet:
+/// <c>CfRuleCollection.Collect</c>, <c>SparklineLayer.Plan</c>, <c>PrintSettingsInspection.Classify</c>
+/// and <c>DrawingLayer.Classify</c> take no governor, which is the granularity a conversion has for the
+/// same work too, since its whole LAYOUT stage sits between that stage's own two checkpoints. The
+/// format-code pass is the fifth, and the one whose work inside a sheet scales with the sheet's
+/// rows: it is layout row processing in item 2's own words, so <see cref="NumberFormatInspection"/>
+/// is handed the governor and counts rows on <c>CheckpointCounter.PerRow</c>, the counter PARSE's
+/// worksheet reader keeps for the same cells. The stage label is
 /// <see cref="PipelineStage.Layout"/> because
 /// FS-12 §6 pins the enum at six members with none for FS-00 §3's stage 4, and because a conversion
 /// meters this same call under it; the label names a stage in a limit's message and never changes
@@ -342,9 +362,10 @@ public static class WorkbookInspection
 
         WorkbookModel workbook = loaded.Workbook;
 
-        // ---- Stage 4's whole contribution to a diagnose, and it is TWO passes: FS-04 §3's rule
-        // ---- collection, and FS-04 §9.6's sparkline classification beside it (RE-1395). Beside
-        // ---- both, stage 5's one page-free decision: FS-19's grade per drawing frame (RE-1434). ----
+        // ---- Stage 4's whole contribution to a diagnose, and it is FOUR passes: FS-04 §3's rule
+        // ---- collection, FS-04 §9.6's sparkline classification beside it (RE-1395), and FS-03
+        // ---- §5's print settings and FS-02's format codes (RE-1458). Beside them, stage 5's one
+        // ---- page-free decision: FS-19's grade per drawing frame (RE-1434). ----
         // Through CfReferenceDate.Resolve rather than straight off the option, for the reason
         // WorkbookConversion gives at its own call: §5.7's three-branch precedence has one
         // implementation, and reading it a second way here is how this pipeline's answer and W2503's
@@ -381,6 +402,17 @@ public static class WorkbookInspection
         // under", not a claim that a LAYOUT stage ran here.
         governor.RunStage(PipelineStage.Layout, () =>
         {
+            // FS-02's format codes are published once per code per RUN (FS-02 §5), so the pass that
+            // owes them is one object across every sheet rather than a call per sheet that would
+            // start counting again; it is asked one sheet at a time below, behind the same
+            // checkpoint as the others (RE-1458).
+            var formats = NumberFormatInspection.Create(
+                loaded.Styles,
+                culture,
+                workbook.DateSystem,
+                report,
+                governor);
+
             foreach (Sheet sheet in workbook.Sheets)
             {
                 // Per sheet, so a workbook at FS-12 §5's permitted shape — many sheets each stating
@@ -416,16 +448,25 @@ public static class WorkbookInspection
                 // refusal.
                 SparklineLayer.Classify(sheet, workbook.Sheets, report);
 
-                // FS-03 §5's print settings, third and for the third time the same argument
-                // (RE-1458): @cellComments, @headings and a &Z or &G in a headerFooter string are
-                // attributes and characters a producer wrote into the worksheet part, so a workbook
-                // whose only unsupported construct is one of them has to reach FS-09 §4's exit 2
-                // from either verb. Every sheet again; the pass itself skips what FS-03 §4.3 gives
-                // no page setup. It resolves §5 and reads §11.1's strings and stops there — no print
-                // region, no pagination — because everything past that is a statement about pages.
+                // FS-03 §5's print settings, the same argument reaching the worksheet part's own
+                // markup (RE-1458): @cellComments, @headings and a &Z or &G in a headerFooter string
+                // are attributes and characters a producer wrote there, so a workbook whose only
+                // unsupported construct is one of them has to reach FS-09 §4's exit 2 from either
+                // verb. Every sheet again; the pass itself skips what FS-03 §4.3 gives no page setup,
+                // and reads only the header/footer strings §11.3's two attributes make selectable.
+                // It resolves §5 and reads §11.1's strings and stops there — no print region, no
+                // pagination — because everything past that is a statement about pages.
                 PrintSettingsInspection.Classify(sheet, report);
 
-                // FS-19 §2–§6, after the three passes above and behind the same checkpoint: the
+                // FS-02's format codes, the last of stage 4's passes (RE-1458). A CJK era, Thai
+                // calendar or unrecognised bracketed modifier is decided while a code is COMPILED,
+                // so it is knowable from styles.xml and the cells that name the code, with no value
+                // formatted and no page; the cells are the ones that carry a value, because a code
+                // only a blank cell carries is one no conversion compiles. Every sheet again, and
+                // the instance's FS-12 §6 item 2 row checkpoints inside it.
+                formats.Classify(sheet);
+
+                // FS-19 §2–§6, after stage 4's passes and behind the same checkpoint: the
                 // pre-render emitter stopped reporting xdr:sp, xdr:cxnSp and xdr:grpSp when layer 7
                 // started drawing them, and layer 7 is a stage this pipeline does not run — so
                 // without this line a diagnose said nothing about any of the three while a conversion
@@ -438,31 +479,6 @@ public static class WorkbookInspection
                 // module for this verb exactly as for a conversion.
                 DrawingLayer.Classify(sheet, workbook.Media, report);
             }
-
-            // FS-02's format-code diagnostics, fourth and last, once for the workbook rather than
-            // once per sheet: the style table is a workbook-level part and a code carried by two
-            // sheets is one code (RE-1458). A CJK era, Thai calendar or unrecognised bracketed
-            // modifier is decided while a code is COMPILED, so it is knowable from styles.xml with
-            // no cell formatted — the fourth face of the same asymmetry, and the last three of the
-            // seven page-free ids FS-09 §5 names.
-            //
-            // Inside the bracket and after the loop, so the two checkpoints FS-12 §6 item 1 wants
-            // around input-scaled work still enclose it. It takes none of its own: the work is one
-            // pass over cellXfs, whose size FS-12 §5 bounds at PARSE, and a checkpoint per code
-            // would make the cadence a function of this file's style table where the loop above
-            // makes it a function of its sheets.
-            NumberFormatInspection.Classify(
-                loaded.Styles,
-                culture,
-                workbook.DateSystem,
-                report,
-
-                // The workbook part. FS-09 §2 will not take a location built from nothing, a run
-                // that formats no cell has no cell to name, and the styles part's own name is not
-                // published past MODEL — LoadedWorkbook carries this one precisely for an entry
-                // that has to name a location, and F-PARSE-diagnose below is attributed the same
-                // way.
-                ReportLocation.ForObject(null, loaded.WorkbookPart));
         });
 
         // FS-01 §4.9, with the selection a diagnose run means by it: every sheet. The command takes
@@ -521,7 +537,7 @@ public static class WorkbookInspection
             // is the only elapsed time this run measures — and bucketed by WorkbookConversion's own
             // rule: each named field brackets one stage and nothing else, so they sum to less than
             // the total by exactly what runs between them. Here parseMs is stages 1-2 alone, and the
-            // three passes after it are outside every bucket: layoutMs and renderMs are 0 because no
+            // five passes after it are outside every bucket: layoutMs and renderMs are 0 because no
             // LAYOUT stage ran — no grid, no pagination, no page — and no EMIT stage either, and
             // putting the passes' cost in either — or in parseMs, which is documented as the parse
             // stage — would name a stage this run has none of. The frame grade is layer 7's

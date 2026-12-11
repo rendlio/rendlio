@@ -257,43 +257,43 @@ internal sealed class CellDisplayFormatter
     }
 
     /// <summary>
-    /// FS-09 §5's diagnose reading of this seam: every format code the style table can hand a cell,
-    /// compiled once, with FS-02's compile-time diagnostics published against one location.
+    /// FS-09 §5's diagnose reading of this seam: the compile half of <see cref="Display"/> for one
+    /// cell that carries a value, with the value itself never formatted.
     /// </summary>
+    /// <param name="format">The cell's effective format (FS-01 §6.2), for its <c>@numFmtId</c>.</param>
     /// <param name="location">
-    /// Where the entries are attributed — a workbook-level part, because a run that formats no cell
-    /// has none to name and FS-09 §2 will not take a location built from nothing.
+    /// The cell — where the code's compile diagnostics are attributed if this is the first cell of
+    /// the run to carry it, which is <see cref="Display"/>'s attribution too.
     /// </param>
-    /// <exception cref="ArgumentNullException"><paramref name="location"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentNullException">A reference argument is <see langword="null"/>.</exception>
     /// <remarks>
     /// <para>
     /// <b>The compile diagnostics and only those.</b> <see cref="FormatResult.Diagnostics"/> is a
-    /// function of a <em>value</em> — FS-02 §1 attributes it to the cell that carried it — and there
-    /// is no cell here; <see cref="CompiledFormat.Diagnostics"/> is a function of the cache key
-    /// alone, which is the code, so it is knowable from <c>styles.xml</c> and is exactly what FS-02
-    /// §5's once-per-key cadence already reports. The same <see cref="_reportedCodes"/> set bounds
-    /// it, so a code reached twice through two <c>xf</c>s is published once.
+    /// function of a <em>value</em> under a code — FS-02 §1 attributes it to the cell that carried it
+    /// — and this call formats nothing; <see cref="CompiledFormat.Diagnostics"/> is a function of the
+    /// cache key alone, which is the code, and is exactly what FS-02 §5's once-per-key cadence
+    /// reports. The same <see cref="_reportedCodes"/> set bounds both members, so a code reached
+    /// through two cells, or through two <c>xf</c>s, is published once.
     /// </para>
     /// <para>
-    /// <b>The set is <c>cellXfs</c>, resolved through FS-01 §6.3's ladder</b> — the codes an
-    /// <c>xf</c> a cell can name resolves to — rather than the <c>numFmts</c> table as written. A
-    /// custom code the file declares and no <c>xf</c> references is a code no conversion could ever
-    /// compile, and reporting it would make a diagnose refuse a workbook a conversion renders
-    /// faithfully: the same disagreement this pass exists to close, pointing the other way.
+    /// <b>Only for a cell that carries a value, and that is the caller's to keep.</b>
+    /// <see cref="Display"/> compiles no blank's code — FS-02 §13 renders a blank as nothing whatever
+    /// its code — so a code carried only by blank cells, or by an <c>xf</c> no cell names, is a code
+    /// no conversion compiles, and handing one here would make a diagnose refuse a workbook a
+    /// conversion renders faithfully: the disagreement FS-09 §5's pass exists to close, pointing the
+    /// other way. The caller walks the cells and has the value in hand; this member takes the format.
     /// </para>
     /// </remarks>
-    internal void ClassifyStyleCodes(ReportLocation location)
+    internal void ClassifyCode(CellFormat format, ReportLocation location)
     {
+        ArgumentNullException.ThrowIfNull(format);
         ArgumentNullException.ThrowIfNull(location);
 
-        foreach (CellFormat format in _styles.CellFormats)
+        // FS-01 §6.3's ladder, exactly as Display reads it, so the code a diagnose compiles is the
+        // code a conversion would.
+        string code = BuiltInFormatCodes.Resolve(_styles.NumberFormats, format.NumberFormatId, _regional).Code;
+        if (_reportedCodes.Add(code))
         {
-            string code = BuiltInFormatCodes.Resolve(_styles.NumberFormats, format.NumberFormatId, _regional).Code;
-            if (!_reportedCodes.Add(code))
-            {
-                continue;
-            }
-
             Publish(_engine.Compile(code, _culture, _date1904, _palette).Diagnostics, location);
         }
     }

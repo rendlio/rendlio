@@ -65,9 +65,28 @@ An ordinary workbook; Excel wrote the `c:manualLayout` itself.
 
 ## Expectation at this milestone
 
-**Not rendered.** `F-CHT-manual-layout` reports at `unsupported` under FS-05 §12's W4021; no golden
-IR. When §4.5 lands, W4005 is retired to the M1S arm and the predicted/measured table above is what
-the assertions pin.
+**Drawn, with the manual layout ignored.** All three charts are clustered column charts, which
+`ChartRenderer` draws, so a conversion reports `F-CHT-manual-layout` at `approximated` with **W4005**
+(`info`) per chart — §4's automatic layout is used in its place — and `F-CHT-data-labels` at
+`approximated` with **W4013**, the labels not being drawn; no golden IR. A diagnose still reports
+every construct at `unsupported` under FS-05 §12's W4021 (below). When §4.5 lands, W4005 is retired
+to the M1S arm and the predicted/measured table above is what the assertions pin.
+
+## Both verbs
+
+`rendlio sheets diagnose` over these bytes answers **exit 2** where a conversion answers **exit 1**,
+and the difference is stated rather than accidental (FS-09 §5). A diagnose runs no LAYOUT, so it
+offers no chart part to a renderer and each of the three keeps FS-05 §12's sentence: **W4021**, and
+every construct §12's table keys on reported `unsupported`, three times — `F-CHT-axis-category`,
+`F-CHT-axis-numfmt`, `F-CHT-axis-value`, `F-CHT-column-clustered`, `F-CHT-data-labels`,
+`F-CHT-gridlines`, `F-CHT-legend`, `F-CHT-manual-layout`, `F-CHT-series-colors` and
+`F-CHT-title` — with a detail that names the verb rather than implying a render. That is FS-05 Open
+32 (l)'s documented fallback for a verb that runs no LAYOUT, and it is why FS-09 §4 makes a
+diagnose's exit 2 a statement about the file and not a forecast of a conversion's exit.
+
+`tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` carries this fixture as a stated row and
+**asserts that the two verbs differ**, so the day a diagnose grades a chart without a page the row
+reddens rather than rotting.
 
 ## Do not re-pack this file
 

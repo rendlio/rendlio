@@ -134,3 +134,18 @@ and the `CT_*` sequence rule, all of which this package shares.
   first category at the bottom, the `maxMin` sign flip, and the value labels below the plot.
 - `The_bar_fixture_states_no_gapWidth_and_no_overlap_so_it_pins_the_defaults` — the slot pitch is
   `3.5 × b`, which is §3.1 step 1 with `g = 1.5` and `o = 0` and with nothing else.
+
+## Both verbs
+
+`rendlio sheets diagnose` over these bytes answers **exit 2** where the conversion above answers
+**exit 1**, and the difference is stated rather than accidental (FS-09 §5). A diagnose runs no
+LAYOUT, so it offers the chart part to no renderer and the part keeps FS-05 §12's sentence:
+**W4021**, and every construct §12's table keys on reported `unsupported` — `F-CHT-axis-category`,
+`F-CHT-axis-value`, `F-CHT-bar-clustered`, `F-CHT-legend`, `F-CHT-series-colors` and `F-CHT-title`,
+one each — with a detail that names the verb rather than implying a render. That is FS-05 Open 32
+(l)'s documented fallback for a verb that runs no LAYOUT, and it is why FS-09 §4 makes a diagnose's
+exit 2 a statement about the file and not a forecast of a conversion's exit.
+
+`tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` carries this fixture as a stated row and
+**asserts that the two verbs differ**, so the day a diagnose grades a chart without a page the row
+reddens rather than rotting.
