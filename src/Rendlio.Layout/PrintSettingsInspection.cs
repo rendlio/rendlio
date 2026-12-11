@@ -4,9 +4,9 @@ using Rendlio.Report;
 namespace Rendlio.Layout;
 
 /// <summary>
-/// FS-09 §5's third diagnose pass: FS-03 §5's print-settings classification for one sheet — the
+/// FS-09 §5's print-settings pass: FS-03 §5's classification for one sheet — the
 /// <c>pageSetup</c> / <c>printOptions</c> dispositions, §7's headings flag and §11.1's tokenizer over
-/// every <c>headerFooter</c> string the sheet states — with no geometry and no page.
+/// every <c>headerFooter</c> string §11.3 can select — with no geometry and no page.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -27,10 +27,10 @@ namespace Rendlio.Layout;
 /// resolves §5 exactly as <c>SheetPaginator</c> resolves it and raises the same entries on the way —
 /// §5.1's paper, §5.4's margins, §5.5's two disposition rows, §10's background — and
 /// <see cref="PrintHeadings"/> is handed the result, which is what a conversion does with it in
-/// <c>LayoutEngine</c>'s first pass. One sheet earns the same entries from either verb, because
-/// nothing decided here reads a rectangle, a page or a sheet selection. What it does <b>not</b> run is
-/// everything that needs one: no print region, no pagination, no titles — so §4.2's <c>W3021</c> and
-/// every §6 entry stay a conversion's, as they must, since each is a statement about pages.
+/// <c>LayoutEngine</c>'s first pass, for a worksheet that prints no page as much as for one that
+/// prints many. What it does <b>not</b> run is everything that needs a page: no print region, no
+/// pagination, no titles — so §4.2's <c>W3021</c> and every §6 entry stay a conversion's, as they
+/// must, since each is a statement about pages.
 /// </para>
 /// <para>
 /// <b>Non-worksheets are skipped, and that is <c>SheetPaginator</c>'s rule rather than a narrowing
@@ -40,24 +40,33 @@ namespace Rendlio.Layout;
 /// workbook.
 /// </para>
 /// <para>
-/// <b>Every string the sheet states, each read once</b> (§11.1, §11.3). A conversion tokenises a
-/// variant when a page selects it, so which of the six strings it reads is a function of how many
-/// pages the sheet has and of their parity; a run that paginates nothing cannot ask that and must not
-/// guess, so it reads all six — an empty one is §11.3's "no header/footer" and has nothing to report.
-/// Identical strings are read once: §11.3 selects <em>one</em> string for a page, so a sheet that
-/// states the same text as both its odd and its even header states one header, and tokenising it
-/// twice would put a count in the report that no page could earn. The counts a diagnose reports are
-/// therefore per stated string where a conversion's are per selected page, and FS-09 §4's ladder is
-/// blind to the difference: both verbs reach the same <c>(featureId, status)</c> pairs, which is what
-/// the rung is read off.
+/// <b>Every string §11.3 can select, each slot read once</b> (§11.1, §11.3). Which of a sheet's six
+/// strings a page uses is §11.3's choice, made from two attributes and from the page's own position
+/// and parity: the odd pair serves every page neither attribute takes, the even pair is reachable
+/// only under <c>@differentOddEven</c> and the first pair only under <c>@differentFirst</c>. The
+/// attributes are markup and are read here, so a string neither makes selectable — an even header
+/// while <c>@differentOddEven</c> is clear — is one no conversion tokenises, and this pass does not
+/// either. The position and the parity are a pagination's and are not read, so a string the
+/// attributes make selectable is read whether or not a page would take it: the odd pair of a
+/// one-page sheet under <c>@differentFirst</c>, the even pair of a sheet no page of which takes an
+/// even logical number, and every string of a worksheet that prints no page are reported here and
+/// by no conversion. FS-09 §5 states that as one of the places the two verbs part, and it runs one
+/// way only: nothing a conversion tokenises is skipped here. Each slot is tokenised once, which is
+/// the conversion's own cache — <c>HeaderFooterSheetState</c> keys it on the slot, not on the text —
+/// so two slots holding the same text are two strings, here as in a conversion whose pages select
+/// both.
 /// </para>
 /// <para>
 /// <b>Privacy (ENG-12, FS-09 §5).</b> Nothing here puts a cell's contents anywhere. The tokenizer's
-/// two entries carry the fixed details <see cref="HeaderFooterTokenizer"/> owns and no part of the
-/// string, and §5's own entries carry either fixed text or a markup token — <c>@cellComments</c>'s
-/// value, an attribute a producer wrote — which is the class <c>c/@t</c>'s value is already in and
-/// the half of §5's sentence <c>DiagnoseCellContentPrivacyTests</c> pins as permitted. No template
-/// here reads <c>sheetData</c>.
+/// <c>F-LAY-hf-path</c> and <c>F-LAY-hf-picture</c> entries carry the fixed details
+/// <see cref="HeaderFooterTokenizer"/> owns; one of its codes does quote a string's characters —
+/// <c>W3019</c> names the <c>&amp;</c> sequence it could not parse, <c>&amp;K01+000</c> in
+/// <c>LAY/hf-field-codes</c> — and that sequence is markup a producer wrote into a
+/// <c>headerFooter</c> element, quoted by the very code that exists to say it was not understood,
+/// which is the class FS-09 §5 admits. §5's own entries carry either fixed text or another such
+/// token — <c>@cellComments</c>'s value, which <c>W3016</c> quotes — the class <c>c/@t</c>'s value
+/// is already in and the half of §5's sentence <c>DiagnoseCellContentPrivacyTests</c> pins as
+/// permitted. No template here reads <c>sheetData</c>.
 /// </para>
 /// </remarks>
 public static class PrintSettingsInspection
@@ -93,23 +102,33 @@ public static class PrintSettingsInspection
 
         var location = ReportLocation.ForSheet(sheet.Name);
         HeaderFooterSpec hf = setup.Hf;
-        string[] stated =
-        [
-            hf.OddHeader,
-            hf.OddFooter,
-            hf.EvenHeader,
-            hf.EvenFooter,
-            hf.FirstHeader,
-            hf.FirstFooter,
-        ];
 
-        // Ordinal, because these are markup strings and two that differ by case are two strings a
-        // producer wrote (FS-00 §6). Document order, so the locations a repeated code earns are
-        // recorded in the order the part states them.
-        var read = new HashSet<string>(StringComparer.Ordinal);
-        foreach (string text in stated)
+        // §11.3's variants as far as its two attributes decide them, in HeaderFooterVariant's
+        // order: the odd pair always, the other two only where their attribute lets a page reach
+        // them. Which of these a page then takes is the part §11.3 reads off the page, and is not
+        // asked.
+        Tokenize(HeaderFooterVariant.Odd);
+        if (hf.DifferentOddEven)
         {
-            if (text.Length != 0 && read.Add(text))
+            Tokenize(HeaderFooterVariant.Even);
+        }
+
+        if (hf.DifferentFirst)
+        {
+            Tokenize(HeaderFooterVariant.First);
+        }
+
+        void Tokenize(HeaderFooterVariant variant)
+        {
+            Read(HeaderFooterVariants.Header(hf, variant));
+            Read(HeaderFooterVariants.Footer(hf, variant));
+        }
+
+        // HeaderFooterComposer.Compose's own test before it tokenises a slot: an empty string is
+        // §11.3's "no header/footer" and is never handed to the tokenizer.
+        void Read(string text)
+        {
+            if (text.Length != 0)
             {
                 _ = HeaderFooterTokenizer.Tokenize(text, report, location);
             }

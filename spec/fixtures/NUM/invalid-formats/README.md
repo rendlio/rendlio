@@ -148,7 +148,7 @@ assert only that a rejected code renders through the substituted program at all.
 `rendlio sheets diagnose` over these bytes answers **exit 2**, with the three FS-02 ids at the counts
 the conversion reports: `F-NUM-cjk-era` 2, `F-NUM-lang-modifier` 1, `F-NUM-thai-calendar` 1. FS-09
 §5's format-code pass reaches them because each is decided while a *code* is compiled — a fact about
-`styles.xml`, with no cell formatted and no page.
+`styles.xml` and the cells that name the code, with no value formatted and no page.
 
 **`F-TXT-cjk` is reported by `convert` only**, on FS-09 §5's ruling: its `unsupported` reading turns
 on whether this host's resolved fonts cover the characters, which is not a fact about the file. The

@@ -127,14 +127,16 @@ layer 8's on every page, and layer 6's for the five valued cells.
 entries the conversion reports — `F-LAY-hf-path` and `F-LAY-hf-picture`, count 1 each, with `W3020`
 and `W3008` beside them; both verbs also raise `W3019` for the unparseable `&K01+000` sequence,
 which carries no status. FS-09 §5's print-settings classification runs §11.1's tokenizer over every
-`headerFooter` string a sheet states, which is where `&Z` and `&G` are found; no page is needed to
-find a character in a string a producer wrote.
+`headerFooter` string §11.3's two attributes make selectable — the odd pair always, the even and
+first pairs only under `@differentOddEven` and `@differentFirst` — which is where `&Z` and `&G` are
+found; no page is needed to find a character in a string a producer wrote.
 
-**The counts are per stated string here and per selected page in a conversion**, and FS-09 §4's
-ladder is blind to the difference (FS-09 §5). §11.3 picks one of the six strings per page from that
-page's position and parity, so a conversion tokenises a string once per variant some page selected;
-a run that paginates nothing cannot ask which, reads all six, and reads two identical strings once.
-On this workbook the two verbs agree on the numbers as well as on the ids.
+**The counts are per selectable slot here and per selected slot in a conversion**, and FS-09 §4's
+ladder is blind to the difference (FS-09 §5). A conversion tokenises a slot the first time a page
+selects it; a run that paginates nothing cannot ask which slots its pages take, so it reads every
+slot the attributes make selectable, each once. Both sheets here state the odd pair alone and
+neither attribute, so the two verbs read the same strings and agree on the numbers as well as on
+the ids.
 
 Before RE-1458 this workbook diagnosed **exit 0** and converted **exit 2**;
 `tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` is what keeps them together.

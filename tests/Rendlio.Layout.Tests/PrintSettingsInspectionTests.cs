@@ -5,14 +5,15 @@ using static Rendlio.Layout.Tests.TestSheets;
 namespace Rendlio.Layout.Tests;
 
 /// <summary>
-/// FS-09 §5's third diagnose pass: FS-03 §5's print settings classified for one sheet with no
+/// FS-09 §5's print-settings pass: FS-03 §5's print settings classified for one sheet with no
 /// geometry and no page (RE-1458).
 /// </summary>
 /// <remarks>
-/// The rows below are the three claims the pass makes and the one it must not: the
-/// <c>pageSetup</c> / <c>printOptions</c> refusals a conversion raises are raised here too, §11.1's
-/// tokenizer sees every string the sheet states, a string stated twice is read once, and a sheet
-/// FS-03 §4.3 gives no page setup earns nothing at all.
+/// The rows below are the claims the pass makes and the ones it must not: the <c>pageSetup</c> /
+/// <c>printOptions</c> refusals a conversion raises are raised here too; §11.1's tokenizer sees every
+/// string §11.3's two attributes make selectable, and no string they leave unselectable; each slot is
+/// read once, whatever its text, as a conversion's per-slot cache reads it; and a sheet FS-03 §4.3
+/// gives no page setup earns nothing at all.
 /// </remarks>
 public sealed class PrintSettingsInspectionTests
 {
@@ -58,36 +59,78 @@ public sealed class PrintSettingsInspectionTests
     }
 
     /// <summary>
-    /// Every one of the six, because a run that paginates nothing cannot ask which variant §11.3
-    /// would have selected — the `first` pair is unreachable from a conversion of a one-page sheet
-    /// that clears <c>@differentFirst</c>, and is still a string this file states.
+    /// §11.3's first attribute: the even pair is a string a page can select only under
+    /// <c>@differentOddEven</c>. Without it no page of any length takes the even header, so a
+    /// conversion never tokenises it and neither may this pass — reading it was a diagnose refusing
+    /// a workbook a conversion renders.
     /// </summary>
-    [Fact]
-    public void Every_stated_variant_is_read_and_not_only_the_odd_pair()
+    [Theory]
+    [InlineData(true, 1)]
+    [InlineData(false, 0)]
+    [InlineData(null, 0)]
+    public void An_even_string_is_read_only_under_differentOddEven(bool? differentOddEven, int pictures)
     {
         CompatibilityReport built = Classify(Print(headerFooter: HeaderFooterWith(
             oddHeader: "plain",
-            evenHeader: "&Z",
-            firstFooter: "&G")));
+            evenHeader: "&G",
+            differentOddEven: differentOddEven)));
 
-        built.Feature(Features.F_LAY_HfPath, FeatureStatus.Unsupported).ShouldNotBeNull().Count.ShouldBe(1);
-        built.Feature(Features.F_LAY_HfPicture, FeatureStatus.Unsupported).ShouldNotBeNull().Count.ShouldBe(1);
+        Count(built, Features.F_LAY_HfPicture).ShouldBe(pictures);
+    }
+
+    /// <summary>§11.3's second attribute: the first pair is reachable only under <c>@differentFirst</c>.</summary>
+    [Theory]
+    [InlineData(true, 1)]
+    [InlineData(false, 0)]
+    [InlineData(null, 0)]
+    public void A_first_string_is_read_only_under_differentFirst(bool? differentFirst, int paths)
+    {
+        CompatibilityReport built = Classify(Print(headerFooter: HeaderFooterWith(
+            oddFooter: "plain",
+            firstFooter: "&Z",
+            differentFirst: differentFirst)));
+
+        Count(built, Features.F_LAY_HfPath).ShouldBe(paths);
     }
 
     /// <summary>
-    /// The dedup FS-09 §5 states: §11.3 selects <em>one</em> string for a page, so a sheet whose odd
-    /// and even headers are the same text states one header. Reading it twice would put a count in
-    /// the report that no page could earn.
+    /// The page residue FS-09 §5 states, from the side this pass can see: the odd pair serves every
+    /// page <c>@differentFirst</c> does not take, and whether a sheet has such a page is its page
+    /// count — which a run that paginates nothing cannot ask. So the odd header is read, and a
+    /// one-page sheet's conversion, whose only page takes the first header, does not read it.
     /// </summary>
     [Fact]
-    public void A_string_stated_twice_is_read_once()
+    public void The_odd_pair_is_read_under_differentFirst_whatever_the_page_count()
+    {
+        CompatibilityReport built = Classify(Print(headerFooter: HeaderFooterWith(
+            oddHeader: "&G",
+            firstHeader: "plain",
+            differentFirst: true)));
+
+        Count(built, Features.F_LAY_HfPicture).ShouldBe(1);
+    }
+
+    /// <summary>
+    /// One tokenisation per selectable slot and not per distinct text, because that is the
+    /// conversion's own cache — <c>HeaderFooterSheetState</c> keys it on the slot — so a sheet whose
+    /// pages select three slots holding the same <c>&amp;G</c> reports it three times from either
+    /// verb. Only the slots the attributes make selectable count.
+    /// </summary>
+    [Theory]
+    [InlineData(null, null, 1)]
+    [InlineData(true, null, 2)]
+    [InlineData(null, true, 2)]
+    [InlineData(true, true, 3)]
+    public void Each_selectable_slot_is_read_once_whatever_its_text(bool? differentOddEven, bool? differentFirst, int pictures)
     {
         CompatibilityReport built = Classify(Print(headerFooter: HeaderFooterWith(
             oddHeader: "&G",
             evenHeader: "&G",
-            firstHeader: "&G")));
+            firstHeader: "&G",
+            differentOddEven: differentOddEven,
+            differentFirst: differentFirst)));
 
-        built.Feature(Features.F_LAY_HfPicture, FeatureStatus.Unsupported).ShouldNotBeNull().Count.ShouldBe(1);
+        Count(built, Features.F_LAY_HfPicture).ShouldBe(pictures);
     }
 
     /// <summary>
@@ -143,6 +186,10 @@ public sealed class PrintSettingsInspectionTests
         return LayoutReport.Seal(report);
     }
 
+    /// <summary>The <c>unsupported</c> occurrences of one id; 0 when the report carries none.</summary>
+    private static int Count(CompatibilityReport report, string featureId) =>
+        report.Feature(featureId, FeatureStatus.Unsupported)?.Count ?? 0;
+
     private static PrintSettings Print(
         PageSetup? setup = null,
         PrintOptions? options = null,
@@ -171,9 +218,11 @@ public sealed class PrintSettingsInspectionTests
         string? evenHeader = null,
         string? evenFooter = null,
         string? firstHeader = null,
-        string? firstFooter = null) => new(
-        DifferentFirst: null,
-        DifferentOddEven: null,
+        string? firstFooter = null,
+        bool? differentFirst = null,
+        bool? differentOddEven = null) => new(
+        differentFirst,
+        differentOddEven,
         ScaleWithDoc: null,
         AlignWithMargins: null,
         oddHeader,
