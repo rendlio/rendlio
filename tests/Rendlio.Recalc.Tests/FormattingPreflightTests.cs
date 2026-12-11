@@ -447,15 +447,108 @@ public sealed partial class FormattingPreflightTests
     }
 
     /// <summary>
+    /// FS-11 &#167;2.7 (b)'s "decided on that first ask and held for every rule after it", on (g)
+    /// <b>case 1</b>'s side: the source is called once, and every later rule is refused with the
+    /// first answer's cause — even where calling it again would now produce an engine.
+    /// </summary>
+    /// <param name="answer">How the source's one call ends: no engine with a reason, or a throw.</param>
+    /// <remarks>
+    /// <para><b>Why a source whose answer changes.</b> One that failed the same way on every call
+    /// would make a retry cost a probe per rule and change nothing else, so the refusals and the
+    /// counts could not tell "held" from "retried" — only the call count could. This one fails on its
+    /// first call and would hand out a working engine on any later one, which is the shape in which a
+    /// retry changes the <em>report</em>: the first rule refused as "engine unavailable", the rest
+    /// prepared against an engine the same object then names. That is (h) rule 2's "no handle was
+    /// ever produced" and a handle's identity in one run's record — the reason
+    /// <see cref="FormattingEvaluation.EngineIdentity"/> is read once, applied one step earlier.</para>
+    /// <para><b>The nine-rule case 1 above cannot see this either way.</b>
+    /// <see cref="FormattingEvaluation.Unavailable"/> holds its cause from construction and has no
+    /// source to call, so it reaches neither the first ask's load nor a second one.</para>
+    /// </remarks>
+    [Theory]
+    [InlineData("null")]
+    [InlineData("throw")]
+    public void A_case_1_answer_is_held_for_every_rule_after_the_first(string answer)
+    {
+        const int Rules = 4;
+        const string FirstAnswer = "no rendlio_recalc_shim under runtimes/win-x64/native/";
+
+        using var loadable = new FakeRecalcEngine(_ => FakeRecalcEngine.Accepted("SUM"));
+        using ResourceGovernor governor = RecalcFixtures.Governor();
+
+        int asked = 0;
+
+        using var evaluation = FormattingEvaluation.Create(
+            (out string? unavailableDetail) =>
+            {
+                unavailableDetail = null;
+
+                if (++asked > 1)
+                {
+                    return loadable;
+                }
+
+                if (answer == "throw")
+                {
+                    throw new DllNotFoundException(FirstAnswer);
+                }
+
+                unavailableDetail = FirstAnswer;
+                return null;
+            },
+            RecalcFixtures.Workbook(),
+            RecalcFixtures.ReferenceDate,
+            DateSystem.Date1900,
+            CertifyingProfile("SUM"),
+            governor,
+            RecalcFixtures.Unlimited());
+
+        List<ExpressionRefusal?> refusals = [];
+        for (int rule = 0; rule < Rules; rule++)
+        {
+            evaluation.Prepare(0, new CellRef(1, 1), Origin, out ExpressionRefusal? refusal);
+            refusals.Add(refusal);
+        }
+
+        asked.ShouldBe(
+            1,
+            "FS-11 §2.7 (b): (g) case 1 is decided on the first ask and held for every rule after it, "
+            + "so the source is called once however many rules ask.");
+        loadable.Loads.ShouldBe(0, "and the engine a second call would have found is never loaded.");
+
+        refusals.ShouldBe(
+            Enumerable.Repeat<ExpressionRefusal?>(
+                new ExpressionRefusal(ExpressionRefusalKind.EngineUnavailable, string.Empty, FirstAnswer),
+                Rules),
+            "every rule carries the first answer's cause, which FS-11 §2.7 (b) says the hold leaves "
+            + "unchanged.");
+
+        evaluation.EngineIdentity.ShouldBeNull();
+        evaluation.ExpressionEvaluator.ShouldBe(
+            new Rendlio.Report.ExpressionEvaluatorReport(null, null, 0, 0, 0, Rules, 0));
+    }
+
+    /// <summary>
     /// FS-11 §2.7 (g) <b>case 2</b>, the <c>load_workbook</c> half. Routing it here rather than to
     /// case 1 is the deliberate part: the engine handle exists, so the identity is readable and is
     /// reported, and what records the failure is <c>prepared: 0</c> rather than a withheld name.
     /// Emitting nulls would tell every consumer the library never loaded — about a run whose engine
     /// is sitting right there.
     /// </summary>
+    /// <remarks>
+    /// <b>Several rules, and the load counted, because "every rule" is two claims.</b> One rule
+    /// shows that the fault refuses; only a second shows the fault is <em>held</em> — FS-11 &#167;2.7
+    /// (b) decides it on the first ask, so the workbook is loaded once however many rules it refuses.
+    /// A load retried per rule refuses each of them with this same cause and reports these same
+    /// counts, so <see cref="FakeRecalcEngine.Loads"/> is the one thing here that tells the two
+    /// apart. On the shipped source the retry would create a fresh native engine per rule, marshal the
+    /// whole model across the ABI again each time, and leave the engine before it undisposed.
+    /// </remarks>
     [Fact]
     public void A_load_workbook_fault_refuses_every_rule_and_still_names_the_engine()
     {
+        const int Rules = 3;
+
         using var engine = new FakeRecalcEngine
         {
             LoadFailure = static () => new InvalidOperationException("values plane truncated"),
@@ -464,15 +557,23 @@ public sealed partial class FormattingPreflightTests
         using ResourceGovernor governor = RecalcFixtures.Governor();
         using FormattingEvaluation evaluation = Create(governor, engine);
 
-        evaluation.Prepare(0, new CellRef(1, 1), Origin, out ExpressionRefusal? refusal).ShouldBeNull();
+        for (int rule = 0; rule < Rules; rule++)
+        {
+            evaluation.Prepare(0, new CellRef(1, 1), Origin, out ExpressionRefusal? refusal).ShouldBeNull();
 
-        refusal!.Kind.ShouldBe(ExpressionRefusalKind.EngineFault);
-        refusal.Reason.ShouldBe("engine fault: values plane truncated");
+            refusal!.Kind.ShouldBe(ExpressionRefusalKind.EngineFault);
+            refusal.Reason.ShouldBe("engine fault: values plane truncated");
+        }
+
+        engine.Loads.ShouldBe(
+            1,
+            "FS-11 §2.7 (b): the load_workbook fault is decided on the first ask and held, so the "
+            + "workbook is loaded once however many rules the fault refuses.");
         engine.Prepares.ShouldBeEmpty("There is no workbook handle to prepare against.");
 
         evaluation.EngineIdentity.ShouldBe(engine.Info);
         evaluation.ExpressionEvaluator.ShouldBe(
-            new Rendlio.Report.ExpressionEvaluatorReport("fakecalc", "1.2.3", 0, 0, 0, 1, 0));
+            new Rendlio.Report.ExpressionEvaluatorReport("fakecalc", "1.2.3", 0, 0, 0, Rules, 0));
     }
 
     /// <summary>
