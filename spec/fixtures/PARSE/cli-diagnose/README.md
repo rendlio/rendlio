@@ -75,6 +75,11 @@ does not have and because FS-09 §4 makes diagnose's exit 2 a statement about wh
 contains. That reading is **FS-09 OPEN-6**, together with what `sheets[].printed` means before
 LAYOUT exists — here, `false` for all six, since none of the three worksheets carries a row.
 
+**`sheets[].hidden` is not part of that question.** FS-09 §2 makes it a fact about the file,
+`@state` of `hidden` or `veryHidden`, and a run that paginates nothing can state that outright. So it
+reads `true` for `Beta` and `Gamma` and `false` for the other four, which is what a conversion of
+these bytes reports too (RE-1489).
+
 ## Excel verdict
 
 **Desktop Excel refuses these bytes, by design**, for the two constructs
