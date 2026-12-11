@@ -440,6 +440,7 @@ public static class ChartReader
             ScatterStyle? scatter = null;
             int? firstSliceAngle = null;
             bool? showMarker = null;
+            bool? smooth = null;
             DataLabels? labels = null;
             List<ChartSeries> series = [];
             List<uint> axisIds = [];
@@ -502,6 +503,12 @@ public static class ChartReader
                         showMarker = ChartXml.Flag(reader);
                         return false;
 
+                    case "smooth":
+                        // CT_LineChart's own c:smooth, beside the flag above — a series carries
+                        // another (ReadSeries), and the two are kept apart for the same reason.
+                        smooth = ChartXml.Flag(reader);
+                        return false;
+
                     case "dLbls":
                         labels ??= ReadDataLabels(reader);
                         return true;
@@ -537,7 +544,8 @@ public static class ChartReader
                 labels,
                 series,
                 axisIds,
-                decorations);
+                decorations,
+                smooth);
         }
 
         private ChartSeries ReadSeries(XmlReader reader)

@@ -30,6 +30,13 @@ internal sealed partial class ChartPlanBuilder
         "A smoothed line (c:smooth val=\"1\") is drawn through the same points with straight "
         + "segments at this milestone; FS-05 §3.6's curve is M4 (FS-05 §3.2, W4004).";
 
+    /// <summary>The detail the plot's own <c>c:smooth</c> carries — OPEN-35(g).</summary>
+    private const string PlotSmoothDetail =
+        "The line plot states c:smooth val=\"1\" on the plot itself rather than on a series. Every "
+        + "series is drawn with straight segments at this milestone whichever flag governs it "
+        + "(FS-05 §3.2, W4004); which of the two decides a series' curve once §3.6 draws one is not "
+        + "stated (FS-05 OPEN-35).";
+
     /// <summary>The detail §8's unknown-symbol arm carries.</summary>
     private const string UnknownSymbolDetail =
         "A marker names a symbol outside FS-05 §8's vocabulary, so it is drawn as a circle "
@@ -182,6 +189,35 @@ internal sealed partial class ChartPlanBuilder
         {
             Line = new LineLook(stroke, marker, points),
         };
+    }
+
+    /// <summary>
+    /// §3.2's smooth arm for the plot's own <c>c:smooth</c> — the <c>CT_LineChart</c> child, not a
+    /// series' (FS-05 <c>OPEN-35</c>(g)).
+    /// </summary>
+    /// <remarks>
+    /// §3.2 and W4004's row key on <c>c:smooth val=1</c> and name no parent, and at this milestone the
+    /// answer cannot depend on one: the M1S arm draws every series straight whether the plot's flag,
+    /// a series' own, or neither asks for a curve. So the flag earns W4004 and the
+    /// <c>F-CHT-smooth</c> entry exactly as a series' does, once for the plot. What is open is only
+    /// the M4 question — whether a series stating <c>0</c> under a plot stating <c>1</c> is smoothed
+    /// by §3.6 — and the detail says so rather than answering it.
+    /// </remarks>
+    private void ReportPlotSmooth(PlannedPlot member)
+    {
+        if (member.Plot.Smooth != true)
+        {
+            return;
+        }
+
+        if (member.Stacked)
+        {
+            Record(ChartConstruct.Smooth, FeatureStatus.Unsupported, StackedDetail);
+            return;
+        }
+
+        Warn(ChartWarnings.SmoothRenderedStraight, []);
+        Record(ChartConstruct.Smooth, FeatureStatus.Approximated, PlotSmoothDetail);
     }
 
     /// <summary>§7's colour for one line series — see <see cref="ReadLineSeries"/>'s remarks.</summary>
