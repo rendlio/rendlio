@@ -308,6 +308,92 @@ public sealed class BatteryExportTests
     }
 
     [Fact]
+    public void A_run_the_rig_did_not_survive_refuses_the_handles_behind_it_nothing()
+    {
+        // RE-1278's run end to end, at the size a test can hold. The rig dies on BAT-0002 and dies
+        // again on the fresh instance, so the run stops there — and the three handles behind it are
+        // NOT the 607 fabricated HRN021 rows the real run published. They are `not-attempted`, they
+        // carry no reason, and no HRN021 is written for any of them.
+        using var repo = new TestRepo(confidentialMachine: RegisteredMachine);
+        string runId = Ledger(
+            repo,
+            [("BAT-0001", true), ("BAT-0002", true), ("BAT-0003", true), ("BAT-0004", true)]);
+
+        using var rig = new FakeRig(
+            TestRepo.State,
+            ScriptedAttempt.Exported,
+            ScriptedAttempt.RigLost,
+            ScriptedAttempt.RigLost);
+
+        RunnerRun run = repo.RunOn(
+            RegisteredMachine,
+            Rig(rig),
+            null,
+            Program.BatteryExportVerb,
+            "--run",
+            runId);
+
+        // Exit 2 and not 1: the machine failed, not the population. On the measured run these were
+        // the same code, so a run that died read exactly like a healthy one with a declined file.
+        run.ExitCode.ShouldBe(Program.ExitInfrastructure);
+        run.Codes.ShouldBeEmpty();
+        run.Stderr.ShouldContain("the rig stopped at BAT-0002");
+        run.Stderr.ShouldContain("3 files were not attempted");
+
+        BatteryExportDocument document = Export(repo, runId);
+        document.Opened.ShouldBe(1);
+        document.Refused.ShouldBe(0);
+        document.Hrn001.ShouldBe(0);
+        document.Abandoned.ShouldNotBeNull().ShouldContain("a fresh Excel stopped the same way");
+
+        document.Handles.Select(row => row.Outcome).ShouldBe(
+            [
+                BatteryExport.Opened,
+                BatteryExport.NotAttempted,
+                BatteryExport.NotAttempted,
+                BatteryExport.NotAttempted,
+            ]);
+        document.Handles.ShouldAllBe(row => row.Detail == null);
+    }
+
+    [Fact]
+    public void A_rig_that_came_back_costs_the_queue_nothing_at_all()
+    {
+        // The case the measured run would have taken had this existed: one death, one restart, and
+        // the handle exports against the fresh instance. Nothing is refused, nothing is abandoned,
+        // and the run exits 0 — which is the whole value of the change, because the population is
+        // web-crawled third-party input and an Excel dying on it is the expected case.
+        using var repo = new TestRepo(confidentialMachine: RegisteredMachine);
+        string runId = Ledger(repo, [("BAT-0001", true), ("BAT-0002", true)]);
+
+        using var rig = new FakeRig(
+            TestRepo.State,
+            ScriptedAttempt.Exported,
+            ScriptedAttempt.RigLost,
+            ScriptedAttempt.Exported);
+
+        RunnerRun run = repo.RunOn(
+            RegisteredMachine,
+            Rig(rig),
+            null,
+            Program.BatteryExportVerb,
+            "--run",
+            runId);
+
+        run.ExitCode.ShouldBe(Program.ExitPass);
+        run.Codes.ShouldBeEmpty();
+        rig.Calls.ShouldBe(
+            ["export BAT-0001", "export BAT-0002", "restart", "export BAT-0002", "dispose"],
+            ignoreOrder: false);
+
+        BatteryExportDocument document = Export(repo, runId);
+        document.Opened.ShouldBe(2);
+        document.Refused.ShouldBe(0);
+        document.Abandoned.ShouldBeNull();
+        document.Handles.ShouldAllBe(row => row.Outcome == BatteryExport.Opened);
+    }
+
+    [Fact]
     public void The_usage_text_names_the_verb_and_its_one_option()
     {
         using var repo = new TestRepo(confidentialMachine: RegisteredMachine);
@@ -330,6 +416,17 @@ public sealed class BatteryExportTests
     /// population to somebody reading the disk.
     /// </remarks>
     private static string Population(TestRepo repo) => Path.Combine(repo.Store!.Root, "population");
+
+    /// <summary>Reads back the export document a run wrote.</summary>
+    /// <param name="repo">The repo whose store holds it.</param>
+    /// <param name="runId">The run.</param>
+    /// <returns>The document.</returns>
+    private static BatteryExportDocument Export(TestRepo repo, string runId) =>
+        BatteryDocuments
+            .ReadExport(File.ReadAllText(Path.Combine(
+                BatteryRunPaths.Root(repo.Store!, runId),
+                BatteryDocuments.ExportFileName)))
+            .ShouldNotBeNull();
 
     /// <summary>
     /// Writes one FS-13 §1.8 ledger and plan into the store, with a file per handle in a population

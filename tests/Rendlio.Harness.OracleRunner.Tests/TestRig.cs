@@ -26,6 +26,19 @@ internal sealed record ScriptedAttempt(ExportOutcome Outcome, string Detail, boo
     /// <param name="detail">What Excel said.</param>
     /// <returns>The scripted answer.</returns>
     internal static ScriptedAttempt Failed(string detail) => new(ExportOutcome.Failed, detail, false);
+
+    /// <summary>
+    /// An attempt that found the Excel behind it gone — the outcome RE-1278 measured 607 times
+    /// against one death.
+    /// </summary>
+    /// <remarks>
+    /// The default detail is the message the registered rig actually produced, so an assertion over
+    /// what a run recorded reads as the log an operator would see rather than as a placeholder.
+    /// </remarks>
+    internal static ScriptedAttempt RigLost { get; } = new(
+        ExportOutcome.RigLost,
+        "The RPC server is unavailable. (0x800706BA)",
+        false);
 }
 
 /// <summary>

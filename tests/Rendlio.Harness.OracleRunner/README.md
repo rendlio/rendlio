@@ -46,7 +46,9 @@ says in those words. The third is §2.2's pinned
 `AutomationSecurity = ForceDisable`, which every export on this runner already carries. The loop is
 `ExportRun.Execute` unchanged (§4), so §2.2 rule 1's budget, retry and HRN001 are the same rules
 over a different queue; what the verb adds is `export.json` and an **HRN021** per handle Excel
-declined. Off the rig it prints the queue it would export and exits `2` — `plan`'s dry print exists
+declined. A handle the run never reached is neither: it is `not-attempted` in the document, it
+gets no HRN021, and the document's `abandoned` member says why the run stopped — which is what
+`harness battery --aggregate` refuses to publish counts over. Off the rig it prints the queue it would export and exits `2` — `plan`'s dry print exists
 because planning is a pure function of committed inputs, and exporting is not, so a dry run that
 exited `0` would be indistinguishable from one that exported.
 
@@ -56,7 +58,9 @@ with no one workbook (HRN005, §6b) are each a `1`. A missing corpus, an unloada
 unpinned build and an Excel that will not start are all `2` — nothing was exported and nothing was
 judged. For `battery-export`: a handle Excel declined is a `1` (HRN021 beside its HRN001), and a
 machine that is not the registered confidential store, a run id with no ledger under it and a
-non-Windows host are each a `2`.
+non-Windows host are each a `2`. **A run the rig did not survive is a `2` on either verb**, and
+that is the one code this side did not have before RE-1487: `refused > 0` is a `1` on a healthy
+run with one declined file, so a run that died had no exit code of its own to be told apart by.
 
 ## 2. Where the line between this project and the harness runs
 
@@ -117,14 +121,23 @@ assert FS-13 §2.2's "these exact values, never varied" without a licensed Excel
 | one workbook at a time | `ExportRun.Execute` iterates the queue | `One_workbook_at_a_time_in_corpus_order` |
 | 300 s per file | `PinnedExportSettings.Timeout` | `The_pinned_timeout_is_the_three_hundred_seconds_the_FS_states` |
 | on timeout, kill and retry **once** | `ExportRun.ExportOne` | `A_timeout_restarts_excel_and_retries_exactly_once` |
-| then HRN001 | second timeout, or any COM failure | `A_second_timeout_records_HRN001_and_kills_the_host_again` |
+| then HRN001 | second timeout, or a COM failure that is Excel answering | `A_second_timeout_records_HRN001_and_kills_the_host_again` |
 | and **continue** | the loop does not stop | `A_failed_file_does_not_stop_the_run` |
+| a dead instance is rebuilt and retried | `RigLoss` decides, `ExportRun.ExportOne` acts | `A_dead_rig_is_rebuilt_and_the_file_is_given_one_more_attempt` |
+| a rig that cannot answer ends the run | `ExportRunResult.Abandoned` | `Two_deaths_on_one_file_end_the_run_and_charge_nothing_for_it` |
 
 Two readings this section fixes, because the FS states them by implication rather than in terms:
 
-- **A refusal is not retried.** The retry is attached to a *timeout*, and HRN001's own "When" column
-  reads "throws **or times out twice**". A workbook Excel refuses to open refuses identically the
-  second time; retrying would spend another 300 s per file across a corpus to learn nothing.
+- **A refusal is not retried, and a dead Excel is not a refusal.** The retry is attached to a
+  *timeout*, and HRN001's own "When" column reads "throws **or times out twice**". A workbook
+  Excel refuses to open refuses identically the second time; retrying would spend another 300 s
+  per file across a corpus to learn nothing. But an arbitrary COM failure used to land in that
+  same arm, and so did "the server is gone" — so the first death made every later file throw
+  `RPC_S_SERVER_UNAVAILABLE` and be recorded as declined. §2.2's amendment of 2026-12-09
+  (RE-1487) splits them on the HRESULT, in `RigLoss`: a death rebuilds the rig and costs the file
+  one more attempt, and what the *second* attempt says is what is recorded. Two deaths across a
+  restart, or a rig that will not restart, end the run — `ExportRunResult.Abandoned`, exit `2`,
+  and the handles behind the stop counted as nothing at all.
 - **An export that wrote no file is a failure, not a baseline.** Excel can return without throwing
   and without having written anything. Recording it as an export would produce a sidecar whose
   `sha256OfPdf` is the hash of a file that is not there, and a backlog that reports the id as done

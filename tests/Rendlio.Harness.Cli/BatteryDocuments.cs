@@ -112,7 +112,7 @@ internal static class BatteryRunPaths
 }
 
 /// <summary>
-/// The two outcomes FS-13 §1.8 records for a handle the rig was asked to export.
+/// The outcomes FS-13 §1.8 records for a handle the rig was asked to export.
 /// </summary>
 /// <remarks>
 /// Here rather than in the runner, although the runner is what produces them: the export document is
@@ -132,6 +132,20 @@ internal static class BatteryExport
     /// denominator rather than a defect in anything this repository owns.
     /// </summary>
     internal const string Refused = "refused";
+
+    /// <summary>
+    /// The rig never got to this handle: the run stopped before it — see
+    /// <c>BatteryExportDocument.Abandoned</c>.
+    /// </summary>
+    /// <remarks>
+    /// A third value rather than folding these into <see cref="Refused"/>, and the distinction is
+    /// the whole of RE-1487: a refusal is Excel reading a file and declining it, which §1.8 counts
+    /// and publishes, and a handle behind a dead rig is a file nothing ever read. One Excel death
+    /// on a 1,997-handle queue wrote 607 of the second kind as the first, in the one artefact of a
+    /// battery run that may leave the store. Never scored, like a refusal — <c>--score</c> filters
+    /// on <see cref="Opened"/> — and never counted either.
+    /// </remarks>
+    internal const string NotAttempted = "not-attempted";
 }
 
 /// <summary>What the rig did with one handle.</summary>
@@ -157,6 +171,19 @@ internal sealed record BatteryExportRow(string Handle, string Outcome, string? D
 /// HRN021 counts handles that are not in the scored population, and HRN001 is the rig's record of
 /// why. A run where they differ is a run whose runner changed under it.
 /// </param>
+/// <param name="Abandoned">
+/// Null when every handle was handed to Excel; otherwise why the run stopped before the end of the
+/// queue, in the runner's own words.
+/// <para><strong>A run that carries one is not a measurement of the sample and may not be
+/// aggregated.</strong> <c>Opened + Refused</c> then falls short of <paramref name="Handles"/>, the
+/// rest being <see cref="BatteryExport.NotAttempted"/>, and an aggregate composed from it would
+/// report bands over the handles that got as far as the rig while naming the sample size the run
+/// was planned for. That is the shape RE-1278 measured: 1,379 of 1,997 opened, and the remaining
+/// 618 published as refusals of which 11 were real.</para>
+/// <para>It is a sentence rather than a flag because the operator's next action differs by cause —
+/// an Excel that would not restart is a machine to look at, an instance that died twice on one
+/// file is a file to look at — and the rig's own words are the only record of which it was.</para>
+/// </param>
 /// <param name="Handles">One row per handle the export was asked for, in handle order.</param>
 internal sealed record BatteryExportDocument(
     int SchemaVersion,
@@ -165,6 +192,7 @@ internal sealed record BatteryExportDocument(
     int Opened,
     int Refused,
     int Hrn001,
+    string? Abandoned,
     IReadOnlyList<BatteryExportRow> Handles);
 
 /// <summary>One font profile's half of FS-13 §1.8's aggregate.</summary>

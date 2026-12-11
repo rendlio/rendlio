@@ -351,9 +351,24 @@ internal static class Program
                 stderr.WriteLine(diagnostic.Line);
             }
 
+            int unattempted = plan.Queue.Count - result.Exported.Count - result.Failed.Count;
+
             stdout.WriteLine(
                 plan.BaselineDirectory + ": " + Count(result.Exported.Count) + " exported, "
-                    + Count(result.Failed.Count) + " failed, on " + rig.State.MachineName + ".");
+                    + Count(result.Failed.Count) + " failed"
+                    + (result.Abandoned is null ? string.Empty : ", " + Count(unattempted) + " not attempted")
+                    + ", on " + rig.State.MachineName + ".");
+
+            if (result.Abandoned is { } stopped)
+            {
+                // Exit 2 and not 1, which is the whole point of separating them: a gate failure is
+                // the corpus speaking and this is the machine. What did export stands — the PDFs
+                // and sidecars are written — and the backlog will queue the rest on the next run.
+                stderr.WriteLine(
+                    "oracle-runner export: " + stopped + ". " + Count(unattempted)
+                        + " were not attempted and nothing is recorded about them.");
+                return ExitInfrastructure;
+            }
 
             return result.Failed.Count > 0 || excluded > 0 ? ExitGateFailure : ExitPass;
         }
@@ -471,6 +486,13 @@ internal static class Program
             stderr.WriteLine(Hrn.BatteryNotOpened(handle, Reason(result, handle)).Line);
         }
 
+        // Exported ∪ Failed, and every other handle is one the run never reached. No HRN021 is
+        // written for those and they are not in `refused`: §1.8 defines that code as Excel declining
+        // a file, and a run that stopped declined nothing. Deriving the set here rather than
+        // carrying it is what keeps the two lists the only record of what was attempted.
+        var attempted = new HashSet<string>(result.Exported, StringComparer.Ordinal);
+        attempted.UnionWith(result.Failed);
+
         var document = new BatteryExportDocument(
             BatteryDocuments.SchemaVersion,
             plan.RunId,
@@ -482,10 +504,13 @@ internal static class Program
                     diagnostic.Code.Id,
                     Hrn.OracleExportFailed.Id,
                     StringComparison.Ordinal)),
+            result.Abandoned,
             [
                 .. plan.Queue.Select(item => new BatteryExportRow(
                     item.Id,
-                    refused.Contains(item.Id) ? BatteryExport.Refused : BatteryExport.Opened,
+                    !attempted.Contains(item.Id) ? BatteryExport.NotAttempted
+                        : refused.Contains(item.Id) ? BatteryExport.Refused
+                        : BatteryExport.Opened,
                     refused.Contains(item.Id) ? Reason(result, item.Id) : null)),
             ]);
 
@@ -494,9 +519,26 @@ internal static class Program
             Path.Combine(plan.RunDirectory, BatteryDocuments.ExportFileName),
             BatteryDocuments.Render(document));
 
+        int unattempted = plan.Queue.Count - attempted.Count;
+
         stdout.WriteLine(
             plan.RunId + ": " + Count(document.Opened) + " exported, " + Count(document.Refused)
-                + " not opened.");
+                + " not opened"
+                + (document.Abandoned is null ? string.Empty : ", " + Count(unattempted) + " not attempted")
+                + ".");
+
+        if (document.Abandoned is { } stopped)
+        {
+            // Exit 2, and it is the signal this verb did not have: `refused > 0` is exit 1 on a
+            // healthy run with one declined file, so a run that died had no code of its own to
+            // exit with. The document says the same thing in writing, because an exit code is gone
+            // the moment the shell scrolls and `--aggregate` reads the document (FS-13 §1.8).
+            stderr.WriteLine(
+                "oracle-runner " + BatteryExportVerb + ": " + stopped + ". " + Count(unattempted)
+                    + " were not attempted and nothing is recorded about them; this run cannot be"
+                    + " aggregated.");
+            return ExitInfrastructure;
+        }
 
         return document.Refused > 0 ? ExitGateFailure : ExitPass;
     }
