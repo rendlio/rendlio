@@ -46,9 +46,11 @@ says in those words. The third is §2.2's pinned
 `AutomationSecurity = ForceDisable`, which every export on this runner already carries. The loop is
 `ExportRun.Execute` unchanged (§4), so §2.2 rule 1's budget, retry and HRN001 are the same rules
 over a different queue; what the verb adds is `export.json` and an **HRN021** per handle Excel
-declined. A handle the run never reached is neither: it is `not-attempted` in the document, it
-gets no HRN021, and the document's `abandoned` member says why the run stopped — which is what
-`harness battery --aggregate` refuses to publish counts over. Off the rig it prints the queue it would export and exits `2` — `plan`'s dry print exists
+declined. A handle the run got no answer about — the one a stopped run stopped at, and every one
+behind it — is neither: it is `not-attempted` in the document, it gets no HRN021, and the
+document's `abandoned` member says why the run stopped — which is what `harness battery
+--aggregate` refuses to publish counts over. Off the rig it prints the queue it would export and
+exits `2` — `plan`'s dry print exists
 because planning is a pure function of committed inputs, and exporting is not, so a dry run that
 exited `0` would be indistinguishable from one that exported.
 
@@ -135,9 +137,10 @@ Two readings this section fixes, because the FS states them by implication rathe
   same arm, and so did "the server is gone" — so the first death made every later file throw
   `RPC_S_SERVER_UNAVAILABLE` and be recorded as declined. §2.2's amendment of 2026-12-09
   (RE-1487) splits them on the HRESULT, in `RigLoss`: a death rebuilds the rig and costs the file
-  one more attempt, and what the *second* attempt says is what is recorded. Two deaths across a
-  restart, or a rig that will not restart, end the run — `ExportRunResult.Abandoned`, exit `2`,
-  and the handles behind the stop counted as nothing at all.
+  one more attempt, and what the *second* attempt says is what is recorded. A death on the fresh
+  instance — after a death or after a hang — or a rig that will not restart ends the run —
+  `ExportRunResult.Abandoned`, exit `2`, and the handle it stopped at and every one behind it
+  counted as nothing at all.
 - **An export that wrote no file is a failure, not a baseline.** Excel can return without throwing
   and without having written anything. Recording it as an export would produce a sidecar whose
   `sha256OfPdf` is the hash of a file that is not there, and a backlog that reports the id as done
