@@ -397,6 +397,7 @@ internal sealed partial class ChartPlanBuilder
                 // ids alone still names the family that went missing.
                 Warn(ChartWarnings.ChartTypeNotSupported, [plot.Element]);
                 Record(ConstructOf(plot), FeatureStatus.Unsupported, FamilyNotDrawnDetail);
+                ReportOmittedConstructs(plot, FamilyNotDrawnDetail);
                 continue;
             }
 
@@ -404,6 +405,7 @@ internal sealed partial class ChartPlanBuilder
             {
                 _secondaryPlot = true;
                 Record(ConstructOf(plot), FeatureStatus.Unsupported, SecondaryGroupDetail);
+                ReportOmittedConstructs(plot, SecondaryGroupDetail);
                 continue;
             }
 
@@ -418,6 +420,7 @@ internal sealed partial class ChartPlanBuilder
                 {
                     Warn(ChartWarnings.ChartTypeNotSupported, [plot.Element]);
                     Record(ConstructOf(plot), FeatureStatus.Unsupported, FamilyNotDrawnDetail);
+                    ReportOmittedConstructs(plot, FamilyNotDrawnDetail);
                     continue;
                 }
 
@@ -433,6 +436,7 @@ internal sealed partial class ChartPlanBuilder
             foreach (PlannedPlot line in members.Where(static member => member.Family == PlotFamily.Line))
             {
                 Record(ConstructOf(line.Plot), FeatureStatus.Unsupported, LineOnBarAxesDetail);
+                ReportOmittedConstructs(line.Plot, LineOnBarAxesDetail);
             }
 
             members.RemoveAll(static member => member.Family == PlotFamily.Line);
@@ -455,6 +459,10 @@ internal sealed partial class ChartPlanBuilder
             }
 
             ReportDecorations(member);
+            if (member.Family == PlotFamily.Line)
+            {
+                ReportPlotSmooth(member);
+            }
         }
 
         // §2's n over every plot the group draws, because they share one category axis and so one
@@ -530,6 +538,65 @@ internal sealed partial class ChartPlanBuilder
             Record(FamilyConstruct(member), FeatureStatus.Approximated, PlotDecorationsDetail);
         }
     }
+
+    /// <summary>
+    /// The §12 constructs a chart-type element the plan leaves out carries inside it, each at
+    /// <c>unsupported</c> with the omission's own detail.
+    /// </summary>
+    /// <remarks>
+    /// §1's fourth bullet reports a drawn chart's constructs "at the status the renderer decided",
+    /// and for a plot left out of the plan that status is the plot's: its markers, its smooth flag,
+    /// its labels and its explosion are drawn by nothing either. Recording the family id alone lets
+    /// them vanish with the §12 sentence the plan retired — a chart whose only markers sit on a line
+    /// plot bound to a second axis pair would carry no <c>F-CHT-markers</c> entry at all. The tests
+    /// are §12's own rows, read off the model rather than the markup: a <c>c:marker</c> on a series
+    /// or a point whose symbol is not <c>none</c> (a symbol-less one included), a <c>c:smooth</c> of
+    /// 1 or a smooth <c>c:scatterStyle</c>, a <c>c:dLbls</c> that is not deleted, a
+    /// <c>c:explosion</c> above 0. Nothing is drawn, so no rendering code (W4004, W4013, W4007) is
+    /// raised: the plot's own W4002 or W4019 is the sentence, and these are its rows.
+    /// </remarks>
+    private void ReportOmittedConstructs(ChartPlot plot, string detail)
+    {
+        bool markers = false;
+        bool smooth = plot.Smooth == true
+            || plot.ScatterStyle is ScatterStyle.Smooth or ScatterStyle.SmoothMarker;
+        bool labels = LabelsRequested(plot.Labels);
+        bool explosion = false;
+
+        foreach (ChartSeries one in plot.Series)
+        {
+            markers |= MarkerStated(one.Marker) || one.Points.Any(static point => MarkerStated(point.Marker));
+            smooth |= one.Smooth == true;
+            labels |= LabelsRequested(one.Labels);
+            explosion |= one.Explosion > 0 || one.Points.Any(static point => point.Explosion > 0);
+        }
+
+        if (markers)
+        {
+            Record(ChartConstruct.Markers, FeatureStatus.Unsupported, detail);
+        }
+
+        if (smooth)
+        {
+            Record(ChartConstruct.Smooth, FeatureStatus.Unsupported, detail);
+        }
+
+        if (labels)
+        {
+            Record(ChartConstruct.DataLabels, FeatureStatus.Unsupported, detail);
+        }
+
+        if (explosion)
+        {
+            Record(ChartConstruct.PieExplosion, FeatureStatus.Unsupported, detail);
+        }
+
+        static bool MarkerStated(Marker? marker) =>
+            marker is not null && !string.Equals(marker.Symbol, "none", StringComparison.Ordinal);
+    }
+
+    /// <summary>§4.8 and §12: a <c>c:dLbls</c> requests labels unless its direct child deletes them.</summary>
+    private static bool LabelsRequested(DataLabels? labels) => labels is { Deleted: false };
 
     // ------------------------------------------------------------------ axes ---
 
@@ -1140,15 +1207,13 @@ internal sealed partial class ChartPlanBuilder
     {
         foreach (PlannedPlot member in group.Members)
         {
-            if (Requested(member.Plot.Labels)
-                || member.Plot.Series.Any(static series => Requested(series.Labels)))
+            if (LabelsRequested(member.Plot.Labels)
+                || member.Plot.Series.Any(static series => LabelsRequested(series.Labels)))
             {
                 RecordDataLabels();
                 return;
             }
         }
-
-        static bool Requested(DataLabels? labels) => labels is { Deleted: false };
     }
 
     private void RecordDataLabels()

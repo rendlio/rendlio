@@ -196,6 +196,48 @@ public sealed partial class ChartRendererTests
         Status(report, Features.F_CHT_Line).ShouldBe(FeatureStatus.Rendered);
     }
 
+    /// <summary>
+    /// The plot's own <c>c:smooth</c> — <c>CT_LineChart</c>'s, not a series' — is §3.2's M1S arm too:
+    /// straight segments, one W4004 for the plot, and the entry naming what is open (FS-05 OPEN-35).
+    /// </summary>
+    [Fact]
+    public void A_plot_level_smooth_flag_is_drawn_straight_with_one_W4004()
+    {
+        IReadOnlyList<IrOp> ops = Paint(Chart(
+            LinePlot(Line(0, "first", [10.0, 30.0, 20.0]), Line(1, "second", [5.0, 15.0, 25.0]))
+                with { Smooth = true },
+            Axes()));
+
+        Polylines(ops, Accent1).ShouldHaveSingleItem().Path
+            .ShouldAllBe(static seg => seg.Cmd == 'M' || seg.Cmd == 'L');
+        Polylines(ops, Accent2).ShouldHaveSingleItem().Path
+            .ShouldAllBe(static seg => seg.Cmd == 'M' || seg.Cmd == 'L');
+
+        CompatibilityReport report = Report();
+        report.Warnings.Count(static warning =>
+            string.Equals(warning.Code, ChartWarnings.SmoothRenderedStraight, StringComparison.Ordinal))
+            .ShouldBe(1, "once for the plot that asked, not once per series");
+
+        FeatureEntry smooth = report.Features
+            .Where(static entry => string.Equals(entry.Id, Features.F_CHT_Smooth, StringComparison.Ordinal))
+            .ToList()
+            .ShouldHaveSingleItem();
+        smooth.Status.ShouldBe(FeatureStatus.Approximated);
+        smooth.Detail.ShouldNotBeNull();
+        smooth.Detail.ShouldContain("OPEN-35");
+
+        // A stacked plot's flag rides on series that are not drawn at all: unsupported, and no
+        // W4004, whose sentence is about segments that were drawn.
+        using var stacked = new ChartRendererTests();
+        stacked.Plan(Chart(
+            LinePlot(Line(0, "stacked", [10.0, 20.0])) with { Smooth = true, Grouping = Grouping.Stacked },
+            Axes())).ShouldNotBeNull();
+        CompatibilityReport stackedReport = stacked.Report();
+        Status(stackedReport, Features.F_CHT_Smooth).ShouldBe(FeatureStatus.Unsupported);
+        stackedReport.Warnings.ShouldNotContain(static warning =>
+            string.Equals(warning.Code, ChartWarnings.SmoothRenderedStraight, StringComparison.Ordinal));
+    }
+
     /// <summary>§8: <c>auto</c> and a symbol-less <c>c:marker</c> take the per-series cycle.</summary>
     [Fact]
     public void Auto_and_a_symbol_less_marker_take_section_8s_cycle_by_series_index()
@@ -436,6 +478,83 @@ public sealed partial class ChartRendererTests
         CompatibilityReport report = Report();
         Status(report, Features.F_CHT_Line).ShouldBe(FeatureStatus.Unsupported);
         Status(report, Features.F_CHT_BarClustered).ShouldBe(FeatureStatus.Rendered);
+    }
+
+    /// <summary>
+    /// A plot the plan leaves out takes the §12 constructs inside it along — markers, smooth, labels,
+    /// explosion — each <c>unsupported</c> with the omission's own detail, rather than letting them
+    /// vanish with the §12 sentence the drawn chart retired.
+    /// </summary>
+    [Fact]
+    public void A_plot_left_out_of_the_plan_reports_the_constructs_inside_it_unsupported()
+    {
+        // A line plot with markers and a smoothed series, bound to a second axis pair.
+        IReadOnlyList<ChartAxis> axes =
+        [
+            .. Axes(),
+            Axes()[0] with { Id = 3, CrossAxisId = 4, Deleted = true },
+            Axes()[1] with { Id = 4, CrossAxisId = 3, MajorGridlines = false },
+        ];
+
+        ChartPlot secondary = LinePlot(Line(2, "secondary", [500.0, 800.0, 650.0], Circle()) with { Smooth = true })
+            with { AxisIds = [3, 4] };
+        Plan(Chart(ColumnPlot(), axes) with
+        {
+            PlotArea = new PlotArea(Layout: null, [ColumnPlot(), secondary], axes, Fill: null, Line: null),
+        }).ShouldNotBeNull();
+
+        CompatibilityReport report = Report();
+        foreach (string id in new[] { Features.F_CHT_Line, Features.F_CHT_Markers, Features.F_CHT_Smooth })
+        {
+            FeatureEntry entry = report.Features
+                .Where(candidate => string.Equals(candidate.Id, id, StringComparison.Ordinal))
+                .ToList()
+                .ShouldHaveSingleItem(id);
+            entry.Status.ShouldBe(FeatureStatus.Unsupported, id);
+            entry.Detail.ShouldNotBeNull(id);
+            entry.Detail.ShouldContain("second c:axId pair", Case.Sensitive, id);
+        }
+
+        report.Warnings.ShouldNotContain(
+            static warning => string.Equals(warning.Code, ChartWarnings.SmoothRenderedStraight, StringComparison.Ordinal),
+            "nothing was drawn straight: W4019 is the omitted plot's sentence");
+
+        // An unsupported family beside the bars: its explosion and its labels are reported with it,
+        // and neither W4007 nor W4013 is raised — both are sentences about a drawing.
+        using var pie = new ChartRendererTests();
+        ChartPlot exploded = ColumnPlot() with
+        {
+            Element = "pieChart",
+            BarDir = null,
+            Grouping = null,
+            AxisIds = [],
+            Labels = new DataLabels(
+                Deleted: false,
+                ShowLegendKey: null,
+                ShowValue: true,
+                ShowCategoryName: null,
+                ShowSeriesName: null,
+                ShowPercent: null,
+                ShowBubbleSize: null,
+                Position: null,
+                Separator: null,
+                NumberFormat: null,
+                TxPr: null),
+            Series = [Series(0, "slices", [1.0, 2.0, 3.0]) with { Explosion = 25 }],
+        };
+        pie.Plan(Chart(ColumnPlot(), Axes()) with
+        {
+            PlotArea = new PlotArea(Layout: null, [ColumnPlot(), exploded], Axes(), Fill: null, Line: null),
+        }).ShouldNotBeNull();
+
+        CompatibilityReport pieReport = pie.Report();
+        Status(pieReport, Features.F_CHT_Pie).ShouldBe(FeatureStatus.Unsupported);
+        Status(pieReport, Features.F_CHT_PieExplosion).ShouldBe(FeatureStatus.Unsupported);
+        Status(pieReport, Features.F_CHT_DataLabels).ShouldBe(FeatureStatus.Unsupported);
+        pieReport.Warnings.Select(static warning => warning.Code)
+            .ShouldNotContain(ChartWarnings.PieExplosionIgnored);
+        pieReport.Warnings.Select(static warning => warning.Code)
+            .ShouldNotContain(ChartWarnings.DataLabelsNotRendered);
     }
 
     /// <summary>§3.2's stacked arm: the frame draws, the series do not, W4003 says so.</summary>
@@ -686,7 +805,8 @@ public sealed partial class ChartRendererTests
         Labels: null,
         series,
         [1, 2],
-        Decorations: []);
+        Decorations: [],
+        Smooth: null);
 
     /// <summary>One line series; a <see langword="null"/> value is a point the cache does not state.</summary>
     private static ChartSeries Line(int index, string name, IReadOnlyList<double?> values, Marker? marker = null) =>

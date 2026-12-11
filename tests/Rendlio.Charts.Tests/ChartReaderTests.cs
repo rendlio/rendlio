@@ -428,6 +428,28 @@ public sealed class ChartReaderTests
     }
 
     [Fact]
+    public void A_line_plots_own_smooth_flag_is_kept_apart_from_its_series_flag()
+    {
+        // CT_LineChart carries a c:smooth of its own, after the show-markers flag, and a series
+        // carries another. §12's F-CHT-smooth row keys on either, so the model keeps both — and a
+        // plot that states nothing reads as nothing, not as 0.
+        ChartSpace? model = ChartRun.Model(Wrap("""
+            <c:plotArea><c:lineChart><c:grouping val="standard"/>
+            <c:ser><c:idx val="0"/><c:order val="0"/><c:smooth val="0"/></c:ser>
+            <c:marker val="1"/><c:smooth val="1"/>
+            <c:axId val="1"/><c:axId val="2"/></c:lineChart></c:plotArea>
+            """));
+
+        ChartPlot plot = model.ShouldNotBeNull().PlotArea.Plots.ShouldHaveSingleItem();
+        plot.Smooth.ShouldBe(true);
+        plot.ShowMarker.ShouldBe(true);
+        plot.Series.ShouldHaveSingleItem().Smooth.ShouldBe(false);
+
+        ChartRun.Model(Wrap("<c:plotArea><c:lineChart><c:ser/></c:lineChart></c:plotArea>"))
+            .ShouldNotBeNull().PlotArea.Plots[0].Smooth.ShouldBeNull();
+    }
+
+    [Fact]
     public void A_cached_point_naming_no_position_states_none_rather_than_the_first()
     {
         // @idx is schema-required, so a point without one is hostile input and §2 has no rule for

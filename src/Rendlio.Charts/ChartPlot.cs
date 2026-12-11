@@ -123,6 +123,12 @@ public enum ScatterStyle
 /// rule for any of the four, which is <c>OPEN-35</c>(l), and the renderer owes each a report entry
 /// rather than a drawing.
 /// </param>
+/// <param name="Smooth">
+/// <c>c:smooth/@val</c> on the plot itself, or <see langword="null"/> when absent — the
+/// <c>CT_LineChart</c> child beside the show-markers flag, a different element from the
+/// <c>c:smooth</c> a series carries (<see cref="ChartSeries.Smooth"/>). §12's <c>F-CHT-smooth</c>
+/// row keys on <c>c:smooth</c> whatever its parent, so the renderer owes this one an entry too.
+/// </param>
 public sealed record ChartPlot(
     string Element,
     BarDirection? BarDir,
@@ -136,4 +142,5 @@ public sealed record ChartPlot(
     DataLabels? Labels,
     IReadOnlyList<ChartSeries> Series,
     IReadOnlyList<uint> AxisIds,
-    IReadOnlyList<string> Decorations);
+    IReadOnlyList<string> Decorations,
+    bool? Smooth);

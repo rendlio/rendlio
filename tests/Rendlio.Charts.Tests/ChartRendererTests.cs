@@ -52,7 +52,8 @@ public sealed partial class ChartRendererTests : IDisposable
             Labels: null,
             Series: [],
             AxisIds: [],
-            Decorations: []));
+            Decorations: [],
+            Smooth: null));
 
         Plan(pie).ShouldBeNull();
 
@@ -723,7 +724,8 @@ public sealed partial class ChartRendererTests : IDisposable
         Labels: null,
         [Series(0, "first", [10.0, 20.0, 30.0]), Series(1, "second", [15.0, 5.0, 25.0])],
         [1, 2],
-        Decorations: []);
+        Decorations: [],
+        Smooth: null);
 
     private static ChartSeries Series(int index, string name, IReadOnlyList<double> values) => new(
         index,
