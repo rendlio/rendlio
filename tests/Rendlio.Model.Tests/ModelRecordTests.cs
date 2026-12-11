@@ -237,6 +237,51 @@ public sealed class ModelRecordTests
         offenders.ShouldBeEmpty();
     }
 
+    [Fact]
+    public void A_pictures_construct_names_compare_by_value_and_so_does_its_frame()
+    {
+        // PictureConstructs' own remarks: a record rather than a bare list "so that DrawingFrame's
+        // value equality keeps holding: two reads of one picture are equal frames". A positional
+        // record compares an IReadOnlyList<T> member by reference, so without its own Equals two
+        // reads of the same markup would be unequal frames. Each call below builds a fresh list.
+        static PictureConstructs Names(params string[] names) => new([.. names]);
+
+        Names("a:lum", "a:ln").ShouldBe(Names("a:lum", "a:ln"));
+        Names("a:lum", "a:ln").GetHashCode().ShouldBe(Names("a:lum", "a:ln").GetHashCode());
+
+        // A different last name, a shorter list and another order are each a different picture:
+        // the names are in document order, and W3023 lists them in that order.
+        Names("a:lum", "a:ln").ShouldNotBe(Names("a:lum", "a:sp3d"));
+        Names("a:lum", "a:ln").ShouldNotBe(Names("a:lum"));
+        Names("a:lum", "a:ln").ShouldNotBe(Names("a:ln", "a:lum"));
+
+        Picture(Names("a:lum", "a:ln")).ShouldBe(Picture(Names("a:lum", "a:ln")));
+        Picture(Names("a:lum", "a:ln")).GetHashCode().ShouldBe(Picture(Names("a:lum", "a:ln")).GetHashCode());
+        Picture(Names("a:lum", "a:ln")).ShouldNotBe(Picture(Names("a:lum")));
+        Picture(Names("a:lum")).ShouldNotBe(Picture(constructs: null));
+
+        static DrawingFrame Picture(PictureConstructs? constructs) => new(
+            DrawingFrameKind.Picture,
+            GraphicFrameContent.None,
+            new DrawingAnchor(
+                DrawingAnchorKind.OneCell,
+                new DrawingAnchorCell(Col1: 2, ColOffsetEmu: 0, Row1: 2, RowOffsetEmu: 0),
+                To: null,
+                Position: null,
+                new EmuVector(1_428_750, 508_000)),
+            "Picture 1",
+            Hidden: false,
+            ChartPartName: null,
+            ImagePartName: "xl/media/image1.png",
+            PictureSource.Embedded,
+            Content: null,
+            PrintsWithSheet: true,
+            new PictureTransform(1_800_000, FlipHorizontal: true, FlipVertical: false),
+            new PictureCrop(25_000, 0, 0, 0),
+            Tiled: false,
+            constructs);
+    }
+
     private static bool IsInitOnly(MethodInfo setter) =>
         setter.ReturnParameter.GetRequiredCustomModifiers().Contains(typeof(IsExternalInit));
 }
