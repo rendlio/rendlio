@@ -5,17 +5,17 @@ namespace Rendlio.Layout;
 
 /// <summary>
 /// The rectangle an outline actually covers, measured from the flattened curve rather than from the
-/// control points — the extent RE-1162's page-assembly and gradient passes test against.
+/// control points — the extent a bounds test over an outline takes. FS-19 §4's gradient bands do not
+/// take it: they span the shape's own box, which is ECMA-376's "bounding box of the shape".
 /// </summary>
 /// <remarks>
 /// <para>
 /// <b>Flattened, not hulled.</b> A cubic's control points bound it but do not touch it: the hull of
 /// <c>ellipse</c>'s four arcs is the frame box grown by 10 % on every side, because each arc's
 /// control legs stand outside the curve. A bounds test that used the hull would report a shape
-/// intersecting a page it does not reach (FS-19 §10.1) and would size a gradient's bands from a box
-/// bigger than the ink (§4). So the measurement goes through <see cref="BezierFlattening"/>, whose
-/// tolerance is stated and whose polyline is the same one the clipper sees — one geometry, one
-/// answer.
+/// intersecting a page it does not reach (FS-19 §10.1). So the measurement goes through
+/// <see cref="BezierFlattening"/>, whose tolerance is stated and whose polyline is the same one the
+/// clipper sees — one geometry, one answer.
 /// </para>
 /// <para>
 /// <b>It does not include the stroke.</b> A stroke is centred on the path and extends half its
