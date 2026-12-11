@@ -38,7 +38,8 @@ namespace Rendlio.Layout;
 /// <b>A gradient fill is banded</b> (§4, RE-1162 phase 4b): each filled <c>a:path</c> is cut into
 /// <see cref="GradientBands.MaxCount"/> bands of flat colour by <see cref="GradientBands"/> — the
 /// helper FS-01 §6.5's M4 cell gradients share — and each band is one <c>fillPath</c> carrying every
-/// run of that path clipped to it, so a band keeps the path's own nonzero reading (OPEN-32) and a
+/// run of that path clipped to what the band is painted over, itself and an opaque band after it, so
+/// a band keeps the path's own nonzero reading (OPEN-32), no page shows between two bands, and a
 /// gradient costs at most 32 ops per path. W4202 carries how many bands reached the page. A
 /// gradient <em>line</em> has no region to band and is stroked in one colour (§5, OPEN-40).
 /// </para>
@@ -829,12 +830,19 @@ internal sealed class ShapeFramePainter
     /// </para>
     /// <para>
     /// <b>One op per band per path, and the path's own runs in it.</b> FS-19 <b>OPEN-32</b> reads a
-    /// path's runs under one nonzero rule, so a band carries every run of its path clipped to it —
-    /// <c>donut</c>'s counter-wound hole still hollows each band it crosses, which
+    /// path's runs under one nonzero rule, so a band's op carries every run of its path, clipped
+    /// alike — <c>donut</c>'s counter-wound hole still hollows each band it crosses, which
     /// <see cref="PolygonClip"/>'s remarks argue — and two paths stay two ops, because §2.1's
     /// shading modes can give them two colours. The outline is flattened once per path at
     /// <see cref="BezierFlattening.TolerancePt"/>, which is OPEN-7's tolerance; the ink of a band is
     /// that polyline, and the curve of the shape's own stroke is unaffected.
+    /// </para>
+    /// <para>
+    /// <b>What a band's op covers is <see cref="GradientBand.Painted"/>, not the band alone.</b> Two
+    /// abutting antialiased fills leave the page showing through wherever their shared edge falls
+    /// inside a pixel, so a band is drawn over the band after it too, where that one is opaque, and
+    /// the later band is then drawn over a pixel already covered; <see cref="GradientBands"/>' remarks
+    /// give the mechanism, and why the overlap is one band and no more.
     /// </para>
     /// <para>
     /// <b>W4202's count is the bands that reached the outline</b> — a band with no area inside it is
@@ -926,7 +934,7 @@ internal sealed class ShapeFramePainter
 
                 reached[band] = true;
                 _ops.Add(new ShapeFillOp(
-                    Segments(bands[band].Polygons, toSheet),
+                    Segments(bands[band].Painted, toSheet),
                     ShapeStyleTables.Shaded(bands[band].Color, mode).Value));
             }
         }

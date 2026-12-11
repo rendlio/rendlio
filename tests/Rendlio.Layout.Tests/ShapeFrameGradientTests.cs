@@ -165,7 +165,8 @@ public sealed class ShapeFrameGradientTests
         // §20.1.8.33: @rotWithShape "Specifies if a fill rotates along with a shape when the shape
         // is rotated". A 0° gradient on a square turned a quarter: set, the vertical strips of the
         // shape's own box turn with it and lie horizontally on the sheet; clear, they are taken on
-        // the sheet and stay vertical (OPEN-39 (b)).
+        // the sheet and stay vertical (OPEN-39 (b)). Each band is painted over its own strip and the
+        // next one's (GradientBand.Painted), so its op is two strips across, the last band's one.
         var square = new IrRect(0.0, 0.0, 50.0, 50.0);
 
         IrFillPathOp[] turned = Fills(Turned(rotWithShape: true), square);
@@ -174,16 +175,13 @@ public sealed class ShapeFrameGradientTests
         turned.Length.ShouldBe(32);
         upright.Length.ShouldBe(32);
 
-        foreach (IrFillPathOp band in turned)
+        for (int k = 0; k < 32; k++)
         {
-            Height(band).ShouldBe(50.0 / 32.0, 1e-9, "a turned strip is one band tall");
-            Width(band).ShouldBe(50.0, 1e-9);
-        }
+            Height(turned[k]).ShouldBe(Strips(k) * 50.0 / 32.0, 1e-9, $"a turned band runs across the sheet, band {k}");
+            Width(turned[k]).ShouldBe(50.0, 1e-9);
 
-        foreach (IrFillPathOp band in upright)
-        {
-            Width(band).ShouldBe(50.0 / 32.0, 1e-9, "an upright strip is one band wide");
-            Height(band).ShouldBe(50.0, 1e-9);
+            Width(upright[k]).ShouldBe(Strips(k) * 50.0 / 32.0, 1e-9, $"an upright band runs down it, band {k}");
+            Height(upright[k]).ShouldBe(50.0, 1e-9);
         }
 
         static DrawingFrame Turned(bool rotWithShape) => ShapeFrame(
@@ -238,10 +236,12 @@ public sealed class ShapeFrameGradientTests
         LayoutReport.Seal(half).Feature(Features.F_LAY_Shape, FeatureStatus.Approximated)
             .ShouldNotBeNull().Detail.ShouldNotBeNull().ShouldContain("a:tileRect");
 
-        // The left half is outside the tile and takes the first band's colour: the first fill is
-        // the box's left half and the 31 after it are the tile's strips.
-        IrFillPathOp first = ops.OfType<IrFillPathOp>().First();
-        Width(first).ShouldBe(50.0 + (50.0 / 32.0), 1e-9);
+        // The left half is outside the tile and takes the first band's colour: the first band shows
+        // over the box's left half and the tile's first strip, up to where the second band begins,
+        // and the 31 after it are the tile's strips.
+        IrFillPathOp[] fills = [.. ops.OfType<IrFillPathOp>()];
+        Left(fills[0]).ShouldBe(0.0, 1e-9);
+        Left(fills[1]).ShouldBe(50.0 + (50.0 / 32.0), 1e-9);
     }
 
     [Fact]
@@ -382,7 +382,8 @@ public sealed class ShapeFrameGradientTests
         // shape's left edge to the top of the sheet and three quarters take it to the bottom. With
         // @rotWithShape set the bands turn with the shape, so the white end goes with that edge;
         // clear, they are taken on the sheet and the white end stays on the left (OPEN-39 (b)). The
-        // strip dimensions alone cannot tell a quarter turn one way from one the other way.
+        // strip dimensions alone cannot tell a quarter turn one way from one the other way. Band 0 is
+        // painted over band 1's strip too, so where its colour stops showing is band 1's first edge.
         var square = new IrRect(0.0, 0.0, 50.0, 50.0);
         IrFillPathOp[] bands = Fills(
             ShapeFrame(
@@ -398,19 +399,19 @@ public sealed class ShapeFrameGradientTests
         {
             case "top":
                 Top(bands[0]).ShouldBe(0.0, 1e-9);
-                Bottom(bands[0]).ShouldBe(strip, 1e-9);
+                Top(bands[1]).ShouldBe(strip, 1e-9);
                 Bottom(bands[^1]).ShouldBe(50.0, 1e-9);
                 break;
 
             case "bottom":
                 Bottom(bands[0]).ShouldBe(50.0, 1e-9);
-                Top(bands[0]).ShouldBe(50.0 - strip, 1e-9);
+                Bottom(bands[1]).ShouldBe(50.0 - strip, 1e-9);
                 Top(bands[^1]).ShouldBe(0.0, 1e-9);
                 break;
 
             default:
                 Left(bands[0]).ShouldBe(0.0, 1e-9);
-                Right(bands[0]).ShouldBe(strip, 1e-9);
+                Left(bands[1]).ShouldBe(strip, 1e-9);
                 Right(bands[^1]).ShouldBe(50.0, 1e-9);
                 break;
         }
@@ -431,6 +432,7 @@ public sealed class ShapeFrameGradientTests
         // included"; clear, they are taken on the sheet. So @flipH moves a 0° gradient's first stop
         // from the left edge to the right one, and @flipV a 90° gradient's from the top to the
         // bottom — set only. A flip with no rotation composes with nothing, so no W4216 either way.
+        // Band 0 is painted over band 1's strip too, so band 0's strip ends where band 1 begins.
         var report = new ReportBuilder(LayoutStageMessages.Messages);
         IrFillPathOp[] bands =
         [
@@ -448,12 +450,12 @@ public sealed class ShapeFrameGradientTests
         if (flipH)
         {
             (mirrored ? Right(bands[0]) : Left(bands[0])).ShouldBe(mirrored ? 100.0 : 0.0, 1e-9);
-            Width(bands[0]).ShouldBe(100.0 / 32.0, 1e-9);
+            (mirrored ? Right(bands[1]) : Left(bands[1])).ShouldBe(mirrored ? 100.0 - (100.0 / 32.0) : 100.0 / 32.0, 1e-9);
         }
         else
         {
             (mirrored ? Bottom(bands[0]) : Top(bands[0])).ShouldBe(mirrored ? 50.0 : 0.0, 1e-9);
-            Height(bands[0]).ShouldBe(50.0 / 32.0, 1e-9);
+            (mirrored ? Bottom(bands[1]) : Top(bands[1])).ShouldBe(mirrored ? 50.0 - (50.0 / 32.0) : 50.0 / 32.0, 1e-9);
         }
 
         LayoutReport.Seal(report).Warnings.ShouldHaveSingleItem().Code.ShouldBe(ShapeWarnings.GradientBanded);
@@ -524,7 +526,8 @@ public sealed class ShapeFrameGradientTests
     public void A_gradient_stating_no_shade_element_is_banded_as_an_unscaled_a_lin_at_zero_degrees()
     {
         // OPEN-39 (g): EG_ShadeProperties is minOccurs="0", and a gradient with neither a:lin nor
-        // a:path is laid out as an unscaled 0° a:lin — vertical strips, the first stop on the left.
+        // a:path is laid out as an unscaled 0° a:lin — vertical strips, the first stop on the left,
+        // each painted over the next strip too.
         IrFillPathOp[] bands =
         [
             .. Painted(Plan(ShapeFrame(new ModelShapeFill.Gradient(TwoStops, null, true, null)), Report()))
@@ -536,7 +539,7 @@ public sealed class ShapeFrameGradientTests
         {
             bands[k].Rgba.ShouldBe(GradientBands.ColourAt(Stops(), (k + 0.5) / 32.0).Value, $"band {k}");
             Left(bands[k]).ShouldBe(k * 100.0 / 32.0, 1e-9, $"band {k}");
-            Width(bands[k]).ShouldBe(100.0 / 32.0, 1e-9, $"band {k}");
+            Width(bands[k]).ShouldBe(Strips(k) * 100.0 / 32.0, 1e-9, $"band {k}");
             Height(bands[k]).ShouldBe(50.0, 1e-9, $"band {k}");
         }
     }
@@ -640,7 +643,7 @@ public sealed class ShapeFrameGradientTests
         ];
 
         empty.Length.ShouldBe(32, "the box, banded whole");
-        Width(empty[0]).ShouldBe(100.0 / 32.0, 1e-9);
+        Left(empty[1]).ShouldBe(100.0 / 32.0, 1e-9);
 
         CompatibilityReport emptySealed = LayoutReport.Seal(emptyReport);
         emptySealed.Warnings.ShouldHaveSingleItem().Message.ShouldBe("Gradient fill banded into 32 strips");
@@ -939,6 +942,12 @@ public sealed class ShapeFrameGradientTests
         To: null,
         new EmuVector(0, 0),
         new EmuVector(1270000, 635000));
+
+    /// <summary>
+    /// How many strips band <paramref name="band"/>'s op covers out of 32: its own and, where there
+    /// is one, the next band's (<see cref="GradientBand.Painted"/>, every stop here being opaque).
+    /// </summary>
+    private static int Strips(int band) => Math.Min(2, 32 - band);
 
     /// <summary>The smallest <c>y</c> a fill's path reaches.</summary>
     private static double Top(IrFillPathOp fill) => Coordinates(fill, 1).Min();
