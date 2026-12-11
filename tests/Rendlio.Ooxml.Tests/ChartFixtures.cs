@@ -95,11 +95,11 @@ internal static partial class ChartFixtures
 
     /// <summary>Every fixture this generator can produce.</summary>
     /// <remarks>
-    /// <see cref="DetectFamilies"/> is FS-05 §12's detection package and the four after it are §3.1's
-    /// render fixtures, each in its own partial file. They share this type's <c>ZipBuilder</c>, its
-    /// fixed entry order and its 1980-01-01 timestamps, and nothing else: a render fixture is
-    /// assembled by <see cref="BuildRenderPackage"/>, which writes a theme and a style table the
-    /// detection package deliberately has not got.
+    /// <see cref="DetectFamilies"/> is FS-05 §12's detection package; the four after it are §3.1's
+    /// render fixtures and the last two §3.2's, each in its own partial file. They share this type's
+    /// <c>ZipBuilder</c>, its fixed entry order and its 1980-01-01 timestamps, and nothing else: a
+    /// render fixture is assembled by <see cref="BuildRenderPackage"/>, which writes a theme and a
+    /// style table the detection package deliberately has not got.
     /// </remarks>
     internal static IReadOnlyList<string> All =>
     [
@@ -108,6 +108,8 @@ internal static partial class ChartFixtures
         BarClusteredNegative,
         AxisAutoscaleMatrix,
         NoCacheDetect,
+        LineMarkersGaps,
+        SeriesColorCycle,
     ];
 
     /// <summary>
@@ -175,6 +177,8 @@ internal static partial class ChartFixtures
         BarClusteredNegative => [(MainWorkbook, BuildRenderPackage(BarClusteredNegativeSheets))],
         AxisAutoscaleMatrix => [(MainWorkbook, BuildRenderPackage(AxisAutoscaleMatrixSheets))],
         NoCacheDetect => [(MainWorkbook, BuildRenderPackage(NoCacheDetectSheets))],
+        LineMarkersGaps => [(MainWorkbook, BuildRenderPackage(LineMarkersGapsSheets))],
+        SeriesColorCycle => [(MainWorkbook, BuildRenderPackage(SeriesColorCycleSheets))],
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown CHT fixture."),
     };
 

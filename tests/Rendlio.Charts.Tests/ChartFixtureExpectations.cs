@@ -2,7 +2,7 @@ using Rendlio.Model;
 
 namespace Rendlio.Charts.Tests;
 
-/// <summary>The four <c>CHT/</c> render fixtures, by id.</summary>
+/// <summary>The six <c>CHT/</c> render fixtures, by id.</summary>
 /// <remarks>
 /// Spelled here as well as in <c>Rendlio.Ooxml.Tests.ChartFixtures</c> because the generator and the
 /// expectations are in different assemblies by design — that project owns how a package is put
@@ -23,6 +23,12 @@ internal static class ChartRenderFixtures
 
     /// <summary>§2's no-data series and §5 step 1's empty chart.</summary>
     internal const string NoCacheDetect = "CHT/no-cache-detect";
+
+    /// <summary>§3.2's line family over §6's three blank rules, with §8's markers.</summary>
+    internal const string LineMarkersGaps = "CHT/line-markers-gaps";
+
+    /// <summary>§7's eighteen-series cycle, and §9's legend past one column.</summary>
+    internal const string SeriesColorCycle = "CHT/series-color-cycle";
 }
 
 /// <summary>
@@ -142,4 +148,72 @@ internal static class ChartFixtureExpectations
     /// <summary>The empty chart's value-axis labels — §5 step 1's 0…1 at 0.1.</summary>
     internal static IReadOnlyList<string> EmptyChartLabels =>
         ["0", "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "1"];
+
+    // ------------------------------------------------- CHT/line-markers-gaps ---
+
+    /// <summary>§3.2's polyline width, in points.</summary>
+    internal const double SeriesLineWidthPt = 2.25;
+
+    /// <summary>§9's line sample length, in points.</summary>
+    internal const double LegendLineSamplePt = 19.20;
+
+    /// <summary>The line fixture's three sheets, in workbook order — one per §6 rule.</summary>
+    internal static IReadOnlyList<string> LineSheets => ["Gap", "Zero", "Span"];
+
+    /// <summary>
+    /// The line fixture's cached values; <see langword="null"/> is a blank. The README derives every
+    /// vertex below from these.
+    /// </summary>
+    internal static IReadOnlyList<IReadOnlyList<double?>> LineValues =>
+    [
+        [12.0, 15.0, null, 18.0, 16.0, 20.0],
+        [8.0, null, 10.0, null, 9.0, 11.0],
+        [5.0, 7.0, 6.0, 9.0, 8.0, 10.0],
+    ];
+
+    /// <summary>
+    /// Its value-axis labels: §5 over 5…20 — and over 0…20 on the zero sheet, which comes to the same
+    /// — gives <c>axisMin 0</c> (step 3's include-zero, §11's line F7), <c>axisMax 25</c>,
+    /// <c>unit 5</c>.
+    /// </summary>
+    internal static IReadOnlyList<string> LineValueLabels => ["0", "5", "10", "15", "20", "25"];
+
+    /// <summary>The line fixture's value-axis maximum, for <c>y(v)</c>.</summary>
+    internal const double LineAxisMax = 25.0;
+
+    // ------------------------------------------------ CHT/series-color-cycle ---
+
+    /// <summary>
+    /// §7's cycle over its whole period, in series order, computed by hand from the theme's six
+    /// accents: <c>r = 0</c> the accents, <c>r = 1</c> HSL <c>L × 0.60</c>, <c>r = 2</c>
+    /// <c>L × 0.80 + 0.20</c>, each channel rounded to the nearest integer. The README carries the
+    /// arithmetic for accent 1.
+    /// </summary>
+    internal static IReadOnlyList<Rgba> CycleColors =>
+    [
+        Rgba.FromRgb(0x44, 0x72, 0xC4),
+        Rgba.FromRgb(0xED, 0x7D, 0x31),
+        Rgba.FromRgb(0xA5, 0xA5, 0xA5),
+        Rgba.FromRgb(0xFF, 0xC0, 0x00),
+        Rgba.FromRgb(0x5B, 0x9B, 0xD5),
+        Rgba.FromRgb(0x70, 0xAD, 0x47),
+        Rgba.FromRgb(0x26, 0x44, 0x78),
+        Rgba.FromRgb(0x9E, 0x48, 0x0E),
+        Rgba.FromRgb(0x63, 0x63, 0x63),
+        Rgba.FromRgb(0x99, 0x73, 0x00),
+        Rgba.FromRgb(0x25, 0x5E, 0x91),
+        Rgba.FromRgb(0x43, 0x68, 0x2B),
+        Rgba.FromRgb(0x69, 0x8E, 0xD0),
+        Rgba.FromRgb(0xF1, 0x97, 0x5A),
+        Rgba.FromRgb(0xB7, 0xB7, 0xB7),
+        Rgba.FromRgb(0xFF, 0xCD, 0x33),
+        Rgba.FromRgb(0x7C, 0xAF, 0xDD),
+        Rgba.FromRgb(0x8C, 0xC1, 0x68),
+    ];
+
+    /// <summary>
+    /// How many of the eighteen entries §9 draws: eight to a column of the ten-row frame's 138 pt,
+    /// two columns under the 0.30 cap — the rest clipped, W4012.
+    /// </summary>
+    internal const int CycleLegendEntriesDrawn = 16;
 }

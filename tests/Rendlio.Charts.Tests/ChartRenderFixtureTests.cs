@@ -19,16 +19,21 @@ namespace Rendlio.Charts.Tests;
 /// nothing about which of them §3.1's formulas produced; these rows name the formula. A golden
 /// re-baselined for one reason and wrong for another is exactly what the pairing catches.
 /// </para>
+/// <para>
+/// §3.2's line family is <c>ChartRenderFixtureTests.Lines.cs</c>, over the same conversions.
+/// </para>
 /// </remarks>
-public sealed class ChartRenderFixtureTests
+public sealed partial class ChartRenderFixtureTests
 {
-    /// <summary>The four fixtures, each of which owes a golden.</summary>
+    /// <summary>The six fixtures, each of which owes a golden.</summary>
     public static TheoryData<string> Fixtures =>
     [
         ChartRenderFixtures.ColumnClusteredBasic,
         ChartRenderFixtures.BarClusteredNegative,
         ChartRenderFixtures.AxisAutoscaleMatrix,
         ChartRenderFixtures.NoCacheDetect,
+        ChartRenderFixtures.LineMarkersGaps,
+        ChartRenderFixtures.SeriesColorCycle,
     ];
 
     /// <summary>The theme accents the render fixtures' theme part declares, in §7's <c>k</c> order.</summary>

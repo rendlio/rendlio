@@ -113,7 +113,7 @@ public sealed class ChartFixtureTests
     /// §12's read is unchanged by a family landing — it reports what a part <em>carries</em> — so
     /// every assertion below stands exactly as it did before FS-05 §3.1 was implemented. What did
     /// change is what a <c>convert</c> of the same package produces, and that is the per-part table
-    /// of <see cref="The_two_bar_charts_render_and_the_other_six_keep_section_12s_sentence"/>.
+    /// of <see cref="Five_charts_render_and_the_pie_the_scatter_and_the_doughnut_keep_section_12s_sentence"/>.
     /// </remarks>
     [Fact]
     public void One_workbook_covers_the_whole_F_CHT_registry_at_unsupported()
@@ -147,35 +147,36 @@ public sealed class ChartFixtureTests
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>The red this package was built to take, taken.</b> Its README has said since it landed
-    /// that "landing the first family therefore has to red this package on purpose". RE-1244 landed
-    /// FS-05 §3.1's two clustered bar families, and this is the table that replaced the sentence:
-    /// <c>chart2</c> (column) and <c>chart3</c> (bar) are drawn and raise no W4021; the other six
-    /// carry families no child has implemented yet and keep §12's whole sentence.
+    /// <b>The red this package was built to take, taken twice.</b> Its README has said since it
+    /// landed that "landing the first family therefore has to red this package on purpose". RE-1244
+    /// landed FS-05 §3.1's two clustered bar families and took <c>chart2</c> (column) and
+    /// <c>chart3</c> (bar) off §12's sentence; RE-1163's line family (§3.2) takes three more:
+    /// <c>chart4</c>, the line with markers; <c>chart5</c>, whose percent-stacked line plot is
+    /// planned as §3.1's stacked bars are — frame, axes and legend drawn, the series not, and W4003
+    /// saying so; and <c>chart7</c>, whose line half is drawn on its own axis pair while the area half
+    /// beside it is omitted with W4002. The pie, the scatter and the doughnut keep §12's sentence.
     /// </para>
     /// <para>
     /// A per-part table rather than a count, because a count cannot see two parts swapping sides.
     /// </para>
     /// </remarks>
     [Fact]
-    public void The_two_bar_charts_render_and_the_other_six_keep_section_12s_sentence()
+    public void Five_charts_render_and_the_pie_the_scatter_and_the_doughnut_keep_section_12s_sentence()
     {
         ChartConversion run = ChartConversionRun.ConvertFile(RepoPaths.FixtureFile(Fixture, Main));
 
-        // The two §3.1 draws. Neither earns W4021 any more: something IS drawn in their frames.
-        string[] drawn = ["xl/charts/chart2.xml", "xl/charts/chart3.xml"];
-
-        // The six still on §12's sentence — a pie, a line with markers, a percent-stacked line, a
-        // scatter, an area/line combo and a doughnut. Each waits for its own child.
-        string[] undrawn =
+        // The §3.1 and §3.2 draws. None earns W4021 any more: something IS drawn in their frames.
+        string[] drawn =
         [
-            "xl/charts/chart1.xml",
+            "xl/charts/chart2.xml",
+            "xl/charts/chart3.xml",
             "xl/charts/chart4.xml",
             "xl/charts/chart5.xml",
-            "xl/charts/chart6.xml",
             "xl/charts/chart7.xml",
-            "xl/charts/chart8.xml",
         ];
+
+        // The three still on §12's sentence. Each waits for its own child.
+        string[] undrawn = [Chart1, "xl/charts/chart6.xml", Chart8];
 
         IReadOnlyList<string> raised =
         [
@@ -190,29 +191,56 @@ public sealed class ChartFixtureTests
             raised.ShouldNotContain(part, "a chart that renders does not also report that it did not");
         }
 
-        // The four ids nothing but the two bar charts carries are `rendered`, and FS-09 §6 keeps a
-        // `rendered` entry out of a convert report — so they are absent rather than present.
+        // The ids nothing but the drawn charts carries are `rendered` — chart4's line and markers and
+        // chart7's line among them — and FS-09 §6 keeps a `rendered` entry out of a convert report,
+        // so they are absent rather than present.
         foreach (string id in new[]
         {
             Features.F_CHT_ColumnClustered,
             Features.F_CHT_BarClustered,
             Features.F_CHT_Gridlines,
             Features.F_CHT_AxisNumfmt,
+            Features.F_CHT_Line,
+            Features.F_CHT_Markers,
+            Features.F_CHT_AxisCategory,
         })
         {
             run.Reports(id).ShouldBeFalse(id);
         }
 
-        // And the ids the undrawn six still carry are still `unsupported`, which is what keeps the
-        // run at exit 2 — RUBRIC §8 is unmoved for every tag that is still beyond the release.
+        // chart4's two deviations, each at the code FS-05's table gives it: the smooth flag drawn
+        // straight (W4004) and the manual layout replaced by the automatic one (W4005). chart6's
+        // smoothMarker scatter is still §12's, so F-CHT-smooth carries both statuses.
+        Statuses(run, Features.F_CHT_Smooth)
+            .ShouldBe([FeatureStatus.Approximated, FeatureStatus.Unsupported], ignoreOrder: true);
+        run.Feature(Features.F_CHT_ManualLayout).Status.ShouldBe(FeatureStatus.Approximated);
+        run.All(ChartWarnings.SmoothRenderedStraight).Select(static warning => warning.Location?.ObjectId)
+            .ShouldBe(["Line 4"], "the frame chart4 is drawn in");
+        run.All(ChartWarnings.ManualLayoutIgnored).ShouldHaveSingleItem();
+
+        // chart5's stacked line plot: its frame drawn, W4003 for the series it does not draw.
+        run.All(ChartWarnings.GroupingNotSupported).ShouldHaveSingleItem()
+            .Message.ShouldBe("Grouping 'percentStacked' not supported; series not rendered");
+
+        // chart7: the area half omitted (W4002, F-CHT-area), the second axis group W4019's, and its
+        // c:dateAx — on the area's pair, which is not drawn — reported where it would otherwise have
+        // vanished with the part's W4021.
+        run.All(ChartWarnings.ChartTypeNotSupported).ShouldHaveSingleItem()
+            .Message.ShouldBe("Chart type areaChart not supported; plot omitted");
+        run.All(ChartWarnings.SecondaryAxisSeriesNotRendered).ShouldHaveSingleItem();
+        run.Feature(Features.F_CHT_DateAxis).Status.ShouldBe(FeatureStatus.Approximated);
+
+        // And the ids the undrawn three — and the omitted halves — still carry are `unsupported`,
+        // which is what keeps the run at exit 2: RUBRIC §8 is unmoved for every tag that is still
+        // beyond the release.
         foreach (string id in new[]
         {
             Features.F_CHT_Pie,
-            Features.F_CHT_Line,
             Features.F_CHT_Scatter,
             Features.F_CHT_Area,
             Features.F_CHT_Other,
             Features.F_CHT_Stacked,
+            Features.F_CHT_SecondaryAxis,
         })
         {
             run.Feature(id).Status.ShouldBe(FeatureStatus.Unsupported, id);
@@ -439,4 +467,12 @@ public sealed class ChartFixtureTests
 
     private static IReadOnlyList<string?> Locations(ChartRunResult run, string featureId) =>
         [.. run.Feature(featureId).Locations.Select(static location => location.ObjectId)];
+
+    /// <summary>Every status a conversion reported one id at — one entry per (id, status).</summary>
+    private static IReadOnlyList<FeatureStatus> Statuses(ChartConversion run, string featureId) =>
+    [
+        .. run.Report.Features
+            .Where(entry => string.Equals(entry.Id, featureId, StringComparison.Ordinal))
+            .Select(static entry => entry.Status),
+    ];
 }

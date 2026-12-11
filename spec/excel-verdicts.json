@@ -402,6 +402,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/CHT/line-markers-gaps/input.xlsx",
+      "sha256": "ff3170bdf3a7d74367e9817c45a81a66bdc56c0536de3b57504d22096b789be8",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "TODO — declare this workbook's expected Excel verdict and point at where it is written down (spec/fixtures/README.md)",
+      "excelBuild": "16.0.20430"
+    },
+    {
       "path": "spec/fixtures/CHT/manual-layout/input.xlsx",
       "sha256": "3b6b3b1f549a61eea8430a4cec29e0eca3cb0964c3fb92d306439c658fa53fd0",
       "verdict": "opens",
@@ -440,6 +448,14 @@
       "unsafeToProbe": false,
       "evidence": "docs/internal/oracle-probes/FS-05-m4-features.md §4 and spec/fixtures/CHT/secondary-axis/README.md §\"Excel verdict\" — three sheets Excel authored for FS-05 §1 and §5, each binding a series to a second value axis. Excel wrote the four-axis shape itself, so the package is by construction one it loads.",
       "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/CHT/series-color-cycle/input.xlsx",
+      "sha256": "8dc7aec185e9011b34a94d83047438e1c8bc2fc7658675f3b0f68f0e576316ba",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "TODO — declare this workbook's expected Excel verdict and point at where it is written down (spec/fixtures/README.md)",
+      "excelBuild": "16.0.20430"
     },
     {
       "path": "spec/fixtures/CHT/smooth-curves/input.xlsx",

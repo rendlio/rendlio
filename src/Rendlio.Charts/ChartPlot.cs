@@ -115,6 +115,14 @@ public enum ScatterStyle
 /// The <c>c:axId/@val</c> children in document order — the pair §1 binds the plot's series to,
 /// resolved against <see cref="PlotArea.Axes"/> by the renderer.
 /// </param>
+/// <param name="Decorations">
+/// The plot-level lines and bars the element carries, by local name in document order —
+/// <c>dropLines</c>, <c>hiLowLines</c>, <c>upDownBars</c>, <c>serLines</c> — and empty when it
+/// carries none. Their content is not read. §3.9 states the geometry of <c>c:hiLowLines</c> and
+/// <c>c:upDownBars</c> for the M6 stock family that draws them; on any other family FS-05 states no
+/// rule for any of the four, which is <c>OPEN-35</c>(l), and the renderer owes each a report entry
+/// rather than a drawing.
+/// </param>
 public sealed record ChartPlot(
     string Element,
     BarDirection? BarDir,
@@ -127,4 +135,5 @@ public sealed record ChartPlot(
     bool? ShowMarker,
     DataLabels? Labels,
     IReadOnlyList<ChartSeries> Series,
-    IReadOnlyList<uint> AxisIds);
+    IReadOnlyList<uint> AxisIds,
+    IReadOnlyList<string> Decorations);

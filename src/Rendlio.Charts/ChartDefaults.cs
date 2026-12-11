@@ -3,7 +3,7 @@ using Rendlio.Model;
 namespace Rendlio.Charts;
 
 /// <summary>
-/// Every number FS-05 §3.1, §4, §5, §7, §9 and §10 state as a default, in one place.
+/// Every number FS-05 §3.1, §3.2, §4, §5, §7, §8, §9 and §10 state as a default, in one place.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -228,7 +228,68 @@ internal static class ChartDefaults
     internal static Rgba Text { get; } = Rgba.FromRgb(89, 89, 89);
 
     /// <summary>§7: a series line's width, in points.</summary>
+    /// <remarks>
+    /// §3.2 states the same number for the line family's polyline ("StrokePath, width 2.25 pt") and
+    /// §9 draws the line sample "at series width". Measured on the rig at build 16.0.20326 as 2.25 pt
+    /// on eighteen polylines (record §12) — and FS-05 <b>Open 28</b> records a second route that drew
+    /// 3.00 pt, which is why the number is still the section's and not re-pinned here.
+    /// </remarks>
     internal const double SeriesLineWidthPt = 2.25;
+
+    // ------------------------------------------------------------------ §3.2 ---
+
+    /// <summary>
+    /// How far beyond the plot, as a multiple of its height, a line vertex may sit before it is
+    /// pulled in — FS-05 <c>OPEN-35</c>(i).
+    /// </summary>
+    /// <remarks>
+    /// §3.2 joins the points with straight segments and §4 step 7 clips them to the plot; neither
+    /// clamps a value onto the scale the way §3.1 step 4 clamps a bar's. So a cached value far
+    /// outside an explicit <c>c:min</c>/<c>c:max</c>, or one on §5's empty-scale fallback, maps to a
+    /// coordinate millions of points off the page — and at ±1e308 to one that is not a number at all.
+    /// A million plot heights is where the vertex is held: a segment from inside the plot to it
+    /// crosses the plot's edge within <c>W / 10⁶</c> of where the unclamped segment would, which is
+    /// below the IR's 1e-4 pt resolution for any frame narrower than a hundred points and a hair above
+    /// it for wider ones — and the occurrence is reported when the clamp bites.
+    /// </remarks>
+    internal const double LineVertexReach = 1_000_000.0;
+
+    // ------------------------------------------------------------------ §8 ---
+
+    /// <summary>§8: a marker's side/diameter when <c>c:size</c> is absent, in points.</summary>
+    /// <remarks>
+    /// Measured on the rig at build 16.0.20326: <c>&lt;c:size val="5"/&gt;</c>, Excel's own
+    /// <c>MarkerSize</c> of 5, and a drawn extent of 5.04 pt — one 0.12 pt quantum from it
+    /// (<c>docs/internal/oracle-probes/FS-05-open-1-13.md</c> §5, §12).
+    /// </remarks>
+    internal const double MarkerSizePt = 5.0;
+
+    /// <summary>
+    /// The smallest <c>c:size</c> <c>ST_MarkerSize</c> admits. A value outside 2–72 is not a marker
+    /// size and is read as absent — FS-05 <c>OPEN-35</c>(n).
+    /// </summary>
+    internal const int MarkerSizeMin = 2;
+
+    /// <summary>The largest <c>c:size</c> <c>ST_MarkerSize</c> admits.</summary>
+    internal const int MarkerSizeMax = 72;
+
+    /// <summary>§8: the pen a stroked marker shape is drawn with, in points.</summary>
+    /// <remarks>Measured: every marker figure on the rig's pages carries a 0.75 pt pen (record §12).</remarks>
+    internal const double MarkerPenWidthPt = 0.75;
+
+    /// <summary>§8's circle: the Bézier control-point factor <c>k</c>.</summary>
+    internal const double MarkerCircleKappa = 0.5523;
+
+    /// <summary>§8's <c>dash</c>: the line's length as a fraction of the size.</summary>
+    internal const double MarkerDashLengthFactor = 0.75;
+
+    /// <summary>§8's <c>dot</c>: the bar's length as a fraction of the size.</summary>
+    /// <remarks>Measured 2.52 pt at size 5 — "half the marker size long" (record §5).</remarks>
+    internal const double MarkerDotLengthFactor = 0.5;
+
+    /// <summary>§8's <c>dot</c>: the bar's height as a fraction of the size.</summary>
+    /// <remarks>Measured 0.96 pt at size 5 (record §5).</remarks>
+    internal const double MarkerDotHeightFactor = 0.19;
 
     // ------------------------------------------------------------------ §9 ---
 
@@ -241,6 +302,14 @@ internal static class ChartDefaults
     /// for exactly that calibration, is struck by it.
     /// </remarks>
     internal const double LegendSampleSizePt = 4.94;
+
+    /// <summary>§9: the length of a line/scatter legend sample, in points.</summary>
+    /// <remarks>
+    /// "Horizontal line 19.20 pt long at series width/colour, with the series marker centred on it" —
+    /// measured on the line-family legend page, the stroke running x 396.46 → 415.66 and the marker
+    /// centred at its exact midpoint (<c>docs/internal/oracle-probes/FS-05-open-1-13.md</c> §9).
+    /// </remarks>
+    internal const double LegendLineSampleLengthPt = 19.20;
 
     /// <summary>§9: the gap between a legend sample and its text, in points.</summary>
     /// <remarks>2.11–2.18 observed across the five positions; §9 states the 2.15.</remarks>
