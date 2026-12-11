@@ -608,8 +608,13 @@ overlap is **one band** and not the rest of the gradient: the outline's own anti
 composited once per band drawn along it, at most twice at any point this way, where bands each drawn
 on to the gradient's end would stack up to 32 times there and harden a curved outline's edge into a
 staircase. A band followed by a **translucent** one is not drawn under it, because it would show
-through, so those two still abut. Which bands reached the outline, and so W4202's count, is read from
-the bands themselves and not from what they are drawn over.
+through, so those two still abut. Nor does an `a:path` band reach under the outermost ring outside the
+gradient's rectangle: where the focus touches an edge of that rectangle or lies past it — a focus at a
+corner, or an absent `a:fillToRect`, which is the whole rectangle — every band inside the rectangle
+meets that edge, and ink beyond it, a callout's tail or a box past its tile, is the outermost ring's
+(OPEN-39 (f)), drawn after them, so that edge can still show the page where it falls inside a pixel
+(RE-1861). Which bands reached the outline, and so W4202's count, is read from the bands themselves
+and not from what they are drawn over.
 
 **What reaches no band.** A path §2.1's fill mode leaves unfilled, and one whose runs enclose no area
 — `line`'s single open run takes `norm` by default and still covers nothing — is no place for a fill
