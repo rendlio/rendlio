@@ -183,10 +183,12 @@ a single component.
 There is **no `input.xlsx`**: this is an *emitter* fixture, for the reason
 `PNG/dpi-scaling/README.md` states at length — FS-07 §1 states the PDF emitter's contract over a
 `DocumentIr` and §10 rasterises PNG from the same one, never from a workbook and never from the
-PDF. The registry kind and its REG004 slot are `docs/FEATURE-REGISTRY-TOOLING.md` §6.5. LAYOUT emits
-no `images[]` entry yet, so no workbook route reaches this row; a workbook-input fixture for it
-belongs under `spec/fixtures/IMG/` with its `spec/excel-verdicts.json` row, and OPEN-24's discovery
-task is what would carry one.
+PDF. The registry kind and its REG004 slot are `docs/FEATURE-REGISTRY-TOOLING.md` §6.5. Since
+RE-1248 LAYOUT emits `images[]` entries from a workbook — FS-03 §14.1's layer-7 picture arm — so a
+workbook route reaches this row too: `IMG/anchored-pictures` is that workbook-input fixture, with
+its `spec/excel-verdicts.json` row, and `AnchoredPicturesConversionTests` reads its 150 dpi pages.
+This directory stays a hand-authored display list because what it pins is the resample itself, and
+a workbook-input fixture that settles the snap rule is still OPEN-24's discovery task to carry.
 
 ## Provenance
 
