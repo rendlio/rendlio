@@ -163,6 +163,59 @@ public sealed class FormattingEvaluationLifetimeTests
     }
 
     /// <summary>
+    /// An evaluation disposed before any rule asked never creates its engine — the one ordering FS-11
+    /// &#167;2.7 (b)'s deferred load adds to the disposal guard.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>Why the exception alone proves nothing here.</b> While the engine was created at
+    /// composition, <see cref="FormattingEvaluation.Dispose"/> always had it to release. Since the
+    /// load moved to the first ask, an evaluation can be disposed with no engine yet, and
+    /// <see cref="FormattingEvaluation.Prepare"/>'s guard is all that stands between a late call and
+    /// that load. A load taken ahead of the guard would still end in the
+    /// <see cref="ObjectDisposedException"/> the two tests above observe — after creating the engine
+    /// and loading the workbook once the only <c>Dispose</c> that releases them has already run. In
+    /// a build carrying the phase 2a adapter that is a native handle nothing in the process can
+    /// reach. The source's call count is what tells the two orders apart.</para>
+    /// <para>The rule handle is this evaluation's own and was opened before the disposal — opening
+    /// one asks nothing — so the owner check passes and the disposal guard is the only check left in
+    /// front of the load.</para>
+    /// </remarks>
+    [Fact]
+    public void An_evaluation_disposed_before_any_rule_asked_never_creates_its_engine()
+    {
+        using var engine = new FakeRecalcEngine(_ => FakeRecalcEngine.Accepted("WEEKDAY"));
+        using ResourceGovernor governor = RecalcFixtures.Governor();
+
+        int asked = 0;
+
+        using var evaluation = FormattingEvaluation.Create(
+            (out string? unavailableDetail) =>
+            {
+                unavailableDetail = null;
+                asked++;
+                return engine;
+            },
+            RecalcFixtures.Workbook(),
+            RecalcFixtures.ReferenceDate,
+            DateSystem.Date1900,
+            FormattingPreflightTests.CertifyingProfile("WEEKDAY"),
+            governor,
+            RecalcFixtures.Unlimited());
+
+        PreparedRule opened = evaluation.Rule(0, new CellRef(1, 4));
+
+        evaluation.Dispose();
+
+        Should.Throw<ObjectDisposedException>(() => evaluation.Prepare(opened, Expression, out _));
+
+        asked.ShouldBe(
+            0,
+            "a disposed evaluation asks its source for nothing — an engine created now would outlive "
+            + "the only Dispose that could release it.");
+        engine.Loads.ShouldBe(0, "and no model was marshalled for a rule that was turned away.");
+    }
+
+    /// <summary>
     /// FS-11 §2.7 (f) puts a cancellation checkpoint between batches, and a token already cancelled
     /// when the rule starts is the boundary before the first one: nothing crosses the ABI and no
     /// budget unit is spent. Charging FS-04 §8's meter for a batch that was never issued would
@@ -393,11 +446,17 @@ public sealed class FormattingEvaluationLifetimeTests
     /// reach afterwards is the handle <b>and</b> the engine under it.
     /// </summary>
     /// <remarks>
-    /// An engine whose <c>Info</c> raises a cancellation is a shape FS-11 §4 does not describe, and
-    /// no other test reaches it. It is asserted because it is the far side of the same
+    /// <para>An engine whose <c>Info</c> raises a cancellation is a shape FS-11 §4 does not describe,
+    /// and no other test reaches it. It is asserted because it is the far side of the same
     /// ownership-transfer arm as the row above: the two exits are one step apart in
     /// <c>EnsureEngine</c>, and leaving one of them to a comment is how the first one came to be
-    /// written without its release.
+    /// written without its release.</para>
+    /// <para><b>The second ask is this arm's share of the one-attempt rule.</b> The load marks
+    /// itself attempted before it starts, so a later rule finds it done whatever it produced — and
+    /// after this cancellation it produced no engine, no handle and no refusal. Without the latch
+    /// that cancellation sets, the second rule would reach the evaluation's
+    /// <see cref="InvalidOperationException"/> for a state it calls a defect in itself, instead of
+    /// the held answer the source's and the load's cancellations give in the theory above.</para>
     /// </remarks>
     [Fact]
     public void A_cancellation_reading_the_engines_identity_releases_the_handle_and_the_engine()
@@ -429,6 +488,15 @@ public sealed class FormattingEvaluationLifetimeTests
                 + "evaluation was returned to carry it.");
             engine.Disposed.ShouldBeTrue(
                 "and the engine holding that handle is in the same position.");
+
+            Should.Throw<OperationCanceledException>(
+                () => evaluation.Prepare(0, new CellRef(1, 4), Expression, out _),
+                "the one attempt ended in a cancellation, and a second rule gets that answer again "
+                + "rather than a fault for an engine the cancellation already released.");
+
+            engine.Loads.ShouldBe(
+                1,
+                "and the answer is held, not re-earned: the second ask did not load the workbook again.");
         }
         finally
         {
