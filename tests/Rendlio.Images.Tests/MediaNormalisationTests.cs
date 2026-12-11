@@ -84,18 +84,21 @@ public sealed class MediaNormalisationTests
         photo.HasAlpha.ShouldBeFalse();
         MediaRun.Sha256(photo.Bytes).ShouldBe(MediaRun.Sha256(jpeg));
 
-        // A picture nothing draws is still an unsupported picture, and the codec rows stay silent
-        // for a pass-through payload — the negative half of FS-01 §2.1's last table row.
-        run.Feature(Features.F_IMG_Picture, FeatureStatus.Unsupported).Count.ShouldBe(2);
+        // No stage this run reaches records the picture: layer 7's picture arm writes its
+        // occurrence when it draws what this pass admitted (FS-19 §11, RE-1248). And the codec rows
+        // stay silent for a pass-through payload — the negative half of FS-01 §2.1's last table row.
+        run.Report.Features.ShouldNotContain(static entry => entry.Id == Features.F_IMG_Picture);
         run.MediaWarnings.ShouldBeEmpty();
     }
 
     /// <summary>
     /// The media table is about payloads, so one part two frames anchor is one entry — the
-    /// opposite of the per-frame rule FS-03 §14's pass takes for the same two pictures.
+    /// opposite of the per-frame rule layer 7's picture arm takes for the same two pictures, which
+    /// are two occurrences and two <c>image</c> ops over one <c>images[]</c> entry
+    /// (<c>Rendlio.Layout.Tests.PictureFramePainterTests</c>).
     /// </summary>
     [Fact]
-    public void Two_frames_embedding_one_part_yield_one_entry_and_two_occurrences()
+    public void Two_frames_embedding_one_part_yield_one_entry()
     {
         MediaRunResult run = MediaRun.Of(MediaPackages.Build(
             Sheet,
@@ -103,7 +106,7 @@ public sealed class MediaNormalisationTests
             [Embedded("Logo Left"), Embedded("Logo Right")]));
 
         run.Media.ShouldHaveSingleItem().Key.ShouldBe("xl/media/image1.png");
-        run.Feature(Features.F_IMG_Picture, FeatureStatus.Unsupported).Count.ShouldBe(2);
+        run.Report.Features.ShouldNotContain(static entry => entry.Id == Features.F_IMG_Picture);
     }
 
     /// <summary>
@@ -140,8 +143,10 @@ public sealed class MediaNormalisationTests
 
         run.Media.ShouldHaveSingleItem().Key.ShouldBe("xl/media/image1.png");
 
-        // Two picture frames, two occurrences — the dangling one is a lost picture like any other.
-        run.Feature(Features.F_IMG_Picture, FeatureStatus.Unsupported).Count.ShouldBe(2);
+        // The two frames' occurrences are layer 7's and not this run's (RE-1248): the dangling
+        // frame is `unsupported` there and its drawn sibling `rendered`, which the whole command
+        // reads in Rendlio.Engine.Tests.DrawingFlaggingFixtureTests.
+        run.Report.Features.ShouldNotContain(static entry => entry.Id == Features.F_IMG_Picture);
 
         // And exactly one W41xx: the codec rows are about a part's bytes and the package holds no
         // part for this frame at all.
@@ -165,10 +170,9 @@ public sealed class MediaNormalisationTests
         run.Media.ShouldBeEmpty();
         run.MediaWarnings.ShouldBeEmpty();
 
-        FeatureEntry entry = run.Feature(Features.F_IMG_Picture, FeatureStatus.Unsupported);
-        entry.Count.ShouldBe(1);
-        entry.Detail.ShouldNotBeNull();
-        entry.Detail.ShouldContain("@r:link");
+        // The frame's own occurrence, worded for a linked source, is layer 7's picture arm's
+        // (RE-1248, Rendlio.Layout.Tests.PictureFramePainterTests) — no stage here records one.
+        run.Report.Features.ShouldNotContain(static entry => entry.Id == Features.F_IMG_Picture);
     }
 
     /// <summary>
@@ -185,7 +189,7 @@ public sealed class MediaNormalisationTests
 
         run.Media.ShouldBeEmpty();
         run.MediaWarnings.ShouldBeEmpty();
-        run.Feature(Features.F_IMG_Picture, FeatureStatus.Unsupported).Count.ShouldBe(1);
+        run.Report.Features.ShouldNotContain(static entry => entry.Id == Features.F_IMG_Picture);
     }
 
     /// <summary>
@@ -209,10 +213,9 @@ public sealed class MediaNormalisationTests
         run.Media.ShouldBeEmpty();
         run.MediaWarnings.ShouldBeEmpty();
 
-        // And the frame is still reported — as skipped, which is what FS-03 §14's pass gives a
-        // frame Excel would not have shown either.
-        run.Feature(Features.F_IMG_Picture, FeatureStatus.Skipped).Count.ShouldBe(1);
-        run.HasFeature(Features.F_IMG_Picture, FeatureStatus.Unsupported).ShouldBeFalse();
+        // The frame is still reported — as skipped, by layer 7's picture arm (FS-03 §14.1,
+        // RE-1248) rather than by any stage this run reaches.
+        run.Report.Features.ShouldNotContain(static entry => entry.Id == Features.F_IMG_Picture);
     }
 
     /// <summary>
@@ -282,9 +285,11 @@ public sealed class MediaNormalisationTests
 
         // A skipped occurrence is exit 1, not exit 2 and not exit 4: the run completed and the
         // deviation is reported (FS-12 §11.2, OPEN-3 on skip-versus-abort). The picture's own
-        // unsupported occurrence is what takes the same report to 2, and both are true.
-        run.HasFeature(Features.F_IMG_Picture, FeatureStatus.Unsupported).ShouldBeTrue();
-        run.ExitCode.ShouldBe(2);
+        // unsupported occurrence — its bytes were not admitted — is what takes a conversion's
+        // report to 2, and it is layer 7's to write (RE-1248), so this run stops at 1;
+        // Rendlio.Engine.Tests.ImageGuardConversionTests reads the 2 through the whole command.
+        run.Report.Features.ShouldNotContain(static entry => entry.Id == Features.F_IMG_Picture);
+        run.ExitCode.ShouldBe(1);
     }
 
     /// <summary>

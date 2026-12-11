@@ -521,7 +521,7 @@ admits:
 | `a:solidFill` | the colour, resolved per FS-01 §6.7 plus `DrawingMlColorTransforms` (§6.7's helper: `a:tint`, `a:shade`, `a:lumMod`, `a:lumOff`, `a:satMod`); `a:alpha` becomes the rgba alpha | `rendered` | — |
 | `a:gradFill` | banded into **≤ 32 strips** (FS-08 §3.2) — see below | `approximated` | **W4202** (info) |
 | `a:pattFill` | FS-01 §6.5's M1 coverage blend at the pattern's coverage `c`: `out = fg×c + bg×(1−c)` per sRGB channel, with `c` read off §4.1's **measured** table — and **not** from the preset's name | `approximated` | **W4203** (info) |
-| `a:blipFill` | **nothing at M1.** When RE-1161's picture pipeline lands it becomes an `image` op clipped to the frame rect; a non-rectangular geometry stays `approximated`, because `clipRect` is the only clip the IR has (FS-08 §3.1) | `approximated` | **W4204** (warn) |
+| `a:blipFill` | **nothing at M1.** Layer 7 draws an anchored picture's `image` op since RE-1248, and a shape's fill reaching it — the blip resolved to a part, the part admitted — is RE-1858's; when it lands it becomes an `image` op clipped to the frame rect; a non-rectangular geometry stays `approximated`, because `clipRect` is the only clip the IR has (FS-08 §3.1) | `approximated` | **W4204** (warn) |
 | `a:grpFill` | the nearest enclosing group's fill, resolved by this table | as the inherited row | as the inherited row |
 | *absent* | the style matrix — see below | as the resolved row | as the resolved row |
 
@@ -564,7 +564,7 @@ bands exactly as a stated one does.
 at read time (§1), so an absent fill element arrives as the row it resolved to and this front reads
 one table rather than two. `a:noFill` and an unresolved absence paint nothing; `a:solidFill` paints
 its alpha with its colour; `a:pattFill` blends §4.1's measured coverage (**W4203**); `a:blipFill`
-paints nothing and records **W4204** (warn) until RE-1161's picture pipeline lands the `image` op;
+paints nothing and records **W4204** (warn) until RE-1858 gives a shape's fill the `image` op an anchored picture has had since RE-1248;
 `a:grpFill` resolves through the nearest enclosing group's fill by the same table, and no group
 anywhere up the chain is no fill.
 
@@ -1259,8 +1259,8 @@ that leaves the emitter keeps its report in a diagnose only through the grade ab
 rendering child that takes a kind out of the emitter therefore makes the same decision reachable
 without a page in the same change — inside `ShapeFramePainter`'s walk, which `Grade` already takes,
 or as an arm of `DrawingLayer.Classify` for a kind another painter draws — or that kind falls silent
-in every diagnose from that change on. RE-1162 phase 5's text bodies and RE-1161's pictures are the
-next two kinds to leave.
+in every diagnose from that change on. RE-1161's pictures left with RE-1248, whose arm here is `PictureFramePainter.Grade` beside
+`ShapeFramePainter.Grade`; RE-1162 phase 5's text bodies are the next kind to leave.
 
 ## 12. Limits and determinism
 

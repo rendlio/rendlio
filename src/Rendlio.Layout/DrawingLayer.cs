@@ -49,10 +49,11 @@ namespace Rendlio.Layout;
 /// <para>
 /// <b>One pass per page over every frame kind, in drawing-part document order.</b> §12's layer 7
 /// and FS-08 §5's item 7 both say so, and <see cref="Plan"/>'s switch is the one place a kind is
-/// dispatched on. Two arms are live: the chart arm (RE-1235) and the shape, connector and group arm
-/// (<b>RE-1245</b>, FS-19 §2–§6); <b>RE-1248</b> adds the picture arm to that same switch, keeping
-/// the walk's order — because the order is the walk's and not the switch's, an arm can be added
-/// without moving any other frame on the page. The kinds nothing draws are carried by
+/// dispatched on. Three arms are live: the chart arm (RE-1235), the shape, connector and group arm
+/// (<b>RE-1245</b>, FS-19 §2–§6), and the picture arm (<b>RE-1248</b>, FS-03 §14.1,
+/// <see cref="PictureFramePainter"/>), which slotted into that same switch and kept the walk's
+/// order — because the order is the walk's and not the switch's, an arm can be added without moving
+/// any other frame on the page. The kinds nothing draws are carried by
 /// <c>Rendlio.Ooxml.DrawingFrames</c>' honest flagging (RE-1157), which this layer does not
 /// duplicate: a frame no painter claims produces no op and no report entry here, and a kind this
 /// layer <em>does</em> draw is one that pass no longer reports (FS-19 §11).
@@ -61,8 +62,8 @@ namespace Rendlio.Layout;
 /// <b>A hidden frame is skipped</b> — <c>xdr:cNvPr/@hidden</c>, FS-03 <b>OPEN-50</b>'s "a hidden
 /// frame covers no cell", which is the same reading §4.2(e) takes and the only one under which the
 /// printed page matches what a user sees. For a kind this layer draws it is also an occurrence:
-/// FS-19 §10.2 records it `skipped`, which is what keeps a hidden shape and an absent one different
-/// answers in the report.
+/// FS-19 §10.2 records a hidden shape `skipped` and FS-03 §14.1 a hidden picture, which is what
+/// keeps a hidden frame and an absent one different answers in the report.
 /// </para>
 /// <para>
 /// <b>Nothing is emitted for a frame that paints nothing.</b> A painter that returns no plan, a
@@ -71,7 +72,8 @@ namespace Rendlio.Layout;
 /// <c>save</c>/<c>restore</c> pair, so a page's op array is the same whether a frame was considered
 /// and declined or was never there. That is what keeps a LAY golden byte-identical over a frame
 /// this layer considers and draws nothing for — a chart on a run that composed no painter, a
-/// picture until RE-1248, a shape whose fill and line both resolve to nothing at all.
+/// picture whose bytes the run's media table does not hold (every LAY golden's run holds none), a
+/// shape whose fill and line both resolve to nothing at all.
 /// </para>
 /// <para>
 /// <b>A diagnose asks this layer for the same decisions without a page</b> (<see cref="Classify"/>,
@@ -109,6 +111,10 @@ public sealed class DrawingLayer
     /// when none was composed. A conversion composes one (FS-05, RE-1244); a host that composes
     /// none paints no chart, and FS-05 §12's detection sentence is what its report then carries.
     /// </param>
+    /// <param name="images">
+    /// The document's image table — the workbook's admitted media, and FS-08 §3's <c>images[]</c>
+    /// the picture arm's ops name. One per document, so an image two sheets draw is one entry.
+    /// </param>
     /// <param name="report">The run accumulator: FS-19 §11's occurrences and §10.1's codes.</param>
     /// <returns>
     /// The layer, or <see langword="null"/> when the sheet paints no frame at all — no drawing, or
@@ -116,8 +122,8 @@ public sealed class DrawingLayer
     /// costs nothing per page.
     /// </returns>
     /// <exception cref="ArgumentNullException">
-    /// <paramref name="sheet"/>, <paramref name="normalFace"/> or <paramref name="report"/> is
-    /// <see langword="null"/>.
+    /// <paramref name="sheet"/>, <paramref name="normalFace"/>, <paramref name="images"/> or
+    /// <paramref name="report"/> is <see langword="null"/>.
     /// </exception>
     /// <remarks>
     /// <para>
@@ -134,9 +140,10 @@ public sealed class DrawingLayer
     /// <para>
     /// <b>The painter guard is what keeps a workbook of frames nothing draws free.</b> Resolving
     /// anchors needs <see cref="SheetAxisMetrics"/>, which walks the sheet's columns and rows; a run
-    /// whose only frames are pictures would build it for a frame nothing can draw.
-    /// <see cref="Drawn"/> is the list of composed painters and grows by one arm when RE-1248 lands
-    /// its picture one.
+    /// whose only frames are SmartArt diagrams would build it for a frame nothing can draw.
+    /// <see cref="Drawn"/> is the list of composed painters; RE-1248 grew it by the picture arm,
+    /// which claims every picture, its byteless ones included, because every picture's occurrence is
+    /// now this layer's to write (FS-19 §11).
     /// </para>
     /// </remarks>
     internal static DrawingLayer? Plan(
@@ -144,10 +151,12 @@ public sealed class DrawingLayer
         ResolvedFont normalFace,
         double normalSizePt,
         IChartFramePainter? chartPainter,
+        ImageTable images,
         ReportBuilder report)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(normalFace);
+        ArgumentNullException.ThrowIfNull(images);
         ArgumentNullException.ThrowIfNull(report);
 
         if (sheet.Sheet.Drawings.Count == 0)
@@ -196,7 +205,7 @@ public sealed class DrawingLayer
 
             // ONE switch over the frame's kind, and the only place layer 7 dispatches on one. The
             // walk's order is the drawing part's document order and this switch does not touch it,
-            // so RE-1248's picture arm slots in here and reorders nothing.
+            // which is how RE-1248's picture arm slotted in here and reordered nothing.
             IChartFramePlan? plan = frame switch
             {
                 { Kind: DrawingFrameKind.GraphicFrame, Graphic: GraphicFrameContent.Chart } =>
@@ -207,6 +216,12 @@ public sealed class DrawingLayer
                 // line and transform are §2–§5's unchanged and §9 says a group's members are shapes.
                 { Kind: DrawingFrameKind.Shape or DrawingFrameKind.TextBox or DrawingFrameKind.Connector or DrawingFrameKind.GroupShape } =>
                     ShapeFramePainter.Plan(frame, rect, where, report),
+
+                // FS-03 §14.1 and FS-01 §2.1: an xdr:pic whose bytes the run admitted is one image op
+                // over this rectangle; one that does not print, or has no usable bytes, is graded
+                // and draws nothing. The arm's own remarks carry the grades.
+                { Kind: DrawingFrameKind.Picture } =>
+                    PictureFramePainter.Plan(frame, rect, where, images, report),
 
                 // Every other kind: no painter at this milestone. A null plan means "nothing
                 // painted; the §12 detection sentence stands" — RE-1157's report pass is what says
@@ -250,13 +265,20 @@ public sealed class DrawingLayer
 
     /// <summary>
     /// FS-09 §5's diagnose reading of <see cref="Plan"/>: report every frame of one sheet that this
-    /// layer draws, at the grade FS-19 §2–§6 give it, and keep none of them.
+    /// layer draws, at the grade FS-19 §2–§6 give a shape and FS-03 §14.1 gives a picture, and keep
+    /// none of them.
     /// </summary>
     /// <param name="sheet">The sheet whose <see cref="Sheet.Drawings"/> are walked.</param>
-    /// <param name="report">
-    /// The run accumulator: FS-19 §11's occurrences, and the W42xx rows §2–§6 raise on the way.
+    /// <param name="media">
+    /// The workbook's admitted media (<see cref="WorkbookModel.Media"/>): whether a picture's bytes
+    /// are usable is the one fact the picture arm needs that the frame does not carry, and a diagnose
+    /// runs FS-01 §2.1's images module exactly as a conversion does.
     /// </param>
-    /// <exception cref="ArgumentNullException">Either argument is <see langword="null"/>.</exception>
+    /// <param name="report">
+    /// The run accumulator: FS-19 §11's occurrences, and the W42xx rows §2–§6 raise on the way; and
+    /// FS-03 §14.1's <c>F-IMG-picture</c> occurrences with their W3023 rows.
+    /// </param>
+    /// <exception cref="ArgumentNullException">Any argument is <see langword="null"/>.</exception>
     /// <remarks>
     /// <para>
     /// <b>The one member of this layer a project outside <c>Rendlio.Layout</c> can reach</b>, and it
@@ -271,32 +293,34 @@ public sealed class DrawingLayer
     /// the markup and come out exactly as a conversion's. The third is decided from the markup alone
     /// (<see cref="AnchorGeometry.StatesNoArea"/>), so a two-cell anchor whose span only the grid
     /// collapses is graded here where a conversion skips it — FS-09 §5's narrowing. Every other frame
-    /// is graded by <see cref="ShapeFramePainter.Grade"/>, which writes what
-    /// <see cref="ShapeFramePainter.Plan"/> writes. §10.1's three codes are not raised: they are facts
-    /// about a pagination, and there is none.
+    /// is graded by <see cref="ShapeFramePainter.Grade"/> or <see cref="PictureFramePainter.Grade"/>,
+    /// each of which writes what its own <c>Plan</c> writes. §10.1's three codes are not raised: they
+    /// are facts about a pagination, and there is none.
     /// </para>
     /// <para>
-    /// <b>The kinds it grades are the painter's, and only those.</b> A chart frame is FS-05 §12's
+    /// <b>The kinds it grades are the painters', and only those.</b> A chart frame is FS-05 §12's
     /// detection sentence in a diagnose (FS-05 OPEN-32's fallback, raised by the pipeline itself), and
     /// every other kind is still the pre-render emitter's. A rendering child that takes a kind out of
     /// that emitter makes the same decision reachable here in the same change — inside the shape
     /// painter's walk, which <see cref="ShapeFramePainter.Grade"/> already takes, or as an arm of this
     /// loop for a kind another painter draws — or the kind falls silent in every diagnose from that
-    /// change on (FS-19 §11).
+    /// change on (FS-19 §11). The picture arm is the first of the second kind: RE-1248 took
+    /// <c>xdr:pic</c> out of the emitter and <see cref="PictureFramePainter.Grade"/> is its arm here.
     /// </para>
     /// <para>
     /// Called per sheet, for every sheet: the diagnose takes no <c>--sheets</c>, which is the
     /// difference FS-09 OPEN-6 records and the one <c>SparklineLayer.Classify</c> already has.
     /// </para>
     /// </remarks>
-    public static void Classify(Sheet sheet, ReportBuilder report)
+    public static void Classify(Sheet sheet, IReadOnlyDictionary<string, MediaImage> media, ReportBuilder report)
     {
         ArgumentNullException.ThrowIfNull(sheet);
+        ArgumentNullException.ThrowIfNull(media);
         ArgumentNullException.ThrowIfNull(report);
 
         foreach (DrawingFrame frame in sheet.Drawings)
         {
-            if (!ShapeFramePainter.Draws(frame.Kind))
+            if (!ShapeFramePainter.Draws(frame.Kind) && !PictureFramePainter.Draws(frame.Kind))
             {
                 continue;
             }
@@ -319,28 +343,43 @@ public sealed class DrawingLayer
                 continue;
             }
 
-            ShapeFramePainter.Grade(frame, DrawingFrames.Locate(sheet, frame), report);
+            ReportLocation where = DrawingFrames.Locate(sheet, frame);
+            if (PictureFramePainter.Draws(frame.Kind))
+            {
+                PictureFramePainter.Grade(frame, where, media, report);
+            }
+            else
+            {
+                ShapeFramePainter.Grade(frame, where, report);
+            }
         }
     }
 
     /// <summary>Whether any painter this run composed draws frames of this frame's kind.</summary>
     /// <remarks>
     /// The guard is per <em>kind</em> and not per frame, so it can be asked before the sheet's
-    /// metrics are built. A chart frame needs a composed painter and the four FS-19 kinds do not:
-    /// FS-19 is this module's own, so the painter is always there.
+    /// metrics are built. A chart frame needs a composed painter; the four FS-19 kinds and the
+    /// picture do not, because both of those painters are this module's own and always there.
     /// </remarks>
     private static bool Drawn(DrawingFrame frame, IChartFramePainter? chartPainter) => frame switch
     {
         { Kind: DrawingFrameKind.GraphicFrame, Graphic: GraphicFrameContent.Chart } => chartPainter is not null,
-        _ => ShapeFramePainter.Draws(frame.Kind),
+        _ => ShapeFramePainter.Draws(frame.Kind) || PictureFramePainter.Draws(frame.Kind),
     };
 
-    /// <summary>FS-19 §10.2's and §11's entry for a frame this layer draws but this one is not.</summary>
+    /// <summary>
+    /// FS-19 §10.2's and §11's entry, or FS-03 §14.1's, for a frame this layer draws but this one is
+    /// not.
+    /// </summary>
     private static void Skip(Sheet sheet, DrawingFrame frame, ReportBuilder report, ShapeFrameSkip reason)
     {
         if (ShapeFramePainter.Draws(frame.Kind))
         {
             ShapeFramePainter.Skip(frame, DrawingFrames.Locate(sheet, frame), report, reason);
+        }
+        else if (PictureFramePainter.Draws(frame.Kind))
+        {
+            PictureFramePainter.Skip(frame, DrawingFrames.Locate(sheet, frame), report, reason);
         }
     }
 

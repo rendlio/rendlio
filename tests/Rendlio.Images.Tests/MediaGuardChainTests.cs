@@ -167,8 +167,10 @@ public sealed class MediaGuardChainTests
         run.Feature(Features.F_SEC_ImageGuard, FeatureStatus.Skipped).Count.ShouldBe(1);
 
         // And the page still loses two pictures, which is the other half of the split: the guard
-        // fired once, the drawing lost twice.
-        run.Feature(Features.F_IMG_Picture, FeatureStatus.Unsupported).Count.ShouldBe(2);
+        // fired once, the drawing lost twice. The two losses are layer 7's picture arm's to write
+        // (RE-1248) — no stage this run reaches records a picture — so what this run can hold is
+        // that neither frame has bytes to draw.
+        run.Report.Features.ShouldNotContain(static entry => entry.Id == Features.F_IMG_Picture);
         run.Media.ShouldBeEmpty();
     }
 

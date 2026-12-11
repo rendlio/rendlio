@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO.Compression;
 using Rendlio.Layout;
+using Rendlio.Licensing;
 using Rendlio.Model;
 using Rendlio.Ooxml;
 using Rendlio.Report;
@@ -404,9 +405,9 @@ public sealed class WorkbookInspectionTests
     /// </summary>
     /// <remarks>
     /// <para>
-    /// The whole FS-19 row set a conversion's report keeps is compared — id, status, count,
-    /// locations and detail, and every W42xx row with its message — not just the verdict: the
-    /// ladder is a maximum over statuses, so two reports could agree on a rung while disagreeing
+    /// The whole layer-7 row set a conversion's report keeps is compared — id, status, count,
+    /// locations and detail, and every W42xx and W3023 row with its message — not just the verdict:
+    /// the ladder is a maximum over statuses, so two reports could agree on a rung while disagreeing
     /// about which frame earned it.
     /// </para>
     /// <para>
@@ -415,6 +416,10 @@ public sealed class WorkbookInspectionTests
     /// FS-19 §10.1's three page-assembly codes are facts about a pagination, which a diagnose never
     /// has. <c>Rendlio.Layout.Tests.DrawingLayerClassifyTests</c> compares the <c>rendered</c> rows
     /// too, against the layer's own builder.
+    /// </para>
+    /// <para>
+    /// <b>The rung is the conversion's.</b> The diagnose is held to the rung the conversion's own
+    /// report reaches, so the two cannot drift apart unnoticed.
     /// </para>
     /// </remarks>
     /// <param name="fixture">The <c>LAY/name</c> id.</param>
@@ -429,8 +434,16 @@ public sealed class WorkbookInspectionTests
 
         Frames(diagnosed.Report).ShouldBe(Frames(converted.Report), fixture);
 
-        diagnosed.Status.ShouldBe(converted.Outcome.Status, fixture);
-        diagnosed.ExitCode.ShouldBe(converted.Outcome.ExitCode, fixture);
+        ReportStatus file = WithoutLicenceRow(converted.Report);
+        diagnosed.Report.Warnings.ShouldNotContain(
+            static warning => warning.Code == LicenseWarnings.NoLicenceFound,
+            fixture);
+        diagnosed.Status.ShouldBe(file, fixture);
+        diagnosed.ExitCode.ShouldBe(file.ToExitCode(), fixture);
+
+        // The licence row's whole effect on the conversion: it raises exit 0 to exit 1 and moves
+        // nothing above it.
+        converted.Outcome.Status.ShouldBe(file == ReportStatus.Success ? ReportStatus.Warnings : file, fixture);
 
         // And the diagnose grades the frames a conversion's mode keeps silent about, rather than
         // matching it by reporting nothing at all: every package here draws a faithful frame.
@@ -461,6 +474,65 @@ public sealed class WorkbookInspectionTests
         "LAY/form-control-flagged",
         "CHT/chartex",
     ];
+
+    /// <summary>
+    /// Every anchored picture of every committed workbook that anchors one reaches the same report
+    /// rows and the same rung from both verbs, and the diagnose grades <c>rendered</c> exactly the
+    /// pictures layer 7 draws.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// FS-09 §5's picture grade, which RE-1248 owed this pass when it took <c>xdr:pic</c> out of
+    /// FS-03 §14's pre-render emitter (FS-19 §11's rule for any kind that leaves it). Unlike the
+    /// layout suite's parity theory, these runs read the media table FS-01 §2.1's images module
+    /// fills at MODEL, so the grades compared include the drawn ones — <c>rendered</c> in a
+    /// diagnose, absent from a conversion (FS-09 §3) — and the <c>approximated</c> ones with their
+    /// W3023, which only a picture whose bytes were admitted can earn.
+    /// </para>
+    /// <para>
+    /// The comparison is the one above, so the same two specification differences are left out and
+    /// the rung is read the same way. What this theory adds is two counts per workbook: every
+    /// anchored picture is graded exactly once by each verb — the diagnose's occurrences sum to the
+    /// pictures the drawing parts anchor, the conversion's to those less the drawn ones FS-09 §3
+    /// drops — and the drawn ones are exactly the pictures layer 7 draws faithfully, because a
+    /// diagnose that graded every picture <c>unsupported</c> would agree row for row with a
+    /// conversion that drew none.
+    /// </para>
+    /// </remarks>
+    /// <param name="fixture">The fixture id.</param>
+    /// <param name="pictures">How many top-level pictures its drawing parts anchor.</param>
+    /// <param name="drawn">How many of them layer 7 draws faithfully.</param>
+    [Theory]
+    [InlineData("IMG/anchored-picture-png-jpeg", 2, 2)]
+    [InlineData("IMG/anchored-pictures", 8, 4)]
+    [InlineData("IMG/dangling-blip", 2, 1)]
+    [InlineData("IMG/raster-transcode", 3, 0)]
+    [InlineData("IMG/vector-metafile", 2, 0)]
+    [InlineData("SEC/image-100mp", 1, 0)]
+    public void Every_picture_reaches_the_same_report_from_diagnose_and_from_convert(string fixture, int pictures, int drawn)
+    {
+        string input = FixtureInput(fixture);
+
+        using ConversionRunResult converted = ConversionRun.Run(path: input);
+        ConversionOutcome diagnosed = Inspect(input);
+
+        Frames(diagnosed.Report).ShouldBe(Frames(converted.Report), fixture);
+
+        ReportStatus file = WithoutLicenceRow(converted.Report);
+        diagnosed.Status.ShouldBe(file, fixture);
+        diagnosed.ExitCode.ShouldBe(file.ToExitCode(), fixture);
+        converted.Outcome.Status.ShouldBe(file == ReportStatus.Success ? ReportStatus.Warnings : file, fixture);
+
+        Graded(diagnosed.Report, static _ => true).ShouldBe(pictures, fixture);
+        Graded(diagnosed.Report, static status => status == FeatureStatus.Rendered).ShouldBe(drawn, fixture);
+        Graded(converted.Report, static _ => true).ShouldBe(
+            pictures - drawn,
+            $"{fixture}: FS-09 §3 drops `rendered` from a convert-mode report, and nothing else");
+
+        static int Graded(CompatibilityReport report, Func<FeatureStatus, bool> status) => report.Features
+            .Where(entry => entry.Id == Features.F_IMG_Picture && status(entry.Status))
+            .Sum(static entry => entry.Count);
+    }
 
     [Fact]
     public void A_sparkline_this_build_draws_is_approximated_rather_than_flagged_unsupported()
@@ -745,11 +817,12 @@ public sealed class WorkbookInspectionTests
     ];
 
     /// <summary>
-    /// A report's FS-19 rows that both verbs owe — every status but <c>rendered</c>, and every W42xx
-    /// row but §10.1's three — as text, so a failure prints the row that differs.
+    /// A report's layer-7 rows that both verbs owe — FS-19's and FS-03 §14.1's, every status but
+    /// <c>rendered</c>, every W42xx row but §10.1's three, and W3023 — as text, so a failure prints
+    /// the row that differs.
     /// </summary>
     /// <remarks>
-    /// The four ids are named one by one rather than matched on a shared prefix, for
+    /// The five ids are named one by one rather than matched on a shared prefix, for
     /// <see cref="Sparklines"/>' reason, and the three page-assembly codes by their constants.
     /// </remarks>
     private static IReadOnlyList<string> Frames(CompatibilityReport report) =>
@@ -759,20 +832,35 @@ public sealed class WorkbookInspectionTests
                 && (entry.Id == Features.F_LAY_Shape
                     || entry.Id == Features.F_LAY_Connector
                     || entry.Id == Features.F_LAY_GroupShape
-                    || entry.Id == Features.F_LAY_ShapeGeometryOther))
+                    || entry.Id == Features.F_LAY_ShapeGeometryOther
+                    || entry.Id == Features.F_IMG_Picture))
             .Select(static entry =>
                 $"{entry.Id} {entry.Status} x{entry.Count} "
                 + $"[{string.Join("; ", entry.Locations.Select(static location => $"{location.Sheet}!{location.Ref}!{location.ObjectId}"))}]"
                 + $" :: {entry.Detail}"),
         .. report.Warnings
-            .Where(static warning => warning.Code.StartsWith("W42", StringComparison.Ordinal)
-                && warning.Code != ShapeWarnings.FrameCutByPageBreak
-                && warning.Code != ShapeWarnings.FrameOverTitleBand
-                && warning.Code != ShapeWarnings.FramePastPrintArea)
+            .Where(static warning => (warning.Code.StartsWith("W42", StringComparison.Ordinal)
+                    && warning.Code != ShapeWarnings.FrameCutByPageBreak
+                    && warning.Code != ShapeWarnings.FrameOverTitleBand
+                    && warning.Code != ShapeWarnings.FramePastPrintArea)
+                || warning.Code == LayoutWarnings.PictureConstructNotApplied)
             .Select(static warning =>
                 $"{warning.Code} {warning.Severity} "
                 + $"[{warning.Location?.Sheet}!{warning.Location?.Ref}!{warning.Location?.ObjectId}] :: {warning.Message}"),
     ];
+
+    /// <summary>
+    /// FS-09 §4's ladder over a conversion's report with FS-15's W9001 left out — the one row of an
+    /// unlicensed run that is a fact about the run rather than about the file.
+    /// </summary>
+    /// <param name="report">The sealed conversion report.</param>
+    /// <returns>The rung the file's own rows reach.</returns>
+    private static ReportStatus WithoutLicenceRow(CompatibilityReport report) => ReportStatusLadder.Resolve(
+        TerminalCondition.None,
+        report.Features.Any(static entry => entry.Status == FeatureStatus.Unsupported),
+        report.Features.Any(static entry => entry.Status == FeatureStatus.Approximated),
+        report.Warnings.Any(static warning => warning.Severity >= WarningSeverity.Warn
+            && warning.Code != LicenseWarnings.NoLicenceFound));
 
     /// <summary>A committed fixture's workbook.</summary>
     private static string FixtureInput(string fixture) =>

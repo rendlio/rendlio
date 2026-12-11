@@ -9,8 +9,9 @@ count cap").
 **Expected outcome:** **W8106** (warn) located `(Bomb, A1, "Bomb Picture")`, an
 `F-SEC-image-guard` occurrence with status `skipped`, the image **absent from
 `WorkbookModel.Media`**, and the conversion **continuing** — exit ≥ 1. The same report also carries
-the picture's own `F-IMG-picture` `unsupported`, which takes it to exit 2 at this milestone; the
-two are different claims about one picture and both are true. Whether a breach should instead abort
+the picture's own `F-IMG-picture` `unsupported`, which takes it to exit 2: FS-03 §14.1's layer-7
+picture arm draws only a payload the media table admitted, so a refused one is a picture the page
+loses. The two are different claims about one picture and both are true. Whether a breach should instead abort
 is FS-12 **OPEN-3**, still open.
 
 ## Intent

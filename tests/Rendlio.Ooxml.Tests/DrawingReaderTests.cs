@@ -289,6 +289,221 @@ public sealed class DrawingReaderTests
     }
 
     /// <summary>
+    /// FS-03 §14.1's turn and mirrors are read off the picture's own <c>a:xfrm</c>, each at its
+    /// default where the element does not state it — and a picture with no <c>a:xfrm</c> carries no
+    /// transform at all.
+    /// </summary>
+    /// <remarks>
+    /// The rotation is carried raw, in 60000ths of a degree and with its sign, because whether a
+    /// turn is a whole number of turns is the painter's question; the reader only records it.
+    /// </remarks>
+    [Theory]
+    [InlineData("""<a:xfrm rot="1800000">""", 1_800_000, false, false)]
+    [InlineData("""<a:xfrm flipH="1">""", 0, true, false)]
+    [InlineData("""<a:xfrm flipV="true" rot="-5400000">""", -5_400_000, false, true)]
+    [InlineData("<a:xfrm>", 0, false, false)]
+    public void A_pictures_turn_and_mirrors_are_read_off_its_own_xfrm(
+        string xfrm,
+        int rotation,
+        bool flipH,
+        bool flipV)
+    {
+        DrawingFrame frame = Picture(
+            Blip,
+            $"""{xfrm}<a:off x="1" y="2"/><a:ext cx="3" cy="4"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>""");
+
+        frame.Transform.ShouldBe(new PictureTransform(rotation, flipH, flipV));
+        frame.Crop.ShouldBeNull();
+        frame.Tiled.ShouldBeFalse();
+        frame.Constructs.ShouldBeNull();
+
+        Picture(Blip).Transform.ShouldBeNull("no a:xfrm, no transform");
+    }
+
+    /// <summary>
+    /// A crop is the <c>a:srcRect</c> under the picture's own <c>xdr:blipFill</c>, each side as
+    /// written; a tile is that fill's <c>a:tile</c>; and the empty <c>a:stretch/a:fillRect</c>
+    /// every ordinary picture carries is neither.
+    /// </summary>
+    [Fact]
+    public void A_pictures_crop_and_tile_are_read_off_its_blip_fill()
+    {
+        DrawingFrame cropped = Picture(Blip + """<a:srcRect l="25000" t="-1000" b="12"/><a:stretch><a:fillRect/></a:stretch>""");
+        cropped.Crop.ShouldBe(new PictureCrop(25_000, -1_000, 0, 12));
+        cropped.Tiled.ShouldBeFalse();
+        cropped.Constructs.ShouldBeNull();
+
+        DrawingFrame tiled = Picture(Blip + """<a:tile tx="0" ty="0" sx="100000" sy="100000" flip="none" algn="tl"/>""");
+        tiled.Tiled.ShouldBeTrue();
+        tiled.Crop.ShouldBeNull();
+        tiled.Constructs.ShouldBeNull();
+
+        // An empty srcRect is a crop of nothing, read as written; the painter decides it is none.
+        Picture(Blip + "<a:srcRect/>").Crop.ShouldBe(new PictureCrop(0, 0, 0, 0));
+    }
+
+    /// <summary>
+    /// Every other construct §14.1's arm cannot paint is named once, in the order the markup states
+    /// it: the blip's effects, Office's artistic effects, a stated <c>a:fillRect</c>, and the
+    /// geometry, fill, outline and effect blocks of the picture's own <c>xdr:spPr</c>.
+    /// </summary>
+    [Fact]
+    public void Every_other_construct_is_named_once_in_the_order_the_markup_states_it()
+    {
+        DrawingFrame frame = Picture(
+            """<a:blip r:embed="rId1"><a:alphaModFix amt="50000"/><a:lum bright="20000"/><a:lum contrast="10000"/>"""
+            + """<a:extLst><a:ext uri="{BEBA8EAE-BF5A-486C-A8C5-ECC9F3942E4B}">"""
+            + $"""<a14:imgProps xmlns:a14="{A14}"><a14:imgLayer r:embed="rId9"/></a14:imgProps></a:ext></a:extLst></a:blip>"""
+            + """<a:stretch><a:fillRect l="1000"/></a:stretch>""",
+            """<a:xfrm><a:off x="0" y="0"/><a:ext cx="1" cy="1"/></a:xfrm><a:prstGeom prst="ellipse"><a:avLst/></a:prstGeom>"""
+            + """<a:solidFill><a:srgbClr val="FF0000"/></a:solidFill>"""
+            + """<a:ln w="12700"><a:solidFill><a:srgbClr val="000000"/></a:solidFill></a:ln>"""
+            + """<a:effectLst><a:outerShdw blurRad="40000"><a:srgbClr val="000000"/></a:outerShdw></a:effectLst>"""
+            + "<a:scene3d><a:camera prst=\"orthographicFront\"/><a:lightRig rig=\"threePt\" dir=\"t\"/></a:scene3d><a:sp3d/>");
+
+        frame.Constructs.ShouldNotBeNull().Elements.ShouldBe(
+        [
+            "a:alphaModFix",
+            "a:lum",
+            "a14:imgProps",
+            "a:fillRect",
+            "a:prstGeom (ellipse)",
+            "a:solidFill",
+            "a:ln",
+            "a:effectLst",
+            "a:scene3d",
+            "a:sp3d",
+        ]);
+
+        // The xfrm stated no turn, and the outline's and the shadow's own colours are not fills of
+        // the picture's: each is recognised on its own path and nowhere else.
+        frame.Transform.ShouldBe(new PictureTransform(0, false, false));
+    }
+
+    /// <summary>
+    /// What paints nothing beyond the blip in its rectangle is not a construct: an empty or all-zero
+    /// <c>a:fillRect</c>, the <c>rect</c> preset, <c>a:noFill</c>, an outline with no fill or a
+    /// <c>a:noFill</c> one, an empty <c>a:effectLst</c>, and every extension list — Office's hidden
+    /// fill under <c>xdr:spPr</c>, its local-DPI flag under the blip.
+    /// </summary>
+    /// <param name="blipFill">The picture's <c>xdr:blipFill</c> content.</param>
+    /// <param name="shapeProperties">Its <c>xdr:spPr</c> content.</param>
+    [Theory]
+    [InlineData("""<a:stretch><a:fillRect/></a:stretch>""", """<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>""")]
+    [InlineData("""<a:stretch><a:fillRect l="0" t="0" r="0" b="0"/></a:stretch>""", "<a:noFill/>")]
+    [InlineData("<a:stretch/>", """<a:ln w="9525"/>""")]
+    [InlineData("", """<a:ln><a:noFill/></a:ln><a:effectLst/>""")]
+    [InlineData(
+        "",
+        """<a:extLst><a:ext uri="{909E8E84-426E-40DD-AFC4-6F175D3DCCD1}"><a14:hiddenFill xmlns:a14="http://schemas.microsoft.com/office/drawing/2010/main"><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></a14:hiddenFill></a:ext></a:extLst>""")]
+    public void What_paints_nothing_beyond_the_blip_is_not_a_construct(string blipFill, string shapeProperties)
+    {
+        DrawingFrame frame = Picture(
+            """<a:blip r:embed="rId1"><a:extLst><a:ext uri="{28A0092B-C50C-407E-A947-70E740481C1C}">"""
+            + """<a14:useLocalDpi xmlns:a14="http://schemas.microsoft.com/office/drawing/2010/main" val="0"/></a:ext></a:extLst></a:blip>"""
+            + blipFill,
+            shapeProperties);
+
+        frame.Constructs.ShouldBeNull();
+        frame.Crop.ShouldBeNull();
+        frame.Tiled.ShouldBeFalse();
+    }
+
+    /// <summary>
+    /// A name recognised on one path is not recognised on another: <c>xdr:spPr</c>'s own
+    /// <c>a:blipFill</c> is a construct, and the <c>a:srcRect</c> and <c>a:tile</c> inside it are not
+    /// the picture's crop and tile.
+    /// </summary>
+    [Fact]
+    public void A_construct_off_its_path_is_not_the_pictures()
+    {
+        DrawingFrame frame = Picture(
+            Blip,
+            """<a:blipFill><a:blip r:embed="rId1"/><a:srcRect l="50000"/><a:tile/></a:blipFill>""");
+
+        frame.Constructs.ShouldNotBeNull().Elements.ShouldBe(["a:blipFill"]);
+        frame.Crop.ShouldBeNull();
+        frame.Tiled.ShouldBeFalse();
+    }
+
+    /// <summary>
+    /// Only an anchored picture carries §14.1's facts: a shape stating the same elements carries none,
+    /// and neither does a group whose member picture does.
+    /// </summary>
+    [Fact]
+    public void Only_an_anchored_picture_carries_picture_facts()
+    {
+        const string facts =
+            """<a:xfrm rot="1800000"><a:off x="0" y="0"/><a:ext cx="1" cy="1"/></a:xfrm><a:custGeom/>""";
+
+        DrawingFrame shape = Read(Root(Anchor(
+                "oneCellAnchor",
+                From(0, 0, 0, 0) + Ext(1, 1)
+                + """<xdr:sp><xdr:nvSpPr><xdr:cNvPr id="2" name="S"/><xdr:cNvSpPr/></xdr:nvSpPr>"""
+                + $"""<xdr:spPr>{facts}</xdr:spPr></xdr:sp>""")))
+            .Frames.ShouldHaveSingleItem();
+
+        DrawingFrame group = Read(Root(Anchor(
+                "twoCellAnchor",
+                From(0, 0, 0, 0) + To(4, 0, 4, 0)
+                + """<xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id="2" name="G"/><xdr:cNvGrpSpPr/></xdr:nvGrpSpPr>"""
+                + """<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="3" name="Member"/><xdr:cNvPicPr/></xdr:nvPicPr>"""
+                + """<xdr:blipFill><a:blip r:embed="rId1"/><a:srcRect l="1"/><a:tile/></xdr:blipFill>"""
+                + $"""<xdr:spPr>{facts}</xdr:spPr></xdr:pic></xdr:grpSp>""")))
+            .Frames.ShouldHaveSingleItem();
+
+        foreach (DrawingFrame frame in new[] { shape, group })
+        {
+            frame.Transform.ShouldBeNull(frame.Name);
+            frame.Crop.ShouldBeNull(frame.Name);
+            frame.Tiled.ShouldBeFalse(frame.Name);
+            frame.Constructs.ShouldBeNull(frame.Name);
+        }
+
+        // The control: the same elements on an anchored picture are read.
+        DrawingFrame picture = Picture(Blip + """<a:srcRect l="1"/>""", facts);
+        picture.Transform.ShouldBe(new PictureTransform(1_800_000, false, false));
+        picture.Crop.ShouldBe(new PictureCrop(1, 0, 0, 0));
+        picture.Constructs.ShouldNotBeNull().Elements.ShouldBe(["a:custGeom"]);
+    }
+
+    /// <summary>
+    /// A turn or a crop side outside its lexical space is W2010 and the default — no turn, no inset —
+    /// as the shape path's own transform reader reports it.
+    /// </summary>
+    [Fact]
+    public void A_malformed_turn_or_crop_side_is_W2010_and_the_default()
+    {
+        ReadResult read = Read(Root(Anchor(
+            "oneCellAnchor",
+            From(0, 0, 0, 0) + Ext(1, 1)
+            + """<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="2" name="P"/><xdr:cNvPicPr/></xdr:nvPicPr>"""
+            + """<xdr:blipFill><a:blip r:embed="rId1"/><a:srcRect l="a quarter" t="7"/></xdr:blipFill>"""
+            + """<xdr:spPr><a:xfrm rot="thirty degrees" flipH="1"/></xdr:spPr></xdr:pic>""")));
+
+        DrawingFrame frame = read.Frames.ShouldHaveSingleItem();
+        frame.Transform.ShouldBe(new PictureTransform(0, true, false));
+        frame.Crop.ShouldBe(new PictureCrop(0, 7, 0, 0));
+
+        read.Warnings.Count(static warning => warning.Code == ParseWarnings.UnknownEnumValue).ShouldBe(2);
+    }
+
+    /// <summary>Office 2010's drawing namespace, where <c>a14:imgProps</c> lives.</summary>
+    private const string A14 = "http://schemas.microsoft.com/office/drawing/2010/main";
+
+    /// <summary>A blip embedding the one resolvable picture relationship.</summary>
+    private const string Blip = """<a:blip r:embed="rId1"/>""";
+
+    /// <summary>One anchored picture with the blip fill and shape properties given.</summary>
+    private static DrawingFrame Picture(string blipFill, string shapeProperties = "") =>
+        Read(Root(Anchor(
+                "oneCellAnchor",
+                From(0, 0, 0, 0) + Ext(1, 1)
+                + """<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="2" name="P"/><xdr:cNvPicPr/></xdr:nvPicPr>"""
+                + $"<xdr:blipFill>{blipFill}</xdr:blipFill><xdr:spPr>{shapeProperties}</xdr:spPr></xdr:pic>")))
+            .Frames.ShouldHaveSingleItem();
+
+    /// <summary>
     /// FS-12 §11 item 1's per-sheet image cap, charged where §11 says it is — during the drawing
     /// parse, as each anchor resolves.
     /// </summary>

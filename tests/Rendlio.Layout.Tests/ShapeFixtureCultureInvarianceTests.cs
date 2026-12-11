@@ -294,9 +294,10 @@ public sealed class ShapeFixtureCultureInvarianceTests
     private static IReadOnlyList<string> Graded(string fixture)
     {
         var builder = new ReportBuilder(LayoutStageMessages.Messages);
-        foreach (Sheet sheet in LayoutFixtureRun.Read(fixture).Workbook.Sheets)
+        WorkbookModel workbook = LayoutFixtureRun.Read(fixture).Workbook;
+        foreach (Sheet sheet in workbook.Sheets)
         {
-            DrawingLayer.Classify(sheet, builder);
+            DrawingLayer.Classify(sheet, workbook.Media, builder);
         }
 
         return [.. ReportShape.Of(LayoutReport.Seal(builder)).Where(Drawing)];

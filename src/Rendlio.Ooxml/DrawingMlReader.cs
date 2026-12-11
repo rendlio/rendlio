@@ -273,6 +273,51 @@ internal sealed class DrawingMlReader
     }
 
     /// <summary>
+    /// Reads the turn and the mirrors a picture's own <c>a:xfrm</c> states (FS-03 §14.1), leaving
+    /// the reader where it is.
+    /// </summary>
+    /// <param name="reader">A reader positioned on the element.</param>
+    /// <returns>The transform, with every attribute the element did not state at its default.</returns>
+    /// <remarks>
+    /// Attributes only: <c>a:off</c> and <c>a:ext</c> are the element's children and a top-level
+    /// picture's rectangle is its anchor's, so they are not read (<see cref="PictureTransform"/> says
+    /// why). The same <c>@rot</c>, <c>@flipH</c> and <c>@flipV</c> readers <see cref="ReadTransform"/>
+    /// uses, so a malformed value takes the same W2010 and the same default on both paths.
+    /// </remarks>
+    internal PictureTransform ReadPictureTransform(XmlReader reader) => new(
+        Angle(reader, "rot", "xfrm/@rot") ?? 0,
+        XmlAttributes.ReadOptionalBoolean(reader.GetAttribute("flipH"), "xfrm/@flipH", _report, _where) ?? false,
+        XmlAttributes.ReadOptionalBoolean(reader.GetAttribute("flipV"), "xfrm/@flipV", _report, _where) ?? false);
+
+    /// <summary>
+    /// Reads a picture's <c>a:srcRect</c> (FS-03 §14.1), leaving the reader where it is.
+    /// </summary>
+    /// <param name="reader">A reader positioned on the element.</param>
+    /// <returns>The four insets as written, <c>0</c> for each one the element does not state.</returns>
+    internal PictureCrop ReadSourceRectangle(XmlReader reader) => new(
+        Percent(reader, "l", "srcRect/@l") ?? 0,
+        Percent(reader, "t", "srcRect/@t") ?? 0,
+        Percent(reader, "r", "srcRect/@r") ?? 0,
+        Percent(reader, "b", "srcRect/@b") ?? 0);
+
+    /// <summary>
+    /// Whether a <c>CT_RelativeRect</c> — an <c>a:fillRect</c>, say — states any side other than
+    /// zero, leaving the reader where it is.
+    /// </summary>
+    /// <param name="reader">A reader positioned on the element.</param>
+    /// <param name="element">The element's local name, for the W2010 path of a malformed side.</param>
+    /// <returns>
+    /// <see langword="true"/> when at least one of <c>@l</c>, <c>@t</c>, <c>@r</c>, <c>@b</c> is
+    /// present and non-zero — FS-03 §14.1's "stated" <c>a:fillRect</c>, as against the empty one
+    /// every ordinary picture carries.
+    /// </returns>
+    internal bool StatesInsets(XmlReader reader, string element) =>
+        (Percent(reader, "l", string.Concat(element, "/@l")) ?? 0) != 0
+        | (Percent(reader, "t", string.Concat(element, "/@t")) ?? 0) != 0
+        | (Percent(reader, "r", string.Concat(element, "/@r")) ?? 0) != 0
+        | (Percent(reader, "b", string.Concat(element, "/@b")) ?? 0) != 0;
+
+    /// <summary>
     /// Reads one <c>a:prstGeom</c> or <c>a:custGeom</c>, leaving the reader on its end tag
     /// (FS-19 §2.1).
     /// </summary>

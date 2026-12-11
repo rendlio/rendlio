@@ -74,14 +74,14 @@ public sealed class FixtureRegeneration
             });
 
     /// <summary>
-    /// The same opt-in for the FS-01 §2.1 image fixtures. One workbook per directory, like the
-    /// PARSE generator.
+    /// The same opt-in for the FS-01 §2.1 image fixtures — the four one-sheet packages and
+    /// FS-03 §14.1's two-sheet one. One workbook per directory, like the PARSE generator.
     /// </summary>
     [Fact]
     public void Rewrites_the_IMG_fixtures_only_when_asked() =>
         Rewrite(
-            ImageFixtures.All,
-            ImageFixtures.All,
+            ImageFixtures.Generated,
+            ImageFixtures.Generated,
             static fixture => File.WriteAllBytes(RepoPaths.FixtureInput(fixture), ImageFixtures.Build(fixture)));
 
     /// <summary>

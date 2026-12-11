@@ -190,7 +190,7 @@ features:
 
   # --- IMG (FS-01) ---
   - { id: F-IMG-metafile,   area: IMG, title: "EMF/WMF vector metafiles (detected, never rendered)",          milestone: OUT, fs: FS-01, fixtures: [IMG/vector-metafile] }
-  - { id: F-IMG-picture,    area: IMG, title: "anchored picture (xdr:pic) in a worksheet drawing",                        milestone: M1S, fs: FS-01, fixtures: [IMG/anchored-picture-png-jpeg, IMG/dangling-blip] }
+  - { id: F-IMG-picture,    area: IMG, title: "anchored JPEG/PNG picture (xdr:pic) drawn at its FS-03 §14 frame",        milestone: M1,  fs: FS-01, fixtures: [IMG/anchored-picture-png-jpeg, IMG/anchored-pictures, IMG/dangling-blip] }
   # No fixture yet, deliberately: FS-01 §2.1.1 (RE-1226) is the spec and ADR-020 the decision, with
   # no translator written. The fixture lands with the translator. The row exists now because
   # `gen-features validate` REG001/REG007 refuse an id the FS names and the registry does not carry.

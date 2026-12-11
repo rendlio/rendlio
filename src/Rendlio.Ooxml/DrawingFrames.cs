@@ -4,15 +4,16 @@ using Rendlio.Report;
 namespace Rendlio.Ooxml;
 
 /// <summary>
-/// FS-03 §14's report pass: one <c>features[]</c> occurrence for every anchored frame a sheet
-/// carries, so that nothing a workbook draws is absent from its report (FS-00 §7).
+/// FS-03 §14's report pass: one <c>features[]</c> occurrence for every anchored frame of a kind
+/// layer 7 does not draw, so that nothing a workbook draws is absent from its report (FS-00 §7).
 /// </summary>
 /// <remarks>
 /// <para><b>Why this exists, and why it is a pass of its own.</b> Layer 7 of FS-03 §12 draws the
-/// three kinds RE-1162 phase 4a landed and no others, so every frame of a kind it does not claim —
-/// a picture, a chart, SmartArt, a form control — is anchored by the file and missing from the
-/// output. Those are the kinds this pass still reports, and only those: a kind layer 7 draws
-/// reports itself at the moment of drawing (FS-19 §11) and falls through the switch below.
+/// three kinds RE-1162 phase 4a landed and the picture RE-1248 landed, and no others, so every
+/// frame of a kind it does not claim — a text box's body, SmartArt, a form control — is anchored
+/// by the file and missing from the output. Those are the kinds this pass still reports, and only
+/// those: a kind layer 7 draws reports itself at the moment of drawing (FS-19 §11) and falls
+/// through the switch below.
 /// Until RE-784 there was not even an id to say so with — the registry named a raster needing
 /// transcode, a metafile and an embedded object's cached image, and named neither a picture's
 /// presence nor DrawingML geometry at all. RE-784 minted the seven rows (FS-01 §2.1's
@@ -27,14 +28,14 @@ namespace Rendlio.Ooxml;
 /// the model, and the model knows the sheet it sits on and the cell its anchor hangs off. FS-09
 /// §2's location is <c>(sheet, ref, objectId)</c> and a frame can fill all three: the sheet name,
 /// the anchor's top-left cell in A1, and <c>xdr:cNvPr/@name</c>. That is the difference between
-/// "this package contains a picture" and "the logo on Invoice at B2 is not drawn", and it is why
+/// "this package contains a diagram" and "the diagram on Summary at B2 is not drawn", and it is why
 /// this pass is after MODEL rather than beside the three package-level ones.</para>
-/// <para><b>One occurrence per frame.</b> Two frames embedding one media part are two pictures on
-/// the page and two losses, so they are two occurrences — unlike <see cref="MediaParts"/>, whose
-/// subject is the part and which reports a part two drawings embed once. An anchor with no
-/// <c>xdr:from</c> — an <c>xdr:absoluteAnchor</c>, or a cell anchor whose corner the file omitted —
-/// has no cell to name, and the location then carries the sheet and the frame name alone rather
-/// than a cell the file never gave it.</para>
+/// <para><b>One occurrence per frame.</b> Two frames are two objects on the page and two losses, so
+/// they are two occurrences — unlike <see cref="MediaParts"/>, whose subject is the part and which
+/// reports a part two drawings reach once. An anchor with no <c>xdr:from</c> — an
+/// <c>xdr:absoluteAnchor</c>, or a cell anchor whose corner the file omitted — has no cell to name,
+/// and the location then carries the sheet and the frame name alone rather than a cell the file
+/// never gave it. <see cref="Locate"/> is that composition, and layer 7 uses it too.</para>
 /// <para><b>A hidden frame is <see cref="FeatureStatus.Skipped"/>, not
 /// <see cref="FeatureStatus.Unsupported"/>.</b> FS-03 <b>OPEN-50</b> implemented "a hidden frame
 /// covers no cell", so it extends nothing and Excel does not show it; a frame the engine would not
@@ -56,35 +57,19 @@ namespace Rendlio.Ooxml;
 /// §14's own stated narrowing and lands with §4.3's arm.</para>
 /// <para><b>No new warning code.</b> FS-00 §15 rule 2 bans inventing one, and the occurrences carry
 /// the report: a reader filters <c>features[]</c> on the id, and <c>unsupported</c> is already
-/// exit 2 (FS-09 §4). Two W-codes in this area do fire, neither of them this pass's: FS-05's
-/// W4021, unchanged, and FS-01 §2.1's <b>W4106</b> for a picture whose <c>@r:embed</c> the package
-/// does not answer — raised by the images module, which is the stage that opens the parts and so
-/// the stage that knows. What this pass contributes to that picture is the same
-/// <c>F-IMG-picture</c> occurrence every picture earns, with a <c>detail</c> that says which of
-/// FS-01 §2.1's three byte sources the frame had.</para>
+/// exit 2 (FS-09 §4). FS-05's W4021 is the one W-code beside this pass, and it is not this pass's
+/// either.</para>
+/// <para><b>Pictures left this pass with RE-1248.</b> Until then it recorded one
+/// <c>F-IMG-picture</c> occurrence for every anchored <c>xdr:pic</c>, worded off
+/// <see cref="DrawingFrame.Source"/>. Layer 7 now draws a picture, so FS-19 §11's rule moves the
+/// whole kind out: <c>Rendlio.Layout.PictureFramePainter</c> records every picture's occurrence at
+/// the moment it decides — drawn, approximated, not printed, hidden or byteless, the last in the
+/// same three wordings this pass used to choose between — and a diagnose reaches the same decision
+/// through <c>DrawingLayer.Classify</c>, so neither verb loses the sentence. FS-01 §2.1's
+/// <b>W4106</b> for a dangling <c>@r:embed</c> is unchanged and is still the images module's.</para>
 /// </remarks>
 public static class DrawingFrames
 {
-    private const string PictureDetail =
-        "An anchored picture is present and nothing is drawn in its anchor rectangle (FS-01 §2.1, "
-        + "FS-03 §14). Layer 7 of FS-03 §12 paints no picture at this milestone, so the area the "
-        + "picture occupies is left as the sheet beneath it renders. This entry is about the "
-        + "picture's presence; what its bytes are — a pass-through JPEG or PNG, a raster needing "
-        + "transcode, a metafile — is FS-01 §2.1's own row on the media part.";
-
-    private const string DanglingPictureDetail =
-        "An anchored picture is present and the package does not hold the bytes it references: "
-        + "a:blip/@r:embed resolves to no image part (FS-01 §2.1). Nothing is drawn in its anchor "
-        + "rectangle, and unlike a picture whose codec this milestone does not draw, that is the "
-        + "final reading rather than a milestone gap — no release can draw bytes the file does not "
-        + "carry. W4106 is the warning, located at this same frame.";
-
-    private const string LinkedPictureDetail =
-        "An anchored picture is present and links to an image outside the package: a:blip states "
-        + "@r:link and no @r:embed, so the package holds no image part for it (FS-01 §2.1). Nothing "
-        + "is drawn in its anchor rectangle. Rendlio Sheets reads no file the input does not carry, "
-        + "so this is the final reading rather than a milestone gap.";
-
     private const string TextBoxDetail =
         "A DrawingML text box is present and its text is not drawn (FS-03 §14). Layer 7 of "
         + "FS-03 §12 paints no text body at this milestone, so text a reader can see in Excel is "
@@ -201,10 +186,6 @@ public static class DrawingFrames
         // registry row renamed or removed breaks this file at the next build.
         switch (frame.Kind)
         {
-            case DrawingFrameKind.Picture:
-                report.Add(Features.F_IMG_Picture, status, where, Detail(frame));
-                break;
-
             case DrawingFrameKind.TextBox:
                 report.Add(Features.F_LAY_Textbox, status, where, Detail(frame));
                 break;
@@ -212,13 +193,16 @@ public static class DrawingFrames
             case DrawingFrameKind.Shape:
             case DrawingFrameKind.Connector:
             case DrawingFrameKind.GroupShape:
+            case DrawingFrameKind.Picture:
                 // FS-19 §11: "a frame kind layer 7 draws is reported by the layer at the moment of
                 // drawing; the pre-render emitter reports only the kinds it does not yet draw, and
                 // stops reporting a kind when its rendering child lands." RE-1162 phase 4a is that
-                // child for these three — `Rendlio.Layout.ShapeFramePainter` records
+                // child for the first three — `Rendlio.Layout.ShapeFramePainter` records
                 // `F-LAY-shape`, `F-LAY-connector` and `F-LAY-group-shape` at the grade each
-                // frame's own rules earn — so reporting them here too would double every one of
-                // them. A TEXT BOX keeps its row above: §7's body is phase 5's, so `F-LAY-textbox`
+                // frame's own rules earn — and RE-1248 is that child for a picture, whose
+                // `F-IMG-picture` `Rendlio.Layout.PictureFramePainter` records for every picture,
+                // the hidden and the byteless included. Reporting any of them here too would double
+                // it. A TEXT BOX keeps its row above: §7's body is phase 5's, so `F-LAY-textbox`
                 // is still a kind nothing draws. Its *outline* is drawn, and is one
                 // `F-LAY-shape` occurrence written by that painter, which is §11's "a shape with
                 // text is one `F-LAY-shape` AND one `F-LAY-textbox`".
@@ -245,21 +229,11 @@ public static class DrawingFrames
 
     private static string Detail(DrawingFrame frame) => frame.Hidden ? HiddenDetail : frame.Kind switch
     {
-        // No arm for Shape, Connector or GroupShape, and none is reachable: the switch in `Record`
-        // publishes no detail for the three kinds layer 7 draws (FS-19 §11), so this is called
-        // only where its result is spent. Their three strings went with the rows.
-        // §2.1 owes a picture with no bytes a different sentence from one whose bytes this
-        // milestone does not draw, and the frame carries which it is. The status is the same
-        // `unsupported` either way — the page loses a picture in all three cases — so these do not
-        // split the entry; what they change is the `detail` FS-09 §6 aggregates, and the two
-        // byteless arms additionally earn a W-code of their own (W4106 for the dangling one,
-        // raised by the images module, which is the stage that knows which parts were admitted).
-        DrawingFrameKind.Picture => frame.Source switch
-        {
-            PictureSource.Dangling => DanglingPictureDetail,
-            PictureSource.Linked => LinkedPictureDetail,
-            _ => PictureDetail,
-        },
+        // No arm for Shape, Connector, GroupShape or Picture, and none is reachable: the switch in
+        // `Record` publishes no detail for the four kinds layer 7 draws (FS-19 §11), so this is
+        // called only where its result is spent. Their strings went with the rows — a picture's
+        // three byte-source wordings to Rendlio.Layout.PictureFramePainter, which chooses between
+        // them off the same DrawingFrame.Source.
         DrawingFrameKind.TextBox => TextBoxDetail,
         _ => SmartArtDetail,
     };

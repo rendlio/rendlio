@@ -246,8 +246,8 @@ public sealed class DrawingFramePagesFixtureTests
     /// §14's fourth bullet clips a drawing to the page body and FS-19 §10.1 measures which rectangle
     /// that is — the page's <em>content block</em>, not the frame's own rectangle — so a frame cut
     /// by a break is drawn whole and cut by the block it is drawn under. The wrapper is per frame
-    /// rather than one around layer 7, which is what lets RE-1248's arm land beside this one without
-    /// sharing a graphics state with it.
+    /// rather than one around layer 7, which is what let RE-1248's picture arm land beside this one
+    /// without sharing a graphics state with it.
     /// </para>
     /// <para>
     /// This page's block is the eight 56.25 pt columns and the thirty-four 20 pt rows its slice

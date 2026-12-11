@@ -760,11 +760,13 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
     /// part named, and the <c>HRN013</c> carries it. A set nobody could measure must not read like a
     /// set that was measured and came back empty; here it is a set measured over a document read
     /// short, which the same sentence covers.</para>
-    /// <para><strong>Measured 2026-11-22, re-counted 2026-12-04, and the measurement is why this
+    /// <para><strong>Measured 2026-11-22, re-counted 2026-12-10, and the measurement is why this
     /// row is not closed.</strong>
-    /// Of 260 workbooks under <c>spec/fixtures/</c>, 252 open as packages and
+    /// Of 261 workbooks under <c>spec/fixtures/</c>, 253 open as packages and
     /// <strong>forty</strong> are desktop-Excel saves (<c>fileVersion/@appName="xl"</c>). The
-    /// first two totals move whenever a fixture is added — they last did on 2026-12-04, when
+    /// first two totals move whenever a fixture is added — they last did on 2026-12-10, when
+    /// RE-1248 landed <c>IMG/anchored-pictures</c>, one generator-authored workbook that moved the
+    /// first two and not the third, and before that on 2026-12-04, when
     /// RE-1185 landed seven Excel-authored formatting-profile certification fixtures under
     /// <c>spec/fixtures/REC/</c> and RE-1246 landed seven Excel-authored M6 chart-family probes
     /// under <c>spec/fixtures/CHT/</c>, which moved the third with them, and RE-1244 landed
@@ -809,7 +811,7 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
     /// forty of them now, across seven authoring runs on <em>one</em> Excel build: all
     /// forty carry <c>rupBuild="30326"</c>. Seven builds would have been seven independent
     /// chances at a counter-example; one build authored seven times is the weaker claim, and it is
-    /// the one the bytes carry. <strong>Two of the thirty-nine</strong> packages in the tree
+    /// the one the bytes carry. <strong>Two of the forty</strong> packages in the tree
     /// that hold a drawing part carry the wrapper, and only one of them bears on the sentence this
     /// row rests on. The first is <c>LAY/shapes-basic</c>, which RE-1228 wrote it into on
     /// purpose — FS-03 §14's form-control recognition row records Excel writing a control's shape
@@ -835,12 +837,15 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
     /// generator-authored, neither wrapped — the twenty-seventh with RE-1240's
     /// <c>CHT/chartex</c>, the twenty-eighth with RE-1368's second copy of one of RE-1163's six,
     /// the twenty-ninth through thirty-fifth with RE-1246's seven M6 family probes, none of them
-    /// wrapped, and the thirty-sixth through thirty-ninth with RE-1244's four <c>CHT/</c> render
-    /// fixtures, generator-authored too and so moving this total and not the Excel-save one.
+    /// wrapped, the thirty-sixth through thirty-ninth with RE-1244's four <c>CHT/</c> render
+    /// fixtures, generator-authored too and so moving this total and not the Excel-save one, and
+    /// the fortieth with RE-1248's <c>IMG/anchored-pictures</c>, generator-authored as well and
+    /// carrying two unwrapped drawing parts.
     /// The cardinal counts packages holding a drawing part rather than drawing parts, and since
     /// RE-1163 the two differ: <c>LAY/drawing-frame-pages</c> holds two, each chart probe holds
     /// between three and eighteen, RE-1244's <c>CHT/axis-autoscale-matrix</c> holds eight and its
-    /// <c>CHT/no-cache-detect</c> two, and every part of each is read for the wrapper even so. Every
+    /// <c>CHT/no-cache-detect</c> two, <c>IMG/anchored-pictures</c> two, and every part of each is
+    /// read for the wrapper even so. Every
     /// cardinal in this paragraph is asserted by <c>WorkbookProbeReaderTests</c> over the whole of
     /// <c>spec/fixtures/</c> rather than left as prose, so a forty-first Excel save reddens here —
     /// which is how the ten that arrived on 2026-11-28 were found and checked one by one. FS-13

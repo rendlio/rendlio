@@ -48,9 +48,9 @@ public sealed class ImageFixtureTests
     /// <remarks>
     /// <see cref="ImageFixtures.AnchoredPicture"/> is not here and must not be: its payloads are
     /// pass-through, so §2.1's table gives them no warning and no codec row at all. What it earns
-    /// instead — <c>F-IMG-picture</c>, one occurrence per anchored frame — is recorded a stage
-    /// later, by FS-03 §14's pass over the model, which this project's run harness does not reach.
-    /// That boundary is asserted below rather than skipped over, and end to end by
+    /// instead — <c>F-IMG-picture</c>, one occurrence per anchored frame — is recorded by layer 7's
+    /// picture arm (FS-03 §14.1, RE-1248), which this project's run harness does not reach. That
+    /// boundary is asserted below rather than skipped over, and end to end by
     /// <c>Rendlio.Engine.Tests.DrawingFlaggingFixtureTests</c>.
     /// </remarks>
     public static TheoryData<string> CodecFixtures =>
@@ -265,8 +265,8 @@ public sealed class ImageFixtureTests
     {
         // FS-01 §2.1's last row is the one entry in that table this stage does NOT record. A JPEG
         // and a PNG need no codec, so neither codec arm may fire for them; what they earn is
-        // F-IMG-picture, one occurrence per anchored FRAME, and a frame is on the model — which is
-        // a stage this project's harness does not reach.
+        // F-IMG-picture, one occurrence per anchored FRAME, written by layer 7's picture arm when it
+        // draws (or declines) the frame — a stage this project's harness does not reach.
         //
         // Asserted here rather than left implicit, because the silence is load-bearing in two
         // directions. A change that closed OPEN-38 (b) by widening F-IMG-transcode onto

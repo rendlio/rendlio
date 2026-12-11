@@ -267,6 +267,7 @@ body clip frame and layer 6's cells, and **nothing in layer 7**.
 
 That is not a placeholder. It is the claim that the seam is free when nobody is behind it: a frame
 considered and declined emits no op at all, so this golden is what a painter has to move *on purpose*.
-Two of the three have landed and neither moved it — RE-1162 phase 4a's shape painter is composed on
-every run and this workbook anchors no shape, and RE-1244's chart painter is `Rendlio.Engine`'s
-composition rather than this assembly's — and RE-1248's picture painter is the one still to come.
+All three have landed and none moved it — RE-1162 phase 4a's shape painter is composed on every run
+and this workbook anchors no shape, RE-1244's chart painter is `Rendlio.Engine`'s composition rather
+than this assembly's, and RE-1248's picture arm is composed on every run too and this workbook
+anchors no picture.
