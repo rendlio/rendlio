@@ -573,6 +573,68 @@ public sealed class NativeRecalcEngineTests
     }
 
     /// <summary>
+    /// A sheet-scoped name the shim refuses shadows its workbook-scoped twin on its own sheet and
+    /// on no other — FS-11 §3.2 step 3's "for references made from that sheet".
+    /// </summary>
+    /// <remarks>
+    /// The other control for
+    /// <see cref="A_refused_sheet_scoped_name_still_shadows_its_workbook_scoped_twin"/>: a remedy
+    /// that refused the identifier on every sheet would pass that test and red this one. The second
+    /// sheet repeats the first one's grid, so the same rule read there answers from the twin on
+    /// <c>Gantt!B3</c>: eighteen header days.
+    /// </remarks>
+    [Fact]
+    public void A_refused_sheet_scoped_name_leaves_its_twin_to_every_other_sheet()
+    {
+        WorkbookModel grid = GanttGrid(
+            Name("task_start", 0, "Gantt!$B2"), Name("task_start", null, "Gantt!$B$3"));
+        Sheet other = grid.Sheets[0] with { Index = 1, SheetId = 2, Name = "Other" };
+
+        using NativeRecalcEngine engine = NativeShim.Engine();
+        using IWorkbookHandle workbook = engine.LoadWorkbook(
+            grid with { Sheets = [.. grid.Sheets, other] }, CancellationToken.None);
+
+        engine.PrepareExpression(workbook, 0, new CellRef(2, 4), "D$1>=task_start")
+            .Refusal.ShouldNotBeNull().Subject.ShouldBe("task_start");
+
+        PreparedExpression prepared =
+            engine.PrepareExpression(workbook, 1, new CellRef(2, 4), "D$1>=task_start");
+        prepared.Refusal.ShouldBeNull();
+
+        HeaderDaysMatching(engine, workbook, prepared).ShouldBe(18);
+    }
+
+    /// <summary>
+    /// A formula-valued name that reads a sheet-scoped name the shim refuses is refused itself, by
+    /// its own name, and is never evaluated against that name's workbook-scoped twin.
+    /// </summary>
+    /// <remarks>
+    /// The shim evaluates a formula-valued name once, from the first sheet, and the
+    /// <c>task_start</c> it reads there is the sheet-scoped one. The order below is the one a shim
+    /// that noted each declaration only as it reached it would get wrong: the twin is registered
+    /// before <c>task_end</c> is evaluated, and the sheet-scoped name comes after it. The shim reads
+    /// every name before it registers any, so the order decides nothing.
+    /// </remarks>
+    [Fact]
+    public void A_formula_valued_name_that_reads_a_refused_sheet_scoped_name_is_refused_by_name()
+    {
+        using NativeRecalcEngine engine = NativeShim.Engine();
+        using IWorkbookHandle workbook = engine.LoadWorkbook(
+            GanttGrid(
+                Name("task_start", null, "Gantt!$B$3"),
+                Formula("task_end", null, "task_start+3"),
+                Name("task_start", 0, "Gantt!$B2")),
+            CancellationToken.None);
+
+        PreparedExpression prepared =
+            engine.PrepareExpression(workbook, 0, new CellRef(2, 4), "D$1<=task_end");
+
+        ExpressionRefusal refusal = prepared.Refusal.ShouldNotBeNull();
+        refusal.Kind.ShouldBe(ExpressionRefusalKind.UnresolvableName);
+        refusal.Subject.ShouldBe("task_end");
+    }
+
+    /// <summary>
     /// A reference-valued name on a sheet whose name has to be QUOTED resolves on that sheet — the
     /// shape of the template FS-11 OPEN-22 is about, written absolute.
     /// </summary>

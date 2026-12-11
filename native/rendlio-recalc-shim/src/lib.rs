@@ -50,6 +50,7 @@ pub mod reanchor;
 pub mod wire;
 
 use std::cell::RefCell;
+use std::collections::BTreeSet;
 use std::os::raw::{c_int, c_void};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::{Arc, Mutex};
@@ -60,6 +61,7 @@ use formualizer_eval::engine::named_range::{NameScope, NamedDefinition};
 use formualizer_eval::engine::DeterministicMode;
 use formualizer_eval::interpreter::Interpreter;
 use formualizer_eval::timezone::TimeZoneSpec;
+use formualizer_eval::SheetId;
 use formualizer_parse::parser::{ASTNode, ASTNodeType, ReferenceType};
 use formualizer_workbook::{Workbook, WorkbookConfig};
 
@@ -182,6 +184,10 @@ struct Prepared {
 pub struct WorkbookHandle {
     wb: Workbook,
     sheet_names: Vec<String>,
+    /// Every SHEET-scoped defined name the workbook declares, modelled or not, keyed as the engine
+    /// keys one: the sheet's id and the folded identifier. [`name_resolves`] reads it, and says why
+    /// a declaration rather than a registration is what shadows.
+    declared_on_sheet: BTreeSet<(SheetId, String)>,
     /// Interior mutability because the analysis form takes the handle by shared pointer, as
     /// every entry point does. A `Mutex` rather than a `RefCell` so that a caller which does hand
     /// one handle between threads cannot trip a non-atomic borrow counter.
@@ -673,7 +679,14 @@ fn load_workbook(e: &Engine, blob: &[u8]) -> Result<WorkbookHandle, ShimError> {
     // the ad-hoc `Interpreter` path does not resolve that variant, so the shim evaluates the name's
     // own text once here, against the same frozen clock, and registers the result as a literal.
     // ADR-019 decision 4, fourth bullet — the measured remedy, not a guess.
+    //
+    // Every name is READ before any is registered. Which names a sheet declares decides what a name
+    // read from that sheet denotes (`name_resolves`), and the formula route reads names while the
+    // loop below is still registering them: a formula-valued name declared ahead of a sheet-scoped
+    // name it reads must still find that name declared. Grown rather than sized from the count,
+    // for the reason `sheet_names` is.
     let name_count = r.u32()?;
+    let mut names = Vec::new();
     for _ in 0..name_count {
         let name = r.string()?;
         let scope = r.u32()?;
@@ -689,6 +702,16 @@ fn load_workbook(e: &Engine, blob: &[u8]) -> Result<WorkbookHandle, ShimError> {
                 wb.engine().sheet_id(sheet).ok_or_else(|| format!("unknown sheet {sheet}"))?,
             )
         };
+        names.push((name, scope, is_formula, text));
+    }
+    let declared_on_sheet: BTreeSet<(SheetId, String)> = names
+        .iter()
+        .filter_map(|(name, scope, ..)| match scope {
+            NameScope::Sheet(id) => Some((*id, name.to_lowercase())),
+            NameScope::Workbook => None,
+        })
+        .collect();
+    for (name, scope, is_formula, text) in names {
         // A name this shim cannot MODEL is skipped, never fatal — FS-11 §2.7 (c) row 6: "an
         // unresolvable name is a refusal of every rule that reads it", and that row says in terms
         // that a refusal is of "that rule — never the conversion, and never another rule".
@@ -696,7 +719,9 @@ fn load_workbook(e: &Engine, blob: &[u8]) -> Result<WorkbookHandle, ShimError> {
         // Skipping is not a workaround for the failure; it is how the refusal is delivered. An
         // unregistered name makes `analyse`'s `name_is_defined` answer false, which puts it in the
         // inspection's `unresolved_names`, which `Inspection::refusal` turns into `ERR_REFUSED`
-        // carrying the identifier — for the rules that READ it, and no others.
+        // carrying the identifier — for the rules that READ it, and no others. A sheet-scoped one
+        // answers false on its sheet even where a workbook-scoped name of the same identifier is
+        // registered, because the sheet still declares it: see `name_resolves`.
         //
         // It is reachable and this round widened it: `parse_reference_text` accepts only `Cell`
         // and `Range`, so a 3-D (`Sheet1:Sheet3!$A$1`) or multi-area name is `Ok(None)`; and
@@ -710,7 +735,7 @@ fn load_workbook(e: &Engine, blob: &[u8]) -> Result<WorkbookHandle, ShimError> {
         // engine's model cannot hold.
         let definition = if is_formula {
             let sheet = sheet_names.first().cloned().unwrap_or_else(|| "Sheet1".to_string());
-            match eval_text(&wb, &sheet, 1, 1, &text) {
+            match eval_text(&wb, &declared_on_sheet, &sheet, 1, 1, &text) {
                 Ok(value) => NamedDefinition::Literal(value),
                 Err(e) => {
                     unmodelled.push(format!("{name} ({e})"));
@@ -758,6 +783,7 @@ fn load_workbook(e: &Engine, blob: &[u8]) -> Result<WorkbookHandle, ShimError> {
     Ok(WorkbookHandle {
         wb,
         sheet_names,
+        declared_on_sheet,
         prepared: Mutex::new(Vec::new()),
         last_error: e.last_error.clone(),
     })
@@ -1076,7 +1102,7 @@ fn analyse(
 
     // The name lookup is scoped to the anchor's sheet, because a sheet-scoped name shadows a
     // workbook-scoped one for references made from that sheet (FS-11 §3.2 step 3).
-    let name_is_defined = |name: &str| h.wb.engine().has_name(name, Some(sheet.as_str()));
+    let name_is_defined = |name: &str| name_resolves(&h.wb, &h.declared_on_sheet, sheet, name);
 
     let (ast, inspection, parse_status, message) = match formualizer_parse::parse(text) {
         Ok(ast) => {
@@ -1113,6 +1139,39 @@ fn analyse(
         .unwrap_or_default();
 
     Ok(Prepared { sheet_index, anchor_row, anchor_col, ast, inspection, parse_status, extent })
+}
+
+/// Whether `name`, read from `sheet`, denotes a definition the engine holds. This is the one name
+/// lookup both routes make — [`analyse`] for a rule, [`eval_text`] for a formula-valued name — so
+/// the two cannot disagree about what a name denotes.
+///
+/// **A sheet-scoped name shadows because its sheet declares it, not because this shim could model
+/// it.** FS-11 §3.2 step 3: "sheet-scoped names shadow workbook-scoped names for references made
+/// from that sheet". The engine applies that rule over the names it HOLDS, and a name the shim
+/// refused is declared but not held. The engine's lookup falls through to the workbook scope when
+/// the sheet holds nothing, so it lands on a workbook-scoped name of the same identifier. A rule on
+/// that sheet would then answer from a name its reference does not denote, with no refusal and no
+/// fault, while `load_workbook`'s note says every rule reading the name is refused. So a
+/// workbook-scoped answer is taken only for a name the reader's sheet does not declare. Otherwise
+/// the reader is refused by name: FS-11 OPEN-5's fallback, "a resolution this document cannot
+/// justify refuses the rule per §2.7 (c) row 6 rather than guessing a binding".
+///
+/// `to_lowercase` is the engine's own key for a name (`formualizer-eval`'s `normalize_name_key`)
+/// while `case_sensitive_names` is off, which is its default and this shim's setting. So a reader
+/// that spells the name in another case is shadowed exactly where the engine would have found it.
+fn name_resolves(
+    wb: &Workbook,
+    declared_on_sheet: &BTreeSet<(SheetId, String)>,
+    sheet: &str,
+    name: &str,
+) -> bool {
+    let Some(id) = wb.engine().sheet_id(sheet) else {
+        return false;
+    };
+    wb.engine().resolve_name_entry(name, id).is_some_and(|entry| {
+        entry.scope == NameScope::Sheet(id)
+            || !declared_on_sheet.contains(&(id, name.to_lowercase()))
+    })
 }
 
 /// The analysis form's response — every fact one parse produced, refused or not.
@@ -1301,6 +1360,7 @@ fn write_value(
 /// refuses the rules that read the name and no others.
 fn eval_text(
     wb: &Workbook,
+    declared_on_sheet: &BTreeSet<(SheetId, String)>,
     sheet: &str,
     row: u32,
     col: u32,
@@ -1308,7 +1368,7 @@ fn eval_text(
 ) -> Result<LiteralValue, String> {
     let ast = formualizer_parse::parse(text).map_err(|e| format!("parse: {e:?}"))?;
     let inspection =
-        preflight::inspect(text, &ast, &|name| wb.engine().has_name(name, Some(sheet)));
+        preflight::inspect(text, &ast, &|name| name_resolves(wb, declared_on_sheet, sheet, name));
     if let Some(r) = inspection.refusal() {
         return Err(r.to_string());
     }
