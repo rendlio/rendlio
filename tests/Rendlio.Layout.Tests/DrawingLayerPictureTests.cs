@@ -79,6 +79,48 @@ public sealed class DrawingLayerPictureTests
     }
 
     /// <summary>
+    /// <c>images[]</c> is the document's and not a sheet's: a part two sheets draw is one entry that
+    /// both sheets' ops name, and the ids keep counting across the sheet boundary in page order.
+    /// </summary>
+    /// <remarks>
+    /// The second sheet draws a part the first never did <em>before</em> the shared one, so a table
+    /// started afresh for each sheet would number its JPEG 0 and its PNG 1 — two entries claiming
+    /// id 0, which FS-08 §7's validator refuses — rather than naming the PNG the first sheet already
+    /// put at 0.
+    /// </remarks>
+    [Fact]
+    public void A_part_two_sheets_draw_is_one_entry_and_the_ids_run_on_across_sheets()
+    {
+        Sheet first = Sheet(
+            [Cell("A1")],
+            OneCell("Logo", PngPart, column0: 1, row0: 1, widthPt: 112.5, heightPt: 40.0));
+
+        Sheet second = Sheet(
+            [Cell("A1")],
+            OneCell("Photo", JpegPart, column0: 1, row0: 1, widthPt: 112.5, heightPt: 40.0),
+            OneCell("Logo again", PngPart, column0: 1, row0: 4, widthPt: 112.5, heightPt: 40.0)) with
+        {
+            Index = 1,
+            SheetId = 2,
+            Name = "Sheet2",
+        };
+
+        Laid laid = Lay([first, second]);
+
+        laid.Result.Ir.Pages.Count.ShouldBe(2);
+        Drawn(laid, page: 0).Select(static drawn => drawn.Op.ImageId).ShouldBe([0]);
+        Drawn(laid, page: 1).Select(static drawn => drawn.Op.ImageId).ShouldBe([1, 0]);
+
+        laid.Result.Ir.Images.Select(static image => (image.Id, image.Codec)).ShouldBe([(0, "png"), (1, "jpeg")]);
+        IrValidator.Validate(laid.Result.Ir).Errors.ShouldBeEmpty();
+
+        // Three pictures, each graded once and at its own sheet.
+        laid.Report.Feature(Features.F_IMG_Picture, FeatureStatus.Rendered).ShouldNotBeNull()
+            .Locations.Select(static location => $"{location.Sheet}!{location.ObjectId}")
+            .ShouldBe(["Sheet1!Logo", "Sheet2!Photo", "Sheet2!Logo again"]);
+    }
+
+    /// <summary>
     /// A picture cut by a page break is drawn whole on both pages — the same rectangle relative to
     /// the sheet, mapped through each page's own origin — and each page's clip shows its own part;
     /// the report counts it once, and FS-19 §10.1's W4212 records the one frame the break cuts.
@@ -336,10 +378,13 @@ public sealed class DrawingLayerPictureTests
     /// parts the pictures here name — and not <c>xl/media/image9.png</c>, the one a refused picture
     /// names.
     /// </summary>
-    private static Laid Lay(Sheet sheet, params DefinedName[] names)
+    private static Laid Lay(Sheet sheet, params DefinedName[] names) => Lay([sheet], names);
+
+    /// <summary>Lays synthetic sheets out, in the order given, the way the one-sheet overload does.</summary>
+    private static Laid Lay(IReadOnlyList<Sheet> sheets, params DefinedName[] names)
     {
         var builder = new ReportBuilder(LayoutEngineRun.Messages);
-        var model = new WorkbookModel(DateSystem.Date1900, [sheet], names, DocProps: null, WorkbookDetections.None)
+        var model = new WorkbookModel(DateSystem.Date1900, sheets, names, DocProps: null, WorkbookDetections.None)
         {
             Media = PictureFramePainterTests.Media(PngPart, JpegPart, UnusedPart),
         };

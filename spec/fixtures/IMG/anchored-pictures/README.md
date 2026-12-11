@@ -164,9 +164,10 @@ pass-through payload.
 - `tests/Rendlio.Engine.Tests/ImgGoldenTests` — `expected.ir.json` is the canonical IR of a product
   conversion of the committed bytes, is its own canonical form, and validates (FS-08 §6, §7).
 - `tests/Rendlio.Engine.Tests/AnchoredPicturesConversionTests` — through `ConversionEngine.Convert`:
-  the report above; the PDF's three image XObjects and seven `Do` operators; the 150 dpi PNG pages'
-  colours at the device pixels the rectangles above put them at; two runs byte-identical, PDF and
-  PNG; the same bytes under `de-DE` and `tr-TR`.
+  the report above; the three image XObjects and seven `Do` operators, under the PDF and the
+  PDF/A-2b profile alike; the 150 dpi PNG pages' colours at the device pixels the rectangles above
+  put them at; two runs byte-identical, PDF, PDF/A-2b and PNG; the same bytes under `de-DE` and
+  `tr-TR`; and, converted with `--sheets Break`, `image3.png` as the one `images[]` entry, id 0.
 - `tests/Rendlio.Ooxml.Tests/AnchoredPicturesFixtureTests` — the committed bytes are the generator's
   under any culture, every part is where this README says, the JPEG is `PDF/image-jpeg-passthrough`'s,
   and the reader puts §14.1's facts on the frames: the turn on `Turned JPEG`, the crop on
