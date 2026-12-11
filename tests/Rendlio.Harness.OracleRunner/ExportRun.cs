@@ -23,10 +23,19 @@ internal sealed record ExportItem(
 /// <param name="Exported">Ids whose PDF and sidecar were written, in queue order.</param>
 /// <param name="Failed">Ids that took HRN001, in queue order.</param>
 /// <param name="Diagnostics">Every HRN occurrence, in the order it happened.</param>
+/// <param name="Abandoned">
+/// Null when the whole queue was attempted; otherwise why the run stopped before the end of it.
+/// <para>An id in neither <paramref name="Exported"/> nor <paramref name="Failed"/> is one the run
+/// never reached, and the caller knows which those are because it holds the queue. They are
+/// deliberately not counted as anything: FS-13 §1.8 defines a refusal as Excel declining a file,
+/// and a rig that stopped answering declined nothing. Recording them as refusals is the defect this
+/// member exists to make unrepresentable — one Excel death published 607 of them (RE-1278).</para>
+/// </param>
 internal sealed record ExportRunResult(
     IReadOnlyList<string> Exported,
     IReadOnlyList<string> Failed,
-    IReadOnlyList<HarnessDiagnostic> Diagnostics);
+    IReadOnlyList<HarnessDiagnostic> Diagnostics,
+    string? Abandoned);
 
 /// <summary>
 /// FS-13 §2.2 rule 1's operating loop: one workbook at a time, 300 s per file, on timeout kill
@@ -43,6 +52,21 @@ internal sealed record ExportRunResult(
 /// timeout, and HRN001's own "When" column reads "Excel COM export throws <em>or times out
 /// twice</em>". A workbook Excel refuses to open refuses identically the second time; retrying it
 /// would spend another 300 s to learn nothing, twice per file, across a corpus.</para>
+/// <para><strong>A rig that died is retried, and that is not an exception to the clause above.</strong>
+/// §2.2's amendment of 2026-12-09 (RE-1487) separates the two things that used to arrive as one:
+/// Excel declining a workbook, and the COM server no longer being there. A refusal is an answer
+/// about the file and is recorded; a death is an answer about nothing, so the rig is rebuilt and
+/// the file gets exactly one more attempt against the fresh instance — the same shape the timeout
+/// arm has, for the same reason. What made this worth a change rather than a comment is what the
+/// old behaviour published: the first death made every later attempt throw
+/// <c>RPC_S_SERVER_UNAVAILABLE</c>, each was read as a refusal, and one run recorded 607 files of a
+/// web crawl as declined by an Excel that had not been running since the 1,392nd of them.</para>
+/// <para><strong>The run stops rather than inventing outcomes it does not have.</strong> Two
+/// conditions end it: a rig that will not restart, and a fresh instance that dies on the same file
+/// the old one died on. Both mean no later attempt can produce an answer, and both leave
+/// <see cref="ExportRunResult.Abandoned"/> set with the rest of the queue counted as nothing at
+/// all. Everything exported up to that point stands — the PDFs and sidecars are already on disk,
+/// and they are what a rig session is for.</para>
 /// <para><strong>The sidecar is written last and only on success.</strong> A sidecar beside a PDF is
 /// what makes the pair a baseline (§2.2 rule 3), so writing one for an export that did not happen
 /// would make the backlog report the file as done forever.</para>
@@ -83,10 +107,20 @@ internal static class ExportRun
         var exported = new List<string>();
         var failed = new List<string>();
         var diagnostics = new List<HarnessDiagnostic>();
+        string? abandoned = null;
 
         foreach (ExportItem item in queue)
         {
-            string? failure = ExportOne(item, rig, baseline, clock, timeout);
+            string? failure = ExportOne(item, rig, baseline, clock, timeout, out abandoned);
+
+            // Before the failure is read, because the two are exclusive and this one is not about
+            // the item: the rig is gone, so this item is as unmeasured as the ones behind it in the
+            // queue and belongs in neither list.
+            if (abandoned is not null)
+            {
+                break;
+            }
+
             if (failure is null)
             {
                 exported.Add(item.Id);
@@ -97,20 +131,32 @@ internal static class ExportRun
             diagnostics.Add(Hrn.ExportFailed(item.Id, failure));
         }
 
-        return new ExportRunResult(exported, failed, diagnostics);
+        return new ExportRunResult(exported, failed, diagnostics, abandoned);
     }
 
     /// <summary>
     /// Exports one workbook under rule 1's retry policy.
     /// </summary>
+    /// <param name="item">The workbook, and everywhere it goes.</param>
+    /// <param name="rig">The Excel edge.</param>
+    /// <param name="baseline">What the sidecar attributes the export to.</param>
+    /// <param name="clock">Where <c>exportedAtUtc</c> comes from.</param>
+    /// <param name="timeout">The per-attempt budget.</param>
+    /// <param name="abandoned">
+    /// Set when the rig can no longer answer for any file and the run is to stop — never set for
+    /// anything this workbook did.
+    /// </param>
     /// <returns>Null on success, otherwise the <c>{comError}</c> HRN001 records.</returns>
     private static string? ExportOne(
         ExportItem item,
         IOracleRig rig,
         OracleBaseline baseline,
         TimeProvider clock,
-        TimeSpan timeout)
+        TimeSpan timeout,
+        out string? abandoned)
     {
+        abandoned = null;
+
         ExportAttempt first = Attempt(item, rig, timeout);
         if (first.Outcome == ExportOutcome.Exported)
         {
@@ -122,13 +168,21 @@ internal static class ExportRun
             return first.Detail;
         }
 
-        // Timed out. Kill the host and try once — a hung Excel is not a verdict about the workbook,
-        // and the FS says so by giving this case a retry the refusal case does not get.
+        // Timed out, or the instance died. Kill what is there and try once — neither is a verdict
+        // about the workbook, and the FS says so by giving both a retry the refusal case does not
+        // get. Which one it was is carried because it changes what a second failure means and how
+        // this file's HRN001 has to read.
+        bool lost = first.Outcome == ExportOutcome.RigLost;
+
         string? restart = rig.Restart();
         if (restart is not null)
         {
-            return "timed out after " + Seconds(timeout) + " and Excel could not be restarted — "
-                + restart;
+            // The end of the run either way, and it is the arm RE-1278's run never reached: an Excel
+            // cannot be started is an Excel that will fail every remaining file identically, so
+            // continuing would write one invented refusal per file left in the queue.
+            abandoned = "the rig stopped at " + item.Id + " (" + Why(first, timeout)
+                + ") and Excel could not be restarted — " + restart;
+            return null;
         }
 
         ExportAttempt second = Attempt(item, rig, timeout);
@@ -137,20 +191,42 @@ internal static class ExportRun
             return Record(item, rig, baseline, clock);
         }
 
+        if (second.Outcome == ExportOutcome.RigLost)
+        {
+            // A fresh Excel died where the last one did. Whether this workbook kills Excel or the
+            // machine is unwell, no later attempt is worth anything and neither answer is about any
+            // file — so the run stops with what it has rather than charging the population for it.
+            abandoned = "the rig stopped at " + item.Id + " (" + Why(first, timeout)
+                + ") and a fresh Excel stopped the same way — " + second.Detail;
+            return null;
+        }
+
         if (second.Outcome == ExportOutcome.TimedOut)
         {
             // Killed again before moving on, whatever the second attempt was: an Excel that hung
             // twice still holds this workbook's handle, and the next file's attempt would inherit it.
-            // A failure to restart here is not worth a second diagnostic — the run continues, and
-            // the next file's own attempt is where a dead rig becomes visible.
+            // A failure to restart here is not worth a second diagnostic — the next file's own
+            // attempt finds a rig that will not restart and ends the run there.
             _ = rig.Restart();
 
-            return "timed out twice, " + Seconds(timeout)
-                + " each (FS-13 §2.2 rule 1: timeout, kill EXCEL.EXE, retry once)";
+            return lost
+                ? Why(first, timeout) + ", then timed out after " + Seconds(timeout)
+                    + " on a fresh instance"
+                : "timed out twice, " + Seconds(timeout)
+                    + " each (FS-13 §2.2 rule 1: timeout, kill EXCEL.EXE, retry once)";
         }
 
-        return second.Detail;
+        // Excel answered on the fresh instance, and what it said was no. That is a refusal of this
+        // workbook however the first attempt ended, and it is the one path on which a lost rig
+        // still produces an HRN001.
+        return lost ? Why(first, timeout) + ", then on a fresh instance: " + second.Detail : second.Detail;
     }
+
+    /// <summary>How an attempt that was neither an export nor a refusal ended, in one clause.</summary>
+    private static string Why(ExportAttempt attempt, TimeSpan timeout) =>
+        attempt.Outcome == ExportOutcome.TimedOut
+            ? "timed out after " + Seconds(timeout)
+            : "Excel stopped answering — " + attempt.Detail;
 
     private static ExportAttempt Attempt(ExportItem item, IOracleRig rig, TimeSpan timeout)
     {

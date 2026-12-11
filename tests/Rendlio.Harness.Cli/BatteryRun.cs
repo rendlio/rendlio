@@ -612,7 +612,25 @@ internal static class BatteryRun
                 Opened: 0,
                 Refused: 0,
                 Hrn001: 0,
+                Abandoned: null,
                 Handles: []);
+
+        // The one thing a battery run produces that may leave the store is this document, and its
+        // whole claim is that the counts are over the sample §1.8 says they are over. An export that
+        // stopped before the end of its queue cannot support that claim: the handles behind the stop
+        // were never handed to Excel, so an aggregate would report bands over the part of the
+        // population the rig got to and name the sample size the run was planned for. Refused rather
+        // than qualified, because there is no honest number to put in the published counts and a
+        // qualifier in a document of counts is a footnote a reader of the JSON does not get.
+        if (export.Abandoned is { } stopped)
+        {
+            stderr.WriteLine(
+                "harness battery --aggregate: run " + run.Plan.RunId + " did not finish its export — "
+                    + stopped + ". FS-13 §1.8's aggregate is counts over the sample, so a run that"
+                    + " stopped part-way through the queue has none to publish. Re-run"
+                    + " `oracle-runner battery-export --run " + run.Plan.RunId + "` on the rig.");
+            return Program.ExitInfrastructure;
+        }
 
         var scored = new List<BatteryScoredHandle>();
         foreach (string profile in Profiles(run.Directory))

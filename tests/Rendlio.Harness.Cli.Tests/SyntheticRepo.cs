@@ -612,6 +612,7 @@ internal sealed class SyntheticRepo : IDisposable
                 queued.Count(entry => entry.Opened),
                 queued.Count(entry => !entry.Opened),
                 queued.Count(entry => !entry.Opened),
+                Abandoned: null,
                 [
                     .. queued.Select(entry => new BatteryExportRow(
                         entry.Handle,

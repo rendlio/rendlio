@@ -27,6 +27,7 @@ public sealed class Fs13OpenRowTests
     private const string Tool = "tests/Rendlio.Harness.Cli";
     private const string Suite = "tests/Rendlio.Harness.Cli.Tests";
     private const string Pipeline = "tests/Rendlio.Harness.Pipeline";
+    private const string Runner = "tests/Rendlio.Harness.OracleRunner";
     private const string Marker = "OPEN-";
     private const string MalformedPart = "not well-formed XML";
 
@@ -89,6 +90,22 @@ public sealed class Fs13OpenRowTests
         ("OPEN-36", "cannot rasterise for its size", "PdfRaster.cs"),
     ];
 
+    /// <summary>
+    /// The same again for <c>tests/Rendlio.Harness.OracleRunner</c>, which the census also does not
+    /// scan.
+    /// </summary>
+    /// <remarks>
+    /// One row as this is written, and it arrived with the project's first Open citation at all
+    /// (RE-1487). Same trade as the pipeline list above and for the same reason: the equality scan
+    /// stays on <see cref="Tool"/>, and what a citation outside it gets is the half uniqueness
+    /// cannot see — that the row it lands on is about what the code does. This row is one of the
+    /// appended-at-the-end kind, so it is exactly the kind a concurrent front renumbers.
+    /// </remarks>
+    private static readonly (string Id, string Subject, string CitingFile)[] RunnerImplemented =
+    [
+        ("OPEN-39", "mean the instance is gone", "RigLoss.cs"),
+    ];
+
     /// <summary>One row of FS-13's Open-decisions table.</summary>
     /// <param name="Id">The <c>OPEN-n</c> id in its first cell.</param>
     /// <param name="Text">The whole row, backticks stripped, so a phrase matches it as prose.</param>
@@ -105,6 +122,9 @@ public sealed class Fs13OpenRowTests
 
     /// <summary>The pipeline's rows, one per theory case.</summary>
     public static TheoryData<string, string, string> PipelineImplementedRows => Rows(PipelineImplemented);
+
+    /// <summary>The export runner's rows, one per theory case.</summary>
+    public static TheoryData<string, string, string> RunnerImplementedRows => Rows(RunnerImplemented);
 
     [Fact]
     public void The_open_decision_ids_are_distinct()
@@ -208,6 +228,13 @@ public sealed class Fs13OpenRowTests
         string id,
         string subject,
         string citingFile) => TheRowStatesTheDecision(Pipeline, id, subject, citingFile);
+
+    [Theory]
+    [MemberData(nameof(RunnerImplementedRows))]
+    public void The_row_a_runner_citation_resolves_to_states_the_decision_that_code_implements(
+        string id,
+        string subject,
+        string citingFile) => TheRowStatesTheDecision(Runner, id, subject, citingFile);
 
     /// <summary>The subject pin, for one project's citation of one row.</summary>
     /// <param name="project">The repo-relative project directory the citing file is under.</param>

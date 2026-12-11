@@ -306,7 +306,7 @@ public sealed class BatteryPopulationTests
         BatteryDocuments.Render(BatteryDocuments.ReadPlan(plan).ShouldNotBeNull()).ShouldBe(plan);
 
         string export = BatteryDocuments.Render(
-            new BatteryExportDocument(1, "abcdef012345", "16.0.19029.20144-MEC", 1, 0, 0, []));
+            new BatteryExportDocument(1, "abcdef012345", "16.0.19029.20144-MEC", 1, 0, 0, null, []));
 
         BatteryDocuments.Render(BatteryDocuments.ReadExport(export).ShouldNotBeNull()).ShouldBe(export);
     }

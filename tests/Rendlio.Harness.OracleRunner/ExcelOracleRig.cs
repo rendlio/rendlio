@@ -182,7 +182,7 @@ internal sealed class ExcelOracleRig : IOracleRig
         {
             return _apartment.IsAbandoned
                 ? new ExportAttempt(ExportOutcome.TimedOut, "no result within " + Seconds(timeout))
-                : new ExportAttempt(ExportOutcome.Failed, OneLine(Unwrap(error!).Message));
+                : Refusal(error!);
         }
 
         _lastSheetPages = attempt.Outcome == ExportOutcome.Exported ? sheets : null;
@@ -262,8 +262,9 @@ internal sealed class ExcelOracleRig : IOracleRig
         {
             // With DisplayAlerts off, the repair prompt and the "cannot save" dialog a human would
             // see both arrive here. Both are "Excel will not produce a PDF from these bytes", which
-            // is the observation HRN001 records.
-            return new ExportAttempt(ExportOutcome.Failed, OneLine(Unwrap(ex).Message));
+            // is the observation HRN001 records — and an instance that has just died arrives here
+            // too, which is the one case that is not that observation. Refusal() separates them.
+            return Refusal(ex);
         }
         finally
         {
@@ -644,6 +645,19 @@ internal sealed class ExcelOracleRig : IOracleRig
             }
         }
     }
+
+    /// <summary>
+    /// The outcome for a COM call that threw: a refusal, unless the HRESULT says the instance is
+    /// gone.
+    /// </summary>
+    /// <remarks>
+    /// The whole of the decision is <see cref="RigLoss"/>'s table, which is why it is not written
+    /// here: this class holds no policy, because nothing in it runs off the rig.
+    /// </remarks>
+    private static ExportAttempt Refusal(Exception ex) =>
+        new(
+            RigLoss.IsLoss(ex) ? ExportOutcome.RigLost : ExportOutcome.Failed,
+            OneLine(Unwrap(ex).Message));
 
     private static bool IsComFailure(Exception ex) =>
         ex is COMException or TargetInvocationException or MissingMemberException or InvalidCastException;

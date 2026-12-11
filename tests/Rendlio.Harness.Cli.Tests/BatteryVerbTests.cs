@@ -337,6 +337,61 @@ public sealed class BatteryVerbTests
     }
 
     [Fact]
+    public async Task An_export_that_stopped_part_way_may_not_be_aggregated()
+    {
+        // FS-13 §1.8's aggregate is the one artefact of a battery run that may leave the store, and
+        // its whole claim is that the counts are over the sample. A run whose rig died part-way
+        // through the queue has no such counts: RE-1278 measured one that scored 1,379 handles while
+        // reporting a 1,997-file sample, the missing 618 published as refusals of which 11 were
+        // real. Refused here rather than footnoted, because a document of counts has nowhere to put
+        // a qualifier a reader of the JSON would see.
+        using var repo = new SyntheticRepo(signed: true, confidentialMachine: Machine);
+
+        string runId = repo.WriteBatteryRun([("BAT-0001", true, true), ("BAT-0002", true, false)]);
+
+        (int scored, _, string scoreError) = await repo.Battery(
+            new BatteryRun.Options(BatteryMode.Score, null, null, null, null, runId, repo.Profile, null));
+        scored.ShouldBe(Program.ExitPass, scoreError);
+
+        // The document the runner would have written had the rig gone at BAT-0002, produced by
+        // re-rendering the one this run wrote: everything else about the run is untouched, so the
+        // only thing this row can be failing on is the member under test.
+        string path = Path.Combine(
+            BatteryRunPaths.Root(repo.Store!, runId),
+            BatteryDocuments.ExportFileName);
+
+        BatteryExportDocument export = BatteryDocuments
+            .ReadExport(File.ReadAllText(path))
+            .ShouldNotBeNull();
+
+        File.WriteAllText(
+            path,
+            BatteryDocuments.Render(export with
+            {
+                Abandoned = "the rig stopped at BAT-0002 (Excel stopped answering — The RPC server "
+                    + "is unavailable. (0x800706BA)) and a fresh Excel stopped the same way",
+            }));
+
+        using var reports = new TempDirectory();
+        string report = Path.Combine(reports.Path, "synthetic-" + runId + ".json");
+
+        (int exit, _, string stderr) = await repo.Battery(
+            new BatteryRun.Options(BatteryMode.Aggregate, null, null, null, null, runId, null, report));
+
+        exit.ShouldBe(Program.ExitInfrastructure);
+        stderr.ShouldContain("did not finish its export");
+        stderr.ShouldContain("oracle-runner battery-export --run " + runId);
+
+        // Neither rendering, and neither destination: the refusal is ahead of the composition, so
+        // there is no partial aggregate under the store for a later reader to find either.
+        File.Exists(report).ShouldBeFalse();
+        File.Exists(report + BatteryRun.MarkdownSuffix).ShouldBeFalse();
+        File.Exists(Path.Combine(
+            BatteryRunPaths.Root(repo.Store!, runId),
+            BatteryDocuments.AggregateFileName)).ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task Two_aggregates_of_one_run_write_identical_bytes()
     {
         using var repo = new SyntheticRepo(signed: true, confidentialMachine: Machine);

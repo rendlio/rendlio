@@ -185,15 +185,158 @@ public sealed class ExportRunTests : IDisposable
     }
 
     [Fact]
-    public void A_rig_that_will_not_restart_fails_the_file_rather_than_the_process()
+    public void A_rig_that_will_not_restart_ends_the_run_rather_than_the_process()
     {
+        // The rule changed with RE-1487 and the half that matters did not: a rig failure still
+        // never throws out of the loop. What it no longer does is charge the file — and then the
+        // rest of the queue — for the machine. An Excel that will not start will not start for
+        // PUB-0002 either, so continuing could only write one invented refusal per file left.
         using var rig = new FakeRig(TestRepo.State, ScriptedAttempt.TimedOut) { RestartsBeforeFailure = 0 };
+
+        ExportRunResult result = Run(rig, Item("PUB-0001"), Item("PUB-0002"));
+
+        result.Exported.ShouldBeEmpty();
+        result.Failed.ShouldBeEmpty();
+        result.Diagnostics.ShouldBeEmpty();
+        result.Abandoned.ShouldNotBeNull().ShouldContain("could not be restarted");
+        rig.Calls.ShouldBe(["export PUB-0001", "restart"]);
+    }
+
+    [Fact]
+    public void A_dead_rig_is_rebuilt_and_the_file_is_given_one_more_attempt()
+    {
+        // The defect RE-1278 measured, at its smallest: an arbitrary COM death used to return
+        // straight out of the loop with no restart, so every later file met the corpse and was
+        // recorded as refused. The recovery path already existed — this is the timeout arm's —
+        // and the only thing missing was reaching it.
+        using var rig = new FakeRig(TestRepo.State, ScriptedAttempt.RigLost, ScriptedAttempt.Exported);
 
         ExportRunResult result = Run(rig, Item("PUB-0001"));
 
+        rig.Calls.ShouldBe(["export PUB-0001", "restart", "export PUB-0001"]);
+        result.Exported.ShouldBe(["PUB-0001"]);
+        result.Failed.ShouldBeEmpty();
+        result.Diagnostics.ShouldBeEmpty();
+        result.Abandoned.ShouldBeNull();
+    }
+
+    [Fact]
+    public void One_death_does_not_refuse_the_rest_of_the_queue()
+    {
+        // The whole shape of run e25e523124ad, in five files: the rig dies on the second, and every
+        // file after it used to be recorded `The RPC server is unavailable. (0x800706BA)`. 607 of
+        // the 618 refusals that run published were this, and the population was told about it.
+        using var rig = new FakeRig(
+            TestRepo.State,
+            ScriptedAttempt.Exported,
+            ScriptedAttempt.RigLost,
+            ScriptedAttempt.Exported,
+            ScriptedAttempt.Exported,
+            ScriptedAttempt.Exported,
+            ScriptedAttempt.Exported);
+
+        ExportRunResult result = Run(
+            rig,
+            Item("PUB-0001"),
+            Item("PUB-0002"),
+            Item("PUB-0003"),
+            Item("PUB-0004"),
+            Item("PUB-0005"));
+
+        result.Exported.ShouldBe(["PUB-0001", "PUB-0002", "PUB-0003", "PUB-0004", "PUB-0005"]);
+        result.Failed.ShouldBeEmpty();
+        result.Diagnostics.ShouldBeEmpty();
+        result.Abandoned.ShouldBeNull();
+        rig.Calls.Count(call => call == "restart").ShouldBe(1);
+    }
+
+    [Fact]
+    public void A_fresh_instance_that_refuses_the_file_is_a_refusal_after_all()
+    {
+        // The other half of the separation, and the half that keeps HRN021 meaning something: a
+        // rebuilt Excel that reads the bytes and declines them has answered about the workbook. One
+        // row of §1.8's denominator, earned rather than fabricated — and the diagnostic says both
+        // things happened, because a reader of the log is owed the death as well as the refusal.
+        using var rig = new FakeRig(
+            TestRepo.State,
+            ScriptedAttempt.RigLost,
+            ScriptedAttempt.Failed("We found a problem with some content"));
+
+        ExportRunResult result = Run(rig, Item("PUB-0001"));
+
+        result.Abandoned.ShouldBeNull();
         result.Failed.ShouldBe(["PUB-0001"]);
-        result.Diagnostics.ShouldHaveSingleItem().Line.ShouldContain("could not be restarted");
-        rig.Calls.ShouldBe(["export PUB-0001", "restart"]);
+
+        HarnessDiagnostic diagnostic = result.Diagnostics.ShouldHaveSingleItem();
+        diagnostic.Code.Id.ShouldBe("HRN001");
+        diagnostic.Line.ShouldContain("Excel stopped answering");
+        diagnostic.Line.ShouldEndWith("on a fresh instance: We found a problem with some content");
+    }
+
+    [Fact]
+    public void Two_deaths_on_one_file_end_the_run_and_charge_nothing_for_it()
+    {
+        // A fresh Excel died where the last one did. Either this workbook kills Excel or the machine
+        // is unwell; nothing later can tell them apart and neither answer is about any file, so the
+        // run stops with what it has. The interrupted handle is in NEITHER list — it is not refused,
+        // because nothing read it.
+        using var rig = new FakeRig(TestRepo.State, ScriptedAttempt.RigLost, ScriptedAttempt.RigLost);
+
+        ExportRunResult result = Run(rig, Item("PUB-0001"), Item("PUB-0002"));
+
+        rig.Calls.ShouldBe(["export PUB-0001", "restart", "export PUB-0001"]);
+        result.Exported.ShouldBeEmpty();
+        result.Failed.ShouldBeEmpty();
+        result.Diagnostics.ShouldBeEmpty();
+        result.Abandoned.ShouldNotBeNull()
+            .ShouldBe(
+                "the rig stopped at PUB-0001 (Excel stopped answering — The RPC server is "
+                    + "unavailable. (0x800706BA)) and a fresh Excel stopped the same way — "
+                    + "The RPC server is unavailable. (0x800706BA)");
+    }
+
+    [Fact]
+    public void Everything_exported_before_the_stop_stands()
+    {
+        // The reason abandoning is cheap enough to be the right answer: a rig session's product is
+        // the PDFs and sidecars on disk, and they are written per file as the run goes. Stopping
+        // loses the queue's tail, never its head.
+        using var rig = new FakeRig(
+            TestRepo.State,
+            ScriptedAttempt.Exported,
+            ScriptedAttempt.RigLost,
+            ScriptedAttempt.RigLost);
+
+        ExportRunResult result = Run(rig, Item("PUB-0001"), Item("PUB-0002"), Item("PUB-0003"));
+
+        result.Exported.ShouldBe(["PUB-0001"]);
+        result.Abandoned.ShouldNotBeNull().ShouldContain("PUB-0002");
+        File.Exists(Path.Combine(_root, "tree", "PUB-0001.pdf")).ShouldBeTrue();
+        File.Exists(Path.Combine(_root, "tree", "PUB-0001.oracle.json")).ShouldBeTrue();
+        File.Exists(Path.Combine(_root, "tree", "PUB-0003.pdf")).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void A_hang_then_a_death_is_one_HRN001_and_the_run_goes_on()
+    {
+        // The two recovering outcomes meeting on one file. Excel hung, was killed, the fresh
+        // instance took the file and hung again: rule 1's second-timeout arm, unchanged. What the
+        // arm does NOT do is invent a third attempt, and what the message does not do is claim two
+        // timeouts when the first was a death.
+        using var rig = new FakeRig(
+            TestRepo.State,
+            ScriptedAttempt.RigLost,
+            ScriptedAttempt.TimedOut,
+            ScriptedAttempt.Exported);
+
+        ExportRunResult result = Run(rig, Item("PUB-0001"), Item("PUB-0002"));
+
+        result.Exported.ShouldBe(["PUB-0002"]);
+        result.Failed.ShouldBe(["PUB-0001"]);
+        result.Abandoned.ShouldBeNull();
+        result.Diagnostics.ShouldHaveSingleItem().Line.ShouldEndWith(
+            "Excel stopped answering — The RPC server is unavailable. (0x800706BA), then timed out "
+                + "after 300 s on a fresh instance");
     }
 
     [Fact]
@@ -217,6 +360,7 @@ public sealed class ExportRunTests : IDisposable
         result.Exported.ShouldBeEmpty();
         result.Failed.ShouldBeEmpty();
         result.Diagnostics.ShouldBeEmpty();
+        result.Abandoned.ShouldBeNull();
         rig.Calls.ShouldBeEmpty();
     }
 

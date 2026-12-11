@@ -14,6 +14,20 @@ internal enum ExportOutcome
 
     /// <summary>Excel refused, or COM threw. Not retried: §2.2 rule 1 retries a hang, not a refusal.</summary>
     Failed,
+
+    /// <summary>
+    /// The Excel behind the call is gone — <see cref="RigLoss"/>'s HRESULTs. Retried, because this
+    /// is not an answer about the workbook.
+    /// </summary>
+    /// <remarks>
+    /// Separate from <see cref="Failed"/> and not a shade of it. A refusal is Excel reading the
+    /// bytes and declining them, which FS-13 §1.8 counts; a lost rig said nothing about any file,
+    /// and counting it as a refusal is what turned one Excel death into 607 published refusals
+    /// (RE-1278). Separate from <see cref="TimedOut"/> too, although both are answered by a
+    /// restart: a hang leaves an Excel holding the workbook that has to be killed, and a death has
+    /// already released it.
+    /// </remarks>
+    RigLost,
 }
 
 /// <summary>One attempt at exporting one workbook.</summary>
@@ -108,7 +122,8 @@ internal interface IOracleRig : IDisposable
 
     /// <summary>
     /// Kills the Excel this rig drives and starts a fresh one — FS-13 §2.2 rule 1's response to a
-    /// timeout. A hung Excel does not answer COM, so nothing gentler is available.
+    /// timeout, and §2.2's amendment of 2026-12-09 for an instance that died. A hung Excel does not
+    /// answer COM, so nothing gentler is available, and a dead one has nothing left to ask.
     /// </summary>
     /// <returns>Null when a new instance is up; otherwise why there is not one.</returns>
     public string? Restart();
