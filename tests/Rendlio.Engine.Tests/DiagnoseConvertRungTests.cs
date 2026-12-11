@@ -127,19 +127,20 @@ public sealed class DiagnoseConvertRungTests
     /// <remarks>
     /// <para>
     /// Every probe is <see cref="ProbeBase"/> with one edit — a <c>headerFooter</c> element added to
-    /// its worksheet, or a <c>[DBNum1]</c> format code added to its style table with or without a
+    /// its worksheet (with the <c>pageSetup</c> that states its first page number, where the probe
+    /// turns on one), or a <c>[DBNum1]</c> format code added to its style table with or without a
     /// cell that names it — so a probe that moves a rung moves it for the reason its name gives. The
-    /// two controls are the shapes both verbs must refuse; without them a probe answering
+    /// three controls are the shapes both verbs must refuse; without them a probe answering
     /// "not refused" twice could be a build that refuses nothing.
     /// </para>
     /// <para>
-    /// The three that are meant to differ are two of FS-09 §5's places where the verbs part. Two are
-    /// the header/footer page residue: §11.3's attributes make a string selectable and a diagnose
-    /// reads it, while the page count — one here — decides that no page takes it, so the conversion
-    /// never tokenises it. The third is the format-code pass's cell set: a value in a hidden row is a
-    /// value the file holds, and a cell no page lays out, so only the diagnose compiles its code.
-    /// They are asserted as the difference, so the day either verb's reading moves they redden
-    /// rather than rot.
+    /// The four that are meant to differ are two of FS-09 §5's places where the verbs part. Three
+    /// are the header/footer page residue: §11.3's attributes make a string selectable and a
+    /// diagnose reads it, while the page count — one here — and the logical number that page takes
+    /// decide that no page takes it, so the conversion never tokenises it. The fourth is the
+    /// format-code pass's cell set: a value in a hidden row is a value the file holds, and a cell no
+    /// page lays out, so only the diagnose compiles its code. They are asserted as the difference,
+    /// so the day either verb's reading moves they redden rather than rot.
     /// </para>
     /// </remarks>
     private static readonly IReadOnlyDictionary<string, Probe> Probes = new Dictionary<string, Probe>(StringComparer.Ordinal)
@@ -164,6 +165,18 @@ public sealed class DiagnoseConvertRungTests
             Diagnosed: true,
             Converted: false,
             HeaderFooter: "<headerFooter differentFirst=\"1\"><oddHeader>&amp;C&amp;G</oddHeader><firstHeader>&amp;CPlain</firstHeader></headerFooter>"),
+
+        // FS-03 §11.3 reads parity off the LOGICAL page number, so a sheet whose one page is
+        // numbered 2 takes the even pair and never the odd one — the case FS-09 §5's page-residue
+        // bullet names as "one whose only page takes an even logical number".
+        ["control: an even header the one page takes when the sheet starts on page 2"] = new(
+            Diagnosed: true,
+            Converted: true,
+            HeaderFooter: "<pageSetup firstPageNumber=\"2\" useFirstPageNumber=\"1\"/><headerFooter differentOddEven=\"1\"><oddHeader>&amp;CPlain</oddHeader><evenHeader>&amp;C&amp;G</evenHeader></headerFooter>"),
+        ["page residue: an odd header a sheet starting on page 2 under differentOddEven never takes"] = new(
+            Diagnosed: true,
+            Converted: false,
+            HeaderFooter: "<pageSetup firstPageNumber=\"2\" useFirstPageNumber=\"1\"/><headerFooter differentOddEven=\"1\"><oddHeader>&amp;C&amp;G</oddHeader><evenHeader>&amp;CPlain</evenHeader></headerFooter>"),
         ["control: an era code on a cell carrying a value"] = new(
             Diagnosed: true,
             Converted: true,
@@ -425,7 +438,10 @@ public sealed class DiagnoseConvertRungTests
     /// </summary>
     /// <param name="Diagnosed">Whether a diagnose of the probe reaches exit 2.</param>
     /// <param name="Converted">Whether a conversion of the probe reaches exit 2.</param>
-    /// <param name="HeaderFooter">A <c>headerFooter</c> element appended to the worksheet, or none.</param>
+    /// <param name="HeaderFooter">
+    /// A <c>headerFooter</c> element appended to the worksheet — after the <c>pageSetup</c> that
+    /// states its first page number, where the probe turns on one — or none.
+    /// </param>
     /// <param name="EraFormat">
     /// Whether the style table gains <c>numFmt</c> 164 = <c>[DBNum1]0</c> — FS-02's
     /// <c>CjkEraModifier</c>, decided at compile — and a second <c>xf</c>, index 1, naming it.
