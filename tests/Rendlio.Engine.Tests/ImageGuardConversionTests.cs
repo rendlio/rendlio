@@ -1,4 +1,5 @@
 using Rendlio.Images.Tests;
+using Rendlio.Ir;
 using Rendlio.Model;
 using Rendlio.Ooxml;
 using Rendlio.Report;
@@ -76,6 +77,45 @@ public sealed class ImageGuardConversionTests
         // Written, not merely attempted: FS-12 §10 deletes outputs for a terminal condition, so a
         // document on disk is what separates "skipped" from "refused".
         run.Pdf.Length.ShouldBeGreaterThan(0);
+    }
+
+    /// <summary>
+    /// FS-12 §11.2's skip is a decision about a <em>part</em> and FS-03 §14.1's grade a decision
+    /// about a <em>frame</em>, and a conversion keeps both counts: two pictures over one refused
+    /// part are one W8106 and one <c>F-SEC-image-guard</c> skip, and two <c>F-IMG-picture</c>
+    /// losses, each at its own frame — with nothing in <c>images[]</c> and no <c>image</c> op.
+    /// </summary>
+    /// <remarks>
+    /// <c>Rendlio.Images.Tests.MediaGuardChainTests</c> holds the part half over the MODEL stage
+    /// alone, which records no picture since layer 7's picture arm took the occurrence over; this is
+    /// where the frame half is asserted, through the stage that now writes it.
+    /// </remarks>
+    [Fact]
+    public void Two_pictures_over_one_refused_part_are_one_skip_and_two_losses()
+    {
+        using var input = new OutputDirectory();
+        string path = input.PathTo("input.xlsx");
+        File.WriteAllBytes(path, MediaPackages.Build(
+            ImageGuardFixtures.PixelSheet,
+            [ImageGuardFixtures.Part(ImageGuardFixtures.Png(ImageGuardFixtures.BombEdge, ImageGuardFixtures.BombEdge))],
+            [new PictureFrame("Bomb Left", MediaPart.EmbedId(0)), new PictureFrame("Bomb Right", MediaPart.EmbedId(0))]));
+
+        using ConversionRunResult run = ConversionRun.Run(emitIr: true, path: path);
+
+        run.Outcome.Failure.ShouldBeNull();
+        run.Report.Result.ExitCode.ShouldBe(2);
+
+        Entry(run.Report, Features.F_SEC_ImageGuard, FeatureStatus.Skipped).Count.ShouldBe(1);
+        run.Report.Warnings.Count(static warning => warning.Code == SecurityWarnings.ImagePixelsExceeded).ShouldBe(1);
+
+        FeatureEntry lost = Entry(run.Report, Features.F_IMG_Picture, FeatureStatus.Unsupported);
+        lost.Count.ShouldBe(2);
+        lost.Locations.Select(static location => location.ObjectId).ShouldBe(["Bomb Left", "Bomb Right"]);
+        lost.Detail.ShouldNotBeNull().ShouldContain("guard refused");
+
+        DocumentIr ir = IrJson.ReadUtf8(File.ReadAllBytes(run.Output.PathTo(ConversionRun.IrName)));
+        ir.Images.ShouldBeEmpty();
+        ir.Pages.SelectMany(static page => page.Ops).OfType<IrImageOp>().ShouldBeEmpty();
     }
 
     /// <summary>

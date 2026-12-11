@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
+using Rendlio.Images.Tests;
 using Rendlio.Layout;
 using Rendlio.Render.Pdf.Tests;
 using Rendlio.Report;
@@ -72,10 +73,18 @@ public sealed class AnchoredPicturesConversionTests
         run.Outcome.ExitCode.ShouldBe(1);
     }
 
-    [Fact]
-    public void The_PDF_carries_three_image_XObjects_drawn_by_seven_Do_operators()
+    /// <summary>
+    /// The three <c>images[]</c> entries are three XObjects under either PDF profile — FS-07 §6's
+    /// table has one row per payload whatever the profile, and its row 4 marks the RGBA PNG's
+    /// <c>/SMask</c> "permitted in PDF/A-2" — and the seven ops are seven <c>Do</c>s.
+    /// </summary>
+    /// <param name="format">The PDF profile.</param>
+    [Theory]
+    [InlineData(OutputFormat.Pdf)]
+    [InlineData(OutputFormat.PdfA)]
+    public void The_PDF_carries_three_image_XObjects_drawn_by_seven_Do_operators(OutputFormat format)
     {
-        using var run = new Run(OutputFormat.Pdf);
+        using var run = new Run(format);
         var pdf = new PdfFile(run.Single());
 
         List<PdfObject> images = [.. pdf.Objects.Where(static candidate => candidate.Name("/Subtype") == "Image")];
@@ -139,6 +148,7 @@ public sealed class AnchoredPicturesConversionTests
 
     [Theory]
     [InlineData(OutputFormat.Pdf)]
+    [InlineData(OutputFormat.PdfA)]
     [InlineData(OutputFormat.Png)]
     public void Two_runs_write_the_same_bytes(OutputFormat format)
     {
@@ -206,6 +216,81 @@ public sealed class AnchoredPicturesConversionTests
         ir.Pages.SelectMany(static page => page.Ops).OfType<Rendlio.Ir.IrImageOp>().ShouldBeEmpty();
     }
 
+    /// <summary>
+    /// A picture whose header passes FS-12 §11.2's guard and whose pixels do not decode is admitted,
+    /// graded and drawn as an <c>image</c> op — FS-01 §2.1's images module reads a header and never
+    /// a pixel — so it is the back-end that loses it, by FS-07 §6's fallback: the run finishes, the
+    /// document is written, and the report names the image and the cause, W7006 from the PDF
+    /// emitter and W7005 from the rasteriser, at exit 2.
+    /// </summary>
+    /// <param name="format">The back-end.</param>
+    /// <param name="jpeg">Whether the payload is the JPEG rather than the PNG.</param>
+    /// <param name="code">The warning that back-end owes.</param>
+    /// <remarks>
+    /// <para>
+    /// The route every workbook with a damaged picture takes now that pictures draw, and no
+    /// committed fixture carries one: the PNG states 2 × 2 in its <c>IHDR</c> and holds one scanline
+    /// of one pixel, the JPEG stops after its frame header. Both decoders refuse such bytes with the
+    /// one exception type each back-end turns into its fallback; anything else they threw would end
+    /// the conversion at exit 5, and this is the test that would say so.
+    /// </para>
+    /// <para>
+    /// The JPEG is asked of the rasteriser only. FS-07 §6 row 1 copies a baseline JPEG into the PDF
+    /// verbatim and decodes nothing, so the PDF emitter cannot see what the rasteriser refuses.
+    /// </para>
+    /// </remarks>
+    [Theory]
+    [InlineData(OutputFormat.Pdf, false, Rendlio.Render.Pdf.PdfWarnings.ImageNotDrawn)]
+    [InlineData(OutputFormat.Png, false, Rendlio.Render.Png.PngWarnings.ImageNotDrawn)]
+    [InlineData(OutputFormat.Png, true, Rendlio.Render.Png.PngWarnings.ImageNotDrawn)]
+    public void A_picture_whose_pixels_do_not_decode_is_lost_by_the_back_end_and_reported(
+        OutputFormat format,
+        bool jpeg,
+        string code)
+    {
+        using var input = new OutputDirectory();
+        string path = input.PathTo("input.xlsx");
+        MediaPart part = jpeg
+            ? new MediaPart("xl/media/image1.jpeg", "jpeg", "image/jpeg", ImageGuardFixtures.Jpeg(8, 8))
+            : new MediaPart("xl/media/image1.png", "png", "image/png", ImageGuardFixtures.Png(2, 2));
+        File.WriteAllBytes(path, MediaPackages.Build("Damaged", [part], [new PictureFrame("Damaged Picture", MediaPart.EmbedId(0))]));
+
+        using var run = new Run(format, path);
+
+        run.Outcome.Failure.ShouldBeNull();
+        run.All().ShouldNotBeEmpty("FS-00 §10: a picture that does not draw is a report entry, not a refusal to write");
+        run.Outcome.ExitCode.ShouldBe(2);
+
+        CompatibilityReport report = run.Outcome.Report;
+        report.Warnings.Single(warning => warning.Code == code).Location.ShouldNotBeNull().ObjectId.ShouldBe("images[0]");
+        report.Features.Single(static entry => entry.Id == Features.F_PDF_Images && entry.Status == FeatureStatus.Unsupported)
+            .Locations.ShouldAllBe(static location => location.ObjectId == "images[0]");
+
+        // Layer 7 drew the picture — `rendered`, which FS-09 §3 drops from a conversion's report — so
+        // the one loss in the report is the back-end's, and the picture is not reported lost twice.
+        report.Features.ShouldNotContain(static entry => entry.Id == Features.F_IMG_Picture);
+    }
+
+    /// <summary>
+    /// FS-08 §3's "first use" is the laid-out document's: with only <c>Break</c> selected, its PNG —
+    /// the third entry when the whole workbook is converted — is the first and only entry, and the
+    /// op on each of its two pages names id 0.
+    /// </summary>
+    [Fact]
+    public void A_sheet_filter_numbers_the_images_its_own_pages_draw_from_zero()
+    {
+        using ConversionRunResult run = ConversionRun.Run(
+            ConversionRun.Options(sheets: ["Break"]),
+            emitIr: true,
+            path: InputPath);
+
+        Rendlio.Ir.DocumentIr ir = Rendlio.Ir.IrJson.ReadUtf8(File.ReadAllBytes(run.Output.PathTo(ConversionRun.IrName)));
+
+        ir.Images.ShouldHaveSingleItem().Sha256.ShouldBe("f41d16af12631c91bf16091d4ed0ebcd9dab7331836a79e77a7d0eb938618276");
+        ir.Pages.Select(static page => page.Ops.OfType<Rendlio.Ir.IrImageOp>().ShouldHaveSingleItem().ImageId).ShouldBe([0, 0]);
+        Rendlio.Ir.IrValidator.Validate(ir).Errors.ShouldBeEmpty();
+    }
+
     /// <summary>One run's output files and its W3023 turn, under a culture.</summary>
     private static List<byte[]> Under(CultureInfo culture, OutputFormat format, out string turn)
     {
@@ -256,16 +341,20 @@ public sealed class AnchoredPicturesConversionTests
         _ => "other " + color,
     };
 
-    /// <summary>One conversion of the fixture to a PDF or to a PNG set, in a fresh directory.</summary>
+    /// <summary>
+    /// One conversion of the fixture — or of the workbook at <c>path</c> — to a PDF or to a PNG set,
+    /// in a fresh directory.
+    /// </summary>
     private sealed class Run : IDisposable
     {
-        internal Run(OutputFormat format)
+        internal Run(OutputFormat format, string? path = null)
         {
+            string input = path ?? InputPath;
             Output = new OutputDirectory();
             Outcome = ConversionEngine.Convert(
-                ConversionRun.Request(InputPath, ConversionRun.Options(format: format, dpi: Dpi)),
+                ConversionRun.Request(input, ConversionRun.Options(format: format, dpi: Dpi)),
                 WorkbookConversion.ForFile(
-                    InputPath,
+                    input,
                     format == OutputFormat.Png
                         ? ConversionDestination.ToDirectory(Output.FullPath, null)
                         : ConversionDestination.ToFile(Output.PathTo(ConversionRun.DocumentName), null),
