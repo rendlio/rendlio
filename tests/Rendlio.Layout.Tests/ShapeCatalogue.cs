@@ -16,9 +16,9 @@ namespace Rendlio.Layout.Tests;
 /// <b>Every outline here is drawn, and none of the text is.</b> RE-1162 phase 4a fills FS-03 §12's
 /// layer 7 with FS-19 §2–§6 — the geometry, the fill, the line and the effects of every frame
 /// declared below — so each fixture's <c>expected.ir.json</c> now shows the frames as ink as well as
-/// the printed <em>extent</em> they earn through FS-03 §4.2(e). What it does not show is §7's text
-/// bodies (phase 5's) or §4's gradient banding (phase 4b's), so the goldens move again before
-/// RE-1162 phase 6 takes the last regeneration.
+/// the printed <em>extent</em> they earn through FS-03 §4.2(e), and RE-1162 phase 4b's §4 gradient
+/// bands where a frame states one. What it does not show is §7's text bodies (phase 5's), so the
+/// goldens move again before RE-1162 phase 6 takes the last regeneration.
 /// </para>
 /// </remarks>
 internal static class ShapeCatalogue

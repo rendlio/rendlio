@@ -16,9 +16,10 @@ namespace Rendlio.Layout;
 /// polygon-clipping the shape outline flattened at a stated tolerance".
 /// </para>
 /// <para>
-/// <b>This is where that number is stated.</b> FS-19 OPEN-7's reading implemented is "32 strips,
-/// FS-08 §3.2's cap; tolerance stated with the helper" — the FS deliberately leaves the tolerance
-/// to the implementation and names the row that would move it. <see cref="TolerancePt"/> is it.
+/// <b>This is where that number is stated.</b> FS-19 OPEN-7's reading is 32 strips, FS-08 §3.2's
+/// cap, and a tolerance stated with the helper — the FS deliberately leaves the tolerance to the
+/// implementation and names the row that would move it. <see cref="TolerancePt"/> is it, and the
+/// row now quotes it.
 /// </para>
 /// <para>
 /// <b>Flattening owes no report entry, and that is not an exemption.</b> FS-00 §3 R2 makes the
@@ -26,7 +27,7 @@ namespace Rendlio.Layout;
 /// file states: the curve it approximates is the curve, and the consumers here are a clipper and a
 /// bounds test rather than the ink. The ink is emitted as <c>C</c> segments and stays curved
 /// (FS-19 §2.4). What the gradient banding costs is recorded by the banding — W4202, per frame —
-/// at the moment that decision is made, which is RE-1162 phase 4b's.
+/// at the moment that decision is made, in <c>ShapeFramePainter</c>'s gradient arm.
 /// </para>
 /// <para>
 /// <b>Deterministic by construction.</b> The subdivision count is computed from the control

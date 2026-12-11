@@ -22,11 +22,11 @@ adjust list, a dashed outline, the tier-2 preset, and the two flags.
 **What is drawn at this milestone, and what is not.** RE-1162 phase 4a fills FS-03 §12's layer 7 with
 FS-19 §2's geometry, §3's transforms, §4's fills, §5's lines and §6's effects, so ten of the fifteen
 frames are ink on the page and the other five are absent for the five reasons the table below names.
-What phase 4a does **not** draw is §7's text bodies (phase 5's) or §4's gradient banding (phase 4b's,
-and the one row of §4 this golden shows as an interim) — so **RE-1162 phase 6 (RE-1251) takes the
-final regeneration**. Layer 4 is the one the engine still emits nothing into; this sheet states no
-gridline option, no cell style and no border, so beside layer 7 the golden holds the page fill, the
-body clip and four cells of text.
+RE-1162 phase 4b replaced the one row of §4 phase 4a drew as an interim: `Gradient Rect` is §4's 32
+bands now. What neither phase draws is §7's text bodies, which are phase 5's — so **RE-1162 phase 6
+(RE-1251) takes the final regeneration**. Layer 4 is the one the engine still emits nothing into;
+this sheet states no gridline option, no cell style and no border, so beside layer 7 the golden holds
+the page fill, the body clip and four cells of text.
 
 ## The sheet
 
@@ -49,10 +49,11 @@ rectangle below is arithmetic — the same reason
 Fifteen, in document order — which is the order FS-19 §9.2 paints them in. Three bands of five, each
 frame three columns wide and four rows tall, except the two that state their anchor another way.
 
-The last column is what the frame earns **at RE-1162 phase 4a** — the occurrence, and the W42xx code
-beside it where one fires. Where the column says the frame moves again, it names the phase.
+The last column is what the frame earns **at RE-1162 phase 4b** — the occurrence, and the W42xx code
+beside it where one fires. Phase 4b moved one row of it, `Gradient Rect`'s, and every other row is as
+phase 4a left it. Where the column says the frame moves again, it names the phase.
 
-| # | name | anchor | preset | fill | line | text | FS-19 | at phase 4a |
+| # | name | anchor | preset | fill | line | text | FS-19 | at phase 4b |
 |---|---|---|---|---|---|---|---|---|
 | 1 | `Rect Solid` | two-cell `A2:C5` | `rect` | `a:solidFill` 4472C4 | 12700 EMU, 1F3864 | `Rect` | §2, §4 | drawn; `F-LAY-shape` `rendered`. Its `Rect` body waits for phase 5 |
 | 2 | `RoundRect Adjusted` | two-cell `D2:F5` | `roundRect`, `adj` 30000 | solid ED7D31 | 9525 EMU | — | §2.3 rule 2 | drawn at the stated adjust; `rendered` |
@@ -60,7 +61,7 @@ beside it where one fires. Where the column says the frame moves again, it names
 | 4 | `Triangle` | two-cell `J2:L5` | `triangle` | solid 70AD47 | `a:noFill` inside `a:ln` | — | §5 | fill only — §5's "no stroke, whatever `@w` says"; `rendered` |
 | 5 | `RightArrow Adjusted` | two-cell `M2:O5` | `rightArrow`, `adj1` 40000 + `adj2` 60000 | solid FFC000 | — | — | §2.3 rule 2 | drawn at both adjusts; `rendered` |
 | 6 | `Star5` | **one-cell** at `A7`, `ext` 2143125 × 1016000 — `A7:C10` | `star5` | solid FF0000 | — | — | FS-03 §14 bullet 1 | drawn; `rendered`. The one outline here that does not touch all four edges of its box |
-| 7 | `Gradient Rect` | two-cell `D7:F10` | `rect` | `a:gradFill`, two stops, `a:lin/@ang="5400000"` | — | — | §4's banding | **interim**: FS-01 §6.5's M1 rule, the stops at position 0.5 → `A2B9E2`; `approximated` + **W4202** at one strip. §4's banding is **phase 4b's** |
+| 7 | `Gradient Rect` | two-cell `D7:F10` | `rect` | `a:gradFill`, two stops `FFFFFF` → `4472C4`, `a:lin/@ang="5400000"` | — | — | §4's banding | **banded**: 32 horizontal strips, 2.5 pt each, `FCFDFE` at the top to `4774C5` at the bottom — each the stops at its band's centre; `approximated` + **W4202** at 32 strips. Phase 4a drew it as one interim `A2B9E2` solid |
 | 8 | `Pattern Rect` | two-cell `G7:I10` | `rect` | `a:pattFill prst="pct50"` | — | — | §4's `pctN` arm | blended flat at §4.1's measured 32/64 → `808080`; `approximated` + **W4203** |
 | 9 | `Alpha Rect` | **absolute** `pos` (6429375, 1524000), `ext` 2143125 × 1016000 — `J7:L10` | `rect` | solid 4472C4 with `a:alpha val="50000"` | — | — | FS-03 §14 bullet 3, §4 | drawn `4472C480` — the alpha is the rgba's own byte; `rendered` |
 | 10 | `Styled Only` | two-cell `M7:O10` | `rect` | **no fill element at all** | **no `a:ln` at all** | `Styled` | §4's style matrix | drawn from `fillStyleLst[2]` and `lnStyleLst[1]` at 0.5 pt, both at the reference's `accent1` (this theme's `windowText`, black); `rendered` |
@@ -133,7 +134,8 @@ resolution and FS-03 §14's arithmetic are one claim rather than three.
 | row | what it is the probe for |
 |---|---|
 | FS-19 **OPEN-9** | `Styled Only` states `lnRef idx="2"`, so the `idx="0"` arm — "no `a:ln` and no line style" — is stated by FS-19 and pinned by nothing here. **Resolved 2026-12-03** on an authored probe rather than on this package: both arms draw no line (`docs/internal/oracle-probes/FS-19-open-rows.md` §3.2). This fixture still pins no occurrence of either. |
-| FS-19 **OPEN-7** | `Gradient Rect` is the frame §4's ≤ 32-strip banding is asserted over once anything bands. |
+| FS-19 **OPEN-7** | `Gradient Rect` is the frame §4's 32-strip banding is asserted over — `ShapeRenderFixtureTests` reads the strips, their rectangles and their colours off the run — and the frame the row's rig task would score at 32 strips against 64. |
+| FS-19 **OPEN-39** | `Gradient Rect` reaches none of the row's nine readings — two stops, an unscaled 90° `a:lin`, `rotWithShape="1"`, no tile — which is what makes it the control the row's probes are read against. |
 | FS-19 **OPEN-8** | `Pattern Rect` states `pct50`. **The reason this row gave is now wrong**: FS-19 §4 no longer treats a `pctN` preset as exact at `N/100`, because all fifty-four coverages were measured on 2026-12-03 (`docs/internal/oracle-probes/FS-19-open-rows.md` §3.5) and only `pct25` and `pct50` are at their nominal value. `pct50` is 32/64, so this frame's coverage is unchanged at 0.5 — by measurement now, not by arithmetic on its name. |
 | FS-03 **OPEN-49** | every two-cell rectangle above is named half-open, the same reading `LAY/drawing-extent` pins. |
 | FS-03 **OPEN-50** | `Hidden Rect` is read, is the twelfth of fifteen, and extends nothing. |
@@ -196,8 +198,13 @@ belongs to a frame. Six frames land on the first strip and six on the second, at
 table above states; `tests/Rendlio.Layout.Tests/ShapeRenderFixtureTests.cs` derives each of those
 rectangles from the anchor and the stated grid and compares it to this golden.
 
+**RE-1162 phase 4b regenerated it** for `Gradient Rect`, and the change is a size trade worth stating
+— FS-03 OPEN-12's habit for outline flattening, here for banding: the canonical IR went from
+**24 305 to 48 551 bytes** and from 1 220 to 2 429 lines, the 11 `fillPath` ops becoming 42 — one
+interim solid replaced by 32 strips of five segments each. No other LAY golden moved.
+
 **RE-1162 phase 6 (RE-1251) regenerates it** when the last rendering phase lands; what it will move
-is the three frames with a text body and `Gradient Rect`'s interim fill.
+is the three frames with a text body.
 
 No row is grown by FS-03 §3.2 (no `F-LAY-row-auto` occurrence), so FS-03 **OPEN-3** cannot
 re-baseline it.

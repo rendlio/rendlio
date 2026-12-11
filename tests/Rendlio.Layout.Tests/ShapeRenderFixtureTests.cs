@@ -1,4 +1,5 @@
 using Rendlio.Ir;
+using Rendlio.Model;
 using Rendlio.Report;
 
 namespace Rendlio.Layout.Tests;
@@ -84,7 +85,7 @@ public sealed class ShapeRenderFixtureTests
             new Expect("RoundRect Adjusted", Rect(4, 2, 6, 5), 1, 1),
             new Expect("Ellipse Dashed", Rect(7, 2, 9, 5), 0, 1),
             new Expect("Star5", Rect(1, 7, 3, 10), 1, 0, Spans: false),
-            new Expect("Gradient Rect", Rect(4, 7, 6, 10), 1, 0),
+            new Expect("Gradient Rect", Rect(4, 7, 6, 10), 32, 0),
             new Expect("Pattern Rect", Rect(7, 7, 9, 10), 1, 0));
 
         // Page 2 — columns J-O, so the slice's own origin is subtracted: nine columns of 56.25.
@@ -97,6 +98,66 @@ public sealed class ShapeRenderFixtureTests
             new Expect("Alternate Rect", Rect(10, 12, 12, 15, strip: 9), 1, 0),
             new Expect("Shadowed Rect", Rect(13, 12, 15, 15, strip: 9), 1, 1));
     }
+
+    /// <summary>
+    /// <c>LAY/shapes-basic</c>'s <c>Gradient Rect</c>: FS-19 §4's banding, as the committed run
+    /// paints it — 32 strips from white to <c>4472C4</c>, W4202 counting them, and the frame graded
+    /// <c>approximated</c>.
+    /// </summary>
+    /// <remarks>
+    /// The two stops are <c>FFFFFF</c> at 0 and <c>4472C4</c> at 100000 under
+    /// <c>a:lin ang="5400000"</c>, so ECMA-376 Part 1 §20.1.8.41's gradient vector
+    /// <c>(cos 90°, sin 90°)</c> points down the page: the strips are horizontal, one thirty-second
+    /// of the frame's 80 pt each, the white end at the top. Each strip's colour is the stops'
+    /// interpolation at its centre, which <see cref="GradientBands.ColourAt"/> states once and this
+    /// test reads rather than re-deriving.
+    /// </remarks>
+    [Fact]
+    public void Shapes_basics_gradient_rect_is_32_horizontal_bands_from_white_down_to_its_second_stop()
+    {
+        LayoutEngineRunResult run = LayoutEngineRun.Layout(ShapeFixtures.ShapesBasic);
+        IrRect frame = Rect(4, 7, 6, 10);
+
+        IrFillPathOp[] bands =
+        [
+            .. run.Result.Ir.Pages[0].Ops.OfType<IrFillPathOp>().Where(fill => Within(Bounds(fill.Path), frame)),
+        ];
+
+        bands.Length.ShouldBe(32);
+
+        GradientBandStop[] stops =
+            [new GradientBandStop(0.0, new Rgba(0xFFFFFFFFu)), new GradientBandStop(1.0, new Rgba(0x4472C4FFu))];
+
+        for (int k = 0; k < bands.Length; k++)
+        {
+            bands[k].Rgba.ShouldBe(GradientBands.ColourAt(stops, (k + 0.5) / 32.0).Value, $"band {k}");
+
+            IrRect strip = Bounds(bands[k].Path);
+            strip.X.ShouldBe(frame.X, TolerancePt, $"band {k}");
+            strip.W.ShouldBe(frame.W, TolerancePt, $"band {k}");
+            strip.Y.ShouldBe(frame.Y + (k * frame.H / 32.0), TolerancePt, $"band {k}");
+            strip.H.ShouldBe(frame.H / 32.0, TolerancePt, $"band {k}");
+        }
+
+        run.Report.Warnings
+            .Single(static warning => string.Equals(warning.Code, ShapeWarnings.GradientBanded, StringComparison.Ordinal))
+            .Message
+            .ShouldBe("Gradient fill banded into 32 strips");
+
+        run.Report.Features
+            .Single(static entry => string.Equals(entry.Id, Features.F_LAY_Shape, StringComparison.Ordinal)
+                && entry.Status == FeatureStatus.Approximated)
+            .Locations
+            .Select(static location => location.ObjectId)
+            .ShouldContain("Gradient Rect");
+    }
+
+    /// <summary>Whether one rectangle lies inside another, within the canonical quantum.</summary>
+    private static bool Within(IrRect inner, IrRect outer) =>
+        inner.X >= outer.X - TolerancePt
+        && inner.Y >= outer.Y - TolerancePt
+        && inner.X + inner.W <= outer.X + outer.W + TolerancePt
+        && inner.Y + inner.H <= outer.Y + outer.H + TolerancePt;
 
     /// <summary>
     /// <c>LAY/textbox-rich</c>: eighteen boxes, each drawn at its anchor rectangle on every page

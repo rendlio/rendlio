@@ -29,7 +29,8 @@ public sealed class ShapeGeometryCensusTests
 {
     /// <summary>
     /// The files that compute a shape's geometry — FS-19 §2's own surface, plus the trig it rests
-    /// on and the three RE-1162 phase 4a added to draw with it.
+    /// on, the three RE-1162 phase 4a added to draw with it, and the two RE-1162 phase 4b added to
+    /// band a gradient fill.
     /// </summary>
     /// <remarks>
     /// The painter is in scope rather than exempt. It computes no guide, but it places an outline on
@@ -37,6 +38,8 @@ public sealed class ShapeGeometryCensusTests
     /// is an angle's worth of arithmetic away from rule 8, and none of which may reach <c>libm</c>
     /// for it. Listing them costs nothing while they are clean and is what makes a later
     /// <c>Math.Cos</c> in one of them a red test rather than a platform difference in a golden.
+    /// <c>GradientBands</c> turns <c>a:lin/@ang</c> into a direction, which is rule 8's case
+    /// exactly, and <c>PolygonClip</c> cuts the outline those bands are drawn with.
     /// </remarks>
     private static readonly string[] GeometryFiles =
     [
@@ -46,8 +49,10 @@ public sealed class ShapeGeometryCensusTests
         "src/Rendlio.Layout/DegreeTrig.cs",
         "src/Rendlio.Layout/GeometryGuideEvaluator.cs",
         "src/Rendlio.Layout/GeometryRefusal.cs",
+        "src/Rendlio.Layout/GradientBands.cs",
         "src/Rendlio.Layout/PathBounds.cs",
         "src/Rendlio.Layout/PathTransform.cs",
+        "src/Rendlio.Layout/PolygonClip.cs",
         "src/Rendlio.Layout/PresetGeometryAsset.cs",
         "src/Rendlio.Layout/PresetGeometryTable.cs",
         "src/Rendlio.Layout/ShapeFramePaint.cs",
@@ -114,8 +119,9 @@ public sealed class ShapeGeometryCensusTests
         }
 
         // Every Rendlio.Layout source whose name marks it as this front's. A file called
-        // `…Geometry…`, `Shape…`, `Path…`, `Bezier…`, `Arrowhead…` or `Preset…` is one of ours by
-        // construction, and FS-03's own files (Cf*, Sheet*, Page*, Grid*, Border*, …) are not.
+        // `…Geometry…`, `Shape…`, `Path…`, `Bezier…`, `Arrowhead…`, `Preset…`, `Gradient…` or
+        // `PolygonClip…` is one of ours by construction, and FS-03's own files (Cf*, Sheet*, Page*,
+        // Grid*, Border*, …) are not — `Gradient` is not a prefix of `Grid`.
         string[] discovered =
         [
             .. Directory.EnumerateFiles(RepoPaths.File("src/Rendlio.Layout"), "*.cs")
@@ -129,7 +135,9 @@ public sealed class ShapeGeometryCensusTests
                     || name.StartsWith("PathTransform", StringComparison.Ordinal)
                     || name.StartsWith("PathBounds", StringComparison.Ordinal)
                     || name.StartsWith("Preset", StringComparison.Ordinal)
-                    || name.StartsWith("DegreeTrig", StringComparison.Ordinal))
+                    || name.StartsWith("DegreeTrig", StringComparison.Ordinal)
+                    || name.StartsWith("Gradient", StringComparison.Ordinal)
+                    || name.StartsWith("PolygonClip", StringComparison.Ordinal))
                 .Select(static name => "src/Rendlio.Layout/" + name),
         ];
 
