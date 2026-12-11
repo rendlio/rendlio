@@ -84,9 +84,10 @@ carries the full record, including what the absent directory cost while the row 
      the name's vertex, and this shim recalculates nothing, so the vertex never holds one — the
      engine accepts such a definition, the preflight finds the name defined, and evaluation then
      answers `#NAME?`. Measured over both shapes (RE-1461). Only the fully **absolute** reference
-     shapes are registered: one `CellRef` cannot hold a name with a relative component, and what
-     that component is anchored at is FS-11 **OPEN-22** rather than something to infer, so such a
-     name is left unmodelled and FS-11 §2.7 (c) row 6 refuses the rules that read it.
+     shapes are registered: a name with a relative component is one fixed `CellRef` under one
+     reading and a different cell per referencing cell under another, and which reading holds is
+     FS-11 **OPEN-22** rather than something to infer, so such a name is left unmodelled and
+     FS-11 §2.7 (c) row 6 refuses the rules that read it.
 
 5. **The C ABI wire format is a columnar buffer, not UTF-8 JSON** — FS-11 OPEN-1 answered. Three
    planes (a kind byte, an `f64` little-endian word, a pooled UTF-8 string plane with `u32`
