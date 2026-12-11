@@ -124,8 +124,9 @@ layer 8's on every page, and layer 6's for the five valued cells.
 ## Both verbs
 
 `rendlio sheets diagnose` over these bytes answers **exit 2** with the same two `unsupported`
-entries the conversion reports — `F-LAY-hf-path` and `F-LAY-hf-picture`, count 1 each, with `W3019`
-and `W3020` beside them. FS-09 §5's print-settings classification runs §11.1's tokenizer over every
+entries the conversion reports — `F-LAY-hf-path` and `F-LAY-hf-picture`, count 1 each, with `W3020`
+and `W3008` beside them; both verbs also raise `W3019` for the unparseable `&K01+000` sequence,
+which carries no status. FS-09 §5's print-settings classification runs §11.1's tokenizer over every
 `headerFooter` string a sheet states, which is where `&Z` and `&G` are found; no page is needed to
 find a character in a string a producer wrote.
 
