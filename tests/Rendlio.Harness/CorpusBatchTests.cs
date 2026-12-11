@@ -152,6 +152,34 @@ public sealed class CorpusBatchTests
     };
 
     /// <summary>
+    /// The flagging entries a release has narrowed from the mixed shape to the single-tag one, and
+    /// the change that narrowed each.
+    /// </summary>
+    /// <remarks>
+    /// <para>One step short of <see cref="Graduated"/>, and recorded for the same reason: the entry
+    /// still carries a tag beyond the release, so RUBRIC §8 still checks it, but it no longer gives the
+    /// per-tag check more than one row to get right — which is what the batch's mixed files exist
+    /// for. The mixed-file floor moves with a named cause rather than being lowered silently.</para>
+    /// <para>Exact in its own direction too: a listed entry must have exactly one beyond-release tag
+    /// left, so an entry that has since graduated or was never narrowed fails here by name.</para>
+    /// </remarks>
+    private static readonly Dictionary<string, string> Narrowed = new(StringComparer.Ordinal)
+    {
+        ["PUB-0358"] =
+            "RE-1244 took six of its nine tags to M1 with FS-05 §3.1's bar families, and RE-1163 took "
+            + "two more, F-CHT-line and F-CHT-markers, with §3.2's line family and §8's markers — so "
+            + "F-IMG-transcode, the BMP raster beside the chart, is the one tag left beyond the release.",
+    };
+
+    /// <summary>How many flagging entries the batch was authored with more than one tag beyond M1.</summary>
+    /// <remarks>
+    /// <c>docs/internal/corpus-intake/gap-batch-2.md</c> §3's table, as the batch was measured:
+    /// <c>PUB-0352</c> with three, <c>PUB-0359</c> and <c>PUB-0360</c> with four each, and
+    /// <c>PUB-0358</c> with nine.
+    /// </remarks>
+    private const int AuthoredMixedEntries = 4;
+
+    /// <summary>
     /// The gap-closure entries carry M1 tags and nothing else, and the flagging entries carry at
     /// least one tag beyond M1 — RUBRIC §7.3's two sides of the G1 denominator.
     /// </summary>
@@ -228,19 +256,33 @@ public sealed class CorpusBatchTests
     public void The_flagging_population_carries_both_single_and_mixed_tag_sets()
     {
         Dictionary<string, string> registry = Registry();
-        var beyond = new List<int>();
+        var beyond = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (CorpusBatchEntry entry in CorpusBatch.All
             .Where(static entry => entry.Title.StartsWith("flag-", StringComparison.Ordinal)))
         {
-            beyond.Add(entry.Features.Count(feature =>
-                !string.Equals(registry[feature], "M1", StringComparison.Ordinal)));
+            beyond[entry.Id] = entry.Features.Count(feature =>
+                !string.Equals(registry[feature], "M1", StringComparison.Ordinal));
         }
 
         beyond.Count.ShouldBeGreaterThanOrEqualTo(10, "RUBRIC §8 needs a population, not a handful");
-        beyond.Count(static count => count == 1)
+        beyond.Values.Count(static count => count == 1)
             .ShouldBeGreaterThanOrEqualTo(8, "single-stretch-tag files");
-        beyond.Count(static count => count > 1)
-            .ShouldBeGreaterThanOrEqualTo(3, "mixed files");
+
+        foreach ((string id, string why) in Narrowed)
+        {
+            beyond.TryGetValue(id, out int count).ShouldBeTrue(id + " is not a flagging entry of this batch");
+            count.ShouldBe(
+                1,
+                id + " is recorded as narrowed to one tag (" + why + "). One with no tag left has "
+                + "graduated and belongs in Graduated; one with several was never narrowed.");
+        }
+
+        // Every mixed entry that has left the shape since the batch was authored is recorded by id
+        // with the change that moved it, so the floor is the authored count less those — and an
+        // entry that leaves the shape without a record still reds this.
+        beyond.Values.Count(static count => count > 1).ShouldBeGreaterThanOrEqualTo(
+            AuthoredMixedEntries - Graduated.Count - Narrowed.Count,
+            "mixed files");
     }
 
     /// <summary>

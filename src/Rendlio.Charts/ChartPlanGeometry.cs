@@ -361,7 +361,7 @@ internal sealed partial class ChartPlanBuilder
                 // §9: "sample, line/scatter — horizontal line 19.20 pt long at series width/colour,
                 // with the series marker centred on it". A series drawn without a line (its a:ln is
                 // a:noFill) shows its marker alone, and one without a marker its line alone — the
-                // sample is the series' own look, whatever of it there is.
+                // sample is the series' own look, whatever of it there is (FS-05 OPEN-35(j)).
                 double end = placed.LeftPt + ChartDefaults.LegendLineSampleLengthPt;
                 if (look.Stroke is { } stroke)
                 {

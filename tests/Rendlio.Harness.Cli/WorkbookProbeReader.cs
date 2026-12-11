@@ -762,9 +762,11 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
     /// short, which the same sentence covers.</para>
     /// <para><strong>Measured 2026-11-22, re-counted 2026-12-10, and the measurement is why this
     /// row is not closed.</strong>
-    /// Of 261 workbooks under <c>spec/fixtures/</c>, 253 open as packages and
+    /// Of 263 workbooks under <c>spec/fixtures/</c>, 255 open as packages and
     /// <strong>forty</strong> are desktop-Excel saves (<c>fileVersion/@appName="xl"</c>). The
     /// first two totals move whenever a fixture is added — they last did on 2026-12-10, when
+    /// RE-1163 landed FS-05 §3.2's two generator-authored line render fixtures under
+    /// <c>spec/fixtures/CHT/</c>, and before that the same day, when
     /// RE-1248 landed <c>IMG/anchored-pictures</c>, one generator-authored workbook that moved the
     /// first two and not the third, and before that on 2026-12-04, when
     /// RE-1185 landed seven Excel-authored formatting-profile certification fixtures under
@@ -811,7 +813,7 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
     /// forty of them now, across seven authoring runs on <em>one</em> Excel build: all
     /// forty carry <c>rupBuild="30326"</c>. Seven builds would have been seven independent
     /// chances at a counter-example; one build authored seven times is the weaker claim, and it is
-    /// the one the bytes carry. <strong>Two of the forty</strong> packages in the tree
+    /// the one the bytes carry. <strong>Two of the forty-two</strong> packages in the tree
     /// that hold a drawing part carry the wrapper, and only one of them bears on the sentence this
     /// row rests on. The first is <c>LAY/shapes-basic</c>, which RE-1228 wrote it into on
     /// purpose — FS-03 §14's form-control recognition row records Excel writing a control's shape

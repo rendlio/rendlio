@@ -202,7 +202,8 @@ public sealed class CliChartFlaggingTests : IDisposable
         // constant. `diagnose` stops after MODEL (FS-09 §5) and offers no chart to a renderer, so it
         // defers §12's sentence and settles it itself — with a detail that names the verb and points
         // at `convert --report`, instead of the generic one, which says the part's family has not
-        // landed. For `chart2` and `chart3` that generic sentence is now false: `convert` draws both.
+        // landed. For `chart2`, `chart3`, `chart4` and `chart7`'s line half that generic sentence is
+        // now false: `convert` draws all four.
         //
         // The deferral costs a parameter on the loader and buys nothing unless the payload survives
         // the trip, and nothing else in the tree reads it: `ChartDetectionLedger.Report` took
@@ -222,7 +223,7 @@ public sealed class CliChartFlaggingTests : IDisposable
                 .ShouldBe(ChartParts.NotRenderedByThisVerbDetail, id);
         }
 
-        // Non-vacuity, and the reason the sentence matters: the two families this change renders are
+        // Non-vacuity, and the reason the sentence matters: the three families `convert` renders are
         // among the rows above. A fixture that stopped carrying them would leave the loop true of
         // nothing but constructs no verb draws, which is the case the generic sentence fits.
         IReadOnlyList<string> charted =
@@ -235,6 +236,7 @@ public sealed class CliChartFlaggingTests : IDisposable
 
         charted.ShouldContain(Features.F_CHT_ColumnClustered);
         charted.ShouldContain(Features.F_CHT_BarClustered);
+        charted.ShouldContain(Features.F_CHT_Line);
 
         // And the text that was shipped in its place reaches no row of a `diagnose` report at all.
         report.GetProperty("features").EnumerateArray()
@@ -274,12 +276,13 @@ public sealed class CliChartFlaggingTests : IDisposable
         ];
 
         // Non-vacuity twice over: the rows survived the failure at all (Open 14's property, which is
-        // why the detection reads ahead of the intake), and the two families `convert` draws are
+        // why the detection reads ahead of the intake), and the three families `convert` draws are
         // among them — they are what makes the generic sentence a false statement rather than a
         // clumsy one.
         charted.ShouldNotBeEmpty("a failed diagnose still owes §12 its rows.");
         charted.ShouldContain(Features.F_CHT_ColumnClustered);
         charted.ShouldContain(Features.F_CHT_BarClustered);
+        charted.ShouldContain(Features.F_CHT_Line);
 
         foreach (string id in charted)
         {
@@ -322,13 +325,14 @@ public sealed class CliChartFlaggingTests : IDisposable
                 .Select(static id => id!),
         ];
 
-        // Non-vacuity, and the reason it is these two: a convert that succeeds DRAWS them, so its
-        // report carries no row for either (FS-09 §3 keeps `rendered` out of a convert report).
+        // Non-vacuity, and the reason it is these three: a convert that succeeds DRAWS them, so its
+        // report carries no row for any of them (FS-09 §3 keeps `rendered` out of a convert report).
         // Present here, they are the ledger's — the run failed before a painter could consume a
         // part — and they are the rows a verb's sentence would be most wrong about.
         charted.ShouldNotBeEmpty("a failed convert still owes §12 its rows.");
         charted.ShouldContain(Features.F_CHT_ColumnClustered);
         charted.ShouldContain(Features.F_CHT_BarClustered);
+        charted.ShouldContain(Features.F_CHT_Line);
 
         foreach (string id in charted)
         {

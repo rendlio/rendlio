@@ -32,12 +32,12 @@ internal static class ChartRenderFixtures
 }
 
 /// <summary>
-/// What FS-05 says the four render fixtures should come back as, computed by hand from the sections
+/// What FS-05 says the six render fixtures should come back as, computed by hand from the sections
 /// that state the rules.
 /// </summary>
 /// <remarks>
 /// <b>Hand-computed, not read back.</b> Every number here is derived in the fixture's own README
-/// from §3.1 steps 1–4 and §5 steps 1–8, and copied here; nothing in this file is produced by
+/// from §3.1 steps 1–4, §3.2, §5 steps 1–8, §7 and §9, and copied here; nothing in this file is produced by
 /// running the engine. A value that disagrees with the engine is a defect in one of them, and which
 /// one is a question the README's arithmetic answers.
 /// </remarks>

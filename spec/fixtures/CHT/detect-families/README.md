@@ -7,7 +7,8 @@ the same eight parts read into the `ChartSpace` model the families of §3 will r
 package, two readers, and the second one owes the first nothing: §12's sentence is unchanged.
 
 **Registered under:** all **22** `F-CHT-*` rows (FS-05). Milestones M1, M1S, M4 and M6 — nine of the
-twenty-two reached **M1** when RE-1244 landed the clustered bar families, and the other thirteen
+twenty-two reached **M1** when RE-1244 landed the clustered bar families and two more, `F-CHT-line`
+and `F-CHT-markers`, when RE-1163 landed the line family; the other eleven
 are still beyond the release under test, which makes detection and honest flagging mandatory
 rather than optional for them: `docs/RUBRIC.md` §8 forbids a beyond-release tag from being absent or `rendered`, and
 FS-00 §7's "silence is a defect".
@@ -212,7 +213,7 @@ RE-1163 has since added thirteen **measurement** fixtures beside this one. Six a
 Excel-authored workbooks carrying the behaviour FS-05's M4 and M6 sections were written from
 (`docs/internal/oracle-probes/FS-05-m4-features.md` and `FS-05-m6-families.md`), not render
 fixtures: none of them asserts rendered output either, and the fifteen the sentence above counts are
-unchanged. Four of those fifteen have since landed — see "What is still owed" below. The M4 six are
+unchanged. Six of those fifteen have since landed — see "What is still owed" below. The M4 six are
 each registered on their own M4 `F-CHT-*` id **in addition to** this package; the M6 seven are
 registered on `F-CHT-stacked` and `F-CHT-other`, which this package already reaches. So the 22-id
 union asserted below is untouched by either set.
@@ -221,12 +222,30 @@ union asserted below is untouched by either set.
 FS-05 §3.1's two clustered bar families over the §4 pipeline, so `xl/charts/chart2.xml` (column) and
 `xl/charts/chart3.xml` (bar) are now **drawn**: their frames carry geometry, they raise **no W4021**,
 and the constructs in them are reported at the status the renderer decided rather than at §12's
-`unsupported`. The other six parts are unmoved — a pie, a line, a percent-stacked line, a scatter, an
-area/line combo and a doughnut, each waiting for its own child.
+`unsupported`.
 
-That split is a **per-part table** now rather than one sentence, and it lives in
-`ChartFixtureTests.The_two_bar_charts_render_and_the_other_six_keep_section_12s_sentence`, which
-drives the package through a whole conversion. A count could not see two parts swapping sides.
+**The second family took three more.** RE-1163 implemented §3.2's line family with §8's markers, and
+three more parts left §12's sentence. Through `rendlio sheets convert` the package now reads:
+
+| part | what `convert` does with it | what its report rows say |
+|---|---|---|
+| `chart1` (pie) | nothing drawn — §12 | W4021, every construct `unsupported` |
+| `chart2` (column) | drawn, §3.1 | nothing of its own: every construct `rendered` |
+| `chart3` (bar) | drawn, §3.1's transposed half | nothing of its own |
+| `chart4` (line with markers) | drawn, §3.2 and §8 — the line, its markers, its colours, both axes | `F-CHT-smooth` `approximated` with **W4004**, its smoothed series drawn straight; `F-CHT-manual-layout` `approximated` with **W4005**, §4.5's arm; its deleted labels request nothing |
+| `chart5` (percent-stacked line) | planned as a stacked bar plot is: frame, axes and legend drawn, the series not | **W4003** and `F-CHT-stacked` `unsupported` — still M6 |
+| `chart6` (scatter) | nothing drawn — §12 | W4021 |
+| `chart7` (area + line) | the line half drawn, on the pair its `c:lineChart` names | the area half omitted with **W4002** and `F-CHT-area` `unsupported`; the second axis group **W4019** and `F-CHT-secondary-axis` `unsupported`; its `c:dateAx`, on the area's undrawn pair, `F-CHT-date-axis` `approximated` |
+| `chart8` (doughnut) | nothing drawn — §12 | W4021 |
+
+The package declares no theme, so every planned chart also carries `F-CHT-series-colors`
+`approximated` — FS-05 `OPEN-32`(a)'s grey cycle. The pie, the scatter and the doughnut wait for their
+own children; `chart7`'s area half is §3.4's, and whichever of the area and the line family lands
+second updates its row.
+
+That split is a **per-part table** rather than one sentence, and it lives in
+`ChartFixtureTests.Five_charts_render_and_the_pie_the_scatter_and_the_doughnut_keep_section_12s_sentence`,
+which drives the package through a whole conversion. A count could not see two parts swapping sides.
 
 **§12's own stage did not move, and that is why assertions 1–8 above did not either.** The detection
 pass reports what a part *carries*; a family landing changes what a *conversion* draws. The two are
@@ -234,10 +253,11 @@ on opposite sides of the intake by design (**Open 14**), and RE-1244 split §12'
 sentence rather than moving either: the read stays ahead of the intake, and the sentence is written
 after LAYOUT for the parts no plan consumed. So this package still produces, through
 `ChartRun.Fixture`, exactly what it produced before — eight W4021s and the whole registry at
-`unsupported` — and through `rendlio sheets convert` it produces six of the eight.
+`unsupported` — and through `rendlio sheets convert` it produces three of the eight.
 
-**What is still owed.** Four of FS-05's fifteen render fixtures have landed beside this package —
-`CHT/column-clustered-basic`, `CHT/bar-clustered-negative`, `CHT/axis-autoscale-matrix` and
-`CHT/no-cache-detect`, each with a golden IR — so **eleven** are still owed, one family at a time:
-line, pie, area and scatter, with their markers, their smooth curves and their data labels. Each
-takes one more pair of rows out of the table above.
+**What is still owed.** Six of FS-05's fifteen render fixtures have landed beside this package —
+`CHT/column-clustered-basic`, `CHT/bar-clustered-negative`, `CHT/axis-autoscale-matrix`,
+`CHT/no-cache-detect`, `CHT/line-markers-gaps` and `CHT/series-color-cycle`, each with a golden IR — so
+**nine** are still owed, one family at a time: pie, area and scatter, with their smooth curves and
+their data labels, and the axis, legend and text fixtures beside them. Each family takes its rows out
+of the table above.
