@@ -792,6 +792,32 @@ public sealed class WorkbookInspectionTests
     }
 
     [Fact]
+    public void A_culture_outside_the_snapshot_is_refused_before_the_container_is_opened()
+    {
+        // RE-1458 put FS-02's compile into this pipeline, and with it FS-02 §15.4's snapshot: the
+        // format-code pass compiles every code under the run's culture, resolved by the conversion's
+        // own RenderCulture so the two verbs cannot compile one code under two. A tag outside the
+        // snapshot is FS-02 OPEN-26's refusal, taken the way the missing reference date above is —
+        // before a byte is read. The pipeline is pointed at a path that names no file, so one that
+        // opened the container first would fail on the open, and the failure would not be the
+        // culture's. FS-10 §2's reader refuses such a tag for every CLI run, so this is the arm a
+        // library host reaches.
+        string nowhere = Path.Combine(Path.GetTempPath(), $"rendlio-{Guid.NewGuid():N}.xlsx");
+        File.Exists(nowhere).ShouldBeFalse();
+
+        ConversionOutcome outcome = ConversionEngine.Convert(
+            Request(FixtureInput(Fixture)) with
+            {
+                Options = new ConvertOptions { ReferenceDate = ConversionRun.ReferenceDate, Culture = "xx-XX" },
+            },
+            WorkbookInspection.ForFile(nowhere, RecalcEngineSources.None),
+            static _ => { });
+
+        outcome.Failure.ShouldBeOfType<ArgumentException>()
+            .Message.ShouldContain("'xx-XX' is not an engine culture");
+    }
+
+    [Fact]
     public void Null_arguments_are_refused()
     {
         Should.Throw<ArgumentNullException>(static () => WorkbookInspection.For(null!));
