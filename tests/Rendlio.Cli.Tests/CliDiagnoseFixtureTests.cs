@@ -116,6 +116,33 @@ public sealed class CliDiagnoseFixtureTests : IDisposable
     }
 
     [Fact]
+    public void Every_sheet_row_says_whether_the_workbook_hides_it()
+    {
+        // FS-09 §2's `hidden` is a fact about the file, "`@state` of `hidden` or `veryHidden`", and
+        // a run that paginates nothing can still state it (FS-09 OPEN-6). RE-1489: a diagnose used
+        // to write `false` on every row. The expected column is PARSE/workbook-sheets' README
+        // `@state` column, which covers every value the attribute can take: absent on `Alpha`,
+        // `hidden` on `Beta`, `veryHidden` on `Gamma`, and an explicit `visible` on the three sheets
+        // that are not worksheets. Read out of the file the binary wrote, because this is the field
+        // as a `--report` reader receives it.
+        Report("report.json").GetProperty("sheets").EnumerateArray()
+            .Select(static sheet => (
+                sheet.GetProperty("name").GetString(),
+                sheet.GetProperty("hidden").GetBoolean()))
+            .ShouldBe(
+                [
+                    ("Alpha", false),
+                    ("Beta", true),
+                    ("Gamma", true),
+                    ("Chart", false),
+                    ("Dialog", false),
+                    ("Macro4", false),
+                ],
+                "FS-09 §2's `hidden` describes the workbook and not the command that read it, so a "
+                + "diagnose states it on every row as a conversion of the same bytes does.");
+    }
+
+    [Fact]
     public void Nothing_is_written_when_no_report_is_asked_for()
     {
         // FS-10 §3: "writes no file unless --report" — and never a document, whatever is asked for.
