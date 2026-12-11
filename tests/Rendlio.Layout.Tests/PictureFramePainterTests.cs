@@ -1,3 +1,4 @@
+using System.Globalization;
 using Rendlio.Ir;
 using Rendlio.Model;
 using Rendlio.Report;
@@ -229,6 +230,42 @@ public sealed class PictureFramePainterTests
     }
 
     /// <summary>
+    /// W3023 spells a turn in the invariant culture whatever the host's: a fraction keeps its dot
+    /// and a negative turn its hyphen-minus (FS-00 §3 R4) — the one number the arm formats into a
+    /// message.
+    /// </summary>
+    /// <param name="rotation">The <c>@rot</c>, in 60000ths of a degree.</param>
+    /// <param name="degrees">How W3023 spells it.</param>
+    /// <remarks>
+    /// <c>IMG/anchored-pictures</c>' culture theory cannot see this: its one turn is 30°, which
+    /// every culture spells alike. The culture here separates fractions with a comma and signs a
+    /// negative with <c>!</c>, so a turn formatted in the current culture cannot pass.
+    /// </remarks>
+    [Theory]
+    [InlineData(20_000, "0.333333°")]
+    [InlineData(-20_000, "-0.333333°")]
+    [InlineData(-5_400_000, "-90°")]
+    public void A_turn_is_spelled_in_the_invariant_culture_whatever_the_hosts(int rotation, string degrees)
+    {
+        CultureInfo original = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CommaDecimalCulture();
+
+            // Self-check: if the culture ever stops being hostile this theory becomes a no-op.
+            (-1.5).ToString(CultureInfo.CurrentCulture).ShouldBe("!1,5");
+
+            Graded(Picture() with { Transform = new PictureTransform(rotation, FlipHorizontal: false, FlipVertical: false) })
+                .Warnings.ShouldHaveSingleItem().Message.ShouldBe(
+                    $"Picture 'Picture 1': a:xfrm/@rot ({degrees}) not applied; the whole picture is drawn stretched to its anchor rectangle (FS-03 §14.1)");
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = original;
+        }
+    }
+
+    /// <summary>
     /// A crop of nothing is no crop, and a crop is a crop whichever side moves and in whichever
     /// direction — an outset moves the picture as surely as an inset.
     /// </summary>
@@ -453,4 +490,16 @@ public sealed class PictureFramePainterTests
             $"{entry.Id} {entry.Status} x{entry.Count} [{string.Join("; ", entry.Locations)}] :: {entry.Detail}"),
         .. report.Warnings.Select(static warning => $"{warning.Code} {warning.Severity} [{warning.Location}] :: {warning.Message}"),
     ];
+
+    /// <summary>The hostile culture: comma fractions, dot groups, and foreign signs.</summary>
+    /// <returns>The culture.</returns>
+    private static CultureInfo CommaDecimalCulture()
+    {
+        var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+        culture.NumberFormat.NumberDecimalSeparator = ",";
+        culture.NumberFormat.NumberGroupSeparator = ".";
+        culture.NumberFormat.NegativeSign = "!";
+        culture.NumberFormat.PositiveSign = "?";
+        return culture;
+    }
 }
