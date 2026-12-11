@@ -773,19 +773,28 @@ fn load_workbook(e: &Engine, blob: &[u8]) -> Result<WorkbookHandle, ShimError> {
 /// (`resolve_range_view`'s `NamedDefinition::Formula` arm), and this shim recalculates nothing, so
 /// the vertex never holds one. **Measured, in the pinned image, over eight shapes** — absolute and
 /// relative, cell and range, sheet- and workbook-scoped, with and without a sheet prefix: all
-/// eight passed the preflight with no unresolved name, and all eight then died at evaluation with
-/// `#NAME?: Undefined name: …`. `Cell` and `Range` are resolved directly from the sheet store by
-/// the same interpreter, so the fix is the variant and not the route.
+/// eight passed the preflight with no unresolved name, and a direct read of each then died at
+/// evaluation with `#NAME?: Undefined name: …` (an aggregate such as `SUM` over one answered a
+/// `#NAME?` *value* instead — no fault and no refusal, a rule silently matching nothing). `Cell`
+/// and `Range` are resolved directly from the sheet store by the same interpreter, so the fix is
+/// the variant and not the route.
 ///
 /// **Only the fully-absolute shapes are accepted, and the relative ones are refused rather than
-/// guessed at.** `NamedDefinition::Cell` holds one fixed address; a name whose text carries a
+/// guessed at.** `NamedDefinition::Cell` holds one fixed address. A name whose text carries a
 /// relative component — `'Project schedule'!$E1`, which is the technique the Vertex42 Gantt draws
-/// its bars with — denotes a *different* address per referencing cell, and what the stored text is
-/// relative **to** is not stated by FS-11, FS-04 or ECMA-376 §18.2.5. Pinning it to the address as
-/// written would paint the wrong rows; inferring the convention is what CONTRIBUTING.md's never-guess
-/// rule forbids. So it goes out through the caller's `unmodelled` path, which is FS-11 §2.7 (c)
-/// row 6's per-rule refusal — the rules that read it are refused by name and the rest of the sheet
-/// is untouched — and **FS-11 OPEN-22** carries the oracle question that would let it be modelled.
+/// its bars with — denotes a different address per referencing cell under one reading and the
+/// address as written under the other, and which holds is stated by no normative source in this
+/// tree. Registering either would paint the wrong rows if it is the wrong one; inferring the
+/// convention is what CONTRIBUTING.md's never-guess rule forbids. So it goes out through the caller's
+/// `unmodelled` path, which is FS-11 §2.7 (c) row 6's per-rule refusal — the rules that read it are
+/// refused by name and the rest of the sheet is untouched — and **FS-11 OPEN-22** carries the
+/// oracle question that would let it be modelled. `eval_text` refuses the same thing on the
+/// formula route.
+///
+/// **A range's corners are ordered here**, because FS-01 §4.6 orders them ("the area as a
+/// `CellRange` whose corners are ordered") and the text this receives is not: `Sheet1!$C$11:$B$11`
+/// is B11:C11 by the managed grammar, and the engine reads a range whose start lies past its end as
+/// holding no cells at all — `SUM`, `COUNT` and `ROWS` all 0, silently.
 ///
 /// Everything else stays `Ok(None)` for the reason it always did: a 3-D or multi-area name, an
 /// open-ended range (`Sheet1!$A:$A`, whose corner has no row), a name with no sheet prefix, and a
@@ -822,12 +831,16 @@ fn parse_reference_text(wb: &Workbook, text: &str) -> Result<Option<NamedDefinit
             start_col_abs: true,
             end_row_abs: true,
             end_col_abs: true,
-        } => match (cell_ref(sheet, *start_row, *start_col), cell_ref(sheet, *end_row, *end_col)) {
-            (Some(start), Some(end)) => {
-                Some(NamedDefinition::Range(formualizer_eval::RangeRef::new(start, end)))
+        } => {
+            let (top, bottom) = ((*start_row).min(*end_row), (*start_row).max(*end_row));
+            let (left, right) = ((*start_col).min(*end_col), (*start_col).max(*end_col));
+            match (cell_ref(sheet, top, left), cell_ref(sheet, bottom, right)) {
+                (Some(start), Some(end)) => {
+                    Some(NamedDefinition::Range(formualizer_eval::RangeRef::new(start, end)))
+                }
+                _ => None,
             }
-            _ => None,
-        },
+        }
         _ => None,
     })
 }
@@ -1274,6 +1287,18 @@ fn write_value(
     Ok(())
 }
 
+/// A formula-valued defined name's text, evaluated once at `sheet`!R`row`C`col` — the whole of
+/// `load_workbook`'s formula route, which is the one caller this has.
+///
+/// **A text whose value depends on the cell it is read from is refused here, not evaluated.** The
+/// one cell this evaluates at is no reader's, so whatever such a text answers is the answer for
+/// that cell and is then registered as the name's value for every reader: `=Sheet1!$C11*1` read
+/// from row 12 answered C11, and `=ROW()` answered 1 from anywhere, both silently. That is FS-11
+/// **OPEN-22**'s question — what a name's position-dependent part is anchored at — and the
+/// reference route already refuses it rather than guessing; this is the same refusal on the route
+/// that a text FS-01 §4.6's grammar rejects arrives by. [`Inspection::position_dependent`] says
+/// what counts, and the error goes into the caller's not-modelled note, where FS-11 §2.7 (c) row 6
+/// refuses the rules that read the name and no others.
 fn eval_text(
     wb: &Workbook,
     sheet: &str,
@@ -1286,6 +1311,13 @@ fn eval_text(
         preflight::inspect(text, &ast, &|name| wb.engine().has_name(name, Some(sheet)));
     if let Some(r) = inspection.refusal() {
         return Err(r.to_string());
+    }
+    if !inspection.position_dependent.is_empty() {
+        return Err(format!(
+            "its value depends on the cell that reads it ({}), and what that is anchored at is \
+             FS-11 OPEN-22",
+            inspection.position_dependent.join(", ")
+        ));
     }
     eval_ast(wb, sheet, row, col, &ast)
 }

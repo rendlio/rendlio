@@ -89,6 +89,20 @@ pub struct Inspection {
     pub depth: usize,
     /// The largest argument count of any call in the expression.
     pub max_args: usize,
+    /// Every construct that can make the value depend on the cell the expression is evaluated AT,
+    /// in source order: a reference with a relative row or column, an argument-less `ROW()` or
+    /// `COLUMN()`, and the implicit-intersection operator `@`. Those three are the engine's own:
+    /// the interpreter shifts a relative axis by the evaluated cell, its function contracts mark
+    /// `ROW` and `COLUMN` at arity 0 — and no other function — `PlacementDependent`, and `@` picks
+    /// the operand's cell in the evaluated cell's row or column.
+    ///
+    /// **Not on the wire, and not a refusal here.** The conditional-formatting route is entitled to
+    /// every one of them: FS-04 §5.1's Δ re-anchors a relative reference, and the evaluated cell is
+    /// the interpreter's origin. A defined name's text is the case that is not, because the shim
+    /// evaluates it once, at a cell that is no reader's — see `eval_text`, which refuses on this
+    /// list (FS-11 OPEN-22). Complete only up to [`MAX_WALK_DEPTH`], which is enough: deeper than
+    /// that, [`Inspection::refusal`] has already refused the expression.
+    pub position_dependent: Vec<String>,
 }
 
 /// Why the evaluating form may not answer for a prepared expression. `None` means it may.
@@ -233,7 +247,49 @@ pub fn inspect(text: &str, ast: &ASTNode, name_is_defined: &dyn Fn(&str) -> bool
     i.excluded.sort_unstable();
     i.excluded.dedup();
     i.unresolved_names.dedup();
+    i.position_dependent.dedup();
     i
+}
+
+/// Whether a reference's address depends on the cell it is evaluated at: a row or column written
+/// without `$`. An OPEN axis — the row of `$C:$C`, the column of `$11:$11` — is not relative,
+/// because it spans the sheet from wherever it is read; only a present axis can be shifted.
+fn is_relative(reference: &ReferenceType) -> bool {
+    let relative = |at: &Option<u32>, abs: &bool| at.is_some() && !abs;
+    match reference {
+        ReferenceType::Cell { row_abs, col_abs, .. }
+        | ReferenceType::Cell3D { row_abs, col_abs, .. } => !row_abs || !col_abs,
+        ReferenceType::Range {
+            start_row,
+            start_col,
+            end_row,
+            end_col,
+            start_row_abs,
+            start_col_abs,
+            end_row_abs,
+            end_col_abs,
+            ..
+        }
+        | ReferenceType::Range3D {
+            start_row,
+            start_col,
+            end_row,
+            end_col,
+            start_row_abs,
+            start_col_abs,
+            end_row_abs,
+            end_col_abs,
+            ..
+        } => {
+            relative(start_row, start_row_abs)
+                || relative(start_col, start_col_abs)
+                || relative(end_row, end_row_abs)
+                || relative(end_col, end_col_abs)
+        }
+        ReferenceType::External(_) | ReferenceType::Table(_) | ReferenceType::NamedRange(_) => {
+            false
+        }
+    }
 }
 
 fn walk(node: &ASTNode, depth: usize, i: &mut Inspection, name_is_defined: &dyn Fn(&str) -> bool) {
@@ -246,6 +302,9 @@ fn walk(node: &ASTNode, depth: usize, i: &mut Inspection, name_is_defined: &dyn 
             let upper = name.to_ascii_uppercase();
             if EXCLUDED.contains(&upper.as_str()) {
                 i.excluded.push(upper.clone());
+            }
+            if args.is_empty() && (upper == "ROW" || upper == "COLUMN") {
+                i.position_dependent.push(format!("{upper}()"));
             }
             i.functions.push(upper);
             i.max_args = i.max_args.max(args.len());
@@ -260,7 +319,14 @@ fn walk(node: &ASTNode, depth: usize, i: &mut Inspection, name_is_defined: &dyn 
                 walk(a, depth + 1, i, name_is_defined);
             }
         }
-        ASTNodeType::UnaryOp { expr, .. } => walk(expr, depth + 1, i, name_is_defined),
+        ASTNodeType::UnaryOp { op, expr } => {
+            // Every `@`, including one over a single cell, which reads nothing positional: the
+            // walk lists the operator rather than reasoning about the extent of its operand.
+            if op == "@" {
+                i.position_dependent.push("the implicit-intersection operator @".to_string());
+            }
+            walk(expr, depth + 1, i, name_is_defined)
+        }
         ASTNodeType::BinaryOp { left, right, .. } => {
             walk(left, depth + 1, i, name_is_defined);
             walk(right, depth + 1, i, name_is_defined);
@@ -285,7 +351,11 @@ fn walk(node: &ASTNode, depth: usize, i: &mut Inspection, name_is_defined: &dyn 
             ReferenceType::Cell { .. }
             | ReferenceType::Range { .. }
             | ReferenceType::Cell3D { .. }
-            | ReferenceType::Range3D { .. } => {}
+            | ReferenceType::Range3D { .. } => {
+                if is_relative(reference) {
+                    i.position_dependent.push(reference.to_string());
+                }
+            }
         },
         ASTNodeType::Literal(_) | ASTNodeType::Omitted => {}
     }
@@ -449,6 +519,29 @@ pub(crate) mod tests {
             let i = inspect(&text, &ast, &every_name_defined);
             assert_eq!(i.excluded, vec![name.to_string()], "{text}");
             assert!(matches!(i.refusal(), Some(Refusal::Profile(_))), "{text}");
+        }
+    }
+
+    /// The facts `eval_text` refuses a defined name's text on (RE-1461), and nothing that is not
+    /// one. The open axis is the case worth pinning by itself: `C:C` is relative in its column and
+    /// `$C:$C` is not relative at all, though neither writes a row.
+    ///
+    /// None of it is a refusal HERE: the conditional-formatting route evaluates every one of these
+    /// per cell, re-anchored by FS-04 §5.1's Δ, and a refusal drawn on this list would take every
+    /// Gantt bar rule with it.
+    #[test]
+    fn the_constructs_that_read_the_evaluated_cell_are_listed_and_nothing_else() {
+        for (text, expected) in [
+            ("=$B11<=D$10", vec!["$B11", "D$10"]),
+            ("=SUM(C:C)+SUM($C:$C)", vec!["C:C"]),
+            ("=SUM(11:11)+SUM($11:$11)", vec!["11:11"]),
+            ("=ROW()+COLUMN()+ROW($A$1)+COLUMN(A1)", vec!["ROW()", "COLUMN()", "A1"]),
+            ("=@$C$11:$C$12", vec!["the implicit-intersection operator @"]),
+            ("=Sheet1!$C$11+ROWS($A$1:$A$9)", vec![]),
+        ] {
+            let i = of(text);
+            assert_eq!(i.position_dependent, expected, "{text}");
+            assert_eq!(i.refusal(), None, "{text}: a fact, never a refusal on this route");
         }
     }
 
