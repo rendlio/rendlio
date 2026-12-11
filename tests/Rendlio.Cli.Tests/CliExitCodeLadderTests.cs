@@ -328,11 +328,14 @@ public sealed partial class CliExitCodeLadderTests
         // has one status for this package. RE-1244 landed FS-05 §3.1's two clustered bar families,
         // so `xl/charts/chart2.xml` and `chart3.xml` are DRAWN: their constructs are `rendered`, and
         // FS-09 §6 keeps `rendered` entries out of a convert report — so the four ids no other chart
-        // in this package carries leave no row at all. Everything still on §12's sentence does.
+        // in this package carries leave no row at all. RE-1163's line family then drew `chart4` and
+        // `chart7`'s line half and planned `chart5`'s stacked frame, which took three more:
+        // `F-CHT-line`, `F-CHT-markers`, and `F-CHT-axis-category`, whose every carrier is now one of
+        // the five planned charts. Everything still on §12's sentence keeps its row.
         //
-        // The row this test is about is unmoved: exit 2 comes from the fourteen ids that are still
-        // `unsupported`, and a family landing takes ids OFF that list one at a time without ever
-        // emptying it while any M4 or M6 id remains.
+        // The row this test is about is unmoved: exit 2 comes from the thirteen ids that still carry
+        // an `unsupported` entry, and a family landing takes ids OFF that list one at a time without
+        // ever emptying it while any M4 or M6 id remains.
         IReadOnlyList<string> registered =
             [.. Features.All.Where(static id => id.StartsWith("F-CHT-", StringComparison.Ordinal))
                 .Order(StringComparer.Ordinal)];
@@ -341,13 +344,16 @@ public sealed partial class CliExitCodeLadderTests
             "an empty registry slice would satisfy the comparison below without measuring "
             + "anything. CliChartFlaggingTests owns the cardinal.");
 
-        // The four the bar families draw and nothing else in this package carries.
+        // The seven the bar and line families draw and nothing else in this package carries.
         IReadOnlyList<string> drawnOnly =
         [
             Features.F_CHT_BarClustered,
             Features.F_CHT_ColumnClustered,
             Features.F_CHT_AxisNumfmt,
             Features.F_CHT_Gridlines,
+            Features.F_CHT_Line,
+            Features.F_CHT_Markers,
+            Features.F_CHT_AxisCategory,
         ];
 
         FeatureEntries(report)
@@ -365,8 +371,8 @@ public sealed partial class CliExitCodeLadderTests
             FeatureEntries(report)
                 .Where(entry => string.Equals(entry.Id, id, StringComparison.Ordinal))
                 .ShouldBeEmpty(
-                    $"{id} is drawn by chart2 or chart3 and by nothing else in this package, so "
-                    + "FS-09 §6 leaves it out of a convert report entirely.");
+                    $"{id} is drawn by every chart in this package that carries it, so FS-09 §6 "
+                    + "leaves it out of a convert report entirely.");
         }
 
         FeatureEntries(report)
@@ -390,9 +396,9 @@ public sealed partial class CliExitCodeLadderTests
             ChartWarnings.ChartNotRendered,
             Case.Sensitive,
             "FS-05 W4021 is the sentence a chart part NO FAMILY DRAWS earns, and exit 2 without it "
-            + "would leave the user unable to tell which content was not rendered. Six of this "
-            + "package's eight parts still earn it; the two the bar families draw do not, which is "
-            + "what §12 means by being replaced construct by construct.");
+            + "would leave the user unable to tell which content was not rendered. Three of this "
+            + "package's eight parts still earn it; the five the bar and line families plan do not, "
+            + "which is what §12 means by being replaced construct by construct.");
 
         output.ShouldBeACompleteDocumentOf(
             4,

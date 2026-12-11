@@ -406,7 +406,7 @@
       "sha256": "ff3170bdf3a7d74367e9817c45a81a66bdc56c0536de3b57504d22096b789be8",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "TODO — declare this workbook's expected Excel verdict and point at where it is written down (spec/fixtures/README.md)",
+      "evidence": "spec/fixtures/CHT/line-markers-gaps/README.md §\"Desktop Excel verdict\" — the FS-05 §3.2 render fixture: one three-series line chart three times, once per c:dispBlanksAs value (gap, zero, span), each on its own sheet, with blank points in two series, circle markers and one c:dPt diamond, a c:marker naming no c:symbol, stroked x markers and c:smooth val=\"1\" on one series. Hand-authored OPC package, not produced by Excel: one sheet per chart, a twoCellAnchor graphic frame under each sheet's grid, a complete theme (STY/theme-sysclr-no-lastclr's shape, spec/fixtures/README.md §3) and a minimal style table, with every chart element written in its CT_* sequence order — measured on CHT/detect-families' first draft, desktop Excel refuses a whole workbook over one out-of-order series child. Nothing in it is meant to be refused. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
       "excelBuild": "16.0.20430"
     },
     {
@@ -454,7 +454,7 @@
       "sha256": "8dc7aec185e9011b34a94d83047438e1c8bc2fc7658675f3b0f68f0e576316ba",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "TODO — declare this workbook's expected Excel verdict and point at where it is written down (spec/fixtures/README.md)",
+      "evidence": "spec/fixtures/CHT/series-color-cycle/README.md §\"Desktop Excel verdict\" — the FS-05 §7 render fixture: one eighteen-series line chart with no series colour stated, every series a c:marker naming no c:symbol, and a right-hand legend in a ten-row frame. Hand-authored OPC package, not produced by Excel: one sheet per chart, a twoCellAnchor graphic frame under each sheet's grid, a complete theme (STY/theme-sysclr-no-lastclr's shape, spec/fixtures/README.md §3) and a minimal style table, with every chart element written in its CT_* sequence order — measured on CHT/detect-families' first draft, desktop Excel refuses a whole workbook over one out-of-order series child. Nothing in it is meant to be refused. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
       "excelBuild": "16.0.20430"
     },
     {

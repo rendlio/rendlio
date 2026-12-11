@@ -116,8 +116,10 @@ finding is the output, and every reading it has given is in
 | 2026-10-30 | all 360 entries | `gap-batch-2-flagging.json` (`schemaVersion` 1) | 61 of 145 |
 | 2026-12-02 | the 328 POI entries alone | superseded in place by the row below it | 65 of 123 |
 | 2026-12-02 | all 360 entries, both halves rebuilt | superseded in place by the row below it | 79 of 140 |
-| 2026-12-03 | the 328 POI entries alone | `poi-batch-1-flagging.json` (`schemaVersion` 2) | 70 of 122 |
-| 2026-12-03 | all 360 entries, both halves rebuilt | `mirror-360-flagging.json` (`schemaVersion` 2) | **83 of 138** |
+| 2026-12-03 | the 328 POI entries alone | superseded in place by the row below it | 70 of 122 |
+| 2026-12-03 | all 360 entries, both halves rebuilt | superseded in place by the row below it | 83 of 138 |
+| 2026-12-10 | the 328 POI entries alone | `poi-batch-1-flagging.json` (`schemaVersion` 2) | 72 of 118 |
+| 2026-12-10 | all 360 entries, both halves rebuilt | `mirror-360-flagging.json` (`schemaVersion` 2) | **85 of 134** |
 
 The last is the current one and the one above it is its POI half taken separately — row for row
 identical, which is what a run over the whole mirror and a run over one half of it should be. §3.1
@@ -144,6 +146,15 @@ the denominator because two files' *O(f)* went empty (`PUB-0147`, `PUB-0352`) �
 names all eight. A `diagnose`-only probe sees nothing of the rendering that earned the promotion:
 that verb runs no LAYOUT stage, so the charts front's new occurrences reach `convert` and not this
 measurement.
+
+**A third promotion, 2026-12-10, by the same mechanism** (RE-1163, FS-05 §3.2's line family with
+§8's markers). `F-CHT-line` and `F-CHT-markers` went M1S → M1, and **24 file-tag pairs across 16
+files** left *O(f)* with them: 215 pairs to **191** on the whole mirror, 191 to **169** on the POI half,
+`absentUnreported` 63 to **55** and 60 to **52**. Both artifacts were re-taken over rebuilt mirrors —
+328 of 328 POI entries SHA-256-verified, the synthetic 32 written back with `gap-batch-2.json`
+unchanged — and **not one pair that stayed changed its verdict**. Four files' *O(f)* went empty
+(`PUB-0114`, `PUB-0168`, `PUB-0237`, `PUB-0270`) and three crossed the pass line (`PUB-0002`,
+`PUB-0246`, `PUB-0247`); gap-batch-2.md §3.1 names them.
 
 The dates in the table are the dates the *readings* were
 taken; the artifacts on disk are reproducible from this tree today,

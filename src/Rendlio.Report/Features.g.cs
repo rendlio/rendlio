@@ -107,13 +107,13 @@ public static class Features
     /// <summary>legend positions r/l/t/b/tr (FS-05, milestone M1).</summary>
     public const string F_CHT_Legend = "F-CHT-legend";
 
-    /// <summary>line charts (standard grouping) (FS-05, milestone M1S).</summary>
+    /// <summary>line charts (standard grouping) (FS-05, milestone M1).</summary>
     public const string F_CHT_Line = "F-CHT-line";
 
     /// <summary>manual plot-area layout (FS-05, milestone M4).</summary>
     public const string F_CHT_ManualLayout = "F-CHT-manual-layout";
 
-    /// <summary>line/scatter markers (FS-05, milestone M1S).</summary>
+    /// <summary>line/scatter markers (FS-05, milestone M1).</summary>
     public const string F_CHT_Markers = "F-CHT-markers";
 
     /// <summary>doughnut/radar/bubble/stock/surface/ofPie/3-D/chartEx (FS-05, milestone M6).</summary>
@@ -990,9 +990,9 @@ public static class Features
         new(F_CHT_DateAxis, "M4"),
         new(F_CHT_Gridlines, "M1"),
         new(F_CHT_Legend, "M1"),
-        new(F_CHT_Line, "M1S"),
+        new(F_CHT_Line, "M1"),
         new(F_CHT_ManualLayout, "M4"),
-        new(F_CHT_Markers, "M1S"),
+        new(F_CHT_Markers, "M1"),
         new(F_CHT_Other, "M6"),
         new(F_CHT_Pie, "M1S"),
         new(F_CHT_PieExplosion, "M4"),
