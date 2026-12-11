@@ -76,9 +76,17 @@ carries the full record, including what the absent directory cost while the row 
      rather than 64.
    - Normalising `LiteralValue::Int` to `f64` at the ABI boundary: FS-11 §4's `EngineValue` has one
      numeric kind and the engine returns two.
-   - Pre-evaluating a defined name whose text is a formula (`today = TODAY()`) once against the
-     frozen clock and registering the result as `NamedDefinition::Literal`. The engine accepts such
-     a definition and does not resolve it on the ad-hoc evaluation path.
+   - **Registering every defined name in a variant the ad-hoc evaluation path resolves**, which is
+     two shapes and one cause. A name whose text is a formula (`today = TODAY()`) is pre-evaluated
+     once against the frozen clock and registered as `NamedDefinition::Literal`; a name whose text
+     is a reference is registered as `NamedDefinition::Cell` or `::Range`. The cause both answer to
+     is that the engine resolves `NamedDefinition::Formula` only by reading a **computed** value off
+     the name's vertex, and this shim recalculates nothing, so the vertex never holds one — the
+     engine accepts such a definition, the preflight finds the name defined, and evaluation then
+     answers `#NAME?`. Measured over both shapes (RE-1461). Only the fully **absolute** reference
+     shapes are registered: one `CellRef` cannot hold a name with a relative component, and what
+     that component is anchored at is FS-11 **OPEN-22** rather than something to infer, so such a
+     name is left unmodelled and FS-11 §2.7 (c) row 6 refuses the rules that read it.
 
 5. **The C ABI wire format is a columnar buffer, not UTF-8 JSON** — FS-11 OPEN-1 answered. Three
    planes (a kind byte, an `f64` little-endian word, a pooled UTF-8 string plane with `u32`

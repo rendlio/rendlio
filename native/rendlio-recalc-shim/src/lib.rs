@@ -718,7 +718,7 @@ fn load_workbook(e: &Engine, blob: &[u8]) -> Result<WorkbookHandle, ShimError> {
                 }
             }
         } else {
-            match parse_reference_text(&text) {
+            match parse_reference_text(&wb, &text) {
                 Ok(Some(reference)) => reference,
                 Ok(None) => {
                     unmodelled
@@ -765,24 +765,71 @@ fn load_workbook(e: &Engine, blob: &[u8]) -> Result<WorkbookHandle, ShimError> {
 
 /// A defined name's reference text, turned into a `NamedDefinition` through the engine's own
 /// parser. Rendlio never hand-parses A1 notation — FS-11 §1 constraint 1.
-fn parse_reference_text(text: &str) -> Result<Option<NamedDefinition>, String> {
+///
+/// **`Cell` and `Range` rather than `Formula`, and that is the whole of RE-1461.** This function
+/// answered `NamedDefinition::Formula { ast }` for every shape it accepted, which is the variant
+/// the doc comment on the caller's *other* branch already says the ad-hoc `Interpreter` path does
+/// not resolve: the engine's only route for it reads a **computed** value off the name's vertex
+/// (`resolve_range_view`'s `NamedDefinition::Formula` arm), and this shim recalculates nothing, so
+/// the vertex never holds one. **Measured, in the pinned image, over eight shapes** — absolute and
+/// relative, cell and range, sheet- and workbook-scoped, with and without a sheet prefix: all
+/// eight passed the preflight with no unresolved name, and all eight then died at evaluation with
+/// `#NAME?: Undefined name: …`. `Cell` and `Range` are resolved directly from the sheet store by
+/// the same interpreter, so the fix is the variant and not the route.
+///
+/// **Only the fully-absolute shapes are accepted, and the relative ones are refused rather than
+/// guessed at.** `NamedDefinition::Cell` holds one fixed address; a name whose text carries a
+/// relative component — `'Project schedule'!$E1`, which is the technique the Vertex42 Gantt draws
+/// its bars with — denotes a *different* address per referencing cell, and what the stored text is
+/// relative **to** is not stated by FS-11, FS-04 or ECMA-376 §18.2.5. Pinning it to the address as
+/// written would paint the wrong rows; inferring the convention is what CONTRIBUTING.md's never-guess
+/// rule forbids. So it goes out through the caller's `unmodelled` path, which is FS-11 §2.7 (c)
+/// row 6's per-rule refusal — the rules that read it are refused by name and the rest of the sheet
+/// is untouched — and **FS-11 OPEN-22** carries the oracle question that would let it be modelled.
+///
+/// Everything else stays `Ok(None)` for the reason it always did: a 3-D or multi-area name, an
+/// open-ended range (`Sheet1!$A:$A`, whose corner has no row), a name with no sheet prefix, and a
+/// name whose sheet the workbook does not have are none of them statically resolvable to the
+/// concrete `CellRef` this variant needs.
+fn parse_reference_text(wb: &Workbook, text: &str) -> Result<Option<NamedDefinition>, String> {
     let body = if text.starts_with('=') { text.to_string() } else { format!("={text}") };
     let ast = formualizer_parse::parse(&body).map_err(|e| format!("{e:?}"))?;
     let ASTNodeType::Reference { reference, .. } = &ast.node_type else {
         return Ok(None);
     };
-    // Only the two placement-independent shapes are accepted. FS-11 §3.2 step 3 refuses (W6104) a
-    // name that cannot be statically resolved to concrete ranges, and everything else here is
-    // exactly that case.
-    match reference {
-        ReferenceType::Cell { .. } | ReferenceType::Range { .. } => {}
-        _ => return Ok(None),
-    }
-    Ok(Some(NamedDefinition::Formula {
-        ast: ast.clone(),
-        dependencies: Vec::new(),
-        range_deps: Vec::new(),
-    }))
+    // A name's own text names its sheet; the referencing cell's sheet is not a substitute, because
+    // a workbook-scoped name is read from every sheet and would then denote a different range on
+    // each. FS-01 §4.6's grammar requires the prefix as well.
+    let cell_ref = |sheet: &Option<String>, row: u32, col: u32| {
+        let sheet = sheet.as_deref()?;
+        let id = wb.engine().sheet_id(sheet)?;
+        Some(formualizer_eval::CellRef::new(
+            id,
+            formualizer_eval::Coord::from_excel(row, col, true, true),
+        ))
+    };
+    Ok(match reference {
+        ReferenceType::Cell { sheet, row, col, row_abs: true, col_abs: true } => {
+            cell_ref(sheet, *row, *col).map(NamedDefinition::Cell)
+        }
+        ReferenceType::Range {
+            sheet,
+            start_row: Some(start_row),
+            start_col: Some(start_col),
+            end_row: Some(end_row),
+            end_col: Some(end_col),
+            start_row_abs: true,
+            start_col_abs: true,
+            end_row_abs: true,
+            end_col_abs: true,
+        } => match (cell_ref(sheet, *start_row, *start_col), cell_ref(sheet, *end_row, *end_col)) {
+            (Some(start), Some(end)) => {
+                Some(NamedDefinition::Range(formualizer_eval::RangeRef::new(start, end)))
+            }
+            _ => None,
+        },
+        _ => None,
+    })
 }
 
 /// One wire error code, as the engine kind it names — or a fault.

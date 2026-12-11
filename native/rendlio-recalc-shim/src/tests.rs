@@ -823,6 +823,18 @@ fn a_name_the_shim_cannot_model_refuses_its_readers_and_nothing_else() {
         ("a structured-reference name", true, "=SUM(Table1[Amount])"),
         // An excluded family (FS-11 §3.4) reached through a name.
         ("a RAND()-valued name", true, "=RAND()"),
+        // RE-1461's rows. A relative component denotes a different address per referencing
+        // cell, and `NamedDefinition::Cell` holds one — what the stored text is anchored at is
+        // FS-11 **OPEN-22**, so it is refused rather than pinned to the address as written.
+        ("a relative-row name", false, "Sheet1!$A1"),
+        ("a relative-column name", false, "Sheet1!A$1"),
+        ("a wholly relative name", false, "Sheet1!A1"),
+        ("a range with a relative corner", false, "Sheet1!$A1:$B$2"),
+        // Neither is placement-independent either, and neither may be a fatal load: the sheet a
+        // name's TEXT cannot be resolved against is a name this shim cannot model, where the
+        // sheet its SCOPE names is a corrupt blob and stays fatal.
+        ("a name with no sheet prefix", false, "$A$1"),
+        ("a name on a sheet the workbook has not", false, "Ghost!$A$1"),
     ] {
         let s = Session::open(&options(), &gantt_with_name("Thresholds", is_formula, text));
 
@@ -840,6 +852,43 @@ fn a_name_the_shim_cannot_model_refuses_its_readers_and_nothing_else() {
         let (status, p) = s.analyse((11, 4), "=$D$10>Thresholds");
         assert_eq!(status, ERR_REFUSED, "{label}");
         assert_eq!(p.unresolved, vec!["Thresholds"], "{label}");
+    }
+}
+
+/// A reference-valued defined name resolves — the regression RE-1461 is named for.
+///
+/// `parse_reference_text` registered every shape it accepted as `NamedDefinition::Formula`, and the
+/// ad-hoc `Interpreter` path this shim evaluates on does not resolve that variant: the engine reads
+/// a *computed* value off the name's vertex, and a shim that recalculates nothing never puts one
+/// there. So the name passed the preflight — `name_is_defined` answered true, nothing reached
+/// `unresolved_names`, no rule was refused — and then died at evaluation with `#NAME?`, which is a
+/// fault where the report had already promised an answer. `Cell` and `Range` are resolved straight
+/// from the sheet store by the same interpreter.
+///
+/// Both halves are asserted, because passing the preflight was never the defect: the name must be
+/// absent from the "not modelled" note AND carry its value through evaluation.
+#[test]
+fn an_absolute_reference_valued_defined_name_resolves_rather_than_faulting() {
+    for (label, text, formula, expected) in [
+        ("a cell name", "Sheet1!$C$11", "=Thresholds", 46_098.0),
+        ("a range name", "Sheet1!$B$11:$C$11", "=SUM(Thresholds)", 92_194.0),
+        // The reference text is normalised with a leading `=` by the caller, so both spellings of
+        // the same name reach the parser — FS-11 OPEN-20 records that normalisation.
+        ("an =-prefixed cell name", "=Sheet1!$B$12", "=Thresholds", 46_099.0),
+    ] {
+        let s = Session::open(&options(), &gantt_with_name("Thresholds", false, text));
+
+        // It was MODELLED: it is not in load_workbook's "not modelled" note.
+        let note = last_error(s.engine);
+        assert!(!note.contains("Thresholds"), "{label}: last_error said {note:?}");
+
+        // And it ANSWERS — the half that was `#NAME?` before this round.
+        let (status, p) = s.analyse((11, 4), formula);
+        assert_eq!(status, OK, "{label}");
+        assert!(p.unresolved.is_empty(), "{label}: {:?}", p.unresolved);
+        let mut out = s.run((11, 4), formula, &[(11, 4)]);
+        assert_eq!(numbers_of(&out, 1), vec![expected], "{label}");
+        unsafe { rendlio_recalc_v1_free(&mut out) };
     }
 }
 
