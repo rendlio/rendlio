@@ -296,6 +296,99 @@ public sealed class GradientBandsTests
     }
 
     [Fact]
+    public void Each_ring_is_coloured_at_its_own_centre_and_reaches_out_to_the_focus_moved_edge_by_edge_toward_the_box()
+    {
+        // FS-19 §4: the 31 rings lie "between rectangles interpolated edge by edge from the focus out
+        // to the box", and each band is "the stops interpolated at its centre". So ring j spans
+        // positions (j − 1)/31 to j/31 and takes the colour at (j − 0.5)/31, and its outer edge is
+        // the focus with each of its four sides moved j/31 of the way to the box's — which for this
+        // off-centre focus is not a scaling about any one point.
+        ImmutableArray<GradientBand> bands = GradientBands.Band(
+            new BandedGradient(BlackToWhite, new GradientBandLayout.Concentric(new GradientInsets(0.25, 0.2, 0.25, 0.4))),
+            Box,
+            Outline("rect"),
+            GradientBands.MaxCount);
+
+        for (int j = 1; j < 32; j++)
+        {
+            (double Left, double Top, double Right, double Bottom) outer = Toward(j / 31.0);
+            (double Left, double Top, double Right, double Bottom) inner = Toward((j - 1) / 31.0);
+
+            Extent(bands[j]).ShouldBe(outer, Tolerant, $"ring {j}");
+            bands[j].Color.ShouldBe(GradientBands.ColourAt(BlackToWhite, (j - 0.5) / 31.0), $"ring {j}");
+            bands[j].Polygons.Sum(static polygon => PolygonClip.SignedArea(polygon))
+                .ShouldBe(Area(outer) - Area(inner), 1e-9, $"ring {j}");
+        }
+
+        // The focus is (25, 10)–(75, 30) in the 100 × 50 box; each side travels to the box's own.
+        static (double, double, double, double) Toward(double t) =>
+            (25.0 * (1.0 - t), 10.0 * (1.0 - t), 75.0 + (25.0 * t), 30.0 + (20.0 * t));
+
+        static double Area((double Left, double Top, double Right, double Bottom) box) =>
+            (box.Right - box.Left) * (box.Bottom - box.Top);
+    }
+
+    [Fact]
+    public void Ink_past_the_rectangle_takes_the_outermost_rings_colour()
+    {
+        // OPEN-39 (f) for the concentric layout: "the outermost ring" is unbounded, so a target that
+        // reaches past the rectangle the gradient is laid over — a callout's tail — takes the last
+        // band's colour there rather than none, and the bands still sum to the whole target.
+        ImmutableArray<ImmutableArray<(double X, double Y)>> wider = [[(-20.0, 0.0), (100.0, 0.0), (100.0, 50.0), (-20.0, 50.0)]];
+
+        ImmutableArray<GradientBand> bands = GradientBands.Band(
+            new BandedGradient(BlackToWhite, new GradientBandLayout.Concentric(new GradientInsets(0.5, 0.5, 0.5, 0.5))),
+            Box,
+            wider,
+            GradientBands.MaxCount);
+
+        Holding(bands, -20.0, 0.0).ShouldBe(31);
+        Holding(bands, -20.0, 50.0).ShouldBe(31);
+        bands[31].Color.ShouldBe(GradientBands.ColourAt(BlackToWhite, 30.5 / 31.0));
+        bands.SelectMany(static band => band.Polygons)
+            .Sum(static polygon => PolygonClip.SignedArea(polygon))
+            .ShouldBe(120.0 * 50.0, 1e-6);
+    }
+
+    [Theory]
+    [MemberData(nameof(ShapeOutlineTests.Tier1Presets), MemberType = typeof(ShapeOutlineTests))]
+    public void Every_tier_1_presets_filled_paths_are_partitioned_by_the_bands_of_both_layouts(string preset)
+    {
+        // The partition the four-preset test above holds, over the whole of FS-19 §2.2's table and
+        // both constructions: per filled path — each banded on its own, as ShapeFramePainter bands
+        // it — the clipped bands' signed areas sum to the flattened path's. Self-intersecting runs
+        // (the seals), several paths (cloudCallout) and open runs a fill closes (the arcs) are all in
+        // the table, and clipping by half-planes keeps every point's winding number, so the sum
+        // holds for each.
+        ShapeOutline.TryBuildPreset(preset, Box.W, Box.H, null, out ImmutableArray<ShapeSubpath> outline, out _)
+            .ShouldBeTrue(preset);
+
+        GradientBandLayout[] layouts =
+        [
+            new GradientBandLayout.Linear(1800000, Scaled: false),
+            new GradientBandLayout.Linear(2700000, Scaled: true),
+            new GradientBandLayout.Concentric(new GradientInsets(0.1, 0.3, 0.5, 0.2)),
+            new GradientBandLayout.Concentric(new GradientInsets(0.5, 0.5, 0.5, 0.5)),
+        ];
+
+        foreach (ShapeSubpath path in outline.Where(static path => path.Fill != GeometryPathFill.None))
+        {
+            ImmutableArray<ImmutableArray<(double X, double Y)>> runs =
+                BezierFlattening.Flatten(path.Segments, BezierFlattening.TolerancePt);
+            double whole = runs.Sum(static run => PolygonClip.SignedArea(run));
+
+            foreach (GradientBandLayout layout in layouts)
+            {
+                double banded = GradientBands.Band(new BandedGradient(BlackToWhite, layout), Box, runs, GradientBands.MaxCount)
+                    .SelectMany(static band => band.Polygons)
+                    .Sum(static polygon => PolygonClip.SignedArea(polygon));
+
+                banded.ShouldBe(whole, 1e-6 * Math.Max(1.0, Math.Abs(whole)), $"{preset}, {layout}");
+            }
+        }
+    }
+
+    [Fact]
     public void A_point_focus_has_no_band_of_its_own_and_the_rings_carry_the_whole_box()
     {
         // §20.1.8.31's own example: l = t = r = b = 50 % "is a single point in the center of the
@@ -445,6 +538,66 @@ public sealed class GradientBandsTests
             gradient with { Stops = [] }, Box, Outline("rect"), 32));
         Should.Throw<ArgumentOutOfRangeException>(() => GradientBands.ColourAt(
             [new GradientBandStop(1.5, Rgba.Black)], 0.5));
+    }
+
+    [Fact]
+    public void The_rest_of_the_refusals_the_helper_documents_hold_too()
+    {
+        // The arms of Band's and ColourAt's stated exceptions the test above does not reach: a null
+        // gradient, a rectangle that is not finite, a stop below the band, a stop position that is
+        // not a number — which the [0, 1] test refuses rather than lets through, because no
+        // comparison with NaN is true — and ColourAt's own null and out-of-range arguments.
+        BandedGradient gradient = new(BlackToWhite, new GradientBandLayout.Linear(0.0, Scaled: false));
+
+        Should.Throw<ArgumentNullException>(() => GradientBands.Band(null!, Box, Outline("rect"), 32));
+        Should.Throw<ArgumentOutOfRangeException>(() => GradientBands.Band(
+            gradient, new IrRect(double.NaN, 0.0, 100.0, 50.0), Outline("rect"), 32));
+        Should.Throw<ArgumentOutOfRangeException>(() => GradientBands.Band(
+            gradient, new IrRect(0.0, 0.0, double.PositiveInfinity, 50.0), Outline("rect"), 32));
+        Should.Throw<ArgumentOutOfRangeException>(() => GradientBands.Band(
+            gradient with { Stops = [new GradientBandStop(-0.25, Rgba.Black), new GradientBandStop(1.0, Rgba.White)] },
+            Box,
+            Outline("rect"),
+            32));
+        Should.Throw<ArgumentOutOfRangeException>(() => GradientBands.Band(
+            gradient with { Stops = [new GradientBandStop(double.NaN, Rgba.Black), new GradientBandStop(1.0, Rgba.White)] },
+            Box,
+            Outline("rect"),
+            32));
+        Should.Throw<ArgumentNullException>(() => GradientBands.ColourAt(null!, 0.5));
+        Should.Throw<ArgumentOutOfRangeException>(() => GradientBands.ColourAt(BlackToWhite, -0.01));
+        Should.Throw<ArgumentOutOfRangeException>(() => GradientBands.ColourAt(BlackToWhite, 1.01));
+    }
+
+    [Fact]
+    public void Insets_whose_edges_cross_bound_the_region_between_the_edges_and_one_that_is_not_a_number_bounds_none()
+    {
+        // GradientInsets.Of's stated reading. Each edge is placed on its own (§20.1.8.31: "Each edge
+        // … is defined by a percentage offset from the corresponding edge"), so a left and a right
+        // inset of 75 % put the left edge at 75 and the right at 25 of the 100 × 50 box, and the
+        // rectangle is the 50 pt between them; the vertical pair crosses the same way. A NaN inset —
+        // which an xsd:double cell attribute can spell — places no edge, and the concentric layout
+        // then falls back to the box's centre point, which is exactly a 50 % point focus.
+        IrRect across = new GradientInsets(0.75, 0.0, 0.75, 0.0).Of(Box).ShouldNotBeNull();
+        (across.X, across.Y, across.X + across.W, across.Y + across.H).ShouldBe((25.0, 0.0, 75.0, 50.0), Tolerant);
+
+        IrRect down = new GradientInsets(0.0, 0.9, 0.0, 0.9).Of(Box).ShouldNotBeNull();
+        (down.X, down.Y, down.X + down.W, down.Y + down.H).ShouldBe((0.0, 5.0, 100.0, 45.0), Tolerant);
+
+        new GradientInsets(double.NaN, 0.0, 0.0, 0.0).Of(Box).ShouldBeNull();
+
+        // The crossed focus is the first band as it stands.
+        Extent(Concentric(new GradientInsets(0.75, 0.0, 0.75, 0.0))[0]).ShouldBe((25.0, 0.0, 75.0, 50.0), Tolerant);
+
+        // And the unplaced focus bands as the centre point does, to the bit.
+        Spell(Concentric(new GradientInsets(double.NaN, 0.0, 0.0, 0.0)))
+            .ShouldBe(Spell(Concentric(new GradientInsets(0.5, 0.5, 0.5, 0.5))));
+
+        static ImmutableArray<GradientBand> Concentric(GradientInsets focus) => GradientBands.Band(
+            new BandedGradient(BlackToWhite, new GradientBandLayout.Concentric(focus)),
+            Box,
+            Outline("rect"),
+            GradientBands.MaxCount);
     }
 
     /// <summary>The donut preset's ring thickness at its default adjust, on <see cref="Box"/>.</summary>
