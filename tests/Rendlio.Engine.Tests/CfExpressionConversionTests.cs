@@ -171,6 +171,57 @@ public sealed class CfExpressionConversionTests
             string.Equals(entry.Code, "W2502", StringComparison.Ordinal));
     }
 
+    /// <summary>
+    /// The half of (h) rule 1's sentence that is about <b>cost</b> rather than about the report: a
+    /// workbook stating no expression formatting does not merely produce no object, it does not
+    /// create an engine either (FS-11 &#167;2.7 (b)).
+    /// </summary>
+    /// <remarks>
+    /// <para><b>The report cannot see this, which is the whole reason it is asserted here.</b> The
+    /// test above reads the absent object, and that object is absent under an eager composition
+    /// too — so on the shipped build the engine was created and the entire model marshalled across
+    /// the C ABI for every conversion, including this one, with no artefact anywhere in which it
+    /// showed. Measured on a 223-page workbook of this kind: +417 ms and +16.7 MB of peak working
+    /// set, about 17% of the conversion.</para>
+    /// <para><b>Why a counting factory rather than the shipped probe.</b> What has to be observed
+    /// is whether the source was <em>called</em>, and the shipped one answers differently depending
+    /// on whether a container build has run beside this host — see
+    /// <see cref="RecalcEngineSources"/>. A factory that records its calls answers the same on
+    /// either box, and the run below is otherwise the pipeline's own.</para>
+    /// </remarks>
+    [Fact]
+    public void A_workbook_with_no_expression_formatting_never_creates_the_engine()
+    {
+        int asked = 0;
+
+        using (ConversionRunResult quiet = ConversionRun.Run(engineFactory: () =>
+        {
+            asked++;
+            return null;
+        }))
+        {
+            quiet.Outcome.Failure.ShouldBeNull();
+            quiet.Report.Formulas.ExpressionEvaluator.ShouldBeNull();
+        }
+
+        asked.ShouldBe(
+            0,
+            "the default fixture states no conditional formatting, so no rule ever asks — and "
+            + "FS-11 §2.7 (b) creates the engine on the first rule that does.");
+
+        // Non-vacuity, and it is the assertion that makes the zero above mean something: the same
+        // factory through the same pipeline IS called for a workbook that states a rule, exactly
+        // once, however many rules that workbook states.
+        using ConversionRunResult asking = ConversionRun.Run(path: Input(), engineFactory: () =>
+        {
+            asked++;
+            return null;
+        });
+
+        asking.Report.Formulas.ExpressionEvaluator.ShouldNotBeNull();
+        asked.ShouldBe(1, "one engine instance per conversion (FS-11 §2.7 (b)), and this one asked.");
+    }
+
     [Fact]
     public void The_same_bytes_refuse_the_same_way_twice()
     {

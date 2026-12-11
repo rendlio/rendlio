@@ -197,3 +197,31 @@ public interface IWorkbookHandle : IDisposable
 /// must spell it out.</para>
 /// </remarks>
 public sealed record EngineInfo(string Name, string Version, int AbiVersion);
+
+/// <summary>
+/// How one conversion obtains its engine (FS-11 §2.7 (b)): produced on the first ask, or reported
+/// absent with the reason FS-11 §2.7 (g) case 1 publishes.
+/// </summary>
+/// <param name="unavailableDetail">
+/// Why no engine exists, when the return is <see langword="null"/> — the text FS-04's W2502 prints
+/// after <c>engine unavailable:</c>. <see langword="null"/> when an engine was produced, and also
+/// permitted on a <see langword="null"/> return by a source that has no reason to give: the caller
+/// then names the absence itself rather than publishing an empty cause.
+/// </param>
+/// <returns>The engine, or <see langword="null"/> when none could be produced.</returns>
+/// <remarks>
+/// <para><b>Not <c>Func&lt;IRecalcEngine?&gt;</c>, and the out parameter is the whole reason.</b>
+/// The four causes FS-11 §2.7 (g) case 1 covers — a library that is missing, that will not load,
+/// that answers with the wrong ABI version, or that reports an empty registry — are the ordinary
+/// state of a checkout carrying no shim, not failures:
+/// <see cref="NativeRecalcEngine.TryCreate(EvalOptions, out NativeRecalcEngine?, out string?)"/>
+/// documents that it "never throws" for any of them, precisely so that the cause does not have to
+/// be recovered from an exception. A delegate that could only answer <see langword="null"/> would
+/// force one of the two back: either an exception thrown for the normal case, or the probe's own
+/// detail — the locations searched and the build command that would produce a library — dropped
+/// and replaced by a sentence the caller invented.</para>
+/// <para><b>Called at most once per <see cref="FormattingEvaluation"/></b>, and not before a rule
+/// asks (FS-11 §2.7 (b)). Ownership of what it returns passes to the evaluation, which releases it
+/// in <see cref="FormattingEvaluation.Dispose"/>.</para>
+/// </remarks>
+public delegate IRecalcEngine? EngineSource(out string? unavailableDetail);

@@ -68,6 +68,14 @@ internal sealed class FakeRecalcEngine : IRecalcEngine
     /// <summary>The handle <see cref="LoadWorkbook"/> produced, for the disposal assertions.</summary>
     internal FakeWorkbookHandle? Handle { get; private set; }
 
+    /// <summary>
+    /// How many times <see cref="LoadWorkbook"/> was reached — FS-11 &#167;2.7 (b)'s "loaded once",
+    /// and the counter that tells a deferred load apart from one that merely has not faulted yet.
+    /// It counts the calls that <em>threw</em> too, which is what makes "at most once" assertable
+    /// on the cancellation rows.
+    /// </summary>
+    internal int Loads { get; private set; }
+
     /// <summary>A preparation the preflight will accept, reporting <paramref name="functions"/>.</summary>
     /// <param name="functions">The function identifiers the expression uses.</param>
     /// <returns>A refusal-free analysis.</returns>
@@ -91,6 +99,8 @@ internal sealed class FakeRecalcEngine : IRecalcEngine
 
     public IWorkbookHandle LoadWorkbook(WorkbookModel model, CancellationToken cancellationToken)
     {
+        Loads++;
+
         if (LoadFailure is not null)
         {
             throw LoadFailure();

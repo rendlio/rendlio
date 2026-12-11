@@ -361,7 +361,7 @@ public sealed partial class FormattingPreflightTests
         using ResourceGovernor governor = RecalcFixtures.Governor();
 
         using var thrown = FormattingEvaluation.Create(
-            () => throw new DllNotFoundException("librendlio_recalc"),
+            (out string? _) => throw new DllNotFoundException("librendlio_recalc"),
             RecalcFixtures.Workbook(),
             RecalcFixtures.ReferenceDate,
             DateSystem.Date1900,
@@ -374,7 +374,7 @@ public sealed partial class FormattingPreflightTests
         fromThrow.Reason.ShouldContain("librendlio_recalc");
 
         using var absent = FormattingEvaluation.Create(
-            static () => null,
+            RecalcFixtures.Source(null),
             RecalcFixtures.Workbook(),
             RecalcFixtures.ReferenceDate,
             DateSystem.Date1900,
@@ -385,6 +385,65 @@ public sealed partial class FormattingPreflightTests
         absent.Prepare(0, new CellRef(1, 1), Origin, out ExpressionRefusal? fromNull).ShouldBeNull();
         fromNull!.Kind.ShouldBe(ExpressionRefusalKind.EngineUnavailable);
         absent.EngineIdentity.ShouldBeNull();
+    }
+
+    /// <summary>
+    /// FS-11 &#167;2.7 (g) case 1's <c>{detail}</c> is the <em>source's</em>, carried through
+    /// <see cref="EngineSource"/>'s out parameter rather than recovered from an exception.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>Why the parameter exists.</b> The four causes case 1 covers — a library that is
+    /// missing, that will not load, that answers the wrong ABI version, or that reports an empty
+    /// registry — are the ordinary state of a checkout carrying no shim, and
+    /// <see cref="NativeRecalcEngine.TryCreate(EvalOptions, out NativeRecalcEngine?, out string?)"/>
+    /// documents that it never throws for any of them. With the probe moved inside the source (FS-11
+    /// &#167;2.7 (b)), a delegate that could only answer <see langword="null"/> would leave two ways to
+    /// get the cause to FS-04 &#167;5.11's <c>{reason}</c>, and both are wrong: an exception raised for
+    /// the normal case, or the probe's own text — the locations searched and the build command —
+    /// replaced by a sentence this class invented.</para>
+    /// <para>The invented sentence still exists, for a source that answers nothing and says nothing
+    /// about why; the second half of this test is that it is reached only then.</para>
+    /// </remarks>
+    [Fact]
+    public void A_source_that_answers_no_engine_publishes_the_reason_it_gave()
+    {
+        const string Probed = "no rendlio_recalc_shim under runtimes/win-x64/native/; build one with "
+            + "`pwsh -File tools/recalc-shim/build.ps1`";
+
+        using ResourceGovernor governor = RecalcFixtures.Governor();
+
+        using var probed = FormattingEvaluation.Create(
+            static (out string? unavailableDetail) =>
+            {
+                unavailableDetail = Probed;
+                return null;
+            },
+            RecalcFixtures.Workbook(),
+            RecalcFixtures.ReferenceDate,
+            DateSystem.Date1900,
+            RecalcProfile.Published,
+            governor,
+            RecalcFixtures.Unlimited());
+
+        probed.Prepare(0, new CellRef(1, 1), Origin, out ExpressionRefusal? withReason).ShouldBeNull();
+        withReason!.Kind.ShouldBe(ExpressionRefusalKind.EngineUnavailable);
+        withReason.Reason.ShouldBe("engine unavailable: " + Probed);
+        probed.EngineIdentity.ShouldBeNull();
+
+        using var silent = FormattingEvaluation.Create(
+            RecalcFixtures.Source(null),
+            RecalcFixtures.Workbook(),
+            RecalcFixtures.ReferenceDate,
+            DateSystem.Date1900,
+            RecalcProfile.Published,
+            governor,
+            RecalcFixtures.Unlimited());
+
+        silent.Prepare(0, new CellRef(1, 1), Origin, out ExpressionRefusal? withNone).ShouldBeNull();
+        withNone!.Reason.ShouldBe(
+            "engine unavailable: the engine factory produced no engine",
+            "a source that ran no probe has no probe to report, and FS-04 §5.11's {reason} may not "
+            + "be left empty.");
     }
 
     /// <summary>
@@ -468,7 +527,7 @@ public sealed partial class FormattingPreflightTests
         using ResourceGovernor governor = RecalcFixtures.Governor();
 
         Should.Throw<ArgumentException>(() => FormattingEvaluation.Create(
-            static () => new FakeRecalcEngine(),
+            RecalcFixtures.Source(null),
             RecalcFixtures.Workbook(DateSystem.Date1900),
             RecalcFixtures.ReferenceDate,
             DateSystem.Date1904,
@@ -497,6 +556,9 @@ public sealed partial class FormattingPreflightTests
         using ResourceGovernor governor = RecalcFixtures.Governor();
 
         FormattingEvaluation evaluation = Create(governor, engine);
+        engine.Handle.ShouldBeNull("FS-11 §2.7 (b) loads on the first rule that asks, not here.");
+
+        evaluation.Prepare(0, new CellRef(1, 1), Origin, out _);
         engine.Handle.ShouldNotBeNull();
 
         evaluation.Dispose();
@@ -529,7 +591,7 @@ public sealed partial class FormattingPreflightTests
         FakeRecalcEngine engine,
         RecalcProfile? profile = null) =>
         FormattingEvaluation.Create(
-            () => engine,
+            RecalcFixtures.Source(engine),
             RecalcFixtures.Workbook(),
             RecalcFixtures.ReferenceDate,
             DateSystem.Date1900,
