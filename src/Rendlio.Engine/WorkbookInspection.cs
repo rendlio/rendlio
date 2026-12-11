@@ -409,7 +409,22 @@ public static class WorkbookInspection
 
         foreach (Sheet sheet in workbook.Sheets)
         {
-            report.AddSheet(new SheetEntry(sheet.Name, sheet.Index, WouldPrint(sheet)));
+            // `hidden` is the conversion's own expression and not a second reading of it, because
+            // FS-09 §2 defines the field as a fact about the *file* — "whether the workbook hides
+            // it — `@state` of `hidden` or `veryHidden`" — and a fact about the file does not vary
+            // with the verb that read it. Left unset it defaulted to `false` for every row, so a
+            // diagnose told its reader the workbook hides nothing while a conversion of the same
+            // bytes said it hides two (RE-1489): two verbs disagreeing about one file, which is the
+            // silence FS-00 §7 calls a defect and which §5's own argument above is made against.
+            // `printed` is untouched: OPEN-6 narrows *that* field for want of a LAYOUT stage and
+            // says of this one that a run which paginates nothing "can answer the second
+            // [disqualifier] outright", which is what this line does. `Output` stays null, and
+            // truthfully — §2 makes it the document a sheet's pages were written as, and this run
+            // writes none.
+            report.AddSheet(new SheetEntry(sheet.Name, sheet.Index, WouldPrint(sheet))
+            {
+                Hidden = sheet.Visibility != SheetVisibility.Visible,
+            });
         }
 
         // The one occurrence of the feature this pipeline IS. `rendered` because the inspection is
