@@ -278,11 +278,16 @@ public sealed class FormattingEvaluationLifetimeTests
     /// </summary>
     /// <param name="where">Which step raises it.</param>
     /// <remarks>
-    /// It leaves by <see cref="FormattingEvaluation.Prepare"/> rather than by
+    /// <para>It leaves by <see cref="FormattingEvaluation.Prepare"/> rather than by
     /// <see cref="FormattingEvaluation.Create"/> because that is where the load now happens — and
     /// the <b>second</b> ask gets the same answer rather than a refusal, because the attempt is
     /// made once and its cancellation is not something a later rule may read as an unavailable
-    /// engine.
+    /// engine.</para>
+    /// <para><b>"The same answer" is asserted, not inferred from the exception type.</b> A load
+    /// retried on the second ask meets the same cancelling step and throws the same type, so the
+    /// two throws alone cannot tell the held answer from a second attempt. The attempts are counted
+    /// instead: the source's calls on the first row, and <see cref="FakeRecalcEngine.Loads"/> —
+    /// which counts the loads that threw for exactly this — on the second.</para>
     /// </remarks>
     [Theory]
     [InlineData("factory")]
@@ -294,7 +299,13 @@ public sealed class FormattingEvaluationLifetimeTests
             LoadFailure = static () => new OperationCanceledException(),
         };
 
-        EngineSource cancelling = static (out string? _) => throw new OperationCanceledException();
+        int asked = 0;
+
+        EngineSource cancelling = (out string? _) =>
+        {
+            asked++;
+            throw new OperationCanceledException();
+        };
 
         using ResourceGovernor governor = RecalcFixtures.Governor();
 
@@ -314,6 +325,12 @@ public sealed class FormattingEvaluationLifetimeTests
             () => evaluation.Prepare(0, new CellRef(1, 4), Expression, out _),
             "the one attempt ended in a cancellation, and a second rule must not be told the "
             + "engine is unavailable — that refusal lets the conversion finish.");
+
+        int attempts = where == "factory" ? asked : engine.Loads;
+        attempts.ShouldBe(
+            1,
+            "and the second answer is the first attempt's, not a second attempt that happened to be "
+            + "cancelled too.");
 
         evaluation.ExpressionEvaluator.ShouldBeNull(
             "(h) rule 1's object describes a run that finished. A cancelled run has none.");

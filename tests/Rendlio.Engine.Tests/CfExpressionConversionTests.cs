@@ -210,16 +210,22 @@ public sealed class CfExpressionConversionTests
             + "FS-11 §2.7 (b) creates the engine on the first rule that does.");
 
         // Non-vacuity, and it is the assertion that makes the zero above mean something: the same
-        // factory through the same pipeline IS called for a workbook that states a rule, exactly
-        // once, however many rules that workbook states.
-        using ConversionRunResult asking = ConversionRun.Run(path: Input(), engineFactory: () =>
+        // factory through the same pipeline IS called for a workbook that states rules, and called
+        // once however many of them ask. That half needs a file in which more than one rule asks —
+        // over FS-04 §5.11's one-rule fixture a count per rule and a count per conversion are the
+        // same number — so it runs over the three of `CF/cfvo-formula`, and the refused count is
+        // what shows all three did ask.
+        using ConversionRunResult asking = ConversionRun.Run(path: Input(CfvoFixture), engineFactory: () =>
         {
             asked++;
             return null;
         });
 
-        asking.Report.Formulas.ExpressionEvaluator.ShouldNotBeNull();
-        asked.ShouldBe(1, "one engine instance per conversion (FS-11 §2.7 (b)), and this one asked.");
+        asking.Report.Formulas.ExpressionEvaluator.ShouldNotBeNull().Refused.ShouldBe(RulesNeedingTheEngine);
+        asked.ShouldBe(
+            1,
+            "one engine instance per conversion (FS-11 §2.7 (b)): (g) case 1 is decided on the first "
+            + "rule's ask and held for the other two.");
     }
 
     [Fact]
