@@ -774,6 +774,668 @@ public sealed partial class ChartRendererTests
         Status(Report(), Features.F_CHT_SeriesColors).ShouldBe(FeatureStatus.Approximated);
     }
 
+    // ------------------------------------------------------ §7's marker paint ---
+
+    /// <summary>
+    /// §7: "marker fill = line colour unless <c>c:marker/c:spPr</c> overrides". A marker's own solid
+    /// fill paints every marker of the series, its legend sample's included, and leaves the line in
+    /// the series' colour.
+    /// </summary>
+    [Fact]
+    public void A_markers_own_solid_fill_paints_the_markers_and_leaves_the_line_in_the_series_colour()
+    {
+        var red = Rgba.FromRgb(255, 0, 0);
+        ChartSpace chart = Chart(
+            LinePlot(Line(0, "painted", [10.0, 20.0, 30.0], new Marker("circle", 5, Solid(red), null))),
+            Axes()) with
+        {
+            Legend = RightLegend(),
+        };
+
+        IReadOnlyList<IrOp> ops = Paint(chart);
+        double plotRight = SeriesClip(ops).X + SeriesClip(ops).W;
+
+        Polylines(ops, Accent1).Where(op => op.Path[0].Args[0] < plotRight)
+            .ToList()
+            .ShouldHaveSingleItem("the override is the marker's, so the line keeps §7's cycle colour");
+
+        List<IrFillPathOp> circles = Circles(ops, red.Value);
+        circles.Count(op => op.Path[0].Args[0] < plotRight).ShouldBe(3, "one marker per point");
+        circles.Count(op => op.Path[0].Args[0] > plotRight).ShouldBe(1, "§9: the series' own marker on its sample");
+        Markers(ops, Accent1).ShouldBeEmpty("no marker anywhere takes the line colour the fill overrode");
+
+        CompatibilityReport report = Report();
+        Status(report, Features.F_CHT_Markers).ShouldBe(FeatureStatus.Rendered);
+        report.Warnings.Where(static warning => warning.Code.StartsWith("W40", StringComparison.Ordinal))
+            .ShouldBeEmpty("a solid fill is drawn as stated");
+    }
+
+    /// <summary>
+    /// §7's "<c>c:dPt/c:spPr</c> solidFill overrides", on a line: the point's marker takes the fill,
+    /// and the line — which a fill does not restyle — and the other markers do not.
+    /// </summary>
+    [Fact]
+    public void A_data_point_fill_recolours_its_own_marker_and_neither_the_line_nor_the_others()
+    {
+        var green = Rgba.FromRgb(0, 128, 0);
+        ChartSeries series = Line(0, "one green point", [10.0, 20.0, 30.0], Circle()) with
+        {
+            Points = [new DataPoint(1, Solid(green), null, null, null)],
+        };
+
+        IReadOnlyList<IrOp> ops = Paint(Chart(LinePlot(series), Axes()));
+        IrRect plot = SeriesClip(ops);
+        double slot = plot.W / 3.0;
+
+        Polylines(ops, Accent1).ShouldHaveSingleItem("one run, in the series' colour").Path.Count.ShouldBe(3);
+        CircleCentreX(Circles(ops, green.Value).ShouldHaveSingleItem("the point's own fill"))
+            .ShouldBe(plot.X + (1.5 * slot), 1e-9, "at slot 1, the point the c:dPt names");
+        Circles(ops, Accent1).Select(CircleCentreX)
+            .ShouldBe([plot.X + (0.5 * slot), plot.X + (2.5 * slot)], 1e-9, "slots 0 and 2 keep the series' colour");
+
+        CompatibilityReport report = Report();
+        Status(report, Features.F_CHT_Line).ShouldBe(FeatureStatus.Rendered, "a fill restyles no segment");
+        Status(report, Features.F_CHT_Markers).ShouldBe(FeatureStatus.Rendered);
+
+        // On a series that states no c:marker the fill conjures none: §3.2 draws a marker only where
+        // a c:marker is present, on the series or on the point.
+        using var bare = new ChartRendererTests();
+        IReadOnlyList<IrOp> plain = bare.Paint(Chart(LinePlot(series with { Marker = null }), Axes()));
+        plain.OfType<IrFillPathOp>().ShouldBeEmpty();
+        bare.Report().Features
+            .ShouldNotContain(static entry => string.Equals(entry.Id, Features.F_CHT_Markers, StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// A marker's own <c>c:spPr</c> is its paint — FS-05 OPEN-35(d): <c>a:noFill</c> leaves a filled
+    /// shape hollow, its <c>a:ln</c> is stroked over the shape at the line's own width or §8's 0.75 pt
+    /// pen, and a stroked shape is drawn with that pen in place of the fill colour.
+    /// </summary>
+    [Fact]
+    public void A_markers_own_no_fill_and_outline_are_the_paint_it_is_drawn_with()
+    {
+        // A hollow square with a red 1.5 pt outline: no fill at all, the outline alone.
+        var red = Rgba.FromRgb(255, 0, 0);
+        var none = new FillStyle(FillKind.None, null, null, false, false);
+        IReadOnlyList<IrOp> hollow = Paint(Chart(
+            LinePlot(Line(0, "hollow", [10.0, 20.0], new Marker("square", 5, none, new LineStyle(red, 1.5, false, false, false)))),
+            Axes()));
+
+        Markers(hollow, Accent1).ShouldBeEmpty("a:noFill: nothing is filled");
+        List<IrStrokePathOp> outlines = [.. hollow.OfType<IrStrokePathOp>().Where(op => op.Rgba == red.Value)];
+        outlines.Count.ShouldBe(2);
+        outlines.ShouldAllBe(static op => op.WidthPt == 1.5 && IsSquare(op.Path));
+        Polylines(hollow, Accent1).ShouldHaveSingleItem("the line is unaffected").WidthPt.ShouldBe(2.25);
+
+        // A filled circle whose outline states a colour and no width: the fill is still §7's line
+        // colour, and each outline is stroked straight after its own fill at §8's pen.
+        using var ringed = new ChartRendererTests();
+        var blue = Rgba.FromRgb(0, 0, 255);
+        IReadOnlyList<IrOp> rings = ringed.Paint(Chart(
+            LinePlot(Line(0, "ringed", [10.0, 20.0], new Marker("circle", 5, null, new LineStyle(blue, null, false, false, false)))),
+            Axes()));
+
+        Circles(rings, Accent1).Count.ShouldBe(2);
+        for (int at = 0; at < rings.Count; at++)
+        {
+            if (rings[at] is IrFillPathOp { Rgba: Accent1 } fill)
+            {
+                IrStrokePathOp ring = rings[at + 1].ShouldBeOfType<IrStrokePathOp>("the outline follows its fill");
+                ring.Rgba.ShouldBe(blue.Value);
+                ring.WidthPt.ShouldBe(0.75, "§8's pen, since the a:ln states no width");
+                ring.Path.Select(static seg => seg.Cmd).ShouldBe(fill.Path.Select(static seg => seg.Cmd));
+                ring.Path.SelectMany(static seg => seg.Args)
+                    .ShouldBe(fill.Path.SelectMany(static seg => seg.Args), "the outline is the shape's own path");
+            }
+        }
+
+        // A stroked shape takes the outline's colour and width as its pen.
+        using var crossed = new ChartRendererTests();
+        var green = Rgba.FromRgb(0, 128, 0);
+        IReadOnlyList<IrOp> xs = crossed.Paint(Chart(
+            LinePlot(Line(0, "crossed", [10.0, 20.0], new Marker("x", 5, null, new LineStyle(green, 2.0, false, false, false)))),
+            Axes()));
+
+        List<IrStrokePathOp> pens = [.. xs.OfType<IrStrokePathOp>().Where(op => op.Rgba == green.Value)];
+        pens.Count.ShouldBe(2);
+        pens.ShouldAllBe(static op => op.WidthPt == 2.0 && op.Path.Count == 4);
+
+        // And an outline the file switches off draws none: the circles are filled and nothing else.
+        using var plain = new ChartRendererTests();
+        IReadOnlyList<IrOp> filled = plain.Paint(Chart(
+            LinePlot(Line(0, "plain", [10.0, 20.0], new Marker("circle", 5, null, new LineStyle(red, 3.0, true, false, false)))),
+            Axes()));
+
+        Circles(filled, Accent1).Count.ShouldBe(2);
+        filled.OfType<IrStrokePathOp>().ShouldNotContain(op => op.Rgba == red.Value);
+    }
+
+    /// <summary>
+    /// §7's W4015 arm for a marker's own fill and for a point's: a gradient is drawn as its first
+    /// stop and a pattern as its foreground, each raising W4015 where it is stated.
+    /// </summary>
+    [Fact]
+    public void A_marker_gradient_or_a_point_pattern_is_drawn_as_a_solid_with_W4015()
+    {
+        var orange = Rgba.FromRgb(0xFF, 0x80, 0x00);
+        var purple = Rgba.FromRgb(0x70, 0x30, 0xA0);
+        ChartSeries series = Line(
+            0,
+            "graded",
+            [10.0, 20.0, 30.0],
+            new Marker("square", 5, new FillStyle(FillKind.Gradient, null, orange, false, false), null)) with
+        {
+            Points = [new DataPoint(2, new FillStyle(FillKind.Pattern, null, purple, false, false), null, null, null)],
+        };
+
+        IReadOnlyList<IrOp> ops = Paint(Chart(LinePlot(series), Axes()));
+
+        Markers(ops, orange.Value).Count.ShouldBe(2, "the series' gradient, as its first stop");
+        IsSquare(Markers(ops, purple.Value).ShouldHaveSingleItem("the point's pattern, as its foreground").Path)
+            .ShouldBeTrue("the symbol is still the series'");
+        Polylines(ops, Accent1).ShouldHaveSingleItem("neither fill is the line's");
+
+        CompatibilityReport report = Report();
+        report.Warnings.Count(static warning =>
+            string.Equals(warning.Code, ChartWarnings.FillApproximatedAsSolid, StringComparison.Ordinal))
+            .ShouldBe(2, "one where each fill is stated");
+        FeatureEntry colours = report.Features
+            .Where(static entry => string.Equals(entry.Id, Features.F_CHT_SeriesColors, StringComparison.Ordinal))
+            .ToList()
+            .ShouldHaveSingleItem();
+        colours.Status.ShouldBe(FeatureStatus.Approximated);
+        colours.Detail.ShouldNotBeNull();
+        colours.Detail.ShouldContain("first stop or foreground");
+    }
+
+    /// <summary>
+    /// A point's own <c>c:marker</c> overrides the series' symbol in both directions: <c>none</c>
+    /// leaves that point bare under a series that marks every point, and a stated symbol marks that
+    /// point alone under a series whose symbol is <c>none</c>.
+    /// </summary>
+    [Fact]
+    public void A_data_point_symbol_overrides_the_series_symbol_in_both_directions()
+    {
+        ChartSeries bareOne = Line(0, "one bare point", [10.0, 20.0, 30.0], Circle()) with
+        {
+            Points = [new DataPoint(1, null, null, new Marker("none", null, null, null), null)],
+        };
+
+        IReadOnlyList<IrOp> ops = Paint(Chart(LinePlot(bareOne), Axes()));
+        IrRect plot = SeriesClip(ops);
+        double slot = plot.W / 3.0;
+
+        Polylines(ops, Accent1).ShouldHaveSingleItem("the line runs through the bare point").Path.Count.ShouldBe(3);
+        Circles(ops, Accent1).Select(CircleCentreX)
+            .ShouldBe([plot.X + (0.5 * slot), plot.X + (2.5 * slot)], 1e-9);
+
+        using var lone = new ChartRendererTests();
+        ChartSeries markedOne = Line(0, "one marked point", [10.0, 20.0, 30.0], new Marker("none", null, null, null)) with
+        {
+            Points = [new DataPoint(2, null, null, new Marker("square", null, null, null), null)],
+        };
+
+        IReadOnlyList<IrOp> one = lone.Paint(Chart(LinePlot(markedOne), Axes()));
+        IrRect onePlot = SeriesClip(one);
+        IrFillPathOp square = Markers(one, Accent1).ShouldHaveSingleItem("only the point that states a symbol");
+        IsSquare(square.Path).ShouldBeTrue();
+        ((square.Path[0].Args[0] + square.Path[1].Args[0]) / 2.0).ShouldBe(onePlot.X + (2.5 * onePlot.W / 3.0), 1e-9);
+        (square.Path[1].Args[0] - square.Path[0].Args[0]).ShouldBe(5.0, 1e-9, "§8's default size: neither marker states one");
+        Status(lone.Report(), Features.F_CHT_Markers).ShouldBe(FeatureStatus.Rendered);
+    }
+
+    /// <summary>§8's unknown arm on a point's own <c>c:marker</c>: that point is a circle, with W4014.</summary>
+    [Fact]
+    public void A_data_point_symbol_section_8_does_not_list_is_a_circle_and_W4014()
+    {
+        ChartSeries series = Line(0, "squares", [10.0, 20.0, 30.0], new Marker("square", 5, null, null)) with
+        {
+            Points = [new DataPoint(0, null, null, new Marker("hexagon", null, null, null), null)],
+        };
+
+        IReadOnlyList<IrOp> ops = Paint(Chart(LinePlot(series), Axes()));
+
+        List<IrFillPathOp> markers = Markers(ops, Accent1);
+        markers.Count.ShouldBe(3);
+        markers.Count(static op => op.Path.Count(static seg => seg.Cmd == 'C') == 4).ShouldBe(1, "the unknown name is a circle");
+        markers.Count(static op => IsSquare(op.Path)).ShouldBe(2, "the other points keep the series' square");
+
+        CompatibilityReport report = Report();
+        report.Warnings
+            .Where(static warning => string.Equals(warning.Code, ChartWarnings.UnknownMarkerSymbol, StringComparison.Ordinal))
+            .ToList()
+            .ShouldHaveSingleItem()
+            .Message.ShouldBe("Unknown marker symbol 'hexagon'; circle used");
+        Status(report, Features.F_CHT_Markers).ShouldBe(FeatureStatus.Approximated);
+    }
+
+    /// <summary>
+    /// §7's "explicit <c>c:spPr</c> solidFill overrides" on a line series whose <c>a:ln</c> states a
+    /// width and no colour: the fill colours the line and its markers, at the <c>a:ln</c>'s width. An
+    /// <c>a:ln</c> that does state a colour is the line's colour over the fill (FS-05 OPEN-35(d)).
+    /// </summary>
+    [Fact]
+    public void A_line_series_solid_fill_colours_the_line_unless_its_a_ln_states_a_colour()
+    {
+        var purple = Rgba.FromRgb(0x70, 0x30, 0xA0);
+        IReadOnlyList<IrOp> filled = Paint(Chart(
+            LinePlot(Line(0, "filled", [10.0, 20.0], Circle()) with
+            {
+                Fill = Solid(purple),
+                Line = new LineStyle(null, 4.0, false, false, false),
+            }),
+            Axes()));
+
+        Polylines(filled, purple.Value).ShouldHaveSingleItem().WidthPt.ShouldBe(4.0, "the a:ln's own width");
+        Circles(filled, purple.Value).Count.ShouldBe(2, "§7: marker fill = line colour");
+        Polylines(filled, Accent1).ShouldBeEmpty();
+
+        using var stroked = new ChartRendererTests();
+        var red = Rgba.FromRgb(255, 0, 0);
+        IReadOnlyList<IrOp> both = stroked.Paint(Chart(
+            LinePlot(Line(0, "both", [10.0, 20.0], Circle()) with
+            {
+                Fill = Solid(purple),
+                Line = new LineStyle(red, null, false, false, false),
+            }),
+            Axes()));
+
+        Polylines(both, red.Value).ShouldHaveSingleItem().WidthPt.ShouldBe(2.25);
+        Circles(both, red.Value).Count.ShouldBe(2);
+        Markers(both, purple.Value).ShouldBeEmpty("a line is drawn with its a:ln, and its markers take that colour");
+    }
+
+    /// <summary>
+    /// A width outside <c>a:ln</c>'s type — negative, not a number, infinite — is read as absent
+    /// wherever a line takes one: §3.2's polyline, a marker's outline, and §3.1's bar outline. The
+    /// IR validator refuses a negative width outright.
+    /// </summary>
+    [Theory]
+    [InlineData(-3.0)]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    public void A_line_width_outside_its_type_is_read_as_absent_wherever_a_line_takes_one(double width)
+    {
+        var red = Rgba.FromRgb(255, 0, 0);
+        IReadOnlyList<IrOp> ops = Paint(Chart(
+            LinePlot(Line(0, "odd", [10.0, 20.0], new Marker("x", 5, null, new LineStyle(red, width, false, false, false))) with
+            {
+                Line = new LineStyle(null, width, false, false, false),
+            }),
+            Axes()));
+
+        Polylines(ops, Accent1).ShouldHaveSingleItem().WidthPt.ShouldBe(2.25, "§3.2's own width");
+        List<IrStrokePathOp> pens = [.. ops.OfType<IrStrokePathOp>().Where(op => op.Rgba == red.Value)];
+        pens.Count.ShouldBe(2);
+        pens.ShouldAllBe(static op => op.WidthPt == 0.75, "§8's own pen");
+
+        using var bars = new ChartRendererTests();
+        IReadOnlyList<IrOp> outlined = bars.Paint(Chart(
+            ColumnPlot() with
+            {
+                Series = [Series(0, "outlined", [10.0, 20.0]) with { Line = new LineStyle(red, width, false, false, false) }],
+            },
+            Axes()));
+
+        List<IrStrokePathOp> outlines = [.. outlined.OfType<IrStrokePathOp>().Where(op => op.Rgba == red.Value)];
+        outlines.Count.ShouldBe(2, "one outline per bar");
+        outlines.ShouldAllBe(static op => op.WidthPt == 2.25);
+    }
+
+    // ------------------------------------------------- selection and order ---
+
+    /// <summary>
+    /// A drawable plot naming another <c>c:axId</c> pair is a second axis group however few axis
+    /// elements the part declares: W4019, and the plot is reported rather than drawn.
+    /// </summary>
+    [Fact]
+    public void A_plot_naming_another_pair_raises_W4019_though_the_part_declares_two_axes()
+    {
+        ChartSpace chart = Chart(ColumnPlot(), Axes()) with
+        {
+            PlotArea = new PlotArea(
+                Layout: null,
+                [ColumnPlot(), LinePlot(Line(2, "elsewhere", [12.0, 18.0, 22.0])) with { AxisIds = [3, 4] }],
+                Axes(),
+                Fill: null,
+                Line: null),
+        };
+
+        chart.PlotArea.Axes.Count.ShouldBe(2, "the arm under test is not §12's more-than-two-axes proxy");
+        Polylines(Paint(chart), Accent3).ShouldBeEmpty();
+
+        CompatibilityReport report = Report();
+        report.Warnings.Where(static warning =>
+            string.Equals(warning.Code, ChartWarnings.SecondaryAxisSeriesNotRendered, StringComparison.Ordinal))
+            .ShouldHaveSingleItem();
+        Status(report, Features.F_CHT_SecondaryAxis).ShouldBe(FeatureStatus.Unsupported);
+        FeatureEntry line = report.Features
+            .Where(static entry => string.Equals(entry.Id, Features.F_CHT_Line, StringComparison.Ordinal))
+            .ToList()
+            .ShouldHaveSingleItem();
+        line.Status.ShouldBe(FeatureStatus.Unsupported);
+        line.Detail.ShouldNotBeNull();
+        line.Detail.ShouldContain("second c:axId pair");
+        Status(report, Features.F_CHT_ColumnClustered).ShouldBe(FeatureStatus.Rendered);
+    }
+
+    /// <summary>
+    /// Two line plots on one pair are both drawn, the second naming the pair in the other order —
+    /// §1 binds a plot to the pair, not to the order its two <c>c:axId</c> children come in.
+    /// </summary>
+    [Fact]
+    public void Two_line_plots_on_one_pair_are_both_drawn_whichever_order_they_name_it_in()
+    {
+        ChartSpace chart = Chart(ColumnPlot(), Axes()) with
+        {
+            PlotArea = new PlotArea(
+                Layout: null,
+                [
+                    LinePlot(Line(0, "first", [10.0, 20.0, 30.0])),
+                    LinePlot(Line(1, "second", [15.0, 5.0, 25.0])) with { AxisIds = [2, 1] },
+                ],
+                Axes(),
+                Fill: null,
+                Line: null),
+        };
+
+        IReadOnlyList<IrOp> ops = Paint(chart);
+        Polylines(ops, Accent1).ShouldHaveSingleItem();
+        Polylines(ops, Accent2).ShouldHaveSingleItem("§7's j runs on into the second plot (FS-05 OPEN-35)");
+        ops.OfType<IrClipRectOp>().Count().ShouldBe(1, "one clip around every plot's series");
+
+        CompatibilityReport report = Report();
+        Status(report, Features.F_CHT_Line).ShouldBe(FeatureStatus.Rendered);
+        report.Warnings.Where(static warning => warning.Code.StartsWith("W40", StringComparison.Ordinal))
+            .ShouldBeEmpty("one pair, so no second axis group");
+    }
+
+    /// <summary>
+    /// §1's document order cuts both ways: a line plot written before a bar plot is painted first,
+    /// so the bars paint over it — and §7's index starts with the line.
+    /// </summary>
+    [Fact]
+    public void A_line_plot_written_before_a_bar_plot_is_painted_under_the_bars()
+    {
+        ChartSpace chart = Chart(ColumnPlot(), Axes()) with
+        {
+            PlotArea = new PlotArea(
+                Layout: null,
+                [
+                    LinePlot(Line(0, "under", [12.0, 18.0, 22.0])),
+                    ColumnPlot() with { Series = [Series(1, "a", [10.0, 20.0, 30.0]), Series(2, "b", [15.0, 5.0, 25.0])] },
+                ],
+                Axes(),
+                Fill: null,
+                Line: null),
+        };
+
+        IReadOnlyList<IrOp> ops = Paint(chart);
+
+        int line = LastIndex(ops, static op => op is IrStrokePathOp { Rgba: Accent1 });
+        int firstBar = FirstIndex(ops, static op => op is IrFillRectOp { Rgba: Accent2 or Accent3 });
+        line.ShouldBeGreaterThanOrEqualTo(0, "the line is drawn");
+        firstBar.ShouldBeGreaterThan(line, "§1: document order, so the bars paint over the line");
+        ops.OfType<IrFillRectOp>().ShouldNotContain(static op => op.Rgba == Accent1, "no bar takes the line's accent");
+
+        CompatibilityReport report = Report();
+        Status(report, Features.F_CHT_Line).ShouldBe(FeatureStatus.Rendered);
+        Status(report, Features.F_CHT_ColumnClustered).ShouldBe(FeatureStatus.Rendered);
+    }
+
+    /// <summary>
+    /// §4 step 7's paint order inside one line plot: each series' polyline, then that series'
+    /// markers, and the series in document order — so a later line paints over earlier markers.
+    /// </summary>
+    [Fact]
+    public void Each_series_paints_its_polyline_then_its_markers_in_document_order()
+    {
+        IReadOnlyList<IrOp> ops = Paint(Chart(
+            LinePlot(
+                Line(0, "first", [10.0, 20.0], Circle()),
+                Line(1, "second", [15.0, 25.0], Circle())),
+            Axes()));
+
+        List<string> order =
+        [
+            .. ops.Select(static op => op switch
+                {
+                    IrStrokePathOp { Rgba: Accent1 } => "line 1",
+                    IrFillPathOp { Rgba: Accent1 } => "marker 1",
+                    IrStrokePathOp { Rgba: Accent2 } => "line 2",
+                    IrFillPathOp { Rgba: Accent2 } => "marker 2",
+                    _ => null,
+                })
+                .OfType<string>(),
+        ];
+
+        order.ShouldBe(["line 1", "marker 1", "marker 1", "line 2", "marker 2", "marker 2"]);
+    }
+
+    /// <summary>
+    /// A cache that lists its points out of <c>idx</c> order is drawn in slot order — one run, not
+    /// three runs of one — read out of markup through the reader.
+    /// </summary>
+    [Fact]
+    public void A_cache_listing_its_points_out_of_idx_order_is_drawn_in_slot_order()
+    {
+        ChartSpace chart = ChartRun.Model($"""
+            <c:chartSpace xmlns:c="{ChartParts.ChartNamespace}"><c:chart>
+            <c:autoTitleDeleted val="1"/>
+            <c:plotArea><c:layout/>
+            <c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>
+            <c:ser><c:idx val="0"/><c:order val="0"/>
+            <c:val><c:numRef><c:numCache><c:ptCount val="3"/><c:pt idx="2"><c:v>15</c:v></c:pt><c:pt idx="0"><c:v>10</c:v></c:pt><c:pt idx="1"><c:v>20</c:v></c:pt></c:numCache></c:numRef></c:val>
+            </c:ser>
+            <c:axId val="1"/><c:axId val="2"/></c:lineChart>
+            <c:catAx><c:axId val="1"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="b"/><c:crossAx val="2"/></c:catAx>
+            <c:valAx><c:axId val="2"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="l"/><c:crossAx val="1"/></c:valAx>
+            </c:plotArea></c:chart></c:chartSpace>
+            """).ShouldNotBeNull();
+
+        IReadOnlyList<IrOp> ops = Paint(chart);
+        IrRect plot = SeriesClip(ops);
+        double slot = plot.W / 3.0;
+
+        IrStrokePathOp line = Polylines(ops, Accent1).ShouldHaveSingleItem("the three slots are consecutive: one run");
+        line.Path.Select(static seg => seg.Cmd).ShouldBe(['M', 'L', 'L']);
+        line.Path.Select(static seg => seg.Args[0])
+            .ShouldBe([plot.X + (0.5 * slot), plot.X + (1.5 * slot), plot.X + (2.5 * slot)], 1e-9);
+
+        // §5 over 10…20: include-zero gives 0, the pad takes 20 to 21, the unit is 5 and the snap
+        // 0…25 — so the vertices read 10, 20, 15 in slot order, not in the cache's order.
+        double Y(double value) => plot.Y + plot.H - (value / 25.0 * plot.H);
+        line.Path.Select(static seg => seg.Args[1]).ShouldBe([Y(10.0), Y(20.0), Y(15.0)], 1e-9);
+    }
+
+    /// <summary>
+    /// §5.2's M1S arm under a line: a <c>c:dateAx</c> on the drawn pair is a category axis — the
+    /// points at §3.2's slot centres — with W4017.
+    /// </summary>
+    [Fact]
+    public void A_line_on_a_date_axis_is_drawn_at_its_slot_centres_with_W4017()
+    {
+        IReadOnlyList<ChartAxis> axes = [Axes()[0] with { Kind = AxisKind.Date }, Axes()[1]];
+        IReadOnlyList<IrOp> ops = Paint(Chart(LinePlot(Line(0, "dated", [10.0, 20.0, 30.0])), axes));
+        IrRect plot = SeriesClip(ops);
+        double slot = plot.W / 3.0;
+
+        Polylines(ops, Accent1).ShouldHaveSingleItem().Path.Select(static seg => seg.Args[0])
+            .ShouldBe([plot.X + (0.5 * slot), plot.X + (1.5 * slot), plot.X + (2.5 * slot)], 1e-9);
+
+        CompatibilityReport report = Report();
+        report.Warnings.Where(static warning =>
+            string.Equals(warning.Code, ChartWarnings.DateAxisTreatedAsCategory, StringComparison.Ordinal))
+            .ShouldHaveSingleItem();
+        Status(report, Features.F_CHT_DateAxis).ShouldBe(FeatureStatus.Approximated);
+        Status(report, Features.F_CHT_Line).ShouldBe(FeatureStatus.Rendered);
+    }
+
+    // ------------------------------------------------- stacked and no room ---
+
+    /// <summary>
+    /// A series' own <c>c:smooth</c> in a stacked plot rides on a series that is not drawn:
+    /// <c>unsupported</c>, and no W4004, whose sentence is about segments that were drawn.
+    /// </summary>
+    [Fact]
+    public void A_smoothed_series_in_a_stacked_line_plot_is_unsupported_and_raises_no_W4004()
+    {
+        Plan(Chart(
+            LinePlot(Line(0, "stacked", [10.0, 20.0]) with { Smooth = true }) with { Grouping = Grouping.Stacked },
+            Axes())).ShouldNotBeNull();
+
+        CompatibilityReport report = Report();
+        Status(report, Features.F_CHT_Smooth).ShouldBe(FeatureStatus.Unsupported);
+        report.Warnings.ShouldNotContain(static warning =>
+            string.Equals(warning.Code, ChartWarnings.SmoothRenderedStraight, StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// A stacked plot left out beside a drawn line is reported on §12's stacked row — "<c>c:grouping</c>
+    /// stacked or percentStacked on a bar, line or area plot" — and not on its family's.
+    /// </summary>
+    [Fact]
+    public void A_stacked_plot_left_out_beside_a_drawn_line_is_reported_on_the_stacked_row()
+    {
+        ChartPlot area = ColumnPlot() with
+        {
+            Element = "areaChart",
+            BarDir = null,
+            Grouping = Grouping.Stacked,
+            Series = [Series(1, "area", [5.0, 6.0, 7.0])],
+        };
+
+        ChartSpace chart = Chart(ColumnPlot(), Axes()) with
+        {
+            PlotArea = new PlotArea(Layout: null, [LinePlot(Line(0, "drawn", [10.0, 20.0, 30.0])), area], Axes(), Fill: null, Line: null),
+        };
+
+        Polylines(Paint(chart), Accent1).ShouldHaveSingleItem();
+
+        CompatibilityReport report = Report();
+        report.Warnings.Where(static warning =>
+            string.Equals(warning.Code, ChartWarnings.ChartTypeNotSupported, StringComparison.Ordinal))
+            .ShouldHaveSingleItem()
+            .Message.ShouldBe("Chart type areaChart not supported; plot omitted");
+        Status(report, Features.F_CHT_Stacked).ShouldBe(FeatureStatus.Unsupported);
+        report.Features.ShouldNotContain(
+            static entry => string.Equals(entry.Id, Features.F_CHT_Area, StringComparison.Ordinal),
+            "§12 gives a stacked area the stacked row, not the area row");
+        Status(report, Features.F_CHT_Line).ShouldBe(FeatureStatus.Rendered);
+    }
+
+    /// <summary>
+    /// A line chart whose frame leaves no plot rectangle reports its line and its markers — which
+    /// were claimed drawn before the rectangle was known — at <c>approximated</c>.
+    /// </summary>
+    [Fact]
+    public void A_line_chart_with_no_room_for_a_plot_reports_its_line_and_markers_approximated()
+    {
+        // 12 × 12 pt: §4 step 1's 6 pt inset alone takes the whole of it.
+        ChartRenderer.Plan(
+            Chart(LinePlot(Line(0, "squeezed", [10.0, 20.0], Circle())), Axes()),
+            new IrRect(10.0, 20.0, 12.0, 12.0),
+            Context(),
+            ReportLocation.ForObject("Sheet1", "Chart 1"))
+            .ShouldNotBeNull();
+
+        CompatibilityReport report = Report();
+        foreach (string id in new[] { Features.F_CHT_Line, Features.F_CHT_Markers })
+        {
+            FeatureEntry entry = report.Features
+                .Where(candidate => string.Equals(candidate.Id, id, StringComparison.Ordinal))
+                .ToList()
+                .ShouldHaveSingleItem(id);
+            entry.Status.ShouldBe(FeatureStatus.Approximated, id);
+            entry.Detail.ShouldNotBeNull(id);
+            entry.Detail.ShouldContain("no rectangle for the plot", Case.Sensitive, id);
+        }
+    }
+
+    // ----------------------------------------------------------- §9's samples ---
+
+    /// <summary>
+    /// A combo's legend is one column in which each entry carries its own family's §9 sample — a
+    /// 4.94 pt square for a bar series, a 19.20 pt line with its marker for a line series — and
+    /// each entry's text starts 2.15 pt after its own sample.
+    /// </summary>
+    [Fact]
+    public void A_combo_legend_gives_each_entry_its_own_familys_sample_in_one_column()
+    {
+        ChartSpace chart = Chart(ColumnPlot(), Axes()) with
+        {
+            PlotArea = new PlotArea(
+                Layout: null,
+                [ColumnPlot(), LinePlot(Line(2, "target", [12.0, 18.0, 22.0], Circle()))],
+                Axes(),
+                Fill: null,
+                Line: null),
+            Legend = RightLegend(),
+        };
+
+        IReadOnlyList<IrOp> ops = Paint(chart);
+        double plotRight = SeriesClip(ops).X + SeriesClip(ops).W;
+
+        List<IrFillRectOp> squares =
+            [.. ops.OfType<IrFillRectOp>().Where(op => op.Rect.X > plotRight && op.Rgba is Accent1 or Accent2)];
+        squares.Count.ShouldBe(2, "one square per bar series");
+        squares.ShouldAllBe(static op => Math.Abs(op.Rect.W - 4.94) < 1e-9 && Math.Abs(op.Rect.H - 4.94) < 1e-9);
+
+        IrStrokePathOp sample = Polylines(ops, Accent3).Where(op => op.Path[0].Args[0] > plotRight)
+            .ToList()
+            .ShouldHaveSingleItem("the line series' sample");
+        (sample.Path[1].Args[0] - sample.Path[0].Args[0]).ShouldBe(19.20, 1e-9);
+        CircleCentreX(Circles(ops, Accent3).Where(op => op.Path[0].Args[0] > plotRight).ToList().ShouldHaveSingleItem())
+            .ShouldBe(sample.Path[0].Args[0] + 9.60, 1e-9, "§9: the series marker centred on its line");
+
+        // One column: every sample starts at one x, and each text after its own sample.
+        double left = squares[0].Rect.X;
+        squares[1].Rect.X.ShouldBe(left, 1e-9);
+        sample.Path[0].Args[0].ShouldBe(left, 1e-9);
+        Text(ops, "first").XPt.ShouldBe(left + 4.94 + 2.15, 1e-9);
+        Text(ops, "second").XPt.ShouldBe(left + 4.94 + 2.15, 1e-9);
+        Text(ops, "target").XPt.ShouldBe(left + 19.20 + 2.15, 1e-9);
+
+        // §9's document order, top down.
+        Text(ops, "first").YBaselinePt.ShouldBeLessThan(Text(ops, "second").YBaselinePt);
+        Text(ops, "second").YBaselinePt.ShouldBeLessThan(Text(ops, "target").YBaselinePt);
+    }
+
+    /// <summary>
+    /// §9's line sample is the series' own look, whatever of it there is — FS-05 OPEN-35(j): a
+    /// series with no marker shows its line alone, and one whose <c>a:ln</c> is <c>a:noFill</c> its
+    /// marker alone, centred where the line would run, with the text still after the whole sample.
+    /// </summary>
+    [Fact]
+    public void A_legend_sample_draws_only_what_its_series_draws()
+    {
+        ChartSpace chart = Chart(
+            LinePlot(
+                Line(0, "plain", [10.0, 20.0]),
+                Line(1, "dots", [15.0, 25.0], Circle()) with { Line = new LineStyle(null, null, true, false, false) }),
+            Axes()) with
+        {
+            Legend = RightLegend(),
+        };
+
+        IReadOnlyList<IrOp> ops = Paint(chart);
+        double plotRight = SeriesClip(ops).X + SeriesClip(ops).W;
+
+        IrStrokePathOp line = Polylines(ops, Accent1).Where(op => op.Path[0].Args[0] > plotRight)
+            .ToList()
+            .ShouldHaveSingleItem("the marker-less series' sample is its line");
+        Markers(ops, Accent1).ShouldBeEmpty("and no marker anywhere");
+
+        Polylines(ops, Accent2).ShouldBeEmpty("a:noFill: no line in the plot and none in the legend");
+        IrFillPathOp dot = Circles(ops, Accent2).Where(op => op.Path[0].Args[0] > plotRight)
+            .ToList()
+            .ShouldHaveSingleItem("the line-less series' sample is its marker");
+
+        // Both samples sit in one column, so the marker is centred where the other entry's line is.
+        CircleCentreX(dot).ShouldBe(line.Path[0].Args[0] + 9.60, 1e-9);
+        Text(ops, "dots").XPt.ShouldBe(line.Path[0].Args[0] + 19.20 + 2.15, 1e-9, "the text clears the whole sample");
+    }
+
     // ------------------------------------------------------------------ helpers ---
 
     private IReadOnlyList<IrOp> Paint(ChartSpace chart) =>
@@ -822,6 +1484,35 @@ public sealed partial class ChartRendererTests
 
         return -1;
     }
+
+    private static int FirstIndex(IReadOnlyList<IrOp> ops, Func<IrOp, bool> match)
+    {
+        for (int index = 0; index < ops.Count; index++)
+        {
+            if (match(ops[index]))
+            {
+                return index;
+            }
+        }
+
+        return -1;
+    }
+
+    /// <summary>A §8 circle's centre x: midway between its 3 o'clock start and its 9 o'clock point.</summary>
+    private static double CircleCentreX(IrFillPathOp circle) =>
+        (circle.Path[0].Args[0] + circle.Path[2].Args[4]) / 2.0;
+
+    /// <summary>The one text run carrying exactly <paramref name="unicode"/>.</summary>
+    private static IrTextOp Text(IReadOnlyList<IrOp> ops, string unicode) =>
+        ops.OfType<IrTextOp>()
+            .Where(op => string.Equals(op.Unicode, unicode, StringComparison.Ordinal))
+            .ToList()
+            .ShouldHaveSingleItem(unicode);
+
+    private static FillStyle Solid(Rgba color) => new(FillKind.Solid, color, null, false, false);
+
+    private static ChartLegend RightLegend() =>
+        new(LegendPosition.Right, Overlay: false, Layout: null, Fill: null, Line: null, TxPr: null);
 
     private static Marker Circle() => new("circle", 5, null, null);
 
