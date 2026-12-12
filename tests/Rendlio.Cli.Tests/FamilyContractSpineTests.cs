@@ -51,7 +51,7 @@ public class FamilyContractSpineTests
     /// <summary>The container image's fully qualified name — GHCR is the registry of record.</summary>
     /// <remarks>
     /// The product segment is part of the name (A2.1 / ops DOCKER-REGISTRY-DECISION §6.1): one image
-    /// per product, never a combined one, because under A2.16 each engine's release starts its own
+    /// per product, never a combined one, because each engine is released on its own schedule and a
     /// shared artifact would tie a sibling's release to this one.
     /// </remarks>
     private const string GhcrImage = "ghcr.io/rendlio/sheets";

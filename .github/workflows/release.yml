@@ -18,9 +18,9 @@
 # for its version, the image is run and asked the same, the PDF/A set is validated, and the
 # bytes the user would pull are hashed against the bytes the playground runs. The two pushes
 # that reach a public registry — nuget.org and GHCR — run only when the repository variable
-# RELEASE_PACK_ENABLED is 'true'. That variable is the launch-day switch (operator instrument of
-# 2026-11-23: nothing goes live before the legal entity exists, and on the day it does, the
-# release is a variable flip plus a tag, with no workflow edit and no technical to-do pending).
+# RELEASE_PACK_ENABLED is 'true'. That variable is the launch-day switch (decided 2026-11-23:
+# nothing goes live before the owner says so, and on the day he does, the release is a variable
+# flip plus a tag, with no workflow edit and no technical to-do pending).
 # Until then a tag yields a draft release with the same artefacts attached and nothing published.
 #
 # CREDENTIAL MAP — read before running:
@@ -342,7 +342,7 @@ jobs:
       # are the only third-party binaries here that are not the .NET runtime. What no build of
       # that project can carry is Rendlio Sheets' OWN licence: §11 of the Purpose Source License
       # 1.0 asks that every distributed copy keep the licence and the notices that came with it,
-      # a release archive is a copy of it. So the two repository-root files are copied in beside
+      # and a release archive is a distributed copy. So the two repository-root files are copied in beside
       # the binary, per RID, before the archive is made.
       #
       # Unconditionally, and that is the point: `cp` fails the step if either file is absent, so
@@ -351,15 +351,15 @@ jobs:
       # Same two documents, THREE distributions, and each has its own wiring — none of them can
       # stand in for another:
       #   * the NuGet package: `Directory.Build.props` declares the licence file
-      #     and the root `Directory.Build.targets` packs the file into every packable project,
-      #     both guarded on the file existing. src/Rendlio.Cli is packable (Rendlio.Sheets.Tool),
-      #     so that wiring is live today; the refusal step further down is what stops a package
-      #     built before the file lands from being published.
+      #     `LICENSE.txt` and the root `Directory.Build.targets` packs LICENSE.txt into
+      #     every packable project, guarded on the file existing. src/Rendlio.Cli is packable
+      #     (Rendlio.Sheets.Tool), so that wiring is live today; the refusal step further down is
+      #     what stops a package without the file from being published.
       #   * this archive: the `cp` above, read back by the step below.
       #   * the product image: `apps/converter-worker/Dockerfile.sheets` copies both from the
       #     build context, read back by "Refuse a product image that carries no licence texts".
       # (`NOTICE` has no packed item yet — PKG-02 / PKG-07 — which is the one gap left of the
-      # three, and the file it needs does not exist either.)
+      # three.)
       - name: Publish self-contained CLI archives
         run: |
           for rid in win-x64 linux-x64 linux-arm64 osx-arm64; do

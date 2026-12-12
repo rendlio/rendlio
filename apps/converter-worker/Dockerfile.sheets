@@ -65,7 +65,7 @@ COPY --from=worker-image /opt/rendlio/ /opt/rendlio/
 # src/Rendlio.Cli is the wrong way to reach them. This image is a distribution — the header calls
 # it "The image a user pulls" — and §11 of the Purpose Source License 1.0 asks that every
 # distributed copy keep the licence and the notices that came with it, so it owes them exactly as
-# (FS-10 §1).
+# the archive does (FS-10 §1).
 #
 # Beside the binary, not under licenses/: that directory is for the texts of OTHER people's
 # components, and the archive puts these two at its own root for the same reason. The build

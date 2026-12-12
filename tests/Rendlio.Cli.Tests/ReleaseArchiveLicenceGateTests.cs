@@ -83,7 +83,7 @@ public sealed class ReleaseArchiveLicenceGateTests
     /// carry: §11 of the Purpose Source License 1.0 asks that every distributed copy keep the
     /// licence and the notices that came with it, and a release archive is a distributed copy. Transcribed rather
     /// than derived, because — unlike everything under <see cref="Licenses"/> — they are
-    /// build to derive them from until RE-1122 lands them at the repository root.
+    /// repository-root documents, and no build output lists them.
     /// </summary>
     private static readonly string[] RootDocuments = ["LICENSE.txt", "NOTICE"];
 
@@ -255,7 +255,7 @@ public sealed class ReleaseArchiveLicenceGateTests
                     + $"build context into {ImageCliDirectory}/, so the image a user pulls carries "
                     + "no licence of its own. §11 of the Purpose Source License 1.0 asks that every "
                     + "distributed copy keep the licence and the notices that came with it, and FS-10 "
-                    + "it.");
+                    + "§1 says every distribution carries it.");
 
         // Self-check: the lift is what puts `licenses/` in the image, and the assertion above is
         // only interesting alongside it. A Dockerfile that stopped lifting the CLI directory would
