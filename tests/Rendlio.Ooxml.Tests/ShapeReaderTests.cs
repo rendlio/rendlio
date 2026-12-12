@@ -691,6 +691,52 @@ public sealed class ShapeReaderTests
     }
 
     /// <summary>
+    /// The <c>a:bodyPr</c> members FS-19 §7.6 grades rather than draws reach their own members —
+    /// the warp preset, 3-D text, the column count and the two spacing switches (OPEN-53) — and a
+    /// <c>textNoShape</c> warp is carried as written, the one token that states no warp.
+    /// </summary>
+    /// <remarks>
+    /// The first frame's <c>a:scene3d</c> follows its autofit element, as the schema orders them, so
+    /// a reader that stopped walking at the first child it recognised would lose the 3-D flag.
+    /// </remarks>
+    [Fact]
+    public void A_body_carries_its_warp_three_d_columns_and_spacing_switches()
+    {
+        ReadResult read = Read(Root(
+            Anchor(Shape("Warped", text:
+                """<a:bodyPr numCol="2" compatLnSpc="1" spcFirstLastPara="1">"""
+                + """<a:prstTxWarp prst="textWave1"><a:avLst/></a:prstTxWarp>"""
+                + """<a:normAutofit fontScale="90000"/>"""
+                + """<a:scene3d><a:camera prst="orthographicFront"/><a:lightRig rig="threePt" dir="t"/></a:scene3d>"""
+                + "</a:bodyPr><a:p/>")) +
+            Anchor(Shape("Flat", text:
+                """<a:bodyPr><a:prstTxWarp prst="textNoShape"><a:avLst/></a:prstTxWarp><a:spAutoFit/></a:bodyPr><a:p/>""")) +
+            Anchor(Shape("Extruded", text: """<a:bodyPr><a:sp3d extrusionH="57150"/></a:bodyPr><a:p/>"""))));
+
+        BodyProperties warped = Content<ShapeContent>(read, 0).Text.ShouldNotBeNull().Properties;
+        warped.Warp.ShouldBe("textWave1");
+        warped.HasThreeD.ShouldBeTrue();
+        warped.Columns.ShouldBe(2);
+        warped.CompatibleLineSpacing.ShouldBe(true);
+        warped.SpaceFirstLastParagraph.ShouldBe(true);
+        warped.Autofit.ShouldBe(new TextAutofit(TextAutofitKind.Normal, 90_000, null));
+
+        BodyProperties flat = Content<ShapeContent>(read, 1).Text.ShouldNotBeNull().Properties;
+        flat.Warp.ShouldBe("textNoShape");
+        flat.HasThreeD.ShouldBeFalse();
+        flat.Columns.ShouldBeNull();
+        flat.CompatibleLineSpacing.ShouldBeNull();
+        flat.SpaceFirstLastParagraph.ShouldBeNull();
+        flat.Autofit.ShouldBe(new TextAutofit(TextAutofitKind.Shape, null, null));
+
+        BodyProperties extruded = Content<ShapeContent>(read, 2).Text.ShouldNotBeNull().Properties;
+        extruded.HasThreeD.ShouldBeTrue();
+        extruded.Warp.ShouldBeNull();
+
+        read.Warnings.ShouldBeEmpty();
+    }
+
+    /// <summary>
     /// The three autofit elements are three kinds, and a <c>a:normAutofit</c> with no attributes
     /// states the kind and no scale (FS-19 §7.4).
     /// </summary>
@@ -761,6 +807,89 @@ public sealed class ShapeReaderTests
         paragraph.Runs[2].ShouldBeOfType<TextRun.Text>().Properties.ShouldBeNull();
 
         paragraph.EndProperties.ShouldNotBeNull().SizeHundredths.ShouldBe(900);
+    }
+
+    /// <summary>
+    /// A paragraph's <c>@marR</c>, <c>@fontAlgn</c>, <c>@rtl</c>, <c>@eaLnBrk</c> and
+    /// <c>@hangingPunct</c> reach their own members — a length §7.6 lays the line out by, and four facts
+    /// FS-19 OPEN-53 grades — and a <c>a:pPr</c> stating only those is not collapsed away.
+    /// </summary>
+    [Fact]
+    public void A_paragraph_carries_its_right_margin_font_alignment_direction_and_breaking_flags()
+    {
+        ReadResult read = Read(Root(Anchor(Shape("Margins", text:
+            """<a:bodyPr/><a:p><a:pPr marR="127000" fontAlgn="ctr" rtl="1" eaLnBrk="0" hangingPunct="1"/>"""
+            + "<a:r><a:t>Text</a:t></a:r></a:p>"))));
+
+        ParagraphProperties properties = Content<ShapeContent>(read).Text.ShouldNotBeNull()
+            .Paragraphs.ShouldHaveSingleItem().Properties.ShouldNotBeNull();
+        properties.MarginRight.ShouldBe(127_000);
+        properties.FontAlignment.ShouldBe("ctr");
+        properties.RightToLeft.ShouldBe(true);
+        properties.EastAsianLineBreak.ShouldBe(false);
+        properties.HangingPunctuation.ShouldBe(true);
+        properties.MarginLeft.ShouldBeNull();
+        read.Warnings.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// The run facts FS-19 OPEN-52 grades reach their own members — a fill other than solid, a text
+    /// outline that paints, effects with content, a highlight, an underline's own line, a hyperlink,
+    /// the four typographic attributes and a right-to-left flag — and the forms of those elements
+    /// that state nothing leave the run with no properties at all.
+    /// </summary>
+    /// <remarks>
+    /// The second run is the control for every flag at once: an <c>a:ln</c> whose only fill is
+    /// <c>a:noFill</c> paints nothing (§5's reading, which OPEN-52 takes for a text outline), an
+    /// empty <c>a:effectLst</c> states no effect, and <c>a:uLnTx</c> is the underline following
+    /// the text — so a reader that set a flag on an element's presence would fail here. The third
+    /// run's <c>a:rtl</c> states no <c>@val</c>, which DrawingML's <c>CT_Boolean</c> reads as false.
+    /// </remarks>
+    [Fact]
+    public void A_run_carries_the_paint_and_typography_facts_its_report_grades()
+    {
+        ReadResult read = Read(Root(Anchor(Shape("Styled", text:
+            "<a:bodyPr/><a:p>"
+            + """<a:r><a:rPr lang="en-US" cap="small" spc="300" kern="1200" normalizeH="1">"""
+            + """<a:ln w="9525"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:ln><a:noFill/>"""
+            + """<a:effectLst><a:outerShdw blurRad="38100"><a:srgbClr val="000000"/></a:outerShdw></a:effectLst>"""
+            + """<a:highlight><a:srgbClr val="FFFF00"/></a:highlight><a:uLn w="12700"/>"""
+            + """<a:hlinkClick r:id="rId1"/><a:rtl val="1"/></a:rPr>"""
+            + "<a:t>Styled</a:t></a:r>"
+            + """<a:r><a:rPr lang="en-US"><a:ln><a:noFill/></a:ln><a:effectLst/><a:uLnTx/></a:rPr>"""
+            + "<a:t>Plain</a:t></a:r>"
+            + """<a:r><a:rPr lang="en-US"><a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="000000"/></a:gs>"""
+            + """</a:gsLst></a:gradFill><a:rtl/></a:rPr><a:t>Graded</a:t></a:r>"""
+            + "</a:p>"))));
+
+        TextParagraph paragraph = Content<ShapeContent>(read).Text.ShouldNotBeNull()
+            .Paragraphs.ShouldHaveSingleItem();
+        paragraph.Runs.Count.ShouldBe(3);
+
+        TextRunProperties styled = paragraph.Runs[0].RunProperties.ShouldNotBeNull();
+        styled.NonSolidFill.ShouldBe("noFill");
+        styled.Color.ShouldBeNull();
+        styled.HasOutline.ShouldBeTrue();
+        styled.HasEffects.ShouldBeTrue();
+        styled.HasHighlight.ShouldBeTrue();
+        styled.HasUnderlineStyle.ShouldBeTrue();
+        styled.Capitals.ShouldBe("small");
+        styled.CharacterSpacing.ShouldBe(300);
+        styled.KerningThreshold.ShouldBe(1200);
+        styled.NormalizeHeight.ShouldBe(true);
+        styled.HasHyperlink.ShouldBeTrue();
+        styled.RightToLeft.ShouldBe(true);
+
+        paragraph.Runs[1].RunProperties.ShouldBeNull();
+
+        TextRunProperties graded = paragraph.Runs[2].RunProperties.ShouldNotBeNull();
+        graded.NonSolidFill.ShouldBe("gradFill");
+        graded.Color.ShouldBeNull();
+        graded.HasOutline.ShouldBeFalse();
+        graded.HasHyperlink.ShouldBeFalse();
+        graded.RightToLeft.ShouldBe(false);
+
+        read.Warnings.ShouldBeEmpty();
     }
 
     /// <summary>

@@ -183,7 +183,8 @@ public sealed class ShapeFrameTextReportTests
 
     /// <summary>
     /// §7: "an empty body draws nothing and records nothing beyond the frame's own occurrence" — a
-    /// paragraph of nothing but <c>a:br</c> included.
+    /// paragraph of nothing but <c>a:br</c> included, and a body whose own properties would fire a
+    /// rule if it had text to apply them to.
     /// </summary>
     [Fact]
     public void An_empty_body_records_nothing_beyond_the_frames_own_occurrence()
@@ -193,6 +194,7 @@ public sealed class ShapeFrameTextReportTests
             Body(),
             Body(Paragraph(null)),
             Body(Paragraph(ParagraphProperties.Inherited with { Alignment = TextAlignment.Justify }, new TextRun.Break(null))),
+            Body(BodyProperties.Default with { Warp = "textWave1", Columns = 2 }, Paragraph(null, new TextRun.Break(null))),
         })
         {
             var report = new ReportBuilder(LayoutStageMessages.Messages);
@@ -256,6 +258,72 @@ public sealed class ShapeFrameTextReportTests
         Painted(flippedV).ShouldNotContain(static op => op is IrTextOp);
     }
 
+    /// <summary>
+    /// §9.1 and §9.3 from the body's side: a frame whose only body sits in a group or a member the
+    /// walk does not draw records one <c>F-LAY-textbox</c> saying so — at the group's own
+    /// <c>unsupported</c> where the frame's group states no child space (OPEN-37), and
+    /// <c>skipped</c> where that child space is degenerate, where only a nested group's is, and where
+    /// the member holding the body states no box.
+    /// </summary>
+    /// <remarks>
+    /// The last row is the control: the same body in a group that draws it is graded by its own rule.
+    /// No row raises a W4209, because no rule of §7 was evaluated for a body that was not laid out.
+    /// </remarks>
+    [Fact]
+    public void A_body_the_group_walk_does_not_reach_takes_the_grade_of_what_was_not_drawn()
+    {
+        ModelShapeTransform flat = OwnChildSpace() with { ChildExtent = new EmuVector(WidthEmu, 0) };
+        GroupMember boxless = Member("Boxless", Justified);
+        boxless = boxless with { Content = boxless.Content.ShouldBeOfType<ShapeContent>() with { Transform = null } };
+
+        (DrawingFrame Frame, FeatureStatus Grade, string Detail)[] rows =
+        [
+            (GroupOver(Unturned(), Member("Text", Justified)), FeatureStatus.Unsupported, ShapeTextRules.UnreachedDetail),
+            (GroupOver(flat, Member("Text", Justified)), FeatureStatus.Skipped, ShapeTextRules.UnreachedDetail),
+            (Group(Nested("Inner", flat, Member("Text", Justified))), FeatureStatus.Skipped, ShapeTextRules.UnreachedDetail),
+            (Group(boxless), FeatureStatus.Skipped, ShapeTextRules.UnreachedDetail),
+            (Group(Member("Text", Justified)), FeatureStatus.Approximated, ShapeTextRules.Sentence(ShapeTextRule.Justified)),
+        ];
+
+        foreach ((DrawingFrame frame, FeatureStatus grade, string detail) in rows)
+        {
+            var report = new ReportBuilder(LayoutStageMessages.Messages);
+            Plan(frame, report);
+
+            CompatibilityReport sealed_ = LayoutReport.Seal(report);
+            FeatureEntry textbox = sealed_.Features
+                .Where(static entry => entry.Id == Features.F_LAY_Textbox)
+                .ShouldHaveSingleItem();
+
+            textbox.Status.ShouldBe(grade);
+            textbox.Detail.ShouldBe(detail);
+            textbox.Locations.ShouldHaveSingleItem().ObjectId.ShouldBe(FrameName);
+            sealed_.Warnings.Count(static warning => warning.Code == ShapeWarnings.TextApproximated)
+                .ShouldBe(grade == FeatureStatus.Approximated ? 1 : 0);
+        }
+    }
+
+    /// <summary>
+    /// §7.4's clip on the page, one axis at a time: <c>@horzOverflow="clip"</c> binds the body rect's
+    /// left and right and leaves the top and bottom as the region already clips them, and
+    /// <c>@vertOverflow="clip"</c> the reverse.
+    /// </summary>
+    [Fact]
+    public void A_clip_asked_for_on_one_axis_binds_the_body_rect_on_that_axis_alone()
+    {
+        IrRect across = PaintedClip(BodyProperties.Default with { HorizontalOverflow = TextOverflow.Clip });
+        across.X.ShouldBe(7.2, 1e-9);
+        across.W.ShouldBe(85.6, 1e-9);
+        across.Y.ShouldBe(FrameRect.Y);
+        across.H.ShouldBe(FrameRect.H);
+
+        IrRect down = PaintedClip(BodyProperties.Default with { VerticalOverflow = TextOverflow.Clip });
+        down.X.ShouldBe(FrameRect.X);
+        down.W.ShouldBe(FrameRect.W);
+        down.Y.ShouldBe(3.6, 1e-9);
+        down.H.ShouldBe(42.8, 1e-9);
+    }
+
     /// <summary>Plans one frame over a fresh text stage writing to the builder.</summary>
     private static ShapeFramePlan? Plan(DrawingFrame frame, ReportBuilder report)
     {
@@ -266,6 +334,22 @@ public sealed class ShapeFrameTextReportTests
     /// <summary>The plan's ops on a page at the sheet's origin and scale.</summary>
     private static IReadOnlyList<IrOp> Painted(ShapeFramePlan? plan) =>
         plan is null ? [] : plan.Paint(new FrameTransform(0.0, 0.0, 1.0), FrameRect);
+
+    /// <summary>
+    /// The <c>clipRect</c> a one-run text box with these properties paints inside the region, which
+    /// is the frame box — checking that it opens the body's ops and is closed after them.
+    /// </summary>
+    private static IrRect PaintedClip(BodyProperties properties)
+    {
+        IReadOnlyList<IrOp> painted = Painted(Plan(
+            TextBox(Body(properties, Paragraph(null, Run("Clipped")))),
+            new ReportBuilder(LayoutStageMessages.Messages)));
+
+        painted[0].ShouldBeOfType<IrSaveOp>();
+        painted[^1].ShouldBeOfType<IrRestoreOp>();
+        painted.OfType<IrTextOp>().ShouldNotBeEmpty();
+        return painted[1].ShouldBeOfType<IrClipRectOp>().Rect;
+    }
 
     /// <summary>An <c>a:xfrm</c> stating the frame's own box and nothing else.</summary>
     private static ModelShapeTransform Unturned() => new(
@@ -297,8 +381,15 @@ public sealed class ShapeFrameTextReportTests
             body),
         PrintsWithSheet: true);
 
+    /// <summary>A group's <c>a:xfrm</c> stating the frame's box and a child space that is the same box.</summary>
+    private static ModelShapeTransform OwnChildSpace() =>
+        Unturned() with { ChildOffset = new EmuVector(0, 0), ChildExtent = new EmuVector(WidthEmu, HeightEmu) };
+
     /// <summary>One <c>xdr:grpSp</c> frame whose child space is its own box.</summary>
-    private static DrawingFrame Group(params GroupMember[] members) => new(
+    private static DrawingFrame Group(params GroupMember[] members) => GroupOver(OwnChildSpace(), members);
+
+    /// <summary>One <c>xdr:grpSp</c> frame with the <c>a:xfrm</c> given.</summary>
+    private static DrawingFrame GroupOver(ModelShapeTransform xfrm, params GroupMember[] members) => new(
         DrawingFrameKind.GroupShape,
         GraphicFrameContent.None,
         Anchor,
@@ -307,12 +398,19 @@ public sealed class ShapeFrameTextReportTests
         ChartPartName: null,
         ImagePartName: null,
         PictureSource.None,
-        new GroupContent(
-            Unturned() with { ChildOffset = new EmuVector(0, 0), ChildExtent = new EmuVector(WidthEmu, HeightEmu) },
-            Fill: null,
-            ShapeEffects.None,
-            members),
+        new GroupContent(xfrm, Fill: null, ShapeEffects.None, members),
         PrintsWithSheet: true);
+
+    /// <summary>A member that is itself a group, with the <c>a:xfrm</c> given.</summary>
+    private static GroupMember Nested(string name, ModelShapeTransform xfrm, params GroupMember[] members) => new(
+        DrawingFrameKind.GroupShape,
+        GraphicFrameContent.None,
+        name,
+        Hidden: false,
+        new GroupContent(xfrm, Fill: null, ShapeEffects.None, members),
+        ChartPartName: null,
+        ImagePartName: null,
+        PictureSource.None);
 
     /// <summary>One member of a group: a <c>rect</c> filling the child space, with the body given.</summary>
     private static GroupMember Member(string name, TextBody? text, bool hidden = false) => new(

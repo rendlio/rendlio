@@ -99,6 +99,12 @@ internal sealed class ShapeTextLayout
     /// <summary>§7.1's <c>@tIns</c> and <c>@bIns</c> default: 45720 EMU, 3.6 pt (§21.1.2.1.1).</summary>
     private const long DefaultEndInsetEmu = 45720;
 
+    /// <summary>
+    /// The colour a run that draws no ink is shaped in: alpha zero, so <see cref="Inked"/> can tell
+    /// its ops — and its bullet's, which takes its colour — from every other run's.
+    /// </summary>
+    private const uint NoInk = 0x00000000u;
+
     private readonly TextShaper _shaper;
     private readonly CellFonts _fonts;
     private readonly TextDecorator _decorator;
@@ -152,7 +158,7 @@ internal sealed class ShapeTextLayout
         TextBody body = site.Body;
         BodyProperties properties = body.Properties;
         TextVertical vertical = ShapeTextRules.VerticalOf(properties);
-        var style = new RunStyle(_fonts.Normal.Key.Family, site.FontColour, FontScale(properties.Autofit));
+        var style = new RunStyle(_fonts.Normal.Key.Family, site.FontColour, ShapeTextRules.FontScale(properties.Autofit));
 
         IrRect bodyRect = BodyRect(site.TextRect, properties);
         double centreX = bodyRect.X + (bodyRect.W / 2.0);
@@ -243,19 +249,6 @@ internal sealed class ShapeTextLayout
             textRect.H - top - bottom);
     }
 
-    /// <summary>
-    /// §7.4's <c>a:normAutofit/@fontScale</c>, as the factor every run's size is multiplied by.
-    /// </summary>
-    /// <remarks>
-    /// "Applied as stated — they are numbers in the file, not a re-measurement". A scale that is not
-    /// above zero is outside <c>ST_TextFontScalePercentOrPercentString</c> and would scale every glyph
-    /// out of existence, so it is read as no scale, which is what an absent one is.
-    /// </remarks>
-    private static double FontScale(TextAutofit? autofit) =>
-        autofit is { Kind: TextAutofitKind.Normal, FontScale: > 0 and int scale }
-            ? scale / ShapeTextRules.PercentScale
-            : 1.0;
-
     /// <summary>§7.4's <c>a:normAutofit/@lnSpcReduction</c>, in thousandths of a percent.</summary>
     private static double LineSpaceReduction(TextAutofit? autofit) =>
         autofit is { Kind: TextAutofitKind.Normal, LineSpaceReduction: > 0 and int reduction } ? reduction : 0.0;
@@ -332,6 +325,22 @@ internal sealed class ShapeTextLayout
         return new IrRect(Math.Min(x1, x2), Math.Min(y1, y2), Math.Abs(x2 - x1), Math.Abs(y2 - y1));
     }
 
+    /// <summary>
+    /// Whether an op puts ink on the page: everything but the <c>text</c> ops and rule rects of a run
+    /// shaped at alpha zero — a run that states <c>a:noFill</c> (FS-19 OPEN-52), and a colour whose
+    /// own alpha is zero, which puts down nothing either.
+    /// </summary>
+    /// <remarks>
+    /// Dropped here rather than emitted transparent, so a turned body's outline route never flattens
+    /// them and W4208 never counts them: a run that is not on the page was not "emitted as outlines".
+    /// </remarks>
+    private static bool Inked(IrOp op) => op switch
+    {
+        IrTextOp text => (text.Rgba & 0xFFu) != 0,
+        IrFillRectOp rect => (rect.Rgba & 0xFFu) != 0,
+        _ => true,
+    };
+
     /// <summary>Every op moved by one offset — <see cref="ContentGeometry.Translate"/>, which moves a pen and a rect alike.</summary>
     private static List<IrOp> Translated(List<IrOp> ops, double dx, double dy)
     {
@@ -361,12 +370,22 @@ internal sealed class ShapeTextLayout
         List<LaidBullet> laidBullets = [];
         double y = 0.0;
 
+        // ECMA-376 §21.1.2.1.1: @spcFirstLastPara "should only effect the before paragraph spacing of
+        // the first paragraph and the after paragraph spacing of the last paragraph", and "if this
+        // attribute is omitted, then a value of 0, or false is implied" — so a body's edges carry
+        // neither unless it asks.
+        bool spacesEdges = properties.SpaceFirstLastParagraph == true;
+
         for (int at = 0; at < body.Paragraphs.Count; at++)
         {
             TextParagraph paragraph = body.Paragraphs[at];
             ParagraphProperties? paragraphProperties = paragraph.Properties;
             double marginPt = (paragraphProperties?.MarginLeft ?? 0) / EmuPerPoint;
             double indentPt = (paragraphProperties?.Indent ?? 0) / EmuPerPoint;
+
+            // §21.1.2.2.7's @marR: "the text body inset and the marR attributes are additive", and 0
+            // where it is omitted — so a line ends that far inside the body's right edge.
+            double marginRightPt = (paragraphProperties?.MarginRight ?? 0) / EmuPerPoint;
             TextAlignment alignment = paragraphProperties?.Alignment ?? TextAlignment.Left;
 
             // §7.2: "@marL / @indent" — every line starts at the margin, and the first one at the
@@ -383,9 +402,9 @@ internal sealed class ShapeTextLayout
                 firstStartPt = Math.Max(marginPt, marginPt + indentPt + measure([bullet]));
             }
 
-            // FS-03 §8.5 step 2 over the body: the line is filled to the box's right edge from the
+            // FS-03 §8.5 step 2 over the body: the line is filled from the margin to the right
             // margin, and the first line's own offset is what is already on it.
-            LineFill? fill = wraps ? new LineFill(box.W - marginPt, measure) : null;
+            LineFill? fill = wraps ? new LineFill(box.W - marginPt - marginRightPt, measure) : null;
             var share = new LineShare(firstStartPt - marginPt, 0.0);
 
             List<PendingLine> pending = [];
@@ -414,8 +433,12 @@ internal sealed class ShapeTextLayout
             }
 
             // §7.2: "a:spcBef and a:spcAft add before and after the paragraph" — in points as
-            // stated, or (OPEN-44) as a percentage of the line height of the line they sit beside.
-            y += Spacing(paragraphProperties?.SpaceBefore, LineHeight(pending[0].Font, location));
+            // stated, or (OPEN-44) as a percentage of the line height of the line they sit beside —
+            // except at the body's edges, which @spcFirstLastPara governs.
+            if (at > 0 || spacesEdges)
+            {
+                y += Spacing(paragraphProperties?.SpaceBefore, LineHeight(pending[0].Font, location));
+            }
 
             foreach (PendingLine line in pending)
             {
@@ -430,14 +453,17 @@ internal sealed class ShapeTextLayout
                 decorations.Add(line.Decorations);
                 lines.Add(new LaidLine(
                     box.X + (line.First ? firstStartPt : marginPt),
-                    box.X + box.W,
+                    box.X + box.W - marginRightPt,
                     y + ascent,
                     alignment));
 
                 y += pitch;
             }
 
-            y += Spacing(paragraphProperties?.SpaceAfter, LineHeight(pending[^1].Font, location));
+            if (at < body.Paragraphs.Count - 1 || spacesEdges)
+            {
+                y += Spacing(paragraphProperties?.SpaceAfter, LineHeight(pending[^1].Font, location));
+            }
         }
 
         // §7.2's @anchor places the block — the paragraphs, their spacing and every line — in the
@@ -494,7 +520,7 @@ internal sealed class ShapeTextLayout
 
             while (nextBullet < laidBullets.Count && laidBullets[nextBullet].Line == at)
             {
-                foreach (IrTextOp op in shaped.Lines[lines.Count + nextBullet].Ops)
+                foreach (IrTextOp op in shaped.Lines[lines.Count + nextBullet].Ops.Where(Inked))
                 {
                     ops.Add(ContentGeometry.Translate(op, laidBullets[nextBullet].XPt + shift, baseline));
                 }
@@ -503,7 +529,7 @@ internal sealed class ShapeTextLayout
             }
 
             IReadOnlyList<IrOp> lineOps = painted?[at] ?? shaped.Lines[at].Ops;
-            foreach (IrOp op in lineOps)
+            foreach (IrOp op in lineOps.Where(Inked))
             {
                 ops.Add(ContentGeometry.Translate(op, starts[at] + shift, baseline));
             }
@@ -583,7 +609,7 @@ internal sealed class ShapeTextLayout
         // The stack was shaped about the axis x = 0 with its top at y = 0 (FS-06 §9's two inputs),
         // so placing it is one translation to where the block landed.
         List<IrOp> placed = new(ops.Count);
-        foreach (IrOp op in ops)
+        foreach (IrOp op in ops.Where(Inked))
         {
             placed.Add(ContentGeometry.Translate(op, left + (width / 2.0), top));
         }
@@ -820,15 +846,11 @@ internal sealed class ShapeTextLayout
             properties?.Bold ?? false,
             properties?.Italic ?? false);
 
-        /// <summary>§7.3's size: <c>@sz</c> in hundredths, absent 1100 (OPEN-14), times <c>@fontScale</c>.</summary>
-        /// <remarks>
-        /// A size that is not above zero is outside <c>ST_TextFontSize</c> and has no glyph to draw at,
-        /// so it takes the default an absent one does.
-        /// </remarks>
-        internal double SizePt(TextRunProperties? properties) =>
-            (properties?.SizeHundredths is > 0 and int size
-                ? size / ShapeTextRules.HundredthsPerPoint
-                : ShapeTextRules.DefaultSizePt) * FontScale;
+        /// <summary>
+        /// §7.3's size: <c>@sz</c> in hundredths, absent 1100 (OPEN-14) — <see cref="ShapeTextRules.SizePt"/> —
+        /// times <c>@fontScale</c>.
+        /// </summary>
+        internal double SizePt(TextRunProperties? properties) => ShapeTextRules.SizePt(properties) * FontScale;
 
         /// <summary>One run for FS-06 §6.</summary>
         /// <param name="text">Its characters.</param>
@@ -837,20 +859,33 @@ internal sealed class ShapeTextLayout
         /// Whether <c>@baseline</c> applies — FS-06 §7's super/subscript (§7.3). A bullet does not
         /// take its first run's shift.
         /// </param>
+        /// <remarks>
+        /// A run that draws no ink (<see cref="ShapeTextRules.DrawsNoInk"/>, OPEN-52) is shaped all the
+        /// same — it takes its place in the line — at an alpha of zero, and <see cref="Inked"/> leaves
+        /// its ops off the page.
+        /// </remarks>
         internal StyledRun Run(string text, TextRunProperties? properties, bool shifts) => new(
             text,
             Key(properties),
             SizePt(properties),
-            (ShapeTextRules.Colour(properties, FontColour)?.Color ?? Rgba.Black).Value,
+            ShapeTextRules.DrawsNoInk(properties)
+                ? NoInk
+                : (ShapeTextRules.Colour(properties, FontColour)?.Color ?? Rgba.Black).Value,
             shifts ? Shift(properties?.Baseline) : VertAlignKind.Baseline);
 
         /// <summary>The font a line's pitch reads from a run property element that draws nothing.</summary>
         internal LineFont FontOf(TextRunProperties? properties) => new(Key(properties), SizePt(properties));
 
-        /// <summary>FS-06 §8's two members for one run (§7.3; OPEN-45's arm for the other styles).</summary>
-        internal static RunDecoration Decoration(TextRunProperties? properties) => new(
-            ShapeTextRules.Underline(properties?.Underline, out _),
-            ShapeTextRules.Strike(properties?.Strike, out _));
+        /// <summary>
+        /// FS-06 §8's two members for one run (§7.3; OPEN-45's arm for the other styles) — none for a
+        /// run that draws no ink, whose rules would be no ink either.
+        /// </summary>
+        internal static RunDecoration Decoration(TextRunProperties? properties) =>
+            ShapeTextRules.DrawsNoInk(properties)
+                ? RunDecoration.None
+                : new RunDecoration(
+                    ShapeTextRules.Underline(properties?.Underline, out _),
+                    ShapeTextRules.Strike(properties?.Strike, out _));
 
         /// <summary>§7.3's <c>@baseline</c> on FS-06 §7: raised, lowered, or neither.</summary>
         private static VertAlignKind Shift(int? baseline) => baseline switch

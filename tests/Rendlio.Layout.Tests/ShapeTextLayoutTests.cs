@@ -193,6 +193,82 @@ public sealed class ShapeTextLayoutTests
     }
 
     /// <summary>
+    /// FS-19 OPEN-44's reading of an <c>a:spcPct</c> in <c>a:spcBef</c> or <c>a:spcAft</c>: a share of
+    /// the line height of the line the spacing sits beside — the next paragraph's first line for
+    /// <c>a:spcBef</c>, the paragraph's own last line for <c>a:spcAft</c>.
+    /// </summary>
+    /// <remarks>
+    /// The second paragraph is 22 pt, so the two lines a percentage could be read against have
+    /// different heights and the two arms part company: 50 % before it is half of its own 22 pt line,
+    /// and 100 % after the 11 pt paragraph is one 11 pt line.
+    /// </remarks>
+    [Fact]
+    public void A_percentage_paragraph_spacing_is_a_share_of_the_adjacent_lines_height()
+    {
+        double lineHeight22 = (Ascent + Descent) * 22.0;
+        ParagraphProperties halfBefore = ParagraphProperties.Inherited with
+        {
+            SpaceBefore = new TextSpacing(TextSpacingUnit.Percent, 50000),
+        };
+        ParagraphProperties wholeAfter = ParagraphProperties.Inherited with
+        {
+            SpaceAfter = new TextSpacing(TextSpacingUnit.Percent, 100000),
+        };
+
+        IrTextOp[] before = [.. Lay(Body(
+            Paragraph(null, Run("one")),
+            Paragraph(halfBefore, Run("two", Properties(size: 2200))))).Ops.OfType<IrTextOp>()];
+
+        (before[1].YBaselinePt - before[0].YBaselinePt).ShouldBe(
+            LineHeight11 - (Ascent * 11.0) + (0.5 * lineHeight22) + (Ascent * 22.0),
+            Tolerance);
+
+        IrTextOp[] after = [.. Lay(Body(
+            Paragraph(wholeAfter, Run("one")),
+            Paragraph(null, Run("two", Properties(size: 2200))))).Ops.OfType<IrTextOp>()];
+
+        (after[1].YBaselinePt - after[0].YBaselinePt).ShouldBe(
+            LineHeight11 - (Ascent * 11.0) + LineHeight11 + (Ascent * 22.0),
+            Tolerance);
+    }
+
+    /// <summary>
+    /// ECMA-376 §21.1.2.1.1's <c>@spcFirstLastPara</c>, false where omitted: the first paragraph's
+    /// <c>a:spcBef</c> and the last paragraph's <c>a:spcAft</c> are not respected unless the body asks,
+    /// and the spacing between two paragraphs is respected either way.
+    /// </summary>
+    /// <remarks>
+    /// The last paragraph's <c>a:spcAft</c> is seen from the bottom: under <c>@anchor="b"</c> a
+    /// respected 6 pt lifts the block's last descent from the body rect's bottom, 46.4, to 40.4.
+    /// </remarks>
+    [Fact]
+    public void The_bodys_first_and_last_paragraph_spacing_counts_only_when_the_body_asks()
+    {
+        ParagraphProperties spaced = ParagraphProperties.Inherited with
+        {
+            SpaceBefore = new TextSpacing(TextSpacingUnit.Points, 1200),
+            SpaceAfter = new TextSpacing(TextSpacingUnit.Points, 600),
+        };
+        BodyProperties edges = BodyProperties.Default with { SpaceFirstLastParagraph = true };
+
+        IrTextOp[] plain = [.. Lay(Body(Paragraph(spaced, Run("one")), Paragraph(spaced, Run("two")))).Ops.OfType<IrTextOp>()];
+        plain[0].YBaselinePt.ShouldBe(TopInset + (Ascent * 11.0), Tolerance);
+        (plain[1].YBaselinePt - plain[0].YBaselinePt).ShouldBe(LineHeight11 + 6.0 + 12.0, Tolerance);
+
+        IrTextOp[] asked = [.. Lay(Body(edges, Paragraph(spaced, Run("one")), Paragraph(spaced, Run("two")))).Ops.OfType<IrTextOp>()];
+        asked[0].YBaselinePt.ShouldBe(TopInset + 12.0 + (Ascent * 11.0), Tolerance);
+        (asked[1].YBaselinePt - asked[0].YBaselinePt).ShouldBe(LineHeight11 + 6.0 + 12.0, Tolerance);
+
+        IrTextOp low = Lay(Body(BodyProperties.Default with { Anchor = TextAnchor.Bottom }, Paragraph(spaced, Run("last"))))
+            .Ops.OfType<IrTextOp>().ShouldHaveSingleItem();
+        (low.YBaselinePt + (Descent * 11.0)).ShouldBe(TopInset + 42.8, Tolerance);
+
+        IrTextOp lifted = Lay(Body(edges with { Anchor = TextAnchor.Bottom }, Paragraph(spaced, Run("last"))))
+            .Ops.OfType<IrTextOp>().ShouldHaveSingleItem();
+        (lifted.YBaselinePt + (Descent * 11.0)).ShouldBe(TopInset + 42.8 - 6.0, Tolerance);
+    }
+
+    /// <summary>
     /// A paragraph of nothing but an <c>a:br</c> draws nothing and still takes height — FS-19
     /// OPEN-50's reading of a line that holds no text: the line the break ends is the break's size,
     /// and the line after it, the paragraph's last, is its <c>a:endParaRPr</c>'s, 11 pt where that
@@ -246,6 +322,31 @@ public sealed class ShapeTextLayoutTests
 
         hung[0].XPt.ShouldBe(LeftInset, Tolerance);
         hung[1..].ShouldAllBe(static op => Math.Abs(op.XPt - (LeftInset + 20.0)) < Tolerance);
+    }
+
+    /// <summary>
+    /// ECMA-376 §21.1.2.2.7's <c>@marR</c>: "the text body inset and the marR attributes are
+    /// additive", so a right-aligned line ends that far inside the body rect's right edge — 92.8 less
+    /// 20 pt — and a wrapped paragraph is filled only to it.
+    /// </summary>
+    [Fact]
+    public void A_right_margin_ends_the_line_that_far_inside_the_inset()
+    {
+        ParagraphProperties right = ParagraphProperties.Inherited with { Alignment = TextAlignment.Right };
+
+        IrTextOp flush = Lay(Body(Paragraph(right, Run("Text")))).Ops.OfType<IrTextOp>().ShouldHaveSingleItem();
+        (flush.XPt + Advance(flush)).ShouldBe(LeftInset + 85.6, Tolerance);
+
+        IrTextOp inset = Lay(Body(Paragraph(right with { MarginRight = 254000 }, Run("Text")))).Ops.OfType<IrTextOp>().ShouldHaveSingleItem();
+        (inset.XPt + Advance(inset)).ShouldBe(LeftInset + 85.6 - 20.0, Tolerance);
+
+        // The fill: with 80 of the body's 85.6 pt given to the margin, each word takes a line of its
+        // own — and without it the two share one.
+        ParagraphProperties narrow = ParagraphProperties.Inherited with { MarginRight = 1016000 };
+        Lay(Body(Paragraph(null, Run("one two")))).Ops.OfType<IrTextOp>()
+            .Select(static op => op.YBaselinePt).Distinct().Count().ShouldBe(1);
+        Lay(Body(Paragraph(narrow, Run("one two")))).Ops.OfType<IrTextOp>()
+            .Select(static op => op.YBaselinePt).Distinct().Count().ShouldBe(2);
     }
 
     /// <summary>
@@ -341,6 +442,51 @@ public sealed class ShapeTextLayoutTests
 
         text.XPt.ShouldBe(28.6, Tolerance);
         text.YBaselinePt.ShouldBe(-17.8 + (Ascent * 11.0), Tolerance);
+    }
+
+    /// <summary>
+    /// §7.5's <c>wordArtVert</c> through FS-06 §9: one op per cluster, centred on a stack axis half the
+    /// widest cluster in from the edge <c>@algn</c> names — so the widest cluster starts on the left
+    /// inset and a narrower one is centred under it — with the first baseline one ascent below the
+    /// block's top and each next one FS-06 §5's line height further down.
+    /// </summary>
+    /// <remarks>
+    /// The controls move the block and nothing inside it: <c>@anchor="b"</c> puts the stack's bottom,
+    /// two line heights below its top, on the body rect's bottom; <c>@anchorCtr</c> centres it, so the
+    /// axis is the body rect's middle, 7.2 + 85.6 / 2 = 50; and <c>@algn="r"</c> puts the widest
+    /// cluster's right edge on the body rect's right, 92.8.
+    /// </remarks>
+    [Fact]
+    public void WordArtVert_stacks_its_clusters_on_an_axis_half_the_widest_one_in_from_the_aligned_edge()
+    {
+        BodyProperties stacked = BodyProperties.Default with { Vertical = TextVertical.WordArtVertical };
+
+        IrTextOp[] top = [.. Lay(Body(stacked, Paragraph(null, Run("Wi")))).Ops.OfType<IrTextOp>()];
+        top.Select(static op => op.Unicode).ShouldBe(["W", "i"]);
+        double widest = Advance(top[0]);
+        Advance(top[1]).ShouldBeLessThan(widest, "the row needs a narrower cluster for the centring to show");
+
+        top[0].XPt.ShouldBe(LeftInset, Tolerance);
+        (top[1].XPt + (Advance(top[1]) / 2.0)).ShouldBe(LeftInset + (widest / 2.0), Tolerance);
+        top[0].YBaselinePt.ShouldBe(TopInset + (Ascent * 11.0), Tolerance);
+        top[1].YBaselinePt.ShouldBe(TopInset + (Ascent * 11.0) + LineHeight11, Tolerance);
+
+        IrTextOp[] bottom = [.. Lay(Body(stacked with { Anchor = TextAnchor.Bottom }, Paragraph(null, Run("Wi")))).Ops.OfType<IrTextOp>()];
+        bottom[0].XPt.ShouldBe(LeftInset, Tolerance);
+        bottom[0].YBaselinePt.ShouldBe(TopInset + 42.8 - (2.0 * LineHeight11) + (Ascent * 11.0), Tolerance);
+        bottom[1].YBaselinePt.ShouldBe(bottom[0].YBaselinePt + LineHeight11, Tolerance);
+
+        IrTextOp[] centred = [.. Lay(Body(stacked with { AnchorCenter = true }, Paragraph(null, Run("Wi")))).Ops.OfType<IrTextOp>()];
+        centred.Length.ShouldBe(2);
+        foreach (IrTextOp op in centred)
+        {
+            (op.XPt + (Advance(op) / 2.0)).ShouldBe(50.0, Tolerance);
+        }
+
+        ParagraphProperties right = ParagraphProperties.Inherited with { Alignment = TextAlignment.Right };
+        IrTextOp[] flushRight = [.. Lay(Body(stacked, Paragraph(right, Run("Wi")))).Ops.OfType<IrTextOp>()];
+        (flushRight[0].XPt + widest).ShouldBe(LeftInset + 85.6, Tolerance);
+        flushRight[0].YBaselinePt.ShouldBe(top[0].YBaselinePt, Tolerance);
     }
 
     /// <summary>
@@ -453,6 +599,34 @@ public sealed class ShapeTextLayoutTests
         rule.Rgba.ShouldBe(0xC00000FFu);
         rule.Rect.Y.ShouldBeGreaterThan(text.YBaselinePt, "an underline sits below the baseline");
         rule.Rect.X.ShouldBe(text.XPt, Tolerance);
+    }
+
+    /// <summary>
+    /// FS-19 OPEN-52's reading of a run's <c>a:noFill</c> — ECMA-376 §20.1.8.44's "no fill": the run
+    /// puts down no ink, neither its text nor the underline it asks for, and still takes its place in
+    /// the line, so the run after it starts where it would have.
+    /// </summary>
+    [Fact]
+    public void A_run_stating_no_fill_keeps_its_place_and_puts_down_no_ink()
+    {
+        TextRunProperties unfilled = Properties(underline: "sng") with { NonSolidFill = "noFill" };
+
+        ShapeTextResult laid = Lay(Body(Paragraph(null, Run("Gone ", unfilled), Run("Here"))));
+
+        IrTextOp here = laid.Ops.ShouldHaveSingleItem().ShouldBeOfType<IrTextOp>();
+        here.Unicode.ShouldBe("Here");
+        here.Rgba.ShouldBe(0x000000FFu);
+
+        // The control: the same line with the first run inked in red — its text and its rule drawn,
+        // and the second run's pen where it was.
+        var red = ShapeColor.Of(new Rgba(0xC00000FFu));
+        ShapeTextResult inked = Lay(Body(Paragraph(null, Run("Gone ", Properties(underline: "sng", color: red)), Run("Here"))));
+
+        IrTextOp[] texts = [.. inked.Ops.OfType<IrTextOp>()];
+        texts.Select(static op => op.Unicode).ShouldBe(["Gone ", "Here"]);
+        inked.Ops.OfType<IrFillRectOp>().ShouldNotBeEmpty();
+        here.XPt.ShouldBe(texts[1].XPt, Tolerance);
+        here.XPt.ShouldBeGreaterThan(LeftInset);
     }
 
     /// <summary>
@@ -579,6 +753,9 @@ public sealed class ShapeTextLayoutTests
             FontColour: null,
             Where));
     }
+
+    /// <summary>An op's shaped advance: the sum of its glyphs' advances.</summary>
+    private static double Advance(IrTextOp op) => op.Glyphs.Sum(static glyph => glyph.AdvPt);
 
     /// <summary>One <c>xdr:sp</c> text box over the rect, carrying the body given and no fill or line.</summary>
     private static DrawingFrame TextFrame(TextBody body) => new(
