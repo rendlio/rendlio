@@ -45,7 +45,7 @@ edit is mechanical.
 
 **As filed** it changed no contract and no behaviour: no schema edit, no engine code, no fixture, no
 `spec/` entry, no normative FS sentence, no stub change. Three files moved with it, all bookkeeping.
-Two remain (the third was a module since removed with the licence mode):
+Two remain (the third was a module since removed):
 
 - `docs/FS/FS-09-compat-report.md` — one row in §Open decisions (OPEN-5), citing this RFC.
 - `tests/Rendlio.Report.Tests/Rfc0002ProductNamePinTests.cs` — new. It asserts that the sites
@@ -259,7 +259,7 @@ that a reader who finds the row restructured can still tell what the edit was fo
 **If A1 is ruled**, the schema and the code do not move, and A2's list loses four words:
 
 > Product display name: **Rendlio Sheets** (README, user emails, engine warning prose, PDF
-> text, PDF Producer/Creator metadata, release titles).
+> Producer/Creator metadata, release titles).
 
 and FS-09 §2.1's identification sentence gains its reason:
 
@@ -290,7 +290,7 @@ it. It is on this list only because it is currently the visible text of every ar
 sample-gallery pipeline produces, which is how it was noticed at all.
 
 **Recommendation: skip it.** A2's list does not reach it as a product string, because it is not
-it reaches it, if at all, as ordinary product prose, and the rename sweep can decide that on its own
+one; it reaches it, if at all, as ordinary product prose, and the rename sweep can decide that on its own
 terms. There is also a small argument against sweeping it: rewriting it to
 `RENDLIO SHEETS EVALUATION` dresses a placeholder up as product output, which is a nudge in the
 wrong direction for a binary whose stated virtue is being honest about being a stub. If it is swept anyway, `RENDLIO SHEETS - STUB OUTPUT`

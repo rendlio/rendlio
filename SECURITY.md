@@ -18,10 +18,8 @@ Please include:
   access, sandbox escape).
 
 If your report contains a sensitive sample you cannot share by plain email, say
-so in your first message and we will arrange an encrypted channel. A PGP key and
-an RFC 9116 `security.txt` at `https://rendlio.com/.well-known/security.txt` will
-be published with the M2 public launch; until then, plain email plus an arranged
-channel is the process.
+so in your first message and we will arrange an encrypted channel. Plain email
+plus an arranged channel is the process; no PGP key is published.
 
 ## What we commit to
 

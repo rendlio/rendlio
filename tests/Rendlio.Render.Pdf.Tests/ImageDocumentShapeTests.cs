@@ -202,7 +202,7 @@ public class ImageDocumentShapeTests
         // FS-07 §6's reading (c), and the one of this front's three readings that goes AGAINST the
         // obvious simplification: §4's Image row is unconditional, FS-08 §7 admits a zero width or
         // height, and §4's FillRect row already writes a zero-area `re f`. Skipping the op would be
-        // a rule FS-07 does not state, which is the one thing an emitter child may not add — so an
+        // a rule FS-07 does not state, which is the one thing an emitter child may not add — so a
         // contributor later "tidying" this into a skip has to change this test to do it, deliberately.
         //
         // BOTH halves are held, because the reading rests on both. Reachability: IrValidator refuses

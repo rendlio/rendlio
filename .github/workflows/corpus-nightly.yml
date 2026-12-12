@@ -7,7 +7,7 @@
 #
 # WHY THE CORPUS IS NOT IN THIS REPO
 # The corpus is real-world workbooks plus the Excel-oracle reference renders produced by
-# the oracle rig (FS-13). It cannot live in the repo: this repo goes PUBLIC under
+# the oracle rig (FS-13). It cannot live in the repo: this repo is PUBLIC, the corpus
 # contains files we have no right to publish, and it is far
 # too large for git. It lives in a private Azure Blob container and is fetched at run
 # time using OIDC — no storage key, no SAS token, no secret of any kind is stored in

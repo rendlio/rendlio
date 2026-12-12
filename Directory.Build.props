@@ -20,8 +20,11 @@
     <!-- Rendlio Sheets is licensed under the Purpose Source License 1.0. Its SPDX identifier
          is LicenseRef-PurposeSource-1.0, which is not on the SPDX License List, and NuGet
          accepts only listed identifiers as a licence expression, so packages declare the
-         licence by FILE instead: PackageLicenseFile names LICENSE.txt, the full text at the
-         repo root. Accepting the licence is not made a condition of installing a package. -->
+         licence by FILE instead: PackageLicenseFile names LICENSE.txt, which
+         Directory.Build.targets packs at the root of every packable project. Accepting the
+         licence is not made a condition of installing a package. Rendlio.Cli.Tests'
+         LicenceAndNoticeTests holds the file's own contract, and LicencePackagingWiringTests
+         holds this wiring. -->
     <PackageLicenseFile>LICENSE.txt</PackageLicenseFile>
     <PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
     <!-- Nothing packs by default; Rendlio.Sheets.Tool (M2) and the Rendlio.Sheets library (M4)
