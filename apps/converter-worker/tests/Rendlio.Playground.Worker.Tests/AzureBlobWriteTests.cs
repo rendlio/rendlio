@@ -23,8 +23,8 @@ namespace Rendlio.Playground.Worker.Tests;
 /// <c>WriteAsync</c>" was a claim with nothing measuring it.</para>
 /// <para><b>And the container guard is asserted on the WRITE path, not only on the read path.</b>
 /// Review round 1's [High] is framed as exfiltration, which is a download. The same escape on a write
-/// is an OVERWRITE of another lane's blob — a different consequence with a different precondition (the
-/// target container must exist, rather than the app's identity being able to read it), and FS-18's
+/// is an OVERWRITE of another container's blob — a different consequence with a different precondition
+/// (the target container must exist, rather than the app's identity being able to read it), and
 /// another container in the same storage account is reachable by the same app identity.
 /// <see cref="BlobPathTests"/> proves <see cref="AzureJobBlobStore.Split"/> refuses those shapes; what
 /// these rows prove is that the two write members ASK it before they touch the service — which is not
