@@ -232,6 +232,101 @@ public sealed class ShapeRenderFixtureTests
     }
 
     /// <summary>
+    /// <c>LAY/textbox-rich</c>'s README states, for every body, how many lines each paragraph takes
+    /// and where its first baseline lands on page 1 — arithmetic over the stated grid and Carlito's
+    /// <c>hhea</c> — and the layer puts them exactly there.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Every number is the README's derivation, not the golden's.</b> A box's top edge on page 1 is
+    /// <c>54 + (row − 1) × 20</c> and its left edge <c>50.4 + (column − 1) × 56.25</c>; §7.1's default
+    /// insets put the body rect 7.2 pt in and 3.6 pt down; FS-06 §5 over Carlito's 1950 / −550 / 0 over
+    /// 2048 puts an 11 pt first baseline one ascent, 10.4736328125 pt, below the body's top and the
+    /// next one a line height, 13.427734375 pt, further. <c>@anchor</c> moves the block by FS-03
+    /// §8.3's arithmetic over the 92.8 pt the body is tall.
+    /// </para>
+    /// <para>
+    /// <b>The wrapped line counts are counted, not read.</b> <c>Wrap Square</c>'s paragraph takes four
+    /// lines at 11 pt and <c>Norm Autofit</c>'s the same paragraph three at 7.7 pt over 210.6 pt; the
+    /// README states the widths the division rests on, each at least 3.6 pt clear of the edge, so
+    /// no rounding of an advance can move a break.
+    /// </para>
+    /// </remarks>
+    [Fact]
+    public void Textbox_rich_bodies_take_the_readmes_lines_at_the_readmes_baselines()
+    {
+        const double Ascent11 = 1950.0 / 2048.0 * 11.0;
+        const double Line11 = 2500.0 / 2048.0 * 11.0;
+        const double BodyHeight = (5.0 * 20.0) - 3.6 - 3.6;
+
+        IrTextOp[] page = [.. LayoutEngineRun.Layout(ShapeFixtures.TextboxRich).Result.Ir.Pages[0].Ops.OfType<IrTextOp>()];
+
+        static double Left(int column) => 50.4 + ((column - 1) * ShapeFixtures.ColumnWidthPt);
+        static double Top(int row) => 54.0 + ((row - 1) * ShapeFixtures.RowHeightPt);
+
+        void At(string text, double x, double y) =>
+            page.Count(op => op.Unicode == text
+                && Math.Abs(op.XPt - x) < TolerancePt
+                && Math.Abs(op.YBaselinePt - y) < TolerancePt)
+                .ShouldBe(1, $"'{text}' at ({x}, {y})");
+
+        int Lines(int column, int row) =>
+            page.Where(op => Math.Abs(op.XPt - (Left(column) + 7.2)) < TolerancePt
+                    && op.YBaselinePt > Top(row)
+                    && op.YBaselinePt < Top(row) + (5.0 * ShapeFixtures.RowHeightPt) + 10.0)
+                .Select(static op => Math.Round(op.YBaselinePt, 4))
+                .Distinct()
+                .Count();
+
+        // Anchor `t`, one 11 pt line: the body's top plus one ascent.
+        At("Alpha", Left(1) + 7.2, Top(2) + 3.6 + Ascent11);
+        At("Top", Left(1) + 7.2, Top(8) + 3.6 + Ascent11);
+        At("Cached", Left(5) + 7.2, Top(26) + 3.6 + Ascent11);
+        At("Minor", Left(5) + 7.2, Top(32) + 3.6 + Ascent11);
+        At("Major", Left(5) + 7.2, Top(32) + 3.6 + Line11 + Ascent11);
+
+        // `Mixed Runs`: 6 pt before the second paragraph, whose 150 % scales its 11 pt band and the
+        // ascent inside it; 3 pt after it; the third line is its 24 pt run's.
+        double mixed = Top(2) + 3.6;
+        At("Bold", Left(5) + 7.2, mixed + Ascent11);
+        At("Struck", Left(5) + 7.2, mixed + Line11 + 6.0 + (1.5 * Ascent11));
+        At("Large", Left(5) + 7.2, mixed + Line11 + 6.0 + (1.5 * Line11) + 3.0 + (1950.0 / 2048.0 * 24.0));
+
+        // `@anchor` ctr and b over the 92.8 pt body.
+        At("Centre", Left(5) + 7.2, Top(8) + 3.6 + ((BodyHeight - Line11) / 2.0) + Ascent11);
+        At("Bottom", Left(9) + 7.2, Top(8) + 3.6 + BodyHeight - Line11 + Ascent11);
+
+        // `Custom Insets`: lIns 0 and tIns 182880 EMU, 14.4 pt.
+        At("Inset", Left(1), Top(20) + 14.4 + Ascent11);
+
+        // `Bullets`: the glyph at @marL + @indent = 0, the text at @marL = 22.5 pt, one line each.
+        At("•", Left(1) + 7.2, Top(26) + 3.6 + Ascent11);
+        At("Charred", Left(1) + 7.2 + 22.5, Top(26) + 3.6 + Ascent11);
+        At("1.", Left(1) + 7.2, Top(26) + 3.6 + Line11 + Ascent11);
+        At("Numbered", Left(1) + 7.2 + 22.5, Top(26) + 3.6 + Line11 + Ascent11);
+
+        // The wrapped and the broken bodies: their first lines, and their line counts.
+        At("A paragraph long enough that a square wrap ", Left(5) + 7.2, Top(14) + 3.6 + Ascent11);
+        Lines(5, 14).ShouldBe(4, "Wrap Square");
+        At("A paragraph long enough that a square wrap has to divide it into ", Left(5) + 7.2, Top(20) + 3.6 + (1950.0 / 2048.0 * 7.7));
+        Lines(5, 20).ShouldBe(3, "Norm Autofit");
+        At("First line, which is long enough to overrun its box", Left(9) + 7.2, Top(14) + 3.6 + Ascent11);
+        At("Second line", Left(9) + 7.2, Top(14) + 3.6 + Line11 + Ascent11);
+        Lines(9, 14).ShouldBe(2, "Wrap None");
+
+        // The seven-paragraph pair: seven lines each, one more than the 92.8 pt body holds.
+        At("Seven", Left(9) + 7.2, Top(26) + 3.6 + (6.0 * Line11) + Ascent11);
+        Lines(9, 26).ShouldBe(7, "Overflowing");
+        At("One", Left(1) + 7.2, Top(32) + 3.6 + Ascent11);
+        Lines(1, 32).ShouldBe(7, "Clipped Body");
+
+        // `Empty Body` draws nothing: no op anywhere in its box.
+        double emptyLeft = Left(9);
+        double emptyTop = Top(32);
+        page.ShouldNotContain(op => op.XPt >= emptyLeft && op.YBaselinePt > emptyTop, "Empty Body");
+    }
+
+    /// <summary>
     /// <c>LAY/shape-rotation</c>: §3's flip and rotation turn the outline about the frame box's
     /// centre, and the ink leaves the box.
     /// </summary>

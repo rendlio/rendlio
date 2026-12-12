@@ -32,7 +32,7 @@ named. Document order, which is the order the file paints in:
 |---|---|---|---|---|
 | 1 | `xdr:sp`, `prstGeom prst="rect"` | `Rectangle 1` | `F-LAY-shape` | `rendered` |
 | 2 | `xdr:sp`, `prstGeom prst="roundRect"` | `Rounded Rectangle 2` | `F-LAY-shape` | `rendered` |
-| 3 | `xdr:sp`, **`cNvSpPr txBox="1"`**, a run of real text | `TextBox 3` | `F-LAY-textbox` | `unsupported` |
+| 3 | `xdr:sp`, **`cNvSpPr txBox="1"`**, a run of real text | `TextBox 3` | `F-LAY-textbox` | `rendered` |
 | 4 | `xdr:cxnSp` | `Straight Arrow Connector 4` | `F-LAY-connector` | `rendered` |
 | 5 | `xdr:grpSp` holding **two** members | `Group 5` | `F-LAY-group-shape` | `rendered` |
 | 6 | `xdr:sp`, `prstGeom prst="rect"`, **`cNvPr/@hidden="1"`** | `Rectangle 8` | `F-LAY-shape` | **`skipped`** |
@@ -43,12 +43,14 @@ by `Rendlio.Layout.ShapeFramePainter` rather than by the pre-render pass, at the
 rules earn. Four of them move from `unsupported` to **`rendered`**: each states an `a:prstGeom` and
 no fill, no `a:ln` and no `xdr:style`, so FS-19 §4's last row and §5's fourth give it no fill and no
 line — which is exactly what is drawn. Row 6 changed hands and kept its grade, because §10.2 draws
-a hidden frame either way. Only row 3 stayed with the pre-render pass: §7's text body is RE-1162
-phase 5's. A convert-mode report drops `rendered` (FS-09 §3), so what this package says out loud is
-that row and row 6 — the text box's body `unsupported` and the hidden rectangle's `skipped`.
-**The exit code is unchanged at 2.** A `diagnose` reports all five at the same grades since RE-1434,
-which gave it FS-19 §2–§6's grade without a page (FS-09 §5) — and it is the one mode whose report
-keeps the four `rendered` rows.
+a hidden frame either way. Row 3 stayed with the pre-render pass until **RE-1162 phase 5 moved it
+too**: FS-19 §7 lays the text box's body out, it states one run of plain text in the default insets
+and nothing §7's rules approximate, so the layer writes it `rendered`. A convert-mode report drops
+`rendered` (FS-09 §3), so what this package says out loud now is row 6 alone — the hidden
+rectangle's `skipped`. **The diagnose's exit code moved from 2 to 0 with it**: the one frame nothing
+draws is hidden, and `skipped` is not a fidelity loss (FS-03 OPEN-50). A `diagnose` reports all six
+at the same grades a conversion earns — §2–§6's since RE-1434 and §7's since phase 5, both without a
+page (FS-09 §5) — and it is the one mode whose report keeps the five `rendered` rows.
 
 Four things in that table are the fixture's actual claims rather than its contents.
 
@@ -76,8 +78,9 @@ members are a `rect` and an `ellipse` and neither is separately reported.
 frame carrying `cNvPr/@hidden` no cell coverage — Excel does not show it and it extends nothing —
 so §14 records it `skipped` rather than `unsupported`: a frame that would not have printed is not a
 fidelity loss. It is the sixth of six, so a reader that stopped early would lose it, and it is the
-*only* `skipped` entry in the package, so a reader that treated every frame as hidden would land
-this workbook on exit 0.
+*only* `skipped` entry in the package, so a reader that treated every frame as hidden would put a
+`skipped` row under every id. Since RE-1162 phase 5 the exit code cannot tell that reader from the
+truth — both land on 0 — and the count of `skipped` entries can.
 
 ## Provenance
 
@@ -107,26 +110,26 @@ directory claims an Excel connector classification.
 every row, which since RE-1434 includes the rows layer 7 writes (FS-09 §5), and a conversion beside
 it for what the drawing pipeline itself reports:
 
-- on the diagnose, `F-LAY-textbox` `unsupported` count **1** — row 3's body, the only one of the
-  six this pass still reports — and layer 7's grades: `F-LAY-shape` `rendered` count **3**,
-  `F-LAY-connector` `rendered` **1**, `F-LAY-group-shape` `rendered` **1** and `F-LAY-shape`
-  `skipped` **1**;
+- on the diagnose, layer 7's grades for all six: `F-LAY-textbox` `rendered` count **1** — row 3's
+  body — `F-LAY-shape` `rendered` count **3**, `F-LAY-connector` `rendered` **1**,
+  `F-LAY-group-shape` `rendered` **1** and `F-LAY-shape` `skipped` **1**;
 - on the conversion, `F-LAY-shape` `skipped` count **1**, which is what FS-09 §3's convert-mode
   filter keeps of the rows the layer writes — and the diagnose's row for it is the same row, at the
   same count, location and detail;
 - every location of every reported frame names sheet `Shapes`;
 - the text box's location is `(Shapes, J2, "TextBox 3")` — all three of FS-09 §2's components, and
-  an A1 cell that would be `A1` under an off-by-one in the 0-based → 1-based conversion. It is the
-  kind this pass still reports; the layer composes the same location for the five it took over,
-  through the same `DrawingFrames.Locate`;
+  an A1 cell that would be `A1` under an off-by-one in the 0-based → 1-based conversion. The layer
+  composes it through `DrawingFrames.Locate`, the same function the pre-render pass calls for the
+  kinds it still reports;
 - exactly one `skipped` entry in the whole of the conversion's report, and it is `Rectangle 8`;
 - two conversions of this package serialize to the same report;
-- exit **2**.
+- exit **0** on the diagnose, FS-09 §4's `success` rung: every frame is drawn at `rendered` but the
+  hidden one.
 
 ## Expectation at this milestone
 
-All four ids are **M1S**, and `spec/features.yaml` still says so: what RE-1162 phase 4a moved is
-where the occurrence is written and at what grade, not the milestone the registry carries. Phase 6
+All four ids are **M1S**, and `spec/features.yaml` still says so: what RE-1162 phases 4a and 5 moved
+is where the occurrence is written and at what grade, not the milestone the registry carries. Phase 6
 is the front that takes `F-LAY-shape` and `F-LAY-textbox` to `M1`. What must not happen quietly is
 an entry disappearing: a construct that stops being reported by the pre-render pass has either
 started being drawn — in which case the layer owes the occurrence, in a diagnose as much as in a

@@ -167,6 +167,88 @@ public sealed class ShapeTextLayoutTests
     }
 
     /// <summary>
+    /// ECMA-376 §21.1.2.1.3: <c>@lnSpcReduction</c> "applies only to paragraphs with percentage line
+    /// spacing", so a pitch stated in points keeps its points under it.
+    /// </summary>
+    [Fact]
+    public void LnSpcReduction_leaves_a_points_pitch_as_stated()
+    {
+        BodyProperties reduced = BodyProperties.Default with
+        {
+            Autofit = new TextAutofit(TextAutofitKind.Normal, FontScale: null, LineSpaceReduction: 20000),
+        };
+
+        ParagraphProperties eighteen = ParagraphProperties.Inherited with
+        {
+            LineSpacing = new TextSpacing(TextSpacingUnit.Points, 1800),
+        };
+
+        IrTextOp[] texts = [.. Lay(Body(reduced, Paragraph(eighteen, Run("one")), Paragraph(eighteen, Run("two")))).Ops.OfType<IrTextOp>()];
+
+        (texts[1].YBaselinePt - texts[0].YBaselinePt).ShouldBe(18.0, Tolerance);
+
+        // The baseline sits as far into the 18 pt band as an ascent sits into a line height, and the
+        // reduction moves that no more than it moves the band.
+        texts[0].YBaselinePt.ShouldBe(TopInset + (18.0 * Ascent * 11.0 / LineHeight11), Tolerance);
+    }
+
+    /// <summary>
+    /// A paragraph of nothing but an <c>a:br</c> draws nothing and still takes height — FS-19
+    /// OPEN-50's reading of a line that holds no text: the line the break ends is the break's size,
+    /// and the line after it, the paragraph's last, is its <c>a:endParaRPr</c>'s, 11 pt where that
+    /// states none.
+    /// </summary>
+    /// <remarks>
+    /// The control is the other half of the same row: a break inside a line that does hold text does
+    /// not raise it, because a line's size is "the largest piece of text within a line"
+    /// (§21.1.2.2.5) and a break is not text.
+    /// </remarks>
+    [Fact]
+    public void A_paragraph_of_only_a_break_draws_nothing_and_takes_two_lines_of_height()
+    {
+        TextRunProperties large = Properties(size: 2400);
+
+        IrTextOp[] texts = [.. Lay(Body(
+            Paragraph(null, Run("one")),
+            Paragraph(null, new TextRun.Break(large)),
+            Paragraph(null, Run("two")))).Ops.OfType<IrTextOp>()];
+
+        texts.Select(static op => op.Unicode).ShouldBe(["one", "two"]);
+        texts[1].YBaselinePt.ShouldBe(
+            TopInset + LineHeight11 + ((Ascent + Descent) * 24.0) + LineHeight11 + (Ascent * 11.0),
+            Tolerance);
+
+        // The control: a 48 pt break between two runs of 11 pt ends a line of 11 pt.
+        IrTextOp[] broken = [.. Lay(Body(
+            Paragraph(null, Run("before"), new TextRun.Break(Properties(size: 4800)), Run("after")))).Ops.OfType<IrTextOp>()];
+
+        (broken[1].YBaselinePt - broken[0].YBaselinePt).ShouldBe(LineHeight11, Tolerance);
+    }
+
+    /// <summary>
+    /// FS-19 OPEN-51: a paragraph stating no <c>@marL</c> and no <c>@indent</c> starts every line at the
+    /// body rect's left edge — not at the 347663 and −342900 EMU ECMA-376 §21.1.2.2.7 implies, which
+    /// would hang every line after the first 27.37 pt in.
+    /// </summary>
+    [Fact]
+    public void A_wrapped_paragraph_stating_no_margin_starts_every_line_at_the_inset()
+    {
+        string words = string.Concat(Enumerable.Repeat("several words ", 12));
+
+        IrTextOp[] lines = [.. Lay(Body(Paragraph(null, Run(words)))).Ops.OfType<IrTextOp>()];
+
+        lines.Select(static op => op.YBaselinePt).Distinct().Count().ShouldBeGreaterThan(2);
+        lines.ShouldAllBe(static op => Math.Abs(op.XPt - LeftInset) < Tolerance);
+
+        // The control: a stated hanging margin of 20 pt moves every line after the first.
+        ParagraphProperties hanging = ParagraphProperties.Inherited with { MarginLeft = 254000, Indent = -254000 };
+        IrTextOp[] hung = [.. Lay(Body(Paragraph(hanging, Run(words)))).Ops.OfType<IrTextOp>()];
+
+        hung[0].XPt.ShouldBe(LeftInset, Tolerance);
+        hung[1..].ShouldAllBe(static op => Math.Abs(op.XPt - (LeftInset + 20.0)) < Tolerance);
+    }
+
+    /// <summary>
     /// §7.2's <c>@wrap="none"</c>: hard breaks only, so a run far wider than the rect — wider than any
     /// page — stays one line and overruns the rect rather than being divided.
     /// </summary>

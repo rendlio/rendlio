@@ -158,14 +158,15 @@ namespace Rendlio.Engine;
 /// report for every frame before layer 7 drew any — and what its W42xx templates interpolate is
 /// markup read out of the drawing part by the code that reports it: a preset's <c>@prst</c>, a
 /// pattern's or a dash's preset, an arrowhead's type, and the guide formula W4210 names when it
-/// could not evaluate it. A text box's body is on the model and the grade never reads it (FS-19 §7
-/// is RE-1162 phase 5's). The print-settings pass adds two markup tokens and no channel:
-/// <c>W3016</c> quotes <c>@cellComments</c>' value, and <c>W3019</c> the <c>&amp;</c> sequence a
-/// <c>headerFooter</c> string states that §11.1 could not parse — an attribute and characters of the
-/// worksheet part, neither of them in <c>sheetData</c>. The format-code pass reads a cell's value
-/// for one bit, whether it is blank, and publishes the modifier <c>W2102</c> names out of a code in
-/// <c>styles.xml</c>, at the first cell that carried the code — a sheet and a reference, two of the
-/// kinds FS-09 §2's own shape requires.
+/// could not evaluate it. A text body is graded from its markup and never quoted: FS-19 §7's
+/// <c>F-LAY-textbox</c> details and W4209's readings are compile-time constants too, so no character
+/// a body holds reaches a string (FS-09 §5). The print-settings pass adds two markup tokens and no
+/// channel: <c>W3016</c> quotes <c>@cellComments</c>' value, and <c>W3019</c> the <c>&amp;</c>
+/// sequence a <c>headerFooter</c> string states that §11.1 could not parse — an attribute and
+/// characters of the worksheet part, neither of them in <c>sheetData</c>. The format-code pass reads
+/// a cell's value for one bit, whether it is blank, and publishes the modifier <c>W2102</c> names
+/// out of a code in <c>styles.xml</c>, at the first cell that carried the code — a sheet and a
+/// reference, two of the kinds FS-09 §2's own shape requires.
 /// </para>
 /// <para>
 /// <b>The FS-12 protocol still applies, and the cadence this pipeline keeps is item 1's pair plus

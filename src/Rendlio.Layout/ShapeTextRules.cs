@@ -262,12 +262,12 @@ internal static class ShapeTextRules
     /// <b>One rule for the three ways §7.5 turns a body against its own rect.</b> The rect turns with
     /// the frame chain and the text turns by <see cref="NetAngle"/>, and the two part company in
     /// exactly three ways: <c>@vert</c>'s quarter turns, <c>a:bodyPr/@rot</c>, and <c>@upright</c>
-    /// cancelling the chain's turn. Wherever they differ by a quarter turn the lines are laid out
-    /// along the rect's other side, so a vertical body's lines run down its height, a body turned
-    /// 90° by its own <c>@rot</c> stays inside the box it is turned in, and an upright body in a shape
-    /// turned 90° wraps across the box as it stands on the page rather than across the one it was
-    /// drawn in. Where they agree — every shape whose body nothing turns apart from the shape — the
-    /// rect is the rect, and the body turns with the box.
+    /// cancelling the chain's turn with the body's own. Wherever they differ by a quarter turn the
+    /// lines are laid out along the rect's other side, so a vertical body's lines run down its
+    /// height, a body turned 90° by its own <c>@rot</c> stays inside the box it is turned in, and an
+    /// upright body in a shape turned 90° wraps across the box as it stands on the page rather than
+    /// across the one it was drawn in. Where they agree — every shape whose body nothing turns apart
+    /// from the shape — the rect is the rect, and the body turns with the box.
     /// </para>
     /// <para>
     /// A difference that is not a multiple of a quarter turn leaves no side of the rect level in the
@@ -285,16 +285,23 @@ internal static class ShapeTextRules
     /// <param name="chain">What the frame chain turns the body by (<see cref="TextOrientation"/>).</param>
     /// <returns>The net turn, normalised; zero when the body is drawn level.</returns>
     /// <remarks>
-    /// <b>What <c>@upright</c> cancels is the chain's turn and only it</b> — the shape's own
-    /// <c>@rot</c>, a <c>@flipV</c>'s half turn and an enclosing group's — and the body's own
-    /// <c>@rot</c> and <c>@vert</c> still apply. That reads §7.5's "cancels it" as the shape's
-    /// rotation the sentence has just named, and it is FS-19 <b>OPEN-42</b>'s reading: the rig
-    /// measured neither attribute beside the other.
+    /// <para>
+    /// <b><c>@upright</c> cancels the chain's turn and the body's own <c>@rot</c> together</b> — the
+    /// shape's <c>@rot</c>, a <c>@flipV</c>'s half turn, an enclosing group's, and
+    /// <c>a:bodyPr/@rot</c>. ECMA-376 Part 1 §21.1.2.1.1 states it: the text is to "remain upright,
+    /// regardless of the transform applied to it and the accompanying shape transform", and its own
+    /// example — <c>upright="1" rot="5400000"</c> — "appears as though no transform has been applied
+    /// to it".
+    /// </para>
+    /// <para>
+    /// <b><c>@vert</c>'s quarter turns still apply beside it</b>, and that half is FS-19
+    /// <b>OPEN-42</b>'s reading: <c>@vert</c> is not a transform but an arrangement of the text, and the
+    /// standard states nothing for the two together.
+    /// </para>
     /// </remarks>
     internal static long NetAngle(BodyProperties properties, TextOrientation chain) =>
         TextOrientation.Normalised(
-            (properties.Upright == true ? 0L : chain.Angle)
-            + (properties.Rotation ?? 0)
+            (properties.Upright == true ? 0L : chain.Angle + (properties.Rotation ?? 0))
             + VerticalTurn(VerticalOf(properties)));
 
     /// <summary>
@@ -410,8 +417,11 @@ internal static class ShapeTextRules
     /// <para>
     /// <b>The counter is one per body</b>: the <em>k</em>-th numbered paragraph that draws text is
     /// numbered <c>@startAt + k</c>, an absent <c>@startAt</c> reading as 1 (the model's own remarks
-    /// on <see cref="TextBullet.AutoNumber"/>). Which paragraphs continue a count and which restart it
-    /// inside one body is not stated by FS-19, and OPEN-46 is the row.
+    /// on <see cref="TextBullet.AutoNumber"/>). ECMA-376 §21.1.2.4.1 numbers by paragraph level as
+    /// well — its own example numbers three paragraphs at levels 0, 1 and 0 as 1, 1, 2 — and the model
+    /// reads no <c>a:pPr/@lvl</c>, so every paragraph counts here as one level: the standard's own
+    /// sequence wherever a body's numbered paragraphs share a level, and FS-19 <b>OPEN-46</b>'s reading
+    /// where they do not, which every bullet's <c>approximated</c> already reports.
     /// </para>
     /// </remarks>
     internal static IReadOnlyList<ParagraphBullet?> Bullets(TextBody body)
@@ -431,7 +441,10 @@ internal static class ShapeTextRules
             bullets[at] = paragraph.Properties?.Bullet switch
             {
                 TextBullet.Character { Glyph: { Length: > 0 } glyph } => new ParagraphBullet(glyph),
-                TextBullet.AutoNumber number => new ParagraphBullet(Numeral(number.Scheme, (number.StartAt ?? 1) + numbered++)),
+                // Summed wide and held at int's top: a @startAt the reader admitted near it would
+                // otherwise wrap negative, and past MaxNumber the answer is "no number" either way.
+                TextBullet.AutoNumber number => new ParagraphBullet(
+                    Numeral(number.Scheme, (int)Math.Min((long)(number.StartAt ?? 1) + numbered++, int.MaxValue))),
                 _ => null,
             };
         }
@@ -447,16 +460,32 @@ internal static class ShapeTextRules
     /// <param name="number">The number.</param>
     /// <returns>The numeral with the scheme's punctuation.</returns>
     /// <remarks>
+    /// <para>
     /// The schemes written are the ones whose names state their whole rendering — a numeral system
     /// (<c>arabic</c>, <c>alphaLc</c>/<c>alphaUc</c>, <c>romanLc</c>/<c>romanUc</c>) and a
     /// punctuation (<c>Plain</c>, <c>Period</c>, <c>ParenR</c>, <c>ParenBoth</c>) — over the range
-    /// each system has one spelling for: arabic from 0, the alphabet's twenty-six letters, and roman
-    /// numerals from 1 to 3999. The East Asian, Hebrew, Arabic-script, Hindi, Thai and circled
-    /// schemes, and a number outside its system's range, draw no number rather than one this module
-    /// would have to invent.
+    /// each system has a spelling for: arabic from 0, roman numerals from 1 to 3999, and letters from
+    /// 1 with ECMA-376 Part 1 §21.1.2.4.1's own rule past the alphabet: "If the numbers are larger
+    /// than 26, then multiple letters should be used. For instance 27 should be represented as 'aa'
+    /// and similarly 53 should be 'aaa'." The East Asian, Hebrew, Arabic-script, Hindi, Thai and
+    /// circled schemes, and a number outside its system's range, draw no number rather than one this
+    /// module would have to invent.
+    /// </para>
+    /// <para>
+    /// <b>No number past <see cref="MaxNumber"/>, in any system.</b> That is
+    /// <c>ST_TextBulletStartAtNum</c>'s own maximum (§20.1.10.63), and a ceiling the letters need:
+    /// each pass of the alphabet adds a letter, and the reader admits any non-negative
+    /// <c>@startAt</c> (FS-01's model records what the file said), so without one a file could ask a
+    /// single bullet for tens of millions of characters.
+    /// </para>
     /// </remarks>
     internal static string? Numeral(string? scheme, int number)
     {
+        if (number > MaxNumber)
+        {
+            return null;
+        }
+
         if (scheme is null)
         {
             return null;
@@ -475,8 +504,8 @@ internal static class ShapeTextRules
         string? numeral = system switch
         {
             "arabic" when number >= 0 => number.ToString(CultureInfo.InvariantCulture),
-            "alphaLc" when number is >= 1 and <= 26 => ((char)('a' + number - 1)).ToString(),
-            "alphaUc" when number is >= 1 and <= 26 => ((char)('A' + number - 1)).ToString(),
+            "alphaLc" when number >= 1 => Letters('a', number),
+            "alphaUc" when number >= 1 => Letters('A', number),
             "romanLc" when number is >= 1 and <= 3999 => Roman(number).ToLowerInvariant(),
             "romanUc" when number is >= 1 and <= 3999 => Roman(number),
             _ => null,
@@ -493,6 +522,19 @@ internal static class ShapeTextRules
                 _ => null,
             };
     }
+
+    /// <summary>
+    /// The largest number an autonumber is written for — <c>ST_TextBulletStartAtNum</c>'s maximum,
+    /// ECMA-376 Part 1 §20.1.10.63.
+    /// </summary>
+    internal const int MaxNumber = 32767;
+
+    /// <summary>
+    /// A number from 1 as §21.1.2.4.1's letters: its place in the alphabet, repeated once for every
+    /// pass the count has made through it — 1 is <c>a</c>, 26 <c>z</c>, 27 <c>aa</c>, 53 <c>aaa</c>.
+    /// </summary>
+    private static string Letters(char first, int number) =>
+        new((char)(first + ((number - 1) % 26)), ((number - 1) / 26) + 1);
 
     /// <summary>A number from 1 to 3999 as upper-case roman numerals.</summary>
     private static string Roman(int number)
@@ -674,7 +716,8 @@ internal static class ShapeTextRules
         ShapeTextRule.Bullet =>
             "§7.3: a:buChar or a:buAutoNum is drawn in the paragraph's first run's font at @marL + "
             + "@indent, with the first line's text after it; the bullet's own font, size and colour "
-            + "elements and the paragraph's tab stops are not read.",
+            + "elements, the paragraph's tab stops and its @lvl are not read, so an autonumber counts "
+            + "the body's numbered paragraphs as one level (OPEN-46).",
         ShapeTextRule.BulletUnnumbered =>
             "§7.3: an a:buAutoNum's @type is outside the arabic, alphabetic and roman schemes this "
             + "module numbers, or its number is outside the scheme's range, so no number is drawn for "
@@ -715,7 +758,7 @@ internal static class ShapeTextRules
     {
         ShapeTextRule.Justified => "@algn just or dist drawn left (FS-19 §7.2)",
         ShapeTextRule.Bullet =>
-            "a bullet drawn in the paragraph's first run's font at @marL + @indent; its own font, size, colour and tab stops are not read (FS-19 §7.3)",
+            "a bullet drawn in the paragraph's first run's font at @marL + @indent; its own font, size, colour, tab stops and @lvl are not read (FS-19 §7.3, OPEN-46)",
         ShapeTextRule.BulletUnnumbered =>
             "an a:buAutoNum scheme or number this module does not write; no number drawn (FS-19 OPEN-46)",
         ShapeTextRule.Ellipsis => "@vertOverflow=\"ellipsis\" clipped with no ellipsis glyph (FS-19 §7.4)",

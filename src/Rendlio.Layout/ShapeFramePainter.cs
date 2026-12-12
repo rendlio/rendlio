@@ -885,7 +885,8 @@ internal sealed class ShapeFramePainter
                 if (refusal is null)
                 {
                     // §2.1's second arm: the preset is outside the tier-1 table. Its own row is the
-                    // honest flag, and the frame's text body still draws (§7, phase 5's).
+                    // honest flag, and the frame's text body still draws (§7) — Shape draws it
+                    // whether or not this returns an outline.
                     Note(Rule.GeometryOther, FeatureStatus.Unsupported);
                     Warn(ShapeWarnings.PresetNotImplemented, [preset.Name], where);
                     _geometryOther ??= preset.Name;
