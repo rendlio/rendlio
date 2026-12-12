@@ -116,6 +116,13 @@ internal sealed class DrawingMlReader
     private const string EndParagraphPropertiesElement = "endParaRPr";
     private const string TextElement = "t";
     private const string LatinElement = "latin";
+    private const string PresetTextWarpElement = "prstTxWarp";
+    private const string EffectDagElement = "effectDag";
+    private const string HighlightElement = "highlight";
+    private const string UnderlineLineElement = "uLn";
+    private const string UnderlineFillElement = "uFill";
+    private const string RightToLeftElement = "rtl";
+    private const string HyperlinkClickElement = "hlinkClick";
     private const string NoAutofitElement = "noAutofit";
     private const string NormalAutofitElement = "normAutofit";
     private const string ShapeAutofitElement = "spAutoFit";
@@ -1410,26 +1417,61 @@ internal sealed class DrawingMlReader
             { } value => OutOfSet<TextOverflow?>(value, "bodyPr/@horzOverflow", null),
         };
 
+        int? columns = Percent(reader, "numCol", "bodyPr/@numCol");
+        bool? compatibleLineSpacing = XmlAttributes.ReadOptionalBoolean(
+            reader.GetAttribute("compatLnSpc"),
+            "bodyPr/@compatLnSpc",
+            _report,
+            _where);
+        bool? spaceFirstLast = XmlAttributes.ReadOptionalBoolean(
+            reader.GetAttribute("spcFirstLastPara"),
+            "bodyPr/@spcFirstLastPara",
+            _report,
+            _where);
+
         TextAutofit? autofit = null;
+        string? warp = null;
+        bool threeD = false;
         XmlSubtree.Children(reader, () =>
         {
-            if (autofit is not null || !IsDrawingMl(reader))
+            if (!IsDrawingMl(reader))
             {
                 return false;
             }
 
-            autofit = reader.LocalName switch
+            switch (reader.LocalName)
             {
-                NoAutofitElement => new TextAutofit(TextAutofitKind.None, null, null),
-                ShapeAutofitElement => new TextAutofit(TextAutofitKind.Shape, null, null),
-                NormalAutofitElement => new TextAutofit(
-                    TextAutofitKind.Normal,
-                    Percent(reader, "fontScale", "normAutofit/@fontScale"),
-                    Percent(reader, "lnSpcReduction", "normAutofit/@lnSpcReduction")),
-                _ => null,
-            };
+                // FS-19's scope table: WordArt's warp is not applied and §7's approximated covers
+                // it, so the preset is carried for the front that grades. @prst is required; a warp
+                // element stating none states a warp of no known shape, which is not textNoShape.
+                case PresetTextWarpElement when warp is null:
+                    warp = reader.GetAttribute("prst") ?? string.Empty;
+                    return false;
 
-            return false;
+                // 3-D text, graded with the warp (FS-19 §7.6).
+                case Scene3DElement:
+                case Shape3DElement:
+                    threeD = true;
+                    return false;
+
+                case NoAutofitElement when autofit is null:
+                    autofit = new TextAutofit(TextAutofitKind.None, null, null);
+                    return false;
+
+                case ShapeAutofitElement when autofit is null:
+                    autofit = new TextAutofit(TextAutofitKind.Shape, null, null);
+                    return false;
+
+                case NormalAutofitElement when autofit is null:
+                    autofit = new TextAutofit(
+                        TextAutofitKind.Normal,
+                        Percent(reader, "fontScale", "normAutofit/@fontScale"),
+                        Percent(reader, "lnSpcReduction", "normAutofit/@lnSpcReduction"));
+                    return false;
+
+                default:
+                    return false;
+            }
         });
 
         return new BodyProperties(
@@ -1445,7 +1487,14 @@ internal sealed class DrawingMlReader
             upright,
             verticalOverflow,
             horizontalOverflow,
-            autofit);
+            autofit)
+        {
+            Warp = warp,
+            HasThreeD = threeD,
+            Columns = columns,
+            CompatibleLineSpacing = compatibleLineSpacing,
+            SpaceFirstLastParagraph = spaceFirstLast,
+        };
     }
 
     private TextParagraph ReadParagraph(XmlReader reader)
@@ -1509,7 +1558,22 @@ internal sealed class DrawingMlReader
             { } value => OutOfSet<TextAlignment?>(value, "pPr/@algn", null),
         };
         long? marginLeft = Emu(reader, "marL", "pPr/@marL");
+        long? marginRight = Emu(reader, "marR", "pPr/@marR");
         long? indent = Emu(reader, "indent", "pPr/@indent");
+
+        // A raw token, as the run's @u is: FS-19 OPEN-53 says which values change the line.
+        string? fontAlignment = reader.GetAttribute("fontAlgn");
+        bool? rightToLeft = XmlAttributes.ReadOptionalBoolean(reader.GetAttribute("rtl"), "pPr/@rtl", _report, _where);
+        bool? eastAsianBreak = XmlAttributes.ReadOptionalBoolean(
+            reader.GetAttribute("eaLnBrk"),
+            "pPr/@eaLnBrk",
+            _report,
+            _where);
+        bool? hangingPunctuation = XmlAttributes.ReadOptionalBoolean(
+            reader.GetAttribute("hangingPunct"),
+            "pPr/@hangingPunct",
+            _report,
+            _where);
 
         TextSpacing? lineSpacing = null;
         TextSpacing? before = null;
@@ -1563,7 +1627,14 @@ internal sealed class DrawingMlReader
             }
         });
 
-        return new ParagraphProperties(alignment, marginLeft, indent, lineSpacing, before, after, bullet);
+        return new ParagraphProperties(alignment, marginLeft, indent, lineSpacing, before, after, bullet)
+        {
+            MarginRight = marginRight,
+            FontAlignment = fontAlignment,
+            RightToLeft = rightToLeft,
+            EastAsianLineBreak = eastAsianBreak,
+            HangingPunctuation = hangingPunctuation,
+        };
     }
 
     private TextSpacing? ReadSpacing(XmlReader reader, string element)
@@ -1694,9 +1765,27 @@ internal sealed class DrawingMlReader
         string? strike = reader.GetAttribute("strike");
         int? baseline = Percent(reader, "baseline", "rPr/@baseline");
 
+        // FS-19 OPEN-52's facts: what the run states that §7.3 does not name and that changes the
+        // ink. Raw tokens and plain numbers, as the model records what the file said.
+        string? capitals = reader.GetAttribute("cap");
+        int? spacing = Percent(reader, "spc", "rPr/@spc");
+        int? kerning = Percent(reader, "kern", "rPr/@kern");
+        bool? normalizeHeight = XmlAttributes.ReadOptionalBoolean(
+            reader.GetAttribute("normalizeH"),
+            "rPr/@normalizeH",
+            _report,
+            _where);
+
         ShapeColor? color = null;
+        string? nonSolidFill = null;
         string? typeface = null;
         FontScheme? scheme = null;
+        bool outline = false;
+        bool effects = false;
+        bool highlight = false;
+        bool underlineStyle = false;
+        bool? rightToLeft = null;
+        bool hyperlink = false;
 
         XmlSubtree.Children(reader, () =>
         {
@@ -1707,18 +1796,50 @@ internal sealed class DrawingMlReader
 
             switch (reader.LocalName)
             {
-                case SolidFillElement when color is null:
+                case SolidFillElement when color is null && nonSolidFill is null:
                     color = ReadColorContainer(reader);
                     return true;
+
+                // EG_FillProperties is a choice, so the first fill element is the run's fill.
+                case NoFillElement or GradientFillElement or BlipFillElement or PatternFillElement or GroupFillElement
+                    when color is null && nonSolidFill is null:
+                    nonSolidFill = reader.LocalName;
+                    return false;
 
                 case LatinElement when typeface is null && scheme is null:
                     (typeface, scheme) = Typeface(reader.GetAttribute("typeface"));
                     return false;
 
+                case LineElement:
+                    outline |= LinePaints(reader);
+                    return true;
+
+                case EffectListElement or EffectDagElement:
+                    effects |= HasElementChild(reader);
+                    return true;
+
+                case HighlightElement:
+                    highlight = true;
+                    return false;
+
+                case UnderlineLineElement or UnderlineFillElement:
+                    underlineStyle = true;
+                    return false;
+
+                // DrawingML's CT_Boolean: @val is an ST_OnOff, false where omitted.
+                case RightToLeftElement when rightToLeft is null:
+                    rightToLeft = XmlAttributes.ReadBoolean(reader.GetAttribute("val"), "rtl/@val", _report, _where);
+                    return false;
+
+                case HyperlinkClickElement:
+                    hyperlink = true;
+                    return false;
+
                 default:
-                    // a:ea, a:cs, a:sym, a:highlight, a:hlinkClick, a:effectLst among them. §7.3
-                    // names a:latin and nothing else, and the east-asian and complex-script faces
-                    // are selected by the text module at shaping time (M5) exactly as §6.4's are.
+                    // a:ea, a:cs, a:sym, a:hlinkMouseOver, a:uLnTx and a:uFillTx among them.
+                    // FS-19 OPEN-52 reads them for nothing and says why: §7.3's face is a:latin, a
+                    // pointer resting on a link prints nothing, and the two -Tx elements say the
+                    // underline follows the text, which is what is drawn.
                     return false;
             }
         });
@@ -1732,9 +1853,48 @@ internal sealed class DrawingMlReader
             baseline,
             color,
             typeface,
-            scheme);
+            scheme)
+        {
+            NonSolidFill = nonSolidFill,
+            HasOutline = outline,
+            HasEffects = effects,
+            HasHighlight = highlight,
+            HasUnderlineStyle = underlineStyle,
+            Capitals = capitals,
+            CharacterSpacing = spacing,
+            KerningThreshold = kerning,
+            NormalizeHeight = normalizeHeight,
+            RightToLeft = rightToLeft,
+            HasHyperlink = hyperlink,
+        };
 
         return properties == TextRunProperties.Inherited ? null : properties;
+    }
+
+    /// <summary>
+    /// Whether the <c>a:ln</c> the reader is on states a paint — a fill child other than
+    /// <c>a:noFill</c> — leaving the reader on its end tag.
+    /// </summary>
+    /// <remarks>
+    /// An <c>a:ln</c> stating no fill child, or <c>a:noFill</c>, paints nothing: FS-19 §5's measured
+    /// reading for an outline (OPEN-12), which OPEN-52 takes for a text outline. So a run whose
+    /// outline element says nothing is not reported as an outline that was not drawn.
+    /// </remarks>
+    private static bool LinePaints(XmlReader reader)
+    {
+        bool paints = false;
+
+        XmlSubtree.Children(reader, () =>
+        {
+            if (IsDrawingMl(reader) && reader.LocalName is SolidFillElement or GradientFillElement or PatternFillElement)
+            {
+                paints = true;
+            }
+
+            return false;
+        });
+
+        return paints;
     }
 
     /// <summary>

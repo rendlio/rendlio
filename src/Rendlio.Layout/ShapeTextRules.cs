@@ -104,6 +104,15 @@ internal enum ShapeTextRule
     /// <summary>§7.5: a turned body whose face carries no TrueType outlines, drawn upright.</summary>
     OutlinesMissing,
 
+    /// <summary>
+    /// §7 and FS-19's scope table: WordArt text effects — a warp, a run's effects, the body's 3-D —
+    /// not applied.
+    /// </summary>
+    TextEffects,
+
+    /// <summary>§7.2: a body or paragraph layout property this module does not lay out — OPEN-53.</summary>
+    LayoutProperty,
+
     /// <summary>§7.2: <c>@algn</c> <c>just</c> or <c>dist</c>, drawn left.</summary>
     Justified,
 
@@ -127,6 +136,15 @@ internal enum ShapeTextRule
 
     /// <summary>§7.3: an underline or strike style FS-06 §8 has no row for — OPEN-45.</summary>
     Decoration,
+
+    /// <summary>§7.3: a run's paint other than §7.3's colour ladder — OPEN-52.</summary>
+    RunPaint,
+
+    /// <summary>
+    /// §7.3: a run's capitals, letter spacing, height normalization, kerning threshold or
+    /// right-to-left flag — OPEN-52.
+    /// </summary>
+    RunTypography,
 
     /// <summary>§7.3: a run colour carrying a transform FS-01 §6.7.2 gives no formula for.</summary>
     ColorTransform,
@@ -175,6 +193,48 @@ internal static class ShapeTextRules
 
     /// <summary>The unit of <c>a:spcPct</c>, <c>@fontScale</c> and <c>@lnSpcReduction</c>: thousandths of a percent.</summary>
     internal const double PercentScale = 100000.0;
+
+    /// <summary>
+    /// The <c>ST_TextShapeType</c> token that states no warp — ECMA-376 §20.1.10.76: "the text
+    /// should not be warped but instead be constrained by the normal text bounding box".
+    /// </summary>
+    internal const string NoWarp = "textNoShape";
+
+    /// <summary>
+    /// A run's size in points before §7.4's <c>@fontScale</c>: <c>@sz</c> in hundredths, the measured
+    /// 11 pt where absent (OPEN-14).
+    /// </summary>
+    /// <param name="properties">The run's properties, or <see langword="null"/>.</param>
+    /// <returns>The size.</returns>
+    /// <remarks>
+    /// A size that is not above zero is outside <c>ST_TextFontSize</c> and has no glyph to draw at, so
+    /// it takes the default an absent one does. One spelling for the layout and the grade, so the two
+    /// cannot disagree about which runs a size-dependent rule reaches.
+    /// </remarks>
+    internal static double SizePt(TextRunProperties? properties) =>
+        properties?.SizeHundredths is > 0 and int size ? size / HundredthsPerPoint : DefaultSizePt;
+
+    /// <summary>
+    /// §7.4's <c>a:normAutofit/@fontScale</c>, as the factor every run's size is multiplied by.
+    /// </summary>
+    /// <param name="autofit">The body's autofit element, or <see langword="null"/>.</param>
+    /// <returns>The factor; 1 where the body states none.</returns>
+    /// <remarks>
+    /// "Applied as stated — they are numbers in the file, not a re-measurement". A scale that is not
+    /// above zero is outside <c>ST_TextFontScalePercentOrPercentString</c> and would scale every glyph
+    /// out of existence, so it is read as no scale, which is what an absent one is.
+    /// </remarks>
+    internal static double FontScale(TextAutofit? autofit) =>
+        autofit is { Kind: TextAutofitKind.Normal, FontScale: > 0 and int scale } ? scale / PercentScale : 1.0;
+
+    /// <summary>
+    /// Whether a run draws no ink: its fill is <c>a:noFill</c> — ECMA-376 §20.1.8.44, "no fill is
+    /// applied to the parent element" — FS-19 OPEN-52's reading.
+    /// </summary>
+    /// <param name="properties">The run's properties, or <see langword="null"/>.</param>
+    /// <returns>True for a run stating <c>a:noFill</c>.</returns>
+    internal static bool DrawsNoInk(TextRunProperties? properties) =>
+        string.Equals(properties?.NonSolidFill, "noFill", StringComparison.Ordinal);
 
     /// <summary>
     /// The <c>ST_TextUnderlineType</c> tokens FS-06 §8 has no row for, which are drawn as its single
@@ -569,6 +629,22 @@ internal static class ShapeTextRules
 
         BodyProperties properties = body.Properties;
         IReadOnlyList<ParagraphBullet?> bullets = Bullets(body);
+        double fontScale = FontScale(properties.Autofit);
+
+        // FS-19's scope table: a warp other than textNoShape, and the body's 3-D, are WordArt text
+        // effects §7 does not apply.
+        if ((properties.Warp is { } warp && !string.Equals(warp, NoWarp, StringComparison.Ordinal))
+            || properties.HasThreeD)
+        {
+            yield return ShapeTextRule.TextEffects;
+        }
+
+        // OPEN-53: columns, and a line spacing the standard calls "simplistic" and states no
+        // arithmetic for. One column is what an absent @numCol states.
+        if (properties.Columns is > 1 || properties.CompatibleLineSpacing == true)
+        {
+            yield return ShapeTextRule.LayoutProperty;
+        }
 
         for (int at = 0; at < body.Paragraphs.Count; at++)
         {
@@ -581,6 +657,20 @@ internal static class ShapeTextRules
             if (paragraph.Properties?.Alignment is TextAlignment.Justify or TextAlignment.Distributed)
             {
                 yield return ShapeTextRule.Justified;
+            }
+
+            // OPEN-53: §7.6 puts every run of a line on one baseline, which is base, the value an
+            // absent @fontAlgn states; auto leaves the choice to the application and takes the same.
+            // It lays every line out left to right, which is what an absent @rtl states, and FS-03
+            // §8.5's breaker divides it, which breaks between ideographs and never before a closing
+            // mark or a full stop — the two defaults, so only their opposites fire.
+            if (paragraph.Properties is { } stated
+                && (stated.FontAlignment is "t" or "ctr" or "b"
+                    || stated.RightToLeft == true
+                    || stated.EastAsianLineBreak == false
+                    || stated.HangingPunctuation == true))
+            {
+                yield return ShapeTextRule.LayoutProperty;
             }
 
             if (bullets[at] is ParagraphBullet bullet)
@@ -603,7 +693,23 @@ internal static class ShapeTextRules
                     yield return ShapeTextRule.Decoration;
                 }
 
-                if (Colour(runProperties, fontColour) is { DroppedTransforms.Count: > 0 })
+                if (runProperties?.HasEffects == true)
+                {
+                    yield return ShapeTextRule.TextEffects;
+                }
+
+                if (runProperties is not null && PaintsUnread(runProperties))
+                {
+                    yield return ShapeTextRule.RunPaint;
+                }
+
+                if (runProperties is not null && TypesetsUnread(runProperties, fontScale))
+                {
+                    yield return ShapeTextRule.RunTypography;
+                }
+
+                // A run that draws no ink has no colour to approximate.
+                if (!DrawsNoInk(runProperties) && Colour(runProperties, fontColour) is { DroppedTransforms.Count: > 0 })
                 {
                     yield return ShapeTextRule.ColorTransform;
                 }
@@ -633,6 +739,45 @@ internal static class ShapeTextRules
             yield return ShapeTextRule.StackedRichText;
         }
     }
+
+    /// <summary>
+    /// Whether a run states a paint §7.3's colour ladder does not draw — FS-19 OPEN-52: a fill other
+    /// than <c>a:solidFill</c> and <c>a:noFill</c>, an <c>a:ln</c> stating a paint, an
+    /// <c>a:highlight</c>, an underline's own <c>a:uLn</c>/<c>a:uFill</c> on a run that draws one, or
+    /// an <c>a:hlinkClick</c>, a link whose colour ECMA-376 §21.1.2.3.5 leaves to the application
+    /// ("so the generating application can determine the color of this text").
+    /// </summary>
+    /// <remarks>
+    /// <c>a:noFill</c> is not here: it is drawn as the standard states it, as no ink
+    /// (<see cref="DrawsNoInk"/>). An underline style on a run that draws no underline styles
+    /// nothing, so it is not reported either.
+    /// </remarks>
+    private static bool PaintsUnread(TextRunProperties run) =>
+        (run.NonSolidFill is not null && !DrawsNoInk(run))
+        || run.HasOutline
+        || run.HasHighlight
+        || (run.HasUnderlineStyle && Underline(run.Underline, out _) != UnderlineKind.None)
+        || run.HasHyperlink;
+
+    /// <summary>
+    /// Whether a run states typography this module does not set — FS-19 OPEN-52: <c>@cap</c>
+    /// <c>small</c> or <c>all</c>, an <c>@spc</c> other than 0, <c>@normalizeH</c>, a <c>@kern</c>
+    /// threshold above the run's own size, or <c>a:rtl</c>, which ECMA-376 §21.1.2.2.8 draws in the
+    /// <c>a:cs</c> face with its neutral characters turned right to left.
+    /// </summary>
+    /// <param name="run">The run's properties.</param>
+    /// <param name="fontScale">§7.4's <c>@fontScale</c>, so the threshold is compared with the size drawn.</param>
+    /// <remarks>
+    /// The threshold is "the minimum font size at which character kerning occurs" (ECMA-376
+    /// §21.1.2.3.9), and FS-06 §6 step 5 kerns every run — the reading an omitted <c>@kern</c> takes —
+    /// so a run below its own threshold is kerned where the file asks for none.
+    /// </remarks>
+    private static bool TypesetsUnread(TextRunProperties run, double fontScale) =>
+        run.Capitals is "small" or "all"
+        || (run.CharacterSpacing is { } spacing && spacing != 0)
+        || run.NormalizeHeight == true
+        || (run.KerningThreshold is { } kern && kern / HundredthsPerPoint > SizePt(run) * fontScale)
+        || run.RightToLeft == true;
 
     /// <summary>
     /// Whether a <c>wordArtVert</c> body's runs state anything the one-font stack cannot carry —
@@ -676,6 +821,7 @@ internal static class ShapeTextRules
         bool Italic,
         double SizePt,
         uint Rgba,
+        bool NoInk,
         int Shift,
         UnderlineKind Underline,
         bool Strike)
@@ -684,8 +830,9 @@ internal static class ShapeTextRules
             properties?.Typeface,
             properties?.Bold ?? false,
             properties?.Italic ?? false,
-            properties?.SizeHundredths is > 0 and int size ? size / HundredthsPerPoint : DefaultSizePt,
+            ShapeTextRules.SizePt(properties),
             (ShapeTextRules.Colour(properties, fontColour)?.Color ?? Model.Rgba.Black).Value,
+            ShapeTextRules.DrawsNoInk(properties),
             Math.Sign(properties?.Baseline ?? 0),
             ShapeTextRules.Underline(properties?.Underline, out _),
             ShapeTextRules.Strike(properties?.Strike, out _));
@@ -710,6 +857,15 @@ internal static class ShapeTextRules
             "§7.5: the body is turned and a face it is drawn in carries no TrueType outlines to "
             + "flatten (FS-06 §13 rule 7, OPEN-17), so the whole body is drawn upright — FS-03 §8.6's "
             + "disposition, taken per frame.",
+        ShapeTextRule.TextEffects =>
+            "§7: WordArt text effects — an a:prstTxWarp other than textNoShape, a run's a:effectLst "
+            + "or a:effectDag, or the body's a:scene3d or a:sp3d — are not applied, so the text is drawn "
+            + "flat, unwarped and without them; FS-19's scope table gives them §7's approximated.",
+        ShapeTextRule.LayoutProperty =>
+            "§7.2: the body or a paragraph asks for a layout this module does not do — @numCol "
+            + "columns, @compatLnSpc's line spacing, a paragraph's @fontAlgn of t, ctr or b, its "
+            + "right-to-left @rtl, an @eaLnBrk of 0 or an @hangingPunct of 1 — so the text is laid out "
+            + "by §7.6's rules as if it were absent (OPEN-53).",
         ShapeTextRule.Justified =>
             "§7.2: a paragraph's @algn is just or dist, which is drawn left — the disposition FS-03 "
             + "§8.2 gives justify and distributed at M1, reached for the same reason.",
@@ -737,6 +893,15 @@ internal static class ShapeTextRules
         ShapeTextRule.Decoration =>
             "§7.3: an @u other than sng or dbl, or @strike=\"dblStrike\", is drawn as FS-06 §8's "
             + "single rule (OPEN-45).",
+        ShapeTextRule.RunPaint =>
+            "§7.3: a run states a paint this module does not draw — a gradient, picture, pattern or "
+            + "group fill, an a:ln text outline, an a:highlight or an underline's own a:uLn or a:uFill — "
+            + "or an a:hlinkClick, whose colour the standard leaves to the application, so the run is "
+            + "drawn in §7.3's colour ladder alone (OPEN-52).",
+        ShapeTextRule.RunTypography =>
+            "§7.3: a run's @cap, @spc or @normalizeH, a @kern threshold above its size, or its "
+            + "right-to-left a:rtl, is not applied, so its characters are drawn as stored, in the "
+            + "a:latin face at its own spacing, with FS-06 §6's kerning and direction (OPEN-52).",
         ShapeTextRule.ColorTransform =>
             "§7.3: a run's colour carries a child transform FS-01 §6.7.2 gives no formula for, so the "
             + "colour is the one the remaining transforms produced.",
@@ -756,6 +921,14 @@ internal static class ShapeTextRules
     /// </remarks>
     internal static string? Reading(ShapeTextRule rule) => rule switch
     {
+        ShapeTextRule.TextEffects =>
+            "WordArt text effects (a:prstTxWarp, a run's a:effectLst or a:effectDag, 3-D) not applied; the text is drawn flat (FS-19 §7)",
+        ShapeTextRule.LayoutProperty =>
+            "@numCol, @compatLnSpc, @fontAlgn or a paragraph's @rtl, @eaLnBrk or @hangingPunct not applied; the text is laid out as if it were absent (FS-19 OPEN-53)",
+        ShapeTextRule.RunPaint =>
+            "a run's fill, text outline, highlight or underline style not drawn, or its hyperlink drawn as plain text; the run takes §7.3's colour ladder (FS-19 OPEN-52)",
+        ShapeTextRule.RunTypography =>
+            "a run's @cap, @spc, @normalizeH, @kern threshold or a:rtl not applied (FS-19 OPEN-52)",
         ShapeTextRule.Justified => "@algn just or dist drawn left (FS-19 §7.2)",
         ShapeTextRule.Bullet =>
             "a bullet drawn in the paragraph's first run's font at @marL + @indent; its own font, size, colour, tab stops and @lvl are not read (FS-19 §7.3, OPEN-46)",

@@ -266,12 +266,78 @@ public sealed record TextRunProperties(
     /// <summary>The all-null record — an <c>a:rPr</c> that stated nothing at all.</summary>
     /// <remarks>
     /// Compared against so that a property element which said nothing collapses to a null
-    /// <see cref="TextRun.RunProperties"/>. Record equality does the nine comparisons, which keeps the
-    /// check from drifting when §7.3's member list changes — the same device
-    /// <c>RichTextReader.Inherited</c> uses.
+    /// <see cref="TextRun.RunProperties"/>. Record equality does every comparison — the nine
+    /// positional members and the facts below — which keeps the check from drifting when §7.3's
+    /// member list changes; the same device <c>RichTextReader.Inherited</c> uses.
     /// </remarks>
     public static TextRunProperties Inherited { get; } =
         new(null, null, null, null, null, null, null, null, null);
+
+    /// <summary>
+    /// The local name of the run's fill element when it is not <c>a:solidFill</c> — <c>noFill</c>,
+    /// <c>gradFill</c>, <c>blipFill</c>, <c>pattFill</c> or <c>grpFill</c> — or <see langword="null"/>
+    /// when the run states a solid fill or none.
+    /// </summary>
+    /// <remarks>
+    /// A raw element name for the reason <see cref="Underline"/> is a raw token: §7.3 names
+    /// <c>a:solidFill</c> and no other fill, so the front that draws owns what each other one means —
+    /// FS-19 <b>OPEN-52</b>.
+    /// </remarks>
+    public string? NonSolidFill { get; init; }
+
+    /// <summary>
+    /// Whether the run's <c>a:ln</c> — a text outline — states a paint: a fill child other than
+    /// <c>a:noFill</c> (FS-19 OPEN-52). An <c>a:ln</c> stating no fill, or <c>a:noFill</c>, paints
+    /// nothing and leaves this false.
+    /// </summary>
+    public bool HasOutline { get; init; }
+
+    /// <summary>
+    /// Whether the run states WordArt effects: an <c>a:effectLst</c> with an element child, or an
+    /// <c>a:effectDag</c> with one — FS-19's scope table gives them §7's <c>approximated</c>.
+    /// </summary>
+    /// <remarks>
+    /// "With an element child" for the reason <see cref="ShapeEffects"/> gives the shape-level flag: a
+    /// producer writes an empty list as often as a real one, and an empty one states no effect.
+    /// </remarks>
+    public bool HasEffects { get; init; }
+
+    /// <summary>Whether the run states an <c>a:highlight</c> colour behind its text (FS-19 OPEN-52).</summary>
+    public bool HasHighlight { get; init; }
+
+    /// <summary>
+    /// Whether the run states its underline's own line or fill — <c>a:uLn</c> or <c>a:uFill</c> —
+    /// rather than following the text's (<c>a:uLnTx</c>, <c>a:uFillTx</c>, or neither); FS-19 OPEN-52.
+    /// </summary>
+    public bool HasUnderlineStyle { get; init; }
+
+    /// <summary>
+    /// <c>@cap</c> as written — <c>ST_TextCapsType</c>'s <c>none</c>, <c>small</c> or <c>all</c> — or
+    /// <see langword="null"/> (FS-19 OPEN-52).
+    /// </summary>
+    public string? Capitals { get; init; }
+
+    /// <summary><c>@spc</c> — letter spacing in hundredths of a point — or <see langword="null"/> (FS-19 OPEN-52).</summary>
+    public int? CharacterSpacing { get; init; }
+
+    /// <summary>
+    /// <c>@kern</c> — the smallest size, in hundredths of a point, at which the run is kerned — or
+    /// <see langword="null"/>, which ECMA-376 §21.1.2.3.9 reads as kerning at every size (FS-19 OPEN-52).
+    /// </summary>
+    public int? KerningThreshold { get; init; }
+
+    /// <summary><c>@normalizeH</c>, or <see langword="null"/> (FS-19 OPEN-52).</summary>
+    public bool? NormalizeHeight { get; init; }
+
+    /// <summary>
+    /// <c>a:rtl/@val</c> — ECMA-376 §21.1.2.2.8's right-to-left run, which takes its face from
+    /// <c>a:cs</c> and overrides the direction of its neutral characters — or <see langword="null"/>
+    /// when the run states no <c>a:rtl</c>. The attribute is false where omitted (FS-19 OPEN-52).
+    /// </summary>
+    public bool? RightToLeft { get; init; }
+
+    /// <summary>Whether the run states an <c>a:hlinkClick</c> — a hyperlink (FS-19 OPEN-52).</summary>
+    public bool HasHyperlink { get; init; }
 }
 
 /// <summary>
@@ -360,6 +426,37 @@ public sealed record ParagraphProperties(
 {
     /// <summary>The all-null record — an <c>a:pPr</c> that stated nothing at all.</summary>
     public static ParagraphProperties Inherited { get; } = new(null, null, null, null, null, null, null);
+
+    /// <summary>
+    /// <c>@marR</c> in EMU, or <see langword="null"/> — ECMA-376 §21.1.2.2.7's right margin, additive
+    /// with the body's right inset and 0 where the attribute is omitted.
+    /// </summary>
+    public long? MarginRight { get; init; }
+
+    /// <summary>
+    /// <c>@fontAlgn</c> as written — <c>ST_TextFontAlignType</c>'s <c>auto</c>, <c>t</c>, <c>ctr</c>,
+    /// <c>base</c> or <c>b</c> — or <see langword="null"/>, which §21.1.2.2.7 reads as <c>base</c>
+    /// (FS-19 OPEN-53).
+    /// </summary>
+    public string? FontAlignment { get; init; }
+
+    /// <summary>
+    /// <c>@rtl</c> — the paragraph's flow direction, which §21.1.2.2.7 reads as left-to-right where
+    /// omitted — or <see langword="null"/> (FS-19 OPEN-53).
+    /// </summary>
+    public bool? RightToLeft { get; init; }
+
+    /// <summary>
+    /// <c>@eaLnBrk</c> — whether an east-asian word may be broken in half, true where omitted — or
+    /// <see langword="null"/> (FS-19 OPEN-53).
+    /// </summary>
+    public bool? EastAsianLineBreak { get; init; }
+
+    /// <summary>
+    /// <c>@hangingPunct</c> — whether punctuation at the end of a line hangs rather than being carried
+    /// to the next, false where omitted — or <see langword="null"/> (FS-19 OPEN-53).
+    /// </summary>
+    public bool? HangingPunctuation { get; init; }
 }
 
 /// <summary>One <c>a:p</c> of a text body (FS-19 §7.2, §7.3).</summary>
@@ -413,9 +510,10 @@ public sealed record TextParagraph(
 /// <c>Custom Insets</c> frame, which states all four away, from one that states nothing — and §7.1
 /// keeps that fixture precisely so a reader which ignored the attributes and one which ignored the
 /// defaults give different answers.</para>
-/// <para><b>What is not here.</b> <c>a:prstTxWarp</c> — WordArt's warp — is named in FS-19's scope
-/// table as out of this module: no warp is applied and §7's own <c>approximated</c> covers it, so
-/// there is no member for a consumer to spend. Neither is <c>a:lstStyle</c>: §7 states the body's
+/// <para><b>WordArt's warp is carried and not applied.</b> FS-19's scope table puts
+/// <c>a:prstTxWarp</c> out of the module — no warp is applied — and gives it §7's
+/// <c>approximated</c>, which is a decision the front that draws has to be able to make, so
+/// <see cref="Warp"/> carries the preset. <c>a:lstStyle</c> is not here: §7 states the body's
 /// properties, the paragraph's and the run's, and a list style is a fourth cascade level nothing in
 /// §7 reads.</para>
 /// </remarks>
@@ -437,6 +535,34 @@ public sealed record BodyProperties(
     /// <summary>An <c>a:bodyPr</c> with no attributes and no children — the all-null record.</summary>
     public static BodyProperties Default { get; } =
         new(null, null, null, null, null, null, null, null, null, null, null, null, null);
+
+    /// <summary>
+    /// <c>a:prstTxWarp/@prst</c> as written — one of <c>ST_TextShapeType</c>'s tokens — or
+    /// <see langword="null"/> when the body states no warp element. <c>textNoShape</c> is the token
+    /// that states no warp.
+    /// </summary>
+    public string? Warp { get; init; }
+
+    /// <summary>
+    /// Whether the body states 3-D text: an <c>a:scene3d</c> or <c>a:sp3d</c> child of
+    /// <c>a:bodyPr</c>, which FS-19 §7.6 grades with WordArt's other text effects.
+    /// </summary>
+    public bool HasThreeD { get; init; }
+
+    /// <summary>
+    /// <c>@numCol</c>, or <see langword="null"/> — which ECMA-376 §21.1.2.1.1 reads as one column
+    /// (FS-19 OPEN-53).
+    /// </summary>
+    public int? Columns { get; init; }
+
+    /// <summary><c>@compatLnSpc</c>, or <see langword="null"/> — false where omitted (FS-19 OPEN-53).</summary>
+    public bool? CompatibleLineSpacing { get; init; }
+
+    /// <summary>
+    /// <c>@spcFirstLastPara</c>, or <see langword="null"/> — which §21.1.2.1.1 reads as false: the
+    /// first paragraph's <c>a:spcBef</c> and the last's <c>a:spcAft</c> are then not respected.
+    /// </summary>
+    public bool? SpaceFirstLastParagraph { get; init; }
 }
 
 /// <summary>

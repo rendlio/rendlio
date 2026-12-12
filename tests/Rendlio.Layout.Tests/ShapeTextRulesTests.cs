@@ -19,8 +19,8 @@ namespace Rendlio.Layout.Tests;
 /// </para>
 /// <para>
 /// <b>Every reading that goes past what FS-19 states is named by its OPEN row</b> (OPEN-42, 43, 45,
-/// 46, 47, 48), so a rig measurement that settles one of them lands on the assertion that pins the
-/// reading it replaces.
+/// 46, 47, 48, 52, 53), so a rig measurement that settles one of them lands on the assertion that pins
+/// the reading it replaces.
 /// </para>
 /// </remarks>
 public sealed class ShapeTextRulesTests
@@ -425,6 +425,148 @@ public sealed class ShapeTextRulesTests
 
         Rules(Body(BodyProperties.Default with { Vertical = TextVertical.Vertical }, Paragraph(null, Run("x"))))
             .ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// FS-19's scope table: WordArt's text effects — a warp, a run's effects, the body's 3-D — are not
+    /// applied and §7's <c>approximated</c> covers them; <c>textNoShape</c> states no warp at all.
+    /// </summary>
+    [Fact]
+    public void WordArt_text_effects_fire_their_rule_and_textNoShape_does_not()
+    {
+        Rules(Body(BodyProperties.Default with { Warp = "textWave1" }, Paragraph(null, Run("x"))))
+            .ShouldBe([ShapeTextRule.TextEffects]);
+        Rules(Body(BodyProperties.Default with { Warp = "textPlain" }, Paragraph(null, Run("x"))))
+            .ShouldBe([ShapeTextRule.TextEffects], "textPlain fits the text to a shape, which is a warp too");
+        Rules(Body(BodyProperties.Default with { Warp = ShapeTextRules.NoWarp }, Paragraph(null, Run("x"))))
+            .ShouldBeEmpty("textNoShape: the text should not be warped (ECMA-376 §20.1.10.76)");
+
+        Rules(Body(BodyProperties.Default with { HasThreeD = true }, Paragraph(null, Run("x"))))
+            .ShouldBe([ShapeTextRule.TextEffects]);
+        Rules(Body(Paragraph(null, Run("x", TextRunProperties.Inherited with { HasEffects = true }))))
+            .ShouldBe([ShapeTextRule.TextEffects]);
+    }
+
+    /// <summary>
+    /// OPEN-52's paint: a fill other than solid and none, a painted outline, a highlight, an
+    /// underline's own style on a run that draws one, and a hyperlink — each beside the control that
+    /// does not fire.
+    /// </summary>
+    [Fact]
+    public void A_run_paint_the_colour_ladder_does_not_draw_fires_its_rule()
+    {
+        foreach (string fill in new[] { "gradFill", "blipFill", "pattFill", "grpFill" })
+        {
+            Rules(Body(Paragraph(null, Run("x", TextRunProperties.Inherited with { NonSolidFill = fill }))))
+                .ShouldBe([ShapeTextRule.RunPaint], fill);
+        }
+
+        Rules(Body(Paragraph(null, Run("x", TextRunProperties.Inherited with { NonSolidFill = "noFill" }))))
+            .ShouldBeEmpty("a:noFill is drawn as the standard states it, as no ink");
+
+        Rules(Body(Paragraph(null, Run("x", TextRunProperties.Inherited with { HasOutline = true }))))
+            .ShouldBe([ShapeTextRule.RunPaint]);
+        Rules(Body(Paragraph(null, Run("x", TextRunProperties.Inherited with { NonSolidFill = "noFill", HasOutline = true }))))
+            .ShouldBe([ShapeTextRule.RunPaint], "an unfilled run's outline is still ink the file asks for");
+        Rules(Body(Paragraph(null, Run("x", TextRunProperties.Inherited with { HasHighlight = true }))))
+            .ShouldBe([ShapeTextRule.RunPaint]);
+
+        Rules(Body(Paragraph(null, Run("x", Properties(underline: "sng") with { HasUnderlineStyle = true }))))
+            .ShouldBe([ShapeTextRule.RunPaint]);
+        Rules(Body(Paragraph(null, Run("x", TextRunProperties.Inherited with { HasUnderlineStyle = true }))))
+            .ShouldBeEmpty("a run that draws no underline has no underline to style");
+
+        Rules(Body(Paragraph(null, Run("x", TextRunProperties.Inherited with { HasHyperlink = true }))))
+            .ShouldBe([ShapeTextRule.RunPaint], "a link's colour is the application's, which is not drawn");
+    }
+
+    /// <summary>
+    /// OPEN-52's typography: <c>@cap</c>, <c>@spc</c>, <c>@normalizeH</c>, a <c>@kern</c> threshold
+    /// above the run's size — compared with the size §7.4's <c>@fontScale</c> leaves it at — and
+    /// <c>a:rtl</c>.
+    /// </summary>
+    [Fact]
+    public void Run_typography_fires_on_caps_spacing_heights_and_a_kerning_threshold_above_the_size()
+    {
+        foreach (string capitals in new[] { "small", "all" })
+        {
+            Rules(Body(Paragraph(null, Run("x", TextRunProperties.Inherited with { Capitals = capitals }))))
+                .ShouldBe([ShapeTextRule.RunTypography], capitals);
+        }
+
+        Rules(Body(Paragraph(null, Run("x", TextRunProperties.Inherited with { Capitals = "none" })))).ShouldBeEmpty();
+
+        Rules(Body(Paragraph(null, Run("x", TextRunProperties.Inherited with { CharacterSpacing = 300 }))))
+            .ShouldBe([ShapeTextRule.RunTypography]);
+        Rules(Body(Paragraph(null, Run("x", TextRunProperties.Inherited with { CharacterSpacing = -100 }))))
+            .ShouldBe([ShapeTextRule.RunTypography]);
+        Rules(Body(Paragraph(null, Run("x", TextRunProperties.Inherited with { CharacterSpacing = 0 })))).ShouldBeEmpty();
+
+        Rules(Body(Paragraph(null, Run("x", TextRunProperties.Inherited with { NormalizeHeight = true }))))
+            .ShouldBe([ShapeTextRule.RunTypography]);
+        Rules(Body(Paragraph(null, Run("x", TextRunProperties.Inherited with { NormalizeHeight = false })))).ShouldBeEmpty();
+
+        // An absent @sz is 11 pt: a 12 pt threshold is above it and a 14 pt run is above the threshold.
+        Rules(Body(Paragraph(null, Run("x", TextRunProperties.Inherited with { KerningThreshold = 1200 }))))
+            .ShouldBe([ShapeTextRule.RunTypography]);
+        Rules(Body(Paragraph(null, Run("x", Properties(size: 1400) with { KerningThreshold = 1200 })))).ShouldBeEmpty();
+        Rules(Body(Paragraph(null, Run("x", TextRunProperties.Inherited with { KerningThreshold = 0 })))).ShouldBeEmpty();
+
+        // @fontScale draws a 12 pt run at 6 pt, below a 10 pt threshold it was above.
+        TextRunProperties twelve = Properties(size: 1200) with { KerningThreshold = 1000 };
+        BodyProperties halved = BodyProperties.Default with
+        {
+            Autofit = new TextAutofit(TextAutofitKind.Normal, FontScale: 50000, LineSpaceReduction: null),
+        };
+
+        Rules(Body(Paragraph(null, Run("x", twelve)))).ShouldBeEmpty();
+        Rules(Body(halved, Paragraph(null, Run("x", twelve)))).ShouldBe([ShapeTextRule.RunTypography]);
+
+        // a:rtl's @val is false where omitted, so only a run it turns right to left fires.
+        Rules(Body(Paragraph(null, Run("x", TextRunProperties.Inherited with { RightToLeft = true }))))
+            .ShouldBe([ShapeTextRule.RunTypography]);
+        Rules(Body(Paragraph(null, Run("x", TextRunProperties.Inherited with { RightToLeft = false })))).ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// OPEN-53: columns, the standard's "simplistic" line spacing, a font alignment off the common
+    /// baseline, a right-to-left paragraph and two line-breaking flags against their defaults — with
+    /// one column, <c>base</c>, <c>auto</c>, a left-to-right paragraph and the defaults as the controls.
+    /// </summary>
+    [Fact]
+    public void Layout_properties_fire_on_columns_compatible_spacing_and_a_font_alignment_off_the_baseline()
+    {
+        Rules(Body(BodyProperties.Default with { Columns = 2 }, Paragraph(null, Run("x"))))
+            .ShouldBe([ShapeTextRule.LayoutProperty]);
+        Rules(Body(BodyProperties.Default with { Columns = 1 }, Paragraph(null, Run("x")))).ShouldBeEmpty();
+        Rules(Body(BodyProperties.Default with { CompatibleLineSpacing = true }, Paragraph(null, Run("x"))))
+            .ShouldBe([ShapeTextRule.LayoutProperty]);
+        Rules(Body(BodyProperties.Default with { CompatibleLineSpacing = false }, Paragraph(null, Run("x"))))
+            .ShouldBeEmpty();
+
+        foreach (string alignment in new[] { "t", "ctr", "b" })
+        {
+            Rules(Body(Paragraph(ParagraphProperties.Inherited with { FontAlignment = alignment }, Run("x"))))
+                .ShouldBe([ShapeTextRule.LayoutProperty], alignment);
+        }
+
+        foreach (string alignment in new[] { "base", "auto" })
+        {
+            Rules(Body(Paragraph(ParagraphProperties.Inherited with { FontAlignment = alignment }, Run("x"))))
+                .ShouldBeEmpty(alignment);
+        }
+
+        Rules(Body(Paragraph(ParagraphProperties.Inherited with { RightToLeft = true }, Run("x"))))
+            .ShouldBe([ShapeTextRule.LayoutProperty]);
+        Rules(Body(Paragraph(ParagraphProperties.Inherited with { RightToLeft = false }, Run("x")))).ShouldBeEmpty();
+
+        // The breaker's own rules are the two defaults, so only their opposites fire.
+        Rules(Body(Paragraph(ParagraphProperties.Inherited with { EastAsianLineBreak = false }, Run("x"))))
+            .ShouldBe([ShapeTextRule.LayoutProperty]);
+        Rules(Body(Paragraph(ParagraphProperties.Inherited with { EastAsianLineBreak = true }, Run("x")))).ShouldBeEmpty();
+        Rules(Body(Paragraph(ParagraphProperties.Inherited with { HangingPunctuation = true }, Run("x"))))
+            .ShouldBe([ShapeTextRule.LayoutProperty]);
+        Rules(Body(Paragraph(ParagraphProperties.Inherited with { HangingPunctuation = false }, Run("x")))).ShouldBeEmpty();
     }
 
     /// <summary>
