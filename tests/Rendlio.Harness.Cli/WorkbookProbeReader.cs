@@ -762,7 +762,7 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
     /// short, which the same sentence covers.</para>
     /// <para><strong>Measured 2026-11-22, re-counted 2026-12-10, and the measurement is why this
     /// row is not closed.</strong>
-    /// Of 263 workbooks under <c>spec/fixtures/</c>, 255 open as packages and
+    /// Of 261 workbooks under <c>spec/fixtures/</c>, 253 open as packages and
     /// <strong>forty</strong> are desktop-Excel saves (<c>fileVersion/@appName="xl"</c>). The
     /// first two totals move whenever a fixture is added — they last did on 2026-12-10, when
     /// RE-1163 landed FS-05 §3.2's two generator-authored line render fixtures under
@@ -822,7 +822,7 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
     /// <em>producer's</em> save. The second is RE-1240's <c>CHT/chartex</c>, and it does: Excel
     /// wraps a chartEx graphic frame in an <c>mc:Choice Requires="cx1"</c> with an
     /// <c>mc:Fallback</c> holding a placeholder <c>xdr:sp</c>, one per chart
-    /// (<c>docs/internal/oracle-probes/FS-05-open-1-13.md</c> §13). So "no real producer wraps a
+    /// (the unpublished oracle-probe record FS-05-open-1-13 §13). So "no real producer wraps a
     /// drawing" no longer holds: of the fifteen <em>packages</em> here whose drawing parts desktop
     /// Excel itself wrote — RE-1163's six chart probes, this one, RE-1368's second copy of one of
     /// the six, and RE-1246's seven M6 family probes — fourteen carry no wrapper and the one

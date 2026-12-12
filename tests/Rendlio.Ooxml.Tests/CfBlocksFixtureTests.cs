@@ -249,7 +249,7 @@ public sealed class CfBlocksFixtureTests
     {
         // The mirror of the "every attribute stated" case: the third block's rules carry nothing
         // but @type and @priority — bar the cellIs rule's measured @operator, which desktop Excel
-        // refuses the package without (docs/internal/oracle-probes/cf-blocks-parse-refusal.md
+        // refuses the package without (the unpublished oracle-probe record cf-blocks-parse-refusal
         // §4.3) — so this is §1's default column on its own. It reads the aboveAverage rule, which
         // is still attribute-free, so the exception costs it nothing; stripping @operator back off
         // to "restore consistency" would red

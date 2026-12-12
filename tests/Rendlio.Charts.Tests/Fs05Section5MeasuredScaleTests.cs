@@ -10,7 +10,7 @@ namespace Rendlio.Charts.Tests;
 /// by reading the code's own arithmetic back. This class takes its expectations from **FS-05 §5's
 /// prose alone** — every row below is a `(dMin, dMax) → (axisMin, axisMax, unit)` triple the section
 /// states in words, each of which RE-1240 measured on the FS-13 rig at build 16.0.20326 and recorded
-/// in `docs/internal/oracle-probes/FS-05-open-1-13.md` §8. A constant that drifts from the section
+/// in `the unpublished oracle-probe record FS-05-open-1-13` §8. A constant that drifts from the section
 /// it cites cannot move both, so this is the pin that catches it.
 /// </para>
 /// <para>

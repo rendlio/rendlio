@@ -30,7 +30,7 @@
 #
 # THE ORDER OF THE STEPS IS THE POINT. Everything that can say "this image is wrong" runs before
 # the push: the in-image smoke, the boot, the B2-OPEN-2 writable-set enumeration, the
-# scan, the binary-identity check and the whole CLI conformance suite executed against the image's
+# binary-identity check and the whole CLI conformance suite executed against the image's
 # own /opt/rendlio. A red gate leaves the registry untouched — so no step here may carry
 # `continue-on-error`, and the push may not carry an `if:`. WorkerImageTests asserts both.
 #

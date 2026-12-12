@@ -44,8 +44,7 @@ public sealed class ShippedEngineCompositionTests
             ConversionRun.Request(input, ConversionRun.Options()),
             WorkbookConversion.ForFile(
                 input,
-                ConversionDestination.ToFile(output.PathTo(ConversionRun.DocumentName)),
-                ConversionRun.Unlicensed),
+                ConversionDestination.ToFile(output.PathTo(ConversionRun.DocumentName))),
             static _ => { });
 
         outcome.Failure.ShouldBeNull();

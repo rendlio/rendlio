@@ -78,7 +78,7 @@ internal static partial class EmailJobHost
         //
         // DefaultAzureCredential comes from Azure.Core, which absorbed the credential types in 1.62.0 —
         // Azure.Identity is deliberately NOT referenced, because both assemblies then ship
-        // Azure.Identity.DefaultAzureCredential and every use of the type becomes CS0433 (ADR-009,
+        // Azure.Identity.DefaultAzureCredential and every use of the type becomes CS0433 (measured).
         // See this project's file.
         //
         // Registered lazily, and handed on as a FACTORY rather than as a resolved instance — so it is

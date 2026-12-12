@@ -36,7 +36,7 @@ pwsh -File tools/oracle-probe/fs04-open-1-8.ps1 -Verb display
 A colour is the whole reading here, and `DisplayFormat.Interior.Color` reports it as an exact packed
 sRGB triple — which no raster of a screen can, and which also makes the control columns below
 checkable to the last channel value. Results, and the run that produced them, are in
-[`docs/internal/oracle-probes/FS-04-open-1-8.md`](../../../../docs/internal/oracle-probes/FS-04-open-1-8.md) §9.
+the unpublished oracle-probe record FS-04-open-1-8 §9.
 
 **Excel verdict: opens.** Load-bearing rather than incidental — a file Excel refuses to open cannot
 be an oracle input at all. These bytes are the ones measured (SHA-256

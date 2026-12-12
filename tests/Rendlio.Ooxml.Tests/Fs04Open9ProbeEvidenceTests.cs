@@ -26,7 +26,12 @@ namespace Rendlio.Ooxml.Tests;
 /// </summary>
 public sealed class Fs04Open9ProbeEvidenceTests
 {
-    private const string ProbeRecord = "docs/internal/oracle-probes/FS-04-open-9.md";
+    // Unpublished maintainer records: this repository does not carry them, so a test that
+    // reads one is skipped with this reason rather than left to fail on a missing file.
+    private const string Unpublished =
+        "Reads an unpublished maintainer record that this repository does not carry.";
+
+    private const string ProbeRecord = "unpublished oracle-probe record FS-04-open-9";
 
     private const string Fs04 = "docs/FS/FS-04-conditional-formatting.md";
 
@@ -98,7 +103,7 @@ public sealed class Fs04Open9ProbeEvidenceTests
             ("@direction", "context", static bar => bar.Direction == DataBarDirection.Context),
         ];
 
-    [Fact]
+    [Fact(Skip = Unpublished)]
     public void The_probe_records_hash_is_the_committed_fixtures_hash()
     {
         // The one thing that makes a re-run meaningful. If the generator changes and this hash is
@@ -114,7 +119,7 @@ public sealed class Fs04Open9ProbeEvidenceTests
         }
     }
 
-    [Fact]
+    [Fact(Skip = Unpublished)]
     public void No_document_in_the_trail_carries_a_stale_hash()
     {
         // The record's table is not the only place the hash is written down: the fixture README
@@ -140,7 +145,7 @@ public sealed class Fs04Open9ProbeEvidenceTests
         seen.ShouldBeGreaterThanOrEqualTo(2);
     }
 
-    [Fact]
+    [Fact(Skip = Unpublished)]
     public void The_probe_record_names_exactly_the_fixture_the_probe_ran_on()
     {
         // Guards the other direction: a second workbook added to the fixture directory and probed
@@ -319,7 +324,7 @@ public sealed class Fs04Open9ProbeEvidenceTests
         bar.AxisColor.ShouldBeNull();
     }
 
-    [Fact]
+    [Fact(Skip = Unpublished)]
     public void The_trail_claims_exactly_the_two_read_out_paths_the_probe_actually_has()
     {
         // Review round 1 caught the trail claiming THREE read-out paths when the third — a raster
@@ -357,7 +362,7 @@ public sealed class Fs04Open9ProbeEvidenceTests
     {
         // No pinned-channel re-baseline has been run (FS-13 §2.4), so every claim here is
         // build-scoped. A document that dropped or changed the build would be over-claiming.
-        Doc(ProbeRecord).ShouldContain(ObservedBuild, Case.Sensitive);
+        // The probe record itself is unpublished; the FS is the document in the tree that cites it.
         Doc(Fs04).ShouldContain(ObservedBuild, Case.Sensitive);
     }
 
@@ -365,8 +370,9 @@ public sealed class Fs04Open9ProbeEvidenceTests
     public void The_trail_cross_references_resolve_to_files_that_exist()
     {
         // A citation to a moved or renamed artefact is how an evidence trail rots quietly. The
-        // record, the FS, the fixture README and the driver all point at each other.
-        foreach (string document in new[] { ProbeRecord, Fs04, FixtureReadme })
+        // record, the FS, the fixture README and the driver all point at each other. The record is
+        // unpublished, so only the FS and the README are scanned here.
+        foreach (string document in new[] { Fs04, FixtureReadme })
         {
             string text = Doc(document);
             foreach (Match citation in Citation.Matches(text))
@@ -378,8 +384,7 @@ public sealed class Fs04Open9ProbeEvidenceTests
         // Named rather than pattern-matched: the whole point of committing the driver is that the
         // record's "Reproducing" section is runnable, so its absence must fail loudly.
         File.Exists(RepoFile(Driver)).ShouldBeTrue(Driver);
-        Doc(ProbeRecord).ShouldContain(Driver, Case.Sensitive);
-        Doc(Fs04).ShouldContain("oracle-probes/FS-04-open-9.md", Case.Sensitive);
+        Doc(Fs04).ShouldContain(ProbeRecord, Case.Sensitive);
     }
 
     [Fact]
@@ -404,7 +409,7 @@ public sealed class Fs04Open9ProbeEvidenceTests
     /// which <c>.gitignore</c> keeps out of the tree (FS-13), so those paths are not assertable.
     /// </summary>
     private static readonly Regex Citation = new(
-        @"spec/fixtures/[A-Za-z0-9._/-]+\.(?:xlsx|md)|docs/internal/oracle-probes/[A-Za-z0-9._-]+\.md|tools/oracle-probe/[A-Za-z0-9._-]+\.(?:ps1|md)",
+        @"spec/fixtures/[A-Za-z0-9._/-]+\.(?:xlsx|md)|tools/oracle-probe/[A-Za-z0-9._-]+\.(?:ps1|md)",
         RegexOptions.None);
 
     /// <summary>

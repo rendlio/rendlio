@@ -31,7 +31,7 @@ namespace Rendlio.Layout;
 /// 64.2857 pt for the same bytes with the name changed to a family the machine cannot resolve — so
 /// Excel re-derives §2.2's <c>px(w)</c> on <em>open</em>, from whatever face it resolved, and a
 /// workbook's printed column widths are a function of the reading machine's font inventory.
-/// (<c>docs/internal/oracle-probes/FS-03-open-1-mdw.md</c> §5.)
+/// (the unpublished oracle-probe record <c>FS-03-open-1-mdw</c> §5.)
 /// </para>
 /// <para>
 /// Rendlio keys on the requested family anyway, and that is a deliberate divergence rather than an
@@ -83,7 +83,7 @@ internal static class MdwCalibration
     /// </summary>
     private const string RigEvidence =
         "FS-03 OPEN-1's sweep, run on the FS-13 §2.1 rig (DEV-PC, Excel 16.0.20326.20132-CC) "
-        + "on 2026-11-28 and recorded in docs/internal/oracle-probes/FS-03-open-1-mdw.md §4. Desktop "
+        + "on 2026-11-28 and recorded in the unpublished oracle-probe record FS-03-open-1-mdw §4. Desktop "
         + "Excel authored 126 workbooks, one per (family, size, slope), each with seven columns typed "
         + "to exact character widths; GDI was then shown to reproduce Excel's own reading on all 126 "
         + "(§3) and read again at the 96 dpi §2.1 defines MDW in (§4). Calibri 11 regular reproduces "

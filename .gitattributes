@@ -96,7 +96,7 @@ spec/fuzz-corpus/README.md text eol=lf
 src/Rendlio.Report/Features.g.cs text eol=lf
 
 # tools/gen-cultures writes FS-02 §1's culture snapshot with LF endings. Nothing in CI
-# re-derives it (docs/internal/culture-snapshot.md explains why), so the pin is purely so a
+# re-derives it (the unpublished culture-snapshot note explains why), so the pin is purely so a
 # regeneration on a Windows checkout produces no line-ending noise in a diff whose whole
 # value is being readable as data.
 src/Rendlio.NumberFormats/CultureData.g.cs text eol=lf

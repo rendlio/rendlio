@@ -28,7 +28,7 @@
 
     Output goes to `oracle-output/FS-03-pictures/`, which `.gitignore` keeps out of the tree
     (FS-13: oracle output is never committed). The committed evidence is the write-up at
-    `docs/internal/oracle-probes/FS-03-pictures.md`; this script exists so its numbers can be
+    the unpublished oracle-probe record FS-03-pictures; this script exists so its numbers can be
     re-derived instead of trusted.
 
     No verb reads a committed fixture, and none writes one. Every workbook is AUTHORED by Excel,

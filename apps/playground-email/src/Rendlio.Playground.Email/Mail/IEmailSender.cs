@@ -79,7 +79,7 @@ internal sealed class EmailSendException : Exception
 /// see a provider type, so replacing Postmark is one adapter and no copy.</para>
 /// <para><b>There is only one implementation, and no mode setting selects between implementations.</b>
 /// There is no <c>EMAIL_SENDER_MODE</c> with a shipped fake for the developer loop, deliberately. A
-/// job deliberately does not. A revision set to a no-op sender would drain the queue, delete every
+/// revision set to a no-op sender would drain the queue, delete every
 /// message and send nothing, and the only visible difference would be a counter nobody was watching —
 /// so the seam is a constructor parameter the suite substitutes, not a value an operator can set.</para>
 /// <para><b>Failures are exceptions, on purpose.</b> A send that did not happen must not read as one

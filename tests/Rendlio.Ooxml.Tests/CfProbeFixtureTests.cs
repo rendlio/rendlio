@@ -19,7 +19,7 @@ namespace Rendlio.Ooxml.Tests;
 /// <para>
 /// The failure mode is specific. FS-04 §§5.1, 5.4, 5.5, 5.8, 5.9 and 5.10 now carry values measured
 /// on these exact bytes and cite
-/// <c>docs/internal/oracle-probes/FS-04-open-1-8.md</c> for them. Change a rule here — one operand,
+/// the unpublished oracle-probe record FS-04-open-1-8 for them. Change a rule here — one operand,
 /// one rank, one row height — and the FS is citing a measurement of a question nobody asked, with
 /// nothing failing. So every fixture's rules are pinned, and
 /// <see cref="Fs04ProbeEvidenceTests"/> pins the pairing between the bytes, the record and the FS.
@@ -57,13 +57,13 @@ public sealed class CfProbeFixtureTests
             // A queued input must NOT cite the probe record: there is no reading of it in there,
             // and a citation would read as one. What it owes instead is the queue — which rig, and
             // that the FS's fallback stands until the rig answers.
-            readme.ShouldNotContain("docs/internal/oracle-probes/FS-04-open-1-8.md", Case.Sensitive, fixture);
+            readme.ShouldNotContain("unpublished oracle-probe record FS-04-open-1-8", Case.Sensitive, fixture);
             readme.ShouldContain("queued to the FS-13", Case.Insensitive, fixture);
             readme.ShouldContain("must not be run ad-hoc", Case.Sensitive, fixture);
             return;
         }
 
-        readme.ShouldContain("docs/internal/oracle-probes/FS-04-open-1-8.md", Case.Sensitive, fixture);
+        readme.ShouldContain("unpublished oracle-probe record FS-04-open-1-8", Case.Sensitive, fixture);
     }
 
     [Theory]

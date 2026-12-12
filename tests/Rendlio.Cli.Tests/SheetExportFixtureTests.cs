@@ -31,6 +31,9 @@ public sealed class SheetExportFixtureTests
     /// </summary>
     private const int Warnings = 1;
 
+    /// <summary>FS-10 §4 row 0 — the document is written and the report carries no warning.</summary>
+    private const int Success = 0;
+
     /// <summary>
     /// FS-10 §4 row 2 — output written, and the report lists unsupported entries. What the three
     /// rows over the dropped-element workbook get: FS-01 <b>OPEN-20</b> reports the element it drops
@@ -100,7 +103,7 @@ public sealed class SheetExportFixtureTests
         using var output = new DocumentOutput(Prefix);
         CliRun run = Convert(SheetExportFixtures.HiddenSheetSelection, output, "--sheets", "Visible");
 
-        run.ExitCode.ShouldBe(Warnings);
+        run.ExitCode.ShouldBe(Success);
         Printed(output).ShouldBe(["Visible"]);
         Row(output, "Hidden")["printed"]!.GetValue<bool>().ShouldBeFalse(
             "FS-10 §2's ruling is that a NAMED hidden sheet prints, not that hidden sheets print.");
@@ -333,7 +336,7 @@ public sealed class SheetExportFixtureTests
         using var output = new DocumentOutput(Prefix);
         CliRun run = Convert(SheetExportFixtures.RangeOverride, output, "--sheets", "Data");
 
-        run.ExitCode.ShouldBe(Warnings);
+        run.ExitCode.ShouldBe(Success);
         Pages(output).ShouldBe(1);
     }
 
@@ -358,7 +361,7 @@ public sealed class SheetExportFixtureTests
             CliGrammar.RangeOption,
             "Data!A100:D300");
 
-        run.ExitCode.ShouldBe(Warnings);
+        run.ExitCode.ShouldBe(Success);
         output.ShouldBeADocument();
         Pages(output).ShouldBe(
             5,
@@ -384,7 +387,7 @@ public sealed class SheetExportFixtureTests
             CliGrammar.RangeOption,
             "Data!A1:D6");
 
-        run.ExitCode.ShouldBe(Warnings);
+        run.ExitCode.ShouldBe(Success);
         Pages(output).ShouldBe(6);
 
         Echo(output)["ranges"]!.AsArray().Select(static value => value!.GetValue<string>()).ShouldBe(
@@ -408,7 +411,7 @@ public sealed class SheetExportFixtureTests
             CliGrammar.RangeOption,
             "Other!A1:D200");
 
-        run.ExitCode.ShouldBe(Warnings);
+        run.ExitCode.ShouldBe(Success);
         Pages(output).ShouldBe(
             1,
             "the override names a sheet the selection excludes, so it applies to nothing — and is "
@@ -822,7 +825,7 @@ public sealed class SheetExportFixtureTests
         using var workbook = new ScratchWorkbook(SheetExportFixtures.BuildWithSheets(sheets));
         using var directory = new PageDirectory(Prefix);
 
-        SplitFile(workbook.Path, directory, report: null).ExitCode.ShouldBe(Warnings);
+        SplitFile(workbook.Path, directory, report: null).ExitCode.ShouldBe(Success);
 
         directory.Names().ShouldBe(
         [
@@ -875,7 +878,7 @@ public sealed class SheetExportFixtureTests
         using var directory = new PageDirectory(Prefix);
         using var report = new ReportFile(Prefix);
 
-        SplitFile(workbook.Path, directory, report).ExitCode.ShouldBe(Warnings);
+        SplitFile(workbook.Path, directory, report).ExitCode.ShouldBe(Success);
 
         directory.Names().ShouldBe(["input-00.pdf", "input-01.pdf"]);
         report.Read()["sheets"]!.AsArray()

@@ -19,7 +19,7 @@ holds the playground service; it holds no engine code and never will.
 | `apps/cli-conformance/` | B2 (playground) | permanent | the CLI-seam contract suite. Outlives the stub: it is what proves swap day |
 | `apps/playground-samples/` | B2 (playground) | permanent | the FS-16 §3.3 sample gallery: the public sample workbooks, and the release-time tool that converts them with the worker image's own CLI |
 
-All eight exist today. `apps/playground-api/` is the FS-16
+All seven exist today. `apps/playground-api/` is the FS-16
 §3 host as of B2-07 — the error envelope, the §3.3 sample gallery, the §3.1 kill switch and the
 first rung of the two POST ladders — plus the §3.2 status route as of B2-09, whose blob reads and
 SAS minting sit behind two ports awaiting their Azure adapter; B2-08 landed the §3.1 ladder in full
@@ -67,7 +67,7 @@ carries the four steps. The committed gallery document was replaced with real en
 samples the engine converts cleanly (`apps/playground-api/README.md`, "The sample gallery"); the
 release-time regeneration still waits for swap day, when the flip
 is coordinated with B1.
-Review routing for all eight is the block at
+Review routing for all seven is the block at
 the end of `.github/CODEOWNERS` — per-directory lines, never a bare `/apps/` catch-all
 (CODEOWNERS is last-match-wins, and a catch-all would claim directories it should not). The team
 slugs in that block are placeholders, exactly like the `@rendlio-…` handles the rest of the file
@@ -161,13 +161,13 @@ assuming a package needs an M1-queue item at all. The 19 shared ids ADR-010 §"W
 land" could not cover — `Azure.Core` and the `Microsoft.Extensions.*` abstractions — reach this lane transitively and unpinned, and their `projects-only`
 rows now name the FS-16 §6 retention job's two project directories —
 `apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup` and
-`…/tests/Rendlio.Playground.Cleanup.Tests` — beside `apps/playground-api`'s own two, B3's three and
+`…/tests/Rendlio.Playground.Cleanup.Tests` — beside `apps/playground-api`'s own two and
 `apps/converter-worker/`'s two. That is **all nineteen**, so a playground project resolving one is
-no longer `DEP008`. Those nine are a floor and not the whole list, and the floor is the durable
-half: **all nineteen name at least the nine, and every entry beyond them is a directory whose lock
-file resolves the id.** Read the cardinals off `spec/dependency-policy.json` rather than from here,
+no longer `DEP008`. Those directories are a floor and not the whole list, and the floor is the
+durable half: **all nineteen name at least the floor, and every entry beyond it is a directory
+whose lock file resolves the id.** Read the cardinals off `spec/dependency-policy.json` rather than from here,
 because the next lane directory to land moves them — as of this revision three of the nineteen
-carry exactly the nine, eight add `apps/playground-email`'s test directory and eight add both of
+carry exactly the floor, eight add `apps/playground-email`'s test directory and eight add both of
 its directories, which is RE-442 below. All nineteen and not merely the sixteen the job actually
 resolves, because widening only the rows a gate reports red leaves the rest short of their group.
 What a companion item on this side owes is all nineteen in one change, every group alike.
@@ -211,7 +211,7 @@ the test is whether the project's graph reaches `Azure.Data.Tables`. All eleven 
 id is `projects-only` and deliberately unpinned; see the `Directory.Packages.props` note on
 `NU1004`) and both versions carry `DefaultAzureCredential`, so nothing is broken — but the
 credential's behaviour is a shared assumption resolving to two versions, which is worth pinning the
-day either lane needs it to be. Note that pinning it is not a no-op regeneration: one
+day a project needs it to be. Note that pinning it is not a no-op regeneration: one
 `PackageVersion` moves six of the eleven lock files off the version they resolve today (ADR-010,
 "What still had to land, and what did").
 

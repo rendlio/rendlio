@@ -78,7 +78,7 @@ public sealed class DataBarClassicFixtureTests
 
     /// <summary>
     /// What desktop Excel drew for these very bytes: the bar rectangle widths read off the exported
-    /// PDF's content stream in <c>docs/internal/oracle-probes/FS-04-open-9.md</c> §3.1.
+    /// PDF's content stream in the unpublished oracle-probe record FS-04-open-9 §3.1.
     /// </summary>
     public static TheoryData<string, double> ExcelWidths => new()
     {

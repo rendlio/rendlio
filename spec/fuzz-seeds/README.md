@@ -20,7 +20,7 @@ target.
 rejected by `tests/Rendlio.Fuzz.Tests`, and the nightly job treats an empty one as a hard error, so
 neither an empty nor a placeholder directory is a way to reserve a name — the next `pending` target's
 directory lands with its entry point, not before. See `tests/Rendlio.Fuzz/README.md` and
-`docs/internal/fuzzing-ops.md` §1.
+the unpublished fuzzing-ops note §1.
 
 ## Choosing seeds
 
@@ -164,7 +164,7 @@ one ratio-guard branch it reaches is worth. The guard has a fixture; it does not
 | `NumberFormatParser` | `dbnum3-forced-fraction.fmt` | `spec/fixtures/NUM/cjk-era-detect/expected-strings.json`, the `formatCode` of a case there | the same before forced decimals |
 | `NumberFormatParser` | `dbnum4-date.fmt` | `spec/fixtures/NUM/cjk-era-detect/expected-strings.json`, the `formatCode` of a case there | the same at the operand's upper bound, before a Date section |
 | `NumberFormatParser` | `thai-calendar-b1-iso.fmt` | `spec/fixtures/NUM/cjk-era-detect/expected-strings.json`, the `formatCode` of a case there | §4's `B1` spelling — the half of the row neither `thai-calendar-date.fmt` nor `thai-calendar-bare.fmt` carries |
-| `NumberFormatParser` | `era-and-thai-calendar.fmt` | `spec/fixtures/NUM/cjk-era-detect/expected-strings.json`, the `formatCode` of a case there | an era token and a `B2` in one code — two feature ids graded from one compile, and a code desktop Excel refuses to load (`docs/internal/oracle-probes/FS-02-era-fixture-load.md` §3) |
+| `NumberFormatParser` | `era-and-thai-calendar.fmt` | `spec/fixtures/NUM/cjk-era-detect/expected-strings.json`, the `formatCode` of a case there | an era token and a `B2` in one code — two feature ids graded from one compile, and a code desktop Excel refuses to load (the unpublished oracle-probe record FS-02-era-fixture-load §3) |
 | `NumberFormatParser` | `dbnum-repeated-with-thai.fmt` | `spec/fixtures/NUM/cjk-era-detect/expected-strings.json`, the `formatCode` of a case there | three drops in one section, one of them a repeat — the shape §4's rows do not forbid and FS-09 §6's aggregation has to count |
 | `NumberFormatParser` | `era-with-colour.fmt` | `spec/fixtures/NUM/cjk-era-detect/expected-strings.json`, the `formatCode` of a case there | §14's colour surviving an era drop — two bracket families in one code, one resolved and one dropped |
 | `NumberFormatParser` | `bracket-typo-letters.fmt` | `spec/fixtures/NUM/cjk-era-detect/expected-strings.json`, the `formatCode` of a case there | §4's by-exclusion row on a spelling that is simply a typo — the widening the note calls deliberate rather than a slip |

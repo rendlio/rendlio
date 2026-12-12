@@ -153,7 +153,7 @@ Every spawned row runs under an environment scrubbed of all of FS-10 §7's names
 own put back. Without that, a `RENDLIO_MAX_FILE_SIZE` an operator had exported on the machine
 running the suite would be an unrecorded arm of every assertion here.
 
-Row 13 is the deliberate exception, on the same reasoning read the other way. It does not claim a
+Row 12 is the deliberate exception, on the same reasoning read the other way. It does not claim a
 variable reaches a process — rows 2 and 3 have established that — it claims that a command which
 reads *part* of the layer applies *all* of it, which is a question about what the CLI does with a
 value the paragraph above calls `CliHost.Environment`'s own. Only its sandbox arm spawns, because

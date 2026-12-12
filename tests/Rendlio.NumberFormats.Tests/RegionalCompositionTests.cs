@@ -5,7 +5,7 @@ namespace Rendlio.NumberFormats.Tests;
 
 /// <summary>
 /// FS-02 §16.4's composition, replayed against the measurement it is derived from —
-/// <c>docs/internal/oracle-probes/FS-01-open-4-10.md</c> §1.1 and §6.
+/// the unpublished oracle-probe record FS-01-open-4-10 §1.1 and §6.
 /// </summary>
 /// <remarks>
 /// <para><b>The probe's two passes are the oracle, and this file is the replay.</b> §6's table is

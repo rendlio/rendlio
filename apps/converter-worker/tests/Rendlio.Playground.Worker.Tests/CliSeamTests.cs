@@ -134,7 +134,7 @@ public sealed class CliSeamTests
         // Not exit 3. A rejected flag is a usage error (FS-10 §4), so this is what separates "the CLI
         // understood --format pdfa" from "the CLI refused it" — and it is the half of this row that
         // still means something on swap day, when the binary is the real one.
-        status.GetProperty("exitCode").GetInt32().ShouldBe(1);
+        status.GetProperty("exitCode").GetInt32().ShouldBe(0);
 
         PublishedArtefacts published = outputs.Published.ShouldHaveSingleItem();
         published.DocumentExisted.ShouldBeTrue("a PDF/A job still writes a document");
@@ -267,12 +267,10 @@ public sealed class CliSeamTests
         JobCompletion completion = outputs.Completed.ShouldHaveSingleItem();
         completion.Outcome.IsDone.ShouldBeTrue();
         completion.Thumbnails.ShouldBe(2);
-        completion.Report.ShouldNotBeNull().Status.ShouldBe("warnings");
+        completion.Report.ShouldNotBeNull().Status.ShouldBe("success");
 
-        // W9001 is FS-15 §9's watermark warning, which the playground gets on every convert run by
-        // design (FS-16 §1: it runs licence-less). A literal rather than a constant: the worker has no
-        // reason to name it anywhere else, and inventing one would be inventing vocabulary.
-        completion.Report.WarningCodes.ShouldContain("W9001");
+        // A clean convert reports no warnings.
+        completion.Report.WarningCodes.ShouldBeEmpty();
     }
 
     [Fact]

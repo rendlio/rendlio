@@ -93,7 +93,7 @@ different dpi values), so an attribute read into the wrong slot cannot pass by c
 Ledger row: `refuses-by-design` (`spec/excel-verdicts.json`; the taxonomy is
 `spec/fixtures/README.md` §1, second category). Excel 16.0.20326 will not open these bytes, and the
 bisect that says why is
-`docs/internal/oracle-probes/FS-01-merged-overlap-and-print-settings-refusals.md` §3. There is
+the unpublished oracle-probe record FS-01-merged-overlap-and-print-settings-refusals §3. There is
 exactly **one** cause and it is not on the sheet the markup above would make you suspect:
 
 > the `Sparse` sheet's **`<pageMargins left="0.7"/>`**.
@@ -108,7 +108,7 @@ in-contract way** to write a `pageMargins` that is present with an attribute abs
 precisely the distinction §4.10 rule 2 exists to draw. Out-of-contract bytes are the only way to
 pin it, exactly as ECMA-376's ban on overlapping merges makes `PARSE/merged-overlap` unopenable —
 and the precedent for declaring it is `PARSE/sheetdata-unordered`, whose refusal is likewise the
-finding rather than a defect (`docs/internal/oracle-probes/FS-01-open-1-6-7-9.md` §6). There is
+finding rather than a defect (the unpublished oracle-probe record FS-01-open-1-6-7-9 §6). There is
 nothing here to fix.
 
 ## Assertions

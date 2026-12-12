@@ -292,7 +292,7 @@ internal static class ExportBenchmarksRun
     /// string for every build of one release. So the tree that provoked this row — three commits'
     /// runs under one <c>1.0.0</c> — was two directories and one string to a guard reading the
     /// field, and it published: 385 rows over three builds, under one version, with one file counted
-    /// twice (<c>docs/internal/fidelity/first-score/README.md</c> §9 has the measurement). The
+    /// twice (the unpublished fidelity note first-score §9 has the measurement). The
     /// comparison is therefore over the <em>pair</em>, segment and field, and the refusal names the
     /// segments, because a directory is what an operator has to move apart.</para>
     /// <para><strong>And a population is de-duplicated by what it is a population of.</strong>

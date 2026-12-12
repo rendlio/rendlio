@@ -72,7 +72,7 @@ the oracle for those three and this README is not a second copy that can drift.
 Everything else is §15's own text against the snapshot: the separators, month names and designators
 come from `src/Rendlio.NumberFormats/CultureData.g.cs`, which `tools/gen-cultures` wrote from .NET's
 culture database and which is **committed and is the source of truth** (FS-02 §1,
-`docs/internal/culture-snapshot.md`). **There is no oracle for the two system formats.** What desktop
+the unpublished culture-snapshot note). **There is no oracle for the two system formats.** What desktop
 Excel expands `[$-F800]`/`[$-F400]` to, per culture and per placement, is FS-02 **OPEN-9**; the
 patterns this fixture asserts are the ones §15 rule 2 prints, shipped as the documented fallback and
 reported W2110 + `approximated` at the expansion site

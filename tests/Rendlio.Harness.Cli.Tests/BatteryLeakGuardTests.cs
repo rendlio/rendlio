@@ -154,13 +154,13 @@ public sealed class BatteryLeakGuardTests
         HarnessDiagnostic diagnostic = BatteryLeakGuard
             .Check(
                 "worst: batch-a/0c3f1d2e-4a5b-6c7d-8e9f-a0b1c2d3e4f5",
-                "docs/internal/fidelity-battery/fuse-ebd4015b27e9.json",
+                "reports/fidelity-battery/fuse-ebd4015b27e9.json",
                 Identities())
             .ShouldNotBeNull();
 
         diagnostic.Code.Id.ShouldBe("HRN022");
         diagnostic.IsError.ShouldBeTrue();
-        diagnostic.Line.ShouldContain("docs/internal/fidelity-battery/fuse-ebd4015b27e9.json");
+        diagnostic.Line.ShouldContain("reports/fidelity-battery/fuse-ebd4015b27e9.json");
         diagnostic.Line.ShouldNotContain("0c3f1d2e");
     }
 }

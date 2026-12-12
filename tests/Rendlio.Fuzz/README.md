@@ -215,7 +215,7 @@ An **open** crash — one that still reproduces — cannot be recorded by commit
 that same replay test runs on every PR and would go red. Record it in `spec/fuzz-crashes.json`
 instead; that ledger is what the weekly `security-status.json` artifact counts and ages against the
 two SLA clocks. The full procedure, including who files and what a filing contains, is
-`docs/internal/fuzzing-ops.md`.
+the unpublished fuzzing-ops note.
 
 ## Tests
 

@@ -131,7 +131,7 @@ public sealed class StagingLegTests
 
     // Somebody else's health document, which is the shape a copy-pasted hostname takes — a shared
     // ingress answering /health for whichever service is in front.
-    [InlineData(HttpStatusCode.OK, "{\"service\":\"licence-service\",\"status\":\"ok\"}", "names 'licence-service'")]
+    [InlineData(HttpStatusCode.OK, "{\"service\":\"another-service\",\"status\":\"ok\"}", "names 'another-service'")]
     [InlineData(HttpStatusCode.OK, "{\"status\":\"ok\"}", "names ''")]
     public async Task A_health_route_that_is_not_this_service_fails_saying_which(
         HttpStatusCode status,

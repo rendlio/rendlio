@@ -16,7 +16,7 @@ name — the adjust defaults, the derived guides, the text rectangle and the cre
 in the specification's prose at all. It is in an electronic attachment, and there is no other
 source for it: a `prstGeom` element carries a name and nothing else, so a renderer either has the
 definitions or reports `unsupported` for every autoshape on the page. The census
-(`docs/internal/corpus-intake/shape-census.md`) counts 1187 preset occurrences across 363 workbooks,
+(the unpublished corpus-intake record shape-census) counts 1187 preset occurrences across 363 workbooks,
 so "report `unsupported`" is not a tenable answer for this product.
 
 The definitions are a large, mechanical body of data — 121 presets, some with forty guides and a

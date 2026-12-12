@@ -20,7 +20,7 @@ namespace Rendlio.NumberFormats.Tests;
 /// have stated.</para>
 /// <para><b>The sweep asserts no crash and a stable result, not a golden string.</b> What Excel does
 /// with an era token beside a fraction separator is unmeasured — the load-verdict probe in
-/// <c>docs/internal/oracle-probes/FS-02-era-fixture-load.md</c> settles openability and nothing
+/// the unpublished oracle-probe record FS-02-era-fixture-load settles openability and nothing
 /// about rendering — so pinning an output for those combinations would be the guess FS-02's OPEN
 /// rows exist to avoid. What is asserted is what the FS does promise: the compiler terminates, its
 /// diagnostics are codes FS-02 publishes, and the same code twice is the same program.</para>

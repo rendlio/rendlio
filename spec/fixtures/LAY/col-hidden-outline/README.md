@@ -88,7 +88,7 @@ Recorded in [`spec/excel-verdicts.json`](../../../excel-verdicts.json) against t
 16.0.20326 and the package loaded with no repair prompt. Nothing was read back out of Excel — every
 width and height in this file is FS-03's arithmetic rather than an Excel reading, and deriving
 Excel's MDW from stored widths is FS-03 OPEN-1's rig work, tabled in
-[`docs/internal/oracle-probes/FS-03-open-1-mdw.md`](../../../../docs/internal/oracle-probes/FS-03-open-1-mdw.md).
+the unpublished oracle-probe record FS-03-open-1-mdw.
 
 Nothing in the package is out of contract: overlapping `cols` spans are legal markup (they are what
 §2.4 step 1's tie-break exists for), `@collapsed` and `@outlineLevel` are ordinary

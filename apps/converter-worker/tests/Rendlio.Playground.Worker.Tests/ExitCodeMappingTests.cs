@@ -25,8 +25,7 @@ public sealed class ExitCodeMappingTests
     public async Task Given_a_clean_run_When_the_CLI_exits_0_Then_the_job_is_done()
     {
         using var scenario = WorkerScenario.Create(
-            nameof(Given_a_clean_run_When_the_CLI_exits_0_Then_the_job_is_done),
-            StubCli.WithHooks((StubCli.ExitHook, "0")));
+            nameof(Given_a_clean_run_When_the_CLI_exits_0_Then_the_job_is_done));
         scenario.PutInput(JobMessages.JobId);
 
         await scenario.RunAsync(JobMessages.Body());
@@ -38,11 +37,12 @@ public sealed class ExitCodeMappingTests
     }
 
     [Fact]
-    public async Task Given_no_licence_When_the_CLI_exits_1_Then_the_job_is_done_with_its_pages()
+    public async Task Given_a_warning_When_the_CLI_exits_1_Then_the_job_is_done_with_its_pages()
     {
         // "Rendered with warnings" is a success — the document exists.
         using var scenario = WorkerScenario.Create(
-            nameof(Given_no_licence_When_the_CLI_exits_1_Then_the_job_is_done_with_its_pages));
+            nameof(Given_a_warning_When_the_CLI_exits_1_Then_the_job_is_done_with_its_pages),
+            StubCli.WithHooks((StubCli.ExitHook, "1")));
         scenario.PutInput(JobMessages.JobId);
 
         await scenario.RunAsync(JobMessages.Body());
@@ -248,9 +248,9 @@ public sealed class ExitCodeMappingTests
         measured.Dimensions.ShouldBeEmpty();
 
         // The FS-10 §4 exit code, counted apart from the outcome: the stub's default run is exit 0
-        // exit 1 and a `done` job, and a dashboard needs both facts.
+        // and a `done` job, and a dashboard needs both facts.
         scenario.Metrics.On(PlaygroundMetricNames.EngineExitCodeTotal).ShouldHaveSingleItem()
-            .Dimension(PlaygroundMetricLabels.Code).ShouldBe("1");
+            .Dimension(PlaygroundMetricLabels.Code).ShouldBe("0");
     }
 
     /// <summary>Asserts the FS-16 §5 step 4 failure shape: status <c>failed</c> and the named reason.</summary>

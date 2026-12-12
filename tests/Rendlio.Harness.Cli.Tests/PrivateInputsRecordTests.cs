@@ -21,8 +21,8 @@ namespace Rendlio.Harness.Cli.Tests;
 /// it. So the aggregate is asserted to BE an aggregate: one digest per registered set and no other
 /// hash, no workbook file name anywhere in the file.</para>
 /// <para><strong>Scope, deliberately.</strong> This reads one document. It is not a tree-wide sweep
-/// for confidential identities, and it would be a false one if it were: two merged records under
-/// <c>docs/internal/design-notes/</c> already name a workbook of the registered set each, from
+/// for confidential identities, and it would be a false one if it were: two merged records among
+/// the internal design notes already name a workbook of the registered set each, from
 /// work that predates the rule, and the register says so in as many words rather than leaving a
 /// sweep to discover it.</para>
 /// <para><strong>The location rule is the reason the register exists.</strong> RE-1206 staged a

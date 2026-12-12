@@ -33,7 +33,7 @@ The rest of `a:fmtScheme` — two more fills after the tripwire, and three entri
 there because ECMA-376 `CT_StyleMatrix` requires three children in each of the four lists and
 **desktop Excel enforces it**: with any one of them shortened, Excel refuses the workbook outright
 (measured per list in
-[`docs/internal/oracle-probes/RE-141-fixture-refusals.md`](../../../../docs/internal/oracle-probes/RE-141-fixture-refusals.md)
+the unpublished oracle-probe record RE-141-fixture-refusals
 §2). None of it is read by anything this fixture asserts.
 
 ## Ground truth
@@ -123,7 +123,7 @@ behaviour: any twelve distinct colours would do, and these make the file plausib
 **Desktop Excel opens it** — 16.0.20326, `spec/excel-verdicts.json`, obtained by handing the
 committed bytes to `tools/fixture-verdicts -- probe`. It did **not** until 2026-10-07: the
 `a:fmtScheme` style lists were short, which Excel refuses (see the Intent section above and
-[`docs/internal/oracle-probes/RE-141-fixture-refusals.md`](../../../../docs/internal/oracle-probes/RE-141-fixture-refusals.md)
+the unpublished oracle-probe record RE-141-fixture-refusals
 §2 for the per-list bisect). That mattered here more than anywhere else in the tree: the *Ground
 truth* section corroborates this palette against Excel's own colour picker, so a workbook Excel
 would not load was the one thing this fixture could not afford to be. The pinned values were

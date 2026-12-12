@@ -81,7 +81,7 @@ public sealed class PrivacyTests
             nameof(Given_a_completed_job_When_the_log_is_read_Then_it_carries_the_job_id_and_the_exit_code));
 
         string? finished = scenario.Logs.Lines
-            .FirstOrDefault(line => line.Contains("exit 1", StringComparison.Ordinal));
+            .FirstOrDefault(line => line.Contains("exit 0", StringComparison.Ordinal));
 
         finished.ShouldNotBeNull("the job's exit code is not in the log at all");
         finished.ShouldContain(JobMessages.JobId);

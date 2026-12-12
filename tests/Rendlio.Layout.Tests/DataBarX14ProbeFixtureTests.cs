@@ -22,7 +22,7 @@ namespace Rendlio.Layout.Tests;
 /// <para><b>What these two workbooks add that <c>CF/data-bar-x14</c> cannot.</b> They are the only
 /// committed x14 bars desktop Excel has actually <em>rendered</em>: the OPEN-6 probe exported this
 /// first workbook to PDF and measured the axis off the page's own content stream
-/// (<c>docs/internal/oracle-probes/FS-04-open-1-8.md</c> §7). So the assertions below are not only
+/// (the unpublished oracle-probe record FS-04-open-1-8 §7). So the assertions below are not only
 /// "§5.9's formula, worked through" — two of them compare that formula against what Excel drew for
 /// the very bytes in the tree. The render fixture states far more shapes and has no such
 /// corroboration for any of them.</para>

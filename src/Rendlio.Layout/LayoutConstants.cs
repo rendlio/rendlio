@@ -21,7 +21,7 @@ namespace Rendlio.Layout;
 /// <para>
 /// <b>Four more were provisional and are now measured</b> — OPEN-2, OPEN-4's quantization and both
 /// halves of OPEN-5 were run on the FS-13 §2.1 rig on 2026-11-28, and the readings are tabled in
-/// <c>docs/internal/oracle-probes/FS-03-open-2-3-4-5.md</c>. They are a category of their own rather
+/// the unpublished oracle-probe record <c>FS-03-open-2-3-4-5</c>. They are a category of their own rather
 /// than being folded in with the FS-stated nine, because what a later change owes them is different:
 /// an FS-stated number is moved by amending FS-03, and a measured one is moved by taking another
 /// reading. Two of the four moved when the rig reported (<see cref="GridlineRgba"/>,
@@ -140,7 +140,7 @@ internal static class LayoutConstants
     /// <para>
     /// <b>Measured under FS-03 OPEN-5, and may not be tuned without a further reading.</b>
     /// The value does not move — the discovery task has been run
-    /// (2026-11-28, record <c>docs/internal/oracle-probes/FS-03-open-2-3-4-5.md</c> §3.2). Excel's
+    /// (2026-11-28, the unpublished oracle-probe record <c>FS-03-open-2-3-4-5</c> §3.2). Excel's
     /// printed gridline is <em>one device pixel</em>: the filled sliver under every stroke is
     /// 0.12 pt thick in both axes, which is exactly 1/600 inch on the 600-dpi printer the export
     /// went through. §7's "0.75 pt (1 px)" is that same rule on FS-00 §6's 96-dpi reference grid, so
@@ -182,7 +182,7 @@ internal static class LayoutConstants
     /// <b>Measured under FS-03 OPEN-2, and may not be tuned without a further reading.</b>
     /// Both halves moved — the discovery task has been run on the FS-13
     /// §2.1 rig (2026-11-28, record
-    /// <c>docs/internal/oracle-probes/FS-03-open-2-3-4-5.md</c> §2). The row listed three candidates
+    /// the unpublished oracle-probe record <c>FS-03-open-2-3-4-5</c> §2). The row listed three candidates
     /// — 2× the space advance, 3× the space advance, MDW-based — and warned that the measurement
     /// might replace the <em>form</em> of this constant rather than only its value. It did both.
     /// </para>
@@ -259,7 +259,7 @@ internal static class LayoutConstants
     /// <b>Provisional under FS-03 OPEN-4, and may not be tuned</b> — narrowed by the rig run of
     /// 2026-11-28 to the floor alone, since that run settled the quantization (see
     /// <see cref="ShrinkToFitQuantumFraction"/>). Record
-    /// <c>docs/internal/oracle-probes/FS-03-open-2-3-4-5.md</c> §4.3.
+    /// the unpublished oracle-probe record <c>FS-03-open-2-3-4-5</c> §4.3.
     /// </para>
     /// <para>
     /// <b>The reading refutes 1 pt without naming a replacement, which is why this stays where it
@@ -289,7 +289,7 @@ internal static class LayoutConstants
     /// <para>
     /// <b>Measured under FS-03 OPEN-4, and may not be tuned without a further reading.</b>
     /// The form moved — the discovery task has been run on the FS-13 §2.1
-    /// rig (2026-11-28, record <c>docs/internal/oracle-probes/FS-03-open-2-3-4-5.md</c> §4.2). The
+    /// rig (2026-11-28, the unpublished oracle-probe record <c>FS-03-open-2-3-4-5</c> §4.2). The
     /// step is a fraction of the size and not a length in points, so an absolute
     /// <c>0.25 pt</c> could not have been right at two sizes at once.
     /// </para>
@@ -316,7 +316,7 @@ internal static class LayoutConstants
     /// <para>
     /// <b>Measured under FS-03 OPEN-5, and may not be tuned without a further reading.</b>
     /// It moved — the discovery task has been run on the FS-13 §2.1 rig
-    /// (2026-11-28, record <c>docs/internal/oracle-probes/FS-03-open-2-3-4-5.md</c> §3.1). Every one
+    /// (2026-11-28, the unpublished oracle-probe record <c>FS-03-open-2-3-4-5</c> §3.1). Every one
     /// of the twenty-four paints `LAY/grid-color` produces in Excel's own PDF — twelve strokes and
     /// twelve fills — carries <c>0 G</c> / <c>0 g</c>. The provisional grey (128, 128, 128) was not
     /// a dimmer black that the reading rounded off: the same run's control sheet fills cells with

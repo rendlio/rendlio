@@ -41,14 +41,6 @@ internal static partial class RegistryAreas
     /// </summary>
     internal const string IrDirectory = "IR";
 
-    /// <summary>
-    /// The feature area whose fixtures may be licence vectors (FS-15 §15) rather than workbooks.
-    /// An ordinary area token, not a reserved directory: it appears in <see cref="All"/> like the
-    /// other twelve, and the only thing this constant adds is that REG004 knows a `LIC/` directory
-    /// may fill its input slot with `input.license`.
-    /// </summary>
-    internal const string LicenceArea = "LIC";
-
     /// <summary>Directory names accepted directly under spec/fixtures/ (REG013), excluding HARNESS.</summary>
     internal static readonly FrozenSet<string> FixtureDirectorySet =
         All.Append(IrDirectory).ToFrozenSet(StringComparer.Ordinal);

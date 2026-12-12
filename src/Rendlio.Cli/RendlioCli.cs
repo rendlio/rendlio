@@ -1,5 +1,4 @@
 using Rendlio.Engine;
-using Rendlio.Licensing;
 using Rendlio.Report;
 
 namespace Rendlio.Cli;
@@ -24,7 +23,7 @@ namespace Rendlio.Cli;
 /// typed into this file. The same ladder will carry a conversion's own verdict out.
 /// </para>
 /// <para>
-/// <b>All five FS-10 §1 commands are served.</b> <c>convert</c> writes a document as of RE-992
+/// <b>All four FS-10 §1 commands are served.</b> <c>convert</c> writes a document as of RE-992
 /// (<see cref="ConvertCommand"/>), through the FS-00 §3 pipeline <c>Rendlio.Engine</c> composes;
 /// <c>diagnose</c>, <c>fonts list</c> and <c>version</c> need no stage after MODEL
 /// and never did. One <em>surface</em> is still refused rather than one command:
@@ -203,7 +202,6 @@ public static class RendlioCli
             CliGrammar.Convert => Convert(diagnostics, rest, host),
             CliGrammar.Diagnose => DiagnoseCommand.Run(diagnostics, rest, host),
             CliGrammar.Fonts => FontsCommand.Run(diagnostics, rest, host),
-            CliGrammar.License => LicenseCommand.Run(diagnostics, rest, host),
             _ => Refuse(diagnostics, new UsageError($"unknown command '{command}'")),
         };
     }
@@ -315,38 +313,12 @@ public static class RendlioCli
             return Refuse(diagnostics, inadmissible);
         }
 
-        string? licenseValue = commandLine.ValueOf(LicenseProbe.CommandLineOption);
-
-        // §2's own cell for this row — "path | community" — applied where every other row's value
-        // check is applied: before anything is opened. An empty value is the one thing the cell does
-        // not admit, and ignoring it would ignore a flag the user typed.
-        if (LicenseGate.Inadmissible(licenseValue) is UsageError malformed)
-        {
-            return Refuse(diagnostics, malformed);
-        }
-
-        // FS-10 §5, before the input is opened and after every value the option table admits: the
-        // licence is an input (FS-15 §12) and an invalid explicit one is exit 3 with "no conversion
-        // attempted", so it is resolved here rather than inside the run. After the reader because a
-        // flag the user mistyped is wrong whatever the licence turns out to be, and §2's table order
-        // puts `--license` below every row the reader owns.
-        if (!LicenseGate.TryResolve(
-                host,
-                licenseValue,
-                LicenseGate.Remedy.ForConvert,
-                out LicenseOutcome? license,
-                out LicenseRefusal? unlicensed))
-        {
-            return LicenseGate.Refuse(diagnostics, unlicensed);
-        }
-
         // Past the grammar. What the command line asked for is now the run's business, and the
         // exit code comes back from FS-09 §4's ladder applied to that run — not from this file.
         return ConvertCommand.Run(
             diagnostics,
             commandLine,
-            options with { LicenseMode = LicenseModes.For(license) },
-            license,
+            options,
             host).ExitCode;
     }
 

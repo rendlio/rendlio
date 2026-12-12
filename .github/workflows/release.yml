@@ -224,7 +224,7 @@ jobs:
 
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      # FS-15 §7: the release date is the tag commit's committer time, exported once here and read
+      # The release date is the tag commit's committer time, exported once here and read
       # by every build below (Directory.Build.props) and by the image build (a --build-arg, since
       # the environment does not cross into a build stage).
       - name: Export the release date (SOURCE_DATE_EPOCH)
@@ -642,14 +642,14 @@ jobs:
           code=$?
           set -e
           echo "convert exit: $code"
-          if [ "$code" -lt 1 ] || [ "$code" -gt 2 ]; then
+          if [ "$code" -gt 2 ]; then
             echo "::error::expected exit 0, 1 (warnings) or 2 from the product image, got $code"
             exit 1
           fi
           test -s "$work/out.pdf" || { echo "::error::no out.pdf written by the product image"; exit 1; }
           reported=$(jq -r '.engine.releaseDate' "$work/report.json")
           if [ "$reported" != "$RELEASE_DATE" ]; then
-            echo "::error::the report says releaseDate '$reported', expected '$RELEASE_DATE' (FS-15 §7 — SOURCE_DATE_EPOCH did not reach the image build)"
+            echo "::error::the report says releaseDate '$reported', expected '$RELEASE_DATE' (SOURCE_DATE_EPOCH did not reach the image build)"
             exit 1
           fi
 

@@ -11,8 +11,8 @@ namespace Rendlio.Tools.LicenceGate;
 /// <c>Cargo.lock</c> resolves; what each declared licence snapshot says those crates declare about
 /// themselves; and which <c>Cargo.lock</c> files exist in the tree at all, so one that no entry
 /// names is a finding rather than an omission nobody looks for. The third carries the judgment:
-/// <see cref="ProbeRoot"/> is not swept, so a lock there is not a fact this scanner reports and
-/// DEP017 cannot be raised over it. What a reported fact then MEANS stays
+/// only build output and VCS state are not swept, so a lock anywhere else is a fact this scanner
+/// reports and DEP017 can be raised over it. What a reported fact then MEANS stays
 /// <see cref="PolicyEvaluator"/>'s.
 /// </para>
 /// </summary>
@@ -20,18 +20,6 @@ internal static class NativeComponentScanner
 {
     /// <summary>The lock file Cargo writes, and the file the inverse sweep looks for.</summary>
     internal const string CargoLockName = "Cargo.lock";
-
-    /// <summary>
-    /// The one subtree the sweep does not enter, as a repo-relative forward-slashed path. It holds
-    /// the discovery memos' measurement inputs — the spike probe crates ADR-019 §Decision 7 tells a
-    /// future version bump to RE-RUN — and a lock file is what running one produces. Nothing under
-    /// <c>docs/</c> reaches a shipped artifact, so a probe's resolve graph is evidence about an
-    /// upstream rather than a tree this repo builds and ships; DEP017 would name a remedy
-    /// (declare a <c>nativeComponents</c> entry) that is wrong for it in both directions, since the
-    /// entry would attest a component that ships nothing. The probes' locks are gitignored besides,
-    /// so this carve-out only ever covers a developer's own scratch.
-    /// </summary>
-    internal const string ProbeRoot = "docs/internal/discovery";
 
     /// <summary>What one scan produced.</summary>
     /// <param name="Inventory">The observed facts.</param>
@@ -63,8 +51,7 @@ internal static class NativeComponentScanner
     /// fixed home the way <c>src/</c> is the vendored sweep's: FS-11 §5 puts the built library in
     /// <c>runtimes/&lt;rid&gt;/native/</c> and says nothing about where its sources live. Build
     /// output and VCS state are skipped for the reason <see cref="RepoScanner"/> skips them — a
-    /// lock file under <c>target/</c> or <c>artifacts/</c> is a copy with no provenance of its own
-    /// — and <see cref="ProbeRoot"/> is skipped for a reason of its own.
+    /// lock file under <c>target/</c> or <c>artifacts/</c> is a copy with no provenance of its own.
     /// <para>
     /// It reads the FILESYSTEM, not the index: an uncommitted lock counts. That is the direction
     /// that makes DEP017 worth having, because the commit that first brings a crate tree into the
@@ -102,8 +89,7 @@ internal static class NativeComponentScanner
         {
             string name = Path.GetFileName(child);
             if (RepoScanner.SkippedDirectories.Contains(name, StringComparer.OrdinalIgnoreCase)
-                || string.Equals(name, "target", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(RepoLocator.Relative(repoRoot, child), ProbeRoot, StringComparison.OrdinalIgnoreCase))
+                || string.Equals(name, "target", StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }

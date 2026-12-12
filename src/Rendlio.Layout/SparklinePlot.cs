@@ -25,7 +25,7 @@ internal static class SparklinePlot
     /// <summary>FS-04 §9.5's fallback for <see cref="SparklineColors.Series"/> — <c>#376092</c>.</summary>
     /// <remarks>
     /// Excel's own written default, read off its writer rather than chosen
-    /// (<c>docs/internal/oracle-probes/FS-04-sparklines.md</c> §3). Same for the two below.
+    /// (the unpublished oracle-probe record <c>FS-04-sparklines</c> §3). Same for the two below.
     /// </remarks>
     internal static Rgba DefaultSeries { get; } = Rgba.FromRgb(0x37, 0x60, 0x92);
 

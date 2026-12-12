@@ -6,7 +6,7 @@
 .DESCRIPTION
     Drives licensed desktop Excel over COM against
     `spec/fixtures/CF/data-bar-classic-defaults/input.xlsx` and produces the three read-out
-    paths recorded in `docs/internal/oracle-probes/FS-04-open-9.md`:
+    paths recorded in the unpublished oracle-probe record FS-04-open-9:
 
       export   — Workbooks.Open + ExportAsFixedFormat under the FS-13 §2.2 pinned settings,
                  then inflate the page content streams and dump the shading/pattern objects.

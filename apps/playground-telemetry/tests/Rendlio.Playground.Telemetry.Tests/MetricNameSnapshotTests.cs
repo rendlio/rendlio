@@ -135,7 +135,7 @@ public sealed class MetricNameSnapshotTests
         fixture.Meter.ConversionDuration(TimeSpan.FromSeconds(3));
         fixture.Meter.EngineExited(1);
         fixture.Meter.ReportFeature("F-PARSE-workbook", FeatureStatuses.Rendered);
-        fixture.Meter.ReportWarning("W9001");
+        fixture.Meter.ReportWarning("W3022");
         fixture.Meter.EmailSent("conversion-ready");
         fixture.Meter.CleanupDeletedBlobs(4);
         fixture.Meter.ObserveQueueDepth(7);

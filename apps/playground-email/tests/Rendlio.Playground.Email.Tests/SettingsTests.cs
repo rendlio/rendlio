@@ -92,7 +92,7 @@ public sealed class SettingsTests
     }
 
     [Theory]
-    [InlineData("licences@mail.rendlio.com")]
+    [InlineData("support@mail.rendlio.com")]
     [InlineData("playground@mail.rendlio.com")]
     [InlineData("no-reply@mail.rendlio.com")]
     public void Any_local_part_on_the_verified_sending_domain_is_accepted(string from)

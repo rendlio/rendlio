@@ -256,7 +256,6 @@ public sealed class CliProcessContractTests
 
         string[] rows =
         [
-            "License = LicenseProbe.FromProcess()",
             "Glyphs = ConsoleGlyphs()",
             "StandardInput = Console.OpenStandardInput",
 

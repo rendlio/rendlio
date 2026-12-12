@@ -106,7 +106,7 @@ in the table above is a prefix sum of 48 pt columns and 15 pt rows from `(50.4, 
 **The colour and the width are FS-03 OPEN-5's**, not this fixture's: `LayoutConstants.GridlineRgba`
 = sRGB (0, 0, 0) and `LayoutConstants.GridlineWidthPt` = 0.75 pt. The measurement that settles them
 is `LAY/grid-color`'s and it reported on **2026-11-28**
-([`docs/internal/oracle-probes/FS-03-open-2-3-4-5.md`](../../../../docs/internal/oracle-probes/FS-03-open-2-3-4-5.md)
+(the unpublished oracle-probe record FS-03-open-2-3-4-5
 §3), moving the colour from the provisional grey to black and leaving the width where it was; this
 golden was re-baselined in that same change and in one place. Nothing here may be tuned to make a
 rendered page look better.

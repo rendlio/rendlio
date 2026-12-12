@@ -161,7 +161,6 @@ public sealed class PlatformSensitivityGateTests
     [
         "rendlio.sln",
         "apps/apps.sln",
-        "apps/licence-service/Rendlio.Commerce.sln",
         "native/native.sln",
     ];
 
@@ -182,13 +181,12 @@ public sealed class PlatformSensitivityGateTests
     private const string EngineSource = "apps/testing/ContainerEngine.cs";
 
     /// <summary>
-    /// Every suite <see cref="EngineSource"/> claims to be compiled into. All five Lane B test
+    /// Every suite <see cref="EngineSource"/> claims to be compiled into. All four Lane B test
     /// projects, which is the claim the file itself makes and the reason it is not a project.
     /// </summary>
     private static readonly string[] EngineConsumers =
     [
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests/Rendlio.Playground.Worker.Tests.csproj",
-        "apps/licence-service/tests/Rendlio.Commerce.Tests/Rendlio.Commerce.Tests.csproj",
         "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests/"
             + "Rendlio.Playground.Cleanup.Tests.csproj",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests/Rendlio.Playground.Api.Tests.csproj",

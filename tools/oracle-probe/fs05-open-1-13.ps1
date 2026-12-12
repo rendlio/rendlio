@@ -7,7 +7,7 @@
 
 .DESCRIPTION
     Drives licensed desktop Excel over COM and produces the read-out paths recorded in
-    `docs/internal/oracle-probes/FS-05-open-1-13.md`:
+    the unpublished oracle-probe record FS-05-open-1-13:
 
       markup    — asks Excel to AUTHOR each construct through the object model, saves, and dumps the
                   ChartML its own writer produced. Open 1 (does Excel write `c:overlap`, and what),

@@ -176,17 +176,17 @@ public sealed class SchemaValidatorSelfTests
             // and the case would then pass or fail for reasons having nothing to do with the
             // keyword it is named after. (Measured: an earlier revision anchored on "\n" and
             // matched nothing, because the writer indents with Environment.NewLine.)
-            { "status outside the ladder", Replace(valid, "\"status\": \"warnings\"", "\"status\": \"nearly-fine\"", 1) },
+            { "status outside the ladder", Replace(valid, "\"status\": \"success\"", "\"status\": \"nearly-fine\"", 1) },
             // pattern on input.sha256.
             { "sha256 that is not 64 hex", Replace(valid, "\"sha256\": \"", "\"sha256\": \"nothex", 1) },
             // maximum on result.exitCode.
-            { "exit code above 5", Replace(valid, "\"exitCode\": 1", "\"exitCode\": 9", 1) },
+            { "exit code above 5", Replace(valid, "\"exitCode\": 0", "\"exitCode\": 9", 1) },
             // type: integer on pages.count.
             { "page count as a string", Replace(valid, "\"count\": 3", "\"count\": \"3\"", 1) },
             // format: date on engine.releaseDate.
             { "release date that is not a date", Replace(valid, "\"releaseDate\": \"2026-10-07\"", "\"releaseDate\": \"last Tuesday\"", 1) },
             // pattern on warnings[].code.
-            { "warning code that is not WNNNN", Replace(valid, "\"W9001\"", "\"OOPS\"", 1) },
+            { "warning code that is not WNNNN", Replace(valid, "\"warnings\": []", "\"warnings\": [{ \"code\": \"OOPS\", \"severity\": \"warn\", \"message\": \"m\" }]", 1) },
             // const on engine.name.
             { "engine name that is not Rendlio Sheets", Replace(valid, "\"name\": \"Rendlio Sheets\"", "\"name\": \"Someone Else\"", 1) },
         };
@@ -317,7 +317,7 @@ public sealed class SchemaValidatorSelfTests
         CliUnderTest.Result run = CliUnderTest.Run(
             Invocations.C1(RepoPaths.Fixture(Fixtures.Valid), scratch.File("out.pdf"), reportPath));
 
-        run.ExitCode.ShouldBe(1, run.StdErr);
+        run.ExitCode.ShouldBe(0, run.StdErr);
         return CompatReport.Parse(File.ReadAllText(reportPath));
     });
 

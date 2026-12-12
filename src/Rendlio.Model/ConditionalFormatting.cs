@@ -380,7 +380,7 @@ public sealed record ColorScaleSpec(IReadOnlyList<Cfvo> Cfvos, IReadOnlyList<Rgb
 /// and taking those two — as this type's documentation and the parse both did before the probe —
 /// draws an axis line and paints negative bars sRGB(255,0,0) where Excel paints plain
 /// leading-edge bars in the positive colour. Evidence:
-/// <c>docs/internal/oracle-probes/FS-04-open-9.md</c>.</para>
+/// The unpublished oracle-probe record FS-04-open-9.</para>
 /// <para>Nothing is lost when a twin does exist: the x14 side is parsed into an unmerged
 /// <see cref="CfRuleExtension"/>, so FS-04 §1's twin merge — "the x14 attributes it
 /// <em>states</em> override the classic ones … an attribute the x14 element omits overrides

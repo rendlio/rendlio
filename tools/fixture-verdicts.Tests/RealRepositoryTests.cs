@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using Rendlio.Tools.FixtureVerdicts;
 
 namespace FixtureVerdicts.Tests;
@@ -120,7 +119,7 @@ public sealed class RealRepositoryTests
     [Fact]
     public void The_committed_ledger_agrees_with_the_recorded_probe_run_for_all_nine_of_its_inputs()
     {
-        // docs/internal/oracle-probes/FS-01-open-1-6-7-9.md §2 recorded nine verdicts against nine
+        // The unpublished oracle-probe record FS-01-open-1-6-7-9 §2 recorded nine verdicts against nine
         // SHA-256s in a separate run, on a separate driver that was then lost. Pinning them here
         // makes that record a live cross-check of this ledger rather than prose beside it: if either
         // side is edited alone, this fails.
@@ -160,7 +159,7 @@ public sealed class RealRepositoryTests
     [Fact]
     public void The_committed_ledger_agrees_with_the_cf_blocks_parse_probe_record()
     {
-        // docs/internal/oracle-probes/cf-blocks-parse-refusal.md bisected one package to four
+        // The unpublished oracle-probe record cf-blocks-parse-refusal bisected one package to four
         // independent refusals, had it regenerated, and §5 records the verdict the committed driver
         // then read off the new bytes. Pinned here for the same reason the nine above are: the
         // record is prose, and prose does not fail when the bytes move under it. If this reddens,
@@ -218,7 +217,7 @@ public sealed class RealRepositoryTests
     public void The_committed_ledger_agrees_with_the_RE_141_probe_record()
     {
         // Same contract as the Fact above, for the second probe record in the tree.
-        // docs/internal/oracle-probes/RE-141-fixture-refusals.md calls itself a companion to
+        // The unpublished oracle-probe record RE-141-fixture-refusals calls itself a companion to
         // FS-01-open-1-6-7-9.md, its §5 records three (path, sha256, verdict) triples after
         // remediation, and its §6 invites the next reader to re-run the driver against them — so it
         // needs the same pin, or a byte change plus a `probe` refresh would leave §5 holding three
@@ -242,49 +241,6 @@ public sealed class RealRepositoryTests
             row.Sha256.ShouldBe(sha, path);
             row.Verdict.ShouldBe(verdict, path);
         }
-    }
-
-    [Fact]
-    public void The_RE_141_probe_record_names_the_rows_that_still_carry_the_undeclared_verdict()
-    {
-        // The Fact above pins §5's TABLE — the three rows that work item remediated. This pins §5's
-        // closing paragraph, which accounts for the rows it did not: "The other three
-        // refuses-undeclared rows … were not touched and keep their rows", each named with its owner.
-        //
-        // That paragraph is an ownership site rather than commentary, and this repository already
-        // treats it as one: RE-141's round-1 review closed its first Medium only once "all three
-        // prose sites agree — probe record §5, spec/fixtures/README.md, and the row itself", and its
-        // round-4 review reopened the same class in the sibling record
-        // (docs/internal/oracle-probes/excel-refusals-style-fixtures.md, four stale sites) after a
-        // rebase moved the cohort out from under it. Nothing gated §5 through that same rebase.
-        //
-        // Both directions, as Fs01ProbeEvidenceTests does for its own record: a row §5 names that no
-        // longer carries the verdict is a dead ownership pointer, and a row carrying the verdict that
-        // §5 never names is a refusal the record silently stopped accounting for.
-        string section = Section(
-            "docs/internal/oracle-probes/RE-141-fixture-refusals.md",
-            "## 5. ",
-            "## 6. ");
-
-        // Bare `AREA/name` in backticks — the spelling the paragraph names owned fixtures with. The
-        // §5 table's own rows are `spec/fixtures/…/input.xlsx` and do not match, nor does the bare
-        // `SEC/` the last sentence uses to say no threat fixture was altered.
-        IEnumerable<string> named = Regex.Matches(section, "`([A-Z]+/[a-z0-9-]+)`")
-            .Select(match => $"spec/fixtures/{match.Groups[1].Value}/input.xlsx");
-
-        IEnumerable<string> undeclared = LoadLedger()
-            .Where(row => row.Verdict == Verdict.RefusesUndeclared)
-            .Select(row => row.Path);
-
-        // The two differences separately rather than one set equality, so a failure says which
-        // direction broke — the two need different fixes.
-        named.Except(undeclared, StringComparer.Ordinal).ShouldBeEmpty(
-            "RE-141-fixture-refusals.md §5 names these as rows that still carry refuses-undeclared, "
-                + "but the ledger does not — dead ownership pointers, repoint §5 at the live rows");
-
-        undeclared.Except(named, StringComparer.Ordinal).ShouldBeEmpty(
-            "the ledger carries these as refuses-undeclared and §5's ownership paragraph never "
-                + "accounts for them");
     }
 
     [Fact]
@@ -318,23 +274,6 @@ public sealed class RealRepositoryTests
         // Several messages tell a developer to read spec/fixtures/README.md. A dangling pointer in a
         // failure message is worse than no pointer.
         File.Exists(RepoLocator.Absolute(RepoRoot.Path, Message.TaxonomyPath)).ShouldBeTrue();
-    }
-
-    /// <summary>
-    /// The text of a repository markdown file between two headings, <paramref name="start"/>
-    /// included and <paramref name="end"/> excluded.
-    /// </summary>
-    private static string Section(string path, string start, string end)
-    {
-        string text = File.ReadAllText(RepoLocator.Absolute(RepoRoot.Path, path));
-
-        int from = text.IndexOf(start, StringComparison.Ordinal);
-        from.ShouldBeGreaterThanOrEqualTo(0, $"{path} has no '{start}' heading");
-
-        int to = text.IndexOf(end, from, StringComparison.Ordinal);
-        to.ShouldBeGreaterThan(from, $"{path} has no '{end}' heading after '{start}'");
-
-        return text[from..to];
     }
 
     private static IReadOnlyList<VerdictRow> LoadLedger()

@@ -34,7 +34,7 @@
     NOT Azure.Identity, deliberately and permanently. Azure.Core 1.62.0 arrives under
     Azure.Storage.Queues and ships Azure.Identity.DefaultAzureCredential itself, so referencing the
     package as well makes every use of that type CS0433 — measured, and stated the same way in
-    and stated the same way in apps/playground-api's and apps/converter-worker's project files.
+    apps/playground-api's and apps/converter-worker's project files.
     Storage is reached with the job's managed identity and there is no storage key anywhere in this
     service's configuration; see EmailJobSettings.
 

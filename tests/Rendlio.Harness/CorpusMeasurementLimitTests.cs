@@ -26,18 +26,21 @@ namespace Rendlio.Harness;
 /// probe's report at all.</para>
 /// <para>The behavioural half — running the probe and the rebuild and asserting on what they
 /// write — needs a PowerShell harness, a built CLI and a staged corpus, and is tracked separately.
-/// These are censuses over committed text and committed records, which is what can be held without
-/// any of that. The sibling suite <see cref="PoiBatchRecordTests"/> covers the batch record itself.
+/// These are censuses over committed text and the corpus-intake records, which is what can be held
+/// without any of that. The sibling suite <see cref="PoiBatchRecordTests"/> covers the batch record
+/// itself.</para>
+/// <para>The corpus-intake records and the batch summary are unpublished and this repository does not
+/// carry them, so every census here that reads one is skipped; the probe-script census still runs.
 /// </para>
 /// </remarks>
 public sealed class CorpusMeasurementLimitTests
 {
     private const string Probe = "tools/corpus-mirror/flagging-probe.ps1";
     private const string ProbeReadme = "tools/corpus-mirror/README.md";
-    private const string Reading = "docs/internal/corpus-intake/gap-batch-2-flagging.json";
-    private const string Summary = "docs/internal/corpus-intake/gap-batch-2.md";
-    private const string PoiRecord = "docs/internal/corpus-intake/poi-batch-1.json";
-    private const string GapRecord = "docs/internal/corpus-intake/gap-batch-2.json";
+    private const string Reading = "gap-batch-2-flagging.json";
+    private const string Summary = "gap-batch-2.md";
+    private const string PoiRecord = "poi-batch-1.json";
+    private const string GapRecord = "gap-batch-2.json";
 
     /// <summary>
     /// The readings §3.1 presents as current, each measured over a mirror no checkout holds.
@@ -51,9 +54,9 @@ public sealed class CorpusMeasurementLimitTests
     /// </remarks>
     private static string[] CurrentReadings { get; } =
     [
-        "docs/internal/corpus-intake/mirror-360-flagging.json",
-        "docs/internal/corpus-intake/poi-batch-1-flagging.json",
-        "docs/internal/corpus-intake/absence-convert-crosscheck.json",
+        "mirror-360-flagging.json",
+        "poi-batch-1-flagging.json",
+        "absence-convert-crosscheck.json",
     ];
 
     /// <summary>The feature whose specified behaviour differs from its own oracle (FS-11).</summary>
@@ -127,7 +130,7 @@ public sealed class CorpusMeasurementLimitTests
     /// in the tree is not the shape the script now writes. Two documents agreeing with the script is
     /// what makes either number evidence rather than a digit in a file.
     /// </remarks>
-    [Fact]
+    [Fact(Skip = HarnessFixturePaths.UnpublishedCorpusRecordSkip)]
     public void The_documents_state_the_probe_schema_the_script_writes_and_the_reading_carries()
     {
         string written = ProbeDocument()["schemaVersion"];
@@ -168,7 +171,7 @@ public sealed class CorpusMeasurementLimitTests
     /// file that no longer exists. <c>corpus/</c> is git-ignored, the report is not, and nothing
     /// else in the repository reads it — so this census is the only thing that would notice.
     /// </remarks>
-    [Fact]
+    [Fact(Skip = HarnessFixturePaths.UnpublishedCorpusRecordSkip)]
     public void The_committed_reading_carries_neither_scope_field_nor_the_absence_split()
     {
         using var reading = JsonDocument.Parse(File.ReadAllBytes(Absolute(Reading)));
@@ -235,7 +238,7 @@ public sealed class CorpusMeasurementLimitTests
     /// committed readings still agree about the population's boundary. A reading re-taken after a
     /// promotion passes with a different id set, which is the point.</para>
     /// </remarks>
-    [Fact]
+    [Fact(Skip = HarnessFixturePaths.UnpublishedCorpusRecordSkip)]
     public void Every_id_the_current_readings_measure_is_still_beyond_the_release_under_test()
     {
         Dictionary<string, string> milestones = Milestones();
@@ -305,7 +308,7 @@ public sealed class CorpusMeasurementLimitTests
     /// on the classifier itself, over the registry, which is what the table was ever standing in for.
     /// The table's own assertion now records the fact that closed the gap.</para>
     /// </remarks>
-    [Fact]
+    [Fact(Skip = HarnessFixturePaths.UnpublishedCorpusRecordSkip)]
     public void The_absent_tag_the_documents_call_unreported_is_referenced_by_a_front()
     {
         Dictionary<string, string> constants = FeatureConstants.Value;
@@ -370,7 +373,7 @@ public sealed class CorpusMeasurementLimitTests
     /// which C2 and C4 do capture. Retier the feature and §8 reaches the case and the row's reasoning
     /// dissolves. The four ids are the population that reasoning is about.
     /// </remarks>
-    [Fact]
+    [Fact(Skip = HarnessFixturePaths.UnpublishedCorpusRecordSkip)]
     public void The_specified_mismatch_is_carried_by_the_four_entries_open_19_names()
     {
         Milestones().TryGetValue(SpecifiedMismatch, out string? milestone).ShouldBeTrue(
@@ -409,7 +412,7 @@ public sealed class CorpusMeasurementLimitTests
     /// would be excluded by that rule and score nothing. All four are M1 throughout, so each scores
     /// the CRITICAL on every run, attributed to the engine, for behaviour FS-11 specifies.
     /// </remarks>
-    [Fact]
+    [Fact(Skip = HarnessFixturePaths.UnpublishedCorpusRecordSkip)]
     public void No_entry_carrying_the_specified_mismatch_is_excluded_from_the_denominator()
     {
         Dictionary<string, string> milestones = Milestones();
@@ -450,7 +453,7 @@ public sealed class CorpusMeasurementLimitTests
     /// landing until the fourth carrier was counted — so this is the assertion that would have
     /// caught the original.
     /// </remarks>
-    [Fact]
+    [Fact(Skip = HarnessFixturePaths.UnpublishedCorpusRecordSkip)]
     public void The_open_row_and_the_summary_spell_the_carrier_count_the_records_hold()
     {
         int measured = AllEntries().Count(Carries);
@@ -635,7 +638,7 @@ public sealed class CorpusMeasurementLimitTests
         [.. Entries(PoiRecord), .. Entries(GapRecord)];
 
     /// <summary>One record's entries.</summary>
-    /// <param name="relativePath">The record's repo-relative path.</param>
+    /// <param name="relativePath">The record's file name.</param>
     /// <returns>Its <c>entries</c> array, detached from the document.</returns>
     private static JsonElement[] Entries(string relativePath)
     {
@@ -707,6 +710,11 @@ public sealed class CorpusMeasurementLimitTests
     private static string Read(string relativePath) =>
         File.ReadAllText(Absolute(relativePath)).Replace("\r\n", "\n", StringComparison.Ordinal);
 
+    /// <summary>
+    /// A repo-relative path, or — for a bare file name — an unpublished corpus-intake record.
+    /// </summary>
     private static string Absolute(string relativePath) =>
-        Path.Combine(HarnessFixturePaths.Root, relativePath.Replace('/', Path.DirectorySeparatorChar));
+        relativePath.Contains('/', StringComparison.Ordinal)
+            ? Path.Combine(HarnessFixturePaths.Root, relativePath.Replace('/', Path.DirectorySeparatorChar))
+            : HarnessFixturePaths.CorpusIntakeRecord(relativePath);
 }

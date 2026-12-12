@@ -8,7 +8,7 @@ host's ICU database would render the same workbook differently on a different ma
 
 **Specification of record: `docs/FS/FS-02-number-formats.md` §1 (the snapshot and the ten fields),
 §15.4 (the 26 LCIDs) and §10.1 (proleptic Gregorian, which is why the calendar is forced).**
-The regeneration procedure a maintainer follows is `docs/internal/culture-snapshot.md`; this README
+The regeneration procedure a maintainer follows is the unpublished culture-snapshot note; this README
 is the tool's contract.
 
 ---
@@ -153,7 +153,7 @@ All in `tools/gen-cultures.Tests/`, plus the engine-side half in
 | AT-07 | Group sizes | hi-IN's list survives whole rather than being truncated to its first entry |
 | AT-08 | Golden block | A hand-built row renders the exact text the engine compiles, wrapping and escaping included |
 | AT-09 | Initialiser order | The fields precede `All`, `ByLocaleId` and `ByTag` in the rendered text |
-| AT-10 | Header | Provenance lines, the do-not-regenerate-in-CI rule, and the pointer to `docs/internal/culture-snapshot.md` |
+| AT-10 | Header | Provenance lines, the do-not-regenerate-in-CI rule, and the pointer to the unpublished culture-snapshot note |
 | AT-11 | Culture determinism | Rendering under `tr-TR` is byte-identical to rendering under the ambient culture |
 | AT-12 | Mangling / escaping | Table-driven over `Identifier` and `Literal`, including U+00A0, U+202F, RLM, quote and backslash |
 | AT-13 | Collision | Two cultures mangling to one identifier fail loudly rather than emitting a file that will not compile |
@@ -170,4 +170,4 @@ dotnet run --project tools/gen-cultures -- --repo-root .    # explicit root
 ```
 
 Then review the diff and commit `src/Rendlio.NumberFormats/CultureData.g.cs` — see
-`docs/internal/culture-snapshot.md` for what to check when the data moves.
+the unpublished culture-snapshot note for what to check when the data moves.

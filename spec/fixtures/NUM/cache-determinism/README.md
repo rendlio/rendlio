@@ -50,7 +50,7 @@ RENDLIO_WRITE_FIXTURES=1 dotnet test tests/Rendlio.NumberFormats.Tests --filter 
 
 **Desktop Excel does not open this workbook, because 10 001 custom number formats is about fifty
 times as many as Excel accepts.** Measured, not assumed:
-`docs/internal/oracle-probes/FS-02-num-fixture-load.md` §5 walks the count — 200 **opens**, 250, 300,
+the unpublished oracle-probe record FS-02-num-fixture-load §5 walks the count — 200 **opens**, 250, 300,
 1 000 and 10 001 all refuse — after establishing in §3 that the same package shape carrying one
 ordinary `0.00` opens. The boundary sits where Excel's own published per-workbook limit on number
 formats does.

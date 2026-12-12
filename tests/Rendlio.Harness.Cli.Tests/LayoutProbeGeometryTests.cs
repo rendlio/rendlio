@@ -590,7 +590,6 @@ public sealed class LayoutProbeGeometryTests
         // stands, and Title reaches FS-08 §3's metadata only.
         options.Sheets.ShouldBeNull();
         options.Title.ShouldBeNull();
-        options.Watermark.ShouldBeFalse();
 
         FontResolverOptions fonts = LayoutProbeGeometry.ProbeFonts(render);
 

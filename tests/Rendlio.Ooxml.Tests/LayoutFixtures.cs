@@ -191,7 +191,7 @@ internal static class LayoutFixtures
     /// <remarks>
     /// All six or none: each one is individually required, and omitting any single one is what makes
     /// <c>PARSE/print-settings</c> a workbook desktop Excel refuses
-    /// (<c>docs/internal/oracle-probes/FS-01-merged-overlap-and-print-settings-refusals.md</c> §3).
+    /// (the unpublished oracle-probe record FS-01-merged-overlap-and-print-settings-refusals §3).
     /// FS-03 §5.4's per-attribute fallback (OPEN-18) is therefore pinned by a unit test over the
     /// carrier and never by a committed workbook.
     /// </remarks>

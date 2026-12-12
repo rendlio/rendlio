@@ -53,7 +53,7 @@ the difference that matters is still where each one ends (`wrap this line of `, 
 a reason that has nothing to do with the indent, and where the breaks fall cannot. Here it moved for
 one that does — FS-03 **OPEN-2** was measured on the rig on **2026-11-28** and one indent unit went
 from 2 × to 3 × a space advance
-([`docs/internal/oracle-probes/FS-03-open-2-3-4-5.md`](../../../../docs/internal/oracle-probes/FS-03-open-2-3-4-5.md) §2),
+(the unpublished oracle-probe record FS-03-open-2-3-4-5 §2),
 which takes four further spaces off this cell's filled width (9.9473 pt on Carlito 11) and pushes
 `many lines as it ` onto a line of its own.
 

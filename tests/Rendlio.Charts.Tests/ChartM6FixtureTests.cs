@@ -20,7 +20,7 @@ namespace Rendlio.Charts.Tests;
 /// <para><b>What is deliberately not here.</b> Everything §3.1–§3.10 take off the exported PDF — the
 /// stacked extents, the doughnut radii, the radar vertices, the hi-lo line endpoints, and above all
 /// §3.10's image census — is a reading of a <em>rendering</em>, and its evidence is
-/// <c>docs/internal/oracle-probes/FS-05-m6-families.md</c> plus the rig. Oracle output is never
+/// the unpublished oracle-probe record FS-05-m6-families plus the rig. Oracle output is never
 /// committed (FS-13; URS SEC-07), so asserting a rendering from bytes here would be transcription.
 /// What a package proves is the other half: that the constructs those readings were taken over are
 /// present, and in the shape the sections describe.</para>

@@ -244,13 +244,9 @@ public sealed class Fs04FixtureWiringTests
             string readme = File.ReadAllText(Path.Combine(LayoutRepoPaths.Fixture(fixture), "README.md"));
 
             readme.ShouldContain("Excel verdict: refuses-by-design", Case.Sensitive);
-            readme.ShouldContain("FS-04-cf-evaluation-fixture-load.md", Case.Sensitive);
+            // The probe record itself is unpublished, so its name is what the README can cite.
+            readme.ShouldContain("FS-04-cf-evaluation-fixture-load", Case.Sensitive);
         }
-
-        File.Exists(Path.Combine(
-                LayoutRepoPaths.Root,
-                "docs", "internal", "oracle-probes", "FS-04-cf-evaluation-fixture-load.md"))
-            .ShouldBeTrue();
     }
 
     [Fact]
@@ -525,8 +521,8 @@ public sealed class Fs04FixtureWiringTests
         //
         // The documents below are a censused list, not a walk of the tree: they are every file in
         // the repository citing this row at the time of writing, less FS-04 itself and the
-        // per-round records under `docs/internal/`, which are deliberately left in the numbering
-        // each round ran under. A new document citing the row therefore has to be added here, and
+        // unpublished per-round probe records, which are deliberately left in the numbering each
+        // round ran under. A new document citing the row therefore has to be added here, and
         // that is the list's one weakness — the general form of it, across every FS module, is
         // filed off RE-630 rather than solved here.
         int inFs = OpenRowNumberNaming("CfTimePeriod");
@@ -539,7 +535,6 @@ public sealed class Fs04FixtureWiringTests
             ("tests/Rendlio.Ooxml.Tests/CfFixtures.cs", 1),
             ("spec/fixtures/CF/time-period/README.md", 3),
             ("spec/excel-verdicts.json", 1),
-            ("docs/internal/oracle-probes/FS-04-cf-evaluation-fixture-load.md", 2),
         })
         {
             // `CfFixtures.cs` also cites Open 9, which is a different row and stays its own number,

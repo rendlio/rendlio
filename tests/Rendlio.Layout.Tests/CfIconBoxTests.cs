@@ -8,7 +8,7 @@ namespace Rendlio.Layout.Tests;
 /// vertical alignments the Open 7 probe measured.
 /// </summary>
 /// <remarks>
-/// <para>The numbers here are the probe's readings (<c>docs/internal/oracle-probes/FS-04-open-1-8.md</c>
+/// <para>The numbers here are the probe's readings (the unpublished oracle-probe record FS-04-open-1-8
 /// §8), transcribed from §5.10 rather than derived: 12 pt wide unclamped, <c>min(12, h − 0.72)</c>
 /// tall, 0.9 pt leading inset, and a <c>bottom</c> glyph whose bottom edge sits 1.08 pt above the
 /// cell's. The row heights are the probe's own four — 9, 12, 15 and 60 pt — because those are the

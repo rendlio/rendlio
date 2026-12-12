@@ -5,7 +5,7 @@
 
 .DESCRIPTION
     Drives licensed desktop Excel over COM and produces the two read-out paths recorded in
-    `docs/internal/oracle-probes/FS-04-sparklines.md`:
+    the unpublished oracle-probe record FS-04-sparklines:
 
       markup   — asks Excel to author a line, a column and a win/loss sparkline group with every
                  optional marker turned on, saves the workbook, and dumps the `extLst` its own
@@ -269,7 +269,7 @@ function Invoke-Geometry {
         Write-Host "geometry: $pdf ($((Get-Item $pdf).Length) bytes)"
     }
 
-    Write-Host 'geometry: measure the rasters per docs/internal/oracle-probes/FS-04-sparklines.md §4.'
+    Write-Host 'geometry: measure the rasters per the unpublished oracle-probe record FS-04-sparklines §4.'
 }
 
 function Invoke-Defaults {

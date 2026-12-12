@@ -31,7 +31,7 @@ namespace Rendlio.Render.Png.Tests;
 /// </para>
 /// <para>
 /// <b>Spelling.</b> FreeType's outline carries an explicit line back to a contour's start before
-/// the close (FS-15 OPEN-10 (a); six of them on the seven glyphs of <c>PNG/text-placement</c>),
+/// the close (six of them on the seven glyphs of <c>PNG/text-placement</c>),
 /// where DirectWrite's and <see cref="TrueTypeFace"/>'s carry none. And a record may spell its own
 /// closing edge as a last point repeating the first — 48 to 71 glyphs of each Carlito face do,
 /// none of Caladea's — which DirectWrite passes on as a line to the start, FreeType's decomposer

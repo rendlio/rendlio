@@ -134,11 +134,11 @@ structurally cannot catch a regression of it.
 - The nightly job stays disarmed until `NIGHTLY_ENABLED` is set (self-hosted runner, minutes
   budget). Until then the harness is exercised only by that test suite and by hand — which is why
   the suite asserts the seed corpora and the workflow matrix, not just the code. The arming
-  procedure and its preconditions are `docs/internal/fuzzing-ops.md` §2.
+  procedure and its preconditions are the unpublished fuzzing-ops note §2.
 - **Linux runners only** (FS-12 OPEN-4, resolved 2026-10-03). The third alternative rejected above
   — one process per input — is also the only arrangement a Windows-native job could use, because
   the fork server that makes the first alternative viable is POSIX. Measured on this project's
   targets, that is 2.5 execs/sec against an in-process ceiling of 4 900–118 000; the method and the
-  full numbers are in `docs/internal/fuzzing-ops.md` §5. A Windows leg via SharpFuzz's
+  full numbers are in the unpublished fuzzing-ops note §5. A Windows leg via SharpFuzz's
   `libfuzzer-dotnet` bridge would be a second driver with its own toolchain and its own ADR, not a
   second runner on this one.

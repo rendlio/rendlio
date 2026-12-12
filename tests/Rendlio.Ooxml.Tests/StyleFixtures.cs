@@ -160,7 +160,7 @@ internal static class StyleFixtures
     /// How many children ECMA-376 <c>CT_StyleMatrix</c> requires in each of <c>a:fmtScheme</c>'s
     /// four style lists, and — measured, not assumed — how many desktop Excel requires before it
     /// will open the workbook at all. See
-    /// <c>docs/internal/oracle-probes/RE-141-fixture-refusals.md</c> §2: shortening any one of the
+    /// the unpublished oracle-probe record RE-141-fixture-refusals §2: shortening any one of the
     /// four brings the refusal back on its own.
     /// </summary>
     private const int StyleMatrixEntries = 3;

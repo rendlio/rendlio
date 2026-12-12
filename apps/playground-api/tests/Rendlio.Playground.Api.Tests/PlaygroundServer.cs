@@ -95,8 +95,8 @@ internal sealed class PlaygroundServer : IAsyncDisposable
     /// instead, having received no response byte. A loopback request has a clock at each end, and
     /// only this one had moved. <see cref="ServerIdleTimeout"/> is the other end; the
     /// <c>xunit.runner.json</c> beside this file is what shortened the queue both of them were
-    /// waiting out. All three were measured together —
-    /// the internal test notes.</para>
+    /// waiting out. All three were measured together, and the measurement is in the project's
+    /// internal test notes.</para>
     /// </remarks>
     internal static readonly TimeSpan RequestTimeout = TimeSpan.FromMinutes(10);
 

@@ -7,7 +7,7 @@ FS-08 §2 rule 4 / FS-00 §14 (the IR is frozen at 1.0), FS-00 §5 (TFMs; licenc
 assets), FS-12 §4 (hardened XML through `GuardedXml`) and §14 (fuzzing), `docs/DEVELOPMENT.md` §5
 (dependency and vendoring record) and §6 (platform-sensitivity gate), ADR-015 (the precedent for
 writing a component first-party rather than taking it), ADR-007 (`tools/licence-gate`)
-**Evidence:** [`docs/internal/oracle-probes/FS-01-svg-pictures.md`](../internal/oracle-probes/FS-01-svg-pictures.md)
+**Evidence:** the unpublished oracle-probe record FS-01-svg-pictures
 
 ## Decision
 

@@ -64,7 +64,7 @@ public sealed class RealLegRosterTests
             RealLegGaps.StubFidelityNotes),
 
         // CONFORMANCE.md §3 — the two hooks no §2 row reaches.
-        ($"{nameof(StubHookTests)}.PLAY_STUB_EXIT_0_simulates_a_licensed_clean_run_with_no_watermark_warning",
+        ($"{nameof(StubHookTests)}.PLAY_STUB_EXIT_1_forces_one_warning_and_exit_1",
             RealLegGaps.PlayHooks),
         ($"{nameof(StubHookTests)}.PLAY_STUB_EXIT_2_forces_one_unsupported_feature_entry",
             RealLegGaps.PlayHooks),

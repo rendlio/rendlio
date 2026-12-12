@@ -6,7 +6,7 @@
     "Real engine output since 2026-12-04: the entries below describe conversions made by the CLI",
     "published from engine main 94198cd7 — the commit the deployed converter-worker image carries —",
     "with the C1 and C3 vectors of apps/cli-conformance/CONFORMANCE.md §1 (RENDLIO_SANDBOX=1),",
-    "mode, RENDLIO_SANDBOX=1), the same vectors apps/playground-samples runs. Two of the three",
+    "the same vectors apps/playground-samples runs. Two of the three",
     "public samples are here: budget-charts waits until the engine draws charts (FS-05 §12 — its",
     "convert exits 2 today, which the generator refuses for a public sample). The assets sit in",
     "the samples container under exactly these paths; regenerate both with the samples generator",

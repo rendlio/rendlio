@@ -49,7 +49,7 @@ build pinned the same day (RE-1143); then FS-13 §2.5's font-profile lock alone.
   document after it. The same shape also presents as unbounded time rather than a throw, depending
   on what else the machine is doing: a `--nightly` attempt spent 25 minutes on one document and had
   no cap to stop it. This one IS an implementation gap, it was found by running the thing, and it is
-  filed with both symptoms. `docs/internal/fidelity/first-score/README.md` §4 has the trace and the
+  filed with both symptoms. The unpublished fidelity note first-score §4 has the trace and the
   ids.
 
 Every verb of FS-13 §7 is still implemented; what the nightly waits on is a font on a machine and a
@@ -59,7 +59,7 @@ rasteriser that survives a document.
 
 `2026-12-04.json` is **the first fidelity score this project has ever taken over its own corpus**.
 The full record, with the per-code counts and the ids that could not be scored, is
-`docs/internal/fidelity/first-score/README.md`; this section is what a reader of the aggregate
+the unpublished fidelity note first-score; this section is what a reader of the aggregate
 itself needs.
 
 **It replaced an earlier file of the same name, and both were real.** RE-1275 wrote one that morning
@@ -77,7 +77,7 @@ that is a property of the file rather than a convention its author kept.
 **The registered store's own scores are not in this document, and that is deliberate.** They were
 taken under two earlier engine builds, and an aggregate reports one `engine{version}`; counting them
 here would attribute one build's bands to another, which is the arm FS-13 `OPEN-32` names as wrong.
-The population is one run. `docs/internal/fidelity/first-score/README.md` §9 has the whole of it,
+The population is one run. The unpublished fidelity note first-score §9 has the whole of it,
 including the guard that should have refused the first attempt and is filed separately.
 
 **The numbers, so they are legible without opening the JSON:** bands A/B/C/D **57/96/16/180**,

@@ -177,7 +177,7 @@ usage:
 | DEP014 | A path a `vendoredAssets` entry declares is not in the tree. Paths are compared ordinally against a directory listing, never with `File.Exists`, so a difference of **case** counts — that drift passes on Windows and reds the case-sensitive runner (§9). |
 | DEP015 | A `*.icc` / `*.icm` / `*.ttf` / `*.otf` / `*.ttc` under `src/` that no `vendoredAssets` entry declares. An undeclared vendored binary ships without its licence, its evidence or the ADR that recorded it (`docs/DEVELOPMENT.md` §5). The message renders the list from `VendoredAssetScanner.VendorableExtensions`, so it names whatever the sweep currently covers. |
 | DEP016 | The policy and the manifest do not describe the same files, in either direction: a declared path with no manifest row, or a manifest row no entry declares. Either way the gate and the SBOM would be describing different sets. |
-| DEP017 | A `Cargo.lock` in the tree — anywhere but `docs/internal/discovery/`, §11's one carve-out — that no `nativeComponents` entry names. A crate tree here is built and shipped as a native library (FS-11 §5, FS-12 §15.1), so an unclaimed one is a whole dependency graph under no attestation — the §11 analogue of DEP015, and the rule that turns the section on when the first native component arrives. |
+| DEP017 | A `Cargo.lock` in the tree — anywhere but the unpublished discovery notes, §11's one carve-out — that no `nativeComponents` entry names. A crate tree here is built and shipped as a native library (FS-11 §5, FS-12 §15.1), so an unclaimed one is a whole dependency graph under no attestation — the §11 analogue of DEP015, and the rule that turns the section on when the first native component arrives. |
 | DEP018 | A component's `Cargo.lock` and its crate-licence snapshot do not describe the same crates, in either direction: a locked crate with no snapshot row (so nothing cross-checked its attestation), or a snapshot row the lock does not resolve (so the snapshot is stale). |
 
 ## 6. The two FS-00 §5 exceptions, as executed assertions
@@ -491,7 +491,7 @@ Four boundaries, stated because each is a deliberate choice rather than an omiss
   the repo is the one that has not declared it yet. And the whole-tree scope means a `Cargo.lock`
   anywhere outside that one subtree is a DEP017 — a crate tree in the repo is a crate tree, wherever
   it sits.
-- **The one exception is `docs/internal/discovery/`**, the discovery memos' measurement inputs
+- **The one exception is the unpublished discovery notes**, the discovery memos' measurement inputs
   (`NativeComponentScanner.ProbeRoot`). The spike probes there carry a `Cargo.toml` and no lock, and
   ADR-019 decision 7 tells a future version bump to **re-run** them — which writes a lock. Nothing
   under `docs/` reaches a shipped artifact, so that lock is a measurement of an upstream rather than

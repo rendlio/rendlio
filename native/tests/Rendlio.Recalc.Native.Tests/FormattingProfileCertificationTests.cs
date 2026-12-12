@@ -25,7 +25,7 @@ namespace Rendlio.Recalc.Native.Tests;
 /// <see cref="Every_row_agrees_with_Excel_exactly_where_the_fixture_says_it_does"/> asserts the
 /// MEASURED agreement equals it from both sides: a <c>certified</c> row that regresses is red, and
 /// so is a <c>not-certified</c> row the engine learns to answer — which is what keeps the
-/// "not certified" section of <c>docs/internal/discovery/RE-1153-certification.md</c> from going
+/// "not certified" section of the unpublished discovery note RE-1153-certification from going
 /// quietly stale. The column is written from a measurement by the driver's second <c>author</c>
 /// pass, never from a guess.</para>
 /// <para><b>This assembly is the native lane</b> (CONTRIBUTING.md, "Build &amp; test"): it is outside
@@ -144,7 +144,7 @@ public sealed class FormattingProfileCertificationTests
             fixture + ": the verdict column and the measurement disagree. A `certified` row that "
             + "stopped agreeing is a regression; a `not-certified` row that started agreeing is a "
             + "promotion owed to spec/recalc-profile-v1.yaml and to "
-            + "docs/internal/discovery/RE-1153-certification.md.\n  " + report);
+            + "the unpublished discovery note RE-1153-certification.\n  " + report);
     }
 
     [Fact]

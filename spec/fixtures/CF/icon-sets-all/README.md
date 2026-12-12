@@ -155,7 +155,7 @@ the SHA-256 below a fact about the fixture rather than about whichever runtime l
 rule here names a theme colour, and every glyph colour comes from the asset. No `@dxfId` anywhere
 either: an `iconSet` rule claims no facet in FS-04 §6, so a dxf on one would be markup nothing
 reads, and the fixture would then need the `dxfs` record that
-`docs/internal/oracle-probes/cf-blocks-parse-refusal.md` §4.2 measured desktop Excel refusing a
+the unpublished oracle-probe record cf-blocks-parse-refusal §4.2 measured desktop Excel refusing a
 package for missing.
 
 ## Excel verdict: opens

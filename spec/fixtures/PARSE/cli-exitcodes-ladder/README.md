@@ -24,12 +24,12 @@ pin a code nothing is specified to produce.
 | exit | status | input | trigger | state |
 |---|---|---|---|---|
 | 0 | `success` | `clean.xlsx` — numeric cells, no style part | none | live |
-| 1 | `warnings` | `calibri.xlsx` — styles requesting Calibri | W5002 metric substitution | live |
+| 1 | `warnings` | `calibri.xlsx` — styles requesting Calibri | W5002 metric substitution | **pending** — W5002 is `info` and sits under FS-09 §4's floor, and the run records no `approximated` entry, so this input now exits **0**; the row needs an input that earns the 1 |
 | 2 | `unsupported-content` | `charts.xlsx` — eight ChartML parts on one sheet | charts are M1S: detected → `unsupported` | live |
 | 3 | `invalid-input` | `input.xlsx` | not a workbook (W1001) | live |
 | 4 | `resource-limit` | `clean.xlsx` | `RENDLIO_MAX_MEMORY=1` | live |
 
-Rows 1 and 2 both end "output written" (FS-10 §4) and so does row 0's measured value, so all three
+Rows 0, 1 and 2 all end "output written" (FS-10 §4), so all three
 drive FS-00 §3's pipeline whole — PARSE → MODEL → the FS-06 text stage → LAYOUT → the FS-07
 back-end `--format` selects → the FS-12 §10 write scope — as `Rendlio.Engine`'s
 `WorkbookConversion` composes it and `ConvertCommand` passes it through. The exit code the process
@@ -74,11 +74,11 @@ the floor RE-1148 added applies to the first disjunct only, and an `approximated
 second — so the row would
 have kept its exit code and lost the property it exists to demonstrate. The replacement was chosen
 by converting **every** workbook `spec/excel-verdicts.json` records as `opens` and keeping those
-whose report was `[W9001]` with an empty `features` array, no substitution and no missing font: six
+whose report had no warning of its own, an empty `features` array, no substitution and no missing font: six
 of 145 qualified, and this is the one-page, `input.xlsx`-shaped one whose cleanliness is
 *structural* rather than current — no style part and no text cell, so neither FS-06 §3's table nor
 FS-03 §8's text rules can reach it. Row 0 is the only place the bottom rung of FS-09 §4's ladder is
-measured, which is why it was worth a swap rather than a pin edit. `clean.xlsx` came back `[W9001]` and nothing else, `calibri.xlsx` `[W9001, W5002]`
+measured, which is why it was worth a swap rather than a pin edit. `clean.xlsx` came back with no warning of its own, `calibri.xlsx` `[W5002]`
 with two `approximated` font entries and no `unsupported` one, `charts.xlsx` with twenty-two
 `unsupported` `F-CHT-*` entries and eight W4021 sentences. Those are the values the rows assert.
 
@@ -90,9 +90,9 @@ input file is opened. The row is therefore load-independent and identical whiche
 which is why it is written as a cap and not as a deadline: a timing-based trigger would be a race
 against whatever else the machine is doing, and it flakes under load.
 
-It names `clean.xlsx` because that makes the row assert one thing more: **the same bytes exit 1 with
+It names `clean.xlsx` because that makes the row assert one thing more: **the same bytes exit 0 with
 a document on disk without the cap, and 4 with an empty directory with it.** That is FS-09 §4's
-ladder putting `resource-limit` above `warnings` — observed rather than assumed — and it is a
+ladder putting `resource-limit` above `success` — observed rather than assumed — and it is a
 stronger statement than the one this row made while it used `input.xlsx`, where a run that had
 already failed for a second reason could not show that the cap aborts a conversion which would
 otherwise have succeeded. The deletion claim in particular only means something over an input that
@@ -164,8 +164,7 @@ scripting contract that exit ≤ 2 means the document exists.
 - `The_exit_2_row_returns_2_with_a_document_and_every_chart_id_unsupported` — `charts.xlsx` exits
   **2** with a complete document, `result.status` `unsupported-content`, W4021 on stderr, and a
   `features[]` entry at `unsupported` for **every** `F-CHT-*` id — read off the generated registry
-  rather than transcribed, so a row added to `spec/features.yaml` arrives here as a failure. W9001
-  is in the array too and changes nothing: FS-09 §4 puts `unsupported-content` above `warnings`.
+  rather than transcribed, so a row added to `spec/features.yaml` arrives here as a failure.
 - `The_exit_3_row_returns_3_and_says_what_and_the_remedy` — exit 3, `W1001` on stderr, a remedy
   line.
 - `The_exit_4_row_returns_4_under_the_memory_cap` — `clean.xlsx` with `RENDLIO_MAX_MEMORY=1` exits
@@ -190,9 +189,8 @@ scripting contract that exit ≤ 2 means the document exists.
 - `The_inputs_are_the_byte_for_byte_copies_their_ledger_rows_say_they_are` and
   `The_ledger_rows_for_the_copies_carry_their_sources_verdict_and_build` — the two halves of the
   copies' bargain, one per copy.
-- `The_tables_state_column_says_which_rows_are_live_and_what_row_0_waits_on` — the table above is
-  held to exactly one pending row, to that row being row 0, and to its cell naming both RE-994 and
-  the value the row is asserted at. A row stops being pending only when someone edits both the
+- The state-column test — the table above is held to exactly one pending row, to that row being
+  row 1, and to its cell naming the value the row's input now gives. A row stops being pending only when someone edits both the
   table and the test, and the *reason* cannot go stale on its own.
 
 ## Excel verdicts

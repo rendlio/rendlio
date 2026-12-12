@@ -1,4 +1,3 @@
-using Rendlio.Licensing;
 using Rendlio.Ooxml;
 
 namespace Rendlio.Cli;
@@ -9,7 +8,7 @@ namespace Rendlio.Cli;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>§7's list is a closed set, and this type is it.</b> The section names nine things —
+/// <b>§7's list is a closed set, and this type is it.</b> The section names eight things —
 /// <c>RENDLIO_FONTS_DIR</c>, <c>RENDLIO_CULTURE</c>,
 /// <c>RENDLIO_RECALCULATE</c>, <c>RENDLIO_TIMEOUT</c>, <c>RENDLIO_MAX_MEMORY</c>, "all
 /// <c>RENDLIO_MAX_*</c> limit overrides (FS-12 table)", <c>RENDLIO_SANDBOX=1</c> and
@@ -56,19 +55,6 @@ internal static class CliEnvironment
     internal const string RecalculateVariable = "RENDLIO_RECALCULATE";
 
     /// <summary>
-    /// FS-10 §5 / FS-15 §4 item 2: a licence path or an inline JWS.
-    /// </summary>
-    /// <remarks>
-    /// Recognised here and consumed nowhere in this build. FS-15 §4's discovery order is
-    /// <see cref="LicenseProbe"/>'s and the licensing front wires it; the name is on this list so
-    /// that the FS-10 §7 set is complete — a variable missing from it would be one this binary
-    /// could never be shown to recognise — and it is spelled by reference to
-    /// <see cref="LicenseProbe.EnvironmentVariable"/> rather than typed again, so the recognised
-    /// name and the probed name cannot come apart.
-    /// </remarks>
-    internal const string LicenseVariable = LicenseProbe.EnvironmentVariable;
-
-    /// <summary>
     /// FS-10 §7's one non-<c>RENDLIO_</c> row: suppress colour on the diagnostic stream.
     /// </summary>
     /// <remarks>
@@ -91,7 +77,6 @@ internal static class CliEnvironment
     /// </remarks>
     internal static IReadOnlyList<string> Names { get; } =
     [
-        LicenseVariable,
         FontsDirVariable,
         CultureVariable,
         RecalculateVariable,
@@ -166,12 +151,6 @@ internal static class CliEnvironment
         if (!Names.Contains(name, StringComparer.Ordinal))
         {
             throw new ArgumentOutOfRangeException(nameof(name), name, null);
-        }
-
-        if (string.Equals(name, LicenseVariable, StringComparison.Ordinal))
-        {
-            return $"a licence file path or an inline licence; the environment form of "
-                + $"{LicenseProbe.CommandLineOption}, read second in FS-15's discovery order";
         }
 
         if (string.Equals(name, FontsDirVariable, StringComparison.Ordinal))

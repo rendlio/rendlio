@@ -31,11 +31,11 @@ It exists because a rule nobody's files exercise and a rule one file in six exer
 priorities, and RE-1241 needed the number to decide a follow-up's tier rather than to guess it. Over
 the 35 staged Microsoft templates it found 150 anchored pictures in 15 workbooks, 22 of them
 carrying a construct FS-03 §14 stated no rule for, across 6 workbooks — the counts are §8 of
-[`docs/internal/oracle-probes/FS-03-pictures.md`](../../docs/internal/oracle-probes/FS-03-pictures.md).
+the unpublished oracle-probe record FS-03-pictures.
 
 ## 1. `rebuild-poi-batch-1.ps1` — the Apache POI half
 
-`docs/internal/corpus-intake/poi-batch-1.json` records, for each of `PUB-0001`…`PUB-0328`, the
+the unpublished corpus-intake record poi-batch-1.json records, for each of `PUB-0001`…`PUB-0328`, the
 source file name, its SHA-256, its byte length, its §1.4 size class, its `locale`, the canonical URL,
 its feature tags, its `title` and its `notes`, and at batch level the one `addedDate` every sidecar
 of the batch carries. Given the POI checkout at the commit that record pins, that is enough to write
@@ -109,7 +109,7 @@ It is a **measurement, not a gate**, and it is not scoring: a fidelity number co
 font-profile lock, `ms-fonts` being unregistered — and this probe produces nothing of the kind
 either way. It exits 0 whatever it finds — the
 finding is the output, and every reading it has given is in
-`docs/internal/corpus-intake/gap-batch-2.md` §3.1:
+the unpublished corpus-intake record gap-batch-2 §3.1:
 
 | Reading | Population | Artifact | Result |
 | --- | --- | --- | ---: |
@@ -187,7 +187,7 @@ so `unreported` is the defensible word for it, and what the render's silence exp
 in the charts front (**RE-1267**, via §3.1's chartsheet census). Acting on 23 would move
 `F-CHT-stacked` to `unreferenced`, which its emit site makes false.
 
-`docs/internal/corpus-intake/gap-batch-2-flagging.json` is the 2026-10-30 reading and is
+The unpublished corpus-intake record gap-batch-2-flagging.json is the 2026-10-30 reading and is
 `schemaVersion` 1, which has neither the `absence` split nor the `measured`/`notMeasured` fields; a
 run today writes `schemaVersion` 2.
 

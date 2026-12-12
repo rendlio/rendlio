@@ -26,8 +26,7 @@ namespace Rendlio.Playground.Worker.Tests;
 /// <para><b>Testcontainers here.</b> An earlier <c>SSH.NET</c> 2024.2.0 in its closure restored with
 /// <c>NU1903</c>, and warnings are errors repo-wide. ADR-010 re-measured the closure for Lane B: the
 /// pinned <c>SSH.NET</c> is 2026.0.0, the advisory is gone, and every id is a
-/// <c>spec/dependency-policy.json</c> row naming this directory. So this lane gets the rung that lane
-/// could not have, and the consequence is that <c>apps-ci.yml</c>'s <c>playground</c> job needs no
+/// <c>spec/dependency-policy.json</c> row naming this directory. The consequence is that <c>apps-ci.yml</c>'s <c>playground</c> job needs no
 /// service container and no new plumbing.</para>
 /// <para><b>An already-running emulator wins.</b> <see cref="ConnectionVariable"/> in the environment
 /// is used as-is and no container is started — which is what makes this suite work behind a CI service
@@ -754,8 +753,8 @@ public sealed class AzuriteFixture : IAsyncLifetime
     /// shape any of them can recognise from an exception. The SAME outage arrives here as a daemon
     /// that could not be reached, as a container that vanished mid-readiness, and as an emulator
     /// port that refuses — three reports below, sending a reader three different places about a box
-    /// where only one thing happened. Measured over twelve solution-wide legs and recorded in this
-    /// project's test-results notes (<c>docs/internal/test-results</c> — RE-550).</para>
+    /// where only one thing happened. Measured over twelve solution-wide legs and recorded in the
+    /// project's unpublished test-results notes (RE-550).</para>
     /// <para>Empty whenever the engine is answering, which is every ordinary failure: an emulator
     /// nobody started, ports already held, an image that will not pull. Those reports are unchanged
     /// and their own remedies still lead.</para>

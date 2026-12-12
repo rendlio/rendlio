@@ -43,7 +43,7 @@ id → code resolution and the cell on the page — is proved end to end by
 ## Excel verdict
 
 **Not asked.** No Excel has been shown this profile. The composition *rules* are measured —
-`docs/internal/oracle-probes/FS-01-open-4-10.md` §6, replayed cell for cell by
+the unpublished oracle-probe record FS-01-open-4-10 §6, replayed cell for cell by
 `RegionalCompositionTests` — but what a box configured this way prints is a reading nobody has
 taken. FS-02 **OPEN-27** carries the remaining measurement question (ids 15–17's separator, and
 whether ids 20–21's separator is `sTime` or a fixed colon).

@@ -56,9 +56,7 @@ on:
     branches: [main]
     paths:
       # ── Build inputs ────────────────────────────────────────────────────────────────────────
-      # Every row here names the JOB that consumes it, exactly as the read half does — and on this
-      # half the naming is DERIVED too: the image build's COPY sources are read out of the
-      # Dockerfile and each row selecting one is held to naming `playground-email-image`. The
+      # Every row here names the JOB that consumes it, exactly as the read half does. The
       # `apps/**` row is exempt and has to be — it IS the lane tree, and every job here is an apps
       # job, so a comment on it would name all of them and mean nothing.
       - 'apps/**'
@@ -88,11 +86,11 @@ on:
       - 'spec/icons/**'
       - 'spec/drawing/preset-geometries.json'
       # playground + playground-email-image — the repo-wide MSBuild properties.
-      # TreatWarningsAsErrors and EnforceCodeStyleInBuild live here, so a change can redden either
+      # TreatWarningsAsErrors and EnforceCodeStyleInBuild live here, so a change can redden the
       # lane's `-warnaserror` build; the image build COPYs it beside the two files below.
       - 'Directory.Build.props'
       # playground + playground-email-image — the central package pins every restore here reads,
-      # policy is held against, and the image build COPYs them before its `--locked-mode` restore.
+      # and the image build COPYs them before its `--locked-mode` restore.
       - 'Directory.Packages.props'
       # playground + playground-email-image — the SDK pin every `dotnet` in this
       # workflow resolves through, and the image build COPYs it into the restore layer.
@@ -102,8 +100,8 @@ on:
       # the image is built from.
       - '.dockerignore'
       # playground + playground-email-image — the ROOT config, and an input to
-      # all three. `root = true` lives here and apps/.editorconfig's own first line says so, so the
-      # file-level rules both `Format check (.editorconfig)` steps enforce — charset, end_of_line,
+      # both. `root = true` lives here and apps/.editorconfig's own first line says so, so the
+      # file-level rules the `Format check (.editorconfig)` step enforces — charset, end_of_line,
       # insert_final_newline, trim_trailing_whitespace — are read from THIS file, and
       # EnforceCodeStyleInBuild (Directory.Build.props) puts its severities into both `-warnaserror`
       # builds. The image build COPYs it too, beside the MSBuild files above
@@ -138,9 +136,7 @@ on:
   pull_request:
     paths:
       # ── Build inputs ────────────────────────────────────────────────────────────────────────
-      # Every row here names the JOB that consumes it, exactly as the read half does — and on this
-      # half the naming is DERIVED too: the image build's COPY sources are read out of the
-      # Dockerfile and each row selecting one is held to naming `playground-email-image`. The
+      # Every row here names the JOB that consumes it, exactly as the read half does. The
       # `apps/**` row is exempt and has to be — it IS the lane tree, and every job here is an apps
       # job, so a comment on it would name all of them and mean nothing.
       - 'apps/**'
@@ -170,11 +166,11 @@ on:
       - 'spec/icons/**'
       - 'spec/drawing/preset-geometries.json'
       # playground + playground-email-image — the repo-wide MSBuild properties.
-      # TreatWarningsAsErrors and EnforceCodeStyleInBuild live here, so a change can redden either
+      # TreatWarningsAsErrors and EnforceCodeStyleInBuild live here, so a change can redden the
       # lane's `-warnaserror` build; the image build COPYs it beside the two files below.
       - 'Directory.Build.props'
       # playground + playground-email-image — the central package pins every restore here reads,
-      # policy is held against, and the image build COPYs them before its `--locked-mode` restore.
+      # and the image build COPYs them before its `--locked-mode` restore.
       - 'Directory.Packages.props'
       # playground + playground-email-image — the SDK pin every `dotnet` in this
       # workflow resolves through, and the image build COPYs it into the restore layer.
@@ -184,8 +180,8 @@ on:
       # the image is built from.
       - '.dockerignore'
       # playground + playground-email-image — the ROOT config, and an input to
-      # all three. `root = true` lives here and apps/.editorconfig's own first line says so, so the
-      # file-level rules both `Format check (.editorconfig)` steps enforce — charset, end_of_line,
+      # both. `root = true` lives here and apps/.editorconfig's own first line says so, so the
+      # file-level rules the `Format check (.editorconfig)` step enforces — charset, end_of_line,
       # insert_final_newline, trim_trailing_whitespace — are read from THIS file, and
       # EnforceCodeStyleInBuild (Directory.Build.props) puts its severities into both `-warnaserror`
       # builds. The image build COPYs it too, beside the MSBuild files above

@@ -52,7 +52,7 @@ It changes no code. No file under `src/`, no serializer behaviour, no fixture, n
 ## 1. Problem statement
 
 **The document that triggers it is a vendor template, not a constructed case.** The census in
-[`docs/internal/oracle-probes/FS-03-pictures.md`](../internal/oracle-probes/FS-03-pictures.md) §8,
+the unpublished oracle-probe record FS-03-pictures §8,
 over the 35 staged Microsoft templates, counted **150 anchored pictures in 15 of 35 workbooks**, of
 which **10 carry `@flipH`** and **1 carries `@rot` (`16200000`, a 270 degree turn)** —
 `03-Basic-customer-contact-list1.xlsx` has six flipped graphics, `13-Formula-tutorial1.xlsx` four

@@ -91,7 +91,7 @@ Then review the diff, re-probe the workbook and refresh `spec/excel-verdicts.jso
 
 **Desktop Excel refuses this workbook, and the reason is the fixture's own subject: seven of the
 fifteen error kinds §13 requires are literals Excel itself will not load from a `t="e"` cell.**
-Measured and bisected, not assumed — `docs/internal/oracle-probes/FS-02-num-fixture-load.md` §9
+Measured and bisected, not assumed — the unpublished oracle-probe record FS-02-num-fixture-load §9
 records the run at **Excel 16.0.20326** with FS-13 §2.2's settings, one fresh Excel instance per
 candidate. Each construct was probed **alone**, in an otherwise ordinary one-cell package:
 

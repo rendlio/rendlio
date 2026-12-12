@@ -98,8 +98,8 @@ public sealed partial class LaneDocumentationTests
     [Fact]
     public void The_publish_workflow_builds_the_gallery_before_it_pushes_the_image()
     {
-        // The generator is a gate: it refuses an unvalidatable report, an unsupported-content
-        // convert and a missing W9001. A gate that ran after the push would be a report on an image
+        // The generator is a gate: it refuses an unvalidatable report and an unsupported-content
+        // convert. A gate that ran after the push would be a report on an image
         // already in the registry.
         string workflow = Executable(LaneFiles.ReadText(LaneFiles.PublishWorkflow));
 

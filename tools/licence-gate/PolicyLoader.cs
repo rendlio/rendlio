@@ -221,8 +221,8 @@ internal static class PolicyLoader
     /// <c>vendoredAssets</c> is: a repo that ships no native library says so, and the section
     /// disappearing along with the component it described must be a DEP002 rather than a silent
     /// return to no coverage. While it IS empty the gate still watches the tree — a
-    /// <c>Cargo.lock</c> no entry names is DEP017, anywhere outside
-    /// <see cref="NativeComponentScanner.ProbeRoot"/> — so the first commit that adds a crate tree
+    /// <c>Cargo.lock</c> no entry names is DEP017, anywhere in the
+    /// tree — so the first commit that adds a crate tree
     /// turns the section on whether or not it remembers to declare itself.
     /// </summary>
     private static List<NativeComponent> ReadNativeComponents(JsonElement root, List<Finding> findings)

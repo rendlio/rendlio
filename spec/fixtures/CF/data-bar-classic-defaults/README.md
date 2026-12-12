@@ -16,7 +16,7 @@ Excel, and real Excel could only be asked with a hand-authored file: **Excel wri
 by default**, so no workbook saved by Excel is ever this case.
 
 The probe was run and is recorded in
-[`docs/internal/oracle-probes/FS-04-open-9.md`](../../../../docs/internal/oracle-probes/FS-04-open-9.md).
+the unpublished oracle-probe record FS-04-open-9.
 These bytes are the exact input it used (SHA-256
 `212f50ddb6c780673b5b3f2f153de96aced73e4a8d89cc29e02b3f47fb33b101`), so the readings can be
 re-derived rather than trusted:

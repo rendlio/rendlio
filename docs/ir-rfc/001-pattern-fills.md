@@ -186,7 +186,7 @@ Geometry: one default cell = **48 × 15 pt** (FS-03 §2.3's worked example `8*7+
 pt`; FS-03 §3's `defaultRowHeight` 15 for Calibri 11).
 
 Tiles: four are the oracle-probe measurements that recorded pixel **positions**
-(`docs/internal/oracle-probes/FS-01-open-1-6-7-9.md` §5). The fifth is **synthetic** — a 1-px
+(the unpublished oracle-probe record FS-01-open-1-6-7-9 §5). The fifth is **synthetic** — a 1-px
 checkerboard, the worst case any 8×8 monochrome tile can present to a run-merger. It is not a
 claim about any pattern Excel draws; it is there to bound the problem from above.
 
@@ -656,7 +656,7 @@ with one link to this file (hard rule 10).
 Every number in §2.8 came out of `Rendlio.Ir`'s own `IrJson.WriteUtf8` and `IrValidator.Validate`,
 built from this branch. The rig is deliberately **not** committed as a project: this change window
 is a documentation change and the RFC is its only artifact. So it is reproduced here in full
-instead — the probe record's own lesson (`docs/internal/oracle-probes/FS-01-open-1-6-7-9.md` §7) is
+instead — the probe record's own lesson (the unpublished oracle-probe record FS-01-open-1-6-7-9 §7) is
 that measurement tooling left outside git does not survive, and a code block in the document that
 cites it does survive.
 

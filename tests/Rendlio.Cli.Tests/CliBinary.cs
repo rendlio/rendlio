@@ -189,8 +189,8 @@ internal static class CliBinary
         }
 
         // The scrub, before the caller's own variables and after everything that stands in for an
-        // inherited one, so a row that sets a RENDLIO_* still wins and a row that does not gets the
-        // FS-15 §4 order with nothing of the developer's shell in it.
+        // inherited one, so a row that sets a RENDLIO_* still wins and a row that does not gets nothing
+        // of the developer's shell.
         foreach (string name in InheritedEngineVariables(startInfo.Environment))
         {
             startInfo.Environment.Remove(name);

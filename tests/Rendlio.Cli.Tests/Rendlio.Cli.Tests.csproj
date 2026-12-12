@@ -15,7 +15,7 @@
     <!-- The same two Linux native satellites `src/Rendlio.Cli` carries, and needed here for a
          second reason: most rows in this project drive `RendlioCli.Run` **in process**, so the
          natives are resolved out of this assembly's own output rather than out of the binary's.
-         Since RE-992 an accepted workbook is converted, so FS-06's shaping and FS-15 §9's
+         Since RE-992 an accepted workbook is converted, so FS-06's shaping is on the path of
          nearly every row here. The same line, for the same
          reason, is in tests/Rendlio.Engine.Tests, tests/Rendlio.Layout.Tests and
          tests/Rendlio.Text.Tests; that project's own comment carries the siting argument. -->

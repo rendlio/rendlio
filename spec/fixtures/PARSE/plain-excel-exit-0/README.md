@@ -83,13 +83,13 @@ and no Calibri is bundled — so the exit-0 claim was the parse stage's and a fu
 on those occurrences. FS-06 answered its own question in **§3.1**: a
 substitution is graded by what it changes about the page, the `Reason` column is the discriminator,
 and a `metric-substitute` row is `rendered` because the substitute states the requested family's
-advances and only the outlines differ. Both occurrences are gone. Measured through the CLI,
+advances and only the outlines differ. Both occurrences are gone. A conversion through the CLI
 gives:
 
 ```
 sheets convert spec/fixtures/PARSE/plain-excel-exit-0/input.xlsx
-  exit=1  status=warnings
-  warnings:  W9001/warn, W5002/info
+  exit=0  status=success
+  warnings:  W5002/info
   features:  F-PARSE-data-validation skipped ×2, F-PARSE-defined-names skipped ×1,
              F-PARSE-mc-compat skipped ×1, F-PARSE-pivot-refresh skipped ×2
   fonts.substitutions[]: [Calibri -> Carlito, metric-substitute]

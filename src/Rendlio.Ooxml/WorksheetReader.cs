@@ -924,7 +924,7 @@ public static class WorksheetReader
             {
                 // Two row elements carrying the same @r. §3 states no rule; the oracle probe
                 // recorded Excel accepting the file and merging the two elements' cells
-                // (docs/internal/oracle-probes/FS-01-open-1-6-7-9.md §6), which is what is
+                // (the unpublished oracle-probe record FS-01-open-1-6-7-9 §6), which is what is
                 // implemented — the first element's own properties stand, because nothing says the
                 // second re-declares the row's height or style (FS-01 OPEN-23 (d)).
                 draft = _rows[^1];

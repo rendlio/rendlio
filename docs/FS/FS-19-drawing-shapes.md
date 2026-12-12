@@ -71,7 +71,7 @@ declares it *informative*.
 | `xdr:contentPart` — an ISF/ink part | OUT of this module | FS-03 §14's "no `F-LAY-*` row and does not get one here" | not registered here |
 | a picture *frame* — the anchor → rectangle maths | — | FS-03 §14 | FS-03 |
 
-**Two of the four constructs in the last block were never observed.** `docs/internal/corpus-intake/shape-census.md`
+**Two of the four constructs in the last block were never observed.** the unpublished corpus-intake record shape-census
 counts 176 worksheet drawing parts across 363 workbooks and finds **no `xdr:contentPart` at all** and
 **no shape-level `a:blipFill`** — so the two rules this module states for them (§4's picture-fill row
 and the ink exclusion) are stated from the schema, not from a measurement, and nothing in either
@@ -217,7 +217,7 @@ channel `c` in [0, 255] to the fill the path would otherwise take:
 | `darkenLess` | `c' = round(0.804 × c)` |
 
 Observed on Excel 16.0.20326.20144, 2026-12-03 —
-[`docs/internal/oracle-probes/FS-19-open-rows.md`](../internal/oracle-probes/FS-19-open-rows.md)
+the unpublished oracle-probe record FS-19-open-rows
 §3.6 and §4.5 (**OPEN-5**, resolved). Twenty-four channel readings over six base colours, residual
 zero on all four modes. **The modulation is per channel in sRGB and not on HSL luminance**, which the
 two saturated non-primary bases are what establish; and `k = 0.804` rather than `0.8` is a reading
@@ -238,7 +238,7 @@ census never observed it, and it would still be tier 2 with `norm` on every path
 
 ### 2.2 The tier-1 candidate set
 
-Chosen against `docs/internal/corpus-intake/shape-census.md`, which counts 1187 preset occurrences
+Chosen against the unpublished corpus-intake record shape-census, which counts 1187 preset occurrences
 over 363 workbooks in two corpora and finds **twelve distinct presets, all of them below** — so this
 table covers **100 %** of observed preset occurrences, against the ≥ 95 % RE-1162 requires. It is
 deliberately wider than the twelve: both corpora are templates and bug-report attachments, neither is
@@ -277,7 +277,7 @@ which is what `upDownArrow` is — so there is nothing to transcribe and nothing
 draws.
 
 **The coverage claim survives, re-read rather than assumed.** `upArrow` is not among the twelve
-presets `docs/internal/corpus-intake/shape-census.md` observed, so the table still covers
+presets the unpublished corpus-intake record shape-census observed, so the table still covers
 **1187 of 1187** observed preset occurrences — 100 %, against the ≥ 95 % RE-1162 requires.
 **121 presets** are transcribed, out of the 122 this list names.
 
@@ -459,7 +459,7 @@ where the shape sits in the *authoring* coordinate space, and the two disagree i
 as they agree — `LAY/drawing-extent`'s four frames each carry a deliberately-disagreeing 9525-EMU
 placeholder for exactly this reason, and the census counts 1422 `a:xfrm` elements against 176 parts.
 **Measured** — observed on Excel 16.0.20326.20144, 2026-12-03
-([`docs/internal/oracle-probes/FS-19-open-rows.md`](../internal/oracle-probes/FS-19-open-rows.md)
+(the unpublished oracle-probe record FS-19-open-rows
 §3.11, §4.1; **OPEN-1** resolved): the anchor places the frame in **both origin and extent**. A frame
 whose `a:xfrm/a:off` named a rectangle 153 pt to the right printed at the anchor's x, and one whose
 `a:xfrm/a:ext` named twice the width printed at the anchor's width. The extent half is new — it is
@@ -474,7 +474,7 @@ What *is* read off a top-level `a:xfrm`:
 **The order is flip, then rotate — measured.** The standard states both operations and no order for
 their composition, and the two orders differ whenever a flip and a non-zero rotation are both
 present. Observed on Excel 16.0.20326.20144, 2026-12-03 —
-[`docs/internal/oracle-probes/FS-19-open-rows.md`](../internal/oracle-probes/FS-19-open-rows.md)
+the unpublished oracle-probe record FS-19-open-rows
 §3.10 and §4.2 (**OPEN-2**, resolved), on two arms that fail differently under the wrong order: a
 `rightArrow` with `flipH="1" rot="5400000"` prints pointing **up** (flip-then-rotate; the other order
 gives down), and the same shape with `flipV="1" rot="5400000"` prints pointing **down** (the other
@@ -633,7 +633,7 @@ that states the deviation (FS-00 §3 R2).
 ### 4.1 `ST_PresetPatternVal` coverages
 
 Observed on Excel 16.0.20326.20144, 2026-12-03 —
-[`docs/internal/oracle-probes/FS-19-open-rows.md`](../internal/oracle-probes/FS-19-open-rows.md)
+the unpublished oracle-probe record FS-19-open-rows
 §3.5 and §4.6 (**OPEN-8**, resolved). Excel's PDF export emits one tiling pattern per preset whose
 cell paints a 16 × 16 image, so these are counted out of Excel's own tile rather than sampled off a
 render. The tile is a 2× doubling of an 8 × 8 logical cell; `c` is stated in 64ths of that cell,
@@ -707,7 +707,7 @@ Three rules the table cannot carry:
    much, per type.
 3. **The width scales with the page scale factor** (FS-03 §5.3) and **with nothing else** — both
    halves measured. Observed on Excel 16.0.20326.20144, 2026-12-03
-   ([`docs/internal/oracle-probes/FS-19-open-rows.md`](../internal/oracle-probes/FS-19-open-rows.md)
+   (the unpublished oracle-probe record FS-19-open-rows
    §3.12, §3.13, §4.4, §4.18): at `pageSetup/@scale="50"` a stated 3 pt prints as 1.5 pt and a stated
    1 pt as 0.5 pt, with the geometry, the sheet-relative origin and the dash array all halving and
    the page margin **not** scaling; and a group whose `a:ext` is twice, half or two-by-one its
@@ -761,7 +761,7 @@ deviation: no code, no occurrence, and the stroke is the hairline `@w="0"` alrea
 ### 5.1 `ST_PresetLineDashVal` arrays
 
 Observed on Excel 16.0.20326.20144, 2026-12-03 —
-[`docs/internal/oracle-probes/FS-19-open-rows.md`](../internal/oracle-probes/FS-19-open-rows.md)
+the unpublished oracle-probe record FS-19-open-rows
 §3.3 and §4.8 (**OPEN-10**, resolved). Thirty-three readings, eleven presets at 1, 3 and 6 pt, and
 every array is an exact integer multiple of the line width `w` at all three. The dash **phase is 0**
 in all thirty-three.
@@ -791,7 +791,7 @@ call was RE-1162 phase 4b's, and it stands: nothing phase 4b draws re-derives a 
 ### 5.2 `ST_LineEndType` sizes
 
 Observed on Excel 16.0.20326.20144, 2026-12-03 —
-[`docs/internal/oracle-probes/FS-19-open-rows.md`](../internal/oracle-probes/FS-19-open-rows.md)
+the unpublished oracle-probe record FS-19-open-rows
 §3.4 and §4.9 (**OPEN-11**, resolved). 216 readings: six types × three `@w` × three `@len` × four
 stroke widths.
 
@@ -929,7 +929,7 @@ is corroboration rather than a decision. `LAY/textbox-rich`'s `Custom Insets` fr
 away, so a reader that ignored the attributes and one that ignored the defaults give different
 answers on it. **The corroboration exists now** and is what this paragraph anticipated rather than a
 decision it defers to: observed on Excel 16.0.20326.20144, 2026-12-03
-([`docs/internal/oracle-probes/FS-19-open-rows.md`](../internal/oracle-probes/FS-19-open-rows.md)
+(the unpublished oracle-probe record FS-19-open-rows
 §3.7), a frame whose `a:bodyPr` states no inset at all printed its text 7.22 pt from the frame's left
 edge and 3.57 pt further down than the same frame with all four insets at zero, and a frame stating
 91440/45720 explicitly printed at the same left inset as the frame stating nothing, and within
@@ -950,7 +950,7 @@ edge and 3.57 pt further down than the same frame with all four insets at zero, 
   thousandths of a percent (default 100 %), or `a:spcPts/@val` as an absolute in hundredths of a
   point. `a:spcBef` and `a:spcAft` add before and after the paragraph. **The percentage multiplies a
   per-line metric and not a paragraph-wide one** — measured, observed on Excel 16.0.20326.20144,
-  2026-12-03 ([`docs/internal/oracle-probes/FS-19-open-rows.md`](../internal/oracle-probes/FS-19-open-rows.md)
+  2026-12-03 (the unpublished oracle-probe record FS-19-open-rows
   §3.9, §4.13). One paragraph at 150 % whose middle line alone carries a 24 pt run among 9 pt ones
   printed baseline gaps of 37.11 pt into that line and 23.40 pt out of it; a paragraph-wide base
   would have given the 24 pt gap, 43.92 pt, for both. **`a:spcPts` is exact**: `val="1800"` printed
@@ -967,7 +967,7 @@ edge and 3.57 pt further down than the same frame with all four insets at zero, 
   counts 3832 theme-font references against 1228 explicit sizes, so this is the common path.
 - **`@sz`** is hundredths of a point. **Absent takes 1100** (11 pt) — measured, and it is a constant
   rather than the workbook's `Normal` size. Observed on Excel 16.0.20326.20144, 2026-12-03
-  ([`docs/internal/oracle-probes/FS-19-open-rows.md`](../internal/oracle-probes/FS-19-open-rows.md)
+  (the unpublished oracle-probe record FS-19-open-rows
   §3.7, §3.8, §4.12; **OPEN-14** resolved): a run stating no `@sz` printed at the same size as a
   `sz="1100"` control on the same sheet, and printed at that size again on a workbook whose `Normal`
   font is 14 pt, where a `sz="1400"` control printed 3 pt larger. **The 1800 this line used to state
@@ -999,7 +999,7 @@ edge and 3.57 pt further down than the same frame with all four insets at zero, 
 | `@horzOverflow="clip"` | as `@vertOverflow="clip"` on the other axis | as above |
 
 The `a:spAutoFit` row is measured, not inferred: observed on Excel 16.0.20326.20144, 2026-12-03
-([`docs/internal/oracle-probes/FS-19-open-rows.md`](../internal/oracle-probes/FS-19-open-rows.md)
+(the unpublished oracle-probe record FS-19-open-rows
 §3.17, §4.14; **OPEN-16** resolved). A text box Excel itself sized to five lines, then made half as
 tall **outside Excel** with its `a:spAutoFit` left in place, printed at the height the file states
 with three of its five lines gone. It did not re-grow.
@@ -1024,7 +1024,7 @@ with three of its five lines gone. It did not re-grow.
   different populations and a reader must be able to tell a turned *cell* from a turned *shape*.
 - **Text is never mirrored by a flip** — measured, and the general form of it. Observed on Excel
   16.0.20326.20144, 2026-12-03
-  ([`docs/internal/oracle-probes/FS-19-open-rows.md`](../internal/oracle-probes/FS-19-open-rows.md)
+  (the unpublished oracle-probe record FS-19-open-rows
   §3.10, §4.3; **OPEN-3** resolved): every text matrix measured across `flipH`, `flipV`,
   `flipH` + `rot`, and no flip at all has determinant **+1**, so not one of them is a reflection. A
   `@flipH` shape draws its text at the identity — unmirrored and unmoved.
@@ -1280,7 +1280,7 @@ many pages then drew the frame.
 
 Three of this section's rules were provisional and all three are now **measured** — observed on Excel
 16.0.20326.20144, 2026-12-03
-([`docs/internal/oracle-probes/FS-19-open-rows.md`](../internal/oracle-probes/FS-19-open-rows.md)
+(the unpublished oracle-probe record FS-19-open-rows
 §3.14–§3.16 and §4.15–§4.17). Two of the three held; the first did not:
 
 | case | what Excel does | code |
@@ -1655,12 +1655,12 @@ arm on a row still open, the *measured* one on a row phase 7 closed — and the 
 close it, or what is left of that task where the reading narrowed it rather than settling it.
 A rig task is a minimal probe workbook plus a
 `Rendlio.Harness.OracleRunner` export per FS-13 §2.2; probe inputs live under the git-ignored
-`corpus/probe/FS-19/` and the record under `docs/internal/oracle-probes/FS-19-*.md`.
+`corpus/probe/FS-19/` and the record under the unpublished oracle-probe record FS-19-*.
 
 **RE-1162 phase 7 ran them on 2026-12-03**, and the eighteen rows that named a runnable rig task —
 OPEN-1, 2, 3, 4, 5, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19 and 20 — each carry their reading
 below. The record is
-[`docs/internal/oracle-probes/FS-19-open-rows.md`](../internal/oracle-probes/FS-19-open-rows.md) and
+the unpublished oracle-probe record FS-19-open-rows and
 the driver is `tools/oracle-probe/fs19-open-rows.ps1`, which re-runs end to end.
 
 **Every one of those readings is an observation on Excel 16.0.20326.20144, and none of them is a rig

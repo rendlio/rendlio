@@ -163,9 +163,9 @@ public sealed class GalleryShapeTests(GeneratedGallery gallery)
     }
 
     [Fact]
-    public void Every_report_validates_against_schema_v1_and_carries_the_watermark_warning()
+    public void Every_report_validates_against_schema_v1()
     {
-        // The generator refuses a report that fails either of these, so a green run has already
+        // The generator refuses a report that fails this, so a green run has already
         // asserted it once. Asserted again here on the FILES, because the acceptance criterion is
         // about what gets published rather than about what the generator checked on the way past —
         // and because this is the row that fails if the refusal is ever weakened.
@@ -180,14 +180,6 @@ public sealed class GalleryShapeTests(GeneratedGallery gallery)
 
             string.Join("; ", JsonSchemaValidator.Validate(schema.RootElement, report.RootElement))
                 .ShouldBeEmpty($"'{path}' does not validate against schemas/compat-report.v1.schema.json");
-
-            report.RootElement.GetProperty("warnings")
-                .EnumerateArray()
-                .Select(warning => warning.GetProperty("code").GetString())
-                .ShouldContain(
-                    CompatReport.WatermarkWarningCode,
-                    $"'{path}' reports no {CompatReport.WatermarkWarningCode}. Every playground "
-                    + "conversion runs in evaluation watermark mode (FS-16 §1, FS-15 §9).");
 
             report.RootElement.GetProperty("mode").GetString().ShouldBe("convert");
             reports++;

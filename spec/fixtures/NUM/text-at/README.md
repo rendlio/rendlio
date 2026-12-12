@@ -92,7 +92,7 @@ Then review the diff, re-probe the workbook and refresh `spec/excel-verdicts.jso
 ## Excel verdict: opens
 
 **Desktop Excel loads this workbook.** Measured, not assumed —
-`docs/internal/oracle-probes/FS-02-num-fixture-load.md` §9 records the run
+the unpublished oracle-probe record FS-02-num-fixture-load §9 records the run
 (`dotnet run --project tools/fixture-verdicts -- probe --path spec/fixtures/NUM/text-at/input.xlsx`,
 **Excel 16.0.20326**, FS-13 §2.2 settings) against §3's controls. Every code it carries is a code §4
 recognises and §18 or §12 spells, so there is nothing here for Excel to reject — unlike

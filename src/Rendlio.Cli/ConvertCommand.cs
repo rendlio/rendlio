@@ -1,6 +1,5 @@
 using System.Security.Cryptography;
 using Rendlio.Engine;
-using Rendlio.Licensing;
 using Rendlio.Ooxml;
 using Rendlio.Report;
 
@@ -95,17 +94,11 @@ internal static class ConvertCommand
     /// assembly, so the one precedence rule this command has to demonstrate — flag beats variable
     /// beats default — could not be asserted without deciding another suite's exit codes.
     /// </param>
-    /// <param name="license">
-    /// What FS-15 §5 concluded for this run, as <see cref="LicenseGate"/> resolved it. Never
-    /// <see cref="LicenseOutcomeKind.Invalid"/>: §12 attempts no conversion under one, so the
-    /// invocation was refused before this method was reached.
-    /// </param>
     /// <returns>The outcome.</returns>
     internal static ConvertOutcome Run(
         TextWriter diagnostics,
         ParsedCommandLine commandLine,
         ConvertOptions options,
-        LicenseOutcome license,
         CliHost host)
     {
         // Read here rather than beside its validation below, because every refusal in this method
@@ -284,7 +277,7 @@ internal static class ConvertCommand
                         Now = host.Now,
                         Entropy = host.Entropy,
                     },
-                    WorkbookConversion.For(open, openInput, destination, license),
+                    WorkbookConversion.For(open, openInput, destination),
                     report =>
                     {
                         sealedReport = report;

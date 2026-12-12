@@ -6,7 +6,7 @@
 
 .DESCRIPTION
     Drives licensed desktop Excel over COM against the committed probe inputs and produces the
-    read-out paths recorded in `docs/internal/oracle-probes/FS-04-open-<n>.md`:
+    read-out paths recorded in the unpublished oracle-probe record FS-04-open-<n>:
 
       verdicts — opens every one of the ten under the FS-13 §2.2 pinned settings and reports the
                  verdict. This is the row `spec/excel-verdicts.json` carries, and it is the only
@@ -38,7 +38,7 @@
     row names the rig for the export, Open 13 because its answer is read off an exported PDF,
     which FS-13 §2.2 makes a rig reading. Settling any of the three on one dev box is the thing
     the RE-34 precedent forbids. Opens 3 and 11 were dispatched together with Open 17 and refused
-    (`docs/internal/oracle-probes/FS-04-open-3-11-17.md`); Open 13's input was authored later
+    (the unpublished oracle-probe record FS-04-open-3-11-17); Open 13's input was authored later
     (RE-1179) and no run has ever been dispatched for it, so it is in no refusal record.
 
 .EXAMPLE
@@ -484,7 +484,7 @@ function Show-Queued {
     'These are skipped by design, not by accident. FS-04 Opens 3 and 11 are locale- or'
     'export-dependent and their rows name the rig; settling either on a dev box is what the RE-34'
     'precedent forbids. FS-04 Open 17 is queued with them and has no input authored yet.'
-    'Refusal and blocker: docs/internal/oracle-probes/FS-04-open-3-11-17.md'
+    'Refusal and blocker: the unpublished oracle-probe record FS-04-open-3-11-17'
     ''
     'FS-04 Open 13 is queued for its own reason and is NOT in that refusal: its answer is a bar''s'
     'zero anchor read off an exported PDF, which FS-13 §2.2 makes a rig reading, and no run was ever'

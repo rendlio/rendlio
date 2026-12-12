@@ -340,7 +340,7 @@ public sealed class ExportBenchmarksVerbTests
     public void A_run_tree_holding_two_builds_of_one_engine_version_is_refused()
     {
         // The case OPEN-32's refusal was written for and could not see, measured on the rig on
-        // 2026-12-04 and recorded in docs/internal/fidelity/first-score/README.md §9. FS-13 §1.2
+        // 2026-12-04 and recorded in the unpublished fidelity note first-score §9. FS-13 §1.2
         // keys runs/ on <engineVersion> and the harness files a run under what the binary reported —
         // build metadata and all, `1.0.0+<sha>` — while the document's engine.version is the
         // informational product version, `1.0.0`, which every build of one release shares. So two

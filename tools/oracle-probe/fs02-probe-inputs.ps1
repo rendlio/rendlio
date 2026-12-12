@@ -8,7 +8,7 @@
     The seven workbooks are written by `tests/Rendlio.Harness/NumFixtures.ProbeInputs.cs` into the
     git-ignored probe tier (FS-13 §1.2), so nothing under `corpus/` is committed and the durable
     evidence is three things: the generator, the SHA-256 of what it writes, and the load verdict
-    desktop Excel gave those bytes — `docs/internal/oracle-probes/FS-02-num-fixture-load.md` §13.
+    desktop Excel gave those bytes — the unpublished oracle-probe record FS-02-num-fixture-load §13.
     `NumProbeInputTests` holds the generator to the recorded hashes; this script is what produced
     the verdicts beside them, so the next contributor can re-derive the table instead of trusting it.
 
@@ -31,7 +31,7 @@
 
     It settles NOTHING about what Excel prints. "Excel loads these bytes" is a file-level fact the
     ledger needs and is not an answer to any of the seven open decisions, all of which stay queued
-    to the FS-13 §2 rig (`docs/internal/oracle-probes/FS-02-open-1-2-3-5-6-7-8-9.md`). The one
+    to the FS-13 §2 rig (the unpublished oracle-probe record FS-02-open-1-2-3-5-6-7-8-9). The one
     input of the eight that is also a gating assertion, OPEN-7's `spec/fixtures/NUM/ampm-case/`,
     is a committed fixture and is probed by `tools/fixture-verdicts` like every other one.
 

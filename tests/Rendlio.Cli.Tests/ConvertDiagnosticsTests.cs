@@ -1,5 +1,4 @@
 using Rendlio.Engine;
-using Rendlio.Licensing;
 using Rendlio.Ooxml;
 using Rendlio.Report;
 
@@ -19,7 +18,7 @@ namespace Rendlio.Cli.Tests;
 /// </para>
 /// <para>
 /// Driven through <see cref="OutputProtocol.Run"/> rather than through
-/// <see cref="ConvertCommand.Run(TextWriter, ParsedCommandLine, ConvertOptions, LicenseOutcome, CliHost)"/>:
+/// <see cref="ConvertCommand.Run(TextWriter, ParsedCommandLine, ConvertOptions, CliHost)"/>:
 /// the console interrupt that
 /// reaches this branch for real is installed inside
 /// <see cref="ConversionEngine.ConvertFromConsole"/> and cannot be pressed from a test. The

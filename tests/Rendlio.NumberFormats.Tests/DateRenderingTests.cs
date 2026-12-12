@@ -168,7 +168,7 @@ public sealed class DateRenderingTests
 
     /// <summary>
     /// §10.1 rule 7, against the grid RE-34 read out of licensed Excel
-    /// (<c>docs/internal/oracle-probes/FS-01-open-4-10.md</c> §7.2): emit <c>-</c>, then render on
+    /// (the unpublished oracle-probe record FS-01-open-4-10 §7.2): emit <c>-</c>, then render on
     /// <c>|S|</c>. Every negative row of that grid's two date columns is here.
     /// </summary>
     /// <remarks>
@@ -238,7 +238,7 @@ public sealed class DateRenderingTests
     /// the count step 2 made of it. Every value here rounds to a magnitude of <b>zero</b> at the
     /// section's displayed unit, so a rule 1 asked about that count finds it non-negative and
     /// prints the 1900 epoch's day zero; asked about <c>v</c> it hashes, which is what Excel did
-    /// (<c>docs/internal/oracle-probes/FS-01-open-4-10.md</c> §7.2 hash-filled −1×10⁻⁷ under every
+    /// (the unpublished oracle-probe record FS-01-open-4-10 §7.2 hash-filled −1×10⁻⁷ under every
     /// date and elapsed code it carried).
     /// </summary>
     /// <remarks>
@@ -279,7 +279,7 @@ public sealed class DateRenderingTests
     /// The <b>zero row</b> of the same 1900 grid, which is the only row of it that renders — and
     /// therefore the control that says rule 1's gate is the sign rather than a small magnitude.
     /// Excel printed these three
-    /// (<c>docs/internal/oracle-probes/FS-01-open-4-10.md</c> §7.2, the 1900 table's `0` row), and
+    /// (the unpublished oracle-probe record FS-01-open-4-10 §7.2, the 1900 table's `0` row), and
     /// they are the values a gate spelled <c>v &lt;= 0</c>, or read off a sign bit, or moved ahead
     /// of the decimal conversion, would have hashed instead.
     /// </summary>

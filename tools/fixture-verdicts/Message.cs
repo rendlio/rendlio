@@ -98,8 +98,8 @@ internal static class Message
     internal static string Xlv016Evidence(string path) =>
         $"XLV016: {LedgerRelativePath}: '{path}': no usable evidence pointer — name the file, and "
         + "the section in it, that says what this workbook's Excel verdict is FOR (a fixture README "
-        + "or an anchor under docs/internal/oracle-probes/). It must contain that path: a verdict "
-        + "nobody can trace is a verdict nobody can review.";
+        + "or a section of an unpublished oracle-probe record, named as such). It must contain that "
+        + "path or that name: a verdict nobody can trace is a verdict nobody can review.";
 
     /// <summary>An undeclared refusal with nobody owning the fix.</summary>
     /// <param name="path">The row.</param>

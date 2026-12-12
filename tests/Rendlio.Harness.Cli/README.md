@@ -1295,7 +1295,7 @@ count of **files** per code.
 
 FS-13 §1.6's guard admits a confidential id at a destination inside the store; an id is the whole
 point of a corpus entry. §1.8's population has no id at all, and its aggregate is meant to be
-published — `docs/internal/fidelity-battery/<dataset>-<runId>.{json,md}` is a committed path. So the
+published — `the unpublished fidelity-battery record <dataset>-<runId>.{json,md}` is a committed path. So the
 rule is not "not outside the store" but **not at all**, at every destination including one inside it.
 Six arms: a `BAT-` handle, a ledger relative path or file name, a run of sixteen or more hexadecimal
 characters, the `--dir` root, the store root, and the machine or account name. Two values are let

@@ -2,7 +2,7 @@
 
   <!--
     apps/playground-samples/src/Rendlio.Playground.Samples — the FS-16 §3.3 sample-gallery
-    generator. It converts the public fixture set with the SAME CLI the worker image carries, in
+    generator. It converts the public fixture set with the SAME CLI the worker image carries, and
     writes the asset tree plus the gallery document the §3.3 endpoint serves.
     Release-time only: nothing in the deployed service references it, and it ships in no image.
 

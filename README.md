@@ -63,7 +63,7 @@ dotnet test
 ## Specifications
 
 This repository is spec-first. Start at `docs/FS/FS-00-architecture.md` — the
-normative conventions and the index of all functional specs (FS-01…FS-15).
+normative conventions and the index of all functional specs.
 Feature coverage is tracked in `spec/features.yaml` (the single source of truth
 for feature IDs); fixtures live under `spec/fixtures/` and are written **before**
 implementation.

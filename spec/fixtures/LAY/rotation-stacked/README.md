@@ -179,4 +179,4 @@ gains one Normal space advance per unit, and Carlito's space at 11 pt is 2.4868 
 the four cluster `xPt`s of `C2`'s column and the `x`/`xPt` of its `singleAccounting` rule — and the
 seventh, that rule's `w`, moved the other way, because §8 spans it `wIn − indent` and a wider indent
 narrows it. That opposed pair is the whole of the change: no other coordinate on either page moved.
-Record: [`docs/internal/oracle-probes/FS-03-open-2-3-4-5.md`](../../../../docs/internal/oracle-probes/FS-03-open-2-3-4-5.md) §2.
+Record: the unpublished oracle-probe record FS-03-open-2-3-4-5 §2.

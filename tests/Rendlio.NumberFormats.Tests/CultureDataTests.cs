@@ -10,7 +10,7 @@ namespace Rendlio.NumberFormats.Tests;
 /// <c>tools/gen-cultures</c> and committed, and it is the source of truth — deliberately NOT
 /// re-derived at build time, because ICU data varies by OS and ICU version and a
 /// regenerate-and-diff gate would both break on unrelated OS updates and make rendered output a
-/// function of the build runner (docs/internal/culture-snapshot.md). Nothing else would notice if
+/// function of the build runner (the unpublished culture-snapshot note). Nothing else would notice if
 /// a row lost its month names or the file drifted away from §15.4's list, so these tests are the
 /// whole guard: they read the committed data, and one of them reads §15.4 itself.</para>
 /// <para>Spot values, not a transcription. Asserting all 26 rows field for field here would be
@@ -65,7 +65,7 @@ public sealed class CultureDataTests
         }
 
         // Order too, not just membership: `All` documents itself as holding §15.4's order, and that
-        // order is what a reviewer reads a regeneration diff in (docs/internal/culture-snapshot.md
+        // order is what a reviewer reads a regeneration diff in (the unpublished culture-snapshot note
         // §4). Twenty-six of twenty-six present in a different sequence is a generator that stopped
         // transcribing the FS and started sorting.
         CultureData.All.Select(static culture => culture.Bcp47)

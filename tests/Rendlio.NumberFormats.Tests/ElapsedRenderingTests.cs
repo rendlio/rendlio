@@ -145,7 +145,7 @@ public sealed class ElapsedRenderingTests
     /// Rule 4's sign is the <b>value</b>'s and not §10.2 step 2's rounded count: a magnitude that
     /// rounds away to zero still prints the minus. Measured — RE-34 read <c>-0:00</c> back out of
     /// Excel for −1×10⁻⁷ under <c>[h]:mm</c> in a 1904 workbook
-    /// (<c>docs/internal/oracle-probes/FS-01-open-4-10.md</c> §7.2).
+    /// (the unpublished oracle-probe record FS-01-open-4-10 §7.2).
     /// </summary>
     /// <remarks>
     /// The 1900 rows are the same reading reaching the other arm: rule 4's hashing half is read off
@@ -242,7 +242,7 @@ public sealed class ElapsedRenderingTests
 
     /// <summary>
     /// §10.5 rule 4's 1904 arm, replayed cell by cell against the grid RE-34 read out of licensed
-    /// Excel — <c>docs/internal/oracle-probes/FS-01-open-4-10.md</c> §7.2, at build
+    /// Excel — the unpublished oracle-probe record FS-01-open-4-10 §7.2, at build
     /// 16.0.20326.20100. Rule 4 now calls both its arms Excel-verified and transcribes three of
     /// these strings into the FS; a transcription nothing runs is a claim, so all twenty-one
     /// elapsed cells of that grid are here, together with the 1900 control that makes the asymmetry
@@ -308,7 +308,7 @@ public sealed class ElapsedRenderingTests
     /// section's displayed unit, so a rule read off that count renders <c>0:00</c> for them; read
     /// off <c>v</c> they hash, which is what Excel did — the 1900 column of RE-34's grid
     /// hash-filled −1×10⁻⁷ under every elapsed code it carried
-    /// (<c>docs/internal/oracle-probes/FS-01-open-4-10.md</c> §7.2).
+    /// (the unpublished oracle-probe record FS-01-open-4-10 §7.2).
     /// </summary>
     /// <remarks>
     /// <para>The <c>-0.4</c> row is the control that makes the claim the <em>subject</em> rather
@@ -353,7 +353,7 @@ public sealed class ElapsedRenderingTests
     /// The <b>zero row</b> of the same 1900 grid, which is the only row of it that renders — and
     /// therefore the control that says rule 4's hashing half is gated on the sign rather than on a
     /// small magnitude. Excel printed these three
-    /// (<c>docs/internal/oracle-probes/FS-01-open-4-10.md</c> §7.2, the 1900 table's `0` row).
+    /// (the unpublished oracle-probe record FS-01-open-4-10 §7.2, the 1900 table's `0` row).
     /// </summary>
     /// <remarks>
     /// The date half of the same row is

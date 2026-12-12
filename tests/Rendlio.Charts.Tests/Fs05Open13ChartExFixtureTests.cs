@@ -11,7 +11,7 @@ namespace Rendlio.Charts.Tests;
 /// <para><b>Why these assertions exist.</b> RE-1240 measured how a <c>chartEx</c> part is reached
 /// and wrote the answer into FS-01 §2.1 as a normative row — the one row in that table that is a
 /// full Microsoft URI rather than an <c>officeDocument/2006</c> suffix. The whole of that row's
-/// evidence is this one package's bytes (<c>docs/internal/oracle-probes/FS-05-open-1-13.md</c>
+/// evidence is this one package's bytes (the unpublished oracle-probe record FS-05-open-1-13
 /// §13): the rig does not re-run in this suite. A workbook re-authored with its charts changed
 /// satisfies every census that asks about the <em>container</em> — a package count, an Excel-save
 /// count, a compression list — and would leave FS-01's row stating a URI no longer in the tree,
@@ -173,8 +173,8 @@ public sealed class Fs05Open13ChartExFixtureTests
             .ShouldHaveSingleItem(
                 $"FS-01 §2.1 has no row beginning `{Fs01ChartExRow}`. The row is what stops a "
                 + "chartEx part resolving to PartRole.Unknown, and spec/fixtures/CHT/chartex is the "
-                + "measurement it was written from (docs/internal/oracle-probes/"
-                + "FS-05-open-1-13.md §13)");
+                + "measurement it was written from (the unpublished oracle-probe record "
+                + "FS-05-open-1-13 §13)");
 
         row.ShouldContain(
             typeInBytes,

@@ -182,7 +182,7 @@ which is a `spec/fixtures/SEC/` case rather than a corpus one. Every one of the 
 tagged files, not one or two, so none of them is a near miss more workbooks would carry over the
 line. That is a tension in §1.7's own wording rather than in the corpus, it is FS-13 `OPEN-18`, filed
 for arbitration as `docs/rfc/0004-fs13-m1-coverage-rule.md` — whose Appendix A names all 41 — and the
-evidence with the per-feature counts is `docs/internal/corpus-intake/gap-batch-2.md` §5. What the report is still good for is the
+evidence with the per-feature counts is the unpublished corpus-intake record gap-batch-2 §5. What the report is still good for is the
 *other* gaps: a feature a workbook can select and that is under three files is real corpus work.
 
 ## 7. Getting the mirror back
@@ -191,7 +191,7 @@ evidence with the per-feature counts is `docs/internal/corpus-intake/gap-batch-2
 it. Both halves come back from what is committed:
 
 ```powershell
-# The real-world half: 328 entries, re-hashed against docs/internal/corpus-intake/poi-batch-1.json.
+# The real-world half: 328 entries, re-hashed against the unpublished corpus-intake record poi-batch-1.json.
 pwsh -File tools/corpus-mirror/rebuild-poi-batch-1.ps1 -PoiPath <poi-checkout>\test-data\spreadsheet
 
 # The synthetic half: 32 entries, written by their generator.
@@ -346,7 +346,7 @@ What a good run looks like, and it is **not** exit 0:
 - `PROVENANCE.md` appears under `setAside`. That is correct: it is not a workbook.
 
 Record the sweep's counts — files, holds, rejects by code, set-aside — in
-`docs/internal/corpus-intake/templates-batch-4-staging.md`. **Titles and counts only**: no path, no
+the unpublished corpus-intake record templates-batch-4-staging. **Titles and counts only**: no path, no
 hash, nothing that would put a confidential file's contents or location into a committed file.
 
 Onboarding the batch — allocating `CNF-` ids, writing sidecars, the oracle export and the scoring —

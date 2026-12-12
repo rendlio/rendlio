@@ -47,9 +47,9 @@ designators for the lowercase spelling — or does something else with it — is
 question. It was queued to the FS-13 §2 oracle rig and refused on 2026-11-06, because the rig had not
 been commissioned then and the designators are the culture's, so the answer needs a machine whose
 Office display language is *registered* rather than one that happens to have Excel. The rig was
-commissioned on 2026-11-25 (RE-1143) and `docs/ops/oracle-rig.md` §1 records its display
+commissioned on 2026-11-27 (RE-1143) and `docs/ops/oracle-rig.md` §1 records its display
 languages, so the row waits on the run now rather than on the machine:
-`docs/internal/oracle-probes/FS-02-open-1-2-3-5-6-7-8-9.md` §3.6. `A3` and `A4` are the
+the unpublished oracle-probe record FS-02-open-1-2-3-5-6-7-8-9 §3.6. `A3` and `A4` are the
 **provisional reading** the FS ships meanwhile, and they name the row so the probe's owner finds
 every site it has to flip: if the rig finds otherwise, §10.4 moves, and both pinned sites move with
 it — this fixture's `A3`/`A4` and `NUM/date-tokens` `A30`.
@@ -93,7 +93,7 @@ so that reuse is checked rather than assumed.
 ## Excel verdict: opens
 
 **Desktop Excel loads this workbook.** Measured, not assumed —
-`docs/internal/oracle-probes/FS-02-num-fixture-load.md` §12 records the run
+the unpublished oracle-probe record FS-02-num-fixture-load §12 records the run
 (`dotnet run --project tools/fixture-verdicts -- probe --path spec/fixtures/NUM/ampm-case/input.xlsx`,
 FS-13 §2.2 settings, one fresh instance) on 2026-11-12, at **Excel 16.0.20326** — the build
 `spec/excel-verdicts.json` names; the `EXCEL.EXE` it ran was file version 16.0.20326.20112, an

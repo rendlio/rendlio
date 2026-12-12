@@ -358,7 +358,6 @@ public sealed class AnchoredPicturesConversionTests
                     format == OutputFormat.Png
                         ? ConversionDestination.ToDirectory(Output.FullPath, null)
                         : ConversionDestination.ToFile(Output.PathTo(ConversionRun.DocumentName), null),
-                    ConversionRun.Unlicensed,
                     RecalcEngineSources.None),
                 static _ => { });
         }

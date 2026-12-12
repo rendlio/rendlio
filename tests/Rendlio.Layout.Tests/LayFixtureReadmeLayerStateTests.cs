@@ -55,7 +55,7 @@ namespace Rendlio.Layout.Tests;
 /// will be regenerated when they land — most of them do, for layers 3, 4 and 7, which genuinely are
 /// their own children's — and that is precisely what a number check can allow and a phrasing list
 /// never could. (That list was "layers 3, 4 and 7" while layer 7 was empty; RE-1163 wired it, and
-/// what the paragraph says of layer 3 now holds of 7 as well.) <c>none of layers 2</c> is the FS-15 OPEN-5 spelling of the same claim, banned here
+/// what the paragraph says of layer 3 now holds of 7 as well.) <c>none of layers 2</c> is another spelling of the same claim, banned here
 /// so it cannot come back through a fixture README; FS module prose is its own module census's
 /// business and is not read from this assembly.</para>
 /// <para><b>Why the number census is cut into clauses, and which layers it judges.</b> One sentence

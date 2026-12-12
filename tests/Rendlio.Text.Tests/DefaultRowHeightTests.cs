@@ -125,7 +125,6 @@ public sealed class DefaultRowHeightTests
     public static TheoryData<string> Open13Documents() => new()
     {
         "docs/FS/FS-06-fonts-text.md",
-        "docs/internal/oracle-probes/FS-06-open-2-row-padding.md",
         $"spec/fixtures/{Fixture}/README.md",
     };
 

@@ -56,7 +56,7 @@ internal static class Fs19Tier1
     internal static readonly ImmutableArray<string> WithoutADefinition = ["upArrow"];
 
     /// <summary>
-    /// The twelve presets <c>docs/internal/corpus-intake/shape-census.md</c> observed, with the
+    /// The twelve presets the unpublished corpus-intake record shape-census observed, with the
     /// occurrence counts it gives them.
     /// </summary>
     /// <remarks>

@@ -4,7 +4,7 @@ using System.Reflection;
 namespace Rendlio.Report;
 
 /// <summary>
-/// What this build says about itself: its version, its commit, and the FS-15 §7 release-date
+/// What this build says about itself: its version, its commit, and its release-date
 /// stamp. Read once from the assembly's own attributes — never from the clock, the environment or
 /// the filesystem — so the answer is a property of the binary and identical on every host that
 /// runs it (FS-00 §3 R4).
@@ -12,7 +12,7 @@ namespace Rendlio.Report;
 /// <remarks>
 /// <para>
 /// Engine-internal in the FS-09 §6 sense — a contract between this repo's projects, not part of
-/// the FS-14 public facade — and public in C# for one reason: three projects read it, across
+/// the FS-14 public facade — and public in C# for one reason: two projects read it, across
 /// layers. <see cref="Engine"/> is the FS-09 §2 report envelope's <c>engine</c> block
 /// (<c>Rendlio.Engine</c>), and <see cref="Version"/>, <see cref="Commit"/> and
 /// <see cref="ReleaseDate"/> are the FS-10 §3 version banner (<c>Rendlio.Cli</c>).
@@ -23,7 +23,7 @@ namespace Rendlio.Report;
 /// own, so nothing can cycle back through it.
 /// </para>
 /// <para>
-/// Reflection, and deliberately: FS-15 §7 specifies an assembly attribute, and the values are
+/// Reflection, and deliberately: the release date is an assembly attribute, and the values are
 /// read once into <see langword="static"/> properties, so nothing here is on a hot path or in the
 /// way of trimming (the attributes are on this assembly, which is always present).
 /// </para>
@@ -31,7 +31,7 @@ namespace Rendlio.Report;
 public static class RendlioBuild
 {
     /// <summary>
-    /// The release date a build with no <c>SOURCE_DATE_EPOCH</c> carries — FS-15 §7 item 4.
+    /// The release date a build with no <c>SOURCE_DATE_EPOCH</c> carries.
     /// </summary>
     /// <remarks>
     /// The epoch. It is deliberately not today's date: that would make the build
@@ -39,7 +39,7 @@ public static class RendlioBuild
     /// </remarks>
     public const string DevelopmentReleaseDate = "1970-01-01";
 
-    /// <summary>The format FS-15 §7 and FS-09 §2 write the release date in.</summary>
+    /// <summary>The format FS-09 §2 writes the release date in.</summary>
     public const string ReleaseDateFormat = "yyyy-MM-dd";
 
     /// <summary>
@@ -49,7 +49,7 @@ public static class RendlioBuild
     /// FS-10 §3 prints a commit in the version banner but does not say what an unstamped build
     /// prints, so FS-10 OPEN-4 records the gap and this token is its documented fallback: the
     /// banner keeps one shape on every build, and says plainly that it does not know, rather
-    /// than quietly losing a field. FS-15 §7 item 4 sets the same precedent for the date.
+    /// than quietly losing a field. <see cref="DevelopmentReleaseDate"/> sets the same precedent for the date.
     /// </remarks>
     public const string UnknownCommit = "unknown";
 
@@ -58,7 +58,7 @@ public static class RendlioBuild
     /// an <see cref="AssemblyMetadataAttribute"/>.
     /// </summary>
     /// <remarks>
-    /// The repo-wide half of FS-15 §7 item 1's "every release assembly": the strongly-typed
+    /// The repo-wide half of the "every release assembly" stamp: the strongly-typed
     /// <see cref="RendlioReleaseDateAttribute"/> would need every project to reference this one,
     /// which FS-00 §4's leaf-library layout forbids, so the diagnostic stamp travels as metadata
     /// and the typed stamp lives here. Same property, same value, and asserted to agree.
@@ -66,7 +66,7 @@ public static class RendlioBuild
     public const string ReleaseDateMetadataKey = "RendlioReleaseDate";
 
     /// <summary>
-    /// The release date of this build, <c>yyyy-MM-dd</c> — FS-15 §7's stamp.
+    /// The release date of this build, <c>yyyy-MM-dd</c>.
     /// </summary>
     /// <exception cref="InvalidOperationException">
     /// The assembly carries no <see cref="RendlioReleaseDateAttribute"/>, or its value is not an
@@ -112,7 +112,7 @@ public static class RendlioBuild
     public static EngineInfo Engine => Stamp.Value.Engine;
 
     /// <summary>
-    /// Reads the FS-15 §7 stamp off an assembly, validating it.
+    /// Reads the release-date stamp off an assembly, validating it.
     /// </summary>
     /// <param name="assembly">The assembly to read.</param>
     /// <returns>The release date, <c>yyyy-MM-dd</c>.</returns>
@@ -135,8 +135,8 @@ public static class RendlioBuild
         {
             throw new InvalidOperationException(
                 $"'{assembly.GetName().Name}' carries no [assembly: RendlioReleaseDate(...)]. "
-                + "FS-15 §7 validates every licence against that stamp, so a build without one "
-                + "cannot answer whether a licence covers it. Directory.Build.props applies it "
+                + "FS-09 §2 writes that stamp into every report, so a build without one cannot "
+                + "say when it was released. Directory.Build.props applies it "
                 + $"unconditionally — from $(RendlioReleaseDate), '{DevelopmentReleaseDate}' when "
                 + "SOURCE_DATE_EPOCH is unset — so this means the stamp was removed.");
         }
@@ -152,8 +152,7 @@ public static class RendlioBuild
         {
             throw new InvalidOperationException(
                 $"'{assembly.GetName().Name}' is stamped with release date '{stamped}', which is "
-                + $"not '{ReleaseDateFormat}'. FS-15 §7 compares it against a licence's "
-                + "maintenance_until and FS-09 §2 writes it into every report, so an unparseable "
+                + $"not '{ReleaseDateFormat}'. FS-09 §2 writes it into every report, so an unparseable "
                 + "stamp is a build defect rather than a value to work around.");
         }
 
@@ -163,7 +162,7 @@ public static class RendlioBuild
     /// <summary>Everything this build says about itself, read once.</summary>
     /// <param name="Version">Semver, without build metadata.</param>
     /// <param name="Commit">Build metadata, or <see cref="UnknownCommit"/>.</param>
-    /// <param name="ReleaseDate">The FS-15 §7 stamp.</param>
+    /// <param name="ReleaseDate">The release-date stamp.</param>
     private sealed record BuildStamp(string Version, string Commit, string ReleaseDate)
     {
         /// <summary>The FS-09 §2 <c>engine</c> block for this build.</summary>

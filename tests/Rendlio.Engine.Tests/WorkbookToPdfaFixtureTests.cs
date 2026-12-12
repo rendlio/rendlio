@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using Rendlio.Ir;
-using Rendlio.Licensing;
 using Rendlio.Render.Pdf;
 using Rendlio.Render.Pdf.Tests;
 using Rendlio.Report;
@@ -68,7 +67,7 @@ public sealed class WorkbookToPdfaFixtureTests
     /// whole of the difference.
     /// </remarks>
     private const string DeterministicPdfaSha256 =
-        "c52a500fb728d5298bd8b1715988463cbf0782c01410f78e8bca2aee19fd19ba";
+        "19a4978b5f62264d25f3d7fd585daaf66e1747b1803402cea9cfcf443d05e15b";
 
     /// <summary>
     /// The engine version <see cref="DeterministicPdfaSha256"/> and the byte counts below were
@@ -93,13 +92,13 @@ public sealed class WorkbookToPdfaFixtureTests
     private const string Header = "%PDF-1.7";
 
     /// <summary>The produced PDF/A-2b document's size, at <see cref="MeasuredEngineVersion"/>.</summary>
-    private const int PdfaByteCount = 33_464;
+    private const int PdfaByteCount = 13_405;
 
     /// <summary>
     /// The PDF 1.7 emission of the same workbook, which is <c>PDF/workbook-to-pdf</c>'s own pinned
     /// size — repeated here because the difference between the two is what this fixture publishes.
     /// </summary>
-    private const int Pdf17ByteCount = 33_275;
+    private const int Pdf17ByteCount = 13_216;
 
     /// <summary>This fixture's committed workbook.</summary>
     private static string InputPath => Path.Combine(RepoPaths.Fixture(Fixture), "input.xlsx");
@@ -469,13 +468,13 @@ public sealed class WorkbookToPdfaFixtureTests
         run.Pdf.Length.ShouldBe(Pdf17ByteCount);
         Convert.ToHexString(SHA256.HashData(run.Pdf)).ToLowerInvariant()
             .ShouldBe(
-                "2e8637417e0c31ac7b2762a1beecb757e029333544dc4eeb2703b12288a7f1c7",
+                "5d392af7091a8cca4cf47cde209957804bddf3c0549cfb6c859c4ee48fe947d1",
                 "PDF/workbook-to-pdf's pinned digest, over the same bytes: the two fixtures' inputs "
                 + "are one file and `--format pdf` is unchanged by this fixture's existence.");
     }
 
     [Fact]
-    public void An_unlicensed_run_carries_W9001_and_the_same_one_deviation_the_pdf_arm_records()
+    public void A_run_carries_no_warning_and_the_same_one_deviation_the_pdf_arm_records()
     {
         using ConversionRunResult run = Pdfa();
 
@@ -483,12 +482,7 @@ public sealed class WorkbookToPdfaFixtureTests
         // claim worth pinning here: selecting PDF/A-2b costs this workbook no warning and no entry
         // of its own. FS-09 §3 filters `rendered` occurrences in convert mode, so a substituted
         // glyph would show up as W7002 alone; there is none (row 5's control above).
-        ReportWarning warning = run.Report.Warnings.ShouldHaveSingleItem();
-        warning.Code.ShouldBe(LicenseWarnings.NoLicenceFound);
-
-        // The severity too, because the README's warnings row publishes it and because it is what
-        // the FS-09 §4 ladder reads.
-        warning.Severity.ShouldBe(WarningSeverity.Warn);
+        run.Report.Warnings.ShouldBeEmpty();
 
         run.Report.Result.Status.ShouldBe(ReportStatus.Warnings);
         run.Outcome.ExitCode.ShouldBe(ReportStatus.Warnings.ToExitCode());
@@ -587,7 +581,7 @@ public sealed class WorkbookToPdfaFixtureTests
         IrPage page = ir.Pages.ShouldHaveSingleItem();
         page.WidthPt.ShouldBe(612.0);
         page.HeightPt.ShouldBe(792.0);
-        page.Ops.Count.ShouldBe(17, "the README's op count for the page.");
+        page.Ops.Count.ShouldBe(16, "the README's op count for the page.");
         ir.Fonts.ShouldHaveSingleItem().Family.ShouldBe("Carlito");
 
         PdfMetadata.Packet(pdfa.Pdf).Length.ShouldBe(1_287, "the README's XMP packet size.");

@@ -4,7 +4,7 @@ namespace Rendlio.NumberFormats;
 
 /// <summary>
 /// Composes FS-02 §16.3's machine-composed built-in codes from a <see cref="RegionalProfile"/>, by
-/// the rules <c>docs/internal/oracle-probes/FS-01-open-4-10.md</c> §6 measured and only those.
+/// the rules the unpublished oracle-probe record FS-01-open-4-10 §6 measured and only those.
 /// </summary>
 /// <remarks>
 /// <para><b>Every rule here reproduces both passes of the probe's lever.</b> §6's table is two

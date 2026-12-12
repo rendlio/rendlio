@@ -305,39 +305,6 @@ public static class Features
     /// <summary>wrap text (FS-03, milestone M1).</summary>
     public const string F_LAY_Wrap = "F-LAY-wrap";
 
-    /// <summary>RendlioLicense factories incl. Community() (FS-14, milestone M4).</summary>
-    public const string F_LIC_ApiLicenseObjects = "F-LIC-api-license-objects";
-
-    /// <summary>license info/validate commands (FS-10, milestone M2).</summary>
-    public const string F_LIC_CliLicenseCmds = "F-LIC-cli-license-cmds";
-
-    /// <summary>embedded generic community licence resource (FS-15, milestone M4).</summary>
-    public const string F_LIC_CommunityEmbedded = "F-LIC-community-embedded";
-
-    /// <summary>flag/env/file discovery order (FS-15, milestone M1).</summary>
-    public const string F_LIC_Discovery = "F-LIC-discovery";
-
-    /// <summary>affiliates claim validation + display (FS-15, milestone M1).</summary>
-    public const string F_LIC_EnterpriseAffiliates = "F-LIC-enterprise-affiliates";
-
-    /// <summary>ES256 compact-JWS licence verification (FS-15, milestone M1).</summary>
-    public const string F_LIC_JwsVerify = "F-LIC-jws-verify";
-
-    /// <summary>embedded key table, rotation + compromise handling (FS-15, milestone M1).</summary>
-    public const string F_LIC_KeyTable = "F-LIC-key-table";
-
-    /// <summary>license info command (FS-15, milestone M1).</summary>
-    public const string F_LIC_LicenseInfo = "F-LIC-license-info";
-
-    /// <summary>perpetual-fallback maintenance validation (FS-15, milestone M1).</summary>
-    public const string F_LIC_ReleaseDateRule = "F-LIC-release-date-rule";
-
-    /// <summary>30-day trial rule on system UTC (FS-15, milestone M1).</summary>
-    public const string F_LIC_TrialExpiry = "F-LIC-trial-expiry";
-
-    /// <summary>evaluation watermark path emission (FS-15, milestone M1).</summary>
-    public const string F_LIC_Watermark = "F-LIC-watermark";
-
     /// <summary>TRUE/FALSE and error literal passthrough (FS-02, milestone M1).</summary>
     public const string F_NUM_BoolError = "F-NUM-bool-error";
 
@@ -818,17 +785,6 @@ public static class Features
         F_LAY_UsedRange,
         F_LAY_Valign,
         F_LAY_Wrap,
-        F_LIC_ApiLicenseObjects,
-        F_LIC_CliLicenseCmds,
-        F_LIC_CommunityEmbedded,
-        F_LIC_Discovery,
-        F_LIC_EnterpriseAffiliates,
-        F_LIC_JwsVerify,
-        F_LIC_KeyTable,
-        F_LIC_LicenseInfo,
-        F_LIC_ReleaseDateRule,
-        F_LIC_TrialExpiry,
-        F_LIC_Watermark,
         F_NUM_BoolError,
         F_NUM_Builtin,
         F_NUM_CjkEra,
@@ -1056,17 +1012,6 @@ public static class Features
         new(F_LAY_UsedRange, "M1"),
         new(F_LAY_Valign, "M1"),
         new(F_LAY_Wrap, "M1"),
-        new(F_LIC_ApiLicenseObjects, "M4"),
-        new(F_LIC_CliLicenseCmds, "M2"),
-        new(F_LIC_CommunityEmbedded, "M4"),
-        new(F_LIC_Discovery, "M1"),
-        new(F_LIC_EnterpriseAffiliates, "M1"),
-        new(F_LIC_JwsVerify, "M1"),
-        new(F_LIC_KeyTable, "M1"),
-        new(F_LIC_LicenseInfo, "M1"),
-        new(F_LIC_ReleaseDateRule, "M1"),
-        new(F_LIC_TrialExpiry, "M1"),
-        new(F_LIC_Watermark, "M1"),
         new(F_NUM_BoolError, "M1"),
         new(F_NUM_Builtin, "M1"),
         new(F_NUM_CjkEra, "M5"),

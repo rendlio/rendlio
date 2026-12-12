@@ -421,7 +421,7 @@ internal static class CfCellIs
     /// <remarks>
     /// Written out rather than read off <see cref="CfCompareClass"/>'s declaration order. The order
     /// is a measured fact — Open 1, resolved against Excel 16.0.20326.20100, evidence
-    /// <c>docs/internal/oracle-probes/FS-04-open-1-8.md</c> §3 — and a member added or moved in that
+    /// the unpublished oracle-probe record <c>FS-04-open-1-8</c> §3 — and a member added or moved in that
     /// enum for an unrelated reason must not be able to change it without touching this line.
     /// </remarks>
     private static int Rank(CfCompareClass valueClass) => valueClass switch

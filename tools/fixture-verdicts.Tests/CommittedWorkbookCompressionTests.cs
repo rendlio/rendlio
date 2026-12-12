@@ -42,14 +42,14 @@ public sealed class CommittedWorkbookCompressionTests
     /// <para>Seven groups and one copy of a file in one of them, and in all seven each file is a
     /// reading whose evidence is the bytes Excel produced. <c>Fs06Open2ProbeEvidenceTests</c> hashes
     /// the row-height eight against
-    /// <c>docs/internal/oracle-probes/FS-06-open-2-row-padding.md</c>, and that class also holds the
+    /// The unpublished oracle-probe record FS-06-open-2-row-padding, and that class also holds the
     /// whole of this list against the tree — these forty are the only Excel-authored workbooks
     /// in it. Re-packing one would destroy the thing it is for.</para>
     /// <para>FS-06 OPEN-2's row-height sweep is the eight under
     /// <c>spec/fixtures/TXT/default-row-height-excel-sweep/</c>; FS-03 OPEN-1's MDW sweep
-    /// (<c>docs/internal/oracle-probes/FS-03-open-1-mdw.md</c>, 2026-11-28) is the eight under
+    /// (the unpublished oracle-probe record FS-03-open-1-mdw, 2026-11-28) is the eight under
     /// <c>spec/fixtures/LAY/mdw-probes/</c>; FS-05's six M4 chart probes
-    /// (<c>docs/internal/oracle-probes/FS-05-m4-features.md</c>, 2026-11-29) are six of the fourteen
+    /// (the unpublished oracle-probe record FS-05-m4-features, 2026-11-29) are six of the fourteen
     /// under <c>spec/fixtures/CHT/</c>.</para>
     /// <para>The two under <c>spec/fixtures/CF/</c> are FS-04 §5.11's expression fixtures
     /// (RE-1153). Their subject is a <em>helper block</em> holding Excel's own computed value for
@@ -57,13 +57,13 @@ public sealed class CommittedWorkbookCompressionTests
     /// Excel save can carry one. Their READMEs say so under "Provenance", and
     /// <c>tools/oracle-probe/fs04-expression-fixtures.ps1</c> is the driver that wrote them.</para>
     /// <para>The seventh under <c>spec/fixtures/CHT/</c> is FS-05 Open 13's chartEx probe
-    /// (<c>docs/internal/oracle-probes/FS-05-open-1-13.md</c> §13, 2026-11-29, RE-1240), the single
+    /// (the unpublished oracle-probe record FS-05-open-1-13 §13, 2026-11-29, RE-1240), the single
     /// package in the tree carrying a <c>chartEx</c> part. What it witnesses is the relationship
     /// type and content type Excel writes for one, so only Excel's own save can carry it;
     /// <c>tools/oracle-probe/fs05-open-1-13.ps1 -Verb chartex</c> is the driver that wrote
     /// it.</para>
     /// <para>The remaining seven under <c>spec/fixtures/CHT/</c> are FS-05's M6 family probes
-    /// (<c>docs/internal/oracle-probes/FS-05-m6-families.md</c>, 2026-12-04, RE-1246): the stacked
+    /// (the unpublished oracle-probe record FS-05-m6-families, 2026-12-04, RE-1246): the stacked
     /// groupings, doughnut and ofPie, radar, bubble, stock, surface and the 3-D views. Each asks
     /// what Excel's own writer emits for a family FS-05 had never measured, and — for surface and
     /// the 3-D views — what its own exporter draws, so only an Excel save can carry the answer;
@@ -134,7 +134,7 @@ public sealed class CommittedWorkbookCompressionTests
     /// <remarks>
     /// <para>These are the FS-01 OPEN-1/6/7/9 probe packages and the two fixtures that share their
     /// shape. They were authored once, and the truth tables in
-    /// <c>docs/internal/oracle-probes/FS-01-open-1-6-7-9.md</c>, in the normative FS text and in
+    /// The unpublished oracle-probe record FS-01-open-1-6-7-9, in the normative FS text and in
     /// <c>spec/excel-verdicts.json</c> were all observed against these exact bytes; nothing in
     /// <c>ParseFixtures.All</c> or <c>StyleFixtures.All</c> names them, which is why the
     /// tree-wide regeneration that stored everything else left them alone.

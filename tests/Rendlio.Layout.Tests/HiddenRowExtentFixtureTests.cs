@@ -16,7 +16,7 @@ namespace Rendlio.Layout.Tests;
 /// 2026-12-09 (RE-1455) — desktop Excel's own export of this shape has <c>/Count 0</c>, an empty
 /// <c>/Kids</c> and no <c>/MediaBox</c>, and the same holds for `PUB-0076`'s real bytes, which is
 /// what the first fidelity score published a `C-RENDER-FAIL` against. The record is
-/// <c>docs/internal/oracle-probes/FS-03-hidden-row-pagination.md</c>.
+/// the unpublished oracle-probe record FS-03-hidden-row-pagination.
 /// </para>
 /// <para>
 /// <b>No golden.</b> A sheet that emits zero pages has no display list to serialise, so FS-03's

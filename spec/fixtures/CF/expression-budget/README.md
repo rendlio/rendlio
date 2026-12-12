@@ -212,7 +212,7 @@ package is built at test time by `CfExpressionBudgetFixture`, which is an `inter
 measuring W2512 here from real engine calls means either widening that generator's visibility or
 copying it into the lane, and both are larger changes than the measurement. The five other CF
 fixtures of this programme carry committed `input.xlsx` bytes and are measured; this one is named as
-owed, in `docs/internal/test-results/RE-1153/acceptance.md`, rather than quietly skipped.
+owed, in the unpublished test-results note RE-1153/acceptance, rather than quietly skipped.
 
 What that costs is bounded and worth stating: §8 counts (rule, cell) pairs and has nothing to say
 about what a condition answered, so the product, the trip point and the request shape — everything
@@ -231,5 +231,5 @@ The expectation above still does not move: the guards it is taken from pass no
 `ICfExpressionEvaluator` to `CfRun.Of` and take `CfUnavailableExpressionEvaluator` whatever is on
 disk, and on the shipped path `artifacts/native/` is git-ignored, so a checkout that has not run the
 container build has nothing for the probe to find. Converting a workbook with the library actually
-loaded is filed as **RE-1490**; `docs/internal/test-results/RE-1153/acceptance.md` is the acceptance
+loaded is filed as **RE-1490**; the unpublished test-results note RE-1153/acceptance is the acceptance
 evidence, and the record of what the shipped path did before RE-1460.

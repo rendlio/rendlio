@@ -70,18 +70,6 @@ internal static class BatteryRun
     /// <summary>The markdown rendering's extension, beside a <c>--report</c> aggregate.</summary>
     internal const string MarkdownSuffix = ".md";
 
-    /// <summary>
-    /// The committed home of a published aggregate — FS-13 §1.8, and never <c>data/benchmarks/</c>.
-    /// </summary>
-    /// <remarks>
-    /// <c>data/benchmarks/</c> is §5's scoreboard export, whose denominators are the corpus's. A
-    /// battery aggregate placed there would move a population nobody licensed into a published
-    /// percentage, which is the one thing §1.8 forbids in so many words. This path is documentation:
-    /// the verb writes wherever <c>--report</c> points, and the guard is what decides whether the
-    /// bytes may go there at all.
-    /// </remarks>
-    internal const string PublishedDirectory = "docs/internal/fidelity-battery";
-
     /// <summary>Runs the verb.</summary>
     /// <param name="repoRoot">Absolute repo root.</param>
     /// <param name="config">The harness configuration.</param>

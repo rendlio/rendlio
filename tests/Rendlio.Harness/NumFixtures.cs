@@ -656,7 +656,7 @@ internal static partial class NumFixtures
     /// Every code here is one Excel accepts, deliberately: the two negative boundaries §14 draws —
     /// <c>[ColorN]</c> outside 1–56, and a colour name that is not one of the eight English ones —
     /// are codes desktop Excel refuses to load (measured,
-    /// <c>docs/internal/oracle-probes/FS-02-num-fixture-load.md</c> §4), and this workbook has to
+    /// the unpublished oracle-probe record FS-02-num-fixture-load §4), and this workbook has to
     /// stay loadable because its <c>indexedColors</c> override is what the later end-to-end tier
     /// reads. Those two live in <see cref="InvalidFormats"/> and in the compiler's own tests; the
     /// fixture README says so.
@@ -689,7 +689,7 @@ internal static partial class NumFixtures
     /// of the same kind is attributable to the code and nothing else.</para>
     /// <para><b>Excel refuses this workbook, and exactly two of the era/calendar codes are why</b> —
     /// the two that put an era token and a <c>B1</c>/<c>B2</c> in one code
-    /// (<c>docs/internal/oracle-probes/FS-02-era-fixture-load.md</c> §3). Every other era,
+    /// (the unpublished oracle-probe record FS-02-era-fixture-load §3). Every other era,
     /// <c>[DBNumN]</c> and Buddhist-calendar spelling above opens on its own. The four §4-boundary
     /// codes at the end are Excel-refused too, measured across both records: <c>[ENG]0</c>,
     /// <c>[123]0</c> and <c>[Color99]0</c> in <c>FS-02-num-fixture-load.md</c> §4, and
@@ -796,7 +796,7 @@ internal static partial class NumFixtures
     /// see: the engine returns an unhashed rendering and a flag, and §17 rules 2–4 run in layout. The
     /// fixture README records that deferral.</para>
     /// <para>Every error literal here is one desktop Excel loads from a cached <c>t="e"</c> cell
-    /// (<c>docs/internal/oracle-probes/FS-02-num-fixture-load.md</c> §9.2), so unlike
+    /// (the unpublished oracle-probe record FS-02-num-fixture-load §9.2), so unlike
     /// <see cref="BoolError"/> this workbook is not a refusal fixture — §13's full list is that
     /// fixture's subject, and §17 rule 1 needs one error and not fifteen.</para>
     /// </remarks>

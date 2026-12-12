@@ -18,7 +18,7 @@ namespace Rendlio.NumberFormats.Tests;
 /// as well as the invariant one, and the record has to state one for every input the generator
 /// owns. Without it a regenerated input would silently stop being the file the record describes —
 /// which is the failure the FS-01 front actually had when its probe drivers were lost
-/// (<c>docs/internal/oracle-probes/FS-01-open-1-6-7-9.md</c> §7).
+/// (the unpublished oracle-probe record FS-01-open-1-6-7-9 §7).
 /// </para>
 /// <para>
 /// It asserts <b>no rendering</b>. Every one of these inputs carries a cell whose expectation is
@@ -32,11 +32,16 @@ public sealed class NumProbeInputTests
 {
     private const string OptIn = "RENDLIO_WRITE_PROBE_INPUTS";
 
+    // Unpublished maintainer records: this repository does not carry them, so a test that
+    // reads one is skipped with this reason rather than left to fail on a missing file.
+    private const string Unpublished =
+        "Reads an unpublished maintainer record that this repository does not carry.";
+
     /// <summary>The load record whose §13 table states each input's bytes and Excel's verdict.</summary>
-    private const string LoadRecord = "docs/internal/oracle-probes/FS-02-num-fixture-load.md";
+    private const string LoadRecord = "unpublished oracle-probe record FS-02-num-fixture-load";
 
     /// <summary>The refusal record whose §4.4 says which input serves which row, and why in this tier.</summary>
-    private const string RefusalRecord = "docs/internal/oracle-probes/FS-02-open-1-2-3-5-6-7-8-9.md";
+    private const string RefusalRecord = "unpublished oracle-probe record FS-02-open-1-2-3-5-6-7-8-9";
 
     /// <summary>
     /// One row of the load record's probe-tier table: the input's repo-relative path, the SHA-256
@@ -98,7 +103,7 @@ public sealed class NumProbeInputTests
         }
     }
 
-    [Fact]
+    [Fact(Skip = Unpublished)]
     public void The_load_record_states_the_bytes_of_every_probe_input_and_the_generator_still_writes_them()
     {
         Dictionary<string, (string Sha, string Verdict)> recorded = RecordedInputs();
@@ -142,7 +147,7 @@ public sealed class NumProbeInputTests
             .ShouldBe(invariant, $"{probe} under tr-TR");
     }
 
-    [Fact]
+    [Fact(Skip = Unpublished)]
     public void The_refusal_record_names_every_probe_input_and_the_generator_that_writes_it()
     {
         // §4.4 is where a reader of the refused run learns that the inputs now exist and where; an
@@ -288,7 +293,7 @@ public sealed class NumProbeInputTests
         (49m / 80m).ShouldBe(0.6125m);
     }
 
-    [Fact]
+    [Fact(Skip = Unpublished)]
     public void The_text_sections_input_carries_the_codes_NUM_text_at_deliberately_does_not()
     {
         using ZipArchive workbook = Open(NumFixtures.TextSectionsProbe);
@@ -316,7 +321,7 @@ public sealed class NumProbeInputTests
         }
     }
 
-    [Fact]
+    [Fact(Skip = Unpublished)]
     public void The_bisection_tables_first_block_is_the_text_sections_input_cell_for_cell()
     {
         // §13.1 says its first rows are "the input's own cells … in row order" and then splits the

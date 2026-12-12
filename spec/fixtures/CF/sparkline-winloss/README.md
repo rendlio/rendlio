@@ -28,7 +28,7 @@ The magnitudes are the point. 5 and 100 are twenty times apart and draw the same
 value — the obvious mistake, and what `column` does — would fail on both pairs at once, and would
 also put D1's zero somewhere rather than nowhere. That is measured: the oracle probe's win/loss row
 drew six blocks all exactly `166/2` px tall
-(`docs/internal/oracle-probes/FS-04-sparklines.md` §4.3).
+(the unpublished oracle-probe record FS-04-sparklines §4.3).
 
 `lo` and `hi` never enter this branch, which is why the row's spread is irrelevant and why the
 fixture does not vary it.
@@ -37,5 +37,5 @@ fixture does not vary it.
 
 **opens.** Probed with `tools/fixture-verdicts -- probe` on the committed bytes against desktop Excel
 16.0.20326; Excel opened it without a repair prompt. `type="stacked"` is Excel's own spelling for a
-win/loss group, read off its writer (`docs/internal/oracle-probes/FS-04-sparklines.md` §3), and
+win/loss group, read off its writer (the unpublished oracle-probe record FS-04-sparklines §3), and
 nothing else in the package is unusual.

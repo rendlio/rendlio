@@ -64,7 +64,7 @@ be asserting §4 as well.
 
 `H` and `I` hold `7` three times, so every threshold collapses onto one and **both** of step 1's
 tests hold. The measured answer is the **maximum** colour, for 2- and 3-colour scales alike
-(`docs/internal/oracle-probes/FS-04-open-1-8.md` §9), which is why the section calls the order of
+(the unpublished oracle-probe record FS-04-open-1-8 §9), which is why the section calls the order of
 those two tests normative and why there are two columns here. Reversing them paints sRGB(255, 0, 0)
 on all six cells.
 

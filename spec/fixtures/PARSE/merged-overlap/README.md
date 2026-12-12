@@ -55,7 +55,7 @@ producer that writes them anyway; the fixture is what pins that answer.
 Ledger row: `refuses-by-design` (`spec/excel-verdicts.json`; the taxonomy is
 `spec/fixtures/README.md` §1, second category). Excel 16.0.20326 will not open these bytes, and the
 bisect that says why is
-`docs/internal/oracle-probes/FS-01-merged-overlap-and-print-settings-refusals.md` §2. There are
+the unpublished oracle-probe record FS-01-merged-overlap-and-print-settings-refusals §2. There are
 **three** independent causes and every one of them is a row of the table above:
 
 - the overlap pair `A1:B2` + `B2:C3` — merges #1–#2, which is `W1020`'s whole subject;

@@ -68,7 +68,7 @@ internal static class Verdict
 /// </param>
 /// <param name="Evidence">
 /// Where a reviewer can read WHY this verdict is the expected one — a README section, or an anchor
-/// in <c>docs/internal/oracle-probes/</c>. Free text on purpose: it is a pointer for a human.
+/// in the unpublished oracle-probe records. Free text on purpose: it is a pointer for a human.
 /// </param>
 /// <param name="ExcelBuild">
 /// The Excel that produced the verdict, as <c>Application.Version</c> and <c>Application.Build</c>
@@ -112,6 +112,9 @@ internal static class VerdictLedger
 
     /// <summary>Shortest evidence pointer that could carry a path plus a section.</summary>
     private const int MinimumEvidenceLength = 20;
+
+    /// <summary>How evidence names a probe record that is kept outside the repository.</summary>
+    internal const string UnpublishedRecord = "unpublished oracle-probe record ";
 
     /// <summary>
     /// Outcome of a load. <paramref name="Unreadable"/> separates "the file is not there or is not
@@ -301,9 +304,13 @@ internal static class VerdictLedger
 
         // A length floor alone would let "see README" through, which is the exact shape of a
         // pointer nobody can follow: there are 28 READMEs under spec/fixtures/. Requiring a path
-        // separator makes the field name a file, which is the whole ask.
+        // separator makes the field name a file, which is the whole ask. The one other pointer
+        // accepted is a probe record named as unpublished: the maintainers keep those records
+        // outside this repository, so the name is the whole of what the row can carry.
         string evidence = entry.Evidence?.Trim() ?? "";
-        if (evidence.Length < MinimumEvidenceLength || !evidence.Contains('/', StringComparison.Ordinal))
+        if (evidence.Length < MinimumEvidenceLength
+            || (!evidence.Contains('/', StringComparison.Ordinal)
+                && !evidence.Contains(UnpublishedRecord, StringComparison.Ordinal)))
         {
             findings.Add(Message.Xlv016Evidence(path));
             return null;

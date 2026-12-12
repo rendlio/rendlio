@@ -58,7 +58,7 @@ public enum ChartConstruct
     /// <summary>
     /// §1 and W4019 — more than two axis elements in one <c>c:plotArea</c>. §12 keeps the count:
     /// both shapes Excel authors for a secondary axis declare exactly four
-    /// (<c>docs/internal/oracle-probes/FS-05-open-1-13.md</c> §11).
+    /// (the unpublished oracle-probe record FS-05-open-1-13 §11).
     /// </summary>
     SecondaryAxis,
 
@@ -74,7 +74,7 @@ public enum ChartConstruct
     /// <summary>
     /// §8 — <c>c:symbol</c> whose <c>@val</c> is not <c>none</c>. §12's row carries a measured
     /// second arm as well — a <c>c:marker</c> whose parent is <c>c:ser</c> and which has no
-    /// <c>c:symbol</c> child (<c>docs/internal/oracle-probes/FS-05-open-1-13.md</c> §5) — and the
+    /// <c>c:symbol</c> child (the unpublished oracle-probe record FS-05-open-1-13 §5) — and the
     /// pass does not key on it yet; RE-1163 lands it with the rest of the rig's answers.
     /// </summary>
     Markers,
@@ -86,7 +86,7 @@ public enum ChartConstruct
     /// §7 — a <c>c:ser</c>, which has to be given a colour. §12 reads every series as evidence:
     /// the narrower reading (only a series with no explicit <c>c:spPr</c> solidFill) is rejected,
     /// because Excel writes no colour for series 1–6 of an 18-series chart and does write one for
-    /// 7–18 (<c>docs/internal/oracle-probes/FS-05-open-1-13.md</c> §6), so it would fire on part
+    /// 7–18 (the unpublished oracle-probe record FS-05-open-1-13 §6), so it would fire on part
     /// of a chart — a granularity §12's per-part reporting cannot express.
     /// </summary>
     SeriesColors,

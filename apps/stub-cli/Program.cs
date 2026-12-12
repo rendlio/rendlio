@@ -9,7 +9,7 @@
 // Stub-only test hooks (documented in CONFORMANCE.md; the real CLI has none of these — hooks
 // live in the PLAY_* family the apps lane owns, never RENDLIO_*, which is the engine's family
 // per FS-00 §2):
-//   PLAY_STUB_EXIT=0|2|4|5    force an exit-path simulation after input validation
+//   PLAY_STUB_EXIT=1|2|4|5    force an exit-path simulation after input validation
 //   PLAY_STUB_SLEEP_MS=<n>    simulate slow work so --timeout genuinely fires
 using System.Diagnostics;
 using System.IO.Compression;
@@ -87,7 +87,7 @@ if (sandbox)
 var flagOpts = new HashSet<string> { "--deterministic", "--use-system-fonts", "--quiet", "--verbose", "--log-json" };
 var valOpts = new HashSet<string> { "-o", "--output", "--format", "--pages", "--sheets", "--dpi", "--png-pattern",
     "--culture", "--fonts-dir", "--recalculate", "--reference-date", "--timeout", "--max-memory", "--report",
-    "--emit-ir", "--license" };
+    "--emit-ir" };
 string? input = null;
 var opt = new Dictionary<string, string>();
 var seen = new HashSet<string>();
@@ -168,11 +168,6 @@ if (sandbox && opt.ContainsKey("--fonts-dir"))
 if (sandbox && seen.Contains("--use-system-fonts"))
 {
     return Usage("Option '--use-system-fonts' is disabled in sandbox mode (W8112)"); // FS-12 §16: bundled fonts only under RENDLIO_SANDBOX=1
-}
-
-if (opt.ContainsKey("--license"))
-{
-    Console.Error.WriteLine("rendlio: stub ignores --license and stays in evaluation watermark mode");
 }
 
 var features = new List<Dictionary<string, object>>();
@@ -299,6 +294,10 @@ if (forced == "2")
 {
     features.Add(Feature("F-CHT-bar", "unsupported", 1, "forced by PLAY_STUB_EXIT=2 (stub conformance hook)"));
 }
+if (forced == "1")
+{
+    warnings.Add(Warn("W3022", "warn", "forced by PLAY_STUB_EXIT=1 (stub conformance hook)"));
+}
 
 if (hasVba) // FS-16 §13 play-xlsm-with-vba expects unsupported/exit 2 — see CONFORMANCE.md open row vs FS-09 §3
 {
@@ -309,10 +308,6 @@ if (command == "diagnose")
 {
     features.Add(Feature("F-PARSE-workbook", "rendered", 1, null));
     features.Add(Feature("F-PARSE-worksheet", "rendered", sheets.Count, null));
-}
-else if (forced != "0") // PLAY_STUB_EXIT=0 simulates a licensed clean run (exit 0 needs zero warnings)
-{
-    warnings.Add(Warn("W9001", "warn", "No licence found — evaluation watermark applied."));
 }
 
 bool anyUnsupported = features.Any(f => (string)f["status"] == "unsupported");
@@ -504,7 +499,7 @@ static byte[] BuildPdf(int pageCount, bool pdfa)
                  $"/Resources << /Font << /F1 {contentId + 1} 0 R >> >> >>");
     }
 
-    string text = $"BT /F1 18 Tf 72 780 Td (RENDLIO EVALUATION{(pdfa ? " PDF/A-REQUESTED" : "")} - STUB OUTPUT) Tj ET";
+    string text = $"BT /F1 18 Tf 72 780 Td (RENDLIO{(pdfa ? " PDF/A-REQUESTED" : "")} - STUB OUTPUT) Tj ET";
     objs.Add($"<< /Length {text.Length} >>\nstream\n{text}\nendstream");
     objs.Add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
     var sb = new StringBuilder("%PDF-1.7\n");

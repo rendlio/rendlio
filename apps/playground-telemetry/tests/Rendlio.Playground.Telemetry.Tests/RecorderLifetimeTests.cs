@@ -57,7 +57,7 @@ public sealed class RecorderLifetimeTests
             fixture.Meter.ConversionDuration(TimeSpan.FromSeconds(3));
             fixture.Meter.EngineExited(0);
             fixture.Meter.ReportFeature("F-CF-databar", FeatureStatuses.Rendered);
-            fixture.Meter.ReportWarning("W9001");
+            fixture.Meter.ReportWarning("W3022");
             fixture.Meter.EmailSent("conversion-done");
             fixture.Meter.CleanupDeletedBlobs(4);
             fixture.Meter.ObserveQueueDepth(9);

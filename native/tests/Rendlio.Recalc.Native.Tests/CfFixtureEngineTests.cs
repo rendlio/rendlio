@@ -34,7 +34,7 @@ namespace Rendlio.Recalc.Native.Tests;
 /// §5.3's <c>runtimes/&lt;rid&gt;/native/</c>, so a wired host is no longer hypothetical. A lane
 /// that converts a workbook with the library actually loaded is filed as RE-1490; the evidence for
 /// what the shipped verbs did before RE-1460 is
-/// <c>docs/internal/test-results/RE-1153/acceptance.md</c>.
+/// the unpublished test-results note RE-1153/acceptance.
 /// The composition below — an evaluator built over a real engine and handed to
 /// <see cref="CfEvaluator.Create"/> — is what a wired host would compose, so these tests measure the
 /// join of the programme's phases and not the CLI.</para>
@@ -215,7 +215,7 @@ public sealed class CfFixtureEngineTests
         //
         // Which of the two is wrong — row 4's wording, the shim's reading of it, or the fixture's
         // row 6 — is not decided here and is not guessable: filed as RE-1466 out of RE-1186's
-        // acceptance run, evidence in docs/internal/test-results/RE-1153/acceptance.md §3.3.
+        // acceptance run, evidence in the unpublished test-results note RE-1153/acceptance §3.3.
         //
         // Asserted as an absence rather than left out, because an absence is the only thing that
         // regresses silently — and **this assertion is meant to redden** the day row 4 fires: when

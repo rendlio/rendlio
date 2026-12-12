@@ -61,9 +61,6 @@ public static class CanonicalOptions
     /// <summary><c>--format</c>.</summary>
     public const string FormatKey = "format";
 
-    /// <summary>The FS-15 §12 licence outcome — never the licence or the licensee.</summary>
-    public const string LicenseModeKey = "licenseMode";
-
     /// <summary><c>--max-memory</c> / <c>RENDLIO_MAX_MEMORY</c>, in bytes (§7.1's own note on why).</summary>
     public const string MaxMemoryBytesKey = "maxMemoryBytes";
 
@@ -124,7 +121,6 @@ public static class CanonicalOptions
         DpiKey,
         FontsDirsKey,
         FormatKey,
-        LicenseModeKey,
         MaxMemoryBytesKey,
         PagesKey,
         PngPatternKey,
@@ -190,7 +186,6 @@ public static class CanonicalOptions
             [DpiKey] = options.Dpi,
             [FontsDirsKey] = Strings(options.FontsDirs),
             [FormatKey] = options.Format.ToToken(),
-            [LicenseModeKey] = options.LicenseMode,
             [MaxMemoryBytesKey] = limits.MaxMemoryBytes,
             [PagesKey] = options.Pages,
             [PngPatternKey] = options.PngPattern,

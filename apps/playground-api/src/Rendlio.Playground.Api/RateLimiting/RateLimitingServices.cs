@@ -25,7 +25,7 @@ namespace Rendlio.Playground.Api.RateLimiting;
 /// <see cref="DefaultAzureCredential"/> ships inside <c>Azure.Core</c> 1.62.0, which arrives with
 /// <c>Azure.Data.Tables</c>; referencing the <c>Azure.Identity</c> package as well would define the
 /// type twice and make every use of it <c>CS0433</c>. Recorded on the pin in
-/// <c>Directory.Packages.props</c> and in ADR-009.</para>
+/// <c>Directory.Packages.props</c>.</para>
 /// </remarks>
 internal static class RateLimitingServices
 {

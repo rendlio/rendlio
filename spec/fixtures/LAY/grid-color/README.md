@@ -36,13 +36,13 @@ The task, in the terms this fixture is built for:
    least one horizontal and one vertical edge, and one interior and one boundary edge, so that a
    colour or width that differs between them is not averaged away.
 3. Record the sampled sRGB triple and the width in points, with the Excel build and the print driver,
-   in an oracle-probe note under `docs/internal/oracle-probes/`.
+   in an oracle-probe note under the unpublished oracle-probe records.
 4. Move the two constants in one edit and amend FS-03 §7's provisional sentence and the OPEN-5 row.
 
 **Two values, one measurement — and it settled them differently.** §7 used to state them together
 ("Color: provisional **sRGB (128,128,128)**, width **0.75 pt** (1 px), solid") and `LayoutConstants`
 held each remarking that the other moved with it. The rig ran on **2026-11-28**
-([`docs/internal/oracle-probes/FS-03-open-2-3-4-5.md`](../../../../docs/internal/oracle-probes/FS-03-open-2-3-4-5.md)
+(the unpublished oracle-probe record FS-03-open-2-3-4-5
 §3) and split the pair:
 
 - **The colour moved.** All twenty-four paints these committed bytes produce in Excel's own PDF —

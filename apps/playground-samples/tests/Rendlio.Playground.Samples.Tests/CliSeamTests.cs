@@ -171,8 +171,7 @@ public sealed class CliSeamTests(GeneratedGallery gallery)
                 + "measured, and it has two readings: this box drifted more than half a sleep "
                 + "between children seconds apart, or CliRunner stopped stripping the RENDLIO_* and "
                 + "PLAY_* families. It strips them so an inherited variable cannot change what a "
-                + "released gallery was converted with — and the one that matters is a licence, "
-                + "which would take W9001 off every sample.");
+                + "released gallery was converted with.");
         }
 
         scrubbed.Length.ShouldBe(SampleSet.All.Count);

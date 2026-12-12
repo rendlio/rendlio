@@ -6,7 +6,7 @@ namespace Rendlio.Layout.Tests;
 /// <summary>
 /// FS-04 §9.4's zero-span axis — what a sparkline whose points are all equal draws — against the
 /// six cells the probe measured for it
-/// (<c>docs/internal/oracle-probes/FS-04-sparklines.md</c> §4.4).
+/// (the unpublished oracle-probe record FS-04-sparklines §4.4).
 /// </summary>
 /// <remarks>
 /// <para><b>Why this is not in <see cref="SparklineFixtureTests"/>.</b> No committed workbook holds

@@ -12,7 +12,7 @@ namespace Rendlio.Ooxml.Tests;
 /// </summary>
 /// <remarks>
 /// The five expected values are <b>not</b> derived from Rendlio. They were measured on licensed
-/// desktop Excel and are recorded in <c>docs/internal/oracle-probes/FS-04-open-9.md</c>, so these
+/// desktop Excel and are recorded in the unpublished oracle-probe record FS-04-open-9, so these
 /// assertions are double entry rather than a tautology. Two of them reversed what the reader
 /// shipped before the probe: <c>AxisPosition</c> was <c>Automatic</c> and
 /// <c>NegativeSameAsPositive</c> was <see langword="false"/> — the x14 defaults, which Excel does

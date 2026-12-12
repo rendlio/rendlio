@@ -10,7 +10,7 @@ namespace Rendlio.Ooxml.Tests;
 /// <para><b>Why the grammar has a suite of its own, and why the refusals are not all in a
 /// fixture.</b> One of them cannot be: desktop Excel refuses to load a package whose <c>xm:f</c> is a
 /// function, measured on its own with every other group removed
-/// (<c>docs/internal/oracle-probes/FS-04-sparklines.md</c> §6), so a committed workbook stating it
+/// (the unpublished oracle-probe record FS-04-sparklines §6), so a committed workbook stating it
 /// would owe <c>spec/excel-verdicts.json</c> a <c>refuses-by-design</c> row that misdescribes what
 /// the fixture is about. The grammar is a function of a string, so a string is what tests it —
 /// which is where a grammar belongs anyway, and the same reading

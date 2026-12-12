@@ -85,7 +85,7 @@ requires: `skip-then-paren-negative.fmt`, `accounting-currency-fill.fmt`,
 ## Excel verdict: opens
 
 **Desktop Excel loads this workbook.** Measured, not assumed —
-`docs/internal/oracle-probes/FS-02-num-fixture-load.md` §10 records the run
+the unpublished oracle-probe record FS-02-num-fixture-load §10 records the run
 (`dotnet run --project tools/fixture-verdicts -- probe --path spec/fixtures/NUM/fill-skip/input.xlsx`,
 FS-13 §2.2 settings) against §3's controls. Every code here is one §4 recognises, and the one code
 that is *degraded* rather than accepted — `A4`'s second `*` — is a degradation Excel itself tolerates:

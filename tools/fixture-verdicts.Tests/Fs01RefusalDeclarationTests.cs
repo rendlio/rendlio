@@ -13,7 +13,7 @@ namespace FixtureVerdicts.Tests;
 /// that could launder an accidentally-broken fixture past <c>check</c> — the exact failure
 /// <c>spec/fixtures/README.md</c> §1 says the ledger exists to prevent. The gate cannot catch it:
 /// no file check can open Excel. What catches it is the evidence trail —
-/// <c>docs/internal/oracle-probes/FS-01-merged-overlap-and-print-settings-refusals.md</c> bisected
+/// the unpublished oracle-probe record FS-01-merged-overlap-and-print-settings-refusals bisected
 /// each package down to the constructs Excel actually refuses, and both fixture READMEs declare
 /// them per <c>spec/fixtures/README.md</c> §4 steps 3–4.
 /// </para>
@@ -28,8 +28,15 @@ namespace FixtureVerdicts.Tests;
 /// </summary>
 public sealed class Fs01RefusalDeclarationTests
 {
+    /// <summary>
+    /// How the ledger and both READMEs name the probe record. The record itself is kept outside
+    /// this repository, so the facts that read its tables are skipped rather than deleted.
+    /// </summary>
     private const string ProbeRecord =
-        "docs/internal/oracle-probes/FS-01-merged-overlap-and-print-settings-refusals.md";
+        "unpublished oracle-probe record FS-01-merged-overlap-and-print-settings-refusals";
+
+    private const string UnpublishedRecord =
+        "reads the probe record, which is kept outside this repository";
 
     /// <summary>The Excel build both rows name, and the one the record says it observed.</summary>
     private const string ObservedBuild = "16.0.20326";
@@ -109,7 +116,7 @@ public sealed class Fs01RefusalDeclarationTests
         }
     }
 
-    [Fact]
+    [Fact(Skip = UnpublishedRecord)]
     public void The_probe_record_still_measures_both_refusals_and_its_own_negative_controls()
     {
         List<Measurement> measured = Measurements();
@@ -147,7 +154,7 @@ public sealed class Fs01RefusalDeclarationTests
         Opens(measured, "Bare only");
     }
 
-    [Fact]
+    [Fact(Skip = UnpublishedRecord)]
     public void Every_pageMargins_attribute_is_measured_to_be_individually_required()
     {
         // The whole print-settings declaration rests on one claim: no in-contract markup states a
@@ -175,8 +182,8 @@ public sealed class Fs01RefusalDeclarationTests
         // README, and only then does the row become refuses-by-design. A README declaring a
         // different cause from the one measured is the same defect as declaring none — so each
         // construct is required on both sides, and the declaration is required to name the verdict
-        // it is claiming and the record it is claiming it from.
-        string record = Doc(ProbeRecord);
+        // it is claiming and the record it is claiming it from. The record half of each pair is
+        // not checked here: the record is kept outside this repository.
 
         foreach ((string readme, string[] constructs) in DeclaredCauses)
         {
@@ -189,7 +196,6 @@ public sealed class Fs01RefusalDeclarationTests
             foreach (string construct in constructs)
             {
                 Names(declaration, construct, readme);
-                Names(record, construct, ProbeRecord);
             }
         }
     }
@@ -204,7 +210,6 @@ public sealed class Fs01RefusalDeclarationTests
         var ledger = LoadLedger().ToDictionary(row => row.Path, StringComparer.Ordinal);
         List<string> sources =
         [
-            Doc(ProbeRecord),
             .. Refusals.Select(refusal => Doc(refusal.Readme)),
             .. Refusals.Select(refusal => ledger[refusal.Workbook].Evidence),
         ];
@@ -227,10 +232,10 @@ public sealed class Fs01RefusalDeclarationTests
 
         missing.ShouldBeEmpty();
 
-        // Anti-vacuity again: a regex that stopped matching would report nothing missing.
-        cited.ShouldContain(ProbeRecord);
+        // Anti-vacuity again: a regex that stopped matching would report nothing missing. The
+        // probe record is not among the sources: it is kept outside this repository.
         cited.ShouldContain("spec/excel-verdicts.json");
-        cited.Count.ShouldBeGreaterThanOrEqualTo(20);
+        cited.Count.ShouldBeGreaterThanOrEqualTo(15);
     }
 
     // ---- helpers ----

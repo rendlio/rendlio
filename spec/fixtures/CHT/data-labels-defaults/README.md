@@ -9,7 +9,7 @@ and a hand-authored `c:dLbls` could only have established that Excel reads back 
 
 Built by `tools/oracle-probe/fs05-charts.ps1 -Verb m4`, Excel 16.0.20326.20144, 2026-11-29
 (RE-1163). The measurements are written up in
-`docs/internal/oracle-probes/FS-05-m4-features.md` §3.
+the unpublished oracle-probe record FS-05-m4-features §3.
 
 ## Intent
 

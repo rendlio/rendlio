@@ -1,10 +1,10 @@
 # LAY/assembly-order
 
-**Exercises:** FS-03 **§12** — the normative per-page IR emission order, layers 1–9, which this
+**Exercises:** FS-03 **§12** — the normative per-page IR emission order, layers 1–8, which this
 module owns and FS-08 §5 mirrors. Not one layer's geometry: every layer here has its own fixture for
 that. What this one pins is the *sequence* — that layer 3 follows layer 2, that layer 5 follows
 layer 3, that layer 6 follows layer 5, that layers 2–7 sit inside one
-`save`/`clipRect(printable body)`/`restore` frame, and that layers 8 and 9 emit outside it.
+`save`/`clipRect(printable body)`/`restore` frame, and that layer 8 emits outside it.
 
 **Registered under:** the layer-owning ids whose ink the golden pins *in its §12 position* —
 `F-LAY-gridlines` (layer 2), `F-LAY-merge` (layer 3's merged-union fill), `F-LAY-borders` (layer 5),
@@ -18,7 +18,7 @@ fixture attaches as evidence to the ids it composes and adds none.
 order over a page missing a layer would pin nothing about where that layer goes, so the workbook is
 authored backwards from §12's numbered list: whatever it takes to make each line produce at least
 one op, and nothing more. One page, because every page after the first is another copy of the same
-order and the golden is meant to be read by a human against nine numbered lines.
+order and the golden is meant to be read by a human against eight numbered lines.
 
 A4 portrait (`paperSize="9"`), Normal margins (0.7 / 0.7 / 0.75 / 0.75 in, header and footer 0.3),
 `printOptions gridLines="1"`, Calibri 11 as the Normal font. The body clip that follows from those
@@ -147,7 +147,7 @@ RENDLIO_WRITE_FIXTURES=1 dotnet test tests/Rendlio.Layout.Tests --no-build -f ne
   --filter FullyQualifiedName~AssemblyOrderFixtureRegeneration
 ```
 
-then review the diff against §12's nine numbered lines, re-probe `spec/excel-verdicts.json` for the
+then review the diff against §12's eight numbered lines, re-probe `spec/excel-verdicts.json` for the
 workbook, and commit. `-f net10.0` is not optional — without it two test hosts write one
 `input.xlsx` concurrently. Changing the bytes without refreshing the ledger fails the verdict gate
 with `XLV032`.
@@ -227,7 +227,7 @@ through the CLI, Debug:
 ```
 sheets convert spec/fixtures/LAY/assembly-order/input.xlsx
   exit=1  status=warnings
-  warnings:  W9001/warn, W3017/info, W5002/info
+  warnings:  W3017/info, W5002/info
   features:  F-LAY-spill approximated count=1
   fonts.substitutions[]: [Calibri -> Carlito, metric-substitute]
 ```

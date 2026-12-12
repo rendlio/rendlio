@@ -6,7 +6,7 @@ using System.Xml.Linq;
 namespace Rendlio.Charts.Tests;
 
 /// <summary>
-/// The premise every reading in <c>docs/internal/oracle-probes/FS-05-m6-families.md</c> is
+/// The premise every reading in the unpublished oracle-probe record FS-05-m6-families is
 /// attributed by, and the two places that premise is written down outside it.
 /// </summary>
 /// <remarks>
@@ -27,17 +27,14 @@ namespace Rendlio.Charts.Tests;
 /// that cite it still quote the same numbers. Each fixture README restates its plan's sheet list
 /// and its exported PDF's SHA-256, and neither restatement is derivable from the package — the PDF
 /// is oracle output and is never committed (FS-13; URS SEC-07), so the hash exists in exactly two
-/// files and nothing but a comparison can keep them equal. Both were checked by hand when the seven
-/// landed; both are checked here from now on.</para>
+/// files. The record is not published, so the digest test below can only hold each README to
+/// quoting exactly one digest; the comparison against the record's table is the maintainers'.</para>
 /// <para>This class walks the package graph itself rather than through <c>Rendlio.Ooxml</c>: what it
 /// asserts is a property of the committed bytes, and a defect in the engine's own part binding must
 /// not be able to make it pass.</para>
 /// </remarks>
 public sealed class Fs05M6ProbeProvenanceTests
 {
-    /// <summary>The probe record, whose §1.4 table is one side of the hash comparison.</summary>
-    private const string Record = "docs/internal/oracle-probes/FS-05-m6-families.md";
-
     /// <summary>The OPC relationships namespace, which every <c>.rels</c> part is in.</summary>
     private static readonly XNamespace PackageRelationships =
         "http://schemas.openxmlformats.org/package/2006/relationships";
@@ -49,18 +46,6 @@ public sealed class Fs05M6ProbeProvenanceTests
     /// <summary>The SpreadsheetML namespace, which <c>&lt;sheets&gt;</c> is in.</summary>
     private static readonly XNamespace Spreadsheet =
         "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
-
-    /// <summary>
-    /// A row of the record's §1.4 export table: the plan, then its exported PDF's SHA-256.
-    /// </summary>
-    /// <remarks>
-    /// The 64-hex group is what separates this table from the plan table above it, whose third
-    /// column is a fixture path. Both are the only two-or-three-column tables in the file that key
-    /// on a backticked plan name, so the digest itself does the selecting.
-    /// </remarks>
-    private static readonly Regex ExportRow = new(
-        @"^\|\s*`(?<plan>[a-z0-9-]+)`\s*\|\s*`(?<digest>[0-9a-f]{64})`\s*\|\s*$",
-        RegexOptions.Multiline);
 
     /// <summary>
     /// The one fenced digest a probe README ends with, under its "Do not re-pack this file" heading.
@@ -185,40 +170,22 @@ public sealed class Fs05M6ProbeProvenanceTests
     }
 
     /// <summary>
-    /// Each probe README quotes the exported PDF's SHA-256 that the record's §1.4 table gives for
-    /// the same plan.
+    /// Each probe README quotes exactly one exported-PDF SHA-256.
     /// </summary>
     /// <remarks>
-    /// <para>The digest is the one number in this set that <b>cannot</b> be re-derived from
-    /// anything in the repository: the PDF it names is oracle output, never committed (FS-13;
-    /// URS SEC-07). It exists in exactly two files, and a re-baseline that updates one and not the
-    /// other leaves a README promising a hash the record denies — with nothing on either side able
-    /// to notice. So the comparison is the whole of the guarantee.</para>
-    /// <para>The record's table carries eight rows, one more than there are committed fixtures:
-    /// <c>chartex-families</c> was exported and measured but not committed. That count is asserted
-    /// too, so a row that disappears is a failure rather than a silently smaller loop.</para>
+    /// The digest is the one number in this set that <b>cannot</b> be re-derived from anything in
+    /// the repository: the PDF it names is oracle output, never committed (FS-13; URS SEC-07). The
+    /// record that tabulates it is unpublished, so what is checked here is that each README states
+    /// one and only one.
     /// </remarks>
     [Fact]
-    public void Every_probe_README_quotes_the_export_digest_the_record_tabulates()
+    public void Every_probe_README_quotes_one_export_digest()
     {
-        var tabulated = ExportRow
-            .Matches(RepoPaths.Text(Record))
-            .ToDictionary(
-                static match => match.Groups["plan"].Value,
-                static match => match.Groups["digest"].Value,
-                StringComparer.Ordinal);
-
-        tabulated.Count.ShouldBe(8, "rows in the record's export-digest table");
-        tabulated.ShouldContainKey("chartex-families");
-
         foreach ((string fixture, _) in Plans)
         {
-            string plan = fixture["CHT/".Length..];
             MatchCollection fenced = FencedDigest.Matches(RepoPaths.Text($"spec/fixtures/{fixture}/README.md"));
 
             fenced.Count.ShouldBe(1, $"{fixture}/README.md fenced digests");
-            tabulated.ShouldContainKey(plan);
-            fenced[0].Groups["digest"].Value.ShouldBe(tabulated[plan], $"{fixture}/README.md export digest");
         }
     }
 

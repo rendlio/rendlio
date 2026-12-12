@@ -34,7 +34,7 @@ public sealed class PresetGeometryAssetTests
     /// </para>
     /// </remarks>
     private const string AssetDigest =
-        "0ddc735993aacc57ad825c2626c870b6e59cc6a658fbc1185b84da936353da48";
+        "9660f1890c54d04816989f4ab1aff179b5b57c6c3b6d8dae80effc1c0aaacd5e";
 
     /// <summary>
     /// The SHA-256 of the <c>presetShapeDefinitions.xml</c> the asset was transcribed from —
@@ -180,7 +180,7 @@ public sealed class PresetGeometryAssetTests
                     absent.Select(static row => FormattableString.Invariant(
                         $"{row.Preset} ({row.Occurrences} occurrences)")))));
 
-        total.ShouldBe(1187, "docs/internal/corpus-intake/shape-census.md's own total");
+        total.ShouldBe(1187, "the unpublished corpus-intake record shape-census's own total");
     }
 
     [Fact]
@@ -246,7 +246,7 @@ public sealed class PresetGeometryAssetTests
         Asset.Provenance["edition"].ShouldContain("5th edition");
         Asset.Provenance["edition"].ShouldContain("December 2016");
         Asset.Provenance["archiveUrl"].ShouldStartWith("https://ecma-international.org/");
-        Asset.Provenance["census"].ShouldBe("docs/internal/corpus-intake/shape-census.md");
+        Asset.Provenance["census"].ShouldBe("unpublished corpus-intake record: shape census");
         Asset.Provenance["adr"].ShouldBe("docs/adr/021-preset-geometry-transcription.md");
 
         // The derivation sentence is what makes the file checkable against its source at all, so

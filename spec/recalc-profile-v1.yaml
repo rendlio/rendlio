@@ -29,7 +29,7 @@
 #             registry carries `IFNA`, and FS-11 OPEN-21 is which spelling a scope entry is
 #             written in. Until that is settled §2.7 (c) row 1 refuses a rule naming it, which is
 #             §6 rule 4's honest state rather than a silent approximation.
-# Both, with the measured numbers, are in docs/internal/discovery/RE-1153-certification.md.
+# Both, with the measured numbers, are in the unpublished discovery note RE-1153-certification.
 #
 # scopes.strict-v1 is empty for a different reason and one milestone later — §3 ships at M4 and
 # nothing has been run against the rig.

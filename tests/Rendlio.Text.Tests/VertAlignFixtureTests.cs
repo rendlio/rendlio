@@ -50,7 +50,6 @@ public sealed class VertAlignFixtureTests
     public static TheoryData<string> Open4Documents() => new()
     {
         "docs/FS/FS-06-fonts-text.md",
-        "docs/internal/oracle-probes/FS-06-open-4-vertalign-factors.md",
         $"spec/fixtures/{TextFixtures.VertAlignSuperSub}/README.md",
     };
 

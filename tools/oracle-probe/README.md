@@ -7,19 +7,19 @@ pasted into the probe record they were run for; the drivers are committed so the
 re-derive that output instead of trusting it.
 
 **Decisions measured so far:** FS-04 **OPEN-9** (classic-only `dataBar` defaults, resolved
-2026-10-07) — record: [`docs/internal/oracle-probes/FS-04-open-9.md`](../../docs/internal/oracle-probes/FS-04-open-9.md).
+2026-10-07) — record: the unpublished oracle-probe record FS-04-open-9.
 FS-06 **OPEN-2** (default-row-height padding across Normal-font sizes, measured 2026-10-20, **still
-open**) — record: [`docs/internal/oracle-probes/FS-06-open-2-row-padding.md`](../../docs/internal/oracle-probes/FS-06-open-2-row-padding.md).
+open**) — record: the unpublished oracle-probe record FS-06-open-2-row-padding.
 FS-04 **OPEN-1, 2, 4, 5, 6, 7, 8** (mixed-class ordering, reversed `between`, duplicate keying,
 `top10` percent rounding, the automatic data-bar axis, icon glyph metrics, a degenerate colour
 scale — all seven resolved 2026-10-20) — record:
-[`docs/internal/oracle-probes/FS-04-open-1-8.md`](../../docs/internal/oracle-probes/FS-04-open-1-8.md).
+the unpublished oracle-probe record FS-04-open-1-8.
 FS-04 **OPEN-3**, **OPEN-11** and **OPEN-13** have inputs in that family and are deliberately **not**
 measured here: all three are queued to the FS-13 rig, and the driver's `display`/`export` verbs skip
 them — `Show-Queued` prints why at the end of either verb. OPEN-3 and OPEN-11 were dispatched on
 2026-11-02 together with **OPEN-17**, and refused: FS-13 §2.1's rig had not been commissioned, so
 there was no machine entitled to answer them. Record:
-[`docs/internal/oracle-probes/FS-04-open-3-11-17.md`](../../docs/internal/oracle-probes/FS-04-open-3-11-17.md).
+the unpublished oracle-probe record FS-04-open-3-11-17.
 **OPEN-13 is in no refusal record**: its input was authored later (RE-1179) and no run has ever been
 dispatched for it, so what it waits on is a run rather than a machine —
 [`spec/fixtures/CF/open-13-x14-cfvo-twin/README.md`](../../spec/fixtures/CF/open-13-x14-cfvo-twin/README.md)
@@ -41,7 +41,7 @@ export smoke under the new build (`docs/ops/oracle-rig.md` §7.4), so `export` r
 same way, and the first symptom is the same HRN003 line. The refusal was measured on RE-922 and
 written up in §8 of the FS-02 §18 record linked below — read that section before queuing anything
 here. Record:
-[`docs/internal/oracle-probes/FS-02-open-1-2-3-5-6-7-8-9.md`](../../docs/internal/oracle-probes/FS-02-open-1-2-3-5-6-7-8-9.md).
+the unpublished oracle-probe record FS-02-open-1-2-3-5-6-7-8-9.
 Their **inputs** exist since 2026-11-12 (RE-925): OPEN-7's is the committed fixture
 `spec/fixtures/NUM/ampm-case/`, and the other seven are probe-tier workbooks under the git-ignored
 `corpus/probe/FS-02/`, re-derived and load-probed by `fs02-probe-inputs.ps1` — "Excel loads these
@@ -55,25 +55,25 @@ the provenance form is a probe record here, the export mechanics stage the fixtu
 corpus-shaped tree outside the repository, and no corpus id is minted. It was **dispatched a second
 time on 2026-12-02 (RE-922)** and refused again, this time by HRN003 — §8 of the record is that
 attempt, and §8.4 is the three things it settled without a rig. Record:
-[`docs/internal/oracle-probes/FS-02-S18-battery.md`](../../docs/internal/oracle-probes/FS-02-S18-battery.md).
+the unpublished oracle-probe record FS-02-S18-battery.
 Those three are the records here that measure nothing, and their §2s are worth reading before
 anything is queued behind the rig again.
 FS-03 **§4.2's zero-extent rule** (what desktop Excel prints for a sheet whose automatic print range holds
 cells but no visible row — measured 2026-12-09, **nothing**, and the engine corrected to match) — record:
-[`docs/internal/oracle-probes/FS-03-hidden-row-pagination.md`](../../docs/internal/oracle-probes/FS-03-hidden-row-pagination.md).
+the unpublished oracle-probe record FS-03-hidden-row-pagination.
 Not an `OPEN-n` either: it measured a **defect**, published as a `C-RENDER-FAIL` against the engine by the first
 fidelity score for a document the engine had produced and Excel had not. Two of its ten arms are the **real**
 public-mirror bytes rather than authored lookalikes — `-Verb corpus` copies them from an Apache POI checkout
-after checking each SHA-256 against `docs/internal/corpus-intake/poi-batch-1.json` — which is the pattern to
+after checking each SHA-256 against the unpublished corpus-intake record poi-batch-1.json — which is the pattern to
 borrow whenever a probe is re-taking a reading a scored run already published. It left **OPEN-58** behind for the
 four arms of a zero-extent axis it did not export — two the shipped guard suppresses and two it prints, which that
 row keeps apart because they move the rule in opposite directions.
 FS-01 **OPEN-4** and **OPEN-10** (the built-in `numFmtId` space, and negative serials in both date
 systems, measured 2026-10-27) — record:
-[`docs/internal/oracle-probes/FS-01-open-4-10.md`](../../docs/internal/oracle-probes/FS-01-open-4-10.md).
+the unpublished oracle-probe record FS-01-open-4-10.
 FS-03 **OPEN-1** (Excel's Maximum Digit Width for the Normal cell style's font — nine families at
 8–14 pt in regular and bold, measured 2026-11-28 and **resolved**) — record:
-[`docs/internal/oracle-probes/FS-03-open-1-mdw.md`](../../docs/internal/oracle-probes/FS-03-open-1-mdw.md).
+the unpublished oracle-probe record FS-03-open-1-mdw.
 **The first run on the commissioned rig**, and the first here whose answer could not be read out of
 Excel directly: Excel measures the Normal font at the *display's* dpi in whole device pixels, so a
 168-dpi rig reads Calibri 11 as 13 px where FS-03 §2.1 wants 7. The driver therefore qualifies GDI
@@ -83,7 +83,7 @@ a measurement rather than an inference.
 FS-01 **§2.1.1 / OPEN-38 (a)** (what Excel's PDF exporter does with an SVG picture, sixteen
 constructs, measured 2026-11-28 — the SVG half of OPEN-38 struck, `image/webp` and undeclared parts
 still open) — record:
-[`docs/internal/oracle-probes/FS-01-svg-pictures.md`](../../docs/internal/oracle-probes/FS-01-svg-pictures.md).
+the unpublished oracle-probe record FS-01-svg-pictures.
 It is the first record here whose subject is not an `OPEN-n` at all: it measured a **premise** —
 "Excel's PDF export keeps SVG icons as vectors" — and the normative text it produced is a whole FS
 subsection plus `docs/adr/020-first-party-svg-subset-translator.md`.
@@ -91,7 +91,7 @@ subsection plus `docs/adr/020-first-party-svg-subset-translator.md`.
 FS-03 **OPEN-2, OPEN-4 and OPEN-5** (the indent unit; shrink-to-fit's floor and quantization; the
 printed gridline's colour and width), plus an attempt at **OPEN-3** (auto row height) — measured
 2026-11-28. Record:
-[`docs/internal/oracle-probes/FS-03-open-2-3-4-5.md`](../../docs/internal/oracle-probes/FS-03-open-2-3-4-5.md).
+the unpublished oracle-probe record FS-03-open-2-3-4-5.
 Two of the four resolved outright, one resolved in half, and one did not move at all — and the mixed
 outcome is the reason to read that record before queueing anything else behind this rig. **OPEN-5's
 colour and OPEN-2 both moved** (the printed gridline is black, not the provisional grey; one indent
@@ -106,7 +106,7 @@ whose answer is known before the run, and where the export's own 0.12 pt quantum
 re-ran the sweep at a six-times-larger base rather than reporting consistent-with as measured.
 
 FS-05 **Open 1–13** (the whole table bar row 5, measured 2026-11-29) — record:
-[`docs/internal/oracle-probes/FS-05-open-1-13.md`](../../docs/internal/oracle-probes/FS-05-open-1-13.md).
+the unpublished oracle-probe record FS-05-open-1-13.
 One of the two largest runs here: four verbs, thirteen exported PDFs of twenty-six pages and
 forty-five object-model readings,
 settling twelve rows and correcting FS-05's colour cycle, `auto` marker, pie radius, legend metrics,
@@ -127,7 +127,7 @@ all of them share. A rescaled page is caught by carrying a size no other width c
 
 FS-03 **§14**'s picture constructs, FS-01 **§2.1**'s raster metadata and FS-07 **§6** row 3's
 reduction rule (measured 2026-11-28, RE-1241) — record:
-[`docs/internal/oracle-probes/FS-03-pictures.md`](../../docs/internal/oracle-probes/FS-03-pictures.md).
+the unpublished oracle-probe record FS-03-pictures.
 The largest run here so far: thirty-seven sheets over four workbooks, every construct authored
 through Excel's own object model and read back out of the exported PDF's **content stream** with
 PdfPig rather than out of a bounding box — which is the pattern to borrow when the question is
@@ -142,7 +142,7 @@ hashes and to its own arithmetic.
 
 FS-19 **OPEN-1, 2, 3, 4, 5, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19 and 20** — every Open row of
 the drawing-shapes module that named a runnable rig task (measured 2026-12-03, RE-1162 phase 7) —
-record: [`docs/internal/oracle-probes/FS-19-open-rows.md`](../../docs/internal/oracle-probes/FS-19-open-rows.md).
+record: the unpublished oracle-probe record FS-19-open-rows.
 Twelve confirmed what FS-19 shipped and six moved; **OPEN-14's default run size and OPEN-17's
 title-band rule were refuted outright**, and OPEN-8 refuted its own row's premise that a `pctN`
 pattern covers `N/100`. Three things here are worth borrowing.
@@ -187,7 +187,7 @@ consequences:
 Committing them at all is the standing rule from the operator's ruling on question `3365ebdd`:
 keep-worthy tooling is committed in the same turn it is built, because git-ignored areas do not
 survive the pipeline. The FS-01 probe's drivers were lost exactly that way
-(`docs/internal/oracle-probes/FS-01-open-1-6-7-9.md` §7).
+(the unpublished oracle-probe record FS-01-open-1-6-7-9 §7).
 
 ## 2. Scripts
 
@@ -204,11 +204,11 @@ pwsh -File tools/oracle-probe/fs04-open-9.ps1 -Verb all
 | `fs01-open-4-10.ps1` | FS-01 OPEN-4 — the built-in `numFmtId` space; FS-01 OPEN-10 — negative serials in both date systems | `builtins`, `resave`, `codes`, `regional`, `serials`, `all` |
 | `fs01-svg-pictures.ps1` | FS-01 §2.1.1 and OPEN-38 (a) — what Excel's own PDF exporter draws for sixteen SVG constructs, and what an SVG picture looks like in 35 Microsoft templates | `census`, `author`, `export`, `read`, `all` |
 | `fs03-open-2-3-4-5.ps1` | FS-03 OPEN-2, 3, 4, 5 — the indent unit, auto row height, shrink-to-fit's floor and quantum, the printed gridline's colour and width. `rig` prints the provenance every reading is labelled with and says **HRN003** out loud when the box's Excel has drifted off the pin; `author` writes the wider grids the rows' discovery tasks ask for (the committed fixtures are *also* exported, but a fixture is a regression pin and a grid is the measurement); `export` sends all of them through `ExportAsFixedFormat`; `measure` reads the PDFs; `heights` takes OPEN-3's primary reading out of the saved package rather than off a page, because `row/@ht` is Excel's own answer in points and a page extent is that answer after the print pipeline has quantized it; `read` re-derives the lot with no Excel. **It forces `Application.MapPaperSize` off and restores it** — left on (the default here) Excel silently rescales an A4 sheet onto the printer's Letter, *anisotropically*, and every constant would have been read through a ~4 % scale | `rig`, `author`, `export`, `measure`, `heights`, `read`, `all` |
-| `fs05-charts.ps1` | not an open decision when it was written — FS-05's six **M4** chart features (`F-CHT-data-labels`, `-secondary-axis`, `-date-axis`, `-smooth`, `-manual-layout`, `-pie-explosion`), each of which the FS gave one clause. `m4` authors six workbooks through Excel's object model, one chart per WORKSHEET so one PDF page is one chart, exports under FS-13 §2.2's pinned settings and dumps every `xl/charts/chartN.xml` beside the object model's read-back; `measure-m4` walks the exported PDFs' content streams and prints paths, text origins and placed forms in points with y downward from the page top (FS-00 §6), and needs no Excel; `selftest` asserts that content-stream instrument against streams whose answers are known by construction, so the arithmetic half is gateable on a box where `m4` cannot run. The six workbooks it authors are committed as `spec/fixtures/CHT/*`, so `-OutputDirectory` matters here for the same reason it does in `fs03-open-1-mdw.ps1`. Record: `docs/internal/oracle-probes/FS-05-m4-features.md`; it filed FS-05 Open 17–23. **`fs05-open-1-13.ps1` beside it is FS-05 Open 1–13's driver** (RE-1240); the two were written independently and no longer share a path, and neither verb set was chosen over the other. The read-out verb here is `measure-m4` rather than `measure` so the two records' re-derivation instructions stay distinguishable | `m4`, `measure-m4`, `selftest`, `all` |
+| `fs05-charts.ps1` | not an open decision when it was written — FS-05's six **M4** chart features (`F-CHT-data-labels`, `-secondary-axis`, `-date-axis`, `-smooth`, `-manual-layout`, `-pie-explosion`), each of which the FS gave one clause. `m4` authors six workbooks through Excel's object model, one chart per WORKSHEET so one PDF page is one chart, exports under FS-13 §2.2's pinned settings and dumps every `xl/charts/chartN.xml` beside the object model's read-back; `measure-m4` walks the exported PDFs' content streams and prints paths, text origins and placed forms in points with y downward from the page top (FS-00 §6), and needs no Excel; `selftest` asserts that content-stream instrument against streams whose answers are known by construction, so the arithmetic half is gateable on a box where `m4` cannot run. The six workbooks it authors are committed as `spec/fixtures/CHT/*`, so `-OutputDirectory` matters here for the same reason it does in `fs03-open-1-mdw.ps1`. Record: the unpublished oracle-probe record FS-05-m4-features; it filed FS-05 Open 17–23. **`fs05-open-1-13.ps1` beside it is FS-05 Open 1–13's driver** (RE-1240); the two were written independently and no longer share a path, and neither verb set was chosen over the other. The read-out verb here is `measure-m4` rather than `measure` so the two records' re-derivation instructions stay distinguishable | `m4`, `measure-m4`, `selftest`, `all` |
 | `fs05-open-1-13.ps1` | FS-05 **Open 1–13** and the §4/§7/§8 constants. `markup` asks Excel to AUTHOR each construct and dumps the ChartML its writer produced; `geometry` authors calibration charts at stated frame sizes, exports them to PDF and measures the drawn vectors — including seven *strip arms* that remove an element from a saved part and hand the package back, which is the only way to ask what an element's ABSENCE means when Excel always writes it; `model` reads Excel's own resolved axis scales and rectangles; `chartex` reads the relationship and content types of every chartEx kind and writes the `CHT/chartex` fixture; `measure` re-derives every geometry table from the dumps with no Excel in the loop. Its read-out half is `fs05-pdf-primitives.py` (PyMuPDF) — the only driver here with a second file, because Excel's chart PDFs are vector and MuPDF's page coordinates are already FS-00 §6's | `markup`, `geometry`, `model`, `chartex`, `measure`, `all` |
 | `corpus-batch-open.ps1` | not an open decision — the FS-13 §1.5 step-5 pre-flight: does Excel open the synthetic corpus batch's workbooks at all | (none; `-First`, `-Report`) |
 | `fs04-expression-fixtures.ps1` | not an open decision — the two FS-04 §5.11 expression fixtures (`spec/fixtures/CF/expression-gantt/`, `spec/fixtures/CF/defined-name-today/`). It **authors** them in desktop Excel and saves them straight into the tree: each carries a helper block stating the same formula texts as its CF rules, so the saved package holds Excel's own computed `TRUE`/`FALSE` per (rule, cell) pair and the fixture's expectation is Excel's rather than ours. `verify` re-derives both READMEs' tables from the committed bytes and cross-checks every helper against the rule formula it stands for, re-anchored by FS-04 §5.1's Δ — needs no Excel, so the check runs anywhere. It settles no `OPEN-n`: Excel's *rendering* of those highlights is queued to the RE-1143 rig, and FS-04 Open 42's two readings are why the two-area rule is in the Gantt at all | `author`, `read`, `verify` |
-| `fs11-format-eval-certify.ps1` | not an open decision when it ran — FS-11 §6 rule 1's certification of `spec/recalc-profile-v1.yaml`'s `formatting` scope (phase 3e, RE-1185), whose oracle is Excel-**SAVED** cached values rather than a rig reading, because §6 rule 1 settles the *value* an expression evaluates to and that is available wherever Excel is. `author` writes the six family workbooks and the 1904 date variant straight into `spec/fixtures/REC/format-eval-certify-*` through desktop Excel, one certification row per line: the expression in `E` as an ordinary CELL formula, so the saved `v` is Excel's own answer and the fixture's whole expectation, and the same text repeated in `F` as a string, so the certification test replays what the fixture STATES rather than what it parses back out of `f` (§2.4 tokenises for detection only). `read` re-derives every family's row table from the COMMITTED bytes, which is why the seven READMEs are checkable on a box with no Excel; `verify` adds the cross-check that makes `author` honest — `E`'s formula is `F`'s text with a leading `=`, except at the clock rows, where `E` states `DATE(2026,9,11)` exactly where `F` states `TODAY()` or `NOW()` so the saved values are independent of the day it ran. Column `H`'s `verdict` is written by a SECOND `author` pass from the measurement and never from a guess, which is why the driver is run twice. Two files beside it: the row inventory is `fs11-format-eval-certify-rows.ps1` and the seven fixture READMEs are generated from the committed bytes by `fs11-format-eval-readmes.py`. Record: `docs/internal/discovery/RE-1153-certification.md`; it filed FS-11 **OPEN-21** and fed OPEN-9 and OPEN-10 | `author`, `read`, `verify` |
+| `fs11-format-eval-certify.ps1` | not an open decision when it ran — FS-11 §6 rule 1's certification of `spec/recalc-profile-v1.yaml`'s `formatting` scope (phase 3e, RE-1185), whose oracle is Excel-**SAVED** cached values rather than a rig reading, because §6 rule 1 settles the *value* an expression evaluates to and that is available wherever Excel is. `author` writes the six family workbooks and the 1904 date variant straight into `spec/fixtures/REC/format-eval-certify-*` through desktop Excel, one certification row per line: the expression in `E` as an ordinary CELL formula, so the saved `v` is Excel's own answer and the fixture's whole expectation, and the same text repeated in `F` as a string, so the certification test replays what the fixture STATES rather than what it parses back out of `f` (§2.4 tokenises for detection only). `read` re-derives every family's row table from the COMMITTED bytes, which is why the seven READMEs are checkable on a box with no Excel; `verify` adds the cross-check that makes `author` honest — `E`'s formula is `F`'s text with a leading `=`, except at the clock rows, where `E` states `DATE(2026,9,11)` exactly where `F` states `TODAY()` or `NOW()` so the saved values are independent of the day it ran. Column `H`'s `verdict` is written by a SECOND `author` pass from the measurement and never from a guess, which is why the driver is run twice. Two files beside it: the row inventory is `fs11-format-eval-certify-rows.ps1` and the seven fixture READMEs are generated from the committed bytes by `fs11-format-eval-readmes.py`. Record: the unpublished discovery note RE-1153-certification; it filed FS-11 **OPEN-21** and fed OPEN-9 and OPEN-10 | `author`, `read`, `verify` |
 | `fs19-open-rows.ps1` | FS-19 OPEN-1, 2, 3, 4, 5, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20 — every Open row of the drawing-shapes module with a runnable rig task, over twenty-three probe workbooks. `author` re-derives them into the git-ignored `corpus/probe/FS-19/` by two routes: Excel's own writer where an omitted attribute IS the reading, and a wholesale replacement of `xl/drawings/drawing1.xml` inside an Excel-written package where the markup states a value and the question is what Excel prints. `export` applies FS-13 §2.2's settings verbatim and prints `Shapes.Count` per input, which is the check that says no package was silently repaired. `read` interprets the page content streams — graphics-state stack, CTM, scaled line width, dash array, colours, text matrix and **the clipping path**, without which the print-area row comes out backwards — and decodes the 16 × 16 tile behind every `a:pattFill`. `summary` joins each reading to the value that produced it and emits the three largest tables as markdown, so no cell of them is transcribed by hand. `-ShowPoints` adds path vertices and the pattern tiles as art; `-Probe` filters | `author`, `export`, `read`, `summary`, `all` |
 | `fs02-probe-inputs.ps1` | not an open decision — the seven FS-02 probe-tier inputs (OPEN-1, 2, 3, 5, 6, 8, 9): regenerate them into `corpus/probe/FS-02/` through the test project's opt-in switch and ask Excel whether it loads them, one fresh instance per file. The one driver here whose *inputs* land outside `oracle-output/`: they go to `corpus/probe/`, the git-ignored probe tier FS-13 §1.2 declares for an input that must assert nothing, and the record's SHA-256 table is what identifies the bytes measured. `bisect` re-derives §13.1 of the load record instead: twenty one-cell workbooks that attribute `text-sections`' refusal to a shape, the first nine read out of that input's own bytes | `write`, `open`, `all`, `bisect` |
 
@@ -220,7 +220,7 @@ records, per entry, whether `Workbooks.Open` threw, the sheet count and names, A
 and `HasVBProject`. It does **not** detect a silent repair: with `DisplayAlerts = $false` Excel
 suppresses the dialog and no property reports it happened, so the columns are the evidence rather
 than a verdict. It earned its keep on its first run —
-`docs/internal/corpus-intake/gap-batch-2.md` §6.1 is what it caught, and the rule it produced (a
+the unpublished corpus-intake record gap-batch-2 §6.1 is what it caught, and the rule it produced (a
 dynamic-array function needs its `_xlfn.` / `_xlfn._xlws.` prefix, or Excel resolves it to `#NAME?`
 and in `SORT`'s case refuses the workbook) is now in the generator with the measurement beside it.
 

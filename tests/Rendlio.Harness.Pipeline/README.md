@@ -537,7 +537,7 @@ generator-authored render fixtures under `CHT/`, which move the first two only),
 `OPEN-26` is narrowed rather than closed.** The cardinals below are gated rather than recorded —
 `WorkbookProbeReaderTests` walks the whole of `spec/fixtures/` and asserts each one, so a new Excel
 save or an unexpected wrapped drawing part reddens instead of leaving this paragraph quietly false.
-Of 263 workbooks under `spec/fixtures/`, 255 open as packages and **forty** are desktop-Excel
+Of 261 workbooks under `spec/fixtures/`, 253 open as packages and **forty** are desktop-Excel
 saves — the third cardinal has moved five times since the measurement, when RE-1158's eight and
 RE-1153's two landed, again when RE-1163's six did, again when RE-1240's one did and again when
 RE-1246's seven did and again when RE-1185's seven formatting-profile certification fixtures
@@ -569,14 +569,14 @@ twenty-sixth are RE-1233's `IMG/dangling-blip` and `SEC/image-100mp`, generator-
 carrying one unwrapped drawing part each. The twenty-seventh is
 RE-1240's `CHT/chartex`, a producer's save too, and it **does** carry one: Excel wraps a chartEx
 graphic frame in an `mc:Choice Requires="cx1"` with an `mc:Fallback` holding a placeholder
-`xdr:sp`, one per chart (`docs/internal/oracle-probes/FS-05-open-1-13.md` §13). That wrapper has a
+`xdr:sp`, one per chart (the unpublished oracle-probe record FS-05-open-1-13 §13). That wrapper has a
 Fallback, so §2.3 **resolves** it rather than dropping it, and the drop census this paragraph rests
 on is unmoved. The twenty-eighth is RE-1368's `LAY/hash-hinting-budget`, the last of RE-1163's six
 probes committed a second time; it is the same bytes and therefore the same answer, which is why it
 moves the cardinal and nothing the cardinal argues. What has moved is the claim that no real
 producer wraps a drawing — fourteen of the fifteen *packages* here whose drawing parts a producer
 wrote carry none, and the one carries it with a Fallback. The twenty-ninth through thirty-fifth are
-RE-1246's seven M6 family probes (`docs/internal/oracle-probes/FS-05-m6-families.md`), producer
+RE-1246's seven M6 family probes (the unpublished oracle-probe record FS-05-m6-families), producer
 saves every one, and not one of their forty-four drawing parts is wrapped — so what separates the
 single wrapped package is measured rather than assumed: it is the only one of the fifteen holding a
 *chartEx* frame, and Excel leaves an ordinary chart frame bare. The thirty-sixth through

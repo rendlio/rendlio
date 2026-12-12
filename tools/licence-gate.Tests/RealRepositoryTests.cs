@@ -409,8 +409,8 @@ public sealed class RealRepositoryTests
         // an ADR + SBOM". The gate enforces the second half once the components are declared; that
         // they ARE declared is what this asserts, from the tree rather than from a list: every
         // vendorable binary the scanner can see must be covered, and so must the licence text that
-        // travels with each component (OFL §1's first obligation, ADR-011; MIT's notice condition,
-        // ADR-009; a record of the terms, ADR-016).
+        // travels with each component (OFL §1's first obligation, ADR-011; a record of the terms,
+        // ADR-016).
         DependencyPolicy policy = LoadPolicy();
 
         policy.VendoredAssets.ShouldNotBeEmpty(
@@ -425,7 +425,7 @@ public sealed class RealRepositoryTests
             .Select(asset => asset.Licence)
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal)
-            .ShouldBe(["CC0-1.0", "MIT", "OFL-1.1", "Unicode-3.0"]);
+            .ShouldBe(["CC0-1.0", "OFL-1.1", "Unicode-3.0"]);
 
         var declared = new HashSet<string>(
             policy.VendoredAssets.SelectMany(asset => asset.Paths),
@@ -442,11 +442,9 @@ public sealed class RealRepositoryTests
         undeclared.ShouldBeEmpty("these binaries ship and no vendoredAssets entry declares them");
 
         // Every entry ships its own licence text, and the count is per entry rather than per
-        // family so that adding an entry without one fails. The three families are here for three
-        // different reasons and only one of them is an obligation to redistribute the text: FS-06
-        // §2 and OFL §1 oblige the font entries, MIT's notice condition obliges the FS-18 §7 rule
-        // 4b list (ADR-009), and CC0 obliges nothing at all — those texts are vendored so
-        // `evidence` points into this tree rather than at a URL that can rot (ADR-016, ADR-009).
+        // family so that adding an entry without one fails. FS-06 §2 and OFL §1 oblige the font
+        // entries to redistribute the text; CC0 obliges nothing at all — that text is vendored so
+        // `evidence` points into this tree rather than at a URL that can rot (ADR-016).
         // The OFL clause below is therefore kept scoped to the OFL entries.
         declared
             .Count(path => LicenceTextNames.Any(name => path.EndsWith(name, StringComparison.Ordinal)))
@@ -504,7 +502,7 @@ public sealed class RealRepositoryTests
     [Fact]
     public void Every_apps_only_pin_is_scoped_to_the_lane_directories_that_may_use_it()
     {
-        // ADR-009 and ADR-010 pin the lane services' Azure / OpenTelemetry / Testcontainers sets,
+        // ADR-010 pins the lane services' Azure / OpenTelemetry / Testcontainers sets,
         // and most of ADR-010's 44 are pinned before a lane project references them — so no lock
         // file names them and the graph checks have nothing to fire on yet. What decides whether
         // they ever CAN fire is each entry's `restriction`: DEP007 and DEP008 are both
@@ -579,7 +577,7 @@ public sealed class RealRepositoryTests
         // ProjectDirectory.StartsWith("src/") and consults no list at all, so `not-in-src` CANNOT
         // admit a package into an engine src/ graph however the row is edited. DEP008 has no such
         // floor: it fires only when the directory is OUTSIDE `projects`, so a row that names an
-        // engine directory makes the gate silent about exactly the thing ADR-009 §Containment
+        // engine directory makes the gate silent about exactly the thing ADR-010 §Containment
         // calls the mechanism rather than the convention. An Azure data-plane client or a
         // container-orchestration library in src/Rendlio.Engine's graph is an FS-00 §9 breach
         // (the engine reaches no network and spawns nothing) whatever it was added for.
@@ -718,7 +716,7 @@ public sealed class RealRepositoryTests
         ("Microsoft.Extensions.DependencyInjection", ["apps/playground-api", "apps/converter-worker"]),
         ("Microsoft.Extensions.DependencyInjection.Abstractions", []),
         ("Microsoft.Extensions.Logging", ["apps/playground-api", "apps/converter-worker"]),
-        ("Microsoft.Extensions.Logging.Abstractions", ["apps/licence-service"]),
+        ("Microsoft.Extensions.Logging.Abstractions", ["apps/playground-api", "apps/converter-worker"]),
         ("Microsoft.Extensions.Options", []),
         ("Microsoft.Extensions.Primitives", []),
     ];
@@ -748,7 +746,7 @@ public sealed class RealRepositoryTests
     [Fact]
     public void Every_shared_PdfSharp_transitive_is_still_projects_only()
     {
-        // ADR-001 §A.7 closing note item 2 and ADR-009 §Containment both promise this in prose —
+        // ADR-001 §A.7 closing note item 2 promises this in prose —
         // "they stay projects-only: a seventh engine project that reaches PdfSharp is still DEP008,
         // which is the containment the ruling keeps rather than gives up". Three of the six were
         // covered by Every_apps_only_pin_is_scoped_to_the_lane_directories_that_may_use_it until
@@ -967,82 +965,6 @@ public sealed class RealRepositoryTests
             + "Directory.Packages.props pin AND a spec/dependency-policy.json row before the FS-07 "
             + "emitter can take the reference — ADR-001 §A.7 landed both ahead of that consumer, and "
             + "dropping a pin and its row together is clean to the gate and red on the emitter branch");
-    }
-
-    [Fact]
-    public void The_licence_services_domain_project_resolves_no_Functions_host_package()
-    {
-        // The other half of the widening the assertion above forces, and the reason that widening
-        // costs nothing.
-        //
-        // B3-09's Microsoft.Azure.Functions.Worker.Extensions.Storage.Queues row named two
-        // directories on purpose — the Functions project and the lane's tests — so that DEP008
-        // fired the day the domain layer resolved a host package. That form is red against the
-        // assertion above, which requires an apps/ pin to name every lane project directory its
-        // group serves, so the row names Rendlio.Commerce.Core as well and the gate is deliberately
-        // silent there.
-        //
-        // The containment did not go away, it moved into the graph: ADR-009 §Containment rests it
-        // on Core carrying no Azure Functions package at all, which is true because the project
-        // reference was never added rather than because a policy row withholds one. Until this
-        // test that sentence was prose. A [QueueTrigger] moved into the domain layer — the change
-        // the two-directory row would have caught on the next restore — passes the policy, passes
-        // the gate and passes the lane's own suite; this is the assertion it fails.
-        const string Domain = "apps/licence-service/src/Rendlio.Commerce.Core";
-        const string Host = "apps/licence-service/src/Rendlio.Commerce.Functions";
-
-        IReadOnlyList<PackageUse> uses = RepoScanner.Scan(RepoRoot.Path).Graph.Uses;
-
-        uses.ShouldContain(
-            use => use.ProjectDirectory.Equals(Domain, StringComparison.Ordinal),
-            $"no resolved package is attributed to {Domain}, so the assertion below measures an "
-            + "empty graph — the domain project moved or lost its lock file");
-
-        HostPackagesOf(uses, Host).ShouldNotBeEmpty(
-            $"{Host} resolves none of the host packages this test recognises, so the domain "
-            + "assertion would hold against a set that is empty everywhere — the worker package "
-            + "family was renamed and the boundary is no longer being measured");
-
-        HostPackagesOf(uses, Domain).ShouldBeEmpty(
-            "these Azure Functions host packages are in the licence service's DOMAIN graph. FS-18's "
-            + "email-jobs pipeline lives in Rendlio.Commerce.Core as plain .NET so it is testable "
-            + "without a host, and the [QueueTrigger] adapter lives in Rendlio.Commerce.Functions; "
-            + "a host package here means that split is gone, and spec/dependency-policy.json no "
-            + "longer notices because its row names this directory");
-    }
-
-    /// <summary>
-    /// The Azure Functions host packages one project resolves, matched by the worker family's id
-    /// prefix.
-    /// </summary>
-    /// <param name="uses">The whole repo's resolved graph.</param>
-    /// <param name="projectDirectory">Repo-relative project directory to filter to.</param>
-    /// <returns>The distinct ids, in ordinal order.</returns>
-    private static string[] HostPackagesOf(IReadOnlyList<PackageUse> uses, string projectDirectory)
-    {
-        // The three Azure Storage ids the queue extension brings with it — Azure.Storage.Queues,
-        // Azure.Storage.Common, System.IO.Hashing — were matched here too, as a second signal that
-        // a [QueueTrigger] had reached the domain layer. All three have stopped discriminating, and
-        // by the same route: Rendlio.Commerce.Core references the storage clients itself. RE-265's
-        // FS-18 §6 blob store brought Common and Hashing in through Azure.Storage.Blobs, and
-        // RE-264's mint-jobs producer brings Queues in on a PackageReference of Core's own —
-        // measured on `main`, whose Core lock file carries all three with no Azure Functions package
-        // anywhere in it. Matching them would red this test for a direct reference the lane is
-        // entitled to while blaming a queue trigger that is not there.
-        //
-        // The worker family by prefix is therefore the whole assertion, and it is the half that was
-        // always load-bearing: the change this test exists to catch — a [QueueTrigger] moving into
-        // the domain layer — needs Microsoft.Azure.Functions.Worker.Extensions.Storage.Queues in
-        // Core's graph, which this prefix matches and which no direct storage reference produces.
-        return
-        [
-            .. uses
-                .Where(use => use.ProjectDirectory.Equals(projectDirectory, StringComparison.Ordinal))
-                .Select(use => use.Id)
-                .Where(id => id.StartsWith("Microsoft.Azure.Functions", StringComparison.Ordinal))
-                .Distinct(StringComparer.Ordinal)
-                .Order(StringComparer.Ordinal),
-        ];
     }
 
     /// <summary>

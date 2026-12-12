@@ -206,7 +206,7 @@ it is `NU1900` promoted to a restore error before a line is compiled. Nothing is
 property of the dependency graph, not of the operating system, so it says the same thing on the
 Windows run and in CI, where it has the network it needs.
 
-**The `engine` scope restores all four solutions**, exactly as `build.yml` does, before it tests —
+**The `engine` scope restores all three solutions**, exactly as `build.yml` does, before it tests —
 and for `build.yml`'s reason: `licence-gate --require-nuspec` cross-checks each package's declared
 licence against the copy in the local cache, and `licence-gate.Tests` runs the real repository
 through it. A cache warmed by `rendlio.sln` alone is missing the lane solutions' graphs. The lane
@@ -231,8 +231,8 @@ It is not CI, and reading it as CI is the way to be wrong with it:
   true, and which this leg does not set at all, because it does not pretend to be CI — so a drifted
   lock file stays CI's finding rather than this one's.
 - **No Azurite, and no docker socket either**, so the storage-backed tests behave here as they do on
-  a bare developer machine — skipped or red, depending on the fixture's own guard. **Two scopes have
-  fixtures that refuse to skip, so for them this is a red the gate cannot avoid and you should not
+  a bare developer machine — skipped or red, depending on the fixture's own guard. **One scope has
+  fixtures that refuse to skip, so for it this is a red the gate cannot avoid and you should not
   chase:**
 
   | Scope | Rows | Take the verdict on the rest with |
@@ -246,7 +246,7 @@ It is not CI, and reading it as CI is the way to be wrong with it:
   This matters because `CONTRIBUTING.md` §"Platform-sensitivity gate" prescribes the bare `apps`
   invocation, and every future `apps/**` work item would otherwise meet the same red and have to
   re-derive that it is by design. It is by design: a storage test that quietly does not run is worse
-  than one that fails, so both fixtures refuse to skip
+  than one that fails, so the fixture refuses to skip
   (`apps/converter-worker/README.md` §"The Azurite-backed rows" has the reasoning and the
   `AZURITE_CONNECTION` escape hatch for taking a Linux verdict on them too).
 

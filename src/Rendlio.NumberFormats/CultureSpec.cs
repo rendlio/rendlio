@@ -12,7 +12,7 @@ namespace Rendlio.NumberFormats;
 /// <para><b>The instances live in a generated file.</b> <c>tools/gen-cultures</c> snapshots the
 /// ten fields below from .NET for §15 rule 4's 26 LCIDs and writes <c>CultureData.g.cs</c>, which
 /// is committed and is the source of truth — regenerating it is a manual maintenance step, never a
-/// build or CI step (docs/internal/culture-snapshot.md). An LCID outside those 26 still takes §15
+/// build or CI step (the unpublished culture-snapshot note). An LCID outside those 26 still takes §15
 /// rule 3's documented path: the engine culture, with
 /// <see cref="NumberFormatWarnings.UnknownLocaleId"/>.</para>
 /// </remarks>

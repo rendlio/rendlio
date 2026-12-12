@@ -804,7 +804,7 @@ internal sealed class ConditionalFormattingReader
         // element, so a classic dataBar with no twin has no stated rule there (FS-04 Open 9).
         // Five of them — @gradient, @border, @direction, @axisPosition and
         // @negativeBarColorSameAsPositive — now come from §1's *classic* default column, measured
-        // on the oracle rig (Open 9, resolved; docs/internal/oracle-probes/FS-04-open-9.md). Two
+        // on the oracle rig (Open 9, resolved; the unpublished oracle-probe record FS-04-open-9). Two
         // of those five are NOT the x14 default: Excel applies neither `axisPosition=automatic`
         // nor `negativeBarColorSameAsPositive=0` to a twinless element, and taking those would
         // draw an axis line and paint negative bars sRGB(255,0,0) where Excel paints plain

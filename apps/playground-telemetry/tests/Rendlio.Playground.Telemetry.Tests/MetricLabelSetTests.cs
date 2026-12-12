@@ -216,12 +216,12 @@ public sealed class MetricLabelSetTests
     {
         using var fixture = new MeterFixture();
 
-        fixture.Meter.ReportWarning("W9001");
+        fixture.Meter.ReportWarning("W3022");
 
         RecordedMeasurement measurement =
             fixture.On(PlaygroundMetricNames.ReportWarningTotal).ShouldHaveSingleItem();
         measurement.Tags.Keys.ShouldBe([PlaygroundMetricLabels.WarningCode]);
-        measurement.Tag(PlaygroundMetricLabels.WarningCode).ShouldBe("W9001");
+        measurement.Tag(PlaygroundMetricLabels.WarningCode).ShouldBe("W3022");
     }
 
     [Fact]

@@ -25,8 +25,8 @@
 
     Azure.Core is NOT referenced and must not be: it arrives transitively under both, and it is also
     the home of DefaultAzureCredential. Azure.Identity is likewise not referenced — both assemblies
-    define that type, so every use of it would be CS0433 (ADR-009,
-    docs/adr/010-lane-b-playground-dependencies.md).
+    define that type, so every use of it would be CS0433
+    (docs/adr/010-lane-b-playground-dependencies.md).
 
     NO VERSION IN THAT SENTENCE, deliberately. The Directory.Packages.props note and apps/README.md
     say "since 1.62.0", which is the version apps/playground-api resolves — its Azure.Data.Tables

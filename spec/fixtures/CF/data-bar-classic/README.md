@@ -21,7 +21,7 @@ blocks, one classic `dataBar` each, **no `extLst` anywhere in the package** — 
 workbook would have been a near-copy of it.
 
 **It is the only workbook whose geometry can be checked against Excel's.** These bytes are the ones
-[`docs/internal/oracle-probes/FS-04-open-9.md`](../../../../docs/internal/oracle-probes/FS-04-open-9.md)
+the unpublished oracle-probe record FS-04-open-9
 opened in desktop Excel and exported to PDF, so every bar rectangle Excel drew for this data is
 recorded, in points, in that write-up's §3.1. `DataBarClassicFixtureTests` compares this module's
 computed start and end against those measurements — which no freshly authored workbook could offer,
@@ -97,5 +97,5 @@ RENDLIO_WRITE_FIXTURES=1 dotnet test tests/Rendlio.Ooxml.Tests -f net10.0 \
 ```
 
 **Excel verdict: opens** — the same observation as the probe input's, on the same bytes, from the run
-recorded in `docs/internal/oracle-probes/FS-04-open-9.md` (Excel 16.0.20326). A file Excel refuses to
+recorded in the unpublished oracle-probe record FS-04-open-9 (Excel 16.0.20326). A file Excel refuses to
 open could not have produced §3.1's rectangles.

@@ -40,7 +40,6 @@ public sealed class CliSpecModelContractTests
     {
         [CliGrammar.Convert] = ["input"],
         [CliGrammar.Diagnose] = ["input"],
-        [CliGrammar.License] = ["subcommand", "file"],
         [CliGrammar.Fonts] = ["subcommand"],
         [CliGrammar.Version] = [],
     };
@@ -64,7 +63,7 @@ public sealed class CliSpecModelContractTests
                 .Where(static argument => !argument.Required)
                 .Select(static argument => argument.Name),
         ];
-        optional.ShouldBe(["file"]);
+        optional.ShouldBeEmpty();
     }
 
     [Fact]
@@ -194,11 +193,10 @@ public sealed class CliSpecModelContractTests
                 $"{option.Name} is paired with {option.EnvironmentVariable}, which FS-10 §7 does not name.");
         }
 
-        // §7's variables that have a §2 flag: the four it spells for flags, and the two FS-12 §5
+        // §7's variables that have a §2 flag: the three it spells for flags, and the two FS-12 §5
         // rows whose flags §2 carries. Each is paired with exactly one row.
         string[] flagged =
         [
-            CliEnvironment.LicenseVariable,
             CliEnvironment.FontsDirVariable,
             CliEnvironment.CultureVariable,
             CliEnvironment.RecalculateVariable,

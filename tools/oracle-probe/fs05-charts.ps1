@@ -58,7 +58,7 @@
     `oracle-output/FS-05-m6-families/` for the `m6` pair — `-OutputDirectory` overrides whichever
     one the verb selects — and `.gitignore` keeps both out of the tree: oracle output is never
     committed (FS-13; URS SEC-07). The committed evidence is
-    `docs/internal/oracle-probes/FS-05-m4-features.md` and `FS-05-m6-families.md`, plus this script.
+    the unpublished oracle-probe records FS-05-m4-features and FS-05-m6-families, plus this script.
 
 .NOTES
     Deviates from FS-13 §2 exactly as `fs04-sparklines.ps1` and `fs04-open-1-8.ps1` do: the rig is
@@ -110,7 +110,7 @@ $OutDir = if ($OutputDirectory) { $OutputDirectory } else { $M4DefaultOutDir }
 $M6OutDir = if ($OutputDirectory) { $OutputDirectory } else { $M6DefaultOutDir }
 
 # The PyMuPDF read-out beside this driver. Stated as a path rather than found on PATH: this box has
-# several Pythons and only one of them has PyMuPDF (`docs/internal/oracle-probes/` records the same
+# several Pythons and only one of them has PyMuPDF (an unpublished oracle-probe record notes the same
 # for `fs05-open-1-13.ps1`).
 $PythonExe = 'C:\Python313\python.exe'
 $PdfPrimitives = Join-Path $PSScriptRoot 'fs05-pdf-primitives.py'
@@ -1843,12 +1843,12 @@ function Invoke-Authoring([object[]] $Plans, [string] $Directory, [string] $Labe
 
 function Invoke-M4 {
     Invoke-Authoring -Plans (Get-Plans) -Directory $OutDir -Label 'm4' `
-        -Record 'docs/internal/oracle-probes/FS-05-m4-features.md'
+        -Record 'the unpublished oracle-probe record FS-05-m4-features'
 }
 
 function Invoke-M6 {
     Invoke-Authoring -Plans (Get-M6Plans) -Directory $M6OutDir -Label 'm6' `
-        -Record 'docs/internal/oracle-probes/FS-05-m6-families.md'
+        -Record 'the unpublished oracle-probe record FS-05-m6-families'
 }
 
 function Invoke-Measure {

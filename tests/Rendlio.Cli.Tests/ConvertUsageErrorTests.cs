@@ -428,7 +428,6 @@ public sealed class ConvertUsageErrorTests
         (CliGrammar.Convert,
             ["sheets", "convert", CliTestPaths.FixtureInput("PARSE/cli-diagnose"), "-o", Scratch]),
         (CliGrammar.Diagnose, ["sheets", "diagnose", CliTestPaths.FixtureInput("PARSE/cli-diagnose")]),
-        (CliGrammar.License, ["sheets", "license", "info"]),
         (CliGrammar.Fonts, ["sheets", "fonts", "list"]),
         (CliGrammar.Version, ["sheets", "version"]),
     ];

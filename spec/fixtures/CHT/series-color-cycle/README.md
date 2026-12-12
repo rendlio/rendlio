@@ -132,7 +132,7 @@ holds the committed bytes to the generator. The theme and style parts are the re
 
 **Why the Office 2013 accents rather than the ones the rig measured.** FS-05 §7's variants were
 measured on a chart whose theme's accents are `#156082 #E97132 …`
-(`docs/internal/oracle-probes/FS-05-open-1-13.md` §6); this fixture applies the same rule to its own
+(the unpublished oracle-probe record FS-05-open-1-13 §6); this fixture applies the same rule to its own
 theme's accents, so it pins the rule and not that theme's twelve bytes — which is the half a rendering
 engine owns.
 

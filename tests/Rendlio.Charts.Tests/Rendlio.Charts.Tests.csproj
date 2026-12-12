@@ -64,10 +64,6 @@
 
     <!-- The IR the goldens are written in, and the op types the targeted assertions read. -->
     <ProjectReference Include="..\..\src\Rendlio.Ir\Rendlio.Ir.csproj" />
-
-    <!-- The conversion is run unlicensed, so it resolves a licence outcome to pass to
-         WorkbookConversion.ForFile — the same composition Rendlio.Engine.Tests makes. -->
-    <ProjectReference Include="..\..\src\Rendlio.Licensing\Rendlio.Licensing.csproj" />
   </ItemGroup>
 
 </Project>

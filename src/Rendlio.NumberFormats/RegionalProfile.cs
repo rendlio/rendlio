@@ -15,7 +15,7 @@ namespace Rendlio.NumberFormats;
 /// <c>mmmm</c> token prints and where the decimal point goes; a profile answers what the
 /// <em>format code itself</em> is on the machine that authored the workbook. Excel composes those
 /// from settings a locale tag does not determine — the operator's box is <c>en-US</c> with a short
-/// date of <c>M-d-yy</c> (<c>docs/internal/oracle-probes/FS-01-open-4-10.md</c> §1.1 records the same
+/// date of <c>M-d-yy</c> (the unpublished oracle-probe record FS-01-open-4-10 §1.1 records the same
 /// shape: an <c>en-US</c> machine whose short date is <c>dd/MM/yyyy</c>), which is exactly why
 /// <c>--culture</c> cannot reach this and a second input is needed.</para>
 /// <para><b>Which fields compose today, and which are recorded.</b>

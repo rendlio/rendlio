@@ -173,7 +173,7 @@ public sealed class CorpusBatchTests
 
     /// <summary>How many flagging entries the batch was authored with more than one tag beyond M1.</summary>
     /// <remarks>
-    /// <c>docs/internal/corpus-intake/gap-batch-2.md</c> §3's table, as the batch was measured:
+    /// The table in §3 of the unpublished corpus-intake record gap-batch-2, as the batch was measured:
     /// <c>PUB-0352</c> with three, <c>PUB-0359</c> and <c>PUB-0360</c> with four each, and
     /// <c>PUB-0358</c> with nine.
     /// </remarks>
@@ -223,7 +223,7 @@ public sealed class CorpusBatchTests
     /// </summary>
     /// <remarks>
     /// The twenty-two ids and the counts they were at are RE-663's own classification
-    /// (<c>docs/internal/corpus-intake/poi-batch-1.md</c> §6.1). Each needs to reach three
+    /// (the unpublished corpus-intake record poi-batch-1 §6.1). Each needs to reach three
     /// public-tier files; the worst case there is zero, so this batch has to supply three of each,
     /// and this assertion is what says it still does after an edit to a plan.
     /// </remarks>

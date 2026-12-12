@@ -14,7 +14,7 @@ namespace Rendlio.Ooxml.Tests;
 /// <para><c>STY/xf-apply-flags</c> is the fixture that closed <b>OPEN-1</b>, and the numbered
 /// assertions below are the ones its <c>README.md</c> writes out. Its ground truth is an oracle
 /// run against Excel 16.0.20228.20190 recorded in
-/// <c>docs/internal/oracle-probes/FS-01-open-1-6-7-9.md</c> §3 — not a reading of Rendlio.</para>
+/// the unpublished oracle-probe record FS-01-open-1-6-7-9 §3 — not a reading of Rendlio.</para>
 /// <para><c>STY/numfmt-builtin-ids</c> carries FS-01's whole fixture-table clause set: the §6.3
 /// plumbing — the custom override and the absence of W2001 — and the effective <b>code</b> each id
 /// resolves to, whose ground truth is FS-02 §16's table and whose fallback ids raise FS-02's

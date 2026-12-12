@@ -4,9 +4,11 @@ using System.Text.RegularExpressions;
 namespace Rendlio.Harness;
 
 /// <summary>
-/// The first batch's committed record, held to being the whole source of a rebuilt sidecar.
+/// The first batch's record, held to being the whole source of a rebuilt sidecar.
 /// </summary>
 /// <remarks>
+/// <para>The record and its summary are unpublished corpus-intake records this repository does not
+/// carry, so the tests that read them are skipped; the ones over the rebuild script still run.</para>
 /// <para><c>corpus/</c> is git-ignored (FS-13 §1.1), so the Apache POI mirror exists only in the
 /// working copy that last wrote it and <c>poi-batch-1.json</c> is all that survives a removed
 /// worktree. RE-668 proved that is enough for the bytes — 328 of 328 rebuilt and re-hashed — and
@@ -25,8 +27,8 @@ namespace Rendlio.Harness;
 /// </remarks>
 public sealed class PoiBatchRecordTests
 {
-    private const string Record = "docs/internal/corpus-intake/poi-batch-1.json";
-    private const string Summary = "docs/internal/corpus-intake/poi-batch-1.md";
+    private const string Record = "poi-batch-1.json";
+    private const string Summary = "poi-batch-1.md";
     private const string Rebuild = "tools/corpus-mirror/rebuild-poi-batch-1.ps1";
     private const string Fs13Section = "1.3";
 
@@ -51,7 +53,7 @@ public sealed class PoiBatchRecordTests
         ["smoke"] = "gap-batch-2.json's smokeSet, which is the selection over both batches",
     };
 
-    [Fact]
+    [Fact(Skip = HarnessFixturePaths.UnpublishedCorpusRecordSkip)]
     public void Every_entry_states_the_title_and_notes_its_sidecar_carries()
     {
         JsonElement[] entries = Entries();
@@ -72,10 +74,10 @@ public sealed class PoiBatchRecordTests
                 + "what this record exists to stop");
     }
 
-    [Fact]
+    [Fact(Skip = HarnessFixturePaths.UnpublishedCorpusRecordSkip)]
     public void The_batch_states_the_one_added_date_its_summary_records()
     {
-        using var record = JsonDocument.Parse(File.ReadAllBytes(Absolute(Record)));
+        using var record = JsonDocument.Parse(File.ReadAllBytes(HarnessFixturePaths.CorpusIntakeRecord(Record)));
 
         record.RootElement.TryGetProperty("addedDate", out JsonElement addedDate).ShouldBeTrue(
             $"{Record} states addedDate at batch level, where a per-batch intake date belongs");
@@ -88,7 +90,7 @@ public sealed class PoiBatchRecordTests
         // The summary is the batch's human record and states the same value in its header table.
         // Two documents agreeing is what makes the value evidence rather than a number in a file.
         Match row = Regex.Match(
-            Read(Summary),
+            File.ReadAllText(HarnessFixturePaths.CorpusIntakeRecord(Summary)).Replace("\r\n", "\n", StringComparison.Ordinal),
             @"^\|\s*`addedDate` on every sidecar\s*\|\s*(?<date>[0-9]{4}-[0-9]{2}-[0-9]{2})\s*\|",
             RegexOptions.Multiline);
 
@@ -183,7 +185,7 @@ public sealed class PoiBatchRecordTests
                 + "under a root git cannot show.");
     }
 
-    [Fact]
+    [Fact(Skip = HarnessFixturePaths.UnpublishedCorpusRecordSkip)]
     public void Every_sidecar_field_the_fs_declares_is_stated_by_the_record_or_named_a_batch_constant()
     {
         string[] declared = SidecarFields();
@@ -243,7 +245,7 @@ public sealed class PoiBatchRecordTests
 
     private static JsonElement[] Entries()
     {
-        using var record = JsonDocument.Parse(File.ReadAllBytes(Absolute(Record)));
+        using var record = JsonDocument.Parse(File.ReadAllBytes(HarnessFixturePaths.CorpusIntakeRecord(Record)));
         return [.. record.RootElement.GetProperty("entries").EnumerateArray().Select(entry => entry.Clone())];
     }
 

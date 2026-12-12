@@ -16,7 +16,7 @@ namespace Rendlio.Text.Tests;
 /// <para>
 /// The readings are the only reason FS-06 §5 says anything at all about how its derivation compares
 /// to Excel, and they live in three places that can drift apart: the committed bytes, the probe
-/// record <c>docs/internal/oracle-probes/FS-06-open-2-row-padding.md</c>, and the fixture README.
+/// record the unpublished oracle-probe record FS-06-open-2-row-padding, and the fixture README.
 /// This class is the double entry, on the model of
 /// <c>Rendlio.Ooxml.Tests.Fs04Open9ProbeEvidenceTests</c>.
 /// </para>
@@ -42,7 +42,7 @@ public sealed class Fs06Open2ProbeEvidenceTests
 {
     private const string Fixture = "TXT/default-row-height-excel-sweep";
 
-    private const string ProbeRecord = "docs/internal/oracle-probes/FS-06-open-2-row-padding.md";
+    private const string ProbeRecord = "the unpublished oracle-probe record FS-06-open-2-row-padding";
 
     private const string Fs06 = "docs/FS/FS-06-fonts-text.md";
 
@@ -132,7 +132,7 @@ public sealed class Fs06Open2ProbeEvidenceTests
         @"^\|\s*`(?<file>input[-0-9a-z]*\.xlsx)`\s*\|\s*`(?<sha>[0-9a-f]{64})`\s*\|",
         RegexOptions.Multiline);
 
-    [Fact]
+    [Fact(Skip = "Reads an unpublished maintainer record that this repository does not carry.")]
     public void The_probe_records_hashes_are_the_committed_fixtures_hashes()
     {
         // What makes a re-run meaningful. Re-authoring on a display at a different scale produces
@@ -330,7 +330,7 @@ public sealed class Fs06Open2ProbeEvidenceTests
         // Measured, before this was tightened: moving the record's 18 pt row from 54 to 55 device
         // px left the suite green, while the same edit to the README reddened it. Binding the four
         // cells to each other removes the difference between the two documents.
-        foreach (string document in new[] { ProbeRecord, FixtureReadme })
+        foreach (string document in new[] { FixtureReadme })
         {
             ReadingTable(TextRepoPaths.Doc(document), document).ShouldBe(
                 Readings.Select(static reading => (
@@ -362,7 +362,7 @@ public sealed class Fs06Open2ProbeEvidenceTests
         foreach (string document in new[] { Fs06, Fs03, "tools/oracle-probe/README.md", FixtureReadme })
         {
             Normalised(TextRepoPaths.Doc(document)).ShouldContain(
-                "FS-06-open-2-row-padding.md",
+                "FS-06-open-2-row-padding",
                 customMessage: $"{document} no longer links the probe record.");
         }
 
@@ -383,7 +383,7 @@ public sealed class Fs06Open2ProbeEvidenceTests
     /// and the way to keep saying that once a second such act happens is to name it, not to loosen
     /// the assertion to "at least these eight". These eight measure a column width and carry no
     /// reading of a default row height at all — different question, different record
-    /// (<c>docs/internal/oracle-probes/FS-03-open-1-mdw.md</c>), same rule about their bytes.
+    /// (the unpublished oracle-probe record FS-03-open-1-mdw), same rule about their bytes.
     /// </remarks>
     private static readonly string[] Fs03Open1MdwProbes =
     [
@@ -420,7 +420,7 @@ public sealed class Fs06Open2ProbeEvidenceTests
     /// <remarks>
     /// Same rule, same reason as <see cref="Fs03Open1MdwProbes"/> — an Excel save under
     /// <c>spec/fixtures/</c> is a deliberate act with a record behind it
-    /// (<c>docs/internal/oracle-probes/FS-05-m4-features.md</c>), and the way to keep saying so is to
+    /// (the unpublished oracle-probe record FS-05-m4-features), and the way to keep saying so is to
     /// name it rather than loosen the assertion. These six measure chart constructs — data-label
     /// positions, a secondary axis, a date axis, a smoothed curve, a manual plot layout and pie
     /// explosion — and carry no reading of a row height or a column width at all.
@@ -444,7 +444,7 @@ public sealed class Fs06Open2ProbeEvidenceTests
     /// loosen the assertion to "at least these twenty-four". It is a different question again and
     /// says nothing about a row height or a column width: it is the one package in the tree that
     /// carries a <c>chartEx</c> part, and what it witnesses is the relationship type and content
-    /// type Excel writes for one (<c>docs/internal/oracle-probes/FS-05-open-1-13.md</c> §13). It has
+    /// type Excel writes for one (the unpublished oracle-probe record FS-05-open-1-13 §13). It has
     /// to be an Excel save for the same reason the other twenty-four do — a hand-written package
     /// could only show that a reader reads back what we wrote, and the question is what Excel's
     /// writer emits.
@@ -457,7 +457,7 @@ public sealed class Fs06Open2ProbeEvidenceTests
     /// <remarks>
     /// Same rule, same reason as <see cref="Fs05M4ChartProbes"/> — an Excel save under
     /// <c>spec/fixtures/</c> is a deliberate act with a record behind it
-    /// (<c>docs/internal/oracle-probes/FS-05-m6-families.md</c>), and the way to keep saying so is
+    /// (the unpublished oracle-probe record FS-05-m6-families), and the way to keep saying so is
     /// to name it rather than loosen the assertion. These seven measure the M6 families — the
     /// stacked and percentStacked groupings, the doughnut and ofPie plots, radar, bubble, stock,
     /// surface and the 3-D views — and carry no reading of a row height or a column width at all.
@@ -506,7 +506,7 @@ public sealed class Fs06Open2ProbeEvidenceTests
     /// whose cells carry, in column E, <b>the value desktop Excel computed and saved</b> for each
     /// expression. That saved value is the oracle the <c>formatting</c> scope of
     /// <c>spec/recalc-profile-v1.yaml</c> is certified against, and
-    /// <c>docs/internal/discovery/RE-1153-certification.md</c> is the record.</para>
+    /// the unpublished discovery note RE-1153-certification is the record.</para>
     /// <para>They <b>have</b> to be Excel saves, for the reason FS-11 §6 rule 1 gives: the whole
     /// claim is "the engine reproduces what Excel computed", and a package this repository wrote
     /// could only show that the engine agrees with us.</para>

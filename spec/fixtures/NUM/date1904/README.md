@@ -49,7 +49,7 @@ therefore carried three different goldens, and the third is the measured one:
 3. **`-1/2/1904`** — what Excel really prints. RE-34 opened *this very workbook* in desktop Excel at
    build 16.0.20326.20100 and read `A3` back: a signed date, not a hash fill, while a 1900 control
    hash-filled every negative serial it was given. Record:
-   `docs/internal/oracle-probes/FS-01-open-4-10.md` §7. RE-778 moved the rule — FS-02 §10.1 **rule 7**
+   the unpublished oracle-probe record FS-01-open-4-10 §7. RE-778 moved the rule — FS-02 §10.1 **rule 7**
    — the engine and this golden together.
 
 So `A3`'s 1904 case is no longer a deviation of any kind, and the **only** report entry left in the
@@ -77,7 +77,7 @@ the negative rows, the question §10.1 rule 7 asks it: the date of `|S|`.
 `A2` (`-1.5` under `[h]:mm` → `-36:00`) and `A3` (`-1` under `m/d/yyyy` → `-1/2/1904`) were both read
 back out of licensed Excel by RE-34, at build 16.0.20326.20100, from these very bytes. `A2` confirmed
 §10.5 rule 4's 1904 arm exactly as written; `A3` contradicted §10.1 rule 6's fallback, and rule 7 is
-what that contradiction became. Record: `docs/internal/oracle-probes/FS-01-open-4-10.md` §7, whose
+what that contradiction became. Record: the unpublished oracle-probe record FS-01-open-4-10 §7, whose
 §7.2 also carries the 7×7 grid both readings sit inside.
 
 The other five expectations are still derived rather than measured, `A1`'s 1 462-day offset included,

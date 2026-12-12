@@ -233,5 +233,5 @@ The expectation above still does not move: the guards it is taken from pass no
 `ICfExpressionEvaluator` to `CfRun.Of` and take `CfUnavailableExpressionEvaluator` whatever is on
 disk, and on the shipped path `artifacts/native/` is git-ignored, so a checkout that has not run the
 container build has nothing for the probe to find. Converting a workbook with the library actually
-loaded is filed as **RE-1490**; `docs/internal/test-results/RE-1153/acceptance.md` is the acceptance
+loaded is filed as **RE-1490**; the unpublished test-results note RE-1153/acceptance is the acceptance
 evidence, and the record of what the shipped path did before RE-1460.

@@ -104,7 +104,7 @@ these were, under ADR-010. `Azure.Storage.Blobs` serves the §3.2 route's §6 co
 reads as well as the step 10 upload.
 
 **`Azure.Identity` must not be added**: `Azure.Core` ships `DefaultAzureCredential` itself, and
-referencing both makes every use of it `CS0433` (ADR-009).
+referencing both makes every use of it `CS0433` (measured).
 
 Regenerate and commit `packages.lock.json` with any `PackageReference` change — `RestoreLockedMode`
 is on in CI, and a drifted lock file under `apps/` fails the **engine's** restore too.

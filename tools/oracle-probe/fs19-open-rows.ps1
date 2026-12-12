@@ -6,7 +6,7 @@
 
 .DESCRIPTION
     Drives licensed desktop Excel over COM and produces the three read-out paths recorded in
-    `docs/internal/oracle-probes/FS-19-open-rows.md`:
+    the unpublished oracle-probe record FS-19-open-rows:
 
       author  — re-derives every probe input under the git-ignored `corpus/probe/FS-19/`. Two
                 authoring routes, and which one a probe takes is decided by its question:

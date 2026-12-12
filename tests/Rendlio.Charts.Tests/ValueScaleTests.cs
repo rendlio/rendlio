@@ -80,7 +80,7 @@ public sealed class ValueScaleTests
     /// <remarks>
     /// The "bar/column/area only; line/scatter never" reading was measured false: withholding the
     /// step from line and scatter reproduces 33 of the rig's 45 readings where applying it to all
-    /// three reproduces 42 (<c>docs/internal/oracle-probes/FS-05-open-1-13.md</c> §8). The strongest
+    /// three reproduces 42 (the unpublished oracle-probe record FS-05-open-1-13 §8). The strongest
     /// pin available for a rule with no flag is the signature itself, so this row asserts the
     /// number and <see cref="ValueScaleFactory.Create"/>'s parameter list asserts the rest.
     /// </remarks>

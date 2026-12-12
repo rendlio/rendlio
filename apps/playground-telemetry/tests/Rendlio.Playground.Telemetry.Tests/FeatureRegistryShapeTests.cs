@@ -223,7 +223,7 @@ public sealed partial class FeatureRegistryShapeTests
     [Theory]
     [InlineData("W0001")]
     [InlineData("W8109")]
-    [InlineData("W9001")]
+    [InlineData("W9100")]
     public void A_W_code_is_accepted(string code) =>
         PlaygroundLabelValues.IsWarningCode(code).ShouldBeTrue();
 

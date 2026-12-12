@@ -103,7 +103,7 @@ names families this engine cannot match.
 Excel computes `@defaultRowHeight` as a whole number of *device* pixels at the authoring display's
 DPI, so an Excel-written file from a 168-dpi box stores **14.6** for Calibri 11 — measured, on eight
 Excel-authored workbooks, in
-[`docs/internal/oracle-probes/FS-06-open-2-row-padding.md`](../../../../docs/internal/oracle-probes/FS-06-open-2-row-padding.md).
+the unpublished oracle-probe record FS-06-open-2-row-padding.
 The familiar 15 is that same model evaluated at 96 dpi and this repo holds no Excel reading of it.
 
 ## OPEN-3's discovery task — what a rig has to do with this file
@@ -116,7 +116,7 @@ measurement is the oracle front's.
 ### The rig ran on 2026-11-28, and the row is still open
 
 Driver `tools/oracle-probe/fs03-open-2-3-4-5.ps1`, readings in
-[`docs/internal/oracle-probes/FS-03-open-2-3-4-5.md`](../../../../docs/internal/oracle-probes/FS-03-open-2-3-4-5.md)
+the unpublished oracle-probe record FS-03-open-2-3-4-5
 §5. **No constant moved, in either module**, and that is the outcome rather than a shortfall: the
 first bullet of (a) below turned out to be the blocker, not merely a caution. The FS-13 §2.1 rig's
 display runs at **168 dpi** — a registered field since that run (`docs/ops/oracle-rig.md` §1) — every

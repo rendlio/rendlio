@@ -54,7 +54,7 @@
       "sha256": "17b64ad5c57b49cf11f1f5a6f964fde905a1ed6bada713d366dd80b098004410",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/CF/cellis-operators/README.md §\"Excel verdict\" — an ordinary hand-authored workbook of FS-04 §5.1 cellIs rules: every rule states a @type, a @priority and an @operator (the one cellIs construct docs/internal/oracle-probes/cf-blocks-parse-refusal.md §4.3 measured Excel refusing a package over), every @dxfId addresses a record the styles part supplies, and the SUM(A1:A2) operand of column D is ordinary Excel markup — unsupported by Rendlio Sheets at M1, not by Excel. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
+      "evidence": "spec/fixtures/CF/cellis-operators/README.md §\"Excel verdict\" — an ordinary hand-authored workbook of FS-04 §5.1 cellIs rules: every rule states a @type, a @priority and an @operator (the one cellIs construct the unpublished oracle-probe record cf-blocks-parse-refusal §4.3 measured Excel refusing a package over), every @dxfId addresses a record the styles part supplies, and the SUM(A1:A2) operand of column D is ordinary Excel markup — unsupported by Rendlio Sheets at M1, not by Excel. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -78,7 +78,7 @@
       "sha256": "212f50ddb6c780673b5b3f2f153de96aced73e4a8d89cc29e02b3f47fb33b101",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "docs/internal/oracle-probes/FS-04-open-9.md — the OPEN-9 probe opened this workbook in desktop Excel and exported it to PDF, then read the same five classic dataBar defaults off the PDF content stream and off Excel's resolved object model; §3.2's 10/90 tripwire is the observation that Excel resolved the file on the classic element rather than injecting an x14 twin, which is only possible on a workbook it loaded. Hand-authored rather than Excel-written, because Excel writes the x14 twin by default and the twinless case is otherwise unreachable; driver tools/oracle-probe/fs04-open-9.ps1.",
+      "evidence": "the unpublished oracle-probe record FS-04-open-9 — the OPEN-9 probe opened this workbook in desktop Excel and exported it to PDF, then read the same five classic dataBar defaults off the PDF content stream and off Excel's resolved object model; §3.2's 10/90 tripwire is the observation that Excel resolved the file on the classic element rather than injecting an x14 twin, which is only possible on a workbook it loaded. Hand-authored rather than Excel-written, because Excel writes the x14 twin by default and the twinless case is otherwise unreachable; driver tools/oracle-probe/fs04-open-9.ps1.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -86,7 +86,7 @@
       "sha256": "212f50ddb6c780673b5b3f2f153de96aced73e4a8d89cc29e02b3f47fb33b101",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/CF/data-bar-classic/README.md §\"Excel verdict\" and docs/internal/oracle-probes/FS-04-open-9.md — the FS-04 §5.9 geometry fixture, whose input.xlsx is byte-for-byte the OPEN-9 probe input committed as spec/fixtures/CF/data-bar-classic-defaults/input.xlsx: identical sha256, so this row records the same observation as that one and rests on the same probe run, which opened the bytes in desktop Excel and exported them to PDF. The copy is deliberate and is pinned equal by DataBarClassicDefaultsFixtureTests; the two fixture directories differ only in what is asserted about the workbook. Hand-authored rather than Excel-written, for that fixture's reason: Excel writes the x14 twin by default and the twinless case is otherwise unreachable.",
+      "evidence": "spec/fixtures/CF/data-bar-classic/README.md §\"Excel verdict\" and the unpublished oracle-probe record FS-04-open-9 — the FS-04 §5.9 geometry fixture, whose input.xlsx is byte-for-byte the OPEN-9 probe input committed as spec/fixtures/CF/data-bar-classic-defaults/input.xlsx: identical sha256, so this row records the same observation as that one and rests on the same probe run, which opened the bytes in desktop Excel and exported them to PDF. The copy is deliberate and is pinned equal by DataBarClassicDefaultsFixtureTests; the two fixture directories differ only in what is asserted about the workbook. Hand-authored rather than Excel-written, for that fixture's reason: Excel writes the x14 twin by default and the twinless case is otherwise unreachable.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -166,7 +166,7 @@
       "sha256": "4504904ee634dcc83446e1b5d6d4ec4e88b12d8bfa6339cbd36f66e2140c2d9b",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "docs/internal/oracle-probes/FS-04-open-1-8.md §3 — the FS-04 Open 1 probe opened this workbook in desktop Excel and read Range.DisplayFormat.Interior for all 35 cells of its seven cellIs rules, which is only possible on a workbook it loaded. Openability is load-bearing rather than incidental here: a file Excel refuses is not an oracle input at all. Declared in spec/fixtures/CF/open-1-mixed-type-ordering/README.md § How ground truth is obtained; driver tools/oracle-probe/fs04-open-1-8.ps1.",
+      "evidence": "the unpublished oracle-probe record FS-04-open-1-8 §3 — the FS-04 Open 1 probe opened this workbook in desktop Excel and read Range.DisplayFormat.Interior for all 35 cells of its seven cellIs rules, which is only possible on a workbook it loaded. Openability is load-bearing rather than incidental here: a file Excel refuses is not an oracle input at all. Declared in spec/fixtures/CF/open-1-mixed-type-ordering/README.md § How ground truth is obtained; driver tools/oracle-probe/fs04-open-1-8.ps1.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -174,7 +174,7 @@
       "sha256": "a398bbd72ebf986594f9d4eb403ea7ea7d13e92486694411b03a2c6f97cec378",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "docs/internal/oracle-probes/FS-04-open-1-8.md §2 — observed by the probe driver's verdicts verb, which opens all ten FS-04 probe inputs under the FS-13 §2.2 settings. This workbook's own reading is NOT taken: FS-04 Open 11's own row names the FS-13 rig for its export, so this row is a statement about the bytes and not an answer to the open decision. Declared in spec/fixtures/CF/open-11-negative-border-color-absent/README.md § How ground truth will be obtained; driver tools/oracle-probe/fs04-open-1-8.ps1.",
+      "evidence": "the unpublished oracle-probe record FS-04-open-1-8 §2 — observed by the probe driver's verdicts verb, which opens all ten FS-04 probe inputs under the FS-13 §2.2 settings. This workbook's own reading is NOT taken: FS-04 Open 11's own row names the FS-13 rig for its export, so this row is a statement about the bytes and not an answer to the open decision. Declared in spec/fixtures/CF/open-11-negative-border-color-absent/README.md § How ground truth will be obtained; driver tools/oracle-probe/fs04-open-1-8.ps1.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -190,7 +190,7 @@
       "sha256": "81867e4d7e7622981837ca7cf3627250fb7ca836da346116f9e0d047ca5ba184",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "docs/internal/oracle-probes/FS-04-open-1-8.md §4 — the FS-04 Open 2 probe opened this workbook in desktop Excel and read Range.DisplayFormat.Interior for the reversed between rule and its correctly-ordered control, which is only possible on a workbook it loaded. Openability is load-bearing rather than incidental here: a file Excel refuses is not an oracle input at all. Declared in spec/fixtures/CF/open-2-reversed-between/README.md § How ground truth is obtained; driver tools/oracle-probe/fs04-open-1-8.ps1.",
+      "evidence": "the unpublished oracle-probe record FS-04-open-1-8 §4 — the FS-04 Open 2 probe opened this workbook in desktop Excel and read Range.DisplayFormat.Interior for the reversed between rule and its correctly-ordered control, which is only possible on a workbook it loaded. Openability is load-bearing rather than incidental here: a file Excel refuses is not an oracle input at all. Declared in spec/fixtures/CF/open-2-reversed-between/README.md § How ground truth is obtained; driver tools/oracle-probe/fs04-open-1-8.ps1.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -198,7 +198,7 @@
       "sha256": "8a812a2670c5acd00d66faf20ea45cfd188d6d17de74a1a51d34463390c01e70",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "docs/internal/oracle-probes/FS-04-open-1-8.md §2 — observed by the probe driver's verdicts verb, which opens all ten FS-04 probe inputs under the FS-13 §2.2 settings. This workbook's own reading is NOT taken: FS-04 Open 3 is queued to the FS-13 oracle rig because both candidate answers carry a locale surface, so this row is a statement about the bytes and not an answer to the open decision. Declared in spec/fixtures/CF/open-3-text-rule-numeric-serialization/README.md § How ground truth will be obtained; driver tools/oracle-probe/fs04-open-1-8.ps1.",
+      "evidence": "the unpublished oracle-probe record FS-04-open-1-8 §2 — observed by the probe driver's verdicts verb, which opens all ten FS-04 probe inputs under the FS-13 §2.2 settings. This workbook's own reading is NOT taken: FS-04 Open 3 is queued to the FS-13 oracle rig because both candidate answers carry a locale surface, so this row is a statement about the bytes and not an answer to the open decision. Declared in spec/fixtures/CF/open-3-text-rule-numeric-serialization/README.md § How ground truth will be obtained; driver tools/oracle-probe/fs04-open-1-8.ps1.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -206,7 +206,7 @@
       "sha256": "1d577ba8727399fdb4568edbeac679ea4b9738db5f1c1c145c18181faf2d62d5",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "docs/internal/oracle-probes/FS-04-open-1-8.md §5 — the FS-04 Open 4 probe opened this workbook in desktop Excel and read Range.DisplayFormat.Interior for its nine duplicateValues/uniqueValues rules, which is only possible on a workbook it loaded. Openability is load-bearing rather than incidental here: a file Excel refuses is not an oracle input at all. Declared in spec/fixtures/CF/open-4-duplicate-keying/README.md § How ground truth is obtained; driver tools/oracle-probe/fs04-open-1-8.ps1.",
+      "evidence": "the unpublished oracle-probe record FS-04-open-1-8 §5 — the FS-04 Open 4 probe opened this workbook in desktop Excel and read Range.DisplayFormat.Interior for its nine duplicateValues/uniqueValues rules, which is only possible on a workbook it loaded. Openability is load-bearing rather than incidental here: a file Excel refuses is not an oracle input at all. Declared in spec/fixtures/CF/open-4-duplicate-keying/README.md § How ground truth is obtained; driver tools/oracle-probe/fs04-open-1-8.ps1.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -214,7 +214,7 @@
       "sha256": "feb4e7af7a5e77ef89d45fc1201b37ff852e7e2a708279328c063393192fa3bb",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "docs/internal/oracle-probes/FS-04-open-1-8.md §6 — the FS-04 Open 5 probe opened this workbook in desktop Excel and read Range.DisplayFormat.Interior for its thirteen top10 rules, which is only possible on a workbook it loaded. Openability is load-bearing rather than incidental here: a file Excel refuses is not an oracle input at all. Declared in spec/fixtures/CF/open-5-top10-percent-rounding/README.md § How ground truth is obtained; driver tools/oracle-probe/fs04-open-1-8.ps1.",
+      "evidence": "the unpublished oracle-probe record FS-04-open-1-8 §6 — the FS-04 Open 5 probe opened this workbook in desktop Excel and read Range.DisplayFormat.Interior for its thirteen top10 rules, which is only possible on a workbook it loaded. Openability is load-bearing rather than incidental here: a file Excel refuses is not an oracle input at all. Declared in spec/fixtures/CF/open-5-top10-percent-rounding/README.md § How ground truth is obtained; driver tools/oracle-probe/fs04-open-1-8.ps1.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -222,7 +222,7 @@
       "sha256": "f2b94e65976b9d825b45d341eb93a580f50baa575043c2f4c318c552441bf1c0",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "docs/internal/oracle-probes/FS-04-open-1-8.md §7 — the FS-04 Open 6 probe opened this workbook in desktop Excel and exported it to PDF, then measured the data-bar axis off the page content stream, which is only possible on a workbook it loaded. Openability is load-bearing rather than incidental here: a file Excel refuses is not an oracle input at all. Declared in spec/fixtures/CF/open-6-data-bar-automatic-axis/README.md § How ground truth is obtained; driver tools/oracle-probe/fs04-open-1-8.ps1.",
+      "evidence": "the unpublished oracle-probe record FS-04-open-1-8 §7 — the FS-04 Open 6 probe opened this workbook in desktop Excel and exported it to PDF, then measured the data-bar axis off the page content stream, which is only possible on a workbook it loaded. Openability is load-bearing rather than incidental here: a file Excel refuses is not an oracle input at all. Declared in spec/fixtures/CF/open-6-data-bar-automatic-axis/README.md § How ground truth is obtained; driver tools/oracle-probe/fs04-open-1-8.ps1.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -230,7 +230,7 @@
       "sha256": "dc0b776af7e97d993627c2aaad37f30a015145efe931df4b7fe1b515dd5f208f",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "docs/internal/oracle-probes/FS-04-open-1-8.md §8 — the FS-04 Open 7 probe opened this workbook in desktop Excel and exported it to PDF, then measured the icon glyph boxes off the page content stream and the image XObjects, which is only possible on a workbook it loaded. Openability is load-bearing rather than incidental here: a file Excel refuses is not an oracle input at all. Declared in spec/fixtures/CF/open-7-icon-glyph-metrics/README.md § How ground truth is obtained; driver tools/oracle-probe/fs04-open-1-8.ps1.",
+      "evidence": "the unpublished oracle-probe record FS-04-open-1-8 §8 — the FS-04 Open 7 probe opened this workbook in desktop Excel and exported it to PDF, then measured the icon glyph boxes off the page content stream and the image XObjects, which is only possible on a workbook it loaded. Openability is load-bearing rather than incidental here: a file Excel refuses is not an oracle input at all. Declared in spec/fixtures/CF/open-7-icon-glyph-metrics/README.md § How ground truth is obtained; driver tools/oracle-probe/fs04-open-1-8.ps1.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -238,7 +238,7 @@
       "sha256": "93d7b165a9c60262b54c3a2c4353b2aa859a3e993b0040a5b8e3c74751954cf3",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "docs/internal/oracle-probes/FS-04-open-1-8.md §9 — the FS-04 Open 8 probe opened this workbook in desktop Excel and read Range.DisplayFormat.Interior for its two constant columns and their two spread controls, which is only possible on a workbook it loaded. Openability is load-bearing rather than incidental here: a file Excel refuses is not an oracle input at all. Declared in spec/fixtures/CF/open-8-color-scale-degenerate/README.md § How ground truth is obtained; driver tools/oracle-probe/fs04-open-1-8.ps1.",
+      "evidence": "the unpublished oracle-probe record FS-04-open-1-8 §9 — the FS-04 Open 8 probe opened this workbook in desktop Excel and read Range.DisplayFormat.Interior for its two constant columns and their two spread controls, which is only possible on a workbook it loaded. Openability is load-bearing rather than incidental here: a file Excel refuses is not an oracle input at all. Declared in spec/fixtures/CF/open-8-color-scale-degenerate/README.md § How ground truth is obtained; driver tools/oracle-probe/fs04-open-1-8.ps1.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -262,7 +262,7 @@
       "sha256": "5bd2afcc5e4ee287232a9c60b9cfaf83ba50d0742d5d52798c1c98b6618a80bd",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/CF/sparkline-column/README.md §\"Excel verdict\" — the FS-04 §9.4 column workbook: four groups covering both sign cases (the 1.08 pt floor the plot is compressed to make room for, and the zero-anchored branch that has none) at three point counts, plus the exact zeros that draw nothing. type=\"column\" is Excel's own spelling, read off its writer in docs/internal/oracle-probes/FS-04-sparklines.md §3. Nothing in it is meant to be refused. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
+      "evidence": "spec/fixtures/CF/sparkline-column/README.md §\"Excel verdict\" — the FS-04 §9.4 column workbook: four groups covering both sign cases (the 1.08 pt floor the plot is compressed to make room for, and the zero-anchored branch that has none) at three point counts, plus the exact zeros that draw nothing. type=\"column\" is Excel's own spelling, read off its writer in the unpublished oracle-probe record FS-04-sparklines §3. Nothing in it is meant to be refused. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -270,7 +270,7 @@
       "sha256": "222bf327925f1febdc38ec4db626e6b417d8e1413cfcc2f4fdffdb01434b9431",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/CF/sparkline-line/README.md §\"Excel verdict\" — the FS-04 §9 line-sparkline workbook: four x14:sparklineGroup elements over five source rows, exercising the marker family, the x axis, and the gap/span pair over identical data. Every element and attribute in it is one desktop Excel's own writer emits, measured in docs/internal/oracle-probes/FS-04-sparklines.md §3; the one construct §6 of that record measured Excel refusing a package over — an xm:f that is a function — is deliberately in no fixture. Nothing here is meant to be refused, including the group that states no @type at all, which is the shape Excel itself writes for a line group. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
+      "evidence": "spec/fixtures/CF/sparkline-line/README.md §\"Excel verdict\" — the FS-04 §9 line-sparkline workbook: four x14:sparklineGroup elements over five source rows, exercising the marker family, the x axis, and the gap/span pair over identical data. Every element and attribute in it is one desktop Excel's own writer emits, measured in the unpublished oracle-probe record FS-04-sparklines §3; the one construct §6 of that record measured Excel refusing a package over — an xm:f that is a function — is deliberately in no fixture. Nothing here is meant to be refused, including the group that states no @type at all, which is the shape Excel itself writes for a line group. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -278,7 +278,7 @@
       "sha256": "4b499c422577b440f78d199d4e179265ef9cf6b82ca905d64017b89a27802b0a",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/CF/sparkline-unsupported/README.md §\"Excel verdict\" and §\"What is deliberately NOT here\" — FS-04 §9.6's unsupported status over four refusals and one control. Every refusal here is RENDLIO's, not Excel's: a defined name, a reference to a sheet the workbook does not hold, @rightToLeft, and @dateAxis with @manualMin are all ordinary markup Excel loads. The first cut of this package did refuse, over exactly one construct — an xm:f of SUM(Refused!A1:F1) — which docs/internal/oracle-probes/FS-04-sparklines.md §6 isolated by rebuilding the package once per group and opening each alone; that group was removed rather than shipped under a refuses-by-design row that would have misdescribed the fixture's intent, and FS-04 §9.1's grammar covers it through SparklineFormulaTests. Probed with the probe verb on the committed bytes after the removal; Excel opened it without a repair prompt.",
+      "evidence": "spec/fixtures/CF/sparkline-unsupported/README.md §\"Excel verdict\" and §\"What is deliberately NOT here\" — FS-04 §9.6's unsupported status over four refusals and one control. Every refusal here is RENDLIO's, not Excel's: a defined name, a reference to a sheet the workbook does not hold, @rightToLeft, and @dateAxis with @manualMin are all ordinary markup Excel loads. The first cut of this package did refuse, over exactly one construct — an xm:f of SUM(Refused!A1:F1) — which the unpublished oracle-probe record FS-04-sparklines §6 isolated by rebuilding the package once per group and opening each alone; that group was removed rather than shipped under a refuses-by-design row that would have misdescribed the fixture's intent, and FS-04 §9.1's grammar covers it through SparklineFormulaTests. Probed with the probe verb on the committed bytes after the removal; Excel opened it without a repair prompt.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -286,7 +286,7 @@
       "sha256": "8d6f1c9d5e07892c43a5c70f7e07b70b4b534df01f1f575862a5320a5af1e381",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/CF/sparkline-winloss/README.md §\"Excel verdict\" — the FS-04 §9.4 stacked workbook: one group whose six values include two magnitudes twenty times apart that draw the same half-height block, and a zero that draws none. type=\"stacked\" is Excel's own spelling for a win/loss group, read off its writer in docs/internal/oracle-probes/FS-04-sparklines.md §3, and nothing else in the package is unusual. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
+      "evidence": "spec/fixtures/CF/sparkline-winloss/README.md §\"Excel verdict\" — the FS-04 §9.4 stacked workbook: one group whose six values include two magnitudes twenty times apart that draw the same half-height block, and a zero that draws none. type=\"stacked\" is Excel's own spelling for a win/loss group, read off its writer in the unpublished oracle-probe record FS-04-sparklines §3, and nothing else in the package is unusual. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -334,7 +334,7 @@
       "sha256": "6823384c15a9e66b75d851b46735bd4bd0fc11b11ba3a37b2236b2f36a9ea803",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "docs/internal/oracle-probes/FS-05-m6-families.md §6 and spec/fixtures/CHT/bubble/README.md §\"Excel verdict\" — five charts Excel itself authored and saved for FS-05 §3.10: the default bubble plot, c:bubbleScale at 50 and at 200, c:sizeRepresents=\"w\", and negative sizes with c:showNegBubbles. The family is unsupported at M6 for a measured reason, not a malformed one — nothing here is meant to be refused, and every chart part is Excel’s own writer’s output. An ordinary workbook, probed with the probe verb on the committed bytes.",
+      "evidence": "the unpublished oracle-probe record FS-05-m6-families §6 and spec/fixtures/CHT/bubble/README.md §\"Excel verdict\" — five charts Excel itself authored and saved for FS-05 §3.10: the default bubble plot, c:bubbleScale at 50 and at 200, c:sizeRepresents=\"w\", and negative sizes with c:showNegBubbles. The family is unsupported at M6 for a measured reason, not a malformed one — nothing here is meant to be refused, and every chart part is Excel’s own writer’s output. An ordinary workbook, probed with the probe verb on the committed bytes.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -342,7 +342,7 @@
       "sha256": "0ffc22853adc80e7bf3ace7afd47176f4623434202f8bf498d5c2c542f8c0f6f",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "docs/internal/oracle-probes/FS-05-open-1-13.md §13 and spec/fixtures/CHT/chartex/README.md §\"Desktop Excel verdict\" — the one workbook in the CHT area that desktop Excel itself authored, saved by the chartex verb of tools/oracle-probe/fs05-open-1-13.ps1 while measuring FS-05 Open 13. It carries two chartEx parts (a treemap and a sunburst), both reached by http://schemas.microsoft.com/office/2014/relationships/chartEx and declared application/vnd.ms-office.chartex+xml, which is the URI no in-tree artefact stated before this run. Nothing in it is meant to be refused: Excel wrote it minutes before the probe opened it, and docProps/app.xml (Microsoft Excel, AppVersion 16.0300) is the marker that it is Excel's output rather than a generated package.",
+      "evidence": "the unpublished oracle-probe record FS-05-open-1-13 §13 and spec/fixtures/CHT/chartex/README.md §\"Desktop Excel verdict\" — the one workbook in the CHT area that desktop Excel itself authored, saved by the chartex verb of tools/oracle-probe/fs05-open-1-13.ps1 while measuring FS-05 Open 13. It carries two chartEx parts (a treemap and a sunburst), both reached by http://schemas.microsoft.com/office/2014/relationships/chartEx and declared application/vnd.ms-office.chartex+xml, which is the URI no in-tree artefact stated before this run. Nothing in it is meant to be refused: Excel wrote it minutes before the probe opened it, and docProps/app.xml (Microsoft Excel, AppVersion 16.0300) is the marker that it is Excel's output rather than a generated package.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -358,7 +358,7 @@
       "sha256": "07f06746d0ebafcf45bbe95f61418463419c512fdbe022e4dd461550a101727f",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "docs/internal/oracle-probes/FS-05-m4-features.md §3 and spec/fixtures/CHT/data-labels-defaults/README.md §\"Excel verdict\" — eighteen sheets, one chart each, authored through Excel's own object model and saved by Excel for FS-05 §4.8. Nothing in it is meant to be refused: it is an ordinary workbook whose only unusual property is that every chart carries data labels.",
+      "evidence": "the unpublished oracle-probe record FS-05-m4-features §3 and spec/fixtures/CHT/data-labels-defaults/README.md §\"Excel verdict\" — eighteen sheets, one chart each, authored through Excel's own object model and saved by Excel for FS-05 §4.8. Nothing in it is meant to be refused: it is an ordinary workbook whose only unusual property is that every chart carries data labels.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -366,7 +366,7 @@
       "sha256": "6ac449f4cc0977ef5d2483e5ba48c8afb5e147febb42af2f272ce929ae40fa83",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "docs/internal/oracle-probes/FS-05-m4-features.md §5 and spec/fixtures/CHT/date-axis/README.md §\"Excel verdict\" — three sheets Excel authored for FS-05 §5's date axis, two with a deliberate seven-day gap and one of month ends. Ordinary date-formatted cells throughout; nothing here is meant to be refused.",
+      "evidence": "the unpublished oracle-probe record FS-05-m4-features §5 and spec/fixtures/CHT/date-axis/README.md §\"Excel verdict\" — three sheets Excel authored for FS-05 §5's date axis, two with a deliberate seven-day gap and one of month ends. Ordinary date-formatted cells throughout; nothing here is meant to be refused.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -398,7 +398,7 @@
       "sha256": "c6ec869a86243fd2addecd5354480f4574c9894f436c484848a761d010648e2a",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "docs/internal/oracle-probes/FS-05-m6-families.md §4 and spec/fixtures/CHT/doughnut-ofpie/README.md §\"Excel verdict\" — seven charts Excel itself authored and saved for FS-05 §3.7 and §3.10: a default doughnut, a two-ring doughnut, an explicit c:firstSliceAng and an explicit c:holeSize, plus pie-of-pie, bar-of-pie and a percentage split. Nothing in it is meant to be refused — every chart part is Excel’s own writer’s output, so a refusal would mean Excel declining a package it wrote itself. An ordinary workbook, probed with the probe verb on the committed bytes.",
+      "evidence": "the unpublished oracle-probe record FS-05-m6-families §4 and spec/fixtures/CHT/doughnut-ofpie/README.md §\"Excel verdict\" — seven charts Excel itself authored and saved for FS-05 §3.7 and §3.10: a default doughnut, a two-ring doughnut, an explicit c:firstSliceAng and an explicit c:holeSize, plus pie-of-pie, bar-of-pie and a percentage split. Nothing in it is meant to be refused — every chart part is Excel’s own writer’s output, so a refusal would mean Excel declining a package it wrote itself. An ordinary workbook, probed with the probe verb on the committed bytes.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -414,7 +414,7 @@
       "sha256": "3b6b3b1f549a61eea8430a4cec29e0eca3cb0964c3fb92d306439c658fa53fd0",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "docs/internal/oracle-probes/FS-05-m4-features.md §7 and spec/fixtures/CHT/manual-layout/README.md §\"Excel verdict\" — three sheets Excel authored for FS-05 §4.5, carrying the c:manualLayout Excel wrote for an inner and an outer plot-area target at two frame widths. An ordinary workbook.",
+      "evidence": "the unpublished oracle-probe record FS-05-m4-features §7 and spec/fixtures/CHT/manual-layout/README.md §\"Excel verdict\" — three sheets Excel authored for FS-05 §4.5, carrying the c:manualLayout Excel wrote for an inner and an outer plot-area target at two frame widths. An ordinary workbook.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -430,7 +430,7 @@
       "sha256": "3196fc28b8b030c4cd3e74ba6208374e2fd6e924d1f885eaa75b6e6f6397866f",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "docs/internal/oracle-probes/FS-05-m4-features.md §8 and spec/fixtures/CHT/pie-explosion/README.md §\"Excel verdict\" — five sheets Excel authored for FS-05 §3.3, one unexploded pie, three whole-series explosions and one single-slice explosion. An ordinary workbook.",
+      "evidence": "the unpublished oracle-probe record FS-05-m4-features §8 and spec/fixtures/CHT/pie-explosion/README.md §\"Excel verdict\" — five sheets Excel authored for FS-05 §3.3, one unexploded pie, three whole-series explosions and one single-slice explosion. An ordinary workbook.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -438,7 +438,7 @@
       "sha256": "a8616d9c93fae5097c11852abde485ec00b93f30aac0b517bb3539067eab8efb",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "docs/internal/oracle-probes/FS-05-m6-families.md §5 and spec/fixtures/CHT/radar/README.md §\"Excel verdict\" — four charts Excel itself authored and saved for FS-05 §3.8: the three c:radarStyle arms (this build writes marker rather than standard for an unmarked radar) and a two-series radar. Nothing in it is meant to be refused — every chart part is Excel’s own writer’s output, so a refusal would mean Excel declining a package it wrote itself. An ordinary workbook, probed with the probe verb on the committed bytes.",
+      "evidence": "the unpublished oracle-probe record FS-05-m6-families §5 and spec/fixtures/CHT/radar/README.md §\"Excel verdict\" — four charts Excel itself authored and saved for FS-05 §3.8: the three c:radarStyle arms (this build writes marker rather than standard for an unmarked radar) and a two-series radar. Nothing in it is meant to be refused — every chart part is Excel’s own writer’s output, so a refusal would mean Excel declining a package it wrote itself. An ordinary workbook, probed with the probe verb on the committed bytes.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -446,7 +446,7 @@
       "sha256": "69fc90372cffa1cefbe7eccc0ff1ee0ad13e42d7d08333207a59d908f54a526e",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "docs/internal/oracle-probes/FS-05-m4-features.md §4 and spec/fixtures/CHT/secondary-axis/README.md §\"Excel verdict\" — three sheets Excel authored for FS-05 §1 and §5, each binding a series to a second value axis. Excel wrote the four-axis shape itself, so the package is by construction one it loads.",
+      "evidence": "the unpublished oracle-probe record FS-05-m4-features §4 and spec/fixtures/CHT/secondary-axis/README.md §\"Excel verdict\" — three sheets Excel authored for FS-05 §1 and §5, each binding a series to a second value axis. Excel wrote the four-axis shape itself, so the package is by construction one it loads.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -462,7 +462,7 @@
       "sha256": "4f8c263935648ad2eeb64817890dc06b49fe57996624c22daad9c2b5bae8fa84",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "docs/internal/oracle-probes/FS-05-m4-features.md §6 and spec/fixtures/CHT/smooth-curves/README.md §\"Excel verdict\" — four sheets Excel authored for FS-05 §3.2 and §3.5, a smoothed and a straight line over the same points plus two smoothed scatters. An ordinary workbook.",
+      "evidence": "the unpublished oracle-probe record FS-05-m4-features §6 and spec/fixtures/CHT/smooth-curves/README.md §\"Excel verdict\" — four sheets Excel authored for FS-05 §3.2 and §3.5, a smoothed and a straight line over the same points plus two smoothed scatters. An ordinary workbook.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -470,7 +470,7 @@
       "sha256": "0f83fa1a9c325a14782d3c2618052b3efd42dbbdc87a2d171d890702c371ae9d",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "docs/internal/oracle-probes/FS-05-m6-families.md §3 and spec/fixtures/CHT/stacked-groupings/README.md §\"Excel verdict\" — fourteen charts Excel itself authored and saved for FS-05 §3.1/§3.2/§3.4: the bar, column, line and area families in both stacked groupings, mixed signs on two of them, a blank inside a stack on two more, and a stacked/clustered legend pair that differs in nothing else. Nothing in it is meant to be refused — every chart part is Excel’s own writer’s output, so a refusal would mean Excel declining a package it wrote itself. An ordinary workbook, probed with the probe verb on the committed bytes.",
+      "evidence": "the unpublished oracle-probe record FS-05-m6-families §3 and spec/fixtures/CHT/stacked-groupings/README.md §\"Excel verdict\" — fourteen charts Excel itself authored and saved for FS-05 §3.1/§3.2/§3.4: the bar, column, line and area families in both stacked groupings, mixed signs on two of them, a blank inside a stack on two more, and a stacked/clustered legend pair that differs in nothing else. Nothing in it is meant to be refused — every chart part is Excel’s own writer’s output, so a refusal would mean Excel declining a package it wrote itself. An ordinary workbook, probed with the probe verb on the committed bytes.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -478,7 +478,7 @@
       "sha256": "63d122ce59abd84ec7e8652b3f887dcab89ed5d5a1f5751bd648348b09bfd883",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "docs/internal/oracle-probes/FS-05-m6-families.md §8 and spec/fixtures/CHT/stock/README.md §\"Excel verdict\" — four charts Excel itself authored and saved for FS-05 §3.9: the HLC, OHLC, VHLC and VOHLC layouts, the last two of which Excel writes as a c:barChart plus a c:stockChart on separate axis pairs. Nothing in it is meant to be refused — every chart part is Excel’s own writer’s output, so a refusal would mean Excel declining a package it wrote itself. An ordinary workbook, probed with the probe verb on the committed bytes.",
+      "evidence": "the unpublished oracle-probe record FS-05-m6-families §8 and spec/fixtures/CHT/stock/README.md §\"Excel verdict\" — four charts Excel itself authored and saved for FS-05 §3.9: the HLC, OHLC, VHLC and VOHLC layouts, the last two of which Excel writes as a c:barChart plus a c:stockChart on separate axis pairs. Nothing in it is meant to be refused — every chart part is Excel’s own writer’s output, so a refusal would mean Excel declining a package it wrote itself. An ordinary workbook, probed with the probe verb on the committed bytes.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -486,7 +486,7 @@
       "sha256": "12b62409ad1ef2a0354e65a3b9e33e40be7e1776d94502b205c905bdfb1f4b2d",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "docs/internal/oracle-probes/FS-05-m6-families.md §7 and spec/fixtures/CHT/surface/README.md §\"Excel verdict\" — three charts Excel itself authored and saved for FS-05 §3.10: a surface, a wireframe surface and a top view over one 5 × 5 table. The family is unsupported at M6 because Excel’s own PDF export draws the plot as a single placed bitmap, which is a fact about the export and not about the package — nothing here is meant to be refused. An ordinary workbook, probed with the probe verb on the committed bytes.",
+      "evidence": "the unpublished oracle-probe record FS-05-m6-families §7 and spec/fixtures/CHT/surface/README.md §\"Excel verdict\" — three charts Excel itself authored and saved for FS-05 §3.10: a surface, a wireframe surface and a top view over one 5 × 5 table. The family is unsupported at M6 because Excel’s own PDF export draws the plot as a single placed bitmap, which is a fact about the export and not about the package — nothing here is meant to be refused. An ordinary workbook, probed with the probe verb on the committed bytes.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -494,7 +494,7 @@
       "sha256": "b84aae3069d8d7abfc614d4de8cee02c33a2d626963b94f7f4ce543c974a067a",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "docs/internal/oracle-probes/FS-05-m6-families.md §7 and spec/fixtures/CHT/view3d/README.md §\"Excel verdict\" — seven charts Excel itself authored and saved for FS-05 §3.10: a one-bar known box, a default 3-D column, an explicit c:view3D, right-angle axes at zero rotation, and 3-D line, pie and area plots. The family is unsupported at M6 because Excel’s own PDF export draws the plot as a single placed bitmap, which is a fact about the export and not about the package — nothing here is meant to be refused. An ordinary workbook, probed with the probe verb on the committed bytes.",
+      "evidence": "the unpublished oracle-probe record FS-05-m6-families §7 and spec/fixtures/CHT/view3d/README.md §\"Excel verdict\" — seven charts Excel itself authored and saved for FS-05 §3.10: a one-bar known box, a default 3-D column, an explicit c:view3D, right-angle axes at zero rotation, and 3-D line, pie and area plots. The family is unsupported at M6 because Excel’s own PDF export draws the plot as a single placed bitmap, which is a fact about the export and not about the package — nothing here is meant to be refused. An ordinary workbook, probed with the probe verb on the committed bytes.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -606,7 +606,7 @@
       "sha256": "af1f29ee24d7d86c01c1e346a22e266b24fbc23baf9fd3e4d8c4532651216920",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/LAY/col-default-base/README.md #Provenance, Desktop Excel verdict -- the same package shape whose subject is two ABSENT sheetFormatPr attributes; an absent attribute is not a schema violation, so nothing in it is out of contract. Observed, not argued: tools/fixture-verdicts probe opened the committed bytes in desktop Excel 16.0.20326 and the package loaded with no repair prompt, which is the whole of the opens verdict and the whole of what was measured. The derived column width itself was NOT read back out of Excel -- deriving Excel MDW from stored widths is FS-03 OPEN-1 rig work, tabled in docs/internal/oracle-probes/FS-03-open-1-mdw.md.",
+      "evidence": "spec/fixtures/LAY/col-default-base/README.md #Provenance, Desktop Excel verdict -- the same package shape whose subject is two ABSENT sheetFormatPr attributes; an absent attribute is not a schema violation, so nothing in it is out of contract. Observed, not argued: tools/fixture-verdicts probe opened the committed bytes in desktop Excel 16.0.20326 and the package loaded with no repair prompt, which is the whole of the opens verdict and the whole of what was measured. The derived column width itself was NOT read back out of Excel -- deriving Excel MDW from stored widths is FS-03 OPEN-1 rig work, tabled in the unpublished oracle-probe record FS-03-open-1-mdw.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -782,7 +782,7 @@
       "sha256": "97d73fdb23ab7e26d593a30a9da96699beddfe26c610082ce40166f457cd955c",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "docs/internal/oracle-probes/FS-03-open-1-mdw.md §7 and spec/fixtures/LAY/mdw-probes/README.md — desktop Excel AUTHORED this file, so `opens` is a property of its own save path rather than a probe result: the FS-03 OPEN-1 sweep set the Normal cell style to Aptos 11 bold and typed seven column widths, and these are the bytes Excel wrote. It was re-opened in the same Excel afterwards, during the on-open leg of the sweep, and loaded without a repair prompt.",
+      "evidence": "the unpublished oracle-probe record FS-03-open-1-mdw §7 and spec/fixtures/LAY/mdw-probes/README.md — desktop Excel AUTHORED this file, so `opens` is a property of its own save path rather than a probe result: the FS-03 OPEN-1 sweep set the Normal cell style to Aptos 11 bold and typed seven column widths, and these are the bytes Excel wrote. It was re-opened in the same Excel afterwards, during the on-open leg of the sweep, and loaded without a repair prompt.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -790,7 +790,7 @@
       "sha256": "56fcf5c99a74c41538805635332ac137c511671c7b4c58f5359c172b2d8a0752",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "docs/internal/oracle-probes/FS-03-open-1-mdw.md §7 and spec/fixtures/LAY/mdw-probes/README.md — desktop Excel AUTHORED this file, so `opens` is a property of its own save path rather than a probe result: the FS-03 OPEN-1 sweep set the Normal cell style to Aptos 11 regular and typed seven column widths, and these are the bytes Excel wrote. It was re-opened in the same Excel afterwards, during the on-open leg of the sweep, and loaded without a repair prompt.",
+      "evidence": "the unpublished oracle-probe record FS-03-open-1-mdw §7 and spec/fixtures/LAY/mdw-probes/README.md — desktop Excel AUTHORED this file, so `opens` is a property of its own save path rather than a probe result: the FS-03 OPEN-1 sweep set the Normal cell style to Aptos 11 regular and typed seven column widths, and these are the bytes Excel wrote. It was re-opened in the same Excel afterwards, during the on-open leg of the sweep, and loaded without a repair prompt.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -798,7 +798,7 @@
       "sha256": "1a4aea9f284863105aaa4744864ab6130fd076d47fc77e202afa7fc6d255f74f",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "docs/internal/oracle-probes/FS-03-open-1-mdw.md §7 and spec/fixtures/LAY/mdw-probes/README.md — desktop Excel AUTHORED this file, so `opens` is a property of its own save path rather than a probe result: the FS-03 OPEN-1 sweep set the Normal cell style to Arial 10 bold and typed seven column widths, and these are the bytes Excel wrote. It was re-opened in the same Excel afterwards, during the on-open leg of the sweep, and loaded without a repair prompt.",
+      "evidence": "the unpublished oracle-probe record FS-03-open-1-mdw §7 and spec/fixtures/LAY/mdw-probes/README.md — desktop Excel AUTHORED this file, so `opens` is a property of its own save path rather than a probe result: the FS-03 OPEN-1 sweep set the Normal cell style to Arial 10 bold and typed seven column widths, and these are the bytes Excel wrote. It was re-opened in the same Excel afterwards, during the on-open leg of the sweep, and loaded without a repair prompt.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -806,7 +806,7 @@
       "sha256": "97578aa142ae20108cd354968fa46a44b8a4bdd9a1a1dc934be4c6eb2dbdbb71",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "docs/internal/oracle-probes/FS-03-open-1-mdw.md §7 and spec/fixtures/LAY/mdw-probes/README.md — desktop Excel AUTHORED this file, so `opens` is a property of its own save path rather than a probe result: the FS-03 OPEN-1 sweep set the Normal cell style to Arial 10 regular and typed seven column widths, and these are the bytes Excel wrote. It was re-opened in the same Excel afterwards, during the on-open leg of the sweep, and loaded without a repair prompt.",
+      "evidence": "the unpublished oracle-probe record FS-03-open-1-mdw §7 and spec/fixtures/LAY/mdw-probes/README.md — desktop Excel AUTHORED this file, so `opens` is a property of its own save path rather than a probe result: the FS-03 OPEN-1 sweep set the Normal cell style to Arial 10 regular and typed seven column widths, and these are the bytes Excel wrote. It was re-opened in the same Excel afterwards, during the on-open leg of the sweep, and loaded without a repair prompt.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -814,7 +814,7 @@
       "sha256": "38d1400f0a293574324aef5cb6b224924ee9204e16c83e8ea500cd8476fb79bb",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "docs/internal/oracle-probes/FS-03-open-1-mdw.md §7 and spec/fixtures/LAY/mdw-probes/README.md — desktop Excel AUTHORED this file, so `opens` is a property of its own save path rather than a probe result: the FS-03 OPEN-1 sweep set the Normal cell style to Calibri 11 bold and typed seven column widths, and these are the bytes Excel wrote. It was re-opened in the same Excel afterwards, during the on-open leg of the sweep, and loaded without a repair prompt.",
+      "evidence": "the unpublished oracle-probe record FS-03-open-1-mdw §7 and spec/fixtures/LAY/mdw-probes/README.md — desktop Excel AUTHORED this file, so `opens` is a property of its own save path rather than a probe result: the FS-03 OPEN-1 sweep set the Normal cell style to Calibri 11 bold and typed seven column widths, and these are the bytes Excel wrote. It was re-opened in the same Excel afterwards, during the on-open leg of the sweep, and loaded without a repair prompt.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -822,7 +822,7 @@
       "sha256": "86eb52af6f639152d0981d3b830a3fdb27813c1f1af27d548218599fd867e501",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "docs/internal/oracle-probes/FS-03-open-1-mdw.md §7 and spec/fixtures/LAY/mdw-probes/README.md — desktop Excel AUTHORED this file, so `opens` is a property of its own save path rather than a probe result: the FS-03 OPEN-1 sweep set the Normal cell style to Times New Roman 12 bold and typed seven column widths, and these are the bytes Excel wrote. It was re-opened in the same Excel afterwards, during the on-open leg of the sweep, and loaded without a repair prompt.",
+      "evidence": "the unpublished oracle-probe record FS-03-open-1-mdw §7 and spec/fixtures/LAY/mdw-probes/README.md — desktop Excel AUTHORED this file, so `opens` is a property of its own save path rather than a probe result: the FS-03 OPEN-1 sweep set the Normal cell style to Times New Roman 12 bold and typed seven column widths, and these are the bytes Excel wrote. It was re-opened in the same Excel afterwards, during the on-open leg of the sweep, and loaded without a repair prompt.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -830,7 +830,7 @@
       "sha256": "9202642cb96abd880b2dfcef790bcc5b346f23fc5f8d84ec1bf0d8848611d2cd",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "docs/internal/oracle-probes/FS-03-open-1-mdw.md §7 and spec/fixtures/LAY/mdw-probes/README.md — desktop Excel AUTHORED this file, so `opens` is a property of its own save path rather than a probe result: the FS-03 OPEN-1 sweep set the Normal cell style to Times New Roman 12 regular and typed seven column widths, and these are the bytes Excel wrote. It was re-opened in the same Excel afterwards, during the on-open leg of the sweep, and loaded without a repair prompt.",
+      "evidence": "the unpublished oracle-probe record FS-03-open-1-mdw §7 and spec/fixtures/LAY/mdw-probes/README.md — desktop Excel AUTHORED this file, so `opens` is a property of its own save path rather than a probe result: the FS-03 OPEN-1 sweep set the Normal cell style to Times New Roman 12 regular and typed seven column widths, and these are the bytes Excel wrote. It was re-opened in the same Excel afterwards, during the on-open leg of the sweep, and loaded without a repair prompt.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -838,7 +838,7 @@
       "sha256": "f84289975ba8e18ab944d665ed1e03a4bc3b473b32e90e14e8ce4f38ce6ec41a",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "docs/internal/oracle-probes/FS-03-open-1-mdw.md §7 and spec/fixtures/LAY/mdw-probes/README.md — desktop Excel AUTHORED this file, so `opens` is a property of its own save path rather than a probe result: the FS-03 OPEN-1 sweep set the Normal cell style to Calibri 11 regular and typed seven column widths, and these are the bytes Excel wrote. It was re-opened in the same Excel afterwards, during the on-open leg of the sweep, and loaded without a repair prompt.",
+      "evidence": "the unpublished oracle-probe record FS-03-open-1-mdw §7 and spec/fixtures/LAY/mdw-probes/README.md — desktop Excel AUTHORED this file, so `opens` is a property of its own save path rather than a probe result: the FS-03 OPEN-1 sweep set the Normal cell style to Calibri 11 regular and typed seven column widths, and these are the bytes Excel wrote. It was re-opened in the same Excel afterwards, during the on-open leg of the sweep, and loaded without a repair prompt.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -1054,7 +1054,7 @@
       "sha256": "248220c5a387502d6abaff5931776dac9f29a252a79084fabf98f6414806c281",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/NUM/ampm-case/README.md §\"Excel verdict\" and docs/internal/oracle-probes/FS-02-num-fixture-load.md §12 — an ordinary readable workbook: eight numeric cells over FS-02 §10.4's four designator spellings (`h:mm AM/PM`, `h:mm am/pm`, `hh:mm A/P`, `hh:mm a/p`), each on the same two serials, and all four codes ones NUM/date-tokens already opens with. Nothing in it is meant to be refused. Observed opening in desktop Excel by a tools/fixture-verdicts probe run on the build named below. A load verdict only: what Excel PRINTS for the lowercase designator is FS-02 OPEN-7, queued to the FS-13 §2 rig, and the fixture asserts §10.4's own sentence rather than Excel's rendering.",
+      "evidence": "spec/fixtures/NUM/ampm-case/README.md §\"Excel verdict\" and the unpublished oracle-probe record FS-02-num-fixture-load §12 — an ordinary readable workbook: eight numeric cells over FS-02 §10.4's four designator spellings (`h:mm AM/PM`, `h:mm am/pm`, `hh:mm A/P`, `hh:mm a/p`), each on the same two serials, and all four codes ones NUM/date-tokens already opens with. Nothing in it is meant to be refused. Observed opening in desktop Excel by a tools/fixture-verdicts probe run on the build named below. A load verdict only: what Excel PRINTS for the lowercase designator is FS-02 OPEN-7, queued to the FS-13 §2 rig, and the fixture asserts §10.4's own sentence rather than Excel's rendering.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -1062,7 +1062,7 @@
       "sha256": "3d3cc22d9d1f056d668b534ae2fc3b6d5a02b4c54cc78e6efba87c711b716091",
       "verdict": "refuses-by-design",
       "unsafeToProbe": false,
-      "evidence": "docs/internal/oracle-probes/FS-02-num-fixture-load.md §9.2 — seven of the fifteen error kinds FS-02 §13 requires are literals this Excel will not load from a cached t=\"e\" cell (#SPILL!, #CALC!, #FIELD!, #CONNECT!, #BLOCKED!, #PYTHON! and the out-of-table #WHAT! that exercises FS-01 §4.3's Unknown), each isolated by probing it alone against §9.1's controls; every other construct in the package opens on its own. §13's \"full FS-01 §4.3 list\" is the requirement, so a fixture that dropped them would assert §13 for half its list and could not exercise Unknown at all — the same shape as PARSE/cell-types-all. Declared in spec/fixtures/NUM/bool-error/README.md §\"Excel verdict\".",
+      "evidence": "the unpublished oracle-probe record FS-02-num-fixture-load §9.2 — seven of the fifteen error kinds FS-02 §13 requires are literals this Excel will not load from a cached t=\"e\" cell (#SPILL!, #CALC!, #FIELD!, #CONNECT!, #BLOCKED!, #PYTHON! and the out-of-table #WHAT! that exercises FS-01 §4.3's Unknown), each isolated by probing it alone against §9.1's controls; every other construct in the package opens on its own. §13's \"full FS-01 §4.3 list\" is the requirement, so a fixture that dropped them would assert §13 for half its list and could not exercise Unknown at all — the same shape as PARSE/cell-types-all. Declared in spec/fixtures/NUM/bool-error/README.md §\"Excel verdict\".",
       "excelBuild": "16.0.20326"
     },
     {
@@ -1070,7 +1070,7 @@
       "sha256": "136a9d9ee50ee400fbd1c0830ec78baf23ee18639392b06fe3c515865376b80b",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "docs/internal/oracle-probes/FS-02-num-fixture-load.md §11 — the third styles.xml family this file records: a workbook whose 61 cellXfs entries name built-in numFmtIds directly (0–50 and 58) with a single numFmt redefining one of them, rather than one numFmt per code (§2) or per distinct code (§9.1). Every code in it is one FS-02 §16 publishes and §4 already opened; the shape is what needed the verdict, and it opens whole. §11.2 records what the row does NOT say: nothing about the strings Excel displays, and in particular no evidence about ids 41–44, whose transcription is FS-02 OPEN-12's. Declared in spec/fixtures/NUM/builtins/README.md §\"Excel verdict\".",
+      "evidence": "the unpublished oracle-probe record FS-02-num-fixture-load §11 — the third styles.xml family this file records: a workbook whose 61 cellXfs entries name built-in numFmtIds directly (0–50 and 58) with a single numFmt redefining one of them, rather than one numFmt per code (§2) or per distinct code (§9.1). Every code in it is one FS-02 §16 publishes and §4 already opened; the shape is what needed the verdict, and it opens whole. §11.2 records what the row does NOT say: nothing about the strings Excel displays, and in particular no evidence about ids 41–44, whose transcription is FS-02 OPEN-12's. Declared in spec/fixtures/NUM/builtins/README.md §\"Excel verdict\".",
       "excelBuild": "16.0.20326"
     },
     {
@@ -1078,7 +1078,7 @@
       "sha256": "1981aff0a9b74334b07deb173a2c84eb250dfdcb2804f22911a0b99a8600b698",
       "verdict": "refuses-by-design",
       "unsafeToProbe": false,
-      "evidence": "docs/internal/oracle-probes/FS-02-num-fixture-load.md §5 — 10 001 custom number formats is about fifty times Excel's own per-workbook limit (200 opens; 250, 300, 1 000 and 10 001 refuse), and §3 shows the same package shape with one ordinary code opens. FS-02 §5 introduces the cache capacity with \"hostile files can carry thousands of distinct custom formats\"; this is that file. Declared in spec/fixtures/NUM/cache-determinism/README.md §\"Excel verdict\".",
+      "evidence": "the unpublished oracle-probe record FS-02-num-fixture-load §5 — 10 001 custom number formats is about fifty times Excel's own per-workbook limit (200 opens; 250, 300, 1 000 and 10 001 refuse), and §3 shows the same package shape with one ordinary code opens. FS-02 §5 introduces the cache capacity with \"hostile files can carry thousands of distinct custom formats\"; this is that file. Declared in spec/fixtures/NUM/cache-determinism/README.md §\"Excel verdict\".",
       "excelBuild": "16.0.20326"
     },
     {
@@ -1086,7 +1086,7 @@
       "sha256": "453f70c587c36db4cb7c854179c79f8e6c38067e495df3f3eebc97944ec32faf",
       "verdict": "refuses-by-design",
       "unsafeToProbe": false,
-      "evidence": "docs/internal/oracle-probes/FS-02-era-fixture-load.md §3 and §4 item 1, with FS-02-num-fixture-load.md §4 for three of the codes — six of the twenty format codes this fixture carries are codes Excel itself refuses to load, every one of them measured. The era record's §3 carries three: the two that put an era token and a B1/B2 in one code (ggge\"年\"B2m\"月\"d\"日\" and [DBNum1]B1[DBNum2]0, the two cells that make one code report against two feature ids) and the [XYZ]0 of §4's unrecognised-bracketed-modifier row; the earlier record's §4 carries that row's other three, [ENG]0, [123]0 and [Color99]0. Every other era, [DBNumN] and Buddhist-calendar spelling §4 names opens on its own — 23 variants, one code per workbook, each behind a fresh 0.00 control that opened 22 times out of 22. Declared in spec/fixtures/NUM/cjk-era-detect/README.md §\"Excel verdict\".",
+      "evidence": "the unpublished oracle-probe record FS-02-era-fixture-load §3 and §4 item 1, with the unpublished oracle-probe record FS-02-num-fixture-load §4 for three of the codes — six of the twenty format codes this fixture carries are codes Excel itself refuses to load, every one of them measured. The era record's §3 carries three: the two that put an era token and a B1/B2 in one code (ggge\"年\"B2m\"月\"d\"日\" and [DBNum1]B1[DBNum2]0, the two cells that make one code report against two feature ids) and the [XYZ]0 of §4's unrecognised-bracketed-modifier row; the earlier record's §4 carries that row's other three, [ENG]0, [123]0 and [Color99]0. Every other era, [DBNumN] and Buddhist-calendar spelling §4 names opens on its own — 23 variants, one code per workbook, each behind a fresh 0.00 control that opened 22 times out of 22. Declared in spec/fixtures/NUM/cjk-era-detect/README.md §\"Excel verdict\".",
       "excelBuild": "16.0.20326"
     },
     {
@@ -1102,7 +1102,7 @@
       "sha256": "13ce9d119a6a3c5d958cc90961c59734eeebec71bf8be3c9127138fdaabf180c",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/NUM/conditions/README.md §\"Excel verdict\" — eleven distinct custom number-format codes over thirteen numeric cells, every condition on section 1 or 2 as §4's hostile-limits paragraph requires. Observed opening in desktop Excel by a tools/fixture-verdicts probe run, which is what distinguishes it from NUM/invalid-formats' condition-on-section-3 cell (docs/internal/oracle-probes/FS-02-num-fixture-load.md §4); the expected strings come from FS-02 §18 rows 37–39 and §6 steps 1 and 3, not from Excel.",
+      "evidence": "spec/fixtures/NUM/conditions/README.md §\"Excel verdict\" — eleven distinct custom number-format codes over thirteen numeric cells, every condition on section 1 or 2 as §4's hostile-limits paragraph requires. Observed opening in desktop Excel by a tools/fixture-verdicts probe run, which is what distinguishes it from NUM/invalid-formats' condition-on-section-3 cell (the unpublished oracle-probe record FS-02-num-fixture-load §4); the expected strings come from FS-02 §18 rows 37–39 and §6 steps 1 and 3, not from Excel.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -1118,7 +1118,7 @@
       "sha256": "6978db3393d69f4b5e0ec86561d36e17bb5ab9efba9b92654ab1001572a63d27",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/NUM/date1904/README.md §\"Excel verdict\" — the only workbook in the repo declaring workbookPr/@date1904, which is an ordinary workbook setting Excel writes itself; four numeric cells under four ordinary date and elapsed codes (yyyy-mm-dd, [h]:mm, m/d/yyyy, dddd d mmmm yyyy), two of the values negative, which is a value a cell may hold whatever the format does with it. Observed opening in desktop Excel by a tools/fixture-verdicts probe run on the build named below; the expected strings are FS-02 §10.1's 1904 rows and §10.5 rule 4, not Excel's rendering. What Excel prints for the two negative serials was since measured by RE-34 on this same workbook (docs/internal/oracle-probes/FS-01-open-4-10.md §7): A2 prints -36:00 and A3 prints -1/2/1904, and both are now the fixture's goldens — RE-778 moved A3's, together with the rule behind it (FS-02 §10.1 rule 7, which replaced rule 6's hash fill and W2111 for this case). The README's Ground truth section says which of the seven expectations that measurement covers and which are still derived from the rules.",
+      "evidence": "spec/fixtures/NUM/date1904/README.md §\"Excel verdict\" — the only workbook in the repo declaring workbookPr/@date1904, which is an ordinary workbook setting Excel writes itself; four numeric cells under four ordinary date and elapsed codes (yyyy-mm-dd, [h]:mm, m/d/yyyy, dddd d mmmm yyyy), two of the values negative, which is a value a cell may hold whatever the format does with it. Observed opening in desktop Excel by a tools/fixture-verdicts probe run on the build named below; the expected strings are FS-02 §10.1's 1904 rows and §10.5 rule 4, not Excel's rendering. What Excel prints for the two negative serials was since measured by RE-34 on this same workbook (the unpublished oracle-probe record FS-01-open-4-10 §7): A2 prints -36:00 and A3 prints -1/2/1904, and both are now the fixture's goldens — RE-778 moved A3's, together with the rule behind it (FS-02 §10.1 rule 7, which replaced rule 6's hash fill and W2111 for this case). The README's Ground truth section says which of the seven expectations that measurement covers and which are still derived from the rules.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -1134,7 +1134,7 @@
       "sha256": "3c408520da1c004e828daf78c8c96084e383e0e4366e5eb9badb8665d773f79a",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "docs/internal/oracle-probes/FS-02-num-fixture-load.md §10 — measured at Excel 16.0.20326 with tools/fixture-verdicts probe, against §3's controls. Five numeric cells over four codes, every one a spelling §4 recognises and FS-02 §17 or §18 row 50 states; the one construct §2's package shape did not have is the `cols` element declaring column A's width, and the file opening whole is what establishes it. The second `*` in `_(* #,##0.00*-_)` is a degradation Excel tolerates rather than a refusal — §4's table already records `*x0*y` as a code that opens — which is why this fixture is not a refusal one where NUM/invalid-formats is. Declared in spec/fixtures/NUM/fill-skip/README.md §\"Excel verdict\"; the load verdict says nothing about what Excel prints, which is FS-02 OPEN-8's.",
+      "evidence": "the unpublished oracle-probe record FS-02-num-fixture-load §10 — measured at Excel 16.0.20326 with tools/fixture-verdicts probe, against §3's controls. Five numeric cells over four codes, every one a spelling §4 recognises and FS-02 §17 or §18 row 50 states; the one construct §2's package shape did not have is the `cols` element declaring column A's width, and the file opening whole is what establishes it. The second `*` in `_(* #,##0.00*-_)` is a degradation Excel tolerates rather than a refusal — §4's table already records `*x0*y` as a code that opens — which is why this fixture is not a refusal one where NUM/invalid-formats is. Declared in spec/fixtures/NUM/fill-skip/README.md §\"Excel verdict\"; the load verdict says nothing about what Excel prints, which is FS-02 OPEN-8's.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -1150,7 +1150,7 @@
       "sha256": "e55e0f4643deeed126b055a36d87f1aabf1f474a1e8e0d7484cb68141592f35d",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "docs/internal/oracle-probes/FS-02-num-fixture-load.md §8 — measured at Excel 16.0.20326 with tools/fixture-verdicts probe, against §3's controls. It opens where the other two NUM/* inputs are refused because it carries no format code at all: FS-02 §16 makes numFmtId 0 implicit, so the styles part declares no numFmt and what varies between cells is the value. Declared in spec/fixtures/NUM/general-11char/README.md §\"Excel verdict\"; the load verdict says nothing about what Excel prints, which is FS-02 OPEN-4 and RE-34's probe.",
+      "evidence": "the unpublished oracle-probe record FS-02-num-fixture-load §8 — measured at Excel 16.0.20326 with tools/fixture-verdicts probe, against §3's controls. It opens where the other two NUM/* inputs are refused because it carries no format code at all: FS-02 §16 makes numFmtId 0 implicit, so the styles part declares no numFmt and what varies between cells is the value. Declared in spec/fixtures/NUM/general-11char/README.md §\"Excel verdict\"; the load verdict says nothing about what Excel prints, which is FS-02 OPEN-4 and RE-34's probe.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -1166,7 +1166,7 @@
       "sha256": "cdc7b9f41ff44f9078e1ba3353cf9b1f9b22e04b87121162fd061c34d6e11f7c",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "docs/internal/oracle-probes/FS-02-num-fixture-load.md §10 — measured at Excel 16.0.20326 with tools/fixture-verdicts probe, against §3's controls. Ten cells over four codes, each code one another NUM fixture already opens with, and the one construct §2's package shape did not have is the `cols` element declaring a narrow column A; the file opening whole is what establishes it. Its single error cell is `#DIV/0!`, one of the eight literals §9.2 measured as loading from a cached t=\"e\" cell, so unlike NUM/bool-error this is not a refusal fixture. Declared in spec/fixtures/NUM/hash-fill/README.md §\"Excel verdict\"; the load verdict says nothing about what Excel prints in a three-character column, which is FS-02 OPEN-5's and OPEN-3's.",
+      "evidence": "the unpublished oracle-probe record FS-02-num-fixture-load §10 — measured at Excel 16.0.20326 with tools/fixture-verdicts probe, against §3's controls. Ten cells over four codes, each code one another NUM fixture already opens with, and the one construct §2's package shape did not have is the `cols` element declaring a narrow column A; the file opening whole is what establishes it. Its single error cell is `#DIV/0!`, one of the eight literals §9.2 measured as loading from a cached t=\"e\" cell, so unlike NUM/bool-error this is not a refusal fixture. Declared in spec/fixtures/NUM/hash-fill/README.md §\"Excel verdict\"; the load verdict says nothing about what Excel prints in a three-character column, which is FS-02 OPEN-5's and OPEN-3's.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -1174,7 +1174,7 @@
       "sha256": "88249a6c15de3d30fa4f5a3320734e0893478b6a7eac05be7c58eab690691c4e",
       "verdict": "refuses-by-design",
       "unsafeToProbe": false,
-      "evidence": "docs/internal/oracle-probes/FS-02-num-fixture-load.md §4 and §6 item 1 — eight of the twelve format codes this fixture carries are codes Excel itself refuses to load (the six §5-step-6 grammar violations, plus [ENG]0 and s.0000), while §3 shows the same package shape carrying an ordinary 0.00 opens. The refusal is the fixture's subject, declared in spec/fixtures/NUM/invalid-formats/README.md §\"Excel verdict\".",
+      "evidence": "the unpublished oracle-probe record FS-02-num-fixture-load §4 and §6 item 1 — eight of the twelve format codes this fixture carries are codes Excel itself refuses to load (the six §5-step-6 grammar violations, plus [ENG]0 and s.0000), while §3 shows the same package shape carrying an ordinary 0.00 opens. The refusal is the fixture's subject, declared in spec/fixtures/NUM/invalid-formats/README.md §\"Excel verdict\".",
       "excelBuild": "16.0.20326"
     },
     {
@@ -1222,7 +1222,7 @@
       "sha256": "9148e2f3a64b0a5c84c9b57b73a12ae75ec030d0e63ed5c2bad724b3313edd35",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/NUM/subseconds/README.md §\"Excel verdict\" — five numeric cells over five ordinary Excel time codes, three of them carrying the fractional-second shape FS-02 §16 pins numFmtId 47 to (hh:mm:ss.00, hh:mm:ss.0, [ss].00). No code here spells more than three subsecond digits, deliberately: s.0000 is one of the eight codes docs/internal/oracle-probes/FS-02-num-fixture-load.md §4 measured Excel refusing, and its cell stays in NUM/invalid-formats. Observed opening in desktop Excel by a tools/fixture-verdicts probe run on the build named below; the expectations are FS-02 §18 row 34 and §10.2/§10.6, not Excel's rendering.",
+      "evidence": "spec/fixtures/NUM/subseconds/README.md §\"Excel verdict\" — five numeric cells over five ordinary Excel time codes, three of them carrying the fractional-second shape FS-02 §16 pins numFmtId 47 to (hh:mm:ss.00, hh:mm:ss.0, [ss].00). No code here spells more than three subsecond digits, deliberately: s.0000 is one of the eight codes the unpublished oracle-probe record FS-02-num-fixture-load §4 measured Excel refusing, and its cell stays in NUM/invalid-formats. Observed opening in desktop Excel by a tools/fixture-verdicts probe run on the build named below; the expectations are FS-02 §18 row 34 and §10.2/§10.6, not Excel's rendering.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -1230,7 +1230,7 @@
       "sha256": "4804b36deecfbd88ed24ccae71cf0e368b56ce4b1619c652d71f714e9fb60e19",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "docs/internal/oracle-probes/FS-02-num-fixture-load.md §9 — measured at Excel 16.0.20326 with tools/fixture-verdicts probe, against §3's controls. Every code it carries is one §4 recognises and §12 or §18 spells (rows 40 and 41 are Excel-verified by §18's own header), so unlike NUM/invalid-formats there is nothing here for Excel to reject. Declared in spec/fixtures/NUM/text-at/README.md §\"Excel verdict\"; the load verdict says nothing about what Excel prints, which is FS-02 OPEN-6 and the probe-battery spike's.",
+      "evidence": "the unpublished oracle-probe record FS-02-num-fixture-load §9 — measured at Excel 16.0.20326 with tools/fixture-verdicts probe, against §3's controls. Every code it carries is one §4 recognises and §12 or §18 spells (rows 40 and 41 are Excel-verified by §18's own header), so unlike NUM/invalid-formats there is nothing here for Excel to reject. Declared in spec/fixtures/NUM/text-at/README.md §\"Excel verdict\"; the load verdict says nothing about what Excel prints, which is FS-02 OPEN-6 and the probe-battery spike's.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -1246,7 +1246,7 @@
       "sha256": "0c7582548cbf77398ecaea813fc9627e30d93b7d2ec3f7cd9e9641a41b0b08d5",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/PARSE/cf-blocks-parse/README.md §Provenance records the observation and names the bisect behind it: the first cut of this package refused, over four independent constructs — xl/theme/theme1.xml omitting a:ea/a:cs and leaving a:fmtScheme empty, two cfRule/@dxfId naming dxfs no part supplied, a cellIs rule stating no @operator, and an empty x14:sparklineGroups — each of which Excel refuses on its own. Full per-construct tables in docs/internal/oracle-probes/cf-blocks-parse-refusal.md. No expectation in the fixture is measured from Excel; §\"Ground truth\" derives them all from FS-04 §1–§2 and FS-01 §3/§4.2/§6.7.",
+      "evidence": "spec/fixtures/PARSE/cf-blocks-parse/README.md §Provenance records the observation and names the bisect behind it: the first cut of this package refused, over four independent constructs — xl/theme/theme1.xml omitting a:ea/a:cs and leaving a:fmtScheme empty, two cfRule/@dxfId naming dxfs no part supplied, a cellIs rule stating no @operator, and an empty x14:sparklineGroups — each of which Excel refuses on its own. Full per-construct tables in the unpublished oracle-probe record cf-blocks-parse-refusal. No expectation in the fixture is measured from Excel; §\"Ground truth\" derives them all from FS-04 §1–§2 and FS-01 §3/§4.2/§6.7.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -1262,7 +1262,7 @@
       "sha256": "a256a776387ff3e97a2f812b68671279079efa36392f89350e88c018854f0361",
       "verdict": "refuses-by-design",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/PARSE/cli-diagnose/README.md §Provenance — byte-for-byte spec/fixtures/PARSE/workbook-sheets/input.xlsx (same sha256), whose own row carries the declaration and the bisect: a chart sheet with no drawing and a macro sheet in a macro-free package, measured against these bytes in docs/internal/oracle-probes/RE-141-fixture-refusals.md §4. The same shape as the spec/fuzz-seeds rows, which also record a second path over one workbook's bytes.",
+      "evidence": "spec/fixtures/PARSE/cli-diagnose/README.md §Provenance — byte-for-byte spec/fixtures/PARSE/workbook-sheets/input.xlsx (same sha256), whose own row carries the declaration and the bisect: a chart sheet with no drawing and a macro sheet in a macro-free package, measured against these bytes in the unpublished oracle-probe record RE-141-fixture-refusals §4. The same shape as the spec/fuzz-seeds rows, which also record a second path over one workbook's bytes.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -1334,7 +1334,7 @@
       "sha256": "a5f4c388bffe8f2efcdcbaad6d1d1c5b59b077eab8742c01150c1d0231781377",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/PARSE/defined-names-print/README.md §Provenance — an ordinary valid workbook once its stub sheets stopped carrying the empty <sheetViews/> CT_SheetViews forbids; docs/internal/oracle-probes/RE-141-fixture-refusals.md §3.",
+      "evidence": "spec/fixtures/PARSE/defined-names-print/README.md §Provenance — an ordinary valid workbook once its stub sheets stopped carrying the empty <sheetViews/> CT_SheetViews forbids; the unpublished oracle-probe record RE-141-fixture-refusals §3.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -1382,7 +1382,7 @@
       "sha256": "5ec6d774ee990a8277a0afda3cfccefa93f5843632264645e94d31549619573b",
       "verdict": "refuses-by-design",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/PARSE/merged-overlap/README.md §\"Ground truth\" — overlapping merged ranges are forbidden by ECMA-376, so §4.7's drop-and-W1020 rule can only be pinned by markup Excel will not accept. docs/internal/oracle-probes/FS-01-merged-overlap-and-print-settings-refusals.md §2 bisected it at build 16.0.20326: three independent causes, each a row of the fixture's own table (the A1:B2/B2:C3 overlap, @ref column 16385, @ref row 1048580), and the same package opens once all three are replaced by in-contract equivalents.",
+      "evidence": "spec/fixtures/PARSE/merged-overlap/README.md §\"Ground truth\" — overlapping merged ranges are forbidden by ECMA-376, so §4.7's drop-and-W1020 rule can only be pinned by markup Excel will not accept. The unpublished oracle-probe record FS-01-merged-overlap-and-print-settings-refusals §2 bisected it at build 16.0.20326: three independent causes, each a row of the fixture's own table (the A1:B2/B2:C3 overlap, @ref column 16385, @ref row 1048580), and the same package opens once all three are replaced by in-contract equivalents.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -1398,7 +1398,7 @@
       "sha256": "08f02453bdcd93ac8792ce6d71debf66a291d183cb24cda00d337db86ac840d0",
       "verdict": "refuses-by-design",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/PARSE/print-settings/README.md §\"Ground truth\" — the Sparse sheet's <pageMargins left=\"0.7\"/> is the single cause, and it is the sheet that pins FS-01 §4.10 rule 2 (absent attribute ⇒ null). docs/internal/oracle-probes/FS-01-merged-overlap-and-print-settings-refusals.md §3 bisected it at build 16.0.20326: the Full sheet opens on its own, dangling @r:id and all, and each of pageMargins' six attributes is individually required — so there is no in-contract markup that states the element and omits an attribute.",
+      "evidence": "spec/fixtures/PARSE/print-settings/README.md §\"Ground truth\" — the Sparse sheet's <pageMargins left=\"0.7\"/> is the single cause, and it is the sheet that pins FS-01 §4.10 rule 2 (absent attribute ⇒ null). The unpublished oracle-probe record FS-01-merged-overlap-and-print-settings-refusals §3 bisected it at build 16.0.20326: the Full sheet opens on its own, dangling @r:id and all, and each of pageMargins' six attributes is individually required — so there is no in-contract markup that states the element and omits an attribute.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -1422,7 +1422,7 @@
       "sha256": "e0a5b59ea9858f252052d1c75a78fd32652073c5e098f2f73fc2e97cc7f11de3",
       "verdict": "refuses-by-design",
       "unsafeToProbe": false,
-      "evidence": "docs/internal/oracle-probes/FS-01-open-1-6-7-9.md §2 and §6 (OPEN-9, cells emitted C, A, B) recorded \"refuses to open\": unordered sheetData is not Excel-loadable at all, which is the finding the fixture exists to pin.",
+      "evidence": "the unpublished oracle-probe record FS-01-open-1-6-7-9 §2 and §6 (OPEN-9, cells emitted C, A, B) recorded \"refuses to open\": unordered sheetData is not Excel-loadable at all, which is the finding the fixture exists to pin.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -1430,7 +1430,7 @@
       "sha256": "6135b9cedfb92cc71d06ab55988961d6ed28d8dc52a9dd3c7ca8784484aab1ee",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "docs/internal/oracle-probes/FS-01-open-1-6-7-9.md §2 (OPEN-9 implicit @r control) recorded \"opens\" — this row is the accepted case, committed so a future implementation cannot over-reject it.",
+      "evidence": "the unpublished oracle-probe record FS-01-open-1-6-7-9 §2 (OPEN-9 implicit @r control) recorded \"opens\" — this row is the accepted case, committed so a future implementation cannot over-reject it.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -1438,7 +1438,7 @@
       "sha256": "75fe9965d9ce8a262eec6454df89ac1bc1c2e00a5031f3cbae1fe732a3f9b121",
       "verdict": "refuses-by-design",
       "unsafeToProbe": false,
-      "evidence": "docs/internal/oracle-probes/FS-01-open-1-6-7-9.md §2 and §6 (OPEN-9, rows emitted 3, 1, 2) recorded \"refuses to open\" — the observation that resolved OPEN-9 without the corpus scan.",
+      "evidence": "the unpublished oracle-probe record FS-01-open-1-6-7-9 §2 and §6 (OPEN-9, rows emitted 3, 1, 2) recorded \"refuses to open\" — the observation that resolved OPEN-9 without the corpus scan.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -1454,7 +1454,7 @@
       "sha256": "a256a776387ff3e97a2f812b68671279079efa36392f89350e88c018854f0361",
       "verdict": "refuses-by-design",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/PARSE/workbook-sheets/README.md §\"Desktop Excel refuses this workbook, by design\" — a chart sheet with no drawing and a macro sheet in a macro-free package, the two of the four sheet kinds it pins that cannot be stubs in an .xlsx; bisected against these bytes in docs/internal/oracle-probes/RE-141-fixture-refusals.md §4.",
+      "evidence": "spec/fixtures/PARSE/workbook-sheets/README.md §\"Desktop Excel refuses this workbook, by design\" — a chart sheet with no drawing and a macro sheet in a macro-free package, the two of the four sheet kinds it pins that cannot be stubs in an .xlsx; bisected against these bytes in the unpublished oracle-probe record RE-141-fixture-refusals §4.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -1462,7 +1462,7 @@
       "sha256": "8fb247c188325a725d122a74620366406b54d66f8becf835f14815b7471dcde1",
       "verdict": "refuses-by-design",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/PARSE/worksheet-stream/README.md §\"Ground truth\" — \"Two of the shapes are out-of-contract bytes Excel refuses to open at all\" (the §3 out-of-order row and cell cases), inheriting the OPEN-9 decision from docs/internal/oracle-probes/FS-01-open-1-6-7-9.md §6.",
+      "evidence": "spec/fixtures/PARSE/worksheet-stream/README.md §\"Ground truth\" — \"Two of the shapes are out-of-contract bytes Excel refuses to open at all\" (the §3 out-of-order row and cell cases), inheriting the OPEN-9 decision from the unpublished oracle-probe record FS-01-open-1-6-7-9 §6.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -1773,7 +1773,7 @@
       "sha256": "d28a86f128342ec85986ba38e0e29e5f8556fe41a088bba3e466ba658d5c7858",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "docs/internal/oracle-probes/FS-01-open-1-6-7-9.md §2 (OPEN-7 fill colour defaults) recorded \"opens\", and §5 reads its rendered output out of the PDF Excel printed from it.",
+      "evidence": "the unpublished oracle-probe record FS-01-open-1-6-7-9 §2 (OPEN-7 fill colour defaults) recorded \"opens\", and §5 reads its rendered output out of the PDF Excel printed from it.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -1837,7 +1837,7 @@
       "sha256": "9796f6bd996736716c493956e837d8baf805003850c959588a36f063143bd952",
       "verdict": "refuses-by-design",
       "unsafeToProbe": false,
-      "evidence": "docs/internal/oracle-probes/FS-01-open-1-6-7-9.md §2 and §4 (OPEN-6) recorded \"refuses to open\": an a:sysClr/@val outside ST_SystemColorVal makes Excel reject the workbook rather than repair the theme or fall back to @lastClr. That refusal IS the finding.",
+      "evidence": "the unpublished oracle-probe record FS-01-open-1-6-7-9 §2 and §4 (OPEN-6) recorded \"refuses to open\": an a:sysClr/@val outside ST_SystemColorVal makes Excel reject the workbook rather than repair the theme or fall back to @lastClr. That refusal IS the finding.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -1845,7 +1845,7 @@
       "sha256": "478a4e1030cff3cc9998019d7688cf125f33ef7610a7772943d7177bd7bc105e",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "docs/internal/oracle-probes/FS-01-open-1-6-7-9.md §2 (OPEN-6, rare names + lastClr) recorded \"opens\"; §4 reads its resolved colours out of Excel's object model and printed output.",
+      "evidence": "the unpublished oracle-probe record FS-01-open-1-6-7-9 §2 (OPEN-6, rare names + lastClr) recorded \"opens\"; §4 reads its resolved colours out of Excel's object model and printed output.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -1853,7 +1853,7 @@
       "sha256": "e31654377d3d35437a1543f621ff1bcc5f2893ce32189f8365e1d344e478868d",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "docs/internal/oracle-probes/FS-01-open-1-6-7-9.md §2 (OPEN-6, common names) recorded \"opens\"; §4's four tripwires all matched, which is what proves Excel did not repair the theme.",
+      "evidence": "the unpublished oracle-probe record FS-01-open-1-6-7-9 §2 (OPEN-6, common names) recorded \"opens\"; §4's four tripwires all matched, which is what proves Excel did not repair the theme.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -1861,7 +1861,7 @@
       "sha256": "f15a2fe476248149b23d6749f11e15a07d367a91780db91c83ba489b021fb929",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/STY/theme-tints/README.md §Provenance — a hand-authored package whose theme part was short of the three children ECMA-376 CT_StyleMatrix requires in each a:fmtScheme list; docs/internal/oracle-probes/RE-141-fixture-refusals.md §2 bisects that refusal per list and records the fix.",
+      "evidence": "spec/fixtures/STY/theme-tints/README.md §Provenance — a hand-authored package whose theme part was short of the three children ECMA-376 CT_StyleMatrix requires in each a:fmtScheme list; the unpublished oracle-probe record RE-141-fixture-refusals §2 bisects that refusal per list and records the fix.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -1869,7 +1869,7 @@
       "sha256": "de06fd52eecf77649281923c899589e285a795a89ab9090333b868b154e519d7",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "docs/internal/oracle-probes/FS-01-open-1-6-7-9.md §2 (OPEN-1 loud-Normal) recorded \"opens\"; §3 reads its resolved formats out of Excel's object model.",
+      "evidence": "the unpublished oracle-probe record FS-01-open-1-6-7-9 §2 (OPEN-1 loud-Normal) recorded \"opens\"; §3 reads its resolved formats out of Excel's object model.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -1877,7 +1877,7 @@
       "sha256": "dac0cb41d936bcec17702ede1c9e463a5b95e744f3d037330d0b71a9240225f8",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "docs/internal/oracle-probes/FS-01-open-1-6-7-9.md §2 (OPEN-1 apply-flag matrix) recorded \"opens\"; §3 reads all 36 cells out of Excel and cross-checks them against the PDF it printed.",
+      "evidence": "the unpublished oracle-probe record FS-01-open-1-6-7-9 §2 (OPEN-1 apply-flag matrix) recorded \"opens\"; §3 reads all 36 cells out of Excel and cross-checks them against the PDF it printed.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -1893,7 +1893,7 @@
       "sha256": "1432da751a0e2b5f582133f49c1c6ae8dec64dd40717e9152db9de514d9c3b3c",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/TXT/default-row-height-excel-sweep/README.md §The files. Excel authored this workbook itself, under FS-06 OPEN-2's eight-size sweep (driver tools/oracle-probe/fs06-open-2.ps1, verb author), so its openability is not in question: these are Excel's own bytes re-opened by the same build. Its Normal cell style is Calibri 10 pt and its sheet states the sheetFormatPr/@defaultRowHeight of 12.9 pt that is the reading (258 twips, and 30 whole device pixels at the authoring display's 168 dpi). Re-authoring on a differently-scaled display legitimately changes both these bytes and this reading, which is the finding rather than a flake — docs/internal/oracle-probes/FS-06-open-2-row-padding.md §7. Probed with the probe verb; Excel opened it.",
+      "evidence": "spec/fixtures/TXT/default-row-height-excel-sweep/README.md §The files. Excel authored this workbook itself, under FS-06 OPEN-2's eight-size sweep (driver tools/oracle-probe/fs06-open-2.ps1, verb author), so its openability is not in question: these are Excel's own bytes re-opened by the same build. Its Normal cell style is Calibri 10 pt and its sheet states the sheetFormatPr/@defaultRowHeight of 12.9 pt that is the reading (258 twips, and 30 whole device pixels at the authoring display's 168 dpi). Re-authoring on a differently-scaled display legitimately changes both these bytes and this reading, which is the finding rather than a flake — the unpublished oracle-probe record FS-06-open-2-row-padding §7. Probed with the probe verb; Excel opened it.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -1901,7 +1901,7 @@
       "sha256": "d8073cbd49065e5f7b0e871bf1ab05b9cf820f8b81a0955d45542ee75de0cc10",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/TXT/default-row-height-excel-sweep/README.md §The files. Excel authored this workbook itself, under FS-06 OPEN-2's eight-size sweep (driver tools/oracle-probe/fs06-open-2.ps1, verb author), so its openability is not in question: these are Excel's own bytes re-opened by the same build. Its Normal cell style is Calibri 12 pt and its sheet states the sheetFormatPr/@defaultRowHeight of 15.9 pt that is the reading (318 twips, and 37 whole device pixels at the authoring display's 168 dpi). Re-authoring on a differently-scaled display legitimately changes both these bytes and this reading, which is the finding rather than a flake — docs/internal/oracle-probes/FS-06-open-2-row-padding.md §7. Probed with the probe verb; Excel opened it.",
+      "evidence": "spec/fixtures/TXT/default-row-height-excel-sweep/README.md §The files. Excel authored this workbook itself, under FS-06 OPEN-2's eight-size sweep (driver tools/oracle-probe/fs06-open-2.ps1, verb author), so its openability is not in question: these are Excel's own bytes re-opened by the same build. Its Normal cell style is Calibri 12 pt and its sheet states the sheetFormatPr/@defaultRowHeight of 15.9 pt that is the reading (318 twips, and 37 whole device pixels at the authoring display's 168 dpi). Re-authoring on a differently-scaled display legitimately changes both these bytes and this reading, which is the finding rather than a flake — the unpublished oracle-probe record FS-06-open-2-row-padding §7. Probed with the probe verb; Excel opened it.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -1909,7 +1909,7 @@
       "sha256": "322ac1c522d352970535f07db11ae5618971647f934335adbd49f7c3fddb8e36",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/TXT/default-row-height-excel-sweep/README.md §The files. Excel authored this workbook itself, under FS-06 OPEN-2's eight-size sweep (driver tools/oracle-probe/fs06-open-2.ps1, verb author), so its openability is not in question: these are Excel's own bytes re-opened by the same build. Its Normal cell style is Calibri 14 pt and its sheet states the sheetFormatPr/@defaultRowHeight of 18.45 pt that is the reading (369 twips, and 43 whole device pixels at the authoring display's 168 dpi). Re-authoring on a differently-scaled display legitimately changes both these bytes and this reading, which is the finding rather than a flake — docs/internal/oracle-probes/FS-06-open-2-row-padding.md §7. Probed with the probe verb; Excel opened it.",
+      "evidence": "spec/fixtures/TXT/default-row-height-excel-sweep/README.md §The files. Excel authored this workbook itself, under FS-06 OPEN-2's eight-size sweep (driver tools/oracle-probe/fs06-open-2.ps1, verb author), so its openability is not in question: these are Excel's own bytes re-opened by the same build. Its Normal cell style is Calibri 14 pt and its sheet states the sheetFormatPr/@defaultRowHeight of 18.45 pt that is the reading (369 twips, and 43 whole device pixels at the authoring display's 168 dpi). Re-authoring on a differently-scaled display legitimately changes both these bytes and this reading, which is the finding rather than a flake — the unpublished oracle-probe record FS-06-open-2-row-padding §7. Probed with the probe verb; Excel opened it.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -1917,7 +1917,7 @@
       "sha256": "bb00dbbc2315ca72e893eae7e5f25b262239084baa4c1bc1d1780cb544af859b",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/TXT/default-row-height-excel-sweep/README.md §The files. Excel authored this workbook itself, under FS-06 OPEN-2's eight-size sweep (driver tools/oracle-probe/fs06-open-2.ps1, verb author), so its openability is not in question: these are Excel's own bytes re-opened by the same build. Its Normal cell style is Calibri 18 pt and its sheet states the sheetFormatPr/@defaultRowHeight of 23.15 pt that is the reading (463 twips, and 54 whole device pixels at the authoring display's 168 dpi). Re-authoring on a differently-scaled display legitimately changes both these bytes and this reading, which is the finding rather than a flake — docs/internal/oracle-probes/FS-06-open-2-row-padding.md §7. Probed with the probe verb; Excel opened it.",
+      "evidence": "spec/fixtures/TXT/default-row-height-excel-sweep/README.md §The files. Excel authored this workbook itself, under FS-06 OPEN-2's eight-size sweep (driver tools/oracle-probe/fs06-open-2.ps1, verb author), so its openability is not in question: these are Excel's own bytes re-opened by the same build. Its Normal cell style is Calibri 18 pt and its sheet states the sheetFormatPr/@defaultRowHeight of 23.15 pt that is the reading (463 twips, and 54 whole device pixels at the authoring display's 168 dpi). Re-authoring on a differently-scaled display legitimately changes both these bytes and this reading, which is the finding rather than a flake — the unpublished oracle-probe record FS-06-open-2-row-padding §7. Probed with the probe verb; Excel opened it.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -1925,7 +1925,7 @@
       "sha256": "68389e2be45ba363f09146221f0e9803c66debb48be43414b4fbfb9b9f6db85a",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/TXT/default-row-height-excel-sweep/README.md §The files. Excel authored this workbook itself, under FS-06 OPEN-2's eight-size sweep (driver tools/oracle-probe/fs06-open-2.ps1, verb author), so its openability is not in question: these are Excel's own bytes re-opened by the same build. Its Normal cell style is Calibri 24 pt and its sheet states the sheetFormatPr/@defaultRowHeight of 30.9 pt that is the reading (618 twips, and 72 whole device pixels at the authoring display's 168 dpi). Re-authoring on a differently-scaled display legitimately changes both these bytes and this reading, which is the finding rather than a flake — docs/internal/oracle-probes/FS-06-open-2-row-padding.md §7. Probed with the probe verb; Excel opened it.",
+      "evidence": "spec/fixtures/TXT/default-row-height-excel-sweep/README.md §The files. Excel authored this workbook itself, under FS-06 OPEN-2's eight-size sweep (driver tools/oracle-probe/fs06-open-2.ps1, verb author), so its openability is not in question: these are Excel's own bytes re-opened by the same build. Its Normal cell style is Calibri 24 pt and its sheet states the sheetFormatPr/@defaultRowHeight of 30.9 pt that is the reading (618 twips, and 72 whole device pixels at the authoring display's 168 dpi). Re-authoring on a differently-scaled display legitimately changes both these bytes and this reading, which is the finding rather than a flake — the unpublished oracle-probe record FS-06-open-2-row-padding §7. Probed with the probe verb; Excel opened it.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -1933,7 +1933,7 @@
       "sha256": "5c0917e1feb0a5236ae0ec76c71b7b67be4d82124dfd6a2f208c0ecd8915bcd4",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/TXT/default-row-height-excel-sweep/README.md §The files. Excel authored this workbook itself, under FS-06 OPEN-2's eight-size sweep (driver tools/oracle-probe/fs06-open-2.ps1, verb author), so its openability is not in question: these are Excel's own bytes re-opened by the same build. Its Normal cell style is Calibri 8 pt and its sheet states the sheetFormatPr/@defaultRowHeight of 10.75 pt that is the reading (215 twips, and 25 whole device pixels at the authoring display's 168 dpi). Re-authoring on a differently-scaled display legitimately changes both these bytes and this reading, which is the finding rather than a flake — docs/internal/oracle-probes/FS-06-open-2-row-padding.md §7. Probed with the probe verb; Excel opened it.",
+      "evidence": "spec/fixtures/TXT/default-row-height-excel-sweep/README.md §The files. Excel authored this workbook itself, under FS-06 OPEN-2's eight-size sweep (driver tools/oracle-probe/fs06-open-2.ps1, verb author), so its openability is not in question: these are Excel's own bytes re-opened by the same build. Its Normal cell style is Calibri 8 pt and its sheet states the sheetFormatPr/@defaultRowHeight of 10.75 pt that is the reading (215 twips, and 25 whole device pixels at the authoring display's 168 dpi). Re-authoring on a differently-scaled display legitimately changes both these bytes and this reading, which is the finding rather than a flake — the unpublished oracle-probe record FS-06-open-2-row-padding §7. Probed with the probe verb; Excel opened it.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -1941,7 +1941,7 @@
       "sha256": "37780d86701fa74794ba268b5606fdb7227ae91971a7e5958b91c601652ad95a",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/TXT/default-row-height-excel-sweep/README.md §The files. Excel authored this workbook itself, under FS-06 OPEN-2's eight-size sweep (driver tools/oracle-probe/fs06-open-2.ps1, verb author), so its openability is not in question: these are Excel's own bytes re-opened by the same build. Its Normal cell style is Calibri 9 pt and its sheet states the sheetFormatPr/@defaultRowHeight of 12 pt that is the reading (240 twips, and 28 whole device pixels at the authoring display's 168 dpi). Re-authoring on a differently-scaled display legitimately changes both these bytes and this reading, which is the finding rather than a flake — docs/internal/oracle-probes/FS-06-open-2-row-padding.md §7. Probed with the probe verb; Excel opened it.",
+      "evidence": "spec/fixtures/TXT/default-row-height-excel-sweep/README.md §The files. Excel authored this workbook itself, under FS-06 OPEN-2's eight-size sweep (driver tools/oracle-probe/fs06-open-2.ps1, verb author), so its openability is not in question: these are Excel's own bytes re-opened by the same build. Its Normal cell style is Calibri 9 pt and its sheet states the sheetFormatPr/@defaultRowHeight of 12 pt that is the reading (240 twips, and 28 whole device pixels at the authoring display's 168 dpi). Re-authoring on a differently-scaled display legitimately changes both these bytes and this reading, which is the finding rather than a flake — the unpublished oracle-probe record FS-06-open-2-row-padding §7. Probed with the probe verb; Excel opened it.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -1949,7 +1949,7 @@
       "sha256": "d39c75368bfbf6d7b4fe509a15cc29a3f6d307a0c7fae5832349d4005b5bc0ce",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/TXT/default-row-height-excel-sweep/README.md §The files — it is the 11 pt anchor member and carries the canonical name. Excel authored this workbook itself, under FS-06 OPEN-2's eight-size sweep (driver tools/oracle-probe/fs06-open-2.ps1, verb author), so its openability is not in question: these are Excel's own bytes re-opened by the same build. Its Normal cell style is Calibri 11 pt and its sheet states the sheetFormatPr/@defaultRowHeight of 14.6 pt that is the reading (292 twips, and 34 whole device pixels at the authoring display's 168 dpi). Re-authoring on a differently-scaled display legitimately changes both these bytes and this reading, which is the finding rather than a flake — docs/internal/oracle-probes/FS-06-open-2-row-padding.md §7. Probed with the probe verb; Excel opened it.",
+      "evidence": "spec/fixtures/TXT/default-row-height-excel-sweep/README.md §The files — it is the 11 pt anchor member and carries the canonical name. Excel authored this workbook itself, under FS-06 OPEN-2's eight-size sweep (driver tools/oracle-probe/fs06-open-2.ps1, verb author), so its openability is not in question: these are Excel's own bytes re-opened by the same build. Its Normal cell style is Calibri 11 pt and its sheet states the sheetFormatPr/@defaultRowHeight of 14.6 pt that is the reading (292 twips, and 34 whole device pixels at the authoring display's 168 dpi). Re-authoring on a differently-scaled display legitimately changes both these bytes and this reading, which is the finding rather than a flake — the unpublished oracle-probe record FS-06-open-2-row-padding §7. Probed with the probe verb; Excel opened it.",
       "excelBuild": "16.0.20326"
     },
     {

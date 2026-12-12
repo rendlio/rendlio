@@ -289,7 +289,7 @@ public sealed class ResourceGovernor : IDisposable
     // it. Measured: a live 343 MiB buffer that the working set saw immediately was still 0.1 MiB
     // to HeapSizeBytes. Against the number a cgroup v2 container charges, this errs high by
     // ~21 MiB, which is the safe direction for a cap. Evidence:
-    // an internal design note.
+    // An internal design note.
     private static long SampleWorkingSet() => Environment.WorkingSet;
 
     private static void ForceCompactingCollection() =>

@@ -245,8 +245,7 @@ public sealed class StorageContractTests
     /// The deployed branch needs a credential object to build a client with and never asks it for a
     /// token, which is what makes this safe to pass: if that ever changed, the row fails here rather than
     /// signing in with whatever identity the machine running the suite happens to carry — a developer's
-    /// own login, or a CI runner's. The sibling lane reached the same conclusion and its fake carries the
-    /// same name (<c>Rendlio.Commerce.Tests.Fakes.UnusableCredential</c>).
+    /// own login, or a CI runner's.
     /// </remarks>
     /// <returns>The credential.</returns>
     private static TokenCredential Unusable() => new UnusableCredential();

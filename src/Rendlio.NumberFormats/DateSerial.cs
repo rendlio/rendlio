@@ -252,7 +252,7 @@ internal static class DateSerial
     /// <c>-1/1/1904</c> for −1×10⁻⁷ under <c>m/d/yyyy</c> and hash-fills the same value under 1900,
     /// and a rounding that takes the magnitude to zero takes neither the minus nor the refusal with
     /// it. Both halves are measured — RE-34's 7×7 grid in each system,
-    /// <c>docs/internal/oracle-probes/FS-01-open-4-10.md</c> §7.2. What §10.2 step 2 still ships
+    /// The unpublished oracle-probe record FS-01-open-4-10 §7.2. What §10.2 step 2 still ships
     /// unmeasured is its <em>non-negative</em> arm's day-level rounding, and that alone is
     /// <b>OPEN-20</b>.</para>
     /// </remarks>

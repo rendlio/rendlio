@@ -33,7 +33,7 @@ supports, which is why §9.3 states it separately.
 §9.1's refusal list opens with "a function", and this fixture states none. That is **measured, not an
 oversight**: desktop Excel refuses to load a package whose `xm:f` is `SUM(Refused!A1:F1)`, on its own,
 with every other group in this file removed — the bisect is
-[`docs/internal/oracle-probes/FS-04-sparklines.md`](../../../docs/internal/oracle-probes/FS-04-sparklines.md)
+the unpublished oracle-probe record FS-04-sparklines
 §7, which also records that every other construct above opens.
 
 A workbook committed under `spec/` declares an expected Excel verdict (FS-00 §11), and the only

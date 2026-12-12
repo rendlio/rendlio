@@ -103,7 +103,7 @@ public sealed class MessageContractTests
     [InlineData(null)]
     [InlineData("")]
     [InlineData("playground-summary")]
-    [InlineData("licence-delivery")]
+    [InlineData("account-delivery")]
     public void A_template_other_than_playground_report_is_refused(string? template)
     {
         // One template, not a family (FAMILY-CONTRACTS). A message naming another one is a producer this

@@ -4,7 +4,7 @@
 
 > | Full happy path with a 3-page workbook | 202 → done; out.pdf written; report ungated fetch OK; SAS expiry ≈ 1h |
 
-Quoted verbatim from the FS-16 §13 table (private to the ops repo). The two columns are
+From the FS-16 §13 table (private to the ops repo). The two columns are
 "what it exercises" and "key assertions".
 
 ## How this suite drives it

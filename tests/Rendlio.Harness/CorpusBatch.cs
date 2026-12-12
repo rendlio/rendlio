@@ -52,8 +52,8 @@ internal sealed record CorpusSmokePick(string Id, string Area, string Reason);
 /// <para><strong>This type is the batch's source of truth, and it is in git.</strong> The corpus
 /// mirror is not (FS-13 §1.1: <c>corpus/</c> is git-ignored), so every decision about it that a
 /// later run has to reproduce — which files exist, what each one contains, what its sidecar says,
-/// which files are in the smoke set — lives here or in the batch record under
-/// <c>docs/internal/corpus-intake/</c>. A decision that lived only in the mirror would be lost the
+/// which files are in the smoke set — lives here or in the batch record among
+/// the unpublished corpus-intake records. A decision that lived only in the mirror would be lost the
 /// first time a worktree was removed.</para>
 /// <para><strong>The tag rule.</strong> A feature id is written into a sidecar when the workbook we
 /// authored contains the construct the feature names, and never otherwise. Two consequences worth

@@ -139,7 +139,7 @@ internal sealed class CellFonts
     /// <remarks>
     /// FS-03 §8.4's indent unit is measured on this font and not on the cell's — the OPEN-2 rig run
     /// of 2026-11-28 held the cell font fixed and varied only the <c>Normal</c> style, and the unit
-    /// moved with it (record <c>docs/internal/oracle-probes/FS-03-open-2-3-4-5.md</c> §2.2). It is
+    /// moved with it (the unpublished oracle-probe record <c>FS-03-open-2-3-4-5</c> §2.2). It is
     /// the same font §2.1's MDW is measured on, reached the same way — through
     /// <see cref="StyleTable.DefaultFontId"/> rather than through the literal id 0, because the
     /// Normal style's <c>cellStyleXf</c> is what names it and a workbook may order its records

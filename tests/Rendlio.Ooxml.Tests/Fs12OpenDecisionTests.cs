@@ -25,7 +25,6 @@ namespace Rendlio.Ooxml.Tests;
 public sealed class Fs12OpenDecisionTests
 {
     private const string Fs12 = "docs/FS/FS-12-security-hostile-files.md";
-    private const string DecisionRecord = "docs/internal/design-notes/c48d2f0c.md";
     private const string ProbeReadme = "tools/fs12-probe/README.md";
     private const string FixtureReadme = "spec/fixtures/SEC/undecodable-deflate/README.md";
 
@@ -58,22 +57,6 @@ public sealed class Fs12OpenDecisionTests
     private static readonly Regex Citation = new(
         @"(?:spec|docs|tools|tests|src|\.github)/[A-Za-z0-9._*/-]+",
         RegexOptions.None);
-
-    /// <summary>
-    /// The <c>docs/internal/</c> directories the published tree carries, so a citation into one of
-    /// them names a file every checkout of this repository has.
-    /// </summary>
-    private static readonly string[] PublishedInternalDirectories =
-        ["corpus-intake", "discovery", "fidelity", "design-notes", "oracle-probes", "zoo-sweep"];
-
-    /// <summary>
-    /// The <c>docs/internal/</c> directories publication drops: the per-round ledgers each front
-    /// writes as it goes. A citation into one of them resolves on a working checkout and on none of
-    /// the checkouts CI runs, so its existence is not assertable — see
-    /// <see cref="Every_repo_path_the_FS12_decision_record_cites_exists"/>.
-    /// </summary>
-    private static readonly string[] UnpublishedLedgerDirectories =
-        ["rebase-findings", "rebase-notes", "review-findings", "test-results", "check-findings"];
 
     /// <summary>
     /// The three states the register's own legend declares. The legend is main's: `open`
@@ -436,17 +419,12 @@ public sealed class Fs12OpenDecisionTests
         // probe that produced it. A rename that misses one leaves a normative rule citing nothing.
         //
         // Excluded: paths carrying a glob or an ellipsis (`spec/fixtures/**`, `tests/.../X.cs`),
-        // which are prose rather than references; `spec/fuzz-corpus/`, which FS-12 §12 cites
+        // which are prose rather than references; and `spec/fuzz-corpus/`, which FS-12 §12 cites
         // precisely because it does not exist yet (the fuzz crash set OPEN-7 wanted and did not
-        // get) — the same carve-out Fs01ProbeEvidenceTests makes for the absent corpus; and the
-        // UnpublishedLedgerDirectories, which the published tree carries neither as directories
-        // nor as files, so their existence can never be asserted on the checkout CI actually runs.
-        //
-        // That last one is not hypothetical. Five ledger citations in the decision record turned
-        // this test red on the published main — one failure, five items, every local run green,
-        // because locally those files are all there. The citations were reworded; the carve-out is
-        // what keeps the next such citation from doing it again.
-        string[] sources = [Fs12, DecisionRecord, ProbeReadme, FixtureReadme];
+        // get) — the same carve-out Fs01ProbeEvidenceTests makes for the absent corpus. The
+        // decision record itself is an internal design note, so only the documents this
+        // repository carries are scanned.
+        string[] sources = [Fs12, ProbeReadme, FixtureReadme];
         var missing = new List<string>();
 
         foreach (string source in sources)
@@ -456,8 +434,7 @@ public sealed class Fs12OpenDecisionTests
                 string cited = CitedPath(match.Value);
                 if (cited.Contains('*', StringComparison.Ordinal)
                     || cited.Contains("...", StringComparison.Ordinal)
-                    || cited.StartsWith("spec/fuzz-corpus", StringComparison.Ordinal)
-                    || IsUnpublishedLedger(cited))
+                    || cited.StartsWith("spec/fuzz-corpus", StringComparison.Ordinal))
                 {
                     continue;
                 }
@@ -471,66 +448,6 @@ public sealed class Fs12OpenDecisionTests
         }
 
         missing.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public void Every_internal_docs_directory_is_declared_published_or_unpublished()
-    {
-        // The two lists the carve-out above reads are hand-kept, and a hand-kept list that nothing
-        // compares against the tree it describes is a list that drifts. Add a sixth per-round
-        // ledger, cite it from a published document, and the walk goes red on the published
-        // checkout and nowhere else — the failure the carve-out exists to prevent, back again
-        // because the carve-out never heard about the new directory.
-        //
-        // So classify what is actually on disk. A published checkout carries fewer of these
-        // directories, not different ones, so this holds there too: it only ever reports a name
-        // neither list knows, and the fix is one entry in whichever list is true of it.
-        string internalDocs = RepoFile("docs/internal");
-        Directory.Exists(internalDocs).ShouldBeTrue(
-            $"{DecisionRecord} is read from that tree, so every checkout this suite runs on has it");
-
-        string[] unclassified = Directory.EnumerateDirectories(internalDocs)
-            .Select(static directory => Path.GetFileName(directory))
-            .Where(static name =>
-                !PublishedInternalDirectories.Contains(name, StringComparer.Ordinal)
-                && !UnpublishedLedgerDirectories.Contains(name, StringComparer.Ordinal))
-            .Order(StringComparer.Ordinal)
-            .ToArray();
-
-        unclassified.ShouldBeEmpty(
-            "a new docs/internal directory belongs in PublishedInternalDirectories, whose citations"
-            + " this suite asserts exist, or in UnpublishedLedgerDirectories, whose citations it"
-            + " cannot");
-    }
-
-    [Fact]
-    public void The_ledger_carve_out_covers_the_directory_form_and_not_a_longer_name()
-    {
-        // The walk classifies what CitedPath hands it, and CitedPath trims a trailing slash — so a
-        // document naming a whole ledger rather than a file in one arrives here without it.
-        // Reading only the slashed form let that citation fall past the carve-out to the existence
-        // check: green on a working checkout, red on the published one, which is precisely the
-        // shape of failure the carve-out exists to remove.
-        //
-        // The paths are built from the list rather than spelled out, so a sweep for ledger paths in
-        // published files keeps finding citations and never has to step over the pin testing them.
-        UnpublishedLedgerDirectories.ShouldNotBeEmpty();
-
-        foreach (string ledger in UnpublishedLedgerDirectories)
-        {
-            IsUnpublishedLedger(CitedPath($"docs/internal/{ledger}/")).ShouldBeTrue(
-                $"{ledger} named as a directory, which is how prose spells one");
-            IsUnpublishedLedger(CitedPath($"docs/internal/{ledger}/wi-00000000.md")).ShouldBeTrue(
-                $"a file in {ledger}, the form that turned the published build red");
-
-            // And the boundary stays where it was: a name that merely starts with a ledger's is a
-            // different directory, so its citations are still asserted until a list classifies it.
-            IsUnpublishedLedger(CitedPath($"docs/internal/{ledger}-archive/wi-00000000.md"))
-                .ShouldBeFalse($"{ledger}-archive would be another directory, not this ledger");
-        }
-
-        IsUnpublishedLedger(CitedPath(DecisionRecord)).ShouldBeFalse(
-            "the decision record is published, so the walk goes on asserting it exists");
     }
 
     // ---- the fixture behind the resolution ----
@@ -682,23 +599,6 @@ public sealed class Fs12OpenDecisionTests
     /// <param name="matched">One match, with whatever punctuation ended the phrase around it.</param>
     /// <returns>The path, trailing sentence punctuation and directory slash removed.</returns>
     private static string CitedPath(string matched) => matched.TrimEnd('.', ',', ';', ':', ')', '/');
-
-    /// <summary>Whether a cited path names one of the per-round ledger trees, or anything in one.</summary>
-    /// <param name="cited">A repo-relative path as <see cref="CitedPath"/> leaves it.</param>
-    /// <returns><see langword="true"/> when the published tree does not carry it.</returns>
-    private static bool IsUnpublishedLedger(string cited) =>
-        Array.Exists(
-            UnpublishedLedgerDirectories,
-            ledger =>
-            {
-                // Both forms a document writes: the ledger itself, which reaches here with its
-                // trailing slash trimmed off, and a file under it. A bare StartsWith on the
-                // unslashed root would also swallow a future `review-findings-archive/`, which is
-                // a different directory and stays assertable until a list classifies it.
-                string root = $"docs/internal/{ledger}";
-                return cited.Equals(root, StringComparison.Ordinal)
-                    || cited.StartsWith($"{root}/", StringComparison.Ordinal);
-            });
 
     private static string RepoFile(string relative) =>
         Path.Combine(RepoPaths.Root, relative.Replace('/', Path.DirectorySeparatorChar));

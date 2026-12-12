@@ -20,7 +20,7 @@ is this shape with two empty sheets beside it, and desktop Excel's own export of
 same workbook to one A4 page carrying nothing but its header and footer, and the run published that
 difference as a CRITICAL `C-RENDER-FAIL` — a code whose RUBRIC §3.1 wording is "**Candidate engine**
 fails to produce a PDF", against a document the candidate engine did produce. The record is
-[`docs/internal/oracle-probes/FS-03-hidden-row-pagination.md`](../../../../docs/internal/oracle-probes/FS-03-hidden-row-pagination.md);
+the unpublished oracle-probe record FS-03-hidden-row-pagination;
 it carries the whole ten-arm batch, its two must-print controls, and the arms that decide the three
 things this workbook deliberately does **not** state:
 

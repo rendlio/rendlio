@@ -415,7 +415,7 @@ internal static class BatteryDocuments
     /// <remarks>
     /// <para>A second rendering of the same numbers and nothing else — no value appears here that is
     /// not in the JSON, which is what lets <see cref="BatteryLeakGuard"/> be run over both with one
-    /// rule. The committed home for the pair is <c>docs/internal/fidelity-battery/</c>, where a
+    /// rule. The pair is kept among the maintainers' unpublished fidelity-battery records, where a
     /// reader opens the markdown and a later run diffs the JSON.</para>
     /// <para>The counts are formatted invariantly. A German runner writing <c>1.234</c> where an
     /// invariant one writes <c>1234</c> would make two runs of one population differ in their bytes,

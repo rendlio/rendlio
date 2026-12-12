@@ -43,7 +43,7 @@ column 1 drawn 5.0 pt further right.
 
 Two builds on **one channel**: §2.4 is about an update the pinned channel published, and a channel
 move is a different event (§2.3 keys a tree on both halves). The build numbers are the two FS-13 and
-`docs/internal/oracle-probes/FS-01-open-1-6-7-9.md` already use as worked examples; neither is the
+the unpublished oracle-probe record FS-01-open-1-6-7-9 already use as worked examples; neither is the
 build of the registered rig, which is `16.0.20326.20144-CC` (`docs/ops/oracle-rig.md` §1), and
 neither names a rig at all.
 

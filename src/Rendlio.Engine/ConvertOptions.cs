@@ -323,17 +323,6 @@ public sealed record ConvertOptions
     public bool Deterministic { get; init; }
 
     /// <summary>
-    /// The licence outcome in force, as FS-15 §12 spells it: <c>licensed:&lt;tier&gt;</c> or
-    /// <c>evaluation</c>. <see langword="null"/> until the host has resolved one.
-    /// </summary>
-    /// <remarks>
-    /// The <em>outcome</em> and never the licence: FS-15 §11 makes the licensee's identity
-    /// something the report never carries, and FS-10 §7.1 class 1 keeps the <c>--license</c> path
-    /// itself out of the echo. This is the whole of what licensing contributes to the options.
-    /// </remarks>
-    public string? LicenseMode { get; init; }
-
-    /// <summary>
     /// Whether <c>RENDLIO_SANDBOX=1</c> is in force for this run (FS-12 §16).
     /// </summary>
     /// <remarks>

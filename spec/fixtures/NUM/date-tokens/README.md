@@ -52,7 +52,7 @@ transcription slips:
   and print `1/0/1900`. Rule 1 is read off the value the cell carries instead, and that is not a
   transcription slip but the reading RE-34's grid measured: the 1900 column hash-filled −1×10⁻⁷, a
   magnitude step 2 rounds away at *every* unit either kind of section can display
-  (`docs/internal/oracle-probes/FS-01-open-4-10.md` §7.2).
+  (the unpublished oracle-probe record FS-01-open-4-10 §7.2).
 - **`yyyy-mm-dd` on a fractional serial rounds the day rather than truncating it.** §10.2 step 1
   makes the finest displayed unit 86 400 s for a date-only code and step 2 rounds at it. The value
   used here (`44927.3628125`) is below the half-day mark so the day does not move, but a value above

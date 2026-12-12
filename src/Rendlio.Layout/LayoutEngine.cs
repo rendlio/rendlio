@@ -382,8 +382,7 @@ public sealed class LayoutEngine : ILayoutEngine
                         strokes,
                         content.Paint(sheet, placement, merges, frame),
                         drawings?.Page(placement, area, titleWidthPt, titleHeightPt, setup) ?? [],
-                        composer.Compose(state, pageInSheet, page),
-                        options.Watermark));
+                        composer.Compose(state, pageInSheet, page)));
                 }
             }
 
@@ -612,7 +611,7 @@ public sealed class LayoutEngine : ILayoutEngine
 
 /// <summary>
 /// FS-03 §12's page assembly: layer 1, the clip frame around layers 2–7 with all six body layers
-/// inside it in the section's order, and layers 8 and 9 outside it.
+/// inside it in the section's order, and layer 8 outside it.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -656,7 +655,7 @@ internal static class PageAssembly
     /// </remarks>
     internal const int FrameOpCount = 4;
 
-    /// <summary>One page's ops: layer 1, the body clip frame with layers 2–7 inside it, then 8 and 9.</summary>
+    /// <summary>One page's ops: layer 1, the body clip frame with layers 2–7 inside it, then 8.</summary>
     /// <param name="setup">The sheet's resolved page setup, for the page size and §5.4's body rect.</param>
     /// <param name="placement">The page's placement; carried for the children that fill the frame.</param>
     /// <param name="gridlines">
@@ -692,11 +691,6 @@ internal static class PageAssembly
     /// painter draws yet.
     /// </param>
     /// <param name="headerFooter">§11's ops for this page, in paint order; empty when the page has neither.</param>
-    /// <param name="watermark">
-    /// §12's layer 9 — <see cref="RenderOptions.Watermark"/>. When <see langword="true"/> the page
-    /// ends with FS-15 §9 step 6's <c>fillPath</c>, composed for this page's own size; when
-    /// <see langword="false"/> the page carries nothing after layer 8.
-    /// </param>
     /// <returns>The page.</returns>
     /// <exception cref="ArgumentNullException">Any reference argument is <see langword="null"/>.</exception>
     internal static IrPage Page(
@@ -708,8 +702,7 @@ internal static class PageAssembly
         IReadOnlyList<IrOp> borders,
         IReadOnlyList<IrOp> content,
         IReadOnlyList<IrOp> drawings,
-        IReadOnlyList<IrOp> headerFooter,
-        bool watermark)
+        IReadOnlyList<IrOp> headerFooter)
     {
         ArgumentNullException.ThrowIfNull(setup);
         ArgumentNullException.ThrowIfNull(placement);
@@ -728,7 +721,7 @@ internal static class PageAssembly
             + content.Count
             + drawings.Count;
 
-        List<IrOp> ops = new(FrameOpCount + body + headerFooter.Count + (watermark ? 1 : 0))
+        List<IrOp> ops = new(FrameOpCount + body + headerFooter.Count)
         {
             new IrFillRectOp(new IrRect(0.0, 0.0, setup.PaperWPt, setup.PaperHPt), Rgba.White.Value),
             new IrSaveOp(),
@@ -745,16 +738,6 @@ internal static class PageAssembly
         ops.AddRange(drawings);
         ops.Add(new IrRestoreOp());
         ops.AddRange(headerFooter);
-
-        if (watermark)
-        {
-            // FS-15 §9 step 6 and FS-08 §5 step 9: "Append to the END of every page's op array".
-            // Last, unconditionally — after layer 8 and outside the body clip §12 closed above, so
-            // it is topmost and is not clipped to the printable body. It is composed per page rather
-            // than once per document because steps 4–5 scale and centre it on the page's own size,
-            // and a workbook may mix page sizes across its sheets (§5.1 is per sheet).
-            ops.Add(EvaluationWatermark.Compose(setup.PaperWPt, setup.PaperHPt));
-        }
 
         return new IrPage(setup.PaperWPt, setup.PaperHPt, ops);
     }

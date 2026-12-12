@@ -126,7 +126,6 @@ public sealed class DeferredEngineLoadCancellationTests
                 WorkbookConversion.ForFile(
                     input,
                     ConversionDestination.ToFile(output.PathTo(ConversionRun.DocumentName)),
-                    ConversionRun.Unlicensed,
                     engineFactory),
                 static _ => { },
                 hostToken),

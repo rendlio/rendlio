@@ -38,7 +38,7 @@ pwsh -File tools/oracle-probe/fs04-open-1-8.ps1 -Verb export
 ```
 
 Results, and the run that produced them, are in
-[`docs/internal/oracle-probes/FS-04-open-1-8.md`](../../../../docs/internal/oracle-probes/FS-04-open-1-8.md) §7.
+the unpublished oracle-probe record FS-04-open-1-8 §7.
 
 **Excel verdict: opens.** Load-bearing rather than incidental — a file Excel refuses to open cannot
 be an oracle input at all. These bytes are the ones measured (SHA-256

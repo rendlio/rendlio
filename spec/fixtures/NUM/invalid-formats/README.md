@@ -104,7 +104,7 @@ that Excel accepted could only be one with the grammar violations taken out, i.e
 loads it. The probe record's §6 item 3 is the row that says so.
 
 The refusal is *measured and attributed*, not assumed:
-`docs/internal/oracle-probes/FS-02-num-fixture-load.md` opens the same package shape carrying an
+the unpublished oracle-probe record FS-02-num-fixture-load opens the same package shape carrying an
 ordinary `0.00` and `#,##0` (both **open**), then one code at a time, in a fresh Excel instance per
 file. The package is fine; the codes are the point. `spec/excel-verdicts.json` records the row as
 `refuses-by-design` on that evidence.

@@ -75,7 +75,7 @@ internal readonly record struct MarkerPaint(Rgba? Fill, Rgba? Outline, double Ou
 /// <para>
 /// <b>The extent is the size, on both axes, for every shape but the triangle.</b> §8 gives
 /// <c>c:size</c> as the "side/diameter", and the rig read every symbol's bounding box at the drawn
-/// size (<c>docs/internal/oracle-probes/FS-05-open-1-13.md</c> §5: 5.04 × 5.04 pt at size 5, one
+/// size (the unpublished oracle-probe record FS-05-open-1-13 §5: 5.04 × 5.04 pt at size 5, one
 /// 0.12 pt quantum from it). So the diamond is the square rotated <em>within</em> that box — its
 /// vertices on the box's edge midpoints — and not a square of side <c>size</c> turned 45°, whose box
 /// would be 7.07 pt. The triangle is the one exception, and it is FS-05 <c>OPEN-35</c>(f): §8 says
@@ -90,7 +90,7 @@ internal static class MarkerGeometry
     /// <remarks>
     /// Measured on the rig at build 16.0.20326 on two arms of one eight-series chart — <c>auto</c>
     /// written in, and the <c>c:symbol</c> removed — and two read-outs that agree
-    /// (<c>docs/internal/oracle-probes/FS-05-open-1-13.md</c> §5). Period 8 for a ninth series is §8's
+    /// (the unpublished oracle-probe record FS-05-open-1-13 §5). Period 8 for a ninth series is §8's
     /// own decision; the rig authored eight.
     /// </remarks>
     private static readonly MarkerSymbol[] AutoCycle =

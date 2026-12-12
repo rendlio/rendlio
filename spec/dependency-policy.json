@@ -911,7 +911,7 @@
         "apps/playground-email/src/Rendlio.Playground.Email",
         "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
       ],
-      "why": "The Azure SDK pipeline (retries, auth policies, HTTP) that every Azure client is built on, and since 1.62.0 the home of the Azure.Identity credential types as well. Transitive under Azure.Data.Tables and Azure.Storage.Blobs — the 12.12.0 floor of the former is the binding one and is what moved the resolved version from 1.49.0 to 1.62.0, above the 1.55.0 the latter's 12.29.1 asks for — and under Azure.Identity in the two projects that still take the App Insights chain. It also arrives under Azure.Storage.Queues alone, at that package's own 1.55.0 floor, in apps/converter-worker and in apps/playground-email — where it is the source of DefaultAzureCredential and the reason Azure.Identity must not be referenced beside it (ADR-009)."
+      "why": "The Azure SDK pipeline (retries, auth policies, HTTP) that every Azure client is built on, and since 1.62.0 the home of the Azure.Identity credential types as well. Transitive under Azure.Data.Tables and Azure.Storage.Blobs — the 12.12.0 floor of the former is the binding one and is what moved the resolved version from 1.49.0 to 1.62.0, above the 1.55.0 the latter's 12.29.1 asks for. It also arrives under Azure.Storage.Queues alone, at that package's own 1.55.0 floor, in apps/converter-worker and in apps/playground-email — where it is the source of DefaultAzureCredential and the reason Azure.Identity must not be referenced beside it."
     },
     {
       "id": "Azure.Data.Tables",
@@ -1177,7 +1177,7 @@
         "apps/playground-email/src/Rendlio.Playground.Email",
         "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
       ],
-      "why": "Transitive via Azure.Core and the App Insights worker package."
+      "why": "Transitive via Azure.Core."
     },
     {
       "id": "Microsoft.CodeAnalysis.Analyzers",
@@ -1242,7 +1242,7 @@
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
-      "why": "Transitive via Microsoft.Extensions.Options.ConfigurationExtensions: reads the FS-18 app settings the options classes bind."
+      "why": "Transitive via Microsoft.Extensions.Options.ConfigurationExtensions: reads the app settings the options classes bind."
     },
     {
       "id": "Microsoft.Extensions.Configuration.Abstractions",
@@ -1507,7 +1507,7 @@
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
         "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
       ],
-      "why": "OptionsBuilder.ValidateOnStart, which is what turns a missing FS-18 app setting into a boot error rather than a mint-time surprise (§2 rule 5)."
+      "why": "Transitive under Microsoft.Extensions.Hosting in the Lane B services. OptionsBuilder.ValidateOnStart lives here, which turns a missing app setting into a boot error."
     },
     {
       "id": "Microsoft.Extensions.Logging",
@@ -1659,7 +1659,7 @@
         "tests/Rendlio.Render.Png.Tests",
         "tools/cli-spec"
       ],
-      "why": "Transitive: IOptions/IValidateOptions, the typed-options model every FS-18 app setting is bound to; also under Microsoft.Extensions.Logging in the engine's PDF graph (ADR-001 Addendum A §A.7). native/tests/Rendlio.Recalc.Native.Tests reaches that same PDF graph through the Rendlio.Engine project reference RE-1186 added for the CF fixtures' end-to-end measurement; it declares none of this family itself."
+      "why": "Transitive: IOptions/IValidateOptions, the typed-options model the Lane B app settings are bound to; also under Microsoft.Extensions.Logging in the engine's PDF graph (ADR-001 Addendum A §A.7). native/tests/Rendlio.Recalc.Native.Tests reaches that same PDF graph through the Rendlio.Engine project reference RE-1186 added for the CF fixtures' end-to-end measurement; it declares none of this family itself."
     },
     {
       "id": "Microsoft.Extensions.Options.ConfigurationExtensions",
@@ -1674,7 +1674,7 @@
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
-      "why": "Binds the FS-18 app settings onto the typed options classes."
+      "why": "Binds the Lane B app settings onto the typed options classes."
     },
     {
       "id": "Microsoft.Extensions.Primitives",

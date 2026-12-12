@@ -51,7 +51,7 @@ Where this file and FS-13 §1.6 disagree, **§1.6 wins.**
    tool names the files that disagree.
 
 Rule 4 binds this register. It does not reach backwards: two merged records in the published tree —
-an internal design note and an internal design note
+two internal design notes
 — already name one workbook of the 2026-11-27 set each, the first with its size and hash and the
 second with neither. They are left as they are. The first is also the reason a re-run of RE-1206's
 measurement can still identify the single file it needs without opening the manifest.

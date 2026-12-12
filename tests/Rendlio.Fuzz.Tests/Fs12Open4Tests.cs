@@ -12,10 +12,10 @@ namespace Rendlio.Fuzz.Tests;
 /// <c>runs-on: [ubuntu-latest, windows-latest]</c> because a Windows leg looks like free coverage.
 /// It is not — the fork server AFL++ needs is POSIX, so the Windows arm falls back to a process
 /// per input, which measured three to four orders of magnitude slower on this project's own
-/// targets. The numbers and the method are in <c>docs/internal/fuzzing-ops.md</c> §5.</para>
+/// targets. The numbers and the method are in the unpublished fuzzing-ops note, §5.</para>
 /// <para>Timings are not asserted here. A throughput assertion on a shared CI runner is a flaky
 /// test, and the decision does not turn on the absolute numbers — it turns on the ratio, which is
-/// structural. What is assertable is that the FS, the workflow and the runbook still say the same
+/// structural. What is assertable is that the FS and the workflow still say the same
 /// thing.</para>
 /// </remarks>
 public class Fs12Open4Tests
@@ -31,7 +31,7 @@ public class Fs12Open4Tests
             .ShouldBeFalse(
                 "FS-12 OPEN-4 is resolved: Linux runners only. A Windows or macOS leg here would "
                     + "re-open it silently — AFL++'s fork server is POSIX, so that arm would fuzz "
-                    + "at a process launch per input. See docs/internal/fuzzing-ops.md §5.");
+                    + "at a process launch per input. See the unpublished fuzzing-ops note, §5.");
     }
 
     [Fact]
@@ -50,18 +50,13 @@ public class Fs12Open4Tests
     }
 
     [Fact]
-    public void The_runbook_the_FS_points_at_exists_and_carries_the_measurement()
+    public void The_FS_still_names_the_runbook_behind_the_resolution()
     {
-        // FS-12 §14.4 sends the reader here for the OPEN-4 evidence and the arming procedure. A
-        // dangling pointer would leave the resolution with nothing behind it.
-        const string runbook = "docs/internal/fuzzing-ops.md";
+        // FS-12 §14.4 sends the reader to the fuzzing-ops runbook for the OPEN-4 evidence and the
+        // arming procedure. That runbook is an unpublished maintainer note and is not in this
+        // repository, so only the FS's pointer to it can be checked here.
         string fs = File.ReadAllText(RepoTree.Absolute(RepoTree.SecurityFs));
 
-        fs.ShouldContain(runbook);
-        File.Exists(RepoTree.Absolute(runbook)).ShouldBeTrue();
-
-        string text = File.ReadAllText(RepoTree.Absolute(runbook));
-        text.ShouldContain("execs/sec");
-        text.ShouldContain("NIGHTLY_ENABLED");
+        fs.ShouldContain("the unpublished fuzzing-ops note");
     }
 }

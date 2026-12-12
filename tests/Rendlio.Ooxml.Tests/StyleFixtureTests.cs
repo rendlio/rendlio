@@ -370,7 +370,7 @@ public sealed class StyleFixtureTests
         // These four lists held one fill and three empties; CT_StyleMatrix requires three children
         // in each, and desktop Excel enforces all four independently — shortening any single one
         // brings the refusal back, bisected per list in
-        // docs/internal/oracle-probes/RE-141-fixture-refusals.md §2.
+        // the unpublished oracle-probe record RE-141-fixture-refusals §2.
         //
         // spec/excel-verdicts.json's sha256 already notices if these bytes move, but all it can say
         // is "the hash differs". On a checkout with no desktop Excel — CI, and everything that is
