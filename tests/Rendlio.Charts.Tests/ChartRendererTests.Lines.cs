@@ -611,6 +611,43 @@ public sealed partial class ChartRendererTests
         Status(bars.Report(), Features.F_CHT_ColumnClustered).ShouldBe(FeatureStatus.Approximated);
     }
 
+    /// <summary>
+    /// The reader-to-renderer seam, once: error bars read out of a part's markup — not set on the
+    /// model by hand — reach the line row as OPEN-33's entry, the series drawn and no code raised.
+    /// </summary>
+    [Fact]
+    public void Error_bars_read_from_markup_reach_the_line_row_as_the_open_33_entry()
+    {
+        ChartSpace chart = ChartRun.Model($"""
+            <c:chartSpace xmlns:c="{ChartParts.ChartNamespace}"><c:chart>
+            <c:autoTitleDeleted val="1"/>
+            <c:plotArea><c:layout/>
+            <c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>
+            <c:ser><c:idx val="0"/><c:order val="0"/>
+            <c:errBars><c:errBarType val="both"/><c:errValType val="fixedVal"/><c:val val="1"/></c:errBars>
+            <c:val><c:numRef><c:numCache><c:ptCount val="3"/><c:pt idx="0"><c:v>10</c:v></c:pt><c:pt idx="1"><c:v>20</c:v></c:pt><c:pt idx="2"><c:v>15</c:v></c:pt></c:numCache></c:numRef></c:val>
+            </c:ser>
+            <c:axId val="1"/><c:axId val="2"/></c:lineChart>
+            <c:catAx><c:axId val="1"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="b"/><c:crossAx val="2"/></c:catAx>
+            <c:valAx><c:axId val="2"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="l"/><c:crossAx val="1"/></c:valAx>
+            </c:plotArea></c:chart></c:chartSpace>
+            """).ShouldNotBeNull();
+
+        Polylines(Paint(chart), Accent1).ShouldHaveSingleItem("the series itself is drawn");
+
+        CompatibilityReport report = Report();
+        FeatureEntry line = report.Features
+            .Where(static entry => string.Equals(entry.Id, Features.F_CHT_Line, StringComparison.Ordinal))
+            .ToList()
+            .ShouldHaveSingleItem();
+        line.Status.ShouldBe(FeatureStatus.Approximated);
+        line.Detail.ShouldNotBeNull();
+        line.Detail.ShouldContain("OPEN-33");
+
+        report.Warnings.Where(static warning => warning.Code.StartsWith("W40", StringComparison.Ordinal))
+            .ShouldBeEmpty("FS-00 §15 rule 2: no code is invented for a construct FS-05's table has no row for");
+    }
+
     /// <summary>A plot's drop lines are not drawn, and the plot's family id says so.</summary>
     [Fact]
     public void A_line_plots_drop_lines_are_reported_on_the_line_row()
