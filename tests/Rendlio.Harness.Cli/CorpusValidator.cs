@@ -29,9 +29,8 @@ namespace Rendlio.Harness.Cli;
 internal static class CorpusValidator
 {
     /// <summary>
-    /// FS-13 §1.3 rule 5's approved redistribution list. Pinned against the FS by
-    /// <c>Rendlio.Harness.Cli.Tests</c>: the same list is quoted in ADR-009 and asserted against
-    /// FS-13 there, so a revision has to move every copy at once.
+    /// FS-13 §1.3 rule 5's approved redistribution list. Pinned against FS-13 by
+    /// <c>Rendlio.Harness.Cli.Tests</c>, so a revision has to move both copies at once.
     /// </summary>
     internal static readonly string[] ApprovedRedistributionLicences =
         ["CC0-1.0", "CC-BY-4.0", "MIT", "Apache-2.0"];
