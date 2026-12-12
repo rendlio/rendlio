@@ -6,9 +6,10 @@
 test is rule 4's — the cell that would hash and does not.
 
 **Expectations are targeted assertions, not a golden** (FS-03 §Fixtures marks the row
-*(assertions)*). The workbook's three charts are `F-CHT-date-axis` at `unsupported` until FS-05 §5.2
-lands, so a committed `expected.ir.json` here would be re-baselined by that section rather than by
-this one. `HashHintingBudgetFixtureTests` in `tests/Rendlio.Layout.Tests` holds the expectations.
+*(assertions)*). The workbook's three line charts are drawn with their date axis as a category axis
+— `F-CHT-date-axis` at `approximated`, W4017 — until FS-05 §5.2 lands, so a committed
+`expected.ir.json` here would be re-baselined by that section rather than by this one.
+`HashHintingBudgetFixtureTests` in `tests/Rendlio.Layout.Tests` holds the expectations.
 
 ## Provenance: these bytes are `CHT/date-axis`'s, copied
 
@@ -143,3 +144,20 @@ altogether, and assertion 3 above is re-pinned with it. The rig task owes a **de
 sheet as well as the AutoFitted one, because the eleven cells the second bound moved were in columns
 no measurement of any string produced. Assertions 1 and 2 are what the date column
 looks like in Excel and are not expected to move.
+
+## Both verbs
+
+These are `CHT/date-axis`'s bytes, and the two verbs part over them as that fixture's README states:
+`rendlio sheets diagnose` answers **exit 2** where a conversion answers **exit 1**, and the difference
+is stated rather than accidental (FS-09 §5). The conversion draws the three line charts — the date
+axis as a category axis, W4017 — and its terminal condition is FS-09 §4's `warnings`; this fixture's
+own subject, the eighteen W3022 rescues, is a conversion's alone. A diagnose runs no LAYOUT, so it
+offers no chart part to a renderer and each of the three keeps FS-05 §12's sentence: **W4021**, and
+every construct §12's table keys on reported `unsupported`, three times — `F-CHT-axis-numfmt`,
+`F-CHT-axis-value`, `F-CHT-data-labels`, `F-CHT-date-axis`, `F-CHT-gridlines`, `F-CHT-legend`,
+`F-CHT-line`, `F-CHT-series-colors` and `F-CHT-title`. That is FS-05 Open 32 (l)'s documented
+fallback for a verb that runs no LAYOUT.
+
+`tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` carries this fixture as a stated row and
+**asserts that the two verbs differ**, so the day a diagnose grades a chart without a page the row
+reddens rather than rotting.
