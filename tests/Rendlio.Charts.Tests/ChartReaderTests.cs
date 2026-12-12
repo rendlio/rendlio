@@ -450,6 +450,91 @@ public sealed class ChartReaderTests
     }
 
     [Fact]
+    public void A_plots_drop_lines_high_low_lines_up_down_bars_and_series_lines_are_recorded_by_name()
+    {
+        // FS-05 states their geometry for the stock family alone (§3.9), so on any plot this
+        // milestone draws they are drawn by nothing and owe a report entry instead (OPEN-35(l)) —
+        // which only happens if the reader records them. By local name, in document order, in
+        // CT_LineChart's and CT_BarChart's own sequence. Their content is not the plot's: the
+        // c:gapWidth inside c:upDownBars must not become the line plot's gapWidth, and the reader
+        // must come back out onto the plot's own children after them.
+        ChartSpace? model = ChartRun.Model(Wrap("""
+            <c:plotArea>
+            <c:lineChart><c:grouping val="standard"/>
+            <c:ser><c:idx val="0"/><c:order val="0"/></c:ser>
+            <c:dropLines><c:spPr><a:ln w="9525"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:ln></c:spPr></c:dropLines>
+            <c:hiLowLines><c:spPr><a:ln><a:solidFill><a:srgbClr val="00FF00"/></a:solidFill></a:ln></c:spPr></c:hiLowLines>
+            <c:upDownBars><c:gapWidth val="300"/><c:upBars/><c:downBars/></c:upDownBars>
+            <c:marker val="1"/>
+            <c:axId val="1"/><c:axId val="2"/></c:lineChart>
+            <c:barChart><c:barDir val="col"/><c:grouping val="stacked"/>
+            <c:ser><c:idx val="1"/><c:order val="1"/></c:ser>
+            <c:gapWidth val="150"/><c:overlap val="100"/>
+            <c:serLines><c:spPr><a:ln><a:solidFill><a:srgbClr val="0000FF"/></a:solidFill></a:ln></c:spPr></c:serLines>
+            <c:axId val="3"/><c:axId val="4"/></c:barChart>
+            </c:plotArea>
+            """));
+
+        IReadOnlyList<ChartPlot> plots = model.ShouldNotBeNull().PlotArea.Plots;
+        plots.Count.ShouldBe(2);
+
+        plots[0].Decorations.ShouldBe(["dropLines", "hiLowLines", "upDownBars"]);
+        plots[0].GapWidth.ShouldBeNull("the c:gapWidth inside c:upDownBars is the bars', not the line plot's");
+        plots[0].ShowMarker.ShouldBe(true);
+        plots[0].AxisIds.ShouldBe([1u, 2u]);
+
+        plots[1].Decorations.ShouldBe(["serLines"]);
+        plots[1].GapWidth.ShouldBe(150);
+        plots[1].AxisIds.ShouldBe([3u, 4u]);
+
+        // A plot that carries none of the four says so with an empty list.
+        ChartRun.Model(Wrap("<c:plotArea><c:lineChart><c:ser/></c:lineChart></c:plotArea>"))
+            .ShouldNotBeNull().PlotArea.Plots[0].Decorations.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_series_trendline_and_error_bars_are_recorded_by_name_and_their_content_is_not_the_series()
+    {
+        // FS-05 names neither, so neither is drawn (OPEN-33, OPEN-34) and the renderer owes each an
+        // entry on the series' family id — which only happens if the reader records them. By local
+        // name, in CT_LineSer's sequence (c:trendline before c:errBars). Both carry children a
+        // series has too — a c:spPr of their own, and in c:errBars a c:val — so the assertions on
+        // the series' Fill, Line and Values are what hold that nothing inside them is read as the
+        // series' own, which an assertion on the names alone cannot.
+        ChartSpace? model = ChartRun.Model(Wrap("""
+            <c:plotArea><c:lineChart><c:grouping val="standard"/>
+            <c:ser><c:idx val="0"/><c:order val="0"/>
+            <c:spPr><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill><a:ln w="28575"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:ln></c:spPr>
+            <c:trendline><c:spPr><a:ln w="12700"><a:solidFill><a:srgbClr val="00FF00"/></a:solidFill></a:ln></c:spPr><c:trendlineType val="linear"/></c:trendline>
+            <c:errBars><c:errDir val="y"/><c:errBarType val="both"/><c:errValType val="cust"/>
+            <c:plus><c:numRef><c:numCache><c:ptCount val="2"/><c:pt idx="0"><c:v>9</c:v></c:pt><c:pt idx="1"><c:v>9</c:v></c:pt></c:numCache></c:numRef></c:plus>
+            <c:val val="5"/>
+            <c:spPr><a:solidFill><a:srgbClr val="0000FF"/></a:solidFill><a:ln w="6350"><a:solidFill><a:srgbClr val="0000FF"/></a:solidFill></a:ln></c:spPr></c:errBars>
+            <c:val><c:numRef><c:numCache><c:ptCount val="2"/><c:pt idx="0"><c:v>10</c:v></c:pt><c:pt idx="1"><c:v>20</c:v></c:pt></c:numCache></c:numRef></c:val>
+            <c:smooth val="0"/></c:ser>
+            <c:axId val="1"/><c:axId val="2"/></c:lineChart></c:plotArea>
+            """));
+
+        ChartSeries series = model.ShouldNotBeNull().PlotArea.Plots.ShouldHaveSingleItem().Series.ShouldHaveSingleItem();
+        series.Decorations.ShouldBe(["trendline", "errBars"]);
+
+        series.Fill.ShouldNotBeNull();
+        series.Fill.Solid.ShouldBe(Rgba.FromRgb(0xFF_0000u));
+
+        // 28575 EMU is the series' own 2.25 pt; the trendline's is 1 pt and the error bars' 0.5 pt.
+        series.Line.ShouldNotBeNull();
+        series.Line.Color.ShouldBe(Rgba.FromRgb(0xFF_0000u));
+        series.Line.WidthPt.ShouldBe(2.25);
+
+        series.Values.ShouldNotBeNull();
+        series.Values.Points.Select(static point => point.Number).ShouldBe([10.0, 20.0]);
+        series.Smooth.ShouldBe(false);
+
+        ChartRun.Model(Wrap("<c:plotArea><c:lineChart><c:ser/></c:lineChart></c:plotArea>"))
+            .ShouldNotBeNull().PlotArea.Plots[0].Series[0].Decorations.ShouldBeEmpty();
+    }
+
+    [Fact]
     public void A_cached_point_naming_no_position_states_none_rather_than_the_first()
     {
         // @idx is schema-required, so a point without one is hostile input and §2 has no rule for
