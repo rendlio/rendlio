@@ -76,6 +76,6 @@ list of promises the change makes or breaks.
 The bytes are a pure function of the grammar and the version string: LF line endings on every
 host, two-space indentation, a final newline, UTF-8 without a BOM, ASCII throughout. Nothing in
 them comes from the clock, the environment, a path or the host culture, and `SOURCE_DATE_EPOCH`
-does not reach them — the release date is FS-15 §7's stamp and is not in this file. Debug and
+does not reach them — the release date is the release-date stamp in `Directory.Build.props` and is not in this file. Debug and
 Release render identically, as do Windows and the Linux CI runner; the linux-gate `engine` leg is
 where the second half of that is measured.

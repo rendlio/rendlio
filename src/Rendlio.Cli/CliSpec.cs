@@ -37,8 +37,8 @@ namespace Rendlio.Cli;
 /// no clock, no environment, no path, no host culture. LF line endings whatever the host writes,
 /// two-space indentation, a final newline, UTF-8 without a BOM, and ASCII throughout — every
 /// string in the grammar is ASCII already (<see cref="CliOption.Help"/>) and the encoder escapes
-/// anything that is not. <c>SOURCE_DATE_EPOCH</c> does not reach it: the release date is FS-15
-/// §7's stamp and is not in this file. The one value that is the build's rather than the grammar's
+/// anything that is not. <c>SOURCE_DATE_EPOCH</c> does not reach it: the release date is the
+/// release-date stamp (<c>Directory.Build.props</c>) and is not in this file. The one value that is the build's rather than the grammar's
 /// is <c>version</c>, which is why <see cref="Render(string)"/> takes it as an argument — the
 /// snapshot test renders with the committed file's own version, so a release build stamped with a
 /// tag (<c>-p:Version</c>) compares the surface and not the number.

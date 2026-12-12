@@ -289,7 +289,7 @@ public sealed class RendlioSheetsCliTests
 
             // FS-10 §4: exit <= 2 is the contract that the document exists. A render with a font
             // substitution is exit 1, which is a perfectly ordinary candidate render — so the
-            // candidate render — so the assertion is the contract and not a particular code.
+            // assertion is the contract and not a particular code.
             result.DocumentExpected.ShouldBeTrue(
                 "the engine exited " + result.ExitCode.ToString(CultureInfo.InvariantCulture)
                 + " and said: " + result.Diagnostics);

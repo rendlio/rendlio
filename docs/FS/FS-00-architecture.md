@@ -169,7 +169,7 @@ Warning code ranges (each FS module defines its codes in a table; the union is g
 | W6xxx | formulas / recalculation | FS-11 |
 | W7xxx | PDF / PNG output | FS-07 |
 | W8xxx | limits / security | FS-12 |
-| W9xxx | reserved, family-shared | FS-15 (withdrawn; the range stays reserved) |
+| W9xxx | reserved, family-shared | none (the range stays reserved) |
 
 W9xxx meanings are family-shared and are never redefined per product (FS-09 §2, 'Family scope of this contract').
 

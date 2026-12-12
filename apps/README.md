@@ -282,7 +282,7 @@ dotnet run --project apps/stub-cli -- sheets convert in.xlsx -o out.pdf --report
 
 behaves per the FS-10 §4 exit-code table, writes a schema-valid `report.json`, emits a parseable
 placeholder PDF, and acknowledges `RENDLIO_SANDBOX=1`. A clean convert reports no warnings and
-clean convert reports no warnings and exits 0.
+exits 0.
 
 **Rules of the stub:**
 

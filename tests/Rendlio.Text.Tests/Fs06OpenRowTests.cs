@@ -10,7 +10,7 @@ namespace Rendlio.Text.Tests;
 /// An <c>OPEN-n</c> id is a cross-reference between a decision the spec declines to make and the
 /// code carrying the fallback it records. It is a number two branches assign independently, and
 /// nothing about the way they meet says so: both take "the next free one", the tables append in
-/// different hunks or in none at all, and the merge is clean. FS-10, FS-13 and FS-15 each pin their
+/// different hunks or in none at all, and the merge is clean. FS-10 and FS-13 each pin their
 /// ids for distinctness after that happened to them; FS-04 and FS-12 pin what their rows say but
 /// not which numbers they wear. This is FS-06's, added when it happened twice to one change —
 /// RE-986 filed §11.1's union-carrier row as OPEN-16, found OPEN-16 already taken by §12's wrap

@@ -10,7 +10,7 @@ namespace Rendlio.Cli.Tests;
 /// An <c>OPEN-n</c> id is a cross-reference between a decision the spec declines to make and the
 /// code carrying the fallback it records. It is a number two branches assign independently, and
 /// nothing about the way they meet says so: both take "the next free one", the tables append in
-/// different hunks or in none at all, and the merge is clean. FS-04, FS-12, FS-13 and FS-15 each pin
+/// different hunks or in none at all, and the merge is clean. FS-04, FS-12 and FS-13 each pin
 /// their ids after that happened to them; <see cref="Fs10OpenRowTests"/> is FS-10's, added when the
 /// same collision reached this module — two different OPEN-12 rows, one per front, resolved by
 /// renumbering the later one to OPEN-13 and sweeping twenty-four citations across nine files.

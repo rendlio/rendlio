@@ -86,7 +86,7 @@ OpenTelemetry packages want is already in the shared framework.
 
 **`Azure.Core` is NOT referenced, and `Azure.Identity` must never be.** `Azure.Core` arrives
 transitively under both storage packages and carries `DefaultAzureCredential` itself; referencing
-`Azure.Identity` as well would define that type twice and make every use of it `CS0433` — measured on
+`Azure.Identity` as well would define that type twice and make every use of it `CS0433` — measured in
 an earlier service, since removed. Note that this
 project resolves `Azure.Core` **1.55.0** while `apps/playground-api` resolves **1.62.0** (its
 `Azure.Data.Tables` floor lifts it): both are gate-clean and both carry the credential, but it is one
@@ -516,7 +516,7 @@ binaries are published in the build stage either way; its last step copies the o
 names into the directory the final stage installs, and the final stage records the value as the
 label `io.rendlio.cli-source`. `apps-publish.yml` states `stub` on its build line; `release.yml`
 builds with `real` on every version tag — together with `RENDLIO_VERSION` (the semver the engine
-publish carries) and `SOURCE_DATE_EPOCH` (the FS-15 §7 release date; unset means the 1970-01-01
+publish carries) and `SOURCE_DATE_EPOCH` (the release date; unset means the 1970-01-01
 development fallback, which is right for the playground and wrong for anything a user runs) —
 and derives the product image from the result:
 

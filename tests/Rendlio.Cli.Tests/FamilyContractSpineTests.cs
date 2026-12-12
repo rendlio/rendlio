@@ -12,7 +12,7 @@ namespace Rendlio.Cli.Tests;
 /// gate at all — a later work item can soften "requires a written RFC" to nothing with a one-line
 /// edit that no build, analyzer or fixture would notice.
 /// <para>
-/// The section number is itself load-bearing. FS-00's numbers are cited across the repo (FS-15
+/// The section number is itself load-bearing. FS-00's numbers are cited across the repo
 /// (<c>CONTRIBUTING.md</c>, and the analyzer and engine suites cite FS-00 §3, §5, §7, §9, §10), so
 /// §14 had to be appended rather than inserted, and an insertion later would silently repoint
 /// every one of those citations at the wrong section. That is what

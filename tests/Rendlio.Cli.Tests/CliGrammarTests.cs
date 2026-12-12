@@ -118,7 +118,7 @@ public sealed class CliGrammarTests
     [Fact]
     public void The_banner_carries_the_development_release_date_on_a_development_build()
     {
-        // FS-15 §7 item 4, visible where a user reads it. A build with SOURCE_DATE_EPOCH set
+        // The release-date stamp's development fallback, visible where a user reads it. A build with SOURCE_DATE_EPOCH set
         // legitimately prints another date, so the assertion is on the stamp rather than the literal
         // — and ReleaseDateStampTests holds the literal from the other side.
         CliRun.Of("--version").Diagnostics

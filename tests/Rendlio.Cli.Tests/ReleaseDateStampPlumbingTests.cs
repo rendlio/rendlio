@@ -5,7 +5,8 @@ using System.Xml.Linq;
 namespace Rendlio.Cli.Tests;
 
 /// <summary>
-/// The build half of FS-15 §7's release-date stamp: that <c>$(RendlioReleaseDate)</c> really is
+/// The build half of the release-date stamp (<c>Directory.Build.props</c>): that
+/// <c>$(RendlioReleaseDate)</c> really is
 /// derived from <c>SOURCE_DATE_EPOCH</c>, that it really falls back to the epoch when the variable is
 /// unset, and that both stamps are still applied.
 /// <para>
@@ -14,7 +15,7 @@ namespace Rendlio.Cli.Tests;
 /// unchanged on a repo whose derivation had been replaced by the literal <c>1970-01-01</c>, and that
 /// is precisely the regression that matters: the version banner and every compat report carry this
 /// date, so a release build stuck at the epoch would tell every reader it was built in 1970. The only
-/// to see the derivation is to evaluate it with the variable set, which is what these tests do.
+/// way to see the derivation is to evaluate it with the variable set, which is what these tests do.
 /// </para>
 /// <para>
 /// They live in this project for the reason <see cref="BuildOutputPathTests"/> and
@@ -42,13 +43,13 @@ public sealed class ReleaseDateStampPlumbingTests
     private const string StampedProject = "src/Rendlio.Report/Rendlio.Report.csproj";
 
     /// <summary>
-    /// The attribute FS-15 §7 item 1 names, fully qualified as an <c>AssemblyAttribute</c> item has
+    /// The attribute the release-date stamp names, fully qualified as an <c>AssemblyAttribute</c> item has
     /// to name it.
     /// </summary>
     private const string AttributeType = "Rendlio.Report.RendlioReleaseDateAttribute";
 
     /// <summary>
-    /// <c>SOURCE_DATE_EPOCH</c> values and the date FS-15 §7 item 1 derives from each. Literal pairs
+    /// <c>SOURCE_DATE_EPOCH</c> values and the date the release-date stamp derives from each. Literal pairs
     /// rather than a computed expectation, so the test is an oracle and not a second copy of the
     /// derivation.
     /// </summary>
@@ -95,14 +96,14 @@ public sealed class ReleaseDateStampPlumbingTests
     {
         Evaluate(epoch).ShouldBe(
             expected,
-            $"SOURCE_DATE_EPOCH={epoch} must stamp {expected}. FS-15 §7 item 1 derives the release "
+            $"SOURCE_DATE_EPOCH={epoch} must stamp {expected}. The release-date stamp derives the release "
             + "date from the same variable that makes the build reproducible.");
     }
 
     [Fact]
     public void An_unset_SOURCE_DATE_EPOCH_falls_back_to_the_development_date()
     {
-        // FS-15 §7 item 4, and the reason Directory.Build.props warns against "fixing" it to today:
+        // The development fallback, and the reason Directory.Build.props warns against "fixing" it to today:
         // a dev build stamped with today's date would licence-gate development and break build
         // determinism at the same time.
         Evaluate(epoch: null).ShouldBe(Rendlio.Report.RendlioBuild.DevelopmentReleaseDate);
@@ -135,7 +136,7 @@ public sealed class ReleaseDateStampPlumbingTests
 
         stamps.Length.ShouldBe(
             1,
-            "Directory.Build.props carries FS-15 §7 item 1's \"every release assembly\" half as one "
+            "Directory.Build.props carries the release-date stamp's \"every release assembly\" half as one "
             + $"AssemblyMetadata item named {Property}. It is what the fourteen assemblies that "
             + "cannot reference Rendlio.Report are stamped with.");
 
@@ -164,7 +165,7 @@ public sealed class ReleaseDateStampPlumbingTests
 
         attributes.Length.ShouldBe(
             1,
-            $"{StampedProject} applies FS-15 §7 item 1's strongly-typed stamp. Without it "
+            $"{StampedProject} applies the strongly-typed release-date stamp. Without it "
             + "RendlioBuild.ReleaseDate throws and no report can be written.");
 
         attributes[0].Elements()
