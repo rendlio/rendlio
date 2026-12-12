@@ -3,13 +3,14 @@
   Directory.Build.targets — repo-wide MSBuild items for Rendlio/rendlio, imported AFTER every
   project file (the props file beside it is imported before). It carries exactly one thing today.
 
-  THE LICENCE TEXT, INTO EVERY PACKAGE. Directory.Build.props declares the licence as
-  PackageLicenseFile LICENSE.txt, which is the package's licence metadata, and this item is what
-  puts that file at the package root: the Purpose Source License asks that whoever shares the
-  software keeps the licence and the notices that came with it. The item lives here, once, rather
-  than in each packable project (Rendlio.Sheets.Tool at M2, the Rendlio.Sheets library at M4), so a
-  project that opts in with <IsPackable>true</IsPackable> cannot forget it. It is guarded on the
-  file existing, and release.yml refuses to push a package that carries no LICENSE.txt. Not a
+  THE LICENCE TEXT AND THE NOTICE FILE, INTO EVERY PACKAGE. Directory.Build.props declares the licence
+  as PackageLicenseFile LICENSE.txt, which is the package's licence metadata, and this item is what
+  puts that file at the package root: the Purpose Source License asks that whoever shares the software
+  keeps the licence and the notices that came with it. NOTICE is packed beside it for the same reason,
+  and because the third-party notices it carries travel with every redistribution. The item lives here, once, rather than in each
+  packable project (Rendlio.Sheets.Tool at M2, the Rendlio.Sheets library at M4), so a project
+  that opts in with <IsPackable>true</IsPackable> cannot forget it. It is guarded on the file
+  existing, and release.yml refuses to push a package that lacks either file. Not a
   Content/None line in a project file, and deliberately so: apps/converter-worker's image tests
   derive the Dockerfile's COPY set from each published project's own file includes, and an include
   reaching out of src/Rendlio.Cli to the repo root would demand the file in a build context where
@@ -19,6 +20,10 @@
 
   <ItemGroup Condition="'$(IsPackable)' == 'true' and Exists('$(MSBuildThisFileDirectory)LICENSE.txt')">
     <None Include="$(MSBuildThisFileDirectory)LICENSE.txt" Pack="true" PackagePath="/" Visible="false" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(IsPackable)' == 'true' and Exists('$(MSBuildThisFileDirectory)NOTICE')">
+    <None Include="$(MSBuildThisFileDirectory)NOTICE" Pack="true" PackagePath="/" Visible="false" />
   </ItemGroup>
 
 </Project>

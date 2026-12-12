@@ -27,8 +27,8 @@ own. The Docker one is `/opt/rendlio/licenses/`, because the image lifts that pu
 verbatim; the NuGet one is `tools/<tfm>/any/licenses/` in `Rendlio.Sheets.Tool`, because
 `PackAsTool` bundles that same output (measured 2026-11-27: `dotnet pack src/Rendlio.Cli` produces
 a `Rendlio.Sheets.Tool.1.0.0.nupkg` carrying all five texts under `tools/net10.0/any/licenses/`).
-What is still M2 PKG-02 / PKG-07 on the package side is `NOTICE`, which has no packed item at all —
-FS-10 §1 states that gap and owns it.
+What was still M2 PKG-02 / PKG-07 on the package side was `NOTICE`, which had no packed item at
+all. It is now packed beside `LICENSE.txt` by `Directory.Build.targets` (FS-10 §1).
 
 ## Provenance
 
