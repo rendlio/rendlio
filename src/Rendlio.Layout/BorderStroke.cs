@@ -11,7 +11,7 @@ namespace Rendlio.Layout;
 /// <para>
 /// <b>Every value here is provisional under FS-03 OPEN-10, and none of them may be tuned.</b> §9.2
 /// heads itself "provisional dash arrays — OPEN-10" and the row's discovery task is a measurement:
-/// "zoomed Excel print-to-PDF sampling per style; replace §9.2's provisional arrays". No coding
+/// "zoomed Excel print-to-PDF sampling per style; replace §9.2's provisional arrays". No automated
 /// run can drive that, and nudging an array to make a rendered page look better would replace a
 /// documented provisional number with an undocumented invented one — CONTRIBUTING.md's first hard rule.
 /// So the whole of §9.2 lives in this one type, and the rig's answer lands as a data edit to

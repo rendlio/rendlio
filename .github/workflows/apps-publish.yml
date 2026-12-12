@@ -1,5 +1,10 @@
 # apps-publish.yml — builds, gates and publishes the FS-16 container images
 #
+# DISABLED BY DEFAULT. Every job is gated on the repository variable APPS_PUBLISH_ENABLED=true,
+# which a fork or a fresh clone does not have, so a push to main publishes nothing until the
+# maintainer of the hosted playground sets it. The gate is job-level on purpose: the rule below
+# forbids a step-level `if:` on any push step.
+#
 # Three of them: `converter-worker` (§4/§5, the queue consumer plus the `rendlio` CLI),
 # `playground-api` (§3, the HTTP surface) and `playground-cleanup` (§6, the retention job). One job
 # each, one registry, one set of rules — stated once here and then not repeated in each job.
@@ -144,6 +149,7 @@ env:
 jobs:
   worker-image:
     name: converter-worker image
+    if: ${{ vars.APPS_PUBLISH_ENABLED == 'true' }}
     # ubuntu-latest for the reason build.yml and apps-ci.yml both give: the org runs on the free
     # Actions pool and a Windows leg bills at 2x. The image is a Linux image; there is no second
     # platform for a second leg to find.
@@ -529,6 +535,7 @@ jobs:
   # either way is the CONTAINER's port 8080; the runner-side number is just the near end of the map.
   playground-api-image:
     name: playground-api image
+    if: ${{ vars.APPS_PUBLISH_ENABLED == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -639,6 +646,7 @@ jobs:
   # exception would look identical to a schedule and an operator would read a stack trace.
   playground-cleanup-image:
     name: playground-cleanup image
+    if: ${{ vars.APPS_PUBLISH_ENABLED == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
 

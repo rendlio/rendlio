@@ -1,12 +1,9 @@
 # Rendlio Sheets
 
-**Excel-quality XLSX printing for servers. No Office, no LibreOffice.**
+[![Licence: Purpose Source 1.0](https://img.shields.io/badge/licence-Purpose%20Source%201.0-blue)](LICENSE.txt)
 
-Rendlio Sheets is a native, self-contained engine that converts `.xlsx`/`.xlsm` workbooks
-into print-faithful **PDF**, archive-grade **PDF/A-2b**, and **PNG** — entirely on
-your own machines. It never phones home. Every conversion emits a machine-readable
-**compatibility report** that honestly lists anything not rendered faithfully, down
-to sheet, cell, and object. No silent approximation, ever.
+**Print-faithful PDF, PDF/A-2b and PNG from Excel workbooks, on your own machines, without Office
+or LibreOffice.**
 
 Rendlio Sheets is a native .NET engine and command-line tool that converts `.xlsx` and `.xlsm`
 workbooks into PDF, PDF/A-2b and PNG the way Excel would print them. It makes no network calls.
@@ -18,62 +15,139 @@ Website: <https://rendlio.com>
 
 ## Status
 
-**Pre-alpha.** The engine alpha (milestone M1) is under construction, targeting end
-of October 2026. Nothing here is production-ready yet.
+Rendlio Sheets is **pre-release**. There is no published package, container image or binary
+release yet: today you build it from source.
 
-| Milestone | What ships |
-|---|---|
-| M2 | `rendlio` CLI as a .NET global tool + Docker image; this repository becomes public |
-| M4 | `Rendlio.Sheets` NuGet library (net8.0 / net10.0) |
-| M5 | Local sidecar HTTP service |
+What works today, from a source build:
 
-## Quickstart
+- the `rendlio sheets` command line (`convert`, `diagnose`, `fonts`, `version`) with the contract in
+  [`docs/FS/FS-10-cli.md`](docs/FS/FS-10-cli.md);
+- conversion to PDF, PDF/A-2b and PNG for the first milestone's feature set (M1 in
+  [`spec/features.yaml`](spec/features.yaml)): cell values and number formats, styles, borders and
+  fills, page setup and print areas, conditional formatting, the common chart types, pictures, and
+  text with bundled metric-compatible fonts;
+- the compatibility report, validated against
+  [`schemas/compat-report.v1.schema.json`](schemas/compat-report.v1.schema.json);
+- hostile-file limits (ZIP bombs, oversized parts, timeouts and memory caps) with documented exit codes;
+- deterministic output (`--deterministic`), byte-identical across runs.
 
-*(Available from M2 — commands below are the committed CLI contract, `docs/FS/FS-10-cli.md`.)*
+What does not work yet, or is not built:
 
-```bash
-dotnet tool install --global Rendlio.Sheets.Tool
+- fidelity is still being measured against Excel on a real-world corpus, and not every M1 feature
+  meets its bar; anything the engine cannot do is reported rather than guessed;
+- formula recalculation needs a native library that a plain `dotnet build` does not produce; by
+  default the engine renders the cached values the workbook already holds (FS-11);
+- the `Rendlio.Sheets` .NET library API (M4) and the local HTTP service (M5) are specified, not built;
+- shapes, text boxes, pie and scatter charts are stretch goals (`M1S`), and more chart types come
+  later (`M4`, `M6`);
+- macros, external-link refresh and other items marked `OUT` in `spec/features.yaml` are out of scope
+  by design.
 
-rendlio sheets convert report.xlsx -o report.pdf
-rendlio sheets convert book.xlsm -o book.pdf --format pdfa --report report.json
-cat in.xlsx | rendlio sheets convert - -o - > out.pdf
+## Features
 
-# or from the container — the ENTRYPOINT is the bare binary, so the grammar is identical
-docker run ghcr.io/rendlio/sheets sheets convert report.xlsx -o report.pdf
-```
+- **No Office, no LibreOffice, no network.** One self-contained engine; nothing phones home.
+- **Excel's print model:** print areas, print titles, page breaks, scaling, headers and footers,
+  merged cells.
+- **Number formats** with Excel's rules, including locale tokens and regional profiles.
+- **Conditional formatting:** colour scales, data bars, built-in icon sets and rule-based formats.
+- **Charts and pictures:** column, bar and line charts with axes, titles, legends and gridlines;
+  anchored JPEG and PNG pictures.
+- **PDF/A-2b** for archiving, and **PNG** at 96 to 600 dpi.
+- **A compatibility report on every run**, with stable feature IDs and warning codes.
+- **Deterministic mode** for reproducible output in CI and document pipelines.
+- **Bounded resource use:** every limit is configurable (`RENDLIO_MAX_*`) and every breach is a
+  documented exit code, never a crash.
 
-Exit codes: `0` clean · `1` warnings · `2` unsupported content · `3` invalid
-input/usage · `4` resource limit · `5` internal error.
+## Build from source
 
-## The compatibility report
-
-Rendlio Sheets' core promise is honesty: anything the engine cannot reproduce faithfully
-is reported, with its location and a stable feature ID, in a JSON report validated
-against `schemas/compat-report.v1.schema.json`. See `docs/FS/FS-09-compat-report.md`.
-
-## Building from source
+You need the [.NET 10 SDK](https://dotnet.microsoft.com/download). `global.json` selects the band.
 
 ```bash
 git clone https://github.com/Rendlio/rendlio.git
 cd rendlio
-dotnet build   # SDK pinned by global.json; warnings are errors
-dotnet test
+dotnet build rendlio.sln -c Release      # warnings are errors
+dotnet test rendlio.sln -c Release --no-build
 ```
 
-## Specifications
+To get a `rendlio` command on your path, pack the CLI and install it as a .NET tool from the local
+folder:
 
-This repository is spec-first. Start at `docs/FS/FS-00-architecture.md` — the
-normative conventions and the index of all functional specs.
-Feature coverage is tracked in `spec/features.yaml` (the single source of truth
-for feature IDs); fixtures live under `spec/fixtures/` and are written **before**
-implementation.
+```bash
+dotnet pack src/Rendlio.Cli -c Release -o artifacts/pkg
+dotnet tool install --global --add-source artifacts/pkg Rendlio.Sheets.Tool
+rendlio --version
+```
+
+Or run it straight from the source tree with `dotnet run --project src/Rendlio.Cli -c Release -- `
+followed by the arguments below.
+
+## Quickstart
+
+```bash
+rendlio sheets convert report.xlsx -o report.pdf
+rendlio sheets convert book.xlsm -o book.pdf --format pdfa --report report.json
+mkdir pages && rendlio sheets convert deck.xlsx -o pages/ --format png --dpi 150
+cat in.xlsx | rendlio sheets convert - -o - > out.pdf
+
+rendlio sheets diagnose report.xlsx --report report.json   # report only, nothing rendered
+rendlio sheets fonts list                                  # the resolved font table
+rendlio sheets version
+```
+
+Exit codes: `0` clean, `1` rendered with warnings, `2` unsupported content, `3` invalid input or
+usage, `4` resource limit, `5` internal error. Human-readable text goes to stderr; stdout carries
+document bytes only under `-o -`. Run `rendlio sheets` with no arguments for the usage text;
+[`docs/FS/FS-10-cli.md`](docs/FS/FS-10-cli.md) describes every option.
+
+## Documentation
+
+- [`docs/FS/FS-00-architecture.md`](docs/FS/FS-00-architecture.md): architecture, conventions and
+  the index of the functional specifications (`docs/FS/`). The specifications are normative.
+- [`docs/FS/FS-10-cli.md`](docs/FS/FS-10-cli.md): the command line.
+- [`docs/FS/FS-09-compat-report.md`](docs/FS/FS-09-compat-report.md): the compatibility report.
+- [`docs/FS/FS-12-security-hostile-files.md`](docs/FS/FS-12-security-hostile-files.md): limits and
+  hostile input.
+- [`spec/features.yaml`](spec/features.yaml): every feature, its milestone and its fixtures.
+- [`docs/adr/`](docs/adr/): architecture decision records, including every dependency choice.
+- [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md): how the tree is developed and kept consistent.
+
+## Contributing
+
+Contributions are welcome: bug reports with a sample workbook, fixtures, spec corrections and code.
+Read [CONTRIBUTING.md](CONTRIBUTING.md) for how to build, test and propose a change, and the
+[Code of Conduct](CODE_OF_CONDUCT.md). Questions and bugs go to
+[GitHub issues](https://github.com/Rendlio/rendlio/issues).
 
 ## Licence
 
-Rendlio Sheets is licensed under the Purpose Source License 1.0
-(`LicenseRef-PurposeSource-1.0`). The full text is in `LICENSE.txt`, unchanged from
-<https://purposesource.org/license>. The summary is not the licence: `LICENSE.txt` governs.
+Rendlio Sheets is licensed under the **Purpose Source License 1.0**
+(`LicenseRef-PurposeSource-1.0`). The full text is in [`LICENSE.txt`](LICENSE.txt), unchanged from
+<https://purposesource.org/license>. In plain words, from the licence's own summary:
+
+- It works like open source: anyone may use, change and share it under this licence.
+- It is free forever for personal use, smaller organizations, non-profits, public schools,
+  universities and public bodies in their own work.
+- Only large organizations (at least 100 people, or at least USD 1 million in revenue in the last
+  completed year) have to support charity: through a published fee for this project, or one annual
+  Pass covering all software under this licence. The Purpose Source Association
+  (<https://purposesource.org>) handles those contracts and forwards 100% of the net proceeds to the
+  listed charities after published, capped costs. Even large organizations may contribute, evaluate
+  the software and review its security for free, outside production.
+- Authors keep their copyright, and the maintainer keeps control of the project.
+- Four years after each part first becomes public under this licence, it is also licensed under
+  Apache-2.0.
+
+The summary is not the licence: `LICENSE.txt` governs. The project's copyright notice and the
+third-party notices for everything Rendlio Sheets bundles or redistributes, including the SIL Open
+Font License texts for the bundled fonts (Carlito, Caladea, Liberation Sans/Serif/Mono, Selawik and
+Gelasio), are in [`NOTICE`](NOTICE).
 
 ## Security
 
-See [SECURITY.md](SECURITY.md). Report vulnerabilities to **security@rendlio.com**.
+Please do not report security problems in a public issue. See [SECURITY.md](SECURITY.md), or write
+to **security@rendlio.com**.
+
+## Maintainer
+
+Rendlio Sheets is maintained by Dimitrie Vatra, a private individual in Switzerland. Contact:
+[GitHub issues](https://github.com/Rendlio/rendlio/issues) or **hello@rendlio.com**.

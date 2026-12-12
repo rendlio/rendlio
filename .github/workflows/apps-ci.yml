@@ -417,8 +417,10 @@ jobs:
 
       # Only from main, and only on a push: a pull request from a fork has a read-only token, and an
       # image published from an unmerged branch is an image nobody reviewed.
+      # Also only when the repository variable APPS_PUBLISH_ENABLED is 'true' (apps-publish.yml's
+      # header): a fork or a fresh clone publishes nothing.
       - name: Publish to GHCR
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.APPS_PUBLISH_ENABLED == 'true'
         env:
           # GHCR wants a lower-case path; github.repository_owner is not guaranteed to be one.
           IMAGE: ghcr.io/${{ github.repository_owner }}/playground-email

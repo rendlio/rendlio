@@ -43,8 +43,8 @@ FROM ${WORKER_IMAGE} AS worker-image
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:a4556ed033fa96f984bb7a8d348851cb2d36b1281dd2420070045f664fbb5f94 AS sheets
 
-# Links the GHCR package to the repository (it inherits the repository's visibility — private
-# until the M2 source flip, public after it, with no separate switch).
+# Links the GHCR package to the repository (it inherits the repository's visibility, with no
+# separate switch).
 LABEL org.opencontainers.image.source="https://github.com/Rendlio/rendlio" \
       org.opencontainers.image.title="Rendlio Sheets" \
       org.opencontainers.image.description="Rendlio Sheets: native .xlsx/.xlsm to PDF, PDF/A-2b and PNG on your own machines, with a compatibility report on every run. ENTRYPOINT is the rendlio binary: `docker run ghcr.io/rendlio/sheets sheets convert in.xlsx -o out.pdf`." \

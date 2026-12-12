@@ -10,7 +10,7 @@ namespace Rendlio.Layout;
 /// <para>
 /// <b>Four of these seventeen values are still provisional under an FS-03 OPEN row, and none of those
 /// four may be tuned.</b> Each names its row below. The discovery tasks are measurements — an Excel
-/// print-to-PDF sampled on the oracle rig, glyph extents read off a rendered page — and no coding
+/// print-to-PDF sampled on the oracle rig, glyph extents read off a rendered page — and no automated
 /// run can drive one. Until a row has reported, moving its value for any other reason is a guess
 /// about Excel's behaviour, which CONTRIBUTING.md's first hard rule forbids outright: nudging one to make a
 /// golden IR or a rendered page look better replaces a documented provisional number with an

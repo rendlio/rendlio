@@ -45,5 +45,5 @@ index and this record never disagree about what exists.
 - **Secrets of any kind** — no credentials, no SAS tokens, no storage keys.
 
 Public-tier files are not covered by this clause: they are published as a separate repository at
-(FS-13 §1.1) and are not deleted on a kill. If one is ever withdrawn, the withdrawal is a
+M5 (FS-13 §1.1) and are not deleted on a kill. If one is ever withdrawn, the withdrawal is a
 `legal/permissions/` document and its removal is a corpus change, not a deletion record.
