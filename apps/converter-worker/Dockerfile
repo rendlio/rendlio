@@ -28,7 +28,7 @@
 # │ apps-publish.yml plus deleting apps/stub-cli — never a rewrite of this stage.                 │
 # │                                                                                              │
 # │ RENDLIO_VERSION and SOURCE_DATE_EPOCH are the release stamps: the semver the engine publish   │
-# │ carries (default: whatever the project says) and the FS-15 §7 release date (default: unset,  │
+# │ carries (default: whatever the project says) and the release date (default: unset,           │
 # │ so the props file's 1970-01-01 development fallback — which is what a playground image       │
 # │ wants, and what a product image must never ship; release.yml passes both and checks both).   │
 # └──────────────────────────────────────────────────────────────────────────────────────────────┘

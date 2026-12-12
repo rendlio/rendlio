@@ -4,7 +4,8 @@ using System.Reflection;
 namespace Rendlio.Report.Tests;
 
 /// <summary>
-/// FS-15 §7's release-date stamp, and the accessor three projects read it through.
+/// The release-date stamp (<c>Directory.Build.props</c>), and the accessor three projects read it
+/// through.
 /// <para>
 /// The date is what the version banner prints and what every compat report records, so a reader
 /// takes it as the day the build was released. A stamp that drifted, or fell back to the development
@@ -22,7 +23,7 @@ public sealed class ReleaseDateStampTests
             .GetCustomAttribute<RendlioReleaseDateAttribute>();
 
         stamp.ShouldNotBeNull(
-            "FS-15 §7 item 1 stamps the release date into the assembly, and Rendlio.Report.csproj "
+            "The release-date stamp puts the release date into the assembly, and Rendlio.Report.csproj "
             + "applies it from $(RendlioReleaseDate). Without it RendlioBuild.ReleaseDate throws and "
             + "no report can be written.");
         stamp.Date.ShouldBe(RendlioBuild.ReleaseDate);
@@ -46,7 +47,7 @@ public sealed class ReleaseDateStampTests
     public void The_strongly_typed_stamp_and_the_repo_wide_metadata_stamp_agree()
     {
         // Two stamps by necessity, not by accident: the typed attribute is declared in this assembly
-        // so only this assembly can carry it, while FS-15 §7 item 1's "every release assembly" is
+        // so only this assembly can carry it, while the release-date stamp's "every release assembly" is
         // served by the AssemblyMetadata item in Directory.Build.props. One value, or the diagnostic
         // stamp on the other fourteen assemblies means nothing.
         string? metadata = typeof(RendlioBuild).Assembly
@@ -64,7 +65,7 @@ public sealed class ReleaseDateStampTests
     [Fact]
     public void A_development_build_is_stamped_with_the_epoch()
     {
-        // FS-15 §7 item 4. The literal is asserted rather than the current build's value, because
+        // The development fallback. The literal is asserted rather than the current build's value, because
         // this suite also runs on CI, where SOURCE_DATE_EPOCH may legitimately give another date —
         // what must not drift is the fallback the props file writes when it is unset.
         RendlioBuild.DevelopmentReleaseDate.ShouldBe("1970-01-01");
@@ -81,7 +82,7 @@ public sealed class ReleaseDateStampTests
     {
         // The dangerous default, asserted as absent. Falling back to 1970-01-01 here would make a
         // release build that had lost its stamp report the development date, silently and for as
-        // for as long as nobody looked.
+        // long as nobody looked.
         InvalidOperationException thrown = Should.Throw<InvalidOperationException>(
             () => RendlioBuild.ReadReleaseDate(typeof(object).Assembly));
 
@@ -170,7 +171,7 @@ public sealed class ReleaseDateStampTests
         RendlioBuild.UnknownCommit.ShouldBe("unknown");
     }
 
-    /// <summary>An assembly carrying one FS-15 §7 stamp, whatever a build would have written.</summary>
+    /// <summary>An assembly carrying one release-date stamp, whatever a build would have written.</summary>
     /// <remarks>
     /// <see cref="RendlioBuild.ReadReleaseDate"/> takes an <see cref="Assembly"/> and asks it for
     /// one attribute, so an assembly that answers is the whole fixture. The alternatives are worse:

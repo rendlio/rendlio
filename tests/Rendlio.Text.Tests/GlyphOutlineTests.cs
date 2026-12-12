@@ -734,8 +734,8 @@ public sealed class GlyphOutlineTests
         // Carlito's em is a power of two, so `units × sizePt / 2048` is exact for both sizes and
         // the equality below is bit-for-bit rather than within a tolerance. It is the scale being
         // one multiplication and one division and nothing else — no snap, no grid, no rounding
-        // (which is what FS-15 §17 OPEN-10's half-unit snap exists to undo for a scaler, and has
-        // nothing to undo here).
+        // (which is what a half-unit snap exists to undo for a scaler, and has nothing to undo
+        // here).
         GlyphOutlineSource carlito = Open("Carlito-Regular.ttf");
 
         IReadOnlyList<IrPathSeg> small = carlito.Outline(CarlitoTables.CapitalA, 12.0);

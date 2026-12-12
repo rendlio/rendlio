@@ -11,7 +11,7 @@ namespace Rendlio.Ooxml.Tests;
 /// <para>
 /// An <c>OPEN-n</c> id is a number two branches assign independently, and nothing about the way
 /// they meet says so: both take "the next free one" off the same base, and the tables append in
-/// hunks git can merge or resolve apart. FS-06, FS-07, FS-10, FS-13 and FS-15 each pin their ids
+/// hunks git can merge or resolve apart. FS-06, FS-07, FS-10 and FS-13 each pin their ids
 /// for distinctness after it happened to them. This is FS-01's, and it is written against a
 /// measurement rather than a worry: at the base it was written on, FS-01's table ran to
 /// <c>OPEN-40</c>, and <em>two</em> branches then filed a row as <c>OPEN-41</c> — RE-1237's four

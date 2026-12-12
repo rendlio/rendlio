@@ -14,7 +14,7 @@ namespace Rendlio.Cli.Tests;
 /// a perpetual-fallback licence cannot be taught later to tolerate a variable a sibling engine
 /// introduces after it shipped. So the paragraph is pinned the way the repo pins its other prose
 /// contracts — <c>Fs09FamilyScopeTests</c> for FS-09 §2.1, <see cref="FamilyContractSpineTests"/>
-/// for FS-00 §14, <c>Fs15ClaimContractTests</c> for FS-15. The phrases the rule is made of are
+/// for FS-00 §14. The phrases the rule is made of are
 /// asserted rather than the paragraph as a whole, so a copy-edit passes and a rewrite that drops
 /// one of them does not.
 /// </para>

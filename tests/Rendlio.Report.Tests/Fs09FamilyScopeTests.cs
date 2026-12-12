@@ -263,7 +263,7 @@ public sealed partial class Fs09FamilyScopeTests
             if (range[1] == '9')
             {
                 owner.ShouldContain(
-                    "FS-15",
+                    "reserved",
                     customMessage: "FS-09 §2.1 makes W9xxx family-shared and reserved; "
                         + $"'{range}' hands it to '{owner}' instead.");
             }
