@@ -17,8 +17,87 @@ namespace Rendlio.Layout;
 internal readonly record struct RotatedContent(IReadOnlyList<IrOp> Ops, int Runs);
 
 /// <summary>
+/// Where the points of a flattened outline go: the frame a caller laid its ops out in, mapped onto
+/// the frame it emits in.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Two callers, one plumbing.</b> FS-03 §8.6 step 5 turns an angled cell and FS-19 §7.5 turns a
+/// shape's text body, and both do it by the same route — FS-06 §13's outline of every glyph the
+/// shaper placed, each point moved and then mapped, one <c>fillPath</c> per run. What differs is
+/// only the frame: a cell's block is placed by step 3's <see cref="RotatedPlacement"/>
+/// (<see cref="CellBlockFrame"/>), and a text body by the shape's own composed transform
+/// (<see cref="ShapeTextFrame"/>). So the frame is the seam and the walk over runs, glyphs and rule
+/// rects is <see cref="RotatedRuns"/>' alone.
+/// </para>
+/// <para>
+/// <b>Two members, because the cell's arithmetic is kept exactly.</b> A glyph point is
+/// <see cref="Map"/> of <c>point + Offset(origin)</c> and a rule rect's corners are <see cref="Map"/>
+/// of <c>Offset(corner) + side</c> — the additions in the order §8.6's flattening has always made
+/// them, so the angled cells' goldens are the same doubles whichever frame type carried them.
+/// </para>
+/// </remarks>
+internal interface IOutlineFrame
+{
+    /// <summary>
+    /// A position of the caller's own frame — a glyph's origin, or a rule rect's corner — as the
+    /// offset <see cref="Map"/> reads it.
+    /// </summary>
+    /// <param name="xPt">The position's <c>x</c>, in the caller's frame, in points.</param>
+    /// <param name="yPt">Its <c>y</c>.</param>
+    /// <returns>The offset, in the frame <see cref="Map"/> takes.</returns>
+    public (double XPt, double YPt) Offset(double xPt, double yPt);
+
+    /// <summary>One point of the offset frame, mapped into the frame the ops are emitted in.</summary>
+    /// <param name="xPt">The point's <c>x</c>, in points.</param>
+    /// <param name="yPt">Its <c>y</c>.</param>
+    /// <returns>The mapped point.</returns>
+    public (double XPt, double YPt) Map(double xPt, double yPt);
+}
+
+/// <summary>
+/// FS-03 §8.6's frame: cell-local points moved into the unrotated block and put through step 3's
+/// transform.
+/// </summary>
+/// <param name="Placement">Step 3's transform, anchored where §8.2/§8.3 put the rotated box.</param>
+/// <param name="BlockLeftPt">Where the unrotated block's left edge sits, cell-local, in points.</param>
+/// <param name="BlockTopPt">Where its top edge sits — §8.3's block top, in points.</param>
+internal readonly record struct CellBlockFrame(
+    RotatedPlacement Placement,
+    double BlockLeftPt,
+    double BlockTopPt) : IOutlineFrame
+{
+    /// <inheritdoc/>
+    public (double XPt, double YPt) Offset(double xPt, double yPt) => (xPt - BlockLeftPt, yPt - BlockTopPt);
+
+    /// <inheritdoc/>
+    public (double XPt, double YPt) Map(double xPt, double yPt) => Placement.Map(xPt, yPt);
+}
+
+/// <summary>
+/// FS-19 §7.5's frame: a text body's own points put through the transform that turns it — the
+/// shape's, composed with the body's own rotation — and nothing subtracted first.
+/// </summary>
+/// <param name="Transform">The body's composed transform, body-local points to sheet points.</param>
+/// <remarks>
+/// <see cref="Map"/> is <see cref="ShapeTransform.Apply"/> — the per-point map
+/// <see cref="PathTransform"/> applies to a shape's outline — so a turned shape's text and the
+/// outline around it are put on the page by one arithmetic.
+/// </remarks>
+internal readonly record struct ShapeTextFrame(ShapeTransform Transform) : IOutlineFrame
+{
+    /// <inheritdoc/>
+    public (double XPt, double YPt) Offset(double xPt, double yPt) => (xPt, yPt);
+
+    /// <inheritdoc/>
+    public (double XPt, double YPt) Map(double xPt, double yPt) => Transform.Apply(xPt, yPt);
+}
+
+/// <summary>
 /// FS-03 §8.6 step 5: an angled cell's ops with step 3's transform baked into their coordinates —
-/// glyph outlines as <c>fillPath</c>, because the IR carries no transform (FS-08 §3.2).
+/// glyph outlines as <c>fillPath</c>, because the IR carries no transform (FS-08 §3.2). FS-19 §7.5
+/// takes the same route for a turned shape's text body, through
+/// <see cref="Flatten{TFrame}(IReadOnlyList{IrOp}, TFrame, CellFonts)"/>.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -27,7 +106,9 @@ internal readonly record struct RotatedContent(IReadOnlyList<IrOp> Ops, int Runs
 /// coordinate is moved into block-local space first, by subtracting where the block's top-left
 /// corner sits, and then mapped. The two subtractions are the caller's to supply because they are
 /// §8.6 step 1's block and not this type's: <c>blockLeftPt</c> is where the widest line starts and
-/// <c>blockTopPt</c> is §8.3's block top.
+/// <c>blockTopPt</c> is §8.3's block top. A text body states its frame whole instead
+/// (<see cref="ShapeTextFrame"/>), and <see cref="IOutlineFrame"/> is what lets the two share the
+/// walk.
 /// </para>
 /// <para>
 /// <b>The outlines are FS-06 §13's and nothing here re-derives one.</b>
@@ -79,7 +160,27 @@ internal static class RotatedRuns
         RotatedPlacement placement,
         double blockLeftPt,
         double blockTopPt,
-        CellFonts fonts)
+        CellFonts fonts) =>
+        Flatten(ops, new CellBlockFrame(placement, blockLeftPt, blockTopPt), fonts);
+
+    /// <summary>
+    /// Flattens ops laid out in any frame <see cref="IOutlineFrame"/> can map — §8.6 step 5's walk,
+    /// asked for by FS-19 §7.5's turned text body as well as by an angled cell.
+    /// </summary>
+    /// <typeparam name="TFrame">The frame's type — a struct, so the map is not boxed per point.</typeparam>
+    /// <param name="ops">The ops, as FS-06 §6 and §8 produced them, in the frame's own coordinates.</param>
+    /// <param name="frame">Where their points go.</param>
+    /// <param name="fonts">The pass's font seam, for FS-06 §13's outline service per font id.</param>
+    /// <returns>
+    /// The flattened ops, or <see langword="null"/> when a face behind one of the runs carries no
+    /// TrueType outlines — the caller's own disposition then decides what is drawn instead.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">A reference argument is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// An op is neither a <c>text</c> nor a <c>fillRect</c> — the two kinds FS-06 §6 and §8 produce.
+    /// </exception>
+    internal static RotatedContent? Flatten<TFrame>(IReadOnlyList<IrOp> ops, TFrame frame, CellFonts fonts)
+        where TFrame : struct, IOutlineFrame
     {
         ArgumentNullException.ThrowIfNull(ops);
         ArgumentNullException.ThrowIfNull(fonts);
@@ -98,7 +199,7 @@ internal static class RotatedRuns
                         return null;
                     }
 
-                    List<IrPathSeg> path = Run(text, outlines, placement, blockLeftPt, blockTopPt);
+                    List<IrPathSeg> path = Run(text, outlines, frame);
                     if (path.Count > 0)
                     {
                         // Nonzero because the contours come back in the record's own order and
@@ -110,19 +211,19 @@ internal static class RotatedRuns
 
                     // A run of nothing but spaces has no ink and emits no op — FS-08 §3.1 has no
                     // empty path and IrValidator refuses one — so it is not a run "emitted as
-                    // outlines" and W3017 does not count it.
+                    // outlines" and neither W3017 nor FS-19's W4208 counts it.
                     break;
 
                 case IrFillRectOp rect:
                     flattened.Add(new IrFillPathOp(
-                        Quadrilateral(rect.Rect, placement, blockLeftPt, blockTopPt),
+                        Quadrilateral(rect.Rect, frame),
                         rect.Rgba,
                         IrFillRule.Nonzero));
                     break;
 
                 default:
                     throw new InvalidOperationException(
-                        $"A cell's content is text and FS-06 §8's decoration rects; {op.Op} is neither.");
+                        $"Text content is text and FS-06 §8's decoration rects; {op.Op} is neither.");
             }
         }
 
@@ -130,11 +231,10 @@ internal static class RotatedRuns
     }
 
     /// <summary>One text run as the path its glyphs draw, turned.</summary>
-    /// <param name="text">The run, cell-local.</param>
+    /// <typeparam name="TFrame">The frame's type.</typeparam>
+    /// <param name="text">The run, in the frame's own coordinates.</param>
     /// <param name="outlines">FS-06 §13's service for the run's face.</param>
-    /// <param name="placement">Step 3's transform.</param>
-    /// <param name="blockLeftPt">The block's left edge, cell-local.</param>
-    /// <param name="blockTopPt">The block's top edge, cell-local.</param>
+    /// <param name="frame">Where its points go.</param>
     /// <returns>The run's segments, in paint order; empty for a run with no ink.</returns>
     /// <remarks>
     /// The glyph origins are <see cref="GlyphPlacement"/>'s — FS-07 §4's
@@ -143,12 +243,8 @@ internal static class RotatedRuns
     /// helper is the family's one spelling of the formula and its remarks name the two ways a second
     /// one goes wrong.
     /// </remarks>
-    private static List<IrPathSeg> Run(
-        IrTextOp text,
-        GlyphOutlineSource outlines,
-        RotatedPlacement placement,
-        double blockLeftPt,
-        double blockTopPt)
+    private static List<IrPathSeg> Run<TFrame>(IrTextOp text, GlyphOutlineSource outlines, TFrame frame)
+        where TFrame : struct, IOutlineFrame
     {
         List<IrPathSeg> path = [];
         GlyphOrigin[] origins = GlyphPlacement.Resolve(text);
@@ -161,26 +257,26 @@ internal static class RotatedRuns
                 continue;
             }
 
-            // The outline's own origin is the glyph's, so the block-local offset of every one of its
-            // points is where that glyph was placed, less where the block starts.
-            double dxPt = origins[at].XPt - blockLeftPt;
-            double dyPt = origins[at].YPt - blockTopPt;
+            // The outline's own origin is the glyph's, so the offset of every one of its points is
+            // where that glyph was placed — less where a cell's block starts, for §8.6's frame.
+            (double dxPt, double dyPt) = frame.Offset(origins[at].XPt, origins[at].YPt);
 
             foreach (IrPathSeg segment in glyph)
             {
-                path.Add(Mapped(segment, placement, dxPt, dyPt));
+                path.Add(Mapped(segment, frame, dxPt, dyPt));
             }
         }
 
         return path;
     }
 
-    /// <summary>One path segment with every point moved into block-local space and then turned.</summary>
+    /// <summary>One path segment with every point moved by the glyph's offset and then mapped.</summary>
+    /// <typeparam name="TFrame">The frame's type.</typeparam>
     /// <param name="segment">The segment, with the glyph's origin at <c>(0, 0)</c>.</param>
-    /// <param name="placement">Step 3's transform.</param>
-    /// <param name="dxPt">The glyph's block-local x.</param>
-    /// <param name="dyPt">Its block-local y.</param>
-    /// <returns>The segment in cell-local sheet space.</returns>
+    /// <param name="frame">Where its points go.</param>
+    /// <param name="dxPt">The glyph's offset x.</param>
+    /// <param name="dyPt">Its offset y.</param>
+    /// <returns>The segment in the frame the ops are emitted in.</returns>
     /// <remarks>
     /// The arguments are walked in pairs, which is FS-08 §3.1's whole path language: <c>M</c> and
     /// <c>L</c> carry one point, <c>C</c> carries three, and <c>Z</c> carries none — so a loop over
@@ -188,14 +284,15 @@ internal static class RotatedRuns
     /// A fresh array per segment because <see cref="IrPathSeg.Args"/> is mutable and
     /// <see cref="GlyphOutlineSource"/> promises a fresh one per call for exactly this consumer.
     /// </remarks>
-    private static IrPathSeg Mapped(IrPathSeg segment, RotatedPlacement placement, double dxPt, double dyPt)
+    private static IrPathSeg Mapped<TFrame>(IrPathSeg segment, TFrame frame, double dxPt, double dyPt)
+        where TFrame : struct, IOutlineFrame
     {
         double[] source = segment.Args;
         double[] args = new double[source.Length];
 
         for (int at = 0; at + 1 < source.Length; at += 2)
         {
-            (double xPt, double yPt) = placement.Map(source[at] + dxPt, source[at + 1] + dyPt);
+            (double xPt, double yPt) = frame.Map(source[at] + dxPt, source[at + 1] + dyPt);
             args[at] = Canonical(xPt);
             args[at + 1] = Canonical(yPt);
         }
@@ -204,10 +301,9 @@ internal static class RotatedRuns
     }
 
     /// <summary>FS-06 §8's rule rect as the four-sided path the same turn makes of it.</summary>
-    /// <param name="rect">The rect, cell-local.</param>
-    /// <param name="placement">Step 3's transform.</param>
-    /// <param name="blockLeftPt">The block's left edge, cell-local.</param>
-    /// <param name="blockTopPt">The block's top edge, cell-local.</param>
+    /// <typeparam name="TFrame">The frame's type.</typeparam>
+    /// <param name="rect">The rect, in the frame's own coordinates.</param>
+    /// <param name="frame">Where its corners go.</param>
     /// <returns>The turned rectangle as <c>M L L L Z</c>.</returns>
     /// <remarks>
     /// Corner order is top-left, top-right, bottom-right, bottom-left — one winding for every rect,
@@ -215,36 +311,34 @@ internal static class RotatedRuns
     /// closing edge, so there is no fourth <c>L</c> back to the start: the spelling
     /// <see cref="GlyphOutlineSource"/> uses for a contour, kept here so one path can hold both.
     /// </remarks>
-    private static List<IrPathSeg> Quadrilateral(
-        IrRect rect,
-        RotatedPlacement placement,
-        double blockLeftPt,
-        double blockTopPt)
+    private static List<IrPathSeg> Quadrilateral<TFrame>(IrRect rect, TFrame frame)
+        where TFrame : struct, IOutlineFrame
     {
-        double leftPt = rect.X - blockLeftPt;
-        double topPt = rect.Y - blockTopPt;
+        (double leftPt, double topPt) = frame.Offset(rect.X, rect.Y);
         double rightPt = leftPt + rect.W;
         double bottomPt = topPt + rect.H;
 
         return
         [
-            Corner('M', placement, leftPt, topPt),
-            Corner('L', placement, rightPt, topPt),
-            Corner('L', placement, rightPt, bottomPt),
-            Corner('L', placement, leftPt, bottomPt),
+            Corner('M', frame, leftPt, topPt),
+            Corner('L', frame, rightPt, topPt),
+            Corner('L', frame, rightPt, bottomPt),
+            Corner('L', frame, leftPt, bottomPt),
             new IrPathSeg('Z', []),
         ];
     }
 
     /// <summary>One corner of a rule rect, turned.</summary>
+    /// <typeparam name="TFrame">The frame's type.</typeparam>
     /// <param name="command">The path command this corner is drawn with.</param>
-    /// <param name="placement">Step 3's transform.</param>
-    /// <param name="xPt">The corner's block-local x.</param>
-    /// <param name="yPt">Its block-local y.</param>
+    /// <param name="frame">Where the corner goes.</param>
+    /// <param name="xPt">The corner's offset x.</param>
+    /// <param name="yPt">Its offset y.</param>
     /// <returns>The one-point segment.</returns>
-    private static IrPathSeg Corner(char command, RotatedPlacement placement, double xPt, double yPt)
+    private static IrPathSeg Corner<TFrame>(char command, TFrame frame, double xPt, double yPt)
+        where TFrame : struct, IOutlineFrame
     {
-        (double mappedX, double mappedY) = placement.Map(xPt, yPt);
+        (double mappedX, double mappedY) = frame.Map(xPt, yPt);
         return new IrPathSeg(command, [Canonical(mappedX), Canonical(mappedY)]);
     }
 

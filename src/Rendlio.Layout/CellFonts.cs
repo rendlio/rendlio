@@ -240,6 +240,16 @@ internal sealed class CellFonts
     /// <returns>The face.</returns>
     internal ResolvedFont Resolve(FontKey key, ReportLocation location) => _fonts.Resolve(key, location);
 
+    /// <summary>The face behind an <c>IrTextOp.FontId</c> — FS-06 §1's <c>FontResolver.GetFace</c>.</summary>
+    /// <param name="irFontId">The id the shaper wrote into the op.</param>
+    /// <returns>The face.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">No face carries that id yet.</exception>
+    /// <remarks>
+    /// For a report that has to name the face a run was drawn in — FS-19 §7.5's turned body whose
+    /// face has no outline records <c>unsupported</c> "with a detail naming the face".
+    /// </remarks>
+    internal ResolvedFont FaceOf(int irFontId) => _fonts.GetFace(irFontId);
+
     /// <summary>FS-06 §5's metrics of a face, read once per <c>IrFontId</c>.</summary>
     /// <param name="face">The face.</param>
     /// <returns>Its metrics, as em ratios.</returns>

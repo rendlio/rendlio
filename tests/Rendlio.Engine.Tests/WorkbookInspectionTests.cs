@@ -411,11 +411,21 @@ public sealed class WorkbookInspectionTests
     /// about which frame earned it.
     /// </para>
     /// <para>
-    /// <b>Two differences are the specification's, and both are left out on purpose.</b> FS-09 §3
-    /// drops <c>rendered</c> from a convert-mode report, so those rows are a diagnose's alone; and
-    /// FS-19 §10.1's three page-assembly codes are facts about a pagination, which a diagnose never
-    /// has. <c>Rendlio.Layout.Tests.DrawingLayerClassifyTests</c> compares the <c>rendered</c> rows
-    /// too, against the layer's own builder.
+    /// <b>Three differences are the specification's, and all three are left out on purpose.</b>
+    /// FS-09 §3 drops <c>rendered</c> from a convert-mode report, so those rows are a diagnose's
+    /// alone. FS-19 §10.1's three page-assembly codes are facts about a pagination, and §7.5's
+    /// <b>W4208</b> counts text runs that were emitted as outlines — two things a diagnose never
+    /// has, and FS-09 §5 names the second as that mode's narrowing. RE-1162 phase 5's text bodies brought <c>LAY/shape-rotation</c> and
+    /// <c>LAY/shapes-flagged</c> down to the bottom rung, where it can, beside the package the
+    /// paragraph below names.
+    /// <c>Rendlio.Layout.Tests.DrawingLayerClassifyTests</c> compares the <c>rendered</c> rows too,
+    /// against the layer's own builder.
+    /// </para>
+    /// <para>
+    /// <b><c>F-LAY-textbox</c> is compared like the other four ids</b>, because §7's approximations
+    /// are all read off the body's markup and a diagnose grades them from it. The one grade it
+    /// cannot give is §7.5's <c>unsupported</c> for a turned body whose face has no outline, which
+    /// needs FS-06 §1 to resolve the face; no package here names such a face, so the rows agree.
     /// </para>
     /// <para>
     /// <b>The rung is the conversion's.</b> The diagnose is held to the rung the conversion's own
@@ -844,18 +854,19 @@ public sealed class WorkbookInspectionTests
 
     /// <summary>
     /// A report's layer-7 rows that both verbs owe — FS-19's and FS-03 §14.1's, every status but
-    /// <c>rendered</c>, every W42xx row but §10.1's three, and W3023 — as text, so a failure prints
-    /// the row that differs.
+    /// <c>rendered</c>, every W42xx row but §10.1's three and §7.5's W4208, and W3023 — as text, so a
+    /// failure prints the row that differs.
     /// </summary>
     /// <remarks>
-    /// The five ids are named one by one rather than matched on a shared prefix, for
-    /// <see cref="Sparklines"/>' reason, and the three page-assembly codes by their constants.
+    /// The six ids are named one by one rather than matched on a shared prefix, for
+    /// <see cref="Sparklines"/>' reason, and the four conversion-only codes by their constants.
     /// </remarks>
     private static IReadOnlyList<string> Frames(CompatibilityReport report) =>
     [
         .. report.Features
             .Where(static entry => entry.Status != FeatureStatus.Rendered
                 && (entry.Id == Features.F_LAY_Shape
+                    || entry.Id == Features.F_LAY_Textbox
                     || entry.Id == Features.F_LAY_Connector
                     || entry.Id == Features.F_LAY_GroupShape
                     || entry.Id == Features.F_LAY_ShapeGeometryOther
@@ -868,7 +879,8 @@ public sealed class WorkbookInspectionTests
             .Where(static warning => (warning.Code.StartsWith("W42", StringComparison.Ordinal)
                     && warning.Code != ShapeWarnings.FrameCutByPageBreak
                     && warning.Code != ShapeWarnings.FrameOverTitleBand
-                    && warning.Code != ShapeWarnings.FramePastPrintArea)
+                    && warning.Code != ShapeWarnings.FramePastPrintArea
+                    && warning.Code != ShapeWarnings.ShapeRunsOutlined)
                 || warning.Code == LayoutWarnings.PictureConstructNotApplied)
             .Select(static warning =>
                 $"{warning.Code} {warning.Severity} "
@@ -881,6 +893,12 @@ public sealed class WorkbookInspectionTests
     /// </summary>
     /// <param name="report">The sealed conversion report.</param>
     /// <returns>The rung the file's own rows reach.</returns>
+    /// <remarks>
+    /// The ladder's own inputs, read off the sealed report the way <c>ReportBuilder</c> reads its
+    /// accumulators, with the one warning about the run's licence left out — the move
+    /// <see cref="PlainExcelExitZeroPipelineTests"/> makes for the same reason: a licensed run is
+    /// not available in this lane.
+    /// </remarks>
     private static ReportStatus WithoutLicenceRow(CompatibilityReport report) => ReportStatusLadder.Resolve(
         TerminalCondition.None,
         report.Features.Any(static entry => entry.Status == FeatureStatus.Unsupported),

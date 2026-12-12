@@ -29,8 +29,8 @@ public sealed class ShapeGeometryCensusTests
 {
     /// <summary>
     /// The files that compute a shape's geometry — FS-19 §2's own surface, plus the trig it rests
-    /// on, the three RE-1162 phase 4a added to draw with it, and the two RE-1162 phase 4b added to
-    /// band a gradient fill.
+    /// on, the three RE-1162 phase 4a added to draw with it, the two RE-1162 phase 4b added to band a
+    /// gradient fill, and the two phase 5 added to turn a text body with it.
     /// </summary>
     /// <remarks>
     /// The painter is in scope rather than exempt. It computes no guide, but it places an outline on
@@ -39,7 +39,9 @@ public sealed class ShapeGeometryCensusTests
     /// for it. Listing them costs nothing while they are clean and is what makes a later
     /// <c>Math.Cos</c> in one of them a red test rather than a platform difference in a golden.
     /// <c>GradientBands</c> turns <c>a:lin/@ang</c> into a direction, which is rule 8's case
-    /// exactly, and <c>PolygonClip</c> cuts the outline those bands are drawn with.
+    /// exactly, and <c>PolygonClip</c> cuts the outline those bands are drawn with. The text body's
+    /// two are in for the same reason: §7.5 turns a body through <c>ShapeTransform.Rotate</c>, and
+    /// its glyph outlines land on the page at whatever the cosine of that turn is.
     /// </remarks>
     private static readonly string[] GeometryFiles =
     [
@@ -59,6 +61,8 @@ public sealed class ShapeGeometryCensusTests
         "src/Rendlio.Layout/ShapeFramePainter.cs",
         "src/Rendlio.Layout/ShapeOutline.cs",
         "src/Rendlio.Layout/ShapeStyleTables.cs",
+        "src/Rendlio.Layout/ShapeTextLayout.cs",
+        "src/Rendlio.Layout/ShapeTextRules.cs",
         "src/Rendlio.Layout/ShapeTransform.cs",
     ];
 

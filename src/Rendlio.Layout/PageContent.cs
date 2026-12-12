@@ -493,14 +493,23 @@ internal sealed class PageContent
 
     /// <summary>A cell-local op at the page: translated, and every length multiplied by §5.3's scale.</summary>
     /// <param name="op">
-    /// One op of <see cref="CellContent.Ops"/> — §8.5's <c>text</c>, or one of FS-06 §8's decoration
-    /// <c>fillRect</c>s.
+    /// One op of <see cref="CellContent.Ops"/> — §8.5's <c>text</c>, one of FS-06 §8's decoration
+    /// <c>fillRect</c>s, or §8.6 step 5's flattened <c>fillPath</c>.
     /// </param>
     /// <param name="originX">The page x the cell rect's left edge sits at.</param>
     /// <param name="originY">The page y its top edge sits at.</param>
     /// <param name="scale">§5.3's <c>s/100</c>.</param>
     /// <returns>The op in page coordinates.</returns>
     /// <remarks>
+    /// <para>
+    /// <b>The one way text reaches the page's scale, for every layer that draws text.</b> Internal
+    /// rather than private because FS-19 §7's text body is the second caller: a shape's body is laid
+    /// out in sheet points like a cell's content and is emitted per page like a frame, and
+    /// <c>ShapeFramePlan.Paint</c> hands this method the page's <see cref="FrameTransform"/> — whose
+    /// own remarks say it is this arithmetic, <c>origin + scale × coordinate</c>. A second spelling
+    /// of "every coordinate, font size and glyph advance is multiplied by <c>s/100</c>" would be two
+    /// rules free to disagree about one page.
+    /// </para>
     /// <para>
     /// At scale 1 the glyph list is shared rather than copied — a multiplication by exactly one
     /// changes no double, so the shared list is the scaled list and a copy would only cost.
@@ -517,8 +526,8 @@ internal sealed class PageContent
     /// method's caller's, and every other layer of §12 is assembled elsewhere.
     /// </para>
     /// </remarks>
-    /// <exception cref="InvalidOperationException">The cell emitted an op kind §8 does not produce.</exception>
-    private static IrOp Place(IrOp op, double originX, double originY, double scale) => op switch
+    /// <exception cref="InvalidOperationException">The op is a kind text content does not produce.</exception>
+    internal static IrOp Place(IrOp op, double originX, double originY, double scale) => op switch
     {
         IrTextOp text => Place(text, originX, originY, scale),
         IrFillRectOp rect => rect with
@@ -531,7 +540,7 @@ internal sealed class PageContent
         },
         IrFillPathOp path => path with { Path = Place(path.Path, originX, originY, scale) },
         _ => throw new InvalidOperationException(
-            $"A cell's content is text, FS-06 §8's decoration rects and §8.6 step 5's outlines; {op.Op} is none of them."),
+            $"Text content is text, FS-06 §8's decoration rects and turned runs' outlines (FS-03 §8.6 step 5, FS-19 §7.5); {op.Op} is none of them."),
     };
 
     /// <summary>

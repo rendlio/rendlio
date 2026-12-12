@@ -1,0 +1,609 @@
+using System.Buffers.Binary;
+using Rendlio.Ir;
+using Rendlio.Model;
+using Rendlio.Report;
+using Rendlio.Text;
+using static Rendlio.Layout.Tests.ShapeTextMarkup;
+using LayoutTransform = Rendlio.Layout.ShapeTransform;
+
+namespace Rendlio.Layout.Tests;
+
+/// <summary>
+/// FS-19 §7's <see cref="ShapeTextLayout"/> over a conversion's own shaper, at the edges the
+/// committed bodies do not reach — every placement stated as arithmetic over the bundled face's
+/// metrics, the way the LAY READMEs state theirs.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>The face is Carlito</b>, FS-06 §3's substitute for the Calibri the Normal style names, which
+/// is what a run naming no face is drawn in (OPEN-41). Its <c>hhea</c> states an ascender of 1950 and
+/// a descender of −550 over 2048 units and no line gap, so at 11 pt the ascent is 10.4736328125 pt,
+/// the descent 2.9541015625 pt and FS-06 §5's line height 13.427734375 pt.
+/// <see cref="The_bundled_face_has_the_metrics_every_row_below_is_written_in"/> holds those numbers
+/// to the face, so every other row can be written as the arithmetic it is.
+/// </para>
+/// <para>
+/// <b>The text rectangle is 100 × 50 pt at the origin and the shape is not turned</b> unless a row
+/// says otherwise, so §7.1's default insets put the body rect at (7.2, 3.6, 85.6, 42.8).
+/// </para>
+/// </remarks>
+public sealed class ShapeTextLayoutTests
+{
+    /// <summary>Carlito's ascender over its em.</summary>
+    private const double Ascent = 1950.0 / 2048.0;
+
+    /// <summary>Carlito's descender over its em, as a magnitude.</summary>
+    private const double Descent = 550.0 / 2048.0;
+
+    /// <summary>FS-06 §5's line height at 11 pt: <c>(ascent + descent + gap) × size</c>.</summary>
+    private const double LineHeight11 = (Ascent + Descent) * 11.0;
+
+    /// <summary>§7.1's <c>@lIns</c> default, 91440 EMU.</summary>
+    private const double LeftInset = 7.2;
+
+    /// <summary>§7.1's <c>@tIns</c> default, 45720 EMU.</summary>
+    private const double TopInset = 3.6;
+
+    /// <summary>What two coordinates reached by different arithmetic may differ by.</summary>
+    private const double Tolerance = 1e-9;
+
+    private static readonly IrRect TextRect = new(0.0, 0.0, 100.0, 50.0);
+
+    private static readonly ReportLocation Where = new("Sheet1", "A1", "Text Box 1");
+
+    [Fact]
+    public void The_bundled_face_has_the_metrics_every_row_below_is_written_in()
+    {
+        var report = new ReportBuilder(LayoutStageMessages.Messages);
+        using var stage = ShapeTextStage.Create(report);
+
+        ResolvedFont face = stage.Fonts.Resolve(new FontKey("Calibri", Bold: false, Italic: false), Where);
+        FontMetrics metrics = stage.Fonts.MetricsOf(face);
+
+        face.UsedFamily.ShouldBe("Carlito");
+        metrics.Ascent.ShouldBe(Ascent);
+        metrics.Descent.ShouldBe(Descent);
+        metrics.LineGap.ShouldBe(0.0);
+        metrics.LineHeightPt(11.0).ShouldBe(13.427734375, Tolerance);
+    }
+
+    /// <summary>
+    /// §7.1 and FS-03 §8.3 over one run: the pen at the left inset, the baseline one ascent below the
+    /// top inset — 3.6 + 10.4736328125 — black (OPEN-13), at 11 pt (OPEN-14).
+    /// </summary>
+    [Fact]
+    public void A_single_run_sits_at_the_default_insets_one_ascent_below_the_top()
+    {
+        ShapeTextResult laid = Lay(Body(Paragraph(null, Run("Text"))));
+
+        IrTextOp text = laid.Ops.OfType<IrTextOp>().ShouldHaveSingleItem();
+        text.XPt.ShouldBe(LeftInset, Tolerance);
+        text.YBaselinePt.ShouldBe(14.0736328125, Tolerance);
+        text.SizePt.ShouldBe(11.0);
+        text.Rgba.ShouldBe(0x000000FFu);
+        text.Unicode.ShouldBe("Text");
+
+        laid.Ops.Count.ShouldBe(1, "a level body with no decoration is its text ops and nothing else");
+        laid.Clip.ShouldBeNull();
+        laid.OutlinedRuns.ShouldBe(0);
+        laid.FaceWithoutOutlines.ShouldBeNull();
+    }
+
+    /// <summary>
+    /// §7.1's control: a body stating its insets away puts the same run at the rect's own corner — a
+    /// reading that ignored the attributes and one that ignored the defaults part company here.
+    /// </summary>
+    [Fact]
+    public void Stated_insets_replace_the_standards_defaults()
+    {
+        BodyProperties none = BodyProperties.Default with { LeftInset = 0, TopInset = 0, RightInset = 0, BottomInset = 0 };
+
+        IrTextOp text = Lay(Body(none, Paragraph(null, Run("Text")))).Ops.OfType<IrTextOp>().ShouldHaveSingleItem();
+
+        text.XPt.ShouldBe(0.0, Tolerance);
+        text.YBaselinePt.ShouldBe(Ascent * 11.0, Tolerance);
+    }
+
+    /// <summary>
+    /// §7.3's <c>@sz</c>: hundredths of a point, so <c>sz="100"</c> is one point; absent is 1100.
+    /// </summary>
+    [Fact]
+    public void Sz_100_is_one_point_and_an_absent_sz_is_eleven()
+    {
+        ShapeTextResult laid = Lay(Body(
+            Paragraph(null, Run("tiny", Properties(size: 100))),
+            Paragraph(null, Run("plain"))));
+
+        laid.Ops.OfType<IrTextOp>().Select(static op => op.SizePt).ShouldBe([1.0, 11.0]);
+
+        // And the one-point line is one point's band: the second baseline sits the first line's
+        // descent plus the second's ascent below the first.
+        IrTextOp[] texts = [.. laid.Ops.OfType<IrTextOp>()];
+        texts[0].YBaselinePt.ShouldBe(TopInset + Ascent, Tolerance);
+        texts[1].YBaselinePt.ShouldBe(TopInset + ((Ascent + Descent) * 1.0) + (Ascent * 11.0), Tolerance);
+    }
+
+    /// <summary>
+    /// §7.4's <c>@fontScale</c> "applied as stated": every run's size times the factor, an absent
+    /// <c>@sz</c>'s 11 pt included.
+    /// </summary>
+    [Fact]
+    public void FontScale_25000_quarters_every_run_including_one_that_states_no_size()
+    {
+        BodyProperties scaled = BodyProperties.Default with
+        {
+            Autofit = new TextAutofit(TextAutofitKind.Normal, FontScale: 25000, LineSpaceReduction: null),
+        };
+
+        ShapeTextResult laid = Lay(Body(
+            scaled,
+            Paragraph(null, Run("big", Properties(size: 2000))),
+            Paragraph(null, Run("plain"))));
+
+        laid.Ops.OfType<IrTextOp>().Select(static op => op.SizePt).ShouldBe([5.0, 2.75]);
+    }
+
+    /// <summary>
+    /// §7.4's <c>@lnSpcReduction</c> on a body of one line: it comes off the line's own 100 %, so the
+    /// band and the baseline in it shrink by the same fraction (OPEN-15's reading) — and the line is
+    /// still drawn.
+    /// </summary>
+    [Fact]
+    public void LnSpcReduction_on_a_single_line_shrinks_its_band_and_drops_nothing()
+    {
+        BodyProperties reduced = BodyProperties.Default with
+        {
+            Autofit = new TextAutofit(TextAutofitKind.Normal, FontScale: null, LineSpaceReduction: 20000),
+        };
+
+        IrTextOp text = Lay(Body(reduced, Paragraph(null, Run("Text")))).Ops.OfType<IrTextOp>().ShouldHaveSingleItem();
+
+        text.YBaselinePt.ShouldBe(TopInset + (0.8 * Ascent * 11.0), Tolerance);
+        text.SizePt.ShouldBe(11.0, "lnSpcReduction is a pitch and not a size");
+
+        // The control: two lines, whose gap is the whole reduced pitch.
+        IrTextOp[] two = [.. Lay(Body(reduced, Paragraph(null, Run("one")), Paragraph(null, Run("two")))).Ops.OfType<IrTextOp>()];
+        (two[1].YBaselinePt - two[0].YBaselinePt).ShouldBe(0.8 * LineHeight11, Tolerance);
+    }
+
+    /// <summary>
+    /// §7.2's <c>@wrap="none"</c>: hard breaks only, so a run far wider than the rect — wider than any
+    /// page — stays one line and overruns the rect rather than being divided.
+    /// </summary>
+    [Fact]
+    public void Wrap_none_keeps_a_line_wider_than_the_page_whole()
+    {
+        string wide = string.Concat(Enumerable.Repeat("unbroken words ", 80));
+
+        ShapeTextResult unwrapped = Lay(Body(
+            BodyProperties.Default with { Wrap = TextWrap.None },
+            Paragraph(null, Run(wide))));
+
+        IrTextOp[] texts = [.. unwrapped.Ops.OfType<IrTextOp>()];
+        texts.Select(static op => op.YBaselinePt).Distinct().ShouldHaveSingleItem().ShouldBe(14.0736328125, Tolerance);
+        texts.Sum(static op => op.Glyphs.Sum(static glyph => glyph.AdvPt)).ShouldBeGreaterThan(842.0, "wider than A4's long side");
+
+        // The control: the same run under the default wrap is divided across many lines.
+        Lay(Body(Paragraph(null, Run(wide)))).Ops.OfType<IrTextOp>()
+            .Select(static op => op.YBaselinePt).Distinct().Count().ShouldBeGreaterThan(10);
+    }
+
+    /// <summary>
+    /// §7.2's <c>@anchor="b"</c> over a block taller than the rect: the block's bottom sits on the
+    /// rect's bottom, so its top is above the rect — §7.4's default overflow, in the direction the
+    /// anchor gives it.
+    /// </summary>
+    /// <remarks>
+    /// Five lines of 13.427734375 pt are 67.138671875 pt against a body rect 22.8 pt tall
+    /// (30 − 3.6 − 3.6), so the block's top is at 3.6 + 22.8 − 67.138671875 = −40.738671875, the
+    /// first baseline one ascent below that, and the last line's descent ends at the rect's bottom,
+    /// 26.4.
+    /// </remarks>
+    [Fact]
+    public void Anchor_b_with_a_block_taller_than_the_rect_overflows_upward()
+    {
+        TextBody body = Body(
+            BodyProperties.Default with { Anchor = TextAnchor.Bottom },
+            [.. Enumerable.Range(1, 5).Select(static line => Paragraph(null, Run($"line {line}")))]);
+
+        IrTextOp[] texts = [.. Lay(body, new IrRect(0.0, 0.0, 100.0, 30.0)).Ops.OfType<IrTextOp>()];
+
+        texts.Length.ShouldBe(5);
+        texts[0].YBaselinePt.ShouldBe(-40.738671875 + (Ascent * 11.0), Tolerance);
+        (texts[^1].YBaselinePt + (Descent * 11.0)).ShouldBe(26.4, Tolerance);
+    }
+
+    /// <summary>
+    /// A run of nothing but spaces carries characters (<see cref="ShapeTextRules.Draws"/>), so the
+    /// body is laid out — and what it puts on the page is the spaces, which have no ink.
+    /// </summary>
+    [Fact]
+    public void A_run_of_only_spaces_is_laid_out_as_one_op_of_spaces()
+    {
+        ShapeTextResult laid = Lay(Body(Paragraph(null, Run("    "))));
+
+        // One op, not none: FS-03 §8.5's division keeps a line's only characters, and the op is
+        // where a reader of the PDF finds the spaces the file stated.
+        IrTextOp spaces = laid.Ops.ShouldHaveSingleItem().ShouldBeOfType<IrTextOp>();
+        spaces.Unicode.ShouldBe("    ");
+        spaces.Glyphs.Count.ShouldBe(4);
+        spaces.XPt.ShouldBe(LeftInset, Tolerance);
+        spaces.YBaselinePt.ShouldBe(14.0736328125, Tolerance);
+        laid.OutlinedRuns.ShouldBe(0);
+    }
+
+    /// <summary>
+    /// §7.5's own example: <c>vert270</c> inside a shape at <c>rot="5400000"</c> nets to a whole turn,
+    /// so the body is drawn as <c>text</c> ops — and laid out across the rect as it stands on the page
+    /// (OPEN-48), which the quarter turn has made 42.8 pt wide and 85.6 pt tall.
+    /// </summary>
+    /// <remarks>
+    /// The shape turns about its own centre, (50, 25), which is also the body rect's, so the body's
+    /// centre does not move. The layout box is the body rect with its sides exchanged about that
+    /// centre — (28.6, −17.8, 42.8, 85.6) — and the first line hangs one ascent below its top.
+    /// </remarks>
+    [Fact]
+    public void Vert270_in_a_quarter_turned_shape_is_level_text_across_the_rect_as_it_stands()
+    {
+        var chain = TextOrientation.Of(flipH: false, flipV: false, TextOrientation.QuarterTurn);
+
+        ShapeTextResult laid = Lay(
+            Body(BodyProperties.Default with { Vertical = TextVertical.Vertical270 }, Paragraph(null, Run("Upright"))),
+            TextRect,
+            LayoutTransform.Rotate(TextOrientation.QuarterTurn, TextRect),
+            chain);
+
+        IrTextOp text = laid.Ops.OfType<IrTextOp>().ShouldHaveSingleItem();
+        laid.Ops.Count.ShouldBe(1, "no outline route: the net turn is zero");
+        laid.OutlinedRuns.ShouldBe(0);
+
+        text.XPt.ShouldBe(28.6, Tolerance);
+        text.YBaselinePt.ShouldBe(-17.8 + (Ascent * 11.0), Tolerance);
+    }
+
+    /// <summary>
+    /// §7.5's outline route, and §7.4's "a rotated body is <c>approximated</c> instead": a turned body
+    /// is <c>fillPath</c> glyph outlines, counted for W4208, and a clip it asks for is not given.
+    /// </summary>
+    [Fact]
+    public void A_turned_body_is_outlines_and_gets_no_clip()
+    {
+        const long thirtyDegrees = 1_800_000;
+        var chain = TextOrientation.Of(flipH: false, flipV: false, thirtyDegrees);
+
+        ShapeTextResult laid = Lay(
+            Body(BodyProperties.Default with { VerticalOverflow = TextOverflow.Clip }, Paragraph(null, Run("Turned"))),
+            TextRect,
+            LayoutTransform.Rotate(thirtyDegrees, TextRect),
+            chain);
+
+        laid.Ops.ShouldNotBeEmpty();
+        laid.Ops.ShouldAllBe(static op => op is IrFillPathOp);
+        laid.OutlinedRuns.ShouldBe(1);
+        laid.Clip.ShouldBeNull("clipRect is axis-aligned, so a turned body's clip is the approximation §7.4 names");
+    }
+
+    /// <summary>
+    /// §7.4's exact arm: a level body asking for a clip gets its body rect, bound on the axes it named.
+    /// </summary>
+    [Fact]
+    public void A_level_body_that_asks_for_a_clip_gets_its_body_rect_on_the_axes_it_named()
+    {
+        ShapeTextClip vertical = Lay(Body(
+            BodyProperties.Default with { VerticalOverflow = TextOverflow.Clip },
+            Paragraph(null, Run("Clipped")))).Clip.ShouldNotBeNull();
+
+        vertical.Rect.X.ShouldBe(LeftInset, Tolerance);
+        vertical.Rect.Y.ShouldBe(TopInset, Tolerance);
+        vertical.Rect.W.ShouldBe(85.6, Tolerance);
+        vertical.Rect.H.ShouldBe(42.8, Tolerance);
+        vertical.Vertical.ShouldBeTrue();
+        vertical.Horizontal.ShouldBeFalse();
+
+        ShapeTextClip horizontal = Lay(Body(
+            BodyProperties.Default with { HorizontalOverflow = TextOverflow.Clip },
+            Paragraph(null, Run("Clipped")))).Clip.ShouldNotBeNull();
+
+        horizontal.Horizontal.ShouldBeTrue();
+        horizontal.Vertical.ShouldBeFalse();
+    }
+
+    /// <summary>
+    /// OPEN-41: a run naming no face — or a scheme slot the theme does not declare, which the reader
+    /// keeps raw or leaves null — is drawn in the workbook's <c>Normal</c> family, and FS-06 §1's
+    /// resolution of that family is what the report says about it.
+    /// </summary>
+    [Fact]
+    public void A_run_naming_no_face_or_an_undeclared_slot_takes_the_Normal_family()
+    {
+        var report = new ReportBuilder(LayoutStageMessages.Messages);
+        ShapeTextResult laid = Lay(
+            Body(
+                Paragraph(null, Run("none")),
+                Paragraph(null, Run("major", Properties(scheme: FontScheme.Major))),
+                Paragraph(null, Run("slot", Properties(typeface: "+mn-ea"))),
+                Paragraph(null, Run("named", Properties(typeface: "Calibri"))),
+                Paragraph(null, Run("other", Properties(typeface: "Liberation Serif")))),
+            report: report);
+
+        int[] fonts = [.. laid.Ops.OfType<IrTextOp>().Select(static op => op.FontId)];
+        fonts.Length.ShouldBe(5);
+        fonts[..4].Distinct().ShouldHaveSingleItem("the first four all resolve the Normal family");
+        fonts[4].ShouldNotBe(fonts[0], "the control names a face of its own");
+
+        // FS-06 §1 reports its own resolution: Calibri is answered by Carlito, once.
+        LayoutReport.Seal(report).Fonts.Substitutions
+            .Select(static row => $"{row.Requested}->{row.Used}")
+            .ShouldContain("Calibri->Carlito");
+    }
+
+    /// <summary>
+    /// FS-06 §6.3 over a body: right-to-left text is the shaper's to report, once for the body, and
+    /// this module adds nothing to it.
+    /// </summary>
+    [Fact]
+    public void A_right_to_left_run_is_reported_by_FS_06_once_for_the_body()
+    {
+        var report = new ReportBuilder(LayoutStageMessages.Messages);
+        Lay(
+            Body(Paragraph(null, Run("שלום")), Paragraph(null, Run("עולם"))),
+            report: report);
+
+        CompatibilityReport sealed_ = LayoutReport.Seal(report);
+        sealed_.Warnings.Count(static warning => warning.Code == TextWarnings.RightToLeftDetected).ShouldBe(1);
+        sealed_.Features.ShouldContain(static entry => entry.Id == Features.F_TXT_Rtl);
+    }
+
+    /// <summary>
+    /// §7.3's <c>@u</c> through FS-06 §8: a level body's underline is a rule <c>fillRect</c> beside
+    /// its text, in the run's colour.
+    /// </summary>
+    [Fact]
+    public void An_underlined_run_draws_FS_06s_rule_beside_its_text()
+    {
+        var red = ShapeColor.Of(new Rgba(0xC00000FFu));
+        ShapeTextResult laid = Lay(Body(Paragraph(null, Run("Under", Properties(underline: "sng", color: red)))));
+
+        IrTextOp text = laid.Ops.OfType<IrTextOp>().ShouldHaveSingleItem();
+        IrFillRectOp rule = laid.Ops.OfType<IrFillRectOp>().ShouldHaveSingleItem();
+
+        text.Rgba.ShouldBe(0xC00000FFu);
+        rule.Rgba.ShouldBe(0xC00000FFu);
+        rule.Rect.Y.ShouldBeGreaterThan(text.YBaselinePt, "an underline sits below the baseline");
+        rule.Rect.X.ShouldBe(text.XPt, Tolerance);
+    }
+
+    /// <summary>
+    /// §7.3's bullet: drawn at <c>@marL + @indent</c>, and the first line's text after it but never
+    /// left of the margin — the hanging indent's own purpose (OPEN-46).
+    /// </summary>
+    [Fact]
+    public void A_hanging_bullet_sits_at_the_indent_and_its_text_at_the_margin()
+    {
+        ParagraphProperties hanging = ParagraphProperties.Inherited with
+        {
+            MarginLeft = 342900,
+            Indent = -342900,
+            Bullet = new TextBullet.Character("•"),
+        };
+
+        IrTextOp[] texts = [.. Lay(Body(Paragraph(hanging, Run("Item")))).Ops.OfType<IrTextOp>()];
+
+        texts.Length.ShouldBe(2);
+        texts[0].Unicode.ShouldBe("•");
+        texts[0].XPt.ShouldBe(LeftInset, Tolerance);
+        texts[1].Unicode.ShouldBe("Item");
+        texts[1].XPt.ShouldBe(LeftInset + 27.0, Tolerance);
+        texts[1].YBaselinePt.ShouldBe(texts[0].YBaselinePt, "the bullet shares its line's baseline");
+    }
+
+    /// <summary>
+    /// §7.5's OTTO arm: a turned body whose face carries no TrueType outline is laid out level — drawn
+    /// upright — and the result names the face, for the <c>unsupported</c> the frame records.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>The face is made here, from a committed one.</b> No face FS-06 §2 bundles is CFF-flavoured
+    /// and §1 admits one only through a fonts directory or the system scan, so the face is
+    /// <c>TXT/resolve-fonts-dir</c>'s TrueType one with its <c>glyf</c> and <c>loca</c> removed and its
+    /// <c>sfntVersion</c> set to <c>'OTTO'</c>, offered through a system font source that holds it in
+    /// memory. That is the whole of what FS-06 §13 rule 7 turns on: no <c>glyf</c>, no outline.
+    /// Every other table is the committed face's, so FS-06 §1 resolves it by its own name and the
+    /// shaper reads its own <c>cmap</c> and <c>hmtx</c>.
+    /// </para>
+    /// <para>
+    /// The face maps the ten digits and nothing else, so the body is digits.
+    /// </para>
+    /// </remarks>
+    [Fact]
+    public void A_turned_body_in_a_face_with_no_outline_is_drawn_upright_and_names_the_face()
+    {
+        var report = new ReportBuilder(LayoutStageMessages.Messages);
+        using var shaped = new OttoStage(report);
+
+        TextBody body = Body(
+            BodyProperties.Default with { Vertical = TextVertical.Vertical },
+            Paragraph(null, Run("2026", Properties(typeface: OttoFamily))));
+
+        ShapeTextResult laid = shaped.Layout.Lay(
+            new ShapeTextSite(body, TextRect, LayoutTransform.Identity, TextOrientation.Level, FontColour: null, Where));
+
+        laid.FaceWithoutOutlines.ShouldBe(OttoFamily);
+        laid.OutlinedRuns.ShouldBe(0);
+        laid.Ops.ShouldAllBe(static op => op is IrTextOp, "drawn upright, so as text");
+
+        // Upright is level: the run sits where an unturned body's would.
+        laid.Ops.OfType<IrTextOp>().ShouldHaveSingleItem().XPt.ShouldBe(LeftInset, Tolerance);
+
+        // The control: the same body in a face with outlines takes the outline route.
+        ShapeTextResult outlined = shaped.Layout.Lay(
+            new ShapeTextSite(
+                Body(BodyProperties.Default with { Vertical = TextVertical.Vertical }, Paragraph(null, Run("2026"))),
+                TextRect,
+                LayoutTransform.Identity,
+                TextOrientation.Level,
+                FontColour: null,
+                Where));
+
+        outlined.FaceWithoutOutlines.ShouldBeNull();
+        outlined.OutlinedRuns.ShouldBe(1);
+    }
+
+    /// <summary>
+    /// The frame's half of the OTTO arm: <c>F-LAY-textbox</c> <c>unsupported</c> with the face named,
+    /// no W4208 for runs that were not outlined, and no W4209 — FS-03 §8.6's disposition carries no
+    /// code.
+    /// </summary>
+    [Fact]
+    public void A_frame_whose_turned_body_has_no_outline_records_unsupported_naming_the_face()
+    {
+        var report = new ReportBuilder(LayoutStageMessages.Messages);
+        using var shaped = new OttoStage(report);
+
+        TextBody body = Body(
+            BodyProperties.Default with { Vertical = TextVertical.Vertical },
+            Paragraph(null, Run("2026", Properties(typeface: OttoFamily))));
+
+        ShapeFramePlan? plan = ShapeFramePainter.Plan(TextFrame(body), TextRect, Where, report, shaped.Layout);
+        plan.ShouldNotBeNull().OutlinedRuns.ShouldBe(0);
+
+        CompatibilityReport sealed_ = LayoutReport.Seal(report);
+        FeatureEntry textbox = sealed_.Feature(Features.F_LAY_Textbox, FeatureStatus.Unsupported).ShouldNotBeNull();
+        textbox.Detail.ShouldNotBeNull().EndsWith($" Face: {OttoFamily}.", StringComparison.Ordinal).ShouldBeTrue();
+        textbox.Locations.ShouldHaveSingleItem().ObjectId.ShouldBe(Where.ObjectId);
+
+        sealed_.Warnings.ShouldNotContain(static warning => warning.Code == ShapeWarnings.TextApproximated);
+        sealed_.Feature(Features.F_LAY_Shape, FeatureStatus.Rendered).ShouldNotBeNull(
+            "the outline is §2's and the body's loss is §7's — one F-LAY-shape and one F-LAY-textbox");
+    }
+
+    /// <summary><c>TXT/resolve-fonts-dir</c>'s family, as its <c>name</c> table states it.</summary>
+    private const string OttoFamily = "Rendlio Fixture Sans";
+
+    /// <summary>Lays one body out over a fresh stage.</summary>
+    private static ShapeTextResult Lay(
+        TextBody body,
+        IrRect? textRect = null,
+        LayoutTransform? place = null,
+        TextOrientation chain = default,
+        ReportBuilder? report = null)
+    {
+        using var stage = ShapeTextStage.Create(report ?? new ReportBuilder(LayoutStageMessages.Messages));
+        return stage.Layout.Lay(new ShapeTextSite(
+            body,
+            textRect ?? TextRect,
+            place ?? LayoutTransform.Identity,
+            chain,
+            FontColour: null,
+            Where));
+    }
+
+    /// <summary>One <c>xdr:sp</c> text box over the rect, carrying the body given and no fill or line.</summary>
+    private static DrawingFrame TextFrame(TextBody body) => new(
+        DrawingFrameKind.TextBox,
+        GraphicFrameContent.None,
+        new DrawingAnchor(DrawingAnchorKind.OneCell, From: null, To: null, new EmuVector(0, 0), new EmuVector(1270000, 635000)),
+        Where.ObjectId,
+        Hidden: false,
+        ChartPartName: null,
+        ImagePartName: null,
+        PictureSource.None,
+        new ShapeContent(
+            new ShapeGeometry.Preset("rect", []),
+            Transform: null,
+            Fill: null,
+            Line: null,
+            ShapeEffects.None,
+            StyleReferences: null,
+            body),
+        PrintsWithSheet: true);
+
+    /// <summary>
+    /// A text stage whose resolver can also reach the CFF-flavoured face — the bundled set first, as
+    /// always, then the face, through the system font source §1's step 2 reads.
+    /// </summary>
+    private sealed class OttoStage : IDisposable
+    {
+        private readonly TextShaper _shaper;
+
+        internal OttoStage(ReportBuilder report)
+        {
+            byte[] face = CffFlavoured(File.ReadAllBytes(
+                Path.Combine(RepoPaths.Fixture("TXT/resolve-fonts-dir"), "fonts", "RendlioFixtureSans-Regular.ttf")));
+
+            var fonts = new FontResolver(
+                new FontResolverOptions { UseSystemFonts = true, SystemFonts = new OneFace(face) },
+                report);
+
+            _shaper = new TextShaper(fonts, report);
+            Layout = new ShapeTextLayout(
+                _shaper,
+                new CellFonts(StyleTable.Synthetic, fonts, LayoutEngineRun.NormalFace, LayoutEngineRun.NormalSizePt),
+                new TextDecorator(report));
+        }
+
+        internal ShapeTextLayout Layout { get; }
+
+        public void Dispose() => _shaper.Dispose();
+    }
+
+    /// <summary>A platform font set of exactly one face, held in memory.</summary>
+    private sealed class OneFace(byte[] face) : ISystemFontSource
+    {
+        public IReadOnlyList<FontFileHandle> Enumerate() => [new FontFileHandle("otto.otf", () => [.. face])];
+    }
+
+    /// <summary>
+    /// A TrueType face rewritten as a CFF-flavoured one: <c>sfntVersion</c> <c>'OTTO'</c>, and every
+    /// table but <c>glyf</c> and <c>loca</c> copied in its own order with its own checksum.
+    /// </summary>
+    private static byte[] CffFlavoured(byte[] trueType)
+    {
+        const uint Otto = 0x4F54544F;
+        const uint Glyf = 0x676C7966;
+        const uint Loca = 0x6C6F6361;
+
+        int count = BinaryPrimitives.ReadUInt16BigEndian(trueType.AsSpan(4));
+        List<(uint Tag, uint Checksum, byte[] Bytes)> tables = [];
+        for (int at = 0; at < count; at++)
+        {
+            ReadOnlySpan<byte> record = trueType.AsSpan(12 + (16 * at), 16);
+            uint tag = BinaryPrimitives.ReadUInt32BigEndian(record);
+            if (tag is Glyf or Loca)
+            {
+                continue;
+            }
+
+            int offset = (int)BinaryPrimitives.ReadUInt32BigEndian(record[8..]);
+            int length = (int)BinaryPrimitives.ReadUInt32BigEndian(record[12..]);
+            tables.Add((tag, BinaryPrimitives.ReadUInt32BigEndian(record[4..]), trueType.AsSpan(offset, length).ToArray()));
+        }
+
+        int selector = (int)Math.Floor(Math.Log2(tables.Count));
+        int searchRange = (1 << selector) * 16;
+        int data = 12 + (16 * tables.Count);
+        int size = data + tables.Sum(static table => (table.Bytes.Length + 3) & ~3);
+
+        byte[] font = new byte[size];
+        Span<byte> span = font;
+        BinaryPrimitives.WriteUInt32BigEndian(span, Otto);
+        BinaryPrimitives.WriteUInt16BigEndian(span[4..], (ushort)tables.Count);
+        BinaryPrimitives.WriteUInt16BigEndian(span[6..], (ushort)searchRange);
+        BinaryPrimitives.WriteUInt16BigEndian(span[8..], (ushort)selector);
+        BinaryPrimitives.WriteUInt16BigEndian(span[10..], (ushort)((tables.Count * 16) - searchRange));
+
+        int next = data;
+        for (int at = 0; at < tables.Count; at++)
+        {
+            Span<byte> record = span.Slice(12 + (16 * at), 16);
+            BinaryPrimitives.WriteUInt32BigEndian(record, tables[at].Tag);
+            BinaryPrimitives.WriteUInt32BigEndian(record[4..], tables[at].Checksum);
+            BinaryPrimitives.WriteUInt32BigEndian(record[8..], (uint)next);
+            BinaryPrimitives.WriteUInt32BigEndian(record[12..], (uint)tables[at].Bytes.Length);
+            tables[at].Bytes.CopyTo(span[next..]);
+            next += (tables[at].Bytes.Length + 3) & ~3;
+        }
+
+        return font;
+    }
+}
