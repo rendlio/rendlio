@@ -13,8 +13,9 @@ namespace Rendlio.Harness;
 /// (FS-13 §1.1) with thirty-two workbooks and their sidecars.</para>
 /// <code>RENDLIO_WRITE_CORPUS=1 dotnet test tests/Rendlio.Harness --filter FullyQualifiedName~CorpusBatchRegeneration</code>
 /// <para>Then re-run the gates the batch is measured by — <c>harness validate</c>,
-/// <c>harness intake</c>, <c>harness coverage</c> — and refresh the batch summary under
-/// <c>docs/internal/corpus-intake/</c> with what they said.</para>
+/// <c>harness intake</c>, <c>harness coverage</c> — and refresh the batch summary among the
+/// unpublished corpus-intake records with what they said. The record itself is written to the
+/// directory <c>RENDLIO_CORPUS_INTAKE_DIR</c> names; this repository does not carry it.</para>
 /// </remarks>
 public sealed class CorpusBatchRegeneration
 {
@@ -71,15 +72,15 @@ public sealed class CorpusBatchRegeneration
     /// silent change to a workbook's bytes and a sidecar still pinning the old SHA-256, because the
     /// sidecars themselves are not in git.
     /// </remarks>
-    [Fact]
+    [Fact(Skip = HarnessFixturePaths.UnpublishedCorpusRecordSkip)]
     public void The_committed_record_is_what_the_generator_writes()
     {
         File.Exists(CorpusBatchRecord.RecordPath)
-            .ShouldBeTrue(CorpusBatchRecord.RecordRelativePath + " is missing.");
+            .ShouldBeTrue(CorpusBatchRecord.RecordFileName + " is missing.");
 
         string committed = File.ReadAllText(CorpusBatchRecord.RecordPath)
             .Replace("\r\n", "\n", StringComparison.Ordinal);
-        committed.ShouldBe(CorpusBatchRecord.Render(), CorpusBatchRecord.RecordRelativePath);
+        committed.ShouldBe(CorpusBatchRecord.Render(), CorpusBatchRecord.RecordFileName);
     }
 
     /// <summary>
@@ -87,11 +88,10 @@ public sealed class CorpusBatchRegeneration
     /// endings, one final newline, no trailing whitespace.
     /// </summary>
     /// <remarks>
-    /// <c>dotnet format --verify-no-changes</c> only reads files a project contains, and a document
-    /// under <c>docs/internal/</c> is in no project — so the gate that would catch a CRLF here does
-    /// not run. This is that gate.
+    /// <c>dotnet format --verify-no-changes</c> only reads files a project contains, and the record
+    /// is in no project — so the gate that would catch a CRLF here does not run. This is that gate.
     /// </remarks>
-    [Fact]
+    [Fact(Skip = HarnessFixturePaths.UnpublishedCorpusRecordSkip)]
     public void The_committed_record_is_written_the_way_the_repo_writes_text()
     {
         byte[] bytes = File.ReadAllBytes(CorpusBatchRecord.RecordPath);

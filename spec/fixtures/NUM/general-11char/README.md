@@ -89,7 +89,7 @@ Then review the diff, re-probe the workbook and refresh `spec/excel-verdicts.jso
 
 **Desktop Excel loads this workbook**, unlike the other two `NUM/*` inputs, and the reason is
 structural: it carries no format code for Excel to reject. Measured, not assumed —
-`docs/internal/oracle-probes/FS-02-num-fixture-load.md` §8 records the run
+the unpublished oracle-probe record FS-02-num-fixture-load §8 records the run
 (`tools/fixture-verdicts probe --path …`, **Excel 16.0.20326**, FS-13 §2.2 settings) against §3's
 controls, which establish that the same package shape opens with an ordinary code.
 

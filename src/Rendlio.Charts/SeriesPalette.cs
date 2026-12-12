@@ -11,7 +11,7 @@ namespace Rendlio.Charts;
 /// <b>The cycle's period is eighteen</b> — six accents by three variants — and §7's <b>Open 3</b>,
 /// which asked for the two variants' factors, is struck: an 18-series line chart was drawn on the
 /// rig at build 16.0.20326 and all twelve variant colours reproduce exactly
-/// (<c>docs/internal/oracle-probes/FS-05-open-1-13.md</c> §6). The rule that fits them is
+/// (the unpublished oracle-probe record FS-05-open-1-13 §6). The rule that fits them is
 /// <b>DrawingML's own <c>a:lumMod</c>/<c>a:lumOff</c></b> — convert to HSL, scale the luminance,
 /// keep hue and saturation, convert back — which is why this type calls FS-01 §6.7.2's
 /// implementation of that step rather than carrying arithmetic of its own. §7's table gives the

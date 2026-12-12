@@ -19,7 +19,7 @@ namespace Rendlio.Ooxml.Tests;
 /// </para>
 /// <para>
 /// Three constraints every workbook here obeys, all three of them measured rather than assumed —
-/// they are the causes <c>docs/internal/oracle-probes/cf-blocks-parse-refusal.md</c> §4 isolated
+/// they are the causes the unpublished oracle-probe record cf-blocks-parse-refusal §4 isolated
 /// for a package desktop Excel refused to open, and an oracle input Excel refuses is not an oracle
 /// input at all:
 /// </para>

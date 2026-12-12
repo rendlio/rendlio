@@ -46,7 +46,8 @@ namespace Rendlio.Ooxml.Tests;
 /// for it.
 /// </para>
 /// <para>
-/// <c>docs/internal/</c> is deliberately outside the scan. Those are dated records of what a change
+/// The maintainers' unpublished notes are outside the scan, and outside this repository. Those are
+/// dated records of what a change
 /// decided, and a record citing the number a row wore at the time is correct history rather than a
 /// stale reference.
 /// </para>

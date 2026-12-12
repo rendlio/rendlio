@@ -8,7 +8,7 @@ namespace Rendlio.Layout;
 /// </summary>
 /// <remarks>
 /// <para><b>Measured, and the ones that are not say so.</b> Every ratio here came off the Open
-/// probe's exported rasters (evidence <c>docs/internal/oracle-probes/FS-04-sparklines.md</c> §4.3):
+/// probe's exported rasters (the unpublished oracle-probe record <c>FS-04-sparklines</c> §4.3):
 /// <see cref="GapDivisor"/> at four independent point counts, <see cref="MinColumnPt"/> as a floor
 /// the plot is compressed to make room for rather than clamped at. The two <b>insets</b> and
 /// <see cref="MarkerSidePt"/> are measured in the raster's own frame, whose mapping to a cell is

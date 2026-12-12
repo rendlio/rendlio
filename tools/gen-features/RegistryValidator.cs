@@ -15,13 +15,13 @@ internal sealed class RegistryValidator
 
     private const string FixturesRoot = "spec/fixtures";
 
-    // Six fixture kinds, one required-file rule each (§6.5). A workbook fixture's input is
+    // Five fixture kinds, one required-file rule each (§6.5). A workbook fixture's input is
     // input.xlsx; an IR fixture's input IS its IR (FS-08 §Fixtures, resolving FS-08 OPEN-3), so
     // expected.ir.json takes that slot; a generated fixture's input is the gen.json that
     // reproduces it (FS-12 §Fixtures); an emitter fixture's input is a hand-authored display list
     // it plays back, so input.ir.json takes that slot (FS-07 §1, §10); the CLI spec snapshot's slot
     // holds the cli-spec.json the build emits (FS-10 §8), a golden like an IR fixture's. README.md
-    // build emits (FS-10 §8), a golden like an IR fixture's. README.md is required of all six.
+    // is required of all five.
     private const string ReadmeFile = "README.md";
 
     /// <summary>
@@ -55,8 +55,6 @@ internal sealed class RegistryValidator
     /// </remarks>
     private const string CodesAndValuesFile = "expected.json";
 
-    private const string LicenceInputFile = "input.license";
-
     /// <summary>The input slot outside <c>IR/</c>, in the order REG004 offers the alternatives.</summary>
     private static readonly string[] AreaInputFiles =
         [WorkbookInputFile, GeneratedInputFile, EmitterInputFile, CodesAndValuesFile];
@@ -65,19 +63,27 @@ internal sealed class RegistryValidator
     private const string ReleaseUnderTest = "M1";
 
     /// <summary>
-    /// The committed flagging readings REG017 holds to the registry (§6.8) — the same three
+    /// The flagging readings REG017 holds to the registry (§6.8) — the same three
     /// <c>tests/Rendlio.Harness/CorpusMeasurementLimitTests</c> names <c>CurrentReadings</c>, and
     /// deliberately not <c>gap-batch-2-flagging.json</c>, which is the superseded 2026-10-30 artifact
     /// kept as it was taken. Two copies of one list, held together by a census in
     /// <c>tools/gen-features.Tests/RealRepositoryTests</c>: this tool cannot reference a test
     /// assembly, and a reading named on one side alone is exactly the drift REG017 exists to stop.
     /// </summary>
+    /// <remarks>
+    /// The readings are unpublished and this repository does not carry them. A maintainer checkout
+    /// that places them under <see cref="CorpusReadingsDirectory"/> gets the check; a checkout
+    /// without them is silent, as an absent reading always was.
+    /// </remarks>
     internal static readonly string[] CorpusReadings =
     [
-        "docs/internal/corpus-intake/absence-convert-crosscheck.json",
-        "docs/internal/corpus-intake/mirror-360-flagging.json",
-        "docs/internal/corpus-intake/poi-batch-1-flagging.json",
+        CorpusReadingsDirectory + "absence-convert-crosscheck.json",
+        CorpusReadingsDirectory + "mirror-360-flagging.json",
+        CorpusReadingsDirectory + "poi-batch-1-flagging.json",
     ];
+
+    /// <summary>Where a maintainer checkout keeps the unpublished corpus-intake readings.</summary>
+    internal const string CorpusReadingsDirectory = "corpus-intake/";
 
     private readonly string _repoRoot;
     private readonly Registry _registry;
@@ -116,7 +122,8 @@ internal sealed class RegistryValidator
     /// </summary>
     /// <remarks>
     /// <para><strong>Absent is silent, on purpose.</strong> Every other test in the suite drives the
-    /// tool against a temp tree that has no <c>docs/internal/</c> at all, and the readings are not a
+    /// tool against a temp tree that has no readings at all, a published checkout has none either,
+    /// and the readings are not a
     /// thing a registry edit can be asked to create. What holds their existence and their shape is
     /// the harness census that reads them; this is a cross-check on the registry, and it asks the one
     /// question a registry edit can answer wrongly.</para>
@@ -458,25 +465,13 @@ internal sealed class RegistryValidator
         // input.xlsx: gen.json for a generated fixture (FS-12 §Fixtures — an input too large or
         // too dangerous to commit, produced at test run instead), input.ir.json for an emitter
         // fixture (FS-07 §1, §10 — an input that is a hand-authored display list, because the
-        // emitters play back a DocumentIr and land before any producer of one), and input.license
-        // for a licence vector (FS-15 §15 — an input that is the licence text itself). Keying on
-        // the file rather than on an area keeps each carve-out from being blanket, exactly as the
-        // IR kind's is not: a directory with none of them is still incomplete, and the finding
-        // names every way to complete it.
-        //
-        // The licence slot alone is keyed on the file AND the area, which is the one asymmetry
-        // here worth stating. gen.json and input.ir.json are area-agnostic because any area might
-        // need a fixture too large to commit, or a display list to play back; a licence is the
-        // subject of LIC and of nowhere else, so input.license outside LIC/ would let, say, a
-        // PARSE fixture that had lost its workbook be "completed" with a licence file. LIC/ cannot
-        // be a reserved directory in the way IR/ is either — FS-15 §15 puts watermark workbook
-        // fixtures there too — so within it the licence text is a fourth alternative rather than
-        // an exemption, and the finding names all four.
-        bool licenceArea = fixture.StartsWith(RegistryAreas.LicenceArea + "/", StringComparison.Ordinal);
-        string[] accepted = licenceArea ? [.. AreaInputFiles, LicenceInputFile] : AreaInputFiles;
-        if (!accepted.Any(input => File.Exists(Path.Combine(absolutePath, input))))
+        // emitters play back a DocumentIr and land before any producer of one). Keying on the
+        // file rather than on an area keeps each carve-out from being blanket, exactly as the IR
+        // kind's is not: a directory with none of them is still incomplete, and the finding names
+        // every way to complete it.
+        if (!AreaInputFiles.Any(input => File.Exists(Path.Combine(absolutePath, input))))
         {
-            AddIncompleteFixture(fixture, Message.Alternatives(accepted));
+            AddIncompleteFixture(fixture, Message.Alternatives(AreaInputFiles));
         }
     }
 

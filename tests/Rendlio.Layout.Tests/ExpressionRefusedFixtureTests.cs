@@ -453,7 +453,7 @@ public sealed class ExpressionRefusedFixtureTests
 
         readme.ShouldContain("refuses-by-design", Case.Sensitive);
         readme.ShouldContain(CfFixtureNames.ExpressionRefusedExcelRefusedFile, Case.Sensitive);
-        readme.ShouldContain("FS-04-cf-evaluation-fixture-load.md", Case.Sensitive);
+        readme.ShouldContain("FS-04-cf-evaluation-fixture-load", Case.Sensitive);
 
         // The ledger's own row, by path — sliced to *that* row and not to the rest of the file,
         // because 44 other rows carry the same verdict and a whole-file search would pass on any

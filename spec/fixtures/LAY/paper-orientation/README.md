@@ -58,7 +58,7 @@ the thing. Both are therefore read out of the container's own bytes before the r
   one omits the `r:id` too, so the graph is clean.
 - **No half-stated `pageMargins`.** Every sheet with the element states all six attributes.
   Each one is individually required — measured in
-  `docs/internal/oracle-probes/FS-01-merged-overlap-and-print-settings-refusals.md` §3, and it is
+  the unpublished oracle-probe record FS-01-merged-overlap-and-print-settings-refusals §3, and it is
   the single cause of `PARSE/print-settings`' refusal — so OPEN-18's per-attribute fallback cannot
   be pinned by a workbook that opens, and is pinned against the carrier instead.
 - **No theme part.** Nothing here references a theme colour or a scheme font, so a theme would be a

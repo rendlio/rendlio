@@ -14,7 +14,7 @@ namespace Rendlio.Ooxml.Tests;
 /// the conditional-formatting builders beyond the package shape itself.</para>
 /// <para><b>Hand-authored, not Excel-written</b>, like every fixture in this directory. What Excel
 /// <em>writes</em> for a sparkline is measured in
-/// <c>docs/internal/oracle-probes/FS-04-sparklines.md</c> §3 and is the source of §9.1's element and
+/// the unpublished oracle-probe record FS-04-sparklines §3 and is the source of §9.1's element and
 /// attribute list; these workbooks then state the shapes that measurement licenses, including the
 /// several Excel's own UI will not author — an omitted <c>@type</c>, an omitted
 /// <c>@displayEmptyCellsAs</c>, and §9.1's refusals.</para>
@@ -213,7 +213,7 @@ internal static partial class CfFixtures
         // A FUNCTION — `SUM(Refused!A1:F1)` — is deliberately NOT here, and its absence is measured
         // rather than assumed: desktop Excel refuses to load a package whose `xm:f` is one, on its
         // own, with every other group in this file removed
-        // (docs/internal/oracle-probes/FS-04-sparklines.md §7). A committed workbook under spec/
+        // (the unpublished oracle-probe record FS-04-sparklines §7). A committed workbook under spec/
         // states an expected Excel verdict (FS-00 §11), and "refuses-by-design" would be a claim
         // about this fixture's intent that is false: the fixture is about Rendlio's refusal, not
         // Excel's. So that arm is pinned by SparklineFormulaTests over the text alone, which is

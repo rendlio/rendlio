@@ -4,7 +4,6 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using Rendlio.Engine;
-using Rendlio.Licensing;
 using Rendlio.Ooxml;
 using Rendlio.Report;
 
@@ -75,7 +74,7 @@ public sealed partial class CliStdinStdoutFixtureTests
     /// <summary>
     /// FS-10 §4 row 1 — output written, and the report has warnings. Every converting row here gets
     /// it, because each source carries a <c>warn</c> entry or an approximated feature, which FS-09
-    /// entry above <c>success</c>.
+    /// §4 puts above <c>success</c>.
     /// </summary>
     private const int Warnings = 1;
 
@@ -873,7 +872,7 @@ public sealed partial class CliStdinStdoutFixtureTests
     {
         // Row 12. The hazard the row names is a stray write interleaving human text into a piped
         // document, and the run likeliest to do it is the one with the most to say: this workbook
-        // substitutes a font (W5002), states a paper code FS-03 §5.1 does not tabulate (W3001) and
+        // substitutes a font (W5002) and states a paper code FS-03 §5.1 does not tabulate (W3001),
         // and it paginates to four pages rather than one. Every line of that
         // has to be on stderr.
         //
@@ -900,7 +899,6 @@ public sealed partial class CliStdinStdoutFixtureTests
 
         // The warnings themselves, on the other stream. Named rather than counted: a run that lost
         // its font substitution would still have "some" warnings.
-        run.Diagnostics.ShouldContain("W9001", Case.Sensitive);
         run.Diagnostics.ShouldContain("W5002", Case.Sensitive);
         run.Diagnostics.ShouldContain("W3001", Case.Sensitive);
 
@@ -967,22 +965,10 @@ public sealed partial class CliStdinStdoutFixtureTests
             return (new ConvertOutcome(CliDiagnostics.InvalidUsage, null), Text(diagnostics));
         }
 
-        // Resolved through the gate rather than hand-built, as CliExitCodeLadderTests does:
-        // this host's licence probe reads nothing, so every row here runs under FS-15 §5's
-        // "nothing found" outcome, the same one as every other in-process conversion here.
-        //
-        // The derived mode is applied here because RendlioCli.Convert applies it there: FS-15 §12
-        // puts it in the FS-10 §7.1 echo and ConvertOptionsReader cannot compose it, the value not
-        // being a function of argv. A run that reached the pipeline without it is refused as a host
-        // defect (FS-10 §7.1's "a null here is a defect"), so leaving it out would exercise that
-        // refusal rather than the rows below.
-        LicenseOutcome license = LicenseGate.Resolve(host, explicitPath: null);
-
         ConvertOutcome outcome = ConvertCommand.Run(
             diagnostics,
             commandLine!,
-            resolved with { LicenseMode = LicenseModes.For(license) },
-            license,
+            resolved,
             host);
         return (outcome, Text(diagnostics));
     }

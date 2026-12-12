@@ -30,7 +30,7 @@ public sealed record RelationshipDefinition(
 /// is a row claiming coverage it does not have — so the two are kept together: the population
 /// sweep and the authoring probe that produced these URIs, with each row's observed count and the
 /// part whose <c>.rels</c> declares it, are
-/// <c>docs/internal/discovery/FS-01-open-14-relationship-population.md</c>. Types the sweep saw
+/// The unpublished discovery note FS-01-open-14-relationship-population. Types the sweep saw
 /// but that no followed part declares (<c>customXmlProps</c>, <c>pivotCacheRecords</c>,
 /// <c>externalLinkPath</c>) have no row on purpose: they hang off parts §2.2 never opens, so a row
 /// for one would never be reached.
@@ -70,7 +70,7 @@ public static class RelationshipRegistry
         // suffix, because Excel reaches a chartEx part by a type of its own. Measured on the
         // FS-13 §2 rig at build 16.0.20326 over all six chartEx kinds — treemap, sunburst,
         // histogram, waterfall, box & whisker, funnel — identical for every one
-        // (docs/internal/oracle-probes/FS-05-open-1-13.md §13; fixture spec/fixtures/CHT/chartex).
+        // (the unpublished oracle-probe record FS-05-open-1-13 §13; fixture spec/fixtures/CHT/chartex).
         // Not from the §2.4 population sweep the remarks above cite: this URI has its own
         // measurement, and the row was written from it rather than from the sweep.
         //

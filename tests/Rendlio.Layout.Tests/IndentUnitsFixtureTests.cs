@@ -13,7 +13,7 @@ namespace Rendlio.Layout.Tests;
 /// <b>The constant under test is measured, and this fixture is where the rig read it.</b> §8.4 now
 /// states "1 indent unit = 3 × the advance of U+0020 in the workbook's Normal font at the Normal
 /// font's size", and OPEN-2's run of 2026-11-28 settled both halves of that sentence against these
-/// committed bytes (record <c>docs/internal/oracle-probes/FS-03-open-2-3-4-5.md</c> §2). So what is
+/// committed bytes (the unpublished oracle-probe record FS-03-open-2-3-4-5 §2). So what is
 /// asserted here is that the implementation applies <em>that</em> rule — the multiplier from
 /// <see cref="LayoutConstants.IndentSpaceAdvances"/>, the space advance from the <b>Normal</b> font.
 /// </para>

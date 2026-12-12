@@ -10,7 +10,7 @@ namespace Rendlio.Tools.GenCultures;
 /// have to re-read the build machine's ICU database, which varies by OS and ICU version, so it
 /// would fail on unrelated OS updates and would quietly make the engine's rendered output a
 /// function of whoever ran the build. The committed file is the source of truth; regeneration is
-/// a manual maintenance step (docs/internal/culture-snapshot.md).
+/// a manual maintenance step (the unpublished culture-snapshot note).
 /// </remarks>
 internal static class Program
 {

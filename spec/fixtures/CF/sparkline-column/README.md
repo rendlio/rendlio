@@ -25,7 +25,7 @@ One sheet, `Column`; hosts in column **H**, 24 characters wide, rows 48 pt tall 
 ## The three point counts are the horizontal fit
 
 §9.4's `slot = W / n` and `barWidth = slot / 1.4` were fitted at n = 3, 4, 6 and 10 on the oracle rig
-(`docs/internal/oracle-probes/FS-04-sparklines.md` §4.3). Three of those counts are here, so a change
+(the unpublished oracle-probe record FS-04-sparklines §4.3). Three of those counts are here, so a change
 that happened to fit one n cannot pass: a mark's left edge is `(i + (1 − 1/1.4)/2) × slot` from the
 plot area's left edge, and that expression has to hold at 3, 4 and 6 at once.
 
@@ -40,5 +40,5 @@ cell size.
 
 **opens.** Probed with `tools/fixture-verdicts -- probe` on the committed bytes against desktop Excel
 16.0.20326; Excel opened it without a repair prompt. Nothing in it is meant to be refused: every
-attribute is one Excel's own writer emits (`docs/internal/oracle-probes/FS-04-sparklines.md` §3), and
+attribute is one Excel's own writer emits (the unpublished oracle-probe record FS-04-sparklines §3), and
 `type="column"` is its own spelling.

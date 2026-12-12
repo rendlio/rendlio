@@ -183,8 +183,8 @@ internal sealed class LayoutProbeGeometry : ISheetProbeGeometry
     /// reads them off the one record the argument vector is also built from, rather than restating
     /// the CLI's flags — a second reading of them could differ from the render on exactly the
     /// workbooks a run is measuring.</para>
-    /// <para><strong>Three of <c>RenderOptions</c>' seven members are deliberately left at their
-    /// defaults, and none of them can move a page boundary.</strong> <c>Sheets</c> is null because
+    /// <para><strong>Two of <c>RenderOptions</c>' members are deliberately left at their
+    /// defaults, and neither can move a page boundary.</strong> <c>Sheets</c> is null because
     /// the vector passes no <c>--sheets</c>, so the run renders FS-10 §4.3's default selection.
     /// <c>Title</c> reaches FS-08 §3's IR metadata and no geometry.</para>
     /// <para><strong>Limits are <c>ResourceLimits.Defaults</c>, matching

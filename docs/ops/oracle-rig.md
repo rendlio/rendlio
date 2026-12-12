@@ -44,7 +44,7 @@ ever to change: the Excel build and the font-list hash.** The machine drifted of
 Channel published `16.0.20326.20144` four days after commissioning and the rig took it, because
 neither of §2 rule 7's update-suppression mechanisms is in force (§3 item 2, still unticked), and
 the font directory's hash moved for a reason that is **not established**. Both were reported by
-RE-922 on 2026-12-02 (`docs/internal/oracle-probes/FS-02-S18-battery.md` §8.3) and deliberately not
+RE-922 on 2026-12-02 (the unpublished oracle-probe record FS-02-S18-battery §8.3) and deliberately not
 edited there, because moving the build pin is FS-13 §2.4 and re-reading a §1 row is §3's
 registration procedure. This is that change: the build row and the font-list-hash row carry
 readings taken on 2026-12-03 with the same readers §1 was filled from, the pin moved to
@@ -150,7 +150,7 @@ holds and the value it held, so that a reader meeting a baseline produced under 
 tell which machine state it came from.
 
 **What changed in the font directory: not established, and not guessed.** The font-list hash moved
-between 2026-11-27 and 2026-12-02 (first read by RE-922, `docs/internal/oracle-probes/FS-02-S18-battery.md`
+between 2026-11-27 and 2026-12-02 (first read by RE-922, the unpublished oracle-probe record FS-02-S18-battery
 §8.3, and re-read unchanged at the new value on 2026-12-03), so the machine's font set changed —
 which is the detectable event §2 rule 9 exists for, working. What it does not say is *what* changed,
 and four things have been ruled out rather than one thing established. The **form** of the digest has
@@ -175,7 +175,7 @@ date their rows state, because `rig-state` does not print those two yet. All twe
 §16.3's ids out of, and not the system default or a managed culture. The two read by hand carry a
 second, independent reading the way the Excel build does: the FS-01 OPEN-4 probe recorded `en-US`,
 `dd/MM/yyyy`, `HH:mm`, `HH:mm:ss` and `$` on 2026-11-27 from a committed driver
-(`docs/internal/oracle-probes/FS-01-open-4-10.md` §1.1), and both agree with it a day later. When
+(the unpublished oracle-probe record FS-01-open-4-10 §1.1), and both agree with it a day later. When
 the runner learns to print them, those two rows are re-taken from its output the way the two hash
 rows are, and the two readings are compared rather than one silently replacing the other. Windows
 edition and build: `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion`
@@ -813,7 +813,7 @@ the whole file and the row records it faithfully. What the row cannot show is th
 arrived with those keys: the per-sheet read reached `Worksheets(i)` with a method call, and Excel
 declares that member a property get, so it failed with `DISP_E_MEMBERNOTFOUND` on every worksheet
 of every workbook and degraded every sidecar written since to a v1. Measured and fixed under
-RE-1433 — `docs/internal/oracle-probes/FS-13-sheetpages-item-binding.md` carries the readings. A
+RE-1433 — the unpublished oracle-probe record FS-13-sheetpages-item-binding carries the readings. A
 smoke run on a fixed runner sees eleven; one that sees **ten** — nine plus `regional`, which is
 unconditional — is reporting the fault again, and that is the signature to look for, not the nine
 in the row above.
@@ -887,7 +887,7 @@ that reason), so the smoke of §7.2 is what the moved pin rests on instead, and 
 
 **The route: a throwaway corpus-shaped tree, outside every checkout**, holding three things and
 nothing else — the same route RE-922 used on 2026-12-02
-(`docs/internal/oracle-probes/FS-02-S18-battery.md` §8.1).
+(the unpublished oracle-probe record FS-02-S18-battery §8.1).
 
 | Path in the staging tree | What it is |
 |---|---|
@@ -969,18 +969,18 @@ whole corpus with it — FS-13 §2.2 rule 3's fields are written at export time 
 **That finding is now diagnosed and fixed; both of its clauses have been overtaken.** The change it
 defers to is **RE-1433**: the per-sheet read reached `Worksheets(i)` with a method call, and Excel
 declares that member a property get, so it failed with `DISP_E_MEMBERNOTFOUND` on every worksheet of
-every workbook and degraded every sidecar to a v1 — `docs/internal/oracle-probes/FS-13-sheetpages-item-binding.md`
+every workbook and degraded every sidecar to a v1 — the unpublished oracle-probe record FS-13-sheetpages-item-binding
 carries the readings and the end-to-end confirmation. A re-run of this section on a fixed runner sees
 **eleven** fields, and one that sees ten on this build is reporting the fault again. The second
 clause — "nothing consumes the field today … so it blocks nothing" — was true when no corpus
-existed and stopped being true once one did; `docs/internal/corpus-intake/templates-batch-3.md` §5
+existed and stopped being true once one did; the unpublished corpus-intake record templates-batch-3 §5
 corrects it in terms, and the sidecars already on disk do not heal, because rule 3's fields are
 written at export time and nowhere else.
 
 **What this section is NOT.** The PDF's text was read to confirm that Excel printed *this workbook*
 — seventeen values, one column, sheet-row order. It is **not** a reading of FS-02 §18: that battery
 needs a read-out path and an answer to its column-width question, neither of which exists
-(`docs/internal/oracle-probes/FS-02-S18-battery.md` §8.4 point 3), and no row of §18 is answered,
+(the unpublished oracle-probe record FS-02-S18-battery §8.4 point 3), and no row of §18 is answered,
 quoted or implied by anything above. The fixture was chosen because it is small, curated and already
 staged once by that record's route — not because its cells were wanted.
 

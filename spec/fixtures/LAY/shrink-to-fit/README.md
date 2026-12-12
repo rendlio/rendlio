@@ -58,7 +58,7 @@ over a hand-built model in `CellContentLayoutTests` instead.
 Excel PDF output"*. This workbook is that fixture, at those three widths.
 
 **The rig ran on 2026-11-28** — driver `tools/oracle-probe/fs03-open-2-3-4-5.ps1`, readings in
-[`docs/internal/oracle-probes/FS-03-open-2-3-4-5.md`](../../../../docs/internal/oracle-probes/FS-03-open-2-3-4-5.md)
+the unpublished oracle-probe record FS-03-open-2-3-4-5
 §4 — and settled one of this row's two halves. The three questions it was run against, and what came
 back:
 

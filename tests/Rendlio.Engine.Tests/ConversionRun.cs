@@ -1,5 +1,4 @@
 using System.Security.Cryptography;
-using Rendlio.Licensing;
 using Rendlio.Recalc;
 using Rendlio.Report;
 
@@ -36,13 +35,11 @@ internal sealed class ConversionRunResult : IDisposable
     /// FS-11 §2.7's engine source; <see cref="RecalcEngineSources.None"/> when omitted — see that
     /// type for why this suite never lets the shipped probe decide.
     /// </param>
-    /// <param name="license">The FS-15 §5 outcome; <see cref="ConversionRun.Unlicensed"/> when omitted.</param>
     internal ConversionRunResult(
         ConvertOptions? options = null,
         bool emitIr = false,
         string? path = null,
         string? fileName = "",
-        LicenseOutcome? license = null,
         Func<IRecalcEngine?>? engineFactory = null)
     {
         Output = new OutputDirectory();
@@ -56,7 +53,6 @@ internal sealed class ConversionRunResult : IDisposable
                 ConversionDestination.ToFile(
                     Output.PathTo(ConversionRun.DocumentName),
                     emitIr ? Output.PathTo(ConversionRun.IrName) : null),
-                license ?? ConversionRun.Unlicensed,
                 engineFactory ?? RecalcEngineSources.None),
             static _ => { });
     }
@@ -84,7 +80,7 @@ internal sealed class ConversionRunResult : IDisposable
 /// therefore every one of them written down.
 /// </summary>
 /// <remarks>
-/// FS-00 §3 R4 makes a conversion a pure function of what it was handed, so the reference date, the
+/// FS-00 §3 R4 makes a conversion a pure function of what it was handed, so the reference date,
 /// the instant and the entropy are all on the request; a test that let one of them
 /// default would be asserting against a run this suite cannot reproduce.
 /// </remarks>
@@ -123,23 +119,6 @@ internal static class ConversionRun
     /// <summary>The fixture's committed input.</summary>
     internal static string InputPath => Path.Combine(RepoPaths.Fixture(Fixture), "input.xlsx");
 
-    /// <summary>
-    /// FS-15 §5's outcome for a run that finds no licence anywhere: <c>Evaluation</c>, watermarked,
-    /// one W9001.
-    /// </summary>
-    /// <remarks>
-    /// Probed with all four discovery inputs null rather than from the process, which is
-    /// <c>CliHost</c>'s own default and for its reason: a probe that read the environment would make
-    /// this suite's exit code depend on whether the operator running it happens to have a licence
-    /// file (FS-15 §12).
-    /// </remarks>
-    internal static LicenseOutcome Unlicensed { get; } = LicenseResolver.Resolve(
-        new LicenseProbe(
-            ExplicitPath: null,
-            EnvironmentValue: null,
-            WorkingDirectory: null,
-            HomeDirectory: null));
-
     /// <summary>The options a run is made under, with every FS-10 §2 row the host owns resolved.</summary>
     /// <param name="deterministic">FS-10's <c>--deterministic</c>.</param>
     /// <param name="pages">FS-10's <c>--pages</c>.</param>
@@ -166,7 +145,6 @@ internal static class ConversionRun
             PngPattern = pngPattern ?? ConvertOptions.DefaultPngPattern,
             Deterministic = deterministic,
             ReferenceDate = ReferenceDate,
-            LicenseMode = LicenseModes.For(Unlicensed),
         };
 
     /// <summary>The request for one run over a committed workbook.</summary>
@@ -196,14 +174,12 @@ internal static class ConversionRun
     /// <param name="engineFactory">
     /// FS-11 §2.7's engine source; <see cref="RecalcEngineSources.None"/> when omitted.
     /// </param>
-    /// <param name="license">The FS-15 §5 outcome; <see cref="Unlicensed"/> when omitted.</param>
     /// <returns>The run. The caller disposes it.</returns>
     internal static ConversionRunResult Run(
         ConvertOptions? options = null,
         bool emitIr = false,
         string? path = null,
         string? fileName = "",
-        LicenseOutcome? license = null,
         Func<IRecalcEngine?>? engineFactory = null) =>
-        new(options, emitIr, path, fileName, license, engineFactory);
+        new(options, emitIr, path, fileName, engineFactory);
 }

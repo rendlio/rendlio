@@ -66,7 +66,7 @@ engine learns to answer, which is what stops the memo's "not certified" list goi
 Nothing on the page and nothing silently: a function with no passing row is **absent from
 `spec/recalc-profile-v1.yaml`**, so FS-11 §2.7 (c) row 1 refuses every rule that names it and the
 refusal is reported. §6 rule 4 prefers that to a silent approximation. The measured numbers are in
-[`docs/internal/discovery/RE-1153-certification.md`](../../../../docs/internal/discovery/RE-1153-certification.md).
+the unpublished discovery note RE-1153-certification.
 
 ## Excel verdict
 

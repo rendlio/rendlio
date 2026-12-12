@@ -8,7 +8,7 @@ held against. They are the input *and* the reading: what is being measured is Ex
 Driver: [`tools/oracle-probe/fs06-open-2.ps1`](../../../../tools/oracle-probe/fs06-open-2.ps1)
 (`-Verb author` produced these bytes; `-Verb read` re-derives the table below from them, with no
 Excel involved). Full working, and the two findings that came out of it:
-[`docs/internal/oracle-probes/FS-06-open-2-row-padding.md`](../../../../docs/internal/oracle-probes/FS-06-open-2-row-padding.md).
+the unpublished oracle-probe record FS-06-open-2-row-padding.
 
 ## The files
 

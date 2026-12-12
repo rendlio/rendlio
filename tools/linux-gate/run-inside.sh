@@ -139,11 +139,10 @@ dotnet restore "$target" -p:NuGetAudit=false
 # reason: `tools/licence-gate --require-nuspec` cross-checks each package's declared licence against
 # the copy in the LOCAL NUGET CACHE, and licence-gate.Tests runs the real repository through it. A
 # cache warmed by rendlio.sln alone is missing the lane solutions' graphs, which nothing in
-# rendlio.sln pulls - measured here as 21 DEP013s and two red tests in an otherwise green leg. The
-# lane solutions are restored, never built or tested: this scope is the engine's.
+# rendlio.sln pulls. The lane solutions are restored, never built or tested: this scope is the
+# engine's.
 if [ "$engine" = '1' ]; then
     dotnet restore apps/apps.sln -p:NuGetAudit=false
-    dotnet restore apps/licence-service/Rendlio.Commerce.sln -p:NuGetAudit=false
     dotnet restore native/native.sln -p:NuGetAudit=false
 fi
 

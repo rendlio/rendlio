@@ -27,7 +27,7 @@
     Testcontainers.Azurite is what AzuriteFixture starts when no emulator is already running, and it
     is here rather than in the job project for the obvious reason: it is a test dependency, and the
     job must never be able to start a container. An earlier closure's SSH.NET 2024.2.0 carried
-    SSH.NET 2024.2.0 carried NU1903 — and ADR-010 re-measured it for Lane B at SSH.NET 2026.0.0,
+    NU1903, and ADR-010 re-measured it for Lane B at SSH.NET 2026.0.0,
     which is the version pinned centrally and the reason this reference restores clean under
     warnings-as-errors.
 

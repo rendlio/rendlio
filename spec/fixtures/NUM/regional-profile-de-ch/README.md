@@ -44,7 +44,7 @@ verdict.
 
 ## Excel verdict
 
-**Not asked.** The composition rules are measured (`docs/internal/oracle-probes/FS-01-open-4-10.md`
+**Not asked.** The composition rules are measured (the unpublished oracle-probe record FS-01-open-4-10
 §6, replayed by `RegionalCompositionTests`); what a `de-CH` box prints is not. FS-02 **OPEN-27**
 carries the open measurement. The expected strings were derived by hand from §16.4's table and
 §7/§10's rules rather than read back from a run.

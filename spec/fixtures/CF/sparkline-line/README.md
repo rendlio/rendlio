@@ -43,7 +43,7 @@ the same thing, and the absent spelling is what a producer writes.
 **opens.** Probed with `tools/fixture-verdicts -- probe` on the committed bytes against desktop Excel
 16.0.20326; Excel opened it without a repair prompt. Nothing in it is meant to be refused: every
 element and attribute is one Excel's own writer emits
-(`docs/internal/oracle-probes/FS-04-sparklines.md` §3), the one construct measured to make Excel
+(the unpublished oracle-probe record FS-04-sparklines §3), the one construct measured to make Excel
 refuse a package — an `xm:f` that is a function — is deliberately in no fixture (§7 of that record,
 and `CF/sparkline-unsupported`'s README), and a group that states no `@type` is the shape Excel
 itself writes for a line group.

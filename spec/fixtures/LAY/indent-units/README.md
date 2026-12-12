@@ -42,7 +42,7 @@ raise says "fallback" where this fixture's rows say "metric match".
 
 **The rig measurement has been taken** — these committed bytes were exported on the FS-13 §2.1 rig by
 `tools/oracle-probe/fs03-open-2-3-4-5.ps1`, and the readings are in
-[`docs/internal/oracle-probes/FS-03-open-2-3-4-5.md`](../../../../docs/internal/oracle-probes/FS-03-open-2-3-4-5.md)
+the unpublished oracle-probe record FS-03-open-2-3-4-5
 §2. The answer:
 
 > **1 indent unit = 3 × the advance of U+0020 in the workbook's `Normal` font**, at the Normal font's

@@ -6,7 +6,7 @@ copies this document; it never recomputes any of it.** Every field is derived fr
 checkout, so a scoreboard row is reproducible from a commit hash.
 
 Produced in CI by `.github/workflows/security-status.yml` (Fridays 06:00 UTC, and on demand).
-Operations, including how a crash gets into the ledger: `docs/internal/fuzzing-ops.md`.
+Operations, including how a crash gets into the ledger: the unpublished fuzzing-ops note.
 
 ## Invocation
 

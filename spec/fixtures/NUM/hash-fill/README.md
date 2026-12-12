@@ -46,7 +46,7 @@ seven — so when the FS-03/FS-06 tier arrives, the numeric and date cells are i
 the text cells are its clip-or-spill case, side by side under one width.
 
 **Every error literal here is one desktop Excel loads.** `#DIV/0!` rather than one of the six
-dynamic-array literals, which `docs/internal/oracle-probes/FS-02-num-fixture-load.md` §9.2 measured
+dynamic-array literals, which the unpublished oracle-probe record FS-02-num-fixture-load §9.2 measured
 as refusals from a cached `t="e"` cell. §13's full fifteen-kind list is `NUM/bool-error`'s subject and
 is why *that* fixture is `refuses-by-design`; §17 rule 1 needs one error and not fifteen, so this
 workbook stays loadable.
@@ -99,7 +99,7 @@ so that reuse is checked rather than assumed.
 ## Excel verdict: opens
 
 **Desktop Excel loads this workbook.** Measured, not assumed —
-`docs/internal/oracle-probes/FS-02-num-fixture-load.md` §10 records the run
+the unpublished oracle-probe record FS-02-num-fixture-load §10 records the run
 (`dotnet run --project tools/fixture-verdicts -- probe --path spec/fixtures/NUM/hash-fill/input.xlsx`,
 FS-13 §2.2 settings) against §3's controls. Every code it carries is one §4 recognises and another
 NUM fixture already opens with; the one construct §2's package shape did not have before is the

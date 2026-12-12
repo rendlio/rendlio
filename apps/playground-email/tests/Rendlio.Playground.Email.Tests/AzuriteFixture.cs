@@ -529,7 +529,7 @@ public sealed class AzuriteFixture : IAsyncLifetime
     /// mid-readiness followed by two probe deadlines — and that second shape is exactly what a retry
     /// that did not work looks like, so it reads as this fixture's own mechanism failing when the box
     /// was fifteen minutes from losing its engine entirely. Measured over twelve solution-wide legs
-    /// (<c>docs/internal/test-results</c> — RE-550).</para>
+    /// and recorded in the project's unpublished test-results notes (RE-550).</para>
     /// <para>Empty whenever the engine answers, which is every ordinary failure: no daemon at all
     /// under <c>tools/linux-gate</c>, an emulator nobody started, ports already held. Those reports
     /// keep their own remedy and it still leads.</para>

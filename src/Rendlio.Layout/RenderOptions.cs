@@ -9,7 +9,7 @@ namespace Rendlio.Layout;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Nine fields, because FS-03 consumes nine.</b> FS-03 §1 lists "render options (FS-10)" among
+/// <b>Eight fields, because FS-03 consumes eight.</b> FS-03 §1 lists "render options (FS-10)" among
 /// its inputs without enumerating them, and the module's text reaches for exactly these: §11.2's
 /// <c>&amp;D</c>/<c>&amp;T</c> need a date and a time and a rule for deterministic runs, §11.2's
 /// <c>&amp;D</c> formats "per FS-02 short-date for the render culture", §11.2's <c>&amp;F</c> is
@@ -19,7 +19,7 @@ namespace Rendlio.Layout;
 /// FS-07 or FS-01 and would be a field here that no FS-03 sentence justifies.
 /// </para>
 /// <para>
-/// <b>The five later fields are optional parameters rather than a second constructor.</b> §13's
+/// <b>The four later fields are optional parameters rather than a second constructor.</b> §13's
 /// sketch does not declare this type, so its shape is FS-03's prose and not a pinned signature, and
 /// each of the three carries the FS's own default when the caller states nothing:
 /// <see cref="Sheets"/> <see langword="null"/> for §4.3's "all visible worksheets in workbook
@@ -70,7 +70,6 @@ public sealed record RenderOptions
     /// <param name="title">The document title, or <see langword="null"/>. See <see cref="Title"/>.</param>
     /// <param name="activeSheetIndex">FS-10's <c>--active-sheet</c>, already resolved. See <see cref="ActiveSheetIndex"/>.</param>
     /// <param name="printRanges">FS-10's <c>--range</c>, already parsed. See <see cref="PrintRanges"/>.</param>
-    /// <param name="watermark">Whether FS-15 §9's watermark is applied. See <see cref="Watermark"/>.</param>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="culture"/> or <paramref name="inputFileName"/> is <see langword="null"/>, or
     /// <paramref name="sheets"/> carries a <see langword="null"/> name, or
@@ -94,7 +93,6 @@ public sealed record RenderOptions
         string inputFileName,
         IReadOnlyList<string>? sheets = null,
         string? title = null,
-        bool watermark = false,
         int? activeSheetIndex = null,
         IReadOnlyList<NameArea>? printRanges = null)
     {
@@ -154,7 +152,6 @@ public sealed record RenderOptions
         InputFileName = inputFileName;
         Sheets = sheets;
         Title = title;
-        Watermark = watermark;
         ActiveSheetIndex = activeSheetIndex;
         PrintRanges = printRanges ?? [];
     }
@@ -296,35 +293,6 @@ public sealed record RenderOptions
     /// makes a field ambiguous.
     /// </remarks>
     public string? Title { get; }
-
-    /// <summary>
-    /// Whether every page ends with FS-15 §9's evaluation watermark — FS-03 §12's layer 9,
-    /// "Watermark (FS-15), if unlicensed".
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>A decision already taken, not a licence.</b> Whether a run is watermarked is FS-15 §5
-    /// step 9's, reached through <c>LicenseOutcome.IsWatermarked</c>, and the host resolves it once
-    /// per conversion and hands the answer down as this flag. Layout never sees a licence type: the
-    /// module would otherwise need a reference to the licensing module to decide a layer, and a
-    /// stage whose whole contract is "a pure function of (model, options)" (FS-03 §1) would then
-    /// have an input that is neither.
-    /// </para>
-    /// <para>
-    /// <b>Not FS-10's row, unlike its six neighbours.</b> §2 has no <c>--watermark</c> flag and this
-    /// is deliberately not one — a watermark that could be turned off from the command line is the
-    /// evaluation mode turned off from the command line. What FS-10 does own is the run's licence
-    /// resolution (§5), and that is the path this value arrives by.
-    /// </para>
-    /// <para>
-    /// FS-15 §9 step 7's <c>W9001</c> is not this module's: it is "once per conversion" and is
-    /// written by the licence verdict that set this flag, so nothing here reports. The op itself is
-    /// composed by <c>EvaluationWatermark.Compose</c> (FS-06's module owns the shaping) and appended
-    /// last by this module's page assembly, which is the split FS-15 §9 step 6 and FS-08 §5 step 9
-    /// describe.
-    /// </para>
-    /// </remarks>
-    public bool Watermark { get; }
 
     /// <summary>
     /// FS-10's <c>--active-sheet</c>, already resolved to a sheet index: the run prints exactly the

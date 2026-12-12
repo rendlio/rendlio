@@ -11,7 +11,7 @@ namespace Rendlio.Playground.Samples;
 /// <para>The report is served <b>verbatim</b>: <c>schemas/compat-report.v1.schema.json</c> is the
 /// engine lane's file, the gallery's <c>reportUrl</c> points at exactly the bytes the CLI wrote,
 /// and nothing here rewrites them. This type only reads, and refuses.</para>
-/// <para>Four refusals, and each of them would otherwise reach the public site. A report that does
+/// <para>Three refusals, and each of them would otherwise reach the public site. A report that does
 /// not validate is a report a consumer cannot parse. A report whose <c>result</c> disagrees with
 /// the process exit code tells the two halves of the pipeline different stories (FS-09 §4 derives
 /// both from one ladder). A convert that reported <c>unsupported-content</c> is a curated sample
@@ -22,7 +22,6 @@ namespace Rendlio.Playground.Samples;
 /// </remarks>
 /// <param name="ExitCode"><c>result.exitCode</c>.</param>
 /// <param name="Status"><c>result.status</c>.</param>
-/// <param name="WarningCodes"><c>warnings[].code</c>, in document order.</param>
 /// <param name="Pages">
 /// <c>pages.count</c>. Read for one reason: C3's <c>--pages</c> selection is clamped to it, because
 /// FS-10 OPEN-10 refuses a selection naming a page the document has not got — see
@@ -34,13 +33,9 @@ namespace Rendlio.Playground.Samples;
 internal sealed record CompatReport(
     int ExitCode,
     string Status,
-    IReadOnlyList<string> WarningCodes,
     int Pages,
     bool DeclaresStub)
 {
-    /// <summary>FS-15 §9's evaluation-watermark warning.</summary>
-    internal const string WatermarkWarningCode = "W9001";
-
     /// <summary>
     /// The member the contract stub adds to the free-form <c>options</c> echo to declare itself
     /// (<c>apps/stub-cli/Program.cs</c>). FS-10 §7 leaves <c>options</c> free-form, so this is the
@@ -85,7 +80,6 @@ internal sealed record CompatReport(
         var report = new CompatReport(
             result.GetProperty("exitCode").GetInt32(),
             result.GetProperty("status").GetString()!,
-            [.. root.GetProperty("warnings").EnumerateArray().Select(static w => w.GetProperty("code").GetString()!)],
             root.GetProperty("pages").GetProperty("count").GetInt32(),
             root.GetProperty("options").TryGetProperty(StubOptionName, out JsonElement stub)
                 && stub.ValueKind == JsonValueKind.True);
@@ -109,15 +103,6 @@ internal sealed record CompatReport(
                 + $"{run.ExitCode.ToString(CultureInfo.InvariantCulture)} with status "
                 + $"'{report.Status}'. A public sample converts cleanly or it is not a sample."
                 + StdErr(run));
-        }
-
-        if (!report.WarningCodes.Contains(WatermarkWarningCode, StringComparer.Ordinal))
-        {
-            throw new SampleGenerationException(
-                $"'{run.CommandLine}' converted and reported no {WatermarkWarningCode}. The "
-                + "playground runs licence-less by design (FS-16 §1), so every sample PDF carries "
-                + "the FS-15 §9 evaluation watermark; a missing warning means a licence reached "
-                + "this lane." + StdErr(run));
         }
 
         return report;

@@ -14,7 +14,7 @@
     "derivation": "Every <presetShapeDefinition> child named in FS-19 §2.2's tier-1 list, attribute for attribute: avLst and gdLst as {name, fmla} in document order, rect's four guide expressions, and each path's stated w/h/fill/stroke/extrusionOk with its commands in document order. An attribute the attachment omits is omitted here and the reader applies the standard's own default (§20.1.9.15); ahLst and cxnLst are the two children FS-19 §2.1 drops. Nothing is computed, reordered or defaulted into this file, so it is a function of sourceSha256 alone.",
     "presetOrder": "the order presetShapeDefinitions.xml declares them, so this file is a projection of the attachment rather than of FS-19's prose",
     "argumentOrder": "pts is the command's arguments in the standard's own order: moveTo and lnTo one x,y pair; quadBezTo two; cubicBezTo three; arcTo the four attributes CT_Path2DArcTo declares, wR hR stAng swAng; close none.",
-    "census": "docs/internal/corpus-intake/shape-census.md",
+    "census": "unpublished corpus-intake record: shape census",
     "tier1Candidates": 122,
     "transcribed": 121,
     "excludedShadingFill": [],

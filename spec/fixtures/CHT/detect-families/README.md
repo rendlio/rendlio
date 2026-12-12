@@ -200,7 +200,7 @@ rows are not render fixtures. Two are detection fixtures and both are on disk: t
 other thirteen are RE-1163's six M4 measurement workbooks and RE-1246's seven M6 family probes, and
 the paragraph below says why they are not render fixtures either.)
 What did exist was a measured honest-flagging failure
-(`docs/internal/corpus-intake/gap-batch-2-flagging.json`: 214 chart file-tag pairs, every one
+(the unpublished corpus-intake record gap-batch-2-flagging.json: 214 chart file-tag pairs, every one
 `absent`), which RUBRIC §8 calls "a release blocker at every gate, regardless of visual scores". This
 package is the detection half of that, and it is still the whole of what a family that has not landed
 gets.
@@ -211,7 +211,7 @@ RE-1163 has since added thirteen **measurement** fixtures beside this one. Six a
 `CHT/stacked-groupings`, `CHT/doughnut-ofpie`, `CHT/radar`, `CHT/bubble`, `CHT/stock`,
 `CHT/surface`, `CHT/view3d`. So `spec/fixtures/CHT/` is no longer this package alone. They are
 Excel-authored workbooks carrying the behaviour FS-05's M4 and M6 sections were written from
-(`docs/internal/oracle-probes/FS-05-m4-features.md` and `FS-05-m6-families.md`), not render
+(the unpublished oracle-probe record FS-05-m4-features and `FS-05-m6-families.md`), not render
 fixtures: none of them asserts rendered output either, and the fifteen the sentence above counts are
 unchanged. Six of those fifteen have since landed — see "What is still owed" below. The M4 six are
 each registered on their own M4 `F-CHT-*` id **in addition to** this package; the M6 seven are

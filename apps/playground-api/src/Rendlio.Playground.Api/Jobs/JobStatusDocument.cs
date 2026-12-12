@@ -200,8 +200,7 @@ internal enum JobMode
 /// no request a caller is able to make can provoke it; a 404 would say the job does not exist, which
 /// would be a lie about a job that does. It reaches the caller as the envelope's <c>error</c> 500 and
 /// the operator as a logged exception, which is where a broken worker contract belongs.</para>
-/// <para>Its own type rather than a bare <see cref="InvalidOperationException"/>, for the reason
-/// <c>Rendlio.Commerce.Storage.StorageRecordException</c> gives in the other lane: a caller that
+/// <para>Its own type rather than a bare <see cref="InvalidOperationException"/>: a caller that
 /// catches this knows the record is the problem, not the request.</para>
 /// </remarks>
 internal sealed class JobStatusDocumentException : Exception

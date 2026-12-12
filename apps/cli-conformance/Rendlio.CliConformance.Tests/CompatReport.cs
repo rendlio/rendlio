@@ -14,12 +14,6 @@ namespace Rendlio.CliConformance.Tests;
 /// </remarks>
 internal sealed class CompatReport
 {
-    /// <summary>
-    /// FS-15 §9's watermark warning — CONFORMANCE.md §1 standing assertion 5. Named here because
-    /// the assertion is standing: no row spells the code itself.
-    /// </summary>
-    internal const string WatermarkWarningCode = "W9001";
-
     private static readonly Lazy<JsonDocument> LazySchema = new(static () =>
         JsonDocument.Parse(File.ReadAllText(RepoPaths.ReportSchema)));
 
@@ -46,7 +40,7 @@ internal sealed class CompatReport
 
     /// <summary>
     /// Reads a report the run was asked to write and asserts CONFORMANCE.md §1's standing
-    /// assertions 1, 2, 5 and 6 on it: schema-valid, consistent with the process exit code and the
+    /// assertions 1, 2 and 6 on it: schema-valid, consistent with the process exit code and the
     /// FS-09 §4 ladder, and free of <c>input.fileName</c>.
     /// </summary>
     /// <remarks>
@@ -59,18 +53,11 @@ internal sealed class CompatReport
     /// <param name="path">The <c>--report</c> path the invocation was given.</param>
     /// <param name="run">The invocation's outcome.</param>
     /// <param name="expectedMode">The verb — <c>convert</c> or <c>diagnose</c>.</param>
-    /// <param name="licensedRun">
-    /// Whether this run had a licence, which suspends assertion 5. Only
-    /// <c>PLAY_STUB_EXIT=0</c> ("simulate a licensed clean run", CONFORMANCE.md §3) ever sets it:
-    /// the playground is licence-less by design (FS-16 §1), so on every other row a convert that
-    /// produced a document owes a <c>W9001</c>.
-    /// </param>
     /// <returns>The parsed report.</returns>
     internal static CompatReport ReadAndAssertStandingAssertions(
         string path,
         CliUnderTest.Result run,
-        string expectedMode,
-        bool licensedRun = false)
+        string expectedMode)
     {
         File.Exists(path).ShouldBeTrue(
             $"'{run.CommandLine}' was given --report but wrote no file. CONFORMANCE.md §1 "
@@ -96,29 +83,6 @@ internal sealed class CompatReport
             + $"'{report.Status}'. FS-09 §4 derives status and exit code from one ladder, so the "
             + "pair is fixed; a report whose halves disagree tells the worker's exit-code mapping "
             + "(FS-16 §5 step 4) one thing and a human another.");
-
-        // Assertion 5 — watermark honesty (FS-15 §9). Scoped to a convert that produced a document:
-        // exit >= 3 wrote none, and diagnose never writes one, so neither is a "convert-mode
-        // success" the licence question applies to.
-        if (!licensedRun
-            && string.Equals(expectedMode, "convert", StringComparison.Ordinal)
-            && run.ExitCode <= 2)
-        {
-            report.WarningCodes.ShouldContain(
-                WatermarkWarningCode,
-                $"'{run.CommandLine}' converted without a licence and reported no "
-                + $"{WatermarkWarningCode}. The playground runs licence-less by design (FS-16 §1), "
-                + "so a missing watermark warning means a licence reached this lane.");
-
-            report.WarningSeverity(WatermarkWarningCode).ShouldBe(
-                "warn",
-                $"{WatermarkWarningCode} carries severity 'warn', which is what puts the run at "
-                + "exit >= 1 under the FS-09 §4 ladder.");
-
-            run.ExitCode.ShouldBeGreaterThanOrEqualTo(
-                1,
-                $"{WatermarkWarningCode} is in warnings[], so exit cannot be 0.");
-        }
 
         // Assertion 6 — filename privacy (FS-16 §3.1 step 10). Schema-optional, so only an
         // assertion can hold it, and DECLINED against the real binary: CONFORMANCE.md OPEN-C and

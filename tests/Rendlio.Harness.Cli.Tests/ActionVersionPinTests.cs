@@ -23,7 +23,7 @@ namespace Rendlio.Harness.Cli.Tests;
 /// <c>actions/upload-artifact</c>. A version that is genuinely required is an <c>ignore:</c> entry
 /// in <c>dependabot.yml</c> carrying the reason it is required — not an assertion the automation
 /// cannot read, in a file it is not allowed to touch.</para>
-/// <para>Shape, as in <c>tests/Rendlio.Cli.Tests/A2RetiredGrammarTests.cs</c>: the sweep, a
+/// <para>Shape: the sweep, a
 /// file-count self-check because a walk that reads nothing passes, and a control on the detector
 /// because this file is exempt from its own sweep.</para>
 /// </remarks>

@@ -47,7 +47,7 @@
                  whose Normal font is a family the machine does not have, and read whether the
                  stored widths are the fallback face's.
 
-    Record: `docs/internal/oracle-probes/FS-03-open-1-mdw.md`.
+    Record: the unpublished oracle-probe record FS-03-open-1-mdw.
 
 .NOTES
     `measure` is the only verb whose output reaches `src/`. `author` and `calibrate` are what make

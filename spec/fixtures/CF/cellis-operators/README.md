@@ -88,7 +88,7 @@ cover all eleven of FS-04 §6's facets exactly once.
 Observed, not assumed — see `spec/excel-verdicts.json` for the run and the build. Nothing in this
 package is meant to be refused: every rule states a `@type`, a `@priority` and an `@operator`, the
 one construct `PARSE/cf-blocks-parse` measured Excel refusing on a `cellIs` rule
-(`docs/internal/oracle-probes/cf-blocks-parse-refusal.md` §4.3), and every `@dxfId` addresses a
+(the unpublished oracle-probe record cf-blocks-parse-refusal §4.3), and every `@dxfId` addresses a
 record the styles part supplies. The function operand is ordinary Excel markup — it is unsupported
 by *Rendlio Sheets at M1*, not by Excel.
 

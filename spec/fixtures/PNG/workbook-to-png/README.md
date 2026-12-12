@@ -5,7 +5,7 @@ stage → LAYOUT → FS-07 §10's rasteriser → FS-12 §10's write scope — as
 `WorkbookConversion` composes it. Within that: FS-07 §10.1 (the points → pixels formula, per page),
 §10.2 (the surface and the white prefill), §10.3 (the encode, and the chunks it does *not* write),
 §10.4 (one file per printed page, `{stem}`/`{page}`/`{pages}`), §11 (the `fontId` → face lookup the
-Engine wires), FS-10 §2 (`--pages`, `--dpi`, `--png-pattern`, `--emit-ir`), FS-12 §10 items 1–2 (the
+Engine wires), FS-10 §2 (`--pages`, `--dpi`, `--png-pattern`, `--emit-ir`), and FS-12 §10 items 1–2 (the
 set is promoted whole or not at all).
 
 **Registered under:** `F-PNG-raster` and `F-PNG-naming`. The other PNG fixtures drive the two fronts
@@ -16,8 +16,8 @@ reaches them, and that is this one's subject. It is the raster counterpart of
 Fixtures table for the reason that one is: the table is a table of emitter fixtures.
 
 **Expected outcome:** **four** PNG files — `input-1.png` … `input-4.png` — in the `-o` directory and
-nothing else, `pages.count = 4`, and `result.status = "warnings"` with exactly three warnings
-(`W3001`, `W5002`, `W9001`), none of them the rasteriser's, and exactly two feature entries, neither
+nothing else, `pages.count = 4`, and `result.status = "warnings"` with exactly two warnings
+(`W3001`, `W5002`), none of them the rasteriser's, and exactly two feature entries, neither
 of them the font substitution's (FS-06 §3.1).
 
 ## Intent
@@ -65,10 +65,10 @@ The run is `--format png --dpi 96 --deterministic`, with the default `--png-patt
 
 | page | sheet | page size (pt) | raster at 96 dpi | file | bytes |
 |---|---|---|---|---|---|
-| 1 | `A4Landscape` | 841.8898 × 595.2756 | 1123 × 794 | `input-1.png` | 30 110 |
-| 2 | `UnknownCode` | 612 × 792 | 816 × 1056 | `input-2.png` | 29 459 |
-| 3 | `ExplicitDimensions` | 595.2756 × 841.8898 | 794 × 1123 | `input-3.png` | 30 245 |
-| 4 | `Default` | 612 × 792 | 816 × 1056 | `input-4.png` | 29 046 |
+| 1 | `A4Landscape` | 841.8898 × 595.2756 | 1123 × 794 | `input-1.png` | 8 411 |
+| 2 | `UnknownCode` | 612 × 792 | 816 × 1056 | `input-2.png` | 8 379 |
+| 3 | `ExplicitDimensions` | 595.2756 × 841.8898 | 794 × 1123 | `input-3.png` | 8 872 |
+| 4 | `Default` | 612 × 792 | 816 × 1056 | `input-4.png` | 8 008 |
 
 Pages 2 and 4 are the same size and are **not** the same file: `UnknownCode` and `Default` carry
 different cell text, so their digests differ. That is the pair that would hide a rasteriser drawing
@@ -77,7 +77,7 @@ one page four times.
 | fact | value | where it comes from |
 |---|---|---|
 | files written | 4, named by FS-07 §10.4's default pattern | one per printed page; `{stem}` is `input` |
-| ops per page | 17, 17, 17, 14 | FS-03 §12's layers: the page-background `fillRect`, three clipped `text` runs (§8), and FS-15 §9's `fillPath` last. The fourth page is three ops short because `Default!A1`'s text fits column A and skips §8.10's wrapper — the one cell of twelve that does |
+| ops per page | 16, 16, 16, 13 | FS-03 §12's layers: the page-background `fillRect` and three clipped `text` runs (§8). The fourth page is three ops short because `Default!A1`'s text fits column A and skips §8.10's wrapper — the one cell of twelve that does |
 | text ops | 12 — three per page | one per inline-string cell |
 | fonts | 1 — Carlito, weight 400, upright | FS-08 §3's `fonts[]`; the package names a family this build metric-substitutes, which is the `W5002` below |
 | warnings | `W3001`, `W5002` | the unknown paper code (FS-03 §5.1), the font substitution (FS-06 §1) |
@@ -90,20 +90,20 @@ the one thing that would be, is unreachable **by this fixture**: FS-07 OPEN-7 is
 back-ends — the raster half by RE-1232's §11 `Image` row, the PDF half by RE-1231's §6 table — and
 this workbook declares no `images[]` entry for either to draw. So the second emit arm added no
 deviation of its own: the two entries are FS-03 §5.1's substituted paper size and FS-03 §8.8's clip
-at the print range's edge, and both are raised before a pixel is written. The third warning, FS-06
+at the print range's edge, and both are raised before a pixel is written. The other warning, FS-06
 §1's metric substitution, no longer has a feature entry beside it — §3.1 grades a metric-compatible
-substitute `rendered` because it changes the outlines and none of the geometry — which is why the
-warning list is one longer than the feature list and is itself worth reading here: the substitution
+substitute `rendered` because it changes the outlines and none of the geometry — which is worth
+reading here: the substitution
 is reported, in `warnings` and in `fonts.substitutions[]`, and is not charged as a deviation. These
 two lists are what say so.
 
 ### The per-page digests
 
 ```
-input-1.png  dd425867b78a07a222bd4e9f65f8bff904bf063c13b2b5d7f827687d5058de9d
-input-2.png  20ded2b16f6c5a1ae968827d13e29726e72a4a7e1840540945896238a0d9b967
-input-3.png  38a854d255cb854ee4a0c71cc7142e325974d0d30838c75cd213bb7ffc7e3051
-input-4.png  6d0dd3d94ce7133e7d16f6b54ef3aff4bddd66bc6c0b0620223b03eda86e89e9
+input-1.png  1665493a6f71211d7505ead13b704dc2d84aed0ed252e987040de21251dafdf4
+input-2.png  73b1503845f9e92ae1c8926d3c33b4a8542ae0812022e352b2882421bd8b5926
+input-3.png  196640503933771e23a2d583b020dd0ab6bd63aa0d75591cfd5e794311bed8e3
+input-4.png  4a170d9b2c25c82fece3222c95d8bf46e7ff464be60e614175d26c7f832e5507
 ```
 
 **One table, asserted by the Windows run and by the Ubuntu run** — `PNG/text-placement`'s pattern,
@@ -204,25 +204,24 @@ pinned:
    completed run *is* the evidence that FS-07 §11's lookup was supplied.
 10. `ResolverFaceSource.FaceBytes` is the resolver's own `FontBytes`, and an id nobody assigned is
     refused rather than answered with a substitute face.
-11. Every page ends with FS-15 §9's `fillPath` and carries its red ink.
-12. `--emit-ir` writes a validator-clean canonical document beside the set, through the same scope.
-13. The report counts the files written, lists all four sheets, and carries exactly the three
+11. `--emit-ir` writes a validator-clean canonical document beside the set, through the same scope.
+12. The report counts the files written, lists all four sheets, and carries exactly the two
     warnings above.
-14. Every number this README publishes as ground truth is the one the run produces.
-15. A run that fails **after** the whole set has been written promotes nothing and leaves no
+13. Every number this README publishes as ground truth is the one the run produces.
+14. A run that fails **after** the whole set has been written promotes nothing and leaves no
     `.rendlio-partial` behind — FS-12 §10 item 2, over a set that really was written (§All or
     nothing above).
-16. An `-o` directory that is not there fails the run and is not created on the way (FS-10 OPEN-21);
+15. An `-o` directory that is not there fails the run and is not created on the way (FS-10 OPEN-21);
     a `--dpi` outside §10.1's range throws rather than being clamped.
-17. The names *and* the pixels are the same under `de-DE`, `tr-TR` and `ar-SA` — asserted against the
+16. The names *and* the pixels are the same under `de-DE`, `tr-TR` and `ar-SA` — asserted against the
     constants above rather than against a second run, with the host's culture data probed first so
     the theory cannot pass vacuously on a box without ICU.
-18. A non-deterministic run needs no entropy and writes the same bytes as a deterministic one: FS-07
+17. A non-deterministic run needs no entropy and writes the same bytes as a deterministic one: FS-07
     §10.3 puts neither a document id nor a timestamp into a PNG, so §8.6's "differ ONLY in" leaves
     nothing to differ.
-19. `{stem}` is the FS-09 §2 *reported* file name's stem, not the path the pipeline opened — the two
+18. `{stem}` is the FS-09 §2 *reported* file name's stem, not the path the pipeline opened — the two
     differ for FS-10 §2's `-`, which buffers stdin to a guarded temp file (OPEN-17).
-20. `ResolverFaceSource` refuses a null resolver, rather than surfacing it as a
+19. `ResolverFaceSource` refuses a null resolver, rather than surfacing it as a
     `NullReferenceException` from inside a page's first text op.
 
 `tests/Rendlio.Engine.Tests/WorkbookConversionTests.cs` keeps the format census beside it: `pdfa` is

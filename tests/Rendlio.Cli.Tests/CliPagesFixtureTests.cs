@@ -181,7 +181,7 @@ public sealed class CliPagesFixtureTests
 
         run.ExitCode.ShouldBe(
             Warnings,
-            "the workbook resolves Calibri onto Carlito (W5002) and the run is unlicensed (W9001), "
+            "the workbook resolves Calibri onto Carlito (W5002), "
             + $"so FS-09 §4's ladder gives it 'warnings'. Got: {run.Diagnostics}");
 
         run.Diagnostics.ShouldNotContain("names no sheet", Case.Sensitive);

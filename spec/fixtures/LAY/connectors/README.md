@@ -21,7 +21,7 @@ across 363 workbooks and **no `a:custDash` and no `a:ln/@algn` at all**, so most
 frames below are the only occurrence of their construct this project can reach — which is exactly
 why FS-19 gave each of them an `OPEN-n` row rather than a measured value. **Three of those rows have
 values now** (OPEN-10, OPEN-11, OPEN-12, measured 2026-12-03 —
-`docs/internal/oracle-probes/FS-19-open-rows.md`), and this sheet is still the only place in the
+the unpublished oracle-probe record FS-19-open-rows), and this sheet is still the only place in the
 tree where the constructs themselves occur.
 
 **What is drawn at this milestone.** RE-1162 phase 4a fills FS-03 §12's layer 7 with FS-19 §2's
@@ -114,10 +114,10 @@ bytes against the generator on every run.
 
 | row | what it is the probe for |
 |---|---|
-| FS-19 **OPEN-10** | all eleven `ST_PresetLineDashVal` presets, each on its own frame at one stated width. **Resolved 2026-12-03** (`docs/internal/oracle-probes/FS-19-open-rows.md` §3.3): the rig task ran on an authored sweep at 1, 3 and 6 pt, and every array is an exact integer multiple of the width. This fixture carries the constructs; the arrays are in FS-19 §5.1. |
-| FS-19 **OPEN-11** | the full six × three arrowhead cross-product, so the size table has an occurrence per cell. **Resolved for four of the five drawn types on 2026-12-03** (`docs/internal/oracle-probes/FS-19-open-rows.md` §3.4): `k(sm, med, lg) = (2, 3, 5)` times `max(w, 2 pt)`. `arrow` does not fit that rule and is still open. |
-| FS-19 **OPEN-12** | `Width absent` is the `a:ln`-with-no-`@w` arm; the "no `a:ln` and no `lnRef`" arm is **OPEN-9**'s and has no occurrence here. **Resolved 2026-12-03** (`docs/internal/oracle-probes/FS-19-open-rows.md` §3.2): 9525 EMU, and a third case this frame does not carry — an `a:ln` with no `@w` **over** a `lnRef` takes the style's width instead. |
-| FS-19 **OPEN-4** / **OPEN-20** | not reachable: nothing here is inside a group and this sheet states no `@scale`. Both were measured on 2026-12-03 against probe workbooks that state them (`docs/internal/oracle-probes/FS-19-open-rows.md` §3.12, §3.13). |
+| FS-19 **OPEN-10** | all eleven `ST_PresetLineDashVal` presets, each on its own frame at one stated width. **Resolved 2026-12-03** (the unpublished oracle-probe record FS-19-open-rows §3.3): the rig task ran on an authored sweep at 1, 3 and 6 pt, and every array is an exact integer multiple of the width. This fixture carries the constructs; the arrays are in FS-19 §5.1. |
+| FS-19 **OPEN-11** | the full six × three arrowhead cross-product, so the size table has an occurrence per cell. **Resolved for four of the five drawn types on 2026-12-03** (the unpublished oracle-probe record FS-19-open-rows §3.4): `k(sm, med, lg) = (2, 3, 5)` times `max(w, 2 pt)`. `arrow` does not fit that rule and is still open. |
+| FS-19 **OPEN-12** | `Width absent` is the `a:ln`-with-no-`@w` arm; the "no `a:ln` and no `lnRef`" arm is **OPEN-9**'s and has no occurrence here. **Resolved 2026-12-03** (the unpublished oracle-probe record FS-19-open-rows §3.2): 9525 EMU, and a third case this frame does not carry — an `a:ln` with no `@w` **over** a `lnRef` takes the style's width instead. |
+| FS-19 **OPEN-4** / **OPEN-20** | not reachable: nothing here is inside a group and this sheet states no `@scale`. Both were measured on 2026-12-03 against probe workbooks that state them (the unpublished oracle-probe record FS-19-open-rows §3.12, §3.13). |
 
 ## Excel verdict
 
@@ -135,7 +135,7 @@ the fixture's whole subject with it.
 **That verdict is a load observation and nothing more.** What Excel *draws* for these dashes and
 arrowheads is the FS-13 §2.2 rig's to say, and it said it on 2026-12-03 — not off these bytes, but
 off an authored sweep that varies the stroke width, which this fixture holds fixed at 19050 EMU.
-`docs/internal/oracle-probes/FS-19-open-rows.md` §3.3 and §3.4 carry the tables; FS-19 §5.1 and §5.2
+The unpublished oracle-probe record FS-19-open-rows §3.3 and §3.4 carry the tables; FS-19 §5.1 and §5.2
 carry the rules.
 
 ## Assertions

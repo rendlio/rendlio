@@ -15,14 +15,14 @@ namespace Rendlio.Playground.Worker.Tests;
 /// stub's own build output beside this suite's, which is what makes a bare
 /// <c>dotnet test apps/apps.sln</c> meaningful.</para>
 /// <para>The hooks below are stub-only by construction and documented as such in CONFORMANCE.md §3,
-/// which names this suite as their consumer ("worker unit tests of the <c>done</c> path", "worker
+/// which names this suite as their consumer ("worker tests of the exit-1 <c>done</c> path", "worker
 /// <c>failed/resource_limit</c> path", "worker 90 s hard-kill backstop test"). The real CLI reads no
 /// <c>PLAY_*</c> variable, so a row that uses one is a row that only means something against the stub.
 /// </para>
 /// </remarks>
 internal static class StubCli
 {
-    /// <summary>Forces an exit path: <c>0</c>, <c>2</c>, <c>4</c> or <c>5</c> (CONFORMANCE.md §3).</summary>
+    /// <summary>Forces an exit path: <c>1</c>, <c>2</c>, <c>4</c> or <c>5</c> (CONFORMANCE.md §3).</summary>
     internal const string ExitHook = "PLAY_STUB_EXIT";
 
     /// <summary>Sleeps this many milliseconds before finishing, so a timeout can genuinely fire.</summary>

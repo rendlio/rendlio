@@ -177,7 +177,7 @@ RE-28 was refused, and the ledger's gate caught that within hours; RE-168 bisect
 **four independent causes** and regenerated the bytes, and every fix was chosen so no assertion
 above moves — none did. What changed, and why each was necessary (per-construct tables, the
 constructs that turned out **not** to be causes, and the leave-one-out that closes the count at
-four: `docs/internal/oracle-probes/cf-blocks-parse-refusal.md`):
+four: the unpublished oracle-probe record cf-blocks-parse-refusal):
 
 | cause | fix |
 |---|---|

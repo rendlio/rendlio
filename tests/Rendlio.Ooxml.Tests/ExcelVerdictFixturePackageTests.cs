@@ -103,7 +103,7 @@ public sealed class ExcelVerdictFixturePackageTests
         string styleList = Between(Part(RichText, ThemePart), $"<a:{list}>", $"</a:{list}>");
 
         // CT_StyleMatrix gives all four lists minOccurs 3, and arity IS load-bearing on its own:
-        // docs/internal/oracle-probes/excel-refusals-style-fixtures.md §4.1 measured under-filled
+        // the unpublished oracle-probe record excel-refusals-style-fixtures §4.1 measured under-filled
         // lists as the single cause of STY/theme-tints' refusal, and §4.4 as a cause in all three
         // theme-bearing packages — its own filing had recorded that as "ruled out", which is how
         // the claim got here. cf-blocks-parse-refusal.md §4.1 then measured it independently of

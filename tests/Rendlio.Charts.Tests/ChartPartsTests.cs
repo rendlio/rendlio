@@ -391,7 +391,7 @@ public sealed class ChartPartsTests
         // FS-05 §1's chartEx row, reached without naming the chartex URI. That stays deliberate now
         // that the URI is written down —
         // `http://schemas.microsoft.com/office/2014/relationships/chartEx`, identical across all six
-        // chartEx kinds Excel offers (docs/internal/oracle-probes/FS-05-open-1-13.md §13), stated by
+        // chartEx kinds Excel offers (the unpublished oracle-probe record FS-05-open-1-13 §13), stated by
         // FS-01 §2.1 and committed as `CHT/chartex` — because deciding from "the root is not
         // ChartML" generalises to any later dialect, where a namespace test would need a new branch
         // for each. The `c:pieChart` buried inside is deliberate too: a pass that kept walking a

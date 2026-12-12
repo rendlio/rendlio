@@ -54,7 +54,7 @@ with the other eight rows removed:
 
 So the refusal is caused by **two literals across two cells** and by nothing else in the package —
 the whitespace rows the blank test turns on are innocent. This reproduces
-`docs/internal/oracle-probes/FS-02-num-fixture-load.md` §9.2, which found the same two among the
+the unpublished oracle-probe record FS-02-num-fixture-load §9.2, which found the same two among the
 seven modern literals; this fixture carries only those two of the seven because FS-04 §2's list
 stops there.
 

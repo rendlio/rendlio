@@ -17,7 +17,7 @@ records, so that OPEN-4's discovery task — the same workbook rendered in Excel
 oracle rig — has something to compare against. If Excel turns out to disagree, that is evidence for
 the OPEN row and the golden moves with the FS text and the constants, in one change, never alone.
 The rig's instructions are
-[`docs/internal/oracle-probes/FS-06-open-4-vertalign-factors.md`](../../../../docs/internal/oracle-probes/FS-06-open-4-vertalign-factors.md).
+the unpublished oracle-probe record FS-06-open-4-vertalign-factors.
 
 ## What is in here
 

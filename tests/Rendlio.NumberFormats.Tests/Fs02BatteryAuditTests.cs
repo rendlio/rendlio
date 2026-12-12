@@ -72,12 +72,17 @@ public sealed class Fs02BatteryAuditTests
     /// <summary>How far past a <c>§18</c> reference a README's row run may sit.</summary>
     private const int ReadmeWindow = 140;
 
+    // Unpublished maintainer records: this repository does not carry them, so a test that
+    // reads one is skipped with this reason rather than left to fail on a missing file.
+    private const string Unpublished =
+        "Reads an unpublished maintainer record that this repository does not carry.";
+
     /// <summary>
     /// The record of RE-369's refused attempt at §18's Excel half — why no row is oracle-verified,
     /// measured rather than argued. Read by
     /// <see cref="The_battery_record_reports_the_oracle_pass_unrun_exactly_while_no_row_cites_an_export_id"/>.
     /// </summary>
-    private const string BatteryRecord = "docs/internal/oracle-probes/FS-02-S18-battery.md";
+    private const string BatteryRecord = "unpublished oracle-probe record FS-02-S18-battery";
 
     /// <summary>The harness config whose unset FS-13 §2.3 pin is why that record holds no reading.</summary>
     private const string HarnessConfig = "spec/harness-config.yaml";
@@ -96,7 +101,7 @@ public sealed class Fs02BatteryAuditTests
     /// kinds FS-02 §13 requires (§13's requirement being "the full FS-01 §4.3 list") are literals it
     /// refuses from a cached <c>t="e"</c> cell, and that fixture carries them on purpose. The
     /// ledger's own <c>evidence</c> field is where that reads from, and
-    /// <c>docs/internal/oracle-probes/FS-02-num-fixture-load.md</c> §9.2 is the probe behind it.
+    /// the unpublished oracle-probe record FS-02-num-fixture-load §9.2 is the probe behind it.
     /// </summary>
     private const string RefusedVerdict = "refuses-by-design";
 
@@ -467,7 +472,7 @@ public sealed class Fs02BatteryAuditTests
         }
     }
 
-    [Fact]
+    [Fact(Skip = Unpublished)]
     public void The_battery_record_reports_the_oracle_pass_unrun_exactly_while_no_row_cites_an_export_id()
     {
         // The other half of the provenance line above, and the half §18's header sentence is really
@@ -577,7 +582,7 @@ public sealed class Fs02BatteryAuditTests
         // PUB-0001 as its own subject — is that README's own business.
         ExportIdsNear("The intake fixture's own id is PUB-0001, which FS-13 §1.5 keys.").ShouldBeEmpty();
 
-    [Fact]
+    [Fact(Skip = Unpublished)]
     public void The_records_staging_table_names_exactly_the_fixtures_that_claim_a_S18_row()
     {
         // §8.1 of the record is the list of what the 2026-12-02 attempt put in front of Excel, and
@@ -629,7 +634,7 @@ public sealed class Fs02BatteryAuditTests
         staged.Values.Sum(static rows => rows.Length).ShouldBe(RowCount, "staged §18 rows.");
     }
 
-    [Fact]
+    [Fact(Skip = Unpublished)]
     public void The_records_three_fixture_set_cardinals_are_the_trees()
     {
         // §8.1 states three counts in prose — the Fixtures table's rows, the workbook-bearing subset,
@@ -712,7 +717,7 @@ public sealed class Fs02BatteryAuditTests
             Case.Sensitive,
             $"the refusal for '{word}' must say what it could not read.");
 
-    [Fact]
+    [Fact(Skip = Unpublished)]
     public void The_records_staging_table_pins_the_committed_fixture_bytes()
     {
         // What makes the §8.1 table evidence rather than a list of names. The attempt copied the
@@ -739,7 +744,7 @@ public sealed class Fs02BatteryAuditTests
         }
     }
 
-    [Fact]
+    [Fact(Skip = Unpublished)]
     public void The_one_S18_carrier_Excel_refuses_is_the_one_the_record_names()
     {
         // §8.4 point 2: the battery is carried by sixteen workbooks and one of them is a workbook
@@ -790,7 +795,7 @@ public sealed class Fs02BatteryAuditTests
         record.ShouldContain(RefusedVerdict, Case.Sensitive, $"{BatteryRecord} no longer names the verdict.");
     }
 
-    [Fact]
+    [Fact(Skip = Unpublished)]
     public void The_error_kind_cardinals_the_refusal_rests_on_are_FS02_S13s()
     {
         // §8.4 point 2 is the paragraph a later run reads to decide whether it owes rows 45 and 46
@@ -899,7 +904,7 @@ public sealed class Fs02BatteryAuditTests
             + $"{BatteryRecord} §8.4 point 2 reports it listing.");
     }
 
-    [Fact]
+    [Fact(Skip = Unpublished)]
     public void The_rows_and_carriers_the_refusal_paragraph_counts_are_the_claim_sets()
     {
         // The rest of §8.4 point 2's arithmetic, and the part a run planning the export acts on: how
@@ -973,7 +978,7 @@ public sealed class Fs02BatteryAuditTests
             $"{BatteryRecord} §8.4 point 2's opening sentence counts the §18 rows in all.");
     }
 
-    [Fact]
+    [Fact(Skip = Unpublished)]
     public void Every_claimed_cell_sits_where_the_record_puts_it()
     {
         // §8.1's closing sentence and §8.4 point 3's opening clause are one claim: every claimed
@@ -1050,7 +1055,7 @@ public sealed class Fs02BatteryAuditTests
             $"{BatteryRecord} §8.1's last sheet row.");
     }
 
-    [Fact]
+    [Fact(Skip = Unpublished)]
     public void The_rows_the_records_read_out_argument_turns_on_are_the_ones_it_names()
     {
         // §8.4 point 3 names three rows by number and rests a different argument on each: row 12
@@ -1130,7 +1135,7 @@ public sealed class Fs02BatteryAuditTests
             $"{BatteryRecord} §8.4 point 3's character count for §18 row {widest}.");
     }
 
-    [Fact]
+    [Fact(Skip = Unpublished)]
     public void Only_the_workbook_the_record_names_sets_a_column_width()
     {
         // The other half of §8.4 point 3, and the half that decides whether a PDF export of these

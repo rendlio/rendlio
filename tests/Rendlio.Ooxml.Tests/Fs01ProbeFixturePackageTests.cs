@@ -12,7 +12,7 @@ namespace Rendlio.Ooxml.Tests;
 /// The parser does not exist yet, so these cannot assert resolved styles. What they CAN
 /// assert — and what actually protects the spec — is that each committed package still
 /// contains the construct its recorded ground truth is about. The truth tables in
-/// <c>docs/internal/oracle-probes/FS-01-open-1-6-7-9.md</c> and in the normative FS text were
+/// the unpublished oracle-probe record FS-01-open-1-6-7-9 and in the normative FS text were
 /// observed against these exact bytes; if a fixture were regenerated without the loud master
 /// style, or without the `solid`-with-only-`bgColor` cell, or with its rows quietly sorted,
 /// the FS would go on citing a truth table that no longer describes the file and nothing

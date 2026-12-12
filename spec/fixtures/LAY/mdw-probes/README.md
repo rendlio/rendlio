@@ -10,7 +10,7 @@ Driver: [`tools/oracle-probe/fs03-open-1-mdw.ps1`](../../../../tools/oracle-prob
 (`-Verb author` produced these bytes; `-Verb read` re-derives the table below from them, with no
 Excel involved). Full working, the qualification of the instrument the 96-dpi numbers actually come
 from, and the two findings that came out of the run:
-[`docs/internal/oracle-probes/FS-03-open-1-mdw.md`](../../../../docs/internal/oracle-probes/FS-03-open-1-mdw.md).
+the unpublished oracle-probe record FS-03-open-1-mdw.
 
 ## The files
 

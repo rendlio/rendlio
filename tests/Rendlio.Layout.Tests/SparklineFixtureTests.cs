@@ -50,7 +50,7 @@ public sealed class SparklineFixtureTests
         int[] slots)
     {
         // §9.4's horizontal rule, at three of the four point counts the probe fitted it over
-        // (docs/internal/oracle-probes/FS-04-sparklines.md §4.3). One n could be matched by an
+        // (the unpublished oracle-probe record FS-04-sparklines §4.3). One n could be matched by an
         // expression that is not this one; three at once cannot.
         //
         // The `slots` column is which points drew, which on the third row is 0, 1, 3, 4 rather than

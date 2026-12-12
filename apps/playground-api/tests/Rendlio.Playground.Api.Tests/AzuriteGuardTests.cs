@@ -8,7 +8,7 @@ namespace Rendlio.Playground.Api.Tests;
 /// Nothing here needs an emulator, which is the point — these are the assertions that would still
 /// have to hold on the day the emulator is missing, and they are what keeps a suite with holes in
 /// it from reading as a green one. This lane allows exactly one skip, bounded here.
-/// exactly one, bounded here. <see cref="AzuriteStorage"/> has the argument for the difference.
+/// <see cref="AzuriteStorage"/> has the argument for it.
 /// </remarks>
 public sealed class AzuriteGuardTests
 {

@@ -142,7 +142,7 @@ internal static class ParseFixtures
     /// The styles part of <see cref="ConditionalFormattingBlocks"/>. It exists for one reason: two
     /// of the fixture's rules state <c>@dxfId</c>, and a <c>@dxfId</c> naming a <c>dxf</c> no part
     /// supplies is one of the four constructs desktop Excel refuses to load the package over
-    /// (<c>docs/internal/oracle-probes/cf-blocks-parse-refusal.md</c> §4.2).
+    /// (the unpublished oracle-probe record cf-blocks-parse-refusal §4.2).
     /// </summary>
     internal const string CfStylesPart = "xl/styles.xml";
 
@@ -879,7 +879,7 @@ internal static class ParseFixtures
     /// <c>CT_SheetViews</c> requires at least one <c>sheetView</c> — so the
     /// <c>&lt;sheetViews/&gt;</c> these stubs used to share was invalid in every one of them and
     /// was, measured, enough on its own to stop desktop Excel opening either fixture that uses it
-    /// (<c>docs/internal/oracle-probes/RE-141-fixture-refusals.md</c> §§3–4).
+    /// (the unpublished oracle-probe record RE-141-fixture-refusals §§3–4).
     /// </summary>
     /// <remarks>
     /// A chart sheet is the one root whose minimum a stub cannot meet: <c>CT_Chartsheet</c> requires
@@ -1330,7 +1330,7 @@ internal static class ParseFixtures
             // stating no @operator is a construct desktop Excel refuses to load the package over,
             // and it is the only one of these eighteen it objects to: the childless colorScale,
             // dataBar and iconSet rules and the top10 with no @rank all load
-            // (docs/internal/oracle-probes/cf-blocks-parse-refusal.md §4.3). @operator costs this
+            // (the unpublished oracle-probe record cf-blocks-parse-refusal §4.3). @operator costs this
             // block nothing — block 1 asserts the attribute and block 4's aboveAverage rule
             // asserts §1's default column — so stating it here is cheaper than a fixture Excel
             // cannot open.
@@ -1365,7 +1365,7 @@ internal static class ParseFixtures
         // The decoy: an ext whose uri FS-04 §1 does not name, so a uri-blind reader claims it and
         // a correct one leaves it alone. The uri is the decoy's whole job — the group inside it is
         // there because an EMPTY x14:sparklineGroups is a construct desktop Excel refuses to load
-        // the package over (docs/internal/oracle-probes/cf-blocks-parse-refusal.md §4.4). D1 is
+        // the package over (the unpublished oracle-probe record cf-blocks-parse-refusal §4.4). D1 is
         // outside every conditionalFormatting sqref of this sheet, so the sparkline cannot be
         // mistaken for CF content.
         xml.Append(
@@ -1411,7 +1411,7 @@ internal static class ParseFixtures
     /// <c>A_cellIs_rule_records_every_attribute_it_states_and_defaults_the_rest</c> pins
     /// <c>DxfId: 0</c>, and a <c>@dxfId</c> naming a <c>dxf</c> no part supplies is a construct
     /// desktop Excel refuses to load the package over
-    /// (<c>docs/internal/oracle-probes/cf-blocks-parse-refusal.md</c> §4.2). Two <c>dxf</c>s
+    /// (the unpublished oracle-probe record cf-blocks-parse-refusal §4.2). Two <c>dxf</c>s
     /// because the fixture states <c>dxfId="0"</c> and <c>dxfId="1"</c>; their content is arbitrary
     /// and no assertion looks at it.
     /// </remarks>
@@ -1477,7 +1477,7 @@ internal static class ParseFixtures
     /// <c>CT_FontCollection</c> requires <c>a:ea</c> and <c>a:cs</c> beside <c>a:latin</c>, and
     /// <c>CT_StyleMatrix</c> gives each of <c>a:fmtScheme</c>'s four style lists a minimum of three
     /// entries. Each omission was measured to refuse the package on its own
-    /// (<c>docs/internal/oracle-probes/cf-blocks-parse-refusal.md</c> §4.1).
+    /// (the unpublished oracle-probe record cf-blocks-parse-refusal §4.1).
     /// </remarks>
     private static string ConditionalFormattingThemeXml()
     {

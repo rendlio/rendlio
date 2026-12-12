@@ -1,6 +1,5 @@
 using Rendlio.Charts;
 using Rendlio.Layout;
-using Rendlio.Licensing;
 using Rendlio.Ooxml;
 using Rendlio.Recalc;
 using Rendlio.Render.Pdf;
@@ -64,7 +63,6 @@ public static class EngineWarnings
         .Combine(ShapeWarnings.Messages)
         .Combine(ChartWarnings.Messages)
         .Combine(CfWarnings.Messages)
-        .Combine(LicenseWarnings.Messages)
         .Combine(PdfWarnings.Messages)
         .Combine(PngWarnings.Messages);
 }

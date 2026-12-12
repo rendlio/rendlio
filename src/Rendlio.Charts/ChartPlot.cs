@@ -88,12 +88,12 @@ public enum ScatterStyle
 /// <c>c:gapWidth/@val</c> as a percentage, or <see langword="null"/> when absent. §3.1's default
 /// of 150 belongs to the renderer, and it is measured rather than assumed: stripping the element
 /// from a part Excel had saved resolved to 150
-/// (<c>docs/internal/oracle-probes/FS-05-open-1-13.md</c> §4).
+/// (the unpublished oracle-probe record FS-05-open-1-13 §4).
 /// </param>
 /// <param name="Overlap">
 /// <c>c:overlap/@val</c> as a percentage, or <see langword="null"/> when absent. §3.1's default
 /// of 0 is the renderer's, and it is ECMA's default rather than the −27 Excel writes explicitly —
-/// measured by the same strip (<c>docs/internal/oracle-probes/FS-05-open-1-13.md</c> §4). Carrying
+/// measured by the same strip (the unpublished oracle-probe record FS-05-open-1-13 §4). Carrying
 /// absence here is what lets the renderer apply it without losing what the file said.
 /// </param>
 /// <param name="ScatterStyle"><c>c:scatterStyle/@val</c>, or <see langword="null"/> when absent.</param>
@@ -106,7 +106,7 @@ public enum ScatterStyle
 /// from the <c>c:marker</c> a series carries. §12's <c>F-CHT-markers</c> row turns on exactly that
 /// distinction: its second arm is a <c>c:marker</c> whose <b>parent is <c>c:ser</c></b> and which
 /// has no <c>c:symbol</c> child, and the parent test is what keeps this flag out of it
-/// (<c>docs/internal/oracle-probes/FS-05-open-1-13.md</c> §5).
+/// (the unpublished oracle-probe record FS-05-open-1-13 §5).
 /// <see langword="null"/> when absent.
 /// </param>
 /// <param name="Labels">The plot-level <c>c:dLbls</c>, or <see langword="null"/> when absent.</param>

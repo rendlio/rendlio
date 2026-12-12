@@ -36,7 +36,7 @@ internal sealed class SparklineReader
     /// <remarks>
     /// A different extension from <see cref="ConditionalFormattingReader.X14ConditionalFormattingUri"/>,
     /// in the same <c>extLst</c>. Read off desktop Excel's own writer
-    /// (<c>docs/internal/oracle-probes/FS-04-sparklines.md</c> §3), and already present in the tree
+    /// (the unpublished oracle-probe record FS-04-sparklines §3), and already present in the tree
     /// as the decoy uri <c>spec/fixtures/PARSE/cf-blocks-parse</c> carries.
     /// </remarks>
     internal const string X14SparklineUri = "{05C60535-1F16-4fd2-B633-F4F36F0B64E0}";

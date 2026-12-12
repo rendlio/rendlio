@@ -136,10 +136,10 @@ resolution and FS-03 §14's arithmetic are one claim rather than three.
 
 | row | what it is the probe for |
 |---|---|
-| FS-19 **OPEN-9** | `Styled Only` states `lnRef idx="2"`, so the `idx="0"` arm — "no `a:ln` and no line style" — is stated by FS-19 and pinned by nothing here. **Resolved 2026-12-03** on an authored probe rather than on this package: both arms draw no line (`docs/internal/oracle-probes/FS-19-open-rows.md` §3.2). This fixture still pins no occurrence of either. |
+| FS-19 **OPEN-9** | `Styled Only` states `lnRef idx="2"`, so the `idx="0"` arm — "no `a:ln` and no line style" — is stated by FS-19 and pinned by nothing here. **Resolved 2026-12-03** on an authored probe rather than on this package: both arms draw no line (the unpublished oracle-probe record FS-19-open-rows §3.2). This fixture still pins no occurrence of either. |
 | FS-19 **OPEN-7** | `Gradient Rect` is the frame §4's 32-strip banding is asserted over — `ShapeRenderFixtureTests` reads the strips, their rectangles and their colours off the run — and the frame the row's rig task would score at 32 strips against 64. |
 | FS-19 **OPEN-39** | `Gradient Rect` reaches none of the row's nine readings — two stops, an unscaled 90° `a:lin`, `rotWithShape="1"`, no tile — which is what makes it the control the row's probes are read against. |
-| FS-19 **OPEN-8** | `Pattern Rect` states `pct50`. **The reason this row gave is now wrong**: FS-19 §4 no longer treats a `pctN` preset as exact at `N/100`, because all fifty-four coverages were measured on 2026-12-03 (`docs/internal/oracle-probes/FS-19-open-rows.md` §3.5) and only `pct25` and `pct50` are at their nominal value. `pct50` is 32/64, so this frame's coverage is unchanged at 0.5 — by measurement now, not by arithmetic on its name. |
+| FS-19 **OPEN-8** | `Pattern Rect` states `pct50`. **The reason this row gave is now wrong**: FS-19 §4 no longer treats a `pctN` preset as exact at `N/100`, because all fifty-four coverages were measured on 2026-12-03 (the unpublished oracle-probe record FS-19-open-rows §3.5) and only `pct25` and `pct50` are at their nominal value. `pct50` is 32/64, so this frame's coverage is unchanged at 0.5 — by measurement now, not by arithmetic on its name. |
 | FS-03 **OPEN-49** | every two-cell rectangle above is named half-open, the same reading `LAY/drawing-extent` pins. |
 | FS-03 **OPEN-50** | `Hidden Rect` is read, is the twelfth of fifteen, and extends nothing. |
 | FS-03 **OPEN-52** | not reachable: every column of this sheet has width and every row has height. |

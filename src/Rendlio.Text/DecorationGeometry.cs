@@ -169,7 +169,7 @@ internal static class DecorationGeometry
     /// would replace a documented provisional number with an undocumented invented one. When the rig
     /// has reported, it moves here, in one change, with FS-06 §8's prose and the fixture's golden
     /// beside it. What the rig has to measure, and the table its readings go in, is
-    /// <c>docs/internal/oracle-probes/FS-06-open-5-accounting-underline.md</c>.
+    /// the unpublished oracle-probe record <c>FS-06-open-5-accounting-underline</c>.
     /// </para>
     /// <para>
     /// In multiples of <c>t</c> rather than in points because that is how §8's table writes it, and

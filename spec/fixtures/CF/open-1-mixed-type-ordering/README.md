@@ -46,7 +46,7 @@ pwsh -File tools/oracle-probe/fs04-open-1-8.ps1 -Verb display
 `DisplayFormat` is used rather than a screenshot because it reports which rule matched which cell as
 a number, and `Interior.Pattern` distinguishes "no fill" from "a white fill" — a distinction a
 raster cannot make and the whole reading turns on. Results, and the run that produced them, are in
-[`docs/internal/oracle-probes/FS-04-open-1-8.md`](../../../../docs/internal/oracle-probes/FS-04-open-1-8.md) §3.
+the unpublished oracle-probe record FS-04-open-1-8 §3.
 
 **Excel verdict: opens.** Load-bearing rather than incidental — a file Excel refuses to open cannot
 be an oracle input at all. These bytes are the ones measured (SHA-256

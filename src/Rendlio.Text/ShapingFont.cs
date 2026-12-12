@@ -106,9 +106,8 @@ internal sealed class ShapingFont : IDisposable
     /// §6.2's itemization produces a script and no language, so a §6 run leaves
     /// <paramref name="language"/> null and HarfBuzz selects each script's default language system.
     /// <c>GuessSegmentProperties</c> is never called for the same reason: it is the one API here
-    /// that would read the locale. A caller with a language the spec <em>pins</em> — FS-15 §9 step
-    /// 2's <c>en</c> is the only one — passes it, which is a constant of that spec and not machine
-    /// state.
+    /// that would read the locale. A caller with a language the spec <em>pins</em> passes it, which
+    /// is a constant of that spec and not machine state.
     /// </para>
     /// <para>
     /// <b>Clusters are at character level.</b> <c>MonotoneCharacters</c> keeps a combining mark in

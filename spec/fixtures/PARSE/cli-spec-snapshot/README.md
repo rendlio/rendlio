@@ -82,7 +82,7 @@ stamped with its tag holds the surface and not the number.
 The bytes are a pure function of the grammar and the version string: LF line endings on every host,
 two-space indentation, one final newline, UTF-8 without a byte-order mark, ASCII throughout. Nothing
 in them comes from the clock, the environment, a path or the host culture, and `SOURCE_DATE_EPOCH`
-does not reach them — the release date is FS-15 §7's stamp and is not in this file. Debug and
+does not reach them — the release date is the build's release-date stamp and is not in this file. Debug and
 Release render identically, as do Windows and the Linux CI runner; the `linux-gate` engine leg is
 where the second half of that is measured, and `docs/DEVELOPMENT.md` §6 row 6 is the checklist
 row that puts an LF-writing emitter through it.

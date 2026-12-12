@@ -32,7 +32,7 @@ namespace Rendlio.Engine;
 /// that rung from <c>diagnose</c> as it does from <c>convert</c> — two verbs disagreeing about one
 /// file is the silence FS-00 §7 calls a defect. FS-04 §3's collection is what answers it: every
 /// code the module owns is raised there, "before a cell is looked at"
-/// (<c>docs/internal/cf-stage-placement.md</c>), because each is a fact about a <em>rule</em> — which
+/// (the unpublished cf-stage-placement note), because each is a fact about a <em>rule</em> — which
 /// range it names, which <c>@dxfId</c> it claims, whether its condition needs an engine this build
 /// has not got. None of that needs a page. <b>W2512 is not an exception to that</b>, whatever its
 /// place among §8's caps suggests: the first cap counts the rules a sheet states, so

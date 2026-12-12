@@ -418,8 +418,7 @@ internal static class PolicyEvaluator
     /// committed snapshot (DEP011/DEP012), and every locked crate has a row there to be read
     /// (DEP018);</item>
     /// <item>every <c>Cargo.lock</c> the sweep reaches is named by SOME entry (DEP017) — the whole
-    /// tree bar <see cref="NativeComponentScanner.ProbeRoot"/>, the one subtree whose locks measure
-    /// an upstream instead of describing something this repo builds.</item>
+    /// tree.</item>
     /// </list>
     /// The fourth is what kept the other three alive while the register was empty: with no crate
     /// tree in the repo rules 1–3 were vacuous, and the commit that first added one turned them on

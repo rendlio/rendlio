@@ -30,7 +30,7 @@
 # security advisories — a promise that is not deliverable if every bump touching a multi-targeted
 # project or a transitive consumer needs someone to regenerate 74 lock files by hand first.
 #
-# WHAT IT DOES. Checks the branch out, restores the same four solutions build.yml restores —
+# WHAT IT DOES. Checks the branch out, restores the same three solutions build.yml restores —
 # UNLOCKED, whole-solution and with RestoreForceEvaluate, which is what regenerates every target
 # framework of every project and not just the ones a bump names — proves the result passes the
 # locked restore, commits the lock files back, and then starts the checks that read them. build.yml's
@@ -158,7 +158,7 @@ jobs:
         with:
           global-json-file: global.json
 
-      # The four solutions build.yml restores, in the same order and for the same reason: the
+      # The three solutions build.yml restores, in the same order and for the same reason: the
       # lane applications under apps/ and the recalc shim's test lane under native/ are not
       # members of rendlio.sln, and their lock files are as much a part of what CI's locked
       # restore reads as the engine's are.

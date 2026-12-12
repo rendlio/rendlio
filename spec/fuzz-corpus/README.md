@@ -32,7 +32,7 @@ not the `id:000000,sig:06,…` AFL assigned it. No extension is required.
 Note the ordering that follows from this: a crash is filed in the ledger **first** (within 24
 hours, per the SLA) and its bytes land here **only once the fix does**. Committing the bytes of a
 crash that still reproduces turns the replay net below red on every PR, which is the correct
-behaviour of the net and the wrong way to file a crash. `docs/internal/fuzzing-ops.md` is the
+behaviour of the net and the wrong way to file a crash. The unpublished fuzzing-ops note is the
 procedure.
 
 ## The regression net

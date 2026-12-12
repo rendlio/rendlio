@@ -147,7 +147,7 @@ internal sealed class CfColorScaleRamp
     /// "<c>v ≥ t(m−1)</c> → colour <c>c(m−1)</c>; else <c>v ≤ t0</c> → colour <c>c0</c>" — when
     /// every value in scope is equal the clamp collapses every threshold onto one and both tests
     /// hold, and the measured answer is the <em>maximum</em> colour (FS-04 Open 8, resolved;
-    /// evidence <c>docs/internal/oracle-probes/FS-04-open-1-8.md</c> §9). Swapping the two lines
+    /// the unpublished oracle-probe record <c>FS-04-open-1-8</c> §9). Swapping the two lines
     /// below is not a refactor: it is the reading the probe falsified, for 2- and 3-colour scales
     /// alike.</para>
     /// <para><b>Step 2's equal-threshold guard is stated and is unreachable from here</b>, which is

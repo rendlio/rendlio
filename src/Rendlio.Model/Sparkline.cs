@@ -7,7 +7,7 @@ namespace Rendlio.Model;
 /// <see cref="Line"/> is the value an <b>absent</b> <c>@type</c> takes, measured on both sides of
 /// Excel: its writer emits no <c>@type</c> for a line group, and its reader resolves a part that
 /// states none back to a line group
-/// (<c>docs/internal/oracle-probes/FS-04-sparklines.md</c> §3, §5).
+/// (the unpublished oracle-probe record FS-04-sparklines §3, §5).
 /// </remarks>
 public enum SparklineType
 {
@@ -39,7 +39,7 @@ public enum SparklineEmptyCells
     /// <summary>
     /// The point is <c>0</c>. <b>The default</b> when the attribute is absent, measured on both
     /// sides: <c>zero</c> is the one value Excel's writer omits, and an absent attribute is what its
-    /// reader resolves to (<c>docs/internal/oracle-probes/FS-04-sparklines.md</c> §5).
+    /// reader resolves to (the unpublished oracle-probe record FS-04-sparklines §5).
     /// </summary>
     Zero,
 
@@ -59,7 +59,7 @@ public enum SparklineEmptyCells
 /// <remarks>
 /// <para><b>Every member is nullable, and a stated colour does not mean a drawn mark.</b> Excel
 /// writes all eight on every group it authors, including the five whose flags it never set
-/// (<c>docs/internal/oracle-probes/FS-04-sparklines.md</c> §3) — so visibility is
+/// (the unpublished oracle-probe record FS-04-sparklines §3) — so visibility is
 /// <see cref="SparklineGroup"/>'s flags and never the presence of a colour here. A reader that
 /// inferred one from the other would draw five marks Excel does not.</para>
 /// <para>Null means the element was absent; §9.5 states a fallback for each, and those fallbacks are
@@ -126,7 +126,7 @@ public sealed record Sparkline(
 /// <para><b>Absence is never ambiguous here.</b> Excel writes an attribute only when it is on, so
 /// every <c>bool</c> below is <see langword="false"/> for an absent attribute and the two scalars
 /// carry §9.1's measured defaults
-/// (<c>docs/internal/oracle-probes/FS-04-sparklines.md</c> §3, §5).</para>
+/// (the unpublished oracle-probe record FS-04-sparklines §3, §5).</para>
 /// </remarks>
 /// <param name="Type">What the group draws.</param>
 /// <param name="LineWeightPt">
@@ -171,7 +171,7 @@ public sealed record SparklineGroup(
     /// <remarks>
     /// Measured, not assumed: the probe stripped the attribute out of a saved part, re-opened it in
     /// Excel and read <c>LineWeight = 0.75</c> back off the object model
-    /// (<c>docs/internal/oracle-probes/FS-04-sparklines.md</c> §5).
+    /// (the unpublished oracle-probe record FS-04-sparklines §5).
     /// </remarks>
     public const double DefaultLineWeightPt = 0.75;
 

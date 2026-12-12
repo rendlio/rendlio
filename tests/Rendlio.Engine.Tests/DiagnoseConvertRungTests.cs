@@ -422,10 +422,6 @@ public sealed class DiagnoseConvertRungTests
                 input,
                 ConversionDestination.ToFile(output.PathTo(ConversionRun.DocumentName), null),
 
-                // Unlicensed, as every run in this assembly is: FS-15 §12's W9001 is an `info`
-                // warning and FS-09 §4's severity floor keeps it off the ladder, so it moves neither
-                // verb's rung.
-                ConversionRun.Unlicensed,
                 RecalcEngineSources.None),
             static _ => { }).Status;
     }

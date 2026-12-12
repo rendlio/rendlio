@@ -287,7 +287,7 @@ public sealed class CfCellIsTests
         Match(Rule(CfOperator.NotBetween, Text("a"), Text("z")), new CellValue.Number(1)).ShouldBeTrue();
 
         // Which is why the pair below is here: it is the probe's own discriminator (column G of
-        // `docs/internal/oracle-probes/FS-04-open-1-8.md` §3 — `between 0, "z"`, the one rule whose
+        // the unpublished oracle-probe record FS-04-open-1-8 §3 — `between 0, "z"`, the one rule whose
         // operands straddle the class boundary). The number 1 clears a Number lower bound and,
         // ranking below Text, clears the Text upper bound too — so a mixed pair matches here. The
         // old rule answered false for both pairs and could not tell them apart; §5.1's does.
@@ -325,7 +325,7 @@ public sealed class CfCellIsTests
     {
         // Flipped. §5.1: "matches when a ≥ min(op1, op2) AND a ≤ max(op1, op2) — Excel normalises
         // a reversed pair, so `between 5, 1` is `between 1, 5`" (measured, Open 2 resolved;
-        // evidence `docs/internal/oracle-probes/FS-04-open-1-8.md` §4). The predecessor of this
+        // evidence the unpublished oracle-probe record FS-04-open-1-8 §4). The predecessor of this
         // test pinned the opposite — "no operand swap", the documented fallback of the open row —
         // and said in its own comment that Open 2's probe would have to delete its assertion to
         // replace it. This is that deletion.

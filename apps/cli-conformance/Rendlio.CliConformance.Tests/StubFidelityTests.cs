@@ -147,7 +147,7 @@ public sealed class StubFidelityTests
             sandbox: false);
 
         // The run is otherwise the T1 run: the variable governs sandbox semantics, not success.
-        run.ExitCode.ShouldBe(1, run.StdErr);
+        run.ExitCode.ShouldBe(0, run.StdErr);
         run.StdErr.ShouldNotContain("RENDLIO_SANDBOX", Case.Sensitive);
 
         var report = CompatReport.ReadAndAssertStandingAssertions(reportPath, run, "convert");
@@ -182,7 +182,7 @@ public sealed class StubFidelityTests
                 Invocations.C1(RepoPaths.Fixture(Fixtures.Valid), output, reportPath),
                 sandbox: false);
 
-            run.ExitCode.ShouldBe(1, run.StdErr);
+            run.ExitCode.ShouldBe(0, run.StdErr);
             run.StdErr.ShouldNotContain(
                 SandboxVariable,
                 Case.Sensitive,

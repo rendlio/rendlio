@@ -5,15 +5,15 @@
 # CI validates: every id referenced anywhere exists here; every entry has ≥1 fixture before its milestone gate.
 #
 # Changing a milestone is not a one-word diff: promoting an id TO M1 takes it out of the corpus
-# flagging probe's population and obliges a re-take of the three committed readings under
-# docs/internal/corpus-intake/. Read docs/FEATURE-REGISTRY-TOOLING.md §9a before you do it — REG017
+# flagging probe's population and obliges a re-take of the three unpublished corpus-intake
+# readings. Read docs/FEATURE-REGISTRY-TOOLING.md §9a before you do it — REG017
 # names the readings if you forget.
 #
 # Family scope: this registry belongs to the grid engine. A future Rendlio engine gets its own
 # sibling registry file sharing the AREA vocabulary; F-* ids are unique family-wide.
 #
 # This file is the reconciled union of every FS module's "Feature registry entries" table
-# (FS-01..FS-12, FS-14, FS-15; FS-13 contributes no F-* ids). Module tables win on id spelling.
+# (FS-01..FS-12, FS-14; FS-13 contributes no F-* ids). Module tables win on id spelling.
 # Owners: keep alphabetical within area.
 
 version: 1

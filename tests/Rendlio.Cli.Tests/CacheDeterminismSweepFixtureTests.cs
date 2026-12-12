@@ -215,7 +215,7 @@ public sealed class CacheDeterminismSweepFixtureTests
     {
         foreach (SweepRun run in Sweeps.Value)
         {
-            run.ExitCode.ShouldBe(Warnings, run.Diagnostics);
+            run.ExitCode.ShouldBe(ReportStatus.Success.ToExitCode(), run.Diagnostics);
 
             run.Names.ShouldBe(
                 [DocumentName, ReportName],

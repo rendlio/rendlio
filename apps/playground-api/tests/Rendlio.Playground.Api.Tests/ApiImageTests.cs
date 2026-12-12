@@ -14,8 +14,7 @@ namespace Rendlio.Playground.Api.Tests;
 /// project builds, or that the publish still happens after the check that could refuse it.</para>
 /// <para><b>The publish job is found by the Dockerfile it builds, never by its name.</b> A job key
 /// written down here would go stale on a rename in silence — green, having read a job that no
-/// longer exists — which is the failure the trigger-coverage suite in the commerce lane already
-/// records against a comment naming a renamed job.</para>
+/// longer exists.</para>
 /// </remarks>
 public sealed partial class ApiImageTests
 {

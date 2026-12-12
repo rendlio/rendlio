@@ -4,7 +4,7 @@ namespace Rendlio.Report;
 
 /// <summary>Which engine produced the report (FS-09 §2).</summary>
 /// <param name="Version">Engine version, e.g. <c>0.3.1</c>.</param>
-/// <param name="ReleaseDate">Release date as <c>yyyy-MM-dd</c> — FS-15 §7 stamps it into the assembly.</param>
+/// <param name="ReleaseDate">Release date as <c>yyyy-MM-dd</c> — the build stamps it into the assembly.</param>
 public sealed record EngineInfo(string Version, string ReleaseDate)
 {
     /// <summary>The product name. Fixed by FS-00 §2 and by the schema's <c>const</c>.</summary>

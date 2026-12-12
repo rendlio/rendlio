@@ -9,7 +9,7 @@ namespace Rendlio.Layout;
 /// </summary>
 /// <remarks>
 /// <para><b>Measured, not provisional.</b> Every number here came off the Open 7 probe's exported
-/// page (evidence <c>docs/internal/oracle-probes/FS-04-open-1-8.md</c> §8) except the 1.5 pt gap in
+/// page (the unpublished oracle-probe record <c>FS-04-open-1-8</c> §8) except the 1.5 pt gap in
 /// <see cref="TextGapPt"/>, which that probe could not reach and which §5.10 carries forward as
 /// Open 18. They are spelled digit for digit as §5.10 spells them rather than derived from one
 /// another, for the reason <see cref="LayoutConstants"/> gives about two spellings of one constant

@@ -96,7 +96,7 @@ Then review the diff, re-probe the workbook and refresh `spec/excel-verdicts.jso
 Every code here carries its conditions on sections 1 and 2 only, which is the shape §4's hostile-limits
 paragraph allows and Excel writes — the fixture that proves the *other* shape is refused is
 `NUM/invalid-formats`, whose `[>1]0;0;[<0]0` cell Excel will not load
-(`docs/internal/oracle-probes/FS-02-num-fixture-load.md` §4). The verdict is measured, not assumed:
+(the unpublished oracle-probe record FS-02-num-fixture-load §4). The verdict is measured, not assumed:
 `spec/excel-verdicts.json` records it from a `tools/fixture-verdicts probe` run against local desktop
 Excel, and the row names the build that observed it. The probe answers only "does the file load".
 

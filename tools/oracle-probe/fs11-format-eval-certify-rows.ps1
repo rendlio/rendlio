@@ -13,7 +13,7 @@
 
     `Verdict` defaults to `certified` and is overridden, per row, by what the measurement actually
     found. A row reading `not-certified` is a MEASURED mismatch with an entry in
-    `docs/internal/discovery/RE-1153-certification.md`; it is never a guess, and the certification
+    the unpublished discovery note RE-1153-certification; it is never a guess, and the certification
     suite asserts this column from both sides.
 #>
 

@@ -14,7 +14,7 @@ namespace Rendlio.Ooxml.Tests;
 /// fixture: its job is to be opened by licensed desktop Excel and printed, so the five FS-04 §1
 /// attributes that only ever get a default on the <c>x14:dataBar</c> element can be observed on a
 /// classic <c>dataBar</c> that has no x14 twin. See
-/// <c>docs/internal/oracle-probes/FS-04-open-9.md</c> for the run and the readings.</para>
+/// the unpublished oracle-probe record FS-04-open-9 for the run and the readings.</para>
 /// <para>The other seven are <b>evaluation</b> fixtures for FS-04 §3, §5.1, §5.3 and the detection
 /// rows of §5 and §Scope. Their expectations live in <c>tests/Rendlio.Layout.Tests</c>, not here —
 /// FS-04 owns what these workbooks are <em>for</em>, and this project owns only how a package is put

@@ -26,7 +26,7 @@ public sealed class EmailMessageTests
                 "unsupported-content",
                 ExitCode: 2,
                 Pages: 12,
-                WarningCodes: ["W9001", "W3021", "W3022"],
+                WarningCodes: ["W1010", "W3021", "W3022"],
                 Features: Features(rendered: 41, approximated: 2, unsupported: 1))),
             Email);
 
@@ -103,7 +103,7 @@ public sealed class EmailMessageTests
         // Nothing here reads a clock, a culture or a dictionary order — featureSummary's four keys are
         // written in the schema's enum order rather than enumerated from a map — so equal inputs must
         // give equal bytes.
-        var report = new CompatReport("warnings", 1, 3, ["W9001"], Features(rendered: 2, approximated: 1));
+        var report = new CompatReport("warnings", 1, 3, ["W3022"], Features(rendered: 2, approximated: 1));
 
         EmailMessage.Compose(Completion(report), Email)
             .ShouldBe(EmailMessage.Compose(Completion(report), Email));

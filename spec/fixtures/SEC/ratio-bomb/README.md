@@ -95,7 +95,7 @@ what a real shared-string table looks like — is **not** a bomb, because it is 
 ## Open decisions this fixture feeds
 
 FS-12 **OPEN-2** is closed: the floor stayed at 1 MiB and the cap moved 200:1 → 1000:1. The
-measurement is `docs/internal/discovery/OPEN-2-ratio-floor.md` and its assertions live in
+measurement is the unpublished discovery note OPEN-2-ratio-floor and its assertions live in
 `tests/Rendlio.Ooxml.Tests/CompressionRatioFloorTests.cs`, which pins this fixture from both
 sides — it still trips at the shipped floor, and it stops tripping at 4 MiB.
 

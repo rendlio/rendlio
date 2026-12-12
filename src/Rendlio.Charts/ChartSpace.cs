@@ -30,7 +30,7 @@ public enum DisplayBlanks
 /// renderer owns the defaults because the renderer is where FS-05 states them, and a model that
 /// applied them could not tell "the file said 150" from "the file said nothing" — and 150 is what
 /// §3.1's default for the second case was measured to be, alongside an absent <c>c:overlap</c>
-/// resolving to 0 (<c>docs/internal/oracle-probes/FS-05-open-1-13.md</c> §4). It is the same rule
+/// resolving to 0 (the unpublished oracle-probe record FS-05-open-1-13 §4). It is the same rule
 /// <c>Rendlio.Ooxml.DrawingFrame</c> follows for an anchor.</para>
 /// <para><b>Enumerations carry an <c>Unknown</c> arm rather than dropping the element.</b> Every
 /// rule FS-05 states over these tokens branches on a named value against everything else — §3.1's

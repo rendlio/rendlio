@@ -113,7 +113,7 @@ Then review the diff, re-probe the workbook and refresh `spec/excel-verdicts.jso
 
 **Desktop Excel does not open this workbook, and six of its twenty codes are why** — measured one
 code per workbook, against a `0.00` control opened immediately before each:
-`docs/internal/oracle-probes/FS-02-era-fixture-load.md` §3.
+the unpublished oracle-probe record FS-02-era-fixture-load §3.
 
 The six are `ggge"年"B2m"月"d"日"` and `[DBNum1]B1[DBNum2]0` — the two that put an era token and a
 `B1`/`B2` in one code — plus the four §4-boundary codes at `A17`–`A20`. Every one of the six is

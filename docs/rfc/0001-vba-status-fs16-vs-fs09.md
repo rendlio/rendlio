@@ -52,7 +52,7 @@ file; if it moves, note that nothing cites it by path yet except the work item t
 an architecture decision, that is a separate document in `docs/adr/` and this one becomes its input.
 
 One constraint on anything written in this directory: `AdrNumberingTests` scans **every** `.md` in
-the repo outside `docs/internal/` for bare-number and path-shaped citations of the decision records,
+the repo outside the unpublished maintainer notes for bare-number and path-shaped citations of the decision records,
 and fails on one that resolves to no committed document. Cite that tree by directory only, or by a
 number that exists.
 
@@ -144,9 +144,8 @@ Amend FS-16 §13's `play-xlsm-with-vba` row, conformance rows T7 and T12, and th
 
 **Conformance suite.** T7 goes 2 → 1, T12 goes 2 → 1, and T7's real-trigger cell loses its "but see
 OPEN-A" — which promotes T7 to what §2 of that document calls "the strongest contract rows … same
-bytes in, same code out". Standing assertions 1–5 are unaffected: assertion 2 ("`result.status`
-matches the FS-09 §4 ladder for that code") holds by construction, and assertion 5's W9001 is
-untouched.
+bytes in, same code out". The standing assertions are unaffected: assertion 2 ("`result.status`
+matches the FS-09 §4 ladder for that code") holds by construction.
 
 ### 2.4 Option B — the engine texts move to `unsupported` / exit 2
 
@@ -275,8 +274,7 @@ if (hasVba) // FS-01 §2.2: vbaProject.bin → W1010 warn + skipped; the FS-09 �
 The second line is load-bearing, and it is why this is not a one-word status flip. The stub's ladder
 mirrors FS-09 §4 (`anyUnsupported ? 2 : warnings.Count > 0 ? 1 : 0`), and
 `ReportStatusLadderTests.A_skipped_feature_alone_is_not_a_deviation` pins what that means: a lone
-`skipped` entry is `success` / exit **0**. In `convert` the stub's own W9001 would mask the omission
-and T7 would pass at 1 by luck; in `diagnose` the stub adds no W9001, so T12 would fall to exit
+`skipped` entry is `success` / exit **0**. Without the warning, T7 and T12 would fall to exit
 **0** and the report would announce a VBA project with an empty `warnings[]` — which is not the
 pairing FS-01 §2.2 states. W1010's message must be FS-01's template **verbatim**, including the full
 stop and with no placeholders.
@@ -285,8 +283,7 @@ stop and with no placeholders.
 
 - **Finding-code namespace (FS-09 §2.1).** Option A introduces no code and no range. W1010 is
   FS-01's, inside the W1xxx range FS-00 §8 allocates to FS-01; the worker and the playground surface
-  it and never redefine it. The family-shared `W9xxx` range is untouched — W9001 keeps driving the
-  conformance suite's standing assertion 5 exactly as before. Option B would leave a `warn`-severity
+  it and never redefine it. The family-shared `W9xxx` range is untouched. Option B would leave a `warn`-severity
   W1010 driving exit 2, i.e. a code whose severity and whose effect disagree, in a range whose
   severities FS-01 owns.
 - **Envelope core (FS-09 §2/§2.1).** Neither option changes a field, a type, or the schema. The

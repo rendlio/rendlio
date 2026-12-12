@@ -53,7 +53,6 @@ public sealed class UnderlineFixtureTests
     public static TheoryData<string> Open5Documents() => new()
     {
         "docs/FS/FS-06-fonts-text.md",
-        "docs/internal/oracle-probes/FS-06-open-5-accounting-underline.md",
         $"spec/fixtures/{TextFixtures.UnderlineVariants}/README.md",
     };
 

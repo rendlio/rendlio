@@ -57,7 +57,7 @@ of fact about CI; §4 is about the fact that it is not one.
 
 RE-668 built a 360-file public mirror — RE-663's 328 real-world entries from the Apache POI test
 data, plus 32 workbooks authored to close gaps — validated it, and ran the verb. From
-`docs/internal/corpus-intake/gap-batch-2.md` §5:
+the unpublished corpus-intake record gap-batch-2 §5:
 
 ```
 $ harness coverage --report …/gap-batch-2-coverage.json
@@ -82,8 +82,11 @@ per-feature counts are `gap-batch-2-coverage.json`; the console verdict is
 39 of the 41 are the first three classes: behaviour that no workbook can select. The remaining two
 are out of reach for a narrower reason that the module's own §Scope table already states.
 
+The eight `F-LIC-*` IDs were later withdrawn from the registry. The table above is the run
+as measured; Appendix A lists the 33 IDs that remain.
+
 **The four wildcards above are abbreviations for the counts beside them, not selectors, and they must
-not be applied as ones.** The registry holds 14 `F-PDF-*`, 5 `F-PNG-*`, 11 `F-LIC-*` and 11 `F-SEC-*`,
+not be applied as ones.** At the run the registry held 14 `F-PDF-*`, 5 `F-PNG-*`, 11 `F-LIC-*` (since withdrawn) and 11 `F-SEC-*`,
 so expanding them literally selects 41 ids of which 12 are not gaps at all — `F-PDF-annotations`,
 `F-PDF-api-render`, `F-PDF-encryption`, `F-PDF-images`, `F-PNG-api-render`,
 three `F-LIC-*` ids since withdrawn,
@@ -107,7 +110,7 @@ That last part is stated, not inferred. `poi-batch-1.md` §4 writes the tagging 
 — **"a tag is written when the workbook contains the construct the feature names"** — and then names
 the three classes that are therefore never tagged. Those three classes are §2.2's first three rows.
 
-### 2.4 One correction, since overtaken: **41** of the 41 have a fixture
+### 2.4 One correction, since overtaken: **33** of the 41 have a fixture, and the other eight were withdrawn
 
 `OPEN-18`'s discovery column, as filed, prices its second shape on the claim that "39 of the 41
 already have one". **That number was wrong when this section was written — it was 37 — and the shape
@@ -460,16 +463,16 @@ moved,
 no row was resolved, and `harness coverage` is untouched — it reports every gap as HRN007 and exits
 1, as `OPEN-18`'s documented fallback requires until this is ruled.
 
-## Appendix A — the 41 M1 IDs that reach no corpus file
+## Appendix A — the M1 IDs that reach no corpus file
 
-Verbatim from the 41 `HRN007` rows of `docs/internal/corpus-intake/gap-batch-2-coverage.txt`, grouped
-by §2.2's classes. Every one is reported `tagged in 0 corpus files (<3)`. This is the list §3.5 step 2
+Verbatim from the 41 `HRN007` rows of the unpublished corpus-intake record gap-batch-2-coverage.txt, grouped
+by §2.2's classes, less the eight `F-LIC-*` IDs since withdrawn. Every one is reported `tagged in 0 corpus files (<3)`. This is the list §3.5 step 2
 applies to, and the class column is the basis a `corpusSelectable: false` diff would be reviewed
 against; a **·** in the fixture column marks an ID §2.4 also finds with no fixture at all.
 
 **The Class column names an area, never a selector, and no row here may be expanded to one.** Every
-one of these areas holds more registry entries than it has gaps — 14 PDF, 5 PNG, 11 LIC, 11 SEC, 15
-TXT and 31 PARSE entries, against 10 / 4 / 8 / 7 / 4 / 6 gaps (PARSE's six span two rows: the four
+one of these areas holds more registry entries than it has gaps — 14 PDF, 5 PNG, 11 SEC, 15
+TXT and 31 PARSE entries, against 10 / 4 / 7 / 4 / 6 gaps (PARSE's six span two rows: the four
 CLI IDs and the two in the last). Only the IDs written out below are gaps. This is §2.2's warning
 restated for the two areas that caveat does not reach, and where the ratio is worst.
 
@@ -483,6 +486,7 @@ restated for the two areas that caveat does not reach, and where the ratio is wo
 | Layout consequence, no markup (2) | `F-LAY-spill`, `F-NUM-hash-fill` | 0 |
 | Input the corpus may not hold (2) | `F-PARSE-encrypted-detect`, `F-PARSE-xlsb-refusal` | 0 |
 
-41 IDs, 0 of them with no fixture. The first seven rows are §2.2's first three classes (39); the last
-row is its fourth. PDF and PNG are one class in §2.2 and two rows here, split only by area; LIC, SEC,
-TXT and PARSE are one class there (23) and four rows here for the same reason.
+33 IDs, 0 of them with no fixture. The first six rows are §2.2's first three classes (31); the last
+row is its fourth. PDF and PNG are one class in §2.2 and two rows here, split only by area; SEC,
+TXT and PARSE are one class there (23 at the run, 15 without the withdrawn LIC IDs) and three rows
+here for the same reason.

@@ -22,7 +22,7 @@ namespace Rendlio.Charts;
 /// states it and because a model that applied them could not tell a file that said 150 from one
 /// that said nothing — and §3.1's defaults for that second case are measured: an absent
 /// <c>c:gapWidth</c> is 150 and an absent <c>c:overlap</c> is 0, ECMA's rather than the −27 Excel
-/// writes (<c>docs/internal/oracle-probes/FS-05-open-1-13.md</c> §4). And nothing here reports:
+/// writes (the unpublished oracle-probe record FS-05-open-1-13 §4). And nothing here reports:
 /// the constructs a chart part carries are §12's sentence, raised by
 /// <see cref="ChartParts.Report"/>, and a second entry from this read would say the same thing
 /// twice.</para>
@@ -498,7 +498,7 @@ public static class ChartReader
                         // a marker spec — two different content models under one name, and the
                         // distinction §12's F-CHT-markers row keys its second arm on: a c:marker
                         // whose parent is c:ser and which has no c:symbol child
-                        // (docs/internal/oracle-probes/FS-05-open-1-13.md §5). The parent decides,
+                        // (the unpublished oracle-probe record FS-05-open-1-13 §5). The parent decides,
                         // and here the parent is the plot.
                         showMarker = ChartXml.Flag(reader);
                         return false;

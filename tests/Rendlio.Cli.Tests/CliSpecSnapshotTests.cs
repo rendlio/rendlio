@@ -232,7 +232,6 @@ public sealed class CliSpecSnapshotTests
 
     [Theory]
     [InlineData(CliGrammar.Diagnose)]
-    [InlineData(CliGrammar.License)]
     [InlineData(CliGrammar.Fonts)]
     [InlineData(CliGrammar.Version)]
     public void Every_option_FS10_section_3_gives_a_command_is_present_exactly_once_under_it(string command)

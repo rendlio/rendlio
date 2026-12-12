@@ -15,7 +15,7 @@ namespace Rendlio.Layout;
 /// value" — so a reader that computed a coverage from a preset's name would be wrong for ten of the
 /// twelve `pctN`s and would have nothing at all to say about the other forty-two. They live in one
 /// file because each is a transcription with a record behind it
-/// (<c>docs/internal/oracle-probes/FS-19-open-rows.md</c>), and a transcription is worth keeping
+/// (the unpublished oracle-probe record <c>FS-19-open-rows</c>), and a transcription is worth keeping
 /// where a reader can count it against the document it came from.
 /// </para>
 /// <para>

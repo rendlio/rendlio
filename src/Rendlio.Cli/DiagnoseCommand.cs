@@ -1,6 +1,5 @@
 using System.Security.Cryptography;
 using Rendlio.Engine;
-using Rendlio.Licensing;
 using Rendlio.Ooxml;
 using Rendlio.Report;
 
@@ -190,27 +189,6 @@ public static class DiagnoseCommand
                 $"'{input}' could not be read: {failure.Message}"));
         }
 
-        // FS-10 §7.1's licenseMode row, for the one command in this build that actually writes a
-        // report to a file. §7.1 admits every §2/§7 row "with its effective value", and says of a
-        // null in a completed run that it "is a defect, as for `referenceDate`" — the sibling row
-        // filled two lines below from host.Today for exactly that reason. A diagnose run has an
-        // effective licence mode whether or not it renders anything: FS-15 §4's discovery is a
-        // property of the host, not of what the run writes.
-        //
-        // FS-10 §3 gives this command no `--license` row, so the explicit path is null and only
-        // items 2-4 of the order are read. An Invalid outcome from item 2's variable still refuses
-        // the run — FS-15 §5 step 9 says "exit 3 in the CLI" without qualifying the command, and the
-        // one command it is qualified for is `license info`, by §10's own "exit 0 always".
-        if (!LicenseGate.TryResolve(
-                host,
-                license: null,
-                LicenseGate.Remedy.ForDiagnose,
-                out LicenseOutcome? license,
-                out LicenseRefusal? unlicensed))
-        {
-            return LicenseGate.Refuse(diagnostics, unlicensed);
-        }
-
         return Inspect(
             diagnostics,
             input,
@@ -245,7 +223,6 @@ public static class DiagnoseCommand
                     FontsDirs = environment.FontsDirs,
                     Recalculate = environment.Recalculate,
                     ReferenceDate = host.Today,
-                    LicenseMode = LicenseModes.For(license),
                     Sandbox = host.Sandbox.IsEnabled,
                 },
             });

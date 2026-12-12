@@ -7,7 +7,7 @@ decides to replace with per-family ids when the implementation children land.
 **Provenance: authored by desktop Excel** through its own object model and saved by Excel
 (`docProps/app.xml` names Microsoft Excel). Built by `tools/oracle-probe/fs05-charts.ps1 -Verb m6`,
 Excel 16.0.20326.20144, 2026-12-04 (RE-1246). Measurements:
-[`docs/internal/oracle-probes/FS-05-m6-families.md`](../../../../docs/internal/oracle-probes/FS-05-m6-families.md) §7.
+the unpublished oracle-probe record FS-05-m6-families §7.
 
 ## Intent
 

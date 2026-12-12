@@ -10,7 +10,7 @@ sketch, isolation), FS-11 OPEN-1 (wire format), FS-04 §5.1 (`cellIs` operand re
 FS-00 §5 (licence policy; widening the allow-list needs its own ADR), FS-12 §15 (supply chain),
 ADR-002 (cached values first; recalculation only via external permissive engines; Formualizer
 primary, IronCalc fallback), ADR-003 (.NET core; Rust consumed as pre-built native libraries).
-Evidence: `docs/internal/discovery/RE-1153-engine-spike.md` and the prototype beside it.
+Evidence: the unpublished discovery note RE-1153-engine-spike and the prototype beside it.
 Tracker: RE-1172, under the RE-1153 programme.
 
 **Accepted by RE-1175, on RE-1172's evidence and without amending it.** RE-1172 produced the
@@ -533,7 +533,7 @@ An ADR is prose, and prose stops describing the tree in one commit. The half tha
   attestation too — `d9d93c1ad` brought both. The sweep reads the filesystem rather than the index,
   which is the direction that makes it useful — the developer it is for has not committed yet —
   with one carve-out:
-  `docs/internal/discovery/`, where re-running a spike probe under decision 7 writes a lock that
+  the unpublished discovery notes, where re-running a spike probe under decision 7 writes a lock that
   measures an upstream and ships nothing (README §11, and `.gitignore` covers the same paths).
 - **`licence-gate sbom-merge`** puts the crates into both CycloneDX BOMs, which FS-12 §15.3's
   generator cannot do — it enumerates the NuGet graph, and a crate compiled into a `cdylib` is in no

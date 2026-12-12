@@ -126,7 +126,7 @@ public sealed class PlaygroundServerGuardTests
         // arrives as a transport error on a test that never reached the service. That is not a
         // hypothetical: with only the client's deadline moved and the server still on Kestrel's
         // 130-second default, this suite's reds turned into exactly that, 45 of them
-        // (docs/internal/test-results — RE-483). ServerIdleTimeout is what closed the window, and
+        // (the project's unpublished test-results notes, RE-483). ServerIdleTimeout is what closed the window, and
         // this is the statement that it stays closed.
         //
         // Read off the framework's own default rather than a literal, the way the tests above read

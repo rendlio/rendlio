@@ -2,7 +2,7 @@
 //!
 //! Three planes per value payload — a kind byte, an `f64` little-endian word, and a pooled UTF-8
 //! string plane addressed by `u32` offsets — plus a sparse address plane. Measured against UTF-8
-//! JSON on a 200,000-cell snapshot in `docs/internal/discovery/RE-1153-engine-spike.md` item 9:
+//! JSON on a 200,000-cell snapshot in the unpublished discovery note RE-1153-engine-spike item 9:
 //! 2,755,507 bytes against 3,893,657, and a 9-17 ms round trip against 623-742 ms.
 //!
 //! Every integer is little-endian. Reads are bounds-checked and return `Err`; a malformed blob is

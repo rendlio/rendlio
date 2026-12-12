@@ -13,7 +13,6 @@
     <ProjectReference Include="..\Rendlio.Render.Png\Rendlio.Render.Png.csproj" />
     <ProjectReference Include="..\Rendlio.Report\Rendlio.Report.csproj" />
     <ProjectReference Include="..\Rendlio.Recalc\Rendlio.Recalc.csproj" />
-    <ProjectReference Include="..\Rendlio.Licensing\Rendlio.Licensing.csproj" />
   </ItemGroup>
 
   <ItemGroup>

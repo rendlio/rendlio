@@ -761,7 +761,7 @@ public sealed class ConfidentialStoreTests
         // file is counted twice in `files`, in a band, in `acceptablePct` and in `honestFlagging` —
         // and a PUBLIC id would then appear twice in `perFile`, which FS-13 §5's amendment gives a
         // scoreboard no reading for. Measured once already, across builds rather than roots:
-        // docs/internal/fidelity/first-score/README.md §9.
+        // the unpublished fidelity note first-score §9.
         //
         // The corpus holds ONE entry for the id, which is what separates this from
         // `Export_benchmarks_refuses_a_score_whose_id_both_roots_claim` above: that row is two
@@ -848,7 +848,7 @@ public sealed class ConfidentialStoreTests
     [Fact]
     public void Export_benchmarks_refuses_three_builds_of_one_version_spread_over_both_run_trees()
     {
-        // The tree RE-1444 was filed from, in miniature; docs/internal/fidelity/first-score/README.md
+        // The tree RE-1444 was filed from, in miniature; the unpublished fidelity note first-score
         // §9 has the measurement. The checkout's run root holds one build, the store's two others, and
         // the later of those two holds one score for an id the earlier already holds. Every
         // document carries one engine.version, as every build of 1.0.0 does, so the only thing that

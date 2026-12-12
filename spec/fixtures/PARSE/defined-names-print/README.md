@@ -59,7 +59,7 @@ committed bytes to `tools/fixture-verdicts -- probe`. It did **not** until 2026-
 stub sheets were `<worksheet><sheetViews/></worksheet>`, which is invalid twice over —
 `CT_SheetViews` requires at least one `sheetView` and `CT_Worksheet` requires a `sheetData` — and
 each half was on its own enough for Excel to refuse the file
-([`docs/internal/oracle-probes/RE-141-fixture-refusals.md`](../../../../docs/internal/oracle-probes/RE-141-fixture-refusals.md)
+(the unpublished oracle-probe record RE-141-fixture-refusals
 §3). The stubs are now `<worksheet><sheetData/></worksheet>`, the smallest body the type admits.
 Nothing this fixture asserts reaches a sheet part, so no pinned value moved.
 

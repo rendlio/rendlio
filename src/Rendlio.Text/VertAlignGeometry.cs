@@ -16,7 +16,7 @@ namespace Rendlio.Text;
 /// rig has reported, the three move here, in one change, with FS-06 §7's prose and
 /// <c>spec/fixtures/TXT/vertalign-super-sub</c>'s golden beside them. What the rig has to measure,
 /// and the table its readings go in, is
-/// <c>docs/internal/oracle-probes/FS-06-open-4-vertalign-factors.md</c>.
+/// the unpublished oracle-probe record <c>FS-06-open-4-vertalign-factors</c>.
 /// </para>
 /// <para>
 /// Internal, and in one place only, for the reason <c>FontMeasurement.RowPaddingPx</c> is (FS-06

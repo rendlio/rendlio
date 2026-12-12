@@ -253,14 +253,12 @@ public sealed class CliContractTests
         // change what the playground converts. AZURE_* stands for the managed-identity variables the
         // SDK reads.
         using var parent = new TemporaryEnvironment(
-            ("RENDLIO_LICENSE", "/etc/rendlio/Rendlio.Sheets.license"),
             ("RENDLIO_FONTS_DIR", "/usr/share/fonts"),
             ("PLAY_STUB_EXIT", "5"),
             ("AZURE_CLIENT_ID", "00000000-0000-0000-0000-000000000000"));
 
         IReadOnlyDictionary<string, string> environment = CliRunner.BuildEnvironment();
 
-        environment.ShouldNotContainKey("RENDLIO_LICENSE");
         environment.ShouldNotContainKey("RENDLIO_FONTS_DIR");
         environment.ShouldNotContainKey("PLAY_STUB_EXIT");
         environment.ShouldNotContainKey("AZURE_CLIENT_ID");
@@ -271,7 +269,7 @@ public sealed class CliContractTests
     public async Task Given_a_stub_hook_in_the_parent_When_a_job_runs_with_the_default_environment_Then_it_does_not_reach_the_child()
     {
         // The scrubbing, proven end to end rather than on the dictionary alone. PLAY_STUB_EXIT=5 would
-        // make the stub exit 5; the job comes back done/1, which is what a run with no hooks does — so
+        // make the stub exit 5; the job comes back done/0, which is what a run with no hooks does — so
         // the variable did not cross the process boundary. It is also the reason CliRunner takes an
         // environment at all: the rest of this suite has to get past exactly this.
         using var parent = new TemporaryEnvironment((StubCli.ExitHook, "5"));
@@ -283,7 +281,7 @@ public sealed class CliContractTests
 
         System.Text.Json.JsonElement status = scenario.Status();
         status.GetProperty("status").GetString().ShouldBe(JobStatus.Done);
-        status.GetProperty("exitCode").GetInt32().ShouldBe(1);
+        status.GetProperty("exitCode").GetInt32().ShouldBe(0);
     }
 
     [Fact]

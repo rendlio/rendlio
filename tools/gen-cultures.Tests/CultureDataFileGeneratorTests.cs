@@ -76,7 +76,7 @@ public sealed class CultureDataFileGeneratorTests
         rendered.ShouldContain("Host OS      : Test OS 1.0");
         rendered.ShouldContain("ICU          : 70.0.0.0");
         rendered.ShouldContain("CI must never regenerate-and-diff");
-        rendered.ShouldContain("docs/internal/culture-snapshot.md");
+        rendered.ShouldContain("the unpublished culture-snapshot note");
         rendered.ShouldEndWith("}\n");
     }
 

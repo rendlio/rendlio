@@ -22,7 +22,7 @@ the first is a valid workbook:
 - **Excel-refused by design.** The bytes are out of contract *on purpose*, because the thing being
   pinned is how a reader behaves when handed input Excel itself will not accept. `FS-01 OPEN-9`'s
   unordered `sheetData` is the clean example: the probe run in
-  [`docs/internal/oracle-probes/FS-01-open-1-6-7-9.md`](../../docs/internal/oracle-probes/FS-01-open-1-6-7-9.md)
+  the unpublished oracle-probe record FS-01-open-1-6-7-9
   §6 established that Excel refuses those files outright, and Rendlio's decision to tolerate-and-warn
   (W1030) is only meaningful *because* it does.
 - **Hostile.** Deliberate attack payloads implementing FS-12 §2's threat table.
@@ -179,7 +179,7 @@ invalid thing the point?"** — and it has to be asked construct by construct, b
 answered it both ways. RE-141's three, reported by the operator rather than caught by the gate,
 split the same way: `theme-tints` and `defined-names-print` fixed, `workbook-sheets` declared. Its
 root causes are in
-[`docs/internal/oracle-probes/RE-141-fixture-refusals.md`](../../docs/internal/oracle-probes/RE-141-fixture-refusals.md).
+the unpublished oracle-probe record RE-141-fixture-refusals.
 
 The five rows the gate found itself — `cf-blocks-parse`, `detect-only-parts`, `rich-text-escapes`
 and the two `STY/` rows — were the mechanism paying for itself: each was a hand-authored package
@@ -239,9 +239,9 @@ open, with no assertion of the fixture moved.
 
 Full per-construct tables, the constructs that turned out **not** to be causes — the expensive half —
 and the probe driver, retained this time:
-[`docs/internal/oracle-probes/excel-refusals-style-fixtures.md`](../../docs/internal/oracle-probes/excel-refusals-style-fixtures.md)
+the unpublished oracle-probe record excel-refusals-style-fixtures
 for the four style-fixture rows, and
-[`docs/internal/oracle-probes/cf-blocks-parse-refusal.md`](../../docs/internal/oracle-probes/cf-blocks-parse-refusal.md)
+the unpublished oracle-probe record cf-blocks-parse-refusal
 for `PARSE/cf-blocks-parse`, whose §5 also carries the leave-one-out that closes its count at four.
 The style-fixtures record's §7 owner table is a snapshot of the run, like §2's verdicts: the two
 RE-173 rows in it are resolved.

@@ -168,7 +168,7 @@ internal sealed class TrueTypeFace
     /// same edges from either spelling but chooses between its analytic and its supersampling
     /// anti-aliaser by the path's point count against its bounds (<c>SkScan::AntiFillPath</c>,
     /// <c>countPoints() &lt; max(width, height) / 2 − 10</c>), so the extra point FreeType's
-    /// decomposer emits per contour (FS-15 OPEN-10 (a)) flips a small polygon from one to the other
+    /// decomposer emits per contour flips a small polygon from one to the other
     /// — measured 2026-11-12: Carlito-Regular's 'F' rasterises 98 bytes differently, by up to 16
     /// levels, in the two spellings, while its '=' rasterises the same. One spelling, always, is
     /// what makes a glyph's pixels a function of the glyph and the size alone.

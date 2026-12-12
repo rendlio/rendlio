@@ -121,7 +121,7 @@ internal static class ChartDefaults
     /// <summary>§5 step 1: the major unit for the same case.</summary>
     /// <remarks>
     /// Measured: data that is all zeros gives 0 … 1 at unit 0.1 on all three families
-    /// (<c>docs/internal/oracle-probes/FS-05-open-1-13.md</c> §8). It is also the unit the two
+    /// (the unpublished oracle-probe record FS-05-open-1-13 §8). It is also the unit the two
     /// documented fallbacks below step 1 fall back <em>to</em> — a span that is not a finite number
     /// (<c>OPEN-32</c>(q)) and a degenerate one — so <see cref="ChartRenderer"/> quotes it in the
     /// report detail for the first of those, and the two numbers move together.
@@ -260,7 +260,7 @@ internal static class ChartDefaults
     /// <remarks>
     /// Measured on the rig at build 16.0.20326: <c>&lt;c:size val="5"/&gt;</c>, Excel's own
     /// <c>MarkerSize</c> of 5, and a drawn extent of 5.04 pt — one 0.12 pt quantum from it
-    /// (<c>docs/internal/oracle-probes/FS-05-open-1-13.md</c> §5, §12).
+    /// (the unpublished oracle-probe record FS-05-open-1-13 §5, §12).
     /// </remarks>
     internal const double MarkerSizePt = 5.0;
 
@@ -298,7 +298,7 @@ internal static class ChartDefaults
     /// Every §9 metric on this page is measured on the rig at build 16.0.20326 over eight legend
     /// pages — r, l, t, b, tr, overlay, long names and a line-family page — on two agreeing paths,
     /// the drawn geometry and Excel's own <c>Legend</c>/<c>LegendEntry</c> rectangles
-    /// (<c>docs/internal/oracle-probes/FS-05-open-1-13.md</c> §9). FS-05 <b>Open 7</b>, which asked
+    /// (the unpublished oracle-probe record FS-05-open-1-13 §9). FS-05 <b>Open 7</b>, which asked
     /// for exactly that calibration, is struck by it.
     /// </remarks>
     internal const double LegendSampleSizePt = 4.94;
@@ -307,7 +307,7 @@ internal static class ChartDefaults
     /// <remarks>
     /// "Horizontal line 19.20 pt long at series width/colour, with the series marker centred on it" —
     /// measured on the line-family legend page, the stroke running x 396.46 → 415.66 and the marker
-    /// centred at its exact midpoint (<c>docs/internal/oracle-probes/FS-05-open-1-13.md</c> §9).
+    /// centred at its exact midpoint (the unpublished oracle-probe record FS-05-open-1-13 §9).
     /// </remarks>
     internal const double LegendLineSampleLengthPt = 19.20;
 

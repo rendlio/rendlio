@@ -4,7 +4,6 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Rendlio.Engine;
 using Rendlio.Ir;
-using Rendlio.Licensing;
 using Rendlio.Ooxml;
 using Rendlio.Report;
 
@@ -59,7 +58,7 @@ public sealed partial class ConvertDeterminismLimitsTests
     /// <summary>FS-10 §4 row 1 — output written, and the report has warnings.</summary>
     /// <remarks>
     /// What every rendering row here gets: the rendering workbook earns one deviation of its own,
-    /// in the report and FS-09 §4 puts any warnings-array entry above <c>success</c>.
+    /// which FS-09 §4 puts above <c>success</c>.
     /// </remarks>
     private static readonly int Warnings = ReportStatus.Warnings.ToExitCode();
 
@@ -164,7 +163,7 @@ public sealed partial class ConvertDeterminismLimitsTests
         // says the two renderings "differ in indentation and in nothing else": re-rendering the
         // report's own block is what makes that claim testable rather than assumed.
         CanonicalOptions.ToJson(echoed).ShouldBe(
-            Echo(Unlicensed(Read(Input(Fixture), "-o", "out.pdf", "--deterministic"))));
+            Echo(Read(Input(Fixture), "-o", "out.pdf", "--deterministic")));
 
         echoed[CanonicalOptions.DeterministicKey]!.GetValue<bool>().ShouldBeTrue();
     }
@@ -689,7 +688,7 @@ public sealed partial class ConvertDeterminismLimitsTests
                 [
                     .. File.ReadAllBytes(Input(RenderingWorkbook)),
                     .. CanonicalOptions.ToUtf8(
-                        Unlicensed(Read(DeterministicArgv(output))),
+                        Read(DeterministicArgv(output)),
                         ResourceLimits.Defaults),
                 ]).Take(DocumentIdBytes),
         ];
@@ -843,13 +842,7 @@ public sealed partial class ConvertDeterminismLimitsTests
         // FS-10 §6's block closes "every convert/diagnose", and this run is one: it converted. The
         // remedy above tells the user their document is complete, and this block is the only place
         // this binary says what is ON it — so a branch that printed the one and not the other would
-        // assure them of a file and never mention that it carries FS-15 §9's evaluation watermark.
-        run.Diagnostics.ShouldContain(
-            LicenseWarnings.NoLicenceFound,
-            Case.Sensitive,
-            "W9001 reaches a user through §6's block and nowhere else, and this branch is where a "
-            + "user is likeliest to stop reading.");
-
+        // assure them of a file and never say what it carries.
         run.Diagnostics.ShouldContain(
             "(1 page,",
             Case.Sensitive,
@@ -957,7 +950,7 @@ public sealed partial class ConvertDeterminismLimitsTests
         // ID — which is the failure the echo exists to make impossible.
         CanonicalOptions.ToJson(echoed).ShouldBe(
             CanonicalOptions.ToJson(
-                Unlicensed(Read(argv)),
+                Read(argv),
                 ResourceLimits.Defaults.WithMaxMemoryFlag("4096").WithTimeoutFlag("42")));
     }
 
@@ -1243,24 +1236,6 @@ public sealed partial class ConvertDeterminismLimitsTests
 
         return options!;
     }
-
-    /// <summary>
-    /// The <c>licenseMode</c> a real run of the same argv resolves, applied to a reconstruction
-    /// built from <see cref="ConvertOptionsReader"/> alone.
-    /// </summary>
-    /// <remarks>
-    /// FS-15 §12 puts the derived mode in the FS-10 §7.1 echo, and <c>RendlioCli</c> composes it
-    /// rather than the reader, because the value is not a function of argv. A reconstruction that
-    /// stopped at the reader would therefore carry the default in that key while the report under
-    /// comparison carries the mode the run resolved, and the two renderings §7.1 calls one value
-    /// would differ in nothing else. <see cref="CliRun.Host"/> finds no licence, so the mode is
-    /// evaluation.
-    /// </remarks>
-    private static ConvertOptions Unlicensed(ConvertOptions options) =>
-        options with
-        {
-            LicenseMode = LicenseModes.For(LicenseGate.Resolve(CliRun.Host, explicitPath: null)),
-        };
 
     private static ParsedCommandLine Parse(string[] argv)
     {

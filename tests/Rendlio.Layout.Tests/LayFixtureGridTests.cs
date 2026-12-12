@@ -88,7 +88,7 @@ public sealed class LayFixtureGridTests
         // ones this repository wrote down. `LAY/mdw-probes/input.xlsx` is the Calibri 11 member of
         // FS-03 OPEN-1's sweep: seven columns typed in desktop Excel at 1, 2, 5, 8, 10, 20 and 50
         // characters, saved by Excel, promoted unmodified
-        // (docs/internal/oracle-probes/FS-03-open-1-mdw.md §7).
+        // (the unpublished oracle-probe record FS-03-open-1-mdw §7).
         //
         // That provenance is the whole point of asserting it a second time. Every other width in
         // this class comes from a package this project generated to a width this project chose, so

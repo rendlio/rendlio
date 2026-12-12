@@ -242,7 +242,7 @@ public static class ThemeColors
     // reproduce that, because deterministic output is normative (FS-00 §3 R4) and a renderer
     // whose colours depended on the operator's desktop theme would not be reproducible. These
     // are the Windows 11 light-theme values the FS-13 oracle rig runs. Measured on Excel
-    // 16.0.20228.20190; evidence in docs/internal/oracle-probes/FS-01-open-1-6-7-9.md §4
+    // 16.0.20228.20190; evidence in the unpublished oracle-probe record FS-01-open-1-6-7-9 §4
     // (FS-01 OPEN-6, resolved).
     private static readonly ImmutableArray<KeyValuePair<string, Rgba>> SystemColorRows =
     [

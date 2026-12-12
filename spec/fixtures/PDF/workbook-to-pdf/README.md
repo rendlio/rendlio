@@ -12,7 +12,7 @@ that drive the emitter from a hand-authored display list (`PDF/min-text`, `PDF/c
 `PDF/deterministic-double-run`); what none of them can show is that a **workbook** reaches them, and
 that is this one's subject.
 
-**Expected outcome:** one PDF 1.7 file of **33 275 bytes**, one page, `result.status = "warnings"`
+**Expected outcome:** one PDF 1.7 file of **13 216 bytes**, one page, `result.status = "warnings"`
 with no warning at all — the status is the one `approximated` entry's, below — and `pages.count = 1`.
 
 ## Intent
@@ -53,18 +53,18 @@ for the rows that are otherwise only prose — the file size, the page size, the
 family and weight, the text-op and distinct-gid counts, and the emitted IR's size below — and the
 named test in the right-hand column for the rest. **The digest does not stand in for them.** It pins
 the file, so it moves when any of these moves; it also moves for a hundred other reasons and names
-none of them, which is the difference between a digest and an assertion, and is why editing `17` to
-`18` here has to red something that says `17`.
+none of them, which is the difference between a digest and an assertion, and is why editing `16` to
+`17` here has to red something that says `16`.
 
 | fact | value | where it comes from |
 |---|---|---|
 | PDF header | `%PDF-1.7` | FS-07 §7's `Pdf17` profile |
-| file size | 33 275 bytes | well under FS-07 §12's 52 428 800, so no W7001 |
+| file size | 13 216 bytes | well under FS-07 §12's 52 428 800, so no W7001 |
 | pages | 1 | one worksheet, one print area, US Letter at 612 × 792 pt |
-| ops on the page | 17 | FS-03 §12's layers: `fillRect` (1), the body clip frame, three clipped `text` runs (§8 — the clip is §8.10's, at the print range's own edge; see below), and the FS-15 §9 `fillPath` last |
+| ops on the page | 16 | FS-03 §12's layers: `fillRect` (1), the body clip frame, and three clipped `text` runs (§8 — the clip is §8.10's, at the print range's own edge; see below) |
 | fonts | 1 — Carlito, weight 400, upright | FS-08 §3's `fonts[]`, in first-use order |
 | text ops | 3, over 25 distinct gids | one per cell |
-| warnings | `W9001` (`warn`) | FS-15 §12, once per conversion |
+| warnings | none | |
 | feature entries | one — `F-LAY-spill` `approximated`, count 3, at `Metrics!A1`, `A2`, `A3` | FS-09 §3 filters `rendered` in convert mode; this one is FS-03 **OPEN-46**'s and is the reason the three runs are clipped |
 | font substitutions | none | Carlito is named directly and is bundled |
 | `sheets[]` | `[{ "name": "Metrics", "index": 0, "printed": true }]` | FS-09 §2 |
@@ -73,8 +73,8 @@ none of them, which is the difference between a digest and an assertion, and is 
 
 ### The exit-1 arithmetic
 
-`W9001` is not the only thing between this run and exit 0, and saying which the other thing is is a
-claim about the whole report rather than about the warning list. `fonts.substitutions[]` is empty,
+The warning list is empty, so what stands between this run and exit 0 is a claim about the whole
+report rather than about the warning list. `fonts.substitutions[]` is empty,
 `fonts.missing[]` is empty, and no entry is `unsupported` — so nothing here reaches exit 2. But
 `features[]` is not empty: the workbook's three cells are texts wider than column A, column A is the
 last column FS-03 §4.2's trimming kept (nothing in B onwards is significant), so §8.8's walk has no
@@ -97,7 +97,7 @@ entry is not ink, and `out.pdf` is the same 13 216 bytes it was before the entry
 ### The deterministic digest
 
 ```
-sha256(out.pdf) = 2e8637417e0c31ac7b2762a1beecb757e029333544dc4eeb2703b12288a7f1c7
+sha256(out.pdf) = 5d392af7091a8cca4cf47cde209957804bddf3c0549cfb6c859c4ee48fe947d1
 ```
 
 **One constant, asserted by the Windows run and by the Ubuntu run** —

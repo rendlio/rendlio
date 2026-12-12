@@ -51,7 +51,7 @@ Two things are worth stating because they are *not* what a reader might assume:
 computes `@defaultRowHeight` as a whole number of *device* pixels at the authoring display's DPI, so
 an Excel-written file from a 168-dpi box stores **14.6** for Calibri 11 — measured, on eight
 Excel-authored workbooks, in
-[`docs/internal/oracle-probes/FS-06-open-2-row-padding.md`](../../../../docs/internal/oracle-probes/FS-06-open-2-row-padding.md).
+the unpublished oracle-probe record FS-06-open-2-row-padding.
 The familiar 15 is that same model evaluated at 96 dpi and this repo holds no Excel reading of it.
 §3.1's rule is that the stored number is used **as stored**, which is what this fixture asserts — the
 value being 15 is incidental.
@@ -98,7 +98,7 @@ Recorded in [`spec/excel-verdicts.json`](../../../excel-verdicts.json) against t
 16.0.20326 and the package loaded with no repair prompt. Nothing was read back out of Excel — every
 width and height in this file is FS-03's arithmetic rather than an Excel reading, and deriving
 Excel's MDW from stored widths is FS-03 OPEN-1's rig work, tabled in
-[`docs/internal/oracle-probes/FS-03-open-1-mdw.md`](../../../../docs/internal/oracle-probes/FS-03-open-1-mdw.md).
+the unpublished oracle-probe record FS-03-open-1-mdw.
 
 Nothing in the package is out of contract: `@zeroHeight` is an ordinary `CT_SheetFormatPr` attribute,
 sparse `sheetData` with absent row indices is the normal shape of a worksheet, and rows 4 and 6 are

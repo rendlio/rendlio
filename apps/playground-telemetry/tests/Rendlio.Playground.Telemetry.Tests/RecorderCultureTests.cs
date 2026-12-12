@@ -117,7 +117,7 @@ public sealed class RecorderCultureTests
         fixture.Meter.ConversionDuration(Fractional);
         fixture.Meter.EngineExited(5);
         fixture.Meter.ReportFeature("F-CF-databar", FeatureStatuses.Approximated);
-        fixture.Meter.ReportWarning("W9001");
+        fixture.Meter.ReportWarning("W3022");
         fixture.Meter.EmailSent("conversion-done");
         fixture.Meter.CleanupDeletedBlobs(1024);
         fixture.Meter.ObserveQueueDepth(7);

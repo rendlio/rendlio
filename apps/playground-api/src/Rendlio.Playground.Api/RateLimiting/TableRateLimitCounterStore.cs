@@ -28,8 +28,7 @@ namespace Rendlio.Playground.Api.RateLimiting;
 /// the first request is a lane whose local loop is skipped. A failed create is not remembered, so
 /// one transient 503 while the table is being created does not take the limiter out for the life of
 /// the process — and the create carries no caller's cancellation, because it is shared by every
-/// caller waiting on it (the pattern <c>Rendlio.Commerce.Storage.TableClientFactory</c> uses, for
-/// the same reasons).</para>
+/// caller waiting on it.</para>
 /// </remarks>
 internal sealed class TableRateLimitCounterStore : IRateLimitCounterStore
 {

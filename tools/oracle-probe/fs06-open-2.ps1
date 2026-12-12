@@ -25,7 +25,7 @@
                 Arial and Times New Roman are identical in every field §5 reads and Excel gives
                 them different heights.
 
-    Record: `docs/internal/oracle-probes/FS-06-open-2-row-padding.md`.
+    Record: the unpublished oracle-probe record FS-06-open-2-row-padding.
 
 .NOTES
     **The reading is host-dependent and the record says so.** Excel stores a whole number of

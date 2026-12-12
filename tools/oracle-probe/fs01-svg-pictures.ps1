@@ -5,7 +5,7 @@
 
 .DESCRIPTION
     Drives licensed desktop Excel over COM and produces the four read-out paths recorded in
-    `docs/internal/oracle-probes/FS-01-svg-pictures.md`:
+    the unpublished oracle-probe record FS-01-svg-pictures:
 
       census   — reads a directory of .xlsx files WITHOUT opening Excel and reports how Office
                  stores an SVG picture: the `asvg:svgBlip` extension count, the SVG parts, the PNG

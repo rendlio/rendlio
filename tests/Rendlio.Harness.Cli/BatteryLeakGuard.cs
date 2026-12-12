@@ -31,8 +31,8 @@ internal sealed record BatteryIdentities(
 /// spelling of it.</strong> §1.6's guard admits a confidential id at a destination the store
 /// contains — the id is the whole point of a corpus entry, and the store is where such a reference
 /// may live. §1.8's population has no id at all, and its aggregate is the one artefact of a battery
-/// run that is meant to be published: <c>docs/internal/fidelity-battery/&lt;dataset&gt;-&lt;runId&gt;</c>
-/// is a committed path. So the rule here is not "not outside the store" but "not at all", and it
+/// run that is meant to be kept and read by others: <c>&lt;dataset&gt;-&lt;runId&gt;</c> is recorded
+/// among the maintainers' unpublished fidelity-battery records. So the rule here is not "not outside the store" but "not at all", and it
 /// holds at every destination, including one inside the store.</para>
 /// <para><strong>Six arms, and each is a thing a committed aggregate over a third-party population
 /// must not carry.</strong> A handle, a ledger path, a digest, the dataset root, the store root, and

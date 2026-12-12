@@ -74,7 +74,7 @@ public sealed class DeterminismTests
             Invocations.C1(input, output, Path.Combine(directory, "report.json")));
 
         // Separate directories per run, so "identical" cannot be an overwrite that never happened.
-        result.ExitCode.ShouldBe(1, result.StdErr);
+        result.ExitCode.ShouldBe(0, result.StdErr);
         PdfStructure.ReadAndAssertParseable(output);
         return output;
     }
@@ -92,7 +92,7 @@ public sealed class DeterminismTests
         CliUnderTest.Result result = CliUnderTest.Run(
             Invocations.C1(input, Path.Combine(directory, "out.pdf"), reportPath));
 
-        result.ExitCode.ShouldBe(1, result.StdErr);
+        result.ExitCode.ShouldBe(0, result.StdErr);
         return CompatReport.ReadAndAssertStandingAssertions(reportPath, result, "convert").PageCount;
     }
 
@@ -112,7 +112,7 @@ public sealed class DeterminismTests
         CliUnderTest.Result result = CliUnderTest.Run(
             Invocations.C3(input, directory, Invocations.ThumbnailPages(pageCount)));
 
-        result.ExitCode.ShouldBe(1, result.StdErr);
+        result.ExitCode.ShouldBe(0, result.StdErr);
 
         string[] written = [.. Directory.EnumerateFiles(directory).Order(StringComparer.Ordinal)];
         written.Length.ShouldBe(

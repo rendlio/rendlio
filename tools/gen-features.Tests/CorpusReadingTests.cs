@@ -12,12 +12,12 @@ namespace GenFeatures.Tests;
 /// </remarks>
 public sealed class CorpusReadingTests
 {
-    private const string Crosscheck = "docs/internal/corpus-intake/absence-convert-crosscheck.json";
-    private const string Mirror = "docs/internal/corpus-intake/mirror-360-flagging.json";
-    private const string PoiHalf = "docs/internal/corpus-intake/poi-batch-1-flagging.json";
+    private const string Crosscheck = "corpus-intake/absence-convert-crosscheck.json";
+    private const string Mirror = "corpus-intake/mirror-360-flagging.json";
+    private const string PoiHalf = "corpus-intake/poi-batch-1-flagging.json";
 
     /// <summary>The superseded 2026-10-30 artifact, kept as it was taken and deliberately unmeasured.</summary>
-    private const string Superseded = "docs/internal/corpus-intake/gap-batch-2-flagging.json";
+    private const string Superseded = "corpus-intake/gap-batch-2-flagging.json";
 
     /// <summary>An id this registry puts at M1, so a reading measuring it has left the population.</summary>
     private const string Promoted = "F-LAY-fit";
@@ -153,7 +153,7 @@ public sealed class CorpusReadingTests
     }
 
     // The readings are not something a registry edit can be asked to create, and every other test in
-    // this suite drives the tool against a tree that has no docs/internal at all. What holds their
+    // this suite drives the tool against a tree that has no readings at all. What holds their
     // existence and their shape is the harness census that reads them (§6.8).
     [Fact]
     public void A_tree_carrying_no_readings_validates()

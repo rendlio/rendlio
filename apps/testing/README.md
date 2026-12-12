@@ -1,7 +1,7 @@
 # `apps/testing/` — source shared between Lane B suites, by `<Compile Include>` and nothing else
 
 One file lives here today, `ContainerEngine.cs`, and the directory exists to hold the answer to a
-question that has no other good home: **what may a diagnostic that belongs to all five Azurite
+question that has no other good home: **what may a diagnostic that belongs to all four Azurite
 helpers actually be?**
 
 ## Not a project, and that is the decision
@@ -19,12 +19,12 @@ exactly this way. What it buys here:
 - **No new `packages.lock.json`.** A project directory under `apps/` acquires one, and the licence
   gate then wants every `spec/dependency-policy.json` row that could reach it to name it.
 - **No new `PackageReference` anywhere.** `ContainerEngine.cs` uses the BCL and `Azure.Core`, and
-  every one of the five suites already has both — three of them transitively, through the project
+  every one of the four suites already has both — most of them transitively, through the project
   they test.
 - **One copy of the source, four `internal` copies of the type.** Which is right: nothing here is
   API, and no lane can be made to depend on another lane's version of it.
 
-## Why the five helpers are not merged instead
+## Why the four helpers are not merged instead
 
 Because they disagree for reasons that are each correct:
 
@@ -46,12 +46,12 @@ three unrelated lanes failing their assertions on a refused port. `ContainerEngi
 engine's endpoint one question — does it accept a connection — and turns any of those three into one
 sentence that says the engine stopped answering.
 
-The measured incident behind it is recorded in this project's test-results notes
-(`docs/internal/test-results` — RE-550), sections "The twelve legs", "Attribution" and "The engine
+The measured incident behind it is recorded in the project's unpublished test-results notes
+(RE-550), sections "The twelve legs", "Attribution" and "The engine
 went down twice". The recovery, and the verification regime that avoids meeting it at all, are in
 `docs/DEVELOPMENT.md` §6, "When the container engine goes away".
 
-## The one rule for wiring it into a sixth helper
+## The one rule for wiring it into a fifth helper
 
 There are two seams, and they must not be put on the same call:
 

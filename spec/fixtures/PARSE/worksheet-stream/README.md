@@ -49,7 +49,7 @@ extremely common no-`@r` shape, which is exactly the regression this fixture exi
 §4.2 **states in words**, so the assertions are read off the FS rather than measured from
 Excel. Two of the shapes are out-of-contract bytes Excel refuses to open at all (§3's
 out-of-order rows and cells); that refusal, and the decision to tolerate-and-warn anyway, was
-measured for **OPEN-9** and lives in `docs/internal/oracle-probes/FS-01-open-1-6-7-9.md` §6 with
+measured for **OPEN-9** and lives in the unpublished oracle-probe record FS-01-open-1-6-7-9 §6 with
 its own fixture, `spec/fixtures/PARSE/sheetdata-unordered/`. This fixture inherits that decision;
 it does not re-derive it.
 

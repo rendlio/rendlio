@@ -41,7 +41,7 @@ internal sealed record CorpusRecordEntry(
 internal sealed record CorpusRecordSmoke(string Id, string Area, string Reason);
 
 /// <summary>
-/// The committed record of the synthetic batch — <c>docs/internal/corpus-intake/gap-batch-2.json</c>.
+/// The record of the synthetic batch — <c>gap-batch-2.json</c>, an unpublished corpus-intake record.
 /// </summary>
 /// <param name="SchemaVersion">Schema version of this document. <c>1</c>.</param>
 /// <param name="Batch">The batch's name.</param>
@@ -85,12 +85,14 @@ internal static class CorpusBatchRecord
     /// <summary>The batch's name, as the record and the summary both call it.</summary>
     internal const string BatchName = "synthetic-gap-closure";
 
-    /// <summary>The committed record's repo-relative path.</summary>
-    internal const string RecordRelativePath = "docs/internal/corpus-intake/gap-batch-2.json";
+    /// <summary>The record's file name.</summary>
+    internal const string RecordFileName = "gap-batch-2.json";
 
-    /// <summary>Absolute path of the committed record.</summary>
-    internal static string RecordPath =>
-        Path.Combine(HarnessFixturePaths.Root, "docs", "internal", "corpus-intake", "gap-batch-2.json");
+    /// <summary>
+    /// Absolute path of the record. It is an unpublished corpus-intake record this repository does
+    /// not carry, so the path is resolved through <see cref="HarnessFixturePaths.CorpusIntakeRecord"/>.
+    /// </summary>
+    internal static string RecordPath => HarnessFixturePaths.CorpusIntakeRecord(RecordFileName);
 
     /// <summary>
     /// Absolute path of the public tier of the local corpus mirror.

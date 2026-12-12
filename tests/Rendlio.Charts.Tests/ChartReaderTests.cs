@@ -21,7 +21,7 @@ namespace Rendlio.Charts.Tests;
 /// the file states and applies none of FS-05's defaults, which is only measurable by asserting
 /// that an absent <c>c:gapWidth</c> comes back null rather than 150 — 150 being what §3.1's
 /// default was measured to resolve to, and the renderer's to apply
-/// (<c>docs/internal/oracle-probes/FS-05-open-1-13.md</c> §4).</para>
+/// (the unpublished oracle-probe record FS-05-open-1-13 §4).</para>
 /// </remarks>
 public sealed class ChartReaderTests
 {
@@ -163,7 +163,7 @@ public sealed class ChartReaderTests
         // §3.1's overlap is absent from this part, and the model says absent rather than 0: the
         // rendering default is 0 — ECMA's, not the −27 Excel writes explicitly, measured by
         // stripping the element from a part Excel had saved
-        // (docs/internal/oracle-probes/FS-05-open-1-13.md §4) — and it is the renderer's to apply,
+        // (the unpublished oracle-probe record FS-05-open-1-13 §4) — and it is the renderer's to apply,
         // so a model that had substituted it could not tell this file from one that wrote 0.
         plot.Overlap.ShouldBeNull();
         plot.AxisIds.ShouldBe([111111111u, 222222222u]);
@@ -218,7 +218,7 @@ public sealed class ChartReaderTests
         // c:marker at PLOT level is the show-markers flag; at series level it is a marker spec.
         // Two content models under one name, and the distinction §12's F-CHT-markers row keys its
         // second arm on — a c:marker whose parent is c:ser and which has no c:symbol child
-        // (docs/internal/oracle-probes/FS-05-open-1-13.md §5).
+        // (the unpublished oracle-probe record FS-05-open-1-13 §5).
         plot.ShowMarker.ShouldBe(true);
         plot.Labels.ShouldNotBeNull();
         plot.Labels.Deleted.ShouldBeTrue();

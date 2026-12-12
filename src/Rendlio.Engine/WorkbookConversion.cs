@@ -4,7 +4,6 @@ using System.Text;
 using Rendlio.Charts;
 using Rendlio.Ir;
 using Rendlio.Layout;
-using Rendlio.Licensing;
 using Rendlio.Model;
 using Rendlio.NumberFormats;
 using Rendlio.Ooxml;
@@ -58,7 +57,7 @@ namespace Rendlio.Engine;
 /// </para>
 /// <para>
 /// <b>Its CLI caller is <c>ConvertCommand</c></b> (RE-992), which resolves FS-10 §2's <c>-o</c> into
-/// a <see cref="ConversionDestination"/>, hands over the FS-15 §5 outcome and the two values FS-07
+/// a <see cref="ConversionDestination"/>, hands over the two values FS-07
 /// §8.6 makes the host's, and maps every <see cref="ConversionRefusedException"/> below onto FS-10
 /// §4's exit-3 row. FS-00 §4 is what keeps the two apart: the sequence is here because this is the
 /// only project that references every stage, and the CLI passes the pipeline through rather than
@@ -128,10 +127,6 @@ public static class WorkbookConversion
     /// </summary>
     /// <param name="path">The container's path.</param>
     /// <param name="destination">Where the document and any <c>--emit-ir</c> diagnostic belong.</param>
-    /// <param name="license">
-    /// What FS-15 §5 concluded for this run. Recorded into the report before any stage runs (§12),
-    /// and its <see cref="LicenseOutcome.IsWatermarked"/> is FS-03 §12's layer 9.
-    /// </param>
     /// <returns>A pipeline for <see cref="ConversionEngine.Convert"/>.</returns>
     /// <exception cref="ArgumentException"><paramref name="path"/> is null or empty.</exception>
     /// <exception cref="ArgumentNullException">Another argument is <see langword="null"/>.</exception>
@@ -142,12 +137,11 @@ public static class WorkbookConversion
     /// </remarks>
     public static ConversionPipeline ForFile(
         string path,
-        ConversionDestination destination,
-        LicenseOutcome license) =>
-        ForFile(path, destination, license, engineFactory: null);
+        ConversionDestination destination) =>
+        ForFile(path, destination, engineFactory: null);
 
     /// <summary>
-    /// <see cref="ForFile(string, ConversionDestination, LicenseOutcome)"/> with FS-11 §2.7's engine
+    /// <see cref="ForFile(string, ConversionDestination)"/> with FS-11 §2.7's engine
     /// source named, so a suite inside <c>rendlio.sln</c> can state which of §2.7 (g)'s worlds it is
     /// asserting about.
     /// </summary>
@@ -157,7 +151,6 @@ public static class WorkbookConversion
     /// FS-11 §4's engine. <see langword="null"/> is the shipped composition — the native adapter,
     /// probed for under §5.3's layout — and is what the public overload passes.
     /// </param>
-    /// <param name="license">What FS-15 §5 concluded for this run.</param>
     /// <returns>A pipeline for <see cref="ConversionEngine.Convert"/>.</returns>
     /// <remarks>
     /// <b>Why this seam exists, and it is not "so a test can inject a fake".</b>
@@ -174,7 +167,6 @@ public static class WorkbookConversion
     internal static ConversionPipeline ForFile(
         string path,
         ConversionDestination destination,
-        LicenseOutcome license,
         Func<IRecalcEngine?>? engineFactory)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
@@ -186,7 +178,6 @@ public static class WorkbookConversion
             governor => GuardedPackage.Open(path, governor),
             () => File.OpenRead(path),
             destination,
-            license,
             engineFactory);
     }
 
@@ -203,7 +194,6 @@ public static class WorkbookConversion
     /// once, and only for a <c>--deterministic</c> run; the stream is disposed by the pipeline.
     /// </param>
     /// <param name="destination">Where the document and any <c>--emit-ir</c> diagnostic belong.</param>
-    /// <param name="license">What FS-15 §5 concluded for this run.</param>
     /// <returns>A pipeline for <see cref="ConversionEngine.Convert"/>.</returns>
     /// <exception cref="ArgumentNullException">Any argument is <see langword="null"/>.</exception>
     /// <remarks>
@@ -221,14 +211,13 @@ public static class WorkbookConversion
     public static ConversionPipeline For(
         Func<ResourceGovernor, GuardedPackage> open,
         Func<Stream> openInput,
-        ConversionDestination destination,
-        LicenseOutcome license) =>
-        For(open, openInput, destination, license, engineFactory: null);
+        ConversionDestination destination) =>
+        For(open, openInput, destination, engineFactory: null);
 
     /// <summary>
-    /// <see cref="For(Func{ResourceGovernor, GuardedPackage}, Func{Stream}, ConversionDestination, LicenseOutcome)"/>
+    /// <see cref="For(Func{ResourceGovernor, GuardedPackage}, Func{Stream}, ConversionDestination)"/>
     /// with FS-11 §2.7's engine source named — see
-    /// <see cref="ForFile(string, ConversionDestination, LicenseOutcome, Func{IRecalcEngine})"/> for
+    /// <see cref="ForFile(string, ConversionDestination, Func{IRecalcEngine})"/> for
     /// why a suite has to be able to name it.
     /// </summary>
     /// <param name="open">Opens the container under the run's governor.</param>
@@ -237,23 +226,20 @@ public static class WorkbookConversion
     /// <param name="engineFactory">
     /// FS-11 §4's engine. <see langword="null"/> is the shipped composition.
     /// </param>
-    /// <param name="license">What FS-15 §5 concluded for this run.</param>
     /// <returns>A pipeline for <see cref="ConversionEngine.Convert"/>.</returns>
     /// <exception cref="ArgumentNullException">Any argument but the last is <see langword="null"/>.</exception>
     internal static ConversionPipeline For(
         Func<ResourceGovernor, GuardedPackage> open,
         Func<Stream> openInput,
         ConversionDestination destination,
-        LicenseOutcome license,
         Func<IRecalcEngine?>? engineFactory)
     {
         ArgumentNullException.ThrowIfNull(open);
         ArgumentNullException.ThrowIfNull(openInput);
         ArgumentNullException.ThrowIfNull(destination);
-        ArgumentNullException.ThrowIfNull(license);
 
         return (context, outputs) =>
-            Convert(context, outputs, open, openInput, destination, license, engineFactory);
+            Convert(context, outputs, open, openInput, destination, engineFactory);
     }
 
     private static ReportEnvelope Convert(
@@ -262,7 +248,6 @@ public static class WorkbookConversion
         Func<ResourceGovernor, GuardedPackage> open,
         Func<Stream> openInput,
         ConversionDestination destination,
-        LicenseOutcome license,
         Func<IRecalcEngine?>? engineFactory)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -272,13 +257,6 @@ public static class WorkbookConversion
         ReportBuilder report = context.Report;
         ConversionRequest request = context.Request;
         ConvertOptions options = request.Options;
-
-        // FS-15 §12, first and once — the arrangement ConvertCommand.AcceptInput already has, and
-        // for its reasons: the decision was taken before the run began (FS-00 §3 R2), and a run that
-        // ends in a terminal condition still emits its report (FS-12 §10.4) and would otherwise lose
-        // it. Ahead even of the refusals below, so a run this build declines still says in its
-        // report which licence it declined under.
-        license.RecordInto(report);
 
         // FS-07 §7 selects the profile from FS-10 §2's --format, and this pipeline carries all
         // three of the values: `pdf` and `pdfa` map onto §7's two profiles, and `png` maps onto no
@@ -493,7 +471,6 @@ public static class WorkbookConversion
             request.Input.FileName ?? string.Empty,
             options.Sheets,
             options.Title,
-            license.IsWatermarked,
             activeSheetIndex,
             printRanges);
 
@@ -1191,7 +1168,7 @@ public static class WorkbookConversion
     /// <c>using</c> is what keeps a page's native pixels from outliving its encode. The package is
     /// not a <c>PackageReference</c> of this project because it is already a shipped edge of two
     /// projects this one references by name — <c>Rendlio.Render.Png</c>, which declares it for the
-    /// rasteriser, and <c>Rendlio.Text</c>, which declares it for FS-15 §9's outlining — and
+    /// rasteriser, and <c>Rendlio.Text</c> — and
     /// central transitive pinning fixes the version in this project's own lock file either way.
     /// Declaring it here would say the orchestrator rasterises, which FS-00 §4 is exactly what it
     /// does not do.
@@ -1888,7 +1865,7 @@ public static class WorkbookConversion
         _ => throw new UnsupportedOutputFormatException(format),
     };
 
-    /// <summary>FS-10 §7.1's two "a null here is a defect" rows.</summary>
+    /// <summary>FS-10 §7.1's "a null here is a defect" row.</summary>
     /// <param name="options">The run's effective options.</param>
     /// <returns>
     /// The resolved <c>--reference-date</c>, so that what proved it non-null is what hands it on —
@@ -1896,7 +1873,7 @@ public static class WorkbookConversion
     /// <c>DateOnly?</c> the compiler still asks it to branch on, and a branch nothing can enter is
     /// what <see cref="ReferenceDateTime"/>'s remarks describe going wrong.
     /// </returns>
-    /// <exception cref="InvalidOperationException">Either row is unresolved.</exception>
+    /// <exception cref="InvalidOperationException">The row is unresolved.</exception>
     /// <remarks>
     /// The reference date is the host's to resolve before the engine is called, because FS-00 §9
     /// keeps the clock out of this project, and §7.1 says outright that a completed conversion's
@@ -1910,11 +1887,6 @@ public static class WorkbookConversion
         if (options.ReferenceDate is not DateOnly referenceDate)
         {
             throw HostMustSupply($"{nameof(ConvertOptions)}.{nameof(ConvertOptions.ReferenceDate)}");
-        }
-
-        if (options.LicenseMode is null)
-        {
-            throw HostMustSupply($"{nameof(ConvertOptions)}.{nameof(ConvertOptions.LicenseMode)}");
         }
 
         return referenceDate;

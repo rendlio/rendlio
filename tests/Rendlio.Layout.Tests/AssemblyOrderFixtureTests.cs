@@ -348,41 +348,6 @@ public sealed class AssemblyOrderFixtureTests
     }
 
     /// <summary>
-    /// §12's layer 9: the same committed bytes laid out with the watermark on carry exactly one more
-    /// op, and it is last — after the header and footer, outside the body clip.
-    /// </summary>
-    [Fact]
-    public void Layer_9_appends_one_op_after_layer_8()
-    {
-        DocumentIr plain = Run().Result.Ir;
-        DocumentIr marked = Run(new RenderOptions(
-                deterministic: true,
-                referenceDateTime: LayoutEngineRun.Options.ReferenceDateTime,
-                culture: LayoutEngineRun.Options.Culture,
-                inputFileName: LayoutEngineRun.Options.InputFileName,
-                watermark: true))
-            .Result.Ir;
-
-        IrPage watermarked = marked.Pages.ShouldHaveSingleItem();
-        watermarked.Ops.Count.ShouldBe(plain.Pages[0].Ops.Count + 1);
-        watermarked.Ops[^1].ShouldBeOfType<IrFillPathOp>();
-
-        // Everything before it is the unwatermarked page unchanged, compared through FS-08 §6's
-        // canonical form rather than op by op: two runs build two op graphs, and a record whose
-        // members include a list compares those by reference.
-        DocumentIr trimmed = marked with
-        {
-            Pages = [watermarked with { Ops = [.. watermarked.Ops.Take(watermarked.Ops.Count - 1)] }],
-        };
-
-        IrJson.Write(trimmed).ShouldBe(IrJson.Write(plain));
-
-        // And the extra op is outside the clip §12 closed, which is what makes it topmost rather
-        // than confined to the printable body.
-        watermarked.OutsideTheBodyClip()[^1].ShouldBeSameAs(watermarked.Ops[^1]);
-    }
-
-    /// <summary>
     /// The run's report: §8.6 step 5's <b>W3017</b> once for the sheet's one angled run, and no other
     /// layout warning — the fixture is about the order, so anything else it raised would be a
     /// property of the workbook nobody authored deliberately.

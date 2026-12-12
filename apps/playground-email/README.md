@@ -415,8 +415,8 @@ reporting on nothing. Three consequences worth knowing before you run them:
   is unchanged and nothing skips; a red now carries all three attempts, so read them before believing
   the last. `AzuriteProvisioningTests` pins the policy without a daemon. The converter worker's
   fixture is the only other one that starts a container and it still carries this; the cleanup
-  the cleanup job's and the playground API's take an emulator as given and cannot meet it, which is
-  why these stay separate files rather than becoming one.
+  job's and the playground API's take an emulator as given and cannot meet it, which is why these
+  stay separate files rather than becoming one.
 
 **Exporting a `PLAY_*` value for your own loop does not decide a test row.** The suite hands every
 host a configuration built by `HostConfiguration.WithoutAmbientSettings`, which names all five

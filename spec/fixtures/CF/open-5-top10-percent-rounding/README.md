@@ -35,7 +35,7 @@ Counting highlighted cells is the whole reading, and a per-cell fill is the only
 also says *which* cells: a threshold rule that highlighted the wrong three would be
 indistinguishable from the right three if only the count were recorded. Results, and the run that
 produced them, are in
-[`docs/internal/oracle-probes/FS-04-open-1-8.md`](../../../../docs/internal/oracle-probes/FS-04-open-1-8.md) §6.
+the unpublished oracle-probe record FS-04-open-1-8 §6.
 
 **Excel verdict: opens.** Load-bearing rather than incidental — a file Excel refuses to open cannot
 be an oracle input at all. These bytes are the ones measured (SHA-256

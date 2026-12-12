@@ -28,8 +28,8 @@ internal enum EngineReach
 /// <para><b>The class of failure this exists to name.</b> Every storage-backed row under
 /// <c>apps/</c> reaches its emulator through a container engine, and when that engine goes away
 /// mid-run the loss arrives wearing three different faces, none of which says what happened —
-/// measured over twelve solution-wide legs and recorded in this project's test-results notes
-/// (<c>docs/internal/test-results</c> — RE-550). It reads as
+/// measured over twelve solution-wide legs and recorded in the project's unpublished test-results
+/// notes (RE-550). It reads as
 /// <c>Failed to connect to Docker endpoint</c> when the engine was already gone at provisioning;
 /// as <c>DockerContainerNotFoundException</c> out of Testcontainers' own cleanup sidecar plus two
 /// probe deadlines when the engine was still degrading; and — the one that costs the most — as
@@ -37,7 +37,7 @@ internal enum EngineReach
 /// rows in three unrelated lanes at once, long after provisioning succeeded, where nothing in any
 /// fixture is even on the stack. Three shapes, one event, and a reader who has to spend an hour
 /// discovering that the code under test was never involved.</para>
-/// <para><b>Why it is not five copies, and not a project either.</b> The five Azurite helpers under
+/// <para><b>Why it is not four copies, and not a project either.</b> The four Azurite helpers under
 /// <c>apps/</c> are deliberately separate and stay separate: two start containers through
 /// Testcontainers and two take an emulator as given, because <c>tools/linux-gate</c> mounts no
 /// docker socket — and consolidating them would mean overruling that. What they share is a hazard, not a design. So this is
@@ -46,7 +46,7 @@ internal enum EngineReach
 /// <c>FakeTimeProvider</c> and <c>ZipBuilder</c> with four M1 suites. No new project, so no new
 /// <c>packages.lock.json</c> and no new <c>spec/dependency-policy.json</c> directory rows; no new
 /// <c>PackageReference</c> anywhere, because everything below is either the BCL or the
-/// <c>Azure.Core</c> every one of the five already has.</para>
+/// <c>Azure.Core</c> every one of the four already has.</para>
 /// <para><b>It answers about the ENDPOINT, and says so.</b> Not "is Docker healthy" — a question
 /// with no cheap honest answer — but "does the socket this run's containers were reached through
 /// accept a connection". That is the observable both outages were found by: the npipe
@@ -221,8 +221,8 @@ internal static class ContainerEngine
 
     /// <summary>Asks one endpoint whether it accepts a connection.</summary>
     /// <remarks>
-    /// <para>Deliberately no Docker client and no HTTP request. This has to compile into five
-    /// suites, three of which own no Docker dependency at all and two of which must keep it a test
+    /// <para>Deliberately no Docker client and no HTTP request. This has to compile into four
+    /// suites, two of which own no Docker dependency at all and two of which must keep it a test
     /// dependency — and an accept is the whole of what the two measured outages turned on. It also
     /// means the common answer is instant: an absent pipe or socket is a file-system question, and
     /// only an endpoint that EXISTS costs the connect.</para>

@@ -281,7 +281,7 @@ public sealed partial class StatusAndReportTests
               "result": { "status": "resource-limit", "exitCode": 4 },
               "pages": { "count": 0 },
               "warnings": [
-                { "code": "W9001", "severity": "warn", "message": "No licence found" },
+                { "code": "W3022", "severity": "warn", "message": "Number clipped" },
                 { "code": "W8109", "severity": "error", "message": "Conversion exceeded the 60-second timeout" }
               ]
             }
@@ -290,7 +290,7 @@ public sealed partial class StatusAndReportTests
         report.SaysTimeout.ShouldBeTrue();
         report.Status.ShouldBe("resource-limit");
         report.ExitCode.ShouldBe(4);
-        report.WarningCodes.ShouldBe(["W9001", "W8109"]);
+        report.WarningCodes.ShouldBe(["W3022", "W8109"]);
     }
 
     [Fact]

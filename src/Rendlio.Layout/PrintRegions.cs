@@ -432,7 +432,7 @@ internal static class PrintRegions
         // has any extent. The second arm is measured, not reasoned: at the FS-13 §2 rig on
         // 2026-12-09 a sheet whose four cells all sit in hidden rows exported to a PDF with no page
         // at all, and so did the same sheet with its four columns hidden instead
-        // (docs/internal/oracle-probes/FS-03-hidden-row-pagination.md). It is §4.2's rule and not
+        // (the unpublished oracle-probe record FS-03-hidden-row-pagination). It is §4.2's rule and not
         // pagination's: the same four hidden rows under an explicit §4.1 print area printed one
         // (blank) page in the same batch, which is that section's "not trimmed" and is left alone.
         if (bounds is not { } used || !HasExtent(sheet, used))

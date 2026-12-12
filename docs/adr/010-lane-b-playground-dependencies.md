@@ -10,7 +10,7 @@ its "Dependencies — read this before adding a `PackageReference`" section).
 
 This is one ADR for the whole
 Azure-storage / generic-host / OpenTelemetry / Testcontainers family the two FS-16 services pull in.
-One document rather than forty-four, for ADR-009's reason — the packages arrive as four
+One document rather than forty-four, because the packages arrive as four
 vendor-shaped families whose members are not chosen individually.
 
 ## Why this is ahead of the code
@@ -53,7 +53,7 @@ policy mechanism rather than a convention.
 | `Testcontainers` | 4.14.0 | MIT | Integration tests against a local container; test-only. |
 | `Testcontainers.Azurite` | 4.14.0 | MIT | The Azurite module for those tests; test-only. |
 
-`Microsoft.AspNetCore.App` arrives as a **framework** reference for the API, so — as in ADR-009 — it
+`Microsoft.AspNetCore.App` arrives as a **framework** reference for the API, so it
 contributes nothing to the NuGet graph this policy polices.
 
 ### Both OpenTelemetry exporters are pinned, and only one will be referenced
@@ -63,8 +63,8 @@ The choice of sink is Lane B's and has not been made. Pinning both costs two ext
 Azure Monitor exporter's offline buffer) and keeps that decision inside a Lane B PR instead of
 costing another engine-surface round trip.
 
-This is **not** the case ADR-009 rejected. There, pinning App Insights 3.1.x would have added a
-second, entirely unreached telemetry stack *alongside* the 2.x collector it did not replace. Here
+This is **not** the case of a second, entirely unreached telemetry stack pinned *alongside* one
+it does not replace. Here
 there is one pipeline with two candidate exporters, and the one not chosen is a pin that no lock
 file will ever name. If B2 picks a sink and the other pin is still unused a milestone later, drop
 it: an unused pin is cheap but not free, and removing it is a two-line diff (the pin and its policy
@@ -118,7 +118,7 @@ apps/playground-api/src/Rendlio.Playground.Api
 apps/playground-api/tests/Rendlio.Playground.Api.Tests
 ```
 
-**Twenty-five name exactly those six.** The other nineteen widened rather than narrowed, and
+**Twenty-seven name exactly those six.** The other seventeen widened rather than narrowed, and
 every one of them is a **superset** of the block above — a `projects` list here has only ever grown,
 and each growth records a directory that actually resolves the id:
 
@@ -129,17 +129,9 @@ and each growth records a directory that actually resolves the id:
 | 2 | seven **engine** directories — `src/Rendlio.Render.Pdf`, `src/Rendlio.Engine`, `src/Rendlio.Cli`, their three test projects and, since 2026-11-23, `tests/Rendlio.Render.Png.Tests`, whose FS-07 `PNG/pdf-raster-agreement` diff references the PDF emitter to rasterise what it writes — and, since 2026-11-12, `tools/cli-spec`, the FS-10 §8 grammar tool that references the CLI — **fourteen in all** | `Microsoft.Extensions.DependencyInjection`, `Microsoft.Extensions.Logging`: ADR-001 Addendum A §A.7, the one widening in this table that is not onto a lane; the seventh project it said would arrive as `DEP008` did, and the eighth after it; its closing note records both admissions. PdfSharp declares `Microsoft.Extensions.Logging` in all three of its nuspec dependency groups, so the M1 PDF emitter cannot be taken without it and `DependencyInjection` follows it. Both pins left this lane's group for the pins file's *PdfSharp's mandatory transitives* group in the same change; the rows stay this ADR's. |
 
 The five Azure-storage rows also once named an earlier service's three directories; that service was
-same five, as "the five ADR-010 rows this lane reaches":
+later removed, and its directories left the rows.
 
-| id | why B3's lane resolves it |
-| --- | --- |
-| `Azure.Data.Tables` | RE-260 — `Direct`, for the five FS-18 §6 tables |
-| `Azure.Storage.Blobs` | ADR-009 §Containment — `Direct`, the FS-18 blob store |
-| `Azure.Storage.Queues` | RE-264 — `Direct`, for the FS-18 §4 step 5 `mint-jobs` producer |
-| `Azure.Storage.Common` | transitive under both `Azure.Storage.Blobs` and `Azure.Storage.Queues` |
-| `System.IO.Hashing` | transitive under `Azure.Storage.Common` |
-
-One row serves both lanes. **Read the cardinals above as of this revision, not as a constant:**
+**Read the cardinals above as of this revision, not as a constant:**
 every new lane project directory that resolves one of these ids moves them, in the companion
 M1-queue item that adds it — which is what RE-442 did to the "thirty-nine on six / five on nine"
 this section read before B2-13 landed.
@@ -241,15 +233,16 @@ needs no edit and an engine one fails on arrival.
 
 **Landed.** B2 scaffolded `apps/playground-api`, and the companion M1-queue item this section
 called for went in with it: the 19 shared rows' `projects` lists came to name the two playground
-project directories alongside B3's three, and these 44 became `projects-only` on the same two — with
+project directories alongside the earlier service's three (that service was later removed), and these 44 became `projects-only` on the same two — with
 the five Azure-storage-family rows on all five of those directories (see "Containment"). RE-241 then
 scaffolded `apps/converter-worker`, and RE-358 widened all 63 of those rows onto its two directories
 in the same merge window, taking that five-directory set to seven. RE-442 then widened part of the
 closure onto `apps/playground-email` and **split** the five: `Azure.Storage.Queues`,
 `Azure.Storage.Common` and `System.IO.Hashing` took both of its directories, `Azure.Data.Tables` and
 `Azure.Storage.Blobs` took neither. B2-12 then added the FS-16 §6 retention job under
-`apps/playground-api` and RE-376 widened 63 of those rows onto *its* two — nine directories now for
-that second pair and eleven for the first three, which is the split "Containment" prints. Same
+`apps/playground-api` and RE-376 widened 63 of those rows onto *its* two. With the earlier service's
+three gone, that is six directories for that second pair and eight for the first three, which is the
+split "Containment" prints. Same
 companion-item shape for a new project directory as for a new lane root, which is the paragraph in
 "Containment" above. What did **not** land is the pin
 half, and the list at the end of this section says why — measured on the lane's committed lock files
@@ -260,7 +253,7 @@ off a scratch restore, and the lane has since begun to resolve them — so this 
 projection, and the numbers here are measured on the **six** committed lane lock files rather than
 estimated, `Project`-type entries excluded. `apps/playground-api/src/Rendlio.Playground.Api`
 resolves **18** NuGet ids and **all 18 are in this closure** — 6 `Direct`, 4 `CentralTransitive`,
-8 `Transitive`: ADR-009's storage layer reached the API, so `Azure.Data.Tables`, the three
+8 `Transitive`: the shared storage layer reached the API, so `Azure.Data.Tables`, the three
 `Azure.Storage.*` members and the shared `Azure.Core` / MSAL chain arrive there, alongside the
 three OpenTelemetry ids it references itself. Its test project resolves **36** — those same 18,
 plus the engine's own 18-id xunit / Shouldly / test-SDK set. B2-12's retention job reaches **19**
@@ -300,13 +293,13 @@ plus 51 transitive — so 44 of it is pinned here and the other **19** are not:
 `Azure.Core`, `System.ClientModel`, `System.Memory.Data`,
 `System.Security.Cryptography.ProtectedData`, `Microsoft.Bcl.AsyncInterfaces`,
 `Microsoft.Identity.Client`, `Microsoft.Identity.Client.Extensions.Msal`,
-`Microsoft.IdentityModel.Abstractions` and eleven shared `Microsoft.Extensions.*` members. All 19 are
+`Microsoft.IdentityModel.Abstractions` and eleven shared `Microsoft.Extensions.*` members. All 19
 were first resolved by the earlier service's lock files (that service was later removed), and they
-mechanisms:
+were blocked here by two separate mechanisms:
 
 1. **Sixteen of them cannot be pinned** (the other three — `Microsoft.Extensions.Hosting.Abstractions`,
    `Microsoft.Extensions.Logging.Abstractions`, `Microsoft.Extensions.Options.ConfigurationExtensions` —
-   ADR-009 already pinned, and the lane shares those as they stand).
+   were already pinned for the earlier service, and the lane shared those pins).
    Pinning an id that an existing lock file resolves transitively is
    `NU1004` — *"transitive dependency `X` moved to be centrally managed invalidated the lock
    file"* — and it fails that lane's locked-mode restore. It is the management flip that invalidates
@@ -321,7 +314,7 @@ mechanisms:
    `Azure.Identity.DefaultAzureCredential` itself, so referencing both makes every use of the type
    `CS0433` — measured on the earlier service, which tried exactly that before it was removed. The credential therefore arrives with
    this closure, unpinned, and the follow-up added no pin — see the list below.
-2. ~~**Their policy rows are scoped away from Lane B.**~~ **Resolved.** ADR-009 recorded all 19 with
+2. ~~**Their policy rows are scoped away from Lane B.**~~ **Resolved.** All 19 were first recorded with
    `"restriction": "projects-only"` naming only the earlier service's three project directories, so
    the moment a playground lock file resolved one the gate would fire **DEP008** — the containment
    mechanism working as designed, and a one-line edit per row that needed the playground project
@@ -331,12 +324,13 @@ mechanisms:
 So of the four things the companion M1-queue item had to weigh, two landed and two did not:
 
 - **Widen the 19 shared rows** — done, and widened three times since. They do **not** carry one
-  list: **8** name eleven directories, **8** name ten, and **3** name nine, the difference being
-  which of `apps/playground-email`'s two directories resolves the id (RE-442). All 19 name B3's
-  three and all six in "Containment".
+  list: **8** name eight directories, **4** name seven and **3** name six, the difference being
+  which of `apps/playground-email`'s two directories resolves the id (RE-442); the other **4** also
+  name the engine directories ADR-001 §A.7 admitted. All 19 name all six in "Containment".
 - **Tighten these 44 to `projects-only`** — done, and the cardinals are "Containment"'s, which
   holds the authority: **27** on exactly the six directories there, **12** on those six plus
-  `apps/playground-email`'s test directory, **2** on nine and **3** on eleven. 27 + 12 + 2 + 3 = 44.
+  `apps/playground-email`'s test directory, **3** on eight and **2** on the engine set ADR-001 §A.7
+  admitted. 27 + 12 + 3 + 2 = 44.
   Two earlier revisions of this bullet — "40 ... and the four", then "39 ... and the five on all
   nine" — were each true of the tree that wrote them and falsified by the next lane directory to
   land. Re-measure this line rather than editing one digit of it.
@@ -344,12 +338,12 @@ So of the four things the companion M1-queue item had to weigh, two landed and t
   All eight playground lock files resolve the id — `Transitive` in each, per the arithmetic above —
   but resolving an id is not the same as needing it pinned. What the pin would cost is **more than
   the NU1004 management flip**, and this is the figure to correct before anyone sizes the item from
-  it: the eleven lock files that resolve `Azure.Core` do **not** agree on a version. Five land on
+  it: the eight lock files that resolve `Azure.Core` do **not** agree on a version. Two land on
   **1.62.0** — `apps/playground-api`'s two — and six land on
   **1.55.0**: `apps/converter-worker`'s two, `apps/playground-email`'s two and the retention job's
   two. The mechanism is visible in the lock files themselves: `Azure.Storage.Common` 12.28.0
-  declares `Azure.Core [1.55.0, )`, which is the floor every one of the eleven inherits, while
-  `Azure.Data.Tables` 12.12.0 declares `Azure.Core [1.62.0, )` — so exactly the five graphs that
+  declares `Azure.Core [1.55.0, )`, which is the floor every one of the eight inherits, while
+  `Azure.Data.Tables` 12.12.0 declares `Azure.Core [1.62.0, )` — so exactly the two graphs that
   contain `Azure.Data.Tables` are lifted, and the six storage-only graphs are not. A single
   `PackageVersion` at 1.62.0 would therefore **move** the worker, the email service and the
   retention job rather than serve them: the flip, plus a version change in six lock files across
@@ -385,5 +379,4 @@ So of the four things the companion M1-queue item had to weigh, two landed and t
 - **A relicensing of anything in this set fails the build** at DEP011 rather than passing on a stale
   record — from the day a lane lock file names it, which is when the nuspec cross-check can see it.
 - **Two Windows-only ids ride along:** `Microsoft.Extensions.Logging.EventLog` and
-  `System.Diagnostics.EventLog` arrive with the generic host and are inert on the Linux runner. Same
-  category as the App Insights Windows tail ADR-009 records.
+  `System.Diagnostics.EventLog` arrive with the generic host and are inert on the Linux runner.

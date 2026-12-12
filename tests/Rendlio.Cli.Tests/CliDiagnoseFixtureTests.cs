@@ -1,7 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Rendlio.Engine;
-using Rendlio.Licensing;
 using Rendlio.Report;
 
 namespace Rendlio.Cli.Tests;
@@ -221,81 +220,6 @@ public sealed class CliDiagnoseFixtureTests : IDisposable
         options.GetProperty("referenceDate").GetString().ShouldBe("2026-08-19");
         options.GetProperty("culture").GetString().ShouldBe("en-US");
         options.GetProperty("sandbox").GetBoolean().ShouldBeFalse();
-    }
-
-    [Fact]
-    public void The_options_echo_carries_the_licence_mode_of_a_completed_diagnose_run()
-    {
-        // The other row FS-10 §7.1 calls a defect when null in a completed run, beside the one
-        // above: "every conversion resolves one of the two, so `null` in the report of a completed
-        // run is a defect, as for `referenceDate`". CliRun.Host probes nothing, so the effective
-        // mode is FS-15 §4 item 5's — evaluation.
-        JsonElement options = Report("report.json").GetProperty("options");
-
-        options.GetProperty(CanonicalOptions.LicenseModeKey).GetString().ShouldBe(
-            LicenseModes.Evaluation,
-            "a diagnose run has an effective licence mode whether or not it renders anything: "
-            + "FS-15 §4's discovery is a property of the host, not of what the run writes.");
-
-        options.GetProperty(CanonicalOptions.LicenseModeKey).ValueKind.ShouldNotBe(
-            JsonValueKind.Null,
-            "this is the row RE-675's review found still null on the one command in this build "
-            + "that writes a report to a file.");
-    }
-
-    [Fact]
-    public void A_diagnose_report_carries_none_of_the_licence_warnings()
-    {
-        // The deliberate asymmetry with `convert`, and it is the FS's line rather than an omission:
-        // FS-15 §9 item 7 emits W9001 "once per CONVERSION" and §12's exit rule is stated for
-        // "watermarked CONVERSIONS". A diagnose writes no document, so nothing of it is watermarked
-        // — and recording W9001 here would move this command from exit 2 to exit 2 today but from 0
-        // to 1 for every unlicensed user of a clean workbook, with no FS rule asking for it.
-        string[] licensing =
-        [
-            .. Report("report.json").GetProperty("warnings").EnumerateArray()
-                .Select(static warning => warning.GetProperty("code").GetString() ?? string.Empty)
-                .Where(static code => code.StartsWith("W90", StringComparison.Ordinal)),
-        ];
-
-        licensing.ShouldBeEmpty(
-            "FS-15 attaches W9001 to a conversion twice over (§9 item 7, §12); a diagnose is not "
-            + "one. ConvertCommand records the outcome's warnings, DiagnoseCommand does not.");
-    }
-
-    [Fact]
-    public void A_broken_licence_named_in_the_environment_refuses_the_diagnose_with_exit_3()
-    {
-        // FS-15 §5 step 9's "W9002 error + exit 3 in the CLI" is unqualified by command, and
-        // `diagnose` has no --license flag (FS-10 §3) so item 2's variable is its only explicit
-        // source. The host carries the value, never the process environment: this class runs beside
-        // its neighbours and RENDLIO_LICENSE is process-wide.
-        string vector = Path.Combine(
-            CliTestPaths.Root,
-            "spec",
-            "fixtures",
-            "LIC",
-            "bad-signature",
-            "input.license");
-
-        var run = CliRun.With(
-            CliRun.Host with { License = CliRun.Host.License with { EnvironmentValue = vector } },
-            "sheets",
-            "diagnose",
-            _input,
-            "--report",
-            Path.Combine(_scratch, "refused.json"));
-
-        run.ExitCode.ShouldBe(InvalidUsage);
-        run.Diagnostics.ShouldContain(LicenseWarnings.ExplicitLicenceInvalid, Case.Sensitive);
-        run.Diagnostics.ShouldContain(
-            LicenseProbe.EnvironmentVariable,
-            Case.Sensitive,
-            "FS-10 §4's exit-3 row wants the remedy, and the only explicit source diagnose has is "
-            + "the variable — so unsetting it is the alternative to name.");
-
-        File.Exists(Path.Combine(_scratch, "refused.json")).ShouldBeFalse(
-            "the run was refused before it started, so there is no report to write.");
     }
 
     [Fact]

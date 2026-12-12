@@ -326,7 +326,7 @@ public sealed class GuardedPackage : IDisposable
             // it is not the same message to an operator: W8008 says "we decline to read this
             // container", W8014 says "this container is damaged, fetch an intact copy". The
             // corruption sweep behind that split is in
-            // an internal design note.
+            // An internal design note.
             //
             // This is the "damaged" half of W8014's message. The "truncated" half is the length
             // check above: a truncated payload never throws here, because a valid deflate prefix

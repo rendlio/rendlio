@@ -37,8 +37,8 @@ Standing assertions on every run of every row, both binaries:
 | Row | Input class | Fixture | Invocation | Exit | Report assertions | Stub trigger | Real trigger |
 |---|---|---|---|---|---|---|---|
 | T1 | valid xlsx | `valid.xlsx` (2 sheets) | C1 | **0** | status `success`; `warnings[]` empty; `pages.count` ≥ 1; `sheets[]` names `Summary`,`Data`; `input.sha256` = actual SHA-256 of fixture; `options` echoes `deterministic:true` and C1's two limits in FS-10 §7.1's own keys — `timeoutSeconds` 60, `maxMemoryBytes` 3221225472 (that table's key is bytes, not the flag's megabytes) | same file | same file |
-| T2 | valid xlsx, PDF/A requested | `valid.xlsx` | C2 | **1** | as T1; `options` echoes format `pdfa` | same file | same file |
-| T3 | thumbnails | `valid.xlsx` | C1, then C3 with the selection its report clamps to | **1** | exactly `thumb-1.png`..`thumb-N.png` exist, N = min(3, `pages.count`), each a valid PNG (signature + decode) | same file | same file |
+| T2 | valid xlsx, PDF/A requested | `valid.xlsx` | C2 | **0** | as T1; `options` echoes format `pdfa` | same file | same file |
+| T3 | thumbnails | `valid.xlsx` | C1, then C3 with the selection its report clamps to | **0** | exactly `thumb-1.png`..`thumb-N.png` exist, N = min(3, `pages.count`), each a valid PNG (signature + decode) | same file | same file |
 | T4 | not-a-zip | `notazip.xlsx` (random bytes) | C1 | **3** | status `invalid-input`; no output file; stderr names the problem and remedy | same file (magic check) | same file (FS-01 W1001) |
 | T5 | encrypted CFB | `encrypted.xlsx` (D0 CF 11 E0 A1 B1 1A E1 header) | C1 | **3** | status `invalid-input`; stderr message mentions password removal | same file (magic check) | same file (FS-01 W1002 / FS-12 SEC-encrypted-cfb) |
 | T6 | ZIP but not a workbook | `renamed.xlsx` (docx bytes) | C1 | **3** | status `invalid-input`; no output — this is FS-16 §13 `play-renamed-zip`: passes the API's magic check, fails in the engine | same file (no `xl/workbook.xml`) | same file |
@@ -194,8 +194,8 @@ still the same command.
 
 **Amended — 2026-12-04 (RE-1037): the convert rows join the leg, and one of them needed a ruling
 first.** RE-992 cut `rendlio sheets convert` over to the real pipeline, so T1 and T2 pass against
-the real binary as written — measured: exit 1, `pages.count` 2, `sheets[]` `Summary`,`Data`,
-`W9001`, report written, PDF parseable, and `options.format` echoing `pdfa` for T2. T3 did not, for
+the real binary as written — measured: `pages.count` 2, `sheets[]` `Summary`,`Data`,
+report written, PDF parseable, and `options.format` echoing `pdfa` for T2. T3 did not, for
 two reasons that were both this lane's: its `-o` named a directory nothing created (FS-10 OPEN-21
 refuses an absent one), and C3's literal `--pages 1-3` overran a two-page fixture (FS-10 OPEN-10
 refuses that). §1 now carries the ruling for the second — the selection is clamped to the C1

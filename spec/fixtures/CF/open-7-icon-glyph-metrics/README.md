@@ -37,7 +37,7 @@ pwsh -File tools/oracle-probe/fs04-open-1-8.ps1 -Verb export
 The driver also prints every image XObject's pixel dimensions, which is what separates "Excel drew a
 shorter glyph" from "Excel squashed a square one" — a distinction the placed box alone cannot make.
 Results, and the run that produced them, are in
-[`docs/internal/oracle-probes/FS-04-open-1-8.md`](../../../../docs/internal/oracle-probes/FS-04-open-1-8.md) §8.
+the unpublished oracle-probe record FS-04-open-1-8 §8.
 
 **Excel verdict: opens.** Load-bearing rather than incidental — a file Excel refuses to open cannot
 be an oracle input at all. These bytes are the ones measured (SHA-256

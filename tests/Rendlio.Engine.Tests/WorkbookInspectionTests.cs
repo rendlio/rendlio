@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.IO.Compression;
 using Rendlio.Layout;
-using Rendlio.Licensing;
 using Rendlio.Model;
 using Rendlio.Ooxml;
 using Rendlio.Report;
@@ -411,7 +410,7 @@ public sealed class WorkbookInspectionTests
     /// about which frame earned it.
     /// </para>
     /// <para>
-    /// <b>Three differences are the specification's, and all three are left out on purpose.</b>
+    /// <b>Two differences are the specification's, and both are left out on purpose.</b>
     /// FS-09 §3 drops <c>rendered</c> from a convert-mode report, so those rows are a diagnose's
     /// alone. FS-19 §10.1's three page-assembly codes are facts about a pagination, and §7.5's
     /// <b>W4208</b> counts text runs that were emitted as outlines — two things a diagnose never
@@ -444,16 +443,9 @@ public sealed class WorkbookInspectionTests
 
         Frames(diagnosed.Report).ShouldBe(Frames(converted.Report), fixture);
 
-        ReportStatus file = WithoutLicenceRow(converted.Report);
-        diagnosed.Report.Warnings.ShouldNotContain(
-            static warning => warning.Code == LicenseWarnings.NoLicenceFound,
-            fixture);
+        ReportStatus file = converted.Outcome.Status;
         diagnosed.Status.ShouldBe(file, fixture);
         diagnosed.ExitCode.ShouldBe(file.ToExitCode(), fixture);
-
-        // The licence row's whole effect on the conversion: it raises exit 0 to exit 1 and moves
-        // nothing above it.
-        converted.Outcome.Status.ShouldBe(file == ReportStatus.Success ? ReportStatus.Warnings : file, fixture);
 
         // And the diagnose grades the frames a conversion's mode keeps silent about, rather than
         // matching it by reporting nothing at all: every package here draws a faithful frame.
@@ -528,10 +520,9 @@ public sealed class WorkbookInspectionTests
 
         Frames(diagnosed.Report).ShouldBe(Frames(converted.Report), fixture);
 
-        ReportStatus file = WithoutLicenceRow(converted.Report);
+        ReportStatus file = converted.Outcome.Status;
         diagnosed.Status.ShouldBe(file, fixture);
         diagnosed.ExitCode.ShouldBe(file.ToExitCode(), fixture);
-        converted.Outcome.Status.ShouldBe(file == ReportStatus.Success ? ReportStatus.Warnings : file, fixture);
 
         Graded(diagnosed.Report, static _ => true).ShouldBe(pictures, fixture);
         Graded(diagnosed.Report, static status => status == FeatureStatus.Rendered).ShouldBe(drawn, fixture);
@@ -886,25 +877,6 @@ public sealed class WorkbookInspectionTests
                 $"{warning.Code} {warning.Severity} "
                 + $"[{warning.Location?.Sheet}!{warning.Location?.Ref}!{warning.Location?.ObjectId}] :: {warning.Message}"),
     ];
-
-    /// <summary>
-    /// FS-09 §4's ladder over a conversion's report with FS-15's W9001 left out — the one row of an
-    /// unlicensed run that is a fact about the run rather than about the file.
-    /// </summary>
-    /// <param name="report">The sealed conversion report.</param>
-    /// <returns>The rung the file's own rows reach.</returns>
-    /// <remarks>
-    /// The ladder's own inputs, read off the sealed report the way <c>ReportBuilder</c> reads its
-    /// accumulators, with the one warning about the run's licence left out — the move
-    /// <see cref="PlainExcelExitZeroPipelineTests"/> makes for the same reason: a licensed run is
-    /// not available in this lane.
-    /// </remarks>
-    private static ReportStatus WithoutLicenceRow(CompatibilityReport report) => ReportStatusLadder.Resolve(
-        TerminalCondition.None,
-        report.Features.Any(static entry => entry.Status == FeatureStatus.Unsupported),
-        report.Features.Any(static entry => entry.Status == FeatureStatus.Approximated),
-        report.Warnings.Any(static warning => warning.Severity >= WarningSeverity.Warn
-            && warning.Code != LicenseWarnings.NoLicenceFound));
 
     /// <summary>A committed fixture's workbook.</summary>
     private static string FixtureInput(string fixture) =>

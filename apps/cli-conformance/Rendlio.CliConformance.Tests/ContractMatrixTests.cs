@@ -24,7 +24,7 @@ namespace Rendlio.CliConformance.Tests;
 /// <para>Every row's standing assertions (schema validity, exit-code and ladder consistency,
 /// absent <c>input.fileName</c>) run inside
 /// <see cref="CompatReport.ReadAndAssertStandingAssertions"/>, so a row's own body carries only what
-/// §2's "Report assertions" column says that the standing four do not already cover. The last of
+/// §2's "Report assertions" column says that the standing three do not already cover. The last of
 /// them is per-binary — declined against the real CLI under OPEN-C and carried there by
 /// <see cref="FileNamePrivacyTests"/> — and no row's body mentions that either.</para>
 /// <para>The <c>Row</c> trait carries each row's id, which is how a leg selects a row subset:
@@ -51,7 +51,7 @@ public sealed class ContractMatrixTests
 
     [Fact]
     [Trait("Row", "T1")]
-    public void T1_valid_workbook_converts_with_the_watermark_warning_and_exits_1()
+    public void T1_valid_workbook_converts_cleanly_and_exits_0()
     {
         using var scratch = ScratchDirectory.ForRow("T1");
         string input = RepoPaths.Fixture(Fixtures.Valid);
@@ -60,12 +60,13 @@ public sealed class ContractMatrixTests
 
         CliUnderTest.Result run = CliUnderTest.Run(Invocations.C1(input, output, reportPath));
 
-        run.ExitCode.ShouldBe(1, run.StdErr);
+        run.ExitCode.ShouldBe(0, run.StdErr);
         AssertStreamContract(run, output);
 
-        // W9001, its `warn` severity and the exit >= 1 they force are §1 assertion 5, so they are
-        // asserted for this row and every other convert row inside the call below.
         var report = CompatReport.ReadAndAssertStandingAssertions(reportPath, run, "convert");
+
+        // Exit 0 is only reachable with an empty warnings[] under the FS-09 §4 ladder.
+        report.WarningCodes.ShouldBeEmpty("A clean convert carries no warnings.");
 
         report.PageCount.ShouldBeGreaterThanOrEqualTo(1);
         report.SheetNames.ShouldBe(Fixtures.ValidSheetNames);
@@ -78,7 +79,7 @@ public sealed class ContractMatrixTests
         pdf.ShouldHavePageCount(report.PageCount);
     }
 
-    // ---- T2: valid xlsx, PDF/A requested -> exit 1 -------------------------------------------
+    // ---- T2: valid xlsx, PDF/A requested -> exit 0 -------------------------------------------
 
     [Fact]
     [Trait("Row", "T2")]
@@ -91,7 +92,7 @@ public sealed class ContractMatrixTests
 
         CliUnderTest.Result run = CliUnderTest.Run(Invocations.C2(input, output, reportPath));
 
-        run.ExitCode.ShouldBe(1, run.StdErr);
+        run.ExitCode.ShouldBe(0, run.StdErr);
         AssertStreamContract(run, output);
 
         // "as T1" is the whole of this row's Report-assertions cell bar the format echo, so it is
@@ -111,7 +112,7 @@ public sealed class ContractMatrixTests
         PdfStructure.ReadAndAssertParseable(output).ShouldHavePageCount(report.PageCount);
     }
 
-    // ---- T3: thumbnails -> exit 1 ------------------------------------------------------------
+    // ---- T3: thumbnails -> exit 0 ------------------------------------------------------------
 
     [Fact]
     [Trait("Row", "T3")]
@@ -130,7 +131,7 @@ public sealed class ContractMatrixTests
         CliUnderTest.Result convert = CliUnderTest.Run(
             Invocations.C1(input, scratch.File("out.pdf"), reportPath));
 
-        convert.ExitCode.ShouldBe(1, convert.StdErr);
+        convert.ExitCode.ShouldBe(0, convert.StdErr);
         int pageCount = CompatReport
             .ReadAndAssertStandingAssertions(reportPath, convert, "convert")
             .PageCount;
@@ -144,7 +145,7 @@ public sealed class ContractMatrixTests
         CliUnderTest.Result run = CliUnderTest.Run(
             Invocations.C3(input, thumbnails, Invocations.ThumbnailPages(pageCount)));
 
-        run.ExitCode.ShouldBe(1, run.StdErr);
+        run.ExitCode.ShouldBe(0, run.StdErr);
         AssertStreamContract(run, thumbnails);
 
         // "`thumb-1.png`..`thumb-N.png` exist, N = min(3, pages.count)". Equality and not an upper
@@ -515,7 +516,7 @@ public sealed class ContractMatrixTests
         // the T1 outcome is the assertion.
         CliUnderTest.Result run = CliUnderTest.Run(Invocations.C1(input, output, reportPath));
 
-        run.ExitCode.ShouldBe(1, run.StdErr);
+        run.ExitCode.ShouldBe(0, run.StdErr);
         AssertStreamContract(run, output);
 
         var report = CompatReport.ReadAndAssertStandingAssertions(reportPath, run, "convert");

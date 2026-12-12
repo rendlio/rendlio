@@ -300,8 +300,8 @@ jobs:
 
       # The lane's own format gate. `dotnet format rendlio.sln --verify-no-changes` cannot reach a
       # project outside that solution, so without this the fourth lane would be the only lane in
-      # the tree with no charset / LF / final-newline / trailing-whitespace gate at all. Both
-      # existing outside-lanes answer the same way inside their own jobs (apps-ci.yml).
+      # the tree with no charset / LF / final-newline / trailing-whitespace gate at all. The apps
+      # lane answers the same way inside its own job (apps-ci.yml).
       - name: Native lane — format check (.editorconfig)
         run: dotnet format native/native.sln --verify-no-changes --no-restore
 

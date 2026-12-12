@@ -54,7 +54,6 @@ public sealed class CanonicalOptionsTests
         Recalculate = RecalcMode.Off,
         ReferenceDate = new DateOnly(2026, 8, 19),
         Deterministic = true,
-        LicenseMode = "licensed:professional",
         Sandbox = true,
         Title = "Quarterly review",
     };
@@ -157,7 +156,7 @@ public sealed class CanonicalOptionsTests
         string[] excluded =
         [
             "input", "inputPath", "output", "outputPath", "o",
-            "report", "reportPath", "emitIr", "emitIrPath", "license", "licensePath",
+            "report", "reportPath", "emitIr", "emitIrPath",
             "quiet", "verbose", "logJson", "noColor",
         ];
 
@@ -259,7 +258,6 @@ public sealed class CanonicalOptionsTests
             Format = OutputFormat.PdfA,
             Deterministic = true,
             ReferenceDate = new DateOnly(2026, 8, 19),
-            LicenseMode = "evaluation",
         };
         ResourceLimits limits = ResourceLimits.Defaults with { MaxMemoryBytes = 512L * 1024L * 1024L };
 
@@ -285,9 +283,8 @@ public sealed class CanonicalOptionsTests
         // §7.1 rule 4: not in force is a written null, never an omitted key.
         Text(form, CanonicalOptions.SheetsKey).ShouldBe("null");
         Text(form, CanonicalOptions.ReferenceDateKey).ShouldBe("null");
-        Text(form, CanonicalOptions.LicenseModeKey).ShouldBe("null");
 
-        // `title` is null for a reason worth spelling out beside the other three: FS-10 §2 gives
+        // `title` is null for a reason worth spelling out beside the other two: FS-10 §2 gives
         // the row a default, and it is the input file name's stem — a value §7.1 class 1 keeps out
         // of this form. A stem here would be the excluded input path arriving by another door, and
         // it would move the FS-07 §8.2 document ID of a run that only renamed its input.
@@ -433,10 +430,6 @@ public sealed class CanonicalOptionsTests
             new ConvertOptions { FontsDirs = ["/fonts/one", "/fonts/two"] },
             defaults);
         yield return (CanonicalOptions.FormatKey, new ConvertOptions { Format = OutputFormat.PdfA }, defaults);
-        yield return (
-            CanonicalOptions.LicenseModeKey,
-            new ConvertOptions { LicenseMode = "licensed:professional" },
-            defaults);
         yield return (CanonicalOptions.PagesKey, new ConvertOptions { Pages = "2-3,7" }, defaults);
         yield return (CanonicalOptions.PngPatternKey, new ConvertOptions { PngPattern = "p{page}.png" }, defaults);
         yield return (

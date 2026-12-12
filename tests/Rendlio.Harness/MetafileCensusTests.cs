@@ -61,11 +61,14 @@ public sealed class MetafileCensusTests(CensusedProbeTree tree) : IClassFixture<
     /// <summary>The section that carries the decision the census fed.</summary>
     private const string Fs01 = "docs/FS/FS-01-parsing-model-styles.md";
 
-    /// <summary>The two committed intake records that are the corpus population.</summary>
+    /// <summary>
+    /// The two intake records that are the corpus population. Both are unpublished corpus-intake
+    /// records this repository does not carry.
+    /// </summary>
     private static readonly string[] IntakeRecords =
     [
-        "docs/internal/corpus-intake/poi-batch-1.json",
-        "docs/internal/corpus-intake/gap-batch-2.json",
+        "poi-batch-1.json",
+        "gap-batch-2.json",
     ];
 
     /// <summary>The tag an entry carries when it holds a metafile part.</summary>
@@ -158,7 +161,7 @@ public sealed class MetafileCensusTests(CensusedProbeTree tree) : IClassFixture<
     /// <c>corpus/</c> out of git, so the workbooks themselves are absent from a fresh checkout and
     /// the intake records are the only committed statement of what is in the corpus.</para>
     /// </remarks>
-    [Fact]
+    [Fact(Skip = HarnessFixturePaths.UnpublishedCorpusRecordSkip)]
     public void The_population_cardinals_fs01_states_are_the_ones_the_intake_records_hold()
     {
         Match sentence = Regex.Match(
@@ -174,7 +177,7 @@ public sealed class MetafileCensusTests(CensusedProbeTree tree) : IClassFixture<
         List<JsonElement> entries = [];
         foreach (string record in IntakeRecords)
         {
-            using var document = JsonDocument.Parse(Read(record));
+            using var document = JsonDocument.Parse(File.ReadAllText(HarnessFixturePaths.CorpusIntakeRecord(record)));
             entries.AddRange(document.RootElement.GetProperty("entries").EnumerateArray().Select(Clone));
         }
 

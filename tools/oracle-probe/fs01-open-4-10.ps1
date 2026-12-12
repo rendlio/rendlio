@@ -42,7 +42,7 @@
                  P-2's fuller value x format grid in a 1904 workbook and a 1900 one so the
                  asymmetry is observed rather than assumed.
 
-    Record: `docs/internal/oracle-probes/FS-01-open-4-10.md`.
+    Record: the unpublished oracle-probe record FS-01-open-4-10.
 
 .NOTES
     **This is a dev-workstation reading, not a rig baseline, and the record says so in its §1.**

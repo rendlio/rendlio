@@ -200,24 +200,17 @@ public sealed class NativeComponentTests
     }
 
     [Fact]
-    public void The_sweep_skips_the_discovery_probes_and_nothing_else_under_docs()
+    public void The_sweep_skips_build_output_and_nothing_under_docs()
     {
-        // ADR-019 decision 7 says a version bump is a RE-RUN of the spike's probes, whose
-        // Cargo.toml files are committed under docs/internal/discovery/. Running one writes a
-        // Cargo.lock beside it, and the sweep reads the filesystem — so without the carve-out
-        // following this ADR's own instructions reds `check` with a DEP017 telling the developer
-        // to attest a spike that ships nothing.
-        //
-        // The carve-out is that one subtree and no more: `docs/` at large stays swept, because a
-        // crate tree has no fixed home and "it is under docs/" is not evidence that it ships
-        // nothing.
+        // `docs/` is swept like the rest of the tree, because a crate tree has no fixed home and
+        // "it is under docs/" is not evidence that it ships nothing. Build output is skipped: a
+        // lock file under `target/` is a copy with no provenance of its own.
         using TestRepo repo = Tree();
-        repo.Write("docs/internal/discovery/RE-1153-engine-spike-probes/formualizer/Cargo.lock", CargoLock);
-        repo.Write("docs/internal/Cargo.lock", CargoLock);
+        repo.Write("docs/discovery/spike-probe/Cargo.lock", CargoLock);
         repo.Write("native/other-shim/target/debug/Cargo.lock", CargoLock);
 
         NativeComponentScanner.FindCargoLockFiles(repo.Root).ShouldBe(
-            ["docs/internal/Cargo.lock", Lock],
+            ["docs/discovery/spike-probe/Cargo.lock", Lock],
             ignoreOrder: false);
     }
 

@@ -50,7 +50,7 @@ pinned, but elsewhere:
 
 | boundary | where it is pinned | why not here |
 |---|---|---|
-| `[Color99]0` → W2101 | `NUM/invalid-formats` `A12` | desktop Excel refuses a workbook carrying it (measured, `docs/internal/oracle-probes/FS-02-num-fixture-load.md` §4) |
+| `[Color99]0` → W2101 | `NUM/invalid-formats` `A12` | desktop Excel refuses a workbook carrying it (measured, the unpublished oracle-probe record FS-02-num-fixture-load §4) |
 | `[Color0]`, `[Color57]` → W2101 | `NumberFormatCompilerTests` | the same, and the lower boundary needs no second workbook |
 | a non-English colour name → W2102, token dropped | `NumberFormatCompilerTests` | `[ENG]0`, the same shape, is likewise refused by Excel (§4 of the same probe record) |
 

@@ -143,4 +143,4 @@ half-correcting a 19-row table from a six-value sample would be the guess the pr
 Closing OPEN-2 is therefore expected to change four rows of the table above, the same four rows
 of `PatternFills.Coverage`, and §6.5 — in one PR. Nothing else reads a coverage constant, so
 there is no third place to keep in step. Evidence:
-`docs/internal/oracle-probes/FS-01-open-1-6-7-9.md` §5.
+the unpublished oracle-probe record FS-01-open-1-6-7-9 §5.

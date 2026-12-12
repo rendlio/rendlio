@@ -53,7 +53,7 @@ public enum NumberFormatOrigin
 /// settings rather than one it holds fixed — FS-02 §16 point 4's thirteen ids, plus every reserved
 /// id that aliases one of them. Measured, not suspected: varying <c>sCurrency</c>,
 /// <c>sShortDate</c>, <c>sShortTime</c> and <c>sTimeFormat</c> on a live Excel moved exactly these
-/// and nothing else (<c>docs/internal/oracle-probes/FS-01-open-4-10.md</c> §6, at build
+/// and nothing else (the unpublished oracle-probe record FS-01-open-4-10 §6, at build
 /// 16.0.20326.20100).</para>
 /// <para>Rendlio has no machine to read — FS-00 §3 R4 forbids one — so §16 pins one string per id,
 /// and this flag is how that choice stops being <b>silent</b>: the caller emits <b>W2112</b> once
@@ -97,7 +97,7 @@ public sealed record EffectiveNumberFormat(
 /// <para><b>The aliases are ids, not strings, because that is what was measured.</b> Excel's own
 /// writer renumbers the reserved ids onto those three built-in ids when it saves a workbook that
 /// uses them — a literal pin in Excel's own file format, read on an <c>en-US</c> box with no
-/// language pack in play (<c>docs/internal/oracle-probes/FS-01-open-4-10.md</c> §4). Spelling an
+/// language pack in play (the unpublished oracle-probe record FS-01-open-4-10 §4). Spelling an
 /// alias as a code string would lose that: it would let id 21's code and ids 32–35's drift apart,
 /// when the measurement says they are one answer reached twice.</para>
 /// <para><b>Thirteen pinned codes are machine-composed</b>, and they are why
@@ -263,7 +263,7 @@ public static class BuiltInFormatCodes
 
     /// <summary>
     /// The codes a <see cref="RegionalProfile"/> answers, composed from it — FS-02 §16.3's ids, as
-    /// <c>docs/internal/oracle-probes/FS-01-open-4-10.md</c> §6.1 measured them.
+    /// The unpublished oracle-probe record FS-01-open-4-10 §6.1 measured them.
     /// </summary>
     /// <param name="profile">One machine's regional settings, carried as a value.</param>
     /// <returns>

@@ -1,10 +1,8 @@
-using System.Text.Json;
-
 namespace Rendlio.CliConformance.Tests;
 
 /// <summary>
-/// The non-vacuity proof for <see cref="CompatReport.ReadAndAssertStandingAssertions"/>. Four of
-/// CONFORMANCE.md §1's six standing assertions run there and nowhere else, on every row of both
+/// The non-vacuity proof for <see cref="CompatReport.ReadAndAssertStandingAssertions"/>. Three of
+/// CONFORMANCE.md §1's standing assertions run there and nowhere else, on every row of both
 /// binaries — so a helper that had quietly stopped checking one of them would leave the whole matrix
 /// green while the reports broke the contract, and no row would notice.
 /// </summary>
@@ -31,7 +29,7 @@ public sealed class StandingAssertionsSelfTests
         CliUnderTest.Result run = CliUnderTest.Run(
             Invocations.C1(RepoPaths.Fixture(Fixtures.Valid), scratch.File("out.pdf"), reportPath));
 
-        run.ExitCode.ShouldBe(1, run.StdErr);
+        run.ExitCode.ShouldBe(0, run.StdErr);
         return File.ReadAllText(reportPath);
     });
 
@@ -43,7 +41,7 @@ public sealed class StandingAssertionsSelfTests
         using var scratch = ScratchDirectory.ForRow("standing-control");
         string path = Write(scratch, LazyRealReport.Value);
 
-        CompatReport.ReadAndAssertStandingAssertions(path, RunThatExited(1), "convert");
+        CompatReport.ReadAndAssertStandingAssertions(path, RunThatExited(0), "convert");
     }
 
     [Fact]
@@ -53,33 +51,11 @@ public sealed class StandingAssertionsSelfTests
 
         Record.Exception(() => CompatReport.ReadAndAssertStandingAssertions(
                 scratch.File("never-written.json"),
-                RunThatExited(1),
+                RunThatExited(0),
                 "convert"))
             .ShouldNotBeNull(
                 "Assertion 1 requires the file to exist; a missing report must not read as a "
                 + "vacuously valid one.");
-    }
-
-    [Fact]
-    public void Assertion_5_fails_when_a_watermarked_convert_still_exits_0()
-    {
-        // Assertion 5's third clause — "so exit is >= 1" — is the one the theory below cannot reach,
-        // because it needs the process exit code to move too. It is worth its own case: a report
-        // with W9001 in warnings[] and exit 0 satisfies the ladder lookup (0 pairs with `success`),
-        // satisfies the exitCode clause, and satisfies "W9001 present". Only this clause is left.
-        using var scratch = ScratchDirectory.ForRow("standing-exit0");
-        string json = Replace(
-            Replace(LazyRealReport.Value, "\"status\": \"warnings\"", "\"status\": \"success\""),
-            "\"exitCode\": 1",
-            "\"exitCode\": 0");
-
-        Record.Exception(() => CompatReport.ReadAndAssertStandingAssertions(
-                Write(scratch, json),
-                RunThatExited(0),
-                "convert"))
-            .ShouldNotBeNull(
-                "A licence-less convert that reported W9001 and still exited 0 was accepted. The "
-                + "FS-09 §4 ladder puts anything in warnings[] at exit >= 1.");
     }
 
     /// <summary>
@@ -107,7 +83,7 @@ public sealed class StandingAssertionsSelfTests
 
         Record.Exception(() => CompatReport.ReadAndAssertStandingAssertions(
                 path,
-                RunThatExited(1),
+                RunThatExited(0),
                 "convert"))
             .ShouldNotBeNull(
                 $"The standing assertions accepted a report that breaks {assertion}, so they are "
@@ -127,24 +103,16 @@ public sealed class StandingAssertionsSelfTests
 
             // Assertion 2, first clause — result.exitCode == the process exit code. Schema-valid:
             // 2 is inside the 0..5 range, and it is the pairing that is wrong.
-            { "assertion 2 (exitCode)", Replace(valid, "\"exitCode\": 1", "\"exitCode\": 2") },
+            { "assertion 2 (exitCode)", Replace(valid, "\"exitCode\": 0", "\"exitCode\": 2") },
 
             // Assertion 2, second clause — mode matches the verb. `diagnose` is in the enum.
             { "assertion 2 (mode)", Replace(valid, "\"mode\": \"convert\"", "\"mode\": \"diagnose\"") },
 
-            // Assertion 2, third clause — the FS-09 §4 ladder. `success` is in the status enum and
-            // pairs with exit 0, never with the 1 this run exited. Nothing but the ladder catches
+            // Assertion 2, third clause — the FS-09 §4 ladder. `warnings` is in the status enum and
+            // pairs with exit 1, never with the 0 this run exited. Nothing but the ladder catches
             // it: the schema has no cross-field constraint, and each §2 row asserts only its own
             // status.
-            { "assertion 2 (ladder)", Replace(valid, "\"status\": \"warnings\"", "\"status\": \"success\"") },
-
-            // Assertion 5 — watermark honesty, code present. Dropping the entry leaves an empty
-            // warnings[], which the schema permits.
-            { "assertion 5 (W9001 present)", WithoutTheWatermarkWarning(valid) },
-
-            // Assertion 5 — and its severity. `info` is in the severity enum, so only the assertion
-            // says that a watermark warning nobody would surface is not the contract.
-            { "assertion 5 (W9001 severity)", Replace(valid, "\"severity\": \"warn\"", "\"severity\": \"info\"") },
+            { "assertion 2 (ladder)", Replace(valid, "\"status\": \"success\"", "\"status\": \"warnings\"") },
 
             // Assertion 6 — filename privacy (FS-16 §3.1 step 10). `fileName` is schema-optional, so
             // the schema is happy and the assertion is the only thing standing between the report
@@ -180,49 +148,6 @@ public sealed class StandingAssertionsSelfTests
         string path = scratch.File("report.json");
         File.WriteAllText(path, json);
         return path;
-    }
-
-    /// <summary>Removes the <c>W9001</c> entry from <c>warnings[]</c>, leaving the array.</summary>
-    private static string WithoutTheWatermarkWarning(string json)
-    {
-        using var document = JsonDocument.Parse(json);
-        using var buffer = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions { Indented = true }))
-        {
-            writer.WriteStartObject();
-            foreach (JsonProperty property in document.RootElement.EnumerateObject())
-            {
-                if (!string.Equals(property.Name, "warnings", StringComparison.Ordinal))
-                {
-                    property.WriteTo(writer);
-                    continue;
-                }
-
-                writer.WriteStartArray("warnings");
-                foreach (JsonElement warning in property.Value.EnumerateArray())
-                {
-                    if (!string.Equals(
-                        warning.GetProperty("code").GetString(),
-                        CompatReport.WatermarkWarningCode,
-                        StringComparison.Ordinal))
-                    {
-                        warning.WriteTo(writer);
-                    }
-                }
-
-                writer.WriteEndArray();
-            }
-
-            writer.WriteEndObject();
-        }
-
-        string mutated = System.Text.Encoding.UTF8.GetString(buffer.ToArray());
-        mutated.ShouldNotContain(
-            CompatReport.WatermarkWarningCode,
-            Case.Sensitive,
-            "The mutation left the warning in place, so the case would prove nothing.");
-
-        return mutated;
     }
 
     /// <summary>Inserts a raw member line straight after the opening brace.</summary>

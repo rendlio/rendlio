@@ -177,7 +177,7 @@
     <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
 
-  <!-- ============ Release date — FS-15 §7 perpetual fallback ============ -->
+  <!-- ============ Release date ============ -->
   <!-- CI release builds export SOURCE_DATE_EPOCH (unix seconds, UTC); the same
        value drives reproducible builds. Local and dev builds deliberately fall
        back to 1970-01-01. Do NOT "fix" the fallback to today's date — that would

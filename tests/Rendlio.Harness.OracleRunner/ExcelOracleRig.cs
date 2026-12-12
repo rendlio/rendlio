@@ -297,7 +297,7 @@ internal sealed class ExcelOracleRig : IOracleRig
     /// <para><strong><c>Item</c> is read as a property, not called as a method</strong> —
     /// <see cref="Get(object, string, object?[])"/> rather than <see cref="Invoke"/>, which is the
     /// one difference between this method answering and this method answering nothing. Measured on
-    /// the registered rig on 2026-12-04 (RE-1433, <c>docs/internal/oracle-probes/FS-13-sheetpages-item-binding.md</c>):
+    /// the registered rig on 2026-12-04 (RE-1433, the unpublished oracle-probe record FS-13-sheetpages-item-binding):
     /// <c>Worksheets.Item</c> is declared <c>propget</c> in Excel's type library, so
     /// <c>IDispatch::Invoke</c> with <c>DISPATCH_METHOD</c> alone — which is what
     /// <see cref="BindingFlags.InvokeMethod"/> maps to — returns

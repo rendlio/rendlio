@@ -5,7 +5,6 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Rendlio.Charts;
 using Rendlio.Engine;
-using Rendlio.Licensing;
 using Rendlio.Ooxml;
 using Rendlio.Report;
 using Rendlio.Text;
@@ -24,7 +23,7 @@ namespace Rendlio.Cli.Tests;
 /// the same clean workbook row 0 uses. <b>Row 1 is the one row this build does not reach</b>: its
 /// input's only warning, W5002, is severity <c>info</c>, which FS-09 §4's floor does not let
 /// through to the verdict, so that workbook now exits 0 and the row needs an input that earns the 1.
-/// <see cref="The_tables_state_column_says_which_rows_are_live_and_what_row_0_waits_on"/> holds the
+/// <see cref="The_tables_state_column_says_which_rows_are_live_and_what_row_1_waits_on"/> holds the
 /// README's table to that, so the row and its stated reason cannot move apart.
 /// </para>
 /// <para>
@@ -56,7 +55,7 @@ public sealed partial class CliExitCodeLadderTests
     /// <summary>
     /// Rows 0 and 4's input: a workbook of bare numeric serials and two <c>t="d"</c> cells that
     /// declares no style part, so a run's <c>warnings</c> array is empty and so is its
-    /// else and its <c>features</c> array is empty.
+    /// <c>features</c> array.
     /// </summary>
     /// <remarks>
     /// <b>Two independent halves of the file keep it that way, which is why it is these bytes.</b>
@@ -82,6 +81,9 @@ public sealed partial class CliExitCodeLadderTests
     /// worksheets, a chartsheet, a dialogsheet and a macro sheet, so it paginates to nothing.
     /// </summary>
     private const string AcceptedWorkbook = "PARSE/workbook-sheets";
+
+    /// <summary>FS-10 §4 row 0 — output written, and the report is clean.</summary>
+    private const int Success = 0;
 
     /// <summary>FS-10 §4 row 1 — output written, and the report has warnings.</summary>
     private const int Warnings = 1;
@@ -179,29 +181,25 @@ public sealed partial class CliExitCodeLadderTests
     }
 
     [Fact]
-    public void The_exit_0_row_is_the_clean_run_one_W9001_short_of_success()
+    public void The_exit_0_row_returns_0_with_a_document_and_no_warning()
     {
-        // Row 0, at the value this build can reach. FS-09 §4's ladder ends `elif any warn/error
-        // warning OR any approximated → warnings / 1; else → success / 0`, so what separates this
-        // run from a 0 is the contents of two arrays — and all three of the absences are asserted,
-        // not just the exit code. A run that gained a second `warn`, or an `approximated` font
-        // entry, would still be exit 1 and would no longer be one subtraction away from 0. An
-        // `info` entry would not: since RE-1148 the floor lets those through, which is why the
-        // warnings assertion below is the whole array and not "no warning but W9001".
+        // Row 0. FS-09 §4's ladder ends `elif any warn/error warning OR any approximated →
+        // warnings / 1; else → success / 0`, so what makes this run a 0 is the contents of two
+        // arrays — and all three of the absences are asserted, not just the exit code. The
+        // warnings assertion is the whole array, so an `info` entry the floor lets through would
+        // still red it.
         using var output = new LadderOutput();
         BinaryRun run = Convert(output, CleanWorkbook, report: true);
 
-        run.ExitCode.ShouldBe(Warnings, output.Describe(run));
+        run.ExitCode.ShouldBe(Success, output.Describe(run));
 
         JsonElement report = ReportOf(output, run);
         report.GetProperty("result").GetProperty("status").GetString()
-            .ShouldBe(ReportStatus.Warnings.ToToken());
+            .ShouldBe(ReportStatus.Success.ToToken());
 
-        WarningCodes(report).ShouldBe(
-            [LicenseWarnings.NoLicenceFound],
+        WarningCodes(report).ShouldBeEmpty(
             "the workbook declares no style part (FS-06 §3 substitutes nothing) and nothing else in "
-            + "it is out of contract, so the watermark is the only entry FS-15 §12 leaves between "
-            + "this run and `success`.");
+            + "it is out of contract.");
 
         FeatureStatuses(report).ShouldNotContain(
             FeatureStatus.Approximated.ToToken(),
@@ -214,7 +212,7 @@ public sealed partial class CliExitCodeLadderTests
         output.ShouldBeACompleteDocumentOf(
             1,
             report,
-            "FS-10 §4's exit-1 row is `Output written`, and the scripting contract makes `exit <= 2` "
+            "FS-10 §4's exit-0 row is `Output written`, and the scripting contract makes `exit <= 2` "
             + "mean the document exists and is complete per the report.");
     }
 
@@ -230,13 +228,12 @@ public sealed partial class CliExitCodeLadderTests
 
         ConvertOutcome outcome = Run(output, CleanWorkbook, diagnostics);
 
-        outcome.ExitCode.ShouldBe(Warnings, diagnostics.ToString());
+        outcome.ExitCode.ShouldBe(Success, diagnostics.ToString());
         outcome.Report.ShouldNotBeNull();
-        outcome.Report.Result.Status.ShouldBe(ReportStatus.Warnings);
+        outcome.Report.Result.Status.ShouldBe(ReportStatus.Success);
         outcome.Report.PageCount.ShouldBe(1, "the workbook is seven numeric cells on one sheet.");
 
-        outcome.Report.Warnings.Select(static warning => warning.Code)
-            .ShouldBe([LicenseWarnings.NoLicenceFound]);
+        outcome.Report.Warnings.ShouldBeEmpty();
 
         outcome.Report.Features
             .Select(static feature => feature.Status)
@@ -250,7 +247,7 @@ public sealed partial class CliExitCodeLadderTests
     }
 
     [Fact]
-    public void The_exit_1_row_returns_1_with_a_document_and_exactly_the_substitution_and_the_watermark()
+    public void The_exit_1_rows_input_exits_0_with_a_document_and_exactly_the_substitution()
     {
         // Row 1, and the row that says where FS-09 §4's floor sits. W5002 is severity `info`
         // (FS-06 §3, FS-09 §14's table), and since RE-1148 an `info` entry does not earn the 1:
@@ -260,17 +257,15 @@ public sealed partial class CliExitCodeLadderTests
         using var output = new LadderOutput();
         BinaryRun run = Convert(output, CalibriWorkbook, report: true);
 
-        run.ExitCode.ShouldBe(Warnings, output.Describe(run));
+        run.ExitCode.ShouldBe(Success, output.Describe(run));
 
         JsonElement report = ReportOf(output, run);
         report.GetProperty("result").GetProperty("status").GetString()
-            .ShouldBe(ReportStatus.Warnings.ToToken());
+            .ShouldBe(ReportStatus.Success.ToToken());
 
         WarningCodes(report).ShouldBe(
-            [TextWarnings.MetricCompatibleSubstitution, LicenseWarnings.NoLicenceFound],
-            "the workbook names Calibri and nothing else FS-06 §3 substitutes, and the run is "
-            + "unlicensed. Ordered by code rather than as FS-09 §6 emits them: the presentation "
-            + "order is that section's subject, not this ladder's.");
+            [TextWarnings.MetricCompatibleSubstitution],
+            "the workbook names Calibri and nothing else FS-06 §3 substitutes.");
 
         FeatureStatuses(report).ShouldBeEmpty(
             "the whole features[] array, not just the absence of an `unsupported` entry: an "
@@ -311,9 +306,8 @@ public sealed partial class CliExitCodeLadderTests
     public void The_exit_2_row_returns_2_with_a_document_and_every_chart_id_unsupported()
     {
         // Row 2. FS-05 §12 records every F-CHT-* id `unsupported` for a package carrying chart
-        // parts, and FS-09 §4 puts one such entry above every warning of any severity — so the
-        // W9001 this run also carries changes nothing, which is the ordering half of the row. The
-        // floor RE-1148 added is below this disjunct entirely: it is about which warnings reach
+        // parts, and FS-09 §4 puts one such entry above every warning of any severity, which is
+        // the ordering half of the row. The floor RE-1148 added is below this disjunct entirely: it is about which warnings reach
         // `warnings / 1`, and `unsupported` is a rung above that.
         using var output = new LadderOutput();
         BinaryRun run = Convert(output, ChartsWorkbook, report: true);
@@ -386,11 +380,6 @@ public sealed partial class CliExitCodeLadderTests
                 "the `approximated` is FS-05 §7's own: this package declares no theme, so the accent "
                 + "cycle has no base and `F-CHT-series-colors` says so (FS-05 OPEN-32). Exit 2 is "
                 + "the `unsupported` band's, which is a rung above it.");
-
-        WarningCodes(report).ShouldContain(
-            LicenseWarnings.NoLicenceFound,
-            "the run is unlicensed like every other row here, and the exit code is 2 anyway: "
-            + "FS-09 §4 ranks `unsupported-content` above `warnings`.");
 
         run.Diagnostics.ShouldContain(
             ChartWarnings.ChartNotRendered,
@@ -507,8 +496,8 @@ public sealed partial class CliExitCodeLadderTests
     [Theory]
     [InlineData(NonWorkbook, null, InvalidInput, 0)]
     [InlineData(CleanWorkbook, OneMegabyteCap, ResourceLimit, 0)]
-    [InlineData(CleanWorkbook, null, Warnings, 1)]
-    [InlineData(CalibriWorkbook, null, Warnings, 2)]
+    [InlineData(CleanWorkbook, null, Success, 1)]
+    [InlineData(CalibriWorkbook, null, Success, 2)]
     [InlineData(ChartsWorkbook, null, UnsupportedContent, 4)]
     public void The_process_exit_code_is_the_reports_own_result_exitCode(
         string input,
@@ -545,46 +534,6 @@ public sealed partial class CliExitCodeLadderTests
     }
 
     [Fact]
-    public void An_unlicensed_run_carries_W9001_with_severity_warn_and_echoes_evaluation()
-    {
-        // FS-15 §12's half of the ladder, and the reason the exit-0 row cannot be reached literally
-        // by an unlicensed run at all: W9001 is severity `warn`, which is exactly the severity
-        // FS-09 §4's floor admits, so a watermarked conversion "exits 1 at best, never 0 —
-        // deliberate, so pipelines notice they are unlicensed". The severity is load-bearing since
-        // RE-1148 rather than incidental: at `info` this warning would stop gating, and FS-15's
-        // whole point is that it must not. Asserted on the exit-3 row because
-        // the claim is about the resolution rather than about the workbook, and that row reaches it
-        // without converting anything.
-        using var output = new LadderOutput();
-        using var diagnostics = new StringWriter();
-
-        ConvertOutcome outcome = Run(output, NonWorkbook, diagnostics);
-
-        outcome.Report.ShouldNotBeNull();
-
-        ReportWarning[] watermark =
-        [
-            .. outcome.Report.Warnings.Where(static warning => string.Equals(
-                warning.Code,
-                LicenseWarnings.NoLicenceFound,
-                StringComparison.Ordinal)),
-        ];
-
-        watermark.Length.ShouldBe(
-            1,
-            "FS-15 §9 item 7 emits W9001 once per conversion, and FS-15 §5 step 1 emits it for a "
-            + "run that found no licence at all — which every run in this suite is.");
-
-        watermark[0].Severity.ShouldBe(
-            WarningSeverity.Warn,
-            "FS-15 §14 gives W9001 severity warn, and FS-15 §12 turns on its being one.");
-
-        outcome.Report.Options[CanonicalOptions.LicenseModeKey]!.GetValue<string>().ShouldBe(
-            LicenseModes.Evaluation,
-            "FS-15 §12's echo is the outcome and nothing else about the licence (§11).");
-    }
-
-    [Fact]
     public void An_accepted_workbook_reaches_the_pipeline_and_takes_the_zero_page_fallback()
     {
         // Not a row of the table, and here because it is the one shape of accepted workbook the
@@ -602,7 +551,6 @@ public sealed partial class CliExitCodeLadderTests
             diagnostics,
             commandLine,
             Bind(commandLine),
-            Unlicensed(),
             CliRun.Host);
 
         outcome.ExitCode.ShouldBe(InvalidInput, diagnostics.ToString());
@@ -628,18 +576,18 @@ public sealed partial class CliExitCodeLadderTests
     }
 
     [Fact]
-    public void The_tables_state_column_says_which_rows_are_live_and_what_row_0_waits_on()
+    public void The_tables_state_column_says_which_rows_are_live_and_what_row_1_waits_on()
     {
         // The README's table is the fixture's public statement of which codes this build returns.
-        // Held against the tree so the state and the reason cannot drift apart: the day a fifth row
-        // is marked pending this reds, and the day someone marks row 0 live without RE-994 landing
-        // it reds too.
+        // Held against the tree so the state and the reason cannot drift apart: the day a second
+        // row is marked pending this reds, and the day someone marks row 1 live without giving it
+        // an input that earns the 1 it reds too.
         string readme = File.ReadAllText(ReadmePath, Encoding.UTF8);
 
         (readme.Split("**pending**", StringSplitOptions.None).Length - 1).ShouldBe(
             1,
-            "four of the five codes are returned by the built binary today; only the literal 0 is "
-            + "not, and it waits on a licence rather than on anything in this tree.");
+            "four of the five codes are returned by the built binary today; only row 1 is not, "
+            + "because its input's one warning is `info` and sits under FS-09 §4's floor.");
 
         Dictionary<int, string> states = LadderStates(readme);
         int[] rows = [.. states.Keys.Order()];
@@ -649,25 +597,25 @@ public sealed partial class CliExitCodeLadderTests
             "FS-10 §4 defines codes 0-5 and the README says why 5 is absent; a table missing one of "
             + "the other five would leave this test asserting over whichever rows survived.");
 
-        foreach (int code in (int[])[Warnings, UnsupportedContent, InvalidInput, ResourceLimit])
+        foreach (int code in (int[])[Success, UnsupportedContent, InvalidInput, ResourceLimit])
         {
             states[code].ShouldBe(
                 "live",
                 $"exit {code} is driven end to end on the built binary by a test in this class.");
         }
 
-        states[0].ShouldContain(
-            "RE-994",
+        states[Warnings].ShouldContain(
+            "W5002",
             Case.Sensitive,
-            "the one pending row names the change that lands it, so a reader of this table can find "
-            + "it rather than inferring that nothing is happening.");
+            "the one pending row names the warning its input carries, so a reader of this table can "
+            + "see why it does not earn the 1.");
 
-        states[0].ShouldContain(
-            "[W9001]",
+        states[Warnings].ShouldContain(
+            "exits **0**",
             Case.Sensitive,
             "and it states the value the row IS asserted at, so 'pending' cannot be read as "
-            + "'nothing is measured here' — The_exit_0_row_is_the_clean_run_one_W9001_short_of_"
-            + "success is exactly that array.");
+            + "'nothing is measured here' — "
+            + "The_exit_1_rows_input_exits_0_with_a_document_and_exactly_the_substitution is that run.");
     }
 
     /// <summary>Spawns the binary on one row of the ladder.</summary>
@@ -712,7 +660,6 @@ public sealed partial class CliExitCodeLadderTests
             diagnostics,
             commandLine,
             Bind(commandLine),
-            Unlicensed(),
             CliRun.Host);
     }
 
@@ -755,26 +702,8 @@ public sealed partial class CliExitCodeLadderTests
             out ConvertOptions? options,
             out UsageError? error).ShouldBeTrue(error?.Message);
 
-        // FS-15 §12's derived mode, applied here because `RendlioCli.Convert` applies it there and
-        // `ConvertOptionsReader` cannot: the value is not a function of argv. FS-10 §7.1 calls a
-        // null in a completed conversion's report a defect and the pipeline refuses one as a host
-        // fault, so a row that left it out would exercise that refusal instead of the ladder.
-        return options! with { LicenseMode = LicenseModes.For(Unlicensed()) };
+        return options!;
     }
-
-    /// <summary>
-    /// The FS-15 §5 outcome every ladder row runs under: nothing found, so evaluation mode and
-    /// W9001 (§4 item 5, §5 step 1).
-    /// </summary>
-    /// <returns>The outcome.</returns>
-    /// <remarks>
-    /// Through the gate rather than hand-built, because it cannot be hand-built: FS-15 §5 step 9's
-    /// outcomes have internal factories and <see cref="LicenseOutcome"/> is the verdict of an
-    /// algorithm rather than a value a caller composes. <c>CliRun.Host</c>'s probe reads nothing —
-    /// no <c>RENDLIO_LICENSE</c>, no working directory, no user profile — so this is the same
-    /// outcome on every host, which is the whole reason that default is empty.
-    /// </remarks>
-    private static LicenseOutcome Unlicensed() => LicenseGate.Resolve(CliRun.Host, explicitPath: null);
 
     /// <summary>The report a converting row wrote, parsed and detached from its document.</summary>
     /// <param name="output">The destination the row was given.</param>

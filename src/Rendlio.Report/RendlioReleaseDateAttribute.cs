@@ -1,7 +1,7 @@
 namespace Rendlio.Report;
 
 /// <summary>
-/// The date this build was released, stamped into the assembly at compile time — FS-15 §7 item 1.
+/// The date this build was released, stamped into the assembly at compile time.
 /// </summary>
 /// <remarks>
 /// <para>

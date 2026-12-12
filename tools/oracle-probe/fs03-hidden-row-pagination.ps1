@@ -22,9 +22,9 @@
       author     — authors one workbook per arm through Excel COM and saves each as .xlsx into
                    `oracle-output/FS-03-hidden-rows/`. Needs Excel.
       corpus     — copies the two REAL public-mirror sources into the same directory under their
-                   `PUB-` ids, after checking each file's SHA-256 against
-                   `docs/internal/corpus-intake/poi-batch-1.json`. Needs `-PoiPath`; skips with a
-                   printed reason without it. These are the bytes RE-1155 scored, so the arm is a
+                   `PUB-` ids, after checking each file's SHA-256 against the unpublished
+                   corpus-intake record poi-batch-1.json. Needs `-PoiPath` and `-IntakeRecord`;
+                   skips with a printed reason without either. These are the bytes RE-1155 scored, so the arm is a
                    re-take of the published reading rather than a lookalike of it.
       export     — opens each workbook under FS-13 §2.2's pinned settings, exports it to PDF, and
                    reads every sheet's `PageSetup.Pages.Count` in the same apartment call. Needs
@@ -39,7 +39,7 @@
                    W3xxx codes of the compat report. Needs no Excel; needs `dotnet build` first.
       all        — author, corpus, export, read, candidate, in that order.
 
-    Record: `docs/internal/oracle-probes/FS-03-hidden-row-pagination.md`.
+    Record: the unpublished oracle-probe record FS-03-hidden-row-pagination.
 
 .NOTES
     **Two arms MUST print and the driver throws when one of them does not.** A probe table whose
@@ -60,7 +60,7 @@
     by this script rather than by a C# port of it. Output lands in git-ignored `oracle-output/`.
 
 .EXAMPLE
-    pwsh -File tools/oracle-probe/fs03-hidden-row-pagination.ps1 -Verb all -PoiPath C:\src\poi\test-data\spreadsheet
+    pwsh -File tools/oracle-probe/fs03-hidden-row-pagination.ps1 -Verb all -PoiPath C:\src\poi\test-data\spreadsheet -IntakeRecord C:\notes\poi-batch-1.json
 
 .EXAMPLE
     pwsh -File tools/oracle-probe/fs03-hidden-row-pagination.ps1 -Verb read
@@ -74,6 +74,11 @@ param(
     # batch. Only `corpus` reads it, and only to copy two files whose hashes it checks first.
     [string] $PoiPath,
 
+    # The corpus-intake record poi-batch-1.json, which names each `PUB-` id's source file and the
+    # SHA-256 it must hash to. The record is not published with this repository, so `corpus`
+    # takes its path here and skips without it.
+    [string] $IntakeRecord,
+
     # Narrows every verb to the arms whose id matches, for re-taking one row without re-running
     # the batch.
     [string] $Filter
@@ -84,7 +89,6 @@ $ErrorActionPreference = 'Stop'
 
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..' '..')).Path
 $OutDir = Join-Path $RepoRoot 'oracle-output/FS-03-hidden-rows'
-$IntakeRecord = Join-Path $RepoRoot 'docs/internal/corpus-intake/poi-batch-1.json'
 
 # --- FS-13 §2.2 pinned settings. Hand-declared integers: no interop assembly means no
 # --- XlFixedFormatType or MsoAutomationSecurity to name them (ADR-013).
@@ -313,6 +317,11 @@ function Invoke-Corpus {
         return
     }
     if (-not (Test-Path $PoiPath)) { throw "No such directory: $PoiPath" }
+    if (-not $IntakeRecord) {
+        Write-Host "corpus: skipped — pass -IntakeRecord <poi-batch-1.json> to check the two real-byte arms' hashes."
+        return
+    }
+    if (-not (Test-Path -LiteralPath $IntakeRecord)) { throw "No such file: $IntakeRecord" }
     if (-not (Test-Path $OutDir)) { $null = New-Item -ItemType Directory -Path $OutDir -Force }
 
     # The record is what says which source file an id is and what it must hash to. A file whose

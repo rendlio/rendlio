@@ -135,7 +135,7 @@ the CLI on 2026-11-27:
 ```
 sheets convert spec/fixtures/LAY/background-image/input.xlsx
   exit=1  status=warnings
-  warnings:  W9001/warn, W3015/info, W5002/info
+  warnings:  W3015/info, W5002/info
   features:  F-LAY-background skipped ×1, F-LAY-spill approximated ×6
   fonts.substitutions[]: [Calibri -> Carlito, metric-substitute]
 ```

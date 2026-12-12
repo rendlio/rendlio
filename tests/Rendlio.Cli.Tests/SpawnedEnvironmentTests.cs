@@ -1,5 +1,3 @@
-using Rendlio.Licensing;
-
 namespace Rendlio.Cli.Tests;
 
 /// <summary>
@@ -27,6 +25,9 @@ public sealed class SpawnedEnvironmentTests
     /// <summary>FS-12 §5's timeout override, spelled as <c>DiagnoseCommandTests</c> spells it.</summary>
     private const string TimeoutVariable = "RENDLIO_TIMEOUT";
 
+    /// <summary>FS-10 §7's default for <c>--recalculate</c>, read by the option reader.</summary>
+    private const string RecalculateVariable = "RENDLIO_RECALCULATE";
+
     /// <summary>
     /// One invocation that reads the FS-10 §7 variables and the FS-12 §5 overrides and touches nothing on disk:
     /// the input is not there, so whichever of the three diagnostics it ends at, no document is
@@ -37,15 +38,6 @@ public sealed class SpawnedEnvironmentTests
         ["sheets", CliGrammar.Convert, "in.xlsx", CliGrammar.ShortOutputOption, "out.pdf"];
 
     /// <summary>
-    /// A licence path that is not there. Any value would serve — FS-15 §4 records that no licence
-    /// this build trusts has ever been minted, so every one of them lands
-    /// <see cref="LicenseOutcomeKind.Invalid"/> — and a path under the repo that cannot exist keeps
-    /// the row independent of whatever is on the box running it.
-    /// </summary>
-    private static readonly string MissingLicence =
-        Path.Combine(CliTestPaths.Root, "no", "such", "Rendlio.Sheets.license");
-
-    /// <summary>
     /// The invocation with nothing exported: the answer every row here has to match. Spawned once,
     /// because two rows ask for it.
     /// </summary>
@@ -54,11 +46,11 @@ public sealed class SpawnedEnvironmentTests
     /// <summary>
     /// A variable of the family, a value, and a fragment of what the child prints when it reads
     /// that value. Two, from opposite halves of the CLI on purpose: an FS-10 §7 variable the option
-    /// before the input is opened, and an FS-12 §5 override the option reader parses.
+    /// reader parses, and an FS-12 §5 override the limit registry parses.
     /// </summary>
     public static TheoryData<string, string, string> Variables { get; } = new()
     {
-        { LicenseProbe.EnvironmentVariable, MissingLicence, "[W9002]" },
+        { RecalculateVariable, "abc", "RENDLIO_RECALCULATE is set to 'abc'" },
         { TimeoutVariable, "abc", "RENDLIO_TIMEOUT is set to 'abc'" },
     };
 
@@ -122,18 +114,18 @@ public sealed class SpawnedEnvironmentTests
         // variable the child reads; on Unix it is a different name no Rendlio binary reads. Which
         // of the two this box is, is not assumed — it is measured, by handing the child the
         // lower-cased name the ordinary way and seeing whether it answers to it.
-        string lowerCased = LicenseProbe.EnvironmentVariable.ToLowerInvariant();
+        string lowerCased = TimeoutVariable.ToLowerInvariant();
 
-        BinaryRun named = CliBinary.Spawn(Invocation, Requested(lowerCased, MissingLicence));
-        bool readByThisPlatform = named.Diagnostics.Contains("[W9002]", StringComparison.Ordinal);
+        BinaryRun named = CliBinary.Spawn(Invocation, Requested(lowerCased, "abc"));
+        bool readByThisPlatform = named.Diagnostics.Contains("is set to 'abc'", StringComparison.Ordinal);
 
-        BinaryRun exported = CliBinary.Spawn(Invocation, inherited: Exported(lowerCased, MissingLicence));
+        BinaryRun exported = CliBinary.Spawn(Invocation, inherited: Exported(lowerCased, "abc"));
 
         exported.Diagnostics.ShouldBe(
             CleanRun.Value.Diagnostics,
             readByThisPlatform
                 ? $"the child answered to '{lowerCased}' when this row handed it over, so on this "
-                  + $"platform it is '{LicenseProbe.EnvironmentVariable}' and an inherited one has "
+                  + $"platform it is '{TimeoutVariable}' and an inherited one has "
                   + "to leave with the rest of the family. A case-sensitive prefix filter matches "
                   + "the upper-cased spelling only and leaves this one in the child."
                 : $"'{lowerCased}' is a name this platform's binary does not read, so nothing done "

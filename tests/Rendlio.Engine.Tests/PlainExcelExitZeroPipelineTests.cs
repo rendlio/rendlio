@@ -1,4 +1,3 @@
-using Rendlio.Licensing;
 using Rendlio.Report;
 using Rendlio.Text;
 
@@ -59,21 +58,20 @@ public sealed class PlainExcelExitZeroPipelineTests
     }
 
     [Fact]
-    public void The_only_thing_left_holding_it_at_exit_1_is_the_unlicensed_run()
+    public void It_exits_0_end_to_end()
     {
         using ConversionRunResult run = ConversionRun.Run(path: InputPath);
 
-        run.Outcome.Report.Result.ExitCode.ShouldBe(1);
+        run.Outcome.Report.Result.ExitCode.ShouldBe(0);
 
-        // Exactly one warning reaches FS-09 §4's floor, and it is FS-15 §12's. The `info` ones are
-        // listed too, so this reads as a census of the array rather than as a search in it.
+        // No warning reaches FS-09 §4's floor. The `info` one is listed too, so this reads as a
+        // census of the array rather than as a search in it.
         run.Report.Warnings.Select(static warning => $"{warning.Code}/{warning.Severity}").ShouldBe(
-            [LicenseWarnings.NoLicenceFound + "/Warn", TextWarningCode + "/Info"]);
+            [TextWarningCode + "/Info"]);
 
         run.Report.Warnings
             .Where(static warning => warning.Severity >= WarningSeverity.Warn)
-            .Select(static warning => warning.Code)
-            .ShouldBe([LicenseWarnings.NoLicenceFound]);
+            .ShouldBeEmpty();
 
         // The acceptance criterion, on FS-09 §4's own ladder with the booleans read off the report
         // this run produced.
@@ -88,16 +86,8 @@ public sealed class PlainExcelExitZeroPipelineTests
             .ToExitCode()
             .ShouldBe(
                 0,
-                "a plain dated Calibri workbook, licensed, exits 0 end to end — RE-1148's acceptance "
-                + "criterion, unmet until RE-1169 for the font substitution's two occurrences and "
-                + "now unmet for W9001 alone.");
-
-        // The control for the line above: the same ladder with the licence warning back is the 1
-        // the run really returned, so the `false` above is the only thing doing the work.
-        ReportStatusLadder
-            .Resolve(TerminalCondition.None, hasUnsupported, hasApproximated, hasBlockingWarnings: true)
-            .ToExitCode()
-            .ShouldBe(1);
+                "a plain dated Calibri workbook exits 0 end to end — RE-1148's acceptance "
+                + "criterion, unmet until RE-1169 for the font substitution's two occurrences.");
     }
 
     /// <summary>FS-06's metric-substitution warning, which the floor leaves out of the verdict.</summary>

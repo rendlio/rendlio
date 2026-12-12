@@ -90,8 +90,7 @@ public sealed class WorkbookConversionTests
                 WorkbookConversion.ForFile(
                     ConversionRun.InputPath,
                     ConversionDestination.ToFile(output.PathTo(ConversionRun.DocumentName)),
-                    ConversionRun.Unlicensed,
-                    RecalcEngineSources.None),
+                        RecalcEngineSources.None),
                 static _ => { }))
             .ParamName.ShouldBe("format");
 
@@ -389,7 +388,6 @@ public sealed class WorkbookConversionTests
             WorkbookConversion.ForFile(
                 ConversionRun.InputPath,
                 ConversionDestination.ToDirectory(output.FullPath),
-                ConversionRun.Unlicensed,
                 RecalcEngineSources.None),
             static _ => { });
 
@@ -440,24 +438,18 @@ public sealed class WorkbookConversionTests
             .Message.ShouldContain(nameof(ConversionRequest.Entropy));
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void A_completed_run_whose_options_the_host_left_unresolved_is_refused(bool referenceDate)
+    [Fact]
+    public void A_completed_run_whose_options_the_host_left_unresolved_is_refused()
     {
-        // FS-10 §7.1 calls a null in either row a defect in the report of a completed conversion.
+        // FS-10 §7.1 calls a null in this row a defect in the report of a completed conversion.
         // Raised rather than reported: a report that described its own options wrongly is worth
         // less than no report.
-        ConvertOptions options = referenceDate
-            ? ConversionRun.Options() with { ReferenceDate = null }
-            : ConversionRun.Options() with { LicenseMode = null };
+        ConvertOptions options = ConversionRun.Options() with { ReferenceDate = null };
 
         using ConversionRunResult run = ConversionRun.Run(options);
 
         run.Outcome.Failure.ShouldBeOfType<InvalidOperationException>()
-            .Message.ShouldContain(referenceDate
-                ? nameof(ConvertOptions.ReferenceDate)
-                : nameof(ConvertOptions.LicenseMode));
+            .Message.ShouldContain(nameof(ConvertOptions.ReferenceDate));
     }
 
     [Fact]
@@ -484,15 +476,13 @@ public sealed class WorkbookConversionTests
         var destination = ConversionDestination.ToFile("out.pdf");
 
         Should.Throw<ArgumentException>(() =>
-            WorkbookConversion.ForFile(string.Empty, destination, ConversionRun.Unlicensed));
+            WorkbookConversion.ForFile(string.Empty, destination));
         Should.Throw<ArgumentNullException>(() =>
-            WorkbookConversion.ForFile("in.xlsx", null!, ConversionRun.Unlicensed));
+            WorkbookConversion.ForFile("in.xlsx", null!));
         Should.Throw<ArgumentNullException>(() =>
-            WorkbookConversion.ForFile("in.xlsx", destination, null!));
+            WorkbookConversion.For(null!, static () => Stream.Null, destination));
         Should.Throw<ArgumentNullException>(() =>
-            WorkbookConversion.For(null!, static () => Stream.Null, destination, ConversionRun.Unlicensed));
-        Should.Throw<ArgumentNullException>(() =>
-            WorkbookConversion.For(_ => null!, null!, destination, ConversionRun.Unlicensed));
+            WorkbookConversion.For(_ => null!, null!, destination));
 
         Should.Throw<ArgumentException>(static () => ConversionDestination.ToFile(" "));
         Should.Throw<ArgumentNullException>(static () => ConversionDestination.ToStream(null!));
@@ -691,7 +681,7 @@ public sealed class WorkbookConversionTests
     /// </para>
     /// <para>
     /// <see cref="WorkbookConversion.For(Func{ResourceGovernor, GuardedPackage}, Func{Stream},
-    /// ConversionDestination, Rendlio.Licensing.LicenseOutcome)"/> rather than
+    /// ConversionDestination)"/> rather than
     /// <see cref="ConversionEngine.Convert"/>: the engine wraps the pipeline in FS-12 §10's
     /// protocol, which classifies a refusal onto <see cref="ConversionOutcome.Failure"/> and would
     /// answer the same way wherever inside the body it was raised. What is being measured here is a
@@ -707,8 +697,7 @@ public sealed class WorkbookConversionTests
         ConversionPipeline pipeline = WorkbookConversion.For(
             static _ => throw new UnreachableException("the run reached PARSE and opened the container."),
             static () => throw new UnreachableException("the run read the input's bytes."),
-            ConversionDestination.ToFile(output.PathTo(ConversionRun.DocumentName)),
-            ConversionRun.Unlicensed);
+            ConversionDestination.ToFile(output.PathTo(ConversionRun.DocumentName)));
 
         var context = new ConversionContext(
             request,
@@ -747,7 +736,6 @@ public sealed class WorkbookConversionTests
                 format == OutputFormat.Png
                     ? ConversionDestination.ToDirectory(output.FullPath)
                     : ConversionDestination.ToFile(output.PathTo(ConversionRun.DocumentName)),
-                ConversionRun.Unlicensed,
                 RecalcEngineSources.None),
             static _ => { });
 
@@ -766,7 +754,6 @@ public sealed class WorkbookConversionTests
             WorkbookConversion.ForFile(
                 ConversionRun.InputPath,
                 ConversionDestination.ToFile(output.PathTo(ConversionRun.DocumentName)),
-                ConversionRun.Unlicensed,
                 RecalcEngineSources.None),
             static _ => { });
 
@@ -776,7 +763,6 @@ public sealed class WorkbookConversionTests
             WorkbookConversion.ForFile(
                 ConversionRun.InputPath,
                 ConversionDestination.ToStream(destination),
-                ConversionRun.Unlicensed,
                 RecalcEngineSources.None),
             static _ => { });
 }

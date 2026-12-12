@@ -55,7 +55,7 @@ state at all. That gap, its fallback and its discovery task are **FS-01 OPEN-17*
 `spec/excel-verdicts.json` records `refuses-by-design` at Excel 16.0.20326. Two of the four sheet
 kinds this fixture exists to pin cannot appear here as stubs in a macro-free `.xlsx`, and each is
 independently enough for Excel to refuse the file. Both were bisected against the committed bytes
-in [`docs/internal/oracle-probes/RE-141-fixture-refusals.md`](../../../../docs/internal/oracle-probes/RE-141-fixture-refusals.md)
+in the unpublished oracle-probe record RE-141-fixture-refusals
 §4:
 
 | construct | why Excel will not load it |

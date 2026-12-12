@@ -90,7 +90,7 @@ internal sealed record Arrowhead(
 /// <c>head length = k(@len) · base(w)</c> and <c>head width = k(@w) · base(w)</c>, with
 /// <c>k(sm, med, lg) = (2, 3, 5)</c> and <c>base(w) = max(w, 2 pt)</c> over the drawn line width —
 /// fitted over 216 readings with residual zero on the 144 cells of the four closed heads
-/// (<c>docs/internal/oracle-probes/FS-19-open-rows.md</c> §3.4 and §4.9). The FS text is still the
+/// (the unpublished oracle-probe record <c>FS-19-open-rows</c> §3.4 and §4.9). The FS text is still the
 /// requirement: §5.2 carries the numbers and this type implements them, stating nothing of its own.
 /// </para>
 /// <para>

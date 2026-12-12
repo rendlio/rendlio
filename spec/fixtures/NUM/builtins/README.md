@@ -171,7 +171,7 @@ which:
 - **The reserved codes are aliases, and 32–35 alias a time.** §16.2 resolves every reserved id by
   naming another built-in id — 23–26 → id 0, 27–31/36/50–58 → id 14, 32–35 → id 21 — and still says
   "M5 replaces this with real CJK data". **RE-34's probe ran on this very workbook**, at Excel
-  16.0.20326.20100 (`docs/internal/oracle-probes/FS-01-open-4-10.md` §§3–6), so FS-01 **OPEN-4** is
+  16.0.20326.20100 (the unpublished oracle-probe record FS-01-open-4-10 §§3–6), so FS-01 **OPEN-4** is
   measured and closed and it is **OPEN-37** that holds the unrun half — the CJK-locale reading and
   ids 51–57, which need a rig with the language packs. The three groups are Excel's own writer's
   renumbering, read out of a file it saved on an `en-US` box, which is why the correction needed no
@@ -240,7 +240,7 @@ Then review the diff, re-probe the workbook and refresh `spec/excel-verdicts.jso
 
 ## Excel verdict: opens
 
-Measured, not assumed: `docs/internal/oracle-probes/FS-02-num-fixture-load.md` **§11** records a
+Measured, not assumed: the unpublished oracle-probe record FS-02-num-fixture-load **§11** records a
 `tools/fixture-verdicts probe` run against desktop **Excel 16.0.20326**, and the ledger row names
 that build. §11.1 lists the five constructs this workbook is the first here to carry — implicit ids
 with no `numFmt`, an id ECMA-376 prints no code for (41), a reserved id above the implicit range

@@ -1,7 +1,6 @@
 using System.Security.Cryptography;
 using Rendlio.Engine;
 using Rendlio.Ir;
-using Rendlio.Licensing;
 using Rendlio.Report;
 
 namespace Rendlio.Charts.Tests;
@@ -120,8 +119,7 @@ internal static class ChartConversionRun
                 Request(path),
                 WorkbookConversion.ForFile(
                     path,
-                    ConversionDestination.ToFile(document, ir),
-                    Unlicensed),
+                    ConversionDestination.ToFile(document, ir)),
                 static _ => { });
 
             byte[] canonical = File.ReadAllBytes(ir);
@@ -142,13 +140,6 @@ internal static class ChartConversionRun
     /// <returns>The absolute path.</returns>
     internal static string GoldenPath(string fixture) => RepoPaths.FixtureFile(fixture, GoldenName);
 
-    private static LicenseOutcome Unlicensed { get; } = LicenseResolver.Resolve(
-        new LicenseProbe(
-            ExplicitPath: null,
-            EnvironmentValue: null,
-            WorkingDirectory: null,
-            HomeDirectory: null));
-
     private static ConversionRequest Request(string path) => new()
     {
         Input = new InputInfo(
@@ -163,7 +154,6 @@ internal static class ChartConversionRun
             Dpi = ConvertOptions.DefaultDpi,
             Deterministic = true,
             ReferenceDate = ReferenceDate,
-            LicenseMode = LicenseModes.For(Unlicensed),
         },
         Now = Instant,
         Entropy = EntropyBytes,

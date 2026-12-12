@@ -161,8 +161,8 @@ public sealed partial class FormattingPreflightTests
             .FunctionsInScope(RecalcProfile.FormattingScope)
             .ShouldNotContain(
                 "ROUNDUP",
-                "this test is vacuous the day ROUNDUP is certified; docs/internal/discovery/"
-                + "RE-1153-certification.md §3.1 is why it is not");
+                "this test is vacuous the day ROUNDUP is certified; the unpublished discovery note "
+                + "RE-1153-certification §3.1 is why it is not");
 
         using var engine = new FakeRecalcEngine(_ => FakeRecalcEngine.Accepted("ROUNDUP"));
         using ResourceGovernor governor = RecalcFixtures.Governor();

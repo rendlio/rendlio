@@ -1,21 +1,9 @@
 # CODEOWNERS
 #
-# How this file works: the LAST matching pattern wins. Matched owners are requested as
-# reviewers automatically and — once branch protection enables "Require review from
-# Code Owners" on main — become a merge gate.
-#
-# Front → steward mapping (team shape per ops docs/URS.md §13): each engineering front
-# has one steward who owns its spec sections and reviews every change on that front.
-# The 3-4 engine stewards cover parser / format engine / print pipeline / PDF+PNG
-# writers, with the compat report owned alongside the feature registry; the corpus pair
-# owns the harness, fixtures and baseline; security owns fuzzing, hostile-file handling
-# handling; the engine lead owns everything cross-cutting (specs, CI, analyzers).
-#
-# >>> THE OPERATOR FILLS IN THE REAL GITHUB HANDLES BELOW BEFORE INVITING THE TEAM. <<<
-# Every @rendlio-... name is a placeholder that matches no real account. GitHub
-# SILENTLY ignores rules whose owners do not exist, so until these are replaced there
-# is NO review gate at all. One handle per front is enough to start; add a second as
-# the team grows. A person may hold several fronts early on.
+# The last matching pattern wins. Matched owners are requested as reviewers automatically.
+# Rendlio Sheets has one maintainer today, so every front routes to the same account; the
+# per-front lines stay so that a second reviewer can be added to one front without touching
+# the others.
 
 # Default owner
 *                               @rendlio-engine-lead

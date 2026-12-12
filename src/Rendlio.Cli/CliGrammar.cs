@@ -1,12 +1,11 @@
 using System.Globalization;
 using Rendlio.Engine;
-using Rendlio.Licensing;
 using Rendlio.Ooxml;
 
 namespace Rendlio.Cli;
 
 /// <summary>
-/// The FS-10 §1 grammar, as data: the binary name, the reserved product segment, the five commands,
+/// The FS-10 §1 grammar, as data: the binary name, the reserved product segment, the four commands,
 /// and the FS-10 §2 option table for <c>convert</c>.
 /// </summary>
 /// <remarks>
@@ -43,9 +42,6 @@ public static class CliGrammar
 
     /// <summary>FS-10 §3's <c>diagnose</c>.</summary>
     public const string Diagnose = "diagnose";
-
-    /// <summary>FS-10 §3's <c>license</c>.</summary>
-    public const string License = "license";
 
     /// <summary>FS-10 §3's <c>fonts</c>.</summary>
     public const string Fonts = "fonts";
@@ -163,14 +159,8 @@ public static class CliGrammar
     /// <summary>The one subcommand of <c>fonts</c> FS-10 §3 defines.</summary>
     public const string ListSubcommand = "list";
 
-    /// <summary>FS-10 §3's <c>license info</c> — informational, exit 0 always.</summary>
-    public const string InfoSubcommand = "info";
-
-    /// <summary>FS-10 §3's <c>license validate &lt;file&gt;</c> — exit 0 valid / 3 invalid.</summary>
-    public const string ValidateSubcommand = "validate";
-
     /// <summary>
-    /// The five commands, in FS-10 §1's order, each with its positional arguments as data and the
+    /// The four commands, in FS-10 §1's order, each with its positional arguments as data and the
     /// invocations FS-10 documents for it — §2's five <c>convert</c> examples verbatim, and the
     /// lines §3 spells for the others. The FS-10 §8 spec is rendered from these rows.
     /// </summary>
@@ -248,38 +238,6 @@ public static class CliGrammar
                     ValueHint = "path",
                     Required = true,
                     Help = "a .xlsx or .xlsm workbook to inspect",
-                },
-            ],
-        },
-        new()
-        {
-            Name = License,
-            Arguments = "info | validate <file>",
-            Help = "show the licence in force, or check one",
-            PositionalArguments =
-            [
-                new()
-                {
-                    Name = "subcommand",
-                    ValueHint = $"{InfoSubcommand}|{ValidateSubcommand}",
-                    Required = true,
-                    Help = $"'{InfoSubcommand}' shows the licence in force, exit 0 always; "
-                        + $"'{ValidateSubcommand}' checks a file, exit 0 valid or 3 invalid",
-                },
-                new()
-                {
-                    Name = "file",
-                    ValueHint = "path",
-                    Required = false,
-                    Help = $"the licence file '{ValidateSubcommand}' checks; '{InfoSubcommand}' takes none",
-                },
-            ],
-            Examples =
-            [
-                new()
-                {
-                    Command = "rendlio sheets license info",
-                    Help = "the licence in force: source, entity, tier, maintenance date and verdict",
                 },
             ],
         },
@@ -498,16 +456,6 @@ public static class CliGrammar
         },
         new()
         {
-            // The spelling is LicenseProbe's, which is FS-15 §4 item 1's own name for this flag —
-            // one string for the row, the §10 `Source:` line that prints it and the FS-10 §5 gate
-            // that reads it.
-            Name = LicenseProbe.CommandLineOption,
-            Value = OptionValue.Text,
-            EnvironmentVariable = LicenseProbe.EnvironmentVariable,
-            Help = $"licence file path, or '{LicenseGate.CommunityToken}'",
-        },
-        new()
-        {
             Name = QuietOption,
             Value = OptionValue.None,
             Help = "suppress everything on stderr except errors",
@@ -567,19 +515,6 @@ public static class CliGrammar
     public static IReadOnlyList<CliOption> VersionOptionTable => Section3.Version;
 
     /// <summary>
-    /// FS-10 §3's option list for <c>license</c>: empty, on both subcommands.
-    /// </summary>
-    /// <remarks>
-    /// §3 writes the two verbs as <c>license info</c> and <c>license validate &lt;file&gt;</c> and
-    /// gives neither a flag — the licence in force is FS-15 §4's discovery order and not something
-    /// an option of this command selects, and <c>validate</c>'s file is a positional argument. The
-    /// empty table is what makes <c>license info --quiet</c> "unknown option" rather than a flag
-    /// silently ignored; it is a row of the grammar, not the absence of one, which is why it is
-    /// declared rather than left to <see cref="OptionTableFor"/>'s fallback.
-    /// </remarks>
-    public static IReadOnlyList<CliOption> LicenseOptionTable { get; } = [];
-
-    /// <summary>
     /// The option a command-line token names, or <see langword="null"/> when no row does.
     /// </summary>
     /// <param name="token">A token from argv.</param>
@@ -601,13 +536,12 @@ public static class CliGrammar
     {
         Convert => ConvertOptionTable,
         Diagnose => DiagnoseOptionTable,
-        License => LicenseOptionTable,
         Fonts => FontsListOptionTable,
         Version => VersionOptionTable,
         _ => [],
     };
 
-    /// <summary>Whether a token is one of the five FS-10 §1 commands.</summary>
+    /// <summary>Whether a token is one of the four FS-10 §1 commands.</summary>
     /// <param name="token">A token from argv, compared ordinally.</param>
     /// <returns>Whether it names a command.</returns>
     public static bool IsCommand(string? token) =>

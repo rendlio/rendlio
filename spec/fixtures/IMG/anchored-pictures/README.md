@@ -139,7 +139,7 @@ two sheets, two drawings, three anchor kinds, a hidden, an unprinted, a turned a
 an RGBA PNG embedded three times and a manual row break are exactly the shapes a repair would
 rewrite, and the package loaded with no repair prompt. That is a load observation and nothing more:
 no rectangle here comes from Excel — every one is FS-03 §14's arithmetic over the stated grid, and the
-dispositions are FS-03 §14.1's measured rules ([`docs/internal/oracle-probes/FS-03-pictures.md`](../../../docs/internal/oracle-probes/FS-03-pictures.md)).
+dispositions are FS-03 §14.1's measured rules (the unpublished oracle-probe record FS-03-pictures).
 No oracle export of *this* workbook is claimed.
 
 ## Report

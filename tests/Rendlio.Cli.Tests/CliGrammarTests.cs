@@ -45,7 +45,6 @@ public sealed class CliGrammarTests
     [Theory]
     [InlineData("convert")]
     [InlineData("diagnose")]
-    [InlineData("license")]
     [InlineData("fonts")]
     [InlineData("version")]
     public void A_command_written_without_the_product_segment_is_refused_and_told_where_it_goes(string command)
@@ -81,7 +80,6 @@ public sealed class CliGrammarTests
     [Theory]
     [InlineData("convert")]
     [InlineData("diagnose")]
-    [InlineData("license")]
     [InlineData("fonts")]
     [InlineData("version")]
     public void Every_FS10_command_is_routed_rather_than_reported_unknown(string command)

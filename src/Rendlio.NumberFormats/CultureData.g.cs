@@ -11,7 +11,7 @@
 //   maintenance step and CI must never regenerate-and-diff: ICU data varies by OS and by
 //   ICU version, so such a gate would go red on an unrelated OS update while quietly
 //   making rendered output a function of the build runner. The procedure, and what to
-//   check when the diff moves, are in docs/internal/culture-snapshot.md.
+//   check when the diff moves, are in the unpublished culture-snapshot note.
 //
 //   Month and day names are snapshotted with the Gregorian calendar FORCED. FS-02 §10.1
 //   decomposes serials as proleptic Gregorian, so a culture whose default calendar is not

@@ -16,7 +16,7 @@ namespace Rendlio.Playground.Api.Jobs;
 /// <para><b>Managed identity in the cloud, and no way to configure anything else there.</b>
 /// <see cref="DefaultAzureCredential"/> comes from <c>Azure.Core</c>, which absorbed the credential
 /// types — <c>Azure.Identity</c> is pinned but must NOT be referenced, because both assemblies then
-/// define the type and every use of it is <c>CS0433</c> (ADR-009).
+/// define the type and every use of it is <c>CS0433</c> (measured).
 /// <see cref="PlaygroundSettings.StorageAccountKey"/> is a name and cannot express a key or a
 /// connection string, so there is no value an operator can set that gives a deployed revision a
 /// storage credential to hold.</para>

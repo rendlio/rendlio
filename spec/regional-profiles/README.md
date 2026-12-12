@@ -14,7 +14,7 @@ not declare does not ship: it stops the first run that names any profile at all.
 
 Excel does not have one code for every built-in `numFmtId`. Six of them — 5–8, 42 and 44 — carry the
 authoring machine's **currency symbol**, and seven — 14–17 and 20–22 — are composed from its
-**short-date and time patterns**. That is measured rather than suspected: `docs/internal/oracle-probes/FS-01-open-4-10.md`
+**short-date and time patterns**. That is measured rather than suspected: the unpublished oracle-probe record FS-01-open-4-10
 §6 put four `HKCU\Control Panel\International` settings on a lever across three passes and exactly
 those thirteen ids followed it.
 

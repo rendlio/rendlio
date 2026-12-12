@@ -478,7 +478,7 @@ the Extensions family to 10.0.11.
 
 All seven are MIT, inside FS-00 §5's allowed set. **The problem is containment, not licensing.**
 The six Extensions rows are `projects-only` and scoped to Lane B; three of them are pinned across
-**two** `apps/`-labelled `Directory.Packages.props` groups — `Logging.Abstractions` under
+**two** `apps/`-labelled `Directory.Packages.props` groups — `Logging.Abstractions` under a lane
 group since removed, `DependencyInjection` and `Logging` under *apps/playground-api +
 apps/converter-worker* — whose labels both end *"(Lane B) — never referenced from `src/` or
 `tests/`"*, and `LicenceGate.Tests.RealRepositoryTests.No_apps_only_pin_is_scoped_to_an_engine_directory`
@@ -487,7 +487,7 @@ no such pin may name **any** directory outside `apps/`. So the two available edi
 other: leave the rows alone and the gate fires DEP008; widen them and that test fires instead.
 There is no third setting of the dial. Both were run — this is measured, not predicted.
 
-**What has to be decided, by whoever owns ADR-009/ADR-010's containment rule:**
+**What has to be decided, by whoever owns ADR-010's containment rule:**
 
 - Move the three pins out of the `apps/`-labelled group, accepting that a DI-and-logging stack is
   part of the engine's graph because the engine's PDF library needs it — and say so where the
@@ -550,9 +550,9 @@ restriction is stated, rather than letting a lock file say it", so:
 4. Both lane group labels stopped ending *"never referenced from `src/` or `tests/`"*. They read
    *"lane-only; the shared `Microsoft.Extensions.*` pins moved out"* now, which is what is true of
    the pins that remain, and each group's comment says which id left it and why.
-5. ADR-009 §Containment and ADR-010 §Containment carry the union: four rows of ADR-009's sharing
-   table and two of ADR-010's now name engine directories, and both sections say so in the same
-   paragraph that promises the containment.
+5. ADR-010 §Containment carries its two rows, which now name engine directories, and says so in
+   the same paragraph that promises the containment. The other four rows were recorded in the
+   retired ADR-009, since withdrawn.
 
 **The seventh arrived — 2026-11-12, RE-689's replay onto RE-684.** Item 2 above said a seventh
 project reaching PdfSharp would be `DEP008`, and it was. RE-684 (FS-10 §8) added `tools/cli-spec`,

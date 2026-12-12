@@ -4,7 +4,7 @@
 //! Rendlio never rewrites formula text, so this walks the parsed AST and rebuilds `ReferenceType`
 //! nodes, never a string. The engine has an equivalent internal path
 //! (`Interpreter::evaluate_ast_with_offset`) and it is unusable here for two measured reasons,
-//! both recorded in `docs/internal/discovery/RE-1153-engine-spike.md` item 4:
+//! both recorded in the unpublished discovery note RE-1153-engine-spike item 4:
 //!
 //!   1. it is `pub(crate)`; and
 //!   2. its axis shift (`shift_axis_for_offset`) returns `#REF!` when a relative part is pushed

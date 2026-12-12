@@ -30,7 +30,7 @@
     developer machine.
 
 .PARAMETER Scope
-    `engine`, `apps` or `licence` for the three solutions CI builds, `native` for the fourth lane
+    `engine` or `apps` for the two solutions CI builds, `native` for the third lane
     (`native/native.sln`, whose suite P/Invokes the recalc shim and needs
     `tools/recalc-shim/build.ps1 -Rid linux-x64` run first), or any repo-relative path to a `.sln`,
     a `.csproj` or a project directory — a single test project is a valid scope.
@@ -107,7 +107,6 @@ $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..' '..')).Path
 $Targets = @{
     engine  = 'rendlio.sln'
     apps    = 'apps/apps.sln'
-    licence = 'apps/licence-service/Rendlio.Commerce.sln'
     native  = 'native/native.sln'
 }
 

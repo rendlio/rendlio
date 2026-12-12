@@ -11,7 +11,7 @@ namespace Rendlio.Charts.Tests;
 /// <b>Written because a golden cannot catch this class of drift.</b> §9's table was measured on the
 /// oracle rig at build 16.0.20326 over eight legend pages, on two agreeing paths — the drawn
 /// geometry and Excel's own <c>Legend</c>/<c>LegendEntry</c> rectangles
-/// (<c>docs/internal/oracle-probes/FS-05-open-1-13.md</c> §9). A constant that stops matching the
+/// (the unpublished oracle-probe record FS-05-open-1-13 §9). A constant that stops matching the
 /// section moves every committed golden at once, and a re-baseline then records the new numbers as
 /// though they were intended. These rows are the expectations the section states, so the pair
 /// disagrees out loud instead.

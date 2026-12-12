@@ -23,7 +23,7 @@ records, so that OPEN-5's discovery task — this same workbook rendered in Exce
 oracle rig — has something to compare against. If Excel turns out to disagree, that is evidence for
 the OPEN row and the golden moves with the FS text and the constants, in one change, never alone. The
 rig's instructions are
-[`docs/internal/oracle-probes/FS-06-open-5-accounting-underline.md`](../../../../docs/internal/oracle-probes/FS-06-open-5-accounting-underline.md).
+the unpublished oracle-probe record FS-06-open-5-accounting-underline.
 
 `OPEN-15` is new with this fixture and is stated in FS-06's Open-decisions table: §8's decoration unit
 — per styled run, per shaped run, or per cell for the accounting kinds. See

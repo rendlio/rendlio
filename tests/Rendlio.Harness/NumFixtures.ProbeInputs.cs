@@ -20,7 +20,7 @@ namespace Rendlio.Harness;
 /// <c>corpus/probe/</c> — FS-13 §1.2's probe tier, which <c>.gitignore</c> keeps out of the tree
 /// and which is mirrored by nothing and scored by nothing — and what IS
 /// committed is this generator, the SHA-256 of what it writes and the load verdict Excel gave those
-/// bytes — <c>docs/internal/oracle-probes/FS-02-num-fixture-load.md</c> §13. Six of the seven open;
+/// bytes — the unpublished oracle-probe record FS-02-num-fixture-load §13. Six of the seven open;
 /// the seventh, <see cref="TextSectionsProbe"/>, is refused whole, and §13.1 of that record attributes
 /// the refusal to every code carrying two text sections — an input that exists and cannot be printed,
 /// which is a fact about Excel's file loader the record states and this generator keeps the bytes

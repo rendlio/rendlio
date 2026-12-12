@@ -80,7 +80,7 @@ public sealed record CliOption
     /// passed, or <see langword="null"/> for a row that has none.
     /// </summary>
     /// <remarks>
-    /// FS-10 §7's precedence — flag &gt; env &gt; default — pairs six variables with six rows, and
+    /// FS-10 §7's precedence — flag &gt; env &gt; default — pairs five variables with five rows, and
     /// the pairing is recorded here so the FS-10 §8 spec can print it beside the flag. The
     /// <em>reading</em> of each variable stays where it is (<c>ConvertOptionsReader</c>,
     /// <see cref="Rendlio.Ooxml.ResourceLimits"/>);

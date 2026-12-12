@@ -84,7 +84,7 @@ other one, and this one seeds every row of every sheet that states no height of 
 also why **2 is still provisional**: it is fitted at this one anchor, and whether the padding is a
 constant across sizes at all is what OPEN-2's oracle rig settles by sweeping
 8/9/10/11/12/14/18/24 pt. The full working is in
-[`docs/internal/oracle-probes/FS-06-open-2-row-padding.md`](../../../../docs/internal/oracle-probes/FS-06-open-2-row-padding.md).
+the unpublished oracle-probe record FS-06-open-2-row-padding.
 
 ### Carlito cannot tell FS-06 §5's two rules apart, and Caladea can
 

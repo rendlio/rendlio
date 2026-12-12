@@ -118,7 +118,8 @@ public sealed class MetricContractTests
         // The other array. A warning's message names, in the general case, sheets and cells —
         // FS-09 — so the code is the whole of what §9 takes.
         using var scenario = WorkerScenario.Create(
-            nameof(Given_a_report_with_a_warning_When_the_job_finishes_Then_only_the_code_is_a_label));
+            nameof(Given_a_report_with_a_warning_When_the_job_finishes_Then_only_the_code_is_a_label),
+            StubCli.WithHooks((StubCli.ExitHook, "1")));
         scenario.PutInput(JobMessages.JobId);
 
         await scenario.RunAsync(JobMessages.Body());
@@ -128,7 +129,7 @@ public sealed class MetricContractTests
 
         warning.Value.ShouldBe(1);
         warning.Dimensions.Keys.ShouldBe([PlaygroundMetricLabels.WarningCode]);
-        warning.Dimension(PlaygroundMetricLabels.WarningCode).ShouldBe("W9001");
+        warning.Dimension(PlaygroundMetricLabels.WarningCode).ShouldBe("W3022");
     }
 
     [Fact]

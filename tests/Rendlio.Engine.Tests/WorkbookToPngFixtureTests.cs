@@ -6,7 +6,6 @@ using Rendlio.Render.Png;
 using Rendlio.Render.Png.Tests;
 using Rendlio.Report;
 using Rendlio.Text;
-using SkiaSharp;
 
 namespace Rendlio.Engine.Tests;
 
@@ -74,10 +73,10 @@ public sealed class WorkbookToPngFixtureTests
     /// </remarks>
     private static readonly (string Name, string Sha256)[] Pinned =
     [
-        ("input-1.png", "dd425867b78a07a222bd4e9f65f8bff904bf063c13b2b5d7f827687d5058de9d"),
-        ("input-2.png", "20ded2b16f6c5a1ae968827d13e29726e72a4a7e1840540945896238a0d9b967"),
-        ("input-3.png", "38a854d255cb854ee4a0c71cc7142e325974d0d30838c75cd213bb7ffc7e3051"),
-        ("input-4.png", "6d0dd3d94ce7133e7d16f6b54ef3aff4bddd66bc6c0b0620223b03eda86e89e9"),
+        ("input-1.png", "1665493a6f71211d7505ead13b704dc2d84aed0ed252e987040de21251dafdf4"),
+        ("input-2.png", "73b1503845f9e92ae1c8926d3c33b4a8542ae0812022e352b2882421bd8b5926"),
+        ("input-3.png", "196640503933771e23a2d583b020dd0ab6bd63aa0d75591cfd5e794311bed8e3"),
+        ("input-4.png", "4a170d9b2c25c82fece3222c95d8bf46e7ff464be60e614175d26c7f832e5507"),
     ];
 
     [Fact]
@@ -349,38 +348,6 @@ public sealed class WorkbookToPngFixtureTests
     }
 
     [Fact]
-    public void An_unlicensed_run_paints_FS_15_9s_watermark_onto_every_page()
-    {
-        using PngRunResult run = Run(emitIr: true);
-
-        // The IR side first, because that is where the layer is observable: FS-03 §12's layer 9 is
-        // appended last by the page assembly and FS-15 §9 step 6 makes it a fillPath.
-        foreach (IrPage page in run.EmittedIr().Pages)
-        {
-            page.Ops[^1].ShouldBeOfType<IrFillPathOp>();
-        }
-
-        // And the pixels, which is what a rasteriser that played every op but that one would still
-        // have got wrong. Keyed on §9 step 6's own colour rather than on "some pixel is not white":
-        // this workbook's cells DO print — three inline strings a sheet — so ink alone would be
-        // satisfied by a page that dropped the watermark entirely. Text is drawn in black and its
-        // anti-aliased edges are greys, and grey has red equal to green; rgba(200, 0, 0, 0.30) over
-        // white does not. So a red-dominant pixel is the watermark and can be nothing else here.
-        foreach ((string name, _) in Pinned)
-        {
-            using SKBitmap page = SKBitmap.Decode(run.Bytes(name))
-                ?? throw new InvalidOperationException($"{name} did not decode.");
-
-            IsWhite(page.GetPixel(1, 1)).ShouldBeTrue(
-                $"{name}'s top-left corner is outside both the print area and FS-15 §9's band, so "
-                + "it should be FS-07 §10.2's opaque white — the control for the claim below.");
-            CarriesWatermarkInk(page).ShouldBeTrue(
-                $"{name} carries no red-dominant pixel, so FS-15 §9's fillPath reached the display "
-                + "list and not the raster.");
-        }
-    }
-
-    [Fact]
     public void Emit_ir_writes_the_canonical_document_the_pages_were_drawn_from()
     {
         using PngRunResult run = Run(emitIr: true);
@@ -409,9 +376,9 @@ public sealed class WorkbookToPngFixtureTests
     }
 
     [Fact]
-    public void The_run_reports_the_three_warnings_this_workbook_earns_and_no_others()
+    public void The_run_reports_the_two_warnings_this_workbook_earns_and_no_others()
     {
-        // Two of them are the workbook's own subject at LAY/paper-orientation — W3001 for the
+        // Both are the workbook's own subject at LAY/paper-orientation — W3001 for the
         // unknown paperSize code §5.1 substitutes Letter for, and W5002 for the Normal font this
         // package names and this build metric-substitutes. Neither of them is the raster's: FS-07 §11 declares no report entry, because nothing in
         // the op mapping is approximated (and `image`, the one thing that would be, is unreachable
@@ -422,7 +389,7 @@ public sealed class WorkbookToPngFixtureTests
         using PngRunResult run = Run();
 
         run.Report.Warnings.Select(static warning => warning.Code).Order(StringComparer.Ordinal)
-            .ShouldBe(["W3001", "W5002", "W9001"]);
+            .ShouldBe(["W3001", "W5002"]);
         run.Report.Result.Status.ShouldBe(ReportStatus.Warnings);
         run.Outcome.ExitCode.ShouldBe(ReportStatus.Warnings.ToExitCode());
         run.Report.Fonts.Missing.ShouldBeEmpty();
@@ -450,13 +417,12 @@ public sealed class WorkbookToPngFixtureTests
         Pinned.Select(page => HeaderOf(run.Bytes(page.Name))).ShouldBe(
             [(1123, 794), (816, 1056), (794, 1123), (816, 1056)]);
 
-        Pinned.Select(page => run.Bytes(page.Name).Length).ShouldBe([30_110, 29_459, 30_245, 29_046]);
+        Pinned.Select(page => run.Bytes(page.Name).Length).ShouldBe([8_411, 8_379, 8_872, 8_008]);
         File.ReadAllBytes(run.Output.PathTo(IrName)).Length.ShouldBe(
-            916_612,
-            "the README's emitted-IR size — large for four 17-op pages because each ends with "
-            + "FS-15 §9's outlined watermark, which is the reason the README gives.");
+            48_548,
+            "the README's emitted-IR size.");
 
-        ir.Pages.Select(static page => page.Ops.Count).ShouldBe([17, 17, 17, 14]);
+        ir.Pages.Select(static page => page.Ops.Count).ShouldBe([16, 16, 16, 13]);
         ir.Pages.SelectMany(static page => page.Ops).OfType<IrTextOp>().Count().ShouldBe(
             12,
             "three inline-string cells per sheet, one text op each.");
@@ -670,7 +636,6 @@ public sealed class WorkbookToPngFixtureTests
             WorkbookConversion.ForFile(
                 InputPath,
                 ConversionDestination.ToDirectory(output.FullPath),
-                ConversionRun.Unlicensed,
 
                 // FS-11 §2.7's engine source stated rather than inherited. This class pins SHA-256
                 // page digests, so it is the one place a probe deciding differently on a fresh
@@ -817,7 +782,6 @@ public sealed class WorkbookToPngFixtureTests
             WorkbookConversion.ForFile(
                 InputPath,
                 destination,
-                ConversionRun.Unlicensed,
                 RecalcEngineSources.None),
             static _ => { });
 
@@ -844,44 +808,6 @@ public sealed class WorkbookToPngFixtureTests
             BinaryPrimitives.ReadInt32BigEndian(header.Data.AsSpan(0, 4)),
             BinaryPrimitives.ReadInt32BigEndian(header.Data.AsSpan(4, 4)));
     }
-
-    /// <summary>Whether a decoded page carries a pixel only FS-15 §9's watermark can have put there.</summary>
-    /// <param name="page">The decoded file.</param>
-    /// <returns>Whether the band was painted.</returns>
-    /// <remarks>
-    /// <para>
-    /// FS-15 §9 step 6 fills the watermark path with <c>rgba(200, 0, 0, 0.30)</c>, and it is the
-    /// only non-grey paint any page of this fixture carries: the page background is white and the
-    /// cell text is black, both of which have red equal to green at every anti-aliasing level. So
-    /// "red strictly above green" is the watermark's signature and nothing else's.
-    /// </para>
-    /// <para>
-    /// Sampled every fourth row and column, which is sixteen times fewer reads than the page has
-    /// pixels and still cannot miss the band: §9 steps 4-5 scale the text to 80% of the page
-    /// diagonal and centre it, so its strokes are many pixels wide at any resolution §10.1 admits.
-    /// </para>
-    /// </remarks>
-    private static bool CarriesWatermarkInk(SKBitmap page)
-    {
-        for (int y = 0; y < page.Height; y += 4)
-        {
-            for (int x = 0; x < page.Width; x += 4)
-            {
-                SKColor pixel = page.GetPixel(x, y);
-                if (pixel.Red > pixel.Green)
-                {
-                    return true;
-                }
-            }
-        }
-
-        return false;
-    }
-
-    /// <summary>Whether a pixel is FS-07 §10.2's opaque white page background.</summary>
-    /// <param name="pixel">The sampled pixel.</param>
-    /// <returns>Whether it is <c>#FFFFFFFF</c>.</returns>
-    private static bool IsWhite(SKColor pixel) => pixel == PngRasteriser.PageBackground;
 
     /// <summary>Refuses to compare a measured digest against a build the measurement was not taken on.</summary>
     private static void RequireMeasuredVersion() =>

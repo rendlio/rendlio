@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 namespace Rendlio.Cli.Tests;
 
 /// <summary>
-/// Guards the change-control spine: FS-00 §14 names six family-shared contracts and puts a
+/// Guards the change-control spine: FS-00 §14 names five family-shared contracts and puts a
 /// written-RFC gate in front of each, FS-08 §2 rule 4 extends the IR freeze with a byte-canonical
 /// parity requirement, and the <c>spec/features.yaml</c> header declares which engine the registry
 /// belongs to. All three are prose, and prose was the one kind of contract in this repo with no
@@ -145,8 +145,8 @@ public class FamilyContractSpineTests
     private static readonly string[] FrozenNine =
         ["save", "restore", "clipRect", "fillRect", "line", "fillPath", "strokePath", "text", "image"];
 
-    /// <summary>The FS modules owning the six contracts §14 declares, ordinal-ordered.</summary>
-    private static readonly string[] FamilyContractModules = ["02", "06", "08", "09", "12", "15"];
+    /// <summary>The FS modules owning the five contracts §14 declares, ordinal-ordered.</summary>
+    private static readonly string[] FamilyContractModules = ["02", "06", "08", "09", "12"];
 
     [Fact]
     public void Family_shared_contracts_is_section_14_and_the_cited_sections_are_unrenumbered()
@@ -414,7 +414,7 @@ public class FamilyContractSpineTests
     }
 
     [Fact]
-    public void The_section_14_prose_and_table_name_the_same_six_contracts()
+    public void The_section_14_prose_and_table_name_the_same_five_contracts()
     {
         string[] section = Section(ReadDoc(Fs00), 14);
 

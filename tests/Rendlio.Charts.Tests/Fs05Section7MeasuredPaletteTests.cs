@@ -10,7 +10,7 @@ namespace Rendlio.Charts.Tests;
 /// <para>
 /// <b>The expectations are the rig's, not this engine's.</b> An 18-series line chart was drawn on
 /// the oracle rig at build 16.0.20326 and every variant colour eyedropped
-/// (<c>docs/internal/oracle-probes/FS-05-open-1-13.md</c> §6); the twelve below are that record's
+/// (the unpublished oracle-probe record FS-05-open-1-13 §6); the twelve below are that record's
 /// table, transcribed. Nothing here is read back from <see cref="SeriesPalette"/>, so a row failing
 /// says the cycle stopped reproducing Excel rather than that it stopped reproducing itself.
 /// </para>

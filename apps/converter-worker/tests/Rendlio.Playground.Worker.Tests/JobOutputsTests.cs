@@ -358,10 +358,10 @@ public sealed class JobOutputsTests
             .ShouldBe(["pages", "resultStatus", "warningCount", "featureSummary"]);
 
         // The stub's 3-page document, its empty warnings[], and the report's own result.status —
-        // result.status — not the worker's `done`, which step 8's gate already implies.
+        // not the worker's `done`, which step 8's gate already implies.
         context.GetProperty("pages").GetInt32().ShouldBe(3);
-        context.GetProperty("resultStatus").GetString().ShouldBe("warnings");
-        context.GetProperty("warningCount").GetInt32().ShouldBe(1);
+        context.GetProperty("resultStatus").GetString().ShouldBe("success");
+        context.GetProperty("warningCount").GetInt32().ShouldBe(0);
 
         JsonElement features = context.GetProperty("featureSummary");
         features.EnumerateObject().Select(property => property.Name)

@@ -95,7 +95,6 @@ public sealed class CliNarrationTests
         run.Diagnostics.ShouldContain("fonts: 'Calibri'", Case.Sensitive);
         run.Diagnostics.ShouldContain("W3001", Case.Sensitive);
         run.Diagnostics.ShouldContain("W5002", Case.Sensitive);
-        run.Diagnostics.ShouldContain("W9001", Case.Sensitive);
 
         // And the last line is the verdict, which is the one line --quiet also keeps.
         lines[^1].ShouldStartWith($"  exit {Warnings.ToString(CultureInfo.InvariantCulture)} ", Case.Sensitive);

@@ -28,10 +28,8 @@ public sealed partial class JobImagePublishTests
     /// <summary>The build-context exclusions that Dockerfile is built with.</summary>
     /// <remarks>
     /// Written whole rather than composed from <see cref="JobFiles.DockerfileRelativePath"/> and the
-    /// extension: the commerce lane's trigger-coverage census reads quoted path literals out of every
-    /// <c>*.cs</c> under <c>apps/</c>, and the extension ALONE is the name of a file at the
-    /// repository root — so the composed form was read as a reference to that file and demanded a
-    /// trigger row for it. Measured, on this file.
+    /// extension: the extension ALONE is the name of a file at the repository root, so a census of
+    /// quoted path literals would read the composed form as a reference to that file.
     /// </remarks>
     private const string DockerignoreRelativePath = "Dockerfile.dockerignore";
 

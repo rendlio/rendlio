@@ -2,7 +2,7 @@
 
   <!--
     tools/gen-cultures — FS-02 §1's build-time culture-data snapshotter.
-    Contract: README.md. Regeneration procedure: docs/internal/culture-snapshot.md.
+    Contract: README.md. Regeneration procedure: the unpublished culture-snapshot note.
 
     Not under src/, so the RENDLIO001-005 analyzers do not see it. It MUST behave as if
     they did: no network, no Process.Start, no clock, no randomness.

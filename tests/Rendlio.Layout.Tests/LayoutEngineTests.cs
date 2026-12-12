@@ -18,20 +18,6 @@ public sealed class LayoutEngineTests
 
     private const string Fs10 = "docs/FS/FS-10-cli.md";
 
-    private const string Fs15 = "docs/FS/FS-15-licensing.md";
-
-    /// <summary>
-    /// FS-15 §9 step 6's fill colour — <c>rgba(200, 0, 0, 0.30)</c>, alpha byte 77, so
-    /// <c>#c800004d</c> in FS-08 §4's spelling.
-    /// </summary>
-    /// <remarks>
-    /// Transcribed rather than read off <c>EvaluationWatermark.FillRgba</c>, which is
-    /// <c>internal</c> to <c>Rendlio.Text</c> and granted to that module's own suite alone. It is
-    /// not thereby unanchored twice over: <c>EvaluationWatermarkTests</c> pins that constant against
-    /// §9 from the other side, and the assertion using this one reads §9's own sentence beside it.
-    /// </remarks>
-    internal const uint EvaluationWatermarkFillRgba = 0xC800004Du;
-
     /// <summary>
     /// FS-10's OPEN-18 row — the two things <c>--sheets</c> did that no section stated. <b>(a)</b> is
     /// now ruled (RE-1152): a sheet named while hidden <em>is</em> printed, and the row records the
@@ -157,8 +143,7 @@ public sealed class LayoutEngineTests
             [border],
             [glyph],
             [drawing],
-            [headerRun],
-            watermark: false);
+            [headerRun]);
 
         // Layer 1, the clip frame, the six body layers in §12's order, the restore, then layer 8.
         page.Ops.Count.ShouldBe(11);
@@ -184,29 +169,8 @@ public sealed class LayoutEngineTests
         ops.IndexOf(drawing).ShouldBeLessThan(restore);
         ops.IndexOf(headerRun).ShouldBeGreaterThan(restore);
 
-        // Layer 9 is the same assembly's, asked for by the flag rather than by a list, and it goes
-        // after layer 8 — so the same lists with the flag on are one op longer and the extra op is
-        // last. Asserted against the same page so the difference is the flag and nothing else.
-        IrPage watermarked = PageAssembly.Page(
-            setup,
-            placement,
-            [gridline],
-            [cellFill],
-            [dataBar],
-            [border],
-            [glyph],
-            [drawing],
-            [headerRun],
-            watermark: true);
-
-        watermarked.Ops.Count.ShouldBe(page.Ops.Count + 1);
-        watermarked.Ops.Take(page.Ops.Count).ShouldBe(page.Ops);
-        watermarked.Ops[^1].ShouldBeOfType<IrFillPathOp>().Rgba.ShouldBe(EvaluationWatermarkFillRgba);
-        RepoPaths.Text(Fs15).ShouldContain("rgba(200, 0, 0, 0.30)");
-        RepoPaths.Text(Fs15).ShouldContain("Append to the END of every page's op array");
-
         // The order asserted above is the FS's, read from its own numbered list rather than
-        // transcribed here: a §12 renumbering this code did not follow fails here too. All nine
+        // transcribed here: a §12 renumbering this code did not follow fails here too. All eight
         // rows are read, so a section that reordered two of them cannot leave this green.
         string layers = Section(RepoPaths.Text(Fs03), "## 12. ", "## 13. ");
         int[] rows =
@@ -219,11 +183,10 @@ public sealed class LayoutEngineTests
             layers.IndexOf("6. Cell content", StringComparison.Ordinal),
             // "Drawings (§14)" since RE-1163 and RE-1228 between them: §12 item 7's "images then
             // charts" became document order, and FS-08 §5 item 7 mirrors it. What this list asserts is
-            // the ORDER of the nine layers, which did not change — only the wording of one row, which
+            // the ORDER of the eight layers, which did not change — only the wording of one row, which
             // is why the literal moved and nothing below it did.
             layers.IndexOf("7. Drawings (§14)", StringComparison.Ordinal),
             layers.IndexOf("8. Header & footer text runs", StringComparison.Ordinal),
-            layers.IndexOf("9. Watermark (FS-15), if unlicensed", StringComparison.Ordinal),
         ];
 
         rows[0].ShouldBeGreaterThanOrEqualTo(0, "FS-03 §12 no longer opens with the page background");

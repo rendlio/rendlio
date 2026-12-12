@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using Rendlio.Engine;
-using Rendlio.Licensing;
 using Rendlio.Ooxml;
 
 namespace Rendlio.Cli;
@@ -41,30 +40,6 @@ public sealed record CliHost(
     DateOnly Today,
     Func<string, string?> Environment)
 {
-    /// <summary>
-    /// FS-15 §4's discovery inputs for this run, with no <c>--license</c> path yet: the
-    /// <c>RENDLIO_LICENSE</c> value, the working directory and the user profile directory.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// An <c>init</c> property whose default probes <b>nothing</b>, deliberately. All three inputs
-    /// are one per process, so a default that read them would make every test that did not think
-    /// about licensing depend on whether the operator running the suite happens to have a
-    /// <c>~/.rendlio/Rendlio.Sheets.license</c> or an exported <c>RENDLIO_LICENSE</c> — which
-    /// changes exit codes (FS-15 §12). Nothing found is FS-15 §4 item 5, which is a stated outcome
-    /// rather than a special case, so the safe default is also a real one.
-    /// </para>
-    /// <para>
-    /// The explicit path is filled in per invocation with <c>with</c> rather than carried here: §4
-    /// item 1 is argv's, and this record is what a run reads from <em>outside</em> its arguments.
-    /// </para>
-    /// </remarks>
-    public LicenseProbe License { get; init; } = new(
-        ExplicitPath: null,
-        EnvironmentValue: null,
-        WorkingDirectory: null,
-        HomeDirectory: null);
-
     /// <summary>
     /// Which of FS-10 §6's two glyph forms this host's console can read.
     /// </summary>
@@ -238,7 +213,6 @@ public sealed record CliHost(
             DateOnly.FromDateTime(now),
             static name => System.Environment.GetEnvironmentVariable(name))
         {
-            License = LicenseProbe.FromProcess(),
             Glyphs = ConsoleGlyphs(),
             StandardInput = Console.OpenStandardInput,
             StandardOutput = Console.OpenStandardOutput,

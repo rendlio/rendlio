@@ -478,7 +478,7 @@ public sealed class BatteryVerbTests
         // verdict, a FRACTIONAL percentage in the aggregate and in the markdown beside it, and the
         // four band numbers — and FS-13 §1.8's whole claim about a second reader is a claim about
         // bytes. A percentage written through the current culture reads "100,0 %" on a German box,
-        // and `docs/internal/fidelity-battery/` is a committed pair nobody could then diff.
+        // and a published fidelity-battery record is a committed pair nobody could then diff.
         using var repo = new SyntheticRepo(signed: true, confidentialMachine: Machine);
         using var population = new TempDirectory();
         using var reports = new TempDirectory();

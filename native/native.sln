@@ -37,8 +37,6 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Rendlio.Render.Pdf", "..\sr
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Rendlio.Render.Png", "..\src\Rendlio.Render.Png\Rendlio.Render.Png.csproj", "{7114046D-F66F-4303-8556-85BD07CE3D9B}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Rendlio.Licensing", "..\src\Rendlio.Licensing\Rendlio.Licensing.csproj", "{B53C3189-90D2-4626-904C-A0FAB0B00FAE}"
-EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -229,18 +227,6 @@ Global
 		{7114046D-F66F-4303-8556-85BD07CE3D9B}.Release|x64.Build.0 = Release|Any CPU
 		{7114046D-F66F-4303-8556-85BD07CE3D9B}.Release|x86.ActiveCfg = Release|Any CPU
 		{7114046D-F66F-4303-8556-85BD07CE3D9B}.Release|x86.Build.0 = Release|Any CPU
-		{B53C3189-90D2-4626-904C-A0FAB0B00FAE}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		{B53C3189-90D2-4626-904C-A0FAB0B00FAE}.Debug|Any CPU.Build.0 = Debug|Any CPU
-		{B53C3189-90D2-4626-904C-A0FAB0B00FAE}.Debug|x64.ActiveCfg = Debug|Any CPU
-		{B53C3189-90D2-4626-904C-A0FAB0B00FAE}.Debug|x64.Build.0 = Debug|Any CPU
-		{B53C3189-90D2-4626-904C-A0FAB0B00FAE}.Debug|x86.ActiveCfg = Debug|Any CPU
-		{B53C3189-90D2-4626-904C-A0FAB0B00FAE}.Debug|x86.Build.0 = Debug|Any CPU
-		{B53C3189-90D2-4626-904C-A0FAB0B00FAE}.Release|Any CPU.ActiveCfg = Release|Any CPU
-		{B53C3189-90D2-4626-904C-A0FAB0B00FAE}.Release|Any CPU.Build.0 = Release|Any CPU
-		{B53C3189-90D2-4626-904C-A0FAB0B00FAE}.Release|x64.ActiveCfg = Release|Any CPU
-		{B53C3189-90D2-4626-904C-A0FAB0B00FAE}.Release|x64.Build.0 = Release|Any CPU
-		{B53C3189-90D2-4626-904C-A0FAB0B00FAE}.Release|x86.ActiveCfg = Release|Any CPU
-		{B53C3189-90D2-4626-904C-A0FAB0B00FAE}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -261,6 +247,5 @@ Global
 		{37D6D177-89E6-4ECC-A312-B3C6C4E18CE3} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{00C7E546-22B3-4BEA-B7C0-B091B0123839} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{7114046D-F66F-4303-8556-85BD07CE3D9B} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
-		{B53C3189-90D2-4626-904C-A0FAB0B00FAE} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 	EndGlobalSection
 EndGlobal

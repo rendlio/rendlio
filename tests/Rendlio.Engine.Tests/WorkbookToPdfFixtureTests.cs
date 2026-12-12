@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using Rendlio.Ir;
-using Rendlio.Licensing;
 using Rendlio.Render.Pdf;
 using Rendlio.Render.Pdf.Tests;
 using Rendlio.Report;
@@ -53,7 +52,7 @@ public sealed class WorkbookToPdfFixtureTests
     /// whole of the difference.
     /// </remarks>
     private const string DeterministicPdfSha256 =
-        "2e8637417e0c31ac7b2762a1beecb757e029333544dc4eeb2703b12288a7f1c7";
+        "5d392af7091a8cca4cf47cde209957804bddf3c0549cfb6c859c4ee48fe947d1";
 
     /// <summary>
     /// The engine version <see cref="DeterministicPdfSha256"/> was measured at, and the one thing
@@ -377,16 +376,15 @@ public sealed class WorkbookToPdfFixtureTests
         using ConversionRunResult run = ConversionRun.Run(emitIr: true);
         DocumentIr ir = EmittedIr(run);
 
-        run.Pdf.Length.ShouldBe(33_275, "the README's file size.");
+        run.Pdf.Length.ShouldBe(13_216, "the README's file size.");
         File.ReadAllBytes(run.Output.PathTo(ConversionRun.IrName)).Length.ShouldBe(
-            231_888,
-            "the README's emitted-IR size — large for a 17-op page because the last op is FS-15 §9's "
-            + "outlined watermark, which is the reason the README gives.");
+            14_845,
+            "the README's emitted-IR size.");
 
         IrPage page = ir.Pages.ShouldHaveSingleItem();
         page.WidthPt.ShouldBe(612.0);
         page.HeightPt.ShouldBe(792.0);
-        page.Ops.Count.ShouldBe(17, "the README's op count for the page.");
+        page.Ops.Count.ShouldBe(16, "the README's op count for the page.");
 
         IrFont font = ir.Fonts.ShouldHaveSingleItem();
         font.Family.ShouldBe(FontResolver.LastResortFamily);
@@ -426,15 +424,13 @@ public sealed class WorkbookToPdfFixtureTests
     }
 
     [Fact]
-    public void An_unlicensed_run_carries_W9001_and_the_one_deviation_this_workbook_earns()
+    public void A_run_carries_no_warning_and_the_one_deviation_this_workbook_earns()
     {
         using ConversionRunResult run = ConversionRun.Run();
 
         // The fixture names Carlito directly rather than reaching it through FS-06 §3's Calibri
-        // substitution, so there is no W5002 either — which is what makes "exactly one warning" a
-        // statement about the licence and not about the fonts.
-        run.Report.Warnings.Select(static warning => warning.Code)
-            .ShouldBe([LicenseWarnings.NoLicenceFound]);
+        // substitution, so there is no W5002 either.
+        run.Report.Warnings.ShouldBeEmpty();
         run.Report.Result.Status.ShouldBe(ReportStatus.Warnings);
         run.Outcome.ExitCode.ShouldBe(ReportStatus.Warnings.ToExitCode());
 
@@ -458,20 +454,6 @@ public sealed class WorkbookToPdfFixtureTests
         // ladder, so the run is exit 1 on the entry alone, and the distance from exit 0 is this clip.
         run.Report.Fonts.Substitutions.ShouldBeEmpty("the fixture names Carlito, not Calibri.");
         run.Report.Fonts.Missing.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public void An_unlicensed_run_ends_every_page_with_FS_15_9s_watermark()
-    {
-        using ConversionRunResult run = ConversionRun.Run(emitIr: true);
-
-        foreach (IrPage page in EmittedIr(run).Pages)
-        {
-            // FS-03 §12's layer 9 is appended last by the page assembly, and FS-15 §9 step 6 makes
-            // it a fillPath. Asserted on the emitted IR because that is where the layer order is
-            // observable — a content stream shows the operators, not which layer put them there.
-            page.Ops[^1].ShouldBeOfType<IrFillPathOp>();
-        }
     }
 
     [Fact]

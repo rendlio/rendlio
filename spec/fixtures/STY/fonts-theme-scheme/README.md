@@ -118,7 +118,7 @@ what is being pinned is how a reader behaves when handed input Excel itself will
 Exactly four `fonts/font` constructs cause it, each isolated on a known-good control package by
 keeping that one record live and neutralising the other 27, on Excel 16.0.20326. The per-construct
 tables, the driver, and the expensive half — every construct that turned out **not** to be a cause —
-are in `docs/internal/oracle-probes/excel-refusals-style-fixtures.md` §4.2 and §4.5:
+are in the unpublished oracle-probe record excel-refusals-style-fixtures §4.2 and §4.5:
 
 | # | the record | what §6.4 makes of it | why it stays |
 |---|---|---|---|

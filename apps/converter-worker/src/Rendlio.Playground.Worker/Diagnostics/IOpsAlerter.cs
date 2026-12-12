@@ -14,7 +14,7 @@ namespace Rendlio.Playground.Worker.Diagnostics;
 /// better shape: an unlisted code will not compile. FS-16's own alert vocabulary is not quoted in this work item, and inventing
 /// <c>ALRT-PLAY-00N</c> here would be inventing the contract rather than implementing it. So the
 /// summary is free text for now, and the day §12's equivalent is quoted, an <c>AlertCode</c> type
-/// lands exactly as B3's did — one parameter added at the two call sites in
+/// lands as one parameter added at the two call sites in
 /// <see cref="Jobs.JobRunner"/>.</para>
 /// <para>An alert carries no content and no user data: the job id, the mode, the exit code and
 /// durations. Not the blob path, not the workbook, not the email, and never the child's stderr —

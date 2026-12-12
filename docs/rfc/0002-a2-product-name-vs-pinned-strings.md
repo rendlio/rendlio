@@ -1,12 +1,12 @@
 # RFC-0002 — Addendum A2's product display name vs pinned strings: compat-report `engine.name` (schema `const`, FS-09 §2, FS-00 §2)
 
-**Status: accepted 2026-10-18, and applied.** Ruled **A0** for §2, **B2** for §3, **skip** for §4.
-**§6 records the ruling**, the fact §2.4 said this document could not supply, and which change
-applied each edit. Every edit §2.7 and §3.4 write out is now in the tree.
+**Status: accepted 2026-10-18, and applied.** Ruled **A0** for §2 and **skip** for §4. §3 is
+withdrawn. **§6 records the ruling**, the fact §2.4 said this document could not supply, and which
+change applied each edit. Every edit §2.7 writes out is now in the tree.
 
-**Read §2.1 and §3.1 as history.** They quote the two sites **as they stood when this was filed**,
-which is what makes the conflict readable at all — so they no longer describe the tree. §6 states
-what those sites say now. Nothing else in §§1–5 has been rewritten to match the ruling: the argument
+**Read §2.1 as history.** It quotes the site **as it stood when this was filed**, which is what
+makes the conflict readable at all — so it no longer describes the tree. §6 states what that site
+says now. Nothing else in §§1–5 has been rewritten to match the ruling: the argument
 is the record of how the question was priced, and re-pointing its quotations would leave a document
 that argues against a schema it also quotes as already renamed.
 
@@ -18,7 +18,7 @@ when this was filed.
 FS-00 §14 makes the compat-report envelope core a family-shared contract and states that changing
 one "requires a written RFC with cross-product impact review". §3 is withdrawn. §4 has
 no owner, because it is not a contract. The FS-09 Owner cell reads `governed collectively per ops
-IR-CHANGE-CONTROL.md` — they read `TBD (operator)` when this was filed and were filled by the same
+IR-CHANGE-CONTROL.md` — it read `TBD (operator)` when this was filed and was filled by the same
 change that applied the ruling (§6); FS-00 §14 closes by saying a collectively-owned row "does not
 waive the RFC requirement" either, so the requirement stood throughout.
 
@@ -33,7 +33,7 @@ becoming an ADR for the reason §1 already gives, plus one the ruling added — 
 | § | Open row | Kind | What was asked | Ruled |
 | --- | --- | --- | --- | --- |
 | §2 | FS-09 OPEN-5 (resolved) | contract conflict — two committed texts disagree | Rule A0, A1, A2 or A3 | **A0** — rename the `const`, pre-freeze |
-| §3 | FS-15 OPEN-7 (resolved) | contract conflict — the same shape, on a rendered string | Rule B1 or B2 | **B2** — §9 takes the rename |
+| §3 | — | withdrawn — see §3 | — | — |
 | §4 | — | not a contract change | The stub's placeholder banner: sweep it, or skip it | **Skip** — the banner stays |
 
 ## 0. Scope — what this document does and does not do
@@ -44,7 +44,8 @@ recommends one per instance, and writes out the replacement text so that the day
 edit is mechanical.
 
 **As filed** it changed no contract and no behaviour: no schema edit, no engine code, no fixture, no
-`spec/` entry, no normative FS sentence, no stub change. Three files moved with it, all bookkeeping:
+`spec/` entry, no normative FS sentence, no stub change. Three files moved with it, all bookkeeping.
+Two remain (the third was a module since removed with the licence mode):
 
 - `docs/FS/FS-09-compat-report.md` — one row in §Open decisions (OPEN-5), citing this RFC.
 - `tests/Rendlio.Report.Tests/Rfc0002ProductNamePinTests.cs` — new. It asserts that the sites
@@ -125,7 +126,7 @@ is marked provisional, and the engine cannot satisfy both.
 ### 2.2 Why this row is not the rename sweep's to do
 
 The project instructions say a dedicated change sweeps the repo and that no other lane should start
-its own rename. That is right for every other row of FS-00 §2. The NuGet ids, the Docker image and
+its own rename. That is right for every other row of FS-00 §2. The NuGet ids and the Docker image
 are **strings**, and a sweep can rewrite a string.
 
 This row is not a string. It is a **validator constraint on a published document**, at a `$id` URL
@@ -316,14 +317,12 @@ same string is answered by this section rather than needing work of its own.
 | **§4** | Sweep or skip | The rename change, in `apps/stub-cli/Program.cs`, or nobody |
 
 Whichever way each is ruled, §0's three files move back and this document goes with them: FS-09's
-OPEN-5 row and FS-15's OPEN-7
-row are struck through and marked resolved in the style FS-15 §17 already uses for its OPEN-1 and
-OPEN-2, this document's Status line becomes the ruling, and
+OPEN-5 row is struck through and marked resolved, this document's Status line becomes the ruling, and
 `tests/Rendlio.Report.Tests/Rfc0002ProductNamePinTests.cs` is deleted or re-pointed at the new
 values in the same change. It reds if it is not, which is the point of it.
 
 The paragraph that stood here said "until then nothing moves", and listed the schema's `const`,
-FS-15 §9's string and the stub's banner as the things that would keep their values. Two of the three
+§3's string and the stub's banner as the things that would keep their values. Two of the three
 moved on ruling day and the third was ruled to stay. What it also said is still exactly right and is
 the reason this document existed: a lane that "fixed" either side in code would have made a normative
 ruling by commit, on a published contract, in a one-word diff — which is the thing FS-00 §14 exists
@@ -366,7 +365,7 @@ looks identical, six months on, to one that stopped being asked because everyone
 ### 6.2 The applied state — every site, with its value now
 
 Applied by **RE-484**, the flagship rename (`5aabb98f` and `4c62ca47` on `main`), which moved all six
-A0 sites and FS-15 §9 together in one change — the "one change, one day" §2.7 asks for. This document
+A0 sites together in one change — the "one change, one day" §2.7 asks for. This document
 and the two Open rows were not in that change, which is why they are settled here.
 
 | Site | Value now | §2.7 item |
@@ -404,9 +403,9 @@ after the merge is a confirmation rather than the first news.
 `tests/Rendlio.Report.Tests/Rfc0002ProductNamePinTests.cs` is **re-pointed, not deleted** — §5 allows
 either. Deleted, it would have retired the only thing in the repo joining the schema `const` to
 FS-00 §2's row and FS-09 §2's example; the ruling moved those sites but did not make them agree by
-construction, and four of the six oracles this class reads are prose — FS-00, FS-09, FS-15 and this
-document, the other two being the schema's JSON and the compiled constant. That is a **different six
-from §2.7's**, where the split runs the other way: of the six A0 edits, two are prose (FS-09 §2's
+construction, and three of the five oracles this class reads are prose — FS-00, FS-09 and this
+document, the other two being the schema's JSON and the compiled constant. That is a **different set
+from §2.7's six**, where the split runs the other way: of the six A0 edits, two are prose (FS-09 §2's
 example, FS-00 §2's row) and four are not. `Fs00PackagingIdentityTests` pins the same FS-00 row
 against `Directory.Build.props` and the stamped assembly — a different oracle, and not this one.
 
@@ -422,10 +421,10 @@ It stays in `docs/rfc/`. §1's argument holds unchanged — `docs/adr/` is polic
 `AdrNumberingTests` for an `NNN-kebab-slug.md` numbering this filename would break — and the ruling
 added a second reason: **FS-00 §14 requires "a written RFC" for this contract class, by that word.**
 The artefact authorising an applied envelope-core change should be findable under the name the rule
-uses, and both FS Open rows cite this path. Converting it would dangle two citations and rename a
+uses, and the FS-09 Open row cites this path. Converting it would dangle that citation and rename a
 decision record to satisfy a numbering test.
 
-**Nothing reopens this document.** All three asks are answered, both Open rows are struck, and the
-sites agree. A future change to `engine.name` — including A3, if §6.1's assumption turns out to have
+**Nothing reopens this document.** All three asks are answered (§3 since withdrawn), the Open row is
+struck, and the sites agree. A future change to `engine.name` — including A3, if §6.1's assumption turns out to have
 been wrong — is a new RFC that cites this one for the history and for the fact the first ruling
 rested on.

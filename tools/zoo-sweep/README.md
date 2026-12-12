@@ -14,7 +14,7 @@ referenced from `src/`, and no gate depends on it. Two questions it exists to an
    out-of-order `c/@r`, or omits `@r` altogether. Delivered toward **RE-43** item 3, which stays
    open for its other items.
 
-Recorded runs: [`docs/internal/zoo-sweep/`](../../docs/internal/zoo-sweep/).
+Recorded runs: the unpublished zoo-sweep records.
 
 ## 1. Project shape
 
@@ -120,7 +120,7 @@ Two files land under `--out`, and the split between them is the whole privacy de
 | File | Committed? | Why |
 | --- | --- | --- |
 | `<dataset>-outcomes.tsv` | **Never.** | One row per file *including its path*. A dataset filename is not neutral text: POI's own corpus holds names like `0-www-crossref-org.lib.rivier.edu_…xlsm`, and a FUSE GUID resolves back to a crawled URL through the corpus index. |
-| `<dataset>-aggregate.md` | **Yes**, under `docs/internal/zoo-sweep/`. | Histograms, code distributions, deduped signatures, the OPEN-9 counters. A file is identified only by the first 16 hex of its SHA-256; no path, no filename, no machine name, no user name. |
+| `<dataset>-aggregate.md` | **Yes**, under the unpublished zoo-sweep records. | Histograms, code distributions, deduped signatures, the OPEN-9 counters. A file is identified only by the first 16 hex of its SHA-256; no path, no filename, no machine name, no user name. |
 | `<dataset>-inflight.txt` | Never; transient. | Names the file being parsed right now, deleted on a clean finish. See §5. |
 
 `AT-25`..`AT-27` of the acceptance suite are the enforcement: the aggregate must not contain the

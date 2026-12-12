@@ -384,7 +384,7 @@ public static class ChartParts
         /// <summary>
         /// Axis elements seen in the <c>c:plotArea</c> currently open — the count §12's
         /// secondary-axis row is keyed on, and keeps
-        /// (<c>docs/internal/oracle-probes/FS-05-open-1-13.md</c> §11).
+        /// (the unpublished oracle-probe record FS-05-open-1-13 §11).
         /// </summary>
         private int _axes;
         private bool _rooted;
@@ -550,7 +550,7 @@ public static class ChartParts
                     // §8's vocabulary: a symbol that is not `none` draws a marker. `<c:marker
                     // val="1"/>` under c:lineChart is a different element — a show-markers flag —
                     // and the auto arm (a c:marker under c:ser with no c:symbol at all) is §12's
-                    // measured second arm (docs/internal/oracle-probes/FS-05-open-1-13.md §5),
+                    // measured second arm (the unpublished oracle-probe record FS-05-open-1-13 §5),
                     // which this pass does not key on yet; RE-1163 lands it.
                     if (!string.Equals(reader.GetAttribute("val"), "none", StringComparison.Ordinal))
                     {
@@ -717,7 +717,7 @@ public static class ChartParts
             // both shapes Excel authors for a secondary axis declare exactly four axis elements,
             // Excel writing the unused one as `c:delete val="1"` rather than omitting it, so the
             // count catches the scatter pair an extra-valAx test would miss
-            // (docs/internal/oracle-probes/FS-05-open-1-13.md §11).
+            // (the unpublished oracle-probe record FS-05-open-1-13 §11).
             if (++_axes > 2)
             {
                 Record(ChartConstruct.SecondaryAxis);

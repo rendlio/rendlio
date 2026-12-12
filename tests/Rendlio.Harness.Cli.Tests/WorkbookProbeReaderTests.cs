@@ -1138,7 +1138,7 @@ public sealed class WorkbookProbeReaderTests
         //
         // The sixteenth is RE-1240's **CHT/chartex**, which moves all three by one: it is a single
         // workbook desktop Excel saved while the FS-13 §2 rig measured the chartEx relationship
-        // type (docs/internal/oracle-probes/FS-05-open-1-13.md §13). It carries the same
+        // type (the unpublished oracle-probe record FS-05-open-1-13 §13). It carries the same
         // x15ac:absPath wrapper every other save does — so the loop below covers it unchanged —
         // and it is also the first save in the tree whose DRAWING part is wrapped, which is the
         // sibling test's subject rather than this one's.
@@ -1154,7 +1154,7 @@ public sealed class WorkbookProbeReaderTests
         // The eighteenth is RE-1246's seven M6 family probes under spec/fixtures/CHT/ —
         // stacked-groupings, doughnut-ofpie, radar, bubble, stock, surface and view3d, the
         // workbooks FS-05's M6 sections were measured from
-        // (docs/internal/oracle-probes/FS-05-m6-families.md). Like RE-1163's six, every one was
+        // (the unpublished oracle-probe record FS-05-m6-families). Like RE-1163's six, every one was
         // authored through Excel's object model and SAVED BY EXCEL, so all three totals move by
         // seven each. All seven carry the same x15ac:absPath wrapper — one mc:Choice
         // Requires="x15", no mc:Fallback — so again the OPEN-26 argument survives an Excel
@@ -1201,8 +1201,8 @@ public sealed class WorkbookProbeReaderTests
         // quintupling rather than assuming it. That is why the three cardinals are asserted
         // separately rather than as one tuple: which of them moved says what kind of change
         // happened.
-        census.Workbooks.ShouldBe(263, RefreshTheProse);
-        census.Packages.ShouldBe(255, RefreshTheProse);
+        census.Workbooks.ShouldBe(261, RefreshTheProse);
+        census.Packages.ShouldBe(253, RefreshTheProse);
         census.ExcelSaves.Count.ShouldBe(40, RefreshTheProse);
 
         // `x15` is what every one of them requires, and it is outside the §2.3 set — so the Choice
@@ -1306,7 +1306,7 @@ public sealed class WorkbookProbeReaderTests
         // carries an mc:AlternateContent at all — so "not once here" is no longer what the tree
         // says. Excel wraps a chartEx graphic frame in an mc:Choice Requires="cx1"
         // (.../office/drawing/2015/9/8/chartex) with an mc:Fallback holding a placeholder xdr:sp,
-        // one per chart; measured in docs/internal/oracle-probes/FS-05-open-1-13.md §13.
+        // one per chart; measured in the unpublished oracle-probe record FS-05-open-1-13 §13.
         //
         // That is NOT the counter-example this assertion's own message asks for, and FS-13
         // OPEN-26 rules on it by name; the paragraph below is the whole of the reason.

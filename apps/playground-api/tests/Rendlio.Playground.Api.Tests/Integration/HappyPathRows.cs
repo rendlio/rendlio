@@ -25,23 +25,8 @@ namespace Rendlio.Playground.Api.Tests.Integration;
 [Trait(PlaygroundFixtures.RowTraitName, PlaygroundFixtures.HappyBasic)]
 public sealed class PlayHappyBasicTests(ServiceEmulator emulator)
 {
-    /// <summary>The FS-15 §9 evaluation-watermark warning the row names.</summary>
-    internal const string WatermarkWarning = "W9001";
-
-    /// <summary>
-    /// The banner the CLI under test stamps on every page while it is licence-less.
-    /// </summary>
-    /// <remarks>
-    /// The stub's spelling today, and the assertion is deliberately on the <b>document</b> rather
-    /// than only on the report: FS-16 §1 runs every playground conversion in watermark mode, and a
-    /// report that said W9001 over an unwatermarked PDF would misrepresent the product to exactly the
-    /// people the playground exists to convince. At swap day the engine's own banner replaces this
-    /// constant, which is why it is a constant.
-    /// </remarks>
-    internal const string WatermarkBanner = "RENDLIO EVALUATION";
-
     [ServiceFact]
-    public async Task Play_happy_basic_reaches_done_with_a_watermarked_document_and_a_report()
+    public async Task Play_happy_basic_reaches_done_with_a_document_and_a_report()
     {
         ServiceStack stack = await emulator.SharedAsync(SharedStacks.Worker, SharedStacks.WorkerOptions);
 
@@ -59,7 +44,7 @@ public sealed class PlayHappyBasicTests(ServiceEmulator emulator)
             JobBlobs.ResultsContainer,
             JobBlobs.Result(jobId))).ShouldNotBeNull("FS-16 §5 step 6 uploads out.pdf");
 
-        Encoding.ASCII.GetString(pdf).ShouldContain(WatermarkBanner, Case.Sensitive);
+        Encoding.ASCII.GetString(pdf, 0, 5).ShouldBe("%PDF-");
 
         // The report.
         byte[] report = (await ServiceEmulator.ReadAsync(
@@ -68,14 +53,7 @@ public sealed class PlayHappyBasicTests(ServiceEmulator emulator)
 
         using var parsed = JsonDocument.Parse(report);
         parsed.RootElement.GetProperty("schemaVersion").GetString().ShouldBe("1.0");
-
-        string[] codes =
-        [
-            .. parsed.RootElement.GetProperty("warnings").EnumerateArray()
-                .Select(warning => warning.GetProperty("code").GetString() ?? string.Empty),
-        ];
-
-        codes.ShouldContain(WatermarkWarning, "FS-16 §1: the playground converts in watermark mode");
+        parsed.RootElement.GetProperty("mode").GetString().ShouldBe("convert");
     }
 
     [ServiceFact]
