@@ -79,10 +79,15 @@ An ordinary workbook — four charts over two small tables.
 
 ## Expectation at this milestone
 
-**Not rendered.** `F-CHT-smooth` reports at `unsupported` under FS-05 §12's W4021; no golden IR. When
-§3.6 lands, W4004 is retired to the M1S arm and the control points above are what the assertions pin
-— including the `line-straight` control, which is what keeps "the curve passes through the points"
-honest.
+**The two line charts drawn straight, the two scatter charts not drawn.** `line-smooth` and
+`line-straight` are line charts, which `ChartRenderer` draws, so a conversion draws `line-smooth`
+through its points with straight segments and reports `F-CHT-smooth` at `approximated` with **W4004**
+(`info`) — §3.2's M1S arm — and both charts' `F-CHT-data-labels` at `approximated` with W4013 and
+`F-CHT-markers` at `approximated` (each plot sets the show-markers flag and its series states no
+`c:marker`, FS-05 `OPEN-35`(a)). `scatter-smooth` and `scatter-uneven` keep FS-05 §12's W4021, with
+`F-CHT-smooth` among every construct at `unsupported`. No golden IR. When §3.6 lands, W4004 is
+retired to the M1S arm and the control points above are what the assertions pin — including the
+`line-straight` control, which is what keeps "the curve passes through the points" honest.
 
 ## Do not re-pack this file
 
