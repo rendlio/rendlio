@@ -208,6 +208,68 @@ public sealed class MarkerGeometryTests
         ops.ShouldBeEmpty();
     }
 
+    /// <summary>
+    /// The three filled polygons walk their outline in order — corner after corner, never across —
+    /// so a nonzero fill paints the whole shape. A path visiting the same four points in another
+    /// order has the same bounding box and fills two triangles.
+    /// </summary>
+    [Fact]
+    public void The_filled_polygons_walk_their_outline_corner_after_corner()
+    {
+        double h = Size / 2.0;
+        double halfLong = 0.5 * Size / 2.0;
+        double halfTall = 0.19 * Size / 2.0;
+
+        Vertices(MarkerGeometry.Path(MarkerSymbol.Square, Cx, Cy, Size)).ShouldBe(
+            [(Cx - h, Cy - h), (Cx + h, Cy - h), (Cx + h, Cy + h), (Cx - h, Cy + h)],
+            "the box's four corners, clockwise from the top left");
+        Vertices(MarkerGeometry.Path(MarkerSymbol.Diamond, Cx, Cy, Size)).ShouldBe(
+            [(Cx, Cy - h), (Cx + h, Cy), (Cx, Cy + h), (Cx - h, Cy)],
+            "the box's four edge midpoints, clockwise from the top");
+        Vertices(MarkerGeometry.Path(MarkerSymbol.Dot, Cx, Cy, Size)).ShouldBe(
+            [(Cx - halfLong, Cy - halfTall), (Cx + halfLong, Cy - halfTall), (Cx + halfLong, Cy + halfTall), (Cx - halfLong, Cy + halfTall)],
+            "the bar's four corners, clockwise from the top left");
+
+        foreach (MarkerSymbol symbol in new[] { MarkerSymbol.Square, MarkerSymbol.Diamond, MarkerSymbol.Dot, MarkerSymbol.Triangle })
+        {
+            IReadOnlyList<IrPathSeg> path = MarkerGeometry.Path(symbol, Cx, Cy, Size);
+            path[0].Cmd.ShouldBe('M', $"{symbol} starts with a move");
+            path[^1].Cmd.ShouldBe('Z', $"{symbol} is closed");
+            path.Skip(1).SkipLast(1).ShouldAllBe(static seg => seg.Cmd == 'L', $"{symbol} is straight edges");
+        }
+    }
+
+    /// <summary>
+    /// A marker of no size draws nothing — the helper is kind-agnostic, so the guard is its own and
+    /// not the family's that calls it.
+    /// </summary>
+    [Theory]
+    [InlineData(0.0)]
+    [InlineData(-2.0)]
+    [InlineData(double.NaN)]
+    public void A_marker_of_no_size_draws_nothing(double size)
+    {
+        var ops = new List<IrOp>();
+        MarkerGeometry.Draw(MarkerSymbol.Circle, Cx, Cy, size, Plain, ops);
+        MarkerGeometry.Draw(MarkerSymbol.X, Cx, Cy, size, Plain, ops);
+        ops.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// §8's cycle is indexed by a series position, which is never negative; <c>none</c> has no
+    /// construction to ask for.
+    /// </summary>
+    [Fact]
+    public void A_negative_series_index_and_a_path_for_none_are_refused()
+    {
+        Should.Throw<ArgumentOutOfRangeException>(static () => MarkerGeometry.Resolve("auto", -1));
+        Should.Throw<ArgumentOutOfRangeException>(static () => MarkerGeometry.Resolve("square", -1));
+        Should.Throw<ArgumentOutOfRangeException>(static () => MarkerGeometry.Path(MarkerSymbol.None, Cx, Cy, Size));
+    }
+
+    private static List<(double X, double Y)> Vertices(IReadOnlyList<IrPathSeg> path) =>
+        [.. path.Where(static seg => seg.Args.Length == 2).Select(static seg => (seg.Args[0], seg.Args[1]))];
+
     private static (double Left, double Top, double Right, double Bottom) Box(IReadOnlyList<IrPathSeg> path)
     {
         List<double> xs = [];
