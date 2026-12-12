@@ -13,7 +13,7 @@ namespace Rendlio.Cli.Tests;
 /// <para>
 /// This repository has one packable project and it produces the first artefact that will leave the
 /// tree for a public feed. Every gate stopped short of its contents: the build never opens a
-/// package, and the two guards release.yml runs beside the push ask whether the package carries
+/// package, and the guards release.yml runs beside the push ask whether the package carries
 /// <c>LICENSE.txt</c>, <c>NOTICE</c> and <c>README.md</c>. None of them asks what is in it. So the shape of the
 /// artefact was whatever the SDK's publish defaults happened to produce, and what they produced was
 /// the XML documentation file of all 14 engine assemblies: 4.6 MB nobody can read, because a global
@@ -175,7 +175,7 @@ public sealed class ToolPackageContentTests(PackedTool package) : IClassFixture<
             $"{package.Description} carries '{pattern}' — {wouldBeReadAs}. Whatever put it there "
             + "opened a publication channel for text written for the private tree, and the guards "
             + "release.yml runs beside the push read the package for LICENSE.txt, NOTICE and "
-            + "nothing else, so nothing downstream would have caught it.");
+            + "README.md and nothing else, so nothing downstream would have caught it.");
     }
 
     [Theory]
@@ -416,10 +416,11 @@ public sealed class PackedTool : IDisposable
     /// Extensions read as text, and the whole scope of the vocabulary sweep. An entry whose
     /// extension is in neither list fails
     /// <see cref="ToolPackageContentTests.Every_entry_is_classified_as_text_or_as_binary"/> rather
-    /// than being skipped, so a new kind of text file cannot enter the package unswept.
+    /// than being skipped, so a new kind of text file cannot enter the package unswept. The empty
+    /// extension is the root <c>NOTICE</c> file, which is text and is swept like the rest.
     /// </summary>
     public static readonly string[] TextExtensions =
-        [".xml", ".md", ".nuspec", ".json", ".txt", ".rels", ".psmdcp"];
+        [".xml", ".md", ".nuspec", ".json", ".txt", ".rels", ".psmdcp", ""];
 
     /// <summary>Extensions whose bytes are not prose, and which are therefore not swept.</summary>
     /// <remarks>
