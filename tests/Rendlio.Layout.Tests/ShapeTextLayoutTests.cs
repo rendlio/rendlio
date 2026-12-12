@@ -733,6 +733,196 @@ public sealed class ShapeTextLayoutTests
             "the outline is §2's and the body's loss is §7's — one F-LAY-shape and one F-LAY-textbox");
     }
 
+    /// <summary>
+    /// §7.3's <c>a:tab</c>, "drawn as U+0020, which is FS-06 OPEN-6's reading": a tab inside a run
+    /// reaches FS-06 §6.1's filter as a cell's does, so the run is shaped — and its text published —
+    /// exactly as the same run with a space in the tab's place.
+    /// </summary>
+    [Fact]
+    public void A_tab_is_drawn_as_the_space_FS_06_puts_in_its_place()
+    {
+        IrTextOp tabbed = Lay(Body(Paragraph(null, Run("a\tb")))).Ops.OfType<IrTextOp>().ShouldHaveSingleItem();
+        IrTextOp spaced = Lay(Body(Paragraph(null, Run("a b")))).Ops.OfType<IrTextOp>().ShouldHaveSingleItem();
+
+        tabbed.Unicode.ShouldBe("a b");
+        tabbed.Glyphs.ShouldBe(spaced.Glyphs);
+        tabbed.XPt.ShouldBe(spaced.XPt);
+    }
+
+    /// <summary>
+    /// §7.6: "a line feed inside an <c>a:t</c> still ends a line, as it does in a cell" — under the
+    /// default wrap and under <c>@wrap="none"</c>, whose division is the hard breaks alone — and the
+    /// line after it is one line height further down, at the body's left edge.
+    /// </summary>
+    [Fact]
+    public void A_line_feed_inside_a_run_ends_a_line_whether_or_not_the_body_wraps()
+    {
+        foreach (BodyProperties properties in new[] { BodyProperties.Default, BodyProperties.Default with { Wrap = TextWrap.None } })
+        {
+            IrTextOp[] texts = [.. Lay(Body(properties, Paragraph(null, Run("one\ntwo")))).Ops.OfType<IrTextOp>()];
+
+            texts.Select(static op => op.Unicode).ShouldBe(["one", "two"], properties.Wrap.ToString());
+            texts[0].YBaselinePt.ShouldBe(TopInset + (Ascent * 11.0), Tolerance);
+            (texts[1].YBaselinePt - texts[0].YBaselinePt).ShouldBe(LineHeight11, Tolerance);
+            texts[1].XPt.ShouldBe(LeftInset, Tolerance);
+        }
+    }
+
+    /// <summary>
+    /// FS-19 OPEN-50: the empty line two adjacent line feeds inside one <c>a:t</c> leave "takes the
+    /// run it was cut from" — so a 24 pt run's empty line is a 24 pt band, not the 11 pt default,
+    /// whether the run is its paragraph's only one or an 11 pt run follows it.
+    /// </summary>
+    /// <remarks>
+    /// Two 24 pt pitches separate <c>one</c>'s baseline from <c>two</c>'s: <c>one</c>'s own line and the
+    /// empty one. In the second paragraph <c>two</c> shares its line with an 11 pt run, which does not
+    /// lower the line's band below its largest piece of text (§21.1.2.2.5) and does not reach back to
+    /// the empty line above it.
+    /// </remarks>
+    [Fact]
+    public void The_empty_line_two_line_feeds_leave_takes_the_size_of_the_run_it_was_cut_from()
+    {
+        double lineHeight24 = (Ascent + Descent) * 24.0;
+        TextRunProperties large = Properties(size: 2400);
+
+        IrTextOp[] alone = [.. Lay(Body(Paragraph(null, Run("one\n\ntwo", large)))).Ops.OfType<IrTextOp>()];
+        alone.Select(static op => op.Unicode).ShouldBe(["one", "two"]);
+        (alone[1].YBaselinePt - alone[0].YBaselinePt).ShouldBe(2.0 * lineHeight24, Tolerance);
+
+        IrTextOp[] followed = [.. Lay(Body(Paragraph(null, Run("one\n\ntwo", large), Run(" small")))).Ops.OfType<IrTextOp>()];
+        followed.Select(static op => op.Unicode).ShouldBe(["one", "two", " small"]);
+        (followed[1].YBaselinePt - followed[0].YBaselinePt).ShouldBe(2.0 * lineHeight24, Tolerance);
+        followed[2].YBaselinePt.ShouldBe(followed[1].YBaselinePt, Tolerance);
+    }
+
+    /// <summary>
+    /// §7.4's <c>ellipsis</c> row — "clip, no ellipsis glyph": the body rect binds the body's top and
+    /// bottom exactly as <c>clip</c> does, and nothing is added to the text.
+    /// </summary>
+    [Fact]
+    public void Ellipsis_clips_as_clip_does_and_adds_no_glyph()
+    {
+        ShapeTextResult laid = Lay(Body(
+            BodyProperties.Default with { VerticalOverflow = TextOverflow.Ellipsis },
+            Paragraph(null, Run("Clipped"))));
+
+        ShapeTextClip clip = laid.Clip.ShouldNotBeNull();
+        clip.Vertical.ShouldBeTrue();
+        clip.Horizontal.ShouldBeFalse();
+        clip.Rect.X.ShouldBe(LeftInset, Tolerance);
+        clip.Rect.Y.ShouldBe(TopInset, Tolerance);
+        clip.Rect.W.ShouldBe(85.6, Tolerance);
+        clip.Rect.H.ShouldBe(42.8, Tolerance);
+
+        laid.Ops.ShouldHaveSingleItem().ShouldBeOfType<IrTextOp>().Unicode.ShouldBe("Clipped");
+    }
+
+    /// <summary>
+    /// §7.2's <c>@anchorCtr</c> over ordinary lines: "centres it horizontally on the block's own
+    /// extent rather than on the rect's" — the block of two left-aligned lines moves as one, so the
+    /// narrower line keeps its left edge on the wider one's, and the wider line is centred in the
+    /// body rect.
+    /// </summary>
+    /// <remarks>
+    /// The second half is the arithmetic's own control: a block whose lines already span the body
+    /// rect — one flush left, one flush right — has an extent as wide as the rect, so there is nothing
+    /// to centre and neither line moves.
+    /// </remarks>
+    [Fact]
+    public void AnchorCtr_centres_a_block_of_lines_as_one_and_keeps_their_alignment()
+    {
+        BodyProperties centred = BodyProperties.Default with { AnchorCenter = true };
+
+        IrTextOp[] plain = [.. Lay(Body(Paragraph(null, Run("Wider line")), Paragraph(null, Run("ab")))).Ops.OfType<IrTextOp>()];
+        plain.Length.ShouldBe(2);
+        plain.ShouldAllBe(static op => Math.Abs(op.XPt - LeftInset) < Tolerance);
+
+        IrTextOp[] block = [.. Lay(Body(centred, Paragraph(null, Run("Wider line")), Paragraph(null, Run("ab")))).Ops.OfType<IrTextOp>()];
+        double wide = Advance(block[0]);
+        Advance(block[1]).ShouldBeLessThan(wide);
+
+        block[0].XPt.ShouldBe(LeftInset + ((85.6 - wide) / 2.0), Tolerance);
+        block[1].XPt.ShouldBe(block[0].XPt, Tolerance, "the narrower line keeps its left edge on the wider one's");
+        block[1].YBaselinePt.ShouldBe(plain[1].YBaselinePt, Tolerance, "@anchorCtr moves the block across, never down");
+
+        ParagraphProperties right = ParagraphProperties.Inherited with { Alignment = TextAlignment.Right };
+        IrTextOp[] spanning = [.. Lay(Body(centred, Paragraph(null, Run("left")), Paragraph(right, Run("right")))).Ops.OfType<IrTextOp>()];
+        spanning[0].XPt.ShouldBe(LeftInset, Tolerance);
+        (spanning[1].XPt + Advance(spanning[1])).ShouldBe(LeftInset + 85.6, Tolerance);
+    }
+
+    /// <summary>
+    /// §7.5's outline route over a decorated run — FS-03 §8.6 step 5's walk: the run's glyphs are one
+    /// <c>fillPath</c> and its underline a second, both in the run's colour, and the rule's four
+    /// corners are the level body's rule rect put through the same turn. W4208 counts the run once;
+    /// a rule is not a run.
+    /// </summary>
+    /// <remarks>
+    /// The turn is the body's own <c>@rot</c> of a half turn, which leaves the layout box as it is
+    /// (OPEN-48 exchanges it only a quarter turn apart), so the level body is the same block before
+    /// the map. The half turn about the body rect's centre, (50, 25), is <c>p ↦ (100 − x, 50 − y)</c>,
+    /// and the corners keep their top-left, top-right, bottom-right, bottom-left order.
+    /// </remarks>
+    [Fact]
+    public void A_turned_bodys_underline_is_one_more_fillPath_under_the_same_turn()
+    {
+        var red = ShapeColor.Of(new Rgba(0xC00000FFu));
+        TextParagraph underlined = Paragraph(null, Run("Under", Properties(underline: "sng", color: red)));
+
+        IrRect rule = Lay(Body(underlined)).Ops.OfType<IrFillRectOp>().ShouldHaveSingleItem().Rect;
+
+        ShapeTextResult turned = Lay(Body(BodyProperties.Default with { Rotation = (int)TextOrientation.HalfTurn }, underlined));
+
+        turned.OutlinedRuns.ShouldBe(1, "the underline is the run's rule, not a second run");
+        turned.Ops.ShouldAllBe(static op => op is IrFillPathOp);
+        IrFillPathOp[] paths = [.. turned.Ops.Cast<IrFillPathOp>()];
+        paths.Length.ShouldBe(2);
+        paths.ShouldAllBe(static path => path.Rgba == 0xC00000FFu);
+
+        IrFillPathOp quadrilateral = paths.Where(static path => path.Path.Count == 5).ShouldHaveSingleItem();
+        quadrilateral.Path.Select(static segment => segment.Cmd).ShouldBe(['M', 'L', 'L', 'L', 'Z']);
+
+        (double X, double Y)[] corners =
+        [
+            (100.0 - rule.X, 50.0 - rule.Y),
+            (100.0 - (rule.X + rule.W), 50.0 - rule.Y),
+            (100.0 - (rule.X + rule.W), 50.0 - (rule.Y + rule.H)),
+            (100.0 - rule.X, 50.0 - (rule.Y + rule.H)),
+        ];
+
+        for (int at = 0; at < corners.Length; at++)
+        {
+            quadrilateral.Path[at].Args[0].ShouldBe(corners[at].X, Tolerance);
+            quadrilateral.Path[at].Args[1].ShouldBe(corners[at].Y, Tolerance);
+        }
+    }
+
+    /// <summary>
+    /// §7.3's bullet "with the paragraph's first run's font": its face, its size and its colour — and
+    /// not its <c>@baseline</c>, which is about the run. The bullet sits on the line's baseline at the
+    /// run's own 20 pt while the run beside it is FS-06 §7's superscript, smaller and raised.
+    /// </summary>
+    [Fact]
+    public void A_bullet_takes_its_first_runs_face_size_and_colour_and_not_its_shift()
+    {
+        var red = ShapeColor.Of(new Rgba(0xC00000FFu));
+        ParagraphProperties bulleted = ParagraphProperties.Inherited with { Bullet = new TextBullet.Character("•") };
+
+        IrTextOp[] texts = [.. Lay(Body(Paragraph(bulleted, Run("Raised", Properties(size: 2000, color: red, baseline: 30000))))).Ops.OfType<IrTextOp>()];
+
+        IrTextOp bullet = texts.Where(static op => op.Unicode == "•").ShouldHaveSingleItem();
+        IrTextOp run = texts.Where(static op => op.Unicode == "Raised").ShouldHaveSingleItem();
+
+        bullet.SizePt.ShouldBe(20.0);
+        bullet.Rgba.ShouldBe(0xC00000FFu);
+        bullet.FontId.ShouldBe(run.FontId);
+        bullet.XPt.ShouldBe(LeftInset, Tolerance);
+        bullet.YBaselinePt.ShouldBe(TopInset + (Ascent * 20.0), Tolerance, "the line is the 20 pt run's band");
+
+        run.SizePt.ShouldBeLessThan(20.0, "the run is FS-06 §7's superscript");
+        run.YBaselinePt.ShouldBeLessThan(bullet.YBaselinePt, "and raised off the baseline the bullet keeps");
+    }
+
     /// <summary><c>TXT/resolve-fonts-dir</c>'s family, as its <c>name</c> table states it.</summary>
     private const string OttoFamily = "Rendlio Fixture Sans";
 
