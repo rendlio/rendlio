@@ -90,10 +90,13 @@ internal sealed class ShapeTextLayout
     /// <summary>FS-00 §6's EMU per point.</summary>
     private const double EmuPerPoint = 12700.0;
 
-    /// <summary>§7.1's <c>@lIns</c> and <c>@rIns</c> default: 91440 EMU, 7.2 pt (ECMA-376's own).</summary>
+    /// <summary>
+    /// §7.1's <c>@lIns</c> and <c>@rIns</c> default: 91440 EMU, 7.2 pt — ECMA-376 Part 1 §21.1.2.1.1:
+    /// "If this attribute is omitted, then a value of 91440 or 0.1 inches is implied."
+    /// </summary>
     private const long DefaultSideInsetEmu = 91440;
 
-    /// <summary>§7.1's <c>@tIns</c> and <c>@bIns</c> default: 45720 EMU, 3.6 pt.</summary>
+    /// <summary>§7.1's <c>@tIns</c> and <c>@bIns</c> default: 45720 EMU, 3.6 pt (§21.1.2.1.1).</summary>
     private const long DefaultEndInsetEmu = 45720;
 
     private readonly TextShaper _shaper;
@@ -398,11 +401,9 @@ internal sealed class ShapeTextLayout
 
                 for (int line = 0; line < divided.Count; line++)
                 {
-                    bool last = line == divided.Count - 1;
                     LineFont font = Font(
                         divided[line],
-                        last && hard[segment].EndsWithBreak ? style.FontOf(hard[segment].BreakProperties) : null,
-                        Empty(paragraph, hard[segment], last && segment == hard.Count - 1, style));
+                        Empty(paragraph, hard[segment], line == divided.Count - 1, segment == hard.Count - 1, style));
 
                     pending.Add(new PendingLine(
                         divided[line],
@@ -632,11 +633,17 @@ internal sealed class ShapeTextLayout
         paragraph.Runs.FirstOrDefault(ShapeTextRules.HasCharacters)?.RunProperties;
 
     /// <summary>
-    /// The font a line's pitch is read from: §7.2's "the line's largest run", the break that ends the
-    /// line counted among them, and — for a line with nothing on it — the break's or the paragraph's
-    /// <c>a:endParaRPr</c>, which §7.2 names for an empty paragraph.
+    /// The font a line's pitch is read from: its largest run — ECMA-376 §21.1.2.2.5's "the point size
+    /// of the largest piece of text within a line" — or, for a line that holds no text,
+    /// <paramref name="emptyFont"/>.
     /// </summary>
-    private static LineFont Font(List<StyledRun> runs, LineFont? breakFont, LineFont emptyFont)
+    /// <remarks>
+    /// An <c>a:br</c> is not a piece of text, so the break that ends a line does not raise it: its
+    /// <c>a:rPr</c> is "the formatting of text for the line break so that if text is later inserted
+    /// there" (§21.1.2.2.1), which is a size only a line with nothing else on it has to borrow
+    /// (FS-19 OPEN-50).
+    /// </remarks>
+    private static LineFont Font(List<StyledRun> runs, LineFont emptyFont)
     {
         LineFont? largest = null;
         foreach (StyledRun run in runs)
@@ -647,25 +654,35 @@ internal sealed class ShapeTextLayout
             }
         }
 
-        if (breakFont is LineFont ended && (largest is null || ended.SizePt > largest.Value.SizePt))
-        {
-            largest = ended;
-        }
-
         return largest ?? emptyFont;
     }
 
     /// <summary>
-    /// The font of a line that carries no run: the paragraph's <c>a:endParaRPr</c> for its last line —
-    /// §7.2's "an empty paragraph takes <c>endParaRPr</c>'s size", and the empty line a trailing
-    /// <c>a:br</c> opens — and otherwise the font of the run the line was cut from, which is a line two
-    /// adjacent line feeds inside one <c>a:t</c> leave empty.
+    /// The font of a line that holds no text — FS-19 <b>OPEN-50</b>'s reading: the size the markup
+    /// states for text inserted where the line is.
     /// </summary>
-    private static LineFont Empty(TextParagraph paragraph, HardSegment segment, bool lastOfParagraph, RunStyle style)
+    /// <remarks>
+    /// The paragraph's last line takes its <c>a:endParaRPr</c>, "the text run properties that are to be
+    /// used if another run is inserted after the last run" (§21.1.2.2.3) — an empty paragraph's one
+    /// line, and the empty line a trailing <c>a:br</c> opens. Any other line a break ends takes that
+    /// break's <c>a:rPr</c> (§21.1.2.2.1). What is left is a line two adjacent line feeds inside one
+    /// <c>a:t</c> leave empty, which takes the run it was cut from.
+    /// </remarks>
+    private static LineFont Empty(
+        TextParagraph paragraph,
+        HardSegment segment,
+        bool lastOfSegment,
+        bool lastSegment,
+        RunStyle style)
     {
-        if (lastOfParagraph || segment.Runs.Count == 0)
+        if (lastOfSegment && lastSegment)
         {
-            return style.FontOf(lastOfParagraph ? paragraph.EndProperties : segment.BreakProperties);
+            return style.FontOf(paragraph.EndProperties);
+        }
+
+        if ((lastOfSegment && segment.EndsWithBreak) || segment.Runs.Count == 0)
+        {
+            return style.FontOf(segment.BreakProperties);
         }
 
         return new LineFont(segment.Runs[0].Font, segment.Runs[0].SizePt);
@@ -690,9 +707,12 @@ internal sealed class ShapeTextLayout
     /// — the per-line arithmetic OPEN-15 leaves open, written down as the reading implemented.
     /// </para>
     /// <para>
-    /// <b><c>@lnSpcReduction</c> comes off the percentage</b> (§7.4's "applied as stated"), and off an
-    /// absolute pitch as the same fraction of it. A factor below zero is a pitch no line box has and is
-    /// held at zero.
+    /// <b><c>@lnSpcReduction</c> comes off the percentage and off nothing else</b> — §7.4's "applied as
+    /// stated", and ECMA-376 §21.1.2.1.3 states both halves: the reduction "is applied by subtracting
+    /// it from the original line spacing value", and it "applies only to paragraphs with percentage
+    /// line spacing". So 150 % under a 20 % reduction is 130 %, the absent 100 % is 80 %, and an
+    /// <c>a:spcPts</c> pitch is the points it states. A factor below zero is a pitch no line box has
+    /// and is held at zero.
     /// </para>
     /// </remarks>
     private (double Pitch, double Ascent) Band(LineFont font, TextSpacing? spacing, double reduction, ReportLocation location)
@@ -703,8 +723,7 @@ internal sealed class ShapeTextLayout
 
         if (spacing is { Unit: TextSpacingUnit.Points } points)
         {
-            double pitch = Math.Max(0.0, points.Value / ShapeTextRules.HundredthsPerPoint)
-                * Math.Max(0.0, 1.0 - (reduction / ShapeTextRules.PercentScale));
+            double pitch = Math.Max(0.0, points.Value / ShapeTextRules.HundredthsPerPoint);
             return (pitch, lineHeight > 0.0 ? pitch * ascent / lineHeight : 0.0);
         }
 

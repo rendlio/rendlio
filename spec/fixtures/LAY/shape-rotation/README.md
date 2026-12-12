@@ -28,13 +28,11 @@ every one of the flips are in the template corpus**; the bug-report half contrib
 `@rot` and no flip at all. So this fixture's subject is real markup, and the one
 case FS-19 has to guess about (the composition order) is real too.
 
-**What is drawn at this milestone, and what is not.** RE-1162 phase 4a fills FS-03 §12's layer 7 with
-FS-19 §2's geometry, §3's transforms, §4's fills, §5's lines and §6's effects, so every frame below
-whose outline FS-19 states is now ink on the page. What it does **not** draw is §7's text bodies,
-which are RE-1162 phase 5's — so a text-bearing frame here moves again at phase 5 and **RE-1162
-phase 6 (RE-1251) takes the final regeneration**. §4's gradient banding landed at RE-1162 phase 4b,
-and this golden came out of that regeneration byte-identical: no frame here states an `a:gradFill`.
-Layer 4 is the one the engine still emits nothing into.
+**What is drawn at this milestone.** RE-1162 phase 4a fills FS-03 §12's layer 7 with FS-19 §2's
+geometry, §3's transforms, §4's fills, §5's lines and §6's effects, and RE-1162 phase 5 adds §7's
+text bodies, so every frame below is ink on the page, its body included. No frame here states a
+gradient, so phase 4b's banding moves nothing in this golden, and **RE-1162 phase 6 (RE-1251) takes
+the final regeneration**. Layer 4 is the one the engine still emits nothing into.
 
 ## The grid is stated, not measured
 
@@ -80,6 +78,27 @@ forces, because FS-08 §3.2 carries no transform and FS-03 §8.6 step 5 already 
 *cell*. This module counts those runs with **W4208**, its own per-sheet code, which mirrors FS-03's
 **W3017** rather than sharing it: a reader has to be able to tell a turned cell from a turned shape.
 
+## What each body earns, and where its first line sits
+
+Five bodies, one line each, every run in Carlito at 11 pt. A turned body is `fillPath` outlines and
+carries no baseline in the IR, so for those the table gives where the first glyph's origin lands and
+which way the line reads — the body rect's centre carried by the shape's transform, and the line
+turned about it by the net angle (FS-19 §7.6). All of it is arithmetic over the stated grid: a box's
+centre on page 1 is `50.4 + 84.375 + (column − 1) × 56.25` across and `54 + 40 + (row − 1) × 20`
+down, §7.1's insets make its body rect 154.35 × 72.8 pt, and Carlito's 11 pt ascent is 10.4736.
+
+| # | name | net turn | laid out across | first line | earns |
+|---|---|---|---|---|---|
+| 5 | `Text Rot90` | 90°, the shape's | the body rect, 154.35 pt | one `fillPath`; first glyph at (160.7014, 136.8250) on page 1, reading down | `rendered` |
+| 6 | `Text Rot270` | 270°, the shape's | the body rect, 154.35 pt | one `fillPath`; first glyph at (277.5986, 291.1750) on page 1, reading up | `rendered` |
+| 7 | `Body Rot90` | 90°, the body's own `@rot` | the rect turned a quarter about its centre, 72.8 pt (OPEN-48) — so the line stays inside the box it is turned in | one `fillPath`; first glyph at (538.9764, 177.6000) on page 1, reading down | `rendered` |
+| 8 | `Upright Rotated` | 0°: `@upright` cancels the shape's 90° | the rect as it stands on the page, 72.8 pt (OPEN-48) | **`text`**: baseline at **147.2986** on page 2 — 54 + 160 − 77.175 + 10.4736 — from x = 98.375 | `rendered` |
+| 9 | `Across The Break` | 20°, the shape's | the body rect, 716.85 pt | one `fillPath` per page it reaches; first glyph at (88.0830, 187.0486) on page 1, reading along (cos 20°, sin 20°); page 2 draws the same ink 506.25 pt to the left | `rendered` |
+
+**W4208 says 4**, once for the sheet: the four turned bodies' four runs. `Across The Break` is drawn
+on two pages and counted once, because the count is taken from the frames and not from the pages —
+FS-03 §8.6's W3017 cadence — and `Upright Rotated`'s run is `text`, which the code does not count.
+
 ## The cell
 
 | ref | what it is | why |
@@ -107,6 +126,8 @@ bytes against the generator on every run.
 | FS-19 **OPEN-2** | `Arrow FlipH Rot90` is the composition-order case, and the two controls beside it are what make it one. **Resolved for multiples of 90° on 2026-12-03** (`docs/internal/oracle-probes/FS-19-open-rows.md` §3.10): flip, then rotate — a shape of exactly this markup prints pointing up. A flip composed with any other angle is still open. |
 | FS-19 **OPEN-3** | `Text Rot90`'s body is drawn unmirrored under a rotation; the flip-with-text arm has no frame of its own here, and the row says so. **Resolved 2026-12-03** on an authored probe (`docs/internal/oracle-probes/FS-19-open-rows.md` §3.10): no measured text matrix is a reflection, and a `flipV` body is turned 180° rather than mirrored. |
 | FS-19 **OPEN-19** | `Across The Break` is the frame the page-edge clip is asked of, on the column-strip half of the question. **Resolved 2026-12-03** (`docs/internal/oracle-probes/FS-19-open-rows.md` §3.15): the clip is the content block, and a straddling frame is drawn on both pages rather than assigned to one. |
+| FS-19 **OPEN-42** | `Upright Rotated` states `@upright` in a turned shape with neither a body `@rot` nor a `@vert`, the case the standard and every reading agree on; `@upright` beside `@vert` has no frame here. |
+| FS-19 **OPEN-48** | `Body Rot90` and `Upright Rotated` are the two bodies whose text stands a quarter turn from their rect, so their lines are laid out across the rect's height — which keeps the first inside its box and wraps the second across the box as it stands on the page. |
 | FS-19 **OPEN-17** / **OPEN-18** | not reachable: this sheet states no print titles and no `_xlnm.Print_Area`. Both were measured on 2026-12-03 against probe workbooks that state them (`docs/internal/oracle-probes/FS-19-open-rows.md` §3.14, §3.16), and OPEN-17's reading moved — a frame over a repeated band repeats on every page, clipped to the band. Neither has a committed fixture still. |
 
 ## Excel verdict
@@ -129,13 +150,15 @@ Letter portrait, and is an assertion about FS-03 §6.3 rather than about Excel.
 
 `tests/Rendlio.Layout.Tests/ShapeFixtureTests.cs`: nine frames out of one part, five
 `DrawingFrameKind.Shape` and four `DrawingFrameKind.TextBox` — the `cNvSpPr/@txBox` split asserted
-rather than assumed — each with its declared name and anchor; none hidden; four `F-LAY-textbox`
-`unsupported` occurrences from the pre-render pass, which is what the four text bodies still owe
-until phase 5 draws them; and two independent parses agreeing.
+rather than assumed — each with its declared name and anchor; none hidden; nothing flagged by the
+pre-render pass, which since RE-1162 phase 5 leaves every body to the layer; and two independent
+parses agreeing.
 
 `tests/Rendlio.Layout.Tests/ShapeRenderFixtureTests.cs` carries the ink: FS-19 §11's occurrences and
-its W42xx rows, both derived from the declaration by §2–§6's own rules rather than transcribed, and
-the geometry each frame lands at, derived from the anchor and the stated grid.
+its W42xx rows, both derived from the declaration by §2–§7's own rules rather than transcribed —
+five `F-LAY-textbox` `rendered` occurrences, four for the text boxes and one for `Across The Break`,
+an autoshape whose body is just as much §7's — the geometry each frame lands at, derived from the
+anchor and the stated grid, and W4208's count of 4 taken once for the sheet.
 
 `tests/Rendlio.Layout.Tests/LayGoldenTests.cs` carries the golden: that it is the canonical IR
 (FS-08 §6) of these committed bytes, that it is its own canonical form, that `IrValidator` passes it,
@@ -144,8 +167,9 @@ and that two runs serialize alike.
 ## Expectation at this milestone
 
 **`expected.ir.json` is here**, and it is the current engine's output: **two pages**, US Letter
-portrait, holding FS-03 §12's layer 1 (the page fill), the body clip frame and layer 6's one stated
-cell.
+portrait, holding FS-03 §12's layer 1 (the page fill), the body clip frame, layer 6's one stated
+cell, and layer 7's nine frames with their five bodies — four of them `fillPath` outlines and
+`Upright Rotated`'s a `text` op, as the table above derives.
 
 The printed rectangle is **`A1:M16`** — thirteen columns of 56.25 pt is 731.25 pt, wider than a US
 Letter portrait body, so FS-03 §6.3 cuts it into two column strips — and the second page exists

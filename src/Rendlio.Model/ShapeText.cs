@@ -207,8 +207,8 @@ public abstract record TextBullet
 /// </summary>
 /// <param name="SizeHundredths">
 /// <c>@sz</c> in hundredths of a point, or <see langword="null"/> when the run states none —
-/// §7.3's provisional 1800 arm (<b>OPEN-14</b>), which the front that shapes applies rather than
-/// this model defaulting it away.
+/// §7.3's measured default of 1100 (<b>OPEN-14</b>, resolved), which the front that shapes applies
+/// rather than this model defaulting it away.
 /// </param>
 /// <param name="Bold"><c>@b</c>, or null when absent.</param>
 /// <param name="Italic"><c>@i</c>, or null when absent.</param>
@@ -216,8 +216,8 @@ public abstract record TextBullet
 /// <c>@u</c> as written — a <c>ST_TextUnderlineType</c> token. <b>A raw token, deliberately.</b>
 /// §7.3 sends the underline's geometry to FS-06 §8, whose table is stated over SpreadsheetML's
 /// <c>ST_UnderlineValues</c> (<c>single</c>, <c>double</c>, the two accounting kinds) — a different
-/// vocabulary from DrawingML's. Neither FS states the mapping between them, so the reader carries
-/// what the file wrote and the front that draws owns the mapping and whatever row it needs for it.
+/// vocabulary from DrawingML's. Neither section states the mapping between them, so the reader
+/// carries what the file wrote and the front that draws owns the mapping — FS-19 <b>OPEN-45</b>.
 /// </param>
 /// <param name="Strike">
 /// <c>@strike</c> as written — <c>noStrike</c>, <c>sngStrike</c>, <c>dblStrike</c>. A raw token for
@@ -230,8 +230,8 @@ public abstract record TextBullet
 /// <param name="Color">
 /// The run's own <c>a:solidFill</c> colour, or <see langword="null"/> when it states none — the
 /// first rung of §7.3's ladder, whose other two rungs (the frame's <c>a:fontRef</c> colour and the
-/// provisional <c>FF000000</c> of <b>OPEN-13</b>) are the painter's, because only it knows which
-/// <c>xdr:style</c> this run sits under.
+/// measured <c>FF000000</c> of <b>OPEN-13</b>, resolved) are the painter's, because only it knows
+/// which <c>xdr:style</c> this run sits under.
 /// </param>
 /// <param name="Typeface">
 /// <c>a:latin/@typeface</c>, with <c>+mn-lt</c> and <c>+mj-lt</c> <b>already resolved</b> to
@@ -328,8 +328,10 @@ public abstract record TextRun
 
     /// <summary><c>a:br</c> — a hard break (FS-19 §7.3).</summary>
     /// <param name="Properties">
-    /// The break's own <c>a:rPr</c>, or null. Carried because a break's properties state the height
-    /// of the line it ends, which is the one thing a break contributes to a laid-out body.
+    /// The break's own <c>a:rPr</c>, or null. Carried because it is the formatting of text inserted at
+    /// the break (ECMA-376 Part 1 §21.1.2.2.1), which is the size of the line the break ends where that
+    /// line holds no text of its own (FS-19 OPEN-50) — the one thing a break contributes to a laid-out
+    /// body besides the break itself.
     /// </param>
     public sealed record Break(TextRunProperties? Properties) : TextRun;
 }

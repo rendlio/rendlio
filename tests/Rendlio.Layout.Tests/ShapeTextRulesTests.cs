@@ -91,12 +91,21 @@ public sealed class ShapeTextRulesTests
 
     /// <summary>
     /// FS-19 §7.5's net turn: the chain's, plus <c>a:bodyPr/@rot</c>, plus <c>@vert</c>'s quarter
-    /// turns — with <c>@upright</c> cancelling the chain's share only (OPEN-42).
+    /// turns — with <c>@upright</c> cancelling the chain's turn and the body's own <c>@rot</c> together
+    /// (ECMA-376 §21.1.2.1.1) and leaving <c>@vert</c>'s (OPEN-42).
     /// </summary>
+    /// <remarks>
+    /// The third and fourth rows are §21.1.2.1.1's own example, in a turned shape and in a level one:
+    /// <c>upright="1" rot="5400000"</c> "appears as though no transform has been applied to it". The
+    /// fifth is the half the standard does not state.
+    /// </remarks>
     [Theory]
     [InlineData(Quarter, null, null, null, Quarter)]
     [InlineData(Quarter, true, null, null, 0L)]
-    [InlineData(Quarter, true, (int)Quarter, null, Quarter)]
+    [InlineData(Quarter, true, (int)Quarter, null, 0L)]
+    [InlineData(0L, true, (int)Quarter, null, 0L)]
+    [InlineData(Quarter, true, (int)Quarter, TextVertical.Vertical, Quarter)]
+    [InlineData(Quarter, false, (int)Quarter, null, Half)]
     [InlineData(0L, null, (int)Quarter, null, Quarter)]
     [InlineData(0L, null, null, TextVertical.Vertical, Quarter)]
     [InlineData(0L, null, null, TextVertical.Vertical270, 3 * Quarter)]
@@ -299,12 +308,41 @@ public sealed class ShapeTextRulesTests
             Paragraph(ParagraphProperties.Inherited with { Bullet = new TextBullet.AutoNumber("romanUcParenR", 4) }, Run("b")));
 
         ShapeTextRules.Bullets(started).Select(static bullet => bullet?.Text).ShouldBe(["IV)", "V)"]);
+
+        // A @startAt past the schema's range is admitted by the reader, and the count it starts runs
+        // past int's top without wrapping into a number: no number, and a bullet still drawn.
+        ParagraphProperties huge = ParagraphProperties.Inherited with
+        {
+            Bullet = new TextBullet.AutoNumber("arabicPlain", int.MaxValue),
+        };
+
+        ShapeTextRules.Bullets(Body(Paragraph(huge, Run("a")), Paragraph(huge, Run("b"))))
+            .ShouldBe([new ParagraphBullet(null), new ParagraphBullet(null)]);
+    }
+
+    /// <summary>
+    /// The letters at the ceiling: 32767 is §21.1.2.4.1's rule run to <c>ST_TextBulletStartAtNum</c>'s
+    /// end — 1260 whole passes of the alphabet and 7 into the next, so <c>g</c>, 1261 times — and the
+    /// longest bullet the letters can ask for.
+    /// </summary>
+    [Fact]
+    public void The_letters_at_the_ceiling_are_the_longest_a_bullet_can_be()
+    {
+        string letters = ShapeTextRules.Numeral("alphaLcPlain", ShapeTextRules.MaxNumber).ShouldNotBeNull();
+
+        letters.Length.ShouldBe(1261);
+        letters.ShouldAllBe(static letter => letter == 'g');
     }
 
     /// <summary>
     /// The schemes whose names state their whole rendering, over the range each numeral system has
-    /// one spelling for — and nothing for the rest (OPEN-46).
+    /// a spelling for — and nothing for the rest (OPEN-46).
     /// </summary>
+    /// <remarks>
+    /// The letters past 26 are ECMA-376 Part 1's own rule rather than a reading: §21.1.2.4.1 and
+    /// §20.1.10.63 both give "27 … 'aa'" and "53 … 'aaa'", and those two numbers are rows here. The
+    /// ceiling is <c>ST_TextBulletStartAtNum</c>'s maximum, 32767, which also bounds the letters.
+    /// </remarks>
     [Theory]
     [InlineData("arabicPlain", 0, "0")]
     [InlineData("arabicPeriod", 3, "3.")]
@@ -313,11 +351,17 @@ public sealed class ShapeTextRulesTests
     [InlineData("alphaLcPeriod", 1, "a.")]
     [InlineData("alphaUcParenR", 26, "Z)")]
     [InlineData("alphaLcParenBoth", 2, "(b)")]
+    [InlineData("alphaLcPeriod", 27, "aa.")]
+    [InlineData("alphaLcPlain", 28, "bb")]
+    [InlineData("alphaUcParenR", 52, "ZZ)")]
+    [InlineData("alphaUcParenR", 53, "AAA)")]
     [InlineData("romanUcPeriod", 1994, "MCMXCIV.")]
     [InlineData("romanLcParenBoth", 4, "(iv)")]
     [InlineData("romanUcParenR", 3999, "MMMCMXCIX)")]
+    [InlineData("arabicPlain", ShapeTextRules.MaxNumber, "32767")]
+    [InlineData("arabicPlain", ShapeTextRules.MaxNumber + 1, null)]
+    [InlineData("alphaLcPlain", ShapeTextRules.MaxNumber + 1, null)]
     [InlineData("arabicPeriod", -1, null)]
-    [InlineData("alphaLcPeriod", 27, null)]
     [InlineData("alphaUcPeriod", 0, null)]
     [InlineData("romanUcPeriod", 0, null)]
     [InlineData("romanUcPeriod", 4000, null)]

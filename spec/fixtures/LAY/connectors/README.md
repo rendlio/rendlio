@@ -24,13 +24,13 @@ values now** (OPEN-10, OPEN-11, OPEN-12, measured 2026-12-03 —
 `docs/internal/oracle-probes/FS-19-open-rows.md`), and this sheet is still the only place in the
 tree where the constructs themselves occur.
 
-**What is drawn at this milestone, and what is not.** RE-1162 phase 4a fills FS-03 §12's layer 7 with
-FS-19 §2's geometry, §3's transforms, §4's fills, §5's lines and §6's effects, so every frame below
-whose outline FS-19 states is now ink on the page. What it does **not** draw is §7's text bodies,
-which are RE-1162 phase 5's — so a text-bearing frame here moves again at phase 5 and **RE-1162
-phase 6 (RE-1251) takes the final regeneration**. §4's gradient banding landed at RE-1162 phase 4b,
-and this golden came out of that regeneration byte-identical: no frame here states an `a:gradFill`.
-Layer 4 is the one the engine still emits nothing into.
+**What is drawn at this milestone.** RE-1162 phase 4a fills FS-03 §12's layer 7 with FS-19 §2's
+geometry, §3's transforms, §4's fills, §5's lines and §6's effects, so every frame below whose
+outline FS-19 states is ink on the page. §7's text bodies, which RE-1162 phase 5 draws, are nowhere
+here — the twenty-two `xdr:cxnSp` cannot carry one (FS-19 §7) and the twenty `xdr:sp` state none —
+and neither is a gradient for phase 4b to band, so this golden did not move at phase 5, and
+**RE-1162 phase 6 (RE-1251) takes the final regeneration**. Layer 4 is the one the engine still
+emits nothing into.
 
 This sheet states no gridline option, no cell style and no border, so what the golden holds beside
 layer 7 is the page fill, the body clip and one cell of text.
