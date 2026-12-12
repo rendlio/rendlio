@@ -351,15 +351,13 @@ jobs:
       # Same two documents, THREE distributions, and each has its own wiring — none of them can
       # stand in for another:
       #   * the NuGet package: `Directory.Build.props` declares the licence file
-      #     `LICENSE.txt` and the root `Directory.Build.targets` packs LICENSE.txt into
-      #     every packable project, guarded on the file existing. src/Rendlio.Cli is packable
+      #     `LICENSE.txt` and the root `Directory.Build.targets` packs LICENSE.txt and NOTICE into
+      #     every packable project, guarded on the files existing. src/Rendlio.Cli is packable
       #     (Rendlio.Sheets.Tool), so that wiring is live today; the refusal step further down is
-      #     what stops a package without the file from being published.
+      #     what stops a package without either file from being published.
       #   * this archive: the `cp` above, read back by the step below.
       #   * the product image: `apps/converter-worker/Dockerfile.sheets` copies both from the
       #     build context, read back by "Refuse a product image that carries no licence texts".
-      # (`NOTICE` has no packed item yet — PKG-02 / PKG-07 — which is the one gap left of the
-      # three.)
       - name: Publish self-contained CLI archives
         run: |
           for rid in win-x64 linux-x64 linux-arm64 osx-arm64; do
@@ -700,6 +698,10 @@ jobs:
           nupkg="artifacts/dist/$TOOL_ID.$VERSION.nupkg"
           if ! unzip -Z1 "$nupkg" | grep -qx 'LICENSE.txt'; then
             echo "::error::$nupkg carries no LICENSE.txt. Put the Purpose Source License 1.0 text back at the repo root and re-tag; nothing is published until it is there."
+            exit 1
+          fi
+          if ! unzip -Z1 "$nupkg" | grep -qx 'NOTICE'; then
+            echo "::error::$nupkg carries no NOTICE. Put the NOTICE file back at the repo root and re-tag; nothing is published until it is there."
             exit 1
           fi
           if ! unzip -Z1 "$nupkg" | grep -qx 'README.md'; then
