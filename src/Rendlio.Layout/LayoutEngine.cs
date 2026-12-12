@@ -287,6 +287,15 @@ public sealed class LayoutEngine : ILayoutEngine
         // sheets draw is one entry (ImageTable's remarks).
         var images = new ImageTable(model.Media);
 
+        // §12's layer 7 text — FS-19 §7's bodies — over the same shaper and resolver for the same
+        // reason: a body's glyphs belong in FS-06 §11.1's union and its font ids in the one
+        // `fonts[]` this document carries. Per conversion, like layer 6, because nothing in it is a
+        // fact about one sheet.
+        var shapeText = new ShapeTextLayout(
+            _inputs.Shaper,
+            new CellFonts(_inputs.Styles, _inputs.Fonts, _inputs.NormalFace, _inputs.NormalSizePt),
+            new TextDecorator(report));
+
         List<IrPage> pages = new(physicalTotal);
         for (int index = 0; index < paginated.Count; index++)
         {
@@ -305,6 +314,7 @@ public sealed class LayoutEngine : ILayoutEngine
                 _inputs.NormalSizePt,
                 _inputs.ChartPainter,
                 images,
+                shapeText,
                 report);
 
             if (sheet.Setup is not ResolvedPageSetup setup || sheet.PageCount == 0)

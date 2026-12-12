@@ -19,9 +19,9 @@ namespace Rendlio.Layout.Tests;
 /// <para>
 /// <b>The severity-of-an-emitted-code half lives in <c>ShapeRenderFixtureTests</c>, not here.</b>
 /// RE-1228 wrote FS-19, its registry rows and its five fixtures and rendered nothing; RE-1162 phase
-/// 4a gave every row but W4208 and W4209 — §7's, and phase 5's — an emit site, and the drives are
-/// over the five committed workbooks, where a raised row can be counted against the rule that raised
-/// it. What this class holds instead is the transcription and the two things only the document can
+/// 4a gave every row but W4208 and W4209 an emit site and phase 5 gave those two §7's, and the drives
+/// are over the five committed workbooks, where a raised row can be counted against the rule that
+/// raised it. What this class holds instead is the transcription and the two things only the document can
 /// settle: <c>ShapeWarnings.Severity</c> and <c>ShapeWarnings.Cadence</c>, the two accessors an
 /// emitter reads, asserted against FS-19's own columns. Neither is asserted through a warning this
 /// suite formatted for itself — a severity round-tripped through <see cref="ReportBuilder"/> is the

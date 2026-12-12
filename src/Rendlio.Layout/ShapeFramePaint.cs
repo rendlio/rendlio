@@ -81,6 +81,19 @@ internal sealed record ShapeStrokeOp(
     ShapeStrokeStyle Style,
     bool Ends) : ShapePaintOp;
 
+/// <summary>One shape's text body (FS-19 §7), laid out in sheet points.</summary>
+/// <param name="Ops">
+/// The body's <c>text</c> ops and FS-06 §8 rule <c>fillRect</c>s, or §7.5's <c>fillPath</c> outlines,
+/// in paint order — <see cref="ShapeTextResult.Ops"/>.
+/// </param>
+/// <param name="Clip">§7.4's clip, or <see langword="null"/> where the body is not clipped.</param>
+/// <remarks>
+/// <b>After the shape's own fill and line</b>, because the body is drawn on the shape: the rig printed
+/// a run "black over a navy fill" (FS-19 §7.3, record §3.7), which is ink a fill painted afterwards
+/// would have covered.
+/// </remarks>
+internal sealed record ShapeTextOp(IReadOnlyList<IrOp> Ops, ShapeTextClip? Clip) : ShapePaintOp;
+
 /// <summary>
 /// FS-19 §10.1's half of one drawn frame: what it paints, in sheet points, emitted once per page
 /// that holds part of it.
@@ -104,13 +117,28 @@ internal sealed class ShapeFramePlan : IChartFramePlan
 {
     private readonly ImmutableArray<ShapePaintOp> _ops;
 
-    internal ShapeFramePlan(ImmutableArray<ShapePaintOp> ops)
+    internal ShapeFramePlan(ImmutableArray<ShapePaintOp> ops, int outlinedRuns = 0)
     {
         _ops = ops;
+        OutlinedRuns = outlinedRuns;
     }
 
-    /// <summary>The ops, in paint order — fills before lines per shape, shapes in document order.</summary>
+    /// <summary>
+    /// The ops, in paint order — per shape its fill, its line and then its text body, shapes in
+    /// document order.
+    /// </summary>
     internal ImmutableArray<ShapePaintOp> Ops => _ops;
+
+    /// <summary>
+    /// How many of this frame's text runs FS-19 §7.5 emitted as outlines — the frame's share of the
+    /// sheet's W4208 <c>{count}</c>, which <see cref="DrawingLayer"/> sums once per sheet.
+    /// </summary>
+    /// <remarks>
+    /// A property of the plan and not of a page, which is the cadence W4208's row takes from FS-03
+    /// §8.6's W3017 paragraph: a frame straddling a break is painted on two pages and its runs are
+    /// counted once.
+    /// </remarks>
+    internal int OutlinedRuns { get; }
 
     /// <inheritdoc/>
     public IReadOnlyList<IrOp> Paint(FrameTransform transform, IrRect clip)
@@ -136,12 +164,67 @@ internal sealed class ShapeFramePlan : IChartFramePlan
                     Stroke(emitted, stroke, transform);
                     break;
 
+                case ShapeTextOp text:
+                    Text(emitted, text, transform, clip);
+                    break;
+
                 default:
                     break;
             }
         }
 
         return emitted;
+    }
+
+    /// <summary>
+    /// One text body on one page: every op through FS-03 §5.3's scale by the method cell text takes
+    /// it through, inside §7.4's clip where the body asks for one.
+    /// </summary>
+    /// <param name="emitted">The page's ops so far.</param>
+    /// <param name="text">The body.</param>
+    /// <param name="transform">Sheet points → this page's points.</param>
+    /// <param name="region">The clip layer 7 already opened for this region of the page.</param>
+    /// <remarks>
+    /// <para>
+    /// <b><see cref="PageContent.Place(IrOp, double, double, double)"/>, and no second scaling
+    /// rule.</b> <see cref="FrameTransform"/> is <c>origin + scale × coordinate</c>, which is that
+    /// method's arithmetic exactly, so handing it the transform's origin and scale puts a shape's text
+    /// on the page as a cell's is put there — glyph advances, font size and baseline alike.
+    /// </para>
+    /// <para>
+    /// <b>One axis or both.</b> §7.4 clips <c>@vertOverflow</c> on the body's height and
+    /// <c>@horzOverflow</c> "on the other axis", so a body asking for one leaves the other as the
+    /// region's own clip already has it — which is that axis unclipped by the body, since a nested
+    /// <c>clipRect</c> only ever intersects. A body with nothing to draw opens no clip.
+    /// </para>
+    /// </remarks>
+    private static void Text(List<IrOp> emitted, ShapeTextOp text, FrameTransform transform, IrRect region)
+    {
+        if (text.Ops.Count == 0)
+        {
+            return;
+        }
+
+        if (text.Clip is ShapeTextClip clip)
+        {
+            IrRect body = transform.Map(clip.Rect);
+            emitted.Add(new IrSaveOp());
+            emitted.Add(new IrClipRectOp(new IrRect(
+                clip.Horizontal ? body.X : region.X,
+                clip.Vertical ? body.Y : region.Y,
+                clip.Horizontal ? body.W : region.W,
+                clip.Vertical ? body.H : region.H)));
+        }
+
+        foreach (IrOp op in text.Ops)
+        {
+            emitted.Add(PageContent.Place(op, transform.OriginXPt, transform.OriginYPt, transform.Scale));
+        }
+
+        if (text.Clip is not null)
+        {
+            emitted.Add(new IrRestoreOp());
+        }
     }
 
     /// <summary>One sheet-space subpath as a page-space one.</summary>

@@ -78,12 +78,12 @@ public sealed partial class Fs01StatusPolicyTests
         // differs between them is the id, an occurrence's location and the detail, never the band.
         //
         // **Three ids left this list with RE-1162 phase 4a** — F-LAY-shape, F-LAY-connector and
-        // F-LAY-group-shape — because this front no longer records them: FS-19 §11 gives a kind
-        // layer 7 draws to the layer, which grades it `rendered` or `approximated` as its own rules
-        // decide. Their bands are FS-19's to state and this policy has nothing to say about them.
+        // F-LAY-group-shape — **and a fourth with phase 5**, F-LAY-textbox, because this front no
+        // longer records them: FS-19 §11 gives a kind layer 7 draws to the layer, which grades it
+        // `rendered` or `approximated` as its own rules decide. Their bands are FS-19's to state and
+        // this policy has nothing to say about them.
         // **F-IMG-picture left it with RE-1248** on exactly that rule: layer 7's picture arm
         // records every picture, at the band FS-03 §14.1 gives it.
-        (Features.F_LAY_Textbox, [FeatureStatus.Skipped, FeatureStatus.Unsupported], "FS-03 §14: a text box's text is not drawn; a hidden one would not have printed"),
         (Features.F_LAY_Smartart, [FeatureStatus.Skipped, FeatureStatus.Unsupported], "FS-03 §14: a SmartArt frame is not drawn; a hidden one would not have printed"),
         (Features.F_PARSE_Workbook, [FeatureStatus.Rendered, FeatureStatus.Skipped, FeatureStatus.Unsupported], "§4.1 read as written; §4.9's dialog/macro sheets take the same selected/unselected split as a chartsheet"),
         (Features.F_PARSE_DefinedNames, [FeatureStatus.Rendered, FeatureStatus.Skipped, FeatureStatus.Unsupported], "§4.6: a name that is not a literal reference union is unsupported when it is a print name (it would change printed output) and skipped otherwise"),

@@ -46,31 +46,43 @@ public sealed class ShapeRenderFixtureTests
     /// <param name="Bounds">The bounding box of every path coordinate in the group.</param>
     /// <param name="Fills">How many <c>fillPath</c> ops the group holds.</param>
     /// <param name="Strokes">How many <c>strokePath</c> ops it holds.</param>
-    private sealed record Painted(IrRect Clip, IrRect Bounds, int Fills, int Strokes);
+    /// <param name="Texts">
+    /// How many <c>text</c> ops it holds — FS-19 §7's level bodies, which carry no path and so add
+    /// nothing to <paramref name="Bounds"/>. A turned body is <c>fillPath</c> outlines (§7.5) and is
+    /// counted in <paramref name="Fills"/> instead.
+    /// </param>
+    private sealed record Painted(IrRect Clip, IrRect Bounds, int Fills, int Strokes, int Texts);
 
     /// <summary>One frame this file expects on one page, in the declaration's own order.</summary>
     /// <param name="Name">The frame's <c>cNvPr/@name</c>, for the assertion message.</param>
     /// <param name="Bounds">Where its ink is expected, derived from the anchor and the grid.</param>
-    /// <param name="Fills">How many <c>fillPath</c> ops it owes.</param>
+    /// <param name="Fills">How many <c>fillPath</c> ops it owes — §7.5's outlined runs among them.</param>
     /// <param name="Strokes">How many <c>strokePath</c> ops it owes.</param>
     /// <param name="Spans">
     /// Whether the outline touches all four edges of <paramref name="Bounds"/>. True for every
     /// preset these fixtures carry but one — a five-pointed star's leftmost point sits a fraction
     /// inside its box — and a frame that does not span it is checked for containment instead.
     /// </param>
-    private sealed record Expect(string Name, IrRect Bounds, int Fills, int Strokes, bool Spans = true);
+    /// <param name="Texts">How many <c>text</c> ops its level body owes.</param>
+    private sealed record Expect(string Name, IrRect Bounds, int Fills, int Strokes, bool Spans = true, int Texts = 0);
 
     /// <summary>
-    /// <c>LAY/shapes-basic</c>: fifteen frames, ten of which draw, each on the page and at the
+    /// <c>LAY/shapes-basic</c>: fifteen frames, thirteen of which draw, each on the page and at the
     /// rectangle its anchor states.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// The sheet is fifteen columns of 56.25 pt — 843.75 pt against a 511.2 pt body — so FS-03 §6.3
     /// cuts it after column I and the second strip carries columns J–O. Every rectangle below is the
-    /// README's row read as arithmetic, and the five frames that are absent are absent for the five
-    /// reasons the README's last column names: a tier-2 preset draws no outline (§2.1), a hidden
-    /// frame and an <c>fPrintsWithSheet="0"</c> one draw nothing at all (§10.2), and neither of the
-    /// two that do draw is on this page.
+    /// README's row read as arithmetic, and the two frames that draw nothing draw nothing for the
+    /// reasons the README's last column names: a hidden frame and an <c>fPrintsWithSheet="0"</c> one
+    /// (§10.2).
+    /// </para>
+    /// <para>
+    /// <b>The tier-2 <c>cube</c> draws its text and nothing else</b> — §2.1's "nothing is drawn in its
+    /// outline … and its text body still draws". So it is a frame on the page with no path at all,
+    /// one <c>text</c> op, and no rectangle to compare.
+    /// </para>
     /// </remarks>
     [Fact]
     public void Shapes_basic_draws_each_frame_in_its_anchor_rectangle()
@@ -81,12 +93,13 @@ public sealed class ShapeRenderFixtureTests
         // Page 1 — columns A-I, so the sheet origin and the page origin differ by the margin alone.
         Frames(
             pages[0],
-            new Expect("Rect Solid", Rect(1, 2, 3, 5), 1, 1),
+            new Expect("Rect Solid", Rect(1, 2, 3, 5), 1, 1, Texts: 1),
             new Expect("RoundRect Adjusted", Rect(4, 2, 6, 5), 1, 1),
             new Expect("Ellipse Dashed", Rect(7, 2, 9, 5), 0, 1),
             new Expect("Star5", Rect(1, 7, 3, 10), 1, 0, Spans: false),
             new Expect("Gradient Rect", Rect(4, 7, 6, 10), 32, 0),
-            new Expect("Pattern Rect", Rect(7, 7, 9, 10), 1, 0));
+            new Expect("Pattern Rect", Rect(7, 7, 9, 10), 1, 0),
+            new Expect("Cube Tier Two", Rect(1, 12, 3, 15), 0, 0, Texts: 1));
 
         // Page 2 — columns J-O, so the slice's own origin is subtracted: nine columns of 56.25.
         Frames(
@@ -94,7 +107,7 @@ public sealed class ShapeRenderFixtureTests
             new Expect("Triangle", Rect(10, 2, 12, 5, strip: 9), 1, 0),
             new Expect("RightArrow Adjusted", Rect(13, 2, 15, 5, strip: 9), 1, 0),
             new Expect("Alpha Rect", Rect(10, 7, 12, 10, strip: 9), 1, 0),
-            new Expect("Styled Only", Rect(13, 7, 15, 10, strip: 9), 1, 1),
+            new Expect("Styled Only", Rect(13, 7, 15, 10, strip: 9), 1, 1, Texts: 1),
             new Expect("Alternate Rect", Rect(10, 12, 12, 15, strip: 9), 1, 0),
             new Expect("Shadowed Rect", Rect(13, 12, 15, 15, strip: 9), 1, 1));
     }
@@ -163,13 +176,21 @@ public sealed class ShapeRenderFixtureTests
 
     /// <summary>
     /// <c>LAY/textbox-rich</c>: eighteen boxes, each drawn at its anchor rectangle on every page
-    /// its rectangle reaches.
+    /// its rectangle reaches, with its body inside it.
     /// </summary>
     /// <remarks>
-    /// The point of this fixture here is that a <c>txBox</c> shape's <em>outline</em> is §2–§5's like
-    /// any other autoshape's — one 0.75 pt stroke around a <c>rect</c> — while its body waits for
-    /// RE-1162 phase 5. Six columns of four and six bands of five run past both of the page's edges,
-    /// so the sheet cuts into four pages and thirteen of the eighteen boxes are drawn more than once.
+    /// <para>
+    /// A <c>txBox</c> shape's <em>outline</em> is §2–§5's like any other autoshape's — one 0.75 pt
+    /// stroke around a <c>rect</c> — and its body is §7's, drawn on top of it. Six columns of four
+    /// and six bands of five run past both of the page's edges, so the sheet cuts into four pages
+    /// and thirteen of the eighteen boxes are drawn more than once.
+    /// </para>
+    /// <para>
+    /// <b>One box's body is a path, and every other one is text.</b> <c>Vertical 270</c>'s body is
+    /// turned, so §7.5 emits its one run as a <c>fillPath</c> — inside the box, which is why no box's
+    /// ink outgrows its outline — and it is the only fill on any page. Every other body is level and
+    /// is <c>text</c> ops, which carry no path.
+    /// </para>
     /// </remarks>
     [Fact]
     public void Textbox_rich_draws_each_box_outline_at_its_anchor_rectangle()
@@ -181,22 +202,28 @@ public sealed class ShapeRenderFixtureTests
         {
             foreach (Painted frame in page)
             {
-                frame.Fills.ShouldBe(0);
+                frame.Fills.ShouldBeLessThanOrEqualTo(1);
                 frame.Strokes.ShouldBe(1);
 
-                // Every box is four columns by five rows, wherever the page put it.
+                // Every box is four columns by five rows, wherever the page put it — and the body
+                // inside it moves neither edge.
                 frame.Bounds.W.ShouldBe(4.0 * ShapeFixtures.ColumnWidthPt, TolerancePt);
                 frame.Bounds.H.ShouldBe(5.0 * ShapeFixtures.RowHeightPt, TolerancePt);
             }
         }
 
+        // `Vertical 270` (I20:L24) is cut by the column break, so its one outlined run is on two
+        // pieces of ink, and nothing else on the sheet is a fill.
+        pages.Sum(static page => page.Sum(static frame => frame.Fills)).ShouldBe(2);
+
         // The first band of the first page is the first three boxes of the declaration, at the
-        // three rectangles A2:D6, E2:H6 and I2:L6.
+        // three rectangles A2:D6, E2:H6 and I2:L6, with their bodies' runs: one, eight — §7.3's
+        // three paragraphs of mixed runs — and §7.2's three aligned paragraphs.
         Frames(
             [.. pages[0].Take(3)],
-            new Expect("Single Run", Rect(1, 2, 4, 6), 0, 1),
-            new Expect("Mixed Runs", Rect(5, 2, 8, 6), 0, 1),
-            new Expect("Aligned", Rect(9, 2, 12, 6), 0, 1));
+            new Expect("Single Run", Rect(1, 2, 4, 6), 0, 1, Texts: 1),
+            new Expect("Mixed Runs", Rect(5, 2, 8, 6), 0, 1, Texts: 8),
+            new Expect("Aligned", Rect(9, 2, 12, 6), 0, 1, Texts: 3));
 
         // Eighteen boxes become twenty-eight pieces of ink, which is FS-19 §10.1's "drawn on every
         // page it reaches" counted: the twelve boxes the column break cuts are drawn twice and the
@@ -230,21 +257,23 @@ public sealed class ShapeRenderFixtureTests
         IReadOnlyList<IReadOnlyList<Painted>> pages = Ink(ShapeFixtures.ShapeRotation);
         pages.Count.ShouldBe(2);
 
+        // FS-19 §7.5: a turned body is a fillPath per run, inside the turned box — so the four turned
+        // bodies each add one fill and move no edge — and the upright one is a level text op.
         Frames(
             pages[0],
             new Expect("Rect 45", Turned(Rect(1, 2, 3, 5), 2700000), 1, 0),
             new Expect("Ellipse FlipV", Rect(4, 2, 6, 5), 1, 0),
             new Expect("Arrow FlipH", Rect(7, 2, 9, 5), 1, 0),
-            new Expect("Text Rot90", Turned(Rect(1, 7, 3, 10), 5400000), 0, 1),
-            new Expect("Text Rot270", Turned(Rect(4, 7, 6, 10), 16200000), 0, 1),
-            new Expect("Body Rot90", Rect(7, 7, 9, 10), 0, 1),
-            new Expect("Across The Break", Turned(Rect(1, 13, 13, 16), 1200000), 1, 1));
+            new Expect("Text Rot90", Turned(Rect(1, 7, 3, 10), 5400000), 1, 1),
+            new Expect("Text Rot270", Turned(Rect(4, 7, 6, 10), 16200000), 1, 1),
+            new Expect("Body Rot90", Rect(7, 7, 9, 10), 1, 1),
+            new Expect("Across The Break", Turned(Rect(1, 13, 13, 16), 1200000), 2, 1));
 
         Frames(
             pages[1],
             new Expect("Arrow FlipH Rot90", Turned(Rect(10, 2, 12, 5, strip: 9), 5400000), 1, 0),
-            new Expect("Upright Rotated", Turned(Rect(10, 7, 12, 10, strip: 9), 5400000), 0, 1),
-            new Expect("Across The Break", Turned(Rect(1, 13, 13, 16, strip: 9), 1200000), 1, 1));
+            new Expect("Upright Rotated", Turned(Rect(10, 7, 12, 10, strip: 9), 5400000), 0, 1, Texts: 1),
+            new Expect("Across The Break", Turned(Rect(1, 13, 13, 16, strip: 9), 1200000), 2, 1));
 
         // §10.1's "drawn clipped on each page it reaches", and the frame the fixture carries for it:
         // the two halves are the same ink at the same sheet position, one page apart.
@@ -260,6 +289,31 @@ public sealed class ShapeRenderFixtureTests
         first.Clip.ShouldBe(second.Clip with { X = first.Clip.X, W = first.Clip.W });
         first.Clip.W.ShouldBe(9.0 * ShapeFixtures.ColumnWidthPt, TolerancePt);
         second.Clip.W.ShouldBe(4.0 * ShapeFixtures.ColumnWidthPt, TolerancePt);
+    }
+
+    /// <summary>
+    /// FS-19 §7.5's W4208 is counted off the plan, once for the sheet — so <c>Across The Break</c>,
+    /// whose turned body two pages draw, is one run on the count and not two.
+    /// </summary>
+    /// <remarks>
+    /// Four turned bodies of one run each: <c>Text Rot90</c>, <c>Text Rot270</c>, <c>Body Rot90</c> and
+    /// <c>Across The Break</c>. <c>Upright Rotated</c>'s body is level — §7.5's <c>@upright</c> — and
+    /// is drawn as text, so it is not counted. Five would be the break counted once per page, which
+    /// FS-03 §8.6's W3017, the row this one mirrors, never does for a cell either.
+    /// </remarks>
+    [Fact]
+    public void Shape_rotation_counts_a_turned_run_once_however_many_pages_draw_it()
+    {
+        LayoutEngineRunResult run = LayoutEngineRun.Layout(ShapeFixtures.ShapeRotation);
+
+        ReportWarning outlined = run.Warning(ShapeWarnings.ShapeRunsOutlined);
+        outlined.Severity.ShouldBe(WarningSeverity.Info);
+        outlined.Message.ShouldBe("4 shape text runs emitted as outlines; not text-extractable");
+
+        // The sheet and not a frame, as W3017 names the sheet and not a cell.
+        outlined.Location.ShouldNotBeNull().Sheet.ShouldBe("Rotation");
+        outlined.Location.Ref.ShouldBeNull();
+        outlined.Location.ObjectId.ShouldBeNull();
     }
 
     /// <summary>
@@ -479,10 +533,10 @@ public sealed class ShapeRenderFixtureTests
         }
 
         // And nothing else from this front. The five ids FS-19's registry table names are the whole
-        // of what a drawing frame can earn, and `F-LAY-textbox` is the pre-render pass's until phase
-        // 5 draws a body — so an arm that reported a frame twice, or under a second id, shows up
-        // here rather than in a count. The sheet's own rows (F-LAY-margins, F-LAY-scale, …) are
-        // FS-03's and are not this front's to account for.
+        // of what a drawing frame can earn — `F-LAY-textbox` among them since RE-1162 phase 5 drew
+        // a body — so an arm that reported a frame twice, or under a second id, shows up here rather
+        // than in a count. The sheet's own rows (F-LAY-margins, F-LAY-scale, …) are FS-03's and are
+        // not this front's to account for.
         string[] drawn =
         [
             Features.F_LAY_Shape,
@@ -495,7 +549,6 @@ public sealed class ShapeRenderFixtureTests
         report.Features
             .Where(entry => drawn.Contains(entry.Id, StringComparer.Ordinal))
             .Select(static entry => (entry.Id, entry.Status))
-            .Except([(Features.F_LAY_Textbox, FeatureStatus.Unsupported)])
             .Order()
             .ShouldBe(expected.Keys.Order(), fixture);
     }
@@ -531,7 +584,7 @@ public sealed class ShapeRenderFixtureTests
         Dictionary<string, int> expected = new(StringComparer.Ordinal);
         foreach (ShapeFrame frame in ShapeFixtures.Sheets(fixture).SelectMany(static sheet => sheet.Frames))
         {
-            foreach (string code in Codes(frame))
+            foreach (string code in Codes(frame).Concat(TextCodes(frame)))
             {
                 expected[code] = expected.GetValueOrDefault(code) + 1;
             }
@@ -540,6 +593,13 @@ public sealed class ShapeRenderFixtureTests
         if (cutByABreak > 0)
         {
             expected[ShapeWarnings.FrameCutByPageBreak] = 1;
+        }
+
+        // §7.5's W4208, once for the sheet, wherever a turned body put a run on the page as an
+        // outline — FS-03 §8.6's W3017 cadence.
+        if (ShapeFixtures.Sheets(fixture).SelectMany(static sheet => sheet.Frames).Any(static frame => Outlines(frame, outerTurn: 0)))
+        {
+            expected[ShapeWarnings.ShapeRunsOutlined] = 1;
         }
 
         IReadOnlyList<ReportWarning> raised =
@@ -624,8 +684,13 @@ public sealed class ShapeRenderFixtureTests
         if (frame.Hidden)
         {
             // §10.2 and §3: a hidden frame, and a hidden member of a group, are `skipped` under the
-            // id of the frame they belong to.
+            // id of the frame they belong to — and a hidden frame's body is skipped with it.
             yield return (id, FeatureStatus.Skipped);
+            if (Draws(frame.Text) || (frame.Members ?? []).Any(HasText))
+            {
+                yield return (Features.F_LAY_Textbox, FeatureStatus.Skipped);
+            }
+
             yield break;
         }
 
@@ -643,6 +708,153 @@ public sealed class ShapeRenderFixtureTests
         {
             yield return named;
         }
+
+        // §7 and §11: ONE `F-LAY-textbox` for the frame however many of its shapes carry a body —
+        // `approximated` when one of §7's rules fired in any of them, `rendered` otherwise, and
+        // `rendered` with §10.2's sentence for a frame that does not print.
+        if (HasText(frame))
+        {
+            yield return (
+                Features.F_LAY_Textbox,
+                frame.Anchor.PrintsWithSheet && TextCodes(frame).Any()
+                    ? FeatureStatus.Approximated
+                    : FeatureStatus.Rendered);
+        }
+    }
+
+    /// <summary>Whether a declared body carries a run of characters to draw (FS-19 §7).</summary>
+    private static bool Draws(ShapeText? text) =>
+        text is not null
+        && text.Paragraphs.Any(static paragraph => paragraph.Runs.Any(static run => !run.Break && run.Text.Length > 0));
+
+    /// <summary>Whether a frame, or a member of it that is drawn, carries a body that draws.</summary>
+    private static bool HasText(ShapeFrame frame) =>
+        !frame.Hidden && (Draws(frame.Text) || (frame.Members ?? []).Any(HasText));
+
+    /// <summary>
+    /// The W4209 rows one frame's bodies raise: one per (shape, rule), the cadence FS-19's
+    /// Warning-codes section gives a row that carries an <c>{objectId}</c> and states no cadence.
+    /// </summary>
+    /// <remarks>
+    /// The declaration walked by §7.2–§7.5's own rules: a paragraph stating <c>just</c> or
+    /// <c>dist</c>, a bullet on a paragraph that draws text, an underline or strike style FS-06 §8
+    /// has no row for, <c>ellipsis</c>, an overflow clip on a turned body, and the three script
+    /// arrangements drawn as <c>vert</c>. A frame that does not print reaches none of them.
+    /// </remarks>
+    private static IEnumerable<string> TextCodes(ShapeFrame frame) =>
+        frame.Hidden || !frame.Anchor.PrintsWithSheet
+            ? []
+            : TextRules(frame, outerTurn: 0).Select(static _ => ShapeWarnings.TextApproximated);
+
+    /// <summary>The distinct §7 rules each body under a frame reaches, one entry per (shape, rule).</summary>
+    private static IEnumerable<string> TextRules(ShapeFrame frame, long outerTurn)
+    {
+        if (frame.Hidden)
+        {
+            yield break;
+        }
+
+        long turn = outerTurn + Turn(frame.Transform);
+        if (frame.Text is { } text && Draws(text))
+        {
+            HashSet<string> rules = new(StringComparer.Ordinal);
+            foreach (ShapeParagraph paragraph in text.Paragraphs)
+            {
+                if (!paragraph.Runs.Any(static run => !run.Break && run.Text.Length > 0))
+                {
+                    continue;
+                }
+
+                if (paragraph.Alignment is "just" or "dist")
+                {
+                    rules.Add("justified");
+                }
+
+                if (paragraph.BulletChar is { Length: > 0 } || paragraph.BulletAutoNumber is not null)
+                {
+                    rules.Add("bullet");
+                }
+
+                if (paragraph.Runs.Any(static run => !run.Break
+                    && (run.Underline is not (null or "none" or "sng" or "dbl") || run.Strike == "dblStrike")))
+                {
+                    rules.Add("decoration");
+                }
+            }
+
+            if (text.VerticalOverflow == "ellipsis")
+            {
+                rules.Add("ellipsis");
+            }
+
+            bool level = Net(text, turn) % FullTurn == 0 && turn % HalfTurn == 0;
+            if (!level && (text.VerticalOverflow is "clip" or "ellipsis" || text.HorizontalOverflow == "clip"))
+            {
+                rules.Add("turned clip");
+            }
+
+            if (text.Vertical is "eaVert" or "mongolianVert" or "wordArtVertRtl")
+            {
+                rules.Add("vertical script");
+            }
+
+            foreach (string rule in rules.Order(StringComparer.Ordinal))
+            {
+                yield return rule;
+            }
+        }
+
+        foreach (ShapeFrame member in frame.Members ?? [])
+        {
+            foreach (string rule in TextRules(member, turn))
+            {
+                yield return rule;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether a frame puts any text on the page as §7.5's outlines: a body that draws, turned by a
+    /// net angle that is not a whole turn.
+    /// </summary>
+    private static bool Outlines(ShapeFrame frame, long outerTurn)
+    {
+        if (frame.Hidden || !frame.Anchor.PrintsWithSheet)
+        {
+            return false;
+        }
+
+        long turn = outerTurn + Turn(frame.Transform);
+        return (frame.Text is { } text && Draws(text) && Net(text, turn) % FullTurn != 0)
+            || (frame.Members ?? []).Any(member => Outlines(member, turn));
+    }
+
+    /// <summary>A full turn in <c>ST_Angle</c>'s units.</summary>
+    private const long FullTurn = 21_600_000;
+
+    /// <summary>A half turn.</summary>
+    private const long HalfTurn = 10_800_000;
+
+    /// <summary>
+    /// The turn one declared transform gives its text, as FS-19 §7.5 measures it: <c>@rot</c>, and a
+    /// half turn for <c>@flipV</c> — record §3.10's <c>[-1 0 0 -1]</c> — and nothing for
+    /// <c>@flipH</c>. None of these fixtures' bodies sits under a flipped group, so the mirror the
+    /// painter carries down a chain is not needed to state them.
+    /// </summary>
+    private static long Turn(ShapeTransform? transform) =>
+        transform is null ? 0 : transform.Rotation + (transform.FlipV ? HalfTurn : 0);
+
+    /// <summary>§7.5's net turn: the chain's unless <c>@upright</c>, plus the body's <c>@rot</c> and <c>@vert</c>'s quarter turns.</summary>
+    private static long Net(ShapeText text, long turn)
+    {
+        long net = (text.Upright == true ? 0 : turn) + text.Rotation + text.Vertical switch
+        {
+            "vert" or "eaVert" or "mongolianVert" or "wordArtVertRtl" => 5_400_000,
+            "vert270" => 16_200_000,
+            _ => 0,
+        };
+
+        return ((net % FullTurn) + FullTurn) % FullTurn;
     }
 
     /// <summary>
@@ -841,43 +1053,81 @@ public sealed class ShapeRenderFixtureTests
             List<Painted> painted = [];
 
             // The body clip FS-03 §12 opens for layers 2-7 is the page's first save, and layer 7's
-            // own groups sit inside it — so a group is a save whose next op is a clipRect and whose
-            // ops are paths, which the body clip is not (its first op is a fillRect or another save).
+            // own groups sit directly inside it: a group is a save at depth one whose next op is a
+            // clipRect, and it runs to its OWN restore — a text body's §7.4 clip nests a second
+            // save/restore pair inside it. None of these fixtures' cells needs §8.10's wrapper, so a
+            // depth-one group is a frame's.
+            int depth = 0;
             for (int at = 0; at < page.Ops.Count; at++)
             {
-                if (page.Ops[at] is not IrSaveOp || page.Ops[at + 1] is not IrClipRectOp clip)
+                if (page.Ops[at] is IrRestoreOp)
                 {
+                    depth--;
+                    continue;
+                }
+
+                if (page.Ops[at] is not IrSaveOp)
+                {
+                    continue;
+                }
+
+                if (depth != 1 || at + 1 >= page.Ops.Count || page.Ops[at + 1] is not IrClipRectOp clip)
+                {
+                    depth++;
                     continue;
                 }
 
                 List<IrPathSeg> segments = [];
                 int fills = 0;
                 int strokes = 0;
+                int texts = 0;
+                int nested = 0;
                 int end = at + 2;
-                for (; end < page.Ops.Count && page.Ops[end] is not IrRestoreOp; end++)
+                for (; end < page.Ops.Count; end++)
                 {
                     switch (page.Ops[end])
                     {
+                        case IrSaveOp:
+                            nested++;
+                            continue;
+
+                        case IrRestoreOp when nested == 0:
+                            break;
+
+                        case IrRestoreOp:
+                            nested--;
+                            continue;
+
                         case IrFillPathOp fill:
                             fills++;
                             segments.AddRange(fill.Path);
-                            break;
+                            continue;
 
                         case IrStrokePathOp stroke:
                             strokes++;
                             segments.AddRange(stroke.Path);
-                            break;
+                            continue;
+
+                        case IrTextOp:
+                            texts++;
+                            continue;
 
                         default:
-                            break;
+                            continue;
                     }
+
+                    break;
                 }
 
-                if (fills + strokes > 0)
+                // A frame whose only ink is a level text body — §2.1's tier-2 preset with its body
+                // still drawn — is a group with no path, and still one frame.
+                if (fills + strokes + texts > 0)
                 {
-                    painted.Add(new Painted(clip.Rect, Bounds(segments), fills, strokes));
-                    at = end;
+                    painted.Add(new Painted(clip.Rect, Bounds(segments), fills, strokes, texts));
                 }
+
+                // The group's own restore closes it, so the depth is where it was.
+                at = end;
             }
 
             pages.Add(painted);
@@ -949,6 +1199,16 @@ public sealed class ShapeRenderFixtureTests
         for (int at = 0; at < expected.Length; at++)
         {
             Expect one = expected[at];
+
+            page[at].Texts.ShouldBe(one.Texts, one.Name);
+
+            if (one.Fills + one.Strokes == 0)
+            {
+                // No path, so no rectangle to compare: the frame's ink is its level body alone.
+                page[at].Fills.ShouldBe(0, one.Name);
+                page[at].Strokes.ShouldBe(0, one.Name);
+                continue;
+            }
 
             if (one.Spans)
             {

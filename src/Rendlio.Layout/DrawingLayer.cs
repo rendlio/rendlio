@@ -115,6 +115,10 @@ public sealed class DrawingLayer
     /// The document's image table — the workbook's admitted media, and FS-08 §3's <c>images[]</c>
     /// the picture arm's ops name. One per document, so an image two sheets draw is one entry.
     /// </param>
+    /// <param name="text">
+    /// FS-19 §7's layout for the frames' text bodies, over the conversion's own shaper — built once
+    /// per conversion by <see cref="LayoutEngine"/>, beside layer 6.
+    /// </param>
     /// <param name="report">The run accumulator: FS-19 §11's occurrences and §10.1's codes.</param>
     /// <returns>
     /// The layer, or <see langword="null"/> when the sheet paints no frame at all — no drawing, or
@@ -122,8 +126,8 @@ public sealed class DrawingLayer
     /// costs nothing per page.
     /// </returns>
     /// <exception cref="ArgumentNullException">
-    /// <paramref name="sheet"/>, <paramref name="normalFace"/>, <paramref name="images"/> or
-    /// <paramref name="report"/> is <see langword="null"/>.
+    /// <paramref name="sheet"/>, <paramref name="normalFace"/>, <paramref name="images"/>,
+    /// <paramref name="text"/> or <paramref name="report"/> is <see langword="null"/>.
     /// </exception>
     /// <remarks>
     /// <para>
@@ -152,11 +156,13 @@ public sealed class DrawingLayer
         double normalSizePt,
         IChartFramePainter? chartPainter,
         ImageTable images,
+        ShapeTextLayout text,
         ReportBuilder report)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(normalFace);
         ArgumentNullException.ThrowIfNull(images);
+        ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(report);
 
         if (sheet.Sheet.Drawings.Count == 0)
@@ -167,6 +173,7 @@ public sealed class DrawingLayer
         SheetAxisMetrics? metrics = null;
         List<PlannedFrame>? planned = null;
         int cut = 0;
+        int outlined = 0;
 
         foreach (DrawingFrame frame in sheet.Sheet.Drawings)
         {
@@ -211,11 +218,12 @@ public sealed class DrawingLayer
                 { Kind: DrawingFrameKind.GraphicFrame, Graphic: GraphicFrameContent.Chart } =>
                     chartPainter?.Plan(new ChartFramePlanRequest(sheet.Sheet, frame, rect, where)),
 
-                // FS-19 §2–§6 and §11: the autoshape, the text box's outline, the connector and the
-                // group, all four through one painter because §8 says a connector's geometry, fill,
-                // line and transform are §2–§5's unchanged and §9 says a group's members are shapes.
+                // FS-19 §2–§7 and §11: the autoshape, the text box, the connector and the group, all
+                // four through one painter because §8 says a connector's geometry, fill, line and
+                // transform are §2–§5's unchanged, §9 says a group's members are shapes, and §7's
+                // body is the same body whichever of the two `xdr:sp` kinds holds it.
                 { Kind: DrawingFrameKind.Shape or DrawingFrameKind.TextBox or DrawingFrameKind.Connector or DrawingFrameKind.GroupShape } =>
-                    ShapeFramePainter.Plan(frame, rect, where, report),
+                    ShapeFramePainter.Plan(frame, rect, where, report, text),
 
                 // FS-03 §14.1 and FS-01 §2.1: an xdr:pic whose bytes the run admitted is one image op
                 // over this rectangle; one that does not print, or has no usable bytes, is graded
@@ -237,6 +245,11 @@ public sealed class DrawingLayer
                 continue;
             }
 
+            if (plan is ShapeFramePlan shapes)
+            {
+                outlined += shapes.OutlinedRuns;
+            }
+
             if (Pagination(sheet, metrics, rect, where, report))
             {
                 cut++;
@@ -254,6 +267,20 @@ public sealed class DrawingLayer
                 ShapeWarnings.FrameCutByPageBreak,
                 ShapeWarnings.Severity(ShapeWarnings.FrameCutByPageBreak),
                 [cut],
+                ReportLocation.ForSheet(sheet.Sheet.Name));
+        }
+
+        if (outlined > 0)
+        {
+            // FS-19 §7.5's W4208: once per sheet, with the count of the shape text runs the sheet's
+            // frames emitted as outlines — FS-03 §8.6's W3017 cadence, and decided the way it is,
+            // from the frames rather than from the pages. Each frame is planned once here whatever
+            // pages then draw it, so a turned text box straddling a break counts its runs once. A
+            // sheet that outlined none raises nothing: the row is about runs that were.
+            report.Warn(
+                ShapeWarnings.ShapeRunsOutlined,
+                ShapeWarnings.Severity(ShapeWarnings.ShapeRunsOutlined),
+                [outlined],
                 ReportLocation.ForSheet(sheet.Sheet.Name));
         }
 

@@ -9,7 +9,7 @@ using ModelShapeTransform = Rendlio.Model.ShapeTransform;
 namespace Rendlio.Layout;
 
 /// <summary>
-/// FS-19 §2–§6 and §11 for one anchored frame: an <c>xdr:sp</c>, an <c>xdr:cxnSp</c> or an
+/// FS-19 §2–§7 and §11 for one anchored frame: an <c>xdr:sp</c>, an <c>xdr:cxnSp</c> or an
 /// <c>xdr:grpSp</c> turned into the ops FS-03 §12's layer 7 paints, and the report entries that
 /// decision owes.
 /// </summary>
@@ -22,17 +22,22 @@ namespace Rendlio.Layout;
 /// <see cref="ShapeFramePlan.Paint(FrameTransform, IrRect)"/> maps onto each page that reaches it.
 /// </para>
 /// <para>
-/// <b>Fill before line, per shape; shapes in document order.</b> FS-19 §4 precedes §5 and §9.2 puts
-/// every frame and every group member in the order the drawing part wrote them, so a group's second
-/// member covers its first and a shape's outline sits over its own fill. Within one shape, §2.4's
-/// "contributes to <em>the</em> fill … <em>the</em> stroke" is what puts all of its fill ops before
-/// all of its stroke ops rather than interleaving them per path.
+/// <b>Fill, then line, then text, per shape; shapes in document order.</b> FS-19 §4 precedes §5 and
+/// §9.2 puts every frame and every group member in the order the drawing part wrote them, so a
+/// group's second member covers its first and a shape's outline sits over its own fill. Within one
+/// shape, §2.4's "contributes to <em>the</em> fill … <em>the</em> stroke" is what puts all of its fill
+/// ops before all of its stroke ops rather than interleaving them per path, and the shape's text
+/// body is drawn on top of both (<see cref="ShapeTextOp"/> says why).
 /// </para>
 /// <para>
-/// <b>Text bodies are not drawn and not reported here.</b> §7 is RE-1162 phase 5's, and
-/// <c>F-LAY-textbox</c> with it; a <c>txBox</c> shape's <em>outline</em> is §2–§5's like any other
-/// autoshape's and is drawn, which is what §11's "a shape with text is one <c>F-LAY-shape</c> and
-/// one <c>F-LAY-textbox</c>" describes — two true sentences about one object.
+/// <b>Text bodies are drawn here and reported under their own id</b> (RE-1162 phase 5). A shape with
+/// text is one <c>F-LAY-shape</c> <em>and</em> one <c>F-LAY-textbox</c> — §11's two true sentences
+/// about one object — so a deviation in the body is the second sentence's and never the first's: a
+/// justified paragraph does not make an outline <c>approximated</c>. The body is laid out by
+/// <see cref="ShapeTextLayout"/> and graded by <see cref="ShapeTextRules"/>; the frame records one
+/// <c>F-LAY-textbox</c> however many of its shapes carry a body (§11's "one occurrence per frame per
+/// id", §9.3's "a member earns no registry row of its own"), at the worst grade they earn and the
+/// first rule that fired, and <b>W4209</b> names each shape whose body a rule approximated.
 /// </para>
 /// <para>
 /// <b>A gradient fill is banded</b> (§4, RE-1162 phase 4b): each filled <c>a:path</c> is cut into
@@ -65,11 +70,24 @@ internal sealed class ShapeFramePainter
     private readonly ReportBuilder _report;
     private readonly DrawingFrame _frame;
     private readonly ReportLocation _where;
+
+    /// <summary>
+    /// §7's layout, or <see langword="null"/> for <see cref="Grade"/> — a diagnose grades a body from
+    /// its markup and lays none of it out.
+    /// </summary>
+    private readonly ShapeTextLayout? _text;
+
     private readonly ImmutableArray<ShapePaintOp>.Builder _ops =
         ImmutableArray.CreateBuilder<ShapePaintOp>();
 
     /// <summary>The W42xx rows FS-19's table marks <em>per frame</em> that this frame has raised.</summary>
     private readonly HashSet<string> _raised = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The (shape, rule) pairs a W4209 has been raised for — one row per sentence per object, the
+    /// cadence FS-19's Warning-codes section gives a row that states none.
+    /// </summary>
+    private readonly HashSet<(string? ObjectId, ShapeTextRule Rule)> _textWarned = [];
 
     private FeatureStatus _status = FeatureStatus.Rendered;
     private Rule _rule = Rule.None;
@@ -78,11 +96,24 @@ internal sealed class ShapeFramePainter
     /// <remarks>Held rather than emitted, for the reason <see cref="EmitGeometryOther"/> gives.</remarks>
     private string? _geometryOther;
 
-    private ShapeFramePainter(ReportBuilder report, DrawingFrame frame, ReportLocation where)
+    /// <summary>Whether the walk reached a text body that draws — §11's <c>F-LAY-textbox</c> is then owed.</summary>
+    private bool _textReached;
+
+    private FeatureStatus _textStatus = FeatureStatus.Rendered;
+    private ShapeTextRule _textRule = ShapeTextRule.None;
+
+    /// <summary>The face §7.5's <c>unsupported</c> names, where a turned body had no outline to flatten.</summary>
+    private string? _textFace;
+
+    /// <summary>How many of this frame's text runs §7.5 emitted as outlines — W4208's share.</summary>
+    private int _outlinedRuns;
+
+    private ShapeFramePainter(ReportBuilder report, DrawingFrame frame, ReportLocation where, ShapeTextLayout? text)
     {
         _report = report;
         _frame = frame;
         _where = where;
+        _text = text;
     }
 
     /// <summary>
@@ -130,24 +161,31 @@ internal sealed class ShapeFramePainter
     /// <param name="rect">FS-03 §14's <c>frameRect</c> in sheet points, with a positive area.</param>
     /// <param name="where">FS-09 §2's location for the frame (<c>DrawingFrames.Locate</c>).</param>
     /// <param name="report">The run accumulator.</param>
+    /// <param name="text">
+    /// §7's layout — the conversion's own shaper behind it, so a body's glyphs, its font ids and its
+    /// FS-06 entries are the run's.
+    /// </param>
     /// <returns>
     /// The plan, or <see langword="null"/> when the frame paints nothing at all — a
     /// <c>@fPrintsWithSheet="0"</c> frame, a group whose child space is degenerate or absent, a
-    /// shape whose geometry refused, or one that simply states no fill and no line. A null plan
-    /// emits no ops and no <c>save</c>/<c>restore</c> pair; the occurrence is written either way.
+    /// shape whose geometry refused and whose body is empty, or one that simply states no fill, no
+    /// line and no text. A null plan emits no ops and no <c>save</c>/<c>restore</c> pair; the
+    /// occurrence is written either way.
     /// </returns>
     /// <exception cref="ArgumentNullException">Any argument is <see langword="null"/>.</exception>
     internal static ShapeFramePlan? Plan(
         DrawingFrame frame,
         IrRect rect,
         ReportLocation where,
-        ReportBuilder report)
+        ReportBuilder report,
+        ShapeTextLayout text)
     {
         ArgumentNullException.ThrowIfNull(frame);
         ArgumentNullException.ThrowIfNull(where);
         ArgumentNullException.ThrowIfNull(report);
+        ArgumentNullException.ThrowIfNull(text);
 
-        var painter = new ShapeFramePainter(report, frame, where);
+        var painter = new ShapeFramePainter(report, frame, where, text);
         return painter.Run(rect);
     }
 
@@ -174,6 +212,14 @@ internal sealed class ShapeFramePainter
     /// pagination, and this is the one call that never has one.
     /// </para>
     /// <para>
+    /// <b>A text body is graded from its markup and not laid out.</b> §7's approximations are all
+    /// facts about the body's own attributes (<see cref="ShapeTextRules"/>), so this gives a diagnose
+    /// the <c>F-LAY-textbox</c> grade and the W4209 rows a conversion gives. Two things need the
+    /// shaping a diagnose does not run, and FS-09 §5 states both as that mode's narrowing: §7.5's
+    /// <c>unsupported</c> for a turned body whose face has no outline, which needs FS-06 §1 to resolve
+    /// the face; and <b>W4208</b>, whose count is of runs that were emitted.
+    /// </para>
+    /// <para>
     /// <b>Which box, and the two things that read it.</b> §2.3 evaluates a geometry's guides against
     /// the box's two sides, so a guide whose divisor, root or <c>at2</c> turns on the box's shape can
     /// refuse in one box and evaluate in another — rule 7's value refusals. And §4's gradient bands
@@ -195,7 +241,7 @@ internal sealed class ShapeFramePainter
         ArgumentNullException.ThrowIfNull(where);
         ArgumentNullException.ThrowIfNull(report);
 
-        _ = new ShapeFramePainter(report, frame, where).Run(StatedBox(frame));
+        _ = new ShapeFramePainter(report, frame, where, text: null).Run(StatedBox(frame));
     }
 
     /// <summary>
@@ -276,10 +322,18 @@ internal sealed class ShapeFramePainter
     /// <param name="reason">Which of the three cases this is.</param>
     /// <exception cref="ArgumentNullException">Any argument is <see langword="null"/>.</exception>
     /// <remarks>
+    /// <para>
     /// Separate from <see cref="Plan"/> because none of the three has a rectangle to evaluate a
     /// rule against: a hidden frame is not read at all, and the other two have no place on the
     /// sheet to read one in. What they share with a planned frame is that the occurrence is owed —
     /// dropping it would make a hidden shape and an absent one the same answer in the report.
+    /// </para>
+    /// <para>
+    /// <b>A frame with text owes its <c>F-LAY-textbox</c> too</b>, at the same grade and with the
+    /// same sentence: a hidden text box's body is not drawn because its frame is not, and §11's two
+    /// sentences about one object are both true of it. That is also what the pre-render pass this
+    /// row moved from recorded for a hidden text box, so the report loses nothing by the move.
+    /// </para>
     /// </remarks>
     internal static void Skip(
         DrawingFrame frame,
@@ -291,26 +345,28 @@ internal sealed class ShapeFramePainter
         ArgumentNullException.ThrowIfNull(where);
         ArgumentNullException.ThrowIfNull(report);
 
-        var painter = new ShapeFramePainter(report, frame, where);
+        var painter = new ShapeFramePainter(report, frame, where, text: null);
 
-        switch (reason)
+        string detail = reason switch
         {
-            case ShapeFrameSkip.Hidden:
-                painter.Emit(FeatureStatus.Skipped, where, HiddenDetail);
-                break;
+            ShapeFrameSkip.Hidden => HiddenDetail,
+            ShapeFrameSkip.NoRectangle => NoRectangleDetail,
+            _ => NoAreaDetail,
+        };
 
-            case ShapeFrameSkip.NoRectangle:
-                painter.Warn(
-                    ShapeWarnings.FrameSkipped,
-                    [where.ObjectId ?? string.Empty, "its anchor states no rectangle (FS-03 §14)"],
-                    where);
-                painter.Emit(FeatureStatus.Skipped, where, NoRectangleDetail);
-                break;
+        if (reason == ShapeFrameSkip.NoRectangle)
+        {
+            painter.Warn(
+                ShapeWarnings.FrameSkipped,
+                [where.ObjectId ?? string.Empty, "its anchor states no rectangle (FS-03 §14)"],
+                where);
+        }
 
-            case ShapeFrameSkip.NoArea:
-            default:
-                painter.Emit(FeatureStatus.Skipped, where, NoAreaDetail);
-                break;
+        painter.Emit(FeatureStatus.Skipped, where, detail);
+
+        if (HasText(frame.Content))
+        {
+            painter.EmitText(FeatureStatus.Skipped, detail);
         }
     }
 
@@ -319,8 +375,8 @@ internal sealed class ShapeFramePainter
     /// <returns><see langword="true"/> for the three kinds FS-19 §9.2 gives this front.</returns>
     /// <remarks>
     /// <c>TextBox</c> is one of them: it is an <c>xdr:sp</c> whose <c>cNvSpPr/@txBox</c> is set
-    /// (FS-19 §1), and its geometry, fill and line are §2–§5's exactly as an autoshape's. Only its
-    /// <em>body</em> waits for phase 5.
+    /// (FS-19 §1), and its geometry, fill and line are §2–§5's exactly as an autoshape's, and its body
+    /// §7's exactly as an autoshape's body is.
     /// </remarks>
     internal static bool Draws(DrawingFrameKind kind) => kind is DrawingFrameKind.Shape
         or DrawingFrameKind.TextBox
@@ -350,10 +406,16 @@ internal sealed class ShapeFramePainter
     {
         // §10.2's first row. Faithful rather than a deviation, so the grade stays `rendered` and
         // the detail is the whole of what the report says about it (FS-09 §3: a `rendered` detail
-        // is read in diagnose mode).
+        // is read in diagnose mode). A body the frame carries is not printed for the same reason
+        // and earns the same sentence under §7's id.
         if (!_frame.PrintsWithSheet)
         {
             Emit(FeatureStatus.Rendered, _where, UnprintedDetail);
+            if (HasText(_frame.Content))
+            {
+                EmitText(FeatureStatus.Rendered, UnprintedDetail);
+            }
+
             return null;
         }
 
@@ -368,14 +430,18 @@ internal sealed class ShapeFramePainter
                     shape.Effects,
                     rect,
                     ShapeTransform.Identity,
+                    TextOrientation.Level,
                     inheritedFill: null,
+                    shape.Text,
+                    shape.StyleReferences?.Font?.Color,
                     _where);
                 break;
 
             case ConnectorContent connector:
                 // §8: "Geometry, fill, line and transform are §2-§5's, unchanged." What makes a
                 // connector a connector in this engine is its id, which Emit dispatches on, and its
-                // line ends, which §5's table already gives every `a:ln`.
+                // line ends, which §5's table already gives every `a:ln`. It carries no text body —
+                // the schema gives xdr:cxnSp none (§7).
                 Shape(
                     connector.Geometry,
                     connector.Transform,
@@ -384,12 +450,15 @@ internal sealed class ShapeFramePainter
                     connector.Effects,
                     rect,
                     ShapeTransform.Identity,
+                    TextOrientation.Level,
                     inheritedFill: null,
+                    text: null,
+                    fontColour: null,
                     _where);
                 break;
 
             case GroupContent group:
-                Group(group, rect, ShapeTransform.Identity, inheritedFill: null, _where);
+                Group(group, rect, ShapeTransform.Identity, TextOrientation.Level, inheritedFill: null, _where);
                 break;
 
             default:
@@ -406,12 +475,33 @@ internal sealed class ShapeFramePainter
             EmitGeometryOther(refused);
         }
 
-        return _ops.Count == 0 ? null : new ShapeFramePlan(_ops.ToImmutable());
+        if (_textReached)
+        {
+            EmitText(
+                _textStatus,
+                _textRule switch
+                {
+                    ShapeTextRule.None => ShapeTextRules.RenderedDetail,
+                    ShapeTextRule.OutlinesMissing => ShapeTextRules.Sentence(_textRule) + $" Face: {_textFace}.",
+                    _ => ShapeTextRules.Sentence(_textRule),
+                });
+        }
+        else if (HasText(_frame.Content))
+        {
+            // Every body of this frame is in a member or a group the walk did not draw (§9.1, §9.3),
+            // and that member's or group's own occurrence says why. The body takes the group's grade
+            // where the group itself was not drawn, and `skipped` where only a member was not.
+            EmitText(
+                _status is FeatureStatus.Skipped or FeatureStatus.Unsupported ? _status : FeatureStatus.Skipped,
+                ShapeTextRules.UnreachedDetail);
+        }
+
+        return _ops.Count == 0 ? null : new ShapeFramePlan(_ops.ToImmutable(), _outlinedRuns);
     }
 
     /// <summary>
     /// One shape, connector or group member: §2's outline, §4's fill, §5's line and §6's effects,
-    /// in that order.
+    /// in that order, and then §7's text body.
     /// </summary>
     /// <param name="geometry">The <c>a:prstGeom</c> or <c>a:custGeom</c>, or null for neither.</param>
     /// <param name="xfrm">The shape's <c>a:xfrm</c>, read for its flip and rotation only (§3).</param>
@@ -420,7 +510,10 @@ internal sealed class ShapeFramePainter
     /// <param name="effects">§6's three flags, likewise.</param>
     /// <param name="box">The shape's box in sheet points, before its own flip and rotation.</param>
     /// <param name="outer">The group chain's transform, identity for a top-level frame.</param>
+    /// <param name="outerTurn">What the group chain turns a text body by (§7.5).</param>
     /// <param name="inheritedFill">The nearest enclosing group's fill, for §4's <c>a:grpFill</c>.</param>
+    /// <param name="text">The shape's <c>xdr:txBody</c>, or null — always null for a connector.</param>
+    /// <param name="fontColour">The frame's <c>a:fontRef</c> colour, §7.3's second rung.</param>
     /// <param name="where">The location this shape's own entries are written at.</param>
     private void Shape(
         ShapeGeometry? geometry,
@@ -430,7 +523,10 @@ internal sealed class ShapeFramePainter
         ShapeEffects effects,
         IrRect box,
         ShapeTransform outer,
+        TextOrientation outerTurn,
         ShapeFill? inheritedFill,
+        TextBody? text,
+        ShapeColor? fontColour,
         ReportLocation where)
     {
         if (effects.Any)
@@ -445,13 +541,45 @@ internal sealed class ShapeFramePainter
 
         ShapeTransform place = Place(box, xfrm, outer, where);
 
-        if (!Outline(geometry, box, out ImmutableArray<ShapeSubpath> local, where))
+        // §2.3 rule 2's overrides, read once: the outline and §7.1's text rectangle are two
+        // evaluations of the same definition with the same adjust values.
+        Dictionary<string, double>? adjusts = geometry switch
         {
-            return;
+            ShapeGeometry.Preset preset => Adjusts(preset.Adjustments),
+            ShapeGeometry.Custom custom => Adjusts(custom.Adjustments),
+            _ => null,
+        };
+
+        if (Outline(geometry, box, adjusts, out ImmutableArray<ShapeSubpath> local, where))
+        {
+            Paths(PathTransform.Apply(local, place), local, box, place, fill, line, inheritedFill, where);
         }
 
-        ImmutableArray<ShapeSubpath> subpaths = PathTransform.Apply(local, place);
+        // §7, on top of the shape — and drawn whether or not the outline was: §2.1's tier-2 preset
+        // and §2.3 rule 7's refusal both leave "the frame's text body still drawing".
+        if (ShapeTextRules.Draws(text))
+        {
+            Text(
+                text!,
+                TextRect(geometry, box, adjusts),
+                place,
+                outerTurn.Then(TextTurn(xfrm)),
+                fontColour,
+                where);
+        }
+    }
 
+    /// <summary>§4's fill and §5's line over one shape's placed outline.</summary>
+    private void Paths(
+        ImmutableArray<ShapeSubpath> subpaths,
+        ImmutableArray<ShapeSubpath> local,
+        IrRect box,
+        ShapeTransform place,
+        ShapeFill? fill,
+        ShapeLine? line,
+        ShapeFill? inheritedFill,
+        ReportLocation where)
+    {
         // §4's `a:grpFill` row is resolved first — the nearest enclosing group's fill, read by the
         // same table — so a member inheriting a gradient bands it exactly as one stating it does.
         ShapeFill? painted = fill is ShapeFill.Group
@@ -496,11 +624,87 @@ internal sealed class ShapeFramePainter
         Ends(stroke.Head, stroke.Tail, ends >= 0, where);
     }
 
+    /// <summary>
+    /// §7 for one shape's body: its grade from the markup, and — on a conversion — its layout.
+    /// </summary>
+    /// <param name="body">The body, one that draws.</param>
+    /// <param name="textRect">§7.1's text rectangle in the shape's own box.</param>
+    /// <param name="place">The shape's composed transform.</param>
+    /// <param name="turn">What the frame chain, this shape's own flip and rotation included, turns the body by.</param>
+    /// <param name="fontColour">The frame's <c>a:fontRef</c> colour.</param>
+    /// <param name="where">The shape's location — the member's, inside a group.</param>
+    private void Text(
+        TextBody body,
+        IrRect textRect,
+        ShapeTransform place,
+        TextOrientation turn,
+        ShapeColor? fontColour,
+        ReportLocation where)
+    {
+        _textReached = true;
+
+        long net = ShapeTextRules.NetAngle(body.Properties, turn);
+        foreach (ShapeTextRule rule in ShapeTextRules.Rules(body, ShapeTextRules.ClipsExactly(net, turn), fontColour))
+        {
+            NoteText(rule, where);
+        }
+
+        if (_text is not ShapeTextLayout layout)
+        {
+            return;
+        }
+
+        ShapeTextResult laid = layout.Lay(new ShapeTextSite(body, textRect, place, turn, fontColour, where));
+        if (laid.FaceWithoutOutlines is string face)
+        {
+            _textFace ??= face;
+            NoteText(ShapeTextRule.OutlinesMissing, where);
+        }
+
+        _outlinedRuns += laid.OutlinedRuns;
+        if (laid.Ops.Count > 0)
+        {
+            _ops.Add(new ShapeTextOp(laid.Ops, laid.Clip));
+        }
+    }
+
+    /// <summary>
+    /// §7.1's text rectangle in a shape's own box: the definition's <c>a:rect</c> evaluated there,
+    /// or the box itself.
+    /// </summary>
+    /// <remarks>
+    /// The box is the answer for a definition that states no <c>a:rect</c> — §20.1.9.22's "the
+    /// default for this rectangle is the bounding box for the shape" (FS-19 ~~OPEN-22~~) — and for a
+    /// shape that has no definition to ask: a preset outside the tier-1 table, a shape stating no
+    /// geometry, and one whose guides refused, whose refusal the outline has already reported.
+    /// </remarks>
+    private static IrRect TextRect(ShapeGeometry? geometry, IrRect box, Dictionary<string, double>? adjusts)
+    {
+        PresetGeometryDefinition? definition = geometry switch
+        {
+            ShapeGeometry.Preset preset when PresetGeometryTable.TryGet(preset.Name, out PresetGeometryDefinition? found) => found,
+            ShapeGeometry.Custom custom => Definition(custom),
+            _ => null,
+        };
+
+        return definition is not null
+            && ShapeOutline.TryTextRect(definition, box.W, box.H, adjusts, out IrRect rect, out _)
+                ? rect
+                : new IrRect(0.0, 0.0, box.W, box.H);
+    }
+
+    /// <summary>§3's flip and rotation of one shape or group as the turn they give a text body (§7.5).</summary>
+    private static TextOrientation TextTurn(ModelShapeTransform? xfrm) => TextOrientation.Of(
+        xfrm?.FlipHorizontal ?? false,
+        xfrm?.FlipVertical ?? false,
+        xfrm?.Rotation ?? 0);
+
     /// <summary>§9's group: the child-space mapping, then the members in document order.</summary>
     private void Group(
         GroupContent group,
         IrRect box,
         ShapeTransform outer,
+        TextOrientation outerTurn,
         ShapeFill? inheritedFill,
         ReportLocation where)
     {
@@ -546,11 +750,15 @@ internal sealed class ShapeFramePainter
         // twice.
         var turned = ShapeTransform.Compose(outer, Turn(group.Transform, box, where));
 
+        // §7.5: the group's own flip and rotation turn its members' text too — the mirror dropped,
+        // as it is for a shape's own (TextOrientation).
+        TextOrientation turnedText = outerTurn.Then(TextTurn(group.Transform));
+
         ShapeFill? groupFill = Inherited(group.Fill, inheritedFill);
 
         foreach (GroupMember member in group.Members)
         {
-            Member(member, turned, toGroup, groupFill, where);
+            Member(member, turned, turnedText, toGroup, groupFill, where);
         }
     }
 
@@ -558,6 +766,7 @@ internal sealed class ShapeFramePainter
     private void Member(
         GroupMember member,
         ShapeTransform turned,
+        TextOrientation turnedText,
         ShapeTransform toGroup,
         ShapeFill? groupFill,
         ReportLocation groupWhere)
@@ -606,7 +815,10 @@ internal sealed class ShapeFramePainter
                     shape.Effects,
                     box,
                     turned,
+                    turnedText,
                     groupFill,
+                    shape.Text,
+                    shape.StyleReferences?.Font?.Color,
                     where);
                 break;
 
@@ -619,12 +831,15 @@ internal sealed class ShapeFramePainter
                     connector.Effects,
                     box,
                     turned,
+                    turnedText,
                     groupFill,
+                    text: null,
+                    fontColour: null,
                     where);
                 break;
 
             case GroupContent nested:
-                Nested(nested, box, turned, groupFill, where);
+                Nested(nested, box, turned, turnedText, groupFill, where);
                 break;
 
             default:
@@ -647,6 +862,7 @@ internal sealed class ShapeFramePainter
     private bool Outline(
         ShapeGeometry? geometry,
         IrRect box,
+        Dictionary<string, double>? adjusts,
         out ImmutableArray<ShapeSubpath> subpaths,
         ReportLocation where)
     {
@@ -659,7 +875,7 @@ internal sealed class ShapeFramePainter
                     preset.Name,
                     box.W,
                     box.H,
-                    Adjusts(preset.Adjustments),
+                    adjusts,
                     out subpaths,
                     out GeometryRefusal? refusal))
                 {
@@ -684,7 +900,7 @@ internal sealed class ShapeFramePainter
                     Definition(custom),
                     box.W,
                     box.H,
-                    Adjusts(custom.Adjustments),
+                    adjusts,
                     out subpaths,
                     out GeometryRefusal? custRefusal))
                 {
@@ -1552,13 +1768,14 @@ internal sealed class ShapeFramePainter
         GroupContent nested,
         IrRect box,
         ShapeTransform turned,
+        TextOrientation turnedText,
         ShapeFill? groupFill,
         ReportLocation where)
     {
         (FeatureStatus outerStatus, Rule outerRule) = (_status, _rule);
         (_status, _rule) = (FeatureStatus.Rendered, Rule.None);
 
-        Group(nested, box, turned, groupFill, where);
+        Group(nested, box, turned, turnedText, groupFill, where);
 
         (FeatureStatus innerStatus, Rule innerRule) = (_status, _rule);
         Emit(innerStatus, where, innerRule == Rule.None ? RenderedDetail() : Sentence(innerRule));
@@ -1922,6 +2139,62 @@ internal sealed class ShapeFramePainter
 
         void Add([FeatureId] string featureId) => _report.Add(featureId, status, where, detail);
     }
+
+    /// <summary>
+    /// Records one §7 rule firing in one shape's body: the frame's text grade takes the worst status
+    /// and the first rule, and the shape whose body it is gets its W4209 — once per rule.
+    /// </summary>
+    /// <param name="rule">The rule.</param>
+    /// <param name="where">The shape's location — the member's, inside a group.</param>
+    /// <remarks>
+    /// <b>W4209's cadence is the object's</b>, FS-19's Warning-codes section's reading of a row that
+    /// states none: the row carries an <c>{objectId}</c> and is raised at the object it names. So two
+    /// members of one group with justified paragraphs are two rows, and one body with three justified
+    /// paragraphs is one — the same sentence about the same shape is not a second sentence.
+    /// </remarks>
+    private void NoteText(ShapeTextRule rule, ReportLocation where)
+    {
+        if (rule < _textRule)
+        {
+            _textRule = rule;
+        }
+
+        FeatureStatus status = ShapeTextRules.StatusOf(rule);
+        _textStatus = (_textStatus, status) switch
+        {
+            (FeatureStatus.Unsupported, _) or (_, FeatureStatus.Unsupported) => FeatureStatus.Unsupported,
+            (FeatureStatus.Approximated, _) or (_, FeatureStatus.Approximated) => FeatureStatus.Approximated,
+            _ => FeatureStatus.Rendered,
+        };
+
+        if (ShapeTextRules.Reading(rule) is string reading && _textWarned.Add((where.ObjectId, rule)))
+        {
+            Warn(ShapeWarnings.TextApproximated, [where.ObjectId ?? string.Empty, reading], where);
+        }
+    }
+
+    /// <summary>§11's <c>F-LAY-textbox</c> occurrence for this frame — once, at the frame's location.</summary>
+    /// <param name="status">The grade.</param>
+    /// <param name="detail">The sentence of the rule that decided it.</param>
+    /// <remarks>
+    /// <b>The frame's location, whichever shape holds the body.</b> §9.3 gives a group member no
+    /// registry row of its own, and §11 is one occurrence per frame per id: a group holding a text box
+    /// is one <c>F-LAY-group-shape</c> and one <c>F-LAY-textbox</c>, both about the anchored frame.
+    /// Which member's body a rule reached is W4209's to say, and it says so by the member's name.
+    /// </remarks>
+    private void EmitText(FeatureStatus status, string detail) =>
+        _report.Add(Features.F_LAY_Textbox, status, _where, detail);
+
+    /// <summary>
+    /// Whether a frame's content carries a body that draws — anywhere in its subtree but under a
+    /// hidden member, which the walk never enters (§9.3).
+    /// </summary>
+    private static bool HasText(DrawingContent? content) => content switch
+    {
+        ShapeContent shape => ShapeTextRules.Draws(shape.Text),
+        GroupContent group => group.Members.Any(static member => !member.Hidden && HasText(member.Content)),
+        _ => false,
+    };
 }
 
 /// <summary>Why a frame this module would have drawn is not drawn at all (FS-19 §10.2, §11).</summary>

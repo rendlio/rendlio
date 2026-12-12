@@ -954,6 +954,7 @@ edge and 3.57 pt further down than the same frame with all four insets at zero, 
   narrowed to it rather than closed: 150 % / 100 % measures 1.5000 at 24 pt and 1.4891 at 9 pt, and
   the mixed line's two gaps match neither pure value, so which of ascent, descent and the font's line
   gap the multiplier reaches — and whose ascent a line boundary uses — is not settled by six cells.
+  §7.6 states the arithmetic implemented meanwhile, and what it models those six cells as.
 
 ### 7.3 Runs
 
@@ -1027,6 +1028,87 @@ with three of its five lines gone. It did not re-grow.
 - **An OTTO face has no outline to flatten** (FS-06 §13 rule 7, FS-06 OPEN-17). Such a body is drawn
   **upright** and records `unsupported` with a detail naming the face — FS-03 §8.6's own disposition,
   per **frame** rather than per run, for §8.6's own reason.
+
+### 7.6 What is implemented
+
+RE-1162 phase 5 implements §7.1–§7.5 in `Rendlio.Layout`. `ShapeTextLayout` lays a body out and puts it
+on the sheet; `ShapeTextRules` holds every decision read off the markup alone, which is what a
+diagnose shares (§11). `ShapeFramePainter` calls both for every shape whose body draws — a top-level
+`xdr:sp` and a group member at any depth — after that shape's fill and line, so a body sits on top
+of its own outline.
+
+- **The body rect** is §7.1's: the preset's or the `custGeom`'s `a:rect`, evaluated in the shape's own
+  box with the adjust values its outline used — or the box, §20.1.9.22's default — inset by the four
+  `a:bodyPr` insets, each taking the standard's default where the body states none. Insets that meet
+  or cross are kept as stated: every break unit then takes a line of its own (FS-03 §8.5 step 2's
+  single-unit rule) and a clip is given no area.
+- **Lines** are FS-03 §8.5 steps 1–3 over the body, through `CellLines` — the assembly's one greedy
+  fill — and `Rendlio.Text`'s `LineBreaker` and `TextShaper`, over the inset width less `@marL`, with
+  the first line's own start already on it. `@wrap="none"` divides at hard breaks only. An `a:br` is
+  divided at before the fill, because it carries an `a:rPr` that sizes the line it ends; a line feed
+  inside an `a:t` still ends a line, as it does in a cell. A tab reaches FS-06 §6.1's filter as a
+  cell's does and is drawn as U+0020 (FS-06 OPEN-6).
+- **Runs** become FS-06 `StyledRun`s. The face is `a:latin/@typeface` — `+mn-lt` and `+mj-lt`
+  already resolved by the reader — and, for a run that names none, a scheme slot the reader keeps raw
+  or a scheme face the theme does not declare, the workbook's `Normal` family (**OPEN-41**). The size is
+  `@sz` over 100, 11 pt where absent (OPEN-14), times `@fontScale`. The colour is §7.3's ladder
+  (OPEN-13), on which a placeholder colour is not a rung. `@baseline`'s sign selects FS-06 §7's
+  superscript or subscript. `@u` and `@strike` go to FS-06 §8's `TextDecorator`, once per body, with
+  DrawingML's vocabulary mapped onto §8's table by **OPEN-45**. `a:fld` draws its cached text.
+- **Pitch is per line**, OPEN-15's measured half. A line's band is `f × (ascent + descent + lineGap) ×
+  size` of its largest run — the `a:br` that ends it counted among them, and an empty paragraph's
+  `a:endParaRPr` where it has none — and its baseline sits `f × ascent × size` below the band's top.
+  `f` is `a:spcPct` over 100 % less `@lnSpcReduction`, or `a:spcPts` over the line's own height less
+  the same fraction. At 100 % that is FS-03 §8.3's "baseline = block top + ascent" and a pitch of one
+  line height, and a paragraph of one size gets exactly the pitch §7.2 measured. Where sizes mix it
+  is the reading OPEN-15 leaves open, and it models record §3.9's mixed line at **37.90 pt in and
+  22.52 pt out** against the measured 37.11 and 23.40. `a:spcBef` and `a:spcAft` are added as stated
+  in points, and as a percentage of the adjacent line's height (**OPEN-44**).
+- **Placement.** `@algn` `l`/`ctr`/`r` place a line on FS-03 §8.2's three edges and `just`/`dist`
+  on the left; every line starts at `@marL` and the first at `@marL + @indent`. A bullet is shaped in
+  its paragraph's first run's font at `@marL + @indent` on the first line's baseline, and the first
+  line's text starts after it but never left of `@marL` (**OPEN-46**, which also states the numbering).
+  `@anchor` places the whole block, spacing included, by FS-03 §8.3's arithmetic, so a block taller
+  than the rect overruns it in the direction the anchor gives (§7.4's default overflow), and
+  `@anchorCtr` centres the block's own horizontal extent.
+- **Orientation.** A frame chain's flips and rotations reduce to one turn and one mirror, and the text
+  takes the turn and drops the mirror — §7.5's "never mirrored", which reproduces record §3.10's three
+  matrices (`flipH` the identity, `flipV` 180°, `flipH` with 90° a quarter turn); a chain the rig did
+  not measure is **OPEN-43**. The net turn adds `a:bodyPr/@rot` and `@vert`'s quarter turns, with
+  `@upright` cancelling the chain's share and only that (**OPEN-42**). The block is laid out level in
+  the body rect as the text's own frame sees it — the rect's sides exchanged where the text and the
+  rect stand a quarter turn apart (**OPEN-48**) — and mapped as one: the body rect's centre lands where
+  the shape's transform puts it, and the glyphs turn about that point by the net angle.
+- **Emission.** At a net turn of zero the map is a translation, so the body is `text` ops, scaled
+  onto each page by `PageContent.Place` — the method that scales cell text, so there is one scaling
+  rule and not two. Any other turn is §7.5's outline route: `RotatedRuns`' placement walk over FS-06
+  §13, one `fillPath` per run and a decoration's rules as `fillPath`s, counted per frame and raised as
+  **W4208** once per sheet carrying the sheet's count — decided from the frames, so a turned body a
+  page break cuts is counted once. A face with no TrueType outline is found before anything is shaped;
+  the body is then laid out level, and the frame records `unsupported` naming the face.
+- **Clip.** §7.4's `clipRect` is given only where the body is level and its rect lands with its own
+  axes — a chain turned by a whole or a half turn — and it binds only the axes the body names:
+  `@vertOverflow` `clip` or `ellipsis` its top and bottom, `@horzOverflow="clip"` its sides, the page
+  region's clip keeping the others. Every other overflow clip is `approximated`, §7.4's rotated arm.
+  `ellipsis` clips and draws no glyph.
+- **`wordArtVert`** is FS-06 §9's stack, shaped once for the body in its first run's style and placed
+  by `@anchor`, the first paragraph's `@algn` and `@anchorCtr`; runs resolving to another style are
+  `approximated` (**OPEN-47**). `eaVert`, `mongolianVert` and `wordArtVertRtl` turn as `vert`.
+
+**What the report says.** One `F-LAY-textbox` per frame whose subtree holds a body that draws (§11),
+at the worst grade its bodies earn and with the sentence of the first rule that fired. `rendered`
+unless one does; `approximated` for `just`/`dist`, a bullet, an autonumber this module does not write,
+`ellipsis`, a turned body's clip, the three script-specific verticals, a stacked body's rich text, an
+underline or strike style FS-06 §8 has no row for, and a run colour carrying a transform FS-01 §6.7.2
+gives no formula for; `unsupported` for the face with no outline. **W4209** names the shape — the
+member, inside a group — once per shape and rule; the dropped colour transform and the face with no
+outline carry no code, as §4's solid row and FS-03 §8.6 carry none. A body that draws nothing — no
+paragraph, only `a:br`s, only empty runs and fields — records nothing beyond its frame's own
+occurrence. A hidden frame's body is `skipped` and an `@fPrintsWithSheet="0"` frame's is `rendered`,
+each with its frame's own sentence; a body the walk never reaches, because the group or member that
+holds it is not drawn, takes that group's grade or `skipped`. FS-06's own entries for a body — its
+resolutions, its missing glyphs, W5005 — are written by the shaping once per body, the unit FS-06 §6
+calls a cell.
 
 ## 8. Connectors
 
@@ -1258,8 +1340,8 @@ unchanged; RE-1162 phase 5 inherits the emitter, not the wording.
   occurrence — `@fPrintsWithSheet="0"` above is the one this module states — is read there and
   nowhere else. **A diagnose reaches them because it grades every frame this module draws without
   a page** (FS-09 §5, RE-1434): the one mode whose report keeps a `rendered` row is a mode that runs
-  no LAYOUT stage, so without that grade this bullet would have no subject for any of the three
-  kinds layer 7 draws.
+  no LAYOUT stage, so without that grade this bullet would have no subject for any of the four ids
+  layer 7 writes for the kinds it draws.
 - **An unimplemented preset is never silent.** `F-LAY-shape-geometry-other` `unsupported` + **W4201**,
   the preset named in both.
 - **A frame this module skips entirely** — a hidden frame, a group whose child space is degenerate —
@@ -1269,7 +1351,8 @@ unchanged; RE-1162 phase 5 inherits the emitter, not the wording.
 
 **What is implemented.** RE-1162 phase 4a writes every occurrence above from `ShapeFramePainter`, at
 the moment it decides what to draw and once per (sheet, frame) whether or not a page holds the frame
-(FS-00 §3 R2). A frame is `rendered` until one of §2–§6's rules fires, `approximated` when one does,
+(FS-00 §3 R2), and RE-1162 phase 5 writes a frame's `F-LAY-textbox` there too, after the frame's own
+occurrence and by §7.6's rules. A frame is `rendered` until one of §2–§6's rules fires, `approximated` when one does,
 `unsupported` for §2.1's tier-2 preset, §2.3 rule 7's refusal and §9.1's absent child space, and
 `skipped` for §10.2's `@hidden`, §9.1's degenerate child space and an anchor that resolves to no
 rectangle. **The `detail` is one fixed sentence per rule** and a frame takes the first one it fired
@@ -1280,7 +1363,7 @@ the entry.
 **A diagnose writes the same entries without a page (RE-1434).** `Rendlio.Layout.DrawingLayer.Classify`
 walks each sheet's frames as layer 7 does and hands every one it would draw to
 `ShapeFramePainter.Grade`, which is `Plan`'s walk over the same frame — the same occurrences and the
-same W42xx rows at the same cadence, with the ops dropped. Three things differ, and FS-09 §5 states
+same W42xx rows at the same cadence, with the ops dropped. Four things differ, and FS-09 §5 states
 each of them as that mode's narrowing:
 
 - **The box.** §2.3 evaluates a geometry's guides against the frame box, and `frameRect` is resolved
@@ -1301,20 +1384,26 @@ each of them as that mode's narrowing:
   because only the grid can see it. **W4212, W4213 and W4214 are never raised**: they are facts
   about a pagination, and a diagnose has none.
 - **The sheets.** Every sheet, because the command takes no `--sheets` (FS-09 OPEN-6).
+- **A text body's shaping.** §7's grade is read off the body's markup (`ShapeTextRules`) and a diagnose
+  gives it — the `F-LAY-textbox` and its W4209 rows — but lays nothing out. So §7.5's `unsupported`
+  for a turned body whose face carries no outline, which needs FS-06 §1 to resolve the face, and
+  **W4208**, whose count is of runs that were emitted, are a conversion's alone, as are FS-06's own
+  rows for the body.
 
-**The pre-render emitter gave up three of its rows in the same change.** `Rendlio.Ooxml.DrawingFrames`
-no longer reports `xdr:sp`, `xdr:cxnSp` or `xdr:grpSp`: a frame kind layer 7 draws is reported by the
-layer at the moment of drawing, the pre-render emitter reports only the kinds it does not yet draw,
-and it stops reporting a kind when its rendering child lands. `F-LAY-textbox` is still its, because
-§7's body is RE-1162 phase 5's — and a text box is therefore the one frame both passes name, which is
-§11's own "a shape with text is one `F-LAY-shape` **and** one `F-LAY-textbox`": its outline is §2–§5's
-and is drawn, its body is not. **The emitter runs in both verbs and the layer in one**, so a kind
-that leaves the emitter keeps its report in a diagnose only through the grade above (RE-1434). A
-rendering child that takes a kind out of the emitter therefore makes the same decision reachable
-without a page in the same change — inside `ShapeFramePainter`'s walk, which `Grade` already takes,
-or as an arm of `DrawingLayer.Classify` for a kind another painter draws — or that kind falls silent
-in every diagnose from that change on. RE-1161's pictures left with RE-1248, whose arm here is `PictureFramePainter.Grade` beside
-`ShapeFramePainter.Grade`; RE-1162 phase 5's text bodies are the next kind to leave.
+**The pre-render emitter gave up three of its rows in the same change, and the fourth at RE-1162
+phase 5.** `Rendlio.Ooxml.DrawingFrames` no longer reports `xdr:sp`, `xdr:cxnSp` or `xdr:grpSp`, and
+since phase 5 it no longer reports a text box's body either: a frame kind layer 7 draws is reported by
+the layer at the moment of drawing, the pre-render emitter reports only the kinds it does not yet
+draw, and it stops reporting a kind when its rendering child lands. Until phase 5 a text box was the
+one frame both passes named — its outline §2–§5's and drawn, its body not — and §11's "a shape with
+text is one `F-LAY-shape` **and** one `F-LAY-textbox`" is now both sentences from the layer. **The
+emitter runs in both verbs and the layer in one**, so a kind that leaves the emitter keeps its report
+in a diagnose only through the grade above (RE-1434). A rendering child that takes a kind out of the
+emitter therefore makes the same decision reachable without a page in the same change — inside
+`ShapeFramePainter`'s walk, which `Grade` already takes and which phase 5's body takes with it, or as
+an arm of `DrawingLayer.Classify` for a kind another painter draws — or that kind falls silent in
+every diagnose from that change on. RE-1161's pictures left with RE-1248, whose arm here is
+`PictureFramePainter.Grade` beside `ShapeFramePainter.Grade`.
 
 ## 12. Limits and determinism
 
@@ -1466,8 +1555,8 @@ module left out of them fails at the *first* `Warn` its stage reaches, on an ope
 `ConversionEngineTests` censuses every warning-code constant the module assemblies declare against
 the composed table, so a table added and not joined fails on the day it is added instead. Registering
 a phase early was therefore the cheapest way to make the sub-range claim true rather than asserted.
-**Every row above but two has an emit site now**: RE-1162 phase 4a raises them all except **W4208**
-and **W4209**, which belong to §7's text bodies and arrive with RE-1162 phase 5. What the early
+**Every row above has an emit site now**: RE-1162 phase 4a raised all of them but **W4208** and
+**W4209**, and RE-1162 phase 5 raises those two with §7's text bodies (§7.6). What the early
 registration bought is that not one of them had to be added to a table at the moment it was first
 raised.
 
@@ -1476,17 +1565,21 @@ raised.
 All under `spec/fixtures/LAY/<id>/` with `input.xlsx`, `README.md`, and golden `expected.ir.json`
 (canonical serializer, FS-08 §6) unless marked *assertions*.
 
-**All five goldens were regenerated by RE-1162 phase 4a** and now carry §12's layer 7: the outlines,
+**All five goldens were regenerated by RE-1162 phase 4a** and carry §12's layer 7: the outlines,
 fills and strokes §2–§6 state for every `xdr:sp`, `xdr:cxnSp` and `xdr:grpSp` these workbooks hold.
 **RE-1162 phase 4b regenerated one of them**, `shapes-basic`, the only one holding an `a:gradFill`:
 its `Gradient Rect` is §4's 32 bands where phase 4a drew one interim solid, and the other four
-goldens came out of the same regeneration byte-identical. What they do **not** carry is §7's text,
-which is RE-1162 phase 5's — so the text-bearing frames move again at phase 5 and **RE-1162 phase 6
-(RE-1251) takes the final regeneration**. Each README's frame table carries the status and the code
-its frame earns at this phase.
+goldens came out of the same regeneration byte-identical. **Four of them were regenerated again by
+RE-1162 phase 5** and carry §7's text as well — `LAY/textbox-rich`, `LAY/group-shapes`,
+`LAY/shape-rotation` and `LAY/shapes-basic`; `LAY/connectors` holds no text body and did not move.
+**RE-1162 phase 6 (RE-1251) takes the final regeneration**. Each README's frame table carries the
+status and the codes its frame earns at this phase, and for a body the number of lines each wrapped
+paragraph takes and where its first baseline lands on the page, worked from the stated grid and
+FS-06 §5.
 
 **No other LAY golden moved**, which is the claim that makes the five worth reading: a sheet with no
-drawing emits the same ops it emitted before layer 7 drew anything.
+drawing emits the same ops it emitted before layer 7 drew anything, and one with no text body the
+same ops it emitted before §7 drew any.
 
 | Fixture id | Exercises | Key assertions |
 |---|---|---|
@@ -1560,7 +1653,7 @@ build.
 | OPEN-12 | §5: `a:ln` with no `@w`, and `a:ln` absent with no `lnRef`. | **Resolved 2026-12-03 — 9525 EMU and no line, with a third case the row did not name.** Record §3.2 / §4.10; probe `line-defaults`. An `a:ln` with a fill and no `@w` printed 0.75 pt beside a `w="9525"` control that printed the same, so the default is measured rather than inferred. **New:** an `a:ln` with no `@w` **over** a `lnRef idx="2"` takes the *style's* width (1.5 pt) while keeping the `a:ln`'s own colour — width and colour resolve up the ladder independently — and an `a:ln` with no fill child, or with `a:noFill`, draws nothing whatever `@w` says. §5's table carries all four rows | Done. |
 | OPEN-13 | §7.3: a run with no `a:solidFill` and a frame with no `a:fontRef`. | **Resolved 2026-12-03 — `FF000000`.** Record §3.7 / §4.11; probe `text-defaults`. An unstyled run under a frame with no `xdr:style` at all printed black over a navy fill, and the rungs above it were measured on the same sheet: `fontRef` `lt1` white, `dk1` black, `accent2` the theme's `#E97132`, a literal `srgbClr` its own value. `LAY/textbox-rich` | Done. |
 | OPEN-14 | §7.3: a run with no `@sz`. | **Resolved 2026-12-03 — 1100, and the 1800 this row shipped is REFUTED.** Record §3.7, §3.8 / §4.12; probes `text-defaults`, `text-defaults-normal14`. A run stating no `@sz` printed at the size of a `sz="1100"` control on the same sheet. **And it is a constant, not the workbook's `Normal` size**: on a workbook whose `Normal` font is 14 pt the same run still printed at 11.04 pt while a `sz="1400"` control printed 14.04. Without that second workbook the reading would have been a coincidence written up as a rule — 1100 is also Calibri 11's size. `LAY/textbox-rich`'s `Single Run` | Done. |
-| OPEN-15 | §7.2: `a:lnSpc/a:spcPct` multiplies *what* — the shaped line's own height, or the paragraph's largest run's? | **Resolved as asked 2026-12-03 — per line, NOT the paragraph's largest run — and NARROWED to the per-line arithmetic, which stays open.** Record §3.9 / §4.13; probe `line-spacing`. One paragraph at 150 % whose middle line alone carries a 24 pt run gave baseline gaps of 37.11 pt in and 23.40 pt out; a paragraph-wide base would have given 43.92 for both, and the two gaps also differ from each other. `a:spcPts` is exact — `val="1800"` printed 18.00 pt. What is **not** settled: 150 %/100 % measures 1.5000 at 24 pt and 1.4891 at 9 pt, and the mixed line's gaps match neither pure value. `LAY/textbox-rich`'s `Mixed Runs` | Narrowed: sweep one paragraph at five percentages over three sizes, and decompose the boundary — whose ascent, whose descent, and whether the font's line gap is inside the multiplier. FS-06 §5's arithmetic. |
+| OPEN-15 | §7.2: `a:lnSpc/a:spcPct` multiplies *what* — the shaped line's own height, or the paragraph's largest run's? | **Resolved as asked 2026-12-03 — per line, NOT the paragraph's largest run — and NARROWED to the per-line arithmetic, which stays open.** Record §3.9 / §4.13; probe `line-spacing`. One paragraph at 150 % whose middle line alone carries a 24 pt run gave baseline gaps of 37.11 pt in and 23.40 pt out; a paragraph-wide base would have given 43.92 for both, and the two gaps also differ from each other. `a:spcPts` is exact — `val="1800"` printed 18.00 pt. What is **not** settled: 150 %/100 % measures 1.5000 at 24 pt and 1.4891 at 9 pt, and the mixed line's gaps match neither pure value. **Implemented meanwhile (§7.6, RE-1162 phase 5):** each line's whole band — ascent, descent and line gap of its largest run — scaled by the line's own factor, its baseline the scaled ascent below the band's top; that models the mixed line at 37.90 pt in and 22.52 pt out. `LAY/textbox-rich`'s `Mixed Runs` | Narrowed: sweep one paragraph at five percentages over three sizes, and decompose the boundary — whose ascent, whose descent, and whether the font's line gap is inside the multiplier. FS-06 §5's arithmetic. |
 | OPEN-16 | §7.4: `a:spAutoFit` — honour the saved geometry, or re-grow the frame to the text? | **Resolved 2026-12-03 — honour the saved geometry; do not re-grow.** Record §3.17 / §4.14; probes `autofit`, `autofit-shrunk`. A box Excel sized to five lines, made half as tall outside Excel with `a:spAutoFit` left in place, printed at the stated height with three lines gone. **A methodological note the task's own wording needs:** halving `a:ext` alone does nothing, because Excel writes `twoCellAnchor`s and OPEN-1's answer makes the anchor authoritative — the anchor is what has to shrink. `LAY/textbox-rich`'s `Clipped Body` holds the `noAutofit` control | Done. |
 | OPEN-17 | §10.1: a frame whose rectangle overlaps a repeated title band. | **Resolved 2026-12-03, and the shipped reading is OVERTURNED.** Record §3.14 / §4.15; probe `title-band`. A frame spanning rows 1–6 of a sheet with `titlesRows` `$1:$3` printed on **all seven pages** at full size, clipped on pages 2–7 to `50.4 54 417.6 63.6` pt — the three title rows and nothing else — while a body control appeared on page 1 alone. So: drawn once in the body on its own page, **and repeated on every later page clipped to the band**. "Drawn in the body slice only" would lose the frame from six pages of seven. §10.1 states the measured rule; W4213 stays registered and reports a different thing | Done. **RE-1384 wrote W4213's message** (§11), and §10.1 states what it now reports; RE-1162 phase 5 inherits the emitter, not the wording. |
 | OPEN-18 | §10.1: a frame hanging past an explicit `Print_Area`. | **Resolved 2026-12-03 — drawn, clipped to the content block. Confirmed.** Record §3.16 / §4.16; probe `print-area`. The clip in force was `50.4 54 207.36 418.56` pt — exactly `$A$1:$D$20` — and the overhanging frames' painted paths ran well past it on both axes. **New:** a frame **wholly** outside the area is not emitted at all. **This is the row a first pass of the driver got backwards** (record §2.3): the painted `re` is the frame's full box and only the clipping path says where the ink stops | Done. |
@@ -1586,3 +1679,11 @@ build.
 | OPEN-38 | §5: **an `a:ln` value outside the range its own schema type states** — `@w` below zero against `ST_LineWidth`, and `a:custDash/a:ds/@d` or `@sp` below zero against `ST_PositivePercentage`. `DrawingMlReader` admits any signed `int32` for all three, because the model records what the file said; this section is the first to spend them, and neither the standard nor this document says what a negative one draws. | **Refused, and reported**: a negative `@w` draws no stroke, a `a:custDash` with any negative stop draws the stroke continuous at its stated width, and each records `approximated` with **W4215** naming the attribute. The alternative is not a different picture but a broken run — a negative dash entry reaches `IrValidator` as `NegativeLength` (FS-08 §7) and `WorkbookConversion.WriteIr` throws, so the same workbook answers differently with `--emit-ir` and without it. The whole array is dropped rather than the one stop, so what is drawn is the file's pattern or none. Implemented in `ShapeFramePainter.Stroke` and `.Custom`; driven by `ShapeFramePainterTests`. **No fixture**: every committed workbook is schema-valid and a fixture for this would pin a fallback rather than a rule | Author `<a:ln w="-12700">` on one shape and `<a:custDash><a:ds d="-50000" sp="50000"/></a:custDash>` on another and try to open the package. If Excel repairs the file, the repair log is the answer and this row closes as "not reachable from a file Excel will open"; if it opens and draws, what it draws for each is the reading. |
 | OPEN-39 | §4: **the readings §4's banding takes where ECMA-376 states the construct and no geometry for it, and where the markup reaches outside its own schema.** Nine of them, lettered so that the code and a later record can cite one. | (a) **`@scaled="1"`**: the bands are perpendicular to §20.1.8.41's scaled vector `( w cos x, h sin x )`; the section restates no line of constant colour for that case, and the other reading — the whole field stretched, its line of constant colour along `(−w sin x, h cos x)` — differs from it whenever `w ≠ h` and x is not a multiple of 90°. (b) **`@rotWithShape`**: set, or absent as the reader reads it, the bands are taken in the shape's own box and carried by its whole transform, a flip included; clear, they are taken on the sheet over the axis-aligned bounds of the transformed box. §20.1.8.33 says which arm rotates, and neither what box the unrotated fill spans nor whether a flip counts as a rotation. (c) **An `a:path` gradient's position 0 is its focus**: the first band is the `a:fillToRect` rectangle in the first stop's colour, and the other 31 are rings between rectangles interpolated edge by edge from the focus out to the box. SpreadsheetML states that direction for the sibling construct (§18.8.24: "the inner rectangle (color 1)"); DrawingML's §20.1.8.31 and §20.1.8.36 state neither direction. (d) **`@path="circle"`, `"shape"`, and an absent or unknown `@path`** are banded on (c)'s rectangles, `approximated` with a `detail` that says so: §20.1.10.38 names the two contours and states no geometry for either. (e) **An `a:tileRect` that does not contain the box** is laid once and not repeated, and one with no area is replaced by the box; §20.1.8.33 and §20.1.8.59 tile it across the box, with an `@flip` (`ST_TileFlipMode`, §20.1.10.86) the model does not carry. `approximated`, the `detail` saying so. An empty `<a:tileRect/>` is the box and costs nothing. (f) **Ink past the gradient's rectangle** — a callout's tail, a box past its tile — takes the end bands' colours: the first and last strips and the outermost ring are unbounded, where §20.1.8.33's gradient "encompasses the entire bounding box" and says nothing past it. (g) **A `a:gradFill` stating neither `a:lin` nor `a:path`** (`EG_ShadeProperties` is `minOccurs="0"`) is banded as an unscaled `a:lin` at 0° — the reader's own reading of an absent `@ang`, and FS-01 OPEN-29 (c)'s of a cell's absent `@degree`. (h) **An absent `a:fillToRect`** is four zero insets, `CT_RelativeRect`'s attribute defaults — which by §20.1.8.31's own sentence makes the whole box the centre shade, the first stop's solid. (i) **The stops**: one whose colour names nothing — a `phClr` no reference filled, or a colour W2002 already reported — and one whose `@pos` is outside `ST_PositiveFixedPercentage`'s 0–100000 are dropped, OPEN-26's "contributes no colour" and FS-01 OPEN-29 (e)'s reading; one usable stop is drawn as its solid and none as no fill, W4202 carrying 1 or 0 (FS-01 OPEN-29 (f)); an absent `@pos` reaches this front as 0, the reader's reading. Ordering, ties, the surrounding-stop rule and the rounding are FS-01 OPEN-29 (g) and (j)'s. Implemented in `Rendlio.Layout.GradientBands` and `ShapeFramePainter.Gradient`; driven by `GradientBandsTests` and `ShapeFrameGradientTests`. **`LAY/shapes-basic`'s `Gradient Rect` reaches none of the nine** — two stops, an unscaled 90° `a:lin`, `rotWithShape="1"`, no tile — which is what makes it the control | One probe workbook exported per FS-13 §2.2, a frame per question: (a) a 2:1 `rect` at `ang="2700000" scaled="1"` — under the stretched reading its top-right and bottom-left corners are one colour, under this one they are not; (b) a `rect` at `rot="2700000"` with `rotWithShape="0"` beside one with `"1"`, and the same pair under `flipH`; (c) a `path="rect"` gradient with a point focus — which stop sits at the centre; (d) a `path="circle"`, and a `path="shape"` on a `star5` — the contours' shape; (e) `tileRect l="50000"` under `flip="none"` and `flip="x"`; (f) a `wedgeRectCallout` under a vertical gradient — the tail's colour; (g) a gradient with no shade element; (h) an `a:path` with no `a:fillToRect`; (i) a stop at `pos="150000"`, which may decide nothing beyond whether Excel opens the file. |
 | OPEN-40 | §5: **an `a:gradFill` inside `a:ln` — a gradient stroke.** §5's table states `a:solidFill` and `a:noFill` inside an `a:ln` and nothing for a gradient, and FS-08 §3.1's `strokePath` takes one `rgba`. | **One solid colour**: the stops interpolated at position 0.5 — FS-01 §6.5's M1 rule, over the stops §4 reads (OPEN-39 (i)) — `approximated` with **W4215**; a gradient with no usable stop draws no stroke. Not §4's bands: a band is a region, and a stroke has none to clip one to. Implemented in `ShapeFramePainter.LineGradient`; driven by `ShapeFrameGradientTests`. **No fixture**: no committed workbook strokes a gradient, and one would pin the fallback | Author a `rect` with a 6 pt `a:ln` carrying a black-to-white `a:gradFill` at `ang="0"`, export per FS-13 §2.2, and sample the stroke at its left and right edges. One colour means Excel strokes it solid too, and the sample says at which position; two mean the stroke follows the gradient, and this row then needs a construction — the stroke's outline filled by §4's bands. |
+| OPEN-41 | §7.3: **the face of a run that names none** — no `a:latin`; a scheme slot the reader keeps as written because it names no latin family (`+mn-ea`, `+mj-cs` and the like); or `+mn-lt`/`+mj-lt` where the theme declares no such face. §7.3 states the face as `a:latin/@typeface` and says nothing of its absence. | **The workbook's `Normal` family** — FS-01 §6.1's default font, which every other text layer of `Rendlio.Layout` falls back to — at the run's own `b`/`i`, so FS-06 §1's resolution of it reports itself. `xdr:style/a:fontRef` (the frame's `minor`/`major` reference) is the other candidate and is **not** read for the face; its colour is §7.3's second rung. Implemented in `ShapeTextLayout`; driven by `ShapeTextLayoutTests`. `LAY/textbox-rich`'s `Single Run`, which states no `a:latin` | Probe: three text boxes whose runs state no `a:latin`, on a workbook whose `Normal` font is not its theme's minor face — one under `fontRef idx="minor"`, one under `idx="major"`, one with no `xdr:style` — and read the face each prints in. |
+| OPEN-42 | §7.5: **`@upright` beside `a:bodyPr/@rot` or `@vert`.** §7.5 says the body's `@rot` "adds to the shape's rotation" and that `@upright` "cancels it"; the rig measured neither beside the other. Is "it" the shape's rotation alone, or the shape's and the body's together? | **The frame chain's turn alone** — the shape's `@rot`, a `@flipV`'s half turn and every enclosing group's — while the body's own `@rot` and `@vert` still apply. That reads "cancels it" as the rotation the sentence has just named. Implemented in `ShapeTextRules.NetAngle`; driven by `ShapeTextRulesTests`. `LAY/shape-rotation`'s `Upright Rotated` is upright in a turned shape with no body `@rot`, the case both readings agree on; no committed body states both | Probe: `upright="1"` with `bodyPr/@rot="2700000"` in a `rot="5400000"` shape, and `upright="1"` with `vert="vert"` in the same; read each text matrix. |
+| OPEN-43 | §7.5: **a text body under a flip the rig did not measure** — `@flipV` beside a rotation, both flips, a flipped or turned group around the shape. Record §3.10 measured three matrices: `flipH` the identity, `flipV` a 180° turn, `flipH` with `rot="5400000"` a 90° turn. | **Every flip-then-rotate is `R(θ)·Fh^k`, and the text takes `R(θ)` and drops `Fh^k`.** A vertical flip is `R(180°)·Fh`, so it adds a half turn and toggles the mirror; both flips together are `R(180°)` and mirror nothing; a mirroring outer level reverses the turn of the level inside it (`Fh·R(b) = R(−b)·Fh`). That reproduces all three measured matrices, and every determinant it gives the text is +1 — §7.5's "never mirrored". Implemented in `TextOrientation`; driven by `ShapeTextRulesTests` and `ShapeFrameTextReportTests`. The committed bodies reach only the measured cases | Probe: the four the record does not hold — `flipV` with 90°, `flipH` with `flipV`, a `flipH` group holding a 90° member, a 90° group holding a `flipH` member — each with a one-line body; read the text matrices. |
+| OPEN-44 | §7.2: **`a:spcBef` and `a:spcAft` stated as `a:spcPct`** — a percentage of what? §7.2 gives `a:spcPts` as an absolute and says the two "add before and after the paragraph", and states no base for a percentage. | **The adjacent line's FS-06 §5 line height** — the paragraph's first line for `spcBef`, its last for `spcAft` — the base §7.2 gives `a:lnSpc`'s own percentage. Implemented in `ShapeTextLayout.Spacing`. `LAY/textbox-rich`'s `Mixed Runs` states its spacing in points, so no committed body reaches this arm | Probe: one paragraph at 9 pt and one at 24 pt, each with `a:spcBef/a:spcPct val="50000"`, and the same pair under `lnSpc` 100 % and 200 %; read the gap above each first baseline. |
+| OPEN-45 | §7.3: **DrawingML's underline and strike vocabulary on FS-06 §8's table.** §7.3 sends `@u` and `@strike` to FS-06 §8, whose table is stated over SpreadsheetML's `single`, `double` and two accounting kinds, while `ST_TextUnderlineType` has eighteen tokens and `ST_TextStrikeType` three. Neither document states the mapping. | **`sng` is §8's `single`, `dbl` its `double`, `none` and an absent attribute no rule; the fifteen other `ST_TextUnderlineType` tokens — `words`, `heavy` and the dotted, dashed and wavy families — are drawn as `single`, `approximated` + W4209; `sngStrike` is §8's strike and `dblStrike` is drawn as it, `approximated` + W4209; a token outside the type draws no rule.** Implemented in `ShapeTextRules.Underline` and `.Strike`; driven by `ShapeTextRulesTests`. `LAY/textbox-rich`'s `Mixed Runs` states `sng` and `sngStrike`, the two exact arms | Probe: one run per `ST_TextUnderlineType` and `ST_TextStrikeType` token at 11 pt and 24 pt; read each rule's position, thickness, count and dash from the export, then decide which tokens FS-06 §8 should grow a row for. |
+| OPEN-46 | §7.3: **a bullet's geometry and numbering beyond "drawn with the paragraph's first run's font, at `@marL` and `@indent`".** Three things are not stated: where the first line's text starts after the bullet; which paragraphs of one body share an `a:buAutoNum` count ("restarts per body" says where it starts, not what carries it on); and how a scheme outside the latin numerals is written. | **The first line's text starts after the bullet and never left of `@marL`** — `max(@marL, @marL + @indent + advance)`, the hanging indent's own purpose. **One count per body**: the *k*-th paragraph carrying an `a:buAutoNum` and drawing text is numbered `@startAt + k`, an absent `@startAt` reading 1, whatever its scheme; a `buChar` paragraph or an empty one between neither advances the count nor restarts it. **Schemes written**: `arabic` from 0, `alphaLc`/`alphaUc` from 1 to 26 and `romanLc`/`romanUc` from 1 to 3999, each `Plain`, `Period`, `ParenR` or `ParenBoth`; every other scheme, and a number outside its system's range, draws no number and is reported with its own sentence. Every bullet is `approximated` + W4209 (§7.3). Implemented in `ShapeTextRules.Bullets` and `.Numeral` and in `ShapeTextLayout`; driven by `ShapeTextRulesTests` and `ShapeTextLayoutTests`. `LAY/textbox-rich`'s `Bullets` (`buChar`, `arabicPeriod`) | Probe: a body of six paragraphs mixing two `buAutoNum` schemes, a `buChar` and an empty paragraph, at three hanging depths; read each paragraph's numeral and the x of its bullet and of its first text glyph. |
+| OPEN-47 | §7.5: **a `wordArtVert` body of more than one run or more than one paragraph.** §7.5 sends the body to FS-06 §9's upright stack, which is stated over text at one size in one font, and §9 states nothing for a run boundary or a paragraph boundary inside a stack. | **One stack per body, in its first run's face, size, colour, shift and decoration**: every run's and field's characters concatenated, a paragraph boundary and an `a:br` adding no cluster — FS-06 §6.1's dropped line feed in a stacked cell — and the stack placed by `@anchor`, the first paragraph's `@algn` and `@anchorCtr`. A body whose runs resolve to another style is `approximated` + W4209, the rich-text case FS-03 §8.6 reports for a stacked cell; one restating its first run's values is not. Implemented in `ShapeTextLayout` and `ShapeTextRules`. No committed body states `wordArtVert` | Probe: a `wordArtVert` body of two paragraphs and two runs at different sizes and colours; read each glyph's position, size and colour. |
+| OPEN-48 | §7.5: **the box a turned body is laid out in.** The body rect turns with its frame, and the text by the net angle — the frame's turn, `a:bodyPr/@rot` and `@vert`, less what `@upright` cancels. Where the two differ by a quarter turn — a `vert` body in a level shape, a body turned by its own `@rot`, an `upright` body in a turned shape — is a line as long as the rect's width or as its height? §7.5 does not say. | **The rect as the text's own frame sees it**: where the text and the rect stand an odd number of quarter turns apart, the lines are laid out across the rect's height — its sides exchanged about its centre — and otherwise across its width; a difference that is no multiple of a quarter turn leaves no side level and takes the rect as it stands. So a `vert` body's lines run down its height, a body turned 90° by its own `@rot` stays inside the box it is turned in, and an `upright` body in a shape at 90° wraps across the box as it stands on the page. Implemented in `ShapeTextRules.TurnsLayoutBox`; driven by `ShapeTextLayoutTests`. `LAY/textbox-rich`'s `Vertical 270`, `LAY/shape-rotation`'s `Body Rot90` and `Upright Rotated` | Probe: each of the three cases with a body long enough to wrap, and a fourth at `bodyPr/@rot="1800000"`; read each line's extent against the rect's two sides. |

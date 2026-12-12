@@ -1,0 +1,470 @@
+using Rendlio.Model;
+using Rendlio.Report;
+using static Rendlio.Layout.Tests.ShapeTextMarkup;
+
+namespace Rendlio.Layout.Tests;
+
+/// <summary>
+/// FS-19 §7's decisions that are read off the markup alone — <see cref="TextOrientation"/> and
+/// <see cref="ShapeTextRules"/> — at the edges no committed workbook holds.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Why the model is built here.</b> <c>LAY/textbox-rich</c>, <c>LAY/shape-rotation</c> and
+/// <c>LAY/group-shapes</c> hold one body per arm of §7 that Excel's own UI writes, and every one of
+/// them is schema-valid. What they cannot hold without becoming a table of edge cases is the rest of
+/// each vocabulary — the fifteen underline tokens FS-06 §8 has no row for, the autonumber schemes
+/// this module does not write, the flips the rig never measured beside a rotation — and those are
+/// the rows below.
+/// </para>
+/// <para>
+/// <b>Every reading that goes past what FS-19 states is named by its OPEN row</b> (OPEN-42, 43, 45,
+/// 46, 47, 48), so a rig measurement that settles one of them lands on the assertion that pins the
+/// reading it replaces.
+/// </para>
+/// </remarks>
+public sealed class ShapeTextRulesTests
+{
+    private const long Quarter = TextOrientation.QuarterTurn;
+    private const long Half = TextOrientation.HalfTurn;
+
+    /// <summary>
+    /// FS-19 §3's flip-then-rotate for one level, as the turn a text body takes and the mirror it
+    /// drops — the three matrices record §3.10 measured, and the two §7.5 composes from them.
+    /// </summary>
+    /// <remarks>
+    /// The first three non-trivial rows are measured: <c>flipH</c> leaves the text at the identity,
+    /// <c>flipV</c> turns it 180° (<c>[-1 0 0 -1]</c>), and <c>flipH</c> with <c>rot="5400000"</c>
+    /// turns it 90° clockwise. Both flips together is <c>R(180°)</c> outright, so it carries no mirror
+    /// at all; <c>flipV</c> beside a rotation is OPEN-43's reading.
+    /// </remarks>
+    [Theory]
+    [InlineData(false, false, 0L, 0L, false)]
+    [InlineData(true, false, 0L, 0L, true)]
+    [InlineData(false, true, 0L, Half, true)]
+    [InlineData(true, false, Quarter, Quarter, true)]
+    [InlineData(true, true, 0L, Half, false)]
+    [InlineData(false, true, Quarter, Quarter + Half, true)]
+    [InlineData(false, false, -Quarter, Quarter + Half, false)]
+    public void One_levels_flip_and_rotation_is_a_turn_and_whether_it_mirrors(
+        bool flipH,
+        bool flipV,
+        long rotation,
+        long angle,
+        bool mirrored)
+    {
+        var turn = TextOrientation.Of(flipH, flipV, rotation);
+
+        turn.Angle.ShouldBe(angle);
+        turn.Mirrored.ShouldBe(mirrored);
+    }
+
+    /// <summary>
+    /// A mirroring outer level reverses the turn of the level inside it — <c>Fh·R(b) = R(−b)·Fh</c>
+    /// — which is how a member's 90° reads under a <c>flipH</c> group (OPEN-43).
+    /// </summary>
+    [Fact]
+    public void A_flipped_group_reverses_its_members_turn_and_two_mirrors_cancel()
+    {
+        var group = TextOrientation.Of(flipH: true, flipV: false, 0);
+        var member = TextOrientation.Of(flipH: false, flipV: false, Quarter);
+
+        TextOrientation chain = group.Then(member);
+        chain.Angle.ShouldBe(3 * Quarter, "the member's quarter turn clockwise is counter-clockwise in a mirrored group");
+        chain.Mirrored.ShouldBeTrue();
+
+        // The control: the same member under a group that does not mirror keeps its own turn.
+        TextOrientation.Of(false, false, Quarter).Then(member).Angle.ShouldBe(Half);
+
+        // And a flipped member inside a flipped group is not mirrored at all.
+        group.Then(TextOrientation.Of(flipH: true, flipV: false, 0)).Mirrored.ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData(0L, 0L)]
+    [InlineData(TextOrientation.FullTurn, 0L)]
+    [InlineData(-1L, TextOrientation.FullTurn - 1)]
+    [InlineData((2 * TextOrientation.FullTurn) + 5, 5L)]
+    [InlineData(-Half, Half)]
+    public void An_angle_normalises_into_one_turn(long angle, long normalised) =>
+        TextOrientation.Normalised(angle).ShouldBe(normalised);
+
+    /// <summary>
+    /// FS-19 §7.5's net turn: the chain's, plus <c>a:bodyPr/@rot</c>, plus <c>@vert</c>'s quarter
+    /// turns — with <c>@upright</c> cancelling the chain's share only (OPEN-42).
+    /// </summary>
+    [Theory]
+    [InlineData(Quarter, null, null, null, Quarter)]
+    [InlineData(Quarter, true, null, null, 0L)]
+    [InlineData(Quarter, true, (int)Quarter, null, Quarter)]
+    [InlineData(0L, null, (int)Quarter, null, Quarter)]
+    [InlineData(0L, null, null, TextVertical.Vertical, Quarter)]
+    [InlineData(0L, null, null, TextVertical.Vertical270, 3 * Quarter)]
+    [InlineData(0L, null, null, TextVertical.WordArtVertical, 0L)]
+    [InlineData(0L, null, null, TextVertical.EastAsianVertical, Quarter)]
+    [InlineData(0L, null, null, TextVertical.MongolianVertical, Quarter)]
+    [InlineData(0L, null, null, TextVertical.WordArtVerticalRightToLeft, Quarter)]
+    [InlineData(Quarter, null, null, TextVertical.Vertical270, 0L)]
+    public void A_bodys_net_turn_sums_the_chain_its_own_rotation_and_its_vertical_type(
+        long chain,
+        bool? upright,
+        int? rotation,
+        TextVertical? vertical,
+        long net)
+    {
+        BodyProperties properties = BodyProperties.Default with
+        {
+            Upright = upright,
+            Rotation = rotation,
+            Vertical = vertical,
+        };
+
+        ShapeTextRules.NetAngle(properties, new TextOrientation(chain, Mirrored: false)).ShouldBe(net);
+    }
+
+    /// <summary>
+    /// FS-19 §7.5's own case: <c>vert270</c> inside a shape at <c>rot="5400000"</c> nets to a whole
+    /// turn and is drawn level — which a matrix product of the two would reach only to a rounding.
+    /// </summary>
+    [Fact]
+    public void Vert270_in_a_shape_turned_a_quarter_nets_to_exactly_zero()
+    {
+        BodyProperties vert270 = BodyProperties.Default with { Vertical = TextVertical.Vertical270 };
+        var chain = TextOrientation.Of(flipH: false, flipV: false, Quarter);
+
+        long net = ShapeTextRules.NetAngle(vert270, chain);
+
+        net.ShouldBe(0L);
+        ShapeTextRules.ClipsExactly(net, chain).ShouldBeFalse(
+            "the body is level but its rect is not: the chain turns it a quarter, so its height is "
+            + "the page's width and no clipRect on it is the body's own");
+    }
+
+    /// <summary>
+    /// OPEN-48's layout box: the body rect's sides are exchanged exactly where the text and the rect
+    /// it sits in are a quarter turn apart.
+    /// </summary>
+    [Theory]
+    [InlineData(Quarter, 0L, true)]
+    [InlineData(3 * Quarter, 0L, true)]
+    [InlineData(Quarter, Quarter, false)]
+    [InlineData(0L, Quarter, true)]
+    [InlineData(0L, Half, false)]
+    [InlineData(Half, 0L, false)]
+    [InlineData(Quarter / 2, 0L, false)]
+    public void The_layout_box_turns_where_the_text_and_its_rect_are_a_quarter_apart(
+        long net,
+        long chain,
+        bool turns) =>
+        ShapeTextRules.TurnsLayoutBox(net, new TextOrientation(chain, Mirrored: false)).ShouldBe(turns);
+
+    /// <summary>
+    /// §7.4's <c>clipRect</c> is given only where the text is level and the rect lands with its own
+    /// axes — a whole or a half turn of the chain.
+    /// </summary>
+    [Theory]
+    [InlineData(0L, 0L, true)]
+    [InlineData(0L, Half, true)]
+    [InlineData(0L, Quarter, false)]
+    [InlineData(Quarter, 0L, false)]
+    [InlineData(Quarter, Quarter, false)]
+    public void Only_a_level_body_in_an_axis_aligned_rect_clips_exactly(long net, long chain, bool exact) =>
+        ShapeTextRules.ClipsExactly(net, new TextOrientation(chain, Mirrored: false)).ShouldBe(exact);
+
+    [Theory]
+    [InlineData(TextOverflow.Clip, null, true)]
+    [InlineData(TextOverflow.Ellipsis, null, true)]
+    [InlineData(null, TextOverflow.Clip, true)]
+    [InlineData(TextOverflow.Overflow, TextOverflow.Overflow, false)]
+    [InlineData(null, null, false)]
+    public void A_body_asks_for_a_clip_on_either_axis(TextOverflow? vertical, TextOverflow? horizontal, bool asks) =>
+        ShapeTextRules.AsksForClip(BodyProperties.Default with
+        {
+            VerticalOverflow = vertical,
+            HorizontalOverflow = horizontal,
+        }).ShouldBe(asks);
+
+    /// <summary>
+    /// §7: an empty body draws nothing — read as "no run carries a character" — and a run of spaces
+    /// is characters.
+    /// </summary>
+    [Fact]
+    public void A_body_draws_when_a_run_or_a_cached_field_carries_a_character_and_spaces_count()
+    {
+        ShapeTextRules.Draws(null).ShouldBeFalse();
+        ShapeTextRules.Draws(Body()).ShouldBeFalse("no paragraph at all");
+        ShapeTextRules.Draws(Body(Paragraph(null))).ShouldBeFalse("one paragraph holding no run");
+        ShapeTextRules.Draws(Body(Paragraph(null, new TextRun.Break(null), new TextRun.Break(null))))
+            .ShouldBeFalse("a paragraph of nothing but a:br is height and no character");
+        ShapeTextRules.Draws(Body(Paragraph(null, Run(string.Empty)))).ShouldBeFalse();
+        ShapeTextRules.Draws(Body(Paragraph(null, new TextRun.Field("TxLink", null, null))))
+            .ShouldBeFalse("§7.3: a field with no cached text draws nothing");
+
+        ShapeTextRules.Draws(Body(Paragraph(null, Run("   ")))).ShouldBeTrue("spaces have no ink and are still text");
+        ShapeTextRules.Draws(Body(Paragraph(null, new TextRun.Field("TxLink", "42", null)))).ShouldBeTrue();
+    }
+
+    /// <summary>
+    /// §7.3's colour ladder — run fill, then <c>a:fontRef</c>, then black (OPEN-13 resolved) — with a
+    /// placeholder stepping past its rung rather than being painted as its carrier value.
+    /// </summary>
+    [Fact]
+    public void The_colour_ladder_steps_past_a_rung_that_names_no_colour()
+    {
+        var own = ShapeColor.Of(new Rgba(0x112233FFu));
+        var referenced = ShapeColor.Of(new Rgba(0xFFFFFFFFu));
+        var placeholder = ShapeColor.Placeholder([]);
+
+        ShapeTextRules.Colour(Properties(color: own), referenced).ShouldBe(own);
+        ShapeTextRules.Colour(Properties(color: placeholder), referenced).ShouldBe(referenced);
+        ShapeTextRules.Colour(null, referenced).ShouldBe(referenced);
+        ShapeTextRules.Colour(null, placeholder).ShouldBeNull("black, the ladder's last rung");
+        ShapeTextRules.Colour(null, null).ShouldBeNull();
+    }
+
+    /// <summary>
+    /// <c>@u</c> on FS-06 §8's table: <c>sng</c> and <c>dbl</c> are its own, every other
+    /// <c>ST_TextUnderlineType</c> token is its single rule and approximated (OPEN-45), and a token
+    /// outside the type draws nothing.
+    /// </summary>
+    [Theory]
+    [InlineData("sng", UnderlineKind.Single, false)]
+    [InlineData("dbl", UnderlineKind.Double, false)]
+    [InlineData("none", UnderlineKind.None, false)]
+    [InlineData(null, UnderlineKind.None, false)]
+    [InlineData("words", UnderlineKind.Single, true)]
+    [InlineData("heavy", UnderlineKind.Single, true)]
+    [InlineData("dotted", UnderlineKind.Single, true)]
+    [InlineData("dottedHeavy", UnderlineKind.Single, true)]
+    [InlineData("dash", UnderlineKind.Single, true)]
+    [InlineData("dashHeavy", UnderlineKind.Single, true)]
+    [InlineData("dashLong", UnderlineKind.Single, true)]
+    [InlineData("dashLongHeavy", UnderlineKind.Single, true)]
+    [InlineData("dotDash", UnderlineKind.Single, true)]
+    [InlineData("dotDashHeavy", UnderlineKind.Single, true)]
+    [InlineData("dotDotDash", UnderlineKind.Single, true)]
+    [InlineData("dotDotDashHeavy", UnderlineKind.Single, true)]
+    [InlineData("wavy", UnderlineKind.Single, true)]
+    [InlineData("wavyHeavy", UnderlineKind.Single, true)]
+    [InlineData("wavyDbl", UnderlineKind.Single, true)]
+    [InlineData("single", UnderlineKind.None, false)]
+    [InlineData("Sng", UnderlineKind.None, false)]
+    public void An_underline_token_maps_onto_FS_06s_table(string? token, UnderlineKind kind, bool approximated)
+    {
+        ShapeTextRules.Underline(token, out bool reached).ShouldBe(kind);
+        reached.ShouldBe(approximated);
+    }
+
+    [Theory]
+    [InlineData("sngStrike", true, false)]
+    [InlineData("dblStrike", true, true)]
+    [InlineData("noStrike", false, false)]
+    [InlineData(null, false, false)]
+    public void A_strike_token_maps_onto_FS_06s_single_strike(string? token, bool strikes, bool approximated)
+    {
+        ShapeTextRules.Strike(token, out bool reached).ShouldBe(strikes);
+        reached.ShouldBe(approximated);
+    }
+
+    /// <summary>
+    /// §7.3's numbering restarts per body, and within one the k-th numbered paragraph that draws
+    /// text is <c>@startAt + k</c> — OPEN-46's reading of the count, which an empty paragraph and a
+    /// character bullet neither advance nor break.
+    /// </summary>
+    [Fact]
+    public void A_bodys_autonumber_counts_its_numbered_paragraphs_that_draw_text()
+    {
+        ParagraphProperties numbered = ParagraphProperties.Inherited with
+        {
+            Bullet = new TextBullet.AutoNumber("arabicPeriod", StartAt: null),
+        };
+
+        ParagraphProperties dotted = ParagraphProperties.Inherited with { Bullet = new TextBullet.Character("•") };
+
+        TextBody body = Body(
+            Paragraph(numbered, Run("one")),
+            Paragraph(numbered, new TextRun.Break(null)),
+            Paragraph(dotted, Run("between")),
+            Paragraph(numbered, Run("two")),
+            Paragraph(ParagraphProperties.Inherited with { Bullet = TextBullet.Nothing }, Run("none")),
+            Paragraph(ParagraphProperties.Inherited with { Bullet = new TextBullet.Character(null) }, Run("no char")),
+            Paragraph(numbered, Run("three")));
+
+        ShapeTextRules.Bullets(body).Select(static bullet => bullet?.Text)
+            .ShouldBe(["1.", null, "•", "2.", null, null, "3."]);
+
+        // @startAt is where the count begins, and it begins again in the next body.
+        TextBody started = Body(
+            Paragraph(ParagraphProperties.Inherited with { Bullet = new TextBullet.AutoNumber("romanUcParenR", 4) }, Run("a")),
+            Paragraph(ParagraphProperties.Inherited with { Bullet = new TextBullet.AutoNumber("romanUcParenR", 4) }, Run("b")));
+
+        ShapeTextRules.Bullets(started).Select(static bullet => bullet?.Text).ShouldBe(["IV)", "V)"]);
+    }
+
+    /// <summary>
+    /// The schemes whose names state their whole rendering, over the range each numeral system has
+    /// one spelling for — and nothing for the rest (OPEN-46).
+    /// </summary>
+    [Theory]
+    [InlineData("arabicPlain", 0, "0")]
+    [InlineData("arabicPeriod", 3, "3.")]
+    [InlineData("arabicParenR", 3, "3)")]
+    [InlineData("arabicParenBoth", 12, "(12)")]
+    [InlineData("alphaLcPeriod", 1, "a.")]
+    [InlineData("alphaUcParenR", 26, "Z)")]
+    [InlineData("alphaLcParenBoth", 2, "(b)")]
+    [InlineData("romanUcPeriod", 1994, "MCMXCIV.")]
+    [InlineData("romanLcParenBoth", 4, "(iv)")]
+    [InlineData("romanUcParenR", 3999, "MMMCMXCIX)")]
+    [InlineData("arabicPeriod", -1, null)]
+    [InlineData("alphaLcPeriod", 27, null)]
+    [InlineData("alphaUcPeriod", 0, null)]
+    [InlineData("romanUcPeriod", 0, null)]
+    [InlineData("romanUcPeriod", 4000, null)]
+    [InlineData("arabicDbPeriod", 1, null)]
+    [InlineData("arabic1Minus", 1, null)]
+    [InlineData("circleNumDbPlain", 1, null)]
+    [InlineData("ea1ChsPeriod", 1, null)]
+    [InlineData("thaiNumPeriod", 1, null)]
+    [InlineData("hebrew2Minus", 1, null)]
+    [InlineData(null, 1, null)]
+    public void An_autonumber_is_written_in_the_schemes_it_names_and_no_others(string? scheme, int number, string? text) =>
+        ShapeTextRules.Numeral(scheme, number).ShouldBe(text);
+
+    /// <summary>
+    /// Every §7 rule the markup fires, one body per rule, each beside a control that differs from it
+    /// by the one attribute.
+    /// </summary>
+    [Fact]
+    public void Each_rule_fires_on_the_attribute_that_names_it_and_not_on_its_control()
+    {
+        Rules(Body(Paragraph(Aligned(TextAlignment.Justify), Run("x")))).ShouldBe([ShapeTextRule.Justified]);
+        Rules(Body(Paragraph(Aligned(TextAlignment.Distributed), Run("x")))).ShouldBe([ShapeTextRule.Justified]);
+        Rules(Body(Paragraph(Aligned(TextAlignment.Right), Run("x")))).ShouldBeEmpty();
+
+        Rules(Body(Paragraph(Bulleted(new TextBullet.Character("•")), Run("x")))).ShouldBe([ShapeTextRule.Bullet]);
+        Rules(Body(Paragraph(Bulleted(new TextBullet.AutoNumber("arabicPeriod", null)), Run("x"))))
+            .ShouldBe([ShapeTextRule.Bullet]);
+        Rules(Body(Paragraph(Bulleted(new TextBullet.AutoNumber("circleNumDbPlain", null)), Run("x"))))
+            .ShouldBe([ShapeTextRule.BulletUnnumbered]);
+        Rules(Body(Paragraph(Bulleted(TextBullet.Nothing), Run("x")))).ShouldBeEmpty();
+
+        Rules(Body(Paragraph(null, Run("x", Properties(underline: "wavy"))))).ShouldBe([ShapeTextRule.Decoration]);
+        Rules(Body(Paragraph(null, Run("x", Properties(strike: "dblStrike"))))).ShouldBe([ShapeTextRule.Decoration]);
+        Rules(Body(Paragraph(null, Run("x", Properties(underline: "sng", strike: "sngStrike"))))).ShouldBeEmpty();
+
+        ShapeColor dropped = new(new Rgba(0x336699FFu), IsPlaceholder: false, [], ["satMod"]);
+        Rules(Body(Paragraph(null, Run("x", Properties(color: dropped))))).ShouldBe([ShapeTextRule.ColorTransform]);
+        Rules(Body(Paragraph(null, Run("x"))), fontColour: dropped).ShouldBe(
+            [ShapeTextRule.ColorTransform],
+            "the fontRef rung is the run's colour when the run states none");
+
+        BodyProperties ellipsis = BodyProperties.Default with { VerticalOverflow = TextOverflow.Ellipsis };
+        Rules(Body(ellipsis, Paragraph(null, Run("x")))).ShouldBe([ShapeTextRule.Ellipsis]);
+
+        BodyProperties clip = BodyProperties.Default with { VerticalOverflow = TextOverflow.Clip };
+        Rules(Body(clip, Paragraph(null, Run("x")))).ShouldBeEmpty("a level body is clipped exactly");
+        Rules(Body(clip, Paragraph(null, Run("x"))), exactClip: false).ShouldBe([ShapeTextRule.TurnedClip]);
+        Rules(Body(ellipsis, Paragraph(null, Run("x"))), exactClip: false)
+            .ShouldBe([ShapeTextRule.Ellipsis, ShapeTextRule.TurnedClip]);
+
+        foreach (TextVertical script in new[]
+        {
+            TextVertical.EastAsianVertical,
+            TextVertical.MongolianVertical,
+            TextVertical.WordArtVerticalRightToLeft,
+        })
+        {
+            Rules(Body(BodyProperties.Default with { Vertical = script }, Paragraph(null, Run("x"))))
+                .ShouldBe([ShapeTextRule.VerticalScript], script.ToString());
+        }
+
+        Rules(Body(BodyProperties.Default with { Vertical = TextVertical.Vertical }, Paragraph(null, Run("x"))))
+            .ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// A rule is about a paragraph that draws text: one of nothing but <c>a:br</c> fires none, however
+    /// its own properties read.
+    /// </summary>
+    [Fact]
+    public void A_paragraph_that_draws_nothing_fires_no_rule()
+    {
+        ParagraphProperties everything = new(
+            TextAlignment.Justify,
+            MarginLeft: null,
+            Indent: null,
+            LineSpacing: null,
+            SpaceBefore: null,
+            SpaceAfter: null,
+            new TextBullet.Character("•"));
+
+        Rules(Body(Paragraph(everything, new TextRun.Break(Properties(underline: "wavy"))), Paragraph(null, Run("x"))))
+            .ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// OPEN-47: a <c>wordArtVert</c> stack is one font, so runs that resolve to another are reported —
+    /// and a run restating its neighbour's values in other words is not rich text.
+    /// </summary>
+    [Fact]
+    public void A_stack_reports_runs_that_resolve_to_a_different_style_and_only_those()
+    {
+        BodyProperties stacked = BodyProperties.Default with { Vertical = TextVertical.WordArtVertical };
+
+        Rules(Body(stacked, Paragraph(null, Run("AB"), Run("CD", Properties(size: 2400)))))
+            .ShouldBe([ShapeTextRule.StackedRichText]);
+
+        Rules(Body(stacked, Paragraph(null, Run("AB"), Run("CD", Properties(size: 1100)), new TextRun.Break(null))))
+            .ShouldBeEmpty("an absent @sz is 1100, so the second run states the first one's size");
+
+        Rules(Body(stacked, Paragraph(null, Run("AB", Properties(underline: "none")), Run("CD"))))
+            .ShouldBeEmpty("none and an absent @u are the same rule");
+    }
+
+    /// <summary>
+    /// The grades and the two codes: §7.5's missing outline is the one <c>unsupported</c> and carries
+    /// no W4209, a dropped colour transform carries none either, and every other rule is
+    /// <c>approximated</c> with a reading of its own.
+    /// </summary>
+    [Fact]
+    public void Every_rule_has_a_grade_a_sentence_and_a_reading_where_FS_19_gives_it_a_code()
+    {
+        ShapeTextRule[] rules = Enum.GetValues<ShapeTextRule>();
+
+        foreach (ShapeTextRule rule in rules)
+        {
+            FeatureStatus expected = rule switch
+            {
+                ShapeTextRule.OutlinesMissing => FeatureStatus.Unsupported,
+                ShapeTextRule.None => FeatureStatus.Rendered,
+                _ => FeatureStatus.Approximated,
+            };
+
+            ShapeTextRules.StatusOf(rule).ShouldBe(expected, rule.ToString());
+            ShapeTextRules.Sentence(rule).StartsWith("§7", StringComparison.Ordinal).ShouldBeTrue(rule.ToString());
+
+            if (rule is ShapeTextRule.OutlinesMissing or ShapeTextRule.ColorTransform or ShapeTextRule.None)
+            {
+                ShapeTextRules.Reading(rule).ShouldBeNull(rule.ToString());
+            }
+            else
+            {
+                ShapeTextRules.Reading(rule).ShouldNotBeNullOrWhiteSpace(rule.ToString());
+            }
+        }
+
+        // One fixed sentence per rule — FS-09 §6 keeps the first detail per (id, status), so two rules
+        // sharing a sentence would make the report unable to say which one fired.
+        rules.Select(ShapeTextRules.Sentence).Distinct(StringComparer.Ordinal).Count().ShouldBe(rules.Length);
+    }
+
+    private static List<ShapeTextRule> Rules(TextBody body, bool exactClip = true, ShapeColor? fontColour = null) =>
+        [.. ShapeTextRules.Rules(body, exactClip, fontColour)];
+
+    private static ParagraphProperties Aligned(TextAlignment alignment) =>
+        ParagraphProperties.Inherited with { Alignment = alignment };
+
+    private static ParagraphProperties Bulleted(TextBullet bullet) =>
+        ParagraphProperties.Inherited with { Bullet = bullet };
+}

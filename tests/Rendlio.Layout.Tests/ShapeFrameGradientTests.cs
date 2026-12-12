@@ -250,6 +250,7 @@ public sealed class ShapeFrameGradientTests
         // §4's a:grpFill row is resolved before the fill is read, so a member inheriting a gradient
         // is banded exactly as one that states it.
         var report = new ReportBuilder(LayoutStageMessages.Messages);
+        using var text = ShapeTextStage.Create(report);
         IReadOnlyList<IrOp> ops = Painted(ShapeFramePainter.Plan(
             new DrawingFrame(
                 DrawingFrameKind.GroupShape,
@@ -292,7 +293,8 @@ public sealed class ShapeFrameGradientTests
                 PrintsWithSheet: true),
             Frame,
             Where,
-            report));
+            report,
+            text.Layout));
 
         ops.OfType<IrFillPathOp>().Count().ShouldBe(32);
         LayoutReport.Seal(report).Warnings.ShouldHaveSingleItem().Code.ShouldBe(ShapeWarnings.GradientBanded);
@@ -690,6 +692,7 @@ public sealed class ShapeFrameGradientTests
         // a donut 26 (see A_page_of_bands_passes_IrValidator), so a group holding both is one W4202
         // whose count is whichever member came first — and both members are still drawn.
         var report = new ReportBuilder(LayoutStageMessages.Messages);
+        using var text = ShapeTextStage.Create(report);
         IReadOnlyList<IrOp> ops = Painted(ShapeFramePainter.Plan(
             new DrawingFrame(
                 DrawingFrameKind.GroupShape,
@@ -715,7 +718,8 @@ public sealed class ShapeFrameGradientTests
                 PrintsWithSheet: true),
             Frame,
             Where,
-            report));
+            report,
+            text.Layout));
 
         ops.OfType<IrFillPathOp>().Count().ShouldBe(32 + 26);
 
@@ -829,7 +833,8 @@ public sealed class ShapeFrameGradientTests
         ShapeFramePainter.Grade(frame, Where, diagnosed);
 
         var converted = new ReportBuilder(LayoutStageMessages.Messages);
-        ShapeFramePainter.Plan(frame, new IrRect(0.0, 0.0, 100.0, 100.0), Where, converted)
+        using var text = ShapeTextStage.Create(converted);
+        ShapeFramePainter.Plan(frame, new IrRect(0.0, 0.0, 100.0, 100.0), Where, converted, text.Layout)
             .ShouldNotBeNull()
             .Paint(new FrameTransform(0.0, 0.0, 1.0), new IrRect(0.0, 0.0, 100.0, 100.0))
             .OfType<IrFillPathOp>()
@@ -857,8 +862,11 @@ public sealed class ShapeFrameGradientTests
         new(TwoStops, new GradientShading.Linear(angle, false), true, null);
 
     /// <summary>Plans one frame in <see cref="Frame"/>.</summary>
-    private static ShapeFramePlan? Plan(DrawingFrame frame, ReportBuilder report) =>
-        ShapeFramePainter.Plan(frame, Frame, Where, report);
+    private static ShapeFramePlan? Plan(DrawingFrame frame, ReportBuilder report)
+    {
+        using var text = ShapeTextStage.Create(report);
+        return ShapeFramePainter.Plan(frame, Frame, Where, report, text.Layout);
+    }
 
     /// <summary>The plan's ops on a page at the sheet's own origin and scale.</summary>
     private static IReadOnlyList<IrOp> Painted(ShapeFramePlan? plan) =>
@@ -929,11 +937,16 @@ public sealed class ShapeFrameGradientTests
         ]);
 
     /// <summary>The fills a frame paints on a page at the sheet's own origin and scale.</summary>
-    private static IrFillPathOp[] Fills(DrawingFrame frame, IrRect rect) =>
-    [
-        .. (ShapeFramePainter.Plan(frame, rect, Where, Report())?.Paint(new FrameTransform(0.0, 0.0, 1.0), rect) ?? [])
-            .OfType<IrFillPathOp>(),
-    ];
+    private static IrFillPathOp[] Fills(DrawingFrame frame, IrRect rect)
+    {
+        ReportBuilder report = Report();
+        using var text = ShapeTextStage.Create(report);
+        return
+        [
+            .. (ShapeFramePainter.Plan(frame, rect, Where, report, text.Layout)?.Paint(new FrameTransform(0.0, 0.0, 1.0), rect) ?? [])
+                .OfType<IrFillPathOp>(),
+        ];
+    }
 
     /// <summary>A one-cell anchor; the painter takes its rectangle as an argument, not from here.</summary>
     private static DrawingAnchor Anchor { get; } = new(

@@ -265,56 +265,41 @@ public sealed class ShapeFixtureTests
     }
 
     /// <summary>
-    /// The pre-render pass flags only the kinds layer 7 does not draw — which, since RE-1162 phase
-    /// 4a, is the text box alone.
+    /// The pre-render pass flags no frame of the five, because layer 7 draws every kind they hold —
+    /// the text box's body included, since RE-1162 phase 5.
     /// </summary>
     /// <remarks>
     /// <para>
     /// <b>FS-19 §11's split, from the side that gave the rows up.</b> "A frame kind layer 7 draws is
     /// reported by the layer at the moment of drawing; the pre-render emitter reports only the kinds
     /// it does not yet draw, and stops reporting a kind when its rendering child lands." RE-1162
-    /// phase 4a is that child for <c>xdr:sp</c>, <c>xdr:cxnSp</c> and <c>xdr:grpSp</c>, so
-    /// <c>DrawingFrames.Report</c> no longer emits their three ids and the report gains no second
-    /// count of any frame. <c>F-LAY-textbox</c> stays here until phase 5 draws a body.
+    /// phase 4a was that child for the outlines of <c>xdr:sp</c>, <c>xdr:cxnSp</c> and
+    /// <c>xdr:grpSp</c>, and phase 5 is it for a body, so <c>DrawingFrames.Report</c> emits none of
+    /// the five ids and the report gains no second count of any frame.
     /// </para>
     /// <para>
-    /// <b>A text box is the one frame two passes both name, and they name different things.</b> Its
-    /// outline is §2–§5's and is drawn — one <c>F-LAY-shape</c> occurrence, written by the layer —
-    /// while its body is not, which is the <c>F-LAY-textbox</c> <c>unsupported</c> below. §11 states
-    /// that pair outright: "a shape with text is one <c>F-LAY-shape</c> <b>and</b> one
-    /// <c>F-LAY-textbox</c>, which are two true sentences about one object rather than a double
-    /// count of either."
+    /// <b>A text box is still two sentences, and both are now the layer's.</b> Its outline is
+    /// §2–§5's — one <c>F-LAY-shape</c> occurrence — and its body is §7's — one
+    /// <c>F-LAY-textbox</c> — which is §11's "two true sentences about one object";
+    /// <c>ShapeRenderFixtureTests</c> holds the layer to both.
     /// </para>
     /// </remarks>
     /// <param name="fixture">The <c>LAY/name</c> id.</param>
     [Theory]
     [MemberData(nameof(Fixtures))]
-    public void Only_the_kinds_layer_7_leaves_undrawn_are_flagged_before_the_render(string fixture)
+    public void No_frame_layer_7_draws_is_flagged_before_the_render(string fixture)
     {
         LayoutFixtureRunResult parse = LayoutFixtureRun.Read(fixture);
         var builder = new ReportBuilder(LayoutFixtureRun.ParseMessages);
         DrawingFrames.Report(parse.Workbook, builder);
         CompatibilityReport report = LayoutReport.Seal(builder);
 
-        IReadOnlyList<ShapeFrame> boxes =
-        [
-            .. ShapeFixtures.Sheets(fixture)
-                .SelectMany(static sheet => sheet.Frames)
-                .Where(static frame => Expected(frame) == DrawingFrameKind.TextBox),
-        ];
+        // The control: every one of the five declares at least one frame, so an empty report is the
+        // pass declining them and not a parse that found nothing to decline.
+        ShapeFixtures.Sheets(fixture).SelectMany(static sheet => sheet.Frames).ShouldNotBeEmpty(fixture);
+        parse.Workbook.Sheets.SelectMany(static sheet => sheet.Drawings).ShouldNotBeEmpty(fixture);
 
-        if (boxes.Count == 0)
-        {
-            report.Features.ShouldBeEmpty(fixture);
-            return;
-        }
-
-        // One id and one status: a hidden text box would add `skipped`, and none of the five
-        // fixtures declares one — which this assertion is also what says.
-        report.Features.Select(static entry => (entry.Id, entry.Status))
-            .ShouldBe([(Features.F_LAY_Textbox, FeatureStatus.Unsupported)], fixture);
-
-        report.Features[0].Count.ShouldBe(boxes.Count, fixture);
+        report.Features.ShouldBeEmpty(fixture);
     }
 
     private static int Members(ShapeFrame frame) =>

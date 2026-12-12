@@ -161,11 +161,13 @@ public sealed class ShapeFramePainterTests
     public void A_group_whose_members_both_state_effects_raises_one_W4205_for_the_frame()
     {
         var report = new ReportBuilder(LayoutStageMessages.Messages);
+        using var text = ShapeTextStage.Create(report);
         ShapeFramePainter.Plan(
             GroupFrame(ChildSpace(), Member("Shadowed One", shadow: true), Member("Shadowed Two", shadow: true)),
             Frame,
             Where,
-            report);
+            report,
+            text.Layout);
 
         CompatibilityReport sealed_ = LayoutReport.Seal(report);
 
@@ -200,11 +202,13 @@ public sealed class ShapeFramePainterTests
     public void A_group_whose_members_both_state_a_tier_two_preset_earns_one_registry_row()
     {
         var report = new ReportBuilder(LayoutStageMessages.Messages);
+        using var text = ShapeTextStage.Create(report);
         ShapeFramePainter.Plan(
             GroupFrame(ChildSpace(), Member("Cube One", preset: "cube"), Member("Cube Two", preset: "cube")),
             Frame,
             Where,
-            report);
+            report,
+            text.Layout);
 
         CompatibilityReport sealed_ = LayoutReport.Seal(report);
 
@@ -512,8 +516,11 @@ public sealed class ShapeFramePainterTests
     private static readonly ReportLocation Where = new("Sheet1", "A1", FrameName);
 
     /// <summary>Plans one frame and returns its plan.</summary>
-    private static ShapeFramePlan? Plan(DrawingFrame frame, ReportBuilder report) =>
-        ShapeFramePainter.Plan(frame, Frame, Where, report);
+    private static ShapeFramePlan? Plan(DrawingFrame frame, ReportBuilder report)
+    {
+        using var text = ShapeTextStage.Create(report);
+        return ShapeFramePainter.Plan(frame, Frame, Where, report, text.Layout);
+    }
 
     /// <summary>The plan's ops on a page at the sheet's own origin and scale.</summary>
     private static IReadOnlyList<IrOp> Painted(ShapeFramePlan? plan) =>

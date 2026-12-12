@@ -39,8 +39,10 @@ public sealed class DrawingLayerClassifyTests
     private const string FrameName = "Frame";
 
     /// <summary>
-    /// The ids layer 7 records and the classification records with it: FS-19's four, and FS-01
-    /// §2.1's picture id, which FS-03 §14.1's arm writes.
+    /// The ids layer 7 records and the classification records with it: FS-19's five, and FS-01
+    /// §2.1's picture id, which FS-03 §14.1's arm writes. <c>F-LAY-textbox</c> joined them at
+    /// RE-1162 phase 5, when the layer started drawing bodies and the pre-render pass stopped
+    /// reporting them (FS-19 §11).
     /// </summary>
     private static readonly string[] Layer7Ids =
     [
@@ -49,14 +51,20 @@ public sealed class DrawingLayerClassifyTests
         Features.F_LAY_GroupShape,
         Features.F_LAY_ShapeGeometryOther,
         Features.F_IMG_Picture,
+        Features.F_LAY_Textbox,
     ];
 
-    /// <summary>FS-19 §10.1's three page-assembly codes, which only a pagination can raise.</summary>
+    /// <summary>
+    /// The FS-19 codes only a conversion can raise: §10.1's three page-assembly codes, which are facts
+    /// about a pagination, and §7.5's <b>W4208</b>, whose count is of text runs that were emitted —
+    /// FS-09 §5's narrowings, both.
+    /// </summary>
     private static readonly string[] PageAssembly =
     [
         ShapeWarnings.FrameCutByPageBreak,
         ShapeWarnings.FrameOverTitleBand,
         ShapeWarnings.FramePastPrintArea,
+        ShapeWarnings.ShapeRunsOutlined,
     ];
 
     /// <summary>200 pt by 100 pt — a box in which <see cref="SquareRefusing"/> evaluates.</summary>
@@ -411,7 +419,8 @@ public sealed class DrawingLayerClassifyTests
     private static CompatibilityReport Planned(DrawingFrame frame, IrRect rect)
     {
         var builder = new ReportBuilder(LayoutStageMessages.Messages);
-        ShapeFramePainter.Plan(frame, rect, DrawingFrames.Locate(TestSheets.Of(), frame), builder);
+        using var text = ShapeTextStage.Create(builder);
+        ShapeFramePainter.Plan(frame, rect, DrawingFrames.Locate(TestSheets.Of(), frame), builder, text.Layout);
         return LayoutReport.Seal(builder);
     }
 

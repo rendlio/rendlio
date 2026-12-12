@@ -9,11 +9,11 @@ namespace Rendlio.Ooxml;
 /// </summary>
 /// <remarks>
 /// <para><b>Why this exists, and why it is a pass of its own.</b> Layer 7 of FS-03 §12 draws the
-/// three kinds RE-1162 phase 4a landed and the picture RE-1248 landed, and no others, so every
-/// frame of a kind it does not claim — a text box's body, SmartArt, a form control — is anchored
-/// by the file and missing from the output. Those are the kinds this pass still reports, and only
-/// those: a kind layer 7 draws reports itself at the moment of drawing (FS-19 §11) and falls
-/// through the switch below.
+/// four kinds RE-1162 phases 4a and 5 landed — an autoshape, a text box and its body, a connector
+/// and a group — and the picture RE-1248 landed, and no others, so every frame of a kind it does
+/// not claim — SmartArt, a form control — is anchored by the file and missing from the output.
+/// Those are the kinds this pass still reports, and only those: a kind layer 7 draws reports itself
+/// at the moment of drawing (FS-19 §11) and falls through the switch below.
 /// Until RE-784 there was not even an id to say so with — the registry named a raster needing
 /// transcode, a metafile and an embedded object's cached image, and named neither a picture's
 /// presence nor DrawingML geometry at all. RE-784 minted the seven rows (FS-01 §2.1's
@@ -70,12 +70,6 @@ namespace Rendlio.Ooxml;
 /// </remarks>
 public static class DrawingFrames
 {
-    private const string TextBoxDetail =
-        "A DrawingML text box is present and its text is not drawn (FS-03 §14). Layer 7 of "
-        + "FS-03 §12 paints no text body at this milestone, so text a reader can see in Excel is "
-        + "absent from the page rather than merely unstyled. The box's own outline and fill are "
-        + "drawn (FS-19), and are one F-LAY-shape occurrence beside this one.";
-
     private const string SmartArtDetail =
         "A SmartArt diagram frame is present and nothing is drawn in its anchor rectangle (FS-03 "
         + "§14). The diagram's own parts are recorded and never opened (FS-01 §2.4), and layer 7 of "
@@ -186,26 +180,23 @@ public static class DrawingFrames
         // registry row renamed or removed breaks this file at the next build.
         switch (frame.Kind)
         {
-            case DrawingFrameKind.TextBox:
-                report.Add(Features.F_LAY_Textbox, status, where, Detail(frame));
-                break;
-
             case DrawingFrameKind.Shape:
+            case DrawingFrameKind.TextBox:
             case DrawingFrameKind.Connector:
             case DrawingFrameKind.GroupShape:
             case DrawingFrameKind.Picture:
                 // FS-19 §11: "a frame kind layer 7 draws is reported by the layer at the moment of
                 // drawing; the pre-render emitter reports only the kinds it does not yet draw, and
                 // stops reporting a kind when its rendering child lands." RE-1162 phase 4a is that
-                // child for the first three — `Rendlio.Layout.ShapeFramePainter` records
-                // `F-LAY-shape`, `F-LAY-connector` and `F-LAY-group-shape` at the grade each
-                // frame's own rules earn — and RE-1248 is that child for a picture, whose
+                // child for the outlines of the first four — `Rendlio.Layout.ShapeFramePainter`
+                // records `F-LAY-shape`, `F-LAY-connector` and `F-LAY-group-shape` at the grade
+                // each frame's own rules earn — phase 5 for a text box's body, whose
+                // `F-LAY-textbox` the same painter now records for every frame carrying a body that
+                // draws, a text box's or an autoshape's (§7), and RE-1248 for a picture, whose
                 // `F-IMG-picture` `Rendlio.Layout.PictureFramePainter` records for every picture,
                 // the hidden and the byteless included. Reporting any of them here too would double
-                // it. A TEXT BOX keeps its row above: §7's body is phase 5's, so `F-LAY-textbox`
-                // is still a kind nothing draws. Its *outline* is drawn, and is one
-                // `F-LAY-shape` occurrence written by that painter, which is §11's "a shape with
-                // text is one `F-LAY-shape` AND one `F-LAY-textbox`".
+                // it, and a diagnose, which runs no layer 7, takes the same rows from the painters'
+                // own grades (FS-09 §5).
                 break;
 
             case DrawingFrameKind.GraphicFrame when frame.Graphic == GraphicFrameContent.SmartArt:
@@ -229,12 +220,11 @@ public static class DrawingFrames
 
     private static string Detail(DrawingFrame frame) => frame.Hidden ? HiddenDetail : frame.Kind switch
     {
-        // No arm for Shape, Connector, GroupShape or Picture, and none is reachable: the switch in
-        // `Record` publishes no detail for the four kinds layer 7 draws (FS-19 §11), so this is
-        // called only where its result is spent. Their strings went with the rows — a picture's
-        // three byte-source wordings to Rendlio.Layout.PictureFramePainter, which chooses between
-        // them off the same DrawingFrame.Source.
-        DrawingFrameKind.TextBox => TextBoxDetail,
+        // No arm for Shape, TextBox, Connector, GroupShape or Picture, and none is reachable: the
+        // switch in `Record` publishes no detail for the five kinds layer 7 draws (FS-19 §11), so
+        // this is called only where its result is spent. Their strings went with the rows — a
+        // picture's three byte-source wordings to Rendlio.Layout.PictureFramePainter, which chooses
+        // between them off the same DrawingFrame.Source.
         _ => SmartArtDetail,
     };
 
