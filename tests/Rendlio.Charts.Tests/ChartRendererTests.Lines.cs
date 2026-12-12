@@ -137,6 +137,80 @@ public sealed partial class ChartRendererTests
     }
 
     /// <summary>
+    /// §6's last sentence on the line family, read out of a part's markup: an error cached value is a
+    /// blank point, so every blank rule treats a <c>#N/A</c> or a <c>#DIV/0!</c> as it treats a point
+    /// the cache does not state — <c>gap</c> breaks the line at it, <c>zero</c> plots it at 0 and
+    /// <c>span</c> joins its numeric neighbours across it.
+    /// </summary>
+    /// <remarks>
+    /// The rows above build their blanks as absent <c>c:pt</c> elements. An error value is the other
+    /// absence §6 names: the point is there with its index and its value is not a number, so a reading
+    /// that turned it into one — a zero, say — would leave every one of those rows green.
+    /// </remarks>
+    /// <param name="rule">The chart's <c>c:dispBlanksAs</c>.</param>
+    [Theory]
+    [InlineData("gap")]
+    [InlineData("zero")]
+    [InlineData("span")]
+    public void An_error_cached_value_is_a_blank_point_under_each_blank_rule(string rule)
+    {
+        // Slots 0…5 hold 5, 7, #N/A, 4, 9, #DIV/0!.
+        ChartSpace chart = ChartRun.Model($"""
+            <c:chartSpace xmlns:c="{ChartParts.ChartNamespace}"><c:chart>
+            <c:autoTitleDeleted val="1"/>
+            <c:plotArea><c:layout/>
+            <c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>
+            <c:ser><c:idx val="0"/><c:order val="0"/>
+            <c:marker><c:symbol val="circle"/><c:size val="5"/></c:marker>
+            <c:val><c:numRef><c:numCache><c:ptCount val="6"/><c:pt idx="0"><c:v>5</c:v></c:pt><c:pt idx="1"><c:v>7</c:v></c:pt><c:pt idx="2"><c:v>#N/A</c:v></c:pt><c:pt idx="3"><c:v>4</c:v></c:pt><c:pt idx="4"><c:v>9</c:v></c:pt><c:pt idx="5"><c:v>#DIV/0!</c:v></c:pt></c:numCache></c:numRef></c:val>
+            </c:ser>
+            <c:axId val="1"/><c:axId val="2"/></c:lineChart>
+            <c:catAx><c:axId val="1"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="b"/><c:crossAx val="2"/></c:catAx>
+            <c:valAx><c:axId val="2"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="l"/><c:crossAx val="1"/></c:valAx>
+            </c:plotArea><c:plotVisOnly val="1"/><c:dispBlanksAs val="{rule}"/></c:chart></c:chartSpace>
+            """).ShouldNotBeNull();
+
+        IReadOnlyList<IrOp> ops = Paint(chart);
+        IrRect plot = SeriesClip(ops);
+        double slot = plot.W / 6.0;
+        List<IrStrokePathOp> runs = Polylines(ops, Accent1);
+
+        switch (rule)
+        {
+            case "gap":
+                runs.Select(static run => run.Path.Count).ShouldBe([2, 2], "slots 0–1 and 3–4: each error ends a run");
+                Circles(ops, Accent1).Count.ShouldBe(4, "an error value is no point to mark");
+                break;
+
+            case "zero":
+                IrStrokePathOp zeroed = runs.ShouldHaveSingleItem();
+                zeroed.Path.Count.ShouldBe(6, "each error is a vertex at 0");
+
+                // §5 over 0…9 starts the axis at 0, so y(0) is the plot's bottom edge.
+                zeroed.Path[2].Args[1].ShouldBe(plot.Y + plot.H, 1e-9, "#N/A is plotted at 0");
+                zeroed.Path[5].Args[1].ShouldBe(plot.Y + plot.H, 1e-9, "#DIV/0! is plotted at 0");
+                Circles(ops, Accent1).Count.ShouldBe(6, "a substituted zero takes the marker any point takes");
+                break;
+
+            default:
+                rule.ShouldBe("span");
+                IrStrokePathOp spanned = runs.ShouldHaveSingleItem();
+                int[] numeric = [0, 1, 3, 4];
+                spanned.Path.Count.ShouldBe(numeric.Length, "one vertex per numeric point, none for an error");
+                for (int at = 0; at < numeric.Length; at++)
+                {
+                    spanned.Path[at].Args[0].ShouldBe(
+                        plot.X + ((numeric[at] + 0.5) * slot),
+                        1e-9,
+                        $"vertex {at} is slot {numeric[at]}'s");
+                }
+
+                Circles(ops, Accent1).Count.ShouldBe(4, "an error value under span draws no marker");
+                break;
+        }
+    }
+
+    /// <summary>
     /// §6's <c>zero</c> over a stretch of blanks writes the stretch's two ends and nothing between —
     /// collinear vertices a stroke draws identically — so a declared count costs no vertices.
     /// </summary>
