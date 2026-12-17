@@ -12,8 +12,9 @@ namespace Rendlio.Tools.GenCultures;
 /// <para><b>Month and day names come from the Gregorian calendar, forced.</b> FS-02 §10.1
 /// decomposes serials as proleptic Gregorian in both date systems, so a name array taken from a
 /// culture's <i>default</i> calendar would be indexed by a Gregorian month number and answered
-/// from a different calendar's month list. That is not hypothetical: ar-SA's default is
-/// <c>UmAlQuraCalendar</c>, whose month 1 is محرم, while §10 asks for January. Forcing the
+/// from a different calendar's month list. That is not hypothetical: fa-IR's default is
+/// <c>PersianCalendar</c>, whose month 1 is فروردین, while §10 asks for January (ar-SA's was
+/// <c>UmAlQuraCalendar</c> before newer CLDR data made it Gregorian). Forcing the
 /// calendar is therefore FS-mandated by §10, not a preference.</para>
 /// <para><b>Digit shaping is not read.</b> §15.4 keeps ar-SA numerals Latin in M1, so
 /// <c>NumberFormatInfo.NativeDigits</c> and <c>DigitSubstitution</c> are outside the ten fields

@@ -417,7 +417,7 @@ public sealed class RebaselineLogTests
 
     [Theory]
     [InlineData("th-TH")]
-    [InlineData("ar-SA")]
+    [InlineData("fa-IR")]
     public void An_entry_date_is_read_by_the_iso_calendar_and_not_the_machines(string culture)
     {
         // The one culture-sensitive path this register has, and the one the repo's usual synthetic
