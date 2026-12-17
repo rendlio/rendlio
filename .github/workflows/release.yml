@@ -39,7 +39,10 @@
 #           scope "push new packages and versions", package glob `Rendlio.Sheets.Tool` (widened to
 #           `Rendlio.Sheets*` when the M4 library ships) — the same shape as
 #           `rendlio-analyzers-release-org`;
-#       (2) sets the repository VARIABLE `NUGET_USER` to the policy owner (`Rendlio`);
+#       (2) sets the repository VARIABLE `NUGET_USER` to the nuget.org user who CREATED the
+#           policy (`dimitrievatra`, as in the analyzers repository), not to the organisation
+#           that owns it: with `Rendlio` the token exchange answers 401, "No matching trust
+#           policy owned by user 'Rendlio' was found" (run 50090549177);
 #       (3) deletes the self-signed certificate registration from the org (MANAGER-TODO-FRONT
 #           item 14a — while it is registered nuget.org rejects every unsigned push);
 #       (4) flips `RELEASE_PACK_ENABLED` to 'true'.
@@ -832,7 +835,7 @@ jobs:
           # here so an unset variable fails with this sentence instead of as an opaque
           # authentication error one step later.
           if [ -z "${NUGET_USER:-}" ]; then
-            echo "::error::Repository variable NUGET_USER is not set. Set it under Settings > Secrets and variables > Actions > Variables to the nuget.org organisation that owns the Trusted Publishing policy (Rendlio)."
+            echo "::error::Repository variable NUGET_USER is not set. Set it under Settings > Secrets and variables > Actions > Variables to the nuget.org user who created the Trusted Publishing policy (not the organisation that owns it)."
             exit 1
           fi
 
