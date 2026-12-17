@@ -15,10 +15,11 @@ Website: <https://rendlio.com>
 
 ## Status
 
-Rendlio Sheets is **pre-release**. There is no published package, container image or binary
-release yet: today you build it from source.
+Rendlio Sheets **1.0.0** is the first release
+([release notes](https://github.com/rendlio/rendlio/releases/tag/v1.0.0)), and the engine is under
+active development.
 
-What works today, from a source build:
+What works in 1.0.0:
 
 - the `rendlio sheets` command line (`convert`, `diagnose`, `fonts`, `version`) with the contract in
   [`docs/FS/FS-10-cli.md`](docs/FS/FS-10-cli.md);
@@ -35,8 +36,10 @@ What does not work yet, or is not built:
 
 - fidelity is still being measured against Excel on a real-world corpus, and not every M1 feature
   meets its bar; anything the engine cannot do is reported rather than guessed;
-- formula recalculation needs a native library that a plain `dotnet build` does not produce; by
-  default the engine renders the cached values the workbook already holds (FS-11);
+- formulas are not recalculated: the engine renders the values the workbook already holds (FS-11),
+  and `--recalculate=strict-v1` is not available yet. The native library that evaluates
+  conditional-formatting formulas ships in the releases, but a plain `dotnet build` does not
+  produce it;
 - the `Rendlio.Sheets` .NET library API (M4) and the local HTTP service (M5) are specified, not built;
 - shapes, text boxes, pie and scatter charts are stretch goals (`M1S`), and more chart types come
   later (`M4`, `M6`);
@@ -57,6 +60,25 @@ What does not work yet, or is not built:
 - **Deterministic mode** for reproducible output in CI and document pipelines.
 - **Bounded resource use:** every limit is configurable (`RENDLIO_MAX_*`) and every breach is a
   documented exit code, never a crash.
+
+## Install
+
+- **.NET global tool**, which needs the [.NET 10 SDK](https://dotnet.microsoft.com/download) or newer:
+
+  ```bash
+  dotnet tool install --global Rendlio.Sheets.Tool
+  ```
+
+- **Self-contained archives** for Windows x64, Linux x64 and arm64, and macOS arm64, with checksums,
+  an SBOM and cosign signatures, on the [latest release](https://github.com/rendlio/rendlio/releases/latest).
+- **Container image** (linux/amd64):
+
+  ```bash
+  docker run --rm -v "$PWD:/data" ghcr.io/rendlio/sheets sheets convert in.xlsx -o out.pdf
+  ```
+
+The [release notes](https://github.com/rendlio/rendlio/releases/tag/v1.0.0) list how to check a
+download and the known limits of each.
 
 ## Build from source
 
