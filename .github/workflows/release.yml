@@ -242,8 +242,17 @@ jobs:
         with:
           global-json-file: global.json
 
+      # The same three solutions as build.yml's Restore step, for the reason given there: the
+      # licence gate's tests (tools/licence-gate.Tests, RealRepositoryTests) scan every
+      # packages.lock.json in the repo, apps/ and native/ included, and --require-nuspec needs each
+      # of those packages in the local cache. With rendlio.sln alone the release's own test step
+      # went red on DEP013 for packages only the lane solutions restore. Restore only: nothing in
+      # this job builds, tests or ships apps/ or native/ through these solutions.
       - name: Restore
-        run: dotnet restore rendlio.sln
+        run: |
+          dotnet restore rendlio.sln
+          dotnet restore apps/apps.sln
+          dotnet restore native/native.sln
 
       # The four native libraries, before anything is built — which is the ONLY placement that
       # works, because every artefact this job produces carries them and each takes them from the
