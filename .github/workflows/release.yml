@@ -256,10 +256,12 @@ jobs:
 
       # The four native libraries, before anything is built — which is the ONLY placement that
       # works, because every artefact this job produces carries them and each takes them from the
-      # build output rather than from here: the per-RID archives via `dotnet publish`, the
-      # Rendlio.Sheets.Tool package via `PackAsTool` (which packs the publish output), and the
-      # product image via the worker image's publish of src/Rendlio.Cli. A download placed after
-      # any one of those would ship a native-free artefact and stay green.
+      # build output rather than from here: the per-RID archives via `dotnet publish` and the
+      # Rendlio.Sheets.Tool package via `PackAsTool` (which packs the publish output). A download
+      # placed after either would ship a native-free artefact and stay green. The product image
+      # does NOT carry them: .dockerignore excludes artifacts/ and the worker Dockerfile copies
+      # only the shim's notice, so the image converts with `EngineUnavailable` for recalculation
+      # (FS-11 §2.7(g); apps/converter-worker/Dockerfile says why).
       #
       # `merge-multiple` flattens the four artefacts into one tree, and they do not collide
       # because each was staged under its own `<rid>/` directory.
@@ -609,6 +611,17 @@ jobs:
 
       - name: veraPDF PDF/A-2b conformance gate
         run: pwsh -File tools/verapdf-gate/verapdf-gate.ps1 -Documents artifacts/pdfa -Output artifacts/verapdf-release
+
+      # The gate's report and failed-rule summary as data, kept apart from artifacts/dist because
+      # Checksums hashes everything there. On always(), as build.yml does: a run that failed the
+      # gate is the one whose report names the clause and the object every failed rule fired on.
+      - name: Upload the veraPDF evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: verapdf-release
+          path: artifacts/verapdf-release
+          if-no-files-found: warn
 
       # ---- The container image: ghcr.io/rendlio/sheets --------------------------------------
       # Two builds. The worker Dockerfile is the one recipe that publishes src/Rendlio.Cli inside
