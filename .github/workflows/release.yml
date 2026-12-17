@@ -562,24 +562,53 @@ jobs:
           jq -e '[.components[] | select((."bom-ref" // "") | startswith("vendored-asset:"))] | length > 0' \
             "artifacts/dist/rendlio-$VERSION.sbom.json" > /dev/null
 
-      # PDF/A conformance gate: the harness converts the PDF/A fixture set with the
-      # linux-x64 CLI built above (deterministic mode) and writes the PDFs to
-      # artifacts/pdfa; veraPDF then validates every file against PDF/A-2b.
-      # veraPDF is approved for CI ONLY (FS-00 dependency policy — it is GPL): run it as
-      # a container, never reference it from src/. Consider pinning the image digest
-      # once the team settles on a veraPDF version.
+      # PDF/A conformance gate (FS-07 §7), over two sets. The SHIPPED linux-x64 binary from the
+      # archive step converts every workbook of the PDF fixture family (spec/fixtures/PDF/*/
+      # input.xlsx, discovered, deterministic mode) into artifacts/pdfa/cli; and the documents the
+      # Test step above already emitted under PdfProfile.PdfA2b (artifacts/pdf-a2b, the set
+      # build.yml validates on every push) are copied beside them. Both are validated by
+      # tools/verapdf-gate, the script build.yml runs: veraPDF at a pinned version whose installer
+      # hash is checked, zero failed rules as the bar, and an empty input directory a failure.
+      #
+      # Until the first tag this step named a `pdfa-set` verb that exists nowhere, run through
+      # tests/Rendlio.Harness, which is a test project; and the gate pulled `verapdf/cli:latest`,
+      # an unpinned image. Nothing caught either because no release had reached them.
+      # veraPDF stays CI-only (GPL, Java): installed into the runner, referenced by nothing in src/.
       - name: Generate PDF/A-2b conformance set
         run: |
-          dotnet run --project tests/Rendlio.Harness -c Release --no-build -- \
-            pdfa-set --cli artifacts/cli/linux-x64/rendlio --out artifacts/pdfa
+          mkdir -p artifacts/pdfa/cli
+          count=0
+          for input in spec/fixtures/PDF/*/input.xlsx; do
+            if [ ! -f "$input" ]; then
+              continue
+            fi
+            name=$(basename "$(dirname "$input")")
+            set +e
+            artifacts/cli/linux-x64/rendlio sheets convert "$input" \
+              -o "artifacts/pdfa/cli/$name.pdf" --format pdfa --deterministic
+            code=$?
+            set -e
+            # FS-10 §4: 0, 1 and 2 write a document (clean, warnings, unsupported content); 3 and up
+            # write none, and that is a failed release, not a smaller set.
+            if [ "$code" -gt 2 ] || [ ! -s "artifacts/pdfa/cli/$name.pdf" ]; then
+              echo "::error::the shipped linux-x64 binary did not convert $input to PDF/A-2b (exit $code)"
+              exit 1
+            fi
+            count=$((count + 1))
+          done
+          if [ "$count" -eq 0 ]; then
+            echo "::error::no spec/fixtures/PDF/*/input.xlsx found, so the shipped binary's PDF/A output would go unvalidated"
+            exit 1
+          fi
+          if [ ! -d artifacts/pdf-a2b ]; then
+            echo "::error::artifacts/pdf-a2b is missing: the Test step's PDF/A-2b emissions did not happen"
+            exit 1
+          fi
+          cp -r artifacts/pdf-a2b artifacts/pdfa/engine
+          echo "shipped binary: $count document(s); engine: $(find artifacts/pdfa/engine -name '*.pdf' | wc -l) document(s)"
 
       - name: veraPDF PDF/A-2b conformance gate
-        run: |
-          docker run --rm -v "$PWD/artifacts/pdfa:/data" verapdf/cli:latest \
-            --flavour 2b --format text --recurse /data > verapdf-report.txt || true
-          cat verapdf-report.txt
-          grep -Eq '^PASS ' verapdf-report.txt   # at least one file was actually validated
-          ! grep -Eq '^FAIL' verapdf-report.txt  # zero non-conformant files
+        run: pwsh -File tools/verapdf-gate/verapdf-gate.ps1 -Documents artifacts/pdfa -Output artifacts/verapdf-release
 
       # ---- The container image: ghcr.io/rendlio/sheets --------------------------------------
       # Two builds. The worker Dockerfile is the one recipe that publishes src/Rendlio.Cli inside
@@ -730,9 +759,11 @@ jobs:
 
       # Keyless signing: cosign exchanges this job's GitHub OIDC token for a short-lived
       # certificate from Fulcio; signatures land in the public Rekor transparency log.
-      # NO signing secret exists or is needed. Anyone can verify with:
+      # NO signing secret exists or is needed. Anyone can verify with the command below; the
+      # identity is the repository as GitHub spells it in the certificate (lower case), and the
+      # expression is case-sensitive:
       #   cosign verify-blob --bundle <file>.sigstore.json \
-      #     --certificate-identity-regexp '^https://github.com/Rendlio/rendlio/' \
+      #     --certificate-identity-regexp '^https://github.com/rendlio/rendlio/' \
       #     --certificate-oidc-issuer https://token.actions.githubusercontent.com <file>
       - name: Sign artifacts (cosign, keyless OIDC)
         run: |
