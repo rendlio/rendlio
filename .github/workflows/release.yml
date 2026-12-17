@@ -367,12 +367,63 @@ jobs:
       #   * this archive: the `cp` above, read back by the step below.
       #   * the product image: `apps/converter-worker/Dockerfile.sheets` copies both from the
       #     build context, read back by "Refuse a product image that carries no licence texts".
+      #
+      # THE ONE UNLOCKED RESTORE IN THIS FILE, AND WHAT TAKES ITS PLACE. Run 50074881504 (the first
+      # v1.0.0 tag) died here on NU1004 in every project of the CLI's closure, for two reasons no
+      # committed lock file can answer: `-r <rid>` makes each project restore for a runtime
+      # identifier, and PublishSingleFile makes the SDK add Microsoft.NET.ILLink.Tasks (the
+      # single-file analyzer) to each of them AT THE SDK'S OWN VERSION — 10.0.15 on a developer box,
+      # 10.0.16 on the runner the same day. RID-aware lock files were priced and refused: fifteen
+      # files churned, four RIDs pulled into every routine build's restore, and a red here again the
+      # first time setup-dotnet resolves a newer SDK patch. So this step alone sets the switch
+      # false (the workflow-level `true` still holds every other step), and the guarantee locked
+      # mode gives is taken back by reading what the restore did instead of forbidding it:
+      #   * every third-party version is still the one Directory.Packages.props pins, and the
+      #     runtime and apphost packs follow global.json's SDK exactly as before;
+      #   * after each RID, each lock file the restore rewrote is compared with its committed
+      #     self. Any package, version or content hash the committed file does not already name
+      #     fails the step, Microsoft.NET.ILLink.Tasks (the SDK's pack, above) excepted. Measured on
+      #     all four RIDs: the RID sections add only SkiaSharp/HarfBuzzSharp native-asset packages
+      #     and System.Security.Cryptography.Pkcs, each already pinned at that version and hash;
+      #   * then the committed files are put back, and the step ends by asserting nothing in the
+      #     lock tree differs. That is load-bearing twice further down: "Generate CycloneDX SBOM"
+      #     restores every project LOCKED, and the worker image's in-container publish reads this
+      #     checkout as its build context and restores LOCKED too. A RID-stamped lock file left
+      #     behind fails both on NU1004.
+      #
+      # THE BINARY IS `rendlio`. The project's assembly name makes the publish write `Rendlio.Cli`
+      # (`.exe`), and the archive ships the name FS-10 §1 documents, the tool package installs and
+      # the image runs. A single-file bundle carries its entry assembly inside itself, so renaming
+      # the host is safe (measured: the renamed win-x64 binary answers `--version`).
       - name: Publish self-contained CLI archives
+        env:
+          RENDLIO_LOCKED_RESTORE: 'false'
         run: |
+          pins='.dependencies[] | to_entries[] | select(.value.resolved != null)
+                | "\(.key)@\(.value.resolved) \(.value.contentHash)"'
           for rid in win-x64 linux-x64 linux-arm64 osx-arm64; do
             dotnet publish src/Rendlio.Cli -c Release -r "$rid" --self-contained true \
               -p:PublishSingleFile=true -p:ContinuousIntegrationBuild=true -p:Version="$VERSION" \
               -o "artifacts/cli/$rid"
+            drift=0
+            for lock in $(git diff --name-only -- '*packages.lock.json'); do
+              git show "HEAD:$lock" | jq -r "$pins" | sort -u > "$RUNNER_TEMP/committed.txt"
+              jq -r "$pins" "$lock" | sort -u > "$RUNNER_TEMP/restored.txt"
+              added=$(comm -13 "$RUNNER_TEMP/committed.txt" "$RUNNER_TEMP/restored.txt" \
+                | grep -v '^Microsoft\.NET\.ILLink\.Tasks@' || true)
+              if [ -n "$added" ]; then
+                echo "::error::the $rid restore put into $lock what its committed lock file does not pin: $added"
+                drift=1
+              fi
+            done
+            git checkout -- ':(glob)**/packages.lock.json'
+            if [ "$drift" -ne 0 ]; then
+              exit 1
+            fi
+            case "$rid" in
+              win-*) mv "artifacts/cli/$rid/Rendlio.Cli.exe" "artifacts/cli/$rid/rendlio.exe" ;;
+              *)     mv "artifacts/cli/$rid/Rendlio.Cli" "artifacts/cli/$rid/rendlio" ;;
+            esac
             # The other three RIDs' recalc shims, out. src/Rendlio.Recalc lays down every library
             # present under `artifacts/native/`, and it cannot do otherwise: MEASURED, the SDK
             # builds a library that declares no `RuntimeIdentifier(s)` as RID-agnostic, so
@@ -406,6 +457,11 @@ jobs:
               *)     tar -C "artifacts/cli/$rid" -czf "artifacts/dist/rendlio-$VERSION-$rid.tar.gz" . ;;
             esac
           done
+          leftover=$(git status --porcelain -- ':(glob)**/packages.lock.json')
+          if [ -n "$leftover" ]; then
+            echo "::error::the lock tree is not the committed one after the publishes: $leftover"
+            exit 1
+          fi
 
       # Read from the ARCHIVE rather than from the directory it was made from, which is the only
       # reading that answers the question a consumer asks. The step above could copy all six
@@ -457,13 +513,18 @@ jobs:
               linux-*) native="runtimes/$rid/native/librendlio_recalc_shim.so" ;;
               osx-*)   native="runtimes/$rid/native/librendlio_recalc_shim.dylib" ;;
             esac
+            # And the program itself, under the name the publish step gives it.
+            case "$rid" in
+              win-*) binary="rendlio.exe" ;;
+              *)     binary="rendlio" ;;
+            esac
             if [[ ! -f "$archive" ]]; then
               echo "::error::$archive was not produced"
               status=1
               continue
             fi
             entries=$($lister "$archive" | sed 's|^\./||')
-            for want in $required $native; do
+            for want in $required $native $binary; do
               if ! printf '%s\n' "$entries" | grep -Fqx "$want"; then
                 echo "::error::$archive does not contain '$want'"
                 status=1
