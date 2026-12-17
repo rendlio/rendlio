@@ -1,6 +1,9 @@
 # Rendlio Sheets
 
-[![Licence: Purpose Source 1.0](https://img.shields.io/badge/licence-Purpose%20Source%201.0-blue)](LICENSE.txt)
+[![Build status](https://github.com/rendlio/rendlio/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/rendlio/rendlio/actions/workflows/build.yml?query=branch%3Amain)
+[![Latest release](https://img.shields.io/github/v/release/rendlio/rendlio)](https://github.com/rendlio/rendlio/releases)
+[![NuGet package version](https://img.shields.io/nuget/v/Rendlio.Sheets.Tool)](https://www.nuget.org/packages/Rendlio.Sheets.Tool)
+[![Purpose Source registration status](https://api.purposesource.org/badge/repo/R_kgDOWR8Ucg.svg)](https://purposesource.org/registry/repo/R_kgDOWR8Ucg/badge)
 
 **Print-faithful PDF, PDF/A-2b and PNG from Excel workbooks, on your own machines, without Office
 or LibreOffice.**
@@ -12,6 +15,28 @@ did not reproduce faithfully, down to the sheet, cell and object, so a degraded 
 silent.
 
 Website: <https://rendlio.com>
+
+<table>
+<tr>
+<td>
+
+<a href="https://purposesource.org" aria-label="Purpose Source"><picture><source media="(prefers-color-scheme: dark)" srcset="https://purposesource.org/brand/purpose-source-mark-dark.svg"><img src="https://purposesource.org/brand/purpose-source-mark.svg" height="28" align="absmiddle" alt=""></picture></a>&nbsp; **Purpose Source License**
+
+### We want our code to also help those who may never use it.
+
+That's why we chose a licence that supports charities.
+
+Only large companies pay a licence fee. Free for everyone else.
+
+The non-profit [Purpose Source Association](https://purposesource.org) handles all the [billing](https://purposesource.org/pricing) for us, assumes full legal responsibility for it and distributes the proceeds to [charities](https://purposesource.org/causes). Contributors keep their copyright.
+
+Using this at work? [Check whether your company needs to pay →](https://purposesource.org/for/companies#threshold)<br>
+Contributing? [Get certified for your charitable work →](https://purposesource.org/for/contributors)<br>
+Maintain a project? [Your code can support charities too →](https://purposesource.org/for/maintainers)
+
+</td>
+</tr>
+</table>
 
 ## Status
 
