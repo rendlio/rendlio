@@ -28,7 +28,7 @@ That's why we chose a licence that supports charities.
 
 Only large companies pay a licence fee. Free for everyone else.
 
-The non-profit [Purpose Source Association](https://purposesource.org) handles all the [billing](https://purposesource.org/pricing) for us, assumes full legal responsibility for it and distributes the proceeds to [charities](https://purposesource.org/causes). Contributors keep their copyright.
+The non-profit [Purpose Source Association](https://purposesource.org) handles all the [billing](https://purposesource.org/pricing?repo=rendlio/rendlio) for us, assumes full legal responsibility for it and distributes the proceeds to [charities](https://purposesource.org/causes). Contributors keep their copyright.
 
 Using this at work? [Check whether your company needs to pay →](https://purposesource.org/for/companies#threshold)<br>
 Contributing? [Get certified for your charitable work →](https://purposesource.org/for/contributors)<br>
