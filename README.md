@@ -3,13 +3,13 @@
 [![Build status](https://github.com/rendlio/rendlio/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/rendlio/rendlio/actions/workflows/build.yml?query=branch%3Amain)
 [![Latest release](https://img.shields.io/github/v/release/rendlio/rendlio)](https://github.com/rendlio/rendlio/releases)
 [![NuGet package version](https://img.shields.io/nuget/v/Rendlio.Sheets.Tool)](https://www.nuget.org/packages/Rendlio.Sheets.Tool)
-[![Purpose Source registration status](https://api.purposesource.org/badge/repo/R_kgDOWR8Ucg.svg)](https://purposesource.org/registry/repo/R_kgDOWR8Ucg/badge)
+[![Purpose Source registration status](https://api.purposesource.org/badge/repo/R_kgDOWahvqQ.svg)](https://purposesource.org/registry/repo/R_kgDOWahvqQ/badge)
 
-<!-- Purpose Source README kit: start. Purpose Source's adoption tool changes this part only when a maintainer asks it to; to remove it, delete it down to the end line. ps:v1 kit=card+noname+mark+contributors+maintainers place=auto repo=R_kgDOWR8Ucg fp=f2bc2346 -->
+<!-- Purpose Source README kit: start. Purpose Source's adoption tool changes this part only when a maintainer asks it to; to remove it, delete it down to the end line. ps:v1 kit=card+noname+mark+contributors+maintainers place=auto repo=R_kgDOWahvqQ fp=f2bc2346 -->
 <p>
-<a href="https://purposesource.org/registry/repo/R_kgDOWR8Ucg"><picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://api.purposesource.org/badge/repo/R_kgDOWR8Ucg-license-noname-dark.svg">
-  <img src="https://api.purposesource.org/badge/repo/R_kgDOWR8Ucg-license-noname.svg" width="440" alt="Purpose Source card for rendlio/rendlio, live from purposesource.org: who may use it free, and where large companies' licence fees go">
+<a href="https://purposesource.org/registry/repo/R_kgDOWahvqQ"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://api.purposesource.org/badge/repo/R_kgDOWahvqQ-license-noname-dark.svg">
+  <img src="https://api.purposesource.org/badge/repo/R_kgDOWahvqQ-license-noname.svg" width="440" alt="Purpose Source card for rendlio/rendlio, live from purposesource.org: who may use it free, and where large companies' licence fees go">
 </picture></a>
 <br>Using this at work? <a href="https://purposesource.org/pricing?repo=rendlio/rendlio">Check whether your company needs to pay →</a>
 <br>Contributing? <a href="https://purposesource.org/for/contributors">Get certified for your charitable work →</a>
