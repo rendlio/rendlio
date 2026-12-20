@@ -161,15 +161,15 @@ Rendlio Sheets is licensed under the **Purpose Source License 1.0**
 (`LicenseRef-PurposeSource-1.0`). The full text is in [`LICENSE.txt`](LICENSE.txt), unchanged from
 <https://purposesource.org/license>. In plain words, from the licence's own summary:
 
-- It works like open source: anyone may use, change and share it under this licence.
+- You may use, modify and share it for free, much as under Apache-2.0.
 - It is free forever for personal use, smaller organizations, non-profits, public schools,
   universities and public bodies in their own work.
-- Only large organizations (at least 100 people, or at least USD 1 million in revenue in the last
-  completed year) have to support charity: through a published fee for this project, or one annual
-  Pass covering all software under this licence. The Purpose Source Association
-  (<https://purposesource.org>) handles those contracts and forwards 100% of the net proceeds to the
-  listed charities after published, capped costs. Even large organizations may contribute, evaluate
-  the software and review its security for free, outside production.
+- Only large commercial organizations (at least 100 people, or at least USD 1 million in revenue in
+  the last completed year) need to pay a licence fee that supports charities: the published fee for
+  this project alone, or a single fee covering every project under this licence. The Purpose Source
+  Association (<https://purposesource.org>) handles those contracts and forwards 100% of the net
+  proceeds to the listed charities after published, capped costs. Even large organizations may
+  contribute, evaluate the software and review its security for free, outside production.
 - Authors keep their copyright, and the maintainer keeps control of the project.
 - Four years after each part first becomes public under this licence, it is also licensed under
   Apache-2.0.

@@ -67,7 +67,7 @@ public sealed class WorkbookToPdfaFixtureTests
     /// whole of the difference.
     /// </remarks>
     private const string DeterministicPdfaSha256 =
-        "19a4978b5f62264d25f3d7fd585daaf66e1747b1803402cea9cfcf443d05e15b";
+        "62e1af1e06093d84d024d5d2e9d79d2c8ef2de90098793c399f2653b269834e5";
 
     /// <summary>
     /// The engine version <see cref="DeterministicPdfaSha256"/> and the byte counts below were
@@ -80,7 +80,7 @@ public sealed class WorkbookToPdfaFixtureTests
     /// <c>pdf:Producer</c> the same value. <see cref="RequireMeasuredVersion"/> is checked before
     /// the digest and the sizes so the failure names that cause.
     /// </remarks>
-    private const string MeasuredEngineVersion = "1.0.0";
+    private const string MeasuredEngineVersion = "1.0.1";
 
     /// <summary>
     /// The header a PDF/A-2b document opens with. <b>It is PDF 1.7's</b>: ISO 19005-2 is a profile
@@ -468,7 +468,7 @@ public sealed class WorkbookToPdfaFixtureTests
         run.Pdf.Length.ShouldBe(Pdf17ByteCount);
         Convert.ToHexString(SHA256.HashData(run.Pdf)).ToLowerInvariant()
             .ShouldBe(
-                "5d392af7091a8cca4cf47cde209957804bddf3c0549cfb6c859c4ee48fe947d1",
+                "85c0d05f1df5c4cd3c82b4bfd4ab958ca2b9cd31cc5bd3c8e445efb814739911",
                 "PDF/workbook-to-pdf's pinned digest, over the same bytes: the two fixtures' inputs "
                 + "are one file and `--format pdf` is unchanged by this fixture's existence.");
     }

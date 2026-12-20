@@ -30,6 +30,11 @@
     <!-- Nothing packs by default; Rendlio.Sheets.Tool (M2) and the Rendlio.Sheets library (M4)
          opt in with <IsPackable>true</IsPackable> in their own project files. -->
     <IsPackable>false</IsPackable>
+    <!-- The engine's semantic version for every build that names none (local builds, build.yml).
+         release.yml passes the tag's version on the command line, which wins. The goldens'
+         engineVersion and the engine tests' measured constants are taken at this value (FS-07 section 9,
+         FS-08 section 3), so a release bump moves it together with them. -->
+    <Version>1.0.1</Version>
   </PropertyGroup>
 
   <!-- ===================== Language & compiler (NORMATIVE) ============== -->

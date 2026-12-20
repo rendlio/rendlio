@@ -47,7 +47,7 @@ public sealed class WorkbookToPngFixtureTests
     /// is kept anyway, because the day it <em>does</em> move — a layout change riding a release —
     /// the failure should name the release rather than leave eight hex constants to be diagnosed.
     /// </remarks>
-    private const string MeasuredEngineVersion = "1.0.0";
+    private const string MeasuredEngineVersion = "1.0.1";
 
     /// <summary>The resolution the pinned digests were measured at — FS-07 §10.1's lower bound.</summary>
     /// <remarks>

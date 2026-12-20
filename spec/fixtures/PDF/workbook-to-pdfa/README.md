@@ -92,7 +92,7 @@ those rows was being satisfied only when asked for, and that is the failure this
 ### The deterministic digest
 
 ```
-sha256(out.pdf) = 19a4978b5f62264d25f3d7fd585daaf66e1747b1803402cea9cfcf443d05e15b
+sha256(out.pdf) = 62e1af1e06093d84d024d5d2e9d79d2c8ef2de90098793c399f2653b269834e5
 ```
 
 **One constant, asserted by the Windows run and by the Ubuntu run** — `PDF/workbook-to-pdf`'s
@@ -105,7 +105,7 @@ deterministic would differ here and nowhere else.
 
 **It also moves with the engine version**, and in one more place than the PDF 1.7 arm's does: FS-07
 §9 puts `Rendlio Sheets <semver>` in `Producer`, and FS-07 §7 row 2 puts the same string in the
-packet. The digest above was measured at **1.0.0** and the test asserts that version *first*, so a
+packet. The digest above was measured at **1.0.1** and the test asserts that version *first*, so a
 release bump reds with the cause named.
 
 ## FS-07 §7, row by row, as this fixture reaches it

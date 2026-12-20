@@ -48,10 +48,11 @@ feature id, in a JSON document validated against the published schema
 
 ## Licence
 
-Licensed under the Purpose Source License 1.0 (https://purposesource.org/license). It works like
-open source: anyone may use, change and share it, and it is free for personal use, smaller
-organizations, non-profits, public schools, universities and public bodies. Only large organizations
-(at least 100 people, or at least USD 1 million in revenue) support charity through a published fee
-or an annual Pass. The full text, which governs, is the `LICENSE.txt` inside this package.
+Licensed under the Purpose Source License 1.0 (https://purposesource.org/license). You may use,
+modify and share it for free, much as under Apache-2.0, and it is free for personal use, smaller
+organizations, non-profits, public schools, universities and public bodies. Only large commercial
+organizations (at least 100 people, or at least USD 1 million in revenue) need to pay a licence fee
+that supports charities: the published fee for this project, or a single fee covering every project
+under this licence. The full text, which governs, is the `LICENSE.txt` inside this package.
 
 Built and maintained by **Dimitrie Vatra**. Security reports: **security@rendlio.com**.
