@@ -39,7 +39,8 @@ public static class OutputPathIdentity
         ArgumentNullException.ThrowIfNull(first);
         ArgumentNullException.ThrowIfNull(second);
 
-        return FilePlace.Of(first).Is(FilePlace.Of(second));
+        PlaceReader places = new(FileSystemQuestions.Direct);
+        return places.Read(first).Is(places.Read(second));
     }
 
     /// <summary>
@@ -55,19 +56,19 @@ public static class OutputPathIdentity
         ArgumentNullException.ThrowIfNull(destination);
         ArgumentNullException.ThrowIfNull(file);
 
-        var place = FilePlace.Of(file);
-        return FilePlace.Of(destination).Is(place)
-            || FilePlace.Of(destination, PartialOutputScope.PartialSuffix).Is(place);
+        PlaceReader places = new(FileSystemQuestions.Direct);
+        FilePlace place = places.Read(file);
+        return places.Read(destination).Is(place)
+            || places.Read(destination, PartialOutputScope.PartialSuffix).Is(place);
     }
 }
 
 /// <summary>Where a path leads: a file the system can number, or a name inside a folder it can.</summary>
 internal sealed class FilePlace
 {
-    /// <summary>More links than any platform this repo gates on follows before it gives up.</summary>
-    private const int MaxLinks = 64;
+    private readonly PlaceReader? _reader;
 
-    /// <summary>The path as text with its links followed, or null for one this host cannot express.</summary>
+    /// <summary>The absolute path without its prefix, links not followed, or null for one this host cannot express.</summary>
     private readonly string? _text;
 
     /// <summary>The file, or the nearest folder above it that exists. Null when the system does not say.</summary>
@@ -76,36 +77,51 @@ internal sealed class FilePlace
     /// <summary>What of the path does not exist yet, below <see cref="_anchor"/>. Empty for an existing file.</summary>
     private readonly string _rest;
 
-    private FilePlace(string? text, FileKey? anchor, string rest)
+    private string? _followed;
+
+    /// <summary>Records what was read. <see cref="PlaceReader"/> is the one place that does.</summary>
+    /// <param name="reader">Who read it, and follows its links if that is ever needed.</param>
+    /// <param name="text">The absolute path without its prefix.</param>
+    /// <param name="anchor">The file's key, or that of the nearest folder above it that exists.</param>
+    /// <param name="rest">What of the path does not exist yet.</param>
+    /// <param name="attributes">The attributes of what has this name, or null when nothing has.</param>
+    internal FilePlace(PlaceReader reader, string text, FileKey? anchor, string rest, FileAttributes? attributes)
     {
+        _reader = reader;
         _text = text;
         _anchor = anchor;
         _rest = rest;
+        Attributes = attributes;
     }
 
-    /// <summary>Reads where a path leads, now.</summary>
-    /// <param name="path">A path as the user typed it.</param>
-    /// <param name="suffix">Added to the absolute path, as FS-12 §10.1 adds the temp suffix.</param>
-    /// <returns>The place. Equal to nothing when this host cannot express the path.</returns>
-    internal static FilePlace Of(string path, string suffix = "")
+    private FilePlace()
     {
-        try
-        {
-            if (path.Length > 0)
-            {
-                string full = Path.TrimEndingDirectorySeparator(WithoutStream(Path.GetFullPath(path) + suffix));
-                (FileKey? anchor, string rest) = Locate(full);
-                return new FilePlace(Follow(WithoutPrefix(full), MaxLinks), anchor, rest);
-            }
-        }
-        catch (Exception failure)
-            when (failure is ArgumentException or NotSupportedException or IOException or UnauthorizedAccessException)
-        {
-            // Not a path here, so not the path of any file either.
-        }
-
-        return new FilePlace(null, null, string.Empty);
+        _rest = string.Empty;
     }
+
+    /// <summary>The place of a path this host cannot express. Equal to nothing, itself included.</summary>
+    internal static FilePlace Nowhere { get; } = new();
+
+    /// <summary>The attributes of what had this name when it was read, a link not followed; null for nothing.</summary>
+    internal FileAttributes? Attributes { get; }
+
+    /// <summary>Whether something had this name when the place was read.</summary>
+    internal bool IsThere => Attributes is not null;
+
+    /// <summary>Whether that was a link.</summary>
+    internal bool IsLink => Attributes is { } attributes && (attributes & FileAttributes.ReparsePoint) != 0;
+
+    /// <summary>The file's own key, or null when there is no file or the system does not number it.</summary>
+    internal FileKey? Key => _rest.Length == 0 ? _anchor : null;
+
+    /// <summary>The key of the file or of the nearest folder above it that exists.</summary>
+    internal FileKey? Anchor => _anchor;
+
+    /// <summary>What of the path does not exist yet, below <see cref="Anchor"/>.</summary>
+    internal string Rest => _rest;
+
+    /// <summary>The path with its links followed. Worked out when it is first needed, which is seldom.</summary>
+    private string Followed => _followed ??= _reader!.Follow(_text!, IsLink);
 
     /// <summary>Whether two places are one.</summary>
     /// <param name="other">The other place.</param>
@@ -124,102 +140,23 @@ internal sealed class FilePlace
             return true;
         }
 
-        return _anchor is { } one && other._anchor is { } two
-            ? one == two && string.Equals(_rest, other._rest, StringComparison.OrdinalIgnoreCase)
-            : string.Equals(_text, other._text, StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static (FileKey? Anchor, string Below) Locate(string full)
-    {
-        string here = full;
-        string rest = string.Empty;
-        int linksLeft = MaxLinks;
-
-        while (true)
+        if (_anchor is not { } one || other._anchor is not { } two)
         {
-            if (NativeFile.KeyOf(here) is { } key)
-            {
-                return (key, rest);
-            }
-
-            // A link whose target does not exist yet leads to that target.
-            if (linksLeft > 0 && LinkTarget(here) is { } target)
-            {
-                here = target;
-                linksLeft--;
-                continue;
-            }
-
-            if (Path.Exists(here) || Path.GetDirectoryName(here) is not { Length: > 0 } parent)
-            {
-                // There, and the system does not number it; or nothing left above it to ask about.
-                return (null, string.Empty);
-            }
-
-            rest = Path.Combine(Path.GetFileName(here), rest);
-            here = parent;
-        }
-    }
-
-    private static string Follow(string fullPath, int linksLeft)
-    {
-        string trimmed = Path.TrimEndingDirectorySeparator(fullPath);
-        if (Path.GetDirectoryName(trimmed) is not { Length: > 0 } parent)
-        {
-            return trimmed;
+            return string.Equals(Followed, other.Followed, StringComparison.OrdinalIgnoreCase);
         }
 
-        string here = Path.Combine(Follow(parent, linksLeft), Path.GetFileName(trimmed));
-        return linksLeft > 0 && LinkTarget(here) is { } target
-            ? Follow(target, linksLeft - 1)
-            : here;
-    }
-
-    private static string? LinkTarget(string path)
-    {
-        try
+        if (one == two && string.Equals(_rest, other._rest, StringComparison.OrdinalIgnoreCase))
         {
-            FileSystemInfo entry = Directory.Exists(path) ? new DirectoryInfo(path) : new FileInfo(path);
-            return entry.ResolveLinkTarget(returnFinalTarget: false)?.FullName;
-        }
-        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
-        {
-            // A name that does not exist yet, or a link this account may not read, stays as written.
-            return null;
-        }
-    }
-
-    /// <summary>
-    /// The file a named NTFS stream belongs to: <c>book.xlsx:notes</c> is written into
-    /// <c>book.xlsx</c>.
-    /// </summary>
-    private static string WithoutStream(string full)
-    {
-        if (!OperatingSystem.IsWindows())
-        {
-            return full;
+            return true;
         }
 
-        int name = full.LastIndexOf('\\') + 1;
-        int stream = full.IndexOf(':', name);
-        return name > 0 && stream > name ? full[..stream] : full;
-    }
-
-    /// <summary><c>\\?\F:\book.xlsx</c> as <c>F:\book.xlsx</c>, and a share in the same way.</summary>
-    private static string WithoutPrefix(string full)
-    {
-        if (!OperatingSystem.IsWindows() || full.Length < 6)
-        {
-            return full;
-        }
-
-        if (full[..4] is not (@"\\?\" or @"\\.\" or @"\??\"))
-        {
-            return full;
-        }
-
-        return full[5] == ':' ? full[4..]
-            : full.AsSpan(4).StartsWith(@"UNC\", StringComparison.OrdinalIgnoreCase) ? @"\\" + full[8..]
-            : full;
+        // The same once more, for a folder that has two names. Following links asks about every folder
+        // of a path, and on a network folder each question is a round trip, so it is left out where it
+        // cannot find anything: two paths that end in different names, and are no links themselves,
+        // still end in different names when the folders are followed.
+        return (IsLink
+                || other.IsLink
+                || Path.GetFileName(_text.AsSpan()).SequenceEqual(Path.GetFileName(other._text.AsSpan())))
+            && string.Equals(Followed, other.Followed, StringComparison.Ordinal);
     }
 }

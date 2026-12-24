@@ -564,6 +564,135 @@ public sealed class ConversionWatchdogTests
         still.Severity.ShouldBe(WarningSeverity.Info);
     }
 
+    [Fact]
+    public void A_run_that_has_begun_to_put_its_pages_in_place_is_not_ended_by_the_limit()
+    {
+        // FS-12 §8 item 5. The backstop deletes the temp files, and a rename then finds none: the pages
+        // already in place were rolled back, and the older ones they had replaced were gone. Seen in
+        // 1.0.1 and in the first build of 1.0.2, on a network folder that made the renames slow.
+        using var directory = new OutputDirectory();
+        var time = new FakeTimeProvider();
+        List<int> exits = [];
+
+        ConversionOutcome outcome = OverThreeOlderPages(directory, time, exits, new BackstopLog(), _ =>
+        {
+            if (!File.Exists(directory.PathTo("page-1.png.rendlio-partial")))
+            {
+                StuckPastTheGracePeriod(time);
+            }
+        });
+
+        outcome.Failure.ShouldBeNull();
+        outcome.ExitCode.ShouldBe(0);
+        exits.ShouldBeEmpty();
+        directory.FileNames().ShouldBe(["page-1.png", "page-2.png", "page-3.png"]);
+        directory.FileNames().ShouldAllBe(name => directory.Read(name) == "new " + name);
+    }
+
+    [Fact]
+    public void The_limit_reached_while_the_set_is_looked_at_leaves_the_older_pages()
+    {
+        // The last moment at which the limit counts, and it counts there in the ordinary way: the run
+        // ends by itself, names the limit, and has replaced nothing.
+        using var directory = new OutputDirectory();
+        var time = new FakeTimeProvider();
+        List<int> exits = [];
+
+        ConversionOutcome outcome =
+            OverThreeOlderPages(directory, time, exits, new BackstopLog(), _ => time.Advance(Deadline));
+
+        outcome.ExitCode.ShouldBe(4);
+        outcome.FailureCode.ShouldBe(SecurityWarnings.TimeoutExceeded);
+        exits.ShouldBeEmpty();
+        TheOlderPagesAreThere(directory);
+    }
+
+    [Fact]
+    public void A_look_that_gets_stuck_is_ended_by_the_backstop_and_leaves_the_older_pages()
+    {
+        using var directory = new OutputDirectory();
+        var time = new FakeTimeProvider();
+        var log = new BackstopLog();
+
+        OverThreeOlderPages(directory, time, [], log, _ => StuckPastTheGracePeriod(time));
+
+        // The third entry is the pipeline's, past a termination that only a test survives.
+        log.Order.ShouldBe(["report", "exit 4", "report"]);
+        log.Reports[0].Warnings.ShouldHaveSingleItem().Code.ShouldBe(SecurityWarnings.TimeoutExceeded);
+        TheOlderPagesAreThere(directory);
+    }
+
+    [Fact]
+    public void A_pipeline_that_was_slow_and_not_stuck_waits_for_the_backstop_that_has_begun()
+    {
+        // Without the wait the pipeline left first: it wrote a verdict of its own, "another run is
+        // writing the same output" with exit 3, and the process ended while the backstop was still
+        // deleting. 233 of 300 temp files stayed.
+        using var directory = new OutputDirectory();
+        var time = new IndifferentTimerProvider();
+        using ResourceGovernor governor =
+            OutputFixtures.Governor(time, ResourceLimits.Defaults with { Timeout = Deadline });
+        var log = new BackstopLog();
+        using var backstopReports = new ManualResetEventSlim();
+        using var pipelineReports = new ManualResetEventSlim();
+        Thread? backstop = null;
+
+        OutputProtocol.Run(
+            OutputFixtures.Builder(),
+            OutputFixtures.Envelope(),
+            scope =>
+            {
+                scope.Write(directory.PathTo("invoice.pdf"), OutputFixtures.Document("%PDF-1.7"));
+                backstop = new Thread(time.ExpireLast);
+                backstop.Start();
+                backstopReports.Wait(TimeSpan.FromSeconds(30)).ShouldBeTrue();
+                throw new OperationCanceledException();
+            },
+            report =>
+            {
+                log.Emit(report);
+                if (log.Reports.Count == 1)
+                {
+                    // The backstop takes its time over the report, and the pipeline has every chance
+                    // to overtake it. It must not take it.
+                    backstopReports.Set();
+                    pipelineReports.Wait(TimeSpan.FromMilliseconds(500));
+                }
+                else
+                {
+                    pipelineReports.Set();
+                }
+            },
+            governor,
+            log.Terminate);
+
+        backstop!.Join();
+        log.Order.ShouldBe(["report", "exit 4", "report"]);
+    }
+
+    [Fact]
+    public void A_temp_file_created_after_the_backstop_has_cleaned_up_does_not_stay()
+    {
+        // The backstop works from the list of temp files. One that a slow pipeline creates a moment
+        // later is on no list any more.
+        using var directory = new OutputDirectory();
+        PartialOutputScope? scope = null;
+        var ask = new QuestionsWith(path =>
+        {
+            if (path.EndsWith(PartialOutputScope.PartialSuffix, StringComparison.Ordinal))
+            {
+                scope!.Dispose();
+            }
+        });
+        using (scope = new PartialOutputScope(null, TransientLockRetry.Default, ask))
+        {
+            Should.Throw<ObjectDisposedException>(
+                () => scope.Write(directory.PathTo("invoice.pdf"), OutputFixtures.Document("%PDF-1.7")));
+        }
+
+        directory.FileNames().ShouldBeEmpty();
+    }
+
     /// <summary>
     /// A clock whose timers ignore <see cref="IDisposable.Dispose"/>, standing in for the one
     /// property a real <see cref="ITimer"/> has and <c>FakeTimeProvider</c> does not: disposing a
@@ -684,6 +813,68 @@ public sealed class ConversionWatchdogTests
 
         exits.ShouldBeEmpty("a run that already reported its failure must not also be terminated");
         reports.Count.ShouldBe(1, "and must not have a second report written over the first");
+    }
+
+    /// <summary>
+    /// Runs a set of three pages over three older ones, and calls the test each time the commit asks
+    /// about the last: once at the end of the look at the set, and once before its rename.
+    /// </summary>
+    private static ConversionOutcome OverThreeOlderPages(
+        OutputDirectory directory, FakeTimeProvider time, List<int> exits, BackstopLog log, Action<string> atLastPage)
+    {
+        string[] pages = ["page-1.png", "page-2.png", "page-3.png"];
+        foreach (string page in pages)
+        {
+            directory.Plant(page, "older " + page);
+        }
+
+        using ResourceGovernor governor = Governor(time);
+        bool committing = false;
+        var ask = new QuestionsWith(path =>
+        {
+            if (committing && path == directory.PathTo("page-3.png"))
+            {
+                atLastPage(path);
+            }
+        });
+
+        return OutputProtocol.Run(
+            OutputFixtures.Builder(),
+            OutputFixtures.Envelope(),
+            scope =>
+            {
+                foreach (string page in pages)
+                {
+                    scope.Write(directory.PathTo(page), OutputFixtures.Document("new " + page));
+                }
+
+                committing = true;
+                return OutputFixtures.Envelope(pageCount: 3);
+            },
+            log.Emit,
+            governor,
+            code =>
+            {
+                exits.Add(code);
+                log.Terminate(code);
+            },
+            () => new PartialOutputScope(governor, TransientLockRetry.Default, ask));
+    }
+
+    private static void TheOlderPagesAreThere(OutputDirectory directory)
+    {
+        directory.FileNames().ShouldBe(["page-1.png", "page-2.png", "page-3.png"]);
+        directory.FileNames().ShouldAllBe(name => directory.Read(name) == "older " + name);
+    }
+
+    /// <summary>The file system, and a test that hears of each name before it is asked about.</summary>
+    private sealed class QuestionsWith(Action<string> before) : FileSystemQuestions
+    {
+        internal override FileAttributes? AttributesOf(string fullPath)
+        {
+            before(fullPath);
+            return base.AttributesOf(fullPath);
+        }
     }
 
     private static ResourceGovernor Governor(FakeTimeProvider time) =>

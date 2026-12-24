@@ -55,16 +55,13 @@ internal static class NativeFile
     private const uint StatxInode = 0x100;
 
     /// <summary>The key of the file or directory a path leads to, links followed.</summary>
-    /// <param name="fullPath">An absolute path.</param>
+    /// <param name="fullPath">
+    /// An absolute path that .NET has just found: <see cref="FileSystemQuestions.AttributesOf"/> goes
+    /// first, and keeps Windows from opening its "no disk in the drive" window.
+    /// </param>
     /// <returns>The key, or null when there is no such file or the system does not say.</returns>
     internal static FileKey? KeyOf(string fullPath)
     {
-        // Asked first of .NET, which keeps Windows from opening its "no disk in the drive" window.
-        if (!Path.Exists(fullPath))
-        {
-            return null;
-        }
-
         try
         {
             FileKey? key = OperatingSystem.IsWindows() ? ReadWindows(fullPath)
@@ -82,8 +79,9 @@ internal static class NativeFile
         }
     }
 
-    /// <summary>Whether a rename onto a path is certain to be refused, so far as can be seen now.</summary>
-    /// <param name="fullPath">An absolute path, of a file that may or may not exist.</param>
+    /// <summary>Whether a rename onto a file is certain to be refused, so far as can be seen now.</summary>
+    /// <param name="fullPath">An absolute path that .NET has just found.</param>
+    /// <param name="attributes">Its attributes, a link not followed.</param>
     /// <returns>
     /// True for a folder in the way and, on Windows, for a file that is read-only, that this account
     /// may not replace or that any program has open. False is no promise: a program can open the file
@@ -94,19 +92,8 @@ internal static class NativeFile
     /// allows others to do (measured), and it needs the right to delete the file. An open that asks for
     /// that right and shares nothing fails for the same reasons. Linux and macOS do not ask the file.
     /// </remarks>
-    internal static bool RefusesReplacement(string fullPath)
+    internal static bool RefusesReplacement(string fullPath, FileAttributes attributes)
     {
-        FileAttributes attributes;
-        try
-        {
-            attributes = File.GetAttributes(fullPath);
-        }
-        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
-        {
-            // Nothing there, which nothing needs to replace; or no answer, and the rename will say.
-            return false;
-        }
-
         if (!OperatingSystem.IsWindows())
         {
             return attributes.HasFlag(FileAttributes.Directory) && !attributes.HasFlag(FileAttributes.ReparsePoint);

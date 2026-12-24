@@ -124,14 +124,16 @@ public static class OutputProtocol
 
     // The §8 item 4 backstop ends the process, which no test can let it do for real. The
     // termination is therefore a parameter of exactly one internal overload rather than of the
-    // public surface: a host has no business replacing it, and a test has to.
+    // public surface: a host has no business replacing it, and a test has to. The scope is one for
+    // the same reason: a test has to stand between two of its renames.
     internal static ConversionOutcome Run(
         ReportBuilder builder,
         ReportEnvelope envelope,
         Func<PartialOutputScope, ReportEnvelope> convert,
         Action<CompatibilityReport> emitReport,
         ResourceGovernor? governor,
-        Action<int> terminate)
+        Action<int> terminate,
+        Func<PartialOutputScope>? open = null)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(envelope);
@@ -147,18 +149,20 @@ public static class OutputProtocol
 
         // Disposal is §10.3's top-level finally: whatever leaves this block, no temp file
         // survives it unless the commit inside already renamed it away.
-        using (PartialOutputScope scope = new(governor))
+        open ??= () => new PartialOutputScope(governor);
+        using (PartialOutputScope scope = open())
         {
-            // Armed inside the scope and disarmed before it, so the window it covers is exactly
-            // the window in which a temp file can exist. Nothing is armed without a governor:
-            // no governor means no deadline, and a backstop with nothing to back stops nothing.
+            // Armed inside the scope and disarmed before it, or as soon as the commit is about to
+            // rename the first file: from there on, ending the run would lose more than it saves (§8
+            // item 5). Nothing is armed without a governor: no governor means no deadline, and a
+            // backstop with nothing to back stops nothing.
             using ConversionWatchdog? watchdog =
                 ArmBackstop(scope, builder, envelope, emitReport, governor, terminate);
 
             try
             {
                 sealedEnvelope = convert(scope);
-                scope.CommitAll();
+                scope.Promote(watchdog is null ? null : watchdog.Dispose);
                 outputs = scope.FinalPaths;
             }
             catch (ContainerGuardException exception)

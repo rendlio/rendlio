@@ -18,7 +18,8 @@ namespace Rendlio.Engine;
 /// is §10.3's "top-level <see langword="finally"/>" expressed as a type, so a caller cannot
 /// forget it.</para>
 /// <para>Not thread-safe. Documents are written in sequence by the emitting stage; a scope
-/// shared across threads would race its own commit.</para>
+/// shared across threads would race its own commit. The one exception is <see cref="Dispose"/>: the
+/// FS-12 §8 item 4 backstop calls it from its own thread while the pipeline is stuck.</para>
 /// <para>Determinism: nothing here reads the clock, the environment or a random source. The
 /// temp suffix is a compile-time constant (§10.1) — the reason a leftover from a crashed
 /// prior run can be found and deleted at all, and the reason this survives the
@@ -52,11 +53,13 @@ public sealed class PartialOutputScope : IDisposable
 
     private readonly ResourceGovernor? _governor;
     private readonly TransientLockRetry _retry;
+    private readonly FileSystemQuestions _ask;
+    private readonly PlaceReader _places;
     private readonly List<PendingDocument> _documents = [];
     private readonly List<BufferedDocument> _buffered = [];
     private readonly List<ReservedFile> _reserved = [];
     private bool _committed;
-    private bool _disposed;
+    private volatile bool _disposed;
 
     /// <summary>Creates a scope that enforces the protocol and nothing else.</summary>
     public PartialOutputScope()
@@ -80,12 +83,16 @@ public sealed class PartialOutputScope : IDisposable
     /// <summary>Creates a scope whose refused renames and deletes are retried on a chosen schedule.</summary>
     /// <param name="governor">The run's governor, or <see langword="null"/>.</param>
     /// <param name="retry">The FS-12 §10 retry the scope's file operations run through.</param>
-    internal PartialOutputScope(ResourceGovernor? governor, TransientLockRetry retry)
+    /// <param name="ask">Who answers the scope's questions about names; the file system when omitted.</param>
+    internal PartialOutputScope(
+        ResourceGovernor? governor, TransientLockRetry retry, FileSystemQuestions? ask = null)
     {
         ArgumentNullException.ThrowIfNull(retry);
 
         _governor = governor;
         _retry = retry;
+        _ask = ask ?? FileSystemQuestions.Direct;
+        _places = new PlaceReader(_ask);
     }
 
     /// <summary>Whether <see cref="CommitAll"/> has completed for this scope.</summary>
@@ -141,7 +148,7 @@ public sealed class PartialOutputScope : IDisposable
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         ArgumentException.ThrowIfNullOrWhiteSpace(what);
 
-        _reserved.Add(new ReservedFile(path, what, FilePlace.Of(path)));
+        _reserved.Add(new ReservedFile(path, what, _places.Read(path)));
     }
 
     /// <summary>
@@ -185,17 +192,23 @@ public sealed class PartialOutputScope : IDisposable
 
         // The temp name as well as the final one, because the delete below is the other way to lose
         // a file.
-        RefuseReserved(FilePlace.Of(final), final);
-        RefuseReserved(FilePlace.Of(final, PartialSuffix), final);
-
-        // Two names of one set can be one file on this volume in a way no comparison of names sees:
-        // an accent as one character and as two, on macOS. Their temp names are then one file too,
-        // which shows here, before the delete below takes the first document's temp file.
-        if (NativeFile.KeyOf(partial) is { } leftover
-            && _documents.Exists(document => document.Temp == leftover))
+        RefuseReserved(_places.Read(final), final);
+        FilePlace leftover = _places.Read(final, PartialSuffix);
+        RefuseReserved(leftover, final);
+        if (leftover.IsThere)
         {
-            throw new ReservedOutputPathException(
-                Path.GetFileName(final), ReservedOutputPathException.AnotherOutput);
+            // Two names of one set can be one file on this volume in a way no comparison of names
+            // sees: an accent as one character and as two, on macOS. Their temp names are then one
+            // file too, which shows here, before the delete takes the first document's temp file.
+            if (leftover.Key is { } key && _documents.Exists(document => document.Temp.Value == key))
+            {
+                throw new ReservedOutputPathException(
+                    Path.GetFileName(final), ReservedOutputPathException.AnotherOutput);
+            }
+
+            // Something is about to be deleted, so the files this run must keep are looked for anew.
+            LookForReservedAgain();
+            RefuseReserved(leftover, final);
         }
 
         // §10.1: a leftover from a crashed prior run is deleted before writing. Through the
@@ -218,7 +231,7 @@ public sealed class PartialOutputScope : IDisposable
         {
             // Registered before the body runs: if the body throws half way through a document,
             // the temp file exists and §10.3 has to be able to find it.
-            _documents.Add(new PendingDocument(final, partial, NativeFile.KeyOf(partial)));
+            Register(final, partial, stream);
             writeDocument(stream);
 
             // §10.2: written *and flushed* is the precondition for a rename, so the commit
@@ -309,6 +322,9 @@ public sealed class PartialOutputScope : IDisposable
     /// are gone, and <see cref="RefusedWrite"/> counts them. Bytes already handed to a buffered
     /// document's destination stream cannot be recalled — that stream belongs to the caller. FS-12
     /// OPEN-9.</para>
+    /// <para>The run's limits and its cancellation are asked about for the last time immediately before
+    /// the first rename. From there on nothing of this run ends it but a refusal of the file system, or
+    /// the end of the process (FS-12 §8 item 5).</para>
     /// <para>Each rename — and each rollback delete — is retried while the operating system's
     /// refusal looks like a lock rather than a verdict, because
     /// <c>MoveFileEx</c>/<c>MOVEFILE_REPLACE_EXISTING</c> is refused for as long as any process
@@ -317,7 +333,17 @@ public sealed class PartialOutputScope : IDisposable
     /// the schedule, what is not retried, and why a permanent refusal pays the budget before
     /// failing unchanged. FS-12 OPEN-10.</para>
     /// </remarks>
-    public void CommitAll()
+    public void CommitAll() => Promote(null);
+
+    /// <summary><see cref="CommitAll"/>, for a caller that must stand back while files are renamed.</summary>
+    /// <param name="beforeFirstRename">
+    /// Called once, when everything has been looked at and the next step is the first rename: the
+    /// FS-12 §8 item 4 backstop is switched off here, because it would delete the temp files a rename
+    /// is about to need, and the older files already replaced would be lost with them. Not called for
+    /// a run that also emits to a stream: who reads a stream can stop reading, and only the backstop
+    /// ends that wait. Such a run has no set to break, only the one file of <c>--emit-ir</c>.
+    /// </param>
+    internal void Promote(Action? beforeFirstRename)
     {
         EnsureWritable();
 
@@ -328,20 +354,40 @@ public sealed class PartialOutputScope : IDisposable
         {
             // All of them before the first rename, so that a refusal leaves every file as it was. One
             // document needs no such look: its rename happens or it does not.
-            foreach (PendingDocument document in _documents.Count > 1 ? _documents : [])
+            if (_documents.Count > 1)
             {
-                current = document.FinalPath;
-                RefuseReserved(FilePlace.Of(document.FinalPath), document.FinalPath);
-                _retry.Run(() => RequireRename(document));
+                LookForReservedAgain();
+                foreach (PendingDocument document in _documents)
+                {
+                    _governor?.Checkpoint(PipelineStage.Render);
+
+                    current = document.FinalPath;
+                    _retry.Run(() => RequireRename(document));
+                }
+            }
+
+            if (_documents.Count > 0)
+            {
+                current = null;
+                LookForReservedAgain();
+                _governor?.Checkpoint(PipelineStage.Render);
+                if (_buffered.Count == 0)
+                {
+                    beforeFirstRename?.Invoke();
+                }
+
+                EnsureWritable();
             }
 
             foreach (PendingDocument document in _documents)
             {
                 current = document.FinalPath;
-                bool older = File.Exists(document.FinalPath);
+                bool older = false;
                 _retry.Run(() =>
                 {
-                    RefuseReserved(FilePlace.Of(document.FinalPath), document.FinalPath, replaced);
+                    FilePlace place = _places.Read(document.FinalPath);
+                    older = place.IsThere;
+                    RefuseReserved(place, document.FinalPath, replaced);
                     File.Move(document.PartialPath, document.FinalPath, overwrite: true);
                 });
                 promoted.Add(document.FinalPath);
@@ -389,20 +435,60 @@ public sealed class PartialOutputScope : IDisposable
     /// </remarks>
     public void Dispose()
     {
-        if (_disposed)
+        PendingDocument[] left;
+        lock (_documents)
         {
-            return;
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            left = _committed ? [] : [.. _documents];
         }
 
-        _disposed = true;
-        if (_committed)
-        {
-            return;
-        }
-
-        foreach (PendingDocument document in _documents)
+        foreach (PendingDocument document in left)
         {
             TryDelete(document.PartialPath);
+        }
+    }
+
+    /// <summary>Puts a temp file that was just created on the list <see cref="Dispose"/> works from.</summary>
+    /// <remarks>
+    /// Under a lock with it, because the FS-12 §8 item 4 backstop disposes from its own thread. A temp
+    /// file created after that belongs to nobody, so it goes at once.
+    /// </remarks>
+    private void Register(string final, string partial, FileStream stream)
+    {
+        lock (_documents)
+        {
+            if (!_disposed)
+            {
+                _documents.Add(new PendingDocument(
+                    final, partial, new Lazy<FileKey?>(() => _ask.KeyOf(partial))));
+                return;
+            }
+        }
+
+        TryDispose(stream);
+        TryDelete(partial);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+    }
+
+    /// <summary>
+    /// Reads where the files this run must keep are now, and forgets what is known about folders.
+    /// </summary>
+    /// <remarks>
+    /// Done before anything can be lost: once before a set is looked at, once before its first rename,
+    /// and before a leftover is deleted. Not once per file, because on a network folder that is several
+    /// round trips for every page.
+    /// </remarks>
+    private void LookForReservedAgain()
+    {
+        _places.Forget();
+        foreach (ReservedFile reserved in _reserved)
+        {
+            reserved.Now = _places.Read(reserved.Path);
         }
     }
 
@@ -411,14 +497,15 @@ public sealed class PartialOutputScope : IDisposable
     /// A host asks from the command line, <see cref="Write"/> asks before the temp file is made, and
     /// <see cref="CommitAll"/> asks once more immediately before each rename, which is the only moment
     /// at which the file can still be lost: a way of naming a file that got past the first two ends
-    /// there. A reserved file is looked for twice, as the file it was when it was reserved and as the
-    /// one its path leads to now, because a program may have saved it anew in between.
+    /// there. A reserved file is compared twice, as the file it was when it was reserved and as the one
+    /// its path led to when <see cref="LookForReservedAgain"/> last asked, because a program may have
+    /// saved it anew in between.
     /// </remarks>
     private void RefuseReserved(FilePlace place, string final, int replaced = 0)
     {
         foreach (ReservedFile reserved in _reserved)
         {
-            if (place.Is(reserved.Place) || place.Is(FilePlace.Of(reserved.Path)))
+            if (place.Is(reserved.Place) || place.Is(reserved.Now))
             {
                 throw new ReservedOutputPathException(Path.GetFileName(final), reserved.What, replaced);
             }
@@ -426,14 +513,18 @@ public sealed class PartialOutputScope : IDisposable
     }
 
     /// <summary>Fails as the rename of a document would, when it is already certain that it would.</summary>
-    private static void RequireRename(PendingDocument document)
+    private void RequireRename(PendingDocument document)
     {
-        if (!File.Exists(document.PartialPath))
+        FilePlace place = _places.Read(document.FinalPath);
+        RefuseReserved(place, document.FinalPath);
+
+        if (!_ask.Exists(document.PartialPath))
         {
             throw new FileNotFoundException(null, document.PartialPath);
         }
 
-        if (NativeFile.RefusesReplacement(document.FinalPath))
+        // Nothing there needs no leave to be replaced.
+        if (place.Attributes is { } attributes && _ask.RefusesReplacement(document.FinalPath, attributes))
         {
             throw new UnauthorizedAccessException($"Access to the path '{document.FinalPath}' is denied.");
         }
@@ -536,10 +627,23 @@ public sealed class PartialOutputScope : IDisposable
     }
 
     /// <summary>A file no output may replace, and where it was when it was named.</summary>
-    private sealed record ReservedFile(string Path, string What, FilePlace Place);
+    private sealed class ReservedFile(string path, string what, FilePlace place)
+    {
+        internal string Path { get; } = path;
 
-    /// <summary>One document written to a temp file and awaiting promotion.</summary>
-    private sealed record PendingDocument(string FinalPath, string PartialPath, FileKey? Temp);
+        internal string What { get; } = what;
+
+        internal FilePlace Place { get; } = place;
+
+        /// <summary>Where it was when it was last looked for.</summary>
+        internal FilePlace Now { get; set; } = place;
+    }
+
+    /// <summary>
+    /// One document written to a temp file and awaiting promotion. <c>Temp</c> is that file's key,
+    /// asked for when a later name of the set turns out to exist already, and not before.
+    /// </summary>
+    private sealed record PendingDocument(string FinalPath, string PartialPath, Lazy<FileKey?> Temp);
 
     /// <summary>One document held in memory for a destination stream (FS-12 §10.5).</summary>
     private sealed record BufferedDocument(Stream Destination, byte[] Bytes, int Length)

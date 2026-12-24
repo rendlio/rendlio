@@ -22,6 +22,9 @@ namespace Rendlio.Engine;
 /// <para>Firing and disarming race by construction — the pipeline can finish unwinding in the
 /// same instant the grace expires. The race is settled once, in one interlocked exchange, so
 /// exactly one of the two wins: the backstop either runs whole or not at all, and never half.</para>
+/// <para>When the backstop wins, the pipeline waits for it. A thread that was not stuck but slow would
+/// otherwise leave this block, write a verdict of its own and end the process, while the backstop is
+/// still deleting temp files: some of them stay, and the exit code is not 4.</para>
 /// </remarks>
 internal sealed class ConversionWatchdog : IDisposable
 {
@@ -41,15 +44,17 @@ internal sealed class ConversionWatchdog : IDisposable
     private static readonly TimeSpan MaxDelay = TimeSpan.FromMilliseconds(uint.MaxValue - 1);
 
     private const int Armed = 0;
-    private const int Spent = 1;
+    private const int Disarmed = 1;
+    private const int Fired = 2;
 
+    private readonly ManualResetEventSlim _finished = new();
     private readonly ITimer _timer;
     private int _state;
 
     private ConversionWatchdog(ResourceGovernor governor, Action onExpiry)
     {
-        // Assigning the timer last is not required for correctness — Fire touches only _state,
-        // which is zero-initialised to Armed before any constructor body runs — but the callback
+        // Assigning the timer last is not required for correctness — Fire touches only _state
+        // and _finished, which are set before any constructor body runs — but the callback
         // genuinely can run before this assignment completes when the delay is already zero.
         _timer = governor.Clock.CreateTimer(
             _ => Fire(onExpiry),
@@ -79,12 +84,20 @@ internal sealed class ConversionWatchdog : IDisposable
 
     /// <summary>
     /// Disarms the backstop. Idempotent, and the only way it is meant to end: the pipeline
-    /// unwound — cleanly, or through the exception the report will name — so there is nothing
-    /// left to backstop.
+    /// unwound — cleanly, or through the exception the report will name — or is about to put its
+    /// finished files in place (§8 item 5), so there is nothing left to backstop.
     /// </summary>
+    /// <remarks>
+    /// Does not return from a backstop that has already begun, because that one ends the process. In a
+    /// test, where it does not, this returns when the backstop has done everything else.
+    /// </remarks>
     public void Dispose()
     {
-        Interlocked.Exchange(ref _state, Spent);
+        if (Interlocked.CompareExchange(ref _state, Disarmed, Armed) == Fired)
+        {
+            _finished.Wait();
+        }
+
         _timer.Dispose();
     }
 
@@ -107,12 +120,19 @@ internal sealed class ConversionWatchdog : IDisposable
     {
         // One exchange decides the race with Dispose: whoever gets Armed out of it owns the
         // outcome. A disarm that lands first turns this into a no-op; a fire that lands first
-        // means Dispose returns into a process that is already going away.
-        if (Interlocked.Exchange(ref _state, Spent) != Armed)
+        // makes Dispose wait for a process that is already going away.
+        if (Interlocked.CompareExchange(ref _state, Fired, Armed) != Armed)
         {
             return;
         }
 
-        onExpiry();
+        try
+        {
+            onExpiry();
+        }
+        finally
+        {
+            _finished.Set();
+        }
     }
 }

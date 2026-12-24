@@ -20,6 +20,35 @@ internal static class Shell
         }
     }
 
+    /// <summary>Gives a folder a second name: a junction on Windows, which needs no right, a link elsewhere.</summary>
+    /// <param name="link">The second name.</param>
+    /// <param name="folder">The folder.</param>
+    internal static void FolderLink(string link, string folder)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Command("mklink", "/J", link, folder);
+        }
+        else
+        {
+            Directory.CreateSymbolicLink(link, folder);
+        }
+    }
+
+    /// <summary>Takes the second name away again, and leaves the folder.</summary>
+    /// <param name="link">The second name.</param>
+    internal static void RemoveFolderLink(string link)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Directory.Delete(link);
+        }
+        else
+        {
+            File.Delete(link);
+        }
+    }
+
     /// <summary>Runs a command of the Windows shell, without a window, and requires it to succeed.</summary>
     /// <param name="arguments">The command and its arguments.</param>
     /// <returns>What it printed.</returns>
