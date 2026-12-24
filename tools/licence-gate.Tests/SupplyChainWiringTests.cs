@@ -214,9 +214,11 @@ public sealed class SupplyChainWiringTests
     }
 
     [Theory]
-    [InlineData(BuildWorkflow)]
-    [InlineData(ReleaseWorkflow)]
-    public void Both_sbom_steps_merge_the_vendored_components_and_assert_they_landed(string path)
+    [InlineData(BuildWorkflow, "dotnet-CycloneDX rendlio.sln")]
+    [InlineData(ReleaseWorkflow, "dotnet-CycloneDX src/Rendlio.Cli/Rendlio.Cli.csproj --recursive")]
+    public void Both_sbom_steps_merge_the_vendored_components_and_assert_they_landed(
+        string path,
+        string generator)
     {
         // The generator enumerates the NuGet graph, so a font embedded as an EmbeddedResource
         // appears in nothing it writes — ~3 MB of shipped third-party binary in no bill of
@@ -224,11 +226,12 @@ public sealed class SupplyChainWiringTests
         // visible to the gate itself: that it runs the merge, and that it FAILS when the merge
         // produced nothing. A dropped merge step otherwise uploads a BOM that reads as complete.
         //
-        // release.yml gets it as well as build.yml, and there --exclude-dev is the reason it
-        // matters most: a release BOM describes what ships, and these ten files do.
+        // release.yml gets it as well as build.yml, and it matters most there: a release BOM
+        // describes what ships, and these ten files do. That is also why the release reads the
+        // shipped project and build.yml the whole solution.
         string step = StepBody(Read(path), "Generate CycloneDX SBOM");
 
-        int generate = step.IndexOf("dotnet-CycloneDX rendlio.sln", StringComparison.Ordinal);
+        int generate = step.IndexOf(generator, StringComparison.Ordinal);
         int merge = step.IndexOf("sbom-merge --sbom", StringComparison.Ordinal);
         generate.ShouldBeGreaterThan(-1);
         merge.ShouldBeGreaterThan(
