@@ -336,8 +336,10 @@ public sealed class PartialOutputScopeTests
         using var scope = new PartialOutputScope();
         scope.Write(directory.PathTo("invoice.pdf"), OutputFixtures.Document("%PDF"));
 
-        Should.Throw<ArgumentException>(
+        ReservedOutputPathException refusal = Should.Throw<ReservedOutputPathException>(
             () => scope.Write(directory.PathTo("invoice.pdf"), OutputFixtures.Document("again")));
+        refusal.Message.ShouldBe("this run would write 'invoice.pdf', and that is another file of this same run");
+        refusal.Remedy.ShouldContain("--emit-ir");
     }
 
     [Fact]
@@ -353,7 +355,7 @@ public sealed class PartialOutputScopeTests
         using var scope = new PartialOutputScope();
         scope.Write(directory.PathTo("invoice.pdf"), OutputFixtures.Document("document 1"));
 
-        Should.Throw<ArgumentException>(
+        Should.Throw<ReservedOutputPathException>(
             () => scope.Write(directory.PathTo("INVOICE.PDF"), OutputFixtures.Document("document 2")));
 
         // Nothing was disturbed: document 1's temp file is still the only thing on disk.

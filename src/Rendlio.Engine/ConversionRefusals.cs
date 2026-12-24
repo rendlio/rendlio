@@ -709,8 +709,9 @@ public sealed class SplitSheetsRefusedException : ConversionRefusedException
 }
 
 /// <summary>
-/// A run that writes several files would have written one of them over the input workbook, or over a
-/// file the host keeps for itself (FS-10 §2, "A run never writes over its input").
+/// A run that writes several files would have written one of them over the input workbook, over a
+/// file the host keeps for itself, or over another of its own (FS-10 §2, "A run never writes over
+/// its input").
 /// </summary>
 /// <remarks>
 /// Raised by <see cref="PartialOutputScope.Write"/>, before the output's temp file is created. A
@@ -718,6 +719,9 @@ public sealed class SplitSheetsRefusedException : ConversionRefusedException
 /// </remarks>
 public sealed class ReservedOutputPathException : ConversionRefusedException
 {
+    /// <summary>What a file is that this run already writes: <c>--emit-ir</c> with a page's name.</summary>
+    internal const string AnotherOutput = "another file of this same run";
+
     /// <summary>Creates the refusal.</summary>
     /// <param name="fileName">The output's file name, without its directory.</param>
     /// <param name="what">What the file already is: "the input workbook itself".</param>
@@ -725,7 +729,10 @@ public sealed class ReservedOutputPathException : ConversionRefusedException
     public ReservedOutputPathException(string fileName, string what, int replaced = 0)
         : base(
             $"this run would write '{fileName}', and that is {what}",
-            "Name another output directory or another --png-pattern. " + OlderFiles.NothingWritten(replaced))
+            (what == AnotherOutput
+                ? "Give each file its own name: another --emit-ir path, --png-pattern or output directory. "
+                : "Name another output directory or another --png-pattern. ")
+                + OlderFiles.NothingWritten(replaced))
     {
         FileName = fileName;
     }
@@ -736,7 +743,8 @@ public sealed class ReservedOutputPathException : ConversionRefusedException
 
 /// <summary>
 /// The place an output was to be written to refused it (FS-12 §10, "An output that cannot be
-/// written"): no permission, a full disk, a read-only file, a file another program holds open.
+/// written"): no permission, a full disk, a read-only file, a file another program holds open, a
+/// second run writing the same output.
 /// </summary>
 /// <remarks>
 /// Raised by <see cref="OutputProtocol"/> from what <see cref="PartialOutputScope"/> saw, after the
@@ -756,8 +764,11 @@ public sealed class OutputNotWritableException : ConversionRefusedException
             path is null
                 ? "Whatever reads the output closed it early or could not store it. What it received "
                     + "is not a complete document." + OlderFiles.Gone(replaced)
-                : "Name a place this account can write, or free the one named. "
-                    + OlderFiles.NothingWritten(replaced),
+                : cause is FileNotFoundException
+                    ? "Give each run its own output, or let one end before the next starts. This run put "
+                        + "no document in place." + OlderFiles.Gone(replaced)
+                    : "Name a place this account can write, or free the one named. "
+                        + OlderFiles.NothingWritten(replaced),
             cause)
     {
         Path = path;
@@ -771,17 +782,24 @@ public sealed class OutputNotWritableException : ConversionRefusedException
     public bool IsAccessDenied { get; }
 
     /// <summary>
-    /// The operating system's sentence, except for a denied access: that one names the FS-12 §10.1
-    /// temp file, which is not a name the user has seen, and covers three causes without saying so.
+    /// The operating system's sentence, except for two that name the FS-12 §10.1 temp file, which is
+    /// not a name the user has seen: a denied access, which covers three causes without saying so, and
+    /// a temp file that was gone when it was to be renamed.
     /// </summary>
     private static string Reason(Exception cause)
     {
         ArgumentNullException.ThrowIfNull(cause);
 
-        return cause is UnauthorizedAccessException
-            ? "access is denied. The folder or the file does not allow this account to write, or "
-                + "another program has the file open"
-            : cause.Message.TrimEnd('.');
+        return cause switch
+        {
+            UnauthorizedAccessException =>
+                "access is denied. The folder or the file does not allow this account to write, or "
+                + "another program has the file open",
+            FileNotFoundException =>
+                "the unfinished file this run kept beside it is gone. Another run is writing the same "
+                + "output, or another program removed it",
+            _ => cause.Message.TrimEnd('.'),
+        };
     }
 }
 

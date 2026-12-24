@@ -216,6 +216,29 @@ public sealed class InputIsNeverOverwrittenTests : IDisposable
         run.Diagnostics.ShouldContain($"'{written}', and that is the file '--report' names");
     }
 
+    [Theory]
+    [InlineData("", "Book-1.png")]
+    [InlineData("", "bOOK-1.PNG")]
+    [InlineData(@"\\?\", "Book-1.png")]
+    public void The_IR_may_not_be_a_page_of_the_same_run(string prefix, string name)
+    {
+        if (prefix.Length > 0 && !OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        File.WriteAllText(In("Book-1.png"), "an older page");
+
+        CliRun run = Convert("-o", _directory, "--format", "png", "--emit-ir", prefix + In(name));
+
+        run.ExitCode.ShouldBe(InvalidUsage, run.Diagnostics);
+        run.Diagnostics.ShouldContain($"this run would write '{name}', and that is another file of this same run");
+        run.Diagnostics.ShouldContain("another --emit-ir path");
+        run.Diagnostics.ShouldNotContain("bug", Case.Insensitive);
+        File.ReadAllText(In("Book-1.png")).ShouldBe("an older page");
+        Names().ShouldBe(["Book-1.png", "Book.xlsx"]);
+    }
+
     [Fact]
     public void A_junction_to_the_input_directory_is_the_input_directory()
     {

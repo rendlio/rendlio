@@ -154,7 +154,10 @@ public sealed class PartialOutputScope : IDisposable
     /// <exception cref="ArgumentNullException"><paramref name="writeDocument"/> is null.</exception>
     /// <exception cref="ArgumentException">
     /// <paramref name="finalPath"/> is not a usable output path (see
-    /// <see cref="PartialPathFor(string)"/>), or this scope already writes it.
+    /// <see cref="PartialPathFor(string)"/>).
+    /// </exception>
+    /// <exception cref="ReservedOutputPathException">
+    /// The path is a file this run must keep (<see cref="Reserve"/>), or one this scope already writes.
     /// </exception>
     /// <exception cref="InvalidOperationException">The scope is already committed.</exception>
     /// <exception cref="ObjectDisposedException">The scope has been disposed.</exception>
@@ -172,11 +175,12 @@ public sealed class PartialOutputScope : IDisposable
         (string final, string partial) = Resolve(finalPath);
         EnsureWritable();
 
+        // Two writers would share one temp file. A refusal and not a wiring fault: the names of a page
+        // set come from the workbook, so only here is it seen that --emit-ir names one of its pages.
         if (_documents.Exists(document => string.Equals(document.FinalPath, final, PathComparison)))
         {
-            throw new ArgumentException(
-                $"Output '{final}' is already written in this scope; two writers would share one temp file.",
-                nameof(finalPath));
+            throw new ReservedOutputPathException(
+                Path.GetFileName(final), ReservedOutputPathException.AnotherOutput);
         }
 
         // The temp name as well as the final one, because the delete below is the other way to lose
@@ -190,7 +194,8 @@ public sealed class PartialOutputScope : IDisposable
         if (NativeFile.KeyOf(partial) is { } leftover
             && _documents.Exists(document => document.Temp == leftover))
         {
-            throw new ReservedOutputPathException(Path.GetFileName(final), "another file of this same run");
+            throw new ReservedOutputPathException(
+                Path.GetFileName(final), ReservedOutputPathException.AnotherOutput);
         }
 
         // §10.1: a leftover from a crashed prior run is deleted before writing. Through the
@@ -352,7 +357,7 @@ public sealed class PartialOutputScope : IDisposable
         }
         catch (Exception failure)
         {
-            Refused(current, failure, replaced);
+            Refused(current, failure, replaced, renaming: current is not null);
             foreach (string path in promoted)
             {
                 TryDelete(path);
@@ -436,12 +441,15 @@ public sealed class PartialOutputScope : IDisposable
 
     /// <summary>Records a write the operating system refused, and says whether this was one.</summary>
     /// <remarks>
-    /// Not <see cref="FileNotFoundException"/>: the one file a commit expects to find is its own
-    /// temp file, and that going missing says nothing about the place.
+    /// A missing file is one only while renaming: the file is then this scope's own temp file, and
+    /// what takes it is a second run writing the same output, whose first act is to delete a leftover
+    /// of that name (§10.1). While a document is being written a missing file is some other file, and
+    /// a fault of the engine.
     /// </remarks>
-    private bool Refused(string? path, Exception failure, int replaced = 0)
+    private bool Refused(string? path, Exception failure, int replaced = 0, bool renaming = false)
     {
-        if (failure is FileNotFoundException or not (IOException or UnauthorizedAccessException))
+        if (failure is not (IOException or UnauthorizedAccessException)
+            || (failure is FileNotFoundException && !renaming))
         {
             return false;
         }

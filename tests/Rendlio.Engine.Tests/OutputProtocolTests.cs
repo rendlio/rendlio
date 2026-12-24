@@ -351,6 +351,70 @@ public sealed class OutputProtocolTests
         directory.FileNames().ShouldBeEmpty();
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void The_loser_of_two_runs_writing_one_output_is_refused_and_told_why(int pages)
+    {
+        // The second run deletes the first one's temp files as leftovers (§10.1) and writes its own;
+        // the first then renames those, and the second finds nothing to rename. That was exit 5,
+        // "this is a bug". One of the two finishes, and the document is whole either way.
+        using var directory = new OutputDirectory();
+        ConversionOutcome? second = null;
+
+        ConversionOutcome first = Run("first", between: () => second = Run("second", between: null));
+
+        // The runs are nested, so the inner one, which began last, ends first and wins.
+        second.ShouldNotBeNull().ExitCode.ShouldBe(0);
+        first.ExitCode.ShouldBe(3);
+        first.Outputs.ShouldBeEmpty();
+        first.Report.Result.ExitCode.ShouldBe(3);
+        OutputNotWritableException refusal = first.Failure.ShouldBeOfType<OutputNotWritableException>();
+        refusal.Path.ShouldBe(directory.PathTo("page-1.png"));
+        refusal.Message.ShouldContain("Another run is writing the same output");
+        refusal.Remedy.ShouldEndWith("This run put no document in place.");
+
+        directory.FileNames().Count.ShouldBe(pages);
+        directory.Read("page-1.png").ShouldBe("second 1");
+
+        ConversionOutcome Run(string name, Action? between) =>
+            OutputProtocol.Run(
+                OutputFixtures.Builder(),
+                OutputFixtures.Envelope(),
+                scope =>
+                {
+                    for (int page = 1; page <= pages; page++)
+                    {
+                        scope.Write(directory.PathTo($"page-{page}.png"), OutputFixtures.Document($"{name} {page}"));
+                    }
+
+                    between?.Invoke();
+                    return OutputFixtures.Envelope(pageCount: pages);
+                },
+                static _ => { });
+    }
+
+    [Fact]
+    public void A_file_missing_while_a_document_is_written_is_still_a_bug()
+    {
+        using var directory = new OutputDirectory();
+
+        ConversionOutcome outcome = OutputProtocol.Run(
+            OutputFixtures.Builder(),
+            OutputFixtures.Envelope(),
+            scope =>
+            {
+                scope.Write(
+                    directory.PathTo("invoice.pdf"),
+                    _ => File.ReadAllBytes(directory.PathTo("a-file-of-the-engine")));
+                return OutputFixtures.Envelope(pageCount: 1);
+            },
+            static _ => { });
+
+        outcome.ExitCode.ShouldBe(5);
+        outcome.Failure.ShouldBeOfType<FileNotFoundException>();
+    }
+
     [Fact]
     public void A_failing_promotion_is_a_failed_run_with_no_outputs()
     {
@@ -367,7 +431,7 @@ public sealed class OutputProtocolTests
             },
             static _ => { });
 
-        outcome.ExitCode.ShouldBe(5);
+        outcome.ExitCode.ShouldBe(3);
         outcome.Outputs.ShouldBeEmpty();
         directory.FileNames().ShouldBeEmpty();
     }
