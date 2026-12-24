@@ -141,8 +141,8 @@ the isolation working.
 **for the operator's workstation** and the tier lives in a registered store on it — one rooted
 directory outside every checkout, pinned by `spec/harness-config.yaml`'s `confidentialRunner` block.
 In plain words, for whoever thinks of sending a workbook: confidential workbooks are kept on one
-machine of the maintainer, outside this repository, and only the maintainer's own account on it can
-open them. Nothing uploads them anywhere. Three things follow that an operator meets in this
+machine of the maintainer, outside this repository, under the maintainer's own account. Nothing
+uploads them anywhere. Three things follow that an operator meets in this
 procedure:
 
 - **A `confidential/` directory in a git checkout is never the tier**, on any machine. It is the
@@ -156,7 +156,8 @@ procedure:
   read no store anywhere — a confidential file has no band baseline (FS-13 `OPEN-34`).
 
 What FS-13 §1.6 asks for and this store does not have is not waived: no Azure container, no RBAC to a
-managed identity, no access logging, no separate runner, and no band baseline (FS-13 `OPEN-34`).
+managed identity, no access logging, no separate runner, no
+confirmation that the disk is encrypted, and no band baseline (FS-13 `OPEN-34`).
 
 ## 6. Coverage
 

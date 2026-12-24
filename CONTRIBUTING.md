@@ -30,6 +30,9 @@ it, exactly as the rest of the tree is (see §11 of the licence).
 2. The FS module for the area you are changing (`docs/FS/FS-NN-*.md`). The FS text IS the requirement.
 3. `docs/DEVELOPMENT.md`: the working rules below in full, including the platform-sensitivity checklist.
 
+Keys such as `RE-1250`, and documents such as FS-16 or MANAGER-TODO that you will not find here, belong
+to the maintainer's private planning. You do not need them to contribute.
+
 ## Hard rules
 
 - **Never guess Excel behaviour.** If the FS does not state a rule, do NOT infer it: add an `OPEN-n`

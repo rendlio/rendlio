@@ -3,6 +3,11 @@
 `apps/` is the M2 service lane's own top-level directory in the engine monorepo (FS-00 §4). It
 holds the playground service; it holds no engine code and never will.
 
+**The online playground is closed, and nothing here is deployed.** Three parts are still in use: the
+Dockerfiles in `converter-worker/` build the release's container image, and `cli-conformance/` with
+`stub-cli/` checks the command line's contract. The rest of this page describes the service as it was
+built.
+
 **Contracts of record for everything here:** FS-16 (playground service), FS-10 (the CLI seam),
 `schemas/compat-report.v1.schema.json` (the report), and `PARALLEL-WORK-2026-10-07` in
 `Rendlio/ops` (the lane seams — normative).
