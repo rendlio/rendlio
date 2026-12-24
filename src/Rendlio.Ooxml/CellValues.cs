@@ -222,6 +222,16 @@ internal sealed class TypedCellValueReader : ICellValueReader
             }
         }
 
+        // §4.5 rule 3: on a formula cell an empty `v` is no `v`. openpyxl writes one on every formula
+        // it saves, because it evaluates none. `str` is the one type an empty result belongs to:
+        // <f>""</f><v></v> is a formula whose saved value is the empty string.
+        if (formula is not null
+            && raw is { Length: 0 }
+            && !string.Equals(type, "str", StringComparison.Ordinal))
+        {
+            raw = null;
+        }
+
         return new CellContent(ValueOf(type, raw, inline, location), FormulaOf(formula, raw, inline));
     }
 

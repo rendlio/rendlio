@@ -44,7 +44,7 @@ Shared formulas (`f/@t="shared"`): the master cell and every member cell carry t
 
 ### 2.2 Missing cached results
 
-A formula cell with no `v` child and no `is` child has no renderable value.
+A formula cell with no `v` child and no `is` child has no renderable value. A `v` that is there and empty counts as absent, except under `t="str"` (FS-01 §4.5 rule 3).
 
 1. Render the cell EMPTY (no `TextRun` op; fills/borders still render normally).
 2. Increment `formulas.cachedMissing`.

@@ -409,6 +409,27 @@ internal static class ValueFixtures
         return Package(FormulasSheet, sheet.ToString());
     }
 
+    /// <summary>
+    /// The formula cells openpyxl writes: an <c>f</c> and an empty <c>v</c>, in both spellings XML
+    /// has for it, beside the cells the rule must leave alone.
+    /// </summary>
+    /// <remarks>
+    /// Built by the test and not committed under <c>spec/fixtures</c>: a committed workbook needs a
+    /// row in <c>spec/excel-verdicts.json</c> observed in desktop Excel, and nothing here claims
+    /// anything about Excel. <c>B1</c> is the cell openpyxl 3.1.5 saves for a <c>SUM</c>, verbatim.
+    /// </remarks>
+    internal static byte[] BuildFormulasWithEmptyValues() => Package(
+        FormulasSheet,
+        "<sheetData><row r=\"1\">"
+            + """<c r="A1"><v>10</v></c>"""
+            + """<c r="B1"><f>SUM(A1:A1)</f><v></v></c>"""
+            + """<c r="C1"><f>SUM(A1:A1)</f><v/></c>"""
+            + """<c r="D1" t="b"><f>TRUE()</f><v></v></c>"""
+            + """<c r="E1" t="str"><f>""</f><v></v></c>"""
+            + """<c r="F1"><f>1+1</f><v>2</v></c>"""
+            + """<c r="G1"><f>1+1</f><v>two</v></c>"""
+            + "</row></sheetData>");
+
     /// <summary>FS-11 §2.3 condition 1: the workbook asks for a full recalculation on load.</summary>
     /// <remarks>
     /// No calc chain at all, and every formula cell carries its cached value — so the flag is the
