@@ -158,6 +158,12 @@ public static class RendlioCli
 
         string first = args[0];
 
+        // FS-10 §1: help is an answer and not an error, so it ends with 0 at every level.
+        if (CliGrammar.IsHelp(first))
+        {
+            return Help(diagnostics);
+        }
+
         // FS-10 §1 keeps exactly one thing valid without the product segment.
         if (string.Equals(first, CliGrammar.VersionFlag, StringComparison.Ordinal))
         {
@@ -187,6 +193,17 @@ public static class RendlioCli
 
         string command = args[1];
         IReadOnlyList<string> rest = [.. args.Skip(2)];
+
+        if (CliGrammar.IsHelp(command))
+        {
+            return Help(diagnostics);
+        }
+
+        if (CliGrammar.IsCommand(command)
+            && CommandLineParser.AsksForHelp(CliGrammar.OptionTableFor(command), rest))
+        {
+            return Help(diagnostics, command);
+        }
 
         // The NDJSON stream's opening record, once the run has a command to name. Guarded by the
         // grammar so an unknown token is refused as one rather than announced as a command that is
@@ -240,6 +257,12 @@ public static class RendlioCli
             diagnostics.WriteLine(line);
         }
 
+        return ReportStatus.Success.ToExitCode();
+    }
+
+    private static int Help(TextWriter diagnostics, string? command = null)
+    {
+        Usage.Write(diagnostics, command);
         return ReportStatus.Success.ToExitCode();
     }
 

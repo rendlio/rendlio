@@ -84,6 +84,20 @@ public sealed class CommandLineParserTests
         parsed.Has("--output").ShouldBeTrue();
     }
 
+    public static TheoryData<string> ValueTakingOptions =>
+        [.. CliGrammar.ConvertOptionTable
+            .Where(static option => option.Value != OptionValue.None)
+            .Select(static option => option.Name)];
+
+    [Theory]
+    [MemberData(nameof(ValueTakingOptions))]
+    public void The_equals_form_of_every_option_that_takes_a_value_is_the_spaced_form(string name)
+    {
+        // The value carries an `=` of its own: the token is split at the first one only.
+        Parse($"{name}=a=b").Options.ShouldBe(Parse(name, "a=b").Options);
+        Parse($"{name}=").ValueOf(name).ShouldBe(string.Empty);
+    }
+
     [Fact]
     public void A_flag_is_present_with_no_value()
     {

@@ -28,8 +28,6 @@ public sealed class CliGrammarTests
     }
 
     [Theory]
-    [InlineData("--help")]
-    [InlineData("-h")]
     [InlineData("bogus")]
     [InlineData("Sheets")]
     [InlineData("sheets/convert")]
@@ -57,6 +55,45 @@ public sealed class CliGrammarTests
             Case.Sensitive,
             "the pre-A2 grammar is what an older document tells a user to type, so the message has "
             + "to name the segment rather than only rejecting the token.");
+    }
+
+    [Theory]
+    [InlineData("--help")]
+    [InlineData("-h")]
+    [InlineData("sheets --help")]
+    [InlineData("sheets -h")]
+    [InlineData("sheets version --help")]
+    [InlineData("sheets fonts --help")]
+    [InlineData("sheets fonts list -h")]
+    public void Help_prints_the_usage_block_and_ends_with_0(string line)
+    {
+        var run = CliRun.Of(line.Split(' '));
+
+        run.ExitCode.ShouldBe(0);
+        run.Diagnostics.ShouldStartWith("usage: rendlio sheets <command>");
+    }
+
+    [Theory]
+    [InlineData("convert", "sheets convert --help")]
+    [InlineData("convert", "sheets convert in.xlsx -o out.pdf -h")]
+    [InlineData("diagnose", "sheets diagnose --help")]
+    public void Help_on_a_command_lists_its_options(string command, string line)
+    {
+        var run = CliRun.Of(line.Split(' '));
+
+        run.ExitCode.ShouldBe(0);
+        run.Diagnostics.ShouldContain($"{command} options:");
+        run.Diagnostics.ShouldContain("--report <path>");
+    }
+
+    [Fact]
+    public void Help_as_the_value_of_an_option_is_that_value()
+    {
+        // Exit 0 with no document would tell a script that its conversion had worked.
+        var run = CliRun.Of("sheets", "convert", "no-such-file.xlsx", "-o", "out.pdf", "--title", "-h");
+
+        run.ExitCode.ShouldBe(3);
+        run.Diagnostics.ShouldContain("cannot read 'no-such-file.xlsx'");
     }
 
     [Fact]

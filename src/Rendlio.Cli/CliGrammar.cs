@@ -37,6 +37,19 @@ public static class CliGrammar
     /// <summary>The top-level flag FS-10 §1 keeps valid without the product segment.</summary>
     public const string VersionFlag = "--version";
 
+    /// <summary>FS-10 §1: prints the usage block and ends with 0, at every level of the grammar.</summary>
+    public const string HelpFlag = "--help";
+
+    /// <summary>The short spelling of <see cref="HelpFlag"/>.</summary>
+    public const string ShortHelpFlag = "-h";
+
+    /// <summary>Whether a token asks for help.</summary>
+    /// <param name="token">One token of the command line.</param>
+    /// <returns>Whether it is either spelling.</returns>
+    public static bool IsHelp(string token) =>
+        string.Equals(token, HelpFlag, StringComparison.Ordinal)
+        || string.Equals(token, ShortHelpFlag, StringComparison.Ordinal);
+
     /// <summary>FS-10 §2's <c>convert</c>.</summary>
     public const string Convert = "convert";
 

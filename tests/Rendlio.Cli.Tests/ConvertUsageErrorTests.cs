@@ -107,15 +107,22 @@ public sealed class ConvertUsageErrorTests
     }
 
     [Fact]
-    public void An_option_written_with_an_equals_sign_is_told_how_the_grammar_writes_it()
+    public void A_short_name_with_an_equals_sign_is_told_how_the_grammar_writes_it()
     {
-        // FS-10 §2 writes every option and its value as two tokens and defines no `=` form, so this
-        // is genuinely unknown — but "unknown option '--format=pdf'" is not a remedy.
-        var run = CliRun.Of("sheets", "convert", "in.xlsx", "-o", "out.pdf", "--format=pdf");
+        // FS-10 §1 gives the `=` form to the long names.
+        var run = CliRun.Of("sheets", "convert", "in.xlsx", "-o=out.pdf");
 
         run.ExitCode.ShouldBe(InvalidUsage);
-        run.Diagnostics.ShouldContain("option '--format' takes its value as the next argument");
-        run.Diagnostics.ShouldContain("--format <pdf|pdfa|png>");
+        run.Diagnostics.ShouldContain("option '--output' takes its value as the next argument");
+    }
+
+    [Fact]
+    public void A_flag_with_an_equals_sign_is_told_it_takes_no_value()
+    {
+        var run = CliRun.Of("sheets", "convert", "in.xlsx", "-o", "out.pdf", "--quiet=yes");
+
+        run.ExitCode.ShouldBe(InvalidUsage);
+        run.Diagnostics.ShouldContain("option '--quiet' takes no value");
     }
 
     [Fact]

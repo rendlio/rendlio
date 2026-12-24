@@ -7,6 +7,8 @@
 
 - Binary/command name: `rendlio`. Distributed as: .NET global tool `Rendlio.Sheets.Tool` (M2), self-contained archives per RID (M2), Docker `ghcr.io/rendlio/sheets` (M2).
 - `rendlio sheets <command> [arguments] [options]`. Commands: `convert`, `diagnose`, `fonts`, `version`. Unknown command → usage on stderr, exit 3.
+- `--help` and `-h` print the usage block on stderr and end with 0: `rendlio --help`, `rendlio sheets --help`, and `rendlio sheets <command> --help`, which adds the command's options. They are read wherever an option could stand, and never as the value of the option before them (`--title -h`).
+- An option's value is the next argument or follows an `=`: `--format pdfa` and `--format=pdfa` are the same thing, for every §2 and §3 option that takes a value. The `=` form is for the long names; `-o` takes the next argument.
 - The `sheets` product segment is **reserved now and required in the documented grammar**: this binary serves one product (Rendlio Sheets), and no multi-product dispatcher plumbing is built until a sibling engine ships. `rendlio --version` stays valid top-level.
 - In the container the ENTRYPOINT is the bare `rendlio` binary, so the product segment is typed the same way it is for the dotnet tool: `docker run ghcr.io/rendlio/sheets sheets convert in.xlsx -o out.pdf` — one grammar everywhere (ops DOCKER-REGISTRY-DECISION.md §6.4, Option A).
 - All human/diagnostic text → **stderr**. **stdout** carries only document bytes when `-o -`. Report JSON goes to the `--report` path (or stderr summary only).

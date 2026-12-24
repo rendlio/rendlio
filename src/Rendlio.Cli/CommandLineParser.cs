@@ -125,6 +125,23 @@ public static class CommandLineParser
                 continue;
             }
 
+            // FS-10 §1's one-token form, `--format=pdf`. Long names only, and split at the first `=`,
+            // so a value may carry its own.
+            if (token.StartsWith("--", StringComparison.Ordinal)
+                && token.IndexOf('=', StringComparison.Ordinal) is > 0 and int equals
+                && table.FirstOrDefault(option => option.Matches(token[..equals])) is CliOption joined)
+            {
+                if (joined.Value == OptionValue.None)
+                {
+                    commandLine = null;
+                    error = new UsageError($"option '{joined.Name}' takes no value", command);
+                    return false;
+                }
+
+                options.Add(new ParsedOption(joined, token[(equals + 1)..]));
+                continue;
+            }
+
             // A bare '-' is FS-10 §2's stream token on either side of a conversion, so it is an
             // argument and not a malformed option. Everything else starting with a dash claims to
             // be an option, and the table is the whole of what this build accepts.
@@ -146,15 +163,43 @@ public static class CommandLineParser
     }
 
     /// <summary>
+    /// Whether <c>--help</c> or <c>-h</c> stands among a command's tokens as itself, and not as the
+    /// value of the option before it: <c>--title -h</c> names a document and asks for nothing.
+    /// </summary>
+    /// <param name="table">The command's option rows.</param>
+    /// <param name="tokens">The tokens after the command name.</param>
+    /// <returns>Whether the command line asks for help.</returns>
+    /// <exception cref="ArgumentNullException">Either argument is null.</exception>
+    public static bool AsksForHelp(IReadOnlyList<CliOption> table, IReadOnlyList<string> tokens)
+    {
+        ArgumentNullException.ThrowIfNull(table);
+        ArgumentNullException.ThrowIfNull(tokens);
+
+        for (int index = 0; index < tokens.Count; index++)
+        {
+            string token = tokens[index];
+            if (CliGrammar.IsHelp(token))
+            {
+                return true;
+            }
+
+            if (table.FirstOrDefault(option => option.Matches(token)) is { Value: not OptionValue.None })
+            {
+                index++;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// The message for a token that named no row — with the remedy FS-10 §4 asks for when the token
     /// is a real option written in a form the grammar does not accept.
     /// </summary>
     private static UsageError UnknownOption(string command, IReadOnlyList<CliOption> table, string token)
     {
-        // `--format=pdf` is the near miss worth naming. FS-10 §2 writes every option and its value
-        // as two tokens and defines no `=` form, so this token really is unknown — but "unknown
-        // option '--format=pdf'" tells a user nothing they can act on, and §4 requires the message
-        // to state the remedy.
+        // `-o=out.pdf` is the near miss worth naming: a short name takes its value as the next
+        // argument, and "unknown option '-o=out.pdf'" tells a user nothing they can act on.
         int equals = token.IndexOf('=', StringComparison.Ordinal);
         if (equals > 0
             && table.FirstOrDefault(option => option.Matches(token[..equals])) is CliOption row)

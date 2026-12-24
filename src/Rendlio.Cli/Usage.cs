@@ -47,6 +47,8 @@ public static class Usage
         diagnostics.WriteLine(
             $"usage: {CliGrammar.Binary} {CliGrammar.ProductSegment} <command> [arguments] [options]");
         diagnostics.WriteLine($"       {CliGrammar.Binary} {CliGrammar.VersionFlag}");
+        diagnostics.WriteLine(
+            $"       {CliGrammar.Binary} {CliGrammar.ProductSegment} <command> {CliGrammar.HelpFlag}");
         diagnostics.WriteLine();
         diagnostics.WriteLine("commands:");
         foreach (CliCommand command in CliGrammar.CommandTable)
