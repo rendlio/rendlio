@@ -54,7 +54,7 @@ ARG VCS_REF
 # separate switch).
 LABEL org.opencontainers.image.source="https://github.com/Rendlio/rendlio" \
       org.opencontainers.image.title="Rendlio Sheets" \
-      org.opencontainers.image.description="Rendlio Sheets: native .xlsx/.xlsm to PDF, PDF/A-2b and PNG on your own machines, with a compatibility report on every run. ENTRYPOINT is the rendlio binary: docker run --rm -v \$PWD:/data ghcr.io/rendlio/sheets sheets convert in.xlsx -o out.pdf" \
+      org.opencontainers.image.description="Rendlio Sheets: native .xlsx/.xlsm to PDF, PDF/A-2b and PNG on your own machines, with a compatibility report on every run. Conditional formatting and sparklines are not drawn yet. ENTRYPOINT is the rendlio binary: docker run --rm -v \$PWD:/data ghcr.io/rendlio/sheets sheets convert in.xlsx -o out.pdf" \
       org.opencontainers.image.version="${RENDLIO_VERSION}" \
       org.opencontainers.image.revision="${VCS_REF}" \
       org.opencontainers.image.vendor="Dimitrie Vatra" \

@@ -38,14 +38,14 @@ internal static class CfDxfReport
 {
     /// <summary>
     /// FS-09 §3 detail for a dxf whose composition deviates from the file — §6's three admitted
-    /// deviations, named together because the entry aggregates over all of them.
+    /// deviations, which their warnings name one by one because the entry aggregates over all of
+    /// them. The composed format is not on the page yet (FS-04 §Scope, "State of the build"), so the
+    /// sentence says that first.
     /// </summary>
     internal const string DeviationDetail =
-        "conditional-format differential content FS-04 §6 does not compose faithfully: a dxf's "
-        + "gradientFill is painted as the solid colour of its first stop, dxf content outside "
-        + "§6's eleven claimable facets is ignored, and a numFmt claiming a format by an id no "
-        + "table names takes FS-01 §6.3's substituted code; the W2510/W2511/W2001/W2103 warnings "
-        + "name which applied where";
+        "the format a conditional-formatting rule sets is not drawn; its cells appear in their "
+        + "ordinary format. The W2510/W2511/W2001/W2103 warnings name the parts of the format that "
+        + "FS-04 §6 does not read faithfully";
 
     /// <summary>
     /// The dxf font's <c>name</c> — §6's "font name". The names are spelt the way §6 spells the

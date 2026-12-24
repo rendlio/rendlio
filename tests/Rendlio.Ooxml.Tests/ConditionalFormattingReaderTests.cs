@@ -797,7 +797,7 @@ public sealed class ConditionalFormattingReaderTests
     public void The_classic_carrier_that_won_is_the_val_and_the_xm_f_is_gone()
     {
         // The model half of the row above: on a classic cfvo it is @val that survives, so the
-        // entry's "the rule renders from the carrier that won" is a statement about this Cfvo.
+        // entry's "the rule is read from the carrier that won" is a statement about this Cfvo.
         WorksheetRunResult run = Run(string.Create(
             CultureInfo.InvariantCulture,
             $"""<conditionalFormatting sqref="A1:A2" xmlns:xm="{OoxmlNamespaces.ExcelMonikers}"><cfRule type="colorScale" priority="1"><colorScale><cfvo type="formula" val="42"><xm:f>SUM(A1:A2)</xm:f></cfvo><cfvo type="max"/><color rgb="FF000000"/><color rgb="FFFFFFFF"/></colorScale></cfRule></conditionalFormatting>"""));

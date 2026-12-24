@@ -159,7 +159,7 @@ public sealed class DxfMergeFixtureTests
         ReportWarning warning = run.Warning(CfWarnings.DxfGradientFillApproximated);
 
         warning.Severity.ShouldBe(WarningSeverity.Info);
-        warning.Message.ShouldBe("dxf gradient fill approximated as solid (first stop)");
+        warning.Message.ShouldBe("dxf gradient fill not drawn; the cell keeps its own fill");
 
         ReportLocation location = warning.Location.ShouldNotBeNull();
         location.Ref.ShouldBe("C1");

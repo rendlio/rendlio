@@ -23,7 +23,7 @@ Rendlio Sheets is a .NET engine and command-line tool that converts `.xlsx` and 
 into PDF, PDF/A-2b and PNG. It aims to print what Excel prints, and it is measured against Excel's
 own print output. It makes no network calls. Every conversion can write a machine-readable
 **compatibility report** that lists what the engine knows it did not reproduce, down to the sheet,
-cell and object.
+cell and object. The report does not name everything yet; see [Status](#status).
 
 Website: <https://rendlio.com>
 
@@ -43,10 +43,9 @@ What works in 1.0.2:
 
 - the `rendlio sheets` command line (`convert`, `diagnose`, `fonts`, `version`) with the contract in
   [`docs/FS/FS-10-cli.md`](docs/FS/FS-10-cli.md);
-- conversion to PDF, PDF/A-2b and PNG for the first milestone's feature set (M1 in
-  [`spec/features.yaml`](spec/features.yaml)): cell values and number formats, styles, borders and
-  fills, page setup and print areas, conditional formatting, the common chart types, pictures, and
-  text with bundled metric-compatible fonts;
+- conversion to PDF, PDF/A-2b and PNG of cell values and number formats, styles, borders and fills,
+  page setup and print areas, column, bar and line charts, JPEG and PNG pictures, common shapes and
+  text boxes, and text with bundled metric-compatible fonts;
 - the compatibility report, validated against
   [`schemas/compat-report.v1.schema.json`](schemas/compat-report.v1.schema.json);
 - hostile-file limits (ZIP bombs, oversized parts, timeouts and memory caps) with documented exit codes;
@@ -54,14 +53,27 @@ What works in 1.0.2:
 
 What does not work yet, or is not built:
 
-- not every M1 feature meets its bar yet; charts and pictures are the weakest;
+- **conditional formatting is not drawn.** Colour scales, data bars, icon sets, and the colours,
+  fonts, borders and number formats that a rule sets are missing from every output. The cells appear
+  in their ordinary format, and numbers that a data bar or icon rule would hide are shown. The report
+  says so for some rules only: a workbook with a colour scale can end with exit code 0 and no word
+  about it. A rule that formats empty cells can add empty pages;
+- sparklines are not drawn; the report names them;
+- of the charts, only flat column, bar and line charts are drawn. Any other kind, such as pie, area or
+  scatter, leaves an empty place; stacked charts show their axes and legend but not their series; series
+  on a second axis and data labels are left out. The report names all of this;
+- text that runs past the last used column is cut off when the workbook sets no print area; the
+  report names it;
+- not everything the first milestone lists (M1 in [`spec/features.yaml`](spec/features.yaml)) meets
+  its bar yet; of what is drawn, charts and pictures are the weakest;
 - formulas are not recalculated: the engine renders the values the workbook already holds (FS-11),
-  and `--recalculate=strict-v1` is not available yet. The native library that evaluates
-  conditional-formatting formulas ships in the releases, but a plain `dotnet build` does not
-  produce it;
+  and `--recalculate=strict-v1` is not available yet;
+- a plain `dotnet build` does not produce the native library that evaluates the formulas in
+  conditional-formatting rules. The releases carry it. Without it those rules are reported as not
+  evaluated, and the printed range can differ;
 - the `Rendlio.Sheets` .NET library API (M4) and the local HTTP service (M5) are specified, not built;
-- shapes, text boxes, pie and scatter charts are stretch goals (`M1S`), and more chart types come
-  later (`M4`, `M6`);
+- shapes the engine does not know are left out and reported, and more chart types come later (`M1S`,
+  `M4`, `M6`);
 - macros, external-link refresh and other items marked `OUT` in `spec/features.yaml` are out of scope
   by design.
 
@@ -71,7 +83,6 @@ What does not work yet, or is not built:
 - **Excel's print model:** print areas, print titles, page breaks, scaling, headers and footers,
   merged cells.
 - **Number formats** with Excel's rules, including locale tokens and regional profiles.
-- **Conditional formatting:** colour scales, data bars, built-in icon sets and rule-based formats.
 - **Charts and pictures:** column, bar and line charts with axes, titles, legends and gridlines;
   anchored JPEG and PNG pictures.
 - **PDF/A-2b** for archiving, and **PNG** at 96 to 600 dpi.
@@ -137,9 +148,10 @@ rendlio sheets fonts list                                  # the resolved font t
 rendlio sheets version
 ```
 
-Exit codes: `0` clean, `1` rendered with warnings, `2` unsupported content, `3` invalid input or
-usage, `4` resource limit, `5` internal error. Human-readable text goes to stderr; stdout carries
-document bytes only under `-o -`. `rendlio sheets convert --help` lists the options;
+Exit codes: `0` done, `1` done with warnings, `2` unsupported content, `3` invalid input or usage,
+`4` resource limit, `5` internal error. `0` does not prove that nothing is missing: see
+[Status](#status) for what the report does not name. Human-readable text goes to stderr; stdout
+carries document bytes only under `-o -`. `rendlio sheets convert --help` lists the options;
 [`docs/FS/FS-10-cli.md`](docs/FS/FS-10-cli.md) describes every one.
 
 ## Documentation

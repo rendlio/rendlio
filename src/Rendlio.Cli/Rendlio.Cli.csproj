@@ -126,7 +126,7 @@
     <ToolCommandName>rendlio</ToolCommandName>
     <PackageId>Rendlio.Sheets.Tool</PackageId>
     <Title>Rendlio Sheets CLI</Title>
-    <Description>Rendlio Sheets: native .xlsx/.xlsm to PDF, PDF/A-2b and PNG conversion on your own machines — no Office, no LibreOffice — with a machine-readable compatibility report on every run. Installs the `rendlio` command (`rendlio sheets convert in.xlsx -o out.pdf`).</Description>
+    <Description>Rendlio Sheets: native .xlsx/.xlsm to PDF, PDF/A-2b and PNG conversion on your own machines — no Office, no LibreOffice — with a machine-readable compatibility report on every run. Conditional formatting and sparklines are not drawn yet. Installs the `rendlio` command (`rendlio sheets convert in.xlsx -o out.pdf`).</Description>
     <PackageTags>xlsx;xlsm;excel;pdf;pdfa;png;convert;render;spreadsheet;dotnet-tool</PackageTags>
     <PackageProjectUrl>https://rendlio.com</PackageProjectUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>

@@ -38,7 +38,7 @@ rendlio sheets diagnose report.xlsx --report report.json   # report only, nothin
 rendlio sheets version
 ```
 
-Exit codes: `0` clean · `1` warnings · `2` unsupported content · `3` invalid input or
+Exit codes: `0` done · `1` done with warnings · `2` unsupported content · `3` invalid input or
 usage · `4` resource limit · `5` internal error. Human text goes to stderr; stdout carries
 document bytes only under `-o -`.
 
@@ -50,6 +50,12 @@ The full command reference is generated from the CLI itself:
 What the engine knows it did not reproduce is reported, with its location and a stable feature id, in
 a JSON document that follows the published schema (`compat-report.v1`). Read the report before you
 trust the PDF.
+
+The report does not name everything yet. **Conditional formatting is not drawn:** colour scales, data
+bars, icon sets, and the colours, fonts, borders and number formats that a rule sets are missing from
+every output. The cells appear in their ordinary format. The report says so for some rules only, and
+the exit code can still be `0`. Sparklines are not drawn either; the report names them. The other known
+limits are in the [release notes](https://github.com/rendlio/rendlio/releases/latest).
 
 ## Licence
 

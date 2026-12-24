@@ -49,15 +49,12 @@ internal sealed record SparklineCell(
 public static class SparklineLayer
 {
     /// <summary>
-    /// The detail §9.6 gives every drawn sparkline. One string for the whole aggregate, because
-    /// FS-09 keeps the first non-null detail per (feature, status) and a per-site wording would make
-    /// which one the report shows depend on read order.
+    /// The detail §9.6 gives every sparkline <see cref="Plan"/> would draw. FS-03 §12's layer 4 is
+    /// still empty, so no page carries one and the sentence says so. One string for the whole
+    /// aggregate, because FS-09 keeps the first non-null detail per (feature, status) and a per-site
+    /// wording would make which one the report shows depend on read order.
     /// </summary>
-    internal const string ApproximatedDetail =
-        "Sparkline drawn per FS-04 §9.4 into the host cell's interior rectangle (FS-03 §8.1). The "
-        + "plot box is that rectangle by decision rather than by measurement and the marker shape "
-        + "is this specification's, so the marks are placed by measured proportions inside a box "
-        + "whose relation to Excel's own is not calibrated (FS-04 Open 38, Open 41).";
+    internal const string ApproximatedDetail = "Sparkline not drawn; its cell appears without it.";
 
     /// <summary>The detail §9.6 gives a sparkline whose <c>xm:f</c> does not resolve.</summary>
     internal const string UnresolvedRangeDetail =

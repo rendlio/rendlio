@@ -144,10 +144,12 @@ internal static class CfDataBar
     /// </remarks>
     internal const double GradientTipFraction = 0.85;
 
-    /// <summary>FS-09 §3 detail for a gradient bar drawn as sixteen bands.</summary>
+    /// <summary>
+    /// FS-09 §3 detail for a gradient bar. The geometry below has no caller in a conversion yet (FS-04
+    /// §Scope, "State of the build"), so the sentence says what the page shows: no bar.
+    /// </summary>
     internal const string GradientDetail =
-        "a gradient data bar is drawn as 16 equal-width bands because the IR has no gradient "
-        + "operator (FS-04 §5.9); the bar is rendered, its fill is a stepped approximation";
+        "the data bar is not drawn; the cell shows its value in its ordinary format";
 
     /// <summary>
     /// §5.9's axis stroke width, in points: "a vertical axis Line is drawn at <c>x = p(0)</c>

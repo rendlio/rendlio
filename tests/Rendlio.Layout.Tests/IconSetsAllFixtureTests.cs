@@ -290,7 +290,7 @@ public sealed class IconSetsAllFixtureTests
         CfRunResult run = Run();
 
         ReportWarning warning = run.Warning(CfWarnings.CustomIconsUnsupported);
-        warning.Message.ShouldBe("Custom icon entries not supported; built-in set 3Symbols2 used");
+        warning.Message.ShouldBe("Custom icon entries not supported; no icons are drawn (the rule's built-in set is 3Symbols2)");
         warning.Location?.Ref.ShouldBe("A29:E29");
 
         FeatureEntry custom = run.Feature(Features.F_CF_IconCustom, FeatureStatus.Approximated);

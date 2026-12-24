@@ -133,8 +133,7 @@ internal sealed partial class ChartPlanBuilder
 
     /// <summary>The detail §4 step 8's data-label arm carries.</summary>
     private const string DataLabelsDetail =
-        "Data labels are not drawn at this milestone (FS-05 §4.8); everything else the chart asks "
-        + "for is rendered.";
+        "Data labels are not drawn at this milestone (FS-05 §4.8).";
 
     /// <summary>The detail §4.5's manual-layout arm carries.</summary>
     private const string ManualLayoutDetail =

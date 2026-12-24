@@ -71,10 +71,10 @@ public static class CfWarnings
     /// <summary>A <c>cfvo</c> with a missing or non-numeric <c>@val</c> where one is required (§4).</summary>
     public const string MalformedCfvo = "W2505";
 
-    /// <summary>A gradient data bar drawn as sixteen bands (§5.9).</summary>
+    /// <summary>A gradient data bar. §5.9's sixteen bands are not on the page yet, and the message says so.</summary>
     public const string GradientBarBanded = "W2506";
 
-    /// <summary>An <c>x14:cfIcon</c> custom icon list; the built-in set is used instead (§5.10).</summary>
+    /// <summary>An <c>x14:cfIcon</c> custom icon list (§5.10); no icon is on the page yet, and the message says so.</summary>
     public const string CustomIconsUnsupported = "W2507";
 
     /// <summary>An <c>@iconSet</c> outside §5.10's table; the rule is not applied.</summary>
@@ -86,7 +86,7 @@ public static class CfWarnings
     /// <summary>dxf content outside §6's eleven facets; it is ignored.</summary>
     public const string DxfFacetNotApplicable = "W2510";
 
-    /// <summary>A <c>gradientFill</c> inside a dxf, drawn as its first stop (§6).</summary>
+    /// <summary>A <c>gradientFill</c> inside a dxf (§6); no dxf fill is on the page yet, and the message says so.</summary>
     public const string DxfGradientFillApproximated = "W2511";
 
     /// <summary>One of §8's hostile-file caps was passed; the remaining rules are skipped.</summary>
@@ -112,15 +112,18 @@ public static class CfWarnings
             "timePeriod rule evaluated against reference date {0}; result is date-dependent"),
         new(MissingDxfId, WarningSeverity.Error, "CF rule references missing dxfId {0}; formatting skipped"),
         new(MalformedCfvo, WarningSeverity.Warn, "Malformed cfvo ({0}); rule not applied"),
-        new(GradientBarBanded, WarningSeverity.Info, "Gradient data bar rendered as 16-band approximation"),
-        new(CustomIconsUnsupported, WarningSeverity.Warn, "Custom icon entries not supported; built-in set {0} used"),
+        new(
+            GradientBarBanded,
+            WarningSeverity.Info,
+            "Data bar not drawn; the cell shows its value in its ordinary format"),
+        new(
+            CustomIconsUnsupported,
+            WarningSeverity.Warn,
+            "Custom icon entries not supported; no icons are drawn (the rule's built-in set is {0})"),
         new(UnknownIconSet, WarningSeverity.Warn, "Unknown icon set '{0}'; rule not applied"),
         new(WholeColumnRange, WarningSeverity.Info, "Whole-column CF range evaluated over rendered cells only"),
         new(DxfFacetNotApplicable, WarningSeverity.Info, "dxf facet '{0}' not applicable in CF; ignored"),
-        new(
-            DxfGradientFillApproximated,
-            WarningSeverity.Info,
-            "dxf gradient fill approximated as solid (first stop)"),
+        new(DxfGradientFillApproximated, WarningSeverity.Info, "dxf gradient fill not drawn; the cell keeps its own fill"),
         new(LimitExceeded, WarningSeverity.Error, "CF limit exceeded ({0}); remaining rules skipped"),
         new(PivotUnsupported, WarningSeverity.Warn, "Pivot-table CF not supported; rule skipped"),
         new(

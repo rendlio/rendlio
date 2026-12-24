@@ -4,6 +4,8 @@ Purpose: Defines how Rendlio parses, evaluates and renders SpreadsheetML conditi
 
 ## Scope
 
+**State of the build (1.0.2): nothing this module sets is on the page yet.** Rules are read and evaluated, and their result decides only which cells are printed (FS-03 §4.2(d)). FS-03 §12's layer 4 is always empty, and no dxf fill, font, border or number format reaches a cell; a sparkline is read, reported and not drawn (§9). The table and the sections below state what is to be built. Until it is, the report's sentences say "not drawn", in W2506, W2507 and W2511 and in the feature details, while the statuses are still the ones the sections name: `rendered` and `approximated` where FS-09 §3 would ask for `unsupported`. That is a known defect and not a reading of FS-09. The front that puts layer 4 on the page restores the sentences.
+
 | Capability | M1 | M4 | M5 | OUT |
 |---|---|---|---|---|
 | cellIs, all 8 operators, literal or single-cell-reference operands | In | — | — | — |
@@ -600,7 +602,8 @@ feature its group's `@type` names:
 | `column` | `F-CF-sparkline-column` |
 | `stacked` | `F-CF-sparkline-winloss` |
 
-Status is **`approximated`** for every sparkline this module draws, with the detail naming Open 38:
+Status is **`approximated`** for every sparkline this module draws, with the detail naming Open 38
+(today the detail says "not drawn" instead: §Scope, "State of the build"):
 the plot box is FS-03's cell interior rather than a box measured against Excel's, and the marker
 shape is this section's. It is not `rendered`, because "faithful per the FS rule" would claim a
 calibration no run has performed; it is not `unsupported`, because marks are drawn. That is the same
@@ -686,12 +689,12 @@ here that a conversion does not.
 | W2503 | info | timePeriod rule evaluated against reference date {date}; result is date-dependent | every timePeriod rule |
 | W2504 | error | CF rule references missing dxfId {id}; formatting skipped | dxfId out of range — once per rule (§3 step 6), not once per cell it matches |
 | W2505 | warn | Malformed cfvo ({detail}); rule not applied | missing/non-numeric @val, or a `percentile` @val outside 0–100 (§4, Open 24) |
-| W2506 | info | Gradient data bar rendered as 16-band approximation | `DataBarSpec.Gradient` set — x14 `@gradient=1`, or Open 9's fallback on a bar with no twin |
-| W2507 | warn | Custom icon entries not supported; built-in set {name} used | x14:cfIcon present |
+| W2506 | info | Data bar not drawn; the cell shows its value in its ordinary format | `DataBarSpec.Gradient` set — x14 `@gradient=1`, or Open 9's fallback on a bar with no twin |
+| W2507 | warn | Custom icon entries not supported; no icons are drawn (the rule's built-in set is {name}) | x14:cfIcon present |
 | W2508 | warn | Unknown icon set '{name}'; rule not applied | unknown ST_IconSetType |
 | W2509 | info | Whole-column CF range evaluated over rendered cells only | sqref covers full rows/columns |
 | W2510 | info | dxf facet '{facet}' not applicable in CF; ignored | §6 non-facet content |
-| W2511 | info | dxf gradient fill approximated as solid (first stop) | gradientFill in dxf |
+| W2511 | info | dxf gradient fill not drawn; the cell keeps its own fill | gradientFill in dxf |
 | W2512 | error | CF limit exceeded ({what}); remaining rules skipped | §8 caps |
 | W2513 | warn | Pivot-table CF not supported; rule skipped | conditionalFormatting @pivot=1 — once per skipped rule, as the template's singular says, so the `F-CF-pivot` occurrence count is the number of rules that did not run. A pivot block stating no `cfRule` formats nothing and reports nothing |
 | W2514 | warn | x14 CF twin '{id}' matches no single classic rule ({detail}); classic attributes used | §1's twin key selects zero classic rules or several |

@@ -326,7 +326,7 @@
           "required": false,
           "repeatable": false,
           "milestone": "M1",
-          "description": "anchor for timePeriod conditional formats; default is today UTC"
+          "description": "date for header and footer date fields and for date-dependent conditional-format rules; default is today UTC"
         },
         {
           "long": "--deterministic",

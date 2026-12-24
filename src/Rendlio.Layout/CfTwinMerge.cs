@@ -68,14 +68,14 @@ public sealed class CfTwinMerge : ICfTwinMerge
 
     /// <summary>FS-09 §3 detail for a custom icon list on a matched iconSet twin.</summary>
     internal const string CustomIconDetail =
-        "x14 per-position custom icons are M4 (FS-04 §5.10); the rule renders from its built-in "
-        + "@iconSet at M1";
+        "x14 per-position custom icons are M4 (FS-04 §5.10); no icons are drawn, neither these nor "
+        + "those of the rule's built-in @iconSet";
 
     /// <summary>FS-09 §3 detail for a twin whose own cfvo thresholds §1 does not let it apply.</summary>
     internal const string TwinThresholdsDetail =
         "the rule's x14 twin states its own cfvo thresholds, and FS-04 §1 does not say whether they "
-        + "replace the classic min/max pair (Open 13) — its documented fallback applies, so the bar "
-        + "renders from the classic pair and the thresholds the twin states are not used";
+        + "replace the classic min/max pair (Open 13); the bar is not drawn, so neither pair shows on "
+        + "the page";
 
     /// <summary>W2501's <c>{formula}</c> hole on §1's x14-content path — see the remarks on <see cref="Refuse"/>.</summary>
     internal const string UnreadContentSubject = "x14:cfRule content";

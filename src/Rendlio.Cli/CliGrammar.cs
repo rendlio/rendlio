@@ -427,7 +427,7 @@ public static class CliGrammar
         {
             Name = "--reference-date",
             Value = OptionValue.Date,
-            Help = "anchor for timePeriod conditional formats; default is today UTC",
+            Help = "date for header and footer date fields and for date-dependent conditional-format rules; default is today UTC",
         },
         new()
         {

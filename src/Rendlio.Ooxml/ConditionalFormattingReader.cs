@@ -105,7 +105,7 @@ internal sealed class ConditionalFormattingReader
         "A conditional-format value object states its threshold both in @val and in an xm:f child. "
         + "FS-04 §1 gives no precedence (Open 45), so its documented fallback applies: each "
         + "element's own carrier wins — @val on a cfvo, xm:f on an x14:cfvo — and the other is "
-        + "discarded. The rule renders from the carrier that won.";
+        + "discarded. The rule is read from the carrier that won; what it sets is not drawn.";
 
     private const string SpreadsheetMl = OoxmlNamespaces.SpreadsheetMl;
 

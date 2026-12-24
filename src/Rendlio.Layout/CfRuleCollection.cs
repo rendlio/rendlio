@@ -119,8 +119,8 @@ internal static class CfRuleCollection
     /// </remarks>
     internal const string ExpressionCoercionDetail =
         "the rule's condition answered with a Text or an Empty at one or more cells, and FS-04 "
-        + "§5.11 states no reading for either (Open 43); those cells are not matched and the rule "
-        + "still renders for the cells its condition did claim";
+        + "§5.11 states no reading for either (Open 43); those cells are not matched. The format the "
+        + "rule sets is not drawn on any cell";
 
     /// <summary>
     /// FS-09 §3 detail for an <c>expression</c> rule stating no single condition (FS-04 §5.11).
@@ -190,7 +190,7 @@ internal static class CfRuleCollection
 
         return "timePeriod conditional formatting was evaluated against reference date "
             + context.ReferenceDateText
-            + " (FS-04 §5.7); a run anchored at another date can highlight different cells";
+            + " (FS-04 §5.7); the format the rule sets is not drawn on any cell";
     }
 
     /// <summary>
