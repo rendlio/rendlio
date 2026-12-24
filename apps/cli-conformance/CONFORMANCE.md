@@ -27,7 +27,7 @@ Standing assertions on every run of every row, both binaries:
 2. **Consistency:** `result.exitCode` == process exit code; `result.status` matches the FS-09 §4 ladder for that code; `mode` matches the verb.
 3. **Streams:** stdout carries nothing unless `-o -` (FS-10 §1); human text is on stderr only.
 4. **No partial output:** on exit 3/4/5 the document output path does not exist (FS-10 §4).
-5. *Retired.* There is no licence-dependent output to assert. A clean convert has an empty `warnings[]` and exits 0.
+5. *Retired.* There is no licence-dependent output to assert. A clean convert carries no `warn` or `error` entry and exits 0; `info` entries may be there (FS-09 §4).
 6. **Filename privacy:** every report produced by the worker-shaped invocations (C1–C4) has `input.fileName` **absent** — FS-16 §3.1 step 10: "the report's optional `input.fileName` stays absent (privacy)". The field is schema-optional, so the stub simply never emits it. If the real CLI turns out to emit it for file inputs, that is a cross-FS conflict (FS-16 §3.1 vs FS-09's unpinned optionality) — file it as a spine RFC alongside OPEN-A (see OPEN-C), never solve it stub-side or by silently stripping in the worker without an FS-16 §5 amendment.
 
 ## 2. Contract table by input class
@@ -36,7 +36,7 @@ Standing assertions on every run of every row, both binaries:
 
 | Row | Input class | Fixture | Invocation | Exit | Report assertions | Stub trigger | Real trigger |
 |---|---|---|---|---|---|---|---|
-| T1 | valid xlsx | `valid.xlsx` (2 sheets) | C1 | **0** | status `success`; `warnings[]` empty; `pages.count` ≥ 1; `sheets[]` names `Summary`,`Data`; `input.sha256` = actual SHA-256 of fixture; `options` echoes `deterministic:true` and C1's two limits in FS-10 §7.1's own keys — `timeoutSeconds` 60, `maxMemoryBytes` 3221225472 (that table's key is bytes, not the flag's megabytes) | same file | same file |
+| T1 | valid xlsx | `valid.xlsx` (2 sheets) | C1 | **0** | status `success`; no `warn` or `error` in `warnings[]` (FS-09 §4 leaves room for `info` at exit 0); `pages.count` ≥ 1; `sheets[]` names `Summary`,`Data`; `input.sha256` = actual SHA-256 of fixture; `options` echoes `deterministic:true` and C1's two limits in FS-10 §7.1's own keys — `timeoutSeconds` 60, `maxMemoryBytes` 3221225472 (that table's key is bytes, not the flag's megabytes) | same file | same file |
 | T2 | valid xlsx, PDF/A requested | `valid.xlsx` | C2 | **0** | as T1; `options` echoes format `pdfa` | same file | same file |
 | T3 | thumbnails | `valid.xlsx` | C1, then C3 with the selection its report clamps to | **0** | exactly `thumb-1.png`..`thumb-N.png` exist, N = min(3, `pages.count`), each a valid PNG (signature + decode) | same file | same file |
 | T4 | not-a-zip | `notazip.xlsx` (random bytes) | C1 | **3** | status `invalid-input`; no output file; stderr names the problem and remedy | same file (magic check) | same file (FS-01 W1001) |

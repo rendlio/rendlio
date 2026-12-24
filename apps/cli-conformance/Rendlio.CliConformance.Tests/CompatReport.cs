@@ -155,6 +155,12 @@ internal sealed class CompatReport
     /// <returns>The message text.</returns>
     internal string WarningMessage(string code) => Warning(code).GetProperty("message").GetString()!;
 
+    /// <summary>The codes of the entries that move the FS-09 §4 verdict: <c>warn</c> and <c>error</c>.</summary>
+    internal string[] WarningCodesAboveInfo =>
+        [.. Root.GetProperty("warnings").EnumerateArray()
+            .Where(static warning => warning.GetProperty("severity").GetString() != "info")
+            .Select(static warning => warning.GetProperty("code").GetString()!)];
+
     /// <summary>One warning's severity.</summary>
     /// <param name="code">The <c>WNNNN</c> code.</param>
     /// <returns>The severity — <c>info</c>, <c>warn</c> or <c>error</c>.</returns>

@@ -65,8 +65,10 @@ public sealed class ContractMatrixTests
 
         var report = CompatReport.ReadAndAssertStandingAssertions(reportPath, run, "convert");
 
-        // Exit 0 is only reachable with an empty warnings[] under the FS-09 §4 ladder.
-        report.WarningCodes.ShouldBeEmpty("A clean convert carries no warnings.");
+        // FS-09 §4's severity floor: exit 0 leaves room for `info` entries and for nothing above
+        // them. The engine writes one here, W5002, for the font it substitutes; the stub writes none.
+        report.WarningCodesAboveInfo.ShouldBeEmpty(
+            "A clean convert carries no warning that would move its verdict.");
 
         report.PageCount.ShouldBeGreaterThanOrEqualTo(1);
         report.SheetNames.ShouldBe(Fixtures.ValidSheetNames);
