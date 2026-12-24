@@ -157,7 +157,7 @@ jobs:
     timeout-minutes: 40
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       # The base images are digest-pinned inside the Dockerfile, and the build context is the repo
       # root because the Dockerfile copies the root MSBuild files (see its header). The publish
@@ -417,7 +417,7 @@ jobs:
 
       - name: Upload the conformance results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: apps-test-results-worker-image
           path: artifacts/apps-test-results
@@ -445,7 +445,7 @@ jobs:
       # so the artifact is host-free and the origin is supplied when ops uploads it
       # (apps/playground-samples/README.md, "The ops half"). Nothing here reaches a subscription,
       # and nothing here needs a credential.
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           global-json-file: global.json
 
@@ -479,7 +479,7 @@ jobs:
           find artifacts/samples -type f | sort
 
       - name: Upload the sample gallery
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: samples-gallery
           path: artifacts/samples
@@ -540,7 +540,7 @@ jobs:
     timeout-minutes: 20
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       # Context at the repository ROOT, because central package management puts the pins there and
       # this project's ProjectReference reaches into a sibling lane directory. The Dockerfile's
@@ -651,7 +651,7 @@ jobs:
     timeout-minutes: 20
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Build the playground-cleanup image
         run: docker build -f apps/playground-api/jobs/playground-cleanup/Dockerfile -t "$CLEANUP_TAG" .

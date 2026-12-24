@@ -145,7 +145,7 @@ jobs:
           fi
           echo "regenerating lock files on '$TARGET_BRANCH'."
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           # The branch, not the pull request's merge commit: this job pushes back to it, so the
           # checked-out HEAD has to be the branch tip. The default credentials persist, which is
@@ -154,7 +154,7 @@ jobs:
 
       # The SDK version is pinned by global.json at the repo root (FS-00: .NET 10), exactly as in
       # build.yml. The lock files a different band writes are a different tree.
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           global-json-file: global.json
 

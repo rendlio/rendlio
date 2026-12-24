@@ -119,14 +119,14 @@ jobs:
           done
           exit "$missing"
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           global-json-file: global.json
 
       - name: Azure login (OIDC — no secret)
-        uses: azure/login@v2
+        uses: azure/login@514eba5804f0f7e4d1ff10eb33856fe14bc5f3f2 # v2.3.2
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
@@ -357,7 +357,7 @@ jobs:
       # rather than producing an artefact nobody can recall.
       - name: Upload the gate verdict
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: corpus-gate
           path: |
@@ -373,7 +373,7 @@ jobs:
       # by side, so the glob and not the directory is what enforces it.
       - name: Upload per-file scores (public tier)
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: corpus-score
           path: runs/*/*/PUB-*/score.json
@@ -387,7 +387,7 @@ jobs:
       # `"tier": "public"`, the verb refuses any other, and CorpusSmokeSetTests asserts every id.
       - name: Upload the PDF/A-2b conformance report (corpus sample)
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: verapdf-corpus
           path: artifacts/verapdf-corpus/
