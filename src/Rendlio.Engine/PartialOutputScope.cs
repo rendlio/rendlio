@@ -51,6 +51,7 @@ public sealed class PartialOutputScope : IDisposable
     private readonly TransientLockRetry _retry;
     private readonly List<PendingDocument> _documents = [];
     private readonly List<BufferedDocument> _buffered = [];
+    private readonly List<(string Path, string What)> _reserved = [];
     private bool _committed;
     private bool _disposed;
 
@@ -107,6 +108,26 @@ public sealed class PartialOutputScope : IDisposable
     public static string PartialPathFor(string finalPath) => Resolve(finalPath).Partial;
 
     /// <summary>
+    /// Names a file no output of this run may replace: the input workbook, or a file the host writes
+    /// itself once the run is over (FS-10 §2, "A run never writes over its input").
+    /// </summary>
+    /// <param name="path">The file.</param>
+    /// <param name="what">What it is, as the refusal calls it: "the input workbook itself".</param>
+    /// <exception cref="ArgumentException">Either argument is null or blank.</exception>
+    /// <remarks>
+    /// Asked per output and not of the destination, because the names of a page set are known only
+    /// once the workbook has been paginated. The set is promoted whole or not at all (item 2), so a
+    /// refusal on its last page leaves the directory as it was.
+    /// </remarks>
+    public void Reserve(string path, string what)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        ArgumentException.ThrowIfNullOrWhiteSpace(what);
+
+        _reserved.Add((path, what));
+    }
+
+    /// <summary>
     /// Writes one output document to its temp file (FS-12 §10.1–§10.2). Any leftover temp file
     /// from a crashed prior run is deleted first; the stream is flushed to disk before this
     /// returns; the destination path is untouched until <see cref="CommitAll"/>.
@@ -139,6 +160,14 @@ public sealed class PartialOutputScope : IDisposable
             throw new ArgumentException(
                 $"Output '{final}' is already written in this scope; two writers would share one temp file.",
                 nameof(finalPath));
+        }
+
+        foreach ((string reserved, string what) in _reserved)
+        {
+            if (OutputPathIdentity.WouldReplace(final, reserved))
+            {
+                throw new ReservedOutputPathException(Path.GetFileName(final), what);
+            }
         }
 
         // §10.1: a leftover from a crashed prior run is deleted before writing. Through the

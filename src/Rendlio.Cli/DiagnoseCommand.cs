@@ -157,6 +157,14 @@ public static class DiagnoseCommand
             return CliDiagnostics.Refuse(diagnostics, refusal);
         }
 
+        // FS-10 §2, "A run never writes over its input": the report is the one file this command can
+        // create, and it may not be the workbook it describes.
+        if (PathCollision.Find(input, (CliGrammar.ReportOption, ReportDestination.Names(reportPath)))
+            is { } collision)
+        {
+            return CliDiagnostics.Refuse(diagnostics, collision);
+        }
+
         // FS-12 §5's registry after the environment, which is the one boundary read FS-12 gives the
         // host — so RENDLIO_TIMEOUT and the RENDLIO_MAX_* ceilings govern a diagnose exactly as they
         // govern a conversion. It is also the first thing here that can refuse the run before it

@@ -158,6 +158,20 @@ internal static class ConvertCommand
             return Refused(Refuse(diagnostics, badOutput.Message, Remedy.Output));
         }
 
+        // FS-10 §2, "A run never writes over its input". After the three checks above, so each path
+        // is known to be a usable one, and before the input is opened. A directory destination
+        // passes here: its files are named inside the run, which is what Reserve below is for.
+        bool writesASet = OutputDestination.WritesASet(options.Format, options.SplitSheets);
+        if (PathCollision.Find(
+                piped ? null : input,
+                (CliGrammar.ShortOutputOption,
+                    writesASet || OutputDestination.IsStandardOutput(output) ? null : output),
+                (CliGrammar.ReportOption, ReportDestination.Names(reportPath)),
+                (CliGrammar.EmitIrOption, irPath)) is { } collision)
+        {
+            return Refused(CliDiagnostics.Refuse(diagnostics, collision));
+        }
+
         ResourceLimits limits;
         try
         {
@@ -244,7 +258,7 @@ internal static class ConvertCommand
 
                 // One predicate for the kind of destination, shared with the pre-flight above, so
                 // the paths this command refuses and the paths it then writes to cannot come apart.
-                : OutputDestination.WritesASet(options.Format, options.SplitSheets)
+                : writesASet
                     ? ConversionDestination.ToDirectory(output, irPath)
                     : ConversionDestination.ToFile(output, irPath);
 
@@ -255,6 +269,8 @@ internal static class ConvertCommand
             // against. Two of them need it here: §4's remedy has to know whether the document was
             // written, which FS-10 §4's own scripting contract answers (exit <= 2), and §6's block
             // closes "every convert/diagnose" including this one.
+            ConversionPipeline pipeline = WorkbookConversion.For(open, openInput, destination);
+
             CompatibilityReport? sealedReport = null;
 
             ConversionOutcome outcome;
@@ -277,7 +293,20 @@ internal static class ConvertCommand
                         Now = host.Now,
                         Entropy = host.Entropy,
                     },
-                    WorkbookConversion.For(open, openInput, destination),
+                    (context, outputs) =>
+                    {
+                        if (!piped)
+                        {
+                            outputs.Reserve(input, PathCollision.InputWorkbook);
+                        }
+
+                        if (ReportDestination.Names(reportPath) is { } reportFile)
+                        {
+                            outputs.Reserve(reportFile, PathCollision.ReportFile);
+                        }
+
+                        return pipeline(context, outputs);
+                    },
                     report =>
                     {
                         sealedReport = report;

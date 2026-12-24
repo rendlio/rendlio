@@ -706,3 +706,28 @@ public sealed class SplitSheetsRefusedException : ConversionRefusedException
             + "name in this mode — or drop --split-sheets.");
     }
 }
+
+/// <summary>
+/// A run that writes several files would have written one of them over the input workbook, or over a
+/// file the host keeps for itself (FS-10 §2, "A run never writes over its input").
+/// </summary>
+/// <remarks>
+/// Raised by <see cref="PartialOutputScope.Write"/>, before the output's temp file is created. A
+/// single-document run is refused by the host from the command line and never gets here.
+/// </remarks>
+public sealed class ReservedOutputPathException : ConversionRefusedException
+{
+    /// <summary>Creates the refusal.</summary>
+    /// <param name="fileName">The output's file name, without its directory.</param>
+    /// <param name="what">What the file already is: "the input workbook itself".</param>
+    public ReservedOutputPathException(string fileName, string what)
+        : base(
+            $"this run would write '{fileName}', and that is {what}",
+            "Name another output directory or another --png-pattern. No document was written.")
+    {
+        FileName = fileName;
+    }
+
+    /// <summary>The output's file name.</summary>
+    public string FileName { get; }
+}
