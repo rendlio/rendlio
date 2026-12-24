@@ -21,17 +21,18 @@ If your report contains a sensitive sample you cannot share by plain email, say
 so in your first message and we will arrange an encrypted channel. Plain email
 plus an arranged channel is the process; no PGP key is published.
 
-## What we commit to
+## What you can expect
 
-- **Acknowledgement within 72 hours** of your report.
-- A triage verdict and severity assessment within 7 days.
+One person maintains this project, so the times below are aims and not promises.
+
+- An acknowledgement within 72 hours of your report.
+- A first assessment, with a severity, within 7 days.
 - Coordinated disclosure: we ask for 90 days (negotiable) before public details;
   we credit reporters in the release notes unless you prefer otherwise.
 - No legal action against good-faith research performed against your own
   installations and files.
 
-We do not operate a paid bug bounty. We do fix
-fast and credit honestly.
+There is no paid bug bounty.
 
 ## Supported versions
 
@@ -56,9 +57,11 @@ fast and credit honestly.
 **Out of scope** (report anyway if in doubt — we route it, but it is tracked and
 fixed elsewhere):
 
-- The **rendlio.com website and the online playground** — a separate service on
-  separate infrastructure with its own hardening; it is not built from this
+- The **rendlio.com website**, which is a separate service and not built from this
   repository.
+- The code of the **online playground** under `apps/`. The playground is closed and
+  that code is not deployed. The parts of `apps/` the release uses, the Dockerfiles
+  of the container image, are in scope.
 - Denial of service achieved by deliberately configuring resource limits
   (`RENDLIO_MAX_*`) above the documented defaults on your own machine.
 - Reports from automated scanners without a working proof of concept.
