@@ -14,7 +14,7 @@ namespace Rendlio.Cli;
 internal static class PathCollision
 {
     /// <summary>What the refusals call the input.</summary>
-    internal const string InputWorkbook = "the input workbook itself";
+    internal const string InputWorkbook = PartialOutputScope.InputWorkbook;
 
     /// <summary>What <see cref="PartialOutputScope.Reserve"/>'s refusal calls the report.</summary>
     internal static string ReportFile => $"the file '{CliGrammar.ReportOption}' names";

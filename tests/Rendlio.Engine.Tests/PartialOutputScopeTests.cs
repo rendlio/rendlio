@@ -365,6 +365,70 @@ public sealed class PartialOutputScopeTests
     }
 
     [Fact]
+    public void A_reserved_file_that_moves_under_an_output_before_the_commit_is_not_replaced()
+    {
+        // The last look, immediately before the rename. Nothing in the names could tell: when the
+        // page was written its place was free, and the workbook was somewhere else.
+        using var directory = new OutputDirectory();
+        string book = directory.Plant("Book.xlsx", "the workbook");
+        string page = directory.PathTo("page-2.png");
+        directory.Plant("page-1.png", "an older page");
+        using (var scope = new PartialOutputScope())
+        {
+            scope.Reserve(book, "the input workbook itself");
+            scope.Write(directory.PathTo("page-1.png"), OutputFixtures.Document("page 1"));
+            scope.Write(page, OutputFixtures.Document("page 2"));
+            File.Move(book, page);
+
+            Should.Throw<ReservedOutputPathException>(scope.CommitAll)
+                .Message.ShouldContain("'page-2.png', and that is the input workbook itself");
+        }
+
+        directory.Read("page-2.png").ShouldBe("the workbook");
+        directory.Read("page-1.png").ShouldBe("an older page", "every file is looked at before the first rename.");
+        directory.FileNames().ShouldBe(["page-1.png", "page-2.png"]);
+    }
+
+    [Fact]
+    public void A_reserved_path_whose_file_was_saved_anew_is_still_reserved()
+    {
+        // Many programs save by writing a new file and renaming it, so the file is another one and
+        // the path is the same.
+        using var directory = new OutputDirectory();
+        string book = directory.Plant("Book.xlsx", "the workbook");
+        string output = directory.PathTo("out.pdf");
+        using (var scope = new PartialOutputScope())
+        {
+            scope.Reserve(book, "the input workbook itself");
+            scope.Write(output, OutputFixtures.Document("%PDF"));
+            File.Move(directory.Plant("new.xlsx", "saved anew"), book, overwrite: true);
+            Shell.HardLink(book, output);
+
+            Should.Throw<ReservedOutputPathException>(scope.CommitAll);
+        }
+
+        directory.Read("out.pdf").ShouldBe("saved anew");
+    }
+
+    [Fact]
+    public void Two_names_that_share_one_temp_file_are_refused_before_the_first_is_lost()
+    {
+        // What a volume does that takes an accent written in two ways for one name. A link stands in
+        // for it: this suite cannot count on such a volume.
+        using var directory = new OutputDirectory();
+        using var scope = new PartialOutputScope();
+        scope.Write(directory.PathTo("a.png"), OutputFixtures.Document("page 1"));
+        Shell.HardLink(directory.PathTo("a.png.rendlio-partial"), directory.PathTo("b.png.rendlio-partial"));
+
+        Should.Throw<ReservedOutputPathException>(
+                () => scope.Write(directory.PathTo("b.png"), OutputFixtures.Document("page 2")))
+            .Message.ShouldContain("another file of this same run");
+
+        scope.CommitAll();
+        directory.Read("a.png").ShouldBe("page 1");
+    }
+
+    [Fact]
     public void An_output_path_carrying_the_partial_suffix_in_any_case_is_refused()
     {
         // Same volume-not-platform reasoning: 'page-1.png.RENDLIO-PARTIAL' and the suffix this

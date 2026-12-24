@@ -70,4 +70,16 @@ internal static class RendlioScope
     internal static bool AllowsNativeInterop(string? assemblyName) =>
         string.Equals(assemblyName, "Rendlio.Text", StringComparison.Ordinal)
         || string.Equals(assemblyName, "Rendlio.Recalc", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Whether a type outside those two assemblies is the one FS-12 §13 lets declare a P/Invoke:
+    /// <c>Rendlio.Engine</c>'s <c>NativeFile</c>, which asks the operating system which file
+    /// a path leads to. By the type's full name and its assembly's, so that nothing else in the
+    /// engine gains the right with it.
+    /// </summary>
+    /// <param name="assemblyName">The assembly under compilation.</param>
+    /// <param name="typeName">The full name of the type that declares the P/Invoke.</param>
+    internal static bool AllowsNativeInterop(string? assemblyName, string? typeName) =>
+        string.Equals(assemblyName, "Rendlio.Engine", StringComparison.Ordinal)
+        && string.Equals(typeName, "Rendlio.Engine.NativeFile", StringComparison.Ordinal);
 }

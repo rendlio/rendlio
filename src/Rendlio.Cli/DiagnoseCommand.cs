@@ -254,7 +254,7 @@ public static class DiagnoseCommand
                 report =>
                 {
                     emitted = report;
-                    ReportDestination.Write(diagnostics, reportPath, report);
+                    ReportDestination.Write(diagnostics, reportPath, report, input);
                 });
         }
         catch (Exception failure) when (ReportDestination.IsWriteFailure(failure))

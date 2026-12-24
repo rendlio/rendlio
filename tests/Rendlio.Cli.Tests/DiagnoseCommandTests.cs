@@ -1,4 +1,5 @@
 using System.Text;
+using Rendlio.Engine;
 using Rendlio.Ooxml;
 using Rendlio.Report;
 
@@ -340,7 +341,7 @@ public sealed class DiagnoseCommandTests
     }
 
     [Fact]
-    public void A_report_write_failure_is_the_two_types_a_destination_can_raise()
+    public void A_report_write_failure_is_the_three_types_a_destination_can_raise()
     {
         // ArgumentException is deliberately absent: ReportDestination.Refuse has already rejected an
         // unusable path, and the type is what ConversionEngine.Convert raises for an undeclared
@@ -348,6 +349,8 @@ public sealed class DiagnoseCommandTests
         // it would report a bug as "the report could not be written to ''", with a null destination.
         ReportDestination.IsWriteFailure(new IOException()).ShouldBeTrue();
         ReportDestination.IsWriteFailure(new UnauthorizedAccessException()).ShouldBeTrue();
+        ReportDestination.IsWriteFailure(new ReservedOutputPathException("Book.xlsx", "the input workbook itself"))
+            .ShouldBeTrue("the last look before the rename, FS-10 §2's rule and not a bug.");
         ReportDestination.IsWriteFailure(new ArgumentException()).ShouldBeFalse();
         ReportDestination.IsWriteFailure(new ArgumentOutOfRangeException()).ShouldBeFalse();
     }

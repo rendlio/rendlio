@@ -289,7 +289,7 @@ public static class OutputProtocol                     // items 3, 4
         ReportBuilder builder, ReportEnvelope envelope,
         Func<PartialOutputScope, ReportEnvelope> convert,
         Action<CompatibilityReport> emitReport, ResourceGovernor? governor = null);
-    public static void WriteReportFile(string reportPath, CompatibilityReport report);
+    public static void WriteReportFile(string reportPath, CompatibilityReport report, string? input = null);
 }
 ```
 
@@ -304,6 +304,11 @@ Item 4 is unconditional, which constrains two things beyond the happy path. A me
 An `OperationCanceledException` observed once the deadline has passed is reported as W8109, not W8111 — item 3 of §8 cancels the governor's own token at the deadline, so between checkpoints a timeout *arrives* as a cancellation, and §8 item 2 says what it must be called. Both call sites take that entry from `ResourceLimitException.Timeout(TimeSpan)`, the single place W8109's code, severity, terminal condition and seconds argument are decided; §6's `Checkpoint` throws exactly what §10's handler reports.
 
 Output paths are compared case-**insensitively** when deciding whether two documents would collide, and when refusing an output that already carries the temp suffix. Case folding is a property of the volume, not of the platform, so a platform test would still miss a case-insensitive volume on Linux or macOS; and where case folds, two outputs differing only in case share one temp file, which turns item 1's pre-write delete into the destruction of a document that was already flushed.
+
+**Is it the same file?** FS-10 §2 forbids a run to write over its input, or over another of its own outputs. The files are compared and not their names, because one file has more names than a program can list: `\\?\`, `\\.\`, a `subst` drive, `\\?\Volume{…}\`, a share of the same machine, a short 8.3 name, a junction, a symbolic link, a bind mount. For a path that exists, the operating system is asked for the file's identity: on Windows the volume and the file id of a handle opened with no access, so a file another program holds is still recognised; on Linux and macOS the device and the inode. A path that does not exist yet is compared as the identity of its nearest existing folder and the rest of the name. Two such names are compared case-insensitively, for the reason above; where one of them exists, the volume has already answered. Where the system gives no identity, the text is compared: absolute, without the prefix, with links followed, case-insensitively.
+
+- **A second hard link to the input is the input.** Its data would survive under the other name, because outputs are renamed into place. It is refused all the same: it is the same file, and refusing costs one more command.
+- **The question is asked three times:** by the host from the command line, by `Write` before item 1's delete (for the temp name as well as the final one), and by `CommitAll` for every document before the first rename and again immediately before each one. The last is the only moment at which the file can still be lost, so a way of naming a file that nobody thought of ends there.
 
 **A refused rename or delete.** The operating system refuses these operations for reasons that have nothing to do with the output. On Windows, `MoveFileEx` with `MOVEFILE_REPLACE_EXISTING` returns `ERROR_ACCESS_DENIED` for as long as *any* process holds the **destination** open without `FILE_SHARE_DELETE` — a real-time scanner reading the file the run has just written, a sync client, a viewer with the previous output still open — and the same lock refuses the temp-file deletes of items 1 and 3. A single attempt therefore cannot keep item 2's promise that a re-run replaces its own previous output, nor item 3's promise that no `.rendlio-partial` is left behind. Every rename and every delete in the protocol is retried while the refusal looks like a lock: **4 retries, 10 ms doubling to 80 ms, so at most 150 ms of added wait per refused operation**, after which the last attempt's exception propagates unchanged. Consequences, all deliberate:
 
@@ -355,7 +360,7 @@ Shipped as a project-referenced Roslyn analyzer package, severity **error**, enf
 
 **RENDLIO005 — unguarded XML reader creation.** `XmlReader.Create` (and `XDocument` loading) is legal only inside `GuardedXml` (§4); matches FS-00 §9.
 
-`DllImport`/`LibraryImport` declarations are permitted only in `Rendlio.Text` (Skia/HarfBuzz, via their published bindings) and `Rendlio.Recalc` (the shim ABI, FS-11 §5) — enforced by the same analyzer package (RENDLIO001 scope rule).
+`DllImport`/`LibraryImport` declarations are permitted only in `Rendlio.Text` (Skia/HarfBuzz, via their published bindings), in `Rendlio.Recalc` (the shim ABI, FS-11 §5) and in one type of `Rendlio.Engine`, `NativeFile` — enforced by the same analyzer package (RENDLIO001 scope rule). That type asks the operating system one question, which file a path leads to, because .NET does not publish the answer and §10's "Is it the same file?" cannot be answered from the text of a path. It loads only the system's own library, passes it a path and receives a number, and reads no byte of any file. The exemption is the type's full name in that one assembly: a P/Invoke anywhere else in the engine is still an error.
 
 ## 14. Fuzzing plan
 

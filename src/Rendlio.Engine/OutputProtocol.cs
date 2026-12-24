@@ -77,7 +77,7 @@ public static class OutputProtocol
     /// <param name="emitReport">
     /// Emits the sealed report. Called exactly once, after the temp files have been cleaned up
     /// and whatever the outcome — that is §10.4. Use
-    /// <see cref="WriteReportFile(string, CompatibilityReport)"/> for a <c>--report</c> path or
+    /// <see cref="WriteReportFile(string, CompatibilityReport, string?)"/> for a <c>--report</c> path or
     /// <see cref="CompatibilityReportSerializer.Write(Stream, CompatibilityReport)"/> for a stream.
     /// </param>
     /// <param name="governor">
@@ -271,8 +271,13 @@ public static class OutputProtocol
     /// </summary>
     /// <param name="reportPath">Where the report belongs. Its directory must exist.</param>
     /// <param name="report">The sealed report.</param>
+    /// <param name="input">
+    /// The workbook the run read, which the report may not replace (FS-10 §2, "A run never writes over
+    /// its input"), or null when it was not a file.
+    /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="report"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="reportPath"/> is not a usable output path.</exception>
+    /// <exception cref="ReservedOutputPathException"><paramref name="reportPath"/> is the workbook.</exception>
     /// <exception cref="IOException">The report could not be written or promoted.</exception>
     /// <exception cref="UnauthorizedAccessException">
     /// A leftover temp report could not be deleted, or the report path could not be written or
@@ -283,11 +288,16 @@ public static class OutputProtocol
     /// Deliberately governor-free: the report is how a breached limit gets explained, so the
     /// limit that ended the run must not be able to refuse the explanation as well.
     /// </remarks>
-    public static void WriteReportFile(string reportPath, CompatibilityReport report)
+    public static void WriteReportFile(string reportPath, CompatibilityReport report, string? input = null)
     {
         ArgumentNullException.ThrowIfNull(report);
 
         using PartialOutputScope scope = new();
+        if (input is not null)
+        {
+            scope.Reserve(input, PartialOutputScope.InputWorkbook);
+        }
+
         scope.Write(reportPath, stream => CompatibilityReportSerializer.Write(stream, report));
         scope.CommitAll();
     }
@@ -318,7 +328,7 @@ public static class OutputProtocol
     /// </exception>
     /// <remarks>
     /// <para>
-    /// Beside <see cref="WriteReportFile(string, CompatibilityReport)"/> and for the same reasons:
+    /// Beside <see cref="WriteReportFile(string, CompatibilityReport, string?)"/> and for the same reasons:
     /// FS-10 §7.1 class 2 makes <c>--report</c> and <c>--emit-ir</c> one class — diagnostic
     /// destinations, additional artifacts of a run rather than inputs to it — and both want §10.4's
     /// write discipline without the governor. Governor-free like its sibling: an IR dump is a

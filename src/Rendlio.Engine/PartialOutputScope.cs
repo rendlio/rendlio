@@ -35,6 +35,9 @@ public sealed class PartialOutputScope : IDisposable
     /// </summary>
     public const string PartialSuffix = ".rendlio-partial";
 
+    /// <summary>What a refusal calls the workbook this run reads.</summary>
+    public const string InputWorkbook = "the input workbook itself";
+
     /// <summary>
     /// How two output paths are compared for "would these be the same file?". Case-insensitive
     /// unconditionally, and deliberately not <c>OperatingSystem.IsWindows() ? … : Ordinal</c>:
@@ -51,7 +54,7 @@ public sealed class PartialOutputScope : IDisposable
     private readonly TransientLockRetry _retry;
     private readonly List<PendingDocument> _documents = [];
     private readonly List<BufferedDocument> _buffered = [];
-    private readonly List<(string Path, string What)> _reserved = [];
+    private readonly List<ReservedFile> _reserved = [];
     private bool _committed;
     private bool _disposed;
 
@@ -128,14 +131,15 @@ public sealed class PartialOutputScope : IDisposable
     /// <remarks>
     /// Asked per output and not of the destination, because the names of a page set are known only
     /// once the workbook has been paginated. The set is promoted whole or not at all (item 2), so a
-    /// refusal on its last page leaves the directory as it was.
+    /// refusal on its last page leaves the directory as it was. Asked again by <see cref="CommitAll"/>
+    /// immediately before each rename.
     /// </remarks>
     public void Reserve(string path, string what)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         ArgumentException.ThrowIfNullOrWhiteSpace(what);
 
-        _reserved.Add((path, what));
+        _reserved.Add(new ReservedFile(path, what, FilePlace.Of(path)));
     }
 
     /// <summary>
@@ -173,12 +177,18 @@ public sealed class PartialOutputScope : IDisposable
                 nameof(finalPath));
         }
 
-        foreach ((string reserved, string what) in _reserved)
+        // The temp name as well as the final one, because the delete below is the other way to lose
+        // a file.
+        RefuseReserved(FilePlace.Of(final), final);
+        RefuseReserved(FilePlace.Of(final, PartialSuffix), final);
+
+        // Two names of one set can be one file on this volume in a way no comparison of names sees:
+        // an accent as one character and as two, on macOS. Their temp names are then one file too,
+        // which shows here, before the delete below takes the first document's temp file.
+        if (NativeFile.KeyOf(partial) is { } leftover
+            && _documents.Exists(document => document.Temp == leftover))
         {
-            if (OutputPathIdentity.WouldReplace(final, reserved))
-            {
-                throw new ReservedOutputPathException(Path.GetFileName(final), what);
-            }
+            throw new ReservedOutputPathException(Path.GetFileName(final), "another file of this same run");
         }
 
         // §10.1: a leftover from a crashed prior run is deleted before writing. Through the
@@ -201,7 +211,7 @@ public sealed class PartialOutputScope : IDisposable
         {
             // Registered before the body runs: if the body throws half way through a document,
             // the temp file exists and §10.3 has to be able to find it.
-            _documents.Add(new PendingDocument(final, partial));
+            _documents.Add(new PendingDocument(final, partial, NativeFile.KeyOf(partial)));
             writeDocument(stream);
 
             // §10.2: written *and flushed* is the precondition for a rename, so the commit
@@ -303,10 +313,20 @@ public sealed class PartialOutputScope : IDisposable
         string? current = null;
         try
         {
+            // All of them before the first rename, so that a refusal leaves every file as it was.
+            foreach (PendingDocument document in _documents)
+            {
+                RefuseReserved(FilePlace.Of(document.FinalPath), document.FinalPath);
+            }
+
             foreach (PendingDocument document in _documents)
             {
                 current = document.FinalPath;
-                _retry.Run(() => File.Move(document.PartialPath, document.FinalPath, overwrite: true));
+                _retry.Run(() =>
+                {
+                    RefuseReserved(FilePlace.Of(document.FinalPath), document.FinalPath);
+                    File.Move(document.PartialPath, document.FinalPath, overwrite: true);
+                });
                 promoted.Add(document.FinalPath);
             }
 
@@ -365,6 +385,25 @@ public sealed class PartialOutputScope : IDisposable
         foreach (PendingDocument document in _documents)
         {
             TryDelete(document.PartialPath);
+        }
+    }
+
+    /// <summary>Refuses to touch a file this run must keep.</summary>
+    /// <remarks>
+    /// A host asks from the command line, <see cref="Write"/> asks before the temp file is made, and
+    /// <see cref="CommitAll"/> asks once more immediately before each rename, which is the only moment
+    /// at which the file can still be lost: a way of naming a file that got past the first two ends
+    /// there. A reserved file is looked for twice, as the file it was when it was reserved and as the
+    /// one its path leads to now, because a program may have saved it anew in between.
+    /// </remarks>
+    private void RefuseReserved(FilePlace place, string final)
+    {
+        foreach (ReservedFile reserved in _reserved)
+        {
+            if (place.Is(reserved.Place) || place.Is(FilePlace.Of(reserved.Path)))
+            {
+                throw new ReservedOutputPathException(Path.GetFileName(final), reserved.What);
+            }
         }
     }
 
@@ -461,8 +500,11 @@ public sealed class PartialOutputScope : IDisposable
         }
     }
 
+    /// <summary>A file no output may replace, and where it was when it was named.</summary>
+    private sealed record ReservedFile(string Path, string What, FilePlace Place);
+
     /// <summary>One document written to a temp file and awaiting promotion.</summary>
-    private sealed record PendingDocument(string FinalPath, string PartialPath);
+    private sealed record PendingDocument(string FinalPath, string PartialPath, FileKey? Temp);
 
     /// <summary>One document held in memory for a destination stream (FS-12 §10.5).</summary>
     private sealed record BufferedDocument(Stream Destination, byte[] Bytes, int Length)

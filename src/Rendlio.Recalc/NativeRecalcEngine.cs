@@ -8,8 +8,7 @@ namespace Rendlio.Recalc;
 
 /// <summary>
 /// FS-11 §4's adapter over <c>rendlio-recalc-shim</c> — the one real
-/// <see cref="IRecalcEngine"/>, and the only P/Invoke surface FS-12 §13 admits beside
-/// <c>Rendlio.Text</c>'s.
+/// <see cref="IRecalcEngine"/>, and one of the few P/Invoke surfaces FS-12 §13 admits.
 /// </summary>
 /// <remarks>
 /// <para><b>One instance and one workbook handle per conversion, used from one thread at a

@@ -489,6 +489,7 @@ public sealed class BannedApiAnalyzerTests
     [InlineData("Rendlio.Ooxml")]
     [InlineData("Rendlio.Layout")]
     [InlineData("Rendlio.Render.Pdf")]
+    [InlineData("Rendlio.Engine")]
     [InlineData("Rendlio")]
     public async Task DllImport_anywhere_else_is_an_error(string assemblyName)
     {
@@ -521,6 +522,41 @@ public sealed class BannedApiAnalyzerTests
 
         ImmutableArray<Diagnostic> banned = await RunAsync(SourceGeneratedNativeInterop, Engine);
         banned.ShouldBeSingleError(Rule, "A [LibraryImport] declaration");
+    }
+
+    [Theory]
+    [InlineData("Rendlio.Engine", "Rendlio.Engine", "NativeFile", true)]
+    [InlineData("Rendlio.Engine", "Rendlio.Engine", "NativeFileOfAnotherKind", false)]
+    [InlineData("Rendlio.Engine", "Rendlio.Engine", "PartialOutputScope", false)]
+    [InlineData("Rendlio.Engine", "Rendlio.Engine.Inner", "NativeFile", false)]
+    [InlineData("Rendlio.Ooxml", "Rendlio.Engine", "NativeFile", false)]
+    [InlineData("Rendlio.Cli", "Rendlio.Engine", "NativeFile", false)]
+    public async Task One_type_of_the_engine_may_ask_the_system_and_nothing_beside_it(
+        string assemblyName, string @namespace, string type, bool allowed)
+    {
+        // §13 admits a type here and not an assembly: the engine reads hostile files, so a P/Invoke
+        // anywhere else in it is as much an error as it was before.
+        string member = NativeInterop
+            .Replace("Rendlio.Interop", @namespace, StringComparison.Ordinal)
+            .Replace("class Sut", "class " + type, StringComparison.Ordinal);
+        string local = LocalFunctionNativeInterop
+            .Replace("Rendlio.Interop", @namespace, StringComparison.Ordinal)
+            .Replace("class Sut", "class " + type, StringComparison.Ordinal);
+
+        foreach (string source in new[] { member, local })
+        {
+            source.ShouldContain(type);
+            ImmutableArray<Diagnostic> diagnostics = await RunAsync(source, assemblyName);
+
+            if (allowed)
+            {
+                diagnostics.ShouldBeEmpty();
+            }
+            else
+            {
+                diagnostics.ShouldBeSingleError(Rule, "A [DllImport] declaration");
+            }
+        }
     }
 
     [Theory]

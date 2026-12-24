@@ -313,7 +313,7 @@ internal static class ConvertCommand
                     report =>
                     {
                         sealedReport = report;
-                        Publish(diagnostics, reportPath, report);
+                        Publish(diagnostics, reportPath, report, piped ? null : input);
                     });
             }
             catch (Exception failure) when (ReportDestination.IsWriteFailure(failure))
@@ -456,8 +456,9 @@ internal static class ConvertCommand
     /// FS-12 §10.4's "exactly once, whatever the outcome" broken by a host.
     /// </para>
     /// </remarks>
-    private static void Publish(TextWriter diagnostics, string? destination, CompatibilityReport report) =>
-        ReportDestination.Write(diagnostics, destination, report);
+    private static void Publish(
+        TextWriter diagnostics, string? destination, CompatibilityReport report, string? input) =>
+        ReportDestination.Write(diagnostics, destination, report, input);
 
     /// <summary>
     /// FS-09 §2's <c>input</c> block for a file: the SHA-256 of the bytes, their length, and the

@@ -182,7 +182,7 @@ public static class ConversionEngine
     /// <param name="pipeline">The FS-00 §3 stages.</param>
     /// <param name="emitReport">
     /// Emits the sealed report. Called exactly once whatever the outcome (FS-12 §10.4) — use
-    /// <see cref="OutputProtocol.WriteReportFile(string, CompatibilityReport)"/> for a
+    /// <see cref="OutputProtocol.WriteReportFile(string, CompatibilityReport, string?)"/> for a
     /// <c>--report</c> path, or ignore the report when the host only wants the stderr summary.
     /// </param>
     /// <param name="hostToken">

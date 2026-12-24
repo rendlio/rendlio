@@ -9,7 +9,7 @@ namespace Rendlio.Analyzers;
 /// <summary>
 /// RENDLIO001 — FS-12 §13. Fails the build on any use of the banned-API table
 /// (<see cref="BannedApiTable"/>) and on any <c>DllImport</c>/<c>LibraryImport</c> declaration
-/// outside the two assemblies §13 allows.
+/// outside the two assemblies and the one type §13 allows.
 /// </summary>
 /// <remarks>
 /// <para>Detection is semantic, never textual. "Process" is an ordinary word in a rendering engine —
@@ -157,6 +157,12 @@ public sealed class BannedApiAnalyzer : DiagnosticAnalyzer
     /// </summary>
     private static Diagnostic? NativeInteropDiagnostic(IMethodSymbol method)
     {
+        if (method.ContainingType is { } declaring
+            && RendlioScope.AllowsNativeInterop(method.ContainingAssembly?.Name, SymbolFacts.FullName(declaring)))
+        {
+            return null;
+        }
+
         foreach (AttributeData attribute in method.GetAttributes())
         {
             string? name = attribute.AttributeClass is { } attributeClass

@@ -51,7 +51,8 @@ internal static class RendlioRules
         isEnabledByDefault: true,
         description: "FS-12 §13 bans process spawning, dynamic code loading, reflection over type "
             + "names and network I/O anywhere under src/Rendlio.*, and permits DllImport or "
-            + "LibraryImport declarations only in Rendlio.Text and Rendlio.Recalc.");
+            + "LibraryImport declarations only in Rendlio.Text, in Rendlio.Recalc and in "
+            + "Rendlio.Engine's NativeFile.");
 
     /// <summary>
     /// FS-00 §9's three ambient APIs. Argument 0 names the one that was reached. The message does

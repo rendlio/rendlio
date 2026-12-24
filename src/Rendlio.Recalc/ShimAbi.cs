@@ -94,9 +94,9 @@ internal sealed class ShimWorkbookHandle : SafeHandle
 }
 
 /// <summary>
-/// FS-11 §5.2's C ABI, as this assembly calls it. <b>The only P/Invoke surface in the product</b>
-/// besides <c>Rendlio.Text</c>'s — FS-12 §13's allowlist admits those two and nothing else, and
-/// RENDLIO001 enforces it.
+/// FS-11 §5.2's C ABI, as this assembly calls it. <b>The only native code of our own the product
+/// calls</b>: FS-12 §13's allowlist admits it, <c>Rendlio.Text</c>'s bindings and one question to the
+/// operating system in <c>Rendlio.Engine</c>, and RENDLIO001 enforces that.
 /// </summary>
 /// <remarks>
 /// <para><b>Source-generated marshalling</b> (<c>[LibraryImport]</c>) rather than

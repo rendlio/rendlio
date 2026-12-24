@@ -79,12 +79,15 @@ public static class ReportDestination
     /// <param name="diagnostics">Where human text goes — and where <c>-</c> sends the report.</param>
     /// <param name="destination">The <c>--report</c> value, or <see langword="null"/>.</param>
     /// <param name="report">The sealed report.</param>
+    /// <param name="input">The workbook the run read, or <see langword="null"/> for a piped one.</param>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="diagnostics"/> or <paramref name="report"/> is null.
     /// </exception>
+    /// <exception cref="ReservedOutputPathException">The destination is the workbook.</exception>
     /// <exception cref="IOException">The report file could not be written or promoted.</exception>
     /// <exception cref="UnauthorizedAccessException">The report path could not be written.</exception>
-    public static void Write(TextWriter diagnostics, string? destination, CompatibilityReport report)
+    public static void Write(
+        TextWriter diagnostics, string? destination, CompatibilityReport report, string? input = null)
     {
         ArgumentNullException.ThrowIfNull(diagnostics);
         ArgumentNullException.ThrowIfNull(report);
@@ -106,7 +109,7 @@ public static class ReportDestination
                 return;
 
             default:
-                OutputProtocol.WriteReportFile(destination, report);
+                OutputProtocol.WriteReportFile(destination, report, input);
                 return;
         }
     }
@@ -126,7 +129,7 @@ public static class ReportDestination
     /// <param name="failure">The exception.</param>
     /// <returns>Whether it names an I/O or access failure at the destination.</returns>
     /// <remarks>
-    /// The two <see cref="OutputProtocol.WriteReportFile"/> can raise <em>at a destination</em>, and
+    /// The three <see cref="OutputProtocol.WriteReportFile"/> can raise <em>at a destination</em>, and
     /// no wider. <c>ArgumentException</c> is deliberately not among them although that method
     /// documents it for an unusable path: <see cref="Refuse"/> has already rejected those, and the
     /// type is what <c>ConversionEngine.Convert</c> raises for an undeclared format and what
@@ -135,7 +138,7 @@ public static class ReportDestination
     /// disguised as a bad path, with a null destination in the message.
     /// </remarks>
     public static bool IsWriteFailure(Exception failure) =>
-        failure is IOException or UnauthorizedAccessException;
+        failure is IOException or UnauthorizedAccessException or ReservedOutputPathException;
 
     /// <summary>UTF-8 without a BOM — how the serializer wrote the bytes being decoded back.</summary>
     private static UTF8Encoding Utf8 { get; } = new(encoderShouldEmitUTF8Identifier: false);
