@@ -17,24 +17,29 @@
 </p>
 <!-- Purpose Source README kit: end -->
 
-**Print-faithful PDF, PDF/A-2b and PNG from Excel workbooks, on your own machines, without Office
-or LibreOffice.**
+**PDF, PDF/A-2b and PNG from Excel workbooks, on your own machines, without Office or LibreOffice.**
 
-Rendlio Sheets is a native .NET engine and command-line tool that converts `.xlsx` and `.xlsm`
-workbooks into PDF, PDF/A-2b and PNG the way Excel would print them. It makes no network calls.
-Every conversion can emit a machine-readable **compatibility report** that lists anything the engine
-did not reproduce faithfully, down to the sheet, cell and object, so a degraded page is never
-silent.
+Rendlio Sheets is a .NET engine and command-line tool that converts `.xlsx` and `.xlsm` workbooks
+into PDF, PDF/A-2b and PNG. It aims to print what Excel prints, and it is measured against Excel's
+own print output. It makes no network calls. Every conversion can write a machine-readable
+**compatibility report** that lists what the engine knows it did not reproduce, down to the sheet,
+cell and object.
 
 Website: <https://rendlio.com>
 
 ## Status
 
-Rendlio Sheets **1.0.0** is the first release
-([release notes](https://github.com/rendlio/rendlio/releases/tag/v1.0.0)), and the engine is under
-active development.
+Rendlio Sheets **1.0.2** is the current release
+([release notes](https://github.com/rendlio/rendlio/releases/latest)), and the engine is under active
+development.
 
-What works in 1.0.0:
+How close it is to Excel today: in the first corpus run, on 4 December 2026 with version 1.0.0, 153
+of 349 public test workbooks came out acceptable. The compatibility report was complete for 94 of the
+132 workbooks that needed one. Every workbook's result is in
+[`data/benchmarks/latest.json`](data/benchmarks/latest.json), and [`docs/RUBRIC.md`](docs/RUBRIC.md)
+says what "acceptable" means. Try your own workbooks before you rely on it.
+
+What works in 1.0.2:
 
 - the `rendlio sheets` command line (`convert`, `diagnose`, `fonts`, `version`) with the contract in
   [`docs/FS/FS-10-cli.md`](docs/FS/FS-10-cli.md);
@@ -49,8 +54,7 @@ What works in 1.0.0:
 
 What does not work yet, or is not built:
 
-- fidelity is still being measured against Excel on a real-world corpus, and not every M1 feature
-  meets its bar; anything the engine cannot do is reported rather than guessed;
+- not every M1 feature meets its bar yet; charts and pictures are the weakest;
 - formulas are not recalculated: the engine renders the values the workbook already holds (FS-11),
   and `--recalculate=strict-v1` is not available yet. The native library that evaluates
   conditional-formatting formulas ships in the releases, but a plain `dotnet build` does not
@@ -73,8 +77,8 @@ What does not work yet, or is not built:
 - **PDF/A-2b** for archiving, and **PNG** at 96 to 600 dpi.
 - **A compatibility report on every run**, with stable feature IDs and warning codes.
 - **Deterministic mode** for reproducible output in CI and document pipelines.
-- **Bounded resource use:** every limit is configurable (`RENDLIO_MAX_*`) and every breach is a
-  documented exit code, never a crash.
+- **Bounded resource use:** every limit is configurable (`RENDLIO_MAX_*`) and every breach has a
+  documented exit code.
 
 ## Install
 
@@ -89,11 +93,13 @@ What does not work yet, or is not built:
 - **Container image** (linux/amd64):
 
   ```bash
-  docker run --rm -v "$PWD:/data" ghcr.io/rendlio/sheets sheets convert in.xlsx -o out.pdf
+  docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/data" ghcr.io/rendlio/sheets sheets convert in.xlsx -o out.pdf
   ```
 
-The [release notes](https://github.com/rendlio/rendlio/releases/tag/v1.0.0) list how to check a
-download and the known limits of each.
+  `--user` lets the container write into your folder as you.
+
+The [release notes](https://github.com/rendlio/rendlio/releases/latest) say how to check a download
+and what the known limits are.
 
 ## Build from source
 
@@ -124,7 +130,7 @@ followed by the arguments below.
 rendlio sheets convert report.xlsx -o report.pdf
 rendlio sheets convert book.xlsm -o book.pdf --format pdfa --report report.json
 mkdir pages && rendlio sheets convert deck.xlsx -o pages/ --format png --dpi 150
-cat in.xlsx | rendlio sheets convert - -o - > out.pdf
+cat in.xlsx | rendlio sheets convert - -o - > out.pdf      # bash; in PowerShell use file paths
 
 rendlio sheets diagnose report.xlsx --report report.json   # report only, nothing rendered
 rendlio sheets fonts list                                  # the resolved font table
@@ -133,8 +139,8 @@ rendlio sheets version
 
 Exit codes: `0` clean, `1` rendered with warnings, `2` unsupported content, `3` invalid input or
 usage, `4` resource limit, `5` internal error. Human-readable text goes to stderr; stdout carries
-document bytes only under `-o -`. Run `rendlio sheets` with no arguments for the usage text;
-[`docs/FS/FS-10-cli.md`](docs/FS/FS-10-cli.md) describes every option.
+document bytes only under `-o -`. `rendlio sheets convert --help` lists the options;
+[`docs/FS/FS-10-cli.md`](docs/FS/FS-10-cli.md) describes every one.
 
 ## Documentation
 

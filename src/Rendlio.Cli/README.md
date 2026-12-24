@@ -1,16 +1,20 @@
 # Rendlio Sheets — the `rendlio` command
 
-**Excel-quality XLSX printing for servers. No Office, no LibreOffice.**
+**PDF, PDF/A-2b and PNG from Excel workbooks. No Office, no LibreOffice.**
 
-Rendlio Sheets is a native, self-contained engine that converts `.xlsx`/`.xlsm` workbooks
-into print-faithful **PDF**, archive-grade **PDF/A-2b**, and **PNG** — entirely on your
-own machines. It never phones home. Every conversion emits a machine-readable
-**compatibility report** that lists anything not rendered faithfully, down to sheet,
-cell, and object. No silent approximation, ever.
+Rendlio Sheets converts `.xlsx` and `.xlsm` workbooks into PDF, PDF/A-2b and PNG, entirely on your
+own machines. It makes no network calls. It aims to print what Excel prints, and every conversion can
+write a machine-readable **compatibility report** that lists what the engine knows it did not
+reproduce, down to sheet, cell and object.
+
+How close it is today: in the first corpus run, on 4 December 2026 with version 1.0.0, 153 of 349
+public test workbooks came out acceptable against Excel's own print output, and the report was
+complete for 94 of the 132 workbooks that needed one. The figures are in
+[data/benchmarks/latest.json](https://github.com/rendlio/rendlio/blob/main/data/benchmarks/latest.json).
 
 This package installs the `rendlio` command as a .NET global tool. The same binary ships as
-the container `ghcr.io/rendlio/sheets` and as self-contained archives on the GitHub
-release — one grammar everywhere.
+the container `ghcr.io/rendlio/sheets` and as self-contained archives on the
+[GitHub release](https://github.com/rendlio/rendlio/releases/latest).
 
 ## Install
 
@@ -19,15 +23,16 @@ dotnet tool install --global Rendlio.Sheets.Tool
 rendlio --version
 ```
 
-Requires the .NET 10 SDK (or a newer major — the tool rolls forward).
+Requires the .NET 10 SDK or newer.
 
 ## Use
 
 ```bash
 rendlio sheets convert report.xlsx -o report.pdf
 rendlio sheets convert book.xlsm -o book.pdf --format pdfa --report report.json
+mkdir pages
 rendlio sheets convert deck.xlsx -o pages/ --format png --dpi 150
-cat in.xlsx | rendlio sheets convert - -o - > out.pdf
+cat in.xlsx | rendlio sheets convert - -o - > out.pdf      # bash; in PowerShell use file paths
 
 rendlio sheets diagnose report.xlsx --report report.json   # report only, nothing rendered
 rendlio sheets version
@@ -42,9 +47,9 @@ The full command reference is generated from the CLI itself:
 
 ## The compatibility report
 
-Anything the engine cannot reproduce faithfully is reported, with its location and a stable
-feature id, in a JSON document validated against the published schema
-(`compat-report.v1`). Read the report before trusting the PDF — that is the point of it.
+What the engine knows it did not reproduce is reported, with its location and a stable feature id, in
+a JSON document that follows the published schema (`compat-report.v1`). Read the report before you
+trust the PDF.
 
 ## Licence
 
