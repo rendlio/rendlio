@@ -29,7 +29,7 @@
 ARG WORKER_IMAGE
 FROM ${WORKER_IMAGE} AS worker-image
 
-FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:e1ffd2a92ae84c1291bc1b6887501f8af98e6331e7af6d4c8d37168c5e87a64c AS conformance
+FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:75e4e163eab3277548a21815b44d3ac4aef3ecfd86150ab7543ba9074555dc2e AS conformance
 
 # The image's own CLI directory, unmodified. apps-publish.yml compares the SHA-256 of
 # /opt/rendlio/rendlio here against the same path in the worker image, so "same bytes" is measured

@@ -37,7 +37,7 @@ ARG RENDLIO_VERSION=
 ARG SOURCE_DATE_EPOCH=
 
 # --- build stage ---
-FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:e1ffd2a92ae84c1291bc1b6887501f8af98e6331e7af6d4c8d37168c5e87a64c AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:75e4e163eab3277548a21815b44d3ac4aef3ecfd86150ab7543ba9074555dc2e AS build
 WORKDIR /src
 ARG CLI_SOURCE
 ARG RENDLIO_VERSION
@@ -255,7 +255,7 @@ RUN mkdir -p /out/cli \
 # pins), so on mcr.microsoft.com/dotnet/runtime:10.0 the app fails at startup with a missing
 # framework. Nothing here serves HTTP; the shared framework is the host library, not a web server.
 # WorkerImageTests holds this file to that, keyed off the FrameworkReference itself.
-FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:a4556ed033fa96f984bb7a8d348851cb2d36b1281dd2420070045f664fbb5f94 AS worker
+FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:48d998547a4ababd526e52f9d11420393ca8671648025978813ec7f46feae8b4 AS worker
 
 # Links the GHCR package to this repository, which is also what lets the package inherit the
 # repository's visibility and permissions instead of needing its own.

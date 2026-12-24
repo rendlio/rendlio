@@ -655,6 +655,8 @@ jobs:
         run: >
           docker build -f apps/converter-worker/Dockerfile.sheets
           --build-arg WORKER_IMAGE="$WORKER_TAG"
+          --build-arg RENDLIO_VERSION="$VERSION"
+          --build-arg VCS_REF="$GITHUB_SHA"
           -t "$SHEETS_IMAGE:$VERSION" .
 
       # The image's half of the same obligation the archive gets two steps above, and read back
@@ -705,6 +707,15 @@ jobs:
             || { echo "::error::the product image could not be run at all"; exit 1; }
           if [ "$uid" != "10001" ]; then
             echo "::error::the product image runs as uid $uid, not 10001"
+            exit 1
+          fi
+
+          # The label an operator reads to see which release this is; the base image has one of its
+          # own, and it says 24.04.
+          label=$(docker inspect --format '{{index .Config.Labels "org.opencontainers.image.version"}}' "$SHEETS_IMAGE:$VERSION") \
+            || { echo "::error::the product image could not be inspected"; exit 1; }
+          if [ "$label" != "$VERSION" ]; then
+            echo "::error::the product image's version label says '$label', not '$VERSION'"
             exit 1
           fi
 

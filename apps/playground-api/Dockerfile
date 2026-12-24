@@ -27,7 +27,7 @@
 # commit would produce a different image the day Microsoft republishes 10.0.
 
 # --- build stage ---
-FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:e1ffd2a92ae84c1291bc1b6887501f8af98e6331e7af6d4c8d37168c5e87a64c AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:75e4e163eab3277548a21815b44d3ac4aef3ecfd86150ab7543ba9074555dc2e AS build
 WORKDIR /src
 
 # The repo-wide MSBuild configuration first, then the project files and their lock files, then
@@ -80,7 +80,7 @@ RUN dotnet publish apps/playground-api/src/Rendlio.Playground.Api \
         --output /app
 
 # --- final stage: ghcr.io/rendlio/playground-api ---
-FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:a4556ed033fa96f984bb7a8d348851cb2d36b1281dd2420070045f664fbb5f94 AS final
+FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:48d998547a4ababd526e52f9d11420393ca8671648025978813ec7f46feae8b4 AS final
 
 # Links the GHCR package to this repository, which is also what lets the package inherit the
 # repository's visibility and permissions instead of needing its own.
