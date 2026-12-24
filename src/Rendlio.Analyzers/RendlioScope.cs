@@ -73,9 +73,9 @@ internal static class RendlioScope
 
     /// <summary>
     /// Whether a type outside those two assemblies is the one FS-12 §13 lets declare a P/Invoke:
-    /// <c>Rendlio.Engine</c>'s <c>NativeFile</c>, which asks the operating system which file
-    /// a path leads to. By the type's full name and its assembly's, so that nothing else in the
-    /// engine gains the right with it.
+    /// <c>Rendlio.Engine</c>'s <c>NativeFile</c>, which asks the operating system which file a path
+    /// leads to and whether that file may be replaced. By the type's full name and its assembly's, so
+    /// that nothing else in the engine gains the right with it.
     /// </summary>
     /// <param name="assemblyName">The assembly under compilation.</param>
     /// <param name="typeName">The full name of the type that declares the P/Invoke.</param>

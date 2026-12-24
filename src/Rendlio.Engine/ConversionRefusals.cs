@@ -721,10 +721,11 @@ public sealed class ReservedOutputPathException : ConversionRefusedException
     /// <summary>Creates the refusal.</summary>
     /// <param name="fileName">The output's file name, without its directory.</param>
     /// <param name="what">What the file already is: "the input workbook itself".</param>
-    public ReservedOutputPathException(string fileName, string what)
+    /// <param name="replaced">How many older files the run had already replaced when it was stopped.</param>
+    public ReservedOutputPathException(string fileName, string what, int replaced = 0)
         : base(
             $"this run would write '{fileName}', and that is {what}",
-            "Name another output directory or another --png-pattern. No document was written.")
+            "Name another output directory or another --png-pattern. " + OlderFiles.NothingWritten(replaced))
     {
         FileName = fileName;
     }
@@ -747,14 +748,16 @@ public sealed class OutputNotWritableException : ConversionRefusedException
     /// <summary>Creates the refusal.</summary>
     /// <param name="path">The output's final path, or null for a stream.</param>
     /// <param name="cause">What the operating system said.</param>
+    /// <param name="replaced">How many older files the run had already replaced when it was stopped.</param>
     /// <exception cref="ArgumentNullException"><paramref name="cause"/> is null.</exception>
-    public OutputNotWritableException(string? path, Exception cause)
+    public OutputNotWritableException(string? path, Exception cause, int replaced = 0)
         : base(
             $"cannot write {(path is null ? "to the output stream" : $"'{path}'")}: {Reason(cause)}",
             path is null
                 ? "Whatever reads the output closed it early or could not store it. What it received "
-                    + "is not a complete document."
-                : "Name a place this account can write, or free the one named. No document was written.",
+                    + "is not a complete document." + OlderFiles.Gone(replaced)
+                : "Name a place this account can write, or free the one named. "
+                    + OlderFiles.NothingWritten(replaced),
             cause)
     {
         Path = path;
@@ -780,4 +783,26 @@ public sealed class OutputNotWritableException : ConversionRefusedException
                 + "another program has the file open"
             : cause.Message.TrimEnd('.');
     }
+}
+
+/// <summary>
+/// The last sentence of a refusal that can come while a set is put in place: no document was written,
+/// and what became of the files that were there before (FS-12 §10).
+/// </summary>
+internal static class OlderFiles
+{
+    /// <summary>"No document was written." and, where it is so, that older files are gone.</summary>
+    /// <param name="replaced">How many older files the run had already replaced.</param>
+    /// <returns>The sentence or sentences.</returns>
+    internal static string NothingWritten(int replaced) => "No document was written." + Gone(replaced);
+
+    /// <summary>What the run had already replaced, with a space in front, or nothing.</summary>
+    /// <param name="replaced">How many older files the run had already replaced.</param>
+    /// <returns>The sentence, or an empty string.</returns>
+    internal static string Gone(int replaced) => replaced switch
+    {
+        0 => string.Empty,
+        1 => " An older file this run had already replaced is gone.",
+        _ => $" {replaced.ToString(CultureInfo.InvariantCulture)} older files this run had already replaced are gone.",
+    };
 }

@@ -464,12 +464,151 @@ public sealed class PartialOutputScopeTests
         Should.Throw<ObjectDisposedException>(scope.CommitAll);
     }
 
-    [Fact]
-    public void A_promotion_that_fails_part_way_takes_the_promoted_paths_back()
+    [Theory]
+    [InlineData("a folder in the way", TransientLockRetry.DefaultRetries)]
+    [InlineData("a read-only file", TransientLockRetry.DefaultRetries)]
+    [InlineData("a file held open for reading", TransientLockRetry.DefaultRetries)]
+    [InlineData("a file held open that others may delete", TransientLockRetry.DefaultRetries)]
+    [InlineData("a temp file that is gone", 0)]
+    public void A_set_that_cannot_be_finished_leaves_the_older_files_as_they_were(string obstacle, int expectedWaits)
     {
-        // No file system renames several files atomically, so a half-promoted set is possible —
-        // and a half-promoted set is itself a partial output (§10.3, FS-12 OPEN-9). Removing
-        // page 2's temp file from under the scope fails exactly one rename, on every platform.
+        // Every document is looked at before the first rename. Without that, page 1 had taken the
+        // place of the older page 1 by the time page 2 was refused, and the older one was lost.
+        bool rename = obstacle is not ("a folder in the way" or "a temp file that is gone");
+        if (rename && !OperatingSystem.IsWindows())
+        {
+            // A rename there does not ask the file it replaces.
+            return;
+        }
+
+        using var directory = new OutputDirectory();
+        directory.Plant("invoice-1.png", "older page 1");
+        directory.Plant("invoice-3.png", "older page 3");
+        string middle = directory.PathTo("invoice-2.png");
+        FileStream? held = null;
+        if (obstacle == "a folder in the way")
+        {
+            directory.PlantDirectory("invoice-2.png");
+        }
+        else
+        {
+            directory.Plant("invoice-2.png", "older page 2");
+        }
+
+        if (obstacle == "a read-only file")
+        {
+            File.SetAttributes(middle, FileAttributes.ReadOnly);
+        }
+
+        if (obstacle.StartsWith("a file held open", StringComparison.Ordinal))
+        {
+            held = new FileStream(middle, FileMode.Open, FileAccess.Read, obstacle.EndsWith("delete", StringComparison.Ordinal)
+                ? FileShare.ReadWrite | FileShare.Delete
+                : FileShare.Read);
+        }
+
+        List<TimeSpan> waits = [];
+        try
+        {
+            using var scope = new PartialOutputScope(null, Retry(waits));
+            foreach (int page in new[] { 1, 2, 3 })
+            {
+                scope.Write(directory.PathTo($"invoice-{page}.png"), OutputFixtures.Document($"page {page}"));
+            }
+
+            if (obstacle == "a temp file that is gone")
+            {
+                File.Delete(directory.PathTo("invoice-2.png.rendlio-partial"));
+            }
+
+            Record.Exception(scope.CommitAll).ShouldBeAssignableTo<SystemException>();
+            scope.IsCommitted.ShouldBeFalse();
+        }
+        finally
+        {
+            held?.Dispose();
+            if (File.Exists(middle))
+            {
+                File.SetAttributes(middle, FileAttributes.Normal);
+            }
+        }
+
+        waits.Count.ShouldBe(expectedWaits, "the budget is paid once, for the file that refuses.");
+        directory.Read("invoice-1.png").ShouldBe("older page 1");
+        directory.Read("invoice-3.png").ShouldBe("older page 3");
+        directory.FileNames().ShouldAllBe(static name => !name.EndsWith(".rendlio-partial", StringComparison.Ordinal));
+        if (File.Exists(middle))
+        {
+            directory.Read("invoice-2.png").ShouldBe("older page 2");
+        }
+    }
+
+    [Fact]
+    public void A_file_opened_after_the_look_still_undoes_the_set_and_the_count_says_what_is_gone()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        // FS-12 OPEN-9's rest: no file system renames several files at once, so a program can open
+        // page 2 after it was looked at and before its rename. The locks move from inside the
+        // retry's waits, which is the one place that sits between the two.
+        using var directory = new OutputDirectory();
+        string first = directory.Plant("invoice-1.png", "older page 1");
+        string second = directory.Plant("invoice-2.png", "older page 2");
+        FileStream? held = Hold(second);
+        int wait = 0;
+        TransientLockRetry retry = new(
+            TransientLockRetry.DefaultRetries,
+            TransientLockRetry.DefaultFirstDelay,
+            _ =>
+            {
+                wait++;
+                if (wait <= 2)
+                {
+                    // 1: page 2 was refused at the look. 2: page 1 was refused at its rename.
+                    held?.Dispose();
+                    held = Hold(wait == 1 ? first : second);
+                }
+            });
+
+        try
+        {
+            using var scope = new PartialOutputScope(null, retry);
+            scope.Write(first, OutputFixtures.Document("page 1"));
+            scope.Write(second, OutputFixtures.Document("page 2"));
+
+            Should.Throw<UnauthorizedAccessException>(scope.CommitAll);
+            scope.RefusedWrite.ShouldNotBeNull().Path.ShouldBe(second);
+            scope.RefusedWrite.Value.Replaced.ShouldBe(1);
+        }
+        finally
+        {
+            held?.Dispose();
+        }
+
+        directory.FileNames().ShouldBe(["invoice-2.png"]);
+        directory.Read("invoice-2.png").ShouldBe("older page 2");
+
+        static FileStream Hold(string path) => new(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+    }
+
+    [Theory]
+    [InlineData(0, "No document was written.")]
+    [InlineData(1, "No document was written. An older file this run had already replaced is gone.")]
+    [InlineData(12, "No document was written. 12 older files this run had already replaced are gone.")]
+    public void A_refusal_says_what_became_of_the_older_files(int replaced, string ending)
+    {
+        new OutputNotWritableException("page-20.png", new UnauthorizedAccessException(), replaced)
+            .Remedy.ShouldEndWith(ending);
+        new ReservedOutputPathException("page-20.png", "the input workbook itself", replaced)
+            .Remedy.ShouldEndWith(ending);
+    }
+
+    [Fact]
+    public void A_promotion_whose_temp_file_is_gone_leaves_nothing_of_the_set()
+    {
         using var directory = new OutputDirectory();
         using (var scope = new PartialOutputScope())
         {
@@ -481,16 +620,14 @@ public sealed class PartialOutputScopeTests
             scope.IsCommitted.ShouldBeFalse();
         }
 
-        // Page 1 was promoted and then taken back; nothing at all survives the failure.
+        // Refused before page 1 was promoted; nothing at all survives the failure.
         directory.FileNames().ShouldBeEmpty();
     }
 
     [Fact]
     public void A_promotion_whose_temp_file_is_gone_does_not_spend_the_retry_budget()
     {
-        // Waiting cannot make a deleted temp file reappear, so the half-promoted-set path of
-        // §10.2 (OPEN-9) must not pay for the retry — including on the rollback delete that takes
-        // page 1 back, which succeeds first time.
+        // Waiting cannot make a deleted temp file reappear, so it must not pay for the retry.
         using var directory = new OutputDirectory();
         List<TimeSpan> waits = [];
 
@@ -583,14 +720,11 @@ public sealed class PartialOutputScopeTests
     }
 
     [Fact]
-    public void A_page_that_can_never_be_promoted_rolls_the_earlier_pages_back_after_the_whole_budget()
+    public void A_page_that_can_never_be_promoted_keeps_the_earlier_pages_out_after_the_whole_budget()
     {
-        // The rollback path of §10.2 (OPEN-9) with the budget actually spent: page 1 is promoted,
-        // page 2's rename is refused for good, and the retry must not change what happens next —
-        // page 1 still comes back, both temp files still go, and the destination is still left as
-        // the run found it. A_promotion_whose_temp_file_is_gone_does_not_spend_the_retry_budget
-        // reaches the rollback through a refusal that is never retried; this is the same rollback
-        // reached through an exhausted budget.
+        // A permanent refusal looks like a lock, so the look before the first rename waits the
+        // whole budget for it; and then no page is there, both temp files go, and the destination
+        // is as the run found it.
         using var directory = new OutputDirectory();
         directory.PlantDirectory("invoice-2.png");
 
@@ -605,8 +739,7 @@ public sealed class PartialOutputScopeTests
             scope.IsCommitted.ShouldBeFalse();
         }
 
-        // Page 2's rename paid the whole budget once; page 1's rollback delete was accepted first
-        // time and paid nothing, so the budget is per refused operation and not per commit.
+        // Once, for page 2: the budget is per refused operation and not per commit.
         waits.Count.ShouldBe(TransientLockRetry.DefaultRetries);
 
         directory.FileNames().ShouldBeEmpty();

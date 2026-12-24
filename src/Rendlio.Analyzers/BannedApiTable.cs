@@ -24,7 +24,7 @@ internal static class BannedApiTable
     /// </summary>
     internal const string NativeInteropReason =
         "P/Invoke is permitted only in Rendlio.Text (Skia/HarfBuzz), Rendlio.Recalc (the FS-11 §5 shim ABI) "
-        + "and Rendlio.Engine's NativeFile (which file a path leads to)";
+        + "and Rendlio.Engine's NativeFile (two questions about an output's place)";
 
     /// <summary>Whole namespace trees: every type inside them is banned.</summary>
     private static readonly BannedNamespace[] Namespaces =

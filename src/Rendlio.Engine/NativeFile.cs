@@ -13,18 +13,19 @@ namespace Rendlio.Engine;
 internal readonly record struct FileKey(ulong Volume, ulong High, ulong Low);
 
 /// <summary>
-/// The operating system's own answer to "which file is this?", which .NET does not publish. The one
-/// type outside <c>Rendlio.Text</c> and <c>Rendlio.Recalc</c> that FS-12 §13 lets declare a P/Invoke.
+/// Two questions about a file that .NET does not answer: which one is it, and may it be replaced? The
+/// one type outside <c>Rendlio.Text</c> and <c>Rendlio.Recalc</c> that FS-12 §13 lets declare a
+/// P/Invoke.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Asked of the file and never of its name</b>, because a name has more spellings than a program
+/// <b>Which file it is, asked of the file and never of its name</b>, because a name has more spellings than a program
 /// can list: <c>\\?\</c>, <c>\\.\</c>, a <c>subst</c> drive, <c>\\?\Volume{…}\</c>, a share of this
 /// same machine, a short 8.3 name, a junction, a link, a bind mount.
 /// </para>
 /// <para>
-/// <b>Nothing is read or changed.</b> Windows opens the file with no access at all, which it grants
-/// however another program holds it; Linux and macOS only look the path up.
+/// <b>Nothing is read or changed.</b> For the first question Windows opens the file with no access at
+/// all, which it grants however another program holds it; Linux and macOS only look the path up.
 /// </para>
 /// <para>
 /// <b>Never throws.</b> A file system without file numbers, an old kernel or a C library without the
@@ -37,11 +38,16 @@ internal static class NativeFile
     private const int MaxShortPath = 260;
 
     private const uint NoAccess = 0;
+    private const uint DeleteAccess = 0x0001_0000;
+    private const uint ShareNothing = 0;
     private const uint ShareEverything = 0x7;
     private const uint OpenExisting = 3;
 
     /// <summary>Without it Windows does not open a directory.</summary>
     private const uint BackupSemantics = 0x0200_0000;
+
+    /// <summary>A link itself and not what it leads to: a rename replaces the link.</summary>
+    private const uint OpenLink = 0x0020_0000;
 
     private const int FileIdInfoClass = 18;
 
@@ -74,6 +80,46 @@ internal static class NativeFile
         {
             return null;
         }
+    }
+
+    /// <summary>Whether a rename onto a path is certain to be refused, so far as can be seen now.</summary>
+    /// <param name="fullPath">An absolute path, of a file that may or may not exist.</param>
+    /// <returns>
+    /// True for a folder in the way and, on Windows, for a file that is read-only, that this account
+    /// may not replace or that any program has open. False is no promise: a program can open the file
+    /// a moment later.
+    /// </returns>
+    /// <remarks>
+    /// Windows refuses to rename over a file that is open anywhere, whatever the program that holds it
+    /// allows others to do (measured), and it needs the right to delete the file. An open that asks for
+    /// that right and shares nothing fails for the same reasons. Linux and macOS do not ask the file.
+    /// </remarks>
+    internal static bool RefusesReplacement(string fullPath)
+    {
+        FileAttributes attributes;
+        try
+        {
+            attributes = File.GetAttributes(fullPath);
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+        {
+            // Nothing there, which nothing needs to replace; or no answer, and the rename will say.
+            return false;
+        }
+
+        if (!OperatingSystem.IsWindows())
+        {
+            return attributes.HasFlag(FileAttributes.Directory) && !attributes.HasFlag(FileAttributes.ReparsePoint);
+        }
+
+        if ((attributes & (FileAttributes.Directory | FileAttributes.ReadOnly)) != 0)
+        {
+            return true;
+        }
+
+        using SafeFileHandle handle = CreateFile(
+            Extended(fullPath), DeleteAccess, ShareNothing, 0, OpenExisting, BackupSemantics | OpenLink, 0);
+        return handle.IsInvalid && File.Exists(fullPath);
     }
 
     private static FileKey? ReadWindows(string path)

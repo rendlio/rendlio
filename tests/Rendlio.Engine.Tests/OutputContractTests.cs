@@ -112,13 +112,11 @@ public sealed class OutputContractTests
     }
 
     [Fact]
-    public void A_failed_promotion_does_not_restore_the_output_it_had_already_overwritten()
+    public void A_promotion_that_cannot_finish_is_refused_before_it_overwrites_an_older_output()
     {
-        // FS-12 OPEN-9, pinned so that deciding it is a deliberate change to this assertion
-        // rather than a silent drift. The rollback deletes what it promoted, which leaves the
-        // destination without the *previous* run's output: the overwrite already destroyed it
-        // and no second temp copy was kept. "Deleted, and the report says why" is the current
-        // contract; restoring the previous output is the alternative OPEN-9 weighs.
+        // FS-12 §10 and OPEN-9: the set is looked at whole before its first rename, so what is
+        // already known to fail costs the previous run's output nothing. What becomes known only
+        // later still does, and PartialOutputScopeTests holds that the message says so.
         using var directory = new OutputDirectory();
         directory.Plant("invoice-1.png", "the previous run's page 1");
 
@@ -131,6 +129,7 @@ public sealed class OutputContractTests
             Should.Throw<FileNotFoundException>(scope.CommitAll);
         }
 
-        directory.FileNames().ShouldBeEmpty();
+        directory.FileNames().ShouldBe(["invoice-1.png"]);
+        directory.Read("invoice-1.png").ShouldBe("the previous run's page 1");
     }
 }

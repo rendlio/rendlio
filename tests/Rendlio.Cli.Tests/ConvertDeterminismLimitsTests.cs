@@ -893,6 +893,56 @@ public sealed partial class ConvertDeterminismLimitsTests
     }
 
     [Fact]
+    public void A_page_set_that_cannot_replace_one_page_leaves_the_older_pages_alone()
+    {
+        // The older set is on disk and one of its pages cannot be replaced: on Windows a viewer has
+        // it open, and everywhere a folder of that name does the same. The run used to end with "No
+        // document was written" after the pages before that one had been replaced and deleted.
+        using var scratch = new Scratch();
+        string[] command =
+        [
+            "sheets", CliGrammar.Convert, Input("PNG/workbook-to-png"),
+            CliGrammar.ShortOutputOption, scratch.Path, "--format", "png", "--dpi", "96",
+        ];
+        CliRun.Of(command).ExitCode.ShouldBeLessThan(InvalidUsage);
+        string[] pages = [.. Directory.EnumerateFiles(scratch.Path).Order(StringComparer.Ordinal)];
+        pages.Length.ShouldBeGreaterThan(2);
+        foreach (string page in pages)
+        {
+            File.WriteAllText(page, "older " + Path.GetFileName(page));
+        }
+
+        string refusing = pages[^1];
+        FileStream? viewer = null;
+        if (OperatingSystem.IsWindows())
+        {
+            viewer = new FileStream(refusing, FileMode.Open, FileAccess.Read, FileShare.Read);
+        }
+        else
+        {
+            File.Delete(refusing);
+            Directory.CreateDirectory(refusing);
+        }
+
+        CliRun run;
+        using (viewer)
+        {
+            run = CliRun.Of(command);
+        }
+
+        run.ExitCode.ShouldBe(InvalidUsage, run.Diagnostics);
+        run.Diagnostics.ShouldContain($"cannot write '{refusing}': access is denied");
+        run.Diagnostics.ShouldContain("No document was written.");
+        run.Diagnostics.ShouldNotContain("older file");
+        foreach (string page in pages[..^1])
+        {
+            File.ReadAllText(page).ShouldBe("older " + Path.GetFileName(page));
+        }
+
+        Directory.EnumerateFileSystemEntries(scratch.Path).Count().ShouldBe(pages.Length);
+    }
+
+    [Fact]
     public void A_reader_that_closes_the_stream_early_is_not_a_bug_either()
     {
         var run = CliRun.With(

@@ -118,8 +118,10 @@ public sealed class PartialOutputScope : IDisposable
     /// The exception itself still propagates unchanged. This is what lets
     /// <see cref="OutputProtocol"/> tell "the place named by -o cannot be written", which the user
     /// can mend, from an I/O failure anywhere else in the run, which is a bug (FS-12 §10).
+    /// <c>Replaced</c> counts the older files a set had already taken the place of when one of its
+    /// renames was refused. They are gone, and the message must not say otherwise.
     /// </remarks>
-    internal (string? Path, Exception Cause)? RefusedWrite { get; private set; }
+    internal (string? Path, Exception Cause, int Replaced)? RefusedWrite { get; private set; }
 
     /// <summary>
     /// Names a file no output of this run may replace: the input workbook, or a file the host writes
@@ -290,13 +292,18 @@ public sealed class PartialOutputScope : IDisposable
     /// open, or it is read-only, or it is a directory. Rolled back the same way (see remarks).
     /// </exception>
     /// <remarks>
-    /// <para>No file system offers one atomic rename across several files, so a failure part way
-    /// through the promotion is possible. A half-promoted set is itself a partial output, so
-    /// the already-renamed paths are deleted again on a best-effort basis, the scope stays
-    /// uncommitted (disposal deletes the remaining temp files) and the failure is rethrown.
-    /// Bytes already handed to a buffered document's destination stream cannot be recalled —
-    /// that stream belongs to the caller. FS-12 does not legislate this case; recorded as
-    /// FS-12 OPEN-9.</para>
+    /// <para>No file system offers one atomic rename across several files, so a set is looked at
+    /// whole first: every temp file is there, no destination is a file this run must keep, and none
+    /// refuses to be replaced (<see cref="NativeFile.RefusesReplacement"/>). A set that cannot be
+    /// finished therefore ends before its first rename, and an earlier run's files stay as they
+    /// were.</para>
+    /// <para>A failure after that look is still possible: a program opens page 20 while page 3 is
+    /// renamed. A half-promoted set is itself a partial output, so the already-renamed paths are
+    /// deleted again on a best-effort basis, the scope stays uncommitted (disposal deletes the
+    /// remaining temp files) and the failure is rethrown. The older files those paths had replaced
+    /// are gone, and <see cref="RefusedWrite"/> counts them. Bytes already handed to a buffered
+    /// document's destination stream cannot be recalled — that stream belongs to the caller. FS-12
+    /// OPEN-9.</para>
     /// <para>Each rename — and each rollback delete — is retried while the operating system's
     /// refusal looks like a lock rather than a verdict, because
     /// <c>MoveFileEx</c>/<c>MOVEFILE_REPLACE_EXISTING</c> is refused for as long as any process
@@ -310,24 +317,30 @@ public sealed class PartialOutputScope : IDisposable
         EnsureWritable();
 
         List<string> promoted = new(_documents.Count);
+        int replaced = 0;
         string? current = null;
         try
         {
-            // All of them before the first rename, so that a refusal leaves every file as it was.
-            foreach (PendingDocument document in _documents)
+            // All of them before the first rename, so that a refusal leaves every file as it was. One
+            // document needs no such look: its rename happens or it does not.
+            foreach (PendingDocument document in _documents.Count > 1 ? _documents : [])
             {
+                current = document.FinalPath;
                 RefuseReserved(FilePlace.Of(document.FinalPath), document.FinalPath);
+                _retry.Run(() => RequireRename(document));
             }
 
             foreach (PendingDocument document in _documents)
             {
                 current = document.FinalPath;
+                bool older = File.Exists(document.FinalPath);
                 _retry.Run(() =>
                 {
-                    RefuseReserved(FilePlace.Of(document.FinalPath), document.FinalPath);
+                    RefuseReserved(FilePlace.Of(document.FinalPath), document.FinalPath, replaced);
                     File.Move(document.PartialPath, document.FinalPath, overwrite: true);
                 });
                 promoted.Add(document.FinalPath);
+                replaced += older ? 1 : 0;
             }
 
             // Last, because a rename can be undone and a write to someone else's stream cannot.
@@ -339,7 +352,7 @@ public sealed class PartialOutputScope : IDisposable
         }
         catch (Exception failure)
         {
-            Refused(current, failure);
+            Refused(current, failure, replaced);
             foreach (string path in promoted)
             {
                 TryDelete(path);
@@ -396,14 +409,28 @@ public sealed class PartialOutputScope : IDisposable
     /// there. A reserved file is looked for twice, as the file it was when it was reserved and as the
     /// one its path leads to now, because a program may have saved it anew in between.
     /// </remarks>
-    private void RefuseReserved(FilePlace place, string final)
+    private void RefuseReserved(FilePlace place, string final, int replaced = 0)
     {
         foreach (ReservedFile reserved in _reserved)
         {
             if (place.Is(reserved.Place) || place.Is(FilePlace.Of(reserved.Path)))
             {
-                throw new ReservedOutputPathException(Path.GetFileName(final), reserved.What);
+                throw new ReservedOutputPathException(Path.GetFileName(final), reserved.What, replaced);
             }
+        }
+    }
+
+    /// <summary>Fails as the rename of a document would, when it is already certain that it would.</summary>
+    private static void RequireRename(PendingDocument document)
+    {
+        if (!File.Exists(document.PartialPath))
+        {
+            throw new FileNotFoundException(null, document.PartialPath);
+        }
+
+        if (NativeFile.RefusesReplacement(document.FinalPath))
+        {
+            throw new UnauthorizedAccessException($"Access to the path '{document.FinalPath}' is denied.");
         }
     }
 
@@ -412,14 +439,14 @@ public sealed class PartialOutputScope : IDisposable
     /// Not <see cref="FileNotFoundException"/>: the one file a commit expects to find is its own
     /// temp file, and that going missing says nothing about the place.
     /// </remarks>
-    private bool Refused(string? path, Exception failure)
+    private bool Refused(string? path, Exception failure, int replaced = 0)
     {
         if (failure is FileNotFoundException or not (IOException or UnauthorizedAccessException))
         {
             return false;
         }
 
-        RefusedWrite = (path, failure);
+        RefusedWrite = (path, failure, replaced);
         return true;
     }
 

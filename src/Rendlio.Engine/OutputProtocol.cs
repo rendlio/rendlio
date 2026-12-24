@@ -195,7 +195,7 @@ public static class OutputProtocol
                 // FS-12 §10's "an output that cannot be written": the place is the caller's to
                 // change, so this is a refusal like the one above and not the bug below.
                 refused = true;
-                failure = new OutputNotWritableException(refusal.Path, exception);
+                failure = new OutputNotWritableException(refusal.Path, exception, refusal.Replaced);
             }
             catch (Exception exception)
             {
