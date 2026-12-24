@@ -14,7 +14,7 @@ before the fixture's own question is asked: the rectangle every clause of §4.2 
 and what this workbook is for is what happens to it next.
 
 **Excel prints no page for it, and that was measured rather than argued.** `PUB-0076` — Apache POI's
-`55640.xlsx`, which the first fidelity score (RE-1155) put in `data/benchmarks/2026-12-04.json` —
+`55640.xlsx`, which the first fidelity score (RE-1155) put in `data/benchmarks/2026-09-17.json` —
 is this shape with two empty sheets beside it, and desktop Excel's own export of those bytes has
 `/Count 0`, an empty `/Kids`, and no `/MediaBox` anywhere in the file. This engine paginated the
 same workbook to one A4 page carrying nothing but its header and footer, and the run published that

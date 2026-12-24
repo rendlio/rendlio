@@ -403,19 +403,3 @@ belongs in TEMP with the root passed in, for the same reason.
 None of this widens the retry table above. What moved that one run was a cause **reproduced and
 named** before anything was re-run; a `TRN008` you merely doubt is still a `TRN008`, and the run is
 still red.
-
-### The one host in `build.yml` this does not cover
-
-`CLI spec snapshot check` is a second `dotnet test` in the same job, and the fault is in the
-adapter's teardown, so it is exposed at the same per-host rate. It is not gated — the manifest
-describes a *full* run, so `check` cannot judge a filtered one — and it is `continue-on-error`
-instead. That is not a hole: the tests it filters are tests the solution-wide run above already
-executed unfiltered, and `Rendlio.Cli.Tests` has a manifest row, so a real snapshot drift is a
-`TRN008` in the gated run and the job is red from the gate. The step keeps its own entry in the
-checks list, which is what it was for.
-
-That argument is about the **shape** — a manifest row, and no `--filter` on the run that decides the
-verdict — and not a count anybody took. As of today the filter selects nothing at all: no test in
-the repo carries `Category=SpecSnapshot`, which makes the step vacuous rather than redundant and is a
-separate bug with a work item of its own. Letting a vacuous step continue on error costs nothing;
-the reasoning above is what holds the day those tests exist.

@@ -74,9 +74,9 @@
 
 name: corpus-nightly
 
+# No schedule while the machine and the storage account it needs do not exist: a schedule would only
+# record one skipped run a day. Put it back (02:30 UTC) together with both.
 on:
-  schedule:
-    - cron: '30 2 * * *'   # 02:30 UTC nightly
   workflow_dispatch: {}
 
 permissions:

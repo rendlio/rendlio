@@ -42,7 +42,6 @@ public sealed partial class NoContentInTelemetryTests
     /// </remarks>
     private static readonly string[] ScannedDirectories =
     [
-        "apps/playground-api/src",
         "apps/converter-worker/src",
         "apps/playground-telemetry/src",
     ];
@@ -115,7 +114,6 @@ public sealed partial class NoContentInTelemetryTests
 
         files.Count.ShouldBeGreaterThan(30, "the lane source scan found almost nothing");
         files.ShouldContain(file => file.EndsWith("JobRunner.cs", StringComparison.Ordinal));
-        files.ShouldContain(file => file.EndsWith("UploadLadder.cs", StringComparison.Ordinal));
         files.ShouldContain(file => file.EndsWith("PlaygroundMeter.cs", StringComparison.Ordinal));
     }
 

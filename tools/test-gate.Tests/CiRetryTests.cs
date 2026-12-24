@@ -351,33 +351,6 @@ public sealed partial class CiRetryTests
     }
 
     [Fact]
-    public void The_second_test_host_in_this_job_cannot_block_the_queue_on_its_own()
-    {
-        // The crash is in the adapter's teardown, so it applies to ANY VSTest xunit run — including
-        // the filtered re-run this job does for a nicely named check. Left blocking, that step
-        // reddens the queue on its own at the same per-host rate, with no gate behind it to say why.
-        // It is safe to let it continue because its blocking power is redundant: the assembly it
-        // filters has a manifest row, so the solution-wide run above executes those same tests
-        // unfiltered and a real drift is TRN008 there.
-        string step = Step("CLI spec snapshot check");
-        string project = Commands(step)[0].Split(' ')[2];
-        string assembly = project.Split('/')[^1];
-
-        step.ShouldContain("continue-on-error: true");
-        step.ShouldContain("--filter");
-
-        TestAssemblyManifest.Result manifest = TestAssemblyManifest.Load(RepoRoot);
-
-        manifest.Manifest.ShouldNotBeNull(string.Join("\n", manifest.Findings));
-        manifest.Manifest.Rows
-            .Select(static row => row.Subject)
-            .ShouldContain(
-                subject => subject.StartsWith(assembly, StringComparison.Ordinal),
-                $"{assembly} has no row, so nothing floors the tests this step re-runs and letting"
-                + " it continue would drop them from the merge gate entirely");
-    }
-
-    [Fact]
     public void The_retrys_results_are_uploaded_beside_the_run_that_needed_them()
     {
         // The retry directory exists only on the runs the crash hit, so its presence in the

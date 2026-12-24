@@ -89,9 +89,8 @@ row that puts an LF-writing emitter through it.
 
 ## Assertions
 
-In `tests/Rendlio.Cli.Tests/CliSpecSnapshotTests.cs`, which carries the trait
-`Category=SpecSnapshot` — the category `build.yml`'s "CLI spec snapshot check" step re-runs under its
-own name — and in `tests/Rendlio.Cli.Tests/CliSpecModelContractTests.cs`. **Every method name below
+In `tests/Rendlio.Cli.Tests/CliSpecSnapshotTests.cs` and in
+`tests/Rendlio.Cli.Tests/CliSpecModelContractTests.cs`. **Every method name below
 is checked to exist** by `The_fixture_readme_names_real_tests_the_regeneration_command_and_its_FS10_row`,
 which also holds this file to naming the regeneration command above and FS-10's Fixtures row.
 
@@ -132,13 +131,6 @@ The tool:
 - `The_drift_report_names_a_bom_or_crlf_before_any_line_and_reads_the_version_past_a_bom` — the
   sentence each byte-level difference earns, the 1-based line and both sides for a changed line,
   and the line counts for a file that lost its final newline.
-
-The CI step:
-
-- `The_ci_steps_filter_selects_this_class_by_the_trait_it_carries` — `build.yml`'s
-  `--filter "Category=SpecSnapshot"` and this class's trait are read from their own files and
-  compared, because a `dotnet test` filter that matches nothing exits 0 and the step would go
-  vacuous without a word.
 
 The promise:
 

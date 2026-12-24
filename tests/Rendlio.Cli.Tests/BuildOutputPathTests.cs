@@ -29,7 +29,8 @@ public sealed class BuildOutputPathTests
     /// Every project a workflow drives PROJECT-level after a SOLUTION build, i.e. every project
     /// where the two output trees disagreeing is load-bearing. One entry per such step:
     /// <list type="bullet">
-    /// <item>build.yml "CLI spec snapshot check" — <c>dotnet test tests/Rendlio.Cli.Tests --no-build</c>.</item>
+    /// <item><c>tests/Rendlio.Cli.Tests</c> — the quick loop for the command line: <c>dotnet test
+    /// tests/Rendlio.Cli.Tests --no-build</c> after a solution build.</item>
     /// <item>release.yml — <c>dotnet pack src/Rendlio.Cli --no-build</c> plus the per-RID publishes.</item>
     /// <item>release.yml — <c>dotnet pack src/Rendlio.Engine --no-build</c>, the M4 library pack;
     /// the row is kept pinned ahead of the line that will run it (FS-14 §1).</item>

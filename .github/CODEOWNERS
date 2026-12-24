@@ -45,11 +45,8 @@
 /.github/                       @DimitrieVatra
 /src/Rendlio.Analyzers/         @DimitrieVatra
 
-# The playground services under apps/
-/apps/playground-api/           @DimitrieVatra
+# The converter worker and the command-line contract under apps/
 /apps/converter-worker/         @DimitrieVatra
-/apps/playground-email/         @DimitrieVatra
 /apps/playground-telemetry/     @DimitrieVatra
-/apps/playground-samples/       @DimitrieVatra
 /apps/stub-cli/                 @DimitrieVatra
 /apps/cli-conformance/          @DimitrieVatra

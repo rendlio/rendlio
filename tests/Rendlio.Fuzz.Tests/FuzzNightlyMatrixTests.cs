@@ -198,12 +198,17 @@ public class FuzzNightlyMatrixTests
     }
 
     [Fact]
-    public void The_nightly_schedule_is_still_armed_only_by_the_repo_variable()
+    public void The_schedule_runs_weekly_on_a_hosted_machine_and_reads_only()
     {
-        // FS-12 §14.4: arming the nightly is an ops decision (self-hosted runner, minutes budget),
-        // not a code change. Adding targets to the matrix is safe precisely because the job is
-        // disarmed, so the guard that makes it safe is worth pinning alongside it.
-        Workflow().ShouldContain("vars.NIGHTLY_ENABLED == 'true'");
+        // FS-12 §14.4. The job runs this repository's code on hostile input for hours, so it holds
+        // no more than read access and never runs on a machine of our own.
+        string yaml = Workflow();
+
+        yaml.ShouldContain("- cron: '0 21 * * 6'");
+        yaml.ShouldContain("runs-on: ubuntu-latest");
+        yaml.ShouldNotContain("self-hosted");
+        yaml.ShouldNotContain(": write");
+        yaml.ShouldNotContain("secrets.");
     }
 
     /// <summary>

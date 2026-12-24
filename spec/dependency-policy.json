@@ -903,45 +903,9 @@
       "restriction": "projects-only",
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
-        "apps/playground-email/src/Rendlio.Playground.Email",
-        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
       ],
       "why": "The Azure SDK pipeline (retries, auth policies, HTTP) that every Azure client is built on, and since 1.62.0 the home of the Azure.Identity credential types as well. Transitive under Azure.Data.Tables and Azure.Storage.Blobs — the 12.12.0 floor of the former is the binding one and is what moved the resolved version from 1.49.0 to 1.62.0, above the 1.55.0 the latter's 12.29.1 asks for. It also arrives under Azure.Storage.Queues alone, at that package's own 1.55.0 floor, in apps/converter-worker and in apps/playground-email — where it is the source of DefaultAzureCredential and the reason Azure.Identity must not be referenced beside it."
-    },
-    {
-      "id": "Azure.Data.Tables",
-      "licence": "MIT",
-      "evidence": "nuspec 12.12.0: license type=expression value=MIT; ADR-010",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
-      ],
-      "why": "Job-status table for the FS-16 playground API (Lane B). Chosen over the deprecated Microsoft.Azure.Cosmos.Table / WindowsAzure.Storage lines, which are the only alternatives and are both retired."
-    },
-    {
-      "id": "Azure.Monitor.OpenTelemetry.Exporter",
-      "licence": "MIT",
-      "evidence": "nuspec 1.8.3: license type=expression value=MIT; ADR-010",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
-      ],
-      "why": "Candidate App Insights sink for the Lane B OpenTelemetry pipeline; see ADR-010."
     },
     {
       "id": "Azure.Storage.Blobs",
@@ -950,11 +914,7 @@
       "restriction": "projects-only",
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
       ],
       "why": "Upload and artefact storage for the FS-16 playground API (Lane B), and the containers the converter worker and the playground-cleanup job read and write."
     },
@@ -965,13 +925,7 @@
       "restriction": "projects-only",
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
-        "apps/playground-email/src/Rendlio.Playground.Email",
-        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
       ],
       "why": "Transitive via Azure.Storage.Blobs and Azure.Storage.Queues, in the Lane B lanes (see the Azure.Storage.Blobs row). It follows Azure.Storage.Queues alone into apps/playground-email, which opens a queue and no container (RE-442)."
     },
@@ -982,13 +936,7 @@
       "restriction": "projects-only",
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
-        "apps/playground-email/src/Rendlio.Playground.Email",
-        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
       ],
       "why": "Convert-job queue between the FS-16 API and the Lane B converter worker, and the FS-16 section 7 'emails' queue that apps/playground-email consumes and the converter worker produces onto (RE-442 — the only id that lane references directly, and the one whose base64 message encoding both halves pin)."
     },
@@ -999,12 +947,7 @@
       "restriction": "projects-only",
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
-        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
       ],
       "why": "Transitive via SSH.NET, itself transitive via Testcontainers."
     },
@@ -1022,12 +965,7 @@
       "restriction": "projects-only",
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
-        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
       ],
       "why": "Transitive via Testcontainers — its maintained fork of the Docker daemon client."
     },
@@ -1038,12 +976,7 @@
       "restriction": "projects-only",
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
-        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
       ],
       "why": "Transitive via Docker.DotNet.Enhanced."
     },
@@ -1054,12 +987,7 @@
       "restriction": "projects-only",
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
-        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
       ],
       "why": "Transitive via Docker.DotNet.Enhanced."
     },
@@ -1070,12 +998,7 @@
       "restriction": "projects-only",
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
-        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
       ],
       "why": "Transitive via Docker.DotNet.Enhanced (Windows named-pipe daemon transport)."
     },
@@ -1086,12 +1009,7 @@
       "restriction": "projects-only",
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
-        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
       ],
       "why": "Transitive via Docker.DotNet.Enhanced."
     },
@@ -1102,12 +1020,7 @@
       "restriction": "projects-only",
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
-        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
       ],
       "why": "Transitive via Docker.DotNet.Enhanced (Unix-socket daemon transport)."
     },
@@ -1118,12 +1031,7 @@
       "restriction": "projects-only",
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
-        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
       ],
       "why": "Transitive via Docker.DotNet.Enhanced (TLS client certificates for a remote daemon)."
     },
@@ -1169,13 +1077,7 @@
       "restriction": "projects-only",
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
-        "apps/playground-email/src/Rendlio.Playground.Email",
-        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
       ],
       "why": "Transitive via Azure.Core."
     },
@@ -1215,32 +1117,13 @@
       "why": "Transitive via Microsoft.NET.Test.Sdk."
     },
     {
-      "id": "Microsoft.Extensions.Azure",
-      "licence": "MIT",
-      "evidence": "nuspec 1.14.1: license type=expression value=MIT; ADR-010",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
-      ],
-      "why": "AddAzureClients registration for the Lane B services."
-    },
-    {
       "id": "Microsoft.Extensions.Configuration",
       "licence": "MIT",
       "evidence": "nuspec 10.0.11: license type=expression value=MIT",
       "restriction": "projects-only",
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
       ],
       "why": "Transitive via Microsoft.Extensions.Options.ConfigurationExtensions: reads the app settings the options classes bind."
     },
@@ -1251,12 +1134,7 @@
       "restriction": "projects-only",
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
-        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
       ],
       "why": "Transitive: IConfiguration, which every options class in the lane binds from."
     },
@@ -1267,28 +1145,9 @@
       "restriction": "projects-only",
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
       ],
       "why": "Transitive via Microsoft.Extensions.Options.ConfigurationExtensions."
-    },
-    {
-      "id": "Microsoft.Extensions.Configuration.CommandLine",
-      "licence": "MIT",
-      "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
-      ],
-      "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host."
     },
     {
       "id": "Microsoft.Extensions.Configuration.EnvironmentVariables",
@@ -1297,56 +1156,7 @@
       "restriction": "projects-only",
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
-      ],
-      "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host."
-    },
-    {
-      "id": "Microsoft.Extensions.Configuration.FileExtensions",
-      "licence": "MIT",
-      "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
-      ],
-      "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host."
-    },
-    {
-      "id": "Microsoft.Extensions.Configuration.Json",
-      "licence": "MIT",
-      "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
-      ],
-      "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host."
-    },
-    {
-      "id": "Microsoft.Extensions.Configuration.UserSecrets",
-      "licence": "MIT",
-      "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
       ],
       "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host."
     },
@@ -1358,10 +1168,6 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
         "native/tests/Rendlio.Recalc.Native.Tests",
         "src/Rendlio.Cli",
         "src/Rendlio.Engine",
@@ -1383,11 +1189,6 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
-        "apps/playground-email/tests/Rendlio.Playground.Email.Tests",
         "native/tests/Rendlio.Recalc.Native.Tests",
         "src/Rendlio.Cli",
         "src/Rendlio.Engine",
@@ -1402,33 +1203,13 @@
       "why": "Transitive: IServiceCollection, which the lane's options and ports are registered on, and part of the closure PDFsharp's nuspec forces into the engine's PDF graph (ADR-001 Addendum A §A.7). native/tests/Rendlio.Recalc.Native.Tests reaches that same PDF graph through the Rendlio.Engine project reference RE-1186 added for the CF fixtures' end-to-end measurement; it declares none of this family itself."
     },
     {
-      "id": "Microsoft.Extensions.Diagnostics",
-      "licence": "MIT",
-      "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
-      ],
-      "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host."
-    },
-    {
       "id": "Microsoft.Extensions.Diagnostics.Abstractions",
       "licence": "MIT",
       "evidence": "nuspec 10.0.11: license type=expression value=MIT",
       "restriction": "projects-only",
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
-        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
       ],
       "why": "Transitive via Microsoft.Extensions.Hosting.Abstractions."
     },
@@ -1439,59 +1220,9 @@
       "restriction": "projects-only",
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
-        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
       ],
       "why": "Transitive via Microsoft.Extensions.Hosting.Abstractions."
-    },
-    {
-      "id": "Microsoft.Extensions.FileProviders.Physical",
-      "licence": "MIT",
-      "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
-      ],
-      "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host."
-    },
-    {
-      "id": "Microsoft.Extensions.FileSystemGlobbing",
-      "licence": "MIT",
-      "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
-      ],
-      "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host."
-    },
-    {
-      "id": "Microsoft.Extensions.Hosting",
-      "licence": "MIT",
-      "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
-      ],
-      "why": "Generic host for the Lane B converter worker, which runs the CLI as a child process (FS-00 §4)."
     },
     {
       "id": "Microsoft.Extensions.Hosting.Abstractions",
@@ -1500,12 +1231,7 @@
       "restriction": "projects-only",
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
-        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
       ],
       "why": "Transitive under Microsoft.Extensions.Hosting in the Lane B services. OptionsBuilder.ValidateOnStart lives here, which turns a missing app setting into a boot error."
     },
@@ -1517,10 +1243,6 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
         "native/tests/Rendlio.Recalc.Native.Tests",
         "src/Rendlio.Cli",
         "src/Rendlio.Engine",
@@ -1542,11 +1264,6 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
-        "apps/playground-email/tests/Rendlio.Playground.Email.Tests",
         "native/tests/Rendlio.Recalc.Native.Tests",
         "src/Rendlio.Cli",
         "src/Rendlio.Engine",
@@ -1567,71 +1284,7 @@
       "restriction": "projects-only",
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
-      ],
-      "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host."
-    },
-    {
-      "id": "Microsoft.Extensions.Logging.Console",
-      "licence": "MIT",
-      "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
-      ],
-      "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host."
-    },
-    {
-      "id": "Microsoft.Extensions.Logging.Debug",
-      "licence": "MIT",
-      "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
-      ],
-      "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host."
-    },
-    {
-      "id": "Microsoft.Extensions.Logging.EventLog",
-      "licence": "MIT",
-      "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
-      ],
-      "why": "Transitive via Microsoft.Extensions.Hosting; Windows-only and unreached on the Linux runner."
-    },
-    {
-      "id": "Microsoft.Extensions.Logging.EventSource",
-      "licence": "MIT",
-      "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
       ],
       "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host."
     },
@@ -1643,11 +1296,6 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
-        "apps/playground-email/tests/Rendlio.Playground.Email.Tests",
         "native/tests/Rendlio.Recalc.Native.Tests",
         "src/Rendlio.Cli",
         "src/Rendlio.Engine",
@@ -1668,11 +1316,7 @@
       "restriction": "projects-only",
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
       ],
       "why": "Binds the Lane B app settings onto the typed options classes."
     },
@@ -1684,11 +1328,6 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
-        "apps/playground-email/tests/Rendlio.Playground.Email.Tests",
         "native/tests/Rendlio.Recalc.Native.Tests",
         "src/Rendlio.Cli",
         "src/Rendlio.Engine",
@@ -1709,13 +1348,7 @@
       "restriction": "projects-only",
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
-        "apps/playground-email/src/Rendlio.Playground.Email",
-        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
       ],
       "why": "Transitive via Azure.Identity: MSAL, the token acquisition behind the app's managed identity."
     },
@@ -1726,13 +1359,7 @@
       "restriction": "projects-only",
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
-        "apps/playground-email/src/Rendlio.Playground.Email",
-        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
       ],
       "why": "Transitive via Azure.Identity: MSAL token-cache persistence."
     },
@@ -1743,13 +1370,7 @@
       "restriction": "projects-only",
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
-        "apps/playground-email/src/Rendlio.Playground.Email",
-        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
       ],
       "why": "Transitive via Microsoft.Identity.Client."
     },
@@ -1802,11 +1423,7 @@
       "restriction": "projects-only",
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
       ],
       "why": "Tracing and metrics pipeline for the Lane B services; see ADR-010."
     },
@@ -1817,11 +1434,7 @@
       "restriction": "projects-only",
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
       ],
       "why": "Transitive via OpenTelemetry."
     },
@@ -1832,11 +1445,7 @@
       "restriction": "projects-only",
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
       ],
       "why": "Transitive via OpenTelemetry.Extensions.Hosting."
     },
@@ -1847,11 +1456,7 @@
       "restriction": "projects-only",
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
       ],
       "why": "Candidate OTLP sink for the Lane B OpenTelemetry pipeline; see ADR-010."
     },
@@ -1862,58 +1467,9 @@
       "restriction": "projects-only",
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
       ],
       "why": "Hosted-service wiring for the Lane B OpenTelemetry pipeline."
-    },
-    {
-      "id": "OpenTelemetry.Instrumentation.AspNetCore",
-      "licence": "Apache-2.0",
-      "evidence": "nuspec 1.18.0: license type=expression value=Apache-2.0; ADR-010",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
-      ],
-      "why": "Request instrumentation for the FS-16 playground API."
-    },
-    {
-      "id": "OpenTelemetry.PersistentStorage.Abstractions",
-      "licence": "Apache-2.0",
-      "evidence": "nuspec 1.0.3: license type=expression value=Apache-2.0; ADR-010",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
-      ],
-      "why": "Transitive via Azure.Monitor.OpenTelemetry.Exporter (offline telemetry buffer)."
-    },
-    {
-      "id": "OpenTelemetry.PersistentStorage.FileSystem",
-      "licence": "Apache-2.0",
-      "evidence": "nuspec 1.0.3: license type=expression value=Apache-2.0; ADR-010",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
-      ],
-      "why": "Transitive via Azure.Monitor.OpenTelemetry.Exporter (offline telemetry buffer)."
     },
     {
       "id": "PDFsharp",
@@ -1960,12 +1516,7 @@
       "restriction": "projects-only",
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
-        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
       ],
       "why": "Transitive via Testcontainers — reaching a remote Docker daemon over SSH."
     },
@@ -1990,12 +1541,7 @@
       "restriction": "projects-only",
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
-        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
       ],
       "why": "Transitive via SSH.NET. MIT from 1.0 onward; the pre-1.0 GPL-with-exception licence is why the version is stated here."
     },
@@ -2080,13 +1626,7 @@
       "restriction": "projects-only",
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
-        "apps/playground-email/src/Rendlio.Playground.Email",
-        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
       ],
       "why": "Transitive via Azure.Core: the shared client model the Azure SDK pipeline is built on."
     },
@@ -2112,34 +1652,13 @@
       "why": "PDFsharp's forced closure, one level down: Microsoft.Extensions.Logging.Abstractions 10.0.11 declares it on net8.0, where the type is not in the shared framework, so it reaches the net8.0 leg of the engine projects that resolve PDFsharp and no other graph. Pinned ahead of its first consumer, when a row stayed live only by matching a pin; the consumer arrived with the PDFsharp reference (RE-689), so the row is now matched by the graph too."
     },
     {
-      "id": "System.Diagnostics.EventLog",
-      "licence": "MIT",
-      "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
-      ],
-      "why": "Transitive via Microsoft.Extensions.Logging.EventLog; Windows-only and unreached on the Linux runner."
-    },
-    {
       "id": "System.IO.Hashing",
       "licence": "MIT",
       "evidence": "nuspec 10.0.3: license type=expression value=MIT; ADR-010",
       "restriction": "projects-only",
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
-        "apps/playground-email/src/Rendlio.Playground.Email",
-        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
       ],
       "why": "Transitive via Azure.Storage.Blobs (CRC-64 content validation), in the two Lane B lanes that open containers (see the Azure.Storage.Blobs row), and via Azure.Storage.Queues into apps/playground-email, which takes Queues alone (RE-442)."
     },
@@ -2164,13 +1683,7 @@
       "restriction": "projects-only",
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
-        "apps/playground-email/src/Rendlio.Playground.Email",
-        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
       ],
       "why": "Transitive via Azure.Core: BinaryData, the Azure SDK's payload type."
     },
@@ -2209,13 +1722,7 @@
       "restriction": "projects-only",
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
-        "apps/playground-email/src/Rendlio.Playground.Email",
-        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
       ],
       "why": "Transitive via Microsoft.Identity.Client.Extensions.Msal: DPAPI protection for the MSAL token cache."
     },
@@ -2240,12 +1747,7 @@
       "restriction": "projects-only",
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
-        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
       ],
       "why": "Azurite-backed integration tests for the Lane B services; test-only. Named for all three lanes' project directories as of RE-442; its Docker.DotNet.Enhanced, SSH.NET and SharpZipLib closure is scoped the same way."
     },
@@ -2256,12 +1758,7 @@
       "restriction": "projects-only",
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
-        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
-        "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
-        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
       ],
       "why": "The Azurite module for the Lane B Testcontainers integration tests; test-only. apps/playground-email joined at RE-442, where the FS-16 section 7 queue round trip is the only coverage its Azure adapter has."
     },

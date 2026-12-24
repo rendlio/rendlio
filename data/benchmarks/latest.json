@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAtUtc": "2026-12-04T20:55:45Z",
+  "generatedAtUtc": "2026-09-17T20:55:45Z",
   "engine": {
     "version": "1.0.0"
   },
@@ -10,7 +10,7 @@
   },
   "rubricVersion": "1.0.0",
   "run": {
-    "date": "2026-12-04",
+    "date": "2026-09-17",
     "previous": null
   },
   "profiles": {

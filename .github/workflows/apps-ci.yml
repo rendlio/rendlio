@@ -9,30 +9,9 @@
 # not a dependency: add a job, do not fork the workflow.
 #
 # This workflow needs NO secrets and NO Azure login, and it must stay that way. Everything it does
-# is local: storage is Azurite in a service container, signing is the test-only local signer, and
-# no test may reach a cloud endpoint. Anything needing a real subscription belongs in the ops repo's
+# is local: storage is an emulator a test starts, and no test may reach a cloud endpoint. Anything needing a real subscription belongs in the ops repo's
 # own pipelines, not here — deploys run from Rendlio/ops through its own gh-ops-main / gh-ops-pr
 # identities (AZURE-CI-WIRING §8). A PR that adds a credential to this file is rejected.
-#
-# ONE THING SITS JUST INSIDE THAT LINE, and it is spelled out so it cannot be read as a precedent
-# for anything else: `playground-email-image` publishes a container image to GHCR, and it does so
-# with the built-in GITHUB_TOKEN and `packages: write` scoped to that one job. There is no secret to
-# provision and none is coming — release.yml's credential map already writes this down for the
-# product image ("NO secret to provision, and none is coming … it pushes with the built-in
-# GITHUB_TOKEN — needing only `packages: write` added to the permissions block"). Publishing an
-# image is not deploying: nothing here reaches a subscription, and the image is inert until the ops
-# repo's Bicep points a revision at it. The push is gated on a push to `main`; a pull request builds
-# the image and pushes nothing.
-#
-# THE FS-16 SECTION 13 PROMOTE GATE IS A TRAIT, NOT A JOB. The service integration suite lives in
-# apps/playground-api/tests/Rendlio.Playground.Api.Tests/Integration/ and every one of its rows
-# carries the trait `Suite=integration`; an ops workflow promoting play-staging to play-prod selects
-# on it and runs the same rows against the deployed base. That wiring is NOT here and cannot be:
-# promoting a revision needs subscription access this repository does not have and must not acquire
-# (see the paragraph above). What is here is the suite itself, running unselected as part of the
-# `playground` job's whole-solution `dotnet test`, so that the gate's own contents are reviewed on
-# every pull request before anything is promoted with them. Nothing in this file narrows a leg —
-# apps/cli-conformance's RealLegRosterTests fails the build if the stub leg ever acquires a filter.
 #
 # Why each lane brings a standalone solution rather than a solution filter on rendlio.sln:
 # apps/README.md, "[B2-OPEN-6]". Short version — a .slnf can only filter projects that are already
@@ -53,7 +32,7 @@ name: apps-ci
 # in the same commit, because the rows name individual files rather than whole directories.
 on:
   push:
-    branches: [main]
+    branches: [main, 'ci/**']
     paths:
       # ── Build inputs ────────────────────────────────────────────────────────────────────────
       # Every row here names the JOB that consumes it, exactly as the read half does. The
@@ -85,30 +64,20 @@ on:
       # spec files for the same reason, and nothing any job here does reads the fixture corpus.
       - 'spec/icons/**'
       - 'spec/drawing/preset-geometries.json'
-      # playground + playground-email-image — the repo-wide MSBuild properties.
+      # playground — the repo-wide MSBuild properties.
       # TreatWarningsAsErrors and EnforceCodeStyleInBuild live here, so a change can redden the
-      # lane's `-warnaserror` build; the image build COPYs it beside the two files below.
+      # lane's `-warnaserror` build.
       - 'Directory.Build.props'
-      # playground + playground-email-image — the central package pins every restore here reads,
-      # and the image build COPYs them before its `--locked-mode` restore.
+      # playground — the central package pins every restore here reads.
       - 'Directory.Packages.props'
-      # playground + playground-email-image — the SDK pin every `dotnet` in this
-      # workflow resolves through, and the image build COPYs it into the restore layer.
+      # playground — the SDK pin every `dotnet` in this workflow resolves through.
       - 'global.json'
-      # playground-email-image — what the daemon keeps OUT of that build's context. It is not a
-      # COPY source, so no scan derives this row; it is here because a change to it changes what
-      # the image is built from.
-      - '.dockerignore'
-      # playground + playground-email-image — the ROOT config, and an input to
-      # both. `root = true` lives here and apps/.editorconfig's own first line says so, so the
+      # playground — the ROOT config. `root = true` lives here and apps/.editorconfig's own first line says so, so the
       # file-level rules the `Format check (.editorconfig)` step enforces — charset, end_of_line,
       # insert_final_newline, trim_trailing_whitespace — are read from THIS file, and
-      # EnforceCodeStyleInBuild (Directory.Build.props) puts its severities into both `-warnaserror`
-      # builds. The image build COPYs it too, beside the MSBuild files above
-      # (apps/playground-email/Dockerfile, whose context is the repository root). `apps/**` already
-      # selects the second row; it is listed anyway, because a filter that depends on how a matcher
-      # treats a leading dot is a filter nobody can read — apps-publish.yml carries the same pair
-      # for the same reason.
+      # EnforceCodeStyleInBuild (Directory.Build.props) puts its severities into the
+      # `-warnaserror` build. `apps/**` already selects the second row; it is listed anyway, because
+      # a filter that depends on how a matcher treats a leading dot is a filter nobody can read.
       - '.editorconfig'
       - 'apps/.editorconfig'
       # ── Read inputs: engine-tree files a lane SUITE opens (see the header above) ─────────────
@@ -116,20 +85,16 @@ on:
       - 'rendlio.sln'
       # playground — RealLegRosterTests and AzuriteFixtureReportTests read this file.
       - '.github/workflows/apps-ci.yml'
-      # playground — playground-samples' LaneFiles and converter-worker's WorkerImageTests read the
-      # release-time sample generator and the worker image's gate ladder; ApiImageTests and
-      # JobImagePublishTests read the two jobs that publish this lane's other images (RE-1140).
+      # playground — converter-worker's WorkerImageTests reads the worker image's gate ladder.
       - '.github/workflows/apps-publish.yml'
-      # playground — playground-samples' LaneDocumentationTests reads the apps/ review routing.
-      - '.github/CODEOWNERS'
       # playground — CONFORMANCE.md §2's row T8 and the two stub-hook rows name this tree as their
       # swap-day input (RealLegGaps, Integration/FixtureLedgerTests). No row opens it yet; the row
       # is here so the leg that will cannot be enabled against an untriggered lane.
       - 'spec/fixtures/SEC/**'
       # playground — playground-telemetry reads the registry as the FS-16 §9 id-cardinality bound.
       - 'spec/features.yaml'
-      # playground — cli-conformance, playground-samples, playground-telemetry and converter-worker
-      # all read the FS-09 report schema verbatim.
+      # playground — cli-conformance, playground-telemetry and converter-worker all read
+      # the FS-09 report schema verbatim.
       - 'schemas/compat-report.v1.schema.json'
       # playground — ConformanceDocumentTests reads the RFC CONFORMANCE.md's OPEN-B cites.
       - 'docs/rfc/0001-vba-status-fs16-vs-fs09.md'
@@ -165,30 +130,20 @@ on:
       # spec files for the same reason, and nothing any job here does reads the fixture corpus.
       - 'spec/icons/**'
       - 'spec/drawing/preset-geometries.json'
-      # playground + playground-email-image — the repo-wide MSBuild properties.
+      # playground — the repo-wide MSBuild properties.
       # TreatWarningsAsErrors and EnforceCodeStyleInBuild live here, so a change can redden the
-      # lane's `-warnaserror` build; the image build COPYs it beside the two files below.
+      # lane's `-warnaserror` build.
       - 'Directory.Build.props'
-      # playground + playground-email-image — the central package pins every restore here reads,
-      # and the image build COPYs them before its `--locked-mode` restore.
+      # playground — the central package pins every restore here reads.
       - 'Directory.Packages.props'
-      # playground + playground-email-image — the SDK pin every `dotnet` in this
-      # workflow resolves through, and the image build COPYs it into the restore layer.
+      # playground — the SDK pin every `dotnet` in this workflow resolves through.
       - 'global.json'
-      # playground-email-image — what the daemon keeps OUT of that build's context. It is not a
-      # COPY source, so no scan derives this row; it is here because a change to it changes what
-      # the image is built from.
-      - '.dockerignore'
-      # playground + playground-email-image — the ROOT config, and an input to
-      # both. `root = true` lives here and apps/.editorconfig's own first line says so, so the
+      # playground — the ROOT config. `root = true` lives here and apps/.editorconfig's own first line says so, so the
       # file-level rules the `Format check (.editorconfig)` step enforces — charset, end_of_line,
       # insert_final_newline, trim_trailing_whitespace — are read from THIS file, and
-      # EnforceCodeStyleInBuild (Directory.Build.props) puts its severities into both `-warnaserror`
-      # builds. The image build COPYs it too, beside the MSBuild files above
-      # (apps/playground-email/Dockerfile, whose context is the repository root). `apps/**` already
-      # selects the second row; it is listed anyway, because a filter that depends on how a matcher
-      # treats a leading dot is a filter nobody can read — apps-publish.yml carries the same pair
-      # for the same reason.
+      # EnforceCodeStyleInBuild (Directory.Build.props) puts its severities into the
+      # `-warnaserror` build. `apps/**` already selects the second row; it is listed anyway, because
+      # a filter that depends on how a matcher treats a leading dot is a filter nobody can read.
       - '.editorconfig'
       - 'apps/.editorconfig'
       # ── Read inputs: engine-tree files a lane SUITE opens (see the header above) ─────────────
@@ -196,20 +151,16 @@ on:
       - 'rendlio.sln'
       # playground — RealLegRosterTests and AzuriteFixtureReportTests read this file.
       - '.github/workflows/apps-ci.yml'
-      # playground — playground-samples' LaneFiles and converter-worker's WorkerImageTests read the
-      # release-time sample generator and the worker image's gate ladder; ApiImageTests and
-      # JobImagePublishTests read the two jobs that publish this lane's other images (RE-1140).
+      # playground — converter-worker's WorkerImageTests reads the worker image's gate ladder.
       - '.github/workflows/apps-publish.yml'
-      # playground — playground-samples' LaneDocumentationTests reads the apps/ review routing.
-      - '.github/CODEOWNERS'
       # playground — CONFORMANCE.md §2's row T8 and the two stub-hook rows name this tree as their
       # swap-day input (RealLegGaps, Integration/FixtureLedgerTests). No row opens it yet; the row
       # is here so the leg that will cannot be enabled against an untriggered lane.
       - 'spec/fixtures/SEC/**'
       # playground — playground-telemetry reads the registry as the FS-16 §9 id-cardinality bound.
       - 'spec/features.yaml'
-      # playground — cli-conformance, playground-samples, playground-telemetry and converter-worker
-      # all read the FS-09 report schema verbatim.
+      # playground — cli-conformance, playground-telemetry and converter-worker all read
+      # the FS-09 report schema verbatim.
       - 'schemas/compat-report.v1.schema.json'
       # playground — ConformanceDocumentTests reads the RFC CONFORMANCE.md's OPEN-B cites.
       - 'docs/rfc/0001-vba-status-fs16-vs-fs09.md'
@@ -243,41 +194,15 @@ env:
 
 jobs:
   # One job per lane solution, named after the lane so the check list says which lane is red. This
-  # one is B2's `apps/apps.sln`: the stub CLI, the conformance suite, playground-api,
-  # converter-worker and playground-email. The stub disappears at swap day; the job does not.
+  # one is B2's `apps/apps.sln`: the stub CLI, the conformance suite,
+  # converter-worker and its telemetry contract.
   playground:
     name: playground
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
-    # Azurite for the FS-16 §6 read tests (BlobJobStoreTests, JobStatusAzuriteTests), for the
-    # FS-16 §6 retention job's storage rows (apps/playground-api/jobs/playground-cleanup), and for
-    # the FS-16 §13 service integration suite. The ports are Azurite's defaults, which is what
-    # `UseDevelopmentStorage=true` resolves to, so the suite needs no configuration here.
-    #
-    # All three take the emulator as given rather than starting their own — a Testcontainers rung
-    # would need a Docker daemon, which tools/linux-gate's SDK image does not have, and that gate
-    # runs the same solution.
-    #
-    # It stays true that this workflow needs NO secret and NO azure/login: an emulator is local, and
-    # nothing in the suite may reach a cloud endpoint. What the emulator canNOT do is issue a user
-    # delegation key over anything but its OAuth mode (HTTPS, a certificate, and a bearer token
-    # carrying oid/tid), so the SAS *signature* is not exercised here — its policy is asserted
-    # without a network in UserDelegationSasTests, and acceptance is B2-18/B2-20's.
-    #
-    # ALL THREE PORTS ARE LIVE AS OF THE §13 SUITE, and were mapped ahead of it for exactly this
-    # reason: 10000 is the §6 containers, 10001 the §4 conversions and §7 emails queues, and 10002
-    # the §8.2 rate-limit counter table. An emulator serving only blobs would let the suite past its
-    # skip and then fail every queue row on a raw RequestFailedException, which is why
-    # ServiceEmulator's probe asks all three rather than inheriting AzuriteStorage's blob-only one.
-    services:
-      azurite:
-        image: mcr.microsoft.com/azure-storage/azurite:3.34.0
-        ports:
-          - 10000:10000
-          - 10001:10001
-          - 10002:10002
-
+    # No service container: the converter worker's storage tests start their own emulator
+    # (AzuriteFixture). An emulator is local, so this workflow needs no secret and no cloud sign-in.
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
@@ -315,34 +240,9 @@ jobs:
       # The WHOLE suite, no --filter: the stub is the binary every row was written for, so a row
       # this leg does not run is a row nothing runs. `RealLegRosterTests` asserts the same thing
       # from inside — nothing may skip when KIND=stub — so a green count here is a complete one.
-      #
-      # It is the whole SOLUTION, so this step also runs the playground API's fixture suite, the
-      # FS-16 §13 service integration suite and the cleanup job's rows. CLEANUP_REQUIRE_STORAGE is
-      # the same argument as the roster above, aimed at the other skip mechanism in this solution:
-      # the cleanup suite's storage rows skip when no Azurite answers, and this variable makes
-      # `StorageCoverageTests` fail the run instead — so a service container that failed to start
-      # cannot leave the FS-16 §6 semantics unasserted behind a green tick. Deliberately not in the
-      # PLAY_* family: that is the services' operational namespace, and this is the suite's own
-      # configuration, like CLI_UNDER_TEST.
-      #
-      # PLAYGROUND_API_REQUIRE_INTEGRATION is the same pairing again, for the FS-16 §13 suite. On
-      # THIS runner it is belt and braces — GITHUB_ACTIONS already forbids those rows a skip — but
-      # it is not decoration, because the variable also has to work, and the only way to know it
-      # does is for a run to set it. What it buys here is the failure MESSAGE: a service container
-      # that never came up reds IntegrationSuiteGuardTests naming the emulator, instead of fifteen
-      # rows failing one at a time on whatever each happened to touch first. The variable exists
-      # for the promote-gate invocation, which is an ops workflow this repository cannot see and
-      # cannot assume sets GITHUB_ACTIONS; Integration/fixtures/README.md documents it there.
-      # Deliberately not in the PLAY_* family, for the reason given above.
-      #
-      # The §13 suite needs nothing else: it runs the real CLI as a child process and finds it
-      # beside this solution's build output, which is why nothing here has to point
-      # PLAY_CLI_CONVERT at the published stub the way the step above points CLI_UNDER_TEST.
       - name: CLI conformance suite (stub leg)
         env:
           CLI_UNDER_TEST_KIND: stub
-          CLEANUP_REQUIRE_STORAGE: '1'
-          PLAYGROUND_API_REQUIRE_INTEGRATION: '1'
         run: |
           CLI_UNDER_TEST="$GITHUB_WORKSPACE/artifacts/stub/rendlio"
           test -x "$CLI_UNDER_TEST" || {
@@ -363,75 +263,6 @@ jobs:
           name: apps-test-results-playground
           path: artifacts/apps-test-results
           retention-days: 30
-
-  # The FS-16 §1 `playground-email` ACA Job image. A job of its own rather than a step in
-  # `playground`, so the check list says which of the two went red, and because this one needs a
-  # permission the rest of the workflow must not have.
-  #
-  # It BUILDS on every trigger and PUSHES only from `main`. The build is the coverage: the image is
-  # the one place the lane's zero-NuGet decision becomes a runtime fact — Microsoft.Extensions.Hosting
-  # arrives as a FrameworkReference on the ASP.NET Core shared framework, so a base image of
-  # mcr.microsoft.com/dotnet/runtime:10.0 compiles and then fails at startup. The smoke step below is
-  # what turns that from a comment in the Dockerfile into a failing check.
-  playground-email-image:
-    name: playground-email image
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions:
-      contents: read
-      # The built-in GITHUB_TOKEN's package scope, and nothing else. See the header.
-      packages: write
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-
-      # The image build's own context is the repository ROOT, because central package management
-      # puts global.json, Directory.Build.props and Directory.Packages.props there and a restore
-      # that could not see them would resolve a graph nobody reviewed. The Dockerfile says so too.
-      - name: Build the image
-        run: >
-          docker build
-          --file apps/playground-email/Dockerfile
-          --tag playground-email:${{ github.sha }}
-          .
-
-      # A container that starts, refuses its missing Key Vault reference and EXITS WITH A CODE. Three
-      # claims in one run: the shared framework is present (the host got far enough to read settings),
-      # the read-only root filesystem FS-16's hardening gives this job is enough for it, and a
-      # configuration refusal is an exit rather than a signal — measured, because letting that
-      # exception escape ended the container on 139 and an operator would have read a segfault.
-      - name: Smoke-test the image (refuses its missing token, cleanly)
-        run: |
-          set +e
-          output=$(docker run --rm --read-only "playground-email:${{ github.sha }}" 2>&1)
-          code=$?
-          set -e
-          echo "$output"
-          test "$code" = "1" || {
-            echo "::error::expected exit 1 from a run with no POSTMARK_SERVER_TOKEN, got $code"
-            exit 1
-          }
-          echo "$output" | grep -q "POSTMARK_SERVER_TOKEN is unset" || {
-            echo "::error::the refusal did not name the setting it is refusing"
-            exit 1
-          }
-
-      # Only from main, and only on a push: a pull request from a fork has a read-only token, and an
-      # image published from an unmerged branch is an image nobody reviewed.
-      # Also only when the repository variable APPS_PUBLISH_ENABLED is 'true' (apps-publish.yml's
-      # header): a fork or a fresh clone publishes nothing.
-      - name: Publish to GHCR
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.APPS_PUBLISH_ENABLED == 'true'
-        env:
-          # GHCR wants a lower-case path; github.repository_owner is not guaranteed to be one.
-          IMAGE: ghcr.io/${{ github.repository_owner }}/playground-email
-        run: |
-          IMAGE=$(echo "$IMAGE" | tr '[:upper:]' '[:lower:]')
-          echo "${{ secrets.GITHUB_TOKEN }}" \
-            | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
-          docker tag "playground-email:${{ github.sha }}" "$IMAGE:${{ github.sha }}"
-          docker tag "playground-email:${{ github.sha }}" "$IMAGE:main"
-          docker push "$IMAGE:${{ github.sha }}"
-          docker push "$IMAGE:main"
 
   # The other leg of the same suite: the REAL CLI, CLI_UNDER_TEST_KIND=real. ARMED — the trigger
   # event has happened.

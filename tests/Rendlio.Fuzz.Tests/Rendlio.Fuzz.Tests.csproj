@@ -1,10 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    The FS-12 §14 harness is only exercised by the nightly fuzz job, and that job is armed by
-    a repo variable (fuzz-nightly.yml). Until it is on, this suite is the only thing that
-    notices a target losing its seeds, a matrix drifting from the registry, or a guard starting
-    to leak an exception type the FS does not declare — so it runs on every PR instead.
+    The FS-12 §14 harness fuzzes once a week (fuzz-nightly.yml). This suite notices a target losing
+    its seeds, a matrix drifting from the registry, or a guard starting to leak an exception type the
+    FS does not declare, on every pull request.
   -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>

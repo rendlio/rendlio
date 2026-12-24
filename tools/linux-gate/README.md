@@ -1,10 +1,8 @@
 # linux-gate — does this still pass on the OS that CI runs on?
 
-Every workflow in `.github/workflows/` runs on `ubuntu-latest` (`corpus-nightly` on a self-hosted
-Linux box). Every local gate — implement, review, test, verify — runs on Windows. Merges are
-fast-forward pushes, so CI's Linux verdict arrives *after* `main` has moved: a change that is green
-on Windows and red on Ubuntu is invisible to every pre-merge gate this project has, and the first
-thing that notices is `main`.
+The merge-blocking workflow, `build.yml`, runs on `ubuntu-latest`; a developer's own gates mostly run
+on Windows. A change that is green on Windows and red on Ubuntu is seen by CI only. This script shows
+it before the push.
 
 Not a hypothetical. `Uri.TryCreate("/a/t.png", UriKind.Absolute)` returns `true` on Unix, where a
 rooted POSIX path parses as an implicit `file:` URI, and `false` on Windows. The playground's
@@ -25,7 +23,7 @@ carries the one-line version. This file is the mechanics.
 pwsh -File tools/linux-gate/linux-gate.ps1 apps       # apps/apps.sln — playground + CLI conformance
 pwsh -File tools/linux-gate/linux-gate.ps1 engine     # rendlio.sln, plus tools/test-gate over the run
 pwsh -File tools/linux-gate/linux-gate.ps1 native     # native/native.sln — the recalc shim's own lane
-pwsh -File tools/linux-gate/linux-gate.ps1 apps/playground-api/tests/Rendlio.Playground.Api.Tests
+pwsh -File tools/linux-gate/linux-gate.ps1 apps/playground-telemetry/tests/Rendlio.Playground.Telemetry.Tests
 ```
 
 `engine` and `apps` are the solutions CI builds; `native` is the third, pointing at
@@ -249,12 +247,6 @@ It is not CI, and reading it as CI is the way to be wrong with it:
   than one that fails, so the fixture refuses to skip
   (`apps/converter-worker/README.md` §"The Azurite-backed rows" has the reasoning and the
   `AZURITE_CONNECTION` escape hatch for taking a Linux verdict on them too).
-
-  The other direction, same scope: `apps`'s `playground-cleanup` suite *does* skip — its
-  `AzuriteFactAttribute` probes at discovery time — so those rows go quiet here rather than red.
-  That is not coverage anyone gave up: `apps-ci.yml` supplies the emulator and sets
-  `CLEANUP_REQUIRE_STORAGE`, which `StorageCoverageTests` turns back into a failure wherever it
-  is set, so the coverage this leg declines is coverage CI insists on.
 - **The image is the SDK image**, not the runner's. Same distribution family as `ubuntu-latest`
   today (Ubuntu 24.04), not the same machine.
 - **A `FAIL` on the `engine` scope is not always a divergence, and the line under it does not
@@ -306,64 +298,11 @@ Ubuntu 24.04.4 LTS, .NET SDK 10.0.400 inside `mcr.microsoft.com/dotnet/sdk:10.0`
 
 | Run | Result |
 |---|---|
-| `apps` | 425 + 81 + 119 + 63 = **688** tests, **674 passed**, 0 failed, **14 skipped**; build 0 warnings. See the paste below for the split, and read the split rather than the total: **four** assemblies move independently and a single number goes stale the moment any one of them grows. The Windows run against a live Azurite with `CLEANUP_REQUIRE_STORAGE=1` gives the same 688 and skips none — the fourteen are the `playground-cleanup` suite's storage rows, which take Azurite as given (see §5, "No Azurite"), and `CLEANUP_REQUIRE_STORAGE` in `apps-ci.yml` is what stops that skip being silent where it matters |
 | `engine` | **Measured 2026-11-23 for RE-1104, on `cf5a2d9be` plus that change** (which adds one test of its own, so the base alone reports one fewer): `test-gate: 30 assemblies reported, 24221 tests executed, none aborted, none short.` — including the two `net8.0` legs, on the runtime this installs. The Windows run of the same tree gives the same two numbers, and that is what the row is for: this leg is comparable to the one every contributor takes, not a different suite. **Read the two halves differently.** The assembly count is a property of `spec/test-assemblies.json` and moves only when a project is added, so a run that reports fewer has lost one. The test count moves whenever any floor is raised or a test is added, **including by commits that arrive underneath you while you are measuring**. It read `26` / `10080` before RE-1104; a `24100` written here was already wrong by 116 before it could merge; and `24216` — measured, cross-checked on both platforms, and correct when taken — was wrong by 5 within the hour, because one rebase brought another change's tests in under it. None of those three was a careless number. So the count is an **as-of**: re-measure rather than adjusting it by the rows your own branch added, take it *after* your last rebase rather than before, and re-anchor it the way this row is anchored. **The anchor is a commit that is already on `main`, and deliberately not the measuring branch's own tip.** A branch-local SHA stops resolving the moment the branch is replayed, and this row was written that way first: its anchor took three different identities within hours, one per rebase, so the published instruction to "compare against that tree" named an object no clone outside the author's worktree could find. Anchor to `main`, and say "plus that change" if the branch's own diff moved the number |
 | `apps`, with `b156759c` reverted in the working tree | `SampleGalleryTests.An_asset_path_that_escapes_the_configured_base_is_refused(path: "/a/t.png", expected: "relative path")` **failed** — the message was "…of a is absolute; asset references are pa…" |
 | the same reverted tree, Windows `dotnet test` | 21 of 21 **passed** |
 
 The last two rows are the whole argument for this directory existing, in two lines.
-
-The `apps` row's numbers, as the gate printed them, so a later reader can tell which assembly moved
-rather than only that the total did:
-
-```
-linux-gate: Ubuntu 24.04.4 LTS, .NET SDK 10.0.400
-linux-gate: apps/apps.sln, Release
-    0 Warning(s)
-Passed!  - Failed: 0, Passed: 425, Skipped:  0, Total: 425 - Rendlio.Playground.Api.Tests.dll
-Passed!  - Failed: 0, Passed:  81, Skipped:  0, Total:  81 - Rendlio.CliConformance.Tests.dll
-Passed!  - Failed: 0, Passed:  49, Skipped: 14, Total:  63 - Rendlio.Playground.Cleanup.Tests.dll
-Passed!  - Failed: 0, Passed: 119, Skipped:  0, Total: 119 - Rendlio.Playground.Worker.Tests.dll
-linux-gate: PASS — apps/apps.sln (Release) on Linux
-```
-
-Re-measure this row end to end when you touch it. Incrementing it by the rows your own branch added
-is how it went stale before: `apps/playground-api`'s suite grew from 134 to 269 in a branch that
-never ran this gate, and two later branches carried the 134 forward while editing the number beside
-it. It happened again, more quietly, between two rounds of one branch: `270` was measured, and then
-a rebase brought `apps/playground-api`'s suite to 425 without anybody re-running the gate, so the
-row was wrong by 155 tests while reading as freshly taken. **A rebase invalidates this row exactly
-as an edit does** — the number describes the merged tree, not your diff.
-
-And then a third way, which is why the paste has a fourth line now: the row read `569` across
-`three` assemblies while the gate was printing **four**, having lost
-`Rendlio.Playground.Worker.Tests` — 119 tests — entirely. Not from a rebase; that project was in
-`apps/apps.sln` before the number was written. It is what a total summed from a *truncated view* of
-the log looks like: piping a gate run through `Select-Object -Last 25` shows some of the assemblies
-and reads exactly like a lost one. **Count the per-assembly summary lines in the Tee'd log and check
-that count against the solution** before you write a total — they agreed at 4 here:
-
-```bash
-grep -cE '^(Passed|Failed)! ' <the gate log>          # 4  — assemblies that reported
-grep -c 'Project(.*\.Tests\.csproj' apps/apps.sln     # 4  — assemblies that exist
-```
-
-Count the summary lines, not the `.dll` mentions: each assembly names its `.dll` three times in a
-run, so that grep says 12 and agrees with nothing. A total short by a whole assembly still looks
-freshly taken.
-
-**Measuring the Windows comparison leg on a loaded box:** take it with `dotnet test apps/apps.sln
--c Release --no-build -m:1`. The default runs the four assemblies concurrently, and three of them
-launch child processes — the conformance stub CLI, the worker's CLI, the cleanup job's entry point —
-which on a developer box with real-time AV scanning turns a whole-solution run into timeouts that
-say nothing about the tree: measured here, the same `Rendlio.Playground.Api.Tests` took **3 s** at
-`-m:1` and **4 m 48 s** four-up, alongside a 100-second `HttpClient` timeout and a cleanup child
-killed at its 120-second ceiling *after* printing every line of a correct sweep. `-m:1` is one
-command, still the whole solution, and green in ~1 min. `apps-ci` keeps the default and does not have
-this problem — an SDK-image runner is not scanning every process launch.
-
-After a leg run, `git status` is unchanged, the Windows `bin/` outputs are byte- and
-timestamp-identical, and a Windows `dotnet test --no-build` still runs the Windows-built assemblies.
 
 ## 7. Why two files, and why not a `rendlio.sln` project
 
@@ -377,3 +316,6 @@ scripts: there is nothing of Rendlio's in the loop. It drives `docker` and `dotn
 would shell out to exactly the same two commands. `RENDLIO001`/`RENDLIO002` (no network, no clock)
 govern `src/`; a tool whose job is to pull a container image and restore from nuget.org sits outside
 them by construction.
+
+After a leg run, `git status` is unchanged, the Windows `bin/` outputs are byte- and
+timestamp-identical, and a Windows `dotnet test --no-build` still runs the Windows-built assemblies.

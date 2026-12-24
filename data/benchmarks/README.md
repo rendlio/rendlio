@@ -27,7 +27,7 @@ dotnet run --project tests/Rendlio.Harness.Cli -- export-benchmarks
 which aggregates the `runs/<engineVersion>/<profile>/<id>/score.json` documents `harness score` wrote
 (FS-13 §1.2, §5.1). A developer can run it over a local run tree, and should not commit the result:
 an aggregate over whatever happened to be scored on one machine is not a nightly. The one aggregate
-committed here is the exception that names itself — `2026-12-04.json`, written on the registered rig
+committed here is the exception that names itself — `2026-09-17.json`, written on the registered rig
 under RE-1155, deliberately committed because the rig is the only place a population can be scored
 at all and because a first measurement nobody can see is not a measurement. The section below says
 what it is and what it is not.
@@ -57,7 +57,7 @@ rasteriser that survives a document.
 
 ## What IS in here, and what it is not
 
-`2026-12-04.json` is **the first fidelity score this project has ever taken over its own corpus**.
+`2026-09-17.json` is **the first fidelity score this project has ever taken over its own corpus**.
 The full record, with the per-code counts and the ids that could not be scored, is
 the unpublished fidelity note first-score; this section is what a reader of the aggregate
 itself needs.
@@ -122,7 +122,7 @@ and both are copied from here rather than recomputed.
 **Two runs on one day are one file, and the second one wins.** The lookup excludes the day's own
 stem, so a re-run overwrites its dated file and points `previous` at the newest stem strictly before
 it — never at itself. That is what makes a re-run idempotent rather than self-chaining, and it is not
-hypothetical: it happened on the first day this directory held anything, 2026-12-04, when RE-1155's
+hypothetical: it happened on the first day this directory held anything, 2026-09-17, when RE-1155's
 corpus-wide aggregate replaced RE-1275's store-only one. The consequence to know before relying on a
 history: **a day's file is that day's LAST run, not its first**, so a chain read backwards through
 `previous` is one row per day and not one row per run.

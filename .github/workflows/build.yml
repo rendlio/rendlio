@@ -7,7 +7,8 @@
 #   3. Full test suite, results uploaded as artifacts — plus the test gate that decides whether
 #      the run actually covered the suite, since a crashed test host reads as green (step 3b).
 #   4. Feature-registry check: spec/features.yaml is valid and Features.g.cs has no drift.
-#   5. CLI spec snapshot check: the CLI surface cannot change without a deliberate spec update.
+#   5. CLI spec snapshot: the CLI surface cannot change without a deliberate spec update. It runs
+#      inside the full suite (CliSpecSnapshotTests).
 #   6. Dependency licence-policy gate: no dependency outside MIT/Apache-2.0/BSD/OFL (plus CC0-1.0
 #      for public-domain dedications, ADR-016), and the two documented FS-00 §5 exceptions hold
 #      (FS-12 §15.6).
@@ -41,8 +42,9 @@
 name: build
 
 on:
+  # ci/**: one throwaway commit per change that is not merged yet, tested before it lands.
   push:
-    branches: [main]
+    branches: [main, 'ci/**']
   pull_request:
   # THE DISPATCH TRIGGER IS NOT A CONVENIENCE. A push made with the built-in GITHUB_TOKEN raises no
   # workflow run, so dependabot-lockfiles.yml — which regenerates a Dependabot branch's lock files
@@ -101,7 +103,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       # The cross-linker for the aarch64 target. `x86_64-unknown-linux-gnu` needs nothing: it is
       # the runner's own.
@@ -147,7 +149,7 @@ jobs:
       # Keyed on the committed lock: a bump changes the key, and `--locked` below means nothing
       # else can. Restoring a stale registry would only ever slow the build, never change what it
       # resolves.
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             ~/.cargo/registry
@@ -228,7 +230,7 @@ jobs:
           done
 
       - name: Upload the native shim
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: native-shim-linux
           path: artifacts/native
@@ -266,9 +268,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           global-json-file: global.json
 
@@ -276,7 +278,7 @@ jobs:
       # src/Rendlio.Recalc/Rendlio.Recalc.csproj globs — the same layout build.ps1 writes on a
       # developer box, so the lane runs the same way in both places.
       - name: Native lane — download the shim
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: native-shim-linux
           path: artifacts/native
@@ -314,17 +316,15 @@ jobs:
 
       - name: Native lane — upload test results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: test-results-native-lane
           path: artifacts/native-lane-results
           retention-days: 30
 
-  # Three Linux jobs while the repo is private — minutes-frugal (the org runs on the free
-  # Actions pool). The Windows leg of the .NET build is added at the M2 public flip, when
-  # minutes are free for public repos. The job id/name `build-test` is the required status
-  # check named in the main-protection ruleset — do not rename either without
-  # updating the ruleset.
+  # The Linux leg, and the merge-blocking one. Windows and macOS run in other-systems.yml. The job
+  # id/name `build-test` is the required status check named in the main-protection ruleset; do not
+  # rename it without updating the ruleset.
   #
   # `needs: native-shim` orders the two so the download below has something to download.
   # native-shim runs UNCONDITIONALLY — no `paths:` filter, no `if:` — and that is deliberate:
@@ -337,10 +337,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       # The SDK version is pinned by global.json at the repo root (FS-00: .NET 10).
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           global-json-file: global.json
 
@@ -458,7 +458,7 @@ jobs:
       # The step after it is what actually reads the result; the download on its own proves
       # nothing, because a download that produced an empty tree is a successful download.
       - name: Download the native shim
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: native-shim-linux
           path: artifacts/native
@@ -512,14 +512,6 @@ jobs:
         run: |
           dotnet run --project tools/gen-features -c Release -- check
           dotnet run --project tools/gen-features -c Release -- validate
-
-      # Informational while spec/gate.current is `none`: REG002's output IS the M1
-      # fixture-writing backlog (docs/FEATURE-REGISTRY-TOOLING.md §6.1, §8). Never blocking —
-      # the engine lead flips gate.current to G1 once the backlog is authored, and from then on
-      # the validate step above enforces it.
-      - name: Fixture backlog toward G1 (informational)
-        continue-on-error: true
-        run: dotnet run --project tools/gen-features -c Release -- validate --gate G1
 
       # The TRX name is left at the VSTest default (`<user>_<machine>_<timestamp>_<tfm>.trx`)
       # rather than pinned with LogFileName, and that is a fix, not a preference. Every project in
@@ -626,39 +618,6 @@ jobs:
             exit 1
           fi
 
-      # CLI spec snapshot gate: re-runs the SpecSnapshot test category as a separately
-      # named check so a drift failure is visible at a glance in the PR checks list.
-      # These tests compare `rendlio` top-level help, per-verb help, and the exit-code
-      # table (0 clean / 1 warnings / 2 unsupported-content / 3 invalid input / 4 resource
-      # limit / 5 internal error, per FS-00) against committed snapshots under
-      # tests/Rendlio.Cli.Tests/Snapshots/. Any diff is a CLI surface change: update the
-      # CLI spec in docs/FS first, then the snapshots, in the same PR.
-      #
-      # `continue-on-error` for the RE-197 reason, and it costs nothing here because this step's
-      # merge-blocking power is redundant: it is a FILTERED re-run of tests the solution-wide run
-      # above already executed unfiltered, and Rendlio.Cli.Tests has a row in
-      # spec/test-assemblies.json — so a drift is a failing test in the gated run (TRN008) and the
-      # job is red from the gate whatever this step does. What the step is for, per the comment
-      # above, is a separately named entry in the checks list, and it still is one. Without the flag
-      # this would be a second unguarded VSTest host in a merge-blocking job, exposed to exactly the
-      # crash the gate step exists to absorb, with no gate behind it to say so — and
-      # Rendlio.Cli.Tests is one of the assemblies the 2026-10-07 measurement caught losing tests.
-      #
-      # That redundancy argument is about the SHAPE — a manifest row, and no --filter on the run
-      # that decides the verdict — and not a count anybody took. As of today the filter below
-      # selects nothing at all: no test in the repo carries Category=SpecSnapshot, which makes this
-      # step vacuous rather than redundant and is a separate bug with a work item of its own.
-      # Letting a vacuous step continue on error costs nothing either way; the argument above is
-      # what holds the day those tests exist.
-      # Pinned by CiRetryTests.The_second_test_host_in_this_job_cannot_block_the_queue_on_its_own.
-      - name: CLI spec snapshot check
-        continue-on-error: true
-        run: >
-          dotnet test tests/Rendlio.Cli.Tests -c Release --no-build
-          --filter "Category=SpecSnapshot"
-          --logger "trx;LogFileName=cli-spec-snapshot.trx"
-          --results-directory artifacts/cli-spec-snapshot
-
       # CycloneDX SBOM on every build (FS-12 §15.3). release.yml produces one per release, but
       # there is no M1 release, so nothing was producing an SBOM at all — this makes one
       # downloadable from every green build. ADR-006 records the tool and its licence.
@@ -697,7 +656,7 @@ jobs:
           jq -r '"SBOM: spec \(.specVersion), \(.components | length) components (\([.components[] | select((."bom-ref" // "") | startswith("vendored-asset:"))] | length) vendored)"' artifacts/sbom/rendlio.sbom.json
 
       - name: Upload SBOM
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: sbom-cyclonedx
           path: artifacts/sbom
@@ -732,7 +691,7 @@ jobs:
       # keeping — the summary names the clause and the object every failed rule fired on.
       - name: Upload veraPDF evidence (FS-07 §7)
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: verapdf
           path: artifacts/verapdf
@@ -765,7 +724,7 @@ jobs:
       # tests, there is nothing to collect and the test failure is already the verdict.
       - name: Upload PDF determinism evidence (FS-07 §8)
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: pdf-determinism
           path: artifacts/pdf-determinism
@@ -780,11 +739,10 @@ jobs:
       # retry happened, next to the results of the run that needed it.
       - name: Upload test results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: test-results-ubuntu-latest
           path: |
             artifacts/test-results
             artifacts/test-results-retry
-            artifacts/cli-spec-snapshot
           retention-days: 30

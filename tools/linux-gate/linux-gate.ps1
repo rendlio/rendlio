@@ -91,7 +91,7 @@ $ErrorActionPreference = 'Stop'
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..' '..')).Path
 
 # The solutions CI builds: build.yml's, the two apps-ci.yml jobs', and the native shim's own test
-# lane. Anything else is read as a path, so `apps/playground-api/tests/Rendlio.Playground.Api.Tests`
+# lane. Anything else is read as a path, so `apps/playground-telemetry/tests/Rendlio.Playground.Telemetry.Tests`
 # is a scope too.
 #
 # `native` is LIVE since RE-1153 phase 2a-ii created `native/native.sln` — the suite that P/Invokes

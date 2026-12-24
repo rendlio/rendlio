@@ -44,7 +44,7 @@ public sealed class RealRepositoryTests
     [Fact]
     public void The_fixture_backlog_toward_G1_still_runs_and_reports_only_coverage_gaps()
     {
-        // CI runs this as a non-blocking informational step, so it must not crash and must not
+        // The command a maintainer runs by hand to see the backlog. It must not crash and must not
         // report anything other than REG002 — a structural or cross-check failure here would
         // mean the blocking `validate` above is passing for the wrong reason.
         ToolRun run = Run("validate", "--gate", "G1");

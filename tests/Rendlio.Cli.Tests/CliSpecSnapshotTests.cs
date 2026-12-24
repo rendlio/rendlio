@@ -29,12 +29,7 @@ namespace Rendlio.Cli.Tests;
 /// number. In an unstamped build the two agree, and the artifact beside the binary is then
 /// byte-identical to the snapshot.
 /// </para>
-/// <para>
-/// <c>Category=SpecSnapshot</c> is the trait build.yml's "CLI spec snapshot check" step filters
-/// on; this class is what gives that step something to run.
-/// </para>
 /// </summary>
-[Trait("Category", "SpecSnapshot")]
 public sealed class CliSpecSnapshotTests
 {
     /// <summary>The fixture id spec/features.yaml lists under <c>F-PARSE-cli-convert</c>.</summary>
@@ -62,9 +57,6 @@ public sealed class CliSpecSnapshotTests
 
     /// <summary>A run of whitespace, for reading a wrapped quotation as one line.</summary>
     private static readonly Regex Whitespace = new(@"\s+", RegexOptions.None);
-
-    /// <summary>The <c>--filter "Name=Value"</c> of a <c>dotnet test</c> line in a workflow step.</summary>
-    private static readonly Regex FilterExpression = new(@"--filter\s+""([A-Za-z]+)=([A-Za-z]+)""", RegexOptions.None);
 
     /// <summary>
     /// One surface change per FS-10 §9 clause, applied to the rendering as a text edit so the gate
@@ -584,38 +576,6 @@ public sealed class CliSpecSnapshotTests
             + $"assembly does not declare: {string.Join(", ", missing)}.");
     }
 
-    // ---- the CI step -------------------------------------------------------------------------
-
-    [Fact]
-    public void The_ci_steps_filter_selects_this_class_by_the_trait_it_carries()
-    {
-        // build.yml's "CLI spec snapshot check" is a filtered re-run of this project, and `dotnet
-        // test` given a filter that matches nothing prints "No test matches" and exits 0 — so the
-        // step is vacuous the moment its filter and this class's trait disagree, and green while it
-        // is. The filter is read from the workflow and the trait from the class, so neither can be
-        // renamed without the other noticing.
-        string[] step = WorkflowStep("CLI spec snapshot check");
-        string run = Whitespace.Replace(string.Join(' ', step), " ");
-
-        run.ShouldContain("dotnet test tests/Rendlio.Cli.Tests", Case.Sensitive, "the step runs this project.");
-
-        Match filter = FilterExpression.Match(run);
-        filter.Success.ShouldBeTrue($"the step carries no --filter \"Name=Value\": {run}");
-
-        (string Name, string Value)[] traits =
-        [
-            .. typeof(CliSpecSnapshotTests).GetCustomAttributesData()
-                .Where(static attribute => attribute.AttributeType == typeof(TraitAttribute))
-                .Select(static attribute => (
-                    (string)attribute.ConstructorArguments[0].Value!,
-                    (string)attribute.ConstructorArguments[1].Value!)),
-        ];
-
-        traits.ShouldContain(
-            (filter.Groups[1].Value, filter.Groups[2].Value),
-            $"build.yml filters on {filter.Value} and this class carries no such trait, so the step would select nothing and exit 0.");
-    }
-
     // ---- helpers -----------------------------------------------------------------------------
 
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
@@ -742,20 +702,6 @@ public sealed class CliSpecSnapshotTests
         Assert.True(start >= 0, $"No '{heading}' heading.");
         int end = Array.FindIndex(lines, start + 1, static line => line.StartsWith("## ", StringComparison.Ordinal));
         return string.Join('\n', lines[(start + 1)..(end < 0 ? lines.Length : end)]);
-    }
-
-    /// <summary>
-    /// One named step of <c>.github/workflows/build.yml</c>, from its <c>- name:</c> line to the
-    /// next step's, comment lines dropped.
-    /// </summary>
-    private static string[] WorkflowStep(string name)
-    {
-        string[] lines = Read(".github/workflows/build.yml").Split('\n');
-        int start = Array.FindIndex(lines, line => string.Equals(line.TrimStart(), $"- name: {name}", StringComparison.Ordinal));
-        Assert.True(start >= 0, $"build.yml has no step named '{name}'.");
-        int end = Array.FindIndex(lines, start + 1, static line => line.TrimStart().StartsWith("- name:", StringComparison.Ordinal));
-
-        return [.. lines[start..(end < 0 ? lines.Length : end)].Where(static line => !line.TrimStart().StartsWith('#'))];
     }
 
     /// <summary>A throwaway directory of this test's own, removed on dispose.</summary>

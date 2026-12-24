@@ -131,10 +131,9 @@ structurally cannot catch a regression of it.
 - Dependabot will propose bumps; each goes through the FS-00 §5 licence check as usual. The
   regression net for a bump is `tests/Rendlio.Fuzz.Tests`, which builds and executes every target
   against the committed seeds on every PR.
-- The nightly job stays disarmed until `NIGHTLY_ENABLED` is set (self-hosted runner, minutes
-  budget). Until then the harness is exercised only by that test suite and by hand — which is why
-  the suite asserts the seed corpora and the workflow matrix, not just the code. The arming
-  procedure and its preconditions are the unpublished fuzzing-ops note §2.
+- The fuzz job runs weekly on GitHub's hosted Linux machines (amended when the repository became
+  public and the minutes free). The suite above still asserts the seed corpora and the workflow
+  matrix, because a pull request is checked long before the next weekly run.
 - **Linux runners only** (FS-12 OPEN-4, resolved 2026-10-03). The third alternative rejected above
   — one process per input — is also the only arrangement a Windows-native job could use, because
   the fork server that makes the first alternative viable is POSIX. Measured on this project's

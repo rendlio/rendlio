@@ -35,12 +35,10 @@ namespace Rendlio.Playground.Worker.Tests;
 /// <c>WorkerSettings.Read</c>, which refuses any connection that is not the emulator's — so this is
 /// not a way to point the suite at a real account.</para>
 /// <para><b>And it is deliberately NOT spelled <c>PLAY_STORAGE_EMULATOR</c>.</b> That name is a live
-/// configuration key for BOTH Lane B services, and <c>Host.CreateApplicationBuilder</c> reads
+/// configuration key of the worker itself, and <c>Host.CreateApplicationBuilder</c> reads
 /// environment variables — so a developer who exported it to point this fixture at their own Azurite
-/// would silently change what every other row in the lane sees. Measured, not predicted: exporting it
-/// for one Linux run of <c>apps/apps.sln</c> reddened fourteen <c>Rendlio.Playground.Api.Tests</c> rows
-/// whose subject is "no storage configured", and this suite's own
-/// <c>StorageSettingsTests.Given_no_storage_setting…</c> with them. A test-only variable in no
+/// would silently change what every other row in the lane sees: this suite's own
+/// <c>StorageSettingsTests.Given_no_storage_setting…</c> goes red. A test-only variable in no
 /// service's namespace is the fix, and it is the same call
 /// <c>apps/cli-conformance</c> makes with <c>CLI_UNDER_TEST</c>.</para>
 /// <para><b>The container names are the real ones and this fixture does not rename them.</b>
@@ -71,7 +69,7 @@ namespace Rendlio.Playground.Worker.Tests;
 public sealed class AzuriteFixture : IAsyncLifetime
 {
     /// <summary>
-    /// The Azurite image, pinned to the version <c>apps-ci.yml</c> already names.
+    /// The Azurite image, pinned.
     /// </summary>
     /// <remarks>
     /// 3.34.0 is also the emulator whose API-version ceiling
@@ -199,7 +197,7 @@ public sealed class AzuriteFixture : IAsyncLifetime
     /// <see cref="ProbeDeadline"/> is 15 of those 20, and a job killed by its own timeout uploads no
     /// results at all — strictly less legible than the red it would be replacing. That job is also the
     /// one place CI meets this loop, because <c>apps-ci.yml</c> sets <see cref="ConnectionVariable"/>
-    /// nowhere: its Azurite service container serves the OTHER lanes, and this fixture starts its own.
+    /// nowhere and has no service container: this fixture starts its own.
     /// Reachable there only in the accept-and-hang case — a missing daemon on <c>ubuntu-latest</c> is an
     /// instant unix-socket refusal and six of those cost seconds — and
     /// <see cref="AzuriteFixtureReportTests"/> holds the two numbers against that job's own, so raising

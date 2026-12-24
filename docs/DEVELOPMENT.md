@@ -42,8 +42,7 @@ Never resolve an OPEN item by reading a competitor's source or docs (clean-room 
 - Warning-code uniqueness and range ownership (FS-00 §8).
 - Canonical IR serializer is the only serializer in tests.
 - `cli-spec.json` snapshot (FS-10 §8) — `tests/Rendlio.Cli.Tests/CliSpecSnapshotTests.cs`
-  (`Category=SpecSnapshot`, the category `build.yml`'s "CLI spec snapshot check" step re-runs
-  under its own name) holds `spec/fixtures/PARSE/cli-spec-snapshot/cli-spec.json` byte for byte
+  holds `spec/fixtures/PARSE/cli-spec-snapshot/cli-spec.json` byte for byte
   against the grammar's rendering and against the file `tools/cli-spec` wrote beside the binary.
   A drift failure quotes FS-10 §9; regenerating the snapshot is a deliberate act, and
   `tools/cli-spec/README.md` says how.
@@ -76,32 +75,25 @@ These protect the provenance of the code:
 ### Platform-sensitivity gate — Windows development, Linux CI
 
 The failure this exists to prevent, named plainly: **a change that is green on every local gate and
-red on the CI runner, discovered after it is on `main`.** Every workflow in `.github/workflows/`
-runs on `ubuntu-latest` (`corpus-nightly` on a self-hosted Linux box); every local gate — implement,
-review, test, verify — runs on Windows; merges are fast-forward pushes, so the Linux verdict arrives
-once `main` has already moved. It has happened: `Uri.TryCreate("/a/t.png", UriKind.Absolute)`
+red on the CI runner, discovered after it is on `main`.** `build.yml` and `apps-ci.yml` run on
+`ubuntu-latest`, and a developer's own gates mostly run on Windows, so a Linux-only failure shows
+first on CI. It has happened: `Uri.TryCreate("/a/t.png", UriKind.Absolute)`
 returns `true` on Unix, where a rooted POSIX path parses as an implicit `file:` URI, and `false` on
 Windows, so the playground's `SampleGallery.Resolve` selected a different refusal branch per OS.
 `apps-ci` was red across three consecutive pushes to `main` before `b156759c` reordered the checks.
 
-**The one non-Linux leg, and why it leaves this section standing.** `release.yml`'s `native-shim`
-matrix runs on `windows-latest` and `macos-latest` as well as `ubuntu-latest`: ADR-019 §Cross-RID
-build measured `x86_64-pc-windows-msvc` and `aarch64-apple-darwin` failing to LINK from Ubuntu for
-want of a linker, and priced and refused both alternatives (a GNU-ABI `.dll`, and `osxcross`
-redistributing the Apple SDK), so each shipping RID's `cdylib` is built by the toolchain its own
-platform ships. That is not a Windows verdict on managed code and does not become one: those legs
-run `cargo` over `native/` and nothing else — no .NET build, no test in `rendlio.sln`, no
-`apps/**` — and they run only on a version tag, by which time `main` has long since moved. The
-asymmetry this section exists for is unchanged, and so is the checklist below.
+**The legs that are not Linux.** `other-systems.yml` runs `rendlio.sln` on `windows-latest` for every
+pull request and on `macos-latest` once a week. `release.yml`'s `native-shim` matrix also runs there,
+but only `cargo` over `native/`: ADR-019 §Cross-RID build measured the Windows and Apple libraries
+failing to link from Ubuntu. `apps/**` is tested on Linux only, so the checklist below stands.
 `tests/Rendlio.Cli.Tests/PlatformSensitivityGateTests.cs`'s `NonLinuxLegs` is where that argument
 is recorded in a form the suite enforces: it resolves every `runs-on:` through the job's own
 `strategy.matrix`, fails on any it cannot resolve to a literal, and fails on a Windows or macOS
 runner that is not on the list — and equally on a list row that no longer matches any job.
 
-The class runs both ways, and the other direction is the one CI cannot help with at all:
-`File.Move(overwrite: true)` throws `UnauthorizedAccessException` on **Windows** only (RE-88, and
-why `src/Rendlio.Engine/TransientLockRetry.cs` exists). No ubuntu run will ever see that; the local
-gates are the only ones that can.
+The class runs both ways: `File.Move(overwrite: true)` throws `UnauthorizedAccessException` on
+**Windows** only (RE-88, and why `src/Rendlio.Engine/TransientLockRetry.cs` exists). The `windows`
+leg is what sees that.
 
 **The checklist.** Before handing a diff on, ask whether it touches any of these:
 
@@ -134,7 +126,7 @@ past verification. Its last lines go in the PR, the way a test count does.
 pwsh -File tools/linux-gate/linux-gate.ps1 apps       # apps/apps.sln — playground + CLI conformance
 pwsh -File tools/linux-gate/linux-gate.ps1 engine     # rendlio.sln, and tools/test-gate over the run
 pwsh -File tools/linux-gate/linux-gate.ps1 native     # native/native.sln — needs build.ps1 -Rid linux-x64 first
-pwsh -File tools/linux-gate/linux-gate.ps1 apps/playground-api/tests/Rendlio.Playground.Api.Tests
+pwsh -File tools/linux-gate/linux-gate.ps1 apps/playground-telemetry/tests/Rendlio.Playground.Telemetry.Tests
 pwsh -File tools/linux-gate/linux-gate.ps1 apps -Filter 'FullyQualifiedName~SampleGalleryTests'
 ```
 

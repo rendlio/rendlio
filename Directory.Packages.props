@@ -213,120 +213,29 @@
     <PackageVersion Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" Version="3.3.4" />
   </ItemGroup>
 
-  <ItemGroup Label="apps/playground-api + apps/converter-worker (Lane B) — lane-only; the shared Microsoft.Extensions.* pins moved out (ADR-001 §A.7)">
-    <!-- The FS-16 playground service and its queue worker (ops repo, Lane B). Licence checks
-         recorded in docs/adr/010-lane-b-playground-dependencies.md; every id below is entered in
-         spec/dependency-policy.json with restriction "projects-only", naming the
-         apps/playground-api projects AND the apps/converter-worker ones. Some rows name further
-         apps/ directories as well, because other lanes resolve the same ids.
-         These shipped at "not-in-src" while the playground directories did not exist; B2 has
-         scaffolded both lane services, so the containment is now exact — DEP008 fires on a Lane B
-         package in any other graph, including a tests/** or tools/** one that "not-in-src" would
-         have let through. apps/converter-worker WAS held out of these rows until it existed,
-         because a guessed path is invisible to the gate rather than wrong out loud; RE-241
-         scaffolded it and RE-358 widened the rows in the same merge window, which is the tripwire
-         RealRepositoryTests.Every_apps_only_pin_names_every_lane_project_directory_its_group_serves
-         exists to fire.
-
-         WHY THESE ARE PINNED BEFORE ANY PROJECT REFERENCES THEM. Central package management makes
-         a pin mandatory for a PackageReference, and the two lane services did not exist when these
-         pins landed (apps/README.md "the lane map"). Lane B may not edit this file or spec/
-         (rule 1), so without the pins the first playground PR would either be blocked or would
-         have to carry an engine-surface change. Same reason
-         Microsoft.CodeAnalysis.PublicApiAnalyzers above is pinned ahead of the M4 facade: a pin
-         nothing references yet is a reviewed decision, and
-         tools/licence-gate polices pins as well as resolved packages (DEP003/DEP006 on the pin
-         path), so an unreferenced pin is not an unchecked one. It carries no nuspec cross-check
-         (that needs a restored package) — DEP011 starts covering these the day a lane lock file
-         names them.
-
-         WHY THE TRANSITIVE CLOSURE IS PINNED TOO and not left to resolve: this file's own
-         philosophy ("pin the transitive graph too"), and because a policy row only stays live if
-         it matches a pin or the graph — the closure has no lock file yet, so rows for it without
-         pins would be DEP010-stale. The versions are the ones a scratch restore of the direct set
-         below actually resolved on net10.0, so the lane gets this graph and not a drifted one.
-
-         WHY THE CLOSURE STOPS WHERE IT DOES. Nineteen ids of the closure are not pinned here:
-         Azure.Core, System.ClientModel, System.Memory.Data,
-         System.Security.Cryptography.ProtectedData, Microsoft.Bcl.AsyncInterfaces,
-         Microsoft.Identity.Client*, Microsoft.IdentityModel.Abstractions and the shared
-         Microsoft.Extensions.* abstractions. Those ids are recorded in the policy scoped
-         projects-only, so the lane reaches them transitively, unpinned, and the gate contains
-         them. Pinning one now is NU1004 ("transitive dependency … moved to be centrally managed
-         invalidated the lock file") in every lock file that already resolves it, even when the
-         pinned version is byte-identical. So a pin costs a restore and a lock-file commit, and it
-         is taken on the day a project needs it rather than speculatively. ADR-010 §"What still
-         had to land" records it.
-
-         Apache-2.0 (OpenTelemetry.*) is on the FS-00 §5 allowed list; everything else here is
-         MIT. Nothing STILL IN this group appears in any engine lock file, so
-         CentralPackageTransitivePinningEnabled cannot pull it into an engine graph.
-         Microsoft.Extensions.DependencyInjection and Microsoft.Extensions.Logging were pinned
-         here and have moved to the group at the top of this file: PdfSharp's nuspec makes
-         Logging non-declinable and the rest of the family follows it, which is ADR-001 Addendum A
-         §A.7's ruling. Their rows stay ADR-010's, still projects-only, and now name the six
-         engine project directories alongside this lane's six — ADR-010 §Containment carries the
-         table. -->
-    <!-- Storage + table data planes and the Azure client factory (FS-16 §1: upload, job status,
-         artefact download). Azure.Storage.Common and System.IO.Hashing are transitive.
-         A pin is repo-wide whatever group it sits in — these labels are documentation — and
-         every id here stays inside AppsOnlyPins() because tools/licence-gate.Tests reads every
-         ItemGroup labelled "apps/". -->
-    <!-- No Azure.Identity pin. Azure.Data.Tables 12.12.0 requires Azure.Core >= 1.62.0, and
-         Azure.Core has since absorbed the Azure.Identity credential types, so
-         DefaultAzureCredential arrives with it. Referencing Azure.Identity as well is not an
-         addition but an ambiguity: both assemblies then define
-         Azure.Identity.DefaultAzureCredential and every use of it is CS0433. Measured, not
-         assumed. -->
-    <PackageVersion Include="Azure.Data.Tables" Version="12.12.0" />
+  <ItemGroup Label="apps/converter-worker (Lane B) — lane-only; the shared Microsoft.Extensions.* pins moved out (ADR-001 §A.7)">
+    <!-- The converter worker, whose image the release builds on, and the FS-16 metric contract it
+         shares with apps/playground-telemetry. Licence checks: ADR-010. Every id below stands in
+         spec/dependency-policy.json with restriction "projects-only", so DEP008 fires on one of them
+         in any other graph. The transitive graph is pinned too, except the ids an engine lock file
+         also resolves: pinning one of those invalidates every lock file that has it (NU1004).
+         The online playground's own services are gone, and their pins with them. -->
+    <!-- Storage data planes. Azure.Storage.Common and System.IO.Hashing are transitive. -->
     <PackageVersion Include="Azure.Storage.Blobs" Version="12.29.1" />
     <PackageVersion Include="Azure.Storage.Common" Version="12.28.0" />
     <PackageVersion Include="Azure.Storage.Queues" Version="12.27.1" />
-    <PackageVersion Include="Microsoft.Extensions.Azure" Version="1.14.1" />
     <PackageVersion Include="System.IO.Hashing" Version="10.0.3" />
-    <!-- Generic host for the queue worker (FS-00 §4: it runs the CLI as a child process). The
-         tail below is Microsoft.Extensions.Hosting's own closure at 10.0.11. Logging.Abstractions
-         is pinned in the PdfSharp group at the top of this file and shared as-is, while
-         Configuration, Configuration.Abstractions, Configuration.Binder,
-         DependencyInjection.Abstractions, Diagnostics.Abstractions, FileProviders.Abstractions,
-         Options and Primitives are in the NU1004 set described above — recorded, not pinnable.
-         Microsoft.Extensions.Logging.EventLog and System.Diagnostics.EventLog are Windows-only
-         and inert on the Linux runner — they arrive with the host package, unreached by lane
-         code. -->
-    <PackageVersion Include="Microsoft.Extensions.Configuration.CommandLine" Version="10.0.11" />
+    <!-- Hosting: the parts of the generic host the worker resolves outside the shared framework. -->
     <PackageVersion Include="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="10.0.11" />
-    <PackageVersion Include="Microsoft.Extensions.Configuration.FileExtensions" Version="10.0.11" />
-    <PackageVersion Include="Microsoft.Extensions.Configuration.Json" Version="10.0.11" />
-    <PackageVersion Include="Microsoft.Extensions.Configuration.UserSecrets" Version="10.0.11" />
-    <PackageVersion Include="Microsoft.Extensions.Diagnostics" Version="10.0.11" />
-    <PackageVersion Include="Microsoft.Extensions.FileProviders.Physical" Version="10.0.11" />
-    <PackageVersion Include="Microsoft.Extensions.FileSystemGlobbing" Version="10.0.11" />
-    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.11" />
     <PackageVersion Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.11" />
     <PackageVersion Include="Microsoft.Extensions.Logging.Configuration" Version="10.0.11" />
-    <PackageVersion Include="Microsoft.Extensions.Logging.Console" Version="10.0.11" />
-    <PackageVersion Include="Microsoft.Extensions.Logging.Debug" Version="10.0.11" />
-    <PackageVersion Include="Microsoft.Extensions.Logging.EventLog" Version="10.0.11" />
-    <PackageVersion Include="Microsoft.Extensions.Logging.EventSource" Version="10.0.11" />
     <PackageVersion Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.0.11" />
-    <PackageVersion Include="System.Diagnostics.EventLog" Version="10.0.11" />
-    <!-- Telemetry. BOTH sinks are pinned because the choice between them is B2's and has not been
-         made: OpenTelemetry.Exporter.OpenTelemetryProtocol is the vendor-neutral OTLP sink,
-         Azure.Monitor.OpenTelemetry.Exporter the App Insights one. Only one will ever be
-         referenced — this is one pipeline with two candidate exporters, NOT a second unreached
-         telemetry stack — and pinning both is what keeps that decision inside a
-         Lane B PR instead of costing another engine-surface round trip. The two
-         OpenTelemetry.PersistentStorage.* ids are the Azure Monitor exporter's offline-buffer
-         dependency and go with it. -->
-    <PackageVersion Include="Azure.Monitor.OpenTelemetry.Exporter" Version="1.8.3" />
+    <!-- Telemetry: OpenTelemetry with the OTLP exporter. -->
     <PackageVersion Include="OpenTelemetry" Version="1.18.0" />
     <PackageVersion Include="OpenTelemetry.Api" Version="1.18.0" />
     <PackageVersion Include="OpenTelemetry.Api.ProviderBuilderExtensions" Version="1.18.0" />
     <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.18.0" />
     <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.18.0" />
-    <PackageVersion Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.18.0" />
-    <PackageVersion Include="OpenTelemetry.PersistentStorage.Abstractions" Version="1.0.3" />
-    <PackageVersion Include="OpenTelemetry.PersistentStorage.FileSystem" Version="1.0.3" />
     <!-- Integration tests against a local Azurite container — test-only, and the one family here
          that never reaches a deployed service. Testcontainers 4.14.0 talks to the Docker daemon
          through Docker.DotNet.Enhanced (its own maintained fork of Docker.DotNet, seven ids) and

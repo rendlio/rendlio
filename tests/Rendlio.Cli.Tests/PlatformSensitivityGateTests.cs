@@ -181,16 +181,12 @@ public sealed class PlatformSensitivityGateTests
     private const string EngineSource = "apps/testing/ContainerEngine.cs";
 
     /// <summary>
-    /// Every suite <see cref="EngineSource"/> claims to be compiled into. All four Lane B test
-    /// projects, which is the claim the file itself makes and the reason it is not a project.
+    /// Every suite <see cref="EngineSource"/> claims to be compiled into. The worker's test
+    /// project alone, since the playground's own services left the tree.
     /// </summary>
     private static readonly string[] EngineConsumers =
     [
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests/Rendlio.Playground.Worker.Tests.csproj",
-        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests/"
-            + "Rendlio.Playground.Cleanup.Tests.csproj",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests/Rendlio.Playground.Api.Tests.csproj",
-        "apps/playground-email/tests/Rendlio.Playground.Email.Tests/Rendlio.Playground.Email.Tests.csproj",
     ];
 
     /// <summary>
@@ -206,12 +202,17 @@ public sealed class PlatformSensitivityGateTests
     /// <para><strong>It does not relax §6</strong>, and the reason is what the leg does rather than
     /// where it runs: those jobs run <c>cargo</c> over <c>native/</c> and nothing else. No .NET
     /// builds there, no test in <c>rendlio.sln</c> executes there, and <c>apps/**</c> is untouched
-    /// — so no managed code gets a Windows verdict out of CI, which is the asymmetry §6 exists for.
-    /// They also run only on a version tag, where <c>main</c> has long since moved.</para>
+    /// — so that job gives no managed code a Windows verdict, and it runs only on a version tag.</para>
+    /// <para><c>other-systems.yml</c> is where <c>rendlio.sln</c> does get one: <c>windows</c> runs
+    /// the whole suite on every pull request, <c>macos</c> once a week. <c>apps/**</c> still runs on
+    /// Linux only, and a Windows desk still cannot see a Linux-only failure before CI does, so §6's
+    /// checklist stands.</para>
     /// </remarks>
     private static readonly (string Workflow, string Job)[] NonLinuxLegs =
     [
         ("release.yml", "native-shim"),
+        ("other-systems.yml", "windows"),
+        ("other-systems.yml", "macos"),
     ];
 
     [Fact]

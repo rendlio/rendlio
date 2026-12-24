@@ -1,11 +1,8 @@
-# fuzz-nightly.yml — nightly SharpFuzz run over the FS-12 fuzz targets
+# fuzz-nightly.yml — weekly SharpFuzz run over the FS-12 fuzz targets
 #
-# DISABLED BY DEFAULT. Enable by setting the repository variable NIGHTLY_ENABLED=true
-# ONLY once (a) the self-hosted runner exists (MANAGER-TODO M1 row) — nightly volume
-# exhausts the private-repo free minutes in days, and (b) for corpus-nightly, because
-# the CONFIDENTIAL corpus must never land on GitHub-hosted runners. (This fuzz job
-# itself touches no corpus and may stay on ubuntu-latest, but it shares the
-# NIGHTLY_ENABLED switch and the minutes budget.)
+# Runs on GitHub's standard Linux machines, which are free for a public repository. Weekly and not
+# nightly, because its sixteen jobs run for hours and take the places other checks wait for.
+# It touches no corpus file and needs no secret. The file keeps its name, which other files cite.
 #
 # The tests/Rendlio.Fuzz harness now exists. The hashFiles guard on the setup and publish
 # steps dates from the bootstrap, when it did not; it is inert today and stays only so a
@@ -38,7 +35,7 @@ name: fuzz-nightly
 
 on:
   schedule:
-    - cron: '0 21 * * *'   # 21:00 UTC nightly
+    - cron: '0 21 * * 6'   # Saturdays, 21:00 UTC
   workflow_dispatch:
     inputs:
       minutes_per_target:
@@ -61,8 +58,6 @@ env:
 
 jobs:
   fuzz:
-    # Armed only via repo variable NIGHTLY_ENABLED — see the header note.
-    if: ${{ vars.NIGHTLY_ENABLED == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 235
     strategy:
@@ -80,11 +75,11 @@ jobs:
     env:
       BUDGET_MINUTES: ${{ github.event.inputs.minutes_per_target || '120' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       # tests/Rendlio.Fuzz lands week 4-5 per the M1 plan; every step below no-ops
       # cleanly until it exists.
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         if: ${{ hashFiles('tests/Rendlio.Fuzz/**/*.csproj') != '' }}
         with:
           global-json-file: global.json
@@ -236,7 +231,7 @@ jobs:
 
       - name: Upload findings
         if: ${{ always() && steps.live.outputs.live == 'true' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: fuzz-${{ matrix.target }}
           path: |

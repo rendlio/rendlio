@@ -4,11 +4,10 @@ namespace Rendlio.Fuzz.Tests;
 
 /// <summary>
 /// The three-way name agreement FS-12 §14 depends on: the harness registry, the
-/// <c>fuzz-nightly.yml</c> matrix, and <c>spec/fuzz-seeds/&lt;Target&gt;/</c>. The nightly job is
-/// armed by a repo variable, so nothing else in CI would notice these drifting apart — and the
-/// failure mode is silent: the workflow substitutes an unknown matrix value straight into the
-/// command line, and a missing seed directory only errors at 21:00 UTC on whatever night the
-/// job is finally switched on.
+/// <c>fuzz-nightly.yml</c> matrix, and <c>spec/fuzz-seeds/&lt;Target&gt;/</c>. The fuzz job
+/// runs once a week, so nothing else would notice these drifting apart in time: the workflow
+/// substitutes an unknown matrix value straight into the command line, and a missing seed directory
+/// only errors when the job runs.
 /// </summary>
 public class FuzzHarnessContractTests
 {

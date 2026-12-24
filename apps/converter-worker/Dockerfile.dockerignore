@@ -73,8 +73,6 @@ tools/
 schemas/
 !schemas/regional-profile.v1.schema.json
 apps/cli-conformance/
-apps/playground-api/
-apps/playground-email/
 
 # Two lanes are copied from in PART — apps/converter-worker/ and apps/playground-telemetry/, whose
 # src/ trees the build stage publishes from — so the rest of each is named here too. The rule for

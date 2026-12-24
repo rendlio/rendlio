@@ -352,13 +352,7 @@ Engine repo (`Rendlio/rendlio`), in the main CI workflow, before build/test so r
           dotnet run --project tools/gen-features -- validate
 ```
 
-Optional but recommended while `spec/gate.current` is `none`: a non-blocking nightly step showing the G1 fixture backlog:
-
-```yaml
-      - name: Fixture backlog toward G1 (informational)
-        continue-on-error: true
-        run: dotnet run --project tools/gen-features -- validate --gate G1
-```
+To see the G1 fixture backlog while `spec/gate.current` is `none`, run `dotnet run --project tools/gen-features -- validate --gate G1`. It is not a CI step, because a step that cannot fail tells nobody anything.
 
 In the ops repo, `validate` is deliberately NOT a CI gate: `src/`, `tests/` and fixtures do not exist here, so REG002 would flag the entire M1 scope — and the ops repo carries only the design note, not the tool. Once the tool exists in the engine repo (PR-2), it can be run manually from there with `--repo-root` pointed at an ops checkout to exercise the yaml-structure and FS-table checks (GEN001–GEN014, REG007–REG012, REG014–REG016) during spec work.
 

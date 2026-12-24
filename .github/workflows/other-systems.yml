@@ -1,0 +1,120 @@
+# other-systems.yml — the engine's test suite on Windows and on macOS
+#
+# build.yml is the merge-blocking Linux leg. This file runs the same solution where users run it too:
+# Windows on every change before it is merged and on main, macOS (arm64) once a week and on demand.
+# GitHub's standard machines are free for a public repository.
+#
+# Neither leg downloads the native recalc library: build.yml builds it for Linux only, and the suite
+# in rendlio.sln passes without it. The four shipping libraries are built and shipped by release.yml.
+#
+# This workflow needs no secret and reads the repository only. Keep it that way.
+
+name: other-systems
+
+on:
+  # ci/**: one throwaway commit per change that is not merged yet, tested before it lands.
+  push:
+    branches: [main, 'ci/**']
+  pull_request:
+  schedule:
+    - cron: '0 5 * * 0'   # Sundays, 05:00 UTC
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+# A new push to a branch replaces its run in progress. Runs on main always finish.
+concurrency:
+  group: other-systems-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+# Locked-mode restore, by this repository's own switch (Directory.Build.props says why).
+env:
+  RENDLIO_LOCKED_RESTORE: 'true'
+
+jobs:
+  windows:
+    name: windows
+    if: ${{ github.event_name != 'schedule' }}
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          global-json-file: global.json
+
+      # Three solutions, one built: licence-gate.Tests reads the licence of every package any lock
+      # file names, so all of them have to be in the package cache.
+      - name: Restore
+        run: |
+          dotnet restore rendlio.sln
+          dotnet restore apps/apps.sln
+          dotnet restore native/native.sln
+
+      - name: Build (warnings are errors)
+        run: dotnet build rendlio.sln -c Release --no-restore -warnaserror
+
+      - name: Test
+        run: |
+          dotnet test rendlio.sln -c Release --no-build \
+            --logger trx \
+            --results-directory artifacts/test-results
+
+      # `dotnet test` says whether the tests that ran passed. This says whether all of them ran.
+      - name: Test gate
+        if: ${{ !cancelled() }}
+        run: dotnet run --project tools/test-gate -c Release --no-build -- check --results artifacts/test-results
+
+      - name: Upload test results
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: test-results-windows
+          path: artifacts/test-results
+          retention-days: 14
+
+  # Weekly first: macOS machines are the scarcest (five at once for the whole organisation), and this
+  # suite has not run there before. Give it the pull request trigger once it has been green a while.
+  macos:
+    name: macos
+    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          global-json-file: global.json
+
+      - name: Restore
+        run: |
+          dotnet restore rendlio.sln
+          dotnet restore apps/apps.sln
+          dotnet restore native/native.sln
+
+      - name: Build (warnings are errors)
+        run: dotnet build rendlio.sln -c Release --no-restore -warnaserror
+
+      - name: Test
+        run: |
+          dotnet test rendlio.sln -c Release --no-build \
+            --logger trx \
+            --results-directory artifacts/test-results
+
+      - name: Test gate
+        if: ${{ !cancelled() }}
+        run: dotnet run --project tools/test-gate -c Release --no-build -- check --results artifacts/test-results
+
+      - name: Upload test results
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: test-results-macos
+          path: artifacts/test-results
+          retention-days: 14

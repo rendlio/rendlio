@@ -3,7 +3,7 @@
   "assemblies": [
     { "assembly": "Rendlio.Analyzers.Tests", "framework": "net10.0", "minimumExecuted": 159 },
     { "assembly": "Rendlio.Charts.Tests", "framework": "net10.0", "minimumExecuted": 456 },
-    { "assembly": "Rendlio.Cli.Tests", "framework": "net10.0", "minimumExecuted": 1218 },
+    { "assembly": "Rendlio.Cli.Tests", "framework": "net10.0", "minimumExecuted": 1217 },
     { "assembly": "Rendlio.Engine.Tests", "framework": "net10.0", "minimumExecuted": 773 },
     { "assembly": "Rendlio.Fuzz.Tests", "framework": "net10.0", "minimumExecuted": 506 },
     { "assembly": "Rendlio.Harness", "framework": "net10.0", "minimumExecuted": 1282 },
@@ -30,7 +30,7 @@
     { "assembly": "gen-features.Tests", "framework": "net10.0", "minimumExecuted": 128 },
     { "assembly": "licence-gate.Tests", "framework": "net10.0", "minimumExecuted": 293 },
     { "assembly": "sec-status.Tests", "framework": "net10.0", "minimumExecuted": 64 },
-    { "assembly": "test-gate.Tests", "framework": "net10.0", "minimumExecuted": 131 },
+    { "assembly": "test-gate.Tests", "framework": "net10.0", "minimumExecuted": 130 },
     { "assembly": "zoo-sweep.Tests", "framework": "net10.0", "minimumExecuted": 49 }
   ]
 }

@@ -17,8 +17,7 @@ namespace Rendlio.Cli.Tests;
 /// about a sample of them.
 /// </para>
 /// <para>
-/// It also keeps these tests runnable under the no-build step CI drives this project with
-/// (<c>build.yml</c>'s "CLI spec snapshot check"): a referenced executable's assembly is copied into
+/// It also keeps these tests runnable project-level with <c>--no-build</c>: a referenced executable's assembly is copied into
 /// this project's output but its host configuration is not, so a spawn would be testing whatever
 /// happened to be on disk.
 /// </para>

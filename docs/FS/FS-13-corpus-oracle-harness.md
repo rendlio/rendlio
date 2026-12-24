@@ -325,8 +325,8 @@ cadence satisfies a weekly one a fortiori, which is what the paragraph above say
 §4 proposes this section say in place of the bare "weekly". What has NOT moved is `OPEN-18`: the M1
 row still cannot go clean, so `harness coverage` still reports every gap and exits 1, and a gate that
 cannot pass may not be the thing that reddens a nightly whose job is to find fidelity regressions.
-The step therefore runs `continue-on-error` and prints its gaps into the job summary — the same
-arrangement `build.yml` gives the REG002 fixture backlog, and for the same reason. **Flipping it to
+The step therefore runs `continue-on-error` and prints its gaps into the job summary.
+**Flipping it to
 blocking is `OPEN-18`'s change and nothing else's**; the verb's own exit code is already the blocking
 one, so what that change moves is a line of YAML rather than any rule here. The whole job remains
 disabled behind the `NIGHTLY_ENABLED` variable, the self-hosted `corpus` runner and a

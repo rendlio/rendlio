@@ -1,5 +1,8 @@
 # `apps/converter-worker/` — the FS-16 queue worker
 
+The online playground is closed. Where this page names `playground-api` or `playground-email`, it means
+services that have left the tree; the worker stays because the release builds its image from here.
+
 The playground's conversion worker: it takes a message off the `conversions` queue, runs the
 `rendlio` CLI **as a child process**, and publishes the job's outcome. It never links engine code —
 the seam is a process boundary (FS-00 §4, FS-16 §1), which is what lets swap day replace one binary

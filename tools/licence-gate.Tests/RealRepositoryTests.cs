@@ -713,10 +713,10 @@ public sealed class RealRepositoryTests
     /// </summary>
     private static readonly (string Id, string[] FormerLaneRoots)[] SharedPdfSharpTransitives =
     [
-        ("Microsoft.Extensions.DependencyInjection", ["apps/playground-api", "apps/converter-worker"]),
+        ("Microsoft.Extensions.DependencyInjection", ["apps/converter-worker"]),
         ("Microsoft.Extensions.DependencyInjection.Abstractions", []),
-        ("Microsoft.Extensions.Logging", ["apps/playground-api", "apps/converter-worker"]),
-        ("Microsoft.Extensions.Logging.Abstractions", ["apps/playground-api", "apps/converter-worker"]),
+        ("Microsoft.Extensions.Logging", ["apps/converter-worker"]),
+        ("Microsoft.Extensions.Logging.Abstractions", ["apps/converter-worker"]),
         ("Microsoft.Extensions.Options", []),
         ("Microsoft.Extensions.Primitives", []),
     ];
@@ -795,8 +795,7 @@ public sealed class RealRepositoryTests
         // that has a lock file — the same derivation and the same strings DEP008 compares, so a new
         // project scaffolded under apps/converter-worker reds this until the rows widen — and the
         // engine half is §A.7's admitted set of engine directories. The check is a lower bound,
-        // exactly as its apps/-group sibling is: extra directories are fine, and four of these
-        // rows carry an apps/playground-email one that no group label ever named.
+        // exactly as its apps/-group sibling is: extra directories are fine.
         DependencyPolicy policy = LoadPolicy();
 
         string[] projectDirectories =
