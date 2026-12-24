@@ -240,6 +240,15 @@ jobs:
           echo "RELEASE_DATE=$(date -u -d "@$epoch" +%Y-%m-%d)" >> "$GITHUB_ENV"
           echo "release date: $(date -u -d "@$epoch" +%Y-%m-%d) (epoch $epoch)"
 
+      # The text of the GitHub release is written by hand and reviewed like code. Asked for here and
+      # not at the last step, so a tag without one stops before anything is built or published.
+      - name: Refuse a tag that has no release notes
+        run: |
+          test -s "docs/release-notes/$VERSION.md" || {
+            echo "::error::docs/release-notes/$VERSION.md is missing; write what changed, the known limits and how to check a download, then tag again."
+            exit 1
+          }
+
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           global-json-file: global.json
@@ -908,7 +917,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          flags=(--draft --verify-tag --generate-notes)
+          flags=(--draft --verify-tag --notes-file "docs/release-notes/$VERSION.md")
           if [ "$PRERELEASE" = "true" ]; then
             flags+=(--prerelease)
           fi

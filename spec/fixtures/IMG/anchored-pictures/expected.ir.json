@@ -1,7 +1,7 @@
 {
   "irVersion": "1.0",
   "meta": {
-    "engineVersion": "1.0.1",
+    "engineVersion": "1.0.2",
     "sourceSha256": "c86afd2fc367122a1f861843228882fd419c560d8b9810c3a8b7302f8b30e4c1",
     "deterministic": true,
     "title": null

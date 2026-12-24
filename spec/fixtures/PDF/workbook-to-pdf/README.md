@@ -97,7 +97,7 @@ entry is not ink, and `out.pdf` is the same 13 216 bytes it was before the entry
 ### The deterministic digest
 
 ```
-sha256(out.pdf) = 85c0d05f1df5c4cd3c82b4bfd4ab958ca2b9cd31cc5bd3c8e445efb814739911
+sha256(out.pdf) = 687e20c32f42978b8b4607b93cf14e39e30a84dfd67e17c5c4cb5498e26c2bba
 ```
 
 **One constant, asserted by the Windows run and by the Ubuntu run** —
@@ -110,7 +110,7 @@ bytes on a page stream, which is exactly why the encoder is first-party.
 
 **It also moves with the engine version, and that is not a leak in the pin.** FS-07 §9 makes
 `Producer` = `Rendlio Sheets <semver>`, so the version is a string in every document this pipeline
-writes; the digest above was measured at **1.0.1**, and the test asserts that version *first* so a
+writes; the digest above was measured at **1.0.2**, and the test asserts that version *first* so a
 release bump reds with the cause named rather than with a hex mismatch to diagnose. Nothing else
 this build carries reaches the file: the release date, the commit and `meta.engineVersion` are in the
 report and the IR, not in the PDF.

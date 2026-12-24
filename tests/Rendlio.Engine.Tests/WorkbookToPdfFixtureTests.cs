@@ -52,7 +52,7 @@ public sealed class WorkbookToPdfFixtureTests
     /// whole of the difference.
     /// </remarks>
     private const string DeterministicPdfSha256 =
-        "85c0d05f1df5c4cd3c82b4bfd4ab958ca2b9cd31cc5bd3c8e445efb814739911";
+        "687e20c32f42978b8b4607b93cf14e39e30a84dfd67e17c5c4cb5498e26c2bba";
 
     /// <summary>
     /// The engine version <see cref="DeterministicPdfSha256"/> was measured at, and the one thing
@@ -67,7 +67,7 @@ public sealed class WorkbookToPdfFixtureTests
     /// three so the failure names that cause instead of leaving a hex or a byte count to be
     /// diagnosed. The release date and the commit reach neither artefact.
     /// </remarks>
-    private const string DeterministicPdfEngineVersion = "1.0.1";
+    private const string DeterministicPdfEngineVersion = "1.0.2";
 
     /// <summary>The FS-07 §1 header a <see cref="PdfProfile.Pdf17"/> document opens with.</summary>
     private const string Header = "%PDF-1.7";
