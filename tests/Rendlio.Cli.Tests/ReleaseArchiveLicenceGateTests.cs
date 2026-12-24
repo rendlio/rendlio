@@ -45,6 +45,12 @@ public sealed class ReleaseArchiveLicenceGateTests
     /// <summary>The step that reads the same documents back out of the finished product image.</summary>
     private const string ImageRefusalStep = "Refuse a product image that carries no licence texts";
 
+    /// <summary>The step that makes the tool package.</summary>
+    private const string PackStep = "Pack Rendlio.Sheets.Tool";
+
+    /// <summary>The step that reads the four formula libraries back out of the tool package.</summary>
+    private const string PackageLibraryStep = "Refuse a tool package that lacks a formula library";
+
     /// <summary>
     /// The product image's recipe — the third distribution, and the one whose staging is a
     /// <c>COPY</c> rather than a <c>cp</c>.
@@ -115,6 +121,10 @@ public sealed class ReleaseArchiveLicenceGateTests
     /// </summary>
     private static readonly Regex RequiredSeed =
         new(@"required=""(?<seed>[^""$]*)""", RegexOptions.None);
+
+    /// <summary>One platform of the <c>native-shim</c> matrix.</summary>
+    private static readonly Regex MatrixLibrary =
+        new(@"rid: (?<rid>\S+)\n\s+triple: \S+\n\s+lib: (?<lib>\S+)", RegexOptions.None);
 
     [Fact]
     public void The_root_documents_are_staged_before_the_archive_is_made()
@@ -488,6 +498,56 @@ public sealed class ReleaseArchiveLicenceGateTests
                         + "publication it gates is decoration.");
             }
         }
+    }
+
+    [Fact]
+    public void No_tool_package_leaves_the_job_before_its_formula_libraries_are_read_back()
+    {
+        // A package packed without the libraries looks like any other: the pack is green, and the
+        // tool converts and says only in its report that rules were skipped. A release collects them
+        // before it builds, and this holds that the package itself is opened too, on every tag,
+        // between the pack and everything that sends the package out.
+        List<(string Label, string Body)> steps = Steps();
+        int pack = steps.FindIndex(static step => string.Equals(step.Label, PackStep, StringComparison.Ordinal));
+        int check = steps.FindIndex(static step => string.Equals(step.Label, PackageLibraryStep, StringComparison.Ordinal));
+
+        pack.ShouldBeGreaterThanOrEqualTo(0, $"{Workflow} no longer has a '{PackStep}' step.");
+        check.ShouldBeGreaterThan(pack, $"'{PackageLibraryStep}' has to read the package '{PackStep}' made.");
+        steps[check].Body.ShouldNotContain(
+            "if: ${{",
+            Case.Sensitive,
+            $"'{PackageLibraryStep}' is conditional: the draft release carries the package anyway.");
+        foreach ((string marker, string verb) in AssetEscapes)
+        {
+            check.ShouldBeLessThan(
+                steps.FindIndex(step => step.Body.Contains(marker, StringComparison.Ordinal)),
+                $"{Workflow} runs the step that {verb} (`{marker}`) before '{PackageLibraryStep}'.");
+        }
+    }
+
+    [Fact]
+    public void The_tool_package_is_asked_for_every_library_the_release_builds()
+    {
+        // The matrix that builds the libraries is the list; the two steps that spell it out again
+        // are held to it, so that a fifth platform cannot be built and then left out unnoticed.
+        string[] built =
+        [
+            .. MatrixLibrary.Matches(ReadWorkflow())
+                .Select(static match => $"{match.Groups["rid"].Value}:{match.Groups["lib"].Value}")
+                .Order(StringComparer.Ordinal),
+        ];
+        built.Length.ShouldBe(4, $"{Workflow}'s native-shim matrix no longer reads as rid, triple and lib.");
+
+        foreach (string step in new[] { "Every shipping RID brought a library", PackageLibraryStep })
+        {
+            string[] asked = [.. WordList(JoinContinuations(StepBody(step)), "pair").Order(StringComparer.Ordinal)];
+            asked.ShouldBe(built, $"'{step}' does not name the libraries the matrix builds.");
+        }
+
+        string body = StepBody(PackageLibraryStep);
+        body.ShouldContain(@"want=""tools/net10.0/any/runtimes/$rid/native/$lib""");
+        body.ShouldContain(@"unzip -p ""$nupkg"" ""$want"" | cmp -s - ""$built""");
+        body.ShouldContain(@"exit ""$status""");
     }
 
     /// <summary>

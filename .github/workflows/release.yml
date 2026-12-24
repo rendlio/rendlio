@@ -333,6 +333,37 @@ jobs:
             exit 1
           }
 
+      # The formula library, read back out of the package. The package is a distribution of its own
+      # and nothing else opens it for this: the check above reads the download, the archive check
+      # below reads the four archives, and the licence check before the push looks for three texts.
+      # The csproj glob is silent on an empty tree, so a pack that lost the libraries is green, and
+      # the tool it makes converts, skips the conditional-formatting rules that need the library and
+      # says so only in its report (FS-11 §2.7 (g) case 1).
+      #
+      # Byte for byte against what the native-shim job built, so that an empty or an older file does
+      # not pass. Not behind RELEASE_PACK_ENABLED: the draft release carries this package whatever
+      # the switch says.
+      - name: Refuse a tool package that lacks a formula library
+        run: |
+          nupkg="artifacts/dist/$TOOL_ID.$VERSION.nupkg"
+          status=0
+          for pair in linux-x64:librendlio_recalc_shim.so \
+                      linux-arm64:librendlio_recalc_shim.so \
+                      win-x64:rendlio_recalc_shim.dll \
+                      osx-arm64:librendlio_recalc_shim.dylib; do
+            rid="${pair%%:*}"
+            lib="${pair#*:}"
+            built="artifacts/native/$rid/$lib"
+            want="tools/net10.0/any/runtimes/$rid/native/$lib"
+            if [ -s "$built" ] && unzip -p "$nupkg" "$want" | cmp -s - "$built"; then
+              echo "$rid: $want is the library this run built"
+            else
+              echo "::error::$nupkg does not carry $want as the native-shim job built it. src/Rendlio.Recalc takes it from artifacts/native/$rid/ at build time; nothing is published until the package holds all four."
+              status=1
+            fi
+          done
+          exit "$status"
+
       # The package, installed the way a user installs it, and asked what it is. Both banner
       # shapes FS-10 §3 prints, to stderr (FS-10 §1). Three claims: the tool resolves and runs,
       # its version is the tag's, and its release date is the tag's and not the development
