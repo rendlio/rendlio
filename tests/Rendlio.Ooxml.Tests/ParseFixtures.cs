@@ -1658,13 +1658,10 @@ internal static class ParseFixtures
     /// constructs W2112 and W5002 fire on. Between them those were the 13 warnings of the report
     /// this fixture is named for, and none of them survives.</para>
     /// <para><b>What is deliberately NOT in it.</b> A date on a <em>machine-composed built-in</em>
-    /// <c>numFmtId</c> — FS-02 §16.3's ids 14–17 and 20–22. Those record <c>F-NUM-builtin</c>
-    /// <c>approximated</c>, which is FS-09 §4's other disjunct and still exit 1; the floor took
-    /// the warning out of the verdict and not the occurrence, and re-grading the occurrence needs
-    /// the regional profile FS-02 §16.3 names. So the date here carries an <b>explicit
-    /// <c>numFmt</c></b>, which is what Excel itself writes for a format a user picked, and the
-    /// fixture's exit 0 is a claim about housekeeping rather than a claim the number-format front
-    /// has not earned yet.</para>
+    /// <c>numFmtId</c> — FS-02 §16.3's ids 14–17 and 20–22. Those raise W2112 (<c>info</c>), and
+    /// this fixture's claim is an empty <c>warnings</c> array. So the date here carries an
+    /// <b>explicit <c>numFmt</c></b>, which is what Excel itself writes for a format a user
+    /// picked.</para>
     /// </remarks>
     private static byte[] BuildPlainExcelExitZero()
     {

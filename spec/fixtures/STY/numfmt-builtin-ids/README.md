@@ -82,8 +82,8 @@ fixture: §6.3 owns the id → code step and stops there.
    transcription question rather than a locale one.
 7. `The_fallback_ids_are_reported_once_each_and_graded_against_FS_02s_feature` — the **exact set** of
    fourteen W2103 messages (23–36, one each, wording and severity from FS-02's own row) *and* the
-   exact set of twenty-two W2112 messages, one `approximated` occurrence of `F-NUM-builtin` carrying
-   both deviation sentences, no `rendered` occurrence of it, and exit 1. This is §16's cardinality
+   exact set of twenty-two W2112 messages, one `approximated` occurrence of `F-NUM-builtin` for the
+   fourteen aliased ids, no `rendered` occurrence of it, and exit 1. This is §16's cardinality
    rule, "emit W2103 once per id", §16.3's identical rule for W2112, and §5's carrier row placing
    both emitters at this resolution rather than inside `Compile`. Ten ids are in both sets — 27–36,
    aliased and machine-composed at once — which is how the fixture holds §16.3's "one id can owe

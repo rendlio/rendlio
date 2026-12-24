@@ -114,9 +114,8 @@ public static class NumberFormatWarnings
     /// <b>Info, not warn, and the severity is the decision.</b> Ids 14 and 22 are the ordinary date
     /// formats, so this fires on very nearly every real workbook — a <c>warn</c> there would drown
     /// <see cref="BuiltInApproximated"/>'s genuine substitutions in a message no reader can act on.
-    /// The fidelity claim is not carried by the severity anyway: §16 records an <c>approximated</c>
-    /// occurrence of <c>F-NUM-builtin</c> beside this row, and FS-10's ladder reaches exit 1 on that
-    /// alone.
+    /// Nothing on the page departs from what the file states (§16.3), so no occurrence is recorded
+    /// beside this row and a workbook with a plain date and nothing else to report exits 0.
     /// </remarks>
     public const string BuiltInMachineComposed = "W2112";
 
@@ -127,11 +126,9 @@ public static class NumberFormatWarnings
     /// </summary>
     /// <remarks>
     /// <para><b>A second code rather than a second wording of W2112, because it is a different
-    /// verdict.</b> W2112 says one of several equally real codes was chosen for the reader and
-    /// grades <c>F-NUM-builtin</c> <c>approximated</c>; this says the reader supplied the machine's
-    /// own answer and nothing was approximated, so the same id grades <c>rendered</c>. A consumer
-    /// filtering on a code has to be able to tell those apart, and one code carrying both verdicts
-    /// could not be filtered on at all.</para>
+    /// verdict.</b> W2112 says one of several equally real codes was chosen for the reader; this
+    /// says the reader supplied the machine's own answer. A consumer filtering on a code has to be
+    /// able to tell those apart, and one code carrying both could not be filtered on at all.</para>
     /// <para><b>Info, and it stays said.</b> It is not a deviation, so nothing turns on it — but an
     /// id that composes from a profile is an id whose printed string depends on a value the command
     /// line supplied, and a report that went silent the moment the answer was supplied would leave

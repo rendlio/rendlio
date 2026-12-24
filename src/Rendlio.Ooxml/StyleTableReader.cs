@@ -120,24 +120,6 @@ public static class StyleTableReader
         + "for it.";
 
     /// <summary>
-    /// The deviation wording for <c>F-NUM-builtin</c> when §6.3's second step landed on one of the
-    /// thirteen ids Excel composes from the authoring machine's regional settings. One sentence for
-    /// every occurrence, for the same reason as <see cref="UnknownNumberFormatDetail"/>.
-    /// </summary>
-    /// <remarks>
-    /// A separate wording from <see cref="ApproximatedNumberFormatDetail"/> because it is a
-    /// different deviation: nothing was substituted for want of data, one of several equally real
-    /// answers was chosen. A workbook can earn both, and a reserved id aliasing a machine-composed
-    /// one earns both by itself.
-    /// </remarks>
-    internal const string MachineComposedNumberFormatDetail =
-        "A cell format names a built-in numFmtId whose code Excel composes from the authoring "
-        + "machine's regional settings — the currency symbol for ids 5–8/42/44, the short-date and "
-        + "time patterns for 14–17/20–22 — so it has no single code to render. FS-02 §16 pins one, "
-        + "because a deterministic renderer has no machine to read (FS-00 §3 R4). The warnings "
-        + "beside this entry name each id and the string pinned for it.";
-
-    /// <summary>
     /// Reads the workbook's style part.
     /// </summary>
     /// <param name="package">The container, already validated by the FS-12 §3 walk.</param>
@@ -158,7 +140,7 @@ public static class StyleTableReader
     /// <param name="regional">
     /// The run's <c>--regional-profile</c> composition (FS-02 §16.4), or <see langword="null"/> for
     /// FS-02 §16's pinned codes. §16.4's two reports — <b>W2112</b> for a pin and <b>W2113</b> for a
-    /// composition — are decided from it, and so is whether <c>F-NUM-builtin</c> is graded at all.
+    /// composition — are decided from it.
     /// </param>
     /// <returns>
     /// The style table, or <see cref="StyleTable.Synthetic"/> when the workbook points at no style
@@ -422,9 +404,8 @@ public static class StyleTableReader
             // exclusive and silently drop whichever test ran second.
             // §16.3's two answers, split rather than branched on at the emit site: an id whose
             // code the run's profile composed is not the same finding as one §16 pinned a string
-            // for, and the F-NUM-builtin grade below turns on which of the two lists is non-empty.
-            // A profile that answers some of a workbook's machine-composed ids and not others —
-            // ids 15-17 are always in the second list (FS-02 OPEN-27) — puts entries in both.
+            // for. A profile that answers some of a workbook's machine-composed ids and not others —
+            // ids 15-17 are always in the first list (FS-02 OPEN-27) — puts entries in both.
             List<EffectiveNumberFormat> machineComposed =
                 [.. effective.Where(static one => one.MachineComposed && one.ComposedFrom is null)];
             List<EffectiveNumberFormat> profileComposed =
@@ -496,28 +477,19 @@ public static class StyleTableReader
                 _location,
                 unknown.Count > 0 ? UnknownNumberFormatDetail : null);
 
-            // FS-02's feature, graded from FS-01's ladder — §16 says both of its deviation paths
-            // report `approximated`, and this is the step that took them. Only those arms: an id
-            // §16 pins a fixed code for was not approximated *here*, and claiming `rendered` for
-            // F-NUM-builtin would be this stage vouching for a rendering it never performs — the
-            // pinned code still has to compile and format, which is FS-02's and FS-03's to grade.
-            //
-            // One Add, with the detail composed from which arms fired, rather than one Add per arm:
-            // ReportBuilder.Add keeps the FIRST non-null detail for an aggregate, so two calls
-            // would silently drop the second sentence in exactly the workbook that earned both.
-            if (approximated.Count > 0 || machineComposed.Count > 0)
+            // FS-02's feature, graded from FS-01's ladder — and only for the ids §16.2 substitutes a
+            // code for. An id §16 pins a code for was not approximated, whether Excel holds that
+            // code fixed or composes it from a machine (§16.3: the file states no code, so there is
+            // none the page departs from, and W2112 above names the string that was chosen). And
+            // `rendered` is not claimed for it either: the pinned code still has to compile and
+            // format, which is FS-02's and FS-03's to grade and nothing this stage performs.
+            if (approximated.Count > 0)
             {
                 report.Add(
                     Features.F_NUM_Builtin,
                     FeatureStatus.Approximated,
                     _location,
-                    (approximated.Count > 0, machineComposed.Count > 0) switch
-                    {
-                        (true, true) =>
-                            ApproximatedNumberFormatDetail + " " + MachineComposedNumberFormatDetail,
-                        (true, false) => ApproximatedNumberFormatDetail,
-                        _ => MachineComposedNumberFormatDetail,
-                    });
+                    ApproximatedNumberFormatDetail);
             }
 
             // §6.2 read as written. `rendered` even when an `@xfId` was out of range: the section

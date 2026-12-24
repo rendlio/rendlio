@@ -34,7 +34,8 @@ W2112  Built-in numFmtId 14 has no single code; pinned to 'm/d/yyyy'
 ```
 
 That is the report telling you, at the moment of the decision, that a choice was made you might want
-to make differently.
+to make differently. It is a note (`info`) and not a fault: a workbook whose only finding is this one
+ends with exit code **0**.
 
 ## Making it differently: `--regional-profile`
 
@@ -52,8 +53,7 @@ Now ten of those thirteen ids are composed rather than pinned — all but 15, 16
 W2113  Built-in numFmtId 14 composed from regional profile 'de-CH' as 'dd.mm.yyyy'
 ```
 
-The deviation is gone, so the occurrence that reported it is gone with it — a workbook whose only
-finding was the pinned date now exits **0** rather than 1.
+This is a note too, and the exit code is the same with a profile and without one.
 
 ### The shipped profiles
 

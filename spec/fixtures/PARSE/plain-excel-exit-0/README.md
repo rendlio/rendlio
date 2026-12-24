@@ -67,14 +67,11 @@ assertion about `warnings` alone.
 
 ## What is deliberately NOT here, and why
 
-**A date on a machine-composed built-in `numFmtId`** — FS-02 §16.3's ids 14–17 and 20–22. Those
-record `F-NUM-builtin` **`approximated`**, and `approximated` is FS-09 §4's *other* disjunct: the
-severity floor took the `info` warning (W2112) out of the verdict and left the occurrence in. A
-built-in-dated workbook therefore still exits 1, and will until the regional-profile front lets the
-occurrence be graded `rendered` — FS-02 §16.3 states that in as many words so the two fronts agree.
-So A2 carries an **explicit `numFmt`** (`dd/mm/yyyy`, id 164), which is what Excel writes for a
-format a user picked, and this fixture's exit 0 is a claim about housekeeping rather than a claim
-the number-format front has not earned.
+**A date on a machine-composed built-in `numFmtId`** — FS-02 §16.3's ids 14–17 and 20–22. Such a
+date exits 0 as well since RE-828, but it puts a W2112 (`info`) in the report, and this fixture's
+claim at the parse stage is an **empty** `warnings` array. So A2 carries an **explicit `numFmt`**
+(`dd/mm/yyyy`, id 164), which is what Excel writes for a format a user picked. The built-in date is
+`PlainDateExitZeroTests`' (`tests/Rendlio.Cli.Tests`), on the built program.
 
 **The font substitution's `approximated` occurrence — a residual this fixture recorded, and which
 RE-1169 has since resolved.** It used to read: converting these bytes end to end records
@@ -101,8 +98,6 @@ floor; and nothing else reaches the verdict. `PlainExcelExitZeroPipelineTests`
 (`tests/Rendlio.Engine.Tests`) is where that is asserted rather than asserted-about: it converts
 this workbook end to end, censuses `features[]`, censuses the `warnings` array, and then resolves
 FS-09 §4's ladder over booleans read off that very report. It comes back 0.
-
-The number-format residual above is unchanged and is still the other front.
 
 **Anything that reports `unsupported` or `approximated`.** One occurrence of either would take the
 file off its exit-0 claim and the claim would say nothing. That is the same discipline

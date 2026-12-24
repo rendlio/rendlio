@@ -14,10 +14,9 @@ namespace Rendlio.Ooxml.Tests;
 /// one of those codes; this class owns the only claim none of them can make on its own, which is
 /// that <em>nothing else</em> is left.</para>
 /// <para>The fixture is deliberately short of one thing an ordinary save has: a date on a
-/// machine-composed built-in <c>numFmtId</c>. That records <c>F-NUM-builtin</c>
-/// <c>approximated</c>, which is FS-09 §4's other disjunct and is still exit 1 — FS-02 §16.3 says
-/// why and names the front that will change it. The date here carries an explicit
-/// <c>numFmt</c> instead, which is what Excel writes for a format a user picked.</para>
+/// machine-composed built-in <c>numFmtId</c>. That raises W2112 (<c>info</c>, FS-02 §16.3), and the
+/// claim here is an empty array. The date here carries an explicit <c>numFmt</c> instead, which is
+/// what Excel writes for a format a user picked.</para>
 /// <para><b>The claim here is scoped to the parse stage because of where this suite sits, not
 /// because of what the file can earn.</b> That distinction used to be moot: converting these same
 /// bytes end to end recorded <c>F-TXT-metric-subst</c> and <c>F-TXT-resolution</c> at

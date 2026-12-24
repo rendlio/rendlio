@@ -485,15 +485,12 @@ public sealed class XfResolutionFixtureTests
             .ShouldBe([WarningSeverity.Info]);
 
         // Ten ids are in BOTH lists — 27–36, aliased and machine-composed at once — so the two
-        // warnings are not exclusive and the workbook earns both details on one occurrence.
+        // warnings are not exclusive. The occurrence below is the aliased ids' alone (§16.3).
         fallback.Intersect(machineComposed).Count().ShouldBe(10);
 
         FeatureEntry entry = run.Feature(Features.F_NUM_Builtin, FeatureStatus.Approximated);
         entry.Count.ShouldBe(1);
-        entry.Detail.ShouldBe(
-            StyleTableReader.ApproximatedNumberFormatDetail
-            + " "
-            + StyleTableReader.MachineComposedNumberFormatDetail);
+        entry.Detail.ShouldBe(StyleTableReader.ApproximatedNumberFormatDetail);
         run.HasFeature(Features.F_NUM_Builtin, FeatureStatus.Rendered).ShouldBeFalse();
         run.ExitCode.ShouldBe(1);
     }

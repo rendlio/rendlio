@@ -57,7 +57,7 @@ public enum NumberFormatOrigin
 /// 16.0.20326.20100).</para>
 /// <para>Rendlio has no machine to read — FS-00 §3 R4 forbids one — so §16 pins one string per id,
 /// and this flag is how that choice stops being <b>silent</b>: the caller emits <b>W2112</b> once
-/// per distinct id and records <c>F-NUM-builtin</c> as <c>approximated</c>. Orthogonal to
+/// per distinct id. Orthogonal to
 /// <paramref name="Origin"/> on purpose. A reserved id that aliases a machine-composed one is both
 /// approximated and machine-composed, and owes both warnings — they are two different facts about
 /// it, and FS-02 OPEN-25 (c) says so of ids 32–35 in as many words.</para>
@@ -72,10 +72,9 @@ public enum NumberFormatOrigin
 /// host passed no profile for, and every machine-composed id a profile cannot answer (15–17, per
 /// FS-02 OPEN-27).</para>
 /// <para>This is what separates the two reports §16.3 owes. Null with
-/// <paramref name="MachineComposed"/> set is the pin, and the caller emits <b>W2112</b> and records
-/// <c>F-NUM-builtin</c> <c>approximated</c>; non-null is a composition from a value the host
-/// supplied, and the caller emits <b>W2113</b> and grades that id <c>rendered</c> — nothing was
-/// approximated, the machine's own answer was used.</para>
+/// <paramref name="MachineComposed"/> set is the pin, and the caller emits <b>W2112</b>;
+/// non-null is a composition from a value the host supplied, and the caller emits <b>W2113</b>.
+/// Neither is an approximation (§16.3), so neither records an occurrence of <c>F-NUM-builtin</c>.</para>
 /// </param>
 public sealed record EffectiveNumberFormat(
     int Id,

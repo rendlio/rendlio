@@ -254,10 +254,7 @@ public sealed class NumBuiltinsFixtureTests
 
         FeatureEntry entry = run.Feature(Features.F_NUM_Builtin, FeatureStatus.Approximated);
         entry.Count.ShouldBe(1);
-        entry.Detail.ShouldBe(
-            StyleTableReader.ApproximatedNumberFormatDetail
-            + " "
-            + StyleTableReader.MachineComposedNumberFormatDetail);
+        entry.Detail.ShouldBe(StyleTableReader.ApproximatedNumberFormatDetail);
         run.HasFeature(Features.F_NUM_Builtin, FeatureStatus.Rendered).ShouldBeFalse();
         run.Status.ShouldNotBe(ReportStatus.UnsupportedContent);
         run.ExitCode.ShouldBe(1);

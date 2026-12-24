@@ -130,11 +130,12 @@ section defines the four statuses; it deliberately does not enumerate what count
 because that is a fact about the construct and is known only where the construct is specified —
 FS-06 §3.1 rules that a metric-compatible font substitution changes the outlines and none of the
 geometry and is therefore `rendered`, while the rows of the same table whose substitute carries
-different advances stay `approximated`; FS-02 §16.3 rules that a machine-composed built-in format id pinned to one code
-is `approximated`. Two limits hold whatever the module decides. The argument must be about what the
-conversion produced and never about the verdict §4 derives — §4 says why, and a re-grade reached
-from the exit code is the exemption it refuses under another name. And a deviation must be
-*documented*: an `approximated` or `unsupported` entry whose `detail` says nothing has recorded that
+different advances stay `approximated`; FS-02 §16.3 rules that a built-in format id Excel composes a
+code for from the machine is not approximated when one of those codes is printed, while an id whose
+code was substituted for want of data is. Two limits hold whatever the module decides. The argument
+must be about what the conversion produced and never about the verdict §4 derives — §4 says why, and
+a re-grade reached from the exit code is the exemption it refuses under another name. And a deviation
+must be *documented*: an `approximated` or `unsupported` entry whose `detail` says nothing has recorded that
 something is wrong without recording what, which is the outcome FS-00 §3's no-silent-approximation
 rule exists to prevent.
 

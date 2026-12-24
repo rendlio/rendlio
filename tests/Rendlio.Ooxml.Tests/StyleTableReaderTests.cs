@@ -416,14 +416,27 @@ public sealed class StyleTableReaderTests
         run.Feature(Features.F_STY_NumfmtTable, FeatureStatus.Approximated).Detail
             .ShouldBe(StyleTableReader.UnknownNumberFormatDetail);
 
-        // Id 27 aliases id 14, which is machine-composed, so this run earns both of §16's deviation
-        // sentences on one occurrence — the composed detail, in the order the emitter writes it.
         run.Feature(Features.F_NUM_Builtin, FeatureStatus.Approximated).Detail
-            .ShouldBe(
-                StyleTableReader.ApproximatedNumberFormatDetail
-                + " "
-                + StyleTableReader.MachineComposedNumberFormatDetail);
+            .ShouldBe(StyleTableReader.ApproximatedNumberFormatDetail);
         run.ExitCode.ShouldBe(1);
+    }
+
+    [Fact]
+    public void A_regional_built_in_id_is_reported_and_is_no_approximation()
+    {
+        // FS-02 §16.3: every id whose code Excel composes from the machine. The file states no code,
+        // so the printed one departs from nothing in it: the warning stays, no occurrence, exit 0.
+        int[] ids = [.. BuiltInFormatCodes.MachineComposedIds.Order()];
+        string body = MinimalTables + StylePackage.CellFormats(
+            [.. ids.Select(static id => FormattableString.Invariant($"<xf numFmtId=\"{id}\"/>"))]);
+
+        StyleRunResult run = StyleRun.Build(StylePackage.With(body));
+
+        run.Warnings.Select(static warning => (warning.Code, warning.Severity)).ShouldBe(
+            ids.Select(static _ => (NumberFormatWarnings.BuiltInMachineComposed, WarningSeverity.Info)));
+        run.HasFeature(Features.F_NUM_Builtin, FeatureStatus.Approximated).ShouldBeFalse();
+        run.HasFeature(Features.F_NUM_Builtin, FeatureStatus.Rendered).ShouldBeFalse();
+        run.ExitCode.ShouldBe(0);
     }
 
     [Fact]

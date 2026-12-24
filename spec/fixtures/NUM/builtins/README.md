@@ -298,7 +298,7 @@ Reporting, `tests/Rendlio.Ooxml.Tests` (the real emitter, `StyleTableReader`):
     the override silences the warning its id would have earned.
 16. `NumBuiltinsFixtureTests.The_workbook_reports_one_W2103_per_fallback_id_and_one_graded_occurrence`
     — fifteen W2103 warnings by exact message, one `approximated` occurrence of `F-NUM-builtin`
-    carrying both deviation sentences, exit 1.
+    for those fifteen ids, exit 1.
 17. `NumBuiltinsFixtureTests.No_pinned_id_the_workbook_uses_is_approximated` — the other direction:
     an id §16 prints a code for owes the report no W2103.
 18. `NumBuiltinsFixtureTests.The_reserved_time_ids_render_a_time_where_their_block_neighbours_render_a_date`
