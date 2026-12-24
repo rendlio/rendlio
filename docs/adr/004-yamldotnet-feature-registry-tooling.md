@@ -6,7 +6,7 @@
 
 ## Decision
 
-`tools/gen-features` takes exactly one package dependency: **YamlDotNet 16.3.0**, pinned in
+`tools/gen-features` takes exactly one package dependency: **YamlDotNet 18.1.2**, pinned in
 `Directory.Packages.props`. Nothing under `src/` references it, and nothing that ships to a
 consumer does.
 
@@ -14,7 +14,7 @@ consumer does.
 
 | Package | Version | Licence | SPDX | Allowed by FS-00 §5 |
 |---|---|---|---|---|
-| YamlDotNet | 16.3.0 | MIT | `MIT` | yes |
+| YamlDotNet | 18.1.2 | MIT | `MIT` | yes |
 
 The package's `licenseExpression` on nuget.org is `MIT`, and the repository
 (`aaubry/YamlDotNet`) ships the MIT text. It has **no** package dependencies of its own, so

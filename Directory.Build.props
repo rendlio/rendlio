@@ -45,6 +45,13 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Features>strict</Features>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- NU1901..NU1904 say that a package has a published advisory. That is news about the world
+         and not about this source, and it can arrive on any day: 1.0.1 stopped building from source
+         the day after its release because of one (YamlDotNet 16.3.0, which only tools and tests
+         use). For everybody else it stays a warning; in this repo's own workflows it is an error,
+         by the switch every one of them sets (see RestoreLockedMode below), so it cannot be
+         overlooked here. -->
+    <WarningsNotAsErrors Condition="'$(RENDLIO_LOCKED_RESTORE)' != 'true'">$(WarningsNotAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
     <WarningLevel>9999</WarningLevel>
     <AnalysisLevel>latest-Recommended</AnalysisLevel>
     <CodeAnalysisTreatWarningsAsErrors>true</CodeAnalysisTreatWarningsAsErrors>

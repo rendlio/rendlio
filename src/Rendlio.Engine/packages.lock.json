@@ -44,21 +44,21 @@
       "rendlio.charts": {
         "type": "Project",
         "dependencies": {
-          "Rendlio.Ir": "[1.0.1, )",
-          "Rendlio.Model": "[1.0.1, )",
-          "Rendlio.NumberFormats": "[1.0.1, )",
-          "Rendlio.Ooxml": "[1.0.1, )",
-          "Rendlio.Report": "[1.0.1, )",
-          "Rendlio.Text": "[1.0.1, )"
+          "Rendlio.Ir": "[1.0.0, )",
+          "Rendlio.Model": "[1.0.0, )",
+          "Rendlio.NumberFormats": "[1.0.0, )",
+          "Rendlio.Ooxml": "[1.0.0, )",
+          "Rendlio.Report": "[1.0.0, )",
+          "Rendlio.Text": "[1.0.0, )"
         }
       },
       "rendlio.images": {
         "type": "Project",
         "dependencies": {
-          "Rendlio.Ir": "[1.0.1, )",
-          "Rendlio.Model": "[1.0.1, )",
-          "Rendlio.Ooxml": "[1.0.1, )",
-          "Rendlio.Report": "[1.0.1, )"
+          "Rendlio.Ir": "[1.0.0, )",
+          "Rendlio.Model": "[1.0.0, )",
+          "Rendlio.Ooxml": "[1.0.0, )",
+          "Rendlio.Report": "[1.0.0, )"
         }
       },
       "rendlio.ir": {
@@ -67,12 +67,12 @@
       "rendlio.layout": {
         "type": "Project",
         "dependencies": {
-          "Rendlio.Ir": "[1.0.1, )",
-          "Rendlio.Model": "[1.0.1, )",
-          "Rendlio.NumberFormats": "[1.0.1, )",
-          "Rendlio.Ooxml": "[1.0.1, )",
-          "Rendlio.Report": "[1.0.1, )",
-          "Rendlio.Text": "[1.0.1, )"
+          "Rendlio.Ir": "[1.0.0, )",
+          "Rendlio.Model": "[1.0.0, )",
+          "Rendlio.NumberFormats": "[1.0.0, )",
+          "Rendlio.Ooxml": "[1.0.0, )",
+          "Rendlio.Report": "[1.0.0, )",
+          "Rendlio.Text": "[1.0.0, )"
         }
       },
       "rendlio.model": {
@@ -84,32 +84,32 @@
       "rendlio.ooxml": {
         "type": "Project",
         "dependencies": {
-          "Rendlio.Model": "[1.0.1, )",
-          "Rendlio.NumberFormats": "[1.0.1, )",
-          "Rendlio.Report": "[1.0.1, )"
+          "Rendlio.Model": "[1.0.0, )",
+          "Rendlio.NumberFormats": "[1.0.0, )",
+          "Rendlio.Report": "[1.0.0, )"
         }
       },
       "rendlio.recalc": {
         "type": "Project",
         "dependencies": {
-          "Rendlio.Model": "[1.0.1, )",
-          "Rendlio.Ooxml": "[1.0.1, )",
-          "Rendlio.Report": "[1.0.1, )"
+          "Rendlio.Model": "[1.0.0, )",
+          "Rendlio.Ooxml": "[1.0.0, )",
+          "Rendlio.Report": "[1.0.0, )"
         }
       },
       "rendlio.render.pdf": {
         "type": "Project",
         "dependencies": {
           "PDFsharp": "[6.2.0, )",
-          "Rendlio.Ir": "[1.0.1, )",
-          "Rendlio.Report": "[1.0.1, )"
+          "Rendlio.Ir": "[1.0.0, )",
+          "Rendlio.Report": "[1.0.0, )"
         }
       },
       "rendlio.render.png": {
         "type": "Project",
         "dependencies": {
-          "Rendlio.Ir": "[1.0.1, )",
-          "Rendlio.Report": "[1.0.1, )",
+          "Rendlio.Ir": "[1.0.0, )",
+          "Rendlio.Report": "[1.0.0, )",
           "SkiaSharp": "[3.119.0, )"
         }
       },
@@ -120,10 +120,10 @@
         "type": "Project",
         "dependencies": {
           "HarfBuzzSharp": "[8.3.1.1, )",
-          "Rendlio.Ir": "[1.0.1, )",
-          "Rendlio.Model": "[1.0.1, )",
-          "Rendlio.Ooxml": "[1.0.1, )",
-          "Rendlio.Report": "[1.0.1, )",
+          "Rendlio.Ir": "[1.0.0, )",
+          "Rendlio.Model": "[1.0.0, )",
+          "Rendlio.Ooxml": "[1.0.0, )",
+          "Rendlio.Report": "[1.0.0, )",
           "SkiaSharp": "[3.119.0, )"
         }
       },
@@ -236,21 +236,21 @@
       "rendlio.charts": {
         "type": "Project",
         "dependencies": {
-          "Rendlio.Ir": "[1.0.1, )",
-          "Rendlio.Model": "[1.0.1, )",
-          "Rendlio.NumberFormats": "[1.0.1, )",
-          "Rendlio.Ooxml": "[1.0.1, )",
-          "Rendlio.Report": "[1.0.1, )",
-          "Rendlio.Text": "[1.0.1, )"
+          "Rendlio.Ir": "[1.0.0, )",
+          "Rendlio.Model": "[1.0.0, )",
+          "Rendlio.NumberFormats": "[1.0.0, )",
+          "Rendlio.Ooxml": "[1.0.0, )",
+          "Rendlio.Report": "[1.0.0, )",
+          "Rendlio.Text": "[1.0.0, )"
         }
       },
       "rendlio.images": {
         "type": "Project",
         "dependencies": {
-          "Rendlio.Ir": "[1.0.1, )",
-          "Rendlio.Model": "[1.0.1, )",
-          "Rendlio.Ooxml": "[1.0.1, )",
-          "Rendlio.Report": "[1.0.1, )"
+          "Rendlio.Ir": "[1.0.0, )",
+          "Rendlio.Model": "[1.0.0, )",
+          "Rendlio.Ooxml": "[1.0.0, )",
+          "Rendlio.Report": "[1.0.0, )"
         }
       },
       "rendlio.ir": {
@@ -259,12 +259,12 @@
       "rendlio.layout": {
         "type": "Project",
         "dependencies": {
-          "Rendlio.Ir": "[1.0.1, )",
-          "Rendlio.Model": "[1.0.1, )",
-          "Rendlio.NumberFormats": "[1.0.1, )",
-          "Rendlio.Ooxml": "[1.0.1, )",
-          "Rendlio.Report": "[1.0.1, )",
-          "Rendlio.Text": "[1.0.1, )"
+          "Rendlio.Ir": "[1.0.0, )",
+          "Rendlio.Model": "[1.0.0, )",
+          "Rendlio.NumberFormats": "[1.0.0, )",
+          "Rendlio.Ooxml": "[1.0.0, )",
+          "Rendlio.Report": "[1.0.0, )",
+          "Rendlio.Text": "[1.0.0, )"
         }
       },
       "rendlio.model": {
@@ -276,32 +276,32 @@
       "rendlio.ooxml": {
         "type": "Project",
         "dependencies": {
-          "Rendlio.Model": "[1.0.1, )",
-          "Rendlio.NumberFormats": "[1.0.1, )",
-          "Rendlio.Report": "[1.0.1, )"
+          "Rendlio.Model": "[1.0.0, )",
+          "Rendlio.NumberFormats": "[1.0.0, )",
+          "Rendlio.Report": "[1.0.0, )"
         }
       },
       "rendlio.recalc": {
         "type": "Project",
         "dependencies": {
-          "Rendlio.Model": "[1.0.1, )",
-          "Rendlio.Ooxml": "[1.0.1, )",
-          "Rendlio.Report": "[1.0.1, )"
+          "Rendlio.Model": "[1.0.0, )",
+          "Rendlio.Ooxml": "[1.0.0, )",
+          "Rendlio.Report": "[1.0.0, )"
         }
       },
       "rendlio.render.pdf": {
         "type": "Project",
         "dependencies": {
           "PDFsharp": "[6.2.0, )",
-          "Rendlio.Ir": "[1.0.1, )",
-          "Rendlio.Report": "[1.0.1, )"
+          "Rendlio.Ir": "[1.0.0, )",
+          "Rendlio.Report": "[1.0.0, )"
         }
       },
       "rendlio.render.png": {
         "type": "Project",
         "dependencies": {
-          "Rendlio.Ir": "[1.0.1, )",
-          "Rendlio.Report": "[1.0.1, )",
+          "Rendlio.Ir": "[1.0.0, )",
+          "Rendlio.Report": "[1.0.0, )",
           "SkiaSharp": "[3.119.0, )"
         }
       },
@@ -312,10 +312,10 @@
         "type": "Project",
         "dependencies": {
           "HarfBuzzSharp": "[8.3.1.1, )",
-          "Rendlio.Ir": "[1.0.1, )",
-          "Rendlio.Model": "[1.0.1, )",
-          "Rendlio.Ooxml": "[1.0.1, )",
-          "Rendlio.Report": "[1.0.1, )",
+          "Rendlio.Ir": "[1.0.0, )",
+          "Rendlio.Model": "[1.0.0, )",
+          "Rendlio.Ooxml": "[1.0.0, )",
+          "Rendlio.Report": "[1.0.0, )",
           "SkiaSharp": "[3.119.0, )"
         }
       },

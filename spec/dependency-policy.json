@@ -2268,7 +2268,7 @@
     {
       "id": "YamlDotNet",
       "licence": "MIT",
-      "evidence": "nuspec 16.3.0: license type=expression value=MIT; ADR-004",
+      "evidence": "nuspec 18.1.2: license type=expression value=MIT; ADR-004",
       "restriction": "not-in-src",
       "why": "spec/features.yaml reader for tools/gen-features (ADR-004)."
     },

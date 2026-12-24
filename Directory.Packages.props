@@ -190,7 +190,7 @@
          docs/adr/004-yamldotnet-feature-registry-tooling.md. The tool uses the
          representation model (YamlStream) because the failure messages need
          line/column marks. Not referenced from src/ or from the engine tests. -->
-    <PackageVersion Include="YamlDotNet" Version="16.3.0" />
+    <PackageVersion Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
 
   <ItemGroup Label="src/Rendlio.Analyzers + its test suite">

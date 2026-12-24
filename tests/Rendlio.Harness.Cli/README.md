@@ -23,7 +23,7 @@ Assembly name is `harness`, so the built binary is invoked exactly the way FS-13
 - A member of `rendlio.sln`, so `dotnet build` covers it, `dotnet restore rendlio.sln` warms its
   packages for `tools/licence-gate`, and it cannot rot silently.
 - Five references, all load-bearing:
-  - **YamlDotNet** (ADR-004, the existing 16.3.0 pin) for the `meta.yaml` sidecars, the harness
+  - **YamlDotNet** (ADR-004, the existing 18.1.2 pin) for the `meta.yaml` sidecars, the harness
     config and the redacted confidential index. `spec/dependency-policy.json` restricts it to
     `not-in-src`, which this is.
   - **`tools/gen-features`** for `RegistryLoader`, so FS-13 §1.3 rule 3 checks feature tags with the
