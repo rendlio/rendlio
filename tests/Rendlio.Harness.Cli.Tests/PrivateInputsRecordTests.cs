@@ -1,58 +1,25 @@
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace Rendlio.Harness.Cli.Tests;
 
 /// <summary>
-/// <c>docs/ops/private-inputs.md</c> — the register of the file sets a local acceptance run
-/// measures — and <c>tools/private-inputs/private-inputs.ps1</c>, the instrument that identifies
-/// one. FS-13 §1.1 keeps those files out of this repository, so no test can hash them and no gate
-/// can tell you a registered set has gone. What a build CAN hold is the register's shape, its
-/// redaction, the instrument's own control, and the claims the instrument's documentation makes
-/// about which of those a build holds.
+/// <c>tools/private-inputs/private-inputs.ps1</c>, the instrument that identifies a set of files a
+/// local acceptance run measures. FS-13 §1.1 keeps those files out of this repository and the
+/// maintainer's register of them is not published, so what a build can hold is the instrument's own
+/// control and the claims its documentation makes about which of its exit codes a build holds.
 /// </summary>
-/// <remarks>
-/// <para><strong>Why the redaction needs a test.</strong> The register is published and the files it
-/// registers are not redistributable. FS-13 §1.6 allows confidential files to appear "only as counts
-/// inside aggregate percentages, never per-file rows", and the tempting edit — pasting a manifest's
-/// 36 names and hashes into the table so the record is "complete" — is exactly the one that breaks
-/// it. So the aggregate is asserted to BE an aggregate: one digest per registered set and no other
-/// hash, no workbook file name anywhere in the file.</para>
-/// <para><strong>Scope, deliberately.</strong> This reads one document. It is not a tree-wide sweep
-/// for confidential identities, and it would be a false one if it were: two merged records among
-/// the internal design notes already name a workbook of the registered set each, from
-/// work that predates the rule, and the register says so in as many words rather than leaving a
-/// sweep to discover it.</para>
-/// <para><strong>The location rule is the reason the register exists.</strong> RE-1206 staged a
-/// working copy of its acceptance battery in <c>%TEMP%</c>; the copy was swept and the set was
-/// reported lost though the originals were untouched. A registered location that is a temporary
-/// directory would re-open that hole, so it reddens here.</para>
-/// <para><strong>No <see cref="Path.IsPathRooted(string)"/> below.</strong> The register names
-/// Windows paths and this suite runs on Linux CI too, where <c>Path.IsPathRooted("C:/x")</c> is
-/// false — <c>docs/DEVELOPMENT.md</c> §6's platform-sensitivity checklist, row 2. The shape is
-/// asserted with a pattern that means the same thing on both.</para>
-/// </remarks>
 public sealed class PrivateInputsRecordTests
 {
-    /// <summary>The register.</summary>
-    private const string Record = "docs/ops/private-inputs.md";
-
     /// <summary>The instrument — PowerShell, not a project: nothing in the solution builds it.</summary>
     private const string Script = "tools/private-inputs/private-inputs.ps1";
 
     /// <summary>The instrument's own documentation.</summary>
     private const string Readme = "tools/private-inputs/README.md";
 
-    /// <summary>The heading whose table is the register itself.</summary>
-    private const string RegisterHeading = "## 2. Registered sets";
-
     /// <summary>The manifest line, which is what a set digest is taken over.</summary>
     private const string ManifestLineShape = "<sha256>  <length>  <name>";
-
-    /// <summary>A SHA-256 written out in hex, in either case.</summary>
-    private const string HexHash = @"\b[0-9a-fA-F]{64}\b";
 
     /// <summary>The self-test is four small files and a few hashes; this is a diagnosis, not a measurement.</summary>
     private const int PatienceMilliseconds = 120_000;
@@ -107,152 +74,9 @@ public sealed class PrivateInputsRecordTests
         return string.Join('\n', lines[start..(end < 0 ? lines.Length : end)]);
     }
 
-    /// <summary>The rows of the register's table, header included, as cell arrays.</summary>
-    /// <returns>The header row first, then one array per registered set.</returns>
-    private static List<string[]> RegisterRows()
-    {
-        string[] lines = Text(Record).Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
-
-        int start = Array.FindIndex(lines, line => line.StartsWith(RegisterHeading, StringComparison.Ordinal));
-        start.ShouldBeGreaterThanOrEqualTo(
-            0,
-            $"{Record} no longer has a '{RegisterHeading}' section, so this suite is reading nothing. "
-                + "If the register moved, move these assertions with it rather than letting them pass "
-                + "over an empty table.");
-
-        List<string[]> rows = [];
-        for (int at = start + 1; at < lines.Length; at++)
-        {
-            string line = lines[at].Trim();
-            if (line.StartsWith("## ", StringComparison.Ordinal))
-            {
-                break;
-            }
-
-            // The separator row carries only dashes and colons; everything else that opens with a
-            // pipe is a row this suite has an opinion about. MarkdownTables.IsRule is deliberately
-            // not used here: it rejects the ':' alignment markers a later reformat of this table
-            // could add, and would then hand the separator back as a set row.
-            if (line.StartsWith('|') && !line.Trim('|', '-', ':', ' ').Equals(string.Empty, StringComparison.Ordinal))
-            {
-                rows.Add(MarkdownTables.Cells(line));
-            }
-        }
-
-        rows.Count.ShouldBeGreaterThan(
-            1,
-            $"{Record}'s register holds no set. An empty register is a register that cannot be wrong, "
-                + "and every assertion below would pass over it.");
-
-        return rows;
-    }
-
-    /// <summary>The set digests the register states, lower-cased.</summary>
-    /// <returns>One digest per registered set, in the order the table writes them.</returns>
-    private static string[] RegisteredDigests() =>
-        [.. RegisterRows().Skip(1).Select(cells => MarkdownTables.Quoted(cells[4]).Single().ToLowerInvariant())];
-
     [Fact]
-    public void The_register_states_the_columns_this_suite_reads()
+    public void The_manifest_line_the_readme_describes_is_the_line_the_instrument_writes()
     {
-        string[] header = RegisterRows()[0];
-
-        header.ShouldBe(
-            ["Set", "Location", "Files", "Bytes", "Set digest"],
-            "the register's columns are what every assertion here reads by index. A reordering that "
-                + "went unnoticed would check the digest rule against a byte count and pass.");
-    }
-
-    [Fact]
-    public void Every_registered_location_is_a_place_no_sweep_owns()
-    {
-        foreach (string[] cells in RegisterRows().Skip(1))
-        {
-            string set = cells[0];
-            set.ShouldMatch(
-                "^[a-z0-9][a-z0-9-]*$",
-                $"'{set}' is a set name, which is quoted in commands and in records. Keep it "
-                    + "lower-case, digits and hyphens.");
-
-            string location = MarkdownTables.Quoted(cells[1]).ShouldHaveSingleItem(
-                $"set '{set}' must state exactly one backtick-quoted location, so there is no "
-                    + "question which of two paths is registered.");
-
-            location.ShouldMatch(
-                "^([A-Za-z]:/|/)",
-                $"set '{set}' is registered at a relative path. A register is read from wherever "
-                    + "somebody happens to be standing, so the location has to be absolute.");
-
-            // The rule this whole record exists for: RE-1206's battery was staged in %TEMP%, the
-            // tree was swept, and a copy's loss read as the set's loss.
-            location.ShouldNotMatch(
-                "(?i)(%temp%|[$]env:temp|(^|[\\\\/])(temp|tmp)([\\\\/]|$))",
-                $"set '{set}' is registered inside a temporary directory. That is the one location "
-                    + "this register forbids (docs/ops/private-inputs.md §1 rule 2): a sweep empties "
-                    + "it without notice, and a lost copy then cannot be told from a lost set.");
-
-            long.TryParse(cells[2], NumberStyles.None, CultureInfo.InvariantCulture, out long files)
-                .ShouldBeTrue($"set '{set}' must state its file count as a plain integer.");
-            files.ShouldBeGreaterThan(0, $"set '{set}' registers no file.");
-
-            long.TryParse(cells[3], NumberStyles.None, CultureInfo.InvariantCulture, out long bytes)
-                .ShouldBeTrue($"set '{set}' must state its byte total as a plain integer.");
-            bytes.ShouldBeGreaterThan(0, $"set '{set}' registers no bytes.");
-
-            MarkdownTables.Quoted(cells[4]).ShouldHaveSingleItem(
-                $"set '{set}' must state exactly one set digest.")
-                .ShouldMatch(
-                    "^[0-9a-f]{64}$",
-                    $"set '{set}'s digest is not a lower-case hex SHA-256, which is what the "
-                        + "instrument writes and what -ExpectedDigest compares.");
-        }
-    }
-
-    [Fact]
-    public void The_register_carries_one_aggregate_digest_per_set_and_no_per_file_identity()
-    {
-        string text = Text(Record);
-
-        string[] hashes =
-        [
-            .. Regex.Matches(text, HexHash)
-                .Select(match => match.Value.ToLowerInvariant())
-                .Distinct(StringComparer.Ordinal)
-                .Order(StringComparer.Ordinal),
-        ];
-
-        hashes.ShouldBe(
-            [.. RegisteredDigests().Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)],
-            "every SHA-256 in the register must be a registered set's own digest. FS-13 §1.6 lets a "
-                + "confidential file appear as a count inside an aggregate and never as a per-file "
-                + "row, and this file is published — so a manifest's hashes pasted in here would "
-                + "publish the identities the manifest exists to keep in the store.");
-
-        // A name is an identity too, and the more tempting of the two to write "just for clarity".
-        // The pattern spares a bare extension — `.xlsx` as prose — and catches anything attached to
-        // one. The backtick is excluded so a quoted extension is prose rather than a file name.
-        string[] workbooks =
-        [
-            .. Regex.Matches(text, "[^\\s|`]+\\.(xlsx|xlsm)")
-                .Select(match => match.Value)
-                .Distinct(StringComparer.Ordinal)
-                .Order(StringComparer.Ordinal),
-        ];
-
-        workbooks.ShouldBeEmpty(
-            "the register names a workbook. The files it registers are not redistributable and their "
-                + "names are identities: they belong in the manifest, in the store, with the bytes.");
-    }
-
-    [Fact]
-    public void The_manifest_line_the_register_describes_is_the_line_the_instrument_writes()
-    {
-        Text(Record).ShouldContain(
-            ManifestLineShape,
-            Case.Sensitive,
-            customMessage: $"{Record} must state the manifest line a set digest is taken over, or the "
-                + "digests it registers are numbers nobody can re-derive.");
-
         Text(Readme).ShouldContain(
             ManifestLineShape,
             Case.Sensitive,
@@ -388,7 +212,7 @@ public sealed class PrivateInputsRecordTests
             $"{Readme} §4 states that every test in {ToolSuite} asserts the code that came back, and "
                 + $"{silent.Count} do(es) not: {string.Join(", ", silent)}. Either assert the exit "
                 + "code there or stop §4 claiming a build holds it — the codes are a published "
-                + $"contract in {Record} §3, and a test that drives the instrument without reading "
+                + $"contract in {Readme} §2, and a test that drives the instrument without reading "
                 + "the code it returned cannot tell 2 from 1.");
     }
 

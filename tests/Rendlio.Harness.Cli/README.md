@@ -444,7 +444,7 @@ goes out.
   write-time guard therefore cannot fire. The diagnostic, the exit code and the empty stdout are the
   same ones the write-time guard produced. What is still outside this build's reach is §1.6's
   "processed only on the dedicated confidential runner": there is no dedicated runner, and
-  `docs/ops/confidential-store.md` §3 item 5 records that. A staged file named after a confidential
+  `docs/CORPUS-INTAKE.md` §5 records that. A staged file named after a confidential
   id is still the write-time guard's, and still caught after the screen — staging has no tiers, so
   there is nothing else to key on. A public entry whose sidecar claims a `CNF-` id is the guard's in
   public mode only: on the registered machine a `CNF-` id in a verdict is admitted, so what names
@@ -980,9 +980,8 @@ the strength of how somebody typed its name. `store` is checked for **shape only
 judged from the characters rather than by `Path.IsPathRooted`, which answers `false` for `C:/…` on
 Linux; this file is committed and Linux CI reads it (`docs/DEVELOPMENT.md` §6 checklist row 2).
 Whether that directory exists is asked once, on the machine the block names, and a missing store
-there is exit `2`. Both values must equal the rows of `docs/ops/confidential-store.md` §1, and
-`machine` must equal `docs/ops/oracle-rig.md` §1's "Machine name" — `ConfigTests` holds all three
-equal, so a move that touches one of them reddens.
+there is exit `2`. `machine` must equal `docs/ops/oracle-rig.md` §1's
+"Machine name" — `ConfigTests` holds the two equal, so a move that touches one of them reddens.
 
 `release` is a milestone token from `spec/features.yaml`'s own vocabulary, validated against it, and
 `OUT` is refused: it names content that is out of scope forever and RUBRIC §8 puts it beyond every
@@ -1263,7 +1262,7 @@ harness battery --aggregate --run <id> [--report <path>]
 There is no public mode. With no registered store there is nothing to read the population into and
 nowhere to write a ledger, so the verb refuses before it validates an option and before it walks
 anything — a refusal that arrived after the walk would have read a quarter of a million third-party
-files to say so. `docs/ops/confidential-store.md` is the registration record.
+files to say so. `docs/CORPUS-INTAKE.md` §5 describes the store.
 
 ### The three modes are one run
 

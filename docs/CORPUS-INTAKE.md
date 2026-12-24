@@ -99,7 +99,7 @@ visual: merged header band, negative currency in red
 | `publishable` | Outcome |
 |---|---|
 | `yes` | **corpus-public candidate.** The public tier is published as a separate repository at M5 and must alone satisfy FS-13 §1.7's M1 coverage rule, so only files you may genuinely publish go here. |
-| `no` | **confidential hold — parked**, on every machine. A sweep allocates no id and moves no bytes, so there is nothing it can do with a confidential-tier candidate except say where it has to go: FS-13 §1.6's registered store, by hand, per `docs/ops/confidential-store.md`. There is no shortcut for a friendly contributor. Its `permissionRef` is read differently on the registered machine — see §5. |
+| `no` | **confidential hold — parked**, on every machine. A sweep allocates no id and moves no bytes, so there is nothing it can do with a confidential-tier candidate except say where it has to go: FS-13 §1.6's registered store, by hand, per `docs/CORPUS-INTAKE.md`. There is no shortcut for a friendly contributor. Its `permissionRef` is read differently on the registered machine — see §5. |
 
 A hold is still screened. A hostile file is worth knowing about whichever tier it was headed for.
 
@@ -139,9 +139,11 @@ the isolation working.
 
 **Where the confidential tier actually is, since 2026-11-28 (RE-1274).** FS-13 `OPEN-5` is signed off
 **for the operator's workstation** and the tier lives in a registered store on it — one rooted
-directory outside every checkout, pinned by `spec/harness-config.yaml`'s `confidentialRunner` block
-and registered in `docs/ops/confidential-store.md`. Three things follow that an operator meets in
-this procedure:
+directory outside every checkout, pinned by `spec/harness-config.yaml`'s `confidentialRunner` block.
+In plain words, for whoever thinks of sending a workbook: confidential workbooks are kept on one
+machine of the maintainer, outside this repository, and only the maintainer's own account on it can
+open them. Nothing uploads them anywhere. Three things follow that an operator meets in this
+procedure:
 
 - **A `confidential/` directory in a git checkout is never the tier**, on any machine. It is the
   store or it is HRN008 — a checkout is removed, and §1.6's KILL clause needs one known location.
@@ -153,8 +155,8 @@ this procedure:
   one line on stderr saying which world it is in. `run --nightly`, `rebaseline` and `competitors`
   read no store anywhere — a confidential file has no band baseline (FS-13 `OPEN-34`).
 
-What is **not** hardened is listed in `docs/ops/confidential-store.md` §3 and is not waived: no Azure
-container, no RBAC to a managed identity, no access logging, no separate runner.
+What FS-13 §1.6 asks for and this store does not have is not waived: no Azure container, no RBAC to a
+managed identity, no access logging, no separate runner, and no band baseline (FS-13 `OPEN-34`).
 
 ## 6. Coverage
 
@@ -350,5 +352,4 @@ the unpublished corpus-intake record templates-batch-4-staging. **Titles and cou
 hash, nothing that would put a confidential file's contents or location into a committed file.
 
 Onboarding the batch — allocating `CNF-` ids, writing sidecars, the oracle export and the scoring —
-is not part of this procedure. It happens on the registered machine, by hand, per §5 and
-`docs/ops/confidential-store.md`.
+is not part of this procedure. It happens on the registered machine, by hand, per §5.

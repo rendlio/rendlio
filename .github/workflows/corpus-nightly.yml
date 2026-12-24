@@ -138,7 +138,7 @@ jobs:
       # job requires the trusted self-hosted runner).
       #
       # NEITHER CONTAINER EXISTS, and the confidential half is now doubly inert. FS-13 §1.6's
-      # confidential tier lives in the registered STORE (docs/ops/confidential-store.md) — one
+      # confidential tier lives in the registered STORE (docs/CORPUS-INTAKE.md) — one
       # directory on the operator's workstation, which no runner is — and a `confidential/`
       # directory inside a checkout is never that tier on any machine: every entry in it takes
       # HRN008 (RE-1274). So the fetch below would place files where nothing will score them, and

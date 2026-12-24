@@ -33,8 +33,8 @@ internal enum IsolationMode
 /// follow from mirroring instead: <c>Fs13RunLayoutContractTests</c> stays green, because there is
 /// still exactly one run-directory shape in the tree rather than two; and <c>export-benchmarks</c>
 /// walks both trees with one reader rather than growing a second traversal for the store. An
-/// operator who prefers the ruling's spelling overturns this by moving the pin and the record
-/// together — <c>docs/ops/confidential-store.md</c> §1 says so in the same words.</para>
+/// operator who prefers the ruling's spelling overturns this by moving the pin and FS-13
+/// §1.2's layout together.</para>
 /// <para><strong>Containment is decided by path, not by a flag a caller passes.</strong> The whole
 /// point of the conditional guard is that an artefact may carry a <c>CNF-</c> id when, and only
 /// when, it is being written inside the store; a boolean argument would let a caller assert that
@@ -250,7 +250,7 @@ internal static class ConfidentialRunnerMode
     internal sealed record Resolution(IsolationPolicy? Policy, string? Error, string? Notice);
 
     /// <summary>The record an operator is sent to when a store is named but not there.</summary>
-    internal const string RecordPath = "docs/ops/confidential-store.md";
+    internal const string RecordPath = "docs/CORPUS-INTAKE.md";
 
     /// <summary>Resolves the mode for one invocation.</summary>
     /// <param name="pin">The <c>confidentialRunner</c> block, or null when the file declares none.</param>
@@ -315,8 +315,8 @@ internal static class ConfidentialRunnerMode
                     + pin.Machine + "') as the confidential store, and there is no store at '"
                     + pin.Store.Replace('\\', '/') + "'. FS-13 §1.6 has no fall-back here: a run on"
                     + " the registered machine with no store would refuse every confidential entry"
-                    + " as though the corpus had shrunk. Create it, or move the pin and "
-                    + RecordPath + " §1 together.",
+                    + " as though the corpus had shrunk. Create it, or move the pin ("
+                    + RecordPath + " §5).",
                 Notice: null);
         }
 
@@ -339,7 +339,7 @@ internal static class ConfidentialRunnerMode
                 + pin.Machine + "') as the confidential store, and its store path '"
                 + pin.Store.Replace('\\', '/') + "' is not one this platform can resolve. FS-13 §1.6"
                 + " has no fall-back here: a run on the registered machine with no store would"
-                + " refuse every confidential entry as though the corpus had shrunk. Fix the pin, or"
-                + " move the pin and " + RecordPath + " §1 together.",
+                + " refuse every confidential entry as though the corpus had shrunk. Fix the pin"
+                + " (" + RecordPath + " §5).",
             Notice: null);
 }

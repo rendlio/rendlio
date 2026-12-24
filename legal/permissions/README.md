@@ -29,7 +29,7 @@ it permits is not evidence of anything in particular.
   upload is an operator or CI action (FS-13 §1.1).
 - **Anything confidential-tier.** Permission documents for `source.kind: confidential` files live in
   the confidential legal store — `<store>/legal/`, inside FS-13 §1.6's registered store
-  (`docs/ops/confidential-store.md`) — and never in this repo. Off that machine `harness validate`
+  (`docs/CORPUS-INTAKE.md`) — and never in this repo. Off that machine `harness validate`
   asks only that such a `permissionRef` be *present*, because the document is somewhere the run
   cannot see; on it, the reference is resolved inside `<store>/legal/` and a reference that names no
   document there is a rule-4 breach (FS-13 §1.3 rule 4, §1.6).

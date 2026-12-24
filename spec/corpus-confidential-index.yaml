@@ -3,7 +3,7 @@
 #
 # WHY THIS FILE EXISTS. The confidential corpus lives in the registered store of §1.6 — one rooted
 # directory outside every checkout, on the machine `spec/harness-config.yaml`'s `confidentialRunner`
-# block pins and `docs/ops/confidential-store.md` registers. (§1.6's Azure Blob container
+# block pins and `docs/CORPUS-INTAKE.md` registers. (§1.6's Azure Blob container
 # `corpus-confidential` is still the requirement and is still future; §3 of that record is the list
 # of what it would add.) Coverage accounting (§1.7) has to count both tiers, and the corpus-size
 # targets count both — so a gate that could only see the public tier would report a corpus smaller

@@ -37,8 +37,8 @@ us.
 
 The table below is this tool's own two populations. Other sets live under the same convention and
 are not swept by this tool — the acceptance inputs a local fidelity or column-fit run measures, for
-one. Those are registered in [`docs/ops/private-inputs.md`](../../docs/ops/private-inputs.md), with
-a set digest each so a restored copy can be identified rather than assumed.
+one. The maintainer keeps a register of those outside this repository, with a set digest each so a
+restored copy can be identified rather than assumed (`tools/private-inputs/README.md`).
 
 | Dataset | Where | What it is | Licence position |
 | --- | --- | --- | --- |

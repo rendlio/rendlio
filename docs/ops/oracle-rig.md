@@ -270,9 +270,8 @@ The three conditions reduce what reaches the parser; they do not make Excel's pa
 nothing in this repository can. A malicious file that is macro-free, that this engine's guarded
 reader accepts, and that then exploits Excel would be executing on the machine that holds the
 confidential corpus, the oracle baselines and the operator's own data. That is the trade the ruling
-takes, written here so that a later reader can re-take it rather than rediscover it. FS-13 §2.1 and
-`docs/ops/confidential-store.md` §3 carry the same statement, each worded for its own section, and
-FS-13 §2.1 governs where they differ — this is a runbook and that is the requirement.
+takes, written here so that a later reader can re-take it rather than rediscover it. FS-13 §2.1
+carries the same statement and governs where they differ — this is a runbook and that is the requirement.
 
 **What stays refused:** fuzz corpora, mutation outputs, hostile-file fixtures under
 `spec/fixtures/SEC/`, and any file this engine's guarded parse refused. A file the battery screened
@@ -896,7 +895,7 @@ nothing else — the same route RE-922 used on 2026-12-02
 | `corpus/public/PUB-9001/workbook.xlsx` | `spec/fixtures/NUM/general-11char/input.xlsx`, copied byte for byte — a curated fixture this project authored, which is what §2 rule 10 admits. `sha256` `e55e0f4643deeed126b055a36d87f1aabf1f474a1e8e0d7484cb68141592f35d`, equal to the row `spec/excel-verdicts.json` already carries for that path, which is what says the staged bytes are the committed bytes without having to trust the copy. |
 
 **Why the `confidentialRunner` block comes out.** This machine *is* the registered confidential
-store (`docs/ops/confidential-store.md`, `C:/rendlio-store`), so with the block in place the plan
+store (`docs/CORPUS-INTAKE.md`, `C:/rendlio-store`), so with the block in place the plan
 carries that store's `CNF-0001` beside the staged entry and an export would write into the store's
 own oracle tree. Dropping it makes the run a **public** one under FS-13 §1.6 and leaves the store
 neither scanned nor written; it was confirmed afterwards to hold no `oracle/` tree, as it did not

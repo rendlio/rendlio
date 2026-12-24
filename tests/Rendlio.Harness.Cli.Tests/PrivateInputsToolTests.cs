@@ -16,9 +16,9 @@ namespace Rendlio.Harness.Cli.Tests;
 /// mode dispatch, so until this suite landed nothing checked the exit codes — which is what
 /// <c>tools/private-inputs/README.md</c> §4 said, and §4 now names this file as what holds them
 /// instead. Those codes are a published contract, not a convenience:
-/// <c>docs/ops/private-inputs.md</c> §3 states "Exit 0 is <em>this is the registered set</em>. Exit 1
-/// names every file that differs and why. Exit 2 is the input being unusable … and is never a
-/// verdict about the bytes." The 2-versus-1 half is the consequential one. An operator who mistypes
+/// <c>tools/private-inputs/README.md</c> §2 gives 0 to a copy that is the recorded
+/// set, 1 to a difference, and 2 to an input that could not be used, "never a verdict about the
+/// bytes". The 2-versus-1 half is the consequential one. An operator who mistypes
 /// a path and reads back "this copy is NOT the recorded set" has been told their private inputs are
 /// corrupt when in fact nothing was read at all — and that set is the one thing on this machine no
 /// gate can restore. So every unusable input below asserts <c>2</c> and, in the same breath,
@@ -52,7 +52,7 @@ public sealed class PrivateInputsToolTests
     private const string Script = "tools/private-inputs/private-inputs.ps1";
 
     /// <summary>The register that states the exit codes asserted here.</summary>
-    private const string Record = "docs/ops/private-inputs.md";
+    private const string Record = "tools/private-inputs/README.md";
 
     /// <summary>
     /// A culture whose collation disagrees with an ordinal one about a name in <see cref="Staged"/>:
@@ -95,7 +95,7 @@ public sealed class PrivateInputsToolTests
         verified.ShouldBe(
             0,
             "the set that was just recorded did not verify against its own manifest and digest. "
-                + $"{Record} §3 documents exactly this invocation as the one an operator runs.\n{verifyOutput}");
+                + $"{Record} §2 documents exactly this invocation as the one an operator runs.\n{verifyOutput}");
         verifyOutput.ShouldContain("The set on disk is the set that was recorded.", Case.Sensitive);
     }
 
@@ -140,7 +140,7 @@ public sealed class PrivateInputsToolTests
         output.ShouldContain(
             expected,
             Case.Sensitive,
-            customMessage: $"a set with '{mutation}' was not reported in the shape {Record} §3 "
+            customMessage: $"a set with '{mutation}' was not reported in the shape {Record} §2 "
                 + $"promises — \"exit 1 names every file that differs and why\".\n{output}");
         exit.ShouldBe(1, $"a set with '{mutation}' exited {exit} rather than 1.\n{output}");
     }
@@ -184,10 +184,10 @@ public sealed class PrivateInputsToolTests
 
         exit.ShouldNotBe(
             1,
-            $"'{situation}' exited 1, which {Record} §3 reserves for a set whose BYTES differ. An "
+            $"'{situation}' exited 1, which {Record} §2 reserves for a set whose BYTES differ. An "
                 + "operator reading that is told their private inputs are corrupt when nothing was "
                 + $"read at all.\n{output}");
-        exit.ShouldBe(2, $"'{situation}' exited {exit}; {Record} §3 makes an unusable input 2.\n{output}");
+        exit.ShouldBe(2, $"'{situation}' exited {exit}; {Record} §2 makes an unusable input 2.\n{output}");
     }
 
     [Fact]
@@ -205,7 +205,7 @@ public sealed class PrivateInputsToolTests
 
         digestOutput.Trim().ShouldBe(
             DigestFrom(writeOutput),
-            $"{Record} §3 offers -Digest as the reading that settles a copy found with no manifest "
+            $"{Record} §2 offers -Digest as the reading that settles a copy found with no manifest "
                 + "to hand. It settles nothing unless it is the number -Write registered.");
     }
 
@@ -244,7 +244,7 @@ public sealed class PrivateInputsToolTests
                 + "recipe — lines \"<sha256>  <length>  <name>\" ordinal by name, each closed by LF, "
                 + "hashed as UTF-8 without a BOM. tools/private-inputs/README.md §1 claims the recipe "
                 + $"is \"checkable and not a property of this script\"; this is that check. Every digest "
-                + $"in {Record} was taken with it, over files that are not in this repository and "
+                + "in the maintainer's register was taken with it, over files that are not in this repository and "
                 + "cannot be re-measured here.");
     }
 
@@ -296,7 +296,7 @@ public sealed class PrivateInputsToolTests
         refused.ShouldBe(
             2,
             "a second -Write over an existing manifest must be refused: a manifest is the only "
-                + $"per-file identity a registered set has, and {Record} §1 rule 4 keeps it out of "
+                + $"per-file identity a registered set has, and {Record} §3 keeps it out of "
                 + $"this repository, so an overwrite has nothing to be recovered from.\n{refusedOutput}");
         File.ReadAllBytes(manifest).ShouldBe(before, "the refused write still replaced the manifest.");
 

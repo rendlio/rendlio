@@ -8,11 +8,11 @@ continued retention; that re-consent is filed in `legal/permissions/`, not here.
 **Where "every" is, as of 2026-11-28 (RE-1274).** The confidential tier lives in FS-13 §1.6's
 registered store — one rooted directory outside every checkout, pinned by
 `spec/harness-config.yaml`'s `confidentialRunner.store` and registered in
-`docs/ops/confidential-store.md` §1 — and the store holds all four trees: `corpus/`, `legal/`,
+`docs/CORPUS-INTAKE.md` §5 — and the store holds all four trees: `corpus/`, `legal/`,
 `oracle/` and `runs/`. That is the whole of what a kill deletes, and having one known location is
 the reason the store is a pin and lives outside every checkout: a mirror inside a worktree would be
 removed with the worktree, leaving a clause with nothing to point at. There is no blob today; §1.6's
-Azure container is still future (`docs/ops/confidential-store.md` §3), and when it exists it is a
+Azure container is still future (`docs/CORPUS-INTAKE.md` §5), and when it exists it is a
 second location this clause names, not a replacement for the first.
 
 A deletion is only a promise until somebody can point at the record of it. That is what this tree is

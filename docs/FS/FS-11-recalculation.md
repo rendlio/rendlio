@@ -399,7 +399,7 @@ A pass on those three ships §2.7. It ships no part of §3, and a fail on the 10
 
 The M4 strict-v1 sub-gate is a 10-day evaluation. Strict-v1 ships only on a pass.
 
-1. **Days 1–2 — corpus assembly.** At least 10 buyers' authorised workbooks (under NDA, redacted where needed) plus 25 formula-dense harness workbooks.
+1. **Days 1–2 — corpus assembly.** At least 10 workbooks contributed with permission (redacted where needed) plus 25 formula-dense harness workbooks.
 2. **Days 3–4 — preflight accuracy.** Run the §3.3 preflight over the corpus; manually verify every refusal. Target: zero false-accepts (a workbook accepted whose closure contains semantics the profile does not cover); the false-reject rate is recorded and drives profile scope.
 3. **Days 5–7 — dependency-closure value comparison vs Excel.** Recalculate each accepted workbook in Excel (harness automation) and in the engine; compare closure cells one by one: text/boolean/error results must match exactly; numeric tolerance is OPEN-2. Target ≥ 99.9% parity with zero unexplained mismatches.
 4. **Days 8–9 — performance on large books.** Closures of 100k and 1M formula cells: targets 100k < 10 s and 1M < 120 s, additional resident memory < 1 GB, on the M5 reference machine (4 vCPU).

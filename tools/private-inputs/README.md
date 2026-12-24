@@ -13,9 +13,9 @@ nothing can tell its loss apart from the loss of the originals. That is not hypo
 RE-1206, whose battery was reported lost when a `%TEMP%` copy was swept and whose originals were
 sitting, unhashed and unregistered, where the repository convention says they should be.
 
-`docs/ops/private-inputs.md` is the register this feeds. Read it first: it is where the sets, their
-locations and their digests are, and where the rule that a temporary directory is never a location
-is written down.
+The register this feeds, with the sets, their locations and their digests, is the maintainer's and is
+kept outside this repository. Its first rule is worth repeating here: a temporary directory is never
+a registered location.
 
 ## 1. The manifest, and the one number that comes back
 
@@ -90,7 +90,7 @@ pwsh -File tools/private-inputs/private-inputs.ps1 -SelfTest
 
 ## 3. Where a manifest goes, and why not here
 
-Into the store — `docs/ops/confidential-store.md`, `legal/` — and never into this repository. FS-13
+Into the store — `docs/CORPUS-INTAKE.md`, `legal/` — and never into this repository. FS-13
 §1.3 rule 4 makes the store's `legal/` tree the place file identities may be written, and FS-13 §1.6
 is why they may not be written anywhere public: confidential files may appear "only as counts inside
 aggregate percentages, never per-file rows".
@@ -123,5 +123,5 @@ codes are held by a build rather than by somebody's command.
 
 What none of that covers is every question about a *registered* set: whether the copy on this box is
 still the set that was recorded is a read of files no CI machine has, and the answer changes when
-nothing in this repository does. §3 of `docs/ops/private-inputs.md` is where those commands are
-written down.
+nothing in this repository does. `-Verify` with `-ExpectedDigest` is the command that answers it, on
+the machine that holds the set.

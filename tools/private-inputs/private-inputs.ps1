@@ -18,7 +18,7 @@
     `<sha256>  <length>  <name>`, ordinal by name — and reduces that manifest to one **set digest**,
     the SHA-256 of the manifest text. The manifest names files and therefore stays with them, in the
     store, never in this repository. The set digest names nothing and is what a committed record may
-    carry: `docs/ops/private-inputs.md` registers one per set, and a restored copy that reproduces
+    carry: the maintainer's register holds one per set, and a restored copy that reproduces
     the digest IS the registered set, name for name and byte for byte, rather than being assumed to
     be it.
 
@@ -60,7 +60,7 @@
     makes the digest quotable in a record; a timestamped manifest would re-identify nothing.
 
     **What this does NOT do.** It copies no file, moves no file and deletes no file. Where the
-    inputs live is an operator decision recorded in `docs/ops/private-inputs.md`; this script only
+    inputs live is an operator decision recorded in the maintainer's register; this script only
     reads what is there.
 #>
 [CmdletBinding()]

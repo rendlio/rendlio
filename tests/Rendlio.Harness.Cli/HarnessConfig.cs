@@ -60,7 +60,7 @@ internal sealed record HarnessPaths(string Corpus, string Oracle, string Runs, s
 
 /// <summary>
 /// The registered confidential runner — FS-13 §1.6, as amended 2026-11-28 (RE-1274), and the
-/// sign-off recorded in <c>docs/ops/confidential-store.md</c>.
+/// sign-off recorded in <c>docs/CORPUS-INTAKE.md</c>.
 /// </summary>
 /// <param name="Machine">
 /// The machine that IS the confidential store, by name. Compared to this machine's own name, once,
@@ -79,7 +79,7 @@ internal sealed record HarnessPaths(string Corpus, string Oracle, string Runs, s
 /// block existed.</para>
 /// <para><strong>No secret lives here either.</strong> A machine name and a directory are not
 /// credentials: there is no container, no SAS token and no managed identity behind this store, which
-/// is precisely what <c>docs/ops/confidential-store.md</c> §3 records as still open.</para>
+/// is precisely what <c>docs/CORPUS-INTAKE.md</c> §5 records as still open.</para>
 /// </remarks>
 internal sealed record ConfidentialRunnerPin(string Machine, string Store);
 

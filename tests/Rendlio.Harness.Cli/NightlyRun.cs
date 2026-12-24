@@ -963,7 +963,7 @@ internal static class NightlyRun
                 "A further " + Count(confidential, "regression", "regressions")
                     + " is on the confidential tier and is not named here (FS-13 §1.6); it holds the"
                     + " freeze too, and its ids are in the run's stderr on the registered"
-                    + " confidential store (docs/ops/confidential-store.md).");
+                    + " confidential store (docs/CORPUS-INTAKE.md).");
         }
 
         return lines;

@@ -191,8 +191,8 @@ internal static class ConfidentialIsolation
         policy.Store is { } store
             ? "FS-13 §1.6 admits a confidential reference in an artefact only inside the registered"
                 + " store at '" + store.Root.Replace('\\', '/') + "', and this destination is"
-                + " outside it. " + ConfidentialRunnerMode.RecordPath + " §1 records the store; §2"
-                + " restates what may leave it."
+                + " outside it. " + ConfidentialRunnerMode.RecordPath + " §5 describes the"
+                + " store."
             : "FS-13 §1.6 keeps confidential files out of every public log, artefact and scoreboard"
                 + " row, and this machine is not the registered confidential store ("
                 + ConfidentialRunnerMode.RecordPath + ").";

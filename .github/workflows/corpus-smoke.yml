@@ -151,7 +151,7 @@ jobs:
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
       # PUBLIC TIER ONLY, and that is not a shortcut. FS-13 §1.6 processes confidential files in the
-      # registered store and on the machine that IS it (docs/ops/confidential-store.md), which no CI
+      # registered store and on the machine that IS it (docs/CORPUS-INTAKE.md), which no CI
       # runner is; a pull-request gate is also the one place a corpus file's bytes are closest to a
       # contributor's branch. The smoke set is "one per feature area minimum" (§4.1), which the
       # public tier satisfies — §1.7's M1 rule already requires the public tier to stand alone.
