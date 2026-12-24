@@ -214,6 +214,7 @@ public sealed class InputIsNeverOverwrittenTests : IDisposable
 
         run.ExitCode.ShouldBe(InvalidUsage, run.Diagnostics);
         run.Diagnostics.ShouldContain($"'{written}', and that is the file '--report' names");
+        run.Diagnostics.ShouldContain("Name another output directory, or another --png-pattern for PNG pages.");
     }
 
     [Theory]

@@ -731,7 +731,7 @@ public sealed class ReservedOutputPathException : ConversionRefusedException
             $"this run would write '{fileName}', and that is {what}",
             (what == AnotherOutput
                 ? "Give each file its own name: another --emit-ir path, --png-pattern or output directory. "
-                : "Name another output directory or another --png-pattern. ")
+                : "Name another output directory, or another --png-pattern for PNG pages. ")
                 + OlderFiles.NothingWritten(replaced))
     {
         FileName = fileName;
