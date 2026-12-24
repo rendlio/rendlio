@@ -190,6 +190,14 @@ public static class OutputProtocol
                 failure = exception;
             }
             catch (Exception exception)
+                when (scope.RefusedWrite is { } refusal && ReferenceEquals(refusal.Cause, exception))
+            {
+                // FS-12 §10's "an output that cannot be written": the place is the caller's to
+                // change, so this is a refusal like the one above and not the bug below.
+                refused = true;
+                failure = new OutputNotWritableException(refusal.Path, exception);
+            }
+            catch (Exception exception)
             {
                 // FS-12 §10.3 puts "internal error" alongside limit and cancellation, and
                 // FS-00 §10 requires a bug to surface as exit 5 rather than as an unhandled

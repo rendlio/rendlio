@@ -41,16 +41,6 @@ public sealed class SheetExportFixtureTests
     /// </summary>
     private const int UnsupportedContent = 2;
 
-    /// <summary>FS-10 §4 row 6 — an internal error, with nothing written.</summary>
-    /// <remarks>
-    /// What a destination that passes <c>OutputDestination</c>'s check and then refuses the write
-    /// ends as: <c>PartialOutputScope</c> raises the operating system's exception from inside the
-    /// pipeline and FS-12 §10.3's classifier has no third terminal condition to reach for without a
-    /// W-code. <b>FS-12 OPEN-10 (b)</b> is that decision, recorded and open;
-    /// <c>OutputDestination</c>'s own remarks carry it.
-    /// </remarks>
-    private const int InternalError = 5;
-
     private const string Prefix = "rendlio-sheet-export-";
 
     // ---- LAY/hidden-sheet-selection ---------------------------------------------------------
@@ -683,15 +673,15 @@ public sealed class SheetExportFixtureTests
         // A directory planted at the second document's final path is what makes the promotion fail:
         // it is permanent, it is every platform's (PartialOutputScopeTests uses the same instrument
         // for the same reason), and it reaches the rename rather than the write — which is the half
-        // that can leave a promoted document behind. The exit code is FS-12 OPEN-10 (b)'s recorded
-        // residue and not a row of FS-10 §4 this mode chose.
+        // that can leave a promoted document behind. The exit code is FS-12 §10's "An output that
+        // cannot be written".
         using var directory = new PageDirectory(Prefix);
         string blocked = Path.Combine(directory.Path, "input-01-UnknownCode.pdf");
         Directory.CreateDirectory(blocked);
 
         CliRun run = ConvertInto(SheetExportFixtureRegeneration.SplitSheets, directory, report: null);
 
-        run.ExitCode.ShouldBe(InternalError, run.Diagnostics);
+        run.ExitCode.ShouldBe(InvalidUsage, run.Diagnostics);
 
         directory.Names().ShouldBeEmpty(
             "the first document was promoted and then taken back, and the other three never left "

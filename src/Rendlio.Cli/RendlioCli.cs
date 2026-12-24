@@ -145,7 +145,7 @@ public static class RendlioCli
     {
         diagnostics.WriteLine(
             $"{CliGrammar.Binary}: internal error ({bug.GetType().Name}: {bug.Message}). "
-            + $"Please file an issue at {Usage.DocsLink} with the input that produced it.");
+            + $"Please file an issue at {Usage.IssuesLink} with the command line and this message.");
         return ReportStatus.Error.ToExitCode();
     }
 

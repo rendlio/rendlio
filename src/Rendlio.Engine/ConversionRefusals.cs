@@ -31,7 +31,8 @@ namespace Rendlio.Engine;
 /// <see cref="ConversionOutcome.Failure"/> and gets the same verdict out of the report.
 /// </para>
 /// <para>
-/// <b>No output survives one.</b> Every refusal below is raised before
+/// <b>No output survives one.</b> Every refusal below but the last two, which are about the output
+/// itself and rely on the scope's rollback, is raised before
 /// <see cref="PartialOutputScope.Write(string, System.Action{System.IO.Stream})"/> is called, so the
 /// scope has nothing to promote and FS-12 §10.3's disposal has nothing to delete. That is what makes
 /// "no document written" a property of where the throw sits rather than of a cleanup step.
@@ -39,8 +40,8 @@ namespace Rendlio.Engine;
 /// </remarks>
 public abstract class ConversionRefusedException : Exception
 {
-    private protected ConversionRefusedException(string message, string remedy)
-        : base(message)
+    private protected ConversionRefusedException(string message, string remedy, Exception? cause = null)
+        : base(message, cause)
     {
         Remedy = remedy;
     }
@@ -730,4 +731,53 @@ public sealed class ReservedOutputPathException : ConversionRefusedException
 
     /// <summary>The output's file name.</summary>
     public string FileName { get; }
+}
+
+/// <summary>
+/// The place an output was to be written to refused it (FS-12 §10, "An output that cannot be
+/// written"): no permission, a full disk, a read-only file, a file another program holds open.
+/// </summary>
+/// <remarks>
+/// Raised by <see cref="OutputProtocol"/> from what <see cref="PartialOutputScope"/> saw, after the
+/// scope's bounded retry. Exit 3 and no W-code: the workbook and the engine are both fine, and the
+/// path is the part of the command line to change.
+/// </remarks>
+public sealed class OutputNotWritableException : ConversionRefusedException
+{
+    /// <summary>Creates the refusal.</summary>
+    /// <param name="path">The output's final path, or null for a stream.</param>
+    /// <param name="cause">What the operating system said.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="cause"/> is null.</exception>
+    public OutputNotWritableException(string? path, Exception cause)
+        : base(
+            $"cannot write {(path is null ? "to the output stream" : $"'{path}'")}: {Reason(cause)}",
+            path is null
+                ? "Whatever reads the output closed it early or could not store it. What it received "
+                    + "is not a complete document."
+                : "Name a place this account can write, or free the one named. No document was written.",
+            cause)
+    {
+        Path = path;
+        IsAccessDenied = cause is UnauthorizedAccessException;
+    }
+
+    /// <summary>The output's final path, or null for a stream.</summary>
+    public string? Path { get; }
+
+    /// <summary>Whether the refusal was about permission rather than, say, space.</summary>
+    public bool IsAccessDenied { get; }
+
+    /// <summary>
+    /// The operating system's sentence, except for a denied access: that one names the FS-12 §10.1
+    /// temp file, which is not a name the user has seen, and covers three causes without saying so.
+    /// </summary>
+    private static string Reason(Exception cause)
+    {
+        ArgumentNullException.ThrowIfNull(cause);
+
+        return cause is UnauthorizedAccessException
+            ? "access is denied. The folder or the file does not allow this account to write, or "
+                + "another program has the file open"
+            : cause.Message.TrimEnd('.');
+    }
 }

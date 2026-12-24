@@ -513,8 +513,7 @@ public sealed class ConversionWatchdogTests
 
         // What the refusal does cost, recorded rather than glossed: the path stays occupied. §10.3
         // promises no leftover, and against a permanent refusal the protocol cannot keep that
-        // promise — §10.1's pre-write delete is what recovers on the next run. Whether the report
-        // should name the condition is FS-12 OPEN-10 (b).
+        // promise — §10.1's pre-write delete is what recovers on the next run.
         Directory.Exists(partial).ShouldBeTrue();
     }
 

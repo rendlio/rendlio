@@ -230,7 +230,10 @@ internal static class ConvertCommand
                         $"the piped input could not be staged at '{host.StdinStagingPath}': "
                         + exception.Message,
                         Remedy.Staging)
-                    : Refuse(diagnostics, $"cannot read '{input}': {exception.Message}", Remedy.Path));
+                    : Refuse(
+                        diagnostics,
+                        $"cannot read '{input}': {exception.Message}",
+                        Remedy.Path + ContainerHint.For(exception is UnauthorizedAccessException, host)));
             }
 
             // One pipeline, two ways in. A path is opened by name so FS-12 §3.1 step 1's size check
@@ -329,7 +332,8 @@ internal static class ConvertCommand
                     $"{CliGrammar.Binary}: the report could not be written to '{reportPath}': "
                     + failure.Message);
                 diagnostics.WriteLine(
-                    "  " + (documentWritten ? Remedy.ReportAfterDocument : Remedy.Destination));
+                    "  " + (documentWritten ? Remedy.ReportAfterDocument : Remedy.Destination)
+                    + ContainerHint.For(failure is UnauthorizedAccessException, host));
 
                 // And then §6's block, which closes "every convert/diagnose" — this run included.
                 // It is the *only* place a user is told what their document carries, so a branch that printed the remedy above ("the document was written
@@ -356,7 +360,7 @@ internal static class ConvertCommand
                 // FS-10 §4's message for a run that ended in a terminal condition. Only for a run
                 // that did: a successful conversion has no cause to name, and §6's block below is
                 // what it gets instead.
-                Describe(diagnostics, outcome);
+                Describe(diagnostics, outcome, host);
             }
 
             // FS-10 §6's block, for the second of this method's two branches that reach a run.
@@ -489,6 +493,7 @@ internal static class ConvertCommand
     /// </summary>
     /// <param name="diagnostics">Where every human line goes (FS-10 §1: stderr).</param>
     /// <param name="outcome">The run, as <see cref="OutputProtocol"/> classified it.</param>
+    /// <param name="host">The host, for the sentence a container gets (<see cref="ContainerHint"/>).</param>
     /// <remarks>
     /// <para>
     /// The <em>what</em> is the report's own entry for the cause, so the CLI and the report cannot
@@ -514,12 +519,14 @@ internal static class ConvertCommand
     /// exit 4 with an informational W8111. One status, two remedies; every other row is one to one.
     /// </para>
     /// </remarks>
-    internal static void Describe(TextWriter diagnostics, ConversionOutcome outcome)
+    internal static void Describe(TextWriter diagnostics, ConversionOutcome outcome, CliHost host)
     {
         if (outcome.Failure is ConversionRefusedException refusal)
         {
             diagnostics.WriteLine($"{CliGrammar.Binary}: {refusal.Message}");
-            diagnostics.WriteLine("  " + refusal.Remedy);
+            diagnostics.WriteLine(
+                "  " + refusal.Remedy
+                + ContainerHint.For(refusal is OutputNotWritableException { IsAccessDenied: true }, host));
             return;
         }
 
@@ -734,6 +741,6 @@ internal static class ConvertCommand
         /// <summary>Exit 5 — "Message asks to file an issue".</summary>
         internal const string Bug =
             "This is a bug in Rendlio Sheets rather than a problem with the input. Please file an "
-            + "issue at rendlio.com with the command line and this message.";
+            + "issue at " + Usage.IssuesLink + " with the command line and this message.";
     }
 }

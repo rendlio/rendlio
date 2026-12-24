@@ -108,6 +108,17 @@ public sealed class PartialOutputScope : IDisposable
     public static string PartialPathFor(string finalPath) => Resolve(finalPath).Partial;
 
     /// <summary>
+    /// The output the operating system refused, and the exception it refused with; null while every
+    /// write has gone through.
+    /// </summary>
+    /// <remarks>
+    /// The exception itself still propagates unchanged. This is what lets
+    /// <see cref="OutputProtocol"/> tell "the place named by -o cannot be written", which the user
+    /// can mend, from an I/O failure anywhere else in the run, which is a bug (FS-12 §10).
+    /// </remarks>
+    internal (string? Path, Exception Cause)? RefusedWrite { get; private set; }
+
+    /// <summary>
     /// Names a file no output of this run may replace: the input workbook, or a file the host writes
     /// itself once the run is over (FS-10 §2, "A run never writes over its input").
     /// </summary>
@@ -175,8 +186,17 @@ public sealed class PartialOutputScope : IDisposable
         // that watched the crashed run write it. CreateNew rather than Create so that a leftover
         // which survives even the retried delete fails loudly instead of being silently appended
         // to.
-        _retry.Run(() => File.Delete(partial));
-        FileStream stream = new(partial, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        FileStream stream;
+        try
+        {
+            _retry.Run(() => File.Delete(partial));
+            stream = new(partial, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        }
+        catch (Exception refusal) when (Refused(final, refusal))
+        {
+            throw;
+        }
+
         try
         {
             // Registered before the body runs: if the body throws half way through a document,
@@ -188,7 +208,7 @@ public sealed class PartialOutputScope : IDisposable
             // cannot promote a document the operating system has not finished storing.
             stream.Flush(flushToDisk: true);
         }
-        catch
+        catch (Exception failure)
         {
             // Closed here rather than by a `using`, because a `using`'s implicit Dispose also
             // flushes: on a full disk it would throw an IOException *over* the
@@ -196,13 +216,22 @@ public sealed class PartialOutputScope : IDisposable
             // then file the run as an internal error instead of the limit it was. The handle
             // still has to be released — Windows cannot delete an open file — so closing it is
             // best-effort and never displaces the pending exception.
+            Refused(final, failure);
             TryDispose(stream);
             throw;
         }
 
         // On the success path a failure closing the handle *is* this document's failure, so it
         // propagates: the scope stays uncommitted and disposal deletes the temp file.
-        stream.Dispose();
+        try
+        {
+            stream.Dispose();
+        }
+        catch (Exception refusal) when (Refused(final, refusal))
+        {
+            throw;
+        }
+
         _governor?.Checkpoint(PipelineStage.Render);
     }
 
@@ -271,22 +300,26 @@ public sealed class PartialOutputScope : IDisposable
         EnsureWritable();
 
         List<string> promoted = new(_documents.Count);
+        string? current = null;
         try
         {
             foreach (PendingDocument document in _documents)
             {
+                current = document.FinalPath;
                 _retry.Run(() => File.Move(document.PartialPath, document.FinalPath, overwrite: true));
                 promoted.Add(document.FinalPath);
             }
 
             // Last, because a rename can be undone and a write to someone else's stream cannot.
+            current = null;
             foreach (BufferedDocument buffered in _buffered)
             {
                 buffered.Emit();
             }
         }
-        catch
+        catch (Exception failure)
         {
+            Refused(current, failure);
             foreach (string path in promoted)
             {
                 TryDelete(path);
@@ -333,6 +366,22 @@ public sealed class PartialOutputScope : IDisposable
         {
             TryDelete(document.PartialPath);
         }
+    }
+
+    /// <summary>Records a write the operating system refused, and says whether this was one.</summary>
+    /// <remarks>
+    /// Not <see cref="FileNotFoundException"/>: the one file a commit expects to find is its own
+    /// temp file, and that going missing says nothing about the place.
+    /// </remarks>
+    private bool Refused(string? path, Exception failure)
+    {
+        if (failure is FileNotFoundException or not (IOException or UnauthorizedAccessException))
+        {
+            return false;
+        }
+
+        RefusedWrite = (path, failure);
+        return true;
     }
 
     private static (string Final, string Partial) Resolve(string finalPath)

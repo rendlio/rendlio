@@ -858,55 +858,72 @@ public sealed partial class ConvertDeterminismLimitsTests
             "§6 drops a clause it cannot fill, and there is no report at that path to point at.");
     }
 
-    [Fact]
-    public void An_output_the_run_cannot_write_is_FS12_OPEN_10s_exit_5_residue()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void An_output_the_run_cannot_write_is_exit_3_with_the_place_and_the_reason(
+        bool inContainer)
     {
         using var scratch = new Scratch();
         string documentPath = Path.Combine(scratch.Path, "out.pdf");
 
-        // The other half of the destination story, and the half no rule states. `-o`'s pre-flight
-        // (OutputDestination.Refuse) answers every case a host can answer without writing — an
-        // absent parent, a path that is a directory, a name already carrying FS-12 §10.1's temp
-        // suffix — with exit 3 before the input is opened. What it cannot answer is whether the
-        // write will be *refused*, and this is that: a directory occupying the temp name, which is
-        // how PartialOutputScopeTests makes a write fail on both platforms this repo gates on.
-        //
-        // The run therefore reaches PartialOutputScope.Write, which raises
-        // UnauthorizedAccessException, and FS-12 §10.3's classifier has "internal error" and no
-        // third terminal condition to reach for without a W-code — so exit 5, with the exception as
-        // the diagnostic. **FS-12 OPEN-10 (b) is that decision and it is open**: it records this
-        // exact residue in those words and names W8115 as the code a resolution would spend, which
-        // would then give FS-10 §4 an exit row to put it on. Minting one here is what FS-00 §15
-        // rule 2 forbids.
-        //
-        // Pinned rather than left unmeasured, and pinned as the *documented fallback* rather than as
-        // a desirable outcome: this row reds the day OPEN-10 (b) is resolved, which is exactly when
-        // someone should be reading it. Before RE-992 it was unreachable from any command line,
-        // because convert wrote no document at all.
+        // FS-12 §10, "An output that cannot be written". `-o`'s pre-flight (OutputDestination.Refuse)
+        // answers every case a host can answer without writing; this is the rest, met by the write
+        // itself. A directory occupying the temp name makes it fail on both platforms this repo
+        // gates on, the instrument PartialOutputScopeTests uses.
         Directory.CreateDirectory(PartialOutputScope.PartialPathFor(documentPath));
 
-        var run = CliRun.Of(
+        var run = CliRun.With(
+            CliRun.Host with { IsContainer = inContainer },
             "sheets",
             CliGrammar.Convert,
             Input(RenderingWorkbook),
             CliGrammar.ShortOutputOption,
             documentPath);
 
-        run.ExitCode.ShouldBe(
-            InternalError,
-            "FS-12 OPEN-10 (b)'s documented fallback. When that row resolves this becomes W8115 and "
-            + $"whatever exit row FS-10 §4 gives it. Got: {run.Diagnostics}");
-
-        run.Diagnostics.ShouldContain(
-            nameof(UnauthorizedAccessException),
-            Case.Sensitive,
-            "FS-10 §4's exit-5 row says the diagnostic is never silently swallowed, and the "
-            + "exception is the whole of what this run knows: OPEN-10 (b) calls it opaque, which is "
-            + "the complaint the row exists to settle rather than a defect to fix here.");
+        run.ExitCode.ShouldBe(InvalidUsage, run.Diagnostics);
+        run.Diagnostics.ShouldContain($"cannot write '{documentPath}': access is denied");
+        run.Diagnostics.ShouldContain("No document was written.");
+        run.Diagnostics.ShouldNotContain("bug", Case.Insensitive);
+        run.Diagnostics.Contains("--user \"$(id -u):$(id -g)\"", StringComparison.Ordinal).ShouldBe(inContainer);
 
         File.Exists(documentPath).ShouldBeFalse(
             "FS-12 §10.3 deletes every temp output on a failure and promotes nothing, so the "
             + "destination is left exactly as it was found whatever the exit code says.");
+    }
+
+    [Fact]
+    public void A_reader_that_closes_the_stream_early_is_not_a_bug_either()
+    {
+        var run = CliRun.With(
+            CliRun.Host with { StandardOutput = static () => new ClosedPipe() },
+            "sheets",
+            CliGrammar.Convert,
+            Input(RenderingWorkbook),
+            CliGrammar.ShortOutputOption,
+            CliGrammar.StreamToken);
+
+        run.ExitCode.ShouldBe(InvalidUsage, run.Diagnostics);
+        run.Diagnostics.ShouldContain("cannot write to the output stream: the pipe is broken");
+    }
+
+    [Fact]
+    public void An_internal_error_names_the_place_to_report_it()
+    {
+        using var diagnostics = new StringWriter();
+        RendlioCli.Crash(diagnostics, new InvalidOperationException("x")).ShouldBe(InternalError);
+
+        diagnostics.ToString().ShouldContain("https://github.com/rendlio/rendlio/issues");
+        ConvertCommand.Remedy.Bug.ShouldContain("https://github.com/rendlio/rendlio/issues");
+    }
+
+    /// <summary>A pipe whose reader has gone.</summary>
+    private sealed class ClosedPipe : MemoryStream
+    {
+        public override void Write(byte[] buffer, int offset, int count) =>
+            throw new IOException("the pipe is broken");
+
+        public override void Write(ReadOnlySpan<byte> buffer) => throw new IOException("the pipe is broken");
     }
 
     // ---- row 8 continued: the precedence read off the echo rather than off an exit code -------

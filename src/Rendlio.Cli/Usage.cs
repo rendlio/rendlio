@@ -22,8 +22,11 @@ namespace Rendlio.Cli;
 /// </remarks>
 public static class Usage
 {
-    /// <summary>Where a usage block, and FS-10 §4's exit-5 message, send a reader.</summary>
+    /// <summary>Where a usage block sends a reader.</summary>
     public const string DocsLink = "rendlio.com/docs";
+
+    /// <summary>Where FS-10 §4's exit-5 message sends one.</summary>
+    public const string IssuesLink = "https://github.com/rendlio/rendlio/issues";
 
     /// <summary>The number of columns the command and option lists align their help text at.</summary>
     private const int HelpColumn = 42;

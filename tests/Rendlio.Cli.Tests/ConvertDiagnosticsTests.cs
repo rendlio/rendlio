@@ -34,7 +34,7 @@ public sealed class ConvertDiagnosticsTests
     {
         using var diagnostics = new StringWriter();
 
-        ConvertCommand.Describe(diagnostics, Ended(new OperationCanceledException()));
+        ConvertCommand.Describe(diagnostics, Ended(new OperationCanceledException()), CliRun.Host);
         string said = diagnostics.ToString();
 
         said.ShouldContain(
@@ -62,7 +62,7 @@ public sealed class ConvertDiagnosticsTests
     {
         using var diagnostics = new StringWriter();
 
-        ConvertCommand.Describe(diagnostics, Ended(new OperationCanceledException()));
+        ConvertCommand.Describe(diagnostics, Ended(new OperationCanceledException()), CliRun.Host);
         string said = diagnostics.ToString();
 
         said.ShouldContain(
@@ -101,7 +101,8 @@ public sealed class ConvertDiagnosticsTests
 
         ConvertCommand.Describe(
             diagnostics,
-            Ended(new ResourceLimitException(LimitKind.Memory, OneByte)));
+            Ended(new ResourceLimitException(LimitKind.Memory, OneByte)),
+            CliRun.Host);
         string said = diagnostics.ToString();
 
         said.ShouldContain(

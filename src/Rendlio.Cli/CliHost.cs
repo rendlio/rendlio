@@ -149,6 +149,13 @@ public sealed record CliHost(
     public ReadOnlyMemory<byte>? Entropy { get; init; }
 
     /// <summary>
+    /// Whether the process runs in a container built on Microsoft's .NET images, which say so in
+    /// <c>DOTNET_RUNNING_IN_CONTAINER</c>. It is a fact about the host and no FS-10 §7 row: it adds
+    /// one sentence to a permission error (<see cref="ContainerHint"/>) and moves nothing else.
+    /// </summary>
+    public bool IsContainer { get; init; }
+
+    /// <summary>
     /// Where FS-10 §2's piped bytes are staged: an absolute path, fixed for the life of the process
     /// (FS-10 <b>OPEN-17</b>).
     /// </summary>
@@ -223,6 +230,10 @@ public sealed record CliHost(
             // conditionally would be reading `--deterministic` off argv twice — once here and once
             // in ConvertOptionsReader — with the FS-07 §8 branch depending on the two agreeing.
             Entropy = RandomNumberGenerator.GetBytes(ConversionRequest.EntropyLength),
+            IsContainer = string.Equals(
+                System.Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER"),
+                "true",
+                StringComparison.OrdinalIgnoreCase),
         };
     }
 

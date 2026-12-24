@@ -370,7 +370,7 @@ public sealed class DiagnoseCommandTests
 
         run.ExitCode.ShouldBe(ReportStatus.Error.ToExitCode());
         run.Diagnostics.ShouldContain("internal error (InvalidOperationException: the unforeseen)");
-        run.Diagnostics.ShouldContain(Usage.DocsLink, Case.Sensitive);
+        run.Diagnostics.ShouldContain(Usage.IssuesLink, Case.Sensitive);
         run.Diagnostics.ShouldNotContain(
             "   at ",
             Case.Sensitive,

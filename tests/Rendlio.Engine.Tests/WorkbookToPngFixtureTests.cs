@@ -517,21 +517,21 @@ public sealed class WorkbookToPngFixtureTests
 
         // Windows refuses the delete with UnauthorizedAccessException and POSIX maps EISDIR onto the
         // same type; the common base keeps this about the protocol rather than about the platform.
-        outcome.Failure.ShouldBeAssignableTo<SystemException>();
+        outcome.Failure.ShouldBeOfType<OutputNotWritableException>()
+            .InnerException.ShouldBeAssignableTo<SystemException>();
 
         // Not one promoted page, and not one leftover temp file: the commit was never reached, and
         // FS-12 §10.3's disposal deleted the four partials the run had already written.
         outcome.Outputs.ShouldBeEmpty();
         output.FileNames().ShouldBeEmpty();
-        outcome.ExitCode.ShouldBe(5);
+        outcome.ExitCode.ShouldBe(3);
     }
 
     [Fact]
     public void A_destination_directory_that_is_not_there_fails_the_run_and_creates_nothing()
     {
-        // FS-10 OPEN-21's fallback says the `-o` directory must already exist, and says in the same
-        // row what a library caller who skips the pre-flight gets until the CLI's own lands: "exit 5
-        // rather than exit 3". That sentence is a promise about this build and nothing asserted it.
+        // FS-10 OPEN-21's fallback says the `-o` directory must already exist. The CLI refuses the
+        // case before the run; a library caller who skips that gets the same exit 3 from FS-12 §10.
         // The second half matters more than the exit code: a run that quietly created the tree would
         // be the irreversible act the row rules out, so its absence is pinned too.
         using var output = new OutputDirectory();
@@ -542,8 +542,8 @@ public sealed class WorkbookToPngFixtureTests
             ConversionDestination.ToDirectory(absent),
             fileName: "");
 
-        outcome.Failure.ShouldBeAssignableTo<SystemException>();
-        outcome.ExitCode.ShouldBe(5);
+        outcome.Failure.ShouldBeOfType<OutputNotWritableException>();
+        outcome.ExitCode.ShouldBe(3);
         outcome.Outputs.ShouldBeEmpty();
 
         Directory.Exists(absent).ShouldBeFalse(
