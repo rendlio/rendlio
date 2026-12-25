@@ -163,6 +163,9 @@ internal static class CliBinary
             // the end of file every row already assumes.
             RedirectStandardInput = true,
             UseShellExecute = false,
+
+            // Without it a test host that has no console of its own opens one window per run.
+            CreateNoWindow = true,
         };
 
         if (string.Equals(binary, DotnetHost, StringComparison.Ordinal))

@@ -95,8 +95,9 @@ a document on disk without the cap, and 4 with an empty directory with it.** Tha
 ladder putting `resource-limit` above `success` — observed rather than assumed — and it is a
 stronger statement than the one this row made while it used `input.xlsx`, where a run that had
 already failed for a second reason could not show that the cap aborts a conversion which would
-otherwise have succeeded. The deletion claim in particular only means something over an input that
-had a document to delete.
+otherwise have succeeded. The deletion claim is made elsewhere: under one byte nothing is ever
+written, so `The_exit_4_row_deletes_a_page_it_had_already_written` uses the pages of `PNG/cli-pages`
+at 600 dpi and a memory cap that the first page goes past.
 
 `input.xlsx` keeps row 3 and keeps it alone: a cap on those bytes would return 4 for a file that
 returns 3 without one, which is the same ordering claim in a weaker place.
@@ -169,10 +170,8 @@ scripting contract that exit ≤ 2 means the document exists.
   line.
 - `The_exit_4_row_returns_4_under_the_memory_cap` — `clean.xlsx` with `RENDLIO_MAX_MEMORY=1` exits
   4 and names `W8110` and the override flag.
-- `The_exit_4_row_leaves_no_output_and_no_partial_file` — neither the output path nor its
-  `.rendlio-partial` sibling exists afterwards, and the destination directory is empty. The
-  deletion mechanics themselves are pinned by `tests/Rendlio.Engine.Tests/PartialOutputScopeTests`;
-  this asserts the observable absence, over an input that would otherwise have written a document.
+- `The_exit_4_row_deletes_a_page_it_had_already_written` — a run over the memory cap whose first page
+  was seen on disk as `.rendlio-partial` leaves an empty directory.
 - `No_row_puts_a_byte_on_standard_output_and_stderr_is_ASCII` — over all five rows. FS-10 §1
   reserves stdout for document bytes under `-o -`, which no row here uses, and a published apphost
   encodes redirected stderr in the console's OEM code page on Windows and UTF-8 on Linux

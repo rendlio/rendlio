@@ -139,10 +139,13 @@ public static class CliGrammar
 
     /// <summary>
     /// FS-10 §2's <c>--regional-profile</c>: the machine FS-02 §16.4 composes the machine-composed
-    /// built-in <c>numFmtId</c>s from. <c>convert</c>'s alone — §3's list for <c>diagnose</c> is
-    /// two rows and this is not one of them.
+    /// built-in <c>numFmtId</c>s from. <c>convert</c>'s alone — it is not in §3's list for
+    /// <c>diagnose</c>.
     /// </summary>
     public const string RegionalProfileOption = "--regional-profile";
+
+    /// <summary>FS-10 §2's <c>--reference-date</c>, which §3 also gives <c>diagnose</c>.</summary>
+    public const string ReferenceDateOption = "--reference-date";
 
     /// <summary>FS-10 §2's <c>--fonts-dir</c>, which §3 also gives <c>fonts list</c>.</summary>
     public const string FontsDirOption = "--fonts-dir";
@@ -425,7 +428,7 @@ public static class CliGrammar
         },
         new()
         {
-            Name = "--reference-date",
+            Name = ReferenceDateOption,
             Value = OptionValue.Date,
             Help = "date for header and footer date fields and for date-dependent conditional-format rules; default is today UTC",
         },
@@ -489,10 +492,10 @@ public static class CliGrammar
 
     /// <summary>
     /// FS-10 §3's option list for <c>diagnose</c>: <c>diagnose &lt;input&gt; [--report
-    /// &lt;path|-&gt;] [--culture …]</c>, and nothing else.
+    /// &lt;path|-&gt;] [--culture …] [--reference-date …]</c>, and nothing else.
     /// </summary>
     /// <remarks>
-    /// The two rows are §2's own objects, not copies of them: §3 names the same two flags, and a
+    /// The rows are §2's own objects, not copies of them: §3 names the same flags, and a
     /// second <see cref="CliOption"/> with the same name would be a second place to describe them
     /// and a second thing for the FS-10 §8 spec to render.
     /// </remarks>
@@ -598,6 +601,7 @@ public static class CliGrammar
         [
             Section2Row(ReportOption),
             Section2Row(CultureOption),
+            Section2Row(ReferenceDateOption),
         ];
 
         internal static readonly IReadOnlyList<CliOption> DiagnoseParse =

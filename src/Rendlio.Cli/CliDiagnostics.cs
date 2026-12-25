@@ -3,8 +3,8 @@ using Rendlio.Report;
 namespace Rendlio.Cli;
 
 /// <summary>
-/// How this binary refuses a command line: the message, the usage block, and the FS-09 §4 exit
-/// code — in one place, so every command refuses the same way.
+/// How this binary refuses a command line: the message, the usage block or the one-line remedy, and
+/// the FS-09 §4 exit code — in one place, so every command refuses the same way.
 /// </summary>
 /// <remarks>
 /// FS-10 §4 gives exit 3 one requirement, that the message says "exactly what and the remedy", and
@@ -28,7 +28,15 @@ public static class CliDiagnostics
         ArgumentNullException.ThrowIfNull(error);
 
         diagnostics.WriteLine($"{CliGrammar.Binary}: {error.Message}");
-        Usage.Write(diagnostics, error.OptionsFor);
+        if (error.Remedy is null)
+        {
+            Usage.Write(diagnostics, error.OptionsFor);
+        }
+        else
+        {
+            diagnostics.WriteLine("  " + error.Remedy);
+        }
+
         return InvalidUsage;
     }
 

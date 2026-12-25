@@ -37,17 +37,18 @@ namespace Rendlio.Cli.Tests;
 public sealed class StreamDisciplineTests
 {
     /// <summary>
-    /// Fragments that write <em>text</em> to standard output. <c>Console.Error</c> is the one member
+    /// Patterns that write <em>text</em> to standard output. <c>Console.Error</c> is the one member
     /// of <see cref="Console"/> anything under <c>src/</c> may touch for text, so the list names the
     /// rest rather than allowlisting. <c>Console.OpenStandardInput</c> is deliberately absent and
     /// deliberately not a fourth row: FS-10 §2's <c>-</c> has to read the process's own standard
-    /// input, and reading it cannot put a byte on the stream this list protects.
+    /// input, and reading it cannot put a byte on the stream this list protects. Nor does
+    /// <c>Console.OutputEncoding</c>, which the word boundary leaves out.
     /// </summary>
     private static readonly string[] StandardOutputFragments =
     [
-        "Console.Out",
-        "Console.Write",
-        "Console.SetOut",
+        @"Console\.Out",
+        @"Console\.Write",
+        @"Console\.SetOut",
     ];
 
     /// <summary>
@@ -208,9 +209,8 @@ public sealed class StreamDisciplineTests
             string text = File.ReadAllText(source);
             foreach (string fragment in StandardOutputFragments)
             {
-                text.ShouldNotContain(
+                text.ShouldNotMatch(
                     fragment,
-                    Case.Sensitive,
                     $"'{fragment}' in {Path.GetFileName(source)} writes text to standard output, "
                     + "which FS-10 §1 reserves for document bytes under '-o -'.");
             }

@@ -3,6 +3,7 @@ using System.Globalization;
 using Rendlio.Engine;
 using Rendlio.NumberFormats;
 using Rendlio.Ooxml;
+using Rendlio.Render.Png;
 using Rendlio.Report;
 
 namespace Rendlio.Cli;
@@ -129,6 +130,10 @@ public static class ConvertOptionsReader
     /// <summary>The <c>--png-pattern</c> token FS-07 §10.4 makes a multi-page document require.</summary>
     public const string PageToken = "{page}";
 
+    /// <summary>What to do about a variable set to a value its row does not admit.</summary>
+    internal const string VariableRemedy =
+        "Set the variable to a value it accepts, or remove it to use the default.";
+
     // The §2 spellings, once. Every one is also a row of CliGrammar.ConvertOptionTable — which
     // CliGrammarContractTests holds against FS-10 §2 itself — and both fronts' tests check their
     // own rows against that table, because a row renamed on one side would leave this one reading
@@ -151,7 +156,7 @@ public static class ConvertOptionsReader
     private const string FontsDirOption = CliGrammar.FontsDirOption;
     private const string UseSystemFontsOption = CliGrammar.UseSystemFontsOption;
     private const string RecalculateOption = CliGrammar.RecalculateOption;
-    private const string ReferenceDateOption = "--reference-date";
+    private const string ReferenceDateOption = CliGrammar.ReferenceDateOption;
     private const string DeterministicOption = CliGrammar.DeterministicOption;
 
     /// <summary>Reads one occurrence of an option's value.</summary>
@@ -227,7 +232,7 @@ public static class ConvertOptionsReader
                 out error)
             || !TryReadDirectories(commandLine, ref fontsDirs, out error)
             || !TryReadRow(commandLine, RecalculateOption, ReadRecalculate, ref recalculate, out error)
-            || !TryReadRow(commandLine, ReferenceDateOption, ReadReferenceDate, ref referenceDate, out error))
+            || !TryReadReferenceDate(CliGrammar.Convert, commandLine, ref referenceDate, out error))
         {
             return false;
         }
@@ -363,12 +368,9 @@ public static class ConvertOptionsReader
     /// <see cref="TryRead"/> follows for §2's table.
     /// </para>
     /// <para>
-    /// <b>Refused without the usage block.</b> The refusal is a <see cref="UsageError"/> carrying no
-    /// <see cref="UsageError.OptionsFor"/>: nothing the user typed is misspelled, so twenty option
-    /// rows would bury the one line that matters, and the message already carries FS-10 §4's
-    /// "exactly what and the remedy" — the variable, its value and what its row accepts. It is the
-    /// shape <see cref="DiagnoseCommand"/> already refuses an unreadable FS-12 §5 override with, and
-    /// the wording is <see cref="LimitOverrideException.Unparseable(string, string)"/>'s so that "a variable is set
+    /// <b>Refused without the usage block</b>, as FS-10 §4 says: nothing the user typed is misspelled,
+    /// so the list of commands would bury the one line that matters. It is the shape an unreadable
+    /// FS-12 §5 override is refused with, and the wording is <see cref="LimitOverrideException.Unparseable(string, string)"/>'s so that "a variable is set
     /// wrong" reads the same however it was reached.
     /// </para>
     /// </remarks>
@@ -466,6 +468,21 @@ public static class ConvertOptionsReader
     }
 
     /// <summary>
+    /// FS-10 §2's <c>--reference-date</c> row, which §3 gives <c>diagnose</c> as well.
+    /// </summary>
+    /// <param name="command">The command being refused, so the usage block lists its own table.</param>
+    /// <param name="commandLine">A command line that already matched the grammar.</param>
+    /// <param name="date">The host's date on the way in, the one the command line states on the way out.</param>
+    /// <param name="error">The refusal, when an occurrence is not a date.</param>
+    /// <returns>Whether every occurrence is admissible.</returns>
+    internal static bool TryReadReferenceDate(
+        string command,
+        ParsedCommandLine commandLine,
+        ref DateOnly date,
+        [NotNullWhen(false)] out UsageError? error) =>
+        TryReadRow(commandLine, ReferenceDateOption, ReadReferenceDate, ref date, out error, command);
+
+    /// <summary>
     /// Reads every occurrence of one option, refusing on the first value FS-10 §2 does not admit
     /// and keeping the last one it does.
     /// </summary>
@@ -481,13 +498,14 @@ public static class ConvertOptionsReader
         string option,
         ValueReader<T> read,
         ref T value,
-        [NotNullWhen(false)] out UsageError? error)
+        [NotNullWhen(false)] out UsageError? error,
+        string command = CliGrammar.Convert)
     {
         foreach (string typed in Values(commandLine, option))
         {
             if (!read(typed, out T parsed, out string? why))
             {
-                error = Inadmissible(CliGrammar.Convert, option, typed, why);
+                error = Inadmissible(command, option, typed, why);
                 return false;
             }
 
@@ -522,7 +540,9 @@ public static class ConvertOptionsReader
 
         if (!read(typed, out T parsed, out string? why))
         {
-            refusal = new UsageError($"{variable} is set to '{typed}', which is not accepted: {why}");
+            refusal = new UsageError(
+                $"{variable} is set to '{typed}', which is not accepted: {why}",
+                Remedy: VariableRemedy);
             return false;
         }
 
@@ -816,6 +836,16 @@ public static class ConvertOptionsReader
         {
             pattern = ConvertOptions.DefaultPngPattern;
             why = "a file name cannot be empty";
+            return false;
+        }
+
+        // FS-07 OPEN-9: a brace opens one of the three tokens or the value is refused. The rule is the
+        // engine's and is asked here so that a mistyped token is refused before the workbook is read,
+        // and under every --format, as a --dpi out of range is.
+        if (PngNamePattern.Check(value) is { } mistyped)
+        {
+            pattern = ConvertOptions.DefaultPngPattern;
+            why = mistyped.Message;
             return false;
         }
 

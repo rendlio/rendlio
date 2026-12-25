@@ -89,7 +89,9 @@ public sealed class AsciiWriter : TextWriter
         ['…'] = "...",       // ellipsis
         ['→'] = "->",        // right arrow
         ['·'] = ".",         // middle dot — below Latin1's range, so it needs a row of its own
+        ['°'] = " degrees",  // degree sign — below Latin1's range too
         ['×'] = "x",         // multiplication sign
+        ['−'] = "-",         // minus sign
         ['≤'] = "<=",        // less-than or equal
         ['≥'] = ">=",        // greater-than or equal
         [' '] = " ",         // no-break space

@@ -51,6 +51,8 @@ public sealed class AsciiWriterTests
     [InlineData("more…", "more...")]
     [InlineData("2 × 3", "2 x 3")]
     [InlineData("n ≤ 5", "n <= 5")]
+    [InlineData("bg × (1−c)", "bg x (1-c)")]
+    [InlineData("a:xfrm/@rot (30°) not applied", "a:xfrm/@rot (30 degrees) not applied")]
     [InlineData("plain ascii", "plain ascii")]
     public void The_characters_this_repos_prose_uses_have_readings(string text, string expected) =>
         AsciiWriter.Fold(text).ShouldBe(expected);

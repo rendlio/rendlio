@@ -115,10 +115,10 @@ internal sealed class NdjsonLog : TextWriter
     /// <param name="reportPath">Where the report was written, or <see langword="null"/>.</param>
     /// <exception cref="ArgumentNullException"><paramref name="report"/> is null.</exception>
     /// <remarks>
-    /// <c>rendered</c> and <c>skipped</c> entries are omitted for the reason
-    /// <see cref="HumanSummary"/> omits them: FS-09 §3 makes <c>skipped</c> "not a fidelity gap",
-    /// and a <c>rendered</c> entry exists only in diagnose mode and is not a deviation either. A
-    /// consumer that wants the full set reads the report, which is the artefact that carries it.
+    /// <c>rendered</c> and <c>skipped</c> entries are omitted: neither is a deviation (FS-09 §3), and
+    /// the stream carries deviations. <see cref="HumanSummary"/> does print <c>rendered</c> for a
+    /// diagnose (FS-10 OPEN-14 (d)); a consumer that wants the full set reads the report, which is the
+    /// artefact that carries it.
     /// </remarks>
     internal void Result(CompatibilityReport report, string? outputPath, string? reportPath)
     {

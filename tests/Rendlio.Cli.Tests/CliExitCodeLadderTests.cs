@@ -451,24 +451,43 @@ public sealed partial class CliExitCodeLadderTests
     }
 
     [Fact]
-    public void The_exit_4_row_leaves_no_output_and_no_partial_file()
+    public void The_exit_4_row_deletes_a_page_it_had_already_written()
     {
+        // FS-10 §4's "Partial outputs deleted" says something only about a run that had written one,
+        // and the one-byte cap ends a run before that. Here the first page of four goes to disk, and
+        // the memory check that follows it ends the run: a page at 600 dpi is a bitmap of 140 MB. What
+        // the process takes before that page differs from one system to the next, so the cap is raised
+        // until a page has been seen, in steps too small to jump over that bitmap.
         using var output = new LadderOutput();
+        using var written = new ManualResetEventSlim();
+        using var watcher = new FileSystemWatcher(output.Directory, "*" + PartialOutputScope.PartialSuffix);
+        watcher.Created += (_, _) => written.Set();
+        watcher.EnableRaisingEvents = true;
 
-        _ = Convert(output, CleanWorkbook, cap: OneByteCap);
+        for (int megabytes = 100; ; megabytes += 50)
+        {
+            BinaryRun run = CliBinary.Spawn(
+                [
+                    "sheets", CliGrammar.Convert, CliTestPaths.FixtureInput("PNG/cli-pages"),
+                    CliGrammar.ShortOutputOption, output.Directory, "--format", "png", "--dpi", "600",
+                ],
+                new Dictionary<string, string?>(StringComparer.Ordinal)
+                {
+                    [ResourceLimitRegistry.For(LimitKind.Memory).EnvironmentVariable] =
+                        (megabytes * 1_000_000).ToString(CultureInfo.InvariantCulture),
+                });
 
-        File.Exists(output.Path).ShouldBeFalse(
-            $"FS-10 §4's exit-4 row deletes partial outputs, and '{output.Path}' is still there.");
+            run.ExitCode.ShouldBe(
+                ResourceLimit,
+                "no cap ended a run between its first page and its last, so nothing here says that a "
+                + $"written page is deleted. At {megabytes} MB: {output.Describe(run)}");
+            output.ShouldHoldNothing("FS-10 §4's exit-4 row deletes partial outputs.");
 
-        File.Exists(PartialOutputScope.PartialPathFor(output.Path)).ShouldBeFalse(
-            "FS-12 §10.3 promises no leftover rather than usually no leftover, so the "
-            + $"'{PartialOutputScope.PartialSuffix}' sibling must be gone as well. The deletion "
-            + "mechanics are pinned by PartialOutputScopeTests; this is the observable absence.");
-
-        output.ShouldHoldNothing(
-            "the same workbook writes a document without the cap, so this is the deletion claim "
-            + "over an input that had something to delete — and the two names above are only two "
-            + "names somebody thought to check.");
+            if (written.Wait(TimeSpan.FromSeconds(1)))
+            {
+                return;
+            }
+        }
     }
 
     [Theory]
@@ -811,7 +830,11 @@ public sealed partial class CliExitCodeLadderTests
         /// <summary>ISO 32000-1's last bytes.</summary>
         private const string PdfTrailer = "%%EOF\n";
 
-        private readonly string _directory = Directory.CreateTempSubdirectory("rendlio-ladder-").FullName;
+        private readonly string _directory =
+            System.IO.Directory.CreateTempSubdirectory("rendlio-ladder-").FullName;
+
+        /// <summary>The directory itself, for a run that writes a set of files.</summary>
+        internal string Directory => _directory;
 
         /// <summary>Where the run is told to write the document.</summary>
         internal string Path => System.IO.Path.Combine(_directory, "out.pdf");
@@ -822,7 +845,7 @@ public sealed partial class CliExitCodeLadderTests
         /// <summary>A failure message naming the code and what the binary said.</summary>
         internal string Describe(BinaryRun run) =>
             $"exit {run.ExitCode}, stderr: {run.Diagnostics.Trim()}, "
-            + $"directory: [{string.Join(", ", Directory.EnumerateFileSystemEntries(_directory).Select(System.IO.Path.GetFileName))}]";
+            + $"directory: [{string.Join(", ", System.IO.Directory.EnumerateFileSystemEntries(_directory).Select(System.IO.Path.GetFileName))}]";
 
         /// <summary>
         /// Asserts the run wrote a whole document of the stated page count, and that the report
@@ -868,12 +891,12 @@ public sealed partial class CliExitCodeLadderTests
         /// <summary>Asserts the run left the directory exactly as it found it.</summary>
         /// <param name="because">Why it must have, in the FS's own terms.</param>
         internal void ShouldHoldNothing(string because) =>
-            Directory.EnumerateFileSystemEntries(_directory)
+            System.IO.Directory.EnumerateFileSystemEntries(_directory)
                 .Select(System.IO.Path.GetFileName)
                 .ShouldBeEmpty(because);
 
         /// <inheritdoc/>
-        public void Dispose() => Directory.Delete(_directory, recursive: true);
+        public void Dispose() => System.IO.Directory.Delete(_directory, recursive: true);
 
         /// <summary>The page tree's root, as PdfSharp writes it: <c>/Type/Pages</c> then <c>/Count</c>.</summary>
         [GeneratedRegex(@"/Type\s*/Pages\b[^>]*?/Count\s+(\d+)")]

@@ -26,13 +26,9 @@ namespace Rendlio.Cli;
 /// anything (<see cref="Rendlio.Cli.HumanSummary"/>).
 /// </para>
 /// <para>
-/// <b>Two booleans and not one enum, deliberately.</b> FS-10 §2 gives <c>--quiet</c> and
-/// <c>--verbose</c> one row and states no rule for a command line carrying both. Collapsing them
-/// into a three-valued verbosity would be taking that ruling here, in the type, where nobody would
-/// ever see it had been taken — and §2's row is the wrong place to guess, because "quieter wins"
-/// and "louder wins" are both defensible and a script that passes both is asking for something.
-/// So the parse records what was typed and the resolution stays open, which is the same shape
-/// <see cref="ConvertOptionsReader"/> gives FS-10 OPEN-5's repeated rows.
+/// <b>Two booleans and not one enum.</b> The parse records what was typed, and the renderer decides:
+/// for a command line that carries both, <c>--quiet</c> wins (FS-10 OPEN-14 (a),
+/// <see cref="HumanSummary"/>).
 /// </para>
 /// <para>
 /// <b>None of the four reaches the FS-10 §7.1 canonical options form</b>, and that is §7.1's own

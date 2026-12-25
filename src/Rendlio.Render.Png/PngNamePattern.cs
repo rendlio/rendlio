@@ -178,6 +178,23 @@ public static class PngNamePattern
     }
 
     /// <summary>
+    /// The one refusal that needs no document: a <c>{</c> that opens none of the three tokens.
+    /// </summary>
+    /// <param name="pattern">The <c>--png-pattern</c> value as typed.</param>
+    /// <returns>Why the pattern is refused, or null when it carries no such brace.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="pattern"/> is null.</exception>
+    /// <remarks>
+    /// For a host that wants to refuse a mistyped token before it opens the workbook.
+    /// <see cref="TryExpand"/> applies the same rule, so a host that does not ask loses nothing.
+    /// </remarks>
+    public static PngNamePatternError? Check(string pattern)
+    {
+        ArgumentNullException.ThrowIfNull(pattern);
+        TryRead(pattern, out _, out _, out PngNamePatternError? error);
+        return error;
+    }
+
+    /// <summary>
     /// Reads the pattern into the segments an expansion walks, refusing a <c>{</c> that opens none
     /// of the three tokens.
     /// </summary>

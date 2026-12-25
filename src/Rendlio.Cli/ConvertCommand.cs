@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using Rendlio.Engine;
 using Rendlio.Ooxml;
 using Rendlio.Report;
@@ -162,12 +161,14 @@ internal static class ConvertCommand
         // is known to be a usable one, and before the input is opened. A directory destination
         // passes here: its files are named inside the run, which is what Reserve below is for.
         bool writesASet = OutputDestination.WritesASet(options.Format, options.SplitSheets);
-        if (PathCollision.Find(
-                piped ? null : input,
-                (CliGrammar.ShortOutputOption,
-                    writesASet || OutputDestination.IsStandardOutput(output) ? null : output),
-                (CliGrammar.ReportOption, ReportDestination.Names(reportPath)),
-                (CliGrammar.EmitIrOption, irPath)) is { } collision)
+        (string Option, string? Path)[] outputs =
+        [
+            (CliGrammar.ShortOutputOption,
+                writesASet || OutputDestination.IsStandardOutput(output) ? null : output),
+            (CliGrammar.ReportOption, ReportDestination.Names(reportPath)),
+            (CliGrammar.EmitIrOption, irPath),
+        ];
+        if (PathCollision.Find(piped ? null : input, outputs) is { } collision)
         {
             return Refused(CliDiagnostics.Refuse(diagnostics, collision));
         }
@@ -196,44 +197,43 @@ internal static class ConvertCommand
         StdinStaging? staging = null;
         try
         {
-            InputInfo identity;
-            try
+            InputInfo? identity;
+            if (piped)
             {
-                // Ordered after the limits above, and it must be: FS-10 §2 stages the piped bytes
-                // "under the FS-12 limits", so the ceiling the buffering respects is this run's
-                // resolved RENDLIO_MAX_FILE_SIZE rather than the registry's default.
-                if (piped)
+                try
                 {
+                    // Ordered after the limits above, and it must be: FS-10 §2 stages the piped bytes
+                    // "under the FS-12 limits", so the ceiling the buffering respects is this run's
+                    // resolved RENDLIO_MAX_FILE_SIZE rather than the registry's default.
                     staging = StdinStaging.Capture(
                         host.StandardInput(),
                         host.StdinStagingPath,
                         limits.MaxFileSizeBytes);
                     identity = staging.Identity;
                 }
-                else
+                catch (Exception exception)
+                    when (exception is IOException or UnauthorizedAccessException
+                        or ArgumentException or NotSupportedException)
                 {
-                    identity = Identify(input);
-                }
-            }
-            catch (Exception exception)
-                when (exception is IOException or UnauthorizedAccessException
-                    or ArgumentException or NotSupportedException)
-            {
-                // Not the engine's refusal and not one of FS-09 §4's terminal conditions: the run
-                // never began, because there was nothing to hand it. FS-10 §4 puts it on the same
-                // row as a usage error, which is where the message and the exit code come from. The
-                // two halves differ only in what a user can do about it, so they differ only in the
-                // remedy — a piped run's failure is never about the path they typed.
-                return Refused(piped
-                    ? Refuse(
+                    // The run never began, because there was nothing to hand it. FS-10 §4 puts it on
+                    // the same row as a usage error, and the remedy is never about a path they typed.
+                    return Refused(Refuse(
                         diagnostics,
                         $"the piped input could not be staged at '{host.StdinStagingPath}': "
                         + exception.Message,
-                        Remedy.Staging)
-                    : Refuse(
-                        diagnostics,
-                        $"cannot read '{input}': {exception.Message}",
-                        Remedy.Path + ContainerHint.For(exception is UnauthorizedAccessException, host)));
+                        Remedy.Staging));
+                }
+
+                // The other half of "A run never writes over its input": a piped workbook has no path
+                // to compare, so its bytes are compared, now that there are some.
+                if (PathCollision.FindPiped(identity, limits.MaxFileSizeBytes, outputs) is { } own)
+                {
+                    return Refused(CliDiagnostics.Refuse(diagnostics, own));
+                }
+            }
+            else if (!InputFile.TryIdentify(input, host, out identity, out UsageError? unreadable))
+            {
+                return Refused(CliDiagnostics.Refuse(diagnostics, unreadable));
             }
 
             // One pipeline, two ways in. A path is opened by name so FS-12 §3.1 step 1's size check
@@ -461,34 +461,6 @@ internal static class ConvertCommand
         ReportDestination.Write(diagnostics, destination, report, input);
 
     /// <summary>
-    /// FS-09 §2's <c>input</c> block for a file: the SHA-256 of the bytes, their length, and the
-    /// file name — which §2 omits only for stdin.
-    /// </summary>
-    /// <remarks>
-    /// The hash is taken before the run because the envelope carries it into a report that FS-12
-    /// §10.4 produces however the run ends, including for an input the FS-12 §3.1 step 1 size
-    /// ceiling refuses. Streamed rather than buffered: the ceiling is enforced inside the run, so
-    /// this read must stay bounded in memory for an input above it. The piped half of the same
-    /// block is <see cref="StdinStaging.Identity"/>, which hashes while it buffers and reaches the
-    /// same value for the same bytes — the FS-10 Fixtures table's <c>CLI/stdin-stdout</c> row
-    /// compares the two.
-    /// </remarks>
-    private static InputInfo Identify(string path)
-    {
-        var file = new FileInfo(path);
-        if (!file.Exists)
-        {
-            throw new FileNotFoundException("no such file", path);
-        }
-
-        using FileStream bytes = file.OpenRead();
-        return new InputInfo(
-            System.Convert.ToHexStringLower(SHA256.HashData(bytes)),
-            file.Length,
-            file.Name);
-    }
-
-    /// <summary>
     /// FS-10 §4's message for a run that ended in a terminal condition: what happened, and the
     /// remedy.
     /// </summary>
@@ -571,12 +543,8 @@ internal static class ConvertCommand
     }
 
     /// <summary>A refusal before any run: FS-10 §4's exit-3 row, message and remedy.</summary>
-    private static int Refuse(TextWriter diagnostics, string what, string remedy)
-    {
-        diagnostics.WriteLine($"{CliGrammar.Binary}: {what}");
-        diagnostics.WriteLine("  " + remedy);
-        return ReportStatus.InvalidInput.ToExitCode();
-    }
+    private static int Refuse(TextWriter diagnostics, string what, string remedy) =>
+        CliDiagnostics.Refuse(diagnostics, new UsageError(what, Remedy: remedy));
 
     /// <summary>
     /// FS-10 §2's own words for a surface a build does not carry.
@@ -642,18 +610,15 @@ internal static class ConvertCommand
         internal const string Input =
             "Rendlio Sheets reads .xlsx and .xlsm workbooks. No document was written.";
 
-        /// <summary>Exit 3, the input could not be read at all.</summary>
-        internal const string Path =
-            "Check the path, and that the file exists and is readable, then run the command again.";
-
         /// <summary>
         /// Exit 3, FS-10 §2's piped input could not be written to its guarded temp file.
         /// </summary>
         /// <remarks>
-        /// Separate from <see cref="Path"/> although both are "the input never arrived": there is
-        /// no path for the user to check — they typed <c>-</c> — so that instruction would send
-        /// them looking at the wrong thing. What they can change is where the staging file goes,
-        /// and on every platform this build targets that is <c>TMPDIR</c> or <c>TEMP</c>.
+        /// Separate from <see cref="InputFile.PathRemedy"/> although both are "the input never
+        /// arrived": there is no path for the user to check — they typed <c>-</c> — so that
+        /// instruction would send them looking at the wrong thing. What they can change is where the
+        /// staging file goes, and on every platform this build targets that is <c>TMPDIR</c> or
+        /// <c>TEMP</c>.
         /// </remarks>
         internal const string Staging =
             "Standard input is buffered to a temporary file before it is read. Check that the "

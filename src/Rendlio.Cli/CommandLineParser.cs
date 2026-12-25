@@ -57,7 +57,11 @@ public sealed record ParsedCommandLine(
 /// the user has not seen; null for a top-level or verb-level failure, where a table would bury the
 /// one line that matters.
 /// </param>
-public sealed record UsageError(string Message, string? OptionsFor = null);
+/// <param name="Remedy">
+/// What to do about it, for a failure that is not in what the user typed: an environment variable, or
+/// a file. Printed in place of the usage block, which has nothing to say about either (FS-10 §4).
+/// </param>
+public sealed record UsageError(string Message, string? OptionsFor = null, string? Remedy = null);
 
 /// <summary>
 /// Reads argv against an FS-10 §2 option table. Arity and option identity only: this is where

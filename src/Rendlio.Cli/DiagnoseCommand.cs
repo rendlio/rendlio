@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using Rendlio.Engine;
 using Rendlio.Ooxml;
 using Rendlio.Report;
@@ -6,8 +5,8 @@ using Rendlio.Report;
 namespace Rendlio.Cli;
 
 /// <summary>
-/// <c>rendlio sheets diagnose &lt;input&gt; [--report &lt;path|-&gt;] [--culture …]</c> — FS-10 §3
-/// and FS-09 §5.
+/// <c>rendlio sheets diagnose &lt;input&gt; [--report &lt;path|-&gt;] [--culture …]
+/// [--reference-date …]</c> — FS-10 §3 and FS-09 §5.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -61,7 +60,7 @@ public static class DiagnoseCommand
         ArgumentNullException.ThrowIfNull(rest);
         ArgumentNullException.ThrowIfNull(host);
 
-        // Parsed against §3's two rows plus §2's output row, which §3 does not give this command.
+        // Parsed against §3's rows plus §2's output row, which §3 does not give this command.
         // Including it is what lets `-o out.pdf` be refused for what it is rather than reported as
         // an unknown option: the flag exists and consumes its value, and what is wrong is asking a
         // diagnose to write a document.
@@ -99,29 +98,27 @@ public static class DiagnoseCommand
 
         if (string.Equals(input, CliGrammar.StreamToken, StringComparison.Ordinal))
         {
-            // FS-10 §2 defines `-` as stdin for a conversion and requires the bytes to be buffered
-            // to a guarded temp file; that buffering is the convert path's and does not exist yet.
-            // Refused with §2's own wording for a surface this build does not carry rather than
-            // read into memory without the guard §2 asks for.
+            // FS-10 §2 gives `-` as stdin to `convert` alone; §3's list for this command has no piped
+            // input. Refused with §2's own wording for a surface this build does not carry.
             return CliDiagnostics.Refuse(diagnostics, new UsageError(
                 $"reading the workbook from stdin ('{CliGrammar.StreamToken}') is not available in "
                 + $"this build; give '{CliGrammar.Diagnose}' a file path"));
         }
 
         // FS-12 §16, before any value is read and long before the input is opened — `convert`'s
-        // ordering and `convert`'s reason. The command line cannot carry a denied option (FS-10 §3
-        // gives this command --report and --culture, and neither is a deny-list row), but the
-        // environment can: RENDLIO_FONTS_DIR and RENDLIO_RECALCULATE are §16 rows that now reach
-        // the options below, so a sandboxed diagnose has to answer for them exactly as a sandboxed
-        // conversion does. Without this, the report of a sandboxed run would echo user font
-        // directories the sandbox exists to make unreachable (§12.4).
+        // ordering and `convert`'s reason. The command line cannot carry a denied option (none of the
+        // options FS-10 §3 gives this command is a deny-list row), but the environment can:
+        // RENDLIO_FONTS_DIR and RENDLIO_RECALCULATE are §16 rows that now reach the options below, so
+        // a sandboxed diagnose has to answer for them exactly as a sandboxed conversion does. Without
+        // this, the report of a sandboxed run would echo user font directories the sandbox exists to
+        // make unreachable (§12.4).
         if (SandboxRefusal.For(host.Sandbox, commandLine, host) is { Count: > 0 } refusals)
         {
             return SandboxRefusal.Refuse(diagnostics, refusals);
         }
 
         // FS-10 §7's environment layer, ahead of the argv occurrences below and read whole rather
-        // than for the one row §3 gives this command a flag for. That is `host.Limits()`'s rule two
+        // than for the rows §3 gives this command a flag for. That is `host.Limits()`'s rule two
         // paragraphs down applied to the other half of §7: the FS-12 §5 registry already refuses a
         // diagnose whose RENDLIO_MAX_SHEETS is unreadable, although a diagnose spends no such
         // ceiling, because a variable the host set wrong is wrong for every invocation.
@@ -140,21 +137,29 @@ public static class DiagnoseCommand
             return CliDiagnostics.Refuse(diagnostics, inadmissible);
         }
 
-        if (!File.Exists(input))
+        // The date a rule on TODAY() is read against (FS-04 §5.7). Without the flag it is the host's
+        // today, and the same workbook can diagnose differently tomorrow.
+        DateOnly referenceDate = host.Today;
+        if (!ConvertOptionsReader.TryReadReferenceDate(
+                CliGrammar.Diagnose, commandLine, ref referenceDate, out UsageError? undated))
         {
-            // FS-10 §4's exit-3 row wants "exactly what and the remedy", and a path that is not
-            // there is the commonest of all. Reported before the engine is started so the message
-            // names the path rather than a container guard's view of it.
-            return CliDiagnostics.Refuse(diagnostics, new UsageError(
-                $"no file at '{input}'; '{CliGrammar.Diagnose}' takes a path to an .xlsx or .xlsm "
-                + "file"));
+            return CliDiagnostics.Refuse(diagnostics, undated);
+        }
+
+        // FS-10 §4's exit-3 row wants "exactly what and the remedy", and a path that is not there is
+        // the commonest of all. Reported before the engine is started so the message names the path
+        // rather than a container guard's view of it.
+        if (InputFile.Refuse(input) is { } absent)
+        {
+            return CliDiagnostics.Refuse(diagnostics, absent);
         }
 
         string? reportPath = commandLine.ValueOf(CliGrammar.ReportOption);
         if (reportPath is not null
             && ReportDestination.Refuse(reportPath) is { } refusal)
         {
-            return CliDiagnostics.Refuse(diagnostics, refusal);
+            return CliDiagnostics.Refuse(
+                diagnostics, new UsageError(refusal.Message, Remedy: ConvertCommand.Remedy.Destination));
         }
 
         // FS-10 §2, "A run never writes over its input": the report is the one file this command can
@@ -178,23 +183,18 @@ public static class DiagnoseCommand
         }
         catch (LimitOverrideException failure)
         {
-            return CliDiagnostics.Refuse(diagnostics, new UsageError(failure.Message));
+            return CliDiagnostics.Refuse(
+                diagnostics, new UsageError(failure.Message, Remedy: ConvertCommand.Remedy.Override));
         }
 
-        // The first time this command opens the file, and a different question from the one
-        // File.Exists answered above: a path can be there and still be unreadable — held exclusively
-        // by another process, denied by an ACE or a mode, or gone in the moment between the two
-        // calls. FS-00 §10 forbids all three surfacing as an unhandled crash, and none of them is a
-        // fault of the workbook, so each is exit 3 naming the path.
-        InputInfo identity;
-        try
+        // The first time this command opens the file, and a different question from the one asked
+        // above: a path can be there and still be unreadable — held exclusively by another process,
+        // denied by an ACE or a mode, or gone in the moment between the two calls. FS-00 §10 forbids
+        // all three surfacing as an unhandled crash, and none of them is a fault of the workbook, so
+        // each is exit 3 naming the path.
+        if (!InputFile.TryIdentify(input, host, out InputInfo? identity, out UsageError? unreadable))
         {
-            identity = Identify(input);
-        }
-        catch (Exception failure) when (IsUnreadableInput(failure))
-        {
-            return CliDiagnostics.Refuse(diagnostics, new UsageError(
-                $"'{input}' could not be read: {failure.Message}"));
+            return CliDiagnostics.Refuse(diagnostics, unreadable);
         }
 
         return Inspect(
@@ -207,7 +207,7 @@ public static class DiagnoseCommand
                 Input = identity,
                 Mode = ReportMode.Diagnose,
                 Limits = limits,
-                // All three §7 rows this build resolves, not the one §3 gives a flag. FS-10 §7.1
+                // All three §7 rows this build resolves, not only those §3 gives a flag. FS-10 §7.1
                 // decides membership "per option row, once … Membership is a property of the row,
                 // not of the value", and settles the inert case outright — `--dpi` under
                 // `--format pdf` still enters. So "a diagnose resolves no font and recalculates
@@ -230,7 +230,7 @@ public static class DiagnoseCommand
                         ?? environment.Culture,
                     FontsDirs = environment.FontsDirs,
                     Recalculate = environment.Recalculate,
-                    ReferenceDate = host.Today,
+                    ReferenceDate = referenceDate,
                     Sandbox = host.Sandbox.IsEnabled,
                 },
             });
@@ -264,18 +264,17 @@ public static class DiagnoseCommand
             // engine fault. The verdict is lost with the report, and saying so is the honest
             // outcome — a diagnose whose report could not be written has not answered the question
             // it was asked.
-            diagnostics.WriteLine(
-                $"{CliGrammar.Binary}: the report could not be written to '{reportPath}': "
-                + failure.Message);
-            return CliDiagnostics.InvalidUsage;
+            return CliDiagnostics.Refuse(diagnostics, new UsageError(
+                $"the report could not be written to '{reportPath}': {failure.Message}",
+                Remedy: ConvertCommand.Remedy.Destination
+                    + ContainerHint.For(failure is UnauthorizedAccessException, host)));
         }
 
         if (emitted is not null)
         {
             // No output path: FS-10 §3 says a diagnose "never writes documents", so §6's arrow has
             // no operand and the headline takes its diagnose shape. FS-10 §3's option list gives
-            // this command `--report` and `--culture` only, so the three presentation flags are
-            // convert's and the verbosity here is the default — FS-10 OPEN-14 carries the question
+            // this command none of the three presentation flags, so they are convert's and the verbosity here is the default — FS-10 OPEN-14 carries the question
             // of whether §6's `--quiet` sentence was meant to reach a diagnose.
             CliDiagnostics.Summarize(
                 diagnostics,
@@ -296,46 +295,5 @@ public static class DiagnoseCommand
         }
 
         return outcome.ExitCode;
-    }
-
-    /// <summary>
-    /// Whether a failure is one of opening the input rather than of reading the workbook inside it.
-    /// </summary>
-    /// <param name="failure">The exception <see cref="Identify"/> raised.</param>
-    /// <returns>Whether it names a file this process could not open.</returns>
-    /// <remarks>
-    /// <para>
-    /// The two types <see cref="File.OpenRead(string)"/> raises for the three causes that are
-    /// reachable after <see cref="File.Exists(string)"/> has already said yes: an exclusive lock and
-    /// the check-then-open race are <see cref="IOException"/> (which
-    /// <see cref="FileNotFoundException"/> derives from), and a denied read is
-    /// <see cref="UnauthorizedAccessException"/>, which does not.
-    /// </para>
-    /// <para>
-    /// Named rather than written inline in the <c>when</c> clause because the two platforms this
-    /// repo gates on cannot both produce the same cause: an exclusive lock refuses on Windows and
-    /// is advisory on Linux (<c>docs/DEVELOPMENT.md</c> §6 row 4), and the Linux gate runs as
-    /// root, so a mode of <c>000</c> does not bite there either. The end-to-end refusal is
-    /// therefore asserted where a cause exists, and this predicate — which is the whole of the
-    /// classification — is asserted everywhere.
-    /// </para>
-    /// </remarks>
-    internal static bool IsUnreadableInput(Exception failure) =>
-        failure is IOException or UnauthorizedAccessException;
-
-    /// <summary>
-    /// The input's identity for FS-09 §2: SHA-256 of the bytes, their length, and the file name.
-    /// </summary>
-    /// <remarks>
-    /// Streamed rather than read into an array: the hash is over the whole file, which is the
-    /// largest thing a run touches, and there is no reason for the host to hold it while the engine
-    /// reads it again through its own guards. The file <em>name</em> and never the path — FS-09 §2
-    /// carries a name, and a path would put the caller's directory layout in the report.
-    /// </remarks>
-    private static InputInfo Identify(string path)
-    {
-        using FileStream bytes = File.OpenRead(path);
-        string digest = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
-        return new InputInfo(digest, bytes.Length, Path.GetFileName(path));
     }
 }

@@ -89,22 +89,23 @@ public sealed class DiagnoseCommandTests
     }
 
     [Fact]
-    public void The_option_table_is_the_two_rows_FS10_section_3_gives_diagnose()
+    public void The_option_table_is_the_rows_FS10_section_3_gives_diagnose()
     {
-        // §3: `diagnose <input> [--report <path|->] [--culture …]`.
+        // §3: `diagnose <input> [--report <path|->] [--culture …] [--reference-date …]`.
         CliGrammar.DiagnoseOptionTable
             .Select(static option => option.Name)
-            .ShouldBe([CliGrammar.ReportOption, CliGrammar.CultureOption]);
+            .ShouldBe([CliGrammar.ReportOption, CliGrammar.CultureOption, CliGrammar.ReferenceDateOption]);
 
         CliTestPaths.Fs10Section(3).ShouldContain(
             $"`{CliGrammar.Binary} {CliGrammar.ProductSegment} {CliGrammar.Diagnose} <input> "
-            + $"[{CliGrammar.ReportOption} <path|->] [{CliGrammar.CultureOption} ",
+            + $"[{CliGrammar.ReportOption} <path|->] [{CliGrammar.CultureOption} …] "
+            + $"[{CliGrammar.ReferenceDateOption} …]`",
             Case.Sensitive,
-            "the two rows above are read off FS-10 §3's own signature for this command.");
+            "the rows above are read off FS-10 §3's own signature for this command.");
     }
 
     [Fact]
-    public void The_two_rows_are_FS10_section_2s_own_objects()
+    public void The_rows_are_FS10_section_2s_own_objects()
     {
         // Not copies: one description of `--report` in this repo, not two.
         foreach (CliOption option in CliGrammar.DiagnoseOptionTable)
@@ -146,7 +147,8 @@ public sealed class DiagnoseCommandTests
         var run = CliRun.Of("sheets", "diagnose", "no-such-workbook.xlsx");
 
         run.ExitCode.ShouldBe(InvalidUsage);
-        run.Diagnostics.ShouldContain("no file at 'no-such-workbook.xlsx'");
+        run.Diagnostics.ShouldBe(
+            $"rendlio: cannot read 'no-such-workbook.xlsx': no such file\n  {InputFile.PathRemedy}\n");
     }
 
     [Fact]
@@ -283,7 +285,7 @@ public sealed class DiagnoseCommandTests
 
         File.Exists(path).ShouldBeFalse("the lookup is what makes this a race and it has to have run.");
         run.ExitCode.ShouldBe(InvalidUsage);
-        run.Diagnostics.ShouldContain($"'{path}' could not be read", Case.Sensitive);
+        run.Diagnostics.ShouldContain($"cannot read '{path}': ", Case.Sensitive);
         run.Diagnostics.ShouldNotContain(
             "internal error",
             Case.Sensitive,
@@ -317,7 +319,7 @@ public sealed class DiagnoseCommandTests
             var run = CliRun.Of("sheets", "diagnose", path);
 
             run.ExitCode.ShouldBe(InvalidUsage);
-            run.Diagnostics.ShouldContain($"'{path}' could not be read", Case.Sensitive);
+            run.Diagnostics.ShouldContain($"cannot read '{path}': ", Case.Sensitive);
         }
         finally
         {
@@ -331,13 +333,13 @@ public sealed class DiagnoseCommandTests
         // The whole of what the refusal above turns on, asserted where every platform can see it.
         // FileNotFoundException is the check-then-open race and derives from IOException;
         // UnauthorizedAccessException does not, which is why both are named.
-        DiagnoseCommand.IsUnreadableInput(new IOException()).ShouldBeTrue();
-        DiagnoseCommand.IsUnreadableInput(new FileNotFoundException()).ShouldBeTrue();
-        DiagnoseCommand.IsUnreadableInput(new UnauthorizedAccessException()).ShouldBeTrue();
+        InputFile.IsUnreadable(new IOException()).ShouldBeTrue();
+        InputFile.IsUnreadable(new FileNotFoundException()).ShouldBeTrue();
+        InputFile.IsUnreadable(new UnauthorizedAccessException()).ShouldBeTrue();
 
         // Not a failure to open anything — a bug, and FS-10 §4 gives a bug exit 5, not exit 3.
-        DiagnoseCommand.IsUnreadableInput(new InvalidOperationException()).ShouldBeFalse();
-        DiagnoseCommand.IsUnreadableInput(new ArgumentOutOfRangeException()).ShouldBeFalse();
+        InputFile.IsUnreadable(new InvalidOperationException()).ShouldBeFalse();
+        InputFile.IsUnreadable(new ArgumentOutOfRangeException()).ShouldBeFalse();
     }
 
     [Fact]
@@ -353,6 +355,42 @@ public sealed class DiagnoseCommandTests
             .ShouldBeTrue("the last look before the rename, FS-10 §2's rule and not a bug.");
         ReportDestination.IsWriteFailure(new ArgumentException()).ShouldBeFalse();
         ReportDestination.IsWriteFailure(new ArgumentOutOfRangeException()).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void A_report_that_can_no_longer_be_written_at_the_end_is_exit_3_naming_the_place()
+    {
+        // The destination is approved before the run and written after it (FS-12 §10.4), so it can go
+        // away in between. The lookup of RENDLIO_SANDBOX is the hand on the clock, as in the test of
+        // the vanishing input above: only the FS-12 §5 registry asks for it, and it is read after the
+        // destination was approved.
+        string folder = Directory.CreateTempSubdirectory("rendlio-lost-report-").FullName;
+        string report = Path.Combine(folder, "report.json");
+
+        var run = CliRun.With(
+            CliRun.Host with
+            {
+                Environment = name =>
+                {
+                    if (string.Equals(name, ResourceLimitRegistry.SandboxVariable, StringComparison.Ordinal)
+                        && Directory.Exists(folder))
+                    {
+                        Directory.Delete(folder);
+                    }
+
+                    return null;
+                },
+            },
+            "sheets",
+            "diagnose",
+            Workbook,
+            "--report",
+            report);
+
+        Directory.Exists(folder).ShouldBeFalse("the lookup is what takes the folder away.");
+        run.ExitCode.ShouldBe(InvalidUsage);
+        run.Diagnostics.ShouldContain($"the report could not be written to '{report}': ");
+        run.Diagnostics.ShouldNotContain("internal error");
     }
 
     [Fact]
