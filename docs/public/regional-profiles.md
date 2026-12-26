@@ -53,7 +53,8 @@ Now ten of those thirteen ids are composed rather than pinned — all but 15, 16
 W2113  Built-in numFmtId 14 composed from regional profile 'de-CH' as 'dd.mm.yyyy'
 ```
 
-This is a note too, and the exit code is the same with a profile and without one.
+This is a note too, and neither of the two changes the exit code. The date itself still can: it now
+has another width, and a date that only just misses its column is reported with exit code **1**.
 
 ### The shipped profiles
 
