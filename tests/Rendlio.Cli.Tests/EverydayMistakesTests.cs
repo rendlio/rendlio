@@ -113,6 +113,43 @@ public sealed class EverydayMistakesTests : IDisposable
         File.ReadAllBytes(_workbook).ShouldBe(before, "the workbook is the user's.");
     }
 
+    [Fact]
+    public void An_output_that_may_be_the_piped_workbook_and_cannot_be_read_is_refused()
+    {
+        // Held here so that the program cannot read it. A file this account may replace and not read
+        // is the case that costs the workbook, and no test can make one on every system.
+        byte[] before = File.ReadAllBytes(_workbook);
+        BinaryRun run;
+        using (new FileStream(_workbook, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            run = CliBinary.Spawn(["sheets", "convert", "-", "-o", _workbook], standardInput: before);
+        }
+
+        run.ExitCode.ShouldBe(InvalidUsage, run.Diagnostics);
+        run.Diagnostics.ShouldStartWith(
+            $"rendlio: '-o {_workbook}' may be the workbook that was piped in: its length fits, and it "
+            + "cannot be read; name another path. Nothing was written\n");
+        File.ReadAllBytes(_workbook).ShouldBe(before, "the workbook is the user's.");
+    }
+
+    [Fact]
+    public void A_report_in_a_folder_that_is_not_there_is_refused_in_the_same_two_lines_by_both_commands()
+    {
+        string folder = In("missing");
+        string report = Path.Combine(folder, "report.json");
+
+        foreach (string command in (string[])["convert", "diagnose"])
+        {
+            BinaryRun run = Run(command, _workbook, "--report", report);
+
+            run.ExitCode.ShouldBe(InvalidUsage, command);
+            run.Diagnostics.ShouldBe(
+                $"rendlio: no directory '{folder}' for '--report {report}'; create it, or name a report "
+                + $"path inside an existing directory\n  {ConvertCommand.Remedy.Destination}\n",
+                command);
+        }
+    }
+
     [Theory]
     [InlineData("old.pdf")]
     [InlineData("empty.pdf")]

@@ -63,70 +63,90 @@ internal static class PathCollision
     /// workbook is known by its beginning only.
     /// </param>
     /// <param name="outputs">Each option and the path it was given; null where that is not a file.</param>
-    /// <returns>The usage error, or null when no output holds the piped bytes.</returns>
+    /// <returns>The usage error, or null when no output can be the piped workbook.</returns>
     /// <remarks>
     /// <c>cat book.xlsx | rendlio sheets convert - -o book.xlsx</c>: nothing says where a pipe comes
     /// from, but the file that would be replaced is still there, and it holds the same bytes. A copy
-    /// of the workbook is refused as well. That costs a second command, and the workbook is the
-    /// user's.
+    /// of the workbook is refused as well, and so is a file of the right length that cannot be read:
+    /// replacing a file takes no right to read it, so the run would not stop there on its own. Either
+    /// costs a second command, and the workbook is the user's.
     /// </remarks>
     internal static UsageError? FindPiped(
         InputInfo piped, long ceiling, params (string Option, string? Path)[] outputs)
     {
         foreach ((string option, string? path) in outputs)
         {
-            if (path is not null && Holds(path, piped, ceiling))
+            if (path is null || OfFittingLength(path, piped, ceiling) is not { } file)
+            {
+                continue;
+            }
+
+            try
+            {
+                if (BeginsWith(file, piped))
+                {
+                    return new UsageError(
+                        $"'{option} {path}' holds the workbook that was piped in; name another path. "
+                        + "Nothing was written");
+                }
+            }
+            catch (Exception failure) when (InputFile.IsUnreadable(failure))
             {
                 return new UsageError(
-                    $"'{option} {path}' holds the workbook that was piped in; name another path. "
-                    + "Nothing was written");
+                    $"'{option} {path}' may be the workbook that was piped in: its length fits, and it "
+                    + "cannot be read; name another path. Nothing was written");
             }
         }
 
         return null;
     }
 
-    private static bool Holds(string path, InputInfo piped, long ceiling)
+    /// <summary>
+    /// The file a path leads to, when its length lets it be the piped workbook, or null. Only such a
+    /// file is opened. An empty pipe is no workbook, and an empty file is what a script reserves its
+    /// output name with.
+    /// </summary>
+    private static FileInfo? OfFittingLength(string path, InputInfo piped, long ceiling)
     {
         try
         {
             var file = new FileInfo(path);
             file = file.ResolveLinkTarget(returnFinalTarget: true) as FileInfo ?? file;
 
-            // The length first, so that only a file that can be the workbook is opened. An empty pipe
-            // is no workbook, and an empty file is what a script reserves its output name with.
             bool cut = piped.SizeBytes > ceiling;
-            if (piped.SizeBytes == 0
-                || !file.Exists
-                || (cut ? file.Length < piped.SizeBytes : file.Length != piped.SizeBytes))
+            return piped.SizeBytes > 0
+                && file.Exists
+                && (cut ? file.Length >= piped.SizeBytes : file.Length == piped.SizeBytes)
+                    ? file
+                    : null;
+        }
+        catch (Exception failure) when (InputFile.IsUnreadable(failure))
+        {
+            // Not even its length is known, so nothing says that it is the workbook.
+            return null;
+        }
+    }
+
+    /// <summary>Whether a file begins with the piped bytes. Raises what opening or reading it raises.</summary>
+    private static bool BeginsWith(FileInfo file, InputInfo piped)
+    {
+        using FileStream bytes = file.OpenRead();
+        using var digest = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        byte[] buffer = new byte[81_920];
+        long left = piped.SizeBytes;
+        while (left > 0)
+        {
+            int read = bytes.Read(buffer, 0, (int)Math.Min(buffer.Length, left));
+            if (read == 0)
             {
                 return false;
             }
 
-            using FileStream bytes = file.OpenRead();
-            using var digest = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-            byte[] buffer = new byte[81_920];
-            long left = piped.SizeBytes;
-            while (left > 0)
-            {
-                int read = bytes.Read(buffer, 0, (int)Math.Min(buffer.Length, left));
-                if (read == 0)
-                {
-                    return false;
-                }
-
-                digest.AppendData(buffer, 0, read);
-                left -= read;
-            }
-
-            return string.Equals(
-                Convert.ToHexStringLower(digest.GetCurrentHash()), piped.Sha256, StringComparison.Ordinal);
+            digest.AppendData(buffer, 0, read);
+            left -= read;
         }
-        catch (Exception failure) when (InputFile.IsUnreadable(failure))
-        {
-            // It cannot be read, so it cannot be compared. Whether it can be written is the run's to
-            // find out, and it says so on its own.
-            return false;
-        }
+
+        return string.Equals(
+            Convert.ToHexStringLower(digest.GetCurrentHash()), piped.Sha256, StringComparison.Ordinal);
     }
 }

@@ -46,7 +46,7 @@ public sealed class StreamDisciplineTests
     /// </summary>
     private static readonly string[] StandardOutputFragments =
     [
-        @"Console\.Out",
+        @"Console\.Out\b",
         @"Console\.Write",
         @"Console\.SetOut",
     ];

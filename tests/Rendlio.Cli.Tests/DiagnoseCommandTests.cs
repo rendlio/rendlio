@@ -389,8 +389,11 @@ public sealed class DiagnoseCommandTests
 
         Directory.Exists(folder).ShouldBeFalse("the lookup is what takes the folder away.");
         run.ExitCode.ShouldBe(InvalidUsage);
-        run.Diagnostics.ShouldContain($"the report could not be written to '{report}': ");
-        run.Diagnostics.ShouldNotContain("internal error");
+        run.Diagnostics.ShouldStartWith($"rendlio: the report could not be written to '{report}': ");
+        run.Diagnostics.ShouldEndWith(
+            $"\n  {ConvertCommand.Remedy.Destination}\n",
+            Case.Sensitive,
+            "FS-10 §4: a place that cannot be written gets one line on what to do, and no usage block.");
     }
 
     [Fact]
