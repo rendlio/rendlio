@@ -59,12 +59,12 @@ Examples (documented verbatim in quickstart):
 ```
 rendlio sheets convert report.xlsx -o report.pdf
 rendlio sheets convert book.xlsm -o book.pdf --format pdfa --report report.json
-cat in.xlsx | rendlio sheets convert - -o - > out.pdf
+rendlio sheets convert - -o - < in.xlsx > out.pdf
 rendlio sheets convert big.xlsx -o pages/ --format png --dpi 200 --png-pattern "p{page}.png"
 rendlio sheets convert book.xlsx -o out/ --split-sheets
 rendlio sheets convert book.xlsx -o active.pdf --active-sheet
-rendlio sheets convert book.xlsx -o report.pdf --range "Summary!A1:H40" --range "Data!A1:D200"
-docker run ghcr.io/rendlio/sheets sheets convert report.xlsx -o report.pdf
+rendlio sheets convert book.xlsx -o report.pdf --range 'Summary!A1:H40' --range 'Data!A1:D200'
+docker run --rm --user "$(id -u):$(id -g)" -v "${PWD}:/data" ghcr.io/rendlio/sheets sheets convert report.xlsx -o report.pdf
 ```
 
 ## 3. Other commands

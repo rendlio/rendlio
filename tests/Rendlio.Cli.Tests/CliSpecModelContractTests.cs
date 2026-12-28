@@ -31,6 +31,9 @@ public sealed class CliSpecModelContractTests
     /// <summary>The first warning code of FS-12 §5's "On breach" column.</summary>
     private static readonly Regex WarningCode = new(@"W\d{4}", RegexOptions.None);
 
+    /// <summary>A specification module named in passing, with the brackets around it when it has them.</summary>
+    private static readonly Regex OwningModule = new(@" ?\(FS-\d{2}\)|\bFS-\d{2}\b", RegexOptions.None);
+
     /// <summary>The positional rows FS-10 §2 and §3 write for each command, in the order typed.</summary>
     /// <remarks>
     /// §2: <c>convert &lt;input&gt; -o &lt;output&gt; [options]</c> — one positional; <c>&lt;output&gt;</c>
@@ -389,6 +392,7 @@ public sealed class CliSpecModelContractTests
         first.ShouldNotEndWith("\n\n");
         first.ShouldNotContain("\r", Case.Sensitive);
         first.ShouldAllBe(static character => character < 128);
+        OwningModule.IsMatch(first).ShouldBeFalse("users read this document and the help text, so neither names a specification module.");
         first.ShouldStartWith("{\n  \"schemaVersion\": " + CliSpec.SchemaVersion.ToString(CultureInfo.InvariantCulture) + ",\n");
 
         CliSpec.Utf8Bytes("1.2.3").ShouldBe(new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(first));
@@ -574,10 +578,12 @@ public sealed class CliSpecModelContractTests
             }
 
             // The spec is ASCII by construction, so FS-12's `×` is compared as the `x` the
-            // description prints, and a code span's backticks are not part of the limit's name.
+            // description prints, a code span's backticks are not part of the limit's name, and the
+            // module that owns a row is a note for readers of the FS and not for users.
             string limit = cells[1]
                 .Replace("`", string.Empty, StringComparison.Ordinal)
                 .Replace("×", "x", StringComparison.Ordinal);
+            limit = OwningModule.Replace(limit, string.Empty);
             rows.TryAdd(name.Groups[1].Value, (limit, warning.Value));
         }
 

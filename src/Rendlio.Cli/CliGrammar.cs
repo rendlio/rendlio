@@ -211,18 +211,18 @@ public static class CliGrammar
                 },
                 new()
                 {
-                    Command = "cat in.xlsx | rendlio sheets convert - -o - > out.pdf",
-                    Help = "streams both ways; only document bytes reach stdout, so the pipe is safe",
+                    Command = "rendlio sheets convert - -o - < in.xlsx > out.pdf",
+                    Help = "streams both ways, in Bash or cmd; only document bytes reach stdout. In PowerShell, use file paths instead",
                 },
                 new()
                 {
                     Command = "rendlio sheets convert big.xlsx -o pages/ --format png --dpi 200 --png-pattern \"p{page}.png\"",
-                    Help = "one PNG per page at 200 dpi, named by the pattern",
+                    Help = "one PNG per page at 200 dpi, named by the pattern; the directory has to exist",
                 },
                 new()
                 {
                     Command = "rendlio sheets convert book.xlsx -o out/ --split-sheets",
-                    Help = "one document per selected sheet, written into the directory -o names",
+                    Help = "one document per selected sheet, written into the directory -o names, which has to exist",
                 },
                 new()
                 {
@@ -231,13 +231,13 @@ public static class CliGrammar
                 },
                 new()
                 {
-                    Command = "rendlio sheets convert book.xlsx -o report.pdf --range \"Summary!A1:H40\" --range \"Data!A1:D200\"",
+                    Command = "rendlio sheets convert book.xlsx -o report.pdf --range 'Summary!A1:H40' --range 'Data!A1:D200'",
                     Help = "print areas for this run only, overriding what the sheets declare",
                 },
                 new()
                 {
-                    Command = "docker run ghcr.io/rendlio/sheets sheets convert report.xlsx -o report.pdf",
-                    Help = "the same grammar in the container: the ENTRYPOINT is the bare binary, so the product segment is typed",
+                    Command = "docker run --rm --user \"$(id -u):$(id -g)\" -v \"${PWD}:/data\" ghcr.io/rendlio/sheets sheets convert report.xlsx -o report.pdf",
+                    Help = "the same grammar in the container, with the current folder mounted; in PowerShell, leave out the --user option",
                 },
             ],
         },
@@ -400,7 +400,7 @@ public static class CliGrammar
             // A default of "en-US" here would be false — the pinned table is not the en-US preset,
             // and id 22 is where the two differ.
             Help = "regional settings the built-in date and currency formats are composed from: "
-                + "a shipped name, windows-default:<culture>, or a path to a profile file",
+                + "a shipped name such as de-CH, windows-default:<culture>, or a path to a profile file",
         },
         new()
         {
@@ -424,7 +424,7 @@ public static class CliGrammar
             Choices = ["off", SandboxPolicy.StrictV1],
             Default = "off",
             EnvironmentVariable = CliEnvironment.RecalculateVariable,
-            Help = "recalculation mode",
+            Help = "recalculation mode; strict-v1 is not available yet and is refused",
         },
         new()
         {
@@ -474,7 +474,7 @@ public static class CliGrammar
         {
             Name = QuietOption,
             Value = OptionValue.None,
-            Help = "suppress everything on stderr except errors",
+            Help = "print only errors and the exit line on stderr",
         },
         new()
         {

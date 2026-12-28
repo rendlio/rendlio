@@ -171,7 +171,7 @@ internal static class CliEnvironment
 
         if (string.Equals(name, ResourceLimitRegistry.SandboxVariable, StringComparison.Ordinal))
         {
-            return "=1 selects the FS-12 sandbox mode for untrusted-upload hosts: user and system "
+            return "=1 selects the sandbox mode for untrusted-upload hosts: user and system "
                 + "fonts refused, strict-v1 refused, a 60 s default timeout, and every refused option "
                 + "reported as W8112 at exit 3";
         }
@@ -185,7 +185,7 @@ internal static class CliEnvironment
         LimitDefinition row = ResourceLimitRegistry.All.First(
             row => string.Equals(row.EnvironmentVariable, name, StringComparison.Ordinal));
 
-        string limit = $"the FS-12 {LimitName(row.Kind)} limit; a breach raises {row.WarningCode}";
+        string limit = $"the {LimitName(row.Kind)} limit; a breach raises {row.WarningCode}";
         return row.Kind switch
         {
             LimitKind.Timeout => $"{limit}. Whole seconds; the environment form of {ResourceLimits.TimeoutFlag}",
@@ -196,7 +196,8 @@ internal static class CliEnvironment
     }
 
     /// <summary>
-    /// The limit's name as FS-12 §5's registry table prints it, in ASCII.
+    /// The limit's name as FS-12 §5's registry table prints it, in ASCII and without the module that
+    /// owns the row: this text is read by users, who look a limit up by its name and its code.
     /// </summary>
     /// <remarks>
     /// One phrase per <see cref="LimitKind"/> rather than a rendering of the enum member, because
@@ -223,9 +224,9 @@ internal static class CliEnvironment
         LimitKind.GridEntries => "grid entries (workbook total)",
         LimitKind.Timeout => "wall-clock timeout",
         LimitKind.Memory => "memory soft cap",
-        LimitKind.CfRulesPerSheet => "CF rules per sheet (FS-04)",
-        LimitKind.CfStatsDomainCells => "cells in one CF rule's statistics domain (FS-04)",
-        LimitKind.CfEvaluations => "CF (rule x cell) evaluations per sheet (FS-04)",
+        LimitKind.CfRulesPerSheet => "CF rules per sheet",
+        LimitKind.CfStatsDomainCells => "cells in one CF rule's statistics domain",
+        LimitKind.CfEvaluations => "CF (rule x cell) evaluations per sheet",
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
     };
 

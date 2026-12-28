@@ -59,6 +59,11 @@ What does not work yet, or is not built:
   says so for some rules only: a workbook with a colour scale can end with exit code 0 and no word
   about it. A rule that formats empty cells can add empty pages;
 - sparklines are not drawn; the report names them;
+- EMF and WMF pictures are not drawn; their place stays empty, and the report names them;
+- right-to-left text, such as Hebrew and Arabic, is printed left to right; the report names it;
+- Chinese, Japanese and Korean text prints as empty boxes unless you supply a font for it with
+  `--fonts-dir`; the report names it;
+- row numbers and column letters are left out where a sheet asks to print them; the report names it;
 - of the charts, only flat column, bar and line charts are drawn. Any other kind, such as pie, area or
   scatter, leaves an empty place; stacked charts show their axes and legend but not their series; series
   on a second axis and data labels are left out. The report names all of this;
