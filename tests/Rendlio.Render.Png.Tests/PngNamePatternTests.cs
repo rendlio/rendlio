@@ -172,6 +172,37 @@ public sealed class PngNamePatternTests
     }
 
     [Theory]
+    [InlineData("{sheet}-{page}.png")]
+    [InlineData("{Page}.png")]
+    [InlineData("{page.png")]
+    [InlineData("{stem}-{page}.png{")]
+    public void Check_RefusesAnUnknownTokenInTheWordsTheExpansionUses(string pattern)
+    {
+        Assert.False(PngNamePattern.TryExpand(pattern, Stem, 3, out _, out PngNamePatternError? expansion));
+
+        PngNamePatternError? check = PngNamePattern.Check(pattern);
+
+        Assert.NotNull(check);
+        Assert.NotNull(expansion);
+        Assert.Equal(expansion.Code, check.Code);
+        Assert.Equal(expansion.Message, check.Message);
+    }
+
+    [Theory]
+    [InlineData(PngNamePattern.DefaultPattern)]
+    [InlineData("{stem}-{page}-of-{pages}.png")]
+    [InlineData("sheet.png")]
+    [InlineData("{pages}.png")]
+    [InlineData("}{page}}.png")]
+    [InlineData("")]
+    public void Check_AcceptsWhatOnlyADocumentCouldRefuse(string pattern)
+    {
+        // Without {page} a pattern is right for one page and wrong for two, and nobody has counted
+        // the pages yet. A refusal here would take `sheet.png` from a workbook of one page.
+        Assert.Null(PngNamePattern.Check(pattern));
+    }
+
+    [Theory]
     [InlineData("}{page}.png", "}1.png")]
     [InlineData("{page}}.png", "1}.png")]
     [InlineData("pages/{page}.png", "pages/1.png")]
@@ -237,6 +268,7 @@ public sealed class PngNamePatternTests
     {
         Assert.Throws<ArgumentNullException>(() => PngNamePattern.TryExpand(null!, Stem, 1, out _, out _));
         Assert.Throws<ArgumentNullException>(() => PngNamePattern.TryExpand(PngNamePattern.DefaultPattern, null!, 1, out _, out _));
+        Assert.Throws<ArgumentNullException>(() => PngNamePattern.Check(null!));
 
         // A document with no printed page is not a naming question — FS-12 §10 would have nothing
         // to promote — so it is an engine defect (FS-00 §8 exit 5), never a refusal a user could

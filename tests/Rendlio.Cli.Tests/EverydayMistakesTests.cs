@@ -79,6 +79,36 @@ public sealed class EverydayMistakesTests : IDisposable
     }
 
     [Theory]
+    [InlineData("convert")]
+    [InlineData("diagnose")]
+    public void A_reference_date_reaches_the_rules_that_depend_on_a_date(string command)
+    {
+        // The report repeats the option whether or not anything reads it. The rules name the date
+        // they were evaluated against, and that is the one the user gave.
+        string report = In("report.json");
+
+        BinaryRun run = Run(
+            command,
+            CliTestPaths.FixtureInput("CF/time-period"),
+            "--report",
+            report,
+            "--reference-date",
+            "2024-01-17");
+
+        run.ExitCode.ShouldBeLessThan(InvalidUsage, run.Diagnostics);
+        using var document = JsonDocument.Parse(File.ReadAllText(report, Encoding.UTF8));
+        string?[] dated =
+        [
+            .. document.RootElement.GetProperty("warnings").EnumerateArray()
+                .Where(static warning => warning.GetProperty("code").GetString() == "W2503")
+                .Select(static warning => warning.GetProperty("message").GetString()),
+        ];
+
+        dated.ShouldNotBeEmpty();
+        dated.ShouldAllBe(message => message!.Contains("reference date 2024-01-17;", StringComparison.Ordinal));
+    }
+
+    [Theory]
     [InlineData("-o")]
     [InlineData("--report")]
     [InlineData("--emit-ir")]
