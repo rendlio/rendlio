@@ -1175,20 +1175,16 @@ internal sealed class CellContentLayout
         // OPEN-46, and it is asked here rather than beside the `rendered` occurrence above because
         // it needs the rect: the walk ending at §4.2's own edge costs nothing while the text still
         // fits what the admitted neighbours gave it, and a cell whose overflow is entirely inside
-        // the allowed rect has lost no ink to that edge. So the question is per side and horizontal
-        // — the block's own extremes against the rect's, on the side that ran out of columns — and
-        // vertical overflow, which §8.8 step 4 clips to the cell rect for every cell, is not it.
+        // the allowed rect has lost no ink to that edge. So the question is the right side's — the
+        // block's own extreme against the rect's; §4.2's range begins at column A, so a leftward walk
+        // never ends at an edge this engine derived — and vertical overflow, which §8.8 step 4 clips
+        // to the cell rect for every cell, is not it.
         //
-        // Its own arm for the `rendered` occurrence's reason, and a SEPARATE key from it: both edges
-        // this reads are the page segment's (CellSpill.Extend compares them against the area's own),
-        // so the two ends of §8.8 step 2 can fall to different drawings of one cell — the body band
-        // standing at §4.2's trimmed edge while the title band, reaching past it, spills into a
-        // neighbour — and they can fall to ONE drawing, whose overflow a neighbour admits before the
-        // walk runs out of columns at that same edge. One key would silence the second write in
-        // either shape, which is what CellRecordArm exists to refuse — CellRecordArm.SpillTrimEdge.
-        bool leftLost = spill.LeftAtTrimEdge && contentLeft < allowed.X - LayoutConstants.Eps;
-        bool rightLost = spill.RightAtTrimEdge && contentRight > allowed.X + allowed.W + LayoutConstants.Eps;
-        if (leftLost || rightLost)
+        // Its own arm for the `rendered` occurrence's reason, and a SEPARATE key from it: ONE drawing
+        // can take both, when a neighbour admits its overflow before the walk runs out of columns at
+        // that same edge. One key would silence the second write, which is what CellRecordArm exists
+        // to refuse — CellRecordArm.SpillTrimEdge.
+        if (spill.RightAtTrimEdge && contentRight > allowed.X + allowed.W + LayoutConstants.Eps)
         {
             record.Arm(CellRecordArm.SpillTrimEdge).Add(
                 Features.F_LAY_Spill,

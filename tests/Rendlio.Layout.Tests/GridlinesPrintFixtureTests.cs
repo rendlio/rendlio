@@ -27,19 +27,19 @@ public sealed class GridlinesPrintFixtureTests
 {
     private const string Fixture = "LAY/gridlines-print";
 
-    /// <summary>The block's page-space column boundaries: the Normal left margin plus 48 pt columns.</summary>
-    private static readonly double[] X = [50.4, 98.4, 146.4, 194.4, 242.4];
+    /// <summary>The printed range's page-space column boundaries: the Normal left margin plus 48 pt columns.</summary>
+    private static readonly double[] X = [50.4, 98.4, 146.4, 194.4, 242.4, 290.4];
 
-    /// <summary>The block's row boundaries: the Normal top margin plus 15 pt rows.</summary>
-    private static readonly double[] Y = [54.0, 69.0, 84.0, 99.0, 114.0];
+    /// <summary>Its row boundaries: the Normal top margin plus 15 pt rows.</summary>
+    private static readonly double[] Y = [54.0, 69.0, 84.0, 99.0, 114.0, 129.0];
 
     /// <summary>The four edges of <c>C3</c>, which <c>Borders</c> and <c>Fills</c> each suppress.</summary>
     private static readonly Segment[] MarkedCellEdges =
     [
-        new(X[1], Y[1], X[2], Y[1]),
-        new(X[1], Y[2], X[2], Y[2]),
-        new(X[1], Y[1], X[1], Y[2]),
-        new(X[2], Y[1], X[2], Y[2]),
+        new(X[2], Y[2], X[3], Y[2]),
+        new(X[2], Y[3], X[3], Y[3]),
+        new(X[2], Y[2], X[2], Y[3]),
+        new(X[3], Y[2], X[3], Y[3]),
     ];
 
     private static readonly LayoutEngineRunResult Run = LayoutEngineRun.Layout(Fixture);
@@ -52,21 +52,21 @@ public sealed class GridlinesPrintFixtureTests
     /// outside it.
     /// </summary>
     /// <remarks>
-    /// The block is <c>B2:E5</c> and the sheet's first row and column are empty, so "never outside
-    /// that region" is checkable: an implementation that drew over the whole addressable grid, or
-    /// that started at <c>A1</c>, puts ops left of <c>X[0]</c> or above <c>Y[0]</c>.
+    /// The block is <c>B2:E5</c> and the sheet's first row and column are empty. §4.2's range begins at
+    /// <c>A1</c>, so Excel's lines run round that row and that column too — and round nothing past
+    /// <c>E5</c>.
     /// </remarks>
     [Fact]
-    public void Plain_draws_every_edge_of_the_trimmed_used_range_and_none_outside_it()
+    public void Plain_draws_every_edge_of_the_used_range_and_none_outside_it()
     {
         IReadOnlyList<IrLineOp> lines = Lines(GridlineFixtures.Plain);
 
-        // 5 edge-rows x 4 columns + 4 rows x 5 boundaries — and in §9.3's listed order, which §7
+        // 6 edge-rows x 5 columns + 5 rows x 6 boundaries — and in §9.3's listed order, which §7
         // states none of its own and this layer therefore takes: every horizontal edge, edge-row by
         // edge-row from the top and left to right within a row, then every vertical edge, boundary
         // by boundary from the left and top to bottom within a boundary. Ordered rather than a set,
         // because a golden encodes that order (FS-00 §3 R4) and nothing else would state it.
-        lines.Count.ShouldBe(40);
+        lines.Count.ShouldBe(60);
         lines.Select(Geometry).ShouldBe(AllEdges());
 
         lines.ShouldAllBe(line => line.Rgba == LayoutConstants.GridlineRgba.Value);
@@ -80,7 +80,7 @@ public sealed class GridlinesPrintFixtureTests
     {
         HashSet<Segment> drawn = Gridlines(GridlineFixtures.Borders);
 
-        drawn.Count.ShouldBe(36);
+        drawn.Count.ShouldBe(56);
         drawn.ShouldBe(Expected(AllEdges(), MarkedCellEdges), ignoreOrder: true);
 
         // The four that are gone are exactly the four the border layer paints — the same edges, from
@@ -94,7 +94,7 @@ public sealed class GridlinesPrintFixtureTests
         // FS-03 §12 and FS-08 §5: layer 2 before layer 5, on the page as well as in the spec.
         IReadOnlyList<IrOp> ops = Page(GridlineFixtures.Borders).Ops;
         ops.ToList().FindIndex(op => op is IrLineOp line && line.Rgba == GridlineFixtures.BorderColor.Value)
-            .ShouldBe(3 + 36);
+            .ShouldBe(3 + 56);
     }
 
     /// <summary>§7 rule (b): an effective fill takes the same four edges, with no stroke of its own.</summary>
@@ -108,7 +108,7 @@ public sealed class GridlinesPrintFixtureTests
     {
         HashSet<Segment> drawn = Gridlines(GridlineFixtures.Fills);
 
-        drawn.Count.ShouldBe(36);
+        drawn.Count.ShouldBe(56);
         drawn.ShouldBe(Gridlines(GridlineFixtures.Borders), ignoreOrder: true);
         Lines(GridlineFixtures.Fills)
             .ShouldAllBe(line => line.Rgba == LayoutConstants.GridlineRgba.Value);
@@ -122,13 +122,13 @@ public sealed class GridlinesPrintFixtureTests
     public void A_hidden_row_and_column_lose_their_own_edges_and_suppress_no_others()
     {
         IReadOnlyList<IrLineOp> lines = Lines(GridlineFixtures.Hidden);
-        lines.Count.ShouldBe(30);
+        lines.Count.ShouldBe(48);
 
-        // Column D is 0 pt, so the block's boundaries collapse: B|C|D|E ends at 194.4, not 242.4.
-        double[] x = [50.4, 98.4, 146.4, 146.4, 194.4];
-        double[] y = [54.0, 69.0, 84.0, 84.0, 99.0];
+        // Column D is 0 pt, so the range's boundaries collapse: A|B|C|D|E ends at 242.4, not 290.4.
+        double[] x = [50.4, 98.4, 146.4, 194.4, 194.4, 242.4];
+        double[] y = [54.0, 69.0, 84.0, 99.0, 99.0, 114.0];
 
-        // 5 edge-rows x the 3 columns with width; the hidden column contributes none.
+        // 6 edge-rows x the 4 columns with width; the hidden column contributes none.
         List<Segment> horizontal = [];
         for (int edgeRow = 0; edgeRow < y.Length; edgeRow++)
         {
@@ -141,7 +141,7 @@ public sealed class GridlinesPrintFixtureTests
             }
         }
 
-        // 5 boundaries x the 3 rows with height; the hidden row contributes none.
+        // 6 boundaries x the 4 rows with height; the hidden row contributes none.
         List<Segment> vertical = [];
         for (int boundary = 0; boundary < x.Length; boundary++)
         {
@@ -154,17 +154,17 @@ public sealed class GridlinesPrintFixtureTests
             }
         }
 
-        horizontal.Count.ShouldBe(15);
-        vertical.Count.ShouldBe(15);
+        horizontal.Count.ShouldBe(24);
+        vertical.Count.ShouldBe(24);
 
         // A list and not a set: the two coincident members of each pair are both expected, and a set
-        // would call one of them a duplicate and pass with fifteen fewer ops.
+        // would call one of them a duplicate and pass with fewer ops.
         lines.Select(Geometry).ShouldBe([.. horizontal, .. vertical], ignoreOrder: true);
 
         // Both members of the coincident pairs are present, although the hidden row and column that
         // create them are filled. That is the half of OPEN-32 that the counts alone could not show.
-        lines.Count(line => line.Y1 == 84.0 && line.Y2 == 84.0).ShouldBe(6);
-        lines.Count(line => line.X1 == 146.4 && line.X2 == 146.4).ShouldBe(6);
+        lines.Count(line => line.Y1 == 99.0 && line.Y2 == 99.0).ShouldBe(8);
+        lines.Count(line => line.X1 == 194.4 && line.X2 == 194.4).ShouldBe(8);
     }
 
     /// <summary>The control arm: no <c>printOptions</c> element, no gridline, no occurrence.</summary>
@@ -237,7 +237,7 @@ public sealed class GridlinesPrintFixtureTests
         LayoutEngineRun.Layout(Fixture).Canonical.ShouldBe(LayoutEngineRun.Layout(Fixture).Canonical);
     }
 
-    /// <summary>Every edge of the 4 x 4 block, in §9.3's order: horizontals first, then verticals.</summary>
+    /// <summary>Every edge of the 5 x 5 range, in §9.3's order: horizontals first, then verticals.</summary>
     private static List<Segment> AllEdges()
     {
         List<Segment> edges = [];

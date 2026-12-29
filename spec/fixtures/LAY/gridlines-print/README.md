@@ -10,20 +10,19 @@ the zero-extent clause, and the honest flag `printOptions/@headings` earns until
 
 Six A4 portrait sheets over the same block — `B2:E5`, four 48-pt columns by four 15-pt rows, one
 `x` per cell and nothing anywhere else — differing only in their `printOptions` and their styling.
-No sheet states a print area, so §4.2 trims the used range to the block and §7's body region is that
-rectangle: the leading empty row and column are what make "never outside that region" an assertion
-rather than a tautology.
+No sheet states a print area, so §7's body region is §4.2's used range, `A1:E5`: it begins at `A1`,
+and Excel's lines run round the empty first row and column too.
 
-The body origin is the Normal margin corner `(50.4, 54)` pt, so the block's boundaries are
-`x ∈ {50.4, 98.4, 146.4, 194.4, 242.4}` and `y ∈ {54, 69, 84, 99, 114}` — every number below is a
-prefix sum a reader can check by hand.
+The body origin is the Normal margin corner `(50.4, 54)` pt, so the range's boundaries are
+`x ∈ {50.4, 98.4, 146.4, 194.4, 242.4, 290.4}` and `y ∈ {54, 69, 84, 99, 114, 129}` — every number
+below is a prefix sum a reader can check by hand.
 
 | sheet | `printOptions` | styling | `line` ops |
 |---|---|---|---|
-| `Plain` | `gridLines="1"` | none | **40** gridlines (5 × 4 horizontal + 4 × 5 vertical) |
-| `Borders` | `gridLines="1"` | `C3` states `thin` on all four sides, in `#C00000` | **36** gridlines + **4** borders |
-| `Fills` | `gridLines="1"` | `C3` states a solid `#FFF2CC` fill | **36** gridlines |
-| `Hidden` | `gridLines="1"` | row 4 and column D are hidden **and** filled | **30** gridlines |
+| `Plain` | `gridLines="1"` | none | **60** gridlines (6 × 5 horizontal + 5 × 6 vertical) |
+| `Borders` | `gridLines="1"` | `C3` states `thin` on all four sides, in `#C00000` | **56** gridlines + **4** borders |
+| `Fills` | `gridLines="1"` | `C3` states a solid `#FFF2CC` fill | **56** gridlines |
+| `Hidden` | `gridLines="1"` | row 4 and column D are hidden **and** filled | **48** gridlines |
 | `Off` | *(no element)* | none | **0** |
 | `Headings` | `headings="1"` | none | **0**, plus `W3007` |
 
@@ -31,8 +30,8 @@ prefix sum a reader can check by hand.
 
 §7 suppresses a gridline "(a) where a border (any style ≠ none, incl. CF borders) paints that edge,
 or (b) where either adjacent cell has an effective fill". `C3`'s four edges are the horizontal edges
-at `y = 69` and `y = 84` over `x ∈ [98.4, 146.4]` and the vertical edges at `x = 98.4` and
-`x = 146.4` over `y ∈ [69, 84]`. Both sheets lose exactly those four, so their **gridline** sets are
+at `y = 84` and `y = 99` over `x ∈ [146.4, 194.4]` and the vertical edges at `x = 146.4` and
+`x = 194.4` over `y ∈ [84, 99]`. Both sheets lose exactly those four, so their **gridline** sets are
 identical and only layer 5 tells them apart — which is the point: the two rules are separate
 sentences in §7 and either one alone must be enough.
 
@@ -48,13 +47,13 @@ column's width, a vertical edge its row's height — and a suppressor has to pai
 cell suppresses nothing. This sheet pins both halves at once, and the row and the column are
 **filled** so that the second half cannot pass by accident:
 
-- Column D is hidden, so the four horizontal edges over it are gone: **15** horizontal ops
-  (5 edge-rows × 3 columns), and D's zero width collapses the last two boundaries onto `x = 194.4`.
-- Row 4 is hidden, so the five vertical edges over it are gone: **15** vertical ops
-  (3 rows × 5 boundaries).
-- The two horizontal edge-rows that now coincide at `y = 84` — row 3's bottom and row 4's bottom —
-  are **both** drawn, three ops each, although row 4 is filled. The two vertical boundaries that
-  coincide at `x = 146.4` are both drawn, although column D is filled.
+- Column D is hidden, so the six horizontal edges over it are gone: **24** horizontal ops
+  (6 edge-rows × 4 columns), and D's zero width puts its two boundaries onto `x = 194.4`.
+- Row 4 is hidden, so the six vertical edges over it are gone: **24** vertical ops
+  (4 rows × 6 boundaries).
+- The two horizontal edge-rows that now coincide at `y = 99` — row 3's bottom and row 4's bottom —
+  are **both** drawn, four ops each, although row 4 is filled. The two vertical boundaries that
+  coincide at `x = 194.4` are both drawn, although column D is filled.
 
 The other reading — that an edge *adjacent to* a hidden entry does not exist — would delete both
 members of each coincident pair and leave a gap in the grid where two visible entries meet. It would
@@ -67,11 +66,11 @@ decided did not exist.
 §9.3 step 3 coalesces collinear border edges "with identical style+color into single `line` ops" and
 FS-08 §5 repeats the note on layer 5 alone; §7 says "drawn as `line` ops on every interior and
 boundary cell edge" and neither document states coalescing for layer 2. Implemented as written, so
-`Plain`'s 40 ops are its 40 edges and the golden is a direct reading of the suppression rules rather
+`Plain`'s 60 ops are its 60 edges and the golden is a direct reading of the suppression rules rather
 than of a run-length encoding of them. Every gridline is the same opaque solid stroke, so nothing
 about the printed page turns on it; the row is filed as a wording decision.
 
-The `Borders` page shows the layer order the same way: its 36 gridlines (layer 2) all precede its
+The `Borders` page shows the layer order the same way: its 56 gridlines (layer 2) all precede its
 four `#C00000` strokes (layer 5), which is FS-03 §12 and FS-08 §5.
 
 ### `Headings` is the honest flag, not a band
@@ -127,13 +126,12 @@ before `bgColor` — the sequence errors that put `STY/borders-all-styles` on `r
 `tests/Rendlio.Layout.Tests/GridlinesPrintFixtureTests.cs`, over the model FS-01 builds from the
 committed bytes, plus the golden below:
 
-1. `Plain` draws all 40 edges of the block and none outside it — no op touches the empty row 1 or
-   column A, and every op is `LayoutConstants.GridlineRgba` at `LayoutConstants.GridlineWidthPt`,
-   solid.
-2. `Borders` draws 36 gridlines: `Plain`'s set less `C3`'s four edges, and those four are exactly the
+1. `Plain` draws all 60 edges of `A1:E5` and none outside it, and every op is
+   `LayoutConstants.GridlineRgba` at `LayoutConstants.GridlineWidthPt`, solid.
+2. `Borders` draws 56 gridlines: `Plain`'s set less `C3`'s four edges, and those four are exactly the
    ones its four border strokes paint.
-3. `Fills` draws the same 36 gridlines as `Borders` and no border stroke at all.
-4. `Hidden` draws 30: 15 horizontal (none over the hidden column) and 15 vertical (none over the
+3. `Fills` draws the same 56 gridlines as `Borders` and no border stroke at all.
+4. `Hidden` draws 48: 24 horizontal (none over the hidden column) and 24 vertical (none over the
    hidden row), with both members of each coincident pair present although the hidden row and column
    are filled.
 5. `Off` draws none, and records no `F-LAY-gridlines` occurrence — the control arm for every count
@@ -174,7 +172,7 @@ still its own child's, and it will regenerate this golden when it lands. Layer 7
 frames — is wired, and draws nothing here: this workbook anchors no frame.
 
 **Layer 3 is one op here, and where it is not is the point.** Since RE-657 the `Fills` sheet's amber
-appears: a single `fillRect` at `(98.4, 69)` sized `48 × 15`, `#fff2ccff` — `C3`'s own cell rect, the
+appears: a single `fillRect` at `(146.4, 84)` sized `48 × 15`, `#fff2ccff` — `C3`'s own cell rect, the
 sheet's only cell whose effective fill paints. It sits after that page's last gridline and before its
 first `text` op, which is §12's layers 2, 3, 6 in order over a page that carries all three, and the
 four gridlines the fill suppresses are still missing beside it: rule (b) and layer 3 read one

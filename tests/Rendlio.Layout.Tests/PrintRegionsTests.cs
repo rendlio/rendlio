@@ -79,9 +79,9 @@ public sealed class PrintRegionsTests
     {
         // §4.2(a). The four kinds a `c` element can arrive as, and the two texts that separate
         // "non-empty rich text (whitespace-only counts)" from a cell holding no characters at all.
-        Box(Of([PlainRow(2, Number("B2", 0))])).ShouldBe(Range("B2", "B2"));
-        Box(Of([PlainRow(2, TestSheets.Text("B2", "x"))])).ShouldBe(Range("B2", "B2"));
-        Box(Of([PlainRow(2, TestSheets.Text("B2", "   "))])).ShouldBe(Range("B2", "B2"), "whitespace-only counts");
+        Box(Of([PlainRow(2, Number("B2", 0))])).ShouldBe(Range("A1", "B2"));
+        Box(Of([PlainRow(2, TestSheets.Text("B2", "x"))])).ShouldBe(Range("A1", "B2"));
+        Box(Of([PlainRow(2, TestSheets.Text("B2", "   "))])).ShouldBe(Range("A1", "B2"), "whitespace-only counts");
         Box(Of([PlainRow(2, TestSheets.Text("B2", string.Empty))])).ShouldBeNull("text with no characters");
         Box(Of([PlainRow(2, Blank("B2", style: null))])).ShouldBeNull("an empty c element");
     }
@@ -94,11 +94,11 @@ public sealed class PrintRegionsTests
         // spells its text with one run, which is the one length at which "read run 0", "read the
         // last run" and "read them all" are the same function.
         Box(Of([PlainRow(2, RichCell("B2", string.Empty, "x"))]))
-            .ShouldBe(Range("B2", "B2"), "the characters are in a later run");
+            .ShouldBe(Range("A1", "B2"), "the characters are in a later run");
         Box(Of([PlainRow(2, RichCell("B2", "x", string.Empty))]))
-            .ShouldBe(Range("B2", "B2"), "the characters are in the first run");
+            .ShouldBe(Range("A1", "B2"), "the characters are in the first run");
         Box(Of([PlainRow(2, RichCell("B2", string.Empty, " "))]))
-            .ShouldBe(Range("B2", "B2"), "whitespace-only counts wherever it sits");
+            .ShouldBe(Range("A1", "B2"), "whitespace-only counts wherever it sits");
 
         // The control, without which every assertion above would pass on a predicate that says
         // "yes" to any text cell: runs are present, and not one of them has a character.
@@ -111,18 +111,18 @@ public sealed class PrintRegionsTests
     {
         // The two values a predicate written as "is there anything here" gets wrong: §4.2(a) asks
         // whether a cached value EXISTS, not whether it is truthy.
-        Box(Of([PlainRow(2, Number("B2", 0))])).ShouldBe(Range("B2", "B2"));
+        Box(Of([PlainRow(2, Number("B2", 0))])).ShouldBe(Range("A1", "B2"));
 
         Cell falseCell = new(Ref("B2"), new CellValue.Boolean(false), XfIndex: null, Formula: null);
-        Box(Of([PlainRow(2, falseCell)])).ShouldBe(Range("B2", "B2"));
+        Box(Of([PlainRow(2, falseCell)])).ShouldBe(Range("A1", "B2"));
     }
 
     [Fact]
     public void A_fill_or_one_of_the_four_edges_makes_a_styled_blank_significant()
     {
         // §4.2(b), the arm that has to fire. Same cell, same absence of a value, three styles.
-        Box(Of([PlainRow(2, Blank("B2", FillXf))])).ShouldBe(Range("B2", "B2"), "a fill");
-        Box(Of([PlainRow(2, Blank("B2", BorderXf))])).ShouldBe(Range("B2", "B2"), "a bottom edge");
+        Box(Of([PlainRow(2, Blank("B2", FillXf))])).ShouldBe(Range("A1", "B2"), "a fill");
+        Box(Of([PlainRow(2, Blank("B2", BorderXf))])).ShouldBe(Range("A1", "B2"), "a bottom edge");
         Box(Of([PlainRow(2, Blank("B2", 0))])).ShouldBeNull("an xf that paints nothing");
     }
 
@@ -133,7 +133,7 @@ public sealed class PrintRegionsTests
         // xf 5 only in its number format, and a cell that named xf 1 in their place IS significant.
         Box(Of([PlainRow(2, Blank("B2", FontOnlyXf))])).ShouldBeNull("font-only");
         Box(Of([PlainRow(2, Blank("B2", NumberFormatOnlyXf))])).ShouldBeNull("number-format-only");
-        Box(Of([PlainRow(2, Blank("B2", FillXf))])).ShouldBe(Range("B2", "B2"));
+        Box(Of([PlainRow(2, Blank("B2", FillXf))])).ShouldBe(Range("A1", "B2"));
 
         // And the two styles really are styles — an xf equal to the default one would make the
         // assertions above pass for the wrong reason.
@@ -147,7 +147,7 @@ public sealed class PrintRegionsTests
         // §4.2(b) says "any of its four borders", and BorderRecord.IsDrawn counts five. The A/B is
         // the same stroke on a different edge.
         Box(Of([PlainRow(2, Blank("B2", DiagonalXf))])).ShouldBeNull();
-        Box(Of([PlainRow(2, Blank("B2", BorderXf))])).ShouldBe(Range("B2", "B2"));
+        Box(Of([PlainRow(2, Blank("B2", BorderXf))])).ShouldBe(Range("A1", "B2"));
 
         // And the fifth side really is drawn — otherwise the assertion above would pass for a
         // record that states nothing at all.
@@ -160,7 +160,7 @@ public sealed class PrintRegionsTests
         // §4.2's normative carve-out, and the paired control: the same painting xf, once as the
         // row's `@s` with `@customFormat="1"` and once as the cell's own.
         Box(Of([StyledRow(2, FillXf, Blank("B2", style: null))])).ShouldBeNull();
-        Box(Of([StyledRow(2, FillXf, Blank("B2", FillXf))])).ShouldBe(Range("B2", "B2"));
+        Box(Of([StyledRow(2, FillXf, Blank("B2", FillXf))])).ShouldBe(Range("A1", "B2"));
     }
 
     [Fact]
@@ -170,7 +170,7 @@ public sealed class PrintRegionsTests
         Box(Of([PlainRow(2, Blank("B2", style: null))], columns: [StyledColumns(2, 2, FillXf)]))
             .ShouldBeNull();
         Box(Of([PlainRow(2, Blank("B2", FillXf))], columns: [StyledColumns(2, 2, FillXf)]))
-            .ShouldBe(Range("B2", "B2"));
+            .ShouldBe(Range("A1", "B2"));
     }
 
     [Fact]
@@ -178,14 +178,14 @@ public sealed class PrintRegionsTests
     {
         // §4.2(c). Both sheets carry the same merge; only one of them has anything inside it.
         Box(Of([PlainRow(2, TestSheets.Text("B2", "x"))], merges: [Range("B2", "D4")]))
-            .ShouldBe(Range("B2", "D4"));
+            .ShouldBe(Range("A1", "D4"));
         Box(Of([PlainRow(6, TestSheets.Text("A6", "x"))], merges: [Range("B2", "D4")]))
-            .ShouldBe(Range("A6", "A6"));
+            .ShouldBe(Range("A1", "A6"));
 
         // A merge whose only occupant is insignificant does not qualify either — the test is
         // (a)/(b) inside the rectangle, not "the rectangle was declared".
         Box(Of([PlainRow(2, TestSheets.Text("B2", string.Empty)), PlainRow(6, TestSheets.Text("A6", "x"))], merges: [Range("B2", "D4")]))
-            .ShouldBe(Range("A6", "A6"));
+            .ShouldBe(Range("A1", "A6"));
     }
 
     [Fact]
@@ -196,30 +196,30 @@ public sealed class PrintRegionsTests
         foreach (string reference in (string[])["B2", "D2", "B4", "D4", "C3"])
         {
             Box(Of([PlainRow(Ref(reference).Row1, TestSheets.Text(reference, "x"))], merges: [Range("B2", "D4")]))
-                .ShouldBe(Range("B2", "D4"), reference);
+                .ShouldBe(Range("A1", "D4"), reference);
         }
 
         // And a cell one step outside each edge is outside the merge, so the merge contributes
-        // nothing and the box is the cell alone.
+        // nothing and the box ends at the cell.
         foreach (string reference in (string[])["A2", "E2", "B1", "B5"])
         {
             Box(Of([PlainRow(Ref(reference).Row1, TestSheets.Text(reference, "x"))], merges: [Range("B2", "D4")]))
-                .ShouldBe(Range(reference, reference), reference);
+                .ShouldBe(Range("A1", reference), reference);
         }
     }
 
     [Fact]
-    public void The_used_range_is_trimmed_on_all_four_sides()
+    public void The_used_range_begins_at_A1_and_ends_at_the_last_significant_row_and_column()
     {
-        // "the tight bounding rectangle of all significant cells (trimmed on all four sides —
-        // leading empty rows/cols are excluded too)".
+        // Measured: a value alone in D4 prints a block of four columns and four rows, with the value in
+        // the last of them (FS-03 §4.2). So the empty rows and columns before the first cell are in.
         Sheet sheet = Of(
         [
             PlainRow(4, TestSheets.Text("C4", "x")),
             PlainRow(9, TestSheets.Text("H9", "x")),
         ]);
 
-        Box(sheet).ShouldBe(Range("C4", "H9"));
+        Box(sheet).ShouldBe(Range("A1", "H9"));
     }
 
     [Fact]
@@ -253,7 +253,7 @@ public sealed class PrintRegionsTests
     [Fact]
     public void A_rectangle_whose_every_row_is_hidden_emits_no_pages_and_says_so_the_same_way()
     {
-        // §4.2's second W3021 arm, measured at the FS-13 §2 rig on 2026-12-09 (RE-1455): a sheet
+        // §4.2's other road to W3021, measured at the FS-13 §2 rig on 2026-12-09 (RE-1455): a sheet
         // whose four cells all sit in hidden rows exported from Excel to a PDF with `/Count 0` and
         // no `/MediaBox`. Before that measurement this engine paginated it to one page carrying
         // nothing but a header and a footer, which is how PUB-0076 came to be published as a
@@ -306,11 +306,8 @@ public sealed class PrintRegionsTests
     [Fact]
     public void A_column_whose_stated_width_is_zero_is_hidden_for_this_rule_as_it_is_for_the_grid()
     {
-        // §2.4 step 2 has TWO tests — @hidden, or a width written as zero — and the guard reads
-        // both through SheetGridBuilder.ColumnIsHidden rather than restating one of them. The
-        // width="0" spelling is not separately measured at the rig; it is §2.4's own definition of
-        // a hidden column, so reading it here is the rule the grid already applies rather than an
-        // extension of the measurement. FS-03 OPEN-58 owns the widths that merely CONVERT to zero.
+        // §2.4 step 2 has TWO tests — @hidden, or a width written as zero — and the range reads both
+        // through SheetGridBuilder.ColumnIsHidden. Excel was asked about width="0": it prints no page.
         Sheet sheet = Of(
             [PlainRow(1, Number("A1", 1), Number("B1", 2))],
             columns: [ColumnsOfWidth(1, 2, 0.0)]);
@@ -333,25 +330,37 @@ public sealed class PrintRegionsTests
     }
 
     [Fact]
-    public void One_visible_row_is_enough_and_the_hidden_ones_stay_inside_the_rectangle()
+    public void Content_in_a_hidden_row_or_column_counts_for_nothing()
     {
-        // The rig separated the two rules that both fit "a sheet of hidden rows prints nothing",
-        // and this is the cell that did it. `hidden-above-visible` — one cell in a hidden row 1,
-        // one in a visible row 5, rows 2-4 visible and empty — printed its row-5 content three
-        // row-heights below the top of the body on BOTH sides, so the rectangle reaches ABOVE row
-        // 5. A rule that dropped a hidden cell from §4.2's significance clauses would have produced
-        // A5:A5 and put that content at the top of the body, and it is falsified.
-        //
-        // A1:A5 rather than A2:A5 is NOT what that arm measured — row 1 is 0 pt under either, so
-        // the export cannot tell them apart. It is §4.2's five clauses applied unchanged, which is
-        // the point: this guard counts the rectangle's rows, it does not re-decide which cells made
-        // it. The distinction ships, because the two are different `F-LAY-used-range` locations.
-        Box(Of([HiddenRow(1, Number("A1", 1)), PlainRow(5, Number("A5", 5))]))
-            .ShouldBe(Range("A1", "A5"), "§4.2's bounding box over both significant cells");
+        // Measured, one workbook per line. Hidden content before the visible: the range begins at A1 with
+        // or without it, and the 5 stands three row-heights below the top of the page.
+        Box(Of([HiddenRow(1, Number("A1", 1)), PlainRow(5, Number("C5", 5))])).ShouldBe(Range("A1", "C5"));
 
-        // And the plain one-visible-row sheet, whose Excel answer is one page.
-        Box(Of([HiddenRow(1, Number("A1", 1)), PlainRow(3, Number("A3", 3)), HiddenRow(4, Number("A4", 4))]))
-            .ShouldBe(Range("A1", "A4"));
+        // Hidden content after the visible: 58 visible empty rows, or eleven columns, stay off the page.
+        Box(Of([PlainRow(1, Number("A1", 1)), HiddenRow(60, Number("C60", 60))])).ShouldBe(Range("A1", "A1"));
+        Box(Of([PlainRow(1, Number("A1", 1)), PlainRow(3, Number("M3", 3))], columns: [HiddenColumns(13, 13)]))
+            .ShouldBe(Range("A1", "A1"));
+
+        // Nothing but hidden content: no page, whatever visible rows and columns stand before it or
+        // between it, and whether or not the file states them.
+        Box(Of([HiddenRow(5, Number("C5", 5))])).ShouldBeNull("rows 1 to 4 are not in the file");
+        Box(Of([.. Enumerable.Range(1, 4).Select(static row => RowOfHeight(row, 20.0)), HiddenRow(5, Number("C5", 5))]))
+            .ShouldBeNull("rows 1 to 4 state a height");
+        Box(Of([HiddenRow(2, Number("C2", 2)), HiddenRow(5, Number("C5", 5))])).ShouldBeNull("rows 3 and 4 between");
+        Box(Of([PlainRow(2, Number("E2", 2))], columns: [HiddenColumns(5, 5)])).ShouldBeNull("columns A to D");
+    }
+
+    [Fact]
+    public void A_merged_range_counts_while_a_row_of_it_is_shown()
+    {
+        // Measured: C5:C9 with its value in the hidden row 5 prints to row 9, and nothing once all five
+        // rows are hidden. The range joins the page as a whole, so the value's own row decides nothing.
+        Row value = HiddenRow(5, Number("C5", 5));
+        CellRange merge = Range("C5", "C9");
+
+        Box(Of([value], merges: [merge])).ShouldBe(Range("A1", "C9"));
+        Box(Of([value, .. Enumerable.Range(6, 4).Select(static row => HiddenRow(row))], merges: [merge])).ShouldBeNull();
+        Box(Of([value], merges: [merge], columns: [HiddenColumns(3, 3)])).ShouldBeNull();
     }
 
     [Fact]
@@ -391,36 +400,22 @@ public sealed class PrintRegionsTests
     public void A_row_the_file_does_not_state_is_hidden_exactly_when_zeroHeight_is_set()
     {
         // §3.1's second hidden bullet, and the only rule whose subject is a row that is not in the
-        // file at all. Rows 2-4 are unstated in both sheets and are the only thing that can carry
-        // the rectangle, because rows 1 and 5 are hidden.
-        //
-        // The zeroHeight arm is UNMEASURED and it SUPPRESSES — FS-03 OPEN-58's first row, and the
-        // one that is easy to mis-read as a conservative default. The guard reads the bullet
-        // because it is §3.1's own definition of a row with no height, exactly as `width="0"` is
-        // §2.4 step 2's for a column, and because both are the predicates the GRID applies; a
-        // trimming that read only the two spellings the rig saw would keep a rectangle the grid
-        // then gives no extent to. If Excel prints one page for this sheet, OPEN-58 narrows the
-        // guard and `SheetGridBuilder.RowIsHidden` with it.
-        Row[] rows = [HiddenRow(1, Number("A1", 1)), HiddenRow(5, Number("A5", 5))];
+        // file at all. A merged range is what can reach such rows: its value is in the hidden row 5 and
+        // rows 6 to 9 are unstated, so they alone decide whether any of it is shown.
+        Row[] rows = [HiddenRow(5, Number("C5", 5))];
+        CellRange[] merges = [Range("C5", "C9")];
 
-        Box(Of(rows)).ShouldBe(Range("A1", "A5"), "without zeroHeight the unstated rows have height");
-        Box(Of(rows, format: SheetFormat.Unspecified with { ZeroHeight = true })).ShouldBeNull();
+        Box(Of(rows, merges: merges)).ShouldBe(Range("A1", "C9"), "without zeroHeight the unstated rows have height");
+        Box(Of(rows, merges: merges, format: SheetFormat.Unspecified with { ZeroHeight = true })).ShouldBeNull();
     }
 
     [Fact]
-    public void A_stated_height_of_zero_is_not_hidden_so_the_rectangle_survives_it()
+    public void A_row_stated_to_be_0_pt_high_counts_for_nothing_either()
     {
-        // FS-03 OPEN-58's implemented reading, pinned so that widening the guard to this spelling
-        // is a deliberate act with a measurement behind it rather than a quiet one. §3.1 gives rows
-        // no counterpart to §2.4 step 2's width="0" rule, so a row carrying ht="0" and no @hidden
-        // is zero-height and NOT hidden — the owning section put it outside the four tests the
-        // guard reads, and the rig was not asked about it.
-        //
-        // This is one of OPEN-58's two arms where "narrow is safe" is actually true: the sheet
-        // still prints, so being wrong costs a blank page rather than a page Excel prints. The
-        // other two arms of that row suppress, and there the asymmetry runs the other way.
-        Box(Of([RowOfHeight(1, 0.0, Number("A1", 1)), RowOfHeight(2, 0.0, Number("A2", 2))]))
-            .ShouldBe(Range("A1", "A2"));
+        // Measured: ht="0" with customHeight and no @hidden prints no page. Without customHeight the
+        // stored height is only where §3.2 starts to grow the row, so such a row is not without height.
+        Box(Of([RowOfHeight(5, 0.0, Number("C5", 5))])).ShouldBeNull();
+        Box(Of([RowOfHeight(5, 0.0, Number("C5", 5)) with { CustomHeight = false }])).ShouldBe(Range("A1", "C5"));
     }
 
     [Fact]
@@ -438,7 +433,7 @@ public sealed class PrintRegionsTests
         SheetPrintRegions regions = Run(Of([PlainRow(3, TestSheets.Text("C3", "x"))]), builder, names);
 
         regions.Source.ShouldBe(PrintRegionSource.UsedRange);
-        regions.Areas.ShouldBe([Range("C3", "C3")]);
+        regions.Areas.ShouldBe([Range("A1", "C3")]);
 
         CompatibilityReport report = LayoutReport.Seal(builder);
         ReportWarning warning = report.Warnings(LayoutWarnings.InvalidPrintArea).ShouldHaveSingleItem();
@@ -472,7 +467,7 @@ public sealed class PrintRegionsTests
         SheetPrintRegions regions = Run(Of([PlainRow(3, TestSheets.Text("C3", "x"))]), builder, names);
 
         regions.Source.ShouldBe(PrintRegionSource.UsedRange);
-        regions.Areas.ShouldBe([Range("C3", "C3")]);
+        regions.Areas.ShouldBe([Range("A1", "C3")]);
         LayoutReport.Seal(builder).Warnings(LayoutWarnings.InvalidPrintArea).ShouldBeEmpty();
     }
 
@@ -654,12 +649,12 @@ public sealed class PrintRegionsTests
         // provider that paints one cell outside the (a)/(b) box.
         Sheet sheet = Of([PlainRow(4, TestSheets.Text("C4", "x"))]);
 
-        Box(sheet).ShouldBe(Range("C4", "C4"));
-        Box(sheet, new PaintedRange(Range("A1", "A1"))).ShouldBe(Range("A1", "C4"));
+        Box(sheet).ShouldBe(Range("A1", "C4"));
+        Box(sheet, new PaintedRange(Range("E2", "E2"))).ShouldBe(Range("A1", "E4"));
 
         // And a sheet with nothing but a CF facet still prints — (d) is a source of significance,
         // not a modifier of one.
-        Box(Of([]), new PaintedRange(Range("B2", "D5"))).ShouldBe(Range("B2", "D5"));
+        Box(Of([]), new PaintedRange(Range("B2", "D5"))).ShouldBe(Range("A1", "D5"));
     }
 
     [Fact]
@@ -717,7 +712,7 @@ public sealed class PrintRegionsTests
         // The control, for the reason the test above gives: the same frame with no area reaches
         // row 60, so the line above is about where the rectangle is allowed and not about a seam
         // that answers nothing.
-        Run(sheet, LayoutReport.Builder(), names: null, frame).Areas.ShouldBe([Range("A3", "D60")]);
+        Run(sheet, LayoutReport.Builder(), names: null, frame).Areas.ShouldBe([Range("A1", "D60")]);
     }
 
     [Fact]
@@ -746,7 +741,7 @@ public sealed class PrintRegionsTests
 
         StyleTable table = Styles([Xf(), Xf(fillId: 1), Xf(fillId: 2)], [Fill.None, painting, empty]);
 
-        Box(Of([PlainRow(2, Blank("B2", 1))]), table).ShouldBe(Range("B2", "B2"));
+        Box(Of([PlainRow(2, Blank("B2", 1))]), table).ShouldBe(Range("A1", "B2"));
         Box(Of([PlainRow(2, Blank("B2", 2))]), table).ShouldBeNull();
     }
 
@@ -760,7 +755,7 @@ public sealed class PrintRegionsTests
         // StyleTable.Resolve answers, and an xf's own `@fillId` past `fills`, which this module
         // range-checks itself because StyleTable publishes no TryResolveFill.
         Box(Of([PlainRow(2, Blank("B2", 99))])).ShouldBeNull("an @s past cellXfs");
-        Box(Of([PlainRow(2, TestSheets.Text("B2", "x", style: 99))])).ShouldBe(Range("B2", "B2"));
+        Box(Of([PlainRow(2, TestSheets.Text("B2", "x", style: 99))])).ShouldBe(Range("A1", "B2"));
 
         StyleTable danglingFill = Styles([Xf(fillId: 5)], [Fill.None]);
         Box(Of([PlainRow(2, Blank("B2", 0))]), danglingFill).ShouldBeNull("a @fillId past fills");
@@ -842,7 +837,7 @@ public sealed class PrintRegionsTests
         SheetPrintRegions third = Run(
             Of([PlainRow(3, TestSheets.Text("C3", "x"))], name: "Third", index: 2), LayoutReport.Builder(), names);
         third.Source.ShouldBe(PrintRegionSource.UsedRange);
-        third.Areas.ShouldBe([Range("C3", "C3")]);
+        third.Areas.ShouldBe([Range("A1", "C3")]);
     }
 
     [Fact]
@@ -891,7 +886,7 @@ public sealed class PrintRegionsTests
 
         // The first name won, so the sheet fell back rather than printing the second's rectangle.
         regions.Source.ShouldBe(PrintRegionSource.UsedRange);
-        regions.Areas.ShouldBe([Range("C3", "C3")]);
+        regions.Areas.ShouldBe([Range("A1", "C3")]);
 
         LayoutReport.Seal(builder).Warnings(LayoutWarnings.InvalidPrintArea).ShouldHaveSingleItem()
             .Message.ShouldBe("Print area 'Sheet1!#REF!' invalid; used range substituted");
@@ -1073,15 +1068,15 @@ public sealed class PrintRegionsTests
         // a location back off a one-cell rectangle, and both committed fixtures are wide — so a
         // Describe that always wrote the colon form would satisfy every other assertion we have.
         ReportBuilder one = LayoutReport.Builder();
-        Run(Of([PlainRow(7, TestSheets.Text("B7", "x"))]), one);
+        Run(Of([PlainRow(1, TestSheets.Text("A1", "x"))]), one);
         LayoutReport.Seal(one).Feature(Features.F_LAY_UsedRange, FeatureStatus.Rendered).ShouldNotBeNull()
-            .Locations.ShouldBe([ReportLocation.ForCell("Sheet1", "B7")]);
+            .Locations.ShouldBe([ReportLocation.ForCell("Sheet1", "A1")]);
 
         // The A/B: one more cell, and the same helper writes the range form.
         ReportBuilder two = LayoutReport.Builder();
         Run(Of([PlainRow(7, TestSheets.Text("B7", "x")), PlainRow(9, TestSheets.Text("C9", "x"))]), two);
         LayoutReport.Seal(two).Feature(Features.F_LAY_UsedRange, FeatureStatus.Rendered).ShouldNotBeNull()
-            .Locations.ShouldBe([ReportLocation.ForCell("Sheet1", "B7:C9")]);
+            .Locations.ShouldBe([ReportLocation.ForCell("Sheet1", "A1:C9")]);
 
         // And a one-cell explicit area, which reaches the same helper down §4.1's arm.
         DefinedName[] names =
@@ -1111,13 +1106,13 @@ public sealed class PrintRegionsTests
         // scan before the merge's first row or first column, and the loop that follows bounds only
         // the far edge — so a significant cell one step OUTSIDE the rectangle would qualify it.
         Box(Of(Grid("D6"), merges: [Range("E5", "G7")]))
-            .ShouldBe(Range("D6", "D6"), "one column left of the merge");
+            .ShouldBe(Range("A1", "D6"), "one column left of the merge");
         Box(Of(Grid("F4"), merges: [Range("E5", "G7")]))
-            .ShouldBe(Range("F4", "F4"), "one row above the merge");
+            .ShouldBe(Range("A1", "F4"), "one row above the merge");
 
         // The positive arm, so neither assertion above can pass on a merge that never qualifies.
         Box(Of(Grid("F6"), merges: [Range("E5", "G7")]))
-            .ShouldBe(Range("E5", "G7"), "inside the merge");
+            .ShouldBe(Range("A1", "G7"), "inside the merge");
     }
 
     [Theory]

@@ -107,7 +107,7 @@ band, after it, across both, outside it, and across §6.1's title seam.
 (`Union`, `Break`'s two strips, `Hidden`), each holding §12's layer 1, its body clip frame, and
 layer 6 with §8.10's per-cell wrappers. Layers 2 (§7's gridlines) and 5 (§9's borders) are drawn
 here too — `Union` states `printOptions/@gridLines` and `B2:C3` carries a border, so that page holds
-44 gridline strokes and the four perimeter strokes §8.9 maps onto the union. Layer 3 (§12's cell
+53 gridline strokes and the four perimeter strokes §8.9 maps onto the union. Layer 3 (§12's cell
 fills) is implemented as well: since RE-657 it draws §8.9's "the anchor's effective fill paints the
 whole union rect" over exactly the geometry `MergeLayout` exposes for it
 (`MergePlacement.UnionRect`), so a filled range is one `fillRect` and not one per member. None of

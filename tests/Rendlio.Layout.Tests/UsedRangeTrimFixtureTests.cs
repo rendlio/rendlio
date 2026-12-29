@@ -5,8 +5,7 @@ namespace Rendlio.Layout.Tests;
 
 /// <summary>
 /// <c>spec/fixtures/LAY/used-range-trim</c> — FS-03 §4.2 over one committed workbook: the
-/// significance predicate (a)–(c), the normative row/column carve-out, and the tight rectangle they
-/// produce.
+/// significance predicate (a)–(c), the normative row/column carve-out, and the range they end.
 /// </summary>
 /// <remarks>
 /// The module is driven over the model <see cref="LayoutFixtures"/> declares, which is also what
@@ -48,7 +47,7 @@ public sealed class UsedRangeTrimFixtureTests
     }
 
     [Fact]
-    public void The_used_range_is_the_tight_rectangle_and_the_report_says_so()
+    public void The_used_range_runs_from_A1_to_the_last_significant_cell_and_the_report_says_so()
     {
         ReportBuilder builder = LayoutReport.Builder();
         SheetPrintRegions regions = Run(builder);
@@ -60,7 +59,7 @@ public sealed class UsedRangeTrimFixtureTests
         CompatibilityReport report = LayoutReport.Seal(builder);
         FeatureEntry entry = report.Feature(Features.F_LAY_UsedRange, FeatureStatus.Rendered).ShouldNotBeNull();
         entry.Count.ShouldBe(1);
-        entry.Locations.ShouldBe([ReportLocation.ForCell(LayoutFixtures.UsedRangeSheetName, "C4:G10")]);
+        entry.Locations.ShouldBe([ReportLocation.ForCell(LayoutFixtures.UsedRangeSheetName, "A1:G10")]);
 
         // The sheet declares no print area, so nothing about §4.1 is recorded, and it prints, so
         // W3021 is not.
@@ -69,30 +68,24 @@ public sealed class UsedRangeTrimFixtureTests
     }
 
     [Fact]
-    public void Every_side_is_trimmed_off_the_sheets_addressed_extent()
+    public void The_range_begins_before_the_first_cell_and_ends_before_the_last_one()
     {
-        // "the tight bounding rectangle of all significant cells (trimmed on all four sides —
-        // leading empty rows/cols are excluded too)". The claim is only worth making if the
-        // fixture has something to trim on each side, so the addressed extent is asserted to be
-        // strictly wider in all four directions.
+        // The claim is only worth making if the fixture has something on each side: rows before its
+        // first cell that are in, and a column past its last significant one that is out.
         Sheet sheet = LayoutFixtures.Worksheet(LayoutFixtures.UsedRangeTrim);
         CellRange used = LayoutFixtures.UsedRangeTrimExpected;
 
         int top = sheet.Rows.Min(static row => row.Index1);
         int bottom = sheet.Rows.Max(static row => row.Index1);
-        int left = sheet.Rows.Min(static row => row.Cells.Min(static cell => cell.Ref.Col1));
         int right = sheet.Rows.Max(static row => row.Cells.Max(static cell => cell.Ref.Col1));
 
-        top.ShouldBeLessThan(used.From.Row1, "rows above the used range");
-        left.ShouldBeLessThan(used.From.Col1, "columns left of the used range");
+        used.From.ShouldBe(new CellRef(1, 1));
+        top.ShouldBeGreaterThan(used.From.Row1, "an empty row above the first cell");
         right.ShouldBeGreaterThan(used.To.Col1, "columns right of the used range");
 
         // The bottom is the one edge the merge pushes PAST the last addressed row, which is (c)
-        // doing its work rather than a trim.
+        // doing its work.
         bottom.ShouldBeLessThan(used.To.Row1, "the merge runs a row past the last cell");
-
-        // And row 1 holds nothing at all — the leading empty row the section names.
-        sheet.Rows.ShouldNotContain(static row => row.Index1 == 1);
     }
 
     [Fact]
@@ -128,7 +121,7 @@ public sealed class UsedRangeTrimFixtureTests
                     LayoutReport.Builder());
 
                 alone.Areas.ShouldBe(
-                    significant ? [new CellRange(cell.Ref, cell.Ref)] : [],
+                    significant ? [new CellRange(new CellRef(1, 1), cell.Ref)] : [],
                     $"{reference}: {why}");
                 swept.Add(reference);
             }
@@ -156,7 +149,7 @@ public sealed class UsedRangeTrimFixtureTests
             LayoutReport.Builder());
 
         without.Areas.ShouldHaveSingleItem()
-            .ShouldBe(new CellRange(TestSheets.Ref("C4"), TestSheets.Ref("G9")));
+            .ShouldBe(TestSheets.Range("A1", "G9"));
     }
 
     private static SheetPrintRegions Run(ReportBuilder report) => PrintRegions.For(

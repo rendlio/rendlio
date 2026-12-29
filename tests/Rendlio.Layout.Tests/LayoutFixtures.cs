@@ -51,7 +51,7 @@ internal static class LayoutFixtures
 
     /// <summary>
     /// FS-03 §4.2 — the significance predicate (a)–(c) and its normative row/column carve-out, read
-    /// off a sheet whose tight bounding box is smaller than its addressed extent on all four sides.
+    /// off a sheet whose range begins before its first cell and ends before its last one.
     /// </summary>
     internal const string UsedRangeTrim = "LAY/used-range-trim";
 
@@ -500,17 +500,16 @@ internal static class LayoutFixtures
     }
 
     /// <summary>
-    /// §4.2's answer for <see cref="UsedRangeTrim"/>: <c>C4:G10</c>.
+    /// §4.2's answer for <see cref="UsedRangeTrim"/>: <c>A1:G10</c>.
     /// </summary>
     /// <remarks>
-    /// Trimmed on all four sides of the sheet's addressed extent (<c>A2:K10</c>), and each of the
-    /// four edges is somebody's: row 4 is <c>D4</c>'s, column C is the fill-only <c>C5</c>'s,
-    /// column G is the border-only <c>G6</c>'s, and row 10 is the merge's. Every insignificant cell
-    /// sits outside at least one of them — rows 2 and 3, columns A and B, and columns H, J and K —
-    /// so a predicate that counted one of them would move an edge rather than pass unnoticed.
+    /// The range begins at <c>A1</c>, before the sheet's first cell. Its other two edges are somebody's:
+    /// column G is the border-only <c>G6</c>'s and row 10 is the merge's. The insignificant cells of
+    /// columns H, J and K sit past them, so a predicate that counted one would move an edge; those of rows
+    /// 2 and 3 are asked one by one in <see cref="UsedRangeTrimFixtureTests"/>.
     /// </remarks>
     internal static CellRange UsedRangeTrimExpected { get; } =
-        new(new CellRef(Row1: 4, Col1: 3), new CellRef(Row1: 10, Col1: 7));
+        new(new CellRef(Row1: 1, Col1: 1), new CellRef(Row1: 10, Col1: 7));
 
     /// <summary>
     /// §4.1's answer for <see cref="PrintAreaMulti"/>: <c>H1:M40</c> then <c>A1:F40</c>, in the
@@ -558,7 +557,7 @@ internal static class LayoutFixtures
 
     /// <summary>
     /// §4.2's answer for <see cref="UsedRangeCf"/> with clause (d) left at
-    /// <see cref="NoConditionalFormatFacets"/>: <c>B2:C3</c>, the data block and nothing else.
+    /// <see cref="NoConditionalFormatFacets"/>: <c>A1:C3</c>, up to the end of the data block.
     /// </summary>
     /// <remarks>
     /// The <b>control</b> arm of the fixture's A/B. Every other cell of the sheet is a bare
@@ -566,11 +565,11 @@ internal static class LayoutFixtures
     /// the whole of what §4.2 can say before FS-04 is asked.
     /// </remarks>
     internal static CellRange UsedRangeCfWithoutFacets { get; } =
-        new(new CellRef(Row1: 2, Col1: 2), new CellRef(Row1: 3, Col1: 3));
+        new(new CellRef(Row1: 1, Col1: 1), new CellRef(Row1: 3, Col1: 3));
 
     /// <summary>
     /// §4.2's answer for <see cref="UsedRangeCf"/> with clause (d) answered by
-    /// <see cref="CfPaintedBounds"/>: <c>B2:E6</c>.
+    /// <see cref="CfPaintedBounds"/>: <c>A1:E6</c>.
     /// </summary>
     /// <remarks>
     /// <c>E6</c> is the cell CF alone makes significant — the rectangle's bottom edge and its right
@@ -579,11 +578,11 @@ internal static class LayoutFixtures
     /// bar" excludes — so counting it would move two edges rather than pass unnoticed.
     /// </remarks>
     internal static CellRange UsedRangeCfExpected { get; } =
-        new(new CellRef(Row1: 2, Col1: 2), new CellRef(Row1: 6, Col1: 5));
+        new(new CellRef(Row1: 1, Col1: 1), new CellRef(Row1: 6, Col1: 5));
 
     /// <summary>
     /// §4.2's answer for <see cref="DrawingExtent"/> with clause (e) left at
-    /// <see cref="NoDrawingFacets"/>: <c>C4:D5</c>, the data block and nothing else.
+    /// <see cref="NoDrawingFacets"/>: <c>A1:D5</c>, up to the end of the data block.
     /// </summary>
     /// <remarks>
     /// The <b>control</b> arm of the fixture's A/B. The sheet states exactly two cells with a
@@ -591,19 +590,23 @@ internal static class LayoutFixtures
     /// (a)–(d) can say nothing else whatever order they are asked in.
     /// </remarks>
     internal static CellRange DrawingExtentWithoutFacets { get; } =
-        new(new CellRef(Row1: 4, Col1: 3), new CellRef(Row1: 5, Col1: 4));
+        new(new CellRef(Row1: 1, Col1: 1), new CellRef(Row1: 5, Col1: 4));
 
     /// <summary>
     /// §4.2's answer for <see cref="DrawingExtent"/> with clause (e) answered by
-    /// <see cref="DrawingAnchorBounds"/>: <c>A2:M16</c>.
+    /// <see cref="DrawingAnchorBounds"/>: <c>A1:M16</c>.
     /// </summary>
     /// <remarks>
-    /// All four edges are a frame's, and a different frame owns each side of the sheet: the
-    /// one-cell anchor owns row 2, the two-cell anchor owns column M, and the absolute anchor owns
-    /// column A and row 16. The data block sits strictly inside, so no edge of this rectangle can
-    /// be produced by (a).
+    /// Both far edges are a frame's, and two different ones: the two-cell anchor owns column M, and the
+    /// absolute anchor owns row 16. The data block sits strictly inside, so neither edge can be produced
+    /// by (a).
     /// </remarks>
     internal static CellRange DrawingExtentExpected { get; } =
+        new(new CellRef(Row1: 1, Col1: 1), new CellRef(Row1: 16, Col1: 13));
+
+    /// <summary>What the frames alone cover, before §4.2 puts them into its range: <c>A2:M16</c>.</summary>
+    /// <remarks>The one-cell anchor owns row 2 and the absolute one column A.</remarks>
+    internal static CellRange DrawingExtentAnchors { get; } =
         new(new CellRef(Row1: 2, Col1: 1), new CellRef(Row1: 16, Col1: 13));
 
     /// <summary>The sheet a fixture declares.</summary>
@@ -864,7 +867,7 @@ internal static class LayoutFixtures
 
         // (a), and nothing else on the sheet: no cell states an `@s`, there is no merge and there
         // are no CF rules, so clauses (b), (c) and (d) contribute nothing whatever order §4.2 asks
-        // them in. C4:D5 is therefore the control arm exactly.
+        // them in. A1:D5 is therefore the control arm exactly.
         Rows:
         [
             PlainRow(4, TestSheets.Text("C4", "Alpha")),
@@ -939,7 +942,7 @@ internal static class LayoutFixtures
                 PrintsWithSheet: true),
 
             // cNvPr/@hidden — FS-03 OPEN-50. Anchored Z30:AE40, so counting it would put the
-            // printed rectangle at A2:AD39 instead of A2:M16.
+            // printed rectangle at A1:AD39 instead of A1:M16.
             new DrawingFrame(
                 DrawingFrameKind.Picture,
                 GraphicFrameContent.None,
@@ -1324,7 +1327,7 @@ internal static class LayoutFixtures
         Columns: [StyledColumns(StyledColumn, StyledColumn, FillXf)],
         Rows:
         [
-            // Row 1 is absent entirely — the leading empty row §4.2's "trimmed on all four sides"
+            // Row 1 is absent entirely — the empty row that shows §4.2's range beginning at A1
             // has to exclude, and the one no predicate can accidentally keep.
             //
             // Row 2 carries `@s` + `@customFormat="1"`, the other half of the carve-out. A2 states

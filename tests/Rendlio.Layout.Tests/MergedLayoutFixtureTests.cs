@@ -57,12 +57,12 @@ public sealed class MergedLayoutFixtureTests
 
         // §8.3 over the union's height: one line centred in 30 pt of rect, so the baseline is below
         // the middle of row 2 and above the middle of row 3.
-        anchor.BaselinePt.ShouldBeGreaterThan(MergeSpillRun.RowTop(0) + (MergeSpillFixtures.DefaultRowHeightPt / 2.0));
-        anchor.BaselinePt.ShouldBeLessThan(MergeSpillRun.RowTop(1) + (MergeSpillFixtures.DefaultRowHeightPt / 2.0));
+        anchor.BaselinePt.ShouldBeGreaterThan(MergeSpillRun.RowTop(1) + (MergeSpillFixtures.DefaultRowHeightPt / 2.0));
+        anchor.BaselinePt.ShouldBeLessThan(MergeSpillRun.RowTop(2) + (MergeSpillFixtures.DefaultRowHeightPt / 2.0));
 
         // It fits the union, so §8.10 owes it no wrapper — the only clip on this page is the wrapped
         // range's, below.
-        run.ClipsOn(Union).ShouldHaveSingleItem().YPt.ShouldBe(MergeSpillRun.RowTop(3), Eps);
+        run.ClipsOn(Union).ShouldHaveSingleItem().YPt.ShouldBe(MergeSpillRun.RowTop(4), Eps);
     }
 
     [Fact]
@@ -93,8 +93,8 @@ public sealed class MergedLayoutFixtureTests
         IReadOnlyList<PageText> lines =
         [
             .. run.OnPage(Union).Where(text =>
-                text.BaselinePt > MergeSpillRun.RowTop(3) - MergeSpillFixtures.DefaultRowHeightPt
-                && text.BaselinePt <= MergeSpillRun.RowTop(4)),
+                text.BaselinePt > MergeSpillRun.RowTop(4) - MergeSpillFixtures.DefaultRowHeightPt
+                && text.BaselinePt <= MergeSpillRun.RowTop(5)),
         ];
 
         lines.Count.ShouldBe(2);
@@ -132,10 +132,10 @@ public sealed class MergedLayoutFixtureTests
 
         double left = MergeSpillRun.ColumnLeft(1);
         double right = MergeSpillRun.ColumnLeft(3);
-        double top = MergeSpillRun.RowTop(0);
-        double bottom = MergeSpillRun.RowTop(2);
+        double top = MergeSpillRun.RowTop(1);
+        double bottom = MergeSpillRun.RowTop(3);
         double interiorX = MergeSpillRun.ColumnLeft(2);
-        double interiorY = MergeSpillRun.RowTop(1);
+        double interiorY = MergeSpillRun.RowTop(2);
 
         IReadOnlyList<IrLineOp> perimeter =
             [.. lines.Where(line => line.Rgba != LayoutConstants.GridlineRgba.Value)];
@@ -162,8 +162,8 @@ public sealed class MergedLayoutFixtureTests
         var run = MergeSpillRun.Of(Fixture);
         IReadOnlyList<IrLineOp> lines = run.LinesOn(Union);
 
-        double top = MergeSpillRun.RowTop(3);
-        double bottom = MergeSpillRun.RowTop(4);
+        double top = MergeSpillRun.RowTop(4);
+        double bottom = MergeSpillRun.RowTop(5);
 
         lines.ShouldAllBe(line => !Crosses(line, MergeSpillRun.ColumnLeft(2), top, bottom));
         lines.ShouldAllBe(line => !Crosses(line, MergeSpillRun.ColumnLeft(3), top, bottom));
@@ -227,8 +227,8 @@ public sealed class MergedLayoutFixtureTests
         PageText anchor = run.AllDrawing(MergeSpillFixtures.AnchorText).Single(text => text.Page == Hidden);
 
         double centre = anchor.XPt + (anchor.AdvancePt / 2.0);
-        centre.ShouldBe(MergeSpillRun.ColumnLeft(0) + MergeSpillFixtures.TenCharsPt, Eps);
-        Math.Abs(centre - (MergeSpillRun.ColumnLeft(0) + (1.5 * MergeSpillFixtures.TenCharsPt)))
+        centre.ShouldBe(MergeSpillRun.ColumnLeft(1) + MergeSpillFixtures.TenCharsPt, Eps);
+        Math.Abs(centre - (MergeSpillRun.ColumnLeft(1) + (1.5 * MergeSpillFixtures.TenCharsPt)))
             .ShouldBeGreaterThan(MergeSpillFixtures.TenCharsPt / 4.0);
     }
 

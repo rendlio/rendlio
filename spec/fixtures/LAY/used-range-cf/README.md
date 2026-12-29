@@ -13,8 +13,8 @@ workbook that can, and it states nothing else. Its whole subject is one differen
 
 | §4.2(d) answered by | print rectangle |
 |---|---|
-| `NoConditionalFormatFacets` — the fixed point, before any rule is evaluated | **`B2:C3`** |
-| `CfPaintedBounds` — FS-04's evaluation | **`B2:E6`** |
+| `NoConditionalFormatFacets` — the fixed point, before any rule is evaluated | **`A1:C3`** |
+| `CfPaintedBounds` — FS-04's evaluation | **`A1:E6`** |
 
 That A/B *is* the assertion. §4.2(d) is not a rectangle a reader can derive from the markup — it is
 whatever FS-04's evaluation says — so the claim worth making is that swapping the seam, and nothing
@@ -22,7 +22,7 @@ else, moves the answer.
 
 | ref | what the cell is | (a)/(b)/(c) | (d) | why |
 |---|---|---|---|---|
-| `B2` | inline string `Alpha` | **yes** | – | (a); the rectangle's top-left in both arms |
+| `B2` | inline string `Alpha` | **yes** | – | (a); the range begins at `A1`, before it, in both arms |
 | `C3` | `<v>7</v>` | **yes** | – | (a); the control arm's bottom-right |
 | `E6` | blank, **no `@s`**; covered by a `containsBlanks` rule whose `dxfId` claims a **fill** | no | **yes** | (d) — the cell CF alone makes significant, and the wired arm's bottom and right edges |
 | `G8` | blank, **no `@s`**; covered by a `containsBlanks` rule whose `dxfId` claims **bold and nothing else** | no | **no** | (d) names "a fill, border, icon, or data bar"; a font-only dxf is none of them |
@@ -98,7 +98,7 @@ repaired would take the fixture's subject with it.
 `tests/Rendlio.Layout.Tests/UsedRangeCfFixtureTests.cs`:
 
 1. **The A/B.** The same parsed sheet, styles and report through `PrintRegions.For` twice: with
-   `NoConditionalFormatFacets` the one rectangle is `B2:C3`, with `CfPaintedBounds` it is `B2:E6`,
+   `NoConditionalFormatFacets` the one rectangle is `A1:C3`, with `CfPaintedBounds` it is `A1:E6`,
    and both are `PrintRegionSource.UsedRange`. The difference is asserted as a difference, so a
    fixture edit that moved both arms together cannot leave it green.
 2. `CfPaintedBounds.PaintedBounds` alone is `E6:E6` — (d)'s contribution on its own, before §4.2
@@ -108,7 +108,7 @@ repaired would take the fixture's subject with it.
 4. `E6` and `G8` are significant under no other clause — each is blank, each states no cell-level
    `@s`, the sheet holds no merge, and each on its own through §4.2 yields no rectangle.
 5. The wired run records `F-LAY-used-range` `rendered` once, located at the rectangle it actually
-   produced (`B2:E6`) rather than at the one the control arm would have given.
+   produced (`A1:E6`) rather than at the one the control arm would have given.
 6. Two independent parses and two independent evaluators produce the same rectangle (FS-03 §1,
    FS-00 §3 R4).
 

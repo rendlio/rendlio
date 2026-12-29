@@ -105,19 +105,11 @@ public sealed class PrintAreaWholeColumnFixtureTests
     [Fact]
     public void Neither_rectangle_could_have_come_from_a_used_range_trim()
     {
-        // The control arm, and the rule in one comparison. §4.2 over the same two sheets with their
-        // names taken away answers the used ranges themselves — and each differs from §4.1's answer
-        // on exactly the axis the reference STATED, while agreeing on the axis §4.1 clipped. That is
-        // what the clip is: the clipped axis agrees because it was taken from here, and the stated
-        // axis does not because §4.1 does not trim it. An implementation that fell back to §4.2 for
-        // a whole-axis area produces the left-hand rectangle on both sheets.
-        (CellRange Expected, bool ClipsRows)[] arms =
-        [
-            (LayoutFixtures.WholeColumnExpected, true),
-            (LayoutFixtures.WholeRowExpected, false),
-        ];
-
-        for (int index = 0; index < arms.Length; index++)
+        // The control arm. §4.2 over the same two sheets with their names taken away begins at A1 and
+        // ends where the cells end, and that is neither of §4.1's two answers: an implementation that
+        // fell back to §4.2 for a whole-axis area would print these.
+        CellRange[] stated = [LayoutFixtures.WholeColumnExpected, LayoutFixtures.WholeRowExpected];
+        for (int index = 0; index < stated.Length; index++)
         {
             SheetPrintRegions trimmed = PrintRegions.For(
                 LayoutFixtures.Worksheets(Fixture)[index],
@@ -129,25 +121,8 @@ public sealed class PrintAreaWholeColumnFixtureTests
 
             trimmed.Source.ShouldBe(PrintRegionSource.UsedRange);
             CellRange used = trimmed.Areas.ShouldHaveSingleItem();
-            used.ShouldBe(LayoutFixtures.WholeAxisUsedRanges[index]);
-
-            (CellRange expected, bool clipsRows) = arms[index];
-            used.ShouldNotBe(expected);
-
-            if (clipsRows)
-            {
-                used.From.Row1.ShouldBe(expected.From.Row1);
-                used.To.Row1.ShouldBe(expected.To.Row1);
-                used.From.Col1.ShouldBeGreaterThan(expected.From.Col1);
-                used.To.Col1.ShouldBeLessThan(expected.To.Col1);
-            }
-            else
-            {
-                used.From.Col1.ShouldBe(expected.From.Col1);
-                used.To.Col1.ShouldBe(expected.To.Col1);
-                used.From.Row1.ShouldBeGreaterThan(expected.From.Row1);
-                used.To.Row1.ShouldBeLessThan(expected.To.Row1);
-            }
+            used.ShouldBe(new CellRange(new CellRef(1, 1), LayoutFixtures.WholeAxisUsedRanges[index].To));
+            used.ShouldNotBe(stated[index]);
         }
     }
 

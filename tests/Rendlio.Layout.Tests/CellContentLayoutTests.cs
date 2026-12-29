@@ -2233,9 +2233,7 @@ public sealed class CellContentLayoutTests
     {
         // The same question with nothing admitted on either side: §8.8 step 1 gives a right-aligned
         // cell one direction, leftwards, and in column A that walk runs out of columns before it can
-        // look at one. The pair with the test below is what makes this a statement about §4.2's
-        // trimming rather than about the walk — the two differ in which column the cell sits in and
-        // in nothing else, and only one of them is a range edge §4.2 derived by removing something.
+        // look at one.
         CompatibilityReport report = Report(
             Of(
                 [PlainRow(1, TestSheets.Text("A1", SpillsPastFourColumns), Number("D1", 1.0))],
@@ -2246,34 +2244,20 @@ public sealed class CellContentLayoutTests
     }
 
     [Fact]
-    public void A_right_aligned_cell_at_a_first_column_the_trimming_did_reach_is_the_row_mirrored()
+    public void A_right_aligned_first_cell_spills_into_the_empty_columns_before_it()
     {
-        // OPEN-46's left-hand arm, and the shape the row's own probe calls its third: the same string
-        // right-aligned in the range's first column, where §4.2 DID trim — "leading empty rows/cols
-        // are excluded too", so columns A and B are outside a range that starts at C, and the
-        // overflow reaches them. That is the row's question with a subject, and it is recorded on
-        // the same terms the three shipped whole-pipeline fixtures earn it on the right.
-        //
-        // Sited through the whole pass and not on `CellSpill` alone, which is handed its
-        // `TrimmedColumns` by a test: this pins that the leftward flag survives `PageContent`'s
-        // derivation and reaches the report — the `leftLost` half of the record predicate, whose
-        // rightward twin every committed fixture covers and which nothing else drives.
+        // The printed range begins at A1 (FS-03 §4.2), so the empty columns before a sheet's first cell
+        // are on the page and take its text, as they do in Excel. The text is still wider than the two of
+        // them, and that clip is at column A: an edge the format draws, which OPEN-46 does not ask about.
         CompatibilityReport report = Report(
             Of([PlainRow(1, TestSheets.Text("C1", SpillsPastFourColumns))], columns: [Narrow(1, 6)]),
             Aligned(HorizontalAlignment.Right));
 
-        FeatureEntry cut = Spill(report, FeatureStatus.Approximated);
+        FeatureEntry spilled = Spill(report, FeatureStatus.Rendered);
+        spilled.Count.ShouldBe(1);
+        spilled.Locations.ShouldHaveSingleItem().Ref.ShouldBe("C1");
 
-        cut.Count.ShouldBe(1);
-        cut.Locations.ShouldHaveSingleItem().Ref.ShouldBe("C1");
-        cut.Detail.ShouldBe(CellContentLayout.SpillTrimEdgeApproximatedDetail);
-
-        // And no `rendered` beside it: the walk admitted nothing, so the only thing this cell did
-        // was run out of range. Asserted because it is what tells the two statuses apart here —
-        // the entry above is the clip and not an overflow some neighbour took.
-        report.Features.ShouldNotContain(entry =>
-            string.Equals(entry.Id, Features.F_LAY_Spill, StringComparison.Ordinal)
-            && entry.Status == FeatureStatus.Rendered);
+        NoApproximatedSpill(report);
     }
 
     [Fact]
@@ -2292,7 +2276,7 @@ public sealed class CellContentLayoutTests
 
         // …and it is THIS rule's row: the table names the one arm a ruling moves, so the row and
         // the code point at each other rather than both at an id.
-        filed.ShouldContain("LeftAtTrimEdge", Case.Sensitive);
+        filed.ShouldContain("RightAtTrimEdge", Case.Sensitive);
     }
 
     /// <summary>An <c>xf</c> stating one <c>@horizontal</c> and nothing else (FS-01 §6.8).</summary>

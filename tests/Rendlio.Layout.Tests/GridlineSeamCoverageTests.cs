@@ -172,9 +172,9 @@ public sealed class GridlineSeamCoverageTests
     /// §7's body region over an explicit print area is the <em>whole</em> area, not the trim inside it.
     /// </summary>
     /// <remarks>
-    /// One cell at <c>C3</c> and an <c>_xlnm.Print_Area</c> of <c>A1:C3</c>. §4.2's trim is
-    /// <c>C3:C3</c> and §4.1's area is never trimmed, so the two readings of "the page's body region"
-    /// differ by six of the nine cells — and the same sheet with the name removed is the control arm,
+    /// One cell at <c>C3</c> and an <c>_xlnm.Print_Area</c> of <c>A1:E5</c>. §4.2's range is
+    /// <c>A1:C3</c> and §4.1's area is never trimmed, so the two readings of "the page's body region"
+    /// differ by sixteen of the 25 cells — and the same sheet with the name removed is the control arm,
     /// asserted in the same test so the difference cannot be read as a count that drifted.
     /// </remarks>
     [Fact]
@@ -182,30 +182,28 @@ public sealed class GridlineSeamCoverageTests
     {
         Sheet sheet = Gridlined(Of([PlainRow(3, TestSheets.Text("C3", "x"))]) with { Format = FifteenPointRows });
 
-        // Auto: §4.2's trimmed used range is C3:C3 — one cell, so 2 x 1 horizontal edges and 1 x 2
-        // vertical ones.
+        // Auto: §4.2's used range is A1:C3, so 4 x 3 horizontal edges and 3 x 4 vertical ones.
         List<IrLineOp> trimmed = Gridlines(Layout(Model([], sheet)));
-        trimmed.Count.ShouldBe(4);
+        trimmed.Count.ShouldBe(24);
 
-        // Explicit: the full A1:C3, so 4 x 3 horizontal edges and 3 x 4 vertical ones.
-        List<IrLineOp> whole = Gridlines(Layout(Model([PrintArea(sheet.Index, "A1", "C3")], sheet)));
-        whole.Count(static op => op.Y1 == op.Y2).ShouldBe(12);
-        whole.Count(static op => op.X1 == op.X2).ShouldBe(12);
+        // Explicit: the full A1:E5, so 6 x 5 horizontal edges and 5 x 6 vertical ones.
+        List<IrLineOp> whole = Gridlines(Layout(Model([PrintArea(sheet.Index, "A1", "E5")], sheet)));
+        whole.Count(static op => op.Y1 == op.Y2).ShouldBe(30);
+        whole.Count(static op => op.X1 == op.X2).ShouldBe(30);
 
         // Both blocks are placed at the page's body origin — §6.5 places the block, not the sheet —
-        // so what the region decides is the block's extent, and the explicit one is three cells wide
-        // and three tall where the trim is one and one. Stated as a ratio rather than in points
+        // so what the region decides is the block's extent. Stated as a ratio rather than in points
         // because the column's width is §2.3's absence path and this clause does not turn on it.
         whole.Select(static op => op.X1).Min().ShouldBe(50.4);
         whole.Select(static op => op.Y1).Min().ShouldBe(54.0);
         trimmed.Select(static op => op.X1).Min().ShouldBe(50.4);
         trimmed.Select(static op => op.Y1).Min().ShouldBe(54.0);
 
-        double column = trimmed.Select(static op => op.X2).Max() - 50.4;
+        double column = (trimmed.Select(static op => op.X2).Max() - 50.4) / 3;
         column.ShouldBeGreaterThan(0.0);
-        whole.Select(static op => op.X2).Max().ShouldBe(50.4 + (3 * column), tolerance: LayoutConstants.Eps);
-        trimmed.Select(static op => op.Y2).Max().ShouldBe(54.0 + 15.0, tolerance: LayoutConstants.Eps);
-        whole.Select(static op => op.Y2).Max().ShouldBe(54.0 + (3 * 15.0), tolerance: LayoutConstants.Eps);
+        whole.Select(static op => op.X2).Max().ShouldBe(50.4 + (5 * column), tolerance: LayoutConstants.Eps);
+        trimmed.Select(static op => op.Y2).Max().ShouldBe(54.0 + (3 * 15.0), tolerance: LayoutConstants.Eps);
+        whole.Select(static op => op.Y2).Max().ShouldBe(54.0 + (5 * 15.0), tolerance: LayoutConstants.Eps);
     }
 
     /// <summary>Every page of a paginated sheet carries its own slice's grid, and none carries another's.</summary>

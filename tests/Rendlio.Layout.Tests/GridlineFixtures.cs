@@ -25,11 +25,10 @@ namespace Rendlio.Layout.Tests;
 /// on one sheet — shares nothing with any of them.
 /// </para>
 /// <para>
-/// <b>The block is B2:E5 on every sheet, and it is the used range.</b> §7 draws on "the page slice of
-/// the trimmed used range (auto) or of the full explicit print area", and no sheet here states a
-/// print area — so the region is §4.2's trim, and the leading empty row and column are what make
-/// "never outside that region" an assertion rather than a tautology. Four columns by four rows gives
-/// both interior and boundary edges on both axes, and one page.
+/// <b>The block is B2:E5 on every sheet, and the used range is A1:E5.</b> No sheet here states a print
+/// area, so §7's region is §4.2's range, and the empty first row and column are what show that it begins
+/// at <c>A1</c>. Five columns by five rows give both interior and boundary edges on both axes, and one
+/// page.
 /// </para>
 /// <para>
 /// <b>Six sheets, one clause each.</b> <c>Plain</c> is the unsuppressed grid; <c>Borders</c> and
@@ -42,7 +41,7 @@ namespace Rendlio.Layout.Tests;
 /// </para>
 /// <para>
 /// <b>Calibri 11, A4 portrait, Normal margins, default widths</b> — the terms every LAY fixture is
-/// stated under. MDW 7 makes every column 48 pt and every row 15 pt, so the block is 192 × 60 pt at
+/// stated under. MDW 7 makes every column 48 pt and every row 15 pt, so the range is 240 × 75 pt at
 /// the body origin (50.4, 54) and no sheet paginates: the arithmetic in the assertions is a prefix
 /// sum a reader can do by hand.
 /// </para>
@@ -304,7 +303,7 @@ internal static class GridlineFixtures
 
     /// <summary>
     /// One cell of a block: a one-character inline string, so §4.2(a) makes it significant and the
-    /// used range is the block.
+    /// used range ends with the block.
     /// </summary>
     private static Cell Content(int row, int column, int xf) => new(
         new CellRef(row, column),

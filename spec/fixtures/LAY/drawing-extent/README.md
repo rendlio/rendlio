@@ -26,21 +26,21 @@ and it states nothing else. Its whole subject is one difference:
 
 | §4.2(e) answered by | print rectangle | pages |
 |---|---|---|
-| `NoDrawingFacets` — the fixed point, before any drawing part is opened | **`C4:D5`** | 1 |
-| `DrawingAnchorBounds` — FS-03 §14 over the sheet's frames | **`A2:M16`** | 2 |
+| `NoDrawingFacets` — the fixed point, before any drawing part is opened | **`A1:D5`** | 1 |
+| `DrawingAnchorBounds` — FS-03 §14 over the sheet's frames | **`A1:M16`** | 2 |
 
 That A/B *is* the assertion. §4.2(e) is not a rectangle a reader can derive from `sheetData` — it is
 whatever §14 resolves the anchors to — so the claim worth making is that swapping the seam, and
 nothing else, moves the answer. The committed `expected.ir.json` is the **wired** arm, so the page
-count is in the golden too: `A2:M16` is 13 columns of 56.25 pt = 731.25 pt, wider than a US Letter
+count is in the golden too: `A1:M16` is 13 columns of 56.25 pt = 731.25 pt, wider than a US Letter
 portrait body, so §6.3 cuts it into two column strips. A run that dropped clause (e) would emit one
-page and a different byte for every op on it.
+page.
 
 ## The sheet
 
 Two cells with a value, no cell-level `@s` anywhere, no merge, no conditional formatting. So
-clauses (a)–(d) can answer only `C4:D5`, whatever order §4.2 asks them in, and every edge of the
-wider rectangle belongs to a frame.
+clauses (a)–(d) can answer only `A1:D5`, whatever order §4.2 asks them in, and both far edges of the
+wider rectangle belong to a frame.
 
 | ref | what the cell is | (a)–(d) | (e) |
 |---|---|---|---|
@@ -64,8 +64,8 @@ measurement wearing an anchor's clothes. With the grid stated, `colX(n) = (n −
 ## The frames
 
 `xl/drawings/drawing1.xml` carries one anchor of each kind §14 names, plus a hidden one. Each of the
-three visible frames owns at least one edge of the answer, so no two of them can cover for each
-other:
+three visible frames owns at least one edge of the block they cover together, `A2:M16`, so no two of
+them can cover for each other:
 
 | # | anchor | markup | `frameRect` (pt) | cells | owns |
 |---|---|---|---|---|---|
@@ -156,7 +156,7 @@ two `xdr:pic` elements sharing one media part are exactly the shapes a repair wo
 repaired package would take §4.2(e)'s whole subject with it.
 
 **That verdict is a load observation and nothing more — no Excel page count is stated anywhere in
-this directory.** The "pages" column above is *this engine's*, derived from `A2:M16` and US Letter
+this directory.** The "pages" column above is *this engine's*, derived from `A1:M16` and US Letter
 portrait, and is an assertion about FS-03 §6.3 rather than about Excel. **The oracle export is still
 pending:** a printed-page baseline is FS-13 §2's pinned rig, and the probe above ran on a dev
 workstation, which FS-13 OPEN-2 already records is not a rig pin. When that export lands it states
@@ -169,11 +169,11 @@ OPEN-50.
 `tests/Rendlio.Layout.Tests/DrawingExtentFixtureTests.cs`:
 
 1. **The A/B.** The same parsed sheet, styles and report through `PrintRegions.For` twice: with
-   `NoDrawingFacets` the one rectangle is `C4:D5`, with `DrawingAnchorBounds` it is `A2:M16`, and
+   `NoDrawingFacets` the one rectangle is `A1:D5`, with `DrawingAnchorBounds` it is `A1:M16`, and
    both are `PrintRegionSource.UsedRange`. The difference is asserted as a difference, so a fixture
    edit that moved both arms together cannot leave it green.
 2. **The model A/B.** The same sheet with `Drawings` emptied, through the *wired* seam, is trimmed
-   to `C4:D5` — which rules out an implementation whose real input is something else about the
+   to `A1:D5` — which rules out an implementation whose real input is something else about the
    sheet, the stated column widths above all.
 3. `DrawingAnchorBounds.AnchorBounds` alone is `A2:M16` — (e)'s contribution on its own, before
    §4.2 unions it with anything.
@@ -184,7 +184,7 @@ OPEN-50.
 6. Both pictures' `a:blip/@r:embed` resolves to `xl/media/image1.png` through the **drawing part's**
    own relationships, and the two shapes resolve to nothing; no frame of this fixture holds a chart.
 7. The wired run records `F-LAY-used-range` `rendered` once, located at the rectangle it actually
-   produced (`A2:M16`) rather than at the one the control arm would have given.
+   produced (`A1:M16`) rather than at the one the control arm would have given.
 8. Two independent parses produce the same rectangle (FS-03 §1, FS-00 §3 R4).
 
 `tests/Rendlio.Layout.Tests/AnchorGeometryTests.cs` carries §14's arithmetic underneath it — the

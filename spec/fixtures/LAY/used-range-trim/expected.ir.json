@@ -46,7 +46,7 @@
         {
           "op": "fillRect",
           "rect": {
-            "x": 50.4,
+            "x": 98.4,
             "y": 69,
             "w": 48,
             "h": 15
@@ -54,11 +54,71 @@
           "rgba": "#fff2ccff"
         },
         {
+          "op": "fillRect",
+          "rect": {
+            "x": 146.4,
+            "y": 69,
+            "w": 48,
+            "h": 15
+          },
+          "rgba": "#fff2ccff"
+        },
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 194.4,
+            "y": 69,
+            "w": 48,
+            "h": 15
+          },
+          "rgba": "#fff2ccff"
+        },
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 242.4,
+            "y": 69,
+            "w": 48,
+            "h": 15
+          },
+          "rgba": "#fff2ccff"
+        },
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 290.4,
+            "y": 69,
+            "w": 48,
+            "h": 15
+          },
+          "rgba": "#fff2ccff"
+        },
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 338.4,
+            "y": 69,
+            "w": 48,
+            "h": 15
+          },
+          "rgba": "#fff2ccff"
+        },
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 146.4,
+            "y": 114,
+            "w": 48,
+            "h": 15
+          },
+          "rgba": "#fff2ccff"
+        },
+        {
           "op": "line",
-          "x1": 242.4,
-          "y1": 99,
-          "x2": 290.4,
-          "y2": 99,
+          "x1": 338.4,
+          "y1": 144,
+          "x2": 386.4,
+          "y2": 144,
           "rgba": "#000000ff",
           "widthPt": 0.75
         },
@@ -67,8 +127,8 @@
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 99.9,
-          "yBaselinePt": 65.2959,
+          "xPt": 195.9,
+          "yBaselinePt": 110.2959,
           "dir": "ltr",
           "unicode": "Alpha",
           "glyphs": [
@@ -109,8 +169,8 @@
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 181.7496,
-          "yBaselinePt": 65.2959,
+          "xPt": 277.7496,
+          "yBaselinePt": 110.2959,
           "dir": "ltr",
           "unicode": "42",
           "glyphs": [
@@ -133,8 +193,8 @@
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 147.9,
-          "yBaselinePt": 110.2959,
+          "xPt": 243.9,
+          "yBaselinePt": 155.2959,
           "dir": "ltr",
           "unicode": " ",
           "glyphs": [
@@ -151,8 +211,8 @@
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 99.9,
-          "yBaselinePt": 155.2959,
+          "xPt": 195.9,
+          "yBaselinePt": 200.2959,
           "dir": "ltr",
           "unicode": "Merged",
           "glyphs": [

@@ -22,7 +22,7 @@ namespace Rendlio.Layout;
 /// <param name="AreaIndex">
 /// Which print-area range this page belongs to: a 0-based index into the ranges §4.1 resolved, in the
 /// order the <c>_xlnm.Print_Area</c> value listed them. Always 0 when the sheet has no print area and
-/// §4.2's trimmed used range is being paginated. §6.4 concatenates all of range 0's pages before any
+/// §4.2's used range is being paginated. §6.4 concatenates all of range 0's pages before any
 /// of range 1's, so this ascends across a sheet's pages.
 /// </param>
 /// <param name="RowBand">

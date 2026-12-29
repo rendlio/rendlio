@@ -18,7 +18,7 @@ namespace Rendlio.Layout;
 /// </para>
 /// <para>
 /// <b>The body region is the page slice, and nothing wider.</b> §7: "on every interior and boundary
-/// cell edge of the page's body region — the page slice of the trimmed used range (auto) or of the
+/// cell edge of the page's body region — the page slice of §4.2's used range (auto) or of the
 /// full explicit print area. Never outside that region." §4 decided which of those two rectangles
 /// the area is and §6.3 cut it into slices, so the region is <see cref="PageSlice"/> and the two
 /// edge grids are §9.3 step 1's: <c>(r2−r1+2) × (c2−c1+1)</c> horizontal edges and

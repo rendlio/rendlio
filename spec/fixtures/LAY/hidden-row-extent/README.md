@@ -1,17 +1,14 @@
 # LAY/hidden-row-extent
 
-**Exercises:** FS-03 §4.2's zero-extent rule — a sheet whose automatic print range survives the
-trimming with no row of any extent left in it emits zero pages, `sheets[].printed=false` and
-`W3021`.
+**Exercises:** FS-03 §4.2's rule for what cannot be seen — a sheet whose every value stands in a
+hidden row emits zero pages, `sheets[].printed=false` and `W3021`.
 
 **Registered under:** `F-LAY-used-range` (FS-03 — "used-range trimming").
 
 ## Intent
 
 One sheet, `Hidden`. Four cells, `A1`…`A4`, each alone in a row that states `hidden="1"` and
-nothing else. §4.2(a) counts a cached value outright, so the significance of all four is settled
-before the fixture's own question is asked: the rectangle every clause of §4.2 produces is `A1:A4`,
-and what this workbook is for is what happens to it next.
+nothing else. Shown, they would print `A1:A4`; what this workbook is for is what hiding them does.
 
 **Excel prints no page for it, and that was measured rather than argued.** `PUB-0076` — Apache POI's
 `55640.xlsx`, which the first fidelity score (RE-1155) put in `data/benchmarks/2026-09-17.json` —
@@ -33,15 +30,9 @@ things this workbook deliberately does **not** state:
 Each of those reaches "nothing to print" by a different rule, and a workbook stating more than one
 of them could not say which rule carried it.
 
-**What the hidden rows do *not* do is stop being significant.** The same batch printed a sheet
-whose `A1` is in a hidden row, whose `A5` is in a visible one and whose rows 2–4 are visible and
-empty: the `5` landed three row-heights below the top of the body on both sides, so the rectangle
-reaches above row 5. A rule that dropped a hidden cell from §4.2's significance clauses would have
-produced `A5:A5` and put that content at the top of the body, and it is falsified. That arm does
-**not** separate `A1:A5` from `A2:A5` — row 1 is hidden and so 0 pt under either — and `A1:A5`,
-which this fixture's own A/B asserts, is §4.2's five unchanged clauses rather than something the
-rig read. So the fixture's subject is the rectangle being *empty of extent*, never the cells being
-insignificant.
+**What stands in a hidden row counts for nothing**, neither for whether the sheet prints nor for where
+its range ends: a value in `A1` and one in a hidden row 60 print `A1` alone. Where the range begins is
+no question of its cells, it is always `A1` (FS-03 §4.2 names the measurements).
 
 ## Provenance
 
@@ -80,7 +71,7 @@ describing nothing. FS-03's Fixtures table marks the row *(assertions)* for that
    at all produces, which is the claim: this is not a new state with a new code.
 3. **The A/B that makes it a claim about the rule rather than about the workbook**: un-hiding one of
    the four rows in the model — the committed bytes' only difference from it — makes the same sheet
-   print, with the rectangle still `A1:A4`, hidden rows included.
+   print, from `A1` to that row.
 4. The committed bytes really do carry `hidden="1"` on all four rows, read out of the package. A
    generator that stopped writing the attribute would otherwise leave this fixture green and empty
    of its subject.

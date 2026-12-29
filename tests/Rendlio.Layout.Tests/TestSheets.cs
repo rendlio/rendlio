@@ -101,9 +101,7 @@ internal static class TestSheets
         cells);
 
     /// <summary>
-    /// A row stating <c>@ht</c> and <c>@customHeight</c> and no <c>@hidden</c> — which §3.1 does
-    /// <b>not</b> make hidden even at zero, because it gives rows no counterpart to §2.4 step 2's
-    /// <c>width="0"</c> rule (FS-03 OPEN-58).
+    /// A row stating <c>@ht</c> and <c>@customHeight</c> and no <c>@hidden</c>.
     /// </summary>
     /// <param name="index1">The row number, 1-based.</param>
     /// <param name="heightPt">The stated <c>@ht</c>, in points.</param>

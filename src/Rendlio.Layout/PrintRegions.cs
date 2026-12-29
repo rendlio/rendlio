@@ -8,8 +8,8 @@ namespace Rendlio.Layout;
 /// their coordinates cannot state.
 /// </summary>
 /// <remarks>
-/// It is not decoration: §4.1's areas are <b>never trimmed</b> and §4.2's rectangle is trimmed on
-/// all four sides, so two runs that happen to agree on the coordinates still did different things,
+/// It is not decoration: §4.1's areas are <b>never trimmed</b> and §4.2's rectangle ends at the last
+/// significant cell, so two runs that happen to agree on the coordinates still did different things,
 /// and only this says which. §6.1's print titles and §6.4's page order are both stated per area,
 /// so the child that paginates reads it too.
 /// </remarks>
@@ -29,8 +29,8 @@ internal enum PrintRegionSource
     PrintArea,
 
     /// <summary>
-    /// §4.2 — one rectangle, the tight bounding box of the sheet's significant cells, trimmed on
-    /// all four sides. Also what §4.1's W3006 path falls back to.
+    /// §4.2 — one rectangle, from <c>A1</c> to the last row and the last column that hold a significant
+    /// cell. Also what §4.1's W3006 path falls back to.
     /// </summary>
     UsedRange,
 }
@@ -389,7 +389,15 @@ internal static class PrintRegions
                 new CellRef(area.To.Row1, Math.Min(area.To.Col1, extent.To.Col1)));
     }
 
-    /// <summary>§4.2 — the tight bounding rectangle of the sheet's significant cells.</summary>
+    /// <summary>§4.2 — the block from <c>A1</c> to the sheet's last significant row and column.</summary>
+    /// <remarks>
+    /// Excel's automatic range begins at <c>A1</c> however far down and to the right the first cell is: a
+    /// value alone in <c>D4</c> prints three rows and three columns into the page, a sheet fitted to one page
+    /// is scaled over the empty part too, and a centred one is centred with it. A sheet that runs from right
+    /// to left and one that holds nothing but a picture begin there as well. What stands in a hidden row or
+    /// column counts for nothing: the range ends before it, and a sheet that holds nothing else prints no page,
+    /// however many visible empty rows it has (all measured, build 16.0.20625).
+    /// </remarks>
     private static SheetPrintRegions UsedRange(
         Sheet sheet,
         StyleTable styles,
@@ -397,7 +405,8 @@ internal static class PrintRegions
         IDrawingFacets drawings,
         ReportBuilder report)
     {
-        CellRange? bounds = SignificantBounds(sheet, styles);
+        int[] shown = NextShownColumn(sheet);
+        CellRange? bounds = SignificantBounds(sheet, styles, shown);
 
         // (d) "an evaluated CF rule (FS-04, from cached values) currently applies a fill, border,
         // icon, or data bar to it". A union of one more rectangle, which is the whole of what (d)
@@ -408,7 +417,7 @@ internal static class PrintRegions
         // bounding box is — but the seam's answer is a function of the model alone, so nothing
         // here is a fixed point being iterated towards. FS-04 §4's statistics read FS-01 §3's used
         // range rather than this one, which is what makes that true and is stated in §4's own text.
-        Extend(ref bounds, facets.PaintedBounds(sheet));
+        ExtendWhereShown(ref bounds, sheet, shown, facets.PaintedBounds(sheet));
 
         // (e) "(M1S) a drawing anchor rectangle (FS-05) intersects it". The same shape as (d) and
         // for the same reason: the clause contributes a rectangle, so the rectangle joins the
@@ -425,17 +434,11 @@ internal static class PrintRegions
         // ask about a cell that already exists in some sense; (e) asks whether a rectangle covers
         // a cell, and a picture anchored below the last stated row covers cells that (a)–(d) can
         // say nothing about — which is exactly the sheet §4.2(e) exists for.
-        Extend(ref bounds, drawings.AnchorBounds(sheet));
+        ExtendWhereShown(ref bounds, sheet, shown, drawings.AnchorBounds(sheet));
 
-        // "No significant cells → the sheet emits zero pages, sheets[].printed=false, W3021" — and
-        // the same for a rectangle that survives the trimming with no row or no column left that
-        // has any extent. The second arm is measured, not reasoned: at the FS-13 §2 rig on
-        // 2026-12-09 a sheet whose four cells all sit in hidden rows exported to a PDF with no page
-        // at all, and so did the same sheet with its four columns hidden instead
-        // (the unpublished oracle-probe record FS-03-hidden-row-pagination). It is §4.2's rule and not
-        // pagination's: the same four hidden rows under an explicit §4.1 print area printed one
-        // (blank) page in the same batch, which is that section's "not trimmed" and is left alone.
-        if (bounds is not { } used || !HasExtent(sheet, used))
+        // "No significant cells → the sheet emits zero pages, sheets[].printed=false, W3021". It is §4.2's rule
+        // and not pagination's: the same hidden rows under an explicit §4.1 print area print one blank page.
+        if (bounds is not { } used)
         {
             Warn(
                 report,
@@ -450,81 +453,67 @@ internal static class PrintRegions
             return SheetPrintRegions.None;
         }
 
-        // `rendered` in both arms: the trimming is faithful either way, and an empty sheet printing
+        var printed = new CellRange(new CellRef(1, 1), used.To);
+
+        // `rendered` in both arms: the range is faithful either way, and an empty sheet printing
         // nothing is what the file says rather than a deviation from it. The warning above is what
         // makes the skipped sheet visible; the status says the rule was applied as FS-03 states it.
         report.Add(
             Features.F_LAY_UsedRange,
             FeatureStatus.Rendered,
-            ReportLocation.ForCell(sheet.Name, Describe(used)));
+            ReportLocation.ForCell(sheet.Name, Describe(printed)));
 
-        return new SheetPrintRegions([used], PrintRegionSource.UsedRange);
+        return new SheetPrintRegions([printed], PrintRegionSource.UsedRange);
     }
 
-    /// <summary>
-    /// §4.2's closing rule: whether the trimmed rectangle has any row and any column left that has
-    /// extent.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Why the trimming needs it at all.</b> None of §4.2's five significance clauses asks
-    /// whether the cell's row or column is displayed — they ask what it holds, how it is styled,
-    /// what covers it and what is anchored over it — so a sheet whose every content row is hidden
-    /// yields a rectangle exactly as one whose rows are visible does. §3.1 then gives each of those
-    /// rows 0 pt and the sheet prints one page of nothing, where Excel prints no page.
-    /// </para>
-    /// <para>
-    /// <b>The rows and columns are not removed from the rectangle, only counted.</b> A hidden row
-    /// inside the range is already 0 pt and moves no ink, and a cell in one is still significant:
-    /// the rig's `hidden-above-visible` — one cell in a hidden row 1, one in a visible row 5, rows
-    /// 2–4 visible and empty — printed its 5 three row-heights below the top of the body on
-    /// <em>both</em> sides, which kills the A5:A5 a rule that dropped a hidden cell from the
-    /// significance clauses would have produced. What that arm does <em>not</em> separate is A1:A5
-    /// from A2:A5 — row 1 is 0 pt either way, so both put the 5 at the same 43.8 pt — and A1:A5 is
-    /// §4.2's own arithmetic over five unchanged clauses rather than a reading the rig chose. So the
-    /// only thing the visibility of a row decides is whether the rectangle has anything left at all.
-    /// </para>
-    /// <para>
-    /// <b>What counts as no extent is §3.1's and §2.4 step 2's four tests, taken whole</b>, through
-    /// <see cref="SheetGridBuilder.RowIsHidden"/> and <see cref="SheetGridBuilder.ColumnIsHidden"/>:
-    /// <c>row/@hidden</c>, <c>sheetFormatPr/@zeroHeight</c> for a row the file does not state,
-    /// <c>col/@hidden</c>, and a <c>col/@width</c> written <c>0</c>. Reading only the two the probe
-    /// measured would leave the trimming keeping a rectangle the grid gives no extent to, which is
-    /// §4.2 inventing a fifth definition where two other sections own one. A stated <c>ht="0"</c>
-    /// row and a column whose width merely <em>converts</em> to zero are outside all four — the
-    /// owning sections put them there — so this test leaves them printing.
-    /// </para>
-    /// <para>
-    /// <b>OPEN-58 owns the four arms that are open, and they do not all point the same way.</b> Two
-    /// of the tests above are unmeasured and <em>suppress</em> a page today (the <c>zeroHeight</c>
-    /// one and the <c>width="0"</c> one); the two spellings outside the list are unmeasured and
-    /// <em>print</em> one. "Narrow is safe" is true of the second pair only, and the row states the
-    /// direction per arm for that reason.
-    /// </para>
-    /// </remarks>
-    /// <param name="sheet">The sheet the rectangle was trimmed from.</param>
-    /// <param name="used">§4.2's trimmed rectangle.</param>
-    /// <returns><see langword="false"/> when every row of it, or every column of it, is hidden.</returns>
-    private static bool HasExtent(Sheet sheet, CellRange used) =>
-        HasVisibleRow(sheet, used) && HasVisibleColumn(sheet, used);
+    /// <summary>Joins a rectangle to the range unless every row or every column of it is without extent.</summary>
+    private static void ExtendWhereShown(ref CellRange? bounds, Sheet sheet, int[] shown, CellRange? range)
+    {
+        if (range is { } box && HasShownRow(sheet, box) && shown[box.From.Col1] <= box.To.Col1)
+        {
+            Extend(ref bounds, box);
+        }
+    }
 
-    /// <summary>Whether any row of the rectangle has height under §3.1.</summary>
+    /// <summary>Whether a row the file states has height: not hidden, and not stated to be 0 pt high.</summary>
+    private static bool IsShown(Row row, bool zeroHeight) =>
+        !SheetGridBuilder.RowIsHidden(row, zeroHeight) && row is not { CustomHeight: true, HeightPt: <= 0.0 };
+
+    /// <summary>For every column of the sheet the first one at or after it that has width, by 1-based number.</summary>
+    /// <remarks>
+    /// Through <see cref="SheetGridBuilder.WinningSpans"/> rather than by asking whether some span covering the
+    /// column hides it: §2.4 step 1's tie-break is document order, so a later visible <c>col</c> overrides an
+    /// earlier hidden one. A column no span covers takes §2.3's default width and has extent.
+    /// </remarks>
+    private static int[] NextShownColumn(Sheet sheet)
+    {
+        ColumnSpan?[] spans = SheetGridBuilder.WinningSpans(
+            sheet.Columns, new CellRange(new CellRef(1, 1), new CellRef(1, CellRef.MaxColumn)));
+        int[] next = new int[CellRef.MaxColumn + 2];
+        next[CellRef.MaxColumn + 1] = CellRef.MaxColumn + 1;
+        for (int column = CellRef.MaxColumn; column > 0; column--)
+        {
+            next[column] = SheetGridBuilder.ColumnIsHidden(spans[column - 1]) ? next[column + 1] : column;
+        }
+
+        return next;
+    }
+
+    /// <summary>Whether any row of the rectangle has height.</summary>
     /// <remarks>
     /// The stated rows inside the rectangle are walked and nothing else: a row the file does not
     /// state is hidden exactly when <c>sheetFormatPr/@zeroHeight</c> is set, so one comparison of
-    /// counts settles every unstated row at once. That matters — §4.2's rectangle is bounded by the
-    /// grid and not by the model, so a sheet holding two cells a million rows apart would otherwise
-    /// walk a million indices to answer a question its two <c>row</c> elements already decide.
+    /// counts settles every unstated row at once — a merged range or a picture may span a million of them.
     /// </remarks>
-    private static bool HasVisibleRow(Sheet sheet, CellRange used)
+    private static bool HasShownRow(Sheet sheet, CellRange range)
     {
         long stated = 0;
-        for (int cursor = FirstAtOrAfter(sheet.Rows, used.From.Row1, static row => row.Index1);
-            cursor < sheet.Rows.Count && sheet.Rows[cursor].Index1 <= used.To.Row1;
+        for (int cursor = FirstAtOrAfter(sheet.Rows, range.From.Row1, static row => row.Index1);
+            cursor < sheet.Rows.Count && sheet.Rows[cursor].Index1 <= range.To.Row1;
             cursor++)
         {
             stated++;
-            if (!SheetGridBuilder.RowIsHidden(sheet.Rows[cursor], sheet.Format.ZeroHeight))
+            if (IsShown(sheet.Rows[cursor], sheet.Format.ZeroHeight))
             {
                 return true;
             }
@@ -532,43 +521,28 @@ internal static class PrintRegions
 
         // Every row the file states inside the rectangle is hidden. What is left is the rows it
         // states nothing about, which §3.1's zeroHeight bullet answers for all of them at once.
-        long rows = (long)used.To.Row1 - used.From.Row1 + 1;
+        long rows = (long)range.To.Row1 - range.From.Row1 + 1;
         return stated < rows && !sheet.Format.ZeroHeight;
     }
 
-    /// <summary>Whether any column of the rectangle has width under §2.4 step 2.</summary>
-    /// <remarks>
-    /// Through <see cref="SheetGridBuilder.WinningSpans"/> rather than by asking whether some span
-    /// covering the column hides it: §2.4 step 1's tie-break is document order, so a later visible
-    /// <c>col</c> overrides an earlier hidden one and "any covering span" would answer a different
-    /// question. A column no span covers takes §2.3's default width and has extent.
-    /// </remarks>
-    private static bool HasVisibleColumn(Sheet sheet, CellRange used)
-    {
-        foreach (ColumnSpan? span in SheetGridBuilder.WinningSpans(sheet.Columns, used))
-        {
-            if (!SheetGridBuilder.ColumnIsHidden(span))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     /// <summary>
-    /// The bounding rectangle of every cell significant under §4.2 (a), (b) and (c), or
-    /// <see langword="null"/> when the sheet has none.
+    /// The bounding rectangle of every cell significant under §4.2 (a), (b) and (c) that stands in a row and a
+    /// column with extent, or <see langword="null"/> when the sheet has none.
     /// </summary>
-    private static CellRange? SignificantBounds(Sheet sheet, StyleTable styles)
+    private static CellRange? SignificantBounds(Sheet sheet, StyleTable styles, int[] shown)
     {
         CellRange? bounds = null;
 
         foreach (Row row in sheet.Rows)
         {
+            if (!IsShown(row, sheet.Format.ZeroHeight))
+            {
+                continue;
+            }
+
             foreach (Cell cell in row.Cells)
             {
-                if (IsSignificant(cell, styles))
+                if (shown[cell.Ref.Col1] == cell.Ref.Col1 && IsSignificant(cell, styles))
                 {
                     Extend(ref bounds, new CellRange(cell.Ref, cell.Ref));
                 }
@@ -578,12 +552,13 @@ internal static class PrintRegions
         // (c) "it lies inside a merged range that contains a cell significant under (a) or (b)" —
         // so the whole merged rectangle joins the union, which is how a merge anchored inside the
         // data block but running past it extends the range. (d) and (e) are deliberately not part
-        // of the test: §4.2 names (a) and (b) and no more.
+        // of the test: §4.2 names (a) and (b) and no more. A range whose first row is hidden still shows
+        // its value in the rows that are left, and Excel prints them.
         foreach (CellRange merge in sheet.Merges)
         {
             if (ContainsSignificant(sheet, styles, merge))
             {
-                Extend(ref bounds, merge);
+                ExtendWhereShown(ref bounds, sheet, shown, merge);
             }
         }
 

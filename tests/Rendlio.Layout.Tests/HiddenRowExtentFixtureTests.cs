@@ -81,18 +81,14 @@ public sealed class HiddenRowExtentFixtureTests
     }
 
     [Fact]
-    public void Un_hiding_one_row_makes_the_same_sheet_print_and_the_rectangle_keeps_the_other_three()
+    public void Un_hiding_one_row_makes_the_same_sheet_print_to_that_row()
     {
         // The A/B, and the only thing that makes the assertion above a claim about the RULE rather
         // than about this workbook: the committed sheet with one attribute removed and nothing else
         // touched. It is the `rows-one-visible` control of the probe batch, which Excel printed.
         //
-        // The rectangle is still A1:A4 and not A3:A3 — a cell in a hidden row is still
-        // significant, which the rig's `hidden-above-visible` arm settled by falsifying the
-        // alternative (its content dropped three row-heights instead of sitting at the top of the
-        // body). That arm fixes no left edge of its own, so A1:A4 here is §4.2's five clauses
-        // applied unchanged; what this pair pins is that the guard counts the rectangle's rows
-        // rather than re-deciding which cells made it.
+        // The range begins at A1 as every automatic one does, and ends at row 3: the 4 in the hidden
+        // row after it does not count.
         Row[] rows = [.. Sheet.Rows.Select(static row =>
             row.Index1 == 3 ? row with { Hidden = false } : row)];
 
@@ -102,7 +98,7 @@ public sealed class HiddenRowExtentFixtureTests
         regions.Source.ShouldBe(PrintRegionSource.UsedRange);
         regions.Printed.ShouldBeTrue();
         regions.Areas.ShouldHaveSingleItem()
-            .ShouldBe(new CellRange(new CellRef(1, 1), new CellRef(4, 1)));
+            .ShouldBe(new CellRange(new CellRef(1, 1), new CellRef(3, 1)));
 
         LayoutReport.Seal(builder).Warnings(LayoutWarnings.SheetHasNoPrintableContent).ShouldBeEmpty();
     }
@@ -122,7 +118,7 @@ public sealed class HiddenRowExtentFixtureTests
         // `!regions.Printed` before a grid is built, so the four rows this fixture is NAMED for are
         // now reported by nothing at all, where before this branch each was one `rendered`
         // occurrence. A silence says nothing on its own, so the control earns it: the same
-        // container with one `@hidden` dropped lays out a page AND reports the three that keep it.
+        // container with one `@hidden` dropped lays out a page AND reports the two before it.
         LayoutEngineRunResult run = LayoutEngineRun.Layout(LayoutFixtures.HiddenRowExtent);
 
         run.Result.Ir.Pages.ShouldBeEmpty();
@@ -159,7 +155,7 @@ public sealed class HiddenRowExtentFixtureTests
         printed.PageMaps.ShouldBe(
             [new SheetPageMap(0, LayoutFixtures.HiddenRowSheetName, Printed: true, PageCount: 1)]);
         LayoutReport.Seal(builder).Feature(Features.F_LAY_RowHidden, FeatureStatus.Rendered)
-            .ShouldNotBeNull().Count.ShouldBe(3);
+            .ShouldNotBeNull().Count.ShouldBe(2);
     }
 
     private static Sheet Sheet => LayoutFixtures.Worksheet(LayoutFixtures.HiddenRowExtent);

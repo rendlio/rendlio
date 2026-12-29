@@ -515,7 +515,7 @@ public sealed class LayoutEngineTests
     public void A_sheet_with_conditional_formatting_is_trimmed_over_the_evaluated_facets()
     {
         // §4.2(d) is wired through CfPaintedBounds: a containsBlanks rule with a fill dxf on E6 makes
-        // E6 significant, so the sheet's one area is B2:E6 and not B2:C3 — the A/B LAY/used-range-cf
+        // E6 significant, so the sheet's one area is A1:E6 and not A1:C3 — the A/B LAY/used-range-cf
         // asserts, reached through the engine.
         StyleTable styles = LayoutFixtures.Styles(LayoutFixtures.UsedRangeCf);
         Sheet sheet = LayoutFixtures.Worksheet(LayoutFixtures.UsedRangeCf);
@@ -527,7 +527,7 @@ public sealed class LayoutEngineTests
 
         result.PageMaps.ShouldHaveSingleItem().PageCount.ShouldBe(1);
         LayoutReport.Seal(builder).Feature(Features.F_LAY_UsedRange, FeatureStatus.Rendered)!.Locations
-            .ShouldBe([ReportLocation.ForCell(LayoutFixtures.CfUsedSheetName, "B2:E6")]);
+            .ShouldBe([ReportLocation.ForCell(LayoutFixtures.CfUsedSheetName, "A1:E6")]);
     }
 
     [Fact]

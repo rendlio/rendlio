@@ -373,20 +373,17 @@ public sealed class CellRecordPageWalkTests
         // The two segments this cell is handed are NOT nested, which is the whole of the mechanism.
         // §6.1's titles are taken from the sheet "even when the print area excludes them"
         // (SheetPaginator.GridRange widens the area's grid for exactly that), so with titles $A:$B
-        // over a used range that starts at B — nothing is in column A — `RepeatsTitles` is
-        // `first > LastTitleIndex` and the two strips fall either side of it:
+        // over a print area that starts at B, `RepeatsTitles` is `first > LastTitleIndex` and the two
+        // strips fall either side of it:
         //
         //   page 1  the strip [B..B] STARTS the area, so it repeats no titles and B1 is drawn in its
         //           body band. The leftward walk is bounded at B and never enters its loop: no
-        //           neighbour is admitted — nothing to record as `rendered` — and the walk stands at
-        //           the edge §4.2 trimmed, which is OPEN-46's `approximated` occurrence.
+        //           neighbour is admitted and there is nothing to record.
         //   page 2  the strip [C..D] repeats them, so B1 is drawn in the band [A..B], whose left edge
-        //           is A. The walk admits the empty A and the cell spills into it — `rendered` — and
-        //           that band's edge is not the trimmed one, so this page owes no `approximated`.
+        //           is A. The walk admits the empty A and the cell spills into it — `rendered`.
         //
-        // Both are true of this one cell and each is one page's. On the drawing's gate the second
-        // page's `rendered` is dropped: the report would say the overflow was clipped at a derived
-        // edge and never say that on the pages repeating the titles it reached a neighbour.
+        // On the drawing's gate the second page's `rendered` is dropped: the first drawing has spoken
+        // for the cell, and the report would never say that its text reached a neighbour.
         Sheet sheet = TestSheets.Of(
             [Row(1, TestSheets.Text("B1", Wide, RightXf), TestSheets.Text("D1", "body"))],
             columns: Columns(4)) with
@@ -394,7 +391,7 @@ public sealed class CellRecordPageWalkTests
             Print = ColumnBreaks(colsAfter: 2),
         };
 
-        Run run = Lay([sheet], TitleColumns(first: 1, last: 2));
+        Run run = Lay([sheet], TitleColumns(first: 1, last: 2), PrintArea("B1", "D1"));
 
         // The premises, read off the run rather than transcribed. Two strips, the titles really
         // resolved (§6.1's own entry), and B1's ink on both pages — alone in the body strip on the
@@ -404,14 +401,7 @@ public sealed class CellRecordPageWalkTests
         run.Texts(0).Count.ShouldBe(1);
         run.Texts(1).Count.ShouldBe(2);
 
-        // The claim, half one: the first page's ending, at the edge §4.2 derived.
-        FeatureEntry trimmed = run.Report.Feature(Features.F_LAY_Spill, FeatureStatus.Approximated).ShouldNotBeNull();
-        trimmed.Count.ShouldBe(1);
-        trimmed.Detail.ShouldBe(CellContentLayout.SpillTrimEdgeApproximatedDetail);
-        trimmed.Locations.ShouldHaveSingleItem().Ref.ShouldBe("B1");
-
-        // Half two, which the cell's gate would have swallowed — and which two arms sharing one key
-        // would swallow just as completely, since the page that wrote above came first.
+        // The claim, which the cell's gate would have swallowed.
         FeatureEntry spilled = run.Report.Feature(Features.F_LAY_Spill, FeatureStatus.Rendered).ShouldNotBeNull();
         spilled.Count.ShouldBe(1);
         spilled.Locations.ShouldHaveSingleItem().Ref.ShouldBe("B1");
@@ -748,6 +738,13 @@ public sealed class CellRecordPageWalkTests
         LocalSheetId: 0,
         $"Sheet1!${ColumnName(first)}:${ColumnName(last)}",
         [new NameArea("Sheet1", NameAreaKind.ColumnRange, new CellRange(new CellRef(1, first), new CellRef(CellRef.MaxRow, last)))]);
+
+    /// <summary>A stated print area of one row (§4.1).</summary>
+    private static DefinedName PrintArea(string from, string to) => new(
+        DefinedName.PrintArea,
+        LocalSheetId: 0,
+        $"Sheet1!{from}:{to}",
+        [new NameArea("Sheet1", NameAreaKind.Rectangle, TestSheets.Range(from, to))]);
 
     /// <summary>A column's A1 letters, for the text a defined name carries.</summary>
     private static string ColumnName(int column) => new CellRef(1, column).ToA1()[..^1];

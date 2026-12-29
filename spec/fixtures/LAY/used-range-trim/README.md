@@ -1,37 +1,36 @@
 # LAY/used-range-trim
 
 **Exercises:** FS-03 §4.2 — used-range trimming when a sheet declares no print area: the
-significance predicate (a), (b) and (c), the normative row/column carve-out, and the tight
-bounding rectangle they produce.
+significance predicate (a), (b) and (c), the normative row/column carve-out, and the range from
+`A1` that they end.
 
 **Registered under:** `F-LAY-used-range` (FS-03 — "used-range trimming").
 
 ## Intent
 
-One sheet, `Used`. Every cell in it is there to fall on one side of §4.2's predicate, and every
-cell that must **not** count sits outside at least one edge of the answer — so a predicate that
-counted it would move an edge rather than pass unnoticed.
+One sheet, `Used`. Every cell in it is there to fall on one side of §4.2's predicate. Those of
+columns H, J and K that must **not** count sit past the answer's edge, so a predicate that counted one
+would move it; the others are asked one by one (assertion 4).
 
 | ref | what the cell is | significant? | why |
 |---|---|---|---|
-| — | row 1 is absent entirely | — | the leading empty row §4.2's "trimmed on all four sides" has to exclude |
+| — | row 1 is absent entirely | — | the range begins at `A1` all the same: Excel prints the empty rows and columns before the first cell |
 | `A2` | blank, `s="1"` — a font-only `xf` | **no** | (b): "font-only or number-format-only styling does not count" |
 | `B2` | blank, no `@s`; **row 2** carries `s="3" customFormat="1"` | **no** | the carve-out: a row default style never makes its cells significant |
 | `A3` | blank, `s="2"` — a number-format-only `xf` | **no** | (b), the other half of the same clause |
 | `B3` | blank, `s="0"` | **no** | a present cell-level `@s` resolving to no fill and no border |
 | `K3` | blank, no `@s`; **column K** carries `style="3"` | **no** | the carve-out: a `col/@style` never makes its cells significant |
-| `D4` | inline string `Alpha` | yes | (a) — and the answer's **top** edge |
+| `D4` | inline string `Alpha` | yes | (a) |
 | `E4` | `<v>42</v>` | yes | (a), a cached value |
-| `C5` | blank, `s="3"` — solid fill, nothing else | yes | (b), fill `patternType ≠ none` — the answer's **left** edge |
+| `C5` | blank, `s="3"` — solid fill, nothing else | yes | (b), fill `patternType ≠ none` |
 | `G6` | blank, `s="4"` — a thin bottom edge, nothing else | yes | (b), one of the four borders — the answer's **right** edge |
 | `E7` | inline string of one space | yes | (a), "whitespace-only counts" |
 | `H8` | inline string with no characters (`<t/>`) | **no** | (a) asks for *non-empty* text |
 | `J8` | blank, `s="5"` — a **diagonal** stroke, nothing else | **no** | (b) says "any of its **four** borders"; the diagonal is a fifth side |
 | `D9` | inline string `Merged`, anchor of `D9:E10` | yes | (a); and (c) carries the merge's own extent, which is the answer's **bottom** edge |
 
-The sheet addresses `A2:K10`. **The used range is `C4:G10`** — trimmed on the left (columns A, B),
-on the top (rows 1–3), on the right (columns H, J, K) and, were it not for the merge, on the
-bottom.
+The sheet addresses `A2:K10`. **The used range is `A1:G10`**: it begins at `A1`, before the first
+cell, and leaves out columns H, J and K, which hold nothing that counts.
 
 §4.2's remaining two clauses are not exercised by this workbook and cannot be: (d) needs FS-04's
 evaluated conditional-formatting facets, which the engine does not produce yet, and (e) is M1S
@@ -84,13 +83,12 @@ subject with it.
 
 `tests/Rendlio.Layout.Tests/UsedRangeTrimFixtureTests.cs`:
 
-1. The sheet's print rectangles are exactly one rectangle, `C4:G10`, sourced from §4.2 rather than
+1. The sheet's print rectangles are exactly one rectangle, `A1:G10`, sourced from §4.2 rather than
    §4.1.
-2. `F-LAY-used-range` is recorded `rendered` once, located at `C4:G10`; nothing else is recorded
+2. `F-LAY-used-range` is recorded `rendered` once, located at `A1:G10`; nothing else is recorded
    and no warning is raised.
-3. The addressed extent is strictly wider than the answer on the left, the top and the right, and
-   the merge is what carries the bottom past the last addressed row — so "trimmed on all four
-   sides" has something to trim on each.
+3. The answer begins above the first addressed row and ends before the last addressed column, and
+   the merge is what carries the bottom past the last addressed row.
 4. **A per-cell census**: each of the thirteen cells above, alone in its own row and with the
    sheet's `cols` span still in place, is significant or not exactly as the table says. The census
    is compared to the sheet in both directions, so a cell the fixture gains without an expectation
@@ -110,12 +108,12 @@ resolution over a parsed workbook, and §12's page assembly (RE-657), which turn
 into an IR page.
 
 **The style-only fill is now ink, which is what makes this golden say something the assertions
-cannot.** One US Letter page of ten ops, and the second `fillRect` on it — `(50.4, 69)` sized
+cannot.** One US Letter page, and the last `fillRect` on it — `(146.4, 114)` sized
 `48 × 15`, `#fff2ccff` — is the cell that carries a fill and **no value**, the one whose whole job
 here is to extend §4.2's rectangle. Until §12's layer 3 landed, that cell's effect on the range was
 observable only as the range's own numbers; now the reason the range reaches it is drawn on the page.
-Beside it the golden holds one `line` in the workbook's own border colour (layer 5), and four `text`
-ops — including the whitespace-only cell, which draws a single space rather than nothing, and the
-leading empty rows that were trimmed, which draw nothing at all and shift every `yPt` up by their
-absence. No row is grown by §3.2 (no `F-LAY-row-auto` occurrence), so **OPEN-3** cannot re-baseline
+The six before it are row 2's: its default style makes no cell significant, and is painted all the
+same, because the row is on the page. Beside them the golden holds one `line` in the workbook's own
+border colour (layer 5), and four `text` ops — including the whitespace-only cell, which draws a
+single space rather than nothing. No row is grown by §3.2 (no `F-LAY-row-auto` occurrence), so **OPEN-3** cannot re-baseline
 it.

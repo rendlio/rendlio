@@ -14,7 +14,7 @@ namespace Rendlio.Layout.Tests;
 /// whatever FS-04's evaluation says — so the assertion that means something is the pair: the same
 /// sheet, the same styles, the same report, and the only difference is whether the facets seam is
 /// <see cref="NoConditionalFormatFacets"/> or <see cref="CfPaintedBounds"/>. One answers
-/// <c>B2:C3</c> and the other <c>B2:E6</c>, and nothing but (d) is between them.
+/// <c>A1:C3</c> and the other <c>A1:E6</c>, and nothing but (d) is between them.
 /// </para>
 /// <para>
 /// <b>Parsed, not declared.</b> Unlike its two siblings this fixture is driven through the real
@@ -131,7 +131,7 @@ public sealed class UsedRangeCfFixtureTests
 
         entry.Count.ShouldBe(1);
         entry.Locations.ShouldBe(
-            [ReportLocation.ForCell(LayoutFixtures.CfUsedSheetName, "B2:E6")]);
+            [ReportLocation.ForCell(LayoutFixtures.CfUsedSheetName, "A1:E6")]);
     }
 
     [Fact]

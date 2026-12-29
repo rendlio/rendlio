@@ -35,10 +35,9 @@ namespace Rendlio.Layout;
 /// columns begin before the area's first column, the strip that <em>starts</em> the area repeats no
 /// titles and draws such a cell in its body band, while every later strip draws the same cell in the
 /// title band — and the title band reaches further <em>left</em> (to the titles' own first column)
-/// while stopping further right (at the last title column). <see cref="CellSpill.Extend"/> bounds its
-/// leftward walk with the first of those edges and compares both against the area's own
-/// (<c>LeftAtTrimEdge</c>/<c>RightAtTrimEdge</c>), so one drawing can admit a neighbour the other's
-/// walk could not enter, and one can stand at §4.2's derived edge while the other does not.
+/// while stopping short on the right (at the last title column). Only a §4.1 area begins past the
+/// titles; §4.2's begins at column <c>A</c>. <see cref="CellSpill.Extend"/> bounds its two walks with
+/// those edges, so one drawing can admit a neighbour the other's walk could not enter.
 /// </para>
 /// <para>
 /// <b>Answering these from <see cref="CellRecordLedger.FirstDrawing"/> would turn an inflated count
@@ -108,9 +107,9 @@ internal enum CellRecordArm
     /// §8.8 step 2's other ending — <c>F-LAY-spill</c> <c>approximated</c>, <b>OPEN-46</b>'s, for a
     /// drawing whose walk ran out of columns at the edge of a print range §4.2 <em>trimmed</em> and
     /// lost ink to it. <b>A separate key from <see cref="SpillNeighbour"/> rather than the same
-    /// one</b>, because the two are different facts about one id and one cell can take both: on two
-    /// drawings across the segment seam, and on <em>one</em> drawing, whose overflow a neighbour
-    /// admits before the walk runs out of columns at that same edge. Sharing a key would let
+    /// one</b>, because the two are different facts about one id and <em>one</em> drawing can take
+    /// both: a neighbour admits its overflow before the walk runs out of columns at that same edge.
+    /// Sharing a key would let
     /// whichever write came first silence the other — through <see cref="CellRecord.Arm"/>'s
     /// answer-and-remember, which is why that one is documented as once per arm taken.
     /// </summary>

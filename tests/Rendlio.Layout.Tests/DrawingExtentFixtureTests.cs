@@ -15,7 +15,7 @@ namespace Rendlio.Layout.Tests;
 /// <see cref="DrawingAnchorBounds"/>, and nothing else different. §4.2(e) is not a rectangle a
 /// reader can derive from <c>sheetData</c> — it is whatever §14 resolves the anchors to — so the
 /// claim worth making is that swapping the seam, and nothing else, moves the answer from
-/// <c>C4:D5</c> to <c>A2:M16</c>.
+/// <c>A1:D5</c> to <c>A1:M16</c>.
 /// </para>
 /// <para>
 /// <b>The run is a real parse.</b> <see cref="LayoutFixtureRun"/> opens the committed bytes through
@@ -52,7 +52,7 @@ public sealed class DrawingExtentFixtureTests
     {
         Bounds()
             .AnchorBounds(Parsed)
-            .ShouldBe(LayoutFixtures.DrawingExtentExpected);
+            .ShouldBe(LayoutFixtures.DrawingExtentAnchors);
     }
 
     /// <summary>
@@ -219,7 +219,7 @@ public sealed class DrawingExtentFixtureTests
 
         entry.Count.ShouldBe(1);
         entry.Locations.ShouldBe(
-            [ReportLocation.ForCell(LayoutFixtures.DrawingSheetName, "A2:M16")]);
+            [ReportLocation.ForCell(LayoutFixtures.DrawingSheetName, "A1:M16")]);
     }
 
     /// <summary>
@@ -236,9 +236,9 @@ public sealed class DrawingExtentFixtureTests
     }
 
     /// <summary>
-    /// The pages the engine really emits, and why there are two of them: <c>A2:M16</c> is 13
+    /// The pages the engine really emits, and why there are two of them: <c>A1:M16</c> is 13
     /// columns of 56.25 pt, wider than a US Letter portrait body, so §6.3 cuts it into two column
-    /// strips. The control arm's <c>C4:D5</c> is one page.
+    /// strips. The control arm's <c>A1:D5</c> is one page.
     /// </summary>
     /// <remarks>
     /// The claim the WI is about, taken end to end rather than at the seam: an anchored frame

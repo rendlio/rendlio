@@ -35,25 +35,19 @@ internal readonly record struct SpillSides(bool Left, bool Right)
 /// <param name="RightPt">The admitted width to the right.</param>
 /// <param name="LeftColumns">How many columns were admitted to the left.</param>
 /// <param name="RightColumns">How many to the right.</param>
-/// <param name="LeftAtTrimEdge">
-/// Whether the leftward walk ran out of columns at the left edge of a print range FS-03 §4.2
-/// <em>trimmed</em> — rather than at a neighbour that refused, at a strip boundary inside the range,
-/// or at the grid's own first column. <b>OPEN-46</b>: §4.2 states no rule for whether an overflowing
-/// cell makes the cells its overflow reaches significant, so the columns past that edge may be ones
-/// Excel prints — and <c>&gt; 1</c> is the clause that says there ARE columns past it. A range
-/// starting at <c>A</c> was not trimmed on this side: the overflow reaches no cell, so the row's
-/// question has no subject and none of its answers can move the clip.
-/// </param>
 /// <param name="RightAtTrimEdge">
-/// The same question on the right, bounded by <see cref="CellRef.MaxColumn"/> the same way — a range
-/// ending at <c>XFD</c> has nothing past it either.
+/// Whether the rightward walk ran out of columns at the right edge of a print range FS-03 §4.2
+/// <em>trimmed</em> — rather than at a neighbour that refused, at a strip boundary inside the range,
+/// or at the grid's own last column. <b>OPEN-46</b>: §4.2 states no rule for whether an overflowing
+/// cell makes the cells its overflow reaches significant, so the columns past that edge may be ones
+/// Excel prints — and <c>&lt; </c><see cref="CellRef.MaxColumn"/> is the clause that says there ARE
+/// columns past it. There is no such flag on the left: §4.2's range begins at column <c>A</c>.
 /// </param>
 internal readonly record struct SpillExtent(
     double LeftPt,
     double RightPt,
     int LeftColumns,
     int RightColumns,
-    bool LeftAtTrimEdge = false,
     bool RightAtTrimEdge = false)
 {
     /// <summary>No neighbour admitted spill — the extent of every cell §8.8 does not reach.</summary>
@@ -114,11 +108,11 @@ internal readonly record struct SpillExtent(
 /// first of those: a neighbour that holds a value is one Excel stops at as well, so the clip is
 /// faithful and there is nothing to record. The second splits in two. A strip boundary <em>inside</em>
 /// the print range is a page break Excel prints against too — still faithful, still silent. But when
-/// the range is FS-03 §4.2's <em>trimmed</em> used range, its outer edge is a rectangle this engine
+/// the range is FS-03 §4.2's <em>trimmed</em> used range, its right edge is one this engine
 /// derived from which cells are "significant", and §4.2 lists no clause that makes a cell
 /// significant because someone else's text would reach it. Whether Excel widens the automatic print
 /// range for overflow text is unstated in both directions, so a walk that ended there is recorded
-/// (<see cref="SpillExtent.LeftAtTrimEdge"/>, <see cref="SpillExtent.RightAtTrimEdge"/>) and
+/// (<see cref="SpillExtent.RightAtTrimEdge"/>) and
 /// <see cref="CellContentLayout.SpillTrimEdgeApproximatedDetail"/> names the row. An explicit §4.1
 /// print area is not this: the rectangle came from the file, and step 3's "clipped to the page body"
 /// already decides it.
@@ -126,13 +120,11 @@ internal readonly record struct SpillExtent(
 /// <para>
 /// <b>Nor is the grid's own bound, and that one is not a judgement call.</b> OPEN-46 asks about
 /// "the cells its overflow reaches", so it needs a cell out there to ask about. A leftward overflow
-/// in column <c>A</c> has none — <c>A</c> is the first column the format has, §4.2 trimmed nothing
-/// away on that side, and every one of the row's candidate answers leaves this clip exactly where it
-/// is. The same holds rightwards at <c>XFD</c>. So the two flags require a column to exist past the
-/// edge (<c>trim.First &gt; 1</c>, <c>trim.Last &lt; </c><see cref="CellRef.MaxColumn"/>): an edge
-/// the <em>format</em> draws is as faithful as one the workbook drew, and reporting a widening
-/// uncertainty where nothing could widen would put an ordinary right-aligned label beside a data
-/// block at exit 1.
+/// has none: §4.2's range begins at <c>A</c>, the first column the format has, and the empty columns
+/// between <c>A</c> and the first cell take a right-aligned label as they do on the screen. The same
+/// holds rightwards at <c>XFD</c>, so the flag requires a column to exist past the edge
+/// (<c>trim.Last &lt; </c><see cref="CellRef.MaxColumn"/>): an edge the <em>format</em> draws is as
+/// faithful as one the workbook drew.
 /// </para>
 /// <para>
 /// <b>Two spilling cells cannot collide.</b> §8.8 step 5 states it and the reason: "a spilling cell
@@ -239,7 +231,7 @@ internal static class CellSpill
         }
 
         int own = site.Cell.Ref.Col1;
-        (double leftPt, int leftColumns, bool leftAtSegmentEdge) = sides.Left
+        (double leftPt, int leftColumns, _) = sides.Left
             ? Walk(site, own - 1, site.FirstColumn, step: -1)
             : (0.0, 0, false);
         (double rightPt, int rightColumns, bool rightAtSegmentEdge) = sides.Right
@@ -251,14 +243,10 @@ internal static class CellSpill
             rightPt,
             leftColumns,
             rightColumns,
-            leftAtSegmentEdge
-                && site.TrimmedColumns is PageBand trimLeft
-                && site.FirstColumn == trimLeft.First
-                && trimLeft.First > 1,
             rightAtSegmentEdge
-                && site.TrimmedColumns is PageBand trimRight
-                && site.LastColumn == trimRight.Last
-                && trimRight.Last < CellRef.MaxColumn);
+                && site.TrimmedColumns is PageBand trim
+                && site.LastColumn == trim.Last
+                && trim.Last < CellRef.MaxColumn);
     }
 
     /// <summary>One side's walk, from the first neighbour to the page segment's edge.</summary>

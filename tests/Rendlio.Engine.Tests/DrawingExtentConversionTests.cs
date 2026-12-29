@@ -43,17 +43,11 @@ public sealed class DrawingExtentConversionTests
     private const string DrawingElement = "<drawing r:id=\"rId1\"/>";
 
     /// <summary>
-    /// Columns <c>A</c> and <c>B</c>, which §4.2(e) puts in front of the first stated cell:
-    /// two of the fixture's 56.25 pt columns. The whole of the difference between the two arms.
-    /// </summary>
-    private const double TwoColumnsPt = 112.5;
-
-    /// <summary>
     /// Two pages, through the protocol — the claim the work item exists to deliver, and the one
     /// the layout suite's own end-to-end test cannot make about a conversion.
     /// </summary>
     /// <remarks>
-    /// <c>A2:M16</c> is thirteen 56.25 pt columns — 731.25 pt against a US Letter portrait body of
+    /// <c>A1:M16</c> is thirteen 56.25 pt columns — 731.25 pt against a US Letter portrait body of
     /// 511.2 — so §6.3 cuts it into two column strips and the second carries no cell. Both halves
     /// are asserted: a run that emitted two pages for some other reason would have text on the
     /// second one, and a run that dropped clause (e) has one page of two cells.
@@ -80,8 +74,7 @@ public sealed class DrawingExtentConversionTests
     /// The two values are the committed <c>expected.ir.json</c>'s, and they are arithmetic:
     /// <c>Alpha</c> is left-aligned in <c>C4</c> at 50.4 (the body's left edge) + 2 × 56.25 +
     /// 1.5 (§8's cell padding), and <c>7</c> is right-aligned in <c>D5</c>. A run whose used range
-    /// began at <c>C</c> — the two cells alone, which is what clause (e) removed produces — puts
-    /// both of them <see cref="TwoColumnsPt"/> to the left.
+    /// began at the first cell would put both of them two columns to the left.
     /// </remarks>
     [Fact]
     public void The_printed_rectangle_starts_two_columns_left_of_the_first_stated_cell()
@@ -95,7 +88,7 @@ public sealed class DrawingExtentConversionTests
 
     /// <summary>
     /// The control arm: the same workbook with no drawing part is one page, and every text op on
-    /// it sits exactly two columns left of where the frames put it.
+    /// it sits where it sits with the frames.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -106,13 +99,12 @@ public sealed class DrawingExtentConversionTests
     /// whole of §4.2(e)'s contribution.
     /// </para>
     /// <para>
-    /// The offset is asserted per op rather than as a page count alone because a page count is one
-    /// bit: the geometry is what says the rectangle moved from <c>C4:D5</c> to <c>A2:M16</c> and
-    /// not merely that something about the run changed.
+    /// The places are asserted because the printed range begins at <c>A1</c> with the frames and
+    /// without them: they move its end, from <c>D5</c> to <c>M16</c>, and nothing that is on the page.
     /// </para>
     /// </remarks>
     [Fact]
-    public void The_same_workbook_with_its_drawing_part_removed_is_one_page_two_columns_to_the_left()
+    public void The_same_workbook_with_its_drawing_part_removed_is_one_page_with_the_cells_where_they_were()
     {
         using var scratch = new OutputDirectory();
 
@@ -130,7 +122,7 @@ public sealed class DrawingExtentConversionTests
 
         for (int at = 0; at < before.Count; at++)
         {
-            after[at].XPt.ShouldBe(before[at].XPt - TwoColumnsPt, 1e-9);
+            (after[at].XPt, after[at].YBaselinePt).ShouldBe((before[at].XPt, before[at].YBaselinePt));
         }
     }
 
