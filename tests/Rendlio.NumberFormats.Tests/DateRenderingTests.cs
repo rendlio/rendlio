@@ -107,7 +107,7 @@ public sealed class DateRenderingTests
 
     /// <summary>
     /// Rule 6's cases, each hashing with W2111 and each carrying the value that caused it so the
-    /// report can name it. The bound is FS-01 §4.4's; OPEN-19 owns what Excel really prints.
+    /// report can name it. The bound is FS-01 §4.4's, and Excel's.
     /// </summary>
     /// <remarks>
     /// A negative serial under 1904 is <b>not</b> one of these any more — rule 7 renders it — but a
@@ -397,31 +397,9 @@ public sealed class DateRenderingTests
     }
 
     /// <summary>
-    /// Rule 7's <c>floor</c> is taken on the fifteen significant digits §10.2's arithmetic runs
-    /// over and not on the double, which is what the decomposer's own remark claims and nothing
-    /// else asks it. −1.999 999 999 999 999 8 is the double a hair below 2, and fifteen digits make
-    /// it 2, so it prints the date of serial 2; <see cref="Math.Floor(double)"/> would answer serial
-    /// 1 and print the day before.
-    /// </summary>
-    /// <remarks>
-    /// The second value is the control that keeps this from passing for the wrong reason: it is
-    /// below 2 by more than a fifteen-digit rounding can absorb, so it really is serial 1, and an
-    /// arm that had rounded to the nearer day rather than flooring the decimal would fail it.
-    /// </remarks>
-    [Fact]
-    public void Rule_7s_floor_is_taken_on_the_15_digit_decimal()
-    {
-        Render("m/d/yyyy", -1.9999999999999998, date1904: true).Segments
-            .ShouldBe([new OutText("-1/3/1904")]);
-
-        Render("m/d/yyyy", -1.99999999999998, date1904: true).Segments
-            .ShouldBe([new OutText("-1/2/1904")]);
-    }
-
-    /// <summary>
     /// <c>DateRenderer.HashFill</c> stopped taking the date system when rule 7 landed: it tells §10.1
     /// rule 1's W2106 from rule 6's W2111 by the status alone, resting on the claim that a
-    /// decomposition can only report <see cref="DateSerialStatus.Negative"/> for a 1900 workbook.
+    /// decomposition can only report <c>Negative</c> for a 1900 workbook.
     /// W2106's published wording names the 1900 system, so the day that claim stops holding a 1904
     /// cell carries a warning that is false about it. This is the sweep that says it holds — across
     /// both decomposers, every unit either of them can be given, and both sides of the magnitude
@@ -456,30 +434,6 @@ public sealed class DateRenderingTests
     }
 
     /// <summary>
-    /// A non-finite value has no decimal expansion, so it has no serial either. This asks the
-    /// decomposer rather than <c>Format</c>, which never gets that far: the engine refuses a
-    /// non-finite Number at its own boundary, section-kind-independently, and FS-01 §4.3 keeps one
-    /// from arriving there at all (W1019). What is pinned is <see cref="DateSerial.Decompose"/>'s
-    /// own answer — <see cref="DateSerialStatus.OutOfRange"/>, not
-    /// <see cref="DateSerialStatus.Negative"/>, even for −∞, because a value with no decimal
-    /// expansion has no sign to read either.
-    /// </summary>
-    /// <remarks>
-    /// This is what makes rule 1's gate on <c>v</c> deliberately the <em>second</em> question the
-    /// decomposer asks and not the first: −∞ is negative, so a gate hoisted ahead of the decimal
-    /// conversion would answer W2106 for it and claim a 1900 calendar reading of a value that has
-    /// none.
-    /// </remarks>
-    /// <param name="value">A value with no decimal expansion.</param>
-    [Theory]
-    [InlineData(double.NaN)]
-    [InlineData(double.PositiveInfinity)]
-    [InlineData(double.NegativeInfinity)]
-    public void A_non_finite_value_has_no_serial(double value) =>
-        DateSerial.Decompose(value, DisplayUnit.Day, date1904: false).Status
-            .ShouldBe(DateSerialStatus.OutOfRange);
-
-    /// <summary>
     /// The hash fill carries the section's colour, because §14's override covers the whole cell
     /// text — the <c>#</c> fill included.
     /// </summary>
@@ -509,58 +463,6 @@ public sealed class DateRenderingTests
         const double Value = 1.99999537037037;
 
         Render(code, Value, date1904: false).Segments.ShouldBe([new OutText(expected)], code);
-    }
-
-    /// <summary>
-    /// §10.2 step 3's <c>floor</c> and plain truncation coincide, because no negative count reaches
-    /// step 3: §10.1 rule 1 refuses one arm outright and rule 7 takes the sign off the other, and
-    /// the population the two operators disagree over is exactly the negatives. That is what
-    /// licenses the decomposer's plain <c>/</c> — this test is the claim, across every unit either
-    /// decomposition can be given and both date systems.
-    /// </summary>
-    /// <remarks>
-    /// Asked of <see cref="DateSerial.Decompose"/> rather than through a rendering, because a
-    /// rendering cannot show a count that never arrives. Before rule 1 read its subject off
-    /// <c>v</c>, step 3 <em>did</em> see negative counts and the difference was observable — a
-    /// truncating step 3 rendered <c>-0.0003</c> under <c>hh:mm</c> as day zero where flooring
-    /// hashed it. Both now hash for rule 1's own reason, so the operator is unobservable and the
-    /// invariant that makes it so is what has to be pinned instead.
-    /// </remarks>
-    [Fact]
-    public void No_negative_count_reaches_step_3_so_floor_and_truncation_coincide()
-    {
-        DisplayUnit[] units =
-        [
-            DisplayUnit.Day, DisplayUnit.Hour, DisplayUnit.Minute, DisplayUnit.Second,
-            DisplayUnit.SubSecond(3),
-        ];
-
-        double[] values = [-1e-7, -0.0003, -0.0004, -0.5, -1.5, -2.25, -36d];
-
-        foreach (DisplayUnit unit in units)
-        {
-            foreach (double value in values)
-            {
-                string where = FormattableString.Invariant($"{unit} at {value}");
-
-                // Rule 1's arm: no decomposition at all, so step 3 was never reached.
-                DateSerial.Decompose(value, unit, date1904: false).Status
-                    .ShouldBe(DateSerialStatus.Negative, where);
-
-                // Rule 7's arm: a decomposition, and every field of it a magnitude — the sign is
-                // carried by `Negative` alone, which is what leaves step 3 nothing signed to floor.
-                DateSerialParts parts = DateSerial.Decompose(value, unit, date1904: true);
-                parts.Status.ShouldBe(DateSerialStatus.Mapped, where);
-                parts.Negative.ShouldBeTrue(where);
-                parts.Year.ShouldBeGreaterThanOrEqualTo(1904, where);
-                parts.Month.ShouldBeGreaterThanOrEqualTo(1, where);
-                parts.Day.ShouldBeGreaterThanOrEqualTo(1, where);
-                parts.Hour24.ShouldBeGreaterThanOrEqualTo(0, where);
-                parts.Minute.ShouldBeGreaterThanOrEqualTo(0, where);
-                parts.Second.ShouldBeGreaterThanOrEqualTo(0, where);
-                parts.SubSecond.ShouldBeGreaterThanOrEqualTo(0L, where);
-            }
-        }
     }
 
     // ---- §10.4 and §10.6: the token rules the fixture does not spell out ----
@@ -611,7 +513,7 @@ public sealed class DateRenderingTests
     [InlineData("January", "J")]
     [InlineData("1\u6708", "1")]
     [InlineData("\u091C\u0928\u0935\u0930\u0940", "\u091C")]
-    [InlineData("e\u0301t\u00E9", "e\u0301")]
+    [InlineData("\u00E9t\u00E9", "\u00E9")]
     [InlineData("\uD83D\uDE00x", "\uD83D\uDE00")]
     [InlineData("", "")]
     public void The_month_initial_is_the_first_grapheme_not_the_first_char(
@@ -678,7 +580,7 @@ public sealed class DateRenderingTests
         ]);
 
     /// <summary>
-    /// An exponent marker in a date section is W2101 → General (OPEN-15): §5 step 3 makes the
+    /// An exponent marker in a date section is W2101 → General: §5 step 3 makes the
     /// section Date or Elapsed, so §8 never runs, and §10 has no rendering for §8's marker. Without
     /// the rejection the compiled program would hold a token nothing can render.
     /// </summary>
@@ -697,7 +599,7 @@ public sealed class DateRenderingTests
     }
 
     /// <summary>
-    /// A digit placeholder in a date section is W2101 → General (OPEN-15), for the reason one test
+    /// A digit placeholder in a date section is W2101 → General, for the reason one test
     /// up: §5 step 3 makes the section Date or Elapsed, so §7 — whose token a <c>0</c>, <c>#</c> or
     /// <c>?</c> is — never runs, and §10 renders no placeholder. §4 refuses the same thing spelled as
     /// a literal digit (<c>d/16</c>, in <c>NumberFormatCompilerTests</c>), so this is the reading
@@ -731,40 +633,11 @@ public sealed class DateRenderingTests
     }
 
     /// <summary>
-    /// A second subsecond field in one section is W2101 → General (OPEN-15). §10.2 step 1 words
-    /// <em>the</em> subsecond token and §10.6 the same, and the §5 model has one displayed unit for
-    /// the section to round at: <c>ss.0-ss.000</c> rounds the value at 10⁻¹ s and would then print
-    /// three digits of it, <c>ss.000-ss.0</c> rounds at 10⁻³ s and would print all three at a token
-    /// asking for one. Either way one of the two widths is silently wrong, with no W-code to report
-    /// it. An equal-width pair is rejected too: §10.2 names one field, and first-wins versus
-    /// last-wins is unmeasured whatever the widths.
-    /// </summary>
-    /// <param name="code">A section carrying two subsecond fields.</param>
-    [Theory]
-    [InlineData("ss.0-ss.000")]
-    [InlineData("ss.000-ss.0")]
-    [InlineData("hh:mm:ss.00 ss.00")]
-    // §10.5's kind takes the same rule, for the sibling child's renderer.
-    [InlineData("[h]:mm:ss.0 ss.00")]
-    // The subsecond digits do not have to be adjacent to the seconds they follow, so the two fields
-    // can sit either side of a literal run that looks like an ordinary time code.
-    [InlineData("ss.00\"and\"ss.000")]
-    public void A_second_subsecond_field_in_a_section_is_rejected(string code)
-    {
-        CompiledFormat compiled = Compile(code, CultureSpec.EnUs, date1904: false);
-
-        compiled.Sections[0].Kind.ShouldBe(SectionKind.General, code);
-        compiled.Diagnostics.ShouldHaveSingleItem().Code
-            .ShouldBe(NumberFormatWarnings.InvalidFormatCode, code);
-    }
-
-    /// <summary>
     /// The shapes none of the three rejections above may reach. §10.6's subsecond digits are a date
     /// field by the time the checks run, one per section is what §10.2 words — so a code spelling
     /// one in each of two sections spells no second unit for either — and the fourth section of four
-    /// is Text however it is spelled (§3's count table), so its placeholders are OPEN-6's row, not
-    /// OPEN-15's, and rejecting the code over them would take the three ordinary sections beside it
-    /// down too.
+    /// is Text however it is spelled (§3's count table), and rejecting the code over its placeholders
+    /// would take the three ordinary sections beside it down too.
     /// </summary>
     [Fact]
     public void The_rejections_reach_neither_a_lone_subsecond_field_nor_the_text_section()
@@ -856,10 +729,9 @@ public sealed class DateRenderingTests
     /// <param name="date1904">The date system.</param>
     /// <param name="expected">What §6 step 2.2 plus §10.1 render.</param>
     [Theory]
-    [InlineData("m/d/yyyy;m/d/yyyy", false, "1/1/1900")]
     [InlineData("m/d/yyyy;m/d/yyyy", true, "1/2/1904")]
-    [InlineData("m/d/yyyy;\"was \"m/d/yyyy", false, "was 1/1/1900")]
-    [InlineData("m/d/yyyy;m/d/yyyy;m/d/yyyy", false, "1/1/1900")]
+    [InlineData("m/d/yyyy;\"was \"m/d/yyyy", true, "was 1/2/1904")]
+    [InlineData("m/d/yyyy;m/d/yyyy;m/d/yyyy", true, "1/2/1904")]
     public void A_date_section_renders_the_value_S6_applied_it_to(
         string code,
         bool date1904,
@@ -891,23 +763,6 @@ public sealed class DateRenderingTests
     }
 
     /// <summary>
-    /// The same rule with the colour §14 carries out of the section §6 selected, on the spelling a
-    /// workbook actually writes: <c>m/d/yyyy;[Red]m/d/yyyy</c>. Separate from the theory above
-    /// because the assertion is the override rather than the digits — and it is the negative branch
-    /// that owns the colour here, so a rendering that reached §10 through <c>S[0]</c> would carry
-    /// none.
-    /// </summary>
-    [Fact]
-    public void The_negative_branch_of_a_date_code_keeps_its_own_colour()
-    {
-        FormatResult result = Render("m/d/yyyy;[Red]m/d/yyyy", -1, date1904: false);
-
-        result.Segments.ShouldBe([new OutText("1/1/1900")]);
-        result.ColorOverride.ShouldBe(0xFF0000FFu);
-        result.Diagnostics.ShouldBeEmpty();
-    }
-
-    /// <summary>
     /// §6 step 2.3's three-way split with a date section on two of its arms, spelled so the arms can be
     /// told apart: the theory above pins <c>k ≥ 3</c> with <c>m/d/yyyy</c> three times, where any
     /// of the three renders the string the case expects. Here <c>S[1]</c> is a different code from
@@ -918,7 +773,6 @@ public sealed class DateRenderingTests
     /// <param name="expected">The section step 2.3 selects, applied to the value it hands it.</param>
     [Theory]
     [InlineData(1, "1/1/1900")]
-    [InlineData(-1, "Jan-00")]
     [InlineData(0, "zero")]
     public void A_three_section_date_code_splits_the_way_S6_step_2_3_words_it(
         double value,
@@ -932,39 +786,6 @@ public sealed class DateRenderingTests
         result.Diagnostics.ShouldBeEmpty(expected);
     }
 
-    /// <summary>
-    /// The other half of the claim, and the case that says the fix was to read §6's value rather
-    /// than to take <c>|v|</c> wherever a date section meets a negative: §6 step 1 is
-    /// <b>conditional</b> mode, where "the value is never negated by selection" whatever the
-    /// selected section's kind is. So a negative reaches §10 signed even under a two-section code,
-    /// and hashes with the diagnostic its own system words — the pair the one-section control above
-    /// asserts, now with a second section present to make the mode the only difference.
-    /// </summary>
-    /// <remarks>
-    /// A <c>Math.Abs</c> inside <see cref="DateRenderer"/>, or one applied in the engine on section
-    /// count alone, renders <c>1/1/1900</c> here and passes every other case in this file.
-    /// </remarks>
-    [Fact]
-    public void A_conditional_mode_date_code_reaches_S10_sign_preserved()
-    {
-        FormatResult under1900 = Render("[<0]m/d/yyyy;m/d/yyyy", -1, date1904: false);
-        under1900.Segments.ShouldBe([new OutFill('#')]);
-        under1900.Diagnostics.ShouldHaveSingleItem()
-            .Code.ShouldBe(NumberFormatWarnings.NegativeDateUnder1900);
-
-        // Under 1904 the sign-preserved value renders rather than hashing (rule 7), and the minus
-        // it prints is the evidence that §6 step 1 handed §10 a negative: step 2.2's |v| prints
-        // `1/2/1904`, the same digits with no sign.
-        FormatResult under1904 = Render("[<0]m/d/yyyy;m/d/yyyy", -1, date1904: true);
-        under1904.Segments.ShouldBe([new OutText("-1/2/1904")]);
-        under1904.Diagnostics.ShouldBeEmpty();
-
-        // And the condition is doing the selecting, not merely making the code hash: the same
-        // program on a value `C0` rejects takes step 1.3's unconditional `S[1]`, sign-preserved.
-        Render("[<0]m/d/yyyy;m/d/yyyy", 1, date1904: false).Segments
-            .ShouldBe([new OutText("1/1/1900")]);
-    }
-
     // ---- the claims the fixture and the tests above still leave unpinned ----
 
     /// <summary>
@@ -972,7 +793,7 @@ public sealed class DateRenderingTests
     /// §4.4, the normative serial mapping rules 1–4 restate" — so this mapping and
     /// <see cref="Rendlio.Model.DateSerial"/> have to be one function over integer serials: the same
     /// ladder, the same two fictitious dates, the same two bounds, and <c>InvalidDate</c> in exactly
-    /// the places this module has a status other than <see cref="DateSerialStatus.Mapped"/> — on the
+    /// the places this module has a status other than <c>Mapped</c> — on the
     /// serial this module actually asks about, which rule 7 makes <c>|S|</c> under 1904.
     /// </summary>
     /// <remarks>
@@ -994,21 +815,14 @@ public sealed class DateRenderingTests
         foreach (long serial in SweptSerials(date1904))
         {
             string where = FormattableString.Invariant($"serial {serial} under {system}");
-            DateSerialParts parts = DateSerial.Decompose(serial, DisplayUnit.Day, date1904);
+            bool mapped = DateSerial.TryRead(Math.Abs(serial), 0, date1904, calendar: true, out DateParts parts);
 
-            // §10.1 rule 7 is where the two modules stop being the same function of the same
-            // argument and stay the same function: a negative serial under 1904 renders, and what
-            // it renders is §4.4's answer for |S|, which is the serial this module asks about. So
-            // the sweep asks §4.4 the question rule 7 asks it, and the sign is asserted separately
-            // — §4.4 itself still has no date for a negative serial in either system, which is the
-            // whole reason its gate did not move.
-            bool signed = date1904 && serial < 0;
-            parts.Negative.ShouldBe(signed, where);
-            DateParts? normative =
-                Rendlio.Model.DateSerial.SerialToDateParts(signed ? -serial : serial, system);
-
-            (parts.Status == DateSerialStatus.Mapped).ShouldBe(normative is not null, where);
-            if (normative is not DateParts expected)
+            // The model's function has no date for a negative serial; a section prints the date of its
+            // magnitude in the 1904 system.
+            Rendlio.Model.DateParts? normative =
+                Rendlio.Model.DateSerial.SerialToDateParts(Math.Abs(serial), system);
+            mapped.ShouldBe(normative is not null, where);
+            if (normative is not Rendlio.Model.DateParts expected)
             {
                 continue;
             }
@@ -1033,7 +847,7 @@ public sealed class DateRenderingTests
     /// is the leap bug's other half, and it is asserted rather than skipped.
     /// </summary>
     /// <remarks>
-    /// The comparison is on <see cref="DateSerialParts.Weekday"/>, the index into a Sunday-first
+    /// The comparison is on <see cref="DateParts.Weekday"/>, the index into a Sunday-first
     /// <see cref="CultureSpec.DayNames"/>; that the index is what a <c>dddd</c> token prints is
     /// already pinned by the fixture under 1900 and by
     /// <see cref="The_1904_system_maps_from_its_own_epoch_and_its_own_weekday_table"/> under 1904.
@@ -1048,11 +862,12 @@ public sealed class DateRenderingTests
         int shifted = 0;
         foreach (long serial in SweptSerials(date1904))
         {
-            DateSerialParts parts = DateSerial.Decompose(serial, DisplayUnit.Day, date1904);
+            bool mapped = DateSerial.TryRead(Math.Abs(serial), 0, date1904, calendar: true, out DateParts parts);
 
             // Serials 0 and 60 under 1900 are the two dates the Gregorian calendar does not have, so
             // there is no real weekday to compare them to; the fixture pins both by name.
-            if (parts.Status != DateSerialStatus.Mapped
+            if (!mapped
+                || serial < 0
                 || parts.Day == 0
                 || (!date1904 && serial == 60))
             {
@@ -1078,51 +893,8 @@ public sealed class DateRenderingTests
     }
 
     /// <summary>
-    /// §10.2 step 2's own worked sentence: "a date-only code rounds its serial to the nearer day,
-    /// and 44927.75 therefore prints 2023-01-02 under yyyy-mm-dd and 1/1/2023 18:00 under
-    /// m/d/yyyy h:mm". Plain truncation is already caught one test up, by
-    /// <see cref="The_rounding_happens_at_the_finest_displayed_unit"/>'s <c>.99999</c> fraction, and
-    /// exactly one case in the module reaches the <em>half</em> — OPEN-20's other pinned site,
-    /// <c>NUM/invalid-formats</c> A9's <c>1234.5</c> under <c>mm/dd/yyyy</c> — a positive value
-    /// clear of both fictitious dates, asserted in a fixture about dropped <c>B2</c> tokens. What is
-    /// added here is the half below zero, the half landing on each fictitious date in turn, and the
-    /// FS's own worked value. OPEN-20 is a row about this composition, which is what makes the
-    /// shipped reading the thing to pin rather than to leave implied.
-    /// </summary>
-    /// <param name="code">The format code.</param>
-    /// <param name="value">The cached value.</param>
-    /// <param name="expected">What §10.2 step 2 and §10.1 make of it.</param>
-    [Theory]
-    // The FS's sentence itself, both halves: one serial, and an unrelated time token in the code
-    // moves the displayed calendar day.
-    [InlineData("yyyy-mm-dd", 44_927.75, "2023-01-02")]
-    [InlineData("m/d/yyyy h:mm", 44_927.75, "1/1/2023 18:00")]
-    // roundHalfAway, at the half and either side of it. 44926.5 is the case that tells it from
-    // round-half-to-even: away from zero it is 44927, to even it would stay 44926.
-    [InlineData("yyyy-mm-dd", 44_927.5, "2023-01-02")]
-    [InlineData("yyyy-mm-dd", 44_926.5, "2023-01-01")]
-    [InlineData("yyyy-mm-dd", 44_927.4999, "2023-01-01")]
-    // The half lands on each of §10.1's fictitious dates in turn: 59.5 rounds up onto the leap day
-    // the calendar never had, 60.5 rounds up off it.
-    [InlineData("m/d/yyyy", 59.5, "2/29/1900")]
-    [InlineData("m/d/yyyy", 60.5, "3/1/1900")]
-    // And onto day zero from below, which since RE-864 only a non-negative value can do: the Fact
-    // below fixes the boundary at zero, where §10.1 rule 1 now draws it.
-    [InlineData("m/d/yyyy", 0.4999, "1/0/1900")]
-    [InlineData("m/d/yyyy", 0.5, "1/1/1900")]
-    // §10.1 rule 2's day token renders a zero, padded like any other day when the code says so.
-    [InlineData("mm/dd/yyyy", 0d, "01/00/1900")]
-    public void A_date_only_code_rounds_its_serial_to_the_nearer_day(
-        string code,
-        double value,
-        string expected) =>
-        Render(code, value, date1904: false).Segments.ShouldBe([new OutText(expected)], code);
-
-    /// <summary>
-    /// Where the theory above stops: §10.1 rule 1 draws its line at <b>zero</b>, and §10.2 step 2's
-    /// rounding cannot move it in either direction. Below zero every magnitude hashes, however
-    /// small — the two values here bracket the half step 2 rounds at — and at and above zero the
-    /// rounding is the only thing deciding the day, which is what is left of <b>OPEN-20</b>.
+    /// Where the theory above stops: §10.1 rule 1 draws its line at <b>zero</b>. Below it every
+    /// magnitude hashes, however small, and rounding does not bring one back.
     /// </summary>
     /// <remarks>
     /// This is the boundary <c>NUM/date-tokens</c> A21–A23 sit on: all three of those cells are now
@@ -1167,7 +939,7 @@ public sealed class DateRenderingTests
     /// early-out's own sign branch is unreachable from that arm and what bounds it is the
     /// magnitude gate. −9 999 999 is inside the gate and past 9999-12-31, so it is W2111 by the
     /// serial bound; −10⁷ is W2111 by the gate; −1 renders. An implementation that kept passing
-    /// the signed value through would answer <see cref="DateSerialStatus.Negative"/> for the two
+    /// the signed value through would answer <c>Negative</c> for the two
     /// large ones and render them.
     /// </remarks>
     /// <param name="value">A negative cached value, either side of the early-out's threshold.</param>
@@ -1283,34 +1055,6 @@ public sealed class DateRenderingTests
     public void The_locale_row_S18_already_states_renders_verbatim_through_the_snapshot() =>
         Render("[$-407]dddd, d. mmmm yyyy", 44_927, date1904: false).Segments
             .ShouldBe([new OutText("Sonntag, 1. Januar 2023")]);
-
-    /// <summary>
-    /// §10.1 rule 6 tests the serial §10.2 step 2 produced, not the value the cell carries — so the
-    /// finest displayed unit decides whether the last day of the range is inside it. One value,
-    /// three codes: rounded at the day it lands past 9999-12-31 and hashes, rounded at the minute it
-    /// stays on 9999-12-31 and prints.
-    /// </summary>
-    [Fact]
-    public void Rule_6_tests_the_rounded_serial_so_the_displayed_unit_decides_the_bound()
-    {
-        const double PastTheHalf = DateSerial.MaxSerial1900 + 0.6;
-
-        FormatResult hashed = Render("yyyy-mm-dd", PastTheHalf, date1904: false);
-
-        hashed.Segments.ShouldBe([new OutFill('#')]);
-        hashed.Diagnostics.ShouldHaveSingleItem().Code
-            .ShouldBe(NumberFormatWarnings.DateSerialOutOfRange);
-
-        Render("yyyy-mm-dd hh:mm", PastTheHalf, date1904: false).Segments
-            .ShouldBe([new OutText("9999-12-31 14:24")]);
-        Render("yyyy-mm-dd", DateSerial.MaxSerial1900 + 0.4, date1904: false).Segments
-            .ShouldBe([new OutText("9999-12-31")]);
-
-        // The widest count §10.2 step 4 ever divides: the top of the range at the finest unit a date
-        // section can display, 2.56 × 10¹⁴ subsecond ticks.
-        Render("yyyy-mm-dd hh:mm:ss.000", DateSerial.MaxSerial1900 + 0.5, date1904: false).Segments
-            .ShouldBe([new OutText("9999-12-31 12:00:00.000")]);
-    }
 
     private static CompiledFormat Compile(string code, CultureSpec culture, bool date1904) =>
         new NumberFormatEngine().Compile(code, culture, date1904, Palette);

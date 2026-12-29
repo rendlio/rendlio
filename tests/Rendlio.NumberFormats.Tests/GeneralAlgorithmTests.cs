@@ -11,18 +11,10 @@ namespace Rendlio.NumberFormats.Tests;
 /// <para><b>What is here and what is in the fixture.</b> <c>NUM/general-11char</c> carries §18 rows
 /// 1–6, §11's own example and one value per branch boundary, all asserted through the shared
 /// expected-strings driver; those are not repeated here. This file holds the four things a fixture
-/// case cannot say: the values §11's numbered steps reach that <b>OPEN-4</b> flags as unmeasured,
-/// the sub-step arithmetic no fixture value is extreme enough to observe — the exponent-dependent
+/// case cannot say: more values §11's numbered steps reach, the sub-step arithmetic no fixture value is extreme enough to observe — the exponent-dependent
 /// mantissa budget, the two rounding directions, step 2's fifteen-digit cut — the structural facts
 /// about a <c>General</c> token's <em>position</em> inside a larger section (§4), and the argument
 /// contract.</para>
-/// <para><b>OPEN-4 and the values below.</b> Every expectation in
-/// <see cref="The_numbered_steps_reach_the_values_they_state"/> is what §11's numbered algorithm
-/// computes, which under CONTRIBUTING.md's "the FS text IS the requirement" is what this child ships. It
-/// is <em>not</em> a claim about what Excel prints at these magnitudes: OPEN-4 asks exactly that —
-/// "behaviour at <c>99999999999.5</c> and similar boundary values" — and <b>RE-34</b> owns the
-/// oracle probe (<c>NUM/general-edge</c>). If the probe finds Excel elsewhere, §11 moves and these
-/// rows move with it.</para>
 /// </remarks>
 public sealed class GeneralAlgorithmTests
 {
@@ -217,35 +209,6 @@ public sealed class GeneralAlgorithmTests
             .Segments.ShouldBe([new OutText("[1234.5]")]);
     }
 
-    /// <summary>
-    /// The one arm of the shared token walk that <see cref="SectionKind.General"/> reaches and
-    /// nothing else covers: a bare <c>.</c> beside the <c>General</c> token. §5 step 6's rejection
-    /// list is digits, dates, <c>/</c>, <c>E</c> and <c>%</c> — a decimal point is not on it, so the
-    /// code compiles clean and §4's <c>.</c> row emits the section culture's separator at its
-    /// position, after the General string.
-    /// </summary>
-    /// <remarks>
-    /// Whether §5 step 6 <em>should</em> reject this is open, not settled: it is the OPEN-15 family
-    /// and the subject of <b>RE-192</b>. This asserts what the code does today so that a ruling
-    /// changes it deliberately rather than silently — the same treatment the OPEN-4 values above get.
-    /// </remarks>
-    [Fact]
-    public void A_decimal_point_beside_a_General_token_compiles_clean_and_emits_its_separator()
-    {
-        var engine = new NumberFormatEngine();
-        CompiledFormat compiled = engine.Compile(
-            "General.",
-            CultureSpec.EnUs,
-            date1904: false,
-            Palette);
-
-        compiled.Diagnostics.ShouldBeEmpty();
-        compiled.Sections[0].Kind.ShouldBe(SectionKind.General);
-
-        engine.Format(CellValue.ForNumber(1234.5), compiled)
-            .Segments.ShouldBe([new OutText("1234.5.")]);
-    }
-
     [Fact]
     public void A_fill_or_a_skip_around_a_General_token_still_breaks_the_run()
     {
@@ -256,19 +219,6 @@ public sealed class GeneralAlgorithmTests
             new OutText("0.5"),
             new OutSkip(')'),
         ]);
-    }
-
-    [Fact]
-    public void Each_General_token_in_a_section_emits_the_value_in_full()
-    {
-        // The reading §12 rule 2 gives a repeated `@`, applied to the token §4 gives a position to.
-        // Nothing in §4 or OPEN-15 makes a second `General` a grammar violation, so it renders.
-        CompiledFormat compiled = new NumberFormatEngine()
-            .Compile("GeneralGeneral", CultureSpec.EnUs, date1904: false, Palette);
-
-        compiled.Diagnostics.ShouldBeEmpty();
-        compiled.Sections[0].Tokens.Length.ShouldBe(2);
-        Render("GeneralGeneral", CellValue.ForNumber(12)).Segments.ShouldBe([new OutText("1212")]);
     }
 
     [Fact]
@@ -308,7 +258,7 @@ public sealed class GeneralAlgorithmTests
         engine.Format(
                 CellValue.ForNumber(0.000012345),
                 engine.Compile("General", comma, date1904: false, Palette))
-            .Segments.ShouldBe([new OutText("1,2345E-05")]);
+            .Segments.ShouldBe([new OutText("0,000012345")]);
     }
 
     /// <param name="value">A value with no decimal expansion.</param>
@@ -337,7 +287,7 @@ public sealed class GeneralAlgorithmTests
     public void The_eleven_character_budget_is_the_number_the_FS_states()
     {
         // The one number §11 is built on, pinned so a change to it is a deliberate edit here rather
-        // than a silent one in the algorithm. Its OPEN-4 citation lives on the constant.
+        // than a silent one in the algorithm.
         NumberFormatLimits.GeneralCharacterBudget.ShouldBe(11);
     }
 
@@ -346,7 +296,7 @@ public sealed class GeneralAlgorithmTests
     /// per-branch arithmetics that happen to agree. This is what pins the one place §11's own text
     /// is ambiguous — step 5.3's <c>md</c> counts the mantissa's significant digits, not its
     /// fraction digits, because the other reading spends twelve characters on
-    /// <c>1234567890123</c> — and it states the OPEN-4 assumption as an executable line: the minus
+    /// <c>1234567890123</c> — and the minus
     /// sign comes off before the measurement.
     /// </summary>
     [Fact]
@@ -383,7 +333,7 @@ public sealed class GeneralAlgorithmTests
             string rendered = Text(Render("General", CellValue.ForNumber(value)));
 
             // §11's opening sentence: eleven characters for digits plus the decimal point, and the
-            // minus sign is not one of them (FS-02 OPEN-4, probe owned by RE-34).
+            // minus sign is not one of them.
             rendered.TrimStart('-').Length.ShouldBeLessThanOrEqualTo(
                 NumberFormatLimits.GeneralCharacterBudget,
                 customMessage: $"'{rendered}' overspends §11's budget.");

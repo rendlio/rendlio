@@ -371,7 +371,7 @@ public static class Features
     /// <summary>@ text sections, numeric-through-text (FS-02, milestone M1).</summary>
     public const string F_NUM_Text = "F-NUM-text";
 
-    /// <summary>B1/B2 Buddhist calendar (FS-02, milestone OUT).</summary>
+    /// <summary>Hijri and Buddhist calendars (B2, b) (FS-02, milestone OUT).</summary>
     public const string F_NUM_ThaiCalendar = "F-NUM-thai-calendar";
 
     /// <summary>RendlioWorkbook.Load (path + stream) and Diagnose (FS-14, milestone M4).</summary>

@@ -13,23 +13,13 @@
       "expect": {
         "segments": [
           {
-            "text": "年1月1日"
+            "text": "2023年1月1日"
           }
         ],
         "class": "Date",
         "colorOverride": null,
         "numericHashEligible": true,
-        "warnings": [
-          "W2102",
-          "W2102"
-        ],
-        "features": [
-          {
-            "id": "F-NUM-cjk-era",
-            "status": "Unsupported",
-            "count": 2
-          }
-        ]
+        "warnings": []
       }
     },
     {
@@ -43,23 +33,13 @@
       "expect": {
         "segments": [
           {
-            "text": "年1月1日"
+            "text": "2023年1月1日"
           }
         ],
         "class": "Date",
         "colorOverride": null,
         "numericHashEligible": true,
-        "warnings": [
-          "W2102",
-          "W2102"
-        ],
-        "features": [
-          {
-            "id": "F-NUM-cjk-era",
-            "status": "Unsupported",
-            "count": 2
-          }
-        ]
+        "warnings": []
       }
     },
     {
@@ -73,23 +53,13 @@
       "expect": {
         "segments": [
           {
-            "text": "年1月1日"
+            "text": "2023年1月1日"
           }
         ],
         "class": "Date",
         "colorOverride": null,
         "numericHashEligible": true,
-        "warnings": [
-          "W2102",
-          "W2102"
-        ],
-        "features": [
-          {
-            "id": "F-NUM-cjk-era",
-            "status": "Unsupported",
-            "count": 2
-          }
-        ]
+        "warnings": []
       }
     },
     {
@@ -103,23 +73,13 @@
       "expect": {
         "segments": [
           {
-            "text": "年1月1日"
+            "text": "2023年1月1日"
           }
         ],
         "class": "Date",
         "colorOverride": null,
         "numericHashEligible": true,
-        "warnings": [
-          "W2102",
-          "W2102"
-        ],
-        "features": [
-          {
-            "id": "F-NUM-cjk-era",
-            "status": "Unsupported",
-            "count": 2
-          }
-        ]
+        "warnings": []
       }
     },
     {
@@ -133,22 +93,13 @@
       "expect": {
         "segments": [
           {
-            "text": "年"
+            "text": "2023年"
           }
         ],
-        "class": "Number",
+        "class": "Date",
         "colorOverride": null,
         "numericHashEligible": true,
-        "warnings": [
-          "W2102"
-        ],
-        "features": [
-          {
-            "id": "F-NUM-cjk-era",
-            "status": "Unsupported",
-            "count": 1
-          }
-        ]
+        "warnings": []
       }
     },
     {
@@ -165,20 +116,10 @@
             "text": "年"
           }
         ],
-        "class": "Number",
+        "class": "Date",
         "colorOverride": null,
         "numericHashEligible": true,
-        "warnings": [
-          "W2102",
-          "W2102"
-        ],
-        "features": [
-          {
-            "id": "F-NUM-cjk-era",
-            "status": "Unsupported",
-            "count": 2
-          }
-        ]
+        "warnings": []
       }
     },
     {
@@ -191,19 +132,10 @@
       "formatCode": "ggg",
       "expect": {
         "segments": [],
-        "class": "Number",
+        "class": "Date",
         "colorOverride": null,
         "numericHashEligible": true,
-        "warnings": [
-          "W2102"
-        ],
-        "features": [
-          {
-            "id": "F-NUM-cjk-era",
-            "status": "Unsupported",
-            "count": 1
-          }
-        ]
+        "warnings": []
       }
     },
     {
@@ -223,16 +155,7 @@
         "class": "Number",
         "colorOverride": null,
         "numericHashEligible": true,
-        "warnings": [
-          "W2102"
-        ],
-        "features": [
-          {
-            "id": "F-NUM-cjk-era",
-            "status": "Unsupported",
-            "count": 1
-          }
-        ]
+        "warnings": []
       }
     },
     {
@@ -252,16 +175,7 @@
         "class": "Number",
         "colorOverride": null,
         "numericHashEligible": true,
-        "warnings": [
-          "W2102"
-        ],
-        "features": [
-          {
-            "id": "F-NUM-cjk-era",
-            "status": "Unsupported",
-            "count": 1
-          }
-        ]
+        "warnings": []
       }
     },
     {
@@ -281,16 +195,7 @@
         "class": "Number",
         "colorOverride": null,
         "numericHashEligible": true,
-        "warnings": [
-          "W2102"
-        ],
-        "features": [
-          {
-            "id": "F-NUM-cjk-era",
-            "status": "Unsupported",
-            "count": 1
-          }
-        ]
+        "warnings": []
       }
     },
     {
@@ -310,16 +215,7 @@
         "class": "Date",
         "colorOverride": null,
         "numericHashEligible": true,
-        "warnings": [
-          "W2102"
-        ],
-        "features": [
-          {
-            "id": "F-NUM-cjk-era",
-            "status": "Unsupported",
-            "count": 1
-          }
-        ]
+        "warnings": []
       }
     },
     {
@@ -368,16 +264,7 @@
         "class": "Date",
         "colorOverride": null,
         "numericHashEligible": true,
-        "warnings": [
-          "W2102"
-        ],
-        "features": [
-          {
-            "id": "F-NUM-thai-calendar",
-            "status": "Unsupported",
-            "count": 1
-          }
-        ]
+        "warnings": []
       }
     },
     {
@@ -391,23 +278,16 @@
       "expect": {
         "segments": [
           {
-            "text": "年1月1日"
+            "text": "2023年1月1日"
           }
         ],
         "class": "Date",
         "colorOverride": null,
         "numericHashEligible": true,
         "warnings": [
-          "W2102",
-          "W2102",
           "W2102"
         ],
         "features": [
-          {
-            "id": "F-NUM-cjk-era",
-            "status": "Unsupported",
-            "count": 2
-          },
           {
             "id": "F-NUM-thai-calendar",
             "status": "Unsupported",
@@ -433,23 +313,7 @@
         "class": "Number",
         "colorOverride": null,
         "numericHashEligible": true,
-        "warnings": [
-          "W2102",
-          "W2102",
-          "W2102"
-        ],
-        "features": [
-          {
-            "id": "F-NUM-cjk-era",
-            "status": "Unsupported",
-            "count": 2
-          },
-          {
-            "id": "F-NUM-thai-calendar",
-            "status": "Unsupported",
-            "count": 1
-          }
-        ]
+        "warnings": []
       }
     },
     {
@@ -463,23 +327,13 @@
       "expect": {
         "segments": [
           {
-            "text": "年1月1日"
+            "text": "2023年1月1日"
           }
         ],
         "class": "Date",
         "colorOverride": "#FF0000FF",
         "numericHashEligible": true,
-        "warnings": [
-          "W2102",
-          "W2102"
-        ],
-        "features": [
-          {
-            "id": "F-NUM-cjk-era",
-            "status": "Unsupported",
-            "count": 2
-          }
-        ]
+        "warnings": []
       }
     },
     {
@@ -581,6 +435,149 @@
         "numericHashEligible": true,
         "warnings": [
           "W2101"
+        ]
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A21",
+      "value": {
+        "kind": "number",
+        "number": 44927
+      },
+      "formatCode": "[$-411]ggge\"年\"m\"月\"d\"日\"",
+      "expect": {
+        "segments": [
+          {
+            "text": "年1月1日"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": [
+          "W2102",
+          "W2102"
+        ],
+        "features": [
+          {
+            "id": "F-NUM-cjk-era",
+            "status": "Unsupported",
+            "count": 2
+          }
+        ]
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A22",
+      "value": {
+        "kind": "number",
+        "number": 44927
+      },
+      "formatCode": "[$-411]gee\"年\"",
+      "expect": {
+        "segments": [
+          {
+            "text": "年"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": [
+          "W2102",
+          "W2102"
+        ],
+        "features": [
+          {
+            "id": "F-NUM-cjk-era",
+            "status": "Unsupported",
+            "count": 2
+          }
+        ]
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A23",
+      "value": {
+        "kind": "number",
+        "number": 44927
+      },
+      "formatCode": "[$-411][Red]gg",
+      "expect": {
+        "segments": [],
+        "class": "Date",
+        "colorOverride": "#FF0000FF",
+        "numericHashEligible": true,
+        "warnings": [
+          "W2102"
+        ],
+        "features": [
+          {
+            "id": "F-NUM-cjk-era",
+            "status": "Unsupported",
+            "count": 1
+          }
+        ]
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A24",
+      "value": {
+        "kind": "number",
+        "number": 44927
+      },
+      "formatCode": "d/m/bbbb",
+      "expect": {
+        "segments": [
+          {
+            "text": "1/1/2023"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": [
+          "W2102"
+        ],
+        "features": [
+          {
+            "id": "F-NUM-thai-calendar",
+            "status": "Unsupported",
+            "count": 1
+          }
+        ]
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A25",
+      "value": {
+        "kind": "number",
+        "number": 1234.5
+      },
+      "formatCode": "[DBNum1][$-804]0",
+      "expect": {
+        "segments": [
+          {
+            "text": "1235"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": [
+          "W2102"
+        ],
+        "features": [
+          {
+            "id": "F-NUM-cjk-era",
+            "status": "Unsupported",
+            "count": 1
+          }
         ]
       }
     }

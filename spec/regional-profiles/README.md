@@ -56,15 +56,6 @@ operator's own machine, whose Excel exports `9-11-26` where a stock `en-US` box 
 reading; every other field is the stock `en-US` value, which is what a record with one measured
 field can honestly say.
 
-## `ro-RO` needs an explicit `--culture`
-
-A profile implies its `culture` when the command line gives none. FS-02 §15.4's engine-culture
-snapshot carries 26 tags and `ro-RO` is not one of them, so `--regional-profile ro-RO` on its own is
-refused with exit 3 naming the tag — the same refusal `--culture ro-RO` earns, and for the same
-reason: the alternative is silently rendering month names from a culture nobody asked for. Pass
-`--culture` with a snapshotted tag to use the preset meanwhile. Adding `ro-RO` to the snapshot is a
-`tools/gen-cultures` change and an FS-02 §15.4 edit, tracked separately.
-
 ## Fields
 
 `schemas/regional-profile.v1.schema.json` is the contract, describes every field, and is what a

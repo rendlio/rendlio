@@ -54,13 +54,13 @@ public sealed class SegmentFillResolverSeamTests
             Wide,
             Describe(new OutSkip('('), new OutText("$" + Repeat(' ', 9) + "1,234.57"), new OutSkip(')'))),
 
-        // `_(* #,##0.00*-_)` — §4 drops the second `*` (W2108), so the surviving fill is the FIRST
-        // one and W is a glyph lighter than the row above: (1 + 8 + 1) × 5 = 50, leaving ten.
+        // `_(* #,##0.00*-_)` — §4 keeps the last `*` (W2108), and W is a glyph lighter than the row
+        // above: (1 + 8 + 1) × 5 = 50, leaving ten.
         new(
             NumFixtures.FillSkip,
             "Sheet1!A4",
             Wide,
-            Describe(new OutSkip('('), new OutText(Repeat(' ', 10) + "1,234.57"), new OutSkip(')'))),
+            Describe(new OutSkip('('), new OutText("1,234.57" + Repeat('-', 10)), new OutSkip(')'))),
 
         // `_(m/d/yyyy*-_)` — §10 renders its own section, so this is a second code path to the same
         // three segment kinds. W = (1 + 8 + 1) × 5 = 50, and the fill trails the digits.
@@ -379,9 +379,9 @@ public sealed class SegmentFillResolverSeamTests
         // fails as the invariant it is rather than as an ArgumentException out of the resolver.
         display.OfType<OutFill>().Count().ShouldBeLessThanOrEqualTo(
             1,
-            $"{where} produced two fills. FS-02 §4 emits a token for the first `*` of a section only "
+            $"{where} produced two fills. FS-02 §4 keeps a token for the last `*` of a section only "
             + "(the rest are W2108) and §6 applies one section, which is the whole of why "
-            + "SegmentFillResolver.Resolve is allowed to refuse a second — OPEN-8.");
+            + "SegmentFillResolver.Resolve is allowed to refuse a second.");
 
         IReadOnlyList<OutSegment> resolved = SegmentFillResolver.Resolve(display, Wide, UniformAdvance);
 

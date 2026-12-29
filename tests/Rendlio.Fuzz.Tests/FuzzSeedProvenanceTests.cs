@@ -454,6 +454,8 @@ public class FuzzSeedProvenanceTests
         new("system-time.fmt", LocaleFixture, "[$-F400]"),
         new("system-long-date-high-bits.fmt", LocaleFixture, "[$-1F800]"),
         new("system-long-date-with-pattern.fmt", LocaleFixture, "[$-F800]dddd, mmmm dd, yyyy"),
+        new("locale-calendar.fmt", LocaleFixture, "[$-1070000]d/m/yyyy"),
+        new("locale-unknown-id.fmt", LocaleFixture, "[$-FFFF]#,##0.00"),
 
         // FS-02 §10.5's fixture, in its case order. `date-elapsed-fraction.fmt` below has carried
         // the corpus's only elapsed section since the start, and it is hand-authored and buried in a
@@ -481,7 +483,7 @@ public class FuzzSeedProvenanceTests
 
         // FS-02 §4's era/calendar fixture, in its case order. Its four §4-boundary codes are
         // already above, quoted from the grammar fixture that carries them too; these sixteen are
-        // the ones only this fixture has. What they add is the one W2102 shape the corpus's three
+        // the ones only this fixture had at first. What they add is the one W2102 shape the corpus's three
         // older W2102 seeds cannot reach: a dropped token beside a date field or a grouping comma.
         // Two of those three are above — `cjk-era.fmt` and `lang-modifier.fmt`, both quoted from
         // the grammar fixture; the third, `thai-calendar-bare.fmt`, is in the hand-authored block
@@ -504,6 +506,11 @@ public class FuzzSeedProvenanceTests
         new("dbnum-repeated-with-thai.fmt", EraFixture, "[DBNum1]B1[DBNum2]0"),
         new("era-with-colour.fmt", EraFixture, "[Red]ggge\"年\"m\"月\"d\"日\""),
         new("bracket-typo-letters.fmt", EraFixture, "[XYZ]0"),
+        new("era-japan-date.fmt", EraFixture, "[$-411]ggge\"年\"m\"月\"d\"日\""),
+        new("era-japan-ee.fmt", EraFixture, "[$-411]gee\"年\""),
+        new("era-japan-colour.fmt", EraFixture, "[$-411][Red]gg"),
+        new("buddhist-year.fmt", EraFixture, "d/m/bbbb"),
+        new("cjk-numerals-chinese.fmt", EraFixture, "[DBNum1][$-804]0"),
         // FS-02 §8's and §9's fixtures, in each one's own case order. These are the first NUM
         // fixtures to reach §4's exponent marker and fraction slash from a fixture at all: until
         // they landed, `0.00E+00` and `# ?/16` existed here only inside `date-elapsed-fraction.fmt`,
@@ -579,7 +586,6 @@ public class FuzzSeedProvenanceTests
         new("date-month-year-abbrev.fmt", BuiltinsFixture, "mmm-yy"),
         new("time-12-hour-seconds.fmt", BuiltinsFixture, "h:mm:ss AM/PM"),
         new("time-hour-minute-second.fmt", BuiltinsFixture, "h:mm:ss"),
-        new("date-us-short-year-time.fmt", BuiltinsFixture, "m/d/yy h:mm"),
         new("accounting-plain.fmt", BuiltinsFixture, "#,##0_);(#,##0)"),
         new("accounting-plain-red.fmt", BuiltinsFixture, "#,##0_);[Red](#,##0)"),
         new("accounting-plain-cents.fmt", BuiltinsFixture, "#,##0.00_);(#,##0.00)"),
@@ -611,11 +617,7 @@ public class FuzzSeedProvenanceTests
         // that walk as a side effect of a spec correction would be a quiet regression; what it lost
         // is its provenance, which is exactly what moving it here records.
         //
-        // 0x0FFF is unassigned, and that is deliberate: 0x0407 was the corpus's W2104 seed until
-        // §15.4's snapshot landed and made it resolve, and an LCID no real culture claims is the
-        // only kind a later snapshot cannot take away. The fixture's own rule-3 seed,
-        // `locale-outside-snapshot.fmt`, carries the real-but-unlisted 0x0463 instead, so the two
-        // fail for different reasons and a snapshot edit cannot silence both.
+        // 0x0FFF is unassigned, so no locale Excel learns can take the W2104 seed away.
         new("minute-second-subsecond-unseparated.fmt", null, "mmss.0"),
         new("unknown-locale.fmt", null, "[$-0FFF]#,##0.00"),
         new("thai-calendar-bare.fmt", null, "B2"),

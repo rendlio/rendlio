@@ -118,11 +118,8 @@ reader would otherwise have to guess:
 - **A 56-entry `indexedColors` list loads**, so the override need not be the 64 Excel itself writes.
   `spec/fixtures/STY/indexed-palette/input-override.xlsx` had already shown that for eight entries;
   this is the same answer at the size FS-02 §14 needs.
-- **The lowercase spellings load** — `[color3]` and `[rED]` are both in this workbook, so §14's
-  case-insensitivity is not a code Excel refuses to open. What Excel *prints* for them is a
-  different question; §14 annotates these two spellings as case-insensitive, which is why the engine
-  reads them and FS-02 **OPEN-13**, the row for the tokens §4 does *not* annotate, does not reach
-  them.
+- **The lowercase spellings load** — `[color3]` and `[rED]` are both in this workbook, and Excel reads every
+  token in any letter case (§4).
 
 The probe answers only "does the file load"; the expected colours come from FS-02 §14 and from the
 palette this workbook declares.

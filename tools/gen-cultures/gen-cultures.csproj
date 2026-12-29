@@ -30,4 +30,9 @@
     <InternalsVisibleTo Include="gen-cultures.Tests" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The names are Excel's own, read once with the program itself (FS-02 §15). -->
+    <EmbeddedResource Include="../../src/Rendlio.NumberFormats/excel-locale-names.tsv" LogicalName="excel-locale-names.tsv" Link="excel-locale-names.tsv" />
+  </ItemGroup>
+
 </Project>

@@ -91,7 +91,7 @@ public sealed class CfDisplayFormatTests
 
     [Theory]
     [InlineData(ThousandsCode, "1,234.50", 8)]
-    [InlineData(DateCode, "1903-05-19", 10)]
+    [InlineData(DateCode, "1903-05-18", 10)]
     public void A_CF_claimed_date_or_thousands_code_reaches_the_display_through_a_real_claim(
         string code,
         string expected,

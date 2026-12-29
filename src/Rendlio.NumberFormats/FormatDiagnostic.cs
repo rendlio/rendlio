@@ -73,12 +73,12 @@ public enum DiagnosticKind
     UnrecognisedBracketedModifier,
 
     /// <summary>
-    /// W2103 | <c>F-NUM-locale</c> | Approximated | §15 rule 1 — LCID calendar/numeral high bits
-    /// stripped. §16.2's reserved-id half of W2103 is not a member of this enum, and neither is any
+    /// W2103 | <c>F-NUM-locale</c> | Approximated | §15 rule 1 — the LCID asks for a calendar
+    /// the engine does not print. §16.2's reserved-id half of W2103 is not a member of this enum, and neither is any
     /// of W2112: both fire upstream of <c>Compile</c>, in FS-01 §6.3's id → code resolution, where
     /// no <c>CompiledFormat</c> exists to carry a kind. The two holes the shared
     /// template prints are filled from this path's own facts — see
-    /// <c>FormatSectionScanner.StripHighBits</c>.
+    /// <c>FormatSectionScanner.ScanVariant</c>.
     /// </summary>
     LocaleHighBitsStripped,
 
@@ -101,7 +101,7 @@ public enum DiagnosticKind
     /// <summary>W2107 | no id | Status = null | §4 (<c>s.0</c> row) — subsecond precision clamped to 3 digits.</summary>
     SubSecondPrecisionClamped,
 
-    /// <summary>W2108 | no id | Status = null | §4 (<c>*x</c> row) — second and later fill tokens emit nothing.</summary>
+    /// <summary>W2108 | no id | Status = null | §4 (<c>*x</c> row) — of several fill tokens the last one counts.</summary>
     ExtraFillTokenIgnored,
 
     /// <summary>W2109 | no id | Status = null | §4 Hostile limits — code longer than 255 UTF-16 units.</summary>
@@ -109,7 +109,7 @@ public enum DiagnosticKind
 
     /// <summary>
     /// W2110 | <c>F-NUM-locale</c> | Approximated | §15 rule 2 — <c>[$-F800]</c>/<c>[$-F400]</c>
-    /// expanded to a fixed pattern. The pattern is FS-02's own and is not per-culture (OPEN-9), and
+    /// expanded to an <c>en-US</c> machine's pattern, when no regional profile brings its own, and
     /// the published wording declares no hole, so this kind carries no message argument.
     /// </summary>
     SystemFormatExpanded,
@@ -117,7 +117,7 @@ public enum DiagnosticKind
     /// <summary>
     /// W2111 | no id | Status = null | §10.1 rule 6 — a serial FS-01 §4.4 maps to
     /// <c>InvalidDate</c> and rule 1 does not word: past the 9999-12-31 bound in either system.
-    /// Cell hashed, OPEN-19. A negative serial under 1904 is <b>not</b> one of these since rule 7
+    /// Cell hashed. A negative serial under 1904 is <b>not</b> one of these since rule 7
     /// measured it — it renders, signed.
     /// </summary>
     DateSerialOutOfRange,

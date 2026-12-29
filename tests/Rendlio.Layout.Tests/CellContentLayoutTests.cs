@@ -593,9 +593,17 @@ public sealed class CellContentLayoutTests
     {
         // §5.5's application point is here, at the cell that draws — the resolved attribute reaches
         // the cell pass and replaces the display FS-02 rendered.
-        (IrTextOp op, _) = OneOp(Error("A1"), Xf(), errors: errors);
+        Sheet wide = Of([PlainRow(1, Error("A1"))]) with { Print = Sheet(Error("A1"), errors).Print };
 
-        op.Unicode.ShouldBe(expected);
+        Ops(wide, Table(Xf(), numberFormats: null)).OfType<IrTextOp>().ShouldHaveSingleItem().Unicode.ShouldBe(expected);
+    }
+
+    [Fact]
+    public void An_error_and_a_boolean_too_wide_for_their_column_are_hashed_like_a_number()
+    {
+        // FS-02 §17 rule 1: Excel prints `##` for #DIV/0! and for TRUE in a column of three characters.
+        OneOp(Error("A1"), Xf()).Op.Unicode.ShouldBe("###");
+        OneOp(new Cell(Ref("A1"), new ModelValue.Boolean(true), XfIndex: 0, Formula: null), Xf()).Op.Unicode.ShouldBe("###");
     }
 
     [Fact]

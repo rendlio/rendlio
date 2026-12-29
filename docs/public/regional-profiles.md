@@ -65,10 +65,7 @@ has another width, and a date that only just misses its column is reported with 
 culture, and supplies it to `--culture` when you do not pass one, so `--regional-profile de-CH`
 formats month names and digit groups as `de-CH` too.
 
-> **`ro-RO` needs `--culture`.** Rendlio Sheets carries a snapshot of 26 locales for month names and
-> separators, and Romanian is not yet one of them. `--regional-profile ro-RO` on its own is refused
-> rather than quietly rendering month names from some other locale; pass `--culture` with a
-> supported tag alongside it.
+A cell with Excel's own *Long Date* or *Time* format prints the profile's `longDate` or `longTime`.
 
 ### The shipped profiles are stock locales, not machines
 

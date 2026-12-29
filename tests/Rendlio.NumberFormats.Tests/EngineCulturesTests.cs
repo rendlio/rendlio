@@ -24,7 +24,7 @@ public sealed partial class EngineCulturesTests
         // snapshot carries them. Read out of the sentence rather than counted, so a row added on
         // one side only is a red test rather than a silent widening of what the CLI accepts.
         string rule = RepoPaths.Lines(Fs02).Single(
-            static line => line.StartsWith("4. Snapshot coverage (M1):", StringComparison.Ordinal));
+            static line => line.StartsWith("4. Engine cultures (M1):", StringComparison.Ordinal));
 
         string[] published =
         [

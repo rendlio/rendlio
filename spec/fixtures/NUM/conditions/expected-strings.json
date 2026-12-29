@@ -92,7 +92,7 @@
       "expect": {
         "segments": [
           {
-            "text": "-5.0"
+            "text": "5.0"
           }
         ],
         "warnings": []
@@ -109,7 +109,7 @@
       "expect": {
         "segments": [
           {
-            "text": "-5.0"
+            "text": "5.0"
           }
         ],
         "warnings": []

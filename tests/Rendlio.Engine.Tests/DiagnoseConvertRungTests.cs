@@ -451,7 +451,7 @@ public sealed class DiagnoseConvertRungTests
     /// states its first page number, where the probe turns on one — or none.
     /// </param>
     /// <param name="EraFormat">
-    /// Whether the style table gains <c>numFmt</c> 164 = <c>[DBNum1]0</c> — FS-02's
+    /// Whether the style table gains <c>numFmt</c> 164 = <c>[DBNum1][$-804]0</c> — FS-02's
     /// <c>CjkEraModifier</c>, decided at compile — and a second <c>xf</c>, index 1, naming it.
     /// </param>
     /// <param name="CellB1">A <c>B1</c> cell added to row 1, or none.</param>
@@ -531,7 +531,7 @@ public sealed class DiagnoseConvertRungTests
             content = Replace(
                 content,
                 "<fonts count=\"1\">",
-                "<numFmts count=\"1\"><numFmt numFmtId=\"164\" formatCode=\"[DBNum1]0\"/></numFmts><fonts count=\"1\">");
+                "<numFmts count=\"1\"><numFmt numFmtId=\"164\" formatCode=\"[DBNum1][$-804]0\"/></numFmts><fonts count=\"1\">");
 
             return Replace(
                 content,

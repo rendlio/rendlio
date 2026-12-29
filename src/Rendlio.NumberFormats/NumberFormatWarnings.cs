@@ -88,7 +88,7 @@ public static class NumberFormatWarnings
     /// <summary>A subsecond token longer than <c>.000</c>; precision clamped to 3 digits (§4).</summary>
     public const string SubSecondClamped = "W2107";
 
-    /// <summary>The second and later <c>*</c> fill tokens in a section emit nothing (§4, OPEN-8).</summary>
+    /// <summary>Of several <c>*</c> fill tokens in a section the last one counts (§4).</summary>
     public const string ExtraFillIgnored = "W2108";
 
     /// <summary>A format code past the 255-UTF-16-unit hostile limit (§4, registered FS-12 §5).</summary>
@@ -99,7 +99,7 @@ public static class NumberFormatWarnings
 
     /// <summary>
     /// A date/time value past the 9999-12-31 serial bound FS-01 §4.4 stops at, in either date
-    /// system; the cell is hashed (§10.1 rule 6, OPEN-19). Negative serials are not this code's:
+    /// system; the cell is hashed (§10.1 rule 6). Negative serials are not this code's:
     /// the 1900 system's are <see cref="NegativeDateUnder1900"/> and the 1904 system's render with
     /// a leading minus (§10.1 rule 7, §10.5 rule 4).
     /// </summary>
@@ -145,7 +145,7 @@ public static class NumberFormatWarnings
         new(InvalidFormatCode, DiagnosticSeverity.Warn, "Invalid number format code '{0}': {1}; General used"),
         new(UnsupportedModifier, DiagnosticSeverity.Warn, "Format modifier '{0}' not supported; token ignored"),
         new(BuiltInApproximated, DiagnosticSeverity.Warn, "Built-in numFmtId {0} approximated with '{1}'"),
-        new(UnknownLocaleId, DiagnosticSeverity.Info, "Unknown locale id 0x{0:X4}; engine culture '{1}' used"),
+        new(UnknownLocaleId, DiagnosticSeverity.Info, "Unknown locale id {0}; engine culture '{1}' used"),
         new(
             NoConditionalSectionMatched,
             DiagnosticSeverity.Warn,

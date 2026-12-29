@@ -4,7 +4,7 @@ namespace Rendlio.Tools.GenCultures;
 /// FS-02 §15.4's snapshot coverage list, transcribed pair for pair and in the FS's own order.
 /// </summary>
 /// <remarks>
-/// <para>This list is the tool's entire input: the snapshot covers exactly these 26 LCIDs and
+/// <para>This list is the tool's entire input: the snapshot covers exactly these 27 LCIDs and
 /// nothing else, because §15.4 says so and §15 rule 3 is the documented fallback for everything
 /// else. Adding a 27th culture is an FS-02 edit first, then a regeneration — never a quiet extra
 /// entry here. <c>CultureTargetsTests</c> reads §15.4 out of the FS and compares it to this array,
@@ -16,7 +16,7 @@ namespace Rendlio.Tools.GenCultures;
 /// </remarks>
 internal static class CultureTargets
 {
-    /// <summary>The 26 (LCID, BCP-47) pairs of FS-02 §15.4, in the order the FS prints them.</summary>
+    /// <summary>The 27 (LCID, BCP-47) pairs of FS-02 §15.4, in the order the FS prints them.</summary>
     internal static readonly CultureTarget[] All =
     [
         new(0x0409, "en-US"),
@@ -45,6 +45,7 @@ internal static class CultureTargets
         new(0x0439, "hi-IN"),
         new(0x0401, "ar-SA"),
         new(0x041F, "tr-TR"),
+        new(0x0418, "ro-RO"),
     ];
 
     /// <summary>The engine default (FS-02 §1, §15 rule 4): en-US, LCID <c>0x0409</c>.</summary>

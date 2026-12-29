@@ -34,27 +34,11 @@ render under the other system, which is exactly the comparison the 1904 rows are
    §10.1's 1904 weekday table `[Fri,Sat,Sun,Mon,Tue,Wed,Thu]`, and it is the smallest serial the
    system has that is not negative.
 
-## `A3`'s 1904 case renders, and the road it took to get there
+## `A3` renders under 1904
 
-FS-01 §4.4's normative mapping returns `InvalidDate` for every negative serial, and for a while there
-was no FS-02 sentence about a negative serial under 1904 in a **date** section at all — §10.1 rule 1
-worded only the 1900 half and §10.5 rule 4 only the 1904 *elapsed* half. This fixture's `A3` has
-therefore carried three different goldens, and the third is the measured one:
-
-1. **No warning**, as the change that built this fixture specified, with the report treatment left
-   to the OPEN row.
-2. **Hash fill + W2111**, once FS-02 §10.1 **rule 6** was added and named exactly this case. That was
-   the documented fallback, not an invention: it reported the code FS-02 published for it while
-   `OPEN-19` owned what Excel really prints.
-3. **`-1/2/1904`** — what Excel really prints. RE-34 opened *this very workbook* in desktop Excel at
-   build 16.0.20326.20100 and read `A3` back: a signed date, not a hash fill, while a 1900 control
-   hash-filled every negative serial it was given. Record:
-   the unpublished oracle-probe record FS-01-open-4-10 §7. RE-778 moved the rule — FS-02 §10.1 **rule 7**
-   — the engine and this golden together.
-
-So `A3`'s 1904 case is no longer a deviation of any kind, and the **only** report entry left in the
-seven cases is W2106's, on the two 1900 rows. W2111 is not this fixture's code any more: it now
-covers serials past 9999-12-31 and nothing else, which is `OPEN-19`'s remaining half.
+`-1` under `m/d/yyyy` is `-1/2/1904`: the date of the magnitude, with the minus before it (FS-02 §10.1
+rule 7). Excel prints the same; it was read out of this very workbook, while a 1900 control hash-filled
+every negative serial. So the only report entry in the seven cases is W2106, on the two 1900 rows.
 
 **What the pair still pins**, and why `A3` keeps two cases: the same bytes, the same value, the same
 format code, and the two date systems disagree about whether a negative serial renders. Under 1900 it

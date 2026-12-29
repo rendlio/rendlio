@@ -1,116 +1,42 @@
 # NUM/locale-lcid
 
-**Exercises:** FS-02 §15 — the `[$` currency-literal `-` LCID-hex `]` modifier: the literal emitted
-verbatim at the modifier's position, the LCID selecting the **section culture**, and all four
-numbered rules (high-bit strip → W2103, the two system formats → W2110, the snapshot miss → W2104,
-and §15.4's 26-culture set).
+**Exercises:** FS-02 §15 — the `[$currency-locale]` modifier: the currency, the names it brings, numeral shapes and
+calendars, a locale Excel does not know, and the two system formats.
 
 **Registered under:** `F-NUM-locale` (FS-02).
 
-## Intent
+## Cells
 
-Thirteen cells, one format code and one value per cell from `A1` down. Two values across the
-thirteen, both borrowed from §18 — `1234.5` for every numeric cell (rows 43–44's own value) and
-serial `44927` for every date one (row 27's) — so a difference between two cells is attributable to
-the modifier and nothing else. `A11` is the one exception: `44927.75` is the same day at 18:00, and a
-system *time* format has to have a time to show.
+The engine culture is `en-US`. A locale changes the names of months and days, and no separator.
 
-| cell | value | format code | expected | W-codes | why it is here |
+| cell | value | format code | prints | reported | why it is here |
 |---|---|---|---|---|---|
-| `A1` | `44927` | `[$-407]dddd, d. mmmm yyyy` | `Sonntag, 1. Januar 2023` | — | §18 **row 27** |
-| `A2` | `1234.5` | `[$€-407]#,##0.00` | `€1.234,50` | — | §18 **row 43** |
-| `A3` | `1234.5` | `[$-409]#,##0.00` | `1,234.50` | — | §18 **row 44**, and the empty currency literal |
-| `A4` | `1234.5` | `[$USD -409]#,##0.00` | `USD 1,234.50` | — | §15's "possibly multi-char, e.g. `USD `", at the modifier's position |
-| `A5` | `1234.5` | `$#,##0.00` | `$1,234.50` | — | §15's "a bare `$` outside a modifier is always a literal" |
-| `A6` | `1234.5` | `[$-41F]#,##0.00` | `1.234,50` | — | rule 4 at §15.4's **twenty-sixth** row, tr-TR |
-| `A7` | `1234.5` | `[$-0463]#,##0.00` | `1,234.50` | W2104 | rule 3 — an LCID outside the 26, engine culture |
-| `A8` | `1234.5` | `[$-04010409]#,##0.00` | `1,234.50` | W2103 | rule 1 onto an LCID rule 4 **resolves** |
-| `A9` | `1234.5` | `[$-04010463]#,##0.00` | `1,234.50` | W2103, W2104 | rule 1 onto an LCID rule 3 **misses** |
-| `A10` | `44927` | `[$-F800]` | `Sunday, January 1, 2023` | W2110 | rule 2's system long date, in the **engine** culture |
-| `A11` | `44927.75` | `[$-F400]` | `6:00:00 PM` | W2110 | rule 2's system time |
-| `A12` | `44927` | `[$-1F800]` | `Sunday, January 1, 2023` | W2110 | rule 2 with high bits, which change nothing |
-| `A13` | `44927` | `[$-F800]dddd, mmmm dd, yyyy` | `Sunday, January 1, 2023` | W2110 | the spelling Excel itself writes: the date once |
-
-**The rules compose in the order §15 numbers them, and that is what `A8` and `A9` pin.** Rule
-1 is not a fourth branch beside rules 2–4; it decides *which* LCID they read. `[$-04010409]` is
-therefore a strip onto `0409` — reported W2103, `F-NUM-locale` `approximated` — and then rule 4's
-ordinary en-US hit, not a rule-3 miss on a value no snapshot could carry. `A9` is the same
-composition landing on rule 3 instead.
-
-**Row 27 proves the §15.4 snapshot end to end.** Its German month and day names can only come from
-`CultureData.g.cs`'s de-DE row, reached through the `[$-407]` modifier — nothing else in the pipeline
-holds them, and the engine culture stays en-US throughout. `A2` is the same claim through the number
-path instead: de-DE's separators are the mirror image of en-US's, so `€1.234,50` and `1,234.50` on
-the same value differ only by the modifier. `A6` closes the set at §15.4's last row.
-
-**`A7` is the twenty-seventh culture.** `0463` (ps-AF) is a real LCID and is deliberately not in
-§15.4's 26, so it takes rule 3: the engine culture, and a W2104 that names it. Adding a
-twenty-seventh row is an FS-02 §15.4 edit and a regeneration of `CultureData.g.cs`, never a change to
-this fixture — `ExpectedStrings.Culture` refuses to resolve a tag the engine cannot. The stronger
-half of the 26-boundary claim is a sweep rather than a cell:
-`CultureSnapshotRenderingTests.Exactly_26_LCIDs_resolve_anywhere_in_the_16_bit_space` walks the whole
-16-bit LCID space and finds exactly 26 keys over 26 distinct rows.
-
-**`A10`–`A13` are Excel's own strings**, read in Excel 16.0.20625 with `en-US` settings on 2026-12-29:
-the machine's long date or time stands in place of the whole section, so the pattern beside the
-modifier is not printed and the date appears once.
+| `A1` | `44927` | `[$-407]dddd, d. mmmm yyyy` | `Sonntag,·1.·Januar·2023` | — | §18 row 27 — German names |
+| `A2` | `1234.5` | `[$€-407]#,##0.00` | `€1,234.50` | — | §18 row 43 — the currency prints, and the separators stay the engine's |
+| `A3` | `1234.5` | `[$-409]#,##0.00` | `1,234.50` | — | §18 row 44 — no currency |
+| `A4` | `1234.5` | `[$USD -409]#,##0.00` | `USD·1,234.50` | — | a currency of several characters |
+| `A5` | `1234.5` | `$#,##0.00` | `$1,234.50` | — | a bare `$` is a literal |
+| `A6` | `1234.5` | `[$-41F]#,##0.00` | `1,234.50` | — | tr-TR changes no separator |
+| `A7` | `1234.5` | `[$-0463]#,##0.00` | `1,234.50` | — | nor does ps-AF |
+| `A8` | `1234.5` | `[$-04010409]#,##0.00` | `१,२३४.५०` | — | rule 1: the numeral shape 04 prints Devanagari digits |
+| `A9` | `1234.5` | `[$-04010463]#,##0.00` | `१,२३४.५०` | — | whatever the locale beside it |
+| `A10` | `44927` | `[$-F800]` | `Sunday,·January·1,·2023` | W2110 | rule 2: the machine's long date |
+| `A11` | `44927.75` | `[$-F400]` | `6:00:00·PM` | W2110 | and its time |
+| `A12` | `44927` | `[$-1F800]` | `Sunday,·January·1,·2023` | W2110 | a shape on top of it |
+| `A13` | `44927` | `[$-F800]dddd, mmmm dd, yyyy` | `Sunday,·January·1,·2023` | W2110 | the spelling Excel itself writes: the date once, not twice |
+| `A14` | `44927` | `[$-1070000]d/m/yyyy` | `1/1/2023` | W2103 | rule 1: a calendar this engine does not print; the Buddhist one, `1/1/2566` in Excel |
+| `A15` | `1234.5` | `[$-FFFF]#,##0.00` | `1,234.50` | W2104 | rule 3: a locale Excel does not know |
 
 ## Ground truth
 
-**FS-02 §18 rows 27, 43 and 44 — normative and Excel-verified — plus §15's four numbered rules and
-§15.4's committed culture snapshot.** The three §18 cases carry a `row` field, and
-`Fs02WorkedExamplesTests` reads §18's table out of `docs/FS/FS-02-number-formats.md` and checks the
-value, the format code and the expected string against it in both directions, so the FS document is
-the oracle for those three and this README is not a second copy that can drift.
-
-Everything else is §15's own text against the snapshot: the separators, month names and designators
-come from `src/Rendlio.NumberFormats/CultureData.g.cs`, which `tools/gen-cultures` wrote from .NET's
-culture database and which is **committed and is the source of truth** (FS-02 §1,
-the unpublished culture-snapshot note). The two system formats are an `en-US`
-machine's (FS-02 §15 rule 2), reported W2110 + `approximated`, because another machine prints its own.
-
-**W2103's wording is §16's, and this path fills its two holes with its own facts.** FS-02's
-Warning-codes table gives the code one template — `Built-in numFmtId {id} approximated with '{code}'`
-— and assigns it to two unrelated paths. For §15 rule 1 the arguments are the LCID the modifier wrote
-and the modifier spelling of the LCID actually used (`[$-0409]`), which is what was asked for and
-what it was approximated with. `LocaleModifierTests` pins both.
-
-## Deferrals recorded
-
-- **The end-to-end tier — reading the code out of `input.xlsx`.** Every case carries a `cell`
-  binding and the workbook carries the codes for exactly this, but the chain that resolves
-  `cellXfs/@numFmtId` → `numFmt/@formatCode` is FS-01 §6.3's, and no call site joins it to this
-  engine until FS-03 wires layout. Until then `ExpectedStringsFixtureTests` states the code and the
-  value in JSON and cross-checks both against the generator, which is double entry rather than an
-  oracle.
-- **The report tier — W2103/W2104/W2110 as published warnings and `F-NUM-locale` statuses.** FS-02 §1
-  keeps `Rendlio.Report` out of this leaf module: the engine returns `FormatDiagnostic`s and the
-  FS-03 adapter maps them onto `ReportBuilder.Warn` / `.Add`. What this fixture asserts is the exact
-  multiset of W-codes each cell produces **and the `F-NUM-locale` occurrences they carry** — the
-  `features` array of the six cells whose diagnostics have a status (`A8`–`A13`; `A7`'s W2104 carries
-  none, per §1's index). That the adapter reports them once per distinct cache key is §5's rule and
-  is pinned by `CompiledFormatCacheTests`. W2110's published template **is** a valid composite
-  format string: FS-02 spells its either/or `[$-{{F800\|F400}}]`, doubled braces being
-  `string.Format`'s escape, so it renders as `[$-{F800|F400}]` with no hole to fill. The
-  single-brace spelling FS-02 published first threw on this fixture's own W2110 cells and was
-  repaired in FS-02's table (a maintainer decision); `NumberFormatWarningsTests` now pins every published row
-  as formattable. The emitter here passes no message argument, which is what the escaped wording
-  declares.
-- **`ar-SA` digit shaping.** §15.4 keeps ar-SA numerals Latin in M1, which is the snapshot's
-  contract; no cell here is about it, and nothing in this fixture adds shaping.
+Excel 16.0.20625 prints these strings, `A14` excepted, which is reported: every cell was read as `Range.Text`
+in a wide column, with `en-US` settings, on 2026-12-29. `A10` to `A13` are what an `en-US` machine
+prints; another machine prints its own date and time, and that is why they are reported (W2110).
 
 ## Provenance
 
-`input.xlsx` is written by `tests/Rendlio.Harness/NumFixtures.cs` — six OPC parts, one `numFmt` per
-distinct code, one `cellXfs` entry and one cell per row, each carrying its own value written
-round-trip (`"R"`) in the invariant culture. `ExpectedStringsFixtureTests` cross-checks the code and
-the value of every case against the generator, and `Every_code_a_fully_asserted_fixture_carries_is_
-reached_by_a_case` checks the other direction. ZIP entries are written in a fixed order with every
-entry timestamped 1980-01-01, so the bytes are reproducible; `NumFixtureRegeneration` compares the
-committed bytes against what the generator produces, and `spec/excel-verdicts.json` pins them by
-SHA-256.
-
-Rebuild with:
+`input.xlsx` is written by `tests/Rendlio.Harness/NumFixtures.cs`, the same bytes on every machine;
+`NumFixtureRegeneration` compares them and `spec/excel-verdicts.json` pins them by SHA-256. Rebuild with:
 
 ```bash
 RENDLIO_WRITE_FIXTURES=1 dotnet test tests/Rendlio.NumberFormats.Tests --filter FullyQualifiedName~NumFixtureRegeneration
@@ -120,22 +46,4 @@ Then review the diff, re-probe the workbook and refresh `spec/excel-verdicts.jso
 
 ## Excel verdict: opens
 
-Measured, not assumed: `spec/excel-verdicts.json` records it from a `tools/fixture-verdicts probe`
-run against local desktop Excel, and the row names the build that observed it. The run settles more
-than the load, because six of these thirteen codes are spellings a reader would reasonably doubt:
-
-- **A high-bit LCID loads** — `[$-04010409]`, `[$-04010463]` and `[$-1F800]` are all in this
-  workbook, so §15 rule 1's input is not a code Excel refuses to open.
-- **An LCID outside §15.4's snapshot loads** — `[$-0463]` opens, so rule 3 is reached from a
-  workbook Excel accepts rather than only from a hand-written code.
-- **Both system formats load, alone and beside a pattern** — `[$-F800]`, `[$-F400]` and
-  `[$-F800]dddd, mmmm dd, yyyy` all open.
-
-## Expectation at this milestone
-
-All thirteen cases run **render tier** through `ExpectedStringsFixtureTests`: each asserts the exact
-segment list and the exact multiset of W-codes. The three §18 cases additionally assert the value
-class, the colour override (none) and the hash eligibility every Number and Date rendering carries
-(§2, §17), and are re-asserted independently by `Fs02WorkedExamplesTests` against the FS document.
-`A1`–`A6` assert an empty warning multiset — a resolved locale modifier is a faithful rendering and
-emits no diagnostic at all (§1).
+Observed with `tools/fixture-verdicts probe`; `spec/excel-verdicts.json` names the build.

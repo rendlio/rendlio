@@ -66,7 +66,7 @@ public sealed class Fs01Fs02ErrorLiteralCompositionTests
         result.Segments.ShouldBe([new OutText(UnknownLiteral)]);
         result.Class.ShouldBe(ValueClass.Error);
         result.ColorOverride.ShouldBeNull();
-        result.NumericHashEligible.ShouldBeFalse();
+        result.NumericHashEligible.ShouldBeTrue();
     }
 
     [Fact]

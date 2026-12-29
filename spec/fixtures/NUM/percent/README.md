@@ -33,10 +33,7 @@ position (quoted `"%"` does not scale)". `A3`, `A4` and `A5` are that one senten
 three claims. No oracle reading is involved and none would help: each is a statement FS-02 makes
 about the engine, checkable against the FS text alone.
 
-`A3`'s `0%%` is a legal code, not one of FS-02 **OPEN-15**'s degenerate repetitions. OPEN-15 covers
-constructs the §5 compiled model has exactly one slot for — a second colour modifier, a second
-exponent marker, a second fraction separator. `PercentCount` is a count, and §4 says "each
-occurrence", so a second `%` is a spelling the grammar and the model both read.
+`A3`'s `0%%` is a legal code: each `%` multiplies by 100, in Excel too.
 
 ## Provenance
 

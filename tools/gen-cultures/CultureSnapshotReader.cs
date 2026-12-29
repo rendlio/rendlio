@@ -41,20 +41,8 @@ internal static class CultureSnapshotReader
     /// <exception cref="InvalidOperationException">See <see cref="ReadAll"/>.</exception>
     internal static CultureRow Read(CultureTarget target)
     {
-        CultureInfo basis = Resolve(target.Bcp47);
-        DateTimeFormatInfo dates = GregorianDateNames(basis, target.Bcp47);
-        NumberFormatInfo numbers = basis.NumberFormat;
-
-        // MonthNames is 13 long for a 12-month calendar: the trailing slot is the leap month a
-        // lunisolar calendar would use, empty under Gregorian. Asserting that rather than
-        // silently taking the first twelve is what proves the forcing above actually took.
-        if (dates.MonthNames.Length != 13 || dates.MonthNames[12].Length != 0)
-        {
-            throw Failure(
-                target.Bcp47,
-                $"MonthNames has {dates.MonthNames.Length} entries with a "
-                + $"'{dates.MonthNames[^1]}' thirteenth — not the 12 + empty of a Gregorian year");
-        }
+        NumberFormatInfo numbers = Resolve(target.Bcp47).NumberFormat;
+        string[] names = ExcelNames(target);
 
         return new CultureRow(
             LocaleId: target.LocaleId,
@@ -62,51 +50,33 @@ internal static class CultureSnapshotReader
             DecimalSep: NonEmpty(numbers.NumberDecimalSeparator, target.Bcp47, "NumberDecimalSeparator"),
             GroupSep: NonEmpty(numbers.NumberGroupSeparator, target.Bcp47, "NumberGroupSeparator"),
             GroupSizes: Sizes(numbers.NumberGroupSizes, target.Bcp47),
-            MonthNames: Names(dates.MonthNames, 12, target.Bcp47, "MonthNames"),
-            MonthAbbr: Names(dates.AbbreviatedMonthNames, 12, target.Bcp47, "AbbreviatedMonthNames"),
-            DayNames: Names(dates.DayNames, 7, target.Bcp47, "DayNames"),
-            DayAbbr: Names(dates.AbbreviatedDayNames, 7, target.Bcp47, "AbbreviatedDayNames"),
-
-            // Designators are checked for null-ness by the type system and for nothing else:
-            // CLDR carries an empty AM or PM designator for some locales, so an emptiness check
-            // here would reject data the engine is required to reproduce faithfully.
-            AmDesignator: dates.AMDesignator,
-            PmDesignator: dates.PMDesignator);
+            MonthNames: Names(names[2], 12, target.Bcp47, "month names"),
+            MonthAbbr: Names(names[3], 12, target.Bcp47, "abbreviated month names"),
+            DayNames: Names(names[4], 7, target.Bcp47, "day names"),
+            DayAbbr: Names(names[5], 7, target.Bcp47, "abbreviated day names"),
+            AmDesignator: names[6],
+            PmDesignator: names[7]);
     }
 
     /// <summary>
-    /// The culture's date-name data with the Gregorian calendar forced, whatever its default is.
+    /// The locale's row of <c>excel-locale-names.tsv</c>: LCID, tag, months, abbreviated months, days,
+    /// abbreviated days, AM, PM. The names are Excel's own; ICU's differ in a third of the locales.
     /// </summary>
-    /// <param name="basis">The culture as the runtime supplies it.</param>
-    /// <param name="tag">The BCP-47 tag, for the failure message.</param>
-    /// <returns>Date-name data whose calendar is Gregorian.</returns>
-    /// <exception cref="InvalidOperationException">The culture will not accept the calendar.</exception>
-    internal static DateTimeFormatInfo GregorianDateNames(CultureInfo basis, string tag)
+    private static string[] ExcelNames(CultureTarget target)
     {
-        ArgumentNullException.ThrowIfNull(basis);
-
-        // Clone: GetCultureInfo hands back a cached read-only instance, and mutating the cache
-        // would leak this calendar into every later lookup in the process.
-        var writable = (CultureInfo)basis.Clone();
-        try
+        using Stream stream = typeof(CultureSnapshotReader).Assembly.GetManifestResourceStream("excel-locale-names.tsv")
+            ?? throw Failure(target.Bcp47, "the tool carries no excel-locale-names.tsv");
+        using var reader = new StreamReader(stream);
+        string key = target.LocaleId.ToString("X4", CultureInfo.InvariantCulture) + "\t";
+        while (reader.ReadLine() is string line)
         {
-            // Localized, not USEnglish: §10 renders `mmmm` in the section culture's own language,
-            // so the Gregorian months have to arrive translated, not in English.
-            writable.DateTimeFormat.Calendar = new GregorianCalendar(GregorianCalendarTypes.Localized);
-        }
-        catch (ArgumentException ex)
-        {
-            throw Failure(tag, $"the Gregorian calendar is not among its OptionalCalendars ({ex.Message})");
+            if (line.StartsWith(key, StringComparison.Ordinal))
+            {
+                return line.Split('\t');
+            }
         }
 
-        if (writable.DateTimeFormat.Calendar is not GregorianCalendar)
-        {
-            throw Failure(
-                tag,
-                $"its calendar stayed {writable.DateTimeFormat.Calendar.GetType().Name} after the assignment");
-        }
-
-        return writable.DateTimeFormat;
+        throw Failure(target.Bcp47, "excel-locale-names.tsv has no row for its LCID");
     }
 
     private static CultureInfo Resolve(string tag)
@@ -124,23 +94,12 @@ internal static class CultureSnapshotReader
         }
     }
 
-    private static string[] Names(string[] source, int count, string tag, string field)
+    private static string[] Names(string cell, int count, string tag, string field)
     {
-        if (source.Length < count)
-        {
-            throw Failure(tag, $"{field} has {source.Length} entries, fewer than the {count} §1 declares");
-        }
-
-        string[] taken = [.. source.Take(count)];
-        for (int index = 0; index < taken.Length; index++)
-        {
-            if (taken[index].Length == 0)
-            {
-                throw Failure(tag, $"{field}[{index}] is empty");
-            }
-        }
-
-        return taken;
+        string[] names = cell.Split('|');
+        return names.Length == count && Array.TrueForAll(names, static name => name.Length > 0)
+            ? names
+            : throw Failure(tag, $"{field} has {names.Length} entries and §1 declares {count}, none of them empty");
     }
 
     private static int[] Sizes(int[] source, string tag)

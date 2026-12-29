@@ -37,43 +37,13 @@ public sealed class CultureSnapshotReaderTests
     }
 
     [Fact]
-    public void A_non_Gregorian_default_calendar_does_not_reach_the_snapshot()
+    public void The_names_are_Excels_and_not_the_runtimes()
     {
-        // The one silent-corruption path this tool has. fa-IR defaults to the Persian calendar, so
-        // without the forcing FS-02 §10.1 requires, month 1 would be فروردین while §10 indexes with
-        // a Gregorian month number. Asserting inequality rather than the literal keeps the test
-        // honest across ICU versions: whatever the names are, they must not be the default
-        // calendar's.
-        //
-        // fa-IR is not a §15.4 culture, and does not need to be: the forcing is the same code path
-        // for every culture, and no §15.4 culture still has a non-Gregorian default. ar-SA did
-        // (UmAlQura) until newer ICU/CLDR data made Gregorian its default, which left this test
-        // proving nothing. th-TH would not do either: the Thai Buddhist calendar changes only the
-        // year, so its month names are the Gregorian ones and the inequality below could not hold.
-        var persian = CultureInfo.GetCultureInfo("fa-IR");
-        persian.DateTimeFormat.Calendar.ShouldNotBeOfType<GregorianCalendar>(
-            "fa-IR's default calendar is Gregorian on this runtime, so this test proves nothing "
-            + "any more — find another culture whose default calendar has its own month names, "
-            + "or drop the test with the reason recorded.");
+        CultureRow german = CultureSnapshotReader.Read(new CultureTarget(0x0407, "de-DE"));
+        CultureRow russian = CultureSnapshotReader.Read(new CultureTarget(0x0419, "ru-RU"));
 
-        CultureRow row = CultureSnapshotReader.Read(new CultureTarget(0x0429, "fa-IR"));
-
-        row.MonthNames[0].ShouldNotBe(persian.DateTimeFormat.MonthNames[0]);
-        row.MonthNames[0].ShouldBe(
-            CultureSnapshotReader.GregorianDateNames(persian, "fa-IR").MonthNames[0]);
-    }
-
-    [Fact]
-    public void Forcing_the_calendar_does_not_disturb_the_shared_culture_cache()
-    {
-        // GetCultureInfo hands back a process-wide cached instance. If the reader mutated it
-        // instead of a clone, the first culture read would change what every later read — in the
-        // tool and in the whole test host — sees.
-        string before = CultureInfo.GetCultureInfo("fa-IR").DateTimeFormat.Calendar.GetType().Name;
-
-        _ = CultureSnapshotReader.Read(new CultureTarget(0x0429, "fa-IR"));
-
-        CultureInfo.GetCultureInfo("fa-IR").DateTimeFormat.Calendar.GetType().Name.ShouldBe(before);
+        german.MonthAbbr[2].ShouldBe("Mrz");
+        russian.MonthNames[0].ShouldBe("Январь");
     }
 
     [Fact]

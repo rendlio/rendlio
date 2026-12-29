@@ -110,13 +110,11 @@ public static class SegmentFillResolver
             if (fillIndex >= 0)
             {
                 // §17 words `n` against "remaining cell width" and says nothing about how two fills
-                // would divide it, so this module does not infer one — OPEN-8 is the probe that
-                // would settle it. Unreachable from here: §4 emits a token for the first `*` of a
+                // would divide it. Unreachable from here: §4 keeps a token for the last `*` of a
                 // section only and records W2108 for each of the rest, and §6 applies one section.
                 throw new ArgumentException(
-                    "FS-02 §17 resolves one fill per display and §4 emits no more than one per "
-                    + "section (the rest are W2108); two would divide the remaining width by a rule "
-                    + "no section of FS-02 states — OPEN-8.",
+                    "FS-02 §17 resolves one fill per display and §4 keeps no more than one per "
+                    + "section (the rest are W2108).",
                     nameof(segments));
             }
 
@@ -169,9 +167,8 @@ public static class SegmentFillResolver
     /// <remarks>
     /// <para>Rule 4's own two clauses are the caller's, not this member's. <b>Whether</b> to call it
     /// is rule 1 and rule 3 — only a <see cref="FormatResult.NumericHashEligible"/> display whose
-    /// rule 2 width exceeds <c>A</c> is hashed, so text (which clips or spills per FS-03), booleans
-    /// and errors (OPEN-5's M1 default: clip, never hash) never reach here — and clipping the result
-    /// to the cell is FS-03's, which is what makes the <c>max(1, …)</c> safe rather than an
+    /// rule 2 width exceeds <c>A</c> is hashed, so text (which clips or spills per FS-03)
+    /// never reaches here — and clipping the result to the cell is FS-03's, which is what makes the <c>max(1, …)</c> safe rather than an
     /// overflow: a column too narrow for one <c>#</c> still shows the one <c>#</c> rule 4 asks for,
     /// clipped.</para>
     /// <para>The <c>#</c> is rule 4's own character and is spelled here rather than shared with

@@ -44,21 +44,9 @@ always; `E-`: only if negative"); `A7`/`A8` are the same step's "zero-padded to 
 digits emitted if needed)"; `A9` is step 1's second sentence; `A6` is step 3's `floor` read as the
 floor it says; `A10` is step 6's "emit mantissa per §7 steps 6–9" composed with §7 step 8.
 
-Two readings of step 6 are worth naming, because the code takes one of them and the fixture pins it:
-
-- **The exponent is emitted whole, at its marker.** Step 6 spells it as one quantity — "emit `|exp|`
-  zero-padded to `xd` digits" — and `xd` is `ExponentToken.MinDigits`, the count of the placeholders
-  after the marker. So each exponent placeholder is a unit of that width rather than a site of its
-  own, and the pad character is the step's own zero whatever the code wrote. `A7` and `A8` are the
-  two halves of that rule; no case here writes a `#` or `?` in the exponent, because §8 gives that
-  spelling the same zero pad and there is nothing distinct to assert.
-- **The mantissa's sign is §7 step 8's.** OPEN-17's two readings coincide here: a non-zero value has
-  a mantissa of magnitude at least 1, so the mantissa can never round its own sign away the way §7's
-  `0.0` on −0.04 does.
-
-`E+0` and `.0E+0` — a scientific section with no mantissa integer placeholder, which step 3 would
-divide by — are **not** in this fixture. §5 step 6 rejects them as grammar violations, they are
-OPEN-15's territory, and `NumberFormatCompilerTests` owns them.
+The exponent pads like §7's placeholders do: a `0` with a zero, a `?` with the room of a digit (`0.0E+?0`
+on 12 is `1.2E+ 1`). `.0E+0` prints a mantissa below 1, and `E+0` is invalid; `NumberFormatCompilerTests`
+and `ScientificSectionRenderingTests` hold those.
 
 ## Provenance
 

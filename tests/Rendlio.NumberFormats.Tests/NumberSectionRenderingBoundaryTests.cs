@@ -69,40 +69,9 @@ public sealed class NumberSectionRenderingBoundaryTests
     }
 
     [Fact]
-    public void A_pad_only_field_emits_only_pads()
-    {
-        // `?` is the placeholder that occupies its position without a digit in it (§4), so a value
-        // with nothing to put there renders the width and no glyphs. OPEN-1 owns the pad's width;
-        // the character is §4's own word for it, a space.
-        Render("???", 0).Segments.ShouldBe([new OutText("   ")]);
-        Render("?.??", 0).Segments.ShouldBe([new OutText(" .  ")]);
-        Render("??,??0", -5).Segments.ShouldBe([new OutText("    -5")]);
-    }
-
-    [Fact]
-    public void The_sign_goes_after_a_leading_skip_and_a_leading_fill_too()
-    {
-        // Step 8 places the minus "after any leading literals". A skip and a fill are not literals,
-        // but they are emitted at their token positions (step 10) and they sit left of the numeric
-        // core just as `"x"` does — and both break the run, so the minus cannot drift into the
-        // segment before it.
-        Render("_(\"x\"0.0", -5).Segments.ShouldBe([new OutSkip('('), new OutText("x-5.0")]);
-        Render("*-\"x\"0.0", -5).Segments.ShouldBe([new OutFill('-'), new OutText("x-5.0")]);
-
-        // A skip between the literal and the digits, so the minus's segment starts with it.
-        Render("\"x\"_(0.0", -5).Segments.ShouldBe(
-        [
-            new OutText("x"),
-            new OutSkip('('),
-            new OutText("-5.0"),
-        ]);
-    }
-
-    [Fact]
     public void A_section_with_no_integer_placeholder_scales_and_pads_like_any_other()
     {
-        // OPEN-18 names three spellings — `.00`, `.0%` and `.0,`. The fixtures carry the first two;
-        // this is the third, where the ÷1000 of step 2 and the digit emission of step 6 both apply
+        // The fixtures carry `.00` and `.0%`; this is `.0,`, where the ÷1000 of step 2 and the digit emission of step 6 both apply
         // to a section that has no integer placeholder for either of them to land on.
         Render(".0,", 12345678).Segments.ShouldBe([new OutText("12345.7")]);
 

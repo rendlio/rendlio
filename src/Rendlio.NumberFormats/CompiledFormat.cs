@@ -97,12 +97,11 @@ public sealed record NumberSpec(
 /// The literal denominator when the code writes digits after the <c>/</c> (<c>?/16</c>), else null.
 /// </param>
 /// <param name="HasIntegerPart">
-/// Whether integer digit placeholders precede the fraction group; false is §9 step 6's improper
-/// mode.
+/// Whether integer digit placeholders precede the fraction group; false is an improper fraction.
 /// </param>
 /// <param name="ZeroForced">
-/// Whether the fraction group uses <c>0</c> placeholders, which forces the fraction to render even
-/// when the numerator is zero (§9 step 4).
+/// Whether the numerator uses a <c>0</c> placeholder, which shows the fraction even when the
+/// numerator is zero (§9 step 5).
 /// </param>
 public sealed record FractionSpec(
     int NumDigits,
@@ -147,7 +146,17 @@ public sealed record FormatSection(
     CultureSpec Culture,
     uint? Color,
     bool TwelveHour,
-    bool Elapsed1904Negatable);
+    bool Elapsed1904Negatable)
+{
+    /// <summary>The ten digits of the section's numeral shape (§15 rule 1), or null for 0–9.</summary>
+    internal string? Digits { get; init; }
+
+    /// <summary>
+    /// Whether a <c>[$-…]</c> modifier names the section's locale. <c>A/P</c> then prints the locale's
+    /// designators and not the letters (§10.4).
+    /// </summary>
+    internal bool NamesLocale { get; init; }
+}
 
 /// <summary>
 /// A compiled format program (FS-02 §5): immutable, shared across threads, and memoised by

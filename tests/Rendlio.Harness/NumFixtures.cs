@@ -86,8 +86,7 @@ internal static partial class NumFixtures
     internal const string LocaleLcid = "NUM/locale-lcid";
 
     /// <summary>
-    /// FS-02 §10.4 — the four designator spellings, each at an AM and a PM hour: the probe input
-    /// FS-02 OPEN-7's task names, and the first of the two sites that pin its lowercase reading.
+    /// FS-02 §10.4 — the four designator spellings, each at an AM and a PM hour.
     /// </summary>
     internal const string AmpmCase = "NUM/ampm-case";
 
@@ -391,7 +390,8 @@ internal static partial class NumFixtures
     /// <see cref="Placeholders"/>'s cells: FS-02 §18 rows 7, 8, 9, 24 and 47, then the cases §7's
     /// own steps state and no §18 row reaches — the <c>.5</c> shape of step 6, step 5's carry, the
     /// surplus run and its right-to-left assignment, the <c>?</c> pads, a forced-zero pad under a
-    /// minus, and the three readings FS-02's OPEN-16 to OPEN-18 rows carry.
+    /// minus, the minus beside a <c>?</c>, a section without an integer placeholder, and a value
+    /// that rounds to zero.
     /// </summary>
     internal static IReadOnlyList<NumFixtureCell> PlaceholderCells { get; } =
     [
@@ -537,8 +537,7 @@ internal static partial class NumFixtures
     /// fictitious dates and the weekday table around them, the negative-serial hash fill, and
     /// §10.4's four designator spellings — <c>AM/PM</c>, <c>A/P</c> and <c>a/p</c> each at an AM
     /// and a PM hour, the lowercase <c>am/pm</c> at a PM hour only (its AM cell is
-    /// <see cref="AmpmCase"/>'s, the FS-02 OPEN-7 probe input that carries all four spellings at
-    /// both hours).
+    /// <see cref="AmpmCase"/>'s, which carries all four spellings at both hours).
     /// </summary>
     /// <remarks>
     /// <para>The serials carrying a time are chosen so the day fraction is an exact short decimal:
@@ -546,7 +545,7 @@ internal static partial class NumFixtures
     /// seconds, so nothing here rests on a value that only nearly lands on the second it claims —
     /// and so are the quarter-day designator values, <c>44927.25</c>, <c>44927.5</c> and
     /// <c>0.5</c>. <c>45000.5209</c> is FS-02 §18 row 35's value and is deliberately NOT one of
-    /// those — it is the row that exercises rounding to the displayed minute.</para>
+    /// those: it is cut to the displayed minute.</para>
     /// <para>Duplicate codes are intentional (<c>m/d/yyyy</c> appears four times over four
     /// serials): the styles part folds them into one <c>numFmt</c> and points every cell's
     /// <c>xf</c> at it, which is also what a real workbook does.</para>
@@ -737,6 +736,14 @@ internal static partial class NumFixtures
         NumFixtureCell.OfNumber("[XYZ]0", GrammarProbeValue),
         NumFixtureCell.OfNumber("[123]0", GrammarProbeValue),
         NumFixtureCell.OfNumber("[Color99]0", GrammarProbeValue),
+
+        // The eras are Japan's: the same tokens in the Japanese locale are dropped and reported, where
+        // the cells above print the year. And the Buddhist year beside B2.
+        NumFixtureCell.OfNumber("[$-411]ggge\"年\"m\"月\"d\"日\"", EraProbeSerial),
+        NumFixtureCell.OfNumber("[$-411]gee\"年\"", EraProbeSerial),
+        NumFixtureCell.OfNumber("[$-411][Red]gg", EraProbeSerial),
+        NumFixtureCell.OfNumber("d/m/bbbb", EraProbeSerial),
+        NumFixtureCell.OfNumber("[DBNum1][$-804]0", 1234.5),
     ];
 
     /// <summary>
@@ -786,11 +793,11 @@ internal static partial class NumFixtures
     /// rule 1).
     /// </summary>
     /// <remarks>
-    /// <para>§17 rule 1 is a rule about the <em>value kind</em> — "Text is never hashed … Booleans
-    /// are never hashed; errors per OPEN-5" — so like §13's fixture this one varies the value as
+    /// <para>§17 rule 1 is a rule about the <em>value kind</em> — a number, a date, a boolean and an
+    /// error are hashed, a text is not — so like §13's fixture this one varies the value as
     /// well as the code, and four of its cells carry the same <c>0.00</c> on purpose: an expectation
-    /// that changed the code as well as the kind could not tell "text is never hashed" from "that
-    /// code does not hash".</para>
+    /// that changed the code as well as the kind could not tell "a text is not hashed" from
+    /// "that code does not hash".</para>
     /// <para><b>The column is deliberately NARROW (<see cref="HashFillColumnWidth"/>)</b>, which is
     /// the geometry the later FS-03/FS-06 tier needs and which the engine tier asserted today cannot
     /// see: the engine returns an unhashed rendering and a flag, and §17 rules 2–4 run in layout. The
@@ -813,14 +820,14 @@ internal static partial class NumFixtures
         NumFixtureCell.OfText("0.00", "abc"),
         NumFixtureCell.OfText("@", "abc"),
 
-        // §12 rule 4: a number through a text-only code is class Text, so not even a numeric value
-        // is hashed once it has been routed through an `@`.
+        // §12 rule 4: a number through a text-only code is class Text, and is printed in full
+        // until layout can shorten it as Excel does (OPEN-6).
         NumFixtureCell.OfNumber("@", 1234.567),
 
-        // §13: "Booleans are never hashed", under the same code the numeric cell above hashes.
+        // §13: a boolean is hashed too.
         NumFixtureCell.OfBoolean("0.00", value: true),
 
-        // §13 and OPEN-5's M1 default — clip, never hash. `#DIV/0!` rather than one of the six
+        // So is an error. `#DIV/0!` rather than one of the six
         // dynamic-array literals, because those are the ones Excel will not load (§9.2).
         NumFixtureCell.OfError("0.00", "#DIV/0!"),
 
@@ -836,7 +843,7 @@ internal static partial class NumFixtures
     /// <summary>
     /// <see cref="LocaleLcid"/>'s cells: FS-02 §18 rows 27, 43 and 44, then one cell per clause of
     /// §15 that no §18 row reaches — the currency literal at its two spellings and the bare <c>$</c>
-    /// beside them, the 26-culture boundary in both directions, and rules 1 and 2 alone and composed
+    /// beside them, locales that change no separator, numeral shapes, and rules 1 to 3 alone and composed
     /// with the rule that follows them.
     /// </summary>
     /// <remarks>
@@ -865,12 +872,11 @@ internal static partial class NumFixtures
         NumFixtureCell.OfNumber("[$USD -409]#,##0.00", 1234.5),
         NumFixtureCell.OfNumber("$#,##0.00", 1234.5),
 
-        // §15 rule 4's boundary in both directions: 041F is the twenty-sixth and last LCID §15.4
-        // lists, and 0463 is outside the set, so it takes rule 3 and the engine culture.
+        // Two locales that change no separator: one of §15.4's engine cultures, and one that is none.
         NumFixtureCell.OfNumber("[$-41F]#,##0.00", 1234.5),
         NumFixtureCell.OfNumber("[$-0463]#,##0.00", 1234.5),
 
-        // §15 rule 1, onto each side of the lookup that follows it.
+        // §15 rule 1: the numeral shape 04 prints Devanagari digits, whatever the locale.
         NumFixtureCell.OfNumber("[$-04010409]#,##0.00", 1234.5),
         NumFixtureCell.OfNumber("[$-04010463]#,##0.00", 1234.5),
 
@@ -879,6 +885,10 @@ internal static partial class NumFixtures
         NumFixtureCell.OfNumber("[$-F400]", 44927.75),
         NumFixtureCell.OfNumber("[$-1F800]", 44927),
         NumFixtureCell.OfNumber("[$-F800]dddd, mmmm dd, yyyy", 44927),
+
+        // A calendar the engine does not print, and a locale Excel does not know: the two that report.
+        NumFixtureCell.OfNumber("[$-1070000]d/m/yyyy", 44927),
+        NumFixtureCell.OfNumber("[$-FFFF]#,##0.00", 1234.5),
     ];
 
     /// <summary>
@@ -887,19 +897,10 @@ internal static partial class NumFixtures
     /// spelling and the half of the day are the only two things that differ between any two cells.
     /// </summary>
     /// <remarks>
-    /// <para>This is the input FS-02 OPEN-7's task names, and the <b>first</b> of the two sites its
-    /// row says pin §10.4's reading — "<c>AM/PM</c> in any letter case renders the culture
-    /// designators". The lowercase <c>am/pm</c> pair is the row's whole subject; the other three
-    /// spellings are its controls, and they sit beside it so a printed page shows all four at both
-    /// hours at once. The second site is <see cref="DateTokens"/>' <c>A30</c>, which carries the
-    /// lowercase spelling at the PM hour only.</para>
     /// <para>The codes are spelled exactly as <see cref="DateTokenCells"/> spells them — <c>h:mm</c>
     /// for the two long designators, <c>hh:mm</c> for the two short ones — so every code here already
     /// has its <c>spec/fuzz-seeds/NumberFormatParser/</c> seed and the two fixtures pin one reading
     /// through one set of codes.</para>
-    /// <para>What is asserted is the documented fallback and nothing measured: what Excel prints for
-    /// the lowercase spelling is exactly what the row asks, and it is queued to the FS-13 §2 rig.
-    /// If the rig finds otherwise, §10.4 moves and both fixtures move with it.</para>
     /// </remarks>
     internal static IReadOnlyList<NumFixtureCell> AmpmCaseCells { get; } =
     [
@@ -907,7 +908,7 @@ internal static partial class NumFixtures
         NumFixtureCell.OfNumber("h:mm AM/PM", 44927.25),
         NumFixtureCell.OfNumber("h:mm AM/PM", 44927.75),
 
-        // OPEN-7's subject: the lowercase spelling at both hours, beside its uppercase twin.
+        // The lowercase spelling, which prints the same capitals.
         NumFixtureCell.OfNumber("h:mm am/pm", 44927.25),
         NumFixtureCell.OfNumber("h:mm am/pm", 44927.75),
 
@@ -1156,7 +1157,7 @@ internal static partial class NumFixtures
         NumBuiltinCase.OfNumber(19, "h:mm:ss AM/PM", BuiltinDateProbe),
         NumBuiltinCase.OfNumber(20, "h:mm", BuiltinDateProbe),
         NumBuiltinCase.OfNumber(21, "h:mm:ss", BuiltinDateProbe),
-        NumBuiltinCase.OfNumber(22, "m/d/yy h:mm", BuiltinDateProbe),
+        NumBuiltinCase.OfNumber(22, "m/d/yyyy h:mm", BuiltinDateProbe),
 
         // Ids 23–26: §16's reserved non-date block — General, and a number to render through it.
         NumBuiltinCase.OfNumber(23, "General", BuiltinNumberProbe),

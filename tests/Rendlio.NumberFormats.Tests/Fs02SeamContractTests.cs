@@ -36,23 +36,6 @@ public sealed class Fs02SeamContractTests
     private const string ReportProject = "src/Rendlio.Report/Rendlio.Report.csproj";
     private const string NumberFormatsSources = "src/Rendlio.NumberFormats";
 
-    /// <summary>§9's render suite — the site FS-02's OPEN-23 and OPEN-24 rows name.</summary>
-    private const string FractionTests =
-        "tests/Rendlio.NumberFormats.Tests/FractionSectionRenderingTests.cs";
-
-    /// <summary>§8's render suite, swept beside §9's because the renumber reached both files.</summary>
-    private const string ScientificTests =
-        "tests/Rendlio.NumberFormats.Tests/ScientificSectionRenderingTests.cs";
-
-    /// <summary>The fixture README OPEN-23's task names alongside the suite.</summary>
-    private const string FractionReadme = "spec/fixtures/NUM/fractions/README.md";
-
-    /// <summary>§12's suite — the site FS-02's OPEN-6 row names for the ordering reading it ships.</summary>
-    private const string TextTests = "tests/Rendlio.NumberFormats.Tests/TextSectionTests.cs";
-
-    /// <summary>The fixture README OPEN-6's task names alongside the suite.</summary>
-    private const string TextAtReadme = "spec/fixtures/NUM/text-at/README.md";
-
     /// <summary>
     /// The trees outside <c>docs/FS</c> that cite FS-02's Open-decisions register by name. Roots
     /// rather than file names, so a preset, a schema or a NUM fixture added later is swept without
@@ -117,26 +100,6 @@ public sealed class Fs02SeamContractTests
         @"^\s{4}(?<member>[A-Za-z][A-Za-z0-9]*)[,\s}]+//\s*(?<code>W2[0-9]{3})\s*\|(?<id>[^|]*)\|(?<status>[^|]*)\|",
         RegexOptions.Multiline);
 
-    /// <summary>An <c>Open decisions</c> row: <c>| OPEN-n | question | discovery task |</c>.</summary>
-    private static readonly Regex OpenRow = new(
-        @"^\|\s*OPEN-(?<number>[0-9]+)\s*\|(?<question>[^|]*)\|(?<task>[^|]*)\|",
-        RegexOptions.Multiline);
-
-    /// <summary>
-    /// A test class an Open-decisions row names as the site that pins the reading it ships — the
-    /// <c>the pinned sites are …</c> and <c>re-point … at it</c> clauses. Backtick-bounded, so prose
-    /// that merely mentions a suite in passing does not make it that row's pinned site, and the
-    /// member is captured separately because one of the three rows names a single test method.
-    /// </summary>
-    private static readonly Regex PinnedTestClass = new(
-        @"`(?<class>[A-Za-z][A-Za-z0-9]*Tests)(?<member>\.[A-Za-z_][A-Za-z0-9_]*)?`",
-        RegexOptions.None);
-
-    /// <summary>An <c>OPEN-n</c> citation, wherever a source file or a fixture README makes one.</summary>
-    private static readonly Regex OpenCitation = new(
-        @"OPEN-(?<number>[0-9]+)",
-        RegexOptions.None);
-
     /// <summary>
     /// A citation that names FS-02's register and then a row of it — the only form whose number
     /// this module's table is the oracle for. Bold and <c>&lt;b&gt;</c> are admitted because the
@@ -148,25 +111,11 @@ public sealed class Fs02SeamContractTests
         RegexOptions.None);
 
     /// <summary>
-    /// A row of the register as a <i>citable</i> row, which is <see cref="OpenLine"/>'s set plus
-    /// the rows that have been struck. The convention on resolving a row is to keep its number in
-    /// the table and strike it — <c>| ~~OPEN-13~~ **RESOLVED** (RE-392) |</c> in FS-06 — and four
-    /// modules carry such rows today: FS-06 (1, 13, 18), FS-08 (1, 3) and FS-10 (8) in this
-    /// <c>OPEN-n</c> form, and FS-04 in the bare-numeric form its own register uses. A citation of
-    /// a struck row is correct, so a register read without them would call it dead; FS-02 has none
-    /// yet, which is exactly why this has to be written before it does.
+    /// A row of FS-02's register of open decisions, a struck one included: a resolved row keeps its
+    /// number, so a citation of it is correct.
     /// </summary>
     private static readonly Regex CitableOpenRow = new(
         @"^\|\s*~{0,2}OPEN-(?<number>[0-9]+)~{0,2}[\s|]",
-        RegexOptions.None);
-
-    /// <summary>
-    /// An Open-decisions row identified by its number alone, for the reads that need the row's whole
-    /// line. <see cref="OpenRow"/> splits the row into cells and cannot be used where the text may
-    /// contain a pipe of its own — OPEN-22's <c>|v|</c> is one.
-    /// </summary>
-    private static readonly Regex OpenLine = new(
-        @"^\|\s*OPEN-(?<number>[0-9]+)\s*\|",
         RegexOptions.None);
 
     /// <summary>A row of FS-12 §5's registry: <c>| limit | env | cli | default | on breach |</c>.</summary>
@@ -722,25 +671,6 @@ public sealed class Fs02SeamContractTests
     }
 
     [Fact]
-    public void A_prestringified_argument_would_lose_the_specifier_FS02_publishes()
-    {
-        // §1 consequence 3 rules that MessageArgs carries values, not strings, and gives a
-        // concrete reason: string is not IFormattable, so W2104's 0x{lcid:X4} silently stops
-        // zero-padding. It is the one argument in the seam that is a claim about runtime
-        // behaviour rather than about a document, so it is worth executing rather than reading.
-        string template = WarningRow.Matches(RepoPaths.Text(Fs02))
-            .Single(static row => string.Equals(row.Groups["code"].Value, "W2104", StringComparison.Ordinal))
-            .Groups["template"].Value.Trim();
-        template.ShouldContain("0x{lcid:X4}");
-
-        var table = WarningMessageTable.Create(
-            [new WarningMessageDefinition("W2104", Positional(template, out _))]);
-
-        table.Format("W2104", [0x0409, "en-US"]).ShouldContain("0x0409");
-        table.Format("W2104", ["409", "en-US"]).ShouldContain("0x409");
-    }
-
-    [Fact]
     public void The_caching_rule_rests_on_FS09s_aggregation_still_capping_at_twenty()
     {
         // §5's caching-vs-diagnostics rule justifies report-once-per-cache-key by naming the
@@ -1096,140 +1026,6 @@ public sealed class Fs02SeamContractTests
     }
 
     [Fact]
-    public void The_two_new_open_rows_carry_a_discovery_task_and_the_register_is_contiguous()
-    {
-        // Anything genuinely unpinned becomes an OPEN-n row with a discovery task and a shipping
-        // fallback, never an inference. A row with an empty task cell is a decision quietly
-        // parked; contiguity is what stops the next writer reusing a number.
-        MatchCollection rows = OpenRow.Matches(RepoPaths.Text(Fs02));
-        int[] numbers =
-        [
-            .. rows.Select(static row => int.Parse(row.Groups["number"].Value, CultureInfo.InvariantCulture)).Order(),
-        ];
-
-        numbers.ShouldBe(Enumerable.Range(1, numbers.Length));
-        numbers.ShouldContain(11);
-        numbers.ShouldContain(12);
-
-        foreach (Match row in rows)
-        {
-            row.Groups["question"].Value.Trim().ShouldNotBeEmpty();
-            row.Groups["task"].Value.Trim().ShouldNotBeEmpty();
-        }
-
-        // Both new rows say what ships while they stay open, which is what keeps a gap from
-        // reading as a blocked feature. OPEN-11 still ships a fallback; OPEN-12 no longer does —
-        // RE-777 pinned 41–44 from the oracle, so what it now has to state is the shipped answer,
-        // and the row is narrowed to the ECMA-376 cross-check that was never available.
-        Row(rows, "11").ShouldContain("documented fallback");
-        Row(rows, "12").ShouldContain("Transcribed and shipped");
-    }
-
-    [Fact]
-    public void OPEN_15_counts_the_same_list_in_all_four_places()
-    {
-        // OPEN-15 is a list of rejections that grows every time a child meets another degenerate
-        // code, and the row states its length four times: the lead, the two halves of the lead's
-        // split, and the closing "the probe covered none of these n". A count that moves in one
-        // place only leaves the row telling a reader that a different number of things is
-        // unmeasured than it enumerates — and nothing else in the tree can notice, because the
-        // list is prose.
-        string row = Row(OpenRow.Matches(RepoPaths.Text(Fs02)), "15");
-
-        int lead = CountedWord(row, @"\*\*(?<count>[A-Za-z]+) degenerate token combinations");
-        int oneSlot = CountedWord(row, @"(?<count>[A-Za-z]+) of them a shape the");
-        int wrongAlgorithm = CountedWord(row, @"and (?<count>[A-Za-z]+) a token whose only algorithm");
-
-        (oneSlot + wrongAlgorithm).ShouldBe(
-            lead,
-            customMessage: $"OPEN-15 says it carries {NumberWord(lead)} constructs and then splits "
-                + $"them {NumberWord(oneSlot)} + {NumberWord(wrongAlgorithm)}.");
-        CountedWord(row, @"All (?<count>[A-Za-z]+) are implemented as W2101").ShouldBe(lead);
-        CountedWord(row, @"probed none of these (?<count>[A-Za-z]+)").ShouldBe(lead);
-    }
-
-    [Fact]
-    public void The_open_rows_pinned_to_a_test_class_are_cited_from_that_class_and_no_other()
-    {
-        // The hazard this register has already been through three times. `main` takes the next free
-        // OPEN number while a branch holds two of its own, so every citation on the branch shifts by
-        // one — and a citation that misses the shift does not dangle, it lands on somebody else's
-        // row and reads as deliberate, which is strictly worse than a broken link.
-        // The_two_new_open_rows_… above cannot see it: that test asserts the register's *shape* —
-        // contiguous, every row with a question and a task — and never whether a citation points at
-        // the row it means.
-        //
-        // The rows are their own oracle. Four of the twenty-six name the suite that pins the
-        // reading they ship, in a "the pinned sites are …" or "re-point … at it" clause, so a
-        // citation of one of those four from a different suite is provably stale. Rows that name no
-        // suite — OPEN-2's tie rule, OPEN-15's rejection list, §7's OPEN-16/17/18 — are citable from
-        // anywhere and are deliberately left alone.
-        // Whole lines rather than OpenRow's cells, and the reason is load-bearing: OPEN-22's
-        // question writes the magnitude bound as `|v|`, so a cell regex bounded by `[^|]*` stops
-        // there and never reaches the "the pinned sites are …" clause at the end of its task. Read
-        // that way the map would silently hold two rows instead of three, and the sweep below would
-        // stop being able to see a citation of OPEN-22 at all — which is the one it exists for. Each
-        // row is a single markdown line, so a line is the safe unit.
-        Dictionary<string, string> pinned = [];
-        foreach (string line in RepoPaths.Lines(Fs02))
-        {
-            Match row = OpenLine.Match(line);
-            Match named = PinnedTestClass.Match(line);
-            if (row.Success && named.Success)
-            {
-                pinned.Add(row.Groups["number"].Value, named.Groups["class"].Value);
-            }
-        }
-
-        // Read before anything is compared against it: a map that found nothing would make the
-        // sweep below pass vacuously, which is the one failure this test cannot afford.
-        pinned.Count.ShouldBe(5);
-        pinned["6"].ShouldBe(nameof(TextSectionTests));
-        pinned["22"].ShouldBe(nameof(ElapsedRenderingTests));
-        pinned["23"].ShouldBe(nameof(FractionSectionRenderingTests));
-        pinned["24"].ShouldBe(nameof(FractionSectionRenderingTests));
-        pinned["27"].ShouldBe(nameof(RegionalCompositionTests));
-
-        // Forward: both of §9's rows are cited from every site their own task names.
-        RepoPaths.Text(FractionTests).ShouldContain("OPEN-23");
-        RepoPaths.Text(FractionTests).ShouldContain("OPEN-24");
-        RepoPaths.Text(FractionReadme).ShouldContain("OPEN-23");
-
-        // …and OPEN-6's two, the same way. The row names the suite because a fixture case for an
-        // unpinned ordering would read as a measured expectation, which is a claim the fixture's own
-        // README makes too — so both sites have to keep citing the row that licenses it.
-        RepoPaths.Text(TextTests).ShouldContain("OPEN-6");
-        RepoPaths.Text(TextAtReadme).ShouldContain("OPEN-6");
-
-        // …and OPEN-24 names one test *method*, which nothing else in the tree would notice being
-        // renamed out from under it. `nameof` is what makes the rename a compile error here.
-        string twentyFour = RepoPaths.Lines(Fs02).Single(
-            static line => line.StartsWith("| OPEN-24 |", StringComparison.Ordinal));
-        PinnedTestClass.Match(twentyFour).Groups["member"].Value.TrimStart('.').ShouldBe(
-            nameof(FractionSectionRenderingTests
-                .A_zero_denominator_placeholder_pads_on_the_left_so_the_number_survives));
-
-        // The converse, which is the half that catches a renumber miss. Scoped to §8's and §9's own
-        // two suites: a row may legitimately have a second suite covering its seams — OPEN-22 has
-        // ElapsedRenderingBoundaryTests beside the one it names — so this asks only that the files
-        // this section owns cite no row pinned somewhere else.
-        foreach (string site in (string[])[FractionTests, ScientificTests])
-        {
-            string suite = Path.GetFileNameWithoutExtension(site);
-            foreach (Match citation in OpenCitation.Matches(RepoPaths.Text(site)))
-            {
-                string number = citation.Groups["number"].Value;
-                if (pinned.TryGetValue(number, out string? owner))
-                {
-                    owner.ShouldBe(
-                        suite,
-                        $"{suite} cites OPEN-{number}, which FS-02 pins to {owner}");
-                }
-            }
-        }
-    }
-
-    [Fact]
     public void Every_qualified_citation_outside_the_FS_tree_names_a_row_the_register_has()
     {
         // The other half of the renumber hazard the test above is written against, and the half
@@ -1371,9 +1167,6 @@ public sealed class Fs02SeamContractTests
 
     private static string Line(string relative, Func<string, bool> predicate) =>
         RepoPaths.Lines(relative).Single(predicate);
-
-    private static string Row(MatchCollection rows, string number) =>
-        rows.Single(row => string.Equals(row.Groups["number"].Value, number, StringComparison.Ordinal)).Value;
 
     private static int CountedWord(string document, string pattern) =>
         NumberWords[Regex.Match(document, pattern, RegexOptions.None)

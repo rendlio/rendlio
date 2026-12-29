@@ -1054,7 +1054,7 @@
       "sha256": "248220c5a387502d6abaff5931776dac9f29a252a79084fabf98f6414806c281",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/NUM/ampm-case/README.md §\"Excel verdict\" and the unpublished oracle-probe record FS-02-num-fixture-load §12 — an ordinary readable workbook: eight numeric cells over FS-02 §10.4's four designator spellings (`h:mm AM/PM`, `h:mm am/pm`, `hh:mm A/P`, `hh:mm a/p`), each on the same two serials, and all four codes ones NUM/date-tokens already opens with. Nothing in it is meant to be refused. Observed opening in desktop Excel by a tools/fixture-verdicts probe run on the build named below. A load verdict only: what Excel PRINTS for the lowercase designator is FS-02 OPEN-7, queued to the FS-13 §2 rig, and the fixture asserts §10.4's own sentence rather than Excel's rendering.",
+      "evidence": "spec/fixtures/NUM/ampm-case/README.md §\"Excel verdict\" and the unpublished oracle-probe record FS-02-num-fixture-load §12 — an ordinary readable workbook: eight numeric cells over FS-02 §10.4's four designator spellings (`h:mm AM/PM`, `h:mm am/pm`, `hh:mm A/P`, `hh:mm a/p`), each on the same two serials, and all four codes ones NUM/date-tokens already opens with. Nothing in it is meant to be refused. Observed opening in desktop Excel by a tools/fixture-verdicts probe run on the build named below.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -1070,7 +1070,7 @@
       "sha256": "136a9d9ee50ee400fbd1c0830ec78baf23ee18639392b06fe3c515865376b80b",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "the unpublished oracle-probe record FS-02-num-fixture-load §11 — the third styles.xml family this file records: a workbook whose 61 cellXfs entries name built-in numFmtIds directly (0–50 and 58) with a single numFmt redefining one of them, rather than one numFmt per code (§2) or per distinct code (§9.1). Every code in it is one FS-02 §16 publishes and §4 already opened; the shape is what needed the verdict, and it opens whole. §11.2 records what the row does NOT say: nothing about the strings Excel displays, and in particular no evidence about ids 41–44, whose transcription is FS-02 OPEN-12's. Declared in spec/fixtures/NUM/builtins/README.md §\"Excel verdict\".",
+      "evidence": "the unpublished oracle-probe record FS-02-num-fixture-load §11 — the third styles.xml family this file records: a workbook whose 61 cellXfs entries name built-in numFmtIds directly (0–50 and 58) with a single numFmt redefining one of them, rather than one numFmt per code (§2) or per distinct code (§9.1). Every code in it is one FS-02 §16 publishes and §4 already opened; the shape is what needed the verdict, and it opens whole. Declared in spec/fixtures/NUM/builtins/README.md §\"Excel verdict\".",
       "excelBuild": "16.0.20326"
     },
     {
@@ -1083,11 +1083,11 @@
     },
     {
       "path": "spec/fixtures/NUM/cjk-era-detect/input.xlsx",
-      "sha256": "453f70c587c36db4cb7c854179c79f8e6c38067e495df3f3eebc97944ec32faf",
+      "sha256": "42bb2562384015b10a1c70a0bed72a7a46acacfcb14b7d54bb05f1761e386adf",
       "verdict": "refuses-by-design",
       "unsafeToProbe": false,
-      "evidence": "the unpublished oracle-probe record FS-02-era-fixture-load §3 and §4 item 1, with the unpublished oracle-probe record FS-02-num-fixture-load §4 for three of the codes — six of the twenty format codes this fixture carries are codes Excel itself refuses to load, every one of them measured. The era record's §3 carries three: the two that put an era token and a B1/B2 in one code (ggge\"年\"B2m\"月\"d\"日\" and [DBNum1]B1[DBNum2]0, the two cells that make one code report against two feature ids) and the [XYZ]0 of §4's unrecognised-bracketed-modifier row; the earlier record's §4 carries that row's other three, [ENG]0, [123]0 and [Color99]0. Every other era, [DBNumN] and Buddhist-calendar spelling §4 names opens on its own — 23 variants, one code per workbook, each behind a fresh 0.00 control that opened 22 times out of 22. Declared in spec/fixtures/NUM/cjk-era-detect/README.md §\"Excel verdict\".",
-      "excelBuild": "16.0.20326"
+      "evidence": "spec/fixtures/NUM/cjk-era-detect/README.md §\"Excel verdict\" — six of its twenty-five format codes are codes Excel refuses to load, each measured alone, one code per workbook behind a 0.00 control: ggge\"年\"B2m\"月\"d\"日\" and [DBNum1]B1[DBNum2]0, which put an era or a [DBNumN] and a B1/B2 into one code, and [ENG]0, [XYZ]0, [123]0 and [Color99]0. Every other code in it opens on its own. The codes are the point: they are what the engine drops, reports or rejects.",
+      "excelBuild": "16.0.20625"
     },
     {
       "path": "spec/fixtures/NUM/colors/input.xlsx",
@@ -1134,7 +1134,7 @@
       "sha256": "3c408520da1c004e828daf78c8c96084e383e0e4366e5eb9badb8665d773f79a",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "the unpublished oracle-probe record FS-02-num-fixture-load §10 — measured at Excel 16.0.20326 with tools/fixture-verdicts probe, against §3's controls. Five numeric cells over four codes, every one a spelling §4 recognises and FS-02 §17 or §18 row 50 states; the one construct §2's package shape did not have is the `cols` element declaring column A's width, and the file opening whole is what establishes it. The second `*` in `_(* #,##0.00*-_)` is a degradation Excel tolerates rather than a refusal — §4's table already records `*x0*y` as a code that opens — which is why this fixture is not a refusal one where NUM/invalid-formats is. Declared in spec/fixtures/NUM/fill-skip/README.md §\"Excel verdict\"; the load verdict says nothing about what Excel prints, which is FS-02 OPEN-8's.",
+      "evidence": "the unpublished oracle-probe record FS-02-num-fixture-load §10 — measured at Excel 16.0.20326 with tools/fixture-verdicts probe, against §3's controls. Five numeric cells over four codes, every one a spelling §4 recognises and FS-02 §17 or §18 row 50 states; the one construct §2's package shape did not have is the `cols` element declaring column A's width, and the file opening whole is what establishes it. The second `*` in `_(* #,##0.00*-_)` is a degradation Excel tolerates rather than a refusal — §4's table already records `*x0*y` as a code that opens — which is why this fixture is not a refusal one where NUM/invalid-formats is. Declared in spec/fixtures/NUM/fill-skip/README.md §\"Excel verdict\".",
       "excelBuild": "16.0.20326"
     },
     {
@@ -1150,7 +1150,7 @@
       "sha256": "e55e0f4643deeed126b055a36d87f1aabf1f474a1e8e0d7484cb68141592f35d",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "the unpublished oracle-probe record FS-02-num-fixture-load §8 — measured at Excel 16.0.20326 with tools/fixture-verdicts probe, against §3's controls. It opens where the other two NUM/* inputs are refused because it carries no format code at all: FS-02 §16 makes numFmtId 0 implicit, so the styles part declares no numFmt and what varies between cells is the value. Declared in spec/fixtures/NUM/general-11char/README.md §\"Excel verdict\"; the load verdict says nothing about what Excel prints, which is FS-02 OPEN-4 and RE-34's probe.",
+      "evidence": "the unpublished oracle-probe record FS-02-num-fixture-load §8 — measured at Excel 16.0.20326 with tools/fixture-verdicts probe, against §3's controls. It opens where the other two NUM/* inputs are refused because it carries no format code at all: FS-02 §16 makes numFmtId 0 implicit, so the styles part declares no numFmt and what varies between cells is the value. Declared in spec/fixtures/NUM/general-11char/README.md §\"Excel verdict\".",
       "excelBuild": "16.0.20326"
     },
     {
@@ -1166,7 +1166,7 @@
       "sha256": "cdc7b9f41ff44f9078e1ba3353cf9b1f9b22e04b87121162fd061c34d6e11f7c",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "the unpublished oracle-probe record FS-02-num-fixture-load §10 — measured at Excel 16.0.20326 with tools/fixture-verdicts probe, against §3's controls. Ten cells over four codes, each code one another NUM fixture already opens with, and the one construct §2's package shape did not have is the `cols` element declaring a narrow column A; the file opening whole is what establishes it. Its single error cell is `#DIV/0!`, one of the eight literals §9.2 measured as loading from a cached t=\"e\" cell, so unlike NUM/bool-error this is not a refusal fixture. Declared in spec/fixtures/NUM/hash-fill/README.md §\"Excel verdict\"; the load verdict says nothing about what Excel prints in a three-character column, which is FS-02 OPEN-5's and OPEN-3's.",
+      "evidence": "the unpublished oracle-probe record FS-02-num-fixture-load §10 — measured at Excel 16.0.20326 with tools/fixture-verdicts probe, against §3's controls. Ten cells over four codes, each code one another NUM fixture already opens with, and the one construct §2's package shape did not have is the `cols` element declaring a narrow column A; the file opening whole is what establishes it. Its single error cell is `#DIV/0!`, one of the eight literals §9.2 measured as loading from a cached t=\"e\" cell, so unlike NUM/bool-error this is not a refusal fixture. Declared in spec/fixtures/NUM/hash-fill/README.md §\"Excel verdict\".",
       "excelBuild": "16.0.20326"
     },
     {
@@ -1179,11 +1179,11 @@
     },
     {
       "path": "spec/fixtures/NUM/locale-lcid/input.xlsx",
-      "sha256": "bf7a7ee565b21ed67f17c119c0117053506c42c984a7cdfe535da9a1072198a0",
+      "sha256": "e82dd2e2b81add5ebfc3a6392d16c4f33d11949f787483fafbe3ddc6e9a10813",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/NUM/locale-lcid/README.md §\"Excel verdict\" — thirteen numeric cells over thirteen distinct `[$…-LCID]` spellings, every one an ordinary custom number-format code. Observed opening in desktop Excel by a tools/fixture-verdicts probe run, which is what settles that the four spellings a reader would doubt do load: a high-bit LCID (`[$-04010409]`, `[$-04010463]`, `[$-1F800]`), an LCID outside FS-02 §15.4's snapshot (`[$-0463]`), the two system formats (`[$-F800]`, `[$-F400]`) and the `[$-F800]dddd, mmmm dd, yyyy` spelling Excel itself writes. The expected strings come from FS-02 §18 rows 27, 43–44 and §15's four rules, not from Excel — what Excel PRINTS for the two system formats is FS-02 OPEN-9.",
-      "excelBuild": "16.0.20326"
+      "evidence": "spec/fixtures/NUM/locale-lcid/README.md §\"Excel verdict\" — fifteen numeric cells over fifteen distinct `[$…-LCID]` spellings, every one a code Excel loads: numeral shapes and a calendar in the high bits (`[$-04010409]`, `[$-1070000]`), a locale Excel does not know (`[$-FFFF]`), and the two system formats alone and in the `[$-F800]dddd, mmmm dd, yyyy` spelling Excel itself writes. Observed opening by a tools/fixture-verdicts probe run.",
+      "excelBuild": "16.0.20625"
     },
     {
       "path": "spec/fixtures/NUM/percent/input.xlsx",
@@ -1230,7 +1230,7 @@
       "sha256": "4804b36deecfbd88ed24ccae71cf0e368b56ce4b1619c652d71f714e9fb60e19",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "the unpublished oracle-probe record FS-02-num-fixture-load §9 — measured at Excel 16.0.20326 with tools/fixture-verdicts probe, against §3's controls. Every code it carries is one §4 recognises and §12 or §18 spells (rows 40 and 41 are Excel-verified by §18's own header), so unlike NUM/invalid-formats there is nothing here for Excel to reject. Declared in spec/fixtures/NUM/text-at/README.md §\"Excel verdict\"; the load verdict says nothing about what Excel prints, which is FS-02 OPEN-6 and the probe-battery spike's.",
+      "evidence": "the unpublished oracle-probe record FS-02-num-fixture-load §9 — measured at Excel 16.0.20326 with tools/fixture-verdicts probe, against §3's controls. Every code it carries is one §4 recognises and §12 or §18 spells (rows 40 and 41 are Excel-verified by §18's own header), so unlike NUM/invalid-formats there is nothing here for Excel to reject. Declared in spec/fixtures/NUM/text-at/README.md §\"Excel verdict\".",
       "excelBuild": "16.0.20326"
     },
     {

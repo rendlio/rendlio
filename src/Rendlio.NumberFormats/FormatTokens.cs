@@ -179,7 +179,7 @@ public sealed record GeneralToken : FormatToken
 /// The source run's length in characters — <c>yyyy</c> is 4, <c>[hh]</c> is 2 — which is what the
 /// zero-padding and name-length rules of §4 and §10 read. Two fields use it differently:
 /// <see cref="DateField.SubSecond"/> carries its digit count (1–3 after §4's clamp), and
-/// <see cref="DateField.ApShort"/> carries the AM letter's code unit, because §10.4 renders that
-/// field in the case the code writes and the record has no other slot for it.
+/// <see cref="DateField.ApShort"/> carries its two letters, the AM one in the low byte and the PM
+/// one in the high byte, because §10.4 prints them in the case the code writes.
 /// </param>
 public sealed record DateToken(DateField Field, int Length) : FormatToken;

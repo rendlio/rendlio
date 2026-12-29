@@ -777,7 +777,7 @@ internal sealed class CellContentLayout
         // Reading it off a shaping of the display instead would publish FS-06 §6.7's per-cell
         // entries for text a hashed cell then discards — and rule 4's own sentence is that "the
         // compat report is unaffected" by hashing. The measurement is asked for only where it can
-        // change what is drawn, so a text cell, a boolean, an error and a wrapped number are shaped
+        // change what is drawn, so a text cell and a wrapped number are shaped
         // once and never measured (see FixedWidth's remarks).
         //
         // §8.7's own available width is `wIn − indent` and §8.1's hash trigger is `> wIn + EPS`;
@@ -2176,7 +2176,7 @@ internal sealed class CellContentLayout
     /// <para>
     /// The cost is bounded by asking only where the answer can change what is drawn: the caller's
     /// trigger short-circuits on <see cref="CellDisplay.NumericHashEligible"/> and on
-    /// <c>wrapText</c>, so text, booleans, errors and wrapped numbers never reach here, and a
+    /// <c>wrapText</c>, so text and wrapped numbers never reach here, and a
     /// shrink-to-fit number costs one more probe than a plain one — the floor, which
     /// <see cref="ShrinkFit.AnyFittingSize"/> asks once instead of searching. §8.7's own search adds
     /// its twenty to the same arrangement, over the resolved display, which is what <c>Measure</c>

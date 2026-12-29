@@ -33,7 +33,7 @@
       "expect": {
         "segments": [
           {
-            "text": "Qty: 5"
+            "text": "5"
           }
         ],
         "class": "Text",

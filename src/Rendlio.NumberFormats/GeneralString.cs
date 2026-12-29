@@ -76,6 +76,14 @@ internal static class GeneralString
             return a.IntegerDigits();
         }
 
+        // A value below 10⁻⁴ is written out only when every digit of it fits the budget: Excel prints
+        // 0.000012345 and 1.23457E-05.
+        if (a.MagnitudeExponent < SmallestPlainMagnitude
+            && -a.Exponent <= NumberFormatLimits.GeneralCharacterBudget - 2)
+        {
+            return Plain(a, -a.Exponent, culture);
+        }
+
         // Step 4.
         if (a.MagnitudeExponent >= SmallestPlainMagnitude
             && integerDigits <= NumberFormatLimits.GeneralCharacterBudget)

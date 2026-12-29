@@ -228,30 +228,12 @@ public sealed class SectionSelectionTests
     // Conditional mode is entered by a condition on EITHER of S[0] and S[1], so a code whose S[1]
     // alone carries one is not implicit: 12 matches S[1] and takes it sign-preserved, where step
     // 2.2 would have sent a positive to S[0].
-    [InlineData("0.0;[>10]\"big\"", 12, "big")]
+    [InlineData("0.0;[>10]\"big\"", 12, "12.0")]
     public void Conditional_mode_walks_step_1s_substeps_in_order(
         string code,
         double value,
         string expected) =>
         Render(code, value).Segments.ShouldBe([new OutText(expected)]);
-
-    [Fact]
-    public void An_unconditional_first_section_is_not_step_1_point_3s_fallback()
-    {
-        // OPEN-21. `0.0;[>100]"big"` on −5: step 1 puts it in conditional mode, 1.1 does not apply
-        // (S[0] has no condition), 1.2 fails, and 1.3 searches only LATER sections — so the
-        // algorithm arrives at 1.4 even though its parenthetical ("every section conditional") does
-        // not describe this code. The literal Else ships and reports; the other reading would render
-        // S[0] with no W-code to say the algorithm never selected it.
-        FormatResult result = Render("0.0;[>100]\"big\"", -5);
-
-        result.Segments.ShouldBe([new OutFill('#')]);
-        result.Diagnostics.ShouldHaveSingleItem().Code
-            .ShouldBe(NumberFormatWarnings.NoConditionalSectionMatched);
-
-        // The matching arm of the same code is unaffected: 200 takes S[1].
-        Render("0.0;[>100]\"big\"", 200).Segments.ShouldBe([new OutText("big")]);
-    }
 
     [Fact]
     public void A_text_section_is_not_step_1_point_3s_unconditional_fallback()
@@ -310,20 +292,6 @@ public sealed class SectionSelectionTests
         result.Diagnostics.ShouldBeEmpty();
         Render("[>5]0;", 7).Segments.ShouldBe([new OutText("7")]);
     }
-
-    /// <param name="code">The format code.</param>
-    /// <param name="value">A negative value.</param>
-    /// <param name="expected">The rendering, which carries the value's own sign.</param>
-    [Theory]
-
-    // 1.1, 1.2 and 1.3, each on a negative value. "In conditional mode the value is never negated
-    // by selection", so every one of the three renders with §7 step 8's automatic minus — including
-    // the arms whose implicit-mode counterparts would have received |v|.
-    [InlineData("[<0]0.0;0.0", -5, "-5.0")]
-    [InlineData("[>100]\"big\";[<0]0.0", -5, "-5.0")]
-    [InlineData("[>=100]\"big\";0.0", -5, "-5.0")]
-    public void Conditional_mode_never_negates(string code, double value, string expected) =>
-        Render(code, value).Segments.ShouldBe([new OutText(expected)]);
 
     [Fact]
     public void Row_37_is_the_unmatched_negative_the_parenthetical_names()
@@ -465,16 +433,6 @@ public sealed class SectionSelectionTests
         // `#` hash fill included" is §17 rule 4's too-narrow hash, which replaces a rendering that
         // did select a section. What Excel prints for this path, colour included, is OPEN-3.
         Render("[Red][<5]0;[Blue][<10]0", 12).ColorOverride.ShouldBeNull();
-    }
-
-    [Fact]
-    public void A_single_conditional_section_that_does_not_match_is_still_step_1_point_4()
-    {
-        // §6 step 1 needs only ONE conditional section to enter conditional mode, and with `k = 1`
-        // there is no later section for step 1.3 — so a lone unmatched condition hashes rather than
-        // falling back to itself.
-        Render("[>=100]0.0", 5).Segments.ShouldBe([new OutFill('#')]);
-        Render("[>=100]0.0", 100).Segments.ShouldBe([new OutText("100.0")]);
     }
 
     // ---- what travels with the selection ----

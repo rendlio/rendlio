@@ -38,6 +38,11 @@ internal static class NumberFormatCompiler
                 MessageArgs: []));
         }
 
+        if (formatCode.Length == 0)
+        {
+            return GeneralProgram(formatCode, culture, date1904, []);
+        }
+
         List<string> texts = FormatCodeSections.Split(formatCode);
         if (texts.Count > NumberFormatLimits.SectionLimit)
         {
@@ -92,7 +97,11 @@ internal static class NumberFormatCompiler
                 scans[index].Culture ?? culture,
                 scans[index].Color,
                 build.TwelveHour,
-                build.Kind == SectionKind.Elapsed && date1904);
+                build.Kind == SectionKind.Elapsed && date1904)
+            {
+                Digits = scans[index].Digits,
+                NamesLocale = scans[index].Culture is not null,
+            };
         }
 
         return new CompiledFormat(
@@ -169,8 +178,7 @@ internal static class NumberFormatCompiler
     /// <summary>
     /// §3's text section: the first section carrying <c>@</c>, and otherwise the fourth of four
     /// sections, which §3's count table and §12 rule 2's <c>;;;"hidden"</c> both make a text section
-    /// without one. Multiple text sections and mixed orderings are <b>OPEN-6</b>; the index names
-    /// the first, which is the only one §12 rule 1's "no text section" test needs.
+    /// without one. Excel loads no code with two of them; the index names the first.
     /// </summary>
     private static int TextSectionIndex(SectionScan[] scans)
     {
@@ -203,16 +211,12 @@ internal static class NumberFormatCompiler
             return build;
         }
 
-        if (hasGeneral && (hasDigit || hasDate || items.Exists(static item =>
-            item.Kind is ScanKind.Slash or ScanKind.Exponent or ScanKind.Percent)))
+        if (hasGeneral && (hasDigit || hasDate
+            || items.Exists(static item => item.Kind is ScanKind.Slash or ScanKind.Exponent or ScanKind.DecimalPoint)
+            || items.FindAll(static item => item.Kind == ScanKind.General).Count > 1))
         {
-            // §4 gives General a position inside a section, so literals may surround it; mixing it
-            // with a token that renders or scales the value is a code §11's algorithm has no reading
-            // of. Rejecting it reports the loss, which keeping one of the two readings silently
-            // would not. `%` is on the list because §7 step 3 makes it a value-scaling token, and a
-            // General section carries no NumberSpec for a PercentCount to live in — which is what
-            // would leave §11 with a percent it cannot honour. OPEN-15 carries the probe.
-            build.Failure = "General mixed with a digit, date or percent token";
+            // Excel refuses to load any of these. A `%` it loads, and prints as it stands.
+            build.Failure = "General mixed with a digit, a date, a point or a second General";
             return build;
         }
 
@@ -222,29 +226,10 @@ internal static class NumberFormatCompiler
         // of `/` and `.` below are about the character next to a date field and hold either way.
         bool dateSection = hasDate && !positional;
 
-        if (hasDigit && dateSection)
+        if (dateSection && (hasDigit || items.Exists(static item => item.Kind == ScanKind.Literal && item.Ch != 0)))
         {
-            // §10 renders date fields, literals, fills, skips and a percent; a `0`, `#` or `?` has no
-            // rendering there, and §7, whose token it is, never runs on this section. §4 already rejects
-            // a bare `5` beside a date field — "literal digits outside a fraction denominator", below,
-            // because the slash it would need is a literal here — so rejecting the placeholder
-            // spelling is the reading that agrees with the one §4 spells out rather than a new rule.
-            // A placeholder in the *text* section is OPEN-6's, not this row's. OPEN-15 carries the
-            // probe.
+            // Excel refuses to load a digit beside a date field, a placeholder or a literal one.
             build.Failure = "digit placeholder in a date section";
-            return build;
-        }
-
-        if (dateSection && HasSecondSubSecond(items))
-        {
-            // §10.2 step 1 reads "subsecond token `.0..000` → 10⁻ⁿ s" and §10.6 "when a subsecond
-            // token is present": one field per section, and the §5 model has one displayed unit for
-            // the whole section to round at. Two fields ask it to round at two units at once —
-            // `ss.0-ss.000` rounds the value at 10⁻¹ s and would then print three digits of it, and
-            // `ss.000-ss.0` the reverse — so rendering either width loses the other with no W-code
-            // to report it, which FS-00 §3 forbids. Rejecting reports the code instead, the same
-            // shape as the second exponent marker above. OPEN-15 carries the probe.
-            build.Failure = "more than one subsecond field in a section";
             return build;
         }
 
@@ -265,9 +250,6 @@ internal static class NumberFormatCompiler
 
             if (exponent >= 0)
             {
-                // §8 renders one mantissa and one exponent, and the §5 model has one slot for the
-                // marker, so a second is a code that algorithm has no reading of. OPEN-15 carries
-                // the probe for what Excel does with it.
                 build.Failure = "more than one exponent marker in a section";
                 return build;
             }
@@ -277,22 +259,20 @@ internal static class NumberFormatCompiler
 
         if (exponent >= 0 && dateSection)
         {
-            // The same shape one rejection up, for §8's token: the section is Date or Elapsed, so §8
-            // never runs on it — and §10 has no rendering rule for a marker whose whole meaning is
-            // §8's. That leaves a token the compiled program can hold and nothing can render, the
-            // same shape as the three rejections around this one. OPEN-15 carries the probe.
             build.Failure = "exponent marker in a date section";
             return build;
         }
 
         if (exponent >= 0 && fractionSlash >= 0)
         {
-            // §5 step 3 classifies a section carrying both a fraction slash and an exponent marker
-            // as a fraction, and §9 has no exponent anywhere in its six steps — so the marker is a
-            // token that section's algorithm has no reading of, exactly like the second marker
-            // above. Rejecting it reports the code; compiling it would leave §9 emitting a token it
-            // cannot place. OPEN-15 carries the probe.
             build.Failure = "exponent marker in a fraction section";
+            return build;
+        }
+
+        if ((exponent >= 0 && MoreThanOneRun(items, exponent))
+            || (fractionSlash >= 0 && MoreThanOneRun(items, fractionSlash)))
+        {
+            build.Failure = "digits after the exponent or the denominator";
             return build;
         }
 
@@ -304,22 +284,14 @@ internal static class NumberFormatCompiler
         int decimalPoint = hasDate
             ? -1
             : items.FindIndex(static item => item.Kind == ScanKind.DecimalPoint);
-        DigitZone[] zones = Zones(items, fractionSlash, exponent, decimalPoint);
-
-        if (fractionSlash >= 0 && decimalPoint >= 0 && IntegerDigitAfter(items, zones, decimalPoint))
+        if (fractionSlash >= 0 && decimalPoint >= 0)
         {
-            // §9 has no decimal point anywhere in its six steps either — the same one-slot argument
-            // as the exponent marker above, one step further out. `Zones` splits on the point only
-            // on its no-slash arm, so a digit here is an *integer* placeholder standing to the right
-            // of the separator, and §7 step 6's right-to-left assignment then spreads the integer
-            // digits across it: `0.0 ?/?` on 2.5 would print `0.2 1/2` and `#,##0.00 ?/?` on 1234.5
-            // `1,2.34 1/2` — a wrong value with no W21xx code to report it, which FS-00 §3 forbids.
-            // Rejecting it reports the code. The trigger is the misplaced integer placeholder, not
-            // the point itself: `#. ?/?`, `.?/?` and `?.?/?` put no integer digit right of it, keep
-            // their value and keep compiling. OPEN-15 carries the probe.
-            build.Failure = "digit placeholder after a decimal point in a fraction section";
+            // Excel refuses `0.0 ?/?`, and prints `#. ?/?` with the digits in the wrong places.
+            build.Failure = "decimal point in a fraction section";
             return build;
         }
+
+        DigitZone[] zones = Zones(items, fractionSlash, exponent, decimalPoint);
 
         for (int index = 0; index < items.Count; index++)
         {
@@ -336,84 +308,82 @@ internal static class NumberFormatCompiler
             }
         }
 
-        bool[] scaling = ScalingCommas(items);
+        bool[] scaling = ScalingCommas(items, decimalPoint, exponent);
+        if (fractionSlash >= 0 && Array.Exists(scaling, static comma => comma))
+        {
+            // Excel prints no number for `# ?/?,`, only a cell full of `#`.
+            build.Failure = "a comma behind a fraction";
+            return build;
+        }
+
         build.Tokens = Emit(items, zones, scaling, decimalPoint, fractionSlash, ExpDigits(items, zones));
         DisambiguateMonthMinute(build.Tokens);
         build.TwelveHour = Array.Exists(
             build.Tokens,
             static token => token is DateToken { Field: DateField.AmPm or DateField.ApShort });
-        build.Kind = Classify(items, fractionSlash, exponent, hasDigit, hasGeneral, positional);
+        build.Kind = Classify(items, fractionSlash, exponent, hasDigit || decimalPoint >= 0, hasGeneral, positional);
         build.Number = build.Kind is SectionKind.Number or SectionKind.Scientific or SectionKind.Fraction
             ? Spec(items, zones, scaling, fractionSlash)
             : null;
 
-        if (build.Kind == SectionKind.Elapsed && Array.Exists(build.Tokens, IsCalendarField))
+        if (build.Kind == SectionKind.Elapsed && !CountsDown(build.Tokens))
         {
-            // §10.5 rule 6. Rule 1's first elapsed token absorbs every unit above its own, so a
-            // year, month, day-of-month or weekday token asks to display days the section has
-            // already counted into its hours, minutes or seconds — the same value twice, with no
-            // W21xx code that says so, which FS-00 §3 forbids. It is checked after
-            // DisambiguateMonthMinute so an `m` run is judged as the field §10.3 made it: the `mm`
-            // of `[h]:mm` is minutes and stays, and the `mm` of `[s]:mm` is a month and does not.
-            // OPEN-22 carries the probe for what Excel prints.
-            build.Failure = "calendar date field in an elapsed section";
+            // Excel loads `d [h]` and `[m]:h` and prints numbers that are no time at all (`1 660`).
+            build.Failure = "elapsed field after or beside a larger one";
             return build;
         }
 
-        if (build.Kind == SectionKind.Scientific && build.Number!.IntPlaceholders == 0)
+        if (build.Kind == SectionKind.Scientific
+            && build.Number is { IntPlaceholders: 0, FracPlaceholders: 0 })
         {
-            // §8 step 3 is `exp = i × floor(e0 / i)` with `i = IntPlaceholders`, so a scientific
-            // section with no mantissa integer placeholder — `E+0`, `.0E+0` — is a program that
-            // algorithm cannot execute at all rather than one it renders oddly. Rejecting it here
-            // reports the code; leaving it compiled would hand §8 a zero divisor. OPEN-15 covers it.
-            build.Failure = "scientific section with no mantissa integer placeholder";
+            build.Failure = "scientific section with no mantissa digit";
         }
 
         return build;
     }
 
     /// <summary>
-    /// Whether a token names a day on a calendar rather than a length of time (§10.5 rule 6). The
-    /// hour, minute, second and subsecond fields are deliberately absent: those are the units
-    /// §10.5 rules 2 and 5 render modulo their parent.
+    /// Whether an elapsed section reads downwards: its bracketed field first among the time fields, one
+    /// of them, and no larger time field after it (§10.5). A year, a month or a day may stand after it.
     /// </summary>
-    private static bool IsCalendarField(FormatToken token) =>
-        token is DateToken
-        {
-            Field: DateField.Year
-                or DateField.MonthNum
-                or DateField.MonthAbbr
-                or DateField.MonthFull
-                or DateField.MonthInitial
-                or DateField.DayNum
-                or DateField.DayAbbr
-                or DateField.DayFull,
-        };
-
-    /// <summary>
-    /// Whether the section carries a second §10.6 subsecond field. Any second one counts, equal
-    /// width included: §10.2 step 1 names one, and which of two Excel would honour is unmeasured
-    /// either way (OPEN-15).
-    /// </summary>
-    private static bool HasSecondSubSecond(List<ScanItem> items)
+    private static bool CountsDown(FormatToken[] tokens)
     {
-        bool seen = false;
-        foreach (ScanItem item in items)
+        int elapsed = 0;
+        bool before = false;
+        foreach (FormatToken token in tokens)
         {
-            if (item.Kind != ScanKind.Date || item.Field != DateField.SubSecond)
+            if (token is not DateToken date)
             {
                 continue;
             }
 
-            if (seen)
+            switch (date.Field)
             {
-                return true;
-            }
+                case DateField.ElapsedHour or DateField.ElapsedMinute or DateField.ElapsedSecond:
+                    if (elapsed != 0 || before)
+                    {
+                        return false;
+                    }
 
-            seen = true;
+                    elapsed = date.Field == DateField.ElapsedHour ? 3 : date.Field == DateField.ElapsedMinute ? 2 : 1;
+                    break;
+
+                case DateField.Hour or DateField.AmPm or DateField.ApShort:
+                    return false;
+
+                case DateField.Minute when elapsed is 1 or 2:
+                    return false;
+
+                case DateField.Second when elapsed == 1:
+                    return false;
+
+                default:
+                    before |= elapsed == 0;
+                    break;
+            }
         }
 
-        return false;
+        return true;
     }
 
     /// <summary>
@@ -457,7 +427,7 @@ internal static class NumberFormatCompiler
             if (found >= 0)
             {
                 // §9 approximates one fraction per section; a second separator is a code its
-                // algorithm has no reading of. OPEN-15 carries the probe.
+                // algorithm has no reading of.
                 failure = "more than one fraction separator in a section";
                 return -1;
             }
@@ -468,33 +438,20 @@ internal static class NumberFormatCompiler
         return found;
     }
 
-    /// <summary>
-    /// Whether a <see cref="DigitZone.Whole"/> — <em>integer</em> — digit placeholder sits to the
-    /// right of the section's decimal point. Only a fraction section can produce one:
-    /// <see cref="Zones"/> reads <paramref name="decimalPoint"/> on its no-slash arm only.
-    /// </summary>
-    private static bool IntegerDigitAfter(List<ScanItem> items, DigitZone[] zones, int decimalPoint)
-    {
-        for (int index = decimalPoint + 1; index < items.Count; index++)
-        {
-            if (items[index].Kind == ScanKind.Digit && zones[index] == DigitZone.Whole)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     private static DigitZone[] Zones(List<ScanItem> items, int fractionSlash, int exponent, int decimalPoint)
     {
         var zones = new DigitZone[items.Count];
         int numeratorStart = items.Count;
         if (fractionSlash >= 0)
         {
-            // The numerator is the run of placeholders touching the slash; anything further left,
-            // separated by at least one other token, is §9's integer part.
+            // The numerator is the run of placeholders before the slash, with or without a literal
+            // between them; anything further left is §9's integer part.
             numeratorStart = fractionSlash;
+            while (items[numeratorStart - 1].Kind != ScanKind.Digit)
+            {
+                numeratorStart--;
+            }
+
             while (numeratorStart > 0 && items[numeratorStart - 1].Kind == ScanKind.Digit)
             {
                 numeratorStart--;
@@ -521,51 +478,62 @@ internal static class NumberFormatCompiler
     }
 
     /// <summary>
-    /// §4's trailing-comma scaling: the run of commas immediately after the section's last digit
-    /// placeholder, when the run is followed by <c>.</c>, an exponent marker, <c>%</c>, <c>/</c> or
-    /// the section end. Every other comma is grouping or a literal.
+    /// §4's scaling commas: the ones right behind the last digit placeholder, and the ones right
+    /// before the decimal point behind an integer placeholder. Each divides by 1000, whatever follows
+    /// it — <c>#,##0,"K"</c> and <c>0.0,,"M"</c> are the usual spellings.
     /// </summary>
     /// <remarks>
-    /// §4 writes "immediately after the <b>last integer</b> digit placeholder", but §18 row 16 is
-    /// normative and Excel-verified — <c>12345678</c> under <c>0.0,,</c> is <c>12.3</c>, so the
-    /// commas after a <em>fraction</em> placeholder scale too. Measuring the run from the last digit
-    /// placeholder of either zone is the only reading under which both statements hold. Which
-    /// trailing commas Excel really scales — <c>#,##0, "K"</c> and <c>0,.0</c> are the two the two
-    /// readings disagree about — is <b>OPEN-14</b>; §4's terminator list ships meanwhile.
+    /// In a scientific section no comma scales. A comma before a digit the code writes itself
+    /// (<c>0,5</c>) groups.
     /// </remarks>
-    private static bool[] ScalingCommas(List<ScanItem> items)
+    private static bool[] ScalingCommas(List<ScanItem> items, int decimalPoint, int exponent)
     {
         bool[] scaling = new bool[items.Count];
-        int lastDigit = items.FindLastIndex(static item => item.Kind == ScanKind.Digit);
-        if (lastDigit < 0)
+        if (exponent >= 0)
         {
             return scaling;
         }
 
-        int end = lastDigit + 1;
-        while (end < items.Count && items[end].Kind == ScanKind.Comma)
+        Mark(items.FindLastIndex(static item => item.Kind == ScanKind.Digit));
+        if (decimalPoint > 0)
         {
-            end++;
-        }
+            int comma = decimalPoint;
+            while (comma > 0 && items[comma - 1].Kind == ScanKind.Comma)
+            {
+                comma--;
+            }
 
-        if (end == lastDigit + 1)
-        {
-            return scaling;
-        }
-
-        bool terminated = end == items.Count
-            || items[end].Kind is ScanKind.DecimalPoint or ScanKind.Exponent or ScanKind.Percent or ScanKind.Slash;
-        if (!terminated)
-        {
-            return scaling;
-        }
-
-        for (int index = lastDigit + 1; index < end; index++)
-        {
-            scaling[index] = true;
+            if (comma > 0 && items[comma - 1].Kind == ScanKind.Digit)
+            {
+                Mark(comma - 1);
+            }
         }
 
         return scaling;
+
+        void Mark(int digit)
+        {
+            if (digit < 0)
+            {
+                return;
+            }
+
+            int end = digit + 1;
+            while (end < items.Count && items[end].Kind == ScanKind.Comma)
+            {
+                end++;
+            }
+
+            if (end < items.Count && items[end].Kind == ScanKind.Literal && items[end].Ch != 0)
+            {
+                return;
+            }
+
+            for (int index = digit + 1; index < end; index++)
+            {
+                scaling[index] = true;
+            }
+        }
     }
 
     private static int ExpDigits(List<ScanItem> items, DigitZone[] zones)
@@ -591,6 +559,8 @@ internal static class NumberFormatCompiler
         int expDigits)
     {
         var tokens = new List<FormatToken>(items.Count);
+        int firstDigit = items.FindIndex(static item => item.Kind == ScanKind.Digit);
+        int lastDigit = items.FindLastIndex(static item => item.Kind == ScanKind.Digit);
         for (int index = 0; index < items.Count; index++)
         {
             ScanItem item = items[index];
@@ -606,7 +576,10 @@ internal static class NumberFormatCompiler
                     break;
 
                 case ScanKind.Comma:
-                    if (!scaling[index] && !IsGrouping(items, zones, index))
+                    // Between the first and the last placeholder a comma is never printed: it groups
+                    // the integer digits, and means nothing among the others.
+                    if (!scaling[index]
+                        && !(index > firstDigit && firstDigit >= 0 && (index < lastDigit || Groups(items, index))))
                     {
                         tokens.Add(new LiteralToken(","));
                     }
@@ -664,9 +637,36 @@ internal static class NumberFormatCompiler
     }
 
     /// <summary>
-    /// §4: a comma between integer digit placeholders enables grouping and emits nothing. "Between"
-    /// is read as "some integer placeholder before it and some after", not as immediate adjacency,
-    /// so <c>#, ##0</c> groups — the literal reading of the row.
+    /// Whether the digits behind a slash or an exponent marker are more than one run. Excel prints the
+    /// rest of them in its own way (<c># ?/? 0</c>, <c>0.0E+0.0</c>, <c># ?/03</c>), and none of the
+    /// spellings means anything.
+    /// </summary>
+    private static bool MoreThanOneRun(List<ScanItem> items, int after)
+    {
+        bool ended = false;
+        bool seen = false;
+        for (int index = after + 1; index < items.Count; index++)
+        {
+            bool digit = items[index].Kind is ScanKind.Digit or ScanKind.FixedDenominator;
+            if ((digit && ended) || (seen && items[index].Kind == ScanKind.Literal && items[index].Ch != 0))
+            {
+                return true;
+            }
+
+            ended |= seen && !digit;
+            seen |= digit;
+        }
+
+        return false;
+    }
+
+    /// <summary>Whether a comma stands before a digit the code writes itself, as in <c>0,5</c>.</summary>
+    private static bool Groups(List<ScanItem> items, int comma) =>
+        comma + 1 < items.Count && items[comma + 1].Kind == ScanKind.Literal && items[comma + 1].Ch != 0;
+
+    /// <summary>
+    /// §4: a comma groups when an integer placeholder stands right behind it and another one somewhere
+    /// before it. <c>#, ##0</c> does not group, and prints its blank without the comma.
     /// </summary>
     private static bool IsGrouping(List<ScanItem> items, DigitZone[] zones, int comma)
     {
@@ -676,13 +676,8 @@ internal static class NumberFormatCompiler
             before |= items[index].Kind == ScanKind.Digit && zones[index] == DigitZone.Whole;
         }
 
-        bool after = false;
-        for (int index = comma + 1; index < items.Count; index++)
-        {
-            after |= items[index].Kind == ScanKind.Digit && zones[index] == DigitZone.Whole;
-        }
-
-        return before && after;
+        return before && comma + 1 < items.Count
+            && ((items[comma + 1].Kind == ScanKind.Digit && zones[comma + 1] == DigitZone.Whole) || Groups(items, comma));
     }
 
     private static NumberSpec Spec(List<ScanItem> items, DigitZone[] zones, bool[] scaling, int fractionSlash)
@@ -721,7 +716,6 @@ internal static class NumberFormatCompiler
                             break;
                         default:
                             denominator++;
-                            zeroForced |= item.Ch == '0';
                             break;
                     }
 
@@ -769,8 +763,7 @@ internal static class NumberFormatCompiler
     {
         // §3's count table makes the fourth of four sections the text section even without an `@`,
         // which is what §12 rule 2's `;;;"hidden"` relies on — so the section CompiledFormat's
-        // TextSectionIndex points at is always SectionKind.Text, whatever else it carries. A fourth
-        // section holding placeholders is OPEN-6's territory; it is still the text section.
+        // TextSectionIndex points at is always SectionKind.Text, whatever else it carries.
         if (positional || items.Exists(static item => item.Kind == ScanKind.TextAt))
         {
             return SectionKind.Text;
@@ -819,48 +812,52 @@ internal static class NumberFormatCompiler
     }
 
     /// <summary>
-    /// §10.3's disambiguation pass, exactly as numbered. An <c>m</c> run of length 1–2 is minutes
-    /// iff the nearest date-field token before it is an hour token, or the nearest date-field token
-    /// after it is a seconds token. Runs of 3 or more are always month names, and <c>[m]</c>/
-    /// <c>[mm]</c> are always elapsed minutes, so neither reaches this pass.
+    /// §10.3: whether an <c>m</c> or <c>mm</c> is the month or the minute. It is the minute when an
+    /// hour or a second stands before it with no minute shown since, whatever else stands between, and
+    /// when a second is the next field. Runs of 3 or more are always month names.
     /// </summary>
-    /// <remarks>
-    /// Every decision is taken against the fields as tokenized and applied afterwards, so a rewrite
-    /// cannot change what a later run sees — §10.3 lists the tokens first and then decides. The
-    /// before-rule counts elapsed hours (<c>[h]</c>, <c>[hh]</c>) and the after-rule does not count
-    /// elapsed seconds: that asymmetry is §10.3's, printed in rule 2, not a transcription slip.
-    /// </remarks>
     private static void DisambiguateMonthMinute(FormatToken[] tokens)
     {
-        var positions = new List<int>();
-        var fields = new List<DateField>();
+        bool open = false;
+        int previous = -1;
         for (int index = 0; index < tokens.Length; index++)
         {
-            if (tokens[index] is DateToken date)
-            {
-                positions.Add(index);
-                fields.Add(date.Field);
-            }
-        }
-
-        for (int order = 0; order < positions.Count; order++)
-        {
-            if (fields[order] != DateField.MonthNum)
+            if (tokens[index] is not DateToken date)
             {
                 continue;
             }
 
-            bool afterHour = order > 0
-                && fields[order - 1] is DateField.Hour or DateField.ElapsedHour;
-            bool beforeSecond = order + 1 < positions.Count
-                && fields[order + 1] is DateField.Second or DateField.SubSecond;
-            if (!afterHour && !beforeSecond)
+            switch (date.Field)
             {
-                continue;
+                case DateField.Hour or DateField.ElapsedHour:
+                    open = true;
+                    break;
+
+                case DateField.MonthNum when open:
+                    tokens[index] = new DateToken(DateField.Minute, date.Length);
+                    open = false;
+                    break;
+
+                case DateField.Second or DateField.ElapsedSecond:
+                    if (previous >= 0 && tokens[previous] is DateToken { Field: DateField.MonthNum } month
+                        && date.Field == DateField.Second)
+                    {
+                        tokens[previous] = new DateToken(DateField.Minute, month.Length);
+                        open = false;
+                    }
+                    else if (previous < 0
+                        || tokens[previous] is not DateToken { Field: DateField.Minute or DateField.ElapsedMinute })
+                    {
+                        open = true;
+                    }
+
+                    break;
+
+                default:
+                    break;
             }
 
-            var month = (DateToken)tokens[positions[order]];
-            tokens[positions[order]] = new DateToken(DateField.Minute, month.Length);
+            previous = index;
         }
     }
 

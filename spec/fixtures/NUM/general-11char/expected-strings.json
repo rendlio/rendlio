@@ -113,7 +113,7 @@
       "expect": {
         "segments": [
           {
-            "text": "1.2345E-05"
+            "text": "0.000012345"
           }
         ],
         "class": "Number",
@@ -133,7 +133,7 @@
       "expect": {
         "segments": [
           {
-            "text": "1E-05"
+            "text": "0.00001"
           }
         ],
         "class": "Number",
@@ -233,7 +233,7 @@
       "expect": {
         "segments": [
           {
-            "text": "9.999E-05"
+            "text": "0.00009999"
           }
         ],
         "class": "Number",

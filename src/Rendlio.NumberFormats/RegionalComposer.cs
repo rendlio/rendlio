@@ -57,10 +57,7 @@ internal static class RegionalComposer
         composed[20] = shortTime;
         composed[21] = TimeCode(profile.LongTime, profile, seconds: true, nameof(RegionalProfile.LongTime));
 
-        // §6.1: "the short date pattern, a space, then the short time pattern". Pass 1 read
-        // `dd/mm/yyyy hh:mm` and pass 2 `yyyy.mm.dd h:mm`, which is exactly this concatenation of
-        // the two ids beside it — and it is why id 22 carries a four-digit year under an en-US
-        // profile where §16's transcription pins `m/d/yy h:mm`.
+        // §6.1: "the short date pattern, a space, then the short time pattern".
         composed[22] = shortDate + " " + shortTime;
 
         return composed;

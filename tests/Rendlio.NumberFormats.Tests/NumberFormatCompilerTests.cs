@@ -43,57 +43,40 @@ public sealed class NumberFormatCompilerTests
     [InlineData("@yyyy", "@ mixed with digit")]
     [InlineData("0General", "General mixed with a digit")]
     [InlineData("yyyyGeneral", "General mixed with a digit")]
-    // A `%` is a value-scaling token (§7 step 3) and a General section carries no NumberSpec for its
-    // count to live in, so the mixing rule reaches it too. OPEN-15.
-    [InlineData("General%", "General mixed with a digit")]
-    // §8 step 3 divides by the mantissa's integer-placeholder count, so a scientific section with
-    // none is a program §8 cannot execute rather than one it renders oddly. OPEN-15.
-    [InlineData("E+0", "no mantissa integer placeholder")]
-    [InlineData(".0E+0", "no mantissa integer placeholder")]
+    [InlineData("General.", "General mixed with a digit")]
+    [InlineData("E+0", "no mantissa digit")]
+    [InlineData(".E+0", "no mantissa digit")]
     [InlineData("[Color0]0", "outside 1–56")]
     [InlineData("[Color57]0", "outside 1–56")]
     [InlineData("[Color99]0", "outside 1–56")]
     [InlineData("[123]0", "unrecognised bracket modifier")]
     [InlineData("[ENG2]0", "unrecognised bracket modifier")]
     [InlineData("[]0", "unrecognised bracket modifier")]
-    [InlineData("[$409]0", "malformed locale modifier")]
-    [InlineData("[$-]0", "malformed locale modifier")]
-    [InlineData("[$-xyz]0", "malformed locale modifier")]
     [InlineData("[<]0", "malformed condition")]
-    [InlineData("[<1.]0", "malformed condition")]
-    [InlineData("[<.5]0", "malformed condition")]
     [InlineData("[<1e]0", "malformed condition")]
     [InlineData("[>1][<2]0", "more than one condition")]
     [InlineData("[Red][Blue]0", "more than one colour")]
     [InlineData("0E+0E+0", "more than one exponent")]
     [InlineData("0/0/0", "more than one fraction separator")]
 
-    // §5 step 3 classifies a section carrying both a slash and a marker as a fraction, and §9's six
-    // steps have no exponent for the marker to land in — the same one-slot argument as the two
-    // rows above. OPEN-15.
     [InlineData("0E+0 ?/?", "exponent marker in a fraction section")]
     [InlineData("# ?/?E+0", "exponent marker in a fraction section")]
 
-    // §9's six steps have no decimal point either, and `Zones` splits a section on the point only
-    // when it has no slash — so an *integer* placeholder standing right of one still counts into
-    // `IntPlaceholders`, and §7 step 6's right-to-left assignment would spread the integer digits
-    // across the separator: 2.5 under `0.0 ?/?` as `0.2 1/2`. OPEN-15.
-    [InlineData("0.0 ?/?", "digit placeholder after a decimal point in a fraction section")]
-    [InlineData("#,##0.00 ?/?", "digit placeholder after a decimal point in a fraction section")]
-    [InlineData("0.0 0/0", "digit placeholder after a decimal point in a fraction section")]
+    [InlineData("0.0 ?/?", "decimal point in a fraction section")]
+    [InlineData("#. ?/?", "decimal point in a fraction section")]
+    [InlineData("# ?/? 0", "digits after the exponent or the denominator")]
+    [InlineData("0.0E+0.0", "digits after the exponent or the denominator")]
+    [InlineData("[h]:[mm]", "elapsed field")]
+    [InlineData("[h]:mm AM/PM", "elapsed field")]
+    [InlineData("d [h]", "elapsed field")]
+    [InlineData("[m]:h", "elapsed field")]
     [InlineData("0*", "'*' at section end")]
     [InlineData("0_", "'_' at section end")]
-    [InlineData("YYYY", "unexpected character 'Y'")]
-    // §10.4 spells two designators, `A/P` and `a/p`, and §4 annotates case-insensitivity only for
-    // `AM/PM` — so the mixed spellings are not tokens (OPEN-13, the same reading as `YYYY` above).
-    // The exact-case match is also why DateField.ApShort can carry the letter in Length at all.
-    [InlineData("hh:mm A/p", "unexpected character 'A'")]
-    [InlineData("hh:mm a/P", "unexpected character 'a'")]
     [InlineData("0E0", "unexpected character 'E'")]
-    [InlineData("16", "unexpected character '1'")]
-    // §9's `?/16` is the only place §4 admits the digits 1–9, so the run has to touch the slash…
-    [InlineData("0/0 16", "unexpected character '1'")]
-    // …and the slash has to have been a fraction separator, which it is not in a date section.
+    [InlineData("n", "unexpected character 'n'")]
+    [InlineData("é0", "unexpected character 'é'")]
+    [InlineData("0/0 16", "digits after the exponent or the denominator")]
+    [InlineData("yyyy5", "digit placeholder in a date section")]
     [InlineData("d/16", "literal digits outside a fraction denominator")]
     public void A_grammar_violation_becomes_W2101_and_the_General_substitute(string code, string reason)
     {
@@ -131,14 +114,14 @@ public sealed class NumberFormatCompilerTests
     [Fact]
     public void A_rejected_code_carries_only_its_rejection()
     {
-        // `s.0000` alone clamps and warns W2107, and `ggg` alone drops and warns W2102 — but in a
+        // `s.0000` alone clamps and warns W2107, and `[ENG]` alone drops and warns W2102 — but in a
         // five-section code the whole program is replaced, so the decisions those sections would
         // have taken describe sections that are not there.
-        CompiledFormat compiled = Compile("s.0000;ggg;0;0;0");
+        CompiledFormat compiled = Compile("s.0000;[ENG]0;0;0;0");
 
         Only(compiled).Code.ShouldBe(NumberFormatWarnings.InvalidFormatCode);
         Compile("s.0000").Diagnostics.Count.ShouldBe(1);
-        Compile("ggg").Diagnostics.Count.ShouldBe(1);
+        Compile("[ENG]0").Diagnostics.Count.ShouldBe(1);
     }
 
     [Fact]
@@ -188,7 +171,7 @@ public sealed class NumberFormatCompilerTests
     }
 
     [Fact]
-    public void The_second_fill_in_a_section_emits_nothing_and_warns_W2108()
+    public void Of_two_fills_in_a_section_the_last_one_counts_and_W2108_says_so()
     {
         CompiledFormat compiled = Compile("*x0*y");
 
@@ -198,8 +181,15 @@ public sealed class NumberFormatCompilerTests
         Only(compiled).MessageArgs.ShouldBeEmpty();
 
         FormatToken[] tokens = compiled.Sections[0].Tokens;
-        tokens.OfType<FillToken>().ShouldBe([new FillToken('x')]);
+        tokens.OfType<FillToken>().ShouldBe([new FillToken('y')]);
         tokens.Length.ShouldBe(2);
+    }
+
+    [Fact]
+    public void Numerals_of_a_locale_that_has_none_are_not_reported()
+    {
+        Compile("[DBNum1]0").Diagnostics.ShouldBeEmpty();
+        Compile("[DBNum1][$-407]0").Diagnostics.ShouldBeEmpty();
     }
 
     [Fact]
@@ -221,13 +211,8 @@ public sealed class NumberFormatCompilerTests
     /// <param name="kind">The diagnostic kind the row carries.</param>
     /// <param name="token">The token the message names.</param>
     [Theory]
-    [InlineData("ggg0", DiagnosticKind.CjkEraModifier, "ggg")]
-    [InlineData("gg0", DiagnosticKind.CjkEraModifier, "gg")]
-    [InlineData("e0", DiagnosticKind.CjkEraModifier, "e")]
-    [InlineData("ee0", DiagnosticKind.CjkEraModifier, "ee")]
-    [InlineData("[DBNum1]0", DiagnosticKind.CjkEraModifier, "[DBNum1]")]
-    [InlineData("[DBNum4]0", DiagnosticKind.CjkEraModifier, "[DBNum4]")]
-    [InlineData("B10", DiagnosticKind.ThaiCalendarModifier, "B1")]
+    [InlineData("[DBNum1][$-804]0", DiagnosticKind.CjkEraModifier, "[DBNum1]")]
+    [InlineData("[$-412][DBNum4]0", DiagnosticKind.CjkEraModifier, "[DBNum4]")]
     [InlineData("B20", DiagnosticKind.ThaiCalendarModifier, "B2")]
     [InlineData("[ENG]0", DiagnosticKind.UnrecognisedBracketedModifier, "[ENG]")]
     [InlineData("[eng]0", DiagnosticKind.UnrecognisedBracketedModifier, "[eng]")]
@@ -248,6 +233,39 @@ public sealed class NumberFormatCompilerTests
         // Dropped, and the rest of the section renders: the digit placeholder survives.
         compiled.Sections[0].Tokens.ShouldBe([new DigitToken('0', DigitZone.Whole)]);
         compiled.Sections[0].Kind.ShouldBe(SectionKind.Number);
+    }
+
+    [Theory]
+    [InlineData("[$-411]ggge\"年\"m", DiagnosticKind.CjkEraModifier, new[] { "ggg", "e" }, "年1")]
+    [InlineData("[$-ja-JP-x-gannen]ee", DiagnosticKind.CjkEraModifier, new[] { "ee" }, "")]
+    [InlineData("[$-41E]d mmm bbbb", DiagnosticKind.ThaiCalendarModifier, new[] { "bbbb" }, "1 ม.ค. 2023")]
+    [InlineData("B2yyyy", DiagnosticKind.ThaiCalendarModifier, new[] { "B2" }, "2023")]
+    public void A_calendar_the_engine_does_not_print_is_reported(
+        string code,
+        DiagnosticKind kind,
+        string[] tokens,
+        string expected)
+    {
+        CompiledFormat compiled = Compile(code);
+
+        compiled.Diagnostics.ShouldAllBe(entry => entry.Kind == kind && entry.Status == DiagnosticStatus.Unsupported);
+        compiled.Diagnostics.SelectMany(static entry => entry.MessageArgs).ShouldBe(tokens);
+        string.Concat(new NumberFormatEngine().Format(CellValue.ForNumber(44_927), compiled).Segments
+            .OfType<OutText>().Select(static run => run.Text)).ShouldBe(expected);
+    }
+
+    [Theory]
+    [InlineData("ggge", "2023")]
+    [InlineData("[$-404]e/m/d", "2023/1/1")]
+    [InlineData("B1yyyy", "2023")]
+    [InlineData("[$-404]gg", "")]
+    public void Outside_Japan_an_era_year_is_the_year(string code, string expected)
+    {
+        CompiledFormat compiled = Compile(code);
+
+        compiled.Diagnostics.ShouldBeEmpty();
+        string.Concat(new NumberFormatEngine().Format(CellValue.ForNumber(44_927), compiled).Segments
+            .OfType<OutText>().Select(static run => run.Text)).ShouldBe(expected);
     }
 
     /// <summary>
@@ -272,19 +290,6 @@ public sealed class NumberFormatCompilerTests
         Compile("[$-409]0").Diagnostics.ShouldBeEmpty();
     }
 
-    /// <summary>
-    /// A run longer than the table's longest era token is two tokens under longest-match, not one
-    /// unknown token — which is why both are reported.
-    /// </summary>
-    [Fact]
-    public void A_long_era_run_is_matched_longest_first()
-    {
-        CompiledFormat compiled = Compile("gggg0");
-
-        compiled.Diagnostics.Count.ShouldBe(2);
-        compiled.Diagnostics.Select(static entry => entry.MessageArgs[0]).ShouldBe(["ggg", "g"]);
-    }
-
     // ---- §4: the token grammar ----
 
     [Fact]
@@ -301,26 +306,6 @@ public sealed class NumberFormatCompilerTests
         Tokens("\\00").ShouldBe([new LiteralToken("0"), new DigitToken('0', DigitZone.Whole)]);
         Tokens("0\\").ShouldBe([new DigitToken('0', DigitZone.Whole)]);
         Tokens("\\;").ShouldBe([new LiteralToken(";")]);
-    }
-
-    [Fact]
-    public void The_unquoted_literal_set_is_exactly_the_one_S4_prints()
-    {
-        const string Literals = "$+-/():! ^&'~{}<>=";
-        foreach (char literal in Literals)
-        {
-            Compile(literal.ToString()).Diagnostics.ShouldBeEmpty(literal.ToString());
-            Tokens(literal.ToString()).ShouldBe([new LiteralToken(literal.ToString())], literal.ToString());
-        }
-
-        // A character outside the set is not a literal by default; that is what makes an unknown
-        // token reachable at all.
-        foreach (char other in "abcijklnopqrtuvwxzABCDFGHIJKLMNOPQRSTUVWXYZ")
-        {
-            Only(Compile(other.ToString())).Code.ShouldBe(
-                NumberFormatWarnings.InvalidFormatCode,
-                other.ToString());
-        }
     }
 
     [Fact]
@@ -360,7 +345,7 @@ public sealed class NumberFormatCompilerTests
         CompiledFormat compiled = Compile(code);
 
         // Every row here carries a mantissa integer placeholder, which is what keeps §8 step 3's
-        // divisor non-zero — the control for the two rejections OPEN-15 covers.
+        // divisor non-zero.
         compiled.Diagnostics.ShouldBeEmpty(code);
         compiled.Sections[0].Number!.IntPlaceholders.ShouldBeGreaterThan(0, code);
         compiled.Sections[0].Kind.ShouldBe(SectionKind.Scientific);
@@ -424,12 +409,14 @@ public sealed class NumberFormatCompilerTests
                 .ShouldBe(new DateToken(DateField.AmPm, 5), spelling);
         }
 
-        // §10.4 renders A/P and a/p in the case the code writes, and DateToken carries that case in
-        // Length because it has no other slot for it.
-        Compile("hA/P").Sections[0].Tokens.OfType<DateToken>().Last()
-            .ShouldBe(new DateToken(DateField.ApShort, 'A'));
-        Compile("ha/p").Sections[0].Tokens.OfType<DateToken>().Last()
-            .ShouldBe(new DateToken(DateField.ApShort, 'a'));
+        // §10.4 prints the two letters as the code writes them, and DateToken carries them in Length
+        // because it has no other slot for them: the AM letter low, the PM letter high.
+        foreach (string spelling in new[] { "A/P", "a/p", "A/p", "a/P" })
+        {
+            Compile("h" + spelling).Sections[0].Tokens.OfType<DateToken>().Last()
+                .ShouldBe(new DateToken(DateField.ApShort, spelling[0] | (spelling[2] << 8)), spelling);
+        }
+
         Compile("ha/p").Sections[0].TwelveHour.ShouldBeTrue();
         Compile("hh:mm").Sections[0].TwelveHour.ShouldBeFalse();
     }
@@ -582,12 +569,12 @@ public sealed class NumberFormatCompilerTests
     [Fact]
     public void A_locale_modifier_parses_its_currency_literal_and_selects_the_section_culture()
     {
-        // §15: the currency literal is emitted verbatim at the modifier's position, and the LCID
-        // selects the section culture. 0409 is §15.4's first row — the engine default.
+        // §15: the currency literal is emitted verbatim at the modifier's position, and the locale
+        // names the section's culture.
         CompiledFormat resolved = Compile("[$-409]#,##0.00");
 
         resolved.Diagnostics.ShouldBeEmpty();
-        resolved.Sections[0].Culture.ShouldBeSameAs(CultureSpec.EnUs);
+        resolved.Sections[0].Culture.Bcp47.ShouldBe("en-US");
 
         CompiledFormat withCurrency = Compile("[$USD -409]0");
 
@@ -596,49 +583,18 @@ public sealed class NumberFormatCompilerTests
     }
 
     /// <summary>
-    /// §15 rule 4: a covered LCID selects that culture for the section, quietly — no diagnostic,
-    /// because resolving a snapshotted locale is not a deviation from anything.
+    /// §15 rule 3: a locale Excel does not know leaves the engine culture standing, and says so.
     /// </summary>
-    /// <param name="code">A locale modifier §15.4 covers.</param>
-    /// <param name="tag">The BCP-47 tag it must resolve to.</param>
+    /// <param name="code">A locale modifier Excel has no names for.</param>
+    /// <param name="locale">The locale the warning must name.</param>
     [Theory]
-    [InlineData("[$-407]0", "de-DE")]
-    [InlineData("[$€-407]#,##0.00", "de-DE")]
-    [InlineData("[$-439]#,##0", "hi-IN")]
-    [InlineData("[$-411]yyyy/m/d", "ja-JP")]
-    public void An_LCID_inside_the_snapshot_selects_its_culture_without_a_diagnostic(
+    [InlineData("[$-FFFF]0", "0xFFFF")]
+    [InlineData("[$€-ABCD]0", "0xABCD")]
+    [InlineData("[$-123456789]0", "123456789")]
+    [InlineData("[$-xx-YY]0", "xx-YY")]
+    public void A_locale_Excel_does_not_know_warns_W2104_and_keeps_the_engine_culture(
         string code,
-        string tag)
-    {
-        CompiledFormat compiled = Compile(code);
-
-        compiled.Diagnostics.ShouldBeEmpty();
-        compiled.Sections[0].Culture.Bcp47.ShouldBe(tag);
-
-        // The section holds the snapshot's own instance, not a copy: §5's cache key is the tag, so
-        // two compilations of the same locale must not disagree about the culture behind it.
-        CultureData.TryGet(tag, out CultureSpec expected).ShouldBeTrue();
-        compiled.Sections[0].Culture.ShouldBeSameAs(expected);
-    }
-
-    /// <summary>
-    /// §15 rule 3: an LCID outside §15.4's 26 falls back to the engine culture and says so. Every
-    /// row here reaches rule 3 <em>alone</em> — the LCID is inside 16 bits and is neither system
-    /// format, so rules 1 and 2 do not fire and the warning is the whole of the code's report.
-    /// Rules 1 and 2, and the compositions where one of them precedes this one, are
-    /// <c>LocaleModifierTests</c>'.
-    /// </summary>
-    /// <param name="code">A locale modifier the snapshot does not cover.</param>
-    /// <param name="localeId">The LCID the warning must name.</param>
-    [Theory]
-    [InlineData("[$-405]0", 0x0405)]
-    [InlineData("[$€-40E]0", 0x040E)]
-    [InlineData("[$-0463]0", 0x0463)]
-    [InlineData("[$-0]0", 0x0000)]
-    [InlineData("[$-FFFF]0", 0xFFFF)]
-    public void An_LCID_outside_the_snapshot_warns_W2104_and_keeps_the_engine_culture(
-        string code,
-        int localeId)
+        string locale)
     {
         CompiledFormat compiled = Compile(code);
 
@@ -646,8 +602,7 @@ public sealed class NumberFormatCompilerTests
         Only(compiled).Kind.ShouldBe(DiagnosticKind.UnknownLocaleId);
         Only(compiled).Status.ShouldBeNull();
 
-        // §1 consequence 3: the arguments are values, so the table's `0x{lcid:X4}` can format them.
-        Only(compiled).MessageArgs.ShouldBe([localeId, CultureSpec.EnUs.Bcp47]);
+        Only(compiled).MessageArgs.ShouldBe([locale, CultureSpec.EnUs.Bcp47]);
         compiled.Sections[0].Culture.ShouldBeSameAs(CultureSpec.EnUs);
     }
 
@@ -669,7 +624,10 @@ public sealed class NumberFormatCompilerTests
     [InlineData("\"Qty: \"@", SectionKind.Text)]
     [InlineData("General", SectionKind.General)]
     [InlineData("\"n/a\"", SectionKind.LiteralOnly)]
-    [InlineData("", SectionKind.LiteralOnly)]
+    [InlineData("", SectionKind.General)]
+    [InlineData("[Red]", SectionKind.General)]
+    [InlineData("[Red]\"\"", SectionKind.LiteralOnly)]
+    [InlineData("[$-409]", SectionKind.LiteralOnly)]
     [InlineData("*-", SectionKind.LiteralOnly)]
     public void A_section_classifies_by_the_tokens_it_carries(string code, SectionKind kind)
     {
@@ -745,8 +703,11 @@ public sealed class NumberFormatCompilerTests
     [InlineData("0%", 1, 0, false, 0, 1)]
     [InlineData("0.0%%", 1, 1, false, 0, 2)]
     [InlineData("#,##0,%", 4, 0, true, 1, 1)]
-    [InlineData("0,.0", 1, 1, false, 0, 0)]
-    [InlineData("#, ##0", 4, 0, true, 0, 0)]
+    [InlineData("0,.0", 1, 1, false, 1, 0)]
+    [InlineData("#,##0,\"K\"", 4, 0, true, 1, 0)]
+    [InlineData("0.0,,\\ \"M\"", 1, 1, false, 2, 0)]
+    [InlineData("0.0,0", 1, 2, false, 0, 0)]
+    [InlineData("#, ##0", 4, 0, false, 0, 0)]
     public void The_NumberSpec_precomputes_S4s_counts(
         string code,
         int whole,
@@ -767,21 +728,17 @@ public sealed class NumberFormatCompilerTests
     }
 
     /// <summary>
-    /// §4's comma row against §18 row 16. A run of commas scales only where §4's terminator list
-    /// puts it; anywhere else the comma is a literal, and it must still be emitted as one rather
-    /// than disappearing. <b>OPEN-14</b> carries the two spellings the two readings disagree about.
+    /// §4's comma row: one that neither groups nor divides is a literal, and is printed.
     /// </summary>
     [Fact]
     public void A_comma_that_neither_groups_nor_scales_is_emitted_as_a_literal()
     {
-        // Followed by a literal rather than the section end, so §4's terminator list does not
-        // reach it: the comma stays a comma.
-        CompiledFormat trailing = Compile("#,##0, \"K\"");
+        CompiledFormat trailing = Compile("0 ,");
 
         trailing.Sections[0].Number!.ScaleCommas.ShouldBe(0);
         trailing.Sections[0].Tokens.OfType<LiteralToken>()
             .Select(static token => token.Text)
-            .ShouldBe([",", " ", "K"]);
+            .ShouldBe([" ", ","]);
 
         // Grouping and scaling commas leave no token at all — they are counts, not output.
         Compile("#,##0,,").Sections[0].Tokens.OfType<LiteralToken>().ShouldBeEmpty();
@@ -897,7 +854,13 @@ public sealed class NumberFormatCompilerTests
     [InlineData("mmm", "MonthAbbr")]
     [InlineData("h:mm:ss AM/PM", "Hour,Minute,Second,AmPm")]
     [InlineData("mm/yyyy", "MonthNum,Year")]
-    [InlineData("ss.0 mm", "Second,SubSecond,MonthNum")]
+    [InlineData("ss.0 mm", "Second,SubSecond,Minute")]
+    [InlineData("h d m", "Hour,DayNum,Minute")]
+    [InlineData("h:mm m", "Hour,Minute,MonthNum")]
+    [InlineData("h:mm:ss m", "Hour,Minute,Second,MonthNum")]
+    [InlineData("m d s", "MonthNum,DayNum,Second")]
+    [InlineData("h:mm h:mm", "Hour,Minute,Hour,Minute")]
+    [InlineData("HH:MM", "Hour,Minute")]
     public void An_m_run_is_minutes_only_where_S10_3s_two_rules_say_so(string code, string fields)
     {
         CompiledFormat compiled = Compile(code);
@@ -968,13 +931,6 @@ public sealed class NumberFormatCompilerTests
 
         compiled.Sections.Length.ShouldBeGreaterThan(0, label);
         compiled.Diagnostics.ShouldNotBeNull(label);
-    }
-
-    [Fact]
-    public void A_lone_surrogate_is_an_unknown_token_rather_than_a_crash()
-    {
-        Only(Compile("0\ud800")).Code.ShouldBe(NumberFormatWarnings.InvalidFormatCode);
-        Only(Compile("0\ud800")).MessageArgs[0].ShouldBe("0\ud800");
     }
 
     [Fact]

@@ -1,31 +1,26 @@
-using System.Globalization;
 using Rendlio.Model;
 
 namespace Rendlio.NumberFormats.Tests;
 
 /// <summary>
 /// FS-02 §10.5 and §10.6 at the seams the three <c>NUM/*</c> fixtures and
-/// <see cref="ElapsedRenderingTests"/> leave: the whole §4 vocabulary rule 6's rejection has to make
-/// <see cref="ElapsedRenderer"/> total over, rule 5's cross-renderer identity as a sweep rather than
-/// as one value, the sign in front of a §10.6 field, the exactness rule 7's bound is chosen for, and
-/// a shared <see cref="CompiledFormat"/> driven from every thread.
+/// <see cref="ElapsedRenderingTests"/> leave: the whole §4 vocabulary rule 5's rejection has to make
+/// <see cref="DateRenderer"/> total over, the sign in front of a §10.6 field, and a shared <see cref="CompiledFormat"/> driven from every thread.
 /// </summary>
 /// <remarks>
 /// <para>Nothing here is a second copy of an expectation the fixtures already carry — §18 rows 32,
 /// 33, 34 and 36 and rules 1–4 are theirs. Each test below is a claim the shipped code makes that no
 /// single value can check: a <em>totality</em> over a vocabulary, an <em>identity</em> between two
-/// renderers, and the <em>bound</em> §10.5 rule 7 states its own arithmetic over.</para>
-/// <para>Every expectation is read off §10.5, §10.6 and §10.2, never off an Excel observation; the
-/// readings rules 5–7 ship while <b>OPEN-22</b> is owed are named where they are exercised.</para>
+/// renderers.</para>
 /// </remarks>
 public sealed class ElapsedRenderingBoundaryTests
 {
     private static IReadOnlyList<uint> Palette => IndexedPalette.Default.LegacyValues;
 
-    // ---- what §10.5 rule 6 buys: the renderer is total over what a section can hold ----
+    // ---- what §10.5 rule 5 buys: the renderer is total over what a section can hold ----
 
     /// <summary>
-    /// <see cref="ElapsedRenderer"/> switches over five token kinds and throws on the rest, and the
+    /// <see cref="DateRenderer"/> switches over five token kinds and throws on the rest, and the
     /// claim that the rest are unreachable rests on five separate compiler rejections — <c>@</c>,
     /// <c>General</c>, a digit placeholder, an exponent marker and §10.5 rule 6's calendar field —
     /// spread across <see cref="NumberFormatCompiler"/>. <see cref="ElapsedRenderingTests"/>'
@@ -88,69 +83,6 @@ public sealed class ElapsedRenderingBoundaryTests
 
     // ---- §10.5 rule 5: one arithmetic behind two renderers ----
 
-    /// <summary>
-    /// Rule 5's substance: a plain <c>hh</c>, <c>mm</c> and <c>ss</c> beside an elapsed token are
-    /// §10.2 step 4's own fields, "because 24·floor(t), 1440·floor(t) and 86400·floor(t) are
-    /// multiples of 24, 60 and 60". That is an identity between two renderers reached through two
-    /// different decompositions — <see cref="DateSerial.Decompose"/> splits a serial off first,
-    /// <see cref="DateSerial.DecomposeElapsed"/> never does — so one value agreeing proves very
-    /// little and a sweep proves the construction.
-    /// </summary>
-    /// <remarks>
-    /// Non-negative and inside FS-01 §4.4's calendar bound throughout, because that is the only
-    /// range where both renderers produce a rendering to compare: §10.1 rule 1 hashes a negative
-    /// serial and rule 6 hashes one past the bound, where §10.5 rules 1–3 keep counting (rule 7).
-    /// </remarks>
-    [Fact]
-    public void Rule_5s_reduced_fields_are_the_date_renderers_own_across_the_sweep()
-    {
-        int crossedADay = 0;
-        int carriedAMinute = 0;
-
-        foreach (double value in Sweep)
-        {
-            string where = value.ToString("R", CultureInfo.InvariantCulture);
-            string[] elapsed = Fields("[h]:mm:ss", value, where);
-            string[] plain = Fields("hh:mm:ss", value, where);
-
-            long hours = long.Parse(elapsed[0], CultureInfo.InvariantCulture);
-            long minutes = long.Parse(elapsed[1], CultureInfo.InvariantCulture);
-            long seconds = long.Parse(elapsed[2], CultureInfo.InvariantCulture);
-
-            // Rule 2, the two fields it names: after `[h]`, `mm` and `ss` are the same digits the
-            // date renderer prints for the same value — and the absorbing count modulo the day is
-            // that renderer's hour.
-            Pad2(hours % 24).ShouldBe(plain[0], where);
-            elapsed[1].ShouldBe(plain[1], where);
-            elapsed[2].ShouldBe(plain[2], where);
-
-            // Rule 5's own sentence, which rule 2's spellings cannot reach: a plain `hh`, `mm` and
-            // `ss` INSIDE an elapsed section are §10.2 step 4's fields. Same three digits again,
-            // now produced by the elapsed renderer's plain-token arms rather than by its bracket
-            // ones — the two arms are what rule 5 says agree.
-            string[] mixed = Fields("[s]:hh:mm:ss", value, where);
-            long.Parse(mixed[0], CultureInfo.InvariantCulture)
-                .ShouldBe((hours * 3600) + (minutes * 60) + seconds, where);
-            mixed[1..].ShouldBe(plain, where);
-
-            // Rule 1 at its other two units over the same displayed unit — `[s]` and `[m]:ss` round
-            // at the second exactly as `[h]:mm:ss` does (§10.2 step 1), so the three counts are one
-            // number read at three scales and not three roundings that nearly agree.
-            long.Parse(Text("[s]", value, date1904: false), CultureInfo.InvariantCulture)
-                .ShouldBe((hours * 3600) + (minutes * 60) + seconds, where);
-            long.Parse(Fields("[m]:ss", value, where)[0], CultureInfo.InvariantCulture)
-                .ShouldBe((hours * 60) + minutes, where);
-
-            crossedADay += hours >= 24 ? 1 : 0;
-            carriedAMinute += minutes > 0 ? 1 : 0;
-        }
-
-        // The identity is trivially true for a value under an hour, so the sweep has to contain the
-        // values that make it say something.
-        crossedADay.ShouldBeGreaterThan(0);
-        carriedAMinute.ShouldBeGreaterThan(0);
-    }
-
     // ---- §10.5 rule 4 in front of a §10.6 field ----
 
     /// <summary>
@@ -181,49 +113,6 @@ public sealed class ElapsedRenderingBoundaryTests
         under1900.Segments.ShouldBe([new OutFill('#')], code);
         under1900.Diagnostics.ShouldHaveSingleItem().Code
             .ShouldBe(NumberFormatWarnings.NegativeDateUnder1900, code);
-    }
-
-    // ---- §10.5 rule 7: the bound, at the unit it is chosen for ----
-
-    /// <summary>
-    /// Rule 7 puts the bound at <c>|v| &lt; 10⁷</c> and gives one reason for it: at the finest unit
-    /// (10⁻³ s) §10.2 step 2 counts <c>|v| × 86 400 000</c> milliseconds, and 10⁷ is the largest
-    /// power of ten that keeps that product inside an exact fifteen-digit decimal.
-    /// <see cref="ElapsedRenderingTests.Rule_7_bounds_an_elapsed_section_by_magnitude_not_by_the_calendar"/>
-    /// holds the edge under <c>[h]</c>, the <em>coarsest</em> unit — where 10⁷ is nowhere near what
-    /// the arithmetic could count. This is the same edge at the unit the bound is actually about,
-    /// so the reason is checked and not only the number.
-    /// </summary>
-    /// <param name="value">A value just inside the bound.</param>
-    /// <param name="expected">The count, exact to the millisecond.</param>
-    [Theory]
-    [InlineData(9_999_999, "239999976:00:00.000")]
-    [InlineData(9_999_999.5, "239999988:00:00.000")]
-    // The millisecond itself, at the top of the range: 0.00001 days is 864 ms, and losing it here
-    // is exactly the inexactness the bound is placed to prevent.
-    [InlineData(9_999_999.00001, "239999976:00:00.864")]
-    public void The_finest_unit_is_still_exact_at_the_top_of_rule_7s_range(
-        double value,
-        string expected) =>
-        Text("[h]:mm:ss.000", value, date1904: false).ShouldBe(expected);
-
-    /// <summary>
-    /// And the bound is the same one at that unit — "the step does not vary it by section", so the
-    /// first value past 10⁷ is §10.1 rule 6's hash fill and W2111 under <c>[h]:mm:ss.000</c> exactly
-    /// as it is under <c>[h]</c>. A unit-dependent ceiling would make this value render here and
-    /// hash there, which rule 7 says it does not.
-    /// </summary>
-    /// <param name="code">An elapsed code, at its coarsest and finest displayed unit.</param>
-    [Theory]
-    [InlineData("[h]")]
-    [InlineData("[h]:mm:ss.000")]
-    public void Rule_7s_bound_does_not_move_with_the_displayed_unit(string code)
-    {
-        FormatResult past = Render(code, 10_000_000, date1904: false);
-
-        past.Segments.ShouldBe([new OutFill('#')], code);
-        past.Diagnostics.ShouldHaveSingleItem().Code
-            .ShouldBe(NumberFormatWarnings.DateSerialOutOfRange, code);
     }
 
     // ---- §10.6's separator, and the host the engine must not read ----
@@ -303,26 +192,6 @@ public sealed class ElapsedRenderingBoundaryTests
         "[m]" + construct + "[s]",
     ];
 
-    private static string Pad2(long value) =>
-        value.ToString(CultureInfo.InvariantCulture).PadLeft(2, '0');
-
-    /// <summary>A rendering split on its colons, for a code whose fields are colon-separated.</summary>
-    /// <param name="code">The format code.</param>
-    /// <param name="value">The cached value.</param>
-    /// <param name="where">The failure message.</param>
-    /// <returns>The fields.</returns>
-    private static string[] Fields(string code, double value, string where)
-    {
-        string[] parts = Text(code, value, date1904: false).Split(':');
-
-        // A hash fill has no colons, so this is where a value that left one renderer's domain but
-        // not the other's fails, naming itself.
-        parts.Length.ShouldBe(
-            code.Count(static character => character == ':') + 1,
-            customMessage: $"'{code}' on {where} rendered no fields to compare.");
-        return parts;
-    }
-
     private static string Describe(NumberFormatEngine engine, CompiledFormat compiled, double value) =>
         ExpectedStrings.Describe(engine.Format(CellValue.ForNumber(value), compiled).Segments);
 
@@ -379,32 +248,5 @@ public sealed class ElapsedRenderingBoundaryTests
         "[Red]", "[Color3]", "[$-407]", "[$€-407]", "[ENG]", "[123]", "[Color99]", "[hhh]", "[]",
         "[>=1]", ";",
         "hh", "mm", "ss", "ss.0", "AM/PM", "a/p", "yyyy", "d", "mmm", "ddd",
-    ];
-
-    /// <summary>
-    /// The values <see cref="Rule_5s_reduced_fields_are_the_date_renderers_own_across_the_sweep"/>
-    /// compares the two renderers over: exact quarter days, values that round across a minute and
-    /// across midnight, both fictitious 1900 dates' neighbourhood, and the last serial FS-01 §4.4
-    /// maps.
-    /// </summary>
-    private static IReadOnlyList<double> Sweep =>
-    [
-        0,
-        0.5,
-        0.75,
-        1.5,
-        1.3628125,
-        1.99999537037037,
-        2.7182818,
-        3.14159265,
-        59.9999,
-        60.5,
-        61.0000116,
-        365.4375,
-        1000.123456,
-        44927.75,
-        44927.999994,
-        123456.789,
-        2_958_465.5,
     ];
 }

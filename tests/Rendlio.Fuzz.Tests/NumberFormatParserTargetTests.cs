@@ -60,30 +60,19 @@ public class NumberFormatParserTargetTests
     private static readonly HostileSeed[] Hostile =
     [
         new("bracket-not-letters.fmt", NumberFormatWarnings.InvalidFormatCode),
-        new("cjk-era.fmt", NumberFormatWarnings.UnsupportedModifier),
         new("color-out-of-range.fmt", NumberFormatWarnings.InvalidFormatCode),
         new("condition-on-section-3.fmt", NumberFormatWarnings.InvalidFormatCode),
         new("five-sections.fmt", NumberFormatWarnings.InvalidFormatCode),
         new("lang-modifier.fmt", NumberFormatWarnings.UnsupportedModifier),
 
-        // §15's three reporting rules, one seed per code and one per composition. The two high-bit
-        // seeds are a pair: rule 1 strips both, and what separates them is whether rule 4 then
-        // resolves the low 16 bits (0409, en-US) or rule 3 misses them (0463) — so between them they
-        // name W2103 and the W2104 that can follow it.
-        new(
-            "locale-high-bits.fmt",
-            NumberFormatWarnings.BuiltInApproximated,
-            "Its LCID 0x04010409 is above FS-02 §15 rule 1's 0xFFFF, which is the only path to W2103 "
-                + "inside Compile — §16's half of the code fires upstream, at id → code resolution. "
-                + "So either rule 1 stopped stripping, or '[$-…]' stopped scanning as a locale "
-                + "modifier at all."),
-        new("locale-high-bits-unknown.fmt", NumberFormatWarnings.UnknownLocaleId),
-        new(
-            "locale-outside-snapshot.fmt",
-            NumberFormatWarnings.UnknownLocaleId,
-            "Its LCID 0x0463 (ps-AF) is outside FS-02 §15.4's 26, so rule 3 is the only path it has "
-                + "— and it can expire the way currency-locale.fmt did, by a §15.4 snapshot row "
-                + "claiming that LCID (src/Rendlio.NumberFormats/CultureData.g.cs)."),
+        // §15's reporting rules, one seed per code.
+        new("locale-calendar.fmt", NumberFormatWarnings.BuiltInApproximated),
+        new("locale-unknown-id.fmt", NumberFormatWarnings.UnknownLocaleId),
+        new("era-japan-date.fmt", NumberFormatWarnings.UnsupportedModifier),
+        new("era-japan-ee.fmt", NumberFormatWarnings.UnsupportedModifier),
+        new("era-japan-colour.fmt", NumberFormatWarnings.UnsupportedModifier),
+        new("buddhist-year.fmt", NumberFormatWarnings.UnsupportedModifier),
+        new("cjk-numerals-chinese.fmt", NumberFormatWarnings.UnsupportedModifier),
         new("lone-surrogate.fmt", NumberFormatWarnings.InvalidFormatCode),
         new("over-255-units.fmt", NumberFormatWarnings.FormatCodeTooLong),
         new("subsecond-overlong.fmt", NumberFormatWarnings.SubSecondClamped),
@@ -91,8 +80,7 @@ public class NumberFormatParserTargetTests
             "system-long-date.fmt",
             NumberFormatWarnings.SystemFormatExpanded,
             "Its LCID 0xF800 is FS-02 §15 rule 2's system long date, and rule 2 is the only path to "
-                + "W2110. A §15.4 snapshot row claiming 0xF800 would shadow the rule and take this "
-                + "seed with it, which is what CultureSnapshotRenderingTests' 16-bit sweep guards."),
+                + "W2110."),
         new("system-long-date-high-bits.fmt", NumberFormatWarnings.SystemFormatExpanded),
         new("system-long-date-with-pattern.fmt", NumberFormatWarnings.SystemFormatExpanded),
         new("system-time.fmt", NumberFormatWarnings.SystemFormatExpanded),
@@ -104,11 +92,7 @@ public class NumberFormatParserTargetTests
         new(
             "unknown-locale.fmt",
             NumberFormatWarnings.UnknownLocaleId,
-            "Its LCID 0x0FFF is unassigned, so FS-02 §15 rule 3 is the only path it has: either a "
-                + "§15.4 snapshot row now claims that LCID "
-                + "(src/Rendlio.NumberFormats/CultureData.g.cs, written from the real .NET culture "
-                + "list in tools/gen-cultures), or '[$-…]' stopped scanning as a locale modifier at "
-                + "all. The seed this one replaced, currency-locale.fmt, expired the first way."),
+            "Its LCID 0x0FFF is unassigned, so FS-02 §15 rule 3 is the only path it has."),
         new("unterminated-quote.fmt", NumberFormatWarnings.InvalidFormatCode),
 
         // spec/fixtures/NUM/cjk-era-detect's sixteen own codes. All of them arrive at the same
@@ -116,21 +100,7 @@ public class NumberFormatParserTargetTests
         // and eleven spellings, and a corpus reaching that code from one spelling would have AFL
         // mutating from one starting point for all of them.
         new("bracket-typo-letters.fmt", NumberFormatWarnings.UnsupportedModifier),
-        new("dbnum-repeated-with-thai.fmt", NumberFormatWarnings.UnsupportedModifier),
-        new("dbnum1-number.fmt", NumberFormatWarnings.UnsupportedModifier),
-        new("dbnum2-grouping.fmt", NumberFormatWarnings.UnsupportedModifier),
-        new("dbnum3-forced-fraction.fmt", NumberFormatWarnings.UnsupportedModifier),
-        new("dbnum4-date.fmt", NumberFormatWarnings.UnsupportedModifier),
         new("era-and-thai-calendar.fmt", NumberFormatWarnings.UnsupportedModifier),
-        new("era-bare.fmt", NumberFormatWarnings.UnsupportedModifier),
-        new("era-ee-literal.fmt", NumberFormatWarnings.UnsupportedModifier),
-        new("era-g-e-date.fmt", NumberFormatWarnings.UnsupportedModifier),
-        new("era-gg-e-date.fmt", NumberFormatWarnings.UnsupportedModifier),
-        new("era-ggg-e-date.fmt", NumberFormatWarnings.UnsupportedModifier),
-        new("era-ggg-ee-date.fmt", NumberFormatWarnings.UnsupportedModifier),
-        new("era-overlong-run.fmt", NumberFormatWarnings.UnsupportedModifier),
-        new("era-with-colour.fmt", NumberFormatWarnings.UnsupportedModifier),
-        new("thai-calendar-b1-iso.fmt", NumberFormatWarnings.UnsupportedModifier),
     ];
 
     /// <summary>The seeds that compile with no diagnostic at all.</summary>
@@ -156,7 +126,7 @@ public class NumberFormatParserTargetTests
 
         // FS-02 §15's fixture, its clean half. What these add over the reporting seeds above is the
         // §15 syntax AFL can mutate *from*: a multi-character currency literal, a bare `$` that is
-        // not a modifier at all, and both ends of §15.4's 26-culture set. `locale-long-date-de.fmt`
+        // not a modifier at all, and both ends of §15.4's list. `locale-long-date-de.fmt`
         // is the only seed in this corpus whose date section renders through a culture other than
         // the engine's, which is the §10-through-§15 path no other seed touches.
         "locale-long-date-de.fmt",
@@ -164,6 +134,27 @@ public class NumberFormatParserTargetTests
         "currency-literal-multichar.fmt",
         "dollar-sign-literal.fmt",
         "locale-last-snapshot-row.fmt",
+
+        // Codes that reported something until it was read what Excel prints for them: the eras outside
+        // Japan, CJK numerals outside a CJK locale, the numeral shapes, and every locale Excel knows.
+        "dbnum1-number.fmt",
+        "dbnum2-grouping.fmt",
+        "dbnum3-forced-fraction.fmt",
+        "dbnum4-date.fmt",
+        "dbnum-repeated-with-thai.fmt",
+        "cjk-era.fmt",
+        "locale-high-bits.fmt",
+        "locale-high-bits-unknown.fmt",
+        "locale-outside-snapshot.fmt",
+        "era-bare.fmt",
+        "era-ee-literal.fmt",
+        "era-g-e-date.fmt",
+        "era-gg-e-date.fmt",
+        "era-ggg-e-date.fmt",
+        "era-ggg-ee-date.fmt",
+        "era-overlong-run.fmt",
+        "era-with-colour.fmt",
+        "thai-calendar-b1-iso.fmt",
 
         // FS-02 §7's three rendering fixtures, quoted code for code. Every one of them compiles to
         // a single Number section with no diagnostic — measured against the compiler, not assumed
@@ -351,7 +342,6 @@ public class NumberFormatParserTargetTests
         "date-month-year-abbrev.fmt",
         "time-12-hour-seconds.fmt",
         "time-hour-minute-second.fmt",
-        "date-us-short-year-time.fmt",
         "accounting-plain.fmt",
         "accounting-plain-red.fmt",
         "accounting-plain-cents.fmt",

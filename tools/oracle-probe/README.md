@@ -24,6 +24,10 @@ the unpublished oracle-probe record FS-04-open-3-11-17.
 dispatched for it, so what it waits on is a run rather than a machine —
 [`spec/fixtures/CF/open-13-x14-cfvo-twin/README.md`](../../spec/fixtures/CF/open-13-x14-cfvo-twin/README.md)
 states its question and its read-out.
+**FS-02's whole list of number formats** was read on 2026-12-29 in Excel 16.0.20625 with `en-US` settings,
+by `fs02-number-formats.ps1`, and the engine compared with it cell by cell: `spec/excel-strings/` holds the
+answers. That settled OPEN-1, 2, 4, 7, 9 to 11 and 13 to 24. What the next paragraph says of the runs that
+were refused is history for those rows.
 FS-02 **OPEN-1, 2, 3, 5, 6, 7, 8, 9** went the same way: dispatched on 2026-11-06 behind a
 dependency edge whose premise was that a pinned rig existed by then, and refused for the same
 reason, with no driver written because a read-out path that has never been executed cannot be

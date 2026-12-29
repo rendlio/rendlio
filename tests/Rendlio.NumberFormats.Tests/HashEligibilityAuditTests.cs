@@ -15,9 +15,8 @@ namespace Rendlio.NumberFormats.Tests;
 /// each landed by a different child of the FS-02 front against the section of the FS
 /// that child was implementing. Every one of those children asserted its own site. Nothing until
 /// now read the nine together against §17 rule 1 and §2's class table, which is the only place the
-/// answer is stated as one rule: hashing "applies only when <c>NumericHashEligible</c> (class
-/// Number or Date, and per §6/§10 the hash-fill cases). Text is never hashed — it clips or spills
-/// per FS-03. Booleans are never hashed; errors per OPEN-5 (M1: clip)."</para>
+/// answer is stated as one rule: a number, a date, a boolean and an error are hashed, a text and a
+/// blank are not.</para>
 /// <para><b>What this covers, and what it cannot.</b> It is a drift check over what exists, not a
 /// completeness certificate. Every one of FS-02 §5's eight section kinds renders today:
 /// <see cref="SectionKind.Scientific"/> (§8) and <see cref="SectionKind.Fraction"/> (§9) were the
@@ -27,11 +26,6 @@ namespace Rendlio.NumberFormats.Tests;
 /// <see cref="The_audit_covers_every_section_kind_that_renders_today"/> is empty and every kind
 /// has a Ledger row. What the audit still cannot do is certify completeness: it reads the sites
 /// this module constructs, and the front's closing work item re-audits the whole ledger.</para>
-/// <para><b>OPEN-5 is not settled here and this file must not read as settling it.</b> "Error
-/// values in too-narrow columns: hash, clip, or shrink" is unmeasured; §13's "M1 default: clip,
-/// never hash" is what ships, and <c>NumericHashEligible = false</c> is the whole of how this
-/// module expresses it. If the probe finds Excel hashing an error cell, §13 moves and the error row
-/// of the ledger below moves with it.</para>
 /// </remarks>
 public sealed class HashEligibilityAuditTests
 {
@@ -84,14 +78,11 @@ public sealed class HashEligibilityAuditTests
         new("§12 rule 2, selected text section", "text:\"[\"@\"]\"", ValueClass.Text, false),
         new("§12 rule 4, number through a text-only code", "number:\"Qty: \"@", ValueClass.Text, false),
 
-        // §13: "Boolean … Never hash-filled", and the format code is ignored entirely — so a
-        // code that would have hashed a number does not hash a boolean either.
-        new("§13 boolean, format ignored", "true:0.00", ValueClass.Boolean, false),
-        new("§13 boolean under a hashing code", "false:[<5]\"low\";[<10]\"mid\"", ValueClass.Boolean, false),
-
-        // §13's error row and OPEN-5's M1 default: clip, never hash.
-        new("§13 error, OPEN-5 M1 clip", "error:0.00", ValueClass.Error, false),
-        new("§13 error under a date code", "error:m/d/yyyy", ValueClass.Error, false),
+        // §13's two words, whatever the code.
+        new("§13 boolean", "true:0.00", ValueClass.Boolean, true),
+        new("§13 boolean under a hashing code", "false:[<5]\"low\";[<10]\"mid\"", ValueClass.Boolean, true),
+        new("§13 error", "error:0.00", ValueClass.Error, true),
+        new("§13 error under a date code", "error:m/d/yyyy", ValueClass.Error, true),
 
         // §13's blank: empty output, class Blank — "no content" under §17's alignment clause,
         // and nothing for rule 4 to replace.
@@ -176,12 +167,10 @@ public sealed class HashEligibilityAuditTests
     }
 
     [Fact]
-    public void Eligibility_is_exactly_the_Number_and_Date_classes_across_every_path_that_renders()
+    public void Every_class_but_Text_and_Blank_is_eligible_across_every_path_that_renders()
     {
-        // §17 rule 1 states one direction — eligible implies class Number or Date — and §1's
-        // `NumericHashEligible` comment states the other: "true for Number/Date renderings". So the
-        // two fields are one decision, and asserting the biconditional over a sweep is what catches
-        // a site that sets them independently. Driven over the cross product rather than a hand-made
+        // The class and the eligibility are decided at the same sites, so the sweep catches a site
+        // that sets them independently. Driven over the cross product rather than a hand-made
         // list because the failure this guards against is a NEW site, not a known one.
         int audited = 0;
         var engine = new NumberFormatEngine();
@@ -198,11 +187,10 @@ public sealed class HashEligibilityAuditTests
                 FormatResult result = engine.Format(value, compiled);
 
                 result.NumericHashEligible.ShouldBe(
-                    result.Class is ValueClass.Number or ValueClass.Date,
+                    result.Class is not (ValueClass.Text or ValueClass.Blank),
                     customMessage: $"'{code}' over a {value.Kind} produced class {result.Class} with "
                         + $"NumericHashEligible={result.NumericHashEligible}. FS-02 §17 rule 1 hashes "
-                        + "only class Number or Date, and §1 makes every Number/Date rendering "
-                        + "eligible — the two are one decision.");
+                        + "everything but a text and a blank.");
                 audited++;
             }
         }

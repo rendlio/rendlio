@@ -145,10 +145,10 @@
       "expect": {
         "segments": [
           {
-            "fill": "x"
+            "text": "1235"
           },
           {
-            "text": "1235"
+            "fill": "y"
           }
         ],
         "class": "Number",
@@ -170,23 +170,13 @@
       "expect": {
         "segments": [
           {
-            "text": "年"
+            "text": "1903年"
           }
         ],
-        "class": "Number",
+        "class": "Date",
         "colorOverride": null,
         "numericHashEligible": true,
-        "warnings": [
-          "W2102",
-          "W2102"
-        ],
-        "features": [
-          {
-            "id": "F-NUM-cjk-era",
-            "status": "Unsupported",
-            "count": 2
-          }
-        ]
+        "warnings": []
       }
     },
     {
@@ -200,7 +190,7 @@
       "expect": {
         "segments": [
           {
-            "text": "05/19/1903"
+            "text": "05/18/1903"
           }
         ],
         "class": "Date",

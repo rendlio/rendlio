@@ -86,7 +86,7 @@ public sealed class ConvertFontCultureRecalcTests
     [Fact]
     public void A_culture_differing_only_in_case_is_refused_rather_than_folded()
     {
-        // FS-02 §15.4 spells the 26 tags one way and pins no case-folding rule, and CultureData's
+        // FS-02 §15.4 spells the 27 tags one way and pins no case-folding rule, and CultureData's
         // own lookup is ordinal. Folding invented at the CLI boundary is a rule FS-10 §9 would then
         // have to keep for ever.
         Convert(CliGrammar.CultureOption, "en-us").ExitCode.ShouldBe(InvalidUsage);
@@ -104,7 +104,7 @@ public sealed class ConvertFontCultureRecalcTests
         run.Diagnostics.ShouldNotContain(
             SnapshotTag,
             Case.Sensitive,
-            "an empty value is a quoting accident rather than a wrong locale, and printing 26 tags "
+            "an empty value is a quoting accident rather than a wrong locale, and printing 27 tags "
             + "at it buries the one line that matters.");
     }
 

@@ -285,7 +285,16 @@
       "expect": {
         "segments": [
           {
-            "text": "3 14/99"
+            "text": "3 "
+          },
+          {
+            "skip": "0"
+          },
+          {
+            "text": "1/7"
+          },
+          {
+            "skip": "0"
           }
         ],
         "class": "Number",
@@ -461,11 +470,11 @@
         "kind": "number",
         "number": 44927.3628125
       },
-      "formatCode": "m/d/yy h:mm",
+      "formatCode": "m/d/yyyy h:mm",
       "expect": {
         "segments": [
           {
-            "text": "1/1/23 8:42"
+            "text": "1/1/2023 8:42"
           }
         ],
         "class": "Date",

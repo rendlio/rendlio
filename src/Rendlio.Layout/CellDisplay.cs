@@ -138,9 +138,9 @@ internal sealed class CellDisplayFormatter
 
     /// <summary>The detail every <c>F-NUM-locale</c> <c>approximated</c> occurrence carries.</summary>
     private const string LocaleApproximatedDetail =
-        "A locale modifier was applied with part of its meaning dropped — high bits stripped or a system "
-        + "format expanded to a fixed pattern — so the rendering follows the engine culture where the "
-        + "code asked for the host's (FS-02 §15).";
+        "A locale modifier was applied in part: a calendar other than the Gregorian one is not printed, and "
+        + "a system date or time is an en-US machine's unless a regional profile brings its own "
+        + "(FS-02 §15).";
 
     private readonly INumberFormatEngine _engine;
     private readonly StyleTable _styles;

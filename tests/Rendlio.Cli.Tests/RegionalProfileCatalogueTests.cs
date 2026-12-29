@@ -157,8 +157,7 @@ public sealed class RegionalProfileCatalogueTests
     }
 
     /// <summary>
-    /// The <c>en-US</c> preset reproduces FS-02 §16's own rows for nine of the ten, and differs on
-    /// id 22 in exactly the way the probe measured.
+    /// The <c>en-US</c> preset reproduces FS-02 §16's own rows for all ten ids it composes.
     /// </summary>
     /// <remarks>
     /// <para>This is the falsifiable cross-check between the two halves of §16. §16's strings are a
@@ -167,24 +166,17 @@ public sealed class RegionalProfileCatalogueTests
     /// 21 because <c>M/d/yyyy</c>, <c>h:mm tt</c> and <c>h:mm:ss tt</c> are what a stock machine
     /// states. A composition rule that had drifted would show up here without any probe data in
     /// the file at all.</para>
-    /// <para>Id <b>22</b> is the exception and §16.4 says why: §16 pins ECMA-376's
-    /// <c>m/d/yy h:mm</c>, and the probe read the short date's own year width — four digits on a
-    /// machine whose short date carried four. The disagreement is the measurement, so it is
-    /// asserted rather than excused.</para>
     /// </remarks>
     [Fact]
-    public void The_en_US_preset_lands_back_on_section_16_s_rows_except_where_the_probe_disagrees()
+    public void The_en_US_preset_lands_back_on_section_16_s_rows()
     {
         IReadOnlyDictionary<int, string> composed =
             BuiltInFormatCodes.Compose(RegionalProfiles.Presets["en-US"]).Codes;
 
-        foreach (int id in (int[])[5, 6, 7, 8, 14, 20, 21, 42, 44])
+        foreach (int id in (int[])[5, 6, 7, 8, 14, 20, 21, 22, 42, 44])
         {
             composed[id].ShouldBe(BuiltInFormatCodes.Pinned[id], $"id {id}");
         }
-
-        composed[22].ShouldBe("m/d/yyyy h:mm");
-        BuiltInFormatCodes.Pinned[22].ShouldBe("m/d/yy h:mm");
     }
 
     private static void Length(string value, JsonElement rule, string what)

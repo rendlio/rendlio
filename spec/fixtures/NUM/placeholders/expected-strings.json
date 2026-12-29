@@ -84,7 +84,7 @@
       "expect": {
         "segments": [
           {
-            "text": "x-5.0"
+            "text": "-x5.0"
           }
         ],
         "warnings": []
@@ -135,7 +135,13 @@
       "expect": {
         "segments": [
           {
-            "text": " 1.5 "
+            "skip": "0"
+          },
+          {
+            "text": "1.5"
+          },
+          {
+            "skip": "0"
           }
         ],
         "warnings": []
@@ -186,7 +192,16 @@
       "expect": {
         "segments": [
           {
-            "text": "  -5.0"
+            "text": "-"
+          },
+          {
+            "skip": "0"
+          },
+          {
+            "skip": "0"
+          },
+          {
+            "text": "5.0"
           }
         ],
         "warnings": []

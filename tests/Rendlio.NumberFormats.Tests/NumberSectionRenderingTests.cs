@@ -49,7 +49,7 @@ public sealed class NumberSectionRenderingTests
     [InlineData("#,##0", 1000, "1,000")]
 
     // Step 8: after the leading literals, before the first integer digit — a forced zero included.
-    [InlineData("\"x\"0.0", -5, "x-5.0")]
+    [InlineData("\"x\"0.0", -5, "-x5.0")]
     [InlineData("000.00", -5, "-005.00")]
     [InlineData("#.##", -0.5, "-.5")]
     [InlineData("#,##0", -1234567, "-1,234,567")]
@@ -65,7 +65,7 @@ public sealed class NumberSectionRenderingTests
     [InlineData("0\" units\"", 255, "255 units")]
     [InlineData("(0.00)", 1.5, "(1.50)")]
     public void A_numeric_section_renders_what_the_step_states(string code, double value, string expected) =>
-        Render(code, value).Segments.ShouldBe([new OutText(expected)]);
+        Displayed.Text(Render(code, value).Segments).ShouldBe(expected);
 
     [Fact]
     public void The_surplus_run_lands_at_the_leftmost_placeholder_and_a_literal_between_them_holds_its_place()
@@ -105,10 +105,9 @@ public sealed class NumberSectionRenderingTests
         Render("#,##0", 12345678).Segments.ShouldBe([new OutText("12,345,678")]);
         Render("#,##0", 12345678, Culture("hi-IN")).Segments.ShouldBe([new OutText("1,23,45,678")]);
 
-        // A forced zero is one of "the emitted integer digits" step 7 counts; a `?` pad is a space
-        // and is not, so no separator lands in the blank run.
+        // A separator stands beside a forced zero, and a space in its place beside an empty `?`.
         Render("0,000", 5).Segments.ShouldBe([new OutText("0,005")]);
-        Render("??,??0", 5).Segments.ShouldBe([new OutText("    5")]);
+        Displayed.Text(Render("??,??0", 5).Segments).ShouldBe("     5");
 
         // The separator is the culture's, not a comma: de-DE writes a dot.
         Render("#,##0", 1234567, Culture("de-DE")).Segments.ShouldBe([new OutText("1.234.567")]);
@@ -133,11 +132,10 @@ public sealed class NumberSectionRenderingTests
             new OutSkip(')'),
         ]);
 
-        // §4 keeps one fill per section and the scanner drops the rest (W2108), so the second `*`
-        // reaches no renderer — the code still renders, which is what the W2108 row promises.
+        // Of two fills the last one counts (§4).
         FormatResult second = Render("*x0*y", 1234.5);
 
-        second.Segments.ShouldBe([new OutFill('x'), new OutText("1235")]);
+        second.Segments.ShouldBe([new OutText("1235"), new OutFill('y')]);
         second.Diagnostics.ShouldBeEmpty();
     }
 
@@ -159,10 +157,7 @@ public sealed class NumberSectionRenderingTests
     [Fact]
     public void A_value_that_rounds_to_zero_loses_its_sign_with_it()
     {
-        // OPEN-17. Step 8 asks whether "the value being rendered" is negative, and steps 6, 7 and 9
-        // all render the value step 5 rounded — so −0.4 under `0` is `0`, not `-0`. The other
-        // reading, the cell value's sign, would print `-0` and `-0.0`; which one Excel prints is
-        // what OPEN-17 measures.
+        // §6 rule 6.
         Render("0", -0.4).Segments.ShouldBe([new OutText("0")]);
         Render("0.0", -0.04).Segments.ShouldBe([new OutText("0.0")]);
         Render("0.00", -0.004).Segments.ShouldBe([new OutText("0.00")]);
@@ -172,36 +167,13 @@ public sealed class NumberSectionRenderingTests
     }
 
     [Fact]
-    public void A_pad_left_of_the_first_digit_does_not_take_the_minus()
-    {
-        // OPEN-16. Step 8's parenthetical — "first integer digit, or the decimal point when no
-        // integer digit" — is the reading that ships, so the pads stay left of the sign. Its main
-        // clause, "the first character of the numeric core", would put the sign left of the pads;
-        // the two coincide for every `0` and `#` spelling, §18 row 47 included.
-        Render("??0.0", -5).Segments.ShouldBe([new OutText("  -5.0")]);
-        Render("??.??", -0.5).Segments.ShouldBe([new OutText("  -.5 ")]);
-    }
-
-    [Fact]
     public void A_section_with_no_integer_placeholder_still_shows_the_integer_digits()
     {
-        // OPEN-18. Step 6 emits the surplus digits "at the leftmost integer placeholder" and `.00`
-        // has none. Dropping them renders 1234.5 as `.50` — a fidelity loss with no W21xx code to
-        // report it, which FS-00 §3 forbids — so they are emitted where the numeric core begins.
+        // §7 step 4.
         Render(".00", 1234.5).Segments.ShouldBe([new OutText("1234.50")]);
         Render(".00", 0.5).Segments.ShouldBe([new OutText(".50")]);
         Render(".00", -1234.5).Segments.ShouldBe([new OutText("-1234.50")]);
         Render(".0%", 0.123).Segments.ShouldBe([new OutText("12.3%")]);
-    }
-
-    [Fact]
-    public void An_empty_integer_field_puts_the_minus_before_the_decimal_point()
-    {
-        // Step 8's second branch, reached three ways: no placeholder has a digit (`#`), every one of
-        // them pads a space (`?`), and there is no placeholder at all (OPEN-18's shape).
-        Render("#.00", -0.5).Segments.ShouldBe([new OutText("-.50")]);
-        Render("?.00", -0.5).Segments.ShouldBe([new OutText(" -.50")]);
-        Render(".00", -0.5).Segments.ShouldBe([new OutText("-.50")]);
     }
 
     [Fact]

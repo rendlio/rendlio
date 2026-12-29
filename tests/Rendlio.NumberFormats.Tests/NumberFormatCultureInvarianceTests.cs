@@ -223,7 +223,7 @@ public sealed class NumberFormatCultureInvarianceTests
                 CellValue.ForNumber(1),
                 engine.Compile(".", CultureSpec.EnUs, date1904: false, Palette))
             .Segments)
-            .ShouldBe([new OutText(".")]);
+            .ShouldBe([new OutText("1.")]);
 
         // And the converse, so the assertion above cannot be passing by coincidence. A fresh engine
         // is required, not tidiness: §5 keys the memo on culture.Bcp47, and this spec carries the
@@ -234,7 +234,7 @@ public sealed class NumberFormatCultureInvarianceTests
                 CellValue.ForNumber(1),
                 commaEngine.Compile(".", CommaSeparatorSpec(), date1904: false, Palette))
             .Segments
-            .ShouldBe([new OutText(",")]);
+            .ShouldBe([new OutText("1,")]);
     }
 
     /// <summary>

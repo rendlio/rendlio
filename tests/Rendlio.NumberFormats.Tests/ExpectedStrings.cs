@@ -256,8 +256,8 @@ internal static class ExpectedStrings
         CultureData.TryGet(tag, out CultureSpec culture)
             ? culture
             : throw new InvalidOperationException(
-                $"Culture '{tag}' is not in FS-02 §15 rule 4's 26-culture snapshot. A fixture may "
-                + "only name a culture the engine itself can resolve; a 27th is an FS-02 §15.4 edit "
+                $"Culture '{tag}' is not in FS-02 §15 rule 4's 27-culture snapshot. A fixture may "
+                + "only name a culture the engine itself can resolve; another is an FS-02 §15.4 edit "
                 + "and a regeneration of src/Rendlio.NumberFormats/CultureData.g.cs, never a change "
                 + "to this resolver.");
 

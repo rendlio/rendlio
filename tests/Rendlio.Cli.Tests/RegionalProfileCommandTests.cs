@@ -312,32 +312,15 @@ public sealed class RegionalProfileCommandTests : IDisposable
             "the run was refused before it started, so there is no report to write.");
     }
 
-    /// <summary>
-    /// A preset whose culture FS-02 §15.4's snapshot has no row for is refused rather than
-    /// approximated — and is usable with an explicit <c>--culture</c>.
-    /// </summary>
-    /// <remarks>
-    /// <c>ro-RO</c> is the one shipped preset in that position, and the README beside the presets
-    /// says so. The refusal is the same one <c>--culture ro-RO</c> earns; what this pins is that
-    /// the *implication* does not get a softer rule than the flag, because the alternative is
-    /// rendering month names from a culture nobody asked for.
-    /// </remarks>
+    /// <summary>A preset brings its culture along: <c>ro-RO</c> needs no <c>--culture</c> beside it.</summary>
     [Fact]
-    public void A_preset_whose_culture_is_not_snapshotted_is_refused_without_an_explicit_culture()
+    public void The_Romanian_preset_works_on_its_own()
     {
-        EngineCultures.IsSupported("ro-RO").ShouldBeFalse(
-            "this row is about a preset the snapshot has no culture for; add ro-RO to "
-            + "CultureData and this test is describing nothing.");
+        Convert("ro.json", "--regional-profile", "ro-RO").ExitCode.ShouldBe(ReportStatus.Warnings.ToExitCode());
 
-        CliRun refused = Convert("ro.json", "--regional-profile", "ro-RO");
-        refused.ExitCode.ShouldBe(ReportStatus.InvalidInput.ToExitCode());
-        refused.Diagnostics.ShouldContain("ro-RO");
-        refused.Diagnostics.ShouldContain("implies culture");
-
-        Convert("ro-ok.json", "--regional-profile", "ro-RO", "--culture", "en-GB")
-            .ExitCode.ShouldBe(ReportStatus.Warnings.ToExitCode());
-        Read("ro-ok.json").GetProperty("options").GetProperty("regionalProfile").GetString()
-            .ShouldStartWith("ro-RO@");
+        JsonElement options = Read("ro.json").GetProperty("options");
+        options.GetProperty("regionalProfile").GetString().ShouldStartWith("ro-RO@");
+        options.GetProperty("culture").GetString().ShouldBe("ro-RO");
     }
 
     private CliRun Convert(string reportName, params string[] extra) => CliRun.Of(

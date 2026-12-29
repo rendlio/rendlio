@@ -34,7 +34,7 @@ namespace Rendlio.Layout.Tests;
 public sealed class NumberFormatInspectionTests
 {
     /// <summary>FS-02 §4's CJK era modifier, whose diagnostic is a property of the code alone.</summary>
-    private const string CjkEraCode = "[DBNum1]0";
+    private const string CjkEraCode = "[DBNum1][$-804]0";
 
     /// <summary>The first id OOXML leaves to a workbook's own <c>numFmts</c> (FS-01 §6.3).</summary>
     private const int FirstCustomId = 164;

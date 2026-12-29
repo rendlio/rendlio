@@ -240,9 +240,8 @@ public sealed class SegmentFillResolverTests
     [Fact]
     public void A_second_fill_in_one_display_is_refused_rather_than_resolved()
     {
-        // §17 words n against "remaining cell width" and says nothing about how two fills divide
-        // it — OPEN-8 is the probe that would settle it — so this module does not invent a rule.
-        // Unreachable from the engine: §4 emits a token for the first `*` of a section only and
+        // §17 words n against "remaining cell width" and says nothing about how two fills divide it.
+        // Unreachable from the engine: §4 keeps a token for the last `*` of a section only and
         // records W2108 for each of the rest (asserted end to end by NUM/fill-skip), and §6
         // applies exactly one section.
         ArgumentException error = Should.Throw<ArgumentException>(() => Resolve(
@@ -250,7 +249,7 @@ public sealed class SegmentFillResolverTests
             40));
 
         error.ParamName.ShouldBe("segments");
-        error.Message.ShouldContain("OPEN-8");
+        error.Message.ShouldContain("W2108");
     }
 
     [Fact]

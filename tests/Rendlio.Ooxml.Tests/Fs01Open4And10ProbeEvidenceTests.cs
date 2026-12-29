@@ -410,8 +410,7 @@ public sealed class Fs01Open4And10ProbeEvidenceTests
             "FS-02 §10.1 rule 6 still lists the 1904 negative as a hash fill, which RE-34 measured "
                 + "and Excel contradicts");
         fs02.ShouldContain(
-            "**1904 only: a negative serial renders behind a leading `-`, in a date section as in "
-                + "an elapsed one.**",
+            "**1904 only: a negative serial prints the date of `|v|`**",
             Case.Sensitive,
             "FS-02 §10.1 rule 7 no longer words the signed rendering");
 

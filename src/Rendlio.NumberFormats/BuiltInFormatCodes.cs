@@ -192,7 +192,7 @@ public static class BuiltInFormatCodes
         [19] = "h:mm:ss AM/PM",
         [20] = "h:mm",
         [21] = ReservedTimeFallback,
-        [22] = "m/d/yy h:mm",
+        [22] = "m/d/yyyy h:mm",
         [37] = "#,##0_);(#,##0)",
         [38] = "#,##0_);[Red](#,##0)",
         [39] = "#,##0.00_);(#,##0.00)",

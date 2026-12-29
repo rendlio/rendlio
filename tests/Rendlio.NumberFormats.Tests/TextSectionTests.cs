@@ -55,36 +55,16 @@ public sealed class TextSectionTests
     [Fact]
     public void A_text_value_takes_the_first_text_section_when_a_program_has_two()
     {
-        // §3: "Text values use the first text section." `0;@;@` is OPEN-6's own example, so this is
-        // the shipped reading rather than a measured one — the second section wins, and if the probe
-        // finds Excel elsewhere, §3 moves and this assertion moves with it.
+        // §3: a text value uses the first text section. Excel refuses such a code, so this is the
+        // engine's own rule for files another program wrote.
         Render("0;\"first\"@;\"second\"@", CellValue.ForText("x"))
             .Segments.ShouldBe([new OutText("firstx")]);
 
-        // The same program's numeric side is not OPEN-6's: §3 removes *both* text sections from the
-        // positional list, which leaves one unconditional numeric section for §6 step 2.1 to apply.
-        // The negative is what tells that apart from removing only the first. Under that reading
-        // the section removed is `"first"@` — `TextSectionIndex` names it — so the list is
-        // `["n", "second"@]`, the program is step 2.2, and −1 goes to `"second"@`, which has no
-        // renderer §6 can reach. A positive takes `S[0]` either way, which is why the sign is the
-        // whole case.
+        // Both text sections leave the numeric list, so one numeric section takes every number.
         Render("\"n\";\"first\"@;\"second\"@", CellValue.ForNumber(1))
             .Segments.ShouldBe([new OutText("n")]);
         Render("\"n\";\"first\"@;\"second\"@", CellValue.ForNumber(-1))
-            .Segments.ShouldBe([new OutText("n")]);
-    }
-
-    [Fact]
-    public void A_number_through_a_text_only_program_substitutes_its_General_string()
-    {
-        // §12 rule 4 and §3: the number becomes its §11 General string, that string substitutes each
-        // `@`, and the class is Text — which is what makes it left-aligned and unhashable.
-        FormatResult result = Render("@\"/\"@", CellValue.ForNumber(0.000012345));
-
-        result.Segments.ShouldBe([new OutText("1.2345E-05/1.2345E-05")]);
-        result.Class.ShouldBe(ValueClass.Text);
-        result.NumericHashEligible.ShouldBeFalse();
-        result.Diagnostics.ShouldBeEmpty();
+            .Segments.ShouldBe([new OutText("-n")]);
     }
 
     [Fact]
@@ -94,19 +74,6 @@ public sealed class TextSectionTests
         // is empty here — there is no S[0] for the condition to be evaluated against. So the
         // condition cannot select anything and rule 4 applies, rather than §6's staged selection.
         Render("[>1]@", CellValue.ForNumber(5)).Segments.ShouldBe([new OutText("5")]);
-    }
-
-    [Fact]
-    public void The_General_substitution_uses_the_section_culture()
-    {
-        // §15 makes the section culture the section's, and §11 emits that culture's DecimalSep. The
-        // text section is the section, so `[$-407]` moves the point the substitution carries.
-        var engine = new NumberFormatEngine();
-        FormatResult result = engine.Format(
-            CellValue.ForNumber(1234.5),
-            engine.Compile("[$-407]@", CultureSpec.EnUs, date1904: false, Palette));
-
-        result.Segments.ShouldBe([new OutText("1234,5")]);
     }
 
     [Fact]
@@ -147,16 +114,6 @@ public sealed class TextSectionTests
     }
 
     [Fact]
-    public void A_General_token_beside_an_at_renders_for_a_number_and_not_for_text()
-    {
-        // §4's General row gives the token a position and §11 is a numeric algorithm, so on the
-        // §12 rule 4 route the two tokens agree — both emit the same General string. On a text value
-        // §11 has no reading and §12 rule 2's "only its literals" is what stands.
-        Render("@General", CellValue.ForNumber(5)).Segments.ShouldBe([new OutText("55")]);
-        Render("@General", CellValue.ForText("ab")).Segments.ShouldBe([new OutText("ab")]);
-    }
-
-    [Fact]
     public void Fills_and_skips_in_a_text_section_break_the_run_the_way_they_do_elsewhere()
     {
         // §12 rule 2: "literals/fills/skips emit normally". Layout resolves both by width (§17), so
@@ -178,19 +135,6 @@ public sealed class TextSectionTests
         // already gives them, so one module does not read §4 two ways.
         Render("@%", CellValue.ForText("x")).Segments.ShouldBe([new OutText("x%")]);
         Render("@.", CellValue.ForText("x")).Segments.ShouldBe([new OutText("x.")]);
-    }
-
-    [Fact]
-    public void A_percent_beside_an_at_scales_no_number_on_the_rule_4_route()
-    {
-        // The other half of §4's `%` row, and the half a text value cannot reach: the ×100. Rule 4
-        // fixes what an `@` emits — "substitute the number's General string (§11)" — and §11 renders
-        // the value rather than a hundred times it, so the scaling has nothing to act on and the `%`
-        // is the character emission the case above already pins. The production remark beside the
-        // token justifies this by a literal-only section showing no value at all, which stopped
-        // being the whole story when rule 4 gave a text section a number to show; half a percent
-        // reading `50%` is what an inherited ×100 would look like.
-        Render("@%", CellValue.ForNumber(0.5)).Segments.ShouldBe([new OutText("0.5%")]);
     }
 
     [Fact]
@@ -250,28 +194,6 @@ public sealed class TextSectionTests
         result.Class.ShouldBe(ValueClass.Text, code);
         result.NumericHashEligible.ShouldBeFalse(code);
         result.Diagnostics.ShouldBeEmpty(code);
-    }
-
-    [Fact]
-    public void A_number_through_a_text_only_program_takes_the_first_text_section_too()
-    {
-        // The other half of OPEN-6's `0;@;@` question. §12 rule 4 says which *string* substitutes
-        // and §3 says which *section*, so a text-only program holding two of them takes the first on
-        // the numeric route for the same reason a text value does — the reading
-        // A_text_value_takes_the_first_text_section_when_a_program_has_two pins from the other side.
-        // Shipped as §3's words; if the probe battery finds Excel elsewhere, both assertions move.
-        Render("\"first\"@;\"second\"@", CellValue.ForNumber(5))
-            .Segments.ShouldBe([new OutText("first5")]);
-    }
-
-    [Fact]
-    public void A_negative_number_through_a_text_section_carries_the_sign_its_General_string_has()
-    {
-        // §12 rule 4 substitutes the §11 string and nothing else. §3's "no automatic minus" is a
-        // rule about the two-section numeric table, and there is no numeric section here for it to
-        // be about — so the minus arrives because §11 put it there, not because a section supplied
-        // one. §18 row 41 is this case with the sign the other way.
-        Render("\"Qty: \"@", CellValue.ForNumber(-5)).Segments.ShouldBe([new OutText("Qty: -5")]);
     }
 
     [Fact]

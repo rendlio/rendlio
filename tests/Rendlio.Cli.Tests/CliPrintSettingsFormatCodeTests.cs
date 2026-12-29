@@ -81,11 +81,11 @@ public sealed class CliPrintSettingsFormatCodeTests : IDisposable
         { "PARSE/print-settings", [Row(Features.F_LAY_CommentsPrint, 1), Row(Features.F_LAY_Headings, 1)] },
         {
             "NUM/cjk-era-detect",
-            [Row(Features.F_NUM_CjkEra, 22), Row(Features.F_NUM_LangModifier, 2), Row(Features.F_NUM_ThaiCalendar, 4)]
+            [Row(Features.F_NUM_CjkEra, 6), Row(Features.F_NUM_LangModifier, 2), Row(Features.F_NUM_ThaiCalendar, 3)]
         },
         {
             "NUM/invalid-formats",
-            [Row(Features.F_NUM_CjkEra, 2), Row(Features.F_NUM_LangModifier, 1), Row(Features.F_NUM_ThaiCalendar, 1)]
+            [Row(Features.F_NUM_LangModifier, 1), Row(Features.F_NUM_ThaiCalendar, 1)]
         },
     };
 
@@ -305,7 +305,7 @@ public sealed class CliPrintSettingsFormatCodeTests : IDisposable
     /// <returns>The path of the assembled workbook.</returns>
     /// <remarks>
     /// <para>
-    /// <c>B1</c> carries <c>1</c> under <c>[DBNum1]0</c> — FS-02's <c>CjkEraModifier</c>, decided at
+    /// <c>B1</c> carries <c>1</c> under <c>[DBNum1][$-804]0</c> — FS-02's <c>CjkEraModifier</c>, decided at
     /// compile, the control. <c>B2</c> carries <see cref="UnmatchedValue"/> under
     /// <c>[&lt;5]"low";[&lt;10]"mid"</c>, which no section of matches it (W2105), and <c>B3</c>
     /// carries <see cref="OutOfRangeSerial"/> under <c>yyyy-mm-dd</c>, past the last day the 1900
@@ -358,7 +358,7 @@ public sealed class CliPrintSettingsFormatCodeTests : IDisposable
                 content,
                 "<fonts count=\"1\">",
                 "<numFmts count=\"3\">"
-                + "<numFmt numFmtId=\"164\" formatCode=\"[DBNum1]0\"/>"
+                + "<numFmt numFmtId=\"164\" formatCode=\"[DBNum1][$-804]0\"/>"
                 + "<numFmt numFmtId=\"165\" formatCode=\"[&lt;5]&quot;low&quot;;[&lt;10]&quot;mid&quot;\"/>"
                 + "<numFmt numFmtId=\"166\" formatCode=\"yyyy-mm-dd\"/>"
                 + "</numFmts><fonts count=\"1\">");

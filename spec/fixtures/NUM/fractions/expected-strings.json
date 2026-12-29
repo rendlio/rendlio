@@ -50,7 +50,16 @@
       "expect": {
         "segments": [
           {
-            "text": "3 14/99"
+            "text": "3 "
+          },
+          {
+            "skip": "0"
+          },
+          {
+            "text": "1/7"
+          },
+          {
+            "skip": "0"
           }
         ],
         "warnings": []
@@ -84,19 +93,16 @@
       "expect": {
         "segments": [
           {
-            "text": "5"
+            "text": "5 "
           },
           {
-            "skip": " "
-          },
-          {
-            "skip": "?"
+            "skip": "0"
           },
           {
             "skip": "/"
           },
           {
-            "skip": "?"
+            "skip": "0"
           }
         ],
         "warnings": []
@@ -181,19 +187,16 @@
       "expect": {
         "segments": [
           {
-            "text": "3"
+            "text": "3 "
           },
           {
-            "skip": " "
-          },
-          {
-            "skip": "?"
+            "skip": "0"
           },
           {
             "skip": "/"
           },
           {
-            "skip": "2"
+            "skip": "0"
           }
         ],
         "warnings": []
@@ -227,7 +230,7 @@
       "expect": {
         "segments": [
           {
-            "text": " -1/2"
+            "text": "- 1/2"
           }
         ],
         "warnings": []

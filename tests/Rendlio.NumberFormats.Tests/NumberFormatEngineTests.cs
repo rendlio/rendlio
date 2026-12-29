@@ -91,7 +91,7 @@ public sealed class NumberFormatEngineTests
     }
 
     [Fact]
-    public void A_decimal_point_in_a_literal_only_section_emits_the_section_culture_separator()
+    public void A_decimal_point_without_a_placeholder_prints_the_integer_digits_before_it()
     {
         var comma = new CultureSpec(
             "en-US",
@@ -109,7 +109,7 @@ public sealed class NumberFormatEngineTests
         engine.Format(
             CellValue.ForNumber(1),
             engine.Compile("\"a\".\"b\"", comma, date1904: false, Palette))
-            .Segments.ShouldBe([new OutText("a,b")]);
+            .Segments.ShouldBe([new OutText("a1,b")]);
     }
 
     [Fact]
@@ -123,10 +123,14 @@ public sealed class NumberFormatEngineTests
     public void An_empty_section_renders_nothing_at_all()
     {
         // §3: an empty section renders the empty string — the value is hidden, not shown as blank.
-        FormatResult result = Render(string.Empty, CellValue.ForNumber(1234.5));
+        FormatResult result = Render("0;", CellValue.ForNumber(-1234.5));
 
         result.Segments.ShouldBeEmpty();
         result.Class.ShouldBe(ValueClass.Number);
+
+        // The empty code is General, and so is a section of nothing but a colour.
+        Render(string.Empty, CellValue.ForNumber(1234.5)).Segments.ShouldBe([new OutText("1234.5")]);
+        Render("0;[Red]", CellValue.ForNumber(-1234.5)).Segments.ShouldBe([new OutText("1234.5")]);
     }
 
     [Fact]

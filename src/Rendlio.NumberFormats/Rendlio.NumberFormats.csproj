@@ -15,6 +15,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Excel's own month, day and AM/PM names per locale (FS-02 §15), read by LocaleNames. -->
+    <EmbeddedResource Include="excel-locale-names.tsv" LogicalName="Rendlio.NumberFormats.excel-locale-names.tsv" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- The compiler internals — the section splitter, the §4 tokenizer, the §7 decimal15 kernel
          and the §5 cache's entry count — are exercised directly rather than through Format,
          because the value-rendering sections of FS-02 land in later children of the front and

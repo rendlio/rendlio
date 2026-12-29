@@ -18,7 +18,7 @@ public sealed class ProgramTests
 
             first.ExitCode.ShouldBe(0, first.Stderr);
             first.Stderr.ShouldBeEmpty();
-            first.Stdout.ShouldStartWith($"gen-cultures: wrote {CultureDataFileGenerator.RelativePath} (26 cultures, ICU ");
+            first.Stdout.ShouldStartWith($"gen-cultures: wrote {CultureDataFileGenerator.RelativePath} (27 cultures, ICU ");
 
             string written = ToolHarness.ReadRaw(
                 Path.Combine(root, CultureDataFileGenerator.RelativePath.Replace('/', Path.DirectorySeparatorChar)));
@@ -35,7 +35,7 @@ public sealed class ProgramTests
 
             second.ExitCode.ShouldBe(0, second.Stderr);
             second.Stdout.ShouldStartWith(
-                $"gen-cultures: {CultureDataFileGenerator.RelativePath} up to date (26 cultures, ICU ");
+                $"gen-cultures: {CultureDataFileGenerator.RelativePath} up to date (27 cultures, ICU ");
         }
         finally
         {

@@ -33,7 +33,7 @@
       "expect": {
         "segments": [
           {
-            "text": "€1.234,50"
+            "text": "€1,234.50"
           }
         ],
         "class": "Number",
@@ -109,7 +109,7 @@
       "expect": {
         "segments": [
           {
-            "text": "1.234,50"
+            "text": "1,234.50"
           }
         ],
         "class": "Number",
@@ -131,9 +131,7 @@
           }
         ],
         "class": "Number",
-        "warnings": [
-          "W2104"
-        ]
+        "warnings": []
       }
     },
     {
@@ -147,20 +145,11 @@
       "expect": {
         "segments": [
           {
-            "text": "1,234.50"
+            "text": "१,२३४.५०"
           }
         ],
         "class": "Number",
-        "warnings": [
-          "W2103"
-        ],
-        "features": [
-          {
-            "id": "F-NUM-locale",
-            "status": "Approximated",
-            "count": 1
-          }
-        ]
+        "warnings": []
       }
     },
     {
@@ -174,21 +163,11 @@
       "expect": {
         "segments": [
           {
-            "text": "1,234.50"
+            "text": "१,२३४.५०"
           }
         ],
         "class": "Number",
-        "warnings": [
-          "W2103",
-          "W2104"
-        ],
-        "features": [
-          {
-            "id": "F-NUM-locale",
-            "status": "Approximated",
-            "count": 1
-          }
-        ]
+        "warnings": []
       }
     },
     {
@@ -297,6 +276,53 @@
             "status": "Approximated",
             "count": 1
           }
+        ]
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A14",
+      "value": {
+        "kind": "number",
+        "number": 44927
+      },
+      "formatCode": "[$-1070000]d/m/yyyy",
+      "expect": {
+        "segments": [
+          {
+            "text": "1/1/2023"
+          }
+        ],
+        "class": "Date",
+        "warnings": [
+          "W2103"
+        ],
+        "features": [
+          {
+            "id": "F-NUM-locale",
+            "status": "Approximated",
+            "count": 1
+          }
+        ]
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A15",
+      "value": {
+        "kind": "number",
+        "number": 1234.5
+      },
+      "formatCode": "[$-FFFF]#,##0.00",
+      "expect": {
+        "segments": [
+          {
+            "text": "1,234.50"
+          }
+        ],
+        "class": "Number",
+        "warnings": [
+          "W2104"
         ]
       }
     }

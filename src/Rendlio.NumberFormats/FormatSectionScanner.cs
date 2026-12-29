@@ -52,6 +52,12 @@ internal enum ScanKind
 
     /// <summary>Literal digits after a <c>/</c> — a fraction's fixed denominator (§9).</summary>
     FixedDenominator,
+
+    /// <summary>A <c>g</c>, <c>gg</c> or <c>ggg</c>: the era's name (§4).</summary>
+    EraName,
+
+    /// <summary>An <c>e</c> or <c>ee</c>: the year of the era (§4).</summary>
+    EraYear,
 }
 
 /// <summary>One token the tokenizer matched.</summary>
@@ -60,7 +66,10 @@ internal sealed record ScanItem
     /// <summary>What was matched.</summary>
     internal required ScanKind Kind { get; init; }
 
-    /// <summary>The placeholder, fill or skip character.</summary>
+    /// <summary>
+    /// The placeholder, fill or skip character; for a literal, the digit <c>1</c>–<c>9</c> the code
+    /// writes unquoted, or zero.
+    /// </summary>
     internal char Ch { get; init; }
 
     /// <summary>The literal text, or a fixed denominator's digits.</summary>
@@ -100,6 +109,15 @@ internal sealed class SectionScan
     /// <summary>The section culture selected by a <c>[$…-LCID]</c> modifier, or null (§15).</summary>
     internal CultureSpec? Culture { get; set; }
 
+    /// <summary>The digits a numeral shape prints instead of 0–9 (§15 rule 1), or null.</summary>
+    internal string? Digits { get; set; }
+
+    /// <summary>The <c>[DBNumN]</c> modifiers the section writes (§4).</summary>
+    internal List<string> Numerals { get; } = [];
+
+    /// <summary>Whether the section writes a quoted literal, an empty one included.</summary>
+    internal bool Quoted { get; set; }
+
     /// <summary>The system format the section asks for (§15 rule 2), or null.</summary>
     internal SystemFormat? System { get; set; }
 }
@@ -118,14 +136,9 @@ internal enum SystemFormat
 /// FS-02 §5 step 2: tokenizes one section per §4's table, longest match, left to right.
 /// </summary>
 /// <remarks>
-/// <para><b>Bracketed and letter tokens match as §4 writes them.</b> §4 annotates case-insensitivity
-/// where it applies — <c>General</c>, <c>AM/PM</c> "any letter case", and §14's "colour names are
-/// case-insensitive" — and says nothing for the rest, so the rest match exactly. A spelling §4 does
-/// not name takes one of §4's own documented fallbacks: letters-only bracket content is an
-/// unrecognised modifier (dropped, W2102), and anything else is a malformed code (W2101 → General).
-/// Whether Excel honours other spellings is <b>OPEN-13</b>; this follows FS-01 OPEN-18(b)'s
-/// precedent, where "§4.2 writes column letters as A–Z" was implemented as uppercase-only rather
-/// than widened by inference.</para>
+/// <para>Date letters, <c>General</c> and the bracketed words match in any letter case, and a character
+/// no token claims is a literal: both as Excel reads a file (§4). What Excel refuses to load — a bare
+/// <c>E</c> or <c>N</c> among them — is a malformed code (W2101 → General).</para>
 /// <para>Total over arbitrary UTF-16, lone surrogates included: every position either matches a
 /// token or sets <see cref="SectionScan.Failure"/>, and nothing here indexes past the end or
 /// decodes a code point.</para>
@@ -134,8 +147,7 @@ internal static class FormatSectionScanner
 {
     private const string GeneralKeyword = "General";
     private const string AmPmToken = "AM/PM";
-    private const string UpperApToken = "A/P";
-    private const string LowerApToken = "a/p";
+    private const string ApToken = "A/P";
     private const string DbNumPrefix = "DBNum";
     private const string ColorPrefix = "COLOR";
 
@@ -151,18 +163,18 @@ internal static class FormatSectionScanner
     /// <summary>§15 rule 2's system time.</summary>
     private const int SystemTimeLocaleId = 0xF400;
 
-    /// <summary>
-    /// §4's unquoted literal set, verbatim, less <c>/</c> — that one is matched earlier as
-    /// <see cref="ScanKind.Slash"/> because §9 may make it a fraction separator instead.
-    /// </summary>
+    /// <summary>The characters a composed code may write as literals without quotes (§16.4).</summary>
     /// <remarks>
-    /// <c>internal</c> so that <see cref="RegionalComposer"/> can ask the one authority whether a
-    /// machine's currency symbol needs quoting when it composes ids 5–8/42/44 (§16.4). A second
-    /// copy of this string would be a second answer to "is this character a literal", and the two
-    /// would disagree the day §4 gained a character — silently, by emitting a code that classifies
-    /// as a time.
+    /// Every character no token claims is a literal (§4); this shorter set is what
+    /// <see cref="RegionalComposer"/> leaves unquoted, because none of it can ever become a field.
     /// </remarks>
     internal const string UnquotedLiterals = "$+-():! ^&'~{}<>=";
+
+    /// <summary>
+    /// The letters that are no literals: Excel refuses to load <c>E</c> and <c>N</c>, and folds the
+    /// accented ones onto them or onto a date letter.
+    /// </summary>
+    private const string RefusedLetters = "EeNnÈÉÊËèéêëÑñÐðÝýÿȘșŠš";
 
     /// <summary>
     /// The long date an <c>en-US</c> machine prints for <c>[$-F800]</c> and <c>[$-x-sysdate]</c>
@@ -179,8 +191,11 @@ internal static class FormatSectionScanner
     /// <summary>The time an <c>en-US</c> machine prints for <c>[$-F400]</c> and <c>[$-x-systime]</c>.</summary>
     internal const string SystemTimePattern = "h:mm:ss AM/PM";
 
-    private const string SystemLongDateName = "-x-sysdate";
-    private const string SystemTimeName = "-x-systime";
+    private const string SystemLongDateName = "x-sysdate";
+    private const string SystemTimeName = "x-systime";
+    private const string PrivateUse = "x-";
+    private const int UserDefaultLocaleId = 0x0400;
+    private const int SystemDefaultLocaleId = 0x0800;
 
     /// <summary>Tokenizes a section.</summary>
     /// <param name="section">The section text, escapes and quotes in place.</param>
@@ -198,6 +213,12 @@ internal static class FormatSectionScanner
         RegionalComposition? regional = null)
     {
         SectionScan scan = Tokenize(section, engineCulture, palette);
+        ResolveCjk(scan, engineCulture);
+        if (scan.Items.Count == 0 && !scan.Quoted && (scan.Condition is not null || scan.Color is not null))
+        {
+            // `[Red]` alone is General in red. `[Red]""` prints nothing, and so does an empty section.
+            scan.Items.Add(new ScanItem { Kind = ScanKind.General });
+        }
 
         // §15 rule 2: the machine's own format stands in place of the whole section, so nothing the
         // section wrote beside the modifier is printed. A section with an `@` is the text section
@@ -207,6 +228,42 @@ internal static class FormatSectionScanner
             && !scan.Items.Exists(static item => item.Kind == ScanKind.TextAt)
                 ? Expand(system, scan, engineCulture, palette, regional)
                 : scan;
+    }
+
+    /// <summary>
+    /// §4's era tokens. Japanese has eras, which this release drops and reports; everywhere else Excel
+    /// prints the year for <c>e</c> and nothing for <c>g</c>.
+    /// </summary>
+    /// <remarks>
+    /// <c>[DBNumN]</c> is the same: numerals in Chinese, Japanese and Korean, which this release drops
+    /// and reports, and nothing in any other locale.
+    /// </remarks>
+    private static void ResolveCjk(SectionScan scan, CultureSpec engineCulture)
+    {
+        string tag = (scan.Culture ?? engineCulture).Bcp47;
+        bool japanese = tag.StartsWith("ja", StringComparison.Ordinal);
+        if (japanese || tag.StartsWith("zh", StringComparison.Ordinal) || tag.StartsWith("ko", StringComparison.Ordinal))
+        {
+            scan.Diagnostics.AddRange(scan.Numerals.Select(static token => Dropped(DiagnosticKind.CjkEraModifier, token)));
+        }
+
+        for (int index = scan.Items.Count - 1; index >= 0; index--)
+        {
+            ScanItem item = scan.Items[index];
+            if (item.Kind is not (ScanKind.EraName or ScanKind.EraYear))
+            {
+                continue;
+            }
+
+            if (japanese)
+            {
+                scan.Diagnostics.Insert(0, Dropped(DiagnosticKind.CjkEraModifier, item.Text));
+            }
+
+            // An era is a date field all the same, one that prints nothing: its name everywhere, and in
+            // Japan its year too.
+            scan.Items[index] = Date(DateField.Year, japanese || item.Kind == ScanKind.EraName ? 0 : 4);
+        }
     }
 
     private static SectionScan Tokenize(string section, CultureSpec engineCulture, IReadOnlyList<uint> palette)
@@ -296,6 +353,7 @@ internal static class FormatSectionScanner
             return section.Length;
         }
 
+        scan.Quoted = true;
         if (close > index + 1)
         {
             scan.Items.Add(new ScanItem { Kind = ScanKind.Literal, Text = section[(index + 1)..close] });
@@ -309,10 +367,7 @@ internal static class FormatSectionScanner
         char marker = section[index];
         if (index + 1 >= section.Length)
         {
-            // §4's rows are `*x` and `_x`, so a marker with nothing after it matches no token and
-            // takes "everything not matching a token below is invalid". Note that §4 pins the other
-            // dangling case — a trailing `\` is *dropped* — and says nothing about these two, so
-            // this reading is a documented fallback rather than a measured one: OPEN-15's probe.
+            // Excel refuses a code that ends in one.
             scan.Failure = $"'{marker}' at section end has no character to apply to";
             return section.Length;
         }
@@ -325,13 +380,10 @@ internal static class FormatSectionScanner
         }
 
         fills++;
-        if (fills == 1)
+        if (fills > 1)
         {
-            scan.Items.Add(new ScanItem { Kind = ScanKind.Fill, Ch = subject });
-        }
-        else
-        {
-            // Only the first fill per section is honoured; later ones emit nothing (§4, OPEN-8).
+            // One fill per section, the last one, as in Excel (§4).
+            scan.Items.RemoveAll(static item => item.Kind == ScanKind.Fill);
             scan.Diagnostics.Add(new FormatDiagnostic(
                 DiagnosticKind.ExtraFillTokenIgnored,
                 NumberFormatWarnings.ExtraFillIgnored,
@@ -339,6 +391,7 @@ internal static class FormatSectionScanner
                 MessageArgs: []));
         }
 
+        scan.Items.Add(new ScanItem { Kind = ScanKind.Fill, Ch = subject });
         return index + 2;
     }
 
@@ -397,7 +450,7 @@ internal static class FormatSectionScanner
 
         if (IsDbNum(content))
         {
-            Drop(scan, DiagnosticKind.CjkEraModifier, "[" + content + "]");
+            scan.Numerals.Add("[" + content + "]");
             return next;
         }
 
@@ -406,7 +459,7 @@ internal static class FormatSectionScanner
             // §4's by-exclusion row: letters-only bracket content the table does not name is an
             // unrecognised modifier — the [ENG] family and anything else spelled the same way.
             // Dropping the token and rendering the rest of the section is a smaller fidelity loss
-            // than discarding the code, and it is reported. OPEN-11 measures what Excel prints.
+            // than discarding the code, and it is reported. Excel refuses to load one.
             Drop(scan, DiagnosticKind.UnrecognisedBracketedModifier, "[" + content + "]");
             return next;
         }
@@ -423,7 +476,7 @@ internal static class FormatSectionScanner
         {
             // §14 gives the selected section one colour, so a second modifier is a code the
             // compiled model cannot represent. Rejecting the code reports the loss; keeping one of
-            // the two silently would not. OPEN-15 carries the probe.
+            // the two silently would not.
             scan.Failure = "more than one colour modifier in a section";
             return;
         }
@@ -432,138 +485,129 @@ internal static class FormatSectionScanner
     }
 
     private static void Drop(SectionScan scan, DiagnosticKind kind, string token) =>
-        scan.Diagnostics.Add(new FormatDiagnostic(
-            kind,
-            NumberFormatWarnings.UnsupportedModifier,
-            DiagnosticStatus.Unsupported,
-            [token]));
+        scan.Diagnostics.Add(Dropped(kind, token));
+
+    private static FormatDiagnostic Dropped(DiagnosticKind kind, string token) =>
+        new(kind, NumberFormatWarnings.UnsupportedModifier, DiagnosticStatus.Unsupported, [token]);
 
     /// <summary>
-    /// §15's <c>[$</c> currency-literal <c>-</c> LCID-hex <c>]</c> modifier: the currency literal
-    /// at the modifier's position, then rules 1–4 in the order §15 numbers them.
+    /// §15's <c>[$</c> currency <c>-</c> locale <c>,</c> numerals <c>]</c> modifier. The currency is
+    /// what stands before the first <c>-</c> and is printed where the modifier stands; the locale
+    /// names the months, the days and the AM/PM designators of the section. Separators stay the
+    /// engine culture's.
     /// </summary>
     /// <remarks>
-    /// <para><b>The rules compose in their printed order</b>, which is what makes rule 1 a
-    /// pre-processing step rather than a fourth branch: it decides <em>which</em> LCID rules 2–4
-    /// read. <c>[$-04010409]</c> is therefore a high-bit strip onto <c>0409</c> — W2103, and en-US
-    /// resolved by rule 4 — and not a rule-3 miss on a value no snapshot could ever carry.</para>
-    /// <para><b>Every branch below is reported.</b> Rules 1 and 2 grade
-    /// <c>F-NUM-locale</c> <c>approximated</c> because the section renders something the workbook
-    /// did not ask for; rule 3 grades no feature and its warning is the whole report entry (§1
-    /// consequence 1). Only rule 4 — a snapshotted LCID resolved as written — is silent, because
-    /// resolving a covered locale deviates from nothing.</para>
+    /// The locale is an LCID in hexadecimal, with a numeral shape and a calendar in its high bits, or a
+    /// language tag. Nothing Excel accepts here fails: a locale nobody knows leaves the engine culture
+    /// standing, and that is reported (W2104).
     /// </remarks>
     /// <param name="content">The bracket content, <c>$</c> included and the brackets stripped.</param>
     /// <param name="scan">The section being scanned.</param>
-    /// <param name="engineCulture">The engine culture rules 2 and 3 fall back to.</param>
+    /// <param name="engineCulture">The engine culture.</param>
     private static void ScanLocale(string content, SectionScan scan, CultureSpec engineCulture)
     {
-        // The names newer Excels write for rule 2's two system formats.
-        if (content.EndsWith(SystemLongDateName, StringComparison.OrdinalIgnoreCase))
-        {
-            scan.System = SystemFormat.LongDate;
-            return;
-        }
-
-        if (content.EndsWith(SystemTimeName, StringComparison.OrdinalIgnoreCase))
-        {
-            scan.System = SystemFormat.Time;
-            return;
-        }
-
-        // §15's syntax is [$ currency-literal - LCID-hex ]. The literal may be empty and may itself
-        // contain '-', so the separator is the LAST '-': that is the only reading under which both
-        // [$-409] and a multi-character literal parse at all.
-        int separator = content.LastIndexOf('-');
-        if (separator < 1)
-        {
-            scan.Failure = $"malformed locale modifier '[{content}]'";
-            return;
-        }
-
-        string hex = content[(separator + 1)..];
-        if (hex.Length is 0 or > 8 || !IsHex(hex))
-        {
-            scan.Failure = $"malformed locale modifier '[{content}]'";
-            return;
-        }
-
-        uint parsed = uint.Parse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
-        if (parsed > int.MaxValue)
-        {
-            // §1 consequence 3 publishes W2104's argument as an int, and no locale id is that
-            // large; a value this size is a malformed modifier rather than an unknown locale.
-            scan.Failure = $"malformed locale modifier '[{content}]'";
-            return;
-        }
-
-        int localeId = (int)parsed;
-        string currency = content[1..separator];
+        int separator = content.IndexOf('-', 1);
+        string currency = separator < 0 ? content[1..] : content[1..separator];
         if (currency.Length > 0)
         {
             scan.Items.Add(new ScanItem { Kind = ScanKind.Literal, Text = currency });
         }
 
-        // The high bits say nothing about a system format, so there is no strip to report for one.
-        if ((localeId & LocaleIdMask) is SystemLongDateLocaleId or SystemTimeLocaleId)
+        string locale = separator < 0 ? string.Empty : content[(separator + 1)..];
+        int comma = locale.IndexOf(',', StringComparison.Ordinal);
+        string shape = comma < 0 ? string.Empty : locale[(comma + 1)..].Trim();
+        locale = (comma < 0 ? locale : locale[..comma]).Trim();
+
+        if (locale.Equals(SystemLongDateName, StringComparison.OrdinalIgnoreCase)
+            || locale.Equals(SystemTimeName, StringComparison.OrdinalIgnoreCase))
         {
-            scan.System = (localeId & LocaleIdMask) == SystemLongDateLocaleId
-                ? SystemFormat.LongDate
-                : SystemFormat.Time;
+            // The names newer Excels write for rule 2's two system formats.
+            scan.System = locale.Equals(SystemTimeName, StringComparison.OrdinalIgnoreCase)
+                ? SystemFormat.Time
+                : SystemFormat.LongDate;
             return;
         }
 
-        localeId = StripHighBits(localeId, scan);
-        if (CultureData.TryGet(localeId, out CultureSpec culture))
+        if (shape.Length is > 0 and <= 4 && IsHex(shape))
         {
-            // §15 rule 4: the snapshot's own instance, not a copy — §5's cache key is the tag, so
-            // two compilations of the same locale must not disagree about the culture behind it.
+            // `[$-en-US,200]`: the high half of an LCID, written beside a language tag.
+            ScanVariant(uint.Parse(shape, NumberStyles.HexNumber, CultureInfo.InvariantCulture), content, scan);
+        }
+
+        if (locale.Length == 0)
+        {
+            return;
+        }
+
+        // A tag may be hexadecimal by accident: `de` and `da` are languages, not numbers.
+        bool number = IsHex(locale);
+        if ((!number || IsLettersOnly(locale)) && LocaleNames.TryGet(locale, engineCulture, out CultureSpec? named))
+        {
+            scan.Culture = named;
+            return;
+        }
+
+        if (!number)
+        {
+            if (!locale.StartsWith(PrivateUse, StringComparison.OrdinalIgnoreCase))
+            {
+                Unknown(locale, scan, engineCulture);
+            }
+
+            return;
+        }
+
+        if (locale.Length > 8)
+        {
+            Unknown(locale, scan, engineCulture);
+            return;
+        }
+
+        uint parsed = uint.Parse(locale, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+        int localeId = (int)(parsed & LocaleIdMask);
+        if (localeId is SystemLongDateLocaleId or SystemTimeLocaleId)
+        {
+            // The high bits say nothing about a system format.
+            scan.System = localeId == SystemLongDateLocaleId ? SystemFormat.LongDate : SystemFormat.Time;
+            return;
+        }
+
+        ScanVariant(parsed >> 16, content, scan);
+        if (LocaleNames.TryGet(localeId, engineCulture, out CultureSpec? culture))
+        {
             scan.Culture = culture;
-            return;
         }
+        else if (localeId is not (0 or UserDefaultLocaleId or SystemDefaultLocaleId or 1 or 2))
+        {
+            // 0, 400 and 800 mean the machine's own locale, and 1 and 2 are what Excel writes in its
+            // two euro formats, `[$€-1]` and `[$€-2]`: the engine culture is the answer to all five.
+            Unknown("0x" + localeId.ToString("X4", CultureInfo.InvariantCulture), scan, engineCulture);
+        }
+    }
 
-        // §15 rule 3: outside the snapshot, the engine culture applies and the miss is reported.
-        // The LCID named is the one the lookup actually used — rule 1 has already stripped it, so a
-        // `[$-10405]` reports the 0405 that missed rather than a value no snapshot could hold.
+    /// <summary>§15 rule 3: the locale is unknown, the engine culture stands, and that is reported.</summary>
+    private static void Unknown(string locale, SectionScan scan, CultureSpec engineCulture) =>
         scan.Diagnostics.Add(new FormatDiagnostic(
             DiagnosticKind.UnknownLocaleId,
             NumberFormatWarnings.UnknownLocaleId,
             Status: null,
-            [localeId, engineCulture.Bcp47]));
-    }
+            [locale, engineCulture.Bcp47]));
 
     /// <summary>
-    /// §15 rule 1: an LCID above 16 bits carries a calendar/numeral-system variant the engine does
-    /// not implement. The variant is dropped, the low 16 bits are kept, and the loss is reported.
+    /// §15 rule 1: the numeral shape and the calendar in the high half of an LCID. The shape is
+    /// printed; a calendar other than the Gregorian ones is not, and that is reported (W2103).
     /// </summary>
-    /// <remarks>
-    /// <b>W2103's two template holes are §16's, and this path fills them with the facts it has at
-    /// the decision point.</b> FS-02's Warning-codes table gives the code one wording —
-    /// <c>Built-in numFmtId {id} approximated with '{code}'</c> — and assigns it to two unrelated
-    /// paths, §16's built-in id resolution and this one; §1 consequence 3 requires both holes to
-    /// carry values rather than a string this module rendered. So <c>{id}</c> is the LCID the
-    /// modifier wrote and <c>{code}</c> is the modifier spelling of the LCID actually used: what
-    /// was asked for, and what it was approximated with. The resolved culture is deliberately not
-    /// used — rule 1 fires before the lookup, and a diagnostic recorded at the decision point
-    /// cannot name an outcome two rules later (FS-00 §3).
-    /// </remarks>
-    /// <param name="localeId">The LCID as the modifier wrote it.</param>
-    /// <param name="scan">The section being scanned.</param>
-    /// <returns>The LCID rules 2–4 read: the low 16 bits.</returns>
-    private static int StripHighBits(int localeId, SectionScan scan)
+    private static void ScanVariant(uint variant, string content, SectionScan scan)
     {
-        if (localeId <= LocaleIdMask)
+        scan.Digits = NumeralShapes.Digits((int)(variant >> 8)) ?? scan.Digits;
+        if ((variant & 0xFF) is not (0 or 1 or 2 or 0x0D or 0x80))
         {
-            return localeId;
+            scan.Diagnostics.Add(new FormatDiagnostic(
+                DiagnosticKind.LocaleHighBitsStripped,
+                NumberFormatWarnings.BuiltInApproximated,
+                DiagnosticStatus.Approximated,
+                ["[" + content + "]", "the Gregorian calendar"]));
         }
-
-        int stripped = localeId & LocaleIdMask;
-        scan.Diagnostics.Add(new FormatDiagnostic(
-            DiagnosticKind.LocaleHighBitsStripped,
-            NumberFormatWarnings.BuiltInApproximated,
-            DiagnosticStatus.Approximated,
-            [localeId, "[$-" + stripped.ToString("X4", CultureInfo.InvariantCulture) + "]"]));
-        return stripped;
     }
 
     /// <summary>
@@ -587,6 +631,7 @@ internal static class FormatSectionScanner
         SectionScan expansion = Tokenize(machine ?? pinned, engineCulture, palette);
         expansion.Condition = section.Condition;
         expansion.Color = section.Color;
+        expansion.Digits = section.Digits;
         if (machine is null)
         {
             expansion.Diagnostics.Add(new FormatDiagnostic(
@@ -617,85 +662,19 @@ internal static class FormatSectionScanner
             return;
         }
 
-        string operand = content[operandStart..];
-        if (!IsConditionOperand(operand)
-            || !double.TryParse(
-                operand,
-                NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent,
-                CultureInfo.InvariantCulture,
-                out double value))
+        if (!double.TryParse(
+            content.AsSpan(operandStart),
+            NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent
+                | NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite,
+            CultureInfo.InvariantCulture,
+            out double value)
+            || !double.IsFinite(value))
         {
             scan.Failure = $"malformed condition '[{content}]'";
             return;
         }
 
         scan.Condition = new SectionCondition(op, value);
-    }
-
-    /// <summary>
-    /// §4's condition operand: optional sign, digits, optional <c>.digits</c>, optional
-    /// <c>E±digits</c>. Checked before parsing because <see cref="double.TryParse(string, NumberStyles, IFormatProvider, out double)"/>
-    /// is looser than the FS grammar — it would accept <c>.5</c>, which §4's "digits, optional
-    /// <c>.digits</c>" does not.
-    /// </summary>
-    private static bool IsConditionOperand(string operand)
-    {
-        int index = 0;
-        if (index < operand.Length && operand[index] is '-' or '+')
-        {
-            index++;
-        }
-
-        int digits = 0;
-        while (index < operand.Length && IsAsciiDigit(operand[index]))
-        {
-            index++;
-            digits++;
-        }
-
-        if (digits == 0)
-        {
-            return false;
-        }
-
-        if (index < operand.Length && operand[index] == '.')
-        {
-            index++;
-            int fraction = 0;
-            while (index < operand.Length && IsAsciiDigit(operand[index]))
-            {
-                index++;
-                fraction++;
-            }
-
-            if (fraction == 0)
-            {
-                return false;
-            }
-        }
-
-        if (index < operand.Length && operand[index] is 'E' or 'e')
-        {
-            index++;
-            if (index < operand.Length && operand[index] is '-' or '+')
-            {
-                index++;
-            }
-
-            int exponent = 0;
-            while (index < operand.Length && IsAsciiDigit(operand[index]))
-            {
-                index++;
-                exponent++;
-            }
-
-            if (exponent == 0)
-            {
-                return false;
-            }
-        }
-
-        return index == operand.Length;
     }
 
     private static int ScanKeywordOrLiteral(string section, int index, SectionScan scan)
@@ -717,18 +696,17 @@ internal static class FormatSectionScanner
             return index + AmPmToken.Length;
         }
 
-        if (Matches(section, index, UpperApToken, ignoreCase: false)
-            || Matches(section, index, LowerApToken, ignoreCase: false))
+        if (Matches(section, index, ApToken, ignoreCase: true))
         {
-            // §10.4 renders A/P and a/p in the case the code writes, and DateToken has no slot for
-            // it, so Length carries the AM letter (see DateField.ApShort).
+            // §10.4 prints the letters as the code writes them. DateToken has no slot for them, so
+            // Length carries both: the AM letter low, the PM letter high (see DateField.ApShort).
             scan.Items.Add(new ScanItem
             {
                 Kind = ScanKind.Date,
                 Field = DateField.ApShort,
-                Length = section[index],
+                Length = section[index] | (section[index + 2] << 8),
             });
-            return index + UpperApToken.Length;
+            return index + ApToken.Length;
         }
 
         char current = section[index];
@@ -743,9 +721,14 @@ internal static class FormatSectionScanner
             return index + 2;
         }
 
-        if (current is 'B' && index + 1 < section.Length && section[index + 1] is '1' or '2')
+        if (current is 'B' or 'b' && index + 1 < section.Length && section[index + 1] is '1' or '2')
         {
-            Drop(scan, DiagnosticKind.ThaiCalendarModifier, section[index..(index + 2)]);
+            // B1 is the Gregorian calendar, which is what is printed; B2 the Hijri one.
+            if (section[index + 1] == '2')
+            {
+                Drop(scan, DiagnosticKind.ThaiCalendarModifier, section[index..(index + 2)]);
+            }
+
             return index + 2;
         }
 
@@ -755,7 +738,7 @@ internal static class FormatSectionScanner
         }
 
         int run = RunLength(section, index, current);
-        switch (current)
+        switch (char.ToLowerInvariant(current))
         {
             case 'y':
                 scan.Items.Add(Date(DateField.Year, run <= 2 ? 2 : 4));
@@ -777,40 +760,67 @@ internal static class FormatSectionScanner
                 scan.Items.Add(Date(DateField.Second, Math.Min(run, 2)));
                 return ScanSubSecond(section, index + run, scan);
 
+            case 'a' when run >= 3 && section.AsSpan(index, run).IndexOfAnyExcept(current) < 0:
+                // The weekday as Japanese and Chinese codes spell it: `aaa` is `ddd`, `aaaa` `dddd`.
+                scan.Items.Add(DayRun(run));
+                return index + run;
+
+            case 'b':
+                // The Buddhist year. Printed as the Gregorian one, and reported.
+                Drop(scan, DiagnosticKind.ThaiCalendarModifier, section[index..(index + run)]);
+                scan.Items.Add(Date(DateField.Year, run <= 2 ? 2 : 4));
+                return index + run;
+
             case 'g':
-                Drop(scan, DiagnosticKind.CjkEraModifier, section[index..(index + Math.Min(run, 3))]);
+                scan.Items.Add(new ScanItem { Kind = ScanKind.EraName, Text = section[index..(index + Math.Min(run, 3))] });
                 return index + Math.Min(run, 3);
 
-            case 'e':
-                Drop(scan, DiagnosticKind.CjkEraModifier, section[index..(index + Math.Min(run, 2))]);
-                return index + Math.Min(run, 2);
+            case 'e' when current == 'e':
+                scan.Items.Add(new ScanItem { Kind = ScanKind.EraYear, Text = section[index..(index + run)] });
+                return index + run;
 
             default:
                 break;
         }
 
-        if (UnquotedLiterals.Contains(current, StringComparison.Ordinal))
+        if (char.IsSurrogate(current))
         {
-            scan.Items.Add(new ScanItem { Kind = ScanKind.Literal, Text = current.ToString() });
-            return index + 1;
+            if (index + 1 < section.Length && char.IsSurrogatePair(current, section[index + 1]))
+            {
+                scan.Items.Add(new ScanItem { Kind = ScanKind.Literal, Text = section[index..(index + 2)] });
+                return index + 2;
+            }
+
+            scan.Failure = "half a surrogate pair";
+            return section.Length;
         }
 
-        scan.Failure = $"unexpected character '{current}'";
-        return section.Length;
+        if (RefusedLetters.Contains(current, StringComparison.Ordinal))
+        {
+            scan.Failure = $"unexpected character '{current}'";
+            return section.Length;
+        }
+
+        scan.Items.Add(new ScanItem { Kind = ScanKind.Literal, Text = current.ToString() });
+        return index + 1;
     }
 
     /// <summary>
-    /// A run of ASCII digits. §4's table has no row for <c>1</c>–<c>9</c>, so the only legal place
-    /// for one is a fraction's fixed denominator (§9's <c>?/16</c>), which is why the run is
-    /// accepted only immediately after a <c>/</c>. Whether that slash really was a fraction
-    /// separator is settled by <see cref="NumberFormatCompiler"/>, which has the whole section.
+    /// A digit <c>1</c>–<c>9</c>: a fraction's fixed denominator right after a <c>/</c> (§9's
+    /// <c>?/16</c>), and a literal anywhere else. Whether that slash really was a fraction separator
+    /// is settled by <see cref="NumberFormatCompiler"/>, which has the whole section.
     /// </summary>
     private static int ScanDigitRun(string section, int index, SectionScan scan)
     {
         if (scan.Items.Count == 0 || scan.Items[^1].Kind != ScanKind.Slash)
         {
-            scan.Failure = $"unexpected character '{section[index]}'";
-            return section.Length;
+            scan.Items.Add(new ScanItem
+            {
+                Kind = ScanKind.Literal,
+                Text = section[index].ToString(),
+                Ch = section[index],
+            });
+            return index + 1;
         }
 
         int end = index;
@@ -888,16 +898,15 @@ internal static class FormatSectionScanner
 
     private static bool TryElapsed(string content, out DateField field)
     {
-        DateField? elapsed = content switch
+        field = content.Length == 0 ? default : char.ToLowerInvariant(content[0]) switch
         {
-            "h" or "hh" => DateField.ElapsedHour,
-            "m" or "mm" => DateField.ElapsedMinute,
-            "s" or "ss" => DateField.ElapsedSecond,
-            _ => null,
+            'h' => DateField.ElapsedHour,
+            'm' => DateField.ElapsedMinute,
+            's' => DateField.ElapsedSecond,
+            _ => default,
         };
 
-        field = elapsed ?? default;
-        return elapsed.HasValue;
+        return field != default && RunLength(content, 0, content[0]) == content.Length;
     }
 
     private static bool TryColorIndex(string content, out int index)
@@ -909,7 +918,7 @@ internal static class FormatSectionScanner
             return false;
         }
 
-        string digits = content[ColorPrefix.Length..];
+        string digits = content[ColorPrefix.Length..].Trim();
         foreach (char digit in digits)
         {
             if (!IsAsciiDigit(digit))
@@ -927,7 +936,7 @@ internal static class FormatSectionScanner
     private static bool IsDbNum(string content)
     {
         if (content.Length != DbNumPrefix.Length + 1
-            || !content.StartsWith(DbNumPrefix, StringComparison.Ordinal))
+            || !content.StartsWith(DbNumPrefix, StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }
@@ -966,7 +975,7 @@ internal static class FormatSectionScanner
     private static int RunLength(string section, int index, char character)
     {
         int end = index;
-        while (end < section.Length && section[end] == character)
+        while (end < section.Length && char.ToLowerInvariant(section[end]) == char.ToLowerInvariant(character))
         {
             end++;
         }

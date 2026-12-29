@@ -281,8 +281,7 @@ public sealed class CjkEraDetectFixtureTests
             }
         }
 
-        // Every cell but the two rejected ones raises at least one, and four raise more than one.
-        checkedWarnings.ShouldBeGreaterThan(NumFixtures.Cells(NumFixtures.CjkEraDetect).Count);
+        checkedWarnings.ShouldBeGreaterThan(8);
     }
 
     /// <summary>

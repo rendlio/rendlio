@@ -40,17 +40,8 @@ The values are all exact short decimals — `0.25`, `0.75`, `1.5` are quarter da
 32:42:27 to the second — so no expectation here rests on a value that only nearly lands on the second
 it claims.
 
-Two readings this fixture deliberately does **not** exercise, because they are readings rather than
-§10.5 text, and their site is `ElapsedRenderingTests`:
-
-- **Which token absorbs when the section spells more than one bracket form** (`[mm]:[h]`), and what a
-  plain hour or a designator does beside an elapsed one. §10.5 rule 5 states what ships; **OPEN-22**
-  owns what Excel does.
-- **What bounds an elapsed section.** §10.5 rule 7: §10.1 rule 6's 9999-12-31 bound is not reached
-  from here, because rule 6 words a serial with no *calendar date* and rule 6's own rejection leaves
-  an elapsed section with no calendar field to want one. What bounds it instead is `|v| < 10⁷`, the
-  magnitude §10.2 step 2's arithmetic is exact over — a bound of this module and not a measured Excel
-  ceiling. Also **OPEN-22**, whose probe row carries both edges.
+`ElapsedRenderingTests` holds what no cell here has: the combinations Excel refuses (§10.5 rule 5) and the
+bare count, which needs no calendar (rule 4).
 
 ## Provenance
 

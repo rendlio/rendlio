@@ -26,7 +26,7 @@ public sealed class CultureDataTests
 
     /// <summary>The §15.4 sentence that lists the snapshot's coverage.</summary>
     private static readonly Regex CoverageSentence = new(
-        @"Snapshot coverage \(M1\):(?<list>.*?)Others fall to rule 3\.",
+        @"Engine cultures \(M1\):(?<list>.*?)These are what",
         RegexOptions.Singleline);
 
     /// <summary>One <c>LCID tag</c> pair of §15.4's list.</summary>
@@ -35,13 +35,13 @@ public sealed class CultureDataTests
         RegexOptions.None);
 
     [Fact]
-    public void The_snapshot_covers_exactly_the_26_pairs_FS02_15_4_lists()
+    public void The_snapshot_covers_exactly_the_27_pairs_FS02_15_4_lists()
     {
         // §15.4 is the oracle and the generator transcribes it; this reads the FS back and compares
         // the committed result to it. A 27th culture is scope the FS has to grant first (parent
         // RE-5, M1-WORK-PLAN risk 5), and a 25th is a row that silently stopped resolving.
         Match sentence = CoverageSentence.Match(RepoPaths.Text(Fs02));
-        sentence.Success.ShouldBeTrue($"'{Fs02}' §15.4 no longer prints a 'Snapshot coverage (M1):' sentence");
+        sentence.Success.ShouldBeTrue($"'{Fs02}' §15.4 no longer prints a 'Engine cultures (M1):' sentence");
 
         (int Lcid, string Tag)[] expected =
         [
@@ -51,8 +51,8 @@ public sealed class CultureDataTests
                     match.Groups["tag"].Value)),
         ];
 
-        expected.Length.ShouldBe(26);
-        CultureData.All.Count.ShouldBe(26);
+        expected.Length.ShouldBe(27);
+        CultureData.All.Count.ShouldBe(27);
 
         foreach ((int lcid, string tag) in expected)
         {
@@ -66,7 +66,7 @@ public sealed class CultureDataTests
 
         // Order too, not just membership: `All` documents itself as holding §15.4's order, and that
         // order is what a reviewer reads a regeneration diff in (the unpublished culture-snapshot note
-        // §4). Twenty-six of twenty-six present in a different sequence is a generator that stopped
+        // §4). Twenty-seven of twenty-seven present in a different sequence is a generator that stopped
         // transcribing the FS and started sorting.
         CultureData.All.Select(static culture => culture.Bcp47)
             .ShouldBe(expected.Select(static pair => pair.Tag));
@@ -195,7 +195,7 @@ public sealed class CultureDataTests
     /// must miss, because rule 1's stripping is <c>FormatSectionScanner</c>'s and not this table's.
     /// What each of those spellings does once the rules run is <c>LocaleModifierTests</c>'.
     /// </summary>
-    /// <param name="localeId">An LCID outside the 26.</param>
+    /// <param name="localeId">An LCID outside the 27.</param>
     [Theory]
     [InlineData(0x0405)]
     [InlineData(0x040E)]
@@ -203,7 +203,7 @@ public sealed class CultureDataTests
     [InlineData(0xF800)]
     [InlineData(0xF400)]
     [InlineData(0x10407)]
-    public void An_LCID_outside_the_26_misses_and_yields_the_engine_default(int localeId)
+    public void An_LCID_outside_the_27_misses_and_yields_the_engine_default(int localeId)
     {
         CultureData.TryGet(localeId, out CultureSpec culture).ShouldBeFalse();
 

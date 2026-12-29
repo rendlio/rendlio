@@ -13,7 +13,7 @@ public sealed class CultureTargetsTests
     private const string Fs02 = "docs/FS/FS-02-number-formats.md";
 
     private static readonly Regex CoverageSentence = new(
-        @"Snapshot coverage \(M1\):(?<list>.*?)Others fall to rule 3\.",
+        @"Engine cultures \(M1\):(?<list>.*?)These are what",
         RegexOptions.Singleline);
 
     private static readonly Regex CoveragePair = new(
@@ -24,7 +24,7 @@ public sealed class CultureTargetsTests
     public void The_target_list_is_FS02_15_4s_list_pair_for_pair_and_in_its_order()
     {
         Match sentence = CoverageSentence.Match(File.ReadAllText(Path.Combine(RepoRoot.Path, Fs02)));
-        sentence.Success.ShouldBeTrue($"'{Fs02}' §15.4 no longer prints a 'Snapshot coverage (M1):' sentence");
+        sentence.Success.ShouldBeTrue($"'{Fs02}' §15.4 no longer prints a 'Engine cultures (M1):' sentence");
 
         CultureTarget[] expected =
         [
@@ -34,7 +34,7 @@ public sealed class CultureTargetsTests
                     match.Groups["tag"].Value)),
         ];
 
-        expected.Length.ShouldBe(26);
+        expected.Length.ShouldBe(27);
         CultureTargets.All.ShouldBe(expected);
     }
 
@@ -50,11 +50,11 @@ public sealed class CultureTargetsTests
     [Fact]
     public void No_two_targets_share_an_LCID_a_tag_or_a_generated_identifier()
     {
-        CultureTargets.All.Select(static target => target.LocaleId).Distinct().Count().ShouldBe(26);
+        CultureTargets.All.Select(static target => target.LocaleId).Distinct().Count().ShouldBe(27);
         CultureTargets.All.Select(static target => target.Bcp47)
-            .Distinct(StringComparer.Ordinal).Count().ShouldBe(26);
+            .Distinct(StringComparer.Ordinal).Count().ShouldBe(27);
         CultureTargets.All.Select(static target => CultureDataFileGenerator.Identifier(target.Bcp47))
-            .Distinct(StringComparer.Ordinal).Count().ShouldBe(26);
+            .Distinct(StringComparer.Ordinal).Count().ShouldBe(27);
     }
 }
 

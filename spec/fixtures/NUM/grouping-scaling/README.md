@@ -42,20 +42,12 @@ that grouped only the digits it assigned one-per-placeholder would render `12345
 **FS-02 §18 rows 15 and 16, which are normative and Excel-verified, plus §4's `,` row and §7 step 7,
 which state the rest in full.** No oracle reading is involved for any cell.
 
-Two notes on what these cells do and do not settle:
+Three notes:
 
-- **`A2` is why the scaling run is measured from the last digit placeholder of *either* zone.** §4's
-  `,` row says "immediately after the last **integer** digit placeholder", but row 16 is normative
-  and Excel-verified, and `12345678` under `0.0,,` is `12.3` only if commas after a *fraction*
-  placeholder scale too. FS-02 **OPEN-14** carries that disagreement and the two spellings the two
-  readings differ over (`#,##0, "K"` and `0,.0`); neither is in this fixture, because neither has a
-  documented answer to assert. `A1`, `A2` and `A3` are the three spellings both readings agree on.
-- **`A4`'s hi-IN row is the FS's rule, not a measurement of Excel's lakh grouping.** §7 step 7 says
-  the separators go at the positions `GroupSizes` marks counted from the right, §1 says the last
-  entry repeats, and the snapshot says hi-IN is `[3,2]`; `1,23,45,678` is what those three sentences
-  produce. Whether Excel's *print* output groups a `#,##0` code that way under an Indian locale is
-  **OPEN-10**, whose probe is a fixture of its own. If OPEN-10 measures something else, the change
-  is to §7 or to §15 and this row moves with it.
+- **`A2`**: commas divide wherever they stand right behind the last placeholder, a decimal one included,
+  and right before the decimal point. What follows them does not matter: `#,##0,"K"` divides too.
+- **`A4`'s hi-IN row is the engine culture**, `--culture hi-IN`, whose group sizes are `[3,2]`. A
+  `[$-439]` in the code changes no separator and no group size (§15).
 - **`A6` is a reading of step 7's own words, not an inference about Excel.** The separators go
   "between emitted integer digits … over the full digit run": the three zeros `0,000` forces onto
   `5` are emitted and they are integer digits, so they are in the run. A `?` pad is a space and is

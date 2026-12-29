@@ -13,12 +13,8 @@ namespace Rendlio.NumberFormats.Tests;
 /// the exhaustiveness §13 asks for that a fixture cannot state — every <see cref="ExcelError"/>
 /// member maps to a literal, and no member is left to a default — plus the §17 rule 1 consequence
 /// and the argument contract.</para>
-/// <para><b>Narrow columns are OPEN-5, and §13 already answers it for M1.</b> "Error values in
-/// too-narrow columns: hash, clip, or shrink" — §13's own words are "Narrow-column behaviour is
-/// OPEN-5 (M1 default: clip, never hash)", and §17 rule 1 says the same from the other side.
-/// This module ships that by returning <c>NumericHashEligible = false</c>, which is the only thing
-/// it can decide: the measuring and the clipping are FS-03's. Asserted below so the M1 default is
-/// visible in a test rather than only in prose.</para>
+/// <para>In a column too narrow for them Excel prints <c>#</c> for both, so both are hash-eligible (§17
+/// rule 1).</para>
 /// </remarks>
 public sealed class BooleanErrorBlankTests
 {
@@ -52,21 +48,30 @@ public sealed class BooleanErrorBlankTests
     [Theory]
     [InlineData(true, "TRUE")]
     [InlineData(false, "FALSE")]
-    public void A_boolean_renders_its_invariant_literal_whatever_the_code_says(bool value, string literal)
+    public void A_boolean_is_its_word_through_the_codes_text_section(bool value, string literal)
     {
-        // §13: "ignoring the format code entirely". Every code below would render something else if
-        // it were consulted — a numeric section, a text section, a colour, a literal-only section,
-        // a conditional — so the assertion is the ignoring and not just the literal.
+        // §13: the word, whatever numeric section, colour or condition the code writes — and through
+        // the text section when it has one.
         foreach (string code in Codes)
         {
+            bool text = code.Contains('@', StringComparison.Ordinal);
             FormatResult result = Render(code, CellValue.ForBoolean(value));
 
-            result.Segments.ShouldBe([new OutText(literal)], code);
+            string.Concat(result.Segments.OfType<OutText>().Select(static run => run.Text)).ShouldContain(literal, customMessage: code);
+            if (!text)
+            {
+                result.Segments.ShouldBe([new OutText(literal)], code);
+                result.ColorOverride.ShouldBeNull(code);
+            }
+
             result.Class.ShouldBe(ValueClass.Boolean, code);
-            result.ColorOverride.ShouldBeNull(code);
-            result.NumericHashEligible.ShouldBeFalse(code);
+            result.NumericHashEligible.ShouldBeTrue(code);
             result.Diagnostics.ShouldBeEmpty(code);
         }
+
+        Render(";;;", CellValue.ForBoolean(value)).Segments.ShouldBeEmpty();
+        Render("0;-0;0;[Red]\"= \"@", CellValue.ForBoolean(value)).Segments.ShouldBe([new OutText("= " + literal)]);
+        Render("0;-0;0;[Red]\"= \"@", CellValue.ForBoolean(value)).ColorOverride.ShouldBe(0xFF0000FFu);
     }
 
     /// <param name="error">The kind.</param>
@@ -85,9 +90,8 @@ public sealed class BooleanErrorBlankTests
             result.Class.ShouldBe(ValueClass.Error, code);
             result.ColorOverride.ShouldBeNull(code);
 
-            // §17 rule 1 and §13: errors are never hashed — OPEN-5's M1 default is clip, which is
-            // FS-03's to carry out and this flag's to permit.
-            result.NumericHashEligible.ShouldBeFalse(code);
+            // §17 rule 1.
+            result.NumericHashEligible.ShouldBeTrue(code);
             result.Diagnostics.ShouldBeEmpty(code);
         }
     }
@@ -140,7 +144,7 @@ public sealed class BooleanErrorBlankTests
 
         result.Segments.ShouldBe([new OutText("#WHAT!")]);
         result.Class.ShouldBe(ValueClass.Error);
-        result.NumericHashEligible.ShouldBeFalse();
+        result.NumericHashEligible.ShouldBeTrue();
     }
 
     [Fact]

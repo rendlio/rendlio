@@ -40,7 +40,7 @@ against §17 directly, so their segment lists are pinned twice from two directio
 | `A11` | 10 | `0.00%` | `0.4567` | `45.67%` | Number |
 | `A12` | 11 | `0.00E+00` | `12200000` | `1.22E+07` | Number |
 | `A13` | 12 | `# ?/?` | `3.14159` | `3·1/7` | Number |
-| `A14` | 13 | `# ??/??` | `3.14159` | `3·14/99` | Number |
+| `A14` | 13 | `# ??/??` | `3.14159` | `3·⌴(0)1/7⌴(0)` | Number |
 | `A15` | 14 | `m/d/yyyy` | `44927.3628125` | `1/1/2023` | Date |
 | `A16` | 15 | `d-mmm-yy` | `44927.3628125` | `1-Jan-23` | Date |
 | `A17` | 16 | `d-mmm` | `44927.3628125` | `1-Jan` | Date |
@@ -49,7 +49,7 @@ against §17 directly, so their segment lists are pinned twice from two directio
 | `A20` | 19 | `h:mm:ss AM/PM` | `44927.3628125` | `8:42:27·AM` | Date |
 | `A21` | 20 | `h:mm` | `44927.3628125` | `8:42` | Date |
 | `A22` | 21 | `h:mm:ss` | `44927.3628125` | `8:42:27` | Date |
-| `A23` | 22 | `m/d/yy h:mm` | `44927.3628125` | `1/1/23·8:42` | Date |
+| `A23` | 22 | `m/d/yyyy h:mm` | `44927.3628125` | `1/1/2023·8:42` | Date |
 | `A24`–`A27` | 23–26 | `General` *(alias → id 0)* | `1234.5` | `1234.5` | Number |
 | `A28`–`A32` | 27–31 | `m/d/yyyy` *(alias → id 14)* | `44927.3628125` | `1/1/2023` | Date |
 | `A33`–`A36` | 32–35 | `h:mm:ss` *(alias → id 21)* | `44927.3628125` | `8:42:27` | Date |
@@ -118,9 +118,8 @@ One value per section kind, so a difference between two cells is attributable to
   from the rounded units (`45.67` → `46%`), so `0%` and `0.00%` cannot agree by accident.
 - **`12200000`** — ids 11 and 48, `NUM/scientific`'s own value. §8 step 3's engineering snap at
   `i = 3` moves the exponent from 7 to 6, which is the whole difference between the two ids.
-- **`3.14159`** — ids 12 and 13, `NUM/fractions`' π. The two digit budgets give two different
-  answers (`1/7` and `14/99`); a value that gave both the same fraction would not tell `?/?` from
-  `??/??`.
+- **`3.14159`** — ids 12 and 13, `NUM/fractions`' π. Both print `1/7`, and id 13 leaves the room of the
+  second digit on either side.
 - **`44927.3628125`** — every Date-section id: 2023-01-01 08:42:27, `NUM/date-tokens`' day carrying
   `NUM/elapsed`' time of day. Year, month, day, hour, minute and second are all different numbers,
   and 8 a.m. makes §10.4's 12-hour switch visible as something other than a no-op.
@@ -132,8 +131,7 @@ One value per section kind, so a difference between two cells is attributable to
 
 ## Ground truth
 
-**FS-02 §16's table itself, and §6–§14 for what its codes render.** No oracle reading is involved,
-and no §18 row is claimed: §18's rows are distributed across the other `NUM/*` fixtures, and this
+**FS-02 §16's table itself, and §6–§14 for what its codes render.** No §18 row is claimed: §18's rows are distributed across the other `NUM/*` fixtures, and this
 one's subject is the id space rather than any individual rendering rule.
 
 That splits the fixture's expectations into two kinds, and it is worth being exact about which is
@@ -150,8 +148,7 @@ which:
    already pinned against §18 by the fixture that owns it — `NUM/sections-basic` for §3/§6's
    two-section rule, `NUM/colors` for §14's `[Red]`, `NUM/percent`, `NUM/scientific`,
    `NUM/fractions`, `NUM/date-tokens`, `NUM/elapsed`, `NUM/subseconds`, `NUM/general-11char` and
-   `NUM/text-at` for the rest. Each of the 61 strings above was derived from those sections before
-   it was run, and the engine reproduced all 61; the file is committed static, so a later change to
+   `NUM/text-at` for the rest. The file is committed static, so a later change to
    any of those renderers reds this fixture rather than moving it.
 
 ### The three ids worth reading twice
@@ -194,18 +191,6 @@ which:
   involved, and both are corrected here: `A38`–`A41` now assert the `_)` skip where the table
   printed a literal space or nothing, and `A48` asserts `42:48.6` where it expected `4248.6`.
 
-  **Read that citation carefully: it is FS-01's OPEN-4, not FS-02's.** Both modules number an
-  OPEN-4 and RE-34 owns a probe for each, so an unqualified "OPEN-4" in an FS-02 fixture is a trap.
-  FS-02 **OPEN-4** is the `General` 11-character budget and the minus sign's place in it, with
-  fixture `NUM/general-edge` — every other citation of it in this tree
-  (`NUM/general-11char/README.md`, `NUM/invalid-formats/README.md`,
-  `src/Rendlio.NumberFormats/NumberFormatLimits.cs`) means that, and it has nothing to say about
-  locales. FS-01 §6.3 is also where the ownership pointer lives: FS-01 does the id plumbing and
-  hands the reserved/CJK fallbacks to FS-02 §16. **§16 now carries its own row for this**: FS-02
-  **OPEN-25**, opened by RE-34, holds the thirteen machine-dependent ids' report coverage together
-  with the 32–35/37–40/47 corrections above. The gap this bullet used to describe as unfiled is
-  therefore filed, in §16's own table where it belongs; the tier-2 item `4f7825a1` raised for it is
-  likely redundant now, and whoever picks that item up should read OPEN-25 first.
 - **Id 47 is a §10.3 case, not a number.** The `mm` run is minutes because "the nearest date-field
   token after it is a seconds token" — so `42:48.6` is 42 minutes, 48 seconds and six tenths, and a
   reader who took `mm` for a month would expect `01:48.6`. **The colon does not decide that**, and
@@ -246,11 +231,9 @@ that build. §11.1 lists the five constructs this workbook is the first here to 
 with no `numFmt`, an id ECMA-376 prints no code for (41), a reserved id above the implicit range
 (50), two entries on one id (30), and a `numFmt` redefining a reserved id (58). It opens whole.
 
-What the probe does **not** establish is the rendered strings, and that limit bites harder here than
-on any other `NUM/*` fixture, because §16's claim *is* a claim about strings. Excel loading the file
-says only that the file is well formed. In particular, **ids 41–44 opening is not evidence about
-what code Excel resolves them to** — OPEN-12 stays open, and §11.2 says so in the probe record too.
-Reading the displayed strings back out is the later oracle tier (FS-13).
+The strings were read apart from that, in Excel 16.0.20625 with `en-US` settings on 2026-12-29, as
+`Range.Text` in a wide column: they are the ones above, except where the machine composes the code itself
+(ids 32–35, FS-02 **OPEN-25**).
 
 ## Assertions
 

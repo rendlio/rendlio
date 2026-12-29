@@ -51,11 +51,9 @@ public interface INumberFormatEngine
 
     /// <summary>Formats one cell value with a compiled program (§6–§13).</summary>
     /// <remarks>
-    /// <para><b>Three of §2's five kinds bypass <paramref name="format"/> entirely</b> (§13):
-    /// a boolean renders the invariant <c>TRUE</c>/<c>FALSE</c>, an error renders its canonical
-    /// literal, and a blank renders nothing. "Entirely" includes §14's colour modifier, so all three
-    /// return a null <see cref="FormatResult.ColorOverride"/> however the code is written — and §17
-    /// rule 1 hashes none of them (for errors that is OPEN-5's M1 default: clip, never hash).</para>
+    /// <para>An error and a blank bypass <paramref name="format"/> entirely (§13): the error's own
+    /// literal, or nothing, without a colour. A boolean prints <c>TRUE</c> or <c>FALSE</c> through the
+    /// code's text section, if it has one.</para>
     /// <para><b>Rich text is FS-01's and layout's, not this module's</b> (§12 rule 3). A rich-text
     /// string arrives here as its concatenated characters, and that is what an <c>@</c> substitutes;
     /// keeping the runs, re-applying them, and demoting them to the cell font when literals surround
