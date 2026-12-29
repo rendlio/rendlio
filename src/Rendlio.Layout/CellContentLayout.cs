@@ -434,19 +434,28 @@ internal sealed class CellContentLayout
     /// <remarks>
     /// It is <c>F-NUM-hash-fill</c> and not a new id because the behaviour that deviates is rule 4's:
     /// the cell would have hashed and does not. That id has never carried an occurrence — rule 4's
-    /// own sentence keeps a faithful hash out of the report — so these entries are the whole of its
-    /// count, and a cell past the budget still hashes and still records nothing (FS-09 §6 keys on id
+    /// own sentence keeps a faithful hash out of the report — so these entries and a slanted
+    /// number's (<see cref="SlantedHashApproximatedDetail"/>) are the whole of its count, and a cell past the budget still hashes and still records nothing (FS-09 §6 keys on id
     /// and status, so the two could not be told apart if the hash reported too).
     /// </remarks>
     internal const string HashBudgetApproximatedDetail =
-        "This number is wider than its column and is drawn clipped instead of being replaced by "
-        + "'#' repeats (FS-02 §17 rule 4), because the two widths that decide are not measured the "
-        + "same way: the text is summed from unhinted advances and the column descends from a width "
-        + "Excel computed with GDI-hinted, whole-pixel ones (FS-03 §2.1), and the overhang is inside "
+        "This number is wider than its column, or turned and longer than its row, and is drawn clipped "
+        + "instead of being replaced by '#' repeats (FS-02 §17 rule 4), because the two lengths that "
+        + "decide are not measured the same way: the text is summed from unhinted advances and the "
+        + "column or row descends from a size Excel computed with GDI-hinted, whole-pixel ones "
+        + "(FS-03 §2.1), and the overhang is inside "
         + "the resulting uncertainty of 1 px per advance. Excel's own comparison may have fitted this "
         + "cell, in which case the hash would have hidden a value Excel shows; it may also have "
         + "hashed it, in which case this page shows a number Excel does not. FS-03 OPEN-57 owns the "
         + "budget and names the rig measurement of Excel's text-side measure that would replace it.";
+
+    /// <summary>
+    /// The detail every <c>F-NUM-hash-fill</c> <c>approximated</c> occurrence of a slanted number carries.
+    /// </summary>
+    internal const string SlantedHashApproximatedDetail =
+        "This number is written at a slant and is wider than its cell. Excel prints it in full, over the "
+        + "cells beside it; this release draws a turned cell inside its own cell only, where the number "
+        + "would lose digits, so it is replaced by '#' repeats (FS-03 §8.1, OPEN-59).";
 
     /// <summary>
     /// The <c>detail</c> an <c>F-TXT-linebreak</c> <c>approximated</c> occurrence carries, naming
@@ -553,7 +562,7 @@ internal sealed class CellContentLayout
     }
 
     /// <summary>
-    /// §8.1's hash-rule precondition: "not wrapped, no shrink-that-fits".
+    /// §8.1's hash-rule precondition: "not wrapped, upright, no shrink-that-fits".
     /// </summary>
     /// <param name="alignment">The cell's alignment.</param>
     /// <param name="shrinkThatFits">
@@ -574,6 +583,11 @@ internal sealed class CellContentLayout
     /// display exits at §8.7 step 1.
     /// </para>
     /// <para>
+    /// <b>The column's width is asked of an upright cell alone.</b> Excel prints a turned and a stacked
+    /// value in full, however narrow the column; what a turned one has to fit is the height of its row
+    /// (<see cref="TurnedHashCount"/>).
+    /// </para>
+    /// <para>
     /// Whether the display is numeric is FS-02's (<see cref="CellDisplay.NumericHashEligible"/>) and
     /// is tested beside this.
     /// </para>
@@ -581,7 +595,23 @@ internal sealed class CellContentLayout
     internal static bool HashRuleApplies(CellAlignment alignment, bool shrinkThatFits)
     {
         ArgumentNullException.ThrowIfNull(alignment);
-        return !alignment.WrapText && !shrinkThatFits;
+        return !alignment.WrapText && alignment.TextRotation == 0 && !shrinkThatFits;
+    }
+
+    /// <summary>How many <c>#</c> stand in a row too low for a turned value (§8.1).</summary>
+    /// <param name="rowHeightPt">The height of the row, or of the merged range.</param>
+    /// <param name="textHeightPt">The height of a line of the font with its insets.</param>
+    /// <param name="hashAdvancePt">The advance of a <c>#</c>.</param>
+    /// <param name="thetaDegrees">§8.6's angle, not 0.</param>
+    /// <returns>The count; 0 when not one has room, and then nothing is drawn.</returns>
+    /// <remarks>Read in Excel at 10, 45, 80 and 90 degrees in rows of 15 to 46 points.</remarks>
+    internal static int TurnedHashCount(double rowHeightPt, double textHeightPt, double hashAdvancePt, int thetaDegrees)
+    {
+        double insets = Math.Abs(thetaDegrees) == 90 ? 2 * LayoutConstants.HorizontalTextInsetPt : 0;
+        double room = rowHeightPt - insets - (textHeightPt * Math.Abs(DegreeTrig.Cos(thetaDegrees)));
+        return hashAdvancePt > 0
+            ? Math.Max(0, (int)Math.Floor((room + LayoutConstants.Eps) / (hashAdvancePt * Math.Abs(DegreeTrig.Sin(thetaDegrees)))))
+            : 0;
     }
 
     /// <summary>
@@ -777,8 +807,8 @@ internal sealed class CellContentLayout
         // Reading it off a shaping of the display instead would publish FS-06 §6.7's per-cell
         // entries for text a hashed cell then discards — and rule 4's own sentence is that "the
         // compat report is unaffected" by hashing. The measurement is asked for only where it can
-        // change what is drawn, so a text cell and a wrapped number are shaped
-        // once and never measured (see FixedWidth's remarks).
+        // change what is drawn, so a text cell and a wrapped or turned number are
+        // shaped once and never measured (see FixedWidth's remarks).
         //
         // §8.7's own available width is `wIn − indent` and §8.1's hash trigger is `> wIn + EPS`;
         // both are asked here of the same fill-less display, so the "no shrink-that-fits" clause is
@@ -786,7 +816,7 @@ internal sealed class CellContentLayout
         bool wraps = WrapApplies(alignment);
         bool shrinks = ShrinkApplies(alignment);
         bool hashes = false;
-        if (display.NumericHashEligible && !alignment.WrapText)
+        if (display.NumericHashEligible && HashRuleApplies(alignment, shrinkThatFits: false))
         {
             Func<double, LineMeasure> fixedWidth = FixedWidth(segments, cell.Value, display, font, advances, location);
             LineMeasure measured = fixedWidth(font.SizePt);
@@ -846,10 +876,7 @@ internal sealed class CellContentLayout
                 // it would draw none: an empty box where rule 4 puts its hashes, under a W3022 that
                 // says the number was drawn clipped — measured before this condition, `123` in a
                 // 16.5 pt box drew no text op. Declined, the cell takes rule 4, whose hashes fit the
-                // box wherever one `#` does, and the row draws them. Keyed on the row the cell
-                // STATES, so a stacked `fill` cell — which OPEN-44 draws as one column at its edge,
-                // digits and all — is declined with the rest: §8.1's width rules run unchanged
-                // before §8.6's branch is taken, which is OPEN-44's own reading for the hash.
+                // box wherever one `#` does, and the row draws them.
                 if (hashes
                     && horizontal.Kind != HorizontalKind.Fill
                     && formattedWidth <= innerWidth - indentPt
@@ -858,6 +885,39 @@ internal sealed class CellContentLayout
                 {
                     hashes = false;
                     ReportHintingBudget(formattedWidth, innerWidth, cellRef, record);
+                }
+            }
+        }
+        else if (display.NumericHashEligible && !alignment.WrapText && AngledRotation(alignment) is int angle)
+        {
+            LineMeasure measured = FixedWidth(segments, cell.Value, display, font, advances, location)(font.SizePt);
+            double textHeight = metrics.LineHeightPt(font.SizePt) + (2 * LayoutConstants.VerticalTextInsetPt);
+            var box = RotatedBlock.Of(measured.AdvancePt, textHeight, angle);
+            double budget = HintingBudgetPt(measured.Advances, measured.NarrowestAdvancePt) * Math.Abs(box.SinTheta);
+            if (measured.AdvancePt > 0 && box.HeightPt > site.HeightPt + budget + LayoutConstants.Eps)
+            {
+                // Longer than its row: as many `#` as the row has room for, which may be none.
+                int count = TurnedHashCount(site.HeightPt, textHeight, advances.Of('#'), angle);
+                segments = count > 0 ? [new OutText(new string('#', count))] : [];
+            }
+            else
+            {
+                if (box.HeightPt > site.HeightPt + LayoutConstants.Eps)
+                {
+                    ReportHintingBudget(box.HeightPt, site.HeightPt, cellRef, record);
+                }
+
+                // A slanted value wider than its cell: Excel draws it over the cells beside it, §8.6
+                // step 4 cuts it. A word stays readable cut; a number that lost a digit is another one.
+                if (Math.Abs(angle) != 90
+                    && display.Class is ValueClass.Number or ValueClass.Date
+                    && box.WidthPt > innerWidth + LayoutConstants.Eps)
+                {
+                    hashes = true;
+                    record.Arm(CellRecordArm.SlantedHash).Add(
+                        Features.F_NUM_HashFill,
+                        FeatureStatus.Approximated,
+                        SlantedHashApproximatedDetail);
                 }
             }
         }

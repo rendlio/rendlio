@@ -4,6 +4,7 @@ using Rendlio.NumberFormats;
 using Rendlio.Report;
 using Rendlio.Text;
 using static Rendlio.Layout.Tests.TestSheets;
+using ModelValue = Rendlio.Model.CellValue;
 
 namespace Rendlio.Layout.Tests;
 
@@ -232,6 +233,92 @@ public sealed class RotationCellPassTests
             return CellContentLayout.WrapApplies(alignment);
         }
     }
+
+    /// <summary>
+    /// §8.1 asks the width of an upright cell alone. Read and printed in Excel 16.0.20625 in a column of
+    /// three characters: a turned and a stacked value stand there in full, an upright one is <c>##</c>.
+    /// </summary>
+    /// <param name="rotation">The cell's <c>@textRotation</c>.</param>
+    [Theory]
+    [InlineData(45)]
+    [InlineData(90)]
+    [InlineData(135)]
+    [InlineData(180)]
+    [InlineData(CellAlignment.StackedRotation)]
+    public void A_turned_value_too_wide_for_its_column_is_drawn_in_full(int rotation)
+    {
+        const double ThreeCharactersPt = 19.5;
+        CellFormat format = Turned(rotation);
+        (ModelValue Value, string Shown)[] cells =
+        [
+            (new ModelValue.Boolean(true), "TRUE"),
+            (new ModelValue.Error(CellError.Div0), "#DIV/0!"),
+            (new ModelValue.Number(1234567), "1234567"),
+        ];
+
+        foreach ((ModelValue value, string shown) in cells)
+        {
+            Laid turned = Lay(new Cell(Ref("A1"), value, XfIndex: 0, Formula: null), format, colWidthPt: ThreeCharactersPt);
+            Laid text = Lay(TestSheets.Text("A1", shown), format, colWidthPt: ThreeCharactersPt);
+            if (value is ModelValue.Number && rotation is 45 or 135)
+            {
+                // Excel lets it run over the next cell. Here it would be cut, so it is hashed, and says so.
+                turned.Content.RotatedHeightPt.ShouldNotBe(text.Content.RotatedHeightPt);
+                turned.Report.Feature(Features.F_NUM_HashFill, FeatureStatus.Approximated).ShouldNotBeNull();
+                continue;
+            }
+
+            (turned.Content.RotatedHeightPt ?? turned.Content.StackedHeightPt).ShouldNotBeNull(shown);
+            turned.Content.RotatedHeightPt.ShouldBe(text.Content.RotatedHeightPt, shown);
+            turned.Content.StackedHeightPt.ShouldBe(text.Content.StackedHeightPt, shown);
+            Entries(turned, Features.F_NUM_HashFill).ShouldBeEmpty(shown);
+        }
+
+        // With room for it a slanted number is drawn too.
+        Laid wide = Lay(Number("A1", 1234567), format);
+        wide.Content.RotatedHeightPt.ShouldBe(Lay(TestSheets.Text("A1", "1234567"), format).Content.RotatedHeightPt);
+        Entries(wide, Features.F_NUM_HashFill).ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// What a turned value has to fit is the height of its row, and in a lower one it is a row of
+    /// <c>#</c>, as many as have room. The counts are Excel's, for Calibri 11.
+    /// </summary>
+    /// <param name="theta">§8.6's angle.</param>
+    /// <param name="rowHeightPt">The height of the row, as Excel had it.</param>
+    /// <param name="count">How many <c>#</c> Excel shows.</param>
+    [Theory]
+    [InlineData(90, 15, 2)]
+    [InlineData(90, 21.857, 3)]
+    [InlineData(90, 30, 4)]
+    [InlineData(-90, 37.714, 6)]
+    [InlineData(45, 15, 1)]
+    [InlineData(45, 21.857, 2)]
+    [InlineData(-45, 30, 5)]
+    [InlineData(80, 15, 2)]
+    [InlineData(80, 21.857, 3)]
+    [InlineData(80, 30, 5)]
+    [InlineData(80, 37.714, 6)]
+    [InlineData(10, 15, 0)]
+    public void A_row_too_low_for_a_turned_value_holds_as_many_hashes_as_Excel_shows(int theta, double rowHeightPt, int count) =>
+        CellContentLayout.TurnedHashCount(rowHeightPt, textHeightPt: 14.93, hashAdvancePt: 5.479, theta).ShouldBe(count);
+
+    [Fact]
+    public void A_turned_number_longer_than_its_row_is_hashed_and_a_turned_text_is_not()
+    {
+        const double LowRowPt = 22;
+        CellFormat upwards = Turned(90);
+
+        Laid number = Lay(Number("A1", 1234567), upwards, rowHeightPt: LowRowPt);
+        number.Content.RotatedHeightPt.ShouldBe(Lay(TestSheets.Text("A1", "###"), upwards).Content.RotatedHeightPt);
+        Entries(number, Features.F_NUM_HashFill).ShouldBeEmpty("Excel hashes it too");
+
+        Lay(TestSheets.Text("A1", "1234567"), upwards, rowHeightPt: LowRowPt).Content.RotatedHeightPt
+            .ShouldBe(Lay(TestSheets.Text("A1", "1234567"), upwards).Content.RotatedHeightPt);
+    }
+
+    private static CellFormat Turned(int rotation) =>
+        Xf() with { Alignment = CellAlignment.Default with { TextRotation = rotation } };
 
     [Fact]
     public void A_stacked_cell_takes_section_8_6_s_own_branch_and_earns_no_wrap_or_rotation_entry()

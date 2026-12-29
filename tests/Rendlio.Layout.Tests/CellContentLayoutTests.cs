@@ -177,9 +177,9 @@ public sealed class CellContentLayoutTests
     }
 
     [Fact]
-    public void A_wrapped_cell_is_never_hashed_and_a_shrink_cell_is_hashed_only_when_no_size_fits()
+    public void A_wrapped_or_turned_cell_is_never_hashed_and_a_shrink_cell_is_hashed_only_when_no_size_fits()
     {
-        // §8.1's preconditions: "not wrapped, no shrink-that-fits". The second is an answer §8.7
+        // §8.1's preconditions: "not wrapped, upright, no shrink-that-fits". The last is an answer §8.7
         // supplies and not a flag on the alignment — a cell whose number the shrink search can size
         // down is drawn small, and one whose number will not fit at any size §8.7 will draw is
         // hashed like any other. Both arms of that clause, at the seam:
@@ -187,6 +187,13 @@ public sealed class CellContentLayoutTests
         CellContentLayout
             .HashRuleApplies(CellAlignment.Default with { WrapText = true }, shrinkThatFits: false)
             .ShouldBeFalse();
+        foreach (int rotation in (int[])[1, 45, 90, 91, 180, CellAlignment.StackedRotation])
+        {
+            CellContentLayout
+                .HashRuleApplies(CellAlignment.Default with { TextRotation = rotation }, shrinkThatFits: false)
+                .ShouldBeFalse(FormattableString.Invariant($"@textRotation={rotation}"));
+        }
+
         CellContentLayout
             .HashRuleApplies(CellAlignment.Default with { ShrinkToFit = true }, shrinkThatFits: true)
             .ShouldBeFalse();
@@ -1543,39 +1550,28 @@ public sealed class CellContentLayoutTests
     /// one, then this. The value is the indent pair's, 0.226 pt over a 16.5 pt box on 5.5752 pt
     /// digits, so it is inside both of §8.1's bounds. <c>justify</c> and <c>distributed</c> reach the
     /// arm by the wrap they imply rather than state (the trigger reads the stated <c>wrapText</c>),
-    /// and draw left. The stacked pair reads the row as the workbook <em>states</em> it: OPEN-44 draws
-    /// a stacked <c>fill</c> cell as one column at its edge, which would show the digits, and it is
-    /// declined all the same, because §8.1's width rules run unchanged before §8.6's branch is taken
-    /// — the reading OPEN-44 states for the hash itself.
+    /// and draw left.
     /// </para>
     /// </remarks>
     /// <param name="horizontal">The §8.2 row the cell states.</param>
-    /// <param name="stacked">Whether it states <c>@textRotation="255"</c> as well.</param>
     /// <param name="rescued">Whether §8.1's budget is offered to it.</param>
     [Theory]
-    [InlineData(HorizontalAlignment.General, false, true)]
-    [InlineData(HorizontalAlignment.Left, false, true)]
-    [InlineData(HorizontalAlignment.Center, false, true)]
-    [InlineData(HorizontalAlignment.Right, false, true)]
-    [InlineData(HorizontalAlignment.Fill, false, false)]
-    [InlineData(HorizontalAlignment.CenterContinuous, false, true)]
-    [InlineData(HorizontalAlignment.Justify, false, true)]
-    [InlineData(HorizontalAlignment.Distributed, false, true)]
-    [InlineData(HorizontalAlignment.General, true, true)]
-    [InlineData(HorizontalAlignment.Fill, true, false)]
+    [InlineData(HorizontalAlignment.General, true)]
+    [InlineData(HorizontalAlignment.Left, true)]
+    [InlineData(HorizontalAlignment.Center, true)]
+    [InlineData(HorizontalAlignment.Right, true)]
+    [InlineData(HorizontalAlignment.Fill, false)]
+    [InlineData(HorizontalAlignment.CenterContinuous, true)]
+    [InlineData(HorizontalAlignment.Justify, true)]
+    [InlineData(HorizontalAlignment.Distributed, true)]
     public void The_hinting_budget_is_offered_only_where_the_row_draws_the_number_it_rescues(
         HorizontalAlignment horizontal,
-        bool stacked,
         bool rescued)
     {
         double innerLeft = OneOp(TestSheets.Text("A1", "x"), Xf()).Op.XPt;
         CellFormat format = Xf() with
         {
-            Alignment = CellAlignment.Default with
-            {
-                Horizontal = horizontal,
-                TextRotation = stacked ? CellAlignment.StackedRotation : 0,
-            },
+            Alignment = CellAlignment.Default with { Horizontal = horizontal },
         };
 
         IReadOnlyList<IrTextOp> drawn = [.. Ops(Number("A1", BudgetIndentProbe), format).OfType<IrTextOp>()];
@@ -1954,30 +1950,14 @@ public sealed class CellContentLayoutTests
     }
 
     [Fact]
-    public void A_stacked_number_too_wide_for_its_column_stacks_the_hash_repeats_it_was_replaced_by()
+    public void A_stacked_number_too_wide_for_its_column_is_printed_digit_by_digit()
     {
-        // §8.1's width rules run before §8.6's branch is taken, and FS-03 OPEN-44 states that
-        // reading outright: "§8.1's width rules DO run, unchanged and before the branch is taken …
-        // a stacked numeric cell too wide for its column is hashed, and the `#` repeats are then
-        // stacked". Nothing about the hash trigger is worded against the rotation, so inventing an
-        // exception for 255 would be the guess — and this is what the shipped reading looks like on
-        // a page.
-        Cell wide = Number("A1", 123456789012345.0);
+        // §8.1 asks the width of an upright cell alone: Excel stacks the digits, not a row of hashes.
+        Cell wide = Number("A1", 1234567.0);
 
-        IReadOnlyList<IrTextOp> stacked = CellOps.Text(Body(wide, StackedXf()));
+        string.Concat(CellOps.Text(Body(wide, StackedXf())).Select(static op => op.Unicode)).ShouldBe("1234567");
+        OneOp(wide, Xf()).Op.Unicode.ShouldAllBe(static character => character == '#', "the same cell upright");
 
-        stacked.Count.ShouldBeGreaterThan(1, "one op per cluster, and the display is several hashes");
-        stacked.ShouldAllBe(op => op.Unicode == "#");
-
-        // The control that makes it the HASH display and not the number's own digits: the same cell
-        // unstacked draws one op of exactly those characters, so the stack above is the replacement
-        // display cut into clusters rather than a coincidence of ops.
-        (IrTextOp unstacked, _) = OneOp(wide, Xf());
-        unstacked.Unicode.ShouldAllBe(static character => character == '#');
-        unstacked.Unicode.Length.ShouldBe(stacked.Count);
-
-        // §8.6's own id, and no §8.1 warning either way: §16's table has no row for a hashed cell
-        // (FS-02 §17 rule 4's "the compat report is unaffected") nor for a stacked one.
         Status(wide, StackedXf(), Features.F_LAY_Stacked).ShouldBe(FeatureStatus.Rendered);
         LayoutCodes(Report(wide, StackedXf())).ShouldBeEmpty();
     }

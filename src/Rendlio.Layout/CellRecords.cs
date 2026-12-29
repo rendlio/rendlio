@@ -73,6 +73,12 @@ internal enum CellRecordArm
     HintingBudget,
 
     /// <summary>
+    /// §8.1's slanted number — <c>F-NUM-hash-fill</c> <c>approximated</c>, <b>OPEN-59</b>'s, for a drawing
+    /// whose box is narrower than the turned number.
+    /// </summary>
+    SlantedHash,
+
+    /// <summary>
     /// §8.7 step 4's floor — <c>F-LAY-shrink</c> <c>approximated</c> with <b>W3011</b>, for a
     /// drawing whose box <c>ShrinkFit.Search</c> could not reach. Its complement is the
     /// <c>rendered</c> entry, which stays on the drawing's gate: a cell that fits on the drawing
