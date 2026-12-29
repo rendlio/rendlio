@@ -168,7 +168,7 @@ internal sealed class CellDisplayFormatter
         DateSystem dateSystem,
         ReportBuilder report,
         RegionalComposition? regional = null)
-        : this(styles, culture, dateSystem, report, new NumberFormatEngine(), regional)
+        : this(styles, culture, dateSystem, report, new NumberFormatEngine(regional), regional)
     {
     }
 

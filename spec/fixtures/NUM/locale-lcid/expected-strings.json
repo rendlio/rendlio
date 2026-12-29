@@ -202,7 +202,7 @@
       "expect": {
         "segments": [
           {
-            "text": "Sunday, January 01, 2023"
+            "text": "Sunday, January 1, 2023"
           }
         ],
         "class": "Date",
@@ -257,19 +257,18 @@
       "expect": {
         "segments": [
           {
-            "text": "Sunday, January 01, 2023"
+            "text": "Sunday, January 1, 2023"
           }
         ],
         "class": "Date",
         "warnings": [
-          "W2103",
           "W2110"
         ],
         "features": [
           {
             "id": "F-NUM-locale",
             "status": "Approximated",
-            "count": 2
+            "count": 1
           }
         ]
       }
@@ -285,7 +284,7 @@
       "expect": {
         "segments": [
           {
-            "text": "Sunday, January 01, 2023Sunday, January 01, 2023"
+            "text": "Sunday, January 1, 2023"
           }
         ],
         "class": "Date",

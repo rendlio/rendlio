@@ -23,10 +23,11 @@ namespace Rendlio.NumberFormats;
 /// <see cref="ShortDate"/>, <see cref="ShortTime"/>, <see cref="LongTime"/> and
 /// <see cref="TimeSeparator"/> — the settings the probe put on a lever and watched move. The rest
 /// are carried because a profile is a record of a machine and a partial record is one nobody can
-/// re-take a reading against: <see cref="LongDate"/>, <see cref="ListSeparator"/>,
-/// <see cref="DateSeparator"/>, <see cref="FirstDayOfWeek"/>, the two currency patterns and the two
-/// designators reach no composed id under FS-02 §16.3's measurement, and the OPEN rows that would
-/// give them one name them by field.</para>
+/// re-take a reading against: <see cref="ListSeparator"/>, <see cref="DateSeparator"/>,
+/// <see cref="FirstDayOfWeek"/>, the two currency patterns and the two designators reach no composed
+/// id under FS-02 §16.3's measurement, and the OPEN rows that would give them one name them by
+/// field. <see cref="LongDate"/> and <see cref="LongTime"/> are also what <c>[$-F800]</c> and
+/// <c>[$-F400]</c> print (FS-02 §15 rule 2).</para>
 /// <para><b>Patterns are effective, not templated.</b> <see cref="ShortDate"/> and the two time
 /// patterns carry the separators they display with — <c>M-d-yy</c>, not <c>M/d/yy</c> with a
 /// separate substitution step. Windows stores the pattern and the separator apart and substitutes
@@ -50,7 +51,7 @@ namespace Rendlio.NumberFormats;
 /// Built-in id 14 is composed from this verbatim, and id 22 from it and
 /// <paramref name="ShortTime"/>.
 /// </param>
-/// <param name="LongDate">The effective long-date pattern. Recorded; composes no id (see remarks).</param>
+/// <param name="LongDate">The effective long-date pattern — what <c>[$-F800]</c> prints. Composes no id.</param>
 /// <param name="ShortTime">The effective short-time pattern. Built-in id 20 is composed from it.</param>
 /// <param name="LongTime">The effective long-time pattern. Built-in id 21 is composed from it.</param>
 /// <param name="DateSeparator">The machine's date separator. Recorded; composes no id (see remarks).</param>

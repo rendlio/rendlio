@@ -112,9 +112,3 @@ warning multiset — a resolved designator is a faithful rendering and emits no 
 (§1). They run through `ExpectedStringsFixtureTests`, the shared driver for every
 `spec/fixtures/NUM/*/expected-strings.json`, and through
 `NumberFormatCultureInvarianceTests.Every_fixture_case_produces_the_same_result_under_a_hostile_ambient_culture`.
-
-One more test reads this workbook's **bytes** rather than its cases: `Fs02QueuedOpenRowsTests`
-joins every NUM workbook the ledger records as opening to its format codes through `cellXfs`, finds
-the designator cells, and holds the RE-128 record's OPEN-7 follow-up class to what they carry. This
-fixture is what moved that class from `variant` to `none`: all four spellings, both hours, in a
-workbook Excel opens.

@@ -845,11 +845,8 @@ internal static partial class NumFixtures
     /// lands once on an LCID rule 4 resolves and once on one rule 3 misses, and rule 2 is reached
     /// both directly and through a rule-1 strip. A rule is only falsifiable if it is watched
     /// choosing.</para>
-    /// <para>The last cell is <b>OPEN-9</b>'s shape and the reason that row now asks two questions:
-    /// <c>[$-F800]dddd, mmmm dd, yyyy</c> is the spelling desktop Excel itself writes, and §15 rule
-    /// 2's expansion is spliced in at the modifier's position, so Rendlio prints the long date
-    /// twice. Reported (W2110, <c>approximated</c>) rather than silent, and pinned here so the probe
-    /// that measures it has something to move.</para>
+    /// <para>The last cell is the spelling desktop Excel itself writes,
+    /// <c>[$-F800]dddd, mmmm dd, yyyy</c>: the machine's long date, once.</para>
     /// <para>Two values across thirteen cells, both borrowed from §18: <c>1234.5</c> for every
     /// numeric cell (rows 43–44's own value) and serial <c>44927</c> for every date one (row 27's).
     /// A difference between two cells is therefore attributable to the modifier and nothing
@@ -877,7 +874,7 @@ internal static partial class NumFixtures
         NumFixtureCell.OfNumber("[$-04010409]#,##0.00", 1234.5),
         NumFixtureCell.OfNumber("[$-04010463]#,##0.00", 1234.5),
 
-        // §15 rule 2's two system formats, then rule 1 composed with rule 2, then OPEN-9's shape.
+        // §15 rule 2's two system formats, then one with high bits, then the spelling Excel writes.
         NumFixtureCell.OfNumber("[$-F800]", 44927),
         NumFixtureCell.OfNumber("[$-F400]", 44927.75),
         NumFixtureCell.OfNumber("[$-1F800]", 44927),

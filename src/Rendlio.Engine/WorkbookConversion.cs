@@ -425,7 +425,7 @@ public static class WorkbookConversion
                 fonts,
                 shaper,
                 loaded.Theme,
-                new NumberFormatEngine(),
+                new NumberFormatEngine(regional),
                 culture,
                 workbook.DateSystem == DateSystem.Date1904,
                 loaded.Styles.Palette.LegacyValues,

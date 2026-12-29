@@ -25,4 +25,16 @@ public sealed record RegionalComposition(RegionalProfile Profile, IReadOnlyDicti
 {
     /// <summary>The profile's name, which is what <b>W2113</b> reports.</summary>
     public string Name => Profile.Name;
+
+    /// <summary>
+    /// The code this machine prints <c>[$-F800]</c> with — its long date — or
+    /// <see langword="null"/> when the pattern has a field no format code spells (FS-02 §15 rule 2).
+    /// </summary>
+    public string? SystemLongDate { get; } = RegionalComposer.SystemLongDate(Profile);
+
+    /// <summary>
+    /// The code this machine prints <c>[$-F400]</c> with — its time — or <see langword="null"/>, as
+    /// for <see cref="SystemLongDate"/>.
+    /// </summary>
+    public string? SystemTime { get; } = RegionalComposer.SystemTime(Profile);
 }

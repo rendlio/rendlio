@@ -99,6 +99,19 @@ internal sealed class SectionScan
 
     /// <summary>The section culture selected by a <c>[$…-LCID]</c> modifier, or null (§15).</summary>
     internal CultureSpec? Culture { get; set; }
+
+    /// <summary>The system format the section asks for (§15 rule 2), or null.</summary>
+    internal SystemFormat? System { get; set; }
+}
+
+/// <summary>§15 rule 2's two system formats.</summary>
+internal enum SystemFormat
+{
+    /// <summary>The machine's long date: <c>[$-F800]</c> and <c>[$-x-sysdate]</c>.</summary>
+    LongDate,
+
+    /// <summary>The machine's time: <c>[$-F400]</c> and <c>[$-x-systime]</c>.</summary>
+    Time,
 }
 
 /// <summary>
@@ -152,20 +165,22 @@ internal static class FormatSectionScanner
     internal const string UnquotedLiterals = "$+-():! ^&'~{}<>=";
 
     /// <summary>
-    /// §15 rule 2's expansion of <c>[$-F800]</c>, the system long date, verbatim from the FS.
+    /// The long date an <c>en-US</c> machine prints for <c>[$-F800]</c> and <c>[$-x-sysdate]</c>
+    /// (§15 rule 2).
     /// </summary>
     /// <remarks>
-    /// A <b>fixed</b> pattern, not a per-culture one: what desktop Excel expands this modifier to
-    /// on each culture is <b>OPEN-9</b>, whose probe battery owns replacing this constant and §15
-    /// rule 2's sentence together. Shipping the FS's pattern is the documented fallback, not a
-    /// claim about Excel — and it renders in the engine culture, which is the other half of the
-    /// rule (see <see cref="ScanLocale"/>).
+    /// Excel prints the machine's own long date here, whatever pattern stands beside the modifier:
+    /// a file that says <c>[$-F800]dddd, mmmm dd, yyyy</c> prints <c>Sunday, January 1, 2023</c>.
+    /// This is that date for a machine left at its <c>en-US</c> settings; a regional profile
+    /// supplies another machine's.
     /// </remarks>
-    internal const string SystemLongDatePattern = "dddd, mmmm dd, yyyy";
+    internal const string SystemLongDatePattern = "dddd, mmmm d, yyyy";
 
-    /// <summary>§15 rule 2's expansion of <c>[$-F400]</c>, the system time, verbatim from the FS.</summary>
-    /// <remarks>Same standing as <see cref="SystemLongDatePattern"/>: fixed, engine culture, OPEN-9.</remarks>
+    /// <summary>The time an <c>en-US</c> machine prints for <c>[$-F400]</c> and <c>[$-x-systime]</c>.</summary>
     internal const string SystemTimePattern = "h:mm:ss AM/PM";
+
+    private const string SystemLongDateName = "-x-sysdate";
+    private const string SystemTimeName = "-x-systime";
 
     /// <summary>Tokenizes a section.</summary>
     /// <param name="section">The section text, escapes and quotes in place.</param>
@@ -174,8 +189,27 @@ internal static class FormatSectionScanner
     /// (§15 rule 3).
     /// </param>
     /// <param name="palette">The 56-entry legacy palette, for <c>[ColorN]</c> (§14).</param>
+    /// <param name="regional">The machine whose system formats §15 rule 2 prints, or null for the pinned ones.</param>
     /// <returns>The scan.</returns>
-    internal static SectionScan Scan(string section, CultureSpec engineCulture, IReadOnlyList<uint> palette)
+    internal static SectionScan Scan(
+        string section,
+        CultureSpec engineCulture,
+        IReadOnlyList<uint> palette,
+        RegionalComposition? regional = null)
+    {
+        SectionScan scan = Tokenize(section, engineCulture, palette);
+
+        // §15 rule 2: the machine's own format stands in place of the whole section, so nothing the
+        // section wrote beside the modifier is printed. A section with an `@` is the text section
+        // and prints its text.
+        return scan.System is SystemFormat system
+            && scan.Failure is null
+            && !scan.Items.Exists(static item => item.Kind == ScanKind.TextAt)
+                ? Expand(system, scan, engineCulture, palette, regional)
+                : scan;
+    }
+
+    private static SectionScan Tokenize(string section, CultureSpec engineCulture, IReadOnlyList<uint> palette)
     {
         var scan = new SectionScan();
         int fills = 0;
@@ -351,7 +385,7 @@ internal static class FormatSectionScanner
 
         if (content.Length > 0 && content[0] == '$')
         {
-            ScanLocale(content, scan, engineCulture, palette);
+            ScanLocale(content, scan, engineCulture);
             return next;
         }
 
@@ -422,13 +456,21 @@ internal static class FormatSectionScanner
     /// <param name="content">The bracket content, <c>$</c> included and the brackets stripped.</param>
     /// <param name="scan">The section being scanned.</param>
     /// <param name="engineCulture">The engine culture rules 2 and 3 fall back to.</param>
-    /// <param name="palette">The palette, for tokenizing rule 2's expansion through this same scanner.</param>
-    private static void ScanLocale(
-        string content,
-        SectionScan scan,
-        CultureSpec engineCulture,
-        IReadOnlyList<uint> palette)
+    private static void ScanLocale(string content, SectionScan scan, CultureSpec engineCulture)
     {
+        // The names newer Excels write for rule 2's two system formats.
+        if (content.EndsWith(SystemLongDateName, StringComparison.OrdinalIgnoreCase))
+        {
+            scan.System = SystemFormat.LongDate;
+            return;
+        }
+
+        if (content.EndsWith(SystemTimeName, StringComparison.OrdinalIgnoreCase))
+        {
+            scan.System = SystemFormat.Time;
+            return;
+        }
+
         // §15's syntax is [$ currency-literal - LCID-hex ]. The literal may be empty and may itself
         // contain '-', so the separator is the LAST '-': that is the only reading under which both
         // [$-409] and a multi-character literal parse at all.
@@ -462,13 +504,16 @@ internal static class FormatSectionScanner
             scan.Items.Add(new ScanItem { Kind = ScanKind.Literal, Text = currency });
         }
 
-        localeId = StripHighBits(localeId, scan);
-        if (localeId is SystemLongDateLocaleId or SystemTimeLocaleId)
+        // The high bits say nothing about a system format, so there is no strip to report for one.
+        if ((localeId & LocaleIdMask) is SystemLongDateLocaleId or SystemTimeLocaleId)
         {
-            ExpandSystemFormat(localeId, scan, engineCulture, palette);
+            scan.System = (localeId & LocaleIdMask) == SystemLongDateLocaleId
+                ? SystemFormat.LongDate
+                : SystemFormat.Time;
             return;
         }
 
+        localeId = StripHighBits(localeId, scan);
         if (CultureData.TryGet(localeId, out CultureSpec culture))
         {
             // §15 rule 4: the snapshot's own instance, not a copy — §5's cache key is the tag, so
@@ -522,62 +567,36 @@ internal static class FormatSectionScanner
     }
 
     /// <summary>
-    /// §15 rule 2: <c>[$-F800]</c> and <c>[$-F400]</c> expand to the fixed patterns §15 pins for
-    /// them, rendered in the engine culture, reported W2110 and <c>approximated</c>.
+    /// §15 rule 2: the machine's own long date or time in place of the whole section, in the engine
+    /// culture. The section keeps its condition and its colour.
     /// </summary>
     /// <remarks>
-    /// <para><b>The pattern is spliced in at the modifier's position, and nothing else in the
-    /// section is touched.</b> §15 says "expand to", and a splice is the reading that loses
-    /// nothing: replacing the section's other tokens would discard characters the workbook wrote
-    /// with no W-code that says so, which FS-00 §3's no-silent-approximation rule forbids. The
-    /// visible consequence is that <c>[$-F800]dddd, mmmm dd, yyyy</c> — the spelling desktop Excel
-    /// writes — renders the long date twice. That is reported rather than silent, and
-    /// <b>OPEN-9</b> owns measuring it: its row asks both what Excel expands these to per culture
-    /// and whether the expansion replaces the rest of the section.</para>
-    /// <para>The expansion goes back through this same tokenizer rather than through a second
-    /// grammar, so its tokens are §4's — which is also why a section that mixes it with digit
-    /// placeholders (<c>[$-F800]0.00</c>) reaches §5 step 6's "digit placeholder in a date section"
-    /// like any other such code.</para>
-    /// <para><b>The engine culture is set rather than left implicit.</b> Rule 2 states the two
-    /// patterns render in it, so a <c>[$-407]</c> earlier in the same section must not carry into
-    /// them. A locale modifier <em>after</em> this one still wins, which is the section culture's
-    /// existing last-modifier-wins behaviour and is left as it is: §15 words one modifier per
-    /// section and pins no rule for a second.</para>
+    /// Reported (W2110) only for the pinned pattern: that is one machine's answer. With a regional
+    /// profile the pattern is the stated machine's own and nothing is approximated.
     /// </remarks>
-    /// <param name="localeId">The system LCID, already stripped by rule 1.</param>
-    /// <param name="scan">The section being scanned.</param>
-    /// <param name="engineCulture">The engine culture the expansion renders in.</param>
-    /// <param name="palette">The palette, threaded into the nested scan.</param>
-    private static void ExpandSystemFormat(
-        int localeId,
-        SectionScan scan,
+    private static SectionScan Expand(
+        SystemFormat system,
+        SectionScan section,
         CultureSpec engineCulture,
-        IReadOnlyList<uint> palette)
+        IReadOnlyList<uint> palette,
+        RegionalComposition? regional)
     {
-        scan.Culture = engineCulture;
-
-        // The template FS-02 publishes for W2110 states its either/or in prose — `[$-{F800|F400}]`
-        // — so it declares no hole to fill and takes no argument. FS-02 spells it with the braces
-        // doubled so string.Format renders that text instead of reading it as a hole; the
-        // single-brace spelling it published first threw here, on this call (a maintainer decision).
-        scan.Diagnostics.Add(new FormatDiagnostic(
-            DiagnosticKind.SystemFormatExpanded,
-            NumberFormatWarnings.SystemFormatExpanded,
-            DiagnosticStatus.Approximated,
-            MessageArgs: []));
-
-        string pattern = localeId == SystemLongDateLocaleId ? SystemLongDatePattern : SystemTimePattern;
-        SectionScan expansion = Scan(pattern, engineCulture, palette);
-        if (expansion.Failure is not null)
+        (string? machine, string pinned) = system == SystemFormat.LongDate
+            ? (regional?.SystemLongDate, SystemLongDatePattern)
+            : (regional?.SystemTime, SystemTimePattern);
+        SectionScan expansion = Tokenize(machine ?? pinned, engineCulture, palette);
+        expansion.Condition = section.Condition;
+        expansion.Color = section.Color;
+        if (machine is null)
         {
-            // Unreachable while the two patterns are the constants above — LocaleModifierTests
-            // tokenizes both — and a throw rather than a silent partial splice because half an
-            // expansion is a rendering nothing in FS-02 describes.
-            throw new InvalidOperationException(
-                $"FS-02 §15 rule 2's expansion '{pattern}' did not tokenize: {expansion.Failure}.");
+            expansion.Diagnostics.Add(new FormatDiagnostic(
+                DiagnosticKind.SystemFormatExpanded,
+                NumberFormatWarnings.SystemFormatExpanded,
+                DiagnosticStatus.Approximated,
+                MessageArgs: []));
         }
 
-        scan.Items.AddRange(expansion.Items);
+        return expansion;
     }
 
     private static void ScanCondition(string content, SectionScan scan)

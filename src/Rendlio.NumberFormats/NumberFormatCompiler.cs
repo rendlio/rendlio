@@ -17,12 +17,14 @@ internal static class NumberFormatCompiler
     /// <param name="culture">The engine culture.</param>
     /// <param name="date1904">The workbook's date system.</param>
     /// <param name="palette">The 56-entry legacy palette.</param>
+    /// <param name="regional">The machine whose system formats §15 rule 2 prints, or null.</param>
     /// <returns>The program, with its compile-time diagnostics.</returns>
     internal static CompiledFormat Compile(
         string formatCode,
         CultureSpec culture,
         bool date1904,
-        IReadOnlyList<uint> palette)
+        IReadOnlyList<uint> palette,
+        RegionalComposition? regional = null)
     {
         if (formatCode.Length > NumberFormatLimits.FormatCodeLengthLimit)
         {
@@ -49,7 +51,7 @@ internal static class NumberFormatCompiler
         var scans = new SectionScan[texts.Count];
         for (int index = 0; index < texts.Count; index++)
         {
-            scans[index] = FormatSectionScanner.Scan(texts[index], culture, palette);
+            scans[index] = FormatSectionScanner.Scan(texts[index], culture, palette, regional);
             if (scans[index].Failure is string failure)
             {
                 return Invalid(formatCode, culture, date1904, failure);

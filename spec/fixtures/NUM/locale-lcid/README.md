@@ -26,16 +26,16 @@ system *time* format has to have a time to show.
 | `A7` | `1234.5` | `[$-0463]#,##0.00` | `1,234.50` | W2104 | rule 3 — an LCID outside the 26, engine culture |
 | `A8` | `1234.5` | `[$-04010409]#,##0.00` | `1,234.50` | W2103 | rule 1 onto an LCID rule 4 **resolves** |
 | `A9` | `1234.5` | `[$-04010463]#,##0.00` | `1,234.50` | W2103, W2104 | rule 1 onto an LCID rule 3 **misses** |
-| `A10` | `44927` | `[$-F800]` | `Sunday, January 01, 2023` | W2110 | rule 2's system long date, in the **engine** culture |
+| `A10` | `44927` | `[$-F800]` | `Sunday, January 1, 2023` | W2110 | rule 2's system long date, in the **engine** culture |
 | `A11` | `44927.75` | `[$-F400]` | `6:00:00 PM` | W2110 | rule 2's system time |
-| `A12` | `44927` | `[$-1F800]` | `Sunday, January 01, 2023` | W2103, W2110 | rule 1 composed with rule 2 |
-| `A13` | `44927` | `[$-F800]dddd, mmmm dd, yyyy` | `Sunday, January 01, 2023Sunday, January 01, 2023` | W2110 | **OPEN-9** — the spelling Excel itself writes |
+| `A12` | `44927` | `[$-1F800]` | `Sunday, January 1, 2023` | W2110 | rule 2 with high bits, which change nothing |
+| `A13` | `44927` | `[$-F800]dddd, mmmm dd, yyyy` | `Sunday, January 1, 2023` | W2110 | the spelling Excel itself writes: the date once |
 
-**The rules compose in the order §15 numbers them, and that is what `A8`, `A9` and `A12` pin.** Rule
+**The rules compose in the order §15 numbers them, and that is what `A8` and `A9` pin.** Rule
 1 is not a fourth branch beside rules 2–4; it decides *which* LCID they read. `[$-04010409]` is
 therefore a strip onto `0409` — reported W2103, `F-NUM-locale` `approximated` — and then rule 4's
-ordinary en-US hit, not a rule-3 miss on a value no snapshot could carry. `A9` and `A12` are the same
-composition landing on rule 3 and rule 2 instead, so no single reading of rule 1 explains all three.
+ordinary en-US hit, not a rule-3 miss on a value no snapshot could carry. `A9` is the same
+composition landing on rule 3 instead.
 
 **Row 27 proves the §15.4 snapshot end to end.** Its German month and day names can only come from
 `CultureData.g.cs`'s de-DE row, reached through the `[$-407]` modifier — nothing else in the pipeline
@@ -51,15 +51,9 @@ half of the 26-boundary claim is a sweep rather than a cell:
 `CultureSnapshotRenderingTests.Exactly_26_LCIDs_resolve_anywhere_in_the_16_bit_space` walks the whole
 16-bit LCID space and finds exactly 26 keys over 26 distinct rows.
 
-**`A13` is the one cell whose expectation is a documented fallback rather than a settled rule, and
-it is here to be visible.** §15 rule 2 pins one fixed pattern per system format and says it renders
-in the engine culture; it does not say *where* the pattern goes. Rendlio splices it in at the
-modifier's position, because replacing the tokens a workbook wrote would be a fidelity loss with no
-W-code to report it (FS-00 §3). Excel writes `[$-F800]` *beside* its own pattern, so under the splice
-reading the long date prints twice — which is what `A13` states. **FS-02 OPEN-9** now carries both
-halves of the question (the per-culture pattern and the placement) and names this cell's group as
-what its probe re-points. Both readings emit W2110 and grade `approximated`, so nothing is silent
-either way.
+**`A10`–`A13` are Excel's own strings**, read in Excel 16.0.20625 with `en-US` settings on 2026-12-29:
+the machine's long date or time stands in place of the whole section, so the pattern beside the
+modifier is not printed and the date appears once.
 
 ## Ground truth
 
@@ -72,11 +66,8 @@ the oracle for those three and this README is not a second copy that can drift.
 Everything else is §15's own text against the snapshot: the separators, month names and designators
 come from `src/Rendlio.NumberFormats/CultureData.g.cs`, which `tools/gen-cultures` wrote from .NET's
 culture database and which is **committed and is the source of truth** (FS-02 §1,
-the unpublished culture-snapshot note). **There is no oracle for the two system formats.** What desktop
-Excel expands `[$-F800]`/`[$-F400]` to, per culture and per placement, is FS-02 **OPEN-9**; the
-patterns this fixture asserts are the ones §15 rule 2 prints, shipped as the documented fallback and
-reported W2110 + `approximated` at the expansion site
-(`FormatSectionScanner.SystemLongDatePattern`, `.SystemTimePattern`, `.ExpandSystemFormat`).
+the unpublished culture-snapshot note). The two system formats are an `en-US`
+machine's (FS-02 §15 rule 2), reported W2110 + `approximated`, because another machine prints its own.
 
 **W2103's wording is §16's, and this path fills its two holes with its own facts.** FS-02's
 Warning-codes table gives the code one template — `Built-in numFmtId {id} approximated with '{code}'`
@@ -139,9 +130,6 @@ than the load, because six of these thirteen codes are spellings a reader would 
   workbook Excel accepts rather than only from a hand-written code.
 - **Both system formats load, alone and beside a pattern** — `[$-F800]`, `[$-F400]` and
   `[$-F800]dddd, mmmm dd, yyyy` all open.
-
-The probe answers only "does the file load". What Excel *prints* for the two system formats is a
-different question and is FS-02 **OPEN-9**; nothing in this fixture claims an answer to it.
 
 ## Expectation at this milestone
 

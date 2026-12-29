@@ -16,11 +16,8 @@ namespace Rendlio.NumberFormats.Tests;
 /// <c>spec/fixtures/NUM/locale-lcid</c> and its two drivers; which rows that fixture <em>claims</em>
 /// is pinned here, at the bottom, because nothing else pins it. What is left, and is here, is the
 /// behaviour of rules 1 and 2 and of every composition between them.</para>
-/// <para><b>The FS document is the oracle for the two constants rule 2 ships.</b> §15 rule 2 prints
-/// one fixed pattern per system format and FS-02 <b>OPEN-9</b> owns replacing them with measured
-/// ones, so the patterns are read out of <c>docs/FS/FS-02-number-formats.md</c> rather than
-/// transcribed a second time here — a transcription that fell behind the FS would agree with a
-/// module that had fallen behind it too.</para>
+/// <para>Rule 2's two patterns are read out of <c>docs/FS/FS-02-number-formats.md</c> rather than
+/// transcribed a second time here.</para>
 /// </remarks>
 public sealed class LocaleModifierTests
 {
@@ -76,7 +73,7 @@ public sealed class LocaleModifierTests
         // Read before anything is compared to it: a reader that stopped matching §15's rules would
         // make both assertions below vacuous and they would pass.
         string strip = Rule("1. Parse LCID as hex.");
-        string system = Rule("2. Special LCIDs:");
+        string system = Rule("2. System formats:");
 
         // Rule 1's three load-bearing values. The mask is spelled in the FS and in the scanner; the
         // code and the status are what the diagnostic below has to carry.
@@ -85,18 +82,18 @@ public sealed class LocaleModifierTests
         strip.ShouldContain("W2103");
         strip.ShouldContain("approximated");
 
-        // Rule 2's two patterns, in the order §15 prints them: the modifier, then what it expands
-        // to. These four spans are the whole of what OPEN-9 will replace.
+        // Rule 2's two modifiers in both spellings, and the two patterns printed without a profile.
         string[] spans = [.. Quoted.Matches(system).Select(static match => match.Groups["span"].Value)];
 
-        spans[0].ShouldBe("[$-F800]");
-        spans[1].ShouldBe(FormatSectionScanner.SystemLongDatePattern);
-        spans[2].ShouldBe("[$-F400]");
-        spans[3].ShouldBe(FormatSectionScanner.SystemTimePattern);
+        spans.ShouldContain("[$-F800]");
+        spans.ShouldContain("[$-x-sysdate]");
+        spans.ShouldContain(FormatSectionScanner.SystemLongDatePattern);
+        spans.ShouldContain("[$-F400]");
+        spans.ShouldContain("[$-x-systime]");
+        spans.ShouldContain(FormatSectionScanner.SystemTimePattern);
         system.ShouldContain("engine culture");
         system.ShouldContain("W2110");
         system.ShouldContain("approximated");
-        system.ShouldContain("OPEN-9");
     }
 
     // ---- Rule 1: the high-bit strip ----
@@ -170,9 +167,18 @@ public sealed class LocaleModifierTests
     /// <param name="value">A serial whose rendering the pattern can show.</param>
     /// <param name="expected">What the expansion renders.</param>
     [Theory]
-    [InlineData("[$-F800]", FormatSectionScanner.SystemLongDatePattern, Serial, "Sunday, January 01, 2023")]
+    [InlineData("[$-F800]", FormatSectionScanner.SystemLongDatePattern, Serial, "Sunday, January 1, 2023")]
+    [InlineData("[$-F800]dddd, mmmm dd, yyyy", FormatSectionScanner.SystemLongDatePattern, Serial, "Sunday, January 1, 2023")]
+    [InlineData("[$-F800]dddd\\,\\ mmmm\\ dd\\,\\ yyyy", FormatSectionScanner.SystemLongDatePattern, Serial, "Sunday, January 1, 2023")]
+    [InlineData("[$-f800]yyyy", FormatSectionScanner.SystemLongDatePattern, Serial, "Sunday, January 1, 2023")]
+    [InlineData("[$-x-sysdate]dddd, mmmm dd, yyyy", FormatSectionScanner.SystemLongDatePattern, Serial, "Sunday, January 1, 2023")]
+    [InlineData("\"x\"[$-F800]\"y\"", FormatSectionScanner.SystemLongDatePattern, Serial, "Sunday, January 1, 2023")]
+    [InlineData("[$-F800]0.00", FormatSectionScanner.SystemLongDatePattern, Serial, "Sunday, January 1, 2023")]
     [InlineData("[$-F400]", FormatSectionScanner.SystemTimePattern, SerialWithTime, "6:00:00 PM")]
-    public void Rule_2_expands_a_system_format_to_exactly_the_program_its_pattern_compiles_to(
+    [InlineData("[$-F400]h:mm:ss AM/PM", FormatSectionScanner.SystemTimePattern, SerialWithTime, "6:00:00 PM")]
+    [InlineData("[$-x-systime]h:mm:ss AM/PM", FormatSectionScanner.SystemTimePattern, SerialWithTime, "6:00:00 PM")]
+    [InlineData("[$-F400]yyyy", FormatSectionScanner.SystemTimePattern, SerialWithTime, "6:00:00 PM")]
+    public void Rule_2_prints_the_system_format_once_whatever_stands_beside_the_modifier(
         string code,
         string pattern,
         double value,
@@ -181,9 +187,6 @@ public sealed class LocaleModifierTests
         CompiledFormat expanded = Compile(code);
         CompiledFormat written = Compile(pattern);
 
-        // The strongest form of "expand to": the section is the one the pattern itself compiles to,
-        // token for token — including the 12-hour switch `AM/PM` sets, which is a compile-time flag
-        // and not a token. A splice through a second grammar could match the rendering and miss this.
         written.Diagnostics.ShouldBeEmpty(pattern);
         expanded.Sections[0].Tokens.ShouldBe(written.Sections[0].Tokens, code);
         expanded.Sections[0].Kind.ShouldBe(written.Sections[0].Kind, code);
@@ -210,127 +213,78 @@ public sealed class LocaleModifierTests
         CultureSpec german = ExpectedStrings.Culture("de-DE");
 
         RenderIn("[$-F800]", Serial, german).Segments
-            .ShouldBe([new OutText("Sonntag, Januar 01, 2023")]);
+            .ShouldBe([new OutText("Sonntag, Januar 1, 2023")]);
 
-        // And a locale modifier earlier in the same section does not carry into the expansion —
-        // which is the half that would silently pass if the rule left the section culture alone.
+        // And a locale modifier beside it does not carry into it, on either side.
         Render("[$-407][$-F800]", Serial).Segments
-            .ShouldBe([new OutText("Sunday, January 01, 2023")]);
-    }
-
-    [Fact]
-    public void Rule_2s_expansion_lands_at_the_modifiers_position()
-    {
-        // §15 gives the modifier a position and this is what the splice reading means: the pattern
-        // appears where the modifier stood, with the section's own literals still on either side of
-        // it. FS-02 OPEN-9 owns measuring whether Excel instead replaces the rest of the section.
-        Render("\"x\"[$-F400]\"y\"", SerialWithTime).Segments
-            .ShouldBe([new OutText("x6:00:00 PMy")]);
-
-        // OPEN-9's own shape: `[$-F800]dddd, mmmm dd, yyyy` is the spelling desktop Excel writes,
-        // and under the splice reading it prints the long date twice. Reported, never silent.
-        FormatResult doubled = Render("[$-F800]" + FormatSectionScanner.SystemLongDatePattern, Serial);
-
-        doubled.Segments.ShouldBe([new OutText("Sunday, January 01, 2023Sunday, January 01, 2023")]);
-        Only(Compile("[$-F800]" + FormatSectionScanner.SystemLongDatePattern)).Code
-            .ShouldBe(NumberFormatWarnings.SystemFormatExpanded);
-    }
-
-    [Fact]
-    public void Rule_1_runs_before_rule_2_so_a_high_bit_system_format_still_expands()
-    {
-        // The third composition §15's rule order implies, and the one no other test reaches: strip
-        // 0x1F800 to 0xF800, then expand it. Both losses are reported, in the order they happen.
-        CompiledFormat compiled = Compile("[$-1F800]");
-
-        compiled.Diagnostics.Select(static entry => entry.Kind)
-            .ShouldBe([DiagnosticKind.LocaleHighBitsStripped, DiagnosticKind.SystemFormatExpanded]);
-        compiled.Diagnostics[0].MessageArgs.ShouldBe([0x1F800, "[$-F800]"]);
-        compiled.Diagnostics.ShouldAllBe(static entry => entry.Status == DiagnosticStatus.Approximated);
-
-        Render("[$-1F800]", Serial).Segments.ShouldBe([new OutText("Sunday, January 01, 2023")]);
-    }
-
-    [Fact]
-    public void Rule_2s_expansion_is_S4s_own_tokens_so_S5_step_6_judges_the_section_it_produced()
-    {
-        // The expansion goes back through the §4 tokenizer rather than through a grammar of its
-        // own, so the section it produces is a Date section like any other — and §5 step 6's
-        // "digit placeholder in a date section" reaches it. Recorded rather than special-cased:
-        // the alternative is a compiled program §7 and §10 both decline to render.
-        FormatDiagnostic only = Only(Compile("[$-F800]0.00"));
-
-        only.Code.ShouldBe(NumberFormatWarnings.InvalidFormatCode);
-        only.MessageArgs[1].ShouldBe("digit placeholder in a date section");
-
-        // The rejection is the whole report for that code (§5 step 6): the W2110 describes a
-        // section the substituted General program does not have.
-        Compile("[$-F800]0.00").Sections[0].Kind.ShouldBe(SectionKind.General);
-    }
-
-    [Fact]
-    public void Rule_1_composes_with_rule_2s_other_system_format_too()
-    {
-        // The F800 composition is above; F400 is the other half of rule 2, and the pair is what
-        // says the strip runs before rule 2's *dispatch* rather than before one branch of it. A
-        // strip that only reached the long date would leave `[$-1F400]` a rule-3 miss on 0xF400 —
-        // green on every assertion in this file except this one.
-        CompiledFormat compiled = Compile("[$-1F400]");
-
-        compiled.Diagnostics.Select(static entry => entry.Kind)
-            .ShouldBe([DiagnosticKind.LocaleHighBitsStripped, DiagnosticKind.SystemFormatExpanded]);
-        compiled.Diagnostics[0].MessageArgs.ShouldBe([0x1F400, "[$-F400]"]);
-        compiled.Diagnostics.ShouldAllBe(static entry => entry.Status == DiagnosticStatus.Approximated);
-
-        Render("[$-1F400]", SerialWithTime).Segments.ShouldBe([new OutText("6:00:00 PM")]);
-    }
-
-    // ---- Where §15's clauses meet, and §15 orders nothing ----
-
-    [Fact]
-    public void A_currency_literal_and_rule_2s_pattern_share_the_position_literal_first()
-    {
-        // §15's opening paragraph and rule 2 both put something at "the modifier's position": the
-        // currency literal is emitted verbatim there, and the expansion is spliced in there. §15
-        // never says which comes first, because it never contemplates one modifier doing both.
-        // Shipped order is the syntax's own — literal, then LCID — and it is pinned here rather
-        // than left for a reader of the output to discover. Both losses rule 2 reports are still
-        // reported: the literal is not one of them.
-        Render("[$USD -F800]", Serial).Segments
-            .ShouldBe([new OutText("USD Sunday, January 01, 2023")]);
-
-        FormatDiagnostic only = Only(Compile("[$USD -F800]"));
-        only.Code.ShouldBe(NumberFormatWarnings.SystemFormatExpanded);
-        only.Status.ShouldBe(DiagnosticStatus.Approximated);
-
-        // And through rule 1 as well, which is the deepest composition §15's four rules allow:
-        // literal, strip, expand. Two diagnostics, the literal still first in the output.
-        Render("[$€-1F400]", SerialWithTime).Segments.ShouldBe([new OutText("€6:00:00 PM")]);
-        Compile("[$€-1F400]").Diagnostics.Select(static entry => entry.Kind)
-            .ShouldBe([DiagnosticKind.LocaleHighBitsStripped, DiagnosticKind.SystemFormatExpanded]);
-    }
-
-    [Fact]
-    public void A_locale_modifier_after_a_system_format_still_takes_the_section_culture()
-    {
-        // The mirror of Rule_2_renders_in_the_engine_culture_…, and the one order where the two
-        // disagree. §15 words ONE modifier per section and pins no rule for a second, so this is
-        // the section culture's existing last-modifier-wins behaviour reaching an expansion that
-        // was spliced in before the second modifier was scanned: rule 2 sets the engine culture
-        // affirmatively, and `[$-407]` then overwrites it, so the fixed pattern renders German.
-        // Recorded, not endorsed — FS-02 §15 says nothing here, and the note at
-        // `FormatSectionScanner.ExpandSystemFormat` is where the choice is argued. A change to it
-        // should be a change to this test rather than a silent move in someone's output.
-        CompiledFormat compiled = Compile("[$-F800][$-407]");
-
-        compiled.Sections[0].Culture.Bcp47.ShouldBe("de-DE");
-        Only(compiled).Code.ShouldBe(NumberFormatWarnings.SystemFormatExpanded);
+            .ShouldBe([new OutText("Sunday, January 1, 2023")]);
         Render("[$-F800][$-407]", Serial).Segments
-            .ShouldBe([new OutText("Sonntag, Januar 01, 2023")]);
+            .ShouldBe([new OutText("Sunday, January 1, 2023")]);
+    }
 
-        // The order §15 rule 2 does cover, restated here only so the pair is visible in one place:
-        // a modifier BEFORE the expansion does not carry into it.
-        Compile("[$-407][$-F800]").Sections[0].Culture.ShouldBeSameAs(CultureSpec.EnUs);
+    [Fact]
+    public void Rule_2_keeps_the_sections_colour_and_condition()
+    {
+        CompiledFormat compiled = Compile("[Red][>5][$-F800]dddd;0.0");
+
+        compiled.Sections[0].Color.ShouldBe(0xFF0000FFu);
+        compiled.Sections[0].Condition.ShouldBe(new SectionCondition(CondOp.Greater, 5));
+        Render("[Red][>5][$-F800]dddd;0.0", 2).Segments.ShouldBe([new OutText("2.0")]);
+    }
+
+    [Fact]
+    public void Rule_2_leaves_a_text_section_its_text()
+    {
+        Compile("[$-F800]dddd;@").Diagnostics.Count.ShouldBe(1);
+        new NumberFormatEngine().Format(CellValue.ForText("abc"), Compile("[$-F800]@")).Segments
+            .ShouldBe([new OutText("abc")]);
+    }
+
+    [Theory]
+    [InlineData("dddd, d MMMM yyyy", "HH:mm:ss", "Sunday, 1 January 2023", "18:00:00")]
+    [InlineData("d' de 'MMMM' de 'yyyy", "h.mm.ss tt", "1 de January de 2023", "6.00.00 PM")]
+    public void Rule_2_prints_the_stated_machines_own_patterns_and_reports_nothing(
+        string longDate,
+        string longTime,
+        string date,
+        string time)
+    {
+        RegionalComposition machine = BuiltInFormatCodes.Compose(Machine(longDate, longTime));
+        var engine = new NumberFormatEngine(machine);
+        CompiledFormat dated = engine.Compile("[$-F800]dddd, mmmm dd, yyyy", CultureSpec.EnUs, date1904: false, Palette);
+        CompiledFormat timed = engine.Compile("[$-F400]h:mm:ss AM/PM", CultureSpec.EnUs, date1904: false, Palette);
+
+        dated.Diagnostics.ShouldBeEmpty();
+        timed.Diagnostics.ShouldBeEmpty();
+        engine.Format(CellValue.ForNumber(Serial), dated).Segments.ShouldBe([new OutText(date)]);
+        engine.Format(CellValue.ForNumber(SerialWithTime), timed).Segments.ShouldBe([new OutText(time)]);
+    }
+
+    [Fact]
+    public void A_long_date_no_format_code_can_spell_leaves_the_pinned_one_and_its_report()
+    {
+        var engine = new NumberFormatEngine(BuiltInFormatCodes.Compose(Machine("gg yyyy", "HH:mm:ss")));
+        CompiledFormat compiled = engine.Compile("[$-F800]", CultureSpec.EnUs, date1904: false, Palette);
+
+        Only(compiled).Kind.ShouldBe(DiagnosticKind.SystemFormatExpanded);
+        engine.Format(CellValue.ForNumber(Serial), compiled).Segments
+            .ShouldBe([new OutText("Sunday, January 1, 2023")]);
+    }
+
+    private static RegionalProfile Machine(string longDate, string longTime) => new(
+        "test", "en-US", 1033, "M/d/yyyy", longDate, "HH:mm", longTime, "/", ":", ",", ".", ",", "$", 0, 1, "AM", "PM", 0);
+
+    [Theory]
+    [InlineData("[$-1F800]", Serial, "Sunday, January 1, 2023")]
+    [InlineData("[$-1F400]", SerialWithTime, "6:00:00 PM")]
+    [InlineData("[$USD -F800]", Serial, "Sunday, January 1, 2023")]
+    public void High_bits_and_a_currency_beside_a_system_format_change_nothing(
+        string code,
+        double value,
+        string expected)
+    {
+        Only(Compile(code)).Kind.ShouldBe(DiagnosticKind.SystemFormatExpanded);
+        Render(code, value).Segments.ShouldBe([new OutText(expected)]);
     }
 
     // ---- Rule 4's boundary, as behaviour ----

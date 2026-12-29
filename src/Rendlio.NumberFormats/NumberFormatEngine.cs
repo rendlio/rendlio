@@ -40,11 +40,26 @@ public sealed class NumberFormatEngine : INumberFormatEngine
     private const string FalseLiteral = "FALSE";
 
     private readonly CompiledFormatCache _cache;
+    private readonly RegionalComposition? _regional;
 
     /// <summary>Creates an engine with FS-02 §5's cache capacity.</summary>
     public NumberFormatEngine()
+        : this(regional: null)
+    {
+    }
+
+    /// <summary>
+    /// Creates an engine for one machine's regional settings: <c>[$-F800]</c> and <c>[$-F400]</c>
+    /// print that machine's long date and time (FS-02 §15 rule 2).
+    /// </summary>
+    /// <param name="regional">
+    /// <see cref="BuiltInFormatCodes.Compose"/>'s output, or <see langword="null"/> for the pinned
+    /// <c>en-US</c> patterns.
+    /// </param>
+    public NumberFormatEngine(RegionalComposition? regional)
         : this(NumberFormatLimits.CompiledFormatCacheCapacity)
     {
+        _regional = regional;
     }
 
     /// <summary>Creates an engine with a given memo capacity, for the cache's own tests.</summary>
@@ -78,7 +93,7 @@ public sealed class NumberFormatEngine : INumberFormatEngine
         var key = new CompiledFormatKey(formatCode, culture.Bcp47, date1904);
         return _cache.TryGet(key, out CompiledFormat cached)
             ? cached
-            : _cache.Add(key, NumberFormatCompiler.Compile(formatCode, culture, date1904, palette));
+            : _cache.Add(key, NumberFormatCompiler.Compile(formatCode, culture, date1904, palette, _regional));
     }
 
     /// <inheritdoc/>

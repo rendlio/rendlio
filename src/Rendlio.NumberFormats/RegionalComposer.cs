@@ -66,6 +66,30 @@ internal static class RegionalComposer
         return composed;
     }
 
+    /// <summary>The machine's long date as a format code, or null when a field has no spelling.</summary>
+    internal static string? SystemLongDate(RegionalProfile profile) =>
+        System(profile.LongDate, nameof(RegionalProfile.LongDate), time: false);
+
+    /// <summary>The machine's time as a format code, or null when a field has no spelling.</summary>
+    internal static string? SystemTime(RegionalProfile profile) =>
+        System(profile.LongTime, nameof(RegionalProfile.LongTime), time: true);
+
+    /// <summary>
+    /// A pattern that does not translate leaves the pinned system format standing, which is
+    /// reported (W2110), rather than refusing a profile whose other fields are all usable.
+    /// </summary>
+    private static string? System(string pattern, string field, bool time)
+    {
+        try
+        {
+            return DateCode(pattern, field, time);
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>
     /// The currency symbol as a format-code literal: verbatim where FS-02 §4's grammar already
     /// reads it as one, quoted where it does not.
@@ -127,7 +151,7 @@ internal static class RegionalComposer
     /// compiler has a normative answer for, and refusing it would refuse a pattern §4 can render.
     /// Verbatim is the rule; the gate exists only where verbatim has no target.</para>
     /// </remarks>
-    private static string DateCode(string pattern, string field)
+    private static string DateCode(string pattern, string field, bool time = false)
     {
         var code = new StringBuilder(pattern.Length);
 
@@ -161,6 +185,19 @@ internal static class RegionalComposer
                         i += run;
                         break;
                     }
+
+                case 'H' or 'h' or 'm' or 's' when time:
+                    {
+                        int run = Run(pattern, i);
+                        code.Append(char.ToLowerInvariant(c), run);
+                        i += run;
+                        break;
+                    }
+
+                case 't' when time:
+                    code.Append("AM/PM");
+                    i += Run(pattern, i);
+                    break;
 
                 case '\'':
                     {
