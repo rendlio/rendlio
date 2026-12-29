@@ -6,7 +6,7 @@ held beside the page Excel prints: how alike it is, whether there are as many pa
 word is there, and what a person sees first. A change that is meant to move pages names this number before and
 after ([how](../../tools/real-workbooks/README.md)).
 
-**Second comes [`page-1.md`](page-1.md):** all 360 public test files, page 1 only. 260 of them have fewer than
+**Second comes [`page-1.md`](page-1.md):** all 360 public test files, page 1 only. 279 of them have fewer than
 50 filled cells and hold one question each. They are good for finding one fault at a time and do not say
 whether a real file comes out right. The rest of this page is about them.
 
