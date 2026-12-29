@@ -66,7 +66,8 @@ profile file is refused against. The short version of which ones do work today:
 | `currencySymbol` | ids **5, 6, 7, 8, 42, 44** — in place of §16's `$` |
 | `shortDate` | id **14** verbatim, and the first half of id **22** |
 | `shortTime` | id **20**'s hour width, and the second half of id **22** |
-| `longTime` | id **21**'s hour width |
+| `longTime` | id **21**'s hour width, and what a `[$-F400]` code prints |
+| `longDate` | no id; it is what a `[$-F800]` code prints |
 | `timeSeparator` | the separator in ids **20**, **21** and **22** |
 | everything else | nothing yet — recorded because a profile is a record of a machine |
 
