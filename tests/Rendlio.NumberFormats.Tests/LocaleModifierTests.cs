@@ -344,6 +344,25 @@ public sealed class LocaleModifierTests
     }
 
     /// <summary>
+    /// The machine's time does the same for <c>[$-F400]</c>. The printed column is what Windows prints for
+    /// the pattern (<c>GetTimeFormatEx</c>).
+    /// </summary>
+    [Theory]
+    [InlineData("HH_mm_ss", "18_00_00")]
+    [InlineData("HH*mm*ss", "18*00*00")]
+    [InlineData("HH:mm:ss [24]", "18:00:00 [24]")]
+    [InlineData("HH'h'mm'm'ss_'s'", "18h00m00_s")]
+    [InlineData("h:mm:ss;tt", "6:00:00;PM")]
+    public void A_machines_time_prints_its_characters_as_they_stand(string longTime, string printed)
+    {
+        var engine = new NumberFormatEngine(BuiltInFormatCodes.Compose(Machine("dddd, d MMMM yyyy", longTime)));
+        CompiledFormat compiled = engine.Compile("[$-F400]h:mm", CultureSpec.EnUs, date1904: false, Palette);
+
+        compiled.Diagnostics.ShouldBeEmpty(longTime);
+        engine.Format(CellValue.ForNumber(SerialWithTime), compiled).Segments.ShouldBe([new OutText(printed)], longTime);
+    }
+
+    /// <summary>
     /// A profile is a file a person writes, so its long date can hold anything. A <c>_</c> or a <c>*</c>
     /// before a quoted word takes the quote with it, and the word's letters then stand bare in the code.
     /// </summary>

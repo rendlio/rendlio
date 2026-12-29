@@ -239,6 +239,43 @@ public sealed class RegionalCompositionTests
     }
 
     /// <summary>
+    /// A character of the machine's short date prints as itself in ids 14 and 22, also where a format
+    /// code gives it a meaning: a fill, a skip, a placeholder, a new section, a modifier.
+    /// </summary>
+    /// <remarks>The printed column is what Windows prints for the pattern (<c>GetDateFormatEx</c>).</remarks>
+    [Theory]
+    [InlineData("dd*MM*yyyy", "01*01*2023")]
+    [InlineData("d_M_yyyy", "1_1_2023")]
+    [InlineData("[yyyy]MM-dd", "[2023]01-01")]
+    [InlineData("d;M;yyyy", "1;1;2023")]
+    [InlineData("yyyy#MM#dd", "2023#01#01")]
+    [InlineData("d.M.yyyy 1", "1.1.2023 1")]
+    [InlineData("d@M@yyyy", "1@1@2023")]
+    [InlineData("d?M?yyyy", "1?1?2023")]
+    [InlineData("d%M%yyyy", "1%1%2023")]
+    [InlineData("_'de'dd/MM/yyyy", "_de01/01/2023")]
+    public void A_character_of_the_short_date_prints_as_it_stands(string shortDate, string printed)
+    {
+        RegionalComposition machine = BuiltInFormatCodes.Compose(Machine(shortDate, "HH:mm", "HH:mm:ss", "$"));
+
+        Print(machine, id: 14, serial: 44_927).ShouldBe([new OutText(printed)], shortDate);
+        Print(machine, id: 22, serial: 44_927.75).ShouldBe([new OutText(printed + " 18:00")], shortDate);
+    }
+
+    private static IReadOnlyList<OutSegment> Print(RegionalComposition machine, int id, double serial)
+    {
+        var engine = new NumberFormatEngine(machine);
+        CompiledFormat compiled = engine.Compile(
+            machine.Codes[id],
+            CultureSpec.EnUs,
+            date1904: false,
+            IndexedPalette.Default.LegacyValues);
+
+        compiled.Diagnostics.ShouldBeEmpty();
+        return engine.Format(CellValue.ForNumber(serial), compiled).Segments;
+    }
+
+    /// <summary>
     /// <see cref="BuiltInFormatCodes.Resolve"/> with no composition is what it was before §16.4 —
     /// the claim FS-02 §16.4 and FS-10 §2 both make, that a run without the option is unchanged.
     /// </summary>
