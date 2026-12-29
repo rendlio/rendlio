@@ -945,14 +945,14 @@ public sealed class ScoreVerbTests
         File.Exists(repo.RunFile(SecondId, ScoreDocument.FileName)).ShouldBeTrue();
         stdout.ShouldContain("  " + SecondId + " band A");
 
-        // The diagnostic names the document, the page and the extent. The document is named by the
-        // absolute path here rather than the repo-relative one every corpus run prints, because this
-        // repository lives in a temp directory and `PdfRaster` names a file relative to the repo only
-        // when it is under it — so the run directory is asserted and the root it sits in is not.
-        stderr.ShouldContain("HRN023: Raster budget exceeded for ");
+        // The diagnostic names the document, the page and the extent. This repository lives in a temp
+        // directory, so the document is named with the folder it lies in, which is the id, and nothing
+        // above it: such a line can end in the published table.
         stderr.ShouldContain(
-            Path.Combine("runs", SyntheticRepo.EngineVersion, Profile, Id, "candidate.pdf")
-                + " page 1: 30000 x 30000 px exceed the ");
+            "HRN023: Raster budget exceeded for " + Id + "/candidate.pdf page 1: 30000 x 30000 px exceed the ");
+        stderr.Split('\n')
+            .Where(static line => line.Contains("candidate.pdf", StringComparison.Ordinal))
+            .ShouldAllBe(line => !line.Contains(repo.Root, StringComparison.Ordinal));
 
         // And the reason under it, which is where the run says what the ceiling was and what it
         // therefore did not do.

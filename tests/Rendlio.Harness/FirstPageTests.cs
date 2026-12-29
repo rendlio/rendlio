@@ -131,10 +131,11 @@ public sealed class FirstPageTests
         PageText excel = Text(("Key", 50, 100), ("Not", 70, 100), ("Found", 90, 100), ("7", 200, 100));
         PageText ours = Text(("KeyNot", 50, 100), ("Found", 90, 100), ("7", 200, 100));
 
-        PageAlignment completed = Complete(excel, ours);
+        WordPairs words = Pair(excel, ours);
 
-        completed.OracleOnly.ShouldBeEmpty();
-        completed.CandidateOnly.ShouldBeEmpty();
+        words.Missing.ShouldBeEmpty();
+        words.Extra.ShouldBeEmpty();
+        words.Pairs[0].ShouldBe(new WordPair(0, 2, 0, 1));
     }
 
     [Fact]
@@ -145,7 +146,7 @@ public sealed class FirstPageTests
         PageText excel = Text(("area", 50, 100), ("Zip", 120, 101), ("Name", 50, 120));
         PageText ours = Text(("Zip", 120, 72), ("area", 50, 75), ("Name", 50, 94));
 
-        Complete(excel, ours).OracleOnly.ShouldBeEmpty();
+        Pair(excel, ours).Missing.ShouldBeEmpty();
     }
 
     [Fact]
@@ -154,7 +155,7 @@ public sealed class FirstPageTests
         PageText excel = Text(("5", 50, 100), ("7", 98, 100));
         PageText ours = Text(("7", 50, 100), ("5", 98, 100));
 
-        Complete(excel, ours).OracleOnly.Count.ShouldBe(1);
+        Pair(excel, ours).Missing.Count.ShouldBe(1);
     }
 
     [Fact]
@@ -175,8 +176,8 @@ public sealed class FirstPageTests
     private static FirstReason Reason(byte[] excel, byte[] ours) =>
         FirstPage.Measure(excel, ours).Reason.ShouldNotBeNull();
 
-    private static PageAlignment Complete(PageText excel, PageText ours) =>
-        WordMatching.Complete(excel, ours, TokenAlignment.Align(1, excel.Texts, ours.Texts));
+    private static WordPairs Pair(PageText excel, PageText ours) =>
+        WordMatching.Pair(excel, ours).ShouldNotBeNull();
 
     private static PageText Text(params (string Word, double Left, double Baseline)[] words) => new(
         1,

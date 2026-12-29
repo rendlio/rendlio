@@ -6,10 +6,10 @@
   "summary": {
     "files": 360,
     "compared": 336,
-    "likeness": 51.2,
-    "samePages": 272,
-    "everyWord": 223,
-    "acceptable": 176,
+    "likeness": 56,
+    "samePages": 276,
+    "everyWord": 208,
+    "acceptable": 172,
     "nothingToPrint": 15,
     "notInExcel": 9,
     "notMeasured": 0
@@ -18,19 +18,19 @@
   "reasons": [
     {
       "kind": "columns",
-      "files": 196
-    },
-    {
-      "kind": "start",
-      "files": 48
+      "files": 220
     },
     {
       "kind": "word",
-      "files": 26
+      "files": 35
+    },
+    {
+      "kind": "start",
+      "files": 11
     },
     {
       "kind": "pages",
-      "files": 7
+      "files": 6
     },
     {
       "kind": "paper",
@@ -41,16 +41,16 @@
       "files": 4
     },
     {
-      "kind": "no document",
-      "files": 3
+      "kind": "page break",
+      "files": 4
     },
     {
       "kind": "drawing",
-      "files": 3
+      "files": 4
     },
     {
-      "kind": "page break",
-      "files": 2
+      "kind": "no document",
+      "files": 3
     }
   ],
   "files": [
@@ -81,7 +81,7 @@
     {
       "id": "PUB-0003",
       "outcome": "compared",
-      "likeness": 44.7,
+      "likeness": 54,
       "excelPages": 2,
       "pages": 2,
       "wordsMissing": 38,
@@ -144,7 +144,7 @@
       "likeness": 41,
       "excelPages": 2,
       "pages": 4,
-      "wordsMissing": 0,
+      "wordsMissing": 4,
       "wordsExtra": 122,
       "band": "D",
       "reasonKind": "columns",
@@ -156,7 +156,7 @@
       "likeness": 41.3,
       "excelPages": 2,
       "pages": 4,
-      "wordsMissing": 0,
+      "wordsMissing": 4,
       "wordsExtra": 122,
       "band": "D",
       "reasonKind": "columns",
@@ -237,7 +237,7 @@
     {
       "id": "PUB-0016",
       "outcome": "compared",
-      "likeness": 8.2,
+      "likeness": 81,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
@@ -261,7 +261,7 @@
     {
       "id": "PUB-0018",
       "outcome": "compared",
-      "likeness": 27.1,
+      "likeness": 55.5,
       "excelPages": 4,
       "pages": 4,
       "wordsMissing": 126,
@@ -525,14 +525,14 @@
     {
       "id": "PUB-0040",
       "outcome": "compared",
-      "likeness": 5.7,
+      "likeness": 79.4,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
       "band": "A",
-      "reasonKind": "start",
-      "reason": "the first word, \u0027test\u0027, stands 25 pt too high and 52 pt too far left"
+      "reasonKind": "columns",
+      "reason": "the first word, \u0027test\u0027, stands 4 pt too far left"
     },
     {
       "id": "PUB-0041",
@@ -645,14 +645,14 @@
     {
       "id": "PUB-0050",
       "outcome": "compared",
-      "likeness": 31.9,
+      "likeness": 35.5,
       "excelPages": 48,
       "pages": 50,
       "wordsMissing": 0,
       "wordsExtra": 0,
       "band": "D",
-      "reasonKind": "start",
-      "reason": "the first word, \u002710\u0027, stands 14 pt too high and 40 pt too far right"
+      "reasonKind": "columns",
+      "reason": "the first word, \u002710\u0027, stands 40 pt too far right"
     },
     {
       "id": "PUB-0051",
@@ -693,14 +693,14 @@
     {
       "id": "PUB-0054",
       "outcome": "compared",
-      "likeness": 22.9,
+      "likeness": 52,
       "excelPages": 2,
       "pages": 1,
-      "wordsMissing": 0,
+      "wordsMissing": 14,
       "wordsExtra": 0,
       "band": "D",
-      "reasonKind": "start",
-      "reason": "the first word, \u0027Balance\u0027, stands 84 pt too high and 32 pt too far left"
+      "reasonKind": "word",
+      "reason": "\u0027Balance\u0027 is on the page and cannot be seen"
     },
     {
       "id": "PUB-0055",
@@ -732,7 +732,7 @@
       "likeness": 28.1,
       "excelPages": 4,
       "pages": 4,
-      "wordsMissing": 19,
+      "wordsMissing": 20,
       "wordsExtra": 9,
       "band": "D",
       "reasonKind": "start",
@@ -789,14 +789,14 @@
     {
       "id": "PUB-0062",
       "outcome": "compared",
-      "likeness": 45.1,
+      "likeness": 56.6,
       "excelPages": 3,
       "pages": 3,
       "wordsMissing": 0,
       "wordsExtra": 0,
       "band": "C",
       "reasonKind": "drawing",
-      "reason": "M-SSIM-FLOOR: page SSIM 0.93052 is below RUBRIC \u00A74\u0027s floor of 0.9700, over 2073335 window position(s)"
+      "reason": "M-SSIM-FLOOR: page SSIM 0.93552 is below RUBRIC \u00A74\u0027s floor of 0.9700, over 2073335 window position(s)"
     },
     {
       "id": "PUB-0063",
@@ -873,38 +873,38 @@
     {
       "id": "PUB-0069",
       "outcome": "compared",
-      "likeness": 46.8,
+      "likeness": 60.3,
       "excelPages": 14,
       "pages": 14,
       "wordsMissing": 10,
       "wordsExtra": 10,
       "band": "D",
-      "reasonKind": "start",
-      "reason": "the first word, \u002711/16/2012\u0027, stands 24 pt too high and 9 pt too far left"
+      "reasonKind": "columns",
+      "reason": "the first word, \u002711/16/2012\u0027, stands 9 pt too far left"
     },
     {
       "id": "PUB-0070",
       "outcome": "compared",
-      "likeness": 46.8,
+      "likeness": 60.3,
       "excelPages": 14,
       "pages": 14,
       "wordsMissing": 10,
       "wordsExtra": 10,
       "band": "D",
-      "reasonKind": "start",
-      "reason": "the first word, \u002711/16/2012\u0027, stands 24 pt too high and 9 pt too far left"
+      "reasonKind": "columns",
+      "reason": "the first word, \u002711/16/2012\u0027, stands 9 pt too far left"
     },
     {
       "id": "PUB-0071",
       "outcome": "compared",
-      "likeness": 0.5,
+      "likeness": 62.5,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
       "band": "A",
-      "reasonKind": "start",
-      "reason": "the first word, \u0027Hello\u0027, stands 72 pt too high and 53 pt too far left"
+      "reasonKind": "columns",
+      "reason": "the first word, \u0027Hello\u0027, stands 5 pt too far left"
     },
     {
       "id": "PUB-0072",
@@ -969,14 +969,14 @@
     {
       "id": "PUB-0077",
       "outcome": "compared",
-      "likeness": 0.4,
+      "likeness": 10.1,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
       "band": "B",
       "reasonKind": "start",
-      "reason": "the first word, \u0027\u52171\u0027, stands 59 pt too high and 209 pt too far left"
+      "reason": "the first word, \u0027\u52171\u0027, stands 5 pt too high and 17 pt too far left"
     },
     {
       "id": "PUB-0078",
@@ -984,23 +984,23 @@
       "likeness": 52,
       "excelPages": 1,
       "pages": 1,
-      "wordsMissing": 0,
+      "wordsMissing": 3,
       "wordsExtra": 0,
       "band": "A",
-      "reasonKind": null,
-      "reason": null
+      "reasonKind": "word",
+      "reason": "\u0027Has\u0027 is cut off"
     },
     {
       "id": "PUB-0079",
       "outcome": "compared",
-      "likeness": 24.8,
+      "likeness": 68.2,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
-      "band": "B",
-      "reasonKind": "start",
-      "reason": "the first word, \u00271987-01-01\u0027, stands 14 pt too high"
+      "band": "A",
+      "reasonKind": "columns",
+      "reason": "from \u002715\u0027 on, words stand 6 pt too far left"
     },
     {
       "id": "PUB-0080",
@@ -1029,14 +1029,14 @@
     {
       "id": "PUB-0082",
       "outcome": "compared",
-      "likeness": 2.7,
+      "likeness": 44.4,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
-      "band": "B",
-      "reasonKind": "start",
-      "reason": "the first word, \u00271\u0027, stands 28 pt too high"
+      "band": "A",
+      "reasonKind": "columns",
+      "reason": "from \u00273\u0027 on, words stand 8 pt too far left"
     },
     {
       "id": "PUB-0083",
@@ -1101,14 +1101,14 @@
     {
       "id": "PUB-0088",
       "outcome": "compared",
-      "likeness": 4,
+      "likeness": 74.4,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
-      "band": "B",
-      "reasonKind": "start",
-      "reason": "the first word, \u00271\u0027, stands 27 pt too high"
+      "band": "A",
+      "reasonKind": null,
+      "reason": null
     },
     {
       "id": "PUB-0089",
@@ -1209,14 +1209,14 @@
     {
       "id": "PUB-0097",
       "outcome": "compared",
-      "likeness": 11.4,
+      "likeness": 58.7,
       "excelPages": 2,
-      "pages": 1,
+      "pages": 2,
       "wordsMissing": 0,
       "wordsExtra": 0,
-      "band": "D",
-      "reasonKind": "start",
-      "reason": "the first word, \u0027my\u0027, stands 23 pt too high and 111 pt too far left"
+      "band": "C",
+      "reasonKind": "columns",
+      "reason": "the first word, \u0027my\u0027, stands 15 pt too far left"
     },
     {
       "id": "PUB-0098",
@@ -1233,7 +1233,7 @@
     {
       "id": "PUB-0099",
       "outcome": "compared",
-      "likeness": 45.9,
+      "likeness": 45.6,
       "excelPages": 2,
       "pages": 2,
       "wordsMissing": 0,
@@ -1257,50 +1257,50 @@
     {
       "id": "PUB-0101",
       "outcome": "compared",
-      "likeness": 0.1,
+      "likeness": 36.8,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
       "band": "A",
-      "reasonKind": "start",
-      "reason": "the first word, \u00270\u0027, stands 14 pt too high and 56 pt too far left"
+      "reasonKind": "columns",
+      "reason": "the first word, \u00270\u0027, stands 8 pt too far left"
     },
     {
       "id": "PUB-0102",
       "outcome": "compared",
-      "likeness": 22,
+      "likeness": 75.1,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
       "band": "A",
-      "reasonKind": "start",
-      "reason": "the first word, \u0027abc\u0027, stands 14 pt too high"
+      "reasonKind": "columns",
+      "reason": "from \u0027#VALUE!\u0027 on, words stand 7 pt too far left"
     },
     {
       "id": "PUB-0103",
       "outcome": "compared",
-      "likeness": 22.6,
+      "likeness": 71.6,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
       "band": "A",
-      "reasonKind": "start",
-      "reason": "the first word, \u0027#VALUE!\u0027, stands 14 pt too high and 7 pt too far left"
+      "reasonKind": "columns",
+      "reason": "the first word, \u0027#VALUE!\u0027, stands 7 pt too far left"
     },
     {
       "id": "PUB-0104",
       "outcome": "compared",
-      "likeness": 27.1,
+      "likeness": 69,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
       "band": "A",
-      "reasonKind": "start",
-      "reason": "the first word, \u00277/3/2014\u0027, stands 14 pt too high"
+      "reasonKind": "columns",
+      "reason": "from \u002741885\u0027 on, words stand 8 pt too far left"
     },
     {
       "id": "PUB-0105",
@@ -1389,14 +1389,14 @@
     {
       "id": "PUB-0112",
       "outcome": "compared",
-      "likeness": 23,
+      "likeness": 31.8,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
       "band": "B",
       "reasonKind": "columns",
-      "reason": "the first word, \u00270\u0027, stands 55 pt too far left"
+      "reason": "the first word, \u00270\u0027, stands 7 pt too far left"
     },
     {
       "id": "PUB-0113",
@@ -1485,14 +1485,14 @@
     {
       "id": "PUB-0120",
       "outcome": "compared",
-      "likeness": 21.9,
+      "likeness": 55.1,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
       "band": "A",
-      "reasonKind": "start",
-      "reason": "the first word, \u0027test\u0027, stands 13 pt too high and 13 pt too far left"
+      "reasonKind": "columns",
+      "reason": "the first word, \u0027test\u0027, stands 13 pt too far left"
     },
     {
       "id": "PUB-0121",
@@ -1571,24 +1571,24 @@
       "outcome": "compared",
       "likeness": 0,
       "excelPages": 4,
-      "pages": 1,
+      "pages": 2,
       "wordsMissing": 90,
       "wordsExtra": 0,
       "band": "D",
-      "reasonKind": "start",
-      "reason": "the first word, \u0027Area\u0027, stands 57 pt too high and 136 pt too far left"
+      "reasonKind": "page break",
+      "reason": "\u0027Area\u0027 is on page 2, Excel prints it on page 1"
     },
     {
       "id": "PUB-0128",
       "outcome": "compared",
-      "likeness": 3.9,
+      "likeness": 31.1,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 3,
       "wordsExtra": 0,
       "band": "D",
-      "reasonKind": "start",
-      "reason": "the first word, \u0027Area\u0027, stands 14 pt too high and 53 pt too far left"
+      "reasonKind": "columns",
+      "reason": "the first word, \u0027Area\u0027, stands 5 pt too far left"
     },
     {
       "id": "PUB-0129",
@@ -1610,7 +1610,7 @@
       "pages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
-      "band": "B",
+      "band": "D",
       "reasonKind": "columns",
       "reason": "from \u0027Name\u0027 on, words stand 5 pt too far left"
     },
@@ -1620,7 +1620,7 @@
       "likeness": 59.3,
       "excelPages": 3,
       "pages": 2,
-      "wordsMissing": 30,
+      "wordsMissing": 31,
       "wordsExtra": 31,
       "band": "D",
       "reasonKind": "columns",
@@ -1656,7 +1656,7 @@
       "likeness": 79.8,
       "excelPages": 1,
       "pages": 1,
-      "wordsMissing": 3,
+      "wordsMissing": 4,
       "wordsExtra": 3,
       "band": "D",
       "reasonKind": "columns",
@@ -1725,14 +1725,14 @@
     {
       "id": "PUB-0140",
       "outcome": "compared",
-      "likeness": 4.1,
+      "likeness": 72.9,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
       "band": "A",
-      "reasonKind": "start",
-      "reason": "the first word, \u0027comment\u0027, stands 43 pt too high"
+      "reasonKind": null,
+      "reason": null
     },
     {
       "id": "PUB-0141",
@@ -1752,11 +1752,11 @@
       "likeness": 45.9,
       "excelPages": 2,
       "pages": 2,
-      "wordsMissing": 60,
+      "wordsMissing": 140,
       "wordsExtra": 34,
       "band": "D",
-      "reasonKind": "columns",
-      "reason": "from \u0027Ion\u0027 on, words stand 5 pt too far left"
+      "reasonKind": "word",
+      "reason": "\u0027Checked\u0027 is on the page and cannot be seen"
     },
     {
       "id": "PUB-0143",
@@ -1764,11 +1764,11 @@
       "likeness": 71.6,
       "excelPages": 1,
       "pages": 1,
-      "wordsMissing": 0,
+      "wordsMissing": 1,
       "wordsExtra": 0,
       "band": "A",
-      "reasonKind": null,
-      "reason": null
+      "reasonKind": "word",
+      "reason": "\u0027https://en.wikipedia.org/wiki/Apache_POI...\u0027 is cut off"
     },
     {
       "id": "PUB-0144",
@@ -1809,38 +1809,38 @@
     {
       "id": "PUB-0147",
       "outcome": "compared",
-      "likeness": 37.5,
+      "likeness": 51.9,
       "excelPages": 2,
       "pages": 2,
       "wordsMissing": 6,
       "wordsExtra": 22,
       "band": "D",
-      "reasonKind": "start",
-      "reason": "the first word, \u00272005\u0027, stands 14 pt too high and 58 pt too far left"
+      "reasonKind": "columns",
+      "reason": "the first word, \u00272005\u0027, stands 10 pt too far left"
     },
     {
       "id": "PUB-0148",
       "outcome": "compared",
-      "likeness": 47.2,
+      "likeness": 47.9,
       "excelPages": 4,
       "pages": 4,
       "wordsMissing": 2,
       "wordsExtra": 16,
       "band": "D",
       "reasonKind": "columns",
-      "reason": "the first word, \u0027SP\u0027, stands 19 pt too far left"
+      "reason": "the first word, \u0027SP\u0027, stands 17 pt too far left"
     },
     {
       "id": "PUB-0149",
       "outcome": "compared",
-      "likeness": 9.3,
+      "likeness": 68.4,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
       "band": "A",
-      "reasonKind": "start",
-      "reason": "the first word, \u0027MERGED\u0027, stands 32 pt too high"
+      "reasonKind": null,
+      "reason": null
     },
     {
       "id": "PUB-0150",
@@ -1881,14 +1881,14 @@
     {
       "id": "PUB-0153",
       "outcome": "compared",
-      "likeness": 0.2,
+      "likeness": 57.1,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
       "band": "B",
       "reasonKind": "start",
-      "reason": "the first word, \u0027/Test/Test\u0027, stands 109 pt too high and 113 pt too far left"
+      "reason": "the first word, \u0027/Test/Test\u0027, stands 5 pt too low and 5 pt too far left"
     },
     {
       "id": "PUB-0154",
@@ -1905,14 +1905,14 @@
     {
       "id": "PUB-0155",
       "outcome": "compared",
-      "likeness": 5.6,
+      "likeness": 54.2,
       "excelPages": 2,
       "pages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
       "band": "D",
-      "reasonKind": "start",
-      "reason": "the first word, \u0027http://belinvestles.by/GIS.html\u0027, stands 93 pt too high and 15 pt too far left"
+      "reasonKind": "pages",
+      "reason": "prints 1 page, Excel prints 2 pages"
     },
     {
       "id": "PUB-0156",
@@ -1965,7 +1965,7 @@
     {
       "id": "PUB-0160",
       "outcome": "compared",
-      "likeness": 24,
+      "likeness": 71.6,
       "excelPages": 9,
       "pages": 8,
       "wordsMissing": 38,
@@ -2004,11 +2004,11 @@
       "likeness": 57.9,
       "excelPages": 3,
       "pages": 2,
-      "wordsMissing": 6,
+      "wordsMissing": 9,
       "wordsExtra": 0,
       "band": "D",
-      "reasonKind": "pages",
-      "reason": "prints 2 pages, Excel prints 3 pages"
+      "reasonKind": "word",
+      "reason": "\u0027of\u0027 is cut off"
     },
     {
       "id": "PUB-0164",
@@ -2028,7 +2028,7 @@
       "likeness": 59,
       "excelPages": 1,
       "pages": 1,
-      "wordsMissing": 15,
+      "wordsMissing": 16,
       "wordsExtra": 19,
       "band": "D",
       "reasonKind": "word",
@@ -2037,14 +2037,14 @@
     {
       "id": "PUB-0166",
       "outcome": "compared",
-      "likeness": 3,
+      "likeness": 71.3,
       "excelPages": 2,
       "pages": 2,
       "wordsMissing": 0,
       "wordsExtra": 0,
       "band": "A",
-      "reasonKind": "start",
-      "reason": "the first word, \u0027Colours\u0027, stands 43 pt too high and 48 pt too far left"
+      "reasonKind": null,
+      "reason": null
     },
     {
       "id": "PUB-0167",
@@ -2124,7 +2124,7 @@
       "likeness": 62.1,
       "excelPages": 1,
       "pages": 1,
-      "wordsMissing": 0,
+      "wordsMissing": 4,
       "wordsExtra": 0,
       "band": "B",
       "reasonKind": "columns",
@@ -2181,14 +2181,14 @@
     {
       "id": "PUB-0178",
       "outcome": "compared",
-      "likeness": 20.9,
+      "likeness": 34.5,
       "excelPages": 4,
-      "pages": 3,
-      "wordsMissing": 3,
-      "wordsExtra": 4,
+      "pages": 4,
+      "wordsMissing": 4,
+      "wordsExtra": 7,
       "band": "D",
-      "reasonKind": "start",
-      "reason": "the first word, \u0027ID\u0027, stands 43 pt too high and 209 pt too far left"
+      "reasonKind": "columns",
+      "reason": "the first word, \u0027ID\u0027, stands 17 pt too far left"
     },
     {
       "id": "PUB-0179",
@@ -2217,14 +2217,14 @@
     {
       "id": "PUB-0181",
       "outcome": "compared",
-      "likeness": 18.9,
+      "likeness": 47.1,
       "excelPages": 4,
       "pages": 4,
       "wordsMissing": 23,
       "wordsExtra": 0,
       "band": "D",
-      "reasonKind": "start",
-      "reason": "the first word, \u0027Big\u0027, stands 29 pt too high"
+      "reasonKind": "columns",
+      "reason": "from \u0027Total\u0027 on, words stand 13 pt too far left"
     },
     {
       "id": "PUB-0182",
@@ -2349,7 +2349,7 @@
     {
       "id": "PUB-0192",
       "outcome": "compared",
-      "likeness": 41.2,
+      "likeness": 46.3,
       "excelPages": 12,
       "pages": 12,
       "wordsMissing": 10,
@@ -2421,14 +2421,14 @@
     {
       "id": "PUB-0198",
       "outcome": "compared",
-      "likeness": 40,
+      "likeness": 39.9,
       "excelPages": 116,
       "pages": 122,
-      "wordsMissing": 268,
+      "wordsMissing": 271,
       "wordsExtra": 267,
       "band": "D",
-      "reasonKind": "start",
-      "reason": "the first word, \u0027INTEGRAL\u0027, stands 61 pt too high"
+      "reasonKind": "columns",
+      "reason": "from \u0027DOUBLE\u0027 on, words stand 6 pt too far left"
     },
     {
       "id": "PUB-0199",
@@ -2436,7 +2436,7 @@
       "likeness": 65.8,
       "excelPages": 5,
       "pages": 5,
-      "wordsMissing": 0,
+      "wordsMissing": 4,
       "wordsExtra": 0,
       "band": "C",
       "reasonKind": "columns",
@@ -2496,11 +2496,11 @@
       "likeness": 70.3,
       "excelPages": 1,
       "pages": 1,
-      "wordsMissing": 0,
+      "wordsMissing": 1,
       "wordsExtra": 0,
       "band": "A",
-      "reasonKind": "columns",
-      "reason": "from \u0027text\u0027 on, words stand 11 pt too far left"
+      "reasonKind": "word",
+      "reason": "\u0027text\u0027 is cut off"
     },
     {
       "id": "PUB-0205",
@@ -2517,14 +2517,14 @@
     {
       "id": "PUB-0206",
       "outcome": "compared",
-      "likeness": 30.3,
+      "likeness": 60.1,
       "excelPages": 2,
       "pages": 2,
       "wordsMissing": 0,
       "wordsExtra": 0,
       "band": "B",
-      "reasonKind": "start",
-      "reason": "the first word, \u00271\u0027, stands 13 pt too high and 9 pt too far left"
+      "reasonKind": "columns",
+      "reason": "the first word, \u00271\u0027, stands 9 pt too far left"
     },
     {
       "id": "PUB-0207",
@@ -2532,7 +2532,7 @@
       "likeness": 50.4,
       "excelPages": 4180,
       "pages": 3826,
-      "wordsMissing": 43358,
+      "wordsMissing": 43359,
       "wordsExtra": 38511,
       "band": "D",
       "reasonKind": "columns",
@@ -2628,7 +2628,7 @@
       "likeness": 69.6,
       "excelPages": 2,
       "pages": 2,
-      "wordsMissing": 0,
+      "wordsMissing": 2,
       "wordsExtra": 0,
       "band": "A",
       "reasonKind": "columns",
@@ -2664,11 +2664,11 @@
       "likeness": 48.1,
       "excelPages": 1,
       "pages": 1,
-      "wordsMissing": 0,
+      "wordsMissing": 2,
       "wordsExtra": 0,
       "band": "A",
-      "reasonKind": null,
-      "reason": null
+      "reasonKind": "word",
+      "reason": "\u0027macro\u0027 is cut off"
     },
     {
       "id": "PUB-0219",
@@ -2721,14 +2721,14 @@
     {
       "id": "PUB-0223",
       "outcome": "compared",
-      "likeness": 13.8,
+      "likeness": 36.9,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
       "band": "A",
-      "reasonKind": "start",
-      "reason": "the first word, \u002799\u0027, stands 14 pt too high and 4 pt too far left"
+      "reasonKind": "columns",
+      "reason": "the first word, \u002799\u0027, stands 4 pt too far left"
     },
     {
       "id": "PUB-0224",
@@ -2762,7 +2762,7 @@
       "pages": 12,
       "wordsMissing": 0,
       "wordsExtra": 0,
-      "band": "C",
+      "band": "D",
       "reasonKind": "start",
       "reason": "the first word, \u0027(ii)\u0027, stands 6 pt too high and 16 pt too far right"
     },
@@ -2781,14 +2781,14 @@
     {
       "id": "PUB-0228",
       "outcome": "compared",
-      "likeness": 11.7,
+      "likeness": 23.5,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
       "band": "B",
-      "reasonKind": "start",
-      "reason": "the first word, \u00271\u0027, stands 14 pt too high and 60 pt too far left"
+      "reasonKind": "columns",
+      "reason": "the first word, \u00271\u0027, stands 12 pt too far left"
     },
     {
       "id": "PUB-0229",
@@ -2880,7 +2880,7 @@
       "likeness": 74.4,
       "excelPages": 1,
       "pages": 1,
-      "wordsMissing": 0,
+      "wordsMissing": 1,
       "wordsExtra": 0,
       "band": "A",
       "reasonKind": "columns",
@@ -2904,7 +2904,7 @@
       "likeness": 56.5,
       "excelPages": 9,
       "pages": 8,
-      "wordsMissing": 31,
+      "wordsMissing": 34,
       "wordsExtra": 0,
       "band": "D",
       "reasonKind": "columns",
@@ -2940,11 +2940,11 @@
       "likeness": 12.2,
       "excelPages": 1,
       "pages": 1,
-      "wordsMissing": 24,
+      "wordsMissing": 43,
       "wordsExtra": 0,
       "band": "D",
       "reasonKind": "word",
-      "reason": "\u00271\u0027 is missing"
+      "reason": "\u0027simple\u0027 is cut off"
     },
     {
       "id": "PUB-0242",
@@ -2952,7 +2952,7 @@
       "likeness": 46.2,
       "excelPages": 1,
       "pages": 1,
-      "wordsMissing": 0,
+      "wordsMissing": 23,
       "wordsExtra": 0,
       "band": "B",
       "reasonKind": "columns",
@@ -2973,26 +2973,26 @@
     {
       "id": "PUB-0244",
       "outcome": "compared",
-      "likeness": 14.4,
+      "likeness": 39.8,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
       "band": "A",
-      "reasonKind": "start",
-      "reason": "the first word, \u0027Line\u0027, stands 14 pt too high and 104 pt too far left"
+      "reasonKind": "columns",
+      "reason": "the first word, \u0027Line\u0027, stands 8 pt too far left"
     },
     {
       "id": "PUB-0245",
       "outcome": "compared",
-      "likeness": 2.7,
+      "likeness": 60.2,
       "excelPages": 2,
-      "pages": 1,
-      "wordsMissing": 3,
-      "wordsExtra": 3,
+      "pages": 2,
+      "wordsMissing": 0,
+      "wordsExtra": 14,
       "band": "D",
-      "reasonKind": "start",
-      "reason": "the first word, \u00271.\u0027, stands 29 pt too high and 156 pt too far left"
+      "reasonKind": "columns",
+      "reason": "the first word, \u00271.\u0027, stands 12 pt too far left"
     },
     {
       "id": "PUB-0246",
@@ -3024,7 +3024,7 @@
       "likeness": 52.3,
       "excelPages": 1,
       "pages": 1,
-      "wordsMissing": 0,
+      "wordsMissing": 14,
       "wordsExtra": 0,
       "band": "B",
       "reasonKind": "columns",
@@ -3047,12 +3047,12 @@
       "outcome": "compared",
       "likeness": 0,
       "excelPages": 6,
-      "pages": 2,
+      "pages": 6,
       "wordsMissing": 0,
       "wordsExtra": 0,
-      "band": "D",
-      "reasonKind": "pages",
-      "reason": "prints 2 pages, Excel prints 6 pages"
+      "band": "B",
+      "reasonKind": "drawing",
+      "reason": "M-SSIM-FLOOR: page SSIM 0.84897 is below RUBRIC \u00A74\u0027s floor of 0.9700, over 2143890 window position(s)"
     },
     {
       "id": "PUB-0251",
@@ -3060,11 +3060,11 @@
       "likeness": 55.6,
       "excelPages": 1,
       "pages": 1,
-      "wordsMissing": 0,
+      "wordsMissing": 2,
       "wordsExtra": 0,
       "band": "A",
-      "reasonKind": null,
-      "reason": null
+      "reasonKind": "word",
+      "reason": "\u00271.497866136777\u002B1.10714871779409i\u0027 is cut off"
     },
     {
       "id": "PUB-0252",
@@ -3081,14 +3081,14 @@
     {
       "id": "PUB-0253",
       "outcome": "compared",
-      "likeness": 12.7,
+      "likeness": 79.6,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
       "band": "A",
-      "reasonKind": "start",
-      "reason": "the first word, \u00270\u0027, stands 32 pt too high"
+      "reasonKind": null,
+      "reason": null
     },
     {
       "id": "PUB-0254",
@@ -3122,9 +3122,9 @@
       "pages": 2,
       "wordsMissing": 0,
       "wordsExtra": 0,
-      "band": "B",
-      "reasonKind": "columns",
-      "reason": "M-EDGE-DRIFT: max edge drift 14.284 pt on the row line at y = 79.58 pt, median over 3 matched pair(s) of a 3-word cluster"
+      "band": "A",
+      "reasonKind": null,
+      "reason": null
     },
     {
       "id": "PUB-0257",
@@ -3165,14 +3165,14 @@
     {
       "id": "PUB-0260",
       "outcome": "compared",
-      "likeness": 22.3,
+      "likeness": 45.6,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
-      "band": "B",
-      "reasonKind": "start",
-      "reason": "the first word, \u0027Partners\u0027, stands 29 pt too high and 63 pt too far left"
+      "band": "D",
+      "reasonKind": "columns",
+      "reason": "from \u0027Quantity\u0027 on, words stand 8 pt too far left"
     },
     {
       "id": "PUB-0261",
@@ -3302,21 +3302,21 @@
       "pages": 12,
       "wordsMissing": 0,
       "wordsExtra": 0,
-      "band": "C",
+      "band": "D",
       "reasonKind": "start",
       "reason": "the first word, \u0027(ii)\u0027, stands 6 pt too high and 16 pt too far right"
     },
     {
       "id": "PUB-0272",
       "outcome": "compared",
-      "likeness": 14.3,
+      "likeness": 74.2,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
       "band": "A",
-      "reasonKind": "start",
-      "reason": "the first word, \u0027abc\u0027, stands 16 pt too high"
+      "reasonKind": null,
+      "reason": null
     },
     {
       "id": "PUB-0273",
@@ -3396,7 +3396,7 @@
       "likeness": 46.5,
       "excelPages": 270,
       "pages": 281,
-      "wordsMissing": 73,
+      "wordsMissing": 75,
       "wordsExtra": 40,
       "band": "D",
       "reasonKind": "columns",
@@ -3491,12 +3491,12 @@
       "outcome": "compared",
       "likeness": 0,
       "excelPages": 84,
-      "pages": 78,
+      "pages": 82,
       "wordsMissing": 322,
       "wordsExtra": 33,
       "band": "D",
-      "reasonKind": "start",
-      "reason": "the first word, \u0027Introduction\u0027, stands 16 pt too high and 33 pt too far left"
+      "reasonKind": "page break",
+      "reason": "\u0027Introduction\u0027 is on page 5, Excel prints it on page 1"
     },
     {
       "id": "PUB-0288",
@@ -3705,19 +3705,19 @@
     {
       "id": "PUB-0305",
       "outcome": "compared",
-      "likeness": 9.9,
+      "likeness": 21.1,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
       "band": "B",
-      "reasonKind": "start",
-      "reason": "the first word, \u0027a\u0027, stands 29 pt too high and 53 pt too far left"
+      "reasonKind": "columns",
+      "reason": "the first word, \u0027a\u0027, stands 5 pt too far left"
     },
     {
       "id": "PUB-0306",
       "outcome": "compared",
-      "likeness": 37.3,
+      "likeness": 48.7,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 48,
@@ -3741,26 +3741,26 @@
     {
       "id": "PUB-0308",
       "outcome": "compared",
-      "likeness": 11.8,
+      "likeness": 36.7,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
       "band": "B",
-      "reasonKind": "start",
-      "reason": "the first word, \u0027Field\u0027, stands 43 pt too high and 104 pt too far left"
+      "reasonKind": "columns",
+      "reason": "the first word, \u0027Field\u0027, stands 8 pt too far left"
     },
     {
       "id": "PUB-0309",
       "outcome": "compared",
-      "likeness": 17.8,
+      "likeness": 32.1,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
       "band": "B",
-      "reasonKind": "start",
-      "reason": "the first word, \u0027category\u0027, stands 14 pt too high and 53 pt too far left"
+      "reasonKind": "columns",
+      "reason": "the first word, \u0027category\u0027, stands 5 pt too far left"
     },
     {
       "id": "PUB-0310",
@@ -3816,7 +3816,7 @@
       "likeness": 57.6,
       "excelPages": 1,
       "pages": 1,
-      "wordsMissing": 0,
+      "wordsMissing": 1,
       "wordsExtra": 0,
       "band": "B",
       "reasonKind": "columns",
@@ -3864,11 +3864,11 @@
       "likeness": 79,
       "excelPages": 1,
       "pages": 1,
-      "wordsMissing": 0,
+      "wordsMissing": 1,
       "wordsExtra": 0,
       "band": "A",
-      "reasonKind": null,
-      "reason": null
+      "reasonKind": "word",
+      "reason": "\u0027testcontent\u0027 is cut off"
     },
     {
       "id": "PUB-0319",
@@ -3945,14 +3945,14 @@
     {
       "id": "PUB-0325",
       "outcome": "compared",
-      "likeness": 29.3,
+      "likeness": 53.6,
       "excelPages": 3,
       "pages": 3,
       "wordsMissing": 0,
       "wordsExtra": 0,
       "band": "C",
       "reasonKind": "columns",
-      "reason": "the first word, \u0027EmpID\u0027, stands 53 pt too far left"
+      "reason": "the first word, \u0027EmpID\u0027, stands 5 pt too far left"
     },
     {
       "id": "PUB-0326",
@@ -3981,14 +3981,14 @@
     {
       "id": "PUB-0328",
       "outcome": "compared",
-      "likeness": 0.2,
+      "likeness": 57.1,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
       "band": "B",
       "reasonKind": "start",
-      "reason": "the first word, \u0027/Test/Test\u0027, stands 109 pt too high and 113 pt too far left"
+      "reason": "the first word, \u0027/Test/Test\u0027, stands 5 pt too low and 5 pt too far left"
     },
     {
       "id": "PUB-0329",
@@ -4068,9 +4068,9 @@
       "likeness": 73.4,
       "excelPages": 1,
       "pages": 1,
-      "wordsMissing": 0,
+      "wordsMissing": 3,
       "wordsExtra": 0,
-      "band": "B",
+      "band": "D",
       "reasonKind": "columns",
       "reason": "the first word, \u0027condition\u0027, stands 12 pt too far right"
     },
@@ -4142,7 +4142,7 @@
       "pages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
-      "band": "B",
+      "band": "D",
       "reasonKind": "columns",
       "reason": "the first word, \u0027s\u0027, stands 7 pt too far left"
     },
@@ -4154,7 +4154,7 @@
       "pages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
-      "band": "B",
+      "band": "D",
       "reasonKind": "columns",
       "reason": "the first word, \u0027s\u0027, stands 7 pt too far left"
     },
@@ -4274,7 +4274,7 @@
       "pages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
-      "band": "C",
+      "band": "D",
       "reasonKind": "columns",
       "reason": "the first word, \u0027region\u0027, stands 44 pt too far right"
     },

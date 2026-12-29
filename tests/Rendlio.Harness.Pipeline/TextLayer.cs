@@ -41,6 +41,9 @@ internal sealed record NormalisedToken(
     /// <summary>RUBRIC §2: a token containing at least one ASCII digit after normalisation.</summary>
     internal bool IsNumeric => TextNormalisation.IsNumeric(Text);
 
+    /// <summary>Each letter's own box, on page 1 only (<see cref="PdfWordRun.Letters"/>).</summary>
+    internal LetterBoxes Letters { get; init; } = LetterBoxes.None;
+
     /// <summary>The token, spelled invariantly for a diagnostic.</summary>
     /// <returns>The text and where it sits.</returns>
     public override string ToString() => string.Create(
@@ -536,7 +539,10 @@ internal static class TextLayer
                     text,
                     run.PenLeftPt,
                     run.BaselineTopPt,
-                    run.InkBounds);
+                    run.InkBounds)
+                {
+                    Letters = run.Letters,
+                };
             }
         }
     }

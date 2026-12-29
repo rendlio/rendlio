@@ -678,7 +678,11 @@ internal static class DiffPipeline
             oracleCache ?? RasterCacheOutcome.None,
             candidateCache ?? RasterCacheOutcome.None);
 
-    /// <summary>A document's name for a diagnostic: repo-relative where it is under the repo.</summary>
+    /// <summary>
+    /// A document's name for a diagnostic: repo-relative where it is under the repo, and with the one folder
+    /// it lies in where it is not. That folder is the corpus id or Excel's build. What is above it stays out:
+    /// the diagnostic ends in a finding, and the finding may end in a published table.
+    /// </summary>
     /// <param name="path">The document's path.</param>
     /// <returns>The name to print.</returns>
     private static string Name(string path)
@@ -687,6 +691,6 @@ internal static class DiffPipeline
 
         return full.StartsWith(HarnessRepoPaths.Root, StringComparison.Ordinal)
             ? HarnessRepoPaths.Relative(full)
-            : full;
+            : Path.GetFileName(Path.GetDirectoryName(full)) + "/" + Path.GetFileName(full);
     }
 }

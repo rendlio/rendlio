@@ -28,7 +28,9 @@ internal static class FirstPageOutcomes
 /// <param name="Likeness">Page 1 against Excel's page 1, 0 to 100, or null without a comparison.</param>
 /// <param name="ExcelPages">How many pages Excel prints, or null when it was not asked or did not answer.</param>
 /// <param name="Pages">How many pages the engine prints, or null when it was not asked.</param>
-/// <param name="WordsMissing">Words and numbers of Excel's document that are not in the engine's.</param>
+/// <param name="WordsMissing">
+/// Words and numbers of Excel's document that are not in the engine's, or on its page 1 and not to be read.
+/// </param>
 /// <param name="WordsExtra">Words and numbers of the engine's document that are not in Excel's.</param>
 /// <param name="Band">RUBRIC §6's band, or null when the file has none.</param>
 /// <param name="ReasonKind">One of <see cref="FirstReasons.All"/>, or null when nothing differs.</param>
@@ -257,7 +259,8 @@ internal sealed record FirstPageTable(
         Line(text);
         Line(text, "## The files");
         Line(text);
-        Line(text, "Words: missing / too many, over the whole document.");
+        Line(text, "Words: missing / too many, over the whole document. A word of page 1 that Excel shows whole and we"
+            + " cut off or cover is missing.");
         Line(text);
         Line(text, "| File | Alike | Pages | Excel's | Words | Band | First difference |");
         Line(text, "|---|---:|---:|---:|---:|---|---|");

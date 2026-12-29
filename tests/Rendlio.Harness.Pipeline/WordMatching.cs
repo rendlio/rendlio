@@ -2,11 +2,29 @@ using System.Text;
 
 namespace Rendlio.Harness.Pipeline;
 
+/// <summary>The same text on both pages.</summary>
+/// <param name="Excel">Its first word on Excel's page, as an index into that page's tokens.</param>
+/// <param name="ExcelWords">How many words it is there.</param>
+/// <param name="Ours">Its first word on our page.</param>
+/// <param name="OurWords">How many words it is here.</param>
+internal sealed record WordPair(int Excel, int ExcelWords, int Ours, int OurWords);
+
+/// <summary>Which words two pages share.</summary>
+/// <param name="Pairs">The shared ones, in Excel's order.</param>
+/// <param name="Missing">Words only Excel's page holds, as indices.</param>
+/// <param name="Extra">Words only our page holds, as indices.</param>
+internal sealed record WordPairs(
+    IReadOnlyList<WordPair> Pairs,
+    IReadOnlyList<int> Missing,
+    IReadOnlyList<int> Extra);
+
 /// <summary>
-/// Finds the words two pages both hold where the alignment of FS-13 §3 step 5b does not (step 5b's
-/// amendment of 2026-12-29).
+/// Finds the words two pages both hold where the alignment of FS-13 §3 step 5b does not, for the page-1
+/// table of §3.2.
 /// </summary>
 /// <remarks>
+/// <para><strong>The rubric's scoring does not use this.</strong> RUBRIC §2 defines a matched pair by the
+/// alignment alone, and its document is signed: what counts there changes with a new version of it.</para>
 /// <para>The longest common subsequence compares two lists, and two things that are no difference on
 /// paper are one in a list.</para>
 /// <para><strong>A line is cut into words by the gaps between its letters</strong>, and the two
@@ -28,39 +46,31 @@ internal static class WordMatching
 
     private const int LongestWord = 200;
 
-    /// <summary>Adds the pairs the alignment missed.</summary>
+    /// <summary>Pairs the words of two pages.</summary>
     /// <param name="excel">Excel's page.</param>
     /// <param name="ours">The page under test.</param>
-    /// <param name="aligned">What step 5b's alignment paired.</param>
-    /// <returns>
-    /// The alignment with those pairs in it, by Excel's order. Of a run that is only split differently
-    /// the two first words are paired and the others are in none of the lists.
-    /// </returns>
-    /// <exception cref="ArgumentNullException">Any argument is null.</exception>
-    internal static PageAlignment Complete(PageText excel, PageText ours, PageAlignment aligned)
+    /// <param name="ct">Cancellation.</param>
+    /// <returns>The pairs, or null for pages too long to align (<see cref="TokenAlignment.MaxCells"/>).</returns>
+    /// <exception cref="ArgumentNullException">Either page is null.</exception>
+    internal static WordPairs? Pair(PageText excel, PageText ours, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(excel);
         ArgumentNullException.ThrowIfNull(ours);
-        ArgumentNullException.ThrowIfNull(aligned);
 
-        if (!aligned.Measured || aligned.OracleOnly.Count == 0 || aligned.CandidateOnly.Count == 0)
+        PageAlignment aligned = TokenAlignment.Align(excel.Page, excel.Texts, ours.Texts, ct);
+        if (!aligned.Measured)
         {
-            return aligned;
+            return null;
         }
 
-        List<TokenMatch> matches = [.. aligned.Matches];
+        List<WordPair> matches = [.. aligned.Matches.Select(static match => new WordPair(match.Oracle, 1, match.Candidate, 1))];
         List<int> missing = [.. aligned.OracleOnly];
         List<int> extra = [.. aligned.CandidateOnly];
 
         SplitDifferently(excel, ours, matches, missing, extra);
         ListedElsewhere(excel, ours, matches, missing, extra);
 
-        return new PageAlignment(
-            aligned.Page,
-            Measured: true,
-            [.. matches.OrderBy(static match => match.Oracle)],
-            missing,
-            extra);
+        return new WordPairs([.. matches.OrderBy(static match => match.Excel)], missing, extra);
     }
 
     /// <summary>
@@ -81,7 +91,7 @@ internal static class WordMatching
     private static void SplitDifferently(
         PageText excel,
         PageText ours,
-        List<TokenMatch> matches,
+        List<WordPair> matches,
         List<int> missing,
         List<int> extra)
     {
@@ -97,7 +107,7 @@ internal static class WordMatching
                     continue;
                 }
 
-                matches.Add(new TokenMatch(missing[at], extra[other]));
+                matches.Add(new WordPair(missing[at], left, extra[other], right));
                 missing.RemoveRange(at, left);
                 extra.RemoveRange(other, right);
                 from = other;
@@ -172,11 +182,11 @@ internal static class WordMatching
     private static void ListedElsewhere(
         PageText excel,
         PageText ours,
-        List<TokenMatch> matches,
+        List<WordPair> matches,
         List<int> missing,
         List<int> extra)
     {
-        TokenMatch[] known = [.. matches];
+        WordPair[] known = [.. matches];
         for (int at = 0; at < missing.Count;)
         {
             NormalisedToken word = excel.Tokens[missing[at]];
@@ -203,7 +213,7 @@ internal static class WordMatching
                 continue;
             }
 
-            matches.Add(new TokenMatch(missing[at], extra[best]));
+            matches.Add(new WordPair(missing[at], 1, extra[best], 1));
             missing.RemoveAt(at);
             extra.RemoveAt(best);
         }
@@ -213,20 +223,20 @@ internal static class WordMatching
     // everything on it, and a word is looked for where its neighbours went.
     private static (double Across, double Down) Displacement(
         NormalisedToken word,
-        TokenMatch[] known,
+        WordPair[] known,
         PageText excel,
         PageText ours)
     {
         double nearest = double.MaxValue;
         (double, double) displacement = (0.0, 0.0);
-        foreach (TokenMatch match in known)
+        foreach (WordPair match in known)
         {
-            NormalisedToken other = excel.Tokens[match.Oracle];
+            NormalisedToken other = excel.Tokens[match.Excel];
             double distance = Math.Abs(other.LeftPt - word.LeftPt)
                 + Math.Abs(other.BaselineTopPt - word.BaselineTopPt);
             if (distance < nearest)
             {
-                NormalisedToken partner = ours.Tokens[match.Candidate];
+                NormalisedToken partner = ours.Tokens[match.Ours];
                 nearest = distance;
                 displacement = (partner.LeftPt - other.LeftPt, partner.BaselineTopPt - other.BaselineTopPt);
             }

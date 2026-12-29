@@ -10,6 +10,7 @@ the first thing on the page that differs.
 | `page-1.json` | the same table, for programs |
 | `<yyyy-MM-dd>.json` | the scoreboard of one day: the verdicts of [the rubric](../../docs/RUBRIC.md), counted (FS-13 §5) |
 | `latest.json` | the newest of those, byte for byte |
+| [`2026-09-17.md`](2026-09-17.md) | what the first run was, and what it was not |
 | [`schema.md`](schema.md) | every field of the JSON files |
 
 Nothing here is written by hand.
@@ -20,20 +21,20 @@ Of 360 public files Excel prints 336. Over those:
 
 | | |
 |---|---:|
-| Page 1 alike, on average (0 to 100) | **51.2** |
-| As many pages as Excel | 272 |
-| Every word and number there, and no other | 223 |
-| Acceptable by the rubric | 176 |
+| Page 1 alike, on average (0 to 100) | **56.0** |
+| As many pages as Excel | 276 |
+| Every word and number there, and no other | 208 |
+| Acceptable by the rubric | 172 |
 
 Of the other 24, Excel prints nothing of 15 and neither do we, and Excel does not open 9.
 
 Two causes stand behind most of it, and both are ours:
 
-- **Columns come out too narrow.** In 196 files the first difference is a word that stands too far left or
+- **Columns come out too narrow.** In 220 files the first difference is a word that stands too far left or
   right. Over the 127 files with enough words to tell, the median page of ours is 0.93 times as wide as Excel's.
-- **Pages begin in the wrong place.** Excel prints from cell A1. We leave out empty rows and columns before
-  the first content, so everything on those pages stands too high or too far left. That is 44 files, and
-  their page 1 is only 21 alike.
+- **Words are cut off.** In 28 files, 199 words that Excel shows whole on page 1 are cut or cannot be seen on
+  ours. In most of these files it is long text that runs past the last column: Excel prints it to its end,
+  and we stop at the column's edge. In two the words are black on black.
 
 ## What the numbers mean
 
@@ -42,12 +43,17 @@ of everything that is on the two sheets, how much is the same in the same place.
 count. Half a point off costs about 5, two points about 25, ten points about 50. The exact rule is
 FS-13 §3.2.
 
+**Every word** means every word a reader has. On page 1 a word that is cut off or covered counts as missing
+when Excel shows the whole of it. On the pages behind it the words are only counted in the text of the PDF,
+which holds a cut word whole.
+
 **Acceptable** is a different question, and the rubric that answers it was signed before the first
 measurement and is not adjusted to results. It asks for the right pages, the right words and no large drift
-of shared edges. It does not notice a nearly empty page whose few words stand in the wrong place: 31 of the
-176 acceptable files are less than 25 alike. Read the two together.
+of shared edges. It does not notice a nearly empty page whose few words stand in the wrong place, and it
+reads the PDF's text and not the page: 9 of the 172 acceptable files are less than 25 alike, and in 12 a
+word of page 1 is cut off or cannot be seen. Read the two together.
 
-**These numbers do not continue the ones of 17 September** (`2026-09-17.json`: 153 of 349 acceptable, version
+**These numbers do not continue the ones of 17 September** ([153 of 349 acceptable](2026-09-17.md), version
 1.0.0). Since then the engine lost an evaluation mark it printed across every page, Excel is a newer build
 on another computer, and the measuring itself was corrected. From here on they are comparable.
 
@@ -57,7 +63,7 @@ on another computer, and the measuring itself was corrected. From here on they a
   Many were made to be difficult for a program that reads them, not to look like something. The list with
   every address and checksum is in [`tools/corpus-mirror/records`](../../tools/corpus-mirror/records), and
   [`tools/corpus-mirror`](../../tools/corpus-mirror/README.md) puts them back.
-- **Excel's side.** Microsoft Excel 16.0.20625.20254, exported once, on 29 December 2026.
+- **Excel's side.** Microsoft Excel 16.0.20625.20254, exported on 29 December 2026.
 - **Our side.** The command line of this repository with a fixed set of open fonts (`ofl-only`), as on a
   server without Microsoft's. Part of every difference is therefore the shape of the letters. The other
   profile, with Microsoft's fonts, has never been measured: Aptos is missing on the computer.

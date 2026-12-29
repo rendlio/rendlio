@@ -47,7 +47,28 @@ internal sealed record PdfWordBox(string Text, RectPt Bounds, double BaselineTop
 /// split is done here rather than in step 5 because it needs the letters, and letters are what this
 /// reader deliberately does not retain — see <see cref="PdfTextExtraction"/>.
 /// </remarks>
-internal sealed record PdfWordRun(string Text, double PenLeftPt, double BaselineTopPt, RectPt InkBounds);
+internal sealed record PdfWordRun(string Text, double PenLeftPt, double BaselineTopPt, RectPt InkBounds)
+{
+    /// <summary>
+    /// Each letter's own box, on page 1 only and empty elsewhere: FS-13 §3.2 looks for them on the raster of
+    /// the first page, and a document may have thousands more.
+    /// </summary>
+    internal LetterBoxes Letters { get; init; } = LetterBoxes.None;
+}
+
+/// <summary>The boxes of a run's letters, in reading order. Two of them are equal when their boxes are.</summary>
+/// <param name="Boxes">The boxes, points, top-left origin.</param>
+internal sealed record LetterBoxes(IReadOnlyList<RectPt> Boxes)
+{
+    /// <summary>No boxes: every page after the first.</summary>
+    internal static LetterBoxes None { get; } = new([]);
+
+    /// <inheritdoc/>
+    public bool Equals(LetterBoxes? other) => other is not null && Boxes.SequenceEqual(other.Boxes);
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => Boxes.Count;
+}
 
 /// <summary>One page of an extracted text layer.</summary>
 /// <param name="Page">The 1-based page number.</param>
@@ -365,7 +386,19 @@ internal static class PdfTextExtraction
                 inkLeft,
                 page.Height - inkTop,
                 Math.Max(0.0, inkRight - inkLeft),
-                Math.Max(0.0, inkTop - inkBottom))));
+                Math.Max(0.0, inkTop - inkBottom)))
+        {
+            Letters = page.Number != 1
+                ? LetterBoxes.None
+                : new LetterBoxes(
+                [
+                    .. run.Select(letter => new RectPt(
+                        letter.BoundingBox.Left,
+                        page.Height - letter.BoundingBox.Top,
+                        Math.Max(0.0, letter.BoundingBox.Width),
+                        Math.Max(0.0, letter.BoundingBox.Height))),
+                ]),
+        });
     }
 
     /// <summary>One page's stroked straight segments, flipped into FS-00 §6's coordinate system.</summary>

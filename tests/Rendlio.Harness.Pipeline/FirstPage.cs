@@ -31,7 +31,7 @@ internal static class FirstReasons
     /// <summary>A word or number of Excel's page 1 is on another page.</summary>
     internal const string PageBreak = "page break";
 
-    /// <summary>A word or number is missing, or reads differently.</summary>
+    /// <summary>A word or number is missing, cannot be seen whole, or reads differently.</summary>
     internal const string Word = "word";
 
     /// <summary>A word or number is printed that Excel does not print.</summary>
@@ -54,7 +54,10 @@ internal static class FirstReasons
 /// <param name="Likeness">0 to 100 (<see cref="PageLikeness"/>), or null when it could not be taken.</param>
 /// <param name="ExcelPages">How many pages Excel prints.</param>
 /// <param name="Pages">How many pages the engine prints.</param>
-/// <param name="WordsMissing">Words and numbers of Excel's document the engine's does not hold.</param>
+/// <param name="WordsMissing">
+/// Words and numbers of Excel's document the engine's does not hold, and those of page 1 that it holds and
+/// does not show (<see cref="WordVisibility"/>).
+/// </param>
 /// <param name="WordsExtra">Words and numbers of the engine's document Excel's does not hold.</param>
 /// <param name="Reason">The first difference on page 1, or null when there is none to name.</param>
 internal sealed record FirstPageFacts(
@@ -109,15 +112,23 @@ internal static class FirstPage
 
         int? missing = null;
         int? extra = null;
+        WordPairs? words = null;
+        Dictionary<int, WordSight> damaged = [];
         if (excelText.Unreadable is null && ourText.Unreadable is null)
         {
             (missing, extra) = Compare(excelText, ourText);
+            if (excel is not null && ours is not null && excelText.Pages.Count > 0 && ourText.Pages.Count > 0)
+            {
+                words = WordMatching.Pair(excelText.Pages[0], ourText.Pages[0], ct);
+                damaged = Damaged(excel, excelText.Pages[0], ours, ourText.Pages[0], words);
+                missing += damaged.Count;
+            }
         }
 
         FirstReason? reason = excel is null || ours is null
             ? null
             : PaperReason(excel, ours)
-                ?? WordReason(excelText, ourText, ct)
+                ?? (words is null ? null : WordReason(excelText, ourText, words, damaged))
                 ?? PagesReason(excelPages, ourPages);
 
         return new FirstPageFacts(likeness, excelPages, ourPages, missing, extra, reason);
@@ -201,24 +212,32 @@ internal static class FirstPage
             ? null
             : new FirstReason(FirstReasons.Pages, "prints " + Count(ours) + ", Excel prints " + Count(excel));
 
-    private static FirstReason? WordReason(DocumentText excel, DocumentText ours, CancellationToken ct)
-    {
-        if (excel.Pages.Count == 0 || ours.Pages.Count == 0)
-        {
-            return null;
-        }
+    // The pairs of page 1 whose text is not all to be seen on ours, by Excel's first word.
+    private static Dictionary<int, WordSight> Damaged(
+        RasterPage excelPage,
+        PageText excel,
+        RasterPage ourPage,
+        PageText ours,
+        WordPairs? words) =>
+        (words?.Pairs ?? [])
+            .Select(pair => (pair.Excel, Sight: WordVisibility.Compare(
+                excelPage,
+                excel.Tokens.Skip(pair.Excel).Take(pair.ExcelWords),
+                ourPage,
+                ours.Tokens.Skip(pair.Ours).Take(pair.OurWords))))
+            .Where(static pair => pair.Sight != WordSight.Whole)
+            .ToDictionary(static pair => pair.Excel, static pair => pair.Sight);
 
+    private static FirstReason? WordReason(
+        DocumentText excel,
+        DocumentText ours,
+        WordPairs words,
+        Dictionary<int, WordSight> damaged)
+    {
         PageText left = excel.Pages[0];
         PageText right = ours.Pages[0];
-        PageAlignment aligned = WordMatching.Complete(
-            left, right, TokenAlignment.Align(1, left.Texts, right.Texts, ct));
-        if (!aligned.Measured)
-        {
-            return null;
-        }
-
-        var pairs = aligned.Matches.ToDictionary(static match => match.Oracle, static match => match.Candidate);
-        var absent = aligned.OracleOnly.ToHashSet();
+        var pairs = words.Pairs.ToDictionary(static pair => pair.Excel, static pair => pair.Ours);
+        var absent = words.Missing.ToHashSet();
         bool started = false;
         for (int at = 0; at < left.Tokens.Count; at++)
         {
@@ -234,6 +253,13 @@ internal static class FirstPage
                 continue;
             }
 
+            if (damaged.TryGetValue(at, out WordSight sight))
+            {
+                return new FirstReason(
+                    FirstReasons.Word,
+                    Quote(word.Text) + (sight == WordSight.CutOff ? " is cut off" : " is on the page and cannot be seen"));
+            }
+
             double right0 = right.Tokens[partner].LeftPt - word.LeftPt;
             double down = right.Tokens[partner].BaselineTopPt - word.BaselineTopPt;
             if (Math.Abs(right0) > Tolerance || Math.Abs(down) > Tolerance)
@@ -244,12 +270,12 @@ internal static class FirstPage
             started = true;
         }
 
-        if (aligned.CandidateOnly.Count == 0)
+        if (words.Extra.Count == 0)
         {
             return null;
         }
 
-        NormalisedToken added = right.Tokens[aligned.CandidateOnly[0]];
+        NormalisedToken added = right.Tokens[words.Extra[0]];
         return OnLaterPage(added.Text, excel) is { } page
             ? new FirstReason(
                 FirstReasons.PageBreak,

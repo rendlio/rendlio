@@ -120,7 +120,7 @@ RUBRIC §5; `nothingToPrint`; `notInExcel`; `notMeasured`.
 | `outcome` | string | `compared`, `nothing to print` (on either side), `not in Excel` (Excel does not open or export it), `not measured`. |
 | `likeness` | number or null | 0 to 100, one decimal. |
 | `excelPages`, `pages` | int or null | Pages Excel prints, pages the engine prints. |
-| `wordsMissing`, `wordsExtra` | int or null | Over the whole document. Null when one side has no text to read. |
+| `wordsMissing`, `wordsExtra` | int or null | Over the whole document. A word of page 1 that Excel shows whole and we do not is missing. Null when one side has no text to read. |
 | `band` | string or null | RUBRIC §6's band. |
 | `reasonKind` | string or null | `no document`, `nothing in Excel`, `paper`, `start`, `columns`, `rows`, `page break`, `word`, `extra word`, `pages`, `drawing`. Null when nothing was found to name. |
 | `reason` | string or null | The first difference in one sentence, or why there is no comparison. |

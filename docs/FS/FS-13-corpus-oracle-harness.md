@@ -647,8 +647,11 @@ desk, and what it does not print is on record.**
    Excel recalculates `TODAY`, `NOW`, `RAND`, `RANDBETWEEN` and `RANDARRAY` every time it opens a file,
    so two exports of the same bytes differed, and the engine, which prints the values a workbook was
    saved with, was charged for the difference. When a cell formula or a defined name calls one of them,
-   the runner opens an empty workbook first, sets `Application.Calculation` to manual, exports, and sets
-   it back. Every other workbook is calculated as Excel does it for a person who opens the file; some
+   the runner opens an empty workbook first, sets `Application.Calculation` to manual and
+   `Application.FormatStaleValues` to false, exports, and puts both back as they were. The second setting
+   is needed because Excel strikes every value through that it was kept from calculating, on paper too,
+   and nobody who opens the workbook sees those lines. An Excel without it still exports, and the run says
+   that values may be struck through. Every other workbook is calculated as Excel does it for a person who opens the file; some
    were written by programs and hold no result at all. Measured: `PUB-0104` stores 7/3/2014 for a
    `TODAY()` and is printed with 7/3/2014. Three public files are affected. The sidecar gains
    `storedValues`, and `day`: the calendar day Excel's clock showed. A conditional format stores no
@@ -659,18 +662,19 @@ desk, and what it does not print is on record.**
    (`paperSize` 1), Excel itself uses it for a `pageSetup` that merely omits the attribute, and so does
    the engine (FS-03 §5.1), so the runner sets it before the export. A sheet that names its paper is
    not touched.
-6. **A workbook Excel will not export leaves `<id>.refused.txt`**, one line with Excel's reason, where
-   its PDF would have stood. It is not asked for again under that build until the note is deleted, and
-   the table of §3.2 prints the reason. Finding nothing to print is not a refusal: the note then says
+6. **A workbook Excel declines leaves `<id>.refused.txt`**, one line with Excel's reason, where its PDF
+   would have stood. It is not asked for again under that build until the note is deleted, and the table
+   of §3.2 prints the reason. Only Excel's own answer about the workbook is remembered: a time-out, a file
+   that cannot be written, a failure after the workbook was opened are `HRN001`, and the next run asks
+   again. Folders are taken out of the reason, because the table is published. Finding nothing to print is not a refusal: the note then says
    so, and §3.2 compares it like any other answer. (Excel answers an empty workbook with that message or
    with a document that has no page; both occur, and both mean the same.)
-
 7. **A workbook that prints the folder it lies in is exported from a neutral one.** `&Z` in a header or
    footer, `CELL("filename")` and `INFO("directory")` put the real folder on the page, and a folder inside
    a user's profile names the user. The runner looks for them in the workbook, does not export it from
    there, and says so. A search through the PDF's bytes finds nothing afterwards, because it holds its
-   words as numbers of glyphs; only reading its text does. One public file asks, `PUB-0111`, and its export shows the folder `R:\public\PUB-0111`. What
-   the engine prints for `&Z` is compared with the folder the comparison gives it, never with the one of
+   words as numbers of glyphs; only reading its text does. One public file asks, `PUB-0111`, and its
+   export shows the folder `R:\public\PUB-0111`. What the engine prints for `&Z` is compared with the folder the comparison gives it, never with the one of
    the computer that runs it; until the engine prints `&Z` at all (FS-03 §11.2, M4) the folder's words
    count as missing.
 
@@ -793,14 +797,6 @@ Inputs per corpus file: `workbook.xlsx`, `meta.yaml`, pinned oracle PDF. Steps, 
   on the report of the one before it.
 - **Step 3 comes before step 2.** It needs no raster, and a file it stops uses none. Four public files,
   the longest with 4,180 pages against 3,826, had taken more than ten minutes and 39 GB to be stopped.
-- **Step 5b pairs what is there.** The alignment compares two lists, and two things are a difference in a
-  list and none on paper. A line cut into words at other places (`Key Not Found`, `KeyNotFound`) is the
-  same text: a run of unpaired neighbouring words that reads the same without its blanks is paired. A
-  word that only changed places in the list, because its cell stands a point or two higher than its
-  neighbour's, is there: equal words are paired when the second stands within 12 pt of where the nearest
-  paired word went. Both rules pair equal text only. A number that reads differently stays
-  `C-TEXT-NUM`, and so does one that stands in another cell. Five public files were failing on this
-  alone.
 
 **Amended 2026-11-27 (RE-1145): step 3's per-sheet half, and the four things it decides.** A
 document page count is the sum of the sheets' and says nothing about the addends: a corpus file
@@ -1225,7 +1221,8 @@ length would have no number and no reason. It moves no finding, no band and no t
 same place.
 
 - The page's mean SSIM does not answer that. Most of a page is white paper, and white paper is alike
-  everywhere: `PUB-0082`, four numbers that stand 28 pt too high, has a mean SSIM of 0.999 and band B.
+  everywhere: `PUB-0082`, four numbers that stood 28 pt too high until RE-1890, had a mean SSIM of 0.999
+  and band B.
 - Both first pages are rasterised at 150 dpi, padded to a common extent and halved five times. At each
   of the five sizes, and for each colour channel, SSIM is taken over RUBRIC §2's window. With
   *d(a, b)* the sum of 1 − SSIM over all windows and *w* a white page, the size's likeness is
@@ -1238,12 +1235,28 @@ same place.
   missing, no reason.
 
 **Words**: how many words and numbers of Excel's document are missing from ours, and how many are too
-many, counted over the whole document and with step 5b's rule for words split differently.
+many.
+
+- *Over the whole document* they are counted in the text of the two PDFs. Step 5b compares two lists, and
+  two things are a difference in a list and none on paper. A line cut into words at other places (`Key Not
+  Found`, `KeyNotFound`) is the same text: a run of unpaired words that reads the same without its blanks
+  is paired. A word that only changed places in the list, because its cell stands a point or two higher
+  than its neighbour's, is there: equal words are paired when the second stands within 12 pt of where the
+  nearest paired word went. Both rules pair equal text only.
+- *On page 1* a word must also be seen (`WordVisibility`). A PDF's text holds a word whole that a cell's
+  border cuts, that a shape covers or that is black on black. So every letter of a paired word is looked
+  for on the two rasters. A word that Excel shows whole and we do not is missing: a letter counts as gone
+  when a quarter of its width or height has no ink of its own. A word Excel cuts off too is not held
+  against us, and a letter under other ink may pass for shown, so the count is a lower bound. Behind page 1
+  there is no raster, and only the text is counted.
+- **The rubric's scoring uses neither.** RUBRIC §2 defines a matched pair by step 5b's alignment alone,
+  and what counts there changes with a new version of that signed document. The two therefore disagree now
+  and then: a file can hold every word here and have a text finding there.
 
 **The first reason** is the first difference in reading order, not the worst. A page goes wrong at one
 place and stays wrong after it. In this order: no document; nothing in Excel; another paper; then word by
-word from the top left, the first that stands more than 4 pt (RUBRIC M1) from its place, is missing or
-reads differently; a word too many; the number of pages; and, when none of these applies, the rubric's
+word from the top left, the first that stands more than 4 pt (RUBRIC M1) from its place, is missing,
+cannot be seen whole or reads differently; a word too many; the number of pages; and, when none of these applies, the rubric's
 worst finding that is not MINOR. A file that is not acceptable always has one.
 
 **A file without a number** says why. Excel does not open it: Excel's reason. Neither side prints
