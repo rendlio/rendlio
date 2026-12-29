@@ -8,9 +8,9 @@ Measured on 2026-12-29 with Rendlio Sheets 1.0.2 and Excel 16.0.20625, with the 
 
 | Workbooks | How many | Likeness | Every page alike | As many pages as Excel, on every sheet | Every number and word there |
 |---|--:|--:|--:|--:|--:|
-| Our own, made in Excel | 15 | 51.5 | 0 | 14 | 8 |
+| Our own, made in Excel | 15 | 51.5 | 0 | 14 | 11 |
 | Public test workbooks with something on them | 41 | 40.8 | 0 | 13 | 12 |
-| **Together** | 56 | 43.7 | 0 | 27 | 20 |
+| **Together** | 56 | 43.7 | 0 | 27 | 23 |
 
 | Their pages | How many | Alike | Close | Different | Missing | Too many |
 |---|--:|--:|--:|--:|--:|--:|
@@ -26,8 +26,8 @@ Excel's templates belong to Microsoft, and private workbooks to their owners. Th
 
 | Workbooks | How many | Likeness | Every page alike | As many pages as Excel, on every sheet | Every number and word there |
 |---|--:|--:|--:|--:|--:|
-| Templates that come with Excel | 7 | 34.1 | 0 | 4 | 3 |
-| Templates from Excel's own gallery | 35 | 41.2 | 0 | 27 | 10 |
+| Templates that come with Excel | 7 | 34.1 | 0 | 4 | 5 |
+| Templates from Excel's own gallery | 35 | 41.2 | 0 | 27 | 11 |
 
 | Their pages | How many | Alike | Close | Different | Missing | Too many |
 |---|--:|--:|--:|--:|--:|--:|
@@ -41,14 +41,13 @@ What a person names first who looks at both pages, counted over the workbooks th
 | Part | Workbooks |
 |---|--:|
 | column widths and row heights | 29 |
-| conditional formatting | 7 |
+| conditional formatting | 8 |
 | table and pivot styles | 6 |
 | page breaks and page setup | 4 |
 | charts | 3 |
-| numbers and dates | 2 |
+| cell formats | 2 |
 | shapes and controls | 2 |
 | text in cells | 2 |
-| cell formats | 1 |
 
 ## Our own workbooks, worst first
 
@@ -59,13 +58,13 @@ What a person names first who looks at both pages, counted over the workbooks th
 | `invoice` | 42.8 | 1, 1 | 0, 0 | The table of positions has no header band, no stripes and no borders |
 | `survey` | 43.7 | 5, 5 | 64, 0 | The chart is empty: stacked bars are not drawn |
 | `stock-list` | 48.5 | 3, 3 | 0, 0 | The table has no header band, no stripes and no borders |
-| `school-timetable-de` | 52.5 | 4, 4 | 7, 7 | The timetable is smaller: the columns are narrower, and the page is fitted to them |
-| `loan-plan-fr` | 52.8 | 5, 5 | 966, 1664 | Amounts with a French euro sign get French separators (185 000,00 €); Excel keeps those of the computer (185,000.00 €) |
+| `school-timetable-de` | 52.5 | 4, 4 | 0, 0 | The timetable is smaller: the columns are narrower, and the page is fitted to them |
+| `loan-plan-fr` | 52.8 | 5, 5 | 0, 0 | Every twelfth line has no blue band and is not bold |
 | `meeting-minutes` | 53.2 | 2, 2 | 0, 0 | The text after a bold beginning is bold too: every item is bold from the first word to the last |
 | `sales-report` | 53.6 | 11, 11 | 18, 2 | The pie chart is missing |
 | `wall-plan` | 54.3 | 1, 1 | 0, 0 | Weekends, holidays and duties have no colour |
 | `registration-form` | 56.6 | 1, 1 | 57, 0 | The check boxes are missing |
-| `profit-and-loss-de` | 57.3 | 3, 3 | 82, 82 | Amounts with a German euro sign get German separators (2.846.310,45 €); Excel keeps those of the computer (2,846,310.45 €) |
+| `profit-and-loss-de` | 57.3 | 3, 3 | 0, 0 | The lines between the rows are grey dots; Excel prints them solid and black |
 | `yearly-budget` | 58.4 | 13, 13 | 0, 0 | The colour scale in the last line of the summary is missing |
 | `time-sheet` | 59.2 | 2, 2 | 0, 0 | Weekends and holidays are not shaded |
 | `technical-data-sheet` | 64.7 | 1, 1 | 0, 0 | The borders of the headings turned by 60 degrees are upright; Excel slants them with the text |
@@ -90,16 +89,16 @@ What a person names first who looks at both pages, counted over the workbooks th
 | `PUB-0191` Excel_file_with_trash_item | 34.1 | 30, 32 | 0, 0 | The columns are too narrow |
 | `PUB-0006` 45540_classic_Footer | 36.6 | 11, 12 | 75, 11 | The columns are too narrow, so the centred page begins further right |
 | `PUB-0007` 45540_classic_Header | 37.2 | 11, 12 | 75, 11 | The columns are too narrow, so the centred page begins further right |
-| `PUB-0208` LIBRE_OFFICE-128382-0 | 37.6 | 5, 4 | 96, 34 | The table has no stripes |
+| `PUB-0208` LIBRE_OFFICE-128382-0 | 37.6 | 5, 4 | 94, 33 | The table has no stripes |
 | `PUB-0010` 45544 | 38.9 | 10, 10 | 77, 10 | The columns are too narrow, so the centred page begins further right |
 | `PUB-0100` 56644 | 40.8 | 5, 6 | 4, 4 | The columns are too narrow, and one more is on page 1 |
 | `PUB-0212` NumberFormatApproxTests | 40.8 | 8, 7 | 617, 306 | The row numbers and column letters are not printed |
-| `PUB-0198` FormulaEvalTestData_Copy | 42.2 | 116, 122 | 268, 267 | The columns are too narrow, and one more is on page 1 |
+| `PUB-0198` FormulaEvalTestData_Copy | 42.3 | 116, 122 | 248, 247 | The columns are too narrow, and one more is on page 1 |
 | `PUB-0133` 58896 | 42.5 | 108, 108 | 7, 0 | The columns are too narrow: page 1 shows words that Excel prints on the next page |
 | `PUB-0148` 60512 | 42.6 | 4, 4 | 2, 16 | The columns are too narrow, and one more is on page 1 |
 | `PUB-0181` DataTableCities | 43.6 | 4, 4 | 15, 0 | The scatter chart is missing |
 | `PUB-0175` CVLKRA-KYC_Download_File_Structure_V3.1 | 44.0 | 67, 63 | 334, 295 | The columns are too narrow |
-| `PUB-0176` ConditionalFormattingSamples | 44.1 | 36, 38 | 72, 174 | The blue box with soft edges behind the title is missing |
+| `PUB-0176` ConditionalFormattingSamples | 44.1 | 36, 38 | 68, 170 | The blue box with soft edges behind the title is missing |
 | `PUB-0287` mv-calculator-final-2-20-2013 | 44.8 | 84, 82 | 322, 33 | The columns are too narrow, and the last sheet has two pages fewer |
 | `PUB-0011` 46535 | 47.6 | 45, 47 | 0, 0 | The first sheet is printed in full size; Excel shrinks it until it fits the page |
 | `PUB-0238` WithChartSheet | 48.8 | 9, 8 | 31, 0 | The pivot tables have no bands and no bold totals |
@@ -134,8 +133,8 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 
 **`loan-plan-fr`**
 
-- Prêt: pages 1-4 different (44.7 to 63.1)
-- Par année: page 1 different (35.9)
+- Prêt: pages 1-4 different (44.6 to 63.1)
+- Par année: page 1 different (36.0)
 
 **`meeting-minutes`**
 
@@ -368,7 +367,7 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 - Customers1: pages 1-2 different (43.3 to 46.7)
 - Quarters: pages 1-6 different (50.7 to 61.0)
 - Bike rating: pages 1-2 different (44.6 to 47.5)
-- FY months: pages 1-2 different (11.7 to 55.2)
+- FY months: pages 1-2 different (11.7 to 55.1)
 - Regional sales: pages 1-2 different (44.6 to 51.5)
 - Regional sales2: pages 1-2 different (44.6 to 51.8)
 - Regional sales3: pages 1-2 different (44.6 to 51.7)
