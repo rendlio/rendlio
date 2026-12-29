@@ -502,7 +502,7 @@ FS-00 §3 R4 forbids the engine a machine to read. It does not forbid a **host**
 | ids | composed from | measured |
 |---|---|---|
 | 5, 6, 7, 8, 42, 44 | the profile's currency symbol, in place of §16's `$` | §6, both passes — `$` → `ZZZ` moved and nothing else in the code did |
-| 14 | the profile's short-date pattern, verbatim, with the month field lowercased into §10's spelling and a character that means something in a code (`*`, `_`, a digit) escaped, so that it prints as itself | §6, both passes — `dd/MM/yyyy` → `dd/mm/yyyy`, `yyyy.MM.dd` → `yyyy.mm.dd` |
+| 14 | the profile's short-date pattern, verbatim, with the month field lowercased into §10's spelling and a character that means something in a code (`*`, `_`, a digit) escaped, so that it prints as itself | §6, both passes — `dd/MM/yyyy` → `dd/mm/yyyy`, `yyyy.MM.dd` → `yyyy.mm.dd`. The escape was not read from Excel; Windows prints such a character as it stands (`GetDateFormatEx`, 2026-12-29) |
 | 20, 21 | the hour field's **width** from the profile's short- and long-time patterns, the profile's time separator, and `mm` / `mm:ss`; any AM/PM designator is dropped | §6, both passes — `HH:mm` → `hh:mm`, `h.mm tt` → `h:mm` |
 | 22 | id 14's code, a space, id 20's code | §6, both passes |
 
