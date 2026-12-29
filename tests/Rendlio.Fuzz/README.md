@@ -32,6 +32,8 @@ and what puts the managed stack trace in the triage log.
 | `SharedStrings` | `fuzz-xml-sst` | …over `xl/sharedStrings.xml` bytes |
 | `CalcChainXml` | `fuzz-xml-calcchain` | …over `xl/calcChain.xml` bytes |
 | `DrawingXml` | `fuzz-xml-drawing` | …over `xl/drawings/drawing1.xml` bytes |
+| `TableXml` | `fuzz-xml-table` | `TableReader.Parse` over `xl/tables/table1.xml` bytes, behind the same guard and the Markup Compatibility filter |
+| `PivotTableXml` | `fuzz-xml-pivot-table` | `PivotTableReader.Parse` over `xl/pivotTables/pivotTable1.xml` bytes, likewise |
 | `ChartXml` | `fuzz-xml-chart` | `ChartParts.Detect` and `ChartReader.Parse` over `xl/charts/chart1.xml` bytes, both behind the same guard |
 | `NumberFormatParser` | `fuzz-numfmt` | `NumberFormatEngine.Compile` and `.Format` over a format code decoded from the input as UTF-16 code units |
 
@@ -83,7 +85,7 @@ specified behaviour (FS-12 §1.4). The contract is *"throws nothing the FS does 
 | Target | Declared |
 |---|---|
 | `OoxmlPackage` | `ContainerGuardException` — i.e. `ResourceLimitException` (exit 4) or `InvalidContainerException` (exit 3) |
-| the six XML targets | the same, plus `XmlException` — FS-01 §1.4's W1004, which the guarded reader rethrows unwrapped to keep the parse location |
+| the six XML targets, `TableXml` and `PivotTableXml` | the same, plus `XmlException` — FS-01 §1.4's W1004, which the guarded reader rethrows unwrapped to keep the parse location |
 | `NumberFormatParser` | **nothing.** FS-02 answers hostile input by returning, so there is no refusal left for the FS to declare and every exception out of `Compile` or `Format` is a finding. The set held FS-02's staged-path `NotImplementedException` until the front landed its last renderer; `Compile` already threw for no input at all |
 | `PngDecode`, `BmpDecode`, `GifDecode`, `TiffDecode` | `InvalidDataException`, and nothing else. Each decoder restates every refusal — its own structural rules, the pixel cap and the inflater's — as that one type with the chunk, header, block or tag named, so there is no framework exception left to tolerate beside it |
 | `ImageHeader` | **nothing.** `TryRead`'s contract is that it never throws, because FS-12 §11.2 calls it on unvalidated bytes before any decode |

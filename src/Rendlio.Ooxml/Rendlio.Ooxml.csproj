@@ -36,6 +36,9 @@
          from a real working set would mean tuning a cap to within a few percent of the runner's
          own memory use, i.e. a flaky test asserting determinism. -->
     <InternalsVisibleTo Include="Rendlio.Engine.Tests" />
+    <!-- FS-12 section 14.1's fuzz-xml-table and fuzz-xml-pivot-table rows drive the two readers of FS-01
+         section 4.11 themselves, which are internal because only WorksheetReader calls them. -->
+    <InternalsVisibleTo Include="Rendlio.Fuzz" />
   </ItemGroup>
 
 </Project>

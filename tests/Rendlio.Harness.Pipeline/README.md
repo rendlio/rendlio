@@ -537,7 +537,7 @@ generator-authored render fixtures under `CHT/`, which move the first two only),
 `OPEN-26` is narrowed rather than closed.** The cardinals below are gated rather than recorded —
 `WorkbookProbeReaderTests` walks the whole of `spec/fixtures/` and asserts each one, so a new Excel
 save or an unexpected wrapped drawing part reddens instead of leaving this paragraph quietly false.
-Of 263 workbooks under `spec/fixtures/`, 255 open as packages and **forty** are desktop-Excel
+Of 264 workbooks under `spec/fixtures/`, 256 open as packages and **forty** are desktop-Excel
 saves — the third cardinal has moved five times since the measurement, when RE-1158's eight and
 RE-1153's two landed, again when RE-1163's six did, again when RE-1240's one did and again when
 RE-1246's seven did and again when RE-1185's seven formatting-profile certification fixtures
@@ -548,7 +548,9 @@ move of that kind at all but a second *copy* of one of RE-1163's six (RE-1368 co
 §8.1 needs and re-packing would destroy), so it is one more package carrying an Excel save's markup
 and no more Excel readings than before; RE-1233's two image fixtures, RE-1244's four `CHT/`
 render fixtures, RE-1248's `IMG/anchored-pictures`, RE-1163's two line render fixtures, RE-1342's
-`LAY/show-zeros` and RE-1922's `LAY/default-paper` moved the first two and not the third, all eleven being generator-authored; all forty
+`LAY/show-zeros`, RE-1922's `LAY/default-paper` and RE-1921's `PARSE/tables` moved the first two and not
+the third: eleven are generator-authored, and the last was made in Excel and written again without its
+traces; all forty
 carry an `mc:AlternateContent` in `xl/workbook.xml` — the `x15ac:absPath` wrapper, one
 `mc:Choice Requires="x15"` and no `mc:Fallback` — and `x15` is not in `OoxmlNamespaces.Understood`.
 So every workbook desktop Excel saves lands on the drop branch, at the first walk. **Two of the

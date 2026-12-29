@@ -6,6 +6,26 @@ namespace Rendlio.Ooxml;
 internal static class XmlChildren
 {
     /// <summary>
+    /// Moves to the root element of a part and says whether it is the SpreadsheetML element expected there.
+    /// </summary>
+    /// <param name="reader">A reader at the start of a part.</param>
+    /// <param name="localName">The local name of the root.</param>
+    /// <returns><see langword="false"/> for any other root.</returns>
+    internal static bool MoveToRoot(XmlReader reader, string localName)
+    {
+        while (reader.Read())
+        {
+            if (reader.NodeType == XmlNodeType.Element)
+            {
+                return string.Equals(reader.LocalName, localName, StringComparison.Ordinal)
+                    && string.Equals(reader.NamespaceURI, OoxmlNamespaces.SpreadsheetMl, StringComparison.Ordinal);
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// Invokes <paramref name="child"/> once for every SpreadsheetML element child of the element
     /// the reader is positioned on, leaving the reader on that element's end tag so the caller's
     /// own <see cref="XmlReader.Read"/> continues with the next sibling.

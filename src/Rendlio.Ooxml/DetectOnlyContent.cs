@@ -50,6 +50,7 @@ internal sealed class DetectOnlyContent(ReportBuilder report, string sheetName)
         + "cell renders its base text alone and the row is shorter than Excel would print it.";
 
     private readonly List<Hyperlink> _hyperlinks = [];
+    private readonly List<string> _tableRelationshipIds = [];
     private int _validations;
     private bool _tables;
     private bool _phonetic;
@@ -58,6 +59,9 @@ internal sealed class DetectOnlyContent(ReportBuilder report, string sheetName)
 
     /// <summary>The sheet's hyperlinks, in document order (§4.8).</summary>
     internal IReadOnlyList<Hyperlink> Hyperlinks => _hyperlinks;
+
+    /// <summary>The <c>tablePart/@r:id</c> values, in document order; <see cref="TableReader"/> follows them.</summary>
+    internal IReadOnlyList<string> TableRelationshipIds => _tableRelationshipIds;
 
     /// <summary>
     /// Reads <c>dataValidations</c>: §4.9 counts the rules and reports each, and nothing about
@@ -107,11 +111,11 @@ internal sealed class DetectOnlyContent(ReportBuilder report, string sheetName)
     }
 
     /// <summary>
-    /// Reads <c>tableParts</c>: the sheet declares table (listObject) formatting.
+    /// Reads <c>tableParts</c>: that the sheet has tables, and the ids of their parts.
     /// </summary>
     /// <param name="reader">The reader, on the <c>tableParts</c> start tag.</param>
     /// <remarks>
-    /// The flag only. W1026 and the <c>F-PARSE-tables</c> occurrence belong to
+    /// No warning here. W1026 and the <c>F-PARSE-tables</c> occurrence belong to
     /// <see cref="DetectOnlyParts"/>, because §2.2 attributes them to the table <em>part</em> and
     /// one code emitted from two places is a duplicate the report cannot dedupe — a sheet whose
     /// <c>tableParts</c> lists three tables would otherwise be warned about twice over.
@@ -119,7 +123,13 @@ internal sealed class DetectOnlyContent(ReportBuilder report, string sheetName)
     internal void ReadTableParts(XmlReader reader)
     {
         _tables = true;
-        XmlSubtree.Skip(reader);
+        ForEachChild(reader, "tablePart", child =>
+        {
+            if (child.GetAttribute("id", OoxmlNamespaces.OfficeDocumentRelationships) is { } id)
+            {
+                _tableRelationshipIds.Add(id);
+            }
+        });
     }
 
     /// <summary>
@@ -127,7 +137,7 @@ internal sealed class DetectOnlyContent(ReportBuilder report, string sheetName)
     /// </summary>
     /// <param name="reader">The reader, on the <c>picture</c> start tag.</param>
     /// <remarks>
-    /// <para>The flag only, exactly as <see cref="ReadTableParts"/> does. <c>W3015</c> and the
+    /// <para>The flag only. <c>W3015</c> and the
     /// <c>F-LAY-background</c> occurrence are FS-03 §10's — a sheet background is a print
     /// question, and §10 is where the reading that Excel never prints one is stated. Raising
     /// them here would put a W3xxx in the parse module and leave §10 asserting a silence it does

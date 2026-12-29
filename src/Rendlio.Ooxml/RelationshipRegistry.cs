@@ -66,6 +66,11 @@ public static class RelationshipRegistry
         Office("drawing", PartRole.Drawing, PartReadMode.Streamed, PartRequirement.Optional),
         Office("chart", PartRole.Chart, PartReadMode.FullyParsed, PartRequirement.Optional),
 
+        // §4.11: where a table stands and the style it asks for. Read, and still not applied:
+        // DetectOnlyParts reports a table part as it did when nobody opened one.
+        Office("table", PartRole.Table, PartReadMode.Streamed, PartRequirement.Optional),
+        Office("pivotTable", PartRole.PivotTable, PartReadMode.Streamed, PartRequirement.Optional),
+
         // The one §2.1 row that is a full Microsoft URI rather than an officeDocument/2006
         // suffix, because Excel reaches a chartEx part by a type of its own. Measured on the
         // FS-13 §2 rig at build 16.0.20326 over all six chartEx kinds — treemap, sunburst,
@@ -119,7 +124,6 @@ public static class RelationshipRegistry
             PartReadMode.Detected,
             PartRequirement.Optional),
         Office("vmlDrawing", PartRole.VmlDrawing, PartReadMode.Detected, PartRequirement.Optional),
-        Office("table", PartRole.Table, PartReadMode.Detected, PartRequirement.Optional),
         Office("oleObject", PartRole.EmbeddedObject, PartReadMode.Detected, PartRequirement.Optional),
         Office("control", PartRole.EmbeddedObject, PartReadMode.Detected, PartRequirement.Optional),
         Office("calcChain", PartRole.CalcChain, PartReadMode.Detected, PartRequirement.Optional),
@@ -173,7 +177,6 @@ public static class RelationshipRegistry
         // the relationship type behind it (see PartRole.FormControl). The five diagram* rows stay
         // deferred: a SmartArt frame is reported from the drawing model's own graphicFrame, so
         // nothing has to tell those five parts apart.
-        Office("pivotTable", PartRole.DeferredToModule, PartReadMode.Detected, PartRequirement.Optional),
         Office("ctrlProp", PartRole.FormControl, PartReadMode.Detected, PartRequirement.Optional),
         Office("themeOverride", PartRole.DeferredToModule, PartReadMode.Detected, PartRequirement.Optional),
         Office("diagramData", PartRole.DeferredToModule, PartReadMode.Detected, PartRequirement.Optional),

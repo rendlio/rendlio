@@ -1,0 +1,100 @@
+[
+  {
+    "sheet": "Tables",
+    "tables": [
+      {
+        "name": "Plain",
+        "range": "B2:E8",
+        "header": "B2:E2",
+        "body": "B3:E8",
+        "total": null,
+        "style": "TableStyleMedium2",
+        "firstColumn": false,
+        "lastColumn": false,
+        "rowStripes": true,
+        "columnStripes": false
+      },
+      {
+        "name": "Totals",
+        "range": "B12:E18",
+        "header": "B12:E12",
+        "body": "B13:E17",
+        "total": "B18:E18",
+        "style": "TableStyleLight9",
+        "firstColumn": true,
+        "lastColumn": true,
+        "rowStripes": false,
+        "columnStripes": true
+      },
+      {
+        "name": "NoHeader",
+        "range": "H3:K6",
+        "header": null,
+        "body": "H3:K6",
+        "total": null,
+        "style": "TableStyleDark3",
+        "firstColumn": false,
+        "lastColumn": false,
+        "rowStripes": true,
+        "columnStripes": false
+      },
+      {
+        "name": "NoStyle",
+        "range": "H12:K15",
+        "header": "H12:K12",
+        "body": "H13:K15",
+        "total": null,
+        "style": "",
+        "firstColumn": false,
+        "lastColumn": false,
+        "rowStripes": true,
+        "columnStripes": false
+      }
+    ],
+    "pivots": []
+  },
+  {
+    "sheet": "Own style",
+    "tables": [
+      {
+        "name": "Own",
+        "range": "A1:D7",
+        "header": "A1:D1",
+        "body": "A2:D7",
+        "total": null,
+        "style": "Ours & theirs",
+        "firstColumn": false,
+        "lastColumn": false,
+        "rowStripes": true,
+        "columnStripes": false
+      }
+    ],
+    "pivots": []
+  },
+  {
+    "sheet": "Pivots",
+    "tables": [],
+    "pivots": [
+      {
+        "name": "Unstyled",
+        "range": "F4:J8",
+        "withPages": "F4:J8",
+        "style": "",
+        "rowHeaders": true,
+        "columnHeaders": true,
+        "rowStripes": false,
+        "columnStripes": false
+      },
+      {
+        "name": "Paged",
+        "range": "B4:C7",
+        "withPages": "B2:C7",
+        "style": "PivotStyleMedium9",
+        "rowHeaders": true,
+        "columnHeaders": false,
+        "rowStripes": true,
+        "columnStripes": false
+      }
+    ]
+  }
+]

@@ -242,4 +242,10 @@ public sealed record Sheet(
     /// one thing a view states that a printed page follows (FS-03 §10).
     /// </summary>
     public bool ShowZeros { get; init; } = true;
+
+    /// <summary>The sheet's tables, in the order its <c>tableParts</c> names them (FS-01 §4.11).</summary>
+    public IReadOnlyList<SheetTable> Tables { get; init; } = [];
+
+    /// <summary>The sheet's pivot tables (FS-01 §4.11).</summary>
+    public IReadOnlyList<SheetPivotTable> PivotTables { get; init; } = [];
 }

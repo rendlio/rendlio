@@ -46,6 +46,20 @@ internal static class FuzzTargets
         XmlPart("DrawingXml", "fuzz-xml-drawing", "xl/drawings/drawing1.xml"),
 
         new FuzzTarget(
+            name: "TableXml",
+            specName: "fuzz-xml-table",
+            summary: "FS-01 §4.11's table reader over one xl/tables part's bytes.",
+            exercise: TablePartParse.Table,
+            isDeclaredRefusal: IsXmlPartRefusal),
+
+        new FuzzTarget(
+            name: "PivotTableXml",
+            specName: "fuzz-xml-pivot-table",
+            summary: "FS-01 §4.11's pivot table reader over one xl/pivotTables part's bytes.",
+            exercise: TablePartParse.PivotTable,
+            isDeclaredRefusal: IsXmlPartRefusal),
+
+        new FuzzTarget(
             name: "ChartXml",
             specName: "fuzz-xml-chart",
             summary: "FS-05 §12's detection pass and §1-§2's model read over one ChartML part's bytes.",

@@ -522,6 +522,12 @@ public sealed class Fs06Open2ProbeEvidenceTests
         "REC/format-eval-certify-text/input.xlsx",
     ];
 
+    /// <summary>
+    /// The workbook of FS-01 §4.11 (RE-1921): five tables and two pivot tables, and beside it what Excel says of
+    /// each. Made in Excel because the question is what Excel writes for them; it has nothing to say on a row height.
+    /// </summary>
+    private static readonly string[] Fs01Tables = ["PARSE/tables/input.xlsx"];
+
     [Fact]
     public void Every_Excel_authored_workbook_under_spec_fixtures_is_declared_and_eight_are_this_sweeps_FS06_OPEN2()
     {
@@ -568,12 +574,13 @@ public sealed class Fs06Open2ProbeEvidenceTests
                     .Concat(Fs05M6FamilyProbes)
                     .Concat(Fs03Open57AutoFitColumn)
                     .Concat(Fs11CertificationFixtures)
+                    .Concat(Fs01Tables)
                     .Order(StringComparer.Ordinal),
                 "the set of Excel-authored workbooks under spec/fixtures/ has moved. An Excel save is "
                 + "a measurement, so a new one here is a new claim about what Excel does and belongs "
                 + "in Fs03Open1MdwProbes, ExcelAuthoredElsewhere, Fs05M4ChartProbes, "
-                + "Fs05Open13ChartEx, Fs05M6FamilyProbes, Fs03Open57AutoFitColumn or "
-                + "Fs11CertificationFixtures with the reason "
+                + "Fs05Open13ChartEx, Fs05M6FamilyProbes, Fs03Open57AutoFitColumn, "
+                + "Fs11CertificationFixtures or Fs01Tables with the reason "
                 + "it had to be one — the point of the equality is that nobody can add one silently, "
                 + "not that the set is frozen. This sweep's EIGHT are still the only Excel readings "
                 + "of a default ROW HEIGHT in this repository, and all eight were authored at "

@@ -176,9 +176,8 @@ public static class DetectOnlyParts
                 break;
 
             case PartRole.Table:
-                // {name} is the part, not the table's own displayName: §2.2 forbids following a
-                // detect-only part, so the only name available without opening it is the one the
-                // package gives it. FS-01 OPEN-26.
+                // {name} is the part, not the table's own displayName: this runs before any sheet is
+                // read, and TableReader opens the part with its sheet (§4.11). FS-01 OPEN-26.
                 report.Warn(
                     ParseWarnings.TableFormattingNotApplied,
                     WarningSeverity.Warn,
@@ -212,12 +211,14 @@ public static class DetectOnlyParts
             case PartRole.Housekeeping:
             case PartRole.DeferredToModule:
             case PartRole.FormControl:
+            case PartRole.PivotTable:
                 // §2.4's roles, named here for the same reason calcChain is: their silence is a
                 // decision and not an omission. Housekeeping carries nothing a page renders from,
                 // so there is no deviation to report; a deferred part does change what prints, and
                 // the module that will render it owns the sentence — saying anything here would
                 // put FS-01's name on a gap that is the drawing or pivot layer's to close. None of
-                // them is PartRole.Unknown, so none reaches W1009.
+                // them is PartRole.Unknown, so none reaches W1009. A pivot table is read (§4.11), and
+                // like the deferred parts its entry comes with the module that paints its style.
                 //
                 // FormControl is the case where that hand-off has completed rather than been
                 // promised: FS-03 §14 reports a ctrlProp part under F-LAY-form-control, and

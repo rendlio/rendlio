@@ -1080,7 +1080,7 @@ public sealed class WorkbookProbeReaderTests
         // mc:Fallback, has to redden here rather than leave three files quietly false.
         FixtureCensus census = Census.Value;
 
-        // Re-counted 2026-12-29, and the enumeration is now twenty-four landings deep. Six of them moved
+        // Re-counted 2026-12-30, and the enumeration is now twenty-five landings deep. Six of them moved
         // the first two totals only: RE-1149's three hand-authored TXT fixtures, RE-1148's one
         // authored package under PARSE/plain-excel-exit-0, RE-1151's four generator-authored
         // sparkline workbooks under CF/, RE-1152's four generator-authored sheet-export workbooks
@@ -1196,7 +1196,11 @@ public sealed class WorkbookProbeReaderTests
         // The twenty-fourth is RE-1922's LAY/default-paper, which LayoutFixtures writes stored: the
         // first two move by one again.
         //
-        // So the first two totals stand seventy-three above the 2026-11-22 measurement and the third
+        // The twenty-fifth is RE-1921's PARSE/tables, and the first two move by one again. Excel made it,
+        // but it is no save any more: who made it and where, and fileVersion with it, are taken out, and
+        // the package is written again.
+        //
+        // So the first two totals stand seventy-four above the 2026-11-22 measurement and the third
         // stands thirty-two above it, at forty — of which thirty-one are new saves and one is a
         // copy.
         //
@@ -1207,8 +1211,8 @@ public sealed class WorkbookProbeReaderTests
         // quintupling rather than assuming it. That is why the three cardinals are asserted
         // separately rather than as one tuple: which of them moved says what kind of change
         // happened.
-        census.Workbooks.ShouldBe(263, RefreshTheProse);
-        census.Packages.ShouldBe(255, RefreshTheProse);
+        census.Workbooks.ShouldBe(264, RefreshTheProse);
+        census.Packages.ShouldBe(256, RefreshTheProse);
         census.ExcelSaves.Count.ShouldBe(40, RefreshTheProse);
 
         // `x15` is what every one of them requires, and it is outside the §2.3 set — so the Choice

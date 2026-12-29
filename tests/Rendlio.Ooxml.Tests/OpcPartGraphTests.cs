@@ -165,8 +165,7 @@ public sealed class OpcPartGraphTests
     [Theory]
     // §2.4's other half: recorded, not housekeeping. Each changes what prints and each belongs to
     // a module that has not landed, so the graph holds it under a role that says so — W1009 would
-    // claim FS-01 has never seen a pivot table.
-    [InlineData("pivotTable", "xl/pivotTables/pivotTable1.xml")]
+    // claim FS-01 has never seen a SmartArt diagram.
     [InlineData("themeOverride", "xl/theme/themeOverride1.xml")]
     [InlineData("diagramData", "xl/diagrams/data1.xml")]
     [InlineData("diagramLayout", "xl/diagrams/layout1.xml")]

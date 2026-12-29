@@ -1,0 +1,283 @@
+using System.Text.Json;
+using Rendlio.Model;
+using Rendlio.Report;
+
+namespace Rendlio.Ooxml.Tests;
+
+/// <summary>
+/// FS-01 §4.11: the tables and pivot tables of a sheet are where Excel says they are and ask for the style
+/// Excel says they have. The rows without a fixture are the questions of
+/// <c>tools/oracle-probe/fs01_table_styles.py</c>, and what they expect is Excel's answer.
+/// </summary>
+public sealed class TableReaderTests
+{
+    private const string Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+    private const string Info =
+        """<tableStyleInfo name="TableStyleMedium9" showFirstColumn="0" showLastColumn="0" showRowStripes="1" showColumnStripes="0"/>""";
+
+    private static readonly TableStyleInfo Medium9 = new("TableStyleMedium9", false, false, true, false);
+
+    [Fact]
+    public void The_fixture_reads_as_Excel_reads_it()
+    {
+        WorksheetRunResult run = WorksheetRun.BuildFile(RepoPaths.FixtureInput("PARSE/tables"));
+
+        run.Fault.ShouldBeNull();
+        using var excel = JsonDocument.Parse(
+            File.ReadAllText(Path.Combine(RepoPaths.Fixture("PARSE/tables"), "expected-tables.json")));
+
+        List<string> expected = [];
+        foreach (JsonElement sheet in excel.RootElement.EnumerateArray())
+        {
+            string name = sheet.GetProperty("sheet").GetString()!;
+            expected.AddRange(sheet.GetProperty("tables").EnumerateArray().Select(table => string.Join(
+                " | ",
+                name,
+                Text(table, "name"),
+                Text(table, "range"),
+                "header " + Text(table, "header"),
+                "total " + Text(table, "total"),
+                Text(table, "style"),
+                Flags(table, "firstColumn", "lastColumn", "rowStripes", "columnStripes"))));
+            expected.AddRange(sheet.GetProperty("pivots").EnumerateArray().Select(pivot => string.Join(
+                " | ",
+                name,
+                Text(pivot, "name"),
+                Text(pivot, "range"),
+                Text(pivot, "style"),
+                Flags(pivot, "rowHeaders", "columnHeaders", "rowStripes", "columnStripes"))));
+        }
+
+        List<string> read = [];
+        foreach (Sheet sheet in run.Workbook!.Sheets)
+        {
+            read.AddRange(sheet.Tables.Select(table => string.Join(
+                " | ",
+                sheet.Name,
+                table.Name,
+                A1(table.Range),
+                "header " + (table.HeaderRow ? A1(RowOf(table.Range, table.Range.From.Row1)) : string.Empty),
+                "total " + (table.TotalRow ? A1(RowOf(table.Range, table.Range.To.Row1)) : string.Empty),
+                table.Style!.Name,
+                string.Join(' ', table.Style.FirstColumn, table.Style.LastColumn, table.Style.RowStripes, table.Style.ColumnStripes))));
+            read.AddRange(sheet.PivotTables.Select(pivot => string.Join(
+                " | ",
+                sheet.Name,
+                pivot.Name,
+                A1(pivot.Range),
+                pivot.Style!.Name,
+                string.Join(' ', pivot.Style.RowHeaders, pivot.Style.ColumnHeaders, pivot.Style.RowStripes, pivot.Style.ColumnStripes))));
+        }
+
+        // Excel lists a sheet's pivot tables in an order of its own.
+        expected.Count.ShouldBe(7);
+        read.ShouldBe(expected, ignoreOrder: true);
+    }
+
+    [Fact]
+    public void A_table_that_is_read_is_still_reported_as_not_applied()
+    {
+        WorksheetRunResult run = WorksheetRun.BuildFile(RepoPaths.FixtureInput("PARSE/tables"));
+
+        run.Count(ParseWarnings.TableFormattingNotApplied).ShouldBe(5);
+        run.Feature(Features.F_PARSE_Tables, FeatureStatus.Unsupported).Count.ShouldBe(5);
+        run.ExitCode.ShouldBe(2);
+    }
+
+    [Theory]
+    [InlineData("", Info, true, false)]
+    [InlineData("""headerRowCount="0" """, Info, false, false)]
+    [InlineData("""headerRowCount="1" """, Info, true, false)]
+    [InlineData("""totalsRowCount="1" """, Info, true, true)]
+    [InlineData("""totalsRowShown="1" """, Info, true, false)]
+    [InlineData("""insertRow="1" """, Info, true, false)]
+    public void The_header_row_is_there_unless_the_part_says_no_and_the_total_row_only_when_it_says_so(
+        string attributes,
+        string info,
+        bool header,
+        bool total)
+    {
+        SheetTable table = Only(Read(Part(attributes, info)));
+
+        table.ShouldBe(new SheetTable("T", new CellRange(new CellRef(1, 1), new CellRef(4, 2)), header, total, Medium9));
+    }
+
+    [Fact]
+    public void A_table_may_name_no_style()
+    {
+        Only(Read(Part(string.Empty, string.Empty))).Style.ShouldBeNull();
+        Only(Read(Part(string.Empty, """<tableStyleInfo showRowStripes="1"/>"""))).Style
+            .ShouldBe(new TableStyleInfo(null, false, false, true, false));
+        Only(Read(Part(string.Empty, """<tableStyleInfo name="" showRowStripes="1"/>"""))).Style!.Name.ShouldBeNull();
+    }
+
+    [Fact]
+    public void A_flag_that_is_not_written_is_off()
+    {
+        Only(Read(Part(string.Empty, """<tableStyleInfo name="TableStyleMedium9"/>"""))).Style
+            .ShouldBe(new TableStyleInfo("TableStyleMedium9", false, false, false, false));
+    }
+
+    [Fact]
+    public void An_escape_in_a_name_is_the_character_it_stands_for()
+    {
+        // Excel writes the line end in a style's name as _x000a_ here and as itself in styles.xml.
+        Only(Read(Part(string.Empty, """<tableStyleInfo name="Mi_x000a_ne"/>"""))).Style!.Name.ShouldBe("Mi\nne");
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("A1:B2:C3")]
+    [InlineData("A:C")]
+    [InlineData("A1:XFE4")]
+    [InlineData("A0:B4")]
+    public void A_table_without_a_rectangle_is_dropped_and_its_entry_stays(string reference)
+    {
+        WorksheetRunResult run = Read(Part(string.Empty, Info).Replace("A1:B4", reference, StringComparison.Ordinal));
+
+        run.Only.Sheet.Tables.ShouldBeEmpty();
+        run.Count(ParseWarnings.TableFormattingNotApplied).ShouldBe(1);
+    }
+
+    [Fact]
+    public void A_count_or_a_flag_that_is_none_takes_its_default_and_says_so()
+    {
+        WorksheetRunResult run = Read(
+            Part("""headerRowCount="yes" totalsRowCount="-1" """, """<tableStyleInfo name="S" showRowStripes="True"/>"""));
+
+        Only(run).ShouldBe(new SheetTable(
+            "T",
+            new CellRange(new CellRef(1, 1), new CellRef(4, 2)),
+            HeaderRow: true,
+            TotalRow: false,
+            new TableStyleInfo("S", false, false, false, false)));
+        run.Count(ParseWarnings.UnknownEnumValue).ShouldBe(3);
+    }
+
+    [Fact]
+    public void Only_a_table_that_the_sheet_names_is_on_the_sheet()
+    {
+        // A part with a relationship and no tablePart: Excel opens the workbook and shows no table.
+        WorksheetRunResult run = Run(
+            "<sheetData/>",
+            [Rel.Office("rId1", "table", "../tables/table1.xml")],
+            ("xl/tables/table1.xml", Part(string.Empty, Info)));
+
+        run.Only.Sheet.Tables.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Tables_come_in_the_order_of_the_sheet_and_each_part_once()
+    {
+        WorksheetRunResult run = Run(
+            """<sheetData/><tableParts count="4"><tablePart r:id="rId2"/><tablePart r:id="rId1"/><tablePart r:id="rId2"/><tablePart r:id="rId7"/></tableParts>""",
+            [Rel.Office("rId1", "table", "../tables/table1.xml"), Rel.Office("rId2", "table", "../tables/table2.xml")],
+            ("xl/tables/table1.xml", Part(string.Empty, Info, "One")),
+            ("xl/tables/table2.xml", Part(string.Empty, Info, "Two")));
+
+        run.Only.Sheet.Tables.Select(static table => table.Name).ShouldBe(["Two", "One"]);
+    }
+
+    [Fact]
+    public void A_broken_part_costs_its_own_table_and_nothing_else()
+    {
+        WorksheetRunResult run = Run(
+            """<sheetData/><tableParts count="2"><tablePart r:id="rId1"/><tablePart r:id="rId2"/></tableParts>""",
+            [Rel.Office("rId1", "table", "../tables/table1.xml"), Rel.Office("rId2", "table", "../tables/table2.xml")],
+            ("xl/tables/table1.xml", Part(string.Empty, Info, "One").Replace("</table>", string.Empty, StringComparison.Ordinal)),
+            ("xl/tables/table2.xml", Part(string.Empty, Info, "Two")));
+
+        run.Fault.ShouldBeNull();
+        run.Only.Sheet.Tables.Select(static table => table.Name).ShouldBe(["Two"]);
+        run.Warning(ParseWarnings.MalformedOptionalPart).Message.ShouldContain("xl/tables/table1.xml");
+    }
+
+    [Fact]
+    public void A_style_inside_somebody_elses_element_is_not_the_tables()
+    {
+        const string foreign =
+            """<x:own xmlns:x="urn:rendlio-tests:not-understood"><tableStyleInfo name="Wrong"/></x:own>""";
+
+        Only(Read(Part(string.Empty, foreign + Info))).Style.ShouldBe(Medium9);
+    }
+
+    [Fact]
+    public void A_pivot_table_is_on_the_sheet_that_has_the_relationship()
+    {
+        WorksheetRunResult run = Pivot(
+            """<location ref="B4:F14" firstHeaderRow="1" firstDataRow="2" firstDataCol="1" rowPageCount="1" colPageCount="1"/>"""
+            + """<pivotTableStyleInfo name="PivotStyleLight16" showRowHeaders="1" showColHeaders="1" showRowStripes="0" showColStripes="1" showLastColumn="1"/>""");
+
+        run.Only.Sheet.PivotTables.ShouldBe(
+        [
+            new SheetPivotTable(
+                "P",
+                new CellRange(new CellRef(4, 2), new CellRef(14, 6)),
+                FirstHeaderRow: 1,
+                FirstDataRow: 2,
+                FirstDataColumn: 1,
+                new PivotTableStyleInfo("PivotStyleLight16", true, true, false, true, true)),
+        ]);
+        run.Warnings.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_pivot_table_may_name_no_style_and_must_say_where_it_is()
+    {
+        const string location = """<location ref="A1:F7" firstHeaderRow="0" firstDataRow="4" firstDataCol="1"/>""";
+
+        Pivot(location).Only.Sheet.PivotTables.ShouldHaveSingleItem().Style.ShouldBeNull();
+        Pivot(location + """<pivotTableStyleInfo showRowHeaders="1"/>""")
+            .Only.Sheet.PivotTables.ShouldHaveSingleItem().Style!.Name.ShouldBeNull();
+        Pivot("""<pivotTableStyleInfo name="PivotStyleLight16"/>""").Only.Sheet.PivotTables.ShouldBeEmpty();
+        Pivot(location.Replace("A1:F7", "A:F", StringComparison.Ordinal)).Only.Sheet.PivotTables.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("table", "xl/tables/table1.xml")]
+    [InlineData("pivotTable", "xl/pivotTables/pivotTable1.xml")]
+    public void A_part_with_another_root_is_no_table(string type, string part)
+    {
+        WorksheetRunResult run = Run(
+            """<sheetData/><tableParts count="1"><tablePart r:id="rId1"/></tableParts>""",
+            [Rel.Office("rId1", type, "../" + part["xl/".Length..])],
+            (part, $"""<other xmlns="{Main}" ref="A1:B2"/>"""));
+
+        run.Fault.ShouldBeNull();
+        run.Only.Sheet.Tables.ShouldBeEmpty();
+        run.Only.Sheet.PivotTables.ShouldBeEmpty();
+    }
+
+    private static WorksheetRunResult Read(string part) => Run(
+        """<sheetData/><tableParts count="1"><tablePart r:id="rId1"/></tableParts>""",
+        [Rel.Office("rId1", "table", "../tables/table1.xml")],
+        ("xl/tables/table1.xml", part));
+
+    private static WorksheetRunResult Pivot(string children) => Run(
+        "<sheetData/>",
+        [Rel.Office("rId1", "pivotTable", "../pivotTables/pivotTable1.xml")],
+        (
+            "xl/pivotTables/pivotTable1.xml",
+            $"""<pivotTableDefinition xmlns="{Main}" name="P" cacheId="1">{children}</pivotTableDefinition>"""));
+
+    private static WorksheetRunResult Run(
+        string body,
+        IEnumerable<Rel> relationships,
+        params (string Name, string Content)[] parts) =>
+        WorksheetRun.Build(TestPackage.WithWorksheetBody(body, relationships, parts));
+
+    private static string Part(string attributes, string info, string name = "T") =>
+        $"""<table xmlns="{Main}" id="1" name="{name}" displayName="{name}" ref="A1:B4" {attributes}><tableColumns count="2"><tableColumn id="1" name="a"/><tableColumn id="2" name="b"/></tableColumns>{info}</table>""";
+
+    private static SheetTable Only(WorksheetRunResult run) => run.Only.Sheet.Tables.ShouldHaveSingleItem();
+
+    private static CellRange RowOf(CellRange range, int row) =>
+        new(new CellRef(row, range.From.Col1), new CellRef(row, range.To.Col1));
+
+    private static string A1(CellRange range) => range.From.ToA1() + ":" + range.To.ToA1();
+
+    private static string Text(JsonElement element, string name) => element.GetProperty(name).GetString() ?? string.Empty;
+
+    private static string Flags(JsonElement element, params string[] names) =>
+        string.Join(' ', names.Select(name => element.GetProperty(name).GetBoolean()));
+}

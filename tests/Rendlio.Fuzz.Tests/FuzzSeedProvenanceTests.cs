@@ -163,6 +163,8 @@ public class FuzzSeedProvenanceTests
             "spec/fixtures/PARSE/report-locations-truncate/input.xlsx",
             "xl/worksheets/sheet1.xml"),
         new("SheetXml/deep-nesting-sheet1.xml", "spec/fixtures/SEC/deep-xml/input.xlsx", "xl/worksheets/sheet1.xml"),
+        new("TableXml/tables-table2.xml", "spec/fixtures/PARSE/tables/input.xlsx", "xl/tables/table2.xml"),
+        new("PivotTableXml/tables-pivotTable2.xml", "spec/fixtures/PARSE/tables/input.xlsx", "xl/pivotTables/pivotTable2.xml"),
         new("SheetXml/doctype-sheet1.xml", "spec/fixtures/SEC/xxe/input.xlsx", "xl/worksheets/sheet1.xml"),
         new(
             "ChartXml/minimal-chart2.xml",

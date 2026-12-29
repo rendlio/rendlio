@@ -83,7 +83,9 @@ public enum PartRole
     /// <summary>A legacy VML drawing carrying note shapes (§2.2) — W1013.</summary>
     VmlDrawing,
 
-    /// <summary>A table (listObject) part (§2.2) — W1026, pending OPEN-8.</summary>
+    /// <summary>
+    /// A table (listObject) part. Read for its range and its style (§4.11), which no page applies yet: W1026.
+    /// </summary>
     Table,
 
     /// <summary>An embedded package, OLE object or ActiveX control (§2.2) — W1021.</summary>
@@ -106,10 +108,9 @@ public enum PartRole
 
     /// <summary>
     /// §2.4: a part a later milestone will read, recorded now under the module that will own
-    /// it. It is not housekeeping — a pivot table's layout and a SmartArt diagram's shapes do
-    /// change what prints — but it is not <see cref="Unknown"/> either, and warning W1009 about
-    /// it would say "FS-01 has never seen this" about a construct FS-01 has a milestone for.
-    /// The report entry is the owning module's to make when it lands.
+    /// it. It is not housekeeping — a SmartArt diagram's shapes do change what prints — but it is not
+    /// <see cref="Unknown"/> either, and warning W1009 about it would say "FS-01 has never seen this" about a
+    /// construct FS-01 has a milestone for. The report entry is the owning module's to make when it lands.
     /// </summary>
     DeferredToModule,
 
@@ -124,6 +125,12 @@ public enum PartRole
     /// <see cref="PartReadMode.Detected"/>, and one part is one control.
     /// </summary>
     FormControl,
+
+    /// <summary>
+    /// A pivot table part. Read for its range and its style (§4.11), which no page applies yet. Its cells
+    /// are the sheet's own and print from there.
+    /// </summary>
+    PivotTable,
 }
 
 /// <summary>

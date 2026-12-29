@@ -78,6 +78,8 @@ public class FuzzTargetReplayTests
     [InlineData("SharedStrings", "minimal-sharedStrings.xml")]
     [InlineData("CalcChainXml", "minimal-calcChain.xml")]
     [InlineData("DrawingXml", "extent-drawing1.xml")]
+    [InlineData("TableXml", "tables-table2.xml")]
+    [InlineData("PivotTableXml", "tables-pivotTable2.xml")]
     [InlineData("PngDecode", "zorder-1x1-truecolour.png")]
     [InlineData("PngDecode", "indexed-4bit-trns.png")]
     [InlineData("PngDecode", "interlaced-grey16-paeth.png")]

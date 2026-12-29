@@ -44,7 +44,7 @@ public sealed class CommittedWorkbookCompressionTests
     /// the row-height eight against
     /// The unpublished oracle-probe record FS-06-open-2-row-padding, and that class also holds the
     /// whole of this list against the tree — these forty are the only Excel-authored workbooks
-    /// in it. Re-packing one would destroy the thing it is for.</para>
+    /// in it as Excel saved them; <c>PARSE/tables</c> was made in Excel too and is stored again here. Re-packing one would destroy the thing it is for.</para>
     /// <para>FS-06 OPEN-2's row-height sweep is the eight under
     /// <c>spec/fixtures/TXT/default-row-height-excel-sweep/</c>; FS-03 OPEN-1's MDW sweep
     /// (the unpublished oracle-probe record FS-03-open-1-mdw, 2026-11-28) is the eight under

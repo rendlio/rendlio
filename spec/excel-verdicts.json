@@ -1466,6 +1466,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/PARSE/tables/input.xlsx",
+      "sha256": "0d364246fb9f8ec2bb2b8b5ec03f7b70524b03b8df12faadce01775a73d52741",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/PARSE/tables/README.md §Excel verdict — Excel made it, and reads its tables as expected-tables.json says.",
+      "excelBuild": "16.0.20625"
+    },
+    {
       "path": "spec/fixtures/PARSE/workbook-sheets/input.xlsx",
       "sha256": "a256a776387ff3e97a2f812b68671279079efa36392f89350e88c018854f0361",
       "verdict": "refuses-by-design",

@@ -252,6 +252,8 @@ public static class WorksheetReader
             Sheet = content.Sheet with
             {
                 Drawings = DrawingReader.Read(package, graph, governor, report, sheet.Name, content.Drawing, theme),
+                Tables = TableReader.Read(package, graph, governor, report, part.Name, pass.TableRelationshipIds),
+                PivotTables = PivotTableReader.Read(package, graph, governor, report, part.Name),
             },
         };
     }
@@ -334,6 +336,9 @@ public static class WorksheetReader
         private int _maxRow;
         private int _minColumn;
         private int _maxColumn;
+
+        /// <summary>The <c>tablePart/@r:id</c> values of the sheet.</summary>
+        internal IReadOnlyList<string> TableRelationshipIds => _detections.TableRelationshipIds;
 
         /// <summary>The parse callback handed to <see cref="PartReader"/>.</summary>
         /// <param name="reader">A hardened, MC-filtered reader over the part.</param>

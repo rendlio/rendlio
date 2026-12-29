@@ -59,7 +59,8 @@ public sealed class RelationshipRegistryTests
     [Fact]
     public void Detect_only_roles_are_the_ones_that_are_never_followed()
     {
-        // §2.2's and §2.4's rows are exactly the Detected ones, and §2.1's are exactly the rest.
+        // §2.2's and §2.4's rows are exactly the Detected ones, but for §2.2's table, which §4.11 reads;
+        // §2.1's are exactly the rest.
         // This is what makes "never executed, never followed" structural: OpcPartGraph decides
         // whether to read a part's relationships from its read mode alone. §2.4's roles are in
         // this list for the same reason as §2.2's — being silent is not being followed, and a
@@ -71,7 +72,7 @@ public sealed class RelationshipRegistryTests
         [
             PartRole.VbaProject, PartRole.ExternalLink, PartRole.Connections,
             PartRole.PivotCacheDefinition, PartRole.CustomXml, PartRole.Comments,
-            PartRole.VmlDrawing, PartRole.Table, PartRole.EmbeddedObject, PartRole.CalcChain,
+            PartRole.VmlDrawing, PartRole.EmbeddedObject, PartRole.CalcChain,
             PartRole.Housekeeping, PartRole.DeferredToModule, PartRole.FormControl,
         ];
 
