@@ -124,3 +124,35 @@ RUBRIC §5; `nothingToPrint`; `notInExcel`; `notMeasured`.
 | `band` | string or null | RUBRIC §6's band. |
 | `reasonKind` | string or null | `no document`, `nothing in Excel`, `paper`, `start`, `columns`, `rows`, `page break`, `word`, `extra word`, `pages`, `drawing`. Null when nothing was found to name. |
 | `reason` | string or null | The first difference in one sentence, or why there is no comparison. |
+
+## `real-files.json`
+
+The table of `real-files.md`, for programs. `tools/real-workbooks/run.ps1 -Publish` writes both. A field that has
+nothing to say is left out.
+
+| field | type | meaning |
+|---|---|---|
+| `day` | string | When it was measured, `yyyy-MM-dd`, UTC. |
+| `engine` | string | The engine's version. |
+| `excel` | string | Excel's version and build. |
+| `together` | Group | The number: `ours` and `corpus` in one. |
+| `groups` | `{ours, corpus, templates, gallery, private: Group}` | Each group by itself. The last three are only counted and stand in no other field. |
+| `workbooks` | `[Workbook]` | One row per workbook that may be named, our own first. |
+
+**Group:** `workbooks` that were compared; `likeness`, the mean over them; `alike`, those with every page alike;
+`samePages`, those with as many pages as Excel on every sheet; `allWords`, those with every word and number there and
+no other; `pages`, and how many of these are `pagesAlike`, `pagesClose`, `pagesDifferent`, `pagesMissing` and
+`pagesExtra`.
+
+**Workbook:**
+
+| field | type | meaning |
+|---|---|---|
+| `id`, `title` | string | Its name, and what its record calls it. |
+| `likeness` | number | 0 to 100, one decimal: the mean over all of its pages. Left out when Excel does not print it. |
+| `excelPages`, `ourPages` | int | Pages Excel prints, pages the engine prints. |
+| `wordsMissing`, `wordsExtra` | int | Over the whole document, turned text left out on both sides. |
+| `first` | string | The first difference: what a person named who looked, else what the program found. |
+| `area` | string | The part of the engine it belongs to. Left out when nobody has looked. |
+| `refused` | string | Why Excel does not print it. |
+| `pages` | `{<sheet>: string}` | The likeness of the sheet's pages in their order; `-` is a page only one side prints. The key is `all sheets` where the pages could not be told apart by sheet. |
