@@ -13,7 +13,7 @@ the first thing on the page that differs.
 | [`2026-09-17.md`](2026-09-17.md) | what the first run was, and what it was not |
 | [`schema.md`](schema.md) | every field of the JSON files |
 
-Nothing here is written by hand.
+The JSON files and `page-1.md` are written by the program that measures, never by hand.
 
 ## Where it stands: 29 December 2026, version 1.0.2
 
