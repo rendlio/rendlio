@@ -183,7 +183,7 @@ internal static class LayoutFixtureRun
         return new LayoutFixtureRunResult(
             workbook,
             parse.Build(Envelope(container)),
-            [.. workbook.Sheets.Select(PageSetupRun.Resolve)],
+            [.. workbook.Sheets.Select(static sheet => PageSetupRun.Resolve(sheet))],
             styles);
     }
 

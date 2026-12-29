@@ -45,7 +45,7 @@ public sealed class PaperSizeTableTests
         // document-as-oracle test cannot afford.
         List<Match> rows = Rows();
 
-        rows.Count.ShouldBe(21);
+        rows.Count.ShouldBe(34);
         PaperSizes.Count.ShouldBe(rows.Count);
 
         PaperSizes.Codes().ShouldBe(
@@ -120,7 +120,32 @@ public sealed class PaperSizeTableTests
         letter.WidthPt.ShouldBe(612.0);
         letter.HeightPt.ShouldBe(792.0);
         PaperSizes.Letter.ShouldBe(letter);
-        PaperSizes.DefaultCode.ShouldBe(1);
+        PaperSizes.LetterCode.ShouldBe(1);
+    }
+
+    [Theory]
+    [InlineData(DefaultPaper.Letter, "letter", 8.5 * 72.0, 11.0 * 72.0)]
+    [InlineData(DefaultPaper.Legal, "legal", 8.5 * 72.0, 14.0 * 72.0)]
+    [InlineData(DefaultPaper.A3, "a3", 297.0 * 72.0 / 25.4, 420.0 * 72.0 / 25.4)]
+    [InlineData(DefaultPaper.A4, "a4", 210.0 * 72.0 / 25.4, 297.0 * 72.0 / 25.4)]
+    [InlineData(DefaultPaper.A5, "a5", 148.0 * 72.0 / 25.4, 210.0 * 72.0 / 25.4)]
+    public void A_default_paper_is_the_size_its_name_says(DefaultPaper paper, string token, double width, double height)
+    {
+        paper.ToToken().ShouldBe(token);
+        PaperSizes.Of(paper).WidthPt.ShouldBe(width, tolerance: 1e-9);
+        PaperSizes.Of(paper).HeightPt.ShouldBe(height, tolerance: 1e-9);
+    }
+
+    [Fact]
+    public void Every_default_paper_has_a_token_and_a_size_and_nothing_else_has()
+    {
+        DefaultPaper[] papers = Enum.GetValues<DefaultPaper>();
+        papers.Select(static paper => paper.ToToken()).Distinct(StringComparer.Ordinal).Count().ShouldBe(papers.Length);
+        papers.Select(PaperSizes.Of).Distinct().Count().ShouldBe(papers.Length);
+        default(DefaultPaper).ShouldBe(DefaultPaper.Letter);
+
+        Should.Throw<ArgumentOutOfRangeException>(() => ((DefaultPaper)97).ToToken());
+        Should.Throw<ArgumentOutOfRangeException>(() => PaperSizes.Of((DefaultPaper)97));
     }
 
     [Fact]

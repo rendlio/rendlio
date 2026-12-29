@@ -180,6 +180,9 @@ internal static class SheetPaginator
     /// <see langword="null"/> — the default — is a run that passed no <c>--range</c>, which is what
     /// every caller outside <see cref="LayoutEngine"/> is.
     /// </param>
+    /// <param name="defaultPaper">
+    /// FS-10 §2's <c>--default-paper</c>, for a sheet that names no paper (FS-03 §5.1).
+    /// </param>
     /// <returns>The sheet's pages, or a result with no areas for a sheet that prints nothing.</returns>
     /// <exception cref="ArgumentNullException">Any non-optional reference argument is <see langword="null"/>.</exception>
     /// <exception cref="ResourceLimitException">
@@ -198,7 +201,8 @@ internal static class SheetPaginator
         PageBudget pageBudget,
         GridBudget gridBudget,
         IAutoHeightCells autoHeightCells,
-        IReadOnlyList<NameArea>? printRanges = null)
+        IReadOnlyList<NameArea>? printRanges = null,
+        DefaultPaper defaultPaper = DefaultPaper.Letter)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(definedNames);
@@ -218,7 +222,7 @@ internal static class SheetPaginator
             return new SheetPages(sheet, null, SheetPrintRegions.None, PrintTitles.None, []);
         }
 
-        ResolvedPageSetup setup = PageSetupResolver.Resolve(sheet, report);
+        ResolvedPageSetup setup = PageSetupResolver.Resolve(sheet, report, defaultPaper);
         SheetPrintRegions regions = PrintRegions.For(
             sheet,
             definedNames,

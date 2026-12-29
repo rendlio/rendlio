@@ -140,9 +140,16 @@ internal static class PageSetupResolver
     /// The run accumulator. Every §5 decision that deviates from the file is written to it here, at
     /// the moment it is made.
     /// </param>
+    /// <param name="defaultPaper">
+    /// FS-10 §2's <c>--default-paper</c>: what the sheet prints on when it names no paper (§5.1). A
+    /// diagnose has no pages and leaves it alone.
+    /// </param>
     /// <returns>The resolved page setup.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="sheet"/> or <paramref name="report"/> is null.</exception>
-    internal static ResolvedPageSetup Resolve(Sheet sheet, ReportBuilder report)
+    internal static ResolvedPageSetup Resolve(
+        Sheet sheet,
+        ReportBuilder report,
+        DefaultPaper defaultPaper = DefaultPaper.Letter)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(report);
@@ -154,7 +161,7 @@ internal static class PageSetupResolver
 
         // §5.1 then §5.2, in that order: the swap is stated against "the resolved paper size", so it
         // applies to an explicit paperWidth/paperHeight pair exactly as it does to a table row.
-        PaperSize paper = ResolvePaper(setup, report, location);
+        PaperSize paper = ResolvePaper(setup, defaultPaper, report, location);
         bool landscape = string.Equals(setup?.Orientation, LandscapeOrientation, StringComparison.Ordinal);
         if (landscape)
         {
@@ -193,10 +200,15 @@ internal static class PageSetupResolver
 
     /// <summary>§5.1's paper size, portrait, before §5.2's swap.</summary>
     /// <param name="setup">The <c>pageSetup</c> carrier, or null.</param>
+    /// <param name="defaultPaper">What a sheet that names no paper prints on.</param>
     /// <param name="report">The run accumulator.</param>
     /// <param name="location">The sheet, for the entries this may raise.</param>
     /// <returns>The size in points.</returns>
-    private static PaperSize ResolvePaper(PageSetup? setup, ReportBuilder report, ReportLocation location)
+    private static PaperSize ResolvePaper(
+        PageSetup? setup,
+        DefaultPaper defaultPaper,
+        ReportBuilder report,
+        ReportLocation location)
     {
         // "If @paperWidth/@paperHeight are BOTH present … they override the code." A pair that is
         // half-stated or not a readable ST_PositiveUniversalMeasure reads as not stated at all and
@@ -210,7 +222,15 @@ internal static class PageSetupResolver
             return new PaperSize(width, height);
         }
 
-        int code = setup?.PaperSize ?? PaperSizes.DefaultCode;
+        // "A sheet names no paper" (§5.1): no element, no attribute, or code 0. Nothing is approximated
+        // there: the run says what such a sheet prints on, as the printer does in Excel.
+        int code = setup?.PaperSize ?? PaperSizes.NoPaperCode;
+        if (code == PaperSizes.NoPaperCode)
+        {
+            report.Add(Features.F_LAY_Paper, FeatureStatus.Rendered, location);
+            return PaperSizes.Of(defaultPaper);
+        }
+
         if (PaperSizes.TryGet(code, out PaperSize size))
         {
             report.Add(Features.F_LAY_Paper, FeatureStatus.Rendered, location);

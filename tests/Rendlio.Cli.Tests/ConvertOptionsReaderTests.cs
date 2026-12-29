@@ -1,11 +1,12 @@
 using Rendlio.Engine;
+using Rendlio.Layout;
 using Rendlio.Ooxml;
 
 namespace Rendlio.Cli.Tests;
 
 /// <summary>
 /// The FS-10 §2 rows this front owns, read off a command line: <c>--format</c>, <c>--pages</c>,
-/// <c>--sheets</c>, <c>--dpi</c>, <c>--png-pattern</c> and <c>--title</c>.
+/// <c>--sheets</c>, <c>--default-paper</c>, <c>--dpi</c>, <c>--png-pattern</c> and <c>--title</c>.
 /// <para>
 /// Two things are asserted throughout and are the point of the file. That a value §2 does not admit
 /// is <b>refused</b> rather than corrected — FS-07 §10.1 says an out-of-range <c>--dpi</c> is exit 3
@@ -20,12 +21,12 @@ public sealed class ConvertOptionsReaderTests
     [Fact]
     public void Every_option_this_reader_names_is_a_row_of_the_FS10_section_2_table()
     {
-        // The reader spells six flags as literals. A row renamed in CliGrammar (which is itself held
+        // The reader spells most of these flags as literals. A row renamed in CliGrammar (which is itself held
         // against FS-10 §2 by CliGrammarContractTests) would leave those literals naming a flag the
         // parser no longer knows — and the reader would silently read nothing, because ValueOf of an
         // absent option is null and null means "at its default".
         string[] read =
-            ["--format", "--pages", "--sheets", "--dpi", "--png-pattern", "--title"];
+            ["--format", "--pages", "--sheets", "--default-paper", "--dpi", "--png-pattern", "--title"];
 
         foreach (string option in read)
         {
@@ -42,6 +43,7 @@ public sealed class ConvertOptionsReaderTests
         options.Format.ShouldBe(OutputFormat.Pdf);
         options.Pages.ShouldBe(ConvertOptions.AllPages);
         options.Sheets.ShouldBeNull();
+        options.DefaultPaper.ShouldBe(DefaultPaper.Letter);
         options.Dpi.ShouldBe(ConvertOptions.DefaultDpi);
         options.PngPattern.ShouldBe(ConvertOptions.DefaultPngPattern);
         options.Title.ShouldBeNull();
@@ -72,6 +74,30 @@ public sealed class ConvertOptionsReaderTests
         error.Message.ShouldContain("'pdfa'");
         error.Message.ShouldContain("'png'");
     }
+
+    [Theory]
+    [InlineData("letter", DefaultPaper.Letter)]
+    [InlineData("legal", DefaultPaper.Legal)]
+    [InlineData("a3", DefaultPaper.A3)]
+    [InlineData("a4", DefaultPaper.A4)]
+    [InlineData("a5", DefaultPaper.A5)]
+    public void Every_default_paper_is_read_and_reaches_the_echo(string token, DefaultPaper paper)
+    {
+        ConvertOptions options = Read("in.xlsx", "-o", "out.pdf", "--default-paper", token);
+
+        options.DefaultPaper.ShouldBe(paper);
+        Echo(options).ShouldContain($"\"defaultPaper\":\"{token}\"", Case.Sensitive);
+    }
+
+    [Theory]
+    [InlineData("A4")]
+    [InlineData("b4")]
+    [InlineData("9")]
+    [InlineData("")]
+    public void A_default_paper_that_is_none_is_refused_and_the_papers_are_named(string token) =>
+        Refuse("in.xlsx", "-o", "out.pdf", "--default-paper", token)
+            .Message.ShouldBe(
+                $"'--default-paper {token}' is not accepted: the papers are 'letter', 'legal', 'a3', 'a4', 'a5'");
 
     [Theory]
     [InlineData("4,1-2,2", "1-2,4")]

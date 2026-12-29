@@ -112,7 +112,8 @@ variables:
 RENDLIO_TIMEOUT=99 RENDLIO_CULTURE=de-DE RENDLIO_MAX_MEMORY=8589934592 \
 RENDLIO_FONTS_DIR=fonts-a:fonts-b \
 rendlio sheets convert input.xlsx -o out.pdf --report report.json \
-  --format pdfa --pages 1-2,4 --sheets "Summary,Q&A" --dpi 200 \
+  --format pdfa --pages 1-2,4 --sheets "Summary,Q&A" \
+  --range 'Summary!$A$1:$H$40' --range 'Q&A!A1:D200' --dpi 200 \
   --png-pattern "p{page}.png" --title "Quarterly report" --deterministic \
   --reference-date 2026-08-19 --timeout 60 --quiet
 ```
@@ -131,7 +132,7 @@ string on both platforms this repo gates on.
 The echo, byte for byte, as `ExpectedEcho` in the assertions below:
 
 ```json
-{"culture":"de-DE","deterministic":true,"dpi":200,"fontsDirs":["fonts-a","fonts-b"],"format":"pdfa","maxMemoryBytes":8589934592,"pages":"1-2,4","pngPattern":"p{page}.png","recalculate":"off","referenceDate":"2026-08-19","regionalProfile":null,"sandbox":false,"sheets":["Summary","Q\u0026A"],"timeoutSeconds":60,"title":"Quarterly report","useSystemFonts":false}
+{"activeSheet":false,"culture":"de-DE","defaultPaper":"letter","deterministic":true,"dpi":200,"fontsDirs":["fonts-a","fonts-b"],"format":"pdfa","maxMemoryBytes":8589934592,"pages":"1-2,4","pngPattern":"p{page}.png","ranges":["Summary!$A$1:$H$40","Q\u0026A!A1:D200"],"recalculate":"off","referenceDate":"2026-08-19","regionalProfile":null,"sandbox":false,"sheets":["Summary","Q\u0026A"],"splitSheets":false,"timeoutSeconds":60,"title":"Quarterly report","useSystemFonts":false}
 ```
 
 Three of those values are here because nothing else in the repo pins them end to end. The ampersand

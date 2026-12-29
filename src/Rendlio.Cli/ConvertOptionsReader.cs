@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Rendlio.Engine;
+using Rendlio.Layout;
 using Rendlio.NumberFormats;
 using Rendlio.Ooxml;
 using Rendlio.Render.Png;
@@ -56,8 +57,8 @@ internal sealed record EnvironmentOptions(
 /// <para>
 /// <b>Which rows this reads, and why the rest stay at their defaults.</b> The FS-10 §2 table is
 /// implemented by three fronts, one concern each, and all three have landed here: format and
-/// selection — <c>--format</c>, <c>--pages</c>, <c>--sheets</c>, <c>--dpi</c>,
-/// <c>--png-pattern</c> and <c>--title</c>; font, culture and recalculation — <c>--culture</c>,
+/// selection — <c>--format</c>, <c>--pages</c>, <c>--sheets</c>, <c>--default-paper</c>,
+/// <c>--dpi</c>, <c>--png-pattern</c> and <c>--title</c>; font, culture and recalculation — <c>--culture</c>,
 /// <c>--fonts-dir</c>, <c>--use-system-fonts</c>, <c>--recalculate</c> and
 /// <c>--reference-date</c>; and determinism, limits and diagnostic output —
 /// <c>--deterministic</c> here, with <c>--timeout</c> and <c>--max-memory</c> resolved by
@@ -148,6 +149,7 @@ public static class ConvertOptionsReader
     private const string ActiveSheetOption = CliGrammar.ActiveSheetOption;
     private const string RangeOption = CliGrammar.RangeOption;
     private const string SplitSheetsOption = CliGrammar.SplitSheetsOption;
+    private const string DefaultPaperOption = CliGrammar.DefaultPaperOption;
     private const string DpiOption = "--dpi";
     private const string PngPatternOption = "--png-pattern";
     private const string TitleOption = "--title";
@@ -209,6 +211,7 @@ public static class ConvertOptionsReader
         PageSelection pages = PageSelection.All;
         IReadOnlyList<string>? sheets = null;
         IReadOnlyList<string> ranges = [];
+        DefaultPaper defaultPaper = DefaultPaper.Letter;
         int dpi = ConvertOptions.DefaultDpi;
         string pngPattern = ConvertOptions.DefaultPngPattern;
         string culture = environment.Culture;
@@ -221,6 +224,7 @@ public static class ConvertOptionsReader
             || !TryReadRow(commandLine, PagesOption, ReadPages, ref pages, out error)
             || !TryReadRow(commandLine, SheetsOption, ReadSheets, ref sheets, out error)
             || !TryReadRanges(commandLine, ref ranges, out error)
+            || !TryReadRow(commandLine, DefaultPaperOption, ReadDefaultPaper, ref defaultPaper, out error)
             || !TryReadRow(commandLine, DpiOption, ReadDpi, ref dpi, out error)
             || !TryReadRow(commandLine, PngPatternOption, ReadPngPattern, ref pngPattern, out error)
             || !TryReadRow(commandLine, CultureOption, ReadCulture, ref culture, out error)
@@ -307,6 +311,7 @@ public static class ConvertOptionsReader
             ActiveSheet = commandLine.Has(ActiveSheetOption),
             Ranges = ranges,
             SplitSheets = commandLine.Has(SplitSheetsOption),
+            DefaultPaper = defaultPaper,
             Dpi = dpi,
             PngPattern = pngPattern,
 
@@ -336,7 +341,7 @@ public static class ConvertOptionsReader
             // a document ID derived from the input bytes and the FS-10 §7.1 byte form, content-
             // derived subset tags — and every one of those is the emitter's to apply. What this row
             // owes is that the run's own options say so, because that boolean is itself one of the
-            // sixteen keys §7.1 hashes: a --deterministic run whose echo read `false` would derive
+            // keys §7.1 hashes: a --deterministic run whose echo read `false` would derive
             // its document ID from a description of a different run.
             Deterministic = commandLine.Has(DeterministicOption),
             Sandbox = host.Sandbox.IsEnabled,
@@ -797,6 +802,28 @@ public static class ConvertOptionsReader
         sheets = names;
         why = null;
         return true;
+    }
+
+    private static bool ReadDefaultPaper(
+        string value,
+        out DefaultPaper paper,
+        [NotNullWhen(false)] out string? why)
+    {
+        foreach (DefaultPaper candidate in Enum.GetValues<DefaultPaper>())
+        {
+            // Ordinal, for ReadFormat's reason: `A4` is refused, and the refusal spells `a4`.
+            if (string.Equals(value, candidate.ToToken(), StringComparison.Ordinal))
+            {
+                paper = candidate;
+                why = null;
+                return true;
+            }
+        }
+
+        paper = DefaultPaper.Letter;
+        why = "the papers are "
+            + string.Join(", ", Enum.GetValues<DefaultPaper>().Select(static p => $"'{p.ToToken()}'"));
+        return false;
     }
 
     private static bool ReadDpi(string value, out int dpi, [NotNullWhen(false)] out string? why)

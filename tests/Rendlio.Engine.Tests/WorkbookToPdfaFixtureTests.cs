@@ -57,17 +57,17 @@ public sealed class WorkbookToPdfaFixtureTests
     /// reduced to one workbook under the other profile.
     /// </summary>
     /// <remarks>
-    /// <b>Re-measured at RE-1152, and again at RE-1154.</b> FS-10 §7.1 gained three keys at the
-    /// first — <c>activeSheet</c>, <c>ranges</c>, <c>splitSheets</c> — and a fourth,
-    /// <c>regionalProfile</c>, at the second; FS-07 §8.2 derives a deterministic document's
-    /// <c>/ID</c> from <c>SHA-256(inputBytes ‖ canonicalizedOptionsJson)</c>, so every key added to
-    /// the form moves this digest for an unchanged command line. §7.1 says so outright and calls it
-    /// an ordinary change before first public release. Nothing else about the document moved: the
+    /// <b>Re-measured at RE-1152, at RE-1154 and at RE-1922.</b> FS-10 §7.1 gained three keys at the
+    /// first — <c>activeSheet</c>, <c>ranges</c>, <c>splitSheets</c> — a fourth,
+    /// <c>regionalProfile</c>, at the second, and <c>defaultPaper</c> at the third; FS-07 §8.2 derives a
+    /// deterministic document's <c>/ID</c> from <c>SHA-256(inputBytes ‖ canonicalizedOptionsJson)</c>,
+    /// so every key added to the form moves this digest for an unchanged command line, as §7.1 says
+    /// outright. Nothing else about the document moved: the
     /// byte counts this class pins are unchanged, which is what says the sixteen id bytes are the
     /// whole of the difference.
     /// </remarks>
     private const string DeterministicPdfaSha256 =
-        "78b450f90a07cf46bc64a99fa4b8e2c3040e524f3e36f35ee7670a90f30c391b";
+        "e2e0164953869b1d1d74969232b96ffd0af6da81400a346d9e2e9ec98b0c04fd";
 
     /// <summary>
     /// The engine version <see cref="DeterministicPdfaSha256"/> and the byte counts below were
@@ -468,7 +468,7 @@ public sealed class WorkbookToPdfaFixtureTests
         run.Pdf.Length.ShouldBe(Pdf17ByteCount);
         Convert.ToHexString(SHA256.HashData(run.Pdf)).ToLowerInvariant()
             .ShouldBe(
-                "687e20c32f42978b8b4607b93cf14e39e30a84dfd67e17c5c4cb5498e26c2bba",
+                "ad771b17ebc409255d6dd52662d65610e813de210db77d714e5e4e44f62b8f3c",
                 "PDF/workbook-to-pdf's pinned digest, over the same bytes: the two fixtures' inputs "
                 + "are one file and `--format pdf` is unchanged by this fixture's existence.");
     }

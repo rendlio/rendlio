@@ -230,6 +230,17 @@
           "description": "write one document per selected sheet; -o names the directory they go into"
         },
         {
+          "long": "--default-paper",
+          "short": null,
+          "valueHint": "letter|legal|a3|a4|a5",
+          "envVar": null,
+          "default": "letter",
+          "required": false,
+          "repeatable": false,
+          "milestone": "M1",
+          "description": "paper for sheets that name none; a sheet that names its paper keeps it"
+        },
+        {
           "long": "--dpi",
           "short": null,
           "valueHint": "n",

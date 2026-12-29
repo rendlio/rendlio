@@ -545,10 +545,10 @@ public sealed class LayoutSeamRecordTests
     }
 
     [Fact]
-    public void The_four_later_rows_default_to_the_readings_their_own_FS_states()
+    public void The_later_rows_default_to_the_readings_their_own_FS_states()
     {
         // §4.3's "all visible worksheets in workbook order", FS-08 §3's "null means use the
-        // filename stem", a run that passed no --active-sheet, and one that passed no --range. Stated as a test rather than left to the
+        // filename stem", a run that passed no --active-sheet, no --range and no --default-paper. Stated as a test rather than left to the
         // signature, because these defaults are what every existing caller — this front's four
         // goldens included — is silently constructed under.
         var defaulted = new RenderOptions(true, default, CultureSpec.EnUs, "invoice.xlsx");
@@ -557,13 +557,14 @@ public sealed class LayoutSeamRecordTests
         defaulted.Title.ShouldBeNull();
         defaulted.ActiveSheetIndex.ShouldBeNull();
         defaulted.PrintRanges.ShouldBeEmpty();
+        defaulted.DefaultPaper.ShouldBe(DefaultPaper.Letter);
 
-        // And the shape that makes them defaults: one public constructor, whose last four
+        // And the shape that makes them defaults: one public constructor, whose last five
         // parameters are optional. A second constructor, or a required parameter, would be the
         // source break FS-14 §7 rule 3's reasoning exists to avoid.
         ParameterInfo[] parameters = typeof(RenderOptions).GetConstructors().ShouldHaveSingleItem().GetParameters();
 
-        parameters.Length.ShouldBe(8);
+        parameters.Length.ShouldBe(9);
         parameters.Take(4).ShouldAllBe(static parameter => !parameter.IsOptional);
         parameters.Skip(4).ShouldAllBe(static parameter => parameter.IsOptional);
     }
@@ -659,6 +660,11 @@ public sealed class LayoutSeamRecordTests
                     ]))
             .ParamName.ShouldBe("printRanges");
 
+        // A cast is the only way to build a paper that is none, and it would surface as a page of no size.
+        Should.Throw<ArgumentOutOfRangeException>(() =>
+                new RenderOptions(false, default, CultureSpec.EnUs, "in.xlsx", defaultPaper: (DefaultPaper)97))
+            .ParamName.ShouldBe("defaultPaper");
+
         // The documented defaults, which must construct: index 0 is a real sheet, a null range list
         // is "no --range" rather than a missing value, and both arrive that way from every caller
         // that passes neither flag.
@@ -669,14 +675,14 @@ public sealed class LayoutSeamRecordTests
     }
 
     [Fact]
-    public void RenderOptions_equality_covers_all_nine_of_its_members()
+    public void RenderOptions_equality_covers_all_of_its_members()
     {
         // The perturbation sweep above names RenderOptions as one of its two exclusions, because it
         // is the one seam type that is not a positional record — it validates, so it has a
-        // hand-written constructor and nine hand-written get-only properties. That is exactly the
+        // hand-written constructor and hand-written get-only properties. That is exactly the
         // shape where a member can be left out of equality: the positional records get theirs from
-        // the compiler, this one gets it from the compiler agreeing that nine backing fields exist.
-        // Add a tenth property with a field the constructor never assigns, or narrow one to a
+        // the compiler, this one gets it from the compiler agreeing that the backing fields exist.
+        // Add a property with a field the constructor never assigns, or narrow one to a
         // computed getter, and the type keeps compiling while two different option sets compare
         // equal — which a child caching a layout by its options would then serve from cache.
         //
@@ -715,6 +721,7 @@ public sealed class LayoutSeamRecordTests
             // either member is one equality can see.
             new(baseline.Deterministic, baseline.ReferenceDateTime, baseline.Culture, baseline.InputFileName, null, baseline.Title, 3, baseline.PrintRanges),
             new(baseline.Deterministic, baseline.ReferenceDateTime, baseline.Culture, baseline.InputFileName, sheets, baseline.Title, baseline.ActiveSheetIndex, []),
+            new(baseline.Deterministic, baseline.ReferenceDateTime, baseline.Culture, baseline.InputFileName, sheets, baseline.Title, baseline.ActiveSheetIndex, baseline.PrintRanges, DefaultPaper.A4),
         ];
 
         perturbed.Length.ShouldBe(
@@ -737,7 +744,7 @@ public sealed class LayoutSeamRecordTests
         }
 
         // And the other direction, so the sweep is not passing because every construction differs:
-        // two built from the same eight values are equal and hash alike. `sheets` and `printRanges`
+        // two built from the same values are equal and hash alike. `sheets` and `printRanges`
         // are the SAME list instances in both, deliberately — both members take part in equality by
         // reference, which is the trait the type documents and ConvertOptions and DocumentIr share,
         // so the rows above that perturb them are what pin their participation and this row is what

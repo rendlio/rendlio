@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Rendlio.Layout;
 using Rendlio.NumberFormats;
 using Rendlio.Ooxml;
 using Rendlio.Report;
@@ -48,6 +49,9 @@ public static class CanonicalOptions
 
     /// <summary><c>--culture</c> / <c>RENDLIO_CULTURE</c>: the resolved BCP-47 tag.</summary>
     public const string CultureKey = "culture";
+
+    /// <summary><c>--default-paper</c>.</summary>
+    public const string DefaultPaperKey = "defaultPaper";
 
     /// <summary><c>--deterministic</c>.</summary>
     public const string DeterministicKey = "deterministic";
@@ -117,6 +121,7 @@ public static class CanonicalOptions
     [
         ActiveSheetKey,
         CultureKey,
+        DefaultPaperKey,
         DeterministicKey,
         DpiKey,
         FontsDirsKey,
@@ -167,7 +172,7 @@ public static class CanonicalOptions
     /// <returns>The form, with every key of <see cref="Keys"/> present, in ordinal order.</returns>
     /// <exception cref="ArgumentNullException">Either argument is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// <paramref name="options"/> carries a format or recalculation mode that is not a declared
+    /// <paramref name="options"/> carries a format, a paper or a recalculation mode that is not a declared
     /// value, so it has no FS-10 §2 token to echo.
     /// </exception>
     public static JsonObject From(ConvertOptions options, ResourceLimits limits)
@@ -182,6 +187,7 @@ public static class CanonicalOptions
         {
             [ActiveSheetKey] = options.ActiveSheet,
             [CultureKey] = options.Culture,
+            [DefaultPaperKey] = options.DefaultPaper.ToToken(),
             [DeterministicKey] = options.Deterministic,
             [DpiKey] = options.Dpi,
             [FontsDirsKey] = Strings(options.FontsDirs),

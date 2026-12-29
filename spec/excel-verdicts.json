@@ -642,6 +642,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/LAY/default-paper/input.xlsx",
+      "sha256": "e09b300932636a54c5bc618e4825182843566212c47686e8e99bbf33d8afd6b3",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/default-paper/README.md §\"Excel verdict\" — an ordinary readable workbook: six worksheets of two inline strings each, five of them with a pageSetup that states no paper or code 0, 2, 5 or 10. Nothing in it is meant to be refused.",
+      "excelBuild": "16.0.20625"
+    },
+    {
       "path": "spec/fixtures/LAY/drawing-extent/input.xlsx",
       "sha256": "cd68ee91cc4e52d7cb79b44f5c819655c2164ea788258696ee49f8369ff9cbfa",
       "verdict": "opens",

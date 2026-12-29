@@ -9,24 +9,26 @@ namespace Rendlio.Layout;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Eight fields, because FS-03 consumes eight.</b> FS-03 §1 lists "render options (FS-10)" among
+/// <b>Only the fields FS-03 consumes.</b> FS-03 §1 lists "render options (FS-10)" among
 /// its inputs without enumerating them, and the module's text reaches for exactly these: §11.2's
 /// <c>&amp;D</c>/<c>&amp;T</c> need a date and a time and a rule for deterministic runs, §11.2's
 /// <c>&amp;D</c> formats "per FS-02 short-date for the render culture", §11.2's <c>&amp;F</c> is
-/// FS-09's <c>input.fileName</c>, §4.3 takes "sheet selection and order … from FS-10 (<c>--sheets</c>, <c>--active-sheet</c>)" and §4.1 lets <c>--range</c> replace a sheet's stored print area,
+/// FS-09's <c>input.fileName</c>, §4.3 takes "sheet selection and order … from FS-10 (<c>--sheets</c>, <c>--active-sheet</c>)", §4.1 lets <c>--range</c> replace a sheet's stored print area,
+/// §5.1 prints a sheet that names no paper on <c>--default-paper</c>,
 /// and §12's assembly is what produces the FS-08 §3 <c>meta</c> the document title rides on. Everything else FS-10 accepts — <c>--fonts-dir</c>,
 /// <c>--use-system-fonts</c>, <c>--dpi</c>, <c>--format</c>, the resource limits — is read by FS-06,
 /// FS-07 or FS-01 and would be a field here that no FS-03 sentence justifies.
 /// </para>
 /// <para>
-/// <b>The four later fields are optional parameters rather than a second constructor.</b> §13's
+/// <b>The later fields are optional parameters rather than a second constructor.</b> §13's
 /// sketch does not declare this type, so its shape is FS-03's prose and not a pinned signature, and
-/// each of the three carries the FS's own default when the caller states nothing:
+/// each of them carries the FS's own default when the caller states nothing:
 /// <see cref="Sheets"/> <see langword="null"/> for §4.3's "all visible worksheets in workbook
 /// order", <see cref="Title"/> <see langword="null"/> for FS-08 §3's "use the filename stem",
 /// <see cref="ActiveSheetIndex"/> <see langword="null"/> for a run that did not
-/// pass <c>--active-sheet</c>, and <see cref="PrintRanges"/> empty for one that passed no
-/// <c>--range</c>. That is FS-14 §7 rule 3's shape written with a validating constructor —
+/// pass <c>--active-sheet</c>, <see cref="PrintRanges"/> empty for one that passed no
+/// <c>--range</c>, and <see cref="DefaultPaper"/> Letter for one that passed no
+/// <c>--default-paper</c>. That is FS-14 §7 rule 3's shape written with a validating constructor —
 /// adding a row is a minor change and every existing caller keeps compiling.
 /// </para>
 /// <para>
@@ -70,6 +72,7 @@ public sealed record RenderOptions
     /// <param name="title">The document title, or <see langword="null"/>. See <see cref="Title"/>.</param>
     /// <param name="activeSheetIndex">FS-10's <c>--active-sheet</c>, already resolved. See <see cref="ActiveSheetIndex"/>.</param>
     /// <param name="printRanges">FS-10's <c>--range</c>, already parsed. See <see cref="PrintRanges"/>.</param>
+    /// <param name="defaultPaper">FS-10's <c>--default-paper</c>. See <see cref="DefaultPaper"/>.</param>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="culture"/> or <paramref name="inputFileName"/> is <see langword="null"/>, or
     /// <paramref name="sheets"/> carries a <see langword="null"/> name, or
@@ -78,7 +81,7 @@ public sealed record RenderOptions
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="activeSheetIndex"/> is negative. FS-10 §2's flag resolves it from
     /// <c>WorkbookModel.ActiveTab</c>, which is an index, so a negative one is a wiring fault and
-    /// not a selection of nothing.
+    /// not a selection of nothing. Or <paramref name="defaultPaper"/> is not a declared value.
     /// </exception>
     /// <exception cref="ArgumentException">
     /// Both <paramref name="sheets"/> and <paramref name="activeSheetIndex"/> are stated. FS-10 §2
@@ -94,7 +97,8 @@ public sealed record RenderOptions
         IReadOnlyList<string>? sheets = null,
         string? title = null,
         int? activeSheetIndex = null,
-        IReadOnlyList<NameArea>? printRanges = null)
+        IReadOnlyList<NameArea>? printRanges = null,
+        DefaultPaper defaultPaper = DefaultPaper.Letter)
     {
         // Guarded rather than left to the nullable annotations alone, for the reason
         // Rendlio.Report's ReportLocation is: these two arrive from OUTSIDE this assembly — the
@@ -146,6 +150,11 @@ public sealed record RenderOptions
             }
         }
 
+        if (!Enum.IsDefined(defaultPaper))
+        {
+            throw new ArgumentOutOfRangeException(nameof(defaultPaper), defaultPaper, null);
+        }
+
         Deterministic = deterministic;
         ReferenceDateTime = referenceDateTime;
         Culture = culture;
@@ -154,6 +163,7 @@ public sealed record RenderOptions
         Title = title;
         ActiveSheetIndex = activeSheetIndex;
         PrintRanges = printRanges ?? [];
+        DefaultPaper = defaultPaper;
     }
 
     /// <summary>
@@ -360,4 +370,10 @@ public sealed record RenderOptions
     /// </para>
     /// </remarks>
     public IReadOnlyList<NameArea> PrintRanges { get; }
+
+    /// <summary>
+    /// FS-10's <c>--default-paper</c>: what a sheet prints on that names no paper (FS-03 §5.1). A sheet
+    /// that names one keeps it.
+    /// </summary>
+    public DefaultPaper DefaultPaper { get; }
 }

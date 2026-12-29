@@ -88,7 +88,8 @@ What does not work yet, or is not built:
 
 - **No Office, no LibreOffice, no network.** One self-contained engine; nothing phones home.
 - **Excel's print model:** print areas, print titles, page breaks, scaling, headers and footers,
-  merged cells.
+  merged cells. A sheet that names no paper prints on Letter, or (after 1.0.2) on the paper you name with
+  `--default-paper`, for example `a4`.
 - **Number formats** with Excel's rules, including locale tokens and regional profiles.
 - **Charts and pictures:** column, bar and line charts with axes, titles, legends and gridlines;
   anchored JPEG and PNG pictures.

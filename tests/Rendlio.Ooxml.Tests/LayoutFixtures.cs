@@ -86,6 +86,12 @@ internal static class LayoutFixtures
     /// </summary>
     internal const string PaperOrientation = "LAY/paper-orientation";
 
+    /// <summary>
+    /// FS-03 §5.1 — the three ways a sheet can name no paper, beside codes 2 and 10 and a sheet that
+    /// names Legal. FS-10 §2's <c>--default-paper</c> moves the first three and no other.
+    /// </summary>
+    internal const string DefaultPaper = "LAY/default-paper";
+
     /// <summary>FS-03 §5.3 step 1 — the fixed-scale clamp, and the fit branch that skips it.</summary>
     internal const string ScaleClamp = "LAY/scale-clamp";
 
@@ -137,6 +143,10 @@ internal static class LayoutFixtures
     /// <summary><see cref="PaperOrientation"/>'s four sheets, in workbook order.</summary>
     internal static IReadOnlyList<string> PaperSheets { get; } =
         ["A4Landscape", "UnknownCode", "ExplicitDimensions", "Default"];
+
+    /// <summary><see cref="DefaultPaper"/>'s six sheets, in workbook order.</summary>
+    internal static IReadOnlyList<string> DefaultPaperNames { get; } =
+        ["NoPageSetup", "NoCode", "CodeZero", "LetterSmall", "A4Small", "Legal"];
 
     /// <summary><see cref="ScaleClamp"/>'s four sheets, in workbook order.</summary>
     internal static IReadOnlyList<string> ScaleSheets { get; } =
@@ -226,7 +236,7 @@ internal static class LayoutFixtures
 
     /// <summary>Every fixture this generator can produce, in the order FS-03's fixture table lists them.</summary>
     internal static IReadOnlyList<string> All =>
-        [.. GridMetrics, PaperOrientation, ScaleClamp, BackgroundImage];
+        [.. GridMetrics, PaperOrientation, DefaultPaper, ScaleClamp, BackgroundImage];
 
     /// <summary>Builds a fixture's <c>input.xlsx</c>.</summary>
     /// <param name="fixture">The <c>AREA/name</c> id of one of <see cref="All"/>.</param>
@@ -240,6 +250,7 @@ internal static class LayoutFixtures
         ColHiddenOutline => Package("Outline", ColHiddenOutlineSheet()),
         RowHeights => Package("Rows", RowHeightsSheet()),
         PaperOrientation => Package(PaperSheets, PaperOrientationSheets()),
+        DefaultPaper => Package(DefaultPaperNames, DefaultPaperSheets()),
         ScaleClamp => Package(ScaleSheets, ScaleClampSheets()),
         BackgroundImage => BackgroundImagePackage(),
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown LAY fixture."),
@@ -378,6 +389,30 @@ internal static class LayoutFixtures
 
         // No print markup at all — §5's defaults, which is the most common input there is.
         Worksheet(["Default", "no print markup at all", "expect Letter portrait at 100%"]),
+    ];
+
+    /// <summary>The six worksheet parts of <see cref="DefaultPaper"/>, in workbook order.</summary>
+    /// <returns>Each sheet's part content.</returns>
+    private static IReadOnlyList<string> DefaultPaperSheets() =>
+    [
+        Worksheet(["No pageSetup at all", "names no paper"]),
+
+        // Landscape, so the run's paper is seen to be turned as a named one is.
+        Worksheet(
+            ["pageSetup without paperSize, landscape", "names no paper"],
+            printMarkup: FullMargins + """<pageSetup orientation="landscape"/>"""),
+        Worksheet(
+            ["paperSize=0", "names no paper"],
+            printMarkup: FullMargins + """<pageSetup paperSize="0"/>"""),
+        Worksheet(
+            ["paperSize=2, Letter Small", "expect Letter"],
+            printMarkup: FullMargins + """<pageSetup paperSize="2"/>"""),
+        Worksheet(
+            ["paperSize=10, A4 Small", "expect A4"],
+            printMarkup: FullMargins + """<pageSetup paperSize="10"/>"""),
+        Worksheet(
+            ["paperSize=5, Legal", "expect Legal, whatever the default paper"],
+            printMarkup: FullMargins + """<pageSetup paperSize="5"/>"""),
     ];
 
     /// <summary>The four worksheet parts of <see cref="ScaleClamp"/>, in workbook order.</summary>

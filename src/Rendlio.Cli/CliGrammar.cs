@@ -1,5 +1,6 @@
 using System.Globalization;
 using Rendlio.Engine;
+using Rendlio.Layout;
 using Rendlio.Ooxml;
 
 namespace Rendlio.Cli;
@@ -101,7 +102,7 @@ public static class CliGrammar
     /// Named for the reason <see cref="QuietOption"/> gives, which applies to this row with one
     /// extra consequence: an unread <c>--deterministic</c> does not merely lose a flag, it leaves
     /// the FS-10 §7.1 echo saying <c>false</c> for a run that asked for <c>true</c> — and that
-    /// boolean is one of the sixteen keys FS-07 §8.2 hashes into a document ID.
+    /// boolean is one of the keys FS-07 §8.2 hashes into a document ID.
     /// </remarks>
     public const string DeterministicOption = "--deterministic";
 
@@ -133,6 +134,9 @@ public static class CliGrammar
 
     /// <summary>FS-10 §2's <c>--split-sheets</c>: one document per selected sheet.</summary>
     public const string SplitSheetsOption = "--split-sheets";
+
+    /// <summary>FS-10 §2's <c>--default-paper</c>: what a sheet prints on that names no paper.</summary>
+    public const string DefaultPaperOption = "--default-paper";
 
     /// <summary>FS-10 §2's <c>--culture</c>, which §3 also gives <c>diagnose</c>.</summary>
     public const string CultureOption = "--culture";
@@ -357,6 +361,14 @@ public static class CliGrammar
             Value = OptionValue.None,
             Default = "off",
             Help = "write one document per selected sheet; -o names the directory they go into",
+        },
+        new()
+        {
+            Name = DefaultPaperOption,
+            Value = OptionValue.Choice,
+            Choices = [.. Enum.GetValues<DefaultPaper>().Select(static paper => paper.ToToken())],
+            Default = DefaultPaper.Letter.ToToken(),
+            Help = "paper for sheets that name none; a sheet that names its paper keeps it",
         },
         new()
         {

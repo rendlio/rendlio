@@ -122,7 +122,7 @@ features:
   - { id: F-LAY-merge,           area: LAY, title: "merged-cell layout",                                milestone: M1,  fs: FS-03, fixtures: [LAY/merged-layout, LAY/assembly-order] }
   - { id: F-LAY-page-order,      area: LAY, title: "downThenOver / overThenDown",                       milestone: M1,  fs: FS-03, fixtures: [LAY/page-order] }
   - { id: F-LAY-pagination,      area: LAY, title: "automatic pagination",                              milestone: M1,  fs: FS-03, fixtures: [LAY/oversize-column, LAY/pagination-basic, LAY/drawing-frame-pages] }
-  - { id: F-LAY-paper,           area: LAY, title: "Paper size, explicit paper dimensions, orientation",      milestone: M1,  fs: FS-03, fixtures: [LAY/paper-orientation] }
+  - { id: F-LAY-paper,           area: LAY, title: "Paper size, explicit paper dimensions, orientation",      milestone: M1,  fs: FS-03, fixtures: [LAY/default-paper, LAY/paper-orientation] }
   - { id: F-LAY-print-area,      area: LAY, title: "_xlnm.Print_Area incl. multi-range",                milestone: M1,  fs: FS-03, fixtures: [LAY/print-area-multi, LAY/print-area-whole-column] }
   - { id: F-LAY-print-errors,    area: LAY, title: "pageSetup/@errors display",                         milestone: M1,  fs: FS-03 }
   - { id: F-LAY-rotation,        area: LAY, title: "text rotation 1–180",                               milestone: M1,  fs: FS-03, fixtures: [LAY/rotation-45, LAY/rotation-wrap, LAY/assembly-order] }

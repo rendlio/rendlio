@@ -185,11 +185,18 @@ All from `xl/worksheets/sheetN.xml` `pageSetup`, `pageMargins`, `printOptions`, 
 
 ### 5.1 Paper size
 
-`pageSetup/@paperSize` (default **1**). If `@paperWidth`/`@paperHeight` are both present (ST_PositiveUniversalMeasure, e.g. `210mm`, `8.5in`; units mm|cm|in|pt|pc|pi), they override the code. Unknown code without explicit dimensions → Letter + `W3001`.
+`pageSetup/@paperSize`. If `@paperWidth`/`@paperHeight` are both present (ST_PositiveUniversalMeasure, e.g. `210mm`, `8.5in`; units mm|cm|in|pt|pc|pi), they override the code. Unknown code without explicit dimensions → Letter + `W3001`.
+
+**A sheet names no paper** when it states neither both dimensions nor a code: it has no `pageSetup`, its `pageSetup` leaves `@paperSize` out, or the code is `0`. It prints on the run's **default paper**, FS-10 §2's `--default-paper`: Letter, the file format's own default, unless the run says otherwise. Nothing is reported, because nothing is approximated. The option reaches no other sheet: one that names a paper keeps it, and one with an unknown code did name one, so it stays Letter + `W3001`.
+
+Excel asks the printer. Measured on 2026-12-29 with Excel 16.0.20625 and "Microsoft Print to PDF" holding A4: a sheet without `pageSetup` and a sheet with code `0` print on A4, the printer's paper; a `pageSetup` that only leaves the attribute out prints on Letter, and on the printer's paper if it says `usePrinterDefaults="0"`. This engine has no printer to ask, and to a person who names a default paper the three are one case: the workbook says nothing about paper.
+
+In the same export codes 2 and 10, Letter and A4 "small", came out on the whole sheet of Letter and of A4, and codes 17 to 19, 24 to 26, 29 to 31, 33 and 34 in the sizes below. The printer has no paper for codes 4, 14, 15 and 16 and printed them on its own A4; their rows are the sizes the file format gives them. It has none for 21 to 23, 32, 35, 36 and 38 to 41 either; those have no row, because their size is not measured.
 
 | Code | Name | Size | Points (w × h, portrait) |
 |---|---|---|---|
 | 1 | Letter | 8.5 × 11 in | 612 × 792 |
+| 2 | Letter Small | 8.5 × 11 in | 612 × 792 |
 | 3 | Tabloid | 11 × 17 in | 792 × 1224 |
 | 4 | Ledger | 17 × 11 in | 1224 × 792 |
 | 5 | Legal | 8.5 × 14 in | 612 × 1008 |
@@ -197,15 +204,27 @@ All from `xl/worksheets/sheetN.xml` `pageSetup`, `pageMargins`, `printOptions`, 
 | 7 | Executive | 7.25 × 10.5 in | 522 × 756 |
 | 8 | A3 | 297 × 420 mm | 841.89 × 1190.55 |
 | 9 | A4 | 210 × 297 mm | 595.28 × 841.89 |
+| 10 | A4 Small | 210 × 297 mm | 595.28 × 841.89 |
 | 11 | A5 | 148 × 210 mm | 419.53 × 595.28 |
 | 12 | B4 (JIS) | 257 × 364 mm | 728.50 × 1031.81 |
 | 13 | B5 (JIS) | 182 × 257 mm | 515.91 × 728.50 |
 | 14 | Folio | 8.5 × 13 in | 612 × 936 |
 | 15 | Quarto | 215 × 275 mm | 609.45 × 779.53 |
 | 16 | 10×14 | 10 × 14 in | 720 × 1008 |
+| 17 | 11×17 | 11 × 17 in | 792 × 1224 |
+| 18 | Note | 8.5 × 11 in | 612 × 792 |
+| 19 | Envelope #9 | 3.875 × 8.875 in | 279 × 639 |
 | 20 | Envelope #10 | 4.125 × 9.5 in | 297 × 684 |
+| 24 | C sheet | 17 × 22 in | 1224 × 1584 |
+| 25 | D sheet | 22 × 34 in | 1584 × 2448 |
+| 26 | E sheet | 34 × 44 in | 2448 × 3168 |
 | 27 | Envelope DL | 110 × 220 mm | 311.81 × 623.62 |
 | 28 | Envelope C5 | 162 × 229 mm | 459.21 × 649.13 |
+| 29 | Envelope C3 | 324 × 458 mm | 918.43 × 1298.27 |
+| 30 | Envelope C4 | 229 × 324 mm | 649.13 × 918.43 |
+| 31 | Envelope C6 | 114 × 162 mm | 323.15 × 459.21 |
+| 33 | Envelope B4 | 250 × 353 mm | 708.66 × 1000.63 |
+| 34 | Envelope B5 | 176 × 250 mm | 498.90 × 708.66 |
 | 37 | Envelope Monarch | 3.875 × 7.5 in | 279 × 540 |
 | 43 | Japanese postcard | 100 × 148 mm | 283.46 × 419.53 |
 | 66 | A2 | 420 × 594 mm | 1190.55 × 1683.78 |
@@ -944,6 +963,7 @@ That is a claim about every directory under `spec/fixtures/LAY/` — fifty of th
 | print-area-multi | §4.1 | two ranges → pages concatenated in listed order; no trimming inside explicit area |
 | print-area-whole-column | §4.1's whole-axis rule, OPEN-48 | `Columns!$A:$H` over cells spanning rows 4–43 and columns B–D prints `A4:H43` — both corners of the *rows* met with FS-01 §3's used range, and all eight stated columns kept though five hold nothing; `Rows!$3:$9` over cells spanning columns C–F and rows 5–6 prints `C3:F9`, the same rule transposed. One page each, so a clip written for one axis only, or one that met the stated axis too, moves a golden |
 | paper-orientation | §5.1–5.2 | A4 landscape pages are 841.89 × 595.28 pt; unknown code 99 → Letter + W3001 |
+| default-paper *(assertions)* | §5.1's sheets that name no paper, FS-10 §2's `--default-paper`, codes 2 and 10 | no `pageSetup`, no `@paperSize` and code 0 → Letter, and A4 under `--default-paper a4`; code 2 → Letter, 10 → A4 and 5 → Legal in both runs; no warning |
 | fit-to-width | §5.3 | fitToWidth=1,fitToHeight=0 → 1 strip; scale = largest passing integer; manual breaks ignored + W3005 |
 | scale-clamp | §5.3 | scale=500 → 400 + W3002 |
 | titles-repeat | §6.1 | rows 1–2 repeat on pages 2+; page-1 no duplication; titles reduce body budget |

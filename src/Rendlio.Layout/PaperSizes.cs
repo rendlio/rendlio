@@ -22,8 +22,8 @@ internal readonly record struct PaperSize(double WidthPt, double HeightPt)
 }
 
 /// <summary>
-/// FS-03 §5.1's paper-size table — the twenty-one <c>pageSetup/@paperSize</c> codes the module
-/// resolves, and the two unit conversions that produce them.
+/// FS-03 §5.1's paper-size table — the <c>pageSetup/@paperSize</c> codes the module resolves, and the
+/// two unit conversions that produce them.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -44,10 +44,13 @@ internal readonly record struct PaperSize(double WidthPt, double HeightPt)
 internal static class PaperSizes
 {
     /// <summary>
-    /// §5.1's default when <c>@paperSize</c> is absent: <b>1</b>, Letter. Stated by §5.1 in its own
-    /// first sentence ("<c>pageSetup/@paperSize</c> (default <b>1</b>)").
+    /// The code that names no paper: <b>0</b>. Excel reads it as no code at all and prints on whatever
+    /// the printer holds (§5.1), so here it takes the run's default paper.
     /// </summary>
-    internal const int DefaultCode = 1;
+    internal const int NoPaperCode = 0;
+
+    /// <summary>Letter's code, <b>1</b>.</summary>
+    internal const int LetterCode = 1;
 
     /// <summary>Points per inch — FS-00 §6's unit, and §5.1's inch rows multiply by it.</summary>
     internal const double PointsPerInch = 72.0;
@@ -61,7 +64,8 @@ internal static class PaperSizes
 
     private static readonly FrozenDictionary<int, PaperSize> Table = new Dictionary<int, PaperSize>
     {
-        [1] = Inches(8.5, 11),
+        [LetterCode] = Inches(8.5, 11),
+        [2] = Inches(8.5, 11),
         [3] = Inches(11, 17),
         [4] = Inches(17, 11),
         [5] = Inches(8.5, 14),
@@ -69,15 +73,27 @@ internal static class PaperSizes
         [7] = Inches(7.25, 10.5),
         [8] = Millimetres(297, 420),
         [9] = Millimetres(210, 297),
+        [10] = Millimetres(210, 297),
         [11] = Millimetres(148, 210),
         [12] = Millimetres(257, 364),
         [13] = Millimetres(182, 257),
         [14] = Inches(8.5, 13),
         [15] = Millimetres(215, 275),
         [16] = Inches(10, 14),
+        [17] = Inches(11, 17),
+        [18] = Inches(8.5, 11),
+        [19] = Inches(3.875, 8.875),
         [20] = Inches(4.125, 9.5),
+        [24] = Inches(17, 22),
+        [25] = Inches(22, 34),
+        [26] = Inches(34, 44),
         [27] = Millimetres(110, 220),
         [28] = Millimetres(162, 229),
+        [29] = Millimetres(324, 458),
+        [30] = Millimetres(229, 324),
+        [31] = Millimetres(114, 162),
+        [33] = Millimetres(250, 353),
+        [34] = Millimetres(176, 250),
         [37] = Inches(3.875, 7.5),
         [43] = Millimetres(100, 148),
         [66] = Millimetres(420, 594),
@@ -85,10 +101,10 @@ internal static class PaperSizes
     }.ToFrozenDictionary();
 
     /// <summary>
-    /// The size §5.1's <see cref="DefaultCode"/> row names — Letter, and also the size §5.1
-    /// substitutes for a code it does not know.
+    /// The size §5.1's <see cref="LetterCode"/> row names, which §5.1 also substitutes for a code it
+    /// does not know.
     /// </summary>
-    internal static PaperSize Letter => Table[DefaultCode];
+    internal static PaperSize Letter => Table[LetterCode];
 
     /// <summary>How many rows §5.1's table has, so a test can say the transcription is complete.</summary>
     internal static int Count => Table.Count;
@@ -102,6 +118,20 @@ internal static class PaperSizes
     /// <param name="size">The size in points, portrait.</param>
     /// <returns>Whether §5.1's table has a row for the code.</returns>
     internal static bool TryGet(int code, out PaperSize size) => Table.TryGetValue(code, out size);
+
+    /// <summary>The size of a paper <c>--default-paper</c> names, out of the same table.</summary>
+    /// <param name="paper">The paper.</param>
+    /// <returns>The size in points, portrait.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="paper"/> is not a declared value.</exception>
+    internal static PaperSize Of(DefaultPaper paper) => Table[paper switch
+    {
+        DefaultPaper.Letter => LetterCode,
+        DefaultPaper.Legal => 5,
+        DefaultPaper.A3 => 8,
+        DefaultPaper.A4 => 9,
+        DefaultPaper.A5 => 11,
+        _ => throw new ArgumentOutOfRangeException(nameof(paper), paper, null),
+    }];
 
     /// <summary>A row §5.1 states in inches.</summary>
     /// <param name="width">The width in inches.</param>

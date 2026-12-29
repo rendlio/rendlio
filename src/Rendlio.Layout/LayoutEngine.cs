@@ -530,7 +530,8 @@ public sealed class LayoutEngine : ILayoutEngine
                 // because this parameter is optional: SheetPaginator.Paginate is reached from a
                 // dozen test call sites that state no override, and a run with no --range is
                 // exactly that state.
-                printRanges: options.PrintRanges);
+                printRanges: options.PrintRanges,
+                defaultPaper: options.DefaultPaper);
 
             // §7's headings half is a sheet-level fact and is flagged before any page of the sheet
             // exists — including for a worksheet that prints none, which asked all the same, so it is

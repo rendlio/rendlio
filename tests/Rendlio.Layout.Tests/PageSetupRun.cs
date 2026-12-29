@@ -69,16 +69,20 @@ internal static class PageSetupRun
 
     /// <summary>Resolves a sheet built from one print carrier.</summary>
     /// <param name="print">The carrier, or <see langword="null"/> for a sheet that states nothing.</param>
+    /// <param name="defaultPaper">FS-10 §2's <c>--default-paper</c>.</param>
     /// <returns>The outcome.</returns>
-    internal static PageSetupRunResult Resolve(PrintSettings? print) => Resolve(Sheet(print));
+    internal static PageSetupRunResult Resolve(
+        PrintSettings? print,
+        DefaultPaper defaultPaper = DefaultPaper.Letter) => Resolve(Sheet(print), defaultPaper);
 
     /// <summary>Resolves a sheet.</summary>
     /// <param name="sheet">The sheet.</param>
+    /// <param name="defaultPaper">FS-10 §2's <c>--default-paper</c>.</param>
     /// <returns>The outcome.</returns>
-    internal static PageSetupRunResult Resolve(Sheet sheet)
+    internal static PageSetupRunResult Resolve(Sheet sheet, DefaultPaper defaultPaper = DefaultPaper.Letter)
     {
         var builder = new ReportBuilder(LayoutWarnings.Messages);
-        ResolvedPageSetup setup = PageSetupResolver.Resolve(sheet, builder);
+        ResolvedPageSetup setup = PageSetupResolver.Resolve(sheet, builder, defaultPaper);
 
         return new PageSetupRunResult(setup, builder.Build(Envelope()));
     }

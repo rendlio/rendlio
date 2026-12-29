@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using Rendlio.Layout;
 using Rendlio.NumberFormats;
 using Rendlio.Ooxml;
 using Rendlio.Report;
@@ -271,6 +272,7 @@ public sealed class CanonicalOptionsTests
 
         Text(form, CanonicalOptions.FormatKey).ShouldBe("\"pdf\"");
         Text(form, CanonicalOptions.PagesKey).ShouldBe("\"all\"");
+        Text(form, CanonicalOptions.DefaultPaperKey).ShouldBe("\"letter\"");
         Text(form, CanonicalOptions.DpiKey).ShouldBe("150");
         Text(form, CanonicalOptions.CultureKey).ShouldBe("\"en-US\"");
         Text(form, CanonicalOptions.PngPatternKey).ShouldBe("\"{stem}-{page}.png\"");
@@ -423,6 +425,7 @@ public sealed class CanonicalOptionsTests
 
         yield return (CanonicalOptions.ActiveSheetKey, new ConvertOptions { ActiveSheet = true }, defaults);
         yield return (CanonicalOptions.CultureKey, new ConvertOptions { Culture = "de-DE" }, defaults);
+        yield return (CanonicalOptions.DefaultPaperKey, new ConvertOptions { DefaultPaper = DefaultPaper.A4 }, defaults);
         yield return (CanonicalOptions.DeterministicKey, new ConvertOptions { Deterministic = true }, defaults);
         yield return (CanonicalOptions.DpiKey, new ConvertOptions { Dpi = 200 }, defaults);
         yield return (

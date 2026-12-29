@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using Rendlio.Layout;
 using Rendlio.NumberFormats;
 using Rendlio.Report;
 
@@ -221,6 +222,12 @@ public sealed record ConvertOptions
     /// </para>
     /// </remarks>
     public bool SplitSheets { get; init; }
+
+    /// <summary>
+    /// What a sheet prints on that names no paper — <c>--default-paper</c>, default
+    /// <see cref="DefaultPaper.Letter"/>. A sheet that names its paper keeps it (FS-03 §5.1).
+    /// </summary>
+    public DefaultPaper DefaultPaper { get; init; } = DefaultPaper.Letter;
 
     /// <summary>Raster resolution for PNG — <c>--dpi</c>, default <see cref="DefaultDpi"/>.</summary>
     /// <remarks>

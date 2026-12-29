@@ -472,7 +472,8 @@ public static class WorkbookConversion
             options.Sheets,
             options.Title,
             activeSheetIndex,
-            printRanges);
+            printRanges,
+            options.DefaultPaper);
 
         // ---- FS-00 §3 stage 5. ----
         LayoutResult layout = governor.RunStage(

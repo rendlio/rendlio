@@ -149,6 +149,62 @@ public sealed class PageSetupResolutionTests
     }
 
     [Theory]
+    [InlineData(null, null)]
+    [InlineData(0, null)]
+    [InlineData(null, "210mm")]
+    [InlineData(0, "210mm")]
+    public void A_sheet_that_names_no_paper_prints_on_the_default_paper(int? code, string? width)
+    {
+        // §5.1: no attribute, or code 0, which Excel 16.0.20625 prints on the printer's paper as it does a
+        // sheet without a pageSetup. A width without its height is no paper either (OPEN-16).
+        PageSetup setup = PageSetupRun.EmptyPageSetup with { PaperSize = code, PaperWidth = width };
+
+        PageSetupRunResult asItIs = PageSetupRun.Resolve(PageSetupRun.Print(setup));
+        (asItIs.Setup.PaperWPt, asItIs.Setup.PaperHPt).ShouldBe((612.0, 792.0));
+
+        PageSetupRunResult onA4 = PageSetupRun.Resolve(PageSetupRun.Print(setup), DefaultPaper.A4);
+        onA4.Setup.PaperWPt.ShouldBe(210.0 * 72.0 / 25.4, tolerance: Eps);
+        onA4.Setup.PaperHPt.ShouldBe(297.0 * 72.0 / 25.4, tolerance: Eps);
+
+        // Nothing is approximated, so nothing is said: code 0 used to be W3001.
+        foreach (PageSetupRunResult run in new[] { asItIs, onA4 })
+        {
+            run.Warnings.ShouldBeEmpty();
+            run.Feature(Features.F_LAY_Paper, FeatureStatus.Rendered).Count.ShouldBe(1);
+        }
+    }
+
+    [Fact]
+    public void A_sheet_without_print_markup_takes_the_default_paper_turned_only_when_it_asks()
+    {
+        PageSetupRunResult portrait = PageSetupRun.Resolve(print: null, DefaultPaper.A4);
+        portrait.Setup.PaperWPt.ShouldBe(210.0 * 72.0 / 25.4, tolerance: Eps);
+
+        PageSetupRunResult landscape = PageSetupRun.Resolve(
+            PageSetupRun.Print(PageSetupRun.EmptyPageSetup with { Orientation = "landscape" }),
+            DefaultPaper.A4);
+        landscape.Setup.PaperWPt.ShouldBe(297.0 * 72.0 / 25.4, tolerance: Eps);
+        landscape.Setup.PaperHPt.ShouldBe(210.0 * 72.0 / 25.4, tolerance: Eps);
+    }
+
+    [Fact]
+    public void A_sheet_that_names_a_paper_keeps_it_whatever_the_default_paper()
+    {
+        static PageSetupRunResult On(PageSetup setup) =>
+            PageSetupRun.Resolve(PageSetupRun.Print(setup), DefaultPaper.A4);
+
+        PageSetup empty = PageSetupRun.EmptyPageSetup;
+        On(empty with { PaperSize = 1 }).Setup.PaperHPt.ShouldBe(792.0);
+        On(empty with { PaperSize = 5 }).Setup.PaperHPt.ShouldBe(1008.0);
+        On(empty with { PaperWidth = "8.5in", PaperHeight = "11in" }).Setup.PaperHPt.ShouldBe(792.0);
+
+        // An unknown code is a name too, only not one §5.1 knows: Letter, and it is said.
+        PageSetupRunResult unknown = On(empty with { PaperSize = 99 });
+        unknown.Setup.PaperHPt.ShouldBe(792.0);
+        unknown.Count(LayoutWarnings.UnknownPaperSize).ShouldBe(1);
+    }
+
+    [Theory]
     [InlineData(null, false)]
     [InlineData("default", false)]
     [InlineData("portrait", false)]
