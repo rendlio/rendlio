@@ -109,11 +109,35 @@ public sealed class FillsTests
             ["##......", ".##.....", "..##....", "...##...", "....##..", ".....##.", "......##", "#......#"]);
         Picture(PatternType.LightUp).ShouldBe(
             ["...##...", "..##....", ".##.....", "##......", "#......#", "......##", ".....##.", "....##.."]);
-
-        static string[] Picture(PatternType pattern) =>
-            [.. Enumerable.Range(0, 8).Select(row => string.Concat(Enumerable.Range(0, 8).Select(
-                column => (PatternFills.Tile(pattern) >> (63 - (8 * row) - column) & 1) == 1 ? '#' : '.')))];
     }
+
+    [Theory]
+    [InlineData(PatternType.None, "........ ........ ........ ........ ........ ........ ........ ........")]
+    [InlineData(PatternType.Solid, "######## ######## ######## ######## ######## ######## ######## ########")]
+    [InlineData(PatternType.Gray0625, "#....... ........ ........ ........ ....#... ........ ........ ........")]
+    [InlineData(PatternType.Gray125, "#....... ........ ....#... ........ #....... ........ ....#... ........")]
+    [InlineData(PatternType.LightGray, "#...#... ........ ..#...#. ........ #...#... ........ ..#...#. ........")]
+    [InlineData(PatternType.MediumGray, "#...#... ..#...#. #...#... ..#...#. #...#... ..#...#. #...#... ..#...#.")]
+    [InlineData(PatternType.DarkGray, "#.#.#.#. .#.#.#.# #.#.#.#. .#.#.#.# #.#.#.#. .#.#.#.# #.#.#.#. .#.#.#.#")]
+    [InlineData(PatternType.LightGrid, "######## ######## ##...... ##...... ##...... ##...... ##...... ##......")]
+    [InlineData(PatternType.LightTrellis, "##.##... .###.... .###.... ##.##... #...##.# .....### .....### #...##.#")]
+    [InlineData(PatternType.DarkHorizontal, "######## ######## ######## ######## ........ ........ ........ ........")]
+    [InlineData(PatternType.DarkVertical, "####.... ####.... ####.... ####.... ####.... ####.... ####.... ####....")]
+    [InlineData(PatternType.DarkDown, "####.... .####... ..####.. ...####. ....#### #....### ##....## ###....#")]
+    [InlineData(PatternType.DarkUp, "..####.. .####... ####.... ###....# ##....## #....### ....#### ...####.")]
+    [InlineData(PatternType.DarkGrid, "####.... ####.... ####.... ####.... ....#### ....#### ....#### ....####")]
+    [InlineData(PatternType.DarkTrellis, "######## .######. ..####.. .######. ######## ###..### ##....## ###..###")]
+    public void The_other_tiles_are_the_ones_in_Excels_own_page(PatternType pattern, string rows)
+    {
+        // `none` and `solid` have no picture of their own. The others were decoded on 2026-12-30 from the PDF that
+        // Excel 16.0.20625 makes of STY/pattern-fills-all, not from the table under test. Six of them cover half of
+        // the tile, so their coverage cannot tell them apart.
+        string.Join(' ', Picture(pattern)).ShouldBe(rows);
+    }
+
+    private static string[] Picture(PatternType pattern) =>
+        [.. Enumerable.Range(0, 8).Select(row => string.Concat(Enumerable.Range(0, 8).Select(
+            column => (PatternFills.Tile(pattern) >> (63 - (8 * row) - column) & 1) == 1 ? '#' : '.')))];
 
     [Theory]
     [MemberData(nameof(RoundingTies))]
