@@ -72,7 +72,8 @@ Known to be unfair, and left as it is: a header that asks for the time says when
 
 What Excel says about a workbook is asked once and written into its `excel.json`, also that it does not open it.
 To have it asked again, delete that file. That Excel itself ended is no answer: then nothing is written, and the
-next run asks again.
+next run asks again. A workbook without Excel's PDF is named and keeps none of the others from being measured;
+there is no total then if it is one of those the number is made of. One with a password is refused.
 
 ## What a person sees first
 

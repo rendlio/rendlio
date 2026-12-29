@@ -158,8 +158,22 @@ internal static class Comparison
     {
         DocumentText text = TextLayer.Extract(pdf, ct);
         return text.Unreadable is null
-            ? TurnedText.TakeOut(pdf, text.Pages, ct)
+            ? [.. text.Pages.Select(Upright)]
             : throw new InvalidOperationException("The words of a PDF could not be read: " + text.Unreadable);
+    }
+
+    /// <summary>A page without its turned text, which is in no count of words, on both sides alike.</summary>
+    /// <remarks>
+    /// A heading turned by 90 degrees is a heading for whoever looks at the page and nothing for whoever counts
+    /// words: the reader gives Excel's one letter at a time, and our program draws it as outlines, so that our
+    /// PDF holds no text there at all. Counted, each of its letters would be a missing word on a page where
+    /// every word stands in its place. Whether it is drawn right is seen by the likeness.
+    /// </remarks>
+    internal static PageText Upright(PageText page)
+    {
+        ArgumentNullException.ThrowIfNull(page);
+
+        return page with { Tokens = [.. page.Tokens.Where(static word => !word.Turned)] };
     }
 
     private static int Resolution((double WidthPt, double HeightPt) size)

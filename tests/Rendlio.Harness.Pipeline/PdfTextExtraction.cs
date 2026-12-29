@@ -54,6 +54,9 @@ internal sealed record PdfWordRun(string Text, double PenLeftPt, double Baseline
     /// the first page, and a document may have thousands more.
     /// </summary>
     internal LetterBoxes Letters { get; init; } = LetterBoxes.None;
+
+    /// <summary>Whether the run stands turned on the page, by any angle; its first letter says so.</summary>
+    internal bool Turned { get; init; }
 }
 
 /// <summary>The boxes of a run's letters, in reading order. Two of them are equal when their boxes are.</summary>
@@ -388,6 +391,7 @@ internal static class PdfTextExtraction
                 Math.Max(0.0, inkRight - inkLeft),
                 Math.Max(0.0, inkTop - inkBottom)))
         {
+            Turned = run[0].TextOrientation != TextOrientation.Horizontal,
             Letters = page.Number != 1
                 ? LetterBoxes.None
                 : new LetterBoxes(

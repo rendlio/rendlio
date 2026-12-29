@@ -91,9 +91,11 @@ internal sealed record Store(string Root, string Output)
         ArgumentNullException.ThrowIfNull(hashes);
 
         SortedDictionary<string, string> known = new(Read<Dictionary<string, string>>(Numbers) ?? [], StringComparer.Ordinal);
-        var ids = known.ToDictionary(static pair => pair.Value, static pair => pair.Key, StringComparer.Ordinal);
-        int last = known.Keys
-            .Where(id => id.StartsWith(letter + "-", StringComparison.Ordinal))
+
+        // Only those of this letter: a file that lies in two folders is counted in both groups.
+        var ids = known.Where(pair => pair.Key.StartsWith(letter + "-", StringComparison.Ordinal))
+            .ToDictionary(static pair => pair.Value, static pair => pair.Key, StringComparer.Ordinal);
+        int last = ids.Values
             .Select(static id => int.Parse(id.AsSpan(2), CultureInfo.InvariantCulture))
             .DefaultIfEmpty(0)
             .Max();

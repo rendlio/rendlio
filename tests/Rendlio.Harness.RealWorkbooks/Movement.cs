@@ -37,7 +37,9 @@ internal static class Movement
         lines.AddRange(moved.Select(static one => Line(one.Was, one.Is)));
         if (moved.Count == 0)
         {
-            lines.Add(whole ? "No workbook differs from the published table." : "None of these differs from the published table.");
+            lines.Add(whole && Compared(before).All(Compared(now).Contains)
+                ? "No workbook differs from the published table."
+                : "None of those that were measured differs from the published table.");
         }
 
         return lines;

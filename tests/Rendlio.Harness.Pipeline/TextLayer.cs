@@ -44,6 +44,9 @@ internal sealed record NormalisedToken(
     /// <summary>Each letter's own box, on page 1 only (<see cref="PdfWordRun.Letters"/>).</summary>
     internal LetterBoxes Letters { get; init; } = LetterBoxes.None;
 
+    /// <summary>Whether it stands turned on the page (<see cref="PdfWordRun.Turned"/>).</summary>
+    internal bool Turned { get; init; }
+
     /// <summary>The token, spelled invariantly for a diagnostic.</summary>
     /// <returns>The text and where it sits.</returns>
     public override string ToString() => string.Create(
@@ -542,6 +545,7 @@ internal static class TextLayer
                     run.InkBounds)
                 {
                     Letters = run.Letters,
+                    Turned = run.Turned,
                 };
             }
         }

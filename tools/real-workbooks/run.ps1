@@ -60,22 +60,24 @@ try {
         if ($LASTEXITCODE -ne 0) { throw "The templates could not be opened in Excel (exit code $LASTEXITCODE)." }
     }
 
+    # What Excel cannot print does not keep the others from being measured: `measure` names what has no PDF, and
+    # gives no total if it is one of those the number is made of.
+    $some = $Only ? @('--only', ($Only -join ',')) : @()
     $plan = Join-Path $Out 'plan.json'
     $before = [int]::MaxValue
     while ($true) {
-        dotnet $tool plan --store $Store --out $Out
+        dotnet $tool plan --store $Store --out $Out @some
         if ($LASTEXITCODE -ne 0) { throw 'The workbooks could not be collected.' }
         $waiting = @((Get-Content -LiteralPath $plan -Raw | ConvertFrom-Json).workbooks)
         if ($waiting.Count -eq 0) { break }
-        if (-not $IsWindows) { throw "Excel has not printed $($waiting.id -join ', ') yet, and that takes a Windows with Excel." }
-        if ($waiting.Count -ge $before) { throw "Excel gets no further with $($waiting.id -join ', ')." }
+        if (-not $IsWindows) { Write-Warning "Excel has not printed $($waiting.id -join ', ') yet, and that takes a Windows with Excel."; break }
+        if ($waiting.Count -ge $before) { Write-Warning "Excel gets no further with $($waiting.id -join ', ')."; break }
         $before = $waiting.Count
         Invoke-Excel 'excel-pdf.ps1' @('-Plan', $plan)
-        if ($LASTEXITCODE -notin 0, 3) { throw "Excel's PDFs could not be made (exit code $LASTEXITCODE)." }
+        if ($LASTEXITCODE -notin 0, 3) { Write-Warning "Not all of Excel's PDFs could be made (exit code $LASTEXITCODE)."; break }
     }
 
-    $arguments = @('measure', '--store', $Store, '--out', $Out, '--parallel', $Parallel)
-    if ($Only) { $arguments += '--only', ($Only -join ',') }
+    $arguments = @('measure', '--store', $Store, '--out', $Out, '--parallel', $Parallel) + $some
     if ($Publish) { $arguments += '--publish' }
     if ($Fewer) { $arguments += '--fewer' }
     dotnet $tool @arguments

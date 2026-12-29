@@ -11,7 +11,7 @@ namespace Rendlio.Harness.RealWorkbooks;
 internal static class Program
 {
     private const string Usage = """
-        real-workbooks plan    --store <dir> --out <dir>
+        real-workbooks plan    --store <dir> --out <dir> [--only <id>,...]
         real-workbooks measure --store <dir> --out <dir> [--only <id>,...] [--parallel <n>] [--publish [--fewer]]
         """;
 
@@ -48,7 +48,7 @@ internal static class Program
             switch (args[0])
             {
                 case "plan":
-                    return Plan(store);
+                    return Plan(store, options);
                 case "one":
                     return await One(store, options["--id"]).ConfigureAwait(false);
                 case "measure":
@@ -65,10 +65,12 @@ internal static class Program
         }
     }
 
-    private static int Plan(Store store)
+    private static int Plan(Store store, Dictionary<string, string> options)
     {
         IReadOnlyList<Workbook> workbooks = Workbooks.Collect(store);
-        ExcelPlan plan = Workbooks.Plan(store, workbooks);
+        string[]? only = Only(workbooks, options);
+        ExcelPlan plan = Workbooks.Plan(
+            store, workbooks.Where(workbook => only is null || only.Contains(workbook.Id, StringComparer.Ordinal)));
         Store.Write(store.Plan, plan);
         foreach (IGrouping<Group, Workbook> group in workbooks.GroupBy(static workbook => workbook.Group))
         {
@@ -93,18 +95,13 @@ internal static class Program
     private static async Task<int> Measure(Store store, Dictionary<string, string> options)
     {
         IReadOnlyList<Workbook> workbooks = Workbooks.Collect(store);
-        string[]? only = options.GetValueOrDefault("--only")?.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-        if (only is not null)
-        {
-            string[] unknown = [.. only.Except(workbooks.Select(static workbook => workbook.Id), StringComparer.Ordinal)];
-            if (unknown.Length > 0)
-            {
-                Console.Error.WriteLine("No such workbook: " + string.Join(", ", unknown));
-                return 2;
-            }
-        }
-
-        string[] waiting = [.. workbooks.Where(workbook => Workbooks.Record(store, workbook) is null).Select(static workbook => workbook.Id)];
+        string[]? only = Only(workbooks, options);
+        string[] waiting =
+        [
+            .. workbooks.Where(workbook => (only is null || only.Contains(workbook.Id, StringComparer.Ordinal))
+                    && Workbooks.Record(store, workbook) is null)
+                .Select(static workbook => workbook.Id),
+        ];
         if (waiting.Length > 0)
         {
             Console.Error.WriteLine("No PDF of Excel's yet, so not in the table: " + string.Join(", ", waiting));
@@ -144,15 +141,39 @@ internal static class Program
             Console.Error.WriteLine("Not measured: " + string.Join(", ", failed.Order(StringComparer.Ordinal)));
         }
 
-        // One that fails does not take the others' page to look at away, only the total.
-        bool whole = only is null && failed.Count == 0 && waiting.Length == 0;
+        // One that has no PDF or fails takes the total away if the number is made of it, and nothing else.
+        bool complete = HasWhatIsAskedFor(workbooks, only, [.. waiting, .. failed]);
         bool said = Report(
             store,
             [.. chosen.Where(workbook => !failed.Contains(workbook.Id, StringComparer.Ordinal))],
-            whole,
+            only is null && complete,
             options.ContainsKey("--publish"),
             options.ContainsKey("--fewer"));
-        return said && failed.Count == 0 && (only is not null || waiting.Length == 0) ? 0 : 1;
+        return said && complete ? 0 : 1;
+    }
+
+    /// <summary>Whether every workbook that was asked for is measured.</summary>
+    /// <param name="workbooks">All of them.</param>
+    /// <param name="only">The ones that were named, or null for the number: then those everybody may have.</param>
+    /// <param name="missing">What was not measured.</param>
+    /// <returns>False when one of them is missing. One that is merely counted keeps the number from nobody.</returns>
+    internal static bool HasWhatIsAskedFor(
+        IReadOnlyList<Workbook> workbooks,
+        IReadOnlyList<string>? only,
+        IReadOnlyList<string> missing)
+    {
+        ArgumentNullException.ThrowIfNull(workbooks);
+
+        return !workbooks
+            .Where(workbook => only is null ? Workbook.IsPublic(workbook.Group) : only.Contains(workbook.Id, StringComparer.Ordinal))
+            .Any(workbook => missing.Contains(workbook.Id, StringComparer.Ordinal));
+    }
+
+    private static string[]? Only(IReadOnlyList<Workbook> workbooks, Dictionary<string, string> options)
+    {
+        string[]? only = options.GetValueOrDefault("--only")?.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        string[] unknown = only is null ? [] : [.. only.Except(workbooks.Select(static workbook => workbook.Id), StringComparer.Ordinal)];
+        return unknown.Length == 0 ? only : throw new StoreException("No such workbook: " + string.Join(", ", unknown));
     }
 
     private static async Task<string?> Child(Store store, Workbook workbook, CancellationToken ct)

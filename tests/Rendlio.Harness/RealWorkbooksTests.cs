@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Rendlio.Harness.RealWorkbooks;
 using Group = Rendlio.Harness.RealWorkbooks.Group;
+using Program = Rendlio.Harness.RealWorkbooks.Program;
 
 namespace Rendlio.Harness;
 
@@ -153,7 +154,7 @@ public sealed partial class RealWorkbooksTests
             "  better  invoice  50.0 -> 60.0",
         ]);
         Movement.Of(before, now, whole: false).ShouldBe(["  better  invoice  50.0 -> 60.0"]);
-        Movement.Of(now, now, whole: false).ShouldBe(["None of these differs from the published table."]);
+        Movement.Of(now, now, whole: false).ShouldBe(["None of those that were measured differs from the published table."]);
     }
 
     [Fact]
@@ -183,7 +184,7 @@ public sealed partial class RealWorkbooksTests
             "No total, because these are in the published table and were not measured now: survey",
             "  Our own, made in Excel: 50.0 over 1 (the published table has 2)",
             "  Templates from Excel's own gallery: - over 0 (the published table has 1)",
-            "No workbook differs from the published table.",
+            "None of those that were measured differs from the published table.",
         ]);
         Movement.Gone(two, one).ShouldBe(["survey", "Templates from Excel's own gallery: 1 there, 0 now"]);
         Movement.Gone(one, two).ShouldBeEmpty();
@@ -212,13 +213,13 @@ public sealed partial class RealWorkbooksTests
     public void Turned_text_is_in_no_count_of_words()
     {
         byte[] pdf = File.ReadAllBytes(Path.Combine(Store.Fixtures, "technical-data-sheet", "excel.pdf"));
-        IReadOnlyList<PageText> all = TextLayer.Extract(pdf).Pages;
+        PageText page = TextLayer.Extract(pdf).Pages[0];
 
-        IReadOnlyList<PageText> upright = TurnedText.TakeOut(pdf, all, CancellationToken.None);
+        PageText upright = Comparison.Upright(page);
 
-        (all[0].Tokens.Count - upright[0].Tokens.Count).ShouldBe(70);
-        all[0].Texts.ShouldContain("H");
-        upright[0].Texts.ShouldContain("GP");
+        (page.Tokens.Count - upright.Tokens.Count).ShouldBe(70);
+        page.Texts.ShouldContain("H");
+        upright.Texts.ShouldContain("GP");
     }
 
     [Fact]
@@ -254,11 +255,29 @@ public sealed partial class RealWorkbooksTests
             store.Number("G", ["a", "b", "c"]).ShouldBe(["G-03", "G-01", "G-02"]);
             store.Number("P", ["d"]).ShouldBe(["P-01"]);
             store.Number("G", ["c", "e"]).ShouldBe(["G-02", "G-04"], "a number that is free again is not given to another");
+            store.Number("P", ["a", "d"]).ShouldBe(["P-02", "P-01"], "a file that lies in two folders is counted in both");
         }
         finally
         {
             Directory.Delete(folder, recursive: true);
         }
+    }
+
+    [Fact]
+    public void A_workbook_that_is_only_counted_keeps_the_number_from_nobody()
+    {
+        IReadOnlyList<Workbook> workbooks =
+        [
+            new("invoice", Group.Ours, "Invoice", "a", "1", Census.Unreadable),
+            new("PUB-0011", Group.Corpus, "46535", "b", "2", Census.Unreadable),
+            new("P-01", Group.Private, "Somebody's", "c", "3", Census.Unreadable),
+        ];
+
+        Program.HasWhatIsAskedFor(workbooks, null, []).ShouldBeTrue();
+        Program.HasWhatIsAskedFor(workbooks, null, ["P-01"]).ShouldBeTrue("the number is not made of it");
+        Program.HasWhatIsAskedFor(workbooks, null, ["PUB-0011"]).ShouldBeFalse();
+        Program.HasWhatIsAskedFor(workbooks, ["invoice"], ["PUB-0011"]).ShouldBeTrue("nobody asked for it");
+        Program.HasWhatIsAskedFor(workbooks, ["invoice", "P-01"], ["P-01"]).ShouldBeFalse();
     }
 
     /// <summary>Each of our own workbooks has Excel's PDF of these very bytes and names nobody and no folder.</summary>

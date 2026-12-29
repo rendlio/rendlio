@@ -12,11 +12,12 @@
     of the file, Excel prints it onto the page.
 
     Stops taking new workbooks after -Minutes and says so with exit code 3: run it again for the rest.
+    -PerWorkbook has to be less than that, so that one workbook can have all of its time in one turn.
 #>
 param(
     [Parameter(Mandatory)] [string] $Plan,
     [double] $Minutes = 12,
-    [double] $PerWorkbook = 12,
+    [double] $PerWorkbook = 10,
     [string] $Neutral = 'C:/rendlio-oracle/real-workbooks'
 )
 $ErrorActionPreference = 'Stop'
@@ -24,6 +25,10 @@ $ErrorActionPreference = 'Stop'
 
 $jobs = @((Get-Content -LiteralPath $Plan -Raw | ConvertFrom-Json).workbooks)
 if ($jobs.Count -eq 0) { 'Every workbook has its PDF.'; exit 0 }
+
+# A workbook with a password would have Excel ask for it, on the screen, and wait. With a wrong one it is
+# refused at once; one without a password does not mind.
+$nobodys = 'no password is known here'
 
 # Prints one workbook. Gives back the pages of its sheets, or why Excel does not print it, or that Excel itself
 # has gone: that is no answer about the workbook, so nothing may be written down.
@@ -43,7 +48,7 @@ function Export($excel, $job, [string] $copy, [double] $given) {
             $app.FormatStaleValues = $false
         }
 
-        $book = [RealWorkbooks.Com]::Call($app.Workbooks, 'Open', $copy, 0, $true, $null, $null, $null,
+        $book = [RealWorkbooks.Com]::Call($app.Workbooks, 'Open', $copy, 0, $true, $null, $nobodys, $null,
             $true, $null, $null, $null, $false, $null, $false, $null, 0)
         foreach ($ordinal in $job.letterSheets) {
             if ($book.Sheets.Item([int] $ordinal).Visible -ne -1) { continue }
@@ -107,7 +112,8 @@ try {
             if (Test-Path -LiteralPath $job.pdf) { Remove-Item -LiteralPath $job.pdf }
             if ($null -ne $excel -and (Test-Old $excel)) { Stop-Excel $excel; $excel = $null }
             if ($null -eq $excel) { $excel = Start-Excel }
-            $given = [Math]::Min($PerWorkbook, [Math]::Max($remaining, 1))
+            # Counted anew for the second try: both together have to fit into the turn.
+            $given = [Math]::Min($PerWorkbook, [Math]::Max(($end - [DateTime]::UtcNow).TotalMinutes, 1))
             Set-Limit $excel $given
             $version = "$($excel.App.Version).$($excel.App.Build)"
             $answer = Export $excel $job $copy $given
