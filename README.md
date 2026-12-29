@@ -62,8 +62,9 @@ What does not work yet, or is not built:
 - EMF and WMF pictures are not drawn; their place stays empty, and the report names them;
 - right-to-left text, such as Hebrew, is printed left to right; the report names it;
 - text in letters that no bundled font has, such as Arabic, Chinese, Japanese and Korean, prints as
-  boxes. A font given with `--fonts-dir` is used only where the workbook names it, so it helps only
-  there. The report names this;
+  boxes, and so does a number or a date whose format asks for digits or month names in such letters.
+  A font given with `--fonts-dir` is used only where the workbook names it, so it helps only there.
+  The report names this;
 - row numbers and column letters are left out where a sheet asks to print them; the report names it;
 - of the charts, only flat column, bar and line charts are drawn. Any other kind, such as pie, area or
   scatter, leaves an empty place; stacked charts show their axes and legend but not their series; series
