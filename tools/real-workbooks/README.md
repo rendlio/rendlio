@@ -17,6 +17,9 @@ is there has workbooks that were not measured now; `-Fewer` says that they are m
 Only the first run needs Excel, and with it Windows. Excel's PDFs of our own workbooks are in the
 repository; those of the others stay in the store.
 
+The largest workbook, `PUB-0207` with 4,156 pages, takes 10 to 12 GB of memory to compare. Where there is less, it is
+named as not measured, and then there is no total.
+
 ## Which workbooks
 
 | Group | Where from | In the table |
