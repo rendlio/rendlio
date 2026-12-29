@@ -70,7 +70,7 @@ public sealed class SegmentFillResolverSeamTests
             Wide,
             Describe(new OutSkip('('), new OutText("1/1/2023" + Repeat('-', 10)), new OutSkip(')'))),
 
-        // The two displays that already ARE a fill — §6 step 1.4's no-match and §10.1 rule 1's
+        // The two displays that already ARE a fill — §6 rule 4's no-match and §10.1 rule 1's
         // negative serial. W = 0, so the whole width divides: floor(12 / 5) = 2.
         new(NumFixtures.HashFill, "Sheet1!A9", 12, Describe(new OutText("##"))),
         new(NumFixtures.HashFill, "Sheet1!A10", 12, Describe(new OutText("##"))),
@@ -235,14 +235,14 @@ public sealed class SegmentFillResolverSeamTests
     /// <remarks>
     /// <see cref="SegmentFillResolverTests.A_hash_fill_display_resolves_through_the_fill_rule_and_not_rule_4s_floor"/>
     /// states the same thing over a hand-written <c>[OutFill('#')]</c>. This one establishes that the
-    /// engine really does emit that display for §6 step 1.4 and §10.1 rule 1 — which is the premise
+    /// engine really does emit that display for §6 rule 4 and §10.1 rule 1 — which is the premise
     /// the whole distinction rests on, and the premise §17 spells out rather than leaving derived.
     /// What Excel prints for either path, character and count both, is OPEN-3.
     /// </remarks>
     /// <param name="cell">The fixture cell.</param>
     /// <param name="clause">The FS clause that display comes from.</param>
     [Theory]
-    [InlineData("Sheet1!A9", "§6 step 1.4, no conditional section matched")]
+    [InlineData("Sheet1!A9", "§6 rule 4, no conditional section matched")]
     [InlineData("Sheet1!A10", "§10.1 rule 1, negative serial under 1900")]
     public void An_engine_produced_hash_fill_resolves_through_the_fill_rule_not_rule_4s_floor(
         string cell,

@@ -55,7 +55,7 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 128,
-      "description": "The effective long-date pattern. Recorded; composes no id - no built-in numFmtId was measured to follow it."
+      "description": "The effective long-date pattern. A cell with Excel's own Long Date format ([$-F800]) prints it; no built-in numFmtId is composed from it."
     },
     "shortTime": {
       "type": "string",
@@ -67,7 +67,7 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 64,
-      "description": "The effective long-time pattern. Built-in id 21 is composed from it the same way id 20 is composed from shortTime."
+      "description": "The effective long-time pattern. Built-in id 21 is composed from it the same way id 20 is composed from shortTime, and a cell with Excel's own Time format ([$-F400]) prints it."
     },
     "dateSeparator": {
       "type": "string",

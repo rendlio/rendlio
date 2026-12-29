@@ -714,8 +714,8 @@ public sealed class DateRenderingTests
     }
 
     /// <summary>
-    /// §6 step 2 decides which value a date section is <em>applied</em> to, and §10.1 rule 1 reads
-    /// that value rather than the cell's. Under a two-or-three-section code step 2.2 hands the
+    /// §6 decides which value a date section is <em>applied</em> to, and §10.1 rule 1 reads
+    /// that value rather than the cell's. Under a two-or-three-section code §6 rule 5 hands the
     /// negative branch <c>|v|</c> — "no auto minus; sign must come from section literals" — so the
     /// serial the ladder sees is positive and there is nothing for rule 1 or rule 6 to hash.
     /// </summary>
@@ -727,7 +727,7 @@ public sealed class DateRenderingTests
     /// </remarks>
     /// <param name="code">A multi-section code whose negative branch is a date section.</param>
     /// <param name="date1904">The date system.</param>
-    /// <param name="expected">What §6 step 2.2 plus §10.1 render.</param>
+    /// <param name="expected">What §6 rule 5 plus §10.1 render.</param>
     [Theory]
     [InlineData("m/d/yyyy;m/d/yyyy", true, "1/2/1904")]
     [InlineData("m/d/yyyy;\"was \"m/d/yyyy", true, "was 1/2/1904")]
@@ -746,11 +746,11 @@ public sealed class DateRenderingTests
     }
 
     /// <summary>
-    /// The control for the theory above: a <b>one</b>-section code is §6 step 2.1, which hands the
+    /// The control for the theory above: a <b>one</b>-section code is §6 rule 1, which hands the
     /// section the value as it stands, so the negative serial still reaches §10.1 signed and gets
     /// the rule its own system words. This is the pair that says the fix was to §6's value and not
     /// to §10.1's ladder — and under 1904 the two roads now differ in their <em>output</em> as
-    /// well as their diagnostic, because step 2.2's <c>|v|</c> prints no minus and rule 7's does.
+    /// well as their diagnostic, because §6 rule 5's <c>|v|</c> prints no minus and rule 7's does.
     /// </summary>
     [Fact]
     public void A_one_section_date_code_reaches_S10_with_the_sign_on()
@@ -763,14 +763,14 @@ public sealed class DateRenderingTests
     }
 
     /// <summary>
-    /// §6 step 2.3's three-way split with a date section on two of its arms, spelled so the arms can be
+    /// §6 rules 1 to 3's three-way split with a date section on two of its arms, spelled so the arms can be
     /// told apart: the theory above pins <c>k ≥ 3</c> with <c>m/d/yyyy</c> three times, where any
     /// of the three renders the string the case expects. Here <c>S[1]</c> is a different code from
-    /// <c>S[0]</c>, so the negative row says both halves of step 2.3's middle arm — the section it
+    /// <c>S[0]</c>, so the negative row says both halves of §6 rules 1 to 3's middle arm — the section it
     /// picks <em>and</em> the <c>|v|</c> it hands it.
     /// </summary>
-    /// <param name="value">The cell value, one per arm of step 2.3.</param>
-    /// <param name="expected">The section step 2.3 selects, applied to the value it hands it.</param>
+    /// <param name="value">The cell value, one per arm of §6 rules 1 to 3.</param>
+    /// <param name="expected">The section §6 rules 1 to 3 selects, applied to the value it hands it.</param>
     [Theory]
     [InlineData(1, "1/1/1900")]
     [InlineData(0, "zero")]

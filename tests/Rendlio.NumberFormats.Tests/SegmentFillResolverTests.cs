@@ -199,10 +199,10 @@ public sealed class SegmentFillResolverTests
     public void A_hash_fill_display_resolves_through_the_fill_rule_and_not_rule_4s_floor()
     {
         // The one place §17's two counts visibly disagree, so it is asserted rather than left to be
-        // discovered. §6 step 1.4 and §10.1 rules 1 and 6 make the display `[OutFill('#')]` — a
+        // discovered. §6 rule 4 and §10.1 rules 1 and 6 make the display `[OutFill('#')]` — a
         // fill, which §17's Fill paragraph resolves at `floor(A / advance('#'))` with W = 0 and no
         // lower bound but zero. Rule 4's `max(1, …)` is for the display it *replaces*, and
-        // HashFill is the member that carries it. What Excel prints for step 1.4's path — fill
+        // HashFill is the member that carries it. What Excel prints for §6 rule 4's path — fill
         // character and count both — is OPEN-3.
         Resolve([new OutFill('#')], 12).ShouldBe([new OutText("##")]);
         Resolve([new OutFill('#')], 4).ShouldBeEmpty();

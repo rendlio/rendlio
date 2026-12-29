@@ -42,11 +42,11 @@ public static class SegmentFillResolver
     /// underline where Excel draws none. It is measured here (it consumes width, so it reduces the
     /// fill's count) and passed through for FS-03 to advance the pen over.</para>
     /// <para><b>Fills counted at 0 and the count itself are two different readings of the same
-    /// character, and both are §17's.</b> A <c>[OutFill('#')]</c> display — what §6 step 1.4 and
+    /// character, and both are §17's.</b> A <c>[OutFill('#')]</c> display — what §6 rule 4 and
     /// §10.1 rules 1 and 6 produce — resolves here through the fill rule, so its count is
     /// <c>floor(A / advance('#'))</c> and may be 0; the <c>max(1, …)</c> floor belongs to
     /// <see cref="HashFill"/>, because rule 4 states it for the display it *replaces*. What Excel
-    /// prints for §6 step 1.4's path, fill character and count both, is <b>OPEN-3</b>.</para>
+    /// prints for §6 rule 4's path, fill character and count both, is <b>OPEN-3</b>.</para>
     /// <para><paramref name="segments"/> is expected in the canonical form
     /// <see cref="INumberFormatEngine.Format"/> returns — no two adjacent <see cref="OutText"/>
     /// runs — and the result preserves it: the expanded characters coalesce with the runs either
@@ -172,7 +172,7 @@ public static class SegmentFillResolver
     /// overflow: a column too narrow for one <c>#</c> still shows the one <c>#</c> rule 4 asks for,
     /// clipped.</para>
     /// <para>The <c>#</c> is rule 4's own character and is spelled here rather than shared with
-    /// §6 step 1.4's fill character: the two are pinned by different sections for different reasons
+    /// §6 rule 4's fill character: the two are pinned by different sections for different reasons
     /// — this one replaces a display that overflowed, that one *is* the display of a value no
     /// section matched — and a single constant would make an edit to either look like an edit to
     /// both.</para>

@@ -44,6 +44,12 @@ public static class NumberFormatLimits
     public const int SubSecondDigitLimit = 3;
 
     /// <summary>
+    /// The largest fixed denominator of a fraction (§9). Excel prints <c># ?/32768</c>, prints other
+    /// numbers for the ones above it, and refuses to load one of six digits.
+    /// </summary>
+    public const int LargestFixedDenominator = 32768;
+
+    /// <summary>
     /// How many characters §11's <c>General</c> algorithm may spend on the value: digits plus the
     /// decimal point, with the exponent part counted in on the scientific branch.
     /// </summary>

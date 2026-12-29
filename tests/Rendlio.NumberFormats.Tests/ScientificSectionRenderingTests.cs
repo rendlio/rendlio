@@ -247,8 +247,8 @@ public sealed class ScientificSectionRenderingTests
         // §8 step 1 reads `v'`, and which section supplies it is §6's answer over the list §3 builds:
         // "text sections are removed from the numeric positional list; numeric selection runs over
         // the remaining sections in order". So the `@` here is not S[1] — the scientific section is,
-        // and §6 step 2.2 hands it |v|. The positive row is the discriminator: if the text section
-        // were counted, k would be 3 and step 2.3 would send a negative somewhere else entirely.
+        // and §6 rule 5 hands it |v|. The positive row is the discriminator: if the text section
+        // were counted, k would be 3 and §6 rules 1 to 3 would send a negative somewhere else entirely.
         //
         // Worth its own case because the dispatch this exercises is the *merged* one — §12's text
         // arm and §8's arrived from different work items — and every other selection case in this

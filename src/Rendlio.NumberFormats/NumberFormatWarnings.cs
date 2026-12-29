@@ -79,7 +79,7 @@ public static class NumberFormatWarnings
     /// <summary>An LCID outside the culture snapshot; the engine culture is used (§15 rule 3).</summary>
     public const string UnknownLocaleId = "W2104";
 
-    /// <summary>Every section carries a condition and none matched; the cell is hashed (§6 step 1.4).</summary>
+    /// <summary>Every section carries a condition and none matched; the cell is hashed (§6 rule 4).</summary>
     public const string NoConditionalSectionMatched = "W2105";
 
     /// <summary>A negative date/time value under the 1900 date system; the cell is hashed (§10.1, §10.5).</summary>

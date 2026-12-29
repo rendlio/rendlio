@@ -11,7 +11,7 @@
 | M5 | CJK era tokens `g/gg/ggg/e/ee`, `[DBNum1..4]` numeral shaping; hardened non-Gregorian name data | — |
 | OUT | — | The Hijri calendar `B2` and the Buddhist year `b` (detected, reported `unsupported`); natural-language `[ENG]`-style modifiers, and any other **bracketed letters-only** modifier §4's grammar table does not recognise (detected, token dropped, reported `unsupported` — §4). Bracketed content that is *not* letters-only and matches no recognised form is a malformed code, not an unsupported modifier: W2101 → General (§4) |
 
-**Where the rules come from.** On 2026-12-29 the whole list of number formats was read in Excel 16.0.20625 (`en-US` settings) by `tools/oracle-probe/fs02-number-formats.ps1`: 2,879 format codes, of which Excel refuses 289, the names of 2,931 locale ids, and 52 values at 24 column widths. A sample of 159 cells was also printed and said the same. §3–§13 and §15 state what was read, and `spec/excel-strings/number-formats.tsv` holds 15,866 cells, which a test compares with the engine one by one. What Excel refuses to load it says nothing about; such a code is W2101.
+**Where the rules come from.** On 2026-12-29 the whole list of number formats was read in Excel 16.0.20625 (`en-US` settings) by `tools/oracle-probe/fs02-number-formats.ps1`: 2,928 format codes, of which Excel refuses 300, the names of 2,931 locale ids, and 52 values at 24 column widths. A sample of 159 cells was also printed and said the same. §3–§13 and §15 state what was read, and `spec/excel-strings/number-formats.tsv` holds 16,240 cells, which a test compares with the engine one by one. What Excel refuses to load it says nothing about; such a code is W2101.
 
 All M1 behaviour below is normative and complete enough to implement directly. Anything Excel-observable that is not fully pinned here is listed in Open decisions with a discovery task.
 
@@ -64,7 +64,7 @@ public enum DiagnosticKind {
                                     //    and W2113, are NOT members of this enum: all three
                                     //    fire upstream of Compile — §5's carrier table)
     UnknownLocaleId,                // W2104 | no id                | Status = null | §15 rule 3
-    NoConditionalSectionMatched,    // W2105 | no id                | Status = null | §6 step 1.4
+    NoConditionalSectionMatched,    // W2105 | no id                | Status = null | §6 rule 4
     NegativeDateUnder1900,          // W2106 | no id                | Status = null | §10.1 / §10.5
     SubSecondPrecisionClamped,      // W2107 | no id                | Status = null | §4 (`s.0` row)
     ExtraFillTokenIgnored,          // W2108 | no id                | Status = null | §4 (`*x` row)
@@ -162,7 +162,7 @@ Tokens are recognised per section, longest-match, left to right, **in any letter
 | `%` | Multiplies the value by 100 and emits `%`, each time. In a scientific, `General` or literal-only section it only emits. Quoted `"%"` does not scale |
 | `E+` `E-` | Scientific notation marker (§8). `E+` always emits the exponent's sign; `E-` only a minus. Excel refuses `e+` and `e-`; the marker is emitted as written |
 | `/` | In a numeric section with digit placeholders on both sides → fraction separator (§9). In date sections and elsewhere → literal |
-| `1`–`9` | After a fraction's `/`: a fixed denominator (§9). In a date section: invalid. Elsewhere: a literal |
+| `1`–`9` | After a fraction's `/`: a fixed denominator (§9). In a date section: invalid. Elsewhere: a literal, so `24/7` prints `24/7`; right behind a `/` with no digit before it (`/5`) and with two of them (`1/2/3`): invalid |
 | `*x` | Fill: repeat character `x` to fill the remaining cell width (`OutFill`). Of several in a section only the last one counts (W2108, info) |
 | `_x` | Skip: advance by the width of `x` without drawing (`OutSkip`) — used to align `()` accounting formats |
 | `\x` | Emit `x` literally. Dangling `\` at section end is dropped |
@@ -300,16 +300,18 @@ Let `i = IntPlaceholders` in the mantissa (before `.`), `f = FracPlaceholders`. 
 
 ## 9. Fractions
 
-Applies when the section has `FractionSlashToken`. The numerator is the run of placeholders before the slash, the denominator the one behind it, literals between them and the slash allowed; `HasIntegerPart` = integer digit placeholders stand before the numerator. A `FixedDenominator` is written in digits after the `/` (`?/16`). A decimal point in the section, and digits after the denominator's own run, are invalid (W2101): Excel refuses the usual spellings and scrambles the rest.
+Applies when the section has `FractionSlashToken`. The numerator is the run of placeholders before the slash, the denominator the one behind it, literals between them and the slash allowed; `HasIntegerPart` = integer digit placeholders stand before the numerator. A `FixedDenominator` is written in digits after the `/` (`?/16`). A decimal point in the section, and digits after the denominator's own run, are invalid (W2101): Excel refuses the usual spellings and scrambles the rest. So is a fixed denominator above 32768: Excel refuses one of six digits, and prints other numbers for `# ?/32769` to `# ?/99999`.
 
-1. `a = |v|`, with percents applied. If `HasIntegerPart`: `i = floor(a)`, `f = a − i`; else `f = a` (improper fraction).
-2. **Fixed denominator `den`:** `num = floor(f × den + ½)`.
-3. **Variable denominator:** the last convergent `p/q` of the continued fraction of `f` with `q ≤ 10^DenDigits − 1`, **computed in doubles**: `a_k = floor(x)`, `x = 1/(x − a_k)`. Excel takes no semiconvergent (π under `# ??/??` is `3  1/7 `), and its rounding shows: 0.81 is `64/79`. This is one of the few places the arithmetic is not §7's; it reproduced 1,020 of 1,020 cells.
+1. `a = |v|`, with percents applied; 0 when they carry it past a double. If `HasIntegerPart`: `i = floor(a)`, `f = a − i`; else `f = a` (improper fraction).
+2. **Fixed denominator `den`:** `num = floor(f × den + ½)`, 0 past 9.99999999999999E+307. Above 32767 the cell is a hash fill, `?/2` on 16384 for one, unless step 4 carries it.
+3. **Variable denominator:** the last convergent `p/q` of the continued fraction of `f` with `q ≤ 10^DenDigits − 1`, **computed in doubles**: `a_k = floor(x)`, `x = 1/(x − a_k)`. Excel takes no semiconvergent (π under `# ??/??` is `3  1/7 `), and its rounding shows: 0.81 is `64/79`. This is one of the few places the arithmetic is not §7's; it reproduced 1,020 of 1,020 cells. An improper fraction of 2,147,483,647 or more is a hash fill (999,999,999 is not; what lies between was not read).
 4. If `num = den` and there is an integer part: `i += 1`, `num = 0`.
 5. If `num = 0` beside an integer part and the numerator has no `0`: the fraction is **not shown**. When the code writes a `?` in it, everything from the integer digits to the denominator keeps its room (`5` under `# ?/?` takes the room of `5 0/0`); when it does not, it closes up (`5` under `# #/#` is `5`). The integer part then prints `0` for zero.
 6. If the fraction is shown and the integer part is zero: `#` prints no digit, and what separates it from the numerator goes with it — a blank for each character when the numerator starts with `?`, nothing otherwise (`# ?/?` on 0.5 is ` 1/2`, `# 0/0` is `1/2`). A `0` in the integer part keeps both (`0 1/2`).
 7. Numerator digits stand to the right in their placeholders. Denominator digits stand to the left when its first placeholder is `?` — a `0` behind them then prints `0`, so 1/2 under `# ?/?0` is `1/20`, in Excel as here — and to the right otherwise.
 8. An improper fraction always shows its numerator, zero included: `?/?` on 0 is `0/1`.
+
+The hash fills are Excel's own, so nothing is reported for them.
 
 ## 10. Date and time rendering
 

@@ -33,7 +33,7 @@ public enum SectionKind
 /// </summary>
 /// <remarks>
 /// §4 spells the operator set as <c>&lt; &lt;= &gt; &gt;= = &lt;&gt;</c>; this enum is that set and
-/// nothing more. §6 step 3 evaluates them on the raw, unscaled value with IEEE comparison.
+/// nothing more. §6 rule 7 evaluates them on the raw, unscaled value with IEEE comparison.
 /// </remarks>
 public enum CondOp
 {
@@ -49,7 +49,7 @@ public enum CondOp
     /// <summary><c>&gt;=</c></summary>
     GreaterOrEqual,
 
-    /// <summary><c>=</c> — exact <see cref="double"/> equality (§6 step 3).</summary>
+    /// <summary><c>=</c> — exact <see cref="double"/> equality (§6 rule 7).</summary>
     Equal,
 
     /// <summary><c>&lt;&gt;</c></summary>
@@ -203,7 +203,7 @@ public sealed record FormatSection(
 /// <see cref="INumberFormatEngine.Format"/> receives only a value and this program. Without the
 /// code here the module could not supply the hole's value, and §1 consequence 3 requires the hole
 /// values to travel from this module unformatted. So the field is the smallest addition that lets
-/// §6 step 1.4 emit its own published wording; FS-02 §5's code block carries it too.</para>
+/// §6 rule 4 emit its own published wording; FS-02 §5's code block carries it too.</para>
 /// </remarks>
 public sealed record CompiledFormat(
     FormatSection[] Sections,

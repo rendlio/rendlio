@@ -58,7 +58,7 @@ internal static partial class NumFixtures
 
     /// <summary>
     /// FS-02 OPEN-3 — the no-match conditional fill. The id FS-02's task names, carried as the
-    /// directory name: §6 step 1.4's no-match code over three columns at three widths, with a hashing
+    /// directory name: §6 rule 4's no-match code over three columns at three widths, with a hashing
     /// and a matching control in each.
     /// </summary>
     internal const string CondNoMatchProbe = "cond-nomatch";
@@ -198,7 +198,7 @@ internal static partial class NumFixtures
     /// </summary>
     /// <remarks>
     /// Row 1 is <see cref="HashFill"/> <c>A9</c>'s code and value — <c>[&lt;5]"low";[&lt;10]"mid"</c>
-    /// on <c>12</c>, every section conditional and none matching, §6 step 1.4's hash fill and W2105 —
+    /// on <c>12</c>, every section conditional and none matching, §6 rule 4's hash fill and W2105 —
     /// in each of the three columns. Row 2 is the hashing control, <c>0.00</c> on <c>1234.567</c>:
     /// too wide for the 3-wide column, so rule 4's hash prints there and the number prints in the
     /// other two, which is what tells a reader how wide each column actually printed. Row 3 is the

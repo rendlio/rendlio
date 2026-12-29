@@ -300,10 +300,27 @@ internal static class NumberFormatCompiler
                 continue;
             }
 
+            if (fractionSlash < 0
+                && !dateSection
+                && decimalPoint < 0
+                && items.FindAll(static item => item.Kind == ScanKind.Slash).Count == 1
+                && items.FindIndex(static item => item.Kind == ScanKind.Literal && item.Ch != 0) is >= 0 and int first
+                && first < index)
+            {
+                // `24/7` has no placeholder, so it is a literal. Excel refuses `/5` and `1/2/3`.
+                items[index] = new ScanItem { Kind = ScanKind.Literal, Text = items[index].Text };
+                continue;
+            }
+
             if (fractionSlash < 0 || index < fractionSlash)
             {
-                // §4 has no row for the digits 1–9; §9's `?/16` is the only place they are legal.
                 build.Failure = "literal digits outside a fraction denominator";
+                return build;
+            }
+
+            if (items[index].Length > NumberFormatLimits.LargestFixedDenominator)
+            {
+                build.Failure = "a fixed denominator above 32768";
                 return build;
             }
         }

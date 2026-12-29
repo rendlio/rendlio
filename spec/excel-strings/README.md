@@ -5,12 +5,12 @@ by `tools/oracle-probe/fs02_number_formats.py store`, never edited by hand.
 
 | File | What it holds |
 |---|---|
-| `number-formats.tsv` | 2,621 format codes, 80 of them in both date systems, and what each prints for a handful of values: 2,701 lines, 15,866 cells. A code with a `*` fill is left out: its length is the column's. 289 more codes were tried and Excel refuses to load them |
+| `number-formats.tsv` | 2,659 format codes, 80 of them in both date systems, and what each prints for a handful of values: 2,739 lines, 16,240 cells. A code with a `*` fill is left out: its length is the column's. 300 more codes were tried and Excel refuses to load them |
 | `narrow-columns.tsv` | 52 values in Calibri 11 at 24 column widths: where Excel shortens a number, and where it prints `#` |
 
-`ExcelStringsTests` asks the engine for every cell of the first file. 527 read differently: 496 say so in the
-report, and the 31 that do not are listed in the test by name, 26 of them times on exactly half of the last
-unit shown.
+`ExcelStringsTests` asks the engine for every cell of the first file. 551 read differently: 520 say so in the
+report, and the 31 that do not are listed in the test, code and value, 26 of them times on exactly half of
+the last unit shown.
 
 The second file has no test yet: shortening a `General` number to its column is FS-02 OPEN-29.
 

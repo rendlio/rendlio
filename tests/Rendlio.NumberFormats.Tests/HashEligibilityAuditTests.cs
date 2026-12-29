@@ -67,7 +67,7 @@ public sealed class HashEligibilityAuditTests
         // §17 rule 1's own parenthetical — "and per §6/§10 the hash-fill cases". Both are
         // renderings that ARE a hash fill, and both stay eligible so §17 rule 4 may still
         // narrow them.
-        new("§6 step 1.4, no conditional section matched", "number12:[<5]\"low\";[<10]\"mid\"", ValueClass.Number, true),
+        new("§6 rule 4, no conditional section matched", "number12:[<5]\"low\";[<10]\"mid\"", ValueClass.Number, true),
         new("§10.1 rule 1, negative serial under 1900", "number-1:m/d/yyyy", ValueClass.Date, true),
         new("§10.1 rule 6, serial past 9999-12-31", "number2958466:m/d/yyyy", ValueClass.Date, true),
 
@@ -347,7 +347,7 @@ public sealed class HashEligibilityAuditTests
         plain.Diagnostics.ShouldBeEmpty();
 
         // The two hash routes that DO report are reporting their own decision, not rule 4's: §6
-        // step 1.4's W2105 is "no conditional section matched" and §10.1 rule 1's W2106 is a
+        // §6 rule 4's W2105 is "no conditional section matched" and §10.1 rule 1's W2106 is a
         // negative date. Both would fire in a column of any width.
         Render("number12:[<5]\"low\";[<10]\"mid\"").Diagnostics
             .Select(static entry => entry.Code)

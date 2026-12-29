@@ -18,9 +18,9 @@ namespace Rendlio.NumberFormats;
 /// <see cref="ValueClass.Date"/> exactly when the applied section is a date or elapsed section.
 /// </param>
 /// <param name="NumericHashEligible">
-/// Whether §17's too-narrow rule may replace the display with <c>#</c> repeats: true for Number and
-/// Date renderings and for the hash-fill cases of §6 and §10. Text, booleans and errors are never
-/// hashed.
+/// Whether §17's too-narrow rule may replace the display with <c>#</c> repeats: true for a number, a
+/// date, a boolean and an error, and for the hash-fill cases of §6, §9 and §10; false for a text, a
+/// blank and a number a text section prints.
 /// </param>
 /// <param name="Diagnostics">
 /// This occurrence's decisions FS-09 must publish. Never null, and empty when the module rendered

@@ -290,7 +290,7 @@ public sealed class NumberFormatEngine : INumberFormatEngine
         SectionSelector.NumericSectionCount(format) == 0;
 
     /// <summary>
-    /// §6 step 1.4's outcome: the hash fill, its W2105, and the two flags the step names.
+    /// §6 rule 4's outcome: the hash fill, its W2105, and the two flags the step names.
     /// </summary>
     /// <remarks>
     /// <para>The colour override is <see langword="null"/> and that follows from §14 rather than
@@ -313,7 +313,7 @@ public sealed class NumberFormatEngine : INumberFormatEngine
                 new FormatDiagnostic(
                     DiagnosticKind.NoConditionalSectionMatched,
                     NumberFormatWarnings.NoConditionalSectionMatched,
-                    // §6 step 1.4 grades no NUM feature: the code rendered no occurrence of one, and
+                    // §6 rule 4 grades no NUM feature: the code rendered no occurrence of one, and
                     // the W2105 warning is this path's whole report entry (§1 consequence 1).
                     Status: null,
                     // §1 consequence 3: the hole values, unformatted and in the order the published

@@ -290,6 +290,7 @@ public class NumberFormatParserTargetTests
         // a General section renders every value these codes were written for. They are also what
         // makes the exponent marker and the fraction slash reachable from a single-section seed:
         // `date-elapsed-fraction.fmt` carried both, but only beside an Elapsed section.
+        "fraction-percents-past-a-double.fmt",
         "scientific-normalised.fmt",
         "scientific-engineering-snap.fmt",
         "scientific-single-exponent-digit.fmt",

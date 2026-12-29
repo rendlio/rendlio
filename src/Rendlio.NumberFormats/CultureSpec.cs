@@ -12,9 +12,8 @@ namespace Rendlio.NumberFormats;
 /// <para><b>The instances live in a generated file.</b> <c>tools/gen-cultures</c> snapshots the
 /// ten fields below from .NET for §15 rule 4's 27 LCIDs and writes <c>CultureData.g.cs</c>, which
 /// is committed and is the source of truth — regenerating it is a manual maintenance step, never a
-/// build or CI step (the unpublished culture-snapshot note). An LCID outside those 26 still takes §15
-/// rule 3's documented path: the engine culture, with
-/// <see cref="NumberFormatWarnings.UnknownLocaleId"/>.</para>
+/// build or CI step (the unpublished culture-snapshot note). A section's own locale is not limited to
+/// them: it takes its names from <c>excel-locale-names.tsv</c> (§15 rule 4).</para>
 /// </remarks>
 /// <param name="Bcp47">The BCP-47 tag, e.g. <c>en-US</c>. Part of the compile cache key (§5).</param>
 /// <param name="DecimalSep">The decimal separator a <c>.</c> token emits (§4).</param>

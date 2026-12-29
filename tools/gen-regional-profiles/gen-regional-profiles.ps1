@@ -29,10 +29,8 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
-# The locales FS-02 §16.4 ships a preset for. Every one of them except ro-RO is also a row of
-# FS-02 §15.4's engine-culture snapshot, so `--regional-profile <name>` implies a culture the
-# engine has; ro-RO is not, and the CLI refuses it without an explicit `--culture` rather than
-# approximating one. See spec/regional-profiles/README.md.
+# The locales FS-02 §16.4 ships a preset for. Every one of them is also an engine culture (FS-02 §15
+# rule 4), so `--regional-profile <name>` implies a culture the engine has.
 $targets = @(
     'en-US', 'en-GB', 'de-DE', 'de-CH', 'fr-FR', 'fr-CH',
     'it-IT', 'es-ES', 'nl-NL', 'ro-RO', 'ja-JP', 'zh-CN'

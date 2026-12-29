@@ -41,10 +41,10 @@ internal static partial class NumFixtures
     /// <summary>FS-02 §10.1–§10.4 — the date/time tokens, both weekday tables, and 12-hour switching.</summary>
     internal const string DateTokens = "NUM/date-tokens";
 
-    /// <summary>FS-02 §6 step 2 and §3 — implicit section selection and the empty section.</summary>
+    /// <summary>FS-02 §6 and §3 — implicit section selection and the empty section.</summary>
     internal const string SectionsBasic = "NUM/sections-basic";
 
-    /// <summary>FS-02 §6 step 1 — conditional selection, sign preservation and the no-match hash.</summary>
+    /// <summary>FS-02 §6 — conditional selection, sign preservation and the no-match hash.</summary>
     internal const string Conditions = "NUM/conditions";
 
     /// <summary>FS-02 §14 — the named colours and <c>[ColorN]</c> over a workbook palette override.</summary>
@@ -596,7 +596,7 @@ internal static partial class NumFixtures
 
     /// <summary>
     /// <see cref="SectionsBasic"/>'s cells: FS-02 §18 rows 10, 11 and 12, then one cell per clause
-    /// of §6 step 2 and §3 that no §18 row reaches — the automatic minus a single section carries,
+    /// of §6 and §3 that no §18 row reaches — the automatic minus a single section carries,
     /// the two-section absolute value that has to supply its own sign, the three-way split of a
     /// three-section code, an empty section hiding a negative, and §3's removal of the text section
     /// from the positional list.
@@ -624,7 +624,7 @@ internal static partial class NumFixtures
 
     /// <summary>
     /// <see cref="Conditions"/>'s cells: FS-02 §18 rows 37, 38 and 39, then one cell per sub-step of
-    /// §6 step 1 and per clause of step 3 — the matching first section, sign preservation in both
+    /// §6 and per clause of step 3 — the matching first section, sign preservation in both
     /// matching arms, the unconditional fallback reached past a conditional second section, the
     /// no-match hash under colour modifiers, the two equality operators, the raw-value rule probed
     /// in both scaling directions, and the one shape §6's own two readings disagree about
@@ -770,7 +770,7 @@ internal static partial class NumFixtures
         NumFixtureCell.OfNumber("0.00_);(0.00)", 1234.567),
 
         // …and that negative section, over the same magnitude, so the two cells are the pair the
-        // skip exists for: §6 step 2.2 hands S[1] |v| with no automatic minus.
+        // skip exists for: §6 rule 5 hands S[1] |v| with no automatic minus.
         NumFixtureCell.OfNumber("0.00_);(0.00)", -1234.567),
 
         // The accounting shape FS-02's Fixtures table names for this fixture: one section carrying a
@@ -789,7 +789,7 @@ internal static partial class NumFixtures
 
     /// <summary>
     /// <see cref="HashFill"/>'s cells, one per row from <c>A1</c> down: one per value kind §17 rule
-    /// 1 rules on, plus the two renderings that already ARE a hash fill (§6 step 1.4 and §10.1
+    /// 1 rules on, plus the two renderings that already ARE a hash fill (§6 rule 4 and §10.1
     /// rule 1).
     /// </summary>
     /// <remarks>

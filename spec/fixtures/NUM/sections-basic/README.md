@@ -1,6 +1,6 @@
 # NUM/sections-basic
 
-**Exercises:** FS-02 §6 step 2 (implicit section selection, by section count) and §3 (the positional
+**Exercises:** FS-02 §6 (implicit section selection, by section count) and §3 (the positional
 semantics, the empty section, and the removal of the text section from the positional list).
 
 **Registered under:** `F-NUM-sections` (FS-02).
@@ -14,20 +14,20 @@ taking two different branches.
 | cell | value | format code | expected | why it is here |
 |---|---|---|---|---|
 | `A1` | `-1234.5` | `#,##0.0;[Red](#,##0.0)` | `(1,234.5)` in `#FF0000FF` | §18 **row 10** — `k = 2`, the negative branch on \|v\| |
-| `A2` | `-1234.5` | `#,##0.0` | `-1,234.5` | §6 step 2.1 — the same value, one section, so the minus is automatic |
+| `A2` | `-1234.5` | `#,##0.0` | `-1,234.5` | §6 rule 1 — the same value, one section, so the minus is automatic |
 | `A3` | `0` | `0.0;-0.0;"zero"` | `zero` | §18 **row 11** — `k = 3`, the zero section |
 | `A4` | `0` | `0;;` | (empty string) | §18 **row 12** — an empty section hides the value |
 | `A5` | `-5` | `0;;` | (empty string) | the same code's *negative* branch is empty too, so §3's rule is about the section and not about the zero |
-| `A6` | `-5` | `0.0;0.0` | `5.0` | §6 step 2.2 — **no automatic minus**: neither section supplies a sign, so none is shown |
+| `A6` | `-5` | `0.0;0.0` | `5.0` | §6 rule 5 — **no automatic minus**: neither section supplies a sign, so none is shown |
 | `A7` | `-5` | `0.0;-0.0` | `-5.0` | the same shape with the section supplying `-` itself |
 | `A8` | `5` | `0.0;-0.0` | `5.0` | `v ≥ 0` takes `S[0]`, so `A7`'s minus is `S[1]`'s literal and not the value's |
-| `A9` | `5` | `"pos";"neg";"zero"` | `pos` | §6 step 2.3 — `v > 0` |
+| `A9` | `5` | `"pos";"neg";"zero"` | `pos` | §6 rule 1 — `v > 0` |
 | `A10` | `-5` | `"pos";"neg";"zero"` | `neg` | `v < 0` |
 | `A11` | `0` | `"pos";"neg";"zero"` | `zero` | `v = 0`, the branch a `k = 2` code does not have |
 | `A12` | `-5` | `[Red]0.0;@` | `-5.0` in `#FF0000FF` | §3 — the `@` section is removed from the positional list, so `k = 1` and the minus is automatic |
 | `A13` | `0` | `0.0;-0.0;"zero";@` | `zero` | §3's four-section table — the fourth section is the text one, so the numeric list is the first three |
 
-**`A6` is the sharpest cell here.** §3's count table and §6 step 2.2 both say a two-section code
+**`A6` is the sharpest cell here.** §3's count table and §6 rule 5 both say a two-section code
 applies `S[1]` to \|v\| with *no automatic minus* — "the section must supply `-` or `()` itself". An
 engine that negated and then also emitted §7 step 8's sign would print `-5.0`; one that emitted the
 sign but did not negate would print it too. Only an engine that hands `S[1]` the absolute value and
@@ -42,7 +42,7 @@ removal happened.
 ## Ground truth
 
 **FS-02 §18 rows 10, 11 and 12, which are normative and Excel-verified, plus §3's count table and
-§6 step 2, which state the rest in full.** No oracle reading is involved and none would help: every
+§6, which state the rest in full.** No oracle reading is involved and none would help: every
 cell beyond the three §18 rows is a statement FS-02 makes about the engine — "applied to \|v\| — **no
 automatic minus**", "an empty section … renders the empty string — the value is hidden", "Text
 sections are removed from the numeric positional list" — checkable against the FS text alone.
@@ -83,7 +83,7 @@ segment list, and the three §18-row cases also assert the value class, the colo
 hash eligibility every Number rendering carries (§2, §17). Two more cases state the colour override:
 `A12` for the `[Red]` section it selects, and `A2` as `null` for the code that is `A1`'s without the
 modifier. The eight cases that state no `colorOverride` key leave it deliberately unasserted
-(`ExpectedStringsExpectation.ColorOverrideStated`) — §6 step 2's branch is what they are for. All
-thirteen assert an empty warning multiset — §6 step 2 owns no W21xx row, because selecting the
+(`ExpectedStringsExpectation.ColorOverrideStated`) — §6's branch is what they are for. All
+thirteen assert an empty warning multiset — §6 owns no W21xx row, because selecting the
 section the format code asks for is a faithful rendering and emits no diagnostic at all (§1). §6
 step 1's conditional mode, and the one W-code §6 does own, are `NUM/conditions`.

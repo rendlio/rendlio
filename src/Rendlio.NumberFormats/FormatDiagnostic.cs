@@ -86,7 +86,7 @@ public enum DiagnosticKind
     UnknownLocaleId,
 
     /// <summary>
-    /// W2105 | no id | Status = null | §6 step 1.4 — every section conditional and none matched;
+    /// W2105 | no id | Status = null | §6 rule 4 — every section conditional and none matched;
     /// cell hashed. Emitted per occurrence by <see cref="INumberFormatEngine.Format"/>, because the
     /// value is what decides it (§5's carrier table).
     /// </summary>

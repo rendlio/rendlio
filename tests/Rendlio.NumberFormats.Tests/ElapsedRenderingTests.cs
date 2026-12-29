@@ -125,8 +125,8 @@ public sealed class ElapsedRenderingTests
         Render("[Red][h]:mm", -1.5, date1904: false).ColorOverride.ShouldBe(0xFF0000FFu);
 
     /// <summary>
-    /// §6 step 2 decides which value an elapsed section is <em>applied</em> to, and rule 4 reads that
-    /// value rather than the cell's. Under a two-or-three-section code step 2.2 hands the negative
+    /// §6 decides which value an elapsed section is <em>applied</em> to, and rule 4 reads that
+    /// value rather than the cell's. Under a two-or-three-section code §6 rule 5 hands the negative
     /// branch <c>|v|</c> and requires the section to supply its own sign — "no auto minus" — so rule
     /// 4 must not fire there at all: <c>[h]:mm;[Red]-[h]:mm</c> is the ordinary way to spell a
     /// negative duration, and it has to print once under 1900, where a one-section code hashes.
@@ -139,7 +139,7 @@ public sealed class ElapsedRenderingTests
     /// </remarks>
     /// <param name="code">A multi-section code whose negative branch is an elapsed section.</param>
     /// <param name="date1904">The date system.</param>
-    /// <param name="expected">What §6 step 2.2 plus §10.5 rules 1–3 render.</param>
+    /// <param name="expected">What §6 rule 5 plus §10.5 rules 1–3 render.</param>
     [Theory]
     [InlineData("[h];[h]", false, "36")]
     [InlineData("[h]:mm;[h]:mm", true, "36:00")]
@@ -162,7 +162,7 @@ public sealed class ElapsedRenderingTests
 
     /// <summary>
     /// The control that keeps the theory above from passing for the wrong reason: a <b>one</b>-section
-    /// code is §6 step 2.1, which hands the section the value as it stands, so rule 4 does fire and
+    /// code is §6 rule 1, which hands the section the value as it stands, so rule 4 does fire and
     /// the 1900 half still hashes. Both readings agree on every positive value, and this is where
     /// they part.
     /// </summary>

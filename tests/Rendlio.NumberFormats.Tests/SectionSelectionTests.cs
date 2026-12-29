@@ -23,7 +23,7 @@ public sealed class SectionSelectionTests
 {
     private static IReadOnlyList<uint> Palette => IndexedPalette.Default.LegacyValues;
 
-    // ---- §6 step 2: implicit mode ----
+    // ---- §6: no conditions ----
 
     /// <param name="code">The format code.</param>
     /// <param name="value">The cell value.</param>
@@ -57,7 +57,7 @@ public sealed class SectionSelectionTests
     [Fact]
     public void A_two_section_code_hands_the_negative_branch_the_absolute_value()
     {
-        // The whole of §6 step 2.2's second half, stated as the difference one code makes: the same
+        // The whole of §6 rule 5's second half, stated as the difference one code makes: the same
         // `0.0` section renders `5.0` for −5 here and `-5.0` under a one-section code, because only
         // selection negates. An engine that negated AND let §7 step 8 emit its sign would print
         // `-5.0` twice; one that did neither would print `5.0` twice.
@@ -68,7 +68,7 @@ public sealed class SectionSelectionTests
     [Fact]
     public void Negative_zero_is_not_the_negative_branch_at_either_count()
     {
-        // §6 step 2.2 tests `v ≥ 0` and step 2.3 tests `v < 0`, both under IEEE comparison, and
+        // §6 rule 5 tests `v ≥ 0` and §6 rules 1 to 3 tests `v < 0`, both under IEEE comparison, and
         // −0.0 satisfies neither of the negative arms. So the two-section code takes S[0] and the
         // three-section code takes the zero section — and neither shows a minus, because §7's
         // decimal15 canonicalises −0.0 to zero.
@@ -81,7 +81,7 @@ public sealed class SectionSelectionTests
     public void A_text_section_is_removed_from_the_positional_list_before_selection_runs()
     {
         // §3. `[Red]0.0;@` has two sections in the file and one in §6's list, so it is step 2.1 and
-        // the minus is automatic. Counting the `@` section would make it step 2.2 and render `5.0`.
+        // the minus is automatic. Counting the `@` section would make it §6 rule 5 and render `5.0`.
         FormatResult result = Render("[Red]0.0;@", -5);
 
         result.Segments.ShouldBe([new OutText("-5.0")]);
@@ -100,7 +100,7 @@ public sealed class SectionSelectionTests
         // takes". §6's input line shuts the same door from the other side: "so no `S[i]` is ever a
         // text section and no sub-step below can select one". So `0;@;@` has three sections in the
         // file and ONE in §6's list: −5 is step 2.1 and §7 step 8 supplies the minus. Removing only
-        // the first text section makes it step 2.2, which hands a number to a section §12 owns and
+        // the first text section makes it §6 rule 5, which hands a number to a section §12 owns and
         // §6's input line says is not in the list at all.
         var engine = new NumberFormatEngine();
         CompiledFormat compiled = engine.Compile("0;@;@", CultureSpec.EnUs, date1904: false, Palette);
@@ -111,8 +111,8 @@ public sealed class SectionSelectionTests
         engine.Format(CellValue.ForNumber(-5), compiled).Segments.ShouldBe([new OutText("-5")]);
 
         // One position further along, where the second text section is also §3's positional fourth:
-        // the list is the two numeric sections, so step 2.2 sends 0 to `S[0]` and −5 to `S[1]` as
-        // |v| with no automatic minus. Counting the fourth section would make it step 2.3 and select
+        // the list is the two numeric sections, so §6 rule 5 sends 0 to `S[0]` and −5 to `S[1]` as
+        // |v| with no automatic minus. Counting the fourth section would make it §6 rules 1 to 3 and select
         // an `@` for the zero.
         Render("0;0;@;@", 0).Segments.ShouldBe([new OutText("0")]);
         Render("0;0;@;@", -5).Segments.ShouldBe([new OutText("5")]);
@@ -140,8 +140,8 @@ public sealed class SectionSelectionTests
         engine.Format(CellValue.ForNumber(0), compiled).Segments.ShouldBe([new OutText("0")]);
 
         // −5 is the value worth naming, and it is the one case in this file where the reading ruled
-        // out does not throw. Keeping `@`(1) gives the list `["@", "0"]`, which is step 2.2 — and
-        // step 2.2 hands the negative branch |v| with no automatic minus, so −5 came back as `5`:
+        // out does not throw. Keeping `@`(1) gives the list `["@", "0"]`, which is §6 rule 5 — and
+        // §6 rule 5 hands the negative branch |v| with no automatic minus, so −5 came back as `5`:
         // a wrong string, silently, with no diagnostic. Every other shape announced itself by
         // reaching a section §6 has no renderer for; this one just printed the wrong number.
         FormatResult negative = engine.Format(CellValue.ForNumber(-5), compiled);
@@ -159,7 +159,7 @@ public sealed class SectionSelectionTests
     {
         // §3's four-section row makes the fourth section text, and the compiler applies that by
         // position when no section carries `@`. That is what holds §6's positional list at three:
-        // step 1.3's search and step 2.3's `S[2]` both rest on `k ≤ 3`, and a fourth numeric section
+        // §6 rule 2's search and §6 rules 1 to 3's `S[2]` both rest on `k ≤ 3`, and a fourth numeric section
         // would be a position §6 names no rule for.
         var engine = new NumberFormatEngine();
         CompiledFormat compiled = engine.Compile(
@@ -180,7 +180,7 @@ public sealed class SectionSelectionTests
     [Fact]
     public void A_condition_on_a_text_section_does_not_put_the_code_in_conditional_mode()
     {
-        // §6 step 1 asks about S[0] and S[1] of the POSITIONAL list, and §3 has already removed the
+        // §6 asks about S[0] and S[1] of the POSITIONAL list, and §3 has already removed the
         // text section from it — so `[>1]@;0.0` is an implicit one-section code and −5 renders with
         // step 2.1's automatic minus. Asking `CompiledFormat.HasConditions` instead, which is the
         // whole program's answer, would put this in conditional mode: 1.1 would not apply, 1.2 and
@@ -206,7 +206,7 @@ public sealed class SectionSelectionTests
         Render("0;;", 5).Segments.ShouldBe([new OutText("5")]);
     }
 
-    // ---- §6 step 1: conditional mode ----
+    // ---- §6: conditions ----
 
     /// <param name="code">The format code.</param>
     /// <param name="value">The cell value.</param>
@@ -239,7 +239,7 @@ public sealed class SectionSelectionTests
     public void A_text_section_is_not_step_1_point_3s_unconditional_fallback()
     {
         // §3 removes the text section before §6 runs, so `[>5]0;@` is a one-section conditional code
-        // and step 1.3 has nothing later to find: an unmatched value hashes. Counting the `@` as a
+        // and §6 rule 2 has nothing later to find: an unmatched value hashes. Counting the `@` as a
         // later unconditional section would render 3 through a section §12 owns and §6 never chose.
         FormatResult result = Render("[>5]0;@", 3);
 
@@ -257,7 +257,7 @@ public sealed class SectionSelectionTests
         // The case above, one text section further along — and the shape that needs neither a
         // negative nor a zero to reach a text section, because the condition routes any value.
         // `[<0]0;@;@` on 1234.5: both `@` sections leave the list, so `k = 1`, 1.1 does not match,
-        // there is no `S[1]` for 1.2 and nothing later for 1.3 — step 1.4's hash and its W2105.
+        // there is no `S[1]` for 1.2 and nothing later for 1.3 — §6 rule 4's hash and its W2105.
         // Keeping the second `@` in the list would make it 1.3's "first later unconditional
         // section" and render the value through it. 1234.5 is the first entry of `Rendlio.Fuzz`'s
         // five-value battery on purpose: the `NumberFormatParser` target declares no refusal at all
@@ -285,7 +285,7 @@ public sealed class SectionSelectionTests
         // Step 1.3 takes the first later section without a condition, and §3 makes an empty one
         // render the empty string — so `[>5]0;` hides every value its condition did not match. And
         // silently, deliberately: a section was selected and rendered what §3 says it renders, which
-        // is not step 1.4's no-match at all, so there is no W2105 to emit.
+        // is not §6 rule 4's no-match at all, so there is no W2105 to emit.
         FormatResult result = Render("[>5]0;", 3);
 
         result.Segments.ShouldBeEmpty();
@@ -296,7 +296,7 @@ public sealed class SectionSelectionTests
     [Fact]
     public void Row_37_is_the_unmatched_negative_the_parenthetical_names()
     {
-        // §18 row 37, quoted inside §6 step 1.3's own parenthetical. `NUM/conditions` A1 is the
+        // §18 row 37, quoted inside §6 rule 2's own parenthetical. `NUM/conditions` A1 is the
         // normative copy; this is the step's example asserted where the step is tested.
         Render("[>=100]\"big\";0", -3).Segments.ShouldBe([new OutText("-3")]);
     }
@@ -306,7 +306,7 @@ public sealed class SectionSelectionTests
     {
         // The search runs past a conditional `S[1]`, and what it finds is still applied
         // sign-preserved: −5 matches neither condition, so `S[2]` renders it with §7 step 8's minus.
-        // Implicit mode's step 2.3 hands that same position |v|, so this is the one value that tells
+        // Implicit mode's §6 rules 1 to 3 hands that same position |v|, so this is the one value that tells
         // the two modes apart at the third section.
         Render("[>=100]\"big\";[>=50]\"mid\";0.0", -5).Segments.ShouldBe([new OutText("-5.0")]);
 
@@ -343,7 +343,7 @@ public sealed class SectionSelectionTests
     [Fact]
     public void Equality_is_exact_double_equality_rather_than_a_tolerance()
     {
-        // §6 step 3: "`=` uses exact double equality". 0.1 + 0.2 is 0.30000000000000004, so it is
+        // §6 rule 7: "`=` uses exact double equality". 0.1 + 0.2 is 0.30000000000000004, so it is
         // not 0.3 — the one comparison where a tolerance FS-02 does not state would show up.
         Render("[=0.3]\"eq\";\"ne\"", 0.1 + 0.2).Segments.ShouldBe([new OutText("ne")]);
         Render("[=0.3]\"eq\";\"ne\"", 0.3).Segments.ShouldBe([new OutText("eq")]);
@@ -356,7 +356,7 @@ public sealed class SectionSelectionTests
     [Fact]
     public void Exact_double_equality_is_IEEE_equality_rather_than_bit_equality()
     {
-        // The other reading of §6 step 3's "exact": under IEEE −0.0 == 0.0, so a `[=0]` section
+        // The other reading of §6 rule 7's "exact": under IEEE −0.0 == 0.0, so a `[=0]` section
         // takes a negative zero. Comparing the bit patterns instead — which is what "exact double
         // equality" would mean if it meant identity — sends it to the second section, and the two
         // readings disagree on this one value and no other.
@@ -370,19 +370,19 @@ public sealed class SectionSelectionTests
     [Fact]
     public void The_condition_reads_the_raw_unscaled_value()
     {
-        // §6 step 3: the comparison is on `v`, not on anything §7 steps 2 and 3 produced. Testing
+        // §6 rule 7: the comparison is on `v`, not on anything §7 steps 2 and 3 produced. Testing
         // the scaled value would pick the second section in both of these — 1.5 is not ≥ 1000 and
         // 50 is not < 1 — so each case fails in the direction its own scaling points.
         Render("[>=1000]0.0,;\"small\"", 1500).Segments.ShouldBe([new OutText("1.5")]);
         Render("[<1]0%;\"big\"", 0.5).Segments.ShouldBe([new OutText("50%")]);
     }
 
-    // ---- §6 step 1.4: the no-match hash ----
+    // ---- §6 rule 4: the no-match hash ----
 
     [Fact]
     public void Every_section_conditional_and_none_matched_is_a_hash_fill_and_W2105()
     {
-        // §18 row 39, and the whole of §6 step 1.4's stated output.
+        // §18 row 39, and the whole of §6 rule 4's stated output.
         FormatResult result = Render("[<5]\"low\";[<10]\"mid\"", 12);
 
         result.Segments.ShouldBe([new OutFill('#')]);
@@ -428,7 +428,7 @@ public sealed class SectionSelectionTests
     [Fact]
     public void A_no_match_hash_carries_no_colour_override()
     {
-        // §14 puts "the selected section's colour" into ColorOverride and step 1.4 selects none, so
+        // §14 puts "the selected section's colour" into ColorOverride and §6 rule 4 selects none, so
         // a program whose every section carries one still has none to hand on. §14's "fills and the
         // `#` hash fill included" is §17 rule 4's too-narrow hash, which replaces a rendering that
         // did select a section. What Excel prints for this path, colour included, is OPEN-3.
@@ -454,7 +454,7 @@ public sealed class SectionSelectionTests
     [Fact]
     public void A_General_section_renders_the_value_selection_handed_it()
     {
-        // §11 is a section kind like any other, so §6 step 2.2 sends the negative branch |v| and
+        // §11 is a section kind like any other, so §6 rule 5 sends the negative branch |v| and
         // General renders that. Nothing here is General-specific; it is the one kind besides Number
         // that shows the value at all, so it is the second witness that selection negates.
         Render("General;General", -5).Segments.ShouldBe([new OutText("5")]);
@@ -466,7 +466,7 @@ public sealed class SectionSelectionTests
     {
         // §5 step 6 replaces the whole program with the one-section General substitute, so selection
         // sees `k = 1` whatever the rejected code's own section count was — and the substitute is
-        // unconditional, so it never reaches step 1.4.
+        // unconditional, so it never reaches §6 rule 4.
         var engine = new NumberFormatEngine();
         CompiledFormat compiled = engine.Compile(
             "[>1]0;0;[<0]0",
@@ -503,7 +503,7 @@ public sealed class SectionSelectionTests
     /// </summary>
     /// <remarks>
     /// <para>The four facts above this one — a text section leaving the list, every text section
-    /// leaving it, and neither the first nor the second serving as step 1.3's unconditional
+    /// leaving it, and neither the first nor the second serving as §6 rule 2's unconditional
     /// fallback — are the shapes RE-309 was found at, each pinned by the code that found it. This
     /// is the same claim without a shape: build every code of one to four sections over an alphabet
     /// that spells a text section, a numeric one, a conditional one, a literal-only one and an

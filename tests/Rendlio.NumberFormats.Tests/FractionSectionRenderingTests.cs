@@ -79,6 +79,68 @@ public sealed class FractionSectionRenderingTests
         Render("# 0/0", 1.0).Segments.ShouldBe([new OutText("1 0/1")]);
     }
 
+    /// <summary>
+    /// The ends of a double. <c>number-formats.tsv</c> holds what Excel prints for the first four; it
+    /// refuses to load the last one, which this module's limit of 255 characters lets through.
+    /// </summary>
+    [Fact]
+    public void A_value_past_a_double_is_a_zero_and_the_search_ends()
+    {
+        Displayed.Text(Render("# ?/?%", 1E+307).Segments).ShouldBe("0    %");
+        Displayed.Text(Render("?/?%", 1E+307).Segments).ShouldBe("0/1%");
+        Displayed.Text(Render("#/5", double.MaxValue).Segments).ShouldBe("0/5");
+        Displayed.Text(Render("?/100", 1E+306).Segments).ShouldBe("0/100");
+
+        string percents = new('%', 160);
+        Displayed.Text(Render("# ?/?" + percents, 0).Segments).ShouldBe("0    " + percents);
+        Displayed.Text(Render("0/0" + percents, 1234.5).Segments).ShouldBe("0/1" + percents);
+        Displayed.Text(Render("?/16" + percents, 5).Segments).ShouldBe("0/16" + percents);
+    }
+
+    /// <summary>A numerator Excel has no room for is a cell full of <c>#</c>, without a minus.</summary>
+    [Fact]
+    public void A_numerator_too_large_is_a_hash_fill()
+    {
+        Render("?/2", 16383.5).Segments.ShouldBe([new OutText("32767/2")]);
+        Render("?/2", 16384).Segments.ShouldBe([new OutFill('#')]);
+        Render("?/2", -20000).Segments.ShouldBe([new OutFill('#')]);
+        Render("?/2", -20000).NumericHashEligible.ShouldBeTrue();
+        Render("?/?", 999_999_999).Segments.ShouldBe([new OutText("999999999/1")]);
+        Render("?/?", 2_147_483_648).Segments.ShouldBe([new OutFill('#')]);
+
+        // Beside an integer part the fraction carries instead.
+        Displayed.Text(Render("# ?/32768", 0.99999).Segments).ShouldBe("1        ");
+    }
+
+    [Fact]
+    public void A_fixed_denominator_above_32768_is_not_a_fraction()
+    {
+        Displayed.Text(Render("# ?/32768", 0.5).Segments).ShouldBe(" 16384/32768");
+
+        var engine = new NumberFormatEngine();
+        foreach (string code in (string[])["# ?/32769", "# ?/99999", "# ?/100000", "# ?/1000000000", "?/9999999999999"])
+        {
+            CompiledFormat compiled = engine.Compile(code, CultureSpec.EnUs, date1904: false, Palette);
+
+            compiled.Diagnostics.ShouldHaveSingleItem(code).Code.ShouldBe(NumberFormatWarnings.InvalidFormatCode, code);
+            Displayed.Text(engine.Format(CellValue.ForNumber(0.5), compiled).Segments).ShouldBe("0.5", code);
+        }
+    }
+
+    [Fact]
+    public void Digits_and_a_slash_without_a_placeholder_are_a_literal()
+    {
+        Render("24/7", 5).Segments.ShouldBe([new OutText("24/7")]);
+        Render("24/7", 5).Diagnostics.ShouldBeEmpty();
+
+        var engine = new NumberFormatEngine();
+        foreach (string code in (string[])["/5", "\"Q\"/1", "1/2/3"])
+        {
+            engine.Compile(code, CultureSpec.EnUs, date1904: false, Palette)
+                .Diagnostics.ShouldHaveSingleItem(code).Code.ShouldBe(NumberFormatWarnings.InvalidFormatCode, code);
+        }
+    }
+
     [Fact]
     public void A_fraction_section_reports_nothing_and_stays_a_hash_eligible_Number()
     {

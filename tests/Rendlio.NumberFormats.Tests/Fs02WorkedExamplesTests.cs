@@ -267,7 +267,7 @@ public sealed class Fs02WorkedExamplesTests
         string prose = Prose(cell);
         var segments = new List<OutSegment>();
 
-        // §6 step 1.4 and §10.5 both output a fill whose count layout resolves (OPEN-3), which is
+        // §6 rule 4 and §10.5 both output a fill whose count layout resolves (OPEN-3), which is
         // why §18 writes those rows in words instead of in the legend. Row 36 also backticks a hash
         // as illustration, so the words are read first.
         if (prose.Contains("hash fill", StringComparison.Ordinal))

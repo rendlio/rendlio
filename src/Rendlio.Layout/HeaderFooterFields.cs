@@ -139,8 +139,8 @@ internal sealed class HeaderFooterFields
             _dateSystem == DateSystem.Date1904,
             _palette);
 
-        // The calendar date alone: FS-02 §10.2 step 2 rounds a date-only code's serial to the nearer
-        // day (its OPEN-20), so a time past noon would otherwise print tomorrow's date.
+        // The calendar date alone: FS-02 §10.2 rounds to a whole second first, so the last half second
+        // of a day would otherwise print tomorrow's date.
         return Render(_date, Source.Date);
     }
 

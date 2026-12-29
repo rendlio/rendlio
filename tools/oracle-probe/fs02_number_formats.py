@@ -1,12 +1,15 @@
 """The list of number formats for one sitting with Excel (FS-02), and what is stored of its answers.
 
-    python fs02_number_formats.py write  DIR    one workbook per code, and the locale and width workbooks
+    python fs02_number_formats.py write  DIR [GROUP ...]
+                                                one workbook per code, and the locale and width workbooks;
+                                                with groups of the list, the codes of those groups alone
     python fs02_number_formats.py chunks DIR    the codes Excel loaded, 150 to a workbook
     python fs02_number_formats.py store  DIR    the answers, into spec/excel-strings/number-formats.tsv,
                                                 spec/excel-strings/narrow-columns.tsv
                                                 and src/Rendlio.NumberFormats/excel-locale-names.tsv
 
-fs02-number-formats.ps1 drives Excel between the verbs. Nothing here says what Excel prints.
+fs02-number-formats.ps1 drives Excel between the verbs. Nothing here says what Excel prints. After a sitting
+over some groups, store puts their answers in and leaves the other ones as they are.
 """
 import glob
 import json
@@ -93,11 +96,13 @@ def write(path, rows, date1904, width=150):
 
 
 # ---------------------------------------------------------------------------------------------- the list
-def the_list():
+def the_list(groups=()):
     """[code, 1904?, kind, value]: n a number, s a text, b a boolean, e an error"""
     out = []
 
-    def add(_, codes, vals, d=(False,), k='n'):
+    def add(group, codes, vals, d=(False,), k='n'):
+        if groups and group not in groups:
+            return
         for c in ([codes] if isinstance(codes, str) else codes):
             for v in vals:
                 for q in d:
@@ -358,6 +363,18 @@ def the_list():
     # --- every character as it stands
     chars = [chr(c) for c in range(33, 127)] + [chr(c) for c in range(0xA1, 0x100)] + list('ĂăÂâÎîȘșȚțŁłŐőŘřŠšŽžΩαЖжאب你あ가–—‘’“”„•…‰€™−≤≥≠√∞°²³µ½¼¾►★✓')
     add('char', [t for c in chars for t in ('0' + c, c + '0', c, 'yyyy' + c, c + 'yyyy', c + 'General')], ['45061.75', '-5'])
+    # --- fractions at the ends: values past what a double holds, long denominators, a slash between digits
+    add('edge', ['# ?/?%', '?/?%', '# ?/?%%', '#/5', '# ?/5', '# ?/16%', '?/16%', '?/100', '# ?/?', '# ??/??%'],
+        ['0.5', '5', '1E+305', '1E+306', '1E+307', '-1E+307', '1.7976931348623157E+308'])
+    add('edge', ['# ?/%s' % n for n in ('1000', '1024', '9999', '10000', '32767', '32768', '32769', '65535', '65536', '99999', '100000',
+                                        '123456789', '1000000000', '9999999999')] + ['?/32768', '#/32768'],
+        ['0.5', '0.25', '2.5', '-0.75', '0'])
+    add('edge', ['?/?', '??/??', '0/0', '?/2', '?/100', '#/3', '# ?/?', '# ?/2'],
+        ['16383.5', '16384', '20000', '32767', '32768', '40000', '65535', '65536', '99999', '100000', '1234567', '999999999', '2147483647', '2147483647.5', '2147483648', '4294967296',
+         '12345678901', '327.67', '327.68', '655.36', '-20000', '-2147483648'])
+    add('edge', ['24/7', '1/2', '-1/2', '1 1/2', '1/2"x"', '"x"1/2', '24/7%', '24//7', '1/2/3', '20/7', '10/5', '24/70', '5/', '/5', '/1',
+                 '"Q"/1', '1"Q"/1', '1 /2', '1/ 2', '[Red]24/7', '24/7;-24/7', '0;24/7', '[$-409]1/2', '24/7@', '1.5/2'],
+        ['5', '-5', '0', '0.5'])
     return list(dict.fromkeys(out))
 
 
@@ -400,13 +417,21 @@ def answers(folder, pattern='*'):
             yield os.path.basename(path), row, text
 
 
-def verb_write(top):
-    codes = [c for c in dict.fromkeys(c for c, _, _, _ in the_list()) if not implicit(c)]
+def groups_of(top):
+    return json.load(open(os.path.join(top, 'load', 'groups.json'), encoding='utf-8'))
+
+
+def verb_write(top, *groups):
+    codes = [c for c in dict.fromkeys(c for c, _, _, _ in the_list(groups)) if not implicit(c)]
     folder = os.path.join(top, 'load')
     os.makedirs(folder, exist_ok=True)
+    json.dump(groups, open(os.path.join(folder, 'groups.json'), 'w', encoding='utf-8'))
     for i, c in enumerate(codes):
         write(os.path.join(folder, '%04d.xlsx' % i), [(c, 'n', '1')], False)
     json.dump(codes, open(os.path.join(folder, 'codes.json'), 'w', encoding='utf-8'), ensure_ascii=False)
+    if groups:
+        print(len(codes), 'codes')
+        return
     for n in range(0, len(LCIDS), 150):
         put(os.path.join(top, 'read'), 'locale-%04d' % n, [(LOCALE_CODE % i.lstrip('0'), 'n', d) for i in LCIDS[n:n + 150] for d in DATES])
     put(os.path.join(top, 'read'), 'locale-later', [(LOCALE_CODE % i, 'n', d) for i in LATER for d in DATES])
@@ -423,7 +448,7 @@ def verb_chunks(top):
     json.dump(sorted(refused), open(os.path.join(top, 'refused.json'), 'w', encoding='utf-8'), ensure_ascii=False)
     for date1904 in (False, True):
         by = {}
-        for c, d, k, v in the_list():
+        for c, d, k, v in the_list(groups_of(top)):
             if d == date1904 and c not in refused:
                 by.setdefault(c, []).append((c, k, v))
         for n in range(0, len(by), 150):
@@ -440,19 +465,26 @@ def verb_store(top):
     read = os.path.join(top, 'read')
     # the cells: one line per code and date system, then value and text by turns
     lines = {}
+    partial = bool(groups_of(top))
+    if partial:
+        for line in open(CELLS, encoding='utf-8', newline='').read().split('\n')[2:-1]:
+            code, system, *cells = line.split('\t')
+            lines[code, system == '1904'] = dict(zip(cells[::2], cells[1::2]))
     for name, (code, kind, value), text in answers(read, 'd19*'):
         if code in ('#41', '#42', '#43', '#44') or re.search(r'(?<![\\_])\*', re.sub(r'"[^"]*"', '', code)):
             continue  # a fill is as long as its column
         text = '#' if len(text) > 100 and set(text) == {'#'} else text
         assert not set('\t\n\r') & set(code + value + text), code
-        lines.setdefault((code, name[:5] == 'd1904'), []).append(('' if kind == 'n' else kind + ':') + value + '\t' + text)
+        lines.setdefault((code, name[:5] == 'd1904'), {})[('' if kind == 'n' else kind + ':') + value] = text
     os.makedirs(os.path.dirname(CELLS), exist_ok=True)
     with open(CELLS, 'w', encoding='utf-8', newline='') as f:
         f.write('# What Excel prints. Written by tools/oracle-probe/fs02_number_formats.py; never edited by hand.\n')
         f.write('# code\tdate system\tvalue\ttext\tvalue\ttext ...   (s: text, b: boolean, e: error; a text of one # is a cell full of them)\n')
         for (code, date1904), cells in lines.items():
-            f.write(code + '\t' + ('1904' if date1904 else '1900') + '\t' + '\t'.join(cells) + '\n')
-    print(len(lines), 'codes,', sum(map(len, lines.values())), 'cells')
+            f.write(code + '\t' + ('1904' if date1904 else '1900') + '\t' + '\t'.join(a + '\t' + b for a, b in cells.items()) + '\n')
+    print(len({code for code, _ in lines}), 'codes,', len(lines), 'lines,', sum(map(len, lines.values())), 'cells')
+    if partial:
+        return
 
     # columns too narrow for what they hold
     table = {}
@@ -497,6 +529,6 @@ def verb_store(top):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) != 3 or 'verb_' + sys.argv[1] not in globals():
+    if len(sys.argv) < 3 or 'verb_' + sys.argv[1] not in globals() or (len(sys.argv) > 3 and sys.argv[1] != 'write'):
         sys.exit(__doc__)
-    globals()['verb_' + sys.argv[1]](sys.argv[2])
+    globals()['verb_' + sys.argv[1]](*sys.argv[2:])

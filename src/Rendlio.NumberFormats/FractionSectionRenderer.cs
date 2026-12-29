@@ -9,12 +9,24 @@ internal static class FractionSectionRenderer
 {
     private const string Zero = "0";
 
+    /// <summary>The largest numerator Excel prints over a fixed denominator.</summary>
+    private const double LargestFixedNumerator = 32767;
+
+    /// <summary>
+    /// The numerator from which Excel prints none over a variable denominator. 999,999,999 it prints.
+    /// </summary>
+    private const double TooLargeNumerator = int.MaxValue;
+
+    /// <summary>The largest number Excel holds. What a fixed denominator multiplies past it counts as zero.</summary>
+    private const double LargestNumber = 9.99999999999999E+307;
+
     /// <summary>Renders a magnitude through a fraction section (§9).</summary>
     /// <param name="magnitude">The value without its sign.</param>
     /// <param name="section">The section.</param>
     /// <param name="isZero">
     /// Whether an improper fraction rounded to zero, which shows no minus. A section with an integer
-    /// part always shows it: −0.02 under <c># ?/?</c> is <c>-0</c>.
+    /// part always shows it: −0.02 under <c># ?/?</c> is <c>-0</c>. True as well for a cell full of
+    /// <c>#</c>, which has no minus either.
     /// </param>
     /// <returns>The segments.</returns>
     internal static List<OutSegment> Render(double magnitude, FormatSection section, out bool isZero)
@@ -26,7 +38,15 @@ internal static class FractionSectionRenderer
             ?? throw new InvalidOperationException(
                 $"A {SectionKind.Fraction} section always carries a FractionSpec (FS-02 §5 step 5).");
 
-        Parts parts = Split(magnitude * Math.Pow(100, spec.PercentCount) / Math.Pow(1000, spec.ScaleCommas), geometry);
+        // A value the percents carry past a double is a zero here, as in Excel. No comma divides
+        // beside a fraction (§4).
+        double value = magnitude * Math.Pow(100, spec.PercentCount);
+        if (Split(double.IsFinite(value) ? value : 0, geometry) is not Parts parts)
+        {
+            isZero = true;
+            return [new OutFill('#')];
+        }
+
         isZero = !geometry.HasIntegerPart && parts.IsWhole;
 
         string numeratorShape = Shape(section.Tokens, DigitZone.FracNum);
@@ -100,7 +120,7 @@ internal static class FractionSectionRenderer
         {
             FormatToken token = section.Tokens[index];
             bool blank = hidden && index >= start && index <= end;
-            string value;
+            string digits;
             switch (token)
             {
                 case DigitToken { Zone: DigitZone.Whole }:
@@ -110,13 +130,13 @@ internal static class FractionSectionRenderer
                     continue;
 
                 case DigitToken { Zone: DigitZone.FracNum }:
-                    value = numerator[numeratorIndex];
+                    digits = numerator[numeratorIndex];
                     numeratorIndex++;
                     beforeNumerator = false;
                     break;
 
                 case DigitToken { Zone: DigitZone.FracDen }:
-                    value = denominator[denominatorIndex];
+                    digits = denominator[denominatorIndex];
                     denominatorIndex++;
                     break;
 
@@ -158,7 +178,7 @@ internal static class FractionSectionRenderer
                         + "kind, and step 6 rejects an exponent marker and a decimal point here.");
             }
 
-            Write(writer, value, blank, keepsPlace, value: true);
+            Write(writer, digits, blank, keepsPlace, value: true);
         }
 
         return writer.Complete();
@@ -198,8 +218,11 @@ internal static class FractionSectionRenderer
         }
     }
 
-    /// <summary>§9 steps 1–3 and 6: the integer part, the numerator and the denominator.</summary>
-    private static Parts Split(double magnitude, FractionSpec geometry)
+    /// <summary>
+    /// §9 steps 1–4: the integer part, the numerator and the denominator, or null when the numerator is
+    /// one Excel prints as a cell full of <c>#</c>.
+    /// </summary>
+    private static Parts? Split(double magnitude, FractionSpec geometry)
     {
         double floor = geometry.HasIntegerPart ? Math.Floor(magnitude) : 0;
         double rest = magnitude - floor;
@@ -209,10 +232,23 @@ internal static class FractionSectionRenderer
         {
             denominator = fixedDenominator;
             numerator = Math.Floor((rest * fixedDenominator) + 0.5);
+            if (!(numerator <= LargestNumber))
+            {
+                numerator = 0;
+            }
+
+            if (numerator > LargestFixedNumerator && !(geometry.HasIntegerPart && numerator == denominator))
+            {
+                return null;
+            }
         }
         else
         {
             (numerator, denominator) = Approximate(rest, Math.Pow(10, Math.Min(geometry.DenDigits, 15)) - 1);
+            if (numerator >= TooLargeNumerator)
+            {
+                return null;
+            }
         }
 
         if (geometry.HasIntegerPart && numerator == denominator)
@@ -243,14 +279,16 @@ internal static class FractionSectionRenderer
             double term = Math.Floor(rest);
             double numerator = (term * n1) + n0;
             double denominator = (term * d1) + d0;
-            if (denominator > limit)
+
+            // Both exits are written so that a NaN leaves too.
+            if (!(denominator <= limit))
             {
                 break;
             }
 
             (n0, d0, n1, d1) = (n1, d1, numerator, denominator);
             double remainder = rest - term;
-            if (remainder <= 0)
+            if (!(remainder > 0))
             {
                 break;
             }

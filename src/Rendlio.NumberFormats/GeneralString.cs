@@ -21,8 +21,7 @@ internal static class GeneralString
 {
     /// <summary>
     /// §11 step 4's lower bound on the plain-decimal branch: the first significant digit must sit at
-    /// <c>10⁻⁴</c> or above. Below it the value takes the scientific branch, which is what makes
-    /// <c>0.000123456789</c> a decimal and <c>0.000012345</c> an exponent (§18 rows 5–6).
+    /// <c>10⁻⁴</c> or above. Below it a value is written out only when all its digits fit (step 5).
     /// </summary>
     private const int SmallestPlainMagnitude = -4;
 
@@ -59,7 +58,7 @@ internal static class GeneralString
 
         string rendered = Unsigned(magnitude.Abs(), culture);
 
-        // Step 6.
+        // The minus is outside the budget.
         return magnitude.IsNegative ? "-" + rendered : rendered;
     }
 
@@ -76,7 +75,7 @@ internal static class GeneralString
             return a.IntegerDigits();
         }
 
-        // A value below 10⁻⁴ is written out only when every digit of it fits the budget: Excel prints
+        // Step 5. A value below 10⁻⁴ is written out only when every digit of it fits the budget: Excel prints
         // 0.000012345 and 1.23457E-05.
         if (a.MagnitudeExponent < SmallestPlainMagnitude
             && -a.Exponent <= NumberFormatLimits.GeneralCharacterBudget - 2)
@@ -97,7 +96,7 @@ internal static class GeneralString
 
             // Step 4.2's carry overflow (99999999999.6 → 100000000000) and step 4.3's rounded-away
             // value both fall through to the scientific branch, which re-derives from `a` rather
-            // than from the rounded value — step 5.1 normalises the value step 2 established.
+            // than from the rounded value — step 6.1 normalises the value step 2 established.
             if (Math.Max(rounded.MagnitudeExponent + 1, 1)
                     <= NumberFormatLimits.GeneralCharacterBudget
                 && !rounded.IsZero)
@@ -106,14 +105,14 @@ internal static class GeneralString
             }
         }
 
-        // Step 5.
+        // Step 6.
         return Scientific(a, culture);
     }
 
-    /// <summary>Step 5, for a value the first two branches did not fit.</summary>
+    /// <summary>Step 6, for a value the first two branches did not fit.</summary>
     private static string Scientific(Decimal15 a, CultureSpec culture)
     {
-        // Step 5.1: the exponent comes off the decimal digits, never off a floating-point
+        // Step 6.1: the exponent comes off the decimal digits, never off a floating-point
         // logarithm, so the branch cannot disagree with the digits it is about to print.
         int exponent = a.MagnitudeExponent;
         Decimal15 mantissa = a.MultiplyByPowerOfTen(-exponent);
@@ -122,7 +121,7 @@ internal static class GeneralString
 
         if (rounded.MagnitudeExponent >= 1)
         {
-            // Step 5.3's ten-carry: 9.99999999996 at six significant digits is 10, which is not a
+            // Step 6.3's ten-carry: 9.99999999996 at six significant digits is 10, which is not a
             // normalised mantissa. The step sets the mantissa to exactly 1 and moves the exponent,
             // and "recompute" then reduces to rebuilding the exponent part — re-rounding 1 at any
             // budget is the identity, but a longer exponent (E+99 → E+100) is a different string.
@@ -131,13 +130,13 @@ internal static class GeneralString
             suffix = ExponentPart(exponent);
         }
 
-        // Step 5.4. The mantissa is normalised, so its budget minus its one integer digit is what
+        // Step 6.4. The mantissa is normalised, so its budget minus its one integer digit is what
         // the fraction may spend.
         return Plain(rounded, MantissaDigits(suffix) - 1, culture) + suffix;
     }
 
     /// <summary>
-    /// Step 5.2: <c>E</c>, the sign — always emitted, unlike §4's <c>E-</c> token — and the
+    /// Step 6.2: <c>E</c>, the sign — always emitted, unlike §4's <c>E-</c> token — and the
     /// exponent's magnitude zero-padded to two digits, wider when it needs to be.
     /// </summary>
     private static string ExponentPart(int exponent) =>
@@ -146,11 +145,11 @@ internal static class GeneralString
         + Math.Abs(exponent).ToString("D2", CultureInfo.InvariantCulture);
 
     /// <summary>
-    /// Step 5.3's mantissa budget: what the exponent part and the decimal point leave of the
+    /// Step 6.3's mantissa budget: what the exponent part and the decimal point leave of the
     /// eleven, as <b>significant</b> digits.
     /// </summary>
     /// <remarks>
-    /// <para><b>Significant, not fractional, and the section settles it against itself.</b> Step 5.3
+    /// <para><b>Significant, not fractional, and the section settles it against itself.</b> Step 6.3
     /// writes <c>md = 11 − len(X) − 1</c> and calls it "fraction digits at most", then qualifies it
     /// "(i.e. total chars ≤ 11)" — and the two readings differ. Read as fraction digits,
     /// <c>1234567890123</c> would render <c>1.234568E+12</c>, twelve characters and one too many;
@@ -168,7 +167,7 @@ internal static class GeneralString
         NumberFormatLimits.GeneralCharacterBudget - exponentPart.Length - 1;
 
     /// <summary>
-    /// Plain decimal emission with steps 4.3 and 5.4's trim: trailing zeros go, and a point with
+    /// Plain decimal emission with steps 4.3 and 6.4's trim: trailing zeros go, and a point with
     /// nothing left after it goes with them.
     /// </summary>
     /// <param name="value">A value already rounded to <paramref name="fractionDigits"/> digits.</param>
