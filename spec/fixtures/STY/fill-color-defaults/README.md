@@ -97,14 +97,8 @@ and `solid`-with-neither fills are still present alongside their controls, and t
 omission variants of each probed patternType are still there. That half is what keeps the truth
 table the FS cites honest about these bytes, which an end-to-end assertion cannot do.
 
-## Note — not resolved here
+## The shares of colour
 
-Decoding the tiles also measures the M1 blend coverage `c`, and four of the six values in
-§6.5's table disagree with the measurement (`gray125`, `lightGray`, `mediumGray`, `darkGrid`).
-That belongs to **OPEN-2**, which owns the canonical bitmaps and constants, and only 6 of 19
-patternTypes were measured here. See §5 of the probe record; a follow-up work item carries it.
-
-The blend now **ships** against §6.5's table as written, which means those four values are live
-in `PatternFills.Coverage` and in the expectations of this fixture and of
-`STY/pattern-fills-all`. Closing OPEN-2 changes all three in one PR — see that fixture's README
-for the full note.
+The same tiles also show how much of each pattern is foreground. Six were counted here and four of them
+disagreed with §6.5's table as it then was. All seventeen have been counted since, and the table is
+corrected (**OPEN-2**, resolved on 2026-12-29); see `STY/pattern-fills-all`.

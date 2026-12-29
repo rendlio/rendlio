@@ -204,7 +204,7 @@ internal static class StyleFixtures
     /// elements</b>, which is what fills 0 and 1 of an Excel-written workbook are. That is not
     /// decoration: bare <c>gray125</c> is this fixture's <b>OPEN-7</b> case — its blend can only
     /// come from §6.5's omitted-colour defaults (opaque black over opaque white), and
-    /// <c>#DFDFDF</c> is the only value those produce.</para>
+    /// <c>#EFEFEF</c> is the only value those produce.</para>
     /// <para>The remaining seventeen follow §6.5's table order and each declares
     /// <see cref="PatternForeground"/> and <see cref="PatternBackground"/>. All nineteen
     /// <c>ST_PatternType</c> values appear exactly once, so <c>W2003</c> over the whole part is
@@ -213,12 +213,12 @@ internal static class StyleFixtures
     internal static IReadOnlyList<PatternFillCase> PatternFillCases { get; } =
     [
         new("none", PatternType.None, 0, null) { StatesColors = false },
-        new("gray125", PatternType.Gray125, 0.125, "DFDFDF") { StatesColors = false },
+        new("gray125", PatternType.Gray125, 0.0625, "EFEFEF") { StatesColors = false },
         new("solid", PatternType.Solid, 1, "FF8000"),
-        new("gray0625", PatternType.Gray0625, 0.0625, "1044EF"),
-        new("lightGray", PatternType.LightGray, 0.25, "4050BF"),
-        new("mediumGray", PatternType.MediumGray, 0.5, "806080"),
-        new("darkGray", PatternType.DarkGray, 0.75, "BF7040"),
+        new("gray0625", PatternType.Gray0625, 0.03125, "0842F7"),
+        new("lightGray", PatternType.LightGray, 0.125, "2048DF"),
+        new("mediumGray", PatternType.MediumGray, 0.25, "4050BF"),
+        new("darkGray", PatternType.DarkGray, 0.5, "806080"),
         new("lightHorizontal", PatternType.LightHorizontal, 0.25, "4050BF"),
         new("lightVertical", PatternType.LightVertical, 0.25, "4050BF"),
         new("lightDown", PatternType.LightDown, 0.25, "4050BF"),
@@ -229,7 +229,7 @@ internal static class StyleFixtures
         new("darkVertical", PatternType.DarkVertical, 0.5, "806080"),
         new("darkDown", PatternType.DarkDown, 0.5, "806080"),
         new("darkUp", PatternType.DarkUp, 0.5, "806080"),
-        new("darkGrid", PatternType.DarkGrid, 0.75, "BF7040"),
+        new("darkGrid", PatternType.DarkGrid, 0.5, "806080"),
         new("darkTrellis", PatternType.DarkTrellis, 0.75, "BF7040"),
     ];
 

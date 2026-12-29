@@ -276,6 +276,10 @@ closed before a `patternRect` op could be *written down*, let alone accepted:
 4. **Whether the row-run merge is horizontal only.** §6.5's wording says horizontal; the vertical
    merge is worth 20× on `darkVertical` and nothing on `gray125`, so it is not a detail.
 
+> **Measured since, on 2026-12-29 (RE-1916, FS-01 §6.5 and OPEN-2).** Item 1: 0.96 pt, and the 6 pt is
+> what a *shape's* hatch has. Item 2: the top left corner of the page. Item 3: all seventeen are counted,
+> and FS-01's table is corrected. Item 4 is still open. The text below is as it was decided.
+
 **This is the structural argument, and it is independent of every measurement above.** A
 `patternRect` op's payload would have to name *which* pattern — a nineteen-token value set, as
 frozen as `IrFillRule` once it lands (charter §3.1). Item 3 says that token set's meaning is
@@ -579,7 +583,8 @@ what would change the answer:
 
 1. FS-01 OPEN-2 closes and the confirmed pitch is the finer one **and** several of the nineteen
    confirmed bitmaps are close to isotropic — the combination that produced §2.8's 141–279 MiB
-   rows from measured rather than synthetic inputs.
+   rows from measured rather than synthetic inputs. *(So since 2026-12-29: the pitch is the finer
+   one, and `darkGray` is the one-dot checkerboard. The question is open again for whoever draws the dots.)*
 2. A real corpus workbook, not a constructed one, is measured past a limit that matters. Note FS-12
    registers no cap on IR ops or IR document size, so "matters" has to be argued against something
    real — memory during emit, or the `RENDLIO_MAX_MEMORY` soft cap.

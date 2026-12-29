@@ -192,11 +192,11 @@ public sealed class FillReaderTests
     public void An_omitted_fgColor_is_black_and_an_omitted_bgColor_is_white()
     {
         // §6.5's two defaults, on a pattern where both are visible in the blend rather than one
-        // being ignored (OPEN-7). mediumGray is c = 0.5, so each channel is the mean.
+        // being ignored (OPEN-7). darkGray is c = 0.5, so each channel is the mean.
         StyleRunResult run = Read(
-            """<fill><patternFill patternType="mediumGray"><fgColor rgb="FF00FF00"/></patternFill></fill>""",
-            """<fill><patternFill patternType="mediumGray"><bgColor rgb="FFFF0000"/></patternFill></fill>""",
-            """<fill><patternFill patternType="mediumGray"/></fill>""");
+            """<fill><patternFill patternType="darkGray"><fgColor rgb="FF00FF00"/></patternFill></fill>""",
+            """<fill><patternFill patternType="darkGray"><bgColor rgb="FFFF0000"/></patternFill></fill>""",
+            """<fill><patternFill patternType="darkGray"/></fill>""");
 
         // fg green over the white default: (0+255)/2, (255+255)/2, (0+255)/2.
         Pattern(run, 0).Background.ShouldBe(Rgba.White);

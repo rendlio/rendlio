@@ -55,10 +55,10 @@ public sealed class FillFixtureTests
     [
         new("solid", "00FF00", "00FF00", "000000", "000000"),
         new("none", null, null, null, null),
-        new("gray125", "DF2000", "DFFFDF", "DF0000", "DFDFDF"),
-        new("lightGray", "BF4000", "BFFFBF", "BF0000", "BFBFBF"),
-        new("mediumGray", "808000", "80FF80", "800000", "808080"),
-        new("darkGrid", "40BF00", "40FF40", "400000", "404040"),
+        new("gray125", "EF1000", "EFFFEF", "EF0000", "EFEFEF"),
+        new("lightGray", "DF2000", "DFFFDF", "DF0000", "DFDFDF"),
+        new("mediumGray", "BF4000", "BFFFBF", "BF0000", "BFBFBF"),
+        new("darkGrid", "808000", "80FF80", "800000", "808080"),
         new("lightHorizontal", "BF4000", "BFFFBF", "BF0000", "BFBFBF"),
         new("darkVertical", "808000", "80FF80", "800000", "808080"),
     ];
@@ -99,7 +99,7 @@ public sealed class FillFixtureTests
     public void The_two_bare_fills_take_section_6_5s_omitted_colour_defaults()
     {
         // Fills 0 and 1 declare no colour element at all, which makes fill 1 this fixture's OPEN-7
-        // case: #DFDFDF can only come from opaque black over opaque white at c = 0.125.
+        // case: #EFEFEF can only come from opaque black over opaque white at c = 0.0625.
         StyleTable table = Read(StyleFixtures.PatternFillsAll).Table;
 
         foreach (int fillId in (int[])[0, 1])
@@ -109,7 +109,7 @@ public sealed class FillFixtureTests
             bare.Background.ShouldBe(Rgba.White);
         }
 
-        table.Fills[1].M1Solid.ShouldBe(Rgba.FromRgb(0xDF, 0xDF, 0xDF));
+        table.Fills[1].M1Solid.ShouldBe(Rgba.FromRgb(0xEF, 0xEF, 0xEF));
     }
 
     [Fact]
@@ -161,8 +161,8 @@ public sealed class FillFixtureTests
     [Fact]
     public void The_pattern_fixture_claims_neither_the_exact_tiling_nor_a_gradient()
     {
-        // F-STY-fills-pattern-exact is M4 (OPEN-2's bitmaps) and this WI must not claim it; the
-        // workbook declares no gradientFill either.
+        // F-STY-fills-pattern-exact is M4: the dots are counted, and not drawn yet. The workbook
+        // declares no gradientFill either.
         CompatibilityReport report = Read(StyleFixtures.PatternFillsAll).Report;
 
         report.Features.ShouldNotContain(entry =>

@@ -33,7 +33,7 @@ Two things are being pinned at once:
 Fills 0 and 1 are `none` and `gray125` **carrying no colour elements**, which is what fills 0
 and 1 of an Excel-written workbook are. That is deliberate, not decoration: bare `gray125` is
 this fixture's **OPEN-7** case — its blend can only come from §6.5's omitted-colour defaults
-(`fgColor` = opaque black `FF000000`, `bgColor` = opaque white `FFFFFFFF`), and `#DFDFDF` is the
+(`fgColor` = opaque black `FF000000`, `bgColor` = opaque white `FFFFFFFF`), and `#EFEFEF` is the
 only value those produce. Anything else means the defaults are wrong.
 
 The remaining 17 follow §6.5's own table order and each declares
@@ -58,12 +58,12 @@ The remaining 17 follow §6.5's own table order and each declares
 | fillId | patternType | `c` | expected M1 colour | W2003 |
 |---|---|---|---|---|
 | 0 | `none` | 0 | *no fill* — both colours ignored | no |
-| 1 | `gray125` (bare) | 0.125 | `DFDFDF` | yes |
+| 1 | `gray125` (bare) | 0.0625 | `EFEFEF` | yes |
 | 2 | `solid` | 1 | `FF8000` (`bgColor` ignored) | no |
-| 3 | `gray0625` | 0.0625 | `1044EF` | yes |
-| 4 | `lightGray` | 0.25 | `4050BF` | yes |
-| 5 | `mediumGray` | 0.5 | `806080` | yes |
-| 6 | `darkGray` | 0.75 | `BF7040` | yes |
+| 3 | `gray0625` | 0.03125 | `0842F7` | yes |
+| 4 | `lightGray` | 0.125 | `2048DF` | yes |
+| 5 | `mediumGray` | 0.25 | `4050BF` | yes |
+| 6 | `darkGray` | 0.5 | `806080` | yes |
 | 7 | `lightHorizontal` | 0.25 | `4050BF` | yes |
 | 8 | `lightVertical` | 0.25 | `4050BF` | yes |
 | 9 | `lightDown` | 0.25 | `4050BF` | yes |
@@ -74,7 +74,7 @@ The remaining 17 follow §6.5's own table order and each declares
 | 14 | `darkVertical` | 0.5 | `806080` | yes |
 | 15 | `darkDown` | 0.5 | `806080` | yes |
 | 16 | `darkUp` | 0.5 | `806080` | yes |
-| 17 | `darkGrid` | 0.75 | `BF7040` | yes |
+| 17 | `darkGrid` | 0.5 | `806080` | yes |
 | 18 | `darkTrellis` | 0.75 | `BF7040` | yes |
 
 Worked example, `lightGrid` (`c` = 0.4375 = 7/16):
@@ -92,7 +92,7 @@ B = round(  0×7/16 + 255×9/16) = round(143.4375) = 143 = 0x8F
    19 values, each exactly once.
 3. Each entry's `M1Solid` is the table's colour, byte-exact, alpha `FF`; `none`'s is `null`.
 4. Fill 1's foreground is `FF000000` and its background is `FFFFFFFF` (**OPEN-7**), and its
-   blend is `DFDFDF`.
+   blend is `EFEFEF`.
 5. Fill 2 (`solid`) resolves to its `fgColor`, and its parsed `Background` is still the declared
    `0040FF` — §6.5 ignores it when painting, it is not discarded from the model.
 6. `W2003` fires exactly **17** times, once per non-`none`/non-`solid` fill, each quoting its own
@@ -129,18 +129,11 @@ a defect in the fixture rather than the fixture working. `spec/fixtures/README.m
 that expectation is declared here rather than assumed.
 
 
-## Not resolved here — OPEN-2
+## Where the shares come from
 
-§6.5's `c` column is **not yet confirmed**, and §6.5 says so in a block quote: decoding the
-oracle's 8 × 8 tiles measured `c` directly for six patternTypes and **four disagreed** —
-`gray125` measured 0.0625, `lightGray` 0.125, `mediumGray` 0.25 and `darkGrid` 0.5, as if the
-gray family were shifted by one row. `lightHorizontal` (0.25) and `darkVertical` (0.5) matched.
-Only 6 of 19 were measured, and the canonical bitmaps plus these constants are **OPEN-2**'s
-deliverable; §6.5 currently reads "Do not ship the blend without closing OPEN-2".
-
-This fixture pins §6.5's table **as written**, because the FS text is the requirement and
-half-correcting a 19-row table from a six-value sample would be the guess the project forbids.
-Closing OPEN-2 is therefore expected to change four rows of the table above, the same four rows
-of `PatternFills.Coverage`, and §6.5 — in one PR. Nothing else reads a coverage constant, so
-there is no third place to keep in step. Evidence:
-the unpublished oracle-probe record FS-01-open-1-6-7-9 §5.
+Excel writes each of the seventeen patterns into its PDF as an 8 × 8 picture that it repeats, so the
+share of the foreground can be counted. That was done for all of them on 2026-12-29 (RE-1916,
+Excel 16.0.20625), with `tools/oracle-probe/fs01-pattern-fills.py`; the pictures are in FS-01 §6.5
+and in `PatternFills.Tile`. It closed **OPEN-2** and corrected six rows of the table above:
+`gray0625`, `gray125`, `lightGray`, `mediumGray`, `darkGray` and `darkGrid` had been painted with
+half as much colour again, or twice as much, as Excel prints.

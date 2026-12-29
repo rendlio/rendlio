@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace Rendlio.Model;
 
 /// <summary>
@@ -17,10 +19,10 @@ public enum PatternType
     /// <summary>The <c>fgColor</c> alone; <c>bgColor</c> is ignored (§6.5's <c>solid</c> rule).</summary>
     Solid,
 
-    /// <summary><c>gray0625</c> — 6.25 % foreground coverage.</summary>
+    /// <summary><c>gray0625</c> — the foreground covers 3.125 %, half of what the name says.</summary>
     Gray0625,
 
-    /// <summary><c>gray125</c> — 12.5 % foreground coverage.</summary>
+    /// <summary><c>gray125</c> — the foreground covers 6.25 %, half of what the name says.</summary>
     Gray125,
 
     /// <summary><c>lightGray</c>.</summary>
@@ -202,20 +204,16 @@ public abstract record Fill
 }
 
 /// <summary>
-/// FS-01 §6.5's pattern-fill arithmetic: the foreground-coverage table for the nineteen
-/// <see cref="PatternType"/> values, and the M1 coverage blend built on it.
+/// FS-01 §6.5's pattern-fill arithmetic: the 8 × 8 picture Excel repeats for each of the nineteen
+/// <see cref="PatternType"/> values, the share of it the foreground covers, and the M1 coverage blend.
 /// </summary>
 /// <remarks>
-/// <para><b>The coverage table is not yet confirmed, and §6.5 says so.</b> Decoding the oracle's
-/// 8 × 8 tiles measured <c>c</c> directly for six patternTypes and <em>four disagreed</em> with the
-/// table below — <c>gray125</c> measured 0.0625, <c>lightGray</c> 0.125, <c>mediumGray</c> 0.25 and
-/// <c>darkGrid</c> 0.5, as if the gray family were shifted by one row; <c>lightHorizontal</c> and
-/// <c>darkVertical</c> matched. Only 6 of 19 were measured, and the canonical bitmaps plus these
-/// constants are FS-01 <b>OPEN-2</b>'s deliverable, which §6.5 currently marks as blocking the
-/// blend. The values here are §6.5's table <em>verbatim</em> — the FS text is the requirement, and
-/// half-correcting it from a six-value sample would be the guess the project forbids. Closing
-/// OPEN-2 is an edit to <see cref="Coverage"/> and to §6.5's table in the same PR, and nothing
-/// else: no call site reads a coverage constant directly.</para>
+/// <para><b>Counted, not derived.</b> The pictures are the ones Excel 16.0.20625 writes into its own PDF
+/// (<c>tools/oracle-probe/fs01-pattern-fills.py</c>, 2026-12-29). They are the same at every page scale and
+/// for a fill that conditional formatting gives. The names do not say the share: <c>gray125</c> covers
+/// 6.25 % and <c>darkGray</c> no more than <c>darkGrid</c>.</para>
+/// <para>The share is counted from the picture, so the two cannot disagree. The hatches of shapes are
+/// other pictures with other shares and have a table of their own (FS-19 §4.1).</para>
 /// <para>Pure, deterministic and culture-free — no clock, no environment, no
 /// <see cref="System.Globalization.CultureInfo.CurrentCulture"/>. Reporting the approximation is
 /// the reader's job (<c>Rendlio.Ooxml.FillReader</c>, W2003), because <c>Rendlio.Report</c> is
@@ -223,48 +221,67 @@ public abstract record Fill
 /// </remarks>
 public static class PatternFills
 {
+    private const int TileDots = 64;
+
     /// <summary>
-    /// §6.5's foreground coverage <c>c</c> for a pattern: the fraction of a tile the
+    /// The 8 × 8 picture Excel repeats for a pattern: one bit per dot, set where the <c>fgColor</c> is
+    /// and clear where the <c>bgColor</c> is.
+    /// </summary>
+    /// <param name="pattern">The pattern.</param>
+    /// <returns>
+    /// The dots, eight to a byte: the highest byte is the top row, and the highest bit of a byte is its
+    /// leftmost dot. No dot is set for <see cref="PatternType.None"/>, every dot for
+    /// <see cref="PatternType.Solid"/>.
+    /// </returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="pattern"/> is not one of §6.5's nineteen values. Not reachable from a parse
+    /// — the reader maps only the nineteen spellings — so this is the guard that keeps the table
+    /// total rather than a case a workbook can trigger.
+    /// </exception>
+    /// <remarks>§6.5 says how large the dots are on paper and where the first picture begins.</remarks>
+    public static ulong Tile(PatternType pattern) => pattern switch
+    {
+        PatternType.None => 0,
+        PatternType.Solid => ulong.MaxValue,
+        PatternType.Gray0625 => 0x80_00_00_00_08_00_00_00,
+        PatternType.Gray125 => 0x80_00_08_00_80_00_08_00,
+        PatternType.LightGray => 0x88_00_22_00_88_00_22_00,
+        PatternType.MediumGray => 0x88_22_88_22_88_22_88_22,
+        PatternType.DarkGray => 0xAA_55_AA_55_AA_55_AA_55,
+        PatternType.LightHorizontal => 0xFF_FF_00_00_00_00_00_00,
+        PatternType.LightVertical => 0xC0_C0_C0_C0_C0_C0_C0_C0,
+        PatternType.LightDown => 0xC0_60_30_18_0C_06_03_81,
+        PatternType.LightUp => 0x18_30_60_C0_81_03_06_0C,
+        PatternType.LightGrid => 0xFF_FF_C0_C0_C0_C0_C0_C0,
+        PatternType.LightTrellis => 0xD8_70_70_D8_8D_07_07_8D,
+        PatternType.DarkHorizontal => 0xFF_FF_FF_FF_00_00_00_00,
+        PatternType.DarkVertical => 0xF0_F0_F0_F0_F0_F0_F0_F0,
+        PatternType.DarkDown => 0xF0_78_3C_1E_0F_87_C3_E1,
+        PatternType.DarkUp => 0x3C_78_F0_E1_C3_87_0F_1E,
+        PatternType.DarkGrid => 0xF0_F0_F0_F0_0F_0F_0F_0F,
+        PatternType.DarkTrellis => 0xFF_7E_3C_7E_FF_E7_C3_E7,
+        _ => throw new ArgumentOutOfRangeException(
+            nameof(pattern),
+            pattern,
+            "Not one of FS-01 §6.5's nineteen ST_PatternType values."),
+    };
+
+    /// <summary>
+    /// §6.5's foreground coverage <c>c</c> for a pattern: the share of its <see cref="Tile"/> the
     /// <c>fgColor</c> covers, 0 for <see cref="PatternType.None"/> and 1 for
     /// <see cref="PatternType.Solid"/>.
     /// </summary>
     /// <param name="pattern">The pattern.</param>
     /// <returns>The coverage, in <c>[0, 1]</c>.</returns>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// <paramref name="pattern"/> is not one of §6.5's nineteen values. Not reachable from a parse
-    /// — the reader maps only the nineteen spellings — so this is the guard that keeps the table
-    /// total rather than a case a workbook can trigger.
+    /// <paramref name="pattern"/> is not one of §6.5's nineteen values.
     /// </exception>
     /// <remarks>
-    /// Every value is a multiple of <c>1/16</c>, which is what makes <see cref="Blend"/> exact; see
+    /// Every value is a multiple of <c>1/64</c>, which is what makes <see cref="Blend"/> exact; see
     /// its remarks.
     /// </remarks>
-    public static double Coverage(PatternType pattern) => pattern switch
-    {
-        PatternType.None => 0.0,
-        PatternType.Solid => 1.0,
-        PatternType.Gray0625 => 0.0625,
-        PatternType.Gray125 => 0.125,
-        PatternType.LightGray => 0.25,
-        PatternType.LightHorizontal => 0.25,
-        PatternType.LightVertical => 0.25,
-        PatternType.LightDown => 0.25,
-        PatternType.LightUp => 0.25,
-        PatternType.LightGrid => 0.4375,
-        PatternType.LightTrellis => 0.4375,
-        PatternType.MediumGray => 0.5,
-        PatternType.DarkHorizontal => 0.5,
-        PatternType.DarkVertical => 0.5,
-        PatternType.DarkDown => 0.5,
-        PatternType.DarkUp => 0.5,
-        PatternType.DarkGray => 0.75,
-        PatternType.DarkGrid => 0.75,
-        PatternType.DarkTrellis => 0.75,
-        _ => throw new ArgumentOutOfRangeException(
-            nameof(pattern),
-            pattern,
-            "Not one of FS-01 §6.5's nineteen ST_PatternType values."),
-    };
+    public static double Coverage(PatternType pattern) =>
+        BitOperations.PopCount(Tile(pattern)) / (double)TileDots;
 
     /// <summary>
     /// Whether §6.5 renders a pattern faithfully at M1 — <see cref="PatternType.None"/> and
@@ -294,14 +311,12 @@ public static class PatternFills
     /// </returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="pattern"/> is not one of the nineteen.</exception>
     /// <remarks>
-    /// <b>The arithmetic is exact, not merely close.</b> Every <c>c</c> in <see cref="Coverage"/>'s
-    /// table is a multiple of <c>1/16</c>, so <c>c</c> and <c>1−c</c> are both exact binary
-    /// fractions; a channel is at most 255, so each product has denominator 16 and magnitude below
-    /// 256 and is exactly representable in a <see cref="double"/>, as is their sum. The rounding is
-    /// therefore applied to the true value rather than to a drifted one, and
-    /// <see cref="MidpointRounding.AwayFromZero"/> is §6.5's "rounded half away from zero"
-    /// verbatim. That invariant is the reason a coverage outside the sixteenths would need a second
-    /// look at this method, and it is pinned by a test rather than left as a comment.
+    /// <b>The arithmetic is exact, not merely close.</b> Every <c>c</c> is a count of dots over 64,
+    /// so <c>c</c> and <c>1−c</c> are both exact binary fractions; a channel is at most 255, so each
+    /// product has denominator 64 and magnitude below 256 and is exactly representable in a
+    /// <see cref="double"/>, as is their sum. The rounding is therefore applied to the true value
+    /// rather than to a drifted one, and <see cref="MidpointRounding.AwayFromZero"/> is §6.5's
+    /// "rounded half away from zero" verbatim.
     /// </remarks>
     public static Rgba? Blend(PatternType pattern, Rgba foreground, Rgba background)
     {

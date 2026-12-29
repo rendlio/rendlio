@@ -123,7 +123,7 @@ public sealed class CfCompositionTests
         // Only the gradient arm departs from FS-01 §6.5. A patternFill inside a dxf is the fills
         // table's element read by the same reader, so §6.5's M1 treatment — the foreground for
         // `solid`, the coverage blend for the other seventeen — is the value, and duplicating that
-        // arithmetic here would be a second copy of a table FS-01 OPEN-2 still owns.
+        // arithmetic here would be a second copy of FS-01's table.
         var solid = new Fill.Pattern(PatternType.Solid, Rgba.FromRgb(0x12, 0x34, 0x56), Rgba.White);
         var trellis = new Fill.Pattern(PatternType.DarkTrellis, Rgba.Black, Rgba.White);
 

@@ -875,31 +875,33 @@ matches the print. Probe and full tables: the unpublished oracle-probe record FS
 
 All 19 `ST_PatternType` values (18 patterns + `none`):
 
-| patternType | fg coverage c | M1 treatment | M4 treatment |
-|---|---|---|---|
-| `none` | 0 | no fill (gridlines show through) — rendered | same |
-| `solid` | 1 | fg solid — rendered | same |
-| `gray0625` | 0.0625 | blend — approximated (W2003) | exact 8×8 tile |
-| `gray125` | 0.125 | blend — approximated | exact 8×8 tile |
-| `lightGray` | 0.25 | blend — approximated | exact 8×8 tile |
-| `mediumGray` | 0.5 | blend — approximated | exact 8×8 tile |
-| `darkGray` | 0.75 | blend — approximated | exact 8×8 tile |
-| `lightHorizontal` | 0.25 | blend — approximated | exact 8×8 tile |
-| `lightVertical` | 0.25 | blend — approximated | exact 8×8 tile |
-| `lightDown` | 0.25 | blend — approximated | exact 8×8 tile |
-| `lightUp` | 0.25 | blend — approximated | exact 8×8 tile |
-| `lightGrid` | 0.4375 | blend — approximated | exact 8×8 tile |
-| `lightTrellis` | 0.4375 | blend — approximated | exact 8×8 tile |
-| `darkHorizontal` | 0.5 | blend — approximated | exact 8×8 tile |
-| `darkVertical` | 0.5 | blend — approximated | exact 8×8 tile |
-| `darkDown` | 0.5 | blend — approximated | exact 8×8 tile |
-| `darkUp` | 0.5 | blend — approximated | exact 8×8 tile |
-| `darkGrid` | 0.75 | blend — approximated | exact 8×8 tile |
-| `darkTrellis` | 0.75 | blend — approximated | exact 8×8 tile |
+| patternType | fg coverage c | dots | M1 treatment | M4 treatment |
+|---|---|---|---|---|
+| `none` | 0 | — | no fill (gridlines show through) — rendered | same |
+| `solid` | 1 | — | fg solid — rendered | same |
+| `gray0625` | 2/64 = 0.03125 | `80 00 00 00 08 00 00 00` | blend — approximated (W2003) | exact 8×8 tile |
+| `gray125` | 4/64 = 0.0625 | `80 00 08 00 80 00 08 00` | blend — approximated | exact 8×8 tile |
+| `lightGray` | 8/64 = 0.125 | `88 00 22 00 88 00 22 00` | blend — approximated | exact 8×8 tile |
+| `mediumGray` | 16/64 = 0.25 | `88 22 88 22 88 22 88 22` | blend — approximated | exact 8×8 tile |
+| `darkGray` | 32/64 = 0.5 | `AA 55 AA 55 AA 55 AA 55` | blend — approximated | exact 8×8 tile |
+| `lightHorizontal` | 16/64 = 0.25 | `FF FF 00 00 00 00 00 00` | blend — approximated | exact 8×8 tile |
+| `lightVertical` | 16/64 = 0.25 | `C0 C0 C0 C0 C0 C0 C0 C0` | blend — approximated | exact 8×8 tile |
+| `lightDown` | 16/64 = 0.25 | `C0 60 30 18 0C 06 03 81` | blend — approximated | exact 8×8 tile |
+| `lightUp` | 16/64 = 0.25 | `18 30 60 C0 81 03 06 0C` | blend — approximated | exact 8×8 tile |
+| `lightGrid` | 28/64 = 0.4375 | `FF FF C0 C0 C0 C0 C0 C0` | blend — approximated | exact 8×8 tile |
+| `lightTrellis` | 28/64 = 0.4375 | `D8 70 70 D8 8D 07 07 8D` | blend — approximated | exact 8×8 tile |
+| `darkHorizontal` | 32/64 = 0.5 | `FF FF FF FF 00 00 00 00` | blend — approximated | exact 8×8 tile |
+| `darkVertical` | 32/64 = 0.5 | `F0 F0 F0 F0 F0 F0 F0 F0` | blend — approximated | exact 8×8 tile |
+| `darkDown` | 32/64 = 0.5 | `F0 78 3C 1E 0F 87 C3 E1` | blend — approximated | exact 8×8 tile |
+| `darkUp` | 32/64 = 0.5 | `3C 78 F0 E1 C3 87 0F 1E` | blend — approximated | exact 8×8 tile |
+| `darkGrid` | 32/64 = 0.5 | `F0 F0 F0 F0 0F 0F 0F 0F` | blend — approximated | exact 8×8 tile |
+| `darkTrellis` | 48/64 = 0.75 | `FF 7E 3C 7E FF E7 C3 E7` | blend — approximated | exact 8×8 tile |
 
-> **The `c` column above is not yet trustworthy.** Decoding the oracle's 8 × 8 tiles measured `c` directly for six patternTypes, and four disagree with this table: `gray125` measures 0.0625 (not 0.125), `lightGray` 0.125 (not 0.25), `mediumGray` 0.25 (not 0.5) and `darkGrid` 0.5 (not 0.75) — the gray-family values look shifted by one row. `lightHorizontal` (0.25) and `darkVertical` (0.5) matched. Only 6 of 19 were measured and the canonical bitmaps plus these constants are **OPEN-2**'s deliverable, so the table is left as-is rather than half-corrected; see the unpublished oracle-probe record FS-01-open-1-6-7-9 §5. Do not ship the blend without closing OPEN-2.
+**The coverages are counted, and the names do not say them.** Excel writes each of the seventeen into its PDF as an 8 × 8 `DeviceRGB` picture that it repeats. Every dot of it is exactly `fgColor` or `bgColor`, so `c` is the number of `fgColor` dots over 64. The *dots* column is the picture: a byte for each row, the top one first, the leftmost dot in the highest bit. `gray0625` and `gray125` cover half of what they are called, and `darkGray` covers no more than `darkGrid`. Read from Excel 16.0.20625.20254 on 2026-12-29 with `tools/oracle-probe/fs01-pattern-fills.py` (**OPEN-2**, resolved). The picture is the same at 100 % and at 50 % page scale, in one cell and across two, and for a fill that conditional formatting gives. The hatches of shapes are other pictures with other shares: FS-19 §4.1.
 
-M1 blend rule (per sRGB channel, rounded half away from zero): `out = fg×c + bg×(1−c)`, alpha forced FF. M4 exact tiling: each pattern is a fixed 8×8 px monochrome bitmap tiled at 96 dpi (one tile = 6 pt square): paint bg `FillRect`, then fg set-pixels as `FillRect` ops merged into row-run rectangles. The 19 canonical bitmaps are captured from Excel output in **OPEN-2** and stored as constants in `Rendlio.Model`.
+**A dot is 0.12 pt wide and a tile 0.96 pt**, at both page scales, and the tiles begin at the **top left corner of the page** and not of the cell, so the dots run on from one cell into the next. 0.12 pt is a dot at 600 dpi; whether it follows the resolution of the printer has not been measured. (A shape's hatch is much coarser: 6 pt a tile, beginning at the shape's own corner.)
+
+M1 blend rule (per sRGB channel, rounded half away from zero): `out = fg×c + bg×(1−c)`, alpha forced FF. M4 exact tiling: paint bg `FillRect`, then the fg dots of the tile above, at the size and from the corner stated there, as `FillRect` ops merged into row-run rectangles. The dots are constants in `Rendlio.Model` (`PatternFills.Tile`), and `c` is counted from them. What a page of them costs is IR-RFC-001 §2.8.
 
 `gradientFill` (**M4** rendering): `@type` (`linear` default | `path`), `@degree`, `@left/@right/@top/@bottom`, `stop*` (`@position` 0..1 + colour). M1: render solid using the sRGB linear interpolation of the two stops surrounding position 0.5, status `approximated`, **W2004**. M4: linear gradients render as 32 equal bands perpendicular to the gradient axis clipped to the cell rect (within FS-08 §3.2's ≤32-strip banding rule); path gradients as 32 concentric inset bands; band colours = per-channel sRGB interpolation between stops. Every member above is parsed at M1 even though only the stops are read, so the M4 banding front needs no second pass over `styles.xml`. That construction already exists as `Rendlio.Layout.GradientBands`, which FS-19 §4 bands a shape's `a:gradFill` with (RE-1162 phase 4b), and a cell is its trivial case — the cell rectangle as both the rectangle the gradient is laid over and the one polygon it fills — so the M4 front calls it rather than writing a second one. The front draws each band over the helper's `Painted` region for it — the band and, where the next band is opaque, that one too — because bands that only abut show the page between them under an antialiasing renderer (FS-19 §4), in a cell as in a shape.
 
@@ -1186,7 +1188,7 @@ Formal URS ids are cross-referenced in `spec/traceability.csv`; textual anchors 
 | # | question | discovery task |
 |---|---|---|
 | OPEN-1 | ~~Exact xf apply-flag semantics (attribute present + apply absent/0/1 × 6 groups).~~ **Resolved** (Excel 16.0.20228.20190): the cellXf alone decides; absent attributes fall back to the schema default, **not** to `cellStyleXfs[@xfId]`; `@xfId` is a style-membership back-pointer and the six `apply*` flags have no rendering effect. This **reversed** the previously-documented rule (`apply*="0"` was said to force inheritance — it does not). §6.2 rewritten; W2007's message corrected. | Done — 36-cell matrix + loud-*Normal* variant, two independent read-out paths. Evidence the unpublished oracle-probe record FS-01-open-1-6-7-9 §3; probes `spec/fixtures/STY/xf-apply-flags/`. **Build-stability confirmed 2026-11-27 (RE-1143):** the rig of FS-13 §2.1 was commissioned and all nine RE-33 probe inputs were re-run through `Rendlio.Harness.OracleRunner` on pinned build `16.0.20326.20132-CC`, reproducing every recorded verdict. Re-run record `docs/ops/oracle-rig.md` §6.1. |
-| OPEN-2 | Canonical 8×8 bitmaps for the 17 non-trivial patternTypes. **Now also blocking M1:** the OPEN-7 probe measured `c` for six of them and four disagree with §6.5's table (`gray125` 0.0625 not 0.125, `lightGray` 0.125 not 0.25, `mediumGray` 0.25 not 0.5, `darkGrid` 0.5 not 0.75), so the M1 blend column is not shippable as written. | No rasterisation needed — Excel emits each pattern as an 8×8 `DeviceRGB` image XObject in the PDF, so the tiles decode exactly; the method and 6 measured tiles are in the unpublished oracle-probe record FS-01-open-1-6-7-9 §5. Extend to all 19, commit as constants + golden fixture, and correct §6.5's `c` column in the same PR. |
+| OPEN-2 | ~~Canonical 8×8 bitmaps for the 17 non-trivial patternTypes, and their coverages.~~ **Resolved 2026-12-29** (Excel 16.0.20625.20254, RE-1916): all seventeen counted, and six coverages of §6.5's table corrected — `gray0625` 0.0625 → 0.03125, `gray125` 0.125 → 0.0625, `lightGray` 0.25 → 0.125, `mediumGray` 0.5 → 0.25, `darkGray` 0.75 → 0.5, `darkGrid` 0.75 → 0.5. The other eleven were right. §6.5 also gains the size of a dot and where the tiles begin: 0.96 pt a tile, where it used to say 6 pt. | Done — the dots are in §6.5's table and in `PatternFills.Tile`; `tools/oracle-probe/fs01-pattern-fills.py` authors the workbook, has Excel print it and counts. The six values measured with OPEN-7 came out the same. |
 | OPEN-3 | DrawingML tint/shade gamma: fixed 2.2 vs piecewise sRGB curve. | Render themed chart fills in Excel, sample PDF colours, compare both formulas, pick the one within ΔE < 1. |
 | OPEN-4 | ~~Built-in numFmt ids 23–36 and locale variants of 5–8/14/22/37–44 (joint with FS-02).~~ **Measured** (Excel 16.0.20326.20100), except the CJK half now split out as **OPEN-37**. Three findings. (a) **The reserved block is not one block.** Excel's own writer renumbers 23–26 → id **0**, 27–31/36/50 → id **14**, and **32–35 → id 21** — so FS-02 §16's "they are all date ids in the reserved CJK block" is wrong for 32–35, which are **time** ids. (b) **Machine-dependence is per id and per setting**: 5–8/42/44 follow the currency symbol, 14–17/20–22 the short-date and time patterns; 18/19/37–41/43/45–47 follow none of them. (c) Where §16 disagrees with Excel on **37–40** (`_)` where §16 then printed a literal space) and **47** (`mm:ss.0` where §16 then printed `mmss.0`) it was therefore §16 against the oracle, not a locale variant. Nothing in this FS moved: the codes are FS-02 §16's to publish and the corrections were engine-coupled. | Done for every id this box can answer — four verbs, two committed inputs, two independent directions (read-back and Excel's own writer) that partition the id space identically, and a three-pass `HKCU` lever whose third pass reproduces its first. Evidence the unpublished oracle-probe record FS-01-open-4-10 §§3–6; driver `tools/oracle-probe/fs01-open-4-10.ps1`. **Since taken up:** RE-777 landed §16's corrections — 41–44 pinned (**OPEN-12**, narrowed to the ECMA-376 cross-check this tree has no copy of), 37–40 and 47 pinned to the oracle with §16.1 saying why, 32–35 moved onto id 21 by alias, and the thirteen machine-dependent ids reported as **W2112** (**OPEN-25**, narrowed to putting 32–35 on the regional lever). **Still owed:** the ja-JP reading, **OPEN-37** — the only one of these that needs a rig. The rig was commissioned on 2026-11-27 (RE-1143; `docs/ops/oracle-rig.md` §1 pins **16.0.20326.20144-CC**), so a re-run on it is possible for everything here **except** the ja-JP reading, which still needs a proofing pack the machine does not have — §1 of the runbook records the packs it does. |
 | OPEN-5 | ~~Duplicate ZIP entry: first or last occurrence?~~ Resolved: duplicate part names are rejected outright by FS-12 §3.1 (W8006, exit 3) — no Excel-behaviour discovery needed. | — |

@@ -8,7 +8,7 @@ namespace Rendlio.Model.Tests;
 /// <remarks>
 /// Every expected byte here was computed from §6.5's rule by hand and is spelled as a literal, so
 /// nothing in this file can agree with the implementation by construction. The blend's own
-/// invariant — that every coverage is a multiple of <c>1/16</c>, which is what makes the
+/// invariant — that every coverage is a multiple of <c>1/64</c>, which is what makes the
 /// <see cref="double"/> arithmetic exact rather than merely close — is asserted rather than left in
 /// a comment.
 /// </remarks>
@@ -20,11 +20,11 @@ public sealed class FillsTests
         {
             { PatternType.None, 0.0 },
             { PatternType.Solid, 1.0 },
-            { PatternType.Gray0625, 0.0625 },
-            { PatternType.Gray125, 0.125 },
-            { PatternType.LightGray, 0.25 },
-            { PatternType.MediumGray, 0.5 },
-            { PatternType.DarkGray, 0.75 },
+            { PatternType.Gray0625, 0.03125 },
+            { PatternType.Gray125, 0.0625 },
+            { PatternType.LightGray, 0.125 },
+            { PatternType.MediumGray, 0.25 },
+            { PatternType.DarkGray, 0.5 },
             { PatternType.LightHorizontal, 0.25 },
             { PatternType.LightVertical, 0.25 },
             { PatternType.LightDown, 0.25 },
@@ -35,7 +35,7 @@ public sealed class FillsTests
             { PatternType.DarkVertical, 0.5 },
             { PatternType.DarkDown, 0.5 },
             { PatternType.DarkUp, 0.5 },
-            { PatternType.DarkGrid, 0.75 },
+            { PatternType.DarkGrid, 0.5 },
             { PatternType.DarkTrellis, 0.75 },
         };
 
@@ -46,23 +46,22 @@ public sealed class FillsTests
     /// <remarks>
     /// <para>These are the rows that make the rounding mode falsifiable. Under
     /// <see cref="MidpointRounding.ToEven"/> — .NET's default for
-    /// <see cref="Math.Round(double)"/> — five of the six would come out <c>0</c> instead of
+    /// <see cref="Math.Round(double)"/> — six of the seven would come out <c>0</c> instead of
     /// <c>1</c>, and <c>lightGrid</c>'s would come out <c>4</c> either way, which is why it is here
     /// as the control.</para>
-    /// <para>Derivation: with coverage <c>k/16</c> the blend is <c>(fg×k + bg×(16−k))/16</c>, which
-    /// is <c>16×bg + (fg−bg)×k</c> over 16 — so a tie needs <c>(fg−bg)×k ≡ 8 (mod 16)</c>. A
-    /// difference of 8 ties at odd <c>k</c> (<c>gray0625</c>, <c>lightGrid</c>), 4 at
-    /// <c>k = 2</c>, 2 at <c>k ∈ {4, 12}</c> and 1 at <c>k = 8</c>.</para>
+    /// <para>Derivation: with coverage <c>k/64</c> the blend is <c>(fg×k + bg×(64−k))/64</c>, which
+    /// is <c>64×bg + (fg−bg)×k</c> over 64 — so a tie needs <c>(fg−bg)×k ≡ 32 (mod 64)</c>.</para>
     /// </remarks>
     public static TheoryData<PatternType, byte, byte, byte> RoundingTies =>
         new()
         {
-            { PatternType.Gray0625, 8, 0, 1 },      // 8×1/16      = 0.5  -> 1
-            { PatternType.Gray125, 4, 0, 1 },       // 4×2/16      = 0.5  -> 1
-            { PatternType.LightGray, 2, 0, 1 },     // 2×4/16      = 0.5  -> 1
-            { PatternType.LightGrid, 8, 0, 4 },     // 8×7/16      = 3.5  -> 4
-            { PatternType.MediumGray, 1, 0, 1 },    // 1×8/16      = 0.5  -> 1
-            { PatternType.DarkGray, 0, 2, 1 },      // 2×4/16      = 0.5  -> 1
+            { PatternType.Gray0625, 16, 0, 1 },     // 16×2/64     = 0.5  -> 1
+            { PatternType.Gray125, 8, 0, 1 },       // 8×4/64      = 0.5  -> 1
+            { PatternType.LightGray, 4, 0, 1 },     // 4×8/64      = 0.5  -> 1
+            { PatternType.MediumGray, 2, 0, 1 },    // 2×16/64     = 0.5  -> 1
+            { PatternType.LightGrid, 8, 0, 4 },     // 8×28/64     = 3.5  -> 4
+            { PatternType.DarkGray, 1, 0, 1 },      // 1×32/64     = 0.5  -> 1
+            { PatternType.DarkTrellis, 0, 2, 1 },   // 2×16/64     = 0.5  -> 1
         };
 
     [Theory]
@@ -84,17 +83,36 @@ public sealed class FillsTests
     }
 
     [Fact]
-    public void Every_coverage_is_a_multiple_of_one_sixteenth()
+    public void Every_coverage_is_a_multiple_of_one_sixty_fourth()
     {
         // PatternFills.Blend's exactness argument rests on this and on nothing else: c and 1-c are
-        // then both exact binary fractions, every product has denominator 16 and magnitude below
-        // 256, and the rounding is applied to the true value. A coverage outside the sixteenths
-        // would silently turn "exact" into "close", so the invariant is a test and not a comment.
+        // then both exact binary fractions, every product has denominator 64 and magnitude below
+        // 256, and the rounding is applied to the true value. A coverage outside the 64ths would
+        // silently turn "exact" into "close", so the invariant is a test and not a comment.
         foreach (PatternType pattern in Enum.GetValues<PatternType>())
         {
-            double sixteenths = PatternFills.Coverage(pattern) * 16.0;
-            sixteenths.ShouldBe(Math.Round(sixteenths), $"{pattern} coverage is not a multiple of 1/16");
+            double dots = PatternFills.Coverage(pattern) * 64.0;
+            dots.ShouldBe(Math.Round(dots), $"{pattern} coverage is not a multiple of 1/64");
         }
+    }
+
+    [Fact]
+    public void A_tile_reads_from_the_top_left_a_row_at_a_time()
+    {
+        // The coverage does not notice a picture that is mirrored, turned or upside down; these four
+        // do. They are Excel's own tiles as its PDF holds them.
+        Picture(PatternType.LightHorizontal).ShouldBe(
+            ["########", "########", "........", "........", "........", "........", "........", "........"]);
+        Picture(PatternType.LightVertical).ShouldBe(
+            ["##......", "##......", "##......", "##......", "##......", "##......", "##......", "##......"]);
+        Picture(PatternType.LightDown).ShouldBe(
+            ["##......", ".##.....", "..##....", "...##...", "....##..", ".....##.", "......##", "#......#"]);
+        Picture(PatternType.LightUp).ShouldBe(
+            ["...##...", "..##....", ".##.....", "##......", "#......#", "......##", ".....##.", "....##.."]);
+
+        static string[] Picture(PatternType pattern) =>
+            [.. Enumerable.Range(0, 8).Select(row => string.Concat(Enumerable.Range(0, 8).Select(
+                column => (PatternFills.Tile(pattern) >> (63 - (8 * row) - column) & 1) == 1 ? '#' : '.')))];
     }
 
     [Theory]
@@ -116,9 +134,7 @@ public sealed class FillsTests
     [Fact]
     public void The_blend_is_per_channel_and_opaque()
     {
-        // STY/pattern-fills-all's own pair, at its own most interesting coverage: 0.4375 is the
-        // only value in the table that is neither a half nor a quarter, so a channel computed as
-        // "nearest simple fraction" comes out wrong here and nowhere else.
+        // STY/pattern-fills-all's own pair, at 28 dots of 64.
         Rgba? blended = PatternFills.Blend(
             PatternType.LightGrid,
             Rgba.FromRgb(0xFF, 0x80, 0x00),
@@ -158,11 +174,11 @@ public sealed class FillsTests
     public void The_omitted_colour_defaults_produce_section_6_5s_own_fill_one()
     {
         // Fill 1 of every Excel-written workbook is a bare `gray125`, so its blend is entirely
-        // §6.5's omitted-colour defaults: opaque black over opaque white at c = 0.125, which is
-        // round(255×14/16) = round(223.125) = 223 in each channel (OPEN-7).
+        // §6.5's omitted-colour defaults: opaque black over opaque white at c = 0.0625, which is
+        // round(255×60/64) = round(239.0625) = 239 in each channel (OPEN-7).
         Fill.Pattern fill = new(PatternType.Gray125, Rgba.Black, Rgba.White);
 
-        fill.M1Solid.ShouldBe(Rgba.FromRgb(0xDF, 0xDF, 0xDF));
+        fill.M1Solid.ShouldBe(Rgba.FromRgb(0xEF, 0xEF, 0xEF));
     }
 
     [Fact]
@@ -180,6 +196,7 @@ public sealed class FillsTests
     {
         // Unreachable from a parse — the reader maps only the nineteen spellings — so this keeps
         // the table total rather than covering a case a workbook can trigger.
+        Should.Throw<ArgumentOutOfRangeException>(() => PatternFills.Tile((PatternType)99));
         Should.Throw<ArgumentOutOfRangeException>(() => PatternFills.Coverage((PatternType)99));
         Should.Throw<ArgumentOutOfRangeException>(
             () => PatternFills.Blend((PatternType)99, Rgba.Black, Rgba.White));
