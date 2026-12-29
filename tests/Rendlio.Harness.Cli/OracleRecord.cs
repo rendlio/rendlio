@@ -150,6 +150,15 @@ internal sealed record OracleIdGrammar(Func<string, bool> Admits, string Descrip
 /// <param name="Regional">
 /// The rig machine's user locale at export, or <see langword="null"/> for a v1 sidecar (FS-13 §2.1).
 /// </param>
+/// <param name="Day">
+/// The rig's local calendar day at export, or <see langword="null"/> for a sidecar written before the
+/// member existed. The candidate is rendered with this day as its <c>--reference-date</c>, so a
+/// header's date field and a rule about "today" are asked about one day on both sides.
+/// </param>
+/// <param name="StoredValues">
+/// Whether Excel was held to the values stored in the workbook instead of recalculating it, which is
+/// what a workbook whose cells read the clock or draw random numbers gets (<c>ClockFormulas</c>).
+/// </param>
 /// <remarks>
 /// <para><strong>Nine fields, and the last two are additions.</strong> §2.2's sketch lists seven. The
 /// other two are required elsewhere in the same section chain — §2.5 hashes the font list "into each
@@ -179,8 +188,19 @@ internal sealed record OracleRecord(
     string FontListHash,
     string ResolvedPaletteHash,
     IReadOnlyList<OracleSheetPages>? SheetPages = null,
-    OracleRegionalSettings? Regional = null)
+    OracleRegionalSettings? Regional = null,
+    DateOnly? Day = null,
+    bool StoredValues = false)
 {
+    /// <summary>The member naming the calendar day Excel's own clock showed (§2.2 rule 4).</summary>
+    internal const string DayField = "day";
+
+    /// <summary>The member saying Excel printed stored values and recalculated nothing (§2.2 rule 4).</summary>
+    internal const string StoredValuesField = "storedValues";
+
+    /// <summary>The <c>day</c> format, ISO 8601.</summary>
+    internal const string DayFormat = "yyyy-MM-dd";
+
     /// <summary>The <c>sheetPages</c> member of a v2 sidecar (§2.2 rule 3).</summary>
     internal const string SheetPagesField = "sheetPages";
 
@@ -192,6 +212,19 @@ internal sealed record OracleRecord(
 
     /// <summary>The suffix a sidecar's file name carries, after the corpus id (§2.2 rule 3).</summary>
     internal const string FileSuffix = ".oracle.json";
+
+    /// <summary>
+    /// The suffix of the one-line note the runner leaves for a workbook Excel would not export: the
+    /// reason Excel gave. It stands where the pair would have stood, so the file is not asked for again
+    /// under this build and a table can say why it has no number. Delete it to ask again.
+    /// </summary>
+    internal const string RefusedSuffix = ".refused.txt";
+
+    /// <summary>
+    /// What the note says when Excel opened the workbook and printed nothing. That is an answer about
+    /// the workbook and not a failure, so a run compares it like any other.
+    /// </summary>
+    internal const string PrintsNothing = "Excel finds nothing to print in this workbook.";
 
     /// <summary>The suffix the exported PDF carries, after the corpus id (§1.2).</summary>
     internal const string PdfSuffix = ".pdf";
@@ -289,9 +322,41 @@ internal sealed record OracleRecord(
             var values = new Dictionary<string, string>(StringComparer.Ordinal);
             List<OracleSheetPages>? sheets = null;
             OracleRegionalSettings? regional = null;
+            DateOnly? day = null;
+            bool storedValues = false;
 
             foreach (JsonProperty property in document.RootElement.EnumerateObject())
             {
+                if (string.Equals(property.Name, DayField, StringComparison.Ordinal))
+                {
+                    if (property.Value.ValueKind != JsonValueKind.String
+                        || !DateOnly.TryParseExact(
+                            property.Value.GetString(),
+                            DayFormat,
+                            CultureInfo.InvariantCulture,
+                            DateTimeStyles.None,
+                            out DateOnly parsed))
+                    {
+                        reason = "has a '" + DayField + "' that is not a " + DayFormat + " date";
+                        return false;
+                    }
+
+                    day = parsed;
+                    continue;
+                }
+
+                if (string.Equals(property.Name, StoredValuesField, StringComparison.Ordinal))
+                {
+                    if (property.Value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                    {
+                        reason = "has a '" + StoredValuesField + "' that is not true or false";
+                        return false;
+                    }
+
+                    storedValues = property.Value.GetBoolean();
+                    continue;
+                }
+
                 if (string.Equals(property.Name, SheetPagesField, StringComparison.Ordinal))
                 {
                     if (!TryReadSheetPages(property.Value, out sheets, out reason))
@@ -315,7 +380,8 @@ internal sealed record OracleRecord(
                 if (!Fields.Contains(property.Name, StringComparer.Ordinal))
                 {
                     reason = "declares '" + property.Name + "', which is not one of "
-                        + string.Join(", ", Fields) + ", " + SheetPagesField + ", " + RegionalField;
+                        + string.Join(", ", Fields) + ", " + SheetPagesField + ", " + RegionalField
+                        + ", " + DayField + ", " + StoredValuesField;
                     return false;
                 }
 
@@ -337,7 +403,13 @@ internal sealed record OracleRecord(
                 }
             }
 
-            return Build(values, sheets, regional, grammar, out record, out reason);
+            if (!Build(values, sheets, regional, grammar, out record, out reason))
+            {
+                return false;
+            }
+
+            record = record! with { Day = day, StoredValues = storedValues };
+            return true;
         }
     }
 
@@ -397,6 +469,12 @@ internal sealed record OracleRecord(
                 }
 
                 writer.WriteEndObject();
+            }
+
+            if (Day is { } day)
+            {
+                writer.WriteString(DayField, day.ToString(DayFormat, CultureInfo.InvariantCulture));
+                writer.WriteBoolean(StoredValuesField, StoredValues);
             }
 
             writer.WriteEndObject();

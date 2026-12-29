@@ -357,6 +357,59 @@ internal static class PdfRaster
         return new RasterResult(new RasterDocument(pages), null);
     }
 
+    /// <summary>How many pages a document has.</summary>
+    /// <param name="pdf">The document.</param>
+    /// <returns>The count, 0 for a document without a page, or null when pdfium does not open it.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="pdf"/> is null.</exception>
+    internal static int? PageCount(byte[] pdf)
+    {
+        ArgumentNullException.ThrowIfNull(pdf);
+        if (!(OperatingSystem.IsWindows() || OperatingSystem.IsLinux() || OperatingSystem.IsMacOS()))
+        {
+            return null;
+        }
+
+        try
+        {
+            return Conversion.GetPageCount(pdf);
+        }
+        catch (Exception exception) when (IsRasterFailure(exception))
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Rasterises a document's first page and no other.</summary>
+    /// <param name="pdf">The document.</param>
+    /// <param name="ct">Cancellation.</param>
+    /// <returns>
+    /// The page, or null when there is none, it does not rasterise, or it is past
+    /// <see cref="RasterConstants.MaxPagePixels"/>.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="pdf"/> is null.</exception>
+    internal static RasterPage? First(byte[] pdf, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(pdf);
+        ct.ThrowIfCancellationRequested();
+        if (!(OperatingSystem.IsWindows() || OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
+            || PageCount(pdf) is not > 0)
+        {
+            return null;
+        }
+
+        try
+        {
+            SizeF size = Conversion.GetPageSizes(pdf)[0];
+            return RasterConstants.PagePixels(size.Width, size.Height) > RasterConstants.MaxPagePixels
+                ? null
+                : RasterisePage(pdf, 0, size.Width, size.Height);
+        }
+        catch (Exception exception) when (IsRasterFailure(exception))
+        {
+            return null;
+        }
+    }
+
     /// <summary>
     /// Encodes one plane as a PNG with this repo's pinned encoder settings.
     /// </summary>

@@ -53,6 +53,14 @@ internal sealed record CandidateRenderOptions(
     /// this member existing.</para>
     /// </remarks>
     internal CandidateFormat Format { get; init; } = CandidateFormat.Pdf;
+
+    /// <summary>
+    /// Whether <c>--deterministic</c> is passed. Not where Excel's PDF names the day it was made on:
+    /// the option prints 1 January 2000 in every header that holds a date, whatever
+    /// <see cref="ReferenceDate"/> says (FS-03 §11.2), and Excel printed the day of the export. What it
+    /// fixes besides is the document's own dates and id, which no measurement reads.
+    /// </summary>
+    internal bool Deterministic { get; init; } = true;
 }
 
 /// <summary>
@@ -163,7 +171,7 @@ internal static class RendlioSheetsCli
             options.FontsDirectory,
             "--reference-date",
             options.ReferenceDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-            "--deterministic",
+            .. options.Deterministic ? ["--deterministic"] : Array.Empty<string>(),
             "--report",
             reportPath,
         ];
@@ -201,7 +209,7 @@ internal static class RendlioSheetsCli
         return string.Join(
             ' ',
             "format=" + Spell(options.Format),
-            "deterministic=true",
+            "deterministic=" + (options.Deterministic ? "true" : "false"),
             "culture=" + options.Culture,
             "reference-date=" + options.ReferenceDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             "font-profile=" + options.FontProfileName,

@@ -29,6 +29,15 @@ internal static class PinnedExportSettings
     /// <summary><c>xlQualityStandard</c>.</summary>
     internal const int FixedFormatQualityStandard = 0;
 
+    /// <summary><c>xlCalculationAutomatic</c>: Excel's own default, and every ordinary export's.</summary>
+    internal const int CalculationAutomatic = -4105;
+
+    /// <summary><c>xlCalculationManual</c>: a workbook that reads the clock keeps its stored values.</summary>
+    internal const int CalculationManual = -4135;
+
+    /// <summary><c>xlPaperLetter</c>: the paper of a sheet that names none.</summary>
+    internal const int PaperLetter = 1;
+
     /// <summary>FS-13 §2.2 rule 1's per-file timeout.</summary>
     internal static readonly TimeSpan Timeout = TimeSpan.FromSeconds(300);
 

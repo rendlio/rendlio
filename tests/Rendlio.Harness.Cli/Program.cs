@@ -560,13 +560,27 @@ internal static class Program
         // without it. The suppression is that grammar restated, not a hope about a caller.
         string profile = invocation.Value(Verbs.ProfileOption)!;
 
+        // An eighth of the processors, and never more than eight: this computer is also somebody's desk.
+        int jobs = Math.Clamp(Environment.ProcessorCount / 8, 1, 8);
+        if (invocation.Value(Verbs.JobsOption) is { } given
+            && (!int.TryParse(given, NumberStyles.None, CultureInfo.InvariantCulture, out jobs) || jobs < 1))
+        {
+            stderr.WriteLine(
+                "usage: " + Verbs.JobsOption + " takes a whole number of files, not '" + given + "'");
+            return ExitInfrastructure;
+        }
+
         return ScoreRun
             .ExecuteAsync(
                 repoRoot,
                 config,
                 roots,
                 policy,
-                new ScoreRun.Options(profile, ids),
+                new ScoreRun.Options(profile, ids)
+                {
+                    Jobs = jobs,
+                    Table = invocation.Value(Verbs.TableOption),
+                },
                 stdout,
                 stderr)
             .GetAwaiter()

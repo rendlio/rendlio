@@ -129,6 +129,7 @@ Deleting a tree is a manual act. Nothing in the harness removes one.
 |---|---|---|---|---|---|---|---|
 | RB-0001 | 2026-11-27 | — | 16.0.20326.20132-CC | 1 | accepted | Dimitrie Vatra | RE-1143 |
 | RB-0002 | 2026-12-03 | 16.0.20326.20132-CC | 16.0.20326.20144-CC | 1 | accepted | Dimitrie Vatra | RE-1341 |
+| RB-0003 | 2026-12-29 | 16.0.20326.20144-CC | 16.0.20625.20254-CC | 346 | accepted | Dimitrie Vatra | RE-1436 |
 
 ## Reviews
 
@@ -224,3 +225,19 @@ from `RB-0001`.
   render alike — see steps 2 and 3 above. Every reading in
   [`oracle-rig.md`](oracle-rig.md) §6.1, and every build-stability caveat in FS-01 that cites it,
   was taken under `…20132` and is not re-taken by this entry.
+
+### RB-0003 — a new baseline, on another computer
+
+The pin moved from `16.0.20326.20144-CC` to `16.0.20625.20254-CC` on 2026-12-29 (RE-1436), with the rig
+itself: [`oracle-rig.md`](oracle-rig.md) §1 has the second computer's readings.
+
+- **Nothing to compare.** The PDFs of the older build are gone, on every computer. Steps 2 and 3 of
+  FS-13 §2.4 therefore had no old side, exactly as in `RB-0002`, and no comparison is claimed.
+  `Files reviewed` counts the exports the pin rests on: 346, all of them made that day
+  ([`oracle-rig.md`](oracle-rig.md) §7.7).
+- **Decided beforehand.** The operator ruled in the task itself that the newer Excel is a new baseline
+  and not an error. The bands of the older build (`data/benchmarks/2026-09-17.json`) stay on record for
+  what they were measured with, and are no baseline for the new ones: Excel, computer, engine and
+  measurement all changed between the two.
+- **What it does not certify.** That the two builds print alike. The other open items of `RB-0001`
+  stand unchanged: no soak, no `ms-fonts` profile, no Japanese language pack, updates not held off.

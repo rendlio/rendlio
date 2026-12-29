@@ -78,13 +78,21 @@ internal sealed class FakeRig : IOracleRig
     /// <summary>Every call, in order: <c>export &lt;id&gt;</c>, <c>restart</c>, <c>dispose</c>.</summary>
     internal List<string> Calls { get; } = [];
 
+    /// <summary>What each attempt was told about its workbook, in order.</summary>
+    internal List<ExportConditions> Conditions { get; } = [];
+
     /// <summary>How many restarts succeed before every later one fails; -1 for unlimited.</summary>
     internal int RestartsBeforeFailure { get; set; } = -1;
 
     /// <inheritdoc/>
-    public ExportAttempt Export(string workbookPath, string pdfPath, TimeSpan timeout)
+    public ExportAttempt Export(
+        string workbookPath,
+        string pdfPath,
+        ExportConditions conditions,
+        TimeSpan timeout)
     {
         Calls.Add("export " + Path.GetFileNameWithoutExtension(pdfPath));
+        Conditions.Add(conditions);
 
         // An exhausted script is a test that scripted fewer attempts than the runner made — the very
         // thing these assertions are about — so it fails loudly rather than defaulting to success.

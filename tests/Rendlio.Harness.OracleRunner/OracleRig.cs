@@ -97,9 +97,10 @@ internal interface IOracleRig : IDisposable
     /// </summary>
     /// <param name="workbookPath">Absolute path of the workbook.</param>
     /// <param name="pdfPath">Absolute path the PDF is written to.</param>
+    /// <param name="conditions">What Excel is told about this workbook first (§2.2 rules 4 and 5).</param>
     /// <param name="timeout">How long the attempt is given (§2.2 rule 1: 300 s).</param>
     /// <returns>What happened.</returns>
-    public ExportAttempt Export(string workbookPath, string pdfPath, TimeSpan timeout);
+    public ExportAttempt Export(string workbookPath, string pdfPath, ExportConditions conditions, TimeSpan timeout);
 
     /// <summary>
     /// The per-sheet page counts Excel reported for the workbook the last <see cref="Export"/> call

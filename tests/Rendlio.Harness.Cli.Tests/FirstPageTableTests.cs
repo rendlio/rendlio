@@ -1,0 +1,208 @@
+namespace Rendlio.Harness.Cli.Tests;
+
+/// <summary>
+/// FS-13 §3.2's table: what <c>harness score</c> writes beside the scores, and what it says about a file
+/// that has no score.
+/// </summary>
+public sealed class FirstPageTableTests
+{
+    private const string Id = "PUB-0001";
+    private const string SecondId = "PUB-0002";
+    private const string ThirdId = "PUB-0003";
+
+    [Fact]
+    public async Task A_run_writes_one_row_per_file_and_a_second_run_writes_the_same_bytes()
+    {
+        using var repo = new SyntheticRepo(signed: true);
+        repo.WriteEntry(Id, SyntheticRepo.IdenticalPair);
+        repo.WriteEntry(SecondId, SyntheticRepo.NumberTypoPair);
+
+        (_, string stdout, _) = await repo.Score();
+        string first = File.ReadAllText(TableFile(repo, FirstPageTable.JsonFileName));
+        string people = File.ReadAllText(TableFile(repo, FirstPageTable.MarkdownFileName));
+        await repo.Score(jobs: 4);
+
+        File.ReadAllText(TableFile(repo, FirstPageTable.JsonFileName)).ShouldBe(first);
+        File.ReadAllText(TableFile(repo, FirstPageTable.MarkdownFileName)).ShouldBe(people);
+
+        FirstPageTable table = FirstPageTable.Read(first).ShouldNotBeNull();
+        table.Files.Select(static row => row.Id).ShouldBe([Id, SecondId]);
+        table.Files[0].Likeness.ShouldBe(100.0);
+        table.Files[0].Reason.ShouldBeNull();
+        table.Files[1].Band.ShouldBe("D");
+        table.Files[1].ReasonKind.ShouldBe(FirstReasons.Word, "a failed file names its first reason");
+        table.Summary.Acceptable.ShouldBe(1);
+        stdout.ShouldContain("page 1: 2 of 2 compared, alike ");
+        people.ShouldContain("| " + Id + " | 100.0 | ");
+    }
+
+    [Fact]
+    public async Task A_workbook_neither_side_prints_counts_against_nobody()
+    {
+        using var repo = new SyntheticRepo(signed: true);
+        repo.WriteEntry(Id, SyntheticRepo.IdenticalPair);
+        repo.WriteEntry(SecondId, SyntheticRepo.IdenticalPair);
+        Refuse(repo, SecondId, OracleRecord.PrintsNothing);
+        repo.FindsNothingIn.Add(SecondId);
+
+        (int exit, _, string stderr) = await repo.Score();
+
+        exit.ShouldBe(Program.ExitPass, stderr);
+        FirstPageTable table = Table(repo);
+        table.Files[1].ShouldBe(FirstPageRow.Without(SecondId, FirstPageOutcomes.NothingToPrint, null));
+        table.Summary.Compared.ShouldBe(1);
+        table.Summary.Likeness.ShouldBe(100.0);
+        File.Exists(repo.RunFile(SecondId, ScoreDocument.FileName)).ShouldBeFalse("agreement is not a band");
+    }
+
+    [Fact]
+    public async Task A_page_where_excel_prints_none_is_a_page_too_many()
+    {
+        using var repo = new SyntheticRepo(signed: true);
+        repo.WriteEntry(Id, SyntheticRepo.IdenticalPair);
+        Refuse(repo, Id, OracleRecord.PrintsNothing);
+
+        await repo.Score();
+
+        FirstPageRow row = Table(repo).Files.Single();
+        row.Likeness.ShouldBe(0.0);
+        row.ExcelPages.ShouldBe(0);
+        row.Band.ShouldBe("D");
+        row.ReasonKind.ShouldBe(FirstReasons.NothingInExcel);
+    }
+
+    [Fact]
+    public async Task A_workbook_excel_does_not_open_has_excels_reason_for_a_row_and_no_number()
+    {
+        using var repo = new SyntheticRepo(signed: true);
+        repo.WriteEntry(Id, SyntheticRepo.IdenticalPair);
+        repo.WriteEntry(SecondId, SyntheticRepo.IdenticalPair);
+        Refuse(repo, SecondId, "the format is not valid");
+
+        (int exit, _, string stderr) = await repo.Score();
+
+        exit.ShouldBe(Program.ExitPass);
+        stderr.ShouldContain("Excel's reason: the format is not valid");
+        Table(repo).Files[1].ShouldBe(
+            FirstPageRow.Without(SecondId, FirstPageOutcomes.NotInExcel, "the format is not valid"));
+    }
+
+    [Fact]
+    public async Task A_render_that_dies_is_not_judged_on_what_the_run_before_it_left()
+    {
+        using var repo = new SyntheticRepo(signed: true);
+        repo.WriteEntry(Id, SyntheticRepo.IdenticalPair);
+        await repo.Score();
+        string stale = repo.RunFile(Id, "stale.txt");
+        File.WriteAllText(stale, "of an earlier run");
+
+        await repo.Score();
+
+        File.Exists(stale).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task The_engine_is_asked_about_the_day_and_the_country_excel_printed_in()
+    {
+        using var repo = new SyntheticRepo(signed: true);
+        repo.WriteEntry(Id, SyntheticRepo.IdenticalPair);
+        string sidecar = Path.Combine(OracleTree(repo), Id + OracleRecord.FileSuffix);
+        OracleRecord.TryRead(File.ReadAllText(sidecar), out OracleRecord? record, out _).ShouldBeTrue();
+        File.WriteAllText(sidecar, (record! with
+        {
+            Day = new DateOnly(2026, 12, 29),
+            Regional = new OracleRegionalSettings("M/d/yyyy", "d", "h", "/", ":", ",", "$", ".", ",", "00000409"),
+        }).ToJson());
+
+        await repo.Score();
+
+        repo.Asked.Single().ReferenceDate.ShouldBe(new DateOnly(2026, 12, 29));
+        repo.Asked.Single().Culture.ShouldBe("en-US");
+        repo.Asked.Single().Deterministic.ShouldBeFalse("the option would print 1 January 2000 in a header");
+    }
+
+    [Fact]
+    public void Confidential_files_are_numbers_and_never_rows()
+    {
+        var table = FirstPageTable.Compose(
+            "1.0.2+abc",
+            new OracleBaseline("16.0.1.2", "CC"),
+            "ofl-only",
+            [Row(Id, 80.0)],
+            [Row("CNF-0001", 40.0), Row("CNF-0002", 20.0)]);
+
+        table.Engine.ShouldBe("1.0.2");
+        table.Summary.Files.ShouldBe(1);
+        table.Private.ShouldNotBeNull().Likeness.ShouldBe(30.0);
+        table.ToJson().ShouldNotContain("CNF-");
+        table.ToMarkdown().ShouldNotContain("CNF-");
+        table.ToMarkdown().ShouldContain("2 of 2 compared, alike 30.0 on average");
+    }
+
+    [Fact]
+    public void Before_and_after_are_taken_over_the_files_both_runs_compared()
+    {
+        FirstPageTable before = Of(Row(Id, 50.0), Row(SecondId, 70.0), Row(ThirdId, 10.0));
+        FirstPageTable after = Of(Row(Id, 90.0), Row(SecondId, 69.0));
+
+        after.Against(before).ShouldBe(
+        [
+            "before -> after, over 2 files: alike 60.0 -> 79.5, same number of pages 2 -> 2, acceptable 2 -> 2",
+            "  1 better: PUB-0001 50.0 -> 90.0",
+            "  1 worse: PUB-0002 70.0 -> 69.0",
+        ]);
+        Of(Row(ThirdId, 1.0)).Against(after).Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public void A_word_out_of_a_workbook_cannot_break_the_table()
+    {
+        FirstPageTable table = Of(Row(Id, 1.0) with { ReasonKind = FirstReasons.Word, Reason = "'a|<b>`\u0007' is missing" });
+
+        table.ToMarkdown().ShouldContain("'a\\|\\<b\\>\\` ' is missing |\n");
+    }
+
+    [Fact]
+    public void A_table_that_does_not_read_is_no_table()
+    {
+        FirstPageTable.Read("not json").ShouldBeNull();
+        FirstPageTable table = Of(Row(Id, 1.0));
+        FirstPageTable.Read(table.ToJson()).ShouldNotBeNull().ToJson().ShouldBe(table.ToJson());
+    }
+
+    [Fact]
+    public void The_files_a_run_reads_may_lie_outside_the_checkout_and_its_results_do_not()
+    {
+        string data = Path.Combine(Path.GetTempPath(), "measure");
+
+        HarnessPaths paths = HarnessConfigReader.Beneath(new HarnessPaths("corpus", "oracle", "runs", "fonts"), data);
+
+        paths.Corpus.ShouldBe(Path.Combine(data, "corpus"));
+        paths.Oracle.ShouldBe(Path.Combine(data, "oracle"));
+        paths.Fonts.ShouldBe(Path.Combine(data, "fonts"));
+        paths.Runs.ShouldBe("runs");
+    }
+
+    private static FirstPageRow Row(string id, double likeness) =>
+        new(id, FirstPageOutcomes.Compared, likeness, 1, 1, 0, 0, "B", null, null);
+
+    private static FirstPageTable Of(params FirstPageRow[] rows) =>
+        FirstPageTable.Compose("1.0.2", new OracleBaseline("16.0.1.2", "CC"), "ofl-only", rows, []);
+
+    private static FirstPageTable Table(SyntheticRepo repo) =>
+        FirstPageTable.Read(File.ReadAllText(TableFile(repo, FirstPageTable.JsonFileName))).ShouldNotBeNull();
+
+    private static string TableFile(SyntheticRepo repo, string name) =>
+        Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(repo.RunFile(Id, name))!)!, name);
+
+    private static string OracleTree(SyntheticRepo repo) => Path.Combine(
+        repo.Root, "oracle", SyntheticRepo.Build + "-" + SyntheticRepo.Channel);
+
+    // What the exporter leaves for a workbook it has no PDF of.
+    private static void Refuse(SyntheticRepo repo, string id, string reason)
+    {
+        File.Delete(Path.Combine(OracleTree(repo), id + OracleRecord.PdfSuffix));
+        File.Delete(Path.Combine(OracleTree(repo), id + OracleRecord.FileSuffix));
+        File.WriteAllText(Path.Combine(OracleTree(repo), id + OracleRecord.RefusedSuffix), reason + "\n");
+    }
+}

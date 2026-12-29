@@ -200,7 +200,7 @@ internal static class Program
         return invocation.Verb switch
         {
             PlanVerb => WritePlan(plan, planned.Excluded, stdout),
-            _ => Export(plan, planned.Excluded, rig, clock, stdout, stderr),
+            _ => Export(plan, planned.Excluded, rig, clock, invocation.Turn, stdout, stderr),
         };
     }
 
@@ -306,6 +306,7 @@ internal static class Program
         int excluded,
         RigFactory? factory,
         TimeProvider clock,
+        TimeSpan? turn,
         TextWriter stdout,
         TextWriter stderr)
     {
@@ -344,7 +345,9 @@ internal static class Program
                 rig,
                 plan.Baseline,
                 clock,
-                PinnedExportSettings.Timeout);
+                PinnedExportSettings.Timeout,
+                plan.Machine,
+                turn);
 
             foreach (HarnessDiagnostic diagnostic in result.Diagnostics)
             {
@@ -356,8 +359,8 @@ internal static class Program
             stdout.WriteLine(
                 plan.BaselineDirectory + ": " + Count(result.Exported.Count) + " exported, "
                     + Count(result.Failed.Count) + " failed"
-                    + (result.Abandoned is null ? string.Empty : ", " + Count(unattempted) + " not attempted")
-                    + ", on " + rig.State.MachineName + ".");
+                    + (unattempted == 0 ? string.Empty : ", " + Count(unattempted) + " not attempted")
+                    + ", on " + (plan.Machine ?? rig.State.MachineName) + ".");
 
             if (result.Abandoned is { } stopped)
             {
@@ -617,6 +620,11 @@ internal static class Program
         writer.WriteLine(
             "  " + RunnerCommandLine.RepoRootOption + " <dir> the repo root; default the nearest ancestor with "
                 + RepoLocator.Marker + " (every verb but " + RigStateVerb + ")");
+        writer.WriteLine();
+        writer.WriteLine("Options, " + ExportVerb + " only:");
+        writer.WriteLine(
+            "  " + RunnerCommandLine.MinutesOption + " <n>     take no further file after n minutes;"
+                + " the next run exports the rest");
         writer.WriteLine();
         writer.WriteLine("Options, " + BatteryExportVerb + " only:");
         writer.WriteLine(

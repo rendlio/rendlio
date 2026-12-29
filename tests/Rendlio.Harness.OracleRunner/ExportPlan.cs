@@ -1,3 +1,4 @@
+using System.Globalization;
 using Rendlio.Harness.Cli;
 using Rendlio.Harness.Pipeline;
 
@@ -12,12 +13,14 @@ namespace Rendlio.Harness.OracleRunner;
 /// The FS-13 §1.8 run id <see cref="Program.BatteryExportVerb"/> exports — required there, refused
 /// everywhere else.
 /// </param>
+/// <param name="Turn">How long <see cref="Program.ExportVerb"/> goes on taking files, or null for the whole queue.</param>
 internal sealed record RunnerInvocation(
     string Verb,
     string? Build,
     string? CorpusOverride,
     string? RepoRootOverride,
-    string? Run = null);
+    string? Run = null,
+    TimeSpan? Turn = null);
 
 /// <summary>
 /// Parses <c>oracle-runner &lt;verb&gt; [options]</c>.
@@ -41,6 +44,12 @@ internal static class RunnerCommandLine
 
     /// <summary>The FS-13 §1.8 run id a battery export reads its ledger and its plan from.</summary>
     internal const string RunOption = "--run";
+
+    /// <summary>
+    /// How long an export goes on taking files. One Excel serves everybody on the machine, in turns
+    /// of a few minutes, so a long queue is exported in several runs.
+    /// </summary>
+    internal const string MinutesOption = "--minutes";
 
     /// <summary>Parses a command line.</summary>
     /// <param name="args">The arguments, verb first.</param>
@@ -93,7 +102,7 @@ internal static class RunnerCommandLine
             }
 
             if (option != BuildOption && option != CorpusOption && option != RepoRootOption
-                && option != RunOption)
+                && option != RunOption && option != MinutesOption)
             {
                 usageError = "usage: unknown option '" + option + "'";
                 return false;
@@ -106,7 +115,9 @@ internal static class RunnerCommandLine
             bool permitted = option == RepoRootOption
                 || (battery
                     ? option == RunOption
-                    : option == BuildOption || option == CorpusOption);
+                    : option == BuildOption || option == CorpusOption
+                        || (option == MinutesOption
+                            && string.Equals(verb, Program.ExportVerb, StringComparison.Ordinal)));
 
             if (!permitted)
             {
@@ -114,7 +125,9 @@ internal static class RunnerCommandLine
                     + (battery
                         ? RunOption + " and " + RepoRootOption + " only, because FS-13 §1.8's"
                             + " population is neither a corpus nor a tier"
-                        : RunOption + " belongs to '" + Program.BatteryExportVerb + "'");
+                        : option == MinutesOption
+                            ? MinutesOption + " belongs to '" + Program.ExportVerb + "'"
+                            : RunOption + " belongs to '" + Program.BatteryExportVerb + "'");
                 return false;
             }
 
@@ -149,12 +162,27 @@ internal static class RunnerCommandLine
             values[option] = value;
         }
 
+        TimeSpan? turn = null;
+        if (values.TryGetValue(MinutesOption, out string? minutes))
+        {
+            if (!int.TryParse(minutes, NumberStyles.None, CultureInfo.InvariantCulture, out int whole)
+                || whole < 1)
+            {
+                usageError = "usage: " + MinutesOption + " takes a whole number of minutes, not '"
+                    + minutes + "'";
+                return false;
+            }
+
+            turn = TimeSpan.FromMinutes(whole);
+        }
+
         invocation = new RunnerInvocation(
             verb,
             values.GetValueOrDefault(BuildOption),
             values.GetValueOrDefault(CorpusOption),
             values.GetValueOrDefault(RepoRootOption),
-            values.GetValueOrDefault(RunOption));
+            values.GetValueOrDefault(RunOption),
+            turn);
         return true;
     }
 }
@@ -177,6 +205,7 @@ internal static class RunnerCommandLine
 /// </param>
 /// <param name="CorpusEntries">How many entries the corpus holds, so a queue of zero is legible.</param>
 /// <param name="Queue">The files to export, in corpus order.</param>
+/// <param name="Machine">The name the sidecars carry for the machine, or null for the computer's own.</param>
 /// <remarks>
 /// Built before the rig is started, and that ordering is the point: starting Excel takes seconds,
 /// holds an interactive session and has to be reaped, so every reason an invocation cannot proceed —
@@ -188,7 +217,8 @@ internal sealed record ExportPlan(
     string Tree,
     string BaselineDirectory,
     int CorpusEntries,
-    IReadOnlyList<ExportItem> Queue)
+    IReadOnlyList<ExportItem> Queue,
+    string? Machine = null)
 {
     /// <summary>What one attempt to build a plan produced.</summary>
     /// <param name="Plan">The plan, or null.</param>
@@ -269,6 +299,7 @@ internal sealed record ExportPlan(
         }
 
         OracleBaseline target = pinned;
+        string? unpinned = null;
         if (invocation.Build is not null)
         {
             if (!OracleBaseline.TryParse(invocation.Build, out OracleBaseline? requested))
@@ -280,13 +311,14 @@ internal sealed record ExportPlan(
 
             if (requested != pinned)
             {
-                // §2.3: exactly one build is current. Exporting into any other tree produces
-                // baselines nothing will ever be scored against.
-                return new Result(
-                    null,
-                    [Hrn.BuildNotPinned(requested!.Directory, pinned.Directory).Line],
-                    0,
-                    Program.ExitGateFailure);
+                // §2.4 step 2: a new build's tree is made while the pin still names the old one, and
+                // the pin moves after the two have been compared. So a build named on the command
+                // line is exported into its own tree, and the run says that nothing is scored
+                // against it yet.
+                target = requested!;
+                unpinned = "oracle-runner: exporting under " + target.Directory + ", which is not the"
+                    + " pinned build. Scores stay with " + pinned.Directory + " until the pin moves"
+                    + " (FS-13 §2.4).";
             }
         }
 
@@ -325,6 +357,11 @@ internal sealed record ExportPlan(
         var findings = new List<string>();
         var queue = new List<ExportItem>();
         int excluded = 0;
+        int declined = 0;
+        if (unpinned is not null)
+        {
+            findings.Add(unpinned);
+        }
 
         // Which trees the queue below is actually bound for. Both are tracked as the queue is built
         // rather than asked of the roots afterwards, because the header they decide is a claim about
@@ -392,6 +429,15 @@ internal sealed record ExportPlan(
                         // the public tree so one reader finds either.
                         string destination =
                             Path.Combine(roots.OracleFor(scannedEntry), target.Directory);
+
+                        if (File.Exists(Path.Combine(destination, entry.Id + OracleRecord.RefusedSuffix)))
+                        {
+                            // Excel has answered about these bytes under this build, and the answer
+                            // was no. Asking again would cost every run the same minutes for it.
+                            declined++;
+                            break;
+                        }
+
                         queuedIntoStore |= scannedEntry.InStore;
                         queuedIntoCheckout |= !scannedEntry.InStore;
 
@@ -409,6 +455,14 @@ internal sealed record ExportPlan(
                 default:
                     break;
             }
+        }
+
+        if (declined > 0)
+        {
+            findings.Add(
+                "oracle-runner: " + declined.ToString(CultureInfo.InvariantCulture)
+                    + " not queued: Excel declined them before, and the reason is in the "
+                    + OracleRecord.RefusedSuffix + " beside the exports. Delete one to ask again.");
         }
 
         // Every tree the queue above goes into, and no other. `tree` is `paths.oracle`'s and is
@@ -450,7 +504,8 @@ internal sealed record ExportPlan(
                 tree,
                 baselineDirectory,
                 backlog.Count,
-                queue),
+                queue,
+                config.Config.Oracle.Machine),
             findings,
             excluded,
             Program.ExitPass);

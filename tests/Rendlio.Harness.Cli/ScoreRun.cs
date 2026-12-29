@@ -40,7 +40,14 @@ internal static class ScoreRun
     /// <summary>The verb's own options, as FS-13 §7 writes them.</summary>
     /// <param name="Profile">The FS-13 §2.5 profile named by <c>--profile</c>.</param>
     /// <param name="Ids">The ids named by <c>--ids</c>, or null for every entry in the tree.</param>
-    internal sealed record Options(string Profile, IReadOnlyList<string>? Ids);
+    internal sealed record Options(string Profile, IReadOnlyList<string>? Ids)
+    {
+        /// <summary>How many files are measured at the same time. The numbers do not depend on it.</summary>
+        internal int Jobs { get; init; } = 1;
+
+        /// <summary>A directory the page-1 table is written to besides the run's own, or null.</summary>
+        internal string? Table { get; init; }
+    }
 
     /// <summary>What one file's run produced, for the verdict line and for FS-13 §4.2's gate.</summary>
     /// <param name="Id">The corpus id.</param>
@@ -226,9 +233,93 @@ internal static class ScoreRun
                 stderr,
                 adapters,
                 fileBudget ?? RunBudget.PerFile,
+                options.Jobs,
+                options.Table,
                 ct)
             .ConfigureAwait(false);
     }
+
+    /// <summary>What measuring one file produced.</summary>
+    /// <param name="File">Its score, or null when it has none.</param>
+    /// <param name="Errored">Whether an error-severity diagnostic was recorded.</param>
+    /// <param name="NotMeasurable">Whether the run gave the file up without judging it.</param>
+    private sealed record Measured(Scored? File, bool Errored, bool NotMeasurable)
+    {
+        /// <summary>Its row of the page-1 table, or null when nothing was compared.</summary>
+        internal FirstPageRow? Row { get; init; }
+
+        /// <summary>What was written about the file, held until its turn to be reported comes.</summary>
+        internal string Lines { get; init; } = string.Empty;
+
+        /// <summary>The engine build that was run, or null when none was.</summary>
+        internal string? EngineVersion { get; init; }
+    }
+
+    /// <summary>What the exporter wrote where a workbook's PDF would have stood, or null.</summary>
+    private static string? Note(string oracleRoot, OracleBaseline baseline, CorpusEntry entry)
+    {
+        string path = Path.Combine(
+            oracleRoot, baseline.Directory, entry.DirectoryName + OracleRecord.RefusedSuffix);
+        return File.Exists(path) ? File.ReadAllText(path).Trim() : null;
+    }
+
+    /// <summary>Writes the page-1 table beside the run and prints its numbers.</summary>
+    /// <remarks>
+    /// A confidential file adds to the numbers and has no row, wherever the run is: the table is the one
+    /// document of a run that is meant to be published.
+    /// </remarks>
+    private static void WriteTable(
+        string repoRoot,
+        TierRoots roots,
+        IsolationPolicy isolation,
+        OracleBaseline baseline,
+        ActiveFontProfile profile,
+        string engineVersion,
+        IReadOnlyList<(CorpusEntry Entry, FirstPageRow Row)> rows,
+        string? directory,
+        TextWriter stdout)
+    {
+        var composed = FirstPageTable.Compose(
+            engineVersion,
+            baseline,
+            profile.Name,
+            [.. rows.Where(static row => IsPublic(row.Entry)).Select(static row => row.Row)],
+            [.. rows.Where(static row => !IsPublic(row.Entry)).Select(static row => row.Row)]);
+
+        string published = Path.Combine(
+            repoRoot, FirstPageTable.PublishedDirectory, FirstPageTable.JsonFileName);
+        FirstPageTable? before = File.Exists(published)
+            ? FirstPageTable.Read(File.ReadAllText(published))
+            : null;
+
+        string own = Path.Combine(roots.Runs, engineVersion, profile.Name);
+        foreach (string target in directory is null ? [own] : new[] { own, directory })
+        {
+            HarnessReports.Write(isolation, Path.Combine(target, FirstPageTable.JsonFileName), composed.ToJson());
+            HarnessReports.Write(isolation, Path.Combine(target, FirstPageTable.MarkdownFileName), composed.ToMarkdown());
+        }
+
+        stdout.WriteLine();
+        stdout.WriteLine("page 1: " + FirstPageTable.Sentence(composed.Summary) + ".");
+        if (composed.Private is { } counts)
+        {
+            stdout.WriteLine("page 1, confidential files: " + FirstPageTable.Sentence(counts) + ".");
+        }
+
+        if (before is not null && string.Equals(before.FontProfile, profile.Name, StringComparison.Ordinal))
+        {
+            foreach (string line in composed.Against(before))
+            {
+                stdout.WriteLine(line);
+            }
+        }
+
+        stdout.WriteLine("table: " + RepoLocator.Display(repoRoot, Path.Combine(own, FirstPageTable.MarkdownFileName)));
+    }
+
+    private static bool IsPublic(CorpusEntry entry) =>
+        entry is { Tier: CorpusTier.Public, InStore: false }
+            && !ConfidentialIsolation.IsConfidentialId(entry.DirectoryName);
 
     /// <summary>A leg that judged nothing: FS-13 §4.2 exit 2, with no measurement to gate on.</summary>
     private static Outcome Refused() => new(Program.ExitInfrastructure, [], []);
@@ -249,13 +340,23 @@ internal static class ScoreRun
         TextWriter stderr,
         Func<CandidateRenderOptions, ICandidateAdapter>? adapters,
         TimeSpan budget,
+        int jobs,
+        string? table,
         CancellationToken ct)
     {
         string corpusName = roots.CorpusName;
         List<Scored> scored = [];
         List<string> unmeasured = [];
+        List<(CorpusEntry Entry, FirstPageRow Row)> rows = [];
         bool failed = false;
         int skipped = 0;
+        string? engineVersion = null;
+
+        // Files are measured side by side and reported in tree order, each with its own lines: what a run
+        // writes is the same whatever order the files finish in.
+        using var gate = new SemaphoreSlim(Math.Max(1, jobs));
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var started = new List<(CorpusEntry Entry, Task<Measured> Work)>();
 
         foreach (CorpusEntry entry in entries)
         {
@@ -272,14 +373,23 @@ internal static class ScoreRun
             OracleBacklogEntry state = backlog.Single(row =>
                 string.Equals(row.RelativePath, entry.RelativePath, StringComparison.Ordinal));
 
+            string? note = state.State == OracleState.Queued ? Note(roots.OracleFor(entry), baseline, entry) : null;
+            bool empty = string.Equals(note, OracleRecord.PrintsNothing, StringComparison.Ordinal);
+
             switch (state.State)
             {
+                case OracleState.Queued when empty:
+                    break;
+
                 case OracleState.Queued:
                     // HRN002 is warn: an oracle that has not been exported yet is a backlog item and
                     // not a fidelity result, so the file is not scored and the run is not failed by
                     // it. `harness oracle-export` is the verb that clears it.
                     stderr.WriteLine(Hrn.BaselineMissing(state.Id, baseline.Directory).Line);
-                    stderr.WriteLine("  " + state.Reason);
+                    stderr.WriteLine("  " + (note is null ? state.Reason : "Excel's reason: " + note));
+                    rows.Add((entry, note is null
+                        ? FirstPageRow.Without(state.Id, FirstPageOutcomes.NotMeasured, "no PDF of Excel's yet")
+                        : FirstPageRow.Without(state.Id, FirstPageOutcomes.NotInExcel, note)));
                     skipped++;
                     continue;
 
@@ -294,26 +404,70 @@ internal static class ScoreRun
                     break;
             }
 
-            (Scored? file, bool errored, bool notMeasurable) = await WithinBudgetAsync(
-                    entry.DirectoryName,
-                    budget,
-                    stderr,
-                    token => ScoreOneAsync(
-                        repoRoot,
-                        config,
-                        entry,
-                        baseline,
-                        roots.OracleFor(entry),
-                        roots.RunsFor(entry),
-                        isolation,
-                        profile,
-                        authority,
-                        policy,
-                        stderr,
-                        adapters,
-                        token),
-                    ct)
-                .ConfigureAwait(false);
+            started.Add((entry, MeasureAsync(entry, empty, stop.Token)));
+        }
+
+        async Task<Measured> MeasureAsync(CorpusEntry entry, bool empty, CancellationToken token)
+        {
+            await gate.WaitAsync(token).ConfigureAwait(false);
+            try
+            {
+                using var lines = new StringWriter(CultureInfo.InvariantCulture) { NewLine = stderr.NewLine };
+
+                // Synchronised, because a file that outlasts its budget is let go of and not ended: it may
+                // still write while its lines are being read.
+                var log = TextWriter.Synchronized(lines);
+                Measured measured = await WithinBudgetAsync(
+                        entry.DirectoryName,
+                        budget,
+                        log,
+                        file => ScoreOneAsync(
+                            repoRoot,
+                            config,
+                            entry,
+                            baseline,
+                            roots.OracleFor(entry),
+                            empty,
+                            roots.RunsFor(entry),
+                            isolation,
+                            profile,
+                            authority,
+                            policy,
+                            log,
+                            adapters,
+                            file),
+                        token)
+                    .ConfigureAwait(false);
+                lock (log)
+                {
+                    return measured with { Lines = lines.ToString() };
+                }
+            }
+            finally
+            {
+                gate.Release();
+            }
+        }
+
+        foreach ((CorpusEntry entry, Task<Measured> work) in started)
+        {
+            Measured measured;
+            try
+            {
+                measured = await work.ConfigureAwait(false);
+            }
+            catch
+            {
+                // Not one file's failure but the run's own, so the files behind it are not begun.
+                await stop.CancelAsync().ConfigureAwait(false);
+                throw;
+            }
+
+            stderr.Write(measured.Lines);
+            (Scored? file, bool errored, bool notMeasurable) = (measured.File, measured.Errored, measured.NotMeasurable);
+            engineVersion ??= measured.EngineVersion;
+            rows.Add((entry, measured.Row ?? FirstPageRow.Without(
+                entry.DirectoryName, FirstPageOutcomes.NotMeasured, "see the run's log")));
 
             if (notMeasurable)
             {
@@ -333,7 +487,8 @@ internal static class ScoreRun
             }
         }
 
-        if (scored.Count == 0 && !failed && unmeasured.Count == 0)
+        if (scored.Count == 0 && !failed && unmeasured.Count == 0
+            && !rows.Any(static row => row.Row.Outcome == FirstPageOutcomes.NothingToPrint))
         {
             stderr.WriteLine(
                 "harness score: none of " + Count(entries.Count) + " in '" + corpusName + "' has an"
@@ -358,6 +513,11 @@ internal static class ScoreRun
             isolation,
             stdout,
             [.. Lines(scored, corpusName, baseline, profile, policy, skipped)]);
+
+        if (engineVersion is not null)
+        {
+            WriteTable(repoRoot, roots, isolation, baseline, profile, engineVersion, rows, table, stdout);
+        }
 
         // Three outcomes, in the order this repo's own rule ranks them — FS-13 §4.2 lists its three
         // codes and does not order them, exactly as `NightlyRun` and `CompetitorRun` say where they
@@ -415,11 +575,11 @@ internal static class ScoreRun
     /// dropped, and the only <see cref="OperationCanceledException"/> that can leave this method is
     /// <paramref name="ct"/>'s own.</para>
     /// </remarks>
-    private static async Task<(Scored? File, bool Errored, bool NotMeasurable)> WithinBudgetAsync(
+    private static async Task<Measured> WithinBudgetAsync(
         string id,
         TimeSpan budget,
         TextWriter stderr,
-        Func<CancellationToken, Task<(Scored? File, bool Errored, bool NotMeasurable)>> score,
+        Func<CancellationToken, Task<Measured>> score,
         CancellationToken ct)
     {
         // Two locals for one object, and the pair is CA2000's own prescribed shape for a disposable
@@ -449,7 +609,7 @@ internal static class ScoreRun
             // thread for the whole file. The delegate runs on it only as far as the first await that
             // yields, which in production is step 1 waiting on the engine process — everything after
             // that resumes on the pool as before. The claim here is about when the work STARTS.
-            Task<(Scored? File, bool Errored, bool NotMeasurable)> work = Task.Factory
+            Task<Measured> work = Task.Factory
                 .StartNew(
                     () => score(abandon.Token),
                     abandon.Token,
@@ -503,7 +663,10 @@ internal static class ScoreRun
                     + Program.ExitInfrastructure.ToString(CultureInfo.InvariantCulture)
                     + " (FS-13 §4.2: infrastructure error). FS-13 OPEN-37 carries the budget.");
 
-            return (null, false, true);
+            return new Measured(null, false, true)
+            {
+                Row = FirstPageRow.Without(id, FirstPageOutcomes.NotMeasured, "not finished in time"),
+            };
         }
         finally
         {
@@ -533,12 +696,13 @@ internal static class ScoreRun
     /// file that failed a gate was measured and a file with no verdict was not, and FS-13 §4.2 gives
     /// them different exit codes for that reason.
     /// </returns>
-    private static async Task<(Scored? File, bool Errored, bool NotMeasurable)> ScoreOneAsync(
+    private static async Task<Measured> ScoreOneAsync(
         string repoRoot,
         HarnessConfig config,
         CorpusEntry entry,
         OracleBaseline baseline,
         string oracleRoot,
+        bool empty,
         string runsRoot,
         IsolationPolicy isolation,
         ActiveFontProfile profile,
@@ -556,20 +720,30 @@ internal static class ScoreRun
             // The sidecar rules are `harness validate`'s and this verb does not run them (the rule
             // `oracle-export` states). What it cannot do is render a workbook that is not there.
             stderr.WriteLine(Hrn.Sidecar(entry.RelativePath, workbook.Name).Line);
-            return (null, true, false);
+            return new Measured(null, true, false);
         }
 
         if (Meta(entry, stderr) is not { } meta)
         {
-            return (null, true, false);
+            return new Measured(null, true, false);
         }
 
-        if (Oracle(oracleRoot, baseline, id, stderr) is not { } oracle)
+        (string Pdf, OracleRecord Record)? oracle = empty ? null : Oracle(oracleRoot, baseline, id, stderr);
+        if (oracle is null && !empty)
         {
-            return (null, true, false);
+            return new Measured(null, true, false);
         }
 
-        CandidateRenderOptions render = profile.RenderOptions(meta.Locale, config.ReferenceDate);
+        // Excel wrote numbers and dates the way its computer is set up, whatever language the workbook
+        // was made in, and it printed on one particular day. Both are in the sidecar, and the engine is
+        // asked under the same conditions. A sidecar that predates them leaves the entry's own locale and
+        // the config's day.
+        CandidateRenderOptions render = profile.RenderOptions(
+            Culture(oracle?.Record.Regional) ?? meta.Locale,
+            oracle?.Record.Day ?? config.ReferenceDate) with
+        {
+            Deterministic = oracle?.Record.Day is null,
+        };
         ICandidateAdapter adapter = adapters is null
             ? new RendlioSheetsCliAdapter(render)
             : adapters(render);
@@ -600,14 +774,32 @@ internal static class ScoreRun
             // §1.2's line, and a second shape for the store would put that line's contract in two
             // places.
             string runDirectory = Path.Combine(runsRoot, adapter.Version, profile.Name, id);
+
+            // What an earlier run left here is not this run's. A render that dies would otherwise be judged
+            // on the report of the one before it.
+            if (Directory.Exists(runDirectory))
+            {
+                Directory.Delete(runDirectory, recursive: true);
+            }
+
             Directory.CreateDirectory(runDirectory);
+
+            byte[]? excel = oracle is { } printed ? await File.ReadAllBytesAsync(printed.Pdf, ct).ConfigureAwait(false) : null;
+            string candidate = Path.Combine(runDirectory, CandidateFileName);
+            if (excel is null || PdfRaster.PageCount(excel) == 0)
+            {
+                return await NothingInExcelAsync(
+                        repoRoot, id, workbook.Path, candidate, runDirectory, baseline, adapter, profile, authority,
+                        isolation, ct)
+                    .ConfigureAwait(false);
+            }
 
             DiffPipelineState state = await DiffPipeline
                 .RunAsync(
                     new DiffPipelineRequest(
                         id,
-                        oracle.Pdf,
-                        Path.Combine(runDirectory, CandidateFileName),
+                        oracle!.Value.Pdf,
+                        candidate,
                         workbook.Path,
                         baseline.Directory,
 
@@ -616,7 +808,7 @@ internal static class ScoreRun
                         // a comparison against nothing — `harness pagecount` is the verb that reports
                         // such a file as uncounted, because its whole output is that comparison, and a
                         // scoring run still has every other measurement to make on it.
-                        oracle.Record.SheetPages),
+                        oracle.Value.Record.SheetPages),
                     adapter,
 
                     // No raster cache. FS-13 §3 step 1 makes candidate bytes a pure function of
@@ -650,7 +842,7 @@ internal static class ScoreRun
                 }
 
                 stderr.WriteLine("  " + unmeasured);
-                return (null, true, false);
+                return new Measured(null, true, false) { EngineVersion = adapter.Version };
             }
 
             // Step 4. The workbook probe source is FS-13 §3 step 4's third, and this run HAS a workbook
@@ -670,7 +862,7 @@ internal static class ScoreRun
             state = RegionAnalysis.Run(
                 state,
                 [
-                    new OracleRegionMasks(File.ReadAllBytes(oracle.Pdf)),
+                    new OracleRegionMasks(excel),
                     RegionSources.WorkbookProbes(
                         new WorkbookProbeReader(workbook.Path),
                         LayoutProbeGeometry.Hosted(workbook.Path, render)),
@@ -687,7 +879,7 @@ internal static class ScoreRun
             // Step 6.
             var pins = new ScoreRunPins(
                 new EngineInfo(state.Candidate?.EngineName ?? adapter.Name, Version(adapter, state)),
-                new OracleInfo(oracle.Record.ExcelBuild, oracle.Record.Channel),
+                new OracleInfo(baseline.Build, baseline.Channel),
                 profile.Name);
 
             ScoreJson score = ScoreDocument.Compose(authority, pins, state, ct);
@@ -725,7 +917,13 @@ internal static class ScoreRun
 
             Adjudicate(runDirectory, id, score, state.Regions, authority, isolation);
 
-            return (
+            FirstPageFacts facts = FirstPage.Explain(
+                state.Candidate is { DocumentExists: false } dead
+                    ? FirstPage.NoDocument(PdfRaster.PageCount(excel) ?? 0, dead.ExitCode, FoundNothing(dead.Report))
+                    : FirstPage.Measure(excel, await File.ReadAllBytesAsync(candidate, ct).ConfigureAwait(false), ct),
+                score.WorstFindings);
+
+            return new Measured(
                 new Scored(
                     id,
                     score.Verdict.Band,
@@ -734,7 +932,11 @@ internal static class ScoreRun
                     score.WorstFindings,
                     honesty),
                 errored,
-                false);
+                false)
+            {
+                Row = FirstPageRow.Of(id, facts, score.Verdict.Band),
+                EngineVersion = adapter.Version,
+            };
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -750,9 +952,113 @@ internal static class ScoreRun
                 stderr.WriteLine(line);
             }
 
-            return (null, false, true);
+            return new Measured(null, false, true);
         }
     }
+
+    /// <summary>The engine's side of a workbook Excel prints nothing of (FS-13 §3.2).</summary>
+    /// <remarks>
+    /// Printing nothing is Excel's answer, not a failed export. When the engine finds nothing to print
+    /// either, the two agree: there is no page to compare, so the file has no band and no number, and it
+    /// counts against nobody. When the engine prints it, the page counts differ, which is RUBRIC C1.
+    /// </remarks>
+    private static async Task<Measured> NothingInExcelAsync(
+        string repoRoot,
+        string id,
+        string workbook,
+        string candidatePdf,
+        string runDirectory,
+        OracleBaseline baseline,
+        ICandidateAdapter adapter,
+        ActiveFontProfile profile,
+        ScoringAuthority authority,
+        IsolationPolicy isolation,
+        CancellationToken ct)
+    {
+        var candidate = CandidateRenderRecord.From(
+            await adapter.ConvertAsync(workbook, candidatePdf, ct).ConfigureAwait(false));
+        int pages = candidate.DocumentExists
+            ? PdfRaster.PageCount(await File.ReadAllBytesAsync(candidatePdf, ct).ConfigureAwait(false)) ?? 0
+            : 0;
+
+        if (pages == 0 && (candidate.DocumentExists || FoundNothing(candidate.Report)))
+        {
+            return new Measured(null, false, false)
+            {
+                Row = FirstPageRow.Without(id, FirstPageOutcomes.NothingToPrint, null),
+                EngineVersion = adapter.Version,
+            };
+        }
+
+        var counts = new PageCounts(0, pages);
+        PipelineFinding finding = pages > 0
+            ? new PipelineFinding(
+                FindingCodes.PageCount,
+                null,
+                "Excel prints nothing, candidate has " + pages.ToString(CultureInfo.InvariantCulture) + " page(s)")
+            : new PipelineFinding(
+                FindingCodes.RenderFail,
+                null,
+                FindingCodes.RenderFailExitPrefix + candidate.ExitCode.ToString(CultureInfo.InvariantCulture)
+                    + " over a workbook Excel prints nothing of");
+        var state = new DiffPipelineState(
+            id,
+            candidate,
+            counts,
+            [],
+            [(int)DiffStep.RegionAnalysis, (int)DiffStep.TextDiff],
+            [finding],
+            [],
+            RasterCacheOutcome.None,
+            RasterCacheOutcome.None);
+
+        ScoreJson score = ScoreDocument.Compose(
+            authority,
+            new ScoreRunPins(
+                new EngineInfo(candidate.EngineName, Version(adapter, state)),
+                new OracleInfo(baseline.Build, baseline.Channel),
+                profile.Name),
+            state,
+            ct);
+        string path = Path.Combine(runDirectory, ScoreDocument.FileName);
+        HarnessReports.Write(isolation, path, ScoreDocument.Render(score));
+
+        return new Measured(
+            new Scored(
+                id,
+                score.Verdict.Band,
+                score.Verdict.Criticals,
+                RepoLocator.Display(repoRoot, path),
+                score.WorstFindings,
+                HonestFlagging.Evaluate(id, [], candidate.Report, profile.Name)),
+            false,
+            false)
+        {
+            Row = FirstPageRow.Of(
+                id,
+                pages > 0
+                    ? FirstPage.NothingInExcel(pages)
+                    : FirstPage.NoDocument(0, candidate.ExitCode, nothingToPrint: false),
+                score.Verdict.Band),
+            EngineVersion = adapter.Version,
+        };
+    }
+
+    /// <summary>Whether the engine read the workbook and found no page in any of its sheets.</summary>
+    private static bool FoundNothing(CompatReportFacts? report) =>
+        report is { Sheets.Count: > 0 } && report.Sheets.All(static sheet => sheet.Pages == 0);
+
+    /// <summary>The culture Excel's computer was set to, or null when the sidecar does not say.</summary>
+    private static string? Culture(OracleRegionalSettings? regional) =>
+        regional is not null
+            && int.TryParse(regional.Lcid, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int lcid)
+            && Cultures.TryGetValue(lcid, out string? name)
+                ? name
+                : null;
+
+    // By number and not through CultureInfo, which answers differently on Windows and on Linux. One row
+    // per computer Excel has exported on.
+    private static readonly Dictionary<int, string> Cultures = new() { [0x0409] = "en-US" };
 
     /// <summary>
     /// RUBRIC §8's honest-flagging test over one scored file, and the diagnostics it produces.
@@ -849,7 +1155,10 @@ internal static class ScoreRun
     private static string Version(ICandidateAdapter adapter, DiffPipelineState state) =>
         adapter is ICompetitorAdapter
             ? adapter.Version
-            : state.Candidate?.EngineVersion ?? adapter.Version;
+
+            // Without the build metadata. A render that dies writes no report, the version is then read
+            // off the binary, and that spelling carries the commit: one build would be on record as two.
+            : (state.Candidate?.EngineVersion ?? adapter.Version).Split('+')[0];
 
     /// <summary>
     /// FS-13 OPEN-4's two-reviewer review report, for a run that is not a fixture self-test.

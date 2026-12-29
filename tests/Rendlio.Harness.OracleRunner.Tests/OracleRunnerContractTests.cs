@@ -179,25 +179,19 @@ public sealed class OracleRunnerContractTests : IDisposable
     }
 
     [Fact]
-    public void A_sidecar_that_read_its_worksheets_is_eleven_keys_and_a_degraded_one_is_ten()
+    public void A_sidecar_that_read_its_worksheets_is_thirteen_keys_and_a_degraded_one_is_twelve()
     {
         // The only read-out an operator has. A failed per-sheet read is legal under §2.2 rule 3's
         // amendment and writes a file nothing else tells apart from a good one, so
-        // docs/ops/oracle-rig.md §7.3 and §7.4 have a re-run of the commissioning smoke count the
-        // keys instead: eleven is a runner that read its worksheets, ten is RE-1433's binding fault
-        // reported again, and nine is the pre-amendment schema rather than either. Both cardinals
-        // are printed there as the signature to look for, and both rest on facts no assertion held
-        // until now — that `regional` is written on every export, and that the required fields stay
-        // nine. A tenth unconditional key would make a faulted export count eleven and pass the
-        // smoke; a `regional` that became conditional would make one count nine and be read as the
-        // older schema. Either way the runbook would go quietly false, which is why the numbers are
-        // literal here rather than derived from the writer.
+        // docs/ops/oracle-rig.md §7.3 has an operator count the keys instead: thirteen is a runner
+        // that read its worksheets and twelve is RE-1433's binding fault reported again. Literal here
+        // rather than derived from the writer, because the runbook prints them.
         IReadOnlyList<string> healthy = ExportedKeys(Sheets);
         Clear();
         IReadOnlyList<string> degraded = ExportedKeys(null);
 
-        healthy.Count.ShouldBe(11, "a runner whose per-sheet read answered");
-        degraded.Count.ShouldBe(10, "the count §7.3 tells an operator is the fault reported again");
+        healthy.Count.ShouldBe(13, "a runner whose per-sheet read answered");
+        degraded.Count.ShouldBe(12, "the count §7.3 tells an operator is the fault reported again");
 
         // Which key the difference is, not just how many: a ten that had lost `regional` and kept
         // an empty `sheetPages` would satisfy the counts and invert the runbook's whole diagnosis.
@@ -431,7 +425,11 @@ internal sealed class ExplodingRig : IOracleRig
     public RigState State => TestRepo.State;
 
     /// <inheritdoc/>
-    public ExportAttempt Export(string workbookPath, string pdfPath, TimeSpan timeout) =>
+    public ExportAttempt Export(
+        string workbookPath,
+        string pdfPath,
+        ExportConditions conditions,
+        TimeSpan timeout) =>
         throw new InvalidOperationException("the rig blew up mid-export");
 
     /// <inheritdoc/>

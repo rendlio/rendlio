@@ -39,6 +39,21 @@ is why a Calibri 11 Normal stores `defaultRowHeight="14.6"` here and 15 on a 100
 why FS-03 OPEN-3 and FS-06 OPEN-2 (a) are the two rows this rig cannot close. Read from a DPI-aware
 context; the row says why. Nothing about the rows already here moves.
 
+**The rig moved to another computer of the same operator on 2026-12-29 (RE-1436).** Both go by the
+name `DEV-PC` in everything that is published; a computer's own network name stays on the computer
+(`oracle.machine` in `spec/harness-config.yaml`). Every row of §1 that differs was read again there the
+same day: Windows and Excel build, font list, date and time patterns, installed languages. The resolved
+palette, the theme, the display (168 dpi, 3840 × 2160) and the other regional values are the same. The
+second computer is set to the plain United States formats, which the engine's `en-US` default matches
+without a profile.
+
+Three settings of a computer reach into Excel's PDF and are not rows of §1, because the export now
+decides two of them itself (FS-13 §2.2 rules 4 and 5): **the paper in the default printer**, which is A4
+here and would have been the paper of every sheet that names none, and **today's date**. The third is
+left as it is and stated: Windows hides file extensions on this computer, so Excel prints `workbook`
+where a header asks for the file name and the engine prints `workbook.xlsx`. Three of the 360 public
+files do.
+
 **Two of §1's rows were RE-READ on 2026-12-03 (RE-1341), and they are the first rows of this record
 ever to change: the Excel build and the font-list hash.** The machine drifted off both — Current
 Channel published `16.0.20326.20144` four days after commissioning and the rig took it, because
@@ -105,17 +120,17 @@ edit here.
 | Field | Value | Why it is registered |
 |---|---|---|
 | Machine name | DEV-PC | The `machine` field of every `oracle.json` sidecar (FS-13 §2.2) is checked against this. |
-| Windows edition + build | Windows 11 Pro, 25H2, OS build 26200.9168 | FS-01 §6.7.2 pins 14 `a:sysClr` constants to the **Windows 11** palette on the strength of what this rig runs. A rig on another Windows version invalidates those baselines silently. |
+| Windows edition + build | Windows 11 Pro, 26H2, OS build 26300.10251 | FS-01 §6.7.2 pins 14 `a:sysClr` constants to the **Windows 11** palette on the strength of what this rig runs. A rig on another Windows version invalidates those baselines silently. |
 | Desktop theme | Windows 11 light, AppsUseLightTheme = 1, high contrast off | Must read `Windows 11 light, AppsUseLightTheme = 1, high contrast off`. See §2, rule 8 — this is the other half of the `sysClr` pin and it is as load-bearing as the Windows version. |
-| Excel build + channel | 16.0.20326.20144-CC | Format is FS-13 §2.3's `<build>-<channelCode>`, e.g. `16.0.19029.20144-MEC`. This names the baseline tree `oracle/<build>-<channelCode>/`, and scoring against any other build is **HRN003**. **Re-read 2026-12-03 (RE-1341)**; registered `16.0.20326.20132-CC` on 2026-11-27 and moved under FS-13 §2.4 with [`rebaseline-log.md`](rebaseline-log.md) `RB-0002`. Three readings agree on the value: Click-to-Run `VersionToReport`, `EXCEL.EXE`'s own file version, and — as far as its three components reach — the COM `Application.Version`/`Application.Build` pair the runner cross-checks against it before every export. |
-| Update channel, in full | Current Channel, code `CC`. **NEITHER update-suppression mechanism is in force, as of 2026-12-03** — see §3 item 2 and §5.1, and note that this is no longer a theoretical gap: the install moved from `…20132` to `…20144` on this channel between 2026-11-27 and 2026-12-02 with nobody's hand on it, which is the whole of why §1 has a re-read row. So there is no mechanism to name here, and what a reader must take from the blank is that **the build above is expected to drift again**. | The channel name spelled out beside its code, so the code is legible without a lookup. See §5 for how the channel is chosen. Note beside it which mechanism holds updates off (§2, rule 7) — in-app Update Options, or an ODT install pinned by `Version=` — because the two fail differently and the next operator has to know which one to re-check. |
+| Excel build + channel | 16.0.20625.20254-CC | Format is FS-13 §2.3's `<build>-<channelCode>`, e.g. `16.0.19029.20144-MEC`. This names the baseline tree `oracle/<build>-<channelCode>/`, and scoring against any other build is **HRN003**. **Re-read 2026-12-29 (RE-1436)**, on another computer; `16.0.20326.20144-CC` from 2026-12-03, moved with [`rebaseline-log.md`](rebaseline-log.md) `RB-0003`. Click-to-Run `VersionToReport` and the COM `Application.Version`/`Application.Build` pair agree, and the runner compares the two before every export. |
+| Update channel, in full | Current Channel, code `CC`. **NEITHER update-suppression mechanism is in force, as of 2026-12-29** — see §3 item 2 and §5.1. **The build above is expected to drift again**: an export then names the new build and goes into a tree of its own, and the pin moves with an entry in the log. | The channel name spelled out beside its code, so the code is legible without a lookup. See §5 for how the channel is chosen. Note beside it which mechanism holds updates off (§2, rule 7) — in-app Update Options, or an ODT install pinned by `Version=` — because the two fail differently and the next operator has to know which one to re-check. |
 | Display resolution + scaling | **168 × 168 dpi** (175 % scaling), 3840 × 2160 px, single display | **Excel measures text against the display, in whole device pixels, and stores the result in the file.** So the dpi a workbook was authored at is an input to its row heights and to its column widths, and two rigs agreeing on every other row above still write different numbers for the same cell. Measured on RE-479 (FS-06 OPEN-2's record) and again on FS-03 OPEN-1's: a 168-dpi box stores `defaultRowHeight="14.6"` for a Calibri 11 Normal where a 96-dpi one stores 15, and reads that font's MDW as 13 px where FS-03 §2.1 defines it as 7. It is registered as a field rather than left as a property of the hardware because **it is why FS-03 OPEN-3 and FS-06 OPEN-2 (a) cannot be closed on this rig**, and a later reader has to be able to see that from the record instead of re-deriving it. Read from a **DPI-aware** context — `GetDeviceCaps(LOGPIXELSY)` after `SetProcessDPIAware`; PowerShell is DPI-unaware and its own reading answers a virtualised 96 on any scaled display, which is the reading that would make a probe here look like it ran at 100 %. Changing the scaling is a re-baseline of every stored-geometry reading taken on this machine, on the same terms as §2 rule 8's theme. |
 | Font directory | `C:\WINDOWS\Fonts` | Which directory the row below was taken over — the `fontDirectory` line of `oracle-runner rig-state`. Normally `C:\WINDOWS\Fonts`. A hash with no directory beside it cannot be re-taken. |
-| Font-list hash | `0dc192cf985406c47917e78c3db8e74118590fa8a994cf0bdd1c9ee7e829c1b9` | FS-13 §2.5 hashes the installed font list into each `oracle.json`. The oracle is always desktop Excel with the stock Microsoft font set; the hash is what makes a font install a detectable event rather than a silent re-baseline. See §2, rule 9 — this row is the record that rule re-verifies against. **Filled from `oracle-runner rig-state`, never by hand** — §3 item 6. **Re-read 2026-12-03 (RE-1341)**; registered `5051324049869647df51fd888d8f80f645ebce2d67635180fab29da81a12e1ad` on 2026-11-27. **What changed in `C:\WINDOWS\Fonts` is NOT established** — see the note below this table. The row is re-read rather than explained, because §2 rule 9 asks this record to say what the machine's font set *is*, and a hash nobody can re-take is worth less than one nobody can explain. |
+| Font-list hash | `85e5ac7142e5fa384a5719e0402afec3dc3b98539f7267741b8fc4307a252f76` | FS-13 §2.5 hashes the installed font list into each `oracle.json`. The oracle is always desktop Excel with the stock Microsoft font set; the hash is what makes a font install a detectable event rather than a silent re-baseline. See §2, rule 9 — this row is the record that rule re-verifies against. **Filled from `oracle-runner rig-state`, never by hand** — §3 item 6. **Re-read 2026-12-29 (RE-1436)**, on another computer; `0dc192cf985406c47917e78c3db8e74118590fa8a994cf0bdd1c9ee7e829c1b9` was the first computer's on 2026-12-03 and `5051324049869647df51fd888d8f80f645ebce2d67635180fab29da81a12e1ad` on 2026-11-27. |
 | Resolved system palette hash | `ef9ade79d0d1f2acac62f2c176c6817f847f64c2d248bcdb18b7f981fd6fff28` | The 14 `sysClr` values as the live OS resolves them, hashed. Recorded by the export runner (FS-13 §2.1, §2.2); this row is where the registered value lives so a sidecar has something to disagree with. **Filled from the same `rig-state` output** — §3 item 7. |
-| Regional — short date | `dd/MM/yyyy` | `sShortDate`. FS-02 §16.3 composes built-in number-format ids 14–17 out of the machine's date patterns, so two rigs agreeing on build, fonts and theme still export different digits for the same cell. Every `oracle.json` sidecar carries the whole block (FS-13 §2.2 rule 3, v2) and this row is what it is checked against. **Filled from `oracle-runner rig-state`, never by hand** — §3 item 7a. |
-| Regional — long date | `d MMMM, yyyy` | `sLongDate`. Same reason, ids 14–17. |
-| Regional — short time | `HH:mm` | `sShortTime`. Ids 20–22. |
+| Regional — short date | `M/d/yyyy` | `sShortDate`. FS-02 §16.3 composes built-in number-format ids 14–17 out of the machine's date patterns, so two rigs agreeing on build, fonts and theme still export different digits for the same cell. Every `oracle.json` sidecar carries the whole block (FS-13 §2.2 rule 3, v2) and this row is what it is checked against. **Filled from `oracle-runner rig-state`, never by hand** — §3 item 7a. |
+| Regional — long date | `dddd, MMMM d, yyyy` | `sLongDate`. Same reason, ids 14–17. |
+| Regional — short time | `h:mm tt` | `sShortTime`. Ids 20–22. |
 | Regional — date separator | `/` | `sDate`. |
 | Regional — time separator | `:` | `sTime`. |
 | Regional — list separator | `,` | `sList`. |
@@ -123,12 +138,12 @@ edit here.
 | Regional — decimal separator | `.` | `sDecimal`. |
 | Regional — digit-group separator | `,` | `sThousand`. |
 | Regional — locale id | `00000409` | `Locale`, eight hex digits as the registry holds it. The one row of the block a reader can look up; the other nine are what Excel actually composed from, which is why they are registered as values rather than derived from this one. |
-| Regional — time format | `HH:mm:ss` | `sTimeFormat` — the long-time pattern, which none of the ten rows above carries. FS-02 §16.4 reads the machine's time pattern and separator when it composes built-in `numFmtId`s 20–22, so it is an input to every oracle PDF with a clock in it. **Not printed by `oracle-runner rig-state`** — read from `HKCU\Control Panel\International` directly; see the provenance note below this table. |
+| Regional — time format | `h:mm:ss tt` | `sTimeFormat` — the long-time pattern, which none of the ten rows above carries. FS-02 §16.4 reads the machine's time pattern and separator when it composes built-in `numFmtId`s 20–22, so it is an input to every oracle PDF with a clock in it. **Not printed by `oracle-runner rig-state`** — read from `HKCU\Control Panel\International` directly; see the provenance note below this table. |
 | Regional — locale name | `en-US` (LCID 1033) | `Get-Culture` — the locale's BCP-47 name, beside the eight hex digits of the `Regional — locale id` row above. The two are read by different means and say the same thing, so each is a check on the other, and a reader gets the tag without a lookup. **Not printed by `oracle-runner rig-state`** — read with `Get-Culture` on the machine. |
-| Office display languages / proofing packs | UI en-US. Resource cultures installed: de-DE, en-US, es-ES, fr-FR, it-IT, ro-RO. **ja-JP is NOT installed** — §3 item 5. | The locales the rig can export under. See §3, item 5. |
+| Office display languages / proofing packs | UI en-US. Resource cultures installed: en-US, es-ES, fr-FR. **ja-JP is NOT installed** — §3 item 5. | The locales the rig can export under. See §3, item 5. |
 | Office signed-in account | `<maintainer account>` (kept out of this public record) — Microsoft 365 Business, product `O365BusinessRetail` | FS-13 §2.1 registers the named account the Office install is signed in under. There is no licence assignment to make or record, so this is the only thing that identifies the licence a baseline was produced under — and the same account covers the Word and PowerPoint oracles that come later. See §3, item 8. |
 | Operator | Dimitrie Vatra | The person accountable for the machine. A name, not contact details — nothing here needs more. |
-| Registered on | 2026-11-27 | ISO date. |
+| Registered on | 2026-11-27; the second computer 2026-12-29 | ISO date. |
 
 Filled at commissioning in one commit, with the §3 checklist worked in the same pass. A half-filled
 record is worse than an empty one: it reads as a commissioned rig — so every row above carries a
@@ -750,9 +765,10 @@ beside it describes the machine §1 registers. **No result below may be filled i
    areas define — `IgnorePrintAreas` is pinned `false` and this is where a wrong argument ordinal
    would first be visible.
 
-4. **Read the sidecar.** `oracle/<build>-<channelCode>/<id>.oracle.json` carries eleven fields
-   (FS-13 §2.2 rule 3, v2): the nine every sidecar must have, plus `sheetPages` and `regional`,
-   which the export path writes whenever the rig could take those readings. Check five of them
+4. **Read the sidecar.** `oracle/<build>-<channelCode>/<id>.oracle.json` carries thirteen fields
+   (FS-13 §2.2 rules 3 and 4): the nine every sidecar must have, `day` and `storedValues`, plus
+   `sheetPages` and `regional`, which the export path writes whenever the rig could take those
+   readings. (Eleven before 2026-12-29, which is what §7.3 and §7.4 count.) Check five of them
    against §1 by eye, because this is the only moment at which a disagreement is cheap:
 
    | Field | Must equal |
@@ -1052,6 +1068,25 @@ have to arrive, and the oracles need a licensed Excel. **`--smoke` refuses under
 (`FNT003`, exit 2 — §1's `fontListHash` row and `spec/font-profiles/ms-fonts/README.md` say why
 `Aptos` is the blocker), so a hand run gives the `ofl-only` half of §4.1's "both profiles" and says
 so rather than reporting a pass.
+
+### 7.7 Result — the whole public corpus under `16.0.20625.20254`, 2026-12-29
+
+Run under RE-1436 on the second computer, in four turns of a few minutes each, so that everybody else
+who needed Excel that day had it in between (`oracle-runner export --minutes`).
+
+| Reading | Value |
+| --- | --- |
+| Baseline tree written | `oracle/16.0.20625.20254-CC/` |
+| Public files | 360 |
+| Exported | **346**, every sidecar with its page count per sheet |
+| Nothing to print | **5**: `PUB-0004`, `PUB-0045`, `PUB-0132`, `PUB-0216`, `PUB-0302`. Ten more are among the 346 as documents without a page. Which of the two an empty workbook gets is Excel's choice; both are the same answer |
+| Not opened | **9**: `PUB-0002`, `PUB-0056`, `PUB-0168`, `PUB-0263`, `PUB-0270`, `PUB-0290`, `PUB-0296`, `PUB-0298`, `PUB-0327`. The reason lies beside the exports as `<id>.refused.txt` |
+| Printed with their stored values | 3, because a cell reads the clock: `PUB-0099`, `PUB-0104`, `PUB-0208` |
+| Time Excel was used | about 13 minutes |
+| `PUB-0207` | exports: 4,180 pages. It timed out twice in §7.5 |
+
+The PDFs hold what the workbooks hold and nothing of the computer, with one exception: the footer of
+`PUB-0111` asks for the folder the file lies in. That one PDF is not for publication.
 
 ## 8. Reserving the rig for a hand session
 

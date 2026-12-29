@@ -28,7 +28,7 @@ public sealed class ConfigTests
     /// <see cref="The_oracle_pin_is_the_build_and_channel_the_ops_record_registers"/> — so this
     /// constant cannot be the only thing that moved.
     /// </summary>
-    private const string PinnedBuild = "16.0.20326.20144";
+    private const string PinnedBuild = "16.0.20625.20254";
 
     /// <summary>The channel code pinned beside it — FS-13 §2.3's <c>&lt;channelCode&gt;</c>.</summary>
     private const string PinnedChannel = "CC";
@@ -44,7 +44,7 @@ public sealed class ConfigTests
     /// OPTIONAL by design: a repository whose pin has never moved has only §7.3, and this list must
     /// not oblige a heading that no re-baseline has earned.
     /// </summary>
-    private static readonly string[] ExportResults = [FirstExportResult, "### 7.4 Result"];
+    private static readonly string[] ExportResults = [FirstExportResult, "### 7.4 Result", "### 7.7 Result"];
 
     /// <summary>
     /// The phrase that record writes while a measurement is still outstanding — the same one its

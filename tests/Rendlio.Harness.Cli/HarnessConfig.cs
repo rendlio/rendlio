@@ -17,8 +17,13 @@ namespace Rendlio.Harness.Cli;
 /// nothing, or cites an entry that reviewed another build or rejected this one, is a configuration
 /// error and stops every verb.
 /// </param>
+/// <param name="Machine">
+/// The name every sidecar carries for the machine that exported it, or null to carry the computer's
+/// own. An export of a public workbook may be published, and a computer's network name is not
+/// something a published file has to say.
+/// </param>
 /// <remarks>
-/// All three are nullable because a repository may legitimately have no rig; this one had none until
+/// The first three are nullable because a repository may legitimately have no rig; this one had none until
 /// 2026-11-27, when RE-1143 registered the operator's own machine and set all three together —
 /// <c>spec/harness-config.yaml</c> pins build <c>16.0.20326.20144</c>, channel <c>CC</c> and review
 /// reference <c>RB-0002</c> of <c>docs/ops/rebaseline-log.md</c>. §2.1 sets the first two at rig
@@ -31,7 +36,11 @@ namespace Rendlio.Harness.Cli;
 /// unpinned build HRN003, which is exactly the failure a plausible wrong value would hide. That
 /// argument is why the null shape is still modelled rather than removed.
 /// </remarks>
-internal sealed record OraclePin(string? Build, string? Channel, string? ReviewRef = null)
+internal sealed record OraclePin(
+    string? Build,
+    string? Channel,
+    string? ReviewRef = null,
+    string? Machine = null)
 {
     /// <summary>Whether a build has been pinned at all.</summary>
     internal bool IsPinned => Build is not null && Channel is not null;
@@ -161,6 +170,13 @@ internal static class HarnessConfigReader
     /// <summary>The only schema version this reader understands.</summary>
     internal const int SupportedVersion = 1;
 
+    /// <summary>
+    /// The environment variable that names a directory holding <c>corpus/</c>, <c>oracle/</c> and
+    /// <c>fonts/</c> outside the checkout, so that several checkouts on one computer measure against
+    /// the same files. Unset, every path is the config's own.
+    /// </summary>
+    internal const string DataVariable = "RENDLIO_HARNESS_DATA";
+
     /// <summary>The keys the file declares, in the order they are written.</summary>
     internal static readonly string[] TopLevelFields =
     [
@@ -192,7 +208,7 @@ internal static class HarnessConfigReader
     ];
 
     /// <summary>The keys under <c>oracle:</c>.</summary>
-    internal static readonly string[] OracleFields = ["build", "channel", "reviewRef"];
+    internal static readonly string[] OracleFields = ["build", "channel", "reviewRef", "machine"];
 
     /// <summary>The keys under <c>paths:</c>.</summary>
     internal static readonly string[] PathFields = ["corpus", "oracle", "runs", "fonts"];
@@ -257,7 +273,15 @@ internal static class HarnessConfigReader
         // beside every published number. Read cannot do it — it is handed text and the log is a
         // second document — which is the only reason this is two calls and not one.
         IReadOnlyList<string> unauthorised = RebaselineLog.Authorise(repoRoot, config.Oracle);
-        return unauthorised.Count > 0 ? new Result(null, unauthorised) : read;
+        if (unauthorised.Count > 0)
+        {
+            return new Result(null, unauthorised);
+        }
+
+        string? data = Environment.GetEnvironmentVariable(DataVariable);
+        return string.IsNullOrWhiteSpace(data)
+            ? read
+            : new Result(config with { Paths = Beneath(config.Paths, data) }, read.Findings);
     }
 
     /// <summary>Reads the configuration from its text. Exposed so the tests can drive it directly.</summary>
@@ -322,6 +346,25 @@ internal static class HarnessConfigReader
                 rubric,
                 confidentialRunner),
             []);
+    }
+
+    /// <summary>
+    /// Puts the three trees a checkout only reads (the workbooks, Excel's PDFs and the fonts) under
+    /// one directory outside it. The runs stay where the config puts them: they belong to the build
+    /// this checkout made.
+    /// </summary>
+    /// <param name="paths">The configured paths.</param>
+    /// <param name="data">The directory <see cref="DataVariable"/> names.</param>
+    /// <returns>The paths, with every relative one of the three under <paramref name="data"/>.</returns>
+    internal static HarnessPaths Beneath(HarnessPaths paths, string data)
+    {
+        string root = Path.GetFullPath(data);
+        return paths with
+        {
+            Corpus = Path.Combine(root, paths.Corpus),
+            Oracle = Path.Combine(root, paths.Oracle),
+            Fonts = Path.Combine(root, paths.Fonts),
+        };
     }
 
     private static Result Failed(string reason) => new(null, [Finding(reason)]);
@@ -411,7 +454,7 @@ internal static class HarnessConfigReader
                     + RebaselineLog.IdPrefix + "0001."));
         }
 
-        return new OraclePin(build, channel, reviewRef);
+        return new OraclePin(build, channel, reviewRef, Scalar(mapping, "machine"));
     }
 
     private static List<string> ReadFontProfiles(YamlMappingNode root, List<string> findings)

@@ -88,6 +88,13 @@ internal static class ExportRun
     /// <param name="baseline">The §2.3 build and channel these exports are attributed to.</param>
     /// <param name="clock">Where <c>exportedAtUtc</c> comes from.</param>
     /// <param name="timeout">The per-file budget; <see cref="PinnedExportSettings.Timeout"/> is the FS's.</param>
+    /// <param name="machine">
+    /// The name the sidecars carry for the machine, or null for the computer's own (<c>oracle.machine</c>).
+    /// </param>
+    /// <param name="turn">
+    /// How long this run may go on taking files, or null for the whole queue. No file is started after
+    /// it, and the ones left are simply not exported yet: the next run queues them.
+    /// </param>
     /// <returns>What was exported, what failed, and every diagnostic.</returns>
     /// <exception cref="ArgumentNullException">Any argument is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="timeout"/> is not positive.</exception>
@@ -96,7 +103,9 @@ internal static class ExportRun
         IOracleRig rig,
         OracleBaseline baseline,
         TimeProvider clock,
-        TimeSpan timeout)
+        TimeSpan timeout,
+        string? machine = null,
+        TimeSpan? turn = null)
     {
         ArgumentNullException.ThrowIfNull(queue);
         ArgumentNullException.ThrowIfNull(rig);
@@ -108,10 +117,16 @@ internal static class ExportRun
         var failed = new List<string>();
         var diagnostics = new List<HarnessDiagnostic>();
         string? abandoned = null;
+        long started = clock.GetTimestamp();
 
         foreach (ExportItem item in queue)
         {
-            string? failure = ExportOne(item, rig, baseline, clock, timeout, out abandoned);
+            if (turn is { } limit && clock.GetElapsedTime(started) >= limit)
+            {
+                break;
+            }
+
+            string? failure = ExportOne(item, rig, baseline, clock, timeout, machine, out abandoned);
 
             // Before the failure is read, because the two are exclusive and this one is not about
             // the item: the rig is gone, so this item is as unmeasured as the ones behind it in the
@@ -128,11 +143,18 @@ internal static class ExportRun
             }
 
             failed.Add(item.Id);
+            File.WriteAllText(Refusal(item), failure + "\n");
             diagnostics.Add(Hrn.ExportFailed(item.Id, failure));
         }
 
         return new ExportRunResult(exported, failed, diagnostics, abandoned);
     }
+
+    /// <summary>Where the note about a workbook Excel would not export goes.</summary>
+    private static string Refusal(ExportItem item) =>
+        Path.Combine(
+            Path.GetDirectoryName(item.SidecarPath) ?? ".",
+            item.Id + OracleRecord.RefusedSuffix);
 
     /// <summary>
     /// Exports one workbook under rule 1's retry policy.
@@ -142,6 +164,7 @@ internal static class ExportRun
     /// <param name="baseline">What the sidecar attributes the export to.</param>
     /// <param name="clock">Where <c>exportedAtUtc</c> comes from.</param>
     /// <param name="timeout">The per-attempt budget.</param>
+    /// <param name="machine">The name the sidecar carries for the machine, or null for its own.</param>
     /// <param name="abandoned">
     /// Set when the rig can no longer answer for any file and the run is to stop — never set for
     /// anything this workbook did.
@@ -153,14 +176,16 @@ internal static class ExportRun
         OracleBaseline baseline,
         TimeProvider clock,
         TimeSpan timeout,
+        string? machine,
         out string? abandoned)
     {
         abandoned = null;
+        var conditions = ExportConditions.Of(item.WorkbookPath);
 
-        ExportAttempt first = Attempt(item, rig, timeout);
+        ExportAttempt first = Attempt(item, rig, conditions, timeout);
         if (first.Outcome == ExportOutcome.Exported)
         {
-            return Record(item, rig, baseline, clock);
+            return Record(item, rig, baseline, clock, machine, conditions.StoredValues);
         }
 
         if (first.Outcome == ExportOutcome.Failed)
@@ -185,10 +210,10 @@ internal static class ExportRun
             return null;
         }
 
-        ExportAttempt second = Attempt(item, rig, timeout);
+        ExportAttempt second = Attempt(item, rig, conditions, timeout);
         if (second.Outcome == ExportOutcome.Exported)
         {
-            return Record(item, rig, baseline, clock);
+            return Record(item, rig, baseline, clock, machine, conditions.StoredValues);
         }
 
         if (second.Outcome == ExportOutcome.RigLost)
@@ -228,7 +253,7 @@ internal static class ExportRun
             ? "timed out after " + Seconds(timeout)
             : "Excel stopped answering — " + attempt.Detail;
 
-    private static ExportAttempt Attempt(ExportItem item, IOracleRig rig, TimeSpan timeout)
+    private static ExportAttempt Attempt(ExportItem item, IOracleRig rig, ExportConditions conditions, TimeSpan timeout)
     {
         // Cleared first, and this is the reason the sidecar can be trusted: ExportAsFixedFormat
         // leaves a partial file behind when it dies mid-write, and hashing whatever is on disk
@@ -248,7 +273,7 @@ internal static class ExportRun
             return new ExportAttempt(ExportOutcome.Failed, OneLine(ex.Message));
         }
 
-        ExportAttempt attempt = rig.Export(item.WorkbookPath, item.PdfPath, timeout);
+        ExportAttempt attempt = rig.Export(item.WorkbookPath, item.PdfPath, conditions, timeout);
 
         // Excel can return without throwing and without having written anything — a workbook with
         // nothing printable in it does exactly that. Treated as a failure rather than an export,
@@ -269,7 +294,9 @@ internal static class ExportRun
         ExportItem item,
         IOracleRig rig,
         OracleBaseline baseline,
-        TimeProvider clock)
+        TimeProvider clock,
+        string? machine,
+        bool stored)
     {
         RigState state = rig.State;
 
@@ -281,12 +308,14 @@ internal static class ExportRun
                 baseline.Build,
                 baseline.Channel,
                 clock.GetUtcNow(),
-                state.MachineName,
+                machine ?? state.MachineName,
                 Sha256(item.PdfPath),
                 state.FontListHash,
                 state.ResolvedPaletteHash,
                 rig.LastSheetPages,
-                state.Regional);
+                state.Regional,
+                DateOnly.FromDateTime(clock.GetLocalNow().DateTime),
+                stored);
 
             // No BOM and LF, like every other file this repo writes; File.WriteAllText would emit
             // the platform's newline for a string that already carries its own.

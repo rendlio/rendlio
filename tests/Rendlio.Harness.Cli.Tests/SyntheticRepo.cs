@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -282,6 +283,18 @@ internal sealed class SyntheticRepo : IDisposable
     internal HashSet<string> OversizedCandidateOf { get; } = new(StringComparer.Ordinal);
 
     /// <summary>
+    /// Corpus ids the fake engine reads and finds nothing to print in: exit 3, no document, and a report
+    /// whose only sheet has no page.
+    /// </summary>
+    internal HashSet<string> FindsNothingIn { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>The pins of every render, in the order they were asked for.</summary>
+    internal ConcurrentQueue<CandidateRenderOptions> Asked { get; } = new();
+
+    /// <summary>Which committed pair each entry was written from, so that one run can hold several.</summary>
+    private readonly Dictionary<string, string> _pairs = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// What the fake engine exits with. Zero — a render that succeeded — unless a row sets it.
     /// </summary>
     /// <remarks>
@@ -362,6 +375,7 @@ internal sealed class SyntheticRepo : IDisposable
         params string[] features)
     {
         Pair = fixtureId;
+        _pairs[id] = fixtureId;
 
         byte[] workbook = workbookFrom is null
             ? Encoding.UTF8.GetBytes("synthetic workbook for " + id)
@@ -684,8 +698,9 @@ internal sealed class SyntheticRepo : IDisposable
     /// FS-13 §3's per-file budget, or null for the shipped fifteen minutes. A row driving
     /// <see cref="BlockOnRenderOf"/> passes a short one; nothing else has a reason to.
     /// </param>
+    /// <param name="jobs">How many files are measured at the same time.</param>
     /// <returns>The exit code and both streams, LF-normalised.</returns>
-    internal async Task<(int Exit, string Stdout, string Stderr)> Score(TimeSpan? fileBudget = null)
+    internal async Task<(int Exit, string Stdout, string Stderr)> Score(TimeSpan? fileBudget = null, int jobs = 1)
     {
         using var stdout = new StringWriter();
         using var stderr = new StringWriter();
@@ -695,7 +710,7 @@ internal sealed class SyntheticRepo : IDisposable
             Config(),
             Roots(),
             Policy(),
-            new ScoreRun.Options(Profile, null),
+            new ScoreRun.Options(Profile, null) { Jobs = jobs },
             stdout,
             stderr,
             Adapter,
@@ -1162,6 +1177,7 @@ internal sealed class SyntheticRepo : IDisposable
 
     private ICandidateAdapter Adapter(CandidateRenderOptions options)
     {
+        Asked.Enqueue(options);
         LastRender = options;
         RenderedFormats.Add(options.Format);
         return new PairAdapter(this, options);
@@ -1367,6 +1383,14 @@ internal sealed class SyntheticRepo : IDisposable
             // an adapter is told about which file it is rendering.
             string id = Path.GetFileName(Path.GetDirectoryName(xlsxPath)!);
 
+            if (repo.FindsNothingIn.Contains(id))
+            {
+                return Task.FromResult(new AdapterResult(3, EngineName, EngineVersion, null, string.Empty)
+                {
+                    Report = CompatReportFacts.Empty with { Sheets = [new ReportedSheet("Sheet1", 0, false, 0)] },
+                });
+            }
+
             if (repo.ThrowOnRenderOf.Contains(id))
             {
                 // THE ONE ANALYZER SUPPRESSION IN src/ OR tests/, and it is declared rather than
@@ -1417,7 +1441,8 @@ internal sealed class SyntheticRepo : IDisposable
             }
             else
             {
-                File.Copy(Fixture(repo.Pair, CandidatePdf), pdfOutPath, overwrite: true);
+                File.Copy(
+                    Fixture(repo._pairs.GetValueOrDefault(id, repo.Pair), CandidatePdf), pdfOutPath, overwrite: true);
             }
 
             return Task.FromResult(

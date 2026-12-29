@@ -178,7 +178,8 @@ internal static class TextLayerDiff
             PageText left = oracle.Pages[index];
             PageText right = candidate.Pages[index];
 
-            PageAlignment alignment = TokenAlignment.Align(left.Page, left.Texts, right.Texts, ct);
+            PageAlignment listed = TokenAlignment.Align(left.Page, left.Texts, right.Texts, ct);
+            PageAlignment alignment = WordMatching.Complete(left, right, listed);
             alignments.Add(alignment);
 
             if (!alignment.Measured)
@@ -192,7 +193,7 @@ internal static class TextLayerDiff
                 continue;
             }
 
-            gaps.Add(Gaps(alignment, left.Tokens.Count, right.Tokens.Count));
+            gaps.Add(Gaps(listed, alignment, left.Tokens.Count, right.Tokens.Count));
         }
 
         // ---- 5d: cross-page reconciliation --------------------------------------------------------
@@ -647,11 +648,18 @@ internal static class TextLayerDiff
 
     /// <summary>The gaps between one page's matched pairs, in order.</summary>
     /// <param name="alignment">The page's alignment.</param>
+    /// <param name="completed">The same alignment with the pairs <see cref="WordMatching"/> added.</param>
     /// <param name="oracleTokens">How many tokens the oracle page has.</param>
     /// <param name="candidateTokens">How many the candidate page has.</param>
     /// <returns>One entry per non-empty gap; the first carries <c>Head</c> and the last <c>Tail</c>.</returns>
-    private static List<Gap> Gaps(PageAlignment alignment, int oracleTokens, int candidateTokens)
+    private static List<Gap> Gaps(
+        PageAlignment alignment,
+        PageAlignment completed,
+        int oracleTokens,
+        int candidateTokens)
     {
+        var missing = completed.OracleOnly.ToHashSet();
+        var extra = completed.CandidateOnly.ToHashSet();
         List<Gap> gaps = [];
         int oracle = 0;
         int candidate = 0;
@@ -667,6 +675,14 @@ internal static class TextLayerDiff
 
         Add(gaps, oracle, oracleTokens, candidate, candidateTokens, head, tail: true);
 
+        // A word that was found after all is in no gap.
+        foreach (Gap gap in gaps)
+        {
+            gap.Oracle.RemoveAll(token => !missing.Contains(token));
+            gap.Candidate.RemoveAll(token => !extra.Contains(token));
+        }
+
+        gaps.RemoveAll(static gap => gap.Oracle.Count == 0 && gap.Candidate.Count == 0);
         return gaps;
     }
 

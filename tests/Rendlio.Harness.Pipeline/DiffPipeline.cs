@@ -353,6 +353,23 @@ internal static class DiffPipeline
         byte[] oracleBytes = File.ReadAllBytes(request.OraclePdfPath);
         byte[] candidateBytes = File.ReadAllBytes(request.CandidatePdfPath);
 
+        // Step 3's answer needs no raster, and a file it stops never uses one. Asked first, because the
+        // longest documents are the likeliest to differ in length: four of the public files, the longest
+        // with 4,180 pages against 3,826, took more than ten minutes and 39 GB of memory for a comparison
+        // that was never going to be made. A document pdfium does not count goes on to the rasteriser,
+        // which has the diagnostic for it.
+        if (PdfRaster.PageCount(oracleBytes) is > 0 and { } oraclePages
+            && PdfRaster.PageCount(candidateBytes) is > 0 and { } candidatePages
+            && PageCountStop(
+                request,
+                candidate,
+                new PageCounts(oraclePages, candidatePages),
+                RasterCacheOutcome.None,
+                RasterCacheOutcome.None) is { } unequal)
+        {
+            return unequal;
+        }
+
         (RasterResult oracle, RasterCacheOutcome oracleCache) = Rasterise(
             cache,
             OracleKey(request, oracleBytes),
@@ -384,6 +401,55 @@ internal static class DiffPipeline
         var counts = new PageCounts(oracle.Document.PageCount, rendered2.Document.PageCount);
 
         // ---- Step 3: page-count compare ---------------------------------------------------------
+        if (PageCountStop(request, candidate, counts, oracleCache, candidateCache) is { } stopped)
+        {
+            return stopped;
+        }
+
+        ct.ThrowIfCancellationRequested();
+
+        IReadOnlyList<RasterPagePair> pairs = RasterPairing.Pair(oracle.Document, rendered2.Document);
+        IReadOnlyList<MediaBoxDelta> deltas = [.. pairs.Select(static pair => pair.Delta)];
+
+        // ---- Step 5: text-layer diff -------------------------------------------------------------
+        // Step 4 is not run here and step 5 does not wait for it. FS-13 §3 step 4 depends on step 5
+        // rather than the other way round — its text-region masks come "from step 5's PdfPig
+        // extraction of the ORACLE pdf" — so the FS's numbering is not the dependency, and
+        // RegionAnalysis.Run folds step 4 onto whatever this produced (`state with`) rather than
+        // replacing it: the text layer, the findings and the alignments all survive that call.
+        TextLayerDiffResult text = TextLayerDiff.Run(
+            request.CorpusId,
+            oracleBytes,
+            candidateBytes,
+            deltas,
+            candidate?.FontSubstitutions ?? [],
+            extractions,
+            ct);
+
+        return new DiffPipelineState(
+            request.CorpusId,
+            candidate,
+            counts,
+            deltas,
+            [],
+            text.Findings,
+            text.Diagnostics,
+            oracleCache,
+            candidateCache)
+        {
+            Pairs = pairs,
+            TextLayer = text,
+        };
+    }
+
+    /// <summary>FS-13 §3 step 3: the stop two page sequences that diverge earn, or null.</summary>
+    private static DiffPipelineState? PageCountStop(
+        DiffPipelineRequest request,
+        CandidateRenderRecord? candidate,
+        PageCounts counts,
+        RasterCacheOutcome oracleCache,
+        RasterCacheOutcome candidateCache)
+    {
         // Two comparisons, one step. The document-level one is over the two rasters and is the
         // sentence step 3 has always been; the per-sheet one is the amendment of 2026-11-27, over
         // the oracle sidecar's `sheetPages` and the candidate compat report's `sheets[]`. Both
@@ -432,40 +498,7 @@ internal static class DiffPipeline
                 candidateCache);
         }
 
-        ct.ThrowIfCancellationRequested();
-
-        IReadOnlyList<RasterPagePair> pairs = RasterPairing.Pair(oracle.Document, rendered2.Document);
-        IReadOnlyList<MediaBoxDelta> deltas = [.. pairs.Select(static pair => pair.Delta)];
-
-        // ---- Step 5: text-layer diff -------------------------------------------------------------
-        // Step 4 is not run here and step 5 does not wait for it. FS-13 §3 step 4 depends on step 5
-        // rather than the other way round — its text-region masks come "from step 5's PdfPig
-        // extraction of the ORACLE pdf" — so the FS's numbering is not the dependency, and
-        // RegionAnalysis.Run folds step 4 onto whatever this produced (`state with`) rather than
-        // replacing it: the text layer, the findings and the alignments all survive that call.
-        TextLayerDiffResult text = TextLayerDiff.Run(
-            request.CorpusId,
-            oracleBytes,
-            candidateBytes,
-            deltas,
-            candidate?.FontSubstitutions ?? [],
-            extractions,
-            ct);
-
-        return new DiffPipelineState(
-            request.CorpusId,
-            candidate,
-            counts,
-            deltas,
-            [],
-            text.Findings,
-            text.Diagnostics,
-            oracleCache,
-            candidateCache)
-        {
-            Pairs = pairs,
-            TextLayer = text,
-        };
+        return null;
     }
 
     /// <summary>The oracle raster key, or null when the request names no build to key it on.</summary>

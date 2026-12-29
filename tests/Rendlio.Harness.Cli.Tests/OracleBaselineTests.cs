@@ -17,7 +17,7 @@ public sealed class OracleBaselineTests
     /// only so the negative cases below have a line to break; what the pin IS, and that it agrees
     /// with the registration record, is <c>ConfigTests</c>' assertion.
     /// </summary>
-    private const string PinnedBuild = "16.0.20326.20144";
+    private const string PinnedBuild = "16.0.20625.20254";
 
     /// <summary>The channel code the committed config pins, for the same reason.</summary>
     private const string PinnedChannel = "CC";

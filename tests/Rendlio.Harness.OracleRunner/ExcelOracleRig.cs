@@ -161,10 +161,11 @@ internal sealed class ExcelOracleRig : IOracleRig
     }
 
     /// <inheritdoc/>
-    public ExportAttempt Export(string workbookPath, string pdfPath, TimeSpan timeout)
+    public ExportAttempt Export(string workbookPath, string pdfPath, ExportConditions conditions, TimeSpan timeout)
     {
         ArgumentNullException.ThrowIfNull(workbookPath);
         ArgumentNullException.ThrowIfNull(pdfPath);
+        ArgumentNullException.ThrowIfNull(conditions);
         ObjectDisposedException.ThrowIf(_disposed, this);
 
         ExportAttempt attempt = new(ExportOutcome.Failed, "the export produced no result");
@@ -176,7 +177,7 @@ internal sealed class ExcelOracleRig : IOracleRig
         _lastSheetPages = null;
 
         if (!_apartment.TryRun(
-                () => attempt = ExportCore(application, workbookPath, pdfPath, out sheets),
+                () => attempt = ExportCore(application, workbookPath, pdfPath, conditions, out sheets),
                 timeout,
                 out Exception? error))
         {
@@ -229,10 +230,12 @@ internal sealed class ExcelOracleRig : IOracleRig
         object application,
         string workbookPath,
         string pdfPath,
+        ExportConditions conditions,
         out IReadOnlyList<OracleSheetPages>? sheets)
     {
         object? workbooks = null;
         object? workbook = null;
+        object? blank = null;
         sheets = null;
 
         try
@@ -243,13 +246,35 @@ internal sealed class ExcelOracleRig : IOracleRig
                 return new ExportAttempt(ExportOutcome.Failed, "Application.Workbooks returned null");
             }
 
+            if (conditions.StoredValues)
+            {
+                // The mode is the application's, it can be set only while a workbook is open, and the
+                // first workbook opened decides it. So an empty one is opened first and stays open
+                // until the mode is back.
+                blank = Invoke(workbooks, "Add", []);
+                Set(application, "Calculation", PinnedExportSettings.CalculationManual);
+            }
+
             workbook = Invoke(workbooks, "Open", PinnedExportSettings.OpenArguments(workbookPath));
             if (workbook is null)
             {
                 return new ExportAttempt(ExportOutcome.Failed, "Workbooks.Open returned no workbook");
             }
 
-            Invoke(workbook, "ExportAsFixedFormat", PinnedExportSettings.ExportArguments(pdfPath));
+            GiveLetter(workbook, conditions.LetterSheets);
+            try
+            {
+                Invoke(workbook, "ExportAsFixedFormat", PinnedExportSettings.ExportArguments(pdfPath));
+            }
+            catch (Exception ex) when (IsComFailure(ex)
+                && SheetPages(workbook) is { Count: > 0 } counts
+                && counts.All(static sheet => sheet.Pages == 0))
+            {
+                // Excel says it in the language of its own window, so the page counts are asked and
+                // not the message. Whether an empty workbook ends here or in a document without a
+                // page is Excel's choice, and both are the same answer.
+                return new ExportAttempt(ExportOutcome.Failed, OracleRecord.PrintsNothing);
+            }
 
             // After the export and before the close, which is the only window in which the question
             // can be asked: PageSetup.Pages.Count needs the workbook open, and Excel has just
@@ -273,6 +298,22 @@ internal sealed class ExcelOracleRig : IOracleRig
                 Close(workbook);
             }
 
+            if (blank is not null)
+            {
+                try
+                {
+                    Set(application, "Calculation", PinnedExportSettings.CalculationAutomatic);
+                }
+                catch (Exception ex) when (IsComFailure(ex))
+                {
+                    // Only an instance that is already gone refuses this, and the attempt's own
+                    // outcome says so.
+                }
+
+                Close(blank);
+            }
+
+            Release(blank);
             Release(workbook);
             Release(workbooks);
         }
@@ -379,6 +420,50 @@ internal sealed class ExcelOracleRig : IOracleRig
         finally
         {
             Release(worksheets);
+        }
+    }
+
+    /// <summary>Gives the sheets that name no paper the file format's own default.</summary>
+    /// <param name="workbook">The open workbook, which is never saved.</param>
+    /// <param name="ordinals">The sheets, counted from 1 over every kind of sheet.</param>
+    /// <remarks>
+    /// A COM failure here is not caught: the attempt is refused with Excel's reason, because a page on
+    /// this desk's paper is not the export that was asked for.
+    /// </remarks>
+    private static void GiveLetter(object workbook, IReadOnlyList<int> ordinals)
+    {
+        if (ordinals.Count == 0)
+        {
+            return;
+        }
+
+        object? sheets = Get(workbook, "Sheets");
+        try
+        {
+            foreach (int ordinal in ordinals)
+            {
+                object? sheet = null;
+                object? pageSetup = null;
+                try
+                {
+                    sheet = Get(sheets!, "Item", [ordinal]);
+                    pageSetup = Get(sheet!, "PageSetup");
+                    if (Convert.ToInt32(Get(pageSetup!, "PaperSize"), CultureInfo.InvariantCulture)
+                        != PinnedExportSettings.PaperLetter)
+                    {
+                        Set(pageSetup!, "PaperSize", PinnedExportSettings.PaperLetter);
+                    }
+                }
+                finally
+                {
+                    Release(pageSetup);
+                    Release(sheet);
+                }
+            }
+        }
+        finally
+        {
+            Release(sheets);
         }
     }
 

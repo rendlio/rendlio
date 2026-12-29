@@ -13,53 +13,22 @@ version: 1
 # FS-13 §2.3 — exactly one oracle build is current, stored as <build>-<channelCode> (e.g.
 # 16.0.19029.20144-MEC for Monthly Enterprise Channel). Scoring against any other build is HRN003.
 #
-# SET AT COMMISSIONING, 2026-11-27 (RE-1143). The rig is the operator's own licensed Windows 11
-# machine (§2.1, as amended 2026-10-07), and it is registered now: docs/ops/oracle-rig.md §1 carries
-# the machine name, Windows build, Excel build + channel, font-list hash, operator and date, and the
-# two values below are COPIED FROM THAT RECORD rather than read here. The build is the registry's
-# VersionToReport, cross-checked against Excel's own Version + Build over COM before any export runs
-# (§2.2 rule 3) — a machine reporting any other build is HRN003 and exports nothing.
+# Moving the pin is FS-13 §2.4. reviewRef makes its last step mechanical: a pinned build names the
+# docs/ops/rebaseline-log.md entry that let it in, the harness resolves the citation on every run, and
+# a pin whose entry is missing, names a different build or rejected this one stops every verb with exit
+# 2. All three move together or none of them does. The channel is the one the machine is on (`CC`,
+# Current Channel); FS-13 OPEN-2 has not chosen one.
 #
-# The channel code is registered by hand, not derived: FS-13 OPEN-2 has not chosen a channel, so
-# §5.1's documented fallback applies — the pin is whichever channel the rig was on at registration.
-# That is Current Channel (`CC`), which §1 records beside the reading it was taken from.
+# MOVED 2026-12-29 (RE-1436), from 16.0.20326.20144 to 16.0.20625.20254: a new baseline on another
+# machine. No PDF of the older build exists any more, so there was nothing to compare; RB-0003 says so.
 #
-# Moving these is FS-13 §2.4: update on the rig, re-export the full corpus under the new build,
-# run the pipeline oracle-vs-oracle (`harness rebaseline --old <b1> --new <b2>`), review every file
-# worse than band A, then move the pin.
-#
-# reviewRef IS THAT LAST STEP, MADE MECHANICAL. §2.4 step 5 says the pin moves only after a review,
-# and a rule of that shape is worthless as an instruction: the move that breaks it is the move
-# nobody remembered was forbidden. So a pinned build names the docs/ops/rebaseline-log.md entry that
-# reviewed it, the harness resolves the citation on every run, and a pin whose entry is missing,
-# reviewed a different build, or rejected this one stops every verb with exit 2. The first pin a rig
-# ever has is not a re-baseline — its entry is the commissioning row, written `—` in `From build`.
-# All three move together or none of them does. RB-0001 is the commissioning row — `—` in
-# `From build`, because nothing precedes a rig's first pin.
-#
-# MOVED 2026-12-03 (RE-1341), from 16.0.20326.20132 to 16.0.20326.20144. Current Channel published
-# a new build four days after commissioning and the rig took it: `docs/ops/oracle-rig.md` §3 item 2
-# is unticked and says in terms that neither of §2 rule 7's update-suppression mechanisms is in
-# force, so this is the drift that item exists to prevent rather than a surprise. The channel has
-# not moved. Every `oracle-runner export` refused with HRN003 between 2026-12-02 and this move,
-# which is the pin working: a baseline is never attributed to a build the machine is not on.
-#
-# The move is FS-13 §2.4, and it is DEGENERATE — steps 2 and 3 had nothing to do. There is no
-# `oracle/` tree anywhere on this machine, under either build: the commissioning smoke's artefacts
-# were retired (`docs/ops/oracle-rig.md` §7.3, last paragraph) and the confidential store's single
-# entry has never been exported. So there was no old baseline to re-export against and no
-# oracle-vs-oracle diff to review, and `RB-0002` records that rather than a comparison nobody ran.
-# Its `Files reviewed` is therefore NOT a diff count — it is 1, counting the same thing `RB-0001`'s
-# column counted: the export the pin rests on. That export is a re-taken §7 smoke under the new
-# build — `docs/ops/oracle-rig.md` §7.4 — because a pin whose own record shows no export into its
-# tree is the state §7.1 makes the pin a precondition against.
-#
-# `RB-0002` writes 16.0.20326.20132-CC in `From build`, not `—`: this is a re-baseline and the pin's
-# previous value is known. `—` is the commissioning row's cell and says nothing precedes.
+# machine is the name every sidecar carries for the computer that exported it. The PDFs of public
+# workbooks may be published, and the computer's own network name stays on the computer.
 oracle:
-  build: 16.0.20326.20144
+  build: 16.0.20625.20254
   channel: CC
-  reviewRef: RB-0002
+  reviewRef: RB-0003
+  machine: DEV-PC
 
 # FS-13 §2.5 — the candidate is rendered once per profile and the scoreboard publishes both columns
 # side by side (URS ENG-22). Only these two names exist; a third is an amendment to §2.5.

@@ -329,20 +329,19 @@ public sealed class RunnerCliTests
     }
 
     [Fact]
-    public void A_build_other_than_the_pinned_one_is_HRN003_before_anything_is_opened()
+    public void A_build_named_on_the_line_is_exported_into_its_own_tree_while_the_pin_stays()
     {
-        // §2.3: the config pins exactly one current build and scoring against any other is HRN003.
-        // Checked before Excel is started, because starting it holds an interactive session and has
-        // to be reaped — every reason an invocation cannot proceed is worth finding for free. The
-        // rig factory below would fail the run if it were reached.
+        // §2.4 step 2: the new build's tree is made while the pin still names the old one, because the
+        // two are compared before it moves. §2.3 is about scoring, and the line says that it has not
+        // changed. That Excel really is of that build is asked of Excel, as for the pinned one.
         using var repo = new TestRepo();
-        repo.WithEntry("public", "PUB-0001");
+        repo.WithEntry("public", "PUB-0001").WithOracle("PUB-0001");
 
-        RunnerRun run = repo.Run(UnusedRig, null, "export", "--build", "16.0.20228.20190-MEC");
+        RunnerRun run = repo.Run(UnusedRig, null, "plan", "--build", "16.0.20228.20190-MEC");
 
-        run.ExitCode.ShouldBe(Program.ExitGateFailure);
-        run.StderrLines.ShouldBe(
-            ["HRN003: Excel build 16.0.20228.20190-MEC does not match pinned baseline 16.0.19029.20144-MEC"]);
+        run.ExitCode.ShouldBe(Program.ExitPass);
+        run.Stdout.ShouldContain("16.0.20228.20190-MEC: 1 file to export");
+        run.StderrLines.Single().ShouldContain("Scores stay with 16.0.19029.20144-MEC");
     }
 
     [Fact]
