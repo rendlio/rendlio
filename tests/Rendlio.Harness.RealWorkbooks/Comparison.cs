@@ -33,7 +33,7 @@ internal static class Comparison
 
         if (record.Failure is not null)
         {
-            return Result(workbook, record, record.Failure, new Conversion(0, string.Empty, []), [], ([], [], null));
+            return Result(workbook, record, record.Failure, new Conversion(0, false, string.Empty, []), [], ([], [], null));
         }
 
         Conversion conversion = await Engine.Convert(workbook, record, folder, ct).ConfigureAwait(false);
@@ -229,15 +229,14 @@ internal static class Comparison
 }
 
 /// <summary>What our program made of a workbook.</summary>
-/// <param name="ExitCode">Its exit code; up to 2 it wrote a document.</param>
+/// <param name="ExitCode">Its exit code.</param>
+/// <param name="HasDocument">Whether it wrote a document: up to exit code 2, if there was something to print.</param>
 /// <param name="Version">Its version.</param>
 /// <param name="Sheets">The sheets it printed.</param>
-internal sealed record Conversion(int ExitCode, string Version, IReadOnlyList<SheetPages> Sheets)
+internal sealed record Conversion(int ExitCode, bool HasDocument, string Version, IReadOnlyList<SheetPages> Sheets)
 {
     /// <summary>The exit code of a program that had to be ended.</summary>
     internal const int NotFinished = -1;
-
-    internal bool HasDocument => ExitCode is >= 0 and <= 2;
 
     internal string Ending => ExitCode == NotFinished
         ? "did not finish within seven minutes"
@@ -311,12 +310,12 @@ internal static class Engine
         {
             RendlioSheetsCliAdapter.Terminate(process);
             ct.ThrowIfCancellationRequested();
-            return new Conversion(Conversion.NotFinished, string.Empty, []);
+            return new Conversion(Conversion.NotFinished, false, string.Empty, []);
         }
 
         await Task.WhenAll(output, errors).ConfigureAwait(false);
         (string version, IReadOnlyList<SheetPages> sheets) = Read(report);
-        return new Conversion(process.ExitCode, version, sheets);
+        return new Conversion(process.ExitCode, process.ExitCode is >= 0 and <= 2 && File.Exists(Pdf(folder)), version, sheets);
     }
 
     private static (string Version, IReadOnlyList<SheetPages> Sheets) Read(string report)
