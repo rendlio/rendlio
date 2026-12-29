@@ -121,7 +121,8 @@ internal static class Table
         Line(text);
         Line(text, "Alike: " + Number(PageResult.AlikeFrom) + " or more and every word and number on the page. Close: "
             + Number(PageResult.CloseFrom) + " or more. Missing: Excel prints the page and we do not. Too many: the other way round."
-            + " Text that is turned is in no count of words, on either side: only the likeness sees it.");
+            + " A word is there when the text of the PDF holds it, also when it is cut off on the page. Text that is"
+            + " turned is in no count of words, on either side. Of both, only the likeness knows.");
         if (table.Groups.Any(static group => !Workbook.IsPublic(group.Key) && group.Value.Workbooks > 0))
         {
             Line(text);

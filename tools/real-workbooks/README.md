@@ -45,11 +45,14 @@ word of them, leave the store and the page to look at.
 ## What the numbers mean
 
 - **Likeness** of a page, 0 to 100: of everything that is on the two sheets, how much is the same in the same
-  place. White paper has no weight. The same picture is 100, an empty sheet is 0.
+  place. White paper has no weight. The same picture is 100, an empty sheet is 0. Half a point off costs about
+  5, two points about 25. It is the measure of `data/benchmarks/page-1.md` (FS-13 §3.2), taken of every page.
 - A page is **alike** from 90 on, if every word and number is on it. It is **close** from 70 on, otherwise
   **different**. A page that only one side prints is **missing** or **too many**, and counts as 0.
 - **As many pages as Excel** is meant for every sheet: a page too few here and one too many there do not make up
   for each other.
+- **A word is there** when the text of the PDF holds it. One that is cut off or covered is there too: that is
+  seen by the likeness, and for page 1 of the public workbooks `page-1.md` counts it.
 - **Turned text** is in no count of words, on either side. Excel's PDF holds it letter by letter, and ours as
   outlines and not as text. Whether it is drawn right is seen by the likeness.
 - Pages are compared sheet by sheet, so a page too few on the first sheet does not spoil the next one.

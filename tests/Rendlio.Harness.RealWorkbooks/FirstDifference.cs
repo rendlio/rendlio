@@ -79,18 +79,24 @@ internal static class FirstDifference
         IReadOnlyList<PageTexts> pages,
         CancellationToken ct)
     {
-        PageAlignment aligned = TokenAlignment.Align(1, excel.Texts, ours.Texts, ct);
-        if (!aligned.Measured)
+        if (WordMatching.Pair(excel, ours, ct) is not { } words)
         {
             return null;
         }
 
-        var partners = aligned.Matches.ToDictionary(static match => match.Oracle, static match => match.Candidate);
+        var partners = words.Pairs.ToDictionary(static pair => pair.Excel, static pair => pair.Ours);
+        var absent = words.Missing.ToHashSet();
         for (int at = 0; at < excel.Tokens.Count; at++)
         {
             NormalisedToken word = excel.Tokens[at];
             if (!partners.TryGetValue(at, out int partner))
             {
+                if (!absent.Contains(at))
+                {
+                    // The rest of a run of words that is only split differently.
+                    continue;
+                }
+
                 return pages.Any(page => page.Ours is not null && page.Ours != ours && Holds(page.Ours, word.Text))
                     ? new Difference(PageBreak, Quote(word.Text) + " is on another page")
                     : new Difference(Word, Quote(word.Text) + Instead(at, partners, ours));
@@ -105,12 +111,12 @@ internal static class FirstDifference
             }
         }
 
-        if (aligned.CandidateOnly.Count == 0)
+        if (words.Extra.Count == 0)
         {
             return null;
         }
 
-        string added = ours.Tokens[aligned.CandidateOnly[0]].Text;
+        string added = ours.Tokens[words.Extra[0]].Text;
         return pages.Any(page => page.Excel is not null && page.Excel != excel && Holds(page.Excel, added))
             ? new Difference(PageBreak, Quote(added) + " belongs on another page")
             : new Difference(ExtraWord, Quote(added) + " is printed, and Excel does not print it");

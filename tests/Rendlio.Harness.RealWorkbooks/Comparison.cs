@@ -93,7 +93,7 @@ internal static class Comparison
             Parallel.ForEach(
                 Partitioner.Create(drawn, EnumerablePartitionerOptions.NoBuffering),
                 new ParallelOptions { MaxDegreeOfParallelism = PagesAtOnce, CancellationToken = ct },
-                one => likeness[one.Pair.At] = Likeness.Of(
+                one => likeness[one.Pair.At] = PageLikeness.Compare(
                     PdfRaster.Page(one.Excel, excelSizes[one.Pair.Excel]),
                     PdfRaster.Page(one.Ours, ourSizes[one.Pair.Ours]),
                     ct));
@@ -105,26 +105,28 @@ internal static class Comparison
     /// <summary>Words and numbers of one side the other does not have, wherever on the pages they stand.</summary>
     internal static (int Missing, int Extra) Words(IEnumerable<PageText> excel, IEnumerable<PageText> ours)
     {
-        var left = new Dictionary<string, int>(StringComparer.Ordinal);
+        var missing = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (NormalisedToken word in excel.SelectMany(static page => page.Tokens))
         {
-            left[word.Text] = left.GetValueOrDefault(word.Text) + 1;
+            missing[word.Text] = missing.GetValueOrDefault(word.Text) + 1;
         }
 
-        int extra = 0;
+        var extra = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (NormalisedToken word in ours.SelectMany(static page => page.Tokens))
         {
-            if (left.GetValueOrDefault(word.Text) is > 0 and int count)
+            if (missing.GetValueOrDefault(word.Text) is > 0 and int count)
             {
-                left[word.Text] = count - 1;
+                missing[word.Text] = count - 1;
             }
             else
             {
-                extra++;
+                extra[word.Text] = extra.GetValueOrDefault(word.Text) + 1;
             }
         }
 
-        return (left.Values.Sum(), extra);
+        // The two documents set the gaps between letters differently: "Not Found" here is "NotFound" there.
+        WordMatching.Reconcile(missing, extra);
+        return (missing.Values.Sum(), extra.Values.Sum());
     }
 
     private static WorkbookResult Result(

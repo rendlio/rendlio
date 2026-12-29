@@ -72,19 +72,6 @@ public sealed partial class RealWorkbooksTests
     }
 
     [Fact]
-    public void The_same_page_is_100_an_empty_one_0_and_a_small_shift_costs_less_than_a_large_one()
-    {
-        RasterPage page = Raster(0);
-
-        Likeness.Of(page, Raster(0)).ShouldBe(100.0);
-        Likeness.Of(page, Raster(null)).ShouldBeLessThan(1.0);
-        double near = Likeness.Of(page, Raster(1));
-        double far = Likeness.Of(page, Raster(60));
-        near.ShouldBeGreaterThan(far + 10.0);
-        near.ShouldBeLessThan(100.0);
-    }
-
-    [Fact]
     public void The_first_difference_is_where_the_page_begins_to_go_wrong()
     {
         PageText excel = Words(("Name", 50, 60), ("Amount", 200, 60), ("Alder", 50, 80), ("12.50", 200, 80));
@@ -216,6 +203,8 @@ public sealed partial class RealWorkbooksTests
         Comparison.Words([excel], [excel]).ShouldBe((0, 0));
         Comparison.Words([excel], []).ShouldBe((3, 0));
         Comparison.Words([excel, ours], [ours, excel]).ShouldBe((0, 0), "a word on another page is still there");
+        Comparison.Words([Words(("Not", 50, 60), ("Found", 70, 60))], [Words(("NotFound", 50, 60))])
+            .ShouldBe((0, 0), "the same text, split differently");
     }
 
     /// <summary>The headings of the data sheet are turned by 90 and by 60 degrees: 70 letters in Excel's PDF.</summary>
@@ -347,28 +336,4 @@ public sealed partial class RealWorkbooksTests
     private static PageText Words(params (string Text, double Left, double Baseline)[] words) =>
         new(1, 595, 842, [.. words.Select(static word => new NormalisedToken(
             1, (int)word.Baseline, word.Text, word.Left, word.Baseline, new RectPt(word.Left, word.Baseline - 8, 30, 10)))]);
-
-    /// <summary>A page with bars on it, some pixels further down, or nothing at all.</summary>
-    private static RasterPage Raster(int? down)
-    {
-        const int width = 400;
-        const int height = 600;
-        byte[] gray = new byte[width * height];
-        Array.Fill(gray, byte.MaxValue);
-        for (int bar = 0; down is not null && bar < 8; bar++)
-        {
-            for (int row = 0; row < 12; row++)
-            {
-                gray.AsSpan((((bar * 50) + 40 + down.Value + row) * width) + 60, 40 + (30 * bar)).Clear();
-            }
-        }
-
-        byte[] rgb = new byte[gray.Length * 3];
-        for (int at = 0; at < gray.Length; at++)
-        {
-            rgb.AsSpan(at * 3, 3).Fill(gray[at]);
-        }
-
-        return new RasterPage(width, height, 192, 288, rgb, gray);
-    }
 }
