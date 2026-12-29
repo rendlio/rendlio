@@ -477,10 +477,24 @@ public sealed class WorksheetReaderTests
         Run("""<sheetPr><pageSetUpPr fitToPage="0"/></sheetPr><sheetData/>""").FitToPage.ShouldBe(false);
     }
 
+    /// <summary>§3's other flag: Excel prints the zeros of a sheet with two views by the first one.</summary>
+    /// <param name="views">What <c>sheetViews</c> holds.</param>
+    /// <param name="shown">Whether the sheet shows its zeros.</param>
+    [Theory]
+    [InlineData("", true)]
+    [InlineData("<sheetView/>", true)]
+    [InlineData("<sheetView showZeros=\"1\"/>", true)]
+    [InlineData("<sheetView showZeros=\"0\"/>", false)]
+    [InlineData("<sheetView showZeros=\"false\"/><sheetView/>", false)]
+    [InlineData("<sheetView/><sheetView showZeros=\"0\"/>", true)]
+    [InlineData("<sheetView showZeros=\"no\"/>", true)]
+    public void The_first_sheetView_decides_whether_zeros_are_shown(string views, bool shown) =>
+        Run($"<sheetViews>{views}</sheetViews><sheetData/>").Only.Sheet.ShowZeros.ShouldBe(shown);
+
     [Fact]
     public void The_first_sheetView_decides_the_reading_direction()
     {
-        // §3 names one flag on one element. A second pane cannot re-decide the sheet's direction.
+        // A second pane cannot re-decide the sheet's direction.
         Run("""<sheetViews><sheetView rightToLeft="1"/><sheetView/></sheetViews><sheetData/>""")
             .Only.Sheet.RightToLeft.ShouldBeTrue();
     }

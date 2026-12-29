@@ -117,7 +117,12 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
         // on a path that is already laying the cell out twice — but it is a real cost and is
         // stated rather than left to be rediscovered. Threading the display through Layout would
         // widen §8's signature for §3.2's benefit alone.
-        CellDisplay display = _display.Display(site.Cell.Value, site.Format, site.Errors, location);
+        CellDisplay display = _display.Display(
+            site.Cell.Value,
+            site.Format,
+            site.Errors,
+            location,
+            site.Sheet.ShowZeros);
         if (!display.IsVisible)
         {
             return null;

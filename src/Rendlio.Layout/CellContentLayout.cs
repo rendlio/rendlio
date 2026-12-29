@@ -735,7 +735,7 @@ internal sealed class CellContentLayout
             return null;
         }
 
-        CellDisplay display = _display.Display(cell.Value, site.Format, site.Errors, location);
+        CellDisplay display = _display.Display(cell.Value, site.Format, site.Errors, location, site.Sheet.ShowZeros);
 
         // §5.5's application point: an error cell laid out under a stated non-default @errors is
         // the occurrence — including `blank`, whose whole effect is that nothing is drawn. The

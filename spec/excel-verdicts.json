@@ -970,6 +970,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/LAY/show-zeros/input.xlsx",
+      "sha256": "25eebe9cf12df022f60b7e34c00885f2c52137292bc90b520002c7b52efeba4d",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/show-zeros/README.md §\"Excel verdict\" — an ordinary readable workbook: two worksheets with the same 31 numeric, text and boolean cells over custom number formats, the first with sheetView/@showZeros=\"0\". Nothing in it is meant to be refused.",
+      "excelBuild": "16.0.20625"
+    },
+    {
       "path": "spec/fixtures/LAY/shrink-to-fit/input.xlsx",
       "sha256": "477f5e62873564acc1c54ea4d59d48dfecee203cace9d64cb1fe987efd486b85",
       "verdict": "opens",

@@ -235,4 +235,11 @@ public sealed record Sheet(
     IReadOnlyList<SparklineGroup> SparklineGroups,
     PrintSettings? Print,
     SheetDetections Detections,
-    IReadOnlyList<DrawingFrame> Drawings);
+    IReadOnlyList<DrawingFrame> Drawings)
+{
+    /// <summary>
+    /// <c>sheetView/@showZeros</c> of the sheet's first view: whether a cell that holds 0 shows it. The
+    /// one thing a view states that a printed page follows (FS-03 §10).
+    /// </summary>
+    public bool ShowZeros { get; init; } = true;
+}

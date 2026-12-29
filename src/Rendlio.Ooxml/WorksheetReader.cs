@@ -296,6 +296,7 @@ public static class WorksheetReader
 
         private SheetFormat _format = SheetFormat.Unspecified;
         private bool _rightToLeft;
+        private bool _showZeros = true;
         private bool _sawSheetView;
 
         // Which child of `worksheet` the pass is currently inside, for the grandchild match in
@@ -468,6 +469,7 @@ public static class WorksheetReader
                 sheet with
                 {
                     RightToLeft = _rightToLeft,
+                    ShowZeros = _showZeros,
                     Format = _format,
                     Columns = _columns,
                     Rows = rows,
@@ -689,9 +691,10 @@ public static class WorksheetReader
                     break;
 
                 case SheetViewElement when Inside(SheetViewsElement):
-                    // §3 names one flag on one element: "sheetView/@rightToLeft for RTL sheet
-                    // flag, rest ignored". `sheetViews` may hold one view per window, so the first
-                    // is taken — a later pane cannot re-decide the sheet's reading direction.
+                    // §3 names two flags on one element, `@rightToLeft` and `@showZeros`, and ignores
+                    // the rest. `sheetViews` may hold one view per window, and the first is taken: a
+                    // later pane cannot re-decide the sheet's reading direction, and Excel prints the
+                    // zeros by the first one too.
                     if (!_sawSheetView)
                     {
                         _sawSheetView = true;
@@ -700,9 +703,15 @@ public static class WorksheetReader
                             "sheetView/@rightToLeft",
                             report,
                             ReportLocation.ForSheet(sheetName));
+                        _showZeros = XmlAttributes.ReadBoolean(
+                            reader.GetAttribute("showZeros"),
+                            "sheetView/@showZeros",
+                            report,
+                            ReportLocation.ForSheet(sheetName),
+                            fallback: true);
                     }
 
-                    // Consumed whole once its one attribute is read. §3 says "rest ignored", and
+                    // Consumed whole once its two attributes are read. §3 says "rest ignored", and
                     // ignoring an element is not the same as walking into it: `sheetView` has an
                     // `extLst` child of its own, and a pass that stepped inside would hand a
                     // *view* extension to ConditionalFormattingReader, which §3 scopes to the

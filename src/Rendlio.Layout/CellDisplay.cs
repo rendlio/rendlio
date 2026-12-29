@@ -215,7 +215,10 @@ internal sealed class CellDisplayFormatter
     /// <param name="format">The cell's effective format (FS-01 §6.2), for its <c>@numFmtId</c>.</param>
     /// <param name="errors">The sheet's resolved <c>pageSetup/@errors</c> (§5.5).</param>
     /// <param name="location">The cell — where every diagnostic this call publishes is attributed.</param>
-    /// <returns>The display; <see cref="CellDisplay.Nothing"/> for a blank and for a blanked error.</returns>
+    /// <param name="showZeros">The sheet's <see cref="Sheet.ShowZeros"/> (§10).</param>
+    /// <returns>
+    /// The display; <see cref="CellDisplay.Nothing"/> for a blank, a blanked error and a hidden zero.
+    /// </returns>
     /// <exception cref="ArgumentNullException">A reference argument is <see langword="null"/>.</exception>
     /// <remarks>
     /// A blank value never reaches the engine: FS-02 §13 renders it as nothing whatever the code,
@@ -223,7 +226,12 @@ internal sealed class CellDisplayFormatter
     /// a code carried only by blank cells is never compiled and never reported, the same as a code
     /// no cell carries.
     /// </remarks>
-    internal CellDisplay Display(ModelValue value, CellFormat format, ErrorDisplay errors, ReportLocation location)
+    internal CellDisplay Display(
+        ModelValue value,
+        CellFormat format,
+        ErrorDisplay errors,
+        ReportLocation location,
+        bool showZeros = true)
     {
         ArgumentNullException.ThrowIfNull(value);
         ArgumentNullException.ThrowIfNull(format);
@@ -247,6 +255,11 @@ internal sealed class CellDisplayFormatter
         }
 
         FormatResult result = _engine.Format(CfCellText.Compose(value), compiled);
+        if (!showZeros && HidesZero(value, compiled, result))
+        {
+            return CellDisplay.Nothing;
+        }
+
         Publish(result.Diagnostics, location);
 
         IReadOnlyList<OutSegment> segments = value is ModelValue.Error
@@ -255,6 +268,16 @@ internal sealed class CellDisplayFormatter
 
         return new CellDisplay(segments, result.ColorOverride, result.Class, result.NumericHashEligible);
     }
+
+    /// <summary>
+    /// Whether a sheet that shows no zeros leaves this cell empty (§10): it holds exactly 0, its code
+    /// says nothing of its own about a zero, having fewer than three sections for numbers, and one of
+    /// them takes it.
+    /// </summary>
+    private static bool HidesZero(ModelValue value, CompiledFormat compiled, FormatResult result) =>
+        value is ModelValue.Number { Value: 0 }
+        && compiled.Sections.Count(static section => section.Kind != SectionKind.Text) < 3
+        && result.Segments is not [OutFill];
 
     /// <summary>
     /// FS-09 §5's diagnose reading of this seam: the compile half of <see cref="Display"/> for one

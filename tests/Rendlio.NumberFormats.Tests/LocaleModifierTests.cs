@@ -121,6 +121,7 @@ public sealed class LocaleModifierTests
 
     [Theory]
     [InlineData("[$€-407]#,##0.00", "€1,234.50")]
+    [InlineData("#,##0.00 [$€-40C]", "1,234.50 €")]
     [InlineData("[$€-de-DE] #,##0.00", "€ 1,234.50")]
     [InlineData("[$€-2]\\ #,##0.00", "€ 1,234.50")]
     [InlineData("[$€]#,##0.00", "€1,234.50")]
