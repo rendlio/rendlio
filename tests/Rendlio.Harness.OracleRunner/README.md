@@ -150,9 +150,10 @@ Two readings this section fixes, because the FS states them by implication rathe
 ## 4a. What Excel is told about a workbook, and what stays beside one it declines (rules 4 to 6)
 
 `ExportConditions.cs` reads the workbook before Excel does. A cell that calls `TODAY`, `NOW` or a random
-number keeps its stored value; a sheet that names no paper gets Letter instead of the default printer's.
-A workbook Excel will not export leaves `<id>.refused.txt` with Excel's reason and is not asked for again
-under that build until the note is deleted. An export Excel gave no page count per sheet for is named on
+number keeps its stored value, and Excel is kept from striking it through (`HeldCalculation.cs`); a sheet
+that names no paper gets Letter instead of the default printer's.
+A workbook Excel declines leaves `<id>.refused.txt` with Excel's reason and is not asked for again under
+that build until the note is deleted. A time-out or a file that cannot be written leaves none. An export Excel gave no page count per sheet for is named on
 stderr.
 
 `export --minutes <n>` takes no further file after n minutes; the next run goes on. `export --build <b>`

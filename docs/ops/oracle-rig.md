@@ -1081,7 +1081,7 @@ who needed Excel that day had it in between (`oracle-runner export --minutes`).
 | Exported | **346**, every sidecar with its page count per sheet |
 | Nothing to print | **5**: `PUB-0004`, `PUB-0045`, `PUB-0132`, `PUB-0216`, `PUB-0302`. Ten more are among the 346 as documents without a page. Which of the two an empty workbook gets is Excel's choice; both are the same answer |
 | Not opened | **9**: `PUB-0002`, `PUB-0056`, `PUB-0168`, `PUB-0263`, `PUB-0270`, `PUB-0290`, `PUB-0296`, `PUB-0298`, `PUB-0327`. The reason lies beside the exports as `<id>.refused.txt` |
-| Printed with their stored values | 3, because a cell reads the clock: `PUB-0099`, `PUB-0104`, `PUB-0208` |
+| Printed with their stored values | 3, because a cell reads the clock: `PUB-0099`, `PUB-0104`, `PUB-0208`. Exported a second time the same day, because Excel had struck the held values through (FS-13 §2.2 rule 4) |
 | Time Excel was used | about 13 minutes |
 | `PUB-0207` | exports: 4,180 pages. It timed out twice in §7.5 |
 

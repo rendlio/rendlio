@@ -27,6 +27,11 @@ internal sealed record ScriptedAttempt(ExportOutcome Outcome, string Detail, boo
     /// <returns>The scripted answer.</returns>
     internal static ScriptedAttempt Failed(string detail) => new(ExportOutcome.Failed, detail, false);
 
+    /// <summary>No PDF, and nothing Excel said about the workbook.</summary>
+    /// <param name="detail">What failed.</param>
+    /// <returns>The attempt.</returns>
+    internal static ScriptedAttempt NoAnswer(string detail) => new(ExportOutcome.NoAnswer, detail, false);
+
     /// <summary>
     /// An attempt that found the Excel behind it gone — the outcome RE-1278 measured 607 times
     /// against one death.

@@ -168,7 +168,7 @@ internal sealed class ExcelOracleRig : IOracleRig
         ArgumentNullException.ThrowIfNull(conditions);
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        ExportAttempt attempt = new(ExportOutcome.Failed, "the export produced no result");
+        ExportAttempt attempt = new(ExportOutcome.NoAnswer, "the export produced no result");
         IReadOnlyList<OracleSheetPages>? sheets = null;
         object application = _application;
 
@@ -236,6 +236,9 @@ internal sealed class ExcelOracleRig : IOracleRig
         object? workbooks = null;
         object? workbook = null;
         object? blank = null;
+        HeldCalculation? held = null;
+        bool opened = false;
+        string remark = string.Empty;
         sheets = null;
 
         try
@@ -243,7 +246,7 @@ internal sealed class ExcelOracleRig : IOracleRig
             workbooks = Get(application, "Workbooks");
             if (workbooks is null)
             {
-                return new ExportAttempt(ExportOutcome.Failed, "Application.Workbooks returned null");
+                return new ExportAttempt(ExportOutcome.NoAnswer, "Application.Workbooks returned null");
             }
 
             if (conditions.StoredValues)
@@ -252,15 +255,19 @@ internal sealed class ExcelOracleRig : IOracleRig
                 // first workbook opened decides it. So an empty one is opened first and stays open
                 // until the mode is back.
                 blank = Invoke(workbooks, "Add", []);
-                Set(application, "Calculation", PinnedExportSettings.CalculationManual);
+                held = new HeldCalculation(
+                    property => Get(application, property),
+                    (property, value) => Set(application, property, value));
+                remark = held.Hold() ?? string.Empty;
             }
 
             workbook = Invoke(workbooks, "Open", PinnedExportSettings.OpenArguments(workbookPath));
             if (workbook is null)
             {
-                return new ExportAttempt(ExportOutcome.Failed, "Workbooks.Open returned no workbook");
+                return new ExportAttempt(ExportOutcome.NoAnswer, "Workbooks.Open returned no workbook");
             }
 
+            opened = true;
             GiveLetter(workbook, conditions.LetterSheets);
             try
             {
@@ -281,7 +288,7 @@ internal sealed class ExcelOracleRig : IOracleRig
             // paginated it under the pinned settings — so this reads the pagination the PDF beside
             // it was written from rather than a second one.
             sheets = SheetPages(workbook);
-            return ExportAttempt.Exported;
+            return new ExportAttempt(ExportOutcome.Exported, remark);
         }
         catch (Exception ex) when (IsComFailure(ex))
         {
@@ -289,7 +296,14 @@ internal sealed class ExcelOracleRig : IOracleRig
             // see both arrive here. Both are "Excel will not produce a PDF from these bytes", which
             // is the observation HRN001 records — and an instance that has just died arrives here
             // too, which is the one case that is not that observation. Refusal() separates them.
-            return Refusal(ex);
+            //
+            // Once the workbook is open, a failure is about the printing and not about the workbook: a
+            // full disk and a PDF somebody holds open arrive with the same HRESULT as everything else
+            // Excel raises. So it is recorded, and the workbook is asked for again.
+            ExportAttempt refusal = Refusal(ex);
+            return opened && refusal.Outcome == ExportOutcome.Failed
+                ? refusal with { Outcome = ExportOutcome.NoAnswer }
+                : refusal;
         }
         finally
         {
@@ -300,16 +314,7 @@ internal sealed class ExcelOracleRig : IOracleRig
 
             if (blank is not null)
             {
-                try
-                {
-                    Set(application, "Calculation", PinnedExportSettings.CalculationAutomatic);
-                }
-                catch (Exception ex) when (IsComFailure(ex))
-                {
-                    // Only an instance that is already gone refuses this, and the attempt's own
-                    // outcome says so.
-                }
-
+                held?.Release();
                 Close(blank);
             }
 
@@ -732,8 +737,8 @@ internal sealed class ExcelOracleRig : IOracleRig
     }
 
     /// <summary>
-    /// The outcome for a COM call that threw: a refusal, unless the HRESULT says the instance is
-    /// gone.
+    /// The outcome for a call that threw: a refusal when Excel raised it, a lost rig when the HRESULT
+    /// says the instance is gone, and no answer when it was not Excel that failed.
     /// </summary>
     /// <remarks>
     /// The whole of the decision is <see cref="RigLoss"/>'s table, which is why it is not written
@@ -741,7 +746,9 @@ internal sealed class ExcelOracleRig : IOracleRig
     /// </remarks>
     private static ExportAttempt Refusal(Exception ex) =>
         new(
-            RigLoss.IsLoss(ex) ? ExportOutcome.RigLost : ExportOutcome.Failed,
+            RigLoss.IsLoss(ex)
+                ? ExportOutcome.RigLost
+                : Unwrap(ex) is COMException ? ExportOutcome.Failed : ExportOutcome.NoAnswer,
             OneLine(Unwrap(ex).Message));
 
     private static bool IsComFailure(Exception ex) =>

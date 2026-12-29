@@ -354,6 +354,11 @@ internal static class Program
                 stderr.WriteLine(diagnostic.Line);
             }
 
+            foreach (string remark in result.Remarks)
+            {
+                stderr.WriteLine("oracle-runner export: " + remark);
+            }
+
             if (result.WithoutSheetPages.Count > 0)
             {
                 stderr.WriteLine(

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using Rendlio.Harness.Cli;
 using Rendlio.Harness.Pipeline;
 
@@ -42,6 +43,9 @@ internal sealed record ExportRunResult(
     /// comparison has nothing to go by, and that looks like any other sidecar unless it is said.
     /// </summary>
     internal IReadOnlyList<string> WithoutSheetPages { get; init; } = [];
+
+    /// <summary>What else a person has to know about single files, one line each, with the id in front.</summary>
+    internal IReadOnlyList<string> Remarks { get; init; } = [];
 }
 
 /// <summary>
@@ -85,7 +89,7 @@ internal sealed record ExportRunResult(
 /// empty list — the export still produced a baseline, and FS-13 §3 step 3 says what a baseline with
 /// no per-sheet reading costs.</para>
 /// </remarks>
-internal static class ExportRun
+internal static partial class ExportRun
 {
     /// <summary>
     /// Exports a queue.
@@ -124,6 +128,7 @@ internal static class ExportRun
         var failed = new List<string>();
         var diagnostics = new List<HarnessDiagnostic>();
         var uncounted = new List<string>();
+        var remarks = new List<string>();
         string? abandoned = null;
         long started = clock.GetTimestamp();
 
@@ -134,7 +139,7 @@ internal static class ExportRun
                 break;
             }
 
-            string? failure = ExportOne(item, rig, baseline, clock, timeout, machine, out abandoned);
+            Failure? failure = ExportOne(item, rig, baseline, clock, timeout, machine, remarks, out abandoned);
 
             // Before the failure is read, because the two are exclusive and this one is not about
             // the item: the rig is gone, so this item is as unmeasured as the ones behind it in the
@@ -156,12 +161,50 @@ internal static class ExportRun
             }
 
             failed.Add(item.Id);
-            File.WriteAllText(Refusal(item), failure + "\n");
-            diagnostics.Add(Hrn.ExportFailed(item.Id, failure));
+            diagnostics.Add(Hrn.ExportFailed(item.Id, failure.Reason));
+            if (failure.Answer is { } answer)
+            {
+                Remember(item, answer, remarks);
+            }
         }
 
-        return new ExportRunResult(exported, failed, diagnostics, abandoned) { WithoutSheetPages = uncounted };
+        return new ExportRunResult(exported, failed, diagnostics, abandoned)
+        {
+            WithoutSheetPages = uncounted,
+            Remarks = remarks,
+        };
     }
+
+    /// <summary>Why a workbook has no PDF.</summary>
+    /// <param name="Reason">The whole of it, for HRN001.</param>
+    /// <param name="Answer">
+    /// What Excel said about the workbook, or null when it said nothing: a time-out, a folder that cannot
+    /// be written, a rig that failed. Only an answer is remembered, because only an answer is the same the
+    /// next time.
+    /// </param>
+    private sealed record Failure(string Reason, string? Answer = null);
+
+    /// <summary>Leaves Excel's answer where the PDF would have stood (FS-13 §2.2 rule 6).</summary>
+    /// <remarks>
+    /// The answer goes into a table that is published, and Excel likes to quote the whole path of the file.
+    /// So the folders are taken out of it here, where it is written, and not where it is read.
+    /// </remarks>
+    private static void Remember(ExportItem item, string answer, List<string> remarks)
+    {
+        try
+        {
+            File.WriteAllText(Refusal(item), Folder().Replace(answer, string.Empty) + "\n");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            remarks.Add(item.Id + ": Excel's answer could not be written beside the exports, so the next run"
+                + " asks for the file again. " + OneLine(ex.Message));
+        }
+    }
+
+    // A drive or a share, and everything up to the last separator before a quote or the end.
+    [GeneratedRegex("(?:(?<![A-Za-z])[A-Za-z]:|(?<!:)[\\\\/]{2}[^\\\\/'\"]+)[\\\\/](?:[^\\\\/'\":*?<>|]+[\\\\/])*", RegexOptions.CultureInvariant)]
+    private static partial Regex Folder();
 
     /// <summary>Where the note about a workbook Excel would not export goes.</summary>
     private static string Refusal(ExportItem item) =>
@@ -178,18 +221,20 @@ internal static class ExportRun
     /// <param name="clock">Where <c>exportedAtUtc</c> comes from.</param>
     /// <param name="timeout">The per-attempt budget.</param>
     /// <param name="machine">The name the sidecar carries for the machine, or null for its own.</param>
+    /// <param name="remarks">Where a line about an export that stands goes.</param>
     /// <param name="abandoned">
     /// Set when the rig can no longer answer for any file and the run is to stop — never set for
     /// anything this workbook did.
     /// </param>
-    /// <returns>Null on success, otherwise the <c>{comError}</c> HRN001 records.</returns>
-    private static string? ExportOne(
+    /// <returns>Null on success, otherwise why there is no PDF.</returns>
+    private static Failure? ExportOne(
         ExportItem item,
         IOracleRig rig,
         OracleBaseline baseline,
         TimeProvider clock,
         TimeSpan timeout,
         string? machine,
+        List<string> remarks,
         out string? abandoned)
     {
         abandoned = null;
@@ -198,12 +243,12 @@ internal static class ExportRun
         ExportAttempt first = Attempt(item, rig, conditions, timeout);
         if (first.Outcome == ExportOutcome.Exported)
         {
-            return Record(item, rig, baseline, clock, machine, conditions.StoredValues);
+            return Stand(first);
         }
 
-        if (first.Outcome == ExportOutcome.Failed)
+        if (first.Outcome is ExportOutcome.Failed or ExportOutcome.NoAnswer)
         {
-            return first.Detail;
+            return new Failure(first.Detail, first.Outcome == ExportOutcome.Failed ? first.Detail : null);
         }
 
         // Timed out, or the instance died. Kill what is there and try once — neither is a verdict
@@ -226,7 +271,7 @@ internal static class ExportRun
         ExportAttempt second = Attempt(item, rig, conditions, timeout);
         if (second.Outcome == ExportOutcome.Exported)
         {
-            return Record(item, rig, baseline, clock, machine, conditions.StoredValues);
+            return Stand(second);
         }
 
         if (second.Outcome == ExportOutcome.RigLost)
@@ -247,17 +292,34 @@ internal static class ExportRun
             // attempt finds a rig that will not restart and ends the run there.
             _ = rig.Restart();
 
-            return lost
+            return new Failure(lost
                 ? Why(first, timeout) + ", then timed out after " + Seconds(timeout)
                     + " on a fresh instance"
                 : "timed out twice, " + Seconds(timeout)
-                    + " each (FS-13 §2.2 rule 1: timeout, kill EXCEL.EXE, retry once)";
+                    + " each (FS-13 §2.2 rule 1: timeout, kill EXCEL.EXE, retry once)");
         }
 
         // Excel answered on the fresh instance, and what it said was no. That is a refusal of this
         // workbook however the first attempt ended, and it is the one path on which a lost rig
         // still produces an HRN001.
-        return lost ? Why(first, timeout) + ", then on a fresh instance: " + second.Detail : second.Detail;
+        return new Failure(
+            lost ? Why(first, timeout) + ", then on a fresh instance: " + second.Detail : second.Detail,
+            second.Outcome == ExportOutcome.Failed ? second.Detail : null);
+
+        Failure? Stand(ExportAttempt attempt)
+        {
+            if (Record(item, rig, baseline, clock, machine, conditions.StoredValues) is { } unwritten)
+            {
+                return new Failure(unwritten);
+            }
+
+            if (attempt.Detail.Length > 0)
+            {
+                remarks.Add(item.Id + ": " + attempt.Detail + ".");
+            }
+
+            return null;
+        }
     }
 
     /// <summary>How an attempt that was neither an export nor a refusal ended, in one clause.</summary>
@@ -279,11 +341,11 @@ internal static class ExportRun
         }
         catch (IOException ex)
         {
-            return new ExportAttempt(ExportOutcome.Failed, OneLine(ex.Message));
+            return new ExportAttempt(ExportOutcome.NoAnswer, OneLine(ex.Message));
         }
         catch (UnauthorizedAccessException ex)
         {
-            return new ExportAttempt(ExportOutcome.Failed, OneLine(ex.Message));
+            return new ExportAttempt(ExportOutcome.NoAnswer, OneLine(ex.Message));
         }
 
         ExportAttempt attempt = rig.Export(item.WorkbookPath, item.PdfPath, conditions, timeout);
@@ -294,7 +356,7 @@ internal static class ExportRun
         if (attempt.Outcome == ExportOutcome.Exported && !File.Exists(item.PdfPath))
         {
             return new ExportAttempt(
-                ExportOutcome.Failed,
+                ExportOutcome.NoAnswer,
                 "ExportAsFixedFormat returned without writing " + Path.GetFileName(item.PdfPath));
         }
 

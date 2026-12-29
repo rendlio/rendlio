@@ -41,6 +41,7 @@ public sealed class ExportConditionsTests : IDisposable
 
     [Theory]
     [InlineData("<headerFooter><oddFooter>&amp;L&amp;Z&amp;F</oddFooter></headerFooter>", true)]
+    [InlineData("<headerFooter><oddHeader xml:space=\"preserve\">&amp;L\n&amp;Z</oddHeader></headerFooter>", true)]
     [InlineData("<headerFooter><oddFooter>R&amp;&amp;Z</oddFooter></headerFooter>", false)]
     [InlineData("<headerFooter><evenHeader>&amp;&amp;&amp;Z</evenHeader></headerFooter>", true)]
     [InlineData("<sheetData><c><f>CELL(\"filename\",A1)</f></c></sheetData>", true)]
@@ -116,6 +117,74 @@ public sealed class ExportConditionsTests : IDisposable
     }
 
     [Fact]
+    public void The_folder_excel_quotes_does_not_get_into_the_note()
+    {
+        using var repo = new TestRepo();
+        repo.WithEntry("public", "PUB-0001").WithEntry("public", "PUB-0002");
+        using var rig = new FakeRig(
+            TestRepo.State,
+            ScriptedAttempt.Failed(@"Excel cannot open 'C:\Users\some body\files\workbook.xlsx': see http://help/x."),
+            ScriptedAttempt.Failed(@"'\\server\share\some body\workbook.xlsx' is not valid."));
+
+        repo.Run(Answering(rig), Clock, "export");
+
+        Note(repo, "PUB-0001").ShouldBe("Excel cannot open 'workbook.xlsx': see http://help/x.\n");
+        Note(repo, "PUB-0002").ShouldBe("'workbook.xlsx' is not valid.\n");
+    }
+
+    [Fact]
+    public void What_is_not_an_answer_about_the_workbook_is_not_remembered_against_it()
+    {
+        // A PDF somebody holds open, a time-out: HRN001 says so, and the next run asks again.
+        using var repo = new TestRepo();
+        repo.WithEntry("public", "PUB-0001").WithEntry("public", "PUB-0002").WithEntry("public", "PUB-0003");
+        using var rig = new FakeRig(
+            TestRepo.State,
+            ScriptedAttempt.NoAnswer("the file is in use"),
+            ScriptedAttempt.TimedOut,
+            ScriptedAttempt.TimedOut,
+            ScriptedAttempt.RigLost,
+            ScriptedAttempt.Failed("no such format"));
+
+        RunnerRun run = repo.Run(Answering(rig), Clock, "export");
+
+        run.Codes.ShouldBe(["HRN001", "HRN001", "HRN001"]);
+        Directory.GetFiles(repo.Tree).Select(Path.GetFileName).ShouldBe(["PUB-0003.refused.txt"]);
+        Note(repo, "PUB-0003").ShouldBe("no such format\n", "Excel's own words, without what happened before them");
+        repo.Run(NeverStarted, null, "plan").Stdout.ShouldContain("2 files to export of 3 files");
+    }
+
+    [Fact]
+    public void A_note_that_cannot_be_written_is_a_line_and_not_the_end_of_the_run()
+    {
+        using var repo = new TestRepo();
+        repo.WithEntry("public", "PUB-0001").WithEntry("public", "PUB-0002");
+
+        // A folder of the note's own name: it cannot be written on any system, whoever runs this.
+        Directory.CreateDirectory(Path.Combine(repo.Tree, "PUB-0001.refused.txt"));
+        using var rig = new FakeRig(TestRepo.State, ScriptedAttempt.Failed("no"), ScriptedAttempt.Exported);
+
+        RunnerRun run = repo.Run(Answering(rig), Clock, "export");
+
+        run.Stderr.ShouldContain("PUB-0001: Excel's answer could not be written");
+        File.Exists(Path.Combine(repo.Tree, "PUB-0002.pdf")).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void What_a_person_has_to_know_about_an_export_that_stands_is_said()
+    {
+        using var repo = new TestRepo();
+        repo.WithEntry("public", "PUB-0001");
+        using var rig = new FakeRig(
+            TestRepo.State, new ScriptedAttempt(ExportOutcome.Exported, "values may be struck through", true));
+
+        RunnerRun run = repo.Run(Answering(rig), Clock, "export");
+
+        run.ExitCode.ShouldBe(Program.ExitPass);
+        run.Stderr.ShouldContain("PUB-0001: values may be struck through.");
+    }
+
+    [Fact]
     public void An_export_without_page_counts_per_sheet_stands_and_is_named()
     {
         using var repo = new TestRepo();
@@ -171,6 +240,9 @@ public sealed class ExportConditionsTests : IDisposable
 
     /// <inheritdoc/>
     public void Dispose() => Directory.Delete(_root, recursive: true);
+
+    private static string Note(TestRepo repo, string id) =>
+        File.ReadAllText(Path.Combine(repo.Tree, id + OracleRecord.RefusedSuffix));
 
     private static FixedClock Clock { get; } = new(new DateTimeOffset(2026, 12, 29, 12, 0, 0, TimeSpan.Zero));
 

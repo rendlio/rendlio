@@ -177,7 +177,7 @@ internal sealed partial record ExportConditions(bool StoredValues, IReadOnlyList
         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex FolderCall();
 
-    [GeneratedRegex("<(?:\\w+:)?(?:odd|even|first)(?:Header|Footer)>[^<]*<", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("<(?:\\w+:)?(?:odd|even|first)(?:Header|Footer)(?:\\s[^>]*)?>[^<]*<", RegexOptions.CultureInvariant)]
     private static partial Regex Margin();
 
     // Two ampersands are one that is printed, so only an odd one before the letter asks for the folder.

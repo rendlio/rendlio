@@ -12,8 +12,17 @@ internal enum ExportOutcome
     /// <summary>The attempt ran past its timeout — FS-13 §2.2 rule 1's retry trigger.</summary>
     TimedOut,
 
-    /// <summary>Excel refused, or COM threw. Not retried: §2.2 rule 1 retries a hang, not a refusal.</summary>
+    /// <summary>
+    /// Excel declined the workbook, or found nothing in it to print. Not retried: §2.2 rule 1 retries a
+    /// hang, not a refusal.
+    /// </summary>
     Failed,
+
+    /// <summary>
+    /// There is no PDF and Excel has not declined the workbook: the file could not be written, or a call
+    /// that is not about the workbook failed. Not retried, and not remembered against the workbook.
+    /// </summary>
+    NoAnswer,
 
     /// <summary>
     /// The Excel behind the call is gone — <see cref="RigLoss"/>'s HRESULTs. Retried, because this
@@ -33,7 +42,8 @@ internal enum ExportOutcome
 /// <summary>One attempt at exporting one workbook.</summary>
 /// <param name="Outcome">What happened.</param>
 /// <param name="Detail">
-/// The COM failure on one line, or how long the attempt was given. This is the <c>{comError}</c> of
+/// The COM failure on one line, or how long the attempt was given; of an export, what a person has to know
+/// about its pages, and usually nothing. This is the <c>{comError}</c> of
 /// FS-13's HRN001, so it is written for someone reading a CI log rather than a stack trace.
 /// </param>
 internal sealed record ExportAttempt(ExportOutcome Outcome, string Detail)
