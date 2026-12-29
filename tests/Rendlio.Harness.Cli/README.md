@@ -155,7 +155,7 @@ All twelve verbs of FS-13 §7 parse, route and are implemented.
 | `harness coverage [--report <path>]` | implemented |
 | `harness oracle-export [--build <b>]` | implemented |
 | `harness rebaseline --old <b1> --new <b2>` | implemented — and refuses a corpus while RUBRIC §12 is unsigned (§9 below) |
-| `harness score --profile <p> [--ids …]` | implemented — and refuses a corpus while RUBRIC §12 is unsigned (§10 below) |
+| `harness score --profile <p> [--ids …] [--jobs <n>] [--table <dir>]` | implemented — and refuses a corpus while RUBRIC §12 is unsigned (§10 below) |
 | `harness pagecount [--ids …] [--profile <p>]` | implemented — step 1 and step 3's per-sheet compare only, and refuses a corpus while RUBRIC §12 is unsigned (§16 below) |
 | `harness run (--nightly or --smoke)` | implemented — and refuses a corpus while RUBRIC §12 is unsigned, through the scoring legs it is made of (§15 below) |
 | `harness competitors [--name <n>]` | implemented — and refuses while `tools/competitors.lock.json` pins nothing (§11 below) |
@@ -625,6 +625,16 @@ good — that is what the names in the log's `Reviewers` column are for.
 
 `HarnessConfigReader.Read`, which is handed text, checks only that a citation has the shape of an
 entry id; resolving it needs a second document and therefore a repo.
+
+## 9a. The page-1 table — FS-13 §3.2
+
+Every `harness score` ends with it: `page-1.md` and `page-1.json` in `runs/<engineVersion>/<profile>/`, one
+line of numbers on stdout, and "before -> after" against the table in `data/benchmarks/`. `--table <dir>`
+writes a second copy; `--table data/benchmarks` publishes. `--jobs <n>` files are measured side by side, an
+eighth of the processors unless given, and what is written does not depend on it.
+
+`RENDLIO_HARNESS_DATA=<dir>` takes `corpus/`, `oracle/` and `fonts/` from one place outside the checkout, so
+that several checkouts measure against the same files. `runs/` stays in the checkout.
 
 ## 10. `harness score` — FS-13 §3, §7
 

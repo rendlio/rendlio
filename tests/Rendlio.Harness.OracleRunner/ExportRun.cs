@@ -35,7 +35,14 @@ internal sealed record ExportRunResult(
     IReadOnlyList<string> Exported,
     IReadOnlyList<string> Failed,
     IReadOnlyList<HarnessDiagnostic> Diagnostics,
-    string? Abandoned);
+    string? Abandoned)
+{
+    /// <summary>
+    /// Exported ids Excel gave no page count per sheet for. Their PDF stands; only the sheet-by-sheet
+    /// comparison has nothing to go by, and that looks like any other sidecar unless it is said.
+    /// </summary>
+    internal IReadOnlyList<string> WithoutSheetPages { get; init; } = [];
+}
 
 /// <summary>
 /// FS-13 §2.2 rule 1's operating loop: one workbook at a time, 300 s per file, on timeout kill
@@ -116,6 +123,7 @@ internal static class ExportRun
         var exported = new List<string>();
         var failed = new List<string>();
         var diagnostics = new List<HarnessDiagnostic>();
+        var uncounted = new List<string>();
         string? abandoned = null;
         long started = clock.GetTimestamp();
 
@@ -139,6 +147,11 @@ internal static class ExportRun
             if (failure is null)
             {
                 exported.Add(item.Id);
+                if (rig.LastSheetPages is null)
+                {
+                    uncounted.Add(item.Id);
+                }
+
                 continue;
             }
 
@@ -147,7 +160,7 @@ internal static class ExportRun
             diagnostics.Add(Hrn.ExportFailed(item.Id, failure));
         }
 
-        return new ExportRunResult(exported, failed, diagnostics, abandoned);
+        return new ExportRunResult(exported, failed, diagnostics, abandoned) { WithoutSheetPages = uncounted };
     }
 
     /// <summary>Where the note about a workbook Excel would not export goes.</summary>

@@ -147,6 +147,18 @@ Two readings this section fixes, because the FS states them by implication rathe
   forever. The destination is also cleared before each attempt, so a partial file from an export
   that died mid-write cannot be hashed as a whole one.
 
+## 4a. What Excel is told about a workbook, and what stays beside one it declines (rules 4 to 6)
+
+`ExportConditions.cs` reads the workbook before Excel does. A cell that calls `TODAY`, `NOW` or a random
+number keeps its stored value; a sheet that names no paper gets Letter instead of the default printer's.
+A workbook Excel will not export leaves `<id>.refused.txt` with Excel's reason and is not asked for again
+under that build until the note is deleted. An export Excel gave no page count per sheet for is named on
+stderr.
+
+`export --minutes <n>` takes no further file after n minutes; the next run goes on. `export --build <b>`
+with a build that is not pinned fills that build's own tree and says that nothing is scored against it yet
+(§2.4 step 2).
+
 ## 5. The build cross-check (§2.2 rule 3)
 
 > `excelBuild` is read from `excel.Build` cross-checked against registry

@@ -640,7 +640,7 @@ locale nobody recorded can be reported as having a numeric-token CRITICAL that i
 Control Panel. It is **recorded, not resolved**: what a run should do with the values is FS-02's
 question, and the sidecar's job is that the reading exists and is attributable.
 
-**Amended 2026-12-29 (RE-1436): rules 4 to 6. What Excel prints depends neither on the day nor on the
+**Amended 2026-12-29 (RE-1436): rules 4 to 7. What Excel prints depends neither on the day nor on the
 desk, and what it does not print is on record.**
 
 4. **A workbook whose cells read the clock or draw random numbers is printed with its stored values.**
@@ -664,6 +664,15 @@ desk, and what it does not print is on record.**
    the table of §3.2 prints the reason. Finding nothing to print is not a refusal: the note then says
    so, and §3.2 compares it like any other answer. (Excel answers an empty workbook with that message or
    with a document that has no page; both occur, and both mean the same.)
+
+7. **A workbook that prints the folder it lies in is exported from a neutral one.** `&Z` in a header or
+   footer, `CELL("filename")` and `INFO("directory")` put the real folder on the page, and a folder inside
+   a user's profile names the user. The runner looks for them in the workbook, does not export it from
+   there, and says so. A search through the PDF's bytes finds nothing afterwards, because it holds its
+   words as numbers of glyphs; only reading its text does. One public file asks, `PUB-0111`, and its export shows the folder `R:\public\PUB-0111`. What
+   the engine prints for `&Z` is compared with the folder the comparison gives it, never with the one of
+   the computer that runs it; until the engine prints `&Z` at all (FS-03 §11.2, M4) the folder's words
+   count as missing.
 
 `oracle-runner export --minutes <n>` takes no further file after n minutes and leaves the rest to the
 next run, because one Excel serves everybody on the machine in turns. The name in `machine` is

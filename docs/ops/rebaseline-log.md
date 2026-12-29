@@ -9,7 +9,7 @@ This file is both halves of that: the **record** reviewers write at each re-base
 **register** the harness resolves `oracle.reviewRef` against. It is not a diary — an entry here is a
 load-bearing artefact, and a pin citing an entry that is not below stops every `harness` verb.
 
-**Status: one re-baseline carried out, 2026-12-03.** The rig of FS-13 §2.1 was registered on
+**Status: two re-baselines carried out, 2026-12-03 and 2026-12-29.** The rig of FS-13 §2.1 was registered on
 2026-11-27 (RE-1143) and its first pin is [RB-0001](#entries) below — the commissioning row, not a
 re-baseline. Current Channel then published `16.0.20326.20144` and the rig took it, because neither
 of the update-suppression mechanisms FS-13 §2.1 names is in force on it
@@ -17,7 +17,8 @@ of the update-suppression mechanisms FS-13 §2.1 names is in force on it
 and it is **degenerate**: no `oracle/` tree exists on this machine under either build, so steps 2
 and 3 had nothing to re-export and nothing to diff. It is recorded as that and not as a comparison —
 a blank is still a blank: nothing here may be inferred, and no row may be written for a build nobody
-exported.
+exported. [RB-0003](#entries) of 2026-12-29 is the second move, onto another build on another computer, and
+degenerate for the same reason.
 
 ## 0. Precedence
 

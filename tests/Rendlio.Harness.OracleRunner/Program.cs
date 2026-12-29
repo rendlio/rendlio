@@ -354,6 +354,14 @@ internal static class Program
                 stderr.WriteLine(diagnostic.Line);
             }
 
+            if (result.WithoutSheetPages.Count > 0)
+            {
+                stderr.WriteLine(
+                    "oracle-runner export: Excel gave no page count per sheet for "
+                        + string.Join(", ", result.WithoutSheetPages) + ". The PDFs stand; a page count"
+                        + " that differs in one sheet of these will not be named.");
+            }
+
             int unattempted = plan.Queue.Count - result.Exported.Count - result.Failed.Count;
 
             stdout.WriteLine(

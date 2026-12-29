@@ -1085,8 +1085,10 @@ who needed Excel that day had it in between (`oracle-runner export --minutes`).
 | Time Excel was used | about 13 minutes |
 | `PUB-0207` | exports: 4,180 pages. It timed out twice in §7.5 |
 
-The PDFs hold what the workbooks hold and nothing of the computer, with one exception: the footer of
-`PUB-0111` asks for the folder the file lies in. That one PDF is not for publication.
+The PDFs hold what the workbooks hold and nothing of the computer. The footer of `PUB-0111` asks for the
+folder the file lies in, so that one was exported a second time from a drive letter mapped for the
+purpose, and shows `R:\public\PUB-0111`. The runner refuses such a workbook from inside a user's profile
+(FS-13 §2.2 rule 7).
 
 ## 8. Reserving the rig for a hand session
 

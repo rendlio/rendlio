@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO.Compression;
 using Rendlio.Harness.Cli;
+using Rendlio.Harness.Pipeline;
 
 namespace Rendlio.Harness.OracleRunner.Tests;
 
@@ -36,6 +37,21 @@ public sealed class ExportConditionsTests : IDisposable
             ("Setup without paper", "<x:worksheet><x:pageSetup scale=\"80\"/></x:worksheet>"));
 
         ExportConditions.Of(path).LetterSheets.ShouldBe([1, 3, 4]);
+    }
+
+    [Theory]
+    [InlineData("<headerFooter><oddFooter>&amp;L&amp;Z&amp;F</oddFooter></headerFooter>", true)]
+    [InlineData("<headerFooter><oddFooter>R&amp;&amp;Z</oddFooter></headerFooter>", false)]
+    [InlineData("<headerFooter><evenHeader>&amp;&amp;&amp;Z</evenHeader></headerFooter>", true)]
+    [InlineData("<sheetData><c><f>CELL(\"filename\",A1)</f></c></sheetData>", true)]
+    [InlineData("<sheetData><c><f>INFO(&quot;directory&quot;)</f></c></sheetData>", true)]
+    [InlineData("<sheetData><c><f>CELL(\"width\",A1)</f></c></sheetData>", false)]
+    public void A_workbook_that_prints_its_folder_is_not_exported_from_a_persons_own(string content, bool asks)
+    {
+        string path = Workbook(("Sheet1", "<worksheet>" + content + "</worksheet>"));
+
+        ExportConditions.PrintsPrivateFolder(path, _root).ShouldBe(asks);
+        ExportConditions.PrintsPrivateFolder(path, _root + "-of-somebody-else").ShouldBeFalse();
     }
 
     [Fact]
@@ -97,6 +113,26 @@ public sealed class ExportConditionsTests : IDisposable
         again.ExitCode.ShouldBe(Program.ExitPass);
         again.Stdout.ShouldContain("nothing to export");
         again.Stderr.ShouldContain("1 not queued");
+    }
+
+    [Fact]
+    public void An_export_without_page_counts_per_sheet_stands_and_is_named()
+    {
+        using var repo = new TestRepo();
+        repo.WithEntry("public", "PUB-0001");
+        using var silent = new FakeRig(TestRepo.State, ScriptedAttempt.Exported);
+
+        RunnerRun run = repo.Run(Answering(silent), Clock, "export");
+
+        run.ExitCode.ShouldBe(Program.ExitPass);
+        run.Stderr.ShouldContain("no page count per sheet for PUB-0001");
+
+        File.Delete(Path.Combine(repo.Tree, "PUB-0001.oracle.json"));
+        using var counting = new FakeRig(TestRepo.State, ScriptedAttempt.Exported)
+        {
+            SheetPages = [new OracleSheetPages("Sheet1", true, 1)],
+        };
+        repo.Run(Answering(counting), Clock, "export").Stderr.ShouldBeEmpty();
     }
 
     [Fact]

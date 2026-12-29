@@ -438,6 +438,18 @@ internal sealed record ExportPlan(
                             break;
                         }
 
+                        if (ExportConditions.PrintsPrivateFolder(
+                            located.Path,
+                            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)))
+                        {
+                            findings.Add(
+                                "oracle-runner: " + entry.Id + " prints the folder it lies in, and that is"
+                                    + " inside a user's profile. Export it from a neutral folder with "
+                                    + RunnerCommandLine.CorpusOption + " (FS-13 §2.2 rule 7).");
+                            excluded++;
+                            break;
+                        }
+
                         queuedIntoStore |= scannedEntry.InStore;
                         queuedIntoCheckout |= !scannedEntry.InStore;
 

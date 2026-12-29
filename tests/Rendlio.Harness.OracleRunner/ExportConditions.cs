@@ -45,18 +45,7 @@ internal sealed partial record ExportConditions(bool StoredValues, IReadOnlyList
 
         try
         {
-            using ZipArchive package = ZipFile.OpenRead(workbookPath);
-            var parts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            foreach (ZipArchiveEntry entry in package.Entries)
-            {
-                if (entry.FullName.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)
-                    || entry.FullName.EndsWith(".rels", StringComparison.OrdinalIgnoreCase))
-                {
-                    using var reader = new StreamReader(entry.Open());
-                    parts["/" + entry.FullName.TrimStart('/')] = reader.ReadToEnd();
-                }
-            }
-
+            Dictionary<string, string> parts = Parts(workbookPath);
             return new ExportConditions(
                 parts.Values.Any(static part =>
                     Formula().Matches(part).Any(static formula => Clock().IsMatch(formula.Value))),
@@ -67,6 +56,60 @@ internal sealed partial record ExportConditions(bool StoredValues, IReadOnlyList
         {
             return None;
         }
+    }
+
+    /// <summary>
+    /// Whether an export would print a folder that names a person: the workbook asks for the folder it lies
+    /// in, and that folder is inside a user's profile.
+    /// </summary>
+    /// <param name="workbookPath">Absolute path of the workbook.</param>
+    /// <param name="profile">The user's profile directory.</param>
+    /// <returns>Whether it must be exported from somewhere else (FS-13 §2.2 rule 7).</returns>
+    /// <exception cref="ArgumentNullException">Either argument is null.</exception>
+    /// <remarks>
+    /// Asked of the workbook, before there is a PDF to publish by mistake. A search through that PDF's bytes
+    /// would find nothing: it holds its words as numbers of glyphs.
+    /// </remarks>
+    internal static bool PrintsPrivateFolder(string workbookPath, string profile)
+    {
+        ArgumentNullException.ThrowIfNull(workbookPath);
+        ArgumentNullException.ThrowIfNull(profile);
+
+        if (profile.Length == 0
+            || !Path.GetFullPath(workbookPath).StartsWith(
+                Path.TrimEndingDirectorySeparator(Path.GetFullPath(profile)) + Path.DirectorySeparatorChar,
+                StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        try
+        {
+            return Parts(workbookPath).Values.Any(static part =>
+                Margin().Matches(part).Any(static text => FolderField().IsMatch(text.Value))
+                    || Formula().Matches(part).Any(static formula => FolderCall().IsMatch(formula.Value)));
+        }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    private static Dictionary<string, string> Parts(string workbookPath)
+    {
+        using ZipArchive package = ZipFile.OpenRead(workbookPath);
+        var parts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (ZipArchiveEntry entry in package.Entries)
+        {
+            if (entry.FullName.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)
+                || entry.FullName.EndsWith(".rels", StringComparison.OrdinalIgnoreCase))
+            {
+                using var reader = new StreamReader(entry.Open());
+                parts["/" + entry.FullName.TrimStart('/')] = reader.ReadToEnd();
+            }
+        }
+
+        return parts;
     }
 
     private static List<int> Unstated(Dictionary<string, string> parts)
@@ -128,6 +171,18 @@ internal sealed partial record ExportConditions(bool StoredValues, IReadOnlyList
 
     [GeneratedRegex("\\b(?:TODAY|NOW|RAND|RANDBETWEEN|RANDARRAY)\\(", RegexOptions.CultureInvariant)]
     private static partial Regex Clock();
+
+    [GeneratedRegex(
+        "\\b(?:CELL\\(\\s*(?:\"|&quot;)filename|INFO\\(\\s*(?:\"|&quot;)directory)",
+        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex FolderCall();
+
+    [GeneratedRegex("<(?:\\w+:)?(?:odd|even|first)(?:Header|Footer)>[^<]*<", RegexOptions.CultureInvariant)]
+    private static partial Regex Margin();
+
+    // Two ampersands are one that is printed, so only an odd one before the letter asks for the folder.
+    [GeneratedRegex("(?<!&amp;)(?:&amp;&amp;)*&amp;Z", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex FolderField();
 
     [GeneratedRegex("<(?:\\w+:)?pageSetup\\s[^>]*?\\bpaperSize=\"([0-9]{1,9})\"", RegexOptions.CultureInvariant)]
     private static partial Regex Paper();
