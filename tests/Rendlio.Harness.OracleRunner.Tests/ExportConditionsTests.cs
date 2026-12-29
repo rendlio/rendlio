@@ -123,7 +123,7 @@ public sealed class ExportConditionsTests : IDisposable
         repo.WithEntry("public", "PUB-0001").WithEntry("public", "PUB-0002");
         using var rig = new FakeRig(
             TestRepo.State,
-            ScriptedAttempt.Failed(@"Excel cannot open 'C:\Users\some body\files\workbook.xlsx': see http://help/x."),
+            ScriptedAttempt.Failed(@"Excel cannot open 'C:\Users\dev\my files\files\workbook.xlsx': see http://help/x."),
             ScriptedAttempt.Failed(@"'\\server\share\some body\workbook.xlsx' is not valid."));
 
         repo.Run(Answering(rig), Clock, "export");
