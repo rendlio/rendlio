@@ -80,19 +80,27 @@ internal static class HarnessFixturePaths
         "Reads an unpublished corpus-intake record, which this repository does not carry.";
 
     /// <summary>
-    /// A corpus-intake record by file name, in the directory <c>RENDLIO_CORPUS_INTAKE_DIR</c> names.
+    /// A corpus-intake record by file name: the two batch records under
+    /// <c>tools/corpus-mirror/records/</c>, and any other in the directory
+    /// <c>RENDLIO_CORPUS_INTAKE_DIR</c> names.
     /// </summary>
     /// <remarks>
-    /// The records are unpublished, so there is no in-repo default: a caller that reaches here
-    /// without the variable set fails rather than reading a path that does not exist.
+    /// The readings and the summaries beside the two are unpublished, so for them there is no in-repo
+    /// default: a caller that reaches here without the variable set fails rather than reading a path
+    /// that does not exist.
     /// </remarks>
     /// <param name="fileName">The record's file name.</param>
     /// <returns>The absolute path.</returns>
-    internal static string CorpusIntakeRecord(string fileName) =>
-        Path.Combine(
-            Environment.GetEnvironmentVariable("RENDLIO_CORPUS_INTAKE_DIR")
-                ?? throw new InvalidOperationException(
-                    "RENDLIO_CORPUS_INTAKE_DIR is not set. The corpus-intake records are unpublished "
-                        + "and this repository does not carry them."),
-            fileName);
+    internal static string CorpusIntakeRecord(string fileName)
+    {
+        string published = Path.Combine(Root, "tools", "corpus-mirror", "records", fileName);
+        return File.Exists(published)
+            ? published
+            : Path.Combine(
+                Environment.GetEnvironmentVariable("RENDLIO_CORPUS_INTAKE_DIR")
+                    ?? throw new InvalidOperationException(
+                        "RENDLIO_CORPUS_INTAKE_DIR is not set, and " + fileName + " is one of the"
+                            + " corpus-intake records this repository does not carry."),
+                fileName);
+    }
 }

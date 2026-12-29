@@ -194,7 +194,7 @@ evidence with the per-feature counts is the unpublished corpus-intake record gap
 it. Both halves come back from what is committed:
 
 ```powershell
-# The real-world half: 328 entries, re-hashed against the unpublished corpus-intake record poi-batch-1.json.
+# The real-world half: 328 entries, re-hashed against tools/corpus-mirror/records/poi-batch-1.json.
 pwsh -File tools/corpus-mirror/rebuild-poi-batch-1.ps1 -PoiPath <poi-checkout>\test-data\spreadsheet
 
 # The synthetic half: 32 entries, written by their generator.

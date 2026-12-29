@@ -6,8 +6,8 @@
 .DESCRIPTION
     FS-13 §1.1 keeps `corpus/` out of git, so the 328 entries the first intake batch admitted exist
     only in whatever working copy last wrote them — and a removed worktree takes them with it. What
-    survives is the batch record `poi-batch-1.json`, an unpublished corpus-intake record this
-    repository does not carry: for every `PUB-nnnn` it records
+    survives is the batch record `records/poi-batch-1.json` beside this script: for every `PUB-nnnn`
+    it records
     the source file name, its SHA-256, its byte length, its §1.4 size class, its `locale`, the
     canonical URL, its feature tags, its `title` and its `notes`, and at batch level the one
     `addedDate` every sidecar of the batch carries. Given the same Apache POI checkout, that is
@@ -41,16 +41,15 @@
     `spec/harness-config.yaml`.
 
 .PARAMETER Record
-    The batch record to rebuild from: `poi-batch-1.json`, which is the only one that describes this
-    batch, or a record whose sources are at hand when the rebuild is being exercised. Required: the
-    record is unpublished and this repository does not carry it, so there is no default.
+    The batch record to rebuild from. Defaults to `records/poi-batch-1.json`, which is the only one
+    that describes this batch; another one is for exercising the rebuild itself.
 
 .PARAMETER SmokeRecord
-    The batch record whose `smokeSet` decides which entries get `smoke: true`: `gap-batch-2.json`,
-    also an unpublished corpus-intake record. Required, for the same reason.
+    The batch record whose `smokeSet` decides which entries get `smoke: true`. Defaults to
+    `records/gap-batch-2.json`.
 
 .EXAMPLE
-    pwsh -File tools/corpus-mirror/rebuild-poi-batch-1.ps1 -PoiPath C:\src\poi\test-data\spreadsheet -Record <records>\poi-batch-1.json -SmokeRecord <records>\gap-batch-2.json
+    pwsh -File tools/corpus-mirror/rebuild-poi-batch-1.ps1 -PoiPath C:\src\poi\test-data\spreadsheet
 #>
 [CmdletBinding()]
 param(
@@ -59,11 +58,9 @@ param(
 
     [string] $CorpusRoot,
 
-    [Parameter(Mandatory = $true)]
-    [string] $Record,
+    [string] $Record = (Join-Path $PSScriptRoot 'records' 'poi-batch-1.json'),
 
-    [Parameter(Mandatory = $true)]
-    [string] $SmokeRecord
+    [string] $SmokeRecord = (Join-Path $PSScriptRoot 'records' 'gap-batch-2.json')
 )
 
 Set-StrictMode -Version Latest

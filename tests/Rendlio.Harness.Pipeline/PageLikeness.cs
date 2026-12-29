@@ -14,7 +14,7 @@ namespace Rendlio.Harness.Pipeline;
 /// <para><strong>Five sizes, equally weighted.</strong> The page is looked at with one pixel to 0.96,
 /// 1.92, 3.84, 7.68 and 15.36 pt. The finest sees the letters, the coarsest only where the blocks
 /// stand. A page that is right but for half a point keeps about 95, one that is two points off about
-/// 75, one that is ten off about 45.</para>
+/// 75, one that is ten off about 50.</para>
 /// <para>Each colour channel is compared by itself, so a red cell where Excel prints a green one of the
 /// same brightness counts as different.</para>
 /// </remarks>

@@ -1,0 +1,6593 @@
+{
+  "schemaVersion": 1,
+  "batch": "synthetic-gap-closure",
+  "addedDate": "2026-08-30",
+  "origin": "Rendlio Sheets synthetic corpus batch 2 (RE-668)",
+  "entries": [
+    {
+      "id": "PUB-0329",
+      "title": "cf-gap-rules-baseline",
+      "workbook": "workbook.xlsx",
+      "sha256": "9b0ac4eebbc125c6a7ea3877f3300fc0c8d6302a944e128fab688b4f7b676fda",
+      "bytes": 7600,
+      "sizeClass": "S",
+      "locale": "en-US",
+      "smoke": true,
+      "features": [
+        "F-CF-above-avg",
+        "F-CF-blanks",
+        "F-CF-dup-unique",
+        "F-CF-dxf",
+        "F-CF-errors",
+        "F-CF-icon-set",
+        "F-CF-text-match",
+        "F-CF-time-period",
+        "F-CF-top10",
+        "F-LAY-centering",
+        "F-LAY-col-default",
+        "F-LAY-col-width",
+        "F-LAY-margins",
+        "F-LAY-paper",
+        "F-LAY-row-height",
+        "F-NUM-bool-error",
+        "F-NUM-builtin",
+        "F-NUM-date",
+        "F-NUM-general",
+        "F-PARSE-cell-values",
+        "F-PARSE-container",
+        "F-PARSE-inline-strings",
+        "F-PARSE-workbook",
+        "F-PARSE-worksheet",
+        "F-PARSE-xml-hardening",
+        "F-STY-borders",
+        "F-STY-dxf",
+        "F-STY-fills-pattern",
+        "F-STY-fonts",
+        "F-STY-numfmt-table",
+        "F-STY-xf-resolution",
+        "F-TXT-metric-subst",
+        "F-TXT-resolution"
+      ],
+      "tags": [
+        {
+          "featureId": "F-CF-above-avg",
+          "markers": [
+            "type=\u0022aboveAverage\u0022"
+          ]
+        },
+        {
+          "featureId": "F-CF-blanks",
+          "markers": [
+            "type=\u0022containsBlanks\u0022",
+            "type=\u0022notContainsBlanks\u0022"
+          ]
+        },
+        {
+          "featureId": "F-CF-dup-unique",
+          "markers": [
+            "type=\u0022duplicateValues\u0022",
+            "type=\u0022uniqueValues\u0022"
+          ]
+        },
+        {
+          "featureId": "F-CF-dxf",
+          "markers": [
+            "dxfId=\u00220\u0022"
+          ]
+        },
+        {
+          "featureId": "F-CF-errors",
+          "markers": [
+            "type=\u0022containsErrors\u0022",
+            "type=\u0022notContainsErrors\u0022"
+          ]
+        },
+        {
+          "featureId": "F-CF-icon-set",
+          "markers": [
+            "\u003CiconSet iconSet=\u00223TrafficLights1\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-CF-text-match",
+          "markers": [
+            "type=\u0022containsText\u0022",
+            "type=\u0022beginsWith\u0022"
+          ]
+        },
+        {
+          "featureId": "F-CF-time-period",
+          "markers": [
+            "timePeriod=\u0022today\u0022"
+          ]
+        },
+        {
+          "featureId": "F-CF-top10",
+          "markers": [
+            "type=\u0022top10\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-centering",
+          "markers": [
+            "\u003CprintOptions horizontalCentered=\u00221\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-default",
+          "markers": [
+            "defaultColWidth="
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-width",
+          "markers": [
+            "customWidth=\u00221\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-margins",
+          "markers": [
+            "\u003CpageMargins left="
+          ]
+        },
+        {
+          "featureId": "F-LAY-paper",
+          "markers": [
+            "\u003CpageSetup paperSize=\u00229\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-row-height",
+          "markers": [
+            "defaultRowHeight="
+          ]
+        },
+        {
+          "featureId": "F-NUM-bool-error",
+          "markers": [
+            "t=\u0022e\u0022"
+          ]
+        },
+        {
+          "featureId": "F-NUM-builtin",
+          "markers": [
+            "numFmtId=\u002214\u0022"
+          ]
+        },
+        {
+          "featureId": "F-NUM-date",
+          "markers": [
+            "numFmtId=\u002214\u0022"
+          ]
+        },
+        {
+          "featureId": "F-NUM-general",
+          "markers": [
+            "numFmtId=\u00220\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-cell-values",
+          "markers": [
+            "\u003Cc r=\u0022A1\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-container",
+          "markers": [
+            "[Content_Types].xml"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-inline-strings",
+          "markers": [
+            "\u003Cis\u003E\u003Ct xml:space=\u0022preserve\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-workbook",
+          "markers": [
+            "\u003Csheets\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-worksheet",
+          "markers": [
+            "\u003CsheetData\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-xml-hardening",
+          "markers": [
+            "\u003C?xml version=\u00221.0\u0022 encoding=\u0022UTF-8\u0022 standalone=\u0022yes\u0022?\u003E"
+          ]
+        },
+        {
+          "featureId": "F-STY-borders",
+          "markers": [
+            "\u003Cborders count="
+          ]
+        },
+        {
+          "featureId": "F-STY-dxf",
+          "markers": [
+            "\u003Cdxfs count=\u00224\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-STY-fills-pattern",
+          "markers": [
+            "patternType=\u0022gray125\u0022"
+          ]
+        },
+        {
+          "featureId": "F-STY-fonts",
+          "markers": [
+            "\u003Cfonts count="
+          ]
+        },
+        {
+          "featureId": "F-STY-numfmt-table",
+          "markers": [
+            "\u003CcellXfs count="
+          ]
+        },
+        {
+          "featureId": "F-STY-xf-resolution",
+          "markers": [
+            "\u003CcellStyleXfs count=\u00221\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-metric-subst",
+          "markers": [
+            "\u003Cname val=\u0022Calibri\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-resolution",
+          "markers": [
+            "\u003Cname val=\u0022Calibri\u0022/\u003E"
+          ]
+        }
+      ],
+      "notes": "FS-04\u0027s eight under-covered rule families at their first spelling, over one sheet."
+    },
+    {
+      "id": "PUB-0330",
+      "title": "cf-gap-rules-variants",
+      "workbook": "workbook.xlsx",
+      "sha256": "bf3508dfcd78138d850b7464ca229cc67cd20c213cef2b6ee7a59068b768d6b7",
+      "bytes": 7759,
+      "sizeClass": "S",
+      "locale": "en-US",
+      "smoke": false,
+      "features": [
+        "F-CF-above-avg",
+        "F-CF-blanks",
+        "F-CF-dup-unique",
+        "F-CF-dxf",
+        "F-CF-errors",
+        "F-CF-icon-set",
+        "F-CF-text-match",
+        "F-CF-time-period",
+        "F-CF-top10",
+        "F-LAY-centering",
+        "F-LAY-col-default",
+        "F-LAY-col-width",
+        "F-LAY-margins",
+        "F-LAY-paper",
+        "F-LAY-row-height",
+        "F-NUM-bool-error",
+        "F-NUM-builtin",
+        "F-NUM-date",
+        "F-NUM-general",
+        "F-PARSE-cell-values",
+        "F-PARSE-container",
+        "F-PARSE-inline-strings",
+        "F-PARSE-workbook",
+        "F-PARSE-worksheet",
+        "F-PARSE-xml-hardening",
+        "F-STY-borders",
+        "F-STY-dxf",
+        "F-STY-fills-pattern",
+        "F-STY-fonts",
+        "F-STY-numfmt-table",
+        "F-STY-xf-resolution",
+        "F-TXT-metric-subst",
+        "F-TXT-resolution"
+      ],
+      "tags": [
+        {
+          "featureId": "F-CF-above-avg",
+          "markers": [
+            "type=\u0022aboveAverage\u0022"
+          ]
+        },
+        {
+          "featureId": "F-CF-blanks",
+          "markers": [
+            "type=\u0022containsBlanks\u0022",
+            "type=\u0022notContainsBlanks\u0022"
+          ]
+        },
+        {
+          "featureId": "F-CF-dup-unique",
+          "markers": [
+            "type=\u0022duplicateValues\u0022",
+            "type=\u0022uniqueValues\u0022"
+          ]
+        },
+        {
+          "featureId": "F-CF-dxf",
+          "markers": [
+            "dxfId=\u00220\u0022"
+          ]
+        },
+        {
+          "featureId": "F-CF-errors",
+          "markers": [
+            "type=\u0022containsErrors\u0022",
+            "type=\u0022notContainsErrors\u0022"
+          ]
+        },
+        {
+          "featureId": "F-CF-icon-set",
+          "markers": [
+            "\u003CiconSet iconSet=\u00224Arrows\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-CF-text-match",
+          "markers": [
+            "type=\u0022notContainsText\u0022",
+            "type=\u0022endsWith\u0022"
+          ]
+        },
+        {
+          "featureId": "F-CF-time-period",
+          "markers": [
+            "timePeriod=\u0022lastMonth\u0022"
+          ]
+        },
+        {
+          "featureId": "F-CF-top10",
+          "markers": [
+            "type=\u0022top10\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-centering",
+          "markers": [
+            "\u003CprintOptions horizontalCentered=\u00221\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-default",
+          "markers": [
+            "defaultColWidth="
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-width",
+          "markers": [
+            "customWidth=\u00221\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-margins",
+          "markers": [
+            "\u003CpageMargins left="
+          ]
+        },
+        {
+          "featureId": "F-LAY-paper",
+          "markers": [
+            "\u003CpageSetup paperSize=\u00229\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-row-height",
+          "markers": [
+            "defaultRowHeight="
+          ]
+        },
+        {
+          "featureId": "F-NUM-bool-error",
+          "markers": [
+            "t=\u0022e\u0022"
+          ]
+        },
+        {
+          "featureId": "F-NUM-builtin",
+          "markers": [
+            "numFmtId=\u002214\u0022"
+          ]
+        },
+        {
+          "featureId": "F-NUM-date",
+          "markers": [
+            "numFmtId=\u002214\u0022"
+          ]
+        },
+        {
+          "featureId": "F-NUM-general",
+          "markers": [
+            "numFmtId=\u00220\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-cell-values",
+          "markers": [
+            "\u003Cc r=\u0022A1\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-container",
+          "markers": [
+            "[Content_Types].xml"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-inline-strings",
+          "markers": [
+            "\u003Cis\u003E\u003Ct xml:space=\u0022preserve\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-workbook",
+          "markers": [
+            "\u003Csheets\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-worksheet",
+          "markers": [
+            "\u003CsheetData\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-xml-hardening",
+          "markers": [
+            "\u003C?xml version=\u00221.0\u0022 encoding=\u0022UTF-8\u0022 standalone=\u0022yes\u0022?\u003E"
+          ]
+        },
+        {
+          "featureId": "F-STY-borders",
+          "markers": [
+            "\u003Cborders count="
+          ]
+        },
+        {
+          "featureId": "F-STY-dxf",
+          "markers": [
+            "\u003Cdxfs count=\u00224\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-STY-fills-pattern",
+          "markers": [
+            "patternType=\u0022gray125\u0022"
+          ]
+        },
+        {
+          "featureId": "F-STY-fonts",
+          "markers": [
+            "\u003Cfonts count="
+          ]
+        },
+        {
+          "featureId": "F-STY-numfmt-table",
+          "markers": [
+            "\u003CcellXfs count="
+          ]
+        },
+        {
+          "featureId": "F-STY-xf-resolution",
+          "markers": [
+            "\u003CcellStyleXfs count=\u00221\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-metric-subst",
+          "markers": [
+            "\u003Cname val=\u0022Calibri\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-resolution",
+          "markers": [
+            "\u003Cname val=\u0022Calibri\u0022/\u003E"
+          ]
+        }
+      ],
+      "notes": "The same eight families at their other spelling, with stopIfTrue in play."
+    },
+    {
+      "id": "PUB-0331",
+      "title": "cf-gap-rules-multisheet",
+      "workbook": "workbook.xlsx",
+      "sha256": "a840d9a0e3f500fb18f3f3fc90cccd66e8293ce097217c997a39166373d0732a",
+      "bytes": 13099,
+      "sizeClass": "S",
+      "locale": "en-US",
+      "smoke": true,
+      "features": [
+        "F-CF-above-avg",
+        "F-CF-blanks",
+        "F-CF-cellis",
+        "F-CF-color-scale",
+        "F-CF-data-bar",
+        "F-CF-dup-unique",
+        "F-CF-dxf",
+        "F-CF-errors",
+        "F-CF-icon-set",
+        "F-CF-text-match",
+        "F-CF-time-period",
+        "F-CF-top10",
+        "F-LAY-centering",
+        "F-LAY-col-default",
+        "F-LAY-col-width",
+        "F-LAY-margins",
+        "F-LAY-paper",
+        "F-LAY-row-height",
+        "F-NUM-bool-error",
+        "F-NUM-builtin",
+        "F-NUM-date",
+        "F-NUM-general",
+        "F-PARSE-cell-values",
+        "F-PARSE-container",
+        "F-PARSE-inline-strings",
+        "F-PARSE-workbook",
+        "F-PARSE-worksheet",
+        "F-PARSE-xml-hardening",
+        "F-STY-borders",
+        "F-STY-dxf",
+        "F-STY-fills-pattern",
+        "F-STY-fonts",
+        "F-STY-numfmt-table",
+        "F-STY-xf-resolution",
+        "F-TXT-metric-subst",
+        "F-TXT-resolution"
+      ],
+      "tags": [
+        {
+          "featureId": "F-CF-above-avg",
+          "markers": [
+            "type=\u0022aboveAverage\u0022"
+          ]
+        },
+        {
+          "featureId": "F-CF-blanks",
+          "markers": [
+            "type=\u0022containsBlanks\u0022",
+            "type=\u0022notContainsBlanks\u0022"
+          ]
+        },
+        {
+          "featureId": "F-CF-cellis",
+          "markers": [
+            "type=\u0022cellIs\u0022"
+          ]
+        },
+        {
+          "featureId": "F-CF-color-scale",
+          "markers": [
+            "type=\u0022colorScale\u0022"
+          ]
+        },
+        {
+          "featureId": "F-CF-data-bar",
+          "markers": [
+            "type=\u0022dataBar\u0022"
+          ]
+        },
+        {
+          "featureId": "F-CF-dup-unique",
+          "markers": [
+            "type=\u0022duplicateValues\u0022",
+            "type=\u0022uniqueValues\u0022"
+          ]
+        },
+        {
+          "featureId": "F-CF-dxf",
+          "markers": [
+            "dxfId=\u00220\u0022"
+          ]
+        },
+        {
+          "featureId": "F-CF-errors",
+          "markers": [
+            "type=\u0022containsErrors\u0022",
+            "type=\u0022notContainsErrors\u0022"
+          ]
+        },
+        {
+          "featureId": "F-CF-icon-set",
+          "markers": [
+            "\u003CiconSet iconSet=\u00225Rating\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-CF-text-match",
+          "markers": [
+            "type=\u0022containsText\u0022"
+          ]
+        },
+        {
+          "featureId": "F-CF-time-period",
+          "markers": [
+            "timePeriod=\u0022yesterday\u0022",
+            "timePeriod=\u0022last7Days\u0022"
+          ]
+        },
+        {
+          "featureId": "F-CF-top10",
+          "markers": [
+            "type=\u0022top10\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-centering",
+          "markers": [
+            "\u003CprintOptions horizontalCentered=\u00221\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-default",
+          "markers": [
+            "defaultColWidth="
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-width",
+          "markers": [
+            "customWidth=\u00221\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-margins",
+          "markers": [
+            "\u003CpageMargins left="
+          ]
+        },
+        {
+          "featureId": "F-LAY-paper",
+          "markers": [
+            "\u003CpageSetup paperSize=\u00229\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-row-height",
+          "markers": [
+            "defaultRowHeight="
+          ]
+        },
+        {
+          "featureId": "F-NUM-bool-error",
+          "markers": [
+            "t=\u0022e\u0022"
+          ]
+        },
+        {
+          "featureId": "F-NUM-builtin",
+          "markers": [
+            "numFmtId=\u002214\u0022"
+          ]
+        },
+        {
+          "featureId": "F-NUM-date",
+          "markers": [
+            "numFmtId=\u002214\u0022"
+          ]
+        },
+        {
+          "featureId": "F-NUM-general",
+          "markers": [
+            "numFmtId=\u00220\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-cell-values",
+          "markers": [
+            "\u003Cc r=\u0022A1\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-container",
+          "markers": [
+            "[Content_Types].xml"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-inline-strings",
+          "markers": [
+            "\u003Cis\u003E\u003Ct xml:space=\u0022preserve\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-workbook",
+          "markers": [
+            "\u003Csheets\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-worksheet",
+          "markers": [
+            "\u003CsheetData\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-xml-hardening",
+          "markers": [
+            "\u003C?xml version=\u00221.0\u0022 encoding=\u0022UTF-8\u0022 standalone=\u0022yes\u0022?\u003E"
+          ]
+        },
+        {
+          "featureId": "F-STY-borders",
+          "markers": [
+            "\u003Cborders count="
+          ]
+        },
+        {
+          "featureId": "F-STY-dxf",
+          "markers": [
+            "\u003Cdxfs count=\u00224\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-STY-fills-pattern",
+          "markers": [
+            "patternType=\u0022gray125\u0022"
+          ]
+        },
+        {
+          "featureId": "F-STY-fonts",
+          "markers": [
+            "\u003Cfonts count="
+          ]
+        },
+        {
+          "featureId": "F-STY-numfmt-table",
+          "markers": [
+            "\u003CcellXfs count="
+          ]
+        },
+        {
+          "featureId": "F-STY-xf-resolution",
+          "markers": [
+            "\u003CcellStyleXfs count=\u00221\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-metric-subst",
+          "markers": [
+            "\u003Cname val=\u0022Calibri\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-resolution",
+          "markers": [
+            "\u003Cname val=\u0022Calibri\u0022/\u003E"
+          ]
+        }
+      ],
+      "notes": "The same families split across three sheets, beside a colour scale and a data bar."
+    },
+    {
+      "id": "PUB-0332",
+      "title": "lay-gap-print-baseline",
+      "workbook": "workbook.xlsx",
+      "sha256": "b8091c1586b3bbf259e5b8bef6e2020b7823490e8e00dbf42a099adb69fe1904",
+      "bytes": 6559,
+      "sizeClass": "S",
+      "locale": "en-US",
+      "smoke": true,
+      "features": [
+        "F-LAY-background",
+        "F-LAY-centering",
+        "F-LAY-col-default",
+        "F-LAY-col-width",
+        "F-LAY-halign-cc",
+        "F-LAY-halign-fill",
+        "F-LAY-hf",
+        "F-LAY-hf-variants",
+        "F-LAY-margins",
+        "F-LAY-paper",
+        "F-LAY-print-errors",
+        "F-LAY-row-height",
+        "F-LAY-stacked",
+        "F-LAY-valign",
+        "F-NUM-general",
+        "F-PARSE-cell-values",
+        "F-PARSE-container",
+        "F-PARSE-inline-strings",
+        "F-PARSE-workbook",
+        "F-PARSE-worksheet",
+        "F-PARSE-xml-hardening",
+        "F-STY-alignment",
+        "F-STY-borders",
+        "F-STY-fills-pattern",
+        "F-STY-fonts",
+        "F-STY-numfmt-table",
+        "F-STY-xf-resolution",
+        "F-TXT-metric-subst",
+        "F-TXT-resolution",
+        "F-TXT-vertical"
+      ],
+      "tags": [
+        {
+          "featureId": "F-LAY-background",
+          "markers": [
+            "\u003Cpicture r:id=\u0022rId1\u0022/\u003E",
+            "xl/media/image1.png"
+          ]
+        },
+        {
+          "featureId": "F-LAY-centering",
+          "markers": [
+            "\u003CprintOptions horizontalCentered=\u00221\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-default",
+          "markers": [
+            "defaultColWidth="
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-width",
+          "markers": [
+            "customWidth=\u00221\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-halign-cc",
+          "markers": [
+            "horizontal=\u0022centerContinuous\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-halign-fill",
+          "markers": [
+            "horizontal=\u0022fill\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-hf",
+          "markers": [
+            "\u003CoddHeader\u003E",
+            "\u003CfirstFooter\u003E"
+          ]
+        },
+        {
+          "featureId": "F-LAY-hf-variants",
+          "markers": [
+            "differentOddEven=\u00221\u0022",
+            "differentFirst=\u00221\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-margins",
+          "markers": [
+            "\u003CpageMargins left="
+          ]
+        },
+        {
+          "featureId": "F-LAY-paper",
+          "markers": [
+            "\u003CpageSetup paperSize=\u00229\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-print-errors",
+          "markers": [
+            "errors=\u0022blank\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-row-height",
+          "markers": [
+            "defaultRowHeight="
+          ]
+        },
+        {
+          "featureId": "F-LAY-stacked",
+          "markers": [
+            "textRotation=\u0022255\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-valign",
+          "markers": [
+            "vertical=\u0022center\u0022"
+          ]
+        },
+        {
+          "featureId": "F-NUM-general",
+          "markers": [
+            "numFmtId=\u00220\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-cell-values",
+          "markers": [
+            "\u003Cc r=\u0022A1\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-container",
+          "markers": [
+            "[Content_Types].xml"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-inline-strings",
+          "markers": [
+            "\u003Cis\u003E\u003Ct xml:space=\u0022preserve\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-workbook",
+          "markers": [
+            "\u003Csheets\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-worksheet",
+          "markers": [
+            "\u003CsheetData\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-xml-hardening",
+          "markers": [
+            "\u003C?xml version=\u00221.0\u0022 encoding=\u0022UTF-8\u0022 standalone=\u0022yes\u0022?\u003E"
+          ]
+        },
+        {
+          "featureId": "F-STY-alignment",
+          "markers": [
+            "\u003Calignment horizontal=\u0022centerContinuous\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-STY-borders",
+          "markers": [
+            "\u003Cborders count="
+          ]
+        },
+        {
+          "featureId": "F-STY-fills-pattern",
+          "markers": [
+            "patternType=\u0022gray125\u0022"
+          ]
+        },
+        {
+          "featureId": "F-STY-fonts",
+          "markers": [
+            "\u003Cfonts count="
+          ]
+        },
+        {
+          "featureId": "F-STY-numfmt-table",
+          "markers": [
+            "\u003CcellXfs count="
+          ]
+        },
+        {
+          "featureId": "F-STY-xf-resolution",
+          "markers": [
+            "\u003CcellStyleXfs count=\u00221\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-metric-subst",
+          "markers": [
+            "\u003Cname val=\u0022Calibri\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-resolution",
+          "markers": [
+            "\u003Cname val=\u0022Calibri\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-vertical",
+          "markers": [
+            "textRotation=\u0022255\u0022"
+          ]
+        }
+      ],
+      "notes": "FS-03\u0027s under-covered print surface: centre-continuous and fill alignment, stacked text, a variant header/footer, pageSetup/@errors=blank, and a sheet background image."
+    },
+    {
+      "id": "PUB-0333",
+      "title": "lay-gap-print-variants",
+      "workbook": "workbook.xlsx",
+      "sha256": "90cc9141fabe8fcebe2f3218ba58a3793a061c7344d45ff520c62498fe7cdd7b",
+      "bytes": 6559,
+      "sizeClass": "S",
+      "locale": "en-US",
+      "smoke": false,
+      "features": [
+        "F-LAY-background",
+        "F-LAY-centering",
+        "F-LAY-col-default",
+        "F-LAY-col-width",
+        "F-LAY-halign-cc",
+        "F-LAY-halign-fill",
+        "F-LAY-hf",
+        "F-LAY-hf-variants",
+        "F-LAY-margins",
+        "F-LAY-paper",
+        "F-LAY-print-errors",
+        "F-LAY-row-height",
+        "F-LAY-stacked",
+        "F-LAY-valign",
+        "F-NUM-general",
+        "F-PARSE-cell-values",
+        "F-PARSE-container",
+        "F-PARSE-inline-strings",
+        "F-PARSE-workbook",
+        "F-PARSE-worksheet",
+        "F-PARSE-xml-hardening",
+        "F-STY-alignment",
+        "F-STY-borders",
+        "F-STY-fills-pattern",
+        "F-STY-fonts",
+        "F-STY-numfmt-table",
+        "F-STY-xf-resolution",
+        "F-TXT-metric-subst",
+        "F-TXT-resolution",
+        "F-TXT-vertical"
+      ],
+      "tags": [
+        {
+          "featureId": "F-LAY-background",
+          "markers": [
+            "\u003Cpicture r:id=\u0022rId1\u0022/\u003E",
+            "xl/media/image1.png"
+          ]
+        },
+        {
+          "featureId": "F-LAY-centering",
+          "markers": [
+            "\u003CprintOptions horizontalCentered=\u00221\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-default",
+          "markers": [
+            "defaultColWidth="
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-width",
+          "markers": [
+            "customWidth=\u00221\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-halign-cc",
+          "markers": [
+            "horizontal=\u0022centerContinuous\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-halign-fill",
+          "markers": [
+            "horizontal=\u0022fill\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-hf",
+          "markers": [
+            "\u003CoddHeader\u003E",
+            "\u003CfirstFooter\u003E"
+          ]
+        },
+        {
+          "featureId": "F-LAY-hf-variants",
+          "markers": [
+            "differentOddEven=\u00221\u0022",
+            "differentFirst=\u00221\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-margins",
+          "markers": [
+            "\u003CpageMargins left="
+          ]
+        },
+        {
+          "featureId": "F-LAY-paper",
+          "markers": [
+            "\u003CpageSetup paperSize=\u00229\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-print-errors",
+          "markers": [
+            "errors=\u0022dash\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-row-height",
+          "markers": [
+            "defaultRowHeight="
+          ]
+        },
+        {
+          "featureId": "F-LAY-stacked",
+          "markers": [
+            "textRotation=\u0022255\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-valign",
+          "markers": [
+            "vertical=\u0022center\u0022"
+          ]
+        },
+        {
+          "featureId": "F-NUM-general",
+          "markers": [
+            "numFmtId=\u00220\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-cell-values",
+          "markers": [
+            "\u003Cc r=\u0022A1\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-container",
+          "markers": [
+            "[Content_Types].xml"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-inline-strings",
+          "markers": [
+            "\u003Cis\u003E\u003Ct xml:space=\u0022preserve\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-workbook",
+          "markers": [
+            "\u003Csheets\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-worksheet",
+          "markers": [
+            "\u003CsheetData\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-xml-hardening",
+          "markers": [
+            "\u003C?xml version=\u00221.0\u0022 encoding=\u0022UTF-8\u0022 standalone=\u0022yes\u0022?\u003E"
+          ]
+        },
+        {
+          "featureId": "F-STY-alignment",
+          "markers": [
+            "\u003Calignment horizontal=\u0022centerContinuous\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-STY-borders",
+          "markers": [
+            "\u003Cborders count="
+          ]
+        },
+        {
+          "featureId": "F-STY-fills-pattern",
+          "markers": [
+            "patternType=\u0022gray125\u0022"
+          ]
+        },
+        {
+          "featureId": "F-STY-fonts",
+          "markers": [
+            "\u003Cfonts count="
+          ]
+        },
+        {
+          "featureId": "F-STY-numfmt-table",
+          "markers": [
+            "\u003CcellXfs count="
+          ]
+        },
+        {
+          "featureId": "F-STY-xf-resolution",
+          "markers": [
+            "\u003CcellStyleXfs count=\u00221\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-metric-subst",
+          "markers": [
+            "\u003Cname val=\u0022Calibri\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-resolution",
+          "markers": [
+            "\u003Cname val=\u0022Calibri\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-vertical",
+          "markers": [
+            "textRotation=\u0022255\u0022"
+          ]
+        }
+      ],
+      "notes": "FS-03\u0027s under-covered print surface: centre-continuous and fill alignment, stacked text, a variant header/footer, pageSetup/@errors=dash, and a sheet background image."
+    },
+    {
+      "id": "PUB-0334",
+      "title": "lay-gap-print-aptos",
+      "workbook": "workbook.xlsx",
+      "sha256": "372105655c14ef2ca1d45b233f4c37b0c451ae21af45932c65bcdf3a124f7e12",
+      "bytes": 6561,
+      "sizeClass": "S",
+      "locale": "en-US",
+      "smoke": true,
+      "features": [
+        "F-LAY-background",
+        "F-LAY-centering",
+        "F-LAY-col-default",
+        "F-LAY-col-width",
+        "F-LAY-halign-cc",
+        "F-LAY-halign-fill",
+        "F-LAY-hf",
+        "F-LAY-hf-variants",
+        "F-LAY-margins",
+        "F-LAY-paper",
+        "F-LAY-print-errors",
+        "F-LAY-row-height",
+        "F-LAY-stacked",
+        "F-LAY-valign",
+        "F-NUM-general",
+        "F-PARSE-cell-values",
+        "F-PARSE-container",
+        "F-PARSE-inline-strings",
+        "F-PARSE-workbook",
+        "F-PARSE-worksheet",
+        "F-PARSE-xml-hardening",
+        "F-STY-alignment",
+        "F-STY-borders",
+        "F-STY-fills-pattern",
+        "F-STY-fonts",
+        "F-STY-numfmt-table",
+        "F-STY-xf-resolution",
+        "F-TXT-metric-subst",
+        "F-TXT-resolution",
+        "F-TXT-vertical"
+      ],
+      "tags": [
+        {
+          "featureId": "F-LAY-background",
+          "markers": [
+            "\u003Cpicture r:id=\u0022rId1\u0022/\u003E",
+            "xl/media/image1.png"
+          ]
+        },
+        {
+          "featureId": "F-LAY-centering",
+          "markers": [
+            "\u003CprintOptions horizontalCentered=\u00221\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-default",
+          "markers": [
+            "defaultColWidth="
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-width",
+          "markers": [
+            "customWidth=\u00221\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-halign-cc",
+          "markers": [
+            "horizontal=\u0022centerContinuous\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-halign-fill",
+          "markers": [
+            "horizontal=\u0022fill\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-hf",
+          "markers": [
+            "\u003CoddHeader\u003E",
+            "\u003CfirstFooter\u003E"
+          ]
+        },
+        {
+          "featureId": "F-LAY-hf-variants",
+          "markers": [
+            "differentOddEven=\u00221\u0022",
+            "differentFirst=\u00221\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-margins",
+          "markers": [
+            "\u003CpageMargins left="
+          ]
+        },
+        {
+          "featureId": "F-LAY-paper",
+          "markers": [
+            "\u003CpageSetup paperSize=\u00229\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-print-errors",
+          "markers": [
+            "errors=\u0022NA\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-row-height",
+          "markers": [
+            "defaultRowHeight="
+          ]
+        },
+        {
+          "featureId": "F-LAY-stacked",
+          "markers": [
+            "textRotation=\u0022255\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-valign",
+          "markers": [
+            "vertical=\u0022center\u0022"
+          ]
+        },
+        {
+          "featureId": "F-NUM-general",
+          "markers": [
+            "numFmtId=\u00220\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-cell-values",
+          "markers": [
+            "\u003Cc r=\u0022A1\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-container",
+          "markers": [
+            "[Content_Types].xml"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-inline-strings",
+          "markers": [
+            "\u003Cis\u003E\u003Ct xml:space=\u0022preserve\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-workbook",
+          "markers": [
+            "\u003Csheets\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-worksheet",
+          "markers": [
+            "\u003CsheetData\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-xml-hardening",
+          "markers": [
+            "\u003C?xml version=\u00221.0\u0022 encoding=\u0022UTF-8\u0022 standalone=\u0022yes\u0022?\u003E"
+          ]
+        },
+        {
+          "featureId": "F-STY-alignment",
+          "markers": [
+            "\u003Calignment horizontal=\u0022centerContinuous\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-STY-borders",
+          "markers": [
+            "\u003Cborders count="
+          ]
+        },
+        {
+          "featureId": "F-STY-fills-pattern",
+          "markers": [
+            "patternType=\u0022gray125\u0022"
+          ]
+        },
+        {
+          "featureId": "F-STY-fonts",
+          "markers": [
+            "\u003Cfonts count="
+          ]
+        },
+        {
+          "featureId": "F-STY-numfmt-table",
+          "markers": [
+            "\u003CcellXfs count="
+          ]
+        },
+        {
+          "featureId": "F-STY-xf-resolution",
+          "markers": [
+            "\u003CcellStyleXfs count=\u00221\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-metric-subst",
+          "markers": [
+            "\u003Cname val=\u0022Aptos Narrow\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-resolution",
+          "markers": [
+            "\u003Cname val=\u0022Aptos Narrow\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-vertical",
+          "markers": [
+            "textRotation=\u0022255\u0022"
+          ]
+        }
+      ],
+      "notes": "FS-03\u0027s under-covered print surface: centre-continuous and fill alignment, stacked text, a variant header/footer, pageSetup/@errors=NA, and a sheet background image."
+    },
+    {
+      "id": "PUB-0335",
+      "title": "num-gap-formats-baseline",
+      "workbook": "workbook.xlsx",
+      "sha256": "cb0210185108f540ec01db9924f11d26feb2395efcd721c689e8523a97568b68",
+      "bytes": 5985,
+      "sizeClass": "S",
+      "locale": "en-US",
+      "smoke": true,
+      "features": [
+        "F-LAY-centering",
+        "F-LAY-col-default",
+        "F-LAY-col-width",
+        "F-LAY-margins",
+        "F-LAY-paper",
+        "F-LAY-row-height",
+        "F-NUM-builtin",
+        "F-NUM-condition",
+        "F-NUM-date",
+        "F-NUM-elapsed",
+        "F-NUM-general",
+        "F-NUM-scaling",
+        "F-NUM-sections",
+        "F-NUM-subsecond",
+        "F-PARSE-cell-values",
+        "F-PARSE-container",
+        "F-PARSE-inline-strings",
+        "F-PARSE-workbook",
+        "F-PARSE-worksheet",
+        "F-PARSE-xml-hardening",
+        "F-STY-borders",
+        "F-STY-fills-pattern",
+        "F-STY-fonts",
+        "F-STY-numfmt-table",
+        "F-STY-xf-resolution",
+        "F-TXT-metric-subst",
+        "F-TXT-resolution"
+      ],
+      "tags": [
+        {
+          "featureId": "F-LAY-centering",
+          "markers": [
+            "\u003CprintOptions horizontalCentered=\u00221\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-default",
+          "markers": [
+            "defaultColWidth="
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-width",
+          "markers": [
+            "customWidth=\u00221\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-margins",
+          "markers": [
+            "\u003CpageMargins left="
+          ]
+        },
+        {
+          "featureId": "F-LAY-paper",
+          "markers": [
+            "\u003CpageSetup paperSize=\u00229\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-row-height",
+          "markers": [
+            "defaultRowHeight="
+          ]
+        },
+        {
+          "featureId": "F-NUM-builtin",
+          "markers": [
+            "numFmtId=\u002214\u0022"
+          ]
+        },
+        {
+          "featureId": "F-NUM-condition",
+          "markers": [
+            "[\u0026gt;=100]"
+          ]
+        },
+        {
+          "featureId": "F-NUM-date",
+          "markers": [
+            "numFmtId=\u002214\u0022"
+          ]
+        },
+        {
+          "featureId": "F-NUM-elapsed",
+          "markers": [
+            "[h]:mm:ss"
+          ]
+        },
+        {
+          "featureId": "F-NUM-general",
+          "markers": [
+            "numFmtId=\u00220\u0022"
+          ]
+        },
+        {
+          "featureId": "F-NUM-scaling",
+          "markers": [
+            "formatCode=\u0022#,##0,\u0022"
+          ]
+        },
+        {
+          "featureId": "F-NUM-sections",
+          "markers": [
+            ";[\u0026lt;100]"
+          ]
+        },
+        {
+          "featureId": "F-NUM-subsecond",
+          "markers": [
+            "hh:mm:ss.000"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-cell-values",
+          "markers": [
+            "\u003Cc r=\u0022A1\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-container",
+          "markers": [
+            "[Content_Types].xml"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-inline-strings",
+          "markers": [
+            "\u003Cis\u003E\u003Ct xml:space=\u0022preserve\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-workbook",
+          "markers": [
+            "\u003Csheets\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-worksheet",
+          "markers": [
+            "\u003CsheetData\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-xml-hardening",
+          "markers": [
+            "\u003C?xml version=\u00221.0\u0022 encoding=\u0022UTF-8\u0022 standalone=\u0022yes\u0022?\u003E"
+          ]
+        },
+        {
+          "featureId": "F-STY-borders",
+          "markers": [
+            "\u003Cborders count="
+          ]
+        },
+        {
+          "featureId": "F-STY-fills-pattern",
+          "markers": [
+            "patternType=\u0022gray125\u0022"
+          ]
+        },
+        {
+          "featureId": "F-STY-fonts",
+          "markers": [
+            "\u003Cfonts count="
+          ]
+        },
+        {
+          "featureId": "F-STY-numfmt-table",
+          "markers": [
+            "\u003CcellXfs count="
+          ]
+        },
+        {
+          "featureId": "F-STY-xf-resolution",
+          "markers": [
+            "\u003CcellStyleXfs count=\u00221\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-metric-subst",
+          "markers": [
+            "\u003Cname val=\u0022Calibri\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-resolution",
+          "markers": [
+            "\u003Cname val=\u0022Calibri\u0022/\u003E"
+          ]
+        }
+      ],
+      "notes": "FS-02\u0027s four under-covered token families in one style table: a two-section conditional code, elapsed time, trailing-comma scaling and sub-seconds."
+    },
+    {
+      "id": "PUB-0336",
+      "title": "num-gap-formats-variants",
+      "workbook": "workbook.xlsx",
+      "sha256": "22dd0405c0c7f9567f988aaccd013f287d5eb85a4da218fb0281ff77c9d8b684",
+      "bytes": 5967,
+      "sizeClass": "S",
+      "locale": "en-US",
+      "smoke": false,
+      "features": [
+        "F-LAY-centering",
+        "F-LAY-col-default",
+        "F-LAY-col-width",
+        "F-LAY-margins",
+        "F-LAY-paper",
+        "F-LAY-row-height",
+        "F-NUM-builtin",
+        "F-NUM-color",
+        "F-NUM-condition",
+        "F-NUM-date",
+        "F-NUM-elapsed",
+        "F-NUM-general",
+        "F-NUM-scaling",
+        "F-NUM-sections",
+        "F-NUM-subsecond",
+        "F-PARSE-cell-values",
+        "F-PARSE-container",
+        "F-PARSE-inline-strings",
+        "F-PARSE-workbook",
+        "F-PARSE-worksheet",
+        "F-PARSE-xml-hardening",
+        "F-STY-borders",
+        "F-STY-fills-pattern",
+        "F-STY-fonts",
+        "F-STY-numfmt-table",
+        "F-STY-xf-resolution",
+        "F-TXT-metric-subst",
+        "F-TXT-resolution"
+      ],
+      "tags": [
+        {
+          "featureId": "F-LAY-centering",
+          "markers": [
+            "\u003CprintOptions horizontalCentered=\u00221\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-default",
+          "markers": [
+            "defaultColWidth="
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-width",
+          "markers": [
+            "customWidth=\u00221\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-margins",
+          "markers": [
+            "\u003CpageMargins left="
+          ]
+        },
+        {
+          "featureId": "F-LAY-paper",
+          "markers": [
+            "\u003CpageSetup paperSize=\u00229\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-row-height",
+          "markers": [
+            "defaultRowHeight="
+          ]
+        },
+        {
+          "featureId": "F-NUM-builtin",
+          "markers": [
+            "numFmtId=\u002214\u0022"
+          ]
+        },
+        {
+          "featureId": "F-NUM-color",
+          "markers": [
+            "[Red]"
+          ]
+        },
+        {
+          "featureId": "F-NUM-condition",
+          "markers": [
+            "[\u0026lt;0]"
+          ]
+        },
+        {
+          "featureId": "F-NUM-date",
+          "markers": [
+            "numFmtId=\u002214\u0022"
+          ]
+        },
+        {
+          "featureId": "F-NUM-elapsed",
+          "markers": [
+            "[mm]:ss"
+          ]
+        },
+        {
+          "featureId": "F-NUM-general",
+          "markers": [
+            "numFmtId=\u00220\u0022"
+          ]
+        },
+        {
+          "featureId": "F-NUM-scaling",
+          "markers": [
+            "0.0,,"
+          ]
+        },
+        {
+          "featureId": "F-NUM-sections",
+          "markers": [
+            ";[\u0026gt;=0]"
+          ]
+        },
+        {
+          "featureId": "F-NUM-subsecond",
+          "markers": [
+            "mm:ss.0"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-cell-values",
+          "markers": [
+            "\u003Cc r=\u0022A1\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-container",
+          "markers": [
+            "[Content_Types].xml"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-inline-strings",
+          "markers": [
+            "\u003Cis\u003E\u003Ct xml:space=\u0022preserve\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-workbook",
+          "markers": [
+            "\u003Csheets\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-worksheet",
+          "markers": [
+            "\u003CsheetData\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-xml-hardening",
+          "markers": [
+            "\u003C?xml version=\u00221.0\u0022 encoding=\u0022UTF-8\u0022 standalone=\u0022yes\u0022?\u003E"
+          ]
+        },
+        {
+          "featureId": "F-STY-borders",
+          "markers": [
+            "\u003Cborders count="
+          ]
+        },
+        {
+          "featureId": "F-STY-fills-pattern",
+          "markers": [
+            "patternType=\u0022gray125\u0022"
+          ]
+        },
+        {
+          "featureId": "F-STY-fonts",
+          "markers": [
+            "\u003Cfonts count="
+          ]
+        },
+        {
+          "featureId": "F-STY-numfmt-table",
+          "markers": [
+            "\u003CcellXfs count="
+          ]
+        },
+        {
+          "featureId": "F-STY-xf-resolution",
+          "markers": [
+            "\u003CcellStyleXfs count=\u00221\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-metric-subst",
+          "markers": [
+            "\u003Cname val=\u0022Calibri\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-resolution",
+          "markers": [
+            "\u003Cname val=\u0022Calibri\u0022/\u003E"
+          ]
+        }
+      ],
+      "notes": "FS-02\u0027s four under-covered token families in one style table: a two-section conditional code, elapsed time, trailing-comma scaling and sub-seconds."
+    },
+    {
+      "id": "PUB-0337",
+      "title": "num-gap-formats-de",
+      "workbook": "workbook.xlsx",
+      "sha256": "99ea1dddabbc76a497270d694d41ce9ce82404fbc4c2ea17594aef71800bb970",
+      "bytes": 5984,
+      "sizeClass": "S",
+      "locale": "de-DE",
+      "smoke": true,
+      "features": [
+        "F-LAY-centering",
+        "F-LAY-col-default",
+        "F-LAY-col-width",
+        "F-LAY-margins",
+        "F-LAY-paper",
+        "F-LAY-row-height",
+        "F-NUM-builtin",
+        "F-NUM-condition",
+        "F-NUM-date",
+        "F-NUM-elapsed",
+        "F-NUM-general",
+        "F-NUM-grouping",
+        "F-NUM-scaling",
+        "F-NUM-sections",
+        "F-NUM-subsecond",
+        "F-PARSE-cell-values",
+        "F-PARSE-container",
+        "F-PARSE-inline-strings",
+        "F-PARSE-workbook",
+        "F-PARSE-worksheet",
+        "F-PARSE-xml-hardening",
+        "F-STY-borders",
+        "F-STY-fills-pattern",
+        "F-STY-fonts",
+        "F-STY-numfmt-table",
+        "F-STY-xf-resolution",
+        "F-TXT-metric-subst",
+        "F-TXT-resolution"
+      ],
+      "tags": [
+        {
+          "featureId": "F-LAY-centering",
+          "markers": [
+            "\u003CprintOptions horizontalCentered=\u00221\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-default",
+          "markers": [
+            "defaultColWidth="
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-width",
+          "markers": [
+            "customWidth=\u00221\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-margins",
+          "markers": [
+            "\u003CpageMargins left="
+          ]
+        },
+        {
+          "featureId": "F-LAY-paper",
+          "markers": [
+            "\u003CpageSetup paperSize=\u00229\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-row-height",
+          "markers": [
+            "defaultRowHeight="
+          ]
+        },
+        {
+          "featureId": "F-NUM-builtin",
+          "markers": [
+            "numFmtId=\u002214\u0022"
+          ]
+        },
+        {
+          "featureId": "F-NUM-condition",
+          "markers": [
+            "[\u0026gt;=1000]"
+          ]
+        },
+        {
+          "featureId": "F-NUM-date",
+          "markers": [
+            "numFmtId=\u002214\u0022"
+          ]
+        },
+        {
+          "featureId": "F-NUM-elapsed",
+          "markers": [
+            "[ss].0"
+          ]
+        },
+        {
+          "featureId": "F-NUM-general",
+          "markers": [
+            "numFmtId=\u00220\u0022"
+          ]
+        },
+        {
+          "featureId": "F-NUM-grouping",
+          "markers": [
+            "#,##0.0"
+          ]
+        },
+        {
+          "featureId": "F-NUM-scaling",
+          "markers": [
+            "#,##0.0,"
+          ]
+        },
+        {
+          "featureId": "F-NUM-sections",
+          "markers": [
+            ";[\u0026lt;1000]"
+          ]
+        },
+        {
+          "featureId": "F-NUM-subsecond",
+          "markers": [
+            "h:mm:ss.00"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-cell-values",
+          "markers": [
+            "\u003Cc r=\u0022A1\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-container",
+          "markers": [
+            "[Content_Types].xml"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-inline-strings",
+          "markers": [
+            "\u003Cis\u003E\u003Ct xml:space=\u0022preserve\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-workbook",
+          "markers": [
+            "\u003Csheets\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-worksheet",
+          "markers": [
+            "\u003CsheetData\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-xml-hardening",
+          "markers": [
+            "\u003C?xml version=\u00221.0\u0022 encoding=\u0022UTF-8\u0022 standalone=\u0022yes\u0022?\u003E"
+          ]
+        },
+        {
+          "featureId": "F-STY-borders",
+          "markers": [
+            "\u003Cborders count="
+          ]
+        },
+        {
+          "featureId": "F-STY-fills-pattern",
+          "markers": [
+            "patternType=\u0022gray125\u0022"
+          ]
+        },
+        {
+          "featureId": "F-STY-fonts",
+          "markers": [
+            "\u003Cfonts count="
+          ]
+        },
+        {
+          "featureId": "F-STY-numfmt-table",
+          "markers": [
+            "\u003CcellXfs count="
+          ]
+        },
+        {
+          "featureId": "F-STY-xf-resolution",
+          "markers": [
+            "\u003CcellStyleXfs count=\u00221\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-metric-subst",
+          "markers": [
+            "\u003Cname val=\u0022Aptos Narrow\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-resolution",
+          "markers": [
+            "\u003Cname val=\u0022Aptos Narrow\u0022/\u003E"
+          ]
+        }
+      ],
+      "notes": "FS-02\u0027s four under-covered token families in one style table: a two-section conditional code, elapsed time, trailing-comma scaling and sub-seconds."
+    },
+    {
+      "id": "PUB-0338",
+      "title": "rec-gap-cache-baseline",
+      "workbook": "workbook.xlsx",
+      "sha256": "80ef8f6d696c4cea502fd49fb32151f6ad189b17b9564b6ec4252fd5f6131657",
+      "bytes": 6568,
+      "sizeClass": "S",
+      "locale": "en-US",
+      "smoke": true,
+      "features": [
+        "F-LAY-centering",
+        "F-LAY-col-default",
+        "F-LAY-col-width",
+        "F-LAY-margins",
+        "F-LAY-paper",
+        "F-LAY-row-height",
+        "F-NUM-general",
+        "F-PARSE-cell-values",
+        "F-PARSE-container",
+        "F-PARSE-formula-cached",
+        "F-PARSE-inline-strings",
+        "F-PARSE-workbook",
+        "F-PARSE-worksheet",
+        "F-PARSE-xml-hardening",
+        "F-REC-cached-values",
+        "F-REC-dynamic-array-cached",
+        "F-REC-missing-cache",
+        "F-REC-shared-formula",
+        "F-STY-borders",
+        "F-STY-fills-pattern",
+        "F-STY-fonts",
+        "F-STY-numfmt-table",
+        "F-STY-xf-resolution",
+        "F-TXT-metric-subst",
+        "F-TXT-resolution"
+      ],
+      "tags": [
+        {
+          "featureId": "F-LAY-centering",
+          "markers": [
+            "\u003CprintOptions horizontalCentered=\u00221\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-default",
+          "markers": [
+            "defaultColWidth="
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-width",
+          "markers": [
+            "customWidth=\u00221\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-margins",
+          "markers": [
+            "\u003CpageMargins left="
+          ]
+        },
+        {
+          "featureId": "F-LAY-paper",
+          "markers": [
+            "\u003CpageSetup paperSize=\u00229\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-row-height",
+          "markers": [
+            "defaultRowHeight="
+          ]
+        },
+        {
+          "featureId": "F-NUM-general",
+          "markers": [
+            "numFmtId=\u00220\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-cell-values",
+          "markers": [
+            "\u003Cc r=\u0022A1\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-container",
+          "markers": [
+            "[Content_Types].xml"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-formula-cached",
+          "markers": [
+            "\u003Cf t=\u0022array\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-inline-strings",
+          "markers": [
+            "\u003Cis\u003E\u003Ct xml:space=\u0022preserve\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-workbook",
+          "markers": [
+            "\u003Csheets\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-worksheet",
+          "markers": [
+            "\u003CsheetData\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-xml-hardening",
+          "markers": [
+            "\u003C?xml version=\u00221.0\u0022 encoding=\u0022UTF-8\u0022 standalone=\u0022yes\u0022?\u003E"
+          ]
+        },
+        {
+          "featureId": "F-REC-cached-values",
+          "markers": [
+            "\u003Cf t=\u0022shared\u0022 ref=\u0022D2:D4\u0022 si=\u00220\u0022\u003EC2*2\u003C/f\u003E\u003Cv\u003E20\u003C/v\u003E"
+          ]
+        },
+        {
+          "featureId": "F-REC-dynamic-array-cached",
+          "markers": [
+            "xl/metadata.xml",
+            "cm=\u00221\u0022",
+            "t=\u0022array\u0022"
+          ]
+        },
+        {
+          "featureId": "F-REC-missing-cache",
+          "markers": [
+            "\u003Cc r=\u0022E2\u0022\u003E\u003Cf\u003EC2\u002BC3\u003C/f\u003E\u003C/c\u003E"
+          ]
+        },
+        {
+          "featureId": "F-REC-shared-formula",
+          "markers": [
+            "t=\u0022shared\u0022"
+          ]
+        },
+        {
+          "featureId": "F-STY-borders",
+          "markers": [
+            "\u003Cborders count="
+          ]
+        },
+        {
+          "featureId": "F-STY-fills-pattern",
+          "markers": [
+            "patternType=\u0022gray125\u0022"
+          ]
+        },
+        {
+          "featureId": "F-STY-fonts",
+          "markers": [
+            "\u003Cfonts count="
+          ]
+        },
+        {
+          "featureId": "F-STY-numfmt-table",
+          "markers": [
+            "\u003CcellXfs count="
+          ]
+        },
+        {
+          "featureId": "F-STY-xf-resolution",
+          "markers": [
+            "\u003CcellStyleXfs count=\u00221\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-metric-subst",
+          "markers": [
+            "\u003Cname val=\u0022Calibri\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-resolution",
+          "markers": [
+            "\u003Cname val=\u0022Calibri\u0022/\u003E"
+          ]
+        }
+      ],
+      "notes": "FS-11\u0027s two under-covered cache cases: a dynamic-array spill with its cell metadata (SEQUENCE(3)), and a formula cell carrying no cached value."
+    },
+    {
+      "id": "PUB-0339",
+      "title": "rec-gap-cache-variants",
+      "workbook": "workbook.xlsx",
+      "sha256": "a73f8acd1c651e6617e3efbeb0c4978715bca19dad4423a6e9e4c33be6c13c6b",
+      "bytes": 6570,
+      "sizeClass": "S",
+      "locale": "en-US",
+      "smoke": false,
+      "features": [
+        "F-LAY-centering",
+        "F-LAY-col-default",
+        "F-LAY-col-width",
+        "F-LAY-margins",
+        "F-LAY-paper",
+        "F-LAY-row-height",
+        "F-NUM-general",
+        "F-PARSE-cell-values",
+        "F-PARSE-container",
+        "F-PARSE-formula-cached",
+        "F-PARSE-inline-strings",
+        "F-PARSE-workbook",
+        "F-PARSE-worksheet",
+        "F-PARSE-xml-hardening",
+        "F-REC-cached-values",
+        "F-REC-dynamic-array-cached",
+        "F-REC-missing-cache",
+        "F-REC-shared-formula",
+        "F-STY-borders",
+        "F-STY-fills-pattern",
+        "F-STY-fonts",
+        "F-STY-numfmt-table",
+        "F-STY-xf-resolution",
+        "F-TXT-metric-subst",
+        "F-TXT-resolution"
+      ],
+      "tags": [
+        {
+          "featureId": "F-LAY-centering",
+          "markers": [
+            "\u003CprintOptions horizontalCentered=\u00221\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-default",
+          "markers": [
+            "defaultColWidth="
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-width",
+          "markers": [
+            "customWidth=\u00221\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-margins",
+          "markers": [
+            "\u003CpageMargins left="
+          ]
+        },
+        {
+          "featureId": "F-LAY-paper",
+          "markers": [
+            "\u003CpageSetup paperSize=\u00229\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-row-height",
+          "markers": [
+            "defaultRowHeight="
+          ]
+        },
+        {
+          "featureId": "F-NUM-general",
+          "markers": [
+            "numFmtId=\u00220\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-cell-values",
+          "markers": [
+            "\u003Cc r=\u0022A1\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-container",
+          "markers": [
+            "[Content_Types].xml"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-formula-cached",
+          "markers": [
+            "\u003Cf t=\u0022array\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-inline-strings",
+          "markers": [
+            "\u003Cis\u003E\u003Ct xml:space=\u0022preserve\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-workbook",
+          "markers": [
+            "\u003Csheets\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-worksheet",
+          "markers": [
+            "\u003CsheetData\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-xml-hardening",
+          "markers": [
+            "\u003C?xml version=\u00221.0\u0022 encoding=\u0022UTF-8\u0022 standalone=\u0022yes\u0022?\u003E"
+          ]
+        },
+        {
+          "featureId": "F-REC-cached-values",
+          "markers": [
+            "\u003Cf t=\u0022shared\u0022 ref=\u0022D2:D4\u0022 si=\u00220\u0022\u003EC2*2\u003C/f\u003E\u003Cv\u003E20\u003C/v\u003E"
+          ]
+        },
+        {
+          "featureId": "F-REC-dynamic-array-cached",
+          "markers": [
+            "xl/metadata.xml",
+            "cm=\u00221\u0022",
+            "t=\u0022array\u0022"
+          ]
+        },
+        {
+          "featureId": "F-REC-missing-cache",
+          "markers": [
+            "\u003Cc r=\u0022E2\u0022\u003E\u003Cf\u003EC2\u002BC3\u003C/f\u003E\u003C/c\u003E"
+          ]
+        },
+        {
+          "featureId": "F-REC-shared-formula",
+          "markers": [
+            "t=\u0022shared\u0022"
+          ]
+        },
+        {
+          "featureId": "F-STY-borders",
+          "markers": [
+            "\u003Cborders count="
+          ]
+        },
+        {
+          "featureId": "F-STY-fills-pattern",
+          "markers": [
+            "patternType=\u0022gray125\u0022"
+          ]
+        },
+        {
+          "featureId": "F-STY-fonts",
+          "markers": [
+            "\u003Cfonts count="
+          ]
+        },
+        {
+          "featureId": "F-STY-numfmt-table",
+          "markers": [
+            "\u003CcellXfs count="
+          ]
+        },
+        {
+          "featureId": "F-STY-xf-resolution",
+          "markers": [
+            "\u003CcellStyleXfs count=\u00221\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-metric-subst",
+          "markers": [
+            "\u003Cname val=\u0022Calibri\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-resolution",
+          "markers": [
+            "\u003Cname val=\u0022Calibri\u0022/\u003E"
+          ]
+        }
+      ],
+      "notes": "FS-11\u0027s two under-covered cache cases: a dynamic-array spill with its cell metadata (UNIQUE(A2:A4)), and a formula cell carrying no cached value."
+    },
+    {
+      "id": "PUB-0340",
+      "title": "rec-gap-cache-multisheet",
+      "workbook": "workbook.xlsx",
+      "sha256": "a65031099a215cb1a379ac1cfebf9a635b9bc70ec9ec7a3fba5fb64fe3ec915d",
+      "bytes": 8754,
+      "sizeClass": "S",
+      "locale": "en-US",
+      "smoke": false,
+      "features": [
+        "F-LAY-centering",
+        "F-LAY-col-default",
+        "F-LAY-col-width",
+        "F-LAY-margins",
+        "F-LAY-paper",
+        "F-LAY-row-height",
+        "F-NUM-general",
+        "F-PARSE-cell-values",
+        "F-PARSE-container",
+        "F-PARSE-formula-cached",
+        "F-PARSE-inline-strings",
+        "F-PARSE-workbook",
+        "F-PARSE-worksheet",
+        "F-PARSE-xml-hardening",
+        "F-REC-cached-values",
+        "F-REC-dynamic-array-cached",
+        "F-REC-missing-cache",
+        "F-REC-shared-formula",
+        "F-STY-borders",
+        "F-STY-fills-pattern",
+        "F-STY-fonts",
+        "F-STY-numfmt-table",
+        "F-STY-xf-resolution",
+        "F-TXT-metric-subst",
+        "F-TXT-resolution"
+      ],
+      "tags": [
+        {
+          "featureId": "F-LAY-centering",
+          "markers": [
+            "\u003CprintOptions horizontalCentered=\u00221\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-default",
+          "markers": [
+            "defaultColWidth="
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-width",
+          "markers": [
+            "customWidth=\u00221\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-margins",
+          "markers": [
+            "\u003CpageMargins left="
+          ]
+        },
+        {
+          "featureId": "F-LAY-paper",
+          "markers": [
+            "\u003CpageSetup paperSize=\u00229\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-row-height",
+          "markers": [
+            "defaultRowHeight="
+          ]
+        },
+        {
+          "featureId": "F-NUM-general",
+          "markers": [
+            "numFmtId=\u00220\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-cell-values",
+          "markers": [
+            "\u003Cc r=\u0022A1\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-container",
+          "markers": [
+            "[Content_Types].xml"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-formula-cached",
+          "markers": [
+            "\u003Cf t=\u0022array\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-inline-strings",
+          "markers": [
+            "\u003Cis\u003E\u003Ct xml:space=\u0022preserve\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-workbook",
+          "markers": [
+            "\u003Csheets\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-worksheet",
+          "markers": [
+            "\u003CsheetData\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-xml-hardening",
+          "markers": [
+            "\u003C?xml version=\u00221.0\u0022 encoding=\u0022UTF-8\u0022 standalone=\u0022yes\u0022?\u003E"
+          ]
+        },
+        {
+          "featureId": "F-REC-cached-values",
+          "markers": [
+            "\u003Cf t=\u0022shared\u0022 ref=\u0022D2:D4\u0022 si=\u00220\u0022\u003EC2*2\u003C/f\u003E\u003Cv\u003E20\u003C/v\u003E"
+          ]
+        },
+        {
+          "featureId": "F-REC-dynamic-array-cached",
+          "markers": [
+            "xl/metadata.xml",
+            "cm=\u00221\u0022",
+            "t=\u0022array\u0022"
+          ]
+        },
+        {
+          "featureId": "F-REC-missing-cache",
+          "markers": [
+            "\u003Cc r=\u0022E2\u0022\u003E\u003Cf\u003EC2\u002BC3\u003C/f\u003E\u003C/c\u003E"
+          ]
+        },
+        {
+          "featureId": "F-REC-shared-formula",
+          "markers": [
+            "t=\u0022shared\u0022"
+          ]
+        },
+        {
+          "featureId": "F-STY-borders",
+          "markers": [
+            "\u003Cborders count="
+          ]
+        },
+        {
+          "featureId": "F-STY-fills-pattern",
+          "markers": [
+            "patternType=\u0022gray125\u0022"
+          ]
+        },
+        {
+          "featureId": "F-STY-fonts",
+          "markers": [
+            "\u003Cfonts count="
+          ]
+        },
+        {
+          "featureId": "F-STY-numfmt-table",
+          "markers": [
+            "\u003CcellXfs count="
+          ]
+        },
+        {
+          "featureId": "F-STY-xf-resolution",
+          "markers": [
+            "\u003CcellStyleXfs count=\u00221\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-metric-subst",
+          "markers": [
+            "\u003Cname val=\u0022Aptos Narrow\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-resolution",
+          "markers": [
+            "\u003Cname val=\u0022Aptos Narrow\u0022/\u003E"
+          ]
+        }
+      ],
+      "notes": "FS-11\u0027s two under-covered cache cases: a dynamic-array spill with its cell metadata (SORT(C2:C4)), and a formula cell carrying no cached value."
+    },
+    {
+      "id": "PUB-0341",
+      "title": "txt-gap-runs-baseline",
+      "workbook": "workbook.xlsx",
+      "sha256": "8be90a80fccfe1c453de32591d0eefbb1ee5705b0fa8c0efd196d70d64775664",
+      "bytes": 6379,
+      "sizeClass": "S",
+      "locale": "en-US",
+      "smoke": true,
+      "features": [
+        "F-LAY-centering",
+        "F-LAY-col-default",
+        "F-LAY-col-width",
+        "F-LAY-halign",
+        "F-LAY-margins",
+        "F-LAY-paper",
+        "F-LAY-row-height",
+        "F-LAY-stacked",
+        "F-NUM-general",
+        "F-PARSE-cell-values",
+        "F-PARSE-container",
+        "F-PARSE-inline-strings",
+        "F-PARSE-rich-text",
+        "F-PARSE-shared-strings",
+        "F-PARSE-workbook",
+        "F-PARSE-worksheet",
+        "F-PARSE-xml-hardening",
+        "F-STY-alignment",
+        "F-STY-borders",
+        "F-STY-fills-pattern",
+        "F-STY-fonts",
+        "F-STY-numfmt-table",
+        "F-STY-xf-resolution",
+        "F-TXT-metric-subst",
+        "F-TXT-resolution",
+        "F-TXT-strike",
+        "F-TXT-underline",
+        "F-TXT-vertical"
+      ],
+      "tags": [
+        {
+          "featureId": "F-LAY-centering",
+          "markers": [
+            "\u003CprintOptions horizontalCentered=\u00221\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-default",
+          "markers": [
+            "defaultColWidth="
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-width",
+          "markers": [
+            "customWidth=\u00221\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-halign",
+          "markers": [
+            "horizontal=\u0022center\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-margins",
+          "markers": [
+            "\u003CpageMargins left="
+          ]
+        },
+        {
+          "featureId": "F-LAY-paper",
+          "markers": [
+            "\u003CpageSetup paperSize=\u00229\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-row-height",
+          "markers": [
+            "defaultRowHeight="
+          ]
+        },
+        {
+          "featureId": "F-LAY-stacked",
+          "markers": [
+            "textRotation=\u0022255\u0022"
+          ]
+        },
+        {
+          "featureId": "F-NUM-general",
+          "markers": [
+            "numFmtId=\u00220\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-cell-values",
+          "markers": [
+            "\u003Cc r=\u0022A1\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-container",
+          "markers": [
+            "[Content_Types].xml"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-inline-strings",
+          "markers": [
+            "\u003Cis\u003E\u003Ct xml:space=\u0022preserve\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-rich-text",
+          "markers": [
+            "\u003Cr\u003E\u003CrPr\u003E\u003Cstrike/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-shared-strings",
+          "markers": [
+            "\u003Csst xmlns="
+          ]
+        },
+        {
+          "featureId": "F-PARSE-workbook",
+          "markers": [
+            "\u003Csheets\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-worksheet",
+          "markers": [
+            "\u003CsheetData\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-xml-hardening",
+          "markers": [
+            "\u003C?xml version=\u00221.0\u0022 encoding=\u0022UTF-8\u0022 standalone=\u0022yes\u0022?\u003E"
+          ]
+        },
+        {
+          "featureId": "F-STY-alignment",
+          "markers": [
+            "\u003Calignment textRotation=\u0022255\u0022"
+          ]
+        },
+        {
+          "featureId": "F-STY-borders",
+          "markers": [
+            "\u003Cborders count="
+          ]
+        },
+        {
+          "featureId": "F-STY-fills-pattern",
+          "markers": [
+            "patternType=\u0022gray125\u0022"
+          ]
+        },
+        {
+          "featureId": "F-STY-fonts",
+          "markers": [
+            "\u003Cfonts count="
+          ]
+        },
+        {
+          "featureId": "F-STY-numfmt-table",
+          "markers": [
+            "\u003CcellXfs count="
+          ]
+        },
+        {
+          "featureId": "F-STY-xf-resolution",
+          "markers": [
+            "\u003CcellStyleXfs count=\u00221\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-metric-subst",
+          "markers": [
+            "\u003Cname val=\u0022Calibri\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-resolution",
+          "markers": [
+            "\u003Cname val=\u0022Calibri\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-strike",
+          "markers": [
+            "\u003Cstrike/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-underline",
+          "markers": [
+            "\u003Cu val=\u0022single\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-vertical",
+          "markers": [
+            "textRotation=\u0022255\u0022"
+          ]
+        }
+      ],
+      "notes": "FS-06\u0027s two under-covered run properties: strikethrough on a cell font and inside a rich run, and rotation 255 \u2014 the one rotation that stacks glyphs."
+    },
+    {
+      "id": "PUB-0342",
+      "title": "txt-gap-runs-variants",
+      "workbook": "workbook.xlsx",
+      "sha256": "95f158fc5a3844b25189964349467d6ad7e7913e42157dbb7d0895f1b2b5fb32",
+      "bytes": 6379,
+      "sizeClass": "S",
+      "locale": "en-US",
+      "smoke": false,
+      "features": [
+        "F-LAY-centering",
+        "F-LAY-col-default",
+        "F-LAY-col-width",
+        "F-LAY-halign",
+        "F-LAY-margins",
+        "F-LAY-paper",
+        "F-LAY-row-height",
+        "F-LAY-stacked",
+        "F-NUM-general",
+        "F-PARSE-cell-values",
+        "F-PARSE-container",
+        "F-PARSE-inline-strings",
+        "F-PARSE-rich-text",
+        "F-PARSE-shared-strings",
+        "F-PARSE-workbook",
+        "F-PARSE-worksheet",
+        "F-PARSE-xml-hardening",
+        "F-STY-alignment",
+        "F-STY-borders",
+        "F-STY-fills-pattern",
+        "F-STY-fonts",
+        "F-STY-numfmt-table",
+        "F-STY-xf-resolution",
+        "F-TXT-metric-subst",
+        "F-TXT-resolution",
+        "F-TXT-strike",
+        "F-TXT-underline",
+        "F-TXT-vertical"
+      ],
+      "tags": [
+        {
+          "featureId": "F-LAY-centering",
+          "markers": [
+            "\u003CprintOptions horizontalCentered=\u00221\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-default",
+          "markers": [
+            "defaultColWidth="
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-width",
+          "markers": [
+            "customWidth=\u00221\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-halign",
+          "markers": [
+            "horizontal=\u0022center\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-margins",
+          "markers": [
+            "\u003CpageMargins left="
+          ]
+        },
+        {
+          "featureId": "F-LAY-paper",
+          "markers": [
+            "\u003CpageSetup paperSize=\u00229\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-row-height",
+          "markers": [
+            "defaultRowHeight="
+          ]
+        },
+        {
+          "featureId": "F-LAY-stacked",
+          "markers": [
+            "textRotation=\u0022255\u0022"
+          ]
+        },
+        {
+          "featureId": "F-NUM-general",
+          "markers": [
+            "numFmtId=\u00220\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-cell-values",
+          "markers": [
+            "\u003Cc r=\u0022A1\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-container",
+          "markers": [
+            "[Content_Types].xml"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-inline-strings",
+          "markers": [
+            "\u003Cis\u003E\u003Ct xml:space=\u0022preserve\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-rich-text",
+          "markers": [
+            "\u003Cr\u003E\u003CrPr\u003E\u003Cstrike/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-shared-strings",
+          "markers": [
+            "\u003Csst xmlns="
+          ]
+        },
+        {
+          "featureId": "F-PARSE-workbook",
+          "markers": [
+            "\u003Csheets\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-worksheet",
+          "markers": [
+            "\u003CsheetData\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-xml-hardening",
+          "markers": [
+            "\u003C?xml version=\u00221.0\u0022 encoding=\u0022UTF-8\u0022 standalone=\u0022yes\u0022?\u003E"
+          ]
+        },
+        {
+          "featureId": "F-STY-alignment",
+          "markers": [
+            "\u003Calignment textRotation=\u0022255\u0022"
+          ]
+        },
+        {
+          "featureId": "F-STY-borders",
+          "markers": [
+            "\u003Cborders count="
+          ]
+        },
+        {
+          "featureId": "F-STY-fills-pattern",
+          "markers": [
+            "patternType=\u0022gray125\u0022"
+          ]
+        },
+        {
+          "featureId": "F-STY-fonts",
+          "markers": [
+            "\u003Cfonts count="
+          ]
+        },
+        {
+          "featureId": "F-STY-numfmt-table",
+          "markers": [
+            "\u003CcellXfs count="
+          ]
+        },
+        {
+          "featureId": "F-STY-xf-resolution",
+          "markers": [
+            "\u003CcellStyleXfs count=\u00221\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-metric-subst",
+          "markers": [
+            "\u003Cname val=\u0022Calibri\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-resolution",
+          "markers": [
+            "\u003Cname val=\u0022Calibri\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-strike",
+          "markers": [
+            "\u003Cstrike/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-underline",
+          "markers": [
+            "\u003Cu val=\u0022double\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-vertical",
+          "markers": [
+            "textRotation=\u0022255\u0022"
+          ]
+        }
+      ],
+      "notes": "FS-06\u0027s two under-covered run properties: strikethrough on a cell font and inside a rich run, and rotation 255 \u2014 the one rotation that stacks glyphs."
+    },
+    {
+      "id": "PUB-0343",
+      "title": "txt-gap-runs-aptos",
+      "workbook": "workbook.xlsx",
+      "sha256": "43df04a8f02ab9c470203d56e45f6874fafaf6cd6014c8d1a67ddcff3d6d1a96",
+      "bytes": 6404,
+      "sizeClass": "S",
+      "locale": "en-US",
+      "smoke": true,
+      "features": [
+        "F-LAY-centering",
+        "F-LAY-col-default",
+        "F-LAY-col-width",
+        "F-LAY-halign",
+        "F-LAY-margins",
+        "F-LAY-paper",
+        "F-LAY-row-height",
+        "F-LAY-stacked",
+        "F-NUM-general",
+        "F-PARSE-cell-values",
+        "F-PARSE-container",
+        "F-PARSE-inline-strings",
+        "F-PARSE-rich-text",
+        "F-PARSE-shared-strings",
+        "F-PARSE-workbook",
+        "F-PARSE-worksheet",
+        "F-PARSE-xml-hardening",
+        "F-STY-alignment",
+        "F-STY-borders",
+        "F-STY-fills-pattern",
+        "F-STY-fonts",
+        "F-STY-numfmt-table",
+        "F-STY-xf-resolution",
+        "F-TXT-metric-subst",
+        "F-TXT-resolution",
+        "F-TXT-strike",
+        "F-TXT-underline",
+        "F-TXT-vertical"
+      ],
+      "tags": [
+        {
+          "featureId": "F-LAY-centering",
+          "markers": [
+            "\u003CprintOptions horizontalCentered=\u00221\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-default",
+          "markers": [
+            "defaultColWidth="
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-width",
+          "markers": [
+            "customWidth=\u00221\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-halign",
+          "markers": [
+            "horizontal=\u0022center\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-margins",
+          "markers": [
+            "\u003CpageMargins left="
+          ]
+        },
+        {
+          "featureId": "F-LAY-paper",
+          "markers": [
+            "\u003CpageSetup paperSize=\u00229\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-row-height",
+          "markers": [
+            "defaultRowHeight="
+          ]
+        },
+        {
+          "featureId": "F-LAY-stacked",
+          "markers": [
+            "textRotation=\u0022255\u0022"
+          ]
+        },
+        {
+          "featureId": "F-NUM-general",
+          "markers": [
+            "numFmtId=\u00220\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-cell-values",
+          "markers": [
+            "\u003Cc r=\u0022A1\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-container",
+          "markers": [
+            "[Content_Types].xml"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-inline-strings",
+          "markers": [
+            "\u003Cis\u003E\u003Ct xml:space=\u0022preserve\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-rich-text",
+          "markers": [
+            "\u003Cr\u003E\u003CrPr\u003E\u003Cstrike/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-shared-strings",
+          "markers": [
+            "\u003Csst xmlns="
+          ]
+        },
+        {
+          "featureId": "F-PARSE-workbook",
+          "markers": [
+            "\u003Csheets\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-worksheet",
+          "markers": [
+            "\u003CsheetData\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-xml-hardening",
+          "markers": [
+            "\u003C?xml version=\u00221.0\u0022 encoding=\u0022UTF-8\u0022 standalone=\u0022yes\u0022?\u003E"
+          ]
+        },
+        {
+          "featureId": "F-STY-alignment",
+          "markers": [
+            "\u003Calignment textRotation=\u0022255\u0022"
+          ]
+        },
+        {
+          "featureId": "F-STY-borders",
+          "markers": [
+            "\u003Cborders count="
+          ]
+        },
+        {
+          "featureId": "F-STY-fills-pattern",
+          "markers": [
+            "patternType=\u0022gray125\u0022"
+          ]
+        },
+        {
+          "featureId": "F-STY-fonts",
+          "markers": [
+            "\u003Cfonts count="
+          ]
+        },
+        {
+          "featureId": "F-STY-numfmt-table",
+          "markers": [
+            "\u003CcellXfs count="
+          ]
+        },
+        {
+          "featureId": "F-STY-xf-resolution",
+          "markers": [
+            "\u003CcellStyleXfs count=\u00221\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-metric-subst",
+          "markers": [
+            "\u003Cname val=\u0022Aptos Narrow\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-resolution",
+          "markers": [
+            "\u003Cname val=\u0022Aptos Narrow\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-strike",
+          "markers": [
+            "\u003Cstrike/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-underline",
+          "markers": [
+            "\u003Cu val=\u0022singleAccounting\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-vertical",
+          "markers": [
+            "textRotation=\u0022255\u0022"
+          ]
+        }
+      ],
+      "notes": "FS-06\u0027s two under-covered run properties: strikethrough on a cell font and inside a rich run, and rotation 255 \u2014 the one rotation that stacks glyphs."
+    },
+    {
+      "id": "PUB-0344",
+      "title": "flag-macros-only",
+      "workbook": "workbook.xlsm",
+      "sha256": "2b07929cc94d93b141ba24e70998f4a2bd3e5ea8c36ff64f2f22986060e24abe",
+      "bytes": 6840,
+      "sizeClass": "S",
+      "locale": "en-US",
+      "smoke": true,
+      "features": [
+        "F-LAY-centering",
+        "F-LAY-col-default",
+        "F-LAY-col-width",
+        "F-LAY-halign",
+        "F-LAY-margins",
+        "F-LAY-paper",
+        "F-LAY-row-height",
+        "F-NUM-general",
+        "F-PARSE-cell-values",
+        "F-PARSE-container",
+        "F-PARSE-inline-strings",
+        "F-PARSE-macros",
+        "F-PARSE-workbook",
+        "F-PARSE-worksheet",
+        "F-PARSE-xml-hardening",
+        "F-STY-alignment",
+        "F-STY-borders",
+        "F-STY-fills-pattern",
+        "F-STY-fonts",
+        "F-STY-numfmt-table",
+        "F-STY-xf-resolution",
+        "F-TXT-metric-subst",
+        "F-TXT-resolution"
+      ],
+      "tags": [
+        {
+          "featureId": "F-LAY-centering",
+          "markers": [
+            "\u003CprintOptions horizontalCentered=\u00221\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-default",
+          "markers": [
+            "defaultColWidth="
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-width",
+          "markers": [
+            "customWidth=\u00221\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-halign",
+          "markers": [
+            "horizontal=\u0022center\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-margins",
+          "markers": [
+            "\u003CpageMargins left="
+          ]
+        },
+        {
+          "featureId": "F-LAY-paper",
+          "markers": [
+            "\u003CpageSetup paperSize=\u00229\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-row-height",
+          "markers": [
+            "defaultRowHeight="
+          ]
+        },
+        {
+          "featureId": "F-NUM-general",
+          "markers": [
+            "numFmtId=\u00220\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-cell-values",
+          "markers": [
+            "\u003Cc r=\u0022A1\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-container",
+          "markers": [
+            "[Content_Types].xml"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-inline-strings",
+          "markers": [
+            "\u003Cis\u003E\u003Ct xml:space=\u0022preserve\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-macros",
+          "markers": [
+            "xl/vbaProject.bin",
+            "2006/relationships/vbaProject"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-workbook",
+          "markers": [
+            "\u003Csheets\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-worksheet",
+          "markers": [
+            "\u003CsheetData\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-xml-hardening",
+          "markers": [
+            "\u003C?xml version=\u00221.0\u0022 encoding=\u0022UTF-8\u0022 standalone=\u0022yes\u0022?\u003E"
+          ]
+        },
+        {
+          "featureId": "F-STY-alignment",
+          "markers": [
+            "\u003Calignment horizontal=\u0022center\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-STY-borders",
+          "markers": [
+            "\u003Cborders count="
+          ]
+        },
+        {
+          "featureId": "F-STY-fills-pattern",
+          "markers": [
+            "patternType=\u0022gray125\u0022"
+          ]
+        },
+        {
+          "featureId": "F-STY-fonts",
+          "markers": [
+            "\u003Cfonts count="
+          ]
+        },
+        {
+          "featureId": "F-STY-numfmt-table",
+          "markers": [
+            "\u003CcellXfs count="
+          ]
+        },
+        {
+          "featureId": "F-STY-xf-resolution",
+          "markers": [
+            "\u003CcellStyleXfs count=\u00221\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-metric-subst",
+          "markers": [
+            "\u003Cname val=\u0022Calibri\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-resolution",
+          "markers": [
+            "\u003Cname val=\u0022Calibri\u0022/\u003E"
+          ]
+        }
+      ],
+      "notes": "A VBA project part and nothing else beyond M1 \u2014 the OUT-milestone F-PARSE-macros alone."
+    },
+    {
+      "id": "PUB-0345",
+      "title": "flag-tables-only",
+      "workbook": "workbook.xlsx",
+      "sha256": "fe5b1ff656c747614990f10c287fc234a4617b57ce185d7eba7e74681113ec76",
+      "bytes": 6213,
+      "sizeClass": "S",
+      "locale": "en-US",
+      "smoke": true,
+      "features": [
+        "F-LAY-centering",
+        "F-LAY-col-default",
+        "F-LAY-col-width",
+        "F-LAY-halign",
+        "F-LAY-margins",
+        "F-LAY-paper",
+        "F-LAY-row-height",
+        "F-NUM-general",
+        "F-PARSE-cell-values",
+        "F-PARSE-container",
+        "F-PARSE-inline-strings",
+        "F-PARSE-tables",
+        "F-PARSE-workbook",
+        "F-PARSE-worksheet",
+        "F-PARSE-xml-hardening",
+        "F-STY-alignment",
+        "F-STY-borders",
+        "F-STY-fills-pattern",
+        "F-STY-fonts",
+        "F-STY-numfmt-table",
+        "F-STY-xf-resolution",
+        "F-TXT-metric-subst",
+        "F-TXT-resolution"
+      ],
+      "tags": [
+        {
+          "featureId": "F-LAY-centering",
+          "markers": [
+            "\u003CprintOptions horizontalCentered=\u00221\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-default",
+          "markers": [
+            "defaultColWidth="
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-width",
+          "markers": [
+            "customWidth=\u00221\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-halign",
+          "markers": [
+            "horizontal=\u0022center\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-margins",
+          "markers": [
+            "\u003CpageMargins left="
+          ]
+        },
+        {
+          "featureId": "F-LAY-paper",
+          "markers": [
+            "\u003CpageSetup paperSize=\u00229\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-row-height",
+          "markers": [
+            "defaultRowHeight="
+          ]
+        },
+        {
+          "featureId": "F-NUM-general",
+          "markers": [
+            "numFmtId=\u00220\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-cell-values",
+          "markers": [
+            "\u003Cc r=\u0022A1\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-container",
+          "markers": [
+            "[Content_Types].xml"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-inline-strings",
+          "markers": [
+            "\u003Cis\u003E\u003Ct xml:space=\u0022preserve\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-tables",
+          "markers": [
+            "xl/tables/table1.xml",
+            "\u003CtablePart r:id=\u0022rId1\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-workbook",
+          "markers": [
+            "\u003Csheets\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-worksheet",
+          "markers": [
+            "\u003CsheetData\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-xml-hardening",
+          "markers": [
+            "\u003C?xml version=\u00221.0\u0022 encoding=\u0022UTF-8\u0022 standalone=\u0022yes\u0022?\u003E"
+          ]
+        },
+        {
+          "featureId": "F-STY-alignment",
+          "markers": [
+            "\u003Calignment horizontal=\u0022center\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-STY-borders",
+          "markers": [
+            "\u003Cborders count="
+          ]
+        },
+        {
+          "featureId": "F-STY-fills-pattern",
+          "markers": [
+            "patternType=\u0022gray125\u0022"
+          ]
+        },
+        {
+          "featureId": "F-STY-fonts",
+          "markers": [
+            "\u003Cfonts count="
+          ]
+        },
+        {
+          "featureId": "F-STY-numfmt-table",
+          "markers": [
+            "\u003CcellXfs count="
+          ]
+        },
+        {
+          "featureId": "F-STY-xf-resolution",
+          "markers": [
+            "\u003CcellStyleXfs count=\u00221\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-metric-subst",
+          "markers": [
+            "\u003Cname val=\u0022Aptos Narrow\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-resolution",
+          "markers": [
+            "\u003Cname val=\u0022Aptos Narrow\u0022/\u003E"
+          ]
+        }
+      ],
+      "notes": "A listObject table part and nothing else beyond M1 \u2014 F-PARSE-tables alone."
+    },
+    {
+      "id": "PUB-0346",
+      "title": "flag-gradient-only",
+      "workbook": "workbook.xlsx",
+      "sha256": "cf64918f30920d7a31bf636afdffb2a89797ff87a03271df0c1fe39c67cdd68d",
+      "bytes": 5671,
+      "sizeClass": "S",
+      "locale": "en-US",
+      "smoke": true,
+      "features": [
+        "F-LAY-centering",
+        "F-LAY-col-default",
+        "F-LAY-col-width",
+        "F-LAY-halign",
+        "F-LAY-margins",
+        "F-LAY-paper",
+        "F-LAY-row-height",
+        "F-NUM-general",
+        "F-PARSE-cell-values",
+        "F-PARSE-container",
+        "F-PARSE-inline-strings",
+        "F-PARSE-workbook",
+        "F-PARSE-worksheet",
+        "F-PARSE-xml-hardening",
+        "F-STY-alignment",
+        "F-STY-borders",
+        "F-STY-fills-gradient",
+        "F-STY-fills-pattern",
+        "F-STY-fonts",
+        "F-STY-numfmt-table",
+        "F-STY-xf-resolution",
+        "F-TXT-metric-subst",
+        "F-TXT-resolution"
+      ],
+      "tags": [
+        {
+          "featureId": "F-LAY-centering",
+          "markers": [
+            "\u003CprintOptions horizontalCentered=\u00221\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-default",
+          "markers": [
+            "defaultColWidth="
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-width",
+          "markers": [
+            "customWidth=\u00221\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-halign",
+          "markers": [
+            "horizontal=\u0022center\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-margins",
+          "markers": [
+            "\u003CpageMargins left="
+          ]
+        },
+        {
+          "featureId": "F-LAY-paper",
+          "markers": [
+            "\u003CpageSetup paperSize=\u00229\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-row-height",
+          "markers": [
+            "defaultRowHeight="
+          ]
+        },
+        {
+          "featureId": "F-NUM-general",
+          "markers": [
+            "numFmtId=\u00220\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-cell-values",
+          "markers": [
+            "\u003Cc r=\u0022A1\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-container",
+          "markers": [
+            "[Content_Types].xml"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-inline-strings",
+          "markers": [
+            "\u003Cis\u003E\u003Ct xml:space=\u0022preserve\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-workbook",
+          "markers": [
+            "\u003Csheets\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-worksheet",
+          "markers": [
+            "\u003CsheetData\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-xml-hardening",
+          "markers": [
+            "\u003C?xml version=\u00221.0\u0022 encoding=\u0022UTF-8\u0022 standalone=\u0022yes\u0022?\u003E"
+          ]
+        },
+        {
+          "featureId": "F-STY-alignment",
+          "markers": [
+            "\u003Calignment horizontal=\u0022center\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-STY-borders",
+          "markers": [
+            "\u003Cborders count="
+          ]
+        },
+        {
+          "featureId": "F-STY-fills-gradient",
+          "markers": [
+            "\u003CgradientFill degree=\u002245\u0022\u003E",
+            "\u003CgradientFill type=\u0022path\u0022"
+          ]
+        },
+        {
+          "featureId": "F-STY-fills-pattern",
+          "markers": [
+            "patternType=\u0022gray125\u0022"
+          ]
+        },
+        {
+          "featureId": "F-STY-fonts",
+          "markers": [
+            "\u003Cfonts count="
+          ]
+        },
+        {
+          "featureId": "F-STY-numfmt-table",
+          "markers": [
+            "\u003CcellXfs count="
+          ]
+        },
+        {
+          "featureId": "F-STY-xf-resolution",
+          "markers": [
+            "\u003CcellStyleXfs count=\u00221\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-metric-subst",
+          "markers": [
+            "\u003Cname val=\u0022Calibri\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-resolution",
+          "markers": [
+            "\u003Cname val=\u0022Calibri\u0022/\u003E"
+          ]
+        }
+      ],
+      "notes": "Linear and path gradient fills and nothing else beyond M1 \u2014 F-STY-fills-gradient alone."
+    },
+    {
+      "id": "PUB-0347",
+      "title": "flag-data-validation-only",
+      "workbook": "workbook.xlsx",
+      "sha256": "cfa225db2cc3b62011c093ea54edd3c110d88b516799e1bd523db15f6d438d73",
+      "bytes": 5358,
+      "sizeClass": "S",
+      "locale": "en-US",
+      "smoke": false,
+      "features": [
+        "F-LAY-centering",
+        "F-LAY-col-default",
+        "F-LAY-col-width",
+        "F-LAY-halign",
+        "F-LAY-margins",
+        "F-LAY-paper",
+        "F-LAY-row-height",
+        "F-NUM-general",
+        "F-PARSE-cell-values",
+        "F-PARSE-container",
+        "F-PARSE-data-validation",
+        "F-PARSE-inline-strings",
+        "F-PARSE-workbook",
+        "F-PARSE-worksheet",
+        "F-PARSE-xml-hardening",
+        "F-STY-alignment",
+        "F-STY-borders",
+        "F-STY-fills-pattern",
+        "F-STY-fonts",
+        "F-STY-numfmt-table",
+        "F-STY-xf-resolution",
+        "F-TXT-metric-subst",
+        "F-TXT-resolution"
+      ],
+      "tags": [
+        {
+          "featureId": "F-LAY-centering",
+          "markers": [
+            "\u003CprintOptions horizontalCentered=\u00221\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-default",
+          "markers": [
+            "defaultColWidth="
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-width",
+          "markers": [
+            "customWidth=\u00221\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-halign",
+          "markers": [
+            "horizontal=\u0022center\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-margins",
+          "markers": [
+            "\u003CpageMargins left="
+          ]
+        },
+        {
+          "featureId": "F-LAY-paper",
+          "markers": [
+            "\u003CpageSetup paperSize=\u00229\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-row-height",
+          "markers": [
+            "defaultRowHeight="
+          ]
+        },
+        {
+          "featureId": "F-NUM-general",
+          "markers": [
+            "numFmtId=\u00220\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-cell-values",
+          "markers": [
+            "\u003Cc r=\u0022A1\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-container",
+          "markers": [
+            "[Content_Types].xml"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-data-validation",
+          "markers": [
+            "\u003CdataValidations count=\u00222\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-inline-strings",
+          "markers": [
+            "\u003Cis\u003E\u003Ct xml:space=\u0022preserve\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-workbook",
+          "markers": [
+            "\u003Csheets\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-worksheet",
+          "markers": [
+            "\u003CsheetData\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-xml-hardening",
+          "markers": [
+            "\u003C?xml version=\u00221.0\u0022 encoding=\u0022UTF-8\u0022 standalone=\u0022yes\u0022?\u003E"
+          ]
+        },
+        {
+          "featureId": "F-STY-alignment",
+          "markers": [
+            "\u003Calignment horizontal=\u0022center\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-STY-borders",
+          "markers": [
+            "\u003Cborders count="
+          ]
+        },
+        {
+          "featureId": "F-STY-fills-pattern",
+          "markers": [
+            "patternType=\u0022gray125\u0022"
+          ]
+        },
+        {
+          "featureId": "F-STY-fonts",
+          "markers": [
+            "\u003Cfonts count="
+          ]
+        },
+        {
+          "featureId": "F-STY-numfmt-table",
+          "markers": [
+            "\u003CcellXfs count="
+          ]
+        },
+        {
+          "featureId": "F-STY-xf-resolution",
+          "markers": [
+            "\u003CcellStyleXfs count=\u00221\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-metric-subst",
+          "markers": [
+            "\u003Cname val=\u0022Calibri\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-resolution",
+          "markers": [
+            "\u003Cname val=\u0022Calibri\u0022/\u003E"
+          ]
+        }
+      ],
+      "notes": "A list and a decimal data validation and nothing else beyond M1 \u2014 F-PARSE-data-validation alone."
+    },
+    {
+      "id": "PUB-0348",
+      "title": "flag-comments-only",
+      "workbook": "workbook.xlsx",
+      "sha256": "d5d87287047faf0807eebf8492908bfe5882b6f410360e889a824d17aa2daa39",
+      "bytes": 6040,
+      "sizeClass": "S",
+      "locale": "en-US",
+      "smoke": true,
+      "features": [
+        "F-LAY-centering",
+        "F-LAY-col-default",
+        "F-LAY-col-width",
+        "F-LAY-comments-print",
+        "F-LAY-halign",
+        "F-LAY-margins",
+        "F-LAY-paper",
+        "F-LAY-row-height",
+        "F-NUM-general",
+        "F-PARSE-cell-values",
+        "F-PARSE-container",
+        "F-PARSE-inline-strings",
+        "F-PARSE-workbook",
+        "F-PARSE-worksheet",
+        "F-PARSE-xml-hardening",
+        "F-STY-alignment",
+        "F-STY-borders",
+        "F-STY-fills-pattern",
+        "F-STY-fonts",
+        "F-STY-numfmt-table",
+        "F-STY-xf-resolution",
+        "F-TXT-metric-subst",
+        "F-TXT-resolution"
+      ],
+      "tags": [
+        {
+          "featureId": "F-LAY-centering",
+          "markers": [
+            "\u003CprintOptions horizontalCentered=\u00221\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-default",
+          "markers": [
+            "defaultColWidth="
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-width",
+          "markers": [
+            "customWidth=\u00221\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-comments-print",
+          "markers": [
+            "xl/comments1.xml",
+            "\u003CcommentList\u003E"
+          ]
+        },
+        {
+          "featureId": "F-LAY-halign",
+          "markers": [
+            "horizontal=\u0022center\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-margins",
+          "markers": [
+            "\u003CpageMargins left="
+          ]
+        },
+        {
+          "featureId": "F-LAY-paper",
+          "markers": [
+            "\u003CpageSetup paperSize=\u00229\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-row-height",
+          "markers": [
+            "defaultRowHeight="
+          ]
+        },
+        {
+          "featureId": "F-NUM-general",
+          "markers": [
+            "numFmtId=\u00220\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-cell-values",
+          "markers": [
+            "\u003Cc r=\u0022A1\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-container",
+          "markers": [
+            "[Content_Types].xml"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-inline-strings",
+          "markers": [
+            "\u003Cis\u003E\u003Ct xml:space=\u0022preserve\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-workbook",
+          "markers": [
+            "\u003Csheets\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-worksheet",
+          "markers": [
+            "\u003CsheetData\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-xml-hardening",
+          "markers": [
+            "\u003C?xml version=\u00221.0\u0022 encoding=\u0022UTF-8\u0022 standalone=\u0022yes\u0022?\u003E"
+          ]
+        },
+        {
+          "featureId": "F-STY-alignment",
+          "markers": [
+            "\u003Calignment horizontal=\u0022center\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-STY-borders",
+          "markers": [
+            "\u003Cborders count="
+          ]
+        },
+        {
+          "featureId": "F-STY-fills-pattern",
+          "markers": [
+            "patternType=\u0022gray125\u0022"
+          ]
+        },
+        {
+          "featureId": "F-STY-fonts",
+          "markers": [
+            "\u003Cfonts count="
+          ]
+        },
+        {
+          "featureId": "F-STY-numfmt-table",
+          "markers": [
+            "\u003CcellXfs count="
+          ]
+        },
+        {
+          "featureId": "F-STY-xf-resolution",
+          "markers": [
+            "\u003CcellStyleXfs count=\u00221\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-metric-subst",
+          "markers": [
+            "\u003Cname val=\u0022Calibri\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-resolution",
+          "markers": [
+            "\u003Cname val=\u0022Calibri\u0022/\u003E"
+          ]
+        }
+      ],
+      "notes": "A comments part and nothing else beyond M1 \u2014 the M6 F-LAY-comments-print alone."
+    },
+    {
+      "id": "PUB-0349",
+      "title": "flag-ole-object-only",
+      "workbook": "workbook.xlsx",
+      "sha256": "e24ac1b4337459dba309e79d8b257c7f95b701a2466a63da39db2f278714e601",
+      "bytes": 7323,
+      "sizeClass": "S",
+      "locale": "en-US",
+      "smoke": false,
+      "features": [
+        "F-LAY-centering",
+        "F-LAY-col-default",
+        "F-LAY-col-width",
+        "F-LAY-halign",
+        "F-LAY-margins",
+        "F-LAY-paper",
+        "F-LAY-row-height",
+        "F-NUM-general",
+        "F-PARSE-cell-values",
+        "F-PARSE-container",
+        "F-PARSE-embedded-objects",
+        "F-PARSE-inline-strings",
+        "F-PARSE-workbook",
+        "F-PARSE-worksheet",
+        "F-PARSE-xml-hardening",
+        "F-STY-alignment",
+        "F-STY-borders",
+        "F-STY-fills-pattern",
+        "F-STY-fonts",
+        "F-STY-numfmt-table",
+        "F-STY-xf-resolution",
+        "F-TXT-metric-subst",
+        "F-TXT-resolution"
+      ],
+      "tags": [
+        {
+          "featureId": "F-LAY-centering",
+          "markers": [
+            "\u003CprintOptions horizontalCentered=\u00221\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-default",
+          "markers": [
+            "defaultColWidth="
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-width",
+          "markers": [
+            "customWidth=\u00221\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-halign",
+          "markers": [
+            "horizontal=\u0022center\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-margins",
+          "markers": [
+            "\u003CpageMargins left="
+          ]
+        },
+        {
+          "featureId": "F-LAY-paper",
+          "markers": [
+            "\u003CpageSetup paperSize=\u00229\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-row-height",
+          "markers": [
+            "defaultRowHeight="
+          ]
+        },
+        {
+          "featureId": "F-NUM-general",
+          "markers": [
+            "numFmtId=\u00220\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-cell-values",
+          "markers": [
+            "\u003Cc r=\u0022A1\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-container",
+          "markers": [
+            "[Content_Types].xml"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-embedded-objects",
+          "markers": [
+            "xl/embeddings/oleObject1.bin",
+            "\u003ColeObject progId=\u0022Package\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-inline-strings",
+          "markers": [
+            "\u003Cis\u003E\u003Ct xml:space=\u0022preserve\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-workbook",
+          "markers": [
+            "\u003Csheets\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-worksheet",
+          "markers": [
+            "\u003CsheetData\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-xml-hardening",
+          "markers": [
+            "\u003C?xml version=\u00221.0\u0022 encoding=\u0022UTF-8\u0022 standalone=\u0022yes\u0022?\u003E"
+          ]
+        },
+        {
+          "featureId": "F-STY-alignment",
+          "markers": [
+            "\u003Calignment horizontal=\u0022center\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-STY-borders",
+          "markers": [
+            "\u003Cborders count="
+          ]
+        },
+        {
+          "featureId": "F-STY-fills-pattern",
+          "markers": [
+            "patternType=\u0022gray125\u0022"
+          ]
+        },
+        {
+          "featureId": "F-STY-fonts",
+          "markers": [
+            "\u003Cfonts count="
+          ]
+        },
+        {
+          "featureId": "F-STY-numfmt-table",
+          "markers": [
+            "\u003CcellXfs count="
+          ]
+        },
+        {
+          "featureId": "F-STY-xf-resolution",
+          "markers": [
+            "\u003CcellStyleXfs count=\u00221\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-metric-subst",
+          "markers": [
+            "\u003Cname val=\u0022Calibri\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-resolution",
+          "markers": [
+            "\u003Cname val=\u0022Calibri\u0022/\u003E"
+          ]
+        }
+      ],
+      "notes": "An embedded OLE object part and nothing else beyond M1 \u2014 F-PARSE-embedded-objects alone."
+    },
+    {
+      "id": "PUB-0350",
+      "title": "flag-pivot-cache-only",
+      "workbook": "workbook.xlsx",
+      "sha256": "13e7e3b6fc00c7cbc383dc43e25bd3e3ff9270ca8cbe0284c3f8fcadb4be1cf1",
+      "bytes": 6309,
+      "sizeClass": "S",
+      "locale": "en-US",
+      "smoke": false,
+      "features": [
+        "F-LAY-centering",
+        "F-LAY-col-default",
+        "F-LAY-col-width",
+        "F-LAY-halign",
+        "F-LAY-margins",
+        "F-LAY-paper",
+        "F-LAY-row-height",
+        "F-NUM-general",
+        "F-PARSE-cell-values",
+        "F-PARSE-container",
+        "F-PARSE-inline-strings",
+        "F-PARSE-pivot-refresh",
+        "F-PARSE-workbook",
+        "F-PARSE-worksheet",
+        "F-PARSE-xml-hardening",
+        "F-STY-alignment",
+        "F-STY-borders",
+        "F-STY-fills-pattern",
+        "F-STY-fonts",
+        "F-STY-numfmt-table",
+        "F-STY-xf-resolution",
+        "F-TXT-metric-subst",
+        "F-TXT-resolution"
+      ],
+      "tags": [
+        {
+          "featureId": "F-LAY-centering",
+          "markers": [
+            "\u003CprintOptions horizontalCentered=\u00221\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-default",
+          "markers": [
+            "defaultColWidth="
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-width",
+          "markers": [
+            "customWidth=\u00221\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-halign",
+          "markers": [
+            "horizontal=\u0022center\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-margins",
+          "markers": [
+            "\u003CpageMargins left="
+          ]
+        },
+        {
+          "featureId": "F-LAY-paper",
+          "markers": [
+            "\u003CpageSetup paperSize=\u00229\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-row-height",
+          "markers": [
+            "defaultRowHeight="
+          ]
+        },
+        {
+          "featureId": "F-NUM-general",
+          "markers": [
+            "numFmtId=\u00220\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-cell-values",
+          "markers": [
+            "\u003Cc r=\u0022A1\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-container",
+          "markers": [
+            "[Content_Types].xml"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-inline-strings",
+          "markers": [
+            "\u003Cis\u003E\u003Ct xml:space=\u0022preserve\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-pivot-refresh",
+          "markers": [
+            "xl/pivotCache/pivotCacheDefinition1.xml",
+            "\u003CpivotCaches\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-workbook",
+          "markers": [
+            "\u003Csheets\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-worksheet",
+          "markers": [
+            "\u003CsheetData\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-xml-hardening",
+          "markers": [
+            "\u003C?xml version=\u00221.0\u0022 encoding=\u0022UTF-8\u0022 standalone=\u0022yes\u0022?\u003E"
+          ]
+        },
+        {
+          "featureId": "F-STY-alignment",
+          "markers": [
+            "\u003Calignment horizontal=\u0022center\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-STY-borders",
+          "markers": [
+            "\u003Cborders count="
+          ]
+        },
+        {
+          "featureId": "F-STY-fills-pattern",
+          "markers": [
+            "patternType=\u0022gray125\u0022"
+          ]
+        },
+        {
+          "featureId": "F-STY-fonts",
+          "markers": [
+            "\u003Cfonts count="
+          ]
+        },
+        {
+          "featureId": "F-STY-numfmt-table",
+          "markers": [
+            "\u003CcellXfs count="
+          ]
+        },
+        {
+          "featureId": "F-STY-xf-resolution",
+          "markers": [
+            "\u003CcellStyleXfs count=\u00221\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-metric-subst",
+          "markers": [
+            "\u003Cname val=\u0022Calibri\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-resolution",
+          "markers": [
+            "\u003Cname val=\u0022Calibri\u0022/\u003E"
+          ]
+        }
+      ],
+      "notes": "A pivot cache definition and nothing else beyond M1 \u2014 the OUT F-PARSE-pivot-refresh alone."
+    },
+    {
+      "id": "PUB-0351",
+      "title": "flag-chart-pie-only",
+      "workbook": "workbook.xlsx",
+      "sha256": "fb50add36155da2543a6ef60bb67f81e95ad3c89836c86ec9e72c2125972938d",
+      "bytes": 8586,
+      "sizeClass": "S",
+      "locale": "en-US",
+      "smoke": true,
+      "features": [
+        "F-CHT-pie",
+        "F-LAY-centering",
+        "F-LAY-col-default",
+        "F-LAY-col-width",
+        "F-LAY-halign",
+        "F-LAY-margins",
+        "F-LAY-paper",
+        "F-LAY-row-height",
+        "F-NUM-general",
+        "F-PARSE-cell-values",
+        "F-PARSE-container",
+        "F-PARSE-inline-strings",
+        "F-PARSE-workbook",
+        "F-PARSE-worksheet",
+        "F-PARSE-xml-hardening",
+        "F-STY-alignment",
+        "F-STY-borders",
+        "F-STY-fills-pattern",
+        "F-STY-fonts",
+        "F-STY-numfmt-table",
+        "F-STY-xf-resolution",
+        "F-TXT-metric-subst",
+        "F-TXT-resolution"
+      ],
+      "tags": [
+        {
+          "featureId": "F-CHT-pie",
+          "markers": [
+            "\u003Cc:pieChart\u003E"
+          ]
+        },
+        {
+          "featureId": "F-LAY-centering",
+          "markers": [
+            "\u003CprintOptions horizontalCentered=\u00221\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-default",
+          "markers": [
+            "defaultColWidth="
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-width",
+          "markers": [
+            "customWidth=\u00221\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-halign",
+          "markers": [
+            "horizontal=\u0022center\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-margins",
+          "markers": [
+            "\u003CpageMargins left="
+          ]
+        },
+        {
+          "featureId": "F-LAY-paper",
+          "markers": [
+            "\u003CpageSetup paperSize=\u00229\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-row-height",
+          "markers": [
+            "defaultRowHeight="
+          ]
+        },
+        {
+          "featureId": "F-NUM-general",
+          "markers": [
+            "numFmtId=\u00220\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-cell-values",
+          "markers": [
+            "\u003Cc r=\u0022A1\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-container",
+          "markers": [
+            "[Content_Types].xml"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-inline-strings",
+          "markers": [
+            "\u003Cis\u003E\u003Ct xml:space=\u0022preserve\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-workbook",
+          "markers": [
+            "\u003Csheets\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-worksheet",
+          "markers": [
+            "\u003CsheetData\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-xml-hardening",
+          "markers": [
+            "\u003C?xml version=\u00221.0\u0022 encoding=\u0022UTF-8\u0022 standalone=\u0022yes\u0022?\u003E"
+          ]
+        },
+        {
+          "featureId": "F-STY-alignment",
+          "markers": [
+            "\u003Calignment horizontal=\u0022center\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-STY-borders",
+          "markers": [
+            "\u003Cborders count="
+          ]
+        },
+        {
+          "featureId": "F-STY-fills-pattern",
+          "markers": [
+            "patternType=\u0022gray125\u0022"
+          ]
+        },
+        {
+          "featureId": "F-STY-fonts",
+          "markers": [
+            "\u003Cfonts count="
+          ]
+        },
+        {
+          "featureId": "F-STY-numfmt-table",
+          "markers": [
+            "\u003CcellXfs count="
+          ]
+        },
+        {
+          "featureId": "F-STY-xf-resolution",
+          "markers": [
+            "\u003CcellStyleXfs count=\u00221\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-metric-subst",
+          "markers": [
+            "\u003Cname val=\u0022Calibri\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-resolution",
+          "markers": [
+            "\u003Cname val=\u0022Calibri\u0022/\u003E"
+          ]
+        }
+      ],
+      "notes": "A pie chart with its title and legend deleted, so the stretch surface is one tag."
+    },
+    {
+      "id": "PUB-0352",
+      "title": "flag-chart-column-only",
+      "workbook": "workbook.xlsx",
+      "sha256": "0e1883404d8a2106e49349a0b133e7bd08c57636f7ac2a34a93d5c7a92891e67",
+      "bytes": 9036,
+      "sizeClass": "S",
+      "locale": "en-US",
+      "smoke": false,
+      "features": [
+        "F-CHT-axis-category",
+        "F-CHT-axis-value",
+        "F-CHT-column-clustered",
+        "F-LAY-centering",
+        "F-LAY-col-default",
+        "F-LAY-col-width",
+        "F-LAY-halign",
+        "F-LAY-margins",
+        "F-LAY-paper",
+        "F-LAY-row-height",
+        "F-NUM-general",
+        "F-PARSE-cell-values",
+        "F-PARSE-container",
+        "F-PARSE-inline-strings",
+        "F-PARSE-workbook",
+        "F-PARSE-worksheet",
+        "F-PARSE-xml-hardening",
+        "F-STY-alignment",
+        "F-STY-borders",
+        "F-STY-fills-pattern",
+        "F-STY-fonts",
+        "F-STY-numfmt-table",
+        "F-STY-xf-resolution",
+        "F-TXT-metric-subst",
+        "F-TXT-resolution"
+      ],
+      "tags": [
+        {
+          "featureId": "F-CHT-axis-category",
+          "markers": [
+            "\u003Cc:catAx\u003E"
+          ]
+        },
+        {
+          "featureId": "F-CHT-axis-value",
+          "markers": [
+            "\u003Cc:valAx\u003E"
+          ]
+        },
+        {
+          "featureId": "F-CHT-column-clustered",
+          "markers": [
+            "\u003Cc:barChart\u003E",
+            "\u003Cc:barDir val=\u0022col\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-LAY-centering",
+          "markers": [
+            "\u003CprintOptions horizontalCentered=\u00221\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-default",
+          "markers": [
+            "defaultColWidth="
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-width",
+          "markers": [
+            "customWidth=\u00221\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-halign",
+          "markers": [
+            "horizontal=\u0022center\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-margins",
+          "markers": [
+            "\u003CpageMargins left="
+          ]
+        },
+        {
+          "featureId": "F-LAY-paper",
+          "markers": [
+            "\u003CpageSetup paperSize=\u00229\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-row-height",
+          "markers": [
+            "defaultRowHeight="
+          ]
+        },
+        {
+          "featureId": "F-NUM-general",
+          "markers": [
+            "numFmtId=\u00220\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-cell-values",
+          "markers": [
+            "\u003Cc r=\u0022A1\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-container",
+          "markers": [
+            "[Content_Types].xml"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-inline-strings",
+          "markers": [
+            "\u003Cis\u003E\u003Ct xml:space=\u0022preserve\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-workbook",
+          "markers": [
+            "\u003Csheets\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-worksheet",
+          "markers": [
+            "\u003CsheetData\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-xml-hardening",
+          "markers": [
+            "\u003C?xml version=\u00221.0\u0022 encoding=\u0022UTF-8\u0022 standalone=\u0022yes\u0022?\u003E"
+          ]
+        },
+        {
+          "featureId": "F-STY-alignment",
+          "markers": [
+            "\u003Calignment horizontal=\u0022center\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-STY-borders",
+          "markers": [
+            "\u003Cborders count="
+          ]
+        },
+        {
+          "featureId": "F-STY-fills-pattern",
+          "markers": [
+            "patternType=\u0022gray125\u0022"
+          ]
+        },
+        {
+          "featureId": "F-STY-fonts",
+          "markers": [
+            "\u003Cfonts count="
+          ]
+        },
+        {
+          "featureId": "F-STY-numfmt-table",
+          "markers": [
+            "\u003CcellXfs count="
+          ]
+        },
+        {
+          "featureId": "F-STY-xf-resolution",
+          "markers": [
+            "\u003CcellStyleXfs count=\u00221\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-metric-subst",
+          "markers": [
+            "\u003Cname val=\u0022Aptos Narrow\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-resolution",
+          "markers": [
+            "\u003Cname val=\u0022Aptos Narrow\u0022/\u003E"
+          ]
+        }
+      ],
+      "notes": "A clustered column chart on bare axes \u2014 three M1S tags and no fourth."
+    },
+    {
+      "id": "PUB-0353",
+      "title": "flag-image-bmp-only",
+      "workbook": "workbook.xlsx",
+      "sha256": "b60c29ba46b937d4fbabe3332dee5d46d0d2763a80ab2861654690947d9c1419",
+      "bytes": 7358,
+      "sizeClass": "S",
+      "locale": "en-US",
+      "smoke": true,
+      "features": [
+        "F-IMG-transcode",
+        "F-LAY-centering",
+        "F-LAY-col-default",
+        "F-LAY-col-width",
+        "F-LAY-halign",
+        "F-LAY-margins",
+        "F-LAY-paper",
+        "F-LAY-row-height",
+        "F-NUM-general",
+        "F-PARSE-cell-values",
+        "F-PARSE-container",
+        "F-PARSE-inline-strings",
+        "F-PARSE-workbook",
+        "F-PARSE-worksheet",
+        "F-PARSE-xml-hardening",
+        "F-STY-alignment",
+        "F-STY-borders",
+        "F-STY-fills-pattern",
+        "F-STY-fonts",
+        "F-STY-numfmt-table",
+        "F-STY-xf-resolution",
+        "F-TXT-metric-subst",
+        "F-TXT-resolution"
+      ],
+      "tags": [
+        {
+          "featureId": "F-IMG-transcode",
+          "markers": [
+            "xl/media/image1.bmp",
+            "\u003Cxdr:pic\u003E"
+          ]
+        },
+        {
+          "featureId": "F-LAY-centering",
+          "markers": [
+            "\u003CprintOptions horizontalCentered=\u00221\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-default",
+          "markers": [
+            "defaultColWidth="
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-width",
+          "markers": [
+            "customWidth=\u00221\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-halign",
+          "markers": [
+            "horizontal=\u0022center\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-margins",
+          "markers": [
+            "\u003CpageMargins left="
+          ]
+        },
+        {
+          "featureId": "F-LAY-paper",
+          "markers": [
+            "\u003CpageSetup paperSize=\u00229\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-row-height",
+          "markers": [
+            "defaultRowHeight="
+          ]
+        },
+        {
+          "featureId": "F-NUM-general",
+          "markers": [
+            "numFmtId=\u00220\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-cell-values",
+          "markers": [
+            "\u003Cc r=\u0022A1\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-container",
+          "markers": [
+            "[Content_Types].xml"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-inline-strings",
+          "markers": [
+            "\u003Cis\u003E\u003Ct xml:space=\u0022preserve\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-workbook",
+          "markers": [
+            "\u003Csheets\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-worksheet",
+          "markers": [
+            "\u003CsheetData\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-xml-hardening",
+          "markers": [
+            "\u003C?xml version=\u00221.0\u0022 encoding=\u0022UTF-8\u0022 standalone=\u0022yes\u0022?\u003E"
+          ]
+        },
+        {
+          "featureId": "F-STY-alignment",
+          "markers": [
+            "\u003Calignment horizontal=\u0022center\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-STY-borders",
+          "markers": [
+            "\u003Cborders count="
+          ]
+        },
+        {
+          "featureId": "F-STY-fills-pattern",
+          "markers": [
+            "patternType=\u0022gray125\u0022"
+          ]
+        },
+        {
+          "featureId": "F-STY-fonts",
+          "markers": [
+            "\u003Cfonts count="
+          ]
+        },
+        {
+          "featureId": "F-STY-numfmt-table",
+          "markers": [
+            "\u003CcellXfs count="
+          ]
+        },
+        {
+          "featureId": "F-STY-xf-resolution",
+          "markers": [
+            "\u003CcellStyleXfs count=\u00221\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-metric-subst",
+          "markers": [
+            "\u003Cname val=\u0022Calibri\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-resolution",
+          "markers": [
+            "\u003Cname val=\u0022Calibri\u0022/\u003E"
+          ]
+        }
+      ],
+      "notes": "A BMP raster in a worksheet drawing \u2014 the one non-JPEG/PNG image in the batch."
+    },
+    {
+      "id": "PUB-0354",
+      "title": "flag-hyperlinks-only",
+      "workbook": "workbook.xlsx",
+      "sha256": "8ba7ebf277b05a82fd2d8d2bb699492ebd8bda032bcaaccde869cf2cfd93cfd0",
+      "bytes": 5624,
+      "sizeClass": "S",
+      "locale": "en-US",
+      "smoke": false,
+      "features": [
+        "F-LAY-centering",
+        "F-LAY-col-default",
+        "F-LAY-col-width",
+        "F-LAY-halign",
+        "F-LAY-margins",
+        "F-LAY-paper",
+        "F-LAY-row-height",
+        "F-NUM-general",
+        "F-PARSE-cell-values",
+        "F-PARSE-container",
+        "F-PARSE-hyperlinks",
+        "F-PARSE-inline-strings",
+        "F-PARSE-workbook",
+        "F-PARSE-worksheet",
+        "F-PARSE-xml-hardening",
+        "F-STY-alignment",
+        "F-STY-borders",
+        "F-STY-fills-pattern",
+        "F-STY-fonts",
+        "F-STY-numfmt-table",
+        "F-STY-xf-resolution",
+        "F-TXT-metric-subst",
+        "F-TXT-resolution"
+      ],
+      "tags": [
+        {
+          "featureId": "F-LAY-centering",
+          "markers": [
+            "\u003CprintOptions horizontalCentered=\u00221\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-default",
+          "markers": [
+            "defaultColWidth="
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-width",
+          "markers": [
+            "customWidth=\u00221\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-halign",
+          "markers": [
+            "horizontal=\u0022center\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-margins",
+          "markers": [
+            "\u003CpageMargins left="
+          ]
+        },
+        {
+          "featureId": "F-LAY-paper",
+          "markers": [
+            "\u003CpageSetup paperSize=\u00229\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-row-height",
+          "markers": [
+            "defaultRowHeight="
+          ]
+        },
+        {
+          "featureId": "F-NUM-general",
+          "markers": [
+            "numFmtId=\u00220\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-cell-values",
+          "markers": [
+            "\u003Cc r=\u0022A1\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-container",
+          "markers": [
+            "[Content_Types].xml"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-hyperlinks",
+          "markers": [
+            "\u003Chyperlinks\u003E",
+            "TargetMode=\u0022External\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-inline-strings",
+          "markers": [
+            "\u003Cis\u003E\u003Ct xml:space=\u0022preserve\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-workbook",
+          "markers": [
+            "\u003Csheets\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-worksheet",
+          "markers": [
+            "\u003CsheetData\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-xml-hardening",
+          "markers": [
+            "\u003C?xml version=\u00221.0\u0022 encoding=\u0022UTF-8\u0022 standalone=\u0022yes\u0022?\u003E"
+          ]
+        },
+        {
+          "featureId": "F-STY-alignment",
+          "markers": [
+            "\u003Calignment horizontal=\u0022center\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-STY-borders",
+          "markers": [
+            "\u003Cborders count="
+          ]
+        },
+        {
+          "featureId": "F-STY-fills-pattern",
+          "markers": [
+            "patternType=\u0022gray125\u0022"
+          ]
+        },
+        {
+          "featureId": "F-STY-fonts",
+          "markers": [
+            "\u003Cfonts count="
+          ]
+        },
+        {
+          "featureId": "F-STY-numfmt-table",
+          "markers": [
+            "\u003CcellXfs count="
+          ]
+        },
+        {
+          "featureId": "F-STY-xf-resolution",
+          "markers": [
+            "\u003CcellStyleXfs count=\u00221\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-metric-subst",
+          "markers": [
+            "\u003Cname val=\u0022Aptos Narrow\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-resolution",
+          "markers": [
+            "\u003Cname val=\u0022Aptos Narrow\u0022/\u003E"
+          ]
+        }
+      ],
+      "notes": "An external and an internal hyperlink and nothing else beyond M1 \u2014 F-PARSE-hyperlinks alone."
+    },
+    {
+      "id": "PUB-0355",
+      "title": "flag-halign-justify-only",
+      "workbook": "workbook.xlsx",
+      "sha256": "6f7b95f7efd16ea9fb1039fe97846d5a18d124794cdf92dc6dfdb38485d3aa4b",
+      "bytes": 5594,
+      "sizeClass": "S",
+      "locale": "en-US",
+      "smoke": false,
+      "features": [
+        "F-LAY-centering",
+        "F-LAY-col-default",
+        "F-LAY-col-width",
+        "F-LAY-halign",
+        "F-LAY-halign-justify",
+        "F-LAY-margins",
+        "F-LAY-paper",
+        "F-LAY-row-height",
+        "F-NUM-general",
+        "F-PARSE-cell-values",
+        "F-PARSE-container",
+        "F-PARSE-inline-strings",
+        "F-PARSE-workbook",
+        "F-PARSE-worksheet",
+        "F-PARSE-xml-hardening",
+        "F-STY-alignment",
+        "F-STY-borders",
+        "F-STY-fills-pattern",
+        "F-STY-fonts",
+        "F-STY-numfmt-table",
+        "F-STY-xf-resolution",
+        "F-TXT-metric-subst",
+        "F-TXT-resolution"
+      ],
+      "tags": [
+        {
+          "featureId": "F-LAY-centering",
+          "markers": [
+            "\u003CprintOptions horizontalCentered=\u00221\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-default",
+          "markers": [
+            "defaultColWidth="
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-width",
+          "markers": [
+            "customWidth=\u00221\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-halign",
+          "markers": [
+            "horizontal=\u0022center\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-halign-justify",
+          "markers": [
+            "horizontal=\u0022justify\u0022",
+            "vertical=\u0022justify\u0022",
+            "horizontal=\u0022distributed\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-margins",
+          "markers": [
+            "\u003CpageMargins left="
+          ]
+        },
+        {
+          "featureId": "F-LAY-paper",
+          "markers": [
+            "\u003CpageSetup paperSize=\u00229\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-row-height",
+          "markers": [
+            "defaultRowHeight="
+          ]
+        },
+        {
+          "featureId": "F-NUM-general",
+          "markers": [
+            "numFmtId=\u00220\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-cell-values",
+          "markers": [
+            "\u003Cc r=\u0022A1\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-container",
+          "markers": [
+            "[Content_Types].xml"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-inline-strings",
+          "markers": [
+            "\u003Cis\u003E\u003Ct xml:space=\u0022preserve\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-workbook",
+          "markers": [
+            "\u003Csheets\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-worksheet",
+          "markers": [
+            "\u003CsheetData\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-xml-hardening",
+          "markers": [
+            "\u003C?xml version=\u00221.0\u0022 encoding=\u0022UTF-8\u0022 standalone=\u0022yes\u0022?\u003E"
+          ]
+        },
+        {
+          "featureId": "F-STY-alignment",
+          "markers": [
+            "\u003Calignment horizontal=\u0022center\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-STY-borders",
+          "markers": [
+            "\u003Cborders count="
+          ]
+        },
+        {
+          "featureId": "F-STY-fills-pattern",
+          "markers": [
+            "patternType=\u0022gray125\u0022"
+          ]
+        },
+        {
+          "featureId": "F-STY-fonts",
+          "markers": [
+            "\u003Cfonts count="
+          ]
+        },
+        {
+          "featureId": "F-STY-numfmt-table",
+          "markers": [
+            "\u003CcellXfs count="
+          ]
+        },
+        {
+          "featureId": "F-STY-xf-resolution",
+          "markers": [
+            "\u003CcellStyleXfs count=\u00221\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-metric-subst",
+          "markers": [
+            "\u003Cname val=\u0022Calibri\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-resolution",
+          "markers": [
+            "\u003Cname val=\u0022Calibri\u0022/\u003E"
+          ]
+        }
+      ],
+      "notes": "Justified and distributed alignment and nothing else beyond M1 \u2014 F-LAY-halign-justify alone."
+    },
+    {
+      "id": "PUB-0356",
+      "title": "flag-bw-draft-only",
+      "workbook": "workbook.xlsx",
+      "sha256": "dfbd6f52ca514973c664f805fb7f35f038c75238b9d99ce9c291eec7780aa039",
+      "bytes": 5033,
+      "sizeClass": "S",
+      "locale": "en-US",
+      "smoke": false,
+      "features": [
+        "F-LAY-bw-draft",
+        "F-LAY-centering",
+        "F-LAY-col-default",
+        "F-LAY-col-width",
+        "F-LAY-halign",
+        "F-LAY-margins",
+        "F-LAY-paper",
+        "F-LAY-row-height",
+        "F-NUM-general",
+        "F-PARSE-cell-values",
+        "F-PARSE-container",
+        "F-PARSE-inline-strings",
+        "F-PARSE-workbook",
+        "F-PARSE-worksheet",
+        "F-PARSE-xml-hardening",
+        "F-STY-alignment",
+        "F-STY-borders",
+        "F-STY-fills-pattern",
+        "F-STY-fonts",
+        "F-STY-numfmt-table",
+        "F-STY-xf-resolution",
+        "F-TXT-metric-subst",
+        "F-TXT-resolution"
+      ],
+      "tags": [
+        {
+          "featureId": "F-LAY-bw-draft",
+          "markers": [
+            "blackAndWhite=\u00221\u0022",
+            "draft=\u00221\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-centering",
+          "markers": [
+            "\u003CprintOptions horizontalCentered=\u00221\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-default",
+          "markers": [
+            "defaultColWidth="
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-width",
+          "markers": [
+            "customWidth=\u00221\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-halign",
+          "markers": [
+            "horizontal=\u0022center\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-margins",
+          "markers": [
+            "\u003CpageMargins left="
+          ]
+        },
+        {
+          "featureId": "F-LAY-paper",
+          "markers": [
+            "\u003CpageSetup paperSize=\u00229\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-row-height",
+          "markers": [
+            "defaultRowHeight="
+          ]
+        },
+        {
+          "featureId": "F-NUM-general",
+          "markers": [
+            "numFmtId=\u00220\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-cell-values",
+          "markers": [
+            "\u003Cc r=\u0022A1\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-container",
+          "markers": [
+            "[Content_Types].xml"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-inline-strings",
+          "markers": [
+            "\u003Cis\u003E\u003Ct xml:space=\u0022preserve\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-workbook",
+          "markers": [
+            "\u003Csheets\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-worksheet",
+          "markers": [
+            "\u003CsheetData\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-xml-hardening",
+          "markers": [
+            "\u003C?xml version=\u00221.0\u0022 encoding=\u0022UTF-8\u0022 standalone=\u0022yes\u0022?\u003E"
+          ]
+        },
+        {
+          "featureId": "F-STY-alignment",
+          "markers": [
+            "\u003Calignment horizontal=\u0022center\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-STY-borders",
+          "markers": [
+            "\u003Cborders count="
+          ]
+        },
+        {
+          "featureId": "F-STY-fills-pattern",
+          "markers": [
+            "patternType=\u0022gray125\u0022"
+          ]
+        },
+        {
+          "featureId": "F-STY-fonts",
+          "markers": [
+            "\u003Cfonts count="
+          ]
+        },
+        {
+          "featureId": "F-STY-numfmt-table",
+          "markers": [
+            "\u003CcellXfs count="
+          ]
+        },
+        {
+          "featureId": "F-STY-xf-resolution",
+          "markers": [
+            "\u003CcellStyleXfs count=\u00221\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-metric-subst",
+          "markers": [
+            "\u003Cname val=\u0022Aptos Narrow\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-resolution",
+          "markers": [
+            "\u003Cname val=\u0022Aptos Narrow\u0022/\u003E"
+          ]
+        }
+      ],
+      "notes": "blackAndWhite and draft on pageSetup and nothing else beyond M1 \u2014 the M5 F-LAY-bw-draft alone."
+    },
+    {
+      "id": "PUB-0357",
+      "title": "flag-phonetic-only",
+      "workbook": "workbook.xlsx",
+      "sha256": "ae92f0775f76272ba733b80e804d535a672a2692125d548ffa45aea8f8323d48",
+      "bytes": 5614,
+      "sizeClass": "S",
+      "locale": "ja-JP",
+      "smoke": true,
+      "features": [
+        "F-LAY-centering",
+        "F-LAY-col-default",
+        "F-LAY-col-width",
+        "F-LAY-halign",
+        "F-LAY-margins",
+        "F-LAY-paper",
+        "F-LAY-row-height",
+        "F-NUM-general",
+        "F-PARSE-cell-values",
+        "F-PARSE-container",
+        "F-PARSE-inline-strings",
+        "F-PARSE-phonetic",
+        "F-PARSE-shared-strings",
+        "F-PARSE-workbook",
+        "F-PARSE-worksheet",
+        "F-PARSE-xml-hardening",
+        "F-STY-alignment",
+        "F-STY-borders",
+        "F-STY-fills-pattern",
+        "F-STY-fonts",
+        "F-STY-numfmt-table",
+        "F-STY-xf-resolution",
+        "F-TXT-metric-subst",
+        "F-TXT-resolution"
+      ],
+      "tags": [
+        {
+          "featureId": "F-LAY-centering",
+          "markers": [
+            "\u003CprintOptions horizontalCentered=\u00221\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-default",
+          "markers": [
+            "defaultColWidth="
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-width",
+          "markers": [
+            "customWidth=\u00221\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-halign",
+          "markers": [
+            "horizontal=\u0022center\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-margins",
+          "markers": [
+            "\u003CpageMargins left="
+          ]
+        },
+        {
+          "featureId": "F-LAY-paper",
+          "markers": [
+            "\u003CpageSetup paperSize=\u00229\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-row-height",
+          "markers": [
+            "defaultRowHeight="
+          ]
+        },
+        {
+          "featureId": "F-NUM-general",
+          "markers": [
+            "numFmtId=\u00220\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-cell-values",
+          "markers": [
+            "\u003Cc r=\u0022A1\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-container",
+          "markers": [
+            "[Content_Types].xml"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-inline-strings",
+          "markers": [
+            "\u003Cis\u003E\u003Ct xml:space=\u0022preserve\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-phonetic",
+          "markers": [
+            "\u003CrPh sb=\u00220\u0022 eb=\u00222\u0022\u003E",
+            "\u003CphoneticPr fontId=\u00220\u0022 type=\u0022Hiragana\u0022/\u003E",
+            "ph=\u00221\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-shared-strings",
+          "markers": [
+            "\u003Csst xmlns="
+          ]
+        },
+        {
+          "featureId": "F-PARSE-workbook",
+          "markers": [
+            "\u003Csheets\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-worksheet",
+          "markers": [
+            "\u003CsheetData\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-xml-hardening",
+          "markers": [
+            "\u003C?xml version=\u00221.0\u0022 encoding=\u0022UTF-8\u0022 standalone=\u0022yes\u0022?\u003E"
+          ]
+        },
+        {
+          "featureId": "F-STY-alignment",
+          "markers": [
+            "\u003Calignment horizontal=\u0022center\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-STY-borders",
+          "markers": [
+            "\u003Cborders count="
+          ]
+        },
+        {
+          "featureId": "F-STY-fills-pattern",
+          "markers": [
+            "patternType=\u0022gray125\u0022"
+          ]
+        },
+        {
+          "featureId": "F-STY-fonts",
+          "markers": [
+            "\u003Cfonts count="
+          ]
+        },
+        {
+          "featureId": "F-STY-numfmt-table",
+          "markers": [
+            "\u003CcellXfs count="
+          ]
+        },
+        {
+          "featureId": "F-STY-xf-resolution",
+          "markers": [
+            "\u003CcellStyleXfs count=\u00221\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-metric-subst",
+          "markers": [
+            "\u003Cname val=\u0022Calibri\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-resolution",
+          "markers": [
+            "\u003Cname val=\u0022Calibri\u0022/\u003E"
+          ]
+        }
+      ],
+      "notes": "Furigana guide text in two shared strings \u2014 the M5 F-PARSE-phonetic alone."
+    },
+    {
+      "id": "PUB-0358",
+      "title": "flag-mixed-charts-image",
+      "workbook": "workbook.xlsx",
+      "sha256": "c5f1871534ea71733021bcc7599ff9207a09b56ba8d7726b187897e8e35dfae7",
+      "bytes": 10386,
+      "sizeClass": "S",
+      "locale": "en-US",
+      "smoke": true,
+      "features": [
+        "F-CHT-axis-category",
+        "F-CHT-axis-numfmt",
+        "F-CHT-axis-value",
+        "F-CHT-gridlines",
+        "F-CHT-legend",
+        "F-CHT-line",
+        "F-CHT-markers",
+        "F-CHT-title",
+        "F-IMG-transcode",
+        "F-LAY-centering",
+        "F-LAY-col-default",
+        "F-LAY-col-width",
+        "F-LAY-halign",
+        "F-LAY-margins",
+        "F-LAY-paper",
+        "F-LAY-row-height",
+        "F-NUM-general",
+        "F-PARSE-cell-values",
+        "F-PARSE-container",
+        "F-PARSE-inline-strings",
+        "F-PARSE-workbook",
+        "F-PARSE-worksheet",
+        "F-PARSE-xml-hardening",
+        "F-STY-alignment",
+        "F-STY-borders",
+        "F-STY-fills-pattern",
+        "F-STY-fonts",
+        "F-STY-numfmt-table",
+        "F-STY-xf-resolution",
+        "F-TXT-metric-subst",
+        "F-TXT-resolution"
+      ],
+      "tags": [
+        {
+          "featureId": "F-CHT-axis-category",
+          "markers": [
+            "\u003Cc:catAx\u003E"
+          ]
+        },
+        {
+          "featureId": "F-CHT-axis-numfmt",
+          "markers": [
+            "\u003Cc:numFmt formatCode=\u0022#,##0\u0022 sourceLinked=\u00220\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-CHT-axis-value",
+          "markers": [
+            "\u003Cc:valAx\u003E"
+          ]
+        },
+        {
+          "featureId": "F-CHT-gridlines",
+          "markers": [
+            "\u003Cc:majorGridlines/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-CHT-legend",
+          "markers": [
+            "\u003Cc:legend\u003E"
+          ]
+        },
+        {
+          "featureId": "F-CHT-line",
+          "markers": [
+            "\u003Cc:lineChart\u003E"
+          ]
+        },
+        {
+          "featureId": "F-CHT-markers",
+          "markers": [
+            "\u003Cc:symbol val=\u0022circle\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-CHT-title",
+          "markers": [
+            "\u003Cc:title\u003E"
+          ]
+        },
+        {
+          "featureId": "F-IMG-transcode",
+          "markers": [
+            "xl/media/image1.bmp",
+            "\u003Cxdr:pic\u003E"
+          ]
+        },
+        {
+          "featureId": "F-LAY-centering",
+          "markers": [
+            "\u003CprintOptions horizontalCentered=\u00221\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-default",
+          "markers": [
+            "defaultColWidth="
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-width",
+          "markers": [
+            "customWidth=\u00221\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-halign",
+          "markers": [
+            "horizontal=\u0022center\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-margins",
+          "markers": [
+            "\u003CpageMargins left="
+          ]
+        },
+        {
+          "featureId": "F-LAY-paper",
+          "markers": [
+            "\u003CpageSetup paperSize=\u00229\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-row-height",
+          "markers": [
+            "defaultRowHeight="
+          ]
+        },
+        {
+          "featureId": "F-NUM-general",
+          "markers": [
+            "numFmtId=\u00220\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-cell-values",
+          "markers": [
+            "\u003Cc r=\u0022A1\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-container",
+          "markers": [
+            "[Content_Types].xml"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-inline-strings",
+          "markers": [
+            "\u003Cis\u003E\u003Ct xml:space=\u0022preserve\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-workbook",
+          "markers": [
+            "\u003Csheets\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-worksheet",
+          "markers": [
+            "\u003CsheetData\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-xml-hardening",
+          "markers": [
+            "\u003C?xml version=\u00221.0\u0022 encoding=\u0022UTF-8\u0022 standalone=\u0022yes\u0022?\u003E"
+          ]
+        },
+        {
+          "featureId": "F-STY-alignment",
+          "markers": [
+            "\u003Calignment horizontal=\u0022center\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-STY-borders",
+          "markers": [
+            "\u003Cborders count="
+          ]
+        },
+        {
+          "featureId": "F-STY-fills-pattern",
+          "markers": [
+            "patternType=\u0022gray125\u0022"
+          ]
+        },
+        {
+          "featureId": "F-STY-fonts",
+          "markers": [
+            "\u003Cfonts count="
+          ]
+        },
+        {
+          "featureId": "F-STY-numfmt-table",
+          "markers": [
+            "\u003CcellXfs count="
+          ]
+        },
+        {
+          "featureId": "F-STY-xf-resolution",
+          "markers": [
+            "\u003CcellStyleXfs count=\u00221\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-metric-subst",
+          "markers": [
+            "\u003Cname val=\u0022Calibri\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-resolution",
+          "markers": [
+            "\u003Cname val=\u0022Calibri\u0022/\u003E"
+          ]
+        }
+      ],
+      "notes": "Nine stretch tags on one file: a line chart with markers, both axes, gridlines, an axis format, a title and a legend, beside a BMP raster."
+    },
+    {
+      "id": "PUB-0359",
+      "title": "flag-mixed-out-parts",
+      "workbook": "workbook.xlsm",
+      "sha256": "28f5d27613f6b9d4dac82f95cce70dc1d7d9b33c12f36507c1dd1266bcc6b858",
+      "bytes": 9973,
+      "sizeClass": "S",
+      "locale": "en-US",
+      "smoke": true,
+      "features": [
+        "F-LAY-centering",
+        "F-LAY-col-default",
+        "F-LAY-col-width",
+        "F-LAY-halign",
+        "F-LAY-margins",
+        "F-LAY-paper",
+        "F-LAY-row-height",
+        "F-NUM-general",
+        "F-PARSE-cell-values",
+        "F-PARSE-container",
+        "F-PARSE-data-validation",
+        "F-PARSE-external-links-detect",
+        "F-PARSE-external-links-refresh",
+        "F-PARSE-inline-strings",
+        "F-PARSE-macros",
+        "F-PARSE-pivot-refresh",
+        "F-PARSE-workbook",
+        "F-PARSE-worksheet",
+        "F-PARSE-xml-hardening",
+        "F-STY-alignment",
+        "F-STY-borders",
+        "F-STY-fills-pattern",
+        "F-STY-fonts",
+        "F-STY-numfmt-table",
+        "F-STY-xf-resolution",
+        "F-TXT-metric-subst",
+        "F-TXT-resolution"
+      ],
+      "tags": [
+        {
+          "featureId": "F-LAY-centering",
+          "markers": [
+            "\u003CprintOptions horizontalCentered=\u00221\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-default",
+          "markers": [
+            "defaultColWidth="
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-width",
+          "markers": [
+            "customWidth=\u00221\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-halign",
+          "markers": [
+            "horizontal=\u0022center\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-margins",
+          "markers": [
+            "\u003CpageMargins left="
+          ]
+        },
+        {
+          "featureId": "F-LAY-paper",
+          "markers": [
+            "\u003CpageSetup paperSize=\u00229\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-row-height",
+          "markers": [
+            "defaultRowHeight="
+          ]
+        },
+        {
+          "featureId": "F-NUM-general",
+          "markers": [
+            "numFmtId=\u00220\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-cell-values",
+          "markers": [
+            "\u003Cc r=\u0022A1\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-container",
+          "markers": [
+            "[Content_Types].xml"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-data-validation",
+          "markers": [
+            "\u003CdataValidations count=\u00222\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-external-links-detect",
+          "markers": [
+            "xl/externalLinks/externalLink1.xml"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-external-links-refresh",
+          "markers": [
+            "\u003CexternalReferences\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-inline-strings",
+          "markers": [
+            "\u003Cis\u003E\u003Ct xml:space=\u0022preserve\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-macros",
+          "markers": [
+            "xl/vbaProject.bin",
+            "2006/relationships/vbaProject"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-pivot-refresh",
+          "markers": [
+            "xl/pivotCache/pivotCacheDefinition1.xml",
+            "\u003CpivotCaches\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-workbook",
+          "markers": [
+            "\u003Csheets\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-worksheet",
+          "markers": [
+            "\u003CsheetData\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-xml-hardening",
+          "markers": [
+            "\u003C?xml version=\u00221.0\u0022 encoding=\u0022UTF-8\u0022 standalone=\u0022yes\u0022?\u003E"
+          ]
+        },
+        {
+          "featureId": "F-STY-alignment",
+          "markers": [
+            "\u003Calignment horizontal=\u0022center\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-STY-borders",
+          "markers": [
+            "\u003Cborders count="
+          ]
+        },
+        {
+          "featureId": "F-STY-fills-pattern",
+          "markers": [
+            "patternType=\u0022gray125\u0022"
+          ]
+        },
+        {
+          "featureId": "F-STY-fonts",
+          "markers": [
+            "\u003Cfonts count="
+          ]
+        },
+        {
+          "featureId": "F-STY-numfmt-table",
+          "markers": [
+            "\u003CcellXfs count="
+          ]
+        },
+        {
+          "featureId": "F-STY-xf-resolution",
+          "markers": [
+            "\u003CcellStyleXfs count=\u00221\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-metric-subst",
+          "markers": [
+            "\u003Cname val=\u0022Calibri\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-resolution",
+          "markers": [
+            "\u003Cname val=\u0022Calibri\u0022/\u003E"
+          ]
+        }
+      ],
+      "notes": "Four OUT-milestone tags on one .xlsm: a VBA project, data validations, an external link and a pivot cache."
+    },
+    {
+      "id": "PUB-0360",
+      "title": "flag-mixed-m4-surface",
+      "workbook": "workbook.xlsx",
+      "sha256": "cf7ed48b2eb92edd42f660aa0c973dcb4e50ba314ee8adf4337d5b88c3a0a6c8",
+      "bytes": 7140,
+      "sizeClass": "S",
+      "locale": "en-US",
+      "smoke": false,
+      "features": [
+        "F-LAY-centering",
+        "F-LAY-col-default",
+        "F-LAY-col-width",
+        "F-LAY-halign",
+        "F-LAY-halign-justify",
+        "F-LAY-margins",
+        "F-LAY-paper",
+        "F-LAY-row-height",
+        "F-NUM-general",
+        "F-PARSE-cell-values",
+        "F-PARSE-container",
+        "F-PARSE-hyperlinks",
+        "F-PARSE-inline-strings",
+        "F-PARSE-tables",
+        "F-PARSE-workbook",
+        "F-PARSE-worksheet",
+        "F-PARSE-xml-hardening",
+        "F-STY-alignment",
+        "F-STY-borders",
+        "F-STY-fills-gradient",
+        "F-STY-fills-pattern",
+        "F-STY-fonts",
+        "F-STY-numfmt-table",
+        "F-STY-xf-resolution",
+        "F-TXT-metric-subst",
+        "F-TXT-resolution"
+      ],
+      "tags": [
+        {
+          "featureId": "F-LAY-centering",
+          "markers": [
+            "\u003CprintOptions horizontalCentered=\u00221\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-default",
+          "markers": [
+            "defaultColWidth="
+          ]
+        },
+        {
+          "featureId": "F-LAY-col-width",
+          "markers": [
+            "customWidth=\u00221\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-halign",
+          "markers": [
+            "horizontal=\u0022center\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-halign-justify",
+          "markers": [
+            "horizontal=\u0022justify\u0022",
+            "vertical=\u0022distributed\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-margins",
+          "markers": [
+            "\u003CpageMargins left="
+          ]
+        },
+        {
+          "featureId": "F-LAY-paper",
+          "markers": [
+            "\u003CpageSetup paperSize=\u00229\u0022"
+          ]
+        },
+        {
+          "featureId": "F-LAY-row-height",
+          "markers": [
+            "defaultRowHeight="
+          ]
+        },
+        {
+          "featureId": "F-NUM-general",
+          "markers": [
+            "numFmtId=\u00220\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-cell-values",
+          "markers": [
+            "\u003Cc r=\u0022A1\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-container",
+          "markers": [
+            "[Content_Types].xml"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-hyperlinks",
+          "markers": [
+            "\u003Chyperlinks\u003E",
+            "TargetMode=\u0022External\u0022"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-inline-strings",
+          "markers": [
+            "\u003Cis\u003E\u003Ct xml:space=\u0022preserve\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-tables",
+          "markers": [
+            "xl/tables/table1.xml",
+            "\u003CtablePart r:id=\u0022rId1\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-workbook",
+          "markers": [
+            "\u003Csheets\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-worksheet",
+          "markers": [
+            "\u003CsheetData\u003E"
+          ]
+        },
+        {
+          "featureId": "F-PARSE-xml-hardening",
+          "markers": [
+            "\u003C?xml version=\u00221.0\u0022 encoding=\u0022UTF-8\u0022 standalone=\u0022yes\u0022?\u003E"
+          ]
+        },
+        {
+          "featureId": "F-STY-alignment",
+          "markers": [
+            "\u003Calignment horizontal=\u0022center\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-STY-borders",
+          "markers": [
+            "\u003Cborders count="
+          ]
+        },
+        {
+          "featureId": "F-STY-fills-gradient",
+          "markers": [
+            "\u003CgradientFill degree=\u002290\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-STY-fills-pattern",
+          "markers": [
+            "patternType=\u0022gray125\u0022"
+          ]
+        },
+        {
+          "featureId": "F-STY-fonts",
+          "markers": [
+            "\u003Cfonts count="
+          ]
+        },
+        {
+          "featureId": "F-STY-numfmt-table",
+          "markers": [
+            "\u003CcellXfs count="
+          ]
+        },
+        {
+          "featureId": "F-STY-xf-resolution",
+          "markers": [
+            "\u003CcellStyleXfs count=\u00221\u0022\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-metric-subst",
+          "markers": [
+            "\u003Cname val=\u0022Aptos Narrow\u0022/\u003E"
+          ]
+        },
+        {
+          "featureId": "F-TXT-resolution",
+          "markers": [
+            "\u003Cname val=\u0022Aptos Narrow\u0022/\u003E"
+          ]
+        }
+      ],
+      "notes": "Four M4 tags on one file: a listObject table, a hyperlink, a gradient fill and justified text."
+    }
+  ],
+  "smokeSet": [
+    {
+      "id": "PUB-0013",
+      "area": "PARSE",
+      "reason": "8.2 KB .xlsm \u2014 the macro-enabled entry shape, on a real file"
+    },
+    {
+      "id": "PUB-0029",
+      "area": "IMG",
+      "reason": "the densest real-world image cover: F-IMG-metafile, 51 tags in 24.5 KB \u2014 the most of the nine"
+    },
+    {
+      "id": "PUB-0030",
+      "area": "TXT",
+      "reason": "zh-CN, 51 tags in 11 KB \u2014 the densest small file in the mirror"
+    },
+    {
+      "id": "PUB-0134",
+      "area": "PARSE",
+      "reason": "1.9 KB \u2014 the smallest real workbook in the mirror; the floor for pipeline overhead"
+    },
+    {
+      "id": "PUB-0146",
+      "area": "LAY",
+      "reason": "de-CH: a non-English locale on the smallest such file, 6.6 KB"
+    },
+    {
+      "id": "PUB-0151",
+      "area": "CF",
+      "reason": "conditional formats over number formats, 8.2 KB"
+    },
+    {
+      "id": "PUB-0165",
+      "area": "NUM",
+      "reason": "General, grouping and digit placeholders on a 4.3 KB sheet"
+    },
+    {
+      "id": "PUB-0169",
+      "area": "REC",
+      "reason": "cached values beside a legacy CSE array, 4.8 KB"
+    },
+    {
+      "id": "PUB-0237",
+      "area": "CHT",
+      "reason": "a real chart: line, markers, both axes, legend \u2014 10.1 KB"
+    },
+    {
+      "id": "PUB-0254",
+      "area": "NUM",
+      "reason": "built-in ids, dates and error literals \u2014 the other half of NUM, still 5.2 KB"
+    },
+    {
+      "id": "PUB-0291",
+      "area": "LAY",
+      "reason": "es-ES, 12 LAY tags in 13.2 KB, and the set\u0027s only non-chart worksheet drawing"
+    },
+    {
+      "id": "PUB-0297",
+      "area": "TXT",
+      "reason": "ar-SA right-to-left, 14.5 KB \u2014 the widest text path a smoke run reaches"
+    },
+    {
+      "id": "PUB-0326",
+      "area": "STY",
+      "reason": "3.0 KB carrying indexed colours, fonts and xf resolution together"
+    },
+    {
+      "id": "PUB-0329",
+      "area": "CF",
+      "reason": "the eight under-covered CF families at their first spelling"
+    },
+    {
+      "id": "PUB-0331",
+      "area": "CF",
+      "reason": "the same families across three sheets, with a colour scale and a data bar"
+    },
+    {
+      "id": "PUB-0332",
+      "area": "LAY",
+      "reason": "centerContinuous, fill, stacked text, header/footer variants, print errors"
+    },
+    {
+      "id": "PUB-0334",
+      "area": "LAY",
+      "reason": "the same print surface on an Aptos default \u2014 the substitution warning is the point"
+    },
+    {
+      "id": "PUB-0335",
+      "area": "NUM",
+      "reason": "conditions, elapsed, scaling and sub-seconds in one style table"
+    },
+    {
+      "id": "PUB-0337",
+      "area": "NUM",
+      "reason": "the same four families on a de-DE workbook"
+    },
+    {
+      "id": "PUB-0338",
+      "area": "REC",
+      "reason": "a dynamic-array spill with its cell metadata, and a formula with no cache"
+    },
+    {
+      "id": "PUB-0341",
+      "area": "TXT",
+      "reason": "strikethrough on a cell font and on a rich run, beside rotation 255"
+    },
+    {
+      "id": "PUB-0343",
+      "area": "TXT",
+      "reason": "the same runs on an Aptos default"
+    },
+    {
+      "id": "PUB-0344",
+      "area": "PARSE",
+      "reason": ".xlsm with a VBA project part \u2014 F-PARSE-macros, one OUT tag and nothing else"
+    },
+    {
+      "id": "PUB-0345",
+      "area": "PARSE",
+      "reason": "a listObject table \u2014 one M4 tag and nothing else"
+    },
+    {
+      "id": "PUB-0346",
+      "area": "STY",
+      "reason": "linear and path gradient fills \u2014 one M4 tag and nothing else"
+    },
+    {
+      "id": "PUB-0348",
+      "area": "LAY",
+      "reason": "a comments part \u2014 one M6 tag and nothing else"
+    },
+    {
+      "id": "PUB-0351",
+      "area": "CHT",
+      "reason": "a pie chart with title and legend deleted \u2014 one M1S tag and nothing else"
+    },
+    {
+      "id": "PUB-0353",
+      "area": "IMG",
+      "reason": "a BMP raster \u2014 the one non-JPEG/PNG image in the batch"
+    },
+    {
+      "id": "PUB-0357",
+      "area": "PARSE",
+      "reason": "ja-JP furigana guide text \u2014 one M5 tag and nothing else"
+    },
+    {
+      "id": "PUB-0358",
+      "area": "CHT",
+      "reason": "nine stretch tags on one file: the per-tag half of the RUBRIC \u00A78 check"
+    },
+    {
+      "id": "PUB-0359",
+      "area": "PARSE",
+      "reason": "four OUT tags on one .xlsm: macros, validation, external links, pivot cache"
+    }
+  ]
+}

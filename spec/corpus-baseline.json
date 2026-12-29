@@ -6,70 +6,56 @@
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 1
+      "criticals": 2
     },
     {
       "fileId": "PUB-0003",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 38
-    },
-    {
-      "fileId": "PUB-0004",
-      "profile": "ofl-only",
-      "rubricVersion": "1.0.0",
-      "band": "D",
-      "criticals": 1
-    },
-    {
-      "fileId": "PUB-0005",
-      "profile": "ofl-only",
-      "rubricVersion": "1.0.0",
-      "band": "D",
-      "criticals": 1
+      "criticals": 46
     },
     {
       "fileId": "PUB-0006",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 1
+      "criticals": 8
     },
     {
       "fileId": "PUB-0007",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 1
+      "criticals": 8
     },
     {
       "fileId": "PUB-0008",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 1
+      "criticals": 2
     },
     {
       "fileId": "PUB-0009",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 1
+      "criticals": 2
     },
     {
       "fileId": "PUB-0010",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 423
+      "criticals": 2
     },
     {
       "fileId": "PUB-0011",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 1
+      "criticals": 2
     },
     {
       "fileId": "PUB-0012",
@@ -90,14 +76,7 @@
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 1
-    },
-    {
-      "fileId": "PUB-0015",
-      "profile": "ofl-only",
-      "rubricVersion": "1.0.0",
-      "band": "D",
-      "criticals": 1
+      "criticals": 2
     },
     {
       "fileId": "PUB-0016",
@@ -153,20 +132,20 @@
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 1
+      "criticals": 2
     },
     {
       "fileId": "PUB-0024",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 1
+      "criticals": 2
     },
     {
       "fileId": "PUB-0025",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "B",
+      "band": "A",
       "criticals": 0
     },
     {
@@ -180,15 +159,15 @@
       "fileId": "PUB-0027",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "D",
-      "criticals": 1
+      "band": "A",
+      "criticals": 0
     },
     {
       "fileId": "PUB-0028",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 20
+      "criticals": 6
     },
     {
       "fileId": "PUB-0029",
@@ -202,7 +181,7 @@
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 64
+      "criticals": 66
     },
     {
       "fileId": "PUB-0031",
@@ -243,7 +222,7 @@
       "fileId": "PUB-0036",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "C",
+      "band": "A",
       "criticals": 0
     },
     {
@@ -251,20 +230,20 @@
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 1
+      "criticals": 8
     },
     {
       "fileId": "PUB-0038",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "D",
-      "criticals": 5
+      "band": "B",
+      "criticals": 0
     },
     {
       "fileId": "PUB-0039",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "B",
+      "band": "A",
       "criticals": 0
     },
     {
@@ -278,21 +257,21 @@
       "fileId": "PUB-0041",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "B",
+      "band": "A",
       "criticals": 0
     },
     {
       "fileId": "PUB-0042",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "B",
+      "band": "A",
       "criticals": 0
     },
     {
       "fileId": "PUB-0043",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "B",
+      "band": "A",
       "criticals": 0
     },
     {
@@ -303,25 +282,18 @@
       "criticals": 0
     },
     {
-      "fileId": "PUB-0045",
-      "profile": "ofl-only",
-      "rubricVersion": "1.0.0",
-      "band": "D",
-      "criticals": 1
-    },
-    {
       "fileId": "PUB-0046",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 1
+      "criticals": 2
     },
     {
       "fileId": "PUB-0047",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 1
+      "criticals": 2
     },
     {
       "fileId": "PUB-0048",
@@ -342,7 +314,7 @@
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 1
+      "criticals": 2
     },
     {
       "fileId": "PUB-0051",
@@ -370,35 +342,28 @@
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 1
-    },
-    {
-      "fileId": "PUB-0055",
-      "profile": "ofl-only",
-      "rubricVersion": "1.0.0",
-      "band": "D",
-      "criticals": 1
+      "criticals": 2
     },
     {
       "fileId": "PUB-0057",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 318
+      "criticals": 314
     },
     {
       "fileId": "PUB-0058",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 1
+      "criticals": 2
     },
     {
       "fileId": "PUB-0059",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 1
+      "criticals": 2
     },
     {
       "fileId": "PUB-0060",
@@ -411,7 +376,7 @@
       "fileId": "PUB-0061",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "B",
+      "band": "A",
       "criticals": 0
     },
     {
@@ -432,7 +397,7 @@
       "fileId": "PUB-0064",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "C",
+      "band": "B",
       "criticals": 0
     },
     {
@@ -513,13 +478,6 @@
       "criticals": 0
     },
     {
-      "fileId": "PUB-0076",
-      "profile": "ofl-only",
-      "rubricVersion": "1.0.0",
-      "band": "D",
-      "criticals": 1
-    },
-    {
       "fileId": "PUB-0077",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
@@ -544,7 +502,7 @@
       "fileId": "PUB-0080",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "B",
+      "band": "A",
       "criticals": 0
     },
     {
@@ -572,15 +530,15 @@
       "fileId": "PUB-0084",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "B",
+      "band": "A",
       "criticals": 0
     },
     {
       "fileId": "PUB-0085",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "D",
-      "criticals": 2
+      "band": "A",
+      "criticals": 0
     },
     {
       "fileId": "PUB-0086",
@@ -588,13 +546,6 @@
       "rubricVersion": "1.0.0",
       "band": "A",
       "criticals": 0
-    },
-    {
-      "fileId": "PUB-0087",
-      "profile": "ofl-only",
-      "rubricVersion": "1.0.0",
-      "band": "D",
-      "criticals": 1
     },
     {
       "fileId": "PUB-0088",
@@ -614,7 +565,7 @@
       "fileId": "PUB-0090",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "B",
+      "band": "A",
       "criticals": 0
     },
     {
@@ -622,7 +573,7 @@
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 1
+      "criticals": 6
     },
     {
       "fileId": "PUB-0092",
@@ -664,7 +615,7 @@
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 1
+      "criticals": 2
     },
     {
       "fileId": "PUB-0098",
@@ -678,14 +629,14 @@
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 25
+      "criticals": 10
     },
     {
       "fileId": "PUB-0100",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 1
+      "criticals": 2
     },
     {
       "fileId": "PUB-0101",
@@ -712,8 +663,8 @@
       "fileId": "PUB-0104",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "D",
-      "criticals": 2
+      "band": "A",
+      "criticals": 0
     },
     {
       "fileId": "PUB-0105",
@@ -726,8 +677,8 @@
       "fileId": "PUB-0106",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "D",
-      "criticals": 1
+      "band": "A",
+      "criticals": 0
     },
     {
       "fileId": "PUB-0107",
@@ -748,7 +699,7 @@
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 1
+      "criticals": 3
     },
     {
       "fileId": "PUB-0110",
@@ -762,7 +713,7 @@
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 1
+      "criticals": 3
     },
     {
       "fileId": "PUB-0112",
@@ -783,7 +734,7 @@
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 1
+      "criticals": 2
     },
     {
       "fileId": "PUB-0115",
@@ -804,7 +755,7 @@
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 1
+      "criticals": 3
     },
     {
       "fileId": "PUB-0118",
@@ -817,15 +768,15 @@
       "fileId": "PUB-0119",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "B",
+      "band": "A",
       "criticals": 0
     },
     {
       "fileId": "PUB-0120",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "D",
-      "criticals": 1
+      "band": "A",
+      "criticals": 0
     },
     {
       "fileId": "PUB-0121",
@@ -845,7 +796,7 @@
       "fileId": "PUB-0123",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "B",
+      "band": "A",
       "criticals": 0
     },
     {
@@ -866,7 +817,7 @@
       "fileId": "PUB-0126",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "B",
+      "band": "A",
       "criticals": 0
     },
     {
@@ -874,7 +825,7 @@
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 1
+      "criticals": 3
     },
     {
       "fileId": "PUB-0128",
@@ -887,29 +838,22 @@
       "fileId": "PUB-0129",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "B",
+      "band": "A",
       "criticals": 0
     },
     {
       "fileId": "PUB-0130",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "D",
-      "criticals": 2
+      "band": "B",
+      "criticals": 0
     },
     {
       "fileId": "PUB-0131",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 1
-    },
-    {
-      "fileId": "PUB-0132",
-      "profile": "ofl-only",
-      "rubricVersion": "1.0.0",
-      "band": "D",
-      "criticals": 1
+      "criticals": 2
     },
     {
       "fileId": "PUB-0133",
@@ -929,21 +873,21 @@
       "fileId": "PUB-0135",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "D",
-      "criticals": 4
+      "band": "B",
+      "criticals": 0
     },
     {
       "fileId": "PUB-0136",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "D",
-      "criticals": 6
+      "band": "A",
+      "criticals": 0
     },
     {
       "fileId": "PUB-0137",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "B",
+      "band": "A",
       "criticals": 0
     },
     {
@@ -957,7 +901,7 @@
       "fileId": "PUB-0139",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "B",
+      "band": "A",
       "criticals": 0
     },
     {
@@ -985,7 +929,7 @@
       "fileId": "PUB-0143",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "B",
+      "band": "A",
       "criticals": 0
     },
     {
@@ -1006,7 +950,7 @@
       "fileId": "PUB-0146",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "C",
+      "band": "B",
       "criticals": 0
     },
     {
@@ -1014,14 +958,14 @@
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 23
+      "criticals": 22
     },
     {
       "fileId": "PUB-0148",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 144
+      "criticals": 138
     },
     {
       "fileId": "PUB-0149",
@@ -1035,7 +979,7 @@
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 1
+      "criticals": 2
     },
     {
       "fileId": "PUB-0151",
@@ -1070,14 +1014,14 @@
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 1
+      "criticals": 2
     },
     {
       "fileId": "PUB-0156",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 1
+      "criticals": 2
     },
     {
       "fileId": "PUB-0157",
@@ -1090,14 +1034,14 @@
       "fileId": "PUB-0158",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "B",
+      "band": "A",
       "criticals": 0
     },
     {
       "fileId": "PUB-0159",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "B",
+      "band": "A",
       "criticals": 0
     },
     {
@@ -1105,13 +1049,13 @@
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 1
+      "criticals": 2
     },
     {
       "fileId": "PUB-0161",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "B",
+      "band": "A",
       "criticals": 0
     },
     {
@@ -1133,14 +1077,14 @@
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 2
+      "criticals": 59
     },
     {
       "fileId": "PUB-0165",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 22
+      "criticals": 19
     },
     {
       "fileId": "PUB-0166",
@@ -1153,7 +1097,7 @@
       "fileId": "PUB-0167",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "B",
+      "band": "A",
       "criticals": 0
     },
     {
@@ -1171,13 +1115,6 @@
       "criticals": 0
     },
     {
-      "fileId": "PUB-0171",
-      "profile": "ofl-only",
-      "rubricVersion": "1.0.0",
-      "band": "D",
-      "criticals": 1
-    },
-    {
       "fileId": "PUB-0172",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
@@ -1192,25 +1129,18 @@
       "criticals": 0
     },
     {
-      "fileId": "PUB-0174",
-      "profile": "ofl-only",
-      "rubricVersion": "1.0.0",
-      "band": "D",
-      "criticals": 1
-    },
-    {
       "fileId": "PUB-0175",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 1
+      "criticals": 8
     },
     {
       "fileId": "PUB-0176",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 1
+      "criticals": 3
     },
     {
       "fileId": "PUB-0177",
@@ -1224,7 +1154,7 @@
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 1
+      "criticals": 2
     },
     {
       "fileId": "PUB-0179",
@@ -1245,14 +1175,14 @@
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 109
+      "criticals": 95
     },
     {
       "fileId": "PUB-0182",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 6
+      "criticals": 3
     },
     {
       "fileId": "PUB-0183",
@@ -1287,14 +1217,14 @@
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 1
+      "criticals": 2
     },
     {
       "fileId": "PUB-0188",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "D",
-      "criticals": 5
+      "band": "C",
+      "criticals": 0
     },
     {
       "fileId": "PUB-0189",
@@ -1308,14 +1238,14 @@
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 18
+      "criticals": 43
     },
     {
       "fileId": "PUB-0191",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 1
+      "criticals": 2
     },
     {
       "fileId": "PUB-0192",
@@ -1336,14 +1266,14 @@
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 1
+      "criticals": 2
     },
     {
       "fileId": "PUB-0195",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 1
+      "criticals": 2
     },
     {
       "fileId": "PUB-0196",
@@ -1356,22 +1286,22 @@
       "fileId": "PUB-0197",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "D",
-      "criticals": 1
+      "band": "B",
+      "criticals": 0
     },
     {
       "fileId": "PUB-0198",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 1
+      "criticals": 3
     },
     {
       "fileId": "PUB-0199",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "D",
-      "criticals": 1
+      "band": "C",
+      "criticals": 0
     },
     {
       "fileId": "PUB-0200",
@@ -1384,15 +1314,8 @@
       "fileId": "PUB-0201",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "B",
+      "band": "A",
       "criticals": 0
-    },
-    {
-      "fileId": "PUB-0202",
-      "profile": "ofl-only",
-      "rubricVersion": "1.0.0",
-      "band": "D",
-      "criticals": 1
     },
     {
       "fileId": "PUB-0203",
@@ -1405,7 +1328,7 @@
       "fileId": "PUB-0204",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "B",
+      "band": "A",
       "criticals": 0
     },
     {
@@ -1419,22 +1342,29 @@
       "fileId": "PUB-0206",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "C",
+      "band": "B",
       "criticals": 0
+    },
+    {
+      "fileId": "PUB-0207",
+      "profile": "ofl-only",
+      "rubricVersion": "1.0.0",
+      "band": "D",
+      "criticals": 2
     },
     {
       "fileId": "PUB-0208",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 1
+      "criticals": 2
     },
     {
       "fileId": "PUB-0209",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 1
+      "criticals": 2
     },
     {
       "fileId": "PUB-0210",
@@ -1455,14 +1385,14 @@
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 1
+      "criticals": 2
     },
     {
       "fileId": "PUB-0213",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 1
+      "criticals": 2
     },
     {
       "fileId": "PUB-0214",
@@ -1475,21 +1405,14 @@
       "fileId": "PUB-0215",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "B",
+      "band": "A",
       "criticals": 0
-    },
-    {
-      "fileId": "PUB-0216",
-      "profile": "ofl-only",
-      "rubricVersion": "1.0.0",
-      "band": "D",
-      "criticals": 1
     },
     {
       "fileId": "PUB-0217",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "B",
+      "band": "A",
       "criticals": 0
     },
     {
@@ -1510,8 +1433,8 @@
       "fileId": "PUB-0220",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "D",
-      "criticals": 1
+      "band": "B",
+      "criticals": 0
     },
     {
       "fileId": "PUB-0221",
@@ -1546,20 +1469,20 @@
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 1
+      "criticals": 3
     },
     {
       "fileId": "PUB-0226",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "D",
-      "criticals": 11
+      "band": "C",
+      "criticals": 0
     },
     {
       "fileId": "PUB-0227",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "B",
+      "band": "A",
       "criticals": 0
     },
     {
@@ -1580,7 +1503,7 @@
       "fileId": "PUB-0230",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "B",
+      "band": "A",
       "criticals": 0
     },
     {
@@ -1588,7 +1511,7 @@
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 1
+      "criticals": 2
     },
     {
       "fileId": "PUB-0232",
@@ -1609,7 +1532,7 @@
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 614
+      "criticals": 36
     },
     {
       "fileId": "PUB-0235",
@@ -1622,15 +1545,15 @@
       "fileId": "PUB-0236",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "B",
+      "band": "A",
       "criticals": 0
     },
     {
       "fileId": "PUB-0237",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "D",
-      "criticals": 1
+      "band": "C",
+      "criticals": 0
     },
     {
       "fileId": "PUB-0238",
@@ -1650,8 +1573,8 @@
       "fileId": "PUB-0240",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "D",
-      "criticals": 1
+      "band": "C",
+      "criticals": 0
     },
     {
       "fileId": "PUB-0241",
@@ -1671,36 +1594,36 @@
       "fileId": "PUB-0243",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "B",
+      "band": "A",
       "criticals": 0
     },
     {
       "fileId": "PUB-0244",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "D",
-      "criticals": 1
+      "band": "A",
+      "criticals": 0
     },
     {
       "fileId": "PUB-0245",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 1
+      "criticals": 2
     },
     {
       "fileId": "PUB-0246",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 1
+      "criticals": 2
     },
     {
       "fileId": "PUB-0247",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 1
+      "criticals": 2
     },
     {
       "fileId": "PUB-0248",
@@ -1714,20 +1637,20 @@
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 94
+      "criticals": 86
     },
     {
       "fileId": "PUB-0250",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 1
+      "criticals": 2
     },
     {
       "fileId": "PUB-0251",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "B",
+      "band": "A",
       "criticals": 0
     },
     {
@@ -1749,14 +1672,14 @@
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 18
+      "criticals": 15
     },
     {
       "fileId": "PUB-0255",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 1
+      "criticals": 2
     },
     {
       "fileId": "PUB-0256",
@@ -1776,7 +1699,7 @@
       "fileId": "PUB-0258",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "A",
+      "band": "B",
       "criticals": 0
     },
     {
@@ -1790,15 +1713,15 @@
       "fileId": "PUB-0260",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "D",
-      "criticals": 2
+      "band": "B",
+      "criticals": 0
     },
     {
       "fileId": "PUB-0261",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 1
+      "criticals": 3
     },
     {
       "fileId": "PUB-0262",
@@ -1853,8 +1776,8 @@
       "fileId": "PUB-0271",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "D",
-      "criticals": 11
+      "band": "C",
+      "criticals": 0
     },
     {
       "fileId": "PUB-0272",
@@ -1882,7 +1805,7 @@
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 1
+      "criticals": 2
     },
     {
       "fileId": "PUB-0276",
@@ -1896,27 +1819,27 @@
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 15
+      "criticals": 14
     },
     {
       "fileId": "PUB-0278",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 2
+      "criticals": 3
     },
     {
       "fileId": "PUB-0279",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 1
+      "criticals": 2
     },
     {
       "fileId": "PUB-0280",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "B",
+      "band": "A",
       "criticals": 0
     },
     {
@@ -1937,14 +1860,14 @@
       "fileId": "PUB-0283",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "B",
+      "band": "A",
       "criticals": 0
     },
     {
       "fileId": "PUB-0284",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "B",
+      "band": "A",
       "criticals": 0
     },
     {
@@ -1966,20 +1889,27 @@
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 1
+      "criticals": 3
     },
     {
       "fileId": "PUB-0288",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
+      "band": "A",
+      "criticals": 0
+    },
+    {
+      "fileId": "PUB-0289",
+      "profile": "ofl-only",
+      "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 1
+      "criticals": 2
     },
     {
       "fileId": "PUB-0291",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "B",
+      "band": "A",
       "criticals": 0
     },
     {
@@ -1993,7 +1923,7 @@
       "fileId": "PUB-0293",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "B",
+      "band": "A",
       "criticals": 0
     },
     {
@@ -2021,7 +1951,7 @@
       "fileId": "PUB-0299",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "C",
+      "band": "B",
       "criticals": 0
     },
     {
@@ -2035,15 +1965,8 @@
       "fileId": "PUB-0301",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "B",
+      "band": "A",
       "criticals": 0
-    },
-    {
-      "fileId": "PUB-0302",
-      "profile": "ofl-only",
-      "rubricVersion": "1.0.0",
-      "band": "D",
-      "criticals": 1
     },
     {
       "fileId": "PUB-0303",
@@ -2057,7 +1980,7 @@
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 16
+      "criticals": 21
     },
     {
       "fileId": "PUB-0305",
@@ -2113,7 +2036,7 @@
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 1
+      "criticals": 2
     },
     {
       "fileId": "PUB-0313",
@@ -2165,13 +2088,6 @@
       "criticals": 0
     },
     {
-      "fileId": "PUB-0320",
-      "profile": "ofl-only",
-      "rubricVersion": "1.0.0",
-      "band": "D",
-      "criticals": 1
-    },
-    {
       "fileId": "PUB-0321",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
@@ -2191,13 +2107,6 @@
       "rubricVersion": "1.0.0",
       "band": "B",
       "criticals": 0
-    },
-    {
-      "fileId": "PUB-0324",
-      "profile": "ofl-only",
-      "rubricVersion": "1.0.0",
-      "band": "D",
-      "criticals": 1
     },
     {
       "fileId": "PUB-0325",
@@ -2224,22 +2133,22 @@
       "fileId": "PUB-0329",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "D",
-      "criticals": 8
+      "band": "C",
+      "criticals": 0
     },
     {
       "fileId": "PUB-0330",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "D",
-      "criticals": 8
+      "band": "C",
+      "criticals": 0
     },
     {
       "fileId": "PUB-0331",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "D",
-      "criticals": 24
+      "band": "C",
+      "criticals": 0
     },
     {
       "fileId": "PUB-0332",
@@ -2266,22 +2175,22 @@
       "fileId": "PUB-0335",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "D",
-      "criticals": 9
+      "band": "B",
+      "criticals": 0
     },
     {
       "fileId": "PUB-0336",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 8
+      "criticals": 4
     },
     {
       "fileId": "PUB-0337",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 15
+      "criticals": 3
     },
     {
       "fileId": "PUB-0338",
@@ -2308,15 +2217,15 @@
       "fileId": "PUB-0341",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "D",
-      "criticals": 2
+      "band": "B",
+      "criticals": 0
     },
     {
       "fileId": "PUB-0342",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "D",
-      "criticals": 2
+      "band": "B",
+      "criticals": 0
     },
     {
       "fileId": "PUB-0343",
@@ -2385,8 +2294,8 @@
       "fileId": "PUB-0352",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "D",
-      "criticals": 13
+      "band": "C",
+      "criticals": 0
     },
     {
       "fileId": "PUB-0353",
@@ -2428,7 +2337,7 @@
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
       "band": "D",
-      "criticals": 16
+      "criticals": 4
     },
     {
       "fileId": "PUB-0359",
@@ -2441,7 +2350,7 @@
       "fileId": "PUB-0360",
       "profile": "ofl-only",
       "rubricVersion": "1.0.0",
-      "band": "C",
+      "band": "B",
       "criticals": 0
     }
   ]

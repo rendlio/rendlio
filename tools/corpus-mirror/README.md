@@ -35,7 +35,7 @@ the unpublished oracle-probe record FS-03-pictures.
 
 ## 1. `rebuild-poi-batch-1.ps1` — the Apache POI half
 
-the unpublished corpus-intake record poi-batch-1.json records, for each of `PUB-0001`…`PUB-0328`, the
+[`records/poi-batch-1.json`](records/poi-batch-1.json) records, for each of `PUB-0001`…`PUB-0328`, the
 source file name, its SHA-256, its byte length, its §1.4 size class, its `locale`, the canonical URL,
 its feature tags, its `title` and its `notes`, and at batch level the one `addedDate` every sidecar
 of the batch carries. Given the POI checkout at the commit that record pins, that is enough to write
@@ -47,7 +47,7 @@ pwsh -File tools/corpus-mirror/rebuild-poi-batch-1.ps1 -PoiPath <poi>\test-data\
 
 It **verifies rather than trusts**: a source file whose SHA-256 does not match the record is not
 copied and is named in the output, and the script exits 1 if anything was missing or mismatched. The
-`smoke` flag comes from `gap-batch-2.json`'s `smokeSet`, so the two halves of the mirror agree about
+`smoke` flag comes from [`records/gap-batch-2.json`](records/gap-batch-2.json)'s `smokeSet`, so the two halves of the mirror agree about
 the FS-13 §4.1 set.
 
 **No sidecar field is re-derived.** Every value is a constant of the batch (`source.kind`, `licence`,

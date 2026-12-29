@@ -91,3 +91,36 @@ so as `HRN012` and a failing scoring run. Read the per-file `honestFlagging` alo
 - **Key order** is the order of the tables above. `profiles` and `perArea` are objects with a fixed,
   declared key order rather than whatever a hash bucket produced.
 - **Encoding** is UTF-8 with no BOM, LF endings, two-space indentation, one trailing newline.
+
+## `page-1.json`
+
+FS-13 §3.2's table of the newest published run. It is written by `harness score --table`, not by
+`export-benchmarks`, and holds one run only: the history is in this repository's log.
+
+| field | type | meaning |
+|---|---|---|
+| `schemaVersion` | int | `1`. |
+| `engine` | string | The engine's version. |
+| `excel` | string | Excel's build and channel, `<build>-<channelCode>`. |
+| `fontProfile` | string | FS-13 §2.5's font profile. |
+| `summary` | Summary | The public files in numbers. |
+| `private` | Summary or null | The confidential files in numbers, null when there were none. |
+| `reasons` | `[{kind, files}]` | How many compared files differ first for each kind of reason, most frequent first. |
+| `files` | `[Row]` | One row per public file, by id. |
+
+**Summary:** `files` asked about; `compared`; `likeness`, the mean over the compared ones, null over none;
+`samePages`, as many pages as Excel; `everyWord`, every word and number there and no other; `acceptable` by
+RUBRIC §5; `nothingToPrint`; `notInExcel`; `notMeasured`.
+
+**Row:**
+
+| field | type | meaning |
+|---|---|---|
+| `id` | string | The corpus id. |
+| `outcome` | string | `compared`, `nothing to print` (on either side), `not in Excel` (Excel does not open or export it), `not measured`. |
+| `likeness` | number or null | 0 to 100, one decimal. |
+| `excelPages`, `pages` | int or null | Pages Excel prints, pages the engine prints. |
+| `wordsMissing`, `wordsExtra` | int or null | Over the whole document. Null when one side has no text to read. |
+| `band` | string or null | RUBRIC §6's band. |
+| `reasonKind` | string or null | `no document`, `nothing in Excel`, `paper`, `start`, `columns`, `rows`, `page break`, `word`, `extra word`, `pages`, `drawing`. Null when nothing was found to name. |
+| `reason` | string or null | The first difference in one sentence, or why there is no comparison. |

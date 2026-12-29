@@ -51,7 +51,7 @@ Three settings of a computer reach into Excel's PDF and are not rows of §1, bec
 decides two of them itself (FS-13 §2.2 rules 4 and 5): **the paper in the default printer**, which is A4
 here and would have been the paper of every sheet that names none, and **today's date**. The third is
 left as it is and stated: Windows hides file extensions on this computer, so Excel prints `workbook`
-where a header asks for the file name and the engine prints `workbook.xlsx`. Three of the 360 public
+where a header asks for the file name and the engine prints `workbook.xlsx`. Six of the 360 public
 files do.
 
 **Two of §1's rows were RE-READ on 2026-12-03 (RE-1341), and they are the first rows of this record
