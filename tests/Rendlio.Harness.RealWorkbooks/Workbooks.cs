@@ -1,5 +1,3 @@
-using System.Globalization;
-
 namespace Rendlio.Harness.RealWorkbooks;
 
 /// <summary>Where a workbook comes from, and with that what may be said about it.</summary>
@@ -83,9 +81,9 @@ internal static class Workbooks
         [
             .. Fixtures(),
             .. Corpus(folders.Corpus),
-            .. Counted("T", Group.Templates, store.Templates),
-            .. Counted("G", Group.Gallery, folders.Gallery),
-            .. Counted("P", Group.Private, folders.Private),
+            .. Counted(store, "T", Group.Templates, store.Templates),
+            .. Counted(store, "G", Group.Gallery, folders.Gallery),
+            .. Counted(store, "P", Group.Private, folders.Private),
         ];
     }
 
@@ -134,9 +132,15 @@ internal static class Workbooks
         ]);
 
     // Numbered and not named: whatever this program writes may end up in a log.
-    private static IEnumerable<Workbook> Counted(string letter, Group group, string? folder) =>
-        Files(folder).Select((file, at) => Read(
-            letter + "-" + (at + 1).ToString("00", CultureInfo.InvariantCulture), group, Path.GetFileNameWithoutExtension(file), file));
+    private static IEnumerable<Workbook> Counted(Store store, string letter, Group group, string? folder)
+    {
+        // The same file twice is one workbook.
+        List<(string File, string Sha256)> files =
+            [.. Files(folder).Select(static file => (file, Store.Sha256(file))).DistinctBy(static file => file.Item2, StringComparer.Ordinal)];
+        IReadOnlyList<string> numbers = store.Number(letter, [.. files.Select(static file => file.Sha256)]);
+        return files.Select((file, at) => new Workbook(
+            numbers[at], group, Path.GetFileNameWithoutExtension(file.File), Path.GetFullPath(file.File), file.Sha256, Census.Of(file.File)));
+    }
 
     private static IEnumerable<Workbook> Corpus(string? folder)
     {

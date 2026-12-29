@@ -115,7 +115,7 @@ public sealed class RealRepositoryTests
         // Excel's and reads the words of both.
         //
         // These six stopped being ADR-012's whole closure on 2026-11-23 (RE-1099): the pdfium row
-        // is seven now, because tests/Rendlio.Render.Png.Tests references the pipeline for FS-07's
+        // is eight now, one of them because tests/Rendlio.Render.Png.Tests references the pipeline for FS-07's
         // PNG/pdf-raster-agreement rasteriser. The reader did NOT follow it — the pipeline's
         // PdfPig reference is PrivateAssets="all" — which is exactly what keeps FS-12 §15.6's
         // `tests/Rendlio.Harness*` true and keeps this literal unchanged through that change.

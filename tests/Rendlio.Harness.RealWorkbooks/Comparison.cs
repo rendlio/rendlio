@@ -156,7 +156,7 @@ internal static class Comparison
     {
         DocumentText text = TextLayer.Extract(pdf, ct);
         return text.Unreadable is null
-            ? text.Pages
+            ? TurnedText.TakeOut(pdf, text.Pages, ct)
             : throw new InvalidOperationException("The words of a PDF could not be read: " + text.Unreadable);
     }
 

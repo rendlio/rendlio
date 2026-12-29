@@ -12,7 +12,7 @@ internal static class Program
 {
     private const string Usage = """
         real-workbooks plan    --store <dir> --out <dir>
-        real-workbooks measure --store <dir> --out <dir> [--only <id>,...] [--parallel <n>] [--publish]
+        real-workbooks measure --store <dir> --out <dir> [--only <id>,...] [--parallel <n>] [--publish [--fewer]]
         """;
 
     /// <summary>A workbook that takes longer is not measured, and said to be so.</summary>
@@ -24,7 +24,7 @@ internal static class Program
         var options = new Dictionary<string, string>(StringComparer.Ordinal);
         for (int at = 1; at < args.Length; at++)
         {
-            bool isSwitch = args[at] == "--publish";
+            bool isSwitch = args[at] is "--publish" or "--fewer";
             if (!isSwitch && (at + 1 >= args.Length || args[at] is not ("--store" or "--out" or "--only" or "--parallel" or "--id")))
             {
                 Console.Error.WriteLine(Usage);
@@ -43,17 +43,25 @@ internal static class Program
         }
 
         var store = new Store(Path.GetFullPath(root), Path.GetFullPath(output));
-        switch (args[0])
+        try
         {
-            case "plan":
-                return Plan(store);
-            case "one":
-                return await One(store, options["--id"]).ConfigureAwait(false);
-            case "measure":
-                return await Measure(store, options).ConfigureAwait(false);
-            default:
-                Console.Error.WriteLine(Usage);
-                return 2;
+            switch (args[0])
+            {
+                case "plan":
+                    return Plan(store);
+                case "one":
+                    return await One(store, options["--id"]).ConfigureAwait(false);
+                case "measure":
+                    return await Measure(store, options).ConfigureAwait(false);
+                default:
+                    Console.Error.WriteLine(Usage);
+                    return 2;
+            }
+        }
+        catch (StoreException exception)
+        {
+            Console.Error.WriteLine(exception.Message);
+            return 2;
         }
     }
 
@@ -75,7 +83,8 @@ internal static class Program
     // workbook that does not end must not take the others with it.
     private static async Task<int> One(Store store, string id)
     {
-        Workbook workbook = Workbooks.Collect(store).Single(workbook => workbook.Id == id);
+        Workbook workbook = Store.Read<Workbook>(WorkbookFile(store, id))
+            ?? throw new StoreException("This is a part of a run and not called by hand: use measure.");
         WorkbookResult result = await Comparison.Run(store, workbook).ConfigureAwait(false);
         Store.Write(ResultFile(store, id), result);
         return 0;
@@ -115,7 +124,7 @@ internal static class Program
             async (workbook, ct) =>
             {
                 var watch = Stopwatch.StartNew();
-                string? problem = await Child(store, workbook.Id, Workbook.IsPublic(workbook.Group), ct).ConfigureAwait(false);
+                string? problem = await Child(store, workbook, ct).ConfigureAwait(false);
                 WorkbookResult? result = problem is null ? Store.Read<WorkbookResult>(ResultFile(store, workbook.Id)) : null;
                 lock (failed)
                 {
@@ -133,18 +142,24 @@ internal static class Program
         if (failed.Count > 0)
         {
             Console.Error.WriteLine("Not measured: " + string.Join(", ", failed.Order(StringComparer.Ordinal)));
-            return 1;
         }
 
-        Report(store, chosen, only is null, options.ContainsKey("--publish"));
-        return waiting.Length > 0 ? 1 : 0;
+        // One that fails does not take the others' page to look at away, only the total.
+        bool whole = only is null && failed.Count == 0 && waiting.Length == 0;
+        bool said = Report(
+            store,
+            [.. chosen.Where(workbook => !failed.Contains(workbook.Id, StringComparer.Ordinal))],
+            whole,
+            options.ContainsKey("--publish"),
+            options.ContainsKey("--fewer"));
+        return said && failed.Count == 0 && (only is not null || waiting.Length == 0) ? 0 : 1;
     }
 
-    private static async Task<string?> Child(Store store, string id, bool isPublic, CancellationToken ct)
+    private static async Task<string?> Child(Store store, Workbook workbook, CancellationToken ct)
     {
-        string result = ResultFile(store, id);
-        Directory.CreateDirectory(store.OurFolder(id));
-        File.Delete(result);
+        string id = workbook.Id;
+        Store.Write(WorkbookFile(store, id), workbook);
+        File.Delete(ResultFile(store, id));
 
         // `dotnet real-workbooks.dll` runs in dotnet's own process, and that has to be told what to run.
         bool byHost = Path.GetFileNameWithoutExtension(Environment.ProcessPath!).Equals("dotnet", StringComparison.OrdinalIgnoreCase);
@@ -173,10 +188,12 @@ internal static class Program
         }
 
         string text = await errors.ConfigureAwait(false);
-        return child.ExitCode == 0 ? null : isPublic ? text.Trim() : "it failed";
+        return child.ExitCode == 0 ? null : Workbook.IsPublic(workbook.Group) ? text.Trim() : "it failed";
     }
 
-    private static void Report(Store store, IReadOnlyList<Workbook> measured, bool whole, bool publish)
+    /// <summary>Writes the page to look at and says what moved.</summary>
+    /// <returns>Whether everything that was asked for was done: the publishing, too.</returns>
+    private static bool Report(Store store, IReadOnlyList<Workbook> measured, bool whole, bool publish, bool fewer)
     {
         List<WorkbookResult> results =
             [.. measured.Select(workbook => Store.Read<WorkbookResult>(ResultFile(store, workbook.Id))!)];
@@ -188,91 +205,47 @@ internal static class Program
 
         PublishedTable table = Table.Of(results, seen, day);
         PublishedTable? before = Store.Read<PublishedTable>(Path.Combine(Store.Benchmarks, "real-files.json"));
-        Store.WriteText(store.LookPage, LookPage.Html(store, results, seen, day));
+        Store.WriteText(store.LookPage, LookPage.Html(store, results, seen, day, whole));
 
         Console.WriteLine();
-        foreach (string line in Changes(before, table, whole))
+        foreach (string line in Movement.Of(before, table, whole))
         {
             Console.WriteLine(line);
         }
 
         string[] again =
         [
-            .. results.Where(result => seen.TryGetValue(result.Id, out Seen? noted) && Table.NeedsAnotherLook(result, noted))
+            .. results.Where(result => result.First is not null
+                    && seen.TryGetValue(result.Id, out Seen? noted) && noted.IsOutOfDate(result))
                 .Select(static result => result.Id),
         ];
         if (again.Length > 0)
         {
-            Console.WriteLine("Moved since somebody looked at them: " + string.Join(", ", again));
+            Console.WriteLine("Moved since somebody looked at them, so look again: " + string.Join(", ", again));
         }
 
         Console.WriteLine("The page to look at: " + store.LookPage);
-        if (publish && whole)
+        if (!publish)
         {
-            Store.Write(Path.Combine(Store.Benchmarks, "real-files.json"), table);
-            Store.WriteText(Path.Combine(Store.Benchmarks, "real-files.md"), Table.Markdown(table, results));
-            Console.WriteLine("Written: data/benchmarks/real-files.md and real-files.json");
+            return true;
         }
-        else if (publish)
+
+        IReadOnlyList<string> gone = Movement.Gone(before, table);
+        if (!whole || (gone.Count > 0 && !fewer))
         {
-            Console.WriteLine("Not published: only a part was measured.");
+            Console.Error.WriteLine("Not published: " + (whole
+                ? "the table that is there has more than was measured now (" + string.Join(", ", gone) + "). If they are meant to be gone: --fewer."
+                : "not every workbook was measured."));
+            return false;
         }
+
+        Store.Write(Path.Combine(Store.Benchmarks, "real-files.json"), table);
+        Store.WriteText(Path.Combine(Store.Benchmarks, "real-files.md"), Table.Markdown(table, results));
+        Console.WriteLine("Written: data/benchmarks/real-files.md and real-files.json");
+        return true;
     }
-
-    /// <summary>The number before and after, and the workbooks that moved it.</summary>
-    /// <param name="before">The published table, or null when there is none yet.</param>
-    /// <param name="now">What was measured.</param>
-    /// <param name="whole">Whether that is everything. A part has no total to compare.</param>
-    internal static IEnumerable<string> Changes(PublishedTable? before, PublishedTable now, bool whole)
-    {
-        ArgumentNullException.ThrowIfNull(now);
-
-        if (whole)
-        {
-            yield return "Likeness " + Before(before?.Together.Likeness) + Table.Number(now.Together.Likeness)
-                + " over " + now.Together.Workbooks + " workbooks";
-            yield return "Every page alike " + Before(before?.Together.Alike) + now.Together.Alike
-                + ", as many pages as Excel " + Before(before?.Together.SamePages) + now.Together.SamePages
-                + ", every number and word there " + Before(before?.Together.AllWords) + now.Together.AllWords;
-            foreach ((Group group, GroupResult result) in now.Groups.Where(static group => group.Value.Workbooks > 0))
-            {
-                GroupResult? then = before?.Groups.GetValueOrDefault(group);
-                yield return "  " + Table.Name(group) + ": " + Before(then?.Likeness) + Table.Number(result.Likeness)
-                    + " over " + result.Workbooks;
-            }
-        }
-
-        if (before is null)
-        {
-            yield break;
-        }
-
-        var old = before.Workbooks.ToDictionary(static workbook => workbook.Id, StringComparer.Ordinal);
-        List<(string Id, double Was, double Is)> moved = [];
-        foreach (PublishedWorkbook workbook in now.Workbooks)
-        {
-            if (old.GetValueOrDefault(workbook.Id)?.Likeness is { } was && workbook.Likeness is { } became && was != became)
-            {
-                moved.Add((workbook.Id, was, became));
-            }
-        }
-
-        foreach ((string id, double was, double became) in moved
-            .OrderBy(static one => one.Is - one.Was).ThenBy(static one => one.Id, StringComparer.Ordinal))
-        {
-            yield return "  " + (became > was ? "better" : "worse ") + "  " + id + "  " + Table.Number(was) + " -> " + Table.Number(became);
-        }
-
-        if (moved.Count == 0)
-        {
-            yield return "No workbook differs from the published table.";
-        }
-    }
-
-    private static string Before(double? value) => value is null ? string.Empty : Table.Number(value) + " -> ";
-
-    private static string Before(int? value) =>
-        value is null ? string.Empty : value.Value.ToString(CultureInfo.InvariantCulture) + " -> ";
 
     private static string ResultFile(Store store, string id) => Path.Combine(store.OurFolder(id), "result.json");
+
+    private static string WorkbookFile(Store store, string id) => Path.Combine(store.OurFolder(id), "workbook.json");
 }

@@ -129,6 +129,9 @@ public sealed class DiagnoseConvertRungTests
             + "and a diagnose leaves at FS-05 §12's sentence.",
         ["LAY/hash-hinting-budget"] =
             "same bytes as CHT/date-axis, so the same three line charts and the same reason.",
+        ["REAL/yearly-budget"] =
+            "same: a whole workbook whose summary has one clustered column chart, and nothing else that either "
+            + "verb refuses.",
     };
 
     /// <summary>
@@ -332,7 +335,9 @@ public sealed class DiagnoseConvertRungTests
         // and to nobody else.
         foreach (string fixture in Stated.Keys)
         {
-            string readme = File.ReadAllText(Path.Combine(RepoPaths.Fixture(fixture), "README.md"));
+            // The whole workbooks under REAL/ share the one README of their folder.
+            string home = fixture.StartsWith("REAL/", StringComparison.Ordinal) ? "REAL" : fixture;
+            string readme = File.ReadAllText(Path.Combine(RepoPaths.Fixture(home), "README.md"));
 
             readme.Contains("## Both verbs", StringComparison.Ordinal).ShouldBeTrue(
                 $"{fixture}'s README has no '## Both verbs' section, and this table states it as a "
@@ -380,16 +385,16 @@ public sealed class DiagnoseConvertRungTests
     {
         // A speed bump rather than a proof, and it is the one thing the theory above cannot be: that
         // theory already fails a row that stops disagreeing (ShouldNotBe), so a row cannot outlive
-        // its reason — but it would pass a FIFTEENTH row added to silence a real gap, because
+        // its reason — but it would pass a SIXTEENTH row added to silence a real gap, because
         // silencing is exactly what a row does. This number is what makes that edit visible, and the
         // sentence beside it is what the next author has to answer before moving it.
         Stated.Count.ShouldBe(
-            14,
-            "fourteen stated exceptions: three FS-10 §2 pre-flight refusals, where a conversion never "
+            15,
+            "fifteen stated exceptions: three FS-10 §2 pre-flight refusals, where a conversion never "
             + "reaches FS-09 §4's ladder; the three FS-06 text-shaping workbooks FS-09 §5 rules "
-            + "outside a diagnose; and eight fixtures whose charts a conversion draws and a diagnose "
-            + "leaves at FS-05 §12's sentence (FS-05 Open 32 (l)) — four of bar charts and four of line "
-            + "charts, two of the line ones the same bytes under two paths. A fifteenth is an FS-09 §5 "
+            + "outside a diagnose; and nine fixtures whose charts a conversion draws and a diagnose "
+            + "leaves at FS-05 §12's sentence (FS-05 Open 32 (l)) — four of bar charts, four of line charts, "
+            + "two of those the same bytes under two paths, and one whole workbook. A sixteenth is an FS-09 §5 "
             + "decision — either the refusal is knowable without a page and §5 owes it a pass, or §5 "
             + "owes it a sentence — and not a table edit.");
     }
@@ -435,11 +440,8 @@ public sealed class DiagnoseConvertRungTests
 
         return
         [
-            // Not REAL/: a whole workbook has a dozen features at once, so its rung moves whenever one of them is
-            // drawn. The fixtures that hold one feature each are where the two verbs are held together.
             .. Directory.EnumerateFiles(root, "input.xlsx", SearchOption.AllDirectories)
                 .Select(path => Path.GetRelativePath(root, Path.GetDirectoryName(path)!).Replace(Path.DirectorySeparatorChar, '/'))
-                .Where(static fixture => !fixture.StartsWith("REAL/", StringComparison.Ordinal))
                 .Order(StringComparer.Ordinal),
         ];
     }

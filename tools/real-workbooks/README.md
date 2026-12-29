@@ -11,7 +11,8 @@ pwsh tools/real-workbooks/run.ps1 -Store <folder outside the repository>
 That builds the program, has Excel print what it has not printed yet, converts every workbook, compares
 every page, says what moved since the published table, and writes `artifacts/real-workbooks/index.html`:
 Excel's page on the left, ours on the right, the worst workbook first (`-Out` for another folder).
-`-Only invoice,PUB-0011` takes a few of them. `-Publish` writes the table.
+`-Only invoice,PUB-0011` takes a few of them and gives no total. `-Publish` writes the table, unless the one that
+is there has workbooks that were not measured now; `-Fewer` says that they are meant to be gone.
 
 Only the first run needs Excel, and with it Windows. Excel's PDFs of our own workbooks are in the
 repository; those of the others stay in the store.
@@ -28,11 +29,15 @@ repository; those of the others stay in the store.
 
 The first two make the number, so that anybody can repeat it. The others stand beside it, each group by itself.
 
-`groups.json` in the store says where they lie; each may be left out:
+`groups.json` in the store says where they lie, and has to be there; each folder may be left out, and `{}` means:
+only our own. A folder it names has to be there too. Otherwise the number would be one over fewer workbooks.
 
 ```json
 { "corpus": "<the folder with PUB-0001, PUB-0002, ...>", "gallery": "<a folder>", "private": "<a folder>" }
 ```
+
+The workbooks that are only counted have numbers (`T-01`, `G-01`, `P-01`). `numbers.json` in the store keeps
+them, so that a number stays with its workbook when another one comes into the folder.
 
 Excel's templates belong to Microsoft. Neither they nor private workbooks, nor a PDF, a picture, a name or a
 word of them, leave the store and the page to look at.
@@ -43,6 +48,10 @@ word of them, leave the store and the page to look at.
   place. White paper has no weight. The same picture is 100, an empty sheet is 0.
 - A page is **alike** from 90 on, if every word and number is on it. It is **close** from 70 on, otherwise
   **different**. A page that only one side prints is **missing** or **too many**, and counts as 0.
+- **As many pages as Excel** is meant for every sheet: a page too few here and one too many there do not make up
+  for each other.
+- **Turned text** is in no count of words, on either side. Excel's PDF holds it letter by letter, and ours as
+  outlines and not as text. Whether it is drawn right is seen by the likeness.
 - Pages are compared sheet by sheet, so a page too few on the first sheet does not spoil the next one.
 - The number of a **workbook** is the mean over all of its pages; the number of a **group** is the mean over
   its workbooks. A price list of thirty pages weighs as much as an invoice.
@@ -55,12 +64,19 @@ gets Letter, the default of the file format, and not whatever the printer at han
 regional settings of Excel's PDF are written down beside it, and our program is given the same. It runs with
 the fonts it brings along, so the number is the same on every computer.
 
+Known to be unfair, and left as it is: a header that asks for the time says when Excel printed it, and ours says
+00:00:00; and one that asks for the name of the file has it without `.xlsx` where Windows hides the endings.
+
+What Excel says about a workbook is asked once and written into its `excel.json`, also that it does not open it.
+To have it asked again, delete that file. That Excel itself ended is no answer: then nothing is written, and the
+next run asks again.
+
 ## What a person sees first
 
 `reasons.json` says for each workbook that is not alike what a person named first who looked at both pages,
-the part of the engine it belongs to, and the likeness at that moment. Once a workbook has moved by more than
-three points the table says "look again": look, and write down what is first now. For workbooks that may not
-be named the same file lies in the store.
+the part of the engine it belongs to, and the likeness, our pages and the words of that moment. Once a page or a
+word is another one, or the likeness has moved by more than three points, the table says "look again": look, and
+write down what is first now. For workbooks that may not be named the same file lies in the store.
 
 ## A new workbook of our own
 

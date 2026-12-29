@@ -25,6 +25,67 @@ $ErrorActionPreference = 'Stop'
 $jobs = @((Get-Content -LiteralPath $Plan -Raw | ConvertFrom-Json).workbooks)
 if ($jobs.Count -eq 0) { 'Every workbook has its PDF.'; exit 0 }
 
+# Prints one workbook. Gives back the pages of its sheets, or why Excel does not print it, or that Excel itself
+# has gone: that is no answer about the workbook, so nothing may be written down.
+function Export($excel, $job, [string] $copy, [double] $given) {
+    $app = $excel.App
+    $sheets = @()
+    $book = $blank = $strike = $null
+    try {
+        if ($job.storedValues) {
+            # The mode of calculation belongs to Excel and not to the workbook, and it can be set only
+            # while some workbook is open.
+            $blank = $app.Workbooks.Add()
+            $app.Calculation = -4135
+
+            # Excel strikes a value through that it was not allowed to calculate anew, on paper too.
+            $strike = $app.FormatStaleValues
+            $app.FormatStaleValues = $false
+        }
+
+        $book = [RealWorkbooks.Com]::Call($app.Workbooks, 'Open', $copy, 0, $true, $null, $null, $null,
+            $true, $null, $null, $null, $false, $null, $false, $null, 0)
+        foreach ($ordinal in $job.letterSheets) {
+            if ($book.Sheets.Item([int] $ordinal).Visible -ne -1) { continue }
+            $setup = $book.Sheets.Item([int] $ordinal).PageSetup
+            if ($setup.PaperSize -ne 1) { [RealWorkbooks.Com]::Set($setup, 'PaperSize', 1) }
+        }
+        [void] [RealWorkbooks.Com]::Call($book, 'ExportAsFixedFormat', 0, $job.pdf, 0, $false, $false,
+            $null, $null, $false, $null)
+
+        # Of sheets that were saved as a group Excel counts the pages of the first one only.
+        for ($at = 1; $at -le $book.Sheets.Count; $at++) {
+            $sheet = $book.Sheets.Item($at)
+            $visible = $sheet.Visible -eq -1
+            if ($visible) { [void] [RealWorkbooks.Com]::Call($sheet, 'Select', $true) }
+            $sheets += [ordered]@{ name = $sheet.Name; visible = $visible; pages = $visible ? [int] $sheet.PageSetup.Pages.Count : 0 }
+        }
+        return @{ Sheets = $sheets }
+    }
+    catch {
+        if ($excel.Limit.Ended) {
+            # Too slow is an answer only if it had all of its time, and not the rest of a turn.
+            if ($given -lt $PerWorkbook) { return @{ Gone = $true; Slow = $true } }
+            return @{ Failure = "did not finish within $PerWorkbook minutes" }
+        }
+        if ([RealWorkbooks.Com]::IsGone($_.Exception) -or -not (Test-Excel $excel)) { return @{ Gone = $true } }
+        if ($null -eq $book) { return @{ Failure = 'Excel does not open it' } }
+        if ($job.quiet) { return @{ Failure = 'Excel does not print it' } }
+        $text = ($_.Exception.InnerException ?? $_.Exception).Message -replace '\s+', ' '
+        return @{ Failure = $text.Replace((Split-Path $copy) + '\', '') }
+    }
+    finally {
+        if (Test-Excel $excel) {
+            try {
+                if ($null -ne $book) { $book.Close($false) }
+                if ($null -ne $strike) { $app.FormatStaleValues = $strike }
+                if ($null -ne $blank) { $app.Calculation = -4105; $blank.Close($false) }
+            }
+            catch { Write-Warning "$($job.id): Excel would not close it: $($_.Exception.Message)" }
+        }
+    }
+}
+
 $region = Get-Region
 $end = [DateTime]::UtcNow.AddMinutes($Minutes)
 $excel = $null
@@ -36,74 +97,30 @@ try {
         if (-not $first -and $remaining -le $job.minutes) { $left++; continue }
         $first = $false
 
-        if ($null -eq $excel) { $excel = Start-Excel }
-        $app = $excel.App
-        Set-Limit $excel ([Math]::Min($PerWorkbook, [Math]::Max($remaining, 1)))
-
         [void](New-Item -ItemType Directory -Force (Split-Path $job.pdf))
-        if (Test-Path -LiteralPath $job.pdf) { Remove-Item -LiteralPath $job.pdf }
+        $folder = (New-Item -ItemType Directory -Force (Join-Path $Neutral $job.id)).FullName
+        $copy = Join-Path $folder (Split-Path -Leaf $job.workbook)
+        Copy-Item -LiteralPath $job.workbook -Destination $copy
         $watch = [Diagnostics.Stopwatch]::StartNew()
-        $failure = $null
-        $sheets = @()
-        $version = "$($app.Version).$($app.Build)"
-        $book = $null
-        $blank = $null
-        $strike = $null
-        try {
-            $copy = Join-Path (New-Item -ItemType Directory -Force (Join-Path $Neutral $job.id)).FullName (Split-Path -Leaf $job.workbook)
-            Copy-Item -LiteralPath $job.workbook -Destination $copy
-
-            if ($job.storedValues) {
-                # The mode of calculation belongs to Excel and not to the workbook, and it can be set only
-                # while some workbook is open.
-                $blank = $app.Workbooks.Add()
-                $app.Calculation = -4135
-
-                # Excel strikes a value through that it was not allowed to calculate anew, on paper too.
-                $strike = $app.FormatStaleValues
-                $app.FormatStaleValues = $false
-            }
-
-            $book = [RealWorkbooks.Com]::Call($app.Workbooks, 'Open', $copy, 0, $true, $null, $null, $null,
-                $true, $null, $null, $null, $false, $null, $false, $null, 0)
-            foreach ($ordinal in $job.letterSheets) {
-                if ($book.Sheets.Item([int] $ordinal).Visible -ne -1) { continue }
-                $setup = $book.Sheets.Item([int] $ordinal).PageSetup
-                if ($setup.PaperSize -ne 1) { [RealWorkbooks.Com]::Set($setup, 'PaperSize', 1) }
-            }
-            [void] [RealWorkbooks.Com]::Call($book, 'ExportAsFixedFormat', 0, $job.pdf, 0, $false, $false,
-                $null, $null, $false, $null)
-
-            # Of sheets that were saved as a group Excel counts the pages of the first one only.
-            for ($at = 1; $at -le $book.Sheets.Count; $at++) {
-                $sheet = $book.Sheets.Item($at)
-                if ($sheet.Visible -eq -1) { [void] [RealWorkbooks.Com]::Call($sheet, 'Select', $true) }
-                $visible = $sheet.Visible -eq -1
-                $pages = 0
-                if ($visible) { $pages = [int] $sheet.PageSetup.Pages.Count }
-                $sheets += [ordered]@{ name = $sheet.Name; visible = $visible; pages = $pages }
-            }
+        $answer = $null
+        foreach ($try in 1, 2) {
+            if (Test-Path -LiteralPath $job.pdf) { Remove-Item -LiteralPath $job.pdf }
+            if ($null -ne $excel -and (Test-Old $excel)) { Stop-Excel $excel; $excel = $null }
+            if ($null -eq $excel) { $excel = Start-Excel }
+            $given = [Math]::Min($PerWorkbook, [Math]::Max($remaining, 1))
+            Set-Limit $excel $given
+            $version = "$($excel.App.Version).$($excel.App.Build)"
+            $answer = Export $excel $job $copy $given
+            Set-Limit $excel 0
+            if (-not (Test-Excel $excel)) { Remove-Excel $excel; $excel = $null }
+            if (-not $answer.Gone -or $answer.Slow) { break }
         }
-        catch {
-            $failure = $excel.Limit.Ended ? "did not finish within $([Math]::Round($watch.Elapsed.TotalMinutes, 1)) minutes" :
-                $null -eq $book ? 'Excel does not open it' :
-                $job.quiet ? 'Excel does not print it' :
-                (($_.Exception.InnerException ?? $_.Exception).Message -replace '\s+', ' ').Replace((Split-Path $copy) + '\', '')
-        }
-        finally {
-            if ($excel.Limit.Ended) {
-                $excel.Limit.Stop = $true
-                $excel = $null
-            }
-            else {
-                try {
-                    if ($null -ne $book) { $book.Close($false) }
-                    if ($null -ne $strike) { $app.FormatStaleValues = $strike }
-                    if ($null -ne $blank) { $app.Calculation = -4105; $blank.Close($false) }
-                }
-                catch { Write-Warning "$($job.id): Excel would not close it: $($_.Exception.Message)" }
-            }
-            $book = $blank = $sheet = $setup = $null
+        Remove-Item -LiteralPath $folder -Recurse -Force
+        if ($answer.Gone) {
+            $left++
+            '{0,6:0.0} s  {1}  {2}' -f $watch.Elapsed.TotalSeconds, $job.id, ($answer.Slow ?
+                'needs more than the rest of this turn' : 'Excel ended twice, so nothing is known about it')
+            continue
         }
 
         [ordered]@{
@@ -112,17 +129,17 @@ try {
             day      = (Get-Date).ToString('yyyy-MM-dd')
             region   = $region
             seconds  = [Math]::Round($watch.Elapsed.TotalSeconds, 1)
-            failure  = $failure
-            sheets   = $sheets
+            failure  = $answer.Failure
+            sheets   = @($answer.Sheets ?? @())
         } | ConvertTo-Json -Depth 4 | ForEach-Object { $_.Replace("`r`n", "`n") + "`n" } |
             Set-Content -LiteralPath $job.record -Encoding utf8NoBOM -NoNewline
         '{0,6:0.0} s  {1}  {2}' -f $watch.Elapsed.TotalSeconds, $job.id,
-            ($failure ?? "$(($sheets | ForEach-Object { $_.pages } | Measure-Object -Sum).Sum) pages")
+            ($answer.Failure ?? "$(($answer.Sheets | ForEach-Object { $_.pages } | Measure-Object -Sum).Sum) pages")
     }
 }
 finally {
     if ($null -ne $excel) { Stop-Excel $excel }
-    if (Test-Path -LiteralPath $Neutral) { Remove-Item -LiteralPath $Neutral -Recurse -Force }
+    if ((Test-Path -LiteralPath $Neutral) -and -not (Get-ChildItem -LiteralPath $Neutral)) { Remove-Item -LiteralPath $Neutral }
 }
 
 if ($left -gt 0) { "$left workbooks are left for the next turn."; exit 3 }

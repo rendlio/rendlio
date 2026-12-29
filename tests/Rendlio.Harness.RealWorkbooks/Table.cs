@@ -75,12 +75,8 @@ internal static class Table
     internal static string? First(WorkbookResult result, Seen? seen) =>
         result.First is null ? null
         : seen is null ? result.First.Text
-        : NeedsAnotherLook(result, seen) ? seen.Reason + " (seen at " + Number(seen.Likeness) + ", look again)"
+        : seen.IsOutOfDate(result) ? seen.Reason + " (seen at " + Number(seen.Likeness) + ", look again)"
         : seen.Reason;
-
-    /// <summary>Whether the workbook has moved so far that what somebody saw may be repaired.</summary>
-    internal static bool NeedsAnotherLook(WorkbookResult result, Seen seen) =>
-        Math.Abs(result.Likeness - seen.Likeness) > 3.0;
 
     private static PublishedWorkbook Publish(WorkbookResult result, Seen? seen) =>
         new(
@@ -124,7 +120,8 @@ internal static class Table
         Totals(text, table, Workbook.IsPublic);
         Line(text);
         Line(text, "Alike: " + Number(PageResult.AlikeFrom) + " or more and every word and number on the page. Close: "
-            + Number(PageResult.CloseFrom) + " or more. Missing: Excel prints the page and we do not. Too many: the other way round.");
+            + Number(PageResult.CloseFrom) + " or more. Missing: Excel prints the page and we do not. Too many: the other way round."
+            + " Text that is turned is in no count of words, on either side: only the likeness sees it.");
         if (table.Groups.Any(static group => !Workbook.IsPublic(group.Key) && group.Value.Workbooks > 0))
         {
             Line(text);
@@ -264,7 +261,7 @@ internal static class Table
             rows.Add(("**Together**", table.Together));
         }
 
-        Line(text, "| Workbooks | How many | Likeness | Every page alike | As many pages as Excel | Every number and word there |");
+        Line(text, "| Workbooks | How many | Likeness | Every page alike | As many pages as Excel, on every sheet | Every number and word there |");
         Line(text, "|---|--:|--:|--:|--:|--:|");
         foreach ((string name, GroupResult result) in rows)
         {

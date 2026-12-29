@@ -21,18 +21,22 @@ $ErrorActionPreference = 'Stop'
 
 if ($Templates) {
     if (-not $To) { throw 'Say where the workbooks go: -To. They are Microsoft''s, so never into the repository.' }
-    $To = (New-Item -ItemType Directory -Force $To).FullName
+    if (Test-Path -LiteralPath $To) { throw "$To is there already." }
+
+    # The folder gets its name when all of them are in it: half of them would be taken for all.
+    $part = (New-Item -ItemType Directory -Force "$To.part").FullName
     $excel = Start-Excel
     try {
         foreach ($template in Get-ChildItem -LiteralPath $Templates -Filter *.xltx | Sort-Object Name) {
             Set-Limit $excel 3
             $book = $excel.App.Workbooks.Add($template.FullName)
-            $book.SaveAs((Join-Path $To ($template.BaseName + '.xlsx')), 51)
+            $book.SaveAs((Join-Path $part ($template.BaseName + '.xlsx')), 51)
             $book.Close($false)
             $template.BaseName
         }
     }
     finally { $book = $null; Stop-Excel $excel }
+    Move-Item -LiteralPath $part -Destination $To
     return
 }
 
@@ -73,6 +77,8 @@ function Remove-Traces([string] $from, [string] $into) {
 
 $scripts = Get-ChildItem (Join-Path $PSScriptRoot 'books') -Filter *.ps1 | Sort-Object Name
 if ($Only) {
+    # `pwsh make.ps1 -Only a,b` hands the list over as one text.
+    $Only = @($Only -split ',' | ForEach-Object Trim)
     $unknown = $Only | Where-Object { $_ -notin $scripts.BaseName }
     if ($unknown) { throw "No such workbook: $($unknown -join ', ')" }
     $scripts = $scripts | Where-Object BaseName -In $Only
@@ -84,6 +90,7 @@ New-Pictures $scratch
 $excel = Start-Excel
 try {
     foreach ($script in $scripts) {
+        if (Test-Old $excel) { $book = $app = $null; Stop-Excel $excel; $excel = Start-Excel }
         Set-Limit $excel 6
         $watch = [Diagnostics.Stopwatch]::StartNew()
         $app = $excel.App

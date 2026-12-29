@@ -14,18 +14,28 @@
 .PARAMETER Only
     Some workbooks instead of all, by their names in the table.
 .PARAMETER Publish
-    Also writes data/benchmarks/real-files.md and real-files.json. Only after a run over everything.
+    Also writes data/benchmarks/real-files.md and real-files.json. Only after a run over everything, and not
+    if the table that is there has workbooks that were not measured now.
+.PARAMETER Fewer
+    With -Publish: those workbooks are meant to be gone.
 #>
 param(
     [Parameter(Mandatory)] [string] $Store,
     [string] $Out,
     [string[]] $Only,
     [int] $Parallel = 3,
-    [switch] $Publish
+    [switch] $Publish,
+    [switch] $Fewer
 )
 $ErrorActionPreference = 'Stop'
 $engine = (Resolve-Path (Join-Path $PSScriptRoot '..' '..')).Path
-if (-not $Out) { $Out = Join-Path $engine 'artifacts' 'real-workbooks' }
+
+# A path that is not a whole one starts where the caller stands, not in the folder this goes into.
+$Store = [IO.Path]::GetFullPath($Store, (Get-Location).ProviderPath)
+$Out = $Out ? [IO.Path]::GetFullPath($Out, (Get-Location).ProviderPath) : (Join-Path $engine 'artifacts' 'real-workbooks')
+if (-not (Test-Path -LiteralPath (Join-Path $Store 'groups.json'))) {
+    throw "There is no groups.json in $Store. It says where the workbooks lie; {} in it means: only our own. See README.md."
+}
 Push-Location $engine
 try {
     foreach ($project in 'src/Rendlio.Cli', 'tests/Rendlio.Harness.RealWorkbooks') {
@@ -42,24 +52,32 @@ try {
         else { & $command[0] $command[1..($command.Count - 1)] }
     }
 
+    # Only a Windows with Office has them.
     $templates = Join-Path $Store 'templates'
-    $office = Join-Path $env:ProgramFiles 'Microsoft Office/root/Templates/1033'
-    if (-not (Test-Path $templates) -and (Test-Path $office)) {
+    $office = $env:ProgramFiles ? (Join-Path $env:ProgramFiles 'Microsoft Office/root/Templates/1033') : $null
+    if ($office -and (Test-Path $office) -and -not (Test-Path $templates)) {
         Invoke-Excel 'make.ps1' @('-Templates', $office, '-To', $templates)
+        if ($LASTEXITCODE -ne 0) { throw "The templates could not be opened in Excel (exit code $LASTEXITCODE)." }
     }
 
-    do {
+    $plan = Join-Path $Out 'plan.json'
+    $before = [int]::MaxValue
+    while ($true) {
         dotnet $tool plan --store $Store --out $Out
         if ($LASTEXITCODE -ne 0) { throw 'The workbooks could not be collected.' }
-        $plan = Join-Path $Out 'plan.json'
-        if (@((Get-Content -LiteralPath $plan -Raw | ConvertFrom-Json).workbooks).Count -eq 0) { break }
+        $waiting = @((Get-Content -LiteralPath $plan -Raw | ConvertFrom-Json).workbooks)
+        if ($waiting.Count -eq 0) { break }
+        if (-not $IsWindows) { throw "Excel has not printed $($waiting.id -join ', ') yet, and that takes a Windows with Excel." }
+        if ($waiting.Count -ge $before) { throw "Excel gets no further with $($waiting.id -join ', ')." }
+        $before = $waiting.Count
         Invoke-Excel 'excel-pdf.ps1' @('-Plan', $plan)
         if ($LASTEXITCODE -notin 0, 3) { throw "Excel's PDFs could not be made (exit code $LASTEXITCODE)." }
-    } while ($LASTEXITCODE -eq 3)
+    }
 
     $arguments = @('measure', '--store', $Store, '--out', $Out, '--parallel', $Parallel)
     if ($Only) { $arguments += '--only', ($Only -join ',') }
     if ($Publish) { $arguments += '--publish' }
+    if ($Fewer) { $arguments += '--fewer' }
     dotnet $tool @arguments
     exit $LASTEXITCODE
 }

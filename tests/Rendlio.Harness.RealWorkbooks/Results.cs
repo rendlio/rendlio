@@ -58,8 +58,23 @@ internal sealed record Difference(string Kind, string Text);
 /// <summary>What a person named first who looked at both pages.</summary>
 /// <param name="Reason">In a sentence.</param>
 /// <param name="Area">The part of the engine it belongs to; one of <see cref="Areas.All"/>.</param>
-/// <param name="Likeness">What the workbook's likeness was then. Far from today's, somebody looks again.</param>
-internal sealed record Seen(string Reason, string Area, double Likeness);
+/// <param name="Likeness">What the workbook's likeness was then.</param>
+/// <param name="Pages">How many pages we printed then.</param>
+/// <param name="WordsMissing">How many words were missing then.</param>
+/// <param name="WordsExtra">How many were too many then.</param>
+internal sealed record Seen(string Reason, string Area, double Likeness, int Pages, int WordsMissing, int WordsExtra)
+{
+    /// <summary>
+    /// Whether the workbook has moved since, so that what somebody saw may be repaired: any page or word, or
+    /// more than three points of likeness. A thousand wrong amounts that are right now move the likeness by
+    /// less than a tenth, because each is a point or a comma.
+    /// </summary>
+    internal bool IsOutOfDate(WorkbookResult result) =>
+        Math.Abs(result.Likeness - Likeness) > 3.0
+        || result.OurPages != Pages
+        || result.WordsMissing != WordsMissing
+        || result.WordsExtra != WordsExtra;
+}
 
 /// <summary>The parts of the engine a difference can belong to.</summary>
 internal static class Areas

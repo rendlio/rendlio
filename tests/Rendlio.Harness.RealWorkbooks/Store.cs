@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -54,8 +55,70 @@ internal sealed record Store(string Root, string Output)
 
     internal string OurFolder(string id) => Path.Combine(Output, "ours", id);
 
-    internal GroupFolders Folders() =>
-        Read<GroupFolders>(Path.Combine(Root, "groups.json")) ?? new GroupFolders(null, null, null);
+    /// <summary>The numbers of the workbooks that are only counted: which one has which, by its SHA-256.</summary>
+    private string Numbers => Path.Combine(Root, "numbers.json");
+
+    /// <summary>Reads <c>groups.json</c>.</summary>
+    /// <exception cref="StoreException">
+    /// It is not there, or a folder it names is not. A store that is mistyped, or on a drive that is not there
+    /// today, would otherwise be a store with fewer workbooks, and the number one over other files.
+    /// </exception>
+    internal GroupFolders Folders()
+    {
+        string file = Path.Combine(Root, "groups.json");
+        GroupFolders folders = Read<GroupFolders>(file)
+            ?? throw new StoreException("There is no " + file + ". It says where the workbooks lie; {} in it means: only our own.");
+        foreach (string folder in new[] { folders.Corpus, folders.Gallery, folders.Private }.OfType<string>())
+        {
+            if (!Directory.Exists(folder))
+            {
+                throw new StoreException(file + " names a folder that is not there: " + folder);
+            }
+        }
+
+        return folders;
+    }
+
+    /// <summary>
+    /// Gives each file a number that stays its own: whatever is written about "G-13" is about the same
+    /// workbook when another file has come into the folder.
+    /// </summary>
+    /// <param name="letter">The letter of the group.</param>
+    /// <param name="hashes">The SHA-256 of its files, in the order new ones are numbered in.</param>
+    /// <returns>Their numbers, in the same order.</returns>
+    internal IReadOnlyList<string> Number(string letter, IReadOnlyList<string> hashes)
+    {
+        ArgumentNullException.ThrowIfNull(hashes);
+
+        SortedDictionary<string, string> known = new(Read<Dictionary<string, string>>(Numbers) ?? [], StringComparer.Ordinal);
+        var ids = known.ToDictionary(static pair => pair.Value, static pair => pair.Key, StringComparer.Ordinal);
+        int last = known.Keys
+            .Where(id => id.StartsWith(letter + "-", StringComparison.Ordinal))
+            .Select(static id => int.Parse(id.AsSpan(2), CultureInfo.InvariantCulture))
+            .DefaultIfEmpty(0)
+            .Max();
+
+        var numbers = new List<string>(hashes.Count);
+        int before = known.Count;
+        foreach (string hash in hashes)
+        {
+            if (!ids.TryGetValue(hash, out string? id))
+            {
+                id = letter + "-" + (++last).ToString("00", CultureInfo.InvariantCulture);
+                known[id] = hash;
+                ids[hash] = id;
+            }
+
+            numbers.Add(id);
+        }
+
+        if (known.Count > before)
+        {
+            Write(Numbers, known);
+        }
+
+        return numbers;
+    }
 
     internal static T? Read<T>(string path)
         where T : class =>
@@ -76,3 +139,6 @@ internal sealed record Store(string Root, string Output)
         return Convert.ToHexStringLower(SHA256.HashData(stream));
     }
 }
+
+/// <summary>The store is not what it has to be; the message says what to do.</summary>
+internal sealed class StoreException(string message) : Exception(message);

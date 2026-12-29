@@ -32,8 +32,28 @@ namespace RealWorkbooks
             }
             catch (TargetInvocationException exception) when (exception.InnerException != null)
             {
-                throw new InvalidOperationException(name + ": " + exception.InnerException.Message);
+                throw new InvalidOperationException(name + ": " + exception.InnerException.Message, exception.InnerException);
             }
+        }
+
+        // What a call says when the Excel behind it has ended. The list is the one of the harness's own export
+        // (tests/Rendlio.Harness.OracleRunner/RigLoss.cs): none of these is an answer about a workbook.
+        private static readonly uint[] Gone =
+        {
+            0x800401FD, 0x80010006, 0x80010007, 0x80010012, 0x80010108, 0x80080005, 0x800706BA, 0x800706BE, 0x800706BF,
+        };
+
+        public static bool IsGone(Exception exception)
+        {
+            for (; exception != null; exception = exception.InnerException)
+            {
+                if (Array.IndexOf(Gone, unchecked((uint)exception.HResult)) >= 0)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
     }
 }
@@ -54,21 +74,38 @@ function Start-Excel {
     [uint32] $number = 0
     [void][RealWorkbooks.Com]::GetWindowThreadProcessId([IntPtr] $app.Hwnd, [ref] $number)
     $limit = [hashtable]::Synchronized(@{ End = [DateTime]::MaxValue; Ended = $false; Stop = $false })
-    $watch = Start-ThreadJob -ArgumentList $limit, $number -ScriptBlock {
-        param($limit, $number)
+    $born = (Get-Process -Id $number).StartTime
+    $watch = Start-ThreadJob -ArgumentList $limit, $number, $born -ScriptBlock {
+        param($limit, $number, $born)
         while (-not $limit.Stop) {
             if ([DateTime]::UtcNow -gt $limit.End) {
                 $limit.Ended = $true
                 $limit.End = [DateTime]::MaxValue
                 Get-Process -Id $number -ErrorAction SilentlyContinue |
-                    Where-Object ProcessName -EQ 'EXCEL' | Stop-Process -Force
+                    Where-Object { $_.ProcessName -eq 'EXCEL' -and $_.StartTime -eq $born } | Stop-Process -Force
             }
             Start-Sleep -Milliseconds 500
         }
     }
 
-    return @{ App = $app; Number = $number; Limit = $limit; Watch = $watch }
+    return @{ App = $app; Number = $number; Born = $born; Limit = $limit; Watch = $watch }
 }
+
+# Whether this very Excel still runs; Windows gives the number of an ended process to a new one.
+function Test-Excel($excel) {
+    $null -ne (Get-Process -Id $excel.Number -ErrorAction SilentlyContinue |
+            Where-Object { $_.ProcessName -eq 'EXCEL' -and $_.StartTime -eq $excel.Born })
+}
+
+# Lets go of an Excel that has ended by itself or was ended by the watch.
+function Remove-Excel($excel) {
+    $excel.Limit.Stop = $true
+    $excel.Watch | Wait-Job | Remove-Job
+}
+
+# After some time in the background Excel may put a window on the screen of whoever works there. One that
+# is younger than a minute never does, so nobody keeps one longer than that.
+function Test-Old($excel) { ([DateTime]::Now - $excel.Born).TotalSeconds -gt 45 }
 
 function Stop-Excel($excel) {
     $excel.Limit.End = [DateTime]::UtcNow.AddSeconds(30)
@@ -79,19 +116,12 @@ function Stop-Excel($excel) {
 
     # Excel leaves when the last reference to it does; what is still there after the time above is
     # ended by the watch.
-    while (Get-Process -Id $excel.Number -ErrorAction SilentlyContinue | Where-Object ProcessName -EQ 'EXCEL') {
-        Start-Sleep -Milliseconds 300
-    }
-    $excel.Limit.Stop = $true
-    $excel.Watch | Wait-Job | Remove-Job
+    while (Test-Excel $excel) { Start-Sleep -Milliseconds 300 }
+    Remove-Excel $excel
 }
 
 function Set-Limit($excel, [double] $minutes) {
     $excel.Limit.End = $minutes -gt 0 ? [DateTime]::UtcNow.AddMinutes($minutes) : [DateTime]::MaxValue
-}
-
-function Get-Sha256([string] $path) {
-    (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
 }
 
 # The shipped regional profile that says what this Windows says, by its name; dates and currencies in

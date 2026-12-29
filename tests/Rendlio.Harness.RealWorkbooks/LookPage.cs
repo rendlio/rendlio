@@ -14,7 +14,8 @@ internal static class LookPage
         Store store,
         IReadOnlyList<WorkbookResult> results,
         IReadOnlyDictionary<string, Seen> seen,
-        string day)
+        string day,
+        bool whole)
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(results);
@@ -26,20 +27,13 @@ internal static class LookPage
                 .OrderBy(static result => result.Likeness)
                 .ThenBy(static result => result.Id, StringComparer.Ordinal),
         ];
-        var all = GroupResult.Of(results.Where(static result => Workbook.IsPublic(result.Group)));
         var html = new StringBuilder();
         html.Append("<!doctype html>\n<html lang=\"en\">\n<meta charset=\"utf-8\">\n")
             .Append("<meta name=\"viewport\" content=\"width=device-width\">\n<title>Real workbooks: Excel and Rendlio Sheets</title>\n")
             .Append("<style>").Append(Style).Append("</style>\n")
-            .Append("<header><h1>Excel on the left, Rendlio Sheets on the right</h1>\n<p><b>")
-            .Append(Table.Number(all.Likeness)).Append(" of 100</b> over the ").Append(all.Workbooks).Append(" workbooks that everybody may have, and their ")
-            .Append(all.Pages).Append(" pages. Every page alike: ").Append(all.Alike).Append(". As many pages as Excel: ")
-            .Append(all.SamePages).Append(". Every number and word there: ").Append(all.AllWords).Append(". Measured on ")
-            .Append(day).Append(". The others are beside them, each group by itself:")
-            .AppendJoin(";", Enum.GetValues<Group>().Where(static group => !Workbook.IsPublic(group))
-                .Select(group => (Name: Table.Name(group), Result: GroupResult.Of(results.Where(result => result.Group == group))))
-                .Where(static group => group.Result.Workbooks > 0)
-                .Select(static group => " " + group.Name + ", " + group.Result.Workbooks + " workbooks: <b>" + Table.Number(group.Result.Likeness) + "</b>"))
+            .Append("<header><h1>Excel on the left, Rendlio Sheets on the right</h1>\n<p>")
+            .Append(whole ? Total(results) : "Some of the workbooks only, so there is no total.")
+            .Append(" Measured on ").Append(day)
             .Append(". <strong>Not for publication:</strong> it shows workbooks that belong to others.</p>\n");
 
         html.Append("<table><thead><tr><th>Workbook<th>Likeness<th>Pages: Excel, ours<th>Words: missing, extra<th>What is different first</thead>\n");
@@ -68,6 +62,22 @@ internal static class LookPage
         }
 
         return html.Append("</html>\n").ToString();
+    }
+
+    private static string Total(IReadOnlyList<WorkbookResult> results)
+    {
+        var all = GroupResult.Of(results.Where(static result => Workbook.IsPublic(result.Group)));
+        List<string> beside =
+        [
+            .. Enum.GetValues<Group>().Where(static group => !Workbook.IsPublic(group))
+                .Select(group => (Name: Table.Name(group), Result: GroupResult.Of(results.Where(result => result.Group == group))))
+                .Where(static group => group.Result.Workbooks > 0)
+                .Select(static group => group.Name + ", " + group.Result.Workbooks + " workbooks: <b>" + Table.Number(group.Result.Likeness) + "</b>"),
+        ];
+        return "<b>" + Table.Number(all.Likeness) + " of 100</b> over the " + all.Workbooks + " workbooks that everybody may have, and their "
+            + all.Pages + " pages. Every page alike: " + all.Alike + ". As many pages as Excel on every sheet: " + all.SamePages
+            + ". Every number and word there: " + all.AllWords + "."
+            + (beside.Count > 0 ? " Beside them, each group by itself: " + string.Join("; ", beside) + "." : string.Empty);
     }
 
     private static string Reason(WorkbookResult result, IReadOnlyDictionary<string, Seen> seen)

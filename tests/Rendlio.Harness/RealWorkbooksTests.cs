@@ -3,7 +3,6 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Rendlio.Harness.RealWorkbooks;
 using Group = Rendlio.Harness.RealWorkbooks.Group;
-using Program = Rendlio.Harness.RealWorkbooks.Program;
 
 namespace Rendlio.Harness;
 
@@ -102,7 +101,7 @@ public sealed partial class RealWorkbooksTests
     public void What_belongs_to_others_is_a_count_in_the_table()
     {
         IReadOnlyList<WorkbookResult> results = [Result("invoice", Group.Ours), Result("T-01", Group.Templates), Result("G-01", Group.Gallery), Result("P-01", Group.Private)];
-        var seen = results.ToDictionary(static result => result.Id, static result => new Seen("secret of " + result.Id, Areas.All[0], 50.0), StringComparer.Ordinal);
+        var seen = results.ToDictionary(static result => result.Id, static result => Noted(result, "secret of " + result.Id), StringComparer.Ordinal);
 
         PublishedTable table = Table.Of(results, seen, "2026-12-29");
         string published = Table.Markdown(table, results) + JsonSerializer.Serialize(table, Store.Json);
@@ -135,30 +134,142 @@ public sealed partial class RealWorkbooksTests
     }
 
     [Fact]
-    public void What_somebody_saw_is_marked_once_the_page_has_moved()
+    public void What_somebody_saw_is_marked_once_a_page_a_word_or_the_picture_has_moved()
     {
-        WorkbookResult result = Result("invoice", Group.Ours);
+        WorkbookResult result = Result("invoice", Group.Ours) with { WordsMissing = 966 };
+        Seen seen = Noted(result, "Wrong separators");
 
-        Table.First(result, new Seen("No stripes", Areas.All[0], result.Likeness)).ShouldBe("No stripes");
-        Table.First(result, new Seen("No stripes", Areas.All[0], result.Likeness - 10))!.ShouldEndWith("look again)");
+        Table.First(result, seen).ShouldBe("Wrong separators");
+        foreach (WorkbookResult moved in (WorkbookResult[])
+        [
+            result with { WordsMissing = 0 },
+            result with { WordsExtra = 1 },
+            result with { Pages = [Page(50.0), Page(50.0) with { Page = 2 }] },
+            result with { Pages = [Page(53.1)] },
+        ])
+        {
+            Table.First(moved, seen)!.ShouldEndWith("look again)");
+        }
     }
 
     [Fact]
     public void A_run_says_what_moved_and_a_part_gives_no_total()
     {
-        PublishedTable before = Table.Of([Result("invoice", Group.Ours), Result("survey", Group.Ours)], new Dictionary<string, Seen>(), "2026-12-29");
-        PublishedTable now = Table.Of(
-            [Result("invoice", Group.Ours) with { Pages = [Page(60.0)] }, Result("survey", Group.Ours)], new Dictionary<string, Seen>(), "2026-12-30");
+        PublishedTable before = Published(Result("invoice", Group.Ours), Result("survey", Group.Ours));
+        PublishedTable now = Published(Result("invoice", Group.Ours) with { Pages = [Page(60.0)] }, Result("survey", Group.Ours));
 
-        Program.Changes(before, now, whole: true).ShouldBe(
+        Movement.Of(before, now, whole: true).ShouldBe(
         [
             "Likeness 50.0 -> 55.0 over 2 workbooks",
-            "Every page alike 0 -> 0, as many pages as Excel 2 -> 2, every number and word there 2 -> 2",
+            "Every page alike 0 -> 0, as many pages as Excel on every sheet 2 -> 2, every number and word there 2 -> 2",
             "  Our own, made in Excel: 50.0 -> 55.0 over 2",
             "  better  invoice  50.0 -> 60.0",
         ]);
-        Program.Changes(before, now, whole: false).ShouldBe(["  better  invoice  50.0 -> 60.0"]);
-        Program.Changes(now, now, whole: false).ShouldBe(["No workbook differs from the published table."]);
+        Movement.Of(before, now, whole: false).ShouldBe(["  better  invoice  50.0 -> 60.0"]);
+        Movement.Of(now, now, whole: false).ShouldBe(["None of these differs from the published table."]);
+    }
+
+    [Fact]
+    public void Repaired_words_and_pages_are_a_movement_where_the_likeness_stands_still()
+    {
+        WorkbookResult plan = Result("loan-plan-fr", Group.Ours);
+        PublishedTable before = Published(plan with { WordsMissing = 966, WordsExtra = 1664 });
+
+        Movement.Of(before, Published(plan), whole: false)
+            .ShouldBe(["  better  loan-plan-fr  50.0 -> 50.0, words missing 966 -> 0, words too many 1664 -> 0"]);
+        Movement.Of(Published(plan), before, whole: false).Single().ShouldStartWith("  worse   loan-plan-fr");
+        Movement.Of(
+                Published(plan),
+                Published(plan with { Pages = [Page(50.0), Page(50.0) with { Page = 2, Excel = null }] }),
+                whole: false)
+            .ShouldBe(["  worse   loan-plan-fr  50.0 -> 50.0, pages 1 -> 2 (Excel 1)"]);
+    }
+
+    [Fact]
+    public void Two_means_over_different_workbooks_are_not_put_beside_each_other()
+    {
+        PublishedTable two = Published(Result("invoice", Group.Ours), Result("survey", Group.Ours), Result("G-01", Group.Gallery));
+        PublishedTable one = Published(Result("invoice", Group.Ours));
+
+        Movement.Of(two, one, whole: true).ShouldBe(
+        [
+            "No total, because these are in the published table and were not measured now: survey",
+            "  Our own, made in Excel: 50.0 over 1 (the published table has 2)",
+            "  Templates from Excel's own gallery: - over 0 (the published table has 1)",
+            "No workbook differs from the published table.",
+        ]);
+        Movement.Gone(two, one).ShouldBe(["survey", "Templates from Excel's own gallery: 1 there, 0 now"]);
+        Movement.Gone(one, two).ShouldBeEmpty();
+
+        IReadOnlyList<string> more = Movement.Of(one, two, whole: true);
+        more[0].ShouldBe("New, so that no number from before can be compared with: survey");
+        more[1].ShouldBe("Likeness 50.0 over 2 workbooks");
+    }
+
+    [Fact]
+    public void Words_are_counted_as_often_as_they_stand_there()
+    {
+        PageText excel = Words(("Total", 50, 60), ("12.50", 200, 60), ("12.50", 200, 80));
+        PageText ours = Words(("Total", 50, 60), ("12.50", 200, 60), ("12,50", 200, 80));
+
+        Comparison.Words([excel], [ours]).ShouldBe((1, 1));
+        Comparison.Words([excel], [excel]).ShouldBe((0, 0));
+        Comparison.Words([excel], []).ShouldBe((3, 0));
+        Comparison.Words([excel, ours], [ours, excel]).ShouldBe((0, 0), "a word on another page is still there");
+    }
+
+    /// <summary>The headings of the data sheet are turned by 90 and by 60 degrees: 70 letters in Excel's PDF.</summary>
+    [Fact]
+    public void Turned_text_is_in_no_count_of_words()
+    {
+        byte[] pdf = File.ReadAllBytes(Path.Combine(Store.Fixtures, "technical-data-sheet", "excel.pdf"));
+        IReadOnlyList<PageText> all = TextLayer.Extract(pdf).Pages;
+
+        IReadOnlyList<PageText> upright = TurnedText.TakeOut(pdf, all, CancellationToken.None);
+
+        (all[0].Tokens.Count - upright[0].Tokens.Count).ShouldBe(70);
+        all[0].Texts.ShouldContain("H");
+        upright[0].Texts.ShouldContain("GP");
+    }
+
+    [Fact]
+    public void A_store_that_says_nothing_is_an_error_and_not_a_smaller_number()
+    {
+        string folder = Directory.CreateTempSubdirectory("real-workbooks-").FullName;
+        try
+        {
+            var store = new Store(folder, folder);
+            Should.Throw<StoreException>(store.Folders).Message.ShouldContain("groups.json");
+
+            File.WriteAllText(Path.Combine(folder, "groups.json"), "{ \"corpus\": \"/no/such/folder\" }");
+            Should.Throw<StoreException>(store.Folders).Message.ShouldContain("/no/such/folder");
+
+            File.WriteAllText(Path.Combine(folder, "groups.json"), "{}");
+            store.Folders().ShouldBe(new GroupFolders(null, null, null));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void A_number_stays_with_its_workbook_when_another_one_comes()
+    {
+        string folder = Directory.CreateTempSubdirectory("real-workbooks-").FullName;
+        try
+        {
+            var store = new Store(folder, folder);
+
+            store.Number("G", ["b", "c"]).ShouldBe(["G-01", "G-02"]);
+            store.Number("G", ["a", "b", "c"]).ShouldBe(["G-03", "G-01", "G-02"]);
+            store.Number("P", ["d"]).ShouldBe(["P-01"]);
+            store.Number("G", ["c", "e"]).ShouldBe(["G-02", "G-04"], "a number that is free again is not given to another");
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
     }
 
     /// <summary>Each of our own workbooks has Excel's PDF of these very bytes and names nobody and no folder.</summary>
@@ -218,6 +329,12 @@ public sealed partial class RealWorkbooksTests
             File.Delete(file);
         }
     }
+
+    private static PublishedTable Published(params WorkbookResult[] results) =>
+        Table.Of(results, new Dictionary<string, Seen>(), "2026-12-29");
+
+    private static Seen Noted(WorkbookResult result, string reason) =>
+        new(reason, Areas.All[0], result.Likeness, result.OurPages, result.WordsMissing, result.WordsExtra);
 
     private static PageResult Page(double likeness) => new("S", 1, 1, 1, likeness, 0, 0);
 

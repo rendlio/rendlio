@@ -35,3 +35,10 @@ In each folder:
 No feature owns one of these, so `gen-features validate` leaves the folder alone. To make one again, or a
 new one: `pwsh tools/real-workbooks/make.ps1 -Only invoice` and then `tools/real-workbooks/run.ps1`. It needs
 Windows and Excel.
+
+## Both verbs
+
+`yearly-budget`: `rendlio sheets diagnose` answers **exit 2** where a conversion answers **exit 1**, and that is
+stated rather than accidental (FS-09 §5). Its summary has a clustered column chart. A conversion draws it; a
+diagnose lays nothing out, offers the chart to no renderer and keeps FS-05 §12's sentence, which is "not
+supported". `tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` holds the difference and fails when it is gone.
