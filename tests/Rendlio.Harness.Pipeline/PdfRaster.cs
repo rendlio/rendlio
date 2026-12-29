@@ -546,17 +546,25 @@ internal static class PdfRaster
     /// pages does not fit in memory, and opening it anew for each of them takes longer than drawing them.
     /// </summary>
     /// <param name="pdf">The document.</param>
-    /// <param name="indexes">The pages, from 0.</param>
+    /// <param name="indexes">The pages, from 0, in the order of the document: pdfium draws them in no other, and each once.</param>
     /// <param name="dpi">The resolution; lower than <see cref="RasterConstants.Dpi"/> for a very large page.</param>
     /// <returns>The pictures, which the caller disposes of: <see cref="Page"/> does.</returns>
+    /// <exception cref="ArgumentException">The pages are asked for in another order, or one of them twice.</exception>
     /// <exception cref="PlatformNotSupportedException">No pdfium is published for this platform.</exception>
     internal static IEnumerable<SKBitmap> Bitmaps(byte[] pdf, IEnumerable<int> indexes, int dpi = RasterConstants.Dpi)
     {
         ArgumentNullException.ThrowIfNull(pdf);
         ArgumentNullException.ThrowIfNull(indexes);
 
+        // Whoever puts the pictures beside the pages asked for would get those of other pages, and not know it.
+        int[] pages = [.. indexes];
+        if (pages.Zip(pages.Skip(1)).Any(static two => two.Second <= two.First))
+        {
+            throw new ArgumentException("The pages have to be asked for in the order of the document, each once.", nameof(indexes));
+        }
+
         return OperatingSystem.IsWindows() || OperatingSystem.IsLinux() || OperatingSystem.IsMacOS()
-            ? Conversion.ToImages(pdf, indexes, password: null, Options with { Dpi = dpi })
+            ? Conversion.ToImages(pdf, pages, password: null, Options with { Dpi = dpi })
             : throw new PlatformNotSupportedException("No pdfium is published for this platform (ADR-012).");
     }
 

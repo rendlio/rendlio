@@ -228,6 +228,7 @@ internal static class Comparison
     {
         foreach (IGrouping<int, (int At, int? Page)> group in pages
             .Where(static page => page.Page is not null)
+            .OrderBy(static page => page.Page) // a sheet that only we print stands last in the list, not in the document
             .GroupBy(page => Resolution(sizes[page.Page!.Value - 1])))
         {
             foreach (((int at, _), SKBitmap bitmap) in group.Zip(

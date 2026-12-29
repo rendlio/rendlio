@@ -13,6 +13,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
+    <!-- Without it string.Normalize does nothing, and an accent that the two PDFs spell in two ways is a word
+         missing and one too many. tests/Rendlio.Harness.Cli says the same for `harness`, and why it is safe. -->
+    <InvariantGlobalization>false</InvariantGlobalization>
   </PropertyGroup>
 
   <ItemGroup>

@@ -122,6 +122,16 @@ public sealed class RealWorkbooksRunTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(1, 1)]
+    public void Pages_are_drawn_in_the_order_of_the_document_or_not_at_all(int first, int second)
+    {
+        byte[] pdf = File.ReadAllBytes(Path.Combine(Store.Fixtures, "time-sheet", "excel.pdf"));
+
+        Should.Throw<ArgumentException>(() => PdfRaster.Bitmaps(pdf, [first, second]));
+    }
+
     [Fact]
     public void Bytes_that_are_no_document_have_no_pages() =>
         PdfRaster.PageSizes(Encoding.ASCII.GetBytes("this is no PDF")).ShouldBeEmpty();
