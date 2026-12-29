@@ -99,9 +99,6 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
         _cells = new CellContentLayout(_shaper, _fonts, _display, inputs.Styles, measured);
     }
 
-    /// <summary>Taller than any text a cell holds.</summary>
-    private const double UnboundedRowPt = 1_000_000;
-
     /// <inheritdoc/>
     public AutoHeightCell? Of(CellSite site)
     {
@@ -139,12 +136,8 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
 
         // Step 1's "has a display string" in full — a display §17's width rules emptied, and a
         // stacked cell whose text FS-06 §6.1 filtered away, both lay out to nothing.
-        // A turned value is measured in full: the row grows to it, so the height the row has before that
-        // must not replace it with `#` (§8.1).
-        CellContent? content = _cells.Layout(
-            CellContentLayout.AngledRotation(site.Format.Alignment) is null
-                ? site
-                : site with { HeightPt = UnboundedRowPt });
+        // The row grows to the whole of a turned value, so it is measured before §8.1 may replace it.
+        CellContent? content = _cells.Layout(site, measuresRow: true);
         if (content is null)
         {
             return null;

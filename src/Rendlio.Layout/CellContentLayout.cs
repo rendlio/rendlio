@@ -288,10 +288,10 @@ internal sealed record CellContent(
 /// at the top of <see cref="Layout"/>, and one drawing's records are admitted or dropped together.
 /// That is §8's own opening paragraph and FS-00 §3 R2's "at the moment of decision" — a second page
 /// re-executes the decision rather than taking a new one — applied to the class rather than to the
-/// two records whose cadence was noticed first. <b>Six records are asked a question of their own</b>
+/// two records whose cadence was noticed first. <b>Seven records are asked a question of their own</b>
 /// — the ones whose trigger or status reads what the page handed the drawing rather than what the
-/// cell states. Four read this drawing's box, which OPEN-43's rect can make differ between two
-/// drawings of one anchor cell: §8.1's rescue, §8.7's floor, §8.5's forced spill and §8.5's
+/// cell states. Five read this drawing's box, which OPEN-43's rect can make differ between two
+/// drawings of one anchor cell: §8.1's rescue and its slanted number, §8.7's floor, §8.5's forced spill and §8.5's
 /// dictionary break. Two read the page <em>segment</em>, which §6.1's repeated title columns can make
 /// differ between two drawings of one ordinary cell: §8.8's overflow into a neighbour and OPEN-46's
 /// loss at a trimmed edge. <see cref="CellRecordArm"/> lists them and carries the argument; each
@@ -427,35 +427,28 @@ internal sealed class CellContentLayout
         + "and is faithful; neither is counted here.";
 
     /// <summary>
-    /// The detail every <c>F-NUM-hash-fill</c> <c>approximated</c> occurrence carries — §8.1's
-    /// hinting budget declined FS-02 §17 rule 4 for this cell, beside the <b>W3022</b> that names it
-    /// and both widths.
+    /// The detail every <c>F-NUM-hash-fill</c> <c>approximated</c> occurrence carries: §8.1's hinting
+    /// budget declined FS-02 §17 rule 4 for this cell, beside the <b>W3022</b> that names it and both
+    /// lengths, or a slanted number was replaced by <c>#</c> where Excel prints it.
     /// </summary>
     /// <remarks>
     /// It is <c>F-NUM-hash-fill</c> and not a new id because the behaviour that deviates is rule 4's:
     /// the cell would have hashed and does not. That id has never carried an occurrence — rule 4's
-    /// own sentence keeps a faithful hash out of the report — so these entries and a slanted
-    /// number's (<see cref="SlantedHashApproximatedDetail"/>) are the whole of its count, and a cell past the budget still hashes and still records nothing (FS-09 §6 keys on id
-    /// and status, so the two could not be told apart if the hash reported too).
+    /// own sentence keeps a faithful hash out of the report — so these entries are the whole of its
+    /// count, and a cell past the budget still hashes and still records nothing.
+    /// <para>
+    /// A slanted number (<see cref="CellRecordArm.SlantedHash"/>) takes the same sentence, which
+    /// therefore names both: the report keeps one detail for an id and a status (FS-09 §6), whichever
+    /// cell comes first. <b>W3022</b> says which cells were drawn clipped.
+    /// </para>
     /// </remarks>
-    internal const string HashBudgetApproximatedDetail =
-        "This number is wider than its column, or turned and longer than its row, and is drawn clipped "
-        + "instead of being replaced by '#' repeats (FS-02 §17 rule 4), because the two lengths that "
-        + "decide are not measured the same way: the text is summed from unhinted advances and the "
-        + "column or row descends from a size Excel computed with GDI-hinted, whole-pixel ones "
-        + "(FS-03 §2.1), and the overhang is inside "
-        + "the resulting uncertainty of 1 px per advance. Excel's own comparison may have fitted this "
-        + "cell, in which case the hash would have hidden a value Excel shows; it may also have "
-        + "hashed it, in which case this page shows a number Excel does not. FS-03 OPEN-57 owns the "
-        + "budget and names the rig measurement of Excel's text-side measure that would replace it.";
-
-    /// <summary>
-    /// The detail every <c>F-NUM-hash-fill</c> <c>approximated</c> occurrence of a slanted number carries.
-    /// </summary>
-    internal const string SlantedHashApproximatedDetail =
-        "This number is written at a slant and is wider than its cell. Excel prints it in full, over the "
-        + "cells beside it; this release draws a turned cell inside its own cell only, where the number "
-        + "would lose digits, so it is replaced by '#' repeats (FS-03 §8.1, OPEN-59).";
+    internal const string HashApproximatedDetail =
+        "This number is too long for its cell, and this release does not decide about '#' as Excel does. "
+        + "Where a W3022 names the cell, the number is over by less than 1 px per character and is drawn "
+        + "clipped: the two lengths are not measured the same way, and Excel may print it or a row of '#' "
+        + "(FS-03 §2.1, OPEN-57). Any other cell counted here holds a number written at a slant: Excel "
+        + "prints it in full, over the cells beside it, and this release prints '#' repeats, because it "
+        + "draws a turned cell inside its own cell only and would cut digits off (FS-03 §8.1, OPEN-59).";
 
     /// <summary>
     /// The <c>detail</c> an <c>F-TXT-linebreak</c> <c>approximated</c> occurrence carries, naming
@@ -548,7 +541,7 @@ internal sealed class CellContentLayout
     /// <para>
     /// <b>It also drops the sheet's per-cell ledger</b>, which is bookkeeping rather than a record:
     /// every entry <see cref="CellRecordLedger"/> gates is written at the cell it belongs to —
-    /// <see cref="CellRecordArm"/>'s six among them, which the ledger answers a question of its own
+    /// <see cref="CellRecordArm"/>'s seven among them, which the ledger answers a question of its own
     /// for (<see cref="CellRecordLedger.FirstArm"/>) — so there is nothing to flush for it here,
     /// only the sheet's references to forget.
     /// </para>
@@ -708,9 +701,13 @@ internal sealed class CellContentLayout
 
     /// <summary>Lays out one cell's content, or answers that the cell draws nothing.</summary>
     /// <param name="site">The cell and what the rules read.</param>
+    /// <param name="measuresRow">
+    /// Whether §3.2 asks, to learn how high the row has to be. A turned value is then laid out in full:
+    /// §8.1 decides about its <c>#</c> on the page, where the row has its height.
+    /// </param>
     /// <returns>The ops and clip in cell-local sheet space, or <see langword="null"/> for a cell with nothing to draw.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="site"/> is <see langword="null"/>.</exception>
-    internal CellContent? Layout(CellSite site)
+    internal CellContent? Layout(CellSite site, bool measuresRow = false)
     {
         ArgumentNullException.ThrowIfNull(site);
 
@@ -723,7 +720,7 @@ internal sealed class CellContentLayout
         // §3 R2). The drawing's question is asked once, here, so that the records one drawing owes
         // as one are admitted or dropped as one — see CellRecord. W3017 is the one record the pass
         // writes past it, its cadence being the sheet's (§16, RotatedRunLedger); CellRecordArm's
-        // six are the ones that ask the ledger a question of their own, further down, where the arm
+        // seven are the ones that ask the ledger a question of their own, further down, where the arm
         // is taken (`record.Arm(…)`).
         var record = new CellRecord(_report, location, _cellRecords, site.Sheet.Name, cellRef);
 
@@ -888,7 +885,10 @@ internal sealed class CellContentLayout
                 }
             }
         }
-        else if (display.NumericHashEligible && !alignment.WrapText && AngledRotation(alignment) is int angle)
+        else if (!measuresRow
+            && display.NumericHashEligible
+            && !alignment.WrapText
+            && AngledRotation(alignment) is int angle)
         {
             LineMeasure measured = FixedWidth(segments, cell.Value, display, font, advances, location)(font.SizePt);
             double textHeight = metrics.LineHeightPt(font.SizePt) + (2 * LayoutConstants.VerticalTextInsetPt);
@@ -917,7 +917,7 @@ internal sealed class CellContentLayout
                     record.Arm(CellRecordArm.SlantedHash).Add(
                         Features.F_NUM_HashFill,
                         FeatureStatus.Approximated,
-                        SlantedHashApproximatedDetail);
+                        HashApproximatedDetail);
                 }
             }
         }
@@ -1016,8 +1016,8 @@ internal sealed class CellContentLayout
         bool loneUnitSpill = false;
 
         // §8.6 step 1's `wB = max line advance`. Kept beside the extremes rather than read off them
-        // because they are not the same number: `fill` draws whole copies, so its extremes span the
-        // copies and the block §8.6 rotates is one line wide.
+        // because they are not the same number: `fill` draws whole copies upright, and its extremes span
+        // them.
         double widestLinePt = 0.0;
 
         for (int line = 0; line < pieces.LineCount; line++)
@@ -1059,7 +1059,11 @@ internal sealed class CellContentLayout
                     // one string per line, and each is repeated across the box it is drawn in —
                     // which is the only reading under which every other §8.2 row and this one mean
                     // the same thing once a cell has more than one line.
-                    int copies = ContentGeometry.FillCopies(innerWidth, lineWidth);
+                    // A turned cell draws its string once, in a narrow column and in a wide one: that is
+                    // what Excel prints of a file that states both.
+                    int copies = AngledRotation(alignment) is null
+                        ? ContentGeometry.FillCopies(innerWidth, lineWidth)
+                        : 1;
                     left = innerLeft;
                     right = innerLeft + (copies * lineWidth);
                     for (int copy = 0; copy < copies; copy++)
@@ -1267,21 +1271,15 @@ internal sealed class CellContentLayout
     /// <returns>The union, in the block-local frame <see cref="RotatedPlacement.Map"/> takes.</returns>
     /// <remarks>
     /// <para>
-    /// <b>Two things reach past the text, and each is a different §8.2 or FS-06 row.</b> The text's
-    /// own extremes are <c>contentLeft</c>…<c>contentRight</c> by §8.3's block height, and they are
-    /// what the upright arm measures. Beyond them:
-    /// </para>
-    /// <list type="bullet">
-    /// <item><description><b><c>fill</c>'s copies</b> are already inside those extremes — the loop
-    /// widens them per copy — which is why the pair is used here rather than step 2's <c>w′</c>,
-    /// built from <c>wB = max line advance</c> and so a single copy wide.</description></item>
-    /// <item><description><b>FS-06 §8's accounting rules are not.</b>
+    /// <b>One thing reaches past the text.</b> The text's own extremes are
+    /// <c>contentLeft</c>…<c>contentRight</c> by §8.3's block height, and they are what the upright arm
+    /// measures. FS-06 §8's accounting rules are not inside them:
     /// <c>singleAccounting</c>/<c>doubleAccounting</c> span the <em>content box</em>
     /// (<see cref="ContentSpanOf"/> — the inner box less indent) and not the run they decorate, so
     /// on a short word in a wide column the rect runs far past <c>contentRight</c>. Upright that is
     /// harmless, the content box being inside the inner box by construction; turned it is not, and
-    /// the rect is emitted as a <c>fillPath</c> like everything else.</description></item>
-    /// </list>
+    /// the rect is emitted as a <c>fillPath</c> like everything else.
+    /// </para>
     /// <para>
     /// <b>Read off the rects that were emitted, never off <see cref="ContentSpanOf"/>.</b> An
     /// undecorated cell emits no rect and must keep the text's own extremes: widening every angled
@@ -2517,7 +2515,7 @@ internal sealed class CellContentLayout
         // W3022 are one arm's two writes.
         CellRecord rescue = record.Arm(CellRecordArm.HintingBudget);
 
-        rescue.Add(Features.F_NUM_HashFill, FeatureStatus.Approximated, HashBudgetApproximatedDetail);
+        rescue.Add(Features.F_NUM_HashFill, FeatureStatus.Approximated, HashApproximatedDetail);
         rescue.Warn(
             LayoutWarnings.NumericDrawnInsideHintingBudget,
             LayoutWarnings.Severity(LayoutWarnings.NumericDrawnInsideHintingBudget),

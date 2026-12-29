@@ -176,7 +176,7 @@ public static class LayoutWarnings
         new(
             NumericDrawnInsideHintingBudget,
             WarningSeverity.Warn,
-            "Numeric cell {0} measures {1} pt in a {2} pt inner box; drawn clipped inside the hinting "
+            "Numeric cell {0} measures {1} pt and has {2} pt of room; drawn clipped inside the hinting "
                 + "budget rather than hashed (OPEN-57)"),
         new(
             PictureConstructNotApplied,

@@ -614,6 +614,28 @@ public sealed class CellContentLayoutTests
     }
 
     [Fact]
+    public void A_turned_number_in_a_row_without_a_height_is_printed_in_full_or_reported()
+    {
+        // The whole way, in a narrow column. At 90° the row grows and the number stands in it. At 45° the
+        // row grows too, and the number, wider than its cell, is `#` with an entry that says so.
+        Turned(90, Number("A1", 1234567)).ShouldBe(Turned(90, TestSheets.Text("A1", "1234567")), 1e-9);
+        Status(Number("A1", 1234567), Format(90), Features.F_NUM_HashFill).ShouldBeNull();
+
+        Turned(45, Number("A1", 1234567)).ShouldBeLessThan(Turned(45, TestSheets.Text("A1", "1234567")));
+        CompatibilityReport slanted = Report(Number("A1", 1234567), Format(45));
+        slanted.Feature(Features.F_NUM_HashFill, FeatureStatus.Approximated).ShouldNotBeNull()
+            .Detail.ShouldBe(CellContentLayout.HashApproximatedDetail);
+
+        static CellFormat Format(int rotation) => Xf() with
+        {
+            Alignment = CellAlignment.Default with { Horizontal = HorizontalAlignment.Left, TextRotation = rotation },
+        };
+
+        static double Turned(int rotation, Cell cell) =>
+            CellOps.Bounds([.. Ops(cell, Format(rotation)).OfType<IrFillPathOp>()]).H;
+    }
+
+    [Fact]
     public void A_wrapped_cell_whose_lines_fit_records_F_LAY_wrap_rendered()
     {
         // §8.5's feature entry at the decision. The cell asked to wrap and every line is inside the

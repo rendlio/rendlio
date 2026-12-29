@@ -9,7 +9,7 @@ namespace Rendlio.Layout;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>What the six have in common is that the page, and not the cell, decides them.</b> Each is a
+/// <b>What the seven have in common is that the page, and not the cell, decides them.</b> Each is a
 /// record whose trigger or whose status reads something one drawing was <em>handed</em>, and §8's
 /// pass is handed two such things. The first is <c>wIn</c>, the inner width of this drawing's box;
 /// the second is the <b>page segment</b> — <see cref="CellSite.FirstColumn"/> and
@@ -152,12 +152,12 @@ internal enum CellRecordArm
 /// fix.
 /// </para>
 /// <para>
-/// <b>Six records are owed by the drawings that take them rather than by all of them, and each is
+/// <b>Seven records are owed by the drawings that take them rather than by all of them, and each is
 /// asked its own question.</b> <see cref="CellRecordArm"/> is the list and carries the argument:
-/// they are the records the page decides rather than the cell — four keyed on <c>wIn</c>, which
+/// they are the records the page decides rather than the cell — five keyed on <c>wIn</c>, which
 /// OPEN-43's rect can hand one anchor cell two of, and §8.8's two keyed on the page segment, which
 /// §6.1's title columns can hand one ordinary cell two of. So "the first drawing" is "the first
-/// occasion" for every record but those six, and for each of those it is the first drawing that
+/// occasion" for every record but those seven, and for each of those it is the first drawing that
 /// <em>takes the arm</em>. A drawing is therefore admitted or dropped as one drawing <em>for the
 /// arms it takes as one</em> — the <b>W3010</b> pair above is still the pair, since neither axis
 /// reads the box or the segment.
@@ -174,7 +174,7 @@ internal enum CellRecordArm
 /// <b>One keyed question rather than one named method per arm.</b> The second memory arrived with a
 /// single caller and was named for it; the reading that put four arms in <see cref="CellRecordArm"/>
 /// is what retired that shape, and the two §8.8 arms that followed are what a keyed mechanism costs
-/// nothing to add — six near-identical <c>FirstX</c> methods would each say what the enum says
+/// nothing to add — seven near-identical <c>FirstX</c> methods would each say what the enum says
 /// once. The tie to the FS row wording a cadence is the member's own name and its documentation,
 /// which is where the argument for it belongs.
 /// </para>
@@ -289,7 +289,7 @@ internal sealed class CellRecordLedger
 /// </para>
 /// <para>
 /// <b>It carries the ledger so that an arm can ask its own question where it is taken.</b> That is
-/// what lets the pass's report methods stay <see langword="static"/>: the six records
+/// what lets the pass's report methods stay <see langword="static"/>: the seven records
 /// <see cref="CellRecordArm"/> lists take <see cref="Arm"/> from the record they were handed, and
 /// nothing in the pass needs a second route to the accumulator to reach them. <see cref="Arm"/>
 /// answers <em>and</em> remembers, as the ledger does, so one taken arm asks it once and both of
@@ -325,7 +325,7 @@ internal readonly struct CellRecord
     /// <exception cref="ArgumentNullException">A reference argument is <see langword="null"/>.</exception>
     /// <remarks>
     /// The question is asked here, once, so that the records a drawing owes as one are admitted or
-    /// dropped as one. The six <see cref="CellRecordArm"/> arms are the exception and are not asked
+    /// dropped as one. The seven <see cref="CellRecordArm"/> arms are the exception and are not asked
     /// here — see <see cref="Arm"/>.
     /// </remarks>
     internal CellRecord(

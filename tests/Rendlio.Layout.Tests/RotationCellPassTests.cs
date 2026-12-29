@@ -12,7 +12,7 @@ namespace Rendlio.Layout.Tests;
 /// FS-03 §8.6 at the cells no committed workbook holds: the one where <c>wB</c>'s two candidate
 /// readings give different numbers, the one where step 1's exclusion has to stop, the one where that
 /// exclusion silences an entry a different module owns, the underlined angled cell that is
-/// <b>OPEN-45</b>'s implemented reading, and the two whose turned ink reaches past the box step 2
+/// <b>OPEN-45</b>'s implemented reading, and the one whose turned ink reaches past the box step 2
 /// measured — where step 4's clip is either enforced or silently skipped.
 /// </summary>
 /// <remarks>
@@ -25,13 +25,8 @@ namespace Rendlio.Layout.Tests;
 /// exercised by no committed cell at all:
 /// </para>
 /// <list type="number">
-/// <item><description><b>"<c>wB</c> = max line advance"</b>. Under every §8.2 row but <c>fill</c>,
-/// the widest line's advance and the span of the block's drawn extremes are the same number — each
-/// line is placed once, so the extremes are one line wide. <c>fill</c> is the row where they part:
-/// it draws <em>whole copies</em> left-packed across the inner box, so the extremes span the copies
-/// while the block §8.6 turns is still one line. <see cref="CellContentLayout"/> keeps its
-/// <c>widestLinePt</c> beside the extremes for exactly that reason and says so at its own line; this
-/// is the assertion that would notice a later reader folding the two into one.</description></item>
+/// <item><description><b>"<c>wB</c> = max line advance"</b>, and what a turned <c>fill</c> cell draws:
+/// its string once, where the upright one repeats it.</description></item>
 /// <item><description><b>"soft wrap is not applied to rotated text"</b>. Step 1's exclusion is
 /// written against the <em>angled</em> arm and §8.6's stacked paragraph takes 255 out on its own
 /// terms, so <see cref="CellContentLayout.WrapApplies"/> refuses both — but they are refused for
@@ -54,17 +49,12 @@ namespace Rendlio.Layout.Tests;
 /// here instead, at a boundary that owes no golden, and
 /// <see cref="An_underlined_angled_cell_turns_its_rule_with_the_block_rather_than_across_it"/>
 /// discriminates the reading from both alternatives the row names.</description></item>
-/// <item><description><b>Step 4's clip, on the two cells whose ink reaches past step 2's box.</b>
-/// §8.10's turned arm measures what the cell <em>draws</em>, and two rows make that wider than
-/// <c>w′ × h′</c>: §8.2's <c>fill</c>, whose <c>k</c> copies span <c>k·wB</c> where step 2 sized one,
-/// and FS-06 §8's <b>accounting</b> underlines, which span the content box rather than the run.
-/// Upright neither can leave the cell — the copies are inside the extremes the wrapper already
-/// reads, and the content box is inside the inner box by construction — so <em>both</em> are new
-/// questions that only a turn asks, and neither committed fixture holds either shape.
-/// <see cref="The_wrapper_measures_every_copy_a_turned_fill_cell_drew_and_not_just_the_first"/> and
-/// <see cref="The_wrapper_measures_an_accounting_rule_the_turned_text_block_does_not_cover"/> are
-/// the two, each with the undecorated/unrepeated twin as its control so that a pass which clipped
-/// every angled cell is red beside them.</description></item>
+/// <item><description><b>Step 4's clip, on the cell whose ink reaches past step 2's box.</b>
+/// §8.10's turned arm measures what the cell <em>draws</em>, and FS-06 §8's <b>accounting</b> underlines
+/// make that wider than <c>w′ × h′</c>: they span the content box rather than the run. Upright such a rule
+/// cannot leave the cell, so it is a question only a turn asks, and neither committed fixture holds it.
+/// <see cref="The_wrapper_measures_an_accounting_rule_the_turned_text_block_does_not_cover"/> is the one,
+/// with the undecorated twin as its control.</description></item>
 /// </list>
 /// <para>
 /// <b>At the pass's own boundary</b>, for the reason <see cref="CellContentLinesTests"/> gives: the
@@ -79,12 +69,6 @@ public sealed class RotationCellPassTests
 
     /// <summary>Four default rows, so nothing here is clipped for being too tall.</summary>
     private const double HeightPt = 60.0;
-
-    /// <summary>
-    /// Two default rows — short enough that a turned <c>fill</c> cell's <em>copies</em> leave it
-    /// while the box §8.6 step 2 measured for one copy still fits.
-    /// </summary>
-    private const double ShortRowPt = 30.0;
 
     /// <summary>
     /// A column far wider than <see cref="ShortWord"/>'s advance — so an <em>accounting</em> rule,
@@ -118,47 +102,43 @@ public sealed class RotationCellPassTests
     /// <summary>The UCD <c>Script</c> value <see cref="LineBreaker.DictionaryScripts"/> answers for Thai.</summary>
     private const string ThaiScript = "Thai";
 
-    [Fact]
-    public void The_block_an_angled_fill_cell_rotates_is_one_line_and_not_the_row_of_copies()
+    /// <summary>
+    /// A turned <c>fill</c> cell draws its string once: in a column with room for several copies, and in
+    /// one too narrow for a single one. Excel prints a file that states both like that.
+    /// </summary>
+    /// <param name="colWidthPt">The width of the column.</param>
+    [Theory]
+    [InlineData(WidthPt)]
+    [InlineData(9.0)]
+    public void A_turned_fill_cell_draws_its_string_once(double colWidthPt)
     {
-        // §8.6 step 1's `wB = max line advance`, asked of the one §8.2 row where the line's advance
-        // and the drawn block's extremes are different numbers: fill repeats the string across the
-        // inner box, so this cell draws k copies of one line — the advance is one copy's and the
-        // extremes span all k.
-        //
-        // The two numbers are taken off the UPRIGHT twin — the same text under the same §8.2 row with
-        // the angle cleared — because step 5 leaves an angled cell no advance to read. That twin is
-        // exactly step 1's block, so it is where `wB` and the span both come from.
-        Laid control = Lay(TestSheets.Text("A1", ShortWord), Aligned(HorizontalAlignment.Fill));
+        Laid upright = Lay(TestSheets.Text("A1", ShortWord), Aligned(HorizontalAlignment.Fill));
+        upright.Ops.Count.ShouldBeGreaterThan(1, "the same cell upright repeats it");
+        double advance = upright.Advances[0];
 
-        // Not vacuous: the fill really did repeat, and the copies really are copies, so reading `wB`
-        // off any one of them is reading it off the line.
-        control.Content.LineCount.ShouldBe(1);
-        control.Ops.Count.ShouldBeGreaterThan(1);
-        control.Advances.Distinct().ToList().ShouldHaveSingleItem();
+        Cell[] cells =
+        [
+            TestSheets.Text("A1", ShortWord),
+            Number("A1", 12),
+            new(Ref("A1"), new ModelValue.Boolean(true), XfIndex: 0, Formula: null),
+        ];
+        foreach (int rotation in (int[])[90, 180, Rotation])
+        {
+            CellFormat format = Xf() with
+            {
+                Alignment = CellAlignment.Default with { Horizontal = HorizontalAlignment.Fill, TextRotation = rotation },
+            };
+            foreach (Cell cell in cells.Where(cell => rotation != Rotation || cell.Value is not ModelValue.Number))
+            {
+                CellOps.Paths(Lay(cell, format, colWidthPt: colWidthPt).Content).ShouldHaveSingleItem();
+            }
 
-        double advance = control.Advances[0];
-        double span = control.Ops.Max(static op => op.XPt + Advance(op)) - control.Ops.Min(static op => op.XPt);
-        span.ShouldBeGreaterThan(advance + LayoutConstants.Eps, "the copies span more than one line");
-
-        Laid laid = Lay(TestSheets.Text("A1", ShortWord), Rotated(HorizontalAlignment.Fill));
-
-        // Same division, same copies — the turn changed how they are drawn and not how many.
-        laid.Content.LineCount.ShouldBe(1);
-        CellOps.Paths(laid.Content).Count.ShouldBe(control.Ops.Count);
-
-        // The claim: `wB` is the advance. §8.6 step 2's h′ over a block one line high, which is what
-        // step 1's `hB = lines × lineHeight` makes of a cell §8.5 did not divide.
-        laid.Content.RotatedHeightPt.ShouldNotBeNull();
-        laid.Content.RotatedHeightPt.Value.ShouldBe(
-            RotatedBlock.ContentHeightPt(advance, laid.LineHeightPt, Rotation),
-            1e-9);
-
-        // And the defect this test exists to kill, named rather than merely excluded: a pass that
-        // read `wB` off the extremes would publish a taller row for the same text, and is green in
-        // every other rotation assertion in this project.
-        laid.Content.RotatedHeightPt.Value.ShouldNotBe(
-            RotatedBlock.ContentHeightPt(span, laid.LineHeightPt, Rotation));
+            // And the row grows to one line of it (§3.2).
+            Laid laid = Lay(cells[0], format, colWidthPt: colWidthPt);
+            laid.Content.RotatedHeightPt.ShouldNotBeNull().ShouldBe(
+                RotatedBlock.ContentHeightPt(advance, laid.LineHeightPt, format.Alignment.AngleDegrees!.Value),
+                1e-9);
+        }
     }
 
     [Fact]
@@ -416,70 +396,9 @@ public sealed class RotationCellPassTests
     }
 
     [Fact]
-    public void The_wrapper_measures_every_copy_a_turned_fill_cell_drew_and_not_just_the_first()
-    {
-        // §8.6 step 4 — "rotated text is clipped to its cell rect (no spill, no overhang)" — over the
-        // one §8.2 row where the box step 2 measured and the ink step 5 emitted are different sizes.
-        //
-        // Step 2 sizes the rotated box from `wB = max line advance`, which is ONE copy. `fill` then
-        // draws k whole copies left-packed across the inner box, so the ink spans `k·wB` and every
-        // copy past the first is turned clean out of that box. A fits-check reading `w′ × h′` sees a
-        // cell that fits, emits no wrapper, and paints the later copies over the neighbouring row.
-        //
-        // A short row, because that is what makes the two readings disagree in the answer and not
-        // merely in the number: `w′ × h′` for one copy fits inside it and the k-copy span does not.
-        Laid laid = Lay(TestSheets.Text("A1", ShortWord), Rotated(HorizontalAlignment.Fill), rowHeightPt: ShortRowPt);
-
-        // The three preconditions, measured rather than assumed — without them the assertion below
-        // could pass over a cell that never had the shape this test is about.
-        //
-        // (a) the fill really repeated, so the drawn span is wider than the block step 2 measured.
-        Laid control = Lay(TestSheets.Text("A1", ShortWord), Aligned(HorizontalAlignment.Fill), rowHeightPt: ShortRowPt);
-        control.Ops.Count.ShouldBeGreaterThan(1, "the fill must draw more than one copy");
-        CellOps.Paths(laid.Content).Count.ShouldBe(control.Ops.Count);
-
-        double advance = control.Advances[0];
-        double drawn = control.Ops.Max(static op => op.XPt + Advance(op)) - control.Ops.Min(static op => op.XPt);
-        drawn.ShouldBeGreaterThan(advance + LayoutConstants.Eps);
-
-        // (b) the box step 2 measured WOULD have fitted this cell on both axes — so a pass measuring
-        // it reports a fit, which is exactly the defect. At θ = 45 the two sides of `w′ × h′` are
-        // equal, so one comparison covers both.
-        var oneCopy = RotatedBlock.Of(advance, laid.LineHeightPt, Rotation);
-        oneCopy.HeightPt.ShouldBeLessThan(ShortRowPt - LayoutConstants.Eps);
-        oneCopy.WidthPt.ShouldBeLessThan(ContentGeometry.InnerWidth(WidthPt) - LayoutConstants.Eps);
-
-        // (c) and the block actually drawn does not fit it, which is what the wrapper is owed for.
-        RotatedBlock.Of(drawn, laid.LineHeightPt, Rotation).HeightPt
-            .ShouldBeGreaterThan(ShortRowPt + LayoutConstants.Eps);
-
-        // The claim. §8.10's wrapper is applied, and it is the cell's own rect — so the copies that
-        // left the box step 2 measured are cut at the cell edge instead of painting over the row
-        // above. Before this was measured against the drawn block the answer here was `null`.
-        laid.Content.Clip.ShouldNotBeNull();
-        laid.Content.Clip.Value.H.ShouldBe(ShortRowPt, LayoutConstants.Eps);
-
-        // And the ink really does leave the cell, which is what makes the wrapper load-bearing
-        // rather than decorative: a containment assertion would be green here either way, since the
-        // clip is a separate op and does not move a single path coordinate.
-        IrRect ink = CellOps.Bounds(CellOps.Paths(laid.Content));
-        (ink.Y < -LayoutConstants.Eps || ink.Y + ink.H > ShortRowPt + LayoutConstants.Eps)
-            .ShouldBeTrue($"the turned copies must overhang a {ShortRowPt} pt row; ink was {ink.Y}..{ink.Y + ink.H}");
-
-        // The control that keeps this a statement about `fill` and not about rotation: the same word
-        // at the same angle in the same short row under `general` draws ONE copy, whose turned box is
-        // `w′ × h′` — the (b) reading — and fits, so no wrapper is owed. A pass that clipped every
-        // angled cell would be green above and red here.
-        Laid single = Lay(TestSheets.Text("A1", ShortWord), Rotated(HorizontalAlignment.General), rowHeightPt: ShortRowPt);
-        CellOps.Paths(single.Content).ShouldHaveSingleItem();
-        single.Content.Clip.ShouldBeNull();
-    }
-
-    [Fact]
     public void The_wrapper_measures_an_accounting_rule_the_turned_text_block_does_not_cover()
     {
-        // The `fill` finding one step further, and the step is what §8.10 is asked about: it must
-        // measure what is DRAWN, and FS-06 §8's two ACCOUNTING underline kinds are drawn without
+        // §8.10 must measure what is DRAWN, and FS-06 §8's two ACCOUNTING underline kinds are drawn without
         // spanning the run they belong to. `AccountingXPt`/`AccountingWidthPt` span the CONTENT BOX
         // — the whole inner box less indent, independent of how wide the text is — so a short word
         // in a wide column carries a rule reaching far past the text block's own extremes. Turned,

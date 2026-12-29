@@ -236,7 +236,7 @@ public sealed class HashHintingBudgetFixtureTests
 
         FeatureEntry entry = run.Feature(Features.F_NUM_HashFill, FeatureStatus.Approximated);
         entry.Count.ShouldBe(DateCells);
-        entry.Detail.ShouldBe(CellContentLayout.HashBudgetApproximatedDetail);
+        entry.Detail.ShouldBe(CellContentLayout.HashApproximatedDetail);
 
         // …and no other status on the id. A hashed cell still reports nothing (FS-02 §17 rule 4),
         // so these occurrences are the whole of its count.
@@ -252,7 +252,7 @@ public sealed class HashHintingBudgetFixtureTests
         // Both widths, formatted invariantly, in the message the reader is given — and the cell,
         // so a reader can find the one the sentence is about.
         warnings[0].Message.ShouldBe(
-            "Numeric cell A2 measures 51.3369 pt in a 50.25 pt inner box; drawn clipped inside the "
+            "Numeric cell A2 measures 51.3369 pt and has 50.25 pt of room; drawn clipped inside the "
             + "hinting budget rather than hashed (OPEN-57)");
         warnings.ShouldAllBe(static warning => warning.Location!.Ref != null && warning.Location.Sheet != null);
 
@@ -867,7 +867,7 @@ public sealed class HashHintingBudgetFixtureTests
         // held it from RE-1368 until RE-1435: OPEN-57's whole-advance bound hashes `LAY/spill`'s
         // `Directions!A7`, so this fixture's eighteen rescues are now the only W3022 any committed
         // workbook raises. A de-DE run reproduces the code, the severity and the location exactly
-        // while reporting "51,3369 pt in a 50,25 pt inner box" — measured, by flipping `Points` to
+        // while reporting "51,3369 pt and has 50,25 pt of room" — measured, by flipping `Points` to
         // the ambient culture: this theory reddens on all three locales and nothing else in the file
         // moves.
         //
@@ -880,7 +880,7 @@ public sealed class HashHintingBudgetFixtureTests
             foreign.WarningsOf(LayoutWarnings.NumericDrawnInsideHintingBudget);
         rescues.Count.ShouldBe(DateCells, culture);
         rescues[0].Message.ShouldBe(
-            "Numeric cell A2 measures 51.3369 pt in a 50.25 pt inner box; drawn clipped inside the "
+            "Numeric cell A2 measures 51.3369 pt and has 50.25 pt of room; drawn clipped inside the "
             + "hinting budget rather than hashed (OPEN-57)",
             customMessage: culture);
         rescues.ShouldAllBe(warning => !warning.Message.Contains(',', StringComparison.Ordinal));

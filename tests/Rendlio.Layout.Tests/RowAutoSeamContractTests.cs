@@ -92,6 +92,43 @@ public sealed class RowAutoSeamContractTests
         cells.Of(Site(parse, needPt + 100.0)).ShouldBeNull();
     }
 
+    /// <summary>
+    /// A row without a stored height grows to the whole of a turned number, however low it was and
+    /// however narrow the column: Excel gives <c>1234.57</c> at 45° a row of 40 points. Whether the number
+    /// then has room is the page's question (§8.1).
+    /// </summary>
+    /// <param name="rotation">The cell's <c>@textRotation</c>.</param>
+    [Theory]
+    [InlineData(10)]
+    [InlineData(45)]
+    [InlineData(90)]
+    [InlineData(135)]
+    [InlineData(180)]
+    public void A_turned_number_is_measured_in_full(int rotation)
+    {
+        LayoutFixtureRunResult parse = Parse();
+        using var text = TextStage.Create();
+        using var cells = new AutoHeightCells(
+            LayoutEngineRun.Inputs(parse, [], text),
+            LayoutEngineRun.Options.Culture,
+            parse.Workbook.DateSystem,
+            new ReportBuilder(LayoutEngineRun.Messages));
+
+        CellSite plain = Site(parse, baseHeightPt: 15.0);
+        CellSite turned = plain with
+        {
+            WidthPt = 19.5,
+            Format = plain.Format with { Alignment = CellAlignment.Default with { TextRotation = rotation } },
+        };
+
+        double number = Height(new CellValue.Number(1234567));
+        number.ShouldBe(Height(new CellValue.Text(RichText.Plain("1234567"))), 1e-9);
+        number.ShouldBeGreaterThan(15.0);
+
+        double Height(CellValue value) =>
+            cells.Of(turned with { Cell = turned.Cell with { Value = value } }).ShouldNotBeNull().ContentHeightPt;
+    }
+
     [Fact]
     public void The_measurement_is_disposed_once_and_refuses_to_measure_afterwards()
     {
