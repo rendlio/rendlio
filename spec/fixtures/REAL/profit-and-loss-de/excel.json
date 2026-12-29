@@ -1,0 +1,25 @@
+{
+  "sha256": "8a9499b54a3718e20a8537ad76dae11228330786a70215749f86dd18bfcebe15",
+  "excel": "16.0.20625",
+  "day": "2026-12-29",
+  "region": "en-US",
+  "seconds": 1.5,
+  "failure": null,
+  "sheets": [
+    {
+      "name": "GuV",
+      "visible": true,
+      "pages": 1
+    },
+    {
+      "name": "Bilanz",
+      "visible": true,
+      "pages": 1
+    },
+    {
+      "name": "Erläuterungen",
+      "visible": true,
+      "pages": 1
+    }
+  ]
+}

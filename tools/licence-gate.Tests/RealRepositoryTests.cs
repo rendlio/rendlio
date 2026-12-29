@@ -110,7 +110,9 @@ public sealed class RealRepositoryTests
         // tests/Rendlio.Harness.Pipeline — the library FS-13 §7's `score` verb reaches step code
         // through — which is ADR-012's closure and its amendment of 2026-11-21. The list is
         // asserted whole, ordinally: FS-00 §5's exception is the *scope*, so a seventh directory
-        // arriving without an argument is what this row exists to catch.
+        // arriving without an argument is what this row exists to catch. The seventh there is now came with
+        // one on 2026-12-29 (RE-1905, the ADR's amendment of that day): it holds real workbooks' pages beside
+        // Excel's and reads the words of both.
         //
         // These six stopped being ADR-012's whole closure on 2026-11-23 (RE-1099): the pdfium row
         // is seven now, because tests/Rendlio.Render.Png.Tests references the pipeline for FS-07's
@@ -126,6 +128,7 @@ public sealed class RealRepositoryTests
             "tests/Rendlio.Harness.OracleRunner",
             "tests/Rendlio.Harness.OracleRunner.Tests",
             "tests/Rendlio.Harness.Pipeline",
+            "tests/Rendlio.Harness.RealWorkbooks",
         ]);
 
         // veraPDF: CI-only, so it is not a package entry at all — it is an assertion that the id

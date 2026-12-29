@@ -1,0 +1,20 @@
+{
+  "sha256": "75a5d566befffeaf8b32aefce99ee020020840437ca0688b5188e47154319e7c",
+  "excel": "16.0.20625",
+  "day": "2026-12-29",
+  "region": "en-US",
+  "seconds": 1.6,
+  "failure": null,
+  "sheets": [
+    {
+      "name": "Stock",
+      "visible": true,
+      "pages": 2
+    },
+    {
+      "name": "By place",
+      "visible": true,
+      "pages": 1
+    }
+  ]
+}

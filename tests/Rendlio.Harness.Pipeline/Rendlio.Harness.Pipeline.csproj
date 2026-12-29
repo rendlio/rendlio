@@ -118,6 +118,7 @@
          attribute names the consuming assembly, and the project-name spelling grants nothing. -->
     <InternalsVisibleTo Include="Rendlio.Harness" />
     <InternalsVisibleTo Include="harness" />
+    <InternalsVisibleTo Include="real-workbooks" />
     <InternalsVisibleTo Include="Rendlio.Harness.Cli.Tests" />
     <InternalsVisibleTo Include="oracle-runner" />
     <InternalsVisibleTo Include="Rendlio.Harness.OracleRunner.Tests" />

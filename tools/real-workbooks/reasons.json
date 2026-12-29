@@ -1,0 +1,282 @@
+{
+  "PUB-0006": {
+    "reason": "The columns are too narrow, so the centred page begins further right",
+    "area": "column widths and row heights",
+    "likeness": 31.0
+  },
+  "PUB-0007": {
+    "reason": "The columns are too narrow, so the centred page begins further right",
+    "area": "column widths and row heights",
+    "likeness": 31.9
+  },
+  "PUB-0008": {
+    "reason": "The columns are too wide here, and the title is cut off at the right edge",
+    "area": "column widths and row heights",
+    "likeness": 14.4
+  },
+  "PUB-0009": {
+    "reason": "The columns are too wide here, and the title is cut off at the right edge",
+    "area": "column widths and row heights",
+    "likeness": 14.6
+  },
+  "PUB-0010": {
+    "reason": "The columns are too narrow, so the centred page begins further right",
+    "area": "column widths and row heights",
+    "likeness": 32.3
+  },
+  "PUB-0011": {
+    "reason": "The first sheet is printed in full size; Excel shrinks it until it fits the page",
+    "area": "page breaks and page setup",
+    "likeness": 40.4
+  },
+  "PUB-0020": {
+    "reason": "The rows are too low, and two more lines are on page 1",
+    "area": "column widths and row heights",
+    "likeness": 43.1
+  },
+  "PUB-0024": {
+    "reason": "The red boxes in the column Pass/Fail are missing",
+    "area": "conditional formatting",
+    "likeness": 14.3
+  },
+  "PUB-0029": {
+    "reason": "The right edge of the frames round merged cells is missing",
+    "area": "cell formats",
+    "likeness": 40.5
+  },
+  "PUB-0050": {
+    "reason": "The rows are too high and the columns too narrow: two rows fewer on page 1",
+    "area": "column widths and row heights",
+    "likeness": 23.8
+  },
+  "PUB-0059": {
+    "reason": "The columns are too narrow: 1,639 pages instead of 1,821",
+    "area": "column widths and row heights",
+    "likeness": 9.3
+  },
+  "PUB-0069": {
+    "reason": "The columns are too narrow",
+    "area": "column widths and row heights",
+    "likeness": 43.6
+  },
+  "PUB-0070": {
+    "reason": "The columns are too narrow",
+    "area": "column widths and row heights",
+    "likeness": 43.6
+  },
+  "PUB-0100": {
+    "reason": "The columns are too narrow, and one more is on page 1",
+    "area": "column widths and row heights",
+    "likeness": 35.3
+  },
+  "PUB-0105": {
+    "reason": "The columns are too narrow",
+    "area": "column widths and row heights",
+    "likeness": 29.5
+  },
+  "PUB-0111": {
+    "reason": "The columns are too narrow, and one more is on page 1",
+    "area": "column widths and row heights",
+    "likeness": 26.6
+  },
+  "PUB-0117": {
+    "reason": "The columns are too narrow, and one more is on page 1",
+    "area": "column widths and row heights",
+    "likeness": 57.4
+  },
+  "PUB-0133": {
+    "reason": "The columns are too narrow: page 1 shows words that Excel prints on the next page",
+    "area": "column widths and row heights",
+    "likeness": 36.2
+  },
+  "PUB-0148": {
+    "reason": "The columns are too narrow, and one more is on page 1",
+    "area": "column widths and row heights",
+    "likeness": 33.1
+  },
+  "PUB-0172": {
+    "reason": "The rows are too high and the columns too narrow, so the centred page begins elsewhere",
+    "area": "column widths and row heights",
+    "likeness": 51.7
+  },
+  "PUB-0175": {
+    "reason": "The columns are too narrow",
+    "area": "column widths and row heights",
+    "likeness": 38.5
+  },
+  "PUB-0176": {
+    "reason": "The blue box with soft edges behind the title is missing",
+    "area": "shapes and controls",
+    "likeness": 36.5
+  },
+  "PUB-0181": {
+    "reason": "The scatter chart is missing",
+    "area": "charts",
+    "likeness": 36.6
+  },
+  "PUB-0188": {
+    "reason": "The table has no header band and no stripes",
+    "area": "table and pivot styles",
+    "likeness": 45.1
+  },
+  "PUB-0191": {
+    "reason": "The columns are too narrow",
+    "area": "column widths and row heights",
+    "likeness": 27.4
+  },
+  "PUB-0198": {
+    "reason": "The columns are too narrow, and one more is on page 1",
+    "area": "column widths and row heights",
+    "likeness": 39.5
+  },
+  "PUB-0207": {
+    "reason": "The columns are too narrow: 3,826 pages instead of 4,156",
+    "area": "column widths and row heights",
+    "likeness": 6.7
+  },
+  "PUB-0208": {
+    "reason": "The table has no stripes",
+    "area": "table and pivot styles",
+    "likeness": 34.3
+  },
+  "PUB-0210": {
+    "reason": "None of the colours, bars and icons is there",
+    "area": "conditional formatting",
+    "likeness": 26.5
+  },
+  "PUB-0212": {
+    "reason": "The row numbers and column letters are not printed",
+    "area": "page breaks and page setup",
+    "likeness": 41.9
+  },
+  "PUB-0213": {
+    "reason": "The row numbers and column letters are not printed",
+    "area": "page breaks and page setup",
+    "likeness": 32.1
+  },
+  "PUB-0225": {
+    "reason": "The columns are too narrow, and the page fitted to them is larger",
+    "area": "column widths and row heights",
+    "likeness": 26.0
+  },
+  "PUB-0226": {
+    "reason": "The rows are too high and the columns too narrow, so the centred page begins elsewhere",
+    "area": "column widths and row heights",
+    "likeness": 44.4
+  },
+  "PUB-0238": {
+    "reason": "The pivot tables have no bands and no bold totals",
+    "area": "table and pivot styles",
+    "likeness": 40.2
+  },
+  "PUB-0255": {
+    "reason": "The rows are almost twice as high: 974 pages instead of 550",
+    "area": "column widths and row heights",
+    "likeness": 16.6
+  },
+  "PUB-0261": {
+    "reason": "The rows are too high, and the columns too narrow",
+    "area": "column widths and row heights",
+    "likeness": 55.1
+  },
+  "PUB-0271": {
+    "reason": "The rows are too high and the columns too narrow, so the centred page begins elsewhere",
+    "area": "column widths and row heights",
+    "likeness": 44.4
+  },
+  "PUB-0279": {
+    "reason": "The table has no header band, no stripes and no borders",
+    "area": "table and pivot styles",
+    "likeness": 77.2
+  },
+  "PUB-0287": {
+    "reason": "The columns are too narrow, and the last sheet has two pages fewer",
+    "area": "column widths and row heights",
+    "likeness": 40.5
+  },
+  "PUB-0289": {
+    "reason": "The columns are too narrow: another column fits on each page, 1,714 pages instead of 3,321",
+    "area": "column widths and row heights",
+    "likeness": 14.5
+  },
+  "PUB-0331": {
+    "reason": "The green and red cells are missing",
+    "area": "conditional formatting",
+    "likeness": 51.5
+  },
+  "invoice": {
+    "reason": "The table of positions has no header band, no stripes and no borders",
+    "area": "table and pivot styles",
+    "likeness": 35.4
+  },
+  "loan-plan-fr": {
+    "reason": "Amounts with a French euro sign get French separators (185 000,00 €); Excel keeps those of the computer (185,000.00 €)",
+    "area": "numbers and dates",
+    "likeness": 41.8
+  },
+  "meeting-minutes": {
+    "reason": "The text after a bold beginning is bold too: every item is bold from the first word to the last",
+    "area": "text in cells",
+    "likeness": 45.2
+  },
+  "price-list": {
+    "reason": "Page breaks set by hand are left out on a sheet fitted to one page wide: the groups run into each other, 25 pages instead of 33",
+    "area": "page breaks and page setup",
+    "likeness": 26.1
+  },
+  "profit-and-loss-de": {
+    "reason": "Amounts with a German euro sign get German separators (2.846.310,45 €); Excel keeps those of the computer (2,846,310.45 €)",
+    "area": "numbers and dates",
+    "likeness": 45.5
+  },
+  "project-plan": {
+    "reason": "The bars, the weekends and the red line for the day are missing",
+    "area": "conditional formatting",
+    "likeness": 36.5
+  },
+  "registration-form": {
+    "reason": "The check boxes are missing",
+    "area": "shapes and controls",
+    "likeness": 46.6
+  },
+  "sales-report": {
+    "reason": "The pie chart is missing",
+    "area": "charts",
+    "likeness": 42.8
+  },
+  "school-timetable-de": {
+    "reason": "The timetable is smaller: the columns are narrower, and the page is fitted to them",
+    "area": "column widths and row heights",
+    "likeness": 38.8
+  },
+  "stock-list": {
+    "reason": "The table has no header band, no stripes and no borders",
+    "area": "table and pivot styles",
+    "likeness": 39.3
+  },
+  "survey": {
+    "reason": "The chart is empty: stacked bars are not drawn",
+    "area": "charts",
+    "likeness": 38.6
+  },
+  "technical-data-sheet": {
+    "reason": "The borders of the headings turned by 60 degrees are upright; Excel slants them with the text",
+    "area": "text in cells",
+    "likeness": 50.6
+  },
+  "time-sheet": {
+    "reason": "Weekends and holidays are not shaded",
+    "area": "conditional formatting",
+    "likeness": 52.0
+  },
+  "wall-plan": {
+    "reason": "Weekends, holidays and duties have no colour",
+    "area": "conditional formatting",
+    "likeness": 45.0
+  },
+  "yearly-budget": {
+    "reason": "The colour scale in the last line of the summary is missing",
+    "area": "conditional formatting",
+    "likeness": 49.0
+  }
+}

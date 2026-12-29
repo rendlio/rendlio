@@ -38,6 +38,8 @@ public sealed class EngineEdgeContainmentTests
     /// <summary>The lifted FS-13 §3 pipeline, and the one edge this project declares.</summary>
     private const string Pipeline = "tests/Rendlio.Harness.Pipeline";
 
+    private const string RealWorkbooks = "tests/Rendlio.Harness.RealWorkbooks";
+
     [Fact]
     public void No_reference_edge_out_of_this_assembly_reaches_an_engine_project()
     {
@@ -70,7 +72,8 @@ public sealed class EngineEdgeContainmentTests
     {
         // The reader is shown to see an edge where there is one before it is believed about a
         // project where there is none.
-        ReferencesOut(Harness).ShouldBe([Pipeline]);
+        ReferencesOut(Harness).ShouldBe([Pipeline, RealWorkbooks]);
+        ReferencesOut(RealWorkbooks).ShouldBe([Pipeline], "it starts the built program and references no engine project");
 
         IReadOnlyList<string> outgoing = ReferencesOut(Pipeline);
 

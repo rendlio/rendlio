@@ -130,7 +130,7 @@ internal static class Message
         $"REG012: spec/features.yaml:{L(line)}: '{id}' is out of alphabetical order within area {area} "
         + $"(must precede '{otherId}')";
 
-    internal static string Reg013(string directory) => $"REG013: spec/fixtures/{directory}/ is not a registry area or HARNESS";
+    internal static string Reg013(string directory) => $"REG013: spec/fixtures/{directory}/ is not a registry area, HARNESS or REAL";
 
     internal static string Reg014(string id, string fs) =>
         $"REG014: '{id}': fs '{fs}' has no matching file docs/FS/{fs}-*.md";

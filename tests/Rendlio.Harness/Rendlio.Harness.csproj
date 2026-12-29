@@ -97,6 +97,8 @@
       referencing it — an edge over there would be an engine edge here, one hop out.
     -->
     <ProjectReference Include="..\Rendlio.Harness.Pipeline\Rendlio.Harness.Pipeline.csproj" />
+    <!-- The comparison of real workbooks is a program of its own; what it chooses and says is tested here. -->
+    <ProjectReference Include="..\Rendlio.Harness.RealWorkbooks\Rendlio.Harness.RealWorkbooks.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,21 +1,29 @@
 # How much a page looks like Excel's
 
-**Start with [`page-1.md`](page-1.md).** It is one table: every public test file, how alike page 1 is to
-page 1 of Excel's own PDF, the number of pages on both sides, whether every word and number is there, and
-the first thing on the page that differs.
+**Start with [`real-files.md`](real-files.md). It is the number that counts.** Whole workbooks as people have
+them (invoices, budgets, reports with charts and pivot tables, a price list of many pages), every page of them
+held beside the page Excel prints: how alike it is, whether there are as many pages, whether every number and
+word is there, and what a person sees first. A change that is meant to move pages names this number before and
+after ([how](../../tools/real-workbooks/README.md)).
+
+**Second comes [`page-1.md`](page-1.md):** all 360 public test files, page 1 only. 260 of them have fewer than
+50 filled cells and hold one question each. They are good for finding one fault at a time and do not say
+whether a real file comes out right. The rest of this page is about them.
 
 | File | What it is |
 |---|---|
-| [`page-1.md`](page-1.md) | the table, for people |
+| [`real-files.md`](real-files.md) | real workbooks, every page: the table, for people |
+| `real-files.json` | the same table, for programs |
+| [`page-1.md`](page-1.md) | the 360, page 1: the table, for people |
 | `page-1.json` | the same table, for programs |
 | `<yyyy-MM-dd>.json` | the scoreboard of one day: the verdicts of [the rubric](../../docs/RUBRIC.md), counted (FS-13 §5) |
 | `latest.json` | the newest of those, byte for byte |
 | [`2026-09-17.md`](2026-09-17.md) | what the first run was, and what it was not |
 | [`schema.md`](schema.md) | every field of the JSON files |
 
-The JSON files and `page-1.md` are written by the program that measures, never by hand.
+The JSON files, `real-files.md` and `page-1.md` are written by the programs that measure, never by hand.
 
-## Where it stands: 29 December 2026, version 1.0.2
+## Where the 360 stand: 29 December 2026, version 1.0.2
 
 Of 360 public files Excel prints 336. Over those:
 
@@ -76,9 +84,8 @@ Known to be unfair, and left as it is: where a header asks for the file name, Ex
 because Windows hides it on that computer, and where one asks for the time, the two times differ. Seven
 files are affected.
 
-Not in the table: five real templates from Microsoft and Vertex42, looked at once by hand in September. Two
-of the five had as many pages as Excel and none looked right. Their licences do not let us publish them,
-and they are not in this measurement.
+Not in this table: templates of Microsoft's and others'. Their licences do not let us publish them. They are
+measured beside the real workbooks and only counted there.
 
 ## Measuring it yourself
 

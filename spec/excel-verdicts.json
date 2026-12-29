@@ -1514,6 +1514,126 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/REAL/invoice/input.xlsx",
+      "sha256": "30da0d6154f007fbb714cc5f6d73775c42337aa1a7eb51649086eba3ab4d2543",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/REAL/README.md — made in Excel; Excel opened these bytes again on 2026-12-29 and printed the PDF beside them, 1 page(s) (excel.json).",
+      "excelBuild": "16.0.20625"
+    },
+    {
+      "path": "spec/fixtures/REAL/loan-plan-fr/input.xlsx",
+      "sha256": "4ec8ef9ff03bc0173bafaf014331568b471aebdecdebd81df7cee68279863561",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/REAL/README.md — made in Excel; Excel opened these bytes again on 2026-12-29 and printed the PDF beside them, 5 page(s) (excel.json).",
+      "excelBuild": "16.0.20625"
+    },
+    {
+      "path": "spec/fixtures/REAL/meeting-minutes/input.xlsx",
+      "sha256": "2165f287dd3d02069c4a3b8b7275aac75f3747161de08adf7d45860e31ffecc4",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/REAL/README.md — made in Excel; Excel opened these bytes again on 2026-12-29 and printed the PDF beside them, 2 page(s) (excel.json).",
+      "excelBuild": "16.0.20625"
+    },
+    {
+      "path": "spec/fixtures/REAL/price-list/input.xlsx",
+      "sha256": "5987e0390fcaa26b92d7cd9e9ddbde76cf066ea1bad2b2c559b7ada1fde7931b",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/REAL/README.md — made in Excel; Excel opened these bytes again on 2026-12-29 and printed the PDF beside them, 33 page(s) (excel.json).",
+      "excelBuild": "16.0.20625"
+    },
+    {
+      "path": "spec/fixtures/REAL/profit-and-loss-de/input.xlsx",
+      "sha256": "8a9499b54a3718e20a8537ad76dae11228330786a70215749f86dd18bfcebe15",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/REAL/README.md — made in Excel; Excel opened these bytes again on 2026-12-29 and printed the PDF beside them, 3 page(s) (excel.json).",
+      "excelBuild": "16.0.20625"
+    },
+    {
+      "path": "spec/fixtures/REAL/project-plan/input.xlsx",
+      "sha256": "83fdc6661ca6327388d92b5dae86f521e0c1a750d0d688b3bbf94ba7259be00f",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/REAL/README.md — made in Excel; Excel opened these bytes again on 2026-12-29 and printed the PDF beside them, 2 page(s) (excel.json).",
+      "excelBuild": "16.0.20625"
+    },
+    {
+      "path": "spec/fixtures/REAL/registration-form/input.xlsx",
+      "sha256": "1ba6acd8cba542f1b506bb5679b56a69cf8cbf1a6a05b720aff45049b5e40a31",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/REAL/README.md — made in Excel; Excel opened these bytes again on 2026-12-29 and printed the PDF beside them, 1 page(s) (excel.json).",
+      "excelBuild": "16.0.20625"
+    },
+    {
+      "path": "spec/fixtures/REAL/sales-report/input.xlsx",
+      "sha256": "a26caa82b53c1d5212a64c7c7576e5cef41ac94d6125478c1868f70a309772f8",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/REAL/README.md — made in Excel; Excel opened these bytes again on 2026-12-29 and printed the PDF beside them, 11 page(s) (excel.json).",
+      "excelBuild": "16.0.20625"
+    },
+    {
+      "path": "spec/fixtures/REAL/school-timetable-de/input.xlsx",
+      "sha256": "b954f72ce547b472fc54823e12001ae0bba0205e601118fbbb6de7ccd43ab459",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/REAL/README.md — made in Excel; Excel opened these bytes again on 2026-12-29 and printed the PDF beside them, 4 page(s) (excel.json).",
+      "excelBuild": "16.0.20625"
+    },
+    {
+      "path": "spec/fixtures/REAL/stock-list/input.xlsx",
+      "sha256": "75a5d566befffeaf8b32aefce99ee020020840437ca0688b5188e47154319e7c",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/REAL/README.md — made in Excel; Excel opened these bytes again on 2026-12-29 and printed the PDF beside them, 3 page(s) (excel.json).",
+      "excelBuild": "16.0.20625"
+    },
+    {
+      "path": "spec/fixtures/REAL/survey/input.xlsx",
+      "sha256": "476c6a4cd78eb795fbdec51b34cf4c7866cdd126c4a6b37ce94390a978b9f150",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/REAL/README.md — made in Excel; Excel opened these bytes again on 2026-12-29 and printed the PDF beside them, 5 page(s) (excel.json).",
+      "excelBuild": "16.0.20625"
+    },
+    {
+      "path": "spec/fixtures/REAL/technical-data-sheet/input.xlsx",
+      "sha256": "898ee6acca0a54e47dfb236a0fd8b64ebaf9799d72000e9950f7117e95f48179",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/REAL/README.md — made in Excel; Excel opened these bytes again on 2026-12-29 and printed the PDF beside them, 1 page(s) (excel.json).",
+      "excelBuild": "16.0.20625"
+    },
+    {
+      "path": "spec/fixtures/REAL/time-sheet/input.xlsx",
+      "sha256": "f7727cdcfcc1f6fb96856fd6d3e4e028c9a121cd072cba408ba6012e5d071d68",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/REAL/README.md — made in Excel; Excel opened these bytes again on 2026-12-29 and printed the PDF beside them, 2 page(s) (excel.json).",
+      "excelBuild": "16.0.20625"
+    },
+    {
+      "path": "spec/fixtures/REAL/wall-plan/input.xlsx",
+      "sha256": "e2c04c5cbcf383e394e182d30ed8812854fa234bfcda2dfaaac97f1cddd7be13",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/REAL/README.md — made in Excel; Excel opened these bytes again on 2026-12-29 and printed the PDF beside them, 1 page(s) (excel.json).",
+      "excelBuild": "16.0.20625"
+    },
+    {
+      "path": "spec/fixtures/REAL/yearly-budget/input.xlsx",
+      "sha256": "4d674d1dcc9c790e97624ee6068f15e3412fb262c5561a5607ce93c96adb57bf",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/REAL/README.md — made in Excel; Excel opened these bytes again on 2026-12-29 and printed the PDF beside them, 13 page(s) (excel.json).",
+      "excelBuild": "16.0.20625"
+    },
+    {
       "path": "spec/fixtures/REC/format-eval-certify-date/input-1904.xlsx",
       "sha256": "2fcf88a413939f2cb445fb7b9d25e8c305b817188da862537d4bbf9f13e815cf",
       "verdict": "opens",

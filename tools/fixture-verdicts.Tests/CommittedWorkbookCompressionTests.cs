@@ -184,6 +184,10 @@ public sealed class CommittedWorkbookCompressionTests
         ("spec/fixtures/SEC/undecodable-deflate/input.xlsx", "xl/worksheets/sheet1.xml"),
     ];
 
+    // Whole workbooks as Excel saved them, packed again once the author's name was taken out. Only Excel
+    // makes one again, so there is no generator whose bytes they could differ from.
+    private const string RealWorkbooks = "spec/fixtures/REAL/";
+
     [Fact]
     public void Every_generated_workbook_stores_every_entry_but_the_declared_two()
     {
@@ -192,7 +196,9 @@ public sealed class CommittedWorkbookCompressionTests
         IReadOnlyList<(string Workbook, string Entry)> deflated =
         [
             .. Walk()
-                .Where(entry => entry.Method != Stored && !exempt.Contains(entry.Workbook))
+                .Where(entry => entry.Method != Stored
+                    && !exempt.Contains(entry.Workbook)
+                    && !entry.Workbook.StartsWith(RealWorkbooks, StringComparison.Ordinal))
                 .Select(entry => (entry.Workbook, entry.Entry)),
         ];
 

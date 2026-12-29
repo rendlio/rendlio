@@ -435,8 +435,11 @@ public sealed class DiagnoseConvertRungTests
 
         return
         [
+            // Not REAL/: a whole workbook has a dozen features at once, so its rung moves whenever one of them is
+            // drawn. The fixtures that hold one feature each are where the two verbs are held together.
             .. Directory.EnumerateFiles(root, "input.xlsx", SearchOption.AllDirectories)
                 .Select(path => Path.GetRelativePath(root, Path.GetDirectoryName(path)!).Replace(Path.DirectorySeparatorChar, '/'))
+                .Where(static fixture => !fixture.StartsWith("REAL/", StringComparison.Ordinal))
                 .Order(StringComparer.Ordinal),
         ];
     }

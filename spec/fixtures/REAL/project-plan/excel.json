@@ -1,0 +1,20 @@
+{
+  "sha256": "83fdc6661ca6327388d92b5dae86f521e0c1a750d0d688b3bbf94ba7259be00f",
+  "excel": "16.0.20625",
+  "day": "2026-12-29",
+  "region": "en-US",
+  "seconds": 1.6,
+  "failure": null,
+  "sheets": [
+    {
+      "name": "Plan",
+      "visible": true,
+      "pages": 1
+    },
+    {
+      "name": "Risks",
+      "visible": true,
+      "pages": 1
+    }
+  ]
+}

@@ -32,6 +32,13 @@ managed with no native assets, so it adds no component to the per-component tabl
 platform to reason about. What it does inherit is the containment argument, verbatim — see "Do we
 owe anything today".
 
+**Amended 2026-12-29 (RE-1905): one more member of the harness family.**
+`tests/Rendlio.Harness.RealWorkbooks` holds every page of a real workbook beside Excel's page, so it
+rasterises both PDFs and reads the words of both in its own process. It references the pipeline and names
+`PdfPig` itself, as `tests/Rendlio.Harness.Cli` does. The six pdfium rows are **eight** directories with it
+and the reader's row is **seven**. It is `IsPackable=false`, lies outside `src/**` and references no engine
+project: it starts the built program. No package, version or licence moves.
+
 **Amended 2026-11-23 (RE-1099) — the rasteriser's scope grows by one ENGINE test project, and
 `PdfPig`'s does not follow it. The two rows are no longer the same list.** FS-07's Fixtures row
 `PNG/pdf-raster-agreement` compares a PNG against a rasterised PDF page, so one process has to hold
@@ -282,15 +289,15 @@ assembly, so the pipeline was lifted into `tests/Rendlio.Harness.Pipeline` — a
 references. pdfium is in more than one graph now, and "nothing references it" is no longer the
 sentence to check. The conclusion is unchanged; the argument is the closure instead of the absence:
 
-- **The closure is seven projects, and it is closed.** `tests/Rendlio.Harness.Pipeline` holds the
+- **The closure is eight projects, and it is closed.** `tests/Rendlio.Harness.Pipeline` holds the
   `PackageReference`; `tests/Rendlio.Harness` (its suite), `tests/Rendlio.Harness.Cli` (the
   `harness` binary), `tests/Rendlio.Harness.Cli.Tests`, `tests/Rendlio.Harness.OracleRunner`,
-  `tests/Rendlio.Harness.OracleRunner.Tests` and — since RE-1099 — `tests/Rendlio.Render.Png.Tests`
-  reach it transitively. Those seven are exactly the `projects` list of all six pdfium ids in
-  `spec/dependency-policy.json`, so an eighth referrer is a DEP008 failure on its first restore
-  rather than a silent widening. `PdfPig`'s row is **six** of the seven and is measured separately;
-  the amendment above says why.
-- **Every one of the seven sets `IsPackable=false`**, and the repo default in `Directory.Build.props`
+  `tests/Rendlio.Harness.OracleRunner.Tests`, `tests/Rendlio.Harness.RealWorkbooks` and — since
+  RE-1099 — `tests/Rendlio.Render.Png.Tests` reach it transitively. Those eight are exactly the
+  `projects` list of all six pdfium ids in `spec/dependency-policy.json`, so a ninth referrer is a
+  DEP008 failure on its first restore rather than a silent widening. `PdfPig`'s row is **seven** of the
+  eight and is measured separately; the amendment above says why.
+- **Every one of the eight sets `IsPackable=false`**, and the repo default in `Directory.Build.props`
   is `IsPackable=false` anyway, so none is in a `Rendlio.Sheets` / `Rendlio.Sheets.Tool` package.
   That is now the load-bearing half, and it is the half that was always doing the work: a referrer
   matters only if it *ships*.
@@ -313,9 +320,10 @@ sentence to check. The conclusion is unchanged; the argument is the closure inst
 **Extended 2026-11-21 (RE-624) to `PdfPig`, by the same three bullets and for one reason: they do
 not mention pdfium.** The closure is a property of the reference *graph*, and the bullets hold for
 whichever package sits at its root — `tests/Rendlio.Harness.Pipeline` holds the reference,
-`tests/Rendlio.Harness` and `tests/Rendlio.Harness.Cli` name it too, the remaining three reach one
+`tests/Rendlio.Harness`, `tests/Rendlio.Harness.Cli` and `tests/Rendlio.Harness.RealWorkbooks` name it
+too, the remaining three reach one
 of those transitively, every one is `IsPackable=false`, none is under `src/**`, and the single
-engine edge inside points outward. (Six directories, not the rasteriser's seven: RE-1099's
+engine edge inside points outward. (Seven directories, not the rasteriser's eight: RE-1099's
 amendment above records why the reader stops short of the engine test project, and the third bullet
 is the reason it is a *tightening* rather than a gap — a smaller closure can only make a
 redistribution duty less reachable.) So the answer for the FS-13 §3 step 4/5 PDF reader is the
@@ -329,8 +337,8 @@ event either way: a packable project joining the closure.
 `Adr012RasteriserPinTests` in `tests/Rendlio.Cli.Tests` computes those closures from the project
 files and holds them against the policy list and against `IsPackable`, so neither half of this
 paragraph is prose a reader has to take on trust. Since RE-1099 it measures **two** closures rather
-than one: the six pdfium ids against the seven directories that resolve `PDFtoImage`, and `PdfPig`
-against the six that resolve it. Each closure is rooted at the projects that *declare* its package
+than one: the six pdfium ids against the eight directories that resolve `PDFtoImage`, and `PdfPig`
+against the seven that resolve it. Each closure is rooted at the projects that *declare* its package
 and honours `PrivateAssets`, so the split is read off the same csproj files the build reads; and
 the two are tied together by a subset assertion, so neither the private reference nor the
 engine-side edge can be removed without a red test.

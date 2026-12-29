@@ -1,0 +1,73 @@
+using System.Security.Cryptography;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Rendlio.Harness.Pipeline;
+
+namespace Rendlio.Harness.RealWorkbooks;
+
+/// <summary>Where the workbooks lie that are not in the repository; <c>groups.json</c> in the store.</summary>
+/// <param name="Corpus">The public test workbooks: a folder each, with <c>workbook.*</c> and <c>meta.yaml</c>.</param>
+/// <param name="Gallery">Templates saved from Excel's gallery, or null. They become counts and nothing else.</param>
+/// <param name="Private">Somebody's own workbooks, or null. Counts as well.</param>
+internal sealed record GroupFolders(string? Corpus, string? Gallery, string? Private);
+
+/// <summary>
+/// The folder outside the repository that holds what must not go into it and what can be made again:
+/// Excel's templates, Excel's PDFs, our PDFs, the pictures of the pages.
+/// </summary>
+/// <param name="Root">The folder.</param>
+internal sealed record Store(string Root)
+{
+    internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    {
+        WriteIndented = true,
+        NewLine = "\n",
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
+    };
+
+    /// <summary>The workbooks that are ours.</summary>
+    internal static string Fixtures => Path.Combine(HarnessRepoPaths.Root, "spec", "fixtures", "REAL");
+
+    /// <summary>Where the table is published.</summary>
+    internal static string Benchmarks => Path.Combine(HarnessRepoPaths.Root, "data", "benchmarks");
+
+    /// <summary>What a person saw first in the workbooks that may be named.</summary>
+    internal static string PublicReasons =>
+        Path.Combine(HarnessRepoPaths.Root, "tools", "real-workbooks", "reasons.json");
+
+    /// <summary>The same for the others.</summary>
+    internal string PrivateReasons => Path.Combine(Root, "reasons.json");
+
+    internal string Templates => Path.Combine(Root, "templates");
+
+    internal string Plan => Path.Combine(Root, "plan.json");
+
+    internal string ExcelFolder(string id) => Path.Combine(Root, "excel", id);
+
+    internal string OurFolder(string id) => Path.Combine(Root, "ours", id);
+
+    internal GroupFolders Folders() =>
+        Read<GroupFolders>(Path.Combine(Root, "groups.json")) ?? new GroupFolders(null, null, null);
+
+    internal static T? Read<T>(string path)
+        where T : class =>
+        File.Exists(path) ? JsonSerializer.Deserialize<T>(File.ReadAllBytes(path), Json) : null;
+
+    internal static void Write<T>(string path, T value) =>
+        WriteText(path, JsonSerializer.Serialize(value, Json) + "\n");
+
+    internal static void WriteText(string path, string text)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, text);
+    }
+
+    internal static string Sha256(string path)
+    {
+        using FileStream stream = File.OpenRead(path);
+        return Convert.ToHexStringLower(SHA256.HashData(stream));
+    }
+}

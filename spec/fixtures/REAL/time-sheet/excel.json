@@ -1,0 +1,20 @@
+{
+  "sha256": "f7727cdcfcc1f6fb96856fd6d3e4e028c9a121cd072cba408ba6012e5d071d68",
+  "excel": "16.0.20625",
+  "day": "2026-12-29",
+  "region": "en-US",
+  "seconds": 1.2,
+  "failure": null,
+  "sheets": [
+    {
+      "name": "October",
+      "visible": true,
+      "pages": 1
+    },
+    {
+      "name": "November",
+      "visible": true,
+      "pages": 1
+    }
+  ]
+}

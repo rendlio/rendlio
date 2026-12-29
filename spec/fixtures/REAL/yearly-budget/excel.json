@@ -1,0 +1,75 @@
+{
+  "sha256": "4d674d1dcc9c790e97624ee6068f15e3412fb262c5561a5607ce93c96adb57bf",
+  "excel": "16.0.20625",
+  "day": "2026-12-29",
+  "region": "en-US",
+  "seconds": 4.6,
+  "failure": null,
+  "sheets": [
+    {
+      "name": "Summary",
+      "visible": true,
+      "pages": 1
+    },
+    {
+      "name": "January",
+      "visible": true,
+      "pages": 1
+    },
+    {
+      "name": "February",
+      "visible": true,
+      "pages": 1
+    },
+    {
+      "name": "March",
+      "visible": true,
+      "pages": 1
+    },
+    {
+      "name": "April",
+      "visible": true,
+      "pages": 1
+    },
+    {
+      "name": "May",
+      "visible": true,
+      "pages": 1
+    },
+    {
+      "name": "June",
+      "visible": true,
+      "pages": 1
+    },
+    {
+      "name": "July",
+      "visible": true,
+      "pages": 1
+    },
+    {
+      "name": "August",
+      "visible": true,
+      "pages": 1
+    },
+    {
+      "name": "September",
+      "visible": true,
+      "pages": 1
+    },
+    {
+      "name": "October",
+      "visible": true,
+      "pages": 1
+    },
+    {
+      "name": "November",
+      "visible": true,
+      "pages": 1
+    },
+    {
+      "name": "December",
+      "visible": true,
+      "pages": 1
+    }
+  ]
+}

@@ -230,7 +230,7 @@ public sealed class ValidateTests
         ToolRun run = repo.Run("validate");
 
         run.ExitCode.ShouldBe(1);
-        run.Findings.ShouldContain("REG013: spec/fixtures/REPORT/ is not a registry area or HARNESS");
+        run.Findings.ShouldContain("REG013: spec/fixtures/REPORT/ is not a registry area, HARNESS or REAL");
     }
 
     [Fact]
@@ -513,6 +513,15 @@ public sealed class ValidateTests
 
         repo.Run("validate").ExitCode.ShouldBe(0);
         repo.Exists("spec/fixtures/HARNESS/self-test/input.xlsx").ShouldBeFalse();
+    }
+
+    [Fact]
+    public void AT14_the_tree_of_real_workbooks_is_exempt()
+    {
+        using TestRepo repo = Repo();
+        repo.Write("spec/fixtures/REAL/invoice/input.xlsx", "a workbook no single feature owns");
+
+        repo.Run("validate").ExitCode.ShouldBe(0);
     }
 
     // ---- AT-15: FS-module table checks ----

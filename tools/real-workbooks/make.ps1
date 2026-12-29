@@ -1,0 +1,106 @@
+#Requires -Version 7
+<#
+.SYNOPSIS
+    Makes the workbooks of spec/fixtures/REAL in Excel, or opens a new workbook from each of Excel's own templates.
+.EXAMPLE
+    pwsh tools/real-workbooks/make.ps1 -Only invoice,price-list
+.EXAMPLE
+    pwsh tools/real-workbooks/make.ps1 -Templates <folder with .xltx> -To <folder outside the repository>
+.DESCRIPTION
+    One script under books/ makes one workbook. Excel writes the author's name and the folder it saved to into
+    every file, so both are taken out again before a workbook goes into the repository, and the two dates in
+    it are fixed. Excel's PDFs are made from the file as it lands there: `excel-pdf.ps1`.
+#>
+param(
+    [string[]] $Only,
+    [string] $Templates,
+    [string] $To
+)
+$ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'lib' 'excel.ps1')
+
+if ($Templates) {
+    if (-not $To) { throw 'Say where the workbooks go: -To. They are Microsoft''s, so never into the repository.' }
+    $To = (New-Item -ItemType Directory -Force $To).FullName
+    $excel = Start-Excel
+    try {
+        foreach ($template in Get-ChildItem -LiteralPath $Templates -Filter *.xltx | Sort-Object Name) {
+            Set-Limit $excel 3
+            $book = $excel.App.Workbooks.Add($template.FullName)
+            $book.SaveAs((Join-Path $To ($template.BaseName + '.xlsx')), 51)
+            $book.Close($false)
+            $template.BaseName
+        }
+    }
+    finally { $book = $null; Stop-Excel $excel }
+    return
+}
+
+. (Join-Path $PSScriptRoot 'lib' 'office.ps1')
+. (Join-Path $PSScriptRoot 'lib' 'pictures.ps1')
+Add-Type -AssemblyName System.IO.Compression
+
+function Remove-Traces([string] $from, [string] $into) {
+    $clean = [IO.MemoryStream]::new()
+    $source = [IO.Compression.ZipFile]::OpenRead($from)
+    $target = [IO.Compression.ZipArchive]::new($clean, 'Create', $true)
+    try {
+        foreach ($entry in $source.Entries) {
+            $bytes = [IO.MemoryStream]::new()
+            $read = $entry.Open()
+            $read.CopyTo($bytes)
+            $read.Dispose()
+            $bytes = $bytes.ToArray()
+            if ($entry.FullName -match '^(xl/workbook|docProps/(core|app)|xl/pivotCache/pivotCacheDefinition\d+)\.xml$') {
+                $text = [Text.Encoding]::UTF8.GetString($bytes)
+                $text = $text -replace '<mc:AlternateContent[^>]*><mc:Choice Requires="x15"><x15ac:absPath.*?</mc:AlternateContent>', ''
+                $text = $text -replace '(<dc:creator>|<cp:lastModifiedBy>)[^<]*', '$1Rendlio'
+                $text = $text -replace '( refreshedBy=")[^"]*', '$1Rendlio'
+                $text = $text -replace '(<dcterms:(?:created|modified)[^>]*>)[^<]*', '${1}2026-12-29T08:00:00Z'
+                $text = $text -replace '<(Company|Manager)>[^<]*</\1>', ''
+                $bytes = [Text.Encoding]::UTF8.GetBytes($text)
+            }
+            $new = $target.CreateEntry($entry.FullName, 'Optimal')
+            $new.LastWriteTime = [DateTimeOffset]::new(1980, 1, 1, 0, 0, 0, [TimeSpan]::Zero)
+            $write = $new.Open()
+            $write.Write($bytes)
+            $write.Dispose()
+        }
+    }
+    finally { $target.Dispose(); $source.Dispose() }
+    [IO.File]::WriteAllBytes($into, $clean.ToArray())
+}
+
+$scripts = Get-ChildItem (Join-Path $PSScriptRoot 'books') -Filter *.ps1 | Sort-Object Name
+if ($Only) {
+    $unknown = $Only | Where-Object { $_ -notin $scripts.BaseName }
+    if ($unknown) { throw "No such workbook: $($unknown -join ', ')" }
+    $scripts = $scripts | Where-Object BaseName -In $Only
+}
+
+$scratch = (New-Item -ItemType Directory -Force (Join-Path ([IO.Path]::GetTempPath()) "real-workbooks-$PID")).FullName
+$fixtures = Join-Path $PSScriptRoot '..' '..' 'spec' 'fixtures' 'REAL'
+New-Pictures $scratch
+$excel = Start-Excel
+try {
+    foreach ($script in $scripts) {
+        Set-Limit $excel 6
+        $watch = [Diagnostics.Stopwatch]::StartNew()
+        $app = $excel.App
+        $book = $app.Workbooks.Add(-4167)
+        & $script.FullName -book $book -pictures $scratch
+        [void] $book.Worksheets.Item(1).Activate()
+        [void] $book.Worksheets.Item(1).Range('A1').Select()
+        $file = Join-Path $scratch ($script.BaseName + '.xlsx')
+        $book.SaveAs($file, 51)
+        $book.Close($false)
+        $folder = (New-Item -ItemType Directory -Force (Join-Path $fixtures $script.BaseName)).FullName
+        Remove-Traces $file (Join-Path $folder 'input.xlsx')
+        '{0,6:0.0} s  {1}' -f $watch.Elapsed.TotalSeconds, $script.BaseName
+    }
+}
+finally {
+    $book = $app = $null
+    Stop-Excel $excel
+    Remove-Item -LiteralPath $scratch -Recurse -Force
+}

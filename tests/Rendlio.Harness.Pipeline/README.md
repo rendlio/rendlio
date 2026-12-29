@@ -73,13 +73,13 @@ why, and it is not a gap.
 ## 3. The pdfium chain and the PDF reader live here now, and that is a licence fact
 
 `spec/dependency-policy.json` admits `PDFtoImage` and the three `bblanchon.PDFium.*` natives
-`projects-only`. The list used to be one project and is now seven: this one, which holds the
+`projects-only`. The list used to be one project and is now eight: this one, which holds the
 `PackageReference`, plus `tests/Rendlio.Harness`, `tests/Rendlio.Harness.Cli`,
 `tests/Rendlio.Harness.Cli.Tests`, `tests/Rendlio.Harness.OracleRunner`,
-`tests/Rendlio.Harness.OracleRunner.Tests` and `tests/Rendlio.Render.Png.Tests`, which reach it
-transitively.
+`tests/Rendlio.Harness.OracleRunner.Tests`, `tests/Rendlio.Harness.RealWorkbooks` and
+`tests/Rendlio.Render.Png.Tests`, which reach it transitively.
 
-**`PdfPig` is on six of those seven, and the difference is deliberate (RE-1099).**
+**`PdfPig` is on seven of those eight, and the difference is deliberate (RE-1099).**
 `tests/Rendlio.Render.Png.Tests` is an *engine* test project; it references this library because
 FS-07's `PNG/pdf-raster-agreement` row compares a PNG against a rasterised PDF page, so it needs
 step 2's renderer and step 4's SSIM definitions in one process with both emitters. It has no
@@ -106,7 +106,7 @@ incurs. That conclusion survives the lift, but its argument does not: the ADR us
 re-read is recorded in the ADR's own "Do we owe anything today" section, and what carries it now is
 the closure:
 
-- the seven projects are **exactly** the policy's `projects` list for the pdfium ids, so an eighth
+- the eight projects are **exactly** the policy's `projects` list for the pdfium ids, so a ninth
   referrer is a DEP008 failure on its first restore rather than a silent widening;
 - **every one of them is `IsPackable=false`**, which is the property that was always doing the work
   — a referrer only matters if it *ships*;

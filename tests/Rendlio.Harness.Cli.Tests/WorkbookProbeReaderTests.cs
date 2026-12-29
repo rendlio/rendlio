@@ -1491,6 +1491,9 @@ public sealed class WorkbookProbeReaderTests
                 .Where(path => Path.GetExtension(path) is string extension
                     && (extension.Equals(".xlsx", StringComparison.OrdinalIgnoreCase)
                         || extension.Equals(".xlsm", StringComparison.OrdinalIgnoreCase)))
+
+                // The prose is about the fixtures that hold one question each, not about whole workbooks.
+                .Where(path => !path.StartsWith(Path.Combine(root, "REAL"), StringComparison.Ordinal))
                 .Order(StringComparer.Ordinal),
         ];
 

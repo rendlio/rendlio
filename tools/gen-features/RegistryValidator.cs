@@ -381,7 +381,7 @@ internal sealed class RegistryValidator
         foreach (string areaDirectory in Directory.EnumerateDirectories(fixturesRoot).OrderBy(static d => d, StringComparer.Ordinal))
         {
             string area = Path.GetFileName(areaDirectory);
-            if (string.Equals(area, RegistryAreas.HarnessDirectory, StringComparison.Ordinal))
+            if (area is RegistryAreas.HarnessDirectory or RegistryAreas.RealDirectory)
             {
                 continue;
             }

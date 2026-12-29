@@ -1,0 +1,15 @@
+{
+  "sha256": "1ba6acd8cba542f1b506bb5679b56a69cf8cbf1a6a05b720aff45049b5e40a31",
+  "excel": "16.0.20625",
+  "day": "2026-12-29",
+  "region": "en-US",
+  "seconds": 1.4,
+  "failure": null,
+  "sheets": [
+    {
+      "name": "Registration",
+      "visible": true,
+      "pages": 1
+    }
+  ]
+}

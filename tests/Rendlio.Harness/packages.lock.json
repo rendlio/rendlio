@@ -146,6 +146,13 @@
           "xunit.extensibility.core": "[2.9.3]"
         }
       },
+      "real-workbooks": {
+        "type": "Project",
+        "dependencies": {
+          "PdfPig": "[0.1.15, )",
+          "Rendlio.Harness.Pipeline": "[1.0.2, )"
+        }
+      },
       "rendlio.harness.pipeline": {
         "type": "Project",
         "dependencies": {

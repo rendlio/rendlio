@@ -165,11 +165,13 @@ public sealed class FixtureWorksheetOrderTests
     /// <c>input.xlsx</c>: a fixture may commit several workbooks (<c>CF/cellis-cellref</c>'s
     /// <c>row-wrap.xlsx</c>, <c>CHT/detect-families</c>' <c>dialect.xlsx</c> and
     /// <c>malformed.xlsx</c>), and a helper reads those by name the same way it reads the default
-    /// one.
+    /// one. Not <c>REAL/</c>: those are whole workbooks that only the built program reads, and Excel numbers
+    /// the parts of a sheet as it likes.
     /// </remarks>
     private static IEnumerable<string> Workbooks() =>
         ((string[])["*.xlsx", "*.xlsm"])
             .SelectMany(pattern => Directory.EnumerateFiles(Fixtures, pattern, SearchOption.AllDirectories))
+            .Where(static path => !path.StartsWith(Path.Combine(Fixtures, "REAL"), StringComparison.Ordinal))
             .Order(StringComparer.Ordinal);
 
     /// <summary>The two orders a positional pairing assumes agree.</summary>

@@ -520,6 +520,62 @@ internal static class PdfRaster
         }
     }
 
+    /// <summary>The sizes of a document's pages, without rasterising any of them.</summary>
+    /// <param name="pdf">The document.</param>
+    /// <returns>Width and height in points, per page; empty when pdfium does not open it.</returns>
+    internal static IReadOnlyList<(double WidthPt, double HeightPt)> PageSizes(byte[] pdf)
+    {
+        ArgumentNullException.ThrowIfNull(pdf);
+        if (!(OperatingSystem.IsWindows() || OperatingSystem.IsLinux() || OperatingSystem.IsMacOS()))
+        {
+            return [];
+        }
+
+        try
+        {
+            return [.. Conversion.GetPageSizes(pdf).Select(static size => ((double)size.Width, (double)size.Height))];
+        }
+        catch (Exception exception) when (IsRasterFailure(exception))
+        {
+            return [];
+        }
+    }
+
+    /// <summary>
+    /// Rasterises some pages, one after the other as the caller takes them: a document of four thousand
+    /// pages does not fit in memory, and opening it anew for each of them takes longer than drawing them.
+    /// </summary>
+    /// <param name="pdf">The document.</param>
+    /// <param name="indexes">The pages, from 0.</param>
+    /// <param name="dpi">The resolution; lower than <see cref="RasterConstants.Dpi"/> for a very large page.</param>
+    /// <returns>The pictures, which the caller disposes of: <see cref="Page"/> does.</returns>
+    /// <exception cref="PlatformNotSupportedException">No pdfium is published for this platform.</exception>
+    internal static IEnumerable<SKBitmap> Bitmaps(byte[] pdf, IEnumerable<int> indexes, int dpi = RasterConstants.Dpi)
+    {
+        ArgumentNullException.ThrowIfNull(pdf);
+        ArgumentNullException.ThrowIfNull(indexes);
+
+        return OperatingSystem.IsWindows() || OperatingSystem.IsLinux() || OperatingSystem.IsMacOS()
+            ? Conversion.ToImages(pdf, indexes, password: null, Options with { Dpi = dpi })
+            : throw new PlatformNotSupportedException("No pdfium is published for this platform (ADR-012).");
+    }
+
+    /// <summary>Takes one of <see cref="Bitmaps"/> over as a page.</summary>
+    /// <param name="bitmap">The picture; it is disposed of.</param>
+    /// <param name="size">The page's size, from <see cref="PageSizes"/>.</param>
+    /// <returns>The page.</returns>
+    internal static RasterPage Page(SKBitmap bitmap, (double WidthPt, double HeightPt) size)
+    {
+        ArgumentNullException.ThrowIfNull(bitmap);
+
+        using (bitmap)
+        {
+            ReadOnlyMemory<byte> rgb = Read(bitmap, SKColorType.Rgb888x);
+
+            return new RasterPage(bitmap.Width, bitmap.Height, size.WidthPt, size.HeightPt, rgb, Luma(rgb));
+        }
+    }
+
     /// <summary>
     /// FS-13 §3 step 2's grayscale derivation: <c>Y = round(0.299R + 0.587G + 0.114B)</c>.
     /// </summary>

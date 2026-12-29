@@ -554,6 +554,10 @@ public sealed class Fs06Open2ProbeEvidenceTests
             .Where(static path => Path.GetExtension(path) is ".xlsx" or ".xlsm")
             .Where(IsExcelAuthored)
             .Select(path => Path.GetRelativePath(fixtures, path).Replace(Path.DirectorySeparatorChar, '/'))
+
+            // Whole workbooks, all of them made in Excel (spec/fixtures/REAL/README.md). What they measure is
+            // the page beside Excel's PDF of it, and no reading of a single rule is taken from one.
+            .Where(static path => !path.StartsWith("REAL/", StringComparison.Ordinal))
             .Order(StringComparer.Ordinal)
             .ShouldBe(
                 Readings.Select(static reading => $"{Fixture}/{reading.File}")

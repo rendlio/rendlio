@@ -35,13 +35,19 @@ internal static partial class RegistryAreas
     internal const string HarnessDirectory = "HARNESS";
 
     /// <summary>
+    /// Fixture directory reserved for whole workbooks as an office makes them, each with Excel's own PDF
+    /// (tools/real-workbooks). No single feature owns one, so they are exempt from the fixture checks too.
+    /// </summary>
+    internal const string RealDirectory = "REAL";
+
+    /// <summary>
     /// Fixture directory reserved for IR-kind fixtures (FS-08). Their input *is* IR, so they
     /// carry `expected.ir.json` where a workbook fixture carries `input.xlsx`; every other
     /// fixture check still applies to them.
     /// </summary>
     internal const string IrDirectory = "IR";
 
-    /// <summary>Directory names accepted directly under spec/fixtures/ (REG013), excluding HARNESS.</summary>
+    /// <summary>Directory names accepted directly under spec/fixtures/ (REG013), excluding HARNESS and REAL.</summary>
     internal static readonly FrozenSet<string> FixtureDirectorySet =
         All.Append(IrDirectory).ToFrozenSet(StringComparer.Ordinal);
 
