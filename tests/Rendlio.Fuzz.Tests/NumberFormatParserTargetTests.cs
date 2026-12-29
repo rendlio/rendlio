@@ -93,7 +93,7 @@ public class NumberFormatParserTargetTests
             "Its LCID 0xF800 is FS-02 §15 rule 2's system long date, and rule 2 is the only path to "
                 + "W2110. A §15.4 snapshot row claiming 0xF800 would shadow the rule and take this "
                 + "seed with it, which is what CultureSnapshotRenderingTests' 16-bit sweep guards."),
-        new("system-long-date-high-bits.fmt", NumberFormatWarnings.BuiltInApproximated),
+        new("system-long-date-high-bits.fmt", NumberFormatWarnings.SystemFormatExpanded),
         new("system-long-date-with-pattern.fmt", NumberFormatWarnings.SystemFormatExpanded),
         new("system-time.fmt", NumberFormatWarnings.SystemFormatExpanded),
         new("text-at-after-digit.fmt", NumberFormatWarnings.InvalidFormatCode),
