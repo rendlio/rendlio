@@ -11,8 +11,8 @@ namespace Rendlio.Harness.RealWorkbooks;
 internal static class Program
 {
     private const string Usage = """
-        real-workbooks plan    --store <dir>
-        real-workbooks measure --store <dir> [--only <id>,...] [--parallel <n>] [--publish]
+        real-workbooks plan    --store <dir> --out <dir>
+        real-workbooks measure --store <dir> --out <dir> [--only <id>,...] [--parallel <n>] [--publish]
         """;
 
     /// <summary>A workbook that takes longer is not measured, and said to be so.</summary>
@@ -25,7 +25,7 @@ internal static class Program
         for (int at = 1; at < args.Length; at++)
         {
             bool isSwitch = args[at] == "--publish";
-            if (!isSwitch && (at + 1 >= args.Length || args[at] is not ("--store" or "--only" or "--parallel" or "--id")))
+            if (!isSwitch && (at + 1 >= args.Length || args[at] is not ("--store" or "--out" or "--only" or "--parallel" or "--id")))
             {
                 Console.Error.WriteLine(Usage);
                 return 2;
@@ -34,13 +34,15 @@ internal static class Program
             options[args[at]] = isSwitch ? string.Empty : args[++at];
         }
 
-        if (args.Length == 0 || !options.TryGetValue("--store", out string? root))
+        if (args.Length == 0
+            || !options.TryGetValue("--store", out string? root)
+            || !options.TryGetValue("--out", out string? output))
         {
             Console.Error.WriteLine(Usage);
             return 2;
         }
 
-        var store = new Store(Path.GetFullPath(root));
+        var store = new Store(Path.GetFullPath(root), Path.GetFullPath(output));
         switch (args[0])
         {
             case "plan":
@@ -134,7 +136,7 @@ internal static class Program
             return 1;
         }
 
-        Report(store, workbooks, only is null, options.ContainsKey("--publish"));
+        Report(store, chosen, only is null, options.ContainsKey("--publish"));
         return waiting.Length > 0 ? 1 : 0;
     }
 
@@ -146,7 +148,7 @@ internal static class Program
 
         // `dotnet real-workbooks.dll` runs in dotnet's own process, and that has to be told what to run.
         bool byHost = Path.GetFileNameWithoutExtension(Environment.ProcessPath!).Equals("dotnet", StringComparison.OrdinalIgnoreCase);
-        string[] arguments = ["one", "--store", store.Root, "--id", id];
+        string[] arguments = ["one", "--store", store.Root, "--out", store.Output, "--id", id];
         var start = new ProcessStartInfo(
             Environment.ProcessPath!,
             byHost ? [typeof(Program).Assembly.Location, .. arguments] : arguments)
@@ -174,15 +176,10 @@ internal static class Program
         return child.ExitCode == 0 ? null : isPublic ? text.Trim() : "it failed";
     }
 
-    private static void Report(Store store, IReadOnlyList<Workbook> workbooks, bool whole, bool publish)
+    private static void Report(Store store, IReadOnlyList<Workbook> measured, bool whole, bool publish)
     {
-        // After a part, the rest is what the last run found, as far as it is about the same bytes.
         List<WorkbookResult> results =
-        [
-            .. workbooks.Select(workbook => Store.Read<WorkbookResult>(ResultFile(store, workbook.Id)))
-                .Where(static result => result is not null)
-                .Select(static result => result!),
-        ];
+            [.. measured.Select(workbook => Store.Read<WorkbookResult>(ResultFile(store, workbook.Id))!)];
         Dictionary<string, Seen> seen = new(
             (Store.Read<Dictionary<string, Seen>>(Store.PublicReasons) ?? [])
                 .Concat(Store.Read<Dictionary<string, Seen>>(store.PrivateReasons) ?? []),
@@ -191,10 +188,10 @@ internal static class Program
 
         PublishedTable table = Table.Of(results, seen, day);
         PublishedTable? before = Store.Read<PublishedTable>(Path.Combine(Store.Benchmarks, "real-files.json"));
-        Store.WriteText(Path.Combine(store.Root, "index.html"), LookPage.Html(store, results, seen, day));
+        Store.WriteText(store.LookPage, LookPage.Html(store, results, seen, day));
 
         Console.WriteLine();
-        foreach (string line in Changes(before, table))
+        foreach (string line in Changes(before, table, whole))
         {
             Console.WriteLine(line);
         }
@@ -209,7 +206,7 @@ internal static class Program
             Console.WriteLine("Moved since somebody looked at them: " + string.Join(", ", again));
         }
 
-        Console.WriteLine("The page to look at: " + Path.Combine(store.Root, "index.html"));
+        Console.WriteLine("The page to look at: " + store.LookPage);
         if (publish && whole)
         {
             Store.Write(Path.Combine(Store.Benchmarks, "real-files.json"), table);
@@ -223,20 +220,26 @@ internal static class Program
     }
 
     /// <summary>The number before and after, and the workbooks that moved it.</summary>
-    internal static IEnumerable<string> Changes(PublishedTable? before, PublishedTable now)
+    /// <param name="before">The published table, or null when there is none yet.</param>
+    /// <param name="now">What was measured.</param>
+    /// <param name="whole">Whether that is everything. A part has no total to compare.</param>
+    internal static IEnumerable<string> Changes(PublishedTable? before, PublishedTable now, bool whole)
     {
         ArgumentNullException.ThrowIfNull(now);
 
-        yield return "Likeness " + Before(before?.Together.Likeness) + Table.Number(now.Together.Likeness)
-            + " over " + now.Together.Workbooks + " workbooks";
-        yield return "Every page alike " + Before(before?.Together.Alike) + now.Together.Alike
-            + ", as many pages as Excel " + Before(before?.Together.SamePages) + now.Together.SamePages
-            + ", every number and word there " + Before(before?.Together.AllWords) + now.Together.AllWords;
-        foreach ((Group group, GroupResult result) in now.Groups.Where(static group => group.Value.Workbooks > 0))
+        if (whole)
         {
-            GroupResult? then = before?.Groups.GetValueOrDefault(group);
-            yield return "  " + Table.Name(group) + ": " + Before(then?.Likeness) + Table.Number(result.Likeness)
-                + " over " + result.Workbooks;
+            yield return "Likeness " + Before(before?.Together.Likeness) + Table.Number(now.Together.Likeness)
+                + " over " + now.Together.Workbooks + " workbooks";
+            yield return "Every page alike " + Before(before?.Together.Alike) + now.Together.Alike
+                + ", as many pages as Excel " + Before(before?.Together.SamePages) + now.Together.SamePages
+                + ", every number and word there " + Before(before?.Together.AllWords) + now.Together.AllWords;
+            foreach ((Group group, GroupResult result) in now.Groups.Where(static group => group.Value.Workbooks > 0))
+            {
+                GroupResult? then = before?.Groups.GetValueOrDefault(group);
+                yield return "  " + Table.Name(group) + ": " + Before(then?.Likeness) + Table.Number(result.Likeness)
+                    + " over " + result.Workbooks;
+            }
         }
 
         if (before is null)
@@ -245,15 +248,24 @@ internal static class Program
         }
 
         var old = before.Workbooks.ToDictionary(static workbook => workbook.Id, StringComparer.Ordinal);
-        foreach (PublishedWorkbook workbook in now.Workbooks.OrderBy(workbook =>
-            workbook.Likeness - (old.GetValueOrDefault(workbook.Id)?.Likeness ?? workbook.Likeness)))
+        List<(string Id, double Was, double Is)> moved = [];
+        foreach (PublishedWorkbook workbook in now.Workbooks)
         {
-            if (old.TryGetValue(workbook.Id, out PublishedWorkbook? then)
-                && then.Likeness is { } was && workbook.Likeness is { } became && Math.Abs(became - was) >= 0.1)
+            if (old.GetValueOrDefault(workbook.Id)?.Likeness is { } was && workbook.Likeness is { } became && was != became)
             {
-                yield return "  " + (became > was ? "better" : "worse ") + "  " + workbook.Id + "  "
-                    + Table.Number(was) + " -> " + Table.Number(became);
+                moved.Add((workbook.Id, was, became));
             }
+        }
+
+        foreach ((string id, double was, double became) in moved
+            .OrderBy(static one => one.Is - one.Was).ThenBy(static one => one.Id, StringComparer.Ordinal))
+        {
+            yield return "  " + (became > was ? "better" : "worse ") + "  " + id + "  " + Table.Number(was) + " -> " + Table.Number(became);
+        }
+
+        if (moved.Count == 0)
+        {
+            yield return "No workbook differs from the published table.";
         }
     }
 

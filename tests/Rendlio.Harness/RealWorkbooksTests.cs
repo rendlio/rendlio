@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Rendlio.Harness.RealWorkbooks;
 using Group = Rendlio.Harness.RealWorkbooks.Group;
+using Program = Rendlio.Harness.RealWorkbooks.Program;
 
 namespace Rendlio.Harness;
 
@@ -140,6 +141,24 @@ public sealed partial class RealWorkbooksTests
 
         Table.First(result, new Seen("No stripes", Areas.All[0], result.Likeness)).ShouldBe("No stripes");
         Table.First(result, new Seen("No stripes", Areas.All[0], result.Likeness - 10))!.ShouldEndWith("look again)");
+    }
+
+    [Fact]
+    public void A_run_says_what_moved_and_a_part_gives_no_total()
+    {
+        PublishedTable before = Table.Of([Result("invoice", Group.Ours), Result("survey", Group.Ours)], new Dictionary<string, Seen>(), "2026-12-29");
+        PublishedTable now = Table.Of(
+            [Result("invoice", Group.Ours) with { Pages = [Page(60.0)] }, Result("survey", Group.Ours)], new Dictionary<string, Seen>(), "2026-12-30");
+
+        Program.Changes(before, now, whole: true).ShouldBe(
+        [
+            "Likeness 50.0 -> 55.0 over 2 workbooks",
+            "Every page alike 0 -> 0, as many pages as Excel 2 -> 2, every number and word there 2 -> 2",
+            "  Our own, made in Excel: 50.0 -> 55.0 over 2",
+            "  better  invoice  50.0 -> 60.0",
+        ]);
+        Program.Changes(before, now, whole: false).ShouldBe(["  better  invoice  50.0 -> 60.0"]);
+        Program.Changes(now, now, whole: false).ShouldBe(["No workbook differs from the published table."]);
     }
 
     /// <summary>Each of our own workbooks has Excel's PDF of these very bytes and names nobody and no folder.</summary>

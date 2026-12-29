@@ -9,9 +9,9 @@ pwsh tools/real-workbooks/run.ps1 -Store <folder outside the repository>
 ```
 
 That builds the program, has Excel print what it has not printed yet, converts every workbook, compares
-every page, says what moved since the published table, and writes `index.html` in the store: Excel's page on
-the left, ours on the right, the worst workbook first. `-Only invoice,PUB-0011` takes a few of them.
-`-Publish` writes the table.
+every page, says what moved since the published table, and writes `artifacts/real-workbooks/index.html`:
+Excel's page on the left, ours on the right, the worst workbook first (`-Out` for another folder).
+`-Only invoice,PUB-0011` takes a few of them. `-Publish` writes the table.
 
 Only the first run needs Excel, and with it Windows. Excel's PDFs of our own workbooks are in the
 repository; those of the others stay in the store.
@@ -35,7 +35,7 @@ The first two make the number, so that anybody can repeat it. The others stand b
 ```
 
 Excel's templates belong to Microsoft. Neither they nor private workbooks, nor a PDF, a picture, a name or a
-word of them, leave the store.
+word of them, leave the store and the page to look at.
 
 ## What the numbers mean
 

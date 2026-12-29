@@ -12,12 +12,15 @@ namespace Rendlio.Harness.RealWorkbooks;
 /// <param name="Private">Somebody's own workbooks, or null. Counts as well.</param>
 internal sealed record GroupFolders(string? Corpus, string? Gallery, string? Private);
 
-/// <summary>
-/// The folder outside the repository that holds what must not go into it and what can be made again:
-/// Excel's templates, Excel's PDFs, our PDFs, the pictures of the pages.
-/// </summary>
-/// <param name="Root">The folder.</param>
-internal sealed record Store(string Root)
+/// <summary>The two folders outside the repository that hold what must not go into it.</summary>
+/// <param name="Root">
+/// What is made once and used by everybody on the computer: where the workbooks lie, Excel's PDFs of them.
+/// </param>
+/// <param name="Output">
+/// What a run makes: our PDFs, the pictures, the page to look at. A folder for each checkout, so that two
+/// that are measured at the same time do not write over each other.
+/// </param>
+internal sealed record Store(string Root, string Output)
 {
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -43,11 +46,13 @@ internal sealed record Store(string Root)
 
     internal string Templates => Path.Combine(Root, "templates");
 
-    internal string Plan => Path.Combine(Root, "plan.json");
+    internal string Plan => Path.Combine(Output, "plan.json");
+
+    internal string LookPage => Path.Combine(Output, "index.html");
 
     internal string ExcelFolder(string id) => Path.Combine(Root, "excel", id);
 
-    internal string OurFolder(string id) => Path.Combine(Root, "ours", id);
+    internal string OurFolder(string id) => Path.Combine(Output, "ours", id);
 
     internal GroupFolders Folders() =>
         Read<GroupFolders>(Path.Combine(Root, "groups.json")) ?? new GroupFolders(null, null, null);

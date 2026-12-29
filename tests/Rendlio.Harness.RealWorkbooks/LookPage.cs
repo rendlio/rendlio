@@ -120,7 +120,7 @@ internal static class LookPage
             return;
         }
 
-        string link = Path.GetRelativePath(store.Root, path).Replace('\\', '/');
+        string link = Path.GetRelativePath(store.Output, path).Replace('\\', '/');
         html.Append("<a href=\"").Append(link).Append("\"><img loading=\"lazy\" src=\"").Append(link).Append("\" alt=\"")
             .Append(side).Append(", page ").Append(page.Value.ToString(CultureInfo.InvariantCulture)).Append("\"></a>");
     }
