@@ -42,6 +42,23 @@ public sealed class DefaultPaperFixtureTests
         LayoutEngineRun.Layout(Fixture, On(DefaultPaper.Letter)).Canonical
             .ShouldBe(LayoutEngineRun.Layout(Fixture).Canonical);
 
+    [Theory]
+    [InlineData(DefaultPaper.Letter, 4)]
+    [InlineData(DefaultPaper.Legal, 2)]
+    [InlineData(DefaultPaper.A4, 2)]
+    [InlineData(DefaultPaper.A3, 1)]
+    [InlineData(DefaultPaper.A5, 6)]
+    public void The_pages_break_where_the_default_paper_ends(DefaultPaper paper, int pages)
+    {
+        // LAY/textbox-rich names no paper and prints twelve columns of 56.25 pt over thirty-six rows of 20 pt:
+        // 675 x 720 pt. Less the margins, Letter holds 511.2 x 684 pt, Legal 511.2 x 900, A4 494.5 x 733.9,
+        // A3 741.1 x 1082.6 and A5 318.7 x 487.3.
+        LayoutEngineRunResult run = LayoutEngineRun.Layout("LAY/textbox-rich", On(paper));
+
+        run.Result.Ir.Pages.Count.ShouldBe(pages);
+        Papers(run).Distinct().Count().ShouldBe(1);
+    }
+
     private static RenderOptions On(DefaultPaper paper)
     {
         RenderOptions options = LayoutEngineRun.Options;
