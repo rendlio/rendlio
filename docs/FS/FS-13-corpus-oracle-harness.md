@@ -786,7 +786,7 @@ Inputs per corpus file: `workbook.xlsx`, `meta.yaml`, pinned oracle PDF. Steps, 
 - **Step 1.** `--reference-date` is the sidecar's `day` and `--culture` the culture of the sidecar's
   `regional.lcid`; the config's date and the entry's `locale` stand in for a sidecar without them. Excel
   writes numbers and dates the way its computer is set up, whatever language a workbook was made in, so
-  ten public files with a German, French or Arabic `locale` were compared against numbers no such Excel
+  the ten public files whose `locale` is not `en-US` were compared against numbers no such Excel
   had written. `--deterministic` is left out when the sidecar has a `day`: it prints 1 January 2000 for
   `&D` whatever the reference date (FS-03 §11.2). What it fixes besides is the document's own dates and
   id, which nothing here reads. The run directory is emptied first, so a render that dies is not judged
