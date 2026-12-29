@@ -74,6 +74,7 @@ public class NumberFormatParserTargetTests
         new("buddhist-year.fmt", NumberFormatWarnings.UnsupportedModifier),
         new("cjk-numerals-chinese.fmt", NumberFormatWarnings.UnsupportedModifier),
         new("lone-surrogate.fmt", NumberFormatWarnings.InvalidFormatCode),
+        new("colour-without-a-number.fmt", NumberFormatWarnings.InvalidFormatCode),
         new("over-255-units.fmt", NumberFormatWarnings.FormatCodeTooLong),
         new("subsecond-overlong.fmt", NumberFormatWarnings.SubSecondClamped),
         new(

@@ -174,7 +174,7 @@ internal static class FormatSectionScanner
     /// The letters that are no literals: Excel refuses to load <c>E</c> and <c>N</c>, and folds the
     /// accented ones onto them or onto a date letter.
     /// </summary>
-    private const string RefusedLetters = "EeNnÈÉÊËèéêëÑñÐðÝýÿȘșŠš";
+    internal const string RefusedLetters = "EeNnÈÉÊËèéêëÑñÐðÝýÿȘșŠš";
 
     /// <summary>
     /// The long date an <c>en-US</c> machine prints for <c>[$-F800]</c> and <c>[$-x-sysdate]</c>
@@ -919,6 +919,12 @@ internal static class FormatSectionScanner
         }
 
         string digits = content[ColorPrefix.Length..].Trim();
+        if (digits.Length == 0)
+        {
+            // `[Color ]`: a blank and no number. Excel refuses it.
+            return false;
+        }
+
         foreach (char digit in digits)
         {
             if (!IsAsciiDigit(digit))

@@ -624,6 +624,7 @@ public class FuzzSeedProvenanceTests
         new("four-section-numeric.fmt", null, "#,##0.00_);[Red](#,##0.00);\"-\";@"),
         new("date-elapsed-fraction.fmt", null, "[h]:mm:ss.000;# ?/16;0.00E+00"),
         new("lone-surrogate.fmt", null, "\uD800" + "0"),
+        new("colour-without-a-number.fmt", null, "[Color ]0"),
         new("fraction-percents-past-a-double.fmt", null, "0/0" + new string('%', 153)),
     ];
 
@@ -777,14 +778,15 @@ public class FuzzSeedProvenanceTests
         // §15 shapes that deliberately have no fixture, and
         // `A_format_code_seed_decodes_to_the_code_it_claims` already pins which rows claim one.
         FormatCodes.Count(origin => origin.Fixture is null).ShouldBe(
-            7,
+            8,
             "The FS-02 §4 and §15 shapes with no NUM fixture behind them. Keep this number honest: "
                 + "it is the corpus's debt to the fixture tree, in the same sense as the nine "
                 + "hand-authored part seeds below. It fell from six when NUM/locale-lcid landed and "
                 + "gave `currency-locale.fmt` a source, and rose to six again when RE-777 corrected "
                 + "id 47 to `mm:ss.0` — `mmss.0` kept its place in the corpus and lost its "
                 + "provenance, which is a debt of exactly this kind and not a seed to delete. The "
-                + "seventh is a fraction Excel refuses to load, for its 153 percent signs.");
+                + "seventh and the eighth are codes Excel refuses to load: a fraction with 153 percent "
+                + "signs, and a colour without its number.");
     }
 
     [Fact]

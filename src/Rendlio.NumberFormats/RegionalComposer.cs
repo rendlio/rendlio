@@ -134,8 +134,9 @@ internal static class RegionalComposer
     /// short date pattern, verbatim".
     /// </summary>
     /// <remarks>
-    /// Verbatim in field order, field width and separators; the one thing that moves is the month
-    /// field's case, because Windows spells month <c>M</c> and reserves <c>m</c> for minutes while
+    /// Verbatim in field order, field width and separators. A character that a format code gives a
+    /// meaning — a <c>*</c>, a <c>_</c>, a digit — is escaped, so that it prints as itself. The one
+    /// thing that moves is the month field's case, because Windows spells month <c>M</c> and reserves <c>m</c> for minutes while
     /// Excel spells both <c>m</c> and disambiguates by neighbour (§10.3). Measured both ways:
     /// <c>dd/MM/yyyy</c> → <c>dd/mm/yyyy</c> and <c>yyyy.MM.dd</c> → <c>yyyy.mm.dd</c>.
     /// A field this method has no measured translation for is <b>refused</b> rather than dropped or
@@ -150,6 +151,9 @@ internal static class RegionalComposer
     /// </remarks>
     private static string DateCode(string pattern, string field, bool time = false)
     {
+        // What stands for itself in a machine's pattern and means something in a format code.
+        const string meaningful = "_*\"[];@#?%0123456789" + FormatSectionScanner.RefusedLetters;
+
         var code = new StringBuilder(pattern.Length);
 
         for (int i = 0; i < pattern.Length;)
@@ -239,6 +243,11 @@ internal static class RegionalComposer
                                 field,
                                 pattern,
                                 $"the field '{c}', which FS-02 §16.3's measurement does not translate");
+                        }
+
+                        if (meaningful.Contains(c, StringComparison.Ordinal))
+                        {
+                            code.Append('\\');
                         }
 
                         code.Append(c);

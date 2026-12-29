@@ -326,6 +326,23 @@ public sealed class LocaleModifierTests
             .ShouldBe([new OutText("Sunday, January 1, 2023")]);
     }
 
+    /// <summary>A character of the machine's pattern prints as itself, also where a code would read it.</summary>
+    [Theory]
+    [InlineData("dddd * d MMMM", "Sunday * 1 January")]
+    [InlineData("d_MMMM", "1_January")]
+    [InlineData("d MMMM [yyyy]", "1 January [2023]")]
+    [InlineData("d MMMM 2 yyyy", "1 January 2 2023")]
+    [InlineData("d; MMMM", "1; January")]
+    [InlineData("_' de '\"", "_ de \"")]
+    public void A_machines_long_date_prints_its_characters_as_they_stand(string longDate, string printed)
+    {
+        var engine = new NumberFormatEngine(BuiltInFormatCodes.Compose(Machine(longDate, "HH:mm:ss")));
+        CompiledFormat compiled = engine.Compile("[$-F800]dddd", CultureSpec.EnUs, date1904: false, Palette);
+
+        compiled.Diagnostics.ShouldBeEmpty(longDate);
+        engine.Format(CellValue.ForNumber(44_927), compiled).Segments.ShouldBe([new OutText(printed)], longDate);
+    }
+
     /// <summary>
     /// A profile is a file a person writes, so its long date can hold anything. A <c>_</c> or a <c>*</c>
     /// before a quoted word takes the quote with it, and the word's letters then stand bare in the code.
