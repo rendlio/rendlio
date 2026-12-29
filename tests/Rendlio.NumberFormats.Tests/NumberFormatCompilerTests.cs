@@ -49,6 +49,12 @@ public sealed class NumberFormatCompilerTests
     [InlineData("[Color0]0", "outside 1–56")]
     [InlineData("[Color57]0", "outside 1–56")]
     [InlineData("[Color99]0", "outside 1–56")]
+
+    // A blank before or behind the number is read, as in Excel. A blank alone is no number, and Excel
+    // refuses to load these three.
+    [InlineData("[Color ]0", "[Color")]
+    [InlineData("[Color   ]0.00", "[Color")]
+    [InlineData("0;[Color ]0", "[Color")]
     [InlineData("[123]0", "unrecognised bracket modifier")]
     [InlineData("[ENG2]0", "unrecognised bracket modifier")]
     [InlineData("[]0", "unrecognised bracket modifier")]
@@ -468,6 +474,18 @@ public sealed class NumberFormatCompilerTests
 
         compiled.Diagnostics.ShouldBeEmpty(code);
         compiled.Sections[0].Color.ShouldBe(Palette[index - 1], code);
+    }
+
+    [Theory]
+    [InlineData("[Color 3]0")]
+    [InlineData("[Color3 ]0")]
+    [InlineData("[COLOR 3]0")]
+    public void ColorN_may_have_a_blank_beside_its_number(string code)
+    {
+        CompiledFormat compiled = Compile(code);
+
+        compiled.Diagnostics.ShouldBeEmpty(code);
+        compiled.Sections[0].Color.ShouldBe(Palette[2], code);
     }
 
     [Fact]

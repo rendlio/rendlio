@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using Rendlio.Model;
 
@@ -117,6 +118,48 @@ public sealed class LocaleModifierTests
     {
         Compile(code).Diagnostics.ShouldBeEmpty();
         Render(code, 45_000).Segments.ShouldBe([new OutText(expected)]);
+    }
+
+    /// <summary>Every row of <c>excel-locale-names.tsv</c>, and every id that reads one, is whole.</summary>
+    [Fact]
+    public void Every_known_locale_has_its_twelve_months_and_seven_days()
+    {
+        int known = 0;
+        for (int localeId = 0; localeId <= 0xFFFF; localeId++)
+        {
+            if (!LocaleNames.TryGet(localeId, CultureSpec.EnUs, out CultureSpec? culture))
+            {
+                continue;
+            }
+
+            known++;
+            string id = localeId.ToString("X4", CultureInfo.InvariantCulture);
+            (culture.MonthNames.Length, culture.MonthAbbr.Length, culture.DayNames.Length, culture.DayAbbr.Length)
+                .ShouldBe((12, 12, 7, 7), id);
+            culture.MonthNames.Concat(culture.MonthAbbr).Concat(culture.DayNames).Concat(culture.DayAbbr)
+                .ShouldAllBe(static name => name.Trim().Length > 0, id);
+        }
+
+        known.ShouldBeGreaterThan(269, "the file has 269 locales, and a language without a region reads one too");
+    }
+
+    /// <summary>
+    /// Languages of which Excel reads another region than their first when the id names none: the engine
+    /// culture stands, and that is reported.
+    /// </summary>
+    [Theory]
+    [InlineData("59")]
+    [InlineData("5D")]
+    [InlineData("5F")]
+    [InlineData("67")]
+    [InlineData("84")]
+    [InlineData("8C")]
+    public void A_language_whose_region_is_not_known_is_reported(string language)
+    {
+        string code = "[$-" + language + "]mmmm";
+
+        Only(Compile(code)).Kind.ShouldBe(DiagnosticKind.UnknownLocaleId);
+        Render(code, 45_000).Segments.ShouldBe([new OutText("March")]);
     }
 
     [Theory]
@@ -281,6 +324,24 @@ public sealed class LocaleModifierTests
         Only(compiled).Kind.ShouldBe(DiagnosticKind.SystemFormatExpanded);
         engine.Format(CellValue.ForNumber(Serial), compiled).Segments
             .ShouldBe([new OutText("Sunday, January 1, 2023")]);
+    }
+
+    /// <summary>
+    /// A profile is a file a person writes, so its long date can hold anything. A <c>_</c> or a <c>*</c>
+    /// before a quoted word takes the quote with it, and the word's letters then stand bare in the code.
+    /// </summary>
+    [Theory]
+    [InlineData("_' de '\"")]
+    [InlineData("*'e'\"")]
+    [InlineData("d MMMM_'g'\"")]
+    public void A_machines_long_date_never_ends_a_conversion(string longDate)
+    {
+        var engine = new NumberFormatEngine(BuiltInFormatCodes.Compose(Machine(longDate, "HH:mm:ss")));
+
+        CompiledFormat compiled = Should.NotThrow(
+            () => engine.Compile("[$-F800]dddd", CultureSpec.EnUs, date1904: false, Palette));
+
+        engine.Format(CellValue.ForNumber(Serial), compiled).ShouldNotBeNull();
     }
 
     private static RegionalProfile Machine(string longDate, string longTime) => new(
