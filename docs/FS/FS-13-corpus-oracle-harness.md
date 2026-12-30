@@ -1271,8 +1271,19 @@ were never set up. All it did on a pull request was to say that nothing had been
   that stood beside Excel's is missing, or one more is too many; when one more word or number is missing or too many; and
   when a workbook of the table was not measured. It goes by the page, because one spoiled page of a long workbook does
   not move the workbook's number.
-- **How a change is allowed to make a page worse.** By publishing the table with the change. What it does to each page
-  is then in its diff.
+- **How a change is allowed to make a page worse.** By saying so. Its description and its commit's message name the
+  average before and after and every workbook that falls. The table is written from `main` right after it, and until then
+  this job is red for that page.
+- **Who writes the tables** (amended 2026-12-30, RE-1932). A program on the computer that has Excel, from `main`, once a
+  day. Until then every change that moved a page wrote them, so any two of them met in the same files, and each landing made
+  the table of the next one old. `real-files`, `page-1` and §5's scoreboard are refused (exit 2, before anything is
+  measured) where the engine, its packages, its fonts, the programs that measure or our own workbooks differ from the commit
+  `main`, committed or not; `tools/real-workbooks/from-main.ps1` is the rule. Where there is no `main` to compare with, that is
+  said and the table is written. Each names the state it was measured on, the number git gives main's content, which is the
+  same in every repository that holds this folder.
+- **What a change is compared with.** The published table, or an earlier run of one's own (`run.ps1 -Against`,
+  `harness score --against`): when others have moved pages since the table was written, a change could make a file worse and
+  still show a gain.
 - **What a person sees.** The page of the run names what is worse and what is better, with the numbers. The pages of
   both programs, side by side, are its artefact.
 
@@ -1294,8 +1305,8 @@ with another SHA-256 is refused) and takes:
 Both tables are taken without the formula library of `native/`, as a checkout is built, and publishing either with a program
 that has it is refused.
 
-A red night opens one issue, and no second one while that is open. **Nothing is written back:** the tables change with
-the change that moves the pages. Confidential files are in none of it.
+A red night opens one issue, and no second one while that is open. **Nothing is written back:** the tables are written
+from `main` on the computer that has Excel (§4.1). Confidential files are in none of it.
 
 **The rules below are `harness run --nightly`, a verb and not a workflow.** They compare RUBRIC bands under both font
 profiles, and `ms-fonts` holds Microsoft's fonts, which are on no machine of GitHub's (§2.5). Whoever takes such a run
@@ -1450,7 +1461,9 @@ the order it wrote. The rule is enforced twice over: the composer filters the ti
 isolation guard reads the whole rendered document before a byte of it reaches the disk, so a `CNF-`
 id in any row is `HRN008` and the run stops rather than producing a file somebody has to un-publish.
 
-*The aggregate records its own lineage, in a `run{date, previous}` block after `rubricVersion`.* The
+*The aggregate records its own lineage, in a `run{date, previous, state}` block after `rubricVersion`.* (`state`, since
+2026-12-30, RE-1932: the content of `main` the scores were taken on, as §4.1 says it. The scores carry it, in the `page-1.json`
+of their run, and not the export: `main` may have moved in between. Scores that were not taken on `main` are not exported.) The
 evidence pack asks for two consecutive clean nightly runs, and consecutiveness is not otherwise a
 property of these files: `date` is the dated file's own stem and `previous` is the stem of the newest
 dated aggregate that was already in `data/benchmarks/` when the run started, so the chain is walkable
@@ -1478,7 +1491,9 @@ two numbers. A percentage over an empty population is `null` and never 100, the 
 `honestFlagging` paragraph above already states, applied to `acceptablePct` and `g1.pct` too. LF, no
 BOM, one trailing newline. Everything else is a pure function of the run tree: `generatedAtUtc` is the
 only reading of a clock anywhere in `tests/Rendlio.Harness.Cli`, it is supplied at the entry point,
-and two exports of one tree differ in that field and nowhere else.
+and two exports of one tree differ in that field and nowhere else. A second export of a day that would differ in
+nothing but that field leaves the first one's file as it is (RE-1932): the file is committed, and a commit is to mean that a
+number moved.
 
 *What it refuses, and why an aggregate is never partial.* Its refusals are `score`'s: §3.1's
 rubric-signature gate is checked before the corpus root is resolved, before the registry is read and
@@ -1590,7 +1605,7 @@ where it does not — and rule 5's re-run triggers are documented as the operato
 | `harness coverage [--report <path>]` | Feature-tag coverage matrix + gap report (§1.7) |
 | `harness oracle-export [--build <b>]` | Drive the rig runner for files lacking oracles under the pinned build (§2.2) |
 | `harness rebaseline --old <b1> --new <b2>` | Oracle-vs-oracle diff + review report (§2.4) |
-| `harness score --profile <p> [--ids ...] [--jobs <n>] [--table <dir>] [--no-worse]` | Steps 1–6 for the given files (§3), and the page-1 table (§3.2). `--jobs` files are measured side by side, an eighth of the processors unless given; what is written does not depend on it. With `--no-worse` the exit code says whether a file is worse than in the published table (§4.2) |
+| `harness score --profile <p> [--ids ...] [--jobs <n>] [--table <dir>] [--against <dir>] [--no-worse]` | Steps 1–6 for the given files (§3), and the page-1 table (§3.2). `--jobs` files are measured side by side, an eighth of the processors unless given; what is written does not depend on it. `--against` compares with the table an earlier run left in that directory, and not with the published one. With `--no-worse` the exit code says whether a file is worse than in the table compared with (§4.2) |
 | `harness pagecount [--ids ...] [--profile <p>]` | Step 1 and step 3's per-sheet compare for the given files, no rasterisation (§3); `--profile` defaults to `ms-fonts` |
 | `harness run (--nightly \| --smoke)` | Full corpus (§4.2) or the `smoke: true` set (§4.1 rule 2), both profiles, gate evaluation |
 | `harness competitors [--name <n>]` | Competitor runs (§6) |

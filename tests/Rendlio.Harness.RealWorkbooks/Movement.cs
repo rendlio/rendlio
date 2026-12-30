@@ -3,14 +3,21 @@ using Rendlio.Harness.Pipeline;
 
 namespace Rendlio.Harness.RealWorkbooks;
 
-/// <summary>What a run says beside the published table: the number before and after, and what moved it.</summary>
+/// <summary>What a run says beside the published table, or beside an earlier run: before, after, and what moved it.</summary>
 internal static class Movement
 {
+    /// <summary>What a run is held against when nothing else is asked for.</summary>
+    internal const string Published = "the published table";
+
+    /// <summary>A run of one's own, taken before a change.</summary>
+    internal const string Earlier = "the earlier run";
+
     private const string Meant =
-        "If that is meant, publish the table with the change: tools/real-workbooks/run.ps1 -Store <folder> -Publish";
+        "If that is meant, name it in the description of the change and in the commit's message, with the number before and after."
+        + " The published table is written from main, not with the change.";
 
     /// <summary>
-    /// What is worse than the published table, a line for each workbook. It is what makes a run with
+    /// What is worse than before, a line for each workbook. It is what makes a run with
     /// <c>--no-worse</c> red.
     /// </summary>
     /// <remarks>
@@ -52,29 +59,31 @@ internal static class Movement
 
     /// <summary>What is worse, for whoever ran it.</summary>
     /// <param name="worse">The lines of <see cref="Worse"/>.</param>
+    /// <param name="than">What it was held against.</param>
     /// <returns>Nothing when nothing is.</returns>
-    internal static IReadOnlyList<string> Said(IReadOnlyList<string> worse)
+    internal static IReadOnlyList<string> Said(IReadOnlyList<string> worse, string than = Published)
     {
         ArgumentNullException.ThrowIfNull(worse);
 
         return worse.Count == 0
             ? []
-            : ["Worse than the published table:", .. worse.Select(static line => "  " + line), Meant];
+            : ["Worse than " + than + ":", .. worse.Select(static line => "  " + line), Meant];
     }
 
     /// <summary>The same as a page of Markdown: what is worse first, then the numbers and what moved.</summary>
     /// <param name="moved">The lines of <see cref="Of"/>.</param>
     /// <param name="worse">The lines of <see cref="Worse"/>.</param>
+    /// <param name="than">What it was held against.</param>
     /// <returns>The page.</returns>
-    internal static string Markdown(IReadOnlyList<string> moved, IReadOnlyList<string> worse)
+    internal static string Markdown(IReadOnlyList<string> moved, IReadOnlyList<string> worse, string than = Published)
     {
         ArgumentNullException.ThrowIfNull(moved);
         ArgumentNullException.ThrowIfNull(worse);
 
         return "## How alike the pages are to Excel's\n\n"
             + (worse.Count == 0
-                ? "No page is worse than in the published table.\n"
-                : "**Worse than the published table: " + worse.Count + ".**\n\n" + Block(worse) + "\n" + Meant + "\n")
+                ? "No page is worse than in " + than + ".\n"
+                : "**Worse than " + than + ": " + worse.Count + ".**\n\n" + Block(worse) + "\n" + Meant + "\n")
             + "\n" + Block(moved);
 
         // As it stands: the lines hold names of sheets, and Markdown would act on what is in them.
@@ -82,18 +91,19 @@ internal static class Movement
     }
 
     /// <summary>The lines a run ends with.</summary>
-    /// <param name="before">The published table, or null when there is none yet.</param>
+    /// <param name="before">The published table or an earlier run, or null when there is none yet.</param>
     /// <param name="now">What was measured.</param>
     /// <param name="whole">Whether that is everything. A part has no total.</param>
-    /// <returns>The lines.</returns>
-    internal static IReadOnlyList<string> Of(PublishedTable? before, PublishedTable now, bool whole)
+    /// <param name="than">Which of the two <paramref name="before"/> is.</param>
+    /// <returns>The lines: the numbers, then every workbook that moved by its name, the greatest fall first.</returns>
+    internal static IReadOnlyList<string> Of(PublishedTable? before, PublishedTable now, bool whole, string than = Published)
     {
         ArgumentNullException.ThrowIfNull(now);
 
         List<string> lines = [];
         if (whole)
         {
-            Totals(lines, before, now);
+            Totals(lines, before, now, than);
         }
 
         if (before is null)
@@ -120,8 +130,8 @@ internal static class Movement
         if (moved.Count == 0)
         {
             lines.Add(whole && Compared(before).All(Compared(now).Contains)
-                ? "No workbook differs from the published table."
-                : "None of those that were measured differs from the published table.");
+                ? "No workbook differs from " + than + "."
+                : "None of those that were measured differs from " + than + ".");
         }
 
         return lines;
@@ -148,7 +158,7 @@ internal static class Movement
         ];
     }
 
-    private static void Totals(List<string> lines, PublishedTable? before, PublishedTable now)
+    private static void Totals(List<string> lines, PublishedTable? before, PublishedTable now, string than)
     {
         // A mean before and a mean after say something only over the same workbooks.
         string[] missing = before is null ? [] : [.. Compared(before).Except(Compared(now), StringComparer.Ordinal)];
@@ -158,7 +168,7 @@ internal static class Movement
             // A store without the public ones is one with ours only: 41 names would say less.
             lines.Add(Count(now, Group.Corpus) == 0 && Count(before!, Group.Corpus) == missing.Length
                 ? "No total, because the public test workbooks were not measured now."
-                : "No total, because these are in the published table and were not measured now: "
+                : "No total, because these are in " + than + " and were not measured now: "
                     + string.Join(", ", missing));
         }
         else
@@ -185,7 +195,7 @@ internal static class Movement
             }
 
             lines.Add("  " + Table.Name(group) + ": " + (then is not null && then.Workbooks != result.Workbooks
-                ? Table.Number(result.Likeness) + " over " + result.Workbooks + " (the published table has " + then.Workbooks + ")"
+                ? Table.Number(result.Likeness) + " over " + result.Workbooks + " (" + than + " has " + then.Workbooks + ")"
                 : Before(then?.Likeness) + Table.Number(result.Likeness) + " over " + result.Workbooks));
         }
     }

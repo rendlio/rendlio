@@ -107,6 +107,7 @@ internal static class ExportBenchmarksRun
     /// arrangement <c>harness competitors</c> uses, for the same reason.
     /// </param>
     /// <param name="clock">Where <c>generatedAtUtc</c> and the dated file's name come from.</param>
+    /// <param name="main">How to ask whether what makes the numbers is main's, given the repo root.</param>
     /// <param name="stdout">Where the verdict goes.</param>
     /// <param name="stderr">Where diagnostics go.</param>
     /// <returns>The FS-13 §4.2 exit code.</returns>
@@ -121,6 +122,7 @@ internal static class ExportBenchmarksRun
         IsolationPolicy isolation,
         Func<TierRoots?> corpus,
         TimeProvider clock,
+        Func<string, MainState> main,
         TextWriter stdout,
         TextWriter stderr)
     {
@@ -130,6 +132,7 @@ internal static class ExportBenchmarksRun
         ArgumentNullException.ThrowIfNull(isolation);
         ArgumentNullException.ThrowIfNull(corpus);
         ArgumentNullException.ThrowIfNull(clock);
+        ArgumentNullException.ThrowIfNull(main);
         ArgumentNullException.ThrowIfNull(stdout);
         ArgumentNullException.ThrowIfNull(stderr);
 
@@ -226,15 +229,47 @@ internal static class ExportBenchmarksRun
             return Program.ExitInfrastructure;
         }
 
+        // The scoreboard is written from main, as the other tables are, and the scores say themselves what they were taken
+        // on: main may have moved since, and the folder may be another one now.
+        string? state = StateOf(rows, runsRoot);
+        if (state is null)
+        {
+            MainState here = main(repoRoot);
+            stderr.WriteLine("harness export-benchmarks: "
+                + (here.Refusal ?? here.Note
+                    ?? "the scores in '" + runsName + "' were not taken on main. Run `harness score` here first."));
+            if (here.Note is null)
+            {
+                return Program.ExitInfrastructure;
+            }
+        }
+
         return Write(
             repoRoot,
             isolation,
             clock,
             pins,
+            state,
             [.. rows.Select(row => row.File)],
             policy,
             tree.CorpusName,
             stdout);
+    }
+
+    /// <summary>The content of main every score of the engine was taken on, as the runs' own tables say it.</summary>
+    /// <returns>Its number, or null when a run does not say one, or two say different ones.</returns>
+    private static string? StateOf(IEnumerable<ScoredDocument> rows, string runsRoot)
+    {
+        string?[] states =
+        [
+            .. rows.Where(static row => Product(row.File))
+                .Select(static row => Path.Combine(row.Document.Version, row.Document.Profile, FirstPageTable.JsonFileName))
+                .Distinct(StringComparer.Ordinal)
+                .Select(table => Path.Combine(runsRoot, table))
+                .Select(static table => File.Exists(table) ? FirstPageTable.Read(File.ReadAllText(table))?.State : null)
+                .Distinct(StringComparer.Ordinal),
+        ];
+        return states is [{ } state] ? state : null;
     }
 
     /// <summary>
@@ -563,6 +598,7 @@ internal static class ExportBenchmarksRun
         IsolationPolicy isolation,
         TimeProvider clock,
         RunPins pins,
+        string? state,
         IReadOnlyList<ScoredFile> scored,
         HonestFlaggingPolicy policy,
         string corpusName,
@@ -574,7 +610,7 @@ internal static class ExportBenchmarksRun
 
         BenchmarkAggregate aggregate = BenchmarkAggregation.Compose(
             OracleRecord.Timestamp(now),
-            new BenchmarkRun(date, Previous(directory, date)),
+            new BenchmarkRun(date, Previous(directory, date), state),
             pins.EngineVersion,
             pins.Oracle,
             pins.RubricVersion,
@@ -585,6 +621,13 @@ internal static class ExportBenchmarksRun
         string json = BenchmarkAggregation.Render(aggregate);
         string dated = Path.Combine(directory, date + Extension);
         string latest = Path.Combine(directory, LatestFileName);
+
+        // The time is the one field that is not of the run. A second run of a day that says nothing new leaves the first
+        // one's file as it is: the tables are committed, and a commit is to mean that a number moved.
+        if (File.Exists(dated) && File.ReadAllText(dated) is var there && Untimed(there) == Untimed(json))
+        {
+            json = there;
+        }
 
         // Through HarnessReports, so FS-13 §1.6's guard sees the whole document before a byte of it
         // reaches the disk: a confidential id in any row aborts the run under HRN008 rather than
@@ -600,6 +643,10 @@ internal static class ExportBenchmarksRun
 
         return Program.ExitPass;
     }
+
+    /// <summary>A rendered aggregate without the line that says when it was exported.</summary>
+    private static string Untimed(string json) =>
+        string.Join('\n', json.Split('\n').Where(static line => !line.StartsWith("  \"generatedAtUtc\":", StringComparison.Ordinal)));
 
     /// <summary>The verdict a run writes to stdout.</summary>
     private static List<string> Lines(

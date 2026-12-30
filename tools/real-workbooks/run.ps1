@@ -5,6 +5,9 @@
 .DESCRIPTION
     Builds the program, has Excel print what it has not printed yet, converts every workbook, compares every
     page, and says the number before and after. README.md beside this file says what it means.
+
+    A change that moves pages names that number in its description and in its commit's message, and every workbook that
+    falls. It commits nothing in data/benchmarks: the tables there are written from main, once a day.
 .PARAMETER Store
     A folder outside the repository, shared by everybody on the computer: groups.json in it says where the
     workbooks lie that are not in the repository, and Excel's PDFs of those are kept there.
@@ -13,9 +16,14 @@
     checkout, so that two checkouts can be measured at the same time.
 .PARAMETER Only
     Some workbooks instead of all, by their names in the table.
+.PARAMETER Against
+    The folder of an earlier run (its -Out): what is said as "before", and what -NoWorse goes by, is that run and not the
+    published table. For a change that is measured after others have moved pages on main: measure what it starts from once,
+    before it changes anything.
 .PARAMETER Publish
-    Also writes data/benchmarks/real-files.md and real-files.json. Only after a run over everything, and not
-    if the table that is there has workbooks that were not measured now.
+    Also writes data/benchmarks/real-files.md and real-files.json. Only where what makes the numbers is main's
+    (from-main.ps1), only after a run over everything, and not if the table that is there has workbooks that were
+    not measured now.
 .PARAMETER Fewer
     With -Publish: those workbooks are meant to be gone.
 .PARAMETER NoWorse
@@ -25,6 +33,7 @@ param(
     [Parameter(Mandatory)] [string] $Store,
     [string] $Out,
     [string[]] $Only,
+    [string] $Against,
     [int] $Parallel = 3,
     [switch] $Publish,
     [switch] $Fewer,
@@ -38,6 +47,24 @@ $Store = [IO.Path]::GetFullPath($Store, (Get-Location).ProviderPath)
 $Out = $Out ? [IO.Path]::GetFullPath($Out, (Get-Location).ProviderPath) : (Join-Path $engine 'artifacts' 'real-workbooks')
 if (-not (Test-Path -LiteralPath (Join-Path $Store 'groups.json'))) {
     throw "There is no groups.json in $Store. It says where the workbooks lie; {} in it means: only our own. See README.md."
+}
+if ($Against) {
+    $Against = [IO.Path]::GetFullPath($Against, (Get-Location).ProviderPath)
+    if ($Publish) { throw 'A table that is published is held against the one before it: -Publish or -Against.' }
+    if (-not (Test-Path -LiteralPath (Join-Path $Against 'real-files.json'))) {
+        throw "There is no real-files.json in $Against. Every run of this script leaves one in its folder (-Out)."
+    }
+    if ([IO.Path]::GetRelativePath($Out, $Against) -eq '.') {
+        throw "This run would write over the one in $Against. Give it another folder with -Out."
+    }
+}
+if ($Publish) {
+    # Before anything is built or measured: whoever may not publish does not wait for it. `measure` asks once more.
+    $said = & (Join-Path $PSScriptRoot 'from-main.ps1')
+    if ($LASTEXITCODE -eq 1) {
+        $said | ForEach-Object { [Console]::Error.WriteLine($_) }
+        exit 2
+    }
 }
 Push-Location $engine
 try {
@@ -81,6 +108,7 @@ try {
     }
 
     $arguments = @('measure', '--store', $Store, '--out', $Out, '--parallel', $Parallel) + $some
+    if ($Against) { $arguments += '--against', $Against }
     if ($Publish) { $arguments += '--publish' }
     if ($Fewer) { $arguments += '--fewer' }
     if ($NoWorse) { $arguments += '--no-worse' }

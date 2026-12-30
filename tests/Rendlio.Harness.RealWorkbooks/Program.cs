@@ -12,7 +12,8 @@ internal static class Program
 {
     private const string Usage = """
         real-workbooks plan    --store <dir> --out <dir> [--only <id>,...]
-        real-workbooks measure --store <dir> --out <dir> [--only <id>,...] [--parallel <n>] [--publish [--fewer]] [--no-worse]
+        real-workbooks measure --store <dir> --out <dir> [--only <id>,...] [--parallel <n>]
+                                [--against <dir of an earlier run>] [--publish [--fewer]] [--no-worse]
         """;
 
     /// <summary>A workbook that takes longer is not measured, and said to be so.</summary>
@@ -25,7 +26,7 @@ internal static class Program
         for (int at = 1; at < args.Length; at++)
         {
             bool isSwitch = args[at] is "--publish" or "--fewer" or "--no-worse";
-            if (!isSwitch && (at + 1 >= args.Length || args[at] is not ("--store" or "--out" or "--only" or "--parallel" or "--id")))
+            if (!isSwitch && (at + 1 >= args.Length || args[at] is not ("--store" or "--out" or "--only" or "--parallel" or "--id" or "--against")))
             {
                 Console.Error.WriteLine(Usage);
                 return 2;
@@ -94,11 +95,25 @@ internal static class Program
 
     private static async Task<int> Measure(Store store, Dictionary<string, string> options)
     {
-        if (options.ContainsKey("--publish") && RendlioSheetsCli.HasFormulaLibrary())
+        // Asked before anything is measured, which takes minutes, and not at the end: main may move while this runs.
+        var main = MainState.Of(HarnessRepoPaths.Root);
+        if (options.ContainsKey("--publish"))
         {
-            throw new StoreException("Not published: " + RendlioSheetsCli.TablesAreWithoutTheLibrary);
+            string? refusal = main.Refusal
+                ?? (RendlioSheetsCli.HasFormulaLibrary() ? RendlioSheetsCli.TablesAreWithoutTheLibrary : null);
+            if (refusal is not null)
+            {
+                throw new StoreException("Not published: " + refusal);
+            }
+
+            if (main.Note is not null)
+            {
+                Console.Error.WriteLine(main.Note);
+            }
         }
 
+        // Read now as well: this run may write over the earlier one.
+        PublishedTable? before = Before(options.GetValueOrDefault("--against"));
         IReadOnlyList<Workbook> workbooks = Workbooks.Collect(store);
         string[]? only = Only(workbooks, options);
         string[] waiting =
@@ -154,6 +169,8 @@ internal static class Program
             [.. chosen.Where(workbook => !missing.Contains(workbook.Id, StringComparer.Ordinal))],
             [.. workbooks.Where(workbook => Workbook.IsPublic(workbook.Group) && missing.Contains(workbook.Id, StringComparer.Ordinal))],
             only is null && complete,
+            main.Number,
+            before,
             options);
         return said && complete ? 0 : 1;
     }
@@ -174,6 +191,13 @@ internal static class Program
             .Where(workbook => only is null ? Workbook.IsPublic(workbook.Group) : only.Contains(workbook.Id, StringComparer.Ordinal))
             .Any(workbook => missing.Contains(workbook.Id, StringComparer.Ordinal));
     }
+
+    /// <summary>What is said as "before": an earlier run when one is named, else the published table.</summary>
+    private static PublishedTable? Before(string? earlier) =>
+        earlier is null
+            ? Store.Read<PublishedTable>(Path.Combine(Store.Benchmarks, Table.JsonFile))
+            : Store.Read<PublishedTable>(Path.Combine(earlier, Table.JsonFile))
+                ?? throw new StoreException("There is no " + Table.JsonFile + " in " + earlier + ". Every run leaves one in its --out.");
 
     private static string[]? Only(IReadOnlyList<Workbook> workbooks, Dictionary<string, string> options)
     {
@@ -220,14 +244,15 @@ internal static class Program
 
     /// <summary>Writes the page to look at and says what moved.</summary>
     /// <returns>
-    /// Whether everything that was asked for was done: the publishing, too, and that nothing is worse than the
-    /// published table.
+    /// Whether everything that was asked for was done: the publishing, too, and that nothing is worse than before.
     /// </returns>
     private static bool Report(
         Store store,
         IReadOnlyList<Workbook> measured,
         IReadOnlyList<Workbook> missing,
         bool whole,
+        string? state,
+        PublishedTable? before,
         Dictionary<string, string> options)
     {
         List<WorkbookResult> results =
@@ -238,11 +263,12 @@ internal static class Program
             StringComparer.Ordinal);
         string day = DateTime.UtcNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
-        PublishedTable table = Table.Of(results, seen, day);
-        PublishedTable? before = Store.Read<PublishedTable>(Path.Combine(Store.Benchmarks, "real-files.json"));
+        PublishedTable table = Table.Of(results, seen, day, state);
+        string than = options.ContainsKey("--against") ? Movement.Earlier : Movement.Published;
+        Store.Write(Path.Combine(store.Output, Table.JsonFile), table);
         Store.WriteText(store.LookPage, LookPage.Html(store, results, seen, day, whole));
 
-        IReadOnlyList<string> moved = Movement.Of(before, table, whole);
+        IReadOnlyList<string> moved = Movement.Of(before, table, whole, than);
         bool noWorse = options.ContainsKey("--no-worse");
         IReadOnlyList<string> worse =
         [
@@ -250,9 +276,9 @@ internal static class Program
             .. missing.Select(static workbook => workbook.Id + ": not measured"),
             .. (string[])(noWorse && before is null ? ["there is no published table to be measured by"] : []),
         ];
-        Store.WriteText(store.Summary, Movement.Markdown(moved, worse));
+        Store.WriteText(store.Summary, Movement.Markdown(moved, worse, than));
         Console.WriteLine();
-        foreach (string line in moved.Concat(Movement.Said(worse)))
+        foreach (string line in moved.Concat(Movement.Said(worse, than)))
         {
             Console.WriteLine(line);
         }
@@ -283,7 +309,7 @@ internal static class Program
             return false;
         }
 
-        Store.Write(Path.Combine(Store.Benchmarks, "real-files.json"), table);
+        Store.Write(Path.Combine(Store.Benchmarks, Table.JsonFile), table);
         Store.WriteText(Path.Combine(Store.Benchmarks, "real-files.md"), Table.Markdown(table, results));
         Console.WriteLine("Written: data/benchmarks/real-files.md and real-files.json");
         return true;

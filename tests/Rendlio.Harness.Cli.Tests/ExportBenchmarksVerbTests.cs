@@ -713,10 +713,10 @@ public sealed class ExportBenchmarksVerbTests
     }
 
     [Fact]
-    public void Only_the_timestamp_differs_between_two_instants()
+    public void A_later_export_of_the_day_writes_when_a_number_moved_and_only_then()
     {
-        // FS-13 §5's canonical form: everything but generatedAtUtc is a pure function of the run
-        // tree. Asserted by substituting one for the other, which no shape check would catch.
+        // FS-13 §5's canonical form: everything but generatedAtUtc is a pure function of the run tree. So a second
+        // export of a day over the same tree has nothing to say, and the file that is committed stays as it is.
         using SyntheticRepo repo = Repo();
         Score(repo, "PUB-0001");
 
@@ -726,9 +726,36 @@ public sealed class ExportBenchmarksVerbTests
         var evening = new DateTimeOffset(2026, 9, 9, 21, 15, 0, TimeSpan.Zero);
         repo.Export(evening).Exit.ShouldBe(Program.ExitPass);
 
-        repo.ReadBenchmark(ExportBenchmarksRun.LatestFileName)
-            .Replace("2026-09-09T21:15:00Z", "2026-09-09T02:45:00Z", StringComparison.Ordinal)
-            .ShouldBe(morning);
+        repo.ReadBenchmark(ExportBenchmarksRun.LatestFileName).ShouldBe(morning);
+        repo.ReadBenchmark(Today + ExportBenchmarksRun.Extension).ShouldBe(morning);
+
+        Score(repo, "PUB-0002");
+        repo.Export(evening).Exit.ShouldBe(Program.ExitPass);
+        repo.ReadBenchmark(ExportBenchmarksRun.LatestFileName).ShouldContain("\"generatedAtUtc\": \"2026-09-09T21:15:00Z\"");
+        repo.ReadBenchmark(Today + ExportBenchmarksRun.Extension)
+            .ShouldBe(repo.ReadBenchmark(ExportBenchmarksRun.LatestFileName));
+    }
+
+    [Fact]
+    public async Task The_scoreboard_carries_the_state_the_scores_were_taken_on_and_none_of_a_branch_is_written()
+    {
+        using SyntheticRepo repo = Repo();
+        repo.WriteEntry("PUB-0001", SyntheticRepo.IdenticalPair, features: [Tag]);
+        var branch = new MainState(null, "not here", null);
+        var onMain = new MainState("a1cc8675", null, null);
+
+        await repo.Score(main: branch);
+        (int exit, _, string stderr) = repo.Export(Now, branch);
+        exit.ShouldBe(Program.ExitInfrastructure);
+        stderr.ShouldContain("harness export-benchmarks: not here\n");
+        (exit, _, stderr) = repo.Export(Now, onMain);
+        exit.ShouldBe(Program.ExitInfrastructure, "main is checked out now, and the scores are still the branch's");
+        stderr.ShouldContain("were not taken on main");
+        Directory.Exists(Path.Combine(repo.Root, "data", "benchmarks")).ShouldBeFalse();
+
+        await repo.Score(main: onMain);
+        repo.Export(Now, branch).Exit.ShouldBe(Program.ExitPass, "main has moved since, and the scores are main's");
+        Run(repo, Today).GetProperty("state").GetString().ShouldBe("a1cc8675");
     }
 
     [Theory]
@@ -804,7 +831,7 @@ public sealed class ExportBenchmarksVerbTests
 
         Keys(root.GetProperty("engine")).ShouldBe(["version"], ignoreOrder: false);
         Keys(root.GetProperty("oracle")).ShouldBe(["excelBuild", "channel"], ignoreOrder: false);
-        Keys(root.GetProperty("run")).ShouldBe(["date", "previous"], ignoreOrder: false);
+        Keys(root.GetProperty("run")).ShouldBe(["date", "previous", "state"], ignoreOrder: false);
 
         JsonElement profile = root.GetProperty("profiles").GetProperty(Profile);
 

@@ -2,7 +2,7 @@
 
 One number: how alike the pages of real, full workbooks are to the pages Excel prints of them. It is
 published in [`data/benchmarks/real-files.md`](../../data/benchmarks/real-files.md), and it is the number a
-change that is meant to move pages names, before and after.
+change that moves pages names, before and after.
 
 ```
 pwsh tools/real-workbooks/run.ps1 -Store <folder outside the repository>
@@ -11,8 +11,7 @@ pwsh tools/real-workbooks/run.ps1 -Store <folder outside the repository>
 That builds the program, has Excel print what it has not printed yet, converts every workbook, compares
 every page, says what moved since the published table, and writes `artifacts/real-workbooks/index.html`:
 Excel's page on the left, ours on the right, the worst workbook first (`-Out` for another folder).
-`-Only invoice,PUB-0011` takes a few of them and gives no total. `-Publish` writes the table, unless the one that
-is there has workbooks that were not measured now; `-Fewer` says that they are meant to be gone.
+`-Only invoice,PUB-0011` takes a few of them and gives no total.
 
 Only the first run needs Excel, and with it Windows. Excel's PDFs of our own workbooks are in the
 repository; those of the others stay in the store.
@@ -23,6 +22,28 @@ processors, and 5 GB on one with four. Where there is less, it is named as not m
 `-NoWorse` ends with exit code 1 when a page is worse than the published table says: less alike by more than 0.5, or
 missing, or one too many, or when a word more is missing or too many. It goes by the page, since one spoiled page of a
 long workbook does not move the workbook's number. `summary.md` beside `index.html` says what is worse and what moved.
+
+## A change that moves pages
+
+Measure it, and put the last lines of the run into the change's description and into its commit's message: the average
+before and after, and every workbook that falls. Commit nothing in `data/benchmarks`.
+
+"Before" is the published table. When main has moved pages since the table was written, that is not what the change
+started from: it could make a workbook worse and still show a gain. Then measure the start once, before anything is
+changed, and compare with that:
+
+```
+pwsh tools/real-workbooks/run.ps1 -Store <folder> -Out <a folder for it>
+pwsh tools/real-workbooks/run.ps1 -Store <folder> -Against <the same folder>
+```
+
+What a person saw first goes into `reasons.json` with the change (below). That file holds somebody's words and is no table.
+
+**The tables are written from main**, once a day, and at once after a change that makes a page worse on purpose. `-Publish`
+does it, and on a branch it refuses, before it builds: where the engine, its packages, its fonts, the programs that measure
+or our own workbooks differ from the commit `main`, committed or not (`from-main.ps1` has the list). Documents and tests do
+not matter. It also refuses when the table that is there has workbooks that were not measured now; `-Fewer` says that they
+are meant to be gone.
 
 ## Without Excel, and on GitHub
 

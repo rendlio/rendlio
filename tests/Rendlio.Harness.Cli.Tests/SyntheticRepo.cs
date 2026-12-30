@@ -702,13 +702,17 @@ internal sealed class SyntheticRepo : IDisposable
     /// <param name="noWorse">Whether the published page-1 table gives the verdict.</param>
     /// <param name="table">A second folder for the page-1 table, or null.</param>
     /// <param name="formulaLibrary">Whether the program is to be taken for one with the formula library.</param>
+    /// <param name="main">What is said of main, or null when nobody is to ask.</param>
+    /// <param name="against">The folder of an earlier table, or null for the published one.</param>
     /// <returns>The exit code and both streams, LF-normalised.</returns>
     internal async Task<(int Exit, string Stdout, string Stderr)> Score(
         TimeSpan? fileBudget = null,
         int jobs = 1,
         bool noWorse = false,
         string? table = null,
-        bool formulaLibrary = false)
+        bool formulaLibrary = false,
+        MainState? main = null,
+        string? against = null)
     {
         using var stdout = new StringWriter();
         using var stderr = new StringWriter();
@@ -724,6 +728,8 @@ internal sealed class SyntheticRepo : IDisposable
                 NoWorse = noWorse,
                 Table = table,
                 HasFormulaLibrary = () => formulaLibrary,
+                State = _ => main ?? MainState.Unasked,
+                Against = against,
             },
             stdout,
             stderr,
@@ -992,8 +998,9 @@ internal sealed class SyntheticRepo : IDisposable
     /// The instant the export is told it ran at — <c>generatedAtUtc</c> and the dated file's stem.
     /// Given rather than read, because the verb's one clock is an argument at the entry point.
     /// </param>
+    /// <param name="main">What is said of main, or null for a folder without one.</param>
     /// <returns>The exit code and both streams, LF-normalised.</returns>
-    internal (int Exit, string Stdout, string Stderr) Export(DateTimeOffset now)
+    internal (int Exit, string Stdout, string Stderr) Export(DateTimeOffset now, MainState? main = null)
     {
         using var stdout = new StringWriter();
         using var stderr = new StringWriter();
@@ -1005,6 +1012,7 @@ internal sealed class SyntheticRepo : IDisposable
             Policy(),
             Roots,
             new FixedClock(now),
+            _ => main ?? new MainState(null, null, "no main"),
             stdout,
             stderr);
 

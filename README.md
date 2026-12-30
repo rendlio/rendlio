@@ -33,11 +33,12 @@ Rendlio Sheets **1.0.2** is the current release
 ([release notes](https://github.com/rendlio/rendlio/releases/latest)), and the engine is under active
 development.
 
-How close it is to Excel today: in the first corpus run, with version 1.0.0, 153
-of 349 public test workbooks came out acceptable. The compatibility report was complete for 94 of the
-132 workbooks that needed one. Every workbook's result is in
-[`data/benchmarks/latest.json`](data/benchmarks/latest.json), and [`docs/RUBRIC.md`](docs/RUBRIC.md)
-says what "acceptable" means. Try your own workbooks before you rely on it.
+How close it is to Excel today: every page of real workbooks is held beside the page Excel prints, and
+[`data/benchmarks/real-files.md`](data/benchmarks/real-files.md) says how alike they are. In the first
+corpus run, on 17 September 2026 with version 1.0.0, 153 of 349 public test workbooks came out acceptable,
+and the compatibility report was complete for 94 of the 132 workbooks that needed one
+([every workbook's result](data/benchmarks/2026-09-17.json); [`docs/RUBRIC.md`](docs/RUBRIC.md) says what
+"acceptable" means). Try your own workbooks before you rely on it.
 
 What works in 1.0.2:
 

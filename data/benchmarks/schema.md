@@ -9,7 +9,7 @@ list, in the order the document writes them.
 | field | type | meaning |
 |---|---|---|
 | `schemaVersion` | int | `1`. |
-| `generatedAtUtc` | string | When the export ran, `yyyy-MM-ddTHH:mm:ssZ`. The **only** field that is not a function of the run tree. |
+| `generatedAtUtc` | string | When the export ran, `yyyy-MM-ddTHH:mm:ssZ`. The **only** field that is not a function of the run tree. A second export of a day that finds nothing new leaves it as it was. |
 | `engine` | `{version}` | The engine under test, at the one version the run tree holds. A tree holding two is refused (FS-13 `OPEN-32`). |
 | `oracle` | `{excelBuild, channel}` | The Excel build and channel every aggregated score was measured against — FS-13 §2.3's pin, and §2.4 step 5's requirement that the scoreboard record it. |
 | `rubricVersion` | string | The version `docs/RUBRIC.md` states, which is the version every aggregated score was computed under. |
@@ -23,6 +23,7 @@ list, in the order the document writes them.
 |---|---|---|
 | `date` | string | `yyyy-MM-dd`, UTC — the dated file's own stem. |
 | `previous` | string or null | The stem of the newest dated aggregate that was already in this directory when the run started, or null for the first. A stem and not a path, so a reader resolves it the same way whatever the checkout looks like. |
+| `state` | string or null | What was measured: see [the state](#the-state). |
 
 ## `ProfileAgg`
 
@@ -103,6 +104,7 @@ FS-13 §3.2's table of the newest published run. It is written by `harness score
 | `engine` | string | The engine's version. |
 | `excel` | string | Excel's build and channel, `<build>-<channelCode>`. |
 | `fontProfile` | string | FS-13 §2.5's font profile. |
+| `state` | string or null | What was measured: see [the state](#the-state). |
 | `summary` | Summary | The public files in numbers. |
 | `private` | Summary or null | The confidential files in numbers, null when there were none. |
 | `reasons` | `[{kind, files}]` | How many compared files differ first for each kind of reason, most frequent first. |
@@ -135,6 +137,7 @@ nothing to say is left out.
 | `day` | string | When it was measured, `yyyy-MM-dd`, UTC. |
 | `engine` | string | The engine's version. |
 | `excel` | string | Excel's version and build. |
+| `state` | string | What was measured: see [the state](#the-state). |
 | `together` | Group | The number: `ours` and `corpus` in one. |
 | `groups` | `{ours, corpus, templates, gallery, private: Group}` | Each group by itself. The last three are only counted and stand in no other field. |
 | `workbooks` | `[Workbook]` | One row per workbook that may be named, our own first. |
@@ -156,3 +159,17 @@ no other; `pages`, and how many of these are `pagesAlike`, `pagesClose`, `pagesD
 | `area` | string | The part of the engine it belongs to. Left out when nobody has looked. |
 | `refused` | string | Why Excel does not print it. |
 | `pages` | `{<sheet>: string}` | The likeness of the sheet's pages in their order; `-` is a page only one side prints. The key is `all sheets` where the pages could not be told apart by sheet. |
+
+## The state
+
+The tables are written from `main`, and `state` is the number git gives the content `main` had when the measuring began.
+A commit has another number in every repository that holds this folder; its content has one everywhere. This finds the
+commit in a clone of this repository, and names more than one where a commit changed nothing:
+
+```bash
+git log --format="%T %h %cs %s" main | grep "^<state>"
+```
+
+What makes the numbers was that commit's: the engine, its packages, the fonts it brings along, the programs that measure
+and our own workbooks. `tools/real-workbooks/from-main.ps1` lists it, and nothing is published where any of it differs.
+The field is null, or left out, where there was no `main` to compare with, and in tables written before 31 December 2026.

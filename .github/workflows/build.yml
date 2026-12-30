@@ -785,9 +785,10 @@ jobs:
           retention-days: 30
 
   # What a change does to the pages, on every change: fifteen whole workbooks as people have them, all
-  # of their pages, against Excel's. The table in data/benchmarks is what the change says it prints; a
-  # page that is worse than that is red, and named, however little it moves the number of its workbook.
-  # A change that is meant to move pages publishes the table with it (tools/real-workbooks/README.md).
+  # of their pages, against Excel's. The table in data/benchmarks is what main prints, written from there
+  # once a day; a page that is worse than that is red, and named, however little it moves the number of its
+  # workbook. A change that moves pages names them, before and after, in its description and in its commit's
+  # message, and commits nothing in data/benchmarks (tools/real-workbooks/README.md).
   #
   # No Excel and nothing to fetch: Excel's PDFs of these fifteen lie in the repository. Ours are made with
   # the fonts the program brings along, so the numbers are the same here as on the computer that published.

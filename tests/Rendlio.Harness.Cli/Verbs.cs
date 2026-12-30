@@ -180,6 +180,9 @@ internal static class Verbs
     /// <summary>A second directory for <c>score</c>'s page-1 table, e.g. <c>data/benchmarks</c>.</summary>
     internal const string TableOption = "--table";
 
+    /// <summary>The directory of an earlier page-1 table that <c>score</c> says "before" of, in place of the published one.</summary>
+    internal const string AgainstOption = "--against";
+
     /// <summary>
     /// Makes one question of <c>score</c>'s exit code: is a file worse than in the published page-1 table?
     /// </summary>
@@ -292,10 +295,12 @@ internal static class Verbs
                 new(IdsOption, OptionArity.List, Required: false),
                 new(JobsOption, OptionArity.Single, Required: false),
                 new(TableOption, OptionArity.Single, Required: false),
+                new(AgainstOption, OptionArity.Single, Required: false),
                 new(NoWorseOption, OptionArity.Flag, Required: false),
             ],
             "Steps 1-6 for the given files (FS-13 §3) and the page-1 table (§3.2); --table also writes it to a"
-                + " directory, --no-worse fails only when a file is worse than in the published table.",
+                + " directory, --against compares with the one an earlier run left in a directory and not with the"
+                + " published one, --no-worse fails only when a file is worse than in the table compared with.",
             Implemented: true),
         new(
             PageCountVerb,

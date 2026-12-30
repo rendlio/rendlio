@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Rendlio.Harness.Cli.Tests;
 
 /// <summary>
@@ -233,6 +235,89 @@ public sealed class FirstPageTableTests
     }
 
     /// <summary>
+    /// The published table is written on main and carries the number of main's content. On a branch nothing is measured
+    /// for it, and what is measured for oneself names no state of main's.
+    /// </summary>
+    [Fact]
+    public async Task The_published_table_is_written_on_main_and_says_which()
+    {
+        using var repo = new SyntheticRepo(signed: true);
+        repo.WriteEntry(Id, SyntheticRepo.IdenticalPair);
+        string published = Path.Combine(repo.Root, "data", "benchmarks");
+
+        (int exit, _, string stderr) = await repo.Score(table: published, main: new MainState(null, "not here", null));
+        exit.ShouldBe(Program.ExitInfrastructure);
+        stderr.ShouldBe("harness score: not here\n");
+        Directory.Exists(published).ShouldBeFalse();
+        repo.Asked.ShouldBeEmpty("nobody waits for a refusal");
+
+        (await repo.Score(main: new MainState(null, "not here", null))).Exit.ShouldBe(Program.ExitPass, "it publishes nothing");
+        Table(repo).State.ShouldBeNull();
+
+        (exit, _, stderr) = await repo.Score(table: published, main: new MainState(null, null, "no main"));
+        exit.ShouldBe(Program.ExitPass, stderr);
+        stderr.ShouldContain("harness score: no main\n");
+
+        (await repo.Score(table: published, main: new MainState("a1cc8675", null, null))).Exit.ShouldBe(Program.ExitPass);
+        Table(repo).State.ShouldBe("a1cc8675");
+        FirstPageTable.Read(File.ReadAllText(Path.Combine(published, FirstPageTable.JsonFileName))).ShouldNotBeNull().State.ShouldBe("a1cc8675");
+        File.ReadAllText(Path.Combine(published, FirstPageTable.MarkdownFileName)).ShouldContain(" State of the source: `a1cc8675` ");
+    }
+
+    /// <summary>
+    /// Main has moved since the published table was written, and one's own change spoils a file that main has repaired:
+    /// beside the published table that is a gain, and beside what the change started from it is named.
+    /// </summary>
+    [Fact]
+    public async Task An_earlier_run_is_what_before_means_when_it_is_asked_for()
+    {
+        using var repo = new SyntheticRepo(signed: true);
+        repo.WriteEntry(Id, SyntheticRepo.IdenticalPair);
+        repo.WriteEntry(SecondId, SyntheticRepo.NumberTypoPair);
+        string earlier = Path.Combine(repo.Root, "artifacts", "earlier");
+        await repo.Score(table: earlier);
+        FirstPageTable measured = Table(repo);
+        double now = measured.Files[1].Likeness.ShouldNotBeNull();
+        Publish(repo, measured with { Files = [measured.Files[0], measured.Files[1] with { Likeness = now - 5.0 }] });
+        File.WriteAllText(
+            Path.Combine(earlier, FirstPageTable.JsonFileName),
+            (measured with { Files = [measured.Files[0], measured.Files[1] with { Likeness = now + 0.1 }] }).ToJson());
+
+        (_, string gained, _) = await repo.Score();
+        (int exit, string fell, _) = await repo.Score(against: earlier, noWorse: true);
+
+        gained.ShouldContain("  1 better: " + SecondId);
+        gained.ShouldNotContain(" worse: ");
+        fell.ShouldContain("  1 worse: " + SecondId, customMessage: "a tenth is a fall too");
+        fell.ShouldNotContain(" better: ");
+        exit.ShouldBe(Program.ExitPass, "a tenth is nothing that anybody sees");
+
+        (exit, _, string stderr) = await repo.Score(against: Path.Combine(repo.Root, "nowhere"));
+        exit.ShouldBe(Program.ExitInfrastructure);
+        stderr.ShouldContain("harness score: there is no page-1.json with the numbers of ");
+    }
+
+    [Fact]
+    public void Every_file_that_falls_is_named_and_of_the_better_ones_the_first_ten()
+    {
+        string[] ids = [.. Enumerable.Range(1, 12).Select(static number => "PUB-00" + number.ToString("00", CultureInfo.InvariantCulture))];
+        FirstPageTable low = Of([.. ids.Select(static id => Row(id, 40.0))]);
+        FirstPageTable high = Of([.. ids.Select(static id => Row(id, 50.0))]);
+
+        ids.Where(id => !low.Against(high)[1].Contains(id, StringComparison.Ordinal)).ShouldBeEmpty();
+        high.Against(low)[1].ShouldEndWith(", ...");
+    }
+
+    /// <summary>What the rubric does not see is said beside its number, by the program that counts it.</summary>
+    [Fact]
+    public void The_acceptable_files_that_are_hardly_alike_are_counted()
+    {
+        Of(Row(Id, 24.9), Row(SecondId, 25.0) with { WordsMissing = 2 }, Row(ThirdId, 3.0) with { Band = "D" }).ToMarkdown()
+            .ShouldContain("Of the acceptable files 1 are less than 25 alike, and in 1 a word or number is missing");
+        Of(Row(Id, 25.0)).ToMarkdown().ShouldNotContain("Of the acceptable files");
+    }
+
+    /// <summary>
     /// The verdict of <c>--no-worse</c> is the published table's alone: a file the rubric rejects is no reason, as
     /// long as the table says the same of it.
     /// </summary>
@@ -277,6 +362,10 @@ public sealed class FirstPageTableTests
         FirstPageTable.Read("not json").ShouldBeNull();
         FirstPageTable table = Of(Row(Id, 1.0));
         FirstPageTable.Read(table.ToJson()).ShouldNotBeNull().ToJson().ShouldBe(table.ToJson());
+
+        string older = table.ToJson().Replace("  \"state\": null,\n", string.Empty, StringComparison.Ordinal);
+        older.ShouldNotContain("state");
+        FirstPageTable.Read(older).ShouldNotBeNull().Files.ShouldBe(table.Files, "a table from before the field is still one");
     }
 
     [Fact]

@@ -580,6 +580,8 @@ internal static class Program
                 {
                     Jobs = jobs,
                     Table = invocation.Value(Verbs.TableOption),
+                    Against = invocation.Value(Verbs.AgainstOption),
+                    State = MainState.Of,
                     NoWorse = invocation.Given(Verbs.NoWorseOption),
                 },
                 stdout,
@@ -808,7 +810,7 @@ internal static class Program
                 config,
                 corpus.Root,
                 corpus.Name,
-                new NightlyRun.Options(mode),
+                new NightlyRun.Options(mode) { State = MainState.Of },
                 clock,
                 stdout,
                 stderr,
@@ -909,6 +911,7 @@ internal static class Program
             policy,
             () => Tiers(invocation.Verb.Name, roots, stderr),
             TimeProvider.System,
+            MainState.Of,
             stdout,
             stderr);
 

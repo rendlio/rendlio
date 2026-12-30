@@ -26,6 +26,9 @@ internal sealed record BenchmarkEngine(string Version);
 /// or null when this is the first. It is a date and not a path, so a reader resolves it the same way
 /// whatever it has the tree checked out as.
 /// </param>
+/// <param name="State">
+/// The content of main the run was measured on (<see cref="MainState.Number"/>), or null when nobody could say.
+/// </param>
 /// <remarks>
 /// <para><strong>What it makes checkable, and what it does not claim.</strong> The evidence pack asks
 /// for two consecutive clean nightly runs; this pair makes <em>consecutive</em> a property of the
@@ -37,7 +40,7 @@ internal sealed record BenchmarkEngine(string Version);
 /// <para><strong>Read before the write.</strong> <see cref="Previous"/> is the tree as it was when
 /// the run started, so re-running one date does not make that date its own predecessor.</para>
 /// </remarks>
-internal sealed record BenchmarkRun(string Date, string? Previous);
+internal sealed record BenchmarkRun(string Date, string? Previous, string? State);
 
 /// <summary>FS-13 §5.2's <c>bands{A,B,C,D}</c> — how many files took each RUBRIC §6 band.</summary>
 /// <param name="A">0 CRITICAL, 0 MAJOR.</param>

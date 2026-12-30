@@ -133,6 +133,7 @@ internal sealed record FirstPageReasonCount(string Kind, int Files);
 /// <param name="Engine">The engine's version.</param>
 /// <param name="Excel">The Excel build and channel the PDFs come from.</param>
 /// <param name="FontProfile">The FS-13 §2.5 font profile.</param>
+/// <param name="State">The content of main it was measured on (<see cref="MainState.Number"/>), or null.</param>
 /// <param name="Summary">The public files in numbers.</param>
 /// <param name="Private">
 /// The confidential files in numbers, or null when the run read none. Numbers only: FS-13 §1.6 lets
@@ -145,6 +146,7 @@ internal sealed record FirstPageTable(
     string Engine,
     string Excel,
     string FontProfile,
+    string? State,
     FirstPageSummary Summary,
     FirstPageSummary? Private,
     IReadOnlyList<FirstPageReasonCount> Reasons,
@@ -159,19 +161,27 @@ internal sealed record FirstPageTable(
     /// <summary>Where the published table lies, from the repo root.</summary>
     internal const string PublishedDirectory = "data/benchmarks";
 
+    /// <summary>What a run is held against when nothing else is asked for.</summary>
+    internal const string Published = "the published table";
+
+    /// <summary>A run of one's own, taken before a change.</summary>
+    internal const string Earlier = "the earlier run";
+
     /// <summary>Composes a table.</summary>
     /// <param name="engine">The engine's version; build metadata after a <c>+</c> is left out.</param>
     /// <param name="baseline">Excel's build and channel.</param>
     /// <param name="profile">The font profile.</param>
     /// <param name="rows">The public rows.</param>
     /// <param name="confidential">The confidential rows, of which only the numbers are kept.</param>
+    /// <param name="state">The content of main it was measured on, or null.</param>
     /// <returns>The table.</returns>
     internal static FirstPageTable Compose(
         string engine,
         OracleBaseline baseline,
         string profile,
         IReadOnlyList<FirstPageRow> rows,
-        IReadOnlyList<FirstPageRow> confidential)
+        IReadOnlyList<FirstPageRow> confidential,
+        string? state = null)
     {
         FirstPageRow[] files = [.. rows.OrderBy(static row => row.Id, StringComparer.Ordinal)];
         return new FirstPageTable(
@@ -179,6 +189,7 @@ internal sealed record FirstPageTable(
             engine.Split('+')[0],
             baseline.Directory,
             profile,
+            state,
             FirstPageSummary.Of(files),
             confidential.Count == 0 ? null : FirstPageSummary.Of(confidential),
             [
@@ -221,7 +232,8 @@ internal sealed record FirstPageTable(
         Line(text, "# Page 1 against Excel's page 1");
         Line(text);
         Line(text, "Written by `harness score`, never by hand. Rendlio Sheets " + Engine + ", fonts `" + FontProfile
-            + "`, against the PDFs of Excel " + Excel + ".");
+            + "`, against the PDFs of Excel " + Excel + "."
+            + (State is null ? string.Empty : " State of the source: `" + State + "` ([what that is](schema.md#the-state))."));
         Line(text);
         Line(text, "**Alike** goes from 0 to 100: of everything that is on the two sheets, how much is the same in"
             + " the same place. 100 is Excel's own page, 0 is an empty sheet or a page whose content stands"
@@ -238,6 +250,18 @@ internal sealed record FirstPageTable(
         Line(text, "| Not opened by Excel | " + Number(Summary.NotInExcel) + " |");
         Line(text, "| Not measured | " + Number(Summary.NotMeasured) + " |");
         Line(text);
+
+        // The rubric reads the text of the PDF, and whether its verdict and the page agree is a question of its own.
+        FirstPageRow[] accepted = [.. Files.Where(static row => row.Band is "A" or "B")];
+        int hardlyAlike = accepted.Count(static row => row.Likeness < 25.0);
+        int lacking = accepted.Count(static row => row.WordsMissing > 0);
+        if (hardlyAlike + lacking > 0)
+        {
+            Line(text, "Of the acceptable files " + Number(hardlyAlike) + " are less than 25 alike, and in " + Number(lacking)
+                + " a word or number is missing, cut off or covered. The rubric does not notice a nearly empty page whose few words"
+                + " stand in the wrong place, so read the two together.");
+            Line(text);
+        }
 
         if (Private is { } counts)
         {
@@ -275,11 +299,13 @@ internal sealed record FirstPageTable(
     }
 
     /// <summary>
-    /// The change from another table to this one, over the files both of them compared.
+    /// The change from another table to this one, over the files both of them compared: the mean before and after,
+    /// and every file that is less alike by its name.
     /// </summary>
     /// <param name="before">The other table.</param>
+    /// <param name="than">What it is called.</param>
     /// <returns>The lines for a person; one line when the two share no compared file.</returns>
-    internal IReadOnlyList<string> Against(FirstPageTable before)
+    internal IReadOnlyList<string> Against(FirstPageTable before, string than = Published)
     {
         ArgumentNullException.ThrowIfNull(before);
 
@@ -295,15 +321,14 @@ internal sealed record FirstPageTable(
 
         if (both.Length == 0)
         {
-            return ["no file of this run is in the published table"];
+            return ["no file of this run is in " + than];
         }
 
-        // A tenth of a point is the table's own rounding.
         (FirstPageRow Was, FirstPageRow Is)[] better =
-            [.. both.Where(static pair => pair.Is.Likeness - pair.Was.Likeness > 0.15)
+            [.. both.Where(static pair => pair.Is.Likeness > pair.Was.Likeness)
                 .OrderByDescending(static pair => pair.Is.Likeness - pair.Was.Likeness)];
         (FirstPageRow Was, FirstPageRow Is)[] worse =
-            [.. both.Where(static pair => pair.Was.Likeness - pair.Is.Likeness > 0.15)
+            [.. both.Where(static pair => pair.Is.Likeness < pair.Was.Likeness)
                 .OrderByDescending(static pair => pair.Was.Likeness - pair.Is.Likeness)];
 
         List<string> lines =
@@ -316,8 +341,8 @@ internal sealed record FirstPageTable(
                 + ", acceptable " + Number(both.Count(static pair => pair.Was.Band is "A" or "B")) + " -> "
                 + Number(both.Count(static pair => pair.Is.Band is "A" or "B")),
         ];
-        Moved(lines, "better", better);
-        Moved(lines, "worse", worse);
+        Moved(lines, "better", better, named: 10);
+        Moved(lines, "worse", worse, named: worse.Length);
         return lines;
     }
 
@@ -410,18 +435,17 @@ internal sealed record FirstPageTable(
         static int Off(FirstPageRow row) => Math.Abs((row.Pages ?? 0) - (row.ExcelPages ?? 0));
     }
 
-    private static void Moved(List<string> lines, string word, (FirstPageRow Was, FirstPageRow Is)[] pairs)
+    private static void Moved(List<string> lines, string word, (FirstPageRow Was, FirstPageRow Is)[] pairs, int named)
     {
-        const int Named = 10;
         if (pairs.Length == 0)
         {
             return;
         }
 
         lines.Add("  " + Number(pairs.Length) + " " + word + ": "
-            + string.Join(", ", pairs.Take(Named).Select(static pair =>
+            + string.Join(", ", pairs.Take(named).Select(static pair =>
                 pair.Is.Id + " " + Decimal(pair.Was.Likeness) + " -> " + Decimal(pair.Is.Likeness)))
-            + (pairs.Length > Named ? ", ..." : string.Empty));
+            + (pairs.Length > named ? ", ..." : string.Empty));
     }
 
     private static string Difference(FirstPageRow row) =>

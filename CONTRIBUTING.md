@@ -69,8 +69,9 @@ dotnet format rendlio.sln --verify-no-changes   # .editorconfig gate; CI blocks 
 
 **Likeness to Excel.** Every change is held against Excel's own PDFs of fifteen workbooks, page by page, and
 is red when a page is worse than `data/benchmarks/real-files.md` says. The same on your computer, without an
-Excel: `tools/real-workbooks/README.md`, "Without Excel". A change that is meant to move pages publishes that
-table with it.
+Excel: `tools/real-workbooks/README.md`, "Without Excel". A change that moves pages names the average before and
+after and every workbook that falls, in its description and in its commit's message. It commits nothing in
+`data/benchmarks/`: those tables are written from `main`, once a day.
 
 **SDK band.** `global.json` (`10.0.100`, `rollForward: latestFeature`) resolves to the newest 10.0.x
 feature band installed on the machine. SDK 10.0.3xx reports CA1825 on the test projects' collection

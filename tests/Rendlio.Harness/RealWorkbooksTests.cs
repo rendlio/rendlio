@@ -276,7 +276,8 @@ public sealed partial class RealWorkbooksTests
         string red = Movement.Markdown(moved, ["invoice: page 1 of 'S' 50.0 -> 3.0"]);
         red.ShouldContain("**Worse than the published table: 1.**\n\n```text\ninvoice: page 1 of 'S' 50.0 -> 3.0\n```\n");
         red.IndexOf("invoice", StringComparison.Ordinal).ShouldBeLessThan(red.IndexOf(moved[0], StringComparison.Ordinal));
-        red.ShouldContain("-Publish");
+        red.ShouldContain("name it in the description of the change and in the commit's message");
+        Movement.Markdown(moved, ["invoice: x"], Movement.Earlier).ShouldContain("**Worse than the earlier run: 1.**");
         Movement.Said([]).ShouldBeEmpty();
         Movement.Said(["invoice: x"]).Take(2).ShouldBe(["Worse than the published table:", "  invoice: x"]);
     }

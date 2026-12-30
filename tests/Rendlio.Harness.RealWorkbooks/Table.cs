@@ -32,6 +32,7 @@ internal sealed record PublishedWorkbook(
 /// <param name="Day">When it was measured.</param>
 /// <param name="Engine">The version of our program.</param>
 /// <param name="Excel">The version of Excel.</param>
+/// <param name="State">The content of main it was measured on, as <c>MainState</c> numbers it, or null.</param>
 /// <param name="Together">The number: all workbooks that everybody may have.</param>
 /// <param name="Groups">Each group by itself, the ones that are only counted too.</param>
 /// <param name="Workbooks">The workbooks that may be named.</param>
@@ -39,6 +40,7 @@ internal sealed record PublishedTable(
     string Day,
     string Engine,
     string Excel,
+    string? State,
     GroupResult Together,
     IReadOnlyDictionary<Group, GroupResult> Groups,
     IReadOnlyList<PublishedWorkbook> Workbooks);
@@ -48,10 +50,14 @@ internal sealed record PublishedTable(
 /// </summary>
 internal static class Table
 {
+    /// <summary>The table for programs: in <c>data/benchmarks</c>, and in the folder of every run.</summary>
+    internal const string JsonFile = "real-files.json";
+
     internal static PublishedTable Of(
         IReadOnlyList<WorkbookResult> results,
         IReadOnlyDictionary<string, Seen> seen,
-        string day)
+        string day,
+        string? state = null)
     {
         ArgumentNullException.ThrowIfNull(results);
         ArgumentNullException.ThrowIfNull(seen);
@@ -60,6 +66,7 @@ internal static class Table
             day,
             string.Join(", ", results.Select(static result => result.Engine).Where(static engine => engine.Length > 0).Distinct(StringComparer.Ordinal)),
             string.Join(", ", results.Select(static result => result.Excel).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)),
+            state,
             GroupResult.Of(results.Where(static result => Workbook.IsPublic(result.Group))),
             Enum.GetValues<Group>().ToDictionary(
                 static group => group,
@@ -115,7 +122,9 @@ internal static class Table
         Line(text);
         Line(text, "Measured on " + table.Day + " with Rendlio Sheets " + table.Engine + " and Excel " + table.Excel
             + ", with the fonts the program brings along and without its formula library, so what a rule with a formula paints is"
-            + " missing here. How it is measured, and how to repeat it:"
+            + " missing here."
+            + (table.State is null ? string.Empty : " State of the source: `" + table.State + "` ([what that is](schema.md#the-state)).")
+            + " How it is measured, and how to repeat it:"
             + " [`tools/real-workbooks`](../../tools/real-workbooks/README.md).");
         Line(text);
         Totals(text, table, Workbook.IsPublic);

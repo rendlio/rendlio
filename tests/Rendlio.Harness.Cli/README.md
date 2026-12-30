@@ -155,7 +155,7 @@ All twelve verbs of FS-13 §7 parse, route and are implemented.
 | `harness coverage [--report <path>]` | implemented |
 | `harness oracle-export [--build <b>]` | implemented |
 | `harness rebaseline --old <b1> --new <b2>` | implemented — and refuses a corpus while RUBRIC §12 is unsigned (§9 below) |
-| `harness score --profile <p> [--ids …] [--jobs <n>] [--table <dir>] [--no-worse]` | implemented — and refuses a corpus while RUBRIC §12 is unsigned (§10 below) |
+| `harness score --profile <p> [--ids …] [--jobs <n>] [--table <dir>] [--against <dir>] [--no-worse]` | implemented — and refuses a corpus while RUBRIC §12 is unsigned (§10 below) |
 | `harness pagecount [--ids …] [--profile <p>]` | implemented — step 1 and step 3's per-sheet compare only, and refuses a corpus while RUBRIC §12 is unsigned (§16 below) |
 | `harness run (--nightly or --smoke)` | implemented — and refuses a corpus while RUBRIC §12 is unsigned, through the scoring legs it is made of (§15 below) |
 | `harness competitors [--name <n>]` | implemented — and refuses while `tools/competitors.lock.json` pins nothing (§11 below) |
@@ -629,13 +629,14 @@ entry id; resolving it needs a second document and therefore a repo.
 ## 9a. The page-1 table — FS-13 §3.2
 
 Every `harness score` ends with it: `page-1.md` and `page-1.json` in `runs/<engineVersion>/<profile>/`, one
-line of numbers on stdout, and "before -> after" against the table in `data/benchmarks/`. `--table <dir>`
-writes a second copy; `--table data/benchmarks` publishes, and refuses a program built with the formula library, because
-the nightly measures without it. `--jobs <n>` files are measured side by side, an
+line of numbers on stdout, and "before -> after" against the table in `data/benchmarks/`: the average, and every file that
+fell by its name. `--against <dir>` takes the `page-1.json` of an earlier run for "before", for a change that is measured after
+others have moved pages on main. `--table <dir>` writes a second copy. `--table data/benchmarks` publishes, and only from main:
+it is refused where what makes the numbers is not main's (`tools/real-workbooks/from-main.ps1`, FS-13 §4.1), and for a program
+built with the formula library, because the nightly measures without it. `--jobs <n>` files are measured side by side, an
 eighth of the processors unless given, and what is written does not depend on it.
 
-`--no-worse` asks one question of the exit code: 1 when a file is worse than in the table in
-`data/benchmarks/` (less alike by more than 0.5, more pages or words wrong, a worse band, not measured any
+`--no-worse` asks one question of the exit code: 1 when a file is worse than in that table (less alike by more than 0.5, more pages or words wrong, a worse band, not measured any
 more, or no longer empty where Excel prints nothing), 0 when none is, 2 when there is no such table for the profile or a file could not be measured. What
 the rubric says about a single file is in the log and the table, and gives no 1. `corpus-nightly.yml` asks
 this every night.
@@ -918,7 +919,8 @@ take:
 
 Walks `paths.runs` for the `runs/<engineVersion>/<profile>/<id>/score.json` documents `score` wrote,
 reads the `report.json` §1.2 puts beside each and the `meta.yaml` of each entry, and writes §5.1's
-two artefacts into `data/benchmarks/`: `<yyyy-MM-dd>.json` and a byte-identical `latest.json`.
+two artefacts into `data/benchmarks/`: `<yyyy-MM-dd>.json` and a byte-identical `latest.json`. It writes them only over scores
+that were taken on main, which the `page-1.json` of their run says, or where there is no main at all.
 `data/benchmarks/schema.md` is the document's field list; this section is the choices FS-13 delegates.
 
 **It measures nothing, and it re-judges nothing.** Every band and every acceptance is read off a

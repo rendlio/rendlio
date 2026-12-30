@@ -58,6 +58,31 @@ public sealed class RealWorkbooksRunTests : IDisposable
     }
 
     /// <summary>
+    /// A change is compared with what it started from, when main has moved since the table was written: the run before
+    /// it left its table in its folder, and a workbook that stood higher there is named with both numbers.
+    /// </summary>
+    [Fact]
+    public void A_workbook_that_stood_higher_in_an_earlier_run_is_named()
+    {
+        const string Id = "time-sheet";
+        File.WriteAllText(Path.Combine(_folder, "groups.json"), "{}");
+        string earlier = Path.Combine(_folder, "earlier");
+        Program("measure", "--store", _folder, "--out", earlier, "--only", Id).Exit.ShouldBe(0);
+        string file = Path.Combine(earlier, "real-files.json");
+        PublishedTable was = Store.Read<PublishedTable>(file)!;
+        PublishedWorkbook workbook = was.Workbooks.Single();
+        Store.Write(file, was with { Workbooks = [workbook with { Likeness = 99.0 }] });
+
+        (int exit, string output) = Program("measure", "--store", _folder, "--out", Store.Output, "--only", Id, "--against", earlier);
+
+        exit.ShouldBe(0, output);
+        output.ShouldContain("  worse   " + Id + "  99.0 -> " + Table.Number(workbook.Likeness));
+        (exit, output) = Program("measure", "--store", _folder, "--out", Store.Output, "--only", Id, "--against", _folder);
+        exit.ShouldBe(2);
+        output.ShouldContain("There is no real-files.json in " + _folder);
+    }
+
+    /// <summary>
     /// A spoiled page, from the file to the exit code: beside Excel's page of another workbook nothing on ours is in
     /// its place, and the published table says 40 and more for this one.
     /// </summary>
@@ -310,7 +335,9 @@ public sealed class RealWorkbooksRunTests : IDisposable
         PublishedTable table = Table.Of(
             [Result("invoice", 33.3), Result("refused", 0.0) with { Pages = [], Refused = "Excel does not open it" }],
             new Dictionary<string, Seen>(),
-            "2026-12-29");
+            "2026-12-29",
+            "a1cc8675");
+        Table.Markdown(table, []).ShouldContain(" State of the source: `a1cc8675` ");
         string file = Path.Combine(_folder, "table.json");
         Store.Write(file, table);
 

@@ -9,10 +9,10 @@
 # corpus sample breaks a rule. The page of the run names the workbook, the page and what it lost. A red night opens one
 # issue; while that one is open the next red nights add none.
 #
-# A page is better, and nobody published it? Then the night is green, says so, and guards the old number. Publish
-# (tools/real-workbooks/run.ps1 -Publish, harness score --table data/benchmarks), and it guards the new one.
+# A page is better, and the tables are older than that? Then the night is green, says so, and guards the old number,
+# until the tables are written again: once a day, from main, on the computer that has Excel.
 #
-# NOTHING IS WRITTEN BACK. The tables change with the change that moves the pages, by the person who makes it.
+# NOTHING IS WRITTEN BACK, neither from here nor by a change that moves pages: that one names them before and after.
 # Confidential workbooks are in none of this: they stay on their owner's computer (FS-13 §1.6), and the file that is
 # fetched holds public ones only.
 

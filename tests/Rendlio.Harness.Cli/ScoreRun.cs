@@ -49,10 +49,19 @@ internal static class ScoreRun
         internal string? Table { get; init; }
 
         /// <summary>
+        /// The directory of an earlier run's page-1 table, which is then what "before" and <see cref="NoWorse"/> mean,
+        /// or null for the published one.
+        /// </summary>
+        internal string? Against { get; init; }
+
+        /// <summary>
         /// Whether the verdict is the published page-1 table's: 1 when a file is worse than in it, and not for what
         /// the rubric says about a single file, which is in the table.
         /// </summary>
         internal bool NoWorse { get; init; }
+
+        /// <summary>How to ask whether what makes the numbers is main's, given the repo root; nobody asks by default.</summary>
+        internal Func<string, MainState> State { get; init; } = static _ => MainState.Unasked;
 
         /// <summary>Whether the program under test has the formula library, which the published table is taken without.</summary>
         internal Func<bool> HasFormulaLibrary { get; init; } = RendlioSheetsCli.HasFormulaLibrary;
@@ -151,11 +160,38 @@ internal static class ScoreRun
         ArgumentNullException.ThrowIfNull(stdout);
         ArgumentNullException.ThrowIfNull(stderr);
 
+        // Asked before anything is measured, which takes minutes, and not at the end: main may move while this runs.
+        MainState main = options.State(repoRoot);
         if (options.Table is not null
-            && Path.GetRelativePath(Path.Combine(repoRoot, FirstPageTable.PublishedDirectory), options.Table) == "."
-            && options.HasFormulaLibrary())
+            && Path.GetRelativePath(Path.Combine(repoRoot, FirstPageTable.PublishedDirectory), options.Table) == ".")
         {
-            stderr.WriteLine("harness score: " + RendlioSheetsCli.TablesAreWithoutTheLibrary);
+            if ((main.Refusal ?? (options.HasFormulaLibrary() ? RendlioSheetsCli.TablesAreWithoutTheLibrary : null)) is { } refusal)
+            {
+                stderr.WriteLine("harness score: " + refusal);
+                return Refused();
+            }
+
+            if (main.Note is not null)
+            {
+                stderr.WriteLine("harness score: " + main.Note);
+            }
+        }
+
+        // Read now as well: this run may write over the earlier one.
+        string beforePath = Path.Combine(
+            options.Against ?? Path.Combine(repoRoot, FirstPageTable.PublishedDirectory), FirstPageTable.JsonFileName);
+        FirstPageTable? before = File.Exists(beforePath) ? FirstPageTable.Read(File.ReadAllText(beforePath)) : null;
+        if (before?.FontProfile != options.Profile)
+        {
+            before = null;
+        }
+
+        if (options.Against is not null && before is null)
+        {
+            stderr.WriteLine(
+                "harness score: there is no " + FirstPageTable.JsonFileName + " with the numbers of '" + options.Profile
+                    + "' in " + options.Against + ". Every run leaves one beside its scores, and " + Verbs.TableOption
+                    + " writes another.");
             return Refused();
         }
 
@@ -251,6 +287,8 @@ internal static class ScoreRun
                 adapters,
                 fileBudget ?? RunBudget.PerFile,
                 options,
+                main.Number,
+                before,
                 ct)
             .ConfigureAwait(false);
     }
@@ -284,7 +322,7 @@ internal static class ScoreRun
     /// A confidential file adds to the numbers and has no row, wherever the run is: the table is the one
     /// document of a run that is meant to be published.
     /// </remarks>
-    /// <returns>What is worse than in the published table, or null when there is none of this profile.</returns>
+    /// <returns>What is worse than before, or null when there is no such table of this profile.</returns>
     private static IReadOnlyList<string>? WriteTable(
         string repoRoot,
         TierRoots roots,
@@ -294,6 +332,8 @@ internal static class ScoreRun
         string engineVersion,
         IReadOnlyList<(CorpusEntry Entry, FirstPageRow Row)> rows,
         Options options,
+        string? mainContent,
+        FirstPageTable? before,
         TextWriter stdout)
     {
         var composed = FirstPageTable.Compose(
@@ -301,13 +341,8 @@ internal static class ScoreRun
             baseline,
             profile.Name,
             [.. rows.Where(static row => IsPublic(row.Entry)).Select(static row => row.Row)],
-            [.. rows.Where(static row => !IsPublic(row.Entry)).Select(static row => row.Row)]);
-
-        string published = Path.Combine(
-            repoRoot, FirstPageTable.PublishedDirectory, FirstPageTable.JsonFileName);
-        FirstPageTable? before = File.Exists(published)
-            ? FirstPageTable.Read(File.ReadAllText(published))
-            : null;
+            [.. rows.Where(static row => !IsPublic(row.Entry)).Select(static row => row.Row)],
+            mainContent);
 
         string own = Path.Combine(roots.Runs, engineVersion, profile.Name);
         foreach (string target in options.Table is null ? [own] : new[] { own, options.Table })
@@ -324,11 +359,12 @@ internal static class ScoreRun
         }
 
         IReadOnlyList<string>? worse = null;
-        if (before is not null && string.Equals(before.FontProfile, profile.Name, StringComparison.Ordinal))
+        if (before is not null)
         {
+            string than = options.Against is null ? FirstPageTable.Published : FirstPageTable.Earlier;
             worse = composed.Worse(before, everything: options.Ids is null);
-            string[] red = worse.Count == 0 ? [] : ["Worse than the published table:", .. worse.Select(static line => "  " + line)];
-            foreach (string line in composed.Against(before).Concat(red))
+            string[] red = worse.Count == 0 ? [] : ["Worse than " + than + ":", .. worse.Select(static line => "  " + line)];
+            foreach (string line in composed.Against(before, than).Concat(red))
             {
                 stdout.WriteLine(line);
             }
@@ -362,6 +398,8 @@ internal static class ScoreRun
         Func<CandidateRenderOptions, ICandidateAdapter>? adapters,
         TimeSpan budget,
         Options options,
+        string? mainContent,
+        FirstPageTable? before,
         CancellationToken ct)
     {
         string corpusName = roots.CorpusName;
@@ -537,7 +575,7 @@ internal static class ScoreRun
 
         IReadOnlyList<string>? worse = engineVersion is null
             ? null
-            : WriteTable(repoRoot, roots, isolation, baseline, profile, engineVersion, rows, options, stdout);
+            : WriteTable(repoRoot, roots, isolation, baseline, profile, engineVersion, rows, options, mainContent, before, stdout);
 
         // Three outcomes, in the order this repo's own rule ranks them — FS-13 §4.2 lists its three
         // codes and does not order them, exactly as `NightlyRun` and `CompetitorRun` say where they

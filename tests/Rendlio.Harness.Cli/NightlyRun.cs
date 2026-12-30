@@ -45,7 +45,11 @@ internal static class NightlyRun
 {
     /// <summary>The verb's own options, as FS-13 §7 writes them.</summary>
     /// <param name="Mode">Which of §4's two gates this invocation is.</param>
-    internal sealed record Options(RunMode Mode);
+    internal sealed record Options(RunMode Mode)
+    {
+        /// <summary><see cref="ScoreRun.Options.State"/>, for both legs.</summary>
+        internal Func<string, MainState> State { get; init; } = static _ => MainState.Unasked;
+    }
 
     /// <summary>The directory under <c>paths.runs</c> a mode writes its gate documents to.</summary>
     /// <param name="mode">The mode.</param>
@@ -216,7 +220,7 @@ internal static class NightlyRun
                     // `ConfidentialStoreTests.A_nightly_reads_…` is the row that would redden.
                     TierRoots.PublicOnly(repoRoot, config, corpusRoot, corpusName),
                     IsolationPolicy.Public,
-                    new ScoreRun.Options(profile, ids),
+                    new ScoreRun.Options(profile, ids) { State = options.State },
                     stdout,
                     stderr,
                     adapters,
