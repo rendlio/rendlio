@@ -422,7 +422,7 @@ internal sealed partial class ChartPlanBuilder
             : LayOutAxes(body, value, category, slots, categories, labels, []);
 
         // §4 steps 1-4's bands can take the whole inner rect — a small frame with wide value labels,
-        // a title that wraps to several lines, a legend at its 0.30 cap. Every paint below then
+        // a title that wraps to several lines, a legend of many rows. Every paint below then
         // returns early, and the constructs SelectPlots and ResolveAxes recorded `rendered` would
         // claim geometry no op carries. Recorded here, where the rectangle is known and before
         // anything reads it, because Record keeps the worse status and this is the worse one.
@@ -565,11 +565,9 @@ internal sealed partial class ChartPlanBuilder
     /// slots, and two bar plots on one pair would have to share them, which §3.1 states no rule for —
     /// so the first is drawn and a second is reported like any other omission rather than merged
     /// silently. Line and area plots share nothing but the slot centres §3.2 and §3.4 put their points
-    /// at, so each one on the pair is drawn, over whatever came before it: §1's "renders in document
-    /// order", which is also §3.4's "later series paint over earlier" carried across plots. The combo
-    /// the corpus census found on real files (a clustered column plot and a line plot on one
-    /// <c>c:catAx</c>/<c>c:valAx</c> pair) is that rule, bars first and the line over them because
-    /// that is their document order.
+    /// at, so each one on the pair is drawn: bars and areas in document order, and every line over them,
+    /// wherever the file writes it (§4 step 7). The combo the corpus census found on real files (a clustered
+    /// column plot and a line plot on one <c>c:catAx</c>/<c>c:valAx</c> pair) is that rule.
     /// </para>
     /// <para>
     /// <b>A scatter plot and a category-axis plot do not share a pair</b> (FS-05 <c>OPEN-39</c>(h)). A
