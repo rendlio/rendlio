@@ -30,7 +30,7 @@ internal sealed record RenderSheet(
     int FrameColumn = 0,
     int? FrameTopRow = null);
 
-/// <summary>One cell of a render fixture's grid — a label, a number or an error, never a formula.</summary>
+/// <summary>One cell of a render fixture's grid — a label, a number, an error or nothing, never a formula.</summary>
 /// <param name="Text">The inline string, or <see langword="null"/> for a numeric or error cell.</param>
 /// <param name="Number">The number, or <see langword="null"/> for a string or error cell.</param>
 /// <param name="Error">
@@ -39,6 +39,12 @@ internal sealed record RenderSheet(
 /// </param>
 internal readonly record struct RenderCell(string? Text, double? Number, string? Error = null)
 {
+    /// <summary>
+    /// A cell the sheet does not write. Not a label without letters: desktop Excel plots a text as zero,
+    /// so a gap of the cache would be a zero on Excel's page.
+    /// </summary>
+    internal static RenderCell Blank => default;
+
     /// <summary>A label cell.</summary>
     /// <param name="text">Its text.</param>
     /// <returns>The cell.</returns>

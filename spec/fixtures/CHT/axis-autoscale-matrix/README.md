@@ -78,7 +78,10 @@ rather than leaving it to be noticed.
 
 **`NoData`.** The series' `c:numCache` states `ptCount 0` and holds no `c:pt`. That is a cache with
 no points, **not** a series with no cache: W4001 is not raised (`CHT/no-cache-detect` is where that
-lives) and §5 step 1 gives the axis `0 … 1` at `0.1`, going straight to step 8 — eleven ticks.
+lives) and §5 step 1 gives the axis `0 … 1` at `0.1`, going straight to step 8 — eleven ticks. Its
+`c:f` names the first row under the header, which is empty. **Desktop Excel labels this sheet otherwise:
+`0 … 1.2` every `0.2`** (build 16.0.20625, 30 December 2026). `0 … 1` at `0.1` is what it gives data that
+is all zeros.
 
 ## Expected report
 

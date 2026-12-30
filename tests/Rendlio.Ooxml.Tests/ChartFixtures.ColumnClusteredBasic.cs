@@ -109,7 +109,7 @@ internal static partial class ChartFixtures
             {
                 row.Add(category < series.Count && series[category] is { } value
                     ? RenderCell.Value(value)
-                    : RenderCell.Label(string.Empty));
+                    : RenderCell.Blank);
             }
 
             rows.Add(row);

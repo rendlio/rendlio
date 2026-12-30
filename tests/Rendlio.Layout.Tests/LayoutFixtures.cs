@@ -713,11 +713,11 @@ internal static class LayoutFixtures
     internal static byte[] Workbook(string fixture)
     {
         IReadOnlyList<Sheet> sheets = Worksheets(fixture);
-        IReadOnlyList<string> charts = ChartParts(sheets);
+        IReadOnlyList<(string Part, string Sheet)> charts = ChartParts(sheets);
         bool media = sheets.Any(static sheet => sheet.Drawings.Any(static frame => frame.ImagePartName is not null));
         List<ZipEntrySpec> entries =
         [
-            ZipEntrySpec.Text("[Content_Types].xml", ContentTypes(sheets, media, charts)),
+            ZipEntrySpec.Text("[Content_Types].xml", ContentTypes(sheets, media, [.. charts.Select(static chart => chart.Part)])),
             ZipEntrySpec.Text("_rels/.rels", PackageRels()),
             ZipEntrySpec.Text("xl/workbook.xml", WorkbookPart(sheets, DefinedNames(fixture))),
             ZipEntrySpec.Text("xl/_rels/workbook.xml.rels", WorkbookRels(sheets.Count)),
@@ -759,11 +759,11 @@ internal static class LayoutFixtures
         }
 
         // One chart part per chart frame, in the order the drawings reference them. Each holds the
-        // same clustered-bar plot: what this fixture is about is where a frame lands on a page, and
-        // a chart that differed per frame would be five parts saying one thing.
-        foreach (string chart in charts)
+        // same clustered-bar plot over its own sheet's numbers: what this fixture is about is where a
+        // frame lands on a page, and a chart that differed per frame would be five parts saying one thing.
+        foreach ((string part, string sheet) in charts)
         {
-            entries.Add(ZipEntrySpec.Text(chart, ChartPartXml()));
+            entries.Add(ZipEntrySpec.Text(part, ChartPartXml(sheet)));
         }
 
         entries.Add(ZipEntrySpec.Text("xl/styles.xml", StylesPart(fixture)));
@@ -774,11 +774,15 @@ internal static class LayoutFixtures
     private static string DrawingPartOf(int sheet) =>
         string.Create(CultureInfo.InvariantCulture, $"xl/drawings/drawing{sheet}.xml");
 
-    /// <summary>Every chart part the workbook's frames name, in sheet then document order.</summary>
-    private static IReadOnlyList<string> ChartParts(IReadOnlyList<Sheet> sheets) =>
-        [.. sheets.SelectMany(static sheet => sheet.Drawings)
-            .Select(static frame => frame.ChartPartName)
-            .OfType<string>()];
+    /// <summary>
+    /// Every chart part the workbook's frames name, with the sheet it is anchored on, in sheet then
+    /// document order.
+    /// </summary>
+    private static IReadOnlyList<(string Part, string Sheet)> ChartParts(IReadOnlyList<Sheet> sheets) =>
+        [.. from sheet in sheets
+            from frame in sheet.Drawings
+            where frame.ChartPartName is not null
+            select (frame.ChartPartName, sheet.Name)];
 
     /// <summary>Whether a sheet's drawing embeds the media part, and therefore declares it first.</summary>
     private static bool HasPicture(Sheet sheet) =>
@@ -1544,21 +1548,21 @@ internal static class LayoutFixtures
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>Cached values only</b>, which is what FS-05 §2 reads — and the <c>c:f</c> names a range
-    /// each sheet really has (<c>$B$1:$B$3</c>), so the part is not merely schema-shaped but
-    /// consistent with the workbook it sits in. A sheet-qualified reference would have to name one
-    /// of the two sheets and both embed this part, so the references are <b>unqualified</b>: a
-    /// relative reference resolves against the sheet the chart is anchored on, which is true of
-    /// both.
+    /// <b>The cached values are what FS-05 §2 reads</b>, and the <c>c:f</c> names the range of the
+    /// chart's own sheet that holds them, so the part is not merely schema-shaped but consistent with
+    /// the workbook it sits in. The sheet has to be stated: desktop Excel drops a reference without one
+    /// and draws the cache alone (build 16.0.20625, 30 December 2026).
     /// </para>
     /// <para>
     /// <c>c:autoTitleDeleted</c> rather than a <c>c:title</c>, and no legend: nothing in this
     /// fixture reads either, and a construct that is not the subject is one to leave out.
     /// </para>
     /// </remarks>
-    private static string ChartPartXml() => string.Create(
+    /// <param name="sheet">The name of the sheet the chart is anchored on.</param>
+    /// <returns>The part.</returns>
+    private static string ChartPartXml(string sheet) => string.Create(
         CultureInfo.InvariantCulture,
-        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><c:chartSpace xmlns:c="{ChartMl}" xmlns:a="{DrawingMl}" xmlns:r="{Relationships}"><c:chart><c:autoTitleDeleted val="1"/><c:plotArea><c:layout/><c:barChart><c:barDir val="col"/><c:grouping val="clustered"/><c:varyColors val="0"/><c:ser><c:idx val="0"/><c:order val="0"/><c:val><c:numRef><c:f>$B$1:$B$3</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val="3"/><c:pt idx="0"><c:v>12</c:v></c:pt><c:pt idx="1"><c:v>9</c:v></c:pt><c:pt idx="2"><c:v>15</c:v></c:pt></c:numCache></c:numRef></c:val></c:ser><c:gapWidth val="150"/><c:axId val="111111111"/><c:axId val="222222222"/></c:barChart><c:catAx><c:axId val="111111111"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="b"/><c:crossAx val="222222222"/></c:catAx><c:valAx><c:axId val="222222222"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="l"/><c:crossAx val="111111111"/></c:valAx></c:plotArea><c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart></c:chartSpace>""");
+        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><c:chartSpace xmlns:c="{ChartMl}" xmlns:a="{DrawingMl}" xmlns:r="{Relationships}"><c:chart><c:autoTitleDeleted val="1"/><c:plotArea><c:layout/><c:barChart><c:barDir val="col"/><c:grouping val="clustered"/><c:varyColors val="0"/><c:ser><c:idx val="0"/><c:order val="0"/><c:val><c:numRef><c:f>{sheet}!$B$1:$B$3</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val="3"/><c:pt idx="0"><c:v>12</c:v></c:pt><c:pt idx="1"><c:v>9</c:v></c:pt><c:pt idx="2"><c:v>15</c:v></c:pt></c:numCache></c:numRef></c:val></c:ser><c:gapWidth val="150"/><c:axId val="111111111"/><c:axId val="222222222"/></c:barChart><c:catAx><c:axId val="111111111"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="b"/><c:crossAx val="222222222"/></c:catAx><c:valAx><c:axId val="222222222"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="l"/><c:crossAx val="111111111"/></c:valAx></c:plotArea><c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart></c:chartSpace>""");
 
     private static string PackageRels() =>
         $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="{PackageRelationships}"><Relationship Id="rId1" Type="{Relationships}/officeDocument" Target="xl/workbook.xml"/></Relationships>""";

@@ -417,7 +417,7 @@ internal static partial class ChartFixtures
             {
                 row.Add(category < one.Values.Count && one.Values[category] is { } value
                     ? RenderCell.Value(value)
-                    : RenderCell.Label(string.Empty));
+                    : RenderCell.Blank);
             }
 
             rows.Add(row);
@@ -454,7 +454,7 @@ internal static partial class ChartFixtures
             var row = new List<RenderCell> { RenderCell.Label(one.Name) };
             foreach (double? value in one.Values)
             {
-                row.Add(value is { } number ? RenderCell.Value(number) : RenderCell.Label(string.Empty));
+                row.Add(value is { } number ? RenderCell.Value(number) : RenderCell.Blank);
             }
 
             rows.Add(row);

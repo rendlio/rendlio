@@ -329,6 +329,12 @@ the build is red. The sequence:
 3. Replace that placeholder with a real pointer, and say in the fixture's own README what Excel is
    expected to do with it and why. The gate rejects the placeholder (`XLV023`), so this step cannot
    be skipped.
+
+   A workbook with a chart has one more thing to say. `ChartReferenceTests` in
+   `tests/Rendlio.Ooxml.Tests` is red when a chart refers to a sheet that is not in the file, because
+   Excel then shows `#REF!` or draws the cached values alone. Where that is the point of the fixture,
+   its README says so in a line that begins with ``**Not in the file: `<the sheet>`.**`` and goes on
+   with the reason.
 4. If the verdict came out `refuses-undeclared` and that is *not* what you intended, the fixture is
    broken — fix the bytes. If it is what you intended, declare it in the README and change the row to
    `refuses-by-design`. Until one of those happens the gate also fails `XLV017`, because an

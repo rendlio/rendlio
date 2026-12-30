@@ -196,14 +196,15 @@ The assertions then run over a **parsed** model (`LayoutFixtureRun.Read`), not o
 so the reader, the relationship resolution, §14's arithmetic and §6's pagination are one claim rather
 than four.
 
-The five `xl/charts/chartN.xml` parts are identical: one clustered `c:barChart` over three cached
-values, with its two axes, `c:autoTitleDeleted` and no legend. Identical on purpose — what this
+The five `xl/charts/chartN.xml` parts are one chart: a clustered `c:barChart` over three cached
+values, with its two axes, `c:autoTitleDeleted` and no legend. The same on purpose — what this
 fixture is about is where a frame lands on a page, and five charts that differed would be five parts
-saying one thing. Their `c:f` is the **unqualified** `$B$1:$B$3`, which each sheet really has, so a
-relative reference resolves against whichever sheet the chart is anchored on and one part is correct
-on both. Each `xdr:graphicFrame`'s `xdr:xfrm` is a placeholder at the origin with a zero extent, for
-the same reason `LAY/drawing-extent`'s `a:xfrm` is: §14 resolves an **anchor** and never a frame
-transform, and Excel recomputes the element from the anchor on open.
+saying one thing. Only their `c:f` differs: it names `$B$1:$B$3` of the sheet the chart is anchored on.
+It has to name the sheet. Desktop Excel drops a `c:f` without one and draws the cached values,
+whatever the cells say (build 16.0.20625, 30 December 2026). Each `xdr:graphicFrame`'s `xdr:xfrm` is
+a placeholder at the origin with a zero extent, for the same reason `LAY/drawing-extent`'s `a:xfrm`
+is: §14 resolves an **anchor** and never a frame transform, and Excel recomputes the element from
+the anchor on open.
 
 **No Excel ground truth is claimed for the rectangles above and none is needed.** §14's fourth
 bullet, §5.3 and §6.3 state the arithmetic outright, and every number in this file is that arithmetic

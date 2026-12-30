@@ -18,8 +18,9 @@ only the plot rectangle off the document.
 ### The workbook
 
 Three sheets, `Gap`, `Zero` and `Span`, with the same grid: a header row (the shared generator's
-`region`, then the three series names) and six category rows. A blank cell is an empty inline string
-in the grid and is **absent from the cache** — §2's "missing idx = blank point".
+`region`, then the three series names) and six category rows. A blank cell is not written
+in the grid and is **absent from the cache** — §2's "missing idx = blank point". It holds no empty text
+either: desktop Excel plots a text as zero.
 
 | | A | B (`north`) | C (`south`) | D (`east`) |
 |---|---|---|---|---|

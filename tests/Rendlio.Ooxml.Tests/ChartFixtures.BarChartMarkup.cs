@@ -124,7 +124,7 @@ internal static partial class ChartFixtures
         {
             xml.Append(
                 CultureInfo.InvariantCulture,
-                $"""<c:cat><c:strRef><c:f>Data!$A$2:$A${categories.Count + 1}</c:f><c:strCache><c:ptCount val="{categories.Count}"/>""");
+                $"""<c:cat><c:strRef><c:f>Data!$A$2:$A${LastRow(categories.Count)}</c:f><c:strCache><c:ptCount val="{categories.Count}"/>""");
             for (int at = 0; at < categories.Count; at++)
             {
                 xml.Append(
@@ -139,13 +139,13 @@ internal static partial class ChartFixtures
         {
             // §2's no-data series: a reference with no cache behind it. W4001, and it keeps its
             // legend entry and its colour slot.
-            xml.Append(CultureInfo.InvariantCulture, $"""<c:val><c:numRef><c:f>Data!${column}$2:${column}$5</c:f></c:numRef></c:val>""");
+            xml.Append(CultureInfo.InvariantCulture, $"""<c:val><c:numRef><c:f>Data!${column}$2:${column}${LastRow(categories?.Count ?? 0)}</c:f></c:numRef></c:val>""");
         }
         else
         {
             xml.Append(
                 CultureInfo.InvariantCulture,
-                $"""<c:val><c:numRef><c:f>Data!${column}$2:${column}${values.Count + 1}</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val="{values.Count}"/>""");
+                $"""<c:val><c:numRef><c:f>Data!${column}$2:${column}${LastRow(values.Count)}</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val="{values.Count}"/>""");
             for (int at = 0; at < values.Count; at++)
             {
                 if (values[at] is { } value)
@@ -161,6 +161,10 @@ internal static partial class ChartFixtures
 
         xml.Append("</c:ser>");
         return xml.ToString();
+
+        // Why: a range of no rows would run backwards, and desktop Excel then reads the header above it
+        // as a category. The first row under the header is there, and empty.
+        static int LastRow(int points) => Math.Max(points, 1) + 1;
     }
 
     /// <summary>One <c>c:catAx</c>, its children in <c>CT_CatAx</c>'s sequence.</summary>

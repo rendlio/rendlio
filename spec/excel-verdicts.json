@@ -323,15 +323,15 @@
     },
     {
       "path": "spec/fixtures/CHT/area-basic/input.xlsx",
-      "sha256": "65f984b9d2bb74e3fbd9e712df3a0e06745f247310ae7ac01632abc6315bb295",
+      "sha256": "70bd123e4930d4e58cecc01f9214a95d8c586b03da5ddbe748a8735331e8b58a",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/CHT/area-basic/README.md §\"Desktop Excel verdict\" — the FS-05 §3.4 render fixture: two sheets, an area chart of two series over seven months with two blanks and negative values, and an area plot beside a line plot on one category/value axis pair. Hand-authored OPC package, not produced by Excel, from the same render-package builder as CHT/column-clustered-basic: one sheet per chart, a twoCellAnchor graphic frame under each sheet's grid, a complete theme (STY/theme-sysclr-no-lastclr's shape, spec/fixtures/README.md §3) and a minimal style table, with every chart element written in its CT_* sequence order (CT_AreaChart, CT_AreaSer, CT_LineChart, CT_LineSer). Nothing in it is meant to be refused. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
-      "excelBuild": "16.0.20430"
+      "excelBuild": "16.0.20625"
     },
     {
       "path": "spec/fixtures/CHT/axis-autoscale-matrix/input.xlsx",
-      "sha256": "2e7a0bb38368812d47af3d211deba760cae50a66f30f9f733ae46c3a497ad155",
+      "sha256": "316e900d940e6a214702f91635e0022db8f974dad8923ed8684be43f397d9e58",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/CHT/axis-autoscale-matrix/README.md §\"Desktop Excel verdict\" — FS-05 §5's ladder, one case per sheet over eight sheets: a single value, all-negative data, data crossing zero, magnitudes at 10^-3 and 10^6, explicit c:min/c:max/c:majorUnit, a c:logBase of 10 and a cache stating ptCount 0. The c:logBase sheet is the one worth naming: a logarithmic axis is a construct Excel DRAWS and this engine does not, which is a rendering difference and not a loading one, so the package still opens. Hand-authored OPC package, not produced by Excel: one sheet per chart, a twoCellAnchor graphic frame under each sheet's grid, a complete theme (STY/theme-sysclr-no-lastclr's shape, spec/fixtures/README.md §3) and a minimal style table, with every chart element written in its CT_* sequence order — measured on CHT/detect-families' first draft, desktop Excel refuses a whole workbook over one out-of-order series child. Nothing in it is meant to be refused. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
@@ -443,11 +443,11 @@
     },
     {
       "path": "spec/fixtures/CHT/line-markers-gaps/input.xlsx",
-      "sha256": "ff3170bdf3a7d74367e9817c45a81a66bdc56c0536de3b57504d22096b789be8",
+      "sha256": "a0c9274c4228b6f49f605fe09d2ef81cfa2ac2ad5f171ba691cce03e4a19d906",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/CHT/line-markers-gaps/README.md §\"Desktop Excel verdict\" — the FS-05 §3.2 render fixture: one three-series line chart three times, once per c:dispBlanksAs value (gap, zero, span), each on its own sheet, with blank points in two series, circle markers and one c:dPt diamond, a c:marker naming no c:symbol, stroked x markers and c:smooth val=\"1\" on one series. Hand-authored OPC package, not produced by Excel: one sheet per chart, a twoCellAnchor graphic frame under each sheet's grid, a complete theme (STY/theme-sysclr-no-lastclr's shape, spec/fixtures/README.md §3) and a minimal style table, with every chart element written in its CT_* sequence order — measured on CHT/detect-families' first draft, desktop Excel refuses a whole workbook over one out-of-order series child. Nothing in it is meant to be refused. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
-      "excelBuild": "16.0.20430"
+      "excelBuild": "16.0.20625"
     },
     {
       "path": "spec/fixtures/CHT/manual-layout/input.xlsx",
@@ -459,7 +459,7 @@
     },
     {
       "path": "spec/fixtures/CHT/no-cache-detect/input.xlsx",
-      "sha256": "6d12b1c2fd19ccc204661c9bcac416480c715cbca6fbcc22d564bc52a80d2949",
+      "sha256": "0fe43407156407a54cd7578c75a8d6e861811a640d92b8cc7f31166c608a5102",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/CHT/no-cache-detect/README.md §\"Desktop Excel verdict\" — FS-05 §2's no-data series and §5 step 1's empty chart, one sheet each. A c:numRef with no c:numCache is schema-valid — the cache is an optional performance record and not the data — and a c:barChart with no c:ser is an empty chart, which Excel draws as empty axes. Hand-authored OPC package, not produced by Excel: one sheet per chart, a twoCellAnchor graphic frame under each sheet's grid, a complete theme (STY/theme-sysclr-no-lastclr's shape, spec/fixtures/README.md §3) and a minimal style table, with every chart element written in its CT_* sequence order — measured on CHT/detect-families' first draft, desktop Excel refuses a whole workbook over one out-of-order series child. Nothing in it is meant to be refused. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
@@ -787,11 +787,11 @@
     },
     {
       "path": "spec/fixtures/LAY/drawing-frame-pages/input.xlsx",
-      "sha256": "6bbe31a17216abba654919822daca7275e1defe42ea8f3cd7fe2f22cd9a3e424",
+      "sha256": "5e13f255d0ad5b71708ca362277f884b5e1ccfdc3d6227d6e23c6a42cf3053d7",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/LAY/drawing-frame-pages/README.md — \"Excel verdict\" — two worksheets and five xdr:graphicFrame elements across two drawing parts, each reaching a chart part through its drawing's own relationships. Sheet Straddle carries three frames in xl/drawings/drawing1.xml — a twoCellAnchor C30→E38 that a horizontal page break splits, an absoluteAnchor, and a second twoCellAnchor carrying cNvPr/@hidden=\"1\" — and sheet Scaled carries two in drawing2.xml, a oneCellAnchor and a twoCellAnchor anchored outside the sheet's stated print area Scaled!$A$1:$R$5, under sheetPr/pageSetUpPr/@fitToPage=\"1\" with pageSetup/@fitToWidth=\"1\" @fitToHeight=\"0\". Observed opening in desktop Excel by a tools/fixture-verdicts probe run on the build named below, which is what settles that those constructs really load: five chart parts reached through two drawings, an absoluteAnchor, a hidden frame and a fit-to-page sheet are exactly the shape a repair would rewrite, and a repaired package would take this fixture's whole subject with it. The per-page rectangles the directory asserts are FS-03 §14's fourth bullet applied to the grid this file states and to the slices §6 produced — not Excel readings — and no Excel page count is claimed anywhere in the directory. This row records a load observation, not an oracle export.",
-      "excelBuild": "16.0.20326"
+      "excelBuild": "16.0.20625"
     },
     {
       "path": "spec/fixtures/LAY/fit-to-width/input.xlsx",
