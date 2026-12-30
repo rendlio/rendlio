@@ -46,7 +46,7 @@ internal static class CfRuleFormula
         string[] shapes = Shapes(rule.Type);
 
         // Without a range there is no cell for the formula to name, and none for the rule to apply to.
-        if (shapes.Length == 0 || rule.Operands.Count == 0 || rule.Ranges.Count == 0)
+        if (shapes.Length == 0 || rule.Operands.Count == 0 || CfRanges.BoundingBox(rule.Ranges) is not CellRange box)
         {
             return rule;
         }
@@ -54,7 +54,7 @@ internal static class CfRuleFormula
         if (rule.Operands.Count == 1 && CfOperandText.Of(rule.Operands[0]) is string formula)
         {
             string canonical = Canonical(formula);
-            string cell = rule.Ranges[0].From.ToA1();
+            string cell = box.From.ToA1();
             foreach (string shape in shapes)
             {
                 if (Fits(canonical, shape, cell, out string? needle))
@@ -73,8 +73,9 @@ internal static class CfRuleFormula
     }
 
     /// <summary>
-    /// What Excel writes for a type: <c>@</c> stands for the first cell of the rule's first range,
-    /// <c>"</c> for a string literal and <c>#</c> for the length of that string.
+    /// What Excel writes for a type: <c>@</c> stands for the cell the rule's formula counts from
+    /// (§5.1: the top-left cell of the rectangle around its ranges), <c>"</c> for a string literal and
+    /// <c>#</c> for the length of that string.
     /// </summary>
     private static string[] Shapes(CfRuleType type) => type switch
     {

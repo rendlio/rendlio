@@ -26,7 +26,7 @@ public sealed class ConversionTests
             .ShouldBeEmpty();
         TheEngine(report, prepared: 4, refused: 0);
 
-        // What a rule sets is not on the page yet (FS-04, "State of the build"), so the document is
+        // What the rules put on the page is ExpressionGanttEvaluatedTests' question; the document is
         // only asked to be one.
         Encoding.ASCII.GetString(pdf, 0, 5).ShouldBe("%PDF-");
     }

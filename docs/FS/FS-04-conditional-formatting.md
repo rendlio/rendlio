@@ -170,7 +170,7 @@ The operand **grammar** is not bounded by the arity, and the two no longer stack
 **A text, blank or error rule is its formula.** Excel writes one beside each of the eight types, and applies that and not the attributes: a rule without its `<formula>` paints nothing, and one whose formula says the opposite of its `@type` and its `@text` paints what the formula says (sheet `Formula`, each of the eight types). So:
 
 - No `<formula>`: the rule is applied and matches no cell, as in Excel. It counts `rendered`.
-- The formula is the one Excel writes for the type, over the first cell of the rule's first range: the rule is answered here, from the cached values, as this section and §5.3 state. The needle T is the string in the formula; `@text` is not read. (Resolves Open 23.)
+- The formula is the one Excel writes for the type, over §5.1's anchor, the top-left cell of the rectangle around the rule's ranges (measured, Excel 16.0.20625: under `C5:C6 A1:A2` a formula over `A1` asks every cell about itself, and one over the first range's `C5` asks about cells further down): the rule is answered here, from the cached values, as this section and §5.3 state. The needle T is the string in the formula; `@text` is not read. (Resolves Open 23.)
 - Any other formula: the rule is an `expression` rule in every respect, and §5.11 and its feature `F-CF-expression` take it.
 
 | type | the formulas that are recognised, for the cell `A1` and the needle `AL` |

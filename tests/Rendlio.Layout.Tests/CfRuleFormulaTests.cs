@@ -102,6 +102,23 @@ public sealed class CfRuleFormulaTests
         CfRuleFormula.Read(CfTestRules.Rule(type, "A1", "A8") with { Operands = [CfTestRules.Formula(formula)] })
             .Type.ShouldBe(CfRuleType.Expression);
 
+    [Theory]
+    [InlineData("A1", CfRuleType.ContainsText)]
+    [InlineData("C5", CfRuleType.Expression)]
+    public void Over_several_ranges_the_formula_counts_from_the_corner_of_all_of_them(string cell, CfRuleType expected)
+    {
+        // Excel 16.0.20625 over `C5:C6 A1:A2`: the formula over A1 paints the cells that hold the text,
+        // and the one over C5, the corner of the first range, paints A1 for what C5 holds.
+        CfRule rule = CfTestRules.Rule(CfRuleType.ContainsText, "C5", "C6");
+        rule = rule with
+        {
+            Ranges = [.. rule.Ranges, .. CfTestRules.Rule(CfRuleType.ContainsText, "A1", "A2").Ranges],
+            Operands = [CfTestRules.Formula("NOT(ISERROR(SEARCH(\"AL\"," + cell + ")))")],
+        };
+
+        CfRuleFormula.Read(rule).Type.ShouldBe(expected);
+    }
+
     [Fact]
     public void A_rule_without_a_formula_matches_nothing_and_is_rendered_so()
     {
