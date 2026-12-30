@@ -56,13 +56,9 @@ ones by an edit to either.
 | 16 | `fillRect` | `(12, 176)` 132 × 28 — half-opaque, over the lower part of the run | `#4472c480` |
 | 17 | `restore` | gives the opacity back | |
 
-**Why the translucent fill is wrapped in `save`/`restore`.** FS-07 §4 writes a `gs` only below
-alpha 255 and §5 mints no `ExtGState` for 255, so an opaque op after a translucent one **in the same
-scope** would be painted translucent — a wrong page from a display list FS-08 admits. FS-07
-**OPEN-13** owns that question and the emitter refuses the sequence rather than inventing a rule for
-it; a `q`/`Q` pair around the translucent op restores opacity properly and is the route OPEN-13
-records as accepted. This fixture takes it, so the page is one both back-ends draw rather than one
-the vector side declines.
+**Why the translucent fill is wrapped in `save`/`restore`.** The `Q` gives the opacity back, so the
+page needs one `ExtGState`, the fill's own. An opaque op behind the fill **in the same scope** would
+need a second one, for full opacity (FS-07 §5), and that is not what this fixture is about.
 
 **Why the three strokes are one path three times.** Everything but the cap, the join, the dash and
 the colour is held constant, so a probe behind their shared start point measures the cap alone: a
