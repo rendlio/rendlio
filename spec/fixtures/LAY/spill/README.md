@@ -27,7 +27,7 @@ nine columns of extent is exactly two strips. That is what makes the strip-edge 
 | `Directions` | 1 | `left-aligned → right`; B and C admit, D holds a value | A's inner left → D's left edge |
 | `Directions` | 3 | `right-aligned → left`; D and C admit, B holds a value | C's left edge → E's inner right |
 | `Directions` | 5 | `center → both`; D and F admit, C and G hold values | D's left edge → F's right edge |
-| `Directions` | 7 | a number: §8.8's first precondition excludes it, so it takes no neighbour however it is drawn (too wide, it prints as hashes) | A's own inner box, and the hash fits it |
+| `Directions` | 7 | a number: §8.8's first precondition excludes it, so it takes no neighbour however it is drawn (too wide, it prints shorter) | A's own inner box, and `1.2346E+14` fits it |
 | `Admission` | 1 | "style-only cells admit spill": B has a style and no value, C has one | one column |
 | `Admission` | 3 | "is not part of a merged range": D3:E3 stops it although it holds nothing | two columns |
 | `Admission` | 5 | step 5's mutual stop: A and D both spill right and meet exactly | two columns each |
@@ -89,7 +89,7 @@ repair prompt rather than an open.
    **with** the entry above: FS-00 §15 rule 2 owes a feature occurrence and not a code. The workbook
    raises **no W3xxx of any section's**.
 
-**`Directions!A7` is a number too wide for its column**, so it prints as `#` (§8.1). What the row pins is
+**`Directions!A7` is a number too wide for its column**, so it prints as `1.2346E+14`, in Excel too (§8.1). What the row pins is
 §8.8's first precondition, which is a statement about the FS-02 **class** and not about the width: a number
 takes no neighbour, with two empty ones beside it.
 

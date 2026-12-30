@@ -12,7 +12,8 @@ by `tools/oracle-probe/fs02_number_formats.py store`, never edited by hand.
 report, and the 31 that do not are listed in the test, code and value, 26 of them times on exactly half of
 the last unit shown.
 
-The second file has no test yet: shortening a `General` number to its column is FS-02 OPEN-29.
+The numbers under `General` in the second file are drawn in columns of those widths by `CellContentLayoutTests`, and
+each reads as it does in Excel.
 
 The month, day and AM/PM names of the same sitting stand in
 `src/Rendlio.NumberFormats/excel-locale-names.tsv`, because the engine ships them. How to run it again is in

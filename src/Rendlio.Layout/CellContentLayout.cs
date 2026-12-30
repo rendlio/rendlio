@@ -764,7 +764,7 @@ internal sealed class CellContentLayout
         bool indented = horizontal.TakesIndent && alignment.Indent > 0;
         double indentPt = indented ? ContentGeometry.IndentPt(alignment.Indent, SpaceAdvancePt(location)) : 0.0;
 
-        // §8.1: a number that does not fit prints as hashes, and then the fill of whatever is left is expanded
+        // §8.1: a number that does not fit prints shorter or as hashes, and then the fill of whatever is left is expanded
         // (FS-02 §17). An upright one has to fit its column, a turned one the height of its row; a stacked one is
         // printed in full, and one §8.7 can size down is drawn small (all measured).
         //
@@ -782,30 +782,44 @@ internal sealed class CellContentLayout
             Func<IReadOnlyList<StyledRun>, double> measure = Measurer(location);
             double Advance(Rune character) => measure([CellFonts.Run(character.ToString(), font, display.ColorOverride, props: null)]);
 
-            bool holds = (iconPt == 0.0 && display.IsGeneralCharacter) || room.Holds(segments, angle is null ? indentPt : 0.0, Advance);
+            double takenPt = angle is null ? indentPt : 0.0;
+            bool holds = room.Holds(segments, takenPt, Advance);
 
             // FS-04 §5.10: a value of one character beside an icon stays, in the place of the `#`.
             bool stays = !holds && iconPt > 0.0 && segments is [OutText { Text.Length: 1 }];
-            if (!holds && angle is not null)
+            if (!holds && shrinks && angle is null)
             {
-                segments = stays ? segments : room.Hashes(segments, display.IsGeneral, Advance);
+                Func<double, double> width = FixedWidth(segments, cell.Value, display, font, advances, location);
+                holds = ShrinkFit.AnyFittingSize(font.SizePt, innerWidth - besidePt - indentPt, width);
             }
-            else if (!holds
-                && !(shrinks && ShrinkFit.AnyFittingSize(font.SizePt, innerWidth - besidePt - indentPt, FixedWidth(segments, cell.Value, display, font, advances, location))))
+            else if (!stays && display.General is CultureSpec culture && cell.Value is ModelValue.Number { Value: double number })
             {
-                // In the middle of the column, whatever alignment and indent the cell states, and whatever icon
-                // stands in it (FS-04 §5.10).
-                if (besidePt == 0.0)
-                {
-                    innerLeft -= iconPt;
-                    innerWidth += iconPt;
-                    inner = new InnerBox(innerLeft, innerWidth, innerTop, innerHeight);
-                }
+                // Excel counts characters here and not widths: a number whose narrow point would let it fit is
+                // shortened all the same.
+                int characters = room.Characters(number < 0, takenPt, Advance);
+                string? shown = display.IsGeneralCharacter ? null : NumberFormatEngine.ShortenGeneral(number, culture, characters);
+                segments = shown is null ? segments : [new OutText(shown)];
+                holds = shown is not null || display.IsGeneralCharacter;
+            }
 
-                hashShiftPt = room.HashShiftPt;
-                segments = stays ? segments : room.Hashes(segments, display.IsGeneral, Advance);
-                horizontal = new HorizontalRule(HorizontalKind.Edge, ContentEdge.Center, TakesIndent: false, horizontal.Approximated);
-                indentPt = 0.0;
+            if (!holds)
+            {
+                segments = stays ? segments : room.Hashes(segments, display.General is not null, Advance);
+                if (angle is null)
+                {
+                    // In the middle of the column, whatever alignment and indent the cell states, and whatever
+                    // icon stands in it (FS-04 §5.10).
+                    if (besidePt == 0.0)
+                    {
+                        innerLeft -= iconPt;
+                        innerWidth += iconPt;
+                        inner = new InnerBox(innerLeft, innerWidth, innerTop, innerHeight);
+                    }
+
+                    hashShiftPt = room.HashShiftPt;
+                    horizontal = new HorizontalRule(HorizontalKind.Edge, ContentEdge.Center, TakesIndent: false, horizontal.Approximated);
+                    indentPt = 0.0;
+                }
             }
             else if (angle is int slant
                 && Math.Abs(slant) != 90

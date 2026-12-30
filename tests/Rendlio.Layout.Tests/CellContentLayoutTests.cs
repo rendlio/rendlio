@@ -1,3 +1,4 @@
+using System.Globalization;
 using Rendlio.Ir;
 using Rendlio.Model;
 using Rendlio.Ooxml;
@@ -1688,6 +1689,37 @@ public sealed class CellContentLayoutTests
         // two share.
         Rule(cell, Decorated(Indented(HorizontalAlignment.Justify, IndentUnits), UnderlineKind.SingleAccounting))
             .Rect.W.ShouldBe(NarrowInnerWidth, 1e-9);
+    }
+
+    /// <summary>
+    /// Under <c>General</c> a number gives up decimals and then turns to a shorter scientific form before it prints as
+    /// hashes. Each answer is Excel's, from <c>spec/excel-strings/narrow-columns.tsv</c>.
+    /// </summary>
+    [Fact]
+    public void A_general_number_is_shortened_to_its_column_as_Excel_does_it()
+    {
+        string[][] table = [.. File.ReadLines(RepoPaths.File("spec/excel-strings/narrow-columns.tsv"))
+            .Where(static line => !line.StartsWith('#'))
+            .Select(static line => line.Split('	'))];
+        (double Value, string[] Shown)[] numbers = [.. table
+            .Where(static line => line[0] == "General" && !line[1].Contains(':', StringComparison.Ordinal))
+            .Select(static line => (double.Parse(line[1], CultureInfo.InvariantCulture), line[2..]))];
+        numbers.Length.ShouldBeGreaterThan(35);
+
+        var wrong = new List<string>();
+        for (int width = 0; width < table[0].Length - 2; width++)
+        {
+            Sheet sheet = Of(
+                [.. numbers.Select(static (number, index) => PlainRow(index + 1, Number($"A{index + 1}", number.Value)))],
+                columns: [TestSheets.ColumnsOfWidth(1, 1, double.Parse(table[0][width + 2], CultureInfo.InvariantCulture))]);
+            string[] drawn = [.. Ops(sheet, Table(Xf(), numberFormats: null)).OfType<IrTextOp>().Select(static op => op.Unicode)];
+            drawn.Length.ShouldBe(numbers.Length);
+            wrong.AddRange(numbers.Zip(drawn)
+                .Where(pair => pair.First.Shown[width] != pair.Second)
+                .Select(pair => FormattableString.Invariant($"{pair.First.Value} at {table[0][width + 2]}: {pair.Second} for {pair.First.Shown[width]}")));
+        }
+
+        wrong.ShouldBeEmpty();
     }
 
     [Fact]

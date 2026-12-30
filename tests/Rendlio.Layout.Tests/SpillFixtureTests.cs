@@ -108,16 +108,12 @@ public sealed class SpillFixtureTests
         // (never numbers/dates — §8.1 hash rule)" — excludes it, and the two admitting neighbours
         // stay empty however wide the number is drawn.
         //
-        // Too wide for its column, the number prints as hashes (§8.1).
+        // Too wide for its column, the number prints shorter (§8.1): Excel prints `1.2346E+14` too.
         var run = MergeSpillRun.Of(Fixture);
         PageText number = TextsInRow(run, Directions, 6).ShouldHaveSingleItem();
 
-        number.Text.ShouldNotBeEmpty();
-        number.Text.ShouldAllBe(static character => character == '#');
+        number.Text.ShouldBe("1.2346E+14");
         number.AdvancePt.ShouldBeLessThanOrEqualTo(MergeSpillRun.InnerWidth(1) + Eps);
-
-        // In the middle of A, 0.48 pt to the right as Excel prints them, and nothing for §8.10 to cut.
-        (number.XPt + (number.AdvancePt / 2.0)).ShouldBe(MergeSpillRun.ColumnLeft(0) + (MergeSpillFixtures.TenCharsPt / 2.0) + 0.48, Eps);
         ClipsInRow(run, Directions, 6).ShouldBeEmpty();
     }
 

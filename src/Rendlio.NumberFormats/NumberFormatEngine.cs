@@ -77,6 +77,19 @@ public sealed class NumberFormatEngine : INumberFormatEngine
             : _cache.Add(key, NumberFormatCompiler.Compile(formatCode, culture, date1904, palette, _regional));
     }
 
+    /// <summary>
+    /// What <c>General</c> writes in a column too narrow for the string <see cref="Format"/> gives: fewer decimals,
+    /// then a scientific form with fewer digits (FS-02 §11).
+    /// </summary>
+    /// <param name="value">A finite number.</param>
+    /// <param name="culture">The culture of the section.</param>
+    /// <param name="characters">How many characters the column holds beside a minus; 0 for a column that holds none.</param>
+    /// <returns>The string, or <see langword="null"/> for a number that prints as <c>#</c> there.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="culture"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="value"/> is NaN or infinite.</exception>
+    public static string? ShortenGeneral(double value, CultureSpec culture, int characters) =>
+        GeneralString.Within(value, culture, characters);
+
     /// <inheritdoc/>
     public FormatResult Format(in CellValue value, CompiledFormat format)
     {
@@ -213,7 +226,7 @@ public sealed class NumberFormatEngine : INumberFormatEngine
                 text.Color,
                 ValueClass.Text,
                 // Excel shortens it like any General number, and hashes it when that does not help.
-                // Layout does not shorten yet (OPEN-29), and a hash alone would hide the number.
+                // Layout does not ask for that here yet (OPEN-6), and a hash alone would hide the number.
                 NumericHashEligible: false,
                 Diagnostics: []);
         }

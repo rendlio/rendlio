@@ -36,11 +36,6 @@ namespace Rendlio.Layout.Tests;
 /// </remarks>
 public sealed class MergeSpillCultureInvarianceTests
 {
-    /// <summary>
-    /// The hashes that stand in <c>Directions!A7</c>: ten of 46 pixels in a column of 503 less its margin of 28.
-    /// </summary>
-    private const int SpillHashRepeats = 10;
-
     [Theory]
     [InlineData("tr-TR")]
     [InlineData("de-DE")]
@@ -89,18 +84,11 @@ public sealed class MergeSpillCultureInvarianceTests
         // numbers/dates — §8.1 hash rule". A group separator that a culture moved would change that
         // width, and with it which arm of §8.1 the cell takes.
         //
-        // A number too wide for its column prints as hashes (§8.1), which is what Excel does and so is not reported.
+        // Such a number prints shorter (§8.1), which is what Excel does and so is not reported.
         MergeSpillRun foreign = InCulture(culture, () => MergeSpillRun.Of(MergeSpillFixtures.Spill));
 
-        foreign.Texts.ShouldAllBe(static text => !text.Text.Contains("E+", StringComparison.Ordinal));
-
-        PageText drawn = foreign.Texts
-            .Where(static text => text.Text.Contains('#', StringComparison.Ordinal))
-            .ToList()
-            .ShouldHaveSingleItem();
-        drawn.Page.ShouldBe(0);
-        drawn.Text.ShouldAllBe(static character => character == '#');
-        drawn.Text.Length.ShouldBe(SpillHashRepeats);
+        foreign.Texts.Where(static text => text.Text.Contains("E+", StringComparison.Ordinal)).ToList()
+            .ShouldHaveSingleItem().Text.ShouldBe("1.2346E+14");
 
         foreign.Run.LayoutWarnings.ShouldBeEmpty();
 

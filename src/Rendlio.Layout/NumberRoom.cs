@@ -110,6 +110,17 @@ internal readonly record struct NumberRoom(ExcelFont Font, double SizePt, double
         return width <= WidthPx;
     }
 
+    /// <summary>How many characters of a <c>General</c> number the room holds, each as wide as a digit.</summary>
+    /// <param name="negative">Whether a minus stands before them, which is not counted.</param>
+    /// <param name="indentPt">As for <see cref="Holds"/>.</param>
+    /// <param name="advancePt">As for <see cref="Holds"/>.</param>
+    /// <returns>The count; 0 for a column that holds none.</returns>
+    internal int Characters(bool negative, double indentPt, Func<Rune, double> advancePt)
+    {
+        int room = WidthPx - Pixels(indentPt * Scale) - (negative ? AdvancePx(new Rune('-'), advancePt) : 0);
+        return Math.Max(0, room / Math.Max(1, Font.PrintedDigitPx(SizePt)));
+    }
+
     /// <summary>What stands in the cell instead of a number that does not fit (FS-02 §17 rule 4).</summary>
     /// <param name="display">
     /// The number. For one that begins with a skip Excel leaves the first <c>#</c> out and its place empty (measured).
