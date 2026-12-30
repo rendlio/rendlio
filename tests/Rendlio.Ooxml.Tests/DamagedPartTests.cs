@@ -12,6 +12,9 @@ namespace Rendlio.Ooxml.Tests;
 /// </summary>
 public sealed class DamagedPartTests
 {
+    /// <summary>Where the first entry's local header keeps the version it needs (APPNOTE 4.3.7).</summary>
+    private const int FirstLocalVersion = 4;
+
     /// <summary>Where the first entry's local header keeps its time stamp (APPNOTE 4.3.7).</summary>
     private const int FirstLocalTime = 10;
 
@@ -105,6 +108,36 @@ public sealed class DamagedPartTests
 
         Run(container, "read.xml").ShouldHaveSingleItem().Message.ShouldBe(
             "Damaged part 'read.xml': the file's record of it is damaged; its content is intact.");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_local_header_that_uses_ZIP64_states_the_version_ZIP64_needs(bool read)
+    {
+        // A sound file. minizip writes it for every workbook that libxlsxwriter saves with its
+        // use_zip64 option: ZIP64 sizes and version 4.5 in the local header, and in the directory,
+        // which needs no ZIP64 below 4 GB, the plain sizes and version 2.0 (APPNOTE 4.4.3.2).
+        byte[] container = ZipBuilder.Build(Zip64Entry("read.xml"));
+        container[FirstLocalVersion] = 45;
+
+        Run(container, read ? ["read.xml"] : []).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_version_that_nothing_in_the_header_explains_is_named()
+    {
+        // The other half of the rule above: no ZIP64 sizes, no 4.5; and with them, 4.5 alone.
+        byte[] ordinary = ZipBuilder.Build(ZipEntrySpec.Text("read.xml", "<a/>"));
+        ordinary[FirstLocalVersion] = 45;
+        byte[] zip64 = ZipBuilder.Build(Zip64Entry("read.xml"));
+        zip64[FirstLocalVersion] = 44;
+
+        foreach (byte[] damaged in new[] { ordinary, zip64 })
+        {
+            Run(damaged, "read.xml").ShouldHaveSingleItem().Message.ShouldBe(
+                "Damaged part 'read.xml': the file's record of it is damaged; its content is intact.");
+        }
     }
 
     [Fact]
@@ -257,6 +290,23 @@ public sealed class DamagedPartTests
 
         Should.Throw<InvalidContainerException>(() => Run(container, "read.xml"))
             .Fault.Code.ShouldBe(SecurityWarnings.LocalHeaderMismatch);
+    }
+
+    /// <summary>An entry whose two sizes stand in a ZIP64 extra field of its local header alone.</summary>
+    private static ZipEntrySpec Zip64Entry(string name)
+    {
+        byte[] sizes = new byte[20];
+        BinaryPrimitives.WriteUInt16LittleEndian(sizes, 0x0001);
+        BinaryPrimitives.WriteUInt16LittleEndian(sizes.AsSpan(2), 16);
+        BinaryPrimitives.WriteInt64LittleEndian(sizes.AsSpan(4), Written.Length);
+        BinaryPrimitives.WriteInt64LittleEndian(sizes.AsSpan(12), Written.Length);
+
+        return new ZipEntrySpec(name, Written, ZipMethod.Stored)
+        {
+            ForgedLocalCompressedSize = uint.MaxValue,
+            ForgedLocalUncompressedSize = uint.MaxValue,
+            LocalExtra = sizes,
+        };
     }
 
     private static IReadOnlyList<ReportWarning> Run(byte[] container, params string[] read) =>

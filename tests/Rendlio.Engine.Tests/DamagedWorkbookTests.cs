@@ -1,5 +1,7 @@
 using System.Globalization;
+using System.IO.Compression;
 using System.Text;
+using System.Text.Json.Nodes;
 using Rendlio.Ooxml;
 using Rendlio.Report;
 
@@ -41,6 +43,78 @@ public sealed class DamagedWorkbookTests
         int digit = bytes.AsSpan().IndexOf("9234567"u8);
         bytes[digit] = (byte)'1';
         ExitCodeOf(bytes).ShouldBe(0);
+    }
+
+    [Theory]
+    [InlineData("IMG/anchored-pictures", "xl/media/image2.jpeg", "JFIF", "JFIG")]
+    [InlineData("CHT/column-clustered-basic", "xl/charts/chart1.xml", "1200</c:v>", "9200</c:v>")]
+    [InlineData("CHT/column-clustered-basic", "xl/theme/theme1.xml", "4472C4", "4472C5")]
+    public void A_damaged_picture_or_chart_is_named_as_printed(
+        string fixture,
+        string part,
+        string written,
+        string changed)
+    {
+        // Pictures are read by another module than the XML parts, and charts at another moment than
+        // the sheets. Were one of them read after step 8, the report would say that nothing is
+        // printed from a part that is on the page.
+        byte[] workbook = File.ReadAllBytes(Path.Combine(RepoPaths.Fixture(fixture), "input.xlsx"));
+
+        // The parts of a committed workbook are stored, so a part stands in the file as it is.
+        byte[] content = ContentOf(workbook, part);
+        int at = workbook.AsSpan().IndexOf(content);
+        int within = content.AsSpan().IndexOf(Encoding.ASCII.GetBytes(written));
+        within.ShouldBeGreaterThanOrEqualTo(0);
+        Encoding.ASCII.GetBytes(changed).CopyTo(workbook, at + within);
+
+        using var folder = new OutputDirectory();
+        string input = folder.PathTo("input.xlsx");
+        File.WriteAllBytes(input, workbook);
+        using ConversionRunResult run = ConversionRun.Run(path: input);
+
+        run.Outcome.Failure.ShouldBeNull();
+        run.Output.FileNames().ShouldBe([ConversionRun.DocumentName]);
+        run.Report.Result.ExitCode.ShouldBeInRange(1, 2);
+        run.Report.Warnings
+            .Where(static warning => warning.Code == SecurityWarnings.DamagedPart)
+            .ShouldHaveSingleItem()
+            .Message.ShouldBe(
+                $"Damaged part '{part}': its content does not match its checksum; what is printed from it may be wrong.");
+    }
+
+    [Fact]
+    public void A_print_area_for_the_whole_workbook_that_cannot_be_read_changes_neither_page_nor_exit_code()
+    {
+        // The other half of the promise: a file that prints as its author saw it is a success. Excel
+        // applies such a name to no sheet (FS-01 §4.6), so the two display lists are one.
+        const string ordinary = """<definedName name="TaxRate">0.19</definedName>""";
+        const string unreadable =
+            """<definedName name="_xlnm.Print_Area">OFFSET(Report!$A$1,0,0,2,2)</definedName>""";
+        byte[] workbook = File.ReadAllBytes(
+            Path.Combine(RepoPaths.Fixture("PARSE/plain-excel-exit-0"), "input.xlsx"));
+
+        using ConversionRunResult before = Convert(workbook, ordinary, ordinary);
+        using ConversionRunResult after = Convert(workbook, ordinary, unreadable);
+
+        after.Report.Result.ExitCode.ShouldBe(0);
+        after.Report.PageCount.ShouldBe(1);
+        DisplayList(after).ShouldBe(DisplayList(before));
+
+        static ConversionRunResult Convert(byte[] workbook, string from, string to)
+        {
+            using var folder = new OutputDirectory();
+            string input = folder.PathTo("input.xlsx");
+            File.WriteAllBytes(input, WithWorkbookPart(workbook, from, to));
+            return ConversionRun.Run(emitIr: true, path: input);
+        }
+
+        // All of it but "meta", where the checksum of the input stands.
+        static string DisplayList(ConversionRunResult run)
+        {
+            JsonObject ir = JsonNode.Parse(File.ReadAllBytes(run.Output.PathTo(ConversionRun.IrName)))!.AsObject();
+            ir.Remove("meta").ShouldBeTrue();
+            return ir.ToJsonString();
+        }
     }
 
     [Fact]
@@ -138,6 +212,37 @@ public sealed class DamagedWorkbookTests
             governor => GuardedPackage.Open(new MemoryStream(workbook, writable: false), governor),
             RecalcEngineSources.None),
         static _ => { }).ExitCode;
+
+    /// <summary>One part's content, as the platform's own ZIP reader gives it.</summary>
+    private static byte[] ContentOf(byte[] workbook, string part)
+    {
+        using var archive = new ZipArchive(new MemoryStream(workbook, writable: false));
+        using Stream source = archive.GetEntry(part).ShouldNotBeNull(part).Open();
+        using var content = new MemoryStream();
+        source.CopyTo(content);
+        return content.ToArray();
+    }
+
+    /// <summary>The same package, written again with one piece of <c>xl/workbook.xml</c> replaced.</summary>
+    private static byte[] WithWorkbookPart(byte[] workbook, string from, string to)
+    {
+        using var archive = new ZipArchive(new MemoryStream(workbook, writable: false));
+        var entries = new List<ZipEntrySpec>();
+        foreach (ZipArchiveEntry entry in archive.Entries)
+        {
+            byte[] content = ContentOf(workbook, entry.FullName);
+            if (entry.FullName == "xl/workbook.xml")
+            {
+                string text = Encoding.UTF8.GetString(content);
+                text.ShouldContain(from);
+                content = Encoding.UTF8.GetBytes(text.Replace(from, to, StringComparison.Ordinal));
+            }
+
+            entries.Add(new ZipEntrySpec(entry.FullName, content));
+        }
+
+        return ZipBuilder.BuildStored(entries);
+    }
 
     /// <summary>Every part's name and content, or what stopped it from being read.</summary>
     private static string ContentsOf(byte[] workbook)

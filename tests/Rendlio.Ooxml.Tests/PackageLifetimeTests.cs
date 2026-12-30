@@ -1,4 +1,5 @@
 using System.Text;
+using Rendlio.Report;
 
 namespace Rendlio.Ooxml.Tests;
 
@@ -34,6 +35,9 @@ public sealed class PackageLifetimeTests
         package.Dispose();
 
         Should.Throw<ObjectDisposedException>(() => package.OpenPart(part));
+        Should.Throw<ObjectDisposedException>(() => package.OpenPart(part, new ReportBuilder(GuardedRun.Messages)));
+        Should.Throw<ObjectDisposedException>(
+            () => package.CheckUnreadParts(new ReportBuilder(GuardedRun.Messages)));
         Should.Throw<ObjectDisposedException>(() => package.TryGetPart("xl/workbook.xml", out _));
     }
 
@@ -88,6 +92,22 @@ public sealed class PackageLifetimeTests
         // Same name, same sizes, different package — identity is the instance, not the value,
         // because the record the part came from is what carries the validated ZIP offsets.
         Should.Throw<ArgumentException>(() => second.OpenPart(first.Parts[0]));
+        Should.Throw<ArgumentException>(
+            () => second.OpenPart(first.Parts[0], new ReportBuilder(GuardedRun.Messages)));
+    }
+
+    [Fact]
+    public void The_calls_that_report_damage_need_a_part_and_a_report()
+    {
+        // A caller that forgot the report would otherwise be handed damaged content without a word.
+        using ResourceGovernor governor = GuardedRun.Governor();
+        using var package = GuardedPackage.Open(
+            new MemoryStream(HostileFileFactory.BuildBenign(), writable: false),
+            governor);
+
+        Should.Throw<ArgumentNullException>(() => package.OpenPart(package.Parts[0], null!));
+        Should.Throw<ArgumentNullException>(() => package.OpenPart(null!, new ReportBuilder(GuardedRun.Messages)));
+        Should.Throw<ArgumentNullException>(() => package.CheckUnreadParts(null!));
     }
 
     [Fact]
@@ -135,5 +155,41 @@ public sealed class PackageLifetimeTests
         cancellation.Cancel();
 
         Should.Throw<OperationCanceledException>(() => package.OpenPart(package.Parts[1]));
+    }
+
+    [Fact]
+    public void Cancelling_stops_the_check_of_the_parts_nobody_reads()
+    {
+        // That check reads bytes no conversion asked for, up to the run's whole size limit, so it
+        // has to be as easy to stop as the reading of a part that is printed.
+        using var cancellation = new CancellationTokenSource();
+        using var governor = new ResourceGovernor(ResourceLimits.Defaults, cancellation.Token);
+        using var package = GuardedPackage.Open(
+            new MemoryStream(HostileFileFactory.BuildBenign(), writable: false),
+            governor);
+        var report = new ReportBuilder(GuardedRun.Messages);
+
+        cancellation.Cancel();
+
+        Should.Throw<OperationCanceledException>(() => package.CheckUnreadParts(report));
+    }
+
+    [Fact]
+    public void The_deadline_stops_the_check_of_the_parts_nobody_reads()
+    {
+        var time = new FakeTimeProvider();
+        using var governor = new ResourceGovernor(
+            ResourceLimits.Defaults with { Timeout = TimeSpan.FromSeconds(60) },
+            time,
+            CancellationToken.None);
+        using var package = GuardedPackage.Open(
+            new MemoryStream(HostileFileFactory.BuildBenign(), writable: false),
+            governor);
+
+        time.Advance(TimeSpan.FromSeconds(61));
+
+        Should.Throw<ResourceLimitException>(
+                () => package.CheckUnreadParts(new ReportBuilder(GuardedRun.Messages)))
+            .Kind.ShouldBe(LimitKind.Timeout);
     }
 }
