@@ -96,7 +96,8 @@ public static class IrPlayback
                 payload.GidToAdvance,
                 payload.UnitsPerEm,
                 payload.GlyphCount,
-                payload.Synthetic);
+                payload.Synthetic,
+                payload.Descriptor);
         }
 
         foreach (IrImage image in document.Images)

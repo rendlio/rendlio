@@ -83,8 +83,25 @@ internal static class CommittedHandoff
             advances,
             (ushort)root.GetProperty("unitsPerEm").GetInt32(),
             (ushort)root.GetProperty("glyphCount").GetInt32(),
-                                                             SyntheticStyle.None);
+            SyntheticStyle.None,
+            Facts(root.GetProperty("descriptor")));
 
         return (fontId, payload);
+    }
+
+    private static FontDescriptorFacts Facts(JsonElement descriptor)
+    {
+        int Of(string name) => descriptor.GetProperty(name).GetInt32();
+        return new FontDescriptorFacts(
+            descriptor.GetProperty("isCff").GetBoolean(),
+            Of("xMin"),
+            Of("yMin"),
+            Of("xMax"),
+            Of("yMax"),
+            descriptor.GetProperty("italicAngle").GetDouble(),
+            Of("ascent"),
+            Of("descent"),
+            descriptor.GetProperty("capHeight").ValueKind == JsonValueKind.Null ? null : Of("capHeight"),
+            Of("stemV"));
     }
 }

@@ -1037,9 +1037,6 @@ with three of its five lines gone. It did not re-grow.
   covering. Measured on the same run: a `flipV` frame's text prints under `[-1 0 0 -1]`, a **180°
   rotation**. The body is turned over rather than mirrored, which is consistent with "never
   mirrored" and is not what "unmirrored" alone would predict.
-- **An OTTO face has no outline to flatten** (FS-06 §13 rule 7, FS-06 OPEN-17). Such a body is drawn
-  **upright** and records `unsupported` with a detail naming the face — FS-03 §8.6's own disposition,
-  per **frame** rather than per run, for §8.6's own reason.
 
 ### 7.6 What is implemented
 
@@ -1113,8 +1110,7 @@ of its own outline.
   rule and not two. Any other turn is §7.5's outline route: `RotatedRuns`' placement walk over FS-06
   §13, one `fillPath` per run and a decoration's rules as `fillPath`s, counted per frame and raised as
   **W4208** once per sheet carrying the sheet's count — decided from the frames, so a turned body a
-  page break cuts is counted once. A face with no TrueType outline is found before anything is shaped;
-  the body is then laid out level, and the frame records `unsupported` naming the face.
+  page break cuts is counted once.
 - **Clip.** §7.4's `clipRect` is given only where the body is level and its rect lands with its own
   axes — a chain turned by a whole or a half turn — and it binds only the axes the body names:
   `@vertOverflow` `clip` or `ellipsis` its top and bottom, `@horzOverflow="clip"` its sides, the page
@@ -1142,9 +1138,9 @@ unless one does; `approximated` for WordArt text effects, a layout OPEN-53 lists
 bullet, an autonumber this module does not write, `ellipsis`, a turned body's clip, the three
 script-specific verticals, a stacked body's rich text, an underline or strike style FS-06 §8 has no
 row for, a run paint or typography OPEN-52 lists, and a run colour carrying a transform FS-01 §6.7.2
-gives no formula for; `unsupported` for the face with no outline. **W4209** names the shape — the
-member, inside a group — once per shape and rule; the dropped colour transform and the face with no
-outline carry no code, as §4's solid row and FS-03 §8.6 carry none. A body that draws nothing — no
+gives no formula for. **W4209** names the shape — the
+member, inside a group — once per shape and rule; the dropped colour transform
+carries no code, as §4's solid row carries none. A body that draws nothing — no
 paragraph, only `a:br`s, only empty runs and fields — records nothing beyond its frame's own
 occurrence. A hidden frame's body is `skipped` and an `@fPrintsWithSheet="0"` frame's is `rendered`,
 each with its frame's own sentence; a body the walk never reaches, because the group or member that
@@ -1448,10 +1444,8 @@ each of them as that mode's narrowing:
   about a pagination, and a diagnose has none.
 - **The sheets.** Every sheet, because the command takes no `--sheets` (FS-09 OPEN-6).
 - **A text body's shaping.** §7's grade is read off the body's markup (`ShapeTextRules`) and a diagnose
-  gives it — the `F-LAY-textbox` and its W4209 rows — but lays nothing out. So §7.5's `unsupported`
-  for a turned body whose face carries no outline, which needs FS-06 §1 to resolve the face, and
-  **W4208**, whose count is of runs that were emitted, are a conversion's alone, as are FS-06's own
-  rows for the body.
+  gives it — the `F-LAY-textbox` and its W4209 rows — but lays nothing out. So **W4208**, whose count
+  is of runs that were emitted, is a conversion's alone, as are FS-06's own rows for the body.
 
 **The pre-render emitter gave up three of its rows in the same change, and the fourth at RE-1162
 phase 5.** `Rendlio.Ooxml.DrawingFrames` no longer reports `xdr:sp`, `xdr:cxnSp` or `xdr:grpSp`, and

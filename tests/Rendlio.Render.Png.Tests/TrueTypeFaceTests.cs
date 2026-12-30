@@ -405,9 +405,9 @@ public sealed class TrueTypeFaceTests
     [Fact]
     public void A_component_offset_is_scaled_only_when_the_record_asks_for_it()
     {
-        // The format's default is the offset as written; SCALED_COMPONENT_OFFSET asks for it to go
-        // through the component's transform too, and UNSCALED_COMPONENT_OFFSET beside it cancels
-        // that. Half scale, offset (200, 400): scaled it lands at (100, 200).
+        // The format's default is the offset as written; SCALED_COMPONENT_OFFSET asks for it to be
+        // scaled, and FreeType does that also where UNSCALED_COMPONENT_OFFSET stands beside it (FS-06
+        // §13 rule 8). Half scale, offset (200, 400): scaled it lands at (100, 200).
         TrueTypeFace face = Read(SyntheticGlyf.Face(
             Upem,
             longLoca: true,
@@ -425,7 +425,7 @@ public sealed class TrueTypeFaceTests
         Assert.NotNull(contradicted);
         Assert.Equal("M 3.125 -6.25 L 4.6875 -6.25 L 4.6875 -7.8125 L 3.125 -7.8125 Z", Render(scaled));
         Assert.Equal("M 6.25 -12.5 L 7.8125 -12.5 L 7.8125 -14.0625 L 6.25 -14.0625 Z", Render(asWritten));
-        Assert.Equal(Render(asWritten), Render(contradicted));
+        Assert.Equal(Render(scaled), Render(contradicted));
     }
 
     [Fact]
@@ -529,7 +529,7 @@ public sealed class TrueTypeFaceTests
 
         InvalidOperationException failure = Assert.Throws<InvalidOperationException>(() => face.Outline(1, SizePt));
 
-        Assert.Contains("Glyph 1 was asked of a face whose loca covers 1 glyphs", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("Glyph 1 was asked of a face of 1 glyphs", failure.Message, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -549,17 +549,13 @@ public sealed class TrueTypeFaceTests
     [Fact]
     public void Bytes_without_glyf_and_loca_are_not_this_readers()
     {
-        // Each of these is handed on to SkiaSharp by the rasteriser: bytes that are not an sfnt at
-        // all, a 'ttcf' collection (FS-06 OPEN-7 has the resolver refuse those first), an 'OTTO'
-        // face whose outlines are charstrings — FS-07 OPEN-14's open half — and a TrueType face with
-        // no outline tables. None is refused here, because SkiaSharp's own refusal is the one whose
-        // message a caller already knows.
+        // Bytes that are not an sfnt at all, a 'ttcf' collection (FS-06 OPEN-7 has the resolver refuse
+        // those first), and a face with no outline tables. The rasteriser refuses each, naming the
+        // font: no platform scaler is asked for anything.
         Assert.False(TrueTypeFace.TryRead("not an sfnt"u8.ToArray(), out _));
         Assert.False(TrueTypeFace.TryRead(new byte[5], out _));
         Assert.False(TrueTypeFace.TryRead(
             SyntheticGlyf.Assemble(0x74746366, ("head", SyntheticGlyf.Head(1000, 0))), out _));
-        Assert.False(TrueTypeFace.TryRead(
-            SyntheticGlyf.Assemble(0x4F54544F, ("head", SyntheticGlyf.Head(1000, 0)), ("maxp", SyntheticGlyf.Maxp(1)), ("CFF ", [1, 0, 4, 1])), out _));
         Assert.False(TrueTypeFace.TryRead(
             SyntheticGlyf.Assemble(0x00010000, ("head", SyntheticGlyf.Head(1000, 0)), ("maxp", SyntheticGlyf.Maxp(1))), out _));
     }
@@ -725,16 +721,16 @@ public sealed class TrueTypeFaceTests
         {
             using SKPath? decoded = read.Outline((ushort)gid, SizePt);
             using SKPath? raw = font.GetGlyphPath((ushort)gid);
-            bool scalerHasOutline = raw is not null && !raw.IsEmpty;
-            if (decoded is null || !scalerHasOutline)
+            SKPath? scaler = raw is { IsEmpty: false } ? raw : null;
+            if (decoded is null || scaler is null)
             {
                 Assert.True(
-                    decoded is null == !scalerHasOutline,
-                    $"{name} gid {gid}: the glyf reader {(decoded is null ? "found no outline" : "found an outline")} where the scaler {(scalerHasOutline ? "found one" : "found none")}.");
+                    decoded is null == scaler is null,
+                    $"{name} gid {gid}: the glyf reader {(decoded is null ? "found no outline" : "found an outline")} where the scaler {(scaler is null ? "found none" : "found one")}.");
                 continue;
             }
 
-            ScalerOracle.Normalise(raw!, snapped, face.UnitsPerEm, SizePt, snap: true);
+            ScalerOracle.Normalise(scaler, snapped, face.UnitsPerEm, SizePt, snap: true);
 
             compared++;
             (int max, int bytes, bool anyInk) = raster.Compare(decoded, snapped);

@@ -51,23 +51,10 @@ public sealed partial class Fs06SubsetContractTests
     private const string SharedOutlineReader = "src/Rendlio.Ir/SfntGlyphOutlines.cs";
 
     /// <summary>
-    /// Every file under <c>src/</c> that decodes a <c>glyf</c> record's contours, in the ordinal
-    /// order <see cref="ReadersUnderSrc"/> returns. Two implementations, three files: the shared
-    /// one, and §13's — <c>SfntGlyphSource</c> extracts the points and composites,
-    /// <c>GlyphOutlineSource</c> walks them into FS-08 §3.1's commands.
+    /// Every file under <c>src/</c> that decodes a <c>glyf</c> record's contours. Named, not derived
+    /// from a path: a path rule is what let a second one stand inside <c>src/Rendlio.Text/</c> unseen.
     /// </summary>
-    /// <remarks>
-    /// <b>Named, not derived from a path.</b> §13's decoder is the residual FS-06 OPEN-19 records
-    /// and RE-1017 folds, so it is admitted here as an exception rather than by a rule — which is
-    /// exactly what the path allow-rule in the two older sweeps could not express, and why they
-    /// stayed green when RE-1003 put a second contour decoder inside <c>src/Rendlio.Text/</c>.
-    /// </remarks>
-    private static readonly string[] ContourDecoders =
-    [
-        SharedOutlineReader,
-        "src/Rendlio.Text/GlyphOutlineSource.cs",
-        "src/Rendlio.Text/SfntGlyphSource.cs",
-    ];
+    private static readonly string[] ContourDecoders = [SharedOutlineReader];
 
     /// <summary>
     /// The payload members of <c>EmbedFont</c>, each mapped to the words §11.6's handoff
@@ -87,6 +74,8 @@ public sealed partial class Fs06SubsetContractTests
         ("gidToUnicode", "gid → unicode string"),
         ("gidToAdvance", "gid → advance"),
         ("unitsPerEm", "unitsPerEm"),
+        ("glyphCount", "maxp.numGlyphs"),
+        ("descriptor", "font descriptor facts"),
     ];
 
     /// <summary>
@@ -281,7 +270,7 @@ public sealed partial class Fs06SubsetContractTests
         // jobs and neither duplicates the other. This front's parses the tables a SUBSET is written
         // from — the directory, `hmtx`, `cmap`, `name`, `post`, the glyph records as bytes — and
         // hands FS-07 §11.6's members across the seam. `Rendlio.Ir`'s decodes ONE thing this front
-        // never decodes, a `glyf` record's contours, and it lives in the leaf both back-ends
+        // never decodes, a glyph's contours, and it lives in the leaf both back-ends
         // reference so that FS-07 §11's raster glyphs and FS-07 §7 row 5's PDF placeholder are one
         // record read twice rather than two decodings agreeing (the argument FS-07 §4 already made
         // for `GlyphPlacement`).
@@ -336,19 +325,15 @@ public sealed partial class Fs06SubsetContractTests
         byConstruction.ShouldContain(SharedOutlineReader);
 
         // Third sweep, and the one neither of the two above can take. Their allow-rule is a path —
-        // "under src/Rendlio.Text/" — which was a proxy for "the subset reader, and it decodes no
-        // contour". RE-1003 retired that proxy by putting a contour decoder there: permitted by
-        // construction, so both sweeps stayed green on a tree that had stopped meeting §11.6's
-        // rule, and the census could not see the very thing it exists to watch. What separates a
-        // contour decoder from a table reader is that it reads TrueType's on-curve flag, the bit
-        // that turns a glyph's points into curve commands — so that is the needle, and the
-        // admitted set is named file by file.
+        // "under src/Rendlio.Text/" — and a contour decoder stood there for a while, permitted by
+        // construction. What separates one from a table reader is that it reads TrueType's on-curve
+        // flag, the bit that turns a glyph's points into curve commands — so that is the needle, and
+        // the admitted set is named file by file.
         ReadersUnderSrc(path => ContourWalk().IsMatch(File.ReadAllText(path))).ShouldBe(
             ContourDecoders,
             "the set of files under src/ that decode a `glyf` record's contours has moved. FS-06 "
-            + "§11.6 admits exactly these three, two of which are OPEN-19's recorded residual; a "
-            + "fourth is one binary format implemented a third time, and a removal is RE-1017's "
-            + "fold — which retires this sweep, OPEN-19 and ContourDecoderAgreementTests together.");
+            + "§11.6 admits one: a second is one binary format read by two pieces of code that are "
+            + "free to disagree about a glyph.");
     }
 
     [Theory]

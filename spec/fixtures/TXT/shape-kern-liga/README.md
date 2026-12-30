@@ -93,7 +93,7 @@ than producing a golden that still looks plausible.
 | committed form | LF endings, no BOM, one trailing LF |
 
 `tests/Rendlio.Text.Tests/TextShaperTests.cs` carries the rest of FS-06 §6 — §6.1 filtering, §6.2
-attach rules, §6.4's chain with its W5003 and `fonts.missing[]` append, and §6.7's W5004.
+attach rules, §6.4's chain with its W5010 or W5003 and `fonts.missing[]` append, and §6.7's W5004.
 
 ## Provenance of the workbook
 

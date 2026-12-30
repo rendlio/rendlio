@@ -4,9 +4,10 @@ using System.Diagnostics.CodeAnalysis;
 namespace Rendlio.Ir;
 
 /// <summary>
-/// One TrueType-flavoured face's glyph outlines, read out of its own <c>glyf</c> record: contour
-/// end points, flags and coordinate deltas decoded by the format's rules, composites placed under
-/// their F2Dot14 transforms, the hinting program skipped.
+/// One face's glyph outlines, read out of the face itself: a <c>glyf</c> record's contour end points,
+/// flags and coordinate deltas decoded by the format's rules, composites placed under their F2Dot14
+/// transforms, the hinting program skipped — or, for an <c>.otf</c> face, the charstring in its
+/// <c>CFF&#160;</c> table (<see cref="CffFontProgram"/>).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -34,16 +35,17 @@ namespace Rendlio.Ir;
 /// <see cref="GlyphPlacement"/>.
 /// </para>
 /// <para>
-/// <b>Two consumers, one record.</b> FS-07 §11 rasterises every PNG text run from it; FS-07 §7 row 5
+/// <b>Three consumers, one record.</b> FS-07 §11 rasterises every PNG text run from it; FS-07 §7 row 5
 /// draws gid 0 from it as PDF path ops, so that a placeholder box on the page and the same box in
-/// the raster are one geometry rather than two derivations of it. FS-06 §11.2 embeds this same
-/// record in the PDF subset with its hinting program dropped, which is what makes "raster geometry
-/// identical to the PDF outlines" one record read twice rather than an agreement to be maintained.
+/// the raster are one geometry rather than two derivations of it; and FS-06 §13 hands it to the
+/// layout, which turns the text of an angled cell. FS-06 §11.2 embeds this same record in the PDF
+/// subset with its hinting program dropped, which is what makes "raster geometry identical to the
+/// PDF outlines" one record read twice rather than an agreement to be maintained.
 /// </para>
 /// <para>
-/// <b>What it reads, and what it deliberately does not.</b> Four tables: <c>head</c> for
-/// <c>unitsPerEm</c> and <c>indexToLocFormat</c>, <c>maxp</c> for <c>numGlyphs</c>, <c>loca</c> and
-/// <c>glyf</c>. Nothing else — no <c>cmap</c>, no <c>name</c>, no <c>hmtx</c>: which code point maps
+/// <b>What it reads, and what it deliberately does not.</b> <c>head</c> for <c>unitsPerEm</c> and
+/// <c>indexToLocFormat</c>, <c>maxp</c> for <c>numGlyphs</c>, and <c>loca</c> with <c>glyf</c> or
+/// <c>CFF&#160;</c>. Nothing else — no <c>cmap</c>, no <c>name</c>, no <c>hmtx</c>: which code point maps
 /// to which glyph is FS-06 §6's and reaches this side as an id, and an advance arrives on FS-06
 /// §11.6's handoff. The hinting program is skipped, because the unhinted outline is the one both
 /// fronts are specified to draw (FS-06 §11.2), and <c>ROUND_XY_TO_GRID</c>, a hinting-time
@@ -72,6 +74,13 @@ public sealed class SfntGlyphOutlines
     /// </summary>
     public const int MaxPoints = ushort.MaxValue;
 
+    /// <summary>
+    /// The most components one glyph may be built from, counted over all levels. Depth alone does not
+    /// bound the work: sixteen levels of a composite that names the next one a thousand times never
+    /// reach <see cref="MaxPoints"/> if the last glyph is empty.
+    /// </summary>
+    public const int MaxComponents = ushort.MaxValue;
+
     private const uint VersionTrueType = 0x00010000;
     private const uint VersionAppleTrueType = 0x74727565; // 'true'
     private const uint VersionOpenTypeCff = 0x4F54544F;   // 'OTTO'
@@ -83,6 +92,7 @@ public sealed class SfntGlyphOutlines
     private const uint MaxpTag = ((uint)'m' << 24) | ((uint)'a' << 16) | ((uint)'x' << 8) | 'p';
     private const uint LocaTag = ((uint)'l' << 24) | ((uint)'o' << 16) | ((uint)'c' << 8) | 'a';
     private const uint GlyfTag = ((uint)'g' << 24) | ((uint)'l' << 16) | ((uint)'y' << 8) | 'f';
+    private const uint CffTag = ((uint)'C' << 24) | ((uint)'F' << 16) | ((uint)'F' << 8) | ' ';
 
     private const int HeadUnitsPerEmOffset = 18;
     private const int HeadIndexToLocFormatOffset = 50;
@@ -109,31 +119,45 @@ public sealed class SfntGlyphOutlines
     private const int HaveXAndYScale = 0x0040;
     private const int HaveTwoByTwo = 0x0080;
     private const int ScaledComponentOffset = 0x0800;
-    private const int UnscaledComponentOffset = 0x1000;
 
     /// <summary>One F2Dot14 unit: the transform fields are 2.14 fixed point.</summary>
     private const double F2Dot14 = 1.0 / 16384.0;
 
     private readonly ReadOnlyMemory<byte> _glyf;
     private readonly uint[] _offsets;
+    private readonly CffFontProgram? _cff;
     private readonly string _provenance;
 
-    private SfntGlyphOutlines(int unitsPerEm, ReadOnlyMemory<byte> glyf, uint[] offsets, string provenance)
+    private SfntGlyphOutlines(
+        int unitsPerEm,
+        int glyphCount,
+        ReadOnlyMemory<byte> glyf,
+        uint[] offsets,
+        CffFontProgram? cff,
+        string provenance)
     {
         UnitsPerEm = unitsPerEm;
+        GlyphCount = glyphCount;
         _glyf = glyf;
         _offsets = offsets;
+        _cff = cff;
         _provenance = provenance;
     }
 
     /// <summary><c>head.unitsPerEm</c> — the em square in design units, never zero.</summary>
     public int UnitsPerEm { get; }
 
-    /// <summary>How many glyphs <c>loca</c> indexes — <c>maxp.numGlyphs</c>.</summary>
-    public int GlyphCount => _offsets.Length - 1;
+    /// <summary>How many glyphs the face defines — <c>maxp.numGlyphs</c>.</summary>
+    public int GlyphCount { get; }
 
     /// <summary>
-    /// Reads one face's outline tables, when the bytes are a TrueType-flavoured sfnt.
+    /// The width of the upright stems in design units, where the face states it itself: an <c>.otf</c>
+    /// face may, a TrueType one has no place for it.
+    /// </summary>
+    public double? StandardVerticalStem => _cff?.StandardVerticalStem;
+
+    /// <summary>
+    /// Reads one face's outline tables, when the bytes are an sfnt that has some.
     /// </summary>
     /// <param name="face">The complete font file, or the FS-06 §11 subset of one.</param>
     /// <param name="provenance">
@@ -143,17 +167,18 @@ public sealed class SfntGlyphOutlines
     /// </param>
     /// <param name="read">The face, or <see langword="null"/> when the bytes are not this reader's.</param>
     /// <returns>
-    /// <see langword="true"/> when the bytes are an sfnt whose directory declares both <c>glyf</c>
-    /// and <c>loca</c> inside the file. <see langword="false"/> for anything else — bytes that are
-    /// not an sfnt, a <c>ttcf</c> collection, an <c>OTTO</c> face, a face with neither table, or a
+    /// <see langword="true"/> when the bytes are an sfnt whose directory declares <c>glyf</c> and
+    /// <c>loca</c>, or <c>CFF&#160;</c>, inside the file. <see langword="false"/> for anything else —
+    /// bytes that are not an sfnt, a <c>ttcf</c> collection, a face with no such table, or a
     /// directory that does not fit the file — which leaves the caller to decide what a face this
     /// reader cannot serve means on its own front.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="provenance"/> is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">
-    /// The bytes declare <c>glyf</c> and <c>loca</c> but carry exactly one of them, no <c>head</c> or
-    /// <c>maxp</c> long enough to read, an <c>indexToLocFormat</c> that is neither 0 nor 1, a
-    /// <c>loca</c> too short for <c>numGlyphs</c>, or offsets that decrease or run past <c>glyf</c>.
+    /// The bytes carry exactly one of <c>glyf</c> and <c>loca</c>, no <c>head</c> or <c>maxp</c> long
+    /// enough to read, an <c>indexToLocFormat</c> that is neither 0 nor 1, a <c>loca</c> too short for
+    /// <c>numGlyphs</c>, offsets that decrease or run past <c>glyf</c>, or a <c>CFF&#160;</c> table that
+    /// does not hold what its own offsets say.
     /// </exception>
     public static bool TryRead(
         ReadOnlyMemory<byte> face,
@@ -186,8 +211,8 @@ public sealed class SfntGlyphOutlines
             return false;
         }
 
-        ReadOnlyMemory<byte> head = default, maxp = default, loca = default, glyf = default;
-        bool hasHead = false, hasMaxp = false, hasLoca = false, hasGlyf = false;
+        ReadOnlyMemory<byte> head = default, maxp = default, loca = default, glyf = default, cff = default;
+        bool hasHead = false, hasMaxp = false, hasLoca = false, hasGlyf = false, hasCff = false;
         for (int index = 0; index < tableCount; index++)
         {
             int record = OffsetTableLength + (index * DirectoryRecordLength);
@@ -224,12 +249,16 @@ public sealed class SfntGlyphOutlines
                     glyf = table;
                     hasGlyf = true;
                     break;
+                case CffTag when !hasCff:
+                    cff = table;
+                    hasCff = true;
+                    break;
                 default:
                     break;
             }
         }
 
-        if (!hasGlyf && !hasLoca)
+        if (!hasGlyf && !hasLoca && !hasCff)
         {
             return false;
         }
@@ -238,21 +267,21 @@ public sealed class SfntGlyphOutlines
         {
             throw new InvalidOperationException(
                 "The face carries '" + (hasGlyf ? "glyf" : "loca") + "' without '"
-                + (hasGlyf ? "loca" : "glyf") + "'; neither table means anything without the other, "
-                + "so the face is malformed rather than CFF-flavoured. " + provenance);
+                + (hasGlyf ? "loca" : "glyf") + "'; neither table means anything without the other. "
+                + provenance);
         }
 
         if (!hasHead || head.Length < HeadMinimumLength)
         {
             throw new InvalidOperationException(
-                "The face carries glyf and loca but no 'head' table long enough to read unitsPerEm "
+                "The face carries outlines but no 'head' table long enough to read unitsPerEm "
                 + "and indexToLocFormat from. " + provenance);
         }
 
         if (!hasMaxp || maxp.Length < MaxpMinimumLength)
         {
             throw new InvalidOperationException(
-                "The face carries glyf and loca but no 'maxp' table long enough to read numGlyphs "
+                "The face carries outlines but no 'maxp' table long enough to read numGlyphs "
                 + "from. " + provenance);
         }
 
@@ -262,6 +291,20 @@ public sealed class SfntGlyphOutlines
             throw new InvalidOperationException("The face declares head.unitsPerEm = 0. " + provenance);
         }
 
+        int glyphCount = BinaryPrimitives.ReadUInt16BigEndian(maxp.Span[MaxpNumGlyphsOffset..]);
+        if (!hasGlyf)
+        {
+            var program = CffFontProgram.Read(cff, provenance);
+            if (program.GlyphCount < glyphCount)
+            {
+                throw new InvalidOperationException(FormattableString.Invariant(
+                    $"The face declares {glyphCount} glyphs and its CFF table holds {program.GlyphCount}. {provenance}"));
+            }
+
+            read = new SfntGlyphOutlines(unitsPerEm, glyphCount, default, [], program, provenance);
+            return true;
+        }
+
         short indexToLocFormat = BinaryPrimitives.ReadInt16BigEndian(head.Span[HeadIndexToLocFormatOffset..]);
         if (indexToLocFormat is not (0 or 1))
         {
@@ -269,7 +312,6 @@ public sealed class SfntGlyphOutlines
                 $"The face declares head.indexToLocFormat = {indexToLocFormat}, which is neither the short (0) nor the long (1) loca format. {provenance}"));
         }
 
-        int glyphCount = BinaryPrimitives.ReadUInt16BigEndian(maxp.Span[MaxpNumGlyphsOffset..]);
         int entries = glyphCount + 1;
         int entrySize = indexToLocFormat == 0 ? sizeof(ushort) : sizeof(uint);
         if (loca.Length < entries * entrySize)
@@ -302,7 +344,7 @@ public sealed class SfntGlyphOutlines
                 $"The face's loca ends at {offsets[entries - 1]}, past its {glyf.Length}-byte glyf table. {provenance}"));
         }
 
-        read = new SfntGlyphOutlines(unitsPerEm, glyf, offsets, provenance);
+        read = new SfntGlyphOutlines(unitsPerEm, glyphCount, glyf, offsets, cff: null, provenance);
         return true;
     }
 
@@ -323,8 +365,9 @@ public sealed class SfntGlyphOutlines
     /// <exception cref="InvalidOperationException">
     /// <paramref name="gid"/> is not one this face defines, or its record — or a component's — is
     /// malformed: it ends inside a field it declares, its contour end points do not ascend, a
-    /// composite nests past <see cref="MaxCompositeDepth"/>, grows past <see cref="MaxPoints"/>, or
-    /// matches a point neither glyph has.
+    /// composite nests past <see cref="MaxCompositeDepth"/>, grows past <see cref="MaxPoints"/> or
+    /// <see cref="MaxComponents"/>, or matches a point neither glyph has; or its charstring cannot be
+    /// run.
     /// </exception>
     /// <remarks>
     /// <para>
@@ -362,7 +405,12 @@ public sealed class SfntGlyphOutlines
         if (gid >= GlyphCount)
         {
             throw new InvalidOperationException(FormattableString.Invariant(
-                $"Glyph {gid} was asked of a face whose loca covers {GlyphCount} glyphs. The IR carries glyph ids a shaper produced over the face its fontId names, so an id past the face is a wiring fault and the page is refused rather than drawn with the glyph missing (FS-00 §10). {_provenance}"));
+                $"Glyph {gid} was asked of a face of {GlyphCount} glyphs. The IR carries glyph ids a shaper produced over the face its fontId names, so an id past the face is a wiring fault and the page is refused rather than drawn with the glyph missing (FS-00 §10). {_provenance}"));
+        }
+
+        if (_cff is not null)
+        {
+            return WalkCharstring(_cff, gid, sizePt, sink);
         }
 
         Contours contours = new();
@@ -410,6 +458,56 @@ public sealed class SfntGlyphOutlines
         return Walk(gid, sizePt, sink) ? sink.Segments : null;
     }
 
+    /// <summary>
+    /// One glyph of an <c>.otf</c> face: its charstring's contours, scaled as a <c>glyf</c> record's are.
+    /// </summary>
+    private bool WalkCharstring(CffFontProgram cff, ushort gid, double sizePt, IGlyphOutlineSink sink)
+    {
+        CubicContours contours = new();
+        cff.Run(gid, contours);
+        double[]? matrix = cff.MatrixOf(gid, UnitsPerEm);
+        List<double> points = contours.Points;
+
+        (double X, double Y) At(int index)
+        {
+            double x = points[index];
+            double y = points[index + 1];
+            return matrix is null
+                ? (X(x, sizePt), Y(y, sizePt))
+                : (((matrix[0] * x) + (matrix[2] * y) + matrix[4]) * sizePt,
+                    (0.0 - ((matrix[1] * x) + (matrix[3] * y) + matrix[5])) * sizePt);
+        }
+
+        int point = 0;
+        int segment = 0;
+        foreach ((int segments, _) in contours.Ends)
+        {
+            (double startX, double startY) = At(point);
+            sink.MoveTo(startX, startY);
+            point += 2;
+            for (; segment < segments; segment++)
+            {
+                (double x, double y) = At(point);
+                if (contours.Curves[segment])
+                {
+                    (double x2, double y2) = At(point + 2);
+                    (double endX, double endY) = At(point + 4);
+                    sink.CubicTo(x, y, x2, y2, endX, endY);
+                    point += 6;
+                }
+                else
+                {
+                    sink.LineTo(x, y);
+                    point += 2;
+                }
+            }
+
+            sink.Close();
+        }
+
+        return contours.Ends.Count > 0;
+    }
+
     private static double ReadF2Dot14(ReadOnlySpan<byte> record, int offset) =>
         BinaryPrimitives.ReadInt16BigEndian(record[offset..]) * F2Dot14;
 
@@ -423,8 +521,10 @@ public sealed class SfntGlyphOutlines
         ReadOnlySpan<byte> record = Record(gid);
         if (record.Length < GlyphHeaderLength)
         {
-            // An empty record is how a face spells a glyph with no outline — a space — and a
-            // record shorter than a header describes nothing either; both draw nothing.
+            // An empty record is how a face spells a glyph with no outline — a space. One too short
+            // for its own header is malformed, and it is drawn as nothing on purpose: FreeType
+            // refuses the glyph and goes on with the face, so every viewer of the PDF that embeds
+            // this record draws nothing for it too.
             return;
         }
 
@@ -639,8 +739,25 @@ public sealed class SfntGlyphOutlines
                     $"Glyph {gid} is composed of glyph {component}, which a face of {GlyphCount} glyphs does not define. {_provenance}"));
             }
 
+            if (++into.Components > MaxComponents)
+            {
+                throw new InvalidOperationException(FormattableString.Invariant(
+                    $"Glyph {gid} is built from more than {MaxComponents} components. {_provenance}"));
+            }
+
             int first = into.Count;
             Decode(component, into, depth + 1);
+            if (into.Count == first)
+            {
+                // A component without a point has nothing to be placed and no point to be matched.
+                // FreeType goes on to the next one before it looks at either.
+                if ((flags & MoreComponents) == 0)
+                {
+                    return;
+                }
+
+                continue;
+            }
 
             if (haveTransform)
             {
@@ -652,17 +769,16 @@ public sealed class SfntGlyphOutlines
             {
                 dx = arg1;
                 dy = arg2;
-                if (haveTransform
-                    && (flags & ScaledComponentOffset) != 0
-                    && (flags & UnscaledComponentOffset) == 0)
+                if (haveTransform && (flags & ScaledComponentOffset) != 0)
                 {
-                    // The flag's own definition: the offset is designed to be scaled by the
-                    // component's transform. Absent, or contradicted by UNSCALED_COMPONENT_OFFSET,
-                    // the offset is applied as written, the format's default.
-                    double sx = (a * dx) + (c * dy);
-                    double sy = (b * dx) + (d * dy);
-                    dx = sx;
-                    dy = sy;
+                    // The format says that the offset is scaled and not how. This is FreeType's
+                    // answer — each axis by the length of its row of the transform, whatever
+                    // UNSCALED_COMPONENT_OFFSET says beside it — because FreeType draws the PDF in
+                    // Chrome, in MuPDF and in the viewers of Linux, and the raster has to agree with
+                    // them. It parts from pushing the offset through the transform as soon as the
+                    // component is mirrored or sheared.
+                    dx *= Math.Sqrt((a * a) + (c * c));
+                    dy *= Math.Sqrt((b * b) + (d * d));
                 }
             }
             else
@@ -818,8 +934,11 @@ public sealed class SfntGlyphOutlines
         return true;
     }
 
-    /// <summary>A design-unit x as points: <c>units × sizePt / unitsPerEm</c>.</summary>
-    private double X(double units, double sizePt) => units * sizePt / UnitsPerEm;
+    /// <summary>
+    /// A design-unit x as points: <c>units × sizePt / unitsPerEm</c>. Adding zero turns the <c>-0</c> a
+    /// mirrored component can leave into <c>+0</c>, so that two runs of one glyph never differ in it.
+    /// </summary>
+    private double X(double units, double sizePt) => (units * sizePt / UnitsPerEm) + 0.0;
 
     /// <summary>A design-unit y as points, y down (FS-00 §6). <c>0.0 - y</c> rather than <c>-y</c> so a zero stays +0.</summary>
     private double Y(double units, double sizePt) => (0.0 - units) * sizePt / UnitsPerEm;
@@ -835,6 +954,9 @@ public sealed class SfntGlyphOutlines
 
         /// <summary>The index of each contour's last point, ascending.</summary>
         internal List<int> Ends { get; } = [];
+
+        /// <summary>How many components have been placed, on every level.</summary>
+        internal int Components { get; set; }
 
         internal int Count => Xs.Count;
 
@@ -914,6 +1036,14 @@ public sealed class SfntGlyphOutlines
                     x,
                     y,
                 ]));
+            _x = x;
+            _y = y;
+        }
+
+        /// <inheritdoc/>
+        public void CubicTo(double control1X, double control1Y, double control2X, double control2Y, double x, double y)
+        {
+            _segments.Add(new IrPathSeg('C', [control1X, control1Y, control2X, control2Y, x, y]));
             _x = x;
             _y = y;
         }

@@ -75,12 +75,12 @@ internal sealed class RecordingEmitter : IPdfEmitter
     public void EmbedFont(IrFont font, ReadOnlyMemory<byte> subsetBytes, string subsetTag,
                           IReadOnlyList<ushort> usedGids, IReadOnlyDictionary<ushort, string> gidToUnicode,
                           IReadOnlyDictionary<ushort, ushort> gidToAdvance, ushort unitsPerEm,
-                          ushort glyphCount, SyntheticStyle synthetic)
+                          ushort glyphCount, SyntheticStyle synthetic, FontDescriptorFacts descriptor)
     {
         _calls.Add(nameof(IPdfEmitter.EmbedFont));
         _fonts.Add(new EmbeddedFont(
             font, subsetBytes, subsetTag, usedGids, gidToUnicode, gidToAdvance, unitsPerEm, glyphCount,
-            synthetic));
+            synthetic, descriptor));
     }
 
     /// <inheritdoc/>
@@ -174,6 +174,7 @@ internal sealed class RecordingEmitter : IPdfEmitter
     /// <param name="UnitsPerEm">The face's em square.</param>
     /// <param name="GlyphCount">The subset program's <c>maxp.numGlyphs</c>, as handed over.</param>
     /// <param name="Synthetic">FS-06 §14's flags, as handed over.</param>
+    /// <param name="Descriptor">What its font descriptor states.</param>
     internal sealed record EmbeddedFont(
         IrFont Font,
         ReadOnlyMemory<byte> SubsetBytes,
@@ -183,7 +184,8 @@ internal sealed class RecordingEmitter : IPdfEmitter
         IReadOnlyDictionary<ushort, ushort> GidToAdvance,
         ushort UnitsPerEm,
         ushort GlyphCount,
-        SyntheticStyle Synthetic)
+        SyntheticStyle Synthetic,
+        FontDescriptorFacts Descriptor)
     {
         /// <summary>The <c>IrFont.Id</c> of <see cref="Font"/> — the key the driver looked the payload up by.</summary>
         internal int FontId => Font.Id;

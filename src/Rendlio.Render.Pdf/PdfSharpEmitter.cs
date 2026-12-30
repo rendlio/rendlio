@@ -143,8 +143,8 @@ namespace Rendlio.Render.Pdf;
 /// <b>A font is six objects this type assembles by hand, and PdfSharp never parses it.</b> ADR-001
 /// Addendum A §A.6 instruction 1 is the single condition swap criterion 3's pass depends on — no
 /// <c>XFont</c>, no <c>XGraphics</c>, no <c>AddCharacters</c> — so <see cref="EmbedFont"/> builds
-/// FS-07 §4's Type0 dictionary, its CIDFontType2 descendant, the font descriptor, the
-/// <c>FontFile2</c> stream, the <c>CIDSet</c> stream and the <c>ToUnicode</c> stream as plain
+/// FS-07 §4's Type0 dictionary, its CIDFont descendant, the font descriptor, the stream with the
+/// font program, the <c>CIDSet</c> stream and the <c>ToUnicode</c> stream as plain
 /// dictionaries and streams, adds them through <c>Internals.AddObject</c> in that order — FS-07
 /// §8.3's "font descriptor, font file, CIDSet, ToUnicode adjacent", six consecutive numbers per
 /// font, in <c>fonts[]</c> order, inside the <see cref="Fs07ObjectSlot.Fonts"/> slot — and copies
@@ -257,22 +257,6 @@ public sealed class PdfSharpEmitter : IPdfEmitter
     /// </para>
     /// </remarks>
     public int NotdefPlaceholders { get; private set; }
-
-    /// <summary>
-    /// How many missing glyphs this document had to omit because their font's embedded subset is
-    /// CFF-flavoured and carries no <c>glyf</c> outline to draw as a placeholder — the
-    /// <c>{count}</c> W7004 carries (FS-07 OPEN-19), summed off each page's writer as
-    /// <see cref="EndPage"/> closes it.
-    /// </summary>
-    /// <remarks>
-    /// Off the seam for the reason <see cref="NotdefPlaceholders"/> is, and beside it rather than
-    /// inside it because the two are different findings about different glyphs:
-    /// <see cref="PdfNotdefPlaceholders.Record"/> turns this one into W7004 plus an
-    /// <c>unsupported</c> occurrence of <c>F-PDF-a2b</c>, and that one into W7002 plus a
-    /// <c>rendered</c> one. Always zero under <see cref="PdfProfile.Pdf17"/>, where gid 0 is shown
-    /// like any other glyph and no outline is needed.
-    /// </remarks>
-    public int NotdefOutlinesUnavailable { get; private set; }
 
     /// <summary>
     /// What FS-07 §6's table decided for each <c>images[]</c> entry, in that array's order — one
@@ -578,7 +562,8 @@ public sealed class PdfSharpEmitter : IPdfEmitter
         IReadOnlyDictionary<ushort, ushort> gidToAdvance,
         ushort unitsPerEm,
         ushort glyphCount,
-        SyntheticStyle synthetic)
+        SyntheticStyle synthetic,
+        FontDescriptorFacts descriptor)
     {
         PdfDocument document = Document;
         ArgumentNullException.ThrowIfNull(font);
@@ -602,22 +587,26 @@ public sealed class PdfSharpEmitter : IPdfEmitter
         // a malformed handoff is refused before any object exists.
         var embedded = new PdfEmbeddedFont(
             font, subsetBytes, subsetTag, usedGids, gidToUnicode, gidToAdvance, unitsPerEm, glyphCount,
-            synthetic);
+            synthetic, descriptor);
 
         // Fs07ObjectSlot.Fonts: six objects, created before any is filled so their numbers are
         // consecutive, in §8.3's order — the Type0 font, its CIDFont, then "font descriptor, font
-        // file, CIDSet, ToUnicode adjacent".
+        // file, CIDSet, ToUnicode adjacent". A CFF program has no CIDSet (§7 row 6), and is five.
         var type0 = new PdfDictionary(document);
         var cidFont = new PdfDictionary(document);
-        var descriptor = new PdfDictionary(document);
+        var fontDescriptor = new PdfDictionary(document);
         var fontProgram = new PdfDictionary(document);
-        var cidSet = new PdfDictionary(document);
+        PdfDictionary? cidSet = embedded.IsCff ? null : new PdfDictionary(document);
         var toUnicode = new PdfDictionary(document);
         document.Internals.AddObject(type0);
         document.Internals.AddObject(cidFont);
-        document.Internals.AddObject(descriptor);
+        document.Internals.AddObject(fontDescriptor);
         document.Internals.AddObject(fontProgram);
-        document.Internals.AddObject(cidSet);
+        if (cidSet is not null)
+        {
+            document.Internals.AddObject(cidSet);
+        }
+
         document.Internals.AddObject(toUnicode);
 
         // ADR-001 Addendum A §A.6 instruction 3: TAG+Family, composed in exactly one place —
@@ -639,44 +628,62 @@ public sealed class PdfSharpEmitter : IPdfEmitter
         type0.Elements.SetReference("/ToUnicode", toUnicode);
 
         cidFont.Elements.SetName("/Type", "/Font");
-        cidFont.Elements.SetName("/Subtype", "/CIDFontType2");
+        cidFont.Elements.SetName("/Subtype", embedded.IsCff ? "/CIDFontType0" : "/CIDFontType2");
         cidFont.Elements["/BaseFont"] = new PdfLiteral(baseFont);
         var systemInfo = new PdfDictionary(document);
         systemInfo.Elements.SetString("/Registry", "Adobe");
         systemInfo.Elements.SetString("/Ordering", "Identity");
         systemInfo.Elements.SetInteger("/Supplement", 0);
         cidFont.Elements["/CIDSystemInfo"] = systemInfo;
-        cidFont.Elements.SetReference("/FontDescriptor", descriptor);
+        cidFont.Elements.SetReference("/FontDescriptor", fontDescriptor);
 
         // Written as a literal so its spelling is PdfEmbeddedFont's: FS-07 §4 item 2 requires the
         // nominal advance to read the number actually written, and PdfSharp's own real formatting
         // would round the quotient a second way.
         cidFont.Elements["/W"] = new PdfLiteral(embedded.WidthsArray());
 
-        // The default value, stated: with Identity-H over FS-06 §11.3's unrenumbered glyphs, a CID
-        // is a GID. ISO 19005-2 §6.2.11.3.3 requires the entry on a Type 2 CIDFont.
-        cidFont.Elements.SetName("/CIDToGIDMap", "/Identity");
+        if (!embedded.IsCff)
+        {
+            // The default value, stated: with Identity-H over FS-06 §11.3's unrenumbered glyphs, a CID
+            // is a GID. ISO 19005-2 §6.2.11.3.3 requires the entry on a Type 2 CIDFont, and ISO 32000-1
+            // table 117 has it on no other: a CFF program maps its codes itself.
+            cidFont.Elements.SetName("/CIDToGIDMap", "/Identity");
+        }
 
-        descriptor.Elements.SetName("/Type", "/FontDescriptor");
-        descriptor.Elements["/FontName"] = new PdfLiteral(baseFont);
-        descriptor.Elements.SetInteger("/Flags", embedded.Flags);
-        descriptor.Elements["/FontBBox"] = new PdfLiteral(FallbackFontBBox());
-        descriptor.Elements.SetInteger("/ItalicAngle", PdfEmbeddedFont.FallbackMetric);
-        descriptor.Elements.SetInteger("/Ascent", PdfEmbeddedFont.FallbackMetric);
-        descriptor.Elements.SetInteger("/Descent", PdfEmbeddedFont.FallbackMetric);
-        descriptor.Elements.SetInteger("/CapHeight", PdfEmbeddedFont.FallbackMetric);
-        descriptor.Elements.SetInteger("/StemV", PdfEmbeddedFont.FallbackMetric);
-        descriptor.Elements.SetReference("/FontFile2", fontProgram);
-        descriptor.Elements.SetReference("/CIDSet", cidSet);
+        fontDescriptor.Elements.SetName("/Type", "/FontDescriptor");
+        fontDescriptor.Elements["/FontName"] = new PdfLiteral(baseFont);
+        fontDescriptor.Elements.SetInteger("/Flags", embedded.Flags);
+        fontDescriptor.Elements["/FontBBox"] = new PdfLiteral(embedded.FontBBox);
+        fontDescriptor.Elements["/ItalicAngle"] = new PdfLiteral(embedded.ItalicAngle);
+        fontDescriptor.Elements.SetInteger("/Ascent", embedded.Ascent);
+        fontDescriptor.Elements.SetInteger("/Descent", embedded.Descent);
+        if (embedded.CapHeight is { } capHeight)
+        {
+            fontDescriptor.Elements.SetInteger("/CapHeight", capHeight);
+        }
+
+        fontDescriptor.Elements.SetInteger("/StemV", embedded.StemV);
+        fontDescriptor.Elements.SetReference(embedded.IsCff ? "/FontFile3" : "/FontFile2", fontProgram);
 
         // §A.6 instruction 2: the bytes verbatim, deflated by FS-07 §8.4's compressor and by nothing
-        // else, and /Length1 is the length of the uncompressed font program.
+        // else, and /Length1 is the length of the uncompressed TrueType program (ISO 32000-1 table 127).
         fontProgram.CreateStream(_flate.Compress(embedded.SubsetBytes.Span));
         fontProgram.Elements["/Filter"] = new PdfName("/FlateDecode");
-        fontProgram.Elements.SetInteger("/Length1", embedded.SubsetBytes.Length);
+        if (embedded.IsCff)
+        {
+            fontProgram.Elements.SetName("/Subtype", "/OpenType");
+        }
+        else
+        {
+            fontProgram.Elements.SetInteger("/Length1", embedded.SubsetBytes.Length);
+        }
 
-        cidSet.CreateStream(_flate.Compress(embedded.CidSet()));
-        cidSet.Elements["/Filter"] = new PdfName("/FlateDecode");
+        if (cidSet is not null)
+        {
+            fontDescriptor.Elements.SetReference("/CIDSet", cidSet);
+            cidSet.CreateStream(_flate.Compress(embedded.CidSet()));
+            cidSet.Elements["/Filter"] = new PdfName("/FlateDecode");
+        }
 
         toUnicode.CreateStream(_flate.Compress(Encoding.ASCII.GetBytes(embedded.ToUnicodeCMap())));
         toUnicode.Elements["/Filter"] = new PdfName("/FlateDecode");
@@ -1032,7 +1039,6 @@ public sealed class PdfSharpEmitter : IPdfEmitter
         // emitter is the only thing that outlives every page, and W7002 and W7004 are each one
         // entry for the document.
         NotdefPlaceholders += content.NotdefPlaceholders;
-        NotdefOutlinesUnavailable += content.NotdefOutlinesUnavailable;
 
         _openPage = null;
         _openContent = null;
@@ -1388,17 +1394,6 @@ public sealed class PdfSharpEmitter : IPdfEmitter
         }
 
         return XUnit.FromPoint(valuePt);
-    }
-
-    /// <summary>
-    /// The descriptor's <c>/FontBBox</c> under FS-07 OPEN-16's fallback — four copies of
-    /// <see cref="PdfEmbeddedFont.FallbackMetric"/>, as one literal.
-    /// </summary>
-    /// <returns>The array, brackets included.</returns>
-    private static string FallbackFontBBox()
-    {
-        string metric = PdfEmbeddedFont.FallbackMetric.ToString(CultureInfo.InvariantCulture);
-        return "[" + metric + " " + metric + " " + metric + " " + metric + "]";
     }
 
     /// <summary>The open document, or the reason there is none.</summary>

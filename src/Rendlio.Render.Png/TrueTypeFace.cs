@@ -61,20 +61,10 @@ namespace Rendlio.Render.Png;
 /// <c>PNG/pdf-raster-agreement</c> measures.
 /// </para>
 /// <para>
-/// <b>What it reads, and what it deliberately does not.</b> Four tables: <c>head</c> for
-/// <c>unitsPerEm</c> and <c>indexToLocFormat</c>, <c>maxp</c> for <c>numGlyphs</c>, <c>loca</c>
-/// and <c>glyf</c>. Simple glyphs decode by the format's own rules — repeat flags, short and
-/// same-as-previous vectors, on- and off-curve points with the implied on-curve midpoint between
-/// two consecutive off-curve ones, and a contour whose first point is off-curve starting at its
-/// last on-curve point or, when there is none, at the midpoint of its last and first points, the
-/// rule every TrueType decomposer applies. Composite glyphs place each component by its offset or
-/// by matching one of its points to one of the parent's, under its F2Dot14 transform, with the
-/// offset itself transformed only when <c>SCALED_COMPONENT_OFFSET</c> asks for it. The hinting
-/// program is skipped — the unhinted outline is the one both fronts are specified to draw (FS-06
-/// §11.2, and the Scope table there puts hinting <b>Out</b>) — and <c>ROUND_XY_TO_GRID</c>, a
-/// hinting-time instruction, is not applied. No table beyond the four is touched: this project must
-/// not become a second font resolver, and everything else about a face — its family, its metrics,
-/// its coverage — reaches this front through FS-06's own seams.
+/// <b>It reads no table itself.</b> <see cref="SfntGlyphOutlines"/> decodes the face, a <c>glyf</c>
+/// record by TrueType's rules or, in an <c>.otf</c> face, a charstring (FS-06 §13), and tells there
+/// which tables it touches. This project must not become a second font resolver: everything else about
+/// a face — its family, its metrics, its coverage — reaches this front through FS-06's own seams.
 /// </para>
 /// </remarks>
 internal sealed class TrueTypeFace
@@ -102,25 +92,21 @@ internal sealed class TrueTypeFace
     /// <summary><c>head.unitsPerEm</c> — the em square in design units, never zero.</summary>
     internal int UnitsPerEm => _outlines.UnitsPerEm;
 
-    /// <summary>How many glyphs <c>loca</c> indexes — <c>maxp.numGlyphs</c>.</summary>
+    /// <summary>How many glyphs the face defines — <c>maxp.numGlyphs</c>.</summary>
     internal int GlyphCount => _outlines.GlyphCount;
 
     /// <summary>
-    /// Reads one face's outline tables, when the bytes are a TrueType-flavoured sfnt.
+    /// Reads one face's outline tables, when the bytes are an sfnt that has some.
     /// </summary>
     /// <param name="face">The complete font file, as <see cref="IFontFaceSource.FaceBytes"/> hands it over.</param>
     /// <param name="read">The face, or <see langword="null"/> when the bytes are not this reader's.</param>
     /// <returns>
-    /// <see langword="true"/> when the bytes are an sfnt whose directory declares both <c>glyf</c>
-    /// and <c>loca</c> inside the file. <see langword="false"/> for anything else — bytes that are
-    /// not an sfnt, a <c>ttcf</c> collection, an <c>OTTO</c> face, a face with neither table, or a
-    /// directory that does not fit the file — which the caller hands to SkiaSharp instead, so that
-    /// bytes SkiaSharp cannot read either are refused with the message that names that.
+    /// <see langword="true"/> when the bytes are an sfnt whose directory declares <c>glyf</c> and
+    /// <c>loca</c>, or <c>CFF&#160;</c>, inside the file; <see langword="false"/> for anything else,
+    /// which the caller refuses.
     /// </returns>
     /// <exception cref="InvalidOperationException">
-    /// The bytes declare <c>glyf</c> and <c>loca</c> but carry exactly one of them, no <c>head</c> or
-    /// <c>maxp</c> long enough to read, an <c>indexToLocFormat</c> that is neither 0 nor 1, a
-    /// <c>loca</c> too short for <c>numGlyphs</c>, or offsets that decrease or run past <c>glyf</c>.
+    /// The outline tables are malformed (<see cref="SfntGlyphOutlines.TryRead"/>).
     /// </exception>
     internal static bool TryRead(ReadOnlyMemory<byte> face, [NotNullWhen(true)] out TrueTypeFace? read)
     {
@@ -219,6 +205,10 @@ internal sealed class TrueTypeFace
         /// <inheritdoc/>
         public void QuadTo(double controlX, double controlY, double x, double y) =>
             path.QuadTo((float)controlX, (float)controlY, (float)x, (float)y);
+
+        /// <inheritdoc/>
+        public void CubicTo(double control1X, double control1Y, double control2X, double control2Y, double x, double y) =>
+            path.CubicTo((float)control1X, (float)control1Y, (float)control2X, (float)control2Y, (float)x, (float)y);
 
         /// <inheritdoc/>
         public void Close() => path.Close();

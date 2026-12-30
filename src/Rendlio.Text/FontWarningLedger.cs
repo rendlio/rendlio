@@ -27,7 +27,8 @@ namespace Rendlio.Text;
 /// W5008 dedupes on the family alone, which is all its message carries; W5007 dedupes on the file
 /// name, because a file is read twice — once to learn what it is, once by the resolution that chose
 /// it — and one file that cannot be read is one fact however many of those reads found it; W5006
-/// dedupes on the sheet, which is the cadence FS-06 §10 states for it.
+/// dedupes on the sheet, which is the cadence FS-06 §10 states for it; W5010 dedupes on the pair of
+/// families it names, because characters that went from one family to two others are two facts.
 /// </para>
 /// </remarks>
 internal sealed class FontWarningLedger
@@ -65,6 +66,13 @@ internal sealed class FontWarningLedger
     /// <returns>The subject.</returns>
     internal static string StyleSubject(string requestedFamily, string requestedStyle) =>
         requestedFamily + SubjectSeparator + requestedStyle;
+
+    /// <summary>W5010's subject: the family that was asked for and the one that draws the rest.</summary>
+    /// <param name="requestedFamily">The family the workbook asked for.</param>
+    /// <param name="usedFamily">The family the characters are drawn with.</param>
+    /// <returns>The subject.</returns>
+    internal static string HopSubject(string requestedFamily, string usedFamily) =>
+        requestedFamily + SubjectSeparator + usedFamily;
 
     /// <summary>
     /// FS-06 §10's subject: the sheet W5006 is emitted once for.

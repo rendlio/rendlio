@@ -10,8 +10,8 @@ namespace Rendlio.Render.Png;
 /// <para>
 /// <b>Why the rasteriser is handed this instead of a resolver.</b> An IR <c>text</c> op carries a
 /// <c>fontId</c> and nothing else about the font: <c>IrFont</c> is family, weight, italic and
-/// <c>sourceSha256</c> — no bytes — so a back-end that must build an <c>SKTypeface</c> has to reach
-/// something that holds them. The accessor that does is
+/// <c>sourceSha256</c> — no bytes — so a back-end that reads a glyph's outline out of the face has to
+/// reach something that holds them. The accessor that does is
 /// <c>FontResolver.GetFace(int irFontId)</c> in <c>Rendlio.Text</c> (FS-06 §11), and FS-07 §11
 /// states why this project does not reference it: <c>Rendlio.Text</c> references
 /// <c>Rendlio.Ooxml</c> and <c>Rendlio.Model</c>, so the edge would put stages 1 and 2 into an
@@ -23,7 +23,7 @@ namespace Rendlio.Render.Png;
 /// <c>ResolvedFont</c>, no <c>FontKey</c>, no family and no substitution — every one of which is a
 /// FS-06 concept, and naming any of them here would either drag the type in or invent a second
 /// spelling of it. What crosses the seam is what the raster path actually consumes: an sfnt to
-/// build a typeface from. It names no SkiaSharp type either, so the wiring side needs no raster
+/// read outlines from. It names no SkiaSharp type either, so the wiring side needs no raster
 /// dependency to satisfy it.
 /// </para>
 /// <para>
@@ -52,8 +52,10 @@ public interface IFontFaceSource
     /// FS-06 §11's and belongs to the PDF path, which is handed the subset through
     /// <c>IPdfEmitter.EmbedFont</c> instead. The raster path draws from the whole face, and FS-06
     /// §11.2's dropped hinting programs are exactly why that still produces the PDF's geometry:
-    /// FS-07 §11 reads each glyph's outline out of the face's own <c>glyf</c> record and draws it
-    /// unhinted, so no instruction in either byte stream moves one.
+    /// FS-07 §11 reads each glyph's outline out of the face itself and draws it
+    /// unhinted, so no instruction in either byte stream moves one. The memory has to stay valid and
+    /// unchanged until <c>RasterisePage</c> has returned: glyphs are read from it one by one, for the
+    /// whole page, and nothing is copied.
     /// </returns>
     /// <exception cref="ArgumentOutOfRangeException">
     /// No face carries that id. That is a wiring fault rather than bad input — the ids come out of

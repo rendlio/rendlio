@@ -68,6 +68,13 @@ public static class TextWarnings
     public const string StyleFaceMissing = "W5009";
 
     /// <summary>
+    /// A family that was found, or has a substitute, does not carry some characters, and FS-06 §6.4's
+    /// chain drew those with another one. Not <see cref="FontNotAvailable"/>: the family is there and
+    /// draws the rest of the text.
+    /// </summary>
+    public const string CharactersFromAnotherFont = "W5010";
+
+    /// <summary>
     /// W5009's first argument for a bold request. FS-06 spells the hole <c>{bold/italic}</c> —
     /// the style that was asked for and is missing — and the four spellings a
     /// <see cref="FontKey"/> can produce are named here rather than composed at the call site, so
@@ -111,6 +118,9 @@ public static class TextWarnings
         new(FontFileUnreadable, "Font file '{0}' in fonts directory could not be read; ignored."),
         new(EmbeddingRestricted, "Font '{0}' forbids embedding (fsType); not used."),
         new(StyleFaceMissing, "Style {0} of '{1}' not available; used '{2}'."),
+        new(
+            CharactersFromAnotherFont,
+            "Some characters are not in the font used for '{0}'; they are drawn with '{1}'."),
     ]);
 
     /// <summary>

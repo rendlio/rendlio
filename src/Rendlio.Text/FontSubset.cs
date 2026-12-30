@@ -70,7 +70,8 @@ public sealed class FontSubset
         IReadOnlyDictionary<ushort, ushort> gidToAdvance,
         ushort unitsPerEm,
         ushort glyphCount,
-        SyntheticStyle synthetic)
+        SyntheticStyle synthetic,
+        FontDescriptorFacts descriptor)
     {
         IrFontId = irFontId;
         SubsetBytes = subsetBytes;
@@ -81,6 +82,7 @@ public sealed class FontSubset
         UnitsPerEm = unitsPerEm;
         GlyphCount = glyphCount;
         Synthetic = synthetic;
+        Descriptor = descriptor;
     }
 
     /// <summary>
@@ -226,7 +228,7 @@ public sealed class FontSubset
     /// <b>FS-07 cannot read it.</b> It is <see cref="SubsetBytes"/>' <c>maxp</c>, and reaching it
     /// there is the second sfnt reader FS-06 §11.6 declines to put in the tree — the same argument
     /// that put <see cref="GidToAdvance"/> and <see cref="UnitsPerEm"/> here (RE-765, FS-07 OPEN-6)
-    /// and the same shape as FS-07 OPEN-16's still-open gap. Never zero: a font with no glyphs is
+    /// and that put <see cref="Descriptor"/> here after them. Never zero: a font with no glyphs is
     /// refused long before a subset is asked for.
     /// </para>
     /// </remarks>
@@ -257,4 +259,16 @@ public sealed class FontSubset
     /// </para>
     /// </remarks>
     public SyntheticStyle Synthetic { get; }
+
+    /// <summary>
+    /// What the PDF's font descriptor states about the program: the box around its glyphs, its height
+    /// and depth, its slant, its stems, and which kind of outlines it has — in design units over
+    /// <see cref="UnitsPerEm"/>.
+    /// </summary>
+    /// <remarks>
+    /// Six of them are required by ISO 32000-1 table 122 and every one is a font table away from
+    /// <see cref="SubsetBytes"/>, which FS-07 §1 does not let that front read — the argument that put
+    /// <see cref="GidToAdvance"/> here.
+    /// </remarks>
+    public FontDescriptorFacts Descriptor { get; }
 }

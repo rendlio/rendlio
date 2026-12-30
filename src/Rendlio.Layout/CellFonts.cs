@@ -82,7 +82,7 @@ internal sealed class CellFonts
     private readonly string _normalFamily;
     private readonly double _normalSizePt;
     private readonly Dictionary<int, FontMetrics> _metrics = [];
-    private readonly Dictionary<int, GlyphOutlineSource?> _outlines = [];
+    private readonly Dictionary<int, GlyphOutlineSource> _outlines = [];
 
     /// <summary>Binds the resolution to one workbook's styles and one conversion's resolver.</summary>
     /// <param name="styles">The workbook's style table.</param>
@@ -272,11 +272,7 @@ internal sealed class CellFonts
     /// <c>IrFontId</c> — §8.6 step 5's producer.
     /// </summary>
     /// <param name="irFontId">The id the shaper wrote into the op.</param>
-    /// <returns>
-    /// The service, or <see langword="null"/> for a face that carries no TrueType outlines — a
-    /// CFF-flavoured (<c>OTTO</c>) one, or a bare metrics face with no bytes. §8.6 step 5 has nothing
-    /// to flatten from either, and <see cref="CellContentLayout"/> is where that answer is acted on.
-    /// </returns>
+    /// <returns>The service. Every face has outlines: FS-06 §1 resolves to no other.</returns>
     /// <remarks>
     /// <para>
     /// <b>Memoised for the same reason <see cref="MetricsOf"/> is</b>, and it matters more here:
@@ -285,14 +281,12 @@ internal sealed class CellFonts
     /// one per font id rather than one per glyph, and this is that holding — keyed on the resolver's
     /// dense id, so two requests that resolved to one face open it once.
     /// </para>
-    /// <para>
-    /// The <see langword="null"/> answer is memoised too: a face with no <c>glyf</c> is re-read on
-    /// every miss otherwise, and a dictionary that stores only successes cannot tell "not asked yet"
-    /// from "asked, and there are none".
-    /// </para>
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">No face carries that id yet.</exception>
-    internal GlyphOutlineSource? OutlinesOf(int irFontId)
+    /// <exception cref="InvalidOperationException">
+    /// The face has no outlines, which FS-06 §1 refuses at the door: a wiring fault and not a font's.
+    /// </exception>
+    internal GlyphOutlineSource OutlinesOf(int irFontId)
     {
         if (_outlines.TryGetValue(irFontId, out GlyphOutlineSource? cached))
         {
@@ -300,15 +294,11 @@ internal sealed class CellFonts
         }
 
         ResolvedFont face = _fonts.GetFace(irFontId);
-
-        // A face with no bytes is a metrics-only resolution (FS-06 §1), and TryOpen calls that the
-        // caller's defect rather than a face with no outlines — which it is, from where TryOpen
-        // stands. From here it is neither: this pass takes whatever the shaper resolved, so a
-        // byte-less face is one more face with nothing to flatten and takes the same arm as an OTTO.
-        GlyphOutlineSource? outlines =
-            face.FontBytes is { Length: > 0 } && GlyphOutlineSource.TryOpen(face, out GlyphOutlineSource? opened)
-                ? opened
-                : null;
+        if (!GlyphOutlineSource.TryOpen(face, out GlyphOutlineSource? outlines))
+        {
+            throw new InvalidOperationException(
+                $"The face '{face.UsedFamily}' carries no glyph outlines, and FS-06 §1 resolves to no such face.");
+        }
 
         _outlines.Add(irFontId, outlines);
         return outlines;

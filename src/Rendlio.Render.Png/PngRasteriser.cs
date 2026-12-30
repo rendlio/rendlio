@@ -148,8 +148,8 @@ public static class PngRasteriser
     /// finite number of points.
     /// </exception>
     /// <exception cref="InvalidOperationException">
-    /// The surface could not be allocated; a face's <c>glyf</c> or <c>loca</c> table is malformed,
-    /// or a face without them is not one SkiaSharp can build a typeface from; or the page carries
+    /// The surface could not be allocated; a face's bytes are not a font with outlines, or its outline
+    /// tables are malformed; or the page carries
     /// an op outside IR 1.0 or a path segment FS-08 §3.1 does not define.
     /// </exception>
     /// <remarks>
@@ -867,28 +867,24 @@ public static class PngRasteriser
     };
 
     /// <summary>
-    /// One page's faces and glyph outlines — and, for a face the <c>glyf</c> reader cannot serve,
-    /// its SkiaSharp typefaces and <see cref="SKFont"/>s — built on first use over FS-07 §11's face
-    /// lookup and released with the page.
+    /// One page's faces and glyph outlines, built on first use over FS-07 §11's face lookup and
+    /// released with the page.
     /// </summary>
     /// <remarks>
     /// <para>
     /// <b>Cached because the page is the unit, not the op.</b> A sheet is thousands of short runs
     /// over two or three faces at two or three sizes, so reading a face per op would parse the same
-    /// sfnt thousands of times. The seam is asked once per <c>fontId</c> and its bytes are kept for
-    /// the page; the outline key is <c>(fontId, sizePt, gid)</c>, because a page of text is the
-    /// same few hundred glyphs drawn thousands of times and <see cref="TrueTypeFace.Outline"/>
-    /// decodes a record and builds a path each time it is asked.
+    /// sfnt thousands of times. The seam is asked once per <c>fontId</c>; the outline key is
+    /// <c>(fontId, sizePt, gid)</c>, because a page of text is the same few hundred glyphs drawn
+    /// thousands of times and <see cref="TrueTypeFace.Outline"/> decodes a glyph and builds a path
+    /// each time it is asked.
     /// </para>
     /// <para>
-    /// <b>Two outline sources, and the order between them is the row.</b> FS-07 §11 reads a glyph's
-    /// outline out of the face's own <c>glyf</c> table (<see cref="TrueTypeFace"/>), which is what
-    /// makes the pixels the same on win-x64 and linux-x64 (OPEN-14). Only a face that has no such
-    /// table — CFF-flavoured, which no vendored face is — is handed to SkiaSharp, and its outlines
-    /// are then the platform scaler's as it reports them: identical within a platform and not across
-    /// them, the open half OPEN-14 states. Bytes neither reader can make a face of are refused by
-    /// the SkiaSharp step, whose message names the fault, so a source that is not a font is still
-    /// refused rather than answered with a substitute.
+    /// <b>One outline source.</b> FS-07 §11 reads a glyph's outline out of the face itself, a
+    /// <c>glyf</c> record or a charstring, which is what makes the pixels the same on win-x64 and
+    /// linux-x64 (OPEN-14). No platform scaler is asked for anything. Bytes that hold no outlines are
+    /// refused with a message that names the fault, so a source that is not a font is never answered
+    /// with a substitute.
     /// </para>
     /// <para>
     /// <b>Per page, and deliberately not per document.</b> <see cref="RasterisePage(IrPage, int,
@@ -898,26 +894,13 @@ public static class PngRasteriser
     /// page; what it buys is that nothing survives a page, which is the property
     /// <c>PngRasterDeterminismTests</c> is about.
     /// </para>
-    /// <para>
-    /// <b>The <see cref="SKData"/> is held, not disposed after construction.</b>
-    /// <c>SKTypeface.FromData</c> builds a face that reads those bytes; keeping the copy alive for
-    /// exactly as long as the typeface removes the question of whether the native side took its
-    /// own reference, and costs nothing — the typeface does not copy them, so this is the one copy
-    /// either way.
-    /// </para>
     /// </remarks>
     /// <param name="faces">The seam, or <see langword="null"/> when the caller supplied none.</param>
     private sealed class TextFaces(IFontFaceSource? faces) : IDisposable
     {
         private readonly IFontFaceSource? _faces = faces;
 
-        private Dictionary<int, ReadOnlyMemory<byte>>? _bytes;
-
-        private Dictionary<int, TrueTypeFace?>? _trueType;
-
-        private Dictionary<int, (SKTypeface Face, SKData Bytes)>? _typefaces;
-
-        private Dictionary<(int FontId, double SizePt), SKFont>? _fonts;
+        private Dictionary<int, TrueTypeFace>? _read;
 
         private Dictionary<(int FontId, double SizePt, ushort Gid), SKPath?>? _outlines;
 
@@ -927,8 +910,7 @@ public static class PngRasteriser
 
         /// <summary>
         /// FS-07 §11's outline for one glyph of one run, at the origin, cached for the page: the
-        /// face's own <c>glyf</c> record through <see cref="TrueTypeFace.Outline"/>, or — for a
-        /// face without one — the platform scaler's outline as it reports it.
+        /// face's own, through <see cref="TrueTypeFace.Outline"/>.
         /// </summary>
         /// <param name="fontId">The run's <c>fontId</c>.</param>
         /// <param name="sizePt">The run's <c>sizePt</c>.</param>
@@ -939,8 +921,7 @@ public static class PngRasteriser
         /// </returns>
         /// <exception cref="NotSupportedException">No face lookup was supplied.</exception>
         /// <exception cref="InvalidOperationException">
-        /// The face's <c>glyf</c> or <c>loca</c> is malformed, or a face without them is not one
-        /// SkiaSharp can build a typeface from.
+        /// The bytes are not a font with outlines, or its outline tables are malformed.
         /// </exception>
         internal SKPath? OutlineFor(int fontId, double sizePt, ushort gid)
         {
@@ -950,10 +931,7 @@ public static class PngRasteriser
                 return cached;
             }
 
-            TrueTypeFace? face = TrueTypeFor(fontId);
-            SKPath? outline = face is not null
-                ? face.Outline(gid, sizePt)
-                : ScalerOutline(FontFor(fontId, sizePt), gid);
+            SKPath? outline = FaceFor(fontId).Outline(gid, sizePt);
 
             if (outline is not null && SyntheticFor(fontId).HasFlag(SyntheticStyle.Oblique))
             {
@@ -1011,36 +989,7 @@ public static class PngRasteriser
             return _translated;
         }
 
-        /// <summary>
-        /// An <see cref="SKFont"/> over the face for a run's <c>fontId</c>, at its size — built only
-        /// for a face the <c>glyf</c> reader declined.
-        /// </summary>
-        /// <param name="fontId">The run's <c>fontId</c>.</param>
-        /// <param name="sizePt">The run's <c>sizePt</c>.</param>
-        /// <returns>The font. This cache owns it; the caller does not dispose it.</returns>
-        /// <exception cref="NotSupportedException">No face lookup was supplied.</exception>
-        /// <exception cref="InvalidOperationException">The face's bytes are not a typeface.</exception>
-        internal SKFont FontFor(int fontId, double sizePt)
-        {
-            _fonts ??= [];
-            if (_fonts.TryGetValue((fontId, sizePt), out SKFont? cached))
-            {
-                return cached;
-            }
-
-            // No Hinting, Subpixel or Edging on it, and that is not an omission. This font
-            // rasterises nothing: it yields outlines through Skia's getPath, which canonicalises
-            // all three — hinting off, subpixel on, its own path size — before it reads the face,
-            // so none of the constants §11's row used to name can reach a pixel any more.
-            // Fs07TextRunTests measures that flipping each of the three on the oracle's font
-            // changes nothing.
-            SKFont font = new(TypefaceFor(fontId), (float)sizePt);
-
-            _fonts[(fontId, sizePt)] = font;
-            return font;
-        }
-
-        /// <summary>Releases the page's outlines, fonts, typefaces and face bytes.</summary>
+        /// <summary>Releases the page's outlines and faces.</summary>
         public void Dispose()
         {
             _translated?.Dispose();
@@ -1056,80 +1005,10 @@ public static class PngRasteriser
                 _outlines = null;
             }
 
-            if (_fonts is not null)
-            {
-                // Fonts first: each holds the typeface below it, and disposing a face out from
-                // under a live font is the one ordering that could reach freed native memory.
-                foreach (SKFont font in _fonts.Values)
-                {
-                    font.Dispose();
-                }
-
-                _fonts = null;
-            }
-
-            if (_typefaces is not null)
-            {
-                foreach ((SKTypeface face, SKData bytes) in _typefaces.Values)
-                {
-                    face.Dispose();
-                    bytes.Dispose();
-                }
-
-                _typefaces = null;
-            }
-
             // Managed windows onto the seam's bytes; nothing native to release, and dropping them
             // is what keeps a face from surviving the page.
-            _trueType = null;
-            _bytes = null;
+            _read = null;
             _synthetic = null;
-        }
-
-        /// <summary>
-        /// The platform scaler's outline for one glyph, as it reports it — the route for a face the
-        /// <c>glyf</c> reader cannot serve (FS-07 OPEN-14's open half).
-        /// </summary>
-        /// <param name="font">The font over the face at the run's size.</param>
-        /// <param name="gid">The glyph id.</param>
-        /// <returns>The outline, or <see langword="null"/> for a glyph with no contours.</returns>
-        private static SKPath? ScalerOutline(SKFont font, ushort gid)
-        {
-            SKPath? raw = font.GetGlyphPath(gid);
-            if (raw is null)
-            {
-                return null;
-            }
-
-            if (raw.IsEmpty)
-            {
-                raw.Dispose();
-                return null;
-            }
-
-            return raw;
-        }
-
-        /// <summary>The seam's bytes for one IR font id, asked for once per page.</summary>
-        /// <param name="fontId">The run's <c>fontId</c>.</param>
-        /// <returns>The complete font file.</returns>
-        /// <exception cref="NotSupportedException">No face lookup was supplied.</exception>
-        private ReadOnlyMemory<byte> BytesFor(int fontId)
-        {
-            if (_faces is null)
-            {
-                throw Unwired();
-            }
-
-            _bytes ??= [];
-            if (_bytes.TryGetValue(fontId, out ReadOnlyMemory<byte> cached))
-            {
-                return cached;
-            }
-
-            ReadOnlyMemory<byte> bytes = _faces.FaceBytes(fontId);
-            _bytes[fontId] = bytes;
-            return bytes;
         }
 
         /// <summary>
@@ -1146,64 +1025,39 @@ public static class PngRasteriser
                 + "silently missing its text is the deviation FS-00 §10 forbids, and drawing "
                 + "it with a substituted face would be worse.");
 
-        /// <summary>
-        /// The <c>glyf</c> reader over one IR font id, or <see langword="null"/> for a face whose
-        /// outlines are not in a <c>glyf</c> table — which the scaler route then draws.
-        /// </summary>
+        /// <summary>The face for one IR font id, read once per page.</summary>
         /// <param name="fontId">The run's <c>fontId</c>.</param>
-        /// <returns>The face, or <see langword="null"/>.</returns>
+        /// <returns>The face.</returns>
         /// <exception cref="NotSupportedException">No face lookup was supplied.</exception>
-        /// <exception cref="InvalidOperationException">The face's <c>glyf</c> or <c>loca</c> is malformed.</exception>
-        private TrueTypeFace? TrueTypeFor(int fontId)
+        /// <exception cref="InvalidOperationException">The bytes are not a font with outlines, or its outline tables are malformed.</exception>
+        private TrueTypeFace FaceFor(int fontId)
         {
-            _trueType ??= [];
-            if (_trueType.TryGetValue(fontId, out TrueTypeFace? cached))
+            if (_faces is null)
+            {
+                throw Unwired();
+            }
+
+            _read ??= [];
+            if (_read.TryGetValue(fontId, out TrueTypeFace? cached))
             {
                 return cached;
             }
 
-            TrueTypeFace? face = TrueTypeFace.TryRead(BytesFor(fontId), out TrueTypeFace? read) ? read : null;
-            _trueType[fontId] = face;
+            ReadOnlyMemory<byte> bytes = _faces.FaceBytes(fontId);
+            if (!TrueTypeFace.TryRead(bytes, out TrueTypeFace? face))
+            {
+                throw new InvalidOperationException(string.Format(
+                    CultureInfo.InvariantCulture,
+                    "Font id {0}'s {1:N0} byte(s) are not a font with outlines. The bytes come from "
+                    + "FS-07 §11's face lookup, which FS-06 §1 fills with a complete sfnt it has read — "
+                    + "so this is a wiring fault, and it is raised rather than answered with a "
+                    + "substitute, which would render the page in a font the document never asked for.",
+                    fontId,
+                    bytes.Length));
+            }
+
+            _read[fontId] = face;
             return face;
-        }
-
-        /// <summary>The typeface for one IR font id, built from the bytes the seam hands over.</summary>
-        /// <param name="fontId">The run's <c>fontId</c>.</param>
-        /// <returns>The typeface. This cache owns it.</returns>
-        /// <exception cref="InvalidOperationException">The bytes are not a typeface SkiaSharp can read.</exception>
-        private SKTypeface TypefaceFor(int fontId)
-        {
-            _typefaces ??= [];
-            if (_typefaces.TryGetValue(fontId, out (SKTypeface Face, SKData Bytes) cached))
-            {
-                return cached.Face;
-            }
-
-            ReadOnlyMemory<byte> face = BytesFor(fontId);
-            var bytes = SKData.CreateCopy(face.Span);
-
-            SKTypeface typeface;
-            try
-            {
-                typeface = SKTypeface.FromData(bytes, 0)
-                    ?? throw new InvalidOperationException(string.Format(
-                        CultureInfo.InvariantCulture,
-                        "SkiaSharp could not read font id {0}'s {1:N0} byte(s) as a typeface. The "
-                        + "bytes come from FS-07 §11's face lookup, which FS-06 §11 fills with a "
-                        + "complete sfnt — so this is a wiring fault or a corrupt source face, and "
-                        + "it is raised rather than answered with a substitute, which would render "
-                        + "the page in a font the document never asked for.",
-                        fontId,
-                        face.Length));
-            }
-            catch
-            {
-                bytes.Dispose();
-                throw;
-            }
-
-            _typefaces[fontId] = (typeface, bytes);
-            return typeface;
         }
     }
 }

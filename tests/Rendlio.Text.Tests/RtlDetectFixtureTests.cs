@@ -316,9 +316,9 @@ public sealed class RtlDetectFixtureTests
             .Order(StringComparer.Ordinal)
             .ShouldBe(
             [
-                TextWarnings.FontNotAvailable,
                 TextWarnings.MissingGlyphs,
                 TextWarnings.RightToLeftDetected,
+                TextWarnings.CharactersFromAnotherFont,
             ]);
     }
 

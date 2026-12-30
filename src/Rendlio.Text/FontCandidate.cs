@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using Rendlio.Ir;
 
 namespace Rendlio.Text;
 
@@ -26,6 +27,13 @@ namespace Rendlio.Text;
 /// conversion: <see cref="Materialise"/> re-reads the file but does not re-match it. It does
 /// re-parse it, because bytes that are no longer an sfnt must not reach the IR as one, and that
 /// failure is the same W5007-and-skip FS-06 §1 step 1 states for a file it cannot read.
+/// </para>
+/// <para>
+/// <b>A face that gets past here is one a conversion can finish with.</b> Everything a conversion
+/// reads out of a font later — its widths, its line height, its outlines, its subset — is read once
+/// before the face is used, so a damaged file costs a warning and the next face of the family rather
+/// than the document. <see cref="Read"/> does the part that is cheap enough for a whole folder;
+/// <see cref="Materialise"/> does the rest, for the one face that was chosen.
 /// </para>
 /// </remarks>
 internal sealed class FontCandidate
@@ -105,14 +113,17 @@ internal sealed class FontCandidate
     /// <returns>The candidate, not yet materialised.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="read"/> is <see langword="null"/>.</exception>
     /// <exception cref="SfntFormatException">
-    /// The bytes cannot be read as an sfnt, carry no <c>name</c> or <c>head</c> table, or are a
-    /// <c>ttcf</c> collection (FS-06 OPEN-7). FS-06 §1 step 1 turns this into W5007 and skips the
-    /// file.
+    /// The bytes cannot be read as an sfnt, are a <c>ttcf</c> collection (FS-06 OPEN-7), lack a table
+    /// a conversion needs, or declare in one of them something it cannot measure by (FS-06 §4). FS-06
+    /// §1 step 1 turns this into W5007 and skips the file.
     /// </exception>
     internal static FontCandidate Read(string name, Func<byte[]> read, string? location = null)
     {
         ArgumentNullException.ThrowIfNull(read);
-        var font = SfntFont.Read(read());
+        byte[] bytes = read();
+        var font = SfntFont.Read(bytes);
+        RefuseUnmeasurable(font);
+        _ = OutlinesOf(bytes);
         return new FontCandidate(
             name,
             location ?? name,
@@ -131,11 +142,16 @@ internal sealed class FontCandidate
     /// is provenance, and <c>BundledAssetsTests</c> pins it to the bytes from the other side.
     /// Idempotent, so two resolutions onto one face share the array rather than reading twice.
     /// </remarks>
+    /// <param name="examine">
+    /// Whether to read everything a conversion could later read (<see cref="Examine"/>). Not for a
+    /// bundled face, whose bytes are pinned by their digest and were read this way by the tests.
+    /// </param>
     /// <exception cref="SfntFormatException">
-    /// What the file holds now is not an sfnt — it changed between the scan and this read.
+    /// What the file holds now is not an sfnt — it changed between the scan and this read — or a part
+    /// of it that the scan did not look at is malformed.
     /// </exception>
     /// <exception cref="IOException">The file could not be read.</exception>
-    internal void Materialise()
+    internal void Materialise(bool examine = false)
     {
         if (_bytes is not null)
         {
@@ -148,7 +164,11 @@ internal sealed class FontCandidate
         // style stands for the conversion, but bytes that are no longer an sfnt must not reach the
         // IR as one. Fields are assigned after both, so a failure leaves the candidate exactly as
         // it was and the caller free to skip it.
-        SfntFont.Read(bytes);
+        var font = SfntFont.Read(bytes);
+        if (examine)
+        {
+            Examine(font, bytes);
+        }
 
         _sha256 = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
         _bytes = bytes;
@@ -184,6 +204,52 @@ internal sealed class FontCandidate
         return Contains(Names.TypographicFamilies, wanted) || Contains(Names.Families, wanted);
     }
 
+    /// <summary>
+    /// FS-06 §4's refusals: the tables a column width and a line height are measured from.
+    /// </summary>
+    private static void RefuseUnmeasurable(SfntFont font)
+    {
+        _ = SfntHorizontalMetrics.Read(font);
+        _ = SfntDesignMetrics.Read(font);
+        _ = SfntCharacterMap.Read(font);
+    }
+
+    private static SfntGlyphOutlines OutlinesOf(byte[] bytes) =>
+        GlyphOutlineSource.Read(bytes)
+        ?? throw new SfntFormatException(
+            "The font carries neither 'glyf'/'loca' nor 'CFF ', so it has no outlines to draw.");
+
+    /// <summary>
+    /// Reads a face the way a whole conversion could: every glyph is drawn, into nothing, and the face
+    /// is subset with every glyph kept, which walks its <c>cmap</c> and copies each table §11.2 names.
+    /// </summary>
+    private static void Examine(SfntFont font, byte[] bytes)
+    {
+        RefuseUnmeasurable(font);
+        SfntGlyphOutlines outlines = OutlinesOf(bytes);
+        ushort[] gids = new ushort[outlines.GlyphCount];
+        var nowhere = new Nowhere();
+        for (int gid = 0; gid < gids.Length; gid++)
+        {
+            gids[gid] = (ushort)gid;
+            try
+            {
+                outlines.Walk((ushort)gid, 1.0, nowhere);
+            }
+            catch (InvalidOperationException malformed)
+            {
+                throw new SfntFormatException(malformed.Message);
+            }
+        }
+
+        if (gids.Length == 0)
+        {
+            throw new SfntFormatException("The font defines no glyphs.");
+        }
+
+        _ = SfntSubsetWriter.Write(bytes, gids);
+    }
+
     private static bool Contains(IReadOnlyList<string> names, string wanted)
     {
         foreach (string name in names)
@@ -212,4 +278,33 @@ internal sealed class FontCandidate
 
     private static InvalidOperationException NotMaterialised() =>
         new("A font candidate's bytes are read only once a resolution has chosen it; call Materialise first.");
+
+    /// <summary>Where an outline goes that is walked only to see that it can be.</summary>
+    private sealed class Nowhere : IGlyphOutlineSink
+    {
+        /// <inheritdoc/>
+        public void MoveTo(double x, double y)
+        {
+        }
+
+        /// <inheritdoc/>
+        public void LineTo(double x, double y)
+        {
+        }
+
+        /// <inheritdoc/>
+        public void QuadTo(double controlX, double controlY, double x, double y)
+        {
+        }
+
+        /// <inheritdoc/>
+        public void CubicTo(double control1X, double control1Y, double control2X, double control2Y, double x, double y)
+        {
+        }
+
+        /// <inheritdoc/>
+        public void Close()
+        {
+        }
+    }
 }

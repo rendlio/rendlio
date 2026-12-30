@@ -186,6 +186,9 @@ public sealed class SharedOutlineReaderTests
             _segments.Add(('Q', [controlX, controlY, x, y]));
 
         /// <inheritdoc/>
+        public void CubicTo(double control1X, double control1Y, double control2X, double control2Y, double x, double y) =>
+            _segments.Add(('C', [control1X, control1Y, control2X, control2Y, x, y]));
+
         public void Close() => _segments.Add(('Z', []));
 
         /// <summary>Holds both sinks to this walk.</summary>

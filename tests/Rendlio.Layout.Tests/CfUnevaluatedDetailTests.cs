@@ -13,8 +13,7 @@ namespace Rendlio.Layout.Tests;
 /// every conversion whose workbook states its construct, so every one of them is user-facing
 /// prose. Every assertion on them in this assembly is <c>entry.Detail.ShouldBe(</c>the constant the
 /// entry was emitted from<c>)</c>, which is true whatever the constant says and leaves the text
-/// itself pinned by nothing — the same gap, and the same remedy, as
-/// <see cref="RotationReportDetailTests"/>. <b>A sentence added to the module and not to
+/// itself pinned by nothing. <b>A sentence added to the module and not to
 /// <see cref="Sentences"/> is outside every assertion here</b>, because both censuses below are
 /// hand-written lists and not walks of the tree; the enrolment is the obligation, and it is what
 /// FS-09 §3's shipped set is held to.

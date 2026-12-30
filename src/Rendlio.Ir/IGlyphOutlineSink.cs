@@ -1,8 +1,8 @@
 namespace Rendlio.Ir;
 
 /// <summary>
-/// Where <see cref="SfntGlyphOutlines.Walk"/> puts one glyph's contours: TrueType's own segment
-/// vocabulary — moves, lines and quadratics — in FS-00 §6's coordinates, points with y down.
+/// Where <see cref="SfntGlyphOutlines.Walk"/> puts one glyph's contours: moves, lines, the quadratics of
+/// a <c>glyf</c> record and the cubics of a charstring, in FS-00 §6's coordinates, points with y down.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -23,7 +23,8 @@ namespace Rendlio.Ir;
 /// </para>
 /// <para>
 /// <b>The sequence is a well-formed path.</b> Every contour is a <see cref="MoveTo"/>, zero or more
-/// <see cref="LineTo"/>/<see cref="QuadTo"/>, then exactly one <see cref="Close"/>; a contour that
+/// <see cref="LineTo"/>/<see cref="QuadTo"/>/<see cref="CubicTo"/>, then exactly one
+/// <see cref="Close"/>; a contour that
 /// would draw nothing is not started at all. There is deliberately no line back to a contour's
 /// start before its close — <see cref="Close"/> draws that edge — because the alternative spelling
 /// changes pixels (FS-07 §11, measured).
@@ -47,6 +48,15 @@ public interface IGlyphOutlineSink
     /// <param name="x">The end point's x, pt.</param>
     /// <param name="y">The end point's y, pt, y down.</param>
     public void QuadTo(double controlX, double controlY, double x, double y);
+
+    /// <summary>Draws a cubic Bézier — a charstring's own curve — to a point.</summary>
+    /// <param name="control1X">The first control point's x, pt.</param>
+    /// <param name="control1Y">The first control point's y, pt, y down.</param>
+    /// <param name="control2X">The second control point's x, pt.</param>
+    /// <param name="control2Y">The second control point's y, pt, y down.</param>
+    /// <param name="x">The end point's x, pt.</param>
+    /// <param name="y">The end point's y, pt, y down.</param>
+    public void CubicTo(double control1X, double control1Y, double control2X, double control2Y, double x, double y);
 
     /// <summary>Closes the current contour, drawing the edge back to its start point.</summary>
     public void Close();

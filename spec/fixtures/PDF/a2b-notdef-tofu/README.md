@@ -41,7 +41,7 @@ So the claim is made by construction and measured in the three places that can m
    `glyf` record's contours — the on/off-curve rule, the implied midpoints, the start-point choice,
    the one fixed closing-edge spelling — and it is the *only* thing in `src/` that does.
    `src/Rendlio.Render.Png/TrueTypeFace.cs` is its raster sink (an `SKPath`, quadratics kept) and
-   `PdfEmbeddedFont.TryNotdefOutline` is its vector one (FS-08 §3.1's `M`/`L`/`C`/`Z`, each quadratic
+   `PdfEmbeddedFont.NotdefOutline` is its vector one (FS-08 §3.1's `M`/`L`/`C`/`Z`, each quadratic
    raised to the exactly equal cubic). `Fs06SubsetContractTests.The_only_sfnt_readers_in_src_are_this_fronts_and_the_shared_outline_one`
    is the census that keeps it the only one, and
    `tests/Rendlio.Render.Png.Tests/SharedOutlineReaderTests.Both_sinks_are_faithful_to_one_walk_of_one_record`
@@ -116,19 +116,8 @@ fixture with all six in one run could not tell a per-run one either.
 
 ## What this fixture does not cover, and where that is stated
 
-**A CFF-flavoured font.** Row 5 reads gid 0 out of the subset's `glyf` record, and an `OTTO` face has
-no `glyf` — its outlines are Type 2 charstrings, which nothing in this tree decodes (FS-07 OPEN-14's
-open half). The fallback in force is FS-07 **OPEN-19**: the glyph is *omitted* — nothing drawn,
-nothing referenced — and **W7004** plus one `unsupported` `F-PDF-a2b` occurrence states the loss, so
-the engine reports what it cannot render instead of throwing for content (FS-00 §10).
-
-That branch is not exercised by this fixture, and deliberately: no bundled face is CFF-flavoured
-(FS-06 §1 admits one only through `--fonts-dir` or the opt-in system scan), so covering it here would
-mean vendoring an `.otf` and taking an ADR-016 licence decision this rule does not need. It is
-asserted instead over a hand-assembled `OTTO` subset, in
-`tests/Rendlio.Render.Pdf.Tests/Fs07NotdefFallbackTests.cs` — the count, the absent path, the
-still-absent gid-0 reference, and the report entry — with `SyntheticSubset` carrying the argument for
-why the bytes are assembled rather than vendored.
+**An `.otf` font.** Its gid 0 is a charstring and not a `glyf` record, and is drawn all the same.
+`tests/Rendlio.Render.Pdf.Tests/PdfFontCompletenessTests.cs` asserts it over a face made in code.
 
 ## What the substitution costs, stated because nothing else states it
 

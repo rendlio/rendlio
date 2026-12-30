@@ -115,7 +115,7 @@ a Hebrew glyph in logical order with `dir = ltr` is what §6.3's M1 rule says to
 were an artefact of the bundle, never a decision.
 
 The hop reports as any other does: one `fallback` substitution row naming Carlito → Liberation Sans
-and one W5003, and **no** `fonts.missing[]` entry — Carlito was resolved at step 3, so naming it
+and one W5010, and **no** `fonts.missing[]` entry — Carlito was resolved at step 3, so naming it
 missing would tell the user to install a font this engine bundles.
 
 It does still mean this fixture cannot pin glyph *order*, and the reason moved rather than went away:

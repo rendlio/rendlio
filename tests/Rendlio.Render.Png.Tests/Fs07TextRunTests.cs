@@ -210,7 +210,7 @@ public sealed class Fs07TextRunTests
         InvalidOperationException failure = Assert.Throws<InvalidOperationException>(
             () => new RasterisedPage(Page(Run()), TwoPixelsPerPoint, new NotAFontSource()));
 
-        Assert.Contains("typeface", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("not a font with outlines", failure.Message, StringComparison.Ordinal);
         Assert.Contains("substitute", failure.Message, StringComparison.Ordinal);
     }
 

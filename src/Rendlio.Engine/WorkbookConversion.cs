@@ -678,19 +678,15 @@ public static class WorkbookConversion
                 // way.
                 PdfSizeBudget.Record(pdf, report);
 
-                // FS-07 §7 row 5's report half, from the tallies the emission kept. FS-07 §1 freezes
+                // FS-07 §7 row 5's report half, from the tally the emission kept. FS-07 §1 freezes
                 // IPdfEmitter as "IR in, bytes out" and nothing on it reaches a ReportBuilder, so the
                 // emitter counts at the moment of decision and the driver of the playback records it —
-                // which is this, and until this change was nobody: the counts are non-zero only under
-                // PdfA2b, and no pipeline could reach that profile. Read after EndDoc, which
+                // which is this. Read after EndDoc, which
                 // IrPlayback.Play has called by the line above, and unconditional on the profile
-                // because both counts are zero for a Pdf17 document and Record says nothing about a
+                // because the count is zero for a Pdf17 document and Record says nothing about a
                 // zero. The pairing with PdfSizeBudget.Record is the one PdfNotdefPlaceholders' own
                 // remarks describe.
-                PdfNotdefPlaceholders.Record(
-                    emitter.NotdefPlaceholders,
-                    emitter.NotdefOutlinesUnavailable,
-                    report);
+                PdfNotdefPlaceholders.Record(emitter.NotdefPlaceholders, report);
 
                 // FS-07 §6's report half, from the decisions RegisterImage made — the same split as
                 // the two lines above, and for the reason FS-07 §1 gives: the seam is IR in, bytes
@@ -1125,7 +1121,8 @@ public static class WorkbookConversion
                     subset.GidToAdvance,
                     subset.UnitsPerEm,
                     subset.GlyphCount,
-                    subset.Synthetic));
+                    subset.Synthetic,
+                    subset.Descriptor));
         }
 
         return payloads;
@@ -1525,10 +1522,7 @@ public static class WorkbookConversion
                 pdf = IrPlayback.Play(split.Document, emitter, meta, profile, payloads);
 
                 PdfSizeBudget.Record(pdf, report);
-                PdfNotdefPlaceholders.Record(
-                    emitter.NotdefPlaceholders,
-                    emitter.NotdefOutlinesUnavailable,
-                    report);
+                PdfNotdefPlaceholders.Record(emitter.NotdefPlaceholders, report);
                 PdfImageReport.Record(emitter.ImageOutcomes, report);
             }
 

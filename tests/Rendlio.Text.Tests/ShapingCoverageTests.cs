@@ -155,7 +155,8 @@ public sealed class ShapingCoverageTests
             (FontResolver.LastResortFamily, FontSubstitutionReason.Fallback),
         ]);
         run.Warnings(TextWarnings.MetricCompatibleSubstitution).ShouldHaveSingleItem();
-        run.Warnings(TextWarnings.FontNotAvailable).ShouldHaveSingleItem();
+        run.Warnings(TextWarnings.CharactersFromAnotherFont).ShouldHaveSingleItem();
+        run.Warnings(TextWarnings.FontNotAvailable).ShouldBeEmpty();
     }
 
     [Fact]

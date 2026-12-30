@@ -16,14 +16,15 @@ namespace Rendlio.Render.Pdf;
 /// The same shape, and the same reason, as <c>Rendlio.Text.TextWarnings</c> and
 /// <c>Rendlio.Ooxml.ParseWarnings</c>.</para>
 /// <para><b>Who raises what.</b> W7001 is the §12 size budget, measured over the byte array
-/// <c>EndDoc</c> returns; W7002 is the PDF/A-2b <c>.notdef</c> substitution of §7 row 5 and W7004
-/// its documented fallback when the substitution has no <c>glyf</c> outline to draw (OPEN-19), both
-/// through <see cref="PdfNotdefPlaceholders"/>; W7003 is an image transcode from §6's table and
+/// <c>EndDoc</c> returns; W7002 is the PDF/A-2b <c>.notdef</c> substitution of §7 row 5, through
+/// <see cref="PdfNotdefPlaceholders"/>; W7003 is an image transcode from §6's table and
 /// W7006 its fallback when no row of that table can be applied at all, both through
 /// <see cref="PdfImageReport"/>. The first three rows landed together before any of them had a
 /// caller, because the alternative is three children each editing this one file — and because
 /// FS-09 §6 requires the wording to come from a table rather than from a call site, which is only
 /// true of a table that is there before the first call site is.</para>
+/// <para><b>W7004 is retired.</b> It said that a placeholder could not be drawn from a font with CFF
+/// outlines, which was so up to version 1.0.2. A code is not used a second time (FS-00 §8).</para>
 /// <para><b>W7005 is not this table's, and the gap is the record of that rather than an
 /// oversight.</b> FS-00 §8 gives the whole of <c>W7xxx</c> to FS-07 — PDF <em>and</em> PNG output —
 /// while FS-00 §4 makes the two back-ends siblings that may not reference each other, so FS-07's
@@ -59,13 +60,6 @@ public static class PdfWarnings
     public const string ImageTranscoded = "W7003";
 
     /// <summary>
-    /// Missing glyphs were omitted under PDF/A-2b: the profile forbids referencing
-    /// <c>.notdef</c> and their font's embedded subset is CFF-flavoured, so it carries no
-    /// <c>glyf</c> outline to draw in its place (FS-07 §7 row 5, OPEN-19).
-    /// </summary>
-    public const string NotdefOutlineUnavailable = "W7004";
-
-    /// <summary>
     /// An image the display list draws was not drawn by this back-end, because FS-07 §6's table has
     /// no row this build can apply to its payload — the occurrence is <c>unsupported</c> for
     /// <c>F-PDF-images</c> and the space it would have covered is left as it was.
@@ -87,10 +81,7 @@ public static class PdfWarnings
             "{0} missing glyph(s) drawn as placeholder boxes to satisfy PDF/A-2b (.notdef "
             + "forbidden)."),
         new(ImageTranscoded, "Image '{0}' transcoded ({1} → {2})."),
-        new(
-            NotdefOutlineUnavailable,
-            "{0} missing glyph(s) omitted: PDF/A-2b forbids a .notdef reference and this font's "
-            + "CFF outlines cannot be drawn as a placeholder; --format pdf shows them."),
+
         new(ImageNotDrawn, "Image '{0}' not drawn: {1}."),
     ]);
 

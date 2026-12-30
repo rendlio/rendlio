@@ -487,13 +487,13 @@ public sealed class CellContentLayoutTests
         // the substitute states Calibri's advances, so the column this cell was too narrow for is
         // the width it would have been — and therefore the control claims no deviation at all.
         control.Fonts.Substitutions.ShouldHaveSingleItem().Reason.ShouldBe(FontSubstitutionReason.MetricSubstitute);
-        Codes(control).ShouldNotContain("W5003");
+        Codes(control).ShouldNotContain("W5010");
         control.Feature(Features.F_TXT_Resolution, FeatureStatus.Rendered).ShouldNotBeNull().Count.ShouldBe(1);
         control.Feature(Features.F_TXT_Resolution, FeatureStatus.Approximated).ShouldBeNull();
 
         // The same page, measured through a literal the cell's own face does not cover, earns a
-        // second Calibri row whose only new content is a reason no drawn glyph asked for, a W5003
-        // ("fell back to") for a page that fell back to nothing, and one occurrence more than the
+        // second Calibri row whose only new content is a reason no drawn glyph asked for, a W5010
+        // ("drawn with") for characters the page does not have, and one occurrence more than the
         // sheet has cells. Since FS-06 §3.1 grades the two reasons apart, that second row is also
         // the page's only `approximated` occurrence, standing for a drift no drawn glyph took.
         //
@@ -509,7 +509,7 @@ public sealed class CellContentLayoutTests
             string.Equals(substitution.Requested, "Calibri", StringComparison.Ordinal));
         hashed.Fonts.Substitutions.Select(static substitution => substitution.Used)
             .ShouldBe(["Carlito", hopped]);
-        Codes(hashed).ShouldContain("W5003");
+        Codes(hashed).ShouldContain("W5010");
         hashed.Feature(Features.F_TXT_Resolution, FeatureStatus.Rendered).ShouldNotBeNull().Count.ShouldBe(1);
         hashed.Feature(Features.F_TXT_Resolution, FeatureStatus.Approximated).ShouldNotBeNull().Count.ShouldBe(1);
 

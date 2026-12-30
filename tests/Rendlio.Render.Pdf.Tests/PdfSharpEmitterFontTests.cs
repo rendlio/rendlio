@@ -145,11 +145,11 @@ public sealed class PdfSharpEmitterFontTests
     [Theory]
     [InlineData(0, 4)]
     [InlineData(1, 4 | 64)]
-    public void The_descriptor_carries_the_flags_the_two_stream_references_and_the_fallback_metrics(int fontId, int flags)
+    public void The_descriptor_carries_the_flags_the_two_stream_references_and_the_faces_own_metrics(int fontId, int flags)
     {
-        // Flags: symbolic always, italic from the IR record (FS-07 §4). The six metrics are FS-07
-        // OPEN-16's documented fallback — zero, because FS-06 §11.6's handoff carries none of them
-        // and reading them out of the subset would be the second sfnt reader FS-07 §1 forecloses.
+        // Flags: symbolic always, italic from the IR record (FS-07 §4). The six metrics are the
+        // handoff's, in thousandths of the em: over 1000 they are the numbers handed over, and over
+        // 1001 most of them still are, except that the box is rounded outwards.
         IrFont font = fontId == 0 ? Synthetic : OtherItalic;
         var file = new PdfFile(PdfEmission.Emit(Document([Synthetic, OtherItalic], [Run(0, 1, 10, 20), Run(1, 2, 10, 40)])));
         PdfObject type0 = PdfFontObjects.Type0Fonts(file)[fontId];
@@ -158,11 +158,12 @@ public sealed class PdfSharpEmitterFontTests
         Assert.Equal("FontDescriptor", descriptor.Type);
         Assert.Equal(Embedded(font).BaseFontName, PdfFontObjects.NameValue(descriptor, "/FontName"));
         Assert.Equal(flags, PdfFontObjects.Integer(descriptor, "/Flags"));
-        Assert.Equal("[0 0 0 0]", PdfFontObjects.ArrayText(descriptor, "/FontBBox"));
-        foreach (string metric in new[] { "/ItalicAngle", "/Ascent", "/Descent", "/CapHeight", "/StemV" })
-        {
-            Assert.Equal(PdfEmbeddedFont.FallbackMetric, PdfFontObjects.Integer(descriptor, metric));
-        }
+        Assert.Equal(fontId == 0 ? "[-120 -230 1090 940]" : "[-120 -230 1089 940]", PdfFontObjects.ArrayText(descriptor, "/FontBBox"));
+        Assert.Matches(@"/ItalicAngle\s+-9\.5\b", descriptor.Body);
+        Assert.Equal(fontId == 0 ? 810 : 809, PdfFontObjects.Integer(descriptor, "/Ascent"));
+        Assert.Matches(@"/Descent\s+-190\b", descriptor.Body);
+        Assert.Equal(fontId == 0 ? 710 : 709, PdfFontObjects.Integer(descriptor, "/CapHeight"));
+        Assert.Equal(85, PdfFontObjects.Integer(descriptor, "/StemV"));
 
         Assert.True(PdfFontObjects.Referenced(file, descriptor, "/FontFile2").HasStream);
         Assert.True(PdfFontObjects.Referenced(file, descriptor, "/CIDSet").HasStream);
@@ -313,7 +314,7 @@ public sealed class PdfSharpEmitterFontTests
 
         ArgumentNullException failure = Assert.Throws<ArgumentNullException>(() => emitter.EmbedFont(
             null!, payload.SubsetBytes, payload.SubsetTag, payload.UsedGids, payload.GidToUnicode, payload.GidToAdvance, payload.UnitsPerEm, payload.GlyphCount,
-                                                                                                                                                               SyntheticStyle.None));
+            SyntheticStyle.None, SyntheticFont.Facts));
 
         Assert.Equal("font", failure.ParamName);
     }
@@ -330,7 +331,7 @@ public sealed class PdfSharpEmitterFontTests
 
         ArgumentException failure = Assert.Throws<ArgumentException>(() => emitter.EmbedFont(
             Synthetic, payload.SubsetBytes, "bad", payload.UsedGids, payload.GidToUnicode, payload.GidToAdvance, payload.UnitsPerEm, payload.GlyphCount,
-                                                                                                                                                       SyntheticStyle.None));
+            SyntheticStyle.None, SyntheticFont.Facts));
         Assert.Equal("subsetTag", failure.ParamName);
 
         Embed(emitter, Synthetic);
@@ -356,7 +357,7 @@ public sealed class PdfSharpEmitterFontTests
     {
         PdfFontPayload payload = SpecFixtures.PayloadFor(font.Id);
         emitter.EmbedFont(font, payload.SubsetBytes, payload.SubsetTag, payload.UsedGids, payload.GidToUnicode, payload.GidToAdvance, payload.UnitsPerEm, payload.GlyphCount,
-                                                                                                                                                                            SyntheticStyle.None);
+            SyntheticStyle.None, SyntheticFont.Facts);
     }
 
     /// <summary>What FS-07 §4 derives from one stand-in handoff — the values the produced objects are compared against.</summary>
@@ -364,7 +365,7 @@ public sealed class PdfSharpEmitterFontTests
     {
         PdfFontPayload payload = SpecFixtures.PayloadFor(font.Id);
         return new PdfEmbeddedFont(font, payload.SubsetBytes, payload.SubsetTag, payload.UsedGids, payload.GidToUnicode, payload.GidToAdvance, payload.UnitsPerEm, payload.GlyphCount,
-                                                                                                                                                                                     SyntheticStyle.None);
+            SyntheticStyle.None, SyntheticFont.Facts);
     }
 
     /// <summary>A one-glyph run at 10 pt whose IR advance is the stand-in font's own, so its <c>TJ</c> array carries no adjustment.</summary>

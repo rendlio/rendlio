@@ -1,5 +1,5 @@
-using System.Buffers.Binary;
 using Rendlio.Ir;
+using Rendlio.Ir.Tests;
 using Rendlio.Model;
 using Rendlio.Report;
 using Rendlio.Text;
@@ -86,7 +86,6 @@ public sealed class ShapeTextLayoutTests
         laid.Ops.Count.ShouldBe(1, "a level body with no decoration is its text ops and nothing else");
         laid.Clip.ShouldBeNull();
         laid.OutlinedRuns.ShouldBe(0);
-        laid.FaceWithoutOutlines.ShouldBeNull();
     }
 
     /// <summary>
@@ -654,83 +653,29 @@ public sealed class ShapeTextLayoutTests
     }
 
     /// <summary>
-    /// §7.5's OTTO arm: a turned body whose face carries no TrueType outline is laid out level — drawn
-    /// upright — and the result names the face, for the <c>unsupported</c> the frame records.
+    /// A turned body in an <c>.otf</c> font is turned like any other: its outlines are charstrings and not
+    /// <c>glyf</c> records, and FS-06 §13 gives both (RE-951).
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>The face is made here, from a committed one.</b> No face FS-06 §2 bundles is CFF-flavoured
-    /// and §1 admits one only through a fonts directory or the system scan, so the face is
-    /// <c>TXT/resolve-fonts-dir</c>'s TrueType one with its <c>glyf</c> and <c>loca</c> removed and its
-    /// <c>sfntVersion</c> set to <c>'OTTO'</c>, offered through a system font source that holds it in
-    /// memory. That is the whole of what FS-06 §13 rule 7 turns on: no <c>glyf</c>, no outline.
-    /// Every other table is the committed face's, so FS-06 §1 resolves it by its own name and the
-    /// shaper reads its own <c>cmap</c> and <c>hmtx</c>.
-    /// </para>
-    /// <para>
-    /// The face maps the ten digits and nothing else, so the body is digits.
-    /// </para>
-    /// </remarks>
     [Fact]
-    public void A_turned_body_in_a_face_with_no_outline_is_drawn_upright_and_names_the_face()
+    public void A_turned_body_in_an_otf_face_is_drawn_turned()
     {
         var report = new ReportBuilder(LayoutStageMessages.Messages);
         using var shaped = new OttoStage(report);
 
         TextBody body = Body(
             BodyProperties.Default with { Vertical = TextVertical.Vertical },
-            Paragraph(null, Run("2026", Properties(typeface: OttoFamily))));
+            Paragraph(null, Run("HAl", Properties(typeface: CffFace.Family))));
 
         ShapeTextResult laid = shaped.Layout.Lay(
             new ShapeTextSite(body, TextRect, LayoutTransform.Identity, TextOrientation.Level, FontColour: null, Where));
 
-        laid.FaceWithoutOutlines.ShouldBe(OttoFamily);
-        laid.OutlinedRuns.ShouldBe(0);
-        laid.Ops.ShouldAllBe(static op => op is IrTextOp, "drawn upright, so as text");
+        laid.OutlinedRuns.ShouldBe(1);
+        IrFillPathOp path = laid.Ops.ShouldHaveSingleItem().ShouldBeOfType<IrFillPathOp>();
 
-        // Upright is level: the run sits where an unturned body's would.
-        laid.Ops.OfType<IrTextOp>().ShouldHaveSingleItem().XPt.ShouldBe(LeftInset, Tolerance);
-
-        // The control: the same body in a face with outlines takes the outline route.
-        ShapeTextResult outlined = shaped.Layout.Lay(
-            new ShapeTextSite(
-                Body(BodyProperties.Default with { Vertical = TextVertical.Vertical }, Paragraph(null, Run("2026"))),
-                TextRect,
-                LayoutTransform.Identity,
-                TextOrientation.Level,
-                FontColour: null,
-                Where));
-
-        outlined.FaceWithoutOutlines.ShouldBeNull();
-        outlined.OutlinedRuns.ShouldBe(1);
-    }
-
-    /// <summary>
-    /// The frame's half of the OTTO arm: <c>F-LAY-textbox</c> <c>unsupported</c> with the face named,
-    /// no W4208 for runs that were not outlined, and no W4209 — FS-03 §8.6's disposition carries no
-    /// code.
-    /// </summary>
-    [Fact]
-    public void A_frame_whose_turned_body_has_no_outline_records_unsupported_naming_the_face()
-    {
-        var report = new ReportBuilder(LayoutStageMessages.Messages);
-        using var shaped = new OttoStage(report);
-
-        TextBody body = Body(
-            BodyProperties.Default with { Vertical = TextVertical.Vertical },
-            Paragraph(null, Run("2026", Properties(typeface: OttoFamily))));
-
-        ShapeFramePlan? plan = ShapeFramePainter.Plan(TextFrame(body), TextRect, Where, report, shaped.Layout, TestPictures.None);
-        plan.ShouldNotBeNull().OutlinedRuns.ShouldBe(0);
-
-        CompatibilityReport sealed_ = LayoutReport.Seal(report);
-        FeatureEntry textbox = sealed_.Feature(Features.F_LAY_Textbox, FeatureStatus.Unsupported).ShouldNotBeNull();
-        textbox.Detail.ShouldNotBeNull().EndsWith($" Face: {OttoFamily}.", StringComparison.Ordinal).ShouldBeTrue();
-        textbox.Locations.ShouldHaveSingleItem().ObjectId.ShouldBe(Where.ObjectId);
-
-        sealed_.Warnings.ShouldNotContain(static warning => warning.Code == ShapeWarnings.TextApproximated);
-        sealed_.Feature(Features.F_LAY_Shape, FeatureStatus.Rendered).ShouldNotBeNull(
-            "the outline is §2's and the body's loss is §7's — one F-LAY-shape and one F-LAY-textbox");
+        // Three letters, one contour each, straight edges alone: the H has twelve, the A three, the l four.
+        path.Path.Count(static segment => segment.Cmd == 'M').ShouldBe(3);
+        path.Path.Count(static segment => segment.Cmd == 'L').ShouldBe(11 + 2 + 3);
+        path.Path.ShouldNotContain(static segment => segment.Cmd == 'C');
     }
 
     /// <summary>
@@ -923,9 +868,6 @@ public sealed class ShapeTextLayoutTests
         run.YBaselinePt.ShouldBeLessThan(bullet.YBaselinePt, "and raised off the baseline the bullet keeps");
     }
 
-    /// <summary><c>TXT/resolve-fonts-dir</c>'s family, as its <c>name</c> table states it.</summary>
-    private const string OttoFamily = "Rendlio Fixture Sans";
-
     /// <summary>Lays one body out over a fresh stage.</summary>
     private static ShapeTextResult Lay(
         TextBody body,
@@ -968,7 +910,7 @@ public sealed class ShapeTextLayoutTests
         PrintsWithSheet: true);
 
     /// <summary>
-    /// A text stage whose resolver can also reach the CFF-flavoured face — the bundled set first, as
+    /// A text stage whose resolver can also reach an <c>.otf</c> face — the bundled set first, as
     /// always, then the face, through the system font source §1's step 2 reads.
     /// </summary>
     private sealed class OttoStage : IDisposable
@@ -977,11 +919,8 @@ public sealed class ShapeTextLayoutTests
 
         internal OttoStage(ReportBuilder report)
         {
-            byte[] face = CffFlavoured(File.ReadAllBytes(
-                Path.Combine(RepoPaths.Fixture("TXT/resolve-fonts-dir"), "fonts", "RendlioFixtureSans-Regular.ttf")));
-
             var fonts = new FontResolver(
-                new FontResolverOptions { UseSystemFonts = true, SystemFonts = new OneFace(face) },
+                new FontResolverOptions { UseSystemFonts = true, SystemFonts = new OneFace(CffFace.Font()) },
                 report);
 
             _shaper = new TextShaper(fonts, report);
@@ -1000,59 +939,5 @@ public sealed class ShapeTextLayoutTests
     private sealed class OneFace(byte[] face) : ISystemFontSource
     {
         public IReadOnlyList<FontFileHandle> Enumerate() => [new FontFileHandle("otto.otf", () => [.. face])];
-    }
-
-    /// <summary>
-    /// A TrueType face rewritten as a CFF-flavoured one: <c>sfntVersion</c> <c>'OTTO'</c>, and every
-    /// table but <c>glyf</c> and <c>loca</c> copied in its own order with its own checksum.
-    /// </summary>
-    private static byte[] CffFlavoured(byte[] trueType)
-    {
-        const uint Otto = 0x4F54544F;
-        const uint Glyf = 0x676C7966;
-        const uint Loca = 0x6C6F6361;
-
-        int count = BinaryPrimitives.ReadUInt16BigEndian(trueType.AsSpan(4));
-        List<(uint Tag, uint Checksum, byte[] Bytes)> tables = [];
-        for (int at = 0; at < count; at++)
-        {
-            ReadOnlySpan<byte> record = trueType.AsSpan(12 + (16 * at), 16);
-            uint tag = BinaryPrimitives.ReadUInt32BigEndian(record);
-            if (tag is Glyf or Loca)
-            {
-                continue;
-            }
-
-            int offset = (int)BinaryPrimitives.ReadUInt32BigEndian(record[8..]);
-            int length = (int)BinaryPrimitives.ReadUInt32BigEndian(record[12..]);
-            tables.Add((tag, BinaryPrimitives.ReadUInt32BigEndian(record[4..]), trueType.AsSpan(offset, length).ToArray()));
-        }
-
-        int selector = (int)Math.Floor(Math.Log2(tables.Count));
-        int searchRange = (1 << selector) * 16;
-        int data = 12 + (16 * tables.Count);
-        int size = data + tables.Sum(static table => (table.Bytes.Length + 3) & ~3);
-
-        byte[] font = new byte[size];
-        Span<byte> span = font;
-        BinaryPrimitives.WriteUInt32BigEndian(span, Otto);
-        BinaryPrimitives.WriteUInt16BigEndian(span[4..], (ushort)tables.Count);
-        BinaryPrimitives.WriteUInt16BigEndian(span[6..], (ushort)searchRange);
-        BinaryPrimitives.WriteUInt16BigEndian(span[8..], (ushort)selector);
-        BinaryPrimitives.WriteUInt16BigEndian(span[10..], (ushort)((tables.Count * 16) - searchRange));
-
-        int next = data;
-        for (int at = 0; at < tables.Count; at++)
-        {
-            Span<byte> record = span.Slice(12 + (16 * at), 16);
-            BinaryPrimitives.WriteUInt32BigEndian(record, tables[at].Tag);
-            BinaryPrimitives.WriteUInt32BigEndian(record[4..], tables[at].Checksum);
-            BinaryPrimitives.WriteUInt32BigEndian(record[8..], (uint)next);
-            BinaryPrimitives.WriteUInt32BigEndian(record[12..], (uint)tables[at].Bytes.Length);
-            tables[at].Bytes.CopyTo(span[next..]);
-            next += (tables[at].Bytes.Length + 3) & ~3;
-        }
-
-        return font;
     }
 }

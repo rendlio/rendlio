@@ -60,7 +60,7 @@ means has to be a property of its declaration and not of what a font drew in som
 
 FS-06 §2 bundles seven families; none has a Thai `cmap` entry, and §10 rules out bundling a
 face that would (the same argument that keeps CJK out). So every Thai code point here reaches the
-page as gid 0 — `.notdef` — through §6.2's font itemization, and the run's report carries **W5003**
+page as gid 0 — `.notdef` — through §6.2's font itemization, and the run's report carries **W5010**
 (the fallback substitution) and **W5004** (no glyph even in the last resort) beside the W5002 every
 `LAY/` fixture's Calibri raises. Those are FS-06's rows and are expected; no `W3xxx` is raised by
 anything on this sheet.
@@ -98,7 +98,7 @@ Three reasons, in this order.
    question. `wrap-hard-lf` and `wrap-greedy` are already two files rather than two sheets for
    exactly that reason.
 2. **`wrap-greedy` states that it has no face concern** — "one font, Calibri 11, because neither
-   section's rule is about a face". A cell drawing 28 `.notdef` boxes and raising W5003/W5004 would
+   section's rule is about a face". A cell drawing 28 `.notdef` boxes and raising W5010/W5004 would
    make that sentence false.
 3. Its golden's op count is quoted in its own README (`3 + 3 + 1 + 3 + 3 + 3`), and adding a cell
    would move a number several paragraphs there depend on.

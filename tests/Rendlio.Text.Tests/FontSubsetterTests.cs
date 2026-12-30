@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Security.Cryptography;
 using HarfBuzzSharp;
 using Rendlio.Ir;
+using Rendlio.Ir.Tests;
 using Rendlio.Report;
 using SkiaSharp;
 
@@ -585,7 +586,7 @@ public sealed class FontSubsetterTests
         string twoGlyphs = FontSubsetter.SubsetTag(
             Digest(SubsetFaces.TrueType()),
             [0, SubsetFaces.SimpleGid]);
-        string otherFont = FontSubsetter.SubsetTag(Digest(SubsetFaces.Cff()), [0]);
+        string otherFont = FontSubsetter.SubsetTag(Digest(CffFace.Font()), [0]);
 
         new[] { oneGlyph, twoGlyphs, otherFont }.Distinct(StringComparer.Ordinal).Count().ShouldBe(3);
     }
@@ -932,14 +933,13 @@ public sealed class FontSubsetterTests
     [Fact]
     public void A_CFF_flavoured_face_hands_advances_over_too()
     {
-        // FS-06 §11.2's CFF clause keeps "the analogous CFF/hmtx set", so the advances come from
-        // the same table on that flavour and the handoff is not TrueType-only — which is also where
-        // most of the 1000-em faces the design-unit choice is for come from.
-        FontSubset subset = SubsetFace(SubsetFaces.Cff(), [0, SubsetFaces.SimpleGid]);
+        // FS-06 §11.2 keeps the same `hmtx` for that flavour, so the handoff is not TrueType-only —
+        // which is also where most of the 1000-em faces the design-unit choice is for come from.
+        FontSubset subset = SubsetFace(CffFace.Font(), [0, 3]);
 
-        subset.UnitsPerEm.ShouldBe(SubsetFaces.UnitsPerEm);
-        subset.GidToAdvance.Keys.ShouldBe([(ushort)0, SubsetFaces.SimpleGid]);
-        subset.GidToAdvance[SubsetFaces.SimpleGid].ShouldBe((ushort)503);
+        subset.UnitsPerEm.ShouldBe(CffFace.UnitsPerEm);
+        subset.GidToAdvance.Keys.ShouldBe([(ushort)0, (ushort)3]);
+        subset.GidToAdvance[3].ShouldBe(CffFace.Advances[3]);
     }
 
     /// <summary>
@@ -1074,28 +1074,22 @@ public sealed class FontSubsetterTests
         subset.Length.ShouldBeLessThan(CarlitoBytes.Length / 4);
     }
 
-    // ---- The CFF flavour: FS-06 §11.2's "keep the analogous CFF/hmtx set" ----
+    // ---- The CFF flavour: FS-06 §11.2's set with `CFF ` for `glyf` and `loca` ----
 
     [Fact]
-    public void A_CFF_flavoured_face_keeps_its_CFF_table_unmodified()
+    public void An_otf_face_keeps_the_outlines_it_draws_and_the_rest_of_the_set()
     {
-        // The M1 reading, stated here as an executable claim: there is no CFF analogue of §11.3's
-        // empty-glyf-without-renumbering that is both simple and safe, so the outlines are kept
-        // whole — deterministic, valid, size cost accepted, the same trade §11.3 already makes for
-        // TrueType. The wrapper around them is the rest of §11.2's set, with cmap, name and post
-        // rebuilt exactly as on the TrueType path.
-        byte[] source = SubsetFaces.Cff();
-        byte[] subset = Subset(source, [0, SubsetFaces.SimpleGid]);
+        // §11.3 for charstrings; what the smaller table holds is CffOutlineTests' to say. The wrapper
+        // around it is the rest of §11.2's set, with cmap, name and post rebuilt exactly as on the
+        // TrueType path.
+        byte[] subset = Subset(CffFace.Font(), [0, 3]);
 
         SubsetFaces.Tags(subset).ShouldBe(
             ["CFF ", "OS/2", "cmap", "head", "hhea", "hmtx", "maxp", "name", "post"]);
-        SubsetFaces.Table(subset, "CFF ").ShouldBe(SubsetFaces.CffPayload);
+        SubsetFaces.Table(subset, "CFF ").Length.ShouldBeLessThan(CffFace.Table().Length);
         BinaryPrimitives.ReadUInt32BigEndian(subset).ShouldBe(SyntheticSfnt.OpenTypeCffVersion);
         SubsetFaces.Names(subset).Select(static record => record.NameId).ShouldBe([1, 2, 6]);
-        SubsetFaces.Cmap(subset)[4].ShouldBe(new Dictionary<int, ushort>
-        {
-            [SubsetFaces.SimpleCodePoint] = SubsetFaces.SimpleGid,
-        });
+        SubsetFaces.Cmap(subset)[4].ShouldBe(new Dictionary<int, ushort> { ['H'] = 3 });
     }
 
     [Fact]

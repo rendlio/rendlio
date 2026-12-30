@@ -5,6 +5,7 @@
   "subsetTag": "ITXJQW",
   "unitsPerEm": 2048,
   "glyphCount": 2783,
+  "descriptor": { "isCff": false, "xMin": -1002, "yMin": -529, "xMax": 2351, "yMax": 2078, "italicAngle": 0, "ascent": 1950, "descent": -550, "capHeight": 1314, "stemV": 176 },
   "usedGids": [0, 2, 15, 27, 30, 36, 45, 67, 111, 117, 124, 311, 314, 399, 400, 401, 402, 403, 404, 1140],
   "gidToAdvance": {
     "0": 1038,

@@ -46,7 +46,7 @@ holds the three strings, their sizes, colours and origins, and the two offsets; 
 shipped `FontResolver`, `TextShaper` and `GlyphUsage` over the bundled Carlito; and subsets the face
 with the shipped `FontSubsetter`. What it commits here is the **input and FS-06 §11.6's handoff**, in
 three files: `input.ir.json`, the canonical display list; `font-0.handoff.json`, the handoff for
-`fonts[0]` minus the bytes — the tag, the em, the retained gids and the two maps, in the order
+`fonts[0]` minus the bytes — the tag, the em, the descriptor facts, the retained gids and the two maps, in the order
 `EmbedFont` takes them, plus the SHA-256 of the bytes; and `font-0.subset.ttf`, the bytes themselves.
 `tests/Rendlio.Text.Tests/MinTextRecipeTests.cs` asserts all three are what the recipe produces today.
 
@@ -83,13 +83,10 @@ back through the canonical reader before it is played.
 | `ToUnicode` | 19 `bfchar` entries in one section, ascending by gid as the handoff enumerates them; gid 0 has none, and `<0043> <00660069>` is the ligature |
 | `/Flags` | 4 — `Symbolic`, because `Identity-H` codes are glyph indices; the `Italic` bit would follow `fonts[].italic` |
 
-The descriptor's `FontBBox`, `ItalicAngle`, `Ascent`, `Descent`, `CapHeight` and `StemV` are written
-as `0`. That is **FS-07 OPEN-16's documented fallback**, not a measurement of Carlito: FS-06 §11.6's
-handoff carries none of the six, and reading them out of the subset here would be the second sfnt
-reader FS-07 §1 and FS-06 §11.6 both refuse to put in the tree. Rendering does not read them and
-extraction does not read them; MuPDF rendered and extracted this page with them at zero and
-reported no warning. What may read them is a viewer sizing a selection highlight, and OPEN-16 says
-what closes it.
+The descriptor states Carlito's own metrics, in thousandths of its em: `FontBBox [-490 -259 1148 1015]`,
+`ItalicAngle 0`, `Ascent 952`, `Descent -269`, `CapHeight 642`, `StemV 86`. They come with the handoff
+in design units (`"descriptor"` in `font-0.handoff.json`; FS-06 §11.6), and the stem is measured on the
+face's `l`, 176 of 2048 units, because a TrueType font states none. Up to version 1.0.2 all six were 0.
 
 ## The content stream, number by number
 
@@ -142,7 +139,7 @@ reading of them is `PDF/a2b-verapdf`'s once that input carries a font), and ther
 | `font-0.subset.ttf` | the handoff's bytes: the FS-06 §11.2–§11.4 subset of the bundled Carlito (OFL-1.1, `src/Rendlio.Text/Assets/Licenses/Carlito-OFL.txt`), 25064 bytes, embedded verbatim as the `FontFile2` stream. Committed because the PDF test assembly cannot produce it and the emitter has to be handed it; the tag it carries is content-derived, so the file is the same on every host. |
 | `expected.content.txt` | the golden **content stream**: the operator text of the one page, before deflation. |
 | `expected.tounicode.txt` | the golden **ToUnicode CMap** program. |
-| `expected.pdf` | the emitted document, **byte for byte** — 11 892 bytes. |
+| `expected.pdf` | the emitted document, **byte for byte** — 12 456 bytes. |
 | `expected.pdf.sha256` | its SHA-256, the cross-platform pin `Fs07DoubleRunGateTests` asserts on win-x64 and, through `tools/linux-gate`, on linux-x64. |
 
 **This is the one PDF fixture that commits `expected.pdf` itself, and the reason is the reader.**

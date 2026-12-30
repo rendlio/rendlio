@@ -211,18 +211,6 @@ internal sealed record CellContent(
 /// pass runs per page and that row is worded over the sheet.
 /// </para>
 /// <para>
-/// <b>The one angled cell that is still a deviation is one whose face has no outlines.</b> FS-06 §13
-/// reads TrueType <c>glyf</c> records and not CFF charstrings, so an <c>OTTO</c> face answers
-/// <see langword="false"/> to <c>TryOpen</c> and step 5 has nothing to flatten from (FS-06's own
-/// OPEN-17, which names a charstring reader as the remedy and leaves what a consumer with no outline
-/// records to that consumer's front). Such a cell is drawn upright and <b>says so</b>:
-/// <c>F-LAY-rotation</c> <c>Unsupported</c> with <see cref="RotationNoOutlinesDetail"/>, and no
-/// <b>W3xxx</b> beside it — FS-03's table has no row for an un-rotated cell and a code may not be
-/// invented (CONTRIBUTING.md), and <b>W3017 is not it</b>, that row's own trigger being a run that
-/// <em>was</em> emitted as outlines. No face FS-06 §2 bundles is CFF-flavoured and §1 admits one only
-/// through <c>--fonts-dir</c> or the opt-in system scan, so the arm is stated rather than measured.
-/// </para>
-/// <para>
 /// <b>The stacked value 255 and FS-06 §8's decorations are here.</b> Both were sibling seams until
 /// RE-639 and both are now closed against the FS-06 front's own routines, never a second
 /// implementation of them (FS-00 §3 R1, and the reason <see cref="LineBreaker"/> is consumed rather
@@ -379,35 +367,6 @@ internal sealed class CellContentLayout
 
     /// <summary>W3010's <c>{fallback}</c> for a vertical justify or distributed (§8.3).</summary>
     internal const string VerticalFallback = "top";
-
-    /// <summary>
-    /// The detail every <c>F-LAY-rotation</c> <c>unsupported</c> occurrence carries: an angled cell
-    /// drawn upright because the face its text resolved to carries no outlines to flatten.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// Wording, not a code: FS-03's warning table has no <b>W3xxx</b> row for an un-rotated cell and
-    /// one may not be invented (CONTRIBUTING.md); the feature entry is where FS-09 §6 carries this, and
-    /// FS-09 keeps the first non-null detail per aggregate, so there is one wording per conversion.
-    /// FS-03's <b>W3017</b> is not this either: its trigger is an angled run that <em>was</em>
-    /// emitted as outlines, and this cell's was not.
-    /// </para>
-    /// <para>
-    /// <b>It says what the face carries, never what this module consumes and never what exists in
-    /// the tree.</b> The sentence this replaces read "this release's layout stage consumes none", and
-    /// before that "no producer-side glyph-outline API exists to flatten from" — each true when
-    /// written and each falsified by a change elsewhere (RE-1003 landed the producer; RE-1007
-    /// consumes it). FS-09 puts this in the emitted report, so it is printed to whoever converts such
-    /// a workbook; a claim about the <em>face</em> is one the cell that earns the entry establishes
-    /// by itself, and is the only clause of the three that cannot be outlived.
-    /// </para>
-    /// </remarks>
-    internal const string RotationNoOutlinesDetail =
-        "Text with alignment/@textRotation in 1–180 is drawn upright: FS-03 §8.6 step 5 flattens an "
-        + "angled run to fillPath ops from glyph outlines, and the face this cell's text resolved to "
-        + "carries no TrueType outlines to take them from (FS-06 §13 reads glyf records and not CFF "
-        + "charstrings — FS-06 OPEN-17). The cell's rotated bounding box is measured (FS-03 §8.6 "
-        + "steps 1–4) and published to auto row height (§3.2); only the emission is upright.";
 
     /// <summary>
     /// The detail every <c>F-LAY-shrink</c> <c>approximated</c> occurrence carries — §8.7 step 4's
@@ -676,11 +635,8 @@ internal sealed class CellContentLayout
     /// All three, and no more: a cell that states <c>shrinkToFit</c> together with <c>wrapText</c>
     /// or a rotation is outside the section, so nothing is shrunk and nothing is reported — §8.7
     /// excluding a cell is not this module approximating one. The rotation clause is read against
-    /// the stated <c>@textRotation</c> rather than against what is drawn, which is what keeps it a
-    /// constant: §8.6 step 5 draws an angled cell turned, and a face carrying no outlines sends that
-    /// same cell back to an upright drawing (<see cref="RotationNoOutlinesDetail"/>) — so a clause
-    /// reading what is drawn would shrink a rotated cell or not depending on which font the host
-    /// resolved. It takes the stacked 255 out too, which is §8.7's "rotation = 0" read as written.
+    /// the stated <c>@textRotation</c>. It takes the stacked 255 out too, which is §8.7's
+    /// "rotation = 0" read as written.
     /// </remarks>
     internal static bool ShrinkApplies(CellAlignment alignment)
     {
@@ -1298,30 +1254,21 @@ internal sealed class CellContentLayout
         IrRect? turnedInk = null;
         if (turn is RotatedPlacement placement)
         {
-            RotatedContent? flattened = RotatedRuns.Flatten(ops, placement, contentLeft, blockTop, _fonts);
-            if (flattened is RotatedContent turned)
-            {
-                content = turned.Ops;
+            RotatedContent turned = RotatedRuns.Flatten(ops, placement, contentLeft, blockTop, _fonts);
+            content = turned.Ops;
 
-                // Measured from `ops` and not from `content`: the two describe the same ink, and the
-                // pre-flattening list still says which part of it is a decoration rect and where
-                // that rect's own sides are. After the turn every op is a path of mapped points.
-                turnedInk = TurnedExtremes(
-                    placement,
-                    DrawnBlock(ops, contentLeft, contentRight, blockTop, blockHeight));
+            // Measured from `ops` and not from `content`: the two describe the same ink, and the
+            // pre-flattening list still says which part of it is a decoration rect and where
+            // that rect's own sides are. After the turn every op is a path of mapped points.
+            turnedInk = TurnedExtremes(
+                placement,
+                DrawnBlock(ops, contentLeft, contentRight, blockTop, blockHeight));
 
-                record.Add(Features.F_LAY_Rotation, FeatureStatus.Rendered);
+            record.Add(Features.F_LAY_Rotation, FeatureStatus.Rendered);
 
-                // The count is the sheet's and the cadence is the sheet's; this pass runs per page,
-                // so it hands the ledger a cell reference and the ledger decides (W3017, §16).
-                _rotatedRuns.Record(site.Sheet.Name, cellRef, turned.Runs);
-            }
-            else
-            {
-                // No outlines to flatten from, so the cell keeps its upright ops and is measured
-                // below as the upright cell it now is — the ink really is the block's.
-                record.Add(Features.F_LAY_Rotation, FeatureStatus.Unsupported, RotationNoOutlinesDetail);
-            }
+            // The count is the sheet's and the cadence is the sheet's; this pass runs per page,
+            // so it hands the ledger a cell reference and the ledger decides (W3017, §16).
+            _rotatedRuns.Record(site.Sheet.Name, cellRef, turned.Runs);
         }
 
         // §8.10: the wrapper only where the content does not provably fit the allowed rect.
@@ -2340,7 +2287,7 @@ internal sealed class CellContentLayout
     /// reporting, which fires for any family a run needs — including one needed only by a
     /// format-code literal inside the display the <c>#</c> repeats then replace. So a hashed cell
     /// under such a code carries a second <c>fonts.substitutions[]</c> row whose only new content is
-    /// a <c>Fallback</c> reason, its W5003 ("fell back to") and one more <c>F-TXT-resolution</c>
+    /// a <c>Fallback</c> reason, its W5010 ("drawn with") and one more <c>F-TXT-resolution</c>
     /// occurrence, where the same value under a literal-free code draws the identical page and
     /// carries none of the three. That is the half of §17 rule 4 this call site does not yet meet,
     /// and it is recorded rather than claimed away: <c>CellContentLayoutTests</c>'

@@ -111,7 +111,7 @@ internal static class MinTextFixture
         built.Payload.GidToAdvance,
         built.Payload.UnitsPerEm,
         built.Payload.GlyphCount,
-                                SyntheticStyle.None);
+            SyntheticStyle.None, SyntheticFont.Facts);
 
     /// <summary>The page's text ops, in paint order.</summary>
     /// <param name="built">The fixture.</param>

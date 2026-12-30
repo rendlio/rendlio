@@ -252,10 +252,13 @@ public sealed class TextShaperTests
         substitution.Used.ShouldBe(FontResolver.LastResortFamily);
         substitution.Reason.ShouldBe(FontSubstitutionReason.Fallback);
 
-        ReportWarning warning = run.Warnings(TextWarnings.FontNotAvailable).ShouldHaveSingleItem();
+        // W5010 and not W5003: the font is there and drew the rest (RE-522).
+        run.Warnings(TextWarnings.FontNotAvailable).ShouldBeEmpty();
+        ReportWarning warning = run.Warnings(TextWarnings.CharactersFromAnotherFont).ShouldHaveSingleItem();
         warning.Severity.ShouldBe(WarningSeverity.Warn);
         warning.Message.ShouldBe(
-            $"Font '{TextFixtures.SansFamily}' not available; fell back to '{FontResolver.LastResortFamily}'.");
+            $"Some characters are not in the font used for '{TextFixtures.SansFamily}'; they are drawn with "
+            + $"'{FontResolver.LastResortFamily}'.");
 
         // But NOT fonts.missing[]. §1 appends the family for a font "resolved ONLY by step 5/6",
         // and this one was resolved by step 1 — it is in fonts[], it drew the "5", and telling the
@@ -345,7 +348,7 @@ public sealed class TextShaperTests
     }
 
     [Fact]
-    public void Two_hops_of_one_family_raise_one_W5003_through_the_resolver_ledger()
+    public void Two_hops_of_one_family_to_one_other_raise_one_W5010_through_the_resolver_ledger()
     {
         using TempFontDirectory directory = TempFontDirectory.Create().With(TextFixtures.SansRegular);
         using var run = new ShaperRun(TestOptions.WithFontsDirectory(directory.Path));
@@ -353,9 +356,9 @@ public sealed class TextShaperTests
         run.Shape(ShapedRuns.Of("5A", TextFixtures.SansFamily));
         run.Shape(ShapedRuns.Of("5V", TextFixtures.SansFamily));
 
-        // FS-06 §1's cadence is once per (requested family, reason) per conversion, and §6.4 says
+        // FS-06 §1's cadence is once per pair of families per conversion, and §6.4 says
         // the hop reports "through the resolver's reporting/dedup, never a second mechanism".
-        run.Warnings(TextWarnings.FontNotAvailable).ShouldHaveSingleItem();
+        run.Warnings(TextWarnings.CharactersFromAnotherFont).ShouldHaveSingleItem();
         run.Report.Fonts.Substitutions.ShouldHaveSingleItem();
         run.Report.Fonts.Missing.ShouldBeEmpty();
     }

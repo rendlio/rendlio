@@ -233,10 +233,16 @@ public interface IPdfEmitter : IDisposable
     /// <paramref name="font"/> (FS-08 §3), so nothing on this side of the seam records what was
     /// asked for.
     /// </param>
+    /// <param name="descriptor">
+    /// What the font descriptor states about the program (ISO 32000-1 table 122), in design units over
+    /// <paramref name="unitsPerEm"/>, and which kind of outlines the program has, which decides between
+    /// a CIDFontType2 and a CIDFontType0 (FS-07 §4). Inside <paramref name="subsetBytes"/> or measured
+    /// on the face, and handed over for the reason <paramref name="gidToAdvance"/> is.
+    /// </param>
     public void EmbedFont(IrFont font, ReadOnlyMemory<byte> subsetBytes, string subsetTag,
                    IReadOnlyList<ushort> usedGids, IReadOnlyDictionary<ushort, string> gidToUnicode,
                    IReadOnlyDictionary<ushort, ushort> gidToAdvance, ushort unitsPerEm,
-                   ushort glyphCount, SyntheticStyle synthetic);
+                   ushort glyphCount, SyntheticStyle synthetic, FontDescriptorFacts descriptor);
 
     /// <summary>
     /// Registers one image. Called once per <c>DocumentIr.Images</c> entry, in array order, after

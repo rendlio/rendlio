@@ -44,18 +44,14 @@ namespace Rendlio.Render.Pdf;
 /// so the two readings §4 requires to be one number are one number by construction.
 /// </para>
 /// <para>
-/// <b>The descriptor's metrics are FS-07 OPEN-16.</b> A <c>FontDescriptor</c> requires
+/// <b>The descriptor's metrics are the face's own.</b> A <c>FontDescriptor</c> requires
 /// <c>FontBBox</c>, <c>ItalicAngle</c>, <c>Ascent</c>, <c>Descent</c>, <c>CapHeight</c> and
-/// <c>StemV</c> (ISO 32000-1 table 122), and FS-06 §11.6's handoff carries none of them: every one
-/// is inside the subset bytes (<c>head</c>, <c>hhea</c>, <c>OS/2</c>, <c>post</c>), and reading
-/// them here would be the second sfnt reader FS-06 §11.6 and FS-07 §1 both foreclose — the gap
-/// RE-765 closed for the advances, one table further on. So <see cref="Flags"/> is written from
-/// what this side does know — the encoding is glyph-indexed, so the font is <em>symbolic</em>
-/// (ISO 32000-1 §9.8.2), and <see cref="IrFont.Italic"/> sets the italic bit — and the six metrics
-/// are written as the documented fallback OPEN-16 records, <see cref="FallbackMetric"/>, until the
-/// handoff grows. Rendering does not read them (glyphs come from the embedded program) and text
-/// extraction does not read them (that is <c>/W</c> and <c>ToUnicode</c>); what may read them is a
-/// viewer sizing a selection highlight, and OPEN-16 says so.
+/// <c>StemV</c> (ISO 32000-1 table 122). FS-06 §11.6 reads them out of the font and hands them over in
+/// design units; here they become the thousandths of the em that a PDF counts in. <see cref="Flags"/>
+/// is written from what this side knows by itself: the encoding is glyph-indexed, so the font is
+/// <em>symbolic</em> (ISO 32000-1 §9.8.2), and <see cref="IrFont.Italic"/> sets the italic bit.
+/// Rendering reads none of it, because the glyphs come from the embedded program. A viewer that sizes
+/// a selection or sorts the lines of copied text does.
 /// </para>
 /// <para>
 /// <b>Determinism by construction.</b> Nothing here sorts. FS-06 §11.6 hands over the gids
@@ -80,14 +76,6 @@ internal sealed class PdfEmbeddedFont
     internal const int ItalicFlag = 64;
 
     /// <summary>
-    /// The value written for each descriptor metric the handoff does not carry — FS-07 OPEN-16's
-    /// documented fallback. Zero rather than an estimate, because an estimate would be the guess
-    /// CONTRIBUTING.md forbids, and because a zero <c>FontBBox</c> is the one reading pdfium and MuPDF
-    /// both treat as "take the metrics from the embedded program" rather than as a claim.
-    /// </summary>
-    internal const int FallbackMetric = 0;
-
-    /// <summary>
     /// The most <c>bfchar</c> entries one <c>beginbfchar</c>/<c>endbfchar</c> section holds — the
     /// Adobe CMap specification's limit, which a CMap writer chunks by rather than exceeds.
     /// </summary>
@@ -97,7 +85,7 @@ internal sealed class PdfEmbeddedFont
     /// <c>.notdef</c>: the glyph FS-06 §6 step 7 draws for a character no available font covers,
     /// id 0 in every sfnt and retained in every subset (FS-06 §11.1). ISO 19005-2 §6.2.11.8 forbids
     /// a PDF/A-2b document from <em>referencing</em> it, which FS-07 §7 row 5 answers by drawing
-    /// <see cref="TryNotdefOutline"/> instead of showing this code.
+    /// <see cref="NotdefOutline"/> instead of showing this code.
     /// </summary>
     internal const ushort NotdefGid = 0;
 
@@ -105,9 +93,8 @@ internal sealed class PdfEmbeddedFont
     /// <remarks>
     /// <b>These diagnostics are about a bug, never about content.</b> A subset whose outline tables
     /// are malformed cannot have come from FS-06 §11, which writes them; it is a corrupt handoff or
-    /// a wiring fault, and FS-00 §10 reserves an exception for exactly that — a bug, exit 5. The
-    /// case that <em>is</em> content, a face whose outlines are charstrings rather than a
-    /// <c>glyf</c>, throws nothing at all: see <see cref="TryNotdefOutline"/> and FS-07 OPEN-19.
+    /// a wiring fault, and FS-00 §10 reserves an exception for exactly that — a bug, exit 5. A
+    /// damaged font of the user's never gets here: FS-06 §1 refuses it before it is used.
     /// </remarks>
     private const string OutlineProvenance =
         "The bytes come from FS-07 §1's EmbedFont handoff, which FS-06 §11 fills with a subset it "
@@ -139,12 +126,10 @@ internal sealed class PdfEmbeddedFont
 
     /// <summary>
     /// <see cref="SubsetBytes"/>' outline tables, read on the first call to
-    /// <see cref="TryNotdefOutline"/> and not before: a document that draws no missing glyph never
-    /// touches them, which is what keeps every existing fixture's bytes and timings unchanged.
+    /// <see cref="NotdefOutline"/> and not before: a document that draws no missing glyph never
+    /// touches them.
     /// </summary>
     private SfntGlyphOutlines? _outlines;
-
-    private bool _outlinesRead;
 
     /// <summary>
     /// Derives everything FS-07 §4 writes for one font from FS-06 §11.6's handoff.
@@ -162,6 +147,7 @@ internal sealed class PdfEmbeddedFont
     /// validates it: every combination is meaningful, including <see cref="SyntheticStyle.None"/>,
     /// which is what every font of every document written before RE-1150 carried.
     /// </param>
+    /// <param name="descriptor">What the font descriptor states about the program, in design units.</param>
     /// <exception cref="ArgumentNullException">A reference argument is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">
     /// The subset is empty; the tag is not six letters <c>A</c>–<c>Z</c>; the gid list is empty,
@@ -181,8 +167,10 @@ internal sealed class PdfEmbeddedFont
         IReadOnlyDictionary<ushort, ushort> gidToAdvance,
         ushort unitsPerEm,
         ushort glyphCount,
-        SyntheticStyle synthetic)
+        SyntheticStyle synthetic,
+        FontDescriptorFacts descriptor)
     {
+        ArgumentNullException.ThrowIfNull(descriptor);
         ArgumentNullException.ThrowIfNull(font);
         ArgumentNullException.ThrowIfNull(subsetTag);
         ArgumentNullException.ThrowIfNull(usedGids);
@@ -307,6 +295,15 @@ internal sealed class PdfEmbeddedFont
         UnitsPerEm = unitsPerEm;
         GlyphCount = glyphCount;
         Synthetic = synthetic;
+        IsCff = descriptor.IsCff;
+        FontBBox = string.Create(
+            CultureInfo.InvariantCulture,
+            $"[{Outward(descriptor.XMin, -1)} {Outward(descriptor.YMin, -1)} {Outward(descriptor.XMax, 1)} {Outward(descriptor.YMax, 1)}]");
+        ItalicAngle = PdfOperands.Coordinate(descriptor.ItalicAngle);
+        Ascent = Thousandths(descriptor.Ascent);
+        Descent = Thousandths(descriptor.Descent);
+        CapHeight = descriptor.CapHeight is { } capHeight ? Thousandths(capHeight) : null;
+        StemV = Thousandths(descriptor.StemV);
         _gidToUnicode = gidToUnicode;
         BaseFont = subsetTag + "+" + font.Family;
     }
@@ -314,7 +311,10 @@ internal sealed class PdfEmbeddedFont
     /// <summary>The <c>fonts[]</c> record this font embeds.</summary>
     internal IrFont Font { get; }
 
-    /// <summary>The subset font file, exactly as handed over — the <c>FontFile2</c> stream's data.</summary>
+    /// <summary>
+    /// The subset font file, exactly as handed over — the data of the <c>FontFile2</c> stream, or of
+    /// the <c>FontFile3</c> one for a program with <c>CFF&#160;</c> outlines.
+    /// </summary>
     internal ReadOnlyMemory<byte> SubsetBytes { get; }
 
     /// <summary>FS-06 §11.5's tag.</summary>
@@ -362,6 +362,30 @@ internal sealed class PdfEmbeddedFont
     /// </summary>
     internal int Flags => SymbolicFlag | (Font.Italic ? ItalicFlag : 0);
 
+    /// <summary>
+    /// Whether the program's outlines are charstrings. ISO 32000-1 table 126 then wants a CIDFontType0
+    /// with the program under <c>FontFile3</c> as <c>/OpenType</c>; <c>FontFile2</c> is TrueType's.
+    /// </summary>
+    internal bool IsCff { get; }
+
+    /// <summary>The descriptor's <c>/FontBBox</c>, brackets included: whole thousandths of the em, rounded outwards.</summary>
+    internal string FontBBox { get; }
+
+    /// <summary>Its <c>/ItalicAngle</c> in degrees, as the operand text.</summary>
+    internal string ItalicAngle { get; }
+
+    /// <summary>Its <c>/Ascent</c>, in thousandths of the em.</summary>
+    internal int Ascent { get; }
+
+    /// <summary>Its <c>/Descent</c>, negative.</summary>
+    internal int Descent { get; }
+
+    /// <summary>Its <c>/CapHeight</c>, or <see langword="null"/> for a face without Latin capitals, which needs none.</summary>
+    internal int? CapHeight { get; }
+
+    /// <summary>Its <c>/StemV</c>; 0 says "not known" (ISO 32000-2 table 120).</summary>
+    internal int StemV { get; }
+
     /// <summary>The <c>gid → unicode</c> map the CMap is written from, in its own order.</summary>
     internal IReadOnlyDictionary<ushort, string> GidToUnicode => _gidToUnicode;
 
@@ -407,32 +431,14 @@ internal sealed class PdfEmbeddedFont
     /// <c>glyf</c> record, at a run's size, with the glyph origin at (0, 0) and y down (FS-00 §6).
     /// </summary>
     /// <param name="sizePt">The run's em size, pt.</param>
-    /// <param name="outline">
-    /// On <see langword="true"/>: the outline as FS-08 §3.1's <c>M</c>/<c>L</c>/<c>C</c>/<c>Z</c>,
-    /// non-zero winding — or <see langword="null"/> for a <c>.notdef</c> record with no contours, a
-    /// face whose placeholder draws nothing and which the raster back-end draws as nothing too. On
-    /// <see langword="false"/>: <see langword="null"/>.
-    /// </param>
     /// <returns>
-    /// <see langword="true"/> when the subset carries the <c>glyf</c>/<c>loca</c> pair this
-    /// geometry is read out of; <see langword="false"/> for a CFF-flavoured face, whose outlines
-    /// are charstrings.
+    /// The outline as FS-08 §3.1's <c>M</c>/<c>L</c>/<c>C</c>/<c>Z</c>, non-zero winding — or
+    /// <see langword="null"/> for a <c>.notdef</c> with no contours, a face whose placeholder draws
+    /// nothing and which the raster back-end draws as nothing too.
     /// </returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="sizePt"/> is not positive and finite.</exception>
-    /// <exception cref="InvalidOperationException">The subset's outline tables are malformed.</exception>
+    /// <exception cref="InvalidOperationException">The subset carries no outlines, or its outline tables are malformed.</exception>
     /// <remarks>
-    /// <para>
-    /// <b>A CFF-flavoured subset is answered with <see langword="false"/> and not with a throw</b>
-    /// — FS-07 OPEN-19. FS-06 §1 admits a user's own <c>.otf</c> through <c>--fonts-dir</c>, FS-06
-    /// §6 step 7 emits gid 0 in the run's own resolved font, and FS-06 §11's subsetter copies a
-    /// <c>CFF </c> table across whole, so a supported input reaches this method with no
-    /// <c>glyf</c> in it. That is <em>content</em>, and FS-00 §10 says the engine never throws for
-    /// content: the caller draws nothing, counts it, and W7004 plus an <c>unsupported</c> entry
-    /// says so. Reading the charstrings instead would be a second outline decoder — FS-07 OPEN-14's
-    /// open half (RE-951) — and asking the platform scaler, as FS-07 §11's raster fallback does,
-    /// would make this row's placeholder a different geometry from the raster one, which is the
-    /// whole of what row 5 asserts.
-    /// </para>
     /// <para>
     /// <b>This is not a second sfnt reader.</b> <see cref="SfntGlyphOutlines"/> is the one that
     /// FS-07 §11 rasterises every PNG glyph through, homed in <c>Rendlio.Ir</c> — the leaf both
@@ -448,26 +454,24 @@ internal sealed class PdfEmbeddedFont
     /// reading that stays true if either rule moves. It is also the only one this seam has.
     /// </para>
     /// </remarks>
-    internal bool TryNotdefOutline(double sizePt, out IReadOnlyList<IrPathSeg>? outline)
+    internal IReadOnlyList<IrPathSeg>? NotdefOutline(double sizePt)
     {
-        if (!_outlinesRead)
+        if (_outlines is null && !SfntGlyphOutlines.TryRead(SubsetBytes, OutlineProvenance, out _outlines))
         {
-            // Set after the read, not before: TryRead throws for a subset whose outline tables are
-            // malformed, and a flag set first would cache that face as "no glyf/loca" and answer
-            // every later call with the CFF fallback — the wrong diagnosis, and a silent one.
-            SfntGlyphOutlines.TryRead(SubsetBytes, OutlineProvenance, out _outlines);
-            _outlinesRead = true;
+            throw new InvalidOperationException(
+                "The subset carries no glyph outlines, so gid 0 has no shape to draw. " + OutlineProvenance);
         }
 
-        if (_outlines is null)
-        {
-            outline = null;
-            return false;
-        }
-
-        outline = _outlines.Outline(NotdefGid, sizePt);
-        return true;
+        return _outlines.Outline(NotdefGid, sizePt);
     }
+
+    /// <summary>Design units as whole thousandths of the em, which is what a font descriptor counts in.</summary>
+    private int Thousandths(int units) =>
+        (int)Math.Round(units * 1000.0 / UnitsPerEm, MidpointRounding.ToEven);
+
+    /// <summary>The same for an edge of a box that has to hold everything: rounded away from its middle.</summary>
+    private int Outward(int units, int direction) =>
+        direction * (int)Math.Ceiling(direction * units * 1000.0 / UnitsPerEm);
 
     /// <summary>
     /// The CIDFont's <c>/W</c> array as PDF syntax: runs of consecutive gids as

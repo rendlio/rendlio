@@ -3,56 +3,24 @@ using System.Buffers.Binary;
 namespace Rendlio.Render.Pdf.Tests;
 
 /// <summary>
-/// Hand-assembled subset font files for the two shapes FS-06 §11 can hand this front that
-/// <c>Rendlio.Ir.SfntGlyphOutlines</c> declines to decode: a CFF-flavoured face, which is FS-07
-/// OPEN-19's content case, and a face whose outline tables contradict each other, which is a
-/// corrupt handoff.
+/// A hand-assembled subset whose outline tables contradict each other, which is a corrupt handoff:
+/// FS-06 §11 writes no such file, and FS-06 §1 refuses a font of the user's that is one.
 /// </summary>
 /// <remarks>
-/// <para>
-/// Assembled here rather than vendored, because no bundled face is CFF-flavoured (FS-06 §1 admits
-/// one only through <c>--fonts-dir</c> or the opt-in system scan) and a real <c>.otf</c> in the
-/// tree would be an ADR-016 licence decision this front has no reason to take. Only the fields the
-/// reader reads are realistic; nothing here is a font a scaler could open, which is the point —
-/// what these bytes have to be right about is the table directory, and that they are.
-/// </para>
-/// <para>
-/// The same shape as <c>tests/Rendlio.Render.Png.Tests/SyntheticGlyf.cs</c> and
+/// Only the fields the reader reads are realistic; what these bytes have to be right about is the
+/// table directory. The same shape as <c>tests/Rendlio.Render.Png.Tests/SyntheticGlyf.cs</c> and
 /// <c>tests/Rendlio.Text.Tests/SyntheticSfnt.cs</c>, and not shared with either: FS-07 §1 forbids
 /// this front to reference <c>Rendlio.Text</c>, and FS-00 §4 makes the two emitters siblings that
-/// do not reference each other. Three table directories written three times is what that costs; a
-/// table directory is twelve lines.
-/// </para>
+/// do not reference each other.
 /// </remarks>
 internal static class SyntheticSubset
 {
-    /// <summary><c>sfntVersion</c> <c>'OTTO'</c> — outlines carried as Type 2 charstrings.</summary>
-    private const uint OpenTypeCffVersion = 0x4F54_544F;
-
     /// <summary><c>sfntVersion</c> 1.0 — TrueType outlines.</summary>
     private const uint TrueTypeVersion = 0x0001_0000;
 
     private const int OffsetTableLength = 12;
 
     private const int DirectoryRecordLength = 16;
-
-    /// <summary>
-    /// A CFF-flavoured subset: an <c>OTTO</c> face carrying <c>head</c>, <c>maxp</c> and a
-    /// <c>CFF </c> table, and no <c>glyf</c>/<c>loca</c> pair at all.
-    /// </summary>
-    /// <remarks>
-    /// The shape <c>SfntSubsetWriter</c> writes for one — FS-06 §11 copies the <c>CFF </c> table
-    /// across whole rather than rewriting charstrings, so the subset of a <c>.otf</c> is an
-    /// <c>.otf</c>. The <c>CFF </c> bytes are its four-byte header (major 1, minor 0, hdrSize 4,
-    /// offSize 1) and nothing after it: this front never looks inside.
-    /// </remarks>
-    /// <param name="glyphCount"><c>maxp.numGlyphs</c>.</param>
-    /// <returns>The font file.</returns>
-    internal static byte[] Cff(ushort glyphCount = 8) => Assemble(
-        OpenTypeCffVersion,
-        ("CFF ", [1, 0, 4, 1]),
-        ("head", Head(1000)),
-        ("maxp", Maxp(glyphCount)));
 
     /// <summary>
     /// A malformed subset: a TrueType face carrying <c>glyf</c> without the <c>loca</c> that says

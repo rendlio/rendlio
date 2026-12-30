@@ -8,7 +8,7 @@ namespace Rendlio.Render.Pdf;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Why this type exists at all.</b> Its eight members are <c>Rendlio.Text.FontSubset</c>'s eight
+/// <b>Why this type exists at all.</b> Its nine members are <c>Rendlio.Text.FontSubset</c>'s nine
 /// payload members, in order, and that class's own remarks call the seam settled. This is not a
 /// second design of it: <c>Rendlio.Text</c> references <c>Rendlio.Ooxml</c> and <c>Rendlio.Model</c>,
 /// so <c>Rendlio.Render.Pdf</c> naming <c>FontSubset</c> would put stages 1 and 2 in an emitter's
@@ -51,6 +51,7 @@ namespace Rendlio.Render.Pdf;
 /// than per run: FS-08 §3 gives each requested <c>(family, bold, italic)</c> its own <c>fonts[]</c>
 /// row, so every run of one id is synthesised identically.
 /// </param>
+/// <param name="Descriptor">What the font descriptor states about the program (FS-07 §4).</param>
 public sealed record PdfFontPayload(
     ReadOnlyMemory<byte> SubsetBytes,
     string SubsetTag,
@@ -59,4 +60,5 @@ public sealed record PdfFontPayload(
     IReadOnlyDictionary<ushort, ushort> GidToAdvance,
     ushort UnitsPerEm,
     ushort GlyphCount,
-    SyntheticStyle Synthetic);
+    SyntheticStyle Synthetic,
+    FontDescriptorFacts Descriptor);

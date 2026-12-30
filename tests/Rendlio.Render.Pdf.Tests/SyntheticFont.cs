@@ -27,6 +27,13 @@ internal static class SyntheticFont
     /// <summary>The <c>fonts[]</c> record — id 0, so a run naming font 0 resolves to it.</summary>
     internal static IrFont Record { get; } = new(0, "Synthetic", 400, false, new string('b', 64));
 
+    /// <summary>
+    /// What the stand-in program says of itself: no two numbers alike, so that one written under
+    /// another's key shows.
+    /// </summary>
+    internal static FontDescriptorFacts Facts { get; } = new(
+        IsCff: false, XMin: -120, YMin: -230, XMax: 1090, YMax: 940, ItalicAngle: -9.5, Ascent: 810, Descent: -190, CapHeight: 710, StemV: 85);
+
     /// <summary>What FS-07 §4 derives from a handoff over <see cref="Record"/>.</summary>
     internal static PdfEmbeddedFont Embedded { get; } = new(
         Record,
@@ -40,7 +47,8 @@ internal static class SyntheticFont
         // maxp.numGlyphs of the stand-in "program": the four gids above and nothing more, so the
         // CIDSet a suite reads off this face is four bits rather than a real face's thousands.
         4,
-        SyntheticStyle.None);
+        SyntheticStyle.None,
+        Facts);
 
     /// <summary>
     /// The same face under FS-06 §14's two flags, for the rows that measure what §4's text row
@@ -57,5 +65,6 @@ internal static class SyntheticFont
         new Dictionary<ushort, ushort> { [0] = 500, [1] = 500, [2] = 600, [3] = 250 },
         1000,
         4,
-        synthetic);
+        synthetic,
+        Facts);
 }

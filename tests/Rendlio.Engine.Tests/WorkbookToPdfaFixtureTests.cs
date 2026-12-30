@@ -67,7 +67,7 @@ public sealed class WorkbookToPdfaFixtureTests
     /// whole of the difference.
     /// </remarks>
     private const string DeterministicPdfaSha256 =
-        "e2e0164953869b1d1d74969232b96ffd0af6da81400a346d9e2e9ec98b0c04fd";
+        "c5dc9ef6275ab4fec7c65b9752b94c40186f8c133c57ee6f22c8f094313c8a5b";
 
     /// <summary>
     /// The engine version <see cref="DeterministicPdfaSha256"/> and the byte counts below were
@@ -92,13 +92,13 @@ public sealed class WorkbookToPdfaFixtureTests
     private const string Header = "%PDF-1.7";
 
     /// <summary>The produced PDF/A-2b document's size, at <see cref="MeasuredEngineVersion"/>.</summary>
-    private const int PdfaByteCount = 13_405;
+    private const int PdfaByteCount = 13_425;
 
     /// <summary>
     /// The PDF 1.7 emission of the same workbook, which is <c>PDF/workbook-to-pdf</c>'s own pinned
     /// size — repeated here because the difference between the two is what this fixture publishes.
     /// </summary>
-    private const int Pdf17ByteCount = 13_216;
+    private const int Pdf17ByteCount = 13_236;
 
     /// <summary>This fixture's committed workbook.</summary>
     private static string InputPath => Path.Combine(RepoPaths.Fixture(Fixture), "input.xlsx");
@@ -393,8 +393,6 @@ public sealed class WorkbookToPdfaFixtureTests
 
         run.Report.Warnings.Select(static warning => warning.Code)
             .ShouldNotContain(PdfWarnings.NotdefSubstituted);
-        run.Report.Warnings.Select(static warning => warning.Code)
-            .ShouldNotContain(PdfWarnings.NotdefOutlineUnavailable);
     }
 
     [Fact]
@@ -468,7 +466,7 @@ public sealed class WorkbookToPdfaFixtureTests
         run.Pdf.Length.ShouldBe(Pdf17ByteCount);
         Convert.ToHexString(SHA256.HashData(run.Pdf)).ToLowerInvariant()
             .ShouldBe(
-                "ad771b17ebc409255d6dd52662d65610e813de210db77d714e5e4e44f62b8f3c",
+                "949bce510f3f15929cb405879a6d235532aced44d6cf148915ff1a76ee5e1143",
                 "PDF/workbook-to-pdf's pinned digest, over the same bytes: the two fixtures' inputs "
                 + "are one file and `--format pdf` is unchanged by this fixture's existence.");
     }

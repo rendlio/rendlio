@@ -310,7 +310,7 @@ public sealed class CjkDetectFixtureTests
         op.FontId.ShouldNotBe(0);
         op.Glyphs.Select(static glyph => glyph.Gid).ShouldNotContain(CarlitoTables.Notdef);
         run.Resolver.GetFace(op.FontId).UsedFamily.ShouldBe(FontResolver.LastResortFamily);
-        run.Warnings(TextWarnings.FontNotAvailable).ShouldHaveSingleItem();
+        run.Warnings(TextWarnings.CharactersFromAnotherFont).ShouldHaveSingleItem();
         run.Warnings(TextWarnings.CjkTextDetected).ShouldBeEmpty();
         run.Feature(Features.F_TXT_Cjk, FeatureStatus.Rendered).ShouldBeNull();
     }

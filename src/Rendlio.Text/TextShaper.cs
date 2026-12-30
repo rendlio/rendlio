@@ -290,7 +290,7 @@ public sealed class TextShaper : IDisposable
     /// numeric cell whose format code carries a literal the cell font does not cover draws the same
     /// <c>###</c> as one whose code carries none, and carries three entries the plain code does not:
     /// a second <c>fonts.substitutions[]</c> row whose only new content is a <c>Fallback</c> reason,
-    /// its W5003 ("fell back to"), and one more <c>F-TXT-resolution</c> occurrence than the drawn
+    /// its W5010 ("drawn with"), and one more <c>F-TXT-resolution</c> occurrence than the drawn
     /// cells justify. So <b>per cell</b> is the exact scope of what this method does not record, and
     /// §1's per-family entries are outside it. Closing that residue means suppressing §1's report
     /// for a measurement without also suppressing the memo — or the row is lost for a later cell

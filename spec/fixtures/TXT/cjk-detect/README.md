@@ -7,7 +7,7 @@ Rendlio then resolves it via §1 step 1 and renders normally".
 
 **Feature ids** — `F-TXT-cjk`.
 
-**Warning codes** — `W5006` (warn), beside `W5004` (warn) and `W5003` (warn), which fire for their
+**Warning codes** — `W5006` (warn), beside `W5004` (warn) and `W5010` (warn), which fire for their
 own reasons and are asserted so.
 
 One workbook, read twice. The **detected** variant scans no fonts directory; the **rendered** variant
@@ -104,7 +104,7 @@ than the filter.
 | **(b)** rendered | no W5006, no W5004, `F-TXT-cjk` `rendered` with `count` 3, `detail` null, the three cells as locations |
 | **(b)** the glyphs are the face's | each character's gid is its declared position in the generator's own `cmap`, not merely non-zero |
 | **(b)** every covered character | all ten shape to their declared glyph one at a time — the guard that a mis-ordered format 4 coverage cannot make the fixture report a detection the *font* caused |
-| **(b)** the control leaves the face | the Latin run is a range the face does not cover, so §6.4 hops it to the bundled set: drawn, reported as the fallback it is (W5003), and not a CJK finding |
+| **(b)** the control leaves the face | the Latin run is a range the face does not cover, so §6.4 hops it to the bundled set: drawn, reported as the fallback it is (W5010), and not a CJK finding |
 | a covered sheet beside an uncovered one | the sheet whose CJK was drawn does not consume the warning a later sheet owes |
 | half-covered CJK | a run the face covers only part of is still a finding — "covering that range" is all of it (FS-06 §6.4), and a mostly-broken cell must not read as rendered |
 | determinism | each variant's compat report is byte-identical over two runs, and the two variants' are not each other's |

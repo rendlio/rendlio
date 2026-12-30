@@ -49,14 +49,9 @@ word the two are within a third of a point of each other and the `C1` identity s
 
 ## What this fixture does *not* exercise, and why
 
-**A face with no outlines.** FS-06 §13 reads TrueType `glyf` records and not CFF charstrings, so an
-`OTTO` face gives step 5 nothing to flatten and the cell falls back to an upright drawing recorded
-`F-LAY-rotation` `unsupported` with `CellContentLayout.RotationNoOutlinesDetail`. This workbook
-cannot reach that arm and neither can any other in `spec/fixtures/`: every one states Calibri 11, no
-face FS-06 §2 bundles is CFF-flavoured, and §1 admits one only through `--fonts-dir` or the opt-in
-system scan. Pinning it would mean shipping a font, which `spec/fixtures/README.md` does not do, so
-the arm is **stated rather than measured** — FS-03 §8.6's own paragraph says so in the same words,
-and only `RotationReportDetailTests` holds it, by its wording.
+**An `.otf` font.** Its outlines are charstrings and not `glyf` records, and an angled cell in it is
+turned like any other (FS-06 §13 rule 7). This workbook states Calibri 11 and no bundled face is an
+`.otf`; `OpenTypeFontConversionTests` converts one that is.
 
 **The decoration arm of OPEN-45.** No cell here is underlined or struck, so the fourth `fillPath` the
 row describes is never emitted from this workbook. That is deliberate rather than an oversight:

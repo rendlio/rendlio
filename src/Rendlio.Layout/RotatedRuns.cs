@@ -119,14 +119,6 @@ internal readonly record struct ShapeTextFrame(ShapeTransform Transform) : IOutl
 /// derived in the layout stage would be font-table parsing on the wrong side of the pipeline.
 /// </para>
 /// <para>
-/// <b>A face with no outlines takes the whole cell out.</b>
-/// <see cref="CellFonts.OutlinesOf"/> answers <see langword="null"/> for a CFF-flavoured face
-/// (FS-06 §13's OPEN-17), and this returns <see langword="null"/> for the cell rather than
-/// flattening the runs it can: half an angled cell drawn turned and half drawn upright is a page no
-/// reading of §8.6 produces, and a cell that is one deviation is one report entry.
-/// <see cref="CellContentLayout"/> records it.
-/// </para>
-/// <para>
 /// <b>FS-06 §8's rules turn with the block — FS-03 OPEN-45.</b> A decoration arrives as a
 /// <c>fillRect</c> in the same cell-local frame, and its four corners go through the same
 /// <see cref="RotatedPlacement.Map"/>, which makes it the fourth <c>fillPath</c> that row names.
@@ -140,22 +132,19 @@ internal readonly record struct ShapeTextFrame(ShapeTransform Transform) : IOutl
 /// </remarks>
 internal static class RotatedRuns
 {
-    /// <summary>Flattens one angled cell's ops, or answers that this cell cannot be flattened.</summary>
+    /// <summary>Flattens one angled cell's ops.</summary>
     /// <param name="ops">The cell's ops as §8.2 and FS-06 §8 produced them, cell-local.</param>
     /// <param name="placement">Step 3's transform, anchored where §8.2/§8.3 put the rotated box.</param>
     /// <param name="blockLeftPt">Where the unrotated block's left edge sits, cell-local, in points.</param>
     /// <param name="blockTopPt">Where its top edge sits — §8.3's block top, in points.</param>
     /// <param name="fonts">The pass's font seam, for FS-06 §13's outline service per font id.</param>
-    /// <returns>
-    /// The flattened cell, or <see langword="null"/> when a face behind one of its runs carries no
-    /// TrueType outlines.
-    /// </returns>
+    /// <returns>The flattened cell.</returns>
     /// <exception cref="ArgumentNullException">A reference argument is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">
     /// The cell emitted an op kind §8 does not produce — the same refusal
     /// <see cref="ContentGeometry.Translate"/> makes about the same two kinds.
     /// </exception>
-    internal static RotatedContent? Flatten(
+    internal static RotatedContent Flatten(
         IReadOnlyList<IrOp> ops,
         RotatedPlacement placement,
         double blockLeftPt,
@@ -171,15 +160,12 @@ internal static class RotatedRuns
     /// <param name="ops">The ops, as FS-06 §6 and §8 produced them, in the frame's own coordinates.</param>
     /// <param name="frame">Where their points go.</param>
     /// <param name="fonts">The pass's font seam, for FS-06 §13's outline service per font id.</param>
-    /// <returns>
-    /// The flattened ops, or <see langword="null"/> when a face behind one of the runs carries no
-    /// TrueType outlines — the caller's own disposition then decides what is drawn instead.
-    /// </returns>
+    /// <returns>The flattened ops.</returns>
     /// <exception cref="ArgumentNullException">A reference argument is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">
     /// An op is neither a <c>text</c> nor a <c>fillRect</c> — the two kinds FS-06 §6 and §8 produce.
     /// </exception>
-    internal static RotatedContent? Flatten<TFrame>(IReadOnlyList<IrOp> ops, TFrame frame, CellFonts fonts)
+    internal static RotatedContent Flatten<TFrame>(IReadOnlyList<IrOp> ops, TFrame frame, CellFonts fonts)
         where TFrame : struct, IOutlineFrame
     {
         ArgumentNullException.ThrowIfNull(ops);
@@ -193,13 +179,7 @@ internal static class RotatedRuns
             switch (op)
             {
                 case IrTextOp text:
-                    GlyphOutlineSource? outlines = fonts.OutlinesOf(text.FontId);
-                    if (outlines is null)
-                    {
-                        return null;
-                    }
-
-                    List<IrPathSeg> path = Run(text, outlines, frame);
+                    List<IrPathSeg> path = Run(text, fonts.OutlinesOf(text.FontId), frame);
                     if (path.Count > 0)
                     {
                         // Nonzero because the contours come back in the record's own order and

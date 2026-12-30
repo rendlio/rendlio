@@ -323,35 +323,6 @@ internal static class SubsetFaces
     }
 
     /// <summary>
-    /// A CFF-flavoured face: an <c>'OTTO'</c> file with a <c>CFF&#160;</c> table and no
-    /// <c>glyf</c>/<c>loca</c> pair.
-    /// </summary>
-    /// <remarks>
-    /// The <c>CFF&#160;</c> bytes are opaque and are not a real CharStrings INDEX. That is exactly
-    /// what the M1 stance under test claims of them: FS-06 §11.2's CFF clause is honoured by
-    /// carrying the table over unmodified, so nothing in this project parses it and a synthetic
-    /// payload is a faithful stand-in. What the assertions can then check is that the bytes arrive
-    /// unchanged and that the wrapper around them is a well-formed sfnt.
-    /// </remarks>
-    /// <returns>The font file.</returns>
-    internal static byte[] Cff() =>
-        SyntheticSfnt.Assemble(
-            SyntheticSfnt.OpenTypeCffVersion,
-            ("CFF ", CffPayload),
-            ("OS/2", SyntheticSfnt.Os2(fsType: 0, fsSelection: 0x0040)),
-            ("cmap", BmpCmap()),
-            ("head", SyntheticSfnt.Head(UnitsPerEm)),
-            ("hhea", SyntheticSfnt.Hhea(GlyphCount)),
-            ("hmtx", SyntheticSfnt.Hmtx(500, 501, 502, 503, 504, 505)),
-            ("maxp", SyntheticSfnt.Maxp(GlyphCount)),
-            ("name", Name()),
-            ("post", SyntheticSfnt.Post()));
-
-    /// <summary>The opaque <c>CFF&#160;</c> payload, whose bytes the subset must reproduce exactly.</summary>
-    internal static byte[] CffPayload { get; } =
-        [.. Enumerable.Range(0, 64).Select(static value => (byte)(value * 3 % 251))];
-
-    /// <summary>
     /// The <c>name</c> table every synthetic face declares: the three ids FS-06 §11.2 retains, and
     /// two it does not, interleaved so that dropping a contiguous tail would not pass.
     /// </summary>

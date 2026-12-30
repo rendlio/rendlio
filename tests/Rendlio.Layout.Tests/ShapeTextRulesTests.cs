@@ -622,7 +622,6 @@ public sealed class ShapeTextRulesTests
         {
             FeatureStatus expected = rule switch
             {
-                ShapeTextRule.OutlinesMissing => FeatureStatus.Unsupported,
                 ShapeTextRule.None => FeatureStatus.Rendered,
                 _ => FeatureStatus.Approximated,
             };
@@ -630,7 +629,7 @@ public sealed class ShapeTextRulesTests
             ShapeTextRules.StatusOf(rule).ShouldBe(expected, rule.ToString());
             ShapeTextRules.Sentence(rule).StartsWith("§7", StringComparison.Ordinal).ShouldBeTrue(rule.ToString());
 
-            if (rule is ShapeTextRule.OutlinesMissing or ShapeTextRule.ColorTransform or ShapeTextRule.None)
+            if (rule is ShapeTextRule.ColorTransform or ShapeTextRule.None)
             {
                 ShapeTextRules.Reading(rule).ShouldBeNull(rule.ToString());
             }

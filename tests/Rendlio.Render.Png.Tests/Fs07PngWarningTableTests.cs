@@ -82,11 +82,9 @@ public sealed partial class Fs07PngWarningTableTests
         // which is a hard failure with no line number in the FS.
         List<(string Code, string Severity, string Template)> rows = Rows();
 
-        // Six, literally: five PDF rows and one raster row — W7006 joined them when FS-07 §6's
-        // image table landed in the PDF back-end (RE-1231), and it is claimed by PdfWarnings, which
-        // is what the partition below re-proves. A seventh added to the FS reds here and names the
-        // module that has to claim it.
-        Assert.Equal(6, rows.Count);
+        // Five, literally: four PDF rows and one raster row (W7004 is retired, RE-951). A sixth added
+        // to the FS reds here and names the module that has to claim it.
+        Assert.Equal(5, rows.Count);
 
         string[] pdf = [.. RegisteredCodes(typeof(PdfWarnings))];
         string[] png = [.. RegisteredCodes(typeof(PngWarnings))];

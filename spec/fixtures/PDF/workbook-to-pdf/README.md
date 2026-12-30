@@ -12,7 +12,7 @@ that drive the emitter from a hand-authored display list (`PDF/min-text`, `PDF/c
 `PDF/deterministic-double-run`); what none of them can show is that a **workbook** reaches them, and
 that is this one's subject.
 
-**Expected outcome:** one PDF 1.7 file of **13 216 bytes**, one page, `result.status = "warnings"`
+**Expected outcome:** one PDF 1.7 file of **13 236 bytes**, one page, `result.status = "warnings"`
 with no warning at all — the status is the one `approximated` entry's, below — and `pages.count = 1`.
 
 ## Intent
@@ -59,7 +59,7 @@ none of them, which is the difference between a digest and an assertion, and is 
 | fact | value | where it comes from |
 |---|---|---|
 | PDF header | `%PDF-1.7` | FS-07 §7's `Pdf17` profile |
-| file size | 13 216 bytes | well under FS-07 §12's 52 428 800, so no W7001 |
+| file size | 13 236 bytes | well under FS-07 §12's 52 428 800, so no W7001 |
 | pages | 1 | one worksheet, one print area, US Letter at 612 × 792 pt |
 | ops on the page | 16 | FS-03 §12's layers: `fillRect` (1), the body clip frame, and three clipped `text` runs (§8 — the clip is §8.10's, at the print range's own edge; see below) |
 | fonts | 1 — Carlito, weight 400, upright | FS-08 §3's `fonts[]`, in first-use order |
@@ -92,12 +92,12 @@ So the ladder sees no warning and one `approximated`, and gives `result.status =
 exit **1**, on the entry alone: this fixture is the shape of a conversion whose only deviation is one recorded,
 located, explained clip — which is what a compatibility report is for.
 `WorkbookToPdfFixtureTests` asserts every half of it, the three cell references included. **The pinned bytes do not move for any of this** — a report
-entry is not ink, and `out.pdf` is the same 13 216 bytes it was before the entry existed.
+entry is not ink, and `out.pdf` is the same 13 236 bytes it was before the entry existed.
 
 ### The deterministic digest
 
 ```
-sha256(out.pdf) = 687e20c32f42978b8b4607b93cf14e39e30a84dfd67e17c5c4cb5498e26c2bba
+sha256(out.pdf) = 949bce510f3f15929cb405879a6d235532aced44d6cf148915ff1a76ee5e1143
 ```
 
 **One constant, asserted by the Windows run and by the Ubuntu run** —

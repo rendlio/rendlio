@@ -185,7 +185,7 @@ public sealed class Fs07TextRecordRouteTests
         InvalidOperationException failure = Assert.Throws<InvalidOperationException>(
             () => new RasterisedPage(new IrPage(WidthPt, HeightPt, [Run(gid: 7)]), TwoPixelsPerPoint, faces));
 
-        Assert.Contains("Glyph 7 was asked of a face whose loca covers 3 glyphs", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("Glyph 7 was asked of a face of 3 glyphs", failure.Message, StringComparison.Ordinal);
         Assert.Contains("FS-00 §10", failure.Message, StringComparison.Ordinal);
         Assert.Equal([0], faces.Asked);
     }

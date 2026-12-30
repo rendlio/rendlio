@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using Rendlio.Ir;
+using Rendlio.Ir.Tests;
 
 namespace Rendlio.Text.Tests;
 
@@ -19,15 +20,9 @@ namespace Rendlio.Text.Tests;
 /// front's own PNG rasteriser.
 /// </para>
 /// <para>
-/// <b>A separately written decoder agrees with this one.</b> The per-face census below counts 2754
-/// drawing glyphs in each Carlito face and 460 / 460 / 455 / 455 in the four Caladea faces. Those
-/// counts used to be corroborated by <c>Rendlio.Render.Png</c>'s own <c>glyf</c> reader, in an
-/// assembly this one may not reference (FS-07 §11, FS-00 §3 R1); RE-691 folded that reader onto
-/// <see cref="SfntGlyphOutlines"/>, the shared decoder FS-06 §11.6 describes, so the corroborating
-/// implementation is now that one — and the corroboration is no longer a count but every
-/// coordinate of every glyph, in <see cref="ContourDecoderAgreementTests"/>. FS-06 OPEN-19 is the
-/// row that asks whether the tree needs two decoders at all; that suite is what keeps "they agree"
-/// a measurement rather than an assumption.
+/// <b>Two programs that are not ours agree with the decoder.</b> <see cref="SfntGlyphOutlines"/> is
+/// the only one in the tree, and <c>tests/Rendlio.Render.Png.Tests/TrueTypeFaceTests.cs</c> holds it
+/// to the platform's scaler, DirectWrite or FreeType, over every glyph of every bundled face.
 /// </para>
 /// <para>
 /// <b>The digests are the cross-platform claim.</b> A <c>glyf</c> record is integers and the scale
@@ -79,32 +74,32 @@ public sealed class GlyphOutlineTests
     /// </summary>
     private static readonly (string File, int Glyphs, int Drawn, int Segments, string Digest)[] PinnedFaces =
     [
-        ("Carlito-Regular.ttf", 2783, 2754, 106361, "a4a3220b2c620d757c74378fa74a53cad2335a04feb1341818fa6015863d263c"),
-        ("Carlito-Bold.ttf", 2783, 2754, 107671, "578cc9c17391255c7381fafd1950c0fd8cba3d752f7a6b58a823d7d3c3fa4fdb"),
-        ("Carlito-Italic.ttf", 2783, 2754, 105633, "3c7cddc268140eef8f402a05ddbe30e6bdb23ba5d2195266c213df1a782379d9"),
-        ("Carlito-BoldItalic.ttf", 2782, 2754, 106994, "de9709a81fcf8ed96e06ba98736ea3b7f85788366bc97e41d00cf25b3a1ce889"),
-        ("Caladea-Regular.ttf", 464, 460, 13656, "955282e75098d9b8a31f67eca8d7ce7efccb8855e59d29bc3bc1004199bd3f43"),
-        ("Caladea-Bold.ttf", 464, 460, 13999, "1fe64e9b4e645ac19850042e83c6e4ba10dff7aa09a6126b4a07c8774726c0f7"),
-        ("Caladea-Italic.ttf", 459, 455, 14340, "a2c8466d1b32406cd47201ea8f6ed628c405d1f3ca91cccdc487fa0078736aa2"),
-        ("Caladea-BoldItalic.ttf", 459, 455, 14315, "19b75ff784f0e9efb40e0e3fab6e98f35839d2db59e9bb414079df19ef94d8bb"),
-        ("LiberationSans-Regular.ttf", 2620, 2603, 63784, "b8fa51612c535d2da0c084c3cf5a34917c60f7faf3bcad8a447754bc47655a22"),
-        ("LiberationSans-Bold.ttf", 2620, 2601, 63108, "bd7785a182eac80052f1a237a942e3e5462a3c242e13f825d59c7652f2ce15c2"),
-        ("LiberationSans-Italic.ttf", 2622, 2604, 66135, "9a112a8f123c00c04eed24a84cf5d76f83cb7fe4147af656d9bcd9e123b3b290"),
-        ("LiberationSans-BoldItalic.ttf", 2622, 2602, 66484, "11720716e2974b43b79a588f0abb79df0f2b5c5577c104da3ac7ba680cf321e9"),
-        ("LiberationSerif-Regular.ttf", 2602, 2583, 76962, "415040cdc62a8433f6449817f0d03e57c5514f9933ec094b5ea599de0f0f46cc"),
-        ("LiberationSerif-Bold.ttf", 2602, 2583, 76917, "2a98546a914156c9792fb4532787c513f48f7828592c273ff3946740f39d8523"),
-        ("LiberationSerif-Italic.ttf", 2610, 2591, 78260, "311406d69c1f7567dc08232bb3bef1e95cdac88f28590d6583b61df041762cf3"),
-        ("LiberationSerif-BoldItalic.ttf", 2605, 2586, 77508, "635e26c4052048e3bc82c6b2310b4a7f1ed196e83c680cd34b53baa242a19064"),
-        ("LiberationMono-Regular.ttf", 2423, 2410, 60954, "26a9504f759148d1792013ac4afc2c11ea48c8c1d2cdecefdaecc4463b78921e"),
-        ("LiberationMono-Bold.ttf", 2423, 2410, 61157, "e5ba6f0dffcf927c839fdc7528c5539db6983c1c8e0c544aeb1e1715116803b2"),
-        ("LiberationMono-Italic.ttf", 2425, 2412, 64641, "fba2552fb5eb1004ffa0969bfbe684fb42a0094ba05bc3f07cfef3e277ba7776"),
-        ("LiberationMono-BoldItalic.ttf", 2425, 2412, 64455, "0dc89ada26d8bd2de04973c04608a649ba12f217f97f06b4cada055a3ba40471"),
-        ("Selawik-Regular.ttf", 352, 349, 8473, "f06dd1bceb7bf88cca16175c76435ee8bf77be51c4e96c1d3dee50a4bca71734"),
-        ("Selawik-Bold.ttf", 352, 349, 8321, "6062727f10f585895664edaac83b05fe7720f1998bc845a6fa9a594ab813b34e"),
-        ("Gelasio-Regular.ttf", 1070, 1048, 49764, "9e802c2e6e698eeff608437f1ad54825b6776fc1455e4222251a96693511141a"),
-        ("Gelasio-Bold.ttf", 1070, 1048, 49472, "9c7b523a1867b588e5735b44ae2d298168fa29e7a15a2bba6ca007fda15f7290"),
-        ("Gelasio-Italic.ttf", 1069, 1048, 50970, "47f6226e4237d9c6454dc9c9cfc390e618275d208fa1e01f30221b7052b3e757"),
-        ("Gelasio-BoldItalic.ttf", 1069, 1048, 51168, "3c3b584e599713646da0873ea4f0ba3b172090b5ac6339d222b99fc930e52ae3"),
+        ("Carlito-Regular.ttf", 2783, 2754, 106361, "716c3f37009989d14513e821083c6826be52bf6aee450a2cd8f253070d73bf7c"),
+        ("Carlito-Bold.ttf", 2783, 2754, 107671, "2b332d2b8e9f18d5b2c4ea466cc9128e278b9ae7c874fa46a66e76e2fe45df77"),
+        ("Carlito-Italic.ttf", 2783, 2754, 105633, "911e3e84e6f703bf542d01e63338dd94f51b36584df4c31f28d59a2ed784d848"),
+        ("Carlito-BoldItalic.ttf", 2782, 2754, 106994, "0070ce9f53a1c8b42336d1633d344b8cdafd03a4652741a25f95d3a53d4ef152"),
+        ("Caladea-Regular.ttf", 464, 460, 13656, "8cde5aa5d694c5affba5b3428dfe5d9b30645abd99db45eaf7793026bbcc9c77"),
+        ("Caladea-Bold.ttf", 464, 460, 13999, "95d46399a55f383f1ee02f262181baab34146ab80af6b0edf93352aec95a8c30"),
+        ("Caladea-Italic.ttf", 459, 455, 14340, "8632e52c378d8f0b893551ec62492ea10c0320fed523432b7871f7b952437ae7"),
+        ("Caladea-BoldItalic.ttf", 459, 455, 14315, "14af210c2f9327f227013eb5e8c16993b3797176713c72c569f585f004ed267a"),
+        ("LiberationSans-Regular.ttf", 2620, 2603, 63784, "2ec1639a8dd91d7a6eea9e0c1ee8287fc1e18c8b186ee68d8b5161731bed2c06"),
+        ("LiberationSans-Bold.ttf", 2620, 2601, 63108, "e352b43eeeea713114f3c832545b4b89c1e2a8210d29d165a317be4390be14b7"),
+        ("LiberationSans-Italic.ttf", 2622, 2604, 66135, "62857cb78b0ab5471aac72ad962c38f3aff6d2bc82455530a79114df1efedc67"),
+        ("LiberationSans-BoldItalic.ttf", 2622, 2602, 66484, "c4c2e5df63cbaf1581ecb28fa6c060ed450f031522c9c983a119f625752bde52"),
+        ("LiberationSerif-Regular.ttf", 2602, 2583, 76962, "85c95ff3e505d90b94e38d4ebc8129fbac5f6cced0ecc91465ef8118d2f45759"),
+        ("LiberationSerif-Bold.ttf", 2602, 2583, 76917, "dd8930afd26873bef15bae718fe41ffcbf634e32ffd0c3a273ee6446f7cceeb0"),
+        ("LiberationSerif-Italic.ttf", 2610, 2591, 78260, "c11edaa8277b0543fc704593c1e143e5d5b4d078056800e7588835c6c7e11f9d"),
+        ("LiberationSerif-BoldItalic.ttf", 2605, 2586, 77508, "131fe7d936ad2badc748b1f5cb5d89b4f212310be529559513147e91efd240c0"),
+        ("LiberationMono-Regular.ttf", 2423, 2410, 60954, "21091d932a26632eec0a406036b08584476ea059ad764d58c657ceab9a7953ac"),
+        ("LiberationMono-Bold.ttf", 2423, 2410, 61157, "de7bdb9063d61eb41270213b5a289242c72cbdb6f5c83e1073e5f872d206abce"),
+        ("LiberationMono-Italic.ttf", 2425, 2412, 64641, "f09dae6cb543659d061f2dedb6ea3aa33fd3c90cce9c408f90db6c129585daab"),
+        ("LiberationMono-BoldItalic.ttf", 2425, 2412, 64455, "96fd091e6582df509a4ec523db079659734c5a615c06e4c182bfa4786842ccde"),
+        ("Selawik-Regular.ttf", 352, 349, 8473, "4b4196269984798ab296361021d451c7ee288e2dc0233f9a228c13b6d9eb89c4"),
+        ("Selawik-Bold.ttf", 352, 349, 8321, "621245a32d991cc8cd2c8a9804f2c9b5eae3ad0938b3f0b41517c394710e0791"),
+        ("Gelasio-Regular.ttf", 1070, 1048, 49764, "f5ecaea9a07b89688e2365c5429aa8d3d23674e3dea76cf0f9bd02289ae03427"),
+        ("Gelasio-Bold.ttf", 1070, 1048, 49472, "3072da99502957aaa86775a8151d084c0294771e5d21c1a1b6a425033d7f1bc6"),
+        ("Gelasio-Italic.ttf", 1069, 1048, 50970, "88ebc3339a61db752155c9538446c27cd97f7cc259d860ec3e5027be896c0cbf"),
+        ("Gelasio-BoldItalic.ttf", 1069, 1048, 51168, "49aa3aa5fb3b2eca7c8c7726321b05274d2cd0c62d5416d248a82447216b341f"),
     ];
 
     /// <summary>The twenty-six vendored faces, by file name.</summary>
@@ -294,10 +289,9 @@ public sealed class GlyphOutlineTests
     [Fact]
     public void A_component_offset_is_scaled_only_when_the_record_asks_for_it()
     {
-        // The format's default is the offset as written. SCALED_COMPONENT_OFFSET asks for it to go
-        // through the component's own transform as well, and UNSCALED_COMPONENT_OFFSET beside it
-        // cancels that — a record that sets both is contradicting itself, and the default wins.
-        // Half scale with an offset of (200, 400): scaled it lands at (100, 200).
+        // The format's default is the offset as written. SCALED_COMPONENT_OFFSET asks for it to be
+        // scaled, and FreeType does that also where UNSCALED_COMPONENT_OFFSET stands beside it
+        // (FS-06 §13 rule 8). Half scale with an offset of (200, 400): scaled it lands at (100, 200).
         byte[] face = Face(
             SyntheticUnitsPerEm,
             [],
@@ -312,9 +306,67 @@ public sealed class GlyphOutlineTests
             "M 100 -200;L 200 -200;L 200 -300;L 100 -300;Z;");
         Render(outlines.Outline(3, SyntheticUnitsPerEm)).ShouldBe(
             "M 200 -400;L 300 -400;L 300 -500;L 200 -500;Z;");
-        Render(outlines.Outline(4, SyntheticUnitsPerEm)).ShouldBe(
-            Render(outlines.Outline(3, SyntheticUnitsPerEm)),
-            "UNSCALED_COMPONENT_OFFSET contradicts SCALED_COMPONENT_OFFSET, and the default wins.");
+        Render(outlines.Outline(4, SyntheticUnitsPerEm)).ShouldBe(Render(outlines.Outline(2, SyntheticUnitsPerEm)));
+    }
+
+    [Fact]
+    public void A_scaled_offset_keeps_its_sign_and_takes_the_length_of_the_transforms_rows()
+    {
+        // Where the three readings of the flag part (FS-06 §13 rule 8). A mirrored component: the
+        // transform turns the square over to -200…0, and the offset stays +200, where pushing it
+        // through the transform would make it -200. A sheared one: x' = 0.75x + y, whose first row is
+        // 1.25 long, so 200 becomes 250.
+        byte[] face = Face(
+            SyntheticUnitsPerEm,
+            [],
+            Square(200),
+            Composite(new Component(1, 200, 400, WordArguments: true, Transform: [-1.0, 1.0], ScaledOffset: true)),
+            Composite(new Component(1, 200, 400, WordArguments: true, Transform: [0.75, 0.0, 1.0, 1.0], ScaledOffset: true)));
+
+        GlyphOutlineSource outlines = Open(face);
+
+        Render(outlines.Outline(2, SyntheticUnitsPerEm)).ShouldBe(
+            "M 200 -400;L 0 -400;L 0 -600;L 200 -600;Z;");
+        Render(outlines.Outline(3, SyntheticUnitsPerEm)).ShouldBe(
+            "M 250 -400;L 400 -400;L 600 -600;L 450 -600;Z;");
+    }
+
+    [Fact]
+    public void A_component_without_a_point_is_passed_over_even_where_it_asks_to_be_matched()
+    {
+        // Glyph 0 is empty here. The second component wants its point 0 matched and has none; FreeType
+        // goes on to the third.
+        byte[] face = Face(
+            SyntheticUnitsPerEm,
+            [],
+            Square(200),
+            Composite(
+                new Component(1, 0, 0),
+                new Component(0, 2, 0, XyValues: false),
+                new Component(1, 500, 0, WordArguments: true)));
+
+        Render(Open(face).Outline(2, SyntheticUnitsPerEm)).ShouldBe(
+            "M 0 0;L 200 0;L 200 -200;L 0 -200;Z;M 500 0;L 700 0;L 700 -200;L 500 -200;Z;");
+    }
+
+    [Fact]
+    public void A_record_shorter_than_its_own_header_draws_nothing()
+    {
+        // Four bytes where a header takes ten. FreeType refuses the glyph and keeps the face, so no
+        // viewer of the PDF draws anything for it either.
+        Open(Face(SyntheticUnitsPerEm, [], [0, 1, 0, 0])).Outline(1, SyntheticUnitsPerEm).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_composite_of_more_components_than_the_format_can_count_is_refused()
+    {
+        // Three levels of 300 components each are 27 million visits to a glyph without a point, so
+        // neither the depth nor the number of points ever stops them.
+        Component[] Many(ushort of) => [.. Enumerable.Repeat(new Component(of, 0, 0), 300)];
+        byte[] face = Face(SyntheticUnitsPerEm, [], Composite(Many(0)), Composite(Many(1)), Composite(Many(2)));
+
+        Should.Throw<FormatException>(() => Open(face).Outline(3, SyntheticUnitsPerEm))
+            .Message.ShouldContain("built from more than 65535 components");
     }
 
     [Fact]
@@ -387,7 +439,7 @@ public sealed class GlyphOutlineTests
 
         FormatException second = Should.Throw<FormatException>(
             () => Open(pastComponent).Outline(2, SyntheticUnitsPerEm));
-        second.Message.ShouldContain("point 999 of component glyph 1, which has 4 points");
+        second.Message.ShouldContain("component glyph 1's point 999, which has 4 points");
     }
 
     [Fact]
@@ -438,7 +490,7 @@ public sealed class GlyphOutlineTests
         FormatException refusal = Should.Throw<FormatException>(
             () => Open(face).Outline(2, SyntheticUnitsPerEm));
 
-        refusal.Message.ShouldContain("glyph 7, which a font of 3 glyphs does not define");
+        refusal.Message.ShouldContain("glyph 7, which a face of 3 glyphs does not define");
     }
 
     [Fact]
@@ -452,8 +504,8 @@ public sealed class GlyphOutlineTests
         FormatException refusal = Should.Throw<FormatException>(
             () => Open(Face(SyntheticUnitsPerEm, [], record[..32])).Outline(1, SyntheticUnitsPerEm));
 
-        refusal.Message.ShouldBe(
-            "The record of glyph 1 is 32 bytes and ends inside its y coordinate at offset 32.");
+        refusal.Message.ShouldStartWith(
+            "Glyph 1's record is 32 bytes and ends inside its y coordinate at offset 32.");
     }
 
     [Fact]
@@ -474,9 +526,8 @@ public sealed class GlyphOutlineTests
         FormatException refusal = Should.Throw<FormatException>(
             () => Open(Face(SyntheticUnitsPerEm, [], [.. record])).Outline(1, SyntheticUnitsPerEm));
 
-        refusal.Message.ShouldBe(
-            "Contour 1 of glyph 1 ends at point 2, before the 5 the contour before it ends at; "
-            + "the end points must not decrease.");
+        refusal.Message.ShouldStartWith(
+            "Glyph 1's contour 1 ends at point 2, before the 5 the contour before it ends at.");
     }
 
     [Fact]
@@ -496,7 +547,7 @@ public sealed class GlyphOutlineTests
             () => Open(face).Outline(2, SyntheticUnitsPerEm));
 
         refusal.Message.ShouldContain(
-            $"accumulates more than {SfntGlyphSource.MaxPoints} points, the format's own limit");
+            $"accumulates more than {SfntGlyphOutlines.MaxPoints} points, the format's own limit");
     }
 
     [Fact]
@@ -775,17 +826,19 @@ public sealed class GlyphOutlineTests
     }
 
     [Fact]
-    public void A_CFF_flavoured_face_is_refused_rather_than_guessed_at()
+    public void An_otf_face_is_outlined_from_its_charstrings()
     {
-        // FS-06 §13's stated stop. An OTTO face keeps its outlines as Type 2 charstrings and
-        // carries no glyf, and this service does not read charstrings — so it answers false and the
-        // caller decides, which is the same answer §11's subset writer already gets for the same
-        // face. No face FS-06 §2 bundles is CFF-flavoured and §1 admits one only through
-        // --fonts-dir or the opt-in system scan, so the case is stated rather than measured
-        // (FS-06 OPEN-17).
+        // FS-06 §13 rule 7. The curves of a charstring are cubics already, so nothing is raised.
+        Render(Open(CffFace.Font()).Outline(5, SyntheticUnitsPerEm)).ShouldBe(
+            "M 75 0;L 165 0;L 165 -740;L 75 -740;Z;");
+        Open(CffFace.Font()).Outline(6, SyntheticUnitsPerEm).Count(static segment => segment.Cmd == 'C').ShouldBe(2);
+    }
+
+    [Fact]
+    public void A_face_with_no_outlines_at_all_says_so()
+    {
         byte[] face = SyntheticSfnt.Assemble(
             SyntheticSfnt.OpenTypeCffVersion,
-            ("CFF ", [1, 0, 4, 4]),
             ("head", SyntheticSfnt.Head(SyntheticUnitsPerEm)),
             ("maxp", SyntheticSfnt.Maxp(2)));
 
@@ -967,7 +1020,7 @@ public sealed class GlyphOutlineTests
         FormatException refusal = Should.Throw<FormatException>(
             () => Open(Face(SyntheticUnitsPerEm, [], [.. record])).Outline(1, SyntheticUnitsPerEm));
 
-        refusal.Message.ShouldBe("The flags of glyph 1 run past its 4 points.");
+        refusal.Message.ShouldStartWith("Glyph 1's flags run past its 4 points.");
     }
 
     [Fact]
@@ -989,8 +1042,8 @@ public sealed class GlyphOutlineTests
         FormatException refusal = Should.Throw<FormatException>(
             () => Open(Face(SyntheticUnitsPerEm, [], [.. record])).Outline(1, SyntheticUnitsPerEm));
 
-        refusal.Message.ShouldBe(
-            "The record of glyph 1 is 12 bytes and ends inside its endPtsOfContours at offset 10.");
+        refusal.Message.ShouldStartWith(
+            "Glyph 1's record is 12 bytes and ends inside its endPtsOfContours at offset 10.");
     }
 
     [Fact]
@@ -1013,8 +1066,8 @@ public sealed class GlyphOutlineTests
         FormatException refusal = Should.Throw<FormatException>(
             () => Open(Face(SyntheticUnitsPerEm, [], [.. record])).Outline(1, SyntheticUnitsPerEm));
 
-        refusal.Message.ShouldBe(
-            "The record of glyph 1 is 16 bytes and ends inside its instructions at offset 14.");
+        refusal.Message.ShouldStartWith(
+            "Glyph 1's record is 16 bytes and ends inside its instructions at offset 14.");
     }
 
     [Fact]

@@ -102,9 +102,6 @@ internal sealed class ShapeFramePainter
     private FeatureStatus _textStatus = FeatureStatus.Rendered;
     private ShapeTextRule _textRule = ShapeTextRule.None;
 
-    /// <summary>The face §7.5's <c>unsupported</c> names, where a turned body had no outline to flatten.</summary>
-    private string? _textFace;
-
     /// <summary>How many of this frame's text runs §7.5 emitted as outlines — W4208's share.</summary>
     private int _outlinedRuns;
 
@@ -526,7 +523,6 @@ internal sealed class ShapeFramePainter
                 _textRule switch
                 {
                     ShapeTextRule.None => ShapeTextRules.RenderedDetail,
-                    ShapeTextRule.OutlinesMissing => ShapeTextRules.Sentence(_textRule) + $" Face: {_textFace}.",
                     _ => ShapeTextRules.Sentence(_textRule),
                 });
         }
@@ -699,12 +695,6 @@ internal sealed class ShapeFramePainter
         }
 
         ShapeTextResult laid = layout.Lay(new ShapeTextSite(body, textRect, place, turn, fontColour, where));
-        if (laid.FaceWithoutOutlines is string face)
-        {
-            _textFace ??= face;
-            NoteText(ShapeTextRule.OutlinesMissing, where);
-        }
-
         _outlinedRuns += laid.OutlinedRuns;
         if (laid.Ops.Count > 0)
         {

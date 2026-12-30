@@ -107,4 +107,9 @@
     <ProjectReference Include="..\..\src\Rendlio.Charts\Rendlio.Charts.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- An .otf face made in code (RE-951): one source, so every front is tested against the same font. -->
+    <Compile Include="..\Rendlio.Ir.Tests\CffFace.cs" />
+  </ItemGroup>
+
 </Project>

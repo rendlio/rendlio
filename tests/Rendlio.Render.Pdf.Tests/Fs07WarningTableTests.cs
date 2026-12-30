@@ -42,7 +42,6 @@ public sealed partial class Fs07WarningTableTests
         (PdfWarnings.OutputSizeBudgetExceeded, "warn"),
         (PdfWarnings.NotdefSubstituted, "info"),
         (PdfWarnings.ImageTranscoded, "info"),
-        (PdfWarnings.NotdefOutlineUnavailable, "warn"),
         (PdfWarnings.ImageNotDrawn, "warn"),
     ];
 
@@ -69,14 +68,14 @@ public sealed partial class Fs07WarningTableTests
 
         // Both cardinals are pinned on purpose: derived from Severities.Length or from NotOwned
         // they would be satisfied by editing those, and these assertions exist to make a row added
-        // to the FS an edit here rather than a silent widening. Six rows since §6's image table
-        // landed W7006, of which one is the sibling back-end's: W7005 is deliberately NOT this
+        // to the FS an edit here rather than a silent widening. Five rows since W7004 was retired
+        // (RE-951), of which one is the sibling back-end's: W7005 is deliberately NOT this
         // table's, because FS-00 §8 gives the whole W7xxx block to FS-07 while FS-00 §4 keeps the
         // two back-ends from sharing a table, so that row arrives with the raster front and this
         // table stays the PDF half. PdfWarnings' remarks carry the argument. Assert.Single is
         // xUnit2013's spelling of the second cardinal, and it reddens on a second entry exactly as
         // the literal did.
-        Assert.Equal(6, rows.Count);
+        Assert.Equal(5, rows.Count);
         Assert.Single(NotOwned);
         Assert.Equal(rows.Count - NotOwned.Length, Severities.Length);
 
@@ -121,7 +120,6 @@ public sealed partial class Fs07WarningTableTests
                 PdfWarnings.OutputSizeBudgetExceeded,
                 PdfWarnings.NotdefSubstituted,
                 PdfWarnings.ImageTranscoded,
-                PdfWarnings.NotdefOutlineUnavailable,
                 PdfWarnings.ImageNotDrawn,
             ],
             RegisteredCodes().Order(StringComparer.Ordinal));
@@ -187,11 +185,6 @@ public sealed partial class Fs07WarningTableTests
         Assert.Equal(
             "Image '3' transcoded (CMYK JPEG → RGB Flate).",
             PdfWarnings.Messages.Format(PdfWarnings.ImageTranscoded, [3, "CMYK JPEG", "RGB Flate"]));
-
-        Assert.Equal(
-            "2 missing glyph(s) omitted: PDF/A-2b forbids a .notdef reference and this font's CFF "
-            + "outlines cannot be drawn as a placeholder; --format pdf shows them.",
-            PdfWarnings.Messages.Format(PdfWarnings.NotdefOutlineUnavailable, [2]));
 
         Assert.Equal(
             "Image '4' not drawn: its bytes could not be decoded.",

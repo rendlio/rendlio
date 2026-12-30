@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Numerics;
+using Rendlio.Ir;
 
 namespace Rendlio.Text;
 
@@ -185,15 +186,9 @@ internal static class SfntSubsetWriter
         {
             hasOutlines = false;
 
-            // FS-06 §11.2's CFF clause is "keep the analogous CFF/hmtx set", and there is no CFF
-            // analogue of §11.3's empty-glyf-without-renumbering that is both simple and safe: a
-            // CharStrings INDEX cannot hold an empty entry at a preserved index without rewriting
-            // the INDEX, and the subroutine and encoding structures it references are shared. The
-            // M1 reading is therefore the same trade §11.3 already makes for TrueType — keep the
-            // outlines whole, accept the size cost, stay deterministic and valid — applied to the
-            // one table that carries them. Recorded in this change's PR; a different reading is an
-            // FS-06 open row rather than a policy invented here.
-            tables.Add((CffTag, cff.Bytes.ToArray()));
+            // §11.3 for charstrings: every glyph keeps its id, and one the document does not draw
+            // keeps an outline that draws nothing.
+            tables.Add((CffTag, WriteCharstrings(cff, retainedGids)));
         }
         else
         {
@@ -227,6 +222,22 @@ internal static class SfntSubsetWriter
         }
 
         return Assemble(source.Version, tables);
+    }
+
+    /// <summary>FS-06 §11.3 for an <c>.otf</c> face (<see cref="CffFontProgram.Subset"/>).</summary>
+    /// <param name="cff">The source's table.</param>
+    /// <param name="retainedGids">FS-06 §11.5's retained gid set.</param>
+    /// <returns>The table bytes.</returns>
+    private static byte[] WriteCharstrings(SfntTable cff, IReadOnlyList<ushort> retainedGids)
+    {
+        try
+        {
+            return CffFontProgram.Read(cff.Bytes, GlyphOutlineSource.Provenance).Subset([.. retainedGids]);
+        }
+        catch (InvalidOperationException malformed)
+        {
+            throw new SfntFormatException(malformed.Message);
+        }
     }
 
     /// <summary>

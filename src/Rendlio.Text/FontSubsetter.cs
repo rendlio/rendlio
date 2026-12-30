@@ -32,7 +32,8 @@ namespace Rendlio.Text;
 /// {
 ///     emitter.EmbedFont(
 ///         fonts[subset.IrFontId], subset.SubsetBytes, subset.SubsetTag, subset.UsedGids,
-///         subset.GidToUnicode, subset.GidToAdvance, subset.UnitsPerEm);
+///         subset.GidToUnicode, subset.GidToAdvance, subset.UnitsPerEm, subset.GlyphCount,
+///         subset.Synthetic, subset.Descriptor);
 /// }
 /// </code>
 /// <para>
@@ -209,7 +210,8 @@ public sealed class FontSubsetter
         byte[] digest = DigestBytes(font.SourceSha256, nameof(font));
         byte[] subsetBytes = SfntSubsetWriter.Write(font.FontBytes, retained);
         string tag = SubsetTag(digest, retained);
-        var metrics = SfntHorizontalMetrics.Read(SfntFont.Read(subsetBytes));
+        var subset = SfntFont.Read(subsetBytes);
+        var metrics = SfntHorizontalMetrics.Read(subset);
 
         // FS-09 §6, at the moment of decision: a subset that was produced is a rendered occurrence
         // of F-TXT-subset. Nothing here is an approximation — FS-06 §11.3's size cost is a stated
@@ -226,7 +228,8 @@ public sealed class FontSubsetter
             Advances(metrics, retained),
             metrics.UnitsPerEm,
             metrics.GlyphCount,
-            font.Synthetic);
+            font.Synthetic,
+            SfntDescriptor.Read(subset, font.FontBytes));
     }
 
     /// <summary>

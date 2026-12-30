@@ -336,10 +336,7 @@ public sealed class NotdefTofuFixtureTests
         {
             var report = new ReportBuilder(PdfWarnings.Messages);
 
-            PdfNotdefPlaceholders.Record(
-                NotdefTofuFixture.Placeholders(Built, profile, out _),
-                outlinesUnavailable: 0,
-                report);
+            PdfNotdefPlaceholders.Record(NotdefTofuFixture.Placeholders(Built, profile, out _), report);
 
             CompatibilityReport built = Seal(report);
             IReadOnlyList<ReportWarning> warnings =

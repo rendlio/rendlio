@@ -274,7 +274,7 @@ internal static class SpecFixtures
         // maxp.numGlyphs of the stand-in program: one past the highest gid above, so the CIDSet is
         // exactly as wide as this payload's glyphs and no wider.
         (ushort)(fontId + 2),
-        SyntheticStyle.None);
+            SyntheticStyle.None, SyntheticFont.Facts);
 
     private static string LocateRepositoryRoot()
     {

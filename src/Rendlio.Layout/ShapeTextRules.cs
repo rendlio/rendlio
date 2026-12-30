@@ -101,9 +101,6 @@ internal readonly record struct TextOrientation(long Angle, bool Mirrored)
 /// </remarks>
 internal enum ShapeTextRule
 {
-    /// <summary>§7.5: a turned body whose face carries no TrueType outlines, drawn upright.</summary>
-    OutlinesMissing,
-
     /// <summary>
     /// §7 and FS-19's scope table: WordArt text effects — a warp, a run's effects, the body's 3-D —
     /// not applied.
@@ -840,10 +837,9 @@ internal static class ShapeTextRules
 
     /// <summary>The status one rule earns.</summary>
     /// <param name="rule">The rule.</param>
-    /// <returns><c>unsupported</c> for §7.5's face with no outlines, <c>approximated</c> for the rest.</returns>
+    /// <returns><c>rendered</c> for no rule at all, <c>approximated</c> for each.</returns>
     internal static FeatureStatus StatusOf(ShapeTextRule rule) => rule switch
     {
-        ShapeTextRule.OutlinesMissing => FeatureStatus.Unsupported,
         ShapeTextRule.None => FeatureStatus.Rendered,
         _ => FeatureStatus.Approximated,
     };
@@ -853,10 +849,6 @@ internal static class ShapeTextRules
     /// <returns>The sentence.</returns>
     internal static string Sentence(ShapeTextRule rule) => rule switch
     {
-        ShapeTextRule.OutlinesMissing =>
-            "§7.5: the body is turned and a face it is drawn in carries no TrueType outlines to "
-            + "flatten (FS-06 §13 rule 7, OPEN-17), so the whole body is drawn upright — FS-03 §8.6's "
-            + "disposition, taken per frame.",
         ShapeTextRule.TextEffects =>
             "§7: WordArt text effects — an a:prstTxWarp other than textNoShape, a run's a:effectLst "
             + "or a:effectDag, or the body's a:scene3d or a:sp3d — are not applied, so the text is drawn "

@@ -621,7 +621,7 @@ public sealed class PdfRasterAgreementFixtureTests
                 // handoff defines, so FS-07 §7 row 6's CIDSet is exactly as wide as the
                 // payload's glyphs and no wider.
                 (ushort)(advances.Keys.Max() + 1),
-                                                 SyntheticStyle.None),
+            SyntheticStyle.None, SyntheticFont.Facts),
         };
     }
 

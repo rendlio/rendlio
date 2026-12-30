@@ -62,9 +62,8 @@ does meanwhile so that the rig's finding lands as a diff rather than as a redisc
 
 ## What this fixture does *not* exercise, and why
 
-**A face with no outlines, and the decoration arm of OPEN-45.** Both are `LAY/rotation-45`'s README
-to explain and neither is reachable from any committed workbook; this one states Calibri 11 and
-underlines nothing.
+**The decoration arm of OPEN-45.** It is `LAY/rotation-45`'s README to explain; this workbook underlines
+nothing.
 
 **§8.5 step 2's own rules on the control.** `B1` runs the greedy fill, but nothing here pins *how* it
 breaks: the UAX-14 opportunities, the unbreakable-token overflow and the indent-narrowed width are

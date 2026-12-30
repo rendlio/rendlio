@@ -10,7 +10,7 @@ workbook** — `PDF/a2b-verapdf` and `PDF/a2b-notdef-tofu` state a hand-authored
 assert what the emitter writes, and neither has an `input.xlsx` to show that a *workbook* reaches the
 profile at all.
 
-**Expected outcome:** one PDF/A-2b file of **13 405 bytes**, one page, `result.status = "warnings"`
+**Expected outcome:** one PDF/A-2b file of **13 425 bytes**, one page, `result.status = "warnings"`
 with no warning at all — the status is the one `approximated` entry's, below — and `pages.count = 1`.
 
 ## Why this fixture exists
@@ -57,8 +57,8 @@ or by the named test in the right-hand column; none is a transcription that noth
 | fact | value | where it comes from |
 |---|---|---|
 | PDF header | `%PDF-1.7` | **not a mistake** — see below |
-| file size | 13 405 bytes | well under FS-07 §12's 52 428 800, so no W7001 |
-| the same workbook as PDF 1.7 | 13 216 bytes | `PDF/workbook-to-pdf`'s own pinned size |
+| file size | 13 425 bytes | well under FS-07 §12's 52 428 800, so no W7001 |
+| the same workbook as PDF 1.7 | 13 236 bytes | `PDF/workbook-to-pdf`'s own pinned size |
 | **what the profile costs this document** | **+189 bytes** | one `rdf:Description` in the XMP packet, and nothing on the page |
 | XMP packet | 1 287 characters | FS-07 §9's packet, spliced in by `PdfBytes.ReplaceMetadataPacket` |
 | `pdfaid:part` / `pdfaid:conformance` | `2` / `B` | FS-07 §7 row 1, ISO 19005-2 §6.6.4 |
@@ -92,7 +92,7 @@ those rows was being satisfied only when asked for, and that is the failure this
 ### The deterministic digest
 
 ```
-sha256(out.pdf) = 78b450f90a07cf46bc64a99fa4b8e2c3040e524f3e36f35ee7670a90f30c391b
+sha256(out.pdf) = c5dc9ef6275ab4fec7c65b9752b94c40186f8c133c57ee6f22c8f094313c8a5b
 ```
 
 **One constant, asserted by the Windows run and by the Ubuntu run** — `PDF/workbook-to-pdf`'s
@@ -139,8 +139,8 @@ W7002 and grows the document from 32 570 to 79 519 bytes for the placeholder out
 a measured fact.
 
 **That pair is also what proved a gap in the wiring, and the same change closed it.** RE-691 gave the
-emitter its two tallies and gave `PdfNotdefPlaceholders.Record` the job of turning them into W7002
-and W7004 — and left the call to "whoever drove the playback". Nobody did: the counts are non-zero
+emitter its tally and gave `PdfNotdefPlaceholders.Record` the job of turning it into W7002
+— and left the call to "whoever drove the playback". Nobody did: the count is non-zero
 only under `PdfA2b`, and until RE-991 no pipeline could reach that profile, so the recorder had no
 production call site and a substituted glyph would have reached a user's document with nothing in the
 report saying so. `WorkbookConversion` calls it now, beside `PdfSizeBudget.Record` and for the same

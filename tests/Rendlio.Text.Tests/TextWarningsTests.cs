@@ -34,6 +34,7 @@ public sealed partial class TextWarningsTests
         (TextWarnings.FontFileUnreadable, "warn"),
         (TextWarnings.EmbeddingRestricted, "warn"),
         (TextWarnings.StyleFaceMissing, "info"),
+        (TextWarnings.CharactersFromAnotherFont, "warn"),
     ];
 
     /// <summary>A named hole in an FS message template, e.g. <c>{requested}</c> or <c>{bold/italic}</c>.</summary>
@@ -45,7 +46,7 @@ public sealed partial class TextWarningsTests
     {
         List<(string Code, string Severity, string Template)> rows = Rows();
 
-        rows.Count.ShouldBe(9);
+        rows.Count.ShouldBe(10);
         foreach ((string code, _, string template) in rows)
         {
             TextWarnings.Messages.Contains(code).ShouldBeTrue(code);

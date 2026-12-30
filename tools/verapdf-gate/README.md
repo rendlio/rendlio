@@ -99,7 +99,13 @@ parse produced — every input above is an `input.ir.json` nobody read out of a 
 `artifacts/pdf-a2b/substitutes-<tfm>/`: documents whose faces came out of FS-06 §3's
 metric-substitute path rather than from the family the workbook asked for. A substituted face is
 still a face this profile has to embed and subset, so those three are exactly as much §7's business
-as the hand-authored ones — and they are the reason this list says **three** suites and not two.
+as the hand-authored ones.
+
+`tests/Rendlio.Engine.Tests/UserFontConversionTests.cs` writes three more, into
+`artifacts/pdf-a2b/fonts-<tfm>/`: `otf-font.pdf`, a workbook in a font of the user's own with `CFF `
+outlines, which is embedded as another kind of font than all the others (FS-07 §4), with characters it
+does not have; and `synthetic-bold.pdf` and `synthetic-oblique.pdf`, where the font has no bold or no
+italic of its own and the emitter makes it.
 
 **A sibling directory, not a second file in `<tfm>/`, and the reason is a race.** The checklist test
 clears `artifacts/pdf-a2b/<tfm>/` and then asserts its *exact* contents, and both of those calls are

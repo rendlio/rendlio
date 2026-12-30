@@ -602,7 +602,7 @@ public sealed class Fs07CrossFrontTests
             "void EmbedFont(IrFont font, ReadOnlyMemory<byte> subsetBytes, string subsetTag, "
             + "IReadOnlyList<ushort> usedGids, IReadOnlyDictionary<ushort, string> gidToUnicode, "
             + "IReadOnlyDictionary<ushort, ushort> gidToAdvance, ushort unitsPerEm, ushort glyphCount, "
-            + "SyntheticStyle synthetic)",
+            + "SyntheticStyle synthetic, FontDescriptorFacts descriptor)",
             declared);
 
         string mapping = Section(Fs07, "## 4.");

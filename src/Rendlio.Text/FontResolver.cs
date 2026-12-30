@@ -441,7 +441,7 @@ public sealed class FontResolver
     /// "bundled Carlito → Caladea → last resort" — which is the bundled set walked in
     /// <c>Assets/manifest.json</c>'s own family order, style-matched to the request, taking the
     /// first family that covers every code point of the range, and ending at step 6's Carlito
-    /// Regular when none does. Steps 1 and 2 are deliberately outside it: §6.4 says 3→6, and a
+    /// when none does. Steps 1 and 2 are deliberately outside it: §6.4 says 3→6, and a
     /// fonts directory the user pointed at one family is not a fallback chain.
     /// </para>
     /// <para>
@@ -456,8 +456,10 @@ public sealed class FontResolver
     /// <b>What it reports.</b> When the family it lands on differs from the requested one, this is
     /// a substitution and takes FS-06 §1's reporting contract through the same call
     /// <see cref="Resolve"/>'s step 6 uses: a <c>fonts.substitutions[]</c> row with reason
-    /// <c>fallback</c>, one W5003 per (family, reason) per conversion, and an
-    /// <c>F-TXT-resolution</c> <c>approximated</c> occurrence. When the family is the requested one
+    /// <c>fallback</c>, one warning per conversion, and an <c>F-TXT-resolution</c>
+    /// <c>approximated</c> occurrence. The warning is W5003 for a family nothing before the chain
+    /// answered, and W5010 for one that is in use and lacks these characters: "not available" would be
+    /// false of it. When the family is the requested one
     /// — a Carlito run whose uncovered range sends it down the chain and back to Carlito — nothing
     /// is reported and the reason stays null: §1's contract turns on
     /// <c>UsedFamily != Requested.Family</c>, and the family was honoured. The characters that still
@@ -482,7 +484,7 @@ public sealed class FontResolver
     /// <exception cref="ArgumentNullException">Any argument is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="key"/> carries no family, or none but whitespace.</exception>
     /// <exception cref="InvalidOperationException">
-    /// The bundled set carries no Carlito Regular for step 6 to end at — a broken build, as in
+    /// The bundled set carries no Carlito for step 6 to end at — a broken build, as in
     /// <see cref="Resolve"/>.
     /// </exception>
     internal ResolvedFont ResolveScriptFallback(
@@ -530,17 +532,29 @@ public sealed class FontResolver
                 return FallbackTo(requested, candidate, family, FontSource.ScriptFallback, location, missing);
             }
 
-            // Step 6, as in `LastResort`: the key names Carlito Regular, so this is an exact match,
-            // `Select` finds no downgrade to carry, and nothing is synthesised over it.
-            var carlitoRegular = new FontKey(LastResortFamily, Bold: false, Italic: false);
-            StepFace lastResort = Select(BundledFaces(), carlitoRegular, location, StepRules.Bundled)
-                ?? throw new InvalidOperationException(
-                    $"The bundled set carries no '{LastResortFamily}' Regular face, so FS-06 §1 step 6 "
-                    + "has nothing to end at. Assets/manifest.json and the embedded resources disagree.");
-
-            return FallbackTo(requested, lastResort, LastResortFamily, FontSource.LastResort, location, missing);
+            return FallbackTo(
+                requested,
+                LastResortFace(requested, location),
+                LastResortFamily,
+                FontSource.LastResort,
+                location,
+                missing);
         }
     }
+
+    /// <summary>
+    /// FS-06 §1 step 6's face: Carlito at the requested style. All four are bundled (FS-06 §2), so the
+    /// match is exact, <see cref="Select"/> finds no downgrade, and nothing is synthesised over it.
+    /// </summary>
+    /// <param name="requested">The request nothing else answered.</param>
+    /// <param name="location">Where the request came from.</param>
+    /// <returns>The face.</returns>
+    /// <exception cref="InvalidOperationException">The bundled set carries no Carlito: a broken build.</exception>
+    private StepFace LastResortFace(FontKey requested, ReportLocation location) =>
+        Select(BundledFaces(), requested with { Family = LastResortFamily }, location, StepRules.Bundled)
+        ?? throw new InvalidOperationException(
+            $"The bundled set carries no '{LastResortFamily}' face, so FS-06 §1 step 6 has nothing to "
+            + "end at. Assets/manifest.json and the embedded resources disagree.");
 
     /// <summary>
     /// Whether this conversion already answered the request with a face from steps 1–4 — the test
@@ -556,7 +570,7 @@ public sealed class FontResolver
     /// <c>fonts.missing[]</c> there would tell the user to install a font this engine bundles, and
     /// would put one family in both <c>fonts[]</c> and <c>fonts.missing[]</c> of the same report —
     /// the self-contradiction FS-00 §10 and FS-09 exist to prevent. The substitutions row and the
-    /// W5003 beside it are a different question and still fire: §1 hangs those on
+    /// warning beside it are a different question and still fire: §1 hangs those on
     /// <c>UsedFamily != Requested.Family</c>, and for that range the family really did change.
     /// </para>
     /// <para>
@@ -661,7 +675,7 @@ public sealed class FontResolver
             return Create(requested, face, source, requested.Family, substitutionReason: null, location);
         }
 
-        ReportSubstitution(requested, chosenFamily, FontSubstitutionReason.Fallback, location, missing);
+        ReportSubstitution(requested, chosenFamily, FontSubstitutionReason.Fallback, location, missing, hop: !missing);
         return Create(
             requested,
             face,
@@ -682,11 +696,10 @@ public sealed class FontResolver
     /// chain and the resolved font it becomes share one entry.
     /// </para>
     /// <para>
-    /// <b>A <c>cmap</c> this reader refuses is a font that covers nothing.</b> The alternative —
-    /// letting the format failure out — would end the conversion over a table FS-06 §1 has already
-    /// accepted the file on, at a point where the file is in use rather than being scanned. Covering
-    /// nothing is not silence: every cluster range then goes down §6.4's chain, which reports W5003
-    /// where it substitutes and §6.7 reports W5004 for whatever still has no glyph.
+    /// <b>A <c>cmap</c> this reader refuses is a font that covers nothing.</b> FS-06 §1 refuses such a
+    /// file before it is used; for one that got past, the alternative would end the conversion.
+    /// Covering nothing is not silence: every cluster range then goes down §6.4's chain, which warns
+    /// where it substitutes, and §6.7 reports W5004 for whatever still has no glyph.
     /// </para>
     /// </remarks>
     private bool Covers(string sha256, byte[] fontBytes, int codePoint)
@@ -900,42 +913,20 @@ public sealed class FontResolver
         // a loop that cannot find anything.
     }
 
-    /// <summary>FS-06 §1 step 6 — bundled Carlito Regular, the end of the chain.</summary>
+    /// <summary>FS-06 §1 step 6 — bundled Carlito at the requested style, the end of the chain.</summary>
     /// <remarks>
-    /// <para>
-    /// <b>The key names the Regular face and that is the whole of step 6's style rule</b>, so the
-    /// match below is exact, <see cref="Select"/> finds no downgrade, and FS-06 §14 synthesises
-    /// nothing here — a bold request that reaches this step is drawn upright and unemboldened, as
-    /// it was before §14 existed. That is not a silence: the family the workbook named was not
-    /// found at all, which this step reports as a <c>fallback</c> substitution with W5003 beside it
-    /// and the family on <c>fonts.missing[]</c>. §14 is about a family that <em>was</em> matched,
-    /// and this is the step where none was.
-    /// </para>
-    /// <para>
-    /// <b>No workbook reaches this method any more, and that is step 5b's doing.</b> Every request
-    /// the four scanned steps decline is answered by the family-class fallback, which does ask its
-    /// target family for the requested style — so the bold cell this step used to draw upright now
-    /// takes Carlito Bold through 5b's sans class, and <see cref="ResolveUncached"/> calls this
-    /// method only when 5b's own target family is missing from the bundled set, which is a broken
-    /// build rather than a workbook. FS-06 §1 step 6 itself is still reached, by §6.4's chain over
-    /// a range no bundled face covers — the same rule, written inline in
-    /// <see cref="ResolveScriptFallback"/> because that chain decides <c>fonts.missing[]</c> for
-    /// itself. Whether THAT tail should honour the requested style inside Carlito is a change to
-    /// FS-06 §1's definition of this step and to every last-resort golden in the tree, so it is not
-    /// decided here; FS-06 §14.3 records it and RE-1194 carries it.
-    /// </para>
+    /// No workbook reaches this method: every request the four scanned steps decline is answered by
+    /// the family-class fallback, and <see cref="ResolveUncached"/> calls this one only when 5b's own
+    /// target family is missing from the bundled set, which is a broken build. Step 6 itself is
+    /// reached by §6.4's chain over a range no bundled face covers; <see cref="ResolveScriptFallback"/>
+    /// takes the same <see cref="LastResortFace"/> and decides <c>fonts.missing[]</c> for itself.
     /// </remarks>
     /// <param name="key">The request nothing else answered.</param>
     /// <param name="location">Where the request came from.</param>
     /// <returns>The resolution.</returns>
     private ResolvedFont LastResort(FontKey key, ReportLocation location)
     {
-        var carlitoRegular = new FontKey(LastResortFamily, Bold: false, Italic: false);
-        StepFace face = Select(BundledFaces(), carlitoRegular, location, StepRules.Bundled)
-            ?? throw new InvalidOperationException(
-                $"The bundled set carries no '{LastResortFamily}' Regular face, so FS-06 §1 step 6 "
-                + "has nothing to end at. Assets/manifest.json and the embedded resources disagree.");
-
+        StepFace face = LastResortFace(key, location);
         ReportSubstitution(key, LastResortFamily, FontSubstitutionReason.Fallback, location, missing: true);
         return Create(
             key,
@@ -958,9 +949,7 @@ public sealed class FontResolver
     /// The face and the key it was matched against when the style-preference order fired, or
     /// <see langword="null"/> when this step has no face for the family. This is the <em>only</em>
     /// producer of a downgrade in the front, which is what keeps FS-06 §14 scoped to §1's style
-    /// matching: a step that asks for a key it already knows the answer to — step 6's
-    /// <c>Carlito Regular</c> — matches exactly, and nothing is synthesised over a face nobody
-    /// asked to be styled. The W5009 and the <c>F-TXT-synthetic-style</c> occurrence are raised by
+    /// matching. The W5009 and the <c>F-TXT-synthetic-style</c> occurrence are raised by
     /// <see cref="Create"/>, because a candidate FS-06 §6.4's chain rejects for coverage never
     /// becomes a resolution and has nothing to report.
     /// </returns>
@@ -1070,7 +1059,8 @@ public sealed class FontResolver
     {
         try
         {
-            face.Materialise();
+            // Only a face from the machine is examined. A bundled one is pinned by its digest.
+            face.Materialise(examine: rules.SkipUnreadable);
             return true;
         }
         catch (Exception failure) when (rules.SkipUnreadable
@@ -1169,7 +1159,8 @@ public sealed class FontResolver
         string usedFamily,
         FontSubstitutionReason reason,
         ReportLocation location,
-        bool missing)
+        bool missing,
+        bool hop = false)
     {
         _report.AddFontSubstitution(new FontSubstitution(key.Family, usedFamily, reason));
 
@@ -1180,8 +1171,12 @@ public sealed class FontResolver
             _report.AddMissingFont(key.Family);
         }
 
-        string code = WarningFor(reason);
-        if (_ledger.ShouldEmit(code, FontWarningLedger.SubstitutionSubject(key.Family, reason)))
+        // §6.4's hop out of a family that is in use says so in its own words.
+        string code = hop ? TextWarnings.CharactersFromAnotherFont : WarningFor(reason);
+        string subject = hop
+            ? FontWarningLedger.HopSubject(key.Family, usedFamily)
+            : FontWarningLedger.SubstitutionSubject(key.Family, reason);
+        if (_ledger.ShouldEmit(code, subject))
         {
             _report.Warn(code, SeverityFor(reason), [key.Family, usedFamily], location);
         }
@@ -1577,9 +1572,8 @@ public sealed class FontResolver
     /// <para>
     /// <b>The two travel together because a step is the only thing that knows both.</b> §14's flags
     /// are decided by <see cref="ChooseStyle"/>'s downgrade and are <em>not</em> recoverable from
-    /// the resolution afterwards: <c>Requested.Bold &amp;&amp; !UsedBold</c> also holds for a step
-    /// that never asked for the request's style at all — step 6 asks for Carlito Regular by name —
-    /// so deriving them later emboldens pages no report mentions. Paired here, a caller cannot hand
+    /// the resolution afterwards: FS-06 §3's "at the nearest weight" rows ask a substitute for a bold
+    /// the request did not carry. Paired here, a caller cannot hand
     /// one step's face to another step's flags, and a step that downgraded nothing carries
     /// <see cref="SyntheticStyle.None"/> by construction.
     /// </para>

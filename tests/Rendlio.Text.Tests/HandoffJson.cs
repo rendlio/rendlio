@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using Rendlio.Ir;
 
 namespace Rendlio.Text.Tests;
 
@@ -40,6 +41,13 @@ internal static class HandoffJson
         json.Append("  \"subsetTag\": \"").Append(subset.SubsetTag).Append("\",\n");
         json.Append("  \"unitsPerEm\": ").Append(subset.UnitsPerEm.ToString(CultureInfo.InvariantCulture)).Append(",\n");
         json.Append("  \"glyphCount\": ").Append(subset.GlyphCount.ToString(CultureInfo.InvariantCulture)).Append(",\n");
+        FontDescriptorFacts facts = subset.Descriptor;
+        json.Append(string.Create(
+            CultureInfo.InvariantCulture,
+            $"  \"descriptor\": {{ \"isCff\": {(facts.IsCff ? "true" : "false")}, \"xMin\": {facts.XMin}, \"yMin\": {facts.YMin}, \"xMax\": {facts.XMax}, \"yMax\": {facts.YMax}, \"italicAngle\": {facts.ItalicAngle}, "));
+        json.Append(string.Create(
+            CultureInfo.InvariantCulture,
+            $"\"ascent\": {facts.Ascent}, \"descent\": {facts.Descent}, \"capHeight\": {facts.CapHeight?.ToString(CultureInfo.InvariantCulture) ?? "null"}, \"stemV\": {facts.StemV} }},\n"));
         json.Append("  \"usedGids\": [")
             .Append(string.Join(", ", subset.UsedGids.Select(static gid => gid.ToString(CultureInfo.InvariantCulture))))
             .Append("],\n");

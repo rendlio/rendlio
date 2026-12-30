@@ -237,16 +237,10 @@ public sealed class FontResolverSyntheticStyleTests
         bool bold,
         bool italic)
     {
-        // FS-06 §1 step 6 is defined as "bundled Carlito Regular" and asks for exactly that key, so
-        // its match is EXACT and §1's style matching never runs: no W5009, and §14 is not reached.
-        // The deviation is real and is reported — it is the one §1 names, a family that was not
-        // found at all — so `F-TXT-resolution` is `approximated`, W5003 fires, and the family is on
-        // fonts.missing[].
-        //
-        // This is the row that separates "carried from the decision that reported it" from the
-        // obvious `Requested.Bold && !UsedBold`: that expression is TRUE here (asserted below), so a
-        // derived flag would embolden and shear this page with nothing in features[] or warnings[]
-        // to say it had — the silent approximation FS-00 §10 forbids.
+        // FS-06 §1 step 6 is bundled Carlito at the requested style (RE-1194), and all four faces are
+        // bundled: the match is exact, no W5009, and §14 has nothing to make up. The deviation is the
+        // one §1 names, a family that was not found at all, so `F-TXT-resolution` is `approximated`,
+        // W5003 fires, and the family is on fonts.missing[].
         //
         // Asked through §6.4's door, because that is the one step 6 still has. Step 5b answers every
         // request the scanned steps decline — and answers it at the style it asked for, which is the
@@ -268,14 +262,8 @@ public sealed class FontResolverSyntheticStyleTests
         run.Warnings(TextWarnings.StyleFaceMissing).ShouldBeEmpty();
         run.FeatureEntries.Select(entry => entry.Id).ShouldNotContain(Features.F_TXT_SyntheticStyle);
 
-        // The premise, stated so a row cannot pass by the request having quietly lost its style:
-        // the request is the one this row names, and the face it got carries neither attribute. On
-        // the three styled rows that is exactly the pair a derived flag would read as "synthesise";
-        // the fourth is the control, where it reads nothing and the row holds for a second reason.
-        resolved.Requested.Bold.ShouldBe(bold);
-        resolved.Requested.Italic.ShouldBe(italic);
-        resolved.UsedBold.ShouldBeFalse();
-        resolved.UsedItalic.ShouldBeFalse();
+        resolved.UsedBold.ShouldBe(bold);
+        resolved.UsedItalic.ShouldBe(italic);
 
         // And the substitution half, which is what the report says instead.
         run.Feature(Features.F_TXT_Resolution, FeatureStatus.Approximated).ShouldNotBeNull();
@@ -284,35 +272,28 @@ public sealed class FontResolverSyntheticStyleTests
     }
 
     [Fact]
-    public void Two_absent_families_asking_for_different_styles_still_share_the_last_resorts_id()
+    public void Two_absent_families_share_the_last_resorts_id_exactly_when_they_ask_for_one_style()
     {
-        // The consequence of the row above, and the reason it is not merely a reporting question:
-        // FS-06 §1's ids are per way a face is drawn, so if step 6 synthesised, a bold request and a
-        // regular one landing on the one last-resort face would be two ids — two fonts[] rows and
-        // two embedded copies of Carlito Regular — for a difference in ink no report mentions.
-        // Through §6.4's door for the reason the row above gives.
+        // FS-06 §1's ids are per way a face is drawn: Carlito Regular is embedded once however many
+        // absent families end there, and Carlito Bold is another face.
         var run = new ResolverRun(TestOptions.Default);
 
         ResolvedFont regular = LastResortOf(run, "Rendlio Absent Alpha", bold: false);
-        ResolvedFont boldRequest = LastResortOf(run, "Rendlio Absent Beta", bold: true);
+        ResolvedFont alsoRegular = LastResortOf(run, "Rendlio Absent Beta", bold: false);
+        ResolvedFont bold = LastResortOf(run, "Rendlio Absent Beta", bold: true);
 
-        boldRequest.Source.ShouldBe(FontSource.LastResort);
-        boldRequest.IrFontId.ShouldBe(
-            regular.IrFontId,
-            "step 6 draws the Regular face for both requests, so there is one way it is drawn and "
-            + "one id — FS-06 §14 is not reached here and cannot split it.");
-
-        run.Resolver.Faces.Count.ShouldBe(1);
+        bold.Source.ShouldBe(FontSource.LastResort);
+        alsoRegular.IrFontId.ShouldBe(regular.IrFontId);
+        bold.IrFontId.ShouldNotBe(regular.IrFontId);
+        run.Resolver.Faces.Count.ShouldBe(2);
     }
 
     [Fact]
-    public void A_styled_request_whose_range_no_bundled_face_covers_reaches_step_6_unsynthesised()
+    public void A_styled_request_whose_range_no_bundled_face_covers_keeps_its_style_at_step_6()
     {
-        // The same rule at FS-06 §6.4's entry point, which is a different method — the shaper's
-        // re-resolution of an uncovered cluster range (`ResolveScriptFallback`) has its own step-6
-        // tail, and it too asks for Carlito Regular by name. Sharper than the row above because the
-        // family here is HONOURED: `Carlito` bold in, Carlito Regular out, no substitution row at
-        // all, and before RE-1150's fix the weight would have been made up on the spot in silence.
+        // The family here is honoured: `Carlito` bold italic in, Carlito Bold Italic out, and no
+        // substitution row at all. Until RE-1194 the range was drawn in Carlito Regular, with the
+        // real bold bundled beside it and nothing in the report to say so.
         var run = new ResolverRun(TestOptions.Default);
 
         ResolvedFont resolved = run.Resolver.ResolveScriptFallback(
@@ -324,8 +305,8 @@ public sealed class FontResolverSyntheticStyleTests
         resolved.UsedFamily.ShouldBe(FontResolver.LastResortFamily);
         resolved.SubstitutionReason.ShouldBeNull();
 
-        resolved.UsedBold.ShouldBeFalse();
-        resolved.UsedItalic.ShouldBeFalse();
+        resolved.UsedBold.ShouldBeTrue();
+        resolved.UsedItalic.ShouldBeTrue();
         resolved.Synthetic.ShouldBe(SyntheticStyle.None);
 
         run.Warnings(TextWarnings.StyleFaceMissing).ShouldBeEmpty();
@@ -335,11 +316,9 @@ public sealed class FontResolverSyntheticStyleTests
     [Fact]
     public void A_styled_hop_that_finds_a_covering_family_takes_that_familys_real_face()
     {
-        // The other half of §6.4's chain, and the control for the row above: when the hop DOES find
+        // The other half of §6.4's chain: when the hop DOES find
         // a family, it asks that family for the requested style, so a bundled family carrying all
-        // four faces answers with the real Bold Italic and there is nothing to synthesise. This is
-        // what makes "step 6 synthesises nothing" a statement about step 6 rather than about the
-        // fallback chain having no style in it at all — the chain has one, and here it is honoured.
+        // four faces answers with the real Bold Italic and there is nothing to synthesise.
         var run = new ResolverRun(TestOptions.Default);
 
         ResolvedFont resolved = run.Resolver.ResolveScriptFallback(

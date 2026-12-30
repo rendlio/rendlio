@@ -46,15 +46,10 @@ internal readonly record struct ShapeTextClip(IrRect Rect, bool Horizontal, bool
 /// </param>
 /// <param name="Clip">§7.4's clip, or <see langword="null"/> where the body is not clipped.</param>
 /// <param name="OutlinedRuns">How many text runs became a <c>fillPath</c> — W4208's <c>{count}</c>.</param>
-/// <param name="FaceWithoutOutlines">
-/// The family of a face the turned body could not be flattened from (§7.5, FS-06 OPEN-17), or
-/// <see langword="null"/>; when set, the body was drawn upright instead.
-/// </param>
 internal sealed record ShapeTextResult(
     IReadOnlyList<IrOp> Ops,
     ShapeTextClip? Clip,
-    int OutlinedRuns,
-    string? FaceWithoutOutlines);
+    int OutlinedRuns);
 
 /// <summary>
 /// FS-19 §7 for one shape's text body: the body rect, the lines, their pitch and placement, and the
@@ -141,15 +136,6 @@ internal sealed class ShapeTextLayout
     /// as <c>PageContent</c> scales cell text", since the scale is applied at emission by the same
     /// method. At any other angle it is the outline route.
     /// </para>
-    /// <para>
-    /// <b>An OTTO face is found before anything is shaped.</b> §7.5's disposition — drawn upright,
-    /// <c>unsupported</c> naming the face — is per body, so the faces a turned body would be drawn in
-    /// are resolved first and the body is laid out level when one of them has no outline. Resolving a
-    /// face here writes nothing the shaping would not write a moment later: FS-06 §1 memoises a
-    /// resolution and records it once. Only a run's own face can be CFF-flavoured — every face
-    /// FS-06 §6.4's chain falls back to is a bundled TrueType one — so the check is complete, and the
-    /// flattening's own <see langword="null"/> is still honoured below for the case it cannot see.
-    /// </para>
     /// </remarks>
     internal ShapeTextResult Lay(ShapeTextSite site)
     {
@@ -166,15 +152,6 @@ internal sealed class ShapeTextLayout
 
         long net = ShapeTextRules.NetAngle(properties, site.Chain);
         bool exactClip = ShapeTextRules.ClipsExactly(net, site.Chain);
-
-        string? withoutOutlines = null;
-        if (net != 0 && FaceWithoutOutlines(body, style, site.Location) is string face)
-        {
-            // §7.5: "Such a body is drawn upright" — laid out as a level body, which is what
-            // upright means for every @vert as much as for a turned shape.
-            withoutOutlines = face;
-            net = 0;
-        }
 
         // OPEN-48: the body is laid out in its rect as the text's own frame sees it — the sides
         // exchanged where the two are a quarter turn apart — and the turn below stands the block up
@@ -201,18 +178,9 @@ internal sealed class ShapeTextLayout
                 new ShapeTransform(1.0, 0.0, 0.0, 1.0, dx, dy),
                 ShapeTransform.Rotate(net, new IrRect(centreX, centreY, 0.0, 0.0)));
 
-            if (RotatedRuns.Flatten(laid, new ShapeTextFrame(turn), _fonts) is RotatedContent turned)
-            {
-                ops = turned.Ops;
-                outlined = turned.Runs;
-            }
-            else
-            {
-                // The check above saw every face the runs asked for; a face reached any other way has
-                // no outline either, and takes the same disposition — the whole body upright.
-                withoutOutlines = FirstFaceWithoutOutlines(laid);
-                ops = Translated(laid, dx, dy);
-            }
+            RotatedContent turned = RotatedRuns.Flatten(laid, new ShapeTextFrame(turn), _fonts);
+            ops = turned.Ops;
+            outlined = turned.Runs;
         }
 
         ShapeTextClip? clip = exactClip && ShapeTextRules.AsksForClip(properties)
@@ -222,7 +190,7 @@ internal sealed class ShapeTextLayout
                 properties.VerticalOverflow is TextOverflow.Clip or TextOverflow.Ellipsis)
             : null;
 
-        return new ShapeTextResult(ops, clip, outlined, withoutOutlines);
+        return new ShapeTextResult(ops, clip, outlined);
     }
 
     /// <summary>
@@ -252,43 +220,6 @@ internal sealed class ShapeTextLayout
     /// <summary>§7.4's <c>a:normAutofit/@lnSpcReduction</c>, in thousandths of a percent.</summary>
     private static double LineSpaceReduction(TextAutofit? autofit) =>
         autofit is { Kind: TextAutofitKind.Normal, LineSpaceReduction: > 0 and int reduction } ? reduction : 0.0;
-
-    /// <summary>
-    /// The family of the first face a turned body asks for that has no TrueType outline, or
-    /// <see langword="null"/> when every one of them has.
-    /// </summary>
-    private string? FaceWithoutOutlines(TextBody body, RunStyle style, ReportLocation location)
-    {
-        foreach (TextRun run in body.Paragraphs.SelectMany(static paragraph => paragraph.Runs))
-        {
-            if (!ShapeTextRules.HasCharacters(run))
-            {
-                continue;
-            }
-
-            ResolvedFont face = _fonts.Resolve(style.Key(run.RunProperties), location);
-            if (_fonts.OutlinesOf(face.IrFontId) is null)
-            {
-                return face.UsedFamily;
-            }
-        }
-
-        return null;
-    }
-
-    /// <summary>The family of the first shaped run whose face has no TrueType outline.</summary>
-    private string? FirstFaceWithoutOutlines(IReadOnlyList<IrOp> ops)
-    {
-        foreach (IrTextOp text in ops.OfType<IrTextOp>())
-        {
-            if (_fonts.OutlinesOf(text.FontId) is null)
-            {
-                return _fonts.FaceOf(text.FontId).UsedFamily;
-            }
-        }
-
-        return null;
-    }
 
     /// <summary>
     /// Where the body rect's centre lands, less where it is — the translation a level body is drawn

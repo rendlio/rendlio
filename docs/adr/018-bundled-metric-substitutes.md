@@ -240,9 +240,8 @@ rather than the word "Liberation", so neither section can stand in for the other
   where they can fail rather than left to be met by a reader. (a) **Eight of the twenty-six ship an
   empty `.notdef`** — Liberation Sans's italic pair, all four Liberation Serif, and both Selawik —
   so gid 0 draws nothing in either back-end. FS-06 §6 step 7 draws a missing glyph from the
-  *last-resort* face and Carlito Regular is not among them, so what a reader sees is unchanged; what
-  the eight reach is FS-07 §7 row 5's W7004-and-`unsupported` branch, which `PdfContentWriter`
-  already carried. `VendoredFaces.EmptyNotdef` is the census, asserted in both directions.
+  *last-resort* face and Carlito is not among them, so what a reader sees is unchanged.
+  `VendoredFaces.EmptyNotdef` is the census, asserted in both directions.
   (b) **Six of them have a trailing-advance run** — Liberation Mono's italic pair and all four
   Gelasio end two glyphs past `hhea.numberOfHMetrics` — which retires the "no bundled face has one"
   that `SyntheticSfnt` and `FontSubsetterTests` reasoned from; `SfntFontTests.WithTrailingAdvanceRun`

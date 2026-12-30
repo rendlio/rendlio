@@ -225,7 +225,6 @@ public sealed class MinTextFixtureTests
             Assert.Contains("`" + run.Unicode + "`", readme, StringComparison.Ordinal);
         }
 
-        Assert.Contains("OPEN-16", readme, StringComparison.Ordinal);
         Assert.Contains("OPEN-15", readme, StringComparison.Ordinal);
         Assert.Contains(MinTextFixture.HandoffFile, readme, StringComparison.Ordinal);
     }
