@@ -1,5 +1,7 @@
 using System.Globalization;
+using System.Text;
 using System.Xml;
+using Rendlio.Ooxml;
 
 namespace Rendlio.Layout;
 
@@ -33,7 +35,7 @@ internal sealed class SvgElement
     internal IReadOnlyList<SvgAttribute> Attributes { get; init; } = [];
 
     /// <summary>The element's text content. Collected for <c>style</c> and for nothing else.</summary>
-    internal string Text { get; set; } = string.Empty;
+    internal StringBuilder? Text { get; set; }
 
     /// <summary>The child elements, in document order.</summary>
     internal List<SvgElement> Children { get; } = [];
@@ -171,7 +173,7 @@ internal static class SvgDocumentReader
                         // table owns the one that would (`text`).
                         if (open.Count > 0 && open.Peek().Name.Equals("style", StringComparison.Ordinal))
                         {
-                            open.Peek().Text += reader.Value;
+                            GuardedXml.AppendText(reader, open.Peek().Text ??= new StringBuilder(), reader.Value);
                         }
 
                         continue;
@@ -282,7 +284,7 @@ internal static class SvgDocumentReader
             SvgElement element = pending.Pop();
             if (element.Name.Equals("style", StringComparison.Ordinal))
             {
-                sheets.Add(element.Text);
+                sheets.Add(element.Text?.ToString() ?? string.Empty);
             }
 
             for (int i = element.Children.Count - 1; i >= 0; i--)

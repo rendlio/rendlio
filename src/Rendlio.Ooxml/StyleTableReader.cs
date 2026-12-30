@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Xml;
 using Rendlio.Model;
 using Rendlio.NumberFormats;
@@ -89,6 +88,9 @@ public static class StyleTableReader
 
     private const string ValueAttribute = "val";
 
+    /// <summary>How many <c>dxfs</c> records FS-12 §5's style cap admits for each one it admits elsewhere.</summary>
+    private const int DifferentialFormatsPerStyle = 16;
+
     /// <summary>
     /// The schema path a malformed palette entry is reported under (FS-09 §5: name the place,
     /// never the value). The 1-based position is part of the place — §6.7.1's override is
@@ -149,7 +151,7 @@ public static class StyleTableReader
     /// <exception cref="ArgumentNullException">Any argument other than the theme is null.</exception>
     /// <exception cref="InvalidContainerException">The part is malformed: W1004, exit 3 (§1.4).</exception>
     /// <exception cref="ResourceLimitException">
-    /// The part declares more <c>cellXfs</c> records than <see cref="ResourceLimits.MaxStyles"/>
+    /// One of the part's tables declares more records than <see cref="ResourceLimits.MaxStyles"/>
     /// allows (FS-12 §5, W8103): <c>resource-limit</c>, exit 4.
     /// </exception>
     public static StyleTable Read(
@@ -221,6 +223,9 @@ public static class StyleTableReader
         private readonly List<DxfDraft> _differentialFormats = [];
         private readonly SortedSet<int> _referencedNumberFormatIds = [];
         private readonly SortedSet<int> _outOfRangeStyleXfIds = [];
+        private readonly SortedSet<int> _missingFonts = [];
+        private readonly SortedSet<int> _missingFills = [];
+        private readonly SortedSet<int> _missingBorders = [];
 
         // FS-12 §6 item 3's cadence, taken through the primitive rather than through arithmetic of
         // this pass's own — see CheckpointCounter's remarks.
@@ -307,6 +312,20 @@ public static class StyleTableReader
             {
                 report.Warn(ParseWarnings.XfIdOutOfRange, WarningSeverity.Warn, [xfId], _location);
             }
+
+            // The three ids a cell is drawn by. The layout stage looks the record up, and one that is not
+            // there is drawn as the default font, no fill and no border: the page may lack what its author
+            // saw. Once for each id, for the reason above.
+            foreach (CellFormat format in _cellFormats)
+            {
+                Missing(_missingFonts, format.FontId, _fonts.Count);
+                Missing(_missingFills, format.FillId, _fills.Count);
+                Missing(_missingBorders, format.BorderId, _borders.Count);
+            }
+
+            ReportMissing("fontId", _missingFonts);
+            ReportMissing("fillId", _missingFills);
+            ReportMissing("borderId", _missingBorders);
 
             // A part that declares no cellXfs states no cell format at all, so §6.1's synthetic
             // xf 0 stands in — the same reading as a missing part, and the alternative would make
@@ -727,10 +746,12 @@ public static class StyleTableReader
             switch (reader.LocalName)
             {
                 case NumberFormatElement when Inside(NumberFormatsElement):
+                    Admit(_numberFormats.Count);
                     ReadNumberFormat(reader);
                     break;
 
                 case FontElement when Inside(FontsElement):
+                    Admit(_fonts.Count);
                     _fonts.Add(ReadFont(reader));
                     return;
 
@@ -743,18 +764,21 @@ public static class StyleTableReader
                     return;
 
                 case BorderElement when Inside(BordersElement):
+                    Admit(_borders.Count);
                     _borders.Add(ReadBorder(reader));
                     return;
 
                 // §6.2's tail. Returns rather than breaks because the record is consumed whole by
                 // the walk below, which leaves the reader on the `dxf` end tag.
                 case DifferentialFormatElement when Inside(DifferentialFormatsElement):
+                    Admit(_differentialFormats.Count / DifferentialFormatsPerStyle);
                     _differentialFormats.Add(ReadDifferentialFormat(reader));
                     return;
 
                 // §6.1: "tableStyles (recorded only)". Table-style banding is not applied at M1
                 // (W1026, OPEN-8), and the warning belongs to the reader that finds the table part.
                 case TableStyleElement when Inside(TableStylesElement):
+                    Admit(_tableStyleCount);
                     _tableStyleCount++;
                     break;
 
@@ -764,6 +788,7 @@ public static class StyleTableReader
                     // formatting, so an alignment stated here renders in no cell at all, and a
                     // `rendered` occurrence for it would put a claim in the compat report that the
                     // output does not bear out. Same reasoning as ReadCellFormat's numFmtId note.
+                    Admit(_namedFormats.Count);
                     _namedFormats.Add(ReadFormat(reader).Format);
                     return;
 
@@ -772,6 +797,7 @@ public static class StyleTableReader
                     return;
 
                 case CellStyleElement when Inside(CellStylesElement):
+                    Admit(_namedStyles.Count);
                     ReadCellStyle(reader);
                     break;
 
@@ -796,14 +822,9 @@ public static class StyleTableReader
         /// <summary>
         /// One <c>fills/fill</c> (FS-01 §6.5), left on its end tag by <see cref="FillReader"/>.
         /// </summary>
-        /// <remarks>
-        /// No cap of its own: FS-12 §5's <c>RENDLIO_MAX_STYLES</c> is the format's ceiling on
-        /// <c>cellXfs</c> and §5 gives the <c>fills</c> table none. What bounds this list is the
-        /// part's own size, which the container guards already cap, and the per-entry checkpoint is
-        /// what keeps a large table cancellable.
-        /// </remarks>
         private void ReadFill(XmlReader reader)
         {
+            Admit(_fills.Count);
             _fills.Add(FillReader.Read(reader, report, _location));
             _entries.Advance();
         }
@@ -826,9 +847,6 @@ public static class StyleTableReader
         /// <para><b>The first of each child wins</b>, the convention the records already use for a
         /// slot the schema admits once. <c>CT_Dxf</c> declares each of the six exactly once, so a
         /// second states nothing §6.2 defines.</para>
-        /// <para>No cap of its own, for the reason <see cref="ReadFill"/> gives: FS-12 §5's
-        /// <c>RENDLIO_MAX_STYLES</c> is the ceiling on <c>cellXfs</c> and gives the <c>dxfs</c>
-        /// table none.</para>
         /// </remarks>
         private DxfDraft ReadDifferentialFormat(XmlReader reader)
         {
@@ -981,22 +999,31 @@ public static class StyleTableReader
             IndexedPalette palette) => draft is EdgeDraft stated ? Edge(stated, border, side, palette) : null;
 
         /// <summary>
-        /// One <c>cellXfs/xf</c>, against the FS-12 §5 style cap.
+        /// FS-12 §5's style cap, for one record more in a table of the part.
         /// </summary>
+        /// <param name="records">How many the table holds already.</param>
+        /// <exception cref="ResourceLimitException">The table is full: W8103, exit 4.</exception>
         /// <remarks>
-        /// The cap is counted on <c>cellXfs</c> entries alone — the table every cell in the
-        /// workbook indexes, and the one whose 65 490 ceiling is the format's own. It trips on the
-        /// record that would pass it rather than after the table is read, so a part declaring
-        /// millions is refused without materialising them: W8103's message quotes the limit, not
-        /// the count, so nothing is lost by not finishing the count.
+        /// The number is the format's own for <c>cellXfs</c>, the table every cell indexes, and each of the
+        /// others is held to it as well: seven bytes of <c>&lt;font/&gt;</c> become a record many times that
+        /// size, so one table without a bound is enough to use up the memory. Excel refuses a workbook with
+        /// 70 000 of any of them but the <c>dxfs</c>, of which it takes 200 000 (measured 30 December 2026):
+        /// that table has <see cref="DifferentialFormatsPerStyle"/> times the room. The cap trips on the record
+        /// that would pass it, before that one is read: W8103's message quotes the limit and not the count, so
+        /// nothing is lost by not finishing the count.
         /// </remarks>
-        private void ReadCellFormat(XmlReader reader)
+        private void Admit(int records)
         {
-            if (_cellFormats.Count >= governor.Limits.MaxStyles)
+            if (records >= governor.Limits.MaxStyles)
             {
                 throw new ResourceLimitException(LimitKind.Styles, governor.Limits.MaxStyles);
             }
+        }
 
+        /// <summary>One <c>cellXfs/xf</c>.</summary>
+        private void ReadCellFormat(XmlReader reader)
+        {
+            Admit(_cellFormats.Count);
             (CellFormat format, bool statedAlignment) = ReadFormat(reader);
             _cellFormats.Add(format);
             if (statedAlignment)
@@ -1436,24 +1463,16 @@ public static class StyleTableReader
 
         /// <summary>Reads a font's <c>sz/@val</c> in points (§6.4).</summary>
         /// <remarks>
-        /// <c>xsd:double</c> in the invariant culture (§7 forbids locale reads). A value that is
-        /// not a positive finite number is not a font size: it is dropped with W2010 and the record
-        /// states no size, rather than carrying one the file cannot have meant — OPEN-24 (a)'s
-        /// reading for the same attribute on an <c>rPr</c>.
+        /// <c>xsd:double</c> in the invariant culture (§7 forbids locale reads). A size no font of Excel's can
+        /// have is not a font size (<see cref="FontSize.TryReadRecord"/>): it is dropped with W2010 and the
+        /// record states no size, rather than carrying one the file cannot have meant.
         /// </remarks>
-        private double? ReadSize(XmlReader reader)
+        private double? ReadSize(XmlReader reader) => reader.GetAttribute(ValueAttribute) switch
         {
-            if (reader.GetAttribute(ValueAttribute) is not string value)
-            {
-                return null;
-            }
-
-            return double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double points)
-                && double.IsFinite(points)
-                && points > 0
-                ? points
-                : OutOfSet<double?>(value, "font/sz/@val", null);
-        }
+            null => null,
+            string value when FontSize.TryReadRecord(value, out double points) => points,
+            string value => OutOfSet<double?>(value, "font/sz/@val", null),
+        };
 
         /// <summary>
         /// An <c>@val</c> that is a plain integer — <c>font/family</c> and <c>font/charset</c>,
@@ -1632,6 +1651,7 @@ public static class StyleTableReader
             }
 
             int depth = reader.Depth;
+            int index = -1;
             while (reader.Read())
             {
                 if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth)
@@ -1652,19 +1672,21 @@ public static class StyleTableReader
                     continue;
                 }
 
-                int index = _paletteOverride.Count;
-                if (Rgba.TryParseArgb(reader.GetAttribute("rgb") ?? string.Empty, out Rgba color))
-                {
-                    _paletteOverride.Add(color.ToOpaque());
-                }
-                else
+                index++;
+                if (!Rgba.TryParseArgb(reader.GetAttribute("rgb") ?? string.Empty, out Rgba color))
                 {
                     report.Warn(
                         ParseWarnings.InvalidColour,
                         WarningSeverity.Warn,
                         [PaletteEntryPath(index)],
                         _location);
-                    _paletteOverride.Add(DefaultPaletteEntry(index));
+                    color = DefaultPaletteEntry(index);
+                }
+
+                // The palette has 64 places: an entry past them is in none (FS-01 OPEN-21), and is not kept.
+                if (index < IndexedPalette.TableSize)
+                {
+                    _paletteOverride.Add(color.ToOpaque());
                 }
 
                 _entries.Advance();
@@ -1798,6 +1820,26 @@ public static class StyleTableReader
                 {
                     _outOfRangeStyleXfIds.Add(styleXfId);
                 }
+            }
+        }
+
+        /// <summary>
+        /// Notes an id of an <c>xf</c> that names no record. Not 0, which is what the schema gives an <c>xf</c>
+        /// that states no id: a part without the table leaves every cell at the default and lacks nothing.
+        /// </summary>
+        private static void Missing(SortedSet<int> missing, int id, int records)
+        {
+            if (id != 0 && (id < 0 || id >= records))
+            {
+                missing.Add(id);
+            }
+        }
+
+        private void ReportMissing(string attribute, SortedSet<int> missing)
+        {
+            foreach (int id in missing)
+            {
+                report.Warn(ParseWarnings.StyleRecordMissing, WarningSeverity.Warn, [attribute, id], _location);
             }
         }
 

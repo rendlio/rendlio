@@ -1,3 +1,4 @@
+using System.Numerics;
 using Rendlio.Model;
 
 namespace Rendlio.Layout;
@@ -18,20 +19,27 @@ namespace Rendlio.Layout;
 /// about which cells are in a range.
 /// </para>
 /// <para>
-/// <b>Cost, and its bound.</b> The answer for a row is computed on first request and kept: one
-/// pass over every merge per distinct row asked about, then constant per cell. The rows asked about
-/// are the rows with cells on the pages walked, and the merges are capped by FS-12 §5's
-/// <c>RENDLIO_MAX_MERGED_RANGES</c>, so the worst case is that product. A sheet that puts both near
-/// their caps pays for it here, and the merge sibling — which has to visit every merge anyway to
-/// paint it — is where a per-merge structure belongs. FS-01 §4.7 has already rejected overlapping
-/// merges (W1008), so a cell is in at most one range and the first hit is the answer.
+/// <b>Cost, and its bound.</b> The columns are halved until one is left, and a range stands in each part
+/// that lies wholly inside its columns and not already in a larger one: 26 parts at most. Two ranges in
+/// one part share its columns, so they share no row (FS-01 §4.7 drops a merge that overlaps another), and
+/// one search finds the only one that can hold a row. A cell therefore costs at most fifteen short searches,
+/// and the whole index grows with the number of ranges alone, never with the rows they span or the rows that
+/// are asked about: sixteen thousand ranges, each as tall as the sheet, over a sheet of a million rows are a
+/// file of half a megabyte.
 /// </para>
 /// <para>Pure over its input list; no clock, no culture, no randomness.</para>
 /// </remarks>
 internal sealed class MergeIndex
 {
-    private readonly IReadOnlyList<CellRange> _merges;
-    private readonly Dictionary<int, List<CellRange>> _byRow = [];
+    /// <summary>
+    /// The parts of the columns, the whole of them at 1 and the halves of part <c>n</c> at <c>2n</c> and
+    /// <c>2n + 1</c>; the single columns are the last <see cref="_columns"/>. Each holds its ranges from the
+    /// top down.
+    /// </summary>
+    private readonly List<CellRange>?[] _parts;
+
+    /// <summary>How many columns the index divides: a power of two that reaches the last merged one.</summary>
+    private readonly int _columns;
 
     /// <summary>Builds the index over a sheet's <c>mergeCells</c>.</summary>
     /// <param name="merges">The merged ranges, as <see cref="Sheet.Merges"/> carries them.</param>
@@ -39,7 +47,40 @@ internal sealed class MergeIndex
     internal MergeIndex(IReadOnlyList<CellRange> merges)
     {
         ArgumentNullException.ThrowIfNull(merges);
-        _merges = merges;
+        if (merges.Count == 0)
+        {
+            _parts = [];
+            return;
+        }
+
+        _columns = (int)BitOperations.RoundUpToPowerOf2((uint)merges.Max(static merge => merge.To.Col1));
+        _parts = new List<CellRange>?[2 * _columns];
+
+        foreach (CellRange merge in merges)
+        {
+            int first = _columns + merge.From.Col1 - 1;
+            int last = _columns + merge.To.Col1 - 1;
+            while (first <= last)
+            {
+                if ((first & 1) == 1)
+                {
+                    (_parts[first++] ??= []).Add(merge);
+                }
+
+                if ((last & 1) == 0)
+                {
+                    (_parts[last--] ??= []).Add(merge);
+                }
+
+                first >>= 1;
+                last >>= 1;
+            }
+        }
+
+        foreach (List<CellRange>? part in _parts)
+        {
+            part?.Sort(static (left, right) => left.From.Row1.CompareTo(right.From.Row1));
+        }
     }
 
     /// <summary>The index of a sheet with no merged ranges.</summary>
@@ -51,34 +92,41 @@ internal sealed class MergeIndex
     /// <returns>The range, or <see langword="null"/>.</returns>
     internal CellRange? Covering(int row1, int col1)
     {
-        if (_merges.Count == 0)
+        if (col1 > _columns)
         {
             return null;
         }
 
-        if (!_byRow.TryGetValue(row1, out List<CellRange>? inRow))
+        for (int at = _columns + col1 - 1; at > 0; at >>= 1)
         {
-            inRow = [];
-            foreach (CellRange merge in _merges)
-            {
-                if (merge.From.Row1 <= row1 && row1 <= merge.To.Row1)
-                {
-                    inRow.Add(merge);
-                }
-            }
-
-            _byRow.Add(row1, inRow);
-        }
-
-        foreach (CellRange merge in inRow)
-        {
-            if (merge.From.Col1 <= col1 && col1 <= merge.To.Col1)
+            if (_parts[at] is List<CellRange> part && LastFrom(part, row1) is CellRange merge && row1 <= merge.To.Row1)
             {
                 return merge;
             }
         }
 
         return null;
+    }
+
+    /// <summary>The last of a part's ranges that begins at a row or above it.</summary>
+    private static CellRange? LastFrom(List<CellRange> part, int row1)
+    {
+        int low = 0;
+        int high = part.Count;
+        while (low < high)
+        {
+            int middle = (low + high) / 2;
+            if (part[middle].From.Row1 <= row1)
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle;
+            }
+        }
+
+        return low == 0 ? null : part[low - 1];
     }
 
     /// <summary>Whether a cell is a merged range's top-left anchor — the one member §8.9 draws (FS-01 §4.7).</summary>

@@ -96,6 +96,64 @@ public sealed class ReportBuilderTests
     }
 
     [Fact]
+    public void A_warning_raised_a_million_times_is_listed_a_thousand_times_and_counted()
+    {
+        ReportBuilder builder = ReportFactory.Builder();
+        for (int row = 1; row <= 1_048_576; row++)
+        {
+            builder.Warn("W3001", WarningSeverity.Warn, ["Data"], Cell(row));
+        }
+
+        CompatibilityReport report = builder.Build(ReportFactory.Envelope());
+
+        report.Warnings.Count.ShouldBe(ReportBuilder.MaxWarningsPerCode + 1);
+        report.Warnings.ShouldAllBe(static warning =>
+            warning.Code == "W3001" && warning.Severity == WarningSeverity.Warn);
+
+        // It states no place, so it is read before the ones it is about.
+        report.Warnings[0].Location.ShouldBeNull();
+        report.Warnings[0].Message.ShouldBe("This warning was raised 1048576 times; the first 1000 are listed.");
+        report.Warnings.Skip(1).Select(static warning => warning.Location)
+            .ShouldBe(Enumerable.Range(1, ReportBuilder.MaxWarningsPerCode).Select(Cell).OrderBy(
+                static location => location.Ref, StringComparer.Ordinal));
+        report.Result.Status.ShouldBe(ReportStatus.Warnings);
+
+        static ReportLocation Cell(int row) =>
+            ReportLocation.ForCell("Data", "A" + row.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
+    public void Exactly_as_many_warnings_as_are_listed_need_no_count()
+    {
+        ReportBuilder builder = ReportFactory.Builder();
+        for (int raised = 0; raised < ReportBuilder.MaxWarningsPerCode; raised++)
+        {
+            builder.Warn("W3001", WarningSeverity.Warn, ["Data"]);
+        }
+
+        builder.Build(ReportFactory.Envelope()).Warnings.Count.ShouldBe(ReportBuilder.MaxWarningsPerCode);
+    }
+
+    [Fact]
+    public void A_flood_of_harmless_warnings_does_not_push_the_serious_one_out()
+    {
+        // One code, two severities, and a second code: none of them takes another's room.
+        ReportBuilder builder = ReportFactory.Builder();
+        for (int raised = 0; raised < 5 * ReportBuilder.MaxWarningsPerCode; raised++)
+        {
+            builder.Warn("W3001", WarningSeverity.Info, ["Data"]);
+        }
+
+        builder.Warn("W3001", WarningSeverity.Error, ["Data"]);
+
+        CompatibilityReport report = builder.Build(ReportFactory.Envelope());
+
+        report.Warnings[0].Severity.ShouldBe(WarningSeverity.Error);
+        report.Warnings.Count.ShouldBe(1 + ReportBuilder.MaxWarningsPerCode + 1);
+        report.Result.Status.ShouldBe(ReportStatus.Warnings);
+    }
+
+    [Fact]
     public void Features_are_ordered_by_id_regardless_of_recording_order()
     {
         ReportBuilder builder = ReportFactory.Builder();

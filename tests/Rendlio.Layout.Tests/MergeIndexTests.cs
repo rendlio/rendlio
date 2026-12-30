@@ -56,8 +56,8 @@ public sealed class MergeIndexTests
     [Fact]
     public void A_row_is_answered_the_same_way_however_many_times_it_is_asked()
     {
-        // The per-row list is computed once and kept; a memo that answered differently on the second
-        // call would make a page's layout depend on the order its cells were walked.
+        // An answer that depended on what was asked before would make a page's layout depend on the
+        // order its cells were walked.
         var index = new MergeIndex([Range(7, 1, 7, 3)]);
 
         for (int repeat = 0; repeat < 3; repeat++)
@@ -66,6 +66,70 @@ public sealed class MergeIndexTests
             index.Covering(7, 9).ShouldBeNull();
             index.Covering(8, 2).ShouldBeNull();
         }
+    }
+
+    [Fact]
+    public void Every_cell_gets_the_range_a_search_through_all_of_them_finds()
+    {
+        // Ranges of every height and width over a small grid, each kept if it overlaps none before it, so
+        // that they end in the same row, in the same column and next to each other in every combination.
+        List<CellRange> merges = [];
+        uint state = 12;
+        for (int candidate = 0; candidate < 4_000; candidate++)
+        {
+            int row = Next(120), column = Next(70);
+            CellRange range = Range(
+                row + 1, column + 1, row + 1 + Next(1 + Next(60)), column + 1 + Next(1 + Next(40)));
+            if (!merges.Exists(kept => Intersect(kept, range)))
+            {
+                merges.Add(range);
+            }
+        }
+
+        merges.Count.ShouldBeGreaterThan(200);
+        var index = new MergeIndex(merges);
+        for (int row = 1; row <= 200; row++)
+        {
+            for (int column = 1; column <= 130; column++)
+            {
+                CellRange? expected = merges.Where(merge => Intersect(merge, Range(row, column, row, column)))
+                    .Select(static merge => (CellRange?)merge).SingleOrDefault();
+                index.Covering(row, column).ShouldBe(expected, $"R{row}C{column}");
+            }
+        }
+
+        int Next(int below)
+        {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            return (int)(state % (uint)below);
+        }
+
+        static bool Intersect(CellRange a, CellRange b) =>
+            a.From.Row1 <= b.To.Row1 && a.To.Row1 >= b.From.Row1
+            && a.From.Col1 <= b.To.Col1 && a.To.Col1 >= b.From.Col1;
+    }
+
+    [Fact]
+    public void A_question_costs_no_memory_however_many_ranges_its_row_meets()
+    {
+        // Sixteen thousand ranges as tall as the sheet are a file of half a megabyte. A list of them for
+        // each row that is asked about was 256 KB a row: 24 GB for a hundred thousand rows.
+        var index = new MergeIndex(
+            [.. Enumerable.Range(2, CellRef.MaxColumn - 1).Select(static column => Range(1, column, CellRef.MaxRow, column))]);
+        index.Covering(1, 1).ShouldBeNull();
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int row = 1; row <= 100_000; row++)
+        {
+            if (index.Covering(row, 1) is not null || index.Covering(row, CellRef.MaxColumn) is null)
+            {
+                Assert.Fail($"Row {row} is answered wrongly.");
+            }
+        }
+
+        (GC.GetAllocatedBytesForCurrentThread() - before).ShouldBeLessThan(1_000_000);
     }
 
     [Fact]

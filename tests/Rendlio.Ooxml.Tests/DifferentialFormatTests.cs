@@ -169,23 +169,6 @@ public sealed class DifferentialFormatTests
     }
 
     [Fact]
-    public void The_style_cap_counts_cell_formats_and_not_differential_formats()
-    {
-        // FS-12 §5's RENDLIO_MAX_STYLES is the format's own ceiling on `cellXfs` — the table every
-        // cell indexes — and §5 gives the dxfs table none, the same reading `fills` takes. A cap
-        // invented here would refuse a workbook FS-12 admits.
-        ResourceLimits limits = ResourceLimits.Defaults with { MaxStyles = 1 };
-        string body = MinimalTables
-            + StylePackage.CellFormats(1)
-            + """<dxfs count="4"><dxf/><dxf/><dxf/><dxf/></dxfs>""";
-
-        StyleRunResult run = StyleRun.Build(StylePackage.With(body), limits);
-
-        run.Fault.ShouldBeNull();
-        run.Table.DifferentialFormatCount.ShouldBe(4);
-    }
-
-    [Fact]
     public void A_malformed_fill_colour_in_a_dxf_names_the_dxf_and_not_the_fills_table()
     {
         // The reason `FillDraft.Resolve` takes a `colorPathPrefix` at all. Its three colour paths

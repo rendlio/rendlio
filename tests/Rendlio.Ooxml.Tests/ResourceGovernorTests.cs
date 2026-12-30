@@ -180,6 +180,52 @@ public sealed class ResourceGovernorTests
         governor.TrackedNativeBytes.ShouldBe(0);
     }
 
+    [Theory]
+    [InlineData(long.MaxValue)]
+    [InlineData(long.MaxValue - 1)]
+    [InlineData(1_048_577)]
+    public void No_size_is_too_large_to_be_refused_by_the_memory_cap(long bytes)
+    {
+        // Added to the sample, long.MaxValue wraps to a negative number and passes every cap.
+        using ResourceGovernor governor = Governor(
+            ResourceLimits.Defaults with { MaxMemoryBytes = 1_048_576 },
+            new FakeTimeProvider(),
+            () => 900_000);
+
+        Should.Throw<ResourceLimitException>(() => governor.AddTrackedNativeBytes(bytes))
+            .Kind.ShouldBe(LimitKind.Memory);
+        governor.TrackedNativeBytes.ShouldBe(0);
+    }
+
+    [Fact]
+    public void A_run_already_over_its_cap_gets_no_further_buffer()
+    {
+        using ResourceGovernor governor = Governor(
+            ResourceLimits.Defaults with { MaxMemoryBytes = 1_048_576 },
+            new FakeTimeProvider(),
+            () => 2_000_000);
+
+        Should.Throw<ResourceLimitException>(() => governor.AddTrackedNativeBytes(1))
+            .Kind.ShouldBe(LimitKind.Memory);
+    }
+
+    [Theory]
+    [InlineData(long.MinValue)]
+    [InlineData(-4097)]
+    [InlineData(long.MaxValue)]
+    public void A_count_that_cannot_move_that_far_is_refused_and_left_as_it_was(long bytes)
+    {
+        using ResourceGovernor governor = Governor(ResourceLimits.Defaults, new FakeTimeProvider());
+        governor.AddTrackedNativeBytes(4096);
+
+        Should.Throw<ArgumentOutOfRangeException>(() => governor.AddTrackedNativeBytes(bytes))
+            .ParamName.ShouldBe("bytes");
+        governor.TrackedNativeBytes.ShouldBe(4096);
+
+        governor.AddTrackedNativeBytes(-4096);
+        governor.TrackedNativeBytes.ShouldBe(0);
+    }
+
     [Fact]
     public void A_disposed_governor_refuses_to_be_used()
     {

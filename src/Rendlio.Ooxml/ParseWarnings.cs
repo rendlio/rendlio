@@ -150,6 +150,12 @@ public static class ParseWarnings
     public const string UnknownEnumValue = "W2010";
 
     /// <summary>
+    /// A cell format names a font, a fill or a border the style part does not hold (§6.2). The default is
+    /// drawn in its place.
+    /// </summary>
+    public const string StyleRecordMissing = "W2011";
+
+    /// <summary>
     /// A BMP, GIF or TIFF image was decoded and re-encoded as PNG for the IR (§2.1). Info: the
     /// picture is on the page. Raised by the images module (<c>Rendlio.Images.MediaNormalisation</c>)
     /// once per part it transcodes, since RE-1253.
@@ -310,6 +316,7 @@ public static class ParseWarnings
             LegacyRunPropertiesIgnored,
             "Legacy run properties (outline/shadow/condense/extend) ignored."),
         new(UnknownEnumValue, "Unknown enum value '{0}' on {1}; default used."),
+        new(StyleRecordMissing, "A cell format states {0} {1}, which names no record; the default was used."),
         new(ImageTranscoded, "Image '{0}' transcoded ({1} → png)."),
         new(MetafileNotRendered, "Vector metafile '{0}' ({1}) not rendered."),
         new(MediaNotRendered, "Image '{0}' ({1}) not rendered."),

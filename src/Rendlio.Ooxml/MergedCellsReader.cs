@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Xml;
 using Rendlio.Model;
 using Rendlio.Report;
@@ -33,7 +34,7 @@ internal sealed class MergedCellsReader
     /// How many buckets a range may span before the index stops being used for it. A range taller
     /// than <see cref="IndexBandRows"/> × this is written to <see cref="_unindexed"/> instead of
     /// into every bucket it covers, and a <em>query</em> that tall scans
-    /// <see cref="_accepted"/> whole rather than walking sixteen thousand buckets.
+    /// <see cref="_all"/> whole rather than walking sixteen thousand buckets.
     /// </summary>
     private const int IndexMaxBands = 16;
 
@@ -60,8 +61,9 @@ internal sealed class MergedCellsReader
     private readonly CheckpointCounter _checkpoints;
 
     private readonly List<CellRange> _accepted = [];
-    private readonly Dictionary<int, List<CellRange>> _bands = [];
-    private readonly List<CellRange> _unindexed = [];
+    private readonly RangeSet _all = new();
+    private readonly Dictionary<int, RangeSet> _bands = [];
+    private readonly RangeSet _unindexed = new();
 
     private int _declared;
 
@@ -227,13 +229,12 @@ internal sealed class MergedCellsReader
     /// costs one or two bucket lookups per candidate however many it has.</para>
     /// <para>A range taller than <see cref="IndexBandRows"/> × <see cref="IndexMaxBands"/> falls
     /// out of the index at both ends: it is stored once in <see cref="_unindexed"/> instead of in
-    /// every bucket it covers, and a query that tall scans <see cref="_accepted"/> — which holds
-    /// the indexed and unindexed alike, so the answer is the same. That keeps the fallback no worse
-    /// than the naive scan while the ordinary case stays flat. A file built entirely out of merges
-    /// hundreds of rows tall is the case that reaches it; FS-12 §5's cap bounds how many of them
-    /// there can be and the governor's deadline ends the run if the cap is not enough, which is
-    /// what FS-12 §2's threat T8 mitigation asks of the parse (the interval-indexed lookup it
-    /// credits is Rendlio.Layout's).</para>
+    /// every bucket it covers, and a query that tall scans <see cref="_all"/> — which holds
+    /// the indexed and unindexed alike, so the answer is the same.</para>
+    /// <para>A file can defeat any such index: merges a thousand rows tall, or a hundred thousand single
+    /// cells side by side in six rows. Then every candidate does meet every range before it, and what keeps
+    /// that short is <see cref="RangeSet"/>, which compares a whole vector of them at once: a sheet at
+    /// FS-12 §5's cap is read in a second or two, whatever the shape of its merges.</para>
     /// </remarks>
     private bool Overlaps(CellRange range)
     {
@@ -241,22 +242,23 @@ internal sealed class MergedCellsReader
         int last = range.To.Row1 / IndexBandRows;
         if (last - first >= IndexMaxBands)
         {
-            return Intersects(_accepted, range);
+            return _all.Intersects(range);
         }
 
         for (int band = first; band <= last; band++)
         {
-            if (_bands.TryGetValue(band, out List<CellRange>? bucket) && Intersects(bucket, range))
+            if (_bands.TryGetValue(band, out RangeSet? bucket) && bucket.Intersects(range))
             {
                 return true;
             }
         }
 
-        return Intersects(_unindexed, range);
+        return _unindexed.Intersects(range);
     }
 
     private void Index(CellRange range)
     {
+        _all.Add(range);
         int first = range.From.Row1 / IndexBandRows;
         int last = range.To.Row1 / IndexBandRows;
         if (last - first >= IndexMaxBands)
@@ -267,9 +269,9 @@ internal sealed class MergedCellsReader
 
         for (int band = first; band <= last; band++)
         {
-            if (!_bands.TryGetValue(band, out List<CellRange>? bucket))
+            if (!_bands.TryGetValue(band, out RangeSet? bucket))
             {
-                bucket = [];
+                bucket = new RangeSet();
                 _bands[band] = bucket;
             }
 
@@ -277,22 +279,69 @@ internal sealed class MergedCellsReader
         }
     }
 
-    private static bool Intersects(List<CellRange> ranges, CellRange range)
+    /// <summary>
+    /// Ranges whose four sides stand in a column each, so that one range is compared with a vector of them
+    /// at a time.
+    /// </summary>
+    private sealed class RangeSet
     {
-        foreach (CellRange accepted in ranges)
+        private int[] _top = [];
+        private int[] _bottom = [];
+        private int[] _left = [];
+        private int[] _right = [];
+        private int _count;
+
+        internal void Add(CellRange range)
         {
-            if (Intersects(accepted, range))
+            if (_count == _top.Length)
             {
-                return true;
+                int length = Math.Max(4, _count * 2);
+                Array.Resize(ref _top, length);
+                Array.Resize(ref _bottom, length);
+                Array.Resize(ref _left, length);
+                Array.Resize(ref _right, length);
             }
+
+            _top[_count] = range.From.Row1;
+            _bottom[_count] = range.To.Row1;
+            _left[_count] = range.From.Col1;
+            _right[_count] = range.To.Col1;
+            _count++;
         }
 
-        return false;
-    }
+        /// <summary>Whether any of the ranges shares a cell with this one.</summary>
+        internal bool Intersects(CellRange range)
+        {
+            var top = new Vector<int>(range.From.Row1);
+            var bottom = new Vector<int>(range.To.Row1);
+            var left = new Vector<int>(range.From.Col1);
+            var right = new Vector<int>(range.To.Col1);
 
-    private static bool Intersects(CellRange a, CellRange b) =>
-        a.From.Row1 <= b.To.Row1
-        && a.To.Row1 >= b.From.Row1
-        && a.From.Col1 <= b.To.Col1
-        && a.To.Col1 >= b.From.Col1;
+            int at = 0;
+            for (; at <= _count - Vector<int>.Count; at += Vector<int>.Count)
+            {
+                Vector<int> shared = Vector.LessThanOrEqual(new Vector<int>(_top, at), bottom)
+                    & Vector.GreaterThanOrEqual(new Vector<int>(_bottom, at), top)
+                    & Vector.LessThanOrEqual(new Vector<int>(_left, at), right)
+                    & Vector.GreaterThanOrEqual(new Vector<int>(_right, at), left);
+                if (shared != Vector<int>.Zero)
+                {
+                    return true;
+                }
+            }
+
+            for (; at < _count; at++)
+            {
+                if (_top[at] <= range.To.Row1
+                    && _bottom[at] >= range.From.Row1
+                    && _left[at] <= range.To.Col1
+                    && _right[at] >= range.From.Col1)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
 }

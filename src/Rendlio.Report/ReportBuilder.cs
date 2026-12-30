@@ -20,12 +20,23 @@ public sealed class ReportBuilder
     /// <summary>How many locations one feature entry carries before truncation (FS-09 §2, §6).</summary>
     public const int MaxLocations = 20;
 
+    /// <summary>
+    /// How many warnings with one code and one severity a report lists (FS-09 §6). One entry more says how
+    /// often it was raised.
+    /// </summary>
+    /// <remarks>
+    /// A sheet of a million unreadable cells raises a million warnings of one kind. Kept whole, they take
+    /// more memory than the workbook they are about, and nobody reads the second thousand.
+    /// </remarks>
+    public const int MaxWarningsPerCode = 1_000;
+
     private readonly object _gate = new();
     private readonly WarningMessageTable _messages;
     private readonly Dictionary<(string Id, FeatureStatus Status), FeatureAccumulator> _features = new();
     private readonly List<ReportWarning> _warnings = [];
+    private readonly Dictionary<(string Code, WarningSeverity Severity), long> _raised = new();
     private readonly List<SheetEntry> _sheets = [];
-    private readonly List<FontSubstitution> _substitutions = [];
+    private readonly HashSet<FontSubstitution> _substitutions = [];
     private readonly HashSet<string> _missingFonts = new(StringComparer.Ordinal);
 
     /// <summary>Creates an accumulator that draws warning wording from <paramref name="messages"/>.</summary>
@@ -107,7 +118,8 @@ public sealed class ReportBuilder
 
     /// <summary>
     /// Records a warning. The wording comes from the message table, never from the call site
-    /// (FS-09 §6), so a code always reads the same way wherever it fires.
+    /// (FS-09 §6), so a code always reads the same way wherever it fires. Past
+    /// <see cref="MaxWarningsPerCode"/> of one code and severity it is counted and not kept.
     /// </summary>
     /// <param name="code">Warning code from the owning FS module's table (FS-00 §8 ranges).</param>
     /// <param name="severity">Severity as judged at the decision point.</param>
@@ -121,10 +133,16 @@ public sealed class ReportBuilder
         IReadOnlyList<object?> messageArgs,
         ReportLocation? location = null)
     {
-        string message = _messages.Format(code, messageArgs);
+        ArgumentNullException.ThrowIfNull(messageArgs);
         lock (_gate)
         {
-            _warnings.Add(new ReportWarning(code, severity, message, location));
+            long raised = _raised.GetValueOrDefault((code, severity)) + 1;
+            if (raised <= MaxWarningsPerCode)
+            {
+                _warnings.Add(new ReportWarning(code, severity, _messages.Format(code, messageArgs), location));
+            }
+
+            _raised[(code, severity)] = raised;
         }
     }
 
@@ -224,7 +242,6 @@ public sealed class ReportBuilder
 
     private FontReport BuildFonts() => new(
         [.. _substitutions
-            .Distinct()
             .OrderBy(static s => s.Requested, StringComparer.Ordinal)
             .ThenBy(static s => s.Used, StringComparer.Ordinal)
             .ThenBy(static s => s.Reason)],
@@ -232,10 +249,19 @@ public sealed class ReportBuilder
 
     // FS-09 §6, the engine's one ordering rule (FS-01 OPEN-36): severity descending, then code,
     // then location — ordinal by (sheet, ref, objectId), an absent one first. OrderBy is a stable
-    // sort, so warnings that tie on all three keep the order the pipeline recorded them in.
+    // sort, so warnings that tie on all three keep the order the pipeline recorded them in. The entry
+    // that says how often a code was raised states no place, so it stands before the ones it is about.
     private List<ReportWarning> OrderWarnings() =>
     [
-        .. _warnings
+        .. _raised
+            .Where(static pair => pair.Value > MaxWarningsPerCode)
+            .Select(static pair => new ReportWarning(
+                pair.Key.Code,
+                pair.Key.Severity,
+                FormattableString.Invariant(
+                    $"This warning was raised {pair.Value} times; the first {MaxWarningsPerCode} are listed."),
+                Location: null))
+            .Concat(_warnings)
             .OrderByDescending(static w => w.Severity)
             .ThenBy(static w => w.Code, StringComparer.Ordinal)
             .ThenBy(static w => w.Location, ReportLocationComparer.Instance),

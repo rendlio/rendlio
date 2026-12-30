@@ -65,6 +65,7 @@ public sealed partial class ParseWarningsTests
         ("W2007", "xfId {0} out of range; named-style membership unresolved (no effect on formatting)."),
         ("W2009", "Legacy run properties (outline/shadow/condense/extend) ignored."),
         ("W2010", "Unknown enum value '{0}' on {1}; default used."),
+        ("W2011", "A cell format states {0} {1}, which names no record; the default was used."),
         ("W4101", "Image '{0}' transcoded ({1} → png)."),
         ("W4102", "Vector metafile '{0}' ({1}) not rendered."),
         ("W4103", "Image '{0}' ({1}) not rendered."),

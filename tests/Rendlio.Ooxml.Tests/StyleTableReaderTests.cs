@@ -843,20 +843,92 @@ public sealed class StyleTableReaderTests
         run.Table.CellFormats.Count.ShouldBe(4);
     }
 
-    [Fact]
-    public void The_cap_counts_cellXfs_and_not_cellStyleXfs()
+    [Theory]
+    [InlineData("numFmts", """<numFmt numFmtId="200" formatCode="0"/><numFmt numFmtId="201" formatCode="0"/>""", """<numFmt numFmtId="202" formatCode="0"/>""")]
+    [InlineData("fonts", "<font/><font/>", "<font/>")]
+    [InlineData("fills", "<fill/><fill/>", "<fill/>")]
+    [InlineData("borders", "<border/><border/>", "<border/>")]
+    [InlineData("cellStyleXfs", "<xf/><xf/>", "<xf/>")]
+    [InlineData("cellXfs", "<xf/><xf/>", "<xf/>")]
+    [InlineData("cellStyles", "<cellStyle/><cellStyle/>", "<cellStyle/>")]
+    [InlineData("tableStyles", "<tableStyle/><tableStyle/>", "<tableStyle/>")]
+    public void Every_table_of_the_part_is_held_to_the_cap(string table, string full, string more)
     {
-        // SEC/styles-overflow's README turns on this: it deliberately omits cellStyleXfs so its
-        // own self-check ("count the <xf elements") is unambiguous.
         ResourceLimits limits = ResourceLimits.Defaults with { MaxStyles = 2 };
-        string body = MinimalTables
-            + """<cellStyleXfs count="4"><xf/><xf/><xf/><xf/></cellStyleXfs>"""
-            + StylePackage.CellFormats(2);
 
-        StyleRunResult run = StyleRun.Build(StylePackage.With(body), limits);
+        StyleRun.Build(StylePackage.With($"<{table}>{full}</{table}>"), limits).Fault.ShouldBeNull();
 
-        run.Fault.ShouldBeNull();
-        run.Table.NamedFormats.Count.ShouldBe(4);
+        StyleRunResult run = StyleRun.Build(StylePackage.With($"<{table}>{full}{more}</{table}>"), limits);
+
+        run.Fault.ShouldBeOfType<ResourceLimitException>().Kind.ShouldBe(LimitKind.Styles);
+        run.Fault.ShouldNotBeNull().Fault.Code.ShouldBe(SecurityWarnings.StylesExceeded);
+    }
+
+    [Fact]
+    public void Differential_formats_have_sixteen_times_the_room()
+    {
+        // Excel opens a workbook with 200 000 of them, and refuses 70 000 of any other record.
+        ResourceLimits limits = ResourceLimits.Defaults with { MaxStyles = 2 };
+        string full = string.Concat(Enumerable.Repeat("<dxf/>", 32));
+
+        StyleRun.Build(StylePackage.With($"<dxfs>{full}</dxfs>"), limits)
+            .Table.DifferentialFormatCount.ShouldBe(32);
+        StyleRun.Build(StylePackage.With($"<dxfs>{full}<dxf/></dxfs>"), limits)
+            .Fault.ShouldBeOfType<ResourceLimitException>().Kind.ShouldBe(LimitKind.Styles);
+    }
+
+    [Theory]
+    [InlineData("fontId", 3)]
+    [InlineData("fillId", 99)]
+    [InlineData("borderId", int.MaxValue)]
+    public void An_id_that_names_no_record_is_reported_once_for_the_workbook(string attribute, int id)
+    {
+        string body = "<fonts><font/><font/><font/></fonts><fills><fill/><fill/><fill/></fills>"
+            + "<borders><border/><border/><border/></borders><cellXfs>"
+            + string.Concat(Enumerable.Repeat($"""<xf {attribute}="{id}"/>""", 3)) + $"""<xf {attribute}="2"/></cellXfs>""";
+
+        StyleRunResult run = StyleRun.Build(StylePackage.With(body));
+
+        ReportWarning warning = run.Report.Warnings
+            .Where(static one => one.Code == ParseWarnings.StyleRecordMissing).ShouldHaveSingleItem();
+        warning.Severity.ShouldBe(WarningSeverity.Warn);
+        warning.Message.ShouldBe($"A cell format states {attribute} {id}, which names no record; the default was used.");
+    }
+
+    [Fact]
+    public void A_part_that_leaves_a_table_out_lacks_no_record()
+    {
+        // 0 is what the schema gives an xf that states nothing, so there is nothing missing.
+        StyleRunResult run = StyleRun.Build(StylePackage.With("<cellXfs><xf/><xf fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellXfs>"));
+
+        run.Count(ParseWarnings.StyleRecordMissing).ShouldBe(0);
+    }
+
+    [Theory]
+    [InlineData("1", 1.0)]
+    [InlineData("10.5", 10.5)]
+    [InlineData("409.55", 409.55)]
+    [InlineData("409.59", 409.55)]
+    public void A_size_a_font_can_have_is_kept(string value, double points)
+    {
+        StyleRunResult run = StyleRun.Build(StylePackage.With($"""<fonts><font><sz val="{value}"/></font></fonts>"""));
+
+        run.Table.Fonts.ShouldHaveSingleItem().SizePt.ShouldBe(points);
+        run.Count(ParseWarnings.UnknownEnumValue).ShouldBe(0);
+    }
+
+    [Theory]
+    [InlineData("0.99")]
+    [InlineData("409.6")]
+    [InlineData("410")]
+    [InlineData("1e30")]
+    [InlineData("1e300")]
+    public void A_size_no_font_can_have_is_dropped_and_reported(string value)
+    {
+        StyleRunResult run = StyleRun.Build(StylePackage.With($"""<fonts><font><sz val="{value}"/></font></fonts>"""));
+
+        run.Table.Fonts.ShouldHaveSingleItem().SizePt.ShouldBeNull();
+        run.Count(ParseWarnings.UnknownEnumValue).ShouldBe(1);
     }
 
     [Theory]

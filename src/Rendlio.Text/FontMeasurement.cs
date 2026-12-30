@@ -127,7 +127,8 @@ public static class FontMeasurement
     /// <returns>The MDW in whole physical pixels at 96 dpi.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="font"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// <paramref name="sizePt"/> is not a finite number greater than zero.
+    /// <paramref name="sizePt"/> is not a finite number greater than zero, or its digits are wider than
+    /// <see cref="int.MaxValue"/> pixels.
     /// </exception>
     /// <exception cref="ArgumentException">
     /// <paramref name="font"/> carries no font bytes.
@@ -172,7 +173,18 @@ public static class FontMeasurement
             }
         }
 
-        return (int)Math.Ceiling(widestPx);
+        // Judged before it is narrowed: a double past int.MaxValue becomes int.MaxValue, a column width nobody
+        // stated and no failure anywhere.
+        double ceiling = Math.Ceiling(widestPx);
+        if (ceiling > int.MaxValue)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(sizePt),
+                sizePt,
+                FormattableString.Invariant($"A digit of a {sizePt} pt font is {ceiling} px wide; FS-06 §4 counts in whole pixels up to {int.MaxValue}."));
+        }
+
+        return (int)ceiling;
     }
 
     /// <summary>

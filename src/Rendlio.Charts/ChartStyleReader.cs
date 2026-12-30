@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Text;
 using System.Xml;
 using Rendlio.Model;
 using Rendlio.Ooxml;
@@ -512,7 +513,7 @@ internal static class ChartStyleReader
     private static ChartTextRun ReadRun(XmlReader reader, ResolvedTheme? theme)
     {
         TextProps? props = null;
-        string text = string.Empty;
+        var text = new StringBuilder();
 
         ChartXml.Children(reader, () =>
         {
@@ -530,7 +531,7 @@ internal static class ChartStyleReader
                 case "t":
                     // Concatenated rather than replaced: a run's text is one string however many
                     // text nodes an entity reference or a CDATA section splits it into.
-                    text += ChartXml.Text(reader);
+                    GuardedXml.AppendText(reader, text, ChartXml.Text(reader));
                     return true;
 
                 default:
@@ -538,7 +539,7 @@ internal static class ChartStyleReader
             }
         });
 
-        return new ChartTextRun(text, props);
+        return new ChartTextRun(text.ToString(), props);
     }
 
     /// <summary>Reads one <c>a:rPr</c> or <c>a:defRPr</c>, leaving the reader on its end tag.</summary>

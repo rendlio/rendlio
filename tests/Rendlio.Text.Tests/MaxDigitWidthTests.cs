@@ -238,6 +238,17 @@ public sealed class MaxDigitWidthTests
     }
 
     [Theory]
+    [InlineData(1e10)]
+    [InlineData(1e30)]
+    public void A_digit_wider_than_an_int_counts_is_refused_rather_than_narrowed(double sizePt)
+    {
+        // The conversion makes int.MaxValue of 1e30: a column width nobody stated, and no failure.
+        Should.Throw<ArgumentOutOfRangeException>(
+                () => FontMeasurement.MeasureMaxDigitWidthPx(Resolved("Carlito-Regular.ttf"), sizePt))
+            .ParamName.ShouldBe("sizePt");
+    }
+
+    [Theory]
     [InlineData(double.NaN)]
     [InlineData(double.PositiveInfinity)]
     [InlineData(double.NegativeInfinity)]

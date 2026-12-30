@@ -30,6 +30,11 @@ internal static class XmlText
     /// </summary>
     /// <param name="reader">A reader positioned on an element.</param>
     /// <returns>The concatenated text, CDATA and significant whitespace inside the element.</returns>
+    /// <exception cref="ResourceLimitException">
+    /// The pieces together are longer than <see cref="ResourceLimits.MaxStringLength"/> (FS-12 §4 item 3,
+    /// W8102). The guarded reader sees one node at a time, and a comment or a CDATA section between two
+    /// characters makes a node of each: this is where they become one string.
+    /// </exception>
     /// <remarks>
     /// Hand-rolled rather than <see cref="XmlReader.ReadElementContentAsString()"/>, which throws
     /// <see cref="InvalidOperationException"/> when the element has child elements. That is markup
@@ -44,6 +49,7 @@ internal static class XmlText
         }
 
         int depth = reader.Depth;
+        var cap = TextCap.Of(reader);
         var text = new StringBuilder();
         while (reader.Read())
         {
@@ -54,7 +60,9 @@ internal static class XmlText
 
             if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.SignificantWhitespace)
             {
-                text.Append(reader.Value);
+                string piece = reader.Value;
+                cap.Check(text.Length + (long)piece.Length);
+                text.Append(piece);
             }
         }
 

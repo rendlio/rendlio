@@ -217,18 +217,44 @@ public sealed class ResourceGovernor : IDisposable
     /// registration once the decode's IR op has been emitted.
     /// </summary>
     /// <param name="bytes">Bytes to register, or a negative value to release.</param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="bytes"/> releases more than is registered, or registers more than a
+    /// <see cref="long"/> can count. The count is left as it was.
+    /// </exception>
     /// <exception cref="ResourceLimitException">The registration would pass the memory cap (W8110).</exception>
     /// <exception cref="ObjectDisposedException">The governor has been disposed.</exception>
     public void AddTrackedNativeBytes(long bytes)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        if (bytes > 0 && Limits.MaxMemoryBytes is long cap && _sampleMemory() + bytes > cap)
+        // Subtracted from the cap and not added to the sample: a sum past long.MaxValue wraps to a
+        // negative number, and then the larger the request, the surer it was let through.
+        if (bytes > 0 && Limits.MaxMemoryBytes is long cap && bytes > cap - _sampleMemory())
         {
             throw new ResourceLimitException(LimitKind.Memory, cap);
         }
 
-        Interlocked.Add(ref _trackedNativeBytes, bytes);
+        // The whole range is judged before anything is counted, so a refused call changes nothing.
+        long registered = Interlocked.Read(ref _trackedNativeBytes);
+        while (true)
+        {
+            if (bytes > long.MaxValue - registered || bytes < -registered)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(bytes),
+                    bytes,
+                    FormattableString.Invariant($"{registered} bytes are registered; the count cannot move by this many."));
+            }
+
+            long seen = Interlocked.CompareExchange(ref _trackedNativeBytes, registered + bytes, registered);
+            if (seen == registered)
+            {
+                break;
+            }
+
+            registered = seen;
+        }
+
         if (bytes > 0)
         {
             GC.AddMemoryPressure(bytes);

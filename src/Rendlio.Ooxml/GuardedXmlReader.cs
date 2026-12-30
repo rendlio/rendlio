@@ -9,7 +9,7 @@ namespace Rendlio.Ooxml;
 /// W8009. The hardening that <see cref="XmlReaderSettings"/> can express lives in
 /// <see cref="GuardedXml.CreateSettings"/>; everything it cannot express lives here.
 /// </summary>
-internal sealed class GuardedXmlReader : XmlReader
+internal sealed class GuardedXmlReader : XmlReader, ITextCapped
 {
     private readonly XmlReader _inner;
     private readonly Stream _source;
@@ -24,6 +24,9 @@ internal sealed class GuardedXmlReader : XmlReader
         _governor = governor;
         _partName = partName;
     }
+
+    /// <inheritdoc/>
+    TextCap ITextCapped.Cap => new(_governor.Limits.MaxStringLength, _partName);
 
     public override XmlNodeType NodeType => _inner.NodeType;
 
@@ -151,7 +154,8 @@ internal sealed class GuardedXmlReader : XmlReader
         int max = _governor.Limits.MaxStringLength;
 
         // FS-12 §4.3 bounds "any single cell string, shared-string item, or attribute value".
-        // Text, CDATA and significant whitespace are the node types those arrive as.
+        // Text, CDATA and significant whitespace are the node types those arrive as. A string that
+        // arrives in several of them is held to the same cap where it is put together (TextCap).
         if (_inner.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.SignificantWhitespace
             && _inner.Value.Length > max)
         {

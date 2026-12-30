@@ -1,3 +1,4 @@
+using System.Text;
 using System.Xml;
 
 namespace Rendlio.Ooxml;
@@ -62,5 +63,38 @@ public static class GuardedXml
             stream,
             governor,
             partName);
+    }
+
+    /// <summary>
+    /// The text of the element a reader stands on, held to the string cap of FS-12 §4 item 3, leaving the
+    /// reader on the element's end tag.
+    /// </summary>
+    /// <param name="reader">A reader positioned on an element.</param>
+    /// <returns>The concatenated text, CDATA and significant whitespace inside the element.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="reader"/> is null.</exception>
+    /// <exception cref="ResourceLimitException">The text is longer than one string may be: W8102, exit 4.</exception>
+    public static string ReadText(XmlReader reader)
+    {
+        ArgumentNullException.ThrowIfNull(reader);
+        return XmlText.Read(reader);
+    }
+
+    /// <summary>
+    /// Adds a piece to a string that is put together from several nodes, held to the string cap of FS-12 §4
+    /// item 3.
+    /// </summary>
+    /// <param name="reader">The reader the piece came from.</param>
+    /// <param name="text">What the string is so far.</param>
+    /// <param name="piece">The piece to add.</param>
+    /// <exception cref="ArgumentNullException">Any argument is null.</exception>
+    /// <exception cref="ResourceLimitException">The text is longer than one string may be: W8102, exit 4.</exception>
+    public static void AppendText(XmlReader reader, StringBuilder text, string piece)
+    {
+        ArgumentNullException.ThrowIfNull(reader);
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(piece);
+
+        TextCap.Of(reader).Check(text.Length + (long)piece.Length);
+        text.Append(piece);
     }
 }

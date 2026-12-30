@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Xml;
 using Rendlio.Model;
 using Rendlio.Report;
@@ -163,6 +162,8 @@ public sealed class RichTextReader
 
         int depth = reader.Depth;
         List<RichRun>? runs = null;
+        var cap = TextCap.Of(reader);
+        long length = 0;
 
         // Whether a run of this string has stated properties of its own so far.
         bool properties = false;
@@ -185,7 +186,7 @@ public sealed class RichTextReader
             {
                 case TextElement when !textTaken:
                     textTaken = true;
-                    (runs ??= []).Add(new RichRun(ReadText(reader), null));
+                    Append(new RichRun(ReadText(reader), null));
                     break;
 
                 case RunElement:
@@ -203,7 +204,7 @@ public sealed class RichTextReader
                         run = run with { Props = _firstFont };
                     }
 
-                    (runs ??= []).Add(run);
+                    Append(run);
                     break;
 
                 default:
@@ -231,6 +232,17 @@ public sealed class RichTextReader
         }
 
         return new RichText(runs);
+
+        // FS-12 §4 item 3 bounds the string and not its pieces: thirty-three runs of a thousand characters
+        // are one string over the cap, and Excel refuses the file. A string has no more runs than it may
+        // have characters either, or a million empty ones would be a way around it.
+        void Append(RichRun run)
+        {
+            runs ??= [];
+            length += run.Text.Length;
+            cap.Check(Math.Max(length, runs.Count + 1L));
+            runs.Add(run);
+        }
     }
 
     /// <summary>
@@ -554,6 +566,8 @@ public sealed class RichTextReader
     /// <c>xsd:double</c>, read in the invariant culture (§7 forbids locale reads). A value that is
     /// not a positive finite number is not a font size: it is dropped with W2010 and the run has
     /// the size of one that states none, rather than one the file cannot have meant (FS-01 OPEN-24).
+    /// A size no font of Excel's can have is drawn at the one Excel draws it at
+    /// (<see cref="FontSize.TryReadRun"/>).
     /// </remarks>
     private double? ReadSize(XmlReader reader, Func<ReportLocation> locate)
     {
@@ -562,9 +576,7 @@ public sealed class RichTextReader
             return null;
         }
 
-        return double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double points)
-            && double.IsFinite(points)
-            && points > 0
+        return FontSize.TryReadRun(value, out double points)
             ? points
             : UnknownEnumValue<double?>(value, "rPr/sz/@val", locate, null);
     }

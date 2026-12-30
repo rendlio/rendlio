@@ -319,7 +319,7 @@ public sealed record SkippedAlternateContent(
 /// The read-loop half of FS-01 §2.3. Splices the chosen branch into the stream and hides
 /// everything else about the <c>mc:AlternateContent</c> element.
 /// </summary>
-internal sealed class AlternateContentReader : XmlReader
+internal sealed class AlternateContentReader : XmlReader, ITextCapped
 {
     /// <summary>
     /// Depths of the branch elements currently spliced in, innermost last. A branch may itself
@@ -357,6 +357,9 @@ internal sealed class AlternateContentReader : XmlReader
     /// the only use is suppression: widening it can never turn silence into a warning.
     /// </remarks>
     internal IReadOnlyCollection<string> IgnorableNamespaces => _ignorable;
+
+    /// <inheritdoc/>
+    TextCap ITextCapped.Cap => TextCap.Of(_inner);
 
     public override XmlNodeType NodeType => _inner.NodeType;
 
