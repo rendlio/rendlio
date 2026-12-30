@@ -122,10 +122,9 @@ public sealed class RunVerbTests
         stdout.ShouldContain("merge freeze: off.");
         repo.Freeze().Frozen.ShouldBeFalse();
 
-        // And last night's issue body is GONE. The nightly runs on a self-hosted runner whose
-        // workspace persists, the workflow files an issue from this file's presence, and issue.md is
-        // the one document a run writes conditionally — so a clean gate that left it behind would
-        // re-file a regression whose freeze it had just lifted.
+        // And the last run's issue body is GONE. A checkout keeps its files, and issue.md is the one
+        // document a run writes conditionally — so a clean gate that left it behind would have a
+        // regression filed whose freeze it had just lifted.
         File.Exists(repo.GateFile(RunMode.Nightly, NightlyRun.IssueFileName)).ShouldBeFalse(
             "a clean nightly must remove the previous run's issue body, not merely stop writing one");
     }

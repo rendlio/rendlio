@@ -41,12 +41,6 @@ if (-not (Test-Path -LiteralPath (Join-Path $Store 'groups.json'))) {
 }
 Push-Location $engine
 try {
-    # The published numbers are those of a checkout as it is, on GitHub and everywhere else. With the library in the
-    # build a formula rule paints its cells, and every run without it would find those pages worse than the table.
-    if ($Publish -and (Test-Path 'artifacts/native')) {
-        throw 'This checkout has the formula library in artifacts/native, and the published table is taken without it. Move that folder away first.'
-    }
-
     foreach ($project in 'src/Rendlio.Cli', 'tests/Rendlio.Harness.RealWorkbooks') {
         dotnet build $project -c Release --nologo -v quiet
         if ($LASTEXITCODE -ne 0) { throw "$project does not build." }

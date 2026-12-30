@@ -170,6 +170,68 @@ public sealed class FirstPageTableTests
             .ShouldBe([SecondId + ": is in the table and was not there to be measured"]);
     }
 
+    /// <summary>A file of which neither side prints anything has no number, and can go wrong all the same.</summary>
+    [Fact]
+    public void A_file_that_printed_nothing_is_worse_as_soon_as_it_does_not()
+    {
+        FirstPageTable before = Of(FirstPageRow.Without(Id, FirstPageOutcomes.NothingToPrint, null), Row(SecondId, 0.0) with { ExcelPages = 0 });
+
+        Of(Row(Id, 0.0) with { ExcelPages = 0, Band = "D", Reason = "prints 1 page, Excel prints nothing" })
+            .Worse(before, everything: false)
+            .ShouldBe([Id + ": printed nothing, as Excel does, and now: prints 1 page, Excel prints nothing"]);
+        Of(FirstPageRow.Without(Id, FirstPageOutcomes.NotMeasured, null)).Worse(before, everything: false)
+            .ShouldBe([Id + ": printed nothing, as Excel does, and now: not measured"]);
+        Of(FirstPageRow.Without(Id, FirstPageOutcomes.NothingToPrint, null)).Worse(before, everything: false).ShouldBeEmpty();
+        Of(FirstPageRow.Without(SecondId, FirstPageOutcomes.NothingToPrint, null)).Worse(before, everything: false)
+            .ShouldBeEmpty("a page too many that is gone is better");
+        Of(Row(SecondId, 0.0) with { ExcelPages = 0 }).Worse(before, everything: true)
+            .ShouldBe([Id + ": is in the table and was not there to be measured"]);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_run_is_red_when_a_file_that_printed_nothing_prints_a_page(bool printsNothing)
+    {
+        using var repo = new SyntheticRepo(signed: true);
+        repo.WriteEntry(Id, SyntheticRepo.IdenticalPair);
+        repo.WriteEntry(SecondId, SyntheticRepo.IdenticalPair);
+        Refuse(repo, SecondId, OracleRecord.PrintsNothing);
+        repo.FindsNothingIn.Add(SecondId);
+        await repo.Score();
+        Publish(repo, Table(repo));
+        if (!printsNothing)
+        {
+            repo.FindsNothingIn.Remove(SecondId);
+        }
+
+        (int exit, string stdout, _) = await repo.Score(noWorse: true);
+
+        exit.ShouldBe(printsNothing ? Program.ExitPass : Program.ExitGateFailure, stdout);
+        stdout.Contains("  " + SecondId + ": printed nothing, as Excel does, and now: ", StringComparison.Ordinal).ShouldBe(!printsNothing);
+    }
+
+    /// <summary>
+    /// The nightly measures a checkout, which is without the formula library. A table taken with it would make every
+    /// night red, so such a run is refused before it measures anything.
+    /// </summary>
+    [Theory]
+    [InlineData("data/benchmarks", true, Program.ExitInfrastructure)]
+    [InlineData("data/benchmarks", false, Program.ExitPass)]
+    [InlineData("artifacts/page-1", true, Program.ExitPass)]
+    public async Task The_published_table_is_taken_without_the_formula_library(string folder, bool library, int expected)
+    {
+        using var repo = new SyntheticRepo(signed: true);
+        repo.WriteEntry(Id, SyntheticRepo.IdenticalPair);
+        string table = Path.Combine(repo.Root, folder.Replace('/', Path.DirectorySeparatorChar));
+
+        (int exit, _, string stderr) = await repo.Score(table: table, formulaLibrary: library);
+
+        exit.ShouldBe(expected, stderr);
+        File.Exists(Path.Combine(table, FirstPageTable.JsonFileName)).ShouldBe(expected == Program.ExitPass);
+        stderr.Contains("formula library", StringComparison.Ordinal).ShouldBe(expected != Program.ExitPass);
+    }
+
     /// <summary>
     /// The verdict of <c>--no-worse</c> is the published table's alone: a file the rubric rejects is no reason, as
     /// long as the table says the same of it.

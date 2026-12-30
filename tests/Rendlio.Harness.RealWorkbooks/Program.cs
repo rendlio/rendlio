@@ -94,6 +94,11 @@ internal static class Program
 
     private static async Task<int> Measure(Store store, Dictionary<string, string> options)
     {
+        if (options.ContainsKey("--publish") && RendlioSheetsCli.HasFormulaLibrary())
+        {
+            throw new StoreException("Not published: " + RendlioSheetsCli.TablesAreWithoutTheLibrary);
+        }
+
         IReadOnlyList<Workbook> workbooks = Workbooks.Collect(store);
         string[]? only = Only(workbooks, options);
         string[] waiting =

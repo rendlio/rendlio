@@ -390,9 +390,8 @@ public sealed class ConfigTests
     [Fact]
     public void No_secret_shaped_value_is_in_the_committed_config()
     {
-        // The file is committed and the repo goes public at M2. The corpus containers are reached
-        // with the nightly workflow's federated OIDC identity, so there is nothing here to leak —
-        // which is a property worth asserting rather than remembering.
+        // The file is public, and the public corpus is fetched without a secret, so there is nothing
+        // here to leak — which is a property worth asserting rather than remembering.
         string text = File.ReadAllText(Absolute("spec/harness-config.yaml"));
 
         foreach (string shape in new[]

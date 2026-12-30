@@ -92,8 +92,8 @@ the fonts it brings along, so the number is the same on every computer.
 
 **The formula library is not in this measure.** It is built apart from the rest (`native/`), and a checkout is without
 it. What a rule with a formula paints is therefore missing on the pages measured here; a program built for release has
-the library and paints it. `-Publish` refuses a checkout with the library in `artifacts/native`, because a table taken with it
-would call the pages of every other run worse.
+the library and paints it. `-Publish` refuses a program built with the library from `artifacts/native`, and so does
+`harness score --table data/benchmarks`: every other run would find the pages of such a table worse.
 
 Known to be unfair, and left as it is: a header that asks for the time says when Excel printed it, and ours says
 00:00:00; and one that asks for the name of the file has it without `.xlsx` where Windows hides the endings.

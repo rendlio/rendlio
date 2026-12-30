@@ -324,7 +324,8 @@ internal sealed record FirstPageTable(
     /// <summary>What is worse than in another table, a line for each file; what makes <c>--no-worse</c> red.</summary>
     /// <remarks>
     /// Page 1 may lose what nobody sees (<see cref="PageLikeness.Unseen"/>). A page, a word or a band may not be
-    /// lost at all, and a file that was compared has to be compared again.
+    /// lost at all, and a file that was compared has to be compared again. A file of which neither side printed
+    /// anything has to stay that way. One that Excel does not open cannot be worse.
     /// </remarks>
     /// <param name="before">The other table.</param>
     /// <param name="everything">Whether this run was asked about all files, so that one it does not have is missing.</param>
@@ -334,7 +335,7 @@ internal sealed record FirstPageTable(
         ArgumentNullException.ThrowIfNull(before);
 
         var earlier = before.Files
-            .Where(static row => row.Outcome == FirstPageOutcomes.Compared)
+            .Where(static row => row.Outcome is FirstPageOutcomes.Compared or FirstPageOutcomes.NothingToPrint)
             .ToDictionary(static row => row.Id, StringComparer.Ordinal);
         List<string> lines = [];
         foreach (FirstPageRow row in Files)
@@ -366,6 +367,17 @@ internal sealed record FirstPageTable(
 
     private static List<string> Losses(FirstPageRow was, FirstPageRow now)
     {
+        if (now.Outcome == FirstPageOutcomes.NothingToPrint)
+        {
+            // Excel prints nothing of it either, so there is nothing left that could be wrong.
+            return [];
+        }
+
+        if (was.Outcome == FirstPageOutcomes.NothingToPrint)
+        {
+            return ["printed nothing, as Excel does, and now: " + (now.Reason ?? now.Outcome)];
+        }
+
         if (now.Outcome != FirstPageOutcomes.Compared)
         {
             return [now.Outcome + ", and the table has a number"];

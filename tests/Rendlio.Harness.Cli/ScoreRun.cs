@@ -53,6 +53,9 @@ internal static class ScoreRun
         /// the rubric says about a single file, which is in the table.
         /// </summary>
         internal bool NoWorse { get; init; }
+
+        /// <summary>Whether the program under test has the formula library, which the published table is taken without.</summary>
+        internal Func<bool> HasFormulaLibrary { get; init; } = RendlioSheetsCli.HasFormulaLibrary;
     }
 
     /// <summary>What one file's run produced, for the verdict line and for FS-13 §4.2's gate.</summary>
@@ -147,6 +150,14 @@ internal static class ScoreRun
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(stdout);
         ArgumentNullException.ThrowIfNull(stderr);
+
+        if (options.Table is not null
+            && Path.GetRelativePath(Path.Combine(repoRoot, FirstPageTable.PublishedDirectory), options.Table) == "."
+            && options.HasFormulaLibrary())
+        {
+            stderr.WriteLine("harness score: " + RendlioSheetsCli.TablesAreWithoutTheLibrary);
+            return Refused();
+        }
 
         string corpusName = roots.CorpusName;
 

@@ -258,6 +258,25 @@ internal static class RendlioSheetsCli
         return File.Exists(appHost) ? appHost : AssemblyPath();
     }
 
+    /// <summary>
+    /// Why a published table is not taken with this build. A checkout is without the formula library, on GitHub and
+    /// everywhere else, and a rule with a formula paints its cells only with it.
+    /// </summary>
+    internal const string TablesAreWithoutTheLibrary =
+        "This build of the program has the formula library in it, and the published tables are taken without it: every"
+        + " other run would find those pages worse. Move artifacts/native away and build again.";
+
+    /// <summary>Whether the program under test is built with the formula library of <c>native/</c>.</summary>
+    /// <returns>True when a library lies beside it.</returns>
+    /// <exception cref="InvalidOperationException">The CLI has not been built.</exception>
+    internal static bool HasFormulaLibrary() => HasFormulaLibrary(OutputDirectory());
+
+    /// <summary>The same of a folder, wherever in it the library lies.</summary>
+    /// <param name="directory">The folder of a built program.</param>
+    /// <returns>True when a library lies in it.</returns>
+    internal static bool HasFormulaLibrary(string directory) =>
+        Directory.EnumerateFiles(directory, "*rendlio_recalc_shim.*", SearchOption.AllDirectories).Any();
+
     /// <summary>The managed assembly file name, which is the same on every platform.</summary>
     internal const string AssemblyFileName = "Rendlio.Cli.dll";
 

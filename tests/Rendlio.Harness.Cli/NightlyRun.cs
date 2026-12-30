@@ -491,11 +491,9 @@ internal static class NightlyRun
         }
         else if (File.Exists(issue))
         {
-            // Deleted, not left. This is the one document a run writes CONDITIONALLY, and the
-            // nightly runs on a self-hosted runner whose workspace persists between runs — so last
-            // night's issue body would still be sitting here after tonight's clean gate, and the
-            // workflow files an issue from the file's presence. A clean run that re-filed yesterday's
-            // regression would be worse than no issue at all: the regression it describes is gone.
+            // Deleted, not left. This is the one document a run writes CONDITIONALLY, and a checkout
+            // keeps its files between runs — so the last run's issue body would still be sitting here
+            // after a clean one, and whoever files an issue from it would file a regression that is gone.
             File.Delete(issue);
         }
 

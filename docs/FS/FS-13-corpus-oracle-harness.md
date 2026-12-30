@@ -1290,8 +1290,11 @@ with another SHA-256 is refused) and takes:
 - every page of the 56 real workbooks against `data/benchmarks/real-files.json`, by §4.1 rule 2's measure;
 - page 1 of all 360 (§3.2) under `ofl-only` against `data/benchmarks/page-1.json`: `harness score --no-worse`, whose exit
   code is 1 when a file is worse than in that table (less alike by more than 0.5, more pages or words wrong, a worse band,
-  or not measured any more) and 0 otherwise. What RUBRIC §8 says of a single file is in the log and is no reason for a 1;
+  not measured any more, or no longer empty where Excel prints nothing) and 0 otherwise. What RUBRIC §8 says of a single file is in the log and is no reason for a 1;
 - FS-07 §7's corpus sample through veraPDF.
+
+Both tables are taken without the formula library of `native/`, as a checkout is built, and publishing either with a program
+that has it is refused.
 
 A red night opens one issue, and no second one while that is open. **Nothing is written back:** the tables change with
 the change that moves the pages. Confidential files are in none of it.

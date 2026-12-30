@@ -268,6 +268,29 @@ public sealed partial class RealWorkbooksTests
         Movement.Said(["invoice: x"]).Take(2).ShouldBe(["Worse than the published table:", "  invoice: x"]);
     }
 
+    /// <summary>Where a build puts the library, on every system, and nothing else that lies there.</summary>
+    [Theory]
+    [InlineData("runtimes/win-x64/native/rendlio_recalc_shim.dll", true)]
+    [InlineData("runtimes/linux-x64/native/librendlio_recalc_shim.so", true)]
+    [InlineData("runtimes/linux-x64/native/libHarfBuzzSharp.so", false)]
+    [InlineData("licenses/rendlio-recalc-shim-THIRD-PARTY-NOTICES.txt", false)]
+    public void A_program_with_the_formula_library_is_known_by_the_library(string file, bool has)
+    {
+        string folder = Directory.CreateTempSubdirectory("rendlio-cli-").FullName;
+        try
+        {
+            string path = Path.Combine(folder, file.Replace('/', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, string.Empty);
+
+            RendlioSheetsCli.HasFormulaLibrary(folder).ShouldBe(has);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
     [Fact]
     public void Two_means_over_different_workbooks_are_not_put_beside_each_other()
     {

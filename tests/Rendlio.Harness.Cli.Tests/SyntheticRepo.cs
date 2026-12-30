@@ -700,11 +700,15 @@ internal sealed class SyntheticRepo : IDisposable
     /// </param>
     /// <param name="jobs">How many files are measured at the same time.</param>
     /// <param name="noWorse">Whether the published page-1 table gives the verdict.</param>
+    /// <param name="table">A second folder for the page-1 table, or null.</param>
+    /// <param name="formulaLibrary">Whether the program is to be taken for one with the formula library.</param>
     /// <returns>The exit code and both streams, LF-normalised.</returns>
     internal async Task<(int Exit, string Stdout, string Stderr)> Score(
         TimeSpan? fileBudget = null,
         int jobs = 1,
-        bool noWorse = false)
+        bool noWorse = false,
+        string? table = null,
+        bool formulaLibrary = false)
     {
         using var stdout = new StringWriter();
         using var stderr = new StringWriter();
@@ -714,7 +718,13 @@ internal sealed class SyntheticRepo : IDisposable
             Config(),
             Roots(),
             Policy(),
-            new ScoreRun.Options(Profile, null) { Jobs = jobs, NoWorse = noWorse },
+            new ScoreRun.Options(Profile, null)
+            {
+                Jobs = jobs,
+                NoWorse = noWorse,
+                Table = table,
+                HasFormulaLibrary = () => formulaLibrary,
+            },
             stdout,
             stderr,
             Adapter,

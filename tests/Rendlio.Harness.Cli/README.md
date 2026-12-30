@@ -630,12 +630,13 @@ entry id; resolving it needs a second document and therefore a repo.
 
 Every `harness score` ends with it: `page-1.md` and `page-1.json` in `runs/<engineVersion>/<profile>/`, one
 line of numbers on stdout, and "before -> after" against the table in `data/benchmarks/`. `--table <dir>`
-writes a second copy; `--table data/benchmarks` publishes. `--jobs <n>` files are measured side by side, an
+writes a second copy; `--table data/benchmarks` publishes, and refuses a program built with the formula library, because
+the nightly measures without it. `--jobs <n>` files are measured side by side, an
 eighth of the processors unless given, and what is written does not depend on it.
 
 `--no-worse` asks one question of the exit code: 1 when a file is worse than in the table in
-`data/benchmarks/` (less alike by more than 0.5, more pages or words wrong, a worse band, or not measured any
-more), 0 when none is, 2 when there is no such table for the profile or a file could not be measured. What
+`data/benchmarks/` (less alike by more than 0.5, more pages or words wrong, a worse band, not measured any
+more, or no longer empty where Excel prints nothing), 0 when none is, 2 when there is no such table for the profile or a file could not be measured. What
 the rubric says about a single file is in the log and the table, and gives no 1. `corpus-nightly.yml` asks
 this every night.
 
