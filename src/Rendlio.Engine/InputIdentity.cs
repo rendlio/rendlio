@@ -38,7 +38,8 @@ public static class InputIdentity
         using FileStream bytes = file.OpenRead();
         return Read(bytes, largest, copy: null, cancellationToken) with
         {
-            SizeBytes = file.Length,
+            // The open file's, because the entry in the folder can be a link, which has a length of its own.
+            SizeBytes = bytes.CanSeek ? bytes.Length : file.Length,
             FileName = file.Name,
         };
     }

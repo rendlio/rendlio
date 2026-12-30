@@ -308,16 +308,19 @@ public sealed class SheetsConverterTests
     {
         using var folder = new Folder();
         using var output = new MemoryStream();
-        using var cancellation = new CancellationTokenSource();
-        cancellation.CancelAfter(300);
+        byte[] workbook = TestWorkbook.Bytes("Long", rows: 60_000);
+        CancellationToken used = default;
 
-        OperationCanceledException cancelled = Should.Throw<OperationCanceledException>(() => SheetsConverter.Convert(
-            new MemoryStream(TestWorkbook.Bytes("Long", rows: 60_000)), output, null, cancellation.Token));
+        OperationCanceledException cancelled = CancelledAfter(300, token =>
+        {
+            used = token;
+            SheetsConverter.Convert(new MemoryStream(workbook), output, null, token);
+        });
 
-        cancelled.CancellationToken.ShouldBe(cancellation.Token);
+        cancelled.CancellationToken.ShouldBe(used);
         output.Length.ShouldBe(0);
         Should.Throw<OperationCanceledException>(
-            () => SheetsConverter.Convert(folder.At("never opened.xlsx"), output, null, cancellation.Token));
+            () => SheetsConverter.Convert(folder.At("never opened.xlsx"), output, null, new CancellationToken(canceled: true)));
     }
 
     [Fact]
@@ -330,13 +333,33 @@ public sealed class SheetsConverterTests
             large.SetLength(500L * 1024 * 1024);
         }
 
-        using var cancellation = new CancellationTokenSource();
-        cancellation.CancelAfter(100);
+        // Once before, so that the first call's start-up is over and the token comes while the file is read.
+        SheetsConverter.Convert(folder.Workbook(), folder.At("out.pdf"));
 
         // A conversion that was cancelled has the engine's exception inside. This one never began.
-        Should.Throw<OperationCanceledException>(
-                () => SheetsConverter.Convert(folder.At("large.xlsx"), folder.At("out.pdf"), null, cancellation.Token))
+        CancelledAfter(50, token => SheetsConverter.Convert(folder.At("large.xlsx"), folder.At("out.pdf"), null, token))
             .InnerException.ShouldBeNull();
+    }
+
+    // From a thread of its own. CancelAfter waits for one of the pool, and the tests that run beside these hold them while
+    // they wait for the command line: the token then came after the work it was to end.
+    private static OperationCanceledException CancelledAfter(int milliseconds, Action<CancellationToken> convert)
+    {
+        using var cancellation = new CancellationTokenSource();
+        var canceller = new Thread(() =>
+        {
+            Thread.Sleep(milliseconds);
+            cancellation.Cancel();
+        });
+        canceller.Start();
+        try
+        {
+            return Should.Throw<OperationCanceledException>(() => convert(cancellation.Token));
+        }
+        finally
+        {
+            canceller.Join();
+        }
     }
 
     /// <summary>A stream as a network gives it: no length, no position, a few bytes at a time.</summary>

@@ -48,6 +48,26 @@ public sealed class InputIdentityTests
     }
 
     [Fact]
+    public void A_symbolic_link_has_the_size_of_the_file_it_leads_to()
+    {
+        using var directory = new OutputDirectory();
+        byte[] bytes = Bytes(1_000);
+        File.WriteAllBytes(directory.PathTo("invoice.xlsx"), bytes);
+        try
+        {
+            File.CreateSymbolicLink(directory.PathTo("link.xlsx"), directory.PathTo("invoice.xlsx"));
+        }
+        catch (IOException) when (OperatingSystem.IsWindows())
+        {
+            // Windows gives this right to administrators and to developer mode.
+            return;
+        }
+
+        InputIdentity.OfFile(directory.PathTo("link.xlsx"), largest: 1_000)
+            .ShouldBe(new InputInfo(Digest(bytes), 1_000, "link.xlsx"));
+    }
+
+    [Fact]
     public void The_largest_limit_there_is_does_not_wrap_round()
     {
         using var copy = new MemoryStream();
