@@ -1,5 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
-using System.Security.Cryptography;
+using Rendlio.Engine;
 using Rendlio.Report;
 
 namespace Rendlio.Cli;
@@ -37,19 +37,19 @@ internal static class InputFile
     /// name, which §2 omits only for stdin.
     /// </summary>
     /// <param name="path">The input as it was typed.</param>
+    /// <param name="largest">The run's FS-12 §5 size limit: no more than one byte past it is read.</param>
     /// <param name="host">The host, for the sentence a container gets.</param>
     /// <param name="identity">The block, when the file could be read.</param>
     /// <param name="error">The refusal, when it could not.</param>
     /// <returns>Whether the file could be read.</returns>
     /// <remarks>
     /// Taken before the run, because the envelope carries it into a report FS-12 §10.4 produces however
-    /// the run ends. Streamed rather than buffered: the size ceiling is enforced inside the run, so this
-    /// read must stay bounded in memory for an input above it. The name and never the path, which would
-    /// put the caller's directory layout in the report. The piped half of the same block is
-    /// <see cref="StdinStaging.Identity"/>.
+    /// the run ends. <see cref="InputIdentity"/> does the reading, for this and for the piped half of the
+    /// same block, <see cref="StdinStaging.Identity"/>.
     /// </remarks>
     internal static bool TryIdentify(
         string path,
+        long largest,
         CliHost host,
         [NotNullWhen(true)] out InputInfo? identity,
         [NotNullWhen(false)] out UsageError? error)
@@ -63,10 +63,7 @@ internal static class InputFile
 
         try
         {
-            var file = new FileInfo(path);
-            using FileStream bytes = file.OpenRead();
-            identity = new InputInfo(
-                Convert.ToHexStringLower(SHA256.HashData(bytes)), file.Length, file.Name);
+            identity = InputIdentity.OfFile(path, largest);
             return true;
         }
         catch (Exception failure) when (IsUnreadable(failure))

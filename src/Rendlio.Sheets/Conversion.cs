@@ -11,8 +11,6 @@ namespace Rendlio.Sheets;
 // host that ConvertCommand is for the command line, and hands the engine the same things.
 internal static class Conversion
 {
-    private const int BufferBytes = 81_920;
-
     // The engine writes its refusals for the command line. Here each option has the name of its property.
     private static readonly (string Flag, string Property)[] Names =
     [
@@ -57,16 +55,25 @@ internal static class Conversion
         ConversionPipeline pipeline;
         if (inputPath is not null)
         {
-            identity = Identify(inputPath);
+            if (Directory.Exists(inputPath))
+            {
+                throw new FileNotFoundException($"'{inputPath}' is a folder, not a workbook.", inputPath);
+            }
+
+            identity = InputIdentity.OfFile(inputPath, run.Limits.MaxFileSizeBytes, cancellationToken);
             pipeline = WorkbookConversion.ForFile(inputPath, destination);
         }
         else
         {
-            ArraySegment<byte> bytes = ReadToEnd(input!, run.Limits.MaxFileSizeBytes, cancellationToken);
-            identity = new InputInfo(Hex(SHA256.HashData(bytes)), bytes.Count, FileName: null);
+            // The whole stream, or one byte more than the largest workbook that is read: the run then refuses it by
+            // its size.
+            using MemoryStream copy = new();
+            identity = InputIdentity.OfStream(input!, run.Limits.MaxFileSizeBytes, copy, cancellationToken);
+            byte[] bytes = copy.GetBuffer();
+            int length = (int)copy.Length;
             pipeline = WorkbookConversion.For(
-                governor => GuardedPackage.Open(View(bytes), governor),
-                () => View(bytes),
+                governor => GuardedPackage.Open(new MemoryStream(bytes, 0, length, writable: false), governor),
+                () => new MemoryStream(bytes, 0, length, writable: false),
                 destination);
         }
 
@@ -185,38 +192,6 @@ internal static class Conversion
             throw new ArgumentException($"'{outputPath}' is the workbook itself. Name another file.", nameof(outputPath));
         }
     }
-
-    private static InputInfo Identify(string path)
-    {
-        if (Directory.Exists(path))
-        {
-            throw new FileNotFoundException($"'{path}' is a folder, not a workbook.", path);
-        }
-
-        using FileStream bytes = new(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-        return new InputInfo(Hex(SHA256.HashData(bytes)), bytes.Length, Path.GetFileName(path));
-    }
-
-    // The whole stream, or one byte more than the largest workbook that is read: the run then refuses it by its size.
-    private static ArraySegment<byte> ReadToEnd(Stream input, long largest, CancellationToken cancellationToken)
-    {
-        long stop = Math.Min(largest, Array.MaxLength - 1L) + 1;
-        using MemoryStream all = new();
-        byte[] buffer = new byte[BufferBytes];
-        int read;
-        while (all.Length < stop && (read = input.Read(buffer, 0, (int)Math.Min(buffer.Length, stop - all.Length))) > 0)
-        {
-            all.Write(buffer, 0, read);
-            cancellationToken.ThrowIfCancellationRequested();
-        }
-
-        return new ArraySegment<byte>(all.GetBuffer(), 0, (int)all.Length);
-    }
-
-    private static MemoryStream View(ArraySegment<byte> bytes) => new(bytes.Array!, bytes.Offset, bytes.Count, writable: false);
-
-    // Convert.ToHexStringLower is not in .NET 8.
-    private static string Hex(byte[] digest) => System.Convert.ToHexString(digest).ToLowerInvariant();
 
     private static Exception Failure(ConversionOutcome outcome, CancellationToken cancellationToken)
     {

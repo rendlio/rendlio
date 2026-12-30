@@ -231,7 +231,7 @@ internal static class ConvertCommand
                     return Refused(CliDiagnostics.Refuse(diagnostics, own));
                 }
             }
-            else if (!InputFile.TryIdentify(input, host, out identity, out UsageError? unreadable))
+            else if (!InputFile.TryIdentify(input, limits.MaxFileSizeBytes, host, out identity, out UsageError? unreadable))
             {
                 return Refused(CliDiagnostics.Refuse(diagnostics, unreadable));
             }

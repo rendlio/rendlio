@@ -192,7 +192,8 @@ public static class DiagnoseCommand
         // denied by an ACE or a mode, or gone in the moment between the two calls. FS-00 §10 forbids
         // all three surfacing as an unhandled crash, and none of them is a fault of the workbook, so
         // each is exit 3 naming the path.
-        if (!InputFile.TryIdentify(input, host, out InputInfo? identity, out UsageError? unreadable))
+        if (!InputFile.TryIdentify(
+                input, limits.MaxFileSizeBytes, host, out InputInfo? identity, out UsageError? unreadable))
         {
             return CliDiagnostics.Refuse(diagnostics, unreadable);
         }

@@ -1,4 +1,4 @@
-using System.Security.Cryptography;
+using Rendlio.Engine;
 using Rendlio.Ooxml;
 using Rendlio.Report;
 
@@ -158,7 +158,12 @@ internal sealed class StdinStaging : IDisposable
 
         try
         {
-            return new StdinStaging(staged, Buffer(standardInput, staged, ceiling));
+            // FS-09 §2's one deliberate omission stands here: no file name, because a pipe has none. The
+            // serializer drops the key rather than writing a null, so a consumer reads "this run was piped".
+            InputInfo identity = InputIdentity.OfStream(standardInput, ceiling, staged);
+            staged.Flush();
+            staged.Position = 0;
+            return new StdinStaging(staged, identity);
         }
         catch
         {
@@ -180,38 +185,5 @@ internal sealed class StdinStaging : IDisposable
 
         _disposed = true;
         _staged.Dispose();
-    }
-
-    /// <summary>Copies at most <paramref name="ceiling"/> + 1 bytes, hashing as it goes.</summary>
-    private static InputInfo Buffer(Stream standardInput, FileStream staged, long ceiling)
-    {
-        // One past the ceiling, saturating: FS-12 §5 admits any positive value within the row's
-        // type, so a run configured with long.MaxValue must not wrap round to a negative stop.
-        long stop = ceiling == long.MaxValue ? long.MaxValue : ceiling + 1;
-
-        using var digest = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        byte[] buffer = new byte[CopyBufferBytes];
-        long count = 0;
-
-        while (count < stop)
-        {
-            int wanted = (int)Math.Min(buffer.Length, stop - count);
-            int read = standardInput.Read(buffer, 0, wanted);
-            if (read == 0)
-            {
-                break;
-            }
-
-            digest.AppendData(buffer, 0, read);
-            staged.Write(buffer, 0, read);
-            count += read;
-        }
-
-        staged.Flush();
-        staged.Position = 0;
-
-        // FS-09 §2's one deliberate omission: no file name, because a pipe has none. The serializer
-        // drops the key rather than writing a null, so a consumer reads "this run was piped".
-        return new InputInfo(System.Convert.ToHexStringLower(digest.GetCurrentHash()), count, FileName: null);
     }
 }
