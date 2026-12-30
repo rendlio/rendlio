@@ -24,7 +24,7 @@ $PSNativeCommandUseErrorActionPreference = $false
 
 $makesTheNumbers = @(
     # The engine and the fonts it brings along, and what is built into it from outside src/.
-    'src', 'schemas', 'spec/drawing', 'spec/icons', 'spec/recalc-profile-v1.yaml', 'spec/regional-profiles'
+    'src', 'schemas', 'spec/drawing', 'spec/fonts', 'spec/icons', 'spec/recalc-profile-v1.yaml', 'spec/regional-profiles'
     # Its packages, and how it is built.
     'Directory.Build.props', 'Directory.Build.targets', 'Directory.Packages.props', 'global.json'
     # The two programs that measure, and what they go by.
