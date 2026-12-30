@@ -1747,7 +1747,7 @@
     },
     {
       "path": "spec/fixtures/REC/format-eval-certify-math/input.xlsx",
-      "sha256": "8061fc98614de19659ca2dfbb3b26bb0d3a7ee0d46a67863a2813db618e20547",
+      "sha256": "ed115b7e11d39b909554591e8f64dd6fd2d85518a9593d46ad888ed019af9e90",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/REC/format-eval-certify-math/README.md §\"Excel verdict\" — FS-11 §6 rule 1's certification fixture for the math family: fifty-two rows over MOD, ABS, the rounding functions, INT, MIN/MAX/SUM, the four conditional aggregates, SUMPRODUCT, COUNT/COUNTA/COUNTBLANK, AVERAGE, MEDIAN, LARGE/SMALL, RANK and ISEVEN/ISODD, against a shared value/category block at J2:K11 and two whole-column references. Desktop Excel AUTHORED these bytes — tools/oracle-probe/fs11-format-eval-certify.ps1 -Verb author — so it opening them is not a surprise; what the row records is that the committed bytes are still the ones Excel wrote. Nothing in the package is meant to be refused. Column E of every row is a cell formula whose SAVED value is the fixture's whole expectation, and column F repeats the expression as a string so the certification suite replays it through the engine without reading the f element; -Verb verify re-derives the README's table from these bytes without Excel. Deflated rather than stored, and carrying docProps/, a theme part and a calc chain — an Excel save writes all four, and tools/fixture-verdicts.Tests/CommittedWorkbookCompressionTests lists it beside the FS-06 OPEN-2 sweep for that reason.",
@@ -1771,10 +1771,10 @@
     },
     {
       "path": "spec/fixtures/REC/format-eval-rules/input.xlsx",
-      "sha256": "090212bedf06696f300b3e48827f7ad3ab46f9a7b704fec652017772b66002d0",
+      "sha256": "35212c75722067b9f6cc3d919365305a6ed3b712c5ab69da3fbcaaac85a4908a",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/REC/format-eval-rules/README.md §\"Excel verdict\" — 584 formula rules on sixteen sheets, written part by part by tools/oracle-probe/fs11-format-eval-rules.py, each with the cells this Excel paints for it in rules.tsv. Nothing in the package is meant to be refused; the two shapes Excel does not open, a name whose reference names no sheet and an array constant in a rule, are left out and named there.",
+      "evidence": "spec/fixtures/REC/format-eval-rules/README.md §\"Excel verdict\" — 673 formula rules on twenty sheets, written part by part by tools/oracle-probe/fs11-format-eval-rules.py, each with the cells this Excel paints for it in rules.tsv. Nothing in the package is meant to be refused; the two shapes Excel does not open, a name whose reference names no sheet and an array constant in a rule, are left out and named there.",
       "excelBuild": "16.0.20625"
     },
     {

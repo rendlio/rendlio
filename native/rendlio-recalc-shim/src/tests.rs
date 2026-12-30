@@ -940,12 +940,12 @@ fn the_analysis_form_says_what_every_call_is_given() {
 #[test]
 fn a_question_without_an_answer_ends_the_rule() {
     let s = Session::gantt();
-    let p = s.prepare((11, 4), "COUNTIF($B$11:$C$12,\">b\")");
+    let p = s.prepare((11, 4), "(0-$B11)^0.5");
     let (status, message) = s.evaluate((11, 4), p.id, &[(11, 4)]).expect_err("no answer");
     assert_eq!(status, ERR_REFUSED);
-    assert_eq!(message, "a criterion that orders texts (Sheet1!D11)");
+    assert_eq!(message, "a root of a negative number (Sheet1!D11)");
 
-    let mut out = s.run((11, 4), "IF($B11>0,1,COUNTIF($B$11:$C$12,\">b\"))", &[(11, 4), (12, 4)]);
+    let mut out = s.run((11, 4), "IF($B11>0,1,(0-$B11)^0.5)", &[(11, 4), (12, 4)]);
     assert_eq!(numbers_of(&out, 2), [1.0, 1.0]);
     unsafe { rendlio_recalc_v1_free(&mut out) };
 }
@@ -968,16 +968,6 @@ fn a_formula_as_deep_as_allowed_is_answered() {
         assert_eq!(kinds_of(&out, 1), [wire::KIND_NUMBER], "{open}");
         unsafe { rendlio_recalc_v1_free(&mut out) };
     }
-}
-
-/// Every `<>` is counted as all but the equal ones, so forty of them would be 2^40 questions.
-#[test]
-fn very_many_criteria_with_a_sign_are_refused_and_not_waited_for() {
-    let s = Session::gantt();
-    let pairs = vec!["$B$11:$C$12,\"<>x\""; 40].join(",");
-    let p = s.prepare((11, 4), &format!("COUNTIFS({pairs})"));
-    let (status, message) = s.evaluate((11, 4), p.id, &[(11, 4)]).expect_err("no answer");
-    assert_eq!((status, message.as_str()), (ERR_REFUSED, "so many criteria at once (Sheet1!D11)"));
 }
 
 /// Every cell error of FS-01 §4.3 loads, and a rule reads it as the error it is. The engine has no

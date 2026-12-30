@@ -76,19 +76,24 @@ carries the full record, including what the absent directory cost while the row 
      rather than 64.
    - Normalising `LiteralValue::Int` to `f64` at the ABI boundary: FS-11 §4's `EngineValue` has one
      numeric kind and the engine returns two.
-   - **What a rule's formula means** (amended 2026-12-29, RE-1896; FS-11 §2.7 (b) states it, measured
-     in Excel over 584 rules). A defined name is a formula read from the cell that asks, so the shim
+   - **What a rule's formula means** (amended 2026-12-29 and 2026-12-30, RE-1896; FS-11 §2.7 (b) states it, measured
+     in Excel over 673 rules). A defined name is a formula read from the cell that asks, so the shim
      writes its tree in where the rule names it and registers no name with the engine: a name kept as
      one value was wrong for every reader but one. A rule is an array formula, so the shim turns the
      parsed tree into one that says it cell by cell. And where the engine answers a comparison, an `&`,
-     `TEXT`, `COUNTIF`, `INDEX`, `AND`, `INT` and a few others otherwise than Excel, the shim registers
-     a corrected function with the engine beside its own and names that one in the tree. `COUNTIF` and
-     its kind it asks in the words the engine reads as Excel does, in several questions where one would
-     count other cells.
+     `TEXT`, `INDEX`, `AND`, `INT` and a few others otherwise than Excel, the shim registers a corrected
+     function with the engine beside its own and names that one in the tree.
+   - **Some answers the shim gives itself** (same amendment), over the values in the engine's cells,
+     because the engine's own cannot be put right from outside: `SUM` and `AVERAGE`, which it adds in an
+     order of its own, so that a column that balances comes out as another number than Excel's; `COUNTIF`,
+     `COUNTIFS`, `SUMIF` and `SUMIFS`, whose criteria it reads otherwise in more than ten ways; the place
+     `MATCH`, `VLOOKUP` and `HLOOKUP` find, for which it wants the cells in order; and `RANK`.
 
-   **This is no engine of our own** (ADR-002). The shim changes what is asked and adds functions to the
-   engine's registry; the engine parses, resolves every reference and computes every value. What it
-   cannot be asked in Excel's sense is refused by name (FS-11 §2.7 (c) row 1), not computed here.
+   **Where the line to an engine of our own runs** (ADR-002). The engine parses, resolves every reference,
+   holds the cells and evaluates every expression. The shim changes what is asked, and answers in the
+   engine's place only for a function the engine has and was measured to answer otherwise than Excel. A
+   function the engine does not have, and a question neither can answer in Excel's sense, is refused by
+   name (FS-11 §2.7 (c) row 1).
 
 5. **The C ABI wire format is a columnar buffer, not UTF-8 JSON** — FS-11 OPEN-1 answered. Three
    planes (a kind byte, an `f64` little-endian word, a pooled UTF-8 string plane with `u32`

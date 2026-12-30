@@ -94,7 +94,7 @@ $MathRows = @(
     @{ In = @();                     Formula = '=COUNTIFS($K$2:$K$11,"c",$J$2:$J$11,">0")'; Functions = 'COUNTIFS';      Note = 'two criterion pairs' }
     @{ In = @();                     Formula = '=AVERAGE($J$2:$J$11)';                 Functions = 'AVERAGE';            Note = 'the shared value block' }
     @{ In = @(3, 9, 1, 5);           Formula = '=AVERAGE(A{r}:D{r})';                  Functions = 'AVERAGE';            Note = 'over a range' }
-    @{ In = @();                     Formula = '=SUM(A:A)';                            Functions = 'SUM'; Verdict = 'not-certified'; Note = 'WHOLE-COLUMN reference. MEASURED: Excel saved 12.945 and the engine answers 12.944999999999995 — the reference itself resolves (COUNTA(A:A) below agrees exactly); what differs is float ACCUMULATION over twenty terms, which is FS-11 OPEN-9' }
+    @{ In = @();                     Formula = '=SUM(A:A)';                            Functions = 'SUM';                Note = 'WHOLE-COLUMN reference: twenty terms, which come to 12.945 to the last bit when they are added row by row' }
     @{ In = @();                     Formula = '=COUNTA(A:A)';                         Functions = 'COUNTA';             Note = 'WHOLE-COLUMN reference, the header text included' }
     @{ In = @();                     Formula = '=MIN($J$2:$J$11)';                     Functions = 'MIN';                Note = 'negative minimum' }
     @{ In = @();                     Formula = '=MAX($J$2:$J$11)';                     Functions = 'MAX';                Note = 'the shared value block' }

@@ -32,7 +32,7 @@
 //! | FS-11 §3.3 "never just the first" | [`preflight::Inspection`] collects every violation in one walk |
 //! | FS-11 §4 `RelativeExtent` | [`reanchor::relative_extent`], over exactly the parts [`reanchor::reanchor`] moves |
 //! | FS-11 §1 constraint 1 | [`names`], [`shape`], [`corrections`] and [`reanchor`] walk the AST; no formula text is ever rewritten |
-//! | ADR-002 | the engine computes every value; [`corrections`] adds to its registry what it answers differently from Excel, and [`criteria`] asks it to count in the words it reads as Excel does |
+//! | ADR-002 | the engine computes every value; [`corrections`] adds to its registry what it answers differently from Excel, and [`criteria`] and [`lookup`] look at the cells themselves where Excel looks at them in a way of its own |
 //! | FS-11 §1 constraint 2 | [`rendlio_recalc_v1_load_workbook`] takes VALUES only; no formula is ever ingested |
 //! | FS-11 §3.7 | every fault is a nonzero status plus [`rendlio_recalc_v1_last_error`]; a panic is caught at the boundary and becomes one |
 //! | FS-04 §5.1 | [`reanchor::reanchor`], wrap included |
@@ -51,7 +51,9 @@ pub mod cells;
 pub mod corrections;
 pub mod criteria;
 pub mod evaluate;
+pub mod lookup;
 pub mod names;
+pub mod pattern;
 pub mod preflight;
 pub mod reading;
 pub mod reanchor;
@@ -193,8 +195,8 @@ struct Prepared {
 pub struct WorkbookHandle {
     wb: Workbook,
     sheet_names: Vec<String>,
-    /// What each sheet holds.
-    used: Vec<cells::Used>,
+    /// Where each sheet holds something.
+    book: cells::Book,
     dates: DateSystem,
     names: names::Names,
     /// Interior mutability because the analysis form takes the handle by shared pointer, as
@@ -636,7 +638,7 @@ fn load_workbook(e: &Engine, blob: &[u8]) -> Result<WorkbookHandle, ShimError> {
     // allocation the buffer had not yet proved it could fill.
     let sheet_count = r.u32()? as usize;
     let mut sheet_names = Vec::new();
-    let mut used = Vec::new();
+    let mut held = Vec::new();
     for _ in 0..sheet_count {
         let name = r.string()?;
         wb.add_sheet(&name).ok();
@@ -652,7 +654,7 @@ fn load_workbook(e: &Engine, blob: &[u8]) -> Result<WorkbookHandle, ShimError> {
         }
         let pool_len = r.u32()? as usize;
         let pool = r.bytes(pool_len)?;
-        let mut holds = cells::Used::default();
+        let mut filled = Vec::with_capacity(n);
         for i in 0..n {
             let row = r.u32()?;
             let col = r.u32()?;
@@ -670,7 +672,8 @@ fn load_workbook(e: &Engine, blob: &[u8]) -> Result<WorkbookHandle, ShimError> {
                 })
             };
             let value = match kinds[i] {
-                wire::KIND_NUMBER => LiteralValue::Number(nums[i]),
+                // Excel knows one zero, and a file can hold a negative one.
+                wire::KIND_NUMBER => LiteralValue::Number(nums[i] + 0.0),
                 wire::KIND_TEXT => LiteralValue::Text(text()?.to_owned()),
                 wire::KIND_BOOL_TRUE => LiteralValue::Boolean(true),
                 wire::KIND_BOOL_FALSE => LiteralValue::Boolean(false),
@@ -683,12 +686,12 @@ fn load_workbook(e: &Engine, blob: &[u8]) -> Result<WorkbookHandle, ShimError> {
                     })
                 }
             };
-            holds.note(row, col, &value, date_system);
+            filled.push((row, col));
             wb.set_value(&name, row, col, value)
                 .map_err(|err| format!("set_value at {name}!R{row}C{col}: {err}"))?;
         }
         sheet_names.push(name);
-        used.push(holds);
+        held.push(filled);
     }
 
     // Defined names stay texts here and never reach the engine: a rule that reads one gets it
@@ -720,7 +723,7 @@ fn load_workbook(e: &Engine, blob: &[u8]) -> Result<WorkbookHandle, ShimError> {
     Ok(WorkbookHandle {
         wb,
         sheet_names,
-        used,
+        book: cells::Book::new(held, date_system),
         dates: date_system,
         names,
         prepared: Mutex::new(Vec::new()),
@@ -1112,15 +1115,13 @@ fn evaluate_cells(
         .get(p.sheet_index)
         .ok_or("the prepared expression names a sheet the workbook does not have")?;
 
-    // The engine says `#REF!` about a sheet that is not there, as long as it is asked.
-    let elsewhere = cells::Used::unknown();
-    let used = |named: Option<&str>| {
-        let at =
-            named.map_or(Some(p.sheet_index), |name| h.sheet_names.iter().position(|s| s == name));
-        at.map_or(&elsewhere, |at| &h.used[at])
+    let on = evaluate::Sheet {
+        wb: &h.wb,
+        sheets: &h.sheet_names,
+        number: p.sheet_index,
+        book: &h.book,
+        dates: h.dates,
     };
-
-    let on = evaluate::Sheet { wb: &h.wb, name: sheet, used: &used, dates: h.dates };
     let ast = p.settled.get_or_init(|| on.settled(ast));
 
     let mut w = wire::ValueWriter::new();

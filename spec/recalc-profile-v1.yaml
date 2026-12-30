@@ -28,7 +28,7 @@
 # a scope entry with no fixture is visible as a missing key rather than as an absent argument.
 # `argForms` states the forms in which the function is certified, and a call in any other form refuses
 # the rule: the engine may answer for the first of several cells only, or hand back a number for a
-# TEXT format it does not know. REC/format-eval-rules compares 584 rules in these forms with what
+# TEXT format it does not know. REC/format-eval-rules compares 673 rules in these forms with what
 # Excel paints. The notation, one entry per form, its arguments separated by commas:
 #   range        cells: one, several, whole rows or columns
 #   array        cells or several computed values
@@ -66,7 +66,7 @@ scopes:
     - name: AVERAGE
       argForms: ["array..."]
       certifiedBy: REC/format-eval-certify-math#row29
-      notes: "0 where the last number takes all but the last digits away, as SUM"
+      notes: "adds as SUM does"
     - name: CHOOSE
       argForms: ["number[], any[]..."]
       certifiedBy: REC/format-eval-certify-lookup#row20
@@ -98,7 +98,7 @@ scopes:
     - name: COUNTIF
       argForms: ["range, criterion[]"]
       certifiedBy: REC/format-eval-certify-math#row26
-      notes: "counts as Excel does: a number by its first 15 digits and with the texts that show it, a text with its space at the end, a pattern against texts only, <> as all but the equal ones. A criterion that orders texts or holds ~ refuses the rule, and so does a criterion, or a text beside a number to count, that Excel may read as a date or an amount"
+      notes: "counts as Excel does: a number by its first 15 digits and with the texts that show it, a text with its space at the end, a pattern against texts only, <> as all but the equal ones, > and < for numbers or for texts. Where Excel may read a date or an amount in the criterion or in a text beside it, and that decides, the rule is refused"
     - name: COUNTIFS
       argForms: ["(range, criterion[])..."]
       certifiedBy: REC/format-eval-certify-math#row28
@@ -114,7 +114,7 @@ scopes:
     - name: DAY
       argForms: ["serial[]"]
       certifiedBy: REC/format-eval-certify-date#row8
-      notes: "certified under both FS-01 §4.4 date systems, day 0 and 29 February 1900 included"
+      notes: "certified under both FS-01 §4.4 date systems, day 0 and 29 February 1900 included. From half a second before midnight on it is the next day, as in Excel"
     - name: EDATE
       argForms: ["serial, number"]
       certifiedBy: REC/format-eval-certify-date#row19
@@ -138,7 +138,7 @@ scopes:
     - name: HLOOKUP
       argForms: ["any, range, number, logical?"]
       certifiedBy: REC/format-eval-certify-lookup#row12
-      notes: "exact (row 12) and approximate (row 13). An empty cell it finds is empty and not 0"
+      notes: "exact (row 12) and approximate (row 13); as MATCH"
     - name: IF
       argForms: ["logical[], any[]?, any[]?"]
       certifiedBy: REC/format-eval-certify-logical#row9
@@ -214,11 +214,11 @@ scopes:
     - name: LOWER
       argForms: ["text[]"]
       certifiedBy: REC/format-eval-certify-text#row16
-      notes: ""
+      notes: "letters with accents, Greek and Cyrillic as well; a rare letter whose capital Excel leaves alone refuses the rule"
     - name: MATCH
       argForms: ["any[], array, number?"]
       certifiedBy: REC/format-eval-certify-lookup#row4
-      notes: "match types 0, 1 and -1 certified, and the not-found case (row 7)"
+      notes: "match types 0, 1 and -1 certified, and the not-found case (row 7). Cells that are not in order are searched as Excel searches them, so MATCH(9.99E+307,A:A) is the last number"
     - name: MAX
       argForms: ["array..."]
       certifiedBy: REC/format-eval-certify-math#row15
@@ -242,7 +242,7 @@ scopes:
     - name: MONTH
       argForms: ["serial[]"]
       certifiedBy: REC/format-eval-certify-date#row9
-      notes: "certified under both FS-01 §4.4 date systems, day 0 included"
+      notes: "certified under both FS-01 §4.4 date systems, day 0 included; the end of a day as in DAY"
     - name: NA
       argForms: ["()"]
       certifiedBy: REC/format-eval-certify-logical#row34
@@ -266,7 +266,7 @@ scopes:
     - name: RANK
       argForms: ["number, range, number?"]
       certifiedBy: REC/format-eval-certify-math#row46
-      notes: "both orders; numbers are equal here only to the last bit, as in Excel"
+      notes: "both orders; numbers are equal here only to the last bit, and an error in the range is the answer, as in Excel"
     - name: RIGHT
       argForms: ["text[], number[]?"]
       certifiedBy: REC/format-eval-certify-text#row12
@@ -294,7 +294,7 @@ scopes:
     - name: SEARCH
       argForms: ["text[], text[], number[]?"]
       certifiedBy: REC/format-eval-certify-text#row26
-      notes: "in an empty text nothing is found, not even an empty text"
+      notes: "with * and ?, and ~ before one that stands for itself; in an empty text nothing is found, not even an empty text"
     - name: SMALL
       argForms: ["array, number"]
       certifiedBy: REC/format-eval-certify-math#row42
@@ -306,19 +306,19 @@ scopes:
     - name: SUM
       argForms: ["array..."]
       certifiedBy: REC/format-eval-certify-math#row16
-      notes: "over a whole column the last bit can differ from Excel (row 31); a comparison reads 15 digits and does not see it. 0 where the last number takes all but the last digits away: SUM(0.1,0.2,-0.3)"
+      notes: "adds row by row, as Excel does, to the last bit over a whole column too (row 31). 0 where the last number takes all but the last digits away: SUM(0.1,0.2,-0.3)"
     - name: SUMIF
       argForms: ["range, criterion[], range?"]
       certifiedBy: REC/format-eval-certify-math#row19
-      notes: "criteria as COUNTIF; most with <> refuse the rule"
+      notes: "criteria as COUNTIF; an error among the amounts it adds is the answer"
     - name: SUMIFS
       argForms: ["range, (range, criterion[])..."]
       certifiedBy: REC/format-eval-certify-math#row21
-      notes: "criteria as SUMIF; ranges of different sizes are #VALUE!"
+      notes: "as SUMIF; ranges of different sizes are #VALUE!"
     - name: SUMPRODUCT
       argForms: ["array..."]
       certifiedBy: REC/format-eval-certify-math#row23
-      notes: "TRUE and a text count 0, as in Excel"
+      notes: "TRUE and a text count 0, as in Excel, a text that shows a number too"
     - name: TEXT
       argForms: ["number[], '0'|'0.00'|'#,##0'|'#,##0.00'|'0%'|'d'|'dd'|'ddd'|'dddd'|'m'|'mm'|'mmm'|'mmmm'|'yy'|'yyyy'|'yyyymm'|'yyyymmdd'|'yyyy-mm-dd'|'dd.mm.yyyy'|'mm/dd/yyyy'"]
       certifiedBy: REC/format-eval-certify-text#row2
@@ -342,7 +342,7 @@ scopes:
     - name: UPPER
       argForms: ["text[]"]
       certifiedBy: REC/format-eval-certify-text#row15
-      notes: ""
+      notes: "as LOWER"
     - name: VALUE
       argForms: ["text[]"]
       certifiedBy: REC/format-eval-certify-text#row29
@@ -350,15 +350,15 @@ scopes:
     - name: VLOOKUP
       argForms: ["any, range, number, logical?"]
       certifiedBy: REC/format-eval-certify-lookup#row8
-      notes: "exact and approximate certified, and the no-match error (row 11). An empty cell it finds is empty and not 0"
+      notes: "exact and approximate certified, and the no-match error (row 11); as MATCH. An empty cell it finds is empty and not 0"
     - name: WEEKDAY
       argForms: ["serial[], 1|2|3|11|12|13|14|15|16|17?"]
       certifiedBy: REC/format-eval-certify-date#row11
-      notes: "return type 1 where it is left out (row 14). Certified under both date systems"
+      notes: "return type 1 where it is left out (row 14). Certified under both date systems; the end of a day as in DAY"
     - name: WEEKNUM
       argForms: ["serial, 1|2|21?"]
       certifiedBy: REC/format-eval-certify-date#row15
-      notes: "a day from 1 January to 29 February 1900 refuses the rule"
+      notes: ""
     - name: WORKDAY
       argForms: ["serial, number, range?"]
       certifiedBy: REC/format-eval-certify-date#row23
@@ -366,7 +366,7 @@ scopes:
     - name: YEAR
       argForms: ["serial[]"]
       certifiedBy: REC/format-eval-certify-date#row10
-      notes: "certified under both FS-01 §4.4 date systems, day 0 included"
+      notes: "certified under both FS-01 §4.4 date systems, day 0 included; the end of a day as in DAY"
   strict-v1: []
 
 # Excluded BY DEFINITION rather than merely unimplemented (§3.4), and applying to both scopes

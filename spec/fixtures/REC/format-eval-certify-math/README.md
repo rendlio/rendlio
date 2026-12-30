@@ -61,7 +61,7 @@ engine learns to answer.
 | 28 |  | `COUNTIFS($K$2:$K$11,"c",$J$2:$J$11,">0")` | `2` | COUNTIFS | certified | two criterion pairs |
 | 29 |  | `AVERAGE($J$2:$J$11)` | `2.9750000000000001` | AVERAGE | certified | the shared value block |
 | 30 | A=3, B=9, C=1, D=5 | `AVERAGE(A30:D30)` | `4.5` | AVERAGE | certified | over a range |
-| 31 |  | `SUM(A:A)` | `12.945` | SUM | not-certified | WHOLE-COLUMN reference. MEASURED: Excel saved 12.945 and the engine answers 12.944999999999995 — the reference itself resolves (COUNTA(A:A) below agrees exactly); what differs is float ACCUMULATION over twenty terms, which is FS-11 OPEN-9 |
+| 31 |  | `SUM(A:A)` | `12.945` | SUM | certified | WHOLE-COLUMN reference: twenty terms, which come to 12.945 to the last bit when they are added row by row |
 | 32 |  | `COUNTA(A:A)` | `21` | COUNTA | certified | WHOLE-COLUMN reference, the header text included |
 | 33 |  | `MIN($J$2:$J$11)` | `-8` | MIN | certified | negative minimum |
 | 34 |  | `MAX($J$2:$J$11)` | `12` | MAX | certified | the shared value block |

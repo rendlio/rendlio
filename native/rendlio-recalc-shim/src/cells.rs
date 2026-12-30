@@ -1,6 +1,10 @@
-//! A rectangle of cells, and what a sheet holds.
+//! A rectangle of cells, and what stands in it.
+//!
+//! The values are the engine's. A column is read off it when a rule first asks for a cell of it, and
+//! kept: a rule asks for the same cells again for every cell it covers.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, HashMap};
+use std::sync::{Arc, OnceLock};
 
 use formualizer_common::{DateSystem, ExcelErrorKind, LiteralValue};
 use formualizer_parse::parser::{ASTNode, ASTNodeType, ReferenceType};
@@ -54,10 +58,6 @@ impl Block {
         }
     }
 
-    pub fn cell(&self, down: u32, across: u32) -> Block {
-        self.part((down, across), (1, 1))
-    }
-
     pub fn is_one(&self) -> bool {
         (self.rows, self.columns) == (1, 1)
     }
@@ -99,12 +99,11 @@ fn node(reference: ReferenceType) -> ASTNode {
     ASTNode::new(ASTNodeType::Reference { original: String::new(), reference }, None)
 }
 
-/// A value that `COUNTIF` counts and the engine does not, or not in every cell that has it.
+/// What a cell can be equal to.
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
 pub enum Key {
-    /// A text that shows this number, by the bits of its first 15 digits.
+    /// A number, or a text that shows it, by the bits of its first 15 digits.
     Number(u64),
-    /// A text the engine reads in another way ([`is_aside`]), folded.
     Text(String),
     Truth(bool),
     Error(ExcelErrorKind),
@@ -116,174 +115,291 @@ impl Key {
     }
 }
 
-/// Whether the engine's `COUNTIF` finds other cells than Excel's for this text.
-pub fn is_aside(text: &str) -> bool {
-    text.is_empty() || text.trim() != text || text.contains(['ß', '\\'])
-}
-
 /// A text as Excel compares it for equality.
 pub fn fold(text: &str) -> String {
-    text.to_lowercase().replace('ß', "ss")
+    text.to_lowercase().replace('ß', "ss").replace('ς', "σ")
 }
 
-/// Some cells of one column: how far down and across from the corner of a block, and how many.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Run {
-    pub down: u32,
-    pub across: u32,
-    pub rows: u32,
+/// What stands in a cell without anything in it.
+static NOTHING: LiteralValue = LiteralValue::Empty;
+
+/// The cells of one column that hold something, from the first row on.
+pub struct Column {
+    rows: Vec<u32>,
+    cells: Vec<LiteralValue>,
+    dates: DateSystem,
+    places: OnceLock<Places>,
+    has_odd: OnceLock<bool>,
 }
 
-/// What one sheet holds, as far as the questions the engine answers differently have to know.
+/// Where the values of a column stand, by row and in order.
 #[derive(Default)]
-pub struct Used {
-    /// The last row and the last column with a value.
-    pub rows: u32,
-    pub columns: u32,
-    /// Column by column, the rows of the values in [`Key`].
-    aside: BTreeMap<u32, HashMap<Key, Vec<u32>>>,
-    /// The columns with a number of more than 15 digits, `0.1+0.2`.
-    long: BTreeSet<u32>,
-    /// The columns with a text that holds a character of two UTF-16 units, an emoji mostly.
-    wide: BTreeSet<u32>,
-    /// Column by column, the texts that only Excel can say a number for.
-    unsure: BTreeMap<u32, Vec<(u32, String)>>,
+struct Places {
+    of: HashMap<Key, Vec<u32>>,
+    /// The texts that only Excel can say a number for.
+    unsure: Vec<u32>,
 }
 
-impl Used {
-    /// A sheet nothing is known of, and nothing is cut from.
-    pub fn unknown() -> Used {
-        Used { rows: u32::MAX - 1, columns: u32::MAX - 1, ..Default::default() }
+impl Column {
+    /// `rows` in order, and what stands in each.
+    pub fn new(rows: Vec<u32>, cells: Vec<LiteralValue>, dates: DateSystem) -> Column {
+        Column { rows, cells, dates, places: OnceLock::new(), has_odd: OnceLock::new() }
     }
 
-    pub fn note(&mut self, row: u32, column: u32, value: &LiteralValue, dates: DateSystem) {
-        self.rows = self.rows.max(row);
-        self.columns = self.columns.max(column);
-        let mut keep = |key| {
-            let rows = self.aside.entry(column).or_default().entry(key).or_default();
-            // Files hold their rows in order, and nothing obliges a caller to.
-            let at = rows.partition_point(|r| *r < row);
-            rows.insert(at, row);
+    fn at(&self, row: u32) -> &LiteralValue {
+        // Most columns have no gap, and then it stands where it would without one.
+        let guess = self.rows.first().map_or(0, |first| row.wrapping_sub(*first) as usize);
+        let place = match self.rows.get(guess) {
+            Some(there) if *there == row => Ok(guess),
+            _ => self.rows.binary_search(&row),
         };
-        match value {
-            LiteralValue::Boolean(b) => keep(Key::Truth(*b)),
-            LiteralValue::Error(e) => keep(Key::Error(e.kind)),
-            LiteralValue::Text(text) => {
-                match read(text, dates) {
-                    Reading::Number(n) => keep(Key::number(n)),
-                    Reading::Unsure => {
-                        self.unsure.entry(column).or_default().push((row, text.clone()));
+        place.map_or(&NOTHING, |i| &self.cells[i])
+    }
+
+    /// The rows from `top` to `last` that hold something, with what they hold.
+    fn within(&self, top: u32, last: u32) -> impl Iterator<Item = (u32, &LiteralValue)> {
+        let from = self.rows.partition_point(|r| *r < top);
+        let to = self.rows.partition_point(|r| *r <= last);
+        self.rows[from..to].iter().copied().zip(&self.cells[from..to])
+    }
+
+    fn places(&self) -> &Places {
+        self.places.get_or_init(|| {
+            let mut places = Places::default();
+            for (row, value) in self.rows.iter().zip(&self.cells) {
+                let mut keep = |key| places.of.entry(key).or_default().push(*row);
+                match value {
+                    LiteralValue::Empty => {}
+                    LiteralValue::Boolean(b) => keep(Key::Truth(*b)),
+                    LiteralValue::Error(e) => keep(Key::Error(e.kind)),
+                    LiteralValue::Text(text) => {
+                        keep(Key::Text(fold(text)));
+                        match read(text, self.dates) {
+                            Reading::Number(n) => keep(Key::number(n)),
+                            Reading::Unsure => places.unsure.push(*row),
+                            Reading::No => {}
+                        }
                     }
-                    Reading::No => {}
-                }
-                if text.chars().any(|c| c.len_utf16() > 1) {
-                    self.wide.insert(column);
-                }
-                if is_aside(text) {
-                    let at = self.aside.entry(column).or_default();
-                    let rows = at.entry(Key::Text(fold(text))).or_default();
-                    rows.insert(rows.partition_point(|r| *r < row), row);
+                    other => {
+                        if let Some(n) = number_of(other) {
+                            keep(Key::number(n));
+                        }
+                    }
                 }
             }
-            other => {
-                let is_long = |n: f64| n.fract() != 0.0 && first_digits(n) != n;
-                if number_of(other).is_some_and(is_long) {
-                    self.long.insert(column);
-                }
+            places
+        })
+    }
+
+    /// Whether it holds a truth value or a text with a digit in it.
+    fn has_odd(&self) -> bool {
+        *self.has_odd.get_or_init(|| {
+            self.cells.iter().any(|v| match v {
+                LiteralValue::Boolean(_) => true,
+                LiteralValue::Text(t) => t.bytes().any(|b| b.is_ascii_digit()),
+                _ => false,
+            })
+        })
+    }
+}
+
+/// The rows of a column that hold something, and the column once it was read.
+type Kept = (Vec<u32>, OnceLock<Arc<Column>>);
+
+/// Where a workbook holds something: sheet by sheet, column by column, and the column once a rule has
+/// asked for it.
+pub struct Book {
+    sheets: Vec<BTreeMap<u32, Kept>>,
+    dates: DateSystem,
+}
+
+impl Book {
+    /// The cells of each sheet that hold something, by row and column.
+    pub fn new(sheets: Vec<Vec<(u32, u32)>>, dates: DateSystem) -> Book {
+        let by_column = |cells: Vec<(u32, u32)>| {
+            let mut columns = BTreeMap::<u32, Kept>::new();
+            for (row, column) in cells {
+                columns.entry(column).or_default().0.push(row);
+            }
+            for (rows, _) in columns.values_mut() {
+                // Files hold their rows in order, and nothing obliges a caller to.
+                rows.sort_unstable();
+                rows.dedup();
+            }
+            columns
+        };
+        Book { sheets: sheets.into_iter().map(by_column).collect(), dates }
+    }
+
+    /// The cells of `block` on a sheet, of which `read` says what stands in a row and a column.
+    pub fn cells(
+        &self,
+        sheet: usize,
+        block: &Block,
+        read: impl Fn(u32, u32) -> LiteralValue,
+    ) -> Cells {
+        let last = block.left + (block.columns - 1);
+        let load = |left: u32, rows: &[u32]| {
+            let cells = rows.iter().map(|row| read(*row, left)).collect();
+            Arc::new(Column::new(rows.to_vec(), cells, self.dates))
+        };
+        let columns = self.sheets[sheet].range(block.left..=last).map(|(left, (rows, column))| {
+            (left - block.left, column.get_or_init(|| load(*left, rows)).clone())
+        });
+        Cells { block: block.clone(), columns: columns.collect() }
+    }
+}
+
+/// A block, and those of its columns that hold something.
+pub struct Cells {
+    pub block: Block,
+    /// Each with how far across it stands, in order.
+    columns: Vec<(u32, Arc<Column>)>,
+}
+
+impl Cells {
+    pub fn new(block: Block, columns: Vec<(u32, Arc<Column>)>) -> Cells {
+        Cells { block, columns }
+    }
+
+    pub fn at(&self, down: u32, across: u32) -> &LiteralValue {
+        let column = match self.columns.get(across as usize) {
+            Some((there, column)) if *there == across => Some(column),
+            _ => {
+                let place = self.columns.binary_search_by_key(&across, |(there, _)| *there);
+                place.ok().map(|i| &self.columns[i].1)
+            }
+        };
+        column.map_or(&NOTHING, |c| c.at(self.block.top + down))
+    }
+
+    /// Those that hold something, with how far down and across they stand: row by row, and in a row
+    /// from left to right.
+    pub fn filled(&self) -> Box<dyn Iterator<Item = (u32, u32, &LiteralValue)> + '_> {
+        let (top, last) = (self.block.top, self.block.top + (self.block.rows - 1));
+        let all = self.columns.iter().flat_map(move |(across, column)| {
+            column.within(top, last).map(move |(row, value)| (row - top, *across, value))
+        });
+        if self.columns.len() < 2 || self.block.rows == 1 {
+            return Box::new(all);
+        }
+        let mut all: Vec<_> = all.collect();
+        all.sort_unstable_by_key(|(down, across, _)| (*down, *across));
+        Box::new(all.into_iter())
+    }
+
+    /// How far down and across it holds something, one cell at least.
+    pub fn extent(&self) -> (u32, u32) {
+        let last = self
+            .filled()
+            .fold((0, 0), |last, (down, across, _)| (last.0.max(down), last.1.max(across)));
+        (last.0 + 1, last.1 + 1)
+    }
+
+    /// Whether it may hold something that `SUMPRODUCT` takes for 0 and the engine for a number.
+    pub fn has_odd(&self) -> bool {
+        self.columns.iter().any(|(_, c)| c.has_odd())
+    }
+
+    /// How many cells hold `key`.
+    pub fn count_places(&self, key: &Key) -> usize {
+        self.columns.iter().map(|(_, c)| self.rows_of(c, key)[0].len()).sum()
+    }
+
+    /// Whether one of the texts here is one that only Excel can say a number for.
+    pub fn has_unsure(&self, key: &Key) -> bool {
+        self.columns.iter().any(|(_, c)| !self.rows_of(c, key)[1].is_empty())
+    }
+
+    /// Where `key` can stand, row by row: down and across from the corner. An unsure text is one of the
+    /// places of a number.
+    pub fn places(&self, key: &Key) -> Vec<(u32, u32)> {
+        let mut all = Vec::with_capacity(self.count_places(key));
+        for (across, column) in &self.columns {
+            for rows in self.rows_of(column, key) {
+                all.extend(rows.iter().map(|row| (row - self.block.top, *across)));
             }
         }
+        all.sort_unstable();
+        all
     }
 
-    /// Whether `block` may hold a number of more than 15 digits.
-    pub fn has_long(&self, block: &Block) -> bool {
-        self.long.range(block.left..block.left + block.columns).next().is_some()
-    }
-
-    /// Whether `block` may hold a text with a character of two units.
-    pub fn has_wide(&self, block: &Block) -> bool {
-        self.wide.range(block.left..block.left + block.columns).next().is_some()
-    }
-
-    /// The part of `block` that lies in the used part of the sheet, in rows and columns.
-    pub fn part_of(&self, block: &Block) -> (u32, u32) {
-        let along = |from: u32, size: u32, last: u32| size.min((last + 1).saturating_sub(from));
-        (along(block.top, block.rows, self.rows), along(block.left, block.columns, self.columns))
-    }
-
-    /// Where `block` holds `key`, in runs of neighbouring rows.
-    pub fn find(&self, block: &Block, key: &Key) -> Vec<Run> {
-        let mut runs: Vec<Run> = Vec::new();
-        let last = block.top + (block.rows - 1);
-        for (column, held) in self.aside.range(block.left..block.left + block.columns) {
-            let Some(rows) = held.get(key) else {
-                continue;
-            };
-            let across = column - block.left;
-            let from = rows.partition_point(|r| *r < block.top);
-            for row in rows[from..].iter().take_while(|r| **r <= last) {
-                let down = row - block.top;
-                match runs.last_mut() {
-                    Some(run) if run.across == across && run.down + run.rows == down => {
-                        run.rows += 1;
-                    }
-                    _ => runs.push(Run { down, across, rows: 1 }),
-                }
-            }
-        }
-        runs
-    }
-
-    /// The texts in `block` that only Excel can say a number for.
-    pub fn unsure<'a>(&'a self, block: &'a Block) -> impl Iterator<Item = &'a str> {
-        let rows = block.top..=block.top + (block.rows - 1);
-        self.unsure
-            .range(block.left..block.left + block.columns)
-            .flat_map(|(_, texts)| texts)
-            .filter(move |(row, _)| rows.contains(row))
-            .map(|(_, text)| text.as_str())
-    }
-
-    /// Whether `block` may hold an error.
-    pub fn has_error(&self, block: &Block) -> bool {
-        let mut held = self.aside.range(block.left..block.left + block.columns);
-        held.any(|(_, keys)| keys.keys().any(|key| matches!(key, Key::Error(_))))
-    }
-
-    /// Whether `block` holds a truth value.
-    pub fn has_truth(&self, block: &Block) -> bool {
-        [true, false].iter().any(|b| !self.find(block, &Key::Truth(*b)).is_empty())
+    /// The rows of this block in which `column` holds `key`, and for a number those with an unsure
+    /// text.
+    fn rows_of<'a>(&self, column: &'a Column, key: &Key) -> [&'a [u32]; 2] {
+        let last = self.block.top + (self.block.rows - 1);
+        let within = |rows: &'a [u32]| {
+            let from = rows.partition_point(|r| *r < self.block.top);
+            let to = rows.partition_point(|r| *r <= last);
+            &rows[from..to]
+        };
+        let places = column.places();
+        let of = places.of.get(key).map_or(&[][..], Vec::as_slice);
+        let unsure = if matches!(key, Key::Number(_)) { places.unsure.as_slice() } else { &[] };
+        [within(of), within(unsure)]
     }
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
+    /// One column from `top` on.
+    pub(crate) fn column(top: u32, values: &[LiteralValue]) -> Cells {
+        let held = (top..).zip(values).filter(|(_, v)| **v != LiteralValue::Empty);
+        let (rows, cells) = held.map(|(row, v)| (row, v.clone())).unzip();
+        let block = Block { sheet: None, top, left: 1, rows: values.len() as u32, columns: 1 };
+        Cells::new(block, vec![(0, Arc::new(Column::new(rows, cells, DateSystem::Excel1900)))])
+    }
+
+    pub(crate) fn text(t: &str) -> LiteralValue {
+        LiteralValue::Text(t.to_string())
+    }
+
     #[test]
-    fn what_a_sheet_holds_is_found_again_in_runs() {
-        let mut used = Used::default();
-        let text = |t: &str| LiteralValue::Text(t.to_string());
-        for (row, value) in [
-            (2, text("7")),
-            (3, text("007")),
-            (5, text("7.0")),
-            (6, text("Smith ")),
-            (7, text("$7")),
-        ] {
-            used.note(row, 1, &value, DateSystem::Excel1900);
-        }
-        used.note(9, 3, &LiteralValue::Boolean(true), DateSystem::Excel1900);
-        let tree = crate::parse_formula("$A$1:$C$9").expect("parse");
-        let block = Block::of(&tree).expect("a block");
-        assert_eq!(
-            used.find(&block, &Key::number(7.0)),
-            [Run { down: 1, across: 0, rows: 2 }, Run { down: 4, across: 0, rows: 1 }]
+    fn a_value_is_found_where_it_stands() {
+        let number = LiteralValue::Number;
+        let mut cells = column(
+            3,
+            &[
+                number(7.0),
+                text("007"),
+                LiteralValue::Empty,
+                text("Smith "),
+                text("$7"),
+                number(0.1 + 0.2),
+                text("SMITH "),
+            ],
         );
-        assert_eq!(used.find(&block.part((2, 0), (3, 1)), &Key::number(7.0)).len(), 2);
-        assert_eq!(used.find(&block, &Key::Text("smith ".to_string())).len(), 1);
-        assert_eq!(used.unsure(&block).collect::<Vec<_>>(), ["$7"]);
-        assert!(used.has_truth(&block) && !used.has_truth(&block.part((0, 0), (9, 2))));
-        assert_eq!((used.rows, used.columns), (9, 3));
-        assert_eq!(used.part_of(&block.part((4, 2), (100, 5))), (5, 1));
+        assert_eq!(cells.places(&Key::number(7.0)), [(0, 0), (1, 0), (4, 0)]);
+        assert_eq!(cells.count_places(&Key::number(7.0)), 2);
+        assert!(cells.has_unsure(&Key::number(7.0)));
+        assert_eq!(cells.places(&Key::Text("smith ".to_string())), [(3, 0), (6, 0)]);
+        assert_eq!(cells.places(&Key::number(0.3)), [(4, 0), (5, 0)]);
+        assert!(cells.has_odd());
+        assert_eq!(cells.filled().count(), 6);
+        for (down, expected) in [(0, number(7.0)), (2, NOTHING.clone()), (3, text("Smith "))] {
+            assert_eq!(cells.at(down, 0), &expected);
+        }
+        assert_eq!((cells.at(60, 0), cells.at(0, 1)), (&NOTHING, &NOTHING));
+        // Of a part only what lies in it.
+        cells.block = cells.block.part((1, 0), (2, 1));
+        assert_eq!(cells.places(&Key::number(7.0)), [(0, 0)]);
+        assert_eq!(cells.filled().count(), 1);
+    }
+
+    /// A sheet with one cell in its last row and column costs one cell and not all before it.
+    #[test]
+    fn a_block_goes_row_by_row_and_passes_over_what_is_empty() {
+        let last = (MAX_ROW as u32, MAX_COL as u32);
+        let book = Book::new(vec![vec![(2, 2), last, (1, 3), (2, 1)]], DateSystem::Excel1900);
+        let read = |row, column| LiteralValue::Int(i64::from(row * 10 + column));
+        let whole = Block { sheet: None, top: 1, left: 1, rows: last.0, columns: last.1 };
+        let cells = book.cells(0, &whole, read);
+        let places: Vec<_> = cells.filled().map(|(down, across, _)| (down, across)).collect();
+        assert_eq!(places, [(0, 2), (1, 0), (1, 1), (last.0 - 1, last.1 - 1)]);
+        assert_eq!(cells.at(1, 1), &LiteralValue::Int(22));
+        assert_eq!(cells.at(5, 5), &LiteralValue::Empty);
+        assert_eq!(book.cells(0, &whole.part((0, 1), (2, 1)), read).filled().count(), 1);
     }
 }

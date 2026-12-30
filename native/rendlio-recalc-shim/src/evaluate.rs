@@ -1,7 +1,9 @@
 //! The order in which the engine is asked: one call at a time, the innermost first.
 //!
-//! The engine computes every one of them (ADR-002). It is not handed the whole tree, because it
-//! plans the whole subtree again at every node: a formula of 63 nested `IF`s, which FS-11 §3.2
+//! The engine computes them (ADR-002), all but a few whose answer nothing around it puts right: sums and
+//! ranks are read off its cells here, counts in [`crate::criteria`] and the place of a lookup in
+//! [`crate::lookup`]. It is not handed the whole tree, because it plans the whole subtree again at
+//! every node: a formula of 63 nested `IF`s, which FS-11 §3.2
 //! allows, took longer than a minute over 2,000 cells. With its arguments already values, a call
 //! costs what the call costs, and nothing here recurses deeper than the formula is nested.
 //!
@@ -13,31 +15,28 @@
 //!
 //! Measured in Excel 16.0.20625 on 2026-12-29 (`spec/fixtures/REC/format-eval-rules`).
 
-use std::cell::Cell;
-
 use formualizer_common::{DateSystem, ExcelError, ExcelErrorKind, LiteralValue};
 use formualizer_eval::interpreter::Interpreter;
 use formualizer_parse::parser::{ASTNode, ASTNodeType, ReferenceType};
 use formualizer_workbook::Workbook;
 
-use crate::cells::{Block, Used};
+use crate::cells::{Block, Book, Cells};
 use crate::corrections::{
-    call, expand, filled, first_digits, is_excels, literal, number_of, take_unanswered, to_number,
-    unanswered, vanishes, LATER, PREFIX,
+    call, error, expand, filled, is_excels, literal, near, number_of, take_unanswered, to_logical,
+    to_number, unanswered, vanishes, LATER, PREFIX,
 };
-use crate::criteria::{Counter, Uncounted};
+use crate::criteria;
+use crate::lookup::{Line, Way};
 use crate::reanchor::{children, map_children};
 use crate::shape::{shape, takes_all, Shape};
-
-/// How many numbers that differ in their last digits `MATCH` steps over to find the equal one.
-const MAX_NEAR: u32 = 50;
 
 /// One sheet of a loaded workbook, to evaluate expressions on.
 pub struct Sheet<'a> {
     pub wb: &'a Workbook,
-    pub name: &'a str,
-    /// What a sheet holds, `None` being this one.
-    pub used: &'a dyn Fn(Option<&str>) -> &'a Used,
+    /// The names of all sheets, and which one it is.
+    pub sheets: &'a [String],
+    pub number: usize,
+    pub book: &'a Book,
     pub dates: DateSystem,
 }
 
@@ -85,11 +84,12 @@ impl Sheet<'_> {
     fn ask(&self, question: &ASTNode, (row, col): At) -> Result<LiteralValue, ExcelError> {
         let wb = self.wb.engine();
         let at = formualizer_eval::Coord::from_excel(row, col, true, true);
-        let id = wb.sheet_id(self.name).unwrap_or_default();
+        let name = &self.sheets[self.number];
+        let id = wb.sheet_id(name).unwrap_or_default();
         // The evaluated cell is the origin, so `ROW()` and `COLUMN()` answer for it, and nothing is
         // written into the model.
         let cell = formualizer_eval::CellRef::new(id, at);
-        match Interpreter::new_with_cell(wb, self.name, cell).evaluate_ast(question) {
+        match Interpreter::new_with_cell(wb, name, cell).evaluate_ast(question) {
             Ok(value) => Ok(value.into_literal()),
             // Some of the engine's functions report an error as a value and some as a failed call;
             // Excel knows only the first.
@@ -104,6 +104,19 @@ impl Sheet<'_> {
             ASTNodeType::Literal(value) => Ok(value.clone()),
             _ => self.ask(node, at),
         }
+    }
+
+    /// The cells of a reference. `None` where no sheet has its name.
+    fn cells(&self, block: &Block) -> Option<Cells> {
+        let sheet = match &block.sheet {
+            Some(name) => self.sheets.iter().position(|s| s == name)?,
+            None => self.number,
+        };
+        let read = |row, column| {
+            let value = self.wb.get_value(&self.sheets[sheet], row, column);
+            value.unwrap_or(LiteralValue::Empty)
+        };
+        Some(self.book.cells(sheet, block, read))
     }
 
     /// `node` as one value, or as the reference it hands back.
@@ -177,7 +190,7 @@ impl Sheet<'_> {
                         Ok(n) if n >= 1.0 && n <= choices.len() as f64 => {
                             return self.reduce(&choices[n as usize - 1], at)
                         }
-                        Ok(_) => error(ExcelErrorKind::Value),
+                        Ok(_) => literal(error(ExcelErrorKind::Value)),
                         Err(e) => literal(e),
                     });
                 }
@@ -203,13 +216,19 @@ impl Sheet<'_> {
         if let Some(name) = name.strip_prefix(LATER) {
             return self.reduce(&expand(name, asked), at);
         }
+        if matches!(name, "SUM" | "AVERAGE" | "MIN" | "MAX" | "MEDIAN") && has_two_errors(&asked) {
+            return Ok(literal(unanswered("one of two errors")));
+        }
         if let Some(answer) = self.with_values(name, &asked, at)? {
             return Ok(answer);
         }
         if matches!(name, "RENDLIO.AND" | "RENDLIO.OR") {
             // Both pass over a text in a cell, so a single one has to look like cells.
-            asked =
-                asked.iter().map(|a| Block::of(a).map_or(a.clone(), |b| self.held(&b))).collect();
+            for arg in &mut asked {
+                if let Some(block) = Block::of(arg) {
+                    *arg = self.held(&block);
+                }
+            }
         }
         self.ask(&call(name, asked), at).map(literal)
     }
@@ -231,12 +250,19 @@ impl Sheet<'_> {
                 Some(range) => Some(self.index(&range, &args[1..], at)?),
                 None => None,
             },
-            "MATCH" => match block(1) {
-                Some(range) if self.is_zero(args.get(2), at)? => {
-                    let place = self.find(&self.read(&args[0], at)?, &range, at)?;
-                    Some(place.map_or_else(literal, |n| literal(LiteralValue::Number(n))))
+            "MATCH" => match self.line(args.get(1)) {
+                Some(line) => {
+                    let way = match args.get(2).map_or(Ok(1.0), |way| self.sign(way, at)?) {
+                        Ok(n) if n > 0.0 => Way::Rising,
+                        Ok(n) if n < 0.0 => Way::Falling,
+                        Ok(_) => Way::None,
+                        Err(e) => return Ok(Some(literal(e))),
+                    };
+                    let place = line.find(&self.read(&args[0], at)?, way);
+                    Some(literal(
+                        place.map_or_else(|e| e, |i| LiteralValue::Number(f64::from(i) + 1.0)),
+                    ))
                 }
-                Some(range) => Some(literal(self.near_match(args, &range, at)?)),
                 None => None,
             },
             "VLOOKUP" | "HLOOKUP" => match block(1) {
@@ -244,106 +270,111 @@ impl Sheet<'_> {
                 None => None,
             },
             "COUNTIF" | "COUNTIFS" | "SUMIF" | "SUMIFS" => self.count(name, args, at)?,
-            "SUM" | "AVERAGE" => Some(literal(self.sum(name, args, at)?)),
+            "SUM" | "AVERAGE" => self.sum(name == "AVERAGE", args)?.map(literal),
             "SUMPRODUCT" => {
                 let mut zeroed = Vec::with_capacity(args.len());
                 for arg in args {
-                    zeroed.push(match Block::of(arg) {
+                    let block = Block::of(arg);
+                    zeroed.push(match &block {
                         // One cell is not several, and with nothing in it no number either.
-                        Some(b) if b.is_one() => match self.read(arg, at)? {
-                            LiteralValue::Empty => return Ok(Some(error(ExcelErrorKind::Value))),
-                            _ => literal(self.ask(&call("RENDLIO.ZEROED", vec![arg.clone()]), at)?),
-                        },
-                        // Only a truth value counts here for Excel otherwise than for the engine.
-                        Some(b) if !self.used_on(&b).has_truth(&b) => arg.clone(),
-                        Some(b) => literal(self.ask(&call("RENDLIO.ZEROED", vec![b.range()]), at)?),
-                        None => literal(self.ask(&call("RENDLIO.ZEROED", vec![arg.clone()]), at)?),
+                        Some(b) if b.is_one() && self.read(arg, at)? == LiteralValue::Empty => {
+                            return Ok(Some(literal(error(ExcelErrorKind::Value))))
+                        }
+                        // Without a truth value or a text with a digit in it the engine is right.
+                        Some(b) if !self.cells(b).is_some_and(|cells| cells.has_odd()) => {
+                            arg.clone()
+                        }
+                        _ => literal(self.ask(&call("RENDLIO.ZEROED", vec![arg.clone()]), at)?),
                     });
                 }
                 Some(literal(self.ask(&call(name, zeroed), at)?))
             }
             "RANK" => match block(1) {
-                Some(range) => Some(literal(self.rank(args, &range, at)?)),
+                Some(range) => self.rank(args, &range, at)?.map(literal),
                 None => None,
             },
             _ => None,
         })
     }
 
-    /// `RANK`. The engine takes numbers for equal that differ in the last digits, and Excel does not.
-    fn rank(&self, args: &[ASTNode], among: &Block, at: At) -> Result<LiteralValue, ExcelError> {
-        let answer = self.ask(&call("RANK", args.to_vec()), at)?;
-        let what = number_of(&self.read(&args[0], at)?);
-        let is_na = matches!(&answer, LiteralValue::Error(e) if e.kind == ExcelErrorKind::Na);
-        let Some(what) = what.filter(|_| is_na || number_of(&answer).is_some()) else {
-            return Ok(answer);
+    /// `RANK`: one more than there are greater ones, or smaller ones. Numbers are equal to the last bit.
+    fn rank(
+        &self,
+        args: &[ASTNode],
+        among: &Block,
+        at: At,
+    ) -> Result<Option<LiteralValue>, ExcelError> {
+        let Some(cells) = self.cells(among) else {
+            return Ok(None);
         };
-        if !self.used_on(among).has_long(among) && first_digits(what) == what {
-            return Ok(answer);
+        let what = match self.read(&args[0], at)? {
+            LiteralValue::Boolean(b) => f64::from(u8::from(b)),
+            LiteralValue::Empty => 0.0,
+            other => match number_of(&other) {
+                Some(n) => n,
+                None => return Ok(Some(other)),
+            },
+        };
+        let is_rising = match args.get(2).map_or(Ok(0.0), |way| self.sign(way, at)?) {
+            Ok(n) => n != 0.0,
+            Err(e) => return Ok(Some(e)),
+        };
+        let (mut before, mut is_there) = (0, false);
+        for (_, _, v) in cells.filled() {
+            match number_of(v) {
+                Some(n) if n == what => is_there = true,
+                Some(n) => before += u32::from((n < what) == is_rising),
+                None if matches!(v, LiteralValue::Error(_)) => return Ok(Some(v.clone())),
+                None => {}
+            }
         }
-        let count = |sign: &str| -> Result<f64, ExcelError> {
-            let criterion = literal(LiteralValue::Text(format!("{sign}{what}")));
-            let answer = self.ask(&call("COUNTIF", vec![among.range(), criterion]), at)?;
-            Ok(number_of(&answer).unwrap_or(0.0))
-        };
-        let (more, less) = (count(">")?, count("<")?);
-        let all = number_of(&self.ask(&call("COUNT", vec![among.range()]), at)?).unwrap_or(0.0);
-        Ok(if more + less == all {
-            LiteralValue::Error(ExcelError::new(ExcelErrorKind::Na))
-        } else if args.len() < 3 || self.is_zero(args.get(2), at)? {
-            LiteralValue::Number(more + 1.0)
+        Ok(Some(if is_there {
+            LiteralValue::Number(f64::from(before) + 1.0)
         } else {
-            LiteralValue::Number(less + 1.0)
-        })
-    }
-
-    fn used_on(&self, block: &Block) -> &Used {
-        (self.used)(block.sheet.as_deref())
+            error(ExcelErrorKind::Na)
+        }))
     }
 
     /// A reference for one of the functions in [`crate::corrections`], which read every cell of it:
     /// no further than the sheet is used.
     fn held(&self, block: &Block) -> ASTNode {
-        let (rows, columns) = self.used_on(block).part_of(block);
         let is_line = block.count() > u64::from(u16::MAX);
-        if is_line && rows > 0 && columns > 0 {
-            block.part((0, 0), (rows, columns)).range()
-        } else if is_line {
-            block.cell(0, 0).range()
-        } else {
-            block.range()
+        match self.cells(block).filter(|_| is_line) {
+            Some(cells) => block.part((0, 0), cells.extent()).range(),
+            None => block.range(),
         }
     }
 
-    /// A row, a column or a place as Excel cuts it: over 15 digits, or as it stands.
-    fn whole_number(&self, v: &LiteralValue, by_digits: bool) -> Result<f64, LiteralValue> {
-        match to_number(v, self.dates, by_digits) {
+    /// A row, a column or a list to look in. `None` where it is none, or stands on no sheet.
+    fn line(&self, node: Option<&ASTNode>) -> Option<Line> {
+        let node = node?;
+        if let ASTNodeType::Literal(LiteralValue::Array(rows)) = &node.node_type {
+            let is_line = rows.len() == 1 || rows.iter().all(|row| row.len() == 1);
+            return is_line.then(|| Line::Values(rows.iter().flatten().cloned().collect()));
+        }
+        let cells = self.cells(&Block::of(node)?)?;
+        match (cells.block.rows, cells.block.columns) {
+            (_, 1) => Some(Line::Column(cells)),
+            (1, _) => Some(Line::Row(cells)),
+            _ => None,
+        }
+    }
+
+    /// The last argument of a lookup or of `RANK`, of which only the sign matters.
+    fn sign(&self, arg: &ASTNode, at: At) -> Result<Result<f64, LiteralValue>, ExcelError> {
+        Ok(match to_number(&to_logical(&self.read(arg, at)?), self.dates, false) {
             LiteralValue::Boolean(b) => Ok(f64::from(u8::from(b))),
-            LiteralValue::Empty => Ok(0.0),
-            LiteralValue::Error(e) => Err(LiteralValue::Error(e)),
-            other => match number_of(&other) {
-                // `INDEX` takes 2.99999999999999 for 3 too, and where that ends is not known.
-                Some(n) if by_digits && n != n.ceil() && n.ceil() - n < 1e-9 => {
-                    Err(unanswered("a row or column number just below a whole one"))
-                }
-                Some(n) => Ok(n.floor()),
-                None => Err(LiteralValue::Error(ExcelError::new(ExcelErrorKind::Value))),
-            },
-        }
+            other => number_of(&other).ok_or(other),
+        })
     }
 
-    fn is_zero(&self, arg: Option<&ASTNode>, at: At) -> Result<bool, ExcelError> {
-        let Some(arg) = arg else {
-            return Ok(false);
-        };
-        if matches!(arg.node_type, ASTNodeType::Omitted) {
-            return Ok(true);
+    /// A row or a column number, [`near`] a whole one, or a place in `CHOOSE`, which is cut.
+    fn whole_number(&self, v: &LiteralValue, is_near: bool) -> Result<f64, LiteralValue> {
+        let v = if is_near { near(v, self.dates) } else { to_number(v, self.dates, false) };
+        match v {
+            LiteralValue::Boolean(b) => Ok(f64::from(u8::from(b))),
+            other => number_of(&other).map(f64::floor).ok_or(other),
         }
-        Ok(match self.read(arg, at)? {
-            LiteralValue::Boolean(b) => !b,
-            LiteralValue::Empty => true,
-            other => number_of(&other).is_some_and(|n| n.trunc() == 0.0),
-        })
     }
 
     /// The cell or the cells `INDEX` picks.
@@ -362,88 +393,20 @@ impl Sheet<'_> {
         let (row, column) = match picked[..] {
             [n] if of.rows == 1 => (1.0, n),
             [n] if of.columns == 1 => (n, 1.0),
-            [_] => return Ok(error(ExcelErrorKind::Ref)),
+            [_] => return Ok(literal(error(ExcelErrorKind::Ref))),
             [row, column] => (row, column),
-            _ => return Ok(error(ExcelErrorKind::Value)),
+            _ => return Ok(literal(error(ExcelErrorKind::Value))),
         };
         if row < 0.0 || column < 0.0 {
-            return Ok(error(ExcelErrorKind::Value));
+            return Ok(literal(error(ExcelErrorKind::Value)));
         }
         if row > f64::from(of.rows) || column > f64::from(of.columns) {
-            return Ok(error(ExcelErrorKind::Ref));
+            return Ok(literal(error(ExcelErrorKind::Ref)));
         }
         // Row 0 is every row, column 0 every column.
         let along = |n: f64, all: u32| if n == 0.0 { (0, all) } else { (n as u32 - 1, 1) };
         let ((down, rows), (across, columns)) = (along(row, of.rows), along(column, of.columns));
         Ok(of.part((down, across), (rows, columns)).node())
-    }
-
-    /// Where `what` stands in a row or a column, counted from 1, or the error that is the answer.
-    /// The engine takes numbers for equal that differ in the last digit, and Excel's `MATCH` does
-    /// not.
-    fn find(
-        &self,
-        what: &LiteralValue,
-        range: &Block,
-        at: At,
-    ) -> Result<Result<f64, LiteralValue>, ExcelError> {
-        let wanted = number_of(what);
-        let mut passed = 0;
-        for _ in 0..MAX_NEAR {
-            let left = if range.rows == 1 {
-                range.part((0, passed), (1, range.columns - passed))
-            } else {
-                range.part((passed, 0), (range.rows - passed, range.columns))
-            };
-            let zero = literal(LiteralValue::Number(0.0));
-            let question = call("MATCH", vec![literal(what.clone()), left.range(), zero]);
-            let place = self.ask(&question, at)?;
-            let Some(place) = number_of(&place) else {
-                return Ok(Err(place));
-            };
-            passed += place as u32;
-            let there = self.read(&self.place(range, passed).node(), at)?;
-            let is_equal = match (wanted, number_of(&there)) {
-                (Some(a), Some(b)) => a == b,
-                _ => true,
-            };
-            if is_equal {
-                return Ok(Ok(f64::from(passed)));
-            }
-            if u64::from(passed) == range.count() {
-                return Ok(Err(LiteralValue::Error(ExcelError::new(ExcelErrorKind::Na))));
-            }
-        }
-        Ok(Err(unanswered("a number among very many that differ in their last digits only")))
-    }
-
-    /// The `n`th cell of a row or a column, counted from 1.
-    fn place(&self, range: &Block, n: u32) -> Block {
-        if range.rows == 1 {
-            range.cell(0, n - 1)
-        } else {
-            range.cell(n - 1, 0)
-        }
-    }
-
-    /// `MATCH` in ordered values: the engine's place, unless the number there and the one looked for
-    /// are on two sides of the last digits.
-    fn near_match(
-        &self,
-        args: &[ASTNode],
-        range: &Block,
-        at: At,
-    ) -> Result<LiteralValue, ExcelError> {
-        let place = self.ask(&call("MATCH", args.to_vec()), at)?;
-        if let (Some(n), Some(wanted)) = (number_of(&place), number_of(&self.read(&args[0], at)?)) {
-            let there = number_of(&self.read(&self.place(range, n as u32).node(), at)?);
-            if there.is_some_and(|t| t != wanted && first_digits(t) == first_digits(wanted)) {
-                return Ok(unanswered(
-                    "two numbers in order that differ in their last digits only",
-                ));
-            }
-        }
-        Ok(place)
     }
 
     /// `VLOOKUP` and `HLOOKUP`. `None` leaves the answer, an error most likely, to the engine.
@@ -463,29 +426,25 @@ impl Sheet<'_> {
             Ok(n) if n >= 1.0 && n <= f64::from(lines) => n as u32 - 1,
             _ => return Ok(None),
         };
-        let (keys, found) = if is_vertical {
-            (table.part((0, 0), (table.rows, 1)), table.part((0, line), (table.rows, 1)))
-        } else {
-            (table.part((0, 0), (1, table.columns)), table.part((line, 0), (1, table.columns)))
+        let keys =
+            table.part((0, 0), if is_vertical { (table.rows, 1) } else { (1, table.columns) });
+        let Some(keys) = self.cells(&keys) else {
+            return Ok(None);
         };
-        let what = self.read(&args[0], at)?;
-        if self.is_zero(args.get(3), at)? {
-            return Ok(Some(match self.find(&what, &keys, at)? {
-                Ok(n) => literal(self.read(&self.place(&found, n as u32).node(), at)?),
-                Err(e) => literal(e),
-            }));
-        }
-        // An empty cell that a lookup finds is empty, and the engine says 0 for it.
-        let name = if is_vertical { "VLOOKUP" } else { "HLOOKUP" };
-        let answer = self.ask(&call(name, args.to_vec()), at)?;
-        if number_of(&answer) == Some(0.0) {
-            let one = literal(LiteralValue::Number(1.0));
-            let place = self.ask(&call("MATCH", vec![literal(what), keys.range(), one]), at)?;
-            if let Some(n) = number_of(&place) {
-                return Ok(Some(literal(self.read(&self.place(&found, n as u32).node(), at)?)));
+        let keys = if is_vertical { Line::Column(keys) } else { Line::Row(keys) };
+        let way = match args.get(3).map_or(Ok(1.0), |way| self.sign(way, at)?) {
+            Ok(n) if n != 0.0 => Way::Rising,
+            Ok(_) => Way::None,
+            Err(e) => return Ok(Some(literal(e))),
+        };
+        Ok(Some(literal(match keys.find(&self.read(&args[0], at)?, way) {
+            // An empty cell that is found is empty, and the engine says 0 for it.
+            Ok(i) => {
+                let place = if is_vertical { (i, line) } else { (line, i) };
+                self.read(&table.part(place, (1, 1)).node(), at)?
             }
-        }
-        Ok(Some(literal(answer)))
+            Err(e) => e,
+        })))
     }
 
     fn count(&self, name: &str, args: &[ASTNode], at: At) -> Result<Option<ASTNode>, ExcelError> {
@@ -508,19 +467,9 @@ impl Sheet<'_> {
                 arg.clone()
             });
         }
-        let counter = Counter {
-            ask: &|question| self.ask(question, at),
-            used: self.used,
-            dates: self.dates,
-            steps: Cell::new(0),
-        };
-        let one = |asked: &[ASTNode]| match counter.answer(name, asked) {
-            Ok(answer) => Ok(answer),
-            Err(Uncounted::Engine(e)) => Err(e),
-            Err(Uncounted::Unanswered(why)) => Ok(Some(unanswered(why))),
-        };
+        let one = |asked: &[ASTNode]| criteria::answer(name, asked, self.dates, |b| self.cells(b));
         let Some((i, rows)) = several else {
-            return Ok(one(&asked)?.map(literal));
+            return Ok(one(&asked).map(literal));
         };
         // Several criteria in one argument are asked one after the other.
         let mut answers = Vec::with_capacity(rows.len());
@@ -528,7 +477,7 @@ impl Sheet<'_> {
             let mut line = Vec::with_capacity(row.len());
             for criterion in row {
                 asked[i] = literal(criterion);
-                match one(&asked)? {
+                match one(&asked) {
                     Some(answer) => line.push(answer),
                     None => return Ok(None),
                 }
@@ -538,44 +487,69 @@ impl Sheet<'_> {
         Ok(Some(literal(LiteralValue::Array(answers))))
     }
 
-    /// `SUM` and `AVERAGE`. Where the last number takes nearly all of the sum before it away, what
-    /// is left is 0 to Excel, and to the engine the last digits of both.
-    fn sum(&self, name: &str, args: &[ASTNode], at: At) -> Result<LiteralValue, ExcelError> {
-        let answer = self.ask(&call(name, args.to_vec()), at)?;
-        let Some(n) = number_of(&answer).filter(|n| *n != 0.0 && n.abs() < 1.0) else {
-            return Ok(answer);
+    /// `SUM` and `AVERAGE`: the numbers one after the other, a range row by row. The engine adds a
+    /// column in another order, and what is left of amounts that balance is another number then.
+    /// Where the last number takes nearly all of the sum before it away, Excel says 0. `None` where an
+    /// argument stands on no sheet.
+    fn sum(&self, is_mean: bool, args: &[ASTNode]) -> Result<Option<LiteralValue>, ExcelError> {
+        let (mut before, mut total, mut count) = (0.0, 0.0, 0_u32);
+        let mut add = |n: f64| {
+            (before, total) = (total, total + n);
+            count += 1;
         };
-        let total = match name {
-            "AVERAGE" => {
-                n * number_of(&self.ask(&call("COUNT", args.to_vec()), at)?).unwrap_or(1.0)
+        // Among cells and in a list only numbers count, and an error is the answer.
+        let mut add_all = |values: &mut dyn Iterator<Item = &LiteralValue>| {
+            for v in values {
+                match number_of(v) {
+                    Some(n) => add(n),
+                    None if matches!(v, LiteralValue::Error(_)) => return Err(v.clone()),
+                    None => {}
+                }
             }
-            _ => n,
+            Ok(())
         };
-        for arg in args.iter().rev() {
-            let held = match Block::of(arg) {
-                Some(block) => self.held(&block),
-                None => arg.clone(),
+        for arg in args {
+            let added = match (Block::of(arg), &arg.node_type) {
+                (Some(block), _) => match self.cells(&block) {
+                    Some(cells) => add_all(&mut cells.filled().map(|(_, _, v)| v)),
+                    None => return Ok(None),
+                },
+                (_, ASTNodeType::Literal(LiteralValue::Array(rows))) => {
+                    add_all(&mut rows.iter().flatten())
+                }
+                (_, ASTNodeType::Literal(LiteralValue::Boolean(b))) => {
+                    add_all(&mut [LiteralValue::Number(f64::from(u8::from(*b)))].iter())
+                }
+                (_, ASTNodeType::Literal(LiteralValue::Empty) | ASTNodeType::Omitted) => {
+                    add_all(&mut [LiteralValue::Number(0.0)].iter())
+                }
+                (_, ASTNodeType::Literal(v)) if !matches!(v, LiteralValue::Text(_)) => {
+                    add_all(&mut [v.clone()].iter())
+                }
+                _ => return Ok(None),
             };
-            if let Some(last) = last_number(&self.read(&held, at)?, Block::of(arg).is_some()) {
-                let is_nothing = vanishes(total - last, total);
-                return Ok(if is_nothing { LiteralValue::Number(0.0) } else { answer });
+            if let Err(e) = added {
+                return Ok(Some(e));
             }
         }
-        Ok(answer)
+        let total = if vanishes(before, total) { 0.0 } else { total };
+        Ok(Some(match (is_mean, count) {
+            _ if !total.is_finite() => error(ExcelErrorKind::Num),
+            (true, 0) => error(ExcelErrorKind::Div),
+            (true, count) => LiteralValue::Number(total / f64::from(count)),
+            (false, _) => LiteralValue::Number(total),
+        }))
     }
 }
 
-/// The last number `SUM` adds of one argument. In cells a truth value is none.
-fn last_number(value: &LiteralValue, is_cells: bool) -> Option<f64> {
-    match value {
-        LiteralValue::Array(rows) => rows.iter().flatten().rev().find_map(number_of),
-        LiteralValue::Boolean(b) if !is_cells => Some(f64::from(u8::from(*b))),
-        other => number_of(other),
-    }
-}
-
-fn error(kind: ExcelErrorKind) -> ASTNode {
-    literal(LiteralValue::Error(ExcelError::new(kind)))
+/// Whether a `#VALUE!` stands before another error. It is the answer where it was one before, and not
+/// where a text among the arguments has just become one.
+fn has_two_errors(args: &[ASTNode]) -> bool {
+    let mut kinds = args.iter().filter_map(|arg| match &arg.node_type {
+        ASTNodeType::Literal(LiteralValue::Error(e)) => Some(e.kind),
+        _ => None,
+    });
+    kinds.next() == Some(ExcelErrorKind::Value) && kinds.any(|kind| kind != ExcelErrorKind::Value)
 }
 
 /// Whether a reduced node is more than one value.

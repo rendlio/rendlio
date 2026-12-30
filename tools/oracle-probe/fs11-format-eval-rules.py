@@ -255,6 +255,57 @@ small('Days', [[None, 0, 1, 31, 46037, 46053, 2958465, 2958466, -1, True, 46037.
       'TEXT($A1,"dd.mm.yyyy")="15.01.2026"', 'DATE(2026,1,15)=$A1', 'ISERROR(DATE(9999,12,32))',
       'TEXT(-0.0004,"0.00")="0.00"', 'TEXT(-0.4,"0")="0"', 'rules!$A1=ROW()', '$A1>TODAY()-20000')
 
+# Texts with signs in them, some of which are signs of a pattern to a criterion, a lookup or a search.
+small('Signs', [
+    ['ID_1', 'ID-1', '5% VAT', '5 kg VAT', 'what?', 'a*b', 'a~b', 'n\u00f6t', 'co-op', 'coop', '1/2/2026', '3/2/2026'],
+    [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+    ['x' * 255, 'x' * 256, 'x' * 256, '=a', '>', None, '1/2/2026', '3 May', 'aXb', 'coor', 'NA\u00cfVE', '5,0%']],
+    'COUNTIF($A$1:$A$12,$A1)=1', 'COUNTIF($A$1:$A$12,$A1)>1', 'COUNTIF($A1,"*%*")', 'COUNTIF($A1,"*_*")',
+    'COUNTIF($A$1:$A$12,"ID_*")=ROW()', 'COUNTIF($A1,"*~?")', 'COUNTIF($A1,"a~*b")', 'COUNTIF($A1,"a~b")',
+    'SUMIF($A$1:$A$12,"<>ID_1",$B$1:$B$12)=77', 'SUMIFS($B$1:$B$12,$A$1:$A$12,"*VAT")=ROW()',
+    'COUNTIF($A$1:$A$12,">b")=ROW()', 'COUNTIF($A$1:$A$12,"<=co-op")=ROW()', 'COUNTIF($C$1:$C$12,$C1)=1',
+    'ISERROR(COUNTIF($C$1:$C$12,$C1))', 'COUNTIF($C$1:$C$12,">")=0', 'ISNUMBER(SEARCH("~?",$A1))',
+    'ISNUMBER(SEARCH("~*",$A1))', 'ISNUMBER(SEARCH("a~*b",$A1))', 'SEARCH("_",$A1)=3', 'FIND("",$A1,3)=3',
+    'ISERROR(SEARCH("",$A1,5))', 'MATCH("a~*b",$A$1:$A$12,0)=ROW()', 'MATCH("5%*",$A$1:$A$12,0)=ROW()',
+    'MATCH($A1,$A$1:$A$12,0)=ROW()', 'ISERROR(MATCH($C1,$C$1:$C$12,0))', '$A1>"co-op"', '$A1<"nou"', '$A1>=$C1',
+    'EXACT(UPPER($A1),"N\u00d6T")', 'EXACT(LOWER($C1),"na\u00efve")')
+
+# Amounts that balance down a column, an account of each, and cells with an error in them.
+AMOUNTS = [1953.11, -3120.44, 877.02, 4410.95, -120.64, -4000.0, 0.1, 0.2, -0.3, 57.35, -57.35, 0.0]
+small('Ledger', [
+    AMOUNTS, ['K1', 'K1', 'K1', 'K1', 'K1', 'K1', 'K2', 'K2', 'K2', 'K3', 'K3', 'K4'],
+    [120, 80, Error('#N/A'), 50, 75, 60, 200, Error('#DIV/0!'), 0.1 + 0.2, 7, 7, 10],
+    ['7', 2, 'x', 3, True, None, 1, 0, 4, 5, 6, '5%'], [0.1 + 0.2, 0.3, 5, 7, 1, 2, 3, 4, 6, 8, 9, 10]],
+    'SUM($A$1:$A1)=0', 'SUM($A$1:$A$12)<>0', 'SUM($A$1:$A1)<0', 'AVERAGE($A$1:$A$9)=0', 'SUM($A$1:$A1)=ROUND(SUM($A$1:$A1),2)',
+    'SUMIF($B$1:$B$12,$B1,$A$1:$A$12)=0', 'SUMIFS($A$1:$A$12,$B$1:$B$12,$B1)>0', 'SUMIF($B$1:$B$12,"<>K1",$A$1:$A$12)=0',
+    'SUMPRODUCT(($B$1:$B$12=$B1)*$A$1:$A$12)=0', 'SUMIF($B$1:$B$12,$B1,$C$1:$C$12)>10',
+    'ISERROR(SUMIF($B$1:$B$12,$B1,$C$1:$C$12))', 'SUMIF($C$1:$C$12,">70")=475', 'RANK($C1,$C$1:$C$12)<=3',
+    'ISERROR(RANK($C1,$C$1:$C$12))', 'RANK($E1,$E$1:$E$12)=ROW()', 'RANK($E1,$E$1:$E$12,1)<=2',
+    'SUMPRODUCT($D$1:$D$4,$E$1:$E$4)=21.6', 'SUMPRODUCT($D$1:$D$4)=5', 'SUMPRODUCT($D$1:$D$12,$E$1:$E$12)>90')
+
+# Lookups in order over cells that are not in order, and over some of another kind.
+small('Places', [
+    [30, 10, 50, 20, 90, 40, 100, 60, 80, 70], ['Head', 10, None, 'x', 40, 50, Text(''), 70, None, 90, 'end', None],
+    ['d', 'a', 'j', 'b', 'c', 'h', 'e', 'i', 'g', 'f'], [100, 90, 80, 70, 60, 50, 40, 30, 20, 10],
+    [5, 25, 30, 65, 100, 101, 1, 50, 9.99e307, 45, 10, 90], ['a', 'bb', 'zz', 'c', 'A', 'J', 'm', 'x', 'e', 'k', 'b', 'end']],
+    'MATCH($E1,$A$1:$A$10)=ROW()', 'MATCH($E1,$A$1:$A$10,1)>5', 'ISNA(MATCH($E1,$A$1:$A$10,1))',
+    'ISNA(MATCH($E1,$A$1:$A$10,-1))', 'MATCH($E1,$D$1:$D$10,-1)=ROW()', 'MATCH($E1,$D$1:$D$10,1)>5',
+    'ROW()=MATCH(9.99E+307,$A:$A)', 'ROW()=MATCH(9.99E+307,$B:$B)', 'ROW()=MATCH("zzz",$B:$B)', 'ROW()=MATCH("zzz",$C:$C)',
+    'MATCH($F1,$C$1:$C$10)>5', 'ISNA(MATCH($F1,$C$1:$C$10))', 'VLOOKUP($E1,$A$1:$C$10,3)="b"',
+    'ISNA(VLOOKUP($E1,$A$1:$C$10,3))', 'HLOOKUP(60,$A$1:$D$10,ROW())=$A1', 'VLOOKUP($E1,$A$1:$C$10,3,0)="a"',
+    'MATCH($A1,$A$1:$A$10,0.5)=ROW()', 'MATCH($A1,$D$1:$D$10,-0.5)=11-ROW()')
+
+# Where a number is cut to a whole one, where a day ends, and the calendar of 1900.
+small('Edges', [
+    [3, 3 - 1e-15, 3 - 1e-12, 3 - 1e-7, 3 - 1e-6, 2.5, 0, 1, None, 4, 2, 4.35 * 100],
+    [46386, 46386 - 0.3 / 86400, 46386 - 0.7 / 86400, False, True, 1, 59, 60, 61, None, 0.75, 46385.5],
+    [1.005, 2.345, -1.005, 8.915, 548096955.05, -655.33, 0.5, 1.5, 2.5, 99.995, 0.285, 1]],
+    'INDEX($D$1:$D$12,$A1)=0', 'LEN(LEFT("abcdef",$A1))=3', 'LEN(MID("abcdef",1,$A1))=3', 'CHOOSE($A1,1,2,3,4)=3',
+    'INT($A1)=3', 'ISEVEN($A1)', 'DATE(2026,$A1,1)=46082', 'EDATE(46023,$A1)=46113', 'DAY($B1)=30', 'DAY($B1)=0',
+    'MONTH($B1)=1', 'WEEKDAY($B1)=4', 'TEXT($B1,"dd.mm.yyyy")="30.12.2026"', 'EDATE($B1,0)=46385', 'DATE(1900,1,$B1)=$B1',
+    'DATE(1900,3,1-$A1)=58', 'WORKDAY($B1,5)<70', 'NETWORKDAYS($B1,100)>30', 'ROUND($C1,$A1)=$C1',
+    'ROUNDUP($C1,$A1)=$C1', 'TRUNC($C1,$A1)=$C1', 'ROUND($C1,2)=ROUND($C1,$A$11)')
+
 # A plan drawn with cells: seventeen tasks over thirty periods, its bars made of names that read
 # names. E and F are when a task was to begin and how long, G and H when it began and took, I how much
 # is done; row 4 numbers the periods from K on. Every rule has a sheet of its own, because they cover
