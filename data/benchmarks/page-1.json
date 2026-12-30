@@ -5,14 +5,14 @@
   "fontProfile": "ofl-only",
   "summary": {
     "files": 360,
-    "compared": 334,
-    "likeness": 82.1,
-    "samePages": 308,
-    "everyWord": 240,
-    "acceptable": 207,
+    "compared": 336,
+    "likeness": 82.2,
+    "samePages": 310,
+    "everyWord": 241,
+    "acceptable": 208,
     "nothingToPrint": 15,
     "notInExcel": 9,
-    "notMeasured": 2
+    "notMeasured": 0
   },
   "private": null,
   "reasons": [
@@ -21,12 +21,12 @@
       "files": 67
     },
     {
-      "kind": "drawing",
+      "kind": "columns",
       "files": 28
     },
     {
-      "kind": "columns",
-      "files": 27
+      "kind": "drawing",
+      "files": 28
     },
     {
       "kind": "page break",
@@ -756,15 +756,15 @@
     },
     {
       "id": "PUB-0059",
-      "outcome": "not measured",
-      "likeness": null,
-      "excelPages": null,
-      "pages": null,
-      "wordsMissing": null,
-      "wordsExtra": null,
-      "band": null,
+      "outcome": "compared",
+      "likeness": 93.1,
+      "excelPages": 1821,
+      "pages": 1821,
+      "wordsMissing": 0,
+      "wordsExtra": 0,
+      "band": "A",
       "reasonKind": null,
-      "reason": "not finished in time"
+      "reason": null
     },
     {
       "id": "PUB-0060",
@@ -3516,15 +3516,15 @@
     },
     {
       "id": "PUB-0289",
-      "outcome": "not measured",
-      "likeness": null,
-      "excelPages": null,
-      "pages": null,
-      "wordsMissing": null,
-      "wordsExtra": null,
+      "outcome": "compared",
+      "likeness": 90.1,
+      "excelPages": 3321,
+      "pages": 3321,
+      "wordsMissing": 45548,
+      "wordsExtra": 44798,
       "band": null,
-      "reasonKind": null,
-      "reason": "see the run\u0027s log"
+      "reasonKind": "columns",
+      "reason": "from \u0027\u0411\u0438\u0437\u043D\u0435\u0441-\u043F\u0430\u043F\u043A\u0438.\u0027 on, words stand 4 pt too far left"
     },
     {
       "id": "PUB-0290",

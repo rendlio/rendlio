@@ -74,8 +74,7 @@ on another computer, and the measuring itself was corrected. From here on they a
 - **Excel's side.** Microsoft Excel 16.0.20625.20254, exported on 29 December 2026.
 - **Our side.** The command line of this repository with a fixed set of open fonts (`ofl-only`), as on a
   server without Microsoft's. Part of every difference is therefore the shape of the letters. The other
-  profile, with Microsoft's fonts, has not been measured yet: which fonts it is made of is recorded only since
-  30 December 2026 ([`spec/font-profiles/ms-fonts`](../../spec/font-profiles/ms-fonts/README.md)).
+  profile, with Microsoft's fonts, has never been measured: Aptos is missing on the computer.
 - **The conditions are the same on both sides.** Excel's numbers and dates are in the format of the United
   States, and so are ours. Both print 29 December 2026 where a page asks for the date. A cell that
   calculates today's date keeps the value it was saved with. A sheet that names no paper is on Letter.
@@ -90,38 +89,30 @@ measured beside the real workbooks and only counted there.
 
 ## Measuring it yourself
 
-No Excel is needed: the workbooks and the PDFs Excel printed of them are one file, which `fetch.ps1` puts into a
-folder outside the repository.
+The scores can be repeated from what is published, except for Excel's own PDFs, which need an Excel:
 
 ```bash
-export RENDLIO_HARNESS_DATA=<a new folder>
-pwsh tools/real-workbooks/fetch.ps1 -Store "$RENDLIO_HARNESS_DATA"
-pwsh tools/font-profiles/fetch.ps1 -Destination "$RENDLIO_HARNESS_DATA/fonts/ofl-only"
+pwsh -File tools/corpus-mirror/rebuild-poi-batch-1.ps1 -PoiPath <poi>/test-data/spreadsheet
+RENDLIO_WRITE_CORPUS=1 dotnet test tests/Rendlio.Harness --filter FullyQualifiedName~CorpusBatchRegeneration
+pwsh -File tools/font-profiles/fetch.ps1 -ProfileName ofl-only
+
+# Windows with a licensed Excel; into oracle/<build>/
+dotnet run --project tests/Rendlio.Harness.OracleRunner -- export
 
 dotnet build src/Rendlio.Cli
 dotnet run --project tests/Rendlio.Harness.Cli -- score --profile ofl-only
 ```
 
-The last command ends with one line of numbers and one line "before -> after" against the table here, and with
-`--no-worse` it fails when a file is worse than in it. Two runs over the same files give the same table, byte for
-byte. Each of the 332 Excel documents we compared with itself came out at 100.
-
-Excel's PDFs can be made anew on Windows with a licensed Excel
-(`dotnet run --project tests/Rendlio.Harness.OracleRunner -- export`), and the workbooks from where they come from
-([`tools/corpus-mirror`](../../tools/corpus-mirror/README.md)).
+The last command takes about ten minutes, most of them for four files of 500 to 2,000 pages, and ends with one line of numbers and one line "before ->
+after" against the table here. Two runs over the same files give the same table, byte for byte. Each of the
+332 Excel documents we compared with itself came out at 100.
 
 The scoring survives the whole set. A page too large to rasterise is refused by name (`HRN023`), and a file that takes
 longer than a quarter of an hour is given up by name (`HRN024`); in this run neither happened. Of the one file with
 more than 2,000 pages, as many as Excel prints, page 1 alone is compared (`HRN025`), so it has no band.
 
-## On every change, and every night
-
-GitHub's own machines hold every change against [`real-files.md`](real-files.md), over our own fifteen workbooks
-(`.github/workflows/build.yml`, the job `likeness`), and every night over all 56 real workbooks and page 1 of the 360
-(`corpus-nightly.yml`). A run is red when a page is worse than the table says, and names it. So a change that is meant
-to make a page worse publishes the table with it.
-
-The comparison under Microsoft's fonts does not run there: those fonts are on no machine of GitHub's (`FNT001`).
+It is not run every night yet: GitHub's machines have no Excel, and the comparison under Microsoft's fonts
+stops at the missing Aptos (`FNT003`).
 
 ## Confidential files
 

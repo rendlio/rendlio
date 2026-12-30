@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAtUtc": "2026-12-29T21:45:39Z",
+  "generatedAtUtc": "2026-12-29T22:36:44Z",
   "engine": {
     "version": "1.0.2"
   },
@@ -90,18 +90,18 @@
       "perFile": []
     },
     "ofl-only": {
-      "files": 334,
+      "files": 335,
       "bands": {
-        "A": 188,
+        "A": 189,
         "B": 19,
         "C": 19,
         "D": 108
       },
-      "acceptablePct": 62,
+      "acceptablePct": 62.1,
       "g1": {
-        "denominator": 207,
-        "acceptable": 146,
-        "pct": 70.5
+        "denominator": 208,
+        "acceptable": 147,
+        "pct": 70.7
       },
       "honestFlagging": {
         "files": 127,
@@ -110,20 +110,20 @@
       },
       "perArea": {
         "PARSE": {
-          "files": 334,
-          "acceptablePct": 62
+          "files": 335,
+          "acceptablePct": 62.1
         },
         "STY": {
-          "files": 331,
-          "acceptablePct": 62.2
+          "files": 332,
+          "acceptablePct": 62.3
         },
         "NUM": {
-          "files": 334,
-          "acceptablePct": 62
+          "files": 335,
+          "acceptablePct": 62.1
         },
         "LAY": {
-          "files": 334,
-          "acceptablePct": 62
+          "files": 335,
+          "acceptablePct": 62.1
         },
         "CF": {
           "files": 22,
@@ -138,8 +138,8 @@
           "acceptablePct": 36.4
         },
         "TXT": {
-          "files": 334,
-          "acceptablePct": 62
+          "files": 335,
+          "acceptablePct": 62.1
         },
         "PDF": {
           "files": 18,
@@ -150,8 +150,8 @@
           "acceptablePct": null
         },
         "REC": {
-          "files": 128,
-          "acceptablePct": 53.9
+          "files": 129,
+          "acceptablePct": 54.3
         },
         "LIC": {
           "files": 0,
@@ -670,6 +670,16 @@
           "criticals": 4,
           "majors": 0,
           "minors": 263,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0059",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 16386,
           "g1": true,
           "honestFlagging": null
         },

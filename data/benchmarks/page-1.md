@@ -6,14 +6,14 @@ Written by `harness score`, never by hand. Rendlio Sheets 1.0.2, fonts `ofl-only
 
 | | Files |
 |---|---:|
-| Compared | 334 |
-| **Alike, on average** | **82.1** |
-| As many pages as Excel | 308 |
-| Every word and number there, and no other | 240 |
-| Acceptable by [the rubric](../../docs/RUBRIC.md) | 207 |
+| Compared | 336 |
+| **Alike, on average** | **82.2** |
+| As many pages as Excel | 310 |
+| Every word and number there, and no other | 241 |
+| Acceptable by [the rubric](../../docs/RUBRIC.md) | 208 |
 | Nothing to print, in Excel and here | 15 |
 | Not opened by Excel | 9 |
-| Not measured | 2 |
+| Not measured | 0 |
 
 ## Where page 1 first differs
 
@@ -22,8 +22,8 @@ Read from the top left. Everything after the first difference is usually its con
 | First difference | Files |
 |---|---:|
 | word | 67 |
+| columns | 28 |
 | drawing | 28 |
-| columns | 27 |
 | page break | 8 |
 | pages | 7 |
 | paper | 5 |
@@ -96,7 +96,7 @@ Words: missing / too many, over the whole document. A word of page 1 that Excel 
 | PUB-0056 | - | - | - | - | - | not in Excel: Open method of Workbooks class failed |
 | PUB-0057 | 93.1 | 4 | 4 | 24 / 23 | D | 'Frederic.Adl' reads 'Frederic.Adle' |
 | PUB-0058 | 93.0 | 35 | 35 | 4 / 0 | D | C-GARBLED: the candidate page extracts no text at all where the oracle has 1 token(s) |
-| PUB-0059 | - | - | - | - | - | not measured: not finished in time |
+| PUB-0059 | 93.1 | 1821 | 1821 | 0 / 0 | A | - |
 | PUB-0060 | 94.5 | 4 | 4 | 2 / 0 | D | C-GARBLED: the candidate page extracts no text at all where the oracle has 2 token(s) |
 | PUB-0061 | 92.4 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0062 | 98.0 | 3 | 3 | 0 / 0 | A | - |
@@ -326,7 +326,7 @@ Words: missing / too many, over the whole document. A word of page 1 that Excel 
 | PUB-0286 | 15.8 | 1 | 1 | 1 / 1 | D | '#REF!' reads '30' |
 | PUB-0287 | 0.0 | 84 | 84 | 323 / 29 | D | 'Introduction' is on page 5, Excel prints it on page 1 |
 | PUB-0288 | 91.2 | 1 | 1 | 0 / 0 | A | - |
-| PUB-0289 | - | - | - | - | - | not measured: see the run's log |
+| PUB-0289 | 90.1 | 3321 | 3321 | 45548 / 44798 | - | from 'Бизнес-папки.' on, words stand 4 pt too far left |
 | PUB-0290 | - | - | - | - | - | not in Excel: Open method of Workbooks class failed |
 | PUB-0291 | 97.6 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0292 | 97.7 | 3 | 3 | 0 / 0 | B | M-SSIM-FLOOR: page SSIM 0.96695 is below RUBRIC §4's floor of 0.9700, over 2143890 window position(s) |
