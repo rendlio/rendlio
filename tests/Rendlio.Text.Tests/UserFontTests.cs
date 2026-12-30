@@ -270,10 +270,10 @@ public sealed class UserFontTests
         run.Shaper.Usage.GidToUnicode(font)[0].ShouldBe("ก");
 
         run.ShapeText("ข");
-        run.Shaper.Usage.GidToUnicode(font).ShouldNotContainKey((ushort)0);
+        run.Shaper.Usage.GidToUnicode(font).Keys.ShouldNotContain((ushort)0);
 
         run.ShapeText("ก");
-        run.Shaper.Usage.GidToUnicode(font).ShouldNotContainKey((ushort)0, "the order of the cells must not matter");
+        run.Shaper.Usage.GidToUnicode(font).Keys.ShouldNotContain((ushort)0, "the order of the cells must not matter");
     }
 
     private static FontDescriptorFacts Facts(byte[] face)
