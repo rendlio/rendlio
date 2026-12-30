@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.IO.Compression;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -214,6 +216,65 @@ public sealed class ToolPackageContentTests(PackedTool package) : IClassFixture<
         package.EntryNames.ShouldContain(ToolManifest);
         package.EntryNames.ShouldContain("README.md");
         package.EntryNames.ShouldContain(ToolFolder + "Rendlio.Cli.dll");
+    }
+
+    [Fact]
+    public void Nothing_is_in_the_package_that_nothing_in_it_refers_to()
+    {
+        // PDFsharp's package brings nine assemblies and the engine needs three; one of the others embeds
+        // six fonts that Microsoft licenses for its own products only, and 1.0.2 shipped it. So the rule
+        // is about every assembly and names none: start at the command, follow the references, and what
+        // is never reached does not belong in a download (docs/adr/022).
+        Dictionary<string, string[]> references = ReferencesByAssembly();
+        references.ShouldContainKey("Rendlio.Cli");
+
+        var reached = new HashSet<string>(StringComparer.Ordinal);
+        var pending = new Stack<string>(["Rendlio.Cli"]);
+        while (pending.TryPop(out string? name))
+        {
+            if (references.TryGetValue(name, out string[]? next) && reached.Add(name))
+            {
+                Array.ForEach(next, pending.Push);
+            }
+        }
+
+        references.Keys.Except(reached).ShouldBeEmpty(
+            $"{package.Description} carries assemblies that nothing in it refers to. src/Rendlio.Cli says "
+            + "which files of a package it keeps out (KeepUnusedPackageFilesOut); add these there, or, if one "
+            + "is loaded by name at run time, say so here.");
+    }
+
+    /// <summary>Every managed assembly in the tool folder, with the assemblies it refers to.</summary>
+    private Dictionary<string, string[]> ReferencesByAssembly()
+    {
+        var references = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        using ZipArchive archive = ZipFile.OpenRead(package.PackagePath);
+        foreach (ZipArchiveEntry entry in archive.Entries.Where(static entry =>
+            entry.FullName.StartsWith(ToolFolder, StringComparison.Ordinal)
+            && entry.Name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)))
+        {
+            using var bytes = new MemoryStream((int)entry.Length);
+            using (Stream stream = entry.Open())
+            {
+                stream.CopyTo(bytes);
+            }
+
+            bytes.Position = 0;
+            using var image = new PEReader(bytes);
+            if (!image.HasMetadata)
+            {
+                continue;
+            }
+
+            MetadataReader metadata = image.GetMetadataReader();
+            references[Path.GetFileNameWithoutExtension(entry.Name)] =
+            [
+                .. metadata.AssemblyReferences.Select(handle =>
+                    metadata.GetString(metadata.GetAssemblyReference(handle).Name)),
+            ];
+        }
+
+        return references;
     }
 
     [Fact]

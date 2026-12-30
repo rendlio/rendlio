@@ -204,4 +204,29 @@
                       LogicalName="Rendlio.Cli.regional-profile.v1.schema.json" />
   </ItemGroup>
 
+  <!-- WHAT THE PACKAGES BRING AND NOTHING HERE USES, kept out of every download. PDFsharp's one package
+       holds nine assemblies and the engine uses three of them. Among the other six,
+       PdfSharp.WPFonts.dll embeds six Segoe WP faces whose own licence text allows them only inside the
+       Microsoft product they came with; 1.0.0 to 1.0.2 carried them (docs/adr/022). The five packages
+       below come with PDFsharp too, and nothing that is left refers to them.
+
+       By name to KEEP for PDFsharp, so that an assembly a later version adds stays out until somebody
+       has looked at it. ResolvePackageAssets is where a build, a publish and the .deps.json all take
+       their files from, so one removal settles the three. ToolPackageContentTests packs the project and
+       fails on any assembly that nothing in the package refers to. -->
+  <Target Name="KeepUnusedPackageFilesOut" AfterTargets="ResolvePackageAssets">
+    <PropertyGroup>
+      <_PdfSharpAssembliesUsed>;PdfSharp;PdfSharp.Shared;PdfSharp.System;</_PdfSharpAssembliesUsed>
+      <_PackagesNothingUses>;Microsoft.Extensions.DependencyInjection;Microsoft.Extensions.Logging;Microsoft.Extensions.Options;Microsoft.Extensions.Primitives;System.Security.Cryptography.Pkcs;</_PackagesNothingUses>
+    </PropertyGroup>
+    <ItemGroup>
+      <RuntimeCopyLocalItems Remove="@(RuntimeCopyLocalItems)"
+                             Condition="'%(NuGetPackageId)' == 'PDFsharp' and !$(_PdfSharpAssembliesUsed.Contains(';%(Filename);'))" />
+      <RuntimeCopyLocalItems Remove="@(RuntimeCopyLocalItems)"
+                             Condition="$(_PackagesNothingUses.Contains(';%(NuGetPackageId);'))" />
+      <RuntimeTargetsCopyLocalItems Remove="@(RuntimeTargetsCopyLocalItems)"
+                                    Condition="$(_PackagesNothingUses.Contains(';%(NuGetPackageId);'))" />
+    </ItemGroup>
+  </Target>
+
 </Project>

@@ -205,7 +205,11 @@ RUN dotnet publish src/Rendlio.Cli/Rendlio.Cli.csproj -c Release -o /out/real-cl
         echo "the engine CLI publish produced neither 'rendlio' nor 'Rendlio.Cli'" >&2; exit 1; \
       fi; \
       cp /out/real-cli/Rendlio.Cli /out/real-cli/rendlio && chmod +x /out/real-cli/rendlio; \
-    fi
+    fi \
+ && find /out/real-cli/runtimes -mindepth 1 -maxdepth 1 ! -name linux-x64 -exec rm -rf {} + \
+ && test -s /out/real-cli/runtimes/linux-x64/native/libSkiaSharp.so
+# The last two lines keep one platform's native libraries of the fifteen a publish without a runtime
+# identifier lays down (ADR-022): the image is linux/amd64, and nothing in it can load the others.
 
 # THE SELECTION, and the only place CLI_SOURCE is read. /out/cli is what the final stage puts at
 # /opt/rendlio; both candidates are already published above, so this is a copy and not a build,
