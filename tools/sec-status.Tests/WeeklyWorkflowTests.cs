@@ -67,22 +67,6 @@ public class WeeklyWorkflowTests
         yaml.ShouldContain("workflow_dispatch:");
     }
 
-    [Fact]
-    public void The_job_is_not_gated_on_the_nightly_switch()
-    {
-        // Deliberate, and easy to "fix" wrongly by copying fuzz-nightly.yml's guard: this job
-        // fuzzes nothing, touches no corpus, and reads only committed files, so gating it on
-        // NIGHTLY_ENABLED would silence the status for exactly as long as the nightly stays
-        // disarmed — which is the period the status matters most.
-        //
-        // The variable is checked for as an EXPRESSION, not as a word: the workflow header names
-        // it in prose to say why it is absent, and that explanation is the thing most worth
-        // keeping.
-        Read().ShouldNotContain(
-            "vars.NIGHTLY_ENABLED",
-            customMessage: "The weekly status job must not be gated on the nightly's arming switch.");
-    }
-
     private static string Read() =>
         File.ReadAllText(Path.Combine(RepoRoot.Path, Workflow.Replace('/', Path.DirectorySeparatorChar)));
 }

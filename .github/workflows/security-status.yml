@@ -6,9 +6,8 @@
 # is a number nobody can check.
 #
 # Runs Friday morning UTC so the artifact is waiting before the scoreboard is written, and on
-# workflow_dispatch for a mid-week answer. Unlike fuzz-nightly.yml this job is NOT gated on
-# NIGHTLY_ENABLED: it is a two-minute build-and-read of committed files, it touches no corpus,
-# and it does not fuzz anything. Its inputs are spec/features.yaml, spec/fixtures/**,
+# workflow_dispatch for a mid-week answer. It is a two-minute build-and-read of committed files, it
+# touches no corpus, and it does not fuzz anything. Its inputs are spec/features.yaml, spec/fixtures/**,
 # spec/fuzz-corpus/** and spec/fuzz-crashes.json — all in the checkout.
 #
 # The job is green whenever the document could be produced. An OPEN CRASH IS NOT A FAILURE
@@ -17,6 +16,9 @@
 # the status itself cannot be trusted — a ledger that will not parse or that says something
 # impossible. Turning "there is an open crash" into a red weekly job would train everyone to
 # ignore the one signal this file exists to carry.
+#
+# Beside it stands a second job, `dependency-updates`: it looks at Dependabot's last runs, which
+# nothing else here sees, and is red when they fail or when their pull requests do not arrive.
 
 name: security-status
 
@@ -83,3 +85,46 @@ jobs:
           path: artifacts/security-status.json
           if-no-files-found: error
           retention-days: 90
+
+  # Dependabot's runs are GitHub's own: no file here starts them, and nobody is told when one fails. It is as quiet when
+  # it works out updates and none arrives: on 28 December 2026 its three runs ended well, asked for sixteen pull
+  # requests, and there was not one. A week with nothing to update looks the same from outside. So the last run of each
+  # kind is read: how it ended, how many pull requests it asked for, and how many are there.
+  dependency-updates:
+    name: dependency updates arrive
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      pull-requests: read
+    steps:
+      - name: The last Dependabot run of each kind ended well, and its pull requests are there
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          runs=$(gh run list --workflow 'Dependabot Updates' --limit 60 --json databaseId,displayTitle,conclusion,createdAt,status \
+            --jq '[.[] | select(.status == "completed") | . + {kind: (.displayTitle | sub(" - Update #.*"; ""))}]
+                  | group_by(.kind) | .[] | max_by(.createdAt) | [.databaseId, .conclusion, .createdAt, .kind] | @tsv')
+          if [ -z "$runs" ]; then
+            echo '::error::Dependabot has not run here: .github/dependabot.yml promises a run every Monday.'
+            exit 1
+          fi
+          red=0 asked=0 since=9999
+          while IFS=$'\t' read -r id end created kind; do
+            wanted=$(gh run view "$id" --log | grep -c 'POST /update_jobs/[0-9]*/create_pull_request') || true
+            echo "$kind: $end on $created, $wanted pull request(s) asked for."
+            asked=$((asked + wanted))
+            if [[ "$created" < "$since" ]]; then since=$created; fi
+            if [ "$end" != success ]; then
+              echo "::error::The last Dependabot run for $kind ended with '$end': $GITHUB_SERVER_URL/$GH_REPO/actions/runs/$id"
+              red=1
+            fi
+          done <<< "$runs"
+          there=$(gh pr list --state all --author app/dependabot --limit 200 --json createdAt \
+            --jq "[.[] | select(.createdAt >= \"$since\")] | length")
+          if [ "$there" -lt "$asked" ]; then
+            echo "::error::Dependabot asked for $asked pull request(s) since $since and $there are there. A rule for branches can refuse its dependabot/ branches."
+            red=1
+          fi
+          exit "$red"
