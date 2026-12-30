@@ -244,6 +244,32 @@ public sealed class ToolPackageContentTests(PackedTool package) : IClassFixture<
             + "is loaded by name at run time, say so here.");
     }
 
+    [Fact]
+    public void Everything_an_assembly_in_the_package_refers_to_is_there()
+    {
+        // The other direction. src/Rendlio.Cli names the assemblies of PDFsharp it KEEPS, so one that a
+        // later PDFsharp needs would stay out in silence, and the command would fail on a user's computer
+        // at the first page that reaches it. What the package does not hold, .NET itself has to.
+        Dictionary<string, string[]> references = ReferencesByAssembly();
+        HashSet<string> dotnet =
+        [
+            .. Directory.EnumerateFiles(Path.GetDirectoryName(typeof(object).Assembly.Location)!, "*.dll")
+                .Select(static file => Path.GetFileNameWithoutExtension(file)),
+        ];
+
+        string[] missing =
+        [
+            .. references
+                .SelectMany(static assembly => assembly.Value.Select(name => $"{name} (for {assembly.Key})"))
+                .Where(line => line.Split(' ')[0] is var name && !references.ContainsKey(name) && !dotnet.Contains(name))
+                .Order(StringComparer.Ordinal),
+        ];
+
+        missing.ShouldBeEmpty(
+            $"{package.Description} lacks assemblies that others in it refer to. If src/Rendlio.Cli keeps them "
+            + "out (KeepUnusedPackageFilesOut), they are used now and belong in the package.");
+    }
+
     /// <summary>Every managed assembly in the tool folder, with the assemblies it refers to.</summary>
     private Dictionary<string, string[]> ReferencesByAssembly()
     {

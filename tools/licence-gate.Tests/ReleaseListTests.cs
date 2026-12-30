@@ -117,6 +117,49 @@ public sealed class ReleaseListTests
         InImage(repo).ShouldBeNull();
     }
 
+    [Fact]
+    public void A_second_merge_of_a_release_writes_the_same_bytes_and_forgets_what_it_is_not_given()
+    {
+        using TestRepo repo = Tree();
+        repo.Write("run/linux-x64.json", """
+            { "runtimeOptions": { "includedFrameworks": [{ "name": "Microsoft.NETCore.App", "version": "10.0.16" }] } }
+            """);
+        repo.Write("run/image.txt", $"{Hash("library")}  ./runtimes/linux-x64/native/libcontoso_shim.so\n");
+        repo.Write("run/dotnet.txt", "Microsoft.NETCore.App 10.0.17 [/usr/share/dotnet/shared/Microsoft.NETCore.App]\n");
+        string[] whole = [.. WithImage(Base), "--self-contained", "linux-x64=run/linux-x64.json"];
+
+        repo.Run(whole).ExitCode.ShouldBe(0);
+        byte[] first = File.ReadAllBytes(repo.Absolute(Bom));
+        repo.Run(whole).ExitCode.ShouldBe(0);
+
+        File.ReadAllBytes(repo.Absolute(Bom)).ShouldBe(first);
+        References(repo).Length.ShouldBe(11, "eight parts of the package, one runtime, one .NET and one base image");
+
+        // Without the archive and the image, nothing of theirs may stay behind from the run before.
+        repo.Run("sbom-merge", "--sbom", Bom, "--package", Package).ExitCode.ShouldBe(0);
+        References(repo).Length.ShouldBe(8);
+        InImage(repo).ShouldBeNull();
+    }
+
+    [Fact]
+    public void A_runtime_configuration_that_brings_no_runtime_is_DEP001_and_exit_2()
+    {
+        // The configuration of an ordinary build has the same name one folder up, and says which .NET the
+        // program ASKS for. A list made from it would give the archives a version they do not have.
+        using TestRepo repo = Tree();
+        byte[] before = File.ReadAllBytes(repo.Absolute(Bom));
+        repo.Write("run/asks.json", """
+            { "runtimeOptions": { "framework": { "name": "Microsoft.NETCore.App", "version": "10.0.0" } } }
+            """);
+
+        ToolRun run = repo.Run(
+            "sbom-merge", "--sbom", Bom, "--package", Package, "--self-contained", "linux-x64=run/asks.json");
+
+        run.ExitCode.ShouldBe(2);
+        run.Findings.ShouldHaveSingleItem().ShouldContain("is not of a self-contained publish");
+        File.ReadAllBytes(repo.Absolute(Bom)).ShouldBe(before);
+    }
+
     [Theory]
     [InlineData("", "Microsoft.NETCore.App 10.0.17 [/x]", Base, "names no file")]
     [InlineData("rendlio", "", Base, "names no Microsoft.NETCore.App")]

@@ -387,6 +387,26 @@ public sealed class NativeComponentTests
             finding.Text.Contains("crate 'serde' is not an object", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData("true")]
+    [InlineData("null")]
+    [InlineData("\"false\"")]
+    public void A_crate_is_marked_as_not_linked_with_false_and_with_nothing_else(string value)
+    {
+        // The mark takes a crate out of a release's list, so a value that only looks like it is an error
+        // and never a guess.
+        const string Fields = "\"version\": \"1.0.229\", \"licence\": \"MIT\"";
+
+        Findings(Json(NativeJson.Replace(Fields, $"{Fields}, \"linked\": {value}", StringComparison.Ordinal)))
+            .ShouldContain(finding => finding.Text.Contains(
+                $"nativeComponents '{Id}': crate 'serde': 'linked' may only be false",
+                StringComparison.Ordinal));
+
+        PolicyLoader.Parse(Json(NativeJson.Replace(Fields, $"{Fields}, \"linked\": false", StringComparison.Ordinal)))
+            .Policy.ShouldNotBeNull().NativeComponents.ShouldHaveSingleItem().Crates.ShouldHaveSingleItem()
+            .Linked.ShouldBeFalse();
+    }
+
     [Fact]
     public void An_unknown_field_on_a_native_entry_is_rejected()
     {
