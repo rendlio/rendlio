@@ -20,6 +20,7 @@ internal static class PolicyLoader
         "ciOnlyTools",
         "vendoredAssets",
         "nativeComponents",
+        "packagedNatives",
         "packages",
     ];
 
@@ -38,13 +39,19 @@ internal static class PolicyLoader
         "upstreamCommit",
         "cargoLock",
         "crateLicences",
+        "rustVersion",
         "rids",
         "crates",
         "evidence",
         "why",
     ];
 
-    private static readonly string[] CrateFields = ["name", "version", "licence"];
+    private static readonly string[] CrateFields = ["name", "version", "licence", "linked"];
+
+    private static readonly string[] PackagedFields = ["id", "version", "packages", "parts", "evidence"];
+
+    private static readonly string[] PartFields =
+        ["name", "version", "licence", "in", "probes", "evidence", "offListReason"];
 
     /// <summary>What one load produced: a policy, or the findings that stopped it.</summary>
     /// <param name="Policy">The parsed policy, or <see langword="null"/> when anything was wrong.</param>
@@ -110,6 +117,7 @@ internal static class PolicyLoader
             IReadOnlyList<CiOnlyTool> tools = ReadTools(root, findings);
             IReadOnlyList<VendoredAsset> vendored = ReadVendoredAssets(root, findings);
             IReadOnlyList<NativeComponent> native = ReadNativeComponents(root, findings);
+            IReadOnlyList<PackagedNative> packaged = ReadPackagedNatives(root, findings);
             IReadOnlyList<PolicyPackage> packages = ReadPackages(root, findings);
 
             return findings.Count > 0
@@ -122,7 +130,10 @@ internal static class PolicyLoader
                         tools,
                         vendored,
                         native,
-                        packages),
+                        packages)
+                    {
+                        PackagedNatives = packaged,
+                    },
                     findings,
                     Unreadable: false);
         }
@@ -248,6 +259,7 @@ internal static class PolicyLoader
             string? upstreamCommit = ReadString(element, "upstreamCommit");
             string? cargoLock = ReadString(element, "cargoLock");
             string? crateLicences = ReadString(element, "crateLicences");
+            string? rustVersion = ReadString(element, "rustVersion");
             string? evidence = ReadString(element, "evidence");
             List<string> rids = ReadStrings(element, "rids", findings, required: false);
             ReportMissing(
@@ -261,6 +273,7 @@ internal static class PolicyLoader
                 ("upstreamCommit", upstreamCommit),
                 ("cargoLock", cargoLock),
                 ("crateLicences", crateLicences),
+                ("rustVersion", rustVersion),
                 ("evidence", evidence));
             if (rids.Count == 0)
             {
@@ -278,7 +291,10 @@ internal static class PolicyLoader
                 rids,
                 ReadCrates(element, label, findings),
                 evidence ?? "",
-                ReadString(element, "why")));
+                ReadString(element, "why"))
+            {
+                RustVersion = rustVersion ?? "",
+            });
         }
 
         CheckOrderAndDuplicates(
@@ -330,7 +346,15 @@ internal static class PolicyLoader
                 continue;
             }
 
-            crates.Add(new CrateAttestation(name, version, licence));
+            bool marked = crate.TryGetProperty("linked", out JsonElement linked);
+            if (marked && linked.ValueKind != JsonValueKind.False)
+            {
+                // Only the exception is written down. A crate nobody marked is one that ships.
+                findings.Add(Policy(Message.Dep002BadLinked(label, name)));
+                continue;
+            }
+
+            crates.Add(new CrateAttestation(name, version, licence) { Linked = !marked });
         }
 
         if (!any)
@@ -343,6 +367,98 @@ internal static class PolicyLoader
             [.. crates.Select(static crate => crate.Key)],
             findings);
         return crates;
+    }
+
+    /// <summary>
+    /// The <c>packagedNatives</c> section: what the prebuilt native libraries inside NuGet packages are
+    /// compiled from. Required, and allowed to be empty, as the other sections are.
+    /// </summary>
+    private static List<PackagedNative> ReadPackagedNatives(JsonElement root, List<Finding> findings)
+    {
+        var entries = new List<PackagedNative>();
+        if (!root.TryGetProperty(Message.PackagedSection, out JsonElement array)
+            || array.ValueKind != JsonValueKind.Array)
+        {
+            findings.Add(Policy(Message.Dep002MissingField(Message.PackagedSection)));
+            return entries;
+        }
+
+        foreach (JsonElement element in array.EnumerateArray())
+        {
+            string? id = ReadString(element, "id");
+            string label = id ?? "(unnamed)";
+            RejectUnknownFields(element, PackagedFields, findings, field => Message.Dep002EntryUnknownField(
+                Message.PackagedSection, label, field, string.Join(", ", PackagedFields)));
+
+            string? version = ReadString(element, "version");
+            string? evidence = ReadString(element, "evidence");
+            List<string> packages = ReadStrings(element, "packages", findings, required: false);
+            List<PackagedPart> parts = ReadParts(element, label, findings);
+            ReportMissing(
+                Message.PackagedSection,
+                label,
+                findings,
+                ("id", id),
+                ("version", version),
+                ("packages", packages.Count == 0 ? null : "present"),
+                ("parts", parts.Count == 0 ? null : "present"),
+                ("evidence", evidence));
+
+            entries.Add(new PackagedNative(label, version ?? "", packages, parts, evidence ?? ""));
+        }
+
+        CheckOrderAndDuplicates(Message.PackagedSection, [.. entries.Select(static entry => entry.Id)], findings);
+        return entries;
+    }
+
+    private static List<PackagedPart> ReadParts(JsonElement element, string label, List<Finding> findings)
+    {
+        var parts = new List<PackagedPart>();
+        if (!element.TryGetProperty("parts", out JsonElement array) || array.ValueKind != JsonValueKind.Array)
+        {
+            return parts;
+        }
+
+        foreach (JsonElement part in array.EnumerateArray())
+        {
+            string? name = ReadString(part, "name");
+            string partLabel = $"{label}/{name ?? "(unnamed)"}";
+            RejectUnknownFields(part, PartFields, findings, field => Message.Dep002EntryUnknownField(
+                Message.PackagedSection, partLabel, field, string.Join(", ", PartFields)));
+
+            string? licence = ReadString(part, "licence");
+            string? evidence = ReadString(part, "evidence");
+            List<string> families = ReadStrings(part, "in", findings, required: false);
+            List<string> probes = ReadStrings(part, "probes", findings, required: false);
+            ReportMissing(
+                Message.PackagedSection,
+                partLabel,
+                findings,
+                ("name", name),
+                ("licence", licence),
+                ("in", part.TryGetProperty("in", out _) ? "present" : null),
+                ("probes", probes.Count > 0 || (families.Count > 0 && evidence is not null) ? "present" : null));
+            foreach (string family in families
+                .Where(static family => !PackagedNative.Families.Contains(family, StringComparer.Ordinal)))
+            {
+                findings.Add(Policy(Message.Dep002BadFamily(partLabel, family)));
+            }
+
+            parts.Add(new PackagedPart(
+                name ?? "",
+                ReadString(part, "version") ?? "",
+                licence ?? "",
+                families,
+                probes,
+                evidence ?? "",
+                ReadString(part, "offListReason") ?? ""));
+        }
+
+        CheckOrderAndDuplicates(
+            $"{Message.PackagedSection} '{label}' parts",
+            [.. parts.Select(static part => part.Name)],
+            findings);
+        return parts;
     }
 
     private static List<PolicyPackage> ReadPackages(JsonElement root, List<Finding> findings)

@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 
 namespace Rendlio.Tools.LicenceGate;
 
@@ -136,6 +137,10 @@ internal static class Program
         Dictionary<string, NuspecLicence> observed = command.NoNuspecCheck
             ? new Dictionary<string, NuspecLicence>(StringComparer.Ordinal)
             : NuspecLicenceReader.Read(NuspecLicenceReader.PackagesRoot(), distinct);
+        if (!command.NoNuspecCheck)
+        {
+            native = PackagedNativeScanner.Scan(NuspecLicenceReader.PackagesRoot(), policy, scanned.Graph, native);
+        }
 
         IReadOnlyList<Finding> findings = PolicyEvaluator.Evaluate(
             policy,
@@ -152,7 +157,8 @@ internal static class Program
                 PolicyEvaluator.ProjectCount(scanned.Graph),
                 observed.Count,
                 policy.VendoredAssets.Sum(static asset => asset.Paths.Count),
-                policy.NativeComponents.Sum(static component => component.Crates.Count)));
+                policy.NativeComponents.Sum(static component => component.Crates.Count),
+                native.Images.Count));
             return ExitCode.Success;
         }
 
@@ -175,22 +181,47 @@ internal static class Program
         // what lets the messages quote the argument as given instead of an absolute path that would
         // put a machine and user name in a CI log.
         string display = command.Sbom!.Replace('\\', '/');
+        ReleaseContents? release = null;
+        if (command.Package is { } package)
+        {
+            try
+            {
+                release = ReleaseContents.Read(
+                    FromRoot(repoRoot, package),
+                    package.Replace('\\', '/'),
+                    [.. command.SelfContained.Select(one => (one.Rid, FromRoot(repoRoot, one.Path)))],
+                    command.ImageFiles is null ? null : FromRoot(repoRoot, command.ImageFiles));
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException
+                or JsonException or KeyNotFoundException)
+            {
+                stderr.WriteLine(Message.Dep001CannotRead(package.Replace('\\', '/'), ex.Message));
+                stdout.WriteLine(Message.Unreadable(1));
+                return ExitCode.Unreadable;
+            }
+        }
+
         SbomMerge.Result merged = SbomMerge.Merge(
             policy,
             vendored,
             native,
-            Path.IsPathRooted(command.Sbom)
-                ? Path.GetFullPath(command.Sbom)
-                : RepoLocator.Absolute(repoRoot, display),
-            display);
+            FromRoot(repoRoot, command.Sbom),
+            display,
+            release);
 
         if (merged.Findings.Count == 0)
         {
+            if (merged.LeftOut is { } left)
+            {
+                stdout.WriteLine(Message.SbomLeftOut(left.Packages, left.Files, left.Crates, release!.Display));
+            }
+
             stdout.WriteLine(Message.SbomMerged(
-                policy.VendoredAssets.Count,
+                merged.Assets,
                 merged.Components,
                 merged.NativeComponents,
                 merged.Crates,
+                merged.Parts,
                 display));
             return ExitCode.Success;
         }
@@ -201,6 +232,9 @@ internal static class Program
             : Message.Violated(merged.Findings.Count));
         return merged.Unreadable ? ExitCode.Unreadable : ExitCode.Findings;
     }
+
+    private static string FromRoot(string repoRoot, string path) =>
+        Path.IsPathRooted(path) ? Path.GetFullPath(path) : RepoLocator.Absolute(repoRoot, path.Replace('\\', '/'));
 
     private static int RunSelfTest(
         DependencyPolicy policy,
@@ -242,7 +276,8 @@ internal enum Verb
 /// <summary>
 /// Parsed command line:
 /// <c>licence-gate [check|self-test] [--repo-root path] [--require-nuspec] [--no-nuspec-check]</c>
-/// or <c>licence-gate sbom-merge --sbom path [--repo-root path]</c>.
+/// or <c>licence-gate sbom-merge --sbom path [--package nupkg [--self-contained rid=path]…
+/// [--image-files path]] [--repo-root path]</c>.
 /// </summary>
 internal sealed record CommandLine(
     Verb Verb,
@@ -251,6 +286,15 @@ internal sealed record CommandLine(
     bool NoNuspecCheck,
     string? Sbom)
 {
+    /// <summary>The finished tool package, whose contents the bill of materials is cut to.</summary>
+    internal string? Package { get; init; }
+
+    /// <summary>The runtime configuration of each self-contained archive.</summary>
+    internal IReadOnlyList<(string Rid, string Path)> SelfContained { get; init; } = [];
+
+    /// <summary>What <c>sha256sum</c> printed for the files of the container image.</summary>
+    internal string? ImageFiles { get; init; }
+
     internal static bool TryParse(string[] args, out CommandLine command, out string? usageError)
     {
         command = new CommandLine(Verb.Check, null, RequireNuspec: false, NoNuspecCheck: false, Sbom: null);
@@ -259,6 +303,9 @@ internal sealed record CommandLine(
         Verb verb = Verb.Check;
         string? repoRoot = null;
         string? sbom = null;
+        string? package = null;
+        string? imageFiles = null;
+        var selfContained = new List<(string Rid, string Path)>();
         bool requireNuspec = false;
         bool noNuspecCheck = false;
         bool verbSeen = false;
@@ -286,6 +333,35 @@ internal sealed record CommandLine(
                     }
 
                     sbom = args[i];
+                    break;
+
+                case "--package":
+                case "--image-files":
+                case "--self-contained":
+                    if (++i >= args.Length)
+                    {
+                        usageError = Message.UsageMissingValue(arg);
+                        return false;
+                    }
+
+                    if (arg == "--package")
+                    {
+                        package = args[i];
+                    }
+                    else if (arg == "--image-files")
+                    {
+                        imageFiles = args[i];
+                    }
+                    else if (args[i].Split('=', 2) is [{ Length: > 0 } rid, { Length: > 0 } path])
+                    {
+                        selfContained.Add((rid, path));
+                    }
+                    else
+                    {
+                        usageError = Message.UsageSelfContained(args[i]);
+                        return false;
+                    }
+
                     break;
 
                 case "--require-nuspec":
@@ -328,7 +404,19 @@ internal sealed record CommandLine(
             return false;
         }
 
-        command = new CommandLine(verb, repoRoot, requireNuspec, noNuspecCheck, sbom);
+        if ((package is not null && verb != Verb.SbomMerge)
+            || (package is null && (imageFiles is not null || selfContained.Count > 0)))
+        {
+            usageError = Message.UsageReleaseUnexpected();
+            return false;
+        }
+
+        command = new CommandLine(verb, repoRoot, requireNuspec, noNuspecCheck, sbom)
+        {
+            Package = package,
+            SelfContained = selfContained,
+            ImageFiles = imageFiles,
+        };
         return true;
     }
 

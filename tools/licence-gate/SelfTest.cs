@@ -119,6 +119,13 @@ internal static class SelfTest
             NativeFixture(policy, native);
         CrateAttestation crate = component.Crates[0];
 
+        // And one prebuilt library, with files that hold exactly what the policy records for it. The
+        // files are made here, because this verb reads no package cache.
+        (DependencyPolicy packagedPolicy, NativeInventory packagedBase, PackagedNative library) =
+            PackagedFixture(policy, native);
+        PackagedPart present = library.Parts.First(static part => part.In.Count > 0 && part.Probes.Count > 0);
+        PackagedPart absent = library.Parts.First(static part => part.In.Count == 0);
+
         return
         [
             new Scenario(
@@ -517,8 +524,128 @@ internal static class SelfTest
                 vendored,
                 nativeBase.WithLockFiles("native/contoso-undeclared/Cargo.lock"),
                 ["DEP017"]),
+
+            Packaged("prebuilt-library-as-recorded", packagedPolicy, packagedBase),
+
+            Packaged(
+                "prebuilt-library-holds-a-banned-licence-family",
+                Changing(packagedPolicy, library, present with { Licence = "LGPL-2.1-or-later", OffListReason = "said" }),
+                packagedBase,
+                "DEP005"),
+
+            Packaged(
+                "prebuilt-library-holds-an-unlisted-licence-and-no-word-why",
+                Changing(packagedPolicy, library, present with { Licence = "EPL-2.0", OffListReason = "" }),
+                packagedBase,
+                "DEP004"),
+
+            Packaged(
+                "prebuilt-library-holds-what-is-recorded-as-absent",
+                packagedPolicy,
+                packagedBase with
+                {
+                    Images =
+                    [
+                        .. packagedBase.Images.Skip(1),
+                        packagedBase.Images[0] with
+                        {
+                            Found = new HashSet<string>(packagedBase.Images[0].Found, StringComparer.Ordinal)
+                            {
+                                absent.Probes[0],
+                            },
+                        },
+                    ],
+                },
+                "DEP019"),
+
+            Packaged(
+                "prebuilt-library-lost-what-is-recorded-as-present",
+                packagedPolicy,
+                packagedBase with
+                {
+                    Images =
+                    [
+                        .. packagedBase.Images.Select(image => image with
+                        {
+                            Found = new HashSet<string>(image.Found.Except(present.Probes), StringComparer.Ordinal),
+                        }),
+                    ],
+                },
+                "DEP019"),
+
+            Packaged(
+                "prebuilt-library-nobody-measured",
+                packagedPolicy,
+                packagedBase with { Packages = [.. packagedBase.Packages, new("Contoso.Native", "1.0.0", CliLock)] },
+                "DEP020"),
+
+            Packaged(
+                "prebuilt-library-at-a-version-nobody-measured",
+                packagedPolicy,
+                packagedBase with { Packages = [packagedBase.Packages[0] with { Version = "999.0.0" }] },
+                "DEP020"),
         ];
+
+        Scenario Packaged(string name, DependencyPolicy changed, NativeInventory inventory, params string[] codes) =>
+            new(name, changed, graph, observed, RequireNuspec: false, vendored, inventory, codes);
     }
+
+    /// <summary>The lock file the packages of a prebuilt library are found through.</summary>
+    private const string CliLock = "src/Rendlio.Cli/packages.lock.json";
+
+    /// <summary>
+    /// A prebuilt library to mutate: the policy's first, or a made-up one where the policy has none, with
+    /// one file per platform family that contains the probes the policy records for it.
+    /// </summary>
+    private static (DependencyPolicy Policy, NativeInventory Native, PackagedNative Library) PackagedFixture(
+        DependencyPolicy policy,
+        NativeInventory native)
+    {
+        PackagedNative library = policy.PackagedNatives.Count > 0
+            ? policy.PackagedNatives[0]
+            : new PackagedNative(
+                "libContoso",
+                "1.0.0",
+                ["Contoso.NativeAssets"],
+                [
+                    new PackagedPart("contoso", "", policy.AllowedLicences[0], ["linux"], ["contoso text"], "", ""),
+                    new PackagedPart("fabrikam", "", "LGPL-2.1-or-later", [], ["fabrikam text"], "", ""),
+                ],
+                "deliberate self-test fixture — not a real library");
+
+        return (
+            policy with { PackagedNatives = [library, .. policy.PackagedNatives.Skip(1)] },
+            native with
+            {
+                Packages = [.. library.Packages.Select(id => new NativePackage(id, library.Version, CliLock))],
+                Images =
+                [
+                    .. library.Parts.SelectMany(static part => part.In).Distinct(StringComparer.Ordinal)
+                        .Select(family => new NativeImage(
+                            library.Id,
+                            family,
+                            $"{library.Packages[0]} {library.Version}: runtimes/{family}/native/{library.Id}",
+                            new HashSet<string>(
+                                library.Parts
+                                    .Where(part => part.In.Contains(family, StringComparer.Ordinal))
+                                    .SelectMany(static part => part.Probes),
+                                StringComparer.Ordinal))),
+                ],
+            },
+            library);
+    }
+
+    /// <summary>The policy with one part of one prebuilt library replaced by <paramref name="part"/>.</summary>
+    private static DependencyPolicy Changing(DependencyPolicy policy, PackagedNative library, PackagedPart part) =>
+        policy with
+        {
+            PackagedNatives =
+            [
+                .. policy.PackagedNatives.Select(entry => ReferenceEquals(entry, library)
+                    ? entry with { Parts = [.. entry.Parts.Select(old => old.Name == part.Name ? part : old)] }
+                    : entry),
+            ],
+        };
 
     /// <summary>A crate name no attestation, lock file or snapshot in this repo carries.</summary>
     private const string Extra = "contoso-unattested-crate";

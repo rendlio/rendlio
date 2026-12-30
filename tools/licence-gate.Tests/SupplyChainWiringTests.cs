@@ -323,6 +323,20 @@ public sealed class SupplyChainWiringTests
     }
 
     [Fact]
+    public void The_Rust_release_the_policy_names_is_the_one_the_libraries_are_built_with()
+    {
+        // The list of components names the Rust standard library, which no lock file does.
+        string version = Policy().NativeComponents.ShouldHaveSingleItem().RustVersion;
+
+        foreach (string path in new[] { BuildWorkflow, ReleaseWorkflow })
+        {
+            Regex.Matches(Read(path), @"rustup toolchain install (\S+)")
+                .Select(static match => match.Groups[1].Value)
+                .ShouldBe([version], path);
+        }
+    }
+
+    [Fact]
     public void Build_ci_stays_on_linux_runners()
     {
         // The private-repo minutes budget (build.yml header) forbids a leg on another OS: a Windows

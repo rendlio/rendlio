@@ -190,6 +190,7 @@ public sealed class ReaderTests
           ],
           "vendoredAssets": [],
           "nativeComponents": [],
+          "packagedNatives": [],
           "packages": []
         }
         """;

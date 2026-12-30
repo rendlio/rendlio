@@ -48,6 +48,7 @@ Its inputs, all already in the repo:
 | each `nativeComponents` entry's committed `Cargo.lock` | every crate a native library's build resolves (§11) |
 | each `nativeComponents` entry's committed crate-licence snapshot | what each of those crates declares about its own licence — the crate's nuspec (§11) |
 | every `Cargo.lock` in the tree | the inverse check — a crate tree no entry names (§11) |
+| the native libraries of every restored package a `src/` project resolves | which of the recorded texts are in them, and the inverse check — a prebuilt library nobody measured (§12) |
 
 Pins are policed as well as resolved packages — for the banned-id check, the missing-entry check
 **and the licence checks** — because central package management makes the pin the point where a
@@ -78,9 +79,17 @@ with **no** lock file anywhere is a DEP001 failure rather than a vacuous pass.
     { "id": "rendlio-recalc-shim", "licence": "MIT",
       "upstreamUrl": "https://…", "upstreamTag": "v0.0.0", "upstreamCommit": "…",
       "cargoLock": "native/…/Cargo.lock", "crateLicences": "native/…/cargo-licences.json",
-      "rids": ["linux-x64", …],
-      "crates": [{ "name": "serde", "version": "1.0.229", "licence": "MIT" }, …],
+      "rustVersion": "1.98.0", "rids": ["linux-x64", …],
+      "crates": [{ "name": "serde", "version": "1.0.229", "licence": "MIT" },
+                 { "name": "cc", "version": "1.4.5", "licence": "MIT", "linked": false }, …],
       "evidence": "…", "why": "…" }
+  ],
+  "packagedNatives": [                     // what PREBUILT libraries inside packages hold (§12)
+    { "id": "libSkiaSharp", "version": "3.119.0", "packages": ["SkiaSharp.NativeAssets.Win32", …],
+      "parts": [{ "name": "FreeType", "version": "2.13.3", "licence": "FTL", "in": ["linux"],
+                  "probes": ["FREETYPE_PROPERTIES"], "offListReason": "…" },
+                { "name": "libmicrohttpd", "licence": "LGPL-2.1-or-later", "in": [], "probes": ["microhttpd"] }, …],
+      "evidence": "docs/adr/022-…" }
   ],
   "packages": [
     { "id": "PdfPig", "licence": "Apache-2.0", "evidence": "…",
@@ -100,7 +109,7 @@ with **no** lock file anywhere is a DEP001 failure rather than a vacuous pass.
   `patterns`, `licence` and `evidence` on every CI-only tool; `id`, `licence`, `manifest`, `paths`
   and `evidence` on every vendored asset; and every field but `why` on every native component,
   including a non-empty `rids` and a non-empty `crates` whose rows each carry `name`, `version` and
-  `licence`. `evidence` is the FS-00 §5 "licence check recorded"
+  `licence`; and the fields of §12 on every prebuilt library. `evidence` is the FS-00 §5 "licence check recorded"
   requirement in machine form — it must say where the licence was read from, because seven of the
   repo's packages declare no SPDX expression at all, and a font file carries none anywhere in its
   bytes, so neither can be admitted any other way.
@@ -108,7 +117,7 @@ with **no** lock file anywhere is a DEP001 failure rather than a vacuous pass.
   so adding a dependency is a one-line diff. A native component's `crates` rows are ordered and
   duplicate-checked on `name/version` rather than on the name, because one crate at two versions is
   an ordinary state of a crate tree and the two can be licensed differently.
-- All four lists are **required and may be empty**: a repo that vendors nothing says so with `[]`,
+- All the lists are **required and may be empty**: a repo that vendors nothing says so with `[]`,
   and so does one that ships no native library. A section deleted along with the components it
   described is a DEP002, not a silent return to no coverage.
 - The policy is a **mirror of pins ∪ graph**: an entry matching neither is stale and fails. The
@@ -121,7 +130,8 @@ with **no** lock file anywhere is a DEP001 failure rather than a vacuous pass.
 usage:
   licence-gate [check]     [--repo-root <path>] [--require-nuspec | --no-nuspec-check]
   licence-gate self-test   [--repo-root <path>]
-  licence-gate sbom-merge  --sbom <path> [--repo-root <path>]
+  licence-gate sbom-merge  --sbom <path> [--package <nupkg> [--self-contained <rid>=<path>]… [--image-files <path>]]
+                           [--repo-root <path>]
 ```
 
 - Default verb: `check`.
@@ -138,17 +148,22 @@ usage:
   as "this run also produced the artifact" when it did not. A relative value is resolved against the
   **repo root**, not the current directory (CI runs from the root, so the two agree there), and
   every message quotes it exactly as given so no absolute path reaches a CI log.
+- `--package` hands `sbom-merge` a finished tool package, and the list is then cut to what is in it
+  (§10). `--self-contained` names the `.runtimeconfig.json` of one archive's publish and
+  `--image-files` what `sha256sum` printed for the files of the container image; both only beside
+  `--package`, and all three only with this verb.
 - Findings → stderr, one per line, sorted by (file, code, text). Summary → stdout. All paths in
   output are repo-relative with forward slashes on every OS. No timestamps, durations or
   machine/user details in any output.
 - Exact summary lines (stdout):
-  - clean: `licence-gate: dependency policy clean — {p} packages across {j} projects, {n} nuspec licences cross-checked, {v} vendored files declared, {c} native crates attested, 0 errors`
+  - clean: `licence-gate: dependency policy clean — {p} packages across {j} projects, {n} nuspec licences cross-checked, {v} vendored files declared, {c} native crates attested, {l} prebuilt libraries read, 0 errors`
   - violated (after the findings): `licence-gate: {e} error(s) — dependency policy violated`
   - unreadable input (after the findings): `licence-gate: {e} error(s) — an input could not be read, so no verdict was reached`
   - self-test, per scenario: `  ok    {name} -> {codes}` / `  FAIL  {name} -> expected {codes}, got {codes}`
   - self-test, pass: `licence-gate: self-test passed — {n} scenarios, every deliberate violation was caught`
   - self-test, fail: `licence-gate: self-test FAILED — {f} of {n} scenarios did not produce the expected findings`
-  - sbom-merge: `licence-gate: merged {c} vendored component(s), {f} file(s), {n} native component(s), {k} crate(s), into {path}`
+  - sbom-merge: `licence-gate: merged {c} vendored component(s), {f} file(s), {n} native component(s), {k} crate(s), {p} part(s) of prebuilt libraries, into {path}`
+  - sbom-merge, before that line when `--package` is given: `licence-gate: left out what {package} does not contain: {a} package(s), {f} file(s), {k} crate(s)`
 - Exit codes: `0` clean · `1` findings · `2` an input was unreadable · `3` usage error · `4`
   unexpected exception (prints the stack trace).
 - **Exit 2 means no verdict was reached, and it beats exit 1.** Any DEP001 — an unparseable policy,
@@ -179,6 +194,8 @@ usage:
 | DEP016 | The policy and the manifest do not describe the same files, in either direction: a declared path with no manifest row, or a manifest row no entry declares. Either way the gate and the SBOM would be describing different sets. |
 | DEP017 | A `Cargo.lock` in the tree — anywhere but the unpublished discovery notes, §11's one carve-out — that no `nativeComponents` entry names. A crate tree here is built and shipped as a native library (FS-11 §5, FS-12 §15.1), so an unclaimed one is a whole dependency graph under no attestation — the §11 analogue of DEP015, and the rule that turns the section on when the first native component arrives. |
 | DEP018 | A component's `Cargo.lock` and its crate-licence snapshot do not describe the same crates, in either direction: a locked crate with no snapshot row (so nothing cross-checked its attestation), or a snapshot row the lock does not resolve (so the snapshot is stale). |
+| DEP019 | What is recorded about a download and what is in the file do not agree. In `check`: a part recorded as absent from a prebuilt library has left a text in it, or one recorded as present has left none on one of its platforms (§12). In `sbom-merge --package`: the package carries files of a package the list does not name, a file vendored under `src/` is nowhere in it, a library this repository builds is missing for a platform, or a crate marked `"linked": false` is named inside one (§10). Nothing is written then. |
+| DEP020 | A package a `src/` project resolves brings a prebuilt native library that no `packagedNatives` entry names, or that was measured at another version. The package's licence is that of its wrapper, so somebody has to look inside before it ships (ADR-022). |
 
 ## 6. The two FS-00 §5 exceptions, as executed assertions
 
@@ -288,7 +305,7 @@ detect one. `self-test` takes the **real** policy and the **real** graph, inject
 violation per scenario, and asserts the exact DEP codes come out — through the same
 `PolicyEvaluator.Evaluate` that `check` uses. Nothing is mocked.
 
-The matrix (38 scenarios) covers: a clean graph; an unrecorded package; a GPL licence recorded in
+The matrix (45 scenarios) covers: a clean graph; an unrecorded package; a GPL licence recorded in
 the policy, both on a resolved package **and on a pin nothing references**; a licence outside the
 allow list, likewise on both surfaces; the allow list itself widened to a copyleft family;
 `iText7`; a `HyperFormula` pin; an id with `GPL` in the name; a test-only package reaching `src/`;
@@ -302,7 +319,10 @@ undeclared vendorable binary under `src/`; and nine on the native section — a 
 a banned family, a crate attestation outside the allow list, a crate relicensed in its own snapshot,
 a crate declaring no licence at all, a locked crate with no attestation, an attestation the lock
 does not resolve, a locked crate the snapshot does not carry, a snapshot row the lock does not
-resolve, and a `Cargo.lock` no entry names.
+resolve, and a `Cargo.lock` no entry names; and seven on the prebuilt libraries — one as recorded, a
+part in a banned family, a part outside the allow list with no reason beside it, a part that is there
+and recorded as absent, one that is recorded and gone, a package nobody measured, and one at another
+version. The files those seven look into are made up, because this verb reads no package cache.
 
 The vendored and native scenarios take the real policy's first entry of each kind, and
 **synthesise one when the policy declares none**, the way `Entry()` synthesises a package. A matrix
@@ -403,6 +423,23 @@ attested crate. A crate **does** have a resolvable coordinate, so it carries
 `purl: pkg:cargo/<name>@<version>` — which is what lets a consumer's scanner match it against the
 RustSec advisory database instead of reading a name out of a description.
 
+Both sets are followed by what no lock file names either: the Rust standard library of each native
+component, and one `type: library` component per part of a prebuilt library (§12), with the library and
+the platforms in `properties`.
+
+**A build's list and a release's list answer two questions.** `build.yml` lists everything this
+repository resolves and declares, which is the set the gate polices. `release.yml` passes `--package`,
+and then the list names what is in the finished tool package and nothing else (ADR-022):
+
+- a NuGet package stays when the package's `.deps.json` gives it at least one file to load;
+- a vendored file stays when its SHA-256 is that of a file in the package or of a resource embedded in
+  one of its assemblies; one under `src/` that is not found is DEP019, because `src/` is what ships;
+- a crate marked `"linked": false` is left out: it is for another platform or only runs in the build;
+- each `--self-contained` archive adds the .NET runtime it carries, with the version read from its
+  runtime configuration;
+- `--image-files` adds `rendlio:native:containerImage` to a native component, with the platforms whose
+  library the container image really holds.
+
 - **It refuses to write a BOM `check` would reject.** The §9 and §11 rules run first, and any
   finding stops the merge with the file untouched. FS-06's hard rule pointed at the artifact: a
   component that cannot be represented is reported, never dropped.
@@ -418,11 +455,7 @@ RustSec advisory database instead of reading a name out of a description.
 - **Both workflows run it**, `build.yml` and `release.yml`, each followed by a `jq -e` assertion
   that at least one vendored component is present. A merge step that silently stopped adding
   components would otherwise upload a BOM that reads as complete;
-  `SupplyChainWiringTests` asserts both halves of that wiring, in both files. There is deliberately
-  **no** such assertion for the native half yet: `nativeComponents` is empty, so a `length > 0`
-  over `native-crate:` would fail every build. Adding it belongs to the commit that adds the first
-  component, and until then the `{n} native component(s), {k} crate(s)` counts in the summary line
-  are what says the half is empty rather than silently dropped.
+  `SupplyChainWiringTests` asserts both halves of that wiring, in both files.
 
 ## 11. `nativeComponents` — the crate trees no package graph can see
 
@@ -444,6 +477,7 @@ One entry per shipped native library:
 | `upstreamUrl` / `upstreamTag` / `upstreamCommit` | the pin. A tag is what FS-12 §15.1 requires; the commit is what the tag resolved to when the licence was read, so a moved tag is visible |
 | `cargoLock` | the committed lock file. An INPUT the gate reads, so an absent or malformed one is DEP001 and no verdict |
 | `crateLicences` | the committed licence snapshot — the shape `cargo license --json` writes, regenerated by the native build. It is to a crate what a restored package's nuspec is to a package |
+| `rustVersion` | the Rust release it is built with, whose standard library is compiled in; a test holds it to the two workflows |
 | `rids` | the runtime identifiers this library ships for |
 | `crates` | every crate the lock resolves, attested by name, exact version and the one licence alternative relied on — which, alone among this file's licence fields, may be a **conjunction** (`MIT AND Unicode-3.0`), because a crate can carry obligations that do not offer a choice. Each conjunct is checked on its own, and one banned conjunct bans the row. §10's BOM carries the conjuncts the gate read, joined — never this file's own punctuation, so `(MIT)` here is `MIT` there |
 | `evidence` | where the licence was read from. The FS-00 §5 attestation, mandatory for the reason it is on every other entry |
@@ -491,6 +525,11 @@ Four boundaries, stated because each is a deliberate choice rather than an omiss
   the repo is the one that has not declared it yet. And the whole-tree scope means a `Cargo.lock`
   anywhere outside that one subtree is a DEP017 — a crate tree in the repo is a crate tree, wherever
   it sits.
+- **`"linked": false` is the exception that is written down.** It marks a crate the lock resolves and no
+  shipped library contains, so that a release's list can leave it out; it is attested like the others. A
+  new crate has no mark and is listed. The 46 marks were computed from the lock, the dependency kinds and
+  targets on crates.io and each crate's own `proc-macro` line, for the four targets, and agree with the
+  tree ADR-019 measured with `cargo tree`.
 - **The one exception is the unpublished discovery notes**, the discovery memos' measurement inputs
   (`NativeComponentScanner.ProbeRoot`). The spike probes there carry a `Cargo.toml` and no lock, and
   ADR-019 decision 7 tells a future version bump to **re-run** them — which writes a lock. Nothing
@@ -499,3 +538,31 @@ Four boundaries, stated because each is a deliberate choice rather than an omiss
   component that ships nothing, which is the wrong remedy in both directions. `.gitignore` covers
   the same two paths, so the carve-out only ever applies to scratch on a developer's disk. Nowhere
   else is exempt, and widening this is a decision, not a convenience.
+
+## 12. `packagedNatives` — what is inside the prebuilt libraries
+
+SkiaSharp and HarfBuzzSharp bring native libraries that somebody else compiled from some twenty projects.
+The packages are MIT, and that is the licence of the wrapper. ADR-022 read the libraries; this section keeps
+the result and looks again on every build, in the restored packages, which is why it costs a `check` some
+seconds.
+
+| field | what it is |
+|---|---|
+| `id` / `version` | the library, and the package version its parts were read at |
+| `packages` | the packages that bring it, one per platform family |
+| `parts[].in` | the families (`linux`, `osx`, `win`) whose library holds the part; `[]` says it was looked for and is in none |
+| `parts[].probes` | ASCII texts that are in a library when the part is compiled into it. A NUL at the end marks the end of a symbol name, so that `listen` is not found in `listener` |
+| `parts[].evidence` | where the claim was read from, for a part that leaves no text; then the gate cannot check it |
+| `parts[].offListReason` | why a licence outside `allowedLicences` is in the download all the same |
+
+Three rules:
+
+1. **A part that is in a library passes the licence rules.** A banned family fails whatever stands beside it
+   (DEP005). A licence that is only not on the list needs its `offListReason` (DEP004): the library comes
+   whole, so the choice is to say it or to leave the package. `GPL-3.0-or-later WITH GCC-exception-3.1` counts
+   as its own licence and not as the GPL. A part that is in no library is not asked.
+2. **The record matches the files** (DEP019). An absent part may leave none of its texts in any library. A
+   present one leaves one in at least one library of each of its families, and in none of the others: a
+   compiler can turn a short text into code, so not every architecture keeps every text.
+3. **Every prebuilt library is measured, at the version that ships** (DEP020). So a new version of SkiaSharp
+   stops the build until somebody has read what is in it.

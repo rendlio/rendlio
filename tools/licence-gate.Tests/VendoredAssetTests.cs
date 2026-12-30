@@ -433,6 +433,7 @@ public sealed class VendoredAssetTests
           ],
         {{(vendored is null ? "" : $"  \"vendoredAssets\": [{vendored}],")}}
           "nativeComponents": [],
+          "packagedNatives": [],
           "packages": []
         }
         """;

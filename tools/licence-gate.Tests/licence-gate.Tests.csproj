@@ -31,4 +31,9 @@
     <ProjectReference Include="..\licence-gate\licence-gate.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- ReleaseListTests puts this assembly into a package as the one that embeds a vendored file. -->
+    <EmbeddedResource Include="release-list-asset.txt" LogicalName="release-list-asset.txt" />
+  </ItemGroup>
+
 </Project>

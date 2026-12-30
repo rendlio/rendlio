@@ -18,6 +18,9 @@ internal static class Message
     /// <summary>The policy section every native-component message names, spelled once.</summary>
     internal const string NativeSection = "nativeComponents";
 
+    /// <summary>The policy section every message about a prebuilt native library names, spelled once.</summary>
+    internal const string PackagedSection = "packagedNatives";
+
     private const string AdrHint =
         "add the package to " + PolicyRelativePath
         + " with its licence and evidence, and record the licence check in docs/adr/ (FS-00 §5)";
@@ -107,6 +110,14 @@ internal static class Message
         $"DEP002: {PolicyRelativePath}: {NativeSection} '{id}': crate '{crate}' is not an object with "
         + "'name', 'version' and 'licence' — every crate a native component links is attested by "
         + "name, exact version and the one licence alternative Rendlio relies on";
+
+    internal static string Dep002BadLinked(string id, string crate) =>
+        $"DEP002: {PolicyRelativePath}: {NativeSection} '{id}': crate '{crate}': 'linked' may only be false — "
+        + "it marks the crates that no shipped library contains, and every other crate ships";
+
+    internal static string Dep002BadFamily(string part, string family) =>
+        $"DEP002: {PolicyRelativePath}: {PackagedSection} '{part}': '{family}' is not a platform family "
+        + $"({string.Join(", ", PackagedNative.Families)})";
 
     internal static string Dep002OutOfOrder(string section, string id, string predecessor) =>
         $"DEP002: {PolicyRelativePath}: {section} '{id}' is out of order (must precede '{predecessor}') — "
@@ -271,12 +282,61 @@ internal static class Message
         + "does not resolve — the snapshot is stale, so the cross-check it feeds is describing a tree that "
         + "is not the one being built";
 
+    // ---- What the downloads contain (DEP019-DEP020, plus the shared codes) ----
+
+    internal static string Dep004Packaged(string library, string part, string licence, string allowed) =>
+        $"DEP004: {PolicyRelativePath}: {PackagedSection} '{library}': '{part}' is compiled in under "
+        + $"'{licence}', which is not in the allowed list ({allowed}) — say in its offListReason why it is in "
+        + "the download all the same, or leave the package (FS-00 §5)";
+
+    internal static string Dep005Packaged(string library, string part, string licence, string pattern) =>
+        $"DEP005: {PolicyRelativePath}: {PackagedSection} '{library}': '{part}' is compiled in under "
+        + $"'{licence}', which matches banned family '{pattern}' — FS-00 §5 bans GPL/AGPL/LGPL and "
+        + "closed-source licences outright";
+
+    internal static string Dep019Present(string library, string part, string file, string probe) =>
+        $"DEP019: {PolicyRelativePath}: {PackagedSection} '{library}' records that '{part}' is not in "
+        + $"{file}, and that file contains '{probe.TrimEnd('\0')}' — measure it again (docs/adr/022)";
+
+    internal static string Dep019Absent(string library, string part, string family) =>
+        $"DEP019: {PolicyRelativePath}: {PackagedSection} '{library}' records '{part}' for {family}, and no "
+        + $"{family} library of the package contains any of its texts — measure it again (docs/adr/022)";
+
+    internal static string Dep019Asset(string sbom, string path, string package) =>
+        $"DEP019: {sbom}: '{path}' lies under src/ and is nowhere in {package} — a file that is vendored to "
+        + "ship and does not ship is either not embedded any more or not needed";
+
+    internal static string Dep019Package(string sbom, string id, string package) =>
+        $"DEP019: {sbom}: {package} carries files of '{id}', which the list does not name";
+
+    internal static string Dep019Library(string sbom, string id, string rid, string package) =>
+        $"DEP019: {sbom}: {package} has no '{id}' library for {rid}, and {PolicyRelativePath} says it ships there";
+
+    internal static string Dep019Crate(string sbom, string id, string crate, string rid) =>
+        $"DEP019: {sbom}: crate '{crate}' is marked as not linked in {PolicyRelativePath}, and the '{id}' "
+        + $"library for {rid} names its source files";
+
+    internal static string Dep020(string lockFile, string id, string version) =>
+        $"DEP020: {lockFile}: '{id}' {version} brings a prebuilt native library, and no {PackagedSection} entry "
+        + $"in {PolicyRelativePath} says what it is compiled from — the package's own licence does not cover "
+        + "that (docs/adr/022)";
+
+    internal static string Dep020Version(string lockFile, string id, string version, string library, string measured) =>
+        $"DEP020: {lockFile}: '{id}' {version} is resolved, and {PackagedSection} '{library}' was measured at "
+        + $"{measured} — measure the new library before it ships (docs/adr/022)";
+
     // ---- Summaries (stdout) ----
 
-    internal static string Clean(int packages, int projects, int crossChecked, int vendored, int crates) =>
+    internal static string Clean(
+        int packages,
+        int projects,
+        int crossChecked,
+        int vendored,
+        int crates,
+        int libraries) =>
         $"licence-gate: dependency policy clean — {N(packages)} packages across {N(projects)} projects, "
         + $"{N(crossChecked)} nuspec licences cross-checked, {N(vendored)} vendored files declared, "
-        + $"{N(crates)} native crates attested, 0 errors";
+        + $"{N(crates)} native crates attested, {N(libraries)} prebuilt libraries read, 0 errors";
 
     internal static string Violated(int errors) =>
         $"licence-gate: {N(errors)} error(s) — dependency policy violated";
@@ -296,9 +356,14 @@ internal static class Message
         $"licence-gate: self-test FAILED — {N(failed)} of {N(scenarios)} scenarios did not produce the "
         + "expected findings";
 
-    internal static string SbomMerged(int components, int files, int native, int crates, string sbom) =>
+    internal static string SbomMerged(int components, int files, int native, int crates, int parts, string sbom) =>
         $"licence-gate: merged {N(components)} vendored component(s), {N(files)} file(s), "
-        + $"{N(native)} native component(s), {N(crates)} crate(s), into {sbom}";
+        + $"{N(native)} native component(s), {N(crates)} crate(s), {N(parts)} part(s) of prebuilt libraries, "
+        + $"into {sbom}";
+
+    internal static string SbomLeftOut(int packages, int files, int crates, string package) =>
+        $"licence-gate: left out what {package} does not contain: {N(packages)} package(s), {N(files)} file(s), "
+        + $"{N(crates)} crate(s)";
 
     // ---- Usage errors (exit 3) ----
 
@@ -311,6 +376,13 @@ internal static class Message
 
     internal static string UsageSbomUnexpected(string verb) =>
         $"usage: --sbom is only meaningful with the sbom-merge verb (this run is {verb})";
+
+    internal static string UsageReleaseUnexpected() =>
+        "usage: --package, --self-contained and --image-files describe a finished release and need "
+        + "sbom-merge, the last two only beside --package";
+
+    internal static string UsageSelfContained(string value) =>
+        $"usage: --self-contained takes <rid>=<path to its .runtimeconfig.json>, not '{value}'";
 
     internal static string UsageMissingValue(string option) => $"usage: {option} requires a value";
 

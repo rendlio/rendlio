@@ -218,6 +218,7 @@
       "upstreamCommit": "72771cee2b2ed4751f593a8b090faa754511762e",
       "cargoLock": "native/rendlio-recalc-shim/Cargo.lock",
       "crateLicences": "native/rendlio-recalc-shim/cargo-licences.json",
+      "rustVersion": "1.98.0",
       "rids": [
         "win-x64",
         "linux-x64",
@@ -238,7 +239,8 @@
         {
           "name": "android_system_properties",
           "version": "0.1.6",
-          "licence": "MIT"
+          "licence": "MIT",
+          "linked": false
         },
         {
           "name": "arrow-arith",
@@ -318,7 +320,8 @@
         {
           "name": "autocfg",
           "version": "1.5.1",
-          "licence": "Apache-2.0"
+          "licence": "Apache-2.0",
+          "linked": false
         },
         {
           "name": "base64",
@@ -343,7 +346,8 @@
         {
           "name": "cc",
           "version": "1.4.5",
-          "licence": "MIT"
+          "licence": "MIT",
+          "linked": false
         },
         {
           "name": "cfg-if",
@@ -358,12 +362,14 @@
         {
           "name": "const-random-macro",
           "version": "0.1.16",
-          "licence": "MIT"
+          "licence": "MIT",
+          "linked": false
         },
         {
           "name": "const-random",
           "version": "0.1.18",
-          "licence": "MIT"
+          "licence": "MIT",
+          "linked": false
         },
         {
           "name": "core-foundation-sys",
@@ -388,7 +394,8 @@
         {
           "name": "crunchy",
           "version": "0.2.4",
-          "licence": "MIT"
+          "licence": "MIT",
+          "linked": false
         },
         {
           "name": "csv-core",
@@ -428,7 +435,8 @@
         {
           "name": "find-msvc-tools",
           "version": "0.1.12",
-          "licence": "MIT"
+          "licence": "MIT",
+          "linked": false
         },
         {
           "name": "flatbuffers",
@@ -448,7 +456,8 @@
         {
           "name": "formualizer-macros",
           "version": "0.9.3",
-          "licence": "MIT"
+          "licence": "MIT",
+          "linked": false
         },
         {
           "name": "formualizer-parse",
@@ -463,22 +472,26 @@
         {
           "name": "futures-core",
           "version": "0.3.34",
-          "licence": "MIT"
+          "licence": "MIT",
+          "linked": false
         },
         {
           "name": "futures-task",
           "version": "0.3.34",
-          "licence": "MIT"
+          "licence": "MIT",
+          "linked": false
         },
         {
           "name": "futures-util",
           "version": "0.3.34",
-          "licence": "MIT"
+          "licence": "MIT",
+          "linked": false
         },
         {
           "name": "getrandom",
           "version": "0.2.17",
-          "licence": "MIT"
+          "licence": "MIT",
+          "linked": false
         },
         {
           "name": "getrandom",
@@ -508,7 +521,8 @@
         {
           "name": "iana-time-zone-haiku",
           "version": "0.1.2",
-          "licence": "MIT"
+          "licence": "MIT",
+          "linked": false
         },
         {
           "name": "iana-time-zone",
@@ -528,7 +542,8 @@
         {
           "name": "js-sys",
           "version": "0.3.105",
-          "licence": "MIT"
+          "licence": "MIT",
+          "linked": false
         },
         {
           "name": "lexical-core",
@@ -583,7 +598,8 @@
         {
           "name": "log",
           "version": "0.4.34",
-          "licence": "MIT"
+          "licence": "MIT",
+          "linked": false
         },
         {
           "name": "memchr",
@@ -628,27 +644,32 @@
         {
           "name": "pin-project-lite",
           "version": "0.2.17",
-          "licence": "Apache-2.0"
+          "licence": "Apache-2.0",
+          "linked": false
         },
         {
           "name": "proc-macro2",
           "version": "1.0.107",
-          "licence": "MIT"
+          "licence": "MIT",
+          "linked": false
         },
         {
           "name": "quote",
           "version": "1.0.47",
-          "licence": "MIT"
+          "licence": "MIT",
+          "linked": false
         },
         {
           "name": "r-efi",
           "version": "5.3.0",
-          "licence": "MIT"
+          "licence": "MIT",
+          "linked": false
         },
         {
           "name": "r-efi",
           "version": "6.0.0",
-          "licence": "MIT"
+          "licence": "MIT",
+          "linked": false
         },
         {
           "name": "rand",
@@ -673,7 +694,8 @@
         {
           "name": "redox_syscall",
           "version": "0.5.18",
-          "licence": "MIT"
+          "licence": "MIT",
+          "linked": false
         },
         {
           "name": "regex-automata",
@@ -698,7 +720,8 @@
         {
           "name": "rustc_version",
           "version": "0.4.1",
-          "licence": "MIT"
+          "licence": "MIT",
+          "linked": false
         },
         {
           "name": "rustix",
@@ -708,7 +731,8 @@
         {
           "name": "rustversion",
           "version": "1.0.23",
-          "licence": "MIT"
+          "licence": "MIT",
+          "linked": false
         },
         {
           "name": "ryu",
@@ -723,7 +747,8 @@
         {
           "name": "semver",
           "version": "1.0.28",
-          "licence": "MIT"
+          "licence": "MIT",
+          "linked": false
         },
         {
           "name": "serde",
@@ -738,7 +763,8 @@
         {
           "name": "serde_derive",
           "version": "1.0.229",
-          "licence": "MIT"
+          "licence": "MIT",
+          "linked": false
         },
         {
           "name": "serde_json",
@@ -748,7 +774,8 @@
         {
           "name": "shlex",
           "version": "2.0.1",
-          "licence": "MIT"
+          "licence": "MIT",
+          "linked": false
         },
         {
           "name": "simdutf8",
@@ -758,7 +785,8 @@
         {
           "name": "slab",
           "version": "0.4.12",
-          "licence": "MIT"
+          "licence": "MIT",
+          "linked": false
         },
         {
           "name": "smallvec",
@@ -768,12 +796,14 @@
         {
           "name": "syn",
           "version": "2.0.119",
-          "licence": "MIT"
+          "licence": "MIT",
+          "linked": false
         },
         {
           "name": "syn",
           "version": "3.0.5",
-          "licence": "MIT"
+          "licence": "MIT",
+          "linked": false
         },
         {
           "name": "tempfile",
@@ -783,7 +813,8 @@
         {
           "name": "thiserror-impl",
           "version": "2.0.20",
-          "licence": "MIT"
+          "licence": "MIT",
+          "linked": false
         },
         {
           "name": "thiserror",
@@ -793,62 +824,74 @@
         {
           "name": "tiny-keccak",
           "version": "2.0.2",
-          "licence": "CC0-1.0"
+          "licence": "CC0-1.0",
+          "linked": false
         },
         {
           "name": "unicode-ident",
           "version": "1.0.24",
-          "licence": "MIT AND Unicode-3.0"
+          "licence": "MIT AND Unicode-3.0",
+          "linked": false
         },
         {
           "name": "version_check",
           "version": "0.9.5",
-          "licence": "MIT"
+          "licence": "MIT",
+          "linked": false
         },
         {
           "name": "wasi",
           "version": "0.11.1+wasi-snapshot-preview1",
-          "licence": "Apache-2.0"
+          "licence": "Apache-2.0",
+          "linked": false
         },
         {
           "name": "wasip2",
           "version": "1.0.4+wasi-0.2.12",
-          "licence": "Apache-2.0"
+          "licence": "Apache-2.0",
+          "linked": false
         },
         {
           "name": "wasm-bindgen-macro-support",
           "version": "0.2.128",
-          "licence": "MIT"
+          "licence": "MIT",
+          "linked": false
         },
         {
           "name": "wasm-bindgen-macro",
           "version": "0.2.128",
-          "licence": "MIT"
+          "licence": "MIT",
+          "linked": false
         },
         {
           "name": "wasm-bindgen-shared",
           "version": "0.2.128",
-          "licence": "MIT"
+          "licence": "MIT",
+          "linked": false
         },
         {
           "name": "wasm-bindgen",
           "version": "0.2.128",
-          "licence": "MIT"
+          "licence": "MIT",
+          "linked": false
         },
         {
           "name": "windows-core",
           "version": "0.62.2",
-          "licence": "MIT"
+          "licence": "MIT",
+          "linked": false
         },
         {
           "name": "windows-implement",
           "version": "0.60.2",
-          "licence": "MIT"
+          "licence": "MIT",
+          "linked": false
         },
         {
           "name": "windows-interface",
           "version": "0.59.3",
-          "licence": "MIT"
+          "licence": "MIT",
+          "linked": false
         },
         {
           "name": "windows-link",
@@ -858,12 +901,14 @@
         {
           "name": "windows-result",
           "version": "0.4.1",
-          "licence": "MIT"
+          "licence": "MIT",
+          "linked": false
         },
         {
           "name": "windows-strings",
           "version": "0.5.1",
-          "licence": "MIT"
+          "licence": "MIT",
+          "linked": false
         },
         {
           "name": "windows-sys",
@@ -873,12 +918,14 @@
         {
           "name": "wit-bindgen",
           "version": "0.57.1",
-          "licence": "Apache-2.0"
+          "licence": "Apache-2.0",
+          "linked": false
         },
         {
           "name": "zerocopy-derive",
           "version": "0.8.57",
-          "licence": "BSD-2-Clause"
+          "licence": "BSD-2-Clause",
+          "linked": false
         },
         {
           "name": "zerocopy",
@@ -893,6 +940,220 @@
       ],
       "evidence": "docs/adr/019-external-formula-engine-formatting-evaluation.md \u00a7The pin and \u00a7The transitive crate tree. The upstream is Formualizer at tag v0.9.3, tag object 72771cee2b2ed4751f593a8b090faa754511762e; Rendlio elects the MIT branch of its 'MIT OR Apache-2.0' disjunction (\u00a7Which branch Rendlio takes, and why: MIT's one condition is notice retention, where Apache-2.0 adds NOTICE propagation and a statement of changes). Both texts were read rather than looked up - LICENSE-MIT (1103 B, a2d81ebc...) and LICENSE-APACHE (11358 B, cfc7749b...) are present in every published .crate and byte-identical to the repository at the tag. Every 'licence' below is the first allow-listed alternative in the crate's own declaration order, preferring a plain identifier over one carrying WITH; a conjunction keeps every conjunct, which is why unicode-ident reads 'MIT AND Unicode-3.0' (the case ADR-017 added Unicode-3.0 for) and arrow-array 'Apache-2.0 AND MIT'. Regenerated from the committed Cargo.lock by tools/recalc-shim/build.ps1, which writes cargo-licences.json from `cargo metadata` rather than adding a tool to the supply chain the gate polices (ADR-007).",
       "why": "FS-11 \u00a75.1's rendlio-recalc-shim: the Rust cdylib between Rendlio Sheets and the external formula engine, exporting the C ABI \u00a75.2 fixes and shipped in runtimes/<rid>/native/ (\u00a75.3). Its crate tree is a dependency graph no packages.lock.json, no Directory.Packages.props and no dotnet-CycloneDX run can see, so without this entry roughly a hundred crates would ship inside a binary in the product package under no gate and in no bill of materials. The lock records the RESOLVE graph, which is deliberately a superset of what links on any one RID - r-efi (declaring 'MIT OR Apache-2.0 OR LGPL-2.1-or-later') is in it and in none of the four linked trees, and attesting more than links is the conservative direction (tools/licence-gate/README.md \u00a711). The tree is clean only because every dependency is taken with default-features = false: formualizer-workbook's defaults reach zlib-rs (licence Zlib, not on the allow-list) by two routes, so re-enabling xlsx-recalc, json, csv or system-clock is a licence-policy change needing its own ADR under FS-00 \u00a75 - and one that would announce itself here as a DEP004."
+    }
+  ],
+  "packagedNatives": [
+    {
+      "id": "libHarfBuzzSharp",
+      "version": "8.3.1.1",
+      "packages": [
+        "HarfBuzzSharp.NativeAssets.Linux",
+        "HarfBuzzSharp.NativeAssets.Win32",
+        "HarfBuzzSharp.NativeAssets.macOS"
+      ],
+      "parts": [
+        {
+          "name": "HarfBuzz",
+          "version": "8.3.1",
+          "licence": "MIT-Modern-Variant",
+          "in": ["linux", "osx", "win"],
+          "probes": ["hb_buffer"],
+          "offListReason": "It asks for its notice to be kept, which licenses/SkiaSharp-HarfBuzzSharp-THIRD-PARTY-NOTICES.txt does in every download."
+        },
+        {
+          "name": "libgcc and libstdc++",
+          "licence": "GPL-3.0-or-later WITH GCC-exception-3.1",
+          "in": ["linux"],
+          "probes": ["terminate called after throwing an instance of"],
+          "offListReason": "The runtime of the GCC toolchain, which the Linux builds link statically. The exception allows a program compiled with GCC to be passed on under any terms, so the GPL reaches nothing here."
+        },
+        {
+          "name": "libmicrohttpd",
+          "licence": "LGPL-2.1-or-later",
+          "in": [],
+          "probes": ["microhttpd", "HTTP/1.1", "listen\u0000", "WS2_32.dll", "ws2_32.dll"]
+        }
+      ],
+      "evidence": "docs/adr/022-what-the-downloads-contain.md"
+    },
+    {
+      "id": "libSkiaSharp",
+      "version": "3.119.0",
+      "packages": [
+        "SkiaSharp.NativeAssets.Linux.NoDependencies",
+        "SkiaSharp.NativeAssets.Win32",
+        "SkiaSharp.NativeAssets.macOS"
+      ],
+      "parts": [
+        {
+          "name": "ANGLE",
+          "licence": "BSD-3-Clause",
+          "in": [],
+          "probes": ["libANGLE"]
+        },
+        {
+          "name": "Adobe DNG SDK",
+          "version": "1.4.0",
+          "licence": "LicenseRef-Adobe-DNG-SDK",
+          "in": ["linux", "osx", "win"],
+          "probes": ["dng_ifd"],
+          "offListReason": "A royalty-free grant to use, change, pass on and sublicense, with no share-alike. It asks for its notice, which the notices file carries, and its clause 5 makes whoever sells a product with it answer for claims against Adobe that come from that sale."
+        },
+        {
+          "name": "D3D12 Memory Allocator",
+          "version": "2.0.0-development",
+          "licence": "MIT",
+          "in": ["win"],
+          "evidence": "the build files of the Skia fork at the commit the packages were built from (docs/adr/022-what-the-downloads-contain.md)"
+        },
+        {
+          "name": "FreeType",
+          "version": "2.13.3",
+          "licence": "FTL",
+          "in": ["linux"],
+          "probes": ["FREETYPE_PROPERTIES"],
+          "offListReason": "It asks for its notice to be kept, which licenses/SkiaSharp-HarfBuzzSharp-THIRD-PARTY-NOTICES.txt does in every download."
+        },
+        {
+          "name": "HarfBuzz",
+          "licence": "MIT-Modern-Variant",
+          "in": [],
+          "probes": ["hb_buffer", "hb_shape"]
+        },
+        {
+          "name": "ICU",
+          "licence": "Unicode-3.0",
+          "in": [],
+          "probes": ["icudt", "ucnv_", "ubidi_"]
+        },
+        {
+          "name": "SDL",
+          "licence": "Zlib",
+          "in": [],
+          "probes": ["SDL_"]
+        },
+        {
+          "name": "SPIRV-Cross",
+          "licence": "MIT",
+          "in": ["win"],
+          "probes": ["spirv_cross"]
+        },
+        {
+          "name": "SPIRV-Tools",
+          "licence": "Apache-2.0",
+          "in": [],
+          "probes": ["spvtools", "SPIRV-Tools"]
+        },
+        {
+          "name": "Skia",
+          "version": "m119",
+          "licence": "BSD-3-Clause",
+          "in": ["linux", "osx", "win"],
+          "probes": ["SkSL"]
+        },
+        {
+          "name": "Vulkan Memory Allocator",
+          "version": "3.2.1",
+          "licence": "MIT",
+          "in": ["linux", "win"],
+          "evidence": "the build files of the Skia fork at the commit the packages were built from (docs/adr/022-what-the-downloads-contain.md)"
+        },
+        {
+          "name": "Wuffs",
+          "version": "0.3.3",
+          "licence": "Apache-2.0",
+          "in": ["linux", "osx", "win"],
+          "probes": ["bad wuffs version"]
+        },
+        {
+          "name": "etc1",
+          "licence": "Apache-2.0",
+          "in": [],
+          "probes": ["PKM 10"]
+        },
+        {
+          "name": "expat",
+          "version": "2.6.4",
+          "licence": "MIT",
+          "in": ["osx", "win"],
+          "probes": ["not well-formed (invalid token)"]
+        },
+        {
+          "name": "gif",
+          "licence": "MPL-1.1 OR GPL-2.0-or-later OR LGPL-2.1-or-later",
+          "in": [],
+          "probes": ["GIF87a", "GIF89a"]
+        },
+        {
+          "name": "imgui",
+          "licence": "MIT",
+          "in": [],
+          "probes": ["ImGui"]
+        },
+        {
+          "name": "jsoncpp",
+          "licence": "MIT",
+          "in": [],
+          "probes": ["jsoncpp", "Missing ',' or '}' in object declaration"]
+        },
+        {
+          "name": "libgcc and libstdc++",
+          "licence": "GPL-3.0-or-later WITH GCC-exception-3.1",
+          "in": ["linux"],
+          "probes": ["terminate called after throwing an instance of"],
+          "offListReason": "The runtime of the GCC toolchain, which the Linux builds link statically. The exception allows a program compiled with GCC to be passed on under any terms, so the GPL reaches nothing here."
+        },
+        {
+          "name": "libjpeg-turbo",
+          "version": "2.1.5.1",
+          "licence": "BSD-3-Clause AND IJG AND Zlib",
+          "in": ["linux", "osx", "win"],
+          "probes": ["libjpeg-turbo version"],
+          "offListReason": "It asks for its notice to be kept, which licenses/SkiaSharp-HarfBuzzSharp-THIRD-PARTY-NOTICES.txt does in every download."
+        },
+        {
+          "name": "libmicrohttpd",
+          "licence": "LGPL-2.1-or-later",
+          "in": [],
+          "probes": ["microhttpd", "HTTP/1.1", "listen\u0000", "WS2_32.dll", "ws2_32.dll"]
+        },
+        {
+          "name": "libpng",
+          "version": "1.6.44",
+          "licence": "libpng-2.0",
+          "in": ["linux", "osx", "win"],
+          "probes": ["libpng error"],
+          "offListReason": "It asks for its notice to be kept, which licenses/SkiaSharp-HarfBuzzSharp-THIRD-PARTY-NOTICES.txt does in every download."
+        },
+        {
+          "name": "libwebp",
+          "version": "1.3.2",
+          "licence": "BSD-3-Clause",
+          "in": ["linux", "osx", "win"],
+          "probes": ["VP8X"]
+        },
+        {
+          "name": "piex",
+          "licence": "Apache-2.0",
+          "in": ["linux", "osx", "win"],
+          "probes": ["ARECOYK", "HEAPCCDR", "PKTS", "piex", "qktn"]
+        },
+        {
+          "name": "sfntly",
+          "licence": "Apache-2.0",
+          "in": [],
+          "probes": ["sfntly"]
+        },
+        {
+          "name": "zlib",
+          "version": "1.2.13.1",
+          "licence": "Zlib",
+          "in": ["linux", "osx", "win"],
+          "probes": ["incorrect header check"],
+          "offListReason": "It asks for its notice to be kept, which licenses/SkiaSharp-HarfBuzzSharp-THIRD-PARTY-NOTICES.txt does in every download."
+        }
+      ],
+      "evidence": "docs/adr/022-what-the-downloads-contain.md"
     }
   ],
   "packages": [

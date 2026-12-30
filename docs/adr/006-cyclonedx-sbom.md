@@ -1,6 +1,7 @@
 # ADR-006 — CycloneDX for the SBOM
 
-**Status:** accepted (`.github/workflows/build.yml`, `.github/workflows/release.yml`)
+**Status:** accepted (`.github/workflows/build.yml`, `.github/workflows/release.yml`); amended
+2026-12-30 by ADR-022: a release's list is cut to what the finished files hold
 **Context:** FS-12 §15.3 (an SBOM per release), FS-00 §5 (every new package needs a licence
 check recorded in `docs/adr/`), CONTRIBUTING.md ("Adding a package requires an ADR note")
 
@@ -75,8 +76,8 @@ stale, which is exactly how a wrong number looks right.
   35-package graph, and the routine SBOM's value is that it covers exactly the same 35 packages the
   licence gate polices, so the two artifacts can be read against each other. The step fails if the
   BOM has zero components, so an empty artifact cannot be uploaded as evidence.
-- `release.yml` keeps it: a release SBOM describes what ships. Once `src/` references SkiaSharp,
-  HarfBuzzSharp and PDFsharp, that BOM stops being nearly empty.
+- `release.yml` keeps it: a release SBOM describes what ships. It reads the shipped project and not the
+  solution, and since ADR-022 `sbom-merge --package` takes out what was resolved and left no file.
 
 ## What CycloneDX cannot see, and what fills it in
 
@@ -100,8 +101,8 @@ each step follows it with a `jq -e` assertion that at least one vendored compone
 merge step that silently stopped adding them would otherwise upload a BOM that reads as complete.
 Contract and rules: `tools/licence-gate/README.md` §9–§10.
 
-`release.yml` gets the same treatment, and there `--exclude-dev` is the reason it matters most: a
-release SBOM describes what ships, and these ten files do.
+`release.yml` gets the same treatment and one more: it hands the merge the finished tool package, so a
+vendored file that only tests use is not in a release's list. 1.0.2's named six of those (ADR-022).
 
 ## Consequences
 

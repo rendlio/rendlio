@@ -45,6 +45,8 @@ internal static class PolicyEvaluator
         CheckStaleEntries(policy, graph, findings);
         CheckVendoredAssets(policy, vendored, findings);
         CheckNativeComponents(policy, native, findings);
+        CheckPackagedLicences(policy, findings);
+        CheckPackagedNatives(policy, native, findings);
 
         return [.. findings.Order(FindingComparer.Instance)];
     }
@@ -76,6 +78,7 @@ internal static class PolicyEvaluator
         var findings = new List<Finding>();
         CheckVendoredAssets(policy, vendored, findings);
         CheckNativeComponents(policy, native, findings);
+        CheckPackagedLicences(policy, findings);
         return [.. findings.Order(FindingComparer.Instance)];
     }
 
@@ -608,6 +611,99 @@ internal static class PolicyEvaluator
                     crate.Version,
                     crate.Licence,
                     policy.AllowedLicenceList)));
+        }
+    }
+
+    /// <summary>
+    /// The licences of what is compiled into a prebuilt library. A banned family fails whatever is
+    /// written beside it. A licence that is only not on the list needs its reason in the entry: a package
+    /// brings its library whole, so the choice is to say it or to leave the package. A project that is in
+    /// no library is not asked, which is the point of having looked.
+    /// </summary>
+    private static void CheckPackagedLicences(DependencyPolicy policy, List<Finding> findings)
+    {
+        foreach (PackagedNative entry in policy.PackagedNatives)
+        {
+            foreach (PackagedPart part in entry.Parts.Where(static part => part.In.Count > 0))
+            {
+                foreach (string conjunct in SpdxExpression.Conjuncts(part.Licence))
+                {
+                    // An exception is part of the licence: GPL-3.0-or-later WITH GCC-exception-3.1 lets a
+                    // library compiled with GCC go out under its own terms, and the plain GPL does not.
+                    bool excepted = conjunct.Contains(" WITH ", StringComparison.Ordinal);
+                    if (!excepted && FirstMatch(policy.BannedLicencePatterns, conjunct) is { } banned)
+                    {
+                        findings.Add(Finding.At(
+                            Message.PolicyRelativePath,
+                            Message.Dep005Packaged(entry.Id, part.Name, part.Licence, banned)));
+                    }
+                    else if (part.OffListReason.Length == 0
+                        && !policy.AllowedLicences.Contains(conjunct, StringComparer.Ordinal))
+                    {
+                        findings.Add(Finding.At(
+                            Message.PolicyRelativePath,
+                            Message.Dep004Packaged(entry.Id, part.Name, conjunct, policy.AllowedLicenceList)));
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Holds the record to the libraries in the restored packages. Every library a <c>src/</c> project
+    /// takes from a package is measured, at the version that is resolved (DEP020); a project recorded
+    /// as absent leaves no trace in any of them, and one recorded as present leaves one on each of its
+    /// platforms (DEP019).
+    /// </summary>
+    private static void CheckPackagedNatives(DependencyPolicy policy, NativeInventory native, List<Finding> findings)
+    {
+        foreach (NativePackage package in native.Packages)
+        {
+            PackagedNative? entry = policy.PackagedNatives.FirstOrDefault(entry =>
+                entry.Packages.Contains(package.Id, StringComparer.OrdinalIgnoreCase));
+            if (entry is null)
+            {
+                findings.Add(Finding.At(
+                    package.LockFile,
+                    Message.Dep020(package.LockFile, package.Id, package.Version)));
+            }
+            else if (!string.Equals(entry.Version, package.Version, StringComparison.OrdinalIgnoreCase))
+            {
+                findings.Add(Finding.At(
+                    package.LockFile,
+                    Message.Dep020Version(package.LockFile, package.Id, package.Version, entry.Id, entry.Version)));
+            }
+        }
+
+        foreach (PackagedNative entry in policy.PackagedNatives)
+        {
+            NativeImage[] images =
+                [.. native.Images.Where(image => string.Equals(image.Library, entry.Id, StringComparison.Ordinal))];
+            foreach (PackagedPart part in entry.Parts.Where(static part => part.Probes.Count > 0))
+            {
+                foreach (NativeImage image in images
+                    .Where(image => !part.In.Contains(image.Family, StringComparer.Ordinal)))
+                {
+                    if (part.Probes.FirstOrDefault(image.Found.Contains) is { } probe)
+                    {
+                        findings.Add(Finding.At(
+                            Message.PolicyRelativePath,
+                            Message.Dep019Present(entry.Id, part.Name, image.File, probe)));
+                    }
+                }
+
+                foreach (string family in part.In)
+                {
+                    NativeImage[] own =
+                        [.. images.Where(image => string.Equals(image.Family, family, StringComparison.Ordinal))];
+                    if (own.Length > 0 && !own.Any(image => part.Probes.Any(image.Found.Contains)))
+                    {
+                        findings.Add(Finding.At(
+                            Message.PolicyRelativePath,
+                            Message.Dep019Absent(entry.Id, part.Name, family)));
+                    }
+                }
+            }
         }
     }
 

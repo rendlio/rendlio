@@ -132,16 +132,7 @@ re-derivable from it.
 2. Packages redistributed with the engine
 --------------------------------------------------------------------------------
 
-The resolved dependency closures of the two projects that become artefacts: the
-`rendlio` command line (src/Rendlio.Cli/packages.lock.json), whose sixteen
-packages are the managed dependencies inside a release archive, and the engine
-library (src/Rendlio.Engine/packages.lock.json), which a consumer of the library
-package will acquire. The two are not the same set and neither contains the
-other, so both are listed: the command line adds the two Linux native satellites
-its per-platform publishes need, and the library's net8.0 target adds
-System.Diagnostics.DiagnosticSource, which is part of the framework on net10.0.
-Every one is MIT; the licence of each was read from its own nuspec and is
-recorded, with that evidence, in spec/dependency-policy.json.
+These eleven leave a file in the downloads:
 
     HarfBuzzSharp                                    (c) Microsoft Corporation
     HarfBuzzSharp.NativeAssets.Linux                 (c) Microsoft Corporation
@@ -151,16 +142,27 @@ recorded, with that evidence, in spec/dependency-policy.json.
     SkiaSharp.NativeAssets.Linux.NoDependencies      (c) Microsoft Corporation
     SkiaSharp.NativeAssets.Win32                     (c) Microsoft Corporation
     SkiaSharp.NativeAssets.macOS                     (c) Microsoft Corporation
-    Microsoft.Extensions.DependencyInjection         (c) Microsoft Corporation
     Microsoft.Extensions.DependencyInjection.Abstractions
                                                      (c) Microsoft Corporation
-    Microsoft.Extensions.Logging                     (c) Microsoft Corporation
     Microsoft.Extensions.Logging.Abstractions        (c) Microsoft Corporation
+    PDFsharp                                         (c) 2025 empira
+
+The command line (src/Rendlio.Cli/packages.lock.json) resolves sixteen
+packages. The other five come with PDFsharp, nothing in a download refers to
+them, and they are left out of every download:
+
+    Microsoft.Extensions.DependencyInjection         (c) Microsoft Corporation
+    Microsoft.Extensions.Logging                     (c) Microsoft Corporation
     Microsoft.Extensions.Options                     (c) Microsoft Corporation
     Microsoft.Extensions.Primitives                  (c) Microsoft Corporation
-    System.Diagnostics.DiagnosticSource              (c) Microsoft Corporation
     System.Security.Cryptography.Pkcs                (c) Microsoft Corporation
-    PDFsharp                                         (c) 2025 empira
+
+The engine library (src/Rendlio.Engine/packages.lock.json) is not published yet.
+Whoever builds against its net8.0 target also gets, from nuget.org,
+System.Diagnostics.DiagnosticSource              (c) Microsoft Corporation.
+
+Every one is MIT; the licence of each was read from its own nuspec and is
+recorded, with that evidence, in spec/dependency-policy.json.
 
 The SkiaSharp and HarfBuzzSharp packages carry a second copyright line of their
 own, from the licence file inside each package:
@@ -189,22 +191,55 @@ The MIT licence text, which applies to every package listed above:
     DEALINGS IN THE SOFTWARE.
 
 --------------------------------------------------------------------------------
-3. Native libraries inside the two native-asset families
+3. Inside the native libraries
 --------------------------------------------------------------------------------
 
-A release archive carries two prebuilt native libraries beside the executable:
-libSkiaSharp and libHarfBuzzSharp, from the NativeAssets packages above. They
-are compiled from upstream C and C++ projects, so the MIT grant on the package
-is not by itself the whole of their attribution.
+libSkiaSharp and libHarfBuzzSharp come prebuilt in the NativeAssets packages
+above. They are compiled from upstream projects, so the MIT grant on a package
+is not the whole of their attribution. These projects are in them, read out of
+the libraries themselves; docs/adr/022-what-the-downloads-contain.md says how,
+and on which systems:
 
-Each NativeAssets package ships its own THIRD-PARTY-NOTICES.txt naming the
-projects incorporated into those binaries -- among them Skia, HarfBuzz, ANGLE,
-FreeType, ICU, libjpeg-turbo, libpng, libwebp, expat, zlib and others, each
-with its own copyright notice and licence text. That file, inside the package,
-is the authoritative list; it is not reproduced here, and it is not yet copied
-into the release artefacts. Which of those projects is actually linked into
-the shipped binaries -- as opposed to reachable by some configuration of the
-upstream build -- has not been measured, so no narrower claim is made here.
+    Skia, Adobe DNG SDK, expat, FreeType, HarfBuzz, libjpeg-turbo, libpng,
+    libwebp, piex, zlib
+
+        Each with its copyright notice and licence text in
+        licenses/SkiaSharp-HarfBuzzSharp-THIRD-PARTY-NOTICES.txt beside a built
+        binary, the file both package families carry.
+
+        This product includes DNG technology under license by Adobe Systems
+        Incorporated.
+
+    Wuffs, Copyright 2017 The Wuffs Authors
+
+        Apache-2.0. The text of the licence is in the same file.
+
+    D3D12 Memory Allocator
+        Copyright (c) 2019-2020 Advanced Micro Devices, Inc.
+    Vulkan Memory Allocator
+        Copyright (c) 2017-2025 Advanced Micro Devices, Inc.
+    SPIRV-Cross
+        Copyright 2015-2021 Arm Limited, 2016-2021 Robert Konrad
+
+        MIT, under the text in section 2. The packages do not name these three,
+        nor Wuffs.
+
+    libgcc and libstdc++, Copyright Free Software Foundation, Inc.
+
+        GPL-3.0-or-later with the GCC Runtime Library Exception 3.1, in the
+        Linux libraries only. The exception allows a program compiled with GCC
+        to be passed on under any terms.
+
+The same file names eleven more projects, and no code of them is in either
+library: ANGLE, etc1, gif, ICU, imgui, jsoncpp, libmicrohttpd, sdl, sfntly,
+SPIR-V Headers and SPIR-V Tools. The text of the GNU Lesser General Public
+License in that file belongs to libmicrohttpd.
+
+The third native library, rendlio_recalc_shim, is built here in Rust.
+licenses/RecalcShim-THIRD-PARTY-NOTICES.txt beside a built binary names its
+crates, their notices and their licence texts. The Rust standard library is
+compiled into it as well: Copyright (c) The Rust Project Contributors, MIT,
+under the text in section 2.
 
 --------------------------------------------------------------------------------
 4. The .NET runtime
@@ -213,7 +248,7 @@ upstream build -- has not been measured, so no narrower claim is made here.
 The per-platform archives are self-contained single-file publishes, so each
 carries the .NET runtime and base class libraries (c) Microsoft Corporation
 inside the executable. Their licence and third-party notices are the ones
-published with .NET itself.
+published with .NET itself. The component list of a release says which version.
 
 --------------------------------------------------------------------------------
 5. In this repository, not in the engine distribution
@@ -277,8 +312,10 @@ Nothing here is written from memory. Every licence in sections 1 and 5 is
 recorded, with the evidence it was read from, in spec/dependency-policy.json;
 tools/licence-gate holds that file against the allow-list and against the
 per-file manifests in both directions, and fails the build on a vendored asset
-no entry declares. Section 2 is the resolved lock file. The build's SBOM is
-generated from the same two sources.
+no entry declares. Section 2 is the resolved lock files. Section 3 is recorded
+in the same policy file, and the gate looks for each project's own texts in the
+libraries on every build. The component list of a release is cut to what the
+finished files hold.
 
 The list of font families in section 1 is held against the fonts actually
 present in the tree by a test, so a family vendored without a notice here is a

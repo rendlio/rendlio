@@ -349,6 +349,7 @@ public sealed class NativeComponentTests
     [InlineData("upstreamCommit")]
     [InlineData("cargoLock")]
     [InlineData("crateLicences")]
+    [InlineData("rustVersion")]
     [InlineData("evidence")]
     [InlineData("rids")]
     public void A_native_entry_missing_a_mandatory_field_is_rejected(string field)
@@ -591,7 +592,7 @@ public sealed class NativeComponentTests
         run.ExitCode.ShouldBe(0, run.Stderr);
         run.Stdout.ShouldBe(
             "licence-gate: merged 0 vendored component(s), 0 file(s), 1 native component(s), "
-            + $"1 crate(s), into {Bom}\n");
+            + $"1 crate(s), 0 part(s) of prebuilt libraries, into {Bom}\n");
 
         JsonElement library = Components(repo).Single(component => Ref(component) == "native-component:" + Id);
         library.GetProperty("type").GetString().ShouldBe("library");
@@ -751,7 +752,7 @@ public sealed class NativeComponentTests
 
         File.ReadAllBytes(repo.Absolute(Bom)).ShouldBe(first);
         Components(repo).Count(component => Ref(component).StartsWith("native-", StringComparison.Ordinal))
-            .ShouldBe(2);
+            .ShouldBe(3, "the library, the Rust standard library and one crate");
     }
 
     [Fact]
@@ -781,6 +782,7 @@ public sealed class NativeComponentTests
               "upstreamCommit": "0123456789abcdef0123456789abcdef01234567",
               "cargoLock": "native/contoso-shim/Cargo.lock",
               "crateLicences": "native/contoso-shim/cargo-licences.json",
+              "rustVersion": "1.98.0",
               "rids": ["linux-x64", "win-x64"],
               "crates": [{ "name": "serde", "version": "1.0.229", "licence": "MIT" }],
               "evidence": "acceptance fixture: not a real component",
@@ -843,6 +845,7 @@ public sealed class NativeComponentTests
               "upstreamCommit": "0123456789abcdef0123456789abcdef01234567",
               "cargoLock": "native/contoso-shim/Cargo.lock",
               "crateLicences": "native/contoso-shim/cargo-licences.json",
+              "rustVersion": "1.98.0",
               "rids": ["linux-x64", "win-x64"],
               "crates": [
                 { "name": "serde", "version": "1.0.229", "licence": "MIT" },
@@ -934,6 +937,7 @@ public sealed class NativeComponentTests
           ],
           "vendoredAssets": [],
         {{(native is null ? "" : $"  \"nativeComponents\": [{native}],")}}
+          "packagedNatives": [],
           "packages": []
         }
         """;

@@ -19,6 +19,13 @@ namespace Rendlio.Tools.LicenceGate;
 internal sealed record CrateAttestation(string Name, string Version, string Licence)
 {
     /// <summary>
+    /// False for a crate that the lock file resolves and no shipped library contains: one for another
+    /// platform, or one that only runs while the library is built. It is attested like the others, and
+    /// a release's bill of materials leaves it out.
+    /// </summary>
+    internal bool Linked { get; init; } = true;
+
+    /// <summary>
     /// Identity within one component's attestation: <c>name/version</c>. Rows are ordered and
     /// duplicate-checked on this rather than on the name, because one crate at two versions is an
     /// ordinary state of a crate tree and the two versions can be licensed differently.
@@ -80,7 +87,14 @@ internal sealed record NativeComponent(
     IReadOnlyList<string> Rids,
     IReadOnlyList<CrateAttestation> Crates,
     string Evidence,
-    string? Why);
+    string? Why)
+{
+    /// <summary>
+    /// The Rust release the library is built with. Its standard library is compiled in with the crates
+    /// and is in no lock file.
+    /// </summary>
+    internal string RustVersion { get; init; } = "";
+}
 
 /// <summary>
 /// One crate a committed <c>Cargo.lock</c> resolves — the crate half of a <see cref="PackageUse"/>.
@@ -151,6 +165,12 @@ internal sealed record NativeInventory(
     IReadOnlyList<CrateLicenceRow> LicenceRows,
     IReadOnlyList<string> CargoLockFiles)
 {
+    /// <summary>The restored packages of <c>src/</c> projects that have a native library in them.</summary>
+    internal IReadOnlyList<NativePackage> Packages { get; init; } = [];
+
+    /// <summary>Those libraries, with the recorded texts each one contains.</summary>
+    internal IReadOnlyList<NativeImage> Images { get; init; } = [];
+
     /// <summary>An empty inventory — the starting point for a self-test scenario.</summary>
     internal static NativeInventory Empty { get; } = new([], [], []);
 

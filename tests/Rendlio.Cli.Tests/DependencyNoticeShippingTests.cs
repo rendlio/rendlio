@@ -14,7 +14,7 @@ namespace Rendlio.Cli.Tests;
 /// resolution copies them anywhere. Measured before the <c>src/Rendlio.Cli</c> item group that
 /// these rows are about: a <c>-r win-x64 --self-contained --PublishSingleFile</c> publish produced
 /// 34 files, two of them those binaries, and none of them either text. The notices file is 2,716
-/// lines naming 22 incorporated upstream projects, so it was the largest single attribution in the
+/// lines naming 21 incorporated upstream projects, so it was the largest single attribution in the
 /// artefact and the one with no text travelling with it.
 /// </para>
 /// <para>

@@ -161,6 +161,7 @@ public sealed class PolicyLoaderTests
             """}}],
           "vendoredAssets": [{{vendored}}],
           "nativeComponents": [],
+          "packagedNatives": [],
           "packages": [
             {
               "id": "Contoso.One",

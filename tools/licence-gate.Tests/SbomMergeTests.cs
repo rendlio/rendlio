@@ -32,7 +32,7 @@ public sealed class SbomMergeTests
         run.ExitCode.ShouldBe(0, run.Stderr);
         run.Stdout.ShouldBe(
             "licence-gate: merged 1 vendored component(s), 2 file(s), 0 native component(s), "
-            + $"0 crate(s), into {Bom}\n");
+            + $"0 crate(s), 0 part(s) of prebuilt libraries, into {Bom}\n");
 
         JsonElement component = Vendored(repo).Single(candidate => Name(candidate) == Ttf);
         component.GetProperty("type").GetString().ShouldBe("file");
@@ -391,6 +391,7 @@ public sealed class SbomMergeTests
             }
           ],
           "nativeComponents": [],
+          "packagedNatives": [],
           "packages": []
         }
         """;
