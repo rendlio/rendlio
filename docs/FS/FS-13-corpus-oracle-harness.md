@@ -33,7 +33,7 @@ This module specifies the test corpus (taxonomy, metadata, intake, target counts
 | Tier | Location | Contents | Redistributable | Storage |
 |---|---|---|---|---|
 | Unit fixtures | `spec/fixtures/<AREA>/<fixture-name>/` | Hand-built minimal workbooks, one per behaviour: `input.xlsx` + `expected.ir.json` and/or expected assertions + `README.md` (FS-00 convention). Every feature ID has ≥1 fixture. | Yes (authored by us) | Git repo |
-| Public corpus | `public/<id>/`, never in git | Real-world-shaped workbooks: (a) synthetic files we author, (b) files under a public licence permitting redistribution, (c) files explicitly contributed with written permission on record. | Yes | One file with the workbooks and the PDFs Excel printed of them, whose address and SHA-256 are in `tools/real-workbooks/stored.json`; local working copy under `corpus/` is git-ignored |
+| Public corpus | `public/<id>/`, never in git | Real-world-shaped workbooks: (a) synthetic files we author, (b) files under a public licence permitting redistribution, (c) files explicitly contributed with written permission on record. | Yes | One file with the workbooks and the PDFs Excel printed of them, whose address and SHA-256 are in `tools/real-workbooks/stored.json`, without the few that §4.2 names; local working copy under `corpus/` is git-ignored |
 | Confidential corpus | Azure Blob container `corpus-confidential` (never in git) | Permissioned private user/partner files. | No | Separate container, separate access (§1.6) |
 
 Fixtures are the unit-level oracle (golden IR JSON comparison). The corpus is the system-level oracle (Excel visual diff). A file may exist in only one tier; no duplication.
@@ -1296,11 +1296,18 @@ is a read of §4.2's band baseline and writes nothing back; no workflow runs it.
 holds the pages against the published tables.** It fetches the public workbooks and Excel's PDFs of them (§1.1; a file
 with another SHA-256 is refused) and takes:
 
-- every page of the 56 real workbooks against `data/benchmarks/real-files.json`, by §4.1 rule 2's measure;
-- page 1 of all 360 (§3.2) under `ofl-only` against `data/benchmarks/page-1.json`: `harness score --no-worse`, whose exit
+- every page of the real workbooks against `data/benchmarks/real-files.json`, by §4.1 rule 2's measure;
+- page 1 of every workbook (§3.2) under `ofl-only` against `data/benchmarks/page-1.json`: `harness score --no-worse`, whose exit
   code is 1 when a file is worse than in that table (less alike by more than 0.5, more pages or words wrong, a worse band,
   not measured any more, or no longer empty where Excel prints nothing) and 0 otherwise. What RUBRIC §8 says of a single file is in the log and is no reason for a 1;
 - FS-07 §7's corpus sample through veraPDF.
+
+**Fifteen of the 360 are not in that file (RE-1936).** They are test files of Apache POI that carry the works or the rights
+of others, that come from Microsoft, or that are about private people: 17, 57, 62, 127, 128, 159, 160, 175, 176, 192,
+207, 225, 250, 304 and 327. Both tables keep their rows, because all 360 are measured on the project's own
+computer. The file names them in `left-out.json`, and a run over it says by number which ones it does not compare, takes
+its numbers before and after over the others, and is refused when it is asked to publish. A workbook of the table that is
+missing and not named there makes the night red. None of the fifteen is in FS-07 §7's sample.
 
 Both tables are taken without the formula library of `native/`, as a checkout is built, and publishing either with a program
 that has it is refused.

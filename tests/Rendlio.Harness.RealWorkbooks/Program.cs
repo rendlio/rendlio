@@ -267,9 +267,12 @@ internal static class Program
         string than = options.ContainsKey("--against") ? Movement.Earlier : Movement.Published;
         Store.Write(Path.Combine(store.Output, Table.JsonFile), table);
         Store.WriteText(store.LookPage, LookPage.Html(store, results, seen, day, whole));
+        PublishedTable? all = before;
+        (before, IReadOnlyList<string> elsewhere) = options.ContainsKey("--only") ? (before, []) : PartOfTable.Of(store.Root, before, table);
 
         IReadOnlyList<string> moved = Movement.Of(before, table, whole, than);
         bool noWorse = options.ContainsKey("--no-worse");
+        moved = elsewhere.Count == 0 ? moved : [.. moved, LeftOut.Said(elsewhere)];
         IReadOnlyList<string> worse =
         [
             .. Movement.Worse(before, table, everything: !options.ContainsKey("--only")),
@@ -300,7 +303,7 @@ internal static class Program
             return worse.Count == 0 || !noWorse;
         }
 
-        IReadOnlyList<string> gone = Movement.Gone(before, table);
+        IReadOnlyList<string> gone = Movement.Gone(all, table);
         if (!whole || (gone.Count > 0 && !options.ContainsKey("--fewer")))
         {
             Console.Error.WriteLine("Not published: " + (whole

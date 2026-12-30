@@ -6,6 +6,9 @@
     Takes the file that stored.json names, holds its SHA-256 against the one written there, and puts what is in it
     into the store. run.ps1 -Store <the same folder> then measures our own workbooks and the public ones, and
     `harness score` finds its workbooks and Excel's PDFs there with RENDLIO_HARNESS_DATA set to the folder.
+
+    A few of the public workbooks are not in the file, because of the rights of others or because they are about private
+    people. left-out.json in it names them; both measures say so, and compare the others.
 .PARAMETER Store
     A folder outside the repository. It is made if it is not there. What is in it is overwritten by files of the
     same name; a groups.json that is there already is refused, because it says where somebody's own workbooks lie.
@@ -42,3 +45,4 @@ finally {
     if (-not $Archive -and (Test-Path -LiteralPath $file)) { Remove-Item -LiteralPath $file }
 }
 "$(@(Get-ChildItem -LiteralPath (Join-Path $Store 'corpus/public') -Directory).Count) workbooks and Excel's PDFs of them are in $Store."
+"Not in the file, and so not compared from here: $((Get-Content -LiteralPath (Join-Path $Store 'left-out.json') -Raw | ConvertFrom-Json) -join ', ')."

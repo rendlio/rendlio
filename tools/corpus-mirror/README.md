@@ -6,8 +6,9 @@ That is the right call and it has one consequence nobody can work around — **a
 the working copy that last wrote it, and a removed worktree takes it.** The gates FS-13 defines
 (`harness validate`, `harness intake`, `harness coverage`) are meaningless without one.
 
-**To have it back, `tools/real-workbooks/fetch.ps1` is enough**: the 360 workbooks with their records and Excel's
-PDFs of them are one file (RE-1910). The scripts here make them again from where they come from and from what *is*
+**To have it back, `tools/real-workbooks/fetch.ps1` is enough for 345 of the 360**: they, their records and Excel's PDFs
+of them are one file (RE-1910). It goes without fifteen of Apache POI's, because of the rights of others or because they
+are about private people (RE-1936). The scripts here make all of them again from where they come from and from what *is*
 committed. Neither ships anything, neither is referenced from `src/`, and no gate depends on either.
 
 ## 0. `picture-transform-census.ps1` — how often a real file transforms a picture

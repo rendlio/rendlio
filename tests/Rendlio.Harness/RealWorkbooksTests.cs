@@ -266,6 +266,61 @@ public sealed partial class RealWorkbooksTests
         ]);
     }
 
+    /// <summary>
+    /// A run over the file from GitHub, which goes without PUB-0002 and says so: before and after are over the workbooks
+    /// both have, and one that nobody left out is still missing.
+    /// </summary>
+    [Fact]
+    public void A_workbook_that_was_left_out_is_in_neither_number_and_another_missing_one_is_worse()
+    {
+        PublishedTable before = Published(
+            Result("invoice", Group.Ours), One("PUB-0001", 80.0), One("PUB-0002", 20.0), One("PUB-0003", 60.0));
+        PublishedTable now = Published(Result("invoice", Group.Ours), One("PUB-0001", 80.0), One("PUB-0003", 60.0));
+        string folder = Directory.CreateTempSubdirectory("left-out-").FullName;
+        try
+        {
+            PartOfTable.Of(folder, before, now).ShouldBe((before, []), "without a list everything is there");
+            File.WriteAllText(Path.Combine(folder, LeftOut.FileName), "[\"PUB-0002\", \"PUB-0300\"]");
+
+            (PublishedTable? part, IReadOnlyList<string> elsewhere) = PartOfTable.Of(folder, before, now);
+
+            elsewhere.ShouldBe(["PUB-0002"], "PUB-0300 is not in the table, so nothing is compared of it anywhere");
+            Movement.Worse(part, now, everything: true).ShouldBeEmpty();
+            IReadOnlyList<string> said = Movement.Of(part, now, whole: true);
+            said[0].ShouldBe("Likeness " + Table.Number(now.Together.Likeness) + " -> " + Table.Number(now.Together.Likeness) + " over 3 workbooks");
+            said.ShouldContain("  Public test workbooks with something on them: 70.0 -> 70.0 over 2");
+            said[^1].ShouldBe("No workbook differs from the published table.");
+
+            PublishedTable lacking = Published(Result("invoice", Group.Ours), One("PUB-0001", 80.0));
+            (part, elsewhere) = PartOfTable.Of(folder, before, lacking);
+            elsewhere.ShouldBe(["PUB-0002"]);
+            Movement.Worse(part, lacking, everything: true).ShouldBe(["Public test workbooks with something on them: 2 in the table, 1 now"]);
+            Movement.Of(part, lacking, whole: true)[0].ShouldEndWith("were not measured now: PUB-0003");
+            PartOfTable.Of(folder, before, before).Elsewhere.ShouldBeEmpty("one that is there is compared, whatever the list says");
+            PartOfTable.Of(folder, null, now).ShouldBe((null, []));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+
+        static WorkbookResult One(string id, double likeness) => Result(id, Group.Corpus) with { Pages = [Page(likeness)] };
+    }
+
+    /// <summary>What is counted out of the rows is what the published table says over all of them.</summary>
+    [Fact]
+    public void The_rows_of_the_published_table_add_up_to_its_numbers()
+    {
+        PublishedTable table = Store.Read<PublishedTable>(Path.Combine(Store.Benchmarks, "real-files.json"))!;
+
+        PublishedTable counted = PartOfTable.Without(table, []);
+
+        Asked(counted.Together).ShouldBe(Asked(table.Together));
+        Asked(counted.Groups[Group.Corpus]).ShouldBe(Asked(table.Groups[Group.Corpus]));
+
+        static GroupResult Asked(GroupResult result) => result with { PagesAlike = 0, PagesClose = 0, PagesDifferent = 0 };
+    }
+
     [Fact]
     public void The_page_of_a_run_says_first_what_is_worse()
     {

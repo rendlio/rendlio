@@ -41,7 +41,7 @@ an otherwise byte-comparable ordered baseline:
 ## Why this resolves OPEN-9 without the corpus scan
 
 **The corpus scan OPEN-9 asks for was not run — there was no corpus when this was decided.** It is
-git-ignored; since RE-1910 `tools/real-workbooks/fetch.ps1` brings the 360 public workbooks. *(The
+git-ignored; since RE-1910 `tools/real-workbooks/fetch.ps1` brings the public workbooks. *(The
 three committed FS-13 files this paragraph used to list as absent — `spec/corpus-baseline.json`, `spec/corpus-waivers.yaml` and
 `spec/corpus-confidential-index.yaml` — now exist and are empty, which says the same thing about the
 population and no longer says it by their absence. Corrected 2026-11-22, RE-650.)*

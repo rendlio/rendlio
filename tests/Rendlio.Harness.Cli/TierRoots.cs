@@ -34,6 +34,9 @@ internal sealed record TierRoots(
     string Runs,
     ConfidentialStore? Store)
 {
+    /// <summary>The folder that <see cref="Corpus"/> lies in, and beside it what is said about it as a whole.</summary>
+    internal string Data => Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(Corpus)) ?? Corpus;
+
     /// <summary>The store's corpus root, or null in public mode.</summary>
     internal string? StoreCorpus => Store?.Corpus;
 

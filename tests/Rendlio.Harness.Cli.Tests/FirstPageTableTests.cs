@@ -236,6 +236,55 @@ public sealed class FirstPageTableTests
     }
 
     /// <summary>
+    /// The file from GitHub goes without a few of the workbooks, and names them. A run over it says which ones it leaves
+    /// out and compares the rest; one that is missing and not named makes it red, and so does one that is named, there
+    /// and worse.
+    /// </summary>
+    [Theory]
+    [InlineData("[\"PUB-0002\"]", false, Program.ExitPass, true)]
+    [InlineData("[\"PUB-0003\"]", false, Program.ExitGateFailure, false)]
+    [InlineData(null, false, Program.ExitGateFailure, false)]
+    [InlineData("[\"PUB-0002\"]", true, Program.ExitGateFailure, false)]
+    public async Task A_workbook_that_was_left_out_is_said_and_another_missing_one_is_red(string? list, bool there, int expected, bool said)
+    {
+        using var repo = new SyntheticRepo(signed: true);
+        repo.WriteEntry(Id, SyntheticRepo.IdenticalPair);
+        if (there)
+        {
+            repo.WriteEntry(SecondId, SyntheticRepo.NumberTypoPair);
+        }
+
+        await repo.Score();
+        Publish(repo, Table(repo) with { Files = [Table(repo).Files[0], Row(SecondId, 100.0) with { Band = "A" }] });
+        if (list is not null)
+        {
+            File.WriteAllText(Path.Combine(repo.Root, LeftOut.FileName), list);
+        }
+
+        (int exit, string stdout, _) = await repo.Score(noWorse: true);
+
+        exit.ShouldBe(expected, stdout);
+        stdout.Contains(LeftOut.Said([SecondId]) + "\n", StringComparison.Ordinal).ShouldBe(said);
+        stdout.Contains("  " + SecondId + ": ", StringComparison.Ordinal).ShouldBe(!said);
+    }
+
+    [Fact]
+    public async Task The_published_table_is_not_written_where_workbooks_are_left_out()
+    {
+        using var repo = new SyntheticRepo(signed: true);
+        repo.WriteEntry(Id, SyntheticRepo.IdenticalPair);
+        File.WriteAllText(Path.Combine(repo.Root, LeftOut.FileName), "[\"PUB-0002\"]");
+        string published = Path.Combine(repo.Root, "data", "benchmarks");
+
+        (int exit, _, string stderr) = await repo.Score(table: published);
+
+        exit.ShouldBe(Program.ExitInfrastructure, stderr);
+        stderr.ShouldContain("has a row for every public test workbook");
+        Directory.Exists(published).ShouldBeFalse();
+        (await repo.Score(table: Path.Combine(repo.Root, "artifacts", "page-1"))).Exit.ShouldBe(Program.ExitPass);
+    }
+
+    /// <summary>
     /// The published table is written on main and carries the number of main's content. On a branch nothing is measured
     /// for it, and what is measured for oneself names no state of main's.
     /// </summary>

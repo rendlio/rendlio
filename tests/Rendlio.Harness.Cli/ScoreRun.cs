@@ -209,6 +209,16 @@ internal static class ScoreRun
             return Refused();
         }
 
+        if (options.Table is not null
+            && Path.GetRelativePath(Path.Combine(repoRoot, FirstPageTable.PublishedDirectory), options.Table) == "."
+            && File.Exists(Path.Combine(roots.Data, LeftOut.FileName)))
+        {
+            stderr.WriteLine(
+                "harness score: the published table has a row for every public test workbook, and " + corpusName
+                    + " is without some of them (" + LeftOut.FileName + "). It is written where all of them are.");
+            return Refused();
+        }
+
         if (Select(scanned.Entries, options.Ids, Verbs.ScoreVerb, stderr) is not { } entries)
         {
             return Refused();
@@ -356,6 +366,17 @@ internal static class ScoreRun
         if (composed.Private is { } counts)
         {
             stdout.WriteLine("page 1, confidential files: " + FirstPageTable.Sentence(counts) + ".");
+        }
+
+        // The file from GitHub goes without a few of the workbooks, and names them. Those are no loss; any other that the
+        // table has and this run has not is one.
+        IReadOnlyList<string> elsewhere = before is null || options.Ids is not null
+            ? []
+            : LeftOut.Of(roots.Data, before.Files.Select(static row => row.Id), composed.Files.Select(static row => row.Id));
+        if (elsewhere.Count > 0)
+        {
+            before = before! with { Files = [.. before.Files.Where(row => !elsewhere.Contains(row.Id, StringComparer.Ordinal))] };
+            stdout.WriteLine(LeftOut.Said(elsewhere));
         }
 
         IReadOnlyList<string>? worse = null;

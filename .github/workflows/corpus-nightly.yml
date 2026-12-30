@@ -1,9 +1,13 @@
 # corpus-nightly.yml — every night, everything that can be held beside Excel's own PDFs
 #
 # build.yml measures our own workbooks on every change (its job `likeness`). This is the rest: the public test
-# workbooks too, every page of them, and page 1 of all 360. No Excel, no secret and no computer of ours is needed.
+# workbooks too, page 1 of each and every page of the real ones. No Excel, no secret and no computer of ours is needed.
 # Excel printed the workbooks once; they and its PDFs are one file on GitHub, tools/real-workbooks/stored.json says
 # which, and GitHub's standard machines are free for a public repository.
+#
+# A FEW ARE NOT IN THAT FILE, because of the rights of others or because they are about private people. It says itself
+# which (left-out.json), and so does the page of the run: they are not compared here but on the project's own computer,
+# and the published tables have them. Any other workbook that is missing makes the night red.
 #
 # RED when a page is worse than data/benchmarks says, when something was not measured, or when a PDF/A document of the
 # corpus sample breaks a rule. The page of the run names the workbook, the page and what it lost. A red night opens one
@@ -37,8 +41,8 @@ env:
   RENDLIO_HARNESS_DATA: ${{ github.workspace }}/artifacts/measure
 
 jobs:
-  # The number that counts: 56 whole workbooks, all of their pages. One workbook at a time: its pages are compared side by
-  # side already, so a second one would only take memory. Half an hour with four processors (measured on 2026-12-30).
+  # The number that counts: whole workbooks, all of their pages. One workbook at a time: its pages are compared side by
+  # side already, so a second one would only take memory.
   every-page:
     name: every page
     runs-on: ubuntu-latest
@@ -74,7 +78,7 @@ jobs:
             artifacts/real-workbooks/ours/**/*.webp
           retention-days: 14
 
-  # The second measure: page 1 of all 360, and the PDF/A half of the same workbooks.
+  # The second measure: page 1 of every public workbook, and the PDF/A half of the same ones.
   first-page:
     name: page 1 and PDF/A
     runs-on: ubuntu-latest
@@ -110,7 +114,7 @@ jobs:
           dotnet run --project tests/Rendlio.Harness.Cli -c Release --no-build -- \
             validate
 
-      - name: Page 1 of all 360 against Excel's (FS-13 §3.2)
+      - name: Page 1 of every workbook against Excel's (FS-13 §3.2)
         id: score
         run: |
           mkdir -p artifacts/page-1
@@ -123,7 +127,7 @@ jobs:
         if: ${{ !cancelled() && steps.score.outcome != 'skipped' }}
         run: |
           {
-            echo '## Page 1 of the 360 public test workbooks'
+            echo '## Page 1 of the public test workbooks'
             echo
             echo '```text'
             sed -n '/^page 1: /,$p' artifacts/page-1/score.log

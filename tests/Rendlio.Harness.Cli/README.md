@@ -641,6 +641,11 @@ more, or no longer empty where Excel prints nothing), 0 when none is, 2 when the
 the rubric says about a single file is in the log and the table, and gives no 1. `corpus-nightly.yml` asks
 this every night.
 
+The file that `tools/real-workbooks/fetch.ps1` fetches goes without a few of the public workbooks, and `left-out.json`
+in it, beside `corpus/`, names them. A run over it says that they are not compared, and holds the others against the
+table; one that is missing and not named there is a 1. `--table data/benchmarks` is refused over such a folder, because
+the published table keeps a row for each.
+
 `RENDLIO_HARNESS_DATA=<dir>` takes `corpus/`, `oracle/` and `fonts/` from one place outside the checkout, so
 that several checkouts measure against the same files. `runs/` stays in the checkout.
 

@@ -52,9 +52,14 @@ pwsh tools/real-workbooks/fetch.ps1 -Store <a new folder outside the repository>
 pwsh tools/real-workbooks/run.ps1 -Store <the same folder>
 ```
 
-`fetch.ps1` takes the public test workbooks and the PDFs Excel printed of them, one file of 280 MB, from the address in
-`stored.json`, and refuses another file than the one named there. That is enough for the number, on Windows and on
-Linux. For our own workbooks alone nothing has to be fetched: a folder with a `groups.json` that holds `{}` will do.
+`fetch.ps1` takes the public test workbooks and the PDFs Excel printed of them, one file of 139 MB, from the address in
+`stored.json`, and refuses another file than the one named there. That is enough on Windows and on Linux. For our own
+workbooks alone nothing has to be fetched: a folder with a `groups.json` that holds `{}` will do.
+
+Fifteen of the 360 are not in that file, because of the rights of others or because they are about private people. Four of
+those are in the table. A run over the file names them as not compared, and gives the number before and after over the
+others; `-Publish` refuses it, because the table keeps every row. They are measured on the project's own computer. A
+workbook that is missing and that the file does not name (`left-out.json`) makes `-NoWorse` red.
 
 GitHub does the second on every change (`.github/workflows/build.yml`, the job `likeness`) and the first every night
 (`corpus-nightly.yml`), both with `-NoWorse`. The page of the run says what is worse, and `index.html` with the pages
