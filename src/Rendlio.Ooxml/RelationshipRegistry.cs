@@ -235,9 +235,9 @@ public static class RelationshipRegistry
     /// <returns>The row, or <see langword="null"/> when FS-01 §2 does not list the type.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="type"/> is null.</exception>
     /// <remarks>
-    /// A strict type resolves to the row of its transitional spelling, so the strict package is
-    /// recognised for what it is and refused with its own sentence (§2.3) instead of looking like a
-    /// package with no workbook in it.
+    /// A strict type resolves to the row of its transitional spelling (§2.3), so a package that uses
+    /// them is not one with no workbook in it. Whether the workbook is strict is for its root element
+    /// to say.
     /// </remarks>
     public static RelationshipDefinition? Find(string type)
     {
@@ -245,27 +245,22 @@ public static class RelationshipRegistry
         return ByType.TryGetValue(Transitional(type), out RelationshipDefinition? row) ? row : null;
     }
 
-    /// <summary>Whether a relationship type is one of the strict format's.</summary>
-    /// <param name="type">The relationship-type URI from the <c>.rels</c> part.</param>
-    /// <returns>Whether it begins with <see cref="StrictOfficeDocumentPrefix"/>.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="type"/> is null.</exception>
-    public static bool IsStrict(string type)
-    {
-        ArgumentNullException.ThrowIfNull(type);
-        return type.StartsWith(StrictOfficeDocumentPrefix, StringComparison.Ordinal);
-    }
-
-    // Measured on a package Excel saved (FS-01 §2.3): the suffixes are the same in both formats but
-    // for this one, which strict writes in one word.
+    // Measured on packages Excel saved (FS-01 §2.3): the suffixes are the same in both formats but
+    // for these two, which strict writes in one word.
     private static string Transitional(string type)
     {
-        if (!IsStrict(type))
+        if (!type.StartsWith(StrictOfficeDocumentPrefix, StringComparison.Ordinal))
         {
             return type;
         }
 
         string suffix = type[StrictOfficeDocumentPrefix.Length..];
-        return OfficeDocumentPrefix + (suffix == "extendedProperties" ? "extended-properties" : suffix);
+        return OfficeDocumentPrefix + suffix switch
+        {
+            "extendedProperties" => "extended-properties",
+            "customProperties" => "custom-properties",
+            _ => suffix,
+        };
     }
 
     // Deliberately no For(PartRole) accessor: the map is many-to-one — `comments` and

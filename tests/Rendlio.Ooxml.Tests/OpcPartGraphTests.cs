@@ -550,22 +550,21 @@ public sealed class OpcPartGraphTests
         graph.OfRole(PartRole.Worksheet).ShouldBeEmpty();
     }
 
-    [Theory]
-    [InlineData(OoxmlNamespaces.SpreadsheetMlStrict)]
-    [InlineData(OoxmlNamespaces.SpreadsheetMl)]
-    public void A_package_with_the_strict_relationships_Excel_writes_is_W1008_and_nothing_else(string root)
+    [Fact]
+    public void A_package_with_the_strict_relationships_Excel_writes_is_W1008_and_nothing_else()
     {
-        // The three package relationships of a workbook Excel 16.0.20625 saved as "Strict Open XML
-        // Spreadsheet": two of them are strict types and the core properties are not. Before RE-1920
-        // this was "Required part missing: workbook", with the workbook itself named as an unknown
-        // part. The second row is the relationship alone: it says strict whatever the root says.
+        // The four package relationships of a workbook with a custom property that Excel 16.0.20625
+        // saved as "Strict Open XML Spreadsheet": three of them are strict types and the core
+        // properties are not. Before RE-1920 this was "Required part missing: workbook", with the
+        // workbook itself named as an unknown part.
         byte[] container = TestPackage.Of(
             ("[Content_Types].xml", TestPackage.ContentTypes(("/xl/workbook.xml", TestPackage.WorkbookType))),
             ("_rels/.rels", TestPackage.Rels(
+                new Rel("rId4", RelationshipRegistry.StrictOfficeDocumentPrefix + "customProperties", "docProps/custom.xml"),
                 new Rel("rId3", RelationshipRegistry.StrictOfficeDocumentPrefix + "extendedProperties", "docProps/app.xml"),
                 new Rel("rId2", RelationshipRegistry.PackagePrefix + "metadata/core-properties", "docProps/core.xml"),
                 new Rel("rId1", RelationshipRegistry.StrictOfficeDocumentPrefix + "officeDocument", "xl/workbook.xml"))),
-            ("xl/workbook.xml", TestPackage.Workbook(root)));
+            ("xl/workbook.xml", TestPackage.Workbook(OoxmlNamespaces.SpreadsheetMlStrict)));
 
         GraphRunResult result = GraphRun.Build(container);
 

@@ -104,7 +104,7 @@ public sealed class DamagedPartTests
         container[FirstLocalTime] ^= 0x01;
 
         Run(container, "read.xml").ShouldHaveSingleItem().Message.ShouldBe(
-            "Damaged part 'read.xml': the file's two records of it differ; its content is intact.");
+            "Damaged part 'read.xml': the file's record of it is damaged; its content is intact.");
     }
 
     [Fact]
@@ -118,7 +118,45 @@ public sealed class DamagedPartTests
         container[directory - 1] ^= 0x01;
 
         Run(container, "read.xml").ShouldHaveSingleItem().Message
-            .ShouldEndWith("the file's two records of it differ; its content is intact.");
+            .ShouldEndWith("the file's record of it is damaged; its content is intact.");
+    }
+
+    [Fact]
+    public void The_padding_Excel_writes_is_held_to_its_zeros()
+    {
+        // About 1,800 bytes of a small workbook that Excel saved are this field, a quarter of the
+        // file. Its bytes 0 to 7 are the field's header, its signature and the size it began with;
+        // that size is the one thing in it that says nothing about whether it is whole.
+        const int startsAt = 30 + 8;
+        byte[] sound = ZipBuilder.Build(
+            ZipEntrySpec.Text("read.xml", "<a/>") with { LocalExtra = ZipEntrySpec.ExcelPadding(64) });
+
+        Run(sound, "read.xml").ShouldBeEmpty();
+        foreach (int at in new[] { 2, 4, 5, 8, 40, 67 })
+        {
+            byte[] damaged = [.. sound];
+            damaged[startsAt + at] ^= 0x80;
+
+            Run(damaged, "read.xml").ShouldHaveSingleItem().Message.ShouldBe(
+                "Damaged part 'read.xml': the file's record of it is damaged; its content is intact.",
+                $"byte {at} of the padding");
+        }
+    }
+
+    [Fact]
+    public void What_another_producer_writes_into_an_extra_field_is_its_own_business()
+    {
+        // Two fields seen in the wild, the UNIX time stamp and owner, and three bytes that are no
+        // field at all, as a tool leaves them that aligns the data behind the header.
+        byte[] extra =
+        [
+            0x55, 0x54, 0x05, 0x00, 0x03, 0x11, 0x22, 0x33, 0x44,
+            0x75, 0x78, 0x02, 0x00, 0x01, 0x04,
+            0x00, 0x00, 0x00,
+        ];
+
+        Run(ZipBuilder.Build(ZipEntrySpec.Text("read.xml", "<a/>") with { LocalExtra = extra }), "read.xml")
+            .ShouldBeEmpty();
     }
 
     [Theory]
@@ -213,7 +251,7 @@ public sealed class DamagedPartTests
     [Fact]
     public void A_header_that_contradicts_the_directory_still_refuses_a_part_that_is_read()
     {
-        // Step 6 is unchanged: what differs decides which bytes the part is.
+        // Step 6 is unchanged, and Excel does not open such a workbook either.
         byte[] container = ZipBuilder.Build(ZipEntrySpec.Text("read.xml", "<a/>"));
         container[FirstLocalCrc] ^= 0x01;
 

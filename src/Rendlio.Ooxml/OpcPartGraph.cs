@@ -103,8 +103,8 @@ public sealed class OpcPartGraph
     public DocProperties Properties { get; }
 
     /// <summary>
-    /// Whether the workbook is in the strict ECMA-376 format: its root element or the relationship
-    /// that reaches it says so. When true the walk stopped at that point: W1008 and an <c>unsupported</c> occurrence of
+    /// Whether the workbook root is in the strict ECMA-376 namespace. When true the walk stopped
+    /// at that point: W1008 and an <c>unsupported</c> occurrence of
     /// <c>F-PARSE-strict-ooxml</c> are already recorded, so the FS-09 §4 ladder resolves the run
     /// to <c>unsupported-content</c>, exit 2 (§2.3). Strict support is M5.
     /// </summary>
@@ -186,10 +186,7 @@ public sealed class OpcPartGraph
 
         DocProperties properties = ReadCoreProperties(package, governor, report, parts);
 
-        // Either says it. Excel writes both, and a package that declares its workbook by a strict
-        // relationship is not one §2's transitional walk may go on through.
-        if (IsStrictNamespace(package, governor, report, workbook.Part)
-            || RelationshipRegistry.IsStrict(workbook.Type))
+        if (IsStrictNamespace(package, governor, report, workbook.Part))
         {
             ReportStrict(report, workbook.Part.Name);
             return new OpcPartGraph(contentTypes, parts, workbook, properties, strictNamespace: true);

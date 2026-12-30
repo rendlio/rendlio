@@ -53,6 +53,7 @@ internal enum ZipMethod
 /// meaningful value, not "off": placeholder-in-header with zero-in-extra is the archive that
 /// tells apart a reader which refuses on the stored field from one which resolves it first.
 /// </param>
+/// <param name="LocalExtra">Extra fields to write into the local header, headers of their own included.</param>
 internal sealed record ZipEntrySpec(
     string Name,
     byte[] Content,
@@ -67,10 +68,27 @@ internal sealed record ZipEntrySpec(
     bool Zip64OffsetInExtra = false,
     bool UseDataDescriptor = false,
     ushort? ForgedCentralDiskStart = null,
-    uint? Zip64DiskInExtra = null)
+    uint? Zip64DiskInExtra = null,
+    byte[]? LocalExtra = null)
 {
     internal static ZipEntrySpec Text(string name, string content, ZipMethod method = ZipMethod.Deflate) =>
         new(name, Encoding.UTF8.GetBytes(content), method);
+
+    /// <summary>
+    /// The room Excel leaves in a local header for a part to grow in (extra field 0xA220): the
+    /// field's own header, its signature, the size it began with, and zeros.
+    /// </summary>
+    /// <param name="size">The field's stated size: the signature, the initial size and the zeros.</param>
+    /// <returns>A value for <see cref="LocalExtra"/>.</returns>
+    internal static byte[] ExcelPadding(ushort size)
+    {
+        byte[] field = new byte[4 + size];
+        BinaryPrimitives.WriteUInt16LittleEndian(field, 0xA220);
+        BinaryPrimitives.WriteUInt16LittleEndian(field.AsSpan(2), size);
+        BinaryPrimitives.WriteUInt16LittleEndian(field.AsSpan(4), 0xA028);
+        BinaryPrimitives.WriteUInt16LittleEndian(field.AsSpan(6), size);
+        return field;
+    }
 }
 
 /// <summary>
@@ -230,9 +248,11 @@ internal static class ZipBuilder
                 header[22..],
                 asserted ? spec.ForgedLocalUncompressedSize ?? (uint)spec.Content.Length : 0);
             BinaryPrimitives.WriteUInt16LittleEndian(header[26..], (ushort)rawName.Length);
-            BinaryPrimitives.WriteUInt16LittleEndian(header[28..], 0);
+            byte[] localExtra = spec.LocalExtra ?? [];
+            BinaryPrimitives.WriteUInt16LittleEndian(header[28..], (ushort)localExtra.Length);
             output.Write(header[..30]);
             output.Write(rawName);
+            output.Write(localExtra);
             output.Write(payload);
 
             if (spec.UseDataDescriptor)

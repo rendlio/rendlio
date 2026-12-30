@@ -56,11 +56,11 @@ public sealed class GuardedPackage : IDisposable
     /// <summary>What holding a part against the file's own records of it found (FS-12 §3.1 step 8).</summary>
     private enum PartCondition
     {
-        /// <summary>The content matches its checksum, and the file's two records of it agree.</summary>
+        /// <summary>The content matches its checksum, and so does everything else the file says about it.</summary>
         Sound,
 
-        /// <summary>The content matches its checksum; a field that decides nothing differs.</summary>
-        RecordsDiffer,
+        /// <summary>The content matches its checksum; a field that decides nothing is not what it should be.</summary>
+        RecordDamaged,
 
         /// <summary>The content has the stated length and does not match its checksum.</summary>
         ContentDiffers,
@@ -342,21 +342,21 @@ public sealed class GuardedPackage : IDisposable
         }
 
         _governor.Checkpoint(PipelineStage.Parse);
-        (long dataOffset, bool recordsAgree) =
+        (long dataOffset, bool recordSound) =
             ZipCentralDirectory.VerifyLocalHeaderAndFindData(_stream, found.Entry, part.Name);
         MemoryStream content = Inflate(found.Entry, part.Name, dataOffset, out uint crc);
-        found.Condition = Judge(found.Entry, crc, recordsAgree);
+        found.Condition = Judge(found.Entry, crc, recordSound);
         return (content, found);
     }
 
-    private static PartCondition Judge(ZipEntryRecord entry, uint crc, bool recordsAgree)
+    private static PartCondition Judge(ZipEntryRecord entry, uint crc, bool recordSound)
     {
         if (crc != entry.Crc32)
         {
             return PartCondition.ContentDiffers;
         }
 
-        return recordsAgree ? PartCondition.Sound : PartCondition.RecordsDiffer;
+        return recordSound ? PartCondition.Sound : PartCondition.RecordDamaged;
     }
 
     /// <summary>Reads an unprinted part for its checksum alone. Damage is an answer here, never a refusal.</summary>
@@ -368,14 +368,14 @@ public sealed class GuardedPackage : IDisposable
     {
         try
         {
-            (long dataOffset, bool recordsAgree) =
+            (long dataOffset, bool recordSound) =
                 ZipCentralDirectory.VerifyLocalHeaderAndFindData(_stream, entry, name);
 
             // The headers come first: a damaged size is most often an enormous one, and a part that
             // states two sizes is damaged and not large.
             if (entry.UncompressedSize > remaining)
             {
-                return recordsAgree ? null : PartCondition.Unreadable;
+                return recordSound ? null : PartCondition.Unreadable;
             }
 
             remaining -= entry.UncompressedSize;
@@ -397,7 +397,7 @@ public sealed class GuardedPackage : IDisposable
             }
 
             return bytesOut == entry.UncompressedSize
-                ? Judge(entry, crc, recordsAgree)
+                ? Judge(entry, crc, recordSound)
                 : PartCondition.Unreadable;
         }
         catch (Exception fault) when (fault is InvalidContainerException or InvalidDataException)
@@ -419,7 +419,7 @@ public sealed class GuardedPackage : IDisposable
             (PartCondition.ContentDiffers, true) => SecurityWarnings.PrintedContentDiffersDetail,
             (PartCondition.ContentDiffers, false) => SecurityWarnings.UnprintedContentDiffersDetail,
             (PartCondition.Unreadable, _) => SecurityWarnings.UnprintedUnreadableDetail,
-            (PartCondition.RecordsDiffer, _) => SecurityWarnings.RecordsDifferDetail,
+            (PartCondition.RecordDamaged, _) => SecurityWarnings.RecordDamagedDetail,
             _ => null,
         };
 

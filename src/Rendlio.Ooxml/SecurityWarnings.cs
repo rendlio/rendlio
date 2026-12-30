@@ -120,7 +120,7 @@ public static class SecurityWarnings
     public const string UnprintedUnreadableDetail = "its content cannot be read; nothing is printed from it";
 
     /// <summary><see cref="DamagedPart"/> detail for a part whose content matches its checksum.</summary>
-    public const string RecordsDifferDetail = "the file's two records of it differ; its content is intact";
+    public const string RecordDamagedDetail = "the file's record of it is damaged; its content is intact";
 
     /// <summary>
     /// The workbook's cropped, mirrored, turned and recoloured pictures have more pixels to write again

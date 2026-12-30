@@ -72,6 +72,13 @@ internal static class ZipCentralDirectory
 
     private const ushort Zip64ExtraFieldId = 0x0001;
 
+    /// <summary>
+    /// The extra field Excel keeps room in, so that a part can grow in place: a signature, the size
+    /// it began with, and zeros (ECMA-376 Part 2 calls it the growth hint; APPNOTE 4.6.10).
+    /// </summary>
+    private const ushort PaddingExtraFieldId = 0xA220;
+    private const ushort PaddingSignature = 0xA028;
+
     /// <summary>The largest trailing window an end-of-central-directory record can hide in.</summary>
     private const int MaxEndOfCentralDirectorySearch = EndOfCentralDirectoryLength + ushort.MaxValue;
 
@@ -141,12 +148,12 @@ internal static class ZipCentralDirectory
     /// <param name="name">The validated part name, for the warning message.</param>
     /// <returns>
     /// The absolute offset of the entry's compressed data, and whether the fields that decide
-    /// nothing agree as well: the version, the time stamp and the data descriptor. A difference
-    /// there is damage to name (W8015) and no reason to refuse, because the data is found and
-    /// checked without them.
+    /// nothing are sound as well: the version, the time stamp and the data descriptor repeat the
+    /// central record, and the padding is empty. Anything else is damage to name (W8015) and no
+    /// reason to refuse, because the data is found and checked without them.
     /// </returns>
     /// <exception cref="InvalidContainerException">The headers disagree (W8007, exit 3).</exception>
-    internal static (long DataOffset, bool RecordsAgree) VerifyLocalHeaderAndFindData(
+    internal static (long DataOffset, bool RecordSound) VerifyLocalHeaderAndFindData(
         Stream stream,
         ZipEntryRecord entry,
         string name)
@@ -183,8 +190,9 @@ internal static class ZipCentralDirectory
             throw Mismatch(name);
         }
 
-        bool recordsAgree = ReadUInt16(header, 4) == entry.VersionNeeded
-            && ReadUInt32(header, 10) == entry.LastModified;
+        bool recordSound = ReadUInt16(header, 4) == entry.VersionNeeded
+            && ReadUInt32(header, 10) == entry.LastModified
+            && PaddingIsEmpty(ReadExactly(stream, dataOffset - extraLength, extraLength));
 
         // APPNOTE 4.3.9/4.4.4: with the data-descriptor bit set the local CRC and sizes are
         // written as zero and repeated after the data, so comparing them to the central values
@@ -197,7 +205,7 @@ internal static class ZipCentralDirectory
                 throw Mismatch(name);
             }
 
-            return (dataOffset, recordsAgree && DataDescriptorAgrees(stream, entry, dataOffset + entry.CompressedSize));
+            return (dataOffset, recordSound && DataDescriptorAgrees(stream, entry, dataOffset + entry.CompressedSize));
         }
 
         uint localCompressed = ReadUInt32(header, 18);
@@ -234,7 +242,7 @@ internal static class ZipCentralDirectory
             throw Mismatch(name);
         }
 
-        return (dataOffset, recordsAgree);
+        return (dataOffset, recordSound);
     }
 
     /// <summary>
@@ -261,6 +269,32 @@ internal static class ZipCentralDirectory
                 || (fields.Length >= 20
                     && BinaryPrimitives.ReadInt64LittleEndian(fields[4..]) == entry.CompressedSize
                     && BinaryPrimitives.ReadInt64LittleEndian(fields[12..]) == entry.UncompressedSize));
+    }
+
+    /// <summary>
+    /// Whether a local header's padding holds what the format says it does, which is nothing. Every
+    /// other extra field is stepped over: what stands in one is its producer's own business.
+    /// </summary>
+    private static bool PaddingIsEmpty(ReadOnlySpan<byte> extra)
+    {
+        while (extra.Length >= 4)
+        {
+            ushort id = BinaryPrimitives.ReadUInt16LittleEndian(extra);
+            int size = BinaryPrimitives.ReadUInt16LittleEndian(extra[2..]);
+            extra = extra[4..];
+            if (id == PaddingExtraFieldId
+                && (size < 4
+                    || size > extra.Length
+                    || BinaryPrimitives.ReadUInt16LittleEndian(extra) != PaddingSignature
+                    || extra[4..size].ContainsAnyExcept((byte)0)))
+            {
+                return false;
+            }
+
+            extra = extra[Math.Min(size, extra.Length)..];
+        }
+
+        return true;
     }
 
     private static (long Offset, long Size, long Count) ReadDirectoryLocation(Stream stream)

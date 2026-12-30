@@ -13,6 +13,10 @@ public sealed class DamagedWorkbookTests
 {
     private const string DamagedPart = "SEC/damaged-part";
 
+    /// <summary>What every relationship type and <c>r:id</c> of an ordinary workbook begins with.</summary>
+    private const string OrdinaryRelationships =
+        "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+
     /// <summary>What one byte is changed by: its lowest bit alone, and all of its bits.</summary>
     private static readonly byte[] Changes = [0x01, 0xFF];
 
@@ -44,12 +48,12 @@ public sealed class DamagedWorkbookTests
     {
         // Every byte of a small workbook, in the two ways a ZIP is written: with the sizes ahead of
         // the data, and with a data descriptor behind it. One part is read, compressed; one is read,
-        // stored; one is printed from by nothing.
+        // stored; one is printed from by nothing; and one has the padding that Excel writes.
         //
         // A run may still end with exit 0 where the byte says nothing about the workbook: who made
         // the ZIP entry, its file attributes, the bits left over in a compressed part's last byte.
         // What it may not do is end so while a part holds something else than its author wrote.
-        byte[] sound = Workbook();
+        byte[] sound = Workbook(OrdinaryRelationships);
         ExitCodeOf(sound).ShouldBe(0);
         string written = ContentsOf(sound);
 
@@ -77,9 +81,25 @@ public sealed class DamagedWorkbookTests
         missed.ShouldBeEmpty();
 
         // And the harmless ones are few: 8 bytes of an entry's directory record, the two of the
-        // archive's comment length and a handful of left-over bits. Measured: 3.3 % of this file,
+        // archive's comment length and a handful of left-over bits. Measured: 2.7 % of this file,
         // whose parts are tiny.
         quiet.ShouldBeLessThan(sound.Length * Changes.Length / 20);
+    }
+
+    [Fact]
+    public void An_ordinary_workbook_behind_strict_relationships_is_printed()
+    {
+        // Excel 16.0.20625 opens this package and prints its page. Whether a workbook is strict is
+        // for its root element to say, and this one says that it is not (FS-01 §2.3).
+        using var folder = new OutputDirectory();
+        string input = folder.PathTo("input.xlsx");
+        File.WriteAllBytes(input, Workbook("http://purl.oclc.org/ooxml/officeDocument/relationships"));
+
+        using ConversionRunResult run = ConversionRun.Run(path: input);
+
+        run.Outcome.Failure.ShouldBeNull();
+        run.Report.PageCount.ShouldBe(1);
+        run.Report.Result.ExitCode.ShouldBe(0);
     }
 
     [Fact]
@@ -142,25 +162,28 @@ public sealed class DamagedWorkbookTests
         return contents.ToString();
     }
 
-    private static byte[] Workbook()
+    /// <param name="types">What the relationship types of the package begin with.</param>
+    private static byte[] Workbook(string types)
     {
         const string main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
-        const string office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
         const string package = "http://schemas.openxmlformats.org/package/2006";
 
         return ZipBuilder.Build(
             ZipEntrySpec.Text(
                 "[Content_Types].xml",
-                $"""<Types xmlns="{package}/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/></Types>"""),
+                $"""<Types xmlns="{package}/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/></Types>""") with
+            {
+                LocalExtra = ZipEntrySpec.ExcelPadding(512),
+            },
             ZipEntrySpec.Text(
                 "_rels/.rels",
-                $"""<Relationships xmlns="{package}/relationships"><Relationship Id="rId1" Type="{office}/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="{office}/extended-properties" Target="docProps/app.xml"/></Relationships>"""),
+                $"""<Relationships xmlns="{package}/relationships"><Relationship Id="rId1" Type="{types}/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="{types}/extended-properties" Target="docProps/app.xml"/></Relationships>"""),
             ZipEntrySpec.Text(
                 "xl/workbook.xml",
-                $"""<workbook xmlns="{main}" xmlns:r="{office}"><sheets><sheet name="Data" sheetId="1" r:id="rId1"/></sheets></workbook>"""),
+                $"""<workbook xmlns="{main}" xmlns:r="{OrdinaryRelationships}"><sheets><sheet name="Data" sheetId="1" r:id="rId1"/></sheets></workbook>"""),
             ZipEntrySpec.Text(
                 "xl/_rels/workbook.xml.rels",
-                $"""<Relationships xmlns="{package}/relationships"><Relationship Id="rId1" Type="{office}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>""") with
+                $"""<Relationships xmlns="{package}/relationships"><Relationship Id="rId1" Type="{types}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>""") with
             {
                 UseDataDescriptor = true,
             },
