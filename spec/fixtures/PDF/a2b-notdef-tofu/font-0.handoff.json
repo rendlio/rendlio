@@ -1,24 +1,26 @@
 {
   "irFontId": 0,
   "subsetFile": "font-0.subset.ttf",
-  "subsetSha256": "3a288c1310bce59226d0a83c8c33411d790598d2d17951be957922c1233963d0",
-  "subsetTag": "CKSPFY",
+  "subsetSha256": "6eb401328f1be112d90a322425fc9e517f4a697b49d67e57d77b9d54ef048dd0",
+  "subsetTag": "EYFZCT",
   "unitsPerEm": 2048,
   "glyphCount": 2783,
   "descriptor": { "isCff": false, "xMin": -1002, "yMin": -529, "xMax": 2351, "yMax": 2078, "italicAngle": 0, "ascent": 1950, "descent": -550, "capHeight": 1314, "stemV": 176 },
-  "usedGids": [0, 3, 6, 7, 9],
+  "usedGids": [0, 3, 6, 7, 9, 1140],
   "gidToAdvance": {
     "0": 1038,
     "3": 1185,
     "6": 1114,
     "7": 1092,
-    "9": 1260
+    "9": 1260,
+    "1140": 470
   },
   "gidToUnicode": {
     "0": "\u2318",
     "3": "A",
     "6": "B",
     "7": "C",
-    "9": "D"
+    "9": "D",
+    "1140": " "
   }
 }

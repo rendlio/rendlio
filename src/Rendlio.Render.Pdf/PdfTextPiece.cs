@@ -15,8 +15,9 @@ namespace Rendlio.Render.Pdf;
 /// <param name="End">The glyph after its last.</param>
 /// <param name="Stated">Its text, or <see langword="null"/> when a reader gets it from the codes.</param>
 /// <param name="Silent">
-/// Whether nothing with ink is shown in it, so that it needs a glyph nobody sees: readers hang
-/// <c>/ActualText</c> on shown glyphs, and pdfium only on those with ink.
+/// Whether nothing with ink is shown in it, so that it needs a glyph nobody sees, if the font has one
+/// (<see cref="PdfEmbeddedFont.SilentGid"/>): readers hang <c>/ActualText</c> on shown glyphs, and pdfium
+/// only on those with ink.
 /// </param>
 internal readonly record struct PdfTextPiece(int First, int End, string? Stated, bool Silent)
 {

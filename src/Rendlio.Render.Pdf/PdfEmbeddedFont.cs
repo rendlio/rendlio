@@ -463,16 +463,20 @@ internal sealed class PdfEmbeddedFont
     internal bool HasInk(ushort gid) => Outlines().Outline(gid, UnitsPerEm) is { Count: > 0 };
 
     /// <summary>
-    /// The first retained glyph with ink that is not gid 0, or <see langword="null"/> when there is none.
-    /// FS-06 §11.1 keeps one in every subset that has to draw gid 0.
+    /// The glyph FS-07 §4 shows to nobody, or <see langword="null"/> when the font has none: one with ink
+    /// and a width that reads as a space. FS-06 §11.1 keeps it in every subset that has to draw gid 0.
     /// </summary>
+    /// <remarks>
+    /// Never a glyph with another text. A reader that does not know <c>/ActualText</c> would copy it, and
+    /// an amount would begin with a digit it does not have.
+    /// </remarks>
     internal ushort? SilentGid
     {
         get
         {
-            foreach (ushort gid in UsedGids)
+            foreach ((ushort gid, string text) in _gidToUnicode)
             {
-                if (gid != NotdefGid && HasInk(gid))
+                if (text == " " && _widths[gid] > 0.0 && gid != NotdefGid && HasInk(gid))
                 {
                     return gid;
                 }

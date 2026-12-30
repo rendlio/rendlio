@@ -180,15 +180,17 @@ public sealed class NotdefTofuRecipeTests
         SortedSet<ushort> drawn = [.. Produced.Document.Pages[0].Ops.OfType<IrTextOp>().SelectMany(static run => run.Glyphs).Select(static glyph => glyph.Gid)];
         drawn.ShouldContain((ushort)0);
         drawn.ShouldAllBe(gid => subset.UsedGids.Contains(gid));
-        subset.UsedGids.Count.ShouldBe(drawn.Count);
+
+        // One glyph more than was drawn: the silent one of §11.1, which FS-07 §4 hangs the text of a box
+        // on, and which reads as a space.
+        ushort silent = subset.UsedGids.Except(drawn).ShouldHaveSingleItem();
+        subset.GidToUnicode[silent].ShouldBe(" ");
 
         // And the consequence PDF/min-text cannot show: gid 0 has a `gidToUnicode` entry here.
         // FS-06 §11.6's map is per CLUSTER lead glyph, and a missing character's cluster leads with
-        // gid 0 — so the placeholder maps back to the character it stands in for. Under Pdf17 that
-        // makes the tofu extractable as U+2318; under PdfA2b nothing shows gid 0 at all (FS-07 §7
-        // row 5), so the entry is present in the CMap and unreachable through the content stream.
-        // Stated here because it is the one thing the substitution costs, and no FS text claims
-        // otherwise — FS-07 §4's ToUnicode paragraph is about the CMap, which is unchanged.
+        // gid 0 — so the placeholder maps back to the character it stands in for, while it stands for one
+        // alone. Under Pdf17 that makes the tofu extractable as U+2318; under PdfA2b nothing shows gid 0
+        // (FS-07 §7 row 5), and the box states its text itself.
         subset.GidToUnicode[0].ShouldBe(NotdefTofuRecipe.Missing);
     }
 

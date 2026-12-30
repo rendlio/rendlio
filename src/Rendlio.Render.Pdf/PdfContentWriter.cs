@@ -533,14 +533,13 @@ internal sealed class PdfContentWriter
 
         int last = piece.End - 1;
         double widthPt = positions[last].XPt + run.Glyphs[last].AdvPt - positions[piece.First].XPt;
-        double ownPt = font.NominalAdvancePt(gid, run.SizePt);
 
         Sequence("BT");
         Sequence("/" + font.ResourceName + " " + PdfOperands.Coordinate(run.SizePt) + " Tf");
         Sequence("3 Tr");
-        if (widthPt > 0.0 && ownPt > 0.0)
+        if (widthPt > 0.0)
         {
-            Sequence(PdfOperands.Coordinate(100.0 * widthPt / ownPt) + " Tz");
+            Sequence(PdfOperands.Coordinate(100.0 * widthPt / font.NominalAdvancePt(gid, run.SizePt)) + " Tz");
         }
 
         Sequence(TextMatrix(positions[piece.First], font.Synthetic));

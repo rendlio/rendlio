@@ -353,24 +353,35 @@ public sealed class FontSubsetterTests
     }
 
     [Fact]
-    public void A_face_that_draws_boxes_alone_keeps_one_glyph_with_ink()
+    public void A_face_that_draws_boxes_keeps_a_glyph_nobody_sees_and_no_other_face_does()
     {
-        // FS-06 §11.1. FS-07 §4 hangs the text of a box on a glyph nobody sees, and it has to have one.
+        // FS-06 §11.1. FS-07 §4 hangs the text of a box on it. It is none the document draws, because it
+        // reads as a space: another letter's text would be copied where the box is.
         using var run = new ShaperRun(TestOptions.Default);
+        run.ShapeText("2500");
+        FontSubset Carlito() => new FontSubsetter(run.Resolver, run.Builder).SubsetAll(run.Shaper.Usage, TestLocations.Cell).ShouldHaveSingleItem();
+        FontSubset without = Carlito();
+        without.UsedGids.ShouldBe(run.Shaper.Usage.RetainedGids(0));
+        without.GidToUnicode.Values.ShouldNotContain(" ");
+
         run.ShapeText("ก");
+        ushort first = Silent();
 
-        FontSubset boxes = new FontSubsetter(run.Resolver, run.Builder).SubsetAll(run.Shaper.Usage, TestLocations.Cell).ShouldHaveSingleItem();
+        // Now the document draws that very glyph, the l, so it is another one.
+        run.ShapeText("l");
+        Carlito().GidToUnicode[first].ShouldBe("l");
+        Silent().ShouldNotBe(first);
 
-        boxes.UsedGids.Count.ShouldBe(2);
-        SubsetFaces.Outline(boxes.SubsetBytes.ToArray(), boxes.UsedGids[1]).ShouldNotBeEmpty();
-        boxes.GidToAdvance.Keys.ShouldBe(boxes.UsedGids);
-        boxes.GidToUnicode.Keys.ShouldBe([(ushort)0], "no text of the document is that glyph");
-
-        // A space has no ink, so it is not enough; a letter is, and nothing is added to it.
-        run.ShapeText("ก ");
-        new FontSubsetter(run.Resolver, run.Builder).SubsetAll(run.Shaper.Usage, TestLocations.Cell)[0].UsedGids.Count.ShouldBe(3);
-        run.ShapeText("ก V");
-        new FontSubsetter(run.Resolver, run.Builder).SubsetAll(run.Shaper.Usage, TestLocations.Cell)[0].UsedGids.Count.ShouldBe(3);
+        ushort Silent()
+        {
+            FontSubset boxes = Carlito();
+            ushort silent = boxes.UsedGids.Except(run.Shaper.Usage.RetainedGids(0)).ShouldHaveSingleItem();
+            SubsetFaces.Outline(boxes.SubsetBytes.ToArray(), silent).ShouldNotBeEmpty();
+            boxes.GidToAdvance[silent].ShouldBeGreaterThan((ushort)0);
+            boxes.GidToUnicode[silent].ShouldBe(" ");
+            boxes.GidToUnicode.Keys.ShouldBeInOrder();
+            return silent;
+        }
     }
 
     [Fact]

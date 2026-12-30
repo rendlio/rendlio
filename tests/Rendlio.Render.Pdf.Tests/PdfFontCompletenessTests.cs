@@ -23,9 +23,9 @@ public sealed class PdfFontCompletenessTests
     private static readonly PdfFontPayload Payload = new(
         CffFace.Font(),
         "ABCDEF",
-        [0, 1, 2, 5],
-        new SortedDictionary<ushort, string> { [1] = " ", [2] = "A", [5] = "l" },
-        new SortedDictionary<ushort, ushort> { [0] = 600, [1] = 250, [2] = 650, [5] = 240 },
+        [0, 1, 2, 3, 5],
+        new SortedDictionary<ushort, string> { [1] = " ", [2] = "A", [3] = " ", [5] = "l" },
+        new SortedDictionary<ushort, ushort> { [0] = 600, [1] = 250, [2] = 650, [3] = 700, [5] = 240 },
         CffFace.UnitsPerEm,
         (ushort)CffFace.Advances.Length,
         SyntheticStyle.None,
@@ -65,7 +65,8 @@ public sealed class PdfFontCompletenessTests
     {
         // PDF/A-2b forbids a reference to glyph 0. Its outline is drawn instead, 6.5 pt along; the
         // letters around it keep their places. A reader hangs the text of the box on a shown glyph, so
-        // there is one nobody sees: the A, which is 6.5 pt wide, drawn as wide as the box, 6 pt.
+        // there is one nobody sees: the H, 7 pt wide, drawn as wide as the box, 6 pt. No text has an H; it
+        // reads as a space for a reader that does not know /ActualText.
         string[] lines = Lines(Text("A⌘l", 2, 0, 5), PdfProfile.PdfA2b, out int placeholders);
 
         Assert.Equal(1, placeholders);
@@ -80,7 +81,7 @@ public sealed class PdfFontCompletenessTests
         Assert.Contains("f", lines);
         Assert.Equal(
             [
-                "BT", "/F0 10 Tf", "3 Tr", "92.3077 Tz", "1 0 0 -1 16.5 20 Tm", "<0002> Tj", "100 Tz", "0 Tr", "ET", "EMC",
+                "BT", "/F0 10 Tf", "3 Tr", "85.7143 Tz", "1 0 0 -1 16.5 20 Tm", "<0003> Tj", "100 Tz", "0 Tr", "ET", "EMC",
                 "BT", "/F0 10 Tf", "0.0000 0.0000 0.0000 rg", "1 0 0 -1 22.5 20 Tm", "[<0005>] TJ", "ET",
             ],
             lines[^16..]);
@@ -124,7 +125,8 @@ public sealed class PdfFontCompletenessTests
                 .Select(static match => Encoding.BigEndianUnicode.GetString(Convert.FromHexString(match.Groups[1].Value)))));
             foreach (string span in spans)
             {
-                Assert.Contains(PdfStreams.GlyphCodes(span), code => code is "0000" or "0002" or "0005");
+                Assert.Contains(PdfStreams.GlyphCodes(span), code => code is "0000" or "0002" or "0003" or "0005");
+                Assert.Equal(span.Contains("3 Tr", StringComparison.Ordinal), PdfStreams.GlyphCodes(span).Contains("0003"));
             }
 
             Assert.Equal(profile == PdfProfile.Pdf17 ? gids.Length : gids.Count(static gid => gid != 0) + spans.Count(static span => span.Contains("3 Tr", StringComparison.Ordinal)),
@@ -144,6 +146,24 @@ public sealed class PdfFontCompletenessTests
 
         Assert.Equal(states, lines.Any(static line => line.StartsWith("/Span", StringComparison.Ordinal)));
         Assert.Equal(states, lines[^1] == "EMC");
+    }
+
+    [Fact]
+    public void A_font_without_a_glyph_that_reads_as_a_space_shows_no_letter_in_its_place()
+    {
+        // The A has ink and is shown, and stands for an A. Shown a second time to nobody it would be copied
+        // by every reader that does not know /ActualText: "02500" where the page says a yen sign and 2500.
+        PdfFontPayload letters = Payload with
+        {
+            UsedGids = [0, 2, 5],
+            GidToUnicode = new SortedDictionary<ushort, string> { [2] = "A", [5] = "l" },
+            GidToAdvance = new SortedDictionary<ushort, ushort> { [0] = 600, [2] = 650, [5] = 240 },
+        };
+
+        string[] lines = Lines(Text("A⌘l", 2, 0, 5), PdfProfile.PdfA2b, out _, letters);
+
+        Assert.Contains("/Span <</ActualText<FEFF2318>>> BDC", lines);
+        Assert.Equal(["0002", "0005"], PdfStreams.GlyphCodes(string.Join('\n', lines)));
     }
 
     [Fact]
@@ -183,20 +203,21 @@ public sealed class PdfFontCompletenessTests
         [.. gids.Select(static gid => new IrGlyph(gid, CffFace.Advances[gid] * SizePt / CffFace.UnitsPerEm, 0.0, 0.0))]);
 
     /// <summary>The operators one run writes, without the page's flip.</summary>
-    private static string[] Lines(IrTextOp run, PdfProfile profile, out int placeholders)
+    private static string[] Lines(IrTextOp run, PdfProfile profile, out int placeholders, PdfFontPayload? other = null)
     {
+        PdfFontPayload payload = other ?? Payload;
         var writer = new PdfContentWriter(100.0, PdfExtGStateTable.Empty);
         var font = new PdfEmbeddedFont(
             Otf,
-            Payload.SubsetBytes,
-            Payload.SubsetTag,
-            Payload.UsedGids,
-            Payload.GidToUnicode,
-            Payload.GidToAdvance,
-            Payload.UnitsPerEm,
-            Payload.GlyphCount,
-            Payload.Synthetic,
-            Payload.Descriptor);
+            payload.SubsetBytes,
+            payload.SubsetTag,
+            payload.UsedGids,
+            payload.GidToUnicode,
+            payload.GidToAdvance,
+            payload.UnitsPerEm,
+            payload.GlyphCount,
+            payload.Synthetic,
+            payload.Descriptor);
         writer.TextRun(run, font, profile);
         placeholders = writer.NotdefPlaceholders;
         return writer.ToStreamText().TrimEnd('\n').Split('\n')[1..];

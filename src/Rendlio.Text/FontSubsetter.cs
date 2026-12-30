@@ -170,36 +170,62 @@ public sealed class FontSubsetter
         ArgumentNullException.ThrowIfNull(location);
 
         IReadOnlyList<ushort> retained = usage.RetainedGids(font.IrFontId);
-        return Subset(
-            font,
-            usage.DrawsPlaceholder(font.IrFontId) ? WithInk(font.FontBytes, retained) : retained,
-            usage.GidToUnicode(font.IrFontId),
-            location);
+        IReadOnlyDictionary<ushort, string> gidToUnicode = usage.GidToUnicode(font.IrFontId);
+        if (usage.DrawsPlaceholder(font.IrFontId) && SilentGlyph(font.FontBytes, retained) is { } silent)
+        {
+            retained = [.. retained.Append(silent).Order()];
+            gidToUnicode = new SortedDictionary<ushort, string>(gidToUnicode.ToDictionary()) { [silent] = " " };
+        }
+
+        return Subset(font, retained, gidToUnicode, location);
     }
 
     /// <summary>
-    /// FS-06 §11.1's glyph with ink, for a face that draws boxes and nothing else: FS-07 §4 hangs the text
-    /// of a box on a glyph nobody sees, and a reader takes only one that has ink.
+    /// FS-06 §11.1's silent glyph, for a face that draws boxes: FS-07 §4 shows it to nobody and hangs the
+    /// text of a box on it.
     /// </summary>
+    /// <remarks>
+    /// A glyph the document does not draw, because it reads as a space and one that is drawn has a text of
+    /// its own: readers that do not know <c>/ActualText</c> would put that letter, or that digit, where the
+    /// box is. With ink, because pdfium passes over a glyph without, and with a width, because Xpdf puts
+    /// one without in the wrong place.
+    /// </remarks>
     /// <param name="fontBytes">The whole face.</param>
-    /// <param name="retained">The gids the document drew, ascending.</param>
+    /// <param name="drawn">The gids the document drew.</param>
     /// <returns>
-    /// The same set when it has such a glyph already. Else with the letter l, which is small in most
-    /// faces, or with the first glyph that has ink; the same set again for a face without any.
+    /// The letter l, which is small in most faces, or the first glyph that will do; <see langword="null"/>
+    /// for a face without one.
     /// </returns>
-    private static IReadOnlyList<ushort> WithInk(byte[] fontBytes, IReadOnlyList<ushort> retained)
+    private static ushort? SilentGlyph(byte[] fontBytes, IReadOnlyList<ushort> drawn)
     {
-        if (GlyphOutlineSource.Read(fontBytes) is not { } outlines || retained.Any(HasInk))
+        if (GlyphOutlineSource.Read(fontBytes) is not { } outlines)
         {
-            return retained;
+            return null;
         }
 
-        ushort letter = SfntCharacterMap.Read(SfntFont.Read(fontBytes)).GlyphId('l');
-        IEnumerable<ushort> candidates = Enumerable.Range(0, outlines.GlyphCount).Select(static gid => (ushort)gid);
-        ushort added = candidates.Prepend(letter).FirstOrDefault(HasInk);
-        return added == 0 ? retained : [.. retained.Append(added).Order()];
+        var face = SfntFont.Read(fontBytes);
+        var metrics = SfntHorizontalMetrics.Read(face);
+        var taken = new HashSet<ushort>(drawn) { 0 };
+        ushort letter = SfntCharacterMap.Read(face).GlyphId('l');
+        if (WillDo(letter))
+        {
+            return letter;
+        }
 
-        bool HasInk(ushort gid) => gid != 0 && outlines.Outline(gid, outlines.UnitsPerEm) is { Count: > 0 };
+        for (int gid = 1; gid < outlines.GlyphCount; gid++)
+        {
+            if (WillDo((ushort)gid))
+            {
+                return (ushort)gid;
+            }
+        }
+
+        return null;
+
+        bool WillDo(ushort gid) =>
+            !taken.Contains(gid)
+            && metrics.AdvanceWidth(gid) > 0
+            && outlines.Outline(gid, outlines.UnitsPerEm) is { Count: > 0 };
     }
 
     /// <summary>

@@ -80,6 +80,30 @@ public sealed class UserFontConversionTests
         }
     }
 
+    [Fact]
+    public void A_reader_that_does_not_know_ActualText_gets_a_blank_for_the_box_and_never_a_digit()
+    {
+        // No bundled font has the wide yen sign. pdf.js, pypdf and pdfminer read codes and nothing else, so
+        // the glyph nobody sees must not be one with a text: with the 0 of the same amount it was "02500".
+        using var folder = new OutputDirectory();
+        using ConversionRunResult run = Convert(folder, OutputFormat.PdfA, CffFace.Font(), "￥2500");
+
+        var file = new PdfFile(run.Pdf);
+        PdfObject carlito = PdfFontObjects.Type0Fonts(file).Single(static font =>
+            PdfFontObjects.NameValue(font, "/BaseFont").EndsWith("+Carlito", StringComparison.Ordinal));
+        string cmap = PdfStreams.InflateToText(PdfStreams.StreamBytes(file, PdfFontObjects.Referenced(file, carlito, "/ToUnicode")));
+        var texts = Regex.Matches(cmap[cmap.IndexOf("beginbfchar", StringComparison.Ordinal)..], "^<([0-9A-F]{4})> <([0-9A-F]+)>$", RegexOptions.Multiline)
+            .ToDictionary(static entry => entry.Groups[1].Value, static entry => Encoding.BigEndianUnicode.GetString(System.Convert.FromHexString(entry.Groups[2].Value)));
+
+        Match amount = Regex.Match(Content(run), "/ActualText<FEFFFFE5>>> BDC\n(.*?)\nEMC\n(.*?)\nET", RegexOptions.Singleline);
+        string silent = PdfStreams.GlyphCodes(amount.Groups[1].Value).ShouldHaveSingleItem();
+        IReadOnlyList<string> shown = PdfStreams.GlyphCodes(amount.Groups[2].Value);
+
+        string.Concat(shown.Select(code => texts[code])).ShouldBe("2500");
+        texts[silent].ShouldBe(" ");
+        shown.ShouldNotContain(silent);
+    }
+
     [Theory]
     [InlineData(OutputFormat.Pdf)]
     [InlineData(OutputFormat.PdfA)]
@@ -149,7 +173,8 @@ public sealed class UserFontConversionTests
     /// One sheet: the font upright, turned by 45 degrees, bold (which it does not have), and a Calibri
     /// cell with characters nobody has.
     /// </summary>
-    private static ConversionRunResult Convert(OutputDirectory folder, OutputFormat format, byte[] font)
+    private static ConversionRunResult Convert(
+        OutputDirectory folder, OutputFormat format, byte[] font, string calibri = Uncovered)
     {
         const string main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
         const string relationships = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -185,7 +210,7 @@ public sealed class UserFontConversionTests
                 + "<xf fontId=\"1\" applyFont=\"1\" applyAlignment=\"1\"><alignment textRotation=\"45\"/></xf>"
                 + "<xf fontId=\"2\" applyFont=\"1\"/></cellXfs></styleSheet>"),
             ZipEntrySpec.Text("xl/worksheets/sheet1.xml", head + $"<worksheet xmlns=\"{main}\"><sheetData>"
-                + Row(1, 1, "HAl") + Row(2, 2, "HAl") + Row(3, 3, "HAl") + Row(4, 0, Uncovered) + "</sheetData></worksheet>")));
+                + Row(1, 1, "HAl") + Row(2, 2, "HAl") + Row(3, 3, "HAl") + Row(4, 0, calibri) + "</sheetData></worksheet>")));
 
         return ConversionRun.Run(ConversionRun.Options(format: format) with { FontsDirs = [fonts] }, path: workbook);
 

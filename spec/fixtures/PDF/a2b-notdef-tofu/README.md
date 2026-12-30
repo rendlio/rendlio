@@ -126,7 +126,9 @@ document; a second one would leave gid 0 without an entry (FS-06 §11.6). Under 
 `⌘` from that entry. Under `PdfA2b` nothing shows gid 0, so each of the five stretches of boxes states its
 text itself: `/Span <</ActualText<FEFF…>>> BDC` before and `EMC` after it (FS-07 §4, ISO 32000-1 §14.9.4).
 A reader hangs that text on a shown glyph with ink, and a path is none, so each has one in render mode 3
-after its boxes, as wide as they are. pdfium, MuPDF and Xpdf give all three runs back (30 December 2026).
+after its boxes, as wide as they are: glyph 1140, the `l`, which no run draws and which reads as a space.
+pdfium, MuPDF and Xpdf give all three runs back, and pdf.js, pypdf and pdfminer, which do not know
+`/ActualText`, give a blank for each stretch of boxes (30 December 2026).
 
 ## Files
 
@@ -134,7 +136,7 @@ after its boxes, as wide as they are. pdfium, MuPDF and Xpdf give all three runs
 |---|---|
 | `input.ir.json` | the display list. Produced by `tests/Rendlio.Text.Tests/NotdefTofuRecipe.cs` — shaped and subset by the shipped FS-06 stages over the bundled Carlito — and committed canonical (FS-08 §6) |
 | `font-0.handoff.json` | FS-06 §11.6's handoff for `fonts[0]`, minus the bytes: the tag, the em, `maxp.numGlyphs`, the retained gids and the two maps |
-| `font-0.subset.ttf` | the bytes — the FS-06 §11.2–§11.4 subset, **23472** bytes, `sha256 3a288c1310bce59226d0a83c8c33411d790598d2d17951be957922c1233963d0`, embedded as `CKSPFY+Carlito` |
+| `font-0.subset.ttf` | the bytes — the FS-06 §11.2–§11.4 subset, **23508** bytes, `sha256 6eb401328f1be112d90a322425fc9e517f4a697b49d67e57d77b9d54ef048dd0`, embedded as `EYFZCT+Carlito` |
 | `expected.a2b.content.txt` | the page's operator text under `PdfProfile.PdfA2b` — where row 5 applies |
 | `expected.pdf17.content.txt` | the same page under `PdfProfile.Pdf17` — **the control arm**, where gid 0 is shown like any other glyph |
 | `expected.pdf.sha256` | the SHA-256 of the whole produced **Pdf17** document, the cross-platform pin every PDF fixture carries (FS-07 §8) |
