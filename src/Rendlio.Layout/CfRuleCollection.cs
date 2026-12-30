@@ -280,7 +280,7 @@ internal static class CfRuleCollection
         [
             .. merged
                 .OrderBy(static rule => rule.Priority)
-                .Select(rule => Compile(rule.Withheld ? rule : CfRuleFormula.Read(rule), styles, sheet, report, domain, caps)),
+                .Select(rule => Compile(rule.Withheld ? rule : CfRuleFormula.Read(rule), styles, sheet, report, domain)),
         ];
 
         // §8's rule-count cap, decided before the reporting loop below and not after it: a rule past
@@ -333,7 +333,7 @@ internal static class CfRuleCollection
                 continue;
             }
 
-            ReportWholeColumnRange(sheet.Name, rule, report);
+            ReportWholeColumnRange(sheet.Name, rule, domain, report);
             ReportIconSetRule(sheet.Name, rule, report);
 
             // The refusals §5 decides from the rule alone: a formula the engine would not prepare
@@ -378,8 +378,7 @@ internal static class CfRuleCollection
         StyleTable styles,
         Sheet sheet,
         ReportBuilder report,
-        CfDomain domain,
-        CfCaps caps)
+        CfDomain domain)
     {
         // §7: "for r in rules: r.Stats = Lazy(ComputeStats(r))".
         var statistics = new Lazy<CfRangeStatistics>(() => domain.StatisticsFor(rule.Ranges));
@@ -393,7 +392,7 @@ internal static class CfRuleCollection
         return new CfCompiledRule(
             rule,
             ResolveDxf(rule, styles, sheet.Name, report),
-            DuplicateKeys(rule, sheet, caps),
+            DuplicateKeys(rule, domain),
             Refused: false,
             statistics,
             ColorScaleRamp(rule, statistics, prepared),
@@ -429,9 +428,9 @@ internal static class CfRuleCollection
     /// the same test written once each, which is why the matcher treats a missing index as a
     /// contradiction rather than as "no duplicates".
     /// </remarks>
-    private static CfDuplicateKeys? DuplicateKeys(CfRule rule, Sheet sheet, CfCaps caps) =>
+    private static CfDuplicateKeys? DuplicateKeys(CfRule rule, CfDomain domain) =>
         rule.Type is CfRuleType.DuplicateValues or CfRuleType.UniqueValues
-            ? new CfDuplicateKeys(sheet, rule.Ranges, caps)
+            ? domain.For(rule.Ranges).Duplicates
             : null;
 
     /// <summary>
@@ -912,6 +911,7 @@ internal static class CfRuleCollection
     /// </summary>
     /// <param name="sheetName">The sheet the rule is on.</param>
     /// <param name="rule">The rule.</param>
+    /// <param name="domain">The sheet's domain, which has asked the rule's list of ranges once.</param>
     /// <param name="report">The run accumulator.</param>
     /// <remarks>
     /// <para><b>Once per rule</b>, the cadence W2503 and W2504 already use: which rows and columns a
@@ -933,9 +933,9 @@ internal static class CfRuleCollection
     /// formatted faithfully, and the rule's own type has already recorded what it did with them. An
     /// occurrence here would count one rule twice under its own feature.</para>
     /// </remarks>
-    private static void ReportWholeColumnRange(string sheetName, CfRule rule, ReportBuilder report)
+    private static void ReportWholeColumnRange(string sheetName, CfRule rule, CfDomain domain, ReportBuilder report)
     {
-        if (!CfRanges.CoversWholeRowsOrColumns(rule.Ranges))
+        if (!domain.For(rule.Ranges).CoversWholeBands)
         {
             return;
         }

@@ -12,7 +12,7 @@
     { "assembly": "Rendlio.Images.Tests", "framework": "net10.0", "minimumExecuted": 94 },
     { "assembly": "Rendlio.Ir.Tests", "framework": "net10.0", "minimumExecuted": 1264 },
     { "assembly": "Rendlio.Ir.Tests", "framework": "net8.0", "minimumExecuted": 1264 },
-    { "assembly": "Rendlio.Layout.Tests", "framework": "net10.0", "minimumExecuted": 7029 },
+    { "assembly": "Rendlio.Layout.Tests", "framework": "net10.0", "minimumExecuted": 7074 },
     { "assembly": "Rendlio.Model.Tests", "framework": "net10.0", "minimumExecuted": 527 },
     { "assembly": "Rendlio.NumberFormats.Tests", "framework": "net10.0", "minimumExecuted": 2101 },
     { "assembly": "Rendlio.Ooxml.Tests", "framework": "net10.0", "minimumExecuted": 3847 },

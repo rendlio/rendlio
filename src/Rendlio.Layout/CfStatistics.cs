@@ -185,14 +185,15 @@ public sealed class CfRangeStatistics
     /// The size of the rule's domain, already measured by <see cref="CfDomain.CellsFor"/> — the
     /// number this reports as <see cref="DomainCells"/>.
     /// </param>
-    /// <returns>The statistics.</returns>
+    /// <param name="caps">What the walk is charged to (<see cref="CfRangeCells.In"/>), or <see langword="null"/>.</param>
+    /// <returns>The statistics; of the cells before the budget ended, when it does, and then no rule uses them.</returns>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="sheet"/> or <paramref name="ranges"/> is null.
     /// </exception>
     /// <remarks>
-    /// <para><b>One pass, bounded by the ranges.</b> The walk starts at the first row the union
-    /// reaches and stops at the last, and inside each row at the union's first and last column —
-    /// found by binary search over FS-01 §4.1's sparse ascending lists
+    /// <para><b>One pass, bounded by the ranges.</b> The walk reads the rows the union reaches, and inside
+    /// each row the cells between the union's first and last column — found by binary search over FS-01
+    /// §4.1's sparse ascending lists
     /// (<see cref="CfSparseList.LowerBound"/>), which builds no index for a sheet that may carry no
     /// rule at all. So a rule whose <c>@sqref</c> is one cell costs one cell and not a sheet, which
     /// is what makes §8's caps hold for a file that states 65 536 rules of a one-cell domain over a
@@ -209,7 +210,8 @@ public sealed class CfRangeStatistics
     internal static CfRangeStatistics Compute(
         Sheet sheet,
         IReadOnlyList<CellRange> ranges,
-        long domainCells)
+        long domainCells,
+        CfCaps? caps = null)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(ranges);
@@ -226,7 +228,7 @@ public sealed class CfRangeStatistics
         // and ascending by column — which is what makes the Welford result a function of the input
         // bytes alone (FS-00 §3 R4). Summation in a different order would answer differently in the
         // last bits.
-        foreach (Cell cell in CfRangeCells.In(sheet, ranges))
+        foreach (Cell cell in CfRangeCells.In(sheet, ranges, caps))
         {
             // §4: "using numeric cached values only (Text/Boolean/Error/Blank excluded)".
             if (cell.Value is not CellValue.Number number)

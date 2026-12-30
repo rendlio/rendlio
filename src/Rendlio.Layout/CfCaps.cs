@@ -72,10 +72,10 @@ internal sealed class CfCaps
     /// <para>What an evaluation needs around it is not an evaluation, so §8's counter does not see it, and
     /// a rule list can be written whose cost is all there: many ranges round every cell, patterns that are
     /// compared for minutes, one id on every rule and every twin. All of it is charged to this one budget
-    /// of the sheet, in a unit that takes about a tenth of a microsecond: a range read to find the rules
-    /// of a cell or to compare two unions, a cell read into a rule's statistics,
-    /// <see cref="StepsPerLookUp"/> steps of a pattern, <see cref="CharactersPerLookUp"/> characters of a
-    /// long text.</para>
+    /// of the sheet, in a unit that takes about a tenth of a microsecond, and where the reading is done:
+    /// ranges by <see cref="CfIntervalIndex"/> and <see cref="CfTwinMerge"/>, rows and cells by
+    /// <see cref="CfRangeCells"/>, texts and patterns by <see cref="CfReading"/> and
+    /// <see cref="CfDuplicateKeys"/>. FS-04 §8 has the prices.</para>
     /// </remarks>
     internal const int LookUpsPerEvaluation = 5;
 
@@ -94,7 +94,6 @@ internal sealed class CfCaps
 
     private IReadOnlyList<CfCompiledRule> _rules = [];
     private bool[] _domainMetered = [];
-    private bool[] _walked = [];
     private bool _bound;
     private long _evaluations;
     private long _lookUps;
@@ -185,7 +184,6 @@ internal sealed class CfCaps
         _bound = true;
         _rules = rules;
         _domainMetered = new bool[rules.Count];
-        _walked = new bool[rules.Count];
 
         // §8's first cap, decided here because the count is a fact about the sheet: `at` is the cap
         // itself, so the rules kept are exactly the first `cap` of the priority order and the rest
@@ -266,28 +264,6 @@ internal sealed class CfCaps
     /// <param name="steps">How many (<see cref="CfWildcard.Matches"/>).</param>
     /// <returns>As <see cref="MayLookUp"/>.</returns>
     internal bool MayStep(long steps) => MayLookUp((steps + StepsPerLookUp - 1) / StepsPerLookUp);
-
-    /// <summary>
-    /// Whether §8 lets a rule read the cells of its statistics domain. It reads them once, and once for
-    /// each rule: a list may name the same four million cells in all of them.
-    /// </summary>
-    /// <param name="at">The rule's index in §3 step 2's order.</param>
-    /// <returns>Whether it may. The domain is charged at the first call.</returns>
-    internal bool MayWalk(int at)
-    {
-        if (!MeterDomain(at))
-        {
-            return false;
-        }
-
-        if (_walked[at])
-        {
-            return true;
-        }
-
-        _walked[at] = true;
-        return MayLookUp(_domain.CellsFor(_rules[at].Rule.Ranges));
-    }
 
     /// <summary>
     /// Whether §8 lets the rule at <paramref name="at"/> have its statistics domain read at all —

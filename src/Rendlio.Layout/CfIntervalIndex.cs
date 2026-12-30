@@ -32,6 +32,9 @@ namespace Rendlio.Layout;
 /// input rather than for a well-behaved one. The alternative shape — a band table over the distinct
 /// row boundaries — is simpler and unbounded: <c>n</c> nested whole-column ranges give <c>n</c> bands
 /// each listing <c>n</c> rules, which is a hostile file's own quadratic.</para>
+/// <para><b>Over the lists of ranges and not over the rules.</b> The rules of a block share one list, so a
+/// file states ten thousand ranges once and 65 536 rules over them; a span for each range of each rule
+/// would be their product, outside every cap and before a cell is asked about.</para>
 /// <para><b>Determinism.</b> Two spans that share a row key may land either way round in a node's
 /// arrays. The answer is sorted and lists each rule once, so nothing of that reaches a caller
 /// (FS-00 §3 R4).</para>
@@ -39,10 +42,13 @@ namespace Rendlio.Layout;
 internal sealed class CfIntervalIndex
 {
     /// <summary>The empty index — the answer for a sheet stating no rule, and for one whose rules state no range.</summary>
-    internal static CfIntervalIndex Empty { get; } = new(null, []);
+    internal static CfIntervalIndex Empty { get; } = new(null, [], null);
 
     private readonly Node? _root;
     private readonly int[] _boundaries;
+
+    // The rules that state each list of ranges, ascending; none where a list is its own answer.
+    private readonly int[][]? _rules;
 
     // The bands of the last cells. They are asked about in row order, and a border asks about the rows
     // above and below its own, so the next cell is nearly always in one of these. Each is replaced whole,
@@ -51,10 +57,11 @@ internal sealed class CfIntervalIndex
     private readonly Band?[] _bands = new Band?[4];
     private int _oldest;
 
-    private CfIntervalIndex(Node? root, int[] boundaries)
+    private CfIntervalIndex(Node? root, int[] boundaries, int[][]? rules)
     {
         _root = root;
         _boundaries = boundaries;
+        _rules = rules;
     }
 
     /// <summary>Builds the index over one sheet's rules, as §3 step 2 sorted them.</summary>
@@ -66,7 +73,7 @@ internal sealed class CfIntervalIndex
     /// <returns>The index.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="rules"/> is null.</exception>
     /// <remarks>
-    /// A rule contributes one span per range of its union (FS-04 §2), so the union is answered by the
+    /// A list contributes one span per range of its union (FS-04 §2), so the union is answered by the
     /// disjunction the query's deduplication performs and never by materialising it. A rule whose
     /// <c>@sqref</c> was refused token by token (FS-01 §4.2) states no range and contributes nothing
     /// — it also contains no cell, which is the same answer the scan gave.
@@ -75,7 +82,20 @@ internal sealed class CfIntervalIndex
     {
         ArgumentNullException.ThrowIfNull(rules);
 
-        return Build(rules.SelectMany(static (rule, at) => rule.Rule.Ranges.Select(range => Span.Of(range, at))));
+        var lists = new Dictionary<IReadOnlyList<CellRange>, List<int>>(ReferenceEqualityComparer.Instance);
+        for (int at = 0; at < rules.Count; at++)
+        {
+            if (!lists.TryGetValue(rules[at].Rule.Ranges, out List<int>? stating))
+            {
+                lists[rules[at].Rule.Ranges] = stating = [];
+            }
+
+            stating.Add(at);
+        }
+
+        return Build(
+            lists.Keys.SelectMany(static (ranges, at) => ranges.Select(range => Span.Of(range, at))),
+            [.. lists.Values.Select(static stating => stating.ToArray())]);
     }
 
     /// <summary>The same index over plain ranges, each answering with its own position in the list.</summary>
@@ -85,22 +105,23 @@ internal sealed class CfIntervalIndex
     internal static CfIntervalIndex Build(IReadOnlyList<CellRange> ranges)
     {
         ArgumentNullException.ThrowIfNull(ranges);
-        return Build(ranges.Select(static (range, at) => Span.Of(range, at)));
+        return Build(ranges.Select(static (range, at) => Span.Of(range, at)), rules: null);
     }
 
     /// <summary>The build both entry points share.</summary>
     /// <remarks>
-    /// Distinct spans only: a rule that restates one area a thousand times names one area, and the
-    /// answer lists the rule once whichever way it is asked.
+    /// Distinct spans only: a list that restates one area a thousand times names one area, and the
+    /// answer lists a rule once whichever way it is asked.
     /// </remarks>
-    private static CfIntervalIndex Build(IEnumerable<Span> spans)
+    private static CfIntervalIndex Build(IEnumerable<Span> spans, int[][]? rules)
     {
         Span[] distinct = [.. spans.Distinct()];
         return distinct.Length == 0
             ? Empty
             : new CfIntervalIndex(
                 Build(distinct),
-                [.. distinct.SelectMany(static span => new[] { span.RowLo, span.RowHi + 1 }).Distinct().Order()]);
+                [.. distinct.SelectMany(static span => new[] { span.RowLo, span.RowHi + 1 }).Distinct().Order()],
+                rules);
     }
 
     /// <summary>
@@ -109,9 +130,10 @@ internal sealed class CfIntervalIndex
     /// </summary>
     /// <param name="cell">The address.</param>
     /// <param name="read">
-    /// What was read to answer: the spans that reach the row, and one for every eight of them the cell's
-    /// column was held against. Zero for a cell between the same boundaries as an earlier one. FS-04 §8
-    /// bounds the sum of these (<see cref="CfCaps.MayLookUp"/>).
+    /// What was read to answer: the spans that reach the row, one for every eight of them the cell's column
+    /// was held against, and the rules that were put into one list out of several. Zero for a cell between
+    /// the same boundaries as an earlier one. FS-04 §8 bounds the sum of these
+    /// (<see cref="CfCaps.MayLookUp"/>).
     /// </param>
     /// <returns>
     /// The indices, empty when the cell is inside no rule's range. One list serves every cell of a
@@ -135,14 +157,14 @@ internal sealed class CfIntervalIndex
         {
             if (Volatile.Read(ref _bands[at]) is Band known && cell.Row1 >= known.First && cell.Row1 < known.End)
             {
-                return known.At(cell.Col1, ref read);
+                return known.At(cell.Col1, _rules, ref read);
             }
         }
 
         Band band = BandAt(cell.Row1);
-        read = band.Spans.Length;
+        read = 1 + band.Spans.Length;
         Volatile.Write(ref _bands[(uint)Interlocked.Increment(ref _oldest) % _bands.Length], band);
-        return band.At(cell.Col1, ref read);
+        return band.At(cell.Col1, _rules, ref read);
     }
 
     /// <summary>The rows round <paramref name="row"/> that the same spans reach, and those spans.</summary>
@@ -264,15 +286,14 @@ internal sealed class CfIntervalIndex
     }
 
     /// <summary>
-    /// One range of one rule, as the four bounds a containment test reads and the rule's own priority
-    /// position.
+    /// One range of one list, as the four bounds a containment test reads and the list's position.
     /// </summary>
     /// <param name="RowLo">The range's first row, and <paramref name="RowHi"/> its last.</param>
     /// <param name="RowHi">The range's last row.</param>
     /// <param name="ColLo">The range's first column, and <paramref name="ColHi"/> its last.</param>
     /// <param name="ColHi">The range's last column.</param>
-    /// <param name="Rule">The rule's index in §3 step 2's sorted list.</param>
-    private readonly record struct Span(int RowLo, int RowHi, int ColLo, int ColHi, int Rule)
+    /// <param name="List">Which list of ranges it is from: a rule's block, or a merged range by itself.</param>
+    private readonly record struct Span(int RowLo, int RowHi, int ColLo, int ColHi, int List)
     {
         /// <summary>
         /// A range as a span, corners ordered — the same either-way-round reading
@@ -280,12 +301,12 @@ internal sealed class CfIntervalIndex
         /// <see cref="CellRange"/> is a public struct a consumer can construct inverted, and a span
         /// that trusted the order would silently answer "no" for every cell of an inverted range.
         /// </summary>
-        internal static Span Of(CellRange range, int rule) => new(
+        internal static Span Of(CellRange range, int list) => new(
             Math.Min(range.From.Row1, range.To.Row1),
             Math.Max(range.From.Row1, range.To.Row1),
             Math.Min(range.From.Col1, range.To.Col1),
             Math.Max(range.From.Col1, range.To.Col1),
-            rule);
+            list);
     }
 
     /// <summary>A run of rows every one of which the same spans reach, and the lists asked for in it.</summary>
@@ -317,9 +338,10 @@ internal sealed class CfIntervalIndex
 
         /// <summary>The rules covering one column of the band.</summary>
         /// <param name="column">The 1-based column.</param>
-        /// <param name="read">Raised by the spans read, when the tile's list was not there yet.</param>
+        /// <param name="rules">The rules that state each list, or <see langword="null"/> where a list is the answer.</param>
+        /// <param name="read">Raised by what was read, when the tile's list was not there yet.</param>
         /// <returns>The indices, ascending, each once.</returns>
-        internal int[] At(int column, ref long read)
+        internal int[] At(int column, int[][]? rules, ref long read)
         {
             int found = Array.BinarySearch(_columns, column);
             int tile = found >= 0 ? found + 1 : ~found;
@@ -329,18 +351,29 @@ internal sealed class CfIntervalIndex
             }
 
             read += 1 + (Spans.Length / SpansPerRead);
-            var rules = new List<int>();
+            var lists = new List<int>();
             foreach (Span span in Spans)
             {
                 if (span.ColLo <= column && column <= span.ColHi)
                 {
-                    rules.Add(span.Rule);
+                    lists.Add(span.List);
                 }
             }
 
-            int[] list = Ascending([.. rules]);
-            _lists[tile] = list;
-            return list;
+            int[] answer = Ascending([.. lists]);
+            if (rules is not null && answer.Length == 1)
+            {
+                // Handed out as it is, however many tiles one block makes: its rules are listed once.
+                answer = rules[answer[0]];
+            }
+            else if (rules is not null)
+            {
+                answer = Ascending([.. answer.SelectMany(at => rules[at])]);
+                read += answer.Length;
+            }
+
+            _lists[tile] = answer;
+            return answer;
         }
 
         /// <summary>Where the answer may change along the row: each span's first column and the one after its last.</summary>

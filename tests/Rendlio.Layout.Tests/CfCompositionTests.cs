@@ -6,7 +6,7 @@ namespace Rendlio.Layout.Tests;
 /// <summary>
 /// FS-04 §6's facet values and composition, on the shapes a committed workbook cannot hold still
 /// enough to assert — a gradient whose stops are out of order, a <c>numFmt</c> that states no
-/// code, a <c>colorScale</c> claim whose colour arrives from §5.8, and each of the eleven facets
+/// code, a <c>colorScale</c> claim whose colour arrives from §5.8, and each of the facets
 /// claimed one at a time over a base that states the opposite.
 /// </summary>
 /// <remarks>

@@ -795,6 +795,27 @@ for c, w in enumerate((1, 1.5, 2, 3, 5), 1):
         s.put(r, c, 50, xf(0, 2, 0, 0, align(a)))
 s.rule('A1:E2', ALONE % ' showValue="0"', 'type="iconSet"')
 
+# A bar and an icon on one cell, or two of a kind: which of them decides that the value is not shown. In rows 1 to
+# 3 the first of a list comes first in the file and in priority. In rows 5 to 7 it is still the first of the file, and
+# the number is its priority: the other order in four columns, the same number twice in the next four.
+s = Sheet('TwoHide')
+ORDERS = [('b1', 'i0'), ('b0', 'i1'), ('i0', 'b1'), ('i1', 'b0'), ('b1', 'b0'), ('b0', 'b1'), ('i1', 'i0'), ('i0', 'i1'), ('b1', 'i1', 'b0')]
+OTHER = [('b12', 'i01'), ('b02', 'i11'), ('i02', 'b11'), ('i12', 'b01'), ('b11', 'i01'), ('b01', 'i11'), ('i01', 'b11'), ('i11', 'b01')]
+for top, orders in ((1, ORDERS), (5, OTHER)):
+    for c, order in enumerate(orders, 1):
+        s.widths[c] = 9
+        for r, a in enumerate(('', align('left'), align('center')), top):
+            s.put(r, c, 50, xf(0, 2, 0, 0, a))
+        where, base = '%s%d:%s%d' % (col(c), top, col(c), top + 2), s.prio
+        for kind, show, *priority in order:
+            if priority:
+                s.prio = base + int(priority[0]) - 1
+            if kind == 'b':
+                s.bar(where, x=SOLID, show=int(show))
+            else:
+                s.rule(where, ALONE % ('' if int(show) else ' showValue="0"'), 'type="iconSet"')
+        s.prio = base + len(order)
+
 # Which cells an average, a standard deviation and a top ten mark, with an error, a text or a boolean among the values.
 s = Sheet('Average')
 MARKS = ['', 'aboveAverage="0" stdDev="1"', 'stdDev="1"', 'aboveAverage="0"', 'rank="3"', 'rank="30" percent="1"']

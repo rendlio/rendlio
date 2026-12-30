@@ -8,7 +8,7 @@ namespace Rendlio.Layout.Tests;
 
 /// <summary>
 /// FS-04 §8's budget for what an evaluation needs around it: the ranges read to find a cell's rules, the
-/// texts and patterns compared, the cells of a rule's domain, the ranges of twins. Each test is one way to
+/// texts and patterns read, the rows and cells a rule passes, the ranges of twins. Each test is one way to
 /// write a small file that asks for endless work, and counts the work and not the time.
 /// </summary>
 public sealed class CfLookUpTests
@@ -165,24 +165,125 @@ public sealed class CfLookUpTests
     }
 
     [Fact]
-    public void Every_rule_that_reads_its_range_is_charged_for_the_cells_and_once()
+    public void A_rule_is_charged_for_the_rows_and_cells_it_passes_and_the_rules_of_one_list_once()
     {
-        // Ten rules over the same five hundred cells, each asked about three of them.
+        // Ten rules over the same five hundred numbers, asked at three of them: each its own list of ranges,
+        // and then all of them one list, as the rules of one block have.
         CfRule[] rules = [.. Enumerable.Range(1, 10).Select(static at => Rule(CfRuleType.Top10, "A1", "A500", at) with { Rank = 1 })];
-        Sheet sheet = With(CfSheet.OfNumbers(("A1", 1), ("A2", 2), ("A500", 3)), rules);
+        Sheet numbers = CfSheet.OfColumn("A", [.. Enumerable.Range(1, 500).Select(static at => (double)at)]);
 
-        CfEvaluator evaluator = Evaluator(sheet, ResourceLimits.Defaults, out _);
-        foreach (int row in new[] { 1, 2, 500 })
-        {
-            evaluator.Evaluate(new CellRef(row, 1));
-        }
+        Spent(With(numbers, rules)).ShouldBeInRange(10 * 500, (10 * 500) + 100);
+        Spent(With(numbers, [.. rules.Select(rule => rule with { Ranges = rules[0].Ranges })])).ShouldBeInRange(500, 600);
 
-        evaluator.Caps.LookUps.ShouldBeInRange(5_000, 5_100);
-
-        CfEvaluator capped = Evaluator(sheet, Small, out ReportBuilder report);
-        capped.Evaluate(new CellRef(1, 1));
-        capped.Compiled.Count(static rule => rule.Statistics.IsValueCreated).ShouldBe(1);
+        CfEvaluator capped = Evaluator(With(numbers, rules), Small, out ReportBuilder report);
+        capped.Evaluate(new CellRef(1, 1)).IsEmpty.ShouldBeTrue();
+        capped.Compiled.Count(static rule => rule.Statistics.IsValueCreated).ShouldBe(2);
         Breaches(report).ShouldHaveSingleItem();
+
+        static long Spent(Sheet sheet)
+        {
+            CfEvaluator evaluator = Evaluator(sheet, ResourceLimits.Defaults, out _);
+            foreach (int row in new[] { 1, 2, 500 })
+            {
+                evaluator.Evaluate(new CellRef(row, 1));
+            }
+
+            return evaluator.Caps.LookUps;
+        }
+    }
+
+    [Fact]
+    public void The_rows_between_two_ranges_are_not_passed_and_the_cells_between_them_are_charged()
+    {
+        // A1 and A100000 with every row between them stated, and A1 and KN1 with every cell between them.
+        Sheet rows = CfSheet.OfColumn("A", [.. Enumerable.Range(1, 2_000).Select(static at => (double)at)]);
+        Sheet cells = CfSheet.Of([.. Enumerable.Range(1, 300).Select(static at => (new CellRef(1, at).ToA1(), (CellValue)new CellValue.Number(at)))]);
+
+        LookUps(rows, new CellRef(2_000, 1)).ShouldBeLessThan(20);
+        LookUps(cells, new CellRef(1, 300)).ShouldBeInRange(300, 320);
+
+        static long LookUps(Sheet sheet, CellRef far)
+        {
+            CfRule rule = Rule(CfRuleType.AboveAverage, "A1", "A1") with
+            {
+                Ranges = [new CellRange(new CellRef(1, 1), new CellRef(1, 1)), new CellRange(far, far)],
+            };
+            CfEvaluator evaluator = Evaluator(With(sheet, rule), ResourceLimits.Defaults, out _);
+            evaluator.Evaluate(new CellRef(1, 1));
+            evaluator.Compiled[0].Statistics.Value.Count.ShouldBe(2);
+            return evaluator.Caps.LookUps;
+        }
+    }
+
+    [Fact]
+    public void A_text_that_many_cells_show_and_many_rules_compare_is_read_once()
+    {
+        // One shared text of 25,600 characters in a hundred cells, and ten duplicate rules with lists of their own.
+        CellValue.Text shared = Text(new string('a', 25_600));
+        Sheet sheet = CfSheet.Of([.. Enumerable.Range(1, 100).Select(at => ("A" + at.ToString(CultureInfo.InvariantCulture), (CellValue)shared))]);
+        CfRule[] rules = [.. Enumerable.Range(1, 10).Select(static at => Rule(CfRuleType.DuplicateValues, "A1", "A100", at))];
+
+        CfEvaluator evaluator = Evaluator(With(sheet, rules), ResourceLimits.Defaults, out _);
+        evaluator.Evaluate(new CellRef(1, 1)).Matched.Count.ShouldBe(10);
+
+        // A hundred look-ups for the text, and a hundred cells for each rule.
+        evaluator.Caps.LookUps.ShouldBeInRange(1_100, 1_200);
+    }
+
+    [Fact]
+    public void The_text_a_cell_is_compared_with_is_charged_like_its_own()
+    {
+        // Ten rules that hold a number against a cell of 25,600 characters in two hundred runs.
+        var runs = new RichText([.. Enumerable.Range(1, 200).Select(static _ => new RichRun(new string('a', 128), null))]);
+        Sheet sheet = CfSheet.Of(("A1", new CellValue.Number(1)), ("C1", new CellValue.Text(runs)));
+        CfRule[] rules =
+        [
+            .. Enumerable.Range(1, 10).Select(static at => Positive("A1", "A1", dxfId: 0, at) with
+            {
+                Operands = [new CfOperand(CfOperandKind.Reference, Number: null, Str: null, Bool: null, new CellRef(1, 3), true, true)],
+            }),
+        ];
+
+        CfEvaluator evaluator = Evaluator(With(sheet, rules), ResourceLimits.Defaults, out _);
+        evaluator.Evaluate(new CellRef(1, 1));
+        evaluator.Caps.LookUps.ShouldBeInRange(10 * 100, (10 * 100) + 50);
+
+        // The runs are put together once, whoever reads them.
+        CfReading reading = evaluator.Domain.Reading;
+        reading.Of(runs).ShouldBeSameAs(reading.Of(runs));
+    }
+
+    [Fact]
+    public void A_needle_is_made_ready_once_and_one_longer_than_the_text_is_not_looked_for()
+    {
+        CfRule rule = Rule(CfRuleType.ContainsText, "A1", "A9") with
+        {
+            Operands = [Formula("NOT(ISERROR(SEARCH(\"" + string.Concat(Enumerable.Repeat("~a", 5_120)) + "\",A1)))")],
+        };
+        CfEvaluator evaluator = Evaluator(With(CfSheet.OfNumbers(("A1", 1), ("A2", 2)), rule), ResourceLimits.Defaults, out _);
+
+        evaluator.Rules[0].Text.ShouldBe(new string('a', 5_120));
+        evaluator.Evaluate(new CellRef(1, 1)).IsEmpty.ShouldBeTrue();
+
+        // Twenty for the needle's own characters, and nothing for a search that is over before it begins.
+        evaluator.Caps.LookUps.ShouldBeInRange(20, 25);
+    }
+
+    [Fact]
+    public void A_block_of_many_ranges_and_many_rules_is_not_their_product()
+    {
+        // Two hundred single cells and three hundred rules in one block: the index holds the cells, and every
+        // cell gets the very list of the rules.
+        CellRange[] ranges = [.. Enumerable.Range(1, 200).Select(static at => new CellRange(new CellRef(2 * at, 1), new CellRef(2 * at, 1)))];
+        CfRule[] rules = [.. Enumerable.Range(1, 300).Select(at => Positive("A1", "A1", dxfId: 0, at) with { Ranges = ranges })];
+        CfEvaluator evaluator = Evaluator(With(CfSheet.OfNumbers(("A2", -1)), rules), ResourceLimits.Defaults, out _);
+        var index = CfIntervalIndex.Build(evaluator.Compiled);
+
+        IReadOnlyList<int> first = index.Candidates(new CellRef(2, 1), out long read);
+        first.Count.ShouldBe(300);
+        read.ShouldBeLessThan(5);
+        index.Candidates(new CellRef(4, 1), out _).ShouldBeSameAs(first);
+        index.Candidates(new CellRef(3, 1), out _).ShouldBeEmpty();
     }
 
     [Fact]
@@ -211,8 +312,8 @@ public sealed class CfLookUpTests
     [Fact]
     public void A_rule_that_was_refused_is_not_passed_over_for_nothing()
     {
-        // Six hundred and forty colour scales that state no colour, over a cell that asks about them all.
-        CfRule[] rules = [.. Enumerable.Range(1, 640).Select(static at => Rule(CfRuleType.ColorScale, "A1", "A1", at))];
+        // A hundred and sixty colour scales that state no colour, over a cell that asks about them all.
+        CfRule[] rules = [.. Enumerable.Range(1, 160).Select(static at => Rule(CfRuleType.ColorScale, "A1", "A1", at))];
         CfEvaluator evaluator = Evaluator(With(CfSheet.OfNumbers(("A1", 1)), rules), ResourceLimits.Defaults, out _);
 
         evaluator.Evaluate(new CellRef(1, 1));

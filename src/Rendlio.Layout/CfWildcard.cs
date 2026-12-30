@@ -21,11 +21,7 @@ internal static class CfWildcard
     /// <summary>Whether a pattern describes a whole text, or a part of it.</summary>
     /// <param name="text">The text.</param>
     /// <param name="pattern">The pattern.</param>
-    /// <param name="anywhere">
-    /// Whether a part of the text is enough, as in a <c>SEARCH</c>. There a <c>~</c> before any other
-    /// character, or at the end, is not there at all: <c>A~L</c> finds <c>AL</c>, and <c>~</c> alone finds
-    /// every text. In a <c>COUNTIF</c> it is a character like any other (both measured).
-    /// </param>
+    /// <param name="anywhere">Whether a part of the text is enough, as in a <c>SEARCH</c>.</param>
     /// <param name="steps">Raised by the characters that were compared.</param>
     /// <param name="most">Where <paramref name="steps"/> ends the comparison.</param>
     /// <returns>Whether it does; not, when <paramref name="most"/> came first.</returns>
@@ -36,11 +32,6 @@ internal static class CfWildcard
     /// </remarks>
     internal static bool Matches(string text, string pattern, bool anywhere, ref long steps, long most = long.MaxValue)
     {
-        if (anywhere)
-        {
-            pattern = WithoutIdleTildes(pattern);
-        }
-
         int at = 0;
         int on = 0;
         int star = anywhere ? 0 : -1;
@@ -90,8 +81,16 @@ internal static class CfWildcard
         return on == pattern.Length;
     }
 
-    /// <summary>A pattern as a <c>SEARCH</c> reads it: without the tildes that make nothing ordinary.</summary>
-    private static string WithoutIdleTildes(string pattern)
+    /// <summary>A needle as a <c>SEARCH</c> reads it: without the tildes that make nothing ordinary.</summary>
+    /// <param name="pattern">The needle as the formula states it.</param>
+    /// <returns>The needle to look for.</returns>
+    /// <remarks>
+    /// In a <c>SEARCH</c> a <c>~</c> before any character but the three, or at the end, is not there at all:
+    /// <c>A~L</c> finds <c>AL</c>, and <c>~</c> alone finds every text. In a <c>COUNTIF</c>, which is what
+    /// the duplicates ask, it is a character like any other (both measured). Done once for a rule and not
+    /// at each of its cells.
+    /// </remarks>
+    internal static string Searched(string pattern)
     {
         if (!pattern.Contains('~', StringComparison.Ordinal))
         {

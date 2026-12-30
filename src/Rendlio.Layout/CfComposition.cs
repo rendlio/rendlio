@@ -164,7 +164,7 @@ public static class CfComposition
         // §6 step 2 already produced at most one claim per facet, and this is step 3 answering
         // "first-claim-wins" on its own anyway: a fold over a list is last-wins, which is the
         // OPPOSITE of §6's rule, so a duplicated facet would silently invert the section rather
-        // than merely repeating work. Eleven facets fit a mask, so it costs an int and no
+        // than merely repeating work. The facets fit a mask, so it costs an int and no
         // allocation on a path that runs once per rendered cell.
         int applied = 0;
         foreach (CfFacetClaim claim in resolved.Claims)

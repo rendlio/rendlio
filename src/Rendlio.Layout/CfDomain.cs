@@ -24,6 +24,9 @@ namespace Rendlio.Layout;
 /// <para>The rows' own order is not relied on by that derivation — every corner is a min or a max —
 /// though the bounded walk in <see cref="CfRangeStatistics.Compute"/> does rely on it, as §3's
 /// per-cell lookup already does.</para>
+/// <para><b>One list of ranges is read once.</b> The rules of one block share the block's list, and a file
+/// can state ten thousand ranges once and 65 536 rules over them. So what a list comes to — its size, its
+/// statistics, its duplicates — is kept by the list and not by the rule (<see cref="CfUnion"/>).</para>
 /// <para><b>A domain size costs no cached value.</b> §8 caps "cells in one rule's statistics
 /// domain", and <see cref="CellsFor"/> answers that from the rule's ranges and the used range alone.
 /// The cap is therefore measurable <em>before</em> the walk it exists to prevent — which it would
@@ -34,6 +37,7 @@ internal sealed class CfDomain
 {
     private readonly Sheet _sheet;
     private readonly Lazy<CellRange?> _usedRange;
+    private readonly Dictionary<IReadOnlyList<CellRange>, CfUnion> _unions = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>Binds the domain to one sheet. Nothing is derived until something asks.</summary>
     /// <param name="sheet">The sheet, from the FS-01 §4.1 model.</param>
@@ -44,6 +48,46 @@ internal sealed class CfDomain
 
         _sheet = sheet;
         _usedRange = new Lazy<CellRange?>(() => SheetExtent.Of(sheet));
+        Reading = CfReading.Unmetered;
+        Keys = new CfValueKeys(Reading);
+    }
+
+    /// <summary>The caps every walk over this domain is charged to; none until <see cref="ChargeTo"/>.</summary>
+    internal CfCaps? Caps { get; private set; }
+
+    /// <summary>What the sheet's rules read texts through.</summary>
+    internal CfReading Reading { get; private set; }
+
+    /// <summary>§5.4's keys of the sheet's values.</summary>
+    internal CfValueKeys Keys { get; private set; }
+
+    /// <summary>Has every walk and every text charged to the sheet's caps. Before anything is read.</summary>
+    /// <param name="caps">The caps, which ask this domain how large a rule's is.</param>
+    internal void ChargeTo(CfCaps caps)
+    {
+        ArgumentNullException.ThrowIfNull(caps);
+        Caps = caps;
+        Reading = new CfReading(caps);
+        Keys = new CfValueKeys(Reading);
+    }
+
+    /// <summary>What a list of ranges comes to on this sheet.</summary>
+    /// <param name="ranges">A rule's range union, the very list its block states.</param>
+    /// <returns>The same answer for the same list.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="ranges"/> is null.</exception>
+    internal CfUnion For(IReadOnlyList<CellRange> ranges)
+    {
+        ArgumentNullException.ThrowIfNull(ranges);
+
+        lock (_unions)
+        {
+            if (!_unions.TryGetValue(ranges, out CfUnion? union))
+            {
+                _unions[ranges] = union = new CfUnion(_sheet, ranges, this);
+            }
+
+            return union;
+        }
     }
 
     /// <summary>
@@ -67,17 +111,46 @@ internal sealed class CfDomain
     /// the domain. It counts <em>cells</em>, not values, which is the other half of the pair §8's
     /// cap and §5.5's <c>n</c> respectively need.
     /// </remarks>
-    internal long CellsFor(IReadOnlyList<CellRange> ranges)
-    {
-        ArgumentNullException.ThrowIfNull(ranges);
-
-        return UsedRange is CellRange used ? CfRangeSweep.Cells(ranges, used) : 0;
-    }
+    internal long CellsFor(IReadOnlyList<CellRange> ranges) => For(ranges).Cells;
 
     /// <summary>Computes one rule's statistics over this sheet (FS-04 §4).</summary>
     /// <param name="ranges">The rule's range union, in document order (FS-04 §2).</param>
     /// <returns>The statistics.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="ranges"/> is null.</exception>
-    internal CfRangeStatistics StatisticsFor(IReadOnlyList<CellRange> ranges) =>
-        CfRangeStatistics.Compute(_sheet, ranges, CellsFor(ranges));
+    internal CfRangeStatistics StatisticsFor(IReadOnlyList<CellRange> ranges) => For(ranges).Statistics;
+}
+
+/// <summary>
+/// One list of ranges over one sheet, and what the rules that state it ask of it: each worked out at the
+/// first rule that asks.
+/// </summary>
+internal sealed class CfUnion
+{
+    private readonly Lazy<long> _cells;
+    private readonly Lazy<bool> _wholeBands;
+    private readonly Lazy<CfRangeStatistics> _statistics;
+
+    /// <summary>Binds a list to a sheet. Nothing is read until something asks.</summary>
+    /// <param name="sheet">The sheet.</param>
+    /// <param name="ranges">The ranges.</param>
+    /// <param name="domain">The sheet's domain, for its used range and what a walk is charged to.</param>
+    internal CfUnion(Sheet sheet, IReadOnlyList<CellRange> ranges, CfDomain domain)
+    {
+        _cells = new Lazy<long>(() => domain.UsedRange is CellRange used ? CfRangeSweep.Cells(ranges, used) : 0);
+        _wholeBands = new Lazy<bool>(() => CfRanges.CoversWholeRowsOrColumns(ranges));
+        _statistics = new Lazy<CfRangeStatistics>(() => CfRangeStatistics.Compute(sheet, ranges, Cells, domain.Caps));
+        Duplicates = new CfDuplicateKeys(sheet, ranges, domain.Keys, domain.Caps);
+    }
+
+    /// <summary>§4's domain size: the union's cells inside the used range, each once.</summary>
+    internal long Cells => _cells.Value;
+
+    /// <summary>Whether a range of it covers whole rows or whole columns, which is W2509's question.</summary>
+    internal bool CoversWholeBands => _wholeBands.Value;
+
+    /// <summary>§4's statistics of its numbers.</summary>
+    internal CfRangeStatistics Statistics => _statistics.Value;
+
+    /// <summary>§5.4's index of its values, which reads nothing before it is asked.</summary>
+    internal CfDuplicateKeys Duplicates { get; }
 }

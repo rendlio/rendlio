@@ -7,7 +7,7 @@ namespace Rendlio.Layout.Tests;
 /// </summary>
 /// <remarks>
 /// §4 states five things about a rule's numbers — which cells they come from, IEEE-754 min and max,
-/// the arithmetic mean, the <b>sample</b> standard deviation with its <c>n&lt;2</c> hole, and
+/// the arithmetic mean, the standard deviation of the population, and
 /// <c>PERCENTILE.INC</c> — plus, through §8, a domain size the caps child meters. Each is asserted
 /// against values worked out by hand from the section's own formulae rather than against a second
 /// implementation of them.

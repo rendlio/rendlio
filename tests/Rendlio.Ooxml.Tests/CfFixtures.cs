@@ -181,7 +181,7 @@ internal static partial class CfFixtures
 
     /// <summary>
     /// FS-04 §5.6 — <c>aboveAverage</c>'s four attribute variants, its <c>@stdDev</c> 1–3 on both
-    /// sides, and the two domains where §4's mean or its sample standard deviation is undefined.
+    /// sides, a domain of one number and one of none, and the values Excel was asked about.
     /// </summary>
     internal const string AboveAverage = "CF/above-average";
 
@@ -190,7 +190,7 @@ internal static partial class CfFixtures
 
     /// <summary>
     /// FS-04 §6 — facet values, composition over a loud base style, the <c>numFmt</c> facet, a
-    /// <c>gradientFill</c> dxf (W2511) and dxf content outside the eleven facets (W2510).
+    /// <c>gradientFill</c> dxf (W2511) and dxf content outside the facets (W2510).
     /// </summary>
     internal const string DxfMerge = "CF/dxf-merge";
 
@@ -575,7 +575,7 @@ internal static partial class CfFixtures
 
     /// <summary>
     /// The five differential formats the evaluation fixtures claim facets through, in <c>dxfs</c>
-    /// index order. Between them they cover all eleven of FS-04 §6's facets exactly once, so a
+    /// index order. Between them they cover FS-04 §6's facets, all but the fill's three once, so a
     /// claim recorded against the wrong facet cannot hide behind a second dxf that also claims it.
     /// </summary>
     /// <remarks>
@@ -2442,8 +2442,8 @@ internal static partial class CfFixtures
     /// FS-04 §6 decides on its own.
     /// </summary>
     /// <remarks>
-    /// <para><b>0, 1 and 2 overlap on purpose.</b> Between them they claim seven of §6's eleven
-    /// facets and three of the seven are claimed <em>twice</em> — <c>font.bold</c> by 0 and 1,
+    /// <para><b>0, 1 and 2 overlap on purpose.</b> Between them they claim seven of the parts
+    /// §6 composes, a fill counted as one, and three of the seven <em>twice</em> — <c>font.bold</c> by 0 and 1,
     /// <c>fill</c> by 1 and 2, <c>border.left</c> by 0 and 2 — at priorities that make the winner
     /// the one a "last claim wins" or an "unordered" composition would get wrong. The four facets
     /// none of them claims (<c>font.strike</c>, <c>font.underline</c>, <c>border.right</c>,
@@ -2507,7 +2507,7 @@ internal static partial class CfFixtures
     /// </summary>
     /// <remarks>
     /// <para><b>A</b> is the composition: three rules claim seven facets between them over a base
-    /// style loud in all eleven, so every facet of the composed cell is either a stated winner or a
+    /// style loud in every facet, so each facet of the composed cell is either a stated winner or a
     /// stated base value. Their two blocks declare them in an order that is not priority order, so
     /// a composition that walked document order would pick the wrong winner for all three contested
     /// facets at once. <b>A2</b> is styled the same way and holds no value, which

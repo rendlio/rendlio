@@ -74,23 +74,40 @@ public sealed class CfDuplicateKeysTests
     [Theory]
 
     // 0.1 + 0.2 is not 0.3 and is a duplicate of it: fifteen significant digits are compared.
-    [InlineData(0.30000000000000004, "N:0.3")]
-    [InlineData(1.000000000000001, "N:1")]
-    [InlineData(1.00000000000001, "N:1.00000000000001")]
-    [InlineData(1e+300, "N:1E+300")]
-    public void A_number_is_compared_at_fifteen_digits_in_no_culture(double value, string key)
+    [InlineData(0.30000000000000004, 0.3, true)]
+    [InlineData(1.000000000000001, 1, true)]
+    [InlineData(1.00000000000001, 1, false)]
+    [InlineData(-0.0, 0, true)]
+    [InlineData(1e+300, 1.00000000000000001e+300, true)]
+    [InlineData(double.MaxValue, 1.79769313486231e+308, false)]
+    [InlineData(double.Epsilon, 0, false)]
+    public void A_number_is_compared_at_fifteen_digits_in_no_culture(double one, double other, bool same)
     {
         CultureInfo previous = CultureInfo.CurrentCulture;
         try
         {
             CultureInfo.CurrentCulture = new CultureInfo("de-DE");
             0.5.ToString(CultureInfo.CurrentCulture).ShouldBe("0,5");
-            CfDuplicateKeys.KeyOf(new CellValue.Number(value)).ShouldBe(key);
+            var keys = new CfValueKeys(CfReading.Unmetered);
+            (keys.Of(new CellValue.Number(one)) == keys.Of(new CellValue.Number(other))).ShouldBe(same);
         }
         finally
         {
             CultureInfo.CurrentCulture = previous;
         }
+    }
+
+    [Fact]
+    public void The_kinds_of_a_value_have_keys_of_their_own_and_a_blank_has_none()
+    {
+        var keys = new CfValueKeys(CfReading.Unmetered);
+        List<string> values = ["'TRUE", "TRUE", "'#N/A", "#N/A", "1", "'x"];
+        int[] given = [.. values.Select(text => keys.Of(Of(text)))];
+
+        given.ShouldBeUnique();
+        keys.TextOf(given[0]).ShouldBe("TRUE");
+        keys.TextOf(given[1]).ShouldBeNull();
+        keys.Of(CellValue.Blank.Instance).ShouldBe(CfValueKeys.None);
     }
 
     [Fact]

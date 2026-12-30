@@ -40,7 +40,7 @@ namespace Rendlio.Layout;
 public sealed class CfEvaluator
 {
     /// <summary>How many refused rules a cell may pass over for one look-up of §8's.</summary>
-    private const int RefusalsPerLookUp = 64;
+    private const int RefusalsPerLookUp = 16;
 
     private readonly Sheet _sheet;
     private readonly CfDomain _domain;
@@ -74,7 +74,7 @@ public sealed class CfEvaluator
         // §5.1's grid, §5.2's cell text, §5.7's reference date, and the accumulator FS-04 Open 43's
         // one per-cell occurrence lands in. `Context` stays a property of its own because it is this
         // type's published surface and a caller reads it back.
-        _context = new CfMatchContext(_values, text, context, report, sheet.Name, caps);
+        _context = new CfMatchContext(_values, text, context, report, sheet.Name, domain.Reading);
         Rules = [.. rules.Select(static compiled => compiled.Rule)];
 
         // Lazy, because §8 admits 65 536 rules per sheet and a sheet whose rules need no statistic
@@ -179,6 +179,7 @@ public sealed class CfEvaluator
 
         var domain = new CfDomain(sheet);
         var caps = new CfCaps(limits, report, sheet.Name, domain);
+        domain.ChargeTo(caps);
         IReadOnlyList<CfCompiledRule> rules = CfRuleCollection.Collect(
             sheet,
             styles,
@@ -266,7 +267,6 @@ public sealed class CfEvaluator
         // module's. A cell inside a merge holds no value of its own, so testing it directly would
         // make every merged region past its anchor read as blank.
         CellValue value = ValueAt(AnchorOf(cell));
-        long reading = value is CellValue.Text stated ? CfCellText.LengthOf(stated.Value) / CfCaps.CharactersPerLookUp : 0L;
         int refused = 0;
 
         List<CfRule>? matched = null;
@@ -274,6 +274,7 @@ public sealed class CfEvaluator
         HashSet<CfFacet>? claimed = null;
         CfDataBarPlan? bar = null;
         CfIconPlan? icon = null;
+        bool? hidden = null;
 
         for (int candidate = 0; candidate < candidates.Count; candidate++)
         {
@@ -327,14 +328,15 @@ public sealed class CfEvaluator
                 break;
             }
 
-            // One evaluation is one whatever it reads. A text longer than an ordinary cell's is charged as
-            // looking, and so are the cells of the rule's domain, which it reads once.
-            if ((reading > 0 && !_caps.MayLookUp(reading)) || (ReadsItsDomain(rule.Type) && !_caps.MayWalk(at)))
+            // One evaluation is one whatever it reads, so what it reads is charged where it is read. An
+            // answer the look-ups ended on is none.
+            bool matches = CfMatcher.Matches(compiled, value, cell, _context);
+            if (_caps.LookUpsSpent)
             {
                 break;
             }
 
-            if (!CfMatcher.Matches(compiled, value, cell, _context))
+            if (!matches)
             {
                 continue;
             }
@@ -363,7 +365,8 @@ public sealed class CfEvaluator
                         // One more null, for bounds a double cannot hold the distance of, is said once
                         // per rule here: it depends on the values, so collection could not know it.
                         bar = CfDataBar.Plan(rule, spec, v, compiled.Statistics.Value, compiled.Prepared);
-                        if (bar is null && compiled.Prepared.MarkReported())
+                        hidden ??= bar is null ? null : !spec.ShowValue;
+                        if (bar is null && !_caps.LookUpsSpent && compiled.Prepared.MarkReported())
                         {
                             CfRuleCollection.ReportBarSpan(_context.Report, _context.SheetName, rule);
                         }
@@ -382,6 +385,7 @@ public sealed class CfEvaluator
                         (int index, string iconId) =
                             CfIconSelection.Select(icons, compiled.Statistics.Value, iv, compiled.Prepared);
                         icon = new CfIconPlan(rule, icons, iv, index, iconId);
+                        hidden ??= !icons.ShowValue;
                     }
 
                     break;
@@ -437,15 +441,14 @@ public sealed class CfEvaluator
             }
         }
 
-        if (matched is null)
+        // Past §8's look-ups every rule is skipped, and a cell they ended on has no half of an answer.
+        if (matched is null || _caps.LookUpsSpent)
         {
             return CfResolvedFacets.None;
         }
 
-        // §5.9's and §5.10's showValue, read off the bar and icon that actually won the cell.
-        bool suppressText = bar?.Bar.ShowValue == false || icon?.Icons.ShowValue == false;
-
-        return new CfResolvedFacets(matched, claims ?? (IReadOnlyList<CfFacetClaim>)[], bar, icon, suppressText);
+        // §5.9's and §5.10's showValue: the first of the bar and the icon decides for both.
+        return new CfResolvedFacets(matched, claims ?? (IReadOnlyList<CfFacetClaim>)[], bar, icon, hidden ?? false);
     }
 
     /// <summary>
@@ -533,7 +536,9 @@ public sealed class CfEvaluator
 
         foreach (CellRef cell in within ? renderedCells : [])
         {
-            foreach (int at in _index.Value.Candidates(cell, out _))
+            IReadOnlyList<int> candidates = _index.Value.Candidates(cell, out long read);
+            _caps.MayLookUp(read);
+            foreach (int at in candidates)
             {
                 // One more than fits, so that the breach is met and reported at the rule it happens in.
                 if (lists[at] is { } cells && cells.Count < cells.Capacity)
@@ -699,11 +704,6 @@ public sealed class CfEvaluator
     /// is good only while this number stands (<see cref="CfSheetFacets"/>).
     /// </remarks>
     internal int Faults => Volatile.Read(ref _faults);
-
-    /// <summary>Whether a rule of this type asks about the other cells of its range (§4, §5.4).</summary>
-    private static bool ReadsItsDomain(CfRuleType type) =>
-        type is CfRuleType.Top10 or CfRuleType.AboveAverage or CfRuleType.DuplicateValues or CfRuleType.UniqueValues
-        || IsVisualKind(type);
 
     /// <summary>Whether §3.4 ignores <c>stopIfTrue</c> on this rule type.</summary>
     private static bool IsVisualKind(CfRuleType type) =>

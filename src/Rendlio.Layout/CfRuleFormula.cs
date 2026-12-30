@@ -59,7 +59,12 @@ internal static class CfRuleFormula
             {
                 if (Fits(canonical, shape, cell, out string? needle))
                 {
-                    return rule with { Text = needle };
+                    return rule with
+                    {
+                        Text = needle is not null && rule.Type is CfRuleType.ContainsText or CfRuleType.NotContainsText
+                            ? CfWildcard.Searched(needle)
+                            : needle,
+                    };
                 }
             }
         }

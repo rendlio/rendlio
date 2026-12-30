@@ -212,6 +212,10 @@ internal static class CfCellIs
     /// rule, which is the only way a computed operand reaches here unprepared; the section's answer
     /// for an operand with no usable value is that the rule does not match C.
     /// </param>
+    /// <param name="reading">
+    /// What the texts are read through, the cell's and an operand's alike, or <see langword="null"/> for
+    /// reading that nothing counts.
+    /// </param>
     /// <returns>Whether the rule matches.</returns>
     /// <exception cref="ArgumentNullException">Any argument is null.</exception>
     /// <remarks>
@@ -229,7 +233,8 @@ internal static class CfCellIs
         CellValue value,
         CellRef cell,
         CfSheetValues values,
-        CfPreparedRule? prepared = null)
+        CfPreparedRule? prepared = null,
+        CfReading? reading = null)
     {
         ArgumentNullException.ThrowIfNull(rule);
         ArgumentNullException.ThrowIfNull(value);
@@ -259,17 +264,18 @@ internal static class CfCellIs
         // opposite of what the section says. The same no-match answer covers an operand whose
         // payload does not match its kind, which the parse front cannot produce and a hand-built
         // record can.
-        if (Resolve(rule.Operands[0], 0, rule, cell, values, prepared) is not CfComparand first)
+        reading ??= CfReading.Unmetered;
+        if (Resolve(rule.Operands[0], 0, rule, cell, values, prepared, reading) is not CfComparand first)
         {
             return false;
         }
 
         if (op is not (CfOperator.Between or CfOperator.NotBetween))
         {
-            return Compare(op, Coerce(value, first.Class), first);
+            return Compare(op, Coerce(value, first.Class, reading), first);
         }
 
-        if (Resolve(rule.Operands[1], 1, rule, cell, values, prepared) is not CfComparand second)
+        if (Resolve(rule.Operands[1], 1, rule, cell, values, prepared, reading) is not CfComparand second)
         {
             return false;
         }
@@ -292,8 +298,8 @@ internal static class CfCellIs
         // Each leg is then its own cmp(a, b), so each coerces a blank cell by *its* bound's class
         // and each answers the mixed-class row on its own — which is what makes `between "a" AND 5`
         // over a blank cell answerable at all.
-        bool between = Compare(CfOperator.GreaterThanOrEqual, Coerce(value, lower.Class), lower)
-            && Compare(CfOperator.LessThanOrEqual, Coerce(value, upper.Class), upper);
+        bool between = Compare(CfOperator.GreaterThanOrEqual, Coerce(value, lower.Class, reading), lower)
+            && Compare(CfOperator.LessThanOrEqual, Coerce(value, upper.Class, reading), upper);
 
         return op == CfOperator.Between ? between : !between;
     }
@@ -319,7 +325,8 @@ internal static class CfCellIs
         CfRule rule,
         CellRef cell,
         CfSheetValues values,
-        CfPreparedRule? prepared) =>
+        CfPreparedRule? prepared,
+        CfReading reading) =>
         operand.Kind switch
         {
             CfOperandKind.Number when operand.Number is double number => CfComparand.OfNumber(number),
@@ -330,14 +337,14 @@ internal static class CfCellIs
             // token was refused (FS-01 §4.2) has no anchor and covers no cell either, so it cannot
             // be evaluated at one — Δ is undefined rather than zero.
             CfOperandKind.Reference when operand.Ref is not null && rule.Ranges.Count > 0 =>
-                OperandValue(values.At(Shift(operand, rule.Ranges[0].From, cell))),
+                OperandValue(values.At(Shift(operand, rule.Ranges[0].From, cell)), reading),
 
             // The re-anchoring is the engine's (FS-04 §5.11): this module hands over the origin once
             // and the evaluated cell now, and never rewrites the formula. A rule reaching here with
             // no prepared slot is one the collector refused — which CfEvaluator skips before the
             // matcher — so the null is the hand-built-rule case, and it answers "does not match".
             CfOperandKind.Expression when prepared?.OperandAt(position) is CfExpressionValues expression =>
-                OperandValue(expression.At(cell)),
+                OperandValue(expression.At(cell), reading),
 
             _ => null,
         };
@@ -349,10 +356,10 @@ internal static class CfCellIs
     /// §5.1 coerces by the operand's class — the section states the two separately and they are
     /// not the same rule.
     /// </remarks>
-    private static CfComparand? OperandValue(CellValue? value) => value switch
+    private static CfComparand? OperandValue(CellValue? value, CfReading reading) => value switch
     {
         CellValue.Number number => CfComparand.OfNumber(number.Value),
-        CellValue.Text text => CfComparand.OfText(CfMatcher.PlainText(text.Value)),
+        CellValue.Text text => CfComparand.OfText(reading.Of(text.Value)),
         CellValue.Boolean boolean => CfComparand.OfBoolean(boolean.Value),
         CellValue.Blank => CfComparand.OfNumber(0),
 
@@ -368,10 +375,10 @@ internal static class CfCellIs
     /// Boolean." Every other class keeps its own — a Number cell stays a Number against a Text
     /// operand, which is what makes the mixed-class row reachable at all.
     /// </remarks>
-    private static CfComparand Coerce(CellValue value, CfCompareClass operandClass) => value switch
+    private static CfComparand Coerce(CellValue value, CfCompareClass operandClass, CfReading reading) => value switch
     {
         CellValue.Number number => CfComparand.OfNumber(number.Value),
-        CellValue.Text text => CfComparand.OfText(CfMatcher.PlainText(text.Value)),
+        CellValue.Text text => CfComparand.OfText(reading.Of(text.Value)),
         CellValue.Boolean boolean => CfComparand.OfBoolean(boolean.Value),
 
         // Blank, and nothing else reaches here: Matches refuses an Error cell before any operand

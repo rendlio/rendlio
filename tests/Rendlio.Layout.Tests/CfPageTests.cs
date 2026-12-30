@@ -152,6 +152,38 @@ public sealed class CfPageTests
     }
 
     [Theory]
+    [InlineData(true, 2, true, false, true)]
+    [InlineData(true, 2, false, true, false)]
+    [InlineData(false, 2, false, true, true)]
+    [InlineData(false, 2, true, false, false)]
+    [InlineData(true, 3, true, false, false)]
+    [InlineData(true, 3, false, true, true)]
+    [InlineData(false, 1, true, false, true)]
+    [InlineData(false, 1, false, true, false)]
+    public void The_first_of_a_bar_and_an_icon_on_a_cell_decides_whether_its_value_is_shown(
+        bool barFirst,
+        int barPriority,
+        bool barShows,
+        bool iconShows,
+        bool shown)
+    {
+        // Sheet TwoHide of the same workbook. The icon's priority is 2: beside a bar of the same priority the
+        // place in the file decides, beside another one the lower number.
+        CfRule bar = Rule(CfRuleType.DataBar, "A1", "A1", barPriority) with { DataBar = Bar with { ShowValue = barShows } };
+        CfRule icon = Rule(CfRuleType.IconSet, "A1", "A1", priority: 2) with
+        {
+            IconSet = new IconSetSpec("3TrafficLights1", [Percent(0), Percent(33), Percent(67)], iconShows, Reverse: false),
+        };
+        Sheet sheet = Of([PlainRow(1, Number("A1", 5))]);
+
+        IReadOnlyList<IrOp> ops = Page(barFirst ? With(sheet, bar, icon) : With(sheet, icon, bar), Styles()).Ops;
+
+        ops.OfType<IrTextOp>().Count().ShouldBe(shown ? 1 : 0);
+        ops.OfType<IrFillPathOp>().ShouldNotBeEmpty();
+        ops.OfType<IrFillRectOp>().ShouldContain(static op => op.Rgba == Bar.Fill.Value);
+    }
+
+    [Theory]
     [InlineData(HorizontalAlignment.Center, 0)]
     [InlineData(HorizontalAlignment.CenterContinuous, 0)]
     [InlineData(HorizontalAlignment.Left, 12)]

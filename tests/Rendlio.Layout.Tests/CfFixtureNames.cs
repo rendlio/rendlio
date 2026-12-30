@@ -257,7 +257,7 @@ internal static class CfFixtureNames
 
     /// <summary>
     /// FS-04 §5.6 — <c>aboveAverage</c>'s four attribute variants, <c>@stdDev</c> 1–3 on both
-    /// sides, and the two domains §4 leaves a mean or a standard deviation undefined for.
+    /// sides, a domain of one number and one of none, and the values Excel was asked about.
     /// </summary>
     internal const string AboveAverage = "CF/above-average";
 

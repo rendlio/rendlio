@@ -23,7 +23,7 @@ namespace Rendlio.Layout;
 /// §8's W2512 and is now two.
 /// </param>
 /// <param name="SheetName">The sheet, for that occurrence's location.</param>
-/// <param name="Caps">§8's caps of the sheet, which a long search is charged to; none outside an evaluator.</param>
+/// <param name="Texts">What a rule reads texts through (<see cref="CfReading"/>).</param>
 /// <remarks>
 /// One object rather than one parameter each, because the sections that share this dispatch keep
 /// asking for more of the same kind, and a positional parameter per section changes this signature
@@ -39,7 +39,11 @@ internal sealed record CfMatchContext(
     CfEvaluationContext Evaluation,
     ReportBuilder Report,
     string SheetName,
-    CfCaps? Caps = null);
+    CfReading? Texts = null)
+{
+    /// <summary><see cref="Texts"/>, and reading that nothing counts for a caller outside an evaluator.</summary>
+    internal CfReading Reading => Texts ?? CfReading.Unmetered;
+}
 
 /// <summary>
 /// FS-04 §5's dispatch: does one rule match one cell's cached value?
@@ -68,9 +72,6 @@ internal sealed record CfMatchContext(
 /// </remarks>
 internal static class CfMatcher
 {
-    /// <summary>How many characters a plain search compares in the time of one step of a pattern.</summary>
-    private const int CharactersPerStep = 32;
-
     /// <summary>Whether <paramref name="rule"/> matches a cell holding <paramref name="value"/>.</summary>
     /// <param name="rule">The rule, with everything §3 and §5 decide about it before any cell.</param>
     /// <param name="value">The cell's cached value — the anchor cell's, for a merged region (§3).</param>
@@ -98,13 +99,19 @@ internal static class CfMatcher
             // §5.1, this child's: the eight operators, the four literal operand shapes, the
             // cell-reference one with its Δ shift and its wrap, and the computed one the external
             // engine answers. See CfCellIs.
-            CfRuleType.CellIs => CfCellIs.Matches(rule.Rule, value, cell, context.Values, rule.Prepared),
+            CfRuleType.CellIs => CfCellIs.Matches(
+                rule.Rule,
+                value,
+                cell,
+                context.Values,
+                rule.Prepared,
+                context.Reading),
 
             // §5.3: the four blank and error types, with the `not…` variants as exact negations. An Error
             // cell IS matched by notContainsBlanks, although its formula, LEN(TRIM(…))>0, answers an
             // error with an error (measured).
-            CfRuleType.ContainsBlanks => IsBlank(value),
-            CfRuleType.NotContainsBlanks => !IsBlank(value),
+            CfRuleType.ContainsBlanks => IsBlank(value, context.Reading),
+            CfRuleType.NotContainsBlanks => !IsBlank(value, context.Reading),
             CfRuleType.ContainsErrors => IsError(value),
             CfRuleType.NotContainsErrors => !IsError(value),
 
@@ -139,7 +146,7 @@ internal static class CfMatcher
             // @bottom asks for, with the ties beyond k included. See CfTop10.
             CfRuleType.Top10 => CfTop10.Matches(rule, value),
 
-            // §5.6, this child's: the mean of that same domain, and the sample standard deviation
+            // §5.6, this child's: the mean of that same domain, and the standard deviation
             // a @stdDev counts off it. See CfAboveAverage.
             CfRuleType.AboveAverage => CfAboveAverage.Matches(rule, value),
 
@@ -214,8 +221,8 @@ internal static class CfMatcher
     /// </summary>
     /// <param name="rule">The rule; its <c>Text</c> is <c>T</c> (<see cref="CfRuleFormula"/>).</param>
     /// <param name="value">The cell's cached value.</param>
-    /// <param name="context">The sheet's services: its cell-text derivation, and §8's budget.</param>
-    /// <returns>Whether the rule matches; not, when the budget ended first.</returns>
+    /// <param name="context">The sheet's services: its cell-text derivation, and what texts are read through.</param>
+    /// <returns>Whether the rule matches. When §8's budget ended on the way it says nothing.</returns>
     /// <remarks>
     /// <para>The answers are the formulas', measured on cells of every kind (§5.2):</para>
     /// <list type="bullet">
@@ -240,36 +247,15 @@ internal static class CfMatcher
             return rule.Type == CfRuleType.NotContainsText;
         }
 
-        string cell = context.Text.Of(value);
+        string cell = context.Reading.Of(value, context.Text);
         return rule.Type switch
         {
-            CfRuleType.ContainsText => Contains(cell, needle, context.Caps) == true,
-            CfRuleType.NotContainsText => Contains(cell, needle, context.Caps) == false,
+            CfRuleType.ContainsText => cell.Length > 0 && context.Reading.Finds(cell, needle),
+            CfRuleType.NotContainsText => cell.Length == 0 || !context.Reading.Finds(cell, needle),
             CfRuleType.BeginsWith => CfTextFold.StartsWith(cell, needle),
             CfRuleType.EndsWith => CfTextFold.EndsWith(cell, needle),
             _ => throw new ArgumentOutOfRangeException(nameof(rule), rule.Type, "Not an FS-04 §5.2 rule type."),
         };
-
-        static bool? Contains(string cell, string needle, CfCaps? caps)
-        {
-            if (cell.Length == 0)
-            {
-                return false;
-            }
-
-            if (CfWildcard.IsPattern(needle))
-            {
-                long steps = 0;
-                bool found = CfWildcard.Matches(cell, needle, anywhere: true, ref steps, caps?.StepsLeft ?? long.MaxValue);
-                return caps?.MayStep(steps) == false ? null : found;
-            }
-
-            // The most a plain search can cost is the product of the two lengths, and many characters go
-            // into one step of it.
-            return caps?.MayStep((long)cell.Length * needle.Length / CharactersPerStep) == false
-                ? null
-                : CfTextFold.Contains(cell, needle);
-        }
     }
 
     /// <summary>
@@ -294,6 +280,7 @@ internal static class CfMatcher
     /// solely of <c>U+0020</c> characters — the empty string included.
     /// </summary>
     /// <param name="value">The cell's cached value.</param>
+    /// <param name="reading">What its text is read through, or <see langword="null"/> for reading that nothing counts.</param>
     /// <returns>Whether §5.3 calls it blank.</returns>
     /// <remarks>
     /// <b>U+0020 and nothing else.</b> Not <see cref="string.IsNullOrWhiteSpace(string)"/>, which
@@ -301,14 +288,14 @@ internal static class CfMatcher
     /// none of which §5.3 names. A number, a boolean and an error are never blank whatever they
     /// display as.
     /// </remarks>
-    internal static bool IsBlank(CellValue value)
+    internal static bool IsBlank(CellValue value, CfReading? reading = null)
     {
         ArgumentNullException.ThrowIfNull(value);
 
         return value switch
         {
             CellValue.Blank => true,
-            CellValue.Text text => IsSpacesOnly(text.Value),
+            CellValue.Text text => (reading ?? CfReading.Unmetered).Of(text.Value).AsSpan().IndexOfAnyExcept(' ') < 0,
             _ => false,
         };
     }
@@ -375,18 +362,5 @@ internal static class CfMatcher
             1 => text.Runs[0].Text,
             _ => string.Concat(text.Runs.Select(static run => run.Text)),
         };
-    }
-
-    private static bool IsSpacesOnly(RichText text)
-    {
-        foreach (RichRun run in text.Runs)
-        {
-            if (run.Text.AsSpan().IndexOfAnyExcept(' ') >= 0)
-            {
-                return false;
-            }
-        }
-
-        return true;
     }
 }
