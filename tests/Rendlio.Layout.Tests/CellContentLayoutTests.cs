@@ -2034,18 +2034,63 @@ public sealed class CellContentLayoutTests
         lines.Count(line => line.Y1 == top).ShouldBe(3, "the two between A, B and C are under the text");
     }
 
+    /// <summary>
+    /// Of a text that stands on one line Excel prints the first 1,024 characters, and as many pages as those need: the
+    /// numbers 0000 to 0204 of each of these, five characters to a number (measured, build 16.0.20625).
+    /// </summary>
+    /// <param name="cell">The cell of the text.</param>
+    /// <param name="horizontal">Its alignment.</param>
+    /// <param name="length">Its length.</param>
+    /// <param name="pages">How many pages Excel prints.</param>
+    /// <param name="last">The last number on them.</param>
+    [Theory]
+    [InlineData("A1", HorizontalAlignment.General, 1020, 11, "0203")]
+    [InlineData("A1", HorizontalAlignment.General, 1024, 11, "0204")]
+    [InlineData("A1", HorizontalAlignment.General, 3000, 11, "0204")]
+    [InlineData("C1", HorizontalAlignment.Center, 3000, 6, "0204")]
+    public void A_text_on_one_line_ends_after_1024_characters(
+        string cell, HorizontalAlignment horizontal, int length, int pages, string last)
+    {
+        string numbers = string.Concat(Enumerable.Range(0, length).Select(static n => n.ToString("0000 ", CultureInfo.InvariantCulture)))[..length];
+
+        IReadOnlyList<IrPage> printed = Pages([TestSheets.Text(cell, numbers)], Aligned(horizontal));
+
+        printed.Count.ShouldBe(pages);
+        string.Concat(printed[^1].Ops.OfType<IrTextOp>().Select(static op => op.Unicode)).TrimEnd().ShouldEndWith(last);
+    }
+
+    /// <summary>
+    /// How many pages Excel prints for one letter behind an indent. It keeps the indent in a byte: 300 is 44, 1000 is
+    /// 232 and 100000 is 160 (measured, build 16.0.20625).
+    /// </summary>
+    /// <param name="indent">The indent the file states.</param>
+    /// <param name="pages">How many pages Excel prints.</param>
+    [Theory]
+    [InlineData(15, 1)]
+    [InlineData(250, 5)]
+    [InlineData(300, 1)]
+    [InlineData(1000, 4)]
+    [InlineData(100000, 3)]
+    public void An_indent_takes_no_more_pages_than_in_Excel(int indent, int pages) =>
+        Pages(
+            [TestSheets.Text("A1", "x")],
+            Xf() with { Alignment = CellAlignment.Default with { Horizontal = HorizontalAlignment.Left, Indent = indent } })
+            .Count.ShouldBe(pages);
+
     /// <summary>Where the one text of a row begins on each page, or <see langword="null"/> where it does not stand.</summary>
-    private static List<double?> TextOnPages(Cell[] cells, HorizontalAlignment horizontal, params DefinedName[] names)
+    private static List<double?> TextOnPages(Cell[] cells, HorizontalAlignment horizontal, params DefinedName[] names) =>
+        [.. Pages(cells, Aligned(horizontal), names).Select(static page => page.Ops.OfType<IrTextOp>()
+            .Where(static op => op.Unicode.Length > 1).Select(static op => (double?)op.XPt).SingleOrDefault())];
+
+    /// <summary>The pages of a sheet that holds one row, every cell in one format.</summary>
+    private static IReadOnlyList<IrPage> Pages(Cell[] cells, CellFormat format, params DefinedName[] names)
     {
         var report = new ReportBuilder(LayoutEngineRun.Messages);
         using var text = TextStage.Create(report);
-        LayoutResult result = new LayoutEngine(Inputs(Table(Aligned(horizontal), numberFormats: null), text)).Layout(
+        return new LayoutEngine(Inputs(Table(format, numberFormats: null), text)).Layout(
             Workbook(Of([PlainRow(1, cells)]), names),
             LayoutEngineRun.Options,
-            report);
-
-        return [.. result.Ir.Pages.Select(static page => page.Ops.OfType<IrTextOp>()
-            .Where(static op => op.Unicode.Length > 1).Select(static op => (double?)op.XPt).SingleOrDefault())];
+            report).Ir.Pages;
     }
 
     [Fact]

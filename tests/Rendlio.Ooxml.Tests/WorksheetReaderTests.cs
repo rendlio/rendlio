@@ -499,6 +499,36 @@ public sealed class WorksheetReaderTests
             .Only.Sheet.RightToLeft.ShouldBeTrue();
     }
 
+    [Theory]
+
+    // Excel counts the stated row heights of a sheet without a view in larger pixels (FS-03 §3.1).
+    [InlineData("<sheetViews><sheetView workbookViewId=\"0\"/></sheetViews>", true)]
+    [InlineData("<sheetViews></sheetViews>", false)]
+    [InlineData("", false)]
+    public void A_sheet_says_whether_it_states_a_view(string views, bool stated) =>
+        Run($"{views}<sheetData/>").Only.Sheet.HasView.ShouldBe(stated);
+
+    [Theory]
+    [InlineData("", 0)]
+    [InlineData("thickTop=\"1\"", 1)]
+    [InlineData("thickBot=\"true\"", 1)]
+    [InlineData("thickTop=\"1\" thickBot=\"1\"", 2)]
+    [InlineData("thickTop=\"0\" thickBot=\"false\"", 0)]
+    public void A_row_counts_the_thick_lines_above_and_below_it(string attributes, int edges) =>
+
+        // The second row arrives first: what a row states has to survive the sorting of an unordered sheet.
+        Run($"""<sheetData><row r="2" {attributes}><c r="A2"><v>2</v></c></row><row r="1"><c r="A1"><v>1</v></c></row></sheetData>""")
+            .Only.Sheet.Rows.Select(static row => row.ThickEdges).ShouldBe([0, edges]);
+
+    [Fact]
+    public void A_malformed_thick_line_is_W2010_and_none()
+    {
+        WorksheetRunResult run = Run("""<sheetData><row r="1" thickBot="maybe"><c r="A1"><v>1</v></c></row></sheetData>""");
+
+        run.Warning(ParseWarnings.UnknownEnumValue).Message.ShouldContain("row/@thickBot");
+        run.Only.Sheet.Rows.ShouldHaveSingleItem().ThickEdges.ShouldBe(0);
+    }
+
     [Fact]
     public void A_drawing_without_a_resolvable_relationship_records_the_id_and_no_part()
     {

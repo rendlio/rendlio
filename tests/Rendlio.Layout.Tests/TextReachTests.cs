@@ -38,6 +38,22 @@ public sealed class TextReachTests
 
     [Theory]
 
+    // In a row that is fixed lower than the text is high, the text ends where the row does (Excel 16.0.20625).
+    [InlineData(30, 15.0, false)]
+    [InlineData(30, 30.0, true)]
+    [InlineData(45, 15.0, false)]
+    [InlineData(45, 30.0, false)]
+    [InlineData(45, 60.0, true)]
+    [InlineData(60, 30.0, false)]
+    [InlineData(60, 60.0, false)]
+    [InlineData(60, 90.0, true)]
+    public void A_turned_text_reaches_no_further_than_its_row_is_high(int rotation, double rowHeightPt, bool leavesItsColumn) =>
+        (LastColumn(
+            Of([RowOfHeight(1, rowHeightPt, TestSheets.Text("A1", Long))]),
+            CellAlignment.Default with { TextRotation = rotation }) > 1).ShouldBe(leavesItsColumn);
+
+    [Theory]
+
     // A column is 434 printer pixels and a digit 47. A left-aligned text begins a quarter of a digit, 12 pixels, in.
     [InlineData("123456789", HorizontalAlignment.Left, 0, 2)]
     [InlineData("12345678", HorizontalAlignment.Left, 0, 1)]

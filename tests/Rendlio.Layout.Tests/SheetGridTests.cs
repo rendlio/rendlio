@@ -370,6 +370,32 @@ public sealed class SheetGridTests
         grid.Rows.ShouldAllBe(row => row.HeightPt == expected);
     }
 
+    [Theory]
+
+    // A row of 30 pt that is fixed, on a sheet with a view and on one without: 249 and 142 printer pixels in Excel's
+    // own PDF of the two (16.0.20625).
+    [InlineData(true, 249)]
+    [InlineData(false, 142)]
+    public void A_sheet_without_a_view_counts_its_stated_heights_in_larger_pixels(bool hasView, int printerPx)
+    {
+        double expected = printerPx * 72.0 / 600.0;
+        Sheet sheet = Sheet(
+            Format(defaultRowHeightPt: 30.0, defaultColumnWidthChars: 10.7109375, customHeight: true),
+            columns: [],
+            rows: [new Row(1, HeightPt: 30.0, Hidden: false, CustomHeight: true, StyleXf: 0, CustomFormat: false, OutlineLevel: 0, Cells: [])])
+            with
+        { HasView = hasView };
+
+        SheetGrid grid = Build(sheet, columns: 1, rows: 2);
+
+        grid.Rows.Select(static row => row.HeightPt).ShouldBe([expected, expected], 1e-9);
+        grid.Cols.ShouldHaveSingleItem().WidthPt.ShouldBe(60.36, 1e-9, "columns do not ask for the view");
+
+        // The drawings stand on the same rows (FS-03 §14), and without a fixed default a row is a line of the font.
+        SheetAxisMetrics.For(sheet, GridFonts.Font(NormalFamily, "Carlito"), NormalSizePt).RowOffsetPt(3).ShouldBe(2 * expected, 1e-9);
+        Build(sheet with { Format = Format(defaultRowHeightPt: 30.0) }, columns: 1, rows: 2).Rows[1].HeightPt.ShouldBe(LinePt, 1e-9);
+    }
+
     [Fact]
     public void The_last_span_in_document_order_wins_however_the_spans_overlap()
     {
