@@ -138,11 +138,12 @@ public sealed class ToolPackageContentTests(PackedTool package) : IClassFixture<
         ["PublishDocumentationFile", "PublishReferencesDocumentationFiles"];
 
     /// <summary>
-    /// How long one evaluation may take before it is a hang rather than a slow box. Far short of
-    /// <c>PackedTool</c>'s bound, because this child runs no target at all: it evaluates the
-    /// project and prints two values, which is well under a second on this repository.
+    /// How long one evaluation may take before it is a hang rather than a slow box. This child runs
+    /// no target at all: it evaluates the project and prints two values, which is well under a second
+    /// on an idle computer. With the computer at work the same kind of call took 60 to 97 seconds
+    /// (measured on 2026-12-30), so it gets <c>PackedTool</c>'s bound all the same.
     /// </summary>
-    private const int EvaluationPatienceMilliseconds = 120_000;
+    private const int EvaluationPatienceMilliseconds = 600_000;
 
     [Fact]
     public void The_package_carries_no_assembly_documentation_file()

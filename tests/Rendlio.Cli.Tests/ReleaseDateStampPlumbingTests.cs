@@ -30,11 +30,11 @@ public sealed class ReleaseDateStampPlumbingTests
 
     /// <summary>
     /// How long one <see cref="Evaluate"/> child may take before it is a hang rather than a slow box.
-    /// Same name and same ceiling as <c>PlatformSensitivityGateTests</c> and
-    /// <c>FuzzProcessContractTests</c>, which spawn children from this same test tree; a property
-    /// evaluation with no target costs a couple of seconds even cold.
+    /// A property evaluation with no target takes a second or two on an idle computer. It reads some
+    /// hundred small files of the SDK, though, and 60 to 97 seconds were measured on 2026-12-30 with
+    /// the computer at work, so a ceiling of two minutes turned good changes red now and then.
     /// </summary>
-    private const int PatienceMilliseconds = 120_000;
+    private const int PatienceMilliseconds = 600_000;
 
     /// <summary>
     /// The project that applies the strongly-typed attribute — the one project that can, because the
