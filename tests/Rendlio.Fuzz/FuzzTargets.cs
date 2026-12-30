@@ -12,8 +12,8 @@ namespace Rendlio.Fuzz;
 /// Three names have to agree for a target to work at all — the entry here, the
 /// <c>.github/workflows/fuzz-nightly.yml</c> matrix value, and the
 /// <c>spec/fuzz-seeds/&lt;Name&gt;/</c> directory. <c>tests/Rendlio.Fuzz.Tests</c> asserts all
-/// three, because the nightly job is armed by a repo variable and would otherwise be the only
-/// thing that notices drift.
+/// three, because the job runs once a week and would otherwise be the only thing that notices
+/// drift.
 /// </remarks>
 internal static class FuzzTargets
 {

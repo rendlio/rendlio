@@ -801,19 +801,9 @@ public sealed class LockedRestoreSwitchTests
     /// request — the set a regenerated branch has to be measured by a second time, derived out of
     /// the directory rather than named here so that the next one to arrive cannot be forgotten.
     /// <para>
-    /// Two files are outside it and neither is an accident of the predicate.
     /// <see cref="Regenerator"/> is excluded by name, and that is not an exception to the rule but
     /// an instance of it: a workflow that dispatched itself would be the loop its actor gate exists
-    /// to prevent. <c>corpus-smoke.yml</c> is excluded by the predicate, and it is the one file
-    /// where the two could come apart — it is <c>on: pull_request</c> and declares the switch true,
-    /// so an implicit restore of its own would be locked. It has none: its only building job is
-    /// <c>[self-hosted, corpus]</c> behind a <c>SMOKE_ENABLED</c> nobody has set and a runner that
-    /// does not exist (FS-13 §4.1 rule 2), so nothing of it reads a lock file today. Dispatching it
-    /// anyway would cost something rather than nothing: its arming step reads
-    /// <c>github.event.pull_request.head.repo.full_name</c>, which a <c>workflow_dispatch</c>
-    /// payload does not carry, so once armed a dispatched run would declare itself a fork and report
-    /// the smoke set unmeasured. If it ever gains a restore this reader pulls it in, and that is the
-    /// point at which the rest of that decision has to be made rather than now.
+    /// to prevent.
     /// </para>
     /// </summary>
     private static string[] ChecksThatRestoreOnAPullRequest() =>

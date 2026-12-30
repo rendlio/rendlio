@@ -21,9 +21,8 @@ namespace Rendlio.Render.Pdf.Tests;
 /// </para>
 /// <para>
 /// <b>The cross-platform half is over this front's own fixtures, and that is stated rather than
-/// implied.</b> §8's acceptance names the corpus sample; the corpus is not in this repository and
-/// cannot be — <c>.github/workflows/corpus-nightly.yml</c>'s header says why, and the sample is
-/// FS-13's front to produce. Wiring nothing until it lands would leave the standing scoreboard row
+/// implied.</b> §8's acceptance names the corpus sample; the corpus is not in this repository
+/// (FS-13 §1.1), and the sample is FS-13's front to produce. Wiring nothing until it lands would leave the standing scoreboard row
 /// unmeasured for the whole of M1, and stubbing it would be worse than either. So the cross-compare
 /// runs, really, over the fixtures this front does own, and the corpus-sample half was filed as a
 /// follow-up naming the FS-13 front — RE-906, which found no sample to emit and landed the
