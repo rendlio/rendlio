@@ -21,7 +21,7 @@ namespace Rendlio.Model;
 /// <param name="Value">The colour as <c>0xRRGGBBAA</c> — red in the most significant byte.</param>
 public readonly record struct Rgba(uint Value)
 {
-    /// <summary>How many hex digits FS-01 §6.7 rule 2's <c>@rgb</c> attribute carries.</summary>
+    /// <summary>How many hex digits FS-01 §6.7 rule 2's <c>@rgb</c> attribute carries at most.</summary>
     private const int ArgbHexLength = 8;
 
     /// <summary>How many hex digits DrawingML's <c>a:srgbClr/@val</c> carries (§6.7.2).</summary>
@@ -69,23 +69,24 @@ public readonly record struct Rgba(uint Value)
     }
 
     /// <summary>
-    /// Reads FS-01 §6.7 rule 2's <c>@rgb</c> attribute: exactly eight hex digits, <b>ARGB</b>.
+    /// Reads FS-01 §6.7 rule 2's <c>@rgb</c> attribute: <b>ARGB</b> in eight hex digits, or
+    /// <c>RRGGBB</c> in six, as many programs write it.
     /// </summary>
     /// <param name="text">The attribute value.</param>
     /// <param name="color">The colour, or <see langword="default"/> when the text is malformed.</param>
-    /// <returns>Whether the text was eight hex digits.</returns>
+    /// <returns>Whether the text was one to eight hex digits.</returns>
     /// <remarks>
-    /// The leading nibble pair is the alpha channel and <b>is ignored</b> — §6.7 resolves every
-    /// colour opaque, so a producer's <c>00FF0000</c> is red rather than invisible. Anything that
-    /// is not eight hex digits is malformed, including the six-digit <c>RRGGBB</c> form some
-    /// producers write: §6.7 rule 2 states the width, and admitting a second width would be
-    /// inventing a rule the FS does not give. Hex digits fold case (ECMA-376
-    /// <c>ST_UnsignedIntHex</c>), so both <c>ff0000</c> and <c>FF0000</c> read.
+    /// The text is one hexadecimal number and its last six digits are the colour, which is how Excel
+    /// reads it: a shorter text has zeros in front, so <c>A7CDF0</c> is light blue and <c>CDF</c> is
+    /// <c>000CDF</c>. What stands before the six is the alpha channel and <b>is ignored</b> — §6.7
+    /// resolves every colour opaque, so a producer's <c>00FF0000</c> is red rather than invisible.
+    /// Hex digits fold case (ECMA-376 <c>ST_UnsignedIntHex</c>), so both <c>ff0000</c> and
+    /// <c>FF0000</c> read. Nine digits, none, and anything that is not a hex digit are malformed.
     /// </remarks>
     public static bool TryParseArgb(ReadOnlySpan<char> text, out Rgba color)
     {
         color = default;
-        if (text.Length != ArgbHexLength || !TryReadHex(text, out uint argb))
+        if (text.Length is 0 or > ArgbHexLength || !TryReadHex(text, out uint argb))
         {
             return false;
         }
@@ -134,9 +135,9 @@ public readonly record struct Rgba(uint Value)
         });
 
     // Hand-rolled rather than uint.TryParse(..., NumberStyles.HexNumber, ...): that overload
-    // accepts leading whitespace and a "0x" prefix in some framework versions, and both widths
-    // above are fixed-length by the schema. Culture never enters — CA1305 has nothing to flag
-    // because there is no parse of a culture-sensitive form here at all.
+    // accepts leading whitespace and a "0x" prefix in some framework versions, and neither is a
+    // digit. Culture never enters — CA1305 has nothing to flag because there is no parse of a
+    // culture-sensitive form here at all.
     private static bool TryReadHex(ReadOnlySpan<char> text, out uint value)
     {
         uint accumulated = 0;

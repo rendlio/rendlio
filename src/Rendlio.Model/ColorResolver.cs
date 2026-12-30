@@ -7,7 +7,7 @@ namespace Rendlio.Model;
 /// the markup spells them.
 /// </summary>
 /// <param name="Auto"><c>@auto</c> — rule 1. An <c>xsd:boolean</c>.</param>
-/// <param name="Rgb"><c>@rgb</c> — rule 2. Eight hex digits, ARGB.</param>
+/// <param name="Rgb"><c>@rgb</c> — rule 2. Eight hex digits, ARGB, or six, <c>RRGGBB</c>.</param>
 /// <param name="Theme"><c>@theme</c> — rule 3. An index into §6.7.2's slot table.</param>
 /// <param name="Tint"><c>@tint</c> — rule 3's optional companion. An <c>xsd:double</c> over [−1, 1].</param>
 /// <param name="Indexed"><c>@indexed</c> — rule 4. An index into §6.7.1's legacy palette.</param>
@@ -57,8 +57,8 @@ public enum ColorDeviations
     MalformedAuto = 1 << 0,
 
     /// <summary>
-    /// <c>@rgb</c> is not eight hex digits, so the context default was substituted (<b>W2002</b>,
-    /// §6.7 rule 2).
+    /// <c>@rgb</c> is not one to eight hex digits, so the context default was substituted
+    /// (<b>W2002</b>, §6.7 rule 2).
     /// </summary>
     MalformedRgb = 1 << 1,
 

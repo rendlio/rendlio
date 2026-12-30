@@ -176,7 +176,7 @@ public sealed class RichTextBoundaryTests
         underline.Underline.ShouldBe(UnderlineKind.Single);
 
         ReadOne("""<si><r><rPr><vertAlign val=""/></rPr><t>x</t></r></si>""")
-            .Runs[0].Props.ShouldBeNull();
+            .Runs[0].Props.ShouldNotBeNull().VertAlign.ShouldBe(VertAlignKind.Baseline);
     }
 
     [Theory]
@@ -193,7 +193,7 @@ public sealed class RichTextBoundaryTests
         var report = new ReportBuilder(GuardedRun.Messages);
         RichText text = ReadOne($"""<si><r><rPr><sz val="{value}"/></rPr><t>x</t></r></si>""", report);
 
-        text.Runs[0].Props.ShouldBeNull();
+        text.Runs[0].Props.ShouldNotBeNull().SizePt.ShouldBeNull();
         Build(report).Warnings
             .ShouldHaveSingleItem()
             .Message.ShouldContain("rPr/sz/@val");

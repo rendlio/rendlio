@@ -21,7 +21,7 @@ version: 1
 features:
   # --- PARSE (FS-01, FS-09, FS-10, FS-14) ---
   - { id: F-PARSE-api-load,             area: PARSE, title: ".NET library: a workbook from a path or a stream",           milestone: M4,  fs: FS-14 }
-  - { id: F-PARSE-cell-values,          area: PARSE, title: "typed cell values incl. all error literals and t=\"d\"",     milestone: M1,  fs: FS-01, fixtures: [PARSE/cell-types-all] }
+  - { id: F-PARSE-cell-values,          area: PARSE, title: "typed cell values incl. all error literals and t=\"d\"",     milestone: M1,  fs: FS-01, fixtures: [PARSE/cell-types-all, PARSE/value-blanks] }
   - { id: F-PARSE-cli-convert,          area: PARSE, title: "convert command end-to-end",                                  milestone: M1,  fs: FS-10, fixtures: [PARSE/cli-exitcodes-ladder, PARSE/cli-deterministic, PARSE/cli-options-echo, PARSE/cli-spec-snapshot] }
   - { id: F-PARSE-cli-stdin-stdout,     area: PARSE, title: "stdin/stdout streaming via the - argument",                   milestone: M1,  fs: FS-10, fixtures: [PARSE/cli-stdin-stdout] }
   - { id: F-PARSE-container,            area: PARSE, title: "guarded ZIP/OPC container reading with limits",               milestone: M1,  fs: FS-01, fixtures: [SEC/not-a-zip] }
@@ -35,15 +35,15 @@ features:
   - { id: F-PARSE-external-links-refresh, area: PARSE, title: "external-link refresh",                                     milestone: OUT, fs: FS-01, fixtures: [PARSE/detect-only-parts] }
   - { id: F-PARSE-formula-cached,       area: PARSE, title: "cached formula values (normal/shared/array/dataTable)",       milestone: M1,  fs: FS-01, fixtures: [PARSE/formula-cached] }
   - { id: F-PARSE-hyperlinks,           area: PARSE, title: "hyperlinks → PDF link annotations",                           milestone: M4,  fs: FS-01, fixtures: [LAY/links, PARSE/detect-only-parts, PDF/links] }
-  - { id: F-PARSE-inline-strings,       area: PARSE, title: "inline strings (is) incl. rich runs",                         milestone: M1,  fs: FS-01, fixtures: [PARSE/rich-text-escapes] }
+  - { id: F-PARSE-inline-strings,       area: PARSE, title: "inline strings (is) incl. rich runs",                         milestone: M1,  fs: FS-01, fixtures: [PARSE/rich-text-escapes, PARSE/value-blanks] }
   - { id: F-PARSE-macros,               area: PARSE, title: "VBA/macro execution",              milestone: OUT, fs: FS-01, fixtures: [PARSE/detect-only-parts] }
   - { id: F-PARSE-mc-compat,            area: PARSE, title: "mc:AlternateContent Choice/Fallback selection",               milestone: M1,  fs: FS-01, fixtures: [PARSE/mc-alternatecontent, PARSE/plain-excel-exit-0] }
   - { id: F-PARSE-merged-cells,         area: PARSE, title: "merged ranges incl. overlap handling",                        milestone: M1,  fs: FS-01, fixtures: [PARSE/merged-overlap] }
   - { id: F-PARSE-phonetic,             area: PARSE, title: "phonetic (furigana) guide text rendered",                     milestone: M5,  fs: FS-01, fixtures: [PARSE/detect-only-parts] }
   - { id: F-PARSE-pivot-refresh,        area: PARSE, title: "pivot/connection/customXml refresh",                          milestone: OUT, fs: FS-01, fixtures: [PARSE/detect-only-parts, PARSE/plain-excel-exit-0] }
   - { id: F-PARSE-report-emit,          area: PARSE, title: "report emitted for every run",                         milestone: M1,  fs: FS-09, fixtures: [PARSE/report-locations-truncate] }
-  - { id: F-PARSE-rich-text,            area: PARSE, title: "rich-run rendering properties on cells",                      milestone: M1,  fs: FS-01, fixtures: [PARSE/rich-text-escapes] }
-  - { id: F-PARSE-shared-strings,       area: PARSE, title: "shared strings incl. rich runs and _xHHHH_ escapes",          milestone: M1,  fs: FS-01, fixtures: [PARSE/rich-text-escapes] }
+  - { id: F-PARSE-rich-text,            area: PARSE, title: "rich-run rendering properties on cells",                      milestone: M1,  fs: FS-01, fixtures: [PARSE/rich-text-escapes, PARSE/rich-text-own-font] }
+  - { id: F-PARSE-shared-strings,       area: PARSE, title: "shared strings incl. rich runs and _xHHHH_ escapes",          milestone: M1,  fs: FS-01, fixtures: [PARSE/rich-text-escapes, PARSE/value-blanks] }
   - { id: F-PARSE-strict-ooxml,         area: PARSE, title: "strict-namespace workbooks",                                  milestone: M5,  fs: FS-01, fixtures: [PARSE/strict-namespace] }
   - { id: F-PARSE-tables,               area: PARSE, title: "table (listObject) style formatting applied",                 milestone: M4,  fs: FS-01, fixtures: [PARSE/tables] }
   - { id: F-PARSE-workbook,             area: PARSE, title: "workbook.xml: sheet list, date system, calcPr, properties",   milestone: M1,  fs: FS-01, fixtures: [PARSE/workbook-sheets] }
@@ -54,14 +54,14 @@ features:
 
   # --- STY (FS-01) ---
   - { id: F-STY-alignment,            area: STY, title: "alignment/rotation/wrap/shrink/indent/readingOrder model",  milestone: M1, fs: FS-01, fixtures: [STY/alignment-model] }
-  - { id: F-STY-borders,              area: STY, title: "border records: 14 styles + diagonals",                     milestone: M1, fs: FS-01, fixtures: [STY/borders-all-styles] }
+  - { id: F-STY-borders,              area: STY, title: "border records: 14 styles + diagonals",                     milestone: M1, fs: FS-01, fixtures: [STY/borders-all-styles, STY/color-rgb-digits] }
   - { id: F-STY-colors-indexed,       area: STY, title: "legacy palette + indexedColors override",                   milestone: M1, fs: FS-01, fixtures: [STY/indexed-palette] }
   - { id: F-STY-colors-theme,         area: STY, title: "clrScheme slots, index swap, tint maths",                   milestone: M1, fs: FS-01, fixtures: [STY/theme-sysclr-no-lastclr, STY/theme-tints] }
   - { id: F-STY-dxf,                  area: STY, title: "differential formats for CF/table styles",                  milestone: M1, fs: FS-01, fixtures: [STY/dxf-records] }
   - { id: F-STY-fills-gradient,       area: STY, title: "gradient fills (banded)",                                   milestone: M4, fs: FS-01, fixtures: [STY/gradient-m1] }
-  - { id: F-STY-fills-pattern,        area: STY, title: "pattern fills — coverage blend",                            milestone: M1, fs: FS-01, fixtures: [STY/fill-color-defaults, STY/pattern-fills-all] }
+  - { id: F-STY-fills-pattern,        area: STY, title: "pattern fills — coverage blend",                            milestone: M1, fs: FS-01, fixtures: [STY/color-rgb-digits, STY/fill-color-defaults, STY/pattern-fills-all] }
   - { id: F-STY-fills-pattern-exact,  area: STY, title: "pattern fills — exact 8×8 tiling",                          milestone: M4, fs: FS-01 }
-  - { id: F-STY-fonts,                area: STY, title: "font records incl. theme major/minor scheme",               milestone: M1, fs: FS-01, fixtures: [STY/fonts-theme-scheme] }
+  - { id: F-STY-fonts,                area: STY, title: "font records incl. theme major/minor scheme",               milestone: M1, fs: FS-01, fixtures: [STY/color-rgb-digits, STY/fonts-theme-scheme] }
   - { id: F-STY-numfmt-table,         area: STY, title: "built-in + custom numFmt id mapping",                       milestone: M1, fs: FS-01, fixtures: [STY/numfmt-builtin-ids] }
   - { id: F-STY-xf-resolution,        area: STY, title: "cellXfs/cellStyleXfs group resolution + row/col precedence", milestone: M1, fs: FS-01, fixtures: [STY/xf-apply-flags, STY/rowcol-precedence] }
 

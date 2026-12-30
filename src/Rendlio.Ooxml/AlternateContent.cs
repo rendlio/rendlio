@@ -392,6 +392,8 @@ internal sealed class AlternateContentReader : XmlReader
 
     public override bool HasValue => _inner.HasValue;
 
+    public override XmlSpace XmlSpace => _inner.XmlSpace;
+
     public override string this[int i] => _inner[i];
 
     public override string? this[string name] => _inner[name];

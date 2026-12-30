@@ -71,9 +71,9 @@ internal interface ICellValueReader
 /// over the finished model by <c>Rendlio.Recalc</c>; what this reader owes it is an accurate
 /// <see cref="CellFormula.HasCachedValue"/>.</para>
 /// <para>The readings §4.3 does not state are recorded as FS-01 <b>OPEN-30</b>: a <c>t="b"</c>
-/// value outside {0,1}, a <c>t="d"</c> value that is not ISO 8601 at all, a <c>t="s"</c> index
-/// that is not a number, a <c>@t</c> outside the seven rows, and an <c>is</c> on a cell that is
-/// not an inline string. Its sixth reading — where an unknown error literal's text lives — is
+/// value that is no <c>xsd:boolean</c>, a <c>t="d"</c> value that is not ISO 8601 at all, a
+/// <c>t="s"</c> index that is not a number, a <c>@t</c> outside the seven rows, and an <c>is</c> on
+/// a cell that is not an inline string. Its sixth reading — where an unknown error literal's text lives — is
 /// <b>settled</b>: <see cref="CellValue.Error.Literal"/> carries it (§4.1, §4.3).</para>
 /// </remarks>
 internal sealed class TypedCellValueReader : ICellValueReader
@@ -88,7 +88,7 @@ internal sealed class TypedCellValueReader : ICellValueReader
         "A cell value could not be read as the type its @t declares and was rendered as the "
         + "literal text the file carries instead: an unparseable number (W1019), an error literal "
         + "outside FS-01 §4.3's fourteen (W1018), an ISO date the §4.4 inverse refuses (W1022), a "
-        + "boolean outside {0,1}, or a @t outside §4.3's table (both W2010).";
+        + "boolean that is none of 0, 1, true and false, or a @t outside §4.3's table (both W2010).";
 
     /// <summary>
     /// The wording for a §4.3 occurrence whose content is not rendered at all. Separate from
@@ -201,7 +201,7 @@ internal sealed class TypedCellValueReader : ICellValueReader
                 switch (reader.LocalName)
                 {
                     case ValueElement:
-                        raw = XmlText.Read(reader);
+                        raw = XmlText.ReadTrimmed(reader);
                         break;
 
                     case FormulaElement:
@@ -231,12 +231,10 @@ internal sealed class TypedCellValueReader : ICellValueReader
             }
         }
 
-        // §4.5 rule 3: on a formula cell an empty `v` is no `v`. openpyxl writes one on every formula
-        // it saves, because it evaluates none. `str` is the one type an empty result belongs to:
-        // <f>""</f><v></v> is a formula whose saved value is the empty string.
-        if (formula is not null
-            && raw is { Length: 0 }
-            && !string.Equals(type, "str", StringComparison.Ordinal))
+        // §4.3: an empty `v` is no `v`, and one of blanks is empty by now. openpyxl writes one on every
+        // formula it saves, because it evaluates none (§4.5 rule 3). `str` is the one type an empty
+        // value belongs to: <f>""</f><v></v> is a formula whose saved value is the empty string.
+        if (raw is { Length: 0 } && !string.Equals(type, "str", StringComparison.Ordinal))
         {
             raw = null;
         }
@@ -280,7 +278,9 @@ internal sealed class TypedCellValueReader : ICellValueReader
     {
         null or "n" => Numeric(raw, location),
         "s" => SharedString(raw, location),
-        "str" => raw is null ? CellValue.Blank.Instance : new CellValue.Text(RichText.Plain(raw)),
+        "str" => raw is null
+            ? CellValue.Blank.Instance
+            : new CellValue.Text(RichText.Plain(XStringEscapes.Decode(raw))),
         "inlineStr" => inline is null ? CellValue.Blank.Instance : new CellValue.Text(inline),
         "b" => Boolean(raw, location),
         "e" => ErrorLiteral(raw, location),
@@ -298,9 +298,8 @@ internal sealed class TypedCellValueReader : ICellValueReader
         }
 
         // NumberStyles.Float is xsd:double's lexical space as this reader can accept it: a sign, a
-        // decimal point, an exponent, and the surrounding whitespace the type's `collapse` facet
-        // already allows. No thousands separators, and InvariantCulture because FS-01 §7 forbids
-        // reading the ambient one.
+        // decimal point and an exponent. No thousands separators, and InvariantCulture because
+        // FS-01 §7 forbids reading the ambient one.
         //
         // IsFinite is not belt-and-braces. §4.3 asks for a *round-trip* parse, and TryParse is
         // wider than that in two ways the flags do not control: it matches the invariant culture's
@@ -331,9 +330,9 @@ internal sealed class TypedCellValueReader : ICellValueReader
         }
 
         // §4.3: "`v` = 0-based index; out of range → Blank + W1017". NumberStyles.None is the
-        // lexical space of the unsigned integer an index is — no sign, no separators, no
-        // whitespace — so a negative or non-numeric `v` addresses nothing and takes the same
-        // branch as an index past the end of the table (OPEN-30 (c)).
+        // lexical space of the unsigned integer an index is — no sign, no separators; the blanks
+        // around it are gone already — so a negative or non-numeric `v` addresses nothing and takes
+        // the same branch as an index past the end of the table (OPEN-30 (c)).
         if (int.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out int index)
             && index < _sharedStrings.Count)
         {
@@ -358,12 +357,10 @@ internal sealed class TypedCellValueReader : ICellValueReader
             case null:
                 return CellValue.Blank.Instance;
 
-            // §4.3: "`v` ∈ {0,1}". The set is the FS's, so `true` and `false` are outside it even
-            // though xsd:boolean admits them — this `v` is ST_Xstring whose meaning §4.3 fixes,
-            // not an xsd:boolean attribute.
-            case "0":
+            // §4.3: xsd:boolean's four words, in lower case only.
+            case "0" or "false":
                 return new CellValue.Boolean(false);
-            case "1":
+            case "1" or "true":
                 return new CellValue.Boolean(true);
         }
 

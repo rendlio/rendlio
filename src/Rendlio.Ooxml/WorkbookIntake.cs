@@ -127,7 +127,7 @@ public static class WorkbookIntakeReader
 
         // One rich-text reader for the whole workbook: W2009 is once per workbook, and the
         // shared-string pass and the inline-string cells have to share it or it fires twice.
-        var strings = new RichTextReader(report, theme, styles.Palette);
+        var strings = new RichTextReader(report, theme, styles.Palette, styles.ResolveFont(0));
         IReadOnlyList<RichText> shared = SharedStringReader.Read(package, graph, governor, report, strings);
 
         governor.Checkpoint(PipelineStage.Model);

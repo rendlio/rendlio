@@ -52,6 +52,8 @@ public sealed class RichTextReader
     private const string StrikeElement = "strike";
     private const string VertAlignElement = "vertAlign";
     private const string ColorElement = "color";
+    private const string FamilyElement = "family";
+    private const string CharsetElement = "charset";
     private const string SchemeElement = "scheme";
     private const string OutlineElement = "outline";
     private const string ShadowElement = "shadow";
@@ -60,16 +62,13 @@ public sealed class RichTextReader
 
     private const string ValueAttribute = "val";
 
-    /// <summary>
-    /// The all-null record, compared against so that an <c>rPr</c> which said nothing collapses to
-    /// a null <see cref="RichRun.Props"/>. Record equality does the nine comparisons, which keeps
-    /// the check from drifting when §5's member list changes.
-    /// </summary>
-    private static readonly RunProperties Inherited = new(null, null, null, null, null, null, null, null, null);
-
     private readonly ReportBuilder _report;
     private readonly ResolvedTheme? _theme;
     private readonly IndexedPalette _palette;
+
+    /// <summary>The workbook's first font, as the properties of a run that is written in it.</summary>
+    private readonly RunProperties _firstFont;
+
     private int _legacyReported;
 
     /// <summary>Creates the reader for one workbook.</summary>
@@ -81,8 +80,18 @@ public sealed class RichTextReader
     /// <param name="palette">
     /// The workbook's legacy palette (<see cref="IndexedPalette.Default"/> when unoverridden).
     /// </param>
+    /// <param name="firstFont">
+    /// The first record of the workbook's <c>fonts</c>, or <see langword="null"/> when there is none.
+    /// §5: a run with properties of its own takes the typeface and the size it does not state from
+    /// this font, and a run without any that follows such a run takes all of it. A typeface or a
+    /// size that the record does not state either is the cell's.
+    /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="report"/> or <paramref name="palette"/> is null.</exception>
-    public RichTextReader(ReportBuilder report, ResolvedTheme? theme, IndexedPalette palette)
+    public RichTextReader(
+        ReportBuilder report,
+        ResolvedTheme? theme,
+        IndexedPalette palette,
+        FontRecord? firstFont = null)
     {
         ArgumentNullException.ThrowIfNull(report);
         ArgumentNullException.ThrowIfNull(palette);
@@ -90,6 +99,18 @@ public sealed class RichTextReader
         _report = report;
         _theme = theme;
         _palette = palette;
+
+        FontRecord first = firstFont ?? FontRecord.Default;
+        _firstFont = new RunProperties(
+            first.Name,
+            first.SizePt,
+            first.Bold,
+            first.Italic,
+            first.Underline,
+            first.Strike,
+            first.VertAlign,
+            first.Color ?? Rgba.Black,
+            first.Scheme);
     }
 
     /// <summary>
@@ -142,6 +163,8 @@ public sealed class RichTextReader
 
         int depth = reader.Depth;
         List<RichRun>? runs = null;
+
+        // Whether a run of this string has stated properties of its own so far.
         bool properties = false;
         bool legacy = false;
         bool textTaken = false;
@@ -167,8 +190,19 @@ public sealed class RichTextReader
 
                 case RunElement:
                     (RichRun run, bool runLegacy) = ReadRun(reader, locate);
-                    properties |= run.Props is not null;
                     legacy |= runLegacy;
+
+                    // §5: a run that states nothing is written in the cell's font only until the
+                    // first one that does, and in the workbook's first font from there on.
+                    if (run.Props is not null)
+                    {
+                        properties = true;
+                    }
+                    else if (properties)
+                    {
+                        run = run with { Props = _firstFont };
+                    }
+
                     (runs ??= []).Add(run);
                     break;
 
@@ -255,14 +289,19 @@ public sealed class RichTextReader
     /// Reads one <c>rPr</c>, leaving the reader on its end tag (§5, §6.4).
     /// </summary>
     /// <returns>
-    /// The overrides, or <see langword="null"/> when the element said nothing; and whether a legacy
-    /// property is switched on.
+    /// The run's own properties, or <see langword="null"/> when the element said nothing; and
+    /// whether a legacy property is switched on.
     /// </returns>
     /// <remarks>
-    /// Each member takes its <b>first</b> stated value. The schema declares each of these children
-    /// at most once, so a repeat is malformed markup and needs a rule rather than an accident; a
-    /// member a malformed sibling could not set stays open to a later one, which reads more of the
-    /// file rather than less.
+    /// <para>§5: <b>a run that states one property has stated them all.</b> Nothing it leaves out
+    /// comes from the cell's font: the toggles, the underline and the <c>vertAlign</c> are off, the
+    /// colour is automatic, and the typeface and the size are those of the workbook's first font. So
+    /// a run that only says <c>sz</c> is not bold in a bold cell. <see cref="StatesFont"/> says
+    /// which children count.</para>
+    /// <para>Each member takes its <b>first</b> stated value. The schema declares each of these
+    /// children at most once, so a repeat is malformed markup and needs a rule rather than an
+    /// accident; a member a malformed sibling could not set stays open to a later one, which reads
+    /// more of the file rather than less.</para>
     /// </remarks>
     private (RunProperties? Properties, bool Legacy) ReadProperties(XmlReader reader, Func<ReportLocation> locate)
     {
@@ -281,6 +320,7 @@ public sealed class RichTextReader
         VertAlignKind? vertAlign = null;
         Rgba? color = null;
         FontScheme? scheme = null;
+        bool stated = false;
         bool legacy = false;
 
         while (reader.Read())
@@ -295,6 +335,7 @@ public sealed class RichTextReader
                 continue;
             }
 
+            stated |= StatesFont(reader.LocalName);
             switch (reader.LocalName)
             {
                 // A run's font name is `rFont`, not the font record's `name` (ECMA-376 Part 1
@@ -378,6 +419,11 @@ public sealed class RichTextReader
             ReportLegacyOnce();
         }
 
+        if (!stated)
+        {
+            return (null, legacy);
+        }
+
         // §6.4: "a `scheme` value replaces the typeface with the theme `fontScheme` major/minor
         // latin typeface at model build". When the workbook declares no theme, or its theme names
         // no face for the slot, there is nothing to replace it with and the run's own rFont stands
@@ -389,32 +435,50 @@ public sealed class RichTextReader
         }
 
         var properties = new RunProperties(
-            fontName,
-            sizePt,
-            bold,
-            italic,
-            underline,
-            strike,
-            vertAlign,
-            color,
-            scheme);
+            fontName ?? _firstFont.FontName,
+            sizePt ?? _firstFont.SizePt,
+            bold ?? false,
+            italic ?? false,
+            underline ?? UnderlineKind.None,
+            strike ?? false,
+            vertAlign ?? VertAlignKind.Baseline,
+            color ?? Rgba.Black,
+            fontName is null ? scheme ?? _firstFont.Scheme : scheme);
 
-        return (properties == Inherited ? null : properties, legacy);
+        return (properties, legacy);
     }
 
     /// <summary>
-    /// The text of a <c>t</c> element with §5's two rules applied: <c>xml:space="preserve"</c>
-    /// honoured and <c>_xHHHH_</c> escapes decoded.
+    /// Whether an <c>rPr</c> child gives the run a font of its own (§5). Its presence counts and not
+    /// its value: <c>&lt;b val="0"/&gt;</c> does, and so does a <c>family</c> no member here holds.
     /// </summary>
     /// <remarks>
-    /// Whitespace handling is <see cref="XmlText"/>'s and is exactly the rule §5 states.
-    /// <see cref="XmlReader"/> reports an all-whitespace text node as
-    /// <see cref="XmlNodeType.SignificantWhitespace"/> inside an <c>xml:space="preserve"</c> scope
-    /// and as <see cref="XmlNodeType.Whitespace"/> outside one, and <see cref="XmlText"/> keeps the
-    /// first and drops the second — so "honoured" is a property of the reader rather than a check
-    /// this method has to make. Text that is not entirely whitespace is never affected either way.
+    /// <c>scheme</c> and <c>extend</c> are left out on purpose: a run that states nothing else is
+    /// written in the cell's font.
     /// </remarks>
-    private static string ReadText(XmlReader reader) => XStringEscapes.Decode(XmlText.Read(reader));
+    private static bool StatesFont(string element) =>
+        element is FontNameElement
+            or SizeElement
+            or BoldElement
+            or ItalicElement
+            or UnderlineElement
+            or StrikeElement
+            or VertAlignElement
+            or ColorElement
+            or FamilyElement
+            or CharsetElement
+            or OutlineElement
+            or ShadowElement
+            or CondenseElement;
+
+    /// <summary>
+    /// The text of a <c>t</c> element with §5's two rules applied: the blanks around it are kept only
+    /// under <c>xml:space="preserve"</c>, and <c>_xHHHH_</c> escapes are decoded.
+    /// </summary>
+    /// <remarks>
+    /// In this order, so a blank written as <c>_x0020_</c> stays.
+    /// </remarks>
+    private static string ReadText(XmlReader reader) => XStringEscapes.Decode(XmlText.ReadTrimmed(reader));
 
     /// <summary>
     /// Reads a <c>CT_BooleanProperty</c> toggle — <c>b</c>, <c>i</c>, <c>strike</c> and the four
@@ -461,14 +525,13 @@ public sealed class RichTextReader
             "subscript" => VertAlignKind.Subscript,
 
             // The attribute is required by the schema and has no default, so an element carrying
-            // none states nothing and the run inherits. Nothing is approximated by that, so it is
-            // not reported (FS-01 OPEN-24).
+            // none names no alignment. Nothing is approximated by that, so it is not reported
+            // (FS-01 OPEN-24).
             null => null,
 
             // §6.8's rule for an unknown enum value — "attribute dropped + W2010" — applied to a
-            // run's own enum. Dropped rather than defaulted to baseline, because baseline is not
-            // the absence of a vertical alignment: it would override one inherited from the cell
-            // font, which is more than the file said (FS-01 OPEN-24).
+            // run's own enum. Dropped rather than set to baseline, so that a later element that
+            // does name one still counts (FS-01 OPEN-24).
             string value => UnknownEnumValue<VertAlignKind?>(value, "rPr/vertAlign/@val", locate, null),
         };
 
@@ -489,9 +552,8 @@ public sealed class RichTextReader
     /// <summary>Reads <c>sz/@val</c> in points (§5, §6.4).</summary>
     /// <remarks>
     /// <c>xsd:double</c>, read in the invariant culture (§7 forbids locale reads). A value that is
-    /// not a positive finite number is not a font size: it is dropped with W2010 and the run
-    /// inherits the cell font's size, rather than rendering at a size the file cannot have meant
-    /// (FS-01 OPEN-24).
+    /// not a positive finite number is not a font size: it is dropped with W2010 and the run has
+    /// the size of one that states none, rather than one the file cannot have meant (FS-01 OPEN-24).
     /// </remarks>
     private double? ReadSize(XmlReader reader, Func<ReportLocation> locate)
     {

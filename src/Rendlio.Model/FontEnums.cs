@@ -7,10 +7,9 @@ namespace Rendlio.Model;
 /// which both a font record and a rich-text run's <c>u</c> element carry.
 /// </summary>
 /// <remarks>
-/// <see cref="None"/> is a value the markup can state — <c>u val="none"</c> — and is not the
-/// same as the element being absent. Absent means "inherit from the cell font", which the model
-/// spells as a null <see cref="RunProperties.Underline"/>; <see cref="None"/> means "definitely
-/// not underlined", which overrides an inherited underline.
+/// <see cref="None"/> is a value the markup can state — <c>u val="none"</c> — and it means
+/// "definitely not underlined", which overrides the cell font's underline. "Inherit from the cell
+/// font" is another thing, which the model spells as a null <see cref="RunProperties.Underline"/>.
 /// </remarks>
 public enum UnderlineKind
 {

@@ -705,19 +705,48 @@ public sealed class WorksheetReaderTests
     }
 
     [Theory]
+    [InlineData("0", false)]
+    [InlineData("1", true)]
+    [InlineData("false", false)]
+    [InlineData("true", true)]
+    [InlineData(" true\n", true)]
+    public void A_boolean_is_one_of_four_words_and_the_blanks_around_it_are_not_part_of_it(string raw, bool expected)
+    {
+        WorksheetRunResult run = Run($"""<sheetData><row r="1"><c r="A1" t="b"><v>{raw}</v></c></row></sheetData>""");
 
-    // xsd:boolean admits `true` and `false`; §4.3's `b` row deliberately does not. Its text is
-    // "v ∈ {0,1}", so the set is the FS's and the two words the schema type would accept are
-    // outside it — which is the discriminating half of this case, because an implementation that
-    // reached for bool.TryParse would read them and say nothing.
-    [InlineData("true")]
-    [InlineData("false")]
+        run.Only.Sheet.Rows.ShouldHaveSingleItem().Cells.ShouldHaveSingleItem()
+            .Value.ShouldBe(new CellValue.Boolean(expected));
+        run.Count(ParseWarnings.UnknownEnumValue).ShouldBe(0);
+    }
+
+    [Theory]
+    [InlineData("n")]
+    [InlineData("s")]
+    [InlineData("b")]
+    [InlineData("e")]
+    [InlineData("d")]
+    public void A_v_that_holds_only_blanks_is_no_value(string type)
+    {
+        foreach (string v in (string[])["<v/>", "<v></v>", "<v> </v>", "<v>&#10;</v>"])
+        {
+            WorksheetRunResult run = Run($"""<sheetData><row r="1"><c r="A1" t="{type}">{v}</c></row></sheetData>""");
+
+            run.Only.Sheet.Rows.ShouldHaveSingleItem().Cells.ShouldHaveSingleItem()
+                .Value.ShouldBe(CellValue.Blank.Instance, v);
+            run.Report.Warnings.ShouldBeEmpty(v);
+        }
+    }
+
+    [Theory]
+
+    // xsd:boolean is case-sensitive, so an implementation that reached for bool.TryParse would
+    // read this one and say nothing.
     [InlineData("TRUE")]
 
     // Outside the set numerically, on either side of it.
     [InlineData("2")]
     [InlineData("-1")]
-    public void A_boolean_outside_zero_one_is_false_and_reported(string raw)
+    public void A_boolean_outside_the_four_words_is_false_and_reported(string raw)
     {
         // §4.3 gives the `b` row no W1xxx code for a value outside its set, so the reading is the
         // module's own W2010 — "unknown enum value, default used" — plus one approximated
@@ -838,9 +867,9 @@ public sealed class WorksheetReaderTests
     // The shape the fixture carries, so the two drives agree on it.
     [InlineData("#WHAT!")]
 
-    // A literal that only nearly misses one of the fourteen. `#N/A ` (trailing space) and a
-    // case fold are separate strings under the reader's ordinal lookup, and both have to survive
-    // as themselves rather than being normalised into the kind they resemble.
+    // A literal that only nearly misses one of the fourteen. A case fold is a separate string under
+    // the reader's ordinal lookup, and it has to survive as itself rather than being normalised
+    // into the kind it resembles.
     [InlineData("#n/a")]
     [InlineData("#REF!!")]
 
@@ -850,12 +879,6 @@ public sealed class WorksheetReaderTests
     // rune rather than as two lone halves.
     [InlineData("#ФУ!")]
     [InlineData("#💥!")]
-
-    // `<v></v>` on a t="e" cell: the file states characters, and §4.3 renders what it carries.
-    // Zero of them is still a literal — the invariant is "non-null iff Unknown", not
-    // "non-empty" — and refusing it here would turn a documented fallback into an exit-5 crash
-    // on a one-cell workbook. Distinct from an absent `v`, which §4.3 makes Blank.
-    [InlineData("")]
     public void An_unknown_error_literal_reaches_the_model_as_its_own_text(string literal)
     {
         // §4.3: "anything else → Unknown carrying that text on CellValue.Error.Literal, which

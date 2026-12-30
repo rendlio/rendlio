@@ -42,20 +42,17 @@ Row 5 holds four near-misses in one string: non-hex digits, two digits instead o
 upper-case `X` (`ST_Xstring`'s escape is written with a lower-case `x`), and a tail that runs out
 before the closing underscore. All four stay literal, character for character.
 
-Row 7 is the case §5 does **not** state and FS-01 **OPEN-24** records: an all-whitespace `t`
-outside an `xml:space="preserve"` scope. `XmlReader` reports it as `Whitespace` rather than
-`SignificantWhitespace`, and Rendlio keeps the second and drops the first — which is exactly what
-"`xml:space="preserve"` is honoured" means, read as a rule about the reader rather than a check at
-each call site. Text that is not entirely whitespace is unaffected either way, which row 6's
-`padded` and row 5's interior spaces both show.
+Rows 6 and 7 are §5's rule about blanks: those around a text are kept under
+`xml:space="preserve"` and dropped without it. Row 5 shows that the ones inside a text stay either
+way.
 
 ### Run properties (`si` 8–13)
 
 | # | case | what it carries | expected |
 |---|---|---|---|
-| 8 | `runs` | `rFont`, `sz val="14.5"`, `b`, `i val="1"`, `u val="double"`, `strike`, `vertAlign val="superscript"`, `color rgb="FFCC0000"`, then a second run with no `rPr` | run 0 = every member set, `Color` = `CC0000FF`; run 1 = `Props` **null** |
+| 8 | `runs` | `rFont`, `sz val="14.5"`, `b`, `i val="1"`, `u val="double"`, `strike`, `vertAlign val="superscript"`, `color rgb="FFCC0000"`, then a second run with no `rPr` | run 0 = every member set, `Color` = `CC0000FF`; run 1 follows a run with properties, so it is in the workbook's first font (§5): everything off and black, and no typeface and no size, because this workbook has no styles |
 | 9 | `scheme` | `rFont val="ShouldBeReplaced"` + `scheme val="minor"` + `color theme="4"` | `FontName` = `Calibri` (the theme's minor latin face **replaces** the `rFont`, §6.4); `Scheme` = `Minor`; `Color` = `4472C4FF` (`@theme="4"` → `accent1`, §6.7.2's swap table) |
-| 10 | `legacy-on` | `b` plus all four of `outline`, `shadow val="1"`, `condense val="true"`, `extend` | `Bold` = true, nothing else set; the occurrence is `approximated`; **one** W2009 for the workbook |
+| 10 | `legacy-on` | `b` plus all four of `outline`, `shadow val="1"`, `condense val="true"`, `extend` | `Bold` = true, everything else off; the occurrence is `approximated`; **one** W2009 for the workbook |
 | 11 | `legacy-off` | `i` plus all four legacy properties switched **off** | `Italic` = true; the occurrence is `rendered`, **not** approximated |
 | 12 | `unknown-underline` | `u val="wavy"` | `Underline` = `Single` + **W2010** (§5, verbatim) |
 | 13 | `phonetic` | one run, then `rPh` holding a `t` of its own, then `phoneticPr` | one run, `漢字` — the furigana is **not** spliced in |
@@ -150,7 +147,7 @@ still declares `count="3" uniqueCount="2"` over sixteen entries — deliberately
 1. Every `si` decodes to the runs in the tables above, **byte-exact** — asserted as a whole table
    so a new case cannot be added without an expectation.
 2. The table has 16 entries, not the 3 the `sst` attributes declare.
-3. `si` 8's first run carries all nine `RunProperties` members; its second run carries `null`.
+3. `si` 8's first run carries all nine `RunProperties` members; its second run carries the first font's.
 4. `si` 9's `FontName` is the theme's minor latin face and its `Color` is `accent1`.
 5. Exactly **one** W2009 for the workbook, though two `si` entries mention legacy properties and
    one of them mentions four; `F-PARSE-rich-text` has both an `approximated` and a `rendered`

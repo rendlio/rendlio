@@ -1619,7 +1619,7 @@ public static class StyleTableReader
         /// </summary>
         /// <remarks>
         /// The entries "replace the palette from index 0 upward in file order", so position is
-        /// everything: an <c>rgbColor</c> whose <c>@rgb</c> is not eight hex digits names no colour,
+        /// everything: an <c>rgbColor</c> whose <c>@rgb</c> §6.7 rule 2 cannot read names no colour,
         /// and it keeps its <em>position</em> while taking §6.7.1's default value for that index —
         /// dropping it would shift every entry after it onto the wrong index. Reported with
         /// <b>W2002</b>, the code §6.7 rule 2 gives a malformed <c>@rgb</c> (FS-01 OPEN-28).

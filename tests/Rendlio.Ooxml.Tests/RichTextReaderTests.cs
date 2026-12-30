@@ -23,6 +23,17 @@ public sealed class RichTextReaderTests
     private static ResolvedTheme Theme { get; } =
         new(new Rgba?[ResolvedTheme.SlotCount], MajorFace, MinorFace);
 
+    /// <summary>
+    /// A run that states a property and none of the nine members: everything off, nothing from the
+    /// cell's font. No typeface and no size, because these workbooks have no first font to give one.
+    /// </summary>
+    private static RunProperties Plain { get; } =
+        new(null, null, false, false, UnderlineKind.None, false, VertAlignKind.Baseline, Rgba.Black, null);
+
+    /// <summary>A first font that differs from <see cref="Plain"/> in every member.</summary>
+    private static FontRecord FirstFont { get; } = new(
+        "Georgia", 9, true, true, UnderlineKind.Double, true, VertAlignKind.Subscript, Rgba.FromRgb(0x00_B050u), 1, 0, FontScheme.Major);
+
     [Fact]
     public void Both_shapes_of_a_string_are_read_in_document_order()
     {
@@ -68,6 +79,69 @@ public sealed class RichTextReaderTests
         Read("<si><r><t>x</t></r></si>").Text.Runs[0].Props.ShouldBeNull();
     }
 
+    [Theory]
+    [InlineData("<scheme val=\"minor\"/>")]
+    [InlineData("<extend/>")]
+    [InlineData("<extend val=\"0\"/><scheme val=\"minor\"/>")]
+    [InlineData("<foo/>")]
+    public void An_rPr_of_children_that_give_no_font_says_nothing_either(string properties) =>
+        Read(Run(properties), Theme, first: FirstFont).Text.Runs[0].Props.ShouldBeNull();
+
+    [Theory]
+    [InlineData("<rFont val=\"Arial\"/>")]
+    [InlineData("<sz val=\"9\"/>")]
+    [InlineData("<b/>")]
+    [InlineData("<b val=\"0\"/>")]
+    [InlineData("<i/>")]
+    [InlineData("<u/>")]
+    [InlineData("<strike/>")]
+    [InlineData("<vertAlign val=\"superscript\"/>")]
+    [InlineData("<color rgb=\"FF000000\"/>")]
+    [InlineData("<family val=\"2\"/>")]
+    [InlineData("<charset val=\"0\"/>")]
+    [InlineData("<outline/>")]
+    [InlineData("<shadow/>")]
+    [InlineData("<condense/>")]
+    public void A_run_that_states_one_property_takes_nothing_from_the_cells_font(string properties)
+    {
+        // §5, read from Excel 16.0.20625: what the run leaves out is off, black, and the typeface
+        // and size of the workbook's first font.
+        RunProperties read = Read(Run(properties), first: FirstFont).Properties();
+
+        read.ShouldBe(Plain with
+        {
+            FontName = properties.StartsWith("<rFont", StringComparison.Ordinal) ? "Arial" : "Georgia",
+            SizePt = 9,
+            Bold = properties == "<b/>",
+            Italic = properties == "<i/>",
+            Underline = properties == "<u/>" ? UnderlineKind.Single : UnderlineKind.None,
+            Strike = properties == "<strike/>",
+            VertAlign = properties.StartsWith("<vertAlign", StringComparison.Ordinal)
+                ? VertAlignKind.Superscript
+                : VertAlignKind.Baseline,
+            Scheme = properties.StartsWith("<rFont", StringComparison.Ordinal) ? null : FontScheme.Major,
+        });
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("<rPr/>")]
+    [InlineData("<rPr><extend/></rPr>")]
+    public void A_run_that_states_nothing_is_in_the_first_font_once_another_has_stated_a_property(string silent)
+    {
+        IReadOnlyList<RichRun> runs = Read(
+            $"<si><r>{silent}<t>a</t></r><r><rPr><b/></rPr><t>b</t></r><r>{silent}<t>c</t></r></si>",
+            first: FirstFont).Text.Runs;
+
+        runs[0].Props.ShouldBeNull();
+        runs[1].Props.ShouldNotBeNull().Italic.ShouldBe(false);
+        runs[2].Props.ShouldBe(new RunProperties(
+            "Georgia", 9, true, true, UnderlineKind.Double, true, VertAlignKind.Subscript, Rgba.FromRgb(0x00_B050u), FontScheme.Major));
+
+        // A first font that states no colour writes in black, whatever the cell's font says.
+        Read("<si><r><rPr><b/></rPr><t>b</t></r><r><t>c</t></r></si>").Text.Runs[1].Props.ShouldBe(Plain);
+    }
+
     [Fact]
     public void A_string_whose_runs_override_nothing_is_not_a_rich_text_occurrence()
     {
@@ -110,25 +184,23 @@ public sealed class RichTextReaderTests
         Read(Run(markup)).Properties().VertAlign.ShouldBe(expected);
 
     [Fact]
-    public void A_vertAlign_with_no_value_states_nothing_and_says_nothing()
+    public void A_vertAlign_with_no_value_names_no_alignment_and_says_nothing()
     {
-        // The attribute is required by the schema and has no default, so the element carrying none
-        // asserts nothing about the run. Nothing is approximated by inheriting, so nothing is
-        // reported (OPEN-24).
+        // The attribute is required by the schema and has no default. Nothing is approximated by
+        // that, so nothing is reported (OPEN-24).
         RichTextReading reading = Read(Run("<vertAlign/>"));
 
-        reading.Text.Runs[0].Props.ShouldBeNull();
+        reading.Properties().ShouldBe(Plain);
         reading.Report.Warnings.ShouldBeEmpty();
     }
 
     [Fact]
     public void An_unknown_vertAlign_value_is_dropped_and_W2010()
     {
-        // Dropped rather than defaulted to baseline: baseline is not the absence of a vertical
-        // alignment, it would override one inherited from the cell font (OPEN-24).
+        // The alignment of a run that states none: none, and not the cell font's (OPEN-24).
         RichTextReading reading = Read(Run("""<vertAlign val="middle"/>"""));
 
-        reading.Text.Runs[0].Props.ShouldBeNull();
+        reading.Properties().ShouldBe(Plain);
         reading.Warning().Message.ShouldContain("rPr/vertAlign/@val");
     }
 
@@ -154,9 +226,9 @@ public sealed class RichTextReaderTests
     {
         // "14,5" is the case the invariant culture decides: on a de-DE host a culture-sensitive
         // parse would read 14.5 and the same file would render differently there (§7).
-        RichTextReading reading = Read(Run(markup));
+        RichTextReading reading = Read(Run(markup), first: FirstFont);
 
-        reading.Text.Runs[0].Props.ShouldBeNull();
+        reading.Properties().SizePt.ShouldBe(9);
         reading.Warning().Message.ShouldContain("rPr/sz/@val");
     }
 
@@ -181,7 +253,7 @@ public sealed class RichTextReaderTests
         // move with the host either.
         RichTextReading german = InGerman(() => Read(Run("""<sz val="14,5"/>""")));
 
-        german.Text.Runs[0].Props.ShouldBeNull();
+        german.Properties().ShouldBe(Plain);
         german.Warning().Message.ShouldContain("rPr/sz/@val");
     }
 
@@ -220,7 +292,7 @@ public sealed class RichTextReaderTests
 
         properties.Italic.ShouldBe(true);
         properties.Strike.ShouldBe(false);
-        properties.Bold.ShouldBeNull();
+        properties.Bold.ShouldBe(false);
     }
 
     [Fact]
@@ -235,28 +307,24 @@ public sealed class RichTextReaderTests
     [Fact]
     public void An_empty_font_name_is_no_name_at_all()
     {
-        Read(Run("""<rFont val=""/>""")).Text.Runs[0].Props.ShouldBeNull();
+        Read(Run("""<rFont val=""/>""")).Properties().ShouldBe(Plain);
 
         // And neither is an rFont with no @val at all. The two arrive at the same place by
         // different routes — `val=""` fails the length test, an absent attribute fails the null
         // test — so a reader that guarded only one of them would turn the other into a font
         // request for the empty string, which Rendlio.Text would then try to resolve.
-        Read(Run("<rFont/>")).Text.Runs[0].Props.ShouldBeNull();
+        Read(Run("<rFont/>")).Properties().ShouldBe(Plain);
     }
 
     [Fact]
-    public void An_attributeless_colour_element_is_the_one_present_but_silent_child_that_does_not_inherit()
+    public void An_attributeless_colour_element_is_the_automatic_colour()
     {
-        // The asymmetry worth pinning. Every other rPr child that states nothing leaves its member
-        // null and the run inherits from the cell font (OPEN-24 (b)); `<color/>` does not, because
         // §6.7's ladder has a rule 5 — "none of the above → context default" — and a run colour's
-        // context is text, so it resolves to opaque black. A run under a red cell font therefore
-        // prints BLACK, which is faithful to §6.7 and is exactly the kind of thing a later reader
-        // would "tidy up" into an inherit if nothing pinned it.
+        // context is text, so it resolves to opaque black: the colour of a run that has a property
+        // and no colour element at all. A run under a red cell font therefore prints BLACK.
         RichTextReading reading = Read(Run("<color/>"));
 
-        RunProperties properties = reading.Properties();
-        properties.Color.ShouldBe(Rgba.Black);
+        reading.Properties().ShouldBe(Plain);
 
         // Faithful, so silent: the ladder resolved and nothing was substituted for a value the
         // file gave.
@@ -265,9 +333,9 @@ public sealed class RichTextReaderTests
         // Exactly one occurrence, and it is the rich-text one. That single item carries both
         // halves of the fact: no colour feature is recorded, because §6.7's rules 1, 2 and 5 are
         // neither the theme nor the palette and counting them under either would inflate a number
-        // the compat report publishes; and the string IS a rich-text occurrence, because the
-        // colour resolved to something, so the run overrides the cell font and §5 has a run
-        // property to report. The silent children that inherit produce no occurrence at all —
+        // the compat report publishes; and the string IS a rich-text occurrence, because the run
+        // overrides the cell font and §5 has a run property to report. An rPr that says nothing
+        // produces no occurrence at all —
         // `A_string_whose_runs_override_nothing_is_not_a_rich_text_occurrence` is the contrast.
         FeatureEntry entry = reading.Report.Features.ShouldHaveSingleItem();
         entry.Id.ShouldBe(Features.F_PARSE_RichText);
@@ -302,9 +370,19 @@ public sealed class RichTextReaderTests
         withFont.FontName.ShouldBe("Consolas");
         withFont.Scheme.ShouldBe(FontScheme.Minor);
 
-        RunProperties withoutFont = Read(Run("""<scheme val="minor"/>""")).Properties();
-        withoutFont.FontName.ShouldBeNull();
+        RunProperties withoutFont = Read(Run("""<b/><scheme val="minor"/>"""), first: FirstFont).Properties();
+        withoutFont.FontName.ShouldBe("Georgia");
         withoutFont.Scheme.ShouldBe(FontScheme.Minor);
+    }
+
+    [Fact]
+    public void A_scheme_gives_the_typeface_of_a_run_that_names_none()
+    {
+        RunProperties properties = Read(Run("""<b/><scheme val="minor"/>"""), Theme, first: FirstFont).Properties();
+
+        properties.FontName.ShouldBe(MinorFace);
+        properties.SizePt.ShouldBe(9);
+        properties.Scheme.ShouldBe(FontScheme.Minor);
     }
 
     [Fact]
@@ -352,9 +430,9 @@ public sealed class RichTextReaderTests
         RichTextReading reading = Read(
             Run("""<outline val="0"/><shadow val="false"/><condense val="0"/><extend val="0"/>"""));
 
-        reading.Text.Runs[0].Props.ShouldBeNull();
+        reading.Properties().ShouldBe(Plain);
         reading.Report.Warnings.ShouldBeEmpty();
-        reading.Report.Features.ShouldBeEmpty();
+        reading.Report.Features.ShouldHaveSingleItem().Status.ShouldBe(FeatureStatus.Rendered);
     }
 
     [Theory]
@@ -366,8 +444,9 @@ public sealed class RichTextReaderTests
     {
         RichTextReading reading = Read(Run(markup));
 
-        // Parsed, ignored for rendering: none of the four reaches the model.
-        reading.Text.Runs[0].Props.ShouldBeNull();
+        // Parsed, ignored for rendering: none of the four has a member, and three of them make the
+        // run one with a font of its own.
+        reading.Text.Runs[0].Props.ShouldBe(markup == "<extend/>" ? null : Plain);
         reading.Warning(ParseWarnings.LegacyRunPropertiesIgnored).Severity.ShouldBe(WarningSeverity.Info);
         reading.Report.Features.ShouldHaveSingleItem().Status.ShouldBe(FeatureStatus.Approximated);
     }
@@ -382,7 +461,7 @@ public sealed class RichTextReaderTests
         // report would then say the run rendered faithfully.
         RichTextReading reading = Read(Run("""<shadow val="True"/>"""));
 
-        reading.Text.Runs[0].Props.ShouldBeNull();
+        reading.Properties().ShouldBe(Plain);
         reading.Warning(ParseWarnings.UnknownEnumValue).Message.ShouldContain("rPr/shadow/@val");
         reading.Warning(ParseWarnings.LegacyRunPropertiesIgnored).Severity.ShouldBe(WarningSeverity.Info);
         reading.Report.Features.ShouldHaveSingleItem().Status.ShouldBe(FeatureStatus.Approximated);
@@ -475,32 +554,29 @@ public sealed class RichTextReaderTests
     [Fact]
     public void Whitespace_survives_only_where_xml_space_asks_for_it()
     {
-        // §5: "xml:space="preserve" is honoured (whitespace kept exactly)". The other half — an
-        // all-whitespace t with no xml:space — is OPEN-24's reading.
+        // §5, read from Excel 16.0.20625: the blanks around a text are kept under
+        // xml:space="preserve" and dropped without it, run by run.
         Read("""<si><t xml:space="preserve">  a  </t></si>""").Runs("  a  ");
         Read("""<si><t xml:space="preserve">   </t></si>""").Runs("   ");
         Read("<si><t>   </t></si>").Runs(string.Empty);
+        Read("<si><t>  a  </t></si>").Runs("a");
+        Read("<si><t>\ta&#10;</t></si>").Runs("a");
+        Read("<si><t><![CDATA[ a ]]></t></si>").Runs("a");
+        Read("<si><r><t>one </t></r><r><t> two</t></r></si>").Runs("one", "two");
 
-        // Interior whitespace is part of a text node rather than a whitespace node, so it is
-        // unaffected either way.
+        // What stands inside the text stays, and so do a no-break space and an escaped blank.
         Read("<si><t>a   b</t></si>").Runs("a   b");
-
-        // And so is LEADING and TRAILING whitespace, which is the half of the rule that is easy to
-        // over-read: XmlReader classifies a text node as Whitespace only when it is whitespace
-        // *entirely*, so one non-space character anywhere in the node protects the spaces around
-        // it even with no xml:space in scope. Without this pin, a reader that trimmed instead of
-        // honouring the node type would pass every other case on this test.
-        Read("<si><t>  a  </t></si>").Runs("  a  ");
-        Read("<si><t>\ta\n</t></si>").Runs("\ta\n");
+        Read("<si><t>&#160;a&#160;</t></si>").Runs("\u00A0a\u00A0");
+        Read("<si><t>_x0020_a_x0020_</t></si>").Runs(" a ");
     }
 
     [Fact]
     public void An_xml_space_scope_an_ancestor_opened_reaches_the_text_and_a_nested_default_ends_it()
     {
-        // OPEN-24 (f): "xml:space is honoured" is a property of the READER's scope tracking rather
-        // than a check at the t element. That has a consequence §5 does not spell out and a
-        // producer writing the attribute once per element can reach — the scope need not be
-        // declared on the t itself, and an inner xml:space="default" closes one that was.
+        // xml:space holds for everything below the element that states it, so it need not stand on
+        // the t itself, and an inner xml:space="default" ends a scope an outer element opened.
+        Read("""<si xml:space="preserve"><t>  a  </t></si>""").Runs("  a  ");
+        Read("""<si xml:space="preserve"><t xml:space="default">  a  </t></si>""").Runs("a");
         Read("""<si xml:space="preserve"><t>   </t></si>""").Runs("   ");
         Read("""<si xml:space="preserve"><r><t>   </t></r></si>""").Runs("   ");
         Read("""<si xml:space="preserve"><t xml:space="default">   </t></si>""").Runs(string.Empty);
@@ -559,10 +635,14 @@ public sealed class RichTextReaderTests
     private static string Run(string properties) =>
         $"<si><r><rPr>{properties}</rPr><t>x</t></r></si>";
 
-    private static RichTextReading Read(string element, ResolvedTheme? theme = null, string localName = "si")
+    private static RichTextReading Read(
+        string element,
+        ResolvedTheme? theme = null,
+        string localName = "si",
+        FontRecord? first = null)
     {
         var report = new ReportBuilder(GuardedRun.Messages);
-        var reader = new RichTextReader(report, theme, IndexedPalette.Default);
+        var reader = new RichTextReader(report, theme, IndexedPalette.Default, first);
         return new RichTextReading(ReadWith(reader, report, element, localName), Build(report));
     }
 

@@ -17,6 +17,13 @@ public sealed class RichTextFixtureTests
     /// </summary>
     private const string Separator = " / ";
 
+    /// <summary>
+    /// A run that states a property and none of the nine members (§5): nothing from the cell's font.
+    /// The workbook has no styles, so no first font to give a typeface and a size either.
+    /// </summary>
+    private static RunProperties Plain { get; } =
+        new(null, null, false, false, UnderlineKind.None, false, VertAlignKind.Baseline, Rgba.Black, null);
+
     public static TheoryData<string> Cases
     {
         get
@@ -71,9 +78,9 @@ public sealed class RichTextFixtureTests
         properties.Color.ShouldBe(Rgba.FromRgb(0xCC_0000u));
         properties.Scheme.ShouldBeNull();
 
-        // The second run has no rPr at all, which is not the same as an rPr that overrides
-        // nothing: both are null Props, and that is the point — null means "inherit".
-        text.Runs[1].Props.ShouldBeNull();
+        // The second run has no rPr. It follows one that has, so it is in the workbook's first font
+        // and not in the cell's (§5); this workbook has no styles, so that font says nothing.
+        text.Runs[1].Props.ShouldBe(Plain);
     }
 
     [Fact]
@@ -112,8 +119,7 @@ public sealed class RichTextFixtureTests
         // The four legacy properties are parsed and ignored, so none of them reaches the model.
         RichText legacy = result.Strings[ParseFixtures.RichTextIndexOf(ParseFixtures.RichTextLegacyOn)];
         RunProperties properties = legacy.Runs.ShouldHaveSingleItem().Props.ShouldNotBeNull();
-        properties.Bold.ShouldBe(true);
-        properties.ShouldBe(new RunProperties(null, null, true, null, null, null, null, null, null));
+        properties.ShouldBe(Plain with { Bold = true });
     }
 
     [Fact]
@@ -125,8 +131,7 @@ public sealed class RichTextFixtureTests
         // Nothing is being ignored, so the occurrence is faithful. Four of the five strings that
         // carry properties are `rendered` — this one, `runs`, `scheme` and `unknown-underline`.
         result.Feature(Features.F_PARSE_RichText, FeatureStatus.Rendered).Count.ShouldBe(4);
-        text.Runs.ShouldHaveSingleItem().Props.ShouldBe(
-            new RunProperties(null, null, null, true, null, null, null, null, null));
+        text.Runs.ShouldHaveSingleItem().Props.ShouldBe(Plain with { Italic = true });
     }
 
     [Fact]
@@ -183,7 +188,7 @@ public sealed class RichTextFixtureTests
         // A bare <u/>: §5's "present without @val = single", and no warning for it.
         properties.Underline.ShouldBe(UnderlineKind.Single);
         properties.Color.ShouldBe(Rgba.FromRgb(0x00_00FFu));
-        text.Runs[1].Props.ShouldBeNull();
+        text.Runs[1].Props.ShouldBe(Plain);
     }
 
     [Fact]

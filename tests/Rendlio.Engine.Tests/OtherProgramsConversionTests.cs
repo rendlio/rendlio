@@ -1,0 +1,339 @@
+using System.Globalization;
+using System.Text;
+using Rendlio.Ir;
+
+namespace Rendlio.Engine.Tests;
+
+/// <summary>
+/// Three workbooks written the way other programs write them, not Excel, and what a person sees on their
+/// pages: <c>STY/color-rgb-digits</c> (FS-01 §6.7 rule 2), <c>PARSE/value-blanks</c> (§4.3) and
+/// <c>PARSE/rich-text-own-font</c> (§5).
+/// </summary>
+/// <remarks>
+/// The three tables hold what Excel 16.0.20625 shows of the committed workbooks. The workbooks are written
+/// from the same tables, only when <c>RENDLIO_WRITE_FIXTURES=1</c>.
+/// </remarks>
+public sealed class OtherProgramsConversionTests
+{
+    private const string Colours = "STY/color-rgb-digits";
+    private const string Values = "PARSE/value-blanks";
+    private const string Parts = "PARSE/rich-text-own-font";
+
+    private const string FirstFont = "Georgia 9 b #00B050";
+    private const string CellFont = "Arial 16 b i u s #FF0000";
+
+    /// <summary>One cell a row: where the colour stands, its <c>@rgb</c>, and Excel's colour.</summary>
+    private static readonly (string Where, string Rgb, string Excel)[] ColourCases =
+    [
+        ("fill", "FFA7CDF0", "A7CDF0"),
+        ("fill", "00A7CDF0", "A7CDF0"),
+        ("fill", "A7CDF0", "A7CDF0"),
+        ("fill", "a7cdf0", "A7CDF0"),
+        ("fill", "FA7CDF0", "A7CDF0"),
+        ("fill", "7CDF0", "07CDF0"),
+        ("fill", "CDF", "000CDF"),
+        ("fill", "F0", "0000F0"),
+        ("palette", "F0CBA8", "F0CBA8"),
+        ("font", "4F81BD", "4F81BD"),
+        ("part", "C0504D", "C0504D"),
+        ("border", "9BBB59", "9BBB59"),
+    ];
+
+    /// <summary>
+    /// One cell a row: its <c>@t</c>, its <c>v</c> as the file has it (the <c>is</c> of an inline string), and
+    /// what Excel shows.
+    /// </summary>
+    private static readonly (string Type, string Value, string Excel)[] ValueCases =
+    [
+        ("s", "2 ", "two"),
+        ("s", " 1", "one"),
+        ("s", "\n0\n", "zero"),
+        ("s", "\t2\t", "two"),
+        ("s", "", ""),
+        ("s", " ", ""),
+        ("b", "1 ", "TRUE"),
+        ("b", " 0", "FALSE"),
+        ("b", "true", "TRUE"),
+        ("b", " false\n", "FALSE"),
+        ("b", "", ""),
+        ("e", "#N/A ", "#N/A"),
+        ("e", " #DIV/0! ", "#DIV/0!"),
+        ("e", "", ""),
+        ("d", "2026-01-02 ", "46024"),
+        ("d", " ", ""),
+        ("n", "\n5\n", "5"),
+        ("n", "", ""),
+
+        // A text keeps the blanks around it only where the file asks for it.
+        ("str", " a  b ", "a  b"),
+        ("str", "_x0041__x005F_x0041_", "A_x0041_"),
+        ("inlineStr", "<t> a  b </t>", "a  b"),
+        ("inlineStr", """<t xml:space="preserve"> a  b </t>""", " a  b "),
+        ("inlineStr", "<r><t>one </t></r><r><t> two</t></r>", "onetwo"),
+    ];
+
+    /// <summary>
+    /// One cell a row: the runs of its text, and the font Excel gives each. Every cell is written in
+    /// <see cref="CellFont"/>, and the first font of the workbook is <see cref="FirstFont"/>.
+    /// </summary>
+    private static readonly (string Runs, string[] Excel)[] PartCases =
+    [
+        // Nothing stated: the cell's font.
+        ("<r><t>none</t></r>", [CellFont]),
+        ("<r><rPr/><t>empty</t></r>", [CellFont]),
+        ("""<r><rPr><scheme val="minor"/></rPr><t>scheme</t></r>""", [CellFont]),
+        ("<r><rPr><extend/></rPr><t>extend</t></r>", [CellFont]),
+
+        // One property stated: nothing comes from the cell's font.
+        ("""<r><rPr><sz val="12"/></rPr><t>sz</t></r>""", ["Georgia 12 #000000"]),
+        ("""<r><rPr><rFont val="Arial"/></rPr><t>rFont</t></r>""", ["Arial 9 #000000"]),
+        ("""<r><rPr><color rgb="FF7030A0"/></rPr><t>color</t></r>""", ["Georgia 9 #7030A0"]),
+        ("<r><rPr><b/></rPr><t>b</t></r>", ["Georgia 9 b #000000"]),
+        ("""<r><rPr><b val="0"/></rPr><t>b0</t></r>""", ["Georgia 9 #000000"]),
+        ("<r><rPr><i/></rPr><t>i</t></r>", ["Georgia 9 i #000000"]),
+        ("<r><rPr><u/></rPr><t>u</t></r>", ["Georgia 9 u #000000"]),
+        ("<r><rPr><strike/></rPr><t>strike</t></r>", ["Georgia 9 s #000000"]),
+        ("""<r><rPr><vertAlign val="baseline"/></rPr><t>vertAlign</t></r>""", ["Georgia 9 #000000"]),
+        ("""<r><rPr><family val="2"/></rPr><t>family</t></r>""", ["Georgia 9 #000000"]),
+        ("""<r><rPr><charset val="0"/></rPr><t>charset</t></r>""", ["Georgia 9 #000000"]),
+        ("<r><rPr><outline/></rPr><t>outline</t></r>", ["Georgia 9 #000000"]),
+        ("<r><rPr><shadow/></rPr><t>shadow</t></r>", ["Georgia 9 #000000"]),
+        ("<r><rPr><condense/></rPr><t>condense</t></r>", ["Georgia 9 #000000"]),
+
+        // After a run with a font of its own, one without is written in the workbook's first font.
+        (
+            """<r><t>one </t></r><r><rPr><sz val="12"/><color rgb="FF7030A0"/><rFont val="Arial"/></rPr><t>two </t></r><r><t>three</t></r>""",
+            [CellFont, "Arial 12 #7030A0", FirstFont]),
+        (
+            """<r><rPr><b/><sz val="12"/><rFont val="Arial"/></rPr><t>one </t></r><r><rPr/><t>two </t></r><r><rPr><i/></rPr><t>three</t></r>""",
+            ["Arial 12 b #000000", FirstFont, "Georgia 9 i #000000"]),
+    ];
+
+    [Fact]
+    public void Rewrites_the_workbooks_only_when_asked()
+    {
+        foreach ((string fixture, byte[] workbook) in ((string, byte[])[])
+            [(Colours, ColourWorkbook()), (Values, ValueWorkbook()), (Parts, PartWorkbook())])
+        {
+            string path = InputPath(fixture);
+            if (string.Equals(Environment.GetEnvironmentVariable("RENDLIO_WRITE_FIXTURES"), "1", StringComparison.Ordinal))
+            {
+                Directory.CreateDirectory(RepoPaths.Fixture(fixture));
+                File.WriteAllBytes(path, workbook);
+            }
+
+            File.ReadAllBytes(path).ShouldBe(workbook, $"the committed bytes of {fixture} are the generator's");
+        }
+    }
+
+    [Fact]
+    public void A_colour_of_fewer_than_eight_digits_is_Excels_colour_wherever_it_stands()
+    {
+        (IrPage page, _) = Convert(Colours);
+
+        // The first one is the paper.
+        page.Ops.OfType<IrFillRectOp>().Skip(1).OrderBy(static op => op.Rect.Y).Select(static op => Hex(op.Rgba))
+            .ShouldBe(Expected("fill", "palette"));
+        page.Ops.OfType<IrTextOp>().Where(static op => op.Unicode == "Colour").Select(static op => Hex(op.Rgba))
+            .ShouldBe(Expected("font", "part"));
+        page.Ops.OfType<IrLineOp>().Select(static op => Hex(op.Rgba)).Distinct(StringComparer.Ordinal)
+            .ShouldBe(Expected("border"));
+
+        static IEnumerable<string> Expected(params string[] where) =>
+            ColourCases.Where(one => where.Contains(one.Where)).Select(static one => one.Excel);
+    }
+
+    [Fact]
+    public void The_blanks_around_a_value_are_not_part_of_it()
+    {
+        (IrPage page, _) = Convert(Values);
+
+        page.Ops.OfType<IrTextOp>().GroupBy(static op => op.YBaselinePt).OrderBy(static row => row.Key)
+            .Select(static row => string.Concat(row.Select(static op => op.Unicode)))
+            .ShouldBe(ValueCases.Select(static one => one.Excel).Where(static shown => shown.Length > 0));
+    }
+
+    [Fact]
+    public void Nothing_is_reported_about_colours_and_values_that_were_read()
+    {
+        foreach (string fixture in (string[])[Colours, Values])
+        {
+            using ConversionRunResult run = ConversionRun.Run(path: InputPath(fixture));
+            run.Report.Warnings.Where(static warning => warning.Code is ['W', '1' or '2', ..])
+                .ShouldBeEmpty(fixture);
+        }
+    }
+
+    [Fact]
+    public void A_part_of_a_text_is_written_in_the_font_Excel_writes_it_in()
+    {
+        (IrPage page, IReadOnlyList<IrFont> fonts) = Convert(Parts);
+
+        List<List<string>> rows = [];
+        double baseline = double.NaN;
+        foreach (IrTextOp op in page.Ops.OfType<IrTextOp>())
+        {
+            if (op.YBaselinePt != baseline)
+            {
+                rows.Add([]);
+                baseline = op.YBaselinePt;
+            }
+
+            IrFont font = fonts[op.FontId];
+            rows[^1].Add(string.Create(
+                CultureInfo.InvariantCulture,
+                $"{font.Family} {op.SizePt}{(font.Weight == 700 ? " b" : "")}{(font.Italic ? " i" : "")}{Rules(page, op)} #{Hex(op.Rgba)}"));
+        }
+
+        rows.Count.ShouldBe(PartCases.Length);
+        for (int row = 0; row < rows.Count; row++)
+        {
+            rows[row].ShouldBe(PartCases[row].Excel.Select(Bundled), PartCases[row].Runs);
+        }
+    }
+
+    /// <summary>The bundled face with the metrics of the one the workbook names (FS-06 §3).</summary>
+    private static string Bundled(string font) => font
+        .Replace("Georgia", "Gelasio", StringComparison.Ordinal)
+        .Replace("Arial", "Liberation Sans", StringComparison.Ordinal);
+
+    /// <summary>Which rules are drawn over the middle of a run: under its baseline, through it, or both.</summary>
+    private static string Rules(IrPage page, IrTextOp op)
+    {
+        double middle = op.XPt + (op.Glyphs.Sum(static glyph => glyph.AdvPt) / 2.0);
+        double[] above =
+        [
+            .. page.Ops.OfType<IrFillRectOp>()
+                .Where(rule => rule.Rect.X < middle
+                    && rule.Rect.X + rule.Rect.W > middle
+                    && Math.Abs(rule.Rect.Y - op.YBaselinePt) < op.SizePt / 2.0)
+                .Select(rule => op.YBaselinePt - rule.Rect.Y),
+        ];
+        return (above.Any(static distance => distance <= 0.0) ? " u" : "") + (above.Any(static distance => distance > 0.0) ? " s" : "");
+    }
+
+    private static string Hex(uint rgba) => (rgba >> 8).ToString("X6", CultureInfo.InvariantCulture);
+
+    private static string InputPath(string fixture) => Path.Combine(RepoPaths.Fixture(fixture), "input.xlsx");
+
+    /// <summary>The one page of a workbook, converted as the command converts it.</summary>
+    private static (IrPage Page, IReadOnlyList<IrFont> Fonts) Convert(string fixture)
+    {
+        using ConversionRunResult run = ConversionRun.Run(emitIr: true, path: InputPath(fixture));
+        DocumentIr ir = IrJson.ReadUtf8(File.ReadAllBytes(run.Output.PathTo(ConversionRun.IrName)));
+        return (ir.Pages.ShouldHaveSingleItem(), ir.Fonts);
+    }
+
+    private static byte[] ColourWorkbook()
+    {
+        // The palette entry stands at index 1; the eight solid fills follow the two every workbook has.
+        var fills = new StringBuilder();
+        var formats = new StringBuilder();
+        var rows = new StringBuilder();
+        string? font = null, border = null, part = null, palette = null;
+        int fill = 2;
+        for (int index = 0; index < ColourCases.Length; index++)
+        {
+            (string where, string rgb, _) = ColourCases[index];
+            (int fontId, int fillId, int borderId, string text) = (0, 0, 0, "Colour");
+            switch (where)
+            {
+                case "fill":
+                    fills.Append(CultureInfo.InvariantCulture, $"""<fill><patternFill patternType="solid"><fgColor rgb="{rgb}"/><bgColor indexed="64"/></patternFill></fill>""");
+                    (fillId, text) = (fill++, string.Empty);
+                    break;
+                case "palette":
+                    fills.Append("""<fill><patternFill patternType="solid"><fgColor indexed="1"/><bgColor indexed="64"/></patternFill></fill>""");
+                    (palette, fillId, text) = (rgb, fill++, string.Empty);
+                    break;
+                case "font":
+                    (font, fontId) = (rgb, 1);
+                    break;
+                case "border":
+                    (border, borderId, text) = (rgb, 1, string.Empty);
+                    break;
+                default:
+                    part = rgb;
+                    break;
+            }
+
+            string shown = text.Length == 0
+                ? string.Empty
+                : where == "part" ? $"""<is><r><rPr><color rgb="{part}"/></rPr><t>{text}</t></r></is>""" : $"<is><t>{text}</t></is>";
+            formats.Append(CultureInfo.InvariantCulture, $"""<xf numFmtId="0" fontId="{fontId}" fillId="{fillId}" borderId="{borderId}" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/>""");
+            rows.Append(CultureInfo.InvariantCulture, $"""<row r="{index + 1}"><c r="A{index + 1}" s="{index + 1}" t="inlineStr">{shown}</c><c r="B{index + 1}" t="inlineStr"><is><t>{where} {rgb}</t></is></c></row>""");
+        }
+
+        string Side(string name) => $"""<{name} style="thin"><color rgb="{border}"/></{name}>""";
+        return Package(
+            rows.ToString(),
+            $"""<fonts count="2"><font><sz val="11"/><name val="Calibri"/><family val="2"/></font><font><sz val="11"/><color rgb="{font}"/><name val="Calibri"/><family val="2"/></font></fonts>"""
+                + $"""<fills count="{fill}"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>{fills}</fills>"""
+                + $"""<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border>{Side("left")}{Side("right")}{Side("top")}{Side("bottom")}<diagonal/></border></borders>"""
+                + """<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>"""
+                + $"""<cellXfs count="{ColourCases.Length + 1}"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>{formats}</cellXfs>"""
+                + """<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>"""
+                + $"""<colors><indexedColors><rgbColor rgb="00000000"/><rgbColor rgb="{palette}"/></indexedColors></colors>""");
+    }
+
+    private static byte[] ValueWorkbook()
+    {
+        var rows = new StringBuilder();
+        for (int index = 0; index < ValueCases.Length; index++)
+        {
+            (string type, string value, _) = ValueCases[index];
+            string element = type == "inlineStr" ? "is" : "v";
+            rows.Append(CultureInfo.InvariantCulture, $"""<row r="{index + 1}"><c r="A{index + 1}" t="{type}"><{element}>{value}</{element}></c></row>""");
+        }
+
+        return Package(rows.ToString(), PlainStyles("<font><sz val=\"11\"/><name val=\"Calibri\"/><family val=\"2\"/></font>"));
+    }
+
+    private static byte[] PartWorkbook()
+    {
+        var rows = new StringBuilder();
+        for (int index = 0; index < PartCases.Length; index++)
+        {
+            string runs = PartCases[index].Runs
+                .Replace("<t>", "<t xml:space=\"preserve\">", StringComparison.Ordinal);
+            rows.Append(CultureInfo.InvariantCulture, $"""<row r="{index + 1}"><c r="A{index + 1}" s="1" t="inlineStr"><is>{runs}</is></c></row>""");
+        }
+
+        return Package(rows.ToString(), PlainStyles(
+            """<font><b/><sz val="9"/><color rgb="FF00B050"/><name val="Georgia"/><family val="1"/></font>""",
+            """<font><b/><i/><strike/><u/><sz val="16"/><color rgb="FFFF0000"/><name val="Arial"/><family val="2"/></font>"""));
+    }
+
+    /// <summary>A styles part whose <c>cellXfs</c> are its fonts, one each.</summary>
+    private static string PlainStyles(params string[] fonts)
+    {
+        string formats = string.Concat(fonts.Select(static (_, index) =>
+            string.Create(CultureInfo.InvariantCulture, $"""<xf numFmtId="0" fontId="{index}" fillId="0" borderId="0" xfId="0" applyFont="1"/>""")));
+        return $"""<fonts count="{fonts.Length}">{string.Concat(fonts)}</fonts>"""
+            + """<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>"""
+            + """<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>"""
+            + """<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>"""
+            + $"""<cellXfs count="{fonts.Length}">{formats}</cellXfs>"""
+            + """<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>""";
+    }
+
+    private static byte[] Package(string rows, string styles)
+    {
+        const string Head = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""";
+        const string Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+        const string Office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+        const string Relationships = "http://schemas.openxmlformats.org/package/2006/relationships";
+        const string Spreadsheet = "application/vnd.openxmlformats-officedocument.spreadsheetml.";
+
+        return ZipBuilder.BuildStored(
+        [
+            ZipEntrySpec.Text("[Content_Types].xml", $"""{Head}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="{Spreadsheet}sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="{Spreadsheet}worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="{Spreadsheet}styles+xml"/><Override PartName="/xl/sharedStrings.xml" ContentType="{Spreadsheet}sharedStrings+xml"/></Types>"""),
+            ZipEntrySpec.Text("_rels/.rels", $"""{Head}<Relationships xmlns="{Relationships}"><Relationship Id="rId1" Type="{Office}/officeDocument" Target="xl/workbook.xml"/></Relationships>"""),
+            ZipEntrySpec.Text("xl/workbook.xml", $"""{Head}<workbook xmlns="{Main}" xmlns:r="{Office}"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>"""),
+            ZipEntrySpec.Text("xl/_rels/workbook.xml.rels", $"""{Head}<Relationships xmlns="{Relationships}"><Relationship Id="rId1" Type="{Office}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="{Office}/styles" Target="styles.xml"/><Relationship Id="rId3" Type="{Office}/sharedStrings" Target="sharedStrings.xml"/></Relationships>"""),
+            ZipEntrySpec.Text("xl/worksheets/sheet1.xml", $"""{Head}<worksheet xmlns="{Main}"><cols><col min="1" max="2" width="32" customWidth="1"/></cols><sheetData>{rows}</sheetData></worksheet>"""),
+            ZipEntrySpec.Text("xl/styles.xml", $"""{Head}<styleSheet xmlns="{Main}">{styles}</styleSheet>"""),
+            ZipEntrySpec.Text("xl/sharedStrings.xml", $"""{Head}<sst xmlns="{Main}" count="3" uniqueCount="3"><si><t>zero</t></si><si><t>one</t></si><si><t>two</t></si></sst>"""),
+        ]);
+    }
+}

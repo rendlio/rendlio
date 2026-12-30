@@ -6,6 +6,24 @@ namespace Rendlio.Ooxml;
 /// <summary>Reading an element's text content out of a streaming reader.</summary>
 internal static class XmlText
 {
+    /// <summary>XML's four blanks. A no-break space is none of them.</summary>
+    private static readonly char[] Blanks = [' ', '\t', '\r', '\n'];
+
+    /// <summary>
+    /// The value of a cell or a part of its text, leaving the reader where <see cref="Read"/> does:
+    /// without the blanks around it, unless an <c>xml:space="preserve"</c> holds at the element (FS-01
+    /// §4.3, §5).
+    /// </summary>
+    /// <param name="reader">A reader positioned on an element.</param>
+    /// <returns>The text.</returns>
+    internal static string ReadTrimmed(XmlReader reader)
+    {
+        // Asked first, because reading the text moves the reader off the element.
+        bool preserved = reader.XmlSpace == XmlSpace.Preserve;
+        string text = Read(reader);
+        return preserved ? text : text.Trim(Blanks);
+    }
+
     /// <summary>
     /// The text of the element the reader is positioned on, leaving the reader on that element's
     /// end tag so the caller's own <see cref="XmlReader.Read"/> continues normally.

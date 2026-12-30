@@ -57,6 +57,14 @@ public sealed class RgbaTests
     [InlineData("7F112233", 0x1122_33FFu)]
     [InlineData("ff1122aa", 0x1122_AAFFu)]
     [InlineData("Ff1122Aa", 0x1122_AAFFu)]
+
+    // Fewer digits: what is missing in front is zero. Read from Excel 16.0.20625.
+    [InlineData("112233", 0x1122_33FFu)]
+    [InlineData("a7cdf0", 0xA7CD_F0FFu)]
+    [InlineData("FA7CDF0", 0xA7CD_F0FFu)]
+    [InlineData("7CDF0", 0x07CD_F0FFu)]
+    [InlineData("CDF", 0x000C_DFFFu)]
+    [InlineData("0", 0x0000_00FFu)]
     public void An_rgb_attribute_is_read_as_argb_with_the_alpha_nibble_pair_ignored(string text, uint expected)
     {
         // "§6.7: alpha forced FF — the @rgb alpha nibble pair is ignored." So a producer's
@@ -68,18 +76,15 @@ public sealed class RgbaTests
 
     [Theory]
     [InlineData("")]
-    [InlineData("112233")]
-    [InlineData("F112233")]
     [InlineData("FF1122334")]
     [InlineData("FF11223G")]
     [InlineData("0xFF1122")]
     [InlineData(" FF112233")]
     [InlineData("FF112233 ")]
-    public void An_rgb_attribute_that_is_not_eight_hex_digits_is_malformed(string text)
+    [InlineData("#112233")]
+    public void An_rgb_attribute_that_is_not_one_to_eight_hex_digits_is_malformed(string text)
     {
-        // Including the six-digit RRGGBB form: §6.7 rule 2 states the width, and admitting a
-        // second one would be inventing a rule the FS does not give. Whitespace is not trimmed —
-        // the schema type has no whitespace facet to trim with.
+        // Whitespace is not trimmed — the schema type has no whitespace facet to trim with.
         Rgba.TryParseArgb(text, out Rgba color).ShouldBeFalse();
 
         color.ShouldBe(default(Rgba));

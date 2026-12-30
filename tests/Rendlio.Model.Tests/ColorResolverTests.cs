@@ -110,7 +110,7 @@ public sealed class ColorResolverTests
     }
 
     [Theory]
-    [InlineData("112233")]
+    [InlineData("#112233")]
     [InlineData("")]
     [InlineData("nothex!!")]
     public void A_malformed_rgb_takes_the_context_default_and_does_not_fall_through(string rgb)

@@ -3,7 +3,8 @@ namespace Rendlio.Model;
 /// <summary>
 /// What one rich-text run overrides on the cell's font (FS-01 §5). <b>Every member is nullable,
 /// and null means "inherit from the cell font"</b> — the record is a set of overrides, never a
-/// resolved font.
+/// resolved font. A run that states one property of its own inherits none, so the reader fills in
+/// every member for it: a toggle the run does not mention is <see langword="false"/> there.
 /// </summary>
 /// <param name="FontName">
 /// <c>rPr/rFont/@val</c>, or the theme typeface <see cref="Scheme"/> selected. §6.4: "a
@@ -48,8 +49,9 @@ public sealed record RunProperties(
 /// already decoded (§5).
 /// </param>
 /// <param name="Props">
-/// What the run overrides on the cell's font, or <see langword="null"/> when it overrides nothing
-/// — a plain string's single run, and equally a run whose <c>rPr</c> is present but empty.
+/// What the run overrides on the cell's font, or <see langword="null"/> when it overrides nothing:
+/// a plain string's single run, and equally a run whose <c>rPr</c> is present but empty, as long as
+/// no run before it in the string stated properties of its own (§5).
 /// </param>
 public sealed record RichRun(string Text, RunProperties? Props);
 

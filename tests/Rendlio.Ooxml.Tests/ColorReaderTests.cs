@@ -73,7 +73,7 @@ public sealed class ColorReaderTests
     /// might itself be wrong.
     /// </summary>
     [Theory]
-    [InlineData(null, "112233", null, null, null, ParseWarnings.InvalidColour)]
+    [InlineData(null, "#112233", null, null, null, ParseWarnings.InvalidColour)]
     [InlineData(null, null, "12", null, null, ParseWarnings.InvalidColour)]
     [InlineData(null, null, "5", null, null, ParseWarnings.InvalidColour)]
     [InlineData(null, null, null, null, "two", ParseWarnings.InvalidColour)]
