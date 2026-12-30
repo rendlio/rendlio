@@ -182,9 +182,8 @@ pass-through payload.
 
 ## Expectation at this milestone
 
-**The golden moves when §14.1's last fallback here is retired**, and only then. The crop moved it
-once already: **RE-1298** made it faithful, and `Cropped PNG` gained the clip and the op over
-`(168.75 − 0.25 × 150, 180, 150, 40)` in sheet points that this README used to predict, and lost its
-`approximated` entry and W3023. The rotation needs an IR transform (IR-RFC-002, proposed), and when
+**The golden moves when §14.1's last fallback here is retired**, and only then. The crop is drawn
+already: **RE-1298** made it faithful, `Cropped PNG` lost its `approximated` entry and W3023, and since
+**RE-1887** its op is the whole-pixel window over the frame (above). The rotation needs an IR transform (IR-RFC-002, proposed), and when
 one exists `Turned JPEG`'s op gains it. Nothing else here waits on anything. `IMG/picture-crop` is the
 crop arm's own fixture, over markup desktop Excel wrote.
