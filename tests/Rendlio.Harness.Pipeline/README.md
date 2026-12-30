@@ -528,7 +528,9 @@ rather than closed.** Excel writes one `mc:AlternateContent` into `xl/workbook.x
 `OoxmlNamespaces.Understood`, so the probe refuses the file at the first walk. Measured 2026-11-22,
 and gated rather than recorded: `WorkbookProbeReaderTests` reads every such save under
 `spec/fixtures/`, `REAL/` apart, again on each run, so a save that answers differently, or a drawing
-part that carries a wrapper and is not named there, turns it red by name. How many workbooks there
+part that carries a wrapper and is not named there, turns it red by name. (It also names the saves
+under `REC/format-eval-certify-*` that no longer hold the wrapper: it holds the folder a file was saved
+in, and their driver takes it out.) How many workbooks there
 are is not said here or there: `spec/excel-verdicts.json` lists each one with its hash.
 
 The question `OPEN-26` now holds is whether a §2.3 drop — content the *engine* does not read

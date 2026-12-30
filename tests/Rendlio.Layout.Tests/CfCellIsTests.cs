@@ -114,14 +114,27 @@ public sealed class CfCellIsTests
         Match(Rule(op, Number(5)), new CellValue.Number(cell)).ShouldBe(expected);
     }
 
-    [Fact]
-    public void Number_comparison_carries_no_epsilon()
-    {
-        // §5.1: "IEEE-754 comparison, no epsilon". 0.1 + 0.2 is not 0.3 in binary64, and a matcher
-        // that rounded to "near enough" would call this equal.
-        Match(Rule(CfOperator.Equal, Number(0.3)), new CellValue.Number(0.1 + 0.2)).ShouldBeFalse();
-        Match(Rule(CfOperator.GreaterThan, Number(0.3)), new CellValue.Number(0.1 + 0.2)).ShouldBeTrue();
-    }
+    /// <summary>
+    /// What Excel 16.0.20625 paints for a cell whose last bits differ from the operand: it reads
+    /// fifteen digits of both.
+    /// </summary>
+    [Theory]
+    [InlineData(CfOperator.Equal, 0.3, 0.30000000000000004, true)]
+    [InlineData(CfOperator.NotEqual, 0.3, 0.30000000000000004, false)]
+    [InlineData(CfOperator.GreaterThan, 0.3, 0.30000000000000004, false)]
+    [InlineData(CfOperator.LessThanOrEqual, 0.3, 0.30000000000000004, true)]
+    [InlineData(CfOperator.Equal, 0.30000000000000004, 0.3, true)]
+    [InlineData(CfOperator.GreaterThanOrEqual, 2.35, 2.3499999999999996, true)]
+    [InlineData(CfOperator.LessThan, 2.35, 2.3499999999999996, false)]
+    [InlineData(CfOperator.GreaterThan, 1, 1.0000000000000002, false)]
+    [InlineData(CfOperator.Equal, 46385, 46385.00000000001, true)]
+    [InlineData(CfOperator.Equal, 0.3, 0.30000000000001, false)]
+    [InlineData(CfOperator.GreaterThan, 0.3, 0.30000000000001, true)]
+    [InlineData(CfOperator.Equal, 0, 1e-300, false)]
+    [InlineData(CfOperator.Equal, -0.3, -0.30000000000000004, true)]
+    public void Two_numbers_are_compared_over_fifteen_digits(
+        CfOperator op, double operand, double cell, bool expected) =>
+        Match(Rule(op, Number(operand)), new CellValue.Number(cell)).ShouldBe(expected);
 
     [Theory]
     [InlineData(CfOperator.LessThan, false)]
@@ -544,8 +557,8 @@ public sealed class CfCellIsTests
     [Fact]
     public void A_rule_stating_no_range_cannot_resolve_a_reference_operand()
     {
-        // The anchor is "the top-left cell of the FIRST range in sqref", so a rule whose every
-        // sqref token was refused has none and Δ is undefined rather than zero. It covers no cell
+        // The anchor is the top-left cell of all the ranges in sqref, so a rule whose every sqref
+        // token was refused has none and Δ is undefined rather than zero. It covers no cell
         // either, so this is a contract rather than a reachable path.
         CfRule rule = Rule(CfOperator.Equal, Reference(1, 3)) with { Ranges = [] };
 

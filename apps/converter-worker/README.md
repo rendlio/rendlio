@@ -542,7 +542,9 @@ below.
 
 ```bash
 # From the repo ROOT — the build context is the repo, not this directory: the Dockerfile copies
-# the root MSBuild files, which is what makes the build deterministic (see its header).
+# the root MSBuild files, which is what makes the build deterministic (see its header). The formula
+# library comes first: the Dockerfile copies it and stops without it.
+pwsh -File tools/recalc-shim/build.ps1 -Rid linux-x64
 docker build -f apps/converter-worker/Dockerfile -t ghcr.io/rendlio/converter-worker:dev .
 
 # What CI then asks of it, in order, before anything is pushed:

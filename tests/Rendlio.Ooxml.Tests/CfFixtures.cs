@@ -1680,15 +1680,11 @@ internal static partial class CfFixtures
     /// error references.
     /// </summary>
     /// <remarks>
-    /// <para>The first range of each sqref is the rule's anchor (§5.1), so each block's first cell
-    /// resolves at Δ 0 and its later cells are the shift.</para>
-    /// <para><b>The last two sqrefs are written backwards on purpose.</b> §5.1 anchors on "the
-    /// top-left cell of the <em>FIRST</em> range in sqref" and §1 makes <c>@sqref</c> a list nothing
-    /// sorts, so a first range to the right of a later one gives the evaluated cell a <b>negative</b>
-    /// Δ — the only way a workbook reaches the non-negative half of §5.1's mod, and the branch that
-    /// distinguishes its wrap from C#'s <c>%</c>. <c>W1 V1</c> anchors at W1 and evaluates V1 at
-    /// Δc −1, which sends the relative <c>A1</c> operand to XFD1; <c>Y1 X1</c> is the control that
-    /// matches only if the correction is missing.</para>
+    /// <para>The top-left cell of each sqref is the rule's anchor (§5.1), so that cell resolves at Δ 0
+    /// and the others are the shift.</para>
+    /// <para><b>The last two sqrefs are written backwards on purpose.</b> Excel counts from the
+    /// top-left cell of the rectangle around all ranges, whichever is stated first, and the values
+    /// are such that counting from the first range would match three cells Excel leaves alone.</para>
     /// </remarks>
     private static readonly (string Sqref, int Priority, string Operand)[] CellRefRules =
     [
@@ -1722,8 +1718,8 @@ internal static partial class CfFixtures
     internal const string CellIsRowWrapSheet = "RowWrap";
 
     /// <summary>
-    /// <see cref="CellIsRowWrapFile"/> — §5.1's row wrap at the sheet's last row, in both
-    /// directions.
+    /// <see cref="CellIsRowWrapFile"/> — §5.1's row wrap at the sheet's last row, and ranges
+    /// written backwards.
     /// </summary>
     /// <remarks>
     /// <para><b>Downward, past the last row.</b> Block <c>B1:B2</c> is anchored at B1 and its
@@ -1733,15 +1729,9 @@ internal static partial class CfFixtures
     /// holds. Block <c>C1:C2</c> is the negative control for that reading: same operand, and C2
     /// holds <b>0</b>, which is what an unwrapped, unaddressable operand would resolve to under
     /// §5.1's "Blank → Number 0". So C2 matching is the signature of a missing wrap.</para>
-    /// <para><b>Upward, past the first row — the non-negative half of the mod.</b> Blocks
-    /// <c>D3 D2</c> and <c>F3 F2</c> state their two ranges <em>backwards</em>: §5.1 anchors on the
-    /// FIRST range's top-left and §1 makes <c>@sqref</c> a list nothing sorts, so the second range's
-    /// cell is evaluated at Δr <b>−1</b>. The relative <c>E1</c> operand then addresses row 0, which
-    /// §5.1's "(mod result non-negative)" turns into row 1 048 576 (777) — while C#'s own <c>%</c>
-    /// would leave it at 0, an address no sheet holds. D2 holds 777 and must match; F2 holds
-    /// <b>0</b> and must not, because 0 is what the uncorrected reading would resolve to. This is
-    /// the only shape in which a workbook reaches that branch, and until this fixture carried it
-    /// the branch had unit coverage only.</para>
+    /// <para><b>Ranges written backwards.</b> Blocks <c>D3 D2</c> and <c>F3 F2</c> are anchored at
+    /// D2 and F2, the top-left cells, so nothing in them matches; counted from the first range D3,
+    /// D2 and F3 would.</para>
     /// </remarks>
     private static byte[] BuildCellIsRowWrap()
     {

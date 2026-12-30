@@ -64,8 +64,7 @@ specification, and that is the failure this fixture exists to make visible.
 The FS-13 §2.1 oracle rig was commissioned under **RE-1143** and its qualification is still open; an
 export of this workbook is **queued** against it, not assumed. The one expectation below that a
 helper value cannot reach — which of the two `today` names Sheet2's rule resolves — is stated from
-FS-11 §3.2 step 3 and marked as such; FS-11 **OPEN-5** is the row that owns its unmeasured edges, and
-this fixture is the input that row's discovery task asks for.
+FS-11 §3.2 step 3 and measured since: Excel reads the rule's own sheet first.
 
 ## Provenance
 
@@ -107,19 +106,13 @@ Observed, not assumed: `dotnet run --project tools/fixture-verdicts -- probe` op
 in Excel 16.0.20326 without a repair prompt. Excel wrote every byte of this package; nothing in it is
 meant to be refused.
 
-## Expectation — three milestones, and which one is asserted today
+## Expectation
 
-The guards live in `tests/Rendlio.Layout.Tests/DefinedNameTodayFixtureTests.cs`.
-
-| milestone | state | what this fixture expects |
+| run | what is expected | asserted by |
 |---|---|---|
-| RE-1153 phase 3d | **live** | the seam exists and the engine behind it does not, so every one of the four rules is refused at preflight and **all four now take W2502** — the `cellIs` operand included, which is FS-04 §5.1's "the code is §5.11's, not W2501's" landing. Sheet1: **W2502 ×3** (two `expression` rules and the `cellIs` operand), `F-CF-cellis-expr` `unsupported` ×1 and `F-CF-expression` `unsupported` ×2. Sheet2: **W2502 ×1**, `F-CF-expression` `unsupported` ×1. Every message states its cause alone — an unavailable engine "belongs to the rule as a whole" (§5.11), so `limit` is no longer quoted. **No W1023 anywhere**, all six names recorded as `F-PARSE-defined-names` `skipped`, and no cell claims a facet from any rule. At 3d there is still no engine. **Phase 3e (RE-1185) has since certified the `formatting` scope of `spec/recalc-profile-v1.yaml` and RE-1460 has since wired the engine factory, and this row still does not move — for a reason that is now about these runs rather than about the build.** `RecalcCfExpressionEvaluator.Create` composes FS-11 §4's native adapter whenever its caller supplies no factory, so both shipped pipelines (`WorkbookConversion.cs`, `WorkbookInspection.cs`) probe FS-11 §5.3's `runtimes/<rid>/native/` and a staged shim now reaches them. The runs this row is taken from reach none of that: they pass no `ICfExpressionEvaluator` to `CfRun.Of`, so `CfEvaluator` takes `CfUnavailableExpressionEvaluator` and FS-11 §2.7 (g) case 1 refuses all four rules whatever is on disk. Building the shim still would not move this row; a run that composes the shipped evaluator over one is phase 3f |
-| RE-1153 phase 3d, through a fake | **live** | the per-formula shape of `{reason}`: an injected evaluator naming a cause that belongs to one operand makes the message read `operand '…': {cause}`, which is the form §5.11 spells out and which no run without an engine can reach. The fake looks its answers up in the helper table above and never parses or computes a formula |
-| RE-1153 phase 3f | **pending** | the join of phases 3d and 3e, at `--reference-date 2026-09-11`: the `cellIs` rule applies to `A2 A3 A5` and the Sheet1 `=A2=today` rule matches `A2`; on **Sheet2** `=A2=today` resolves the **sheet-scoped** name and applies to `A5` alone. `F-CF-cellis-expr` and `F-CF-expression` `rendered`. **`=A2>bad` stays refused** — one W2502 naming the **defined name** `bad` rather than the `INDIRECT` inside it (`defined name 'bad' could not be evaluated`; corrected in place from the RE-1186 measurement recorded below, which is also why the cause here is FS-11 §2.7 (c) **row 6** and not row 2), and one `F-CF-expression` `unsupported` beside the `rendered` ones — so W2502 never reaches zero on this workbook, which is the difference between this fixture and `CF/expression-gantt` |
-
-The two live rows are what the guard file asserts as behaviour. The pending row is asserted as a
-statement about this table — that it is still pending, and that it names the phase that lands it —
-in the binary-probe style `tests/Rendlio.Cli.Tests` already uses. Nothing is `Skip`ped.
+| without the formula library | every one of the four rules is refused, the `cellIs` operand included. Sheet1: **W2502 ×3**, `F-CF-cellis-expr` `unsupported` ×1 and `F-CF-expression` `unsupported` ×2. Sheet2: **W2502 ×1**, `F-CF-expression` `unsupported` ×1. Every message states its cause alone, because an unavailable engine "belongs to the rule as a whole" (§5.11). **No W1023 anywhere**, all six names recorded as `F-PARSE-defined-names` `skipped`, and no cell claims a facet from any rule | `tests/Rendlio.Layout.Tests/DefinedNameTodayFixtureTests.cs` |
+| with a stand-in that names one operand's cause | the per-formula shape of `{reason}`, `operand '…': {cause}` | the same file |
+| with the library, at `--reference-date 2026-09-11` | the `cellIs` rule applies to `A2 A3 A5` and the Sheet1 `=A2=today` rule matches `A2`; on **Sheet2** `=A2=today` resolves the **sheet-scoped** name and applies to `A5` alone. **`=A2>bad` stays refused**, with one W2502 naming the function its name calls: `function INDIRECT is on the excluded-by-design list` | `CfFixtureEngineTests` and, through `convert` as it ships, `ConversionTests` in `native/tests/Rendlio.Recalc.Native.Tests` |
 
 ### What `today` does not draw, and why that is the point
 
@@ -190,24 +183,10 @@ and the one no helper value can reach. `F-CF-cellis-expr` `rendered` once, `F-CF
 `rendered` twice.
 
 `=A2>bad` stays refused, so W2502 does not reach zero here — the difference from
-`CF/expression-gantt` that the table above states. **The measurement corrected the milestone row's
-wording, and the row now carries the correction rather than this section alone**: the engine names
-the **defined name** rather than the function inside it, so the message reads `CF expression not
-evaluated (defined name 'bad' could not be evaluated); rule not applied` and not a sentence naming
-`INDIRECT`. That text is `ExpressionRefusalKind.UnresolvableName`'s, so the cause is FS-11 §2.7 (c)
-row 6 and not row 2's excluded-by-design list, which is what the row said before. The refusal is the
-expected one; what moved is its subject and the row it comes from.
+`CF/expression-gantt`. A name is read where it stands, so the cause is the function in it and FS-11
+§2.7 (c) row 2, not the name and row 6.
 
-**The expectation above has not moved, and this section is why it has not.** The acceptance runs
-this section reports were taken on 2026-12-09, when neither `rendlio sheets convert` nor
-`rendlio sheets diagnose` composed an engine: both callers reached
-`RecalcCfExpressionEvaluator.Create` without an `engineFactory`, and it answered FS-11 §2.7 (g)
-case 1 without probing, whatever was staged on disk. *Since RE-1460 that is a statement about those
-runs and no longer about the build* — `Create` now composes FS-11 §4's native adapter whenever its
-caller supplies no factory, so both shipped pipelines probe FS-11 §5.3's `runtimes/<rid>/native/`.
-The expectation above still does not move: the guards it is taken from pass no
-`ICfExpressionEvaluator` to `CfRun.Of` and take `CfUnavailableExpressionEvaluator` whatever is on
-disk, and on the shipped path `artifacts/native/` is git-ignored, so a checkout that has not run the
-container build has nothing for the probe to find. Converting a workbook with the library actually
-loaded is filed as **RE-1490**; the unpublished test-results note RE-1153/acceptance is the acceptance
-evidence, and the record of what the shipped path did before RE-1460.
+**The expectation above is about runs that compose no formula engine**, which is what every suite of
+`rendlio.sln` does: the library is no part of a checkout, and a verdict there may not turn on whether
+somebody built one. `ConversionTests`, in the same lane, runs the shipped pipelines with the library
+loaded.

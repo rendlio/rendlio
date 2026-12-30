@@ -39,8 +39,8 @@ public abstract class CfExpressionAsk
     public int SheetIndex { get; }
 
     /// <summary>
-    /// FS-04 §5.11's origin: the top-left cell of the FIRST range in the rule's <c>@sqref</c> — the
-    /// same anchor §5.1 states for a cell-reference operand (FS-04 Open 42's documented fallback).
+    /// FS-04 §5.11's origin: the top-left cell of the rectangle around every range in the rule's
+    /// <c>@sqref</c> — the same anchor §5.1 states for a cell-reference operand.
     /// Every cell handed to <see cref="ICfExpressionEvaluator.Evaluate"/> is a Δ from this.
     /// </summary>
     public CellRef Origin { get; }
@@ -159,7 +159,7 @@ public interface ICfExpressionEvaluator
     /// </summary>
     /// <param name="sheetIndex">The sheet the rule is on, indexing <c>WorkbookModel.Sheets</c>.</param>
     /// <param name="origin">
-    /// FS-04 §5.11's origin — the top-left cell of the first range in the rule's <c>@sqref</c>.
+    /// FS-04 §5.11's origin — the top-left cell of the rule's ranges taken together.
     /// </param>
     /// <returns>The handle every formula of that rule is prepared through.</returns>
     /// <remarks>

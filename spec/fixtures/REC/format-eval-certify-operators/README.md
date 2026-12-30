@@ -3,7 +3,7 @@
 **Exercises:** FS-11 §6 rule 1 — the `formatting` scope's certification, whose oracle is **the
 values Excel SAVED**. Every operator FS-11 §2.7 reaches, and the coercions §2.7 (a) declines to invent: what a **Blank**, a **boolean**, a **numeral-as-text** and a **cached error** do inside arithmetic, concatenation and comparison — "the engine's semantics, which §6 rule 1's certification fixtures settle function by function against the value Excel saved".
 
-**Every row here certifies an operator, so the `functions` column is empty throughout and this family adds nothing to `scopes.formatting`.** What it adds is evidence: three of its rows are the measured coercion divergences the memo records.
+**Every row here certifies an operator, so the `functions` column is empty throughout and this family adds nothing to `scopes.formatting`.**
 
 **Registered under:** `F-REC-format-eval` (FS-11 — "CF/defined-name expressions evaluated through
 the external engine against cached values").
@@ -17,7 +17,7 @@ One sheet, one certification row per line, and every row states its expression *
 | `A`–`D` | the row's inputs — literal, or a CELL FORMULA where the input has to be an error or a string Excel would otherwise coerce |
 | `E` | the expression as an ordinary **cell formula**. Excel computed it and saved the result in this cell's `<v>`. **This is the oracle.** |
 | `F` | `formulaText` — the same expression as a **string**, without the leading `=`, which is how ECMA-376 spells a `cfRule/formula` and therefore how `IRecalcEngine.PrepareExpression` is handed one |
-| `G` | `functions` — what the row certifies, comma-separated. **Empty** for a row certifying an operator, or a name whose profile spelling is open |
+| `G` | `functions` — what the row certifies, comma-separated. **Empty** for a row certifying an operator |
 | `H` | `verdict` — `certified` or `not-certified`, **measured** |
 | `I` | `note` — what the row is for, and for a `not-certified` row what the two answers were |
 
@@ -28,7 +28,7 @@ of a column the fixture states, and engine code never reads a fixture.
 
 `H` is not the fixture marking its own homework. The suite asserts the **measured** agreement equals
 it **from both sides** — a `certified` row that regresses is red, and so is a `not-certified` row the
-engine learns to answer, which is what stops the memo's "not certified" list going quietly stale.
+engine learns to answer.
 
 ## Rows
 
@@ -56,24 +56,27 @@ engine learns to answer, which is what stops the memo's "not certified" list goi
 | 21 |  | `A21=0` | `TRUE` |  | certified | a Blank compares equal to 0 |
 | 22 |  | `A22=""` | `TRUE` |  | certified | and equal to the empty string |
 | 23 | A=TRUE, B=1 | `A23+B23` | `2` |  | certified | TRUE coerces to 1 in arithmetic |
-| 24 | A=TRUE | `A24=1` | `FALSE` |  | not-certified | MEASURED: Excel saves FALSE — its cross-type ordering puts every boolean above every number — and the engine answers TRUE, comparing TRUE numerically as 1 |
+| 24 | A=TRUE | `A24=1` | `FALSE` |  | certified | a boolean never equals a number |
 | 25 | A=="5" -> 5, B=5 | `A25+B25` | `10` |  | certified | a numeral as TEXT coerces in arithmetic |
-| 26 | A=="5" -> 5, B=5 | `A26=B26` | `FALSE` |  | not-certified | MEASURED: Excel saves FALSE — a text 5 and a number 5 are different types and never equal — and the engine answers TRUE, coercing the text first |
+| 26 | A=="5" -> 5, B=5 | `A26=B26` | `FALSE` |  | certified | a text never equals a number |
 | 27 | A=abc, B=1 | `A27+B27` | `#VALUE!` |  | certified | text that is not a numeral gives #VALUE! |
 | 28 | A=1, B=0 | `A28/B28` | `#DIV/0!` |  | certified | gives #DIV/0! |
 | 29 | A==NA() -> #N/A, B=1 | `A29+B29` | `#N/A` |  | certified | a cached #N/A propagates |
-| 30 | A==NOSUCHFUNCTION() -> #NAME? | `A30&""` | `#NAME?` |  | not-certified | MEASURED: Excel saves the ERROR #NAME?; the engine answers the TEXT "#NAME?". The error DID reach the engine as an error (FS-11 OPEN-10 implemented fallback); what diverges is the engine concatenation operator, which stringifies it where Excel propagates it |
+| 30 | A==NOSUCHFUNCTION() -> #NAME? | `A30&""` | `#NAME?` |  | certified | a cached #NAME? propagates through a concatenation |
 | 31 | A=b, B=a | `A31>B31` | `TRUE` |  | certified | text ordering |
 | 32 | A=a, B=A | `A32=B32` | `TRUE` |  | certified | text equality is case-insensitive |
 | 33 | A=TRUE, B=FALSE | `A33>B33` | `TRUE` |  | certified | boolean ordering |
 | 34 | A=5, B=a | `A34<B34` | `TRUE` |  | certified | Excel's cross-type ordering: every number sorts below every text |
+| 35 | A=a, B=TRUE | `A35<B35` | `TRUE` |  | certified | and every text below every boolean |
+| 36 | A=0.1, B=0.2, C=0.3 | `A36+B36=C36` | `TRUE` |  | certified | a comparison reads fifteen digits |
+| 37 | A=0.1, B=0.2 | `(A37+B37)&""` | `"0.3"` |  | certified | and a number becomes a text of fifteen digits |
 
 ## What a `not-certified` row costs
 
 Nothing on the page and nothing silently: a function with no passing row is **absent from
 `spec/recalc-profile-v1.yaml`**, so FS-11 §2.7 (c) row 1 refuses every rule that names it and the
-refusal is reported. §6 rule 4 prefers that to a silent approximation. The measured numbers are in
-the unpublished discovery note RE-1153-certification.
+refusal is reported. So does a call in a form that file's `argForms` do not state. §6 rule 4 prefers
+that to a silent approximation.
 
 ## Excel verdict
 
@@ -85,16 +88,16 @@ a theme part and a calc chain — an Excel save writes all four.
 ## Provenance
 
 `tools/oracle-probe/fs11-format-eval-certify.ps1 -Verb author` (rows in
-`fs11-format-eval-certify-rows.ps1`), on desktop Excel 16.0.20326 under FS-13 §2.2's pinned
-settings. The saved bytes **are** the fixture; nothing in this repository re-packs them.
+`fs11-format-eval-certify-rows.ps1`), on desktop Excel 16.0.20625 under FS-13 §2.2's pinned
+settings. The saved bytes **are** the fixture, less who saved them and in which folder, which the
+driver takes out.
 
 `-Verb verify` re-derives the table above from these bytes without Excel, and cross-checks that
 `E`'s formula is `F`'s text with a leading `=` — the one exception being the clock rows, where the
 helper states `DATE(2026,9,11)` exactly where the expression states `TODAY()` or `NOW()`, and
 substituting it back has to reproduce `E`.
 
-**`author` is not idempotent.** An Excel save embeds the build, the save timestamp and the authoring
-identity, so re-authoring changes the bytes and therefore the ledger's SHA-256. Re-author only to
+**`author` is not idempotent.** An Excel save embeds the build and the save timestamp, so re-authoring changes the bytes and therefore the ledger's SHA-256. Re-author only to
 change what the fixture IS.
 
 ## Assertions

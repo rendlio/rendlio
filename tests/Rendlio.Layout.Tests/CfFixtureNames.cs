@@ -129,7 +129,7 @@ internal static class CfFixtureNames
 
     /// <summary>
     /// FS-04 §5.11 over a real Gantt template — a today line, weekend shading and a bar rule at a
-    /// pinned reference date, plus the two-area <c>@sqref</c> of FS-04 Open 42. Excel-authored, and
+    /// pinned reference date, plus a rule over two areas. Excel-authored, and
     /// its helper block carries Excel's own value for every (rule, cell) pair the three rules cover.
     /// </summary>
     internal const string ExpressionGantt = "CF/expression-gantt";

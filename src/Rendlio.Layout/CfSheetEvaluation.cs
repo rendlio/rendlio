@@ -54,10 +54,9 @@ public sealed record CfResolvedCell(CellRef Cell, CfResolvedFacets Facets);
 /// owes is raised while the sheet's rules are collected — W2502, W2503, W2504, W2505, W2509, W2510,
 /// W2511, W2513, W2514 and their occurrences — because each of them is a fact about a <em>rule</em>,
 /// and a rule covering ten thousand cells owes the report one entry rather than ten thousand. There
-/// are exactly two exceptions, and both are facts about a rule that can only be discovered at a
-/// cell: §8's W2512, raised by the meter at the cell that passed the cap, and FS-04 <b>Open 43</b>'s
-/// one <c>approximated</c> occurrence, raised at the first cell whose condition answers with a Text
-/// or an Empty. Neither repeats per cell.</para>
+/// are exactly two exceptions: §8's W2512, raised by the meter at the cell that passed the cap, and
+/// §5.9's bar whose bounds are further apart than a double holds, which only the values say, raised at
+/// the first cell without one. Neither repeats per cell.</para>
 /// </remarks>
 public sealed class CfSheetEvaluation
 {

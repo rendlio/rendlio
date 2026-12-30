@@ -68,7 +68,7 @@ carries the full record, including what the absent directory cost while the row 
    the only clock the engine has. FS-11 §3.5's frozen parameters stop being defence-in-depth and
    become the single source.
 
-4. **The shim owns four things the engine does not do, or does differently from the FS.**
+4. **The shim owns what the engine does not do, or does differently from the FS.**
    - FS-04 §5.1 re-anchoring, as an AST walk over `formualizer-parse`'s public `ReferenceType`
      nodes — never a text rewrite (FS-11 §1 constraint 1). The engine's own offset path is
      `pub(crate)` **and** returns `#REF!` where FS-04 §5.1 wraps modulo 1,048,576 / 16,384.
@@ -76,21 +76,17 @@ carries the full record, including what the absent directory cost while the row 
      rather than 64.
    - Normalising `LiteralValue::Int` to `f64` at the ABI boundary: FS-11 §4's `EngineValue` has one
      numeric kind and the engine returns two.
-   - **Registering every defined name in a variant the ad-hoc evaluation path resolves**, which is
-     two shapes and one cause. A name whose text is a formula (`today = TODAY()`) is pre-evaluated
-     once against the frozen clock and registered as `NamedDefinition::Literal`; a name whose text
-     is a reference is registered as `NamedDefinition::Cell` or `::Range`. The cause both answer to
-     is that the engine resolves `NamedDefinition::Formula` only by reading a **computed** value off
-     the name's vertex, and this shim recalculates nothing, so the vertex never holds one — the
-     engine accepts such a definition, the preflight finds the name defined, and evaluation then
-     answers `#NAME?`. Measured over both shapes (RE-1461). Only the fully **absolute** reference
-     shapes are registered: a name with a relative component is one fixed `CellRef` under one
-     reading and a different cell per referencing cell under another, and which reading holds is
-     FS-11 **OPEN-22** rather than something to infer, so such a name is left unmodelled and
-     FS-11 §2.7 (c) row 6 refuses the rules that read it. The formula shape refuses the same
-     thing: it is evaluated once, at the first sheet's A1, so a text whose value depends on the
-     reader's row or column — a relative reference, an argument-less `ROW()` or `COLUMN()`, the
-     `@` operator — is left unmodelled as well, rather than registered with the answer for A1.
+   - **What a rule's formula means** (amended 2026-12-29, RE-1896; FS-11 §2.7 (b) states it, measured
+     in Excel over 430 rules). A defined name is a formula read from the cell that asks, so the shim
+     writes its tree in where the rule names it and registers no name with the engine: a name kept as
+     one value was wrong for every reader but one. A rule is an array formula, so the shim turns the
+     parsed tree into one that says it cell by cell. And where the engine answers a comparison, an `&`,
+     `TEXT`, `COUNTIF`, `INDEX`, `AND`, `INT` and a few others otherwise than Excel, the shim registers
+     a corrected function with the engine beside its own and names that one in the tree.
+
+   **This is no engine of our own** (ADR-002). The shim changes what is asked and adds functions to the
+   engine's registry; the engine parses, resolves every reference and computes every value. What it
+   cannot be asked in Excel's sense is refused by name (FS-11 §2.7 (c) row 1), not computed here.
 
 5. **The C ABI wire format is a columnar buffer, not UTF-8 JSON** — FS-11 OPEN-1 answered. Three
    planes (a kind byte, an `f64` little-endian word, a pooled UTF-8 string plane with `u32`

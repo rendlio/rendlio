@@ -365,6 +365,7 @@ internal sealed class CfPreparedRule
     private double?[] _thresholds = [];
     private CfExpressionAsk? _ask;
     private bool _reported;
+    private CellRef? _anchor;
     private bool _needsPass;
     private bool _passed;
     private bool _faulted;
@@ -468,13 +469,20 @@ internal sealed class CfPreparedRule
     }
 
     /// <summary>
-    /// Claims FS-04 <b>Open 43</b>'s one <c>approximated</c> occurrence for this rule — the Text and
-    /// Empty results §5.11 has no reading for.
+    /// The cell a relative reference of the rule was written for (FS-04 §5.1): the top-left cell of
+    /// the rectangle around its ranges. Asked for every cell the rule covers, and worked out once.
+    /// </summary>
+    /// <param name="rule">The rule this belongs to, which states at least one range.</param>
+    /// <returns>The anchor.</returns>
+    internal CellRef AnchorOf(CfRule rule) => _anchor ??= CfRanges.BoundingBox(rule.Ranges)!.Value.From;
+
+    /// <summary>
+    /// Claims the rule's one occurrence for what only a cell's value can say of it: §5.9's bar whose
+    /// bounds are further apart than a double holds.
     /// </summary>
     /// <returns>
-    /// <see langword="true"/> for the first cell that shows one, <see langword="false"/> after —
-    /// §5.11 counts the occurrence "once", and a rule whose condition answers Text at ten thousand
-    /// cells owes the report one entry.
+    /// <see langword="true"/> for the first cell that shows it, <see langword="false"/> after — a rule
+    /// without a bar at ten thousand cells owes the report one entry.
     /// </returns>
     /// <remarks>
     /// Not interlocked, and it does not need to be: a race can only record the occurrence twice,

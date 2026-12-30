@@ -144,9 +144,7 @@ internal static class CfRanges
     /// <returns>The location.</returns>
     /// <remarks>
     /// The <b>first</b> range of the union, because FS-09 §2's <c>ref</c> holds "an A1 cell or
-    /// range" and a rule may state several. The first is not an arbitrary pick: §5.1 already
-    /// defines a rule's own anchor as "the top-left cell of the FIRST range in sqref", so it is the
-    /// range the rule is already identified by. A bounding rectangle over the union was the
+    /// range" and a rule may state several. A bounding rectangle over the union was the
     /// alternative and would name cells the rule does not cover, which is a false statement in a
     /// compat report. A rule with no range at all — every token of its <c>@sqref</c> was refused by
     /// FS-01 §4.2 — falls back to the sheet.

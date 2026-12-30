@@ -110,19 +110,6 @@ internal static class CfRuleCollection
         + "included — and W2502 names the cause at the rule's own location; the rule is not applied";
 
     /// <summary>
-    /// FS-09 §3 detail for an <c>expression</c> rule that ran and whose condition answered with a
-    /// class §5.11 has no reading for — a Text or an Empty (FS-04 <b>Open 43</b>).
-    /// </summary>
-    /// <remarks>
-    /// <c>approximated</c> and not <c>unsupported</c>, because the rule <em>ran</em>: §5.11 says it
-    /// "counts one <c>approximated</c> occurrence against <c>F-CF-expression</c>, once, with the row
-    /// named in the detail, and still renders for the cells its condition did claim".
-    /// </remarks>
-    internal const string ExpressionCoercionDetail =
-        "the rule's condition answered with a Text or an Empty at one or more cells, and FS-04 "
-        + "§5.11 states no reading for either (Open 43); those cells are not matched";
-
-    /// <summary>
     /// FS-09 §3 detail for an <c>expression</c> rule stating no single condition (FS-04 §5.11).
     /// </summary>
     /// <remarks>
@@ -140,8 +127,8 @@ internal static class CfRuleCollection
     /// for FS-04 §5.11's origin to be.
     /// </summary>
     /// <remarks>
-    /// <para><b>Its own sentence, because it is its own cause.</b> FS-04 §5.11's origin is "the
-    /// top-left cell of the FIRST range in <c>@sqref</c>", and FS-01 §4.2 drops a range token it
+    /// <para><b>Its own sentence, because it is its own cause.</b> FS-04 §5.11's origin is the
+    /// top-left cell of the ranges in <c>@sqref</c>, and FS-01 §4.2 drops a range token it
     /// cannot read — so a rule every one of whose tokens was dropped states a formula and no place
     /// to evaluate it at. That is neither §5.11's "states no single condition" (the rule states
     /// exactly one) nor Open 44's relative reference (nothing was read to find one in), and FS-09
@@ -153,7 +140,7 @@ internal static class CfRuleCollection
     /// </remarks>
     internal const string NoAnchorDetail =
         "a conditional-format rule states a formula but no usable @sqref range, and FS-04 §5.11 "
-        + "anchors a formula at the top-left cell of the first range (FS-01 §4.2 drops a range "
+        + "anchors a formula at the top-left cell of its ranges (FS-01 §4.2 drops a range "
         + "token it cannot read); the rule is not applied";
 
     /// <summary>FS-09 §3 detail for a pivot-table conditional-formatting block.</summary>
@@ -776,18 +763,14 @@ internal static class CfRuleCollection
     };
 
     /// <summary>
-    /// FS-04 §5.11's origin for a rule: the top-left cell of the FIRST range in its <c>@sqref</c>,
-    /// or <see langword="null"/> for a rule that states no range at all.
+    /// FS-04 §5.11's origin for a rule: the top-left cell of the rectangle around every range in
+    /// its <c>@sqref</c>, or <see langword="null"/> for a rule that states no range at all.
     /// </summary>
     /// <remarks>
-    /// The same anchor §5.1 states for a cell-reference operand, and the same one FS-04 <b>Open 42</b>
-    /// fixes by fallback for a multi-area <c>@sqref</c> — "the first area's top-left cell, for every
-    /// cell the rule covers, in §5.1 and here alike". <see cref="CfCellIs"/> reads
-    /// <c>rule.Ranges[0].From</c> for its own Δ, so the two are one address rather than two readings
-    /// of one sentence.
+    /// The anchor §5.1 states for a cell-reference operand is the same one, and
+    /// <see cref="CfPreparedRule.AnchorOf"/> is where <see cref="CfCellIs"/> reads it.
     /// </remarks>
-    private static CellRef? OriginOf(CfRule rule) =>
-        rule.Ranges.Count > 0 ? rule.Ranges[0].From : null;
+    private static CellRef? OriginOf(CfRule rule) => CfRanges.BoundingBox(rule.Ranges)?.From;
 
     /// <summary>
     /// W2502's <c>{reason}</c>, composed as FS-04 §5.11 states it.

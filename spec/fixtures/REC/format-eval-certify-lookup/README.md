@@ -17,7 +17,7 @@ One sheet, one certification row per line, and every row states its expression *
 | `A`–`D` | the row's inputs — literal, or a CELL FORMULA where the input has to be an error or a string Excel would otherwise coerce |
 | `E` | the expression as an ordinary **cell formula**. Excel computed it and saved the result in this cell's `<v>`. **This is the oracle.** |
 | `F` | `formulaText` — the same expression as a **string**, without the leading `=`, which is how ECMA-376 spells a `cfRule/formula` and therefore how `IRecalcEngine.PrepareExpression` is handed one |
-| `G` | `functions` — what the row certifies, comma-separated. **Empty** for a row certifying an operator, or a name whose profile spelling is open |
+| `G` | `functions` — what the row certifies, comma-separated. **Empty** for a row certifying an operator |
 | `H` | `verdict` — `certified` or `not-certified`, **measured** |
 | `I` | `note` — what the row is for, and for a `not-certified` row what the two answers were |
 
@@ -28,7 +28,7 @@ of a column the fixture states, and engine code never reads a fixture.
 
 `H` is not the fixture marking its own homework. The suite asserts the **measured** agreement equals
 it **from both sides** — a `certified` row that regresses is red, and so is a `not-certified` row the
-engine learns to answer, which is what stops the memo's "not certified" list going quietly stale.
+engine learns to answer.
 
 ## Rows
 
@@ -59,8 +59,8 @@ engine learns to answer, which is what stops the memo's "not certified" list goi
 
 Nothing on the page and nothing silently: a function with no passing row is **absent from
 `spec/recalc-profile-v1.yaml`**, so FS-11 §2.7 (c) row 1 refuses every rule that names it and the
-refusal is reported. §6 rule 4 prefers that to a silent approximation. The measured numbers are in
-the unpublished discovery note RE-1153-certification.
+refusal is reported. So does a call in a form that file's `argForms` do not state. §6 rule 4 prefers
+that to a silent approximation.
 
 ## Excel verdict
 
@@ -73,15 +73,15 @@ a theme part and a calc chain — an Excel save writes all four.
 
 `tools/oracle-probe/fs11-format-eval-certify.ps1 -Verb author` (rows in
 `fs11-format-eval-certify-rows.ps1`), on desktop Excel 16.0.20326 under FS-13 §2.2's pinned
-settings. The saved bytes **are** the fixture; nothing in this repository re-packs them.
+settings. The saved bytes **are** the fixture, less who saved them and in which folder, which the
+driver takes out.
 
 `-Verb verify` re-derives the table above from these bytes without Excel, and cross-checks that
 `E`'s formula is `F`'s text with a leading `=` — the one exception being the clock rows, where the
 helper states `DATE(2026,9,11)` exactly where the expression states `TODAY()` or `NOW()`, and
 substituting it back has to reproduce `E`.
 
-**`author` is not idempotent.** An Excel save embeds the build, the save timestamp and the authoring
-identity, so re-authoring changes the bytes and therefore the ledger's SHA-256. Re-author only to
+**`author` is not idempotent.** An Excel save embeds the build and the save timestamp, so re-authoring changes the bytes and therefore the ledger's SHA-256. Re-author only to
 change what the fixture IS.
 
 ## Assertions

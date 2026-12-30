@@ -1,7 +1,7 @@
 # REC/format-eval-certify-math
 
 **Exercises:** FS-11 §6 rule 1 — the `formatting` scope's certification, whose oracle is **the
-values Excel SAVED**. Seventeen arithmetic and aggregate functions. The conditional aggregates read a shared block at `J2:K11` — ten values mixed in sign and magnitude against three unevenly repeated category labels, so a criterion matching everything and one matching nothing give different answers. Two rows use a **whole-column** reference.
+values Excel SAVED**. Twenty-five arithmetic and aggregate functions. The conditional aggregates read a shared block at `J2:K11` — ten values mixed in sign and magnitude against three unevenly repeated category labels, so a criterion matching everything and one matching nothing give different answers. Two rows use a **whole-column** reference.
 
 **Registered under:** `F-REC-format-eval` (FS-11 — "CF/defined-name expressions evaluated through
 the external engine against cached values").
@@ -15,7 +15,7 @@ One sheet, one certification row per line, and every row states its expression *
 | `A`–`D` | the row's inputs — literal, or a CELL FORMULA where the input has to be an error or a string Excel would otherwise coerce |
 | `E` | the expression as an ordinary **cell formula**. Excel computed it and saved the result in this cell's `<v>`. **This is the oracle.** |
 | `F` | `formulaText` — the same expression as a **string**, without the leading `=`, which is how ECMA-376 spells a `cfRule/formula` and therefore how `IRecalcEngine.PrepareExpression` is handed one |
-| `G` | `functions` — what the row certifies, comma-separated. **Empty** for a row certifying an operator, or a name whose profile spelling is open |
+| `G` | `functions` — what the row certifies, comma-separated. **Empty** for a row certifying an operator |
 | `H` | `verdict` — `certified` or `not-certified`, **measured** |
 | `I` | `note` — what the row is for, and for a `not-certified` row what the two answers were |
 
@@ -26,7 +26,7 @@ of a column the fixture states, and engine code never reads a fixture.
 
 `H` is not the fixture marking its own homework. The suite asserts the **measured** agreement equals
 it **from both sides** — a `certified` row that regresses is red, and so is a `not-certified` row the
-engine learns to answer, which is what stops the memo's "not certified" list going quietly stale.
+engine learns to answer.
 
 ## Rows
 
@@ -65,13 +65,32 @@ engine learns to answer, which is what stops the memo's "not certified" list goi
 | 32 |  | `COUNTA(A:A)` | `21` | COUNTA | certified | WHOLE-COLUMN reference, the header text included |
 | 33 |  | `MIN($J$2:$J$11)` | `-8` | MIN | certified | negative minimum |
 | 34 |  | `MAX($J$2:$J$11)` | `12` | MAX | certified | the shared value block |
+| 35 | B=2.1 | `ROUNDUP(B35,0)` | `3` | ROUNDUP | certified | to a whole number, positive. From here on column A stays empty, because two rows above read all of it |
+| 36 | B=-2.1 | `ROUNDUP(B36,0)` | `-3` | ROUNDUP | certified | to a whole number, negative |
+| 37 | B=2.3410000000000002, C=2 | `ROUNDUP(B37,C37)=2.35` | `TRUE` | ROUNDUP | certified | the last bit of rows 8 and 9 does not show in a comparison, which reads fifteen digits |
+| 38 | B=-2.9 | `TRUNC(B38)` | `-2` | TRUNC | certified | toward zero where INT goes down |
+| 39 | B=2.3490000000000002, C=2 | `TRUNC(B39,C39)` | `2.34` | TRUNC | certified | two places |
+| 40 | B=3, D=5 | `COUNTBLANK(A40:D40)` | `2` | COUNTBLANK | certified | two empty cells of four |
+| 41 | B=2 | `LARGE($J$2:$J$11,B41)` | `10` | LARGE | certified | the second largest |
+| 42 | B=2 | `SMALL($J$2:$J$11,B42)` | `-4.5` | SMALL | certified | the second smallest |
+| 43 | B=99 | `SMALL($J$2:$J$11,B43)` | `#NUM!` | SMALL | certified | more than there are, so #NUM! |
+| 44 |  | `MEDIAN($J$2:$J$11)` | `4.125` | MEDIAN | certified | an even count: the mean of the middle two |
+| 45 | B=9, C=1, D=5 | `MEDIAN(B45:D45)` | `5` | MEDIAN | certified | an odd count |
+| 46 | B=7 | `RANK(B46,$J$2:$J$11)` | `3` | RANK | certified | counted from the largest |
+| 47 | B=7 | `RANK(B47,$J$2:$J$11,1)` | `8` | RANK | certified | counted from the smallest |
+| 48 | B=8 | `RANK(B48,$J$2:$J$11)` | `#N/A` | RANK | certified | a number that is not among them, so #N/A |
+| 49 | B=4 | `ISEVEN(B49)` | `TRUE` | ISEVEN | certified | the stripes of a table: ISEVEN(ROW()) |
+| 50 | B=-3.7 | `ISODD(B50)` | `TRUE` | ISODD | certified | the part after the point does not count |
+| 51 |  | `SUMPRODUCT(($K$2:$K$11="a")*$J$2:$J$11)` | `8` | SUMPRODUCT | certified | a comparison cell by cell, the usual form |
+| 52 |  | `COUNTIF($J$2:$J$11,B52)` | `1` | COUNTIF | certified | an empty criterion cell is the number 0 |
+| 53 | B=1000000 | `INT(B53*1.1)` | `1100000` | INT | certified | 1.1 million, one bit short of it: INT reads fifteen digits |
 
 ## What a `not-certified` row costs
 
 Nothing on the page and nothing silently: a function with no passing row is **absent from
 `spec/recalc-profile-v1.yaml`**, so FS-11 §2.7 (c) row 1 refuses every rule that names it and the
-refusal is reported. §6 rule 4 prefers that to a silent approximation. The measured numbers are in
-the unpublished discovery note RE-1153-certification.
+refusal is reported. So does a call in a form that file's `argForms` do not state. §6 rule 4 prefers
+that to a silent approximation.
 
 ## Excel verdict
 
@@ -83,16 +102,16 @@ a theme part and a calc chain — an Excel save writes all four.
 ## Provenance
 
 `tools/oracle-probe/fs11-format-eval-certify.ps1 -Verb author` (rows in
-`fs11-format-eval-certify-rows.ps1`), on desktop Excel 16.0.20326 under FS-13 §2.2's pinned
-settings. The saved bytes **are** the fixture; nothing in this repository re-packs them.
+`fs11-format-eval-certify-rows.ps1`), on desktop Excel 16.0.20625 under FS-13 §2.2's pinned
+settings. The saved bytes **are** the fixture, less who saved them and in which folder, which the
+driver takes out.
 
 `-Verb verify` re-derives the table above from these bytes without Excel, and cross-checks that
 `E`'s formula is `F`'s text with a leading `=` — the one exception being the clock rows, where the
 helper states `DATE(2026,9,11)` exactly where the expression states `TODAY()` or `NOW()`, and
 substituting it back has to reproduce `E`.
 
-**`author` is not idempotent.** An Excel save embeds the build, the save timestamp and the authoring
-identity, so re-authoring changes the bytes and therefore the ledger's SHA-256. Re-author only to
+**`author` is not idempotent.** An Excel save embeds the build and the save timestamp, so re-authoring changes the bytes and therefore the ledger's SHA-256. Re-author only to
 change what the fixture IS.
 
 ## Assertions

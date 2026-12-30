@@ -9,8 +9,8 @@ namespace Rendlio.Layout.Tests;
 /// cell's own value.
 /// </summary>
 /// <remarks>
-/// <para>Each block states one rule over a small range whose <b>first</b> range is its anchor
-/// (§5.1), so a block's first cell resolves at Δ 0 and its later cells are the shift itself. Every
+/// <para>Each block states one rule over a small range whose top-left cell is its anchor (§5.1), so
+/// that cell resolves at Δ 0 and the others are the shift itself. Every
 /// block is laid out so the wrong reading is <em>visible</em>: the cells that must still match
 /// under the correct rule resolve to a different value under the wrong one, rather than merely to
 /// nothing.</para>
@@ -120,34 +120,22 @@ public sealed class CellIsCellRefFixtureTests
     }
 
     [Theory]
-    [InlineData("W1", 8, "the anchor's own Δ 0, so A1 — which holds 444")]
-    [InlineData("V1", 8, "one column LEFT of the anchor, so A1 wraps back to XFD1 and holds 333")]
-    [InlineData("Y1", 9, "the control's own Δ 0, also A1")]
-    public void A_negative_column_delta_wraps_to_the_last_column(string reference, int priority, string why)
+    [InlineData("V1", "the anchor, although it is stated second: A1 holds 444 and V1 holds 333")]
+    [InlineData("W1", "one column right of the anchor: B1 is empty and W1 holds 444")]
+    [InlineData("X1", "the anchor: A1 holds 444 and X1 holds 0")]
+    [InlineData("Y1", "one column right of the anchor: B1 is empty and Y1 holds 444")]
+    public void Ranges_written_backwards_are_anchored_at_their_common_corner(string reference, string why)
     {
-        // §5.1's "(mod result non-negative)", reached from a workbook. The sqref of both blocks is
-        // written backwards — `W1 V1` — and §5.1 anchors on "the top-left cell of the FIRST range",
-        // which §1 makes a list nothing sorts. So V1 evaluates at Δc −1, the relative A1 operand
-        // addresses column 0, and only the non-negative correction turns that into XFD. The cell
-        // that must NOT match is X1, which has its own Fact below.
-        Run().MatchedPriorities(reference).ShouldBe([priority], customMessage: why);
-    }
-
-    [Fact]
-    public void X1_is_the_control_that_would_match_only_without_the_non_negative_correction()
-    {
-        // X1 holds 0, which is what column 0 — the address C#'s own `%` produces for Δc −1 at an
-        // operand in column A — resolves to under §5.1's "Blank → Number 0". So X1 matching is the
-        // signature of the correction being absent, and it must not match.
-        Run().MatchedPriorities("X1").ShouldBeEmpty();
+        // Excel 16.0.20625 paints none of the four. Counted from the first range, W1, V1 and Y1
+        // would match: A1's 444 for the two that hold it, and XFD1's 333 one column to the left.
+        Run().MatchedPriorities(reference).ShouldBeEmpty(customMessage: why);
     }
 
     [Fact]
     public void The_backwards_sqrefs_really_are_backwards_in_the_parsed_model()
     {
-        // Otherwise the two assertions above would be about an ordinary shift. Read off the parsed
-        // rules rather than the generator: the first range is what §5.1 anchors on, and a reader
-        // that sorted the list would quietly delete this whole branch.
+        // Otherwise the theory above would say nothing about the order. Read off the parsed rules
+        // rather than the generator: a reader that sorted the list would quietly delete the case.
         foreach (int priority in new[] { 8, 9 })
         {
             IReadOnlyList<CellRange> ranges = Run().Rules.Single(rule => rule.Priority == priority).Ranges;
@@ -180,23 +168,15 @@ public sealed class CellIsCellRefFixtureTests
     }
 
     [Theory]
-    [InlineData("D3", 3, "the anchor's own Δ 0, so E1 — which holds 555")]
-    [InlineData("D2", 3, "one row ABOVE the anchor, so E1 wraps back to E1048576 and holds 777")]
-    [InlineData("F3", 4, "the control's own Δ 0, also E1")]
-    public void A_negative_row_delta_wraps_to_the_last_row(string reference, int priority, string why)
+    [InlineData("D2", "the anchor, although it is stated second: E1 holds 555 and D2 holds 777")]
+    [InlineData("D3", "one row below the anchor: E2 is empty and D3 holds 555")]
+    [InlineData("F2", "the anchor: E1 holds 555 and F2 holds 0")]
+    [InlineData("F3", "one row below the anchor: E2 is empty and F3 holds 555")]
+    public void Rows_written_backwards_are_anchored_at_their_common_corner(string reference, string why)
     {
-        // The row half of §5.1's "(mod result non-negative)", by the same construction as the
-        // column half in `input.xlsx`: `D3 D2` anchors at D3, so D2 evaluates at Δr −1 and the
-        // relative E1 operand addresses row 0. Only the correction turns that into row 1 048 576.
-        RowWrap().MatchedPriorities(reference).ShouldBe([priority], customMessage: why);
-    }
-
-    [Fact]
-    public void F2_is_the_control_that_would_match_only_without_the_non_negative_correction()
-    {
-        // F2 holds 0, which is what row 0 resolves to under "Blank → Number 0". Matching here is
-        // the signature of C#'s own `%` having been used unadjusted.
-        RowWrap().MatchedPriorities("F2").ShouldBeEmpty();
+        // The row half of the same measurement: Excel paints none of the four, and counting from the
+        // first range would match D3, D2 and F3.
+        RowWrap().MatchedPriorities(reference).ShouldBeEmpty(customMessage: why);
     }
 
     [Fact]

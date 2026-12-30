@@ -7,17 +7,13 @@ namespace Rendlio.Layout.Tests;
 
 /// <summary>
 /// <c>spec/fixtures/CF/expression-gantt</c> — FS-04 §5.11 over a real template: a today line, a
-/// weekend rule and a bar rule over a twelve-task, twenty-day Gantt, plus the two-area
-/// <c>@sqref</c> of FS-04 Open 42.
+/// weekend rule and a bar rule over a twelve-task, twenty-day Gantt, plus a rule over two areas.
 /// </summary>
 /// <remarks>
-/// <para><b>Written before the implementation, and asserting today's refusal.</b> No expression
-/// evaluator is integrated in this build, so §5.11's preflight refuses all four rules on its first
-/// listed cause and that is what the behaviour assertions below pin. The fixture's README states
-/// the three milestones in one table — today, RE-1153 phase 3d and RE-1153 phase 3f — and
-/// <see cref="The_READMEs_milestone_table_says_which_rows_are_live_and_what_each_pending_row_waits_on"/>
-/// holds that table to the same shape. Nothing here is <c>Skip</c>ped: a skipped test lowers a
-/// floor, and a guard that asserts today's refusal and names the change that flips it does not.</para>
+/// <para><b>These runs compose no formula engine</b>, so §5.11's preflight refuses all four rules on
+/// its first listed cause and that is what the behaviour assertions below pin.
+/// <see cref="ExpressionGanttEvaluatedTests"/> runs the rules through a stand-in, and the native lane
+/// through the library.</para>
 /// <para><b>The helper block is the expectation, and it is Excel's.</b> The workbook was authored in
 /// desktop Excel with a block per rule holding the same formula text with <c>refdate</c> in place of
 /// <c>today</c>, so the saved package carries Excel's own TRUE/FALSE for every (rule, cell) pair.
@@ -60,7 +56,7 @@ public sealed class ExpressionGanttFixtureTests
         // implementation that read three of them would satisfy a count without satisfying the
         // fixture. `stopIfTrue` on the today rule ALONE is the property §3's truncation turns on,
         // and the two-area rule is the only one of the four whose `@sqref` states more than one
-        // range — FS-04 Open 42's whole subject.
+        // range.
         CfRunResult run = Run();
 
         run.Rules.Select(static rule => (rule.Priority, rule.Type, rule.StopIfTrue)).ShouldBe(
@@ -103,9 +99,7 @@ public sealed class ExpressionGanttFixtureTests
     public void A_multi_area_rules_refusal_is_located_at_the_first_area_alone()
     {
         // Not obvious and worth pinning: the two-area rule covers D15:W15 AND D17:W17, and the one
-        // warning it earns names the FIRST area only — not both, and not a union of the two. That
-        // is what this build does, and it is the same "first area" FS-04 Open 42's documented
-        // fallback anchors relative references at.
+        // warning it earns names the FIRST area only — not both, and not a union of the two.
         CfRunResult run = Run();
 
         run.Warnings.Where(IsExpressionRefusal)
@@ -284,65 +278,26 @@ public sealed class ExpressionGanttFixtureTests
     }
 
     [Fact]
-    public void The_two_area_rules_helper_states_Open_42s_documented_fallback_and_only_that()
+    public void The_two_area_rules_helper_counts_both_areas_from_their_common_corner()
     {
-        // Open 42's two readings paint disjoint sets over the SECOND area, which is what makes the
-        // fixture able to tell them apart at all. Z15:AS17 was filled from Z15, so every cell of it
-        // takes its Δ from the FIRST area's top-left — the documented fallback — and row 17 there
-        // reads row 17's own values. The other reading would read row 15's, and row 15 and row 17
-        // hold complementary alternating values, so the two are never both true anywhere.
-        //
-        // This is an expectation from FS-04's own fallback sentence, NOT a measurement: what Excel
-        // paints is `Range.DisplayFormat.Interior`, which is queued to the RE-1143 rig.
+        // Counting from D15 and counting each area from its own corner paint disjoint sets over the
+        // SECOND area. Z15:AS17 was filled from Z15, so row 17 there reads row 17's own values; the
+        // other reading would read row 15's, and row 15 and row 17 hold complementary alternating
+        // values, so the two are never both true anywhere. Excel 16.0.20625 paints the first.
         CfRunResult run = Run();
 
-        string fallbackAtRow17 = string.Concat(
+        string fromTheCommonCorner = string.Concat(
             Enumerable.Range(0, 20).Select(day => Helper(run, "Z17", 0, day) ? "x" : "."));
-        string otherReadingAtRow17 = string.Concat(
+        string fromEachAreasOwn = string.Concat(
             Enumerable.Range(0, 20).Select(day => Helper(run, "Z15", 0, day) ? "x" : "."));
 
-        fallbackAtRow17.ShouldBe(".x.x.x.x.x.x.x.x.x.x");
-        otherReadingAtRow17.ShouldBe("x.x.x.x.x.x.x.x.x.x.");
+        fromTheCommonCorner.ShouldBe(".x.x.x.x.x.x.x.x.x.x");
+        fromEachAreasOwn.ShouldBe("x.x.x.x.x.x.x.x.x.x.");
 
         // The intermediate row of the fill belongs to no rule: the `@sqref` names rows 15 and 17,
         // and row 16 is empty, so its helper reads FALSE throughout. Stated so a reader of the
         // block does not take it for a third area.
         Enumerable.Range(0, 20).ShouldAllBe(day => !Helper(run, "Z16", 0, day));
-    }
-
-    [Fact]
-    public void The_READMEs_milestone_table_says_which_rows_are_live_and_what_each_pending_row_waits_on()
-    {
-        // The README's milestone table is the fixture's public statement of which expectation this
-        // build meets. Held against the tree so the state and the reason cannot drift apart: the day
-        // a third row is marked pending this reds, and the day someone marks phase 3f live without
-        // the engine landing it reds too.
-        //
-        // The binary-probe shape of tests/Rendlio.Cli.Tests' exit-code ladder, and for its reason:
-        // a `[Fact(Skip=…)]` for the post-implementation expectation would lower a floor, while a
-        // guard that asserts today's refusal and names the two changes that flip it does not.
-        string readme = LayoutRepoPaths.Doc(Readme);
-
-        (readme.Split("**pending**", StringSplitOptions.None).Length - 1).ShouldBe(
-            1,
-            "phase 3d has landed the seam, so two of the three milestone rows are live — the "
-            + "reasoned refusal this class asserts, and the fake-driven highlight set "
-            + "ExpressionGanttEvaluatedTests asserts — and only the real-engine row is pending.");
-
-        (readme.Split("**live**", StringSplitOptions.None).Length - 1).ShouldBe(2);
-
-        foreach (string phase in (string[])["RE-1153 phase 3d", "RE-1153 phase 3f"])
-        {
-            readme.ShouldContain(
-                phase,
-                Case.Sensitive,
-                "each row names the change that landed or lands it, so a reader of this table can "
-                + "find it rather than inferring that nothing is happening.");
-        }
-
-        // And the live row states what it is asserted at, so "live" cannot be read as a promise this
-        // class does not keep. W2502's code and the count this file pins are both in it.
-        readme.ShouldContain("W2502 ×4", Case.Sensitive);
     }
 
     /// <summary>The helper blocks' cached values as the README writes them: one row per task row.</summary>

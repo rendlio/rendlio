@@ -19,27 +19,10 @@ namespace Rendlio.Layout.Tests;
 /// them apart, under two rules that cover every one of those rows: an <c>expression</c> rule whose
 /// condition states nothing on §3.3's list, and a <c>notContainsBlanks</c> control that is not an
 /// <c>expression</c> rule at all.</para>
-/// <para><b>Guard style: these assertions are today's behaviour, and they name the two phases that
-/// move them.</b> The runs below compose no evaluator at all, so §5.11's preflight refuses on its
-/// first listed cause for every rule and one <c>{reason}</c> covers all thirteen. Two later phases
-/// of this programme move that, and each moves a different half:</para>
-/// <list type="bullet">
-/// <item><description><b>Phase 3d</b>, the layout child, brings the per-rule preflight in. The
-/// refusal count does not move — at 3d's merge point the runs these counts are taken from compose
-/// no evaluator, so every rule still refuses, the evaluable one included — but each
-/// <c>{reason}</c> becomes that rule's own cause. Phase 3e has since certified the profile's
-/// <c>formatting</c> scope, and the count still does not move: those runs pass no
-/// <c>ICfExpressionEvaluator</c> to <c>CfRun.Of</c>, so <c>CfEvaluator</c> takes
-/// <c>CfUnavailableExpressionEvaluator</c> and FS-11 §2.7 (g) case 1 refuses every rule whatever
-/// the profile promises — a built shim would not change it, since nothing this assembly reaches
-/// probes for a library.
-/// <see cref="The_report_cannot_yet_tell_the_twelve_causes_apart"/> is what reddens on it.</description></item>
-/// <item><description><b>Phase 3f</b>, the programme acceptance that joins the adapter and the
-/// certified profile, is where the evaluable rule at
-/// <see cref="EvaluablePriority"/> renders and drops out of the refusal count.
-/// <see cref="The_evaluable_rule_is_refused_at_this_milestone_too"/> is what reddens on
-/// it.</description></item>
-/// </list>
+/// <para><b>The runs below compose no formula engine</b>, so §5.11's preflight refuses on its first
+/// listed cause for every rule and one <c>{reason}</c> covers all thirteen. What tells the causes
+/// apart is the formula library, and the native lane is where it is loaded: there rows 6 and 13 are
+/// evaluated and the others refused, each in its own words.</para>
 /// <para><b>Two workbooks, one table.</b> Four of the twelve causes are shapes desktop Excel will
 /// not load, and <c>spec/excel-verdicts.json</c> asks its question per workbook — so those four sit
 /// in <see cref="CfFixtureNames.ExpressionRefusedExcelRefusedFile"/>, declared
@@ -358,7 +341,7 @@ public sealed class ExpressionRefusedFixtureTests
         evaluable.DxfId.ShouldBe(1);
 
         // Taken at `A2`, and the cell is the assertion. §5.11's origin is the top-left of the
-        // first range — `A1` — and §5.1's Δ rule shifts every relative part of every reference
+        // rule's ranges — `A1` — and §5.1's Δ rule shifts every relative part of every reference
         // in it, so `$A1>1` asks `$A{n}>1` at `A{n}`, of a cell the generator fills with `n`.
         // At `A1` that is `1 > 1`: false at 3f exactly as it is today, so this line taken there
         // would pass through the flip it is here to catch. Each of `A2:A12` is a cell the rule
@@ -635,24 +618,6 @@ public sealed class ExpressionRefusedFixtureTests
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(static number => int.Parse(number, CultureInfo.InvariantCulture))
             .ShouldBe(Expected(file).Select(static cause => cause.Row), file);
-    }
-
-    [Fact]
-    public void The_README_names_both_phases_that_move_these_expectations()
-    {
-        // Every guard above asserts today's behaviour and names the phase that reddens it; a reader
-        // who starts at the fixture rather than at the test has to find the same two phases there.
-        // `CF/expression-budget` carries this row already — the amendment that split this
-        // programme's expectations in two asks for 3d and 3f by name in *both* READMEs, and one
-        // file holding them is half of that. This is what stops either README describing a
-        // milestone the suite has already left.
-        string readme = File.ReadAllText(Path.Combine(
-            LayoutRepoPaths.Fixture(CfFixtureNames.ExpressionRefused), "README.md"));
-
-        readme.ShouldContain("phase 3d", Case.Sensitive);
-        readme.ShouldContain("phase 3f", Case.Sensitive);
-        readme.ShouldContain(CfWarnings.ExpressionNeedsRecalc, Case.Sensitive);
-        readme.ShouldContain(Features.F_CF_Expression, Case.Sensitive);
     }
 
     /// <summary>

@@ -26,7 +26,7 @@ two rules that cover every one of those cells.
 | 3 | excluded by design — `INDIRECT` | `INDIRECT("A"&ROW())>0` |
 | 4 | excluded by design — `OFFSET` | `OFFSET($A$1,0,0)>0` |
 | 5 | external-workbook reference | `[1]Sheet1!$A$1>0` |
-| 6 | array-shaped formula | `SUM($A$1:$A$3*$B$1:$B$3)>0` |
+| 6 | a sum of products, cell by cell: refused without the library only | `SUM($A$1:$A$3*$B$1:$B$3)>0` |
 | 7 | structured reference | `Table1[@Col]>0` |
 | 8 | unresolvable name | `$A1>nosuchname` |
 | 9 | structural — formula length | `$A1` + 4,094 × `+0` + `>0` — 8,193 characters |
@@ -127,12 +127,10 @@ what stops this file claiming otherwise.
 
 ## Expectation at this milestone
 
-This programme (RE-1153) moves these expectations in **two** steps, and they move different halves.
-Everything below is asserted **today** in `tests/Rendlio.Layout.Tests/ExpressionRefusedFixtureTests.cs`;
-nothing is skipped, and each guard names the phase that reddens it.
+Everything below is asserted in `tests/Rendlio.Layout.Tests/ExpressionRefusedFixtureTests.cs`, whose
+runs compose no formula engine.
 
-**Now — phase 3d has landed, and the engine has not.** The seam exists and the conversion host
-composes one per run, so every rule goes through FS-11 §2.7's preflight — which refuses on its
+**Without the library** every rule goes through FS-11 §2.7's preflight — which refuses on its
 **first** cause, because no `IRecalcEngine` instance was produced (§2.7 (g) case 1) and the
 construct-specific rows are unreachable behind it. The thirteen rules therefore still produce
 thirteen copies of **one** sentence, and that sentence is now FS-11's own cause rather than a
@@ -152,48 +150,10 @@ these thirteen rules — that is the certification phase's measurement.
 - Every cell `A1:A12` claims `font.italic` + `font.color` from row 14 and **nothing else**.
 - `input.xlsx` alone reaches exit **2**, and `F-CF-expression` is its only `unsupported` occurrence.
 
-**At phase 2a-ii — the native adapter.** The first phase that can tell the twelve apart on the real
-path, and it does so with **one** of them: an engine exists, so `Prepare` reaches the profile check.
-Every rule that states a function the profile does not carry is refused with `function X is outside
-the formatting profile`, a different X per rule, and the rows that state no function at all (the
-external reference, the array formula, the structured reference, the parser rejection, the
-structural three) are refused by the engine's own analysis — **except the array formula, which the
-shim measurably does not see**; §"What the real engine answers" below states why and names the item
-it is filed as.
-`The_report_cannot_yet_tell_the_twelve_causes_apart` is what reddens then; rewrite it to the
-twelve-row mapping in this file's first table.
-
-**Phase 3e has since certified the profile (RE-1185), and this paragraph's arithmetic changed with
-it.** `scopes.formatting` used to be empty, so *every* function-naming rule was out of scope and
-row 13 — `$A1>1`, which names no function at all — was refused by the empty profile too. The scope
-now carries sixty-four certified functions, so a rule here is refused only where its function is
-genuinely outside it, and **row 13 is no longer refused by the profile at all**: what refuses it is
-FS-11 §2.7 (g) case 1. **RE-1460 has since wired the engine factory, and that changed which (g)
-case 1 it is without changing this file's expectation.** `RecalcCfExpressionEvaluator.Create` now
-composes FS-11 §4's native adapter whenever its caller supplies no factory, so both shipped
-pipelines probe FS-11 §5.3's `runtimes/<rid>/native/` — but `artifacts/native/` is git-ignored, so
-a checkout that has not run the container build still has no library and the probe still answers
-with none. The runs these guards are taken from reach even less of it: they pass no
-`ICfExpressionEvaluator` to `CfRun.Of`. Nothing in the expected report above moves — the count is
-unchanged and every rule still refuses — but the *cause* for row 13 is the absent library rather
-than the empty promise, and phase 3f is where it clears.
-
-**At phase 3f — the programme acceptance.** The join of the adapter and the certified profile, and
-where row 13 finally renders. `$A1>1` is written against the range's top-left and re-anchored down
+**With the library loaded** every cause is told apart, and rows 6 and 13 are evaluated; "What the real
+engine answers" below lists them. `$A1>1` is written against the range's top-left and re-anchored down
 it (§5.11's origin, §5.1's Δ rule), so over a column holding `1..12` it matches `A2:A12` — and not
-`A1`, where it asks `1 > 1` — claiming `fill` + `border.left` at priority 13, ahead of row 14, on
-each cell it matches. More than one guard reddens on that, and naming only the obvious one would
-understate the phase's work. `The_evaluable_rule_is_refused_at_this_milestone_too` is the guard
-named for it. With it go `Each_refused_rule_raises_W2502_at_its_own_location` and
-`F_CF_expression_counts_one_unsupported_occurrence_per_refused_rule`, which lose row 13 from their
-counts and from their location sets; `A_refused_rule_does_not_take_the_sheet_down_with_it`, which
-sees priority 13 above the control on every cause row but the first; and
-`No_refused_rule_claims_a_facet_or_has_its_dxf_graded`, which sees a second `F-CF-dxf` `rendered`.
-`The_refusals_alone_take_the_run_to_exit_2` is **not** among them: the twelve causes still breach
-FS-11 §3.3, so `F-CF-expression` still carries `unsupported` occurrences and the file still
-reaches exit 2. **Eleven of the twelve, on the build measured at the seam** — §"What the real engine
-answers" below records the twelfth, row 6, which this build does not refuse; it changes neither the
-`unsupported` occurrences nor the exit code, and it is filed.
+`A1`, where it asks `1 > 1`.
 
 ## Against Excel's page
 
@@ -242,7 +202,7 @@ case 1. With one present, each refusal names its own cause at its own rule's loc
 | `A3` | `function INDIRECT is on the excluded-by-design list` |
 | `A4` | `function OFFSET is on the excluded-by-design list` |
 | `A5` | `the formula reaches an external reference` |
-| `A6` | **nothing — the rule was not refused.** See below |
+| `A6` | nothing: the rule is evaluated, as Excel evaluates it. See below |
 | `A8` | `defined name 'nosuchname' could not be evaluated` |
 | `A10` | `the formula breaches a structural limit: nesting depth 65 exceeds 64` |
 
@@ -250,40 +210,14 @@ Seven distinct sentences for seven rules — the property the fixture exists for
 single-cause build satisfies vacuously, so the native-lane guard asserts the distinctness and not
 just the texts.
 
-**`input.xlsx` carries eight causes, and this measurement accounts for seven.** `F-CF-expression`
-comes back `unsupported` **seven** times and `rendered` **twice**, where the eight causes plus row 13
-specify eight and one. The rule the arithmetic is missing is **row 6**, `SUM($A$1:$A$3*$B$1:$B$3)>0`
-over `A6` — the array-shaped formula. It raises no W2502, evaluates, matches and paints.
+**Row 6 is no cause.** `SUM($A$1:$A$3*$B$1:$B$3)>0` over `A6` was written down as an "array formula" for
+FS-11 §2.7 (c) row 4 to refuse. Excel evaluates a rule as an array formula, multiplies cell by cell,
+and **paints `A6`** (16.0.20625, read on 2026-12-29); so does this build with the library loaded
+(RE-1466). Row 4 is about an array *constant*, `{1,2;3,4}`, which Excel takes in no rule. With the
+library `F-CF-expression` therefore comes back `unsupported` **seven** times and `rendered` **twice**,
+for row 6 and for row 13.
 
-The reason is stated here rather than smoothed over, because the two sides of it are both written
-down. FS-11 §2.7 (c) row 4 refuses "any array formula, dynamic or legacy CSE" and §4 makes it one of
-the engine-decided rows, so nothing on the managed side is meant to catch it. What the shim observes
-for row 4 is `FLAG_ARRAY_LITERAL`, which `native/rendlio-recalc-shim/src/preflight.rs` sets for an
-`ASTNodeType::Array` node and for nothing else — an inline array constant such as `{1,2;3,4}` — and
-`wire.rs` records that reading as deliberate: the flag "is NOT a claim that the CELL is a CSE or
-dynamic-array formula, which is a property of how the cell was committed rather than of the text". A
-`cfRule/formula` has no `f/@t="array"` to read and this one carries no array constant, so the flag
-never sets and preflight passes.
-
-So row 4's stated subject and the shape this row states are not the same thing, and which of the
-three — row 4's wording, the shim's reading of it, or this row's claim to be a cause — should move is
-**not decided here and is not guessable from these bytes**. It is filed as **RE-1466**, with the
-`PrepareExpression` output that measured it; `CfFixtureEngineTests` pins the divergence as an
-explicit absence of `A6` so that it reddens the day row 4 fires. Until then the other seven causes
-this workbook carries are unaffected, and every one of the twelve populated cells still claims a
-facet — which is what the native-lane guard measures, and what keeps `A6` painting from being a
-sheet-level regression as well as a rule-level one.
-
-**The expectation above has not moved, and this section is why it has not.** The acceptance runs
-this section reports were taken on 2026-12-09, when neither `rendlio sheets convert` nor
-`rendlio sheets diagnose` composed an engine: both callers reached
-`RecalcCfExpressionEvaluator.Create` without an `engineFactory`, and it answered FS-11 §2.7 (g)
-case 1 without probing, whatever was staged on disk. *Since RE-1460 that is a statement about those
-runs and no longer about the build* — `Create` now composes FS-11 §4's native adapter whenever its
-caller supplies no factory, so both shipped pipelines probe FS-11 §5.3's `runtimes/<rid>/native/`.
-The expectation above still does not move: the guards it is taken from pass no
-`ICfExpressionEvaluator` to `CfRun.Of` and take `CfUnavailableExpressionEvaluator` whatever is on
-disk, and on the shipped path `artifacts/native/` is git-ignored, so a checkout that has not run the
-container build has nothing for the probe to find. Converting a workbook with the library actually
-loaded is filed as **RE-1490**; the unpublished test-results note RE-1153/acceptance is the acceptance
-evidence, and the record of what the shipped path did before RE-1460.
+**The expectation above is about runs that compose no formula engine**, which is what every suite of
+`rendlio.sln` does: the library is no part of a checkout, and a verdict there may not turn on whether
+somebody built one. `ConversionTests`, in the same lane, runs the shipped pipelines with the library
+loaded.

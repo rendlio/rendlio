@@ -36,7 +36,8 @@
 
     Verbs:
       author  — authors all seven workbooks straight into `spec/fixtures/REC/…`. Needs Excel. The
-                saved bytes ARE the fixture; nothing in this repository re-packs them.
+                saved bytes ARE the fixture, less who saved them and in which folder:
+                `Clear-Identity` takes both out before the file is anybody's to commit.
       read    — re-derives each family's row table from the COMMITTED bytes, as markdown. Needs no
                 Excel, so the READMEs are checkable on any box.
       verify  — `read` plus the cross-check that makes `author` honest: E's formula is F's text
@@ -44,10 +45,9 @@
                 `DATE(2026,9,11)` exactly where F states `TODAY()` or `NOW()`.
 
 .NOTES
-    **`author` is not idempotent.** An Excel save embeds the build, the save timestamp and the
-    authoring identity, so re-authoring changes the bytes and therefore the
-    `spec/excel-verdicts.json` hash — `XLV032` until a human re-probes. Re-author only to change
-    what the fixture IS.
+    **`author` is not idempotent.** An Excel save embeds the build and the save timestamp, so
+    re-authoring changes the bytes and therefore the `spec/excel-verdicts.json` hash — `XLV032`
+    until it is probed again. Re-author only to change what the fixture IS.
 
     Deviates from FS-13 §2 the way every other driver here does: no oracle VM exists yet, so this
     runs on the dev workstation and records the Excel build instead of pinning a channel. Every
@@ -77,6 +77,8 @@ $ErrorActionPreference = 'Stop'
 
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..' '..')).Path
 
+Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+
 . (Join-Path $PSScriptRoot 'fs11-format-eval-certify-rows.ps1')
 
 # --- FS-13 §2.2 pinned settings, and the SaveAs format constant.
@@ -96,19 +98,15 @@ $Epoch1904Offset = 1462
 $Header = @('in1', 'in2', 'in3', 'in4', 'excel', 'formulaText', 'functions', 'verdict', 'note')
 
 $script:Use1904 = $false
-$script:PreexistingExcel = @()
+$script:OwnExcel = [uint32]0
+
+Add-Type -Namespace Win32 -Name Window -MemberDefinition @'
+[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(System.IntPtr h, out uint p);
+'@
 
 function New-Excel {
-    $script:PreexistingExcel = @(
-        Get-Process EXCEL -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Id)
-
-    if ($script:PreexistingExcel.Count -gt 0) {
-        Write-Warning ("EXCEL.EXE was already running (pid $($script:PreexistingExcel -join ', ')). " +
-            'Those processes will NOT be killed, but close them and re-run if the bytes matter — ' +
-            'the FS-13 §2.2 settings are pinned per Application instance.')
-    }
-
     $excel = New-Object -ComObject Excel.Application
+    [void][Win32.Window]::GetWindowThreadProcessId([IntPtr]$excel.Hwnd, [ref]$script:OwnExcel)
     $excel.AutomationSecurity = $MsoAutomationSecurityForceDisable
     $excel.DisplayAlerts = $false
     $excel.AskToUpdateLinks = $false
@@ -124,11 +122,56 @@ function Stop-Excel([object] $excel) {
     Start-Sleep -Milliseconds 400
 
     # A leaked EXCEL.EXE holds a handle on the worktree and blocks the next run there, so a survivor of
-    # Quit() has to go. Scoped to the processes this driver created: killing every EXCEL.EXE would
-    # take the operator's unsaved workbooks with it, force-closed with no prompt.
-    Get-Process EXCEL -ErrorAction SilentlyContinue |
-        Where-Object { $_.Id -notin $script:PreexistingExcel } |
-        Stop-Process -Force -ErrorAction SilentlyContinue
+    # Quit() has to go. By its own number only: any other EXCEL.EXE is somebody's open workbook, one
+    # that was started after this driver included.
+    if ($script:OwnExcel -ne 0) {
+        Get-Process -Id $script:OwnExcel -ErrorAction SilentlyContinue |
+            Where-Object ProcessName -eq 'EXCEL' |
+            Stop-Process -Force -ErrorAction SilentlyContinue
+        $script:OwnExcel = [uint32]0
+    }
+}
+
+<#
+.SYNOPSIS
+    Takes out of a saved workbook who saved it and in which folder.
+
+.DESCRIPTION
+    Every Excel save writes the user's name twice into `docProps/core.xml`, may write a company and a
+    manager into `docProps/app.xml`, and writes the folder into `xl/workbook.xml` (`x15ac:absPath`).
+    These workbooks are published. Nothing else in the package is touched.
+#>
+function Clear-Identity([string] $path) {
+    $archive = [System.IO.Compression.ZipFile]::Open($path, 'Update')
+    try {
+        $edits = @{
+            'docProps/core.xml' = {
+                param($xml)
+                $xml -replace '(<(dc:creator|cp:lastModifiedBy)>)[^<]*(</)', '${1}Rendlio${3}'
+            }
+            'docProps/app.xml' = {
+                param($xml)
+                $xml -replace '(<(Company|Manager)>)[^<]*(</)', '${1}${3}'
+            }
+            'xl/workbook.xml' = {
+                param($xml)
+                $xml -replace '<mc:AlternateContent\b(?:(?!</mc:AlternateContent>).)*<x15ac:absPath\b.*?</mc:AlternateContent>', ''
+            }
+        }
+        foreach ($part in $edits.Keys) {
+            $entry = $archive.GetEntry($part)
+            if (-not $entry) { continue }
+            $reader = [System.IO.StreamReader]::new($entry.Open())
+            $xml = $reader.ReadToEnd(); $reader.Dispose()
+            $clean = & $edits[$part] $xml
+            if ($clean -match 'absPath') { throw "$path still names the folder it was saved in" }
+            $entry.Delete()
+            $writer = [System.IO.StreamWriter]::new(
+                $archive.CreateEntry($part).Open(), [System.Text.UTF8Encoding]::new($false))
+            $writer.Write($clean); $writer.Dispose()
+        }
+    }
+    finally { $archive.Dispose() }
 }
 
 # A1 column letters for a 1-based column index.
@@ -249,6 +292,8 @@ function New-FamilyWorkbook {
         try { $workbook.Close($false) } catch { Write-Verbose "close: $_" }
         $script:Use1904 = $false
     }
+
+    Clear-Identity $path
 }
 
 function Get-Selected {

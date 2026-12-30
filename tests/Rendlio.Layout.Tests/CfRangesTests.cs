@@ -81,9 +81,7 @@ public sealed class CfRangesTests
     [Fact]
     public void A_rule_is_located_by_the_first_range_of_its_union()
     {
-        // FS-09 §2's `ref` holds one cell or range while a rule may state several, and §5.1
-        // already identifies a rule by "the top-left cell of the FIRST range in sqref" — so the
-        // first is the range the rule is named by elsewhere rather than an arbitrary pick. The
+        // FS-09 §2's `ref` holds one cell or range while a rule may state several. The
         // alternative, a bounding rectangle over the union, would name A1:D6 here and so claim
         // cells the rule does not cover, which in a compat report is a false statement.
         CfRanges.Locate("Rules", [Range("A1", "A2"), Range("C5", "D6")])

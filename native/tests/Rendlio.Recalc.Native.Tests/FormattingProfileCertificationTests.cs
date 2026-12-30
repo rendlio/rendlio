@@ -240,17 +240,14 @@ public sealed class FormattingProfileCertificationTests
     {
         // The programme's own acceptance criterion for this phase, asserted rather than inferred:
         // "the Gantt fixture's expression rules prepare without a profile refusal". A scope that
-        // certified sixty-four functions and still refused the template the whole programme is for
+        // certified every function there and still refused the template the whole programme is for
         // would be a measurement nobody could use, and nothing above would have caught it — the
         // fixtures certify FUNCTIONS, and a rule is refused for the union of what it names.
         //
         // The formulas are spec/fixtures/CF/expression-gantt's FOUR, verbatim, each paired with its
-        // own origin — FS-04 §5.1's top-left cell of the FIRST range in that rule's `sqref`. Three
-        // of them are one `conditionalFormatting` over `D2:W13` and anchor at D2; the fourth is a
-        // SECOND element, priority 4, `D15=1` over the two-area `D15:W15 D17:W17`, and anchors at
-        // D15 — which is FS-04 Open 42's documented fallback and the reason the fixture carries a
-        // multi-area rule at all. The inventory to match is the fixture README's own: four rows in
-        // its rule table and `W2502 ×4`, one per `expression` rule.
+        // own origin — FS-04 §5.1's top-left cell of that rule's ranges. Three of them are one
+        // `conditionalFormatting` over `D2:W13` and anchor at D2; the fourth is a SECOND element,
+        // priority 4, `D15=1` over the two-area `D15:W15 D17:W17`, and anchors at D15.
         //
         // GanttParityTests owns what they EVALUATE to; this owns whether FS-11 §2.7 (c) row 1 lets
         // them run at all, which is a question about spec/recalc-profile-v1.yaml and belongs here.

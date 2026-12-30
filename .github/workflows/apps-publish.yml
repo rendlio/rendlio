@@ -74,12 +74,10 @@ on:
       # '/src/spec/drawing/preset-geometries.json'`, on every worker image build from run
       # 35196707326 (2026-12-04) until the line was added.
       - 'spec/drawing/preset-geometries.json'
-      # And one that is not an EmbeddedResource at all, added with the recalc shim (RE-1182):
-      # src/Rendlio.Recalc ships the crate tree's notice bill into the CLI publish's `licenses/`,
-      # so the Dockerfile copies that one file and a change to it changes what the image carries.
-      # The file rather than `native/**`: nothing else under that directory reaches this image,
-      # and the built libraries never do.
-      - 'native/rendlio-recalc-shim/THIRD-PARTY-NOTICES.txt'
+      # And two that are not embedded at all: src/Rendlio.Recalc ships the crate tree's notice bill
+      # into the CLI publish's `licenses/` (RE-1182), and the formula library itself is built from
+      # this crate before the image is (RE-1896).
+      - 'native/rendlio-recalc-shim/**'
       - '.github/workflows/apps-publish.yml'
       - 'Directory.Build.props'
       - 'Directory.Packages.props'
@@ -128,10 +126,19 @@ jobs:
     # Actions pool and a Windows leg bills at 2x. The image is a Linux image; there is no second
     # platform for a second leg to find.
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
 
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      # The formula library the image carries, built as build.yml's native-shim job builds it. The
+      # Dockerfile copies the file and stops without it.
+      - name: Build the formula library
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal
+          (cd native/rendlio-recalc-shim && cargo +1.98.0 build --release --locked)
+          mkdir -p artifacts/native/linux-x64
+          cp native/rendlio-recalc-shim/target/release/librendlio_recalc_shim.so artifacts/native/linux-x64/
 
       # The base images are digest-pinned inside the Dockerfile, and the build context is the repo
       # root because the Dockerfile copies the root MSBuild files (see its header). The publish

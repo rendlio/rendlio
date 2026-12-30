@@ -64,6 +64,16 @@ public sealed record RelativeExtent(int MinRowOffset, int MaxRowOffset, int MinC
     public static RelativeExtent None { get; } = new(0, 0, 0, 0);
 }
 
+/// <summary>One call of an expression, with what it is given (FS-11 §5.2).</summary>
+/// <param name="Function">The function, as the engine's registry spells it.</param>
+/// <param name="Arguments">
+/// One word for each argument: <c>-</c> left out, <c>=…</c> a constant as the formula writes it,
+/// <c>1</c> one computed value, <c>cell</c> a reference to one cell, <c>cells</c> to several,
+/// <c>line</c> to a whole row or column or to a range that grows with the rule, <c>values</c>
+/// several computed values, <c>loose</c> several whose number is known only when they are computed.
+/// </param>
+public sealed record FunctionCall(string Function, IReadOnlyList<string> Arguments);
+
 /// <summary>
 /// The engine's analysis of one formatting expression — FS-11 §2.7 (b)'s "one
 /// <c>PrepareExpression</c> call per rule", and what §2.7 (c)'s preflight reads.
@@ -101,6 +111,12 @@ public sealed record PreparedExpression(
     ExpressionRefusal? Refusal,
     object EngineAst)
 {
+    /// <summary>
+    /// Every call the expression makes, the ones in its defined names included. FS-11 §2.7 (c)
+    /// row 1 compares them with the forms the profile certifies.
+    /// </summary>
+    public IReadOnlyList<FunctionCall> Calls { get; init; } = [];
+
     /// <summary>
     /// The shape §4 rule 1 fixes for a refused preparation: the refusal, nothing used, nothing
     /// referenced, no extent.

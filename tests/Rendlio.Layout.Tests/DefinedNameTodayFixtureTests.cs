@@ -16,9 +16,7 @@ namespace Rendlio.Layout.Tests;
 /// <para><b>The seam exists and the engine behind it does not, and that is what these pin.</b> Every
 /// rule here is refused at FS-11 §2.7's preflight because no engine was produced, so all four take
 /// <b>W2502</b> — the computed operand included, which is §5.1's own "the code is §5.11's, not
-/// W2501's" landing. The fixture's README states the three milestones in one table and
-/// <see cref="The_READMEs_milestone_table_says_which_rows_are_live_and_what_each_pending_row_waits_on"/>
-/// holds that table to the same shape. Nothing here is <c>Skip</c>ped.</para>
+/// W2501's" landing. The native lane runs the same workbook through the library.</para>
 /// <para><b>`bad` is the rule that never flips.</b> `INDIRECT` is outside FS-11's formatting profile,
 /// so `=A2&gt;bad` is refused at this milestone, at phase 3d and after phase 3f alike — which is what
 /// separates this fixture from <c>CF/expression-gantt</c>, where W2502 reaches zero. Excel evaluates
@@ -323,40 +321,6 @@ public sealed class DefinedNameTodayFixtureTests
         // composes its dxf in the `default` arm like any other non-visual kind.
         Sheet1().HasFeature(Features.F_CF_Dxf, FeatureStatus.Rendered).ShouldBeFalse();
         Sheet2().HasFeature(Features.F_CF_Dxf, FeatureStatus.Rendered).ShouldBeFalse();
-    }
-
-    [Fact]
-    public void The_READMEs_milestone_table_says_which_rows_are_live_and_what_each_pending_row_waits_on()
-    {
-        // The binary-probe shape of tests/Rendlio.Cli.Tests' exit-code ladder: the README's table is
-        // the fixture's public statement of which expectation this build meets, and it is held
-        // against the tree so the state and the reason cannot drift apart.
-        string readme = LayoutRepoPaths.Doc(Readme);
-
-        (readme.Split("**pending**", StringSplitOptions.None).Length - 1).ShouldBe(
-            1,
-            "phase 3d has landed the codes and the reasons, so two of the three milestone rows are "
-            + "live and only the applied-rules row is pending.");
-
-        (readme.Split("**live**", StringSplitOptions.None).Length - 1).ShouldBe(2);
-
-        foreach (string phase in (string[])["RE-1153 phase 3d", "RE-1153 phase 3f"])
-        {
-            readme.ShouldContain(phase, Case.Sensitive);
-        }
-
-        // The live row states the counts this class pins, so "live" cannot be read as a promise this
-        // file does not keep — and the phase-3f row states the one refusal that never goes away,
-        // which is this fixture's whole difference from CF/expression-gantt. W2501 is not among them
-        // any more: every refusal on this workbook is a preflight's now, which is what phase 3d did
-        // to the `cellIs` operand.
-        readme.ShouldContain("W2502 ×3", Case.Sensitive);
-        readme.ShouldContain("W2502 ×1", Case.Sensitive);
-        readme.ShouldContain("stays refused", Case.Sensitive);
-
-        // And the table no longer promises a W2501 count, because no rule here draws one: W2501's
-        // subject has narrowed to §4's Open 44 fallback and §1's unread x14 content.
-        readme.ShouldNotContain("W2501 ×", Case.Sensitive);
     }
 
     /// <summary>The <c>&lt;sheets&gt;</c> element of the committed package, in document order.</summary>

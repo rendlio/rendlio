@@ -1,7 +1,7 @@
 # REC/format-eval-certify-text
 
 **Exercises:** FS-11 §6 rule 1 — the `formatting` scope's certification, whose oracle is **the
-values Excel SAVED**. Fourteen text functions, with five `TEXT` format rows chosen for the parity risk FS-02's own number-format engine carries: an ISO date, a fixed-decimal, a thousands separator, an explicit `[$-409]` locale id and a percent.
+values Excel SAVED**. Fourteen text functions, with eleven `TEXT` format rows: dates and parts of dates, fixed decimals, thousands, percentages and an explicit `[$-409]` locale id.
 
 **Registered under:** `F-REC-format-eval` (FS-11 — "CF/defined-name expressions evaluated through
 the external engine against cached values").
@@ -15,7 +15,7 @@ One sheet, one certification row per line, and every row states its expression *
 | `A`–`D` | the row's inputs — literal, or a CELL FORMULA where the input has to be an error or a string Excel would otherwise coerce |
 | `E` | the expression as an ordinary **cell formula**. Excel computed it and saved the result in this cell's `<v>`. **This is the oracle.** |
 | `F` | `formulaText` — the same expression as a **string**, without the leading `=`, which is how ECMA-376 spells a `cfRule/formula` and therefore how `IRecalcEngine.PrepareExpression` is handed one |
-| `G` | `functions` — what the row certifies, comma-separated. **Empty** for a row certifying an operator, or a name whose profile spelling is open |
+| `G` | `functions` — what the row certifies, comma-separated. **Empty** for a row certifying an operator |
 | `H` | `verdict` — `certified` or `not-certified`, **measured** |
 | `I` | `note` — what the row is for, and for a `not-certified` row what the two answers were |
 
@@ -26,7 +26,7 @@ of a column the fixture states, and engine code never reads a fixture.
 
 `H` is not the fixture marking its own homework. The suite asserts the **measured** agreement equals
 it **from both sides** — a `certified` row that regresses is red, and so is a `not-certified` row the
-engine learns to answer, which is what stops the memo's "not certified" list going quietly stale.
+engine learns to answer.
 
 ## Rows
 
@@ -38,7 +38,7 @@ engine learns to answer, which is what stops the memo's "not certified" list goi
 | 5 | A=46276 | `TEXT(A5,"[$-409]mmm")` | `"Sep"` | TEXT | not-certified | an explicit en-US locale id. MEASURED: Excel saves "Sep"; the engine answers "46276" — it does not recognise the [$-409] prefix and falls back to the serial |
 | 6 | A=0.1234 | `TEXT(A6,"0.0%")` | `"12.3%"` | TEXT | not-certified | a percentage. MEASURED: Excel saves "12.3%"; the engine answers "12%" — the fractional digit of the format is dropped |
 | 7 | A=46276 | `TEXT(A7,"mm/dd/yyyy")` | `"09/11/2026"` | TEXT | certified | a US date format |
-| 8 | A=2.5 | `TEXT(A8,"0")` | `"3"` | TEXT | not-certified | rounding inside a format. MEASURED: Excel saves "3"; the engine answers "2.5" — it does not round to the format precision |
+| 8 | A=2.5 | `TEXT(A8,"0")` | `"3"` | TEXT | certified | a half rounds away from zero |
 | 9 | A=Hello | `LEN(A9)` | `5` | LEN | certified | character count |
 | 10 | A=Hello, B=3 | `LEFT(A10,B10)` | `"Hel"` | LEFT | certified | a prefix |
 | 11 | A=Hello | `LEFT(A11)` | `"H"` | LEFT | certified | the omitted count defaults to one |
@@ -61,13 +61,17 @@ engine learns to answer, which is what stops the memo's "not certified" list goi
 | 28 | A=hello world, B=o, C=0, D=2 | `SUBSTITUTE(A28,B28,C28,D28)` | `"hello w0rld"` | SUBSTITUTE | certified | the nth occurrence only |
 | 29 | A=="123.5" -> 123.5 | `VALUE(A29)` | `123.5` | VALUE | certified | a numeral as TEXT — a formula, because Value2 would store a bare "123.5" as the number |
 | 30 | A=not a number | `VALUE(A30)` | `#VALUE!` | VALUE | certified | text that is not a numeral, so #VALUE! |
+| 31 | A=46276 | `TEXT(A31,"ddd")` | `"Fri"` | TEXT | certified | the day of the week, as a calendar heads its columns |
+| 32 | A=46276 | `TEXT(A32,"mmmm")` | `"September"` | TEXT | certified | the month |
+| 33 | A=1234.5678 | `TEXT(A33,"#,##0.00")` | `"1,234.57"` | TEXT | certified | thousands and decimals |
+| 34 | A=0.125 | `TEXT(A34,"0%")` | `"13%"` | TEXT | certified | a whole percentage |
 
 ## What a `not-certified` row costs
 
 Nothing on the page and nothing silently: a function with no passing row is **absent from
 `spec/recalc-profile-v1.yaml`**, so FS-11 §2.7 (c) row 1 refuses every rule that names it and the
-refusal is reported. §6 rule 4 prefers that to a silent approximation. The measured numbers are in
-the unpublished discovery note RE-1153-certification.
+refusal is reported. So does a call in a form that file's `argForms` do not state. §6 rule 4 prefers
+that to a silent approximation.
 
 ## Excel verdict
 
@@ -79,16 +83,16 @@ a theme part and a calc chain — an Excel save writes all four.
 ## Provenance
 
 `tools/oracle-probe/fs11-format-eval-certify.ps1 -Verb author` (rows in
-`fs11-format-eval-certify-rows.ps1`), on desktop Excel 16.0.20326 under FS-13 §2.2's pinned
-settings. The saved bytes **are** the fixture; nothing in this repository re-packs them.
+`fs11-format-eval-certify-rows.ps1`), on desktop Excel 16.0.20625 under FS-13 §2.2's pinned
+settings. The saved bytes **are** the fixture, less who saved them and in which folder, which the
+driver takes out.
 
 `-Verb verify` re-derives the table above from these bytes without Excel, and cross-checks that
 `E`'s formula is `F`'s text with a leading `=` — the one exception being the clock rows, where the
 helper states `DATE(2026,9,11)` exactly where the expression states `TODAY()` or `NOW()`, and
 substituting it back has to reproduce `E`.
 
-**`author` is not idempotent.** An Excel save embeds the build, the save timestamp and the authoring
-identity, so re-authoring changes the bytes and therefore the ledger's SHA-256. Re-author only to
+**`author` is not idempotent.** An Excel save embeds the build and the save timestamp, so re-authoring changes the bytes and therefore the ledger's SHA-256. Re-author only to
 change what the fixture IS.
 
 ## Assertions

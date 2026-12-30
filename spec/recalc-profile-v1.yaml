@@ -11,33 +11,36 @@
 #                FS-13 Excel oracle rig, because what it certifies is a recalculated CELL VALUE
 #                and only the rig can produce Excel's (§6 rule 1).
 #
-# THE FORMATTING SCOPE IS THE SIXTY-FOUR FUNCTIONS BELOW, and every one of them is there because a
-# row of a committed, Excel-authored workbook reproduced the value desktop Excel saved for it —
+# THE FORMATTING SCOPE IS THE SEVENTY-EIGHT FUNCTIONS BELOW, and every one of them is there because
+# a row of a committed, Excel-authored workbook reproduced the value desktop Excel saved for it —
 # bit for bit for a number, exactly for text, a boolean or an error. Nothing is in it on the
-# strength of the engine's registry: the registry carries 409 names and this scope carries 64,
-# because 64 is what phase 3e (RE-1185) measured. `certifiedBy` names the row, so the promise can
-# be walked back to the bytes that earned it.
+# strength of the engine's registry, which knows some four hundred names. `certifiedBy` names the
+# row, so the promise can be walked back to the bytes that earned it.
 #
-# WHAT IS DELIBERATELY ABSENT IS PART OF THE PROMISE. Two functions of the phase-1a template
-# inventory have a certification row and are NOT here:
-#   ROUNDUP — both rows disagree with Excel in the last unit in the last place (Excel saved
-#             2.3499999999999996 for ROUNDUP(2.341,2); the engine answers 2.35). A tolerance is
-#             FS-11 OPEN-9's question, whose documented fallback is exactly this: bit-identical,
-#             with anything needing a tolerance left out and recorded.
-#   IFNA    — the VALUE parity holds. What is open is the NAME: Excel stores post-2007 functions
-#             prefixed (`_xlfn.IFNA`), the shim reports `_XLFN.IFNA` for that spelling, the engine
-#             registry carries `IFNA`, and FS-11 OPEN-21 is which spelling a scope entry is
-#             written in. Until that is settled §2.7 (c) row 1 refuses a rule naming it, which is
-#             §6 rule 4's honest state rather than a silent approximation.
-# Both, with the measured numbers, are in the unpublished discovery note RE-1153-certification.
+# WHAT IS DELIBERATELY ABSENT IS PART OF THE PROMISE. A rule that names any other function is refused
+# and the report says which. A function's name is written without the `_xlfn.` a file puts before the
+# newer ones: `_xlfn.IFNA` is IFNA.
 #
 # scopes.strict-v1 is empty for a different reason and one milestone later — §3 ships at M4 and
 # nothing has been run against the rig.
 #
 # A function enters a scope only with at least one certification fixture, named in certifiedBy, so
 # a scope entry with no fixture is visible as a missing key rather than as an absent argument.
-# `argForms` states the forms a passing row actually covers and `notes` names what is NOT covered:
-# a form with no row is not certified even where the function is.
+# `argForms` states the forms in which the function is certified, and a call in any other form refuses
+# the rule: the engine may answer for the first of several cells only, or hand back a number for a
+# TEXT format it does not know. REC/format-eval-rules compares 430 rules in these forms with what
+# Excel paints. The notation, one entry per form, its arguments separated by commas:
+#   range        cells: one, several, whole rows or columns
+#   array        cells or several computed values
+#   any, number, text, logical, serial, criterion
+#                one value of any kind; the word says what the function takes it for
+#   word[]       the same, and for several cells the function answers once per cell
+#   2, 'ddd'     exactly this constant
+#   a|b          either
+#   x?           may be left out
+#   x...  (x, y)...   one or more of it
+#   ()           no argument
+# `notes` names what differs from Excel or refuses the rule all the same.
 # Profile versions only ever ADD (1.0 -> 1.1); a removal would be a new major profile (§6 rule 3).
 #
 # Read by Rendlio.Recalc.RecalcProfile, which embeds THIS file as a resource — engine code performs
@@ -45,7 +48,7 @@
 # are one artefact rather than two.
 
 schema: rendlio-recalc-profile/v1
-profileVersion: "1.0"
+profileVersion: "1.1"
 engine: formualizer
 engineVersion: "0.9.3"
 clockBinding: reference-date          # NOW/TODAY evaluate to the run's reference date (§2.7 d, §3.5)
@@ -53,23 +56,23 @@ clockBinding: reference-date          # NOW/TODAY evaluate to the run's referenc
 scopes:
   formatting:
     - name: ABS
-      argForms: ["number"]
+      argForms: ["number[]"]
       certifiedBy: REC/format-eval-certify-math#row4
       notes: ""
     - name: AND
-      argForms: ["logical|number, ... (2..3)"]
+      argForms: ["array..."]
       certifiedBy: REC/format-eval-certify-logical#row2
-      notes: "two- and three-operand forms certified, numbers coerced to logicals included (row 5); no row covers more than three operands"
+      notes: "texts and empty cells do not count; every argument is looked at, so an error anywhere is the answer"
     - name: AVERAGE
-      argForms: ["number|range, ... (1..2)"]
+      argForms: ["array..."]
       certifiedBy: REC/format-eval-certify-math#row29
-      notes: "certified over one range; no row covers a mixed list of ranges and numbers"
+      notes: ""
     - name: CHOOSE
-      argForms: ["number, any, ... (3)"]
+      argForms: ["number[], any[]..."]
       certifiedBy: REC/format-eval-certify-lookup#row20
-      notes: "certified with three choices"
+      notes: ""
     - name: COLUMN
-      argForms: ["reference?"]
+      argForms: ["range?"]
       certifiedBy: REC/format-eval-certify-lookup#row16
       notes: "the no-argument form is certified (row 17) and is what pins the re-anchored origin's column"
     - name: COLUMNS
@@ -77,37 +80,41 @@ scopes:
       certifiedBy: REC/format-eval-certify-lookup#row19
       notes: ""
     - name: CONCATENATE
-      argForms: ["text, ... (2..3)"]
+      argForms: ["text[]..."]
       certifiedBy: REC/format-eval-certify-text#row19
-      notes: "no row covers more than three arguments"
+      notes: ""
     - name: COUNT
-      argForms: ["number|range, ... (1)"]
+      argForms: ["array..."]
       certifiedBy: REC/format-eval-certify-math#row24
       notes: ""
     - name: COUNTA
-      argForms: ["any|range, ... (1)"]
+      argForms: ["array..."]
       certifiedBy: REC/format-eval-certify-math#row25
       notes: "certified over a WHOLE-COLUMN reference too (row 32), where the reference resolves and the count is exact"
+    - name: COUNTBLANK
+      argForms: ["range"]
+      certifiedBy: REC/format-eval-certify-math#row40
+      notes: ""
     - name: COUNTIF
-      argForms: ["range, criterion"]
+      argForms: ["range, criterion[]"]
       certifiedBy: REC/format-eval-certify-math#row26
-      notes: "a literal text criterion and one built by concatenation (row 27) are both certified"
+      notes: "an empty criterion cell is 0 and a numeral a number, as in Excel. A criterion that begins with <> over a number, orders texts, is TRUE or FALSE, or is a pattern without a letter refuses the rule when it comes up. A number counts the texts that show it too; with several criteria that refuses the rule"
     - name: COUNTIFS
-      argForms: ["range, criterion, range, criterion"]
+      argForms: ["(range, criterion[])..."]
       certifiedBy: REC/format-eval-certify-math#row28
-      notes: "two criterion pairs certified; no row covers more"
+      notes: "criteria as COUNTIF"
     - name: DATE
-      argForms: ["number, number, number"]
+      argForms: ["number[], number[], number[]"]
       certifiedBy: REC/format-eval-certify-date#row5
       notes: "month overflow (row 6) and day 0 (row 7) certified, and the whole function again under the 1904 date system"
     - name: DATEVALUE
-      argForms: ["text"]
+      argForms: ["text[]"]
       certifiedBy: REC/format-eval-certify-date#row21
-      notes: "an ISO date in text is certified under both date systems. NOT certified for text that is not a date: REC/format-eval-certify-date#row22 FAULTS in the engine where Excel saves an error value, which under FS-11 §2.7 (g) case 2 refuses the whole rule"
+      notes: "an ISO date in text, under both date systems, and text that is no date (row 22)"
     - name: DAY
-      argForms: ["serial"]
+      argForms: ["serial[]"]
       certifiedBy: REC/format-eval-certify-date#row8
-      notes: "certified under both FS-01 §4.4 date systems"
+      notes: "certified under both FS-01 §4.4 date systems, day 0 and 29 February 1900 included"
     - name: EDATE
       argForms: ["serial, number"]
       certifiedBy: REC/format-eval-certify-date#row19
@@ -117,7 +124,7 @@ scopes:
       certifiedBy: REC/format-eval-certify-date#row17
       notes: "offsets 0 and -1 certified; certified under both date systems"
     - name: EXACT
-      argForms: ["text, text"]
+      argForms: ["text[], text[]"]
       certifiedBy: REC/format-eval-certify-text#row22
       notes: ""
     - name: FALSE
@@ -125,91 +132,127 @@ scopes:
       certifiedBy: REC/format-eval-certify-logical#row26
       notes: ""
     - name: FIND
-      argForms: ["text, text"]
+      argForms: ["text[], text[], number[]?"]
       certifiedBy: REC/format-eval-certify-text#row24
-      notes: "the two-argument form is certified, the not-found case included (row 25); the start-position form has no row and is not certified"
+      notes: "the not-found case included (row 25)"
     - name: HLOOKUP
-      argForms: ["any, range, number, logical"]
+      argForms: ["any, range, number, logical?"]
       certifiedBy: REC/format-eval-certify-lookup#row12
-      notes: "exact (row 12) and approximate (row 13) certified; the omitted fourth argument has no row"
+      notes: "exact (row 12) and approximate (row 13)"
     - name: IF
-      argForms: ["logical, any, any"]
+      argForms: ["logical[], any[]?, any[]?"]
       certifiedBy: REC/format-eval-certify-logical#row9
-      notes: "the three-argument form is certified; no row omits the false branch"
+      notes: "a branch may be left out"
     - name: IFERROR
-      argForms: ["any, any"]
+      argForms: ["any[], any[]"]
       certifiedBy: REC/format-eval-certify-logical#row11
       notes: "certified for a computed error, for a value, and for a CACHED error read out of a cell (row 13)"
+    - name: IFNA
+      argForms: ["any[], any[]"]
+      certifiedBy: REC/format-eval-certify-logical#row14
+      notes: "a file stores it as _xlfn.IFNA; the prefix is not part of the name"
     - name: INDEX
-      argForms: ["range, number, number?"]
+      argForms: ["array, number?, number?"]
       certifiedBy: REC/format-eval-certify-lookup#row2
       notes: "one- and two-dimensional forms certified"
     - name: INT
-      argForms: ["number"]
+      argForms: ["number[]"]
       certifiedBy: REC/format-eval-certify-math#row12
-      notes: "certified at both signs, so the floor-rather-than-truncate reading is measured"
+      notes: "certified at both signs, so the floor-rather-than-truncate reading is measured; like Excel over the first 15 digits of the number"
     - name: ISBLANK
-      argForms: ["any"]
+      argForms: ["any[]"]
       certifiedBy: REC/format-eval-certify-logical#row16
       notes: ""
+    - name: ISERR
+      argForms: ["any[]"]
+      certifiedBy: REC/format-eval-certify-logical#row30
+      notes: ""
     - name: ISERROR
-      argForms: ["any"]
+      argForms: ["any[]"]
       certifiedBy: REC/format-eval-certify-logical#row22
       notes: "certified against a CACHED error value"
+    - name: ISEVEN
+      argForms: ["number"]
+      certifiedBy: REC/format-eval-certify-math#row49
+      notes: "an empty cell is even"
     - name: ISLOGICAL
-      argForms: ["any"]
+      argForms: ["any[]"]
       certifiedBy: REC/format-eval-certify-logical#row24
       notes: ""
+    - name: ISNA
+      argForms: ["any[]"]
+      certifiedBy: REC/format-eval-certify-logical#row32
+      notes: ""
+    - name: ISNONTEXT
+      argForms: ["any[]"]
+      certifiedBy: REC/format-eval-certify-logical#row35
+      notes: ""
     - name: ISNUMBER
-      argForms: ["any"]
+      argForms: ["any[]"]
       certifiedBy: REC/format-eval-certify-logical#row18
       notes: ""
+    - name: ISODD
+      argForms: ["number"]
+      certifiedBy: REC/format-eval-certify-math#row50
+      notes: ""
     - name: ISTEXT
-      argForms: ["any"]
+      argForms: ["any[]"]
       certifiedBy: REC/format-eval-certify-logical#row20
       notes: ""
+    - name: LARGE
+      argForms: ["array, number"]
+      certifiedBy: REC/format-eval-certify-math#row41
+      notes: ""
     - name: LEFT
-      argForms: ["text, number?"]
+      argForms: ["text[], number[]?"]
       certifiedBy: REC/format-eval-certify-text#row10
       notes: "the omitted count defaults to one (row 11)"
     - name: LEN
-      argForms: ["text"]
+      argForms: ["text[]"]
       certifiedBy: REC/format-eval-certify-text#row9
       notes: ""
     - name: LOWER
-      argForms: ["text"]
+      argForms: ["text[]"]
       certifiedBy: REC/format-eval-certify-text#row16
       notes: ""
     - name: MATCH
-      argForms: ["any, range, number"]
+      argForms: ["any[], array, number?"]
       certifiedBy: REC/format-eval-certify-lookup#row4
-      notes: "match types 0, 1 and -1 certified, and the not-found case (row 7); the omitted match type has no row"
+      notes: "match types 0, 1 and -1 certified, and the not-found case (row 7)"
     - name: MAX
-      argForms: ["number|range, ... (1)"]
+      argForms: ["array..."]
       certifiedBy: REC/format-eval-certify-math#row15
       notes: ""
+    - name: MEDIAN
+      argForms: ["array..."]
+      certifiedBy: REC/format-eval-certify-math#row44
+      notes: ""
     - name: MID
-      argForms: ["text, number, number"]
+      argForms: ["text[], number[], number[]"]
       certifiedBy: REC/format-eval-certify-text#row13
       notes: "a count reaching past the end of the text certified (row 14)"
     - name: MIN
-      argForms: ["number|range, ... (1)"]
+      argForms: ["array..."]
       certifiedBy: REC/format-eval-certify-math#row14
       notes: ""
     - name: MOD
-      argForms: ["number, number"]
+      argForms: ["number[], number[]"]
       certifiedBy: REC/format-eval-certify-math#row2
       notes: "certified at both signs of the dividend, so the sign-of-the-divisor reading is measured"
     - name: MONTH
-      argForms: ["serial"]
+      argForms: ["serial[]"]
       certifiedBy: REC/format-eval-certify-date#row9
-      notes: "certified under both FS-01 §4.4 date systems"
+      notes: "certified under both FS-01 §4.4 date systems, day 0 included"
+    - name: NA
+      argForms: ["()"]
+      certifiedBy: REC/format-eval-certify-logical#row34
+      notes: ""
     - name: NETWORKDAYS
-      argForms: ["serial, serial"]
+      argForms: ["serial, serial, range?"]
       certifiedBy: REC/format-eval-certify-date#row25
-      notes: "reversed bounds certified (row 26); the holidays argument has no row and is not certified"
+      notes: "reversed bounds certified (row 26), and a list of holidays"
     - name: NOT
-      argForms: ["logical"]
+      argForms: ["logical[]"]
       certifiedBy: REC/format-eval-certify-logical#row8
       notes: ""
     - name: NOW
@@ -217,23 +260,31 @@ scopes:
       certifiedBy: REC/format-eval-certify-date#row3
       notes: "bound to the run's reference date R at midnight UTC, with no fractional part (FS-11 §2.7 d); certified under both date systems"
     - name: OR
-      argForms: ["logical, ... (2)"]
+      argForms: ["array..."]
       certifiedBy: REC/format-eval-certify-logical#row6
-      notes: "no row covers more than two operands"
+      notes: "as AND"
+    - name: RANK
+      argForms: ["number, range, number?"]
+      certifiedBy: REC/format-eval-certify-math#row46
+      notes: "both orders"
     - name: RIGHT
-      argForms: ["text, number"]
+      argForms: ["text[], number[]?"]
       certifiedBy: REC/format-eval-certify-text#row12
-      notes: "the omitted count has no row"
+      notes: ""
     - name: ROUND
-      argForms: ["number, number"]
+      argForms: ["number[], number[]"]
       certifiedBy: REC/format-eval-certify-math#row5
-      notes: "half-away-from-zero certified at both signs (rows 6 and 7)"
+      notes: "half-away-from-zero certified at both signs (rows 6 and 7); like Excel over the first 15 digits of the number"
     - name: ROUNDDOWN
-      argForms: ["number, number"]
+      argForms: ["number[], number[]"]
       certifiedBy: REC/format-eval-certify-math#row10
-      notes: "certified at both signs. Its companion ROUNDUP is NOT in this scope: both of its rows differ from Excel in the last unit in the last place"
+      notes: "certified at both signs; like Excel over the first 15 digits of the number"
+    - name: ROUNDUP
+      argForms: ["number[], number[]"]
+      certifiedBy: REC/format-eval-certify-math#row35
+      notes: "the last bit can differ from Excel (math rows 8 and 9); a comparison reads 15 digits and does not see it"
     - name: ROW
-      argForms: ["reference?"]
+      argForms: ["range?"]
       certifiedBy: REC/format-eval-certify-lookup#row14
       notes: "the no-argument form is certified (row 15) and is what pins the re-anchored origin's row"
     - name: ROWS
@@ -241,73 +292,81 @@ scopes:
       certifiedBy: REC/format-eval-certify-lookup#row18
       notes: ""
     - name: SEARCH
-      argForms: ["text, text"]
+      argForms: ["text[], text[], number[]?"]
       certifiedBy: REC/format-eval-certify-text#row26
-      notes: "the two-argument form is certified; the start-position form has no row and is not certified"
+      notes: ""
+    - name: SMALL
+      argForms: ["array, number"]
+      certifiedBy: REC/format-eval-certify-math#row42
+      notes: ""
     - name: SUBSTITUTE
-      argForms: ["text, text, text, number?"]
+      argForms: ["text[], text[], text[], number[]?"]
       certifiedBy: REC/format-eval-certify-text#row27
       notes: "all-occurrences and nth-occurrence forms certified"
     - name: SUM
-      argForms: ["number|range, ... (1)"]
+      argForms: ["array..."]
       certifiedBy: REC/format-eval-certify-math#row16
-      notes: "NOT certified over a whole-column reference: REC/format-eval-certify-math#row31 sums column A and the engine answers 12.944999999999995 where Excel saved 12.945. The reference resolves — COUNTA over the same column agrees exactly — so what differs is float accumulation over twenty terms, which is FS-11 OPEN-9"
+      notes: "over a whole column the last bit can differ from Excel (row 31); a comparison reads 15 digits and does not see it"
     - name: SUMIF
-      argForms: ["range, criterion, range?"]
+      argForms: ["range, criterion[], range?"]
       certifiedBy: REC/format-eval-certify-math#row19
-      notes: "a literal text criterion with a separate sum range, and a criterion built by concatenation (row 20), are both certified"
+      notes: "criteria as COUNTIF"
     - name: SUMIFS
-      argForms: ["range, range, criterion, ... (1..2 pairs)"]
+      argForms: ["range, (range, criterion[])..."]
       certifiedBy: REC/format-eval-certify-math#row21
-      notes: "one and two criterion pairs certified; no row covers more"
+      notes: "criteria as COUNTIF"
     - name: SUMPRODUCT
-      argForms: ["range, range"]
+      argForms: ["array..."]
       certifiedBy: REC/format-eval-certify-math#row23
-      notes: "two equal-length vectors certified; no row covers three or a single argument"
+      notes: ""
     - name: TEXT
-      argForms: ["number|serial, text"]
+      argForms: ["number[], '0'|'0.00'|'#,##0'|'#,##0.00'|'0%'|'d'|'dd'|'ddd'|'dddd'|'m'|'mm'|'mmm'|'mmmm'|'yy'|'yyyy'|'yyyymm'|'yyyymmdd'|'yyyy-mm-dd'|'dd.mm.yyyy'|'mm/dd/yyyy'"]
       certifiedBy: REC/format-eval-certify-text#row2
-      notes: "date formats and a thousands separator and a fixed-decimal format are certified (rows 2, 3, 4 and 7). NOT certified: a locale-id prefix such as the one in row 5, where the engine returns the serial; a percent format with a fractional digit (row 6); and rounding to the format's precision (row 8)"
+      notes: "only these formats, and months and days in English. Any other format refuses the rule"
     - name: TODAY
       argForms: ["()"]
       certifiedBy: REC/format-eval-certify-date#row2
       notes: "bound to the run's reference date R (FS-11 §2.7 d); arithmetic on it certified (row 4) and the whole binding again under the 1904 date system"
     - name: TRIM
-      argForms: ["text"]
+      argForms: ["text[]"]
       certifiedBy: REC/format-eval-certify-text#row17
       notes: "leading and trailing spaces and interior runs both certified"
     - name: TRUE
       argForms: ["()"]
       certifiedBy: REC/format-eval-certify-logical#row26
       notes: ""
+    - name: TRUNC
+      argForms: ["number[], number[]?"]
+      certifiedBy: REC/format-eval-certify-math#row38
+      notes: ""
     - name: UPPER
-      argForms: ["text"]
+      argForms: ["text[]"]
       certifiedBy: REC/format-eval-certify-text#row15
       notes: ""
     - name: VALUE
-      argForms: ["text"]
+      argForms: ["text[]"]
       certifiedBy: REC/format-eval-certify-text#row29
-      notes: "a numeral in text is certified, and so is the error for text that is not one (row 30)"
+      notes: "a numeral in text is certified, and so is the error for text that is not one (row 30). KNOWN DIFFERENCE: Excel also reads an amount, a grouped number or a time written as text"
     - name: VLOOKUP
-      argForms: ["any, range, number, logical"]
+      argForms: ["any, range, number, logical?"]
       certifiedBy: REC/format-eval-certify-lookup#row8
-      notes: "exact and approximate certified, and the no-match error (row 11). Row 10 is the approximate match over UNSORTED data: what Excel saved there is recorded rather than reasoned about, and the engine reproduces it. The omitted fourth argument has no row"
+      notes: "exact and approximate certified, and the no-match error (row 11)"
     - name: WEEKDAY
-      argForms: ["serial, number?"]
+      argForms: ["serial[], 1|2|3|11|12|13|14|15|16|17?"]
       certifiedBy: REC/format-eval-certify-date#row11
-      notes: "return types 1, 2 and 3 certified, and the omitted return type (row 14); other return types not certified. Certified under both date systems"
+      notes: "return type 1 where it is left out (row 14). Certified under both date systems"
     - name: WEEKNUM
-      argForms: ["serial, number?"]
+      argForms: ["serial, 1|2|21?"]
       certifiedBy: REC/format-eval-certify-date#row15
-      notes: "return types 1 and 2 certified; other return types not certified"
+      notes: ""
     - name: WORKDAY
-      argForms: ["serial, number"]
+      argForms: ["serial, number, range?"]
       certifiedBy: REC/format-eval-certify-date#row23
-      notes: "forward and backward certified; the holidays argument has no row and is not certified. Certified under both date systems"
+      notes: "forward and backward, and a list of holidays. Certified under both date systems"
     - name: YEAR
-      argForms: ["serial"]
+      argForms: ["serial[]"]
       certifiedBy: REC/format-eval-certify-date#row10
-      notes: "certified under both FS-01 §4.4 date systems"
+      notes: "certified under both FS-01 §4.4 date systems, day 0 included"
   strict-v1: []
 
 # Excluded BY DEFINITION rather than merely unimplemented (§3.4), and applying to both scopes

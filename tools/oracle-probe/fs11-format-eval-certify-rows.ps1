@@ -32,8 +32,8 @@ $LogicalRows = @(
     @{ In = @(1, 0);                 Formula = '=IFERROR(A{r}/B{r},"caught")';         Functions = 'IFERROR';            Note = 'the error arm' }
     @{ In = @(1, 4);                 Formula = '=IFERROR(A{r}/B{r},"caught")';         Functions = 'IFERROR';            Note = 'the value arm' }
     @{ In = @('=1/0');               Formula = '=IFERROR(A{r},"caught")';              Functions = 'IFERROR';            Note = 'a CACHED #DIV/0! as the input (FS-11 section 2.7 a)' }
-    @{ In = @('=NA()');              Formula = '=IFNA(A{r},"absent")'; Text = '_xlfn.IFNA(A{r},"absent")'; Functions = ''; Note = 'a CACHED #N/A as the input. The VALUE parity holds; the row certifies no NAME because Excel stores post-2007 functions prefixed, the shim reports _XLFN.IFNA for it, and FS-11 OPEN-21 is which spelling a scope entry carries' }
-    @{ In = @(7);                    Formula = '=IFNA(A{r},"absent")'; Text = '_xlfn.IFNA(A{r},"absent")'; Functions = ''; Note = 'the value arm, same prefix and the same OPEN-21 reason for certifying no name' }
+    @{ In = @('=NA()');              Formula = '=IFNA(A{r},"absent")'; Text = '_xlfn.IFNA(A{r},"absent")'; Functions = 'IFNA'; Note = 'a CACHED #N/A as the input. A file stores the function with the prefix _xlfn., which is not part of its name' }
+    @{ In = @(7);                    Formula = '=IFNA(A{r},"absent")'; Text = '_xlfn.IFNA(A{r},"absent")'; Functions = 'IFNA'; Note = 'the value arm, with the same prefix' }
     @{ In = @($null);                Formula = '=ISBLANK(A{r})';                       Functions = 'ISBLANK';            Note = 'a genuinely empty cell' }
     @{ In = @(0);                    Formula = '=ISBLANK(A{r})';                       Functions = 'ISBLANK';            Note = 'zero is not blank' }
     @{ In = @(5);                    Formula = '=ISNUMBER(A{r})';                      Functions = 'ISNUMBER';           Note = 'a number' }
@@ -48,6 +48,18 @@ $LogicalRows = @(
     @{ In = @();                     Formula = '=OR(FALSE(),TRUE())';                  Functions = 'OR,TRUE,FALSE';      Note = 'the two nullary constants again' }
     @{ In = @(3, 4);                 Formula = '=IF(AND(A{r}>0,B{r}>0),"both","not")'; Functions = 'IF,AND';             Note = 'nesting' }
     @{ In = @(3, -4);                Formula = '=IF(OR(A{r}<0,B{r}<0),"some","none")'; Functions = 'IF,OR';              Note = 'nesting' }
+    @{ In = @('=1/0');               Formula = '=ISERR(A{r})';                         Functions = 'ISERR';              Note = 'a cached #DIV/0!' }
+    @{ In = @('=NA()');              Formula = '=ISERR(A{r})';                         Functions = 'ISERR';              Note = '#N/A is the one error it does not count' }
+    @{ In = @('=NA()');              Formula = '=ISNA(A{r})';                          Functions = 'ISNA';               Note = 'a cached #N/A' }
+    @{ In = @('=1/0');               Formula = '=ISNA(A{r})';                          Functions = 'ISNA';               Note = 'another error is not #N/A' }
+    @{ In = @();                     Formula = '=NA()';                                Functions = 'NA';                 Note = 'the error itself' }
+    @{ In = @(5);                    Formula = '=ISNONTEXT(A{r})';                     Functions = 'ISNONTEXT';          Note = 'a number' }
+    @{ In = @('five');               Formula = '=ISNONTEXT(A{r})';                     Functions = 'ISNONTEXT';          Note = 'text' }
+    @{ In = @($null);                Formula = '=ISNONTEXT(A{r})';                     Functions = 'ISNONTEXT';          Note = 'an empty cell is no text' }
+    @{ In = @('five', $true);        Formula = '=AND(A{r}:B{r})';                      Functions = 'AND';                Note = 'over a range a text does not count' }
+    @{ In = @('five', $null, 0);     Formula = '=OR(A{r}:C{r})';                       Functions = 'OR';                 Note = 'nor do a text and an empty cell here' }
+    @{ In = @($false);               Formula = '=AND(A{r},1/0)';                       Functions = 'AND';                Note = 'every argument is looked at, so the error is the answer' }
+    @{ In = @($null, 5);             Formula = '=IF(A{r},B{r})';                       Functions = 'IF';                 Note = 'the branch left out is FALSE' }
 )
 
 # --- math ----------------------------------------------------------------------------------------
@@ -86,6 +98,25 @@ $MathRows = @(
     @{ In = @();                     Formula = '=COUNTA(A:A)';                         Functions = 'COUNTA';             Note = 'WHOLE-COLUMN reference, the header text included' }
     @{ In = @();                     Formula = '=MIN($J$2:$J$11)';                     Functions = 'MIN';                Note = 'negative minimum' }
     @{ In = @();                     Formula = '=MAX($J$2:$J$11)';                     Functions = 'MAX';                Note = 'the shared value block' }
+    @{ In = @($null, 2.1);           Formula = '=ROUNDUP(B{r},0)';                     Functions = 'ROUNDUP';            Note = 'to a whole number, positive. From here on column A stays empty, because two rows above read all of it' }
+    @{ In = @($null, -2.1);          Formula = '=ROUNDUP(B{r},0)';                     Functions = 'ROUNDUP';            Note = 'to a whole number, negative' }
+    @{ In = @($null, 2.341, 2);      Formula = '=ROUNDUP(B{r},C{r})=2.35';             Functions = 'ROUNDUP';            Note = 'the last bit of rows 8 and 9 does not show in a comparison, which reads fifteen digits' }
+    @{ In = @($null, -2.9);          Formula = '=TRUNC(B{r})';                         Functions = 'TRUNC';              Note = 'toward zero where INT goes down' }
+    @{ In = @($null, 2.349, 2);      Formula = '=TRUNC(B{r},C{r})';                    Functions = 'TRUNC';              Note = 'two places' }
+    @{ In = @($null, 3, $null, 5);   Formula = '=COUNTBLANK(A{r}:D{r})';               Functions = 'COUNTBLANK';         Note = 'two empty cells of four' }
+    @{ In = @($null, 2);             Formula = '=LARGE($J$2:$J$11,B{r})';              Functions = 'LARGE';              Note = 'the second largest' }
+    @{ In = @($null, 2);             Formula = '=SMALL($J$2:$J$11,B{r})';              Functions = 'SMALL';              Note = 'the second smallest' }
+    @{ In = @($null, 99);            Formula = '=SMALL($J$2:$J$11,B{r})';              Functions = 'SMALL';              Note = 'more than there are, so #NUM!' }
+    @{ In = @();                     Formula = '=MEDIAN($J$2:$J$11)';                  Functions = 'MEDIAN';             Note = 'an even count: the mean of the middle two' }
+    @{ In = @($null, 9, 1, 5);       Formula = '=MEDIAN(B{r}:D{r})';                   Functions = 'MEDIAN';             Note = 'an odd count' }
+    @{ In = @($null, 7);             Formula = '=RANK(B{r},$J$2:$J$11)';               Functions = 'RANK';               Note = 'counted from the largest' }
+    @{ In = @($null, 7);             Formula = '=RANK(B{r},$J$2:$J$11,1)';             Functions = 'RANK';               Note = 'counted from the smallest' }
+    @{ In = @($null, 8);             Formula = '=RANK(B{r},$J$2:$J$11)';               Functions = 'RANK';               Note = 'a number that is not among them, so #N/A' }
+    @{ In = @($null, 4);             Formula = '=ISEVEN(B{r})';                        Functions = 'ISEVEN';             Note = 'the stripes of a table: ISEVEN(ROW())' }
+    @{ In = @($null, -3.7);          Formula = '=ISODD(B{r})';                         Functions = 'ISODD';              Note = 'the part after the point does not count' }
+    @{ In = @();                     Formula = '=SUMPRODUCT(($K$2:$K$11="a")*$J$2:$J$11)'; Functions = 'SUMPRODUCT';     Note = 'a comparison cell by cell, the usual form' }
+    @{ In = @($null, $null);         Formula = '=COUNTIF($J$2:$J$11,B{r})';            Functions = 'COUNTIF';            Note = 'an empty criterion cell is the number 0' }
+    @{ In = @($null, 1000000);       Formula = '=INT(B{r}*1.1)';                       Functions = 'INT';                Note = '1.1 million, one bit short of it: INT reads fifteen digits' }
 )
 
 # --- date ----------------------------------------------------------------------------------------
@@ -115,7 +146,7 @@ $DateRows = @(
     @{ In = @([datetime]'2026-09-11', 3); Formula = '=EDATE(A{r},B{r})';               Functions = 'EDATE';              Note = 'three months on'; In1904 = $true }
     @{ In = @([datetime]'2026-01-31', 1); Formula = '=EDATE(A{r},B{r})';               Functions = 'EDATE';              Note = 'a month end that has no 31st to land on' }
     @{ In = @('="2026-09-11"');      Formula = '=DATEVALUE(A{r})';                     Functions = 'DATEVALUE';          Note = 'an ISO date as TEXT — the input is a formula because Value2 would parse a bare date string into a serial'; In1904 = $true }
-    @{ In = @('="not a date"');      Formula = '=DATEVALUE(A{r})';                     Functions = 'DATEVALUE'; Verdict = 'not-certified'; Note = 'text that is not a date. MEASURED: Excel saves #VALUE!; the engine FAULTS (ERR_ENGINE) instead of answering with the error, which under FS-11 section 2.7 (g) case 2 refuses the whole rule' }
+    @{ In = @('="not a date"');      Formula = '=DATEVALUE(A{r})';                     Functions = 'DATEVALUE';          Note = 'text that is not a date, so #VALUE!' }
     @{ In = @([datetime]'2026-09-11', 5); Formula = '=WORKDAY(A{r},B{r})';             Functions = 'WORKDAY';            Note = 'five working days on, weekends skipped'; In1904 = $true }
     @{ In = @([datetime]'2026-09-11', -5); Formula = '=WORKDAY(A{r},B{r})';            Functions = 'WORKDAY';            Note = 'five working days back' }
     @{ In = @([datetime]'2026-09-01', [datetime]'2026-09-30'); Formula = '=NETWORKDAYS(A{r},B{r})'; Functions = 'NETWORKDAYS'; Note = 'a whole month of working days' }
@@ -132,7 +163,7 @@ $TextRows = @(
     @{ In = @([datetime]'2026-09-11'); Formula = '=TEXT(A{r},"[$-409]mmm")';           Functions = 'TEXT'; Verdict = 'not-certified'; Note = 'an explicit en-US locale id. MEASURED: Excel saves "Sep"; the engine answers "46276" — it does not recognise the [$-409] prefix and falls back to the serial' }
     @{ In = @(0.1234);               Formula = '=TEXT(A{r},"0.0%")';                   Functions = 'TEXT'; Verdict = 'not-certified'; Note = 'a percentage. MEASURED: Excel saves "12.3%"; the engine answers "12%" — the fractional digit of the format is dropped' }
     @{ In = @([datetime]'2026-09-11'); Formula = '=TEXT(A{r},"mm/dd/yyyy")';           Functions = 'TEXT';               Note = 'a US date format' }
-    @{ In = @(2.5);                  Formula = '=TEXT(A{r},"0")';                      Functions = 'TEXT'; Verdict = 'not-certified'; Note = 'rounding inside a format. MEASURED: Excel saves "3"; the engine answers "2.5" — it does not round to the format precision' }
+    @{ In = @(2.5);                  Formula = '=TEXT(A{r},"0")';                      Functions = 'TEXT';               Note = 'a half rounds away from zero' }
     @{ In = @('Hello');              Formula = '=LEN(A{r})';                           Functions = 'LEN';                Note = 'character count' }
     @{ In = @('Hello', 3);           Formula = '=LEFT(A{r},B{r})';                     Functions = 'LEFT';               Note = 'a prefix' }
     @{ In = @('Hello');              Formula = '=LEFT(A{r})';                          Functions = 'LEFT';               Note = 'the omitted count defaults to one' }
@@ -155,6 +186,10 @@ $TextRows = @(
     @{ In = @('hello world', 'o', '0', 2); Formula = '=SUBSTITUTE(A{r},B{r},C{r},D{r})'; Functions = 'SUBSTITUTE';       Note = 'the nth occurrence only' }
     @{ In = @('="123.5"');           Formula = '=VALUE(A{r})';                         Functions = 'VALUE';              Note = 'a numeral as TEXT — a formula, because Value2 would store a bare "123.5" as the number' }
     @{ In = @('not a number');       Formula = '=VALUE(A{r})';                         Functions = 'VALUE';              Note = 'text that is not a numeral, so #VALUE!' }
+    @{ In = @([datetime]'2026-09-11'); Formula = '=TEXT(A{r},"ddd")';                  Functions = 'TEXT';               Note = 'the day of the week, as a calendar heads its columns' }
+    @{ In = @([datetime]'2026-09-11'); Formula = '=TEXT(A{r},"mmmm")';                 Functions = 'TEXT';               Note = 'the month' }
+    @{ In = @(1234.5678);            Formula = '=TEXT(A{r},"#,##0.00")';               Functions = 'TEXT';               Note = 'thousands and decimals' }
+    @{ In = @(0.125);                Formula = '=TEXT(A{r},"0%")';                     Functions = 'TEXT';               Note = 'a whole percentage' }
 )
 
 # --- lookup --------------------------------------------------------------------------------------
@@ -212,17 +247,20 @@ $OperatorRows = @(
     @{ In = @($null);                Formula = '=A{r}=0';                              Functions = '';                   Note = 'a Blank compares equal to 0' }
     @{ In = @($null);                Formula = '=A{r}=""';                             Functions = '';                   Note = 'and equal to the empty string' }
     @{ In = @($true, 1);             Formula = '=A{r}+B{r}';                           Functions = '';                   Note = 'TRUE coerces to 1 in arithmetic' }
-    @{ In = @($true);                Formula = '=A{r}=1';                              Functions = ''; Verdict = 'not-certified'; Note = 'MEASURED: Excel saves FALSE — its cross-type ordering puts every boolean above every number — and the engine answers TRUE, comparing TRUE numerically as 1' }
+    @{ In = @($true);                Formula = '=A{r}=1';                              Functions = '';                   Note = 'a boolean never equals a number' }
     @{ In = @('="5"', 5);            Formula = '=A{r}+B{r}';                           Functions = '';                   Note = 'a numeral as TEXT coerces in arithmetic' }
-    @{ In = @('="5"', 5);            Formula = '=A{r}=B{r}';                           Functions = ''; Verdict = 'not-certified'; Note = 'MEASURED: Excel saves FALSE — a text 5 and a number 5 are different types and never equal — and the engine answers TRUE, coercing the text first' }
+    @{ In = @('="5"', 5);            Formula = '=A{r}=B{r}';                           Functions = '';                   Note = 'a text never equals a number' }
     @{ In = @('abc', 1);             Formula = '=A{r}+B{r}';                           Functions = '';                   Note = 'text that is not a numeral gives #VALUE!' }
     @{ In = @(1, 0);                 Formula = '=A{r}/B{r}';                           Functions = '';                   Note = 'gives #DIV/0!' }
     @{ In = @('=NA()', 1);           Formula = '=A{r}+B{r}';                           Functions = '';                   Note = 'a cached #N/A propagates' }
-    @{ In = @('=NOSUCHFUNCTION()');  Formula = '=A{r}&""';                             Functions = ''; Verdict = 'not-certified'; Note = 'MEASURED: Excel saves the ERROR #NAME?; the engine answers the TEXT "#NAME?". The error DID reach the engine as an error (FS-11 OPEN-10 implemented fallback); what diverges is the engine concatenation operator, which stringifies it where Excel propagates it' }
+    @{ In = @('=NOSUCHFUNCTION()');  Formula = '=A{r}&""';                             Functions = '';                   Note = 'a cached #NAME? propagates through a concatenation' }
     @{ In = @('b', 'a');             Formula = '=A{r}>B{r}';                           Functions = '';                   Note = 'text ordering' }
     @{ In = @('a', 'A');             Formula = '=A{r}=B{r}';                           Functions = '';                   Note = 'text equality is case-insensitive' }
     @{ In = @($true, $false);        Formula = '=A{r}>B{r}';                           Functions = '';                   Note = 'boolean ordering' }
     @{ In = @(5, 'a');               Formula = '=A{r}<B{r}';                           Functions = '';                   Note = "Excel's cross-type ordering: every number sorts below every text" }
+    @{ In = @('a', $true);           Formula = '=A{r}<B{r}';                           Functions = '';                   Note = 'and every text below every boolean' }
+    @{ In = @(0.1, 0.2, 0.3);        Formula = '=A{r}+B{r}=C{r}';                      Functions = '';                   Note = 'a comparison reads fifteen digits' }
+    @{ In = @(0.1, 0.2);             Formula = '=(A{r}+B{r})&""';                      Functions = '';                   Note = 'and a number becomes a text of fifteen digits' }
 )
 
 # --- the families, and the blocks each sheet needs beside its rows --------------------------------

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Rendlio.Model;
 
 namespace Rendlio.Layout;
@@ -17,7 +18,7 @@ namespace Rendlio.Layout;
 /// </remarks>
 internal enum CfCompareClass
 {
-    /// <summary>IEEE-754 doubles, no epsilon (§5.1).</summary>
+    /// <summary>Numbers, compared over fifteen significant digits (§5.1).</summary>
     Number,
 
     /// <summary>Strings, ordinal after <see cref="CfTextFold"/>'s fold (§5.1).</summary>
@@ -159,7 +160,7 @@ internal static class CfCellIs
     /// §5.1's Δ shift of a cell-reference operand for one evaluated cell, with the wrap.
     /// </summary>
     /// <param name="operand">The operand; its <see cref="CfOperand.Ref"/> is the address as written.</param>
-    /// <param name="anchor">The rule's anchor — the top-left cell of the first range in its sqref.</param>
+    /// <param name="anchor">The rule's anchor — the top-left cell of the ranges in its sqref.</param>
     /// <param name="cell">The evaluated cell, C.</param>
     /// <returns>The address whose cached value the operand takes.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="operand"/> is null.</exception>
@@ -172,10 +173,8 @@ internal static class CfCellIs
     /// <para><b>The non-negative mod is the whole of why this is not one expression.</b> C#'s
     /// <c>%</c> takes the sign of its left operand, so <c>(part − 1 + Δ)</c> below zero would land
     /// on row or column 0. It goes below zero when Δ is <em>negative</em> and the operand's part is
-    /// near 1 — not merely when the operand sits above its anchor, which at Δ ≥ 0 is fine. A
-    /// negative Δ needs an evaluated cell above or left of the anchor, and the anchor is the
-    /// <em>first</em> range's top-left, so it takes a multi-range <c>@sqref</c> whose first range is
-    /// below or right of a later one — which <c>CF/cellis-cellref</c> now carries. The arithmetic
+    /// near 1 — not merely when the operand sits above its anchor, which at Δ ≥ 0 is fine. No cell
+    /// of a rule is above or left of its anchor, so only a caller of its own gets there. The arithmetic
     /// runs in <see cref="long"/> so that an address outside the grid, which <see cref="CellRef"/>
     /// is a plain struct and cannot forbid, wraps by this section's rule instead of by
     /// <see cref="int"/> overflow.</para>
@@ -333,11 +332,13 @@ internal static class CfCellIs
             CfOperandKind.Text when operand.Str is string text => CfComparand.OfText(text),
             CfOperandKind.Boolean when operand.Bool is bool flag => CfComparand.OfBoolean(flag),
 
-            // §5.1: "anchor = top-left cell of the FIRST range in sqref". A rule whose every sqref
-            // token was refused (FS-01 §4.2) has no anchor and covers no cell either, so it cannot
-            // be evaluated at one — Δ is undefined rather than zero.
+            // §5.1: the anchor is the top-left cell of the rectangle around all of sqref. A rule
+            // whose every sqref token was refused (FS-01 §4.2) has no anchor and covers no cell
+            // either, so it cannot be evaluated at one — Δ is undefined rather than zero.
             CfOperandKind.Reference when operand.Ref is not null && rule.Ranges.Count > 0 =>
-                OperandValue(values.At(Shift(operand, rule.Ranges[0].From, cell)), reading),
+                OperandValue(
+                    values.At(Shift(operand, (prepared ?? new CfPreparedRule()).AnchorOf(rule), cell)),
+                    reading),
 
             // The re-anchoring is the engine's (FS-04 §5.11): this module hands over the origin once
             // and the evaluated cell now, and never rewrites the formula. A rule reaching here with
@@ -438,25 +439,39 @@ internal static class CfCellIs
         _ => 2,
     };
 
-    /// <summary>§5.1: "Number vs Number: IEEE-754 comparison, no epsilon".</summary>
+    /// <summary>§5.1's comparison of two numbers, over their first fifteen significant digits.</summary>
     /// <remarks>
-    /// The language operators, not <see cref="double.CompareTo(double)"/>: IEEE-754 leaves NaN
-    /// unordered against everything including itself, so every operator but <c>notEqual</c> is
-    /// false on it — while <c>CompareTo</c> orders NaN below negative infinity and calls it equal
+    /// A sum that Excel shows as 0.3 is stored as 0.30000000000000004, and Excel calls it equal to
+    /// 0.3 in a rule as it does in a cell. After that the language operators decide, not
+    /// <see cref="double.CompareTo(double)"/>: IEEE-754 leaves NaN unordered against everything
+    /// including itself, so every operator but <c>notEqual</c> is false on it — while <c>CompareTo</c> orders NaN below negative infinity and calls it equal
     /// to itself. FS-01 §4.3 parses a cached <c>v</c> as an invariant round-trip double, which
     /// admits the three non-finite spellings, so this is reachable from a file rather than
     /// theoretical.
     /// </remarks>
-    private static bool Numbers(CfOperator op, double left, double right) => op switch
+    private static bool Numbers(CfOperator op, double left, double right)
     {
-        CfOperator.LessThan => left < right,
-        CfOperator.LessThanOrEqual => left <= right,
-        CfOperator.Equal => left == right,
-        CfOperator.NotEqual => left != right,
-        CfOperator.GreaterThanOrEqual => left >= right,
-        CfOperator.GreaterThan => left > right,
-        _ => throw Undecomposed(op),
-    };
+        // Two numbers further apart than this differ within fifteen digits, and in the same order.
+        double gap = Math.Abs(left - right);
+        if (gap > 0 && gap <= 1e-14 * Math.Max(Math.Abs(left), Math.Abs(right)))
+        {
+            (left, right) = (FifteenDigits(left), FifteenDigits(right));
+        }
+
+        return op switch
+        {
+            CfOperator.LessThan => left < right,
+            CfOperator.LessThanOrEqual => left <= right,
+            CfOperator.Equal => left == right,
+            CfOperator.NotEqual => left != right,
+            CfOperator.GreaterThanOrEqual => left >= right,
+            CfOperator.GreaterThan => left > right,
+            _ => throw Undecomposed(op),
+        };
+
+        static double FifteenDigits(double value) =>
+            double.Parse(value.ToString("E14", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+    }
 
     /// <summary>
     /// §5.1: "Text vs Text: ordinal comparison of the two strings after Unicode simple case

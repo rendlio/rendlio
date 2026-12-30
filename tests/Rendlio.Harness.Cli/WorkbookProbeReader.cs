@@ -767,7 +767,8 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
     /// <c>OoxmlNamespaces.Understood</c>. So §2.3 drops it, and the source is refused at the first
     /// walk. Measured 2026-11-22; <c>WorkbookProbeReaderTests</c> reads the saves under
     /// <c>spec/fixtures/</c>, <c>REAL/</c> apart, again on every run, and one that answers
-    /// differently fails there by name. No drawing part among them reaches this branch: those that
+    /// differently fails there by name. The saves under <c>REC/</c> whose wrapper was taken out, with
+    /// the folder it holds, are named there too. No drawing part among them reaches this branch: those that
     /// carry a wrapper are named in the same tests, and each wrapper has an
     /// <c>mc:Fallback</c>.</para>
     /// <para>What is open is whether such a drop — content the <em>engine</em> does not read either —

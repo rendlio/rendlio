@@ -119,7 +119,7 @@ public sealed class PreparedRule
     public int SheetIndex { get; }
 
     /// <summary>
-    /// The rule's anchor — FS-04 §5.1's, the top-left cell of the first range in <c>sqref</c>.
+    /// The rule's anchor — FS-04 §5.1's, the top-left cell of the ranges in <c>sqref</c>.
     /// Every cell handed to <see cref="FormattingEvaluation.Evaluate"/> is a Δ from this.
     /// </summary>
     public CellRef Origin { get; }
@@ -181,7 +181,7 @@ public sealed class PreparedRuleExpression
     public int SheetIndex => Rule.SheetIndex;
 
     /// <summary>
-    /// The rule's anchor — FS-04 §5.1's, the top-left cell of the first range in <c>sqref</c>.
+    /// The rule's anchor — FS-04 §5.1's, the top-left cell of the ranges in <c>sqref</c>.
     /// Every cell handed to <see cref="FormattingEvaluation.Evaluate"/> is a Δ from this.
     /// </summary>
     public CellRef Origin => Rule.Origin;
@@ -506,7 +506,7 @@ public sealed class FormattingEvaluation : IDisposable
     /// </summary>
     /// <param name="sheetIndex">The sheet the rule is on, indexing <see cref="WorkbookModel.Sheets"/>.</param>
     /// <param name="origin">
-    /// The rule's anchor — FS-04 §5.1's, the top-left cell of the first range in <c>sqref</c>.
+    /// The rule's anchor — FS-04 §5.1's, the top-left cell of the ranges in <c>sqref</c>.
     /// </param>
     /// <returns>The handle every formula of that rule is prepared through.</returns>
     /// <exception cref="ObjectDisposedException">This evaluation has been disposed.</exception>
@@ -667,7 +667,7 @@ public sealed class FormattingEvaluation : IDisposable
                 out refusal);
         }
 
-        if (OutOfProfile(prepared.Functions) is { } outOfProfile)
+        if ((OutOfProfile(prepared.Functions) ?? OutOfForm(prepared.Calls)) is { } outOfProfile)
         {
             return Refuse(rule, outOfProfile, out refusal);
         }
@@ -785,14 +785,14 @@ public sealed class FormattingEvaluation : IDisposable
             }
             catch (Exception failure)
             {
-                return Faulted(expression.Rule, Describe(failure));
+                return Faulted(expression.Rule, Refusal(failure));
             }
 
             if (answered.Count != batch.Length)
             {
-                return Faulted(expression.Rule, string.Create(
+                return Faulted(expression.Rule, Fault(string.Create(
                     CultureInfo.InvariantCulture,
-                    $"the engine answered {answered.Count} of {batch.Length} cells; FS-11 §4 rule 2 makes the results positional and exactly one per requested cell"));
+                    $"the engine answered {answered.Count} of {batch.Length} cells; FS-11 §4 rule 2 makes the results positional and exactly one per requested cell")));
             }
 
             foreach (EngineValue value in answered)
@@ -889,14 +889,14 @@ public sealed class FormattingEvaluation : IDisposable
         }
         catch (Exception failure)
         {
-            return Refused(expression.Rule, Describe(failure));
+            return Refused(expression.Rule, Refusal(failure));
         }
 
         if (answered.Count != 1)
         {
-            return Refused(expression.Rule, string.Create(
+            return Refused(expression.Rule, Fault(string.Create(
                 CultureInfo.InvariantCulture,
-                $"the engine answered {answered.Count} of 1 cells; FS-11 §4 rule 2 makes the results positional and exactly one per requested cell"));
+                $"the engine answered {answered.Count} of 1 cells; FS-11 §4 rule 2 makes the results positional and exactly one per requested cell")));
         }
 
         return new ExpressionAnswer(answered[0].ToCellValue(), null);
@@ -1060,28 +1060,35 @@ public sealed class FormattingEvaluation : IDisposable
     }
 
     /// <summary>Ends a rule on an engine fault, discarding every batch it had already answered.</summary>
-    private ExpressionEvaluation Faulted(PreparedRule rule, string detail)
+    private ExpressionEvaluation Faulted(PreparedRule rule, ExpressionRefusal cause)
     {
         rule.AnyRefused = true;
 
-        return new ExpressionEvaluation(
-            [],
-            new ExpressionRefusal(ExpressionRefusalKind.EngineFault, string.Empty, detail),
-            Repost(rule));
+        return new ExpressionEvaluation([], cause, Repost(rule));
     }
+
+    /// <summary>
+    /// Why the engine did not answer: a fault, or a question it refused because Excel reads the
+    /// values that came up in a way nothing here reproduces (FS-11 §5.2). Both end the rule.
+    /// </summary>
+    private static ExpressionRefusal Refusal(Exception failure) =>
+        failure is RecalcEngineException { Status: ShimAbi.ErrRefused }
+            ? new ExpressionRefusal(ExpressionRefusalKind.UncertifiedForm, failure.Message, string.Empty)
+            : Fault(Describe(failure));
+
+    private static ExpressionRefusal Fault(string detail) =>
+        new(ExpressionRefusalKind.EngineFault, string.Empty, detail);
 
     /// <summary>
     /// <see cref="Faulted"/> for <see cref="EvaluateAt"/>: the same (g) case 2 refusal, told to a
     /// caller that asked about one cell and has no cell list to truncate.
     /// </summary>
-    private ExpressionAnswer Refused(PreparedRule rule, string detail)
+    private ExpressionAnswer Refused(PreparedRule rule, ExpressionRefusal cause)
     {
         rule.AnyRefused = true;
         Repost(rule);
 
-        return new ExpressionAnswer(
-            null,
-            new ExpressionRefusal(ExpressionRefusalKind.EngineFault, string.Empty, detail));
+        return new ExpressionAnswer(null, cause);
     }
 
     /// <summary>
@@ -1181,6 +1188,28 @@ public sealed class FormattingEvaluation : IDisposable
                     ExpressionRefusalKind.OutsideProfile,
                     function,
                     "the formatting scope of " + RecalcProfile.SourcePath + " does not name it");
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// FS-11 §2.7 (c) row 1 for the form of a call: §6's <c>argForms</c> state what a passing row
+    /// covers, and a form with no row is not certified even where its function is.
+    /// </summary>
+    private ExpressionRefusal? OutOfForm(IReadOnlyList<FunctionCall> calls)
+    {
+        RecalcProfile profile = _profile ?? throw Unreachable(nameof(_profile));
+
+        foreach (FunctionCall call in calls)
+        {
+            if (profile.OutsideForms(RecalcProfile.FormattingScope, call) is { } with)
+            {
+                return new ExpressionRefusal(
+                    ExpressionRefusalKind.UncertifiedForm,
+                    "function " + call.Function + " with " + with,
+                    "no row of its certification in " + RecalcProfile.SourcePath + " covers it");
             }
         }
 

@@ -9,11 +9,10 @@ namespace Rendlio.Layout.Tests;
 /// cannot reach: one rule, one cell, and one stated engine answer per class.
 /// </summary>
 /// <remarks>
-/// <para>§5.11 reads four classes and says something different about each — a Boolean is its value,
-/// a Number matches when it is not zero, an Error does not match, and a Text or an Empty does not
-/// match <em>and</em> costs the rule one <c>approximated</c> occurrence naming FS-04 <b>Open 43</b>.
-/// A committed workbook can carry at most the classes its own conditions happen to produce; these
-/// state each one outright, which is the only way the three dispositions are told apart.</para>
+/// <para>§5.11 reads every class as Excel does — a Boolean is its value, a Number matches when it is
+/// not zero, a Text when it is <c>TRUE</c>, an Error and an Empty never. A committed workbook can
+/// carry at most the classes its own conditions happen to produce; these state each one
+/// outright.</para>
 /// <para><b>Nothing here computes a formula.</b> The answer is the test's, handed to the front
 /// through <see cref="ICfExpressionEvaluator"/> — FS-11 §1 constraint 1 forbids this codebase an
 /// evaluator, and a fake that interpreted the text would be one.</para>
@@ -25,14 +24,14 @@ public sealed class CfExpressionMatchingTests
 
     private const string Condition = "SOMETHING(A1)";
 
-    public static TheoryData<string> Truthy => new() { "boolean-true", "number-nonzero", "number-negative" };
+    public static TheoryData<string> Truthy => new() { "boolean-true", "number-nonzero", "number-negative", "text-true" };
 
     public static TheoryData<string> Falsy =>
         new() { "boolean-false", "number-zero", "error", "text", "empty" };
 
     [Theory]
     [MemberData(nameof(Truthy))]
-    public void A_condition_answering_true_or_a_non_zero_number_matches(string answer)
+    public void A_condition_that_answers_true_matches(string answer)
     {
         // §5.11: "Boolean → its value. Number → the rule matches C exactly when the value is **not
         // zero**". The negative number is the row a `> 0` reading would fail while a `!= 0` reading
@@ -44,69 +43,55 @@ public sealed class CfExpressionMatchingTests
     [MemberData(nameof(Falsy))]
     public void A_condition_answering_anything_else_does_not_match(string answer)
     {
-        // The other five classes, each for its own reason: FALSE is its value, zero is §5.11's own
-        // "not zero" read the other way, an Error "does not match C — the answer §5.1 already gives
-        // for an error-valued cell … extended rather than invented", and a Text and an Empty are
-        // Open 43's two sub-items.
+        // Measured in Excel 16.0.20625: of the texts only TRUE paints, and neither an error nor an
+        // empty cell does.
         Evaluated(Answer(answer)).Evaluate(A1.Parse("A1")).Matched.ShouldBeEmpty();
     }
 
     [Theory]
-    [InlineData("text")]
-    [InlineData("empty")]
-    public void Open_43s_two_classes_cost_the_rule_one_approximated_occurrence(string answer)
+    [MemberData(nameof(Truthy))]
+    [MemberData(nameof(Falsy))]
+    public void Every_answer_is_read_as_Excel_reads_it_and_none_is_an_approximation(string answer)
     {
-        // §5.11: "A Text result and an Empty result do not match C either, and there the extension
-        // runs out … so the rule counts one `approximated` occurrence against `F-CF-expression`,
-        // once, with the row named in the detail, and still renders for the cells its condition did
-        // claim."
-        var report = new ReportBuilder(CfWarnings.Messages);
-        CfEvaluator evaluator = Evaluated(Answer(answer), report);
-
-        // Three cells, so a per-cell cadence would show up as three.
-        foreach (string at in (string[])["A1", "A2", "A3"])
-        {
-            evaluator.Evaluate(A1.Parse(at));
-        }
-
-        FeatureEntry entry = report.Build(Envelope()).Features
-            .Where(static feature =>
-                string.Equals(feature.Id, Features.F_CF_Expression, StringComparison.Ordinal)
-                && feature.Status == FeatureStatus.Approximated)
-            .ToList()
-            .ShouldHaveSingleItem();
-
-        entry.Count.ShouldBe(1);
-        entry.Detail.ShouldBe(CfRuleCollection.ExpressionCoercionDetail);
-        entry.Detail.ShouldNotBeNull().ShouldContain("Open 43", Case.Sensitive);
-    }
-
-    [Theory]
-    [InlineData("boolean-false")]
-    [InlineData("number-zero")]
-    [InlineData("error")]
-    public void The_three_classes_section_5_11_does_state_cost_no_occurrence(string answer)
-    {
-        // The contrast that makes the theory above a claim. FALSE, zero and an Error are all read by
-        // a sentence of §5.11, so the rule rendered exactly what the section asks for and owes
-        // nothing beyond its own `rendered` occurrence — an `approximated` here would report a
-        // deviation that did not happen.
         var report = new ReportBuilder(CfWarnings.Messages);
         CfEvaluator evaluator = Evaluated(Answer(answer), report);
 
         evaluator.Evaluate(A1.Parse("A1"));
 
-        CompatibilityReport built = report.Build(Envelope());
-
-        built.Features.ShouldNotContain(static feature =>
-            string.Equals(feature.Id, Features.F_CF_Expression, StringComparison.Ordinal)
-            && feature.Status == FeatureStatus.Approximated);
-
-        built.Features
+        report.Build(Envelope()).Features
             .Where(static feature =>
                 string.Equals(feature.Id, Features.F_CF_Expression, StringComparison.Ordinal))
             .Select(static feature => feature.Status)
             .ShouldBe([FeatureStatus.Rendered]);
+    }
+
+    /// <summary>
+    /// The cell a rule's references are written for is the top-left one of the rectangle around all
+    /// of its areas, whichever is stated first — measured in Excel over seven rules of several areas.
+    /// </summary>
+    [Theory]
+    [InlineData("D10:D12 D3:D5", 3, 4)]
+    [InlineData("AE5:AF6 AD8:AD9", 5, 30)]
+    [InlineData("B2:C4", 2, 2)]
+    public void A_rule_over_several_areas_is_anchored_at_the_corner_of_all_of_them(string sqref, int row, int column)
+    {
+        CellRange[] areas = [.. sqref.Split(' ').Select(Area)];
+        CfFakeExpressionEvaluator asked = new CfFakeExpressionEvaluator().Defaulting(new CellValue.Boolean(true));
+        CfRule rule = Rule(CfRuleType.Expression) with
+        {
+            Ranges = areas,
+            Operands = [new CfOperand(CfOperandKind.Expression, null, Condition, null, null, false, false)],
+        };
+
+        Over(rule, asked);
+
+        asked.Rules.ShouldHaveSingleItem().Origin.ShouldBe(new CellRef(row, column));
+
+        static CellRange Area(string text)
+        {
+            string[] corners = text.Split(':');
+            return new CellRange(A1.Parse(corners[0]), A1.Parse(corners[1]));
+        }
     }
 
     [Fact]
@@ -114,8 +99,7 @@ public sealed class CfExpressionMatchingTests
     {
         // A budget that ran out mid-request and an engine that could not answer both reach FS-04 as
         // a result list shorter than the cell list, which §5.11 reads as no value and therefore as
-        // no match. Neither is Open 43's subject — that row is about a condition that ANSWERED with
-        // a class the section does not read — so no `approximated` occurrence is owed for it.
+        // no match. What is owed for it is the budget's or the refusal's own entry.
         var report = new ReportBuilder(CfWarnings.Messages);
         CfEvaluator evaluator = Evaluated(new CfFakeExpressionEvaluator().Defaulting(CellValue.Blank.Instance), report);
 
@@ -566,6 +550,7 @@ public sealed class CfExpressionMatchingTests
             "number-zero" => new CellValue.Number(0),
             "error" => new CellValue.Error(CellError.Value),
             "text" => new CellValue.Text(RichText.Plain("5")),
+            "text-true" => new CellValue.Text(RichText.Plain("true")),
             _ => CellValue.Blank.Instance,
         });
 

@@ -57,13 +57,13 @@ public sealed class FormatEvalCertifyFixtureTests
     public static TheoryData<string, string, int> Fixtures =>
         new()
         {
-            { "REC/format-eval-certify-logical", "input.xlsx", 28 },
-            { "REC/format-eval-certify-math", "input.xlsx", 33 },
+            { "REC/format-eval-certify-logical", "input.xlsx", 40 },
+            { "REC/format-eval-certify-math", "input.xlsx", 52 },
             { "REC/format-eval-certify-date", "input.xlsx", 26 },
             { "REC/format-eval-certify-date", "input-1904.xlsx", 12 },
-            { "REC/format-eval-certify-text", "input.xlsx", 29 },
+            { "REC/format-eval-certify-text", "input.xlsx", 33 },
             { "REC/format-eval-certify-lookup", "input.xlsx", 20 },
-            { "REC/format-eval-certify-operators", "input.xlsx", 33 },
+            { "REC/format-eval-certify-operators", "input.xlsx", 36 },
         };
 
     [Theory]
@@ -109,9 +109,8 @@ public sealed class FormatEvalCertifyFixtureTests
                 wrong.Add($"row {row}: states no note");
             }
 
-            // The `functions` column may legitimately be empty — an operator row certifies no name,
-            // and so does a row whose identifier spelling is FS-11 OPEN-21's — so it is read but
-            // not required. What IS required is that it never names something with a space in it,
+            // The `functions` column may legitimately be empty — an operator row certifies no name —
+            // so it is read but not required. What IS required is that it never names something with a space in it,
             // which would make the suite's comma split silently wrong.
             foreach (string function in Text(cells, row, FunctionsColumn)
                 .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
@@ -286,7 +285,7 @@ public sealed class FormatEvalCertifyFixtureTests
     /// SETS, so it is satisfied by any permutation of the pointers: every anchor could name a real
     /// row of a real workbook, none of them the row that earned the entry, and both sides of that
     /// equality would still match. <c>RecalcProfileTests</c>' shape census resolves the anchor as
-    /// far as the DIRECTORY and says so. So the row number — sixty-four of them, hand-written into
+    /// far as the DIRECTORY and says so. So the row number — one per entry, hand-written into
     /// an <c>EmbeddedResource</c> that ships to consumers — was the one part of FS-11 §6's
     /// <c>certifiedBy</c> contract nothing measured.</para>
     /// <para><b>The failure it is for is not hypothetical.</b> An anchor is a 1-based SHEET row, so
@@ -377,8 +376,8 @@ public sealed class FormatEvalCertifyFixtureTests
     }
 
     /// <summary>
-    /// The document's own header states the size of the scope it publishes, and names the two
-    /// functions it deliberately leaves out — all three claims measured against the data below them.
+    /// The document's own header states the size of the scope it publishes, measured against the data
+    /// below it.
     /// </summary>
     /// <remarks>
     /// <para><b>The header is shipped text.</b> <c>spec/recalc-profile-v1.yaml</c> is an
@@ -390,10 +389,6 @@ public sealed class FormatEvalCertifyFixtureTests
     /// <c>RecalcProfileTests</c> gives the reason it is not written down twice. This asserts only
     /// that the file's prose agrees with the file's data, so both sides move together and the row
     /// cannot itself go stale.</para>
-    /// <para>The registry cardinal in the same sentence — "the registry carries 409 names" — is
-    /// deliberately NOT pinned here: it is a property of the shim, no assembly in
-    /// <c>rendlio.sln</c> can read it, and the native lane's own control asserts a lower bound
-    /// rather than that number.</para>
     /// </remarks>
     [Fact]
     public void The_profiles_own_header_states_the_size_of_the_scope_it_publishes()
@@ -409,40 +404,13 @@ public sealed class FormatEvalCertifyFixtureTests
             "THE FORMATTING SCOPE IS THE " + Spelled(published.Count).ToUpperInvariant() + " FUNCTIONS BELOW",
             Case.Sensitive,
             "the header's spelled cardinal and scopes.formatting disagree");
-
-        text.ShouldContain(
-            "this scope carries " + published.Count.ToString(CultureInfo.InvariantCulture) + ",",
-            Case.Sensitive,
-            "the header's digit cardinal and scopes.formatting disagree");
-
-        text.ShouldContain(
-            "because " + published.Count.ToString(CultureInfo.InvariantCulture) + " is what phase 3e",
-            Case.Sensitive,
-            "the header states the cardinal twice in one sentence and the second one disagrees");
-
-        // The deliberately-absent pair, both halves of it. Naming them in the prose and leaving
-        // them out of the data are one claim, and a change that did either without the other would
-        // publish a promise the document argues against. ROUNDUP's absence is also what keeps
-        // `FormattingPreflightTests.A_function_outside_the_formatting_scope_is_refused_by_Rendlio`
-        // from becoming a test of an invented name.
-        foreach (string absent in new[] { "ROUNDUP", "IFNA" })
-        {
-            text.ShouldContain(
-                absent,
-                Case.Sensitive,
-                "the header names the functions it deliberately omits and no longer names " + absent);
-
-            published.ShouldNotContain(
-                absent,
-                "the header says " + absent + " is NOT in this scope and the scope carries it");
-        }
     }
 
     /// <summary>
     /// FS-11 §6's run sentence states this fixture set's census, and the census is these bytes.
     /// </summary>
     /// <remarks>
-    /// "six family workbooks and a 1904 variant, 181 rows, 64 functions certified and ten rows
+    /// "six family workbooks and a 1904 variant, 219 rows, 78 functions certified and five rows
     /// measured as mismatches" is a normative document's count of a tree it does not live in, which
     /// is the shape that decays on its own: a row added to a family workbook, or a verdict moved
     /// from <c>not-certified</c> to <c>certified</c> after the tolerance question of FS-11 OPEN-9
@@ -489,7 +457,7 @@ public sealed class FormatEvalCertifyFixtureTests
     /// <param name="Fixture">The workbook it came from, for a message.</param>
     /// <param name="Number">The 1-based sheet row.</param>
     /// <param name="Verdict">Column H.</param>
-    /// <param name="Functions">Column G, split; empty for an operator row or an open spelling.</param>
+    /// <param name="Functions">Column G, split; empty for an operator row.</param>
     private readonly record struct CertificationRow(
         string Fixture,
         int Number,

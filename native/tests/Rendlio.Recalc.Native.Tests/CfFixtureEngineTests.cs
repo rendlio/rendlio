@@ -23,21 +23,8 @@ namespace Rendlio.Recalc.Native.Tests;
 /// run that composes <em>no</em> evaluator, and once through a fake that looks its answers up in
 /// each workbook's Excel-saved helper block. This file is the third reading and the only one that
 /// can say a <em>real</em> engine agrees.</para>
-/// <para><b>What it deliberately does NOT assert, and why.</b> It never claims that
-/// <c>rendlio sheets convert</c> or <c>diagnose</c> produce these results, because nothing here
-/// runs either verb. When the RE-1153 acceptance measured them on 2026-12-09 they composed no
-/// engine at all: <c>WorkbookConversion</c> and <c>WorkbookInspection</c> both called
-/// <see cref="RecalcCfExpressionEvaluator.Create(WorkbookModel, DateOnly, ResourceGovernor, Func{IRecalcEngine?}?)"/>
-/// without an <c>engineFactory</c>, and it answered FS-11 §2.7 (g) case 1 without probing,
-/// whatever was on disk. <b>RE-1460 has since made that a statement about those runs rather than
-/// about the build</b>: the null branch now composes FS-11 §4's native adapter and probes
-/// §5.3's <c>runtimes/&lt;rid&gt;/native/</c>, so a wired host is no longer hypothetical. A lane
-/// that converts a workbook with the library actually loaded is filed as RE-1490; the evidence for
-/// what the shipped verbs did before RE-1460 is
-/// the unpublished test-results note RE-1153/acceptance.
-/// The composition below — an evaluator built over a real engine and handed to
-/// <see cref="CfEvaluator.Create"/> — is what a wired host would compose, so these tests measure the
-/// join of the programme's phases and not the CLI.</para>
+/// <para><b>What it does not assert</b> is that a conversion comes out this way: the evaluator below
+/// is built over an engine by hand. <see cref="ConversionTests"/> runs the shipped pipelines.</para>
 /// <para><b>The walk is the per-cell one.</b> Each rule's own ranges are visited cell by cell
 /// through <see cref="CfEvaluator.Evaluate(CellRef)"/>. It is used here because it needs no layout
 /// stage behind it; §2.7 (b)'s per-rule pass is a different request shape and
@@ -51,7 +38,7 @@ public sealed class CfFixtureEngineTests
     /// <param name="Report">The FS-09 report, sealed in diagnose mode so `rendered` rows survive.</param>
     /// <param name="Painted">Addresses that claimed a facet, by sheet name, in A1 and sorted.</param>
     /// <param name="Evaluator">FS-11 §2.7 (h)'s block, or null where no rule needed an engine.</param>
-    private sealed record Run(
+    internal sealed record Run(
         CompatibilityReport Report,
         IReadOnlyDictionary<string, IReadOnlyList<string>> Painted,
         ExpressionEvaluatorReport? Evaluator);
@@ -90,7 +77,7 @@ public sealed class CfFixtureEngineTests
     }
 
     [Fact]
-    public void Defined_name_today_resolves_both_scopes_and_refuses_only_the_name_it_cannot_evaluate()
+    public void Defined_name_today_resolves_both_scopes_and_refuses_only_the_name_that_calls_INDIRECT()
     {
         Run run = Of("defined-name-today");
 
@@ -104,12 +91,10 @@ public sealed class CfFixtureEngineTests
         Feature(run, Features.F_CF_CellisExpr, FeatureStatus.Rendered).ShouldBe(1);
         Feature(run, Features.F_CF_Expression, FeatureStatus.Rendered).ShouldBe(2);
 
-        // "W2502 never reaches zero on this workbook, which is the difference between this fixture
-        // and CF/expression-gantt" — `=A2>bad` stays refused, because `bad` is INDIRECT("A1") and
-        // INDIRECT is excluded by design. The engine names the NAME rather than the function it
-        // wraps, which is the shape a defined name's refusal takes and is recorded as measured.
+        // `=A2>bad` stays refused, because `bad` is INDIRECT("A1") and INDIRECT is excluded by
+        // design. A name is read where it stands, so the refusal names the function in it.
         ReportWarning warning = W2502(run).ShouldHaveSingleItem();
-        warning.Message.ShouldContain("defined name 'bad' could not be evaluated");
+        warning.Message.ShouldContain("function INDIRECT is on the excluded-by-design list");
         warning.Location.ShouldNotBeNull().Sheet.ShouldBe("Sheet1");
         Feature(run, Features.F_CF_Expression, FeatureStatus.Unsupported).ShouldBe(1);
     }
@@ -191,47 +176,13 @@ public sealed class CfFixtureEngineTests
         // the one a single-cause build satisfies vacuously.
         byCell.Values.Distinct(StringComparer.Ordinal).Count().ShouldBe(byCell.Count);
 
-        // ---- The eighth cause, which this build does NOT report. Pinned, not glossed. ----
-        //
-        // `input.xlsx` states NINE `expression` rules — priorities 1 to 6, 8, 10 and 13 — of which
-        // eight are causes and priority 13 is the rule the profile accepts, so the phase-3f result
-        // this fixture specifies is `unsupported` 8 / `rendered` 1. What runs here is 7 / 2, and
-        // the rule missing from `byCell` above is priority 6 over `A6`, the README's row 6:
-        //
-        //     SUM($A$1:$A$3*$B$1:$B$3)>0
-        //
-        // FS-11 §2.7 (c) **row 4** refuses "any array formula, dynamic or legacy CSE", and §4
-        // makes it one of the engine-decided rows (`ERR_REFUSED` rows 3 to 7). What the shim
-        // actually observes for it is `FLAG_ARRAY_LITERAL`, which
-        // `native/rendlio-recalc-shim/src/preflight.rs` sets for an `ASTNodeType::Array` node and
-        // for nothing else — an inline array constant such as `{1,2;3,4}` — and `wire.rs` says in
-        // as many words that this is deliberate: the flag "is NOT a claim that the CELL is a CSE
-        // or dynamic-array formula, which is a property of how the cell was committed rather than
-        // of the text". A `cfRule/formula` has no `f/@t="array"` to read, so row 4's stated
-        // subject has no counterpart here; `SUM($A$1:$A$3*$B$1:$B$3)` carries no array constant,
-        // preflight passes, and the rule evaluates and paints. `SUM` is certified, so rows 1 and 2
-        // do not catch it either.
-        //
-        // Which of the two is wrong — row 4's wording, the shim's reading of it, or the fixture's
-        // row 6 — is not decided here and is not guessable: filed as RE-1466 out of RE-1186's
-        // acceptance run, evidence in the unpublished test-results note RE-1153/acceptance §3.3.
-        //
-        // Asserted as an absence rather than left out, because an absence is the only thing that
-        // regresses silently — and **this assertion is meant to redden** the day row 4 fires: when
-        // it does, move `A6` into the table above with the cause that change gives it and take the
-        // two counts below to 1 and 8.
-        byCell.ShouldNotContainKey(
-            "A6",
-            "FS-11 §2.7 (c) row 4 refuses any array formula; the shim's flag for it is an array "
-            + "CONSTANT and this formula holds none, so A6 evaluates instead of refusing — see "
-            + "this test's comment and RE-1466. If A6 is now refused, that gap is closed: move it "
-            + "into the table above and take rendered/unsupported to 1 and 8.");
+        // `A6` states `SUM($A$1:$A$3*$B$1:$B$3)>0`, which is no refusal: Excel evaluates a rule as
+        // an array formula, the sum is of three products, and it paints the cell (RE-1466). So does
+        // this build.
+        byCell.ShouldNotContainKey("A6");
 
-        // "the ordinary rule of CF/expression-refused rendered while its siblings refuse with their
-        // reasons": the rules naming no construct this build can see as unsupported evaluate, and
-        // every cell the sheet populates still claims the row-14 format. `rendered` is 2 rather
-        // than the specified 1 for the reason directly above — priority 13's `$A1>1`, which is the
-        // ordinary rule, plus priority 6's array-shaped formula, which is the divergence.
+        // The two rules it does evaluate are `A6`'s and priority 13's `$A1>1`, the ordinary rule
+        // beside the causes; every cell the sheet populates still claims the row-14 format.
         Feature(run, Features.F_CF_Expression, FeatureStatus.Rendered).ShouldBe(2);
         Feature(run, Features.F_CF_Expression, FeatureStatus.Unsupported).ShouldBe(7);
         run.Painted["Refused"].Count.ShouldBe(12);
@@ -254,20 +205,21 @@ public sealed class CfFixtureEngineTests
             .Sum(static entry => entry.Count);
 
     /// <summary>
-    /// Drives one <c>spec/fixtures/CF/</c> workbook the way a wired host would: FS-00 §3 stages 1–2
+    /// Drives one committed workbook the way a wired host would: FS-00 §3 stages 1–2
     /// through <see cref="WorkbookLoading.Load"/>, one FS-11 §2.7 evaluation over a real engine, and
     /// FS-04 §3's walk per sheet.
     /// </summary>
-    /// <param name="fixture">The directory name under <c>spec/fixtures/CF/</c>.</param>
+    /// <param name="fixture">The fixture's directory name.</param>
+    /// <param name="area">The area of <c>spec/fixtures/</c> it is in.</param>
     /// <returns>The run.</returns>
-    private static Run Of(string fixture)
+    internal static Run Of(string fixture, string area = "CF")
     {
         // Fails rather than skips, which is this lane's contract and this project's whole reason to
         // be outside rendlio.sln.
         NativeShim.Require();
 
         string path = Path.Combine(
-            NativeShim.RepoRoot, "spec", "fixtures", "CF", fixture, "input.xlsx");
+            NativeShim.RepoRoot, "spec", "fixtures", area, fixture, "input.xlsx");
         File.Exists(path).ShouldBeTrue(path + " is missing");
 
         var builder = new ReportBuilder(EngineWarnings.Messages);
@@ -297,11 +249,11 @@ public sealed class CfFixtureEngineTests
             SortedSet<CellRef> claimed = new(CellOrder.Instance);
             foreach (CfRule rule in evaluator.Rules)
             {
-                foreach (CellRange area in rule.Ranges)
+                foreach (CellRange range in rule.Ranges)
                 {
-                    for (int row = area.From.Row1; row <= area.To.Row1; row++)
+                    for (int row = range.From.Row1; row <= range.To.Row1; row++)
                     {
-                        for (int column = area.From.Col1; column <= area.To.Col1; column++)
+                        for (int column = range.From.Col1; column <= range.To.Col1; column++)
                         {
                             var at = new CellRef(row, column);
                             if (!evaluator.Evaluate(at).IsEmpty)

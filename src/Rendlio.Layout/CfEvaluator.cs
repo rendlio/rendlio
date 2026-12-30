@@ -71,8 +71,8 @@ public sealed class CfEvaluator
         Context = context;
 
         // The per-sheet services §5 dispatches on, composed once here rather than at each cell:
-        // §5.1's grid, §5.2's cell text, §5.7's reference date, and the accumulator FS-04 Open 43's
-        // one per-cell occurrence lands in. `Context` stays a property of its own because it is this
+        // §5.1's grid, §5.2's cell text, §5.7's reference date, and the accumulator for what only a
+        // cell's value can say of a rule. `Context` stays a property of its own because it is this
         // type's published surface and a caller reads it back.
         _context = new CfMatchContext(_values, text, context, report, sheet.Name, domain.Reading);
         Rules = [.. rules.Select(static compiled => compiled.Rule)];

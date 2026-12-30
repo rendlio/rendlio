@@ -28,8 +28,8 @@ internal static class ShimWire
     /// <summary><c>MAGIC_OPTIONS</c> — <c>rendlio_recalc_v1_create</c>'s blob ("RRO1").</summary>
     internal const uint MagicOptions = 0x3152_524F;
 
-    /// <summary><c>MAGIC_WORKBOOK</c> — the values-only snapshot ("RRW1").</summary>
-    internal const uint MagicWorkbook = 0x3157_5252;
+    /// <summary><c>MAGIC_WORKBOOK</c> — the values-only snapshot ("RRW2").</summary>
+    internal const uint MagicWorkbook = 0x3257_5252;
 
     /// <summary>
     /// <c>MAGIC_FORMATTING</c> — the one request both §4 members send ("RRF1"). The cell list, not
@@ -37,8 +37,8 @@ internal static class ShimWire
     /// </summary>
     internal const uint MagicFormatting = 0x3146_5252;
 
-    /// <summary><c>MAGIC_PREPARED</c> — the analysis form's response ("RRD1").</summary>
-    internal const uint MagicPrepared = 0x3144_5252;
+    /// <summary><c>MAGIC_PREPARED</c> — the analysis form's response ("RRD2").</summary>
+    internal const uint MagicPrepared = 0x3244_5252;
 
     /// <summary><c>MAGIC_VALUES</c> — the evaluating form's value plane ("RRV1").</summary>
     internal const uint MagicValues = 0x3156_5252;
@@ -97,6 +97,9 @@ internal static class ShimWire
 
     /// <summary><c>FLAG_UNRESOLVED_NAME</c> — §2.7 (c) row 6.</summary>
     internal const uint FlagUnresolvedName = 1 << 3;
+
+    /// <summary><c>FLAG_UNSUPPORTED</c> — §2.7 (c) row 1's forms, as far as the shim sees them.</summary>
+    internal const uint FlagUnsupported = 1 << 4;
 
     /// <summary><c>PARSE_ACCEPTED</c>.</summary>
     internal const uint ParseAccepted = 0;

@@ -8,6 +8,7 @@
 #
 # BUILD CONTEXT IS THE REPO ROOT, not this directory:
 #
+#     pwsh -File tools/recalc-shim/build.ps1 -Rid linux-x64
 #     docker build -f apps/converter-worker/Dockerfile -t ghcr.io/rendlio/converter-worker:dev .
 #
 # The full recipe, the digest-refresh procedure and the readOnlyRootFilesystem deviation
@@ -186,15 +187,18 @@ COPY spec/drawing/preset-geometries.json ./spec/drawing/preset-geometries.json
 # `error MSB3030: Could not copy the file "…/native/rendlio-recalc-shim/THIRD-PARTY-NOTICES.txt"
 # because it was not found`. Measured by deleting the file and building src/Rendlio.Recalc.
 #
-# The file alone, not the crate directory: the Rust sources, Cargo.lock and the 37 MB of built
-# libraries are no business of this image. And the LIBRARY itself is not here at all — the shim's
-# artefacts live under `artifacts/`, which the ignore file excludes from every image built from
-# this repository, so this image carries the bill and not the goods. That is FS-11 §2.7 (g) case 1
-# for the container distribution — a build with no loadable shim reports `EngineUnavailable` per
-# rule and converts anyway — and over-stating the notice is the direction ADR-019 takes everywhere
-# else. Putting the libraries in the image is a change to the ignore file and to what the
-# playground worker runs, and it is not this Dockerfile's to make on the way past.
+# The file alone, not the crate directory: the Rust sources are no business of this image.
 COPY native/rendlio-recalc-shim/THIRD-PARTY-NOTICES.txt ./native/rendlio-recalc-shim/
+# THE FORMULA LIBRARY, built before this file is (RE-1896). src/Rendlio.Recalc lays down what it finds
+# under `artifacts/native/` as `runtimes/<rid>/native/`, which is where the engine looks (FS-11 §5.3),
+# and finding nothing is no error there: the image then converts and refuses every formula rule. So
+# the library is named here, and `docker build` stops where it is missing:
+#
+#     pwsh -File tools/recalc-shim/build.ps1 -Rid linux-x64
+#
+# In the release it is the very file every other download carries. One RID, because the image is
+# published for linux/amd64 alone.
+COPY artifacts/native/linux-x64/librendlio_recalc_shim.so ./artifacts/native/linux-x64/
 RUN dotnet publish src/Rendlio.Cli/Rendlio.Cli.csproj -c Release -o /out/real-cli \
     -p:ContinuousIntegrationBuild=true \
     -p:RestoreLockedMode=true \

@@ -476,7 +476,7 @@ public sealed class NativeRecalcEngine : IRecalcEngine
         request.UInt32((uint)origin.Row1);
         request.UInt32((uint)origin.Col1);
         request.UInt8(ShimWire.ExpressionText);
-        request.Utf8(AsFormula(formulaText));
+        request.Utf8(formulaText);
         request.UInt32(0);
 
         ReadOnlySpan<byte> blob = request.Written;
@@ -504,7 +504,10 @@ public sealed class NativeRecalcEngine : IRecalcEngine
                 IsArrayFormula: (analysis.Flags & ShimWire.FlagArrayLiteral) != 0,
                 HasStructuredRef: (analysis.Flags & ShimWire.FlagStructuredReference) != 0,
                 Refusal: null,
-                new PreparedToken(handle, analysis.Id, sheetIndex, origin));
+                new PreparedToken(handle, analysis.Id, sheetIndex, origin))
+            {
+                Calls = analysis.Calls,
+            };
         }
 
         return PreparedExpression.Refused(Refusal(status, analysis));
@@ -598,10 +601,13 @@ public sealed class NativeRecalcEngine : IRecalcEngine
                 // that are refusals out of the analysis form: a refused expression is never
                 // evaluated (FS-11 §4 rule 2 takes "a refusal-free result of PrepareExpression"),
                 // so ERR_REFUSED here means the shim refused something the analysis accepted —
-                // an array RESULT, which no parse can see (§2.7 (c) row 4) — and that ends the
-                // rule rather than one cell of it. FormattingEvaluation turns this into §2.7 (g)
+                // a comparison or a criterion whose VALUES Excel reads in a way nothing here
+                // reproduces — and that ends the rule rather than one cell of it.
+                // FormattingEvaluation turns this into §2.7 (g)
                 // case 2's per-rule refusal and discards every batch already answered.
-                throw Fault(status, "rendlio_recalc_v1_evaluate_formatting (evaluating form)");
+                throw status == ShimAbi.ErrRefused
+                    ? new RecalcEngineException(status, ReadLastError())
+                    : Fault(status, "rendlio_recalc_v1_evaluate_formatting (evaluating form)");
             }
 
             ReadValues(payload, count, values);
@@ -658,40 +664,6 @@ public sealed class NativeRecalcEngine : IRecalcEngine
         detail = ReadLastError();
         return status;
     }
-
-    /// <summary>
-    /// One <c>cfRule/formula</c> text, in the form the engine's parser reads as a formula.
-    /// </summary>
-    /// <param name="formulaText">The expression, verbatim from the file.</param>
-    /// <returns>The same expression with a leading <c>=</c>.</returns>
-    /// <remarks>
-    /// <para><b>MEASURED, and it is a silent wrong answer without this.</b> A <c>cfRule</c>'s
-    /// <c>formula</c> element carries the expression with <em>no</em> leading <c>=</c> — that is how
-    /// ECMA-376 stores it and what FS-11 §4 means by "verbatim from the file" — and the engine's
-    /// parser reads such a text as a <b>string literal</b>. Driven through this adapter against the
-    /// real library, <c>WEEKDAY(D$1,2)&gt;5</c> prepared with no refusal, reported <em>no
-    /// functions at all</em>, and evaluated to the text <c>"WEEKDAY(D$1,2)&gt;5"</c> — which FS-04
-    /// §5.11's result coercion would then read as a rule that matches nothing, with nothing
-    /// reported anywhere. The same text with a leading <c>=</c> reported <c>WEEKDAY</c> and
-    /// evaluated to a Boolean.</para>
-    /// <para><b>This is not Rendlio parsing the formula</b>, which FS-11 §1 constraint 1 forbids:
-    /// no grammar is consulted, no token is recognised and no semantic decision is taken. It is the
-    /// engine's own convention for telling its parser that a text is a formula rather than a cell
-    /// literal, and the shim already applies it in exactly this shape for a defined name's
-    /// reference text (<c>parse_reference_text</c>: "if text.starts_with('=') … else
-    /// format!(\"={text}\")").</para>
-    /// <para><b>What it costs is one length, and it is named rather than hidden.</b> The shim
-    /// measures FS-11 §3.2's 8,192-character cap over the text it is handed — its own
-    /// <c>each_of_the_three_structural_maxima_is_measured_separately</c> counts the <c>=</c> — so an
-    /// expression of exactly 8,192 characters in the file arrives as 8,193 and is refused as a
-    /// structural limit where §3.2 would admit it. The direction is the conservative one (a rule is
-    /// refused and reported through FS-04's W2502, never painted from a value nothing computed),
-    /// and the durable fix is the shim owning the normalisation so that it measures the file's own
-    /// text. FS-11 <b>OPEN-20</b> carries the question and the remedy; the crate is another
-    /// change's to edit.</para>
-    /// </remarks>
-    private static string AsFormula(string formulaText) =>
-        formulaText.StartsWith('=') ? formulaText : "=" + formulaText;
 
     /// <summary>FS-11 §5.2's status codes, in the shim's own spelling.</summary>
     /// <param name="status">The status.</param>
@@ -844,7 +816,7 @@ public sealed class NativeRecalcEngine : IRecalcEngine
                     continue;
                 }
 
-                if (TryEncode(sheet, cell, out byte kind, out double number, out string text))
+                if (TryEncode(cell, out byte kind, out double number, out string text))
                 {
                     cells.Add((cell.Ref.Row1, cell.Ref.Col1, kind, number, text));
                 }
@@ -895,13 +867,12 @@ public sealed class NativeRecalcEngine : IRecalcEngine
     }
 
     /// <summary>One cell's value on the wire, or <see langword="false"/> for an absent cell.</summary>
-    /// <param name="sheet">The sheet, for a fault message.</param>
     /// <param name="cell">The cell.</param>
     /// <param name="kind">The kind byte.</param>
     /// <param name="number">The number plane's word.</param>
     /// <param name="text">The string plane's slice.</param>
     /// <returns><see langword="false"/> when the cell contributes nothing.</returns>
-    private static bool TryEncode(Sheet sheet, Cell cell, out byte kind, out double number, out string text)
+    private static bool TryEncode(Cell cell, out byte kind, out double number, out string text)
     {
         number = 0;
         text = string.Empty;
@@ -924,7 +895,7 @@ public sealed class NativeRecalcEngine : IRecalcEngine
 
             case CellValue.Error value:
                 kind = ShimWire.KindError;
-                number = ErrorCode(sheet, cell, value.Value);
+                number = (double)value.Value;
                 return true;
 
             default:
@@ -936,40 +907,6 @@ public sealed class NativeRecalcEngine : IRecalcEngine
                 return false;
         }
     }
-
-    /// <summary>The wire code for a cached error literal.</summary>
-    /// <param name="sheet">The sheet, for the fault message.</param>
-    /// <param name="cell">The cell, for the fault message.</param>
-    /// <param name="error">The literal FS-01 §4.3 decoded.</param>
-    /// <returns>The code, which is FS-01 §4.3's own ordinal.</returns>
-    /// <exception cref="RecalcEngineException">The engine's value model has no such kind.</exception>
-    /// <remarks>
-    /// <para><b>Five of FS-01 §4.3's fourteen kinds have no code on this wire</b> —
-    /// <c>#GETTING_DATA</c>, <c>#FIELD!</c>, <c>#CONNECT!</c>, <c>#BLOCKED!</c> and
-    /// <c>#PYTHON!</c> — because the engine's own error set does not name them
-    /// (<c>native/rendlio-recalc-shim/src/wire.rs</c>, the error-code table). The shim refuses an
-    /// unknown code as <c>ERR_WIRE</c> "never silently folded into a neighbour", and the fault it
-    /// raises there names a number; raising it here instead names the sheet, the cell and the
-    /// literal, which is the same outcome with a message a reader can act on.</para>
-    /// <para><b>What it costs is every rule, and that is FS-11 <c>OPEN-18</c>'s subject.</b> This is
-    /// a <c>load_workbook</c> failure, so §2.7 (g) case 2 refuses every rule with
-    /// <c>prepared: 0</c> rather than the rules that read the cell — OPEN-10's fallback ("every
-    /// cached error … is passed to the engine as an error value") and §5.2's wire format cannot
-    /// both be satisfied for these five. Reporting the refusal is the only reading that is not a
-    /// silent substitution, which is the direction FS-00 §15 rule 2 settles on.</para>
-    /// </remarks>
-    private static double ErrorCode(Sheet sheet, Cell cell, CellError error) => error switch
-    {
-        CellError.Null or CellError.Div0 or CellError.Value or CellError.Ref or CellError.Name
-            or CellError.Num or CellError.NA or CellError.Spill or CellError.Calc => (double)error,
-        _ => throw new RecalcEngineException(
-            "the cached value at " + sheet.Name + "!" + cell.Ref.ToA1() + " is " + error
-            + ", which FS-01 §4.3 names and the engine's value model does not (FS-11 §5.2's wire "
-            + "format carries nine of the fourteen). FS-11 OPEN-18 holds the question of what a "
-            + "workbook carrying one should cost; until it is measured this is a load fault, so "
-            + "§2.7 (g) case 2 refuses every rule rather than substituting an error the engine "
-            + "never computed."),
-    };
 
     private static void WriteDefinedNames(WireWriter writer, WorkbookModel model)
     {
@@ -1009,22 +946,7 @@ public sealed class NativeRecalcEngine : IRecalcEngine
             writer.Utf8(name.Name);
             writer.UInt32(scope);
 
-            // FS-01 §4.6 parses the text into `Areas` when it is a reference union and leaves them
-            // empty otherwise — a constant, a formula, a 3-D or external reference. That is exactly
-            // the split the shim's `is_formula` field asks for: what it cannot read as a reference
-            // it evaluates once against the frozen clock (ADR-019 decision 4).
-            writer.UInt8(name.IsReferenceUnion ? (byte)0 : (byte)1);
-
-            // The same normalisation, and for the same measured reason — see `AsFormula`. A
-            // `definedName` element holds its text with no leading `=`, and the shim's
-            // formula-valued branch parses it verbatim: `today`, whose text is `TODAY()`,
-            // registered as the STRING "TODAY()" and every rule reading it compared a serial
-            // against characters and answered false, with no refusal and nothing reported.
-            // MEASURED on `spec/fixtures/CF/expression-gantt`, whose today rule then painted no
-            // cell where Excel's own saved helper block says it paints twelve. The reference-union
-            // branch is unaffected: the shim's `parse_reference_text` prepends the same character
-            // when it is missing, so a text that already carries one is left alone.
-            writer.Utf8(AsFormula(name.Text));
+            writer.Utf8(name.Text);
         }
     }
 
@@ -1062,9 +984,20 @@ public sealed class NativeRecalcEngine : IRecalcEngine
         string[] functions = ReadStrings(ref reader);
         string[] excluded = ReadStrings(ref reader);
         string[] unresolved = ReadStrings(ref reader);
+        string[] unsupported = ReadStrings(ref reader);
+        FunctionCall[] calls = [.. ReadStrings(ref reader).Select(Call)];
         reader.ExpectEnd();
 
-        return new Analysis(id, flags, limits, parseStatus, length, depth, maxArgs, extent, functions, excluded, unresolved);
+        return new Analysis(
+            id, flags, limits, parseStatus, length, depth, maxArgs, extent,
+            functions, excluded, unresolved, unsupported, calls);
+    }
+
+    /// <summary>One call as the wire spells it: the function, then its arguments, tab-separated.</summary>
+    private static FunctionCall Call(string words)
+    {
+        string[] parts = words.Split('\t');
+        return new FunctionCall(parts[0], parts[1..]);
     }
 
     private static string[] ReadStrings(ref WireReader reader)
@@ -1178,6 +1111,10 @@ public sealed class NativeRecalcEngine : IRecalcEngine
         6 => CellError.NA,
         8 => CellError.Spill,
         9 => CellError.Calc,
+
+        // An error of the file that the engine has no name for (`#GETTING_DATA`, `#FIELD!` …),
+        // handed on. Which one it was is gone, and FS-04 asks only whether it is an error.
+        (double)CellError.Unknown => CellError.Value,
         _ => throw new RecalcEngineException(
             "the engine produced the error " + (literal.Length > 0 ? literal : "(no literal)")
             + " (wire code " + code.ToString(CultureInfo.InvariantCulture) + "), which FS-01 §4.3 "
@@ -1250,6 +1187,14 @@ public sealed class NativeRecalcEngine : IRecalcEngine
         if ((analysis.Flags & ShimWire.FlagStructuredReference) != 0)
         {
             return new ExpressionRefusal(ExpressionRefusalKind.StructuredReference, string.Empty, detail);
+        }
+
+        if ((analysis.Flags & ShimWire.FlagUnsupported) != 0)
+        {
+            return new ExpressionRefusal(
+                ExpressionRefusalKind.UncertifiedForm,
+                analysis.Unsupported.Count > 0 ? analysis.Unsupported[0] : string.Empty,
+                detail);
         }
 
         if (analysis.Excluded.Count > 0)
@@ -1371,7 +1316,9 @@ public sealed class NativeRecalcEngine : IRecalcEngine
     /// <param name="Extent">FS-11 §4's <c>RelativeExtent</c>.</param>
     /// <param name="Functions">Every function identifier the expression calls.</param>
     /// <param name="Excluded">The subset of them on FS-11 §3.4's list.</param>
-    /// <param name="UnresolvedNames">Every named range the workbook has no definition for.</param>
+    /// <param name="UnresolvedNames">Every defined name that could not be read.</param>
+    /// <param name="Unsupported">What the shim does not hand to the engine, in words.</param>
+    /// <param name="Calls">Every call with what it is given.</param>
     /// <remarks>
     /// <see cref="Length"/>, <see cref="Depth"/> and <see cref="MaxArgs"/> are carried and not read:
     /// the shim already composes them into the <c>ERR_LIMIT</c> message this adapter reports as
@@ -1390,7 +1337,9 @@ public sealed class NativeRecalcEngine : IRecalcEngine
         RelativeExtent Extent,
         IReadOnlyList<string> Functions,
         IReadOnlyList<string> Excluded,
-        IReadOnlyList<string> UnresolvedNames);
+        IReadOnlyList<string> UnresolvedNames,
+        IReadOnlyList<string> Unsupported,
+        IReadOnlyList<FunctionCall> Calls);
 
     /// <summary>
     /// <see cref="PreparedExpression.EngineAst"/> for this shim: the token an analysis returned,

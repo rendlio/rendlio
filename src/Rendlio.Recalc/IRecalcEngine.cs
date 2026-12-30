@@ -116,7 +116,7 @@ public interface IRecalcEngine : IDisposable
     /// <param name="workbook">The handle from <see cref="LoadWorkbook"/>.</param>
     /// <param name="sheetIndex">The sheet the rule is on, indexing <see cref="WorkbookModel.Sheets"/>.</param>
     /// <param name="origin">
-    /// The rule's anchor — FS-04 §5.1's, the top-left cell of the first range in <c>sqref</c>.
+    /// The rule's anchor — FS-04 §5.1's, the top-left cell of the ranges in <c>sqref</c>.
     /// Every cell handed to <see cref="EvaluateExpressions"/> is a Δ from this.
     /// </param>
     /// <param name="formulaText">The expression, verbatim from the file.</param>

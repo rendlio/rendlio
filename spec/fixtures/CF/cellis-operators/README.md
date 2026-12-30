@@ -57,12 +57,9 @@ fine" (§5.11) — so on an engine-less run **no operand is quoted** and nothing
 `SUM(A1:A2)`. The per-operand shape `operand '…': {cause}` is reachable only through an injected
 evaluator, and is asserted that way below.
 
-**The change that flips this fixture is the engine itself:** `SUM` is on none of FS-11 §3.4's
-excluded-by-design lists, and RE-1153 phase 3e has since certified it into the `formatting` scope of
-`spec/recalc-profile-v1.yaml` — the scope was empty when this paragraph was first written and is
-not now. What is left is a run that composes the shipped evaluator over a staged library; then the
-operand is evaluated, column D's two rules both run, and `F-CF-cellis-expr` counts `rendered` rather
-than `unsupported`.
+**With the library loaded** the operand is evaluated, `SUM` being certified in the `formatting` scope of
+`spec/recalc-profile-v1.yaml`: column D's two rules both run, and `F-CF-cellis-expr` counts `rendered`
+rather than `unsupported`.
 
 **Gate G1's second criterion is pass/fail on column D** — URS §2 requires the compat report to
 "correctly flag 100% of deliberately-unsupported fixtures" — so the three halves of that claim are

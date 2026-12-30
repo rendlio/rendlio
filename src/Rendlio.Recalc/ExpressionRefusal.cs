@@ -1,11 +1,12 @@
 namespace Rendlio.Recalc;
 
 /// <summary>
-/// Which of FS-11 §2.7's eleven causes refused a formatting expression, and who decided it.
+/// Which of FS-11 §2.7's causes refused a formatting expression, and who decided it.
 /// </summary>
 /// <remarks>
-/// <para>Nine of them are §2.7 (c)'s preflight rows and two are (g)'s engine-failure cases. Each
-/// row has exactly one kind and no kind is left without a producer (§4 rule 4).</para>
+/// <para>§2.7 (c)'s nine preflight rows and (g)'s two engine-failure cases have one kind each, and
+/// row 1 has a second one: <see cref="UncertifiedForm"/>, a certified function used in a way
+/// nothing certifies.</para>
 /// <para><b>Six are the engine's</b> (§4 rule 1): it reports them as a populated
 /// <see cref="PreparedExpression.Refusal"/> rather than as a fault, because a per-rule refusal is
 /// an ordinary outcome of preparing a rule the other rules still run beside. <b>Five are
@@ -86,6 +87,13 @@ public enum ExpressionRefusalKind
     /// <c>evaluate_formatting</c> fault refuses the one rule its call belonged to.
     /// </summary>
     EngineFault,
+
+    /// <summary>
+    /// §2.7 (c) row 1 for the form of a call: a certified function with arguments no row of its
+    /// certification covers, or a construct no measurement covers at all. The subject says which,
+    /// as in <c>function LEN with several cells as argument 1</c>.
+    /// </summary>
+    UncertifiedForm,
 }
 
 /// <summary>
@@ -142,6 +150,7 @@ public sealed record ExpressionRefusal(ExpressionRefusalKind Kind, string Subjec
             "function " + Subject + " is outside the formatting profile",
         ExpressionRefusalKind.ExcludedByDesign =>
             "function " + Subject + " is on the excluded-by-design list",
+        ExpressionRefusalKind.UncertifiedForm => Subject + " is outside the formatting profile",
         ExpressionRefusalKind.UnresolvableName =>
             "defined name '" + Subject + "' could not be evaluated",
         ExpressionRefusalKind.ExternalReference => WithSubject("the formula reaches an external reference"),

@@ -16,11 +16,10 @@ namespace Rendlio.Layout;
 /// <c>RenderOptions.ReferenceDateTime</c>.
 /// </param>
 /// <param name="Report">
-/// The run accumulator, for the one occurrence §5 decides <em>at a cell</em>: FS-04 <b>Open 43</b>'s
-/// Text and Empty results, which §5.11 counts <c>approximated</c> "once, with the row named in the
-/// detail". Every other entry FS-04 owes is a fact about a rule and is raised when the sheet's rules
-/// are collected — see <see cref="CfSheetEvaluation"/>'s remarks, whose one stated exception was
-/// §8's W2512 and is now two.
+/// The run accumulator, for the one occurrence of a rule that only a cell's value can decide: §5.9's
+/// bar whose bounds are further apart than a double holds. Every other entry FS-04 owes is a fact about
+/// a rule and is raised when the sheet's rules are collected, §8's W2512 apart
+/// (<see cref="CfSheetEvaluation"/>'s remarks).
 /// </param>
 /// <param name="SheetName">The sheet, for that occurrence's location.</param>
 /// <param name="Texts">What a rule reads texts through (<see cref="CfReading"/>).</param>
@@ -127,7 +126,7 @@ internal static class CfMatcher
             // so it can neither claim a facet nor stopIfTrue-truncate a cell's candidates, which is
             // what "rule not applied" means for a rule whose own truncation would otherwise be an
             // effect. See MatchesExpression.
-            CfRuleType.Expression => MatchesExpression(rule, cell, context),
+            CfRuleType.Expression => MatchesExpression(rule, cell),
 
             // §5.8, §5.9 and §5.10 each state the same match predicate for their kind, and only
             // the maths after it is a sibling's. See MatchesVisual.
@@ -162,26 +161,16 @@ internal static class CfMatcher
     /// </summary>
     /// <param name="rule">The rule, carrying the condition the collector prepared for it.</param>
     /// <param name="cell">The evaluated cell C, whose Δ from the rule's origin the engine applies.</param>
-    /// <param name="context">The sheet's services — the accumulator, for Open 43's occurrence.</param>
     /// <returns>Whether the rule matches C.</returns>
     /// <remarks>
-    /// <para><b>The coercion is §5.11's, class by class.</b> "Boolean → its value. Number → the rule
-    /// matches C exactly when the value is <b>not zero</b> … An <b>Error</b> result does not match C
-    /// … A <b>Text</b> result and an <b>Empty</b> result do not match C either, and there the
-    /// extension runs out … so the rule counts one <c>approximated</c> occurrence against
-    /// <c>F-CF-expression</c>, once, with the row named in the detail, and still renders for the
-    /// cells its condition did claim."</para>
-    /// <para><b>Once, and the flag is what makes it once.</b> The occurrence is a fact about the
-    /// rule discovered at a cell, so it is recorded at the first cell that shows it and not again —
-    /// a rule whose condition answers Text at ten thousand cells owes the report one entry, the same
-    /// cadence every other FS-04 row uses. <see cref="ReportBuilder"/> would aggregate the count
-    /// rather than the locations, which is a number no reader could act on.</para>
+    /// <para>The coercion is §5.11's, class by class, and measured in Excel: a Boolean is its value,
+    /// a Number matches when it is not zero, a Text when it is <c>TRUE</c>. An Error, any other
+    /// Text and an Empty do not match, and none of the readings is an approximation.</para>
     /// <para><b>A cell with no value is a no-match and reports nothing here.</b> The budget that ran
     /// out is §8's and is already W2512's; an engine that could not answer is FS-11 §2.7 (g), whose
-    /// per-rule refusal is W2502's. Neither is Open 43's subject, which is a condition that
-    /// <em>answered</em> with a class this section does not read.</para>
+    /// per-rule refusal is W2502's.</para>
     /// </remarks>
-    private static bool MatchesExpression(CfCompiledRule rule, CellRef cell, CfMatchContext context)
+    private static bool MatchesExpression(CfCompiledRule rule, CellRef cell)
     {
         if (rule.Prepared.Condition is not CfExpressionValues condition)
         {
@@ -195,24 +184,9 @@ internal static class CfMatcher
         {
             CellValue.Boolean boolean => boolean.Value,
             CellValue.Number number => number.Value != 0,
-            CellValue.Text or CellValue.Blank => Open43(rule, context),
+            CellValue.Text text => string.Equals(PlainText(text.Value), "TRUE", StringComparison.OrdinalIgnoreCase),
             _ => false,
         };
-    }
-
-    /// <summary>FS-04 Open 43's Text and Empty sub-items: no match, and one occurrence per rule.</summary>
-    private static bool Open43(CfCompiledRule rule, CfMatchContext context)
-    {
-        if (rule.Prepared.MarkReported())
-        {
-            context.Report.Add(
-                Features.F_CF_Expression,
-                FeatureStatus.Approximated,
-                CfRanges.Locate(context.SheetName, rule.Rule.Ranges),
-                CfRuleCollection.ExpressionCoercionDetail);
-        }
-
-        return false;
     }
 
     /// <summary>

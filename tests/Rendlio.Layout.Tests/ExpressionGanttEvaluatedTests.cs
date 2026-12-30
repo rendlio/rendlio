@@ -43,8 +43,8 @@ public sealed class ExpressionGanttEvaluatedTests
     /// Excel was given the restated formula in, and the first row of the rule's own range.
     /// </summary>
     /// <remarks>
-    /// The fourth rule's block starts at row 15 because its <c>@sqref</c> does: FS-04 <b>Open 42</b>
-    /// anchors every cell of a multi-area rule at the FIRST area's top-left, and <c>Z15:AS17</c> was
+    /// The fourth rule's block starts at row 15 because its <c>@sqref</c> does: every cell of a rule
+    /// over several areas counts from their common top-left cell, and <c>Z15:AS17</c> was
     /// filled from <c>Z15</c> so that each of its rows carries the value that anchor predicts.
     /// A field rather than an array at the call site because CA1861 is on.
     /// </remarks>
@@ -59,9 +59,9 @@ public sealed class ExpressionGanttEvaluatedTests
     [Fact]
     public void Every_rule_is_prepared_once_at_its_own_origin_and_none_is_refused()
     {
-        // FS-04 §7: "one prepare call per rule", at §5.11's origin — "the top-left cell of the FIRST
-        // range in @sqref". Three rules anchor at D2 and the two-area one at D15, which is Open 42's
-        // documented fallback rather than the area each cell sits in.
+        // FS-04 §7: "one prepare call per rule", at §5.11's origin. Three rules anchor at D2 and the
+        // two-area one at D15, the top-left cell of both areas, rather than at the area each cell
+        // sits in.
         (CfRunResult run, CfFakeExpressionEvaluator fake) = Evaluated();
 
         fake.Prepares.Select(static request => request.FormulaText).ShouldBe(

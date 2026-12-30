@@ -42,7 +42,7 @@ public sealed class RecalcProfileTests
         RecalcProfile profile = RecalcProfile.Published;
 
         profile.Schema.ShouldBe(RecalcProfile.SchemaId);
-        profile.ProfileVersion.ShouldBe("1.0");
+        profile.ProfileVersion.ShouldBe("1.1");
         profile.Engine.ShouldBe("formualizer", "ADR-019 chose Formualizer on capability (FS-11 §5.1).");
         profile.EngineVersion.ShouldNotBeEmpty();
         profile.ClockBinding.ShouldBe(
@@ -288,19 +288,19 @@ public sealed class RecalcProfileTests
 
         ProfileFunction weekday = example.Scopes[RecalcProfile.FormattingScope]
             .Single(function => function.Name == "WEEKDAY");
-        weekday.ArgForms.ShouldBe(["serial, number?"]);
+        weekday.ArgForms.ShouldBe(
+            ["serial[], 1|2|3|11|12|13|14|15|16|17?"],
+            "A quoted item carries its own commas; splitting inside the quotes would make one arg "
+            + "form into two.");
         weekday.Notes.ShouldNotBeEmpty();
 
         ProfileFunction sum = example.Scopes[RecalcProfile.FormattingScope]
             .Single(function => function.Name == "SUM");
         sum.CertifiedBy.ShouldBe(
-            "REC/format-eval-certify-math#row3",
+            "REC/format-eval-certify-math#row16",
             "A '#' with no space in front of it is part of the value, not a comment — which is how "
             + "FS-11 §6 writes a fixture row.");
-        sum.ArgForms.ShouldBe(
-            ["number|range, ... (1..255)"],
-            "A quoted item carries its own commas; splitting inside the quotes would make one arg "
-            + "form into three.");
+        sum.ArgForms.ShouldBe(["array..."]);
         sum.Notes.ShouldBeEmpty();
     }
 

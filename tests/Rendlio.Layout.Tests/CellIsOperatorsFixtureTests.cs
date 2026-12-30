@@ -54,9 +54,9 @@ public sealed class CellIsOperatorsFixtureTests
     [InlineData("A5", 5, new[] { NotEqual, GreaterThanOrEqual, GreaterThan, Between })]
     [InlineData("A6", 6, new[] { NotEqual, GreaterThanOrEqual, GreaterThan, NotBetween })]
     [InlineData("A7", 7, new[] { NotEqual, GreaterThanOrEqual, GreaterThan, NotBetween })]
-    public void Numbers_compare_by_IEEE_754_against_the_operand_4(string reference, int held, int[] matched)
+    public void Numbers_compare_against_the_operand_4(string reference, int held, int[] matched)
     {
-        // §5.1: "Number vs Number: IEEE-754 comparison, no epsilon". The operand is 4 and
+        // §5.1's comparison of two numbers. The operand is 4 and
         // `between` runs 3…5, so no two of the eight operators agree on all seven cells.
         Run().MatchedPriorities(reference).ShouldBe(
             [.. matched.Select(static offset => Numbers + offset)],

@@ -267,12 +267,10 @@ jobs:
 
       # The four native libraries, before anything is built — which is the ONLY placement that
       # works, because every artefact this job produces carries them and each takes them from the
-      # build output rather than from here: the per-RID archives via `dotnet publish` and the
-      # Rendlio.Sheets.Tool package via `PackAsTool` (which packs the publish output). A download
-      # placed after either would ship a native-free artefact and stay green. The product image
-      # does NOT carry them: .dockerignore excludes artifacts/ and the worker Dockerfile copies
-      # only the shim's notice, so the image converts with `EngineUnavailable` for recalculation
-      # (FS-11 §2.7(g); apps/converter-worker/Dockerfile says why).
+      # build output rather than from here: the per-RID archives via `dotnet publish`, the
+      # Rendlio.Sheets.Tool package via `PackAsTool` (which packs the publish output) and the product
+      # image via the worker Dockerfile's own publish, which copies the linux-x64 one in. A download
+      # placed after any of them would ship a native-free artefact and stay green.
       #
       # `merge-multiple` flattens the four artefacts into one tree, and they do not collide
       # because each was staged under its own `<rid>/` directory.
@@ -800,6 +798,15 @@ jobs:
             echo "::error::the report says releaseDate '$reported', expected '$RELEASE_DATE' (SOURCE_DATE_EPOCH did not reach the image build)"
             exit 1
           fi
+
+          # And one with formula rules, which only the formula library can answer. Without it the
+          # image still converts and says so in its report alone.
+          cp spec/fixtures/CF/expression-gantt/input.xlsx "$work/gantt.xlsx"
+          docker run --rm -v "$work:/data" "$SHEETS_IMAGE:$VERSION" \
+            sheets convert gantt.xlsx -o gantt.pdf --reference-date 2026-09-11 --report gantt.json || [ $? -le 2 ]
+          jq -e '.formulas.expressionEvaluator | .name == "Formualizer" and .prepared == 4 and .refused == 0' \
+            "$work/gantt.json" \
+            || { echo "::error::the product image did not evaluate the four formula rules of CF/expression-gantt"; exit 1; }
 
           rm -rf "$work"
 

@@ -69,7 +69,7 @@ public sealed class GanttParityTests
         using NativeRecalcEngine engine = NativeShim.Engine();
         using IWorkbookHandle workbook = engine.LoadWorkbook(model, CancellationToken.None);
 
-        // FS-04 §5.1's origin: the top-left cell of the first range in `sqref`, which for all
+        // FS-04 §5.1's origin: the top-left cell of the ranges in `sqref`, which for all
         // three of these rules is D2. Every cell below is a Δ from it, applied INSIDE the shim to
         // the references the engine parsed (FS-11 §4 rule 2).
         PreparedExpression prepared =

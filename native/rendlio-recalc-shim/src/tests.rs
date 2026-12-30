@@ -84,47 +84,25 @@ fn gantt_workbook() -> Vec<u8> {
     numeric_workbook(&cells, wire::DATE_SYSTEM_1900)
 }
 
-/// The Gantt grid plus exactly ONE defined name, so a name the shim cannot model can be shown to
-/// leave every rule that does not read it alone.
-fn gantt_with_name(name: &str, is_formula: bool, text: &str) -> Vec<u8> {
-    let mut v = gantt_workbook();
-    v.truncate(v.len() - 4); // the trailing "no defined names" word
-    v.extend_from_slice(&1u32.to_le_bytes());
-    v.extend_from_slice(&(name.len() as u32).to_le_bytes());
-    v.extend_from_slice(name.as_bytes());
-    v.extend_from_slice(&wire::SCOPE_WORKBOOK.to_le_bytes());
-    v.push(u8::from(is_formula));
-    v.extend_from_slice(&(text.len() as u32).to_le_bytes());
-    v.extend_from_slice(text.as_bytes());
-    v
-}
-
-/// The Gantt grid plus several definitions of ONE name, each with its own scope — a sheet index,
-/// or `wire::SCOPE_WORKBOOK` — so a sheet-scoped name and its workbook-scoped twin can be sent
-/// together, in either order.
-fn gantt_with_scoped_name(name: &str, definitions: &[(u32, bool, &str)]) -> Vec<u8> {
-    let named: Vec<_> = definitions
-        .iter()
-        .map(|&(scope, is_formula, text)| (name, scope, is_formula, text))
-        .collect();
-    gantt_with_names(&named)
-}
-
-/// The Gantt grid plus any defined names, in the order given — `(name, scope, is_formula, text)`,
-/// the scope a sheet index or `wire::SCOPE_WORKBOOK`.
-fn gantt_with_names(definitions: &[(&str, u32, bool, &str)]) -> Vec<u8> {
+/// The Gantt grid plus any defined names, in the order given — `(name, scope, text)`, the scope a
+/// sheet index or `wire::SCOPE_WORKBOOK`.
+fn gantt_with_names(definitions: &[(&str, u32, &str)]) -> Vec<u8> {
     let mut v = gantt_workbook();
     v.truncate(v.len() - 4); // the trailing "no defined names" word
     v.extend_from_slice(&(definitions.len() as u32).to_le_bytes());
-    for (name, scope, is_formula, text) in definitions {
+    for (name, scope, text) in definitions {
         v.extend_from_slice(&(name.len() as u32).to_le_bytes());
         v.extend_from_slice(name.as_bytes());
         v.extend_from_slice(&scope.to_le_bytes());
-        v.push(u8::from(*is_formula));
         v.extend_from_slice(&(text.len() as u32).to_le_bytes());
         v.extend_from_slice(text.as_bytes());
     }
     v
+}
+
+/// The Gantt grid and one workbook-scoped name.
+fn gantt_with_name(name: &str, text: &str) -> Vec<u8> {
+    gantt_with_names(&[(name, wire::SCOPE_WORKBOOK, text)])
 }
 
 /// One sheet, one cell at A1 holding an ERROR whose kind code is `code` — the input class that
@@ -205,6 +183,8 @@ struct PreparedResponse {
     functions: Vec<String>,
     excluded: Vec<String>,
     unresolved: Vec<String>,
+    unsupported: Vec<String>,
+    calls: Vec<String>,
 }
 
 fn read_prepared(buf: &RBuf) -> PreparedResponse {
@@ -231,6 +211,8 @@ fn read_prepared(buf: &RBuf) -> PreparedResponse {
     let functions = strings(&mut r);
     let excluded = strings(&mut r);
     let unresolved = strings(&mut r);
+    let unsupported = strings(&mut r);
+    let calls = strings(&mut r);
     assert!(r.at_end(), "the prepared response is exactly as long as its fields");
     PreparedResponse {
         id,
@@ -244,6 +226,8 @@ fn read_prepared(buf: &RBuf) -> PreparedResponse {
         functions,
         excluded,
         unresolved,
+        unsupported,
+        calls,
     }
 }
 
@@ -792,28 +776,67 @@ fn supported_functions_is_stable_and_carries_this_scope_s_inventory() {
             "the registry has no {name}"
         );
     }
+    assert!(!text.contains(corrections::PREFIX), "what the shim adds is not a workbook's to call");
 }
 
-/// A defined name whose text is a FORMULA is pre-evaluated once against the frozen clock and
-/// registered as a literal — ADR-019 decision 4, fourth bullet, because the ad-hoc interpreter
-/// path does not resolve `NamedDefinition::Formula`.
+/// A defined name is read from the evaluated cell: `today = TODAY()` is the frozen clock, a relative
+/// reference counts from A1, `ROW()` is the reader's row. The rows a Gantt draws its bars with.
 #[test]
-fn a_formula_valued_defined_name_resolves_against_the_frozen_clock() {
-    let mut blob = numeric_workbook(&[(1, 1, 1.0)], wire::DATE_SYSTEM_1900);
-    // Replace the trailing "no defined names" word with one name, `today = TODAY()`.
-    blob.truncate(blob.len() - 4);
-    blob.extend_from_slice(&1u32.to_le_bytes());
-    blob.extend_from_slice(&5u32.to_le_bytes());
-    blob.extend_from_slice(b"today");
-    blob.extend_from_slice(&wire::SCOPE_WORKBOOK.to_le_bytes());
-    blob.push(1); // is a formula
-    blob.extend_from_slice(&8u32.to_le_bytes());
-    blob.extend_from_slice(b"=TODAY()");
+fn a_defined_name_is_read_from_the_evaluated_cell() {
+    let book = wire::SCOPE_WORKBOOK;
+    let s = Session::open(
+        &options(),
+        &gantt_with_names(&[
+            ("today", book, "TODAY()"),
+            ("start", book, "Sheet1!$B1"),
+            ("end", book, "Sheet1!$C1"),
+            ("day", book, "Sheet1!A$10"),
+            ("bar", book, "AND(day>=start,day<=end)"),
+            ("duration", book, "end-start+1"),
+            ("here", book, "ROW()"),
+            ("grid", book, "Sheet1!$B$11:$C$12"),
+            ("backwards", book, "Sheet1!$C$12:$B$11"),
+            ("column", book, "Sheet1!$C:$C"),
+        ]),
+    );
+    let cells = [(11, 4), (12, 7)];
+    for (formula, expected) in [
+        ("today", [REFERENCE_SERIAL_1900, REFERENCE_SERIAL_1900]),
+        ("start", [46_096.0, 46_099.0]),
+        ("day", [46_096.0, 46_099.0]),
+        ("DURATION*1", [3.0, 2.0]),
+        ("here", [11.0, 12.0]),
+        ("SUM(grid)", [184_393.0, 184_393.0]),
+        ("SUM(backwards)", [184_393.0, 184_393.0]),
+        // Over a name `INDEX` answered `#REF!` while the name was the engine's to resolve.
+        ("INDEX(grid,2,2)", [46_100.0, 46_100.0]),
+        ("SUM(column)", [92_198.0, 92_198.0]),
+        ("COUNTIF(column,$C11)", [1.0, 1.0]),
+    ] {
+        let mut out = s.run((11, 4), formula, &cells);
+        assert_eq!(numbers_of(&out, 2), expected, "{formula}");
+        unsafe { rendlio_recalc_v1_free(&mut out) };
+    }
 
-    let s = Session::open(&options(), &blob);
-    let mut out = s.run((1, 1), "=today", &[(1, 1)]);
-    assert_eq!(numbers_of(&out, 1), vec![REFERENCE_SERIAL_1900]);
+    // The bars themselves: task 1 is days 1 to 3, task 2 days 4 and 5.
+    let row = |r: u32| (4..9).map(move |c| (r, c));
+    let cells: Vec<_> = row(11).chain(row(12)).collect();
+    let mut out = s.run((11, 4), "bar", &cells);
+    let (yes, no) = (wire::KIND_BOOL_TRUE, wire::KIND_BOOL_FALSE);
+    assert_eq!(kinds_of(&out, 10), [yes, yes, yes, no, no, no, no, no, yes, yes]);
     unsafe { rendlio_recalc_v1_free(&mut out) };
+}
+
+/// What a name calls is the rule's own: an uncertified function in it reaches the function list the
+/// published profile is compared with, and an excluded one refuses the rule by its name.
+#[test]
+fn the_functions_of_a_name_are_the_rules() {
+    let s = Session::open(&options(), &gantt_with_name("Thresholds", "LOG(100)"));
+    assert_eq!(s.prepare((11, 4), "MAX(1,Thresholds)").functions, ["LOG", "MAX"]);
+
+    let s = Session::open(&options(), &gantt_with_name("Thresholds", "RAND()"));
+    let (status, p) = s.analyse((11, 4), "$D$10>Thresholds");
+    assert_eq!((status, p.excluded), (ERR_REFUSED, vec!["RAND".to_string()]));
 }
 
 /// An undefined name is named in the analysis payload and refused by both forms — FS-11 §2.7 (c)
@@ -831,337 +854,155 @@ fn an_undefined_name_is_flagged_and_refused() {
     assert!(message.contains("SalesTotal"), "{message}");
 }
 
-/// A defined name this shim cannot turn into a `NamedDefinition` refuses **the rules that read it**
-/// and nothing else — FS-11 §2.7 (c) row 6, whose refusal is of "that rule — never the conversion,
-/// and never another rule".
-///
-/// The first five rows made `load_workbook` fail outright before the round that added them, which
-/// under §2.7 (g) case 2 refuses every rule in the workbook: a page that loses all its conditional
-/// formatting because one unrelated name held an array constant. RE-1461's rows below them failed
-/// the other way, registered silently. Each row asserts the three things that together are the fix
-/// — the workbook LOADS (`Session::open` asserts the status), an unrelated rule still evaluates,
-/// and a rule reading the name is refused with the identifier in the payload.
+/// A defined name that cannot take its place in a rule refuses **the rules that read it** and
+/// nothing else — FS-11 §2.7 (c) row 6, whose refusal is of "that rule — never the conversion, and
+/// never another rule". `crate::names` has the shapes one by one.
 #[test]
-fn a_name_the_shim_cannot_model_refuses_its_readers_and_nothing_else() {
-    for (label, is_formula, text) in [
-        // `Cell3D`/`Range3D`: parsed fine, but not placement-independent, so not modellable.
-        ("a 3-D name", false, "Sheet1:Sheet2!$A$1"),
-        ("a multi-area name", false, "Sheet1!$A$1:$B$2,Sheet1!$D$1"),
-        // The two the preflight began refusing this round, which is what widened the blast radius.
-        ("an array-constant name", true, "={10,20,30}"),
-        ("a structured-reference name", true, "=SUM(Table1[Amount])"),
-        // An excluded family (FS-11 §3.4) reached through a name.
-        ("a RAND()-valued name", true, "=RAND()"),
-        // RE-1461's rows. A relative component is a different address per referencing cell
-        // under one reading and the address as written under the other, and which holds is
-        // FS-11 **OPEN-22** — so it is refused rather than pinned to either.
-        ("a relative-row name", false, "Sheet1!$A1"),
-        ("a relative-column name", false, "Sheet1!A$1"),
-        ("a wholly relative name", false, "Sheet1!A1"),
-        ("a range with a relative corner", false, "Sheet1!$A1:$B$2"),
-        // The same question on the formula route, which is where a text FS-01 §4.6's grammar
-        // rejects arrives. Each of these was evaluated once at the first sheet's A1 and registered
-        // silently: the first answered C11 from every reader, the second is a Gantt duration's
-        // shape and answered 2, `ROW()` answered 1 from anywhere.
-        ("a formula over a relative row", true, "=Sheet1!$C11*1"),
-        ("a duration between two relative rows", true, "=Sheet1!$C11-Sheet1!$B11"),
-        ("a sheetless relative formula", true, "=$C11"),
-        ("a sum over a range with relative rows", true, "=SUM(Sheet1!$B11:$C11)"),
-        ("a sum over a relative whole column", true, "=SUM(Sheet1!C:C)"),
-        ("a sum over a relative whole row", true, "=SUM(Sheet1!11:11)"),
-        ("a 3-D cell with a relative row", true, "=SUM(Sheet1:Sheet1!$C11)"),
-        ("a 3-D range with relative rows", true, "=SUM(Sheet1:Sheet1!$B11:$C11)"),
-        // No reference at all, and the same position read: the engine's own function contracts
-        // mark these two, at arity 0, as the placement-dependent ones.
-        ("an argument-less ROW()", true, "=ROW()"),
-        ("an argument-less COLUMN()", true, "=COLUMN()"),
-        // Implicit intersection picks the operand's cell in the reader's row or column.
-        ("the implicit-intersection operator", true, "=@Sheet1!$C$11:$C$12"),
-        // Neither is placement-independent either, and neither may be a fatal load: the sheet a
-        // name's TEXT cannot be resolved against is a name this shim cannot model, where the
-        // sheet its SCOPE names is a corrupt blob and stays fatal.
-        ("a name with no sheet prefix", false, "$A$1"),
-        ("a name on a sheet the workbook has not", false, "Ghost!$A$1"),
-    ] {
-        let s = Session::open(&options(), &gantt_with_name("Thresholds", is_formula, text));
+fn a_name_that_cannot_be_read_refuses_its_readers_and_nothing_else() {
+    for text in ["{10,20,30}", "SUM(Table1[Amount])", "[1]Sheet1!$A$1", "$C$11", "Thresholds+1"] {
+        let s = Session::open(&options(), &gantt_with_name("Thresholds", text));
 
-        // "Sent but not modellable" is distinguishable from "never sent".
-        let note = last_error(s.engine);
-        assert!(note.contains("Thresholds"), "{label}: last_error said {note:?}");
-        assert!(note.contains("not modelled"), "{label}: last_error said {note:?}");
-
-        // A rule that does NOT read the name is untouched — this is the whole point.
         let mut out = s.run((11, 4), "=AND($B11<=D$10,D$10<=$C11)", &[(11, 4)]);
-        assert_eq!(kinds_of(&out, 1), vec![wire::KIND_BOOL_TRUE], "{label}");
+        assert_eq!(kinds_of(&out, 1), vec![wire::KIND_BOOL_TRUE], "{text}");
         unsafe { rendlio_recalc_v1_free(&mut out) };
 
-        // A rule that DOES read it is refused, by name.
         let (status, p) = s.analyse((11, 4), "=$D$10>Thresholds");
-        assert_eq!(status, ERR_REFUSED, "{label}");
-        assert_eq!(p.unresolved, vec!["Thresholds"], "{label}");
+        assert_eq!(status, ERR_REFUSED, "{text}");
+        assert_eq!(p.unresolved, vec!["Thresholds"], "{text}");
+        let why = last_error(s.engine);
+        assert!(why.contains("Thresholds cannot be read"), "{text}: {why}");
     }
 }
 
-/// A reference-valued defined name resolves — the regression RE-1461 is named for.
-///
-/// `parse_reference_text` registered every shape it accepted as `NamedDefinition::Formula`, and the
-/// ad-hoc `Interpreter` path this shim evaluates on does not resolve that variant: the engine reads
-/// a *computed* value off the name's vertex, and a shim that recalculates nothing never puts one
-/// there. So the name passed the preflight — `name_is_defined` answered true, nothing reached
-/// `unresolved_names`, no rule was refused — and then died at evaluation with `#NAME?`, which is a
-/// fault where the report had already promised an answer. `Cell` and `Range` are resolved straight
-/// from the sheet store by the same interpreter.
-///
-/// Both halves are asserted, because passing the preflight was never the defect: the name must be
-/// absent from the "not modelled" note AND carry its value through evaluation.
+/// A sheet's own name hides the workbook's in a rule on that sheet, in whatever case it is written
+/// (`Ввод` as well), in either order of declaration, and also where it cannot be read. In the text
+/// of another name the workbook's is meant.
 #[test]
-fn an_absolute_reference_valued_defined_name_resolves_rather_than_faulting() {
-    for (label, text, formula, expected) in [
-        ("a cell name", "Sheet1!$C$11", "=Thresholds", 46_098.0),
-        ("a range name", "Sheet1!$B$11:$C$11", "=SUM(Thresholds)", 92_194.0),
-        // The reference text is normalised with a leading `=` by the caller, so both spellings of
-        // the same name reach the parser — FS-11 OPEN-20 records that normalisation.
-        ("an =-prefixed cell name", "=Sheet1!$B$12", "=Thresholds", 46_099.0),
-        // A range written from its far corner is the ordered rectangle, which is what FS-01 §4.6
-        // and the managed grammar make of the same text. Built start-to-end as written, the
-        // engine read each of these as holding no cells and answered 0, silently.
-        ("a one-row range, right to left", "Sheet1!$C$11:$B$11", "=SUM(Thresholds)", 92_194.0),
-        ("its rows reversed", "Sheet1!$B$12:$C$11", "=SUM(Thresholds)", 184_393.0),
-        ("its columns reversed", "Sheet1!$C$11:$B$12", "=SUM(Thresholds)", 184_393.0),
-        ("both axes reversed", "Sheet1!$C$12:$B$11", "=SUM(Thresholds)", 184_393.0),
-    ] {
-        let s = Session::open(&options(), &gantt_with_name("Thresholds", false, text));
-
-        // It was MODELLED: it is not in load_workbook's "not modelled" note.
-        let note = last_error(s.engine);
-        assert!(!note.contains("Thresholds"), "{label}: last_error said {note:?}");
-
-        // And it ANSWERS — the half that was `#NAME?` before this round.
-        let (status, p) = s.analyse((11, 4), formula);
-        assert_eq!(status, OK, "{label}");
-        assert!(p.unresolved.is_empty(), "{label}: {:?}", p.unresolved);
-        let mut out = s.run((11, 4), formula, &[(11, 4)]);
-        assert_eq!(numbers_of(&out, 1), vec![expected], "{label}");
-        unsafe { rendlio_recalc_v1_free(&mut out) };
-    }
-}
-
-/// The control for the formula route's refusal: a formula-valued name that reads no position of
-/// its own is still evaluated and registered — RE-1461.
-///
-/// `eval_text` refuses a name's text when its value depends on the cell that reads it, and these
-/// are the rows a refusal drawn too wide would also catch: an absolute reference, an open axis
-/// (the row of `$C:$C`, the column of `$11:$11`, neither of which a `$` could pin), and `ROW` and
-/// `COLUMN` given an argument, which read the argument and not the reader. Each is read from two
-/// cells and must answer the same for both.
-#[test]
-fn a_formula_valued_name_that_reads_no_position_of_its_own_still_resolves() {
-    for (label, text, expected) in [
-        ("an absolute cell", "=Sheet1!$C$11*1", 46_098.0),
-        ("an absolute whole column", "=SUM(Sheet1!$C:$C)", 92_198.0),
-        ("an absolute whole row", "=SUM(Sheet1!$11:$11)", 92_194.0),
-        ("ROW of an absolute cell", "=ROW(Sheet1!$C$11)", 11.0),
-        ("COLUMN of an absolute cell", "=COLUMN(Sheet1!$C$11)", 3.0),
-    ] {
-        let s = Session::open(&options(), &gantt_with_name("Thresholds", true, text));
-
-        let note = last_error(s.engine);
-        assert!(!note.contains("Thresholds"), "{label}: last_error said {note:?}");
-
-        let mut out = s.run((11, 4), "=Thresholds", &[(11, 4), (12, 7)]);
-        assert_eq!(numbers_of(&out, 2), vec![expected, expected], "{label}");
-        unsafe { rendlio_recalc_v1_free(&mut out) };
-    }
-}
-
-/// A sheet-scoped name the shim cannot model still SHADOWS a workbook-scoped name of the same
-/// identifier: a rule on that sheet reading it is refused by name — RE-1461's refusal, under
-/// FS-11 §3.2 step 3 and OPEN-5's fallback ("a resolution this document cannot justify refuses
-/// the rule per §2.7 (c) row 6 rather than guessing a binding").
-///
-/// `load_workbook` delivers a refusal by leaving the name unregistered, and `analyse` asks
-/// `has_name(name, Some(sheet))`, which falls through to the workbook scope when the sheet defines
-/// nothing. So with a workbook-scoped twin present, a rule on the sheet reads a name §3.2 step 3
-/// says its reference does not denote, and answers from it — no refusal and no fault, while the
-/// not-modelled note says every rule that reads the name will be refused. The first two rows are
-/// RE-1461's own shape in both declaration orders; the array constant is the same mechanism
-/// reached by a name the preflight refuses.
-///
-/// The last two rows are the controls a remedy drawn too wide would red: a sheet-scoped name the
-/// shim DOES model shadows its twin, and a workbook-scoped twin the shim cannot model takes nothing
-/// from a sheet-scoped name it can.
-#[test]
-fn a_sheet_scoped_name_the_shim_cannot_model_still_shadows_its_workbook_scoped_twin() {
+fn a_sheets_own_name_hides_the_workbooks_from_its_rules() {
     let (sheet, book) = (0, wire::SCOPE_WORKBOOK);
-    for (label, definitions, expected) in [
-        (
-            "a relative-row name, declared before its twin",
-            [(sheet, false, "Sheet1!$C11"), (book, false, "Sheet1!$C$12")],
-            None,
-        ),
-        (
-            "a relative-row name, declared after its twin",
-            [(book, false, "Sheet1!$C$12"), (sheet, false, "Sheet1!$C11")],
-            None,
-        ),
-        ("over a formula-valued twin", [(sheet, false, "Sheet1!$C11"), (book, true, "=5")], None),
-        (
-            "a formula over a relative row",
-            [(sheet, true, "=Sheet1!$C11*1"), (book, false, "Sheet1!$C$12")],
-            None,
-        ),
-        ("an argument-less ROW()", [(sheet, true, "=ROW()"), (book, false, "Sheet1!$C$12")], None),
-        ("an array-constant name", [(sheet, true, "={10,20,30}"), (book, true, "=5")], None),
-        (
-            "control: a sheet-scoped name the shim models",
-            [(sheet, false, "Sheet1!$C$11"), (book, false, "Sheet1!$C$12")],
-            Some(46_098.0),
-        ),
-        (
-            "control: a workbook-scoped twin the shim cannot model",
-            [(book, false, "Sheet1!$C11"), (sheet, false, "Sheet1!$C$12")],
-            Some(46_100.0),
-        ),
-    ] {
-        let s = Session::open(&options(), &gantt_with_scoped_name("Thresholds", &definitions));
-
-        match expected {
-            None => {
-                let (status, p) = s.analyse((11, 4), "=Thresholds");
-                assert_eq!(status, ERR_REFUSED, "{label}: {:?}", p.unresolved);
-                assert_eq!(p.unresolved, vec!["Thresholds"], "{label}");
+    for (own, read) in [("Thresholds", "THRESHOLDS"), ("Ввод", "ввод")] {
+        let twin = (own, book, "Sheet1!$C$12");
+        let limit = ("Limit", book, twin.0);
+        for (label, names, rule, by_name) in [
+            ("its own", vec![(own, sheet, "Sheet1!$C$11"), twin], Some(46_098.0), 46_100.0),
+            ("declared after", vec![twin, (own, sheet, "Sheet1!$C$11")], Some(46_098.0), 46_100.0),
+            ("unreadable", vec![(own, sheet, "{1,2}"), twin], None, 46_100.0),
+            ("only the workbook's", vec![twin], Some(46_100.0), 46_100.0),
+        ] {
+            let names: Vec<_> = names.into_iter().chain([limit]).collect();
+            let s = Session::open(&options(), &gantt_with_names(&names));
+            let (status, p) = s.analyse((11, 4), read);
+            match rule {
+                None => assert_eq!((status, p.unresolved), (ERR_REFUSED, vec![read.to_string()])),
+                Some(value) => {
+                    let mut out = s.run((11, 4), read, &[(11, 4)]);
+                    assert_eq!(numbers_of(&out, 1), [value], "{own}, {label}");
+                    unsafe { rendlio_recalc_v1_free(&mut out) };
+                }
             }
-            Some(value) => {
-                let mut out = s.run((11, 4), "=Thresholds", &[(11, 4)]);
-                assert_eq!(numbers_of(&out, 1), vec![value], "{label}");
-                unsafe { rendlio_recalc_v1_free(&mut out) };
-            }
+            let mut out = s.run((11, 4), "Limit", &[(11, 4)]);
+            assert_eq!(numbers_of(&out, 1), [by_name], "{own}, {label}, through a name");
+            unsafe { rendlio_recalc_v1_free(&mut out) };
         }
     }
 }
 
-/// A refused sheet-scoped name shadows its workbook-scoped twin in whatever case the reader writes
-/// it, because the engine finds a name in any case: its key is the identifier folded by
-/// `to_lowercase`, Unicode included. A shadow keyed on the name as declared would let `thresholds`
-/// through to the twin, and one folded by `to_ascii_lowercase` would let `ввод` through.
-///
-/// Each row first reads the twin alone in the same spelling, and it answers. That is what makes
-/// the refusal the shadow's: a twin that failed to register would refuse the reader by itself.
+/// A `cfRule` stores its formula without the `=`, and it is a formula all the same. FS-11 §3.2's
+/// length is the length of what the file holds.
 #[test]
-fn a_refused_sheet_scoped_name_shadows_its_twin_in_whatever_case_it_is_read() {
-    let (sheet, book) = (0, wire::SCOPE_WORKBOOK);
-    for (declared, read) in
-        [("Thresholds", "thresholds"), ("Thresholds", "THRESHOLDS"), ("Ввод", "ввод")]
-    {
-        let formula = format!("={read}");
+fn a_formula_without_its_sign_is_a_formula_and_as_long_as_it_is_written() {
+    let s = Session::gantt();
+    assert_eq!(s.prepare((11, 4), "WEEKDAY(D$10,2)>5").functions, ["WEEKDAY"]);
 
-        let twin = Session::open(
-            &options(),
-            &gantt_with_scoped_name(declared, &[(book, false, "Sheet1!$C$12")]),
-        );
-        let mut out = twin.run((11, 4), &formula, &[(11, 4)]);
-        assert_eq!(numbers_of(&out, 1), vec![46_100.0], "{declared} read as {read}, alone");
-        unsafe { rendlio_recalc_v1_free(&mut out) };
-
-        let s = Session::open(
-            &options(),
-            &gantt_with_scoped_name(
-                declared,
-                &[(sheet, false, "Sheet1!$C11"), (book, false, "Sheet1!$C$12")],
-            ),
-        );
-        let (status, p) = s.analyse((11, 4), &formula);
-        assert_eq!(status, ERR_REFUSED, "{declared} read as {read}: {:?}", p.unresolved);
-        assert_eq!(p.unresolved, vec![read], "{declared} read as {read}");
+    let of_length = |n: usize| format!("$B11=\"{}\"", "a".repeat(n - 7));
+    for (length, expected) in [(8_192, OK), (8_193, ERR_LIMIT)] {
+        let text = of_length(length);
+        assert_eq!(text.chars().count(), length);
+        let (status, p) = s.analyse((11, 4), &text);
+        assert_eq!((status, p.length as usize), (expected, length));
     }
 }
 
-/// A formula-valued name that reads a refused sheet-scoped name is refused itself, rather than
-/// evaluated against that name's workbook-scoped twin. The shim evaluates a formula-valued name
-/// once, from the first sheet, so this is the same shadow on the other route.
-///
-/// Declaration order is what three rows are about. `load_workbook` reads every name before it
-/// registers any, so a formula-valued name finds a sheet-scoped name declared after it too. The
-/// third row is the order a shim that noted each declaration only as it reached it would get
-/// wrong: the twin already registered and the sheet-scoped name not yet reached. The fourth is
-/// that order with a sheet-scoped name the shim DOES model, which is not registered yet when
-/// `Limit` is evaluated, so it is refused rather than answered from the twin.
-///
-/// The controls: a modelled sheet-scoped name declared first is the one `Limit` reads, and with no
-/// sheet-scoped name at all `Limit` reads the twin. A workbook-scoped answer is wrong only where the
-/// sheet declares the name.
+/// What every call is given reaches the wire, and what cannot be asked is refused in words.
 #[test]
-fn a_formula_valued_name_that_reads_a_refused_sheet_scoped_name_is_refused() {
-    let (sheet, book) = (0, wire::SCOPE_WORKBOOK);
-    let refused = ("Thresholds", sheet, false, "Sheet1!$C11");
-    let modelled = ("Thresholds", sheet, false, "Sheet1!$C$11");
-    let twin = ("Thresholds", book, false, "Sheet1!$C$12");
-    let limit = ("Limit", book, true, "=Thresholds+0");
-    for (label, definitions, expected) in [
-        ("declared after the name it reads", vec![refused, twin, limit], None),
-        ("declared before it", vec![limit, refused, twin], None),
-        ("declared between the twin and the name it reads", vec![twin, limit, refused], None),
-        ("before a modelled name, after the twin", vec![twin, limit, modelled], None),
-        ("control: a modelled name declared first", vec![modelled, twin, limit], Some(46_098.0)),
-        ("control: no sheet-scoped name", vec![twin, limit], Some(46_100.0)),
-    ] {
-        let s = Session::open(&options(), &gantt_with_names(&definitions));
+fn the_analysis_form_says_what_every_call_is_given() {
+    let s = Session::gantt();
+    let p = s.prepare((11, 4), "SUM(LEN($B$11:$C$12))>COUNTIF($B:$B,\">0\")");
+    assert_eq!(p.calls, ["SUM\tvalues", "LEN\tcells", "COUNTIF\tline\t=\">0\""]);
 
-        match expected {
-            None => {
-                let note = last_error(s.engine);
-                assert!(note.contains("Limit ("), "{label}: last_error said {note:?}");
-                let (status, p) = s.analyse((11, 4), "=Limit");
-                assert_eq!(status, ERR_REFUSED, "{label}: {:?}", p.unresolved);
-                assert_eq!(p.unresolved, vec!["Limit"], "{label}");
+    let (status, p) = s.analyse((11, 4), "SUM(LEN($B:$B))");
+    assert_eq!((status, p.flags), (ERR_REFUSED, wire::FLAG_UNSUPPORTED));
+    assert_eq!(p.unsupported, ["reading a result of unknown size cell by cell"]);
+}
+
+/// A question whose answer depends on the values is refused when they come up, with no value for
+/// any cell, and where a branch is not taken it is not asked.
+#[test]
+fn a_question_without_an_answer_ends_the_rule() {
+    let s = Session::gantt();
+    let p = s.prepare((11, 4), "COUNTIF($B$11:$C$12,\"<>\"&$B11)");
+    let (status, message) = s.evaluate((11, 4), p.id, &[(11, 4)]).expect_err("no answer");
+    assert_eq!(status, ERR_REFUSED);
+    assert_eq!(message, "a criterion with <> (Sheet1!R11C4)");
+
+    let mut out =
+        s.run((11, 4), "IF($B11>0,1,COUNTIF($B$11:$C$12,\"<>\"&$B11))", &[(11, 4), (12, 4)]);
+    assert_eq!(numbers_of(&out, 2), [1.0, 1.0]);
+    unsafe { rendlio_recalc_v1_free(&mut out) };
+}
+
+/// FS-11 §3.2 allows 64 levels, and the engine plans a tree anew at every one of them.
+#[test]
+fn a_formula_as_deep_as_allowed_is_answered() {
+    let s = Session::gantt();
+    let deep = (0..63).fold("1".to_string(), |inner, i| format!("IF($B11>{i},{inner},0)"));
+    let mut out = s.run((11, 4), &deep, &[(11, 4), (13, 4)]);
+    assert_eq!(numbers_of(&out, 2), [1.0, 0.0]);
+    unsafe { rendlio_recalc_v1_free(&mut out) };
+}
+
+/// Every cell error of FS-01 §4.3 loads, and a rule reads it as the error it is. The engine has no
+/// name for six of them; those come back as "an error" and are not `#N/A`, which is what they once
+/// decoded as, so that `=ISNA($A1)` painted every spilled cell. A code that is no ordinal is a
+/// corrupt blob: compared as it came, because a cast would make `-1` or NaN a `#NULL!`.
+#[test]
+fn every_cell_error_is_an_error_and_a_code_that_is_none_is_a_fault() {
+    for code in 0..15 {
+        let code = f64::from(code);
+        let s = Session::open(&options(), &error_cell_workbook(code));
+        let back = if wire::ERR_WITHOUT_A_KIND.contains(&code) { wire::ERR_NAMELESS } else { code };
+        for (formula, kind, number) in [
+            ("$A$1", wire::KIND_ERROR, back),
+            ("$A$1&\"x\"", wire::KIND_ERROR, back),
+            ("ISERROR($A$1)", wire::KIND_BOOL_TRUE, 0.0),
+            ("IFERROR($A$1,5)", wire::KIND_NUMBER, 5.0),
+        ] {
+            let mut out = s.run((1, 1), formula, &[(1, 1)]);
+            assert_eq!(kinds_of(&out, 1), [kind], "{code}: {formula}");
+            if kind != wire::KIND_BOOL_TRUE {
+                assert_eq!(numbers_of(&out, 1), [number], "{code}: {formula}");
             }
-            Some(value) => {
-                let mut out = s.run((11, 4), "=Limit", &[(11, 4)]);
-                assert_eq!(numbers_of(&out, 1), vec![value], "{label}");
-                unsafe { rendlio_recalc_v1_free(&mut out) };
-            }
+            unsafe { rendlio_recalc_v1_free(&mut out) };
         }
+        let mut out = s.run((1, 1), "ISNA($A$1)", &[(1, 1)]);
+        assert_eq!(kinds_of(&out, 1) == [wire::KIND_BOOL_TRUE], code == wire::ERR_NA, "{code}");
+        unsafe { rendlio_recalc_v1_free(&mut out) };
     }
-}
 
-/// An error kind the wire has no code for is a FAULT, never a substituted value.
-///
-/// FS-01 §4.3 names fourteen kinds and the engine's `ExcelErrorKind` thirteen; the wire carries the
-/// nine both can represent, at FS-01's own ordinals. The other five used to decode as `#N/A` — so a
-/// cached `#SPILL!` became `#N/A`, and `=ISNA($A1)` over that column painted every spilled cell.
-#[test]
-fn an_unmapped_error_kind_is_a_wire_fault_rather_than_a_substituted_value() {
+    let o = options();
+    let mut engine: *mut c_void = core::ptr::null_mut();
     unsafe {
-        let o = options();
-        let mut engine: *mut c_void = core::ptr::null_mut();
         assert_eq!(rendlio_recalc_v1_create(o.as_ptr(), o.len(), &mut engine), OK);
-
-        // The five FS-01 kinds with no engine counterpart, plus `Unknown` (14) and the
-        // encode-only escape (255): each one a fault naming the code, not a value.
-        for code in [7.0, 10.0, 11.0, 12.0, 13.0, 14.0, 255.0, 4096.0] {
+        for code in [-1.0, 6.5, f64::NAN, 15.0, 255.0, 4096.0] {
             let blob = error_cell_workbook(code);
             let mut wb: *mut c_void = core::ptr::null_mut();
             let status =
                 rendlio_recalc_v1_load_workbook(engine, blob.as_ptr(), blob.len(), &mut wb);
             assert_eq!(status, ERR_WIRE, "error kind {code} must not load");
             assert!(wb.is_null(), "error kind {code}");
-            assert!(
-                last_error(engine).contains("unknown error kind"),
-                "error kind {code}: {}",
-                last_error(engine)
-            );
+            assert!(last_error(engine).contains("unknown error kind"), "error kind {code}");
         }
         rendlio_recalc_v1_destroy(engine);
-    }
-
-    // And the two kinds the table gained this round DO round-trip, at FS-01's ordinals, which is
-    // what makes the fault above a narrow gap rather than a wall.
-    for (code, expected) in [(wire::ERR_SPILL, wire::ERR_SPILL), (wire::ERR_CALC, wire::ERR_CALC)] {
-        let s = Session::open(&options(), &error_cell_workbook(code));
-        let mut out = s.run((1, 1), "=$A$1", &[(1, 1)]);
-        assert_eq!(kinds_of(&out, 1), vec![wire::KIND_ERROR], "code {code}");
-        assert_eq!(numbers_of(&out, 1), vec![expected], "code {code}");
-        unsafe { rendlio_recalc_v1_free(&mut out) };
     }
 }
 
@@ -1378,49 +1219,30 @@ fn the_reported_engine_version_is_the_one_cargo_lock_resolved() {
     assert_eq!(ABI_VERSION, 1, "the `v1` in every exported symbol");
 }
 
-/// The two arms that were a `#VALUE!` cell value until this round. Driven at the mapping rather
-/// than through the engine — deliberately, and the one place in this file that departs from the
-/// header's rule: provoking an evaluation fault, or an array result from an expression carrying no
-/// array constant, would mean choosing a formula on a guess about what this engine does with it,
-/// which is the guess CONTRIBUTING.md bans. What the FS fixes is the MAPPING, and that is what is under
-/// test here; `evaluate_cells` has exactly one call site for it.
+/// Of several values a rule takes the top-left one, as Excel does; an error value is a value.
 #[test]
-fn a_fault_and_an_array_are_refusals_rather_than_cell_values() {
+fn several_values_are_their_first_one_on_the_wire() {
     let mut w = wire::ValueWriter::new();
+    let number = LiteralValue::Number;
+    let several = LiteralValue::Array(vec![vec![number(7.0), number(2.0)], vec![number(3.0)]]);
+    write_value(&mut w, several, "Sheet1", 12, 7).expect("the first of several");
+    write_value(&mut w, LiteralValue::Empty, "Sheet1", 1, 2).expect("an empty cell");
+    let error = LiteralValue::Error(ExcelError::new(ExcelErrorKind::Div));
+    write_value(&mut w, error, "Sheet1", 1, 3).expect("an error value");
 
-    // FS-11 §5.2: "a fault from `…_evaluate_formatting` maps to §2.7 (g) case 2's per-rule refusal
-    // (`EngineFault`)". It carries the engine's message and the cell, so the report can say which.
-    let fault = write_value(&mut w, Err("divide by zero in AND".to_string()), "Sheet1", 11, 4)
-        .expect_err("an engine fault is not a value");
-    assert_eq!(fault.code, ERR_ENGINE);
-    assert!(fault.message.contains("Sheet1!R11C4"), "{}", fault.message);
-    assert!(fault.message.contains("divide by zero in AND"), "{}", fault.message);
-
-    // FS-11 §2.7 (c) row 4, observed at evaluation rather than at the parse.
-    let array =
-        LiteralValue::Array(vec![vec![LiteralValue::Number(1.0), LiteralValue::Number(2.0)]]);
-    let refused = write_value(&mut w, Ok(array), "Sheet1", 12, 7)
-        .expect_err("an array result is not a value");
-    assert_eq!(refused.code, ERR_REFUSED);
-    assert!(refused.message.contains("array"), "{}", refused.message);
-    assert!(refused.message.contains("Sheet1!R12C7"), "{}", refused.message);
-
-    // The control: an error VALUE is the one non-number outcome that DOES reach a cell, and the
-    // ordinary kinds still write. Nothing above wrote anything, so the writer holds these three.
-    write_value(&mut w, Ok(LiteralValue::Number(1.5)), "Sheet1", 1, 1).expect("a number");
-    write_value(&mut w, Ok(LiteralValue::Empty), "Sheet1", 1, 2).expect("an empty cell");
-    write_value(
-        &mut w,
-        Ok(LiteralValue::Error(formualizer_common::ExcelError::new(ExcelErrorKind::Div))),
-        "Sheet1",
-        1,
-        3,
-    )
-    .expect("an error value");
     let bytes = w.finish();
     let mut r = wire::Reader::new(&bytes);
     r.expect_magic(wire::MAGIC_VALUES).expect("magic");
-    assert_eq!(r.u32().expect("count"), 3, "a refusal writes no value, and the three others do");
+    assert_eq!(r.u32().expect("count"), 3);
+    assert_eq!(bytes[wire::VALUE_HEADER_BYTES], wire::KIND_NUMBER);
+    let first = wire::VALUE_HEADER_BYTES + 3;
+    assert_eq!(bytes[first..first + 8], 7.0f64.to_le_bytes());
+
+    // A kind the engine's value model has and this wire does not is a fault that names the cell.
+    let fault = write_value(&mut wire::ValueWriter::new(), LiteralValue::Pending, "Sheet1", 11, 4)
+        .expect_err("not a value of this scope");
+    assert_eq!(fault.code, ERR_ENGINE);
+    assert!(fault.message.contains("Sheet1!R11C4"), "{}", fault.message);
 }
 
 /// The origin is fixed at analysis (FS-11 §4 rule 2), so a request that pairs a token with a

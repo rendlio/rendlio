@@ -5,8 +5,8 @@ using Rendlio.Ooxml;
 namespace Rendlio.Recalc.Tests;
 
 /// <summary>
-/// FS-11 §2.7 (c)'s per-rule preflight and (g)'s two engine-failure cases — the eleven causes, who
-/// decides each, and the words FS-04's W2502 <c>{reason}</c> hole expects for it.
+/// FS-11 §2.7 (c)'s per-rule preflight and (g)'s two engine-failure cases — every cause, who
+/// decides it, and the words FS-04's W2502 <c>{reason}</c> hole expects for it.
 /// </summary>
 /// <remarks>
 /// FS-04 §5.11 is the oracle for the three causes it spells out, and it is read out of the document
@@ -18,19 +18,26 @@ public sealed partial class FormattingPreflightTests
     private const string Origin = "=SUM(A1:A5)>0";
 
     /// <summary>
-    /// FS-04 §5.11 spells three of the causes verbatim, and this reproduces all three from the
+    /// FS-04 §5.11 spells five of the causes verbatim, and this reproduces them from the
     /// document. The <c>{detail}</c> hole is filled with itself, so the assertion is against the
     /// template rather than against one run's message.
     /// </summary>
     [Fact]
-    public void The_three_reasons_FS_04_spells_out_are_reproduced_exactly()
+    public void The_reasons_FS_04_spells_out_are_reproduced_exactly()
     {
         string[] published = PublishedReasons();
 
         published.ShouldContain(
             new ExpressionRefusal(ExpressionRefusalKind.EngineUnavailable, string.Empty, "{detail}").Reason);
         published.ShouldContain(
-            new ExpressionRefusal(ExpressionRefusalKind.OutsideProfile, "INDIRECT", string.Empty).Reason);
+            new ExpressionRefusal(ExpressionRefusalKind.OutsideProfile, "BAHTTEXT", string.Empty).Reason);
+        published.ShouldContain(new ExpressionRefusal(
+            ExpressionRefusalKind.UncertifiedForm,
+            "function VLOOKUP with several cells as argument 1",
+            string.Empty).Reason);
+        published.ShouldContain(
+            "operand '=INDIRECT(\"A1\")': "
+            + new ExpressionRefusal(ExpressionRefusalKind.ExcludedByDesign, "INDIRECT", string.Empty).Reason);
         published.ShouldContain(
             new ExpressionRefusal(ExpressionRefusalKind.UnresolvableName, "today", string.Empty).Reason);
     }
@@ -38,7 +45,7 @@ public sealed partial class FormattingPreflightTests
     /// <summary>
     /// Every cause names itself. FS-04 §5.11: "<c>{reason}</c> names the one that fired" — so a
     /// kind with no reason, or two kinds with one reason, would leave a consumer unable to tell
-    /// which of the eleven happened.
+    /// which of them happened.
     /// </summary>
     [Fact]
     public void Every_cause_produces_its_own_reason()
@@ -50,16 +57,16 @@ public sealed partial class FormattingPreflightTests
         ];
 
         reasons.Length.ShouldBe(
-            11,
-            "FS-11 §2.7 states nine preflight rows and two engine-failure cases, and §4 rule 4 says "
-            + "each has exactly one kind with no kind left without a producer.");
+            12,
+            "FS-11 §2.7 states nine preflight rows, the first of them with a kind for the function "
+            + "and one for the form of its call, and two engine-failure cases.");
         reasons.ShouldAllBe(static reason => reason.Length > 0);
         reasons.Distinct(StringComparer.Ordinal).Count().ShouldBe(reasons.Length);
     }
 
     /// <summary>
-    /// The eleven are an enum and <see cref="ExpressionRefusal"/> does not range-check it, so the
-    /// phase 2a adapter decoding FS-11 §5.2's refusal byte can build a twelfth under an ABI version
+    /// The causes are an enum and <see cref="ExpressionRefusal"/> does not range-check it, so the
+    /// adapter decoding FS-11 §5.2's refusal byte can build another one under an ABI version
     /// skew — the same decode fault <see cref="EngineValue"/>'s kind tag has, and the same answer.
     /// <see cref="ExpressionRefusal.Reason"/> refuses it by name rather than defaulting to a
     /// sentence, because that string is what FS-04's W2502 publishes as <c>{reason}</c>: a cause
@@ -67,7 +74,7 @@ public sealed partial class FormattingPreflightTests
     /// rule's fate — which FS-09 §1's whole contract is written against.
     /// </summary>
     [Fact]
-    public void A_cause_outside_the_eleven_has_no_reason_to_state()
+    public void A_cause_outside_the_list_has_no_reason_to_state()
     {
         var beyond = new ExpressionRefusal((ExpressionRefusalKind)99, "SUBJECT", "DETAIL");
 
@@ -78,12 +85,13 @@ public sealed partial class FormattingPreflightTests
     /// <summary>
     /// FS-04 §5.11's split for composing the hole: a cause that belongs to the rule as a whole is
     /// stated alone, "because naming a construct would suggest the others were fine". That is
-    /// (g)'s two cases and nothing else — the other nine are decided from one formula's own text.
+    /// (g)'s two cases and nothing else — the others are decided from one formula's own text.
     /// </summary>
     [Theory]
     [InlineData(ExpressionRefusalKind.EngineUnavailable, true)]
     [InlineData(ExpressionRefusalKind.EngineFault, true)]
     [InlineData(ExpressionRefusalKind.OutsideProfile, false)]
+    [InlineData(ExpressionRefusalKind.UncertifiedForm, false)]
     [InlineData(ExpressionRefusalKind.ExcludedByDesign, false)]
     [InlineData(ExpressionRefusalKind.UnresolvableName, false)]
     [InlineData(ExpressionRefusalKind.ParserRejected, false)]
@@ -97,7 +105,7 @@ public sealed partial class FormattingPreflightTests
 
     /// <summary>
     /// The theory above answers for one kind per row, which leaves it able to go stale by omission
-    /// rather than by contradiction: a twelfth kind would simply not be asked. This pins the row
+    /// rather than by contradiction: another kind would simply not be asked. This pins the row
     /// set against the enum, so a kind added without a row reddens here and the answer is decided
     /// rather than defaulted.
     /// </summary>
@@ -147,32 +155,108 @@ public sealed partial class FormattingPreflightTests
 
     /// <summary>
     /// Row 1, and it is Rendlio's: the profile is Rendlio's published promise and the shim does not
-    /// read it. <c>ROUNDUP</c> is the subject rather than an invented name because it is the real
-    /// shape of this refusal now that phase 3e (RE-1185) has run — the engine <em>registers</em> it
-    /// and the certification <em>measured</em> it disagreeing with Excel in the last unit in the
-    /// last place, so it is out of the published scope and every rule naming it is refused. A name
-    /// no engine knows would have exercised the same branch while describing a state the product
-    /// never reaches.
+    /// read it. <c>LOOKUP</c> is a function the engine registers and nothing has certified.
     /// </summary>
     [Fact]
     public void A_function_outside_the_formatting_scope_is_refused_by_Rendlio()
     {
-        RecalcProfile.Published
-            .FunctionsInScope(RecalcProfile.FormattingScope)
-            .ShouldNotContain(
-                "ROUNDUP",
-                "this test is vacuous the day ROUNDUP is certified; the unpublished discovery note "
-                + "RE-1153-certification §3.1 is why it is not");
+        ExpressionRefusal refusal = Refused("LOOKUP", "1", "cells").ShouldNotBeNull();
 
-        using var engine = new FakeRecalcEngine(_ => FakeRecalcEngine.Accepted("ROUNDUP"));
+        refusal.Kind.ShouldBe(ExpressionRefusalKind.OutsideProfile);
+        refusal.Subject.ShouldBe("LOOKUP");
+        refusal.Reason.ShouldBe("function LOOKUP is outside the formatting profile");
+    }
+
+    /// <summary>
+    /// Row 1 for the form of a call. A certified function is certified in the forms its rows cover:
+    /// over several cells the engine may answer for the first one alone, and a <c>TEXT</c> format it
+    /// does not know comes back as the number, so any other form is refused in words.
+    /// </summary>
+    [Theory]
+    [InlineData("VLOOKUP cells cells =2 =FALSE", "VLOOKUP with several cells as argument 1")]
+    [InlineData("EDATE cells =1", "EDATE with several cells as argument 1")]
+    [InlineData("LEN line", "LEN with a whole row or column, or a range that grows, as argument 1")]
+    [InlineData("LEN loose", "LEN with several values as argument 1")]
+    [InlineData("COUNTIF values =5", "COUNTIF with several values as argument 1")]
+    [InlineData("COUNTIF cells", "COUNTIF with 1 argument")]
+    [InlineData("COUNTIFS cells 1 cells", "COUNTIFS with 3 arguments")]
+    [InlineData("SUM", "SUM with 0 arguments")]
+    [InlineData("TODAY 1", "TODAY with 1 argument")]
+    [InlineData("WEEKDAY cell =4", "WEEKDAY with 4 as argument 2")]
+    [InlineData("WEEKDAY cell cell", "WEEKDAY with a cell as argument 2")]
+    [InlineData("TEXT cell =\"0.0%\"", "TEXT with \"0.0%\" as argument 2")]
+    [InlineData("TEXT cell 1", "TEXT with a computed value as argument 2")]
+    [InlineData("ROUND - =2", "ROUND with nothing as argument 1")]
+    public void A_form_no_certification_covers_is_refused_in_words(string call, string named)
+    {
+        string[] words = call.Split(' ');
+
+        ExpressionRefusal refusal = Refused(words[0], words[1..]).ShouldNotBeNull();
+
+        refusal.Kind.ShouldBe(ExpressionRefusalKind.UncertifiedForm);
+        refusal.Reason.ShouldBe("function " + named + " is outside the formatting profile");
+    }
+
+    /// <summary>The certified forms, one for every word of the notation.</summary>
+    [Theory]
+    [InlineData("LEN cells")]
+    [InlineData("LEN values")]
+    [InlineData("SUM cells values line loose 1 =5")]
+    [InlineData("AND 1 1 1 1 1 1 cell")]
+    [InlineData("COUNTIF line cell")]
+    [InlineData("COUNTIFS cells 1 cells =\">0\"")]
+    [InlineData("SUMIFS line line 1 line 1")]
+    [InlineData("WEEKDAY cell =2")]
+    [InlineData("WEEKDAY cell")]
+    [InlineData("TEXT cells =\"DDD\"")]
+    [InlineData("IF 1 =1")]
+    [InlineData("IF 1 - =1")]
+    [InlineData("INDEX cells - =1")]
+    [InlineData("ROW")]
+    [InlineData("TODAY")]
+    public void A_certified_form_passes(string call)
+    {
+        string[] words = call.Split(' ');
+
+        Refused(words[0], words[1..]).ShouldBeNull();
+    }
+
+    /// <summary>
+    /// A question the engine refuses while it evaluates — a criterion Excel reads in another way,
+    /// say — is a refusal in words too, and not a fault of the engine.
+    /// </summary>
+    [Fact]
+    public void A_question_refused_while_evaluating_is_no_engine_fault()
+    {
+        using var engine = new FakeRecalcEngine(
+            evaluate: static _ => throw new RecalcEngineException(4, "a criterion with <> (S!R1C1)"));
+        using ResourceGovernor governor = RecalcFixtures.Governor();
+        using FormattingEvaluation evaluation = Create(governor, engine);
+        PreparedRuleExpression prepared =
+            evaluation.Prepare(0, new CellRef(1, 1), Origin, out _).ShouldNotBeNull();
+
+        ExpressionRefusal refusal = evaluation
+            .Evaluate(prepared, [new CellRef(1, 1)], CancellationToken.None)
+            .Refusal
+            .ShouldNotBeNull();
+
+        refusal.Kind.ShouldBe(ExpressionRefusalKind.UncertifiedForm);
+        refusal.Reason.ShouldBe("a criterion with <> (S!R1C1) is outside the formatting profile");
+    }
+
+    /// <summary>What the published profile says to one call, null when it lets it pass.</summary>
+    private static ExpressionRefusal? Refused(string function, params string[] arguments)
+    {
+        PreparedExpression said = FakeRecalcEngine.Accepted(function) with
+        {
+            Calls = [new FunctionCall(function, arguments)],
+        };
+        using var engine = new FakeRecalcEngine(_ => said);
         using ResourceGovernor governor = RecalcFixtures.Governor();
         using FormattingEvaluation evaluation = Create(governor, engine);
 
-        evaluation.Prepare(0, new CellRef(1, 1), Origin, out ExpressionRefusal? refusal).ShouldBeNull();
-
-        refusal!.Kind.ShouldBe(ExpressionRefusalKind.OutsideProfile);
-        refusal.Subject.ShouldBe("ROUNDUP");
-        refusal.Reason.ShouldBe("function ROUNDUP is outside the formatting profile");
+        evaluation.Prepare(0, new CellRef(1, 1), Origin, out ExpressionRefusal? refusal);
+        return refusal;
     }
 
     /// <summary>

@@ -12,8 +12,7 @@ namespace Rendlio.Layout;
 /// attribute decides it. And an error anywhere in the range takes the rule with a <c>@stdDev</c> out,
 /// while the plain average leaves errors out of the sum (all measured, sheets <c>Average</c>,
 /// <c>AverageFew</c> and <c>AverageEdge</c>).</para>
-/// <para><b>No epsilon.</b> §5.6's comparisons are stated over IEEE-754 doubles, as §5.1's are
-/// ("IEEE-754 comparison, no epsilon").</para>
+/// <para><b>No epsilon.</b> §5.6's comparisons are stated over IEEE-754 doubles.</para>
 /// <para><b>The branch is "<c>@stdDev</c> present", and its <c>(1–3)</c> is read as a note on the
 /// attribute rather than as a guard — FS-04 OPEN-27.</b> §5.6's arithmetic is total in <c>s</c>,
 /// so <c>stdDev="5"</c> has an answer under it, and the section states no other; the two

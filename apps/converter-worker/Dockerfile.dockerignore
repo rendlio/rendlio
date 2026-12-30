@@ -54,6 +54,9 @@
 # preset-geometry catalogue, RE-1299) and nothing added this row with the include, so the publish
 # stopped the way the two rows above did, on main, from apps-publish run 35196707326 (2026-12-04)
 # until this line. The file and not `!spec/drawing/`, for the same reason as the rows above.
+#
+# `!artifacts/native/linux-x64/` — the formula library, built before the image is (the Dockerfile says
+# with what). Everything else under `artifacts/` is build output of the machine at hand.
 
 **/bin/
 **/obj/
@@ -61,6 +64,7 @@
 .github/
 .scratch/
 artifacts/
+!artifacts/native/linux-x64/
 corpus/
 docs/
 spec/

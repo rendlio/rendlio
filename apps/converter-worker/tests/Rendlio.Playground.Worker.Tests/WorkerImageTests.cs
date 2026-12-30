@@ -38,6 +38,15 @@ public sealed class WorkerImageTests
     /// <summary>The build stage's output directory for that publish.</summary>
     private const string RealCliOutput = "/out/real-cli";
 
+    /// <summary>
+    /// The one thing the build stage copies that no commit holds: the formula library, built before
+    /// the image is. What changes it is the crate it is built from.
+    /// </summary>
+    private const string FormulaLibrary = "artifacts/native/linux-x64/librendlio_recalc_shim.so";
+
+    /// <summary>The crate <see cref="FormulaLibrary"/> is built from.</summary>
+    private const string FormulaLibraryCrate = "native/rendlio-recalc-shim/";
+
     /// <summary>The base image family the <c>FrameworkReference</c> below forces.</summary>
     private const string AspNetBase = "mcr.microsoft.com/dotnet/aspnet:";
 
@@ -674,7 +683,7 @@ public sealed class WorkerImageTests
         string[] filter = PathFilter();
         filter.Length.ShouldBeGreaterThan(2, string.Join(" | ", filter));
 
-        foreach (string source in sources)
+        foreach (string source in sources.Select(static source => source == FormulaLibrary ? FormulaLibraryCrate : source))
         {
             filter.Any(entry => Covers(entry, source)).ShouldBeTrue(
                 $"the build stage copies '{source}', which no `paths:` entry of apps-publish.yml "
@@ -970,7 +979,7 @@ public sealed class WorkerImageTests
                     // so the destination is where that directory itself has to be.
                     accepted = [source];
                 }
-                else if (File.Exists(absolute))
+                else if (File.Exists(absolute) || source == FormulaLibrary)
                 {
                     // A file lands AT the destination, or inside it when the destination names a
                     // directory — so a file accepts its own path and the path of the directory

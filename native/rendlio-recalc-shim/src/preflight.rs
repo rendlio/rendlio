@@ -19,6 +19,7 @@
 
 use formualizer_parse::parser::{ASTNode, ASTNodeType, ReferenceType};
 
+use crate::reanchor::children;
 use crate::wire;
 
 /// FS-11 §3.2's structural maxima, which "mirror the file format's own maxima".
@@ -73,9 +74,18 @@ pub struct Inspection {
     /// is a different FS row with a different exit (§3.4's W6100 path, exit 2) from a function
     /// that is merely outside the profile.
     pub excluded: Vec<String>,
-    /// Every named range the expression references that the workbook has no definition for, in
-    /// source order, deduplicated. FS-11 §3.2 step 3's W6104.
-    pub unresolved_names: Vec<String>,
+    /// Every defined name the expression reads that could not be written out, in source order,
+    /// deduplicated, with the reason. FS-11 §3.2 step 3's W6104. Filled by [`crate::analyse`]
+    /// from [`crate::names::Names::write_out`]; the walk itself knows no workbook.
+    pub unresolved_names: Vec<(String, String)>,
+    /// What the expression is built of that this shim does not hand to the engine, in words that
+    /// can stand before "is outside the formatting profile".
+    pub unsupported: Vec<String>,
+    /// Every call with what it is given — [`crate::shape::calls`].
+    pub calls: Vec<String>,
+    /// Whether a reference names no sheet. In a rule it means the rule's own; a defined name that
+    /// holds one is a file Excel does not open.
+    pub sheetless: bool,
     /// `wire::FLAG_*`, OR-ed.
     pub flags: u32,
     /// `wire::LIMIT_*`, OR-ed. Every breach, not the first.
@@ -89,20 +99,6 @@ pub struct Inspection {
     pub depth: usize,
     /// The largest argument count of any call in the expression.
     pub max_args: usize,
-    /// Every construct that can make the value depend on the cell the expression is evaluated AT,
-    /// in source order: a reference with a relative row or column, an argument-less `ROW()` or
-    /// `COLUMN()`, and the implicit-intersection operator `@`. Those three are the engine's own:
-    /// the interpreter shifts a relative axis by the evaluated cell, its function contracts mark
-    /// `ROW` and `COLUMN` at arity 0 — and no other function — `PlacementDependent`, and `@` picks
-    /// the operand's cell in the evaluated cell's row or column.
-    ///
-    /// **Not on the wire, and not a refusal here.** The conditional-formatting route is entitled to
-    /// every one of them: FS-04 §5.1's Δ re-anchors a relative reference, and the evaluated cell is
-    /// the interpreter's origin. A defined name's text is the case that is not, because the shim
-    /// evaluates it once, at a cell that is no reader's — see `eval_text`, which refuses on this
-    /// list (FS-11 OPEN-22). Complete only up to [`MAX_WALK_DEPTH`], which is enough: deeper than
-    /// that, [`Inspection::refusal`] has already refused the expression.
-    pub position_dependent: Vec<String>,
 }
 
 /// Why the evaluating form may not answer for a prepared expression. `None` means it may.
@@ -150,6 +146,10 @@ impl Inspection {
     /// at evaluation. Neither is a re-anchorable reference either: `reanchor::shift_reference`
     /// leaves a `Table` node exactly as parsed, so evaluating one would answer for the cell the
     /// rule was anchored at rather than for the cell being formatted.
+    ///
+    /// **An operator over several cells is not row 4.** Excel evaluates a rule as an array formula
+    /// and so does the engine, pair by pair; [`crate::shape`] has the measurement. Only an array
+    /// CONSTANT is refused, and Excel does not open a file that holds one in a rule.
     pub fn refusal(&self) -> Option<Refusal> {
         if self.limits != 0 {
             let mut parts = Vec::new();
@@ -179,6 +179,29 @@ impl Inspection {
                 self.excluded.join(", ")
             ));
         }
+        parts.extend(self.unreadable_parts());
+        for (name, why) in &self.unresolved_names {
+            parts.push(format!("the name {name} cannot be read: {why}"));
+        }
+        if parts.is_empty() {
+            None
+        } else {
+            Some(Refusal::Profile(parts.join("; ")))
+        }
+    }
+
+    /// Why a defined name with this text cannot take its name's place in a rule. An excluded
+    /// function is not a reason here: written out, it is the rule's own and refused by its name.
+    pub fn unreadable(&self) -> Option<String> {
+        if let Some(Refusal::Structural(why)) = self.refusal() {
+            return Some(why);
+        }
+        let parts = self.unreadable_parts();
+        (!parts.is_empty()).then(|| parts.join("; "))
+    }
+
+    fn unreadable_parts(&self) -> Vec<String> {
+        let mut parts = Vec::new();
         if self.flags & wire::FLAG_EXTERNAL_REFERENCE != 0 {
             parts.push("the expression carries an external reference".to_string());
         }
@@ -188,16 +211,17 @@ impl Inspection {
         if self.flags & wire::FLAG_STRUCTURED_REFERENCE != 0 {
             parts.push("the expression carries a structured table reference".to_string());
         }
-        if !self.unresolved_names.is_empty() {
-            parts
-                .push(format!("the workbook defines no name {}", self.unresolved_names.join(", ")));
-        }
-        if parts.is_empty() {
-            None
-        } else {
-            Some(Refusal::Profile(parts.join("; ")))
-        }
+        parts.extend(self.unsupported.iter().map(|what| format!("the expression holds {what}")));
+        parts
     }
+}
+
+/// A function's name as the engine's registry and the published profile spell it. A file stores
+/// the functions younger than Excel 2007 behind a prefix (`_xlfn.IFNA`).
+pub fn plain_name(name: &str) -> String {
+    let upper = name.to_ascii_uppercase();
+    let plain = upper.strip_prefix("_XLFN.").unwrap_or(&upper);
+    plain.strip_prefix("_XLWS.").unwrap_or(plain).to_string()
 }
 
 /// The deepest the walk will descend. One level past [`MAX_NESTING_DEPTH`], which is one level
@@ -223,17 +247,13 @@ const MAX_WALK_DEPTH: usize = MAX_NESTING_DEPTH + 1;
 /// CHARACTERS because FS-11 §3.2 states the maximum in characters and a UTF-8 byte count would
 /// refuse a shorter formula written in a non-Latin script.
 ///
-/// `name_is_defined` answers whether the loaded workbook defines a name, so the walk can flag
-/// FS-11 §3.2 step 3's unresolvable ones. It is a callback rather than a set because the answer
-/// depends on the scope the expression is anchored in, which is the request's business.
-///
 /// The descent is bounded — see [`MAX_WALK_DEPTH`], which is a stack-safety property.
-pub fn inspect(text: &str, ast: &ASTNode, name_is_defined: &dyn Fn(&str) -> bool) -> Inspection {
+pub fn inspect(text: &str, ast: &ASTNode) -> Inspection {
     let mut i = Inspection { length: text.chars().count(), ..Default::default() };
     if i.length > MAX_FORMULA_CHARS {
         i.limits |= wire::LIMIT_LENGTH;
     }
-    walk(ast, 0, &mut i, name_is_defined);
+    walk(ast, 0, &mut i);
 
     if i.depth > MAX_NESTING_DEPTH {
         i.limits |= wire::LIMIT_DEPTH;
@@ -246,118 +266,55 @@ pub fn inspect(text: &str, ast: &ASTNode, name_is_defined: &dyn Fn(&str) -> bool
     i.functions.dedup();
     i.excluded.sort_unstable();
     i.excluded.dedup();
-    i.unresolved_names.dedup();
-    i.position_dependent.dedup();
+    i.unsupported.dedup();
     i
 }
 
-/// Whether a reference's address depends on the cell it is evaluated at: a row or column written
-/// without `$`. An OPEN axis — the row of `$C:$C`, the column of `$11:$11` — is not relative,
-/// because it spans the sheet from wherever it is read; only a present axis can be shifted.
-fn is_relative(reference: &ReferenceType) -> bool {
-    let relative = |at: &Option<u32>, abs: &bool| at.is_some() && !abs;
-    match reference {
-        ReferenceType::Cell { row_abs, col_abs, .. }
-        | ReferenceType::Cell3D { row_abs, col_abs, .. } => !row_abs || !col_abs,
-        ReferenceType::Range {
-            start_row,
-            start_col,
-            end_row,
-            end_col,
-            start_row_abs,
-            start_col_abs,
-            end_row_abs,
-            end_col_abs,
-            ..
-        }
-        | ReferenceType::Range3D {
-            start_row,
-            start_col,
-            end_row,
-            end_col,
-            start_row_abs,
-            start_col_abs,
-            end_row_abs,
-            end_col_abs,
-            ..
-        } => {
-            relative(start_row, start_row_abs)
-                || relative(start_col, start_col_abs)
-                || relative(end_row, end_row_abs)
-                || relative(end_col, end_col_abs)
-        }
-        ReferenceType::External(_) | ReferenceType::Table(_) | ReferenceType::NamedRange(_) => {
-            false
-        }
-    }
-}
-
-fn walk(node: &ASTNode, depth: usize, i: &mut Inspection, name_is_defined: &dyn Fn(&str) -> bool) {
+fn walk(node: &ASTNode, depth: usize, i: &mut Inspection) {
     i.depth = i.depth.max(depth);
     if depth >= MAX_WALK_DEPTH {
         return;
     }
     match &node.node_type {
         ASTNodeType::Function { name, args } => {
-            let upper = name.to_ascii_uppercase();
-            if EXCLUDED.contains(&upper.as_str()) {
-                i.excluded.push(upper.clone());
+            let plain = plain_name(name);
+            if plain.contains(':') {
+                // The parser reads the start of `$A$1:INDEX(…)` as part of the function's name.
+                i.unsupported.push("a reference an operator builds".to_string());
             }
-            if args.is_empty() && (upper == "ROW" || upper == "COLUMN") {
-                i.position_dependent.push(format!("{upper}()"));
+            if EXCLUDED.contains(&plain.as_str()) {
+                i.excluded.push(plain.clone());
             }
-            i.functions.push(upper);
+            i.functions.push(plain);
             i.max_args = i.max_args.max(args.len());
-            for a in args {
-                walk(a, depth + 1, i, name_is_defined);
-            }
         }
-        ASTNodeType::Call { callee, args } => {
+        ASTNodeType::Call { args, .. } => {
             i.max_args = i.max_args.max(args.len());
-            walk(callee, depth + 1, i, name_is_defined);
-            for a in args {
-                walk(a, depth + 1, i, name_is_defined);
-            }
+            i.unsupported.push("a call of a computed function".to_string());
         }
-        ASTNodeType::UnaryOp { op, expr } => {
-            // Every `@`, including one over a single cell, which reads nothing positional: the
-            // walk lists the operator rather than reasoning about the extent of its operand.
-            if op == "@" {
-                i.position_dependent.push("the implicit-intersection operator @".to_string());
-            }
-            walk(expr, depth + 1, i, name_is_defined)
+        // `@` and `#` are how Excel shows a formula and never how it stores one.
+        ASTNodeType::UnaryOp { op, .. } if op == "@" || op == "#" => {
+            i.unsupported.push(format!("the operator {op}"));
         }
-        ASTNodeType::BinaryOp { left, right, .. } => {
-            walk(left, depth + 1, i, name_is_defined);
-            walk(right, depth + 1, i, name_is_defined);
+        ASTNodeType::BinaryOp { op, .. } if matches!(op.as_str(), ":" | "," | " ") => {
+            i.unsupported.push("a reference an operator builds".to_string());
         }
-        ASTNodeType::Array(rows) => {
-            i.flags |= wire::FLAG_ARRAY_LITERAL;
-            for r in rows {
-                for a in r {
-                    walk(a, depth + 1, i, name_is_defined);
-                }
-            }
-        }
+        ASTNodeType::Array(_) => i.flags |= wire::FLAG_ARRAY_LITERAL,
         ASTNodeType::Reference { reference, .. } => match reference {
             ReferenceType::External(_) => i.flags |= wire::FLAG_EXTERNAL_REFERENCE,
             ReferenceType::Table(_) => i.flags |= wire::FLAG_STRUCTURED_REFERENCE,
-            ReferenceType::NamedRange(name) => {
-                if !name_is_defined(name) {
-                    i.flags |= wire::FLAG_UNRESOLVED_NAME;
-                    i.unresolved_names.push(name.clone());
-                }
+            ReferenceType::Cell3D { .. } | ReferenceType::Range3D { .. } => {
+                i.unsupported.push("a reference over several sheets".to_string());
             }
-            ReferenceType::Cell { .. }
-            | ReferenceType::Range { .. }
-            | ReferenceType::Cell3D { .. }
-            | ReferenceType::Range3D { .. } => {
-                if is_relative(reference) {
-                    i.position_dependent.push(reference.to_string());
-                }
+            ReferenceType::Cell { sheet, .. } | ReferenceType::Range { sheet, .. } => {
+                i.sheetless |= sheet.is_none();
             }
+            ReferenceType::NamedRange(_) => {}
         },
-        ASTNodeType::Literal(_) | ASTNodeType::Omitted => {}
+        _ => {}
+    }
+    for child in children(node) {
+        walk(child, depth + 1, i);
     }
 }
 
@@ -365,17 +322,9 @@ fn walk(node: &ASTNode, depth: usize, i: &mut Inspection, name_is_defined: &dyn 
 pub(crate) mod tests {
     use super::*;
 
-    fn every_name_defined(_: &str) -> bool {
-        true
-    }
-
-    fn no_name_defined(_: &str) -> bool {
-        false
-    }
-
     fn of(text: &str) -> Inspection {
         let ast = formualizer_parse::parse(text).expect("parse");
-        inspect(text, &ast, &every_name_defined)
+        inspect(text, &ast)
     }
 
     /// `d` nested `IF(TRUE, ..., 0)` calls — the construction the spike's item-10 probe measured
@@ -406,7 +355,7 @@ pub(crate) mod tests {
     fn every_violation_is_collected_not_just_the_first() {
         let text = format!("=IF(RAND()<0.5,INDIRECT(\"A1\"),SUM({}))", vec!["1"; 300].join(","));
         let ast = formualizer_parse::parse(&text).expect("parse");
-        let i = inspect(&text, &ast, &every_name_defined);
+        let i = inspect(&text, &ast);
         assert_eq!(i.excluded, vec!["INDIRECT", "RAND"], "both, in one walk");
         assert_eq!(i.limits, wire::LIMIT_ARGS, "and the argument-count breach beside them");
         assert_eq!(i.max_args, 300);
@@ -426,7 +375,7 @@ pub(crate) mod tests {
     fn a_structural_breach_outranks_a_profile_violation_in_the_refusal() {
         let text = format!("=IF(RAND(),{},0)", long_text(MAX_FORMULA_CHARS));
         let ast = formualizer_parse::parse(&text).expect("parse");
-        let i = inspect(&text, &ast, &every_name_defined);
+        let i = inspect(&text, &ast);
         assert_eq!(i.excluded, vec!["RAND"], "the profile violation is still recorded");
         match i.refusal() {
             Some(Refusal::Structural(m)) => assert!(m.contains("8192"), "{m}"),
@@ -445,7 +394,7 @@ pub(crate) mod tests {
         let text = format!("={}1", "1+".repeat(6_000));
         let ast =
             formualizer_parse::parse(&text).expect("the parser caps FUNCTION nesting, not this");
-        let i = inspect(&text, &ast, &every_name_defined);
+        let i = inspect(&text, &ast);
         assert_ne!(i.limits & wire::LIMIT_DEPTH, 0, "the depth breach is recorded");
         assert_eq!(
             i.depth, MAX_WALK_DEPTH,
@@ -491,7 +440,7 @@ pub(crate) mod tests {
             let ast = formualizer_parse::parse(&text).unwrap_or_else(|e| {
                 panic!("the parser accepts depth {d} — that is the band: {e:?}")
             });
-            let i = inspect(&text, &ast, &every_name_defined);
+            let i = inspect(&text, &ast);
             assert_eq!(i.limits, wire::LIMIT_DEPTH, "depth {d} must be refused by the shim");
         }
 
@@ -516,51 +465,34 @@ pub(crate) mod tests {
         for name in EXCLUDED {
             let text = format!("={name}()");
             let ast = formualizer_parse::parse(&text).expect("parse");
-            let i = inspect(&text, &ast, &every_name_defined);
+            let i = inspect(&text, &ast);
             assert_eq!(i.excluded, vec![name.to_string()], "{text}");
             assert!(matches!(i.refusal(), Some(Refusal::Profile(_))), "{text}");
         }
     }
 
-    /// The facts `eval_text` refuses a defined name's text on (RE-1461), and nothing that is not
-    /// one. The open axis is the case worth pinning by itself: `C:C` is relative in its column and
-    /// `$C:$C` is not relative at all, though neither writes a row.
-    ///
-    /// None of it is a refusal HERE: the conditional-formatting route evaluates every one of these
-    /// per cell, re-anchored by FS-04 §5.1's Δ, and a refusal drawn on this list would take every
-    /// Gantt bar rule with it.
+    /// What Excel shows and never stores, and what no measurement covers.
     #[test]
-    fn the_constructs_that_read_the_evaluated_cell_are_listed_and_nothing_else() {
-        for (text, expected) in [
-            ("=$B11<=D$10", vec!["$B11", "D$10"]),
-            ("=SUM(C:C)+SUM($C:$C)", vec!["C:C"]),
-            ("=SUM(11:11)+SUM($11:$11)", vec!["11:11"]),
-            ("=ROW()+COLUMN()+ROW($A$1)+COLUMN(A1)", vec!["ROW()", "COLUMN()", "A1"]),
-            ("=@$C$11:$C$12", vec!["the implicit-intersection operator @"]),
-            ("=Sheet1!$C$11+ROWS($A$1:$A$9)", vec![]),
+    fn a_construct_the_engine_is_not_asked_about_is_named() {
+        for (text, what) in [
+            ("=SUM(Sheet1:Sheet2!$A$1)", "several sheets"),
+            ("=SUM($A$1:INDEX($A$1:$A$9,3))", "operator builds"),
+            ("=@$A$1:$A$3>1", "operator @"),
+            ("=SUM($A$1#)", "operator #"),
         ] {
-            let i = of(text);
-            assert_eq!(i.position_dependent, expected, "{text}");
-            assert_eq!(i.refusal(), None, "{text}: a fact, never a refusal on this route");
+            match of(text).refusal() {
+                Some(Refusal::Profile(m)) => assert!(m.contains(what), "{text}: {m}"),
+                other => panic!("{text}: {other:?}"),
+            }
         }
+        // An operator over several cells is the engine's to answer, as Excel does.
+        assert_eq!(of("=SUM($A$1:$A$3*$B$1:$B$3)>0").refusal(), None);
     }
 
     #[test]
-    fn an_unresolvable_name_is_flagged_and_named() {
-        let text = "=SUM(SalesTotal)";
-        let ast = formualizer_parse::parse(text).expect("parse");
-
-        let known = inspect(text, &ast, &every_name_defined);
-        assert_eq!(known.flags, 0);
-        assert_eq!(known.refusal(), None);
-
-        let unknown = inspect(text, &ast, &no_name_defined);
-        assert_eq!(unknown.flags, wire::FLAG_UNRESOLVED_NAME);
-        assert_eq!(unknown.unresolved_names, vec!["SalesTotal"]);
-        match unknown.refusal() {
-            Some(Refusal::Profile(m)) => assert!(m.contains("SalesTotal"), "{m}"),
-            other => panic!("{other:?}"),
-        }
+    fn a_function_younger_than_the_file_format_loses_its_prefix() {
+        assert_eq!(of("=_xlfn.IFNA(A1,0)").functions, ["IFNA"]);
+        assert_eq!(of("=_xlfn._xlws.FILTER(A1:A3,B1:B3)").functions, ["FILTER"]);
     }
 
     /// The flag still says only what the parser built — an `Array` node — and the refusal is

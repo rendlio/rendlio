@@ -1,0 +1,56 @@
+# REC/format-eval-rules
+
+**Exercises:** FS-11 §2.7 (b), how a conditional-formatting rule's formula is read, and FS-04 §5.11,
+what a rule makes of its answer. 430 formula rules on eleven sheets, each with the cells desktop Excel
+paints for it.
+
+**Registered under:** `F-REC-format-eval`.
+
+## The files
+
+- `input.xlsx`: the workbook. Every rule has its cells to itself and one red fill, so a coloured cell is
+  that rule's.
+- `rules.tsv`: one line per rule, tab-separated: the sheet, the cells it covers, the formula, and the
+  cells **Excel paints**. The last column is read, never written by hand.
+
+## The sheets
+
+| sheet | rules |
+|---|---|
+| `Rules` | one rule per column from `T` on, over rows 1 to 20. An operator over several cells (`SUM($A$1:$A$3*$B$1:$B$3)`); a function of one value over several cells, inside `SUM`, inside `SUMPRODUCT` and on its own; six comparison operators over every pair of a number, a text, a boolean, an empty cell and an error; `&`; every kind of answer a rule can come to; `TEXT` format by format; and names |
+| `Other` | the same names read from a second sheet: one spelling declared by the workbook and by a sheet, directly and through another name |
+| `Areas` | seven rules over several areas, most of them stated out of order: which cell their references are written for |
+| `Plan 1` to `Plan 8` | seventeen tasks over thirty periods, drawn with cells. The bars are names that read names, with relative rows and columns; the eight rules cover the same cells, so each has a sheet of its own |
+
+`Rules` reads its answers off the row: under `SUM(LEN($D$1:$D$3))=ROW()-1` the painted row is the sum
+plus one. So a rule that is evaluated otherwise paints another row, not merely none.
+
+## Expected
+
+Every rule paints exactly the cells of `rules.tsv`, or it is refused and W2502 names the cause. No rule
+paints anything else. Today 408 agree and 22 are refused; the test below holds the list.
+
+`native/tests/Rendlio.Recalc.Native.Tests/FormatEvalRulesTests.cs`, in the native lane, because it needs
+the formula library:
+
+```bash
+pwsh -File tools/recalc-shim/build.ps1
+dotnet test native/native.sln
+```
+
+## Excel verdict: opens
+
+Read in Excel 16.0.20625 on 2026-12-29. Two shapes are not in the workbook because Excel does not open a
+file that holds one: a name with a reference that names no sheet (`$A$1`; `!$A$1` is allowed and is
+here), and an array constant in a rule.
+
+## Provenance
+
+```bash
+python tools/oracle-probe/fs11-format-eval-rules.py            # writes both files; the last column is `?`
+pwsh -File tools/oracle-probe/fs11-format-eval-rules.ps1       # needs desktop Excel: fills it in
+dotnet run --project tools/fixture-verdicts -- probe --path spec/fixtures/REC/format-eval-rules/input.xlsx
+```
+
+The package is written part by part and stored rather than deflated, so the same script writes the same
+bytes. The formulas are this fixture's own; no part of any other workbook is in it.

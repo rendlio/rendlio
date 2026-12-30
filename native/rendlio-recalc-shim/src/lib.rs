@@ -31,7 +31,8 @@
 //! | FS-11 §3.4 excluded-by-design | [`preflight::EXCLUDED`], reported by the analysis form and refused by both |
 //! | FS-11 §3.3 "never just the first" | [`preflight::Inspection`] collects every violation in one walk |
 //! | FS-11 §4 `RelativeExtent` | [`reanchor::relative_extent`], over exactly the parts [`reanchor::reanchor`] moves |
-//! | FS-11 §1 constraint 1 | [`reanchor`] walks the AST; no formula text is ever rewritten |
+//! | FS-11 §1 constraint 1 | [`names`], [`shape`], [`corrections`] and [`reanchor`] walk the AST; no formula text is ever rewritten |
+//! | ADR-002 | the engine computes every value; [`corrections`] adds to its registry what it answers differently from Excel |
 //! | FS-11 §1 constraint 2 | [`rendlio_recalc_v1_load_workbook`] takes VALUES only; no formula is ever ingested |
 //! | FS-11 §3.7 | every fault is a nonzero status plus [`rendlio_recalc_v1_last_error`]; a panic is caught at the boundary and becomes one |
 //! | FS-04 §5.1 | [`reanchor::reanchor`], wrap included |
@@ -45,24 +46,24 @@
 //! observe each other. Nothing here takes a process-wide lock, and the engine's own function
 //! registry is read-only once initialised.
 
+pub mod corrections;
+pub mod evaluate;
+pub mod names;
 pub mod preflight;
 pub mod reanchor;
+pub mod shape;
 pub mod wire;
 
 use std::cell::RefCell;
-use std::collections::BTreeSet;
 use std::os::raw::{c_int, c_void};
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use chrono::{DateTime, TimeZone, Utc};
-use formualizer_common::{DateSystem, ExcelErrorKind, LiteralValue};
-use formualizer_eval::engine::named_range::{NameScope, NamedDefinition};
+use formualizer_common::{DateSystem, ExcelError, ExcelErrorKind, LiteralValue};
 use formualizer_eval::engine::DeterministicMode;
-use formualizer_eval::interpreter::Interpreter;
 use formualizer_eval::timezone::TimeZoneSpec;
-use formualizer_eval::SheetId;
-use formualizer_parse::parser::{ASTNode, ASTNodeType, ReferenceType};
+use formualizer_parse::parser::ASTNode;
 use formualizer_workbook::{Workbook, WorkbookConfig};
 
 pub use preflight::{
@@ -172,7 +173,11 @@ struct Prepared {
     sheet_index: usize,
     anchor_row: u32,
     anchor_col: u32,
+    /// What the engine is given: names written out, one-value calls written out over their cells,
+    /// and the differences from Excel corrected. Absent for a refused expression.
     ast: Option<ASTNode>,
+    /// The same with every part that is one value for the whole rule computed, on the first ask.
+    settled: OnceLock<ASTNode>,
     inspection: Inspection,
     parse_status: u32,
     /// FS-11 §4's `RelativeExtent`, measured once at analysis. It is a property of (expression,
@@ -184,10 +189,9 @@ struct Prepared {
 pub struct WorkbookHandle {
     wb: Workbook,
     sheet_names: Vec<String>,
-    /// Every SHEET-scoped defined name the workbook declares, modelled or not, keyed as the engine
-    /// keys one: the sheet's id and the folded identifier. [`name_resolves`] reads it, and says why
-    /// a declaration rather than a registration is what shadows.
-    declared_on_sheet: BTreeSet<(SheetId, String)>,
+    /// What each sheet holds — [`corrections::by_criteria`].
+    used: Vec<corrections::Used>,
+    names: names::Names,
     /// Interior mutability because the analysis form takes the handle by shared pointer, as
     /// every entry point does. A `Mutex` rather than a `RefCell` so that a caller which does hand
     /// one handle between threads cannot trip a non-atomic borrow counter.
@@ -525,7 +529,13 @@ pub unsafe extern "C" fn rendlio_recalc_v1_supported_functions(
             formualizer_workbook::ensure_builtins_loaded();
             let mut names: Vec<String> = formualizer_eval::function_registry::snapshot_registered()
                 .into_iter()
-                .map(|(ns, name, _)| format!("{ns}\t{name}"))
+                .filter(|(_, name, _)| !name.starts_with(corrections::PREFIX))
+                // With its other spellings: `RANK` is one of `RANK.EQ`.
+                .flat_map(|(ns, name, function)| {
+                    let other = function.aliases().iter().map(|alias| alias.to_string());
+                    let all: Vec<_> = other.chain([name]).collect();
+                    all.into_iter().map(move |name| format!("{ns}\t{name}"))
+                })
                 .collect();
             names.sort_unstable();
             names.dedup();
@@ -606,6 +616,7 @@ fn load_workbook(e: &Engine, blob: &[u8]) -> Result<WorkbookHandle, ShimError> {
         timezone: TimeZoneSpec::Utc,
     };
     let mut wb = Workbook::new_with_config(config);
+    corrections::register();
 
     // `Vec::new()`, NOT `with_capacity(sheet_count)`. The count is a field in the blob and nothing
     // has bounded it yet: a 13-byte blob saying `0xFFFFFFFF` would ask for 4,294,967,295 × 24 bytes
@@ -621,7 +632,7 @@ fn load_workbook(e: &Engine, blob: &[u8]) -> Result<WorkbookHandle, ShimError> {
     // allocation the buffer had not yet proved it could fill.
     let sheet_count = r.u32()? as usize;
     let mut sheet_names = Vec::new();
-    let mut unmodelled: Vec<String> = Vec::new();
+    let mut used = Vec::new();
     for _ in 0..sheet_count {
         let name = r.string()?;
         wb.add_sheet(&name).ok();
@@ -637,6 +648,7 @@ fn load_workbook(e: &Engine, blob: &[u8]) -> Result<WorkbookHandle, ShimError> {
         }
         let pool_len = r.u32()? as usize;
         let pool = r.bytes(pool_len)?;
+        let mut holds = corrections::Used::default();
         for i in 0..n {
             let row = r.u32()?;
             let col = r.u32()?;
@@ -659,9 +671,7 @@ fn load_workbook(e: &Engine, blob: &[u8]) -> Result<WorkbookHandle, ShimError> {
                 wire::KIND_BOOL_TRUE => LiteralValue::Boolean(true),
                 wire::KIND_BOOL_FALSE => LiteralValue::Boolean(false),
                 wire::KIND_EMPTY => continue, // an empty cell is an absent cell
-                wire::KIND_ERROR => LiteralValue::Error(formualizer_common::ExcelError::new(
-                    error_kind_from_code(nums[i])?,
-                )),
+                wire::KIND_ERROR => LiteralValue::Error(error_from_code(nums[i])?),
                 other => {
                     return Err(ShimError {
                         code: ERR_WIRE,
@@ -669,112 +679,41 @@ fn load_workbook(e: &Engine, blob: &[u8]) -> Result<WorkbookHandle, ShimError> {
                     })
                 }
             };
+            holds.rows = holds.rows.max(row);
+            holds.columns = holds.columns.max(col);
+            if let LiteralValue::Text(text) = &value {
+                if corrections::numeral(text).is_some() {
+                    holds.numerals.insert(col);
+                }
+            }
             wb.set_value(&name, row, col, value)
                 .map_err(|err| format!("set_value at {name}!R{row}C{col}: {err}"))?;
         }
         sheet_names.push(name);
+        used.push(holds);
     }
 
-    // Defined names. A name whose text is a FORMULA is not registered as `NamedDefinition::Formula`:
-    // the ad-hoc `Interpreter` path does not resolve that variant, so the shim evaluates the name's
-    // own text once here, against the same frozen clock, and registers the result as a literal.
-    // ADR-019 decision 4, fourth bullet — the measured remedy, not a guess.
-    //
-    // Every name is READ before any is registered. Which names a sheet declares decides what a name
-    // read from that sheet denotes (`name_resolves`), and the formula route reads names while the
-    // loop below is still registering them: a formula-valued name declared ahead of a sheet-scoped
-    // name it reads must still find that name declared. Grown rather than sized from the count,
-    // for the reason `sheet_names` is.
+    // Defined names stay texts here and never reach the engine: a rule that reads one gets it
+    // written out where it stands ([`names`]). One that cannot be is kept with its reason and
+    // refuses the rules that read it, which is all FS-11 §2.7 (c) row 6 lets it cost. A scope that
+    // names no sheet is a corrupt blob, and that is fatal like every other one.
     let name_count = r.u32()?;
-    let mut names = Vec::new();
+    let mut names = names::Names::default();
     for _ in 0..name_count {
         let name = r.string()?;
         let scope = r.u32()?;
-        let is_formula = r.u8()? == 1;
         let text = r.string()?;
-        let scope = if scope == wire::SCOPE_WORKBOOK {
-            NameScope::Workbook
-        } else {
-            let sheet = sheet_names.get(scope as usize).ok_or_else(|| {
-                format!("defined name {name} scopes a sheet the workbook does not have")
-            })?;
-            NameScope::Sheet(
-                wb.engine().sheet_id(sheet).ok_or_else(|| format!("unknown sheet {sheet}"))?,
-            )
-        };
-        names.push((name, scope, is_formula, text));
-    }
-    let declared_on_sheet: BTreeSet<(SheetId, String)> = names
-        .iter()
-        .filter_map(|(name, scope, ..)| match scope {
-            NameScope::Sheet(id) => Some((*id, name.to_lowercase())),
-            NameScope::Workbook => None,
-        })
-        .collect();
-    for (name, scope, is_formula, text) in names {
-        // A name this shim cannot MODEL is skipped, never fatal — FS-11 §2.7 (c) row 6: "an
-        // unresolvable name is a refusal of every rule that reads it", and that row says in terms
-        // that a refusal is of "that rule — never the conversion, and never another rule".
-        //
-        // Skipping is not a workaround for the failure; it is how the refusal is delivered. An
-        // unregistered name makes `analyse`'s `name_is_defined` answer false, which puts it in the
-        // inspection's `unresolved_names`, which `Inspection::refusal` turns into `ERR_REFUSED`
-        // carrying the identifier — for the rules that READ it, and no others. A sheet-scoped one
-        // answers false on its sheet even where a workbook-scoped name of the same identifier is
-        // registered, because the sheet still declares it: see `name_resolves`.
-        //
-        // It is reachable and this round widened it: `parse_reference_text` accepts only `Cell`
-        // and `Range`, so a 3-D (`Sheet1:Sheet3!$A$1`) or multi-area name is `Ok(None)`; and
-        // `eval_text` now consults a preflight that refuses array constants and structured
-        // references, so `Thresholds = {10,20,30}` — an ordinary Excel feature — began failing
-        // here. Fatal, that is a workbook whose 40 unrelated cfRules all come back `EngineFault`
-        // and a page that loses every conditional format Excel paints.
-        //
-        // WIRE faults above stay fatal, and the line is deliberate: a scope naming a sheet that
-        // does not exist, bad UTF-8, a truncated record — those are a corrupt blob, not a name the
-        // engine's model cannot hold.
-        let definition = if is_formula {
-            let sheet = sheet_names.first().cloned().unwrap_or_else(|| "Sheet1".to_string());
-            match eval_text(&wb, &declared_on_sheet, &sheet, 1, 1, &text) {
-                Ok(value) => NamedDefinition::Literal(value),
-                Err(e) => {
-                    unmodelled.push(format!("{name} ({e})"));
-                    continue;
-                }
-            }
-        } else {
-            match parse_reference_text(&wb, &text) {
-                Ok(Some(reference)) => reference,
-                Ok(None) => {
-                    unmodelled
-                        .push(format!("{name} (not a statically resolvable reference: {text})"));
-                    continue;
-                }
-                Err(e) => {
-                    unmodelled.push(format!("{name} ({e})"));
-                    continue;
-                }
+        let sheet = match scope {
+            wire::SCOPE_WORKBOOK => None,
+            sheet if (sheet as usize) < sheet_names.len() => Some(sheet as usize),
+            _ => {
+                return Err(format!(
+                    "defined name {name} scopes a sheet the workbook does not have"
+                )
+                .into())
             }
         };
-        if let Err(err) = wb.engine_mut().define_name(&name, definition, scope) {
-            unmodelled.push(format!("{name} (define_name: {err})"));
-        }
-    }
-
-    // "Sent but not modellable" kept distinguishable from "never sent". The workbook's slot is the
-    // engine's own (`WorkbookHandle.last_error` clones it), so this is readable through
-    // `rendlio_recalc_v1_last_error` after a load that SUCCEEDED — which is the only time the
-    // question is interesting, since a failed load has a fault message of its own to carry.
-    if !unmodelled.is_empty() {
-        record(
-            Some(&e.last_error),
-            format!(
-                "load_workbook: {} defined name(s) were not modelled and every rule that reads one \
-                 will be refused (FS-11 §2.7 (c) row 6): {}",
-                unmodelled.len(),
-                unmodelled.join("; ")
-            ),
-        );
+        names.declare(&name, sheet, &text);
     }
 
     if !r.at_end() {
@@ -783,143 +722,58 @@ fn load_workbook(e: &Engine, blob: &[u8]) -> Result<WorkbookHandle, ShimError> {
     Ok(WorkbookHandle {
         wb,
         sheet_names,
-        declared_on_sheet,
+        used,
+        names,
         prepared: Mutex::new(Vec::new()),
         last_error: e.last_error.clone(),
     })
 }
 
-/// A defined name's reference text, turned into a `NamedDefinition` through the engine's own
-/// parser. Rendlio never hand-parses A1 notation — FS-11 §1 constraint 1.
-///
-/// **`Cell` and `Range` rather than `Formula`, and that is the whole of RE-1461.** This function
-/// answered `NamedDefinition::Formula { ast }` for every shape it accepted, which is the variant
-/// the doc comment on the caller's *other* branch already says the ad-hoc `Interpreter` path does
-/// not resolve: the engine's only route for it reads a **computed** value off the name's vertex
-/// (`resolve_range_view`'s `NamedDefinition::Formula` arm), and this shim recalculates nothing, so
-/// the vertex never holds one. **Measured, in the pinned image, over eight shapes** — absolute and
-/// relative, cell and range, sheet- and workbook-scoped, with and without a sheet prefix: all
-/// eight passed the preflight with no unresolved name, and a direct read of each then died at
-/// evaluation with `#NAME?: Undefined name: …` (an aggregate such as `SUM` over one answered a
-/// `#NAME?` *value* instead — no fault and no refusal, a rule silently matching nothing). `Cell`
-/// and `Range` are resolved directly from the sheet store by the same interpreter, so the fix is
-/// the variant and not the route.
-///
-/// **Only the fully-absolute shapes are accepted, and the relative ones are refused rather than
-/// guessed at.** `NamedDefinition::Cell` holds one fixed address. A name whose text carries a
-/// relative component — `'Project schedule'!$E1`, which is the technique the Vertex42 Gantt draws
-/// its bars with — denotes a different address per referencing cell under one reading and the
-/// address as written under the other, and which holds is stated by no normative source in this
-/// tree. Registering either would paint the wrong rows if it is the wrong one; inferring the
-/// convention is what CONTRIBUTING.md's never-guess rule forbids. So it goes out through the caller's
-/// `unmodelled` path, which is FS-11 §2.7 (c) row 6's per-rule refusal — the rules that read it are
-/// refused by name and the rest of the sheet is untouched — and **FS-11 OPEN-22** carries the
-/// oracle question that would let it be modelled. `eval_text` refuses the same thing on the
-/// formula route.
-///
-/// **A range's corners are ordered here**, because FS-01 §4.6 orders them ("the area as a
-/// `CellRange` whose corners are ordered") and the text this receives is not: `Sheet1!$C$11:$B$11`
-/// is B11:C11 by the managed grammar, and the engine reads a range whose start lies past its end as
-/// holding no cells at all — `SUM`, `COUNT` and `ROWS` all 0, silently.
-///
-/// Everything else stays `Ok(None)` for the reason it always did: a 3-D or multi-area name, an
-/// open-ended range (`Sheet1!$A:$A`, whose corner has no row), a name with no sheet prefix, and a
-/// name whose sheet the workbook does not have are none of them statically resolvable to the
-/// concrete `CellRef` this variant needs.
-fn parse_reference_text(wb: &Workbook, text: &str) -> Result<Option<NamedDefinition>, String> {
-    let body = if text.starts_with('=') { text.to_string() } else { format!("={text}") };
-    let ast = formualizer_parse::parse(&body).map_err(|e| format!("{e:?}"))?;
-    let ASTNodeType::Reference { reference, .. } = &ast.node_type else {
-        return Ok(None);
-    };
-    // A name's own text names its sheet; the referencing cell's sheet is not a substitute, because
-    // a workbook-scoped name is read from every sheet and would then denote a different range on
-    // each. FS-01 §4.6's grammar requires the prefix as well.
-    let cell_ref = |sheet: &Option<String>, row: u32, col: u32| {
-        let sheet = sheet.as_deref()?;
-        let id = wb.engine().sheet_id(sheet)?;
-        Some(formualizer_eval::CellRef::new(
-            id,
-            formualizer_eval::Coord::from_excel(row, col, true, true),
-        ))
-    };
-    Ok(match reference {
-        ReferenceType::Cell { sheet, row, col, row_abs: true, col_abs: true } => {
-            cell_ref(sheet, *row, *col).map(NamedDefinition::Cell)
-        }
-        ReferenceType::Range {
-            sheet,
-            start_row: Some(start_row),
-            start_col: Some(start_col),
-            end_row: Some(end_row),
-            end_col: Some(end_col),
-            start_row_abs: true,
-            start_col_abs: true,
-            end_row_abs: true,
-            end_col_abs: true,
-        } => {
-            let (top, bottom) = ((*start_row).min(*end_row), (*start_row).max(*end_row));
-            let (left, right) = ((*start_col).min(*end_col), (*start_col).max(*end_col));
-            match (cell_ref(sheet, top, left), cell_ref(sheet, bottom, right)) {
-                (Some(start), Some(end)) => {
-                    Some(NamedDefinition::Range(formualizer_eval::RangeRef::new(start, end)))
-                }
-                _ => None,
-            }
-        }
-        _ => None,
-    })
+/// One formula text as a tree. A `cfRule` and a `definedName` store theirs without the `=` that
+/// tells the engine's parser it is a formula; without it the parser hands the characters back as a
+/// text, and every rule would silently match nothing.
+pub(crate) fn parse_formula(text: &str) -> Result<ASTNode, String> {
+    if text.starts_with('=') {
+        formualizer_parse::parse(text)
+    } else {
+        formualizer_parse::parse(format!("={text}"))
+    }
+    .map_err(|e| format!("{e:?}"))
 }
 
-/// One wire error code, as the engine kind it names — or a fault.
-///
-/// **The unknown arm is a fault, like every other unknown discriminant this decoder reads**
-/// (`unknown date system`, `unknown cell kind`, `unknown expression kind`). It answered `#N/A`
-/// until this round, which is the silent approximation CONTRIBUTING.md bans: a cached `#SPILL!` encoded
-/// by ordinal arrived as `#N/A`, and a rule reading `=ISNA($A1)` over that column then matched
-/// every spilled cell with nothing anywhere recording that a value had been substituted.
-///
-/// The codes this accepts are [`wire`]'s nine, and the five FS-01 §4.3 kinds the engine cannot
-/// represent land here by construction rather than by accident — see that module's table.
-fn error_kind_from_code(code: f64) -> Result<ExcelErrorKind, ShimError> {
-    Ok(match code as u32 {
-        0 => ExcelErrorKind::Null,
-        1 => ExcelErrorKind::Div,
-        2 => ExcelErrorKind::Value,
-        3 => ExcelErrorKind::Ref,
-        4 => ExcelErrorKind::Name,
-        5 => ExcelErrorKind::Num,
-        6 => ExcelErrorKind::Na,
-        8 => ExcelErrorKind::Spill,
-        9 => ExcelErrorKind::Calc,
-        _ => {
-            return Err(ShimError {
-                code: ERR_WIRE,
-                message: format!(
-                    "unknown error kind {code}; the engine's value model carries FS-01 §4.3's \
-                     ordinals 0-6, 8 and 9, and a cell holding any other kind is a fault here \
-                     rather than a substituted value"
-                ),
-            })
-        }
+/// The engine kinds that carry FS-01 §4.3's ordinals on the wire.
+const ERROR_KINDS: [(f64, ExcelErrorKind); 10] = [
+    (wire::ERR_NULL, ExcelErrorKind::Null),
+    (wire::ERR_DIV0, ExcelErrorKind::Div),
+    (wire::ERR_VALUE, ExcelErrorKind::Value),
+    (wire::ERR_REF, ExcelErrorKind::Ref),
+    (wire::ERR_NAME, ExcelErrorKind::Name),
+    (wire::ERR_NUM, ExcelErrorKind::Num),
+    (wire::ERR_NA, ExcelErrorKind::Na),
+    (wire::ERR_SPILL, ExcelErrorKind::Spill),
+    (wire::ERR_CALC, ExcelErrorKind::Calc),
+    (wire::ERR_NAMELESS, ExcelErrorKind::Error),
+];
+
+/// One wire error code as the engine's error — or a fault, like every other unknown discriminant
+/// this decoder reads. Compared as it came, so that -1, 6.5 or NaN is not cut to a neighbour.
+fn error_from_code(code: f64) -> Result<ExcelError, ShimError> {
+    if let Some((_, kind)) = ERROR_KINDS.iter().find(|(c, _)| *c == code) {
+        return Ok(ExcelError::new(*kind));
+    }
+    if wire::ERR_WITHOUT_A_KIND.contains(&code) {
+        return Ok(ExcelError::new(ExcelErrorKind::Error));
+    }
+    Err(ShimError {
+        code: ERR_WIRE,
+        message: format!("unknown error kind {code}; FS-01 §4.3 has the ordinals 0 to 14"),
     })
 }
 
 fn error_code_of(kind: ExcelErrorKind) -> f64 {
-    match kind {
-        ExcelErrorKind::Null => wire::ERR_NULL,
-        ExcelErrorKind::Div => wire::ERR_DIV0,
-        ExcelErrorKind::Value => wire::ERR_VALUE,
-        ExcelErrorKind::Ref => wire::ERR_REF,
-        ExcelErrorKind::Name => wire::ERR_NAME,
-        ExcelErrorKind::Num => wire::ERR_NUM,
-        ExcelErrorKind::Na => wire::ERR_NA,
-        ExcelErrorKind::Spill => wire::ERR_SPILL,
-        ExcelErrorKind::Calc => wire::ERR_CALC,
-        // `Error`, `NImpl`, `Circ` and `Cancelled` — the engine kinds FS-01 §4.3 does not name.
-        // 255 rather than a guessed ordinal, with the error's own text beside it on the wire.
-        _ => wire::ERR_OTHER,
-    }
+    // `NImpl`, `Circ` and `Cancelled` — the engine kinds FS-01 §4.3 does not name. 255 rather than
+    // a guessed ordinal, with the error's own text beside it on the wire.
+    ERROR_KINDS.iter().find(|(_, k)| *k == kind).map_or(wire::ERR_OTHER, |(code, _)| *code)
 }
 
 // -- C ABI: the formatting scope's one entry point ------------------------------------------------
@@ -960,7 +814,8 @@ fn error_code_of(kind: ExcelErrorKind) -> f64 {
 /// is. §4's `ExpressionRefusalKind` follows from the payload in the order §4 lists the kinds —
 /// `parse_status == PARSE_REJECTED` (row 7), then [`wire::FLAG_UNRESOLVED_NAME`] with its name list
 /// (row 6), [`wire::FLAG_EXTERNAL_REFERENCE`] (row 3), [`wire::FLAG_ARRAY_LITERAL`] (row 4),
-/// [`wire::FLAG_STRUCTURED_REFERENCE`] (row 5), then `limits` with its three measurements (row 8) —
+/// [`wire::FLAG_STRUCTURED_REFERENCE`] (row 5), [`wire::FLAG_UNSUPPORTED`] with its list (row 1's
+/// forms), then `limits` with its three measurements (row 8) —
 /// and `last_error` carries the same reasons as prose. A refusal out of the EVALUATING form writes
 /// nothing at all, because a refused rule has no values and FS-04 §5.1 would read one as "this rule
 /// does not match this cell".
@@ -1095,82 +950,65 @@ fn analyse(
     anchor_col: u32,
     text: &str,
 ) -> Result<Prepared, ShimError> {
-    let sheet = h
-        .sheet_names
-        .get(sheet_index)
-        .ok_or("the request names a sheet the workbook does not have")?;
-
-    // The name lookup is scoped to the anchor's sheet, because a sheet-scoped name shadows a
-    // workbook-scoped one for references made from that sheet (FS-11 §3.2 step 3).
-    let name_is_defined = |name: &str| name_resolves(&h.wb, &h.declared_on_sheet, sheet, name);
-
-    let (ast, inspection, parse_status, message) = match formualizer_parse::parse(text) {
-        Ok(ast) => {
-            let i = preflight::inspect(text, &ast, &name_is_defined);
-            // An expression the inspection already refuses can never be evaluated, so its AST is
-            // dropped here rather than held for the life of the workbook handle. That is not only
-            // memory: the tree of a refused expression is the one most likely to be pathological
-            // (FS-12's threat model input is a legal `.xlsx` with one enormous formula), and the
-            // shortest time to hold one is none at all.
-            let keep = i.refusal().is_none();
-            (keep.then_some(ast), i, PARSE_ACCEPTED, None)
-        }
-        Err(e) => (
-            None,
-            Inspection { length: text.chars().count(), ..Default::default() },
-            PARSE_REJECTED,
-            Some(format!("parse: {e:?}")),
-        ),
-    };
-
-    // A rejection is data, but it is still the reason behind the refusal status, so the message
-    // goes into the error slot where `last_error` will find it.
-    if let Some(m) = message {
-        record(Some(&h.last_error), m);
+    if sheet_index >= h.sheet_names.len() {
+        return Err("the request names a sheet the workbook does not have".into());
     }
 
-    // FS-11 §4: a populated `Refusal` means "the other members of the record are unspecified,
-    // except `RelativeExtent`, which is `(0, 0, 0, 0)`". `ast` is `Some` exactly when nothing was
-    // refused — that is what `keep` above decides — so the two rules are one expression here
-    // rather than two that could disagree.
-    let extent = ast
-        .as_ref()
-        .map(|a| reanchor::relative_extent(a, anchor_row, anchor_col))
-        .unwrap_or_default();
-
-    Ok(Prepared { sheet_index, anchor_row, anchor_col, ast, inspection, parse_status, extent })
-}
-
-/// Whether `name`, read from `sheet`, denotes a definition the engine holds. This is the one name
-/// lookup both routes make — [`analyse`] for a rule, [`eval_text`] for a formula-valued name — so
-/// the two cannot disagree about what a name denotes.
-///
-/// **A sheet-scoped name shadows because its sheet declares it, not because this shim could model
-/// it.** FS-11 §3.2 step 3: "sheet-scoped names shadow workbook-scoped names for references made
-/// from that sheet". The engine applies that rule over the names it HOLDS, and a name the shim
-/// refused is declared but not held. The engine's lookup falls through to the workbook scope when
-/// the sheet holds nothing, so it lands on a workbook-scoped name of the same identifier. A rule on
-/// that sheet would then answer from a name its reference does not denote, with no refusal and no
-/// fault, while `load_workbook`'s note says every rule reading the name is refused. So a
-/// workbook-scoped answer is taken only for a name the reader's sheet does not declare. Otherwise
-/// the reader is refused by name: FS-11 OPEN-5's fallback, "a resolution this document cannot
-/// justify refuses the rule per §2.7 (c) row 6 rather than guessing a binding".
-///
-/// `to_lowercase` is the engine's own key for a name (`formualizer-eval`'s `normalize_name_key`)
-/// while `case_sensitive_names` is off, which is its default and this shim's setting. So a reader
-/// that spells the name in another case is shadowed exactly where the engine would have found it.
-fn name_resolves(
-    wb: &Workbook,
-    declared_on_sheet: &BTreeSet<(SheetId, String)>,
-    sheet: &str,
-    name: &str,
-) -> bool {
-    let Some(id) = wb.engine().sheet_id(sheet) else {
-        return false;
+    let mut kept = None;
+    let (inspection, parse_status) = match parse_formula(text) {
+        // The text as the file holds it: the `=` it goes without is not part of FS-11 §3.2's
+        // length. What is over a limit is not walked any further, its tree least of all.
+        Ok(ast) => match preflight::inspect(text, &ast) {
+            i if i.limits != 0 => (i, PARSE_ACCEPTED),
+            _ => {
+                let mut written = h.names.write_out(&ast, sheet_index, anchor_row, anchor_col);
+                written.tree = reanchor::reanchor(&written.tree, 0, 0);
+                let mut i = preflight::inspect(text, &written.tree);
+                i.unresolved_names = written.unresolved;
+                i.unresolved_names.dedup();
+                if !i.unresolved_names.is_empty() {
+                    i.flags |= wire::FLAG_UNRESOLVED_NAME;
+                }
+                if i.limits == 0 {
+                    shape::calls(&written.tree, &mut i.calls);
+                    if i.refusal().is_none() {
+                        match shape::cell_by_cell(&written.tree) {
+                            Ok(tree) => kept = Some((written.tree, corrections::correct(&tree))),
+                            Err(what) => i.unsupported.push(what),
+                        }
+                    }
+                }
+                if !i.unsupported.is_empty() {
+                    i.flags |= wire::FLAG_UNSUPPORTED;
+                }
+                (i, PARSE_ACCEPTED)
+            }
+        },
+        // A rejection is data, but it is still the reason behind the refusal status, so the
+        // message goes into the error slot where `last_error` will find it.
+        Err(e) => {
+            record(Some(&h.last_error), format!("parse: {e}"));
+            let length = text.chars().count();
+            (Inspection { length, ..Default::default() }, PARSE_REJECTED)
+        }
     };
-    wb.engine().resolve_name_entry(name, id).is_some_and(|entry| {
-        entry.scope == NameScope::Sheet(id)
-            || !declared_on_sheet.contains(&(id, name.to_lowercase()))
+
+    // FS-11 §4: a populated `Refusal` means "the other members of the record are unspecified,
+    // except `RelativeExtent`, which is `(0, 0, 0, 0)`". A tree is kept exactly when nothing was
+    // refused, so the two rules are one expression here rather than two that could disagree.
+    let (extent, ast) = kept.map_or_else(Default::default, |(written, given)| {
+        (reanchor::relative_extent(&written, anchor_row, anchor_col), Some(given))
+    });
+
+    Ok(Prepared {
+        sheet_index,
+        anchor_row,
+        anchor_col,
+        ast,
+        settled: OnceLock::new(),
+        inspection,
+        parse_status,
+        extent,
     })
 }
 
@@ -1197,8 +1035,14 @@ fn write_analysis(id: u32, p: &Prepared) -> Vec<u8> {
         w.string(f);
     }
     w.u32(p.inspection.unresolved_names.len() as u32);
-    for n in &p.inspection.unresolved_names {
-        w.string(n);
+    for (name, _) in &p.inspection.unresolved_names {
+        w.string(name);
+    }
+    for list in [&p.inspection.unsupported, &p.inspection.calls] {
+        w.u32(list.len() as u32);
+        for said in list {
+            w.string(said);
+        }
     }
     w.finish()
 }
@@ -1227,8 +1071,8 @@ fn analysis_status(h: &WorkbookHandle, p: &Prepared) -> c_int {
 /// as the origin, so `ROW()` and `COLUMN()` answer for the formatted cell rather than for the
 /// anchor.
 ///
-/// **Nothing that is not a value becomes one.** A refused expression, an array result and an engine
-/// fault all end the call with a status and no payload, because FS-04 §5.1 reads an error operand
+/// **Nothing that is not a value becomes one.** A refused expression and an engine fault end the
+/// call with a status and no payload, because FS-04 §5.1 reads an error operand
 /// as "this rule does not match this cell" — so writing one into the covered cells would turn a
 /// refusal, or a fault, into a rule that silently matches nothing. FS-11 §2.7 (g) case 2 is
 /// explicit that a rule's batches are a unit against a fault: "its values are held until the rule
@@ -1263,6 +1107,19 @@ fn evaluate_cells(
         .get(p.sheet_index)
         .ok_or("the prepared expression names a sheet the workbook does not have")?;
 
+    // The engine says `#REF!` about a sheet that is not there, as long as it is asked.
+    let elsewhere =
+        corrections::Used { rows: u32::MAX - 1, columns: u32::MAX - 1, ..Default::default() };
+    let used = |named: Option<&str>| {
+        let at = named.map_or(Some(p.sheet_index), |name| {
+            h.sheet_names.iter().position(|s| s.to_lowercase() == name.to_lowercase())
+        });
+        at.map_or(&elsewhere, |at| &h.used[at])
+    };
+
+    let on = evaluate::Sheet { wb: &h.wb, name: sheet, used: &used };
+    let ast = p.settled.get_or_init(|| on.settled(ast));
+
     let mut w = wire::ValueWriter::new();
     for _ in 0..cells {
         let row = r.u32()?;
@@ -1272,7 +1129,16 @@ fn evaluate_cells(
             i64::from(row) - i64::from(p.anchor_row),
             i64::from(col) - i64::from(p.anchor_col),
         );
-        write_value(&mut w, eval_ast(&h.wb, sheet, row, col, &shifted), sheet, row, col)?;
+        let value = on.value(&shifted, row, col).map_err(|failure| match failure {
+            evaluate::Failure::Engine(why) => ShimError {
+                code: ERR_ENGINE,
+                message: format!("evaluating at {sheet}!R{row}C{col}: {why}"),
+            },
+            evaluate::Failure::Unanswered(why) => {
+                ShimError { code: ERR_REFUSED, message: format!("{why} ({sheet}!R{row}C{col})") }
+            }
+        })?;
+        write_value(&mut w, value, sheet, row, col)?;
     }
     if !r.at_end() {
         return Err("trailing bytes after the evaluation request".into());
@@ -1280,51 +1146,35 @@ fn evaluate_cells(
     Ok(w.finish())
 }
 
-/// One evaluated cell, onto the wire — the whole of FS-11 §4's `EngineValue` mapping, and the
-/// three outcomes that are **not** values.
-///
-/// A free function rather than five lines inside the loop above because these five arms are where
-/// the FS is most easily betrayed and the only ones `crate::tests` can drive without an engine that
-/// obliges by faulting on cue: two of them were `w.error(ERR_VALUE, "#VALUE!")` until this round,
-/// which spelled a fault and a refusal as the one thing FS-04 §5.1 reads as "this rule does not
-/// match this cell".
+/// One evaluated cell, onto the wire — the whole of FS-11 §4's `EngineValue` mapping.
 fn write_value(
     w: &mut wire::ValueWriter,
-    value: Result<LiteralValue, String>,
+    value: LiteralValue,
     sheet: &str,
     row: u32,
     col: u32,
 ) -> Result<(), ShimError> {
     match value {
-        Ok(LiteralValue::Number(n)) => w.number(n),
+        LiteralValue::Number(n) => w.number(n),
         // FS-11 §4's `EngineValue` has ONE numeric kind and the engine returns two, so the
         // normalisation happens here rather than in C# — ADR-019 decision 4, third bullet.
-        Ok(LiteralValue::Int(i)) => w.number(i as f64),
-        Ok(LiteralValue::Text(s)) => w.text(&s),
-        Ok(LiteralValue::Boolean(b)) => w.boolean(b),
-        Ok(LiteralValue::Empty) => w.empty(),
+        LiteralValue::Int(i) => w.number(i as f64),
+        LiteralValue::Text(s) => w.text(&s),
+        LiteralValue::Boolean(b) => w.boolean(b),
+        LiteralValue::Empty => w.empty(),
         // An error VALUE is an ordinary result and is the one thing here that legitimately
         // reaches a cell: the engine computed it, and FS-04 §5.1 is entitled to read it.
-        Ok(LiteralValue::Error(e)) => w.error(error_code_of(e.kind), &e.to_string()),
-        // An array result is FS-11 §2.7 (c) row 4 — the half of "any array formula" that no
-        // parse can see — so it is that row's refusal and not a `#VALUE!` in every covered
-        // cell. Flattening it to its first element would be the silent approximation CONTRIBUTING.md
-        // bans; spelling it as a cell error would be the silently MATCHLESS rule §5.2's status
-        // pair exists to prevent.
-        Ok(LiteralValue::Array(_)) => {
-            return Err(ShimError {
-                code: ERR_REFUSED,
-                message: format!(
-                    "the expression produced an array result at {sheet}!R{row}C{col}; FS-11 \
-                     §2.7 (c) row 4 refuses an array formula, and a refusal is never a cell \
-                     value"
-                ),
-            })
+        LiteralValue::Error(e) => w.error(error_code_of(e.kind), &e.to_string()),
+        // Several values where the formula's own is asked for: Excel takes the top-left one. An
+        // `INDEX` whose row number turned out to be 0 is the case no parse can see.
+        LiteralValue::Array(rows) => {
+            let first = rows.into_iter().next().and_then(|row| row.into_iter().next());
+            return write_value(w, first.unwrap_or(LiteralValue::Empty), sheet, row, col);
         }
         // A kind this crate does not map. A fault rather than a guess at which of FS-11 §4's
         // five `EngineValue` kinds it resembles — the mapping above is the whole of what the
         // engine's value model and this wire format have agreed on.
-        Ok(other) => {
+        other => {
             return Err(ShimError {
                 code: ERR_ENGINE,
                 message: format!(
@@ -1333,72 +1183,8 @@ fn write_value(
                 ),
             })
         }
-        // An engine evaluation fault. FS-11 §5.2: "a fault from `…_evaluate_formatting` maps
-        // to §2.7 (g) case 2's per-rule refusal (`EngineFault`)" — so it is [`ERR_ENGINE`]
-        // with the engine's own message, naming the cell it happened at, and never a value.
-        Err(message) => {
-            return Err(ShimError {
-                code: ERR_ENGINE,
-                message: format!("evaluating at {sheet}!R{row}C{col}: {message}"),
-            })
-        }
     }
     Ok(())
-}
-
-/// A formula-valued defined name's text, evaluated once at `sheet`!R`row`C`col` — the whole of
-/// `load_workbook`'s formula route, which is the one caller this has.
-///
-/// **A text whose value depends on the cell it is read from is refused here, not evaluated.** The
-/// one cell this evaluates at is no reader's, so whatever such a text answers is the answer for
-/// that cell and is then registered as the name's value for every reader: `=Sheet1!$C11*1` read
-/// from row 12 answered C11, and `=ROW()` answered 1 from anywhere, both silently. That is FS-11
-/// **OPEN-22**'s question — what a name's position-dependent part is anchored at — and the
-/// reference route already refuses it rather than guessing; this is the same refusal on the route
-/// that a text FS-01 §4.6's grammar rejects arrives by. [`Inspection::position_dependent`] says
-/// what counts, and the error goes into the caller's not-modelled note, where FS-11 §2.7 (c) row 6
-/// refuses the rules that read the name and no others.
-fn eval_text(
-    wb: &Workbook,
-    declared_on_sheet: &BTreeSet<(SheetId, String)>,
-    sheet: &str,
-    row: u32,
-    col: u32,
-    text: &str,
-) -> Result<LiteralValue, String> {
-    let ast = formualizer_parse::parse(text).map_err(|e| format!("parse: {e:?}"))?;
-    let inspection =
-        preflight::inspect(text, &ast, &|name| name_resolves(wb, declared_on_sheet, sheet, name));
-    if let Some(r) = inspection.refusal() {
-        return Err(r.to_string());
-    }
-    if !inspection.position_dependent.is_empty() {
-        return Err(format!(
-            "its value depends on the cell that reads it ({}), and what that is anchored at is \
-             FS-11 OPEN-22",
-            inspection.position_dependent.join(", ")
-        ));
-    }
-    eval_ast(wb, sheet, row, col, &ast)
-}
-
-fn eval_ast(
-    wb: &Workbook,
-    sheet: &str,
-    row: u32,
-    col: u32,
-    ast: &ASTNode,
-) -> Result<LiteralValue, String> {
-    let id = wb.engine().sheet_id(sheet).ok_or_else(|| format!("unknown sheet {sheet}"))?;
-    let cell = formualizer_eval::CellRef::new(
-        id,
-        formualizer_eval::Coord::from_excel(row, col, true, true),
-    );
-    // `Interpreter::new_with_cell` is what makes ROW()/COLUMN() answer for the EVALUATED cell
-    // rather than for the anchor, and it WRITES NOTHING: the model is not mutated, which is
-    // ADR-019's item 3 and the reason the engine choice went the way it did.
-    let interp = Interpreter::new_with_cell(wb.engine(), sheet, cell);
-    interp.evaluate_ast(ast).map(|v| v.into_literal()).map_err(|e| format!("eval: {e}"))
 }
 
 #[cfg(test)]

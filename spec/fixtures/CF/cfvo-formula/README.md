@@ -286,16 +286,7 @@ Block `F` is unchanged and that is the point: FS-04 **Open 44** refuses its rela
 the engine is asked, so it draws W2501 rather than W2502 and appears in neither count. An engine that
 had started answering for it would be answering a question Open 44 has not decided.
 
-**The expectation above has not moved, and this section is why it has not.** The acceptance runs
-this section reports were taken on 2026-12-09, when neither `rendlio sheets convert` nor
-`rendlio sheets diagnose` composed an engine: both callers reached
-`RecalcCfExpressionEvaluator.Create` without an `engineFactory`, and it answered FS-11 §2.7 (g)
-case 1 without probing, whatever was staged on disk. *Since RE-1460 that is a statement about those
-runs and no longer about the build* — `Create` now composes FS-11 §4's native adapter whenever its
-caller supplies no factory, so both shipped pipelines probe FS-11 §5.3's `runtimes/<rid>/native/`.
-The expectation above still does not move: the guards it is taken from pass no
-`ICfExpressionEvaluator` to `CfRun.Of` and take `CfUnavailableExpressionEvaluator` whatever is on
-disk, and on the shipped path `artifacts/native/` is git-ignored, so a checkout that has not run the
-container build has nothing for the probe to find. Converting a workbook with the library actually
-loaded is filed as **RE-1490**; the unpublished test-results note RE-1153/acceptance is the acceptance
-evidence, and the record of what the shipped path did before RE-1460.
+**The expectation above is about runs that compose no formula engine**, which is what every suite of
+`rendlio.sln` does: the library is no part of a checkout, and a verdict there may not turn on whether
+somebody built one. `ConversionTests`, in the same lane, runs the shipped pipelines with the library
+loaded.

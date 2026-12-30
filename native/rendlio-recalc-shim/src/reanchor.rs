@@ -12,7 +12,8 @@
 //!
 //! `ROW()`/`COLUMN()` are deliberately not touched: they read the interpreter's current cell, so
 //! the caller supplies the evaluated cell to `Interpreter::new_with_cell` and they come out right
-//! without any rewrite. Defined names are likewise placement-invariant.
+//! without any rewrite. A defined name is written out before this module sees the tree
+//! ([`crate::names`]), so its relative references move like any other.
 //!
 //! **Upstream enum versions these arms were read against.** Both catch-alls below let a variant
 //! they do not name through unchanged, so a variant added upstream would keep its references
@@ -37,41 +38,64 @@ fn wrap(axis1: u32, delta: i64, modulus: i64) -> u32 {
     ((i64::from(axis1) - 1 + delta).rem_euclid(modulus) + 1) as u32
 }
 
-/// Shift every relative part of every reference in `node` by (`dr`, `dc`). Absolute (`$`) parts
-/// are left alone; an open axis of a whole-row/whole-column reference stays open.
-pub fn reanchor(node: &ASTNode, dr: i64, dc: i64) -> ASTNode {
-    if dr == 0 && dc == 0 {
-        return node.clone();
+/// The direct children of a node, in source order.
+pub fn children(node: &ASTNode) -> Vec<&ASTNode> {
+    match &node.node_type {
+        ASTNodeType::UnaryOp { expr, .. } => vec![expr],
+        ASTNodeType::BinaryOp { left, right, .. } => vec![left, right],
+        ASTNodeType::Function { args, .. } => args.iter().collect(),
+        ASTNodeType::Call { callee, args } => {
+            core::iter::once(callee.as_ref()).chain(args).collect()
+        }
+        ASTNodeType::Array(rows) => rows.iter().flatten().collect(),
+        // `Literal`, `Omitted` and `Reference` are the whole remainder at `formualizer-parse`
+        // 3.1.2, and none of them has a child. The module header says what re-checks that.
+        _ => Vec::new(),
     }
+}
+
+/// `node` rebuilt with `f` applied to each direct child; a node without children is copied.
+pub fn map_children(node: &ASTNode, f: &mut dyn FnMut(&ASTNode) -> ASTNode) -> ASTNode {
     let node_type = match &node.node_type {
-        ASTNodeType::Reference { original, reference } => ASTNodeType::Reference {
-            original: original.clone(),
-            reference: shift_reference(reference, dr, dc),
-        },
         ASTNodeType::UnaryOp { op, expr } => {
-            ASTNodeType::UnaryOp { op: op.clone(), expr: Box::new(reanchor(expr, dr, dc)) }
+            ASTNodeType::UnaryOp { op: op.clone(), expr: Box::new(f(expr)) }
         }
         ASTNodeType::BinaryOp { op, left, right } => ASTNodeType::BinaryOp {
             op: op.clone(),
-            left: Box::new(reanchor(left, dr, dc)),
-            right: Box::new(reanchor(right, dr, dc)),
+            left: Box::new(f(left)),
+            right: Box::new(f(right)),
         },
-        ASTNodeType::Function { name, args } => ASTNodeType::Function {
-            name: name.clone(),
-            args: args.iter().map(|a| reanchor(a, dr, dc)).collect(),
-        },
-        ASTNodeType::Call { callee, args } => ASTNodeType::Call {
-            callee: Box::new(reanchor(callee, dr, dc)),
-            args: args.iter().map(|a| reanchor(a, dr, dc)).collect(),
-        },
-        ASTNodeType::Array(rows) => ASTNodeType::Array(
-            rows.iter().map(|r| r.iter().map(|a| reanchor(a, dr, dc)).collect()).collect(),
-        ),
-        // `Literal` and `Omitted` are the whole remainder at `formualizer-parse` 3.1.2, and
-        // neither holds a reference to move. The module header says what re-checks that.
+        ASTNodeType::Function { name, args } => {
+            ASTNodeType::Function { name: name.clone(), args: args.iter().map(f).collect() }
+        }
+        ASTNodeType::Call { callee, args } => {
+            ASTNodeType::Call { callee: Box::new(f(callee)), args: args.iter().map(f).collect() }
+        }
+        ASTNodeType::Array(rows) => {
+            ASTNodeType::Array(rows.iter().map(|r| r.iter().map(&mut *f).collect()).collect())
+        }
         other => other.clone(),
     };
     ASTNode::new(node_type, node.source_token.clone())
+}
+
+/// Shift every relative part of every reference in `node` by (`dr`, `dc`). Absolute (`$`) parts
+/// are left alone; an open axis of a whole-row/whole-column reference stays open.
+///
+/// A range comes out from its top-left corner to its bottom-right one, by no shift too. A range
+/// that grows with the rule (`$A$5:$A1`) turns over on the way, and one whose start lies behind its
+/// end is empty to the engine.
+pub fn reanchor(node: &ASTNode, dr: i64, dc: i64) -> ASTNode {
+    match &node.node_type {
+        ASTNodeType::Reference { original, reference } => ASTNode::new(
+            ASTNodeType::Reference {
+                original: original.clone(),
+                reference: shift_reference(reference, dr, dc),
+            },
+            node.source_token.clone(),
+        ),
+        _ => map_children(node, &mut |child| reanchor(child, dr, dc)),
+    }
 }
 
 fn shift_reference(r: &ReferenceType, dr: i64, dc: i64) -> ReferenceType {
@@ -93,24 +117,38 @@ fn shift_reference(r: &ReferenceType, dr: i64, dc: i64) -> ReferenceType {
             start_col_abs,
             end_row_abs,
             end_col_abs,
-        } => ReferenceType::Range {
-            sheet: sheet.clone(),
-            start_row: shift_axis(*start_row, dr, *start_row_abs, MAX_ROW),
-            start_col: shift_axis(*start_col, dc, *start_col_abs, MAX_COL),
-            end_row: shift_axis(*end_row, dr, *end_row_abs, MAX_ROW),
-            end_col: shift_axis(*end_col, dc, *end_col_abs, MAX_COL),
-            start_row_abs: *start_row_abs,
-            start_col_abs: *start_col_abs,
-            end_row_abs: *end_row_abs,
-            end_col_abs: *end_col_abs,
-        },
+        } => {
+            let ordered = |a: (Option<u32>, bool), z: (Option<u32>, bool)| match (a.0, z.0) {
+                (Some(from), Some(to)) if from > to => (z, a),
+                _ => (a, z),
+            };
+            let (top, bottom) = ordered(
+                (shift_axis(*start_row, dr, *start_row_abs, MAX_ROW), *start_row_abs),
+                (shift_axis(*end_row, dr, *end_row_abs, MAX_ROW), *end_row_abs),
+            );
+            let (left, right) = ordered(
+                (shift_axis(*start_col, dc, *start_col_abs, MAX_COL), *start_col_abs),
+                (shift_axis(*end_col, dc, *end_col_abs, MAX_COL), *end_col_abs),
+            );
+            ReferenceType::Range {
+                sheet: sheet.clone(),
+                start_row: top.0,
+                start_col: left.0,
+                end_row: bottom.0,
+                end_col: right.0,
+                start_row_abs: top.1,
+                start_col_abs: left.1,
+                end_row_abs: bottom.1,
+                end_col_abs: right.1,
+            }
+        }
         // The remaining five at 3.1.2 — `Cell3D`, `Range3D`, `External`, `Table`, `NamedRange`.
         // `Cell` and `Range` are what FS-04 §5.1's shifting is defined over; the others are left
         // exactly as parsed rather than relocated on a guess. `External` and `Table` do not reach
         // an evaluation: the analysis form reports them as `FLAG_EXTERNAL_REFERENCE` and
         // `FLAG_STRUCTURED_REFERENCE`, which is FS-11 §3.3 step 2's W6101 and §3.2 step 2's flag,
         // and the caller refuses the conversion before asking for a value. A `NamedRange` is
-        // placement-invariant by definition, and `Cell3D`/`Range3D` carry their own sheet.
+        // written out before this module sees the tree, and `Cell3D`/`Range3D` are refused.
         other => other.clone(),
     }
 }
@@ -218,30 +256,11 @@ fn measure(node: &ASTNode, origin_row: u32, origin_col: u32, e: &mut Measured) {
             // The five `shift_reference` leaves alone, for the reasons stated there.
             _ => {}
         },
-        ASTNodeType::UnaryOp { expr, .. } => measure(expr, origin_row, origin_col, e),
-        ASTNodeType::BinaryOp { left, right, .. } => {
-            measure(left, origin_row, origin_col, e);
-            measure(right, origin_row, origin_col, e);
-        }
-        ASTNodeType::Function { args, .. } => {
-            for a in args {
-                measure(a, origin_row, origin_col, e);
+        _ => {
+            for child in children(node) {
+                measure(child, origin_row, origin_col, e);
             }
         }
-        ASTNodeType::Call { callee, args } => {
-            measure(callee, origin_row, origin_col, e);
-            for a in args {
-                measure(a, origin_row, origin_col, e);
-            }
-        }
-        ASTNodeType::Array(rows) => {
-            for r in rows {
-                for a in r {
-                    measure(a, origin_row, origin_col, e);
-                }
-            }
-        }
-        ASTNodeType::Literal(_) | ASTNodeType::Omitted => {}
     }
 }
 
@@ -317,6 +336,24 @@ mod tests {
     fn a_zero_delta_is_the_identity() {
         let ast = formualizer_parse::parse("=AND($B11<=D$10,D$10<=$C11)").expect("parse");
         assert_eq!(reanchor(&ast, 0, 0), ast);
+    }
+
+    #[test]
+    fn a_range_runs_from_its_first_corner_to_its_last() {
+        for (text, dr, rows, absolute) in [
+            ("=$C$12:$B$11", 0, (11, 12), (true, true)),
+            // `$A$5:$A1` anchored in row 1: from row 5 on it is A5:A5, A5:A6 …
+            ("=$A$5:$A1", 0, (1, 5), (false, true)),
+            ("=$A$5:$A1", 7, (5, 8), (true, false)),
+        ] {
+            match only_ref(text, dr, 0) {
+                ReferenceType::Range { start_row, end_row, start_row_abs, end_row_abs, .. } => {
+                    assert_eq!((start_row, end_row), (Some(rows.0), Some(rows.1)), "{text}");
+                    assert_eq!((start_row_abs, end_row_abs), absolute, "{text}");
+                }
+                other => panic!("{text}: {other:?}"),
+            }
+        }
     }
 
     /// The Gantt rule of RE-1153's inventory, shifted one column: the two `$`-column operands keep

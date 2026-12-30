@@ -41,11 +41,9 @@ public sealed record ProfileFunction(
 /// emptinesses were never the same one. Phase 3e (RE-1185) certified the formatting scope against
 /// the values Excel saved and it now carries the functions that reproduced them, each with the
 /// <c>REC/format-eval-certify-*</c> row that earned it; <c>strict-v1</c> waits on M4's oracle rig,
-/// which is a different oracle (§6 rule 1) and not a later run of the same one. §6 rule 4's
-/// sentence still governs everything the measurement did not reach — "an empty published promise
-/// promises nothing and refuses everything, which is the failure mode this document prefers to a
-/// silent approximation" — so a function with no passing row is outside the scope and every rule
-/// naming it is refused by §2.7 (c) row 1, reported rather than approximated.</para>
+/// which is a different oracle (§6 rule 1) and not a later run of the same one. A function with no
+/// passing row is outside the scope, and so is a call in a form <c>argForms</c> does not state:
+/// every rule that makes one is refused by §2.7 (c) row 1, reported rather than approximated.</para>
 /// </remarks>
 public sealed class RecalcProfile
 {
@@ -80,6 +78,7 @@ public sealed class RecalcProfile
     private readonly Dictionary<string, IReadOnlyList<ProfileFunction>> _scopes;
     private readonly Dictionary<string, IReadOnlyList<string>> _excludedByDesign;
     private readonly HashSet<string> _excludedFunctions;
+    private readonly Dictionary<(string Scope, string Function), ArgumentForm[]> _forms = [];
 
     /// <summary>Builds a profile from its parts — what a test double's engine returns.</summary>
     /// <param name="schema">The schema tag, normally <see cref="SchemaId"/>.</param>
@@ -121,6 +120,11 @@ public sealed class RecalcProfile
         foreach ((string name, IReadOnlyList<ProfileFunction> functions) in scopes)
         {
             _scopes[name] = [.. functions];
+            foreach (ProfileFunction function in functions.Where(static f => f.ArgForms.Count > 0))
+            {
+                _forms[(name, function.Name.ToUpperInvariant())] =
+                    [.. function.ArgForms.Select(ArgumentForm.Parse)];
+            }
         }
 
         _excludedByDesign = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
@@ -359,6 +363,35 @@ public sealed class RecalcProfile
         }
 
         return names;
+    }
+
+    /// <summary>
+    /// What keeps one call out of every form <paramref name="scope"/> certifies for its function.
+    /// </summary>
+    /// <param name="scope">One of §6's scopes.</param>
+    /// <param name="call">The call, as the engine reported it.</param>
+    /// <returns>
+    /// The end of "function X with …", or <see langword="null"/> when a form covers the call or
+    /// the document states none — which is what an engine's own registry looks like.
+    /// </returns>
+    internal string? OutsideForms(string scope, FunctionCall call)
+    {
+        string? why = null;
+        if (_forms.TryGetValue((scope, call.Function.ToUpperInvariant()), out ArgumentForm[]? forms))
+        {
+            foreach (ArgumentForm form in forms)
+            {
+                string? refused = form.Refuse(call.Arguments);
+                if (refused is null)
+                {
+                    return null;
+                }
+
+                why ??= refused;
+            }
+        }
+
+        return why;
     }
 
     /// <summary>

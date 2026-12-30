@@ -1091,16 +1091,6 @@ public sealed class WorkbookProbeReaderTests
 
         foreach (ExcelSave save in census.ExcelSaves)
         {
-            string anotherWrapper =
-                $"{save.Path} was saved by desktop Excel, and its workbook part does not carry the "
-                + "wrapper every other save carries: one mc:Choice Requires=\"x15\" and no "
-                + "mc:Fallback. If Excel wrote it so, FS-13 OPEN-26 wants to know. If a script took the "
-                + "saving folder out of the file, let it empty x15ac:absPath/@url and leave the wrapper.";
-
-            save.WorkbookPart.ShouldContain("<mc:AlternateContent", Case.Sensitive, anotherWrapper);
-            save.WorkbookPart.ShouldContain("Requires=\"x15\"", Case.Sensitive, anotherWrapper);
-            save.WorkbookPart.ShouldNotContain("<mc:Fallback", Case.Sensitive, anotherWrapper);
-
             // `fileVersion/@rupBuild` is the stamp the saving build writes into this very part.
             save.WorkbookPart.ShouldContain(
                 $"rupBuild=\"{LaterBuilds.GetValueOrDefault(save.Path, FirstBuild)}\"",
@@ -1109,6 +1099,27 @@ public sealed class WorkbookProbeReaderTests
                 + "build than the first is listed by name in LaterBuilds. A build no save here came "
                 + "from before is one more independent chance at FS-13 OPEN-26's counter-example, so "
                 + "that row names it as well.");
+
+            if (WrapperTakenOut.Contains(save.Path))
+            {
+                save.WorkbookPart.ShouldNotContain(
+                    "<mc:AlternateContent",
+                    Case.Sensitive,
+                    $"{save.Path} holds a wrapper again: take it off WrapperTakenOut.");
+                save.Dropped.ShouldBe(0, save.Path);
+                continue;
+            }
+
+            string anotherWrapper =
+                $"{save.Path} was saved by desktop Excel, and its workbook part does not carry the "
+                + "wrapper every other save carries: one mc:Choice Requires=\"x15\" and no "
+                + "mc:Fallback. If Excel wrote it so, FS-13 OPEN-26 wants to know. If a script took the "
+                + "saving folder out of the file, let it empty x15ac:absPath/@url and leave the wrapper, "
+                + "or name the file in WrapperTakenOut.";
+
+            save.WorkbookPart.ShouldContain("<mc:AlternateContent", Case.Sensitive, anotherWrapper);
+            save.WorkbookPart.ShouldContain("Requires=\"x15\"", Case.Sensitive, anotherWrapper);
+            save.WorkbookPart.ShouldNotContain("<mc:Fallback", Case.Sensitive, anotherWrapper);
 
             // The bytes above are the shape; this is the consequence, taken through the engine's
             // own filter rather than inferred from them. Exactly one element dropped, per file.
@@ -1128,6 +1139,9 @@ public sealed class WorkbookProbeReaderTests
         LaterBuilds.Keys.ShouldBeSubsetOf(
             census.ExcelSaves.Select(save => save.Path),
             "LaterBuilds names a save the walk did not find. " + TheWalkLostFiles);
+        WrapperTakenOut.ShouldBeSubsetOf(
+            census.ExcelSaves.Select(save => save.Path),
+            "WrapperTakenOut names a save the walk did not find. " + TheWalkLostFiles);
     }
 
     [Fact]
@@ -1280,6 +1294,28 @@ public sealed class WorkbookProbeReaderTests
     {
         ["spec/fixtures/IMG/grouped-pictures/input.xlsx"] = "30625",
         ["spec/fixtures/IMG/picture-crop/input.xlsx"] = "30430",
+        ["spec/fixtures/REC/format-eval-certify-date/input-1904.xlsx"] = "30625",
+        ["spec/fixtures/REC/format-eval-certify-date/input.xlsx"] = "30625",
+        ["spec/fixtures/REC/format-eval-certify-logical/input.xlsx"] = "30625",
+        ["spec/fixtures/REC/format-eval-certify-math/input.xlsx"] = "30625",
+        ["spec/fixtures/REC/format-eval-certify-operators/input.xlsx"] = "30625",
+        ["spec/fixtures/REC/format-eval-certify-text/input.xlsx"] = "30625",
+    };
+
+    /// <summary>The saves whose wrapper was taken out after Excel wrote them, by name.</summary>
+    /// <remarks>
+    /// The wrapper holds the folder a workbook was saved in, and
+    /// <c>tools/oracle-probe/fs11-format-eval-certify.ps1</c> takes it out whole. So nothing drops in
+    /// these, and they say nothing about FS-13 <c>OPEN-26</c>.
+    /// </remarks>
+    private static readonly HashSet<string> WrapperTakenOut = new(StringComparer.Ordinal)
+    {
+        "spec/fixtures/REC/format-eval-certify-date/input-1904.xlsx",
+        "spec/fixtures/REC/format-eval-certify-date/input.xlsx",
+        "spec/fixtures/REC/format-eval-certify-logical/input.xlsx",
+        "spec/fixtures/REC/format-eval-certify-math/input.xlsx",
+        "spec/fixtures/REC/format-eval-certify-operators/input.xlsx",
+        "spec/fixtures/REC/format-eval-certify-text/input.xlsx",
     };
 
     /// <summary>

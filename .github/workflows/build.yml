@@ -322,6 +322,43 @@ jobs:
           path: artifacts/native-lane-results
           retention-days: 30
 
+  # The image a user pulls, built the way release.yml builds it and asked to convert a workbook whose
+  # rules are formulas. release.yml runs on a tag only, and until RE-1896 nothing built this image
+  # before that: a file the image build reads and its context lacks was found on main, three times.
+  container-image:
+    needs: native-shim
+    name: container-image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Container image — download the shim
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: native-shim-linux
+          path: artifacts/native
+
+      - name: Container image — build
+        run: |
+          docker build -f apps/converter-worker/Dockerfile --build-arg CLI_SOURCE=real -t worker:ci .
+          docker build -f apps/converter-worker/Dockerfile.sheets --build-arg WORKER_IMAGE=worker:ci \
+            --build-arg RENDLIO_VERSION=0.0.0 --build-arg VCS_REF="$GITHUB_SHA" -t sheets:ci .
+
+      # The report and not the exit code: without the library the image converts all the same.
+      - name: Container image — convert a Gantt chart drawn by formula rules
+        run: |
+          work=$(mktemp -d)
+          cp spec/fixtures/CF/expression-gantt/input.xlsx "$work/"
+          chmod 777 "$work"
+          docker run --rm -v "$work:/data" sheets:ci \
+            sheets convert input.xlsx -o out.pdf --reference-date 2026-09-11 --report report.json || [ $? -le 2 ]
+          test -s "$work/out.pdf"
+          jq '.formulas.expressionEvaluator' "$work/report.json"
+          jq -e '.formulas.expressionEvaluator | .name == "Formualizer" and .prepared == 4 and .refused == 0' \
+            "$work/report.json" \
+            || { echo "::error::the image did not evaluate the four formula rules of CF/expression-gantt"; exit 1; }
+
   # The Linux leg, and the merge-blocking one. Windows and macOS run in other-systems.yml. The job
   # id/name `build-test` is the required status check named in the main-protection ruleset; do not
   # rename it without updating the ruleset.

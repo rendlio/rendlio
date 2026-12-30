@@ -11,12 +11,12 @@
 /// `create`'s options blob.
 pub const MAGIC_OPTIONS: u32 = 0x3152_524f; // "RRO1"
 /// `load_workbook`'s values-only snapshot.
-pub const MAGIC_WORKBOOK: u32 = 0x3157_5252; // "RRW1"
+pub const MAGIC_WORKBOOK: u32 = 0x3257_5252; // "RRW2"
 /// `evaluate_formatting`'s request — **one** magic, because FS-11 §5.2 gives the formatting scope
 /// one entry point and the request's cell list, not its magic, selects between the two forms.
 pub const MAGIC_FORMATTING: u32 = 0x3146_5252; // "RRF1"
 /// `evaluate_formatting`'s ANALYSIS response — the form whose request carries no cells.
-pub const MAGIC_PREPARED: u32 = 0x3144_5252; // "RRD1"
+pub const MAGIC_PREPARED: u32 = 0x3244_5252; // "RRD2"
 /// The value plane the EVALUATING form answers with.
 pub const MAGIC_VALUES: u32 = 0x3156_5252; // "RRV1"
 /// `engine_info`'s response.
@@ -45,22 +45,14 @@ pub const KIND_EMPTY: u8 = 4;
 pub const KIND_ERROR: u8 = 5;
 
 /// Error-kind codes on the wire. Each one **is** the ordinal of the matching `CellError` member in
-/// `src/Rendlio.Model/CellValue.cs` (FS-01 §4.3's list) — but the set is deliberately a SUBSET of
-/// that list, and the gap is the point of this comment rather than an omission from it.
+/// `src/Rendlio.Model/CellValue.cs` (FS-01 §4.3's list), so the managed side needs no table.
 ///
-/// FS-01 §4.3 names fourteen kinds plus `Unknown`; the engine's `ExcelErrorKind` names thirteen,
-/// and the two lists only partly overlap. The nine below are the intersection: the kinds BOTH
-/// sides can represent, each carrying FS-01's ordinal so the managed side needs no lookup table
-/// **for a code it receives**.
+/// The engine has a kind of its own for nine of them. The other six — ordinals 7 and 10 to 13, and
+/// 14 for a literal FS-01 does not know — go into its general `Error`, and come back as
+/// [`ERR_NAMELESS`]. A rule sees no difference: to `ISERROR`, `IFERROR` and the operators an error
+/// is an error, whatever its name. Nothing in this scope makes the engine raise that kind itself.
 ///
-/// The five FS-01 kinds the engine cannot represent — `GettingData` (7), `Field` (10),
-/// `Connect` (11), `Blocked` (12), `Python` (13) — have no code here and are **rejected by
-/// [`crate::error_kind_from_code`] as `ERR_WIRE`**, never silently folded into a neighbour. That
-/// is the whole reason the gap is safe: a caller that encodes one gets a loud fault at the
-/// boundary instead of a cell value the engine never computed. What the managed side does with
-/// that fault — a per-rule refusal naming the kind — is FS-11 §2.7's business, not this crate's.
-///
-/// Going the other way, the engine has four kinds FS-01 does not name (`Error`, `NImpl`, `Circ`,
+/// Going the other way, the engine has three kinds FS-01 does not name (`NImpl`, `Circ`,
 /// `Cancelled`). Those encode as [`ERR_OTHER`], which is deliberately **not** an ordinal of
 /// anything: at 255 it can never be mistaken for a `CellError` member, and the error's own text
 /// travels beside it on the wire so the managed side can decide what to do with it.
@@ -71,11 +63,14 @@ pub const ERR_REF: f64 = 3.0;
 pub const ERR_NAME: f64 = 4.0;
 pub const ERR_NUM: f64 = 5.0;
 pub const ERR_NA: f64 = 6.0;
-/// `#SPILL!` — FS-01 §4.3 ordinal 8. Ordinal 7 (`GettingData`) has no engine counterpart, which is
-/// why this jumps.
+/// `#SPILL!` — FS-01 §4.3 ordinal 8. Ordinal 7 comes back as [`ERR_NAMELESS`].
 pub const ERR_SPILL: f64 = 8.0;
 /// `#CALC!` — FS-01 §4.3 ordinal 9.
 pub const ERR_CALC: f64 = 9.0;
+/// An error of the file that the engine has no kind for. FS-01 §4.3's ordinal of `Unknown`.
+pub const ERR_NAMELESS: f64 = 14.0;
+/// The ordinals that arrive for such an error.
+pub const ERR_WITHOUT_A_KIND: [f64; 6] = [7.0, 10.0, 11.0, 12.0, 13.0, ERR_NAMELESS];
 /// An engine error kind FS-01 §4.3 does not name. Not an ordinal — see the note above.
 pub const ERR_OTHER: f64 = 255.0;
 
@@ -105,9 +100,13 @@ pub const FLAG_ARRAY_LITERAL: u32 = 1 << 1;
 /// A `ReferenceType::Table` node — a structured reference such as `Table1[Amount]`. FS-11 §3.2
 /// step 2 collects this as a flag and §2.7 (c) row 5 refuses it.
 pub const FLAG_STRUCTURED_REFERENCE: u32 = 1 << 2;
-/// A `ReferenceType::NamedRange` the loaded workbook has no definition for, neither in the sheet
-/// scope the request anchors at nor at workbook scope. FS-11 §3.2 step 3 refuses these (W6104).
+/// A defined name the workbook does not declare, or whose text cannot take its place in the
+/// expression. FS-11 §3.2 step 3 refuses these (W6104).
 pub const FLAG_UNRESOLVED_NAME: u32 = 1 << 3;
+/// Something this shim does not hand to the engine because no measurement covers it: a reference
+/// over several sheets or one an operator builds, or several cells that cannot be taken one by one
+/// ([`crate::shape`]). The analysis lists them in words.
+pub const FLAG_UNSUPPORTED: u32 = 1 << 4;
 
 // -- the analysis form's structural-limit flags ---------------------------------------------
 //
