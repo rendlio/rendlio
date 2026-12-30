@@ -130,7 +130,7 @@ public sealed class MergeSpillCultureInvarianceTests
             .ShouldBe("Merged range G1:I1 crosses a page break; drawn clipped per page");
         foreign.Feature(Features.F_LAY_Merge, FeatureStatus.Rendered).Count.ShouldBe(5);
         InCulture(culture, () => LayoutEngineRun.Layout(MergeSpillFixtures.Spill))
-            .Feature(Features.F_LAY_Spill, FeatureStatus.Rendered).Count.ShouldBe(9);
+            .Feature(Features.F_LAY_Spill, FeatureStatus.Rendered).Count.ShouldBe(10);
     }
 
     /// <summary>Runs <paramref name="body"/> under a real named culture, then restores the previous one.</summary>

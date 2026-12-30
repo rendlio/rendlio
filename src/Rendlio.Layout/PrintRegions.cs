@@ -109,6 +109,10 @@ internal static class PrintRegions
     /// FS-10 §2's <c>--range</c> for the run, already parsed (<c>RenderOptions.PrintRanges</c>).
     /// <see langword="null"/> or empty is a run that passed none.
     /// </param>
+    /// <param name="reach">
+    /// §4.2(f): how far the texts of the sheet run (<see cref="TextReach"/>). <see langword="null"/> for a caller
+    /// with no fonts, to whom every text stays in its cell.
+    /// </param>
     /// <returns>The sheet's print rectangles, or <see cref="SheetPrintRegions.None"/>.</returns>
     /// <exception cref="ArgumentNullException">Any non-optional argument is <see langword="null"/>.</exception>
     internal static SheetPrintRegions For(
@@ -117,7 +121,8 @@ internal static class PrintRegions
         StyleTable styles,
         IDrawingFacets drawings,
         ReportBuilder report,
-        IReadOnlyList<NameArea>? printRanges = null)
+        IReadOnlyList<NameArea>? printRanges = null,
+        ITextReach? reach = null)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(definedNames);
@@ -125,6 +130,7 @@ internal static class PrintRegions
         ArgumentNullException.ThrowIfNull(drawings);
         ArgumentNullException.ThrowIfNull(report);
 
+        reach ??= NoTextReach.Instance;
         if (sheet.Kind != SheetKind.Worksheet)
         {
             // §4.3 at M1. A chartsheet's one full page of chart is M1S, so it contributes none
@@ -162,7 +168,7 @@ internal static class PrintRegions
             // Through ExplicitAreas, so the override goes through the same clamp, the same
             // no-trimming rule and the same F-LAY-print-area `rendered` occurrence per rectangle as
             // a stored area does — one implementation of §4.1, reached by two routes.
-            return ExplicitAreas(sheet, overridden, styles, drawings, report);
+            return ExplicitAreas(sheet, overridden, styles, reach, drawings, report);
         }
 
         var names = PrintNames.For(definedNames, sheet.Index);
@@ -192,10 +198,10 @@ internal static class PrintRegions
         }
         else if (names.Area.Count > 0)
         {
-            return ExplicitAreas(sheet, names.Area, styles, drawings, report);
+            return ExplicitAreas(sheet, names.Area, styles, reach, drawings, report);
         }
 
-        return UsedRange(sheet, styles, drawings, report);
+        return UsedRange(sheet, styles, reach, drawings, report);
     }
 
     /// <summary>
@@ -248,6 +254,7 @@ internal static class PrintRegions
         Sheet sheet,
         IReadOnlyList<NameArea> declared,
         StyleTable styles,
+        ITextReach reach,
         IDrawingFacets drawings,
         ReportBuilder report)
     {
@@ -292,7 +299,7 @@ internal static class PrintRegions
             // §4.1's whole-axis rule. `$A:$H` states eight columns and no rows at all, and FS-01 §4.6
             // filled the silence with the grid's own height. Excel prints such an area from row 1 to the
             // last cell that counts in those eight columns, and all eight columns of it, empty ones too.
-            ends ??= new BandEnds(sheet, styles, drawings);
+            ends ??= new BandEnds(sheet, styles, reach, drawings);
             if (ends.Trim(clamped, area.Kind) is not CellRange kept)
             {
                 // Nothing in those columns counts: the member prints nothing, in Excel as here.
@@ -327,10 +334,11 @@ internal static class PrintRegions
     /// <summary>§4.1's whole-axis members: where the content of a band of whole columns or whole rows ends.</summary>
     /// <remarks>
     /// The same cells, merged ranges and frames count as in §4.2, but only those that stand in the band: a
-    /// value further down in another column adds no row, and a band that nothing stands in prints nothing. The
-    /// band itself is what the name says and is not trimmed. All measured (build 16.0.20625).
+    /// value further down in another column adds no row, and a band that nothing stands in prints nothing. A
+    /// band of rows is as wide as its texts run. The band itself is what the name says and is not trimmed. All
+    /// measured (build 16.0.20625).
     /// </remarks>
-    private sealed class BandEnds(Sheet sheet, StyleTable styles, IDrawingFacets drawings)
+    private sealed class BandEnds(Sheet sheet, StyleTable styles, ITextReach reach, IDrawingFacets drawings)
     {
         private readonly int[] _shown = NextShownColumn(sheet);
         private List<CellRange>? _blocks;
@@ -344,8 +352,11 @@ internal static class PrintRegions
             int from = columns ? area.From.Col1 : area.From.Row1;
             int to = columns ? area.To.Col1 : area.To.Row1;
             int[] last = columns
-                ? _lastRow ??= Last(CellRef.MaxColumn, static cell => (cell.Col1, cell.Row1))
-                : _lastColumn ??= Last(CellRef.MaxRow, static cell => (cell.Row1, cell.Col1));
+                ? _lastRow ??= Last(ShownCells(sheet, styles, _shown), CellRef.MaxColumn, static cell => (cell.Col1, cell.Row1))
+                : _lastColumn ??= Last(
+                    ShownCells(sheet, styles, _shown).Concat(ReachedCells(sheet, _shown, reach)),
+                    CellRef.MaxRow,
+                    static cell => (cell.Row1, cell.Col1));
 
             int end = 0;
             for (int at = from; at <= to; at++)
@@ -353,7 +364,7 @@ internal static class PrintRegions
                 end = Math.Max(end, last[at]);
             }
 
-            foreach (CellRange block in _blocks ??= [.. ShownBlocks(sheet, styles, _shown, drawings)])
+            foreach (CellRange block in _blocks ??= [.. ShownBlocks(sheet, _shown, drawings)])
             {
                 (int first, int past, int far) = columns
                     ? (block.From.Col1, block.To.Col1, block.To.Row1)
@@ -370,10 +381,10 @@ internal static class PrintRegions
         }
 
         /// <summary>For every line of one axis, how far along the other its last cell that counts stands.</summary>
-        private int[] Last(int lines, Func<CellRef, (int Line, int Along)> split)
+        private static int[] Last(IEnumerable<CellRef> cells, int lines, Func<CellRef, (int Line, int Along)> split)
         {
             int[] last = new int[lines + 1];
-            foreach (CellRef cell in ShownCells(sheet, styles, _shown))
+            foreach (CellRef cell in cells)
             {
                 (int line, int along) = split(cell);
                 last[line] = Math.Max(last[line], along);
@@ -396,12 +407,13 @@ internal static class PrintRegions
     private static SheetPrintRegions UsedRange(
         Sheet sheet,
         StyleTable styles,
+        ITextReach reach,
         IDrawingFacets drawings,
         ReportBuilder report)
     {
         int[] shown = NextShownColumn(sheet);
         CellRange? bounds = null;
-        foreach (CellRef cell in ShownCells(sheet, styles, shown))
+        foreach (CellRef cell in ShownCells(sheet, styles, shown).Concat(ReachedCells(sheet, shown, reach)))
         {
             Extend(ref bounds, new CellRange(cell, cell));
         }
@@ -418,12 +430,18 @@ internal static class PrintRegions
             }
         }
 
-        // (c) and (e): the merged ranges that hold a significant cell, and the cells every frame of the
+        // (c) and (e): the merged ranges, and the cells every frame of the
         // sheet covers — resolved by FS-03 §14 against §2's and §3's cumulative offsets over the whole
         // sheet, so a picture anchored below the last stated row covers cells (a)–(d) can say nothing about.
-        foreach (CellRange block in ShownBlocks(sheet, styles, shown, drawings))
+        foreach (CellRange block in ShownBlocks(sheet, shown, drawings))
         {
             Extend(ref bounds, block);
+        }
+
+        // (g) The rows that are formatted as a whole and stand close below what was found so far.
+        if (bounds is { } found)
+        {
+            Extend(ref bounds, LastFormattedRow(sheet, styles, found.To.Row1));
         }
 
         // "No significant cells → the sheet emits zero pages, sheets[].printed=false, W3021". It is §4.2's rule
@@ -530,68 +548,98 @@ internal static class PrintRegions
         }
     }
 
-    /// <summary>The blocks that count as a whole while a part of them is shown: §4.2 (c) and (e).</summary>
+    /// <summary>§4.2 (f): for every row, the last cell that the text of its last value touches.</summary>
     /// <remarks>
-    /// (c) "it lies inside a merged range that contains a cell significant under (a) or (b)" — (d) and (e) are
-    /// deliberately not part of the test: §4.2 names (a) and (b) and no more. A merged range whose first row is
-    /// hidden still shows its value in the rows that are left, and Excel prints them.
+    /// The last value alone: the text of an earlier one ends before the next, which counts itself. A value in a
+    /// hidden column stops no text.
     /// </remarks>
-    private static IEnumerable<CellRange> ShownBlocks(
-        Sheet sheet, StyleTable styles, int[] shown, IDrawingFacets drawings) =>
-        sheet.Merges.Where(merge => ContainsSignificant(sheet, styles, merge))
-            .Concat(drawings.AnchoredBlocks(sheet))
-            .Where(block => IsShown(sheet, shown, block));
-
-    /// <summary>Whether any cell inside <paramref name="merge"/> is significant under (a) or (b).</summary>
-    /// <remarks>
-    /// Both walks start from a binary search rather than from the front of the list, because
-    /// FS-12 §5 admits 150 000 merged ranges on a sheet that may hold a million cells and a scan
-    /// from the front per merge would be quadratic on input the engine is required to survive.
-    /// FS-01 §4.1 states the two orderings this leans on — rows ascending by
-    /// <see cref="Row.Index1"/>, cells ascending by column — and §3 normalises a file that arrives
-    /// otherwise (W1030).
-    /// </remarks>
-    private static bool ContainsSignificant(Sheet sheet, StyleTable styles, CellRange merge)
+    private static IEnumerable<CellRef> ReachedCells(Sheet sheet, int[] shown, ITextReach reach)
     {
-        for (int index = FirstAtOrAfter(sheet.Rows, merge.From.Row1, static row => row.Index1);
-            index < sheet.Rows.Count && sheet.Rows[index].Index1 <= merge.To.Row1;
-            index++)
+        foreach (Row row in sheet.Rows)
         {
-            IReadOnlyList<Cell> cells = sheet.Rows[index].Cells;
-            for (int at = FirstAtOrAfter(cells, merge.From.Col1, static cell => cell.Ref.Col1);
-                at < cells.Count && cells[at].Ref.Col1 <= merge.To.Col1;
-                at++)
+            if (!IsShown(row, sheet.Format.ZeroHeight))
             {
-                if (IsSignificant(cells[at], styles))
+                continue;
+            }
+
+            for (int at = row.Cells.Count - 1; at >= 0; at--)
+            {
+                Cell cell = row.Cells[at];
+                if (cell.Value is not CellValue.Blank && shown[cell.Ref.Col1] == cell.Ref.Col1)
                 {
-                    return true;
+                    yield return new CellRef(row.Index1, reach.LastColumn(sheet, row, cell));
+                    break;
                 }
             }
         }
-
-        return false;
     }
+
+    /// <summary>§4.2 (g): the last row with a fill or a border of its own in the block of 16 rows the range ends in.</summary>
+    /// <remarks>
+    /// Excel keeps its rows in blocks of 16, and a formatted row counts where its block has something in it: under a
+    /// value in row 1 it prints such rows down to 16, under one in row 20 down to 32, and a row 40 alone not at all.
+    /// Such a row adds no column.
+    /// </remarks>
+    private static CellRange? LastFormattedRow(Sheet sheet, StyleTable styles, int lastRow)
+    {
+        const int rowsPerBlock = 16;
+        int blockEnd = (((lastRow - 1) / rowsPerBlock) + 1) * rowsPerBlock;
+        CellRange? last = null;
+        for (int cursor = FirstAtOrAfter(sheet.Rows, lastRow + 1, static row => row.Index1);
+            cursor < sheet.Rows.Count && sheet.Rows[cursor].Index1 <= blockEnd;
+            cursor++)
+        {
+            Row row = sheet.Rows[cursor];
+            if (row.CustomFormat && IsShown(row, sheet.Format.ZeroHeight) && Paints(row.StyleXf, styles))
+            {
+                var first = new CellRef(row.Index1, 1);
+                last = new CellRange(first, first);
+            }
+        }
+
+        return last;
+    }
+
+    /// <summary>The blocks that count as a whole while a part of them is shown: §4.2 (c) and (e).</summary>
+    /// <remarks>
+    /// A merged range counts though nothing stands in it (measured). One whose first row is hidden still shows its
+    /// value in the rows that are left, and Excel prints them.
+    /// </remarks>
+    private static IEnumerable<CellRange> ShownBlocks(Sheet sheet, int[] shown, IDrawingFacets drawings) =>
+        sheet.Merges
+            .Concat(drawings.AnchoredBlocks(sheet))
+            .Where(block => IsShown(sheet, shown, block));
 
     /// <summary>§4.2 (a) and (b) for one cell that exists in <c>sheetData</c>.</summary>
     /// <remarks>
-    /// An empty text is a value here: Excel prints as far as a cell whose formula answers
-    /// <c>""</c>, and as far as one that states an empty text (measured, build 16.0.20625). A formula
-    /// counts also when the file carries no result of it: Excel has one as soon as it opens the file.
+    /// A formula counts also when the file carries no result of it: Excel has one as soon as it opens the file.
     /// </remarks>
     private static bool IsSignificant(Cell cell, StyleTable styles) =>
-        cell.Value is not CellValue.Blank || cell.Formula is not null || StatesPaintedStyle(cell, styles);
+        HasContent(cell.Value) || cell.Formula is not null || StatesPaintedStyle(cell, styles);
 
     /// <summary>
-    /// Whether a cell's value is something a neighbour's text has to stop at: any value but a text
-    /// without characters.
+    /// §4.2(a): "it exists in <c>sheetData</c> with a cached value, inline string, or non-empty
+    /// rich text (whitespace-only counts)".
     /// </summary>
     /// <param name="value">The cell's cached value.</param>
-    /// <returns>Whether it is.</returns>
+    /// <returns>Whether §4.2(a) counts the cell as carrying a value.</returns>
     /// <remarks>
     /// <para>
-    /// §8.2's question and not §4.2's: whether a cell stops the run a <c>centerContinuous</c> text is
-    /// centred over (<see cref="CenterContinuousRuns"/>). A text with no characters does not stop it.
-    /// For the printed block it is a value like any other (<see cref="IsSignificant"/>).
+    /// <b>FS-03 OPEN-22 — a cached <em>empty</em> string.</b> §4.2(a) is three items and hangs
+    /// "non-empty" on the third, so a cached value with no characters is inside the first item's
+    /// words and outside the third's. The model cannot separate them — <c>CellValue.Text</c> is
+    /// what a shared string, an inline string and a formula's cached string all reach it as (FS-01
+    /// §4.3) — so one reading has to cover all three, and the one implemented applies "non-empty"
+    /// to every text cell. It decides a case real producers write constantly:
+    /// <c>=IF(A1="","",…)</c> caches <c>t="str"</c> with an empty <c>&lt;v&gt;</c>. The row's
+    /// discovery task is in FS-03's Open-decisions table.
+    /// </para>
+    /// <para>
+    /// <b>Internal because §4.2 is not the only section that asks.</b> §8.2's <c>centerContinuous</c>
+    /// row admits a cell to a run only if it "has no value", which is this question and not a second
+    /// one — and two spellings of "has a value" is how a cell a print area trims could nonetheless
+    /// stop a run, or the reverse. <see cref="CenterContinuousRuns"/> is the second caller, so
+    /// OPEN-22's reading is one reading for both sections.
     /// </para>
     /// </remarks>
     internal static bool HasContent(CellValue value) => value switch
@@ -646,13 +694,14 @@ internal static class PrintRegions
     /// </remarks>
     private static bool StatesPaintedStyle(Cell cell, StyleTable styles)
     {
-        if (cell.XfIndex is not int xf)
-        {
-            return false;
-        }
+        return cell.XfIndex is int xf && Paints(xf, styles);
+    }
 
+    /// <summary>Whether a format has a fill or a border: a diagonal line is one too (measured).</summary>
+    private static bool Paints(int xf, StyleTable styles)
+    {
         CellFormat format = styles.Resolve(xf);
-        return StatesAFill(styles, format.FillId) || DrawsAnEdge(styles.ResolveBorder(format.BorderId));
+        return StatesAFill(styles, format.FillId) || styles.ResolveBorder(format.BorderId).IsDrawn;
     }
 
     /// <summary>Whether the fill an <c>xf</c>'s <c>@fillId</c> names paints anything at M1.</summary>
@@ -705,15 +754,6 @@ internal static class PrintRegions
             _ => false,
         };
     }
-
-    /// <summary>Whether a border record draws any of §4.2(b)'s <b>four</b> edges.</summary>
-    /// <remarks>
-    /// Not <see cref="BorderRecord.IsDrawn"/>, which counts the diagonal as a fifth side. §4.2(b)
-    /// says "any of its four borders", and the difference is a real cell: one carrying nothing but
-    /// a diagonal stroke is not significant under this rule.
-    /// </remarks>
-    private static bool DrawsAnEdge(BorderRecord border) =>
-        border.Left.IsDrawn || border.Right.IsDrawn || border.Top.IsDrawn || border.Bottom.IsDrawn;
 
     /// <summary>
     /// The text of the sheet-scoped <c>_xlnm.Print_Area</c>, for W3006's <c>{ref}</c> hole.

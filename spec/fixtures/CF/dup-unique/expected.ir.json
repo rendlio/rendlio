@@ -10,16 +10,16 @@
     {
       "id": 0,
       "family": "Carlito",
-      "weight": 700,
+      "weight": 400,
       "italic": false,
-      "sourceSha256": "bb5d20f79b82599ec72983597437373a80f2d2085fa91fc144fd74e876a594db"
+      "sourceSha256": "f6418f708baede9789daef5d458c0f53d2a888af9820e8062934e504fedc6595"
     },
     {
       "id": 1,
       "family": "Carlito",
-      "weight": 400,
+      "weight": 700,
       "italic": false,
-      "sourceSha256": "f6418f708baede9789daef5d458c0f53d2a888af9820e8062934e504fedc6595"
+      "sourceSha256": "bb5d20f79b82599ec72983597437373a80f2d2085fa91fc144fd74e876a594db"
     },
     {
       "id": 2,
@@ -178,7 +178,7 @@
         },
         {
           "op": "text",
-          "fontId": 0,
+          "fontId": 1,
           "sizePt": 11,
           "rgba": "#000000ff",
           "xPt": 52.38,
@@ -220,7 +220,7 @@
         },
         {
           "op": "text",
-          "fontId": 1,
+          "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
           "xPt": 147.9648,
@@ -238,7 +238,7 @@
         },
         {
           "op": "text",
-          "fontId": 0,
+          "fontId": 1,
           "sizePt": 11,
           "rgba": "#000000ff",
           "xPt": 156.54,
@@ -298,7 +298,7 @@
         },
         {
           "op": "text",
-          "fontId": 0,
+          "fontId": 1,
           "sizePt": 11,
           "rgba": "#000000ff",
           "xPt": 169.2636,
@@ -352,7 +352,7 @@
         },
         {
           "op": "text",
-          "fontId": 0,
+          "fontId": 1,
           "sizePt": 11,
           "rgba": "#000000ff",
           "xPt": 169.1159,
@@ -418,7 +418,7 @@
         },
         {
           "op": "text",
-          "fontId": 1,
+          "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
           "xPt": 168.1545,
@@ -490,7 +490,7 @@
         },
         {
           "op": "text",
-          "fontId": 0,
+          "fontId": 1,
           "sizePt": 11,
           "rgba": "#000000ff",
           "xPt": 65.1036,
@@ -526,7 +526,7 @@
         },
         {
           "op": "text",
-          "fontId": 0,
+          "fontId": 1,
           "sizePt": 11,
           "rgba": "#000000ff",
           "xPt": 64.9559,

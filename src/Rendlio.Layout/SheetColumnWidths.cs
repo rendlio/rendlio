@@ -50,22 +50,19 @@ internal sealed class SheetColumnWidths
 
     /// <summary>Resolves the sheet's whole column axis under one grid's sheet-level constants.</summary>
     /// <param name="sheet">The sheet, for its <c>cols</c> spans in document order.</param>
-    /// <param name="grid">
-    /// Any of the sheet's area grids, for <see cref="SheetGrid.DefaultColWidthPt"/>.
-    /// </param>
     /// <param name="printed">The workbook's printed grid (§2.2).</param>
     /// <exception cref="ArgumentNullException">Any argument is <see langword="null"/>.</exception>
-    internal SheetColumnWidths(Sheet sheet, SheetGrid grid, PrintedGrid printed)
+    internal SheetColumnWidths(Sheet sheet, PrintedGrid printed)
     {
         ArgumentNullException.ThrowIfNull(sheet);
-        ArgumentNullException.ThrowIfNull(grid);
         ArgumentNullException.ThrowIfNull(printed);
 
         _winners = SheetGridBuilder.WinningSpans(
             sheet.Columns,
             new CellRange(new CellRef(1, 1), new CellRef(1, CellRef.MaxColumn)));
         _printed = printed;
-        _defaultWidthPt = grid.DefaultColWidthPt;
+        _defaultWidthPt = printed.DefaultColumnWidthPt(
+            sheet.Format.DefaultColumnWidthChars, sheet.Format.BaseColumnWidth);
     }
 
     /// <summary>The §2 metric of one column of the sheet.</summary>

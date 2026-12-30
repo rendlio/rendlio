@@ -129,20 +129,18 @@ pixel costs neither the status nor the exit code, and §10's own message already
 *matches Excel*. `PageSetupResolutionTests.A_sheet_background_is_section_10s_one_exception_and_takes_skipped`
 is where that is pinned, on a resolver run whose only entry is this one — **exit 0**.
 
-The whole fixture is exit **1**, and for one reason that is not the background's. Measured through
-the CLI on 2026-11-27:
+The whole fixture is exit **0**. Measured through the CLI on 2026-12-29:
 
 ```
 sheets convert spec/fixtures/LAY/background-image/input.xlsx
-  exit=1  status=warnings
+  exit=0  status=success
   warnings:  W3015/info, W5002/info
-  features:  F-LAY-background skipped ×1, F-LAY-spill approximated ×6
+  features:  F-LAY-background skipped ×1
   fonts.substitutions[]: [Calibri -> Carlito, metric-substitute]
 ```
 
-`F-LAY-spill` `approximated` ×6, for the overflowing cells, is `approximated` — FS-09 §4's other
-disjunct, the one the floor does not reach — and is what earns the 1. The Calibri → Carlito substitution every LAY fixture takes is **not**
-among the reasons: since RE-1169, FS-06 §3.1 grades a `metric-substitute` row `rendered`, because
-Carlito states Calibri's advances and only the outlines differ, so `F-TXT-metric-subst` and
-`F-TXT-resolution` are absent from a conversion's `features[]` and the `W5002` beside them is `info`.
+Six of its texts are wider than their columns and are printed whole, over the empty columns beside them (FS-03 §4.2).
+The Calibri → Carlito substitution every LAY fixture takes has no entry in `features[]` either: FS-06 §3.1 grades a
+`metric-substitute` row `rendered`, because Carlito states Calibri's advances and only the outlines differ, and the
+`W5002` beside it is `info`.
 `NoBackground` contributes nothing.

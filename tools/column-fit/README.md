@@ -58,21 +58,17 @@ pwsh -File tools/column-fit/column-fit.ps1 -SelfTest
 ```
 
 `spec/fixtures/LAY/col-width-mdw` is the fixture whose README works FS-03 §2.2's own example
-through by hand — stored `width="10.7109375"` in Calibri 11 → **60.36 pt** — and takes §2.3's
-derivation for its second, defaulted column → **52.08 pt**. Both of its cells
-overflow their columns, so both carry a clip, and the self-test compares the two boxes with those
-two numbers. The control is not tied to a tree — the fixture's README derives both numbers from
-FS-03 §2.2 and §2.3 by hand — and this transcript was taken on 2026-12-29, SDK 10.0.400, Debug:
+through by hand: stored `width="10.7109375"` in Calibri 11 → **60.36 pt**. The text of its first cell is wider than
+that and stops at the value beside it, so it carries a clip, and the self-test compares that box with the number.
+The control is not tied to a tree — the fixture's README derives the number from FS-03 §2.2 by hand — and this
+transcript was taken on 2026-12-29, SDK 10.0.400, Debug:
 
 ```
 Sheet  Pages Page BodyRightPt InkRightPt OverflowPt Bands Band1WidthPt
 Widths     1    1      561.60     218.79                2        60.36
 
-PASS: LAY/col-width-mdw reads 60.36 pt and 52.08 pt, which is FS-03 §2.2 and §2.3.
+PASS: LAY/col-width-mdw reads 60.36 pt, which is FS-03 §2.2.
 ```
-
-Band 2 sits at band 1's left plus band 1's width (50.88 + 60.36 = 111.24), which is the second,
-independent way the same IR states the first column's width.
 
 ## Measuring a workbook
 

@@ -100,9 +100,10 @@ assembly (RE-657) changed that, and RE-657 backfilled the golden for this row an
 FS-03's Fixtures section deferred alongside it.
 
 **What the golden pins that the assertions above cannot.** One US Letter page: §12's layer 1, the body clip
-frame, and layer 6's two cells — each inside §8.10's wrapper, because each states more text than its column
-holds. The second cell stands one column to the right of the first, so 60.36 appears in the golden as a
-*distance between two drawn things*, and the two clip widths beside it are the same columns less two insets.
+frame, and layer 6's two cells. The first states more text than its column holds and stops at the value beside it,
+so it stands inside §8.10's wrapper, whose width is column A's less two insets. The second runs on over the empty
+columns beside it and is not cut. It stands one column to the right of the first, so 60.36 appears in the golden as a
+*distance between two drawn things*.
 
 No W-code. FS-03 §2 defines no `W3xxx` row: a column width resolved by the rule is not an
 approximation of anything, so there is nothing to report at the moment of decision beyond the

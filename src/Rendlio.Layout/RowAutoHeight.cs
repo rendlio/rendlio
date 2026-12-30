@@ -255,7 +255,7 @@ internal sealed class RowAutoHeight
                 continue;
             }
 
-            _columns ??= new SheetColumnWidths(_sheet, grid, _printed);
+            _columns ??= new SheetColumnWidths(_sheet, _printed);
             ColMetric column = _columns.At(cell.Ref.Col1);
 
             // The site is one column wide, which makes the measurement a property of the cell and not of

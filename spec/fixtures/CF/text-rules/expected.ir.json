@@ -10,23 +10,23 @@
     {
       "id": 0,
       "family": "Carlito",
-      "weight": 700,
+      "weight": 400,
       "italic": false,
-      "sourceSha256": "bb5d20f79b82599ec72983597437373a80f2d2085fa91fc144fd74e876a594db"
+      "sourceSha256": "f6418f708baede9789daef5d458c0f53d2a888af9820e8062934e504fedc6595"
     },
     {
       "id": 1,
       "family": "Carlito",
       "weight": 700,
-      "italic": true,
-      "sourceSha256": "b32928186c119599e03ca6a1ffc680fdcb7fac95772f4b95d989cf6cd3861517"
+      "italic": false,
+      "sourceSha256": "bb5d20f79b82599ec72983597437373a80f2d2085fa91fc144fd74e876a594db"
     },
     {
       "id": 2,
       "family": "Carlito",
-      "weight": 400,
-      "italic": false,
-      "sourceSha256": "f6418f708baede9789daef5d458c0f53d2a888af9820e8062934e504fedc6595"
+      "weight": 700,
+      "italic": true,
+      "sourceSha256": "b32928186c119599e03ca6a1ffc680fdcb7fac95772f4b95d989cf6cd3861517"
     }
   ],
   "images": [],
@@ -431,7 +431,7 @@
         },
         {
           "op": "text",
-          "fontId": 0,
+          "fontId": 1,
           "sizePt": 11,
           "rgba": "#000000ff",
           "xPt": 131.2392,
@@ -467,7 +467,7 @@
         },
         {
           "op": "text",
-          "fontId": 1,
+          "fontId": 2,
           "sizePt": 11,
           "rgba": "#9c0006ff",
           "xPt": 52.38,
@@ -511,7 +511,7 @@
         },
         {
           "op": "text",
-          "fontId": 0,
+          "fontId": 1,
           "sizePt": 11,
           "rgba": "#000000ff",
           "xPt": 125.664,
@@ -553,7 +553,7 @@
         },
         {
           "op": "text",
-          "fontId": 1,
+          "fontId": 2,
           "sizePt": 11,
           "rgba": "#9c0006ff",
           "xPt": 156.54,
@@ -591,7 +591,7 @@
         },
         {
           "op": "text",
-          "fontId": 2,
+          "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
           "xPt": 208.62,
@@ -609,7 +609,7 @@
         },
         {
           "op": "text",
-          "fontId": 1,
+          "fontId": 2,
           "sizePt": 11,
           "rgba": "#9c0006ff",
           "xPt": 52.38,
@@ -653,7 +653,7 @@
         },
         {
           "op": "text",
-          "fontId": 0,
+          "fontId": 1,
           "sizePt": 11,
           "rgba": "#000000ff",
           "xPt": 125.664,
@@ -695,7 +695,7 @@
         },
         {
           "op": "text",
-          "fontId": 1,
+          "fontId": 2,
           "sizePt": 11,
           "rgba": "#9c0006ff",
           "xPt": 200.0448,
@@ -733,7 +733,7 @@
         },
         {
           "op": "text",
-          "fontId": 2,
+          "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
           "xPt": 252.1248,
@@ -751,7 +751,7 @@
         },
         {
           "op": "text",
-          "fontId": 1,
+          "fontId": 2,
           "sizePt": 11,
           "rgba": "#9c0006ff",
           "xPt": 52.38,
@@ -793,7 +793,7 @@
         },
         {
           "op": "text",
-          "fontId": 2,
+          "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
           "xPt": 131.2392,
@@ -829,7 +829,7 @@
         },
         {
           "op": "text",
-          "fontId": 2,
+          "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
           "xPt": 169.6745,
@@ -865,7 +865,7 @@
         },
         {
           "op": "text",
-          "fontId": 2,
+          "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
           "xPt": 221.7545,
@@ -901,7 +901,7 @@
         },
         {
           "op": "text",
-          "fontId": 0,
+          "fontId": 1,
           "sizePt": 11,
           "rgba": "#000000ff",
           "xPt": 52.38,
@@ -957,7 +957,7 @@
         },
         {
           "op": "text",
-          "fontId": 2,
+          "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
           "xPt": 111.5918,
@@ -1017,7 +1017,7 @@
         },
         {
           "op": "text",
-          "fontId": 0,
+          "fontId": 1,
           "sizePt": 11,
           "rgba": "#000000ff",
           "xPt": 52.38,
@@ -1053,7 +1053,7 @@
         },
         {
           "op": "text",
-          "fontId": 0,
+          "fontId": 1,
           "sizePt": 11,
           "rgba": "#000000ff",
           "xPt": 122.726,
@@ -1101,7 +1101,7 @@
         },
         {
           "op": "text",
-          "fontId": 2,
+          "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
           "xPt": 52.38,
@@ -1131,7 +1131,7 @@
         },
         {
           "op": "text",
-          "fontId": 2,
+          "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
           "xPt": 90.3096,
@@ -1155,7 +1155,7 @@
         },
         {
           "op": "text",
-          "fontId": 0,
+          "fontId": 1,
           "sizePt": 11,
           "rgba": "#000000ff",
           "xPt": 63.7662,
@@ -1197,7 +1197,7 @@
         },
         {
           "op": "text",
-          "fontId": 2,
+          "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
           "xPt": 65.0391,
@@ -1233,7 +1233,7 @@
         },
         {
           "op": "text",
-          "fontId": 2,
+          "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
           "xPt": 57.9359,
@@ -1287,7 +1287,7 @@
         },
         {
           "op": "text",
-          "fontId": 2,
+          "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
           "xPt": 59.8721,

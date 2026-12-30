@@ -34,8 +34,8 @@ public sealed class UsedRangeTrimFixtureTests
         new("C5", true, "(b) — fill patternType ≠ none"),
         new("G6", true, "(b) — one of the four borders ≠ none"),
         new("E7", true, "(a) — non-empty rich text; whitespace-only counts"),
-        new("H8", true, "(a) — text with no characters at all, which Excel prints as far as"),
-        new("J8", false, "(b) — a diagonal is not one of the four borders"),
+        new("H8", true, "(a) — text with no characters at all is a value"),
+        new("J8", true, "(b) — a diagonal is a border too"),
         new("D9", true, "(a) — the merge anchor's own inline string"),
     ];
 
@@ -59,7 +59,7 @@ public sealed class UsedRangeTrimFixtureTests
         CompatibilityReport report = LayoutReport.Seal(builder);
         FeatureEntry entry = report.Feature(Features.F_LAY_UsedRange, FeatureStatus.Rendered).ShouldNotBeNull();
         entry.Count.ShouldBe(1);
-        entry.Locations.ShouldBe([ReportLocation.ForCell(LayoutFixtures.UsedRangeSheetName, "A1:H10")]);
+        entry.Locations.ShouldBe([ReportLocation.ForCell(LayoutFixtures.UsedRangeSheetName, "A1:J10")]);
 
         // The sheet declares no print area, so nothing about §4.1 is recorded, and it prints, so
         // W3021 is not.
@@ -147,7 +147,7 @@ public sealed class UsedRangeTrimFixtureTests
             LayoutReport.Builder());
 
         without.Areas.ShouldHaveSingleItem()
-            .ShouldBe(new CellRange(TestSheets.Ref("A1"), TestSheets.Ref("H9")));
+            .ShouldBe(TestSheets.Range("A1", "J9"));
     }
 
     private static SheetPrintRegions Run(ReportBuilder report) => PrintRegions.For(

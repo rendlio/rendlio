@@ -182,6 +182,7 @@ internal static class SheetPaginator
     /// <param name="defaultPaper">
     /// FS-10 §2's <c>--default-paper</c>, for a sheet that names no paper (FS-03 §5.1).
     /// </param>
+    /// <param name="reach">§4.2(f): how far the texts of the sheet run; <see langword="null"/> for a caller with no fonts.</param>
     /// <returns>The sheet's pages, or a result with no areas for a sheet that prints nothing.</returns>
     /// <exception cref="ArgumentNullException">Any non-optional reference argument is <see langword="null"/>.</exception>
     /// <exception cref="ResourceLimitException">
@@ -200,7 +201,8 @@ internal static class SheetPaginator
         GridBudget gridBudget,
         IAutoHeightCells autoHeightCells,
         IReadOnlyList<NameArea>? printRanges = null,
-        DefaultPaper defaultPaper = DefaultPaper.Letter)
+        DefaultPaper defaultPaper = DefaultPaper.Letter,
+        ITextReach? reach = null)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(definedNames);
@@ -232,7 +234,8 @@ internal static class SheetPaginator
             // grid will then be built from.
             new DrawingAnchorBounds(normalFace, normalSizePt),
             report,
-            printRanges);
+            printRanges,
+            reach);
         if (!regions.Printed)
         {
             return new SheetPages(sheet, setup, regions, PrintTitles.None, []);

@@ -60,9 +60,9 @@ public sealed class SheetExportFixtureTests
     }
 
     [Theory]
-    [InlineData("Hidden", Success)]
-    [InlineData("VeryHidden", Warnings)]
-    public void A_sheet_named_in_sheets_prints_even_when_the_workbook_hides_it(string sheet, int exitCode)
+    [InlineData("Hidden")]
+    [InlineData("VeryHidden")]
+    public void A_sheet_named_in_sheets_prints_even_when_the_workbook_hides_it(string sheet)
     {
         // Rows 2 and 3 — FS-10 §2's ruling on OPEN-18(a), and the reason FS-09 §2 gained `hidden`:
         // `hidden: true` WITH `printed: true` is the shape the ruling produces, and it is a shape no
@@ -74,8 +74,7 @@ public sealed class SheetExportFixtureTests
         using var output = new DocumentOutput(Prefix);
         CliRun run = Convert(SheetExportFixtures.HiddenSheetSelection, output, "--sheets", sheet);
 
-        // The text of VeryHidden is wider than the columns of its print range, which is reported.
-        run.ExitCode.ShouldBe(exitCode);
+        run.ExitCode.ShouldBe(Success);
         output.ShouldBeADocument();
         Pages(output).ShouldBe(1);
         Printed(output).ShouldBe([sheet]);
@@ -160,7 +159,7 @@ public sealed class SheetExportFixtureTests
             "--sheets",
             "VeryHidden,Hidden");
 
-        run.ExitCode.ShouldBe(Warnings);
+        run.ExitCode.ShouldBe(Success);
         Pages(output).ShouldBe(2);
         Printed(output).ShouldBe(["Hidden", "VeryHidden"]);
     }
@@ -495,7 +494,7 @@ public sealed class SheetExportFixtureTests
             "--sheets",
             "ExplicitDimensions,Default");
 
-        run.ExitCode.ShouldBe(Warnings);
+        run.ExitCode.ShouldBe(Success);
         directory.Names().ShouldBe(["input-02-ExplicitDimensions.pdf", "input-03-Default.pdf"]);
     }
 
@@ -777,7 +776,7 @@ public sealed class SheetExportFixtureTests
         using var directory = new PageDirectory(Prefix);
         using var report = new ReportFile(Prefix);
 
-        SplitFile(workbook.Path, directory, report).ExitCode.ShouldBe(Warnings);
+        SplitFile(workbook.Path, directory, report).ExitCode.ShouldBe(Success);
 
         string[] written =
         [
@@ -840,7 +839,7 @@ public sealed class SheetExportFixtureTests
 
         using var directory = new PageDirectory(Prefix);
 
-        SplitFile(workbook.Path, directory, report: null).ExitCode.ShouldBe(Warnings);
+        SplitFile(workbook.Path, directory, report: null).ExitCode.ShouldBe(Success);
 
         directory.Names().ShouldBe(
         [

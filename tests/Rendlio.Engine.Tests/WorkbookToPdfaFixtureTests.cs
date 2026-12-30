@@ -67,7 +67,7 @@ public sealed class WorkbookToPdfaFixtureTests
     /// whole of the difference.
     /// </remarks>
     private const string DeterministicPdfaSha256 =
-        "a0f22a624cdfca1e94421870b16f9938288ca6a8ddc6b33b175e34c1f2f03ce4";
+        "977604f7138ca5f5a9859d4f24f1601a664ab6dc4887bdb7628fa4564e02f516";
 
     /// <summary>
     /// The engine version <see cref="DeterministicPdfaSha256"/> and the byte counts below were
@@ -92,13 +92,13 @@ public sealed class WorkbookToPdfaFixtureTests
     private const string Header = "%PDF-1.7";
 
     /// <summary>The produced PDF/A-2b document's size, at <see cref="MeasuredEngineVersion"/>.</summary>
-    private const int PdfaByteCount = 13_438;
+    private const int PdfaByteCount = 13_414;
 
     /// <summary>
     /// The PDF 1.7 emission of the same workbook, which is <c>PDF/workbook-to-pdf</c>'s own pinned
     /// size — repeated here because the difference between the two is what this fixture publishes.
     /// </summary>
-    private const int Pdf17ByteCount = 13_249;
+    private const int Pdf17ByteCount = 13_225;
 
     /// <summary>This fixture's committed workbook.</summary>
     private static string InputPath => Path.Combine(RepoPaths.Fixture(Fixture), "input.xlsx");
@@ -466,13 +466,13 @@ public sealed class WorkbookToPdfaFixtureTests
         run.Pdf.Length.ShouldBe(Pdf17ByteCount);
         Convert.ToHexString(SHA256.HashData(run.Pdf)).ToLowerInvariant()
             .ShouldBe(
-                "c6f98f3ade80f0d22ba41a19217a9d124b0be0ea036967e0f4437ed32416de2a",
+                "ea2ce0da2358979e2858476ad782f9ce3cdd895b6dd55fdd02a6d7916da4de07",
                 "PDF/workbook-to-pdf's pinned digest, over the same bytes: the two fixtures' inputs "
                 + "are one file and `--format pdf` is unchanged by this fixture's existence.");
     }
 
     [Fact]
-    public void A_run_carries_no_warning_and_the_same_one_deviation_the_pdf_arm_records()
+    public void A_run_carries_no_warning_and_no_deviation_like_the_pdf_arm()
     {
         using ConversionRunResult run = Pdfa();
 
@@ -482,22 +482,11 @@ public sealed class WorkbookToPdfaFixtureTests
         // glyph would show up as W7002 alone; there is none (row 5's control above).
         run.Report.Warnings.ShouldBeEmpty();
 
-        run.Report.Result.Status.ShouldBe(ReportStatus.Warnings);
-        run.Outcome.ExitCode.ShouldBe(ReportStatus.Warnings.ToExitCode());
+        run.Report.Result.Status.ShouldBe(ReportStatus.Success);
+        run.Outcome.ExitCode.ShouldBe(ReportStatus.Success.ToExitCode());
 
-        // The one entry is the layout stage's and arrives identically under both profiles: all three
-        // cells are wider than column A, column A is the last column §4.2 kept, and FS-03 OPEN-46
-        // has never been measured — so §8.10's clip at A's right edge is recorded rather than
-        // assumed. Pinned here as well as on the pdf arm because "the profile adds nothing" is a
-        // claim about this list and not only about the warnings.
-        FeatureEntry spill = run.Report.Features.ShouldHaveSingleItem();
-
-        spill.Id.ShouldBe(Features.F_LAY_Spill);
-        spill.Status.ShouldBe(FeatureStatus.Approximated);
-        spill.Count.ShouldBe(3);
-        spill.Locations.Select(static location => $"{location.Sheet}!{location.Ref}")
-            .ShouldBe(["Metrics!A1", "Metrics!A2", "Metrics!A3"]);
-
+        // "The profile adds nothing" is a claim about this list and not only about the warnings.
+        run.Report.Features.ShouldBeEmpty();
         run.Report.Fonts.Substitutions.ShouldBeEmpty("the fixture names Carlito, not Calibri.");
         run.Report.Fonts.Missing.ShouldBeEmpty();
     }
@@ -579,7 +568,7 @@ public sealed class WorkbookToPdfaFixtureTests
         IrPage page = ir.Pages.ShouldHaveSingleItem();
         page.WidthPt.ShouldBe(612.0);
         page.HeightPt.ShouldBe(792.0);
-        page.Ops.Count.ShouldBe(16, "the README's op count for the page.");
+        page.Ops.Count.ShouldBe(7, "the README's op count for the page.");
         ir.Fonts.ShouldHaveSingleItem().Family.ShouldBe("Carlito");
 
         PdfMetadata.Packet(pdfa.Pdf).Length.ShouldBe(1_287, "the README's XMP packet size.");

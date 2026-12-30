@@ -65,7 +65,7 @@ public sealed partial class CliExitCodeLadderTests
     /// the only place the bottom rung of FS-09 §4's ladder is measured, so a workbook that is clean
     /// by construction is worth more here than one that is clean today. It replaced a copy of
     /// <c>TXT/metrics-default-row-height</c> under RE-1039, which named Carlito directly and was
-    /// chosen for that — and which FS-03 <b>OPEN-46</b> then gave an <c>approximated</c> entry for
+    /// chosen for that — and which FS-03 for a time gave an <c>approximated</c> entry for
     /// the three text cells overflowing its column A, taking this row's arithmetic with it.
     /// </remarks>
     private const string CleanWorkbook = "clean.xlsx";

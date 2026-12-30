@@ -1,5 +1,6 @@
 using Rendlio.Model;
 using Rendlio.NumberFormats;
+using ModelValue = Rendlio.Model.CellValue;
 
 namespace Rendlio.Layout;
 
@@ -38,8 +39,8 @@ internal readonly record struct SpillSides(bool Left, bool Right)
 /// <param name="RightAtTrimEdge">
 /// Whether the rightward walk ran out of columns at the right edge of a print range FS-03 §4.2
 /// <em>trimmed</em> — rather than at a neighbour that refused, at a strip boundary inside the range,
-/// or at the grid's own last column. <b>OPEN-46</b>: Excel's range reaches to the last column such a
-/// text touches and §4.2's does not, so there are columns past that edge that Excel prints — and
+/// or at the grid's own last column. The range reaches to the last column the text touches as Excel
+/// counts it (§4.2), so this is a text drawn wider than that — and
 /// <c>&lt; </c><see cref="CellRef.MaxColumn"/> is the clause that says there ARE
 /// columns past it. There is no such flag on the left: §4.2's range begins at column <c>A</c>.
 /// </param>
@@ -93,7 +94,7 @@ internal readonly record struct SpillExtent(
 /// contributes no width — it has none) and is not the "first non-admitting cell" either: the walk
 /// passes over it and carries on. Read as written, that is true of a hidden column whatever it
 /// holds, because a column of no width is what "blocks nothing" is said of; a hidden column holding
-/// a value therefore does not stop the extension, and <b>OPEN-42</b> owns the reading.
+/// a value therefore does not stop the extension, as in Excel (measured).
 /// </para>
 /// <para>
 /// <b>Hidden rows never spill and never receive spill (§3.3), and it costs nothing here.</b> Spill
@@ -102,27 +103,18 @@ internal readonly record struct SpillExtent(
 /// text is shaped for it. Neither half is a test in this file, and both are asserted.
 /// </para>
 /// <para>
-/// <b>The edge the walk ran out of columns at is not always one the file drew — OPEN-46.</b> Step 2
-/// ends the extension "at the first non-admitting cell or the edge of the page strip", and step 3's
-/// closing sentence ("a cell whose every neighbour refused … records nothing") is written for the
-/// first of those: a neighbour that holds a value is one Excel stops at as well, so the clip is
-/// faithful and there is nothing to record. The second splits in two. A strip boundary <em>inside</em>
-/// the print range is a page break Excel prints against too — still faithful, still silent. But when
-/// the range is FS-03 §4.2's <em>trimmed</em> used range, its right edge is one this engine
-/// derived from which cells are "significant", and §4.2 lists no clause that makes a cell
-/// significant because someone else's text would reach it. Excel does widen its automatic range to the
-/// last column such a text touches (measured), so a walk that ended there has lost ink and is recorded
-/// (<see cref="SpillExtent.RightAtTrimEdge"/>) and
-/// <see cref="CellContentLayout.SpillTrimEdgeApproximatedDetail"/> names the row. An explicit §4.1
-/// print area is not this: the rectangle came from the file, and step 3's "clipped to the page body"
-/// already decides it.
+/// <b>The edge the walk ran out of columns at is not always one the file drew.</b> Step 2 ends the extension "at
+/// the first non-admitting cell or the edge of the page strip". A neighbour that holds a value is one Excel stops
+/// at as well, and so is a page break inside the print range. The end of the <em>automatic</em> range is another
+/// thing: it reaches to the last column the text touches in the width Excel gives it (§4.2 (f)), so a walk that
+/// ends there with text left over is that of a text drawn wider, and it is recorded
+/// (<see cref="SpillExtent.RightAtTrimEdge"/>). An explicit §4.1 print area is not this: the rectangle came from
+/// the file, and step 3's "clipped to the page body" already decides it.
 /// </para>
 /// <para>
-/// <b>Nor is the grid's own bound, and that one is not a judgement call.</b> OPEN-46 asks about
-/// "the cells its overflow reaches", so it needs a cell out there to ask about. A leftward overflow
-/// has none: §4.2's range begins at <c>A</c>, the first column the format has, and the empty columns
-/// between <c>A</c> and the first cell take a right-aligned label as they do on the screen. The same
-/// holds rightwards at <c>XFD</c>, so the flag requires a column to exist past the edge
+/// <b>Nor is the grid's own bound.</b> A leftward overflow ends at <c>A</c>, the first column the format has, and
+/// the empty columns between <c>A</c> and the first cell take a right-aligned label as they do on the screen. The
+/// same holds rightwards at <c>XFD</c>, so the flag requires a column to exist past the edge
 /// (<c>trim.Last &lt; </c><see cref="CellRef.MaxColumn"/>): an edge the <em>format</em> draws is as
 /// faithful as one the workbook drew.
 /// </para>
@@ -273,8 +265,7 @@ internal static class CellSpill
     /// they are the same cut of the text here but different facts about the file: a neighbour that
     /// refused is a neighbour Excel stops at too, while running out of columns is only as faithful
     /// as the bound — a strip boundary inside the print range is one Excel draws too, and a print
-    /// range §4.2 <em>trimmed</em> is a rectangle this engine derived, which <b>OPEN-46</b> asks
-    /// about. <see cref="Extend"/> holds the bound against <see cref="CellSite.TrimmedColumns"/> to
+    /// range §4.2 derived is recorded. <see cref="Extend"/> holds the bound against <see cref="CellSite.TrimmedColumns"/> to
     /// tell those two apart; a walk that never entered its loop — a cell already sitting on
     /// <paramref name="stop"/> — ran out of columns at the first one, which is the same ending.
     /// </para>
@@ -320,9 +311,10 @@ internal static class CellSpill
             return false;
         }
 
-        // "has no cached value/inline string (style-only cells admit spill)": a cell the row does
-        // not state has none, and one that is present with a fill and no characters has none either.
+        // "has no value (style-only cells admit spill)": a cell the row does not state has none, and one that is
+        // present with nothing but a format has none either. An empty text is a value: the text before a formula
+        // that answers "" ends there (measured).
         Cell? neighbour = CenterContinuousRuns.CellAt(site.Row, column);
-        return neighbour is null || !PrintRegions.HasContent(neighbour.Value);
+        return neighbour is null || neighbour.Value is ModelValue.Blank;
     }
 }

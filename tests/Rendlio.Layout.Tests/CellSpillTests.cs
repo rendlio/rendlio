@@ -89,16 +89,19 @@ public sealed class CellSpillTests
     }
 
     [Fact]
-    public void A_cell_of_whitespace_holds_a_value_and_stops_the_walk()
+    public void A_cell_with_an_empty_text_holds_a_value_and_stops_the_walk()
     {
-        // §4.2(a)'s reading of a value, which step 2 borrows: "whitespace-only counts". A cell of
-        // one space therefore stops the walk, and a cell of no characters at all does not — the one
-        // whose text is empty stops nothing, so the walk runs on to the segment's edge.
+        // A cell of one space stops the walk, and so does one with no characters at all, which is what a formula
+        // that answers "" leaves in the file: in Excel the text before it ends there. A cell that holds nothing
+        // but a format stops nothing.
         Row spaces = TestSheets.PlainRow(1, TestSheets.Text("A1", "wide"), TestSheets.Text("B1", " "));
         CellSpill.Extend(Site(spaces, column: 1, last: 6), Right).RightColumns.ShouldBe(0);
 
         Row empty = TestSheets.PlainRow(1, TestSheets.Text("A1", "wide"), TestSheets.Text("B1", string.Empty));
-        CellSpill.Extend(Site(empty, column: 1, last: 6), Right).RightColumns.ShouldBe(5);
+        CellSpill.Extend(Site(empty, column: 1, last: 6), Right).RightColumns.ShouldBe(0);
+
+        Row format = TestSheets.PlainRow(1, TestSheets.Text("A1", "wide"), TestSheets.Blank("B1", style: 0));
+        CellSpill.Extend(Site(format, column: 1, last: 6), Right).RightColumns.ShouldBe(5);
     }
 
     [Fact]
@@ -118,9 +121,8 @@ public sealed class CellSpillTests
     public void A_column_of_no_width_is_skipped_rather_than_admitted_or_blocking()
     {
         // Step 2's parenthesis: "width 0 blocks nothing — skip over it, it contributes 0 width."
-        // Column C is hidden and holds a value, which is the shape the two clauses read opposite
-        // ways (FS-03 OPEN-42): the parenthesis is the more specific sentence and wins, so the walk
-        // passes over C and admits D beyond it.
+        // Column C is hidden and holds a value: Excel prints the text over D all the same (measured,
+        // FS-03 §8.8 step 2).
         Row row = TestSheets.PlainRow(1, TestSheets.Text("A1", "wide"), TestSheets.Text("C1", "hidden"), TestSheets.Text("E1", "stop"));
         SheetGrid grid = Grid(hidden: 3);
         SpillExtent extent = CellSpill.Extend(Site(row, column: 1, last: 6, grid: grid), Right);
@@ -158,12 +160,11 @@ public sealed class CellSpillTests
     [Fact]
     public void A_walk_that_ran_out_of_columns_at_a_trimmed_ranges_edge_says_so()
     {
-        // FS-03 OPEN-46. Step 2 ends the extension "at the first non-admitting cell or the edge of
-        // the page strip", and this is the second ending on a strip whose edge is also the outer
-        // edge of a print range §4.2 trimmed — a rectangle derived from which cells are significant,
-        // and one no clause of §4.2 widens for overflow text. Only the right side can be such an
-        // edge: §4.2's range begins at column A, and the format has no column before it. Here the
-        // leftward walk ran out of columns too, and that is an edge the format draws.
+        // Step 2 ends the extension "at the first non-admitting cell or the edge of the page strip",
+        // and this is the second ending on a strip whose edge is also the end of the automatic range
+        // (FS-03 §4.2). That range takes in every column a text touches in the width Excel gives it,
+        // so a walk that ends here with text left over is that of a text drawn wider. Only the right
+        // side can be such an edge: the range begins at column A, and the format has none before it.
         Row row = TestSheets.PlainRow(1, TestSheets.Text("D1", "wide"));
         SpillExtent extent = CellSpill.Extend(
             Site(row, column: 4, first: 1, last: 6, trimmed: new PageBand(1, 6)),
@@ -175,9 +176,8 @@ public sealed class CellSpillTests
     [Fact]
     public void A_range_that_ends_at_the_last_column_the_format_has_reports_nothing_either()
     {
-        // OPEN-46 asks whether an overflowing cell makes "the cells its overflow reaches"
-        // significant, so it needs a cell out there to ask about. A range ending at XFD has nothing
-        // past it: this is the clause that says the flag is not simply "the walk reached its bound".
+        // A range ending at XFD has nothing past it: this is the clause that says the flag is not
+        // simply "the walk reached its bound".
         Row row = TestSheets.PlainRow(1, TestSheets.Text("A1", "wide"));
         SpillExtent extent = CellSpill.Extend(
             Site(row, column: 1, first: 1, last: CellRef.MaxColumn, trimmed: new PageBand(1, CellRef.MaxColumn)),
@@ -194,13 +194,8 @@ public sealed class CellSpillTests
     [Fact]
     public void A_range_that_ends_one_column_short_of_the_grid_still_has_a_cell_out_there()
     {
-        // One column past the range is all
-        // OPEN-46's question needs to have a subject, so a range ending at XFC records where the
-        // same range ending at XFD is silent — and this is the row that says so, because without
-        // it the right clause is pinned only AT the bound: widening it to
-        // `< CellRef.MaxColumn - 1` leaves every other row of this file, every OPEN-46 row of
-        // `CellContentLayoutTests` and all three whole-pipeline fixtures green while silencing the
-        // last column the format really has.
+        // A range ending at XFC records where the same range ending at XFD is silent. Without this
+        // row the clause is pinned only at the bound itself.
         Row row = TestSheets.PlainRow(1, TestSheets.Text("A1", "wide"));
         SpillExtent extent = CellSpill.Extend(
             Site(row, column: 1, first: 1, last: CellRef.MaxColumn - 1, trimmed: new PageBand(1, CellRef.MaxColumn - 1)),
@@ -216,10 +211,8 @@ public sealed class CellSpillTests
     [Fact]
     public void A_cell_already_standing_on_the_ranges_last_column_ran_out_at_it()
     {
-        // The degenerate walk, and the shape the three shipped whole-pipeline fixtures have: the
-        // cell IS the last significant column, so the walk never enters its loop. That is still
-        // step 2's second ending — it ran out of columns at the first one it looked at — and it is
-        // the arm OPEN-46 was filed for, so it must not read as "a neighbour refused".
+        // The degenerate walk: the cell stands in the last column, so the walk never enters its loop.
+        // That is still step 2's second ending and must not read as "a neighbour refused".
         Row row = TestSheets.PlainRow(1, TestSheets.Text("F1", "wide"));
         SpillExtent extent = CellSpill.Extend(
             Site(row, column: 6, first: 6, last: 6, trimmed: new PageBand(1, 6)),
@@ -271,7 +264,7 @@ public sealed class CellSpillTests
     {
         // §4.1's rectangle came from the workbook, so its edge is one the file drew and step 3's
         // "then clipped to the page body" already decides it. `TrimmedColumns` is null for such an
-        // area, and that null is what keeps OPEN-46 to the shape §4.2 derives.
+        // area.
         Row row = TestSheets.PlainRow(1, TestSheets.Text("A1", "wide"));
 
         CellSpill.Extend(Site(row, column: 1, last: 6, trimmed: null), Right)
@@ -282,7 +275,7 @@ public sealed class CellSpillTests
     public void A_direction_the_table_withholds_reaches_no_edge_either()
     {
         // Step 1's two "never" rows do not walk, so they cannot run out of columns: a `fill` cell on
-        // the range's last column is not an OPEN-46 occurrence, it is a cell §8.8 never reached.
+        // the range's last column records nothing: §8.8 never reached it.
         Row row = TestSheets.PlainRow(1, TestSheets.Text("F1", "wide"));
 
         CellSpill.Extend(Site(row, column: 6, first: 6, last: 6, trimmed: new PageBand(1, 6)), SpillSides.None)

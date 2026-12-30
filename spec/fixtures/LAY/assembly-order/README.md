@@ -208,32 +208,9 @@ workbook states none. Layer 7 is empty for a reason no child changes: with no `d
 is nothing anchored for its painters to draw, so this golden's layer-7 slot stays pinned by that
 assertion alone.
 
-Exit **1**, and two `info` warnings: the `W3017` above, and the one `W5002` every LAY fixture raises
+Exit **0**, and two `info` warnings: the `W3017` above, and the one `W5002` every LAY fixture raises
 because each declares Calibri, which is not bundled and which FS-06 §3's table maps to the bundled
-Carlito. **Neither warning earns that 1 any more** — since 2026-11-27 (RE-1148) FS-09 §4 has a
-floor at `warn` and an `info` entry does not reach the verdict. What earns it is one `approximated`
-occurrence: **`F-LAY-spill`**, for this sheet's overflowing cells. The number did not move; what it
-is attributable to did.
-
-**And the substitution is no longer part of that attribution.** RE-1169's FS-06 §3.1 grades a
-`metric-substitute` row `rendered` — Carlito states Calibri's advances, so every column width, line
-break and page break on this page is the one Calibri would have produced and only the outlines are
-not Calibri's — so `F-TXT-metric-subst` and `F-TXT-resolution` are no longer `approximated` beside
-the `W5002`, and a conversion report filters them out entirely (FS-09 §3). The `W5002` is now the
-whole of what the substitution contributes, and it contributes nothing to the verdict. Measured
-through the CLI, Debug:
-
-```
-sheets convert spec/fixtures/LAY/assembly-order/input.xlsx
-  exit=1  status=warnings
-  warnings:  W3017/info, W5002/info
-  features:  F-LAY-spill approximated count=1
-  fonts.substitutions[]: [Calibri -> Carlito, metric-substitute]
-```
-
-`F-LAY-spill` is what earns the 1. Reading that block against the two
-paragraphs above is the point of printing it: two warnings, one occurrence, and only one of the
-three reaches the verdict.
+Carlito. Neither reaches FS-09 §4's verdict, whose floor is `warn`.
 
 No occurrence is recorded for layer 3 itself. The layer paints what FS-01 §6.5 resolved, and which
 `fills/fill` records are faithful and which are the M1 approximation is decided and recorded by the
@@ -250,13 +227,5 @@ once, together with what §2–§6 record for any laid-out sheet (`F-LAY-paper`,
 `F-LAY-col-default`, `F-LAY-col-width`, `F-LAY-row-height`) and what §8 records per drawn cell
 (`F-LAY-halign` and `F-LAY-valign`, seven each).
 
-One of those is worth naming because it is not a §12 property and would otherwise read as noise:
-a single **`F-LAY-spill` `approximated`** at `E1`, carrying FS-03 **OPEN-46**'s detail. `E1`'s
-rightward walk ran out of columns at the right edge of the rectangle §4.2 *derived* — column E is
-the last column of the used range and the grid has columns past it — and `E1`'s text is still wider
-than what the walk left it, so ink was lost to an edge whose significance §4.2 states no rule for.
-That is a true property of any fixture whose overflowing cell sits in its last column, and it is
-`LAY/used-range-trim`'s row to own rather than this one's; it is recorded here only because §8.8
-decides it at the moment this cell is laid out. `A3`'s much wider overflow records **no** spill
-occurrence at all: `B3` holds a value, so no neighbour was admitted and the walk never reached an
-edge.
+`E1`'s text is wider than column E and runs on over the column after it, which the print range takes in
+(FS-03 §4.2). `A3`'s much wider text records no spill: `B3` holds a value, so no neighbour was admitted.

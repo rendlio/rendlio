@@ -65,10 +65,10 @@ The run is `--format png --dpi 96 --deterministic`, with the default `--png-patt
 
 | page | sheet | page size (pt) | raster at 96 dpi | file | bytes |
 |---|---|---|---|---|---|
-| 1 | `A4Landscape` | 841.8898 × 595.2756 | 1123 × 794 | `input-1.png` | 8 518 |
-| 2 | `UnknownCode` | 612 × 792 | 816 × 1056 | `input-2.png` | 8 584 |
-| 3 | `ExplicitDimensions` | 595.2756 × 841.8898 | 794 × 1123 | `input-3.png` | 9 045 |
-| 4 | `Default` | 612 × 792 | 816 × 1056 | `input-4.png` | 8 222 |
+| 1 | `A4Landscape` | 841.8898 × 595.2756 | 1123 × 794 | `input-1.png` | 11 318 |
+| 2 | `UnknownCode` | 612 × 792 | 816 × 1056 | `input-2.png` | 12 161 |
+| 3 | `ExplicitDimensions` | 595.2756 × 841.8898 | 794 × 1123 | `input-3.png` | 12 646 |
+| 4 | `Default` | 612 × 792 | 816 × 1056 | `input-4.png` | 10 373 |
 
 Pages 2 and 4 are the same size and are **not** the same file: `UnknownCode` and `Default` carry
 different cell text, so their digests differ. That is the pair that would hide a rasteriser drawing
@@ -77,11 +77,11 @@ one page four times.
 | fact | value | where it comes from |
 |---|---|---|
 | files written | 4, named by FS-07 §10.4's default pattern | one per printed page; `{stem}` is `input` |
-| ops per page | 16, 16, 16, 13 | FS-03 §12's layers: the page-background `fillRect` and three clipped `text` runs (§8). The fourth page is three ops short because `Default!A1`'s text fits column A and skips §8.10's wrapper — the one cell of twelve that does |
+| ops per page | 7, 7, 7, 7 | FS-03 §12's layers: the page-background `fillRect` and the body clip frame and three `text` runs (§8), none of them cut |
 | text ops | 12 — three per page | one per inline-string cell |
 | fonts | 1 — Carlito, weight 400, upright | FS-08 §3's `fonts[]`; the package names a family this build metric-substitutes, which is the `W5002` below |
 | warnings | `W3001`, `W5002` | the unknown paper code (FS-03 §5.1), the font substitution (FS-06 §1) |
-| feature entries | 2 — `F-LAY-paper` and `F-LAY-spill` (count 11), both `approximated` | FS-09 §3 filters `rendered` in convert mode, and the font substitution is now on that side of the filter: Calibri takes FS-06 §3's `metric-substitute` row and §3.1 grades that class `rendered`, so `F-TXT-metric-subst` and `F-TXT-resolution` leave this list while the `W5002` and the `fonts.substitutions[]` row above stay. The spill entry is FS-03 **OPEN-46**'s: eleven of the twelve cells are wider than column A with nothing significant in B onwards, so §8.8's walk runs out of print range and §8.10 cuts each at A's right edge |
+| feature entries | 1 — `F-LAY-paper`, `approximated` | FS-09 §3 filters `rendered` in convert mode, and the font substitution is now on that side of the filter: Calibri takes FS-06 §3's `metric-substitute` row and §3.1 grades that class `rendered`, so `F-TXT-metric-subst` and `F-TXT-resolution` leave this list while the `W5002` and the `fonts.substitutions[]` row above stay. |
 | `pages.count` | 4 | the number of **files written** — see "What `{page}` counts" below |
 
 **No warning and no feature entry is the rasteriser's, and that is the point of listing all of
@@ -89,8 +89,8 @@ them.** FS-07 §11 declares no report entry — nothing in the op mapping is app
 the one thing that would be, is unreachable **by this fixture**: FS-07 OPEN-7 is closed for both
 back-ends — the raster half by RE-1232's §11 `Image` row, the PDF half by RE-1231's §6 table — and
 this workbook declares no `images[]` entry for either to draw. So the second emit arm added no
-deviation of its own: the two entries are FS-03 §5.1's substituted paper size and FS-03 §8.8's clip
-at the print range's edge, and both are raised before a pixel is written. The other warning, FS-06
+deviation of its own: the one entry is FS-03 §5.1's substituted paper size, raised before a pixel is
+written. The other warning, FS-06
 §1's metric substitution, no longer has a feature entry beside it — §3.1 grades a metric-compatible
 substitute `rendered` because it changes the outlines and none of the geometry — which is worth
 reading here: the substitution
@@ -100,10 +100,10 @@ two lists are what say so.
 ### The per-page digests
 
 ```
-input-1.png  97cfdfb72f3620b65ffb1174809170fa1216ce3ff884c0f1946230d1986c928a
-input-2.png  0e462ab9cc2606f09f8d60042e61a323d4e68da3070697d383477898405055ec
-input-3.png  058aabf613f179d0e4333e95f4895ccc804d426b3c328b6f4f5b867a9a17e5f8
-input-4.png  9a5bc92011f27f60c3b0fef50ae9b46a7fe99d4df1fac04bbce6432be2ea6ccb
+input-1.png  76f7a80c6b8dc699012be507333f5f44cb1fc44194b837c0ebe6e644aa73d85a
+input-2.png  b48e3c6b7c919544e1f56df328047f348dd019f1b026178637d919749398e169
+input-3.png  fcb0a8984cd3d3c18fe97c677a508b12c0bcd29af59cbb64008c77c0ff5f7190
+input-4.png  7a1b41d9727da1b2709947033387c4daf036e10b2b81c09c50b1692a9ec81a35
 ```
 
 **One table, asserted by the Windows run and by the Ubuntu run** — `PNG/text-placement`'s pattern,

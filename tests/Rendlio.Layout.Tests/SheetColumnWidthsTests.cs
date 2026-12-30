@@ -57,7 +57,7 @@ public sealed class SheetColumnWidthsTests
         Sheet sheet = Of(columns: Spans);
         SheetGrid grid = Build(sheet, columns: 8);
 
-        var widths = new SheetColumnWidths(sheet, grid, Printed);
+        var widths = new SheetColumnWidths(sheet, Printed);
 
         foreach (ColMetric expected in grid.Cols)
         {
@@ -74,15 +74,13 @@ public sealed class SheetColumnWidthsTests
     [Fact]
     public void A_column_outside_every_area_is_answered_the_same_way()
     {
-        // The case the type exists for. The grid describes columns 1–2; §3.2 asks about 5, which two
-        // spans cover and which no area of this sheet contains. The expectation is the grid's own,
-        // taken from a second grid built over that column — so the claim is "the same §2.4" and not
-        // "some number".
+        // The case the type exists for: §3.2 and §4.2 ask about a column that no area of the sheet need contain,
+        // here 5, which two spans cover. The expectation is the one of a grid built over that column, so the claim
+        // is "the same §2.4" and not "some number".
         Sheet sheet = Of(columns: Spans);
-        SheetGrid narrow = Build(sheet, columns: 2);
         SheetGrid wide = Build(sheet, columns: 8);
 
-        new SheetColumnWidths(sheet, narrow, Printed).At(5).ShouldBe(wide.Cols[4]);
+        new SheetColumnWidths(sheet, Printed).At(5).ShouldBe(wide.Cols[4]);
     }
 
     [Fact]
@@ -93,7 +91,7 @@ public sealed class SheetColumnWidthsTests
         // FIRST match would answer with the wider span and every row height over that column would
         // be measured against a box the page never draws.
         Sheet sheet = Of(columns: Spans);
-        var widths = new SheetColumnWidths(sheet, Build(sheet, columns: 8), Printed);
+        var widths = new SheetColumnWidths(sheet, Printed);
 
         widths.At(6).WidthPt.ShouldBeLessThan(widths.At(5).WidthPt);
         widths.At(5).WidthPt.ShouldBe(widths.At(7).WidthPt);
@@ -105,7 +103,7 @@ public sealed class SheetColumnWidthsTests
         Sheet sheet = Of(columns: Spans);
         SheetGrid grid = Build(sheet, columns: 8);
 
-        new SheetColumnWidths(sheet, grid, Printed).At(8)
+        new SheetColumnWidths(sheet, Printed).At(8)
             .ShouldBe(new ColMetric(8, grid.DefaultColWidthPt, Hidden: false));
     }
 
@@ -115,14 +113,14 @@ public sealed class SheetColumnWidthsTests
         // FS-01 §4.2's bound, and the one thing a caller can get wrong that an array index would
         // otherwise answer with a stale reference or a crash inside the type.
         Sheet sheet = Of(columns: Spans);
-        var widths = new SheetColumnWidths(sheet, Build(sheet, columns: 8), Printed);
+        var widths = new SheetColumnWidths(sheet, Printed);
 
         Should.Throw<ArgumentOutOfRangeException>(() => widths.At(0));
         Should.Throw<ArgumentOutOfRangeException>(() => widths.At(CellRef.MaxColumn + 1));
         widths.At(CellRef.MaxColumn).Index.ShouldBe(CellRef.MaxColumn);
 
-        Should.Throw<ArgumentNullException>(() => new SheetColumnWidths(null!, Build(sheet, columns: 1), Printed));
-        Should.Throw<ArgumentNullException>(() => new SheetColumnWidths(sheet, null!, Printed));
+        Should.Throw<ArgumentNullException>(() => new SheetColumnWidths(null!, Printed));
+        Should.Throw<ArgumentNullException>(() => new SheetColumnWidths(sheet, null!));
     }
 
     private static ColumnSpan Span(int min, int max, double? width, bool hidden = false) =>

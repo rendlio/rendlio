@@ -55,12 +55,8 @@ public sealed partial class ConvertDeterminismLimitsTests
     /// </remarks>
     private const string RenderingWorkbook = "PDF/workbook-to-pdf";
 
-    /// <summary>FS-10 §4 row 1 — output written, and the report has warnings.</summary>
-    /// <remarks>
-    /// What every rendering row here gets: the rendering workbook earns one deviation of its own,
-    /// which FS-09 §4 puts above <c>success</c>.
-    /// </remarks>
-    private static readonly int Warnings = ReportStatus.Warnings.ToExitCode();
+    /// <summary>FS-10 §4 row 0 — output written, and nothing in the report that differs from Excel.</summary>
+    private static readonly int Success = ReportStatus.Success.ToExitCode();
 
     private static readonly int InvalidUsage = ReportStatus.InvalidInput.ToExitCode();
 
@@ -373,7 +369,7 @@ public sealed partial class ConvertDeterminismLimitsTests
             CliGrammar.ReportOption,
             reportPath);
 
-        run.ExitCode.ShouldBe(Warnings, run.Diagnostics);
+        run.ExitCode.ShouldBe(Success, run.Diagnostics);
 
         JsonObject report = Parse(File.ReadAllBytes(reportPath));
         report["result"]!["exitCode"]!.GetValue<int>().ShouldBe(
@@ -520,7 +516,7 @@ public sealed partial class ConvertDeterminismLimitsTests
             irPath,
             CliGrammar.DeterministicOption);
 
-        run.ExitCode.ShouldBe(Warnings, run.Diagnostics);
+        run.ExitCode.ShouldBe(Success, run.Diagnostics);
 
         string[] written =
         [
@@ -655,8 +651,8 @@ public sealed partial class ConvertDeterminismLimitsTests
         CliRun one = Deterministic(first);
         CliRun two = Deterministic(second);
 
-        one.ExitCode.ShouldBe(Warnings, one.Diagnostics);
-        two.ExitCode.ShouldBe(Warnings, two.Diagnostics);
+        one.ExitCode.ShouldBe(Success, one.Diagnostics);
+        two.ExitCode.ShouldBe(Success, two.Diagnostics);
 
         first.ShouldBeADocument();
         second.ShouldBeADocument();
@@ -680,7 +676,7 @@ public sealed partial class ConvertDeterminismLimitsTests
         using var output = new DocumentOutput(OutputPrefix);
 
         CliRun run = Deterministic(output);
-        run.ExitCode.ShouldBe(Warnings, run.Diagnostics);
+        run.ExitCode.ShouldBe(Success, run.Diagnostics);
 
         byte[] expected =
         [

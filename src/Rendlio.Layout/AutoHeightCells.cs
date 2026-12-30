@@ -1,4 +1,3 @@
-using System.Text;
 using Rendlio.Model;
 using Rendlio.NumberFormats;
 using Rendlio.Ooxml;
@@ -42,7 +41,7 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
     private readonly CellContentLayout _cells;
     private readonly CheckpointCounter? _checkpoints;
     private readonly PrintedGrid _printed;
-    private readonly Dictionary<int, (WindowsTextWidths Text, double Digit)> _widths = [];
+    private readonly ExcelTextWidths _widths;
     private bool _disposed;
 
     /// <summary>Builds the seam over one conversion's inputs, culture and date system.</summary>
@@ -70,6 +69,7 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
             ? CheckpointCounter.PerRow(governor, PipelineStage.Layout)
             : null;
         _printed = PrintedGrid.For(inputs.NormalFace, inputs.NormalSizePt);
+        _widths = new ExcelTextWidths(_fonts);
     }
 
     /// <inheritdoc/>
@@ -146,39 +146,9 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
         {
             DisplayFill = new LineFill(
                 _printed.FittingWidthPx(site.WidthPt),
-                runs => runs.Sum(run => WidthPx(run, location)),
+                runs => runs.Sum(run => _widths.DisplayPx(run, location)),
                 Cell: true),
         };
-    }
-
-    /// <summary>
-    /// A run's width as Excel counts it on the display: the advance of each character in whole pixels, one
-    /// after the other.
-    /// </summary>
-    /// <remarks>
-    /// The advances are the named font's (<see cref="ExcelFont.AdvancePx"/>), whatever font is drawn, so that the
-    /// row gets the lines Excel gives it. A character outside the table is taken from the drawn font, in the size
-    /// at which its digits are as wide as the named font's.
-    /// </remarks>
-    private double WidthPx(StyledRun run, ReportLocation location)
-    {
-        ResolvedFont face = _fonts.Resolve(run.Font, location);
-        ExcelFont named = ExcelFonts.Of(face);
-        if (!_widths.TryGetValue(face.IrFontId, out (WindowsTextWidths Text, double Digit) drawn))
-        {
-            drawn = (WindowsTextWidths.Read(face), FontMeasurement.ReadWindowsMetrics(face).MaxDigitAdvance);
-            _widths.Add(face.IrFontId, drawn);
-        }
-
-        double em = ExcelFont.EmPx(run.SizePt, PrintedGrid.DisplayDpi);
-        double scaled = drawn.Digit > 0.0 ? em * named.Digit / drawn.Digit : em;
-        int width = 0;
-        foreach (Rune character in run.Text.EnumerateRunes())
-        {
-            width += named.AdvancePx(character.Value, run.SizePt) ?? drawn.Text.AdvancePx(character.Value, scaled);
-        }
-
-        return width;
     }
 
     /// <summary>Angled text by the box around it, stacked text by the number of its characters.</summary>
@@ -200,7 +170,7 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
             string[] parts = run.Text.Split(CellLines.HardBreak);
             for (int part = 0; part < parts.Length; part++)
             {
-                width = (part == 0 ? width : 0.0) + WidthPx(CellFonts.Run(parts[part], font, null, run.Props), location);
+                width = (part == 0 ? width : 0.0) + _widths.DisplayPx(CellFonts.Run(parts[part], font, null, run.Props), location);
                 widest = Math.Max(widest, width);
             }
         }

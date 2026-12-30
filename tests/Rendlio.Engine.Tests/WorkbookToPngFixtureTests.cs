@@ -73,10 +73,10 @@ public sealed class WorkbookToPngFixtureTests
     /// </remarks>
     private static readonly (string Name, string Sha256)[] Pinned =
     [
-        ("input-1.png", "97cfdfb72f3620b65ffb1174809170fa1216ce3ff884c0f1946230d1986c928a"),
-        ("input-2.png", "0e462ab9cc2606f09f8d60042e61a323d4e68da3070697d383477898405055ec"),
-        ("input-3.png", "058aabf613f179d0e4333e95f4895ccc804d426b3c328b6f4f5b867a9a17e5f8"),
-        ("input-4.png", "9a5bc92011f27f60c3b0fef50ae9b46a7fe99d4df1fac04bbce6432be2ea6ccb"),
+        ("input-1.png", "76f7a80c6b8dc699012be507333f5f44cb1fc44194b837c0ebe6e644aa73d85a"),
+        ("input-2.png", "b48e3c6b7c919544e1f56df328047f348dd019f1b026178637d919749398e169"),
+        ("input-3.png", "fcb0a8984cd3d3c18fe97c677a508b12c0bcd29af59cbb64008c77c0ff5f7190"),
+        ("input-4.png", "7a1b41d9727da1b2709947033387c4daf036e10b2b81c09c50b1692a9ec81a35"),
     ];
 
     [Fact]
@@ -417,12 +417,12 @@ public sealed class WorkbookToPngFixtureTests
         Pinned.Select(page => HeaderOf(run.Bytes(page.Name))).ShouldBe(
             [(1123, 794), (816, 1056), (794, 1123), (816, 1056)]);
 
-        Pinned.Select(page => run.Bytes(page.Name).Length).ShouldBe([8_518, 8_584, 9_045, 8_222]);
+        Pinned.Select(page => run.Bytes(page.Name).Length).ShouldBe([11_318, 12_161, 12_646, 10_373]);
         File.ReadAllBytes(run.Output.PathTo(IrName)).Length.ShouldBe(
-            48_658,
+            45_733,
             "the README's emitted-IR size.");
 
-        ir.Pages.Select(static page => page.Ops.Count).ShouldBe([16, 16, 16, 13]);
+        ir.Pages.Select(static page => page.Ops.Count).ShouldBe([7, 7, 7, 7]);
         ir.Pages.SelectMany(static page => page.Ops).OfType<IrTextOp>().Count().ShouldBe(
             12,
             "three inline-string cells per sheet, one text op each.");
@@ -432,33 +432,16 @@ public sealed class WorkbookToPngFixtureTests
         font.Weight.ShouldBe(400);
         font.Italic.ShouldBeFalse();
 
-        // The two entries, named rather than counted: the unknown paperSize code §5.1 substitutes
-        // Letter for, and FS-03 OPEN-46's clip — eleven of this workbook's twelve cells are a text
-        // wider than column A with nothing significant in B onwards, so §8.8's walk runs out of
-        // print range and §8.10 cuts each of them at A's right edge. `Default!A1` is the twelfth
-        // and is the control: its text fits its column, so it is not a §8.8 candidate and earns
-        // nothing.
+        // One entry: the unknown paperSize code §5.1 substitutes Letter for. Every text wider than column A runs
+        // on over the empty columns beside it, which the print range takes in (FS-03 §4.2).
         //
-        // Two and not four: this package names Calibri, FS-06 §3's metric-substitute row answers
+        // One and not three: this package names Calibri, FS-06 §3's metric-substitute row answers
         // it, and §3.1 grades that class `rendered` — which the convert-mode filter then drops
         // (FS-09 §3). The substitution itself is not dropped with it; the `fonts.substitutions[]`
         // row asserted below is what states it, in both modes and under no filter, and the
-        // `IrFont` above is what draws it. So the deviations this page took are the paper size and
-        // the clip, and features[] now says exactly that.
+        // `IrFont` above is what draws it.
         run.Report.Features.Select(static entry => $"{entry.Id}/{entry.Status}/{entry.Count}").ShouldBe(
-            [
-                "F-LAY-paper/Approximated/1",
-                "F-LAY-spill/Approximated/11",
-            ]);
-        run.Report.Features.Single(static entry => entry.Id == Features.F_LAY_Spill)
-            .Locations.Select(static location => $"{location.Sheet}!{location.Ref}")
-            .ShouldBe(
-                [
-                    "A4Landscape!A1", "A4Landscape!A2", "A4Landscape!A3",
-                    "Default!A2", "Default!A3",
-                    "ExplicitDimensions!A1", "ExplicitDimensions!A2", "ExplicitDimensions!A3",
-                    "UnknownCode!A1", "UnknownCode!A2", "UnknownCode!A3",
-                ]);
+            ["F-LAY-paper/Approximated/1"]);
         run.Report.Fonts.Substitutions.Count.ShouldBe(1);
     }
 

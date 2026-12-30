@@ -52,7 +52,7 @@ public sealed class OversizeColumnFixtureTests
         approximated.Locations.ShouldBe([ReportLocation.ForCell("Wide", "B1:B100")]);
 
         run.Feature(Features.F_LAY_Pagination, FeatureStatus.Rendered).Locations
-            .ShouldBe([ReportLocation.ForCell("Wide", "A1:C100")]);
+            .ShouldBe([ReportLocation.ForCell("Wide", "A1:D100")]);
         run.Report.Result.ExitCode.ShouldBe(1);
     }
 

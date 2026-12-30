@@ -66,7 +66,7 @@ probed instead.
 
 **`clean.xlsx` has been re-selected once, by that same procedure.** It was a copy of
 `spec/fixtures/TXT/metrics-default-row-height/input.xlsx`, chosen because that workbook's Normal
-style names Carlito directly. FS-03 **OPEN-46** (RE-1039) then gave those bytes an `F-LAY-spill`
+style names Carlito directly. FS-03 (RE-1039) gave those bytes for a time an `F-LAY-spill`
 `approximated` entry — its three text cells are wider than column A, column A is the last column
 FS-03 §4.2's trimming keeps, and §8.10 clips them at an edge that section derived — which is an
 entry row 0 does not want: FS-09 §4 reads "any `warn`/`error` warning **or** any approximated" —

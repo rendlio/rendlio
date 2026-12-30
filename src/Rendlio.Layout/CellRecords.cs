@@ -104,7 +104,7 @@ internal enum CellRecordArm
     SpillNeighbour,
 
     /// <summary>
-    /// §8.8 step 2's other ending — <c>F-LAY-spill</c> <c>approximated</c>, <b>OPEN-46</b>'s, for a
+    /// §8.8 step 2's other ending — <c>F-LAY-spill</c> <c>approximated</c>, for a
     /// drawing whose walk ran out of columns at the edge of a print range §4.2 <em>trimmed</em> and
     /// lost ink to it. <b>A separate key from <see cref="SpillNeighbour"/> rather than the same
     /// one</b>, because the two are different facts about one id and <em>one</em> drawing can take

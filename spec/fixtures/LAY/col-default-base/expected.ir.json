@@ -179,18 +179,6 @@
           "op": "restore"
         },
         {
-          "op": "save"
-        },
-        {
-          "op": "clipRect",
-          "rect": {
-            "x": 104.46,
-            "y": 54.48,
-            "w": 49.08,
-            "h": 14.52
-          }
-        },
-        {
           "op": "text",
           "fontId": 0,
           "sizePt": 11,
@@ -333,9 +321,6 @@
               "dyPt": 0
             }
           ]
-        },
-        {
-          "op": "restore"
         },
         {
           "op": "restore"

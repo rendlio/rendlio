@@ -8,7 +8,8 @@ page**.
 
 ## Intent
 
-One A4 portrait sheet, `Wide`, with no print area, so §4.2 trims to the cells: `A1:C100`.
+One A4 portrait sheet, `Wide`, with no print area. The cells reach to `C100`, and the text in `C100`, wider than its
+column, runs on into `D100`, so the range is `A1:D100` (§4.2).
 
 ```
 <cols>
@@ -20,7 +21,7 @@ One A4 portrait sheet, `Wide`, with no print area, so §4.2 trims to the cells: 
 
 Column B's stored width of 152.4 characters is **859.44 pt** on paper (FS-03 §2.2). The printable body is
 494.48 pt wide, so B alone exceeds `avail` and §6.3 step 4 gives it a strip of its own between A and C
-(60.36 pt each): three strips.
+(60.36 pt each), D standing beside C: three strips.
 
 One hundred default rows are two bands — rows 1–50 (726 pt ≤ 733.05) and 51–100 — so column B is on **two
 pages**. §6.6 says the warning "is emitted once per column/row, not per page", and
@@ -58,15 +59,15 @@ contract; a column wider than a page is ordinary markup to Excel.
 `tests/Rendlio.Layout.Tests/OversizeColumnFixtureTests.cs`, over the model FS-01 builds from the
 committed bytes:
 
-1. The area is `A1:C100`; column B resolves to 859.44 pt, wider than the 494.48 pt body; the strips
-   are A, B and C and the bands 1–50, 51–100.
+1. The area is `A1:D100`; column B resolves to 859.44 pt, wider than the 494.48 pt body; the strips
+   are A, B and C:D and the bands 1–50, 51–100.
 2. Column B is on two pages and exactly **one** `W3003` is raised — `Column B (859.44 pt) exceeds
    printable width; clipped`, severity `warn`, located at `B1:B100`.
 3. `F-LAY-pagination` is recorded `approximated` once, at `B1:B100`, with the clip detail, and
    `rendered` once for the area; the run's exit code is 1.
 4. The oversized strip's block is 859.44 pt wide and anchored at the left margin — §6.6's "clipped at
    the page edge", with §6.5 having nothing to center (FS-03 OPEN-27).
-5. Six pages come out strip by strip: A's two bands, then B's, then C's.
+5. Six pages come out strip by strip: A's two bands, then B's, then those of C and D.
 
 ## Expectation at this milestone
 

@@ -37,11 +37,13 @@ public sealed class CliPagesFixtureTests
     private const int InvalidUsage = 3;
 
     /// <summary>
-    /// FS-10 §4 row 1 — output written, and the report has warnings. What every converting row
-    /// here gets: this workbook requests Calibri (W5002, FS-06 §3) and states a paper code FS-03
-    /// §5.1 does not tabulate (W3001).
+    /// FS-10 §4 row 1 — output written, and the report has warnings. What a row gets that
+    /// converts the sheet with a paper code FS-03 §5.1 does not tabulate (W3001).
     /// </summary>
     private const int Warnings = 1;
+
+    /// <summary>FS-10 §4 row 0 — output written, and nothing in the report that differs from Excel.</summary>
+    private const int Success = 0;
 
     /// <summary>The temp-directory prefix every destination in this suite is created under.</summary>
     private const string OutputPrefix = "rendlio-cli-pages-";
@@ -180,9 +182,8 @@ public sealed class CliPagesFixtureTests
         CliRun run = ConvertToPdf(output, "--sheets", sheets);
 
         run.ExitCode.ShouldBe(
-            Warnings,
-            "the workbook resolves Calibri onto Carlito (W5002), "
-            + $"so FS-09 §4's ladder gives it 'warnings'. Got: {run.Diagnostics}");
+            Success,
+            $"Calibri becomes Carlito (W5002), a notice and no deviation (FS-09 §4). Got: {run.Diagnostics}");
 
         run.Diagnostics.ShouldNotContain("names no sheet", Case.Sensitive);
         output.ShouldBeADocument();

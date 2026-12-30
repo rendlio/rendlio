@@ -32,7 +32,7 @@ namespace Rendlio.Layout;
 /// (<see cref="MergeLayout.Page"/>).
 /// </param>
 /// <param name="TrimmedColumns">
-/// FS-03 <b>OPEN-46</b>'s one input: the area's own column edges where §4.2 derived the rectangle
+/// What §8.8 has to know of the range: the area's own column edges where §4.2 derived the rectangle
 /// (its first is always column <c>A</c>),
 /// and <see langword="null"/> where §4.1's explicit area came from the file.
 /// </param>
@@ -69,7 +69,7 @@ internal sealed record PageFrame(
             row => RowHeight(grid, row),
             new PageBand(grid.Rows[0].Index, grid.Rows[^1].Index));
 
-        // FS-03 OPEN-46's one input: the area's own column edges, but only where §4.2 derived the
+        // What §8.8 has to know of the range: the area's own column edges, but only where §4.2 derived the
         // rectangle. §4.1's explicit area came from the file and its edge is step 3's page body.
         PageBand? trimmed = sheet.Regions.Source == PrintRegionSource.UsedRange
             ? new PageBand(area.Area.From.Col1, area.Area.To.Col1)

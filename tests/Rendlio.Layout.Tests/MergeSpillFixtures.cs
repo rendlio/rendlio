@@ -272,11 +272,9 @@ internal static class MergeSpillFixtures
                     PlainRow(3, Text("H3", WideText, LeftXf)),
 
                     // Row 5 — the cell that puts column J inside the §4.2 used range, on a row of its
-                    // own so it can neither admit nor stop anything above it. It is the last column of
-                    // strip 2, so its own text has nowhere to spill and is clipped to its own box —
-                    // and it is the last column of the used range too, which is what makes it the
-                    // row FS-03 OPEN-46 is measured on: the clip is at an edge §4.2 derived rather
-                    // than at anything this workbook drew. Row 3's strip edge is the control.
+                    // own so it can neither admit nor stop anything above it. It is the last value of
+                    // the sheet and wider than its column, so the range goes on over the columns its
+                    // text touches (FS-03 §4.2) and it is printed whole.
                     PlainRow(5, Text("J5", "widens the used range to J", LeftXf)),
 
                     // Row 7 — §8.5 step 4's control: the same text, wrapped. A wrapped cell never

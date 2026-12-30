@@ -75,10 +75,10 @@ public sealed class PrintRegionsTests
         [FontRecord.Default, Bold]);
 
     [Fact]
-    public void A_cell_with_a_value_is_significant_and_an_empty_one_is_not()
+    public void A_cell_with_a_value_is_significant_and_an_empty_text_is_one()
     {
-        // §4.2(a). The four kinds a `c` element can arrive as. A text without characters counts: Excel
-        // prints as far as a cell whose formula answers "" (measured).
+        // §4.2(a). The four kinds a `c` element can arrive as. A text without characters counts too: it is what a
+        // formula that answers "" leaves in the file, and Excel prints as far as it (measured).
         Box(Of([PlainRow(2, Number("B2", 0))])).ShouldBe(Range("A1", "B2"));
         Box(Of([PlainRow(2, TestSheets.Text("B2", "x"))])).ShouldBe(Range("A1", "B2"));
         Box(Of([PlainRow(2, TestSheets.Text("B2", "   "))])).ShouldBe(Range("A1", "B2"), "whitespace-only counts");
@@ -87,6 +87,21 @@ public sealed class PrintRegionsTests
 
         Cell formula = new(Ref("B2"), CellValue.Blank.Instance, XfIndex: null, new CellFormula(FormulaKind.Normal, HasCachedValue: false, Text: null));
         Box(Of([PlainRow(2, formula)])).ShouldBe(Range("A1", "B2"), "a formula without a stored result");
+    }
+
+    [Fact]
+    public void Rich_text_is_non_empty_when_any_run_carries_a_character()
+    {
+        // §4.2(a) says "non-empty rich text", and rich text is a SEQUENCE of runs (FS-01 §5) — so
+        // the predicate is over all of them, not over the first. Every other case on this class
+        // spells its text with one run, which is the one length at which "read run 0", "read the
+        // last run" and "read them all" are the same function.
+        Box(Of([PlainRow(2, RichCell("B2", string.Empty, "x"))]))
+            .ShouldBe(Range("A1", "B2"), "the characters are in a later run");
+        Box(Of([PlainRow(2, RichCell("B2", "x", string.Empty))]))
+            .ShouldBe(Range("A1", "B2"), "the characters are in the first run");
+        Box(Of([PlainRow(2, RichCell("B2", string.Empty, " "))]))
+            .ShouldBe(Range("A1", "B2"), "whitespace-only counts wherever it sits");
     }
 
     [Fact]
@@ -125,11 +140,10 @@ public sealed class PrintRegionsTests
     }
 
     [Fact]
-    public void A_diagonal_is_not_one_of_the_four_borders()
+    public void A_diagonal_is_a_border_like_the_other_four()
     {
-        // §4.2(b) says "any of its four borders", and BorderRecord.IsDrawn counts five. The A/B is
-        // the same stroke on a different edge.
-        Box(Of([PlainRow(2, Blank("B2", DiagonalXf))])).ShouldBeNull();
+        // §4.2(b), measured: a cell with a diagonal line and nothing else extends the range.
+        Box(Of([PlainRow(2, Blank("B2", DiagonalXf))])).ShouldBe(Range("A1", "B2"));
         Box(Of([PlainRow(2, Blank("B2", BorderXf))])).ShouldBe(Range("A1", "B2"));
 
         // And the fifth side really is drawn — otherwise the assertion above would pass for a
@@ -146,6 +160,64 @@ public sealed class PrintRegionsTests
         Box(Of([StyledRow(2, FillXf, Blank("B2", FillXf))])).ShouldBe(Range("A1", "B2"));
     }
 
+    /// <summary>Where Excel ends a sheet with one value and rows below it that are filled as a whole.</summary>
+    [Theory]
+    [InlineData(1, 6, 15, 15)]
+    [InlineData(1, 6, 30, 16)]
+    [InlineData(1, 40, 40, 1)]
+    [InlineData(16, 17, 90, 16)]
+    [InlineData(20, 22, 90, 32)]
+    public void A_row_formatted_as_a_whole_counts_in_the_block_of_16_rows_the_range_ends_in(
+        int value, int first, int last, int end)
+    {
+        Row[] filled = [.. Enumerable.Range(first, last - first + 1).Select(static row => StyledRow(row, FillXf))];
+
+        Box(Of([PlainRow(value, TestSheets.Text($"A{value}", "x")), .. filled])).ShouldBe(Range("A1", $"A{end}"));
+
+        // A font is no reason for it, and a row that is hidden is not printed.
+        Box(Of([PlainRow(1, TestSheets.Text("A1", "x")), StyledRow(6, FontOnlyXf), StyledRow(7, FillXf) with { Hidden = true }]))
+            .ShouldBe(Range("A1", "A1"));
+    }
+
+    [Fact]
+    public void A_text_that_runs_on_takes_the_columns_it_touches_into_the_range()
+    {
+        // §4.2(f): the last value of a row alone is asked, what stands in a hidden column is not one, and the rows
+        // of a whole-row print area are as wide as their texts run.
+        var reach = new Reaching(3);
+        Sheet sheet = Of([PlainRow(2, TestSheets.Text("A2", "x"), TestSheets.Text("C2", "a text that runs on"))]);
+
+        Reached(sheet).ShouldBe(Range("A1", "F2"));
+        reach.Asked.ShouldBe(["C2"]);
+        Reached(sheet, new NameArea("Sheet1", NameAreaKind.RowRange, new CellRange(new CellRef(1, 1), new CellRef(4, CellRef.MaxColumn))))
+            .ShouldBe(Range("A1", "F4"));
+        Reached(sheet, new NameArea("Sheet1", NameAreaKind.ColumnRange, new CellRange(new CellRef(1, 1), new CellRef(CellRef.MaxRow, 3))))
+            .ShouldBe(Range("A1", "C2"));
+        Reached(sheet with { Columns = [new ColumnSpan(3, 3, WidthChars: null, Hidden: true, CustomWidth: false, StyleXf: null, OutlineLevel: 0)] })
+            .ShouldBe(Range("A1", "D2"), "A2 is the last one that is shown");
+
+        CellRange Reached(Sheet of, params NameArea[] area) => PrintRegions.For(
+            of,
+            area.Length == 0 ? [] : [new DefinedName(DefinedName.PrintArea, LocalSheetId: 0, "Sheet1!area", area)],
+            Table,
+            NoDrawingFacets.Instance,
+            LayoutReport.Builder(),
+            reach: reach).Areas.ShouldHaveSingleItem();
+    }
+
+
+    /// <summary>A reach of so many columns past the cell, whatever the text.</summary>
+    private sealed class Reaching(int columns) : ITextReach
+    {
+        internal List<string> Asked { get; } = [];
+
+        public int LastColumn(Sheet sheet, Row row, Cell cell)
+        {
+            Asked.Add(cell.Ref.ToA1());
+            return cell.Ref.Col1 + columns;
+        }
+    }
+
     [Fact]
     public void A_column_default_style_never_makes_its_cells_significant()
     {
@@ -157,38 +229,14 @@ public sealed class PrintRegionsTests
     }
 
     [Fact]
-    public void A_merge_extends_the_range_only_when_it_holds_a_significant_cell()
+    public void A_merge_extends_the_range_whether_or_not_anything_stands_in_it()
     {
-        // §4.2(c). Both sheets carry the same merge; only one of them has anything inside it.
+        // §4.2(c), measured. Both sheets carry the same merge; only one of them has anything inside it.
         Box(Of([PlainRow(2, TestSheets.Text("B2", "x"))], merges: [Range("B2", "D4")]))
             .ShouldBe(Range("A1", "D4"));
         Box(Of([PlainRow(6, TestSheets.Text("A6", "x"))], merges: [Range("B2", "D4")]))
-            .ShouldBe(Range("A1", "A6"));
-
-        // A merge whose only occupant is insignificant does not qualify either — the test is
-        // (a)/(b) inside the rectangle, not "the rectangle was declared".
-        Box(Of([PlainRow(2, Blank("B2", style: null)), PlainRow(6, TestSheets.Text("A6", "x"))], merges: [Range("B2", "D4")]))
-            .ShouldBe(Range("A1", "A6"));
-    }
-
-    [Fact]
-    public void A_merge_is_found_wherever_its_significant_cell_sits_inside_it()
-    {
-        // The scan into the merge starts from a binary search on both axes, so its edges are worth
-        // stating: the first row, the last row, the first column and the last column all count.
-        foreach (string reference in (string[])["B2", "D2", "B4", "D4", "C3"])
-        {
-            Box(Of([PlainRow(Ref(reference).Row1, TestSheets.Text(reference, "x"))], merges: [Range("B2", "D4")]))
-                .ShouldBe(Range("A1", "D4"), reference);
-        }
-
-        // And a cell one step outside each edge is outside the merge, so the merge contributes
-        // nothing and the box ends at the cell.
-        foreach (string reference in (string[])["A2", "E2", "B1", "B5"])
-        {
-            Box(Of([PlainRow(Ref(reference).Row1, TestSheets.Text(reference, "x"))], merges: [Range("B2", "D4")]))
-                .ShouldBe(Range("A1", reference), reference);
-        }
+            .ShouldBe(Range("A1", "D6"));
+        Box(Of([], merges: [Range("B2", "D4")])).ShouldBe(Range("A1", "D4"));
     }
 
     [Fact]
@@ -1090,27 +1138,6 @@ public sealed class PrintRegionsTests
         Run(Of([PlainRow(7, TestSheets.Text("B7", "x"))]), area, names);
         LayoutReport.Seal(area).Feature(Features.F_LAY_PrintArea, FeatureStatus.Rendered).ShouldNotBeNull()
             .Locations.ShouldBe([ReportLocation.ForCell("Sheet1", "K3")]);
-    }
-
-    [Fact]
-    public void A_merge_reads_only_the_cells_inside_it_on_a_sheet_big_enough_to_search()
-    {
-        // §4.2(c) on the shape ContainsSignificant is written for. It enters both axes through a
-        // binary search, and every other merge test here puts one cell on one row — where a search
-        // over a single-element list is right whatever it does. Nine rows of nine cells, all
-        // present and unstyled but one, and the merge is E5:G7.
-        //
-        // The two negative arms are what a search that undershoots gets wrong: it would begin the
-        // scan before the merge's first row or first column, and the loop that follows bounds only
-        // the far edge — so a significant cell one step OUTSIDE the rectangle would qualify it.
-        Box(Of(Grid("D6"), merges: [Range("E5", "G7")]))
-            .ShouldBe(Range("A1", "D6"), "one column left of the merge");
-        Box(Of(Grid("F4"), merges: [Range("E5", "G7")]))
-            .ShouldBe(Range("A1", "F4"), "one row above the merge");
-
-        // The positive arm, so neither assertion above can pass on a merge that never qualifies.
-        Box(Of(Grid("F6"), merges: [Range("E5", "G7")]))
-            .ShouldBe(Range("A1", "G7"), "inside the merge");
     }
 
     [Theory]

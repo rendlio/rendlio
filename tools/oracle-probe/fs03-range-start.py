@@ -75,6 +75,54 @@ def block(sheet, first_row, first_column):
             sheet.cell(row, column, row)
 
 
+LONG = "0123456789" * 3  # 169 points in Calibri 11: a little more than three default columns
+
+
+def align(sheet, cell, **how):
+    from openpyxl.styles import Alignment
+    sheet[cell].alignment = Alignment(**how)
+
+
+def fill(sheet, cell):
+    from openpyxl.styles import PatternFill
+    sheet[cell].fill = PatternFill("solid", fgColor="FFF2CC")
+
+
+def column_fill(sheet, column):
+    from openpyxl.styles import PatternFill
+    sheet.column_dimensions[column].fill = PatternFill("solid", fgColor="FFF2CC")
+
+
+def gradient(sheet, cell):
+    from openpyxl.styles import GradientFill
+    sheet[cell].fill = GradientFill(stop=("FFFFFF", "4472C4"))
+
+
+def diagonal_line(sheet, cell):
+    from openpyxl.styles import Border, Side
+    sheet[cell].border = Border(diagonal=Side(style="thin"), diagonalUp=True)
+
+
+def bottom_line(sheet, cell):
+    from openpyxl.styles import Border, Side
+    sheet[cell].border = Border(bottom=Side(style="thin"))
+
+
+def rule_fill(sheet, reference):
+    from openpyxl.formatting.rule import FormulaRule
+    from openpyxl.styles import PatternFill
+    sheet.conditional_formatting.add(reference, FormulaRule(formula=["TRUE"], fill=PatternFill("solid", bgColor="FFC7CE")))
+
+
+def empty_merge(sheet):
+    value(sheet, "A1")
+    sheet.merge_cells("D4:E6")
+
+
+def digits(count):
+    return ("0123456789" * 20)[:count]
+
+
 CASES = {
     "value-a1": lambda s: value(s, "A1"),
     "value-d4": value,
@@ -118,12 +166,130 @@ CASES = {
     "picture-m60": lambda s: picture(s, "M60"),
     "picture-m60-fit": lambda s: (picture(s, "M60"), fit(s)),
     "picture-hidden-rows": lambda s: (picture(s, "D4"), hide(s, rows=range(4, 9))),
+    # What makes the range wider: texts that run past their column, and what else counts.
+    "touch-right": lambda s: (value(s, "C3", LONG), align(s, "C3", horizontal="right")),
+    "touch-right-short": lambda s: (value(s, "E3", LONG), align(s, "E3", horizontal="right")),
+    "touch-centre": lambda s: (value(s, "C3", LONG), align(s, "C3", horizontal="center")),
+    "touch-centre-a": lambda s: (value(s, "A1", LONG), align(s, "A1", horizontal="center")),
+    "touch-wrap": lambda s: (value(s, "A1", LONG), align(s, "A1", wrap_text=True)),
+    "touch-blocked": lambda s: (value(s, "A1", LONG), value(s, "B1")),
+    "touch-blocked-far": lambda s: (value(s, "A1", LONG), value(s, "C1")),
+    "touch-filled": lambda s: (value(s, "A1", LONG), fill(s, "B1")),
+    "touch-hidden-column": lambda s: (value(s, "A1", LONG), hide(s, columns=["B"])),
+    "touch-number": lambda s: (value(s, "A1", 123456789012), setattr(s["A1"], "number_format", "0")),
+    "touch-hidden-row": lambda s: (value(s, "A1"), value(s, "A5", LONG), hide(s, rows=[5])),
+    "touch-fill": lambda s: (value(s, "A1", LONG), align(s, "A1", horizontal="fill")),
+    "touch-continuous": lambda s: (value(s, "A1", LONG), align(s, "A1", horizontal="centerContinuous"),
+        align(s, "B1", horizontal="centerContinuous")),
+    "touch-turned": lambda s: (value(s, "A1", LONG), align(s, "A1", text_rotation=45)),
+    "touch-merged": lambda s: (value(s, "A1", LONG), s.merge_cells("A1:B1")),
+    "touch-shrink": lambda s: (value(s, "A1", LONG), align(s, "A1", shrink_to_fit=True)),
+    "touch-fit": lambda s: (value(s, "A1", "0123456789" * 12), fit(s)),
+    "touch-area-rows": lambda s: (value(s, "A1", LONG), area(s, "$1:$3")),
+    "touch-area-columns": lambda s: (value(s, "A1", LONG), area(s, "$A:$B")),
+    "touch-bool-error": lambda s: (value(s, "A1", True), setattr(s.column_dimensions["A"], "width", 2)),
+    "touch-diagonal": lambda s: (value(s, "A1"), diagonal_line(s, "D4")),
+    "touch-column-style": lambda s: (value(s, "A1"), column_fill(s, "D")),
+    "touch-gradient": lambda s: (value(s, "A1"), gradient(s, "D4")),
+    "touch-empty-text": lambda s: (value(s, "A1"), value(s, "D4", "EMPTY")),
+    "touch-space": lambda s: (value(s, "A1"), value(s, "D4", " ")),
+    "touch-cf-past": lambda s: ([value(s, "A%d" % i) for i in (1, 2, 3)], rule_fill(s, "A1:D200")),
+    "touch-cf-inside": lambda s: ([value(s, "A%d" % i) for i in (1, 2, 3)], bold(s, "F9"), rule_fill(s, "C2:D6")),
+    "touch-row-style": lambda s: (value(s, "A1"), fill(s, "A1")),
+    "touch-formula-empty": lambda s: (value(s, "A1"), value(s, "D4", "EMPTY")),
+    "touch-inline-empty": lambda s: (value(s, "A1"), value(s, "D4", "EMPTY")),
+    "touch-cf-styled": lambda s: ([value(s, "A%d" % i) for i in (1, 2, 3)],
+        [bold(s, c + str(k)) for c in "BCD" for k in (4, 5, 6)], rule_fill(s, "C2:D6")),
+    "touch-row-border": lambda s: (value(s, "A1"), bottom_line(s, "A1")),
+    "touch-row-bold": lambda s: (value(s, "A1"), bold(s, "A1")),
+    "touch-row-plain": lambda s: (value(s, "A1"), fill(s, "A1")),
+    "touch-row-height": lambda s: value(s, "A1"),
+    "touch-row-hidden": lambda s: (value(s, "A1"), fill(s, "A1")),
+    "touch-row-gap": lambda s: (value(s, "A1"), fill(s, "A1")),
+    "touch-row-alone": lambda s: fill(s, "A1"),
+    "touch-row-many": lambda s: (value(s, "A1"), fill(s, "A1")),
+    "touch-row-two-columns": lambda s: (value(s, "A1"), value(s, "B1"), fill(s, "A1")),
+    "touch-justify": lambda s: (value(s, "A1", LONG), align(s, "A1", horizontal="justify")),
+    "touch-line-feed": lambda s: (value(s, "A1", "01234567\n01234567"), align(s, "A1", wrap_text=False)),
+    "touch-hidden-last": lambda s: (value(s, "A1", LONG), hide(s, columns=["D", "E"])),
+    "touch-hidden-value": lambda s: (value(s, "A1", LONG), value(s, "B1"), hide(s, columns=["B"])),
+    "touch-merged-right": lambda s: (value(s, "A1", LONG), s.merge_cells("B1:C2")),
+    "touch-merged-spill": lambda s: (value(s, "A1", LONG), align(s, "A1", horizontal="center"),
+        s.merge_cells("A1:B1")),
+    "touch-stacked": lambda s: (value(s, "A1", LONG), align(s, "A1", text_rotation=255)),
+    "touch-turned90": lambda s: (value(s, "A1", LONG), align(s, "A1", text_rotation=90)),
+    "touch-turned-left": lambda s: (value(s, "C3", LONG), align(s, "C3", text_rotation=135)),
+    "touch-error": lambda s: (value(s, "A1", "#N/A"), setattr(s.column_dimensions["A"], "width", 1)),
+    "touch-format-text": lambda s: (value(s, "A1", 5),
+        setattr(s["A1"], "number_format", '"a long literal beside the number" 0')),
+    "touch-format-of-text": lambda s: (value(s, "A1", "ab"),
+        setattr(s["A1"], "number_format", '"a long literal beside "@')),
+    "touch-merge-empty": empty_merge,
+    "touch-merge-hidden": lambda s: (empty_merge(s), hide(s, rows=[4, 5, 6])),
+    "touch-text-to-merge": lambda s: (value(s, "A1", LONG), s.merge_cells("C1:D1")),
+    "touch-text-over-bold": lambda s: (value(s, "A1", LONG), bold(s, "B1"), bold(s, "C1")),
+    "touch-rows-after-20": lambda s: (value(s, "A20"), fill(s, "A20")),
+    "touch-rows-after-16": lambda s: (value(s, "A16"), fill(s, "A16")),
+    "touch-text-empty-neighbour": lambda s: (value(s, "A1", LONG), value(s, "B1", "EMPTY")),
+    "touch-turned-off-left": lambda s: (value(s, "B1", LONG), align(s, "B1", text_rotation=30, horizontal="right")),
+    "touch-turned-centre": lambda s: (value(s, "A1", LONG), align(s, "A1", text_rotation=60, horizontal="center")),
+    "touch-turned-down": lambda s: (value(s, "A1", LONG), align(s, "A1", text_rotation=120)),
+    "touch-turned-wrap": lambda s: (value(s, "A1", LONG), align(s, "A1", text_rotation=45, wrap_text=True)),
+    "touch-rows-6to30": lambda s: (value(s, "A1"), fill(s, "A1")),
+    "touch-rows-6to15": lambda s: (value(s, "A1"), fill(s, "A1")),
+    "touch-rows-40": lambda s: (value(s, "A1"), fill(s, "A1")),
+    "touch-rows-6and40": lambda s: (value(s, "A1"), fill(s, "A1")),
 }
 
 
 # A size of nothing in a row or column that is not hidden, which openpyxl does not write.
+def texts(cells):
+    """A sheet of nothing but these cells; a number stands for a text of so many words."""
+    return lambda sheet: [value(sheet, cell, words(text) if isinstance(text, int) else text) for cell, text in cells.items()]
+
+
+STOPPED = {**{"H%d" % r: 20 for r in range(1, 9)}, **{"J%d" % r: "stop" for r in range(1, 9)}}
+
+# With which texts Excel goes on on the next page (FS-03 OPEN-61): H is the last column of the first one.
+CASES.update({"next-" + name: texts(cells) for name, cells in {
+    "stops-k-j": dict(H1=20, K1="stop", H3=20, J3="stop"), "stops-k-j-filled": dict(H1=20, K1="stop", A2="x", H3=20, J3="stop"),
+    "stops-j-k": dict(H1=20, J1="stop", H3=20, K3="stop"), "stops-k-j-other": dict(H1=19, K1="stop", H3=20, J3="stop"),
+    "stop-j-row-3": dict(H3=20, J3="stop"), "stop-j": dict(H1=20, J1="stop"), "stop-l": dict(H1=20, L1="stop"), "stop-m": dict(H1=20, M1="stop"),
+    "stop-j-value-k": dict(H1=20, J1="stop", K3="x"), "stop-k-value-l": dict(H1=20, K1="stop", L3="x"),
+    "stop-k-value-z": dict(H1=20, K1="stop", Z3="x"), "stop-n-value-j": dict(H1=20, N1="stop", J3="x"),
+    "short": dict(H1=4, A3="x"), "short-row-3": dict(H3=4, A5="x"), "short-value-k": dict(H3=4, K5="x"), "short-value-beside": dict(H3=4, K3="x"),
+    "short-rows": {"H%d" % r: 4 for r in range(1, 9)}, "short-rows-gaps": {"H%d" % r: 4 for r in range(1, 17, 2)},
+    "rows": STOPPED, "rows-gaps": {column + str(r): text for r in range(1, 17, 2) for column, text in (("H", 20), ("J", "stop"))},
+    "rows-and-text": {**STOPPED, "H9": 20}, "rows-and-value": {**STOPPED, "Z9": "x"}, "rows-and-both": {**STOPPED, "H9": 20, "Z9": "x"},
+    "short-and-text": dict(H3=4, K5="x", H7=20), "title-and-text": dict(B1=30, H2=8, A3="t"),
+    "value-z": dict(H1=20, Z3="x"), "eight-value-z": dict(H1=8, Z3="x"), "thirty-value-z": dict(H1=30, Z3="x"),
+    "from-a-value-z": dict(A1=16, Z3="x"), "long-from-a-value-z": dict(A1=40, Z3="x"),
+    "from-a-value-j": dict(A1=16, J3="x"), "long-from-a-value-j": dict(A1=40, J3="x"),
+    "eight-value-k": dict(H1=8, K3="x"), "eight-value-l": dict(H1=8, L3="x"), "eight-value-m": dict(H1=8, M3="x"),
+}.items()})
+
+EMPTY = '<c r="D4" t="inlineStr"><is><t>EMPTY</t></is></c>'
+
+
+def whole(*rows):
+    """Rows that hold nothing and are formatted as a whole, below the last one with a cell."""
+    return "</sheetData>", "".join('<row r="%d" s="1" customFormat="1"/>' % row for row in rows) + "</sheetData>"
+
+
 ZERO = {"zero-column-width": ('<sheetData>', '<cols><col min="5" max="5" width="0" customWidth="1"/></cols><sheetData>'),
-        "zero-row-height": ('<row r="5"', '<row r="5" ht="0" customHeight="1"')}
+        "zero-row-height": ('<row r="5"', '<row r="5" ht="0" customHeight="1"'),
+        "touch-empty-text": (EMPTY, '<c r="D4" t="str"><v></v></c>'),
+        "touch-formula-empty": (EMPTY, '<c r="D4" t="str"><f>IF(A9="","","")</f><v></v></c>'),
+        "touch-inline-empty": (EMPTY, '<c r="D4" t="inlineStr"><is><t></t></is></c>'),
+        "touch-text-empty-neighbour": (EMPTY.replace("D4", "B1"), '<c r="B1" t="str"><v></v></c>'),
+        "touch-row-style": whole(6), "touch-row-border": whole(6), "touch-row-bold": whole(6),
+        "touch-row-hidden": ("</sheetData>", '<row r="6" s="1" customFormat="1" hidden="1"/></sheetData>'),
+        "touch-row-plain": ("</sheetData>", '<row r="6" s="1"/></sheetData>'),
+        "touch-row-height": ("</sheetData>", '<row r="6" ht="40" customHeight="1"/></sheetData>'),
+        "touch-row-gap": whole(6, 9), "touch-row-alone": whole(6), "touch-row-two-columns": whole(6),
+        "touch-row-many": whole(*range(6, 120)), "touch-rows-6to30": whole(*range(6, 31)),
+        "touch-rows-6to15": whole(*range(6, 16)), "touch-rows-40": whole(40), "touch-rows-6and40": whole(6, 40),
+        "touch-rows-after-20": whole(*range(22, 90)), "touch-rows-after-16": whole(*range(17, 90))}
 
 
 def patch(path, old, new):

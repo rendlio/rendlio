@@ -72,11 +72,13 @@ public sealed partial class CliStdinStdoutFixtureTests
     private const int ResourceLimit = 4;
 
     /// <summary>
-    /// FS-10 §4 row 1 — output written, and the report has warnings. Every converting row here gets
-    /// it, because each source carries a <c>warn</c> entry or an approximated feature, which FS-09
-    /// §4 puts above <c>success</c>.
+    /// FS-10 §4 row 1 — output written, and the report has warnings. What a source gets that
+    /// carries a <c>warn</c> entry or an approximated feature (FS-09 §4).
     /// </summary>
     private const int Warnings = 1;
+
+    /// <summary>FS-10 §4 row 0 — output written, and nothing in the report that differs from Excel.</summary>
+    private const int Success = 0;
 
     /// <summary>
     /// A workbook that renders, for the three rows that compare document bytes — the one
@@ -798,8 +800,8 @@ public sealed partial class CliStdinStdoutFixtureTests
                 .. options,
             ]);
 
-        piped.ExitCode.ShouldBe(Warnings, piped.Diagnostics);
-        file.ExitCode.ShouldBe(Warnings, file.Diagnostics);
+        piped.ExitCode.ShouldBe(Success, piped.Diagnostics);
+        file.ExitCode.ShouldBe(Success, file.Diagnostics);
 
         piped.PipedBytes.ShouldBe(
             RenderingWorkbook.Length,
@@ -830,7 +832,7 @@ public sealed partial class CliStdinStdoutFixtureTests
                 "--deterministic",
             ]);
 
-        run.ExitCode.ShouldBe(Warnings, run.Diagnostics);
+        run.ExitCode.ShouldBe(Success, run.Diagnostics);
 
         byte[] document = run.StandardOutput;
         document.Length.ShouldBeGreaterThan(1024, run.Diagnostics);
@@ -859,7 +861,7 @@ public sealed partial class CliStdinStdoutFixtureTests
                 "--deterministic",
             ]);
 
-        toFile.ExitCode.ShouldBe(Warnings, toFile.Diagnostics);
+        toFile.ExitCode.ShouldBe(Success, toFile.Diagnostics);
         output.ShouldBeADocument();
         document.Length.ShouldBe(
             output.Bytes.Length,

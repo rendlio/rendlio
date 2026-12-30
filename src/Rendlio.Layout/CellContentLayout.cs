@@ -43,7 +43,7 @@ namespace Rendlio.Layout;
 /// The print range's own first and last column when §4.2 <em>trimmed</em> that range out of the
 /// sheet's significant cells; <see langword="null"/> when §4.1's explicit print area gave the
 /// rectangle instead. It is the one thing that tells a §8.8 walk which ran out of columns whether it
-/// stopped where the file did or where this engine's own trimming did — FS-03 <b>OPEN-46</b>, and
+/// stopped where the file did or at the end of the automatic range (FS-03 §4.2), and
 /// <see cref="CellSpill"/>'s remarks carry the reasoning. Never the page segment's edges, which
 /// <see cref="FirstColumn"/> and <see cref="LastColumn"/> already are.
 /// </param>
@@ -346,7 +346,7 @@ internal sealed record CellContent(
 /// cell states. Three read this drawing's box, which OPEN-43's rect can make differ between two
 /// drawings of one anchor cell: §8.7's floor, §8.5's forced spill and §8.5's
 /// dictionary break. Two read the page <em>segment</em>, which §6.1's repeated title columns can make
-/// differ between two drawings of one ordinary cell: §8.8's overflow into a neighbour and OPEN-46's
+/// differ between two drawings of one ordinary cell: §8.8's overflow into a neighbour and its
 /// loss at a trimmed edge. <see cref="CellRecordArm"/> lists them and carries the argument; each
 /// asks <see cref="CellRecordLedger.FirstArm"/> where its arm is taken, over the same key, the same
 /// lifetime and the same writer.
@@ -430,7 +430,7 @@ internal sealed class CellContentLayout
     /// <summary>
     /// The detail every <c>F-LAY-spill</c> <c>approximated</c> occurrence carries — §8.8 step 2's
     /// walk stopped at the edge of a print range §4.2 trimmed, and the text is still wider than what
-    /// that leaves (FS-03 OPEN-46).
+    /// that leaves (FS-03 §4.2).
     /// </summary>
     /// <remarks>
     /// No warning code beside it, for <see cref="WrapSkipOverflowApproximatedDetail"/>'s reason:
@@ -442,9 +442,9 @@ internal sealed class CellContentLayout
     /// </remarks>
     internal const string SpillTrimEdgeApproximatedDetail =
         "Text overflowing its column runs out of neighbours at the edge of the print range and is "
-        + "clipped there (FS-03 §8.8 step 2, §8.10). The workbook states no print area, and Excel "
-        + "widens its automatic one to the last column such a text touches; this version does not "
-        + "(FS-03 OPEN-46), so the rest of the text is missing from the page. A cell stopped by a "
+        + "clipped there (FS-03 §8.8 step 2, §8.10). The range reaches to the last column the text "
+        + "touches in the width Excel gives it (FS-03 §4.2), and the text drawn here is wider, as "
+        + "with another font, so the rest of it is missing from the page. A cell stopped by a "
         + "neighbour that holds a value, or by a page break inside the range, is clipped the same way "
         + "and is faithful; neither is counted here.";
 
@@ -1137,7 +1137,7 @@ internal sealed class CellContentLayout
 
         IrRect? clip = fits ? null : allowed;
 
-        // OPEN-46, and it is asked here rather than beside the `rendered` occurrence above because
+        // §4.2, and it is asked here rather than beside the `rendered` occurrence above because
         // it needs the rect: the walk ending at §4.2's own edge costs nothing while the text still
         // fits what the admitted neighbours gave it, and a cell whose overflow is entirely inside
         // the allowed rect has lost no ink to that edge. So the question is the right side's — the

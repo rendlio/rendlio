@@ -52,7 +52,7 @@ public sealed class WorkbookToPdfFixtureTests
     /// whole of the difference.
     /// </remarks>
     private const string DeterministicPdfSha256 =
-        "c6f98f3ade80f0d22ba41a19217a9d124b0be0ea036967e0f4437ed32416de2a";
+        "ea2ce0da2358979e2858476ad782f9ce3cdd895b6dd55fdd02a6d7916da4de07";
 
     /// <summary>
     /// The engine version <see cref="DeterministicPdfSha256"/> was measured at, and the one thing
@@ -376,15 +376,15 @@ public sealed class WorkbookToPdfFixtureTests
         using ConversionRunResult run = ConversionRun.Run(emitIr: true);
         DocumentIr ir = EmittedIr(run);
 
-        run.Pdf.Length.ShouldBe(13_249, "the README's file size.");
+        run.Pdf.Length.ShouldBe(13_225, "the README's file size.");
         File.ReadAllBytes(run.Output.PathTo(ConversionRun.IrName)).Length.ShouldBe(
-            14_875,
+            14_077,
             "the README's emitted-IR size.");
 
         IrPage page = ir.Pages.ShouldHaveSingleItem();
         page.WidthPt.ShouldBe(612.0);
         page.HeightPt.ShouldBe(792.0);
-        page.Ops.Count.ShouldBe(16, "the README's op count for the page.");
+        page.Ops.Count.ShouldBe(7, "the README's op count for the page.");
 
         IrFont font = ir.Fonts.ShouldHaveSingleItem();
         font.Family.ShouldBe(FontResolver.LastResortFamily);
@@ -424,34 +424,19 @@ public sealed class WorkbookToPdfFixtureTests
     }
 
     [Fact]
-    public void A_run_carries_no_warning_and_the_one_deviation_this_workbook_earns()
+    public void A_run_carries_no_warning_and_no_deviation()
     {
         using ConversionRunResult run = ConversionRun.Run();
 
         // The fixture names Carlito directly rather than reaching it through FS-06 §3's Calibri
         // substitution, so there is no W5002 either.
         run.Report.Warnings.ShouldBeEmpty();
-        run.Report.Result.Status.ShouldBe(ReportStatus.Warnings);
-        run.Outcome.ExitCode.ShouldBe(ReportStatus.Warnings.ToExitCode());
+        run.Report.Result.Status.ShouldBe(ReportStatus.Success);
+        run.Outcome.ExitCode.ShouldBe(ReportStatus.Success.ToExitCode());
 
-        // One thing feeds the FS-09 §4 ladder. Every cell of this
-        // workbook is a text wider than column A; column A is the last column §4.2's trimming kept,
-        // because nothing in B onwards is significant; so §8.8's walk has no neighbour inside the
-        // print range to ask and §8.10 clips each cell at A's own right edge. FS-03 OPEN-46 is that
-        // the widening question has never been measured, and FS-00 §3 R2 puts the answer here rather
-        // than in a comment: the page really does print 'Normal fon' where the cell says more.
-        FeatureEntry spill = run.Report.Features.ShouldHaveSingleItem();
-
-        spill.Id.ShouldBe(Features.F_LAY_Spill);
-        spill.Status.ShouldBe(FeatureStatus.Approximated);
-        spill.Count.ShouldBe(3);
-        spill.Locations.Select(static location => $"{location.Sheet}!{location.Ref}")
-            .ShouldBe(["Metrics!A1", "Metrics!A2", "Metrics!A3"]);
-
-        // Nothing else does: that single item is the whole list, so §3's convert-mode filter dropped
-        // every `rendered` entry and nothing reached `unsupported` — which is what keeps this run off
-        // exit 2. It does NOT keep it off exit 1: `approximated` and `warning` are one rung of the §4
-        // ladder, so the run is exit 1 on the entry alone, and the distance from exit 0 is this clip.
+        // Every cell of this workbook is a text wider than column A with nothing in the columns beside it. The
+        // print range reaches to the last column such a text touches (FS-03 §4.2), so each is printed whole.
+        run.Report.Features.ShouldBeEmpty();
         run.Report.Fonts.Substitutions.ShouldBeEmpty("the fixture names Carlito, not Calibri.");
         run.Report.Fonts.Missing.ShouldBeEmpty();
     }

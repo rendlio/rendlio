@@ -413,11 +413,15 @@ public sealed class CellRecordPageWalkTests
         // The anti-vacuity control for the row above, and what stops it passing on a ledger that
         // answered every arm `true`. §6.1's repeated title ROW draws one cell on every page at the
         // SAME column band, so both drawings take both §8.8 arms and each count is one; a per-drawing
-        // write publishes two. A1 overflows into the empty B1 — admitted on both pages — and the walk
-        // then runs out of columns at the used range's own right edge on both.
+        // write publishes two. A1 overflows into the empty B1 — admitted on both pages — and is drawn wider
+        // than Excel counts it, so that the end of the range cuts it on both.
         Sheet sheet = TestSheets.Of(
             [
-                Row(1, TestSheets.Text("A1", Wide)),
+                Row(1, new Cell(
+                    new CellRef(1, 1),
+                    new ModelValue.Text(new RichText([new RichRun(Wide, new RunProperties("Arial Narrow", null, null, null, null, null, null, null, null))])),
+                    XfIndex: null,
+                    Formula: null)),
                 Row(2, TestSheets.Text("A2", "body")),
                 Row(3, TestSheets.Text("A3", "body")),
                 Row(4, TestSheets.Text("A4", "body")),

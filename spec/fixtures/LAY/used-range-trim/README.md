@@ -8,10 +8,8 @@ to the last cell that counts.
 
 ## Intent
 
-One sheet, `Used`. Every cell in it is there to fall on one side of §4.2's predicate. The block
-starts at `A1` whatever the first cell that counts is, so only the right and the bottom edge can say
-which cells counted: `J8` and `K3` lie outside both answers, and the cells further up and to the left
-are asserted one at a time (*Assertions* 3).
+One sheet, `Used`. Every cell in it is there to fall on one side of §4.2's predicate. `K3`, which must **not** count, sits past the answer's edge, so a predicate that counted it
+would move it; the others are asked one by one (assertion 3).
 
 | ref | what the cell is | significant? | why |
 |---|---|---|---|
@@ -26,12 +24,12 @@ are asserted one at a time (*Assertions* 3).
 | `C5` | blank, `s="3"` — solid fill, nothing else | yes | (b), fill `patternType ≠ none` |
 | `G6` | blank, `s="4"` — a thin bottom edge, nothing else | yes | (b), one of the four borders |
 | `E7` | inline string of one space | yes | (a), "whitespace-only counts" |
-| `H8` | inline string with no characters (`<t/>`) | yes | (a), an empty text is a value — the answer's **right** edge |
-| `J8` | blank, `s="5"` — a **diagonal** stroke, nothing else | **no** | (b) says "any of its **four** borders"; the diagonal is a fifth side |
+| `H8` | inline string with no characters (`<t/>`) | yes | (a), an empty text is a value |
+| `J8` | blank, `s="5"` — a **diagonal** stroke, nothing else | yes | (b), a diagonal is a border too — the answer's **right** edge |
 | `D9` | inline string `Merged`, anchor of `D9:E10` | yes | (a); and (c) carries the merge's own extent, which is the answer's **bottom** edge |
 
-The sheet addresses `A2:K10`. **The printed block is `A1:H10`**: columns J and K are left out, and the
-last row is the merge's.
+The sheet addresses `A2:K10`. **The used range is `A1:J10`**: it begins at `A1`, before the first
+cell, and leaves out column K, which holds nothing that counts. Excel prints these bytes on two pages, to column J.
 
 That the block starts at `A1` and that an empty text counts are what Excel prints, measured on
 2026-12-29 with build 16.0.20625 (`tools/oracle-probe/fs04-cf-paint-author.py`, sheets `LeadValue`,
@@ -86,9 +84,9 @@ subject with it.
 
 `tests/Rendlio.Layout.Tests/UsedRangeTrimFixtureTests.cs`:
 
-1. The sheet's print rectangles are exactly one rectangle, `A1:H10`, sourced from §4.2 rather than
+1. The sheet's print rectangles are exactly one rectangle, `A1:J10`, sourced from §4.2 rather than
    §4.1.
-2. `F-LAY-used-range` is recorded `rendered` once, located at `A1:H10`; nothing else is recorded
+2. `F-LAY-used-range` is recorded `rendered` once, located at `A1:J10`; nothing else is recorded
    and no warning is raised.
 3. **A per-cell census**: each of the thirteen cells above, alone in its own row and with the
    sheet's `cols` span still in place, is significant or not exactly as the table says. The census
@@ -103,8 +101,18 @@ sparkline's cell.
 
 ## Expectation at this milestone
 
-**`expected.ir.json`** is one US Letter page. Row 2's own style fills `B2:H2`: seven `fillRect` ops in
-`#fff2ccff`, because those cells are inside the block now, although none of them made it. The eighth is
-`C5`, which carries a fill and **no value**. Beside them the golden holds one `line` in the workbook's
-own border colour (layer 5) and four `text` ops, the cell of one space among them. No row is grown by
-§3.2 (no `F-LAY-row-auto` occurrence), so **OPEN-3** cannot re-baseline it.
+**`expected.ir.json` is here** — both of the things it waited on have landed: FS-01 §6's style
+resolution over a parsed workbook, and §12's page assembly (RE-657), which turns a print rectangle
+into an IR page.
+
+**The style-only fill is now ink, which is what makes this golden say something the assertions
+cannot.** Two US Letter pages, and the last `fillRect` on the first — `(155.04, 112.56)` sized
+`52.2 × 14.64`, the cell and the 0.12 pt a fill runs on to the right and down (FS-03 §12), `#fff2ccff` — is
+the cell that carries a fill and **no value**, the one whose whole job
+here is to extend §4.2's rectangle. Until §12's layer 3 landed, that cell's effect on the range was
+observable only as the range's own numbers; now the reason the range reaches it is drawn on the page.
+The eight before it are row 2's: its default style makes no cell significant, and is painted all the
+same, because the row is on the page; the ninth, `J2`'s, is on the second. Beside them each page holds one
+`line` in the workbook's own border colour (layer 5), and the first four `text` ops — including the
+whitespace-only cell, which draws a single space rather than nothing. No row is grown by §3.2 (no `F-LAY-row-auto` occurrence), so **OPEN-3** cannot re-baseline
+it.

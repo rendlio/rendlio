@@ -12,7 +12,7 @@ that drive the emitter from a hand-authored display list (`PDF/min-text`, `PDF/c
 `PDF/deterministic-double-run`); what none of them can show is that a **workbook** reaches them, and
 that is this one's subject.
 
-**Expected outcome:** one PDF 1.7 file of **13 249 bytes**, one page, `result.status = "warnings"`
+**Expected outcome:** one PDF 1.7 file of **13 225 bytes**, one page, `result.status = "success"`
 with no warning at all — the status is the one `approximated` entry's, below — and `pages.count = 1`.
 
 ## Intent
@@ -53,51 +53,35 @@ for the rows that are otherwise only prose — the file size, the page size, the
 family and weight, the text-op and distinct-gid counts, and the emitted IR's size below — and the
 named test in the right-hand column for the rest. **The digest does not stand in for them.** It pins
 the file, so it moves when any of these moves; it also moves for a hundred other reasons and names
-none of them, which is the difference between a digest and an assertion, and is why editing `16` to
-`17` here has to red something that says `16`.
+none of them, which is the difference between a digest and an assertion, and is why editing `7` to
+`17` here has to red something that says `7`.
 
 | fact | value | where it comes from |
 |---|---|---|
 | PDF header | `%PDF-1.7` | FS-07 §7's `Pdf17` profile |
-| file size | 13 249 bytes | well under FS-07 §12's 52 428 800, so no W7001 |
+| file size | 13 225 bytes | well under FS-07 §12's 52 428 800, so no W7001 |
 | pages | 1 | one worksheet, one print area, US Letter at 612 × 792 pt |
-| ops on the page | 16 | FS-03 §12's layers: `fillRect` (1), the body clip frame, and three clipped `text` runs (§8 — the clip is §8.10's, at the print range's own edge; see below) |
+| ops on the page | 7 | FS-03 §12's layers: `fillRect` (1), the body clip frame, and three `text` runs (§8) |
 | fonts | 1 — Carlito, weight 400, upright | FS-08 §3's `fonts[]`, in first-use order |
 | text ops | 3, over 25 distinct gids | one per cell |
 | warnings | none | |
-| feature entries | one — `F-LAY-spill` `approximated`, count 3, at `Metrics!A1`, `A2`, `A3` | FS-09 §3 filters `rendered` in convert mode; this one is FS-03 **OPEN-46**'s and is the reason the three runs are clipped |
+| feature entries | none | FS-09 §3 filters `rendered` in convert mode |
 | font substitutions | none | Carlito is named directly and is bundled |
 | `sheets[]` | `[{ "name": "Metrics", "index": 0, "printed": true }]` | FS-09 §2 |
 | `meta.title` | `null` | FS-08 §3: `--title` verbatim, and no `--title` was passed |
 | DocInfo `/Title` | `input` | FS-07 §9 rule 2 — the input file name's stem |
 
-### The exit-1 arithmetic
+### Exit 0
 
-The warning list is empty, so what stands between this run and exit 0 is a claim about the whole
-report rather than about the warning list. `fonts.substitutions[]` is empty,
-`fonts.missing[]` is empty, and no entry is `unsupported` — so nothing here reaches exit 2. But
-`features[]` is not empty: the workbook's three cells are texts wider than column A, column A is the
-last column FS-03 §4.2's trimming kept (nothing in B onwards is significant), so §8.8's walk has no
-neighbour inside the print range to ask and §8.10 clips each cell at A's own right edge. The page's
-content stream still carries each run whole — that is what the ops row's "three clipped `text` runs"
-says, a wrapper around a run and not a shortened one: the three `TJ` arrays hold 26, 39 and 26
-glyphs inside a 51 pt clip. So what the page loses is the ink past column A and nothing else. A text
-*extractor* may report the shortened string instead, because it applies the clip — `q … re W n` is
-what that is for — so this claim is checked against `Contents` rather than against an extraction.
-Excel widens its automatic print range to the last column such a text touches and this engine does not
-yet — FS-03 **OPEN-46** — so the clip is one `F-LAY-spill` **`approximated`** occurrence (count 3) naming that
-row, and FS-09 §4 puts `approximated` on the same rung as a warning.
-
-So the ladder sees no warning and one `approximated`, and gives `result.status = "warnings"`,
-exit **1**, on the entry alone: this fixture is the shape of a conversion whose only deviation is one recorded,
-located, explained clip — which is what a compatibility report is for.
-`WorkbookToPdfFixtureTests` asserts every half of it, the three cell references included. **The pinned bytes do not move for any of this** — a report
-entry is not ink, and `out.pdf` is the same 13 249 bytes it was before the entry existed.
+The warning list is empty, `fonts.substitutions[]`, `fonts.missing[]` and `features[]` are, so FS-09 §4's ladder
+gives `result.status = "success"`, exit **0**. The workbook's three cells are texts wider than column A with nothing
+beside them. The print range reaches to the last column such a text touches (FS-03 §4.2), as in Excel, so each is
+printed whole. `WorkbookToPdfFixtureTests` asserts all of it.
 
 ### The deterministic digest
 
 ```
-sha256(out.pdf) = c6f98f3ade80f0d22ba41a19217a9d124b0be0ea036967e0f4437ed32416de2a
+sha256(out.pdf) = ea2ce0da2358979e2858476ad782f9ce3cdd895b6dd55fdd02a6d7916da4de07
 ```
 
 **One constant, asserted by the Windows run and by the Ubuntu run** —

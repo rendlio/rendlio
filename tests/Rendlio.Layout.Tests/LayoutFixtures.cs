@@ -494,15 +494,16 @@ internal static class LayoutFixtures
     }
 
     /// <summary>
-    /// §4.2's answer for <see cref="UsedRangeTrim"/>: <c>A1:H10</c>.
+    /// §4.2's answer for <see cref="UsedRangeTrim"/>: <c>A1:J10</c>, as Excel prints it.
     /// </summary>
     /// <remarks>
-    /// The block begins at <c>A1</c> and ends where the last cell that counts does: row 10 is the merge's
-    /// and column H the empty text's in <c>H8</c>. Everything past it — <c>J8</c>'s diagonal and column
-    /// K — is a cell that does not count.
+    /// The range begins at <c>A1</c>, before the sheet's first cell. Its other two edges are somebody's:
+    /// column J is the diagonal-only <c>J8</c>'s and row 10 is the merge's. The insignificant cell of
+    /// column K sits past them, so a predicate that counted it would move an edge; those of rows
+    /// 2 and 3 are asked one by one in <see cref="UsedRangeTrimFixtureTests"/>.
     /// </remarks>
     internal static CellRange UsedRangeTrimExpected { get; } =
-        new(new CellRef(Row1: 1, Col1: 1), new CellRef(Row1: 10, Col1: 8));
+        new(new CellRef(Row1: 1, Col1: 1), new CellRef(Row1: 10, Col1: 10));
 
     /// <summary>
     /// §4.1's answer for <see cref="PrintAreaMulti"/>: <c>H1:M40</c> then <c>A1:F40</c>, in the

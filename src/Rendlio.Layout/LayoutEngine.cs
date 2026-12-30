@@ -526,6 +526,7 @@ public sealed class LayoutEngine : ILayoutEngine
         // why) and that shaper holds HarfBuzz faces, so it is disposed on the way out however this
         // returns — including on the ResourceLimitException FS-12 §5's two caps throw from here.
         using var autoHeightCells = new AutoHeightCells(_inputs, options.Culture, model.DateSystem, report);
+        var reach = new TextReach(_inputs, options.Culture, model.DateSystem, report);
 
         List<LaidSheet> paginated = [];
         foreach (Sheet sheet in model.Sheets)
@@ -566,7 +567,8 @@ public sealed class LayoutEngine : ILayoutEngine
                 // dozen test call sites that state no override, and a run with no --range is
                 // exactly that state.
                 printRanges: options.PrintRanges,
-                defaultPaper: options.DefaultPaper);
+                defaultPaper: options.DefaultPaper,
+                reach: reach);
 
             // §7's headings half is a sheet-level fact and is flagged before any page of the sheet
             // exists — including for a worksheet that prints none, which asked all the same, so it is

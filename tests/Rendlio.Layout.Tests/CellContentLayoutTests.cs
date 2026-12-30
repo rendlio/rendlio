@@ -26,9 +26,6 @@ public sealed class CellContentLayoutTests
     /// <summary>The one normative copy of the section these rows read (FS-00 §15).</summary>
     private const string Fs03 = "docs/FS/FS-03-layout-print.md";
 
-    /// <summary>The Open-decisions row §8.8's clip is recorded against.</summary>
-    private const string OpenRow = "OPEN-46";
-
     /// <summary>A column narrow enough that a five-digit number's formatted width exceeds it.</summary>
     private const double NarrowChars = 3.45;
 
@@ -149,15 +146,14 @@ public sealed class CellContentLayoutTests
     }
 
     [Fact]
-    public void Text_too_wide_for_its_box_is_not_hashed_and_is_clipped_instead()
+    public void Text_too_wide_for_its_box_is_not_hashed_and_runs_over_the_empty_columns()
     {
-        // §8.1's trigger is FS-02's classification: text is not numeric, so it keeps its characters
-        // and takes §8.10's wrapper. (Where it may spill to is §8.8's, and that sibling widens the
-        // allowed rect; until it lands the rect is the cell's own inner box.)
+        // §8.1's trigger is FS-02's classification: text is not numeric, so it keeps its characters. It runs over
+        // the empty columns beside it (§8.8), which the range takes in (§4.2), so nothing of it is clipped.
         (IrTextOp op, IReadOnlyList<IrOp> ops) = OneOp(TestSheets.Text("A1", "a string far wider than the column"), Xf());
 
         op.Unicode.ShouldBe("a string far wider than the column");
-        ops.OfType<IrClipRectOp>().Count().ShouldBe(2);
+        ops.OfType<IrClipRectOp>().Count().ShouldBe(1);
     }
 
     [Fact]
@@ -1828,51 +1824,27 @@ public sealed class CellContentLayoutTests
     }
 
     [Fact]
-    public void A_cell_that_spilled_and_then_ran_out_of_print_range_earns_both_of_the_ids_statuses()
+    public void A_text_drawn_wider_than_Excel_counts_it_can_still_be_cut_at_the_edge_of_the_range()
     {
-        // FS-03 OPEN-46's conjunction, which no committed workbook states and which the detail
-        // string and §8.8's own new sentence both claim: a walk that admits neighbours AND then runs
-        // out of columns at the trimmed range's own edge is both of the things §8.8 records — a
-        // neighbour took this cell's text (`rendered`), and the text was still cut at an edge §4.2
-        // derived rather than one the workbook drew (`approximated`). FS-09 §6 keys an aggregate on
-        // id and status, so one cell reaches two entries under one id.
-        //
-        // The two arms differ in ONE cell and in nothing else: which row the number sits on. On D3
-        // it makes column D significant three rows below the spilling one, so the range reaches D
-        // while D1 itself is empty and admits; on D1 it is the first non-admitting cell instead.
-        // A number rather than a text deliberately — §8.8's first precondition excludes it, so the
-        // anchor cannot spill and cannot earn an entry of its own at the same edge.
-        FeatureEntry taken = Spill(RanOutOfRange(), FeatureStatus.Rendered);
-        FeatureEntry cut = Spill(RanOutOfRange(), FeatureStatus.Approximated);
+        // The automatic range reaches to the last column the text touches in the width Excel gives it (§4.2), so a
+        // text is cut there only where it is drawn wider. Arial Narrow is such a font: none of the bundled ones is
+        // as narrow. The text spilled and was cut, and FS-09 §6 keeps the two as two entries of one id.
+        CompatibilityReport narrow = Report(
+            Of(
+                [PlainRow(1, Runs((SpillsPastFourColumns, new RunProperties("Arial Narrow", null, null, null, null, null, null, null, null))))],
+                columns: [Narrow(1, 40)]),
+            Xf());
 
-        taken.Count.ShouldBe(1);
-        taken.Locations.ShouldHaveSingleItem().Ref.ShouldBe("A1");
-        cut.Count.ShouldBe(1);
+        Spill(narrow, FeatureStatus.Rendered).Locations.ShouldHaveSingleItem().Ref.ShouldBe("A1");
+        FeatureEntry cut = Spill(narrow, FeatureStatus.Approximated);
         cut.Locations.ShouldHaveSingleItem().Ref.ShouldBe("A1");
         cut.Detail.ShouldBe(CellContentLayout.SpillTrimEdgeApproximatedDetail);
 
-        // The control, and what makes the pair above a conjunction rather than a coincidence: the
-        // same overflow into the same four columns, stopped by a value instead of by the range, is
-        // `rendered` alone. If the flag were "the walk reached its bound" rather than "the bound was
-        // §4.2's own edge", this arm would carry the second entry too.
-        CompatibilityReport refused = StoppedAtAValue();
-
-        Spill(refused, FeatureStatus.Rendered).Count.ShouldBe(1);
-        refused.Features.ShouldNotContain(entry =>
-            string.Equals(entry.Id, Features.F_LAY_Spill, StringComparison.Ordinal)
-            && entry.Status == FeatureStatus.Approximated);
-
-        static CompatibilityReport RanOutOfRange() => Report(
-            Of(
-                [PlainRow(1, TestSheets.Text("A1", SpillsPastFourColumns)), PlainRow(3, Number("D3", 1.0))],
-                columns: [Narrow(1, 4)]),
-            Xf());
-
-        static CompatibilityReport StoppedAtAValue() => Report(
-            Of(
-                [PlainRow(1, TestSheets.Text("A1", SpillsPastFourColumns), Number("D1", 1.0))],
-                columns: [Narrow(1, 4)]),
-            Xf());
+        // The same text in the workbook's own font reaches the end of the range and loses nothing.
+        CompatibilityReport whole = Report(
+            Of([PlainRow(1, TestSheets.Text("A1", SpillsPastFourColumns))], columns: [Narrow(1, 40)]), Xf());
+        Spill(whole, FeatureStatus.Rendered).Count.ShouldBe(1);
+        NoApproximatedSpill(whole);
     }
 
     /// <summary><c>F-LAY-spill</c>'s entry for one status, failing the test when it has none.</summary>
@@ -1888,12 +1860,9 @@ public sealed class CellContentLayoutTests
     [Fact]
     public void A_walk_that_ran_out_of_range_without_losing_ink_records_only_that_it_spilled()
     {
-        // OPEN-46's predicate has two halves and this is the second: the walk ends at exactly the
-        // trimmed edge the test above measures — column D, made significant by a number three rows
-        // down — but the neighbours it admitted were enough, so the block stops inside the allowed
-        // rect and that edge cost this cell no ink. §8.10 clips nothing, so there is no deviation to
-        // record and §4.2's unmeasured question never arises. The cell is the one above's with a
-        // shorter string and nothing else changed, which is what makes the pair a minimal one.
+        // The walk ends at the end of the automatic range — column D, there for the number three rows
+        // down — but the neighbours it admitted were enough, so that edge cost this cell no ink.
+        // §8.10 clips nothing, so there is no deviation to record.
         CompatibilityReport report = Report(
             Of(
                 [PlainRow(1, TestSheets.Text("A1", FitsInsideFourColumns)), PlainRow(3, Number("D3", 1.0))],
@@ -1911,10 +1880,7 @@ public sealed class CellContentLayoutTests
     public void A_print_area_the_workbook_stated_reaches_no_trimmed_edge_through_the_whole_pass()
     {
         // §4.1's rectangle came from the file, so the edge the walk stopped at is one the workbook
-        // drew and OPEN-46 does not reach it — the FS says so in §4.2, in the row itself and in the
-        // detail string. The sheet is the conjunction test's, character for character, with a
-        // `_xlnm.Print_Area` over exactly the rectangle §4.2 would have trimmed to: same geometry,
-        // same strip, same clip, and the only thing that moved is where the rectangle came from.
+        // drew, and a text cut there is cut in Excel too (§4.2).
         //
         // Sited here and not only on `CellSpill`, whose own test hands `TrimmedColumns` a null:
         // that pins what the walk does when it is TOLD the range was stated, and this pins that the
@@ -1937,13 +1903,8 @@ public sealed class CellContentLayoutTests
     [Fact]
     public void A_centred_cell_that_ran_out_at_the_grids_own_first_column_records_only_that_it_spilled()
     {
-        // FS-03 OPEN-46 asks whether an overflowing text cell makes "the cells its overflow reaches"
-        // significant for §4.2's trimming. A centred cell in column A overflows leftwards towards a
-        // side that HAS no cells — column A is the grid's own first column, so §4.2 trimmed nothing
-        // away there and none of the row's three candidate answers (widen to the end of the text,
-        // widen to the last column touched, do not widen) can move this clip. The row's scope
-        // sentence enumerates what stays silent "because each of those is an edge the workbook itself
-        // drew"; this is one the FORMAT draws, and the row's question has no subject at it.
+        // A centred cell in column A overflows leftwards towards a side that has no cells: column A is
+        // the grid's own first column, an edge the format draws and Excel cuts at as well.
         //
         // The rightward half of the same cell is the control, and it is why this shape is the one
         // worth siting the claim on: B and C admit, D holds a number and refuses, so §8.8 demonstrably
@@ -1980,7 +1941,7 @@ public sealed class CellContentLayoutTests
     {
         // The printed range begins at A1 (FS-03 §4.2), so the empty columns before a sheet's first cell
         // are on the page and take its text, as they do in Excel. The text is still wider than the two of
-        // them, and that clip is at column A: an edge the format draws, which OPEN-46 does not ask about.
+        // them, and that clip is at column A: an edge the format draws.
         CompatibilityReport report = Report(
             Of([PlainRow(1, TestSheets.Text("C1", SpillsPastFourColumns))], columns: [Narrow(1, 6)]),
             Aligned(HorizontalAlignment.Right));
@@ -1992,32 +1953,13 @@ public sealed class CellContentLayoutTests
         NoApproximatedSpill(report);
     }
 
-    [Fact]
-    public void The_detail_names_the_open_row_FS_03s_table_holds_for_this_clip()
-    {
-        // The entry's whole job is to point at the rule nobody has measured, so the id in the
-        // string and the id in the table are one fact and not two. Three ways for them to come
-        // apart, all three closed here: the detail can cite a row nobody filed, the row can be
-        // renumbered under a detail nobody re-read, and a renumbering can hand this id to a
-        // DIFFERENT rule. None of that is hypothetical — this clip was written against OPEN-44
-        // and the table moved it, so the string and the table have already disagreed once.
-        CellContentLayout.SpillTrimEdgeApproximatedDetail.ShouldContain(OpenRow, Case.Sensitive);
-
-        string filed = RepoPaths.Lines(Fs03)
-            .Single(line => line.StartsWith($"| {OpenRow} |", StringComparison.Ordinal));
-
-        // …and it is THIS rule's row: the table names the one arm a ruling moves, so the row and
-        // the code point at each other rather than both at an id.
-        filed.ShouldContain("RightAtTrimEdge", Case.Sensitive);
-    }
-
     /// <summary>An <c>xf</c> stating one <c>@horizontal</c> and nothing else (FS-01 §6.8).</summary>
     /// <param name="horizontal">The alignment §8.2 resolves and §8.8 step 1 reads a direction off.</param>
     /// <returns>The format.</returns>
     private static CellFormat Aligned(HorizontalAlignment horizontal) =>
         Xf() with { Alignment = CellAlignment.Default with { Horizontal = horizontal } };
 
-    /// <summary>Asserts §8.8 recorded no OPEN-46 occurrence for any cell of a run.</summary>
+    /// <summary>Asserts that no cell of a run records a text lost at the end of the range.</summary>
     /// <param name="report">The sealed report.</param>
     private static void NoApproximatedSpill(CompatibilityReport report) => report.Features.ShouldNotContain(
         entry => string.Equals(entry.Id, Features.F_LAY_Spill, StringComparison.Ordinal)
