@@ -156,7 +156,7 @@ over one out-of-order series child, measured on `CHT/detect-families`' first dra
 ### Desktop Excel verdict
 
 `spec/excel-verdicts.json` carries the row: **`opens`**, probed with the probe verb on the committed
-bytes at Excel 16.0.20430. Nothing in this package is meant to be refused — three ordinary sheets,
+bytes at Excel 16.0.20625. Nothing in this package is meant to be refused — three ordinary sheets,
 each with an ordinary line chart.
 
 ## Assertions

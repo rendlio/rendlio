@@ -14,7 +14,7 @@ golden that moves says **the ladder** moved — §3.1's own arithmetic is
 **One chart per sheet.** A `twoCellAnchor` below a three-row grid puts each frame whole on its own
 Letter page, so a case's ticks are read off one page and no case can be confused with its neighbour.
 The plot's margins are the ones desktop Excel leaves (FS-05 §4.9), stated sheet by sheet in
-`ChartFixtureCharts`.
+`ChartFixtureCharts`. One is not: the margin under the plot of `NoData`, below.
 
 ## The table §5 steps 1–8 produce
 
@@ -81,7 +81,8 @@ no points, **not** a series with no cache: W4001 is not raised (`CHT/no-cache-de
 lives) and §5 step 1 gives the axis `0 … 1` at `0.1`, going straight to step 8 — eleven ticks. Its
 `c:f` names the first row under the header, which is empty. **Desktop Excel labels this sheet otherwise:
 `0 … 1.2` every `0.2`** (build 16.0.20625, 30 December 2026). `0 … 1` at `0.1` is what it gives data that
-is all zeros.
+is all zeros. **It also leaves 12.9 pt under the plot, where 25.1 pt are left here:** no category of this
+sheet has a name, and Excel keeps a line for the names only when at least one of them is there.
 
 ## Expected report
 
