@@ -110,9 +110,9 @@ Excel's PDFs can be made anew on Windows with a licensed Excel
 (`dotnet run --project tests/Rendlio.Harness.OracleRunner -- export`), and the workbooks from where they come from
 ([`tools/corpus-mirror`](../../tools/corpus-mirror/README.md)).
 
-The scoring survives the whole set. Two sentences that stood here said otherwise; a page too large to
-rasterise is refused by name (`HRN023`), and a file that takes longer than a quarter of an hour is given up
-by name (`HRN024`). In this run neither happened.
+The scoring survives the whole set. A page too large to rasterise is refused by name (`HRN023`), and a file that takes
+longer than a quarter of an hour is given up by name (`HRN024`); in this run neither happened. Of the one file with
+more than 2,000 pages, as many as Excel prints, page 1 alone is compared (`HRN025`), so it has no band.
 
 ## On every change, and every night
 

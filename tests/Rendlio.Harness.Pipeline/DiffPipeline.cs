@@ -370,6 +370,20 @@ internal static class DiffPipeline
             return unequal;
         }
 
+        if (PdfRaster.PageCount(oracleBytes) is > RasterConstants.MaxDocumentPages and { } pages)
+        {
+            return RasterRefused(
+                request,
+                candidate,
+                new RasterResult(null, Hrn.TooLong(request.CorpusId, pages))
+                {
+                    NotMeasured = "FS-13 §3 step 2: so many pages are not compared in the time a file has."
+                        + " No score.json is emitted; page 1 is measured by itself.",
+                },
+                RasterCacheOutcome.None,
+                RasterCacheOutcome.None);
+        }
+
         (RasterResult oracle, RasterCacheOutcome oracleCache) = Rasterise(
             cache,
             OracleKey(request, oracleBytes),
@@ -409,7 +423,7 @@ internal static class DiffPipeline
         ct.ThrowIfCancellationRequested();
 
         IReadOnlyList<RasterPagePair> pairs = RasterPairing.Pair(oracle.Document, rendered2.Document);
-        IReadOnlyList<MediaBoxDelta> deltas = [.. pairs.Select(static pair => pair.Delta)];
+        IReadOnlyList<MediaBoxDelta> deltas = RasterPairing.Deltas(oracle.Document, rendered2.Document);
 
         // ---- Step 5: text-layer diff -------------------------------------------------------------
         // Step 4 is not run here and step 5 does not wait for it. FS-13 §3 step 4 depends on step 5

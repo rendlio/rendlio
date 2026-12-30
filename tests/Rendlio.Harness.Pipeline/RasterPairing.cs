@@ -83,8 +83,7 @@ internal static class RasterPairing
                 nameof(candidate));
         }
 
-        var pairs = new List<RasterPagePair>(oracle.PageCount);
-        for (int index = 0; index < oracle.PageCount; index++)
+        var pairs = new OnDemandList<RasterPagePair>(oracle.PageCount, index =>
         {
             RasterPage left = oracle.Pages[index];
             RasterPage right = candidate.Pages[index];
@@ -92,14 +91,25 @@ internal static class RasterPairing
             int width = Math.Max(left.WidthPx, right.WidthPx);
             int height = Math.Max(left.HeightPx, right.HeightPx);
 
-            pairs.Add(new RasterPagePair(
-                index + 1,
-                Pad(left, width, height),
-                Pad(right, width, height),
-                new MediaBoxDelta(index + 1, right.WidthPt - left.WidthPt, right.HeightPt - left.HeightPt)));
-        }
+            return new RasterPagePair(index + 1, Pad(left, width, height), Pad(right, width, height), Delta(oracle, candidate, index));
+        });
 
-        return pairs;
+        // Of a long document no page is kept: each pair is drawn when step 4 comes to it.
+        return oracle.PageCount > RasterConstants.MaxPagesHeld ? pairs : [.. pairs];
+    }
+
+    /// <summary>Step 2's media-box deltas, page by page, without drawing one.</summary>
+    /// <param name="oracle">Excel's document.</param>
+    /// <param name="candidate">The engine's, of as many pages.</param>
+    /// <returns>One delta to a page.</returns>
+    internal static IReadOnlyList<MediaBoxDelta> Deltas(RasterDocument oracle, RasterDocument candidate) =>
+        [.. Enumerable.Range(0, oracle.PageCount).Select(index => Delta(oracle, candidate, index))];
+
+    private static MediaBoxDelta Delta(RasterDocument oracle, RasterDocument candidate, int index)
+    {
+        (double excelWidth, double excelHeight) = oracle.Size(index);
+        (double width, double height) = candidate.Size(index);
+        return new MediaBoxDelta(index + 1, width - excelWidth, height - excelHeight);
     }
 
     /// <summary>

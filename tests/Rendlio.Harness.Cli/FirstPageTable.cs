@@ -58,9 +58,9 @@ internal sealed record FirstPageRow(
     /// <summary>The row of a compared file.</summary>
     /// <param name="id">The corpus id.</param>
     /// <param name="facts">What page 1 showed.</param>
-    /// <param name="band">RUBRIC §6's band.</param>
+    /// <param name="band">RUBRIC §6's band, or null for a file of which page 1 alone was compared.</param>
     /// <returns>The row.</returns>
-    internal static FirstPageRow Of(string id, FirstPageFacts facts, char band) =>
+    internal static FirstPageRow Of(string id, FirstPageFacts facts, char? band) =>
         new(
             id,
             FirstPageOutcomes.Compared,
@@ -69,7 +69,7 @@ internal sealed record FirstPageRow(
             facts.Pages,
             facts.WordsMissing,
             facts.WordsExtra,
-            band.ToString(),
+            band?.ToString(),
             facts.Reason?.Kind,
             facts.Reason?.Text);
 }

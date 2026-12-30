@@ -875,7 +875,15 @@ internal static class ScoreRun
                 }
 
                 stderr.WriteLine("  " + unmeasured);
-                return new Measured(null, true, false) { EngineVersion = adapter.Version };
+
+                // Page 1 needs one page of each side, whatever the rest is.
+                FirstPageFacts first = FirstPage.Measure(
+                    excel, await File.ReadAllBytesAsync(candidate, ct).ConfigureAwait(false), ct);
+                return new Measured(null, true, false)
+                {
+                    Row = first.Likeness is null ? null : FirstPageRow.Of(id, first, band: null),
+                    EngineVersion = adapter.Version,
+                };
             }
 
             // Step 4. The workbook probe source is FS-13 §3 step 4's third, and this run HAS a workbook

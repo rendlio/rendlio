@@ -111,6 +111,16 @@ internal static class RasterConstants
     /// </remarks>
     internal static readonly int MaxPagePixels = Array.MaxLength / 4;
 
+    /// <summary>How many drawn pages of one document are kept in memory; a longer document is drawn page by page.</summary>
+    internal const int MaxPagesHeld = 8;
+
+    /// <summary>How many pages a document may have for all of them to be compared.</summary>
+    /// <remarks>
+    /// A file has a quarter of an hour, and 1,821 pages of Letter take six minutes of it by themselves (2026-12-29). A
+    /// file that ends in time only on a quiet machine would be in one table and not in the next.
+    /// </remarks>
+    internal const int MaxDocumentPages = 2000;
+
     /// <summary>
     /// How many pixels a media box of the given size rasterises to at <see cref="Dpi"/>.
     /// </summary>
@@ -161,6 +171,15 @@ internal sealed record RasterDocument(IReadOnlyList<RasterPage> Pages)
 {
     /// <summary>How many pages the document has — FS-13 §3 step 3's input.</summary>
     internal int PageCount => Pages.Count;
+
+    /// <summary>The media boxes in points, where they are known without drawing the pages.</summary>
+    internal IReadOnlyList<(double WidthPt, double HeightPt)>? Sizes { get; init; }
+
+    /// <summary>One page's media box in points.</summary>
+    /// <param name="index">The page, from 0.</param>
+    /// <returns>Its width and height.</returns>
+    internal (double WidthPt, double HeightPt) Size(int index) =>
+        Sizes is null ? (Pages[index].WidthPt, Pages[index].HeightPt) : Sizes[index];
 }
 
 /// <summary>What one rasterisation produced: a document, or the HRN that says why not.</summary>
@@ -336,6 +355,17 @@ internal static class PdfRaster
             {
                 return Refused(name, index + 1, widthsPt[index], heightsPt[index]);
             }
+        }
+
+        // A long document is drawn page by page as step 4 takes its pages, and none is kept.
+        if (pageCount > RasterConstants.MaxPagesHeld)
+        {
+            var drawn = new OnDemandList<RasterPage>(pageCount, index =>
+            {
+                ct.ThrowIfCancellationRequested();
+                return Drawn(pdf, name, index, widthsPt[index], heightsPt[index]);
+            });
+            return new RasterResult(new RasterDocument(drawn) { Sizes = [.. widthsPt.Zip(heightsPt)] }, null);
         }
 
         var pages = new List<RasterPage>(pageCount);
@@ -519,6 +549,14 @@ internal static class PdfRaster
             return new RasterPage(bitmap.Width, bitmap.Height, widthPt, heightPt, rgb, Luma(rgb));
         }
     }
+
+    /// <summary>One page of a long document, or the exception that ends the file: its pages are drawn while they are compared.</summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    [System.Runtime.Versioning.SupportedOSPlatform("linux")]
+    [System.Runtime.Versioning.SupportedOSPlatform("macos")]
+    private static RasterPage Drawn(byte[] pdf, string name, int index, double widthPt, double heightPt) =>
+        RasterisePage(pdf, index, widthPt, heightPt)
+        ?? throw new InvalidOperationException(FormattableString.Invariant($"pdfium does not draw page {index + 1} of {name}."));
 
     /// <summary>The sizes of a document's pages, without rasterising any of them.</summary>
     /// <param name="pdf">The document.</param>

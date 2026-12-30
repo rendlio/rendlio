@@ -108,11 +108,10 @@ internal sealed record HarnessDiagnostic(HrnCode Code, string Message)
 /// <c>ReportBuilder</c> here would have to arrive with a <c>ProjectReference</c> of its own.</para>
 /// <para><strong>Why the table lives in this project and not in the binary that emits most of
 /// it.</strong> There are three emitters and one contract. The FS-13 §7 verbs reach twenty of the
-/// twenty-four rows — <c>HRN024</c> is the newest of them, and it is the scoring loop's own rather
+/// twenty-five rows — <c>HRN024</c> is the newest of them, and it is the scoring loop's own rather
 /// than a step's, because the budget it reports belongs to the loop that timed the file and not to
-/// whichever step was running when it expired. The §3 pipeline reaches step 2's two —
-/// <c>HRN004</c> and, since FS-13
-/// <c>OPEN-36</c>, <c>HRN023</c> — and, since step 4 and step 5, the four
+/// whichever step was running when it expired. The §3 pipeline reaches step 2's three —
+/// <c>HRN004</c>, <c>HRN023</c> (FS-13 <c>OPEN-36</c>) and <c>HRN025</c> — and, since step 4 and step 5, the four
 /// rows no verb emits for itself: <c>HRN013</c>, because a region source is consulted inside the
 /// pipeline and a verb only ever sees the diagnostic it hands back, and <c>HRN014</c>,
 /// <c>HRN015</c> and <c>HRN016</c>, which are step 5's reading of a text layer. The third is the
@@ -352,6 +351,20 @@ internal static class Hrn
             HrnSeverity.Error,
             "Scoring budget exceeded for {id}: FS-13 §3 was still running after the {budget} budget");
 
+    /// <summary>
+    /// Two documents of equal length and more pages than are compared in the time a file has
+    /// (<see cref="RasterConstants.MaxDocumentPages"/>).
+    /// </summary>
+    /// <remarks>
+    /// Error severity, as <see cref="RasterBudgetExceeded"/>, whose limit is one page's: neither side is compared,
+    /// so there is no band. Page 1 is measured by itself and keeps its row in the table.
+    /// </remarks>
+    internal static readonly HrnCode DocumentTooLong =
+        new(
+            "HRN025",
+            HrnSeverity.Error,
+            "Document too long for {id}: {n} pages exceed the {limit} pages that are compared");
+
     /// <summary>The whole table, in code order. Every diagnostic the harness can emit comes from here.</summary>
     internal static readonly IReadOnlyList<HrnCode> All =
     [
@@ -379,6 +392,7 @@ internal static class Hrn
         BatteryIdentityLeak,
         RasterBudgetExceeded,
         ScoringBudgetExceeded,
+        DocumentTooLong,
     ];
 
     /// <summary>HRN001 — an export that threw, or timed out twice (FS-13 §2.2 rule 1).</summary>
@@ -743,6 +757,23 @@ internal static class Hrn
         ArgumentNullException.ThrowIfNull(budget);
 
         return new HarnessDiagnostic(ScoringBudgetExceeded, ScoringBudgetExceeded.Format(id, budget));
+    }
+
+    /// <summary>HRN025 — two documents of equal length are too long to compare in the time a file has.</summary>
+    /// <param name="id">The corpus id.</param>
+    /// <param name="pages">How many pages each of them has.</param>
+    /// <returns>The diagnostic.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="id"/> is null.</exception>
+    internal static HarnessDiagnostic TooLong(string id, int pages)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+
+        return new HarnessDiagnostic(
+            DocumentTooLong,
+            DocumentTooLong.Format(
+                id,
+                pages.ToString(CultureInfo.InvariantCulture),
+                RasterConstants.MaxDocumentPages.ToString(CultureInfo.InvariantCulture)));
     }
 
     /// <summary>HRN019 — a recorded waiver is past its expiry date (FS-13 §4.2 rule 3).</summary>

@@ -155,6 +155,7 @@ public sealed class PipelineContractTests
                 {
                     Hrn.Rasterisation("oracle.pdf", 1),
                     Hrn.RasterBudget("oracle.pdf", 1, 14400, 14400),
+                    Hrn.TooLong(HarnessPairs.IdenticalPair, 1501),
                     set.Diagnostics.ShouldHaveSingleItem(),
                     Hrn.TextOrder(HarnessPairs.IdenticalPair, 1, "right-to-left script"),
                     Hrn.TextExtraction(HarnessPairs.IdenticalPair, "oracle: PdfDocumentFormatException"),
@@ -164,13 +165,13 @@ public sealed class PipelineContractTests
                 .Order(StringComparer.Ordinal),
         ];
 
-        emitted.ShouldBe(["HRN004", "HRN013", "HRN014", "HRN015", "HRN016", "HRN023"]);
+        emitted.ShouldBe(["HRN004", "HRN013", "HRN014", "HRN015", "HRN016", "HRN023", "HRN025"]);
 
         // The denominator, and it is load-bearing rather than decorative: with a row missing from
         // the table the complement below would still be eighteen, so the split would read as intact
-        // over a table that had lost one of the rows this row is about. That the twenty-four are
-        // FS-13's twenty-four is HrnTableTests' claim, not this one's.
-        Hrn.All.Count.ShouldBe(24, "Hrn.All carries twenty-four rows");
+        // over a table that had lost one of the rows this row is about. That the twenty-five are
+        // FS-13's twenty-five is HrnTableTests' claim, not this one's.
+        Hrn.All.Count.ShouldBe(25, "Hrn.All carries twenty-five rows");
         Hrn.All
             .Count(code => !emitted.Contains(code.Id, StringComparer.Ordinal))
             .ShouldBe(

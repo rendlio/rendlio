@@ -276,6 +276,33 @@ public sealed class DiffPipelineTests
         }
     }
 
+    [Theory]
+    [InlineData(RasterConstants.MaxDocumentPages + 1, "HRN025")]
+    [InlineData(3, null)]
+    public async Task Two_documents_too_long_to_hold_are_refused_before_a_page_of_them_is_drawn(int pages, string? code)
+    {
+        DirectoryInfo temp = Directory.CreateTempSubdirectory("rendlio-harness-pipeline-");
+        try
+        {
+            string document = Path.Combine(temp.FullName, "long.pdf");
+            File.WriteAllBytes(
+                document,
+                MinimalPdf.Write(new MinimalPdfDocument(72, 72, [], [.. Enumerable.Repeat(MinimalPdfPage.OfText(), pages)])));
+
+            DiffPipelineState state = await DiffPipeline.RunAsync(
+                new DiffPipelineRequest("harness-long-document", document, document), adapter: null);
+
+            state.Diagnostics.Select(static diagnostic => diagnostic.Code.Id).ShouldBe(code is null ? [] : [code]);
+            (state.NotMeasured is null).ShouldBe(code is null);
+            state.Findings.ShouldBeEmpty();
+            (state.Pages?.Oracle).ShouldBe(code is null ? pages : null);
+        }
+        finally
+        {
+            temp.Delete(recursive: true);
+        }
+    }
+
     /// <summary>
     /// An <em>oracle</em> past the raster budget is the same refusal, and this is the side on which
     /// getting it wrong is worst (FS-13 <c>OPEN-36</c>).
