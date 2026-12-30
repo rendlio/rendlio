@@ -45,7 +45,7 @@ internal static class LinkFormulaAddress
         LinkTargets workbook,
         int depth)
     {
-        if (!expression.Contains("HYPERLINK", StringComparison.OrdinalIgnoreCase))
+        if (!FormulaText.CallsHyperlink(expression))
         {
             return (true, null);
         }
@@ -133,7 +133,7 @@ internal static class LinkFormulaAddress
     private static bool Closes(string text)
     {
         int depth = 0;
-        foreach ((char character, _) in Outside(text))
+        foreach ((char character, _) in FormulaText.Outside(text))
         {
             depth += character switch { '(' or '{' => 1, ')' or '}' => -1, _ => 0 };
             if (depth < 0)
@@ -145,13 +145,13 @@ internal static class LinkFormulaAddress
         return depth == 0;
     }
 
-    /// <summary>Cuts at a character wherever it stands outside of texts, sheet names, parentheses and braces.</summary>
+    /// <summary>Cuts at a character wherever it stands outside of texts, names, parentheses and braces.</summary>
     private static List<string> Split(string text, char separator)
     {
         List<string> parts = [];
         int from = 0;
         int depth = 0;
-        foreach ((char character, int at) in Outside(text))
+        foreach ((char character, int at) in FormulaText.Outside(text))
         {
             depth += character switch { '(' or '{' => 1, ')' or '}' => -1, _ => 0 };
             if (character == separator && depth == 0)
@@ -163,29 +163,6 @@ internal static class LinkFormulaAddress
 
         parts.Add(text[from..]);
         return parts;
-    }
-
-    /// <summary>The characters outside of a text in quotation marks or a sheet name in apostrophes.</summary>
-    /// <remarks>A doubled mark inside ends the text and begins the next one, which comes to the same.</remarks>
-    private static IEnumerable<(char Character, int At)> Outside(string text)
-    {
-        char quote = '\0';
-        for (int at = 0; at < text.Length; at++)
-        {
-            char character = text[at];
-            if (quote != '\0')
-            {
-                quote = character == quote ? '\0' : quote;
-            }
-            else if (character is '"' or '\'')
-            {
-                quote = character;
-            }
-            else
-            {
-                yield return (character, at);
-            }
-        }
     }
 
     /// <summary>A text in quotation marks, with each doubled one inside it single.</summary>

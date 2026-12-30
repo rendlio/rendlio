@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security;
 using System.Text;
 using Rendlio.Model;
 using Rendlio.Report;
@@ -373,6 +374,44 @@ public sealed class DetectOnlyContentTests
             new CellValue.Number(4),
             XfIndex: null,
             new CellFormula(FormulaKind.Shared, HasCachedValue: true, Text: null)));
+    }
+
+    [Theory]
+    [InlineData("HYPERLINK(B1)", true)]
+    [InlineData("1+hyperlink(B1)", true)]
+    [InlineData("IF(LEN(\"a \"\"b\")=4,HYPERLINK(B1),'It''s 2026'!B1)", true)]
+    [InlineData("IF(Table1[a']b'[c]=1,HYPERLINK(B1),1)", true)]
+
+    // A sheet, a defined name, a column and other functions that have the word in their name.
+    [InlineData("VLOOKUP(A2,Hyperlinks!$A$1:$B$3,2,FALSE)", false)]
+    [InlineData("Hyperlinks!B2", false)]
+    [InlineData("Hyperlink!B2", false)]
+    [InlineData("'Hyperlinks 2026'!B2", false)]
+    [InlineData("'HYPERLINK('!B2", false)]
+    [InlineData("COUNTA(Hyperlinks!A1:A3)", false)]
+    [InlineData("MyHyperlinks", false)]
+    [InlineData("Hyperlink+(1)", false)]
+    [InlineData("Table1[Hyperlink]", false)]
+    [InlineData("Table1[[#This Row],[HYPERLINK(1)]]", false)]
+    [InlineData("HyperlinkText(B1)", false)]
+    [InlineData("MYHYPERLINK(B1)", false)]
+    [InlineData("\u00DCHYPERLINK(B1)", false)]
+    [InlineData("MY_HYPERLINK(B1)", false)]
+    [InlineData("MY.HYPERLINK(B1)", false)]
+    [InlineData("\\HYPERLINK(B1)", false)]
+    [InlineData("A1HYPERLINK(B1)", false)]
+
+    // The word in a text.
+    [InlineData("SUBSTITUTE(B1,\"hyperlink\",\"x\")", false)]
+    [InlineData("LEN(\"HYPERLINK(\")", false)]
+    [InlineData("\"say \"\"HYPERLINK(\"\" now\"", false)]
+    public void Only_a_call_of_HYPERLINK_makes_a_link_formula(string formula, bool call)
+    {
+        FormulaText.CallsHyperlink(formula).ShouldBe(call);
+
+        Read($"""<sheetData><row r="1"><c r="A1" t="str"><f>{SecurityElement.Escape(formula)}</f><v>x</v></c></row></sheetData>""")
+            .Only.Sheet.LinkFormulas.Select(static kept => kept.Text)
+            .ShouldBe(call ? [formula] : []);
     }
 
     [Fact]

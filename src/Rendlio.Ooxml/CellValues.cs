@@ -252,7 +252,7 @@ internal sealed class TypedCellValueReader : ICellValueReader
     private const int MaxFormulaLength = 8_192;
 
     private static string? LinkTextOf(string text) =>
-        text.Length <= MaxFormulaLength && text.Contains("HYPERLINK", StringComparison.OrdinalIgnoreCase)
+        text.Length <= MaxFormulaLength && FormulaText.CallsHyperlink(text)
             ? text
             : null;
 
