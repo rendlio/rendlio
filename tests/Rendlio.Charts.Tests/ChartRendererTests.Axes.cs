@@ -441,7 +441,57 @@ public sealed partial class ChartRendererTests
         Widest(StyledTitle("Region")).ShouldBeInRange(cap - (Line10 / 2.0) - Letter, cap - (Line10 / 2.0));
     }
 
+    /// <summary>
+    /// §5: a line beside bars is half of what the chart has there, less 2 pt: a chart with room for a label of one
+    /// word has it on one line, and one a point narrower breaks it.
+    /// </summary>
+    /// <remarks>
+    /// Nothing but the category labels is beside or under these bars, so the chart's width is the two insets of
+    /// 11 pt, the 2 pt, and twice the label.
+    /// </remarks>
+    [Fact]
+    public void A_line_beside_bars_is_half_the_chart_less_two_points()
+    {
+        const string Label = "Donaudampfschifffahrt";
+        ChartPlot bars = ColumnPlot() with { BarDir = BarDirection.Bar, Series = [Named([Label, "B"], [10.0, 5.0])] };
+        ChartSpace chart = Chart(bars, [Axes()[0], Axes()[1] with { TickLabelPosition = TickLabelPosition.None }]);
+        double whole = 22.0 + 2.0 + (2.0 * Advance(Text(PaintIn(360.0, 240.0, chart), Label)));
+
+        string[] Lines(double width)
+        {
+            using var one = new ChartRendererTests();
+            return [.. one.PaintIn(width, 240.0, chart).OfType<IrTextOp>().Select(static op => op.Unicode)];
+        }
+
+        Lines(whole + 0.5).ShouldBe([Label, "B"]);
+        Lines(whole - 0.5).ShouldBe([Label[..^1], Label[^1..], "B"]);
+    }
+
     // ------------------------------------------------------------- the marks ---
+
+    /// <summary>
+    /// §5 step 7: an axis that leaves out every n-th label for want of room keeps the minor marks it had: five to
+    /// the unit it was divided by, and none only where a label's own mark is.
+    /// </summary>
+    [Fact]
+    public void An_axis_with_fewer_labels_keeps_its_minor_marks()
+    {
+        ChartPlot bars = ColumnPlot() with { BarDir = BarDirection.Bar, Series = [Named(["A", "B"], [95_000_000.0, 47_500_000.0])] };
+        IReadOnlyList<ChartAxis> axes = [Axes()[0], Axes()[1] with { MinorTickMark = TickMark.Outside }];
+
+        IReadOnlyList<IrOp> ops = PaintIn(280.0, 120.0, Chart(bars, axes));
+
+        // 0 to 100 million by 20, of which 0, 40 and 80 have a label: a minor mark is every 4 million.
+        ops.OfType<IrTextOp>().Select(static op => op.Unicode).Where(IsNumber).ShouldBe(["0", "40000000", "80000000"]);
+        IrRect plot = PlotOf(ops);
+        double[] minor =
+        [
+            .. ops.OfType<IrLineOp>()
+                .Where(static op => op.X1 == op.X2 && Math.Abs(op.Y2 - op.Y1 - 2.35) < 1e-9)
+                .Select(op => (op.X1 - plot.X) / plot.W * 25.0),
+        ];
+        minor.ShouldBe([.. Enumerable.Range(1, 25).Where(static at => at % 10 != 0).Select(static at => (double)at)], 0.001);
+    }
 
     /// <summary>§5: a major mark is 3.15 pt long and a minor one 2.35, on the side or the sides its token says.</summary>
     [Theory]

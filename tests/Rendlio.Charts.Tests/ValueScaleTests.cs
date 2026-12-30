@@ -183,6 +183,32 @@ public sealed class ValueScaleTests
         divisions.ShouldBeLessThanOrEqualTo(10);
     }
 
+    /// <summary>
+    /// Step 7 on an axis with room for one division: it is brought down to one, or to two where zero is inside it —
+    /// it has a tick there whatever its unit, so a larger unit would only make the plot emptier. The same where the
+    /// file states an end.
+    /// </summary>
+    [Theory]
+    [InlineData(12.0, 20.0, null, 0.0, 50.0, 50.0)]
+    [InlineData(-20.0, -12.0, null, -50.0, 0.0, 50.0)]
+    [InlineData(-20.0, 30.0, null, -50.0, 50.0, 50.0)]
+    [InlineData(-3.0, 900.0, null, -1000.0, 1000.0, 1000.0)]
+    [InlineData(-5.0, 15.0, -20.0, -20.0, 20.0, 20.0)]
+    public void Step_7_stops_at_one_division_and_at_two_across_zero(
+        double lowest,
+        double highest,
+        double? statedMin,
+        double min,
+        double max,
+        double unit)
+    {
+        ValueScaleFactory.Create(
+            new ValueRange(lowest, highest),
+            new AxisScaling(statedMin, null, null, false),
+            null,
+            maxDivisions: 1).Scale.ShouldBe(new ValueScale(min, max, unit, false));
+    }
+
     /// <summary>Step 8: each explicit value replaces its computed one.</summary>
     [Fact]
     public void Step_8_lets_an_explicit_min_max_and_unit_each_override_their_computed_value()

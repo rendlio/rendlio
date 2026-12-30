@@ -153,6 +153,27 @@ public sealed partial class ChartRendererTests
         Text(ops, "line").ShouldNotBeNull();
     }
 
+    /// <summary>
+    /// §9: a sample's marker is the series', at most 6 pt — or 0.6 of the legend's text, where that is more: 8 pt are
+    /// drawn whole beside text of 16 pt, and 12 are not.
+    /// </summary>
+    [Theory]
+    [InlineData(10.0, 5, 5.0)]
+    [InlineData(10.0, 8, 6.0)]
+    [InlineData(8.0, 8, 6.0)]
+    [InlineData(16.0, 8, 8.0)]
+    [InlineData(16.0, 12, 9.6)]
+    public void A_samples_marker_is_as_large_as_the_text_beside_it_allows(double textPt, int markerPt, double drawnPt)
+    {
+        ChartLegend legend = RightLegend() with { TxPr = new TextProps(null, textPt, null, null, null, null, false, false) };
+        ChartSeries series = Line(0, "marked", [10.0, 20.0], new Marker("circle", markerPt, null, null));
+
+        IReadOnlyList<IrOp> ops = Paint(Chart(LinePlot(series), Axes()) with { Legend = legend });
+
+        double[] across = [.. Circles(ops, Accent1).Select(static circle => circle.Path[0].Args[0] - circle.Path[2].Args[4])];
+        across.ShouldBe([markerPt, markerPt, drawnPt], 1e-9, "two points as stated, and the sample");
+    }
+
     // ------------------------------------------------------------ the place ---
 
     /// <summary>
