@@ -342,7 +342,8 @@ internal static class SfntSubsetWriter
 
     /// <summary>
     /// FS-06 §11.4's <c>cmap</c>: every retained gid's original code points, in a format 4 subtable
-    /// and — when any of them is above the BMP — a format 12 one beside it.
+    /// and — when any of them is above the BMP — a format 12 one beside it, or in a format 12 one alone
+    /// when format 4 cannot hold them.
     /// </summary>
     /// <remarks>
     /// The format 12 subtable, when present, carries <em>every</em> mapping rather than only the
@@ -373,32 +374,35 @@ internal static class SfntSubsetWriter
             }
         }
 
-        byte[] format4 = WriteFormat4(bmp);
-        byte[]? format12 = needsFormat12 ? WriteFormat12(mappings) : null;
-
-        int subtableCount = format12 is null ? 1 : 2;
-        int firstSubtable = CmapHeaderLength + (subtableCount * CmapEncodingRecordLength);
-
-        var cmap = new SfntWriter(firstSubtable + format4.Length + (format12?.Length ?? 0));
-        cmap.UInt16(0);
-        cmap.UInt16(subtableCount);
-
         // Encoding records ascend by (platformID, encodingID) as the format requires; encoding 1
-        // before encoding 10 is that order, not a coincidence of how the two were appended.
-        cmap.UInt16(WindowsPlatform);
-        cmap.UInt16(WindowsBmpEncoding);
-        cmap.UInt32((uint)firstSubtable);
-        if (format12 is not null)
+        // before encoding 10 is that order, not a coincidence of how the two are appended.
+        List<(int Encoding, byte[] Bytes)> subtables = [];
+        byte[]? format4 = WriteFormat4(bmp);
+        if (format4 is not null)
         {
-            cmap.UInt16(WindowsPlatform);
-            cmap.UInt16(WindowsFullEncoding);
-            cmap.UInt32((uint)(firstSubtable + format4.Length));
+            subtables.Add((WindowsBmpEncoding, format4));
         }
 
-        cmap.Write(format4);
-        if (format12 is not null)
+        if (needsFormat12 || format4 is null)
         {
-            cmap.Write(format12);
+            subtables.Add((WindowsFullEncoding, WriteFormat12(mappings)));
+        }
+
+        int offset = CmapHeaderLength + (subtables.Count * CmapEncodingRecordLength);
+        var cmap = new SfntWriter(offset + subtables.Sum(static subtable => subtable.Bytes.Length));
+        cmap.UInt16(0);
+        cmap.UInt16(subtables.Count);
+        foreach ((int encoding, byte[] bytes) in subtables)
+        {
+            cmap.UInt16(WindowsPlatform);
+            cmap.UInt16(encoding);
+            cmap.UInt32((uint)offset);
+            offset += bytes.Length;
+        }
+
+        foreach ((_, byte[] bytes) in subtables)
+        {
+            cmap.Write(bytes);
         }
 
         return cmap.ToArray();
@@ -415,8 +419,12 @@ internal static class SfntSubsetWriter
     /// already ends there.
     /// </remarks>
     /// <param name="mappings">Ascending BMP <c>(code point, glyph id)</c> pairs.</param>
-    /// <returns>The subtable bytes.</returns>
-    private static byte[] WriteFormat4(List<(int CodePoint, ushort GlyphId)> mappings)
+    /// <returns>
+    /// The subtable bytes, or <see langword="null"/> when the mappings need more than the 65,535 bytes the
+    /// format can declare. That is a large character set and not a fault of the font: some 31,000 characters
+    /// that do not stand in glyph order are enough, and Chinese fonts have them.
+    /// </returns>
+    private static byte[]? WriteFormat4(List<(int CodePoint, ushort GlyphId)> mappings)
     {
         var starts = new List<int>();
         var ends = new List<int>();
@@ -484,14 +492,7 @@ internal static class SfntSubsetWriter
         int length = glyphArrayStart + (2 * glyphArray.Count);
         if (length > ushort.MaxValue)
         {
-            // Format 4 declares its own length in a 16-bit field, so a subset whose retained
-            // mappings need more than 64 KiB of segments cannot be described by it at all. FS-06
-            // §11.2 makes format 4 mandatory, so this is a refusal rather than a silent switch to
-            // format 12 alone. Nothing in FS-06 §2's bundled set comes near it: the widest of the
-            // eight has 149 segments against the roughly 8190 this ceiling admits.
-            throw new SfntFormatException(
-                $"The retained mappings need a {length}-byte format 4 cmap subtable, which does not "
-                + "fit the format's 16-bit length field.");
+            return null;
         }
 
         var subtable = new SfntWriter(length);
@@ -534,16 +535,9 @@ internal static class SfntSubsetWriter
             }
 
             // The one offset in the format measured from where it was read rather than from the
-            // start of anything, so its own slot is the origin.
-            int distance = glyphArrayStart + (2 * slot.Value) - (idRangeOffsets + (2 * segment));
-            if (distance > ushort.MaxValue)
-            {
-                throw new SfntFormatException(
-                    $"A format 4 cmap segment needs an idRangeOffset of {distance}, which does not "
-                    + "fit the format's 16-bit field.");
-            }
-
-            subtable.UInt16(distance);
+            // start of anything, so its own slot is the origin. It is shorter than the subtable, so
+            // it fits where the subtable's length does.
+            subtable.UInt16(glyphArrayStart + (2 * slot.Value) - (idRangeOffsets + (2 * segment)));
         }
 
         foreach (ushort glyphId in glyphArray)

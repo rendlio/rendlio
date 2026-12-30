@@ -153,6 +153,56 @@ public sealed class UserFontTests
         run.Report.Fonts.Missing.ShouldBe([family]);
     }
 
+    [Theory]
+    [InlineData("cmap")]
+    [InlineData("GSUB")]
+    public void A_glyph_the_font_does_not_have_is_a_character_it_does_not_cover(string table)
+    {
+        // The character map, or a substitution, names glyph 50000 of a font with six. The font is good
+        // for everything else and stays in use; the one character comes from another font.
+        const ushort Nowhere = 50_000;
+        byte[] cmap = SyntheticSfnt.Cmap((
+            SyntheticSfnt.WindowsPlatform,
+            SyntheticSfnt.WindowsBmpEncoding,
+            SyntheticSfnt.SegmentedSubtable(('A', 'A', SubsetFaces.SimpleGid), ('C', 'C', table == "cmap" ? Nowhere : SubsetFaces.UnusedGid))));
+        byte[] face = table == "cmap"
+            ? SubsetFaces.TrueTypeWithCmap(cmap)
+            : SubsetFaces.TrueTypeWithCmap(cmap, ("GSUB", SubsetFaces.Substitution(SubsetFaces.UnusedGid, Nowhere)));
+        using TempFontDirectory directory = TempFontDirectory.Create().With("face.ttf", face);
+        using var run = new ShaperRun(TestOptions.WithFontsDirectory(directory.Path));
+
+        ShapedLine line = run.ShapeText("AC", SubsetFaces.Family);
+
+        run.Warnings(TextWarnings.FontFileUnreadable).ShouldBeEmpty();
+        line.Ops.Select(op => run.Resolver.GetFace(op.FontId).UsedFamily).ShouldBe([SubsetFaces.Family, FontResolver.LastResortFamily]);
+        line.Ops[0].Glyphs.ShouldHaveSingleItem().Gid.ShouldBe(SubsetFaces.SimpleGid);
+        line.Ops[1].Glyphs.ShouldHaveSingleItem().Gid.ShouldNotBe((ushort)0);
+        line.MissingGlyphCount.ShouldBe(0);
+        run.Warnings(TextWarnings.CharactersFromAnotherFont).ShouldHaveSingleItem();
+        new FontSubsetter(run.Resolver, run.Builder).SubsetAll(run.Shaper.Usage, TestLocations.Cell).Count.ShouldBe(2);
+    }
+
+    [Fact]
+    public void A_font_with_more_characters_than_format_4_can_list_is_found_shaped_and_embedded()
+    {
+        // 40,000 characters, no two neighbours in glyph order: a large Chinese font. Its whole character
+        // map does not fit into a format 4 table, and no document needs it to.
+        byte[] face = SubsetFaces.TrueTypeWithCmap(SyntheticSfnt.Cmap((
+            SyntheticSfnt.WindowsPlatform,
+            SyntheticSfnt.WindowsFullEncoding,
+            SyntheticSfnt.CoverageSubtable([.. Enumerable.Range(0, 40_000).Select(static index =>
+                ((uint)(0x3400 + index), (uint)(0x3400 + index), (uint)(1 + (index * 2 % 5))))]))));
+        using TempFontDirectory directory = TempFontDirectory.Create().With("face.ttf", face);
+        using var run = new ShaperRun(TestOptions.WithFontsDirectory(directory.Path));
+
+        ShapedLine line = run.ShapeText("中文", SubsetFaces.Family);
+
+        run.Report.Warnings.ShouldBeEmpty();
+        run.Resolver.GetFace(line.Ops.ShouldHaveSingleItem().FontId).Source.ShouldBe(FontSource.UserDir);
+        FontSubset subset = new FontSubsetter(run.Resolver, run.Builder).SubsetAll(run.Shaper.Usage, TestLocations.Cell).ShouldHaveSingleItem();
+        SubsetFaces.Cmap(subset.SubsetBytes.ToArray())[12]['中'].ShouldBe(line.Ops[0].Glyphs[0].Gid);
+    }
+
     [Fact]
     public void Every_bundled_face_passes_the_check_a_users_font_has_to_pass()
     {

@@ -32,12 +32,14 @@ internal sealed class ShapingFont : IDisposable
     private readonly Blob _blob;
     private readonly Face _face;
     private readonly Font _font;
+    private readonly ushort _glyphCount;
 
-    private ShapingFont(Blob blob, Face face, Font font, int unitsPerEm)
+    private ShapingFont(Blob blob, Face face, Font font, int unitsPerEm, ushort glyphCount)
     {
         _blob = blob;
         _face = face;
         _font = font;
+        _glyphCount = glyphCount;
         UnitsPerEm = unitsPerEm;
     }
 
@@ -51,8 +53,10 @@ internal sealed class ShapingFont : IDisposable
     /// </summary>
     /// <param name="fontBytes">The complete font file, as <c>ResolvedFont.FontBytes</c> carries it.</param>
     /// <returns>The opened face.</returns>
+    /// <exception cref="SfntFormatException">The font declares no <c>maxp</c> table.</exception>
     internal static ShapingFont Open(byte[] fontBytes)
     {
+        ushort glyphCount = SfntFont.Read(fontBytes).ReadGlyphCount();
         Blob? blob = null;
         Face? face = null;
         Font? font = null;
@@ -70,7 +74,7 @@ internal sealed class ShapingFont : IDisposable
             int unitsPerEm = face.UnitsPerEm;
             font.SetScale(unitsPerEm, unitsPerEm);
 
-            var opened = new ShapingFont(blob, face, font, unitsPerEm);
+            var opened = new ShapingFont(blob, face, font, unitsPerEm, glyphCount);
 
             // Ownership has moved into `opened`; the finally block below must not close what it
             // now holds.
@@ -115,6 +119,12 @@ internal sealed class ShapingFont : IDisposable
     /// granularity FS-06 §11.6's gid→unicode map wants: a ligature must carry the whole string it
     /// replaced, and a mark must not be swallowed into its base's entry.
     /// </para>
+    /// <para>
+    /// <b>A glyph the font does not have is glyph 0</b> (FS-06 §1). HarfBuzz hands on whatever id
+    /// <c>cmap</c> or a <c>GSUB</c> lookup names, also one past <c>maxp.numGlyphs</c>, and nothing after
+    /// it can draw, measure or embed that. As glyph 0 it is a character this font does not cover, and
+    /// §6.4 looks for a font that does.
+    /// </para>
     /// </remarks>
     /// <param name="text">The run's text — exactly the characters to shape.</param>
     /// <param name="script">The script §6.2 itemized this run to.</param>
@@ -139,7 +149,19 @@ internal sealed class ShapingFont : IDisposable
 
         buffer.AddUtf16(text);
         _font.Shape(buffer, ShapingFeatures.Fs06Section65);
-        return new ShapedGlyphs(buffer.GlyphInfos, buffer.GlyphPositions);
+
+        GlyphInfo[] infos = buffer.GlyphInfos;
+        GlyphPosition[] positions = buffer.GlyphPositions;
+        for (int index = 0; index < infos.Length; index++)
+        {
+            if (infos[index].Codepoint >= _glyphCount)
+            {
+                infos[index].Codepoint = 0;
+                positions[index].XAdvance = _font.GetHorizontalGlyphAdvance(0);
+            }
+        }
+
+        return new ShapedGlyphs(infos, positions);
     }
 
     /// <inheritdoc/>

@@ -105,7 +105,13 @@ internal static class SubsetFaces
     /// Every outline is a different length, so the rebuilt <c>loca</c> cannot be right by accident.
     /// </remarks>
     /// <returns>The font file.</returns>
-    internal static byte[] TrueType()
+    internal static byte[] TrueType() => TrueTypeWithCmap(BmpCmap());
+
+    /// <summary><see cref="TrueType"/> with another <c>cmap</c>, and with more tables when asked.</summary>
+    /// <param name="cmap">The <c>cmap</c> table.</param>
+    /// <param name="others">Tables <see cref="TrueType"/> does not have; their tags sort before <c>OS/2</c>.</param>
+    /// <returns>The font file.</returns>
+    internal static byte[] TrueTypeWithCmap(byte[] cmap, params (string Tag, byte[] Bytes)[] others)
     {
         (byte[] glyf, byte[] loca) = SyntheticSfnt.Outlines(
             SyntheticSfnt.SimpleGlyph(100),                                     // 0 — .notdef
@@ -117,16 +123,46 @@ internal static class SubsetFaces
 
         return SyntheticSfnt.Assemble(
             SyntheticSfnt.TrueTypeVersion,
-            ("OS/2", SyntheticSfnt.Os2(fsType: 0, fsSelection: 0x0040)),
-            ("cmap", BmpCmap()),
-            ("glyf", glyf),
-            ("head", SyntheticSfnt.Head(UnitsPerEm)),
-            ("hhea", SyntheticSfnt.Hhea(GlyphCount)),
-            ("hmtx", SyntheticSfnt.Hmtx(500, 501, 502, 503, 504, 505)),
-            ("loca", loca),
-            ("maxp", SyntheticSfnt.Maxp(GlyphCount)),
-            ("name", Name()),
-            ("post", SyntheticSfnt.Post()));
+            [
+                .. others,
+                ("OS/2", SyntheticSfnt.Os2(fsType: 0, fsSelection: 0x0040)),
+                ("cmap", cmap),
+                ("glyf", glyf),
+                ("head", SyntheticSfnt.Head(UnitsPerEm)),
+                ("hhea", SyntheticSfnt.Hhea(GlyphCount)),
+                ("hmtx", SyntheticSfnt.Hmtx(500, 501, 502, 503, 504, 505)),
+                ("loca", loca),
+                ("maxp", SyntheticSfnt.Maxp(GlyphCount)),
+                ("name", Name()),
+                ("post", SyntheticSfnt.Post()),
+            ]);
+    }
+
+    /// <summary>
+    /// A <c>GSUB</c> table that puts one glyph in the place of another, in every script (<c>ccmp</c>).
+    /// </summary>
+    /// <param name="from">The glyph a character has.</param>
+    /// <param name="to">The glyph it gets.</param>
+    /// <returns>The table bytes.</returns>
+    internal static byte[] Substitution(ushort from, ushort to)
+    {
+        ushort[] words =
+        [
+            1, 0, 10, 30, 44,                      // version, and where the three lists are
+            1, 0x4446, 0x4C54, 8, 4, 0,            // ScriptList: DFLT
+            0, 0xFFFF, 1, 0,                       // its language system: feature 0
+            1, 0x6363, 0x6D70, 8, 0, 1, 0,         // FeatureList: ccmp, lookup 0
+            1, 4, 1, 0, 1, 8,                      // LookupList: one single substitution
+            2, 8, 1, to,                           // format 2
+            1, 1, from,                            // its coverage
+        ];
+        byte[] table = new byte[words.Length * sizeof(ushort)];
+        for (int index = 0; index < words.Length; index++)
+        {
+            BinaryPrimitives.WriteUInt16BigEndian(table.AsSpan(index * sizeof(ushort)), words[index]);
+        }
+
+        return table;
     }
 
     /// <summary>

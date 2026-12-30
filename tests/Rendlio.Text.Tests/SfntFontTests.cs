@@ -620,14 +620,17 @@ public sealed class SfntFontTests
     }
 
     [Fact]
-    public void A_cmap_naming_a_glyph_the_font_does_not_define_is_refused()
+    public void A_glyph_the_font_does_not_define_is_no_glyph_in_its_cmap_and_has_no_advance()
     {
-        byte[] font = Font(DigitCmap(900), 16);
-        var parsed = SfntFont.Read(font);
+        // FS-06 §1: the character is one the font does not cover, so another font can draw it. Asked for
+        // by its number the glyph is refused, because nothing in the file describes it.
+        var parsed = SfntFont.Read(Font(DigitCmap(15), 16));
         var metrics = SfntHorizontalMetrics.Read(parsed);
         var characterMap = SfntCharacterMap.Read(parsed);
 
-        Should.Throw<SfntFormatException>(() => metrics.AdvanceWidth(characterMap.GlyphId('0')))
+        characterMap.GlyphId('0').ShouldBe((ushort)15);
+        characterMap.GlyphId('1').ShouldBe((ushort)0);
+        Should.Throw<SfntFormatException>(() => metrics.AdvanceWidth(16))
             .Message.ShouldContain("maxp.numGlyphs is 16");
     }
 

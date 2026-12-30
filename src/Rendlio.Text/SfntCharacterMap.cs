@@ -45,12 +45,14 @@ internal readonly struct SfntCharacterMap
     private readonly SfntTable _cmap;
     private readonly int _subtable;
     private readonly int _format;
+    private readonly ushort _glyphCount;
 
-    private SfntCharacterMap(SfntTable cmap, int subtable, int format)
+    private SfntCharacterMap(SfntTable cmap, int subtable, int format, ushort glyphCount)
     {
         _cmap = cmap;
         _subtable = subtable;
         _format = format;
+        _glyphCount = glyphCount;
     }
 
     /// <summary>
@@ -85,12 +87,13 @@ internal readonly struct SfntCharacterMap
     /// <param name="font">The font to read.</param>
     /// <returns>The lookup, whose <see cref="Format"/> is 0 when no subtable is eligible.</returns>
     /// <exception cref="SfntFormatException">
-    /// The font declares no <c>cmap</c> table, or a <c>cmap</c> whose header or encoding records do
-    /// not fit inside it.
+    /// The font declares no <c>cmap</c> or no <c>maxp</c> table, or a <c>cmap</c> whose header or
+    /// encoding records do not fit inside it.
     /// </exception>
     internal static SfntCharacterMap Read(SfntFont font)
     {
         SfntTable cmap = font.GetTable(SfntFont.CmapTag);
+        ushort glyphCount = font.ReadGlyphCount();
         int recordCount = cmap.ReadUInt16(2);
 
         int bestSubtable = 0;
@@ -141,14 +144,17 @@ internal readonly struct SfntCharacterMap
             ValidateFormat12(cmap, bestSubtable);
         }
 
-        return new SfntCharacterMap(cmap, bestSubtable, bestFormat);
+        return new SfntCharacterMap(cmap, bestSubtable, bestFormat, glyphCount);
     }
 
     /// <summary>
     /// Resolves one code point to a glyph id.
     /// </summary>
     /// <param name="codePoint">A Unicode scalar value, 0 to <see cref="MaxCodePoint"/>.</param>
-    /// <returns>The glyph id, or 0 (<c>.notdef</c>) when the code point is unmapped.</returns>
+    /// <returns>
+    /// The glyph id, or 0 (<c>.notdef</c>) when the code point is unmapped, or mapped to a glyph the font
+    /// does not have (FS-06 §1).
+    /// </returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="codePoint"/> is not a scalar value.</exception>
     /// <exception cref="SfntFormatException">The subtable is malformed, or names a glyph id above 65535.</exception>
     internal ushort GlyphId(int codePoint)
@@ -156,12 +162,14 @@ internal readonly struct SfntCharacterMap
         ArgumentOutOfRangeException.ThrowIfNegative(codePoint);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(codePoint, MaxCodePoint);
 
-        return _format switch
+        ushort glyphId = _format switch
         {
             Format4 => LookUpFormat4(codePoint),
             Format12 => LookUpFormat12((uint)codePoint),
             _ => 0,
         };
+
+        return glyphId < _glyphCount ? glyphId : (ushort)0;
     }
 
     /// <summary>
