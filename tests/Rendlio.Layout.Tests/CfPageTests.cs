@@ -284,6 +284,22 @@ public sealed class CfPageTests
         ];
     }
 
+    [Theory]
+    [InlineData(SparklineType.Line, SparklineType.Column, false)]
+    [InlineData(SparklineType.Column, SparklineType.Line, true)]
+    public void Of_two_sparklines_a_file_states_for_one_cell_the_later_is_drawn(SparklineType first, SparklineType later, bool line)
+    {
+        // Excel's export of a line and a column sparkline in one cell, in both orders of the file.
+        CfRunResult run = CfRun.Of(CfFixtureNames.SparklineLine);
+        SparklineGroup group = run.Sheet.SparklineGroups[^1] with { DisplayXAxis = false };
+
+        IReadOnlyList<IrOp> ops = Page(
+            run.Sheet with { SparklineGroups = [group with { Type = first }, group with { Type = later }] },
+            run.Styles).Ops;
+
+        ops.OfType<IrStrokePathOp>().Any().ShouldBe(line);
+    }
+
     [Fact]
     public void The_colour_of_a_rule_is_over_the_one_a_number_format_states()
     {
