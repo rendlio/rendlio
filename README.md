@@ -67,9 +67,10 @@ What does not work yet, or is not built:
   A font given with `--fonts-dir` is used only where the workbook names it, so it helps only there.
   The report names this;
 - row numbers and column letters are left out where a sheet asks to print them; the report names it;
-- of the charts, only flat column, bar and line charts are drawn. Any other kind, such as pie, area or
-  scatter, leaves an empty place; stacked charts show their axes and legend but not their series; series
-  on a second axis and data labels are left out. The report names all of this;
+- **of the charts, 1.0.2 draws only flat column, bar and line charts.** The current source draws pie,
+  area and scatter charts too, and a 3-D pie as a flat one. Any other kind, such as a doughnut, a radar
+  or a 3-D column chart, leaves an empty place; stacked charts show their axes and legend but not their
+  series; series on a second axis and data labels are left out. The report names all of this;
 - text that runs past the last used column is cut off when the workbook sets no print area; the
   report names it;
 - a workbook saved as "Strict Open XML Spreadsheet" is not converted; after 1.0.2 the message says so
@@ -83,8 +84,8 @@ What does not work yet, or is not built:
   evaluated;
 - the `Rendlio.Sheets` .NET library (M4) is not published yet, and the local HTTP service (M5) is
   specified, not built;
-- shapes the engine does not know are left out and reported, and more chart types come later (`M1S`,
-  `M4`, `M6`);
+- shapes the engine does not know are left out and reported, and more chart types come later (`M4`,
+  `M6`);
 - macros, external-link refresh and other items marked `OUT` in `spec/features.yaml` are out of scope
   by design.
 
