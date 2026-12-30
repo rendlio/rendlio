@@ -9,10 +9,11 @@ namespace Rendlio.Engine.Tests;
 /// <summary>
 /// Three workbooks written the way other programs write them, not Excel, and what a person sees on their
 /// pages: <c>STY/color-rgb-digits</c> (FS-01 §6.7 rule 2), <c>PARSE/value-blanks</c> (§4.3) and
-/// <c>PARSE/rich-text-own-font</c> (§5).
+/// <c>PARSE/rich-text-own-font</c> (§5). And <c>CF/text-parts</c> (FS-04 §6 step 3), the texts Excel itself
+/// writes as soon as one word is formatted, under conditional formats.
 /// </summary>
 /// <remarks>
-/// The three tables hold what Excel 16.0.20625 shows of the committed workbooks. The workbooks are written
+/// The four tables hold what Excel 16.0.20625 shows of the committed workbooks. The workbooks are written
 /// from the same tables, only when <c>RENDLIO_WRITE_FIXTURES=1</c>.
 /// </remarks>
 public sealed class OtherProgramsConversionTests
@@ -20,6 +21,7 @@ public sealed class OtherProgramsConversionTests
     private const string Colours = "STY/color-rgb-digits";
     private const string Values = "PARSE/value-blanks";
     private const string Parts = "PARSE/rich-text-own-font";
+    private const string PartsUnderRules = "CF/text-parts";
 
     private const string FirstFont = "Georgia 9 b #00B050";
     private const string CellFont = "Arial 16 b i u s #FF0000";
@@ -116,11 +118,47 @@ public sealed class OtherProgramsConversionTests
             ["Arial 12 b #000000", FirstFont, "Georgia 9 i #000000"]),
     ];
 
+    /// <summary>The conditional formats of <see cref="RuleCases"/>, by the name a case gives them.</summary>
+    private static readonly (string Name, string Font)[] RuleFonts =
+    [
+        ("bold green", """<b/><color rgb="FF00B050"/>"""),
+        ("lines", "<i/><strike/><u/>"),
+        ("not bold", """<b val="0"/><i val="0"/>"""),
+    ];
+
+    /// <summary>
+    /// One cell a row: whether its own font is the loud one (bold red instead of black), the conditional
+    /// format on it, the runs of its text, and the font Excel prints each in. All of it is Arial 11.
+    /// </summary>
+    private static readonly (bool Loud, string Rule, string Runs, string[] Excel)[] RuleCases =
+    [
+        // A setting that is the cell's own gives way to the rule's.
+        (false, "bold green", Own("plain"), ["b #00B050"]),
+        (false, "lines", Own("plain"), ["i u s #000000"]),
+        (true, "not bold", Own("same", "FFFF0000", "<b/>"), ["#FF0000"]),
+
+        // One that is not stays, and the others of the same part follow the rule.
+        (false, "bold green", Own("red", "FFFF0000"), ["b #FF0000"]),
+        (false, "not bold", Own("bold ", toggles: "<b/>") + Own("slanted", toggles: "<i/>"), ["b #000000", "i #000000"]),
+        (false, "lines", Own("bold ", toggles: "<b/>") + Own("plain"), ["b i u s #000000", "i u s #000000"]),
+        (true, "bold green", Own("red", "FFFF0000"), ["#00B050"]),
+        (true, "lines", Own("plain"), ["i u s #000000"]),
+
+        // Parts without properties: the cell's font first, the workbook's first font after another part.
+        (
+            true,
+            "bold green",
+            "<r><t>none </t></r>" + Own("plain ") + Own("same ", "FFFF0000", "<b/>") + "<r><t>none</t></r>",
+            ["b #00B050", "#000000", "b #00B050", "#000000"]),
+        (false, "bold green", "<r><t>none </t></r>" + Own("red ", "FFFF0000") + "<r><t>none</t></r>", ["b #00B050", "b #FF0000", "b #00B050"]),
+        (true, "not bold", "<r><t>none </t></r>" + Own("plain"), ["#FF0000", "#000000"]),
+    ];
+
     [Fact]
     public void Rewrites_the_workbooks_only_when_asked()
     {
         foreach ((string fixture, byte[] workbook) in ((string, byte[])[])
-            [(Colours, ColourWorkbook()), (Values, ValueWorkbook()), (Parts, PartWorkbook())])
+            [(Colours, ColourWorkbook()), (Values, ValueWorkbook()), (Parts, PartWorkbook()), (PartsUnderRules, RuleWorkbook())])
         {
             string path = InputPath(fixture);
             if (string.Equals(Environment.GetEnvironmentVariable("RENDLIO_WRITE_FIXTURES"), "1", StringComparison.Ordinal))
@@ -172,9 +210,19 @@ public sealed class OtherProgramsConversionTests
     }
 
     [Fact]
-    public void A_part_of_a_text_is_written_in_the_font_Excel_writes_it_in()
+    public void A_part_of_a_text_is_written_in_the_font_Excel_writes_it_in() =>
+        PartsAre(Parts, [.. PartCases.Select(static one => (one.Runs, one.Excel))]);
+
+    [Fact]
+    public void A_conditional_format_changes_a_part_of_a_text_where_it_has_the_cells_own_font() =>
+        PartsAre(
+            PartsUnderRules,
+            [.. RuleCases.Select(static one => ($"{one.Rule}: {one.Runs}", one.Excel.Select(static font => "Arial 11 " + font).ToArray()))]);
+
+    /// <summary>Every row of a workbook has its parts in the fonts of the table, from left to right.</summary>
+    private static void PartsAre(string fixture, (string Case, string[] Excel)[] cases)
     {
-        (IrPage page, IReadOnlyList<IrFont> fonts) = Convert(Parts);
+        (IrPage page, IReadOnlyList<IrFont> fonts) = Convert(fixture);
 
         List<List<string>> rows = [];
         double baseline = double.NaN;
@@ -192,10 +240,10 @@ public sealed class OtherProgramsConversionTests
                 $"{font.Family} {op.SizePt}{(font.Weight == 700 ? " b" : "")}{(font.Italic ? " i" : "")}{Rules(page, op)} #{Hex(op.Rgba)}"));
         }
 
-        rows.Count.ShouldBe(PartCases.Length);
+        rows.Count.ShouldBe(cases.Length);
         for (int row = 0; row < rows.Count; row++)
         {
-            rows[row].ShouldBe(PartCases[row].Excel.Select(Bundled), PartCases[row].Runs);
+            rows[row].ShouldBe(cases[row].Excel.Select(Bundled), cases[row].Case);
         }
     }
 
@@ -422,6 +470,33 @@ public sealed class OtherProgramsConversionTests
             """<font><b/><i/><strike/><u/><sz val="16"/><color rgb="FFFF0000"/><name val="Arial"/><family val="2"/></font>"""));
     }
 
+    /// <summary>A run with what Excel writes into every part of a text as soon as one word is formatted.</summary>
+    private static string Own(string text, string colour = "FF000000", string toggles = "") =>
+        $"""<r><rPr>{toggles}<sz val="11"/><color rgb="{colour}"/><rFont val="Arial"/><family val="2"/></rPr><t>{text}</t></r>""";
+
+    private static byte[] RuleWorkbook()
+    {
+        var rows = new StringBuilder();
+        var rules = new StringBuilder();
+        for (int index = 0; index < RuleCases.Length; index++)
+        {
+            (bool loud, string rule, string runs, _) = RuleCases[index];
+            string cell = string.Create(CultureInfo.InvariantCulture, $"A{index + 1}");
+            int format = Array.FindIndex(RuleFonts, one => one.Name == rule);
+            rows.Append(CultureInfo.InvariantCulture, $"""<row r="{index + 1}"><c r="{cell}" s="{(loud ? 1 : 0)}" t="inlineStr"><is>{runs.Replace("<t>", "<t xml:space=\"preserve\">", StringComparison.Ordinal)}</is></c></row>""");
+            rules.Append(CultureInfo.InvariantCulture, $"""<conditionalFormatting sqref="{cell}"><cfRule type="notContainsBlanks" dxfId="{format}" priority="{index + 1}"><formula>LEN(TRIM({cell}))&gt;0</formula></cfRule></conditionalFormatting>""");
+        }
+
+        string formats = string.Concat(RuleFonts.Select(static one => $"<dxf><font>{one.Font}</font></dxf>"));
+        return Package(
+            rows.ToString(),
+            PlainStyles(
+                """<font><sz val="11"/><color rgb="FF000000"/><name val="Arial"/><family val="2"/></font>""",
+                """<font><b/><sz val="11"/><color rgb="FFFF0000"/><name val="Arial"/><family val="2"/></font>""")
+                + $"""<dxfs count="{RuleFonts.Length}">{formats}</dxfs>""",
+            rules.ToString());
+    }
+
     /// <summary>A styles part whose <c>cellXfs</c> are its fonts, one each.</summary>
     private static string PlainStyles(params string[] fonts)
     {
@@ -435,7 +510,7 @@ public sealed class OtherProgramsConversionTests
             + """<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>""";
     }
 
-    private static byte[] Package(string rows, string styles)
+    private static byte[] Package(string rows, string styles, string behindTheRows = "")
     {
         const string Head = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""";
         const string Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
@@ -449,7 +524,7 @@ public sealed class OtherProgramsConversionTests
             ZipEntrySpec.Text("_rels/.rels", $"""{Head}<Relationships xmlns="{Relationships}"><Relationship Id="rId1" Type="{Office}/officeDocument" Target="xl/workbook.xml"/></Relationships>"""),
             ZipEntrySpec.Text("xl/workbook.xml", $"""{Head}<workbook xmlns="{Main}" xmlns:r="{Office}"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>"""),
             ZipEntrySpec.Text("xl/_rels/workbook.xml.rels", $"""{Head}<Relationships xmlns="{Relationships}"><Relationship Id="rId1" Type="{Office}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="{Office}/styles" Target="styles.xml"/><Relationship Id="rId3" Type="{Office}/sharedStrings" Target="sharedStrings.xml"/></Relationships>"""),
-            ZipEntrySpec.Text("xl/worksheets/sheet1.xml", $"""{Head}<worksheet xmlns="{Main}"><cols><col min="1" max="2" width="32" customWidth="1"/></cols><sheetData>{rows}</sheetData></worksheet>"""),
+            ZipEntrySpec.Text("xl/worksheets/sheet1.xml", $"""{Head}<worksheet xmlns="{Main}"><cols><col min="1" max="2" width="32" customWidth="1"/></cols><sheetData>{rows}</sheetData>{behindTheRows}</worksheet>"""),
             ZipEntrySpec.Text("xl/styles.xml", $"""{Head}<styleSheet xmlns="{Main}">{styles}</styleSheet>"""),
             ZipEntrySpec.Text("xl/sharedStrings.xml", $"""{Head}<sst xmlns="{Main}" count="3" uniqueCount="3"><si><t>zero</t></si><si><t>one</t></si><si><t>two</t></si></sst>"""),
         ]);

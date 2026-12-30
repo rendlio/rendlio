@@ -290,6 +290,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/CF/text-parts/input.xlsx",
+      "sha256": "b0ed002652c81703dc18c4c20c375a8d40db24a24f19221ff62dc76260a9fc0f",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/CF/text-parts/README.md §\"Excel verdict\" — an ordinary readable workbook: eleven inline strings with formatted parts, each under one conditional format. Nothing in it is meant to be refused.",
+      "excelBuild": "16.0.20625"
+    },
+    {
       "path": "spec/fixtures/CF/text-rules/input.xlsx",
       "sha256": "573892d288a33deee5485cd4010cd13edb5d9a044bb9516ba877ef751ed04eaf",
       "verdict": "opens",

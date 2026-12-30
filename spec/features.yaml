@@ -151,7 +151,7 @@ features:
   - { id: F-CF-color-scale,       area: CF, title: "2-/3-colour scales",                                    milestone: M1, fs: FS-04, fixtures: [CF/open-8-color-scale-degenerate, CF/color-scale] }
   - { id: F-CF-data-bar,          area: CF, title: "data bars incl. x14 attributes",                        milestone: M1, fs: FS-04, fixtures: [CF/data-bar-classic, CF/data-bar-classic-defaults, CF/data-bar-x14, CF/cfvo-formula, CF/open-6-data-bar-automatic-axis, CF/open-11-negative-border-color-absent] }
   - { id: F-CF-dup-unique,        area: CF, title: "duplicateValues/uniqueValues",                          milestone: M1, fs: FS-04, fixtures: [CF/open-4-duplicate-keying, CF/dup-unique] }
-  - { id: F-CF-dxf,               area: CF, title: "dxf facet composition",                                 milestone: M1, fs: FS-04, fixtures: [CF/priority-stop, CF/dxf-merge] }
+  - { id: F-CF-dxf,               area: CF, title: "dxf facet composition",                                 milestone: M1, fs: FS-04, fixtures: [CF/priority-stop, CF/dxf-merge, CF/text-parts] }
   - { id: F-CF-errors,            area: CF, title: "containsErrors/notContainsErrors",                      milestone: M1, fs: FS-04, fixtures: [CF/blanks-errors] }
   - { id: F-CF-expression,        area: CF, title: "expression rules (external engine)",                    milestone: M1, fs: FS-04, fixtures: [CF/expression-detect, CF/expression-refused, CF/expression-budget, CF/expression-gantt, CF/defined-name-today] }
   - { id: F-CF-icon-custom,       area: CF, title: "x14 custom icon lists",                                 milestone: M4, fs: FS-04, fixtures: [CF/icon-sets-all] }

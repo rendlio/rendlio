@@ -85,9 +85,8 @@ internal sealed record CfTextLook(
     /// <param name="font">The cell's own font.</param>
     /// <returns>The font.</returns>
     /// <remarks>
-    /// Family and size stay: §6 has no facet for either. A rich run still overrides what comes out of
-    /// here member by member — in Excel's export a run that states its own colour keeps it under a
-    /// rule that colours the cell, and takes the rule's bold when it states none.
+    /// Family and size stay: §6 has no facet for either. The parts of a text that have a font of their
+    /// own do not follow what comes out of here: <see cref="Over(RichText, CellFont)"/> is for them.
     /// </remarks>
     internal CellFont Over(CellFont font) => font with
     {
@@ -95,6 +94,32 @@ internal sealed record CfTextLook(
         Color = Format.FontColor,
         Underline = Format.Underline,
         Strike = Format.Strike,
+    };
+
+    /// <summary>A text with the claimed facets over the parts that have a font of their own.</summary>
+    /// <param name="text">The text.</param>
+    /// <param name="own">The cell's own font, before the rules.</param>
+    /// <returns>The text.</returns>
+    /// <remarks>
+    /// §6 step 3, setting by setting: where a part has the cell's own, the rule's takes its place, and
+    /// where it has another, that stays. A red word stays red under a rule that colours the cell, and
+    /// is bold when the rule says bold. A part without properties needs nothing here, because it is
+    /// drawn in the cell's font.
+    /// </remarks>
+    internal RichText Over(RichText text, CellFont own) => new(
+    [
+        .. text.Runs.Select(run => run.Props is RunProperties part ? run with { Props = Over(part, own) } : run),
+    ]);
+
+    private RunProperties Over(RunProperties part, CellFont own) => part with
+    {
+        Bold = part.Bold == own.Key.Bold ? Format.Bold : part.Bold,
+        Italic = part.Italic == own.Key.Italic ? Format.Italic : part.Italic,
+        Underline = part.Underline == own.Underline ? Format.Underline : part.Underline,
+        Strike = part.Strike == own.Strike ? Format.Strike : part.Strike,
+
+        // A font that states no colour is black (FS-01 §6.7 rule 1), the cell's and the rule's alike.
+        Color = part.Color == (own.Color ?? Rgba.Black) ? Format.FontColor ?? Rgba.Black : part.Color,
     };
 }
 
@@ -808,6 +833,13 @@ internal sealed class CellContentLayout
         CellFont font = _fonts.Of(site.Format.FontId);
         if (site.Look is CfTextLook look)
         {
+            // The parts first: they are held against the cell's own font.
+            if (cell.Value is ModelValue.Text { Value: RichText parts })
+            {
+                cell = cell with { Value = new ModelValue.Text(look.Over(parts, font)) };
+                site = site with { Cell = cell };
+            }
+
             font = look.Over(font);
         }
 
