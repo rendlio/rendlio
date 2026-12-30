@@ -867,7 +867,7 @@ public sealed class StyleTableReaderTests
     [Fact]
     public void Differential_formats_have_sixteen_times_the_room()
     {
-        // Excel opens a workbook with 200 000 of them, and refuses 70 000 of any other record.
+        // Excel opens a workbook with 200 000 of them, and refuses 70 000 fonts, fills or borders.
         ResourceLimits limits = ResourceLimits.Defaults with { MaxStyles = 2 };
         string full = string.Concat(Enumerable.Repeat("<dxf/>", 32));
 

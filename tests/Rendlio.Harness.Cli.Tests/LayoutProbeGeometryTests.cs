@@ -817,7 +817,7 @@ public sealed class LayoutProbeGeometryTests
         foreach (Sheet sheet in workbook.Sheets)
         {
             sheets.Add(sheet.Kind == SheetKind.Worksheet && at < parts.Count
-                ? WorksheetReader.Read(package, graph, governor, report, budget, sheet, parts[at++])
+                ? WorksheetReader.Read(package, graph, governor, report, budget, sheet, parts[at++], theme)
                 : sheet);
         }
 

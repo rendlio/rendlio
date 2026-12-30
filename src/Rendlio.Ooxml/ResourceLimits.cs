@@ -31,8 +31,8 @@ namespace Rendlio.Ooxml;
 /// <param name="MaxXmlDepth">XML element depth (W8010).</param>
 /// <param name="MaxSharedStrings">Shared-string entries (W8101).</param>
 /// <param name="MaxStringLength">Single string length in characters (W8102).</param>
-/// <param name="MaxStyles">Style records (W8103).</param>
-/// <param name="MaxMergedRanges">Merged ranges (W8104).</param>
+/// <param name="MaxStyles">Style records, in each table of the style part by itself (W8103).</param>
+/// <param name="MaxMergedRanges">Merged ranges per sheet (W8104).</param>
 /// <param name="MaxImagesPerSheet">Images per sheet (W8105).</param>
 /// <param name="MaxImagePixels">Pixels per image decode (W8106).</param>
 /// <param name="MaxSheets">Sheet count (W8107).</param>

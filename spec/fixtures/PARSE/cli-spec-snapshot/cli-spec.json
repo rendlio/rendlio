@@ -54,11 +54,11 @@
     },
     {
       "name": "RENDLIO_MAX_STYLES",
-      "description": "overrides the style records (cellXfs entries) limit; a breach raises W8103"
+      "description": "overrides the style records per table limit; a breach raises W8103"
     },
     {
       "name": "RENDLIO_MAX_MERGED_RANGES",
-      "description": "overrides the merged ranges limit; a breach raises W8104"
+      "description": "overrides the merged ranges per sheet limit; a breach raises W8104"
     },
     {
       "name": "RENDLIO_MAX_IMAGES_PER_SHEET",

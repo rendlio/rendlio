@@ -1007,10 +1007,11 @@ public static class StyleTableReader
         /// The number is the format's own for <c>cellXfs</c>, the table every cell indexes, and each of the
         /// others is held to it as well: seven bytes of <c>&lt;font/&gt;</c> become a record many times that
         /// size, so one table without a bound is enough to use up the memory. Excel refuses a workbook with
-        /// 70 000 of any of them but the <c>dxfs</c>, of which it takes 200 000 (measured 30 December 2026):
-        /// that table has <see cref="DifferentialFormatsPerStyle"/> times the room. The cap trips on the record
-        /// that would pass it, before that one is read: W8103's message quotes the limit and not the count, so
-        /// nothing is lost by not finishing the count.
+        /// 70 000 fonts, fills, borders, named formats, named styles or number formats, and opens one with
+        /// 200 000 <c>dxfs</c> (measured 30 December 2026): that table has
+        /// <see cref="DifferentialFormatsPerStyle"/> times the room. The cap trips on the record that would pass
+        /// it, before that one is read: W8103's message quotes the limit and not the count, so nothing is lost
+        /// by not finishing the count.
         /// </remarks>
         private void Admit(int records)
         {
