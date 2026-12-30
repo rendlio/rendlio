@@ -318,9 +318,10 @@ public sealed partial class RealWorkbooksTests
     [InlineData(true, true, false)]
     public void The_page_of_a_run_names_the_workbooks_that_were_left_out(bool list, bool byName, bool named)
     {
+        PublishedTable published = Store.Read<PublishedTable>(Path.Combine(Store.Benchmarks, "real-files.json"))!;
         string[] ids =
         [
-            .. Store.Read<PublishedTable>(Path.Combine(Store.Benchmarks, "real-files.json"))!.Workbooks
+            .. published.Workbooks
                 .Select(static workbook => workbook.Id)
                 .Where(static id => id.StartsWith("PUB-", StringComparison.Ordinal)),
         ];
@@ -334,8 +335,19 @@ public sealed partial class RealWorkbooksTests
 
             var store = new Store(folder, Path.Combine(folder, "out"));
             Dictionary<string, string> options = byName ? new() { ["--only"] = "invoice" } : [];
-            typeof(Program).GetMethod("Report", BindingFlags.Static | BindingFlags.NonPublic)!
-                .Invoke(null, [store, Array.Empty<Workbook>(), Array.Empty<Workbook>(), !byName, options]);
+
+            // By name and not by place, so that one more parameter is no reason to fail here.
+            Dictionary<string, object?> given = new()
+            {
+                ["store"] = store,
+                ["measured"] = Array.Empty<Workbook>(),
+                ["missing"] = Array.Empty<Workbook>(),
+                ["whole"] = !byName,
+                ["before"] = published,
+                ["options"] = options,
+            };
+            MethodInfo report = typeof(Program).GetMethod("Report", BindingFlags.Static | BindingFlags.NonPublic)!;
+            report.Invoke(null, [.. report.GetParameters().Select(parameter => given.GetValueOrDefault(parameter.Name!))]);
 
             ids.ShouldNotBeEmpty();
             string page = File.ReadAllText(store.Summary);
