@@ -126,6 +126,29 @@ public sealed class BorderStrokeTests
     }
 
     [Fact]
+    public void The_dashes_of_a_diagonal_begin_at_its_left_end_and_slanted_ones_lean_to_the_right_above_it()
+    {
+        // Sheet Diagonal. On an edge at 100 % the pattern of dashed begins 0.48 pt into the page; a diagonal has
+        // the whole first dash wherever on the page it is.
+        var track = BorderTrack.Between(10.0, 20.0, 50.0, 50.0, out double length);
+        length.ShouldBe(50.0, tolerance: 1e-9);
+
+        List<IrOp> dashed = [];
+        BorderStroke.Of(BorderStyle.Dashed, 1.0).Draw(dashed, track, _ => (0.0, length), Ink);
+        IrLineOp line = dashed.ShouldHaveSingleItem().ShouldBeOfType<IrLineOp>();
+        (line.X1, line.Y1).ShouldBe((10.0, 20.0));
+        (Math.Round(line.X2, 6), Math.Round(line.Y2, 6)).ShouldBe((50.0, 50.0));
+        line.Dash.ShouldBe([2.88, 0.96]);
+
+        // The side above the line is the one further along, as on a horizontal edge.
+        List<IrOp> slanted = [];
+        BorderStroke.Of(BorderStyle.SlantDashDot, 1.0)
+            .Draw(slanted, BorderTrack.Between(0.0, 0.0, 40.0, 30.0, out _), _ => (0.0, length), Ink);
+        Corners(slanted.ShouldHaveSingleItem().ShouldBeOfType<IrFillPathOp>())[0]
+            .ShouldBe([(-0.58, 0.77), (6.34, 5.95), (9.02, 5.57), (2.11, 0.38)]);
+    }
+
+    [Fact]
     public void The_dash_arrays_cannot_be_written_through_by_a_consumer()
     {
         // One array per style reaches every line of a page, and IrLineOp is public surface.

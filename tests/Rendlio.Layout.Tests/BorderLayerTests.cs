@@ -135,6 +135,46 @@ public sealed class BorderLayerTests
     }
 
     [Fact]
+    public void The_sides_of_a_total_go_on_to_the_far_line_of_its_double_bottom()
+    {
+        // Sheet Corners, "Total": the sides close the corner by themselves, so the two lines of the bottom are
+        // as long as the cell.
+        BorderEdge thin = Edge(BorderStyle.Thin, Red);
+        BorderRecord total = BorderRecord.None with { Left = thin, Right = thin, Bottom = Edge(BorderStyle.Double, Red) };
+
+        Lines(Paint(Of([Cells(1, 1)]), Borders(total), Slice(1, 1, 1, 1))).ShouldBe(
+        [
+            (0.0, RowPt - 0.96, ColumnPt, RowPt - 0.96),
+            (0.0, RowPt + 0.96, ColumnPt, RowPt + 0.96),
+            (0.0, 0.0, 0.0, RowPt + 1.44),
+            (ColumnPt, 0.0, ColumnPt, RowPt + 1.44),
+        ]);
+    }
+
+    [Theory]
+    [InlineData(BorderStyle.Medium, 0.0)]
+    [InlineData(BorderStyle.Double, 0.96)]
+    public void A_line_that_ends_at_one_which_goes_on_ends_on_it_and_on_the_nearer_one_of_a_double_line(
+        BorderStyle through, double end)
+    {
+        // Sheet Corners, "Frame" and "DoubleFrame": the lines inside a frame, once from its top and once from its side.
+        BorderEdge bar = Edge(through, Red);
+        BorderEdge stem = Edge(BorderStyle.Medium, Blue);
+
+        Lines(Paint(
+                Of([Cells(1, 1, 2)]),
+                Borders(BorderRecord.None with { Top = bar, Right = stem }, BorderRecord.None with { Top = bar }),
+                Slice(1, 1, 1, 2))
+            .Where(static op => op.Rgba == Colour(Blue))).ShouldBe([(ColumnPt, end, ColumnPt, RowPt)]);
+
+        Lines(Paint(
+                Of([Cells(1, 1), Cells(2, 2)]),
+                Borders(BorderRecord.None with { Left = bar, Bottom = stem }, BorderRecord.None with { Left = bar }),
+                Slice(1, 2, 1, 1))
+            .Where(static op => op.Rgba == Colour(Blue))).ShouldBe([(end, RowPt, ColumnPt, RowPt)]);
+    }
+
+    [Fact]
     public void The_ops_come_out_horizontals_then_verticals_then_diagonals()
     {
         StyleTable styles = Borders(
@@ -245,6 +285,20 @@ public sealed class BorderLayerTests
     }
 
     [Fact]
+    public void A_merged_range_whose_last_column_is_hidden_is_open_on_that_side()
+    {
+        // The column before does not take the place of a hidden last one.
+        Sheet sheet = Of([Cells(1, 1, 1, 1)], merges: [Range("A1", "C1")]);
+
+        Lines(Paint(sheet, Borders(Four(BorderStyle.Thin, Red)), Slice(1, 1, 1, 3), Grid(1, 3, hiddenColumns: [3]))).ShouldBe(
+        [
+            (-0.48, 0.0, 2 * ColumnPt, 0.0),
+            (-0.48, RowPt, 2 * ColumnPt, RowPt),
+            (0.0, -0.48, 0.0, RowPt + 0.48),
+        ]);
+    }
+
+    [Fact]
     public void The_diagonal_of_a_merged_range_is_its_first_cells_from_corner_to_corner()
     {
         // Sheet Diagonal, "DiagonalAll", "DiagonalFirst" and "DiagonalLast".
@@ -292,6 +346,24 @@ public sealed class BorderLayerTests
     }
 
     [Fact]
+    public void The_part_of_a_diagonal_a_page_shows_follows_the_print_scale_and_the_pages_own_corner()
+    {
+        // A1:B2 is cut both ways, and this is the page of B2 alone at 50 %: the line begins one cell above and
+        // to the left of the page's corner, and the page shows the half of it that lies on B2.
+        IReadOnlyList<IrOp> ops = PaintAll(
+            Of([Cells(1, 1)], merges: [Range("A1", "B2")]),
+            Borders(Diagonal(BorderStyle.Thin, up: false, down: true)),
+            Slice(2, 2, 2, 2, scale: 0.5, originX: 7.0, originY: 9.0),
+            Grid(2, 2));
+
+        ops.Select(static op => op.GetType())
+            .ShouldBe([typeof(IrSaveOp), typeof(IrClipRectOp), typeof(IrLineOp), typeof(IrRestoreOp)]);
+        ops.OfType<IrClipRectOp>().Single().Rect.ShouldBe(new IrRect(7.0, 9.0, ColumnPt / 2.0, RowPt / 2.0));
+        Lines(ops.OfType<IrLineOp>()).ShouldBe(
+            [(7.0 - (ColumnPt / 2.0), 9.0 - (RowPt / 2.0), 7.0 + (ColumnPt / 2.0), 9.0 + (RowPt / 2.0))]);
+    }
+
+    [Fact]
     public void The_cells_before_and_after_a_hidden_row_meet_and_the_hidden_one_states_nothing()
     {
         // Sheet Seams: thick lines on every side of the hidden cells, and none of them is printed.
@@ -306,6 +378,30 @@ public sealed class BorderLayerTests
 
         Paint(Of([Cells(1, 0), Cells(2, 2), Cells(3, 0)]), styles, Slice(1, 3, 1, 1), Grid(3, 1, hiddenRows: [2])).ShouldBeEmpty();
         Paint(Of([Cells(1, 0, 2, 0)]), styles, Slice(1, 1, 1, 3), Grid(1, 3, hiddenColumns: [2])).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void The_cells_before_and_after_a_hidden_column_meet_in_the_same_way()
+    {
+        StyleTable styles = Borders(
+            BorderRecord.None with { Right = Edge(BorderStyle.Thin, Red) },
+            Four(BorderStyle.Thick, Green),
+            BorderRecord.None with { Left = Edge(BorderStyle.Medium, Blue) });
+
+        IrLineOp seam = Paint(Of([Cells(1, 1, 2, 3)]), styles, Slice(1, 1, 1, 3), Grid(1, 3, hiddenColumns: [2]))
+            .ShouldHaveSingleItem();
+        (seam.X1, seam.WidthPt, seam.Rgba).ShouldBe((ColumnPt, 1.92, Colour(Blue)));
+    }
+
+    [Fact]
+    public void A_page_whose_rows_or_columns_are_all_hidden_has_no_border()
+    {
+        Sheet sheet = Of([Cells(1, 1, 1), Cells(2, 1, 1)], merges: [Range("A1", "B1")]);
+        StyleTable styles = Borders(
+            Four(BorderStyle.Double, Red) with { Diagonal = Edge(BorderStyle.Thin, Blue), DiagonalUp = true });
+
+        PaintAll(sheet, styles, Slice(1, 2, 1, 2), Grid(2, 2, hiddenRows: [1, 2])).ShouldBeEmpty();
+        PaintAll(sheet, styles, Slice(1, 2, 1, 2), Grid(2, 2, hiddenColumns: [1, 2])).ShouldBeEmpty();
     }
 
     [Fact]
@@ -338,6 +434,24 @@ public sealed class BorderLayerTests
         [
             (0.0, ColumnPt, 100.0 + RowPt, Colour(Red)),
             (ColumnPt, 2 * ColumnPt, 100.0 + RowPt, Colour(Blue)),
+        ]);
+    }
+
+    [Fact]
+    public void The_columns_a_page_repeats_keep_their_borders()
+    {
+        // The same sideways: column A is repeated to the left of column C.
+        Sheet sheet = Of([Cells(1, 1, 0, 0), Cells(2, 1, 0, 2)]);
+        StyleTable styles = Borders(
+            BorderRecord.None with { Right = Edge(BorderStyle.Thin, Red) }, BorderRecord.None with { Left = Edge(BorderStyle.Medium, Blue) });
+
+        List<IrLineOp> ops = Paint(
+            sheet, styles, Slice(1, 2, 3, 3, originX: 100.0, titleColumns: true), Grid(2, 3), titleColumns: new PageBand(1, 1));
+
+        ops.Select(static op => (op.X1, op.Y1, op.Y2, op.Rgba)).ShouldBe(
+        [
+            (100.0 + ColumnPt, 0.0, RowPt, Colour(Red)),
+            (100.0 + ColumnPt, RowPt, 2 * RowPt, Colour(Blue)),
         ]);
     }
 
@@ -467,6 +581,16 @@ public sealed class BorderLayerTests
     }
 
     [Fact]
+    public void A_border_on_the_first_page_alone_is_recorded_after_the_last_one()
+    {
+        Sheet sheet = Of([Cells(1, 1), Cells(2, 0)]);
+        StyleTable styles = Borders(BorderRecord.None with { Top = Edge(BorderStyle.Thin, Red) });
+
+        Report(sheet, styles, Grid(2, 1), Slice(1, 1, 1, 1), Slice(2, 2, 1, 1)).Features
+            .ShouldHaveSingleItem().Id.ShouldBe(Features.F_LAY_Borders);
+    }
+
+    [Fact]
     public void The_layer_refuses_the_arguments_it_cannot_paint_from()
     {
         var layer = new BorderLayer(Of(), StyleTable.Synthetic, MergeIndex.Empty, NoCellFacets.Instance);
@@ -587,8 +711,9 @@ public sealed class BorderLayerTests
         double scale = 1.0,
         double originX = 0.0,
         double originY = 0.0,
-        bool titleRows = false) => new(
-        new PageSlice(AreaIndex: 0, RowBand: 0, ColStrip: 0, r1, r2, c1, c2, titleRows, TitleCols: false),
+        bool titleRows = false,
+        bool titleColumns = false) => new(
+        new PageSlice(AreaIndex: 0, RowBand: 0, ColStrip: 0, r1, r2, c1, c2, titleRows, titleColumns),
         scale,
         BlockWidthPt: 0.0,
         BlockHeightPt: 0.0,
@@ -601,10 +726,11 @@ public sealed class BorderLayerTests
         PagePlacement page,
         SheetGrid? grid = null,
         ICellFacets? facets = null,
-        PageBand? titleRows = null) =>
+        PageBand? titleRows = null,
+        PageBand? titleColumns = null) =>
         new BorderLayer(sheet, styles, new MergeIndex(sheet.Merges), facets ?? NoCellFacets.Instance).Page(
             page,
-            PageFrames.Of(sheet, grid ?? Grid(page.Slice.R2, page.Slice.C2), page, titleRows),
+            PageFrames.Of(sheet, grid ?? Grid(page.Slice.R2, page.Slice.C2), page, titleRows, titleColumns),
             NoEdgeWinners.Instance);
 
     /// <summary>One page of one sheet's border layer that draws nothing but lines.</summary>
@@ -614,8 +740,9 @@ public sealed class BorderLayerTests
         PagePlacement page,
         SheetGrid? grid = null,
         ICellFacets? facets = null,
-        PageBand? titleRows = null) =>
-        [.. PaintAll(sheet, styles, page, grid, facets, titleRows).Cast<IrLineOp>()];
+        PageBand? titleRows = null,
+        PageBand? titleColumns = null) =>
+        [.. PaintAll(sheet, styles, page, grid, facets, titleRows, titleColumns).Cast<IrLineOp>()];
 
     /// <summary>What a sheet's layer records after the pages given.</summary>
     private static CompatibilityReport Report(Sheet sheet, StyleTable styles, SheetGrid grid, params PagePlacement[] pages)

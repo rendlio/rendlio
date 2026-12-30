@@ -1,3 +1,4 @@
+using Rendlio.Ir;
 using Rendlio.Model;
 using Rendlio.Ooxml;
 using Rendlio.Report;
@@ -34,6 +35,9 @@ namespace Rendlio.Layout.Tests;
 /// of the two cells the edge separates is off the page.</description></item>
 /// <item><description>a range whose <b>anchor sits in a hidden column</b> — drawn, where an ordinary
 /// cell of that column is not.</description></item>
+/// <item><description>the <b>frame round a range</b> that a page break cuts, under a heading row the
+/// second page repeats: each page has the sides its own cells state, and the heading its line on
+/// both.</description></item>
 /// </list>
 /// <para>
 /// The models are Letter portrait with the Normal margin preset, which is what a sheet stating no
@@ -310,6 +314,88 @@ public sealed class MergeSpillPageWalkTests
         sheet.Rows.Single(row => row.Index1 == 2).Cells.ShouldHaveSingleItem().Ref.ToA1().ShouldBe("B2");
     }
 
+    [Fact]
+    public void A_frame_cut_by_a_page_break_is_open_there_and_the_repeated_heading_keeps_its_line()
+    {
+        // A box over B3:C5 whose first and last rows state their own sides and no other, as Excel writes one, and
+        // whose middle row states all four, as a block with all borders keeps them when it is merged. The break
+        // after row 4 leaves the bottom to the second page, which begins with row 1 again.
+        BorderEdge thin = new(BorderStyle.Thin, Rgba.Black);
+        BorderRecord none = BorderRecord.None;
+        BorderRecord[] borders =
+        [
+            none with { Bottom = thin },
+            none with { Left = thin, Top = thin },
+            none with { Right = thin, Top = thin },
+            none with { Left = thin, Right = thin, Top = thin, Bottom = thin },
+            none with { Left = thin, Bottom = thin },
+            none with { Right = thin, Bottom = thin },
+        ];
+        StyleTable styles = TestSheets.Styles(
+            [TestSheets.Xf(), .. borders.Select(static (_, index) => TestSheets.Xf(borderId: index + 1))],
+            borders: [none, .. borders]);
+        Sheet sheet = Of(
+            [
+                PlainRow(1, TestSheets.Text("A1", "a", 1), TestSheets.Text("B1", "b", 1), TestSheets.Text("C1", "c", 1)),
+                PlainRow(3, TestSheets.Blank("B3", 2), TestSheets.Blank("C3", 3)),
+                PlainRow(4, TestSheets.Blank("B4", 4), TestSheets.Blank("C4", 4)),
+                PlainRow(5, TestSheets.Blank("B5", 5), TestSheets.Blank("C5", 6)),
+                PlainRow(6, TestSheets.Text("A6", "z")),
+            ],
+            merges: [TestSheets.Range("B3", "C5")],
+            columns: 3) with
+        {
+            Print = Breaks(rowsAfter: 4),
+        };
+        var titles = new DefinedName(
+            DefinedName.PrintTitles,
+            LocalSheetId: 0,
+            "Sheet1!$1:$1",
+            [new NameArea("Sheet1", NameAreaKind.RowRange, new CellRange(new CellRef(1, 1), new CellRef(1, CellRef.MaxColumn)))]);
+
+        Run run = Lay(sheet, styles, titles);
+
+        run.Pages.ShouldBe(2);
+        const double left = BodyLeftPt + ColumnPt;
+        const double right = BodyLeftPt + (3.0 * ColumnPt);
+        const double heading = BodyTopPt + RowPt;
+
+        // Row 1's line, then the top of the frame and its two sides down rows 3 and 4. Nothing at the break.
+        ShouldDrawOnly(
+            run.Ops.LinesOn(0),
+            (BodyLeftPt, heading, right, heading),
+            (left, BodyTopPt + (2.0 * RowPt), right, BodyTopPt + (2.0 * RowPt)),
+            (left, BodyTopPt + (2.0 * RowPt), left, BodyTopPt + (4.0 * RowPt)),
+            (right, BodyTopPt + (2.0 * RowPt), right, BodyTopPt + (4.0 * RowPt)));
+
+        // Row 1 again, and right below it row 5: two sides and the bottom.
+        ShouldDrawOnly(
+            run.Ops.LinesOn(1),
+            (BodyLeftPt, heading, right, heading),
+            (left, heading + RowPt, right, heading + RowPt),
+            (left, heading, left, heading + RowPt),
+            (right, heading, right, heading + RowPt));
+
+        run.Report.Feature(Features.F_LAY_Borders, FeatureStatus.Rendered)!.Count.ShouldBe(1);
+    }
+
+    /// <summary>Holds a page to the lines given and no others, each within the point its corners may add.</summary>
+    private static void ShouldDrawOnly(
+        IReadOnlyList<IrLineOp> lines, params (double X1, double Y1, double X2, double Y2)[] expected)
+    {
+        foreach ((double x1, double y1, double x2, double y2) in expected)
+        {
+            lines.ShouldContain(
+                line => Math.Abs(line.X1 - x1) < 1.0
+                    && Math.Abs(line.Y1 - y1) < 1.0
+                    && Math.Abs(line.X2 - x2) < 1.0
+                    && Math.Abs(line.Y2 - y2) < 1.0,
+                $"({x1}, {y1}) to ({x2}, {y2})");
+        }
+
+        lines.Count.ShouldBe(expected.Length);
+    }
+
     /// <summary>One laid-out hand-built sheet: the IR, its ops indexed, and the layout stage's report.</summary>
     /// <param name="Ops">Every text op, wrapper and stroke of the document.</param>
     /// <param name="Report">The layout stage's report, sealed.</param>
@@ -332,14 +418,18 @@ public sealed class MergeSpillPageWalkTests
     /// the substitution FS-06 §3 makes for the Calibri these models declare does not land in the
     /// report a §8 assertion reads. What is sealed here is the layout stage's own entries.
     /// </remarks>
-    private static Run Lay(Sheet sheet, params DefinedName[] names)
+    private static Run Lay(Sheet sheet, params DefinedName[] names) =>
+        Lay(sheet, TestSheets.Styles([TestSheets.Xf(), Middle()]), names);
+
+    /// <summary>The same with a style table of the test's own.</summary>
+    private static Run Lay(Sheet sheet, StyleTable styles, params DefinedName[] names)
     {
         var builder = new ReportBuilder(LayoutEngineRun.Messages);
         var model = new WorkbookModel(DateSystem.Date1900, [sheet], names, DocProps: null, WorkbookDetections.None);
 
         using var text = TextStage.Create();
         LayoutResult result = new LayoutEngine(new LayoutInputs(
-            TestSheets.Styles([TestSheets.Xf(), Middle()]),
+            styles,
             LayoutEngineRun.NormalFace,
             LayoutEngineRun.NormalSizePt,
             text.Fonts,
