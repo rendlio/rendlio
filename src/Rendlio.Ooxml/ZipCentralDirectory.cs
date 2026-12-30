@@ -72,6 +72,9 @@ internal static class ZipCentralDirectory
 
     private const ushort Zip64ExtraFieldId = 0x0001;
 
+    /// <summary>The version a header states when it needs ZIP64 (APPNOTE 4.4.3.2).</summary>
+    private const ushort Zip64Version = 45;
+
     /// <summary>
     /// The extra field Excel keeps room in, so that a part can grow in place: a signature, the size
     /// it began with, and zeros (ECMA-376 Part 2 calls it the growth hint; APPNOTE 4.6.10).
@@ -148,8 +151,8 @@ internal static class ZipCentralDirectory
     /// <param name="name">The validated part name, for the warning message.</param>
     /// <returns>
     /// The absolute offset of the entry's compressed data, and whether the fields that decide
-    /// nothing are sound as well: the version, the time stamp and the data descriptor repeat the
-    /// central record, and the padding is empty. Anything else is damage to name (W8015) and no
+    /// nothing are sound as well: the time stamp and the data descriptor repeat the central record, the
+    /// version is explained, and the padding is empty. Anything else is damage to name (W8015) and no
     /// reason to refuse, because the data is found and checked without them.
     /// </returns>
     /// <exception cref="InvalidContainerException">The headers disagree (W8007, exit 3).</exception>
@@ -190,8 +193,8 @@ internal static class ZipCentralDirectory
             throw Mismatch(name);
         }
 
-        bool recordSound = ReadUInt16(header, 4) == entry.VersionNeeded
-            && ReadUInt32(header, 10) == entry.LastModified
+        ushort localVersion = ReadUInt16(header, 4);
+        bool recordSound = ReadUInt32(header, 10) == entry.LastModified
             && PaddingIsEmpty(ReadExactly(stream, dataOffset - extraLength, extraLength));
 
         // APPNOTE 4.3.9/4.4.4: with the data-descriptor bit set the local CRC and sizes are
@@ -205,7 +208,10 @@ internal static class ZipCentralDirectory
                 throw Mismatch(name);
             }
 
-            return (dataOffset, recordSound && DataDescriptorAgrees(stream, entry, dataOffset + entry.CompressedSize));
+            int sizeBytes = DataDescriptorSizeBytes(stream, entry, dataOffset + entry.CompressedSize);
+            return (dataOffset, recordSound
+                && sizeBytes != 0
+                && VersionIsExplained(localVersion, entry, localUsesZip64: sizeBytes == sizeof(long)));
         }
 
         uint localCompressed = ReadUInt32(header, 18);
@@ -242,33 +248,58 @@ internal static class ZipCentralDirectory
             throw Mismatch(name);
         }
 
-        return (dataOffset, recordSound);
+        return (dataOffset, recordSound && VersionIsExplained(localVersion, entry, localUsesZip64));
     }
 
     /// <summary>
-    /// Whether the data descriptor repeats the central record. APPNOTE 4.3.9 leaves its signature
-    /// optional and its two sizes 4 or 8 bytes long, so all four spellings are read.
+    /// Whether the local header states a version the file accounts for: the directory's, or ZIP64's
+    /// where the local header itself uses ZIP64. Each header states what it needs itself (APPNOTE
+    /// 4.4.3.2), and a producer that does not know the sizes when it begins writes ZIP64 there and
+    /// finds in the directory that it needs none.
     /// </summary>
-    private static bool DataDescriptorAgrees(Stream stream, ZipEntryRecord entry, long offset)
+    private static bool VersionIsExplained(ushort localVersion, ZipEntryRecord entry, bool localUsesZip64) =>
+        localVersion == entry.VersionNeeded || (localUsesZip64 && localVersion == Zip64Version);
+
+    /// <summary>
+    /// How many bytes each size of the data descriptor takes, or 0 when the descriptor does not repeat
+    /// the central record. APPNOTE 4.3.9 leaves its signature optional and its two sizes 4 or, with
+    /// ZIP64, 8 bytes long, so all four spellings are read.
+    /// </summary>
+    private static int DataDescriptorSizeBytes(Stream stream, ZipEntryRecord entry, long offset)
     {
         byte[] descriptor = ReadExactly(
             stream,
             offset,
             (int)Math.Min(MaxDataDescriptorLength, stream.Length - offset));
 
-        return Repeats(descriptor)
-            || (descriptor.Length > 4
-                && ReadUInt32(descriptor, 0) == DataDescriptorSignature
-                && Repeats(descriptor.AsSpan(4)));
+        int unsigned = SizeBytes(descriptor);
+        return unsigned == 0
+            && descriptor.Length > 4
+            && ReadUInt32(descriptor, 0) == DataDescriptorSignature
+                ? SizeBytes(descriptor.AsSpan(4))
+                : unsigned;
 
-        bool Repeats(ReadOnlySpan<byte> fields) =>
-            fields.Length >= 12
-            && BinaryPrimitives.ReadUInt32LittleEndian(fields) == entry.Crc32
-            && ((BinaryPrimitives.ReadUInt32LittleEndian(fields[4..]) == entry.CompressedSize
-                    && BinaryPrimitives.ReadUInt32LittleEndian(fields[8..]) == entry.UncompressedSize)
-                || (fields.Length >= 20
-                    && BinaryPrimitives.ReadInt64LittleEndian(fields[4..]) == entry.CompressedSize
-                    && BinaryPrimitives.ReadInt64LittleEndian(fields[12..]) == entry.UncompressedSize));
+        // The long spelling first: the short one also fits the long one of an empty part, whose
+        // uncompressed size is zero like the upper half of its compressed size.
+        int SizeBytes(ReadOnlySpan<byte> fields)
+        {
+            if (fields.Length < 12 || BinaryPrimitives.ReadUInt32LittleEndian(fields) != entry.Crc32)
+            {
+                return 0;
+            }
+
+            if (fields.Length >= 20
+                && BinaryPrimitives.ReadInt64LittleEndian(fields[4..]) == entry.CompressedSize
+                && BinaryPrimitives.ReadInt64LittleEndian(fields[12..]) == entry.UncompressedSize)
+            {
+                return sizeof(long);
+            }
+
+            return BinaryPrimitives.ReadUInt32LittleEndian(fields[4..]) == entry.CompressedSize
+                && BinaryPrimitives.ReadUInt32LittleEndian(fields[8..]) == entry.UncompressedSize
+                    ? sizeof(uint)
+                    : 0;
+        }
     }
 
     /// <summary>

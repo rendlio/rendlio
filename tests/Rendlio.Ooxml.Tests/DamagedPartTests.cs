@@ -200,27 +200,33 @@ public sealed class DamagedPartTests
     public void Every_spelling_of_a_data_descriptor_the_format_allows_is_sound(bool signature, bool wideSizes)
     {
         // APPNOTE 4.3.9: the signature is optional and the sizes are 4 or 8 bytes long.
-        byte[] container = ZipBuilder.Build(
-            new ZipEntrySpec("read.xml", Written, ZipMethod.Stored, UseDataDescriptor: true));
-        int directory = container.AsSpan().IndexOf("PK\u0001\u0002"u8);
-        const int written = 16;
+        Run(WithDescriptor(Written, signature, wideSizes), "read.xml").ShouldBeEmpty();
+    }
 
-        List<byte> descriptor = signature ? [.. "PK\u0007\u0008"u8] : [];
-        descriptor.AddRange(BitConverter.GetBytes(Crc32.Of(Written)));
-        for (int size = 0; size < 2; size++)
-        {
-            descriptor.AddRange(wideSizes
-                ? BitConverter.GetBytes((long)Written.Length)
-                : BitConverter.GetBytes(Written.Length));
-        }
+    [Theory]
+    [InlineData("<a/>")]
+    [InlineData("")]
+    public void A_streamed_part_with_ZIP64_sizes_states_the_version_ZIP64_needs(string content)
+    {
+        // A sound file, and a common one: fastexcel and the streaming workbook of Apache POI write
+        // every file so, unless told otherwise. Version 4.5 in the local header, 8-byte sizes behind
+        // the data, and version 2.0 in the directory, which needs no ZIP64 below 4 GB. The empty part
+        // is the one whose 8-byte sizes can be read as 4-byte ones.
+        byte[] container = WithDescriptor(Encoding.UTF8.GetBytes(content), signature: true, wideSizes: true);
+        container[FirstLocalVersion] = 45;
 
-        byte[] respelled = [.. container[..(directory - written)], .. descriptor, .. container[directory..]];
-        int end = respelled.AsSpan().LastIndexOf("PK\u0005\u0006"u8);
-        BinaryPrimitives.WriteInt32LittleEndian(
-            respelled.AsSpan(end + 16),
-            directory - written + descriptor.Count);
+        Run(container, "read.xml").ShouldBeEmpty();
+        Run(container).ShouldBeEmpty();
+    }
 
-        Run(respelled, "read.xml").ShouldBeEmpty();
+    [Fact]
+    public void A_streamed_part_with_ordinary_sizes_does_not_explain_another_version()
+    {
+        byte[] container = WithDescriptor(Written, signature: true, wideSizes: false);
+        container[FirstLocalVersion] = 45;
+
+        Run(container, "read.xml").ShouldHaveSingleItem().Message
+            .ShouldEndWith("the file's record of it is damaged; its content is intact.");
     }
 
     [Fact]
@@ -307,6 +313,31 @@ public sealed class DamagedPartTests
             ForgedLocalUncompressedSize = uint.MaxValue,
             LocalExtra = sizes,
         };
+    }
+
+    /// <summary>One stored part, <c>read.xml</c>, with a data descriptor spelled as asked.</summary>
+    private static byte[] WithDescriptor(byte[] content, bool signature, bool wideSizes)
+    {
+        byte[] container = ZipBuilder.Build(
+            new ZipEntrySpec("read.xml", content, ZipMethod.Stored, UseDataDescriptor: true));
+        int directory = container.AsSpan().IndexOf("PK\u0001\u0002"u8);
+        const int written = 16;
+
+        List<byte> descriptor = signature ? [.. "PK\u0007\u0008"u8] : [];
+        descriptor.AddRange(BitConverter.GetBytes(Crc32.Of(content)));
+        for (int size = 0; size < 2; size++)
+        {
+            descriptor.AddRange(wideSizes
+                ? BitConverter.GetBytes((long)content.Length)
+                : BitConverter.GetBytes(content.Length));
+        }
+
+        byte[] respelled = [.. container[..(directory - written)], .. descriptor, .. container[directory..]];
+        int end = respelled.AsSpan().LastIndexOf("PK\u0005\u0006"u8);
+        BinaryPrimitives.WriteInt32LittleEndian(
+            respelled.AsSpan(end + 16),
+            directory - written + descriptor.Count);
+        return respelled;
     }
 
     private static IReadOnlyList<ReportWarning> Run(byte[] container, params string[] read) =>
