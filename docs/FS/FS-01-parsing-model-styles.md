@@ -421,11 +421,12 @@ authoring probe, recorded with each row's observed count in
 the unpublished discovery note FS-01-open-14-relationship-population.
 A type the measurement did not produce got **no row**, because a misspelled relationship type never
 matches and a row for one would claim coverage it does not have. The "declared by" column is load
-bearing for the same reason: §2.2's parts are never followed, the table (§4.11) aside, so a type only
-*they* declare — `customXmlProps`, `pivotCacheRecords`, `externalLinkPath` — is unreachable and is
-deliberately absent here rather than listed for completeness. What still takes W1009 by decision is **OPEN-39**
-(the rich-value family, `revisionHeaders`, `volatileDependencies`) and **OPEN-17** (the three
-non-worksheet sheet kinds).
+bearing for the same reason: §2.2's parts are never followed, the table (§4.11) and the legacy drawing
+(§2.1) aside, so a type only the others declare — `customXmlProps`, `pivotCacheRecords`,
+`externalLinkPath` — is unreachable and is deliberately absent here rather than listed for completeness.
+What still takes W1009 by decision is **OPEN-39** (the rich-value family, `revisionHeaders`,
+`volatileDependencies`) and **OPEN-17** (dialog sheets and Excel 4.0 macro sheets; a chart sheet has its
+row in §2.1).
 
 ---
 
