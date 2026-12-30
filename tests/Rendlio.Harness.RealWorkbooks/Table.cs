@@ -114,7 +114,8 @@ internal static class Table
             + " that only one side prints is 0.");
         Line(text);
         Line(text, "Measured on " + table.Day + " with Rendlio Sheets " + table.Engine + " and Excel " + table.Excel
-            + ", with the fonts the program brings along. How it is measured, and how to repeat it:"
+            + ", with the fonts the program brings along and without its formula library, so what a rule with a formula paints is"
+            + " missing here. How it is measured, and how to repeat it:"
             + " [`tools/real-workbooks`](../../tools/real-workbooks/README.md).");
         Line(text);
         Totals(text, table, Workbook.IsPublic);

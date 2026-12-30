@@ -90,6 +90,11 @@ gets Letter, the default of the file format, and not whatever the printer at han
 regional settings of Excel's PDF are written down beside it, and our program is given the same. It runs with
 the fonts it brings along, so the number is the same on every computer.
 
+**The formula library is not in this measure.** It is built apart from the rest (`native/`), and a checkout is without
+it. What a rule with a formula paints is therefore missing on the pages measured here; a program built for release has
+the library and paints it. `-Publish` refuses a checkout with the library in `artifacts/native`, because a table taken with it
+would call the pages of every other run worse.
+
 Known to be unfair, and left as it is: a header that asks for the time says when Excel printed it, and ours says
 00:00:00; and one that asks for the name of the file has it without `.xlsx` where Windows hides the endings.
 

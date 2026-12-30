@@ -56,7 +56,7 @@
     "wordsExtra": 976
   },
   "PUB-0024": {
-    "reason": "The columns are too narrow: a number is printed as #########",
+    "reason": "The columns are too narrow and the rows a little too high: the last row stands on a second page",
     "area": "column widths and row heights",
     "likeness": 22.3,
     "pages": 2,
@@ -224,7 +224,7 @@
     "wordsExtra": 33
   },
   "PUB-0210": {
-    "reason": "The columns are too narrow: the icons are on page 1, and Excel prints them on page 2",
+    "reason": "The columns are too narrow, so one more of them stands on the first page",
     "area": "column widths and row heights",
     "likeness": 41.5,
     "pages": 3,
@@ -320,9 +320,9 @@
     "wordsExtra": 39923
   },
   "PUB-0331": {
-    "reason": "The columns are too narrow and the rows too high",
+    "reason": "The columns are too narrow, so the centred table begins further right",
     "area": "column widths and row heights",
-    "likeness": 70.1,
+    "likeness": 70.0,
     "pages": 3,
     "wordsMissing": 0,
     "wordsExtra": 0
@@ -410,7 +410,7 @@
   "survey": {
     "reason": "The chart is empty: stacked bars are not drawn",
     "area": "charts",
-    "likeness": 48.0,
+    "likeness": 47.9,
     "pages": 5,
     "wordsMissing": 64,
     "wordsExtra": 0
@@ -440,9 +440,9 @@
     "wordsExtra": 0
   },
   "yearly-budget": {
-    "reason": "The colour scale in the last line of the summary is missing",
-    "area": "conditional formatting",
-    "likeness": 58.4,
+    "reason": "The legend of the chart stands on the left and not in the middle",
+    "area": "charts",
+    "likeness": 58.5,
     "pages": 13,
     "wordsMissing": 0,
     "wordsExtra": 0
