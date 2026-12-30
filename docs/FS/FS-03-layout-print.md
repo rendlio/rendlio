@@ -516,10 +516,10 @@ Excel draws a border in whole pixels of the printer, 0.12 pt each (1/600 inch), 
 
 | Style | Lines | Dashes and gaps, in steps |
 |---|---|---|
-| `hair` | one of **0.12 pt at every scale, solid, and black** whatever colour is stated | — |
+| `hair` | one of **0.12 pt at every scale, solid, and black** whatever colour is stated; a diagonal has the colour stated | — |
 | `thin`, `medium`, `thick` | one of 1, 2 and 3 steps | — |
 | `double` | two of 1 step; the two and the gap between them are 3 steps | — |
-| `dotted` | 1 step | 1, 1; at 100 % 0.48 pt and 0.48 pt |
+| `dotted` | 1 step | 1, 1; an edge at 100 % has 0.48 pt and 0.48 pt |
 | `dashed` | 1 step | 3, 1 (the two are rounded as one length of 4) |
 | `mediumDashed` | 2 steps | 9, 3 (the two are rounded as one length of 12) |
 | `dashDot`, `mediumDashDot` | 1 and 2 steps | 9, 3, 3, 3 |
@@ -534,10 +534,15 @@ Excel draws a border in whole pixels of the printer, 0.12 pt each (1/600 inch), 
 2. For each edge, gather the effective borders of the ≤2 cells **of this page** beside it; pick the winner by §9.1; record style+color. So a cell on another page or outside the print area draws nothing here: an edge on a page break is drawn on the page of the cell that states it, on both if both cells do (`Break`, `Area`). And the cells on the two sides of a hidden row or column meet on one edge, while the hidden cells state nothing (`Seams`, `Hidden`).
 3. Coalesce collinear consecutive edges with identical style+color into single lines (deduplicated shared edges, FS-08 §5 layer 5 — each edge drawn exactly **once**). A `double` line is parted where another one meets it.
 4. Close the corners (`Boxes`, `Corners`): a line that ends where another one ends too goes on for half that one's width; one that ends at a line which goes on ends on it, and on the nearer one of a `double`. The two lines of a `double` that meet another `double` make an outer and an inner corner: the outer one goes on to the far side, the inner one stops at the nearer line.
-5. Diagonals (`diagonalUp`/`diagonalDown`) are per-cell, no conflict; drawn in the border layer after edges, across the cell rect corners, or across the union of a merged range (§8.9). A `double` one is a line as wide as `thick` with a white `thin` one on it (`Diagonal`). Where a page break cuts the range, each page shows its part of the one diagonal; that follows §8.9 and was not asked of Excel.
-6. Border ops are clipped to the page body rect.
+5. Diagonals (`diagonalUp`/`diagonalDown`) are per-cell, no conflict; drawn in the border layer after edges, across the cell rect corners, or across the union of a merged range (§8.9). A `double` one is a line as wide as `thick` with a white `thin` one on it (`Diagonal`). Where a page break cuts the range, each page shows its part of the one diagonal, as §8.9 has it for the text; Excel does not (below).
+6. Border ops are clipped to the page body rect; Excel's clip is wider (below).
 
-**Not done yet: a text that runs over the cells beside it takes the vertical borders it crosses off the page** (`Text`). Of four cells with a left and a right border each, a text in the first that runs over the other three leaves the outermost two lines, and so does a text centred across the four (`centerContinuous`); ours draws all five. It is what Excel does with gridlines too. This walk needs to know how far each text reaches before it draws.
+**Not done yet**, all of it read off the same pages:
+
+- **A text that runs over the cells beside it takes the vertical borders it crosses off the page** (`Text`). Of four cells with a left and a right border each, a text in the first that runs over the other three leaves the outermost two lines, and so does a text centred across the four (`centerContinuous`); ours draws all five. It is what Excel does with gridlines too. This walk needs to know how far each text reaches before it draws.
+- **Where two lines meet, the one that wins by §9.1 goes through**, the higher rank and then the darker colour, and the other one ends at its near side: so in 192 of the 193 places of these pages where two solid lines meet. Of a line that crosses a `double` nothing is drawn in the gap (seen on the page of a public workbook, `PUB-0018`). Ours draws every vertical line over the horizontal ones, so a grey line between two columns cuts into the black one under their heading.
+- **The margin does not cut a border.** Excel clips the borders 1.44 pt outside the first cells of the page and 2.40 pt outside the last ones, at every scale. Step 6 cuts them at the body, so a line on the left or the upper edge of a page loses the part that lies over the margin, and a `double` one its outer line.
+- **Diagonals** (`Diagonal`). Excel cuts them off at the edges of the cell, and of a merged range that a page break cuts (`H7:M7`) it draws the diagonal only on the page of the first cell. Ours reach out of the cell by up to half their width and are drawn on every page of the range; a `hair` one is black, and a `dotted` one has the short dashes at 100 %.
 
 ## 10. Screen-only artefacts — ignored, and why no report entry
 
