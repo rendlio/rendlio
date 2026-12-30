@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Xml;
 using Rendlio.Model;
 using Rendlio.Ooxml;
@@ -119,6 +120,7 @@ public static class ChartReader
         ArgumentNullException.ThrowIfNull(governor);
         ArgumentNullException.ThrowIfNull(report);
 
+        bool? excel2007 = null;
         var models = new Dictionary<string, ChartSpace>(OpcPartName.Comparer);
         var seen = new HashSet<string>(OpcPartName.Comparer);
 
@@ -149,7 +151,11 @@ public static class ChartReader
 
             if (space is not null)
             {
-                models[entry.Name] = space;
+                models[entry.Name] = space with
+                {
+                    LastEditedByExcel2007 = excel2007 ??= LastEditedByExcel2007(package, graph, governor, report),
+                    StatesStyle2010 = space.Style is not null && StatesStyle2010(package, governor, report, entry),
+                };
             }
         }
 
@@ -216,6 +222,78 @@ public static class ChartReader
     /// <param name="Space">The model, or <see langword="null"/> when the part states no chart.</param>
     private sealed record ChartPartRead(ChartSpace? Space);
 
+    /// <summary>The namespace of <c>c14:style</c>, which stands in the <c>mc:Choice</c> FS-01 §2.3 passes over.</summary>
+    private const string Chart2010Namespace = "http://schemas.microsoft.com/office/drawing/2007/8/2/chart";
+
+    /// <summary>Whether the workbook's <c>fileVersion/@lastEdited</c> is Excel 2007's <c>4</c> (FS-05 §4.9).</summary>
+    private static bool LastEditedByExcel2007(
+        GuardedPackage package,
+        OpcPartGraph graph,
+        ResourceGovernor governor,
+        ReportBuilder report)
+    {
+        if (graph.OfRole(PartRole.Workbook).FirstOrDefault()?.Part is not { } workbook)
+        {
+            return false;
+        }
+
+        // fileVersion is the workbook's first child: nothing after it is read.
+        return PartReader.Read(package, governor, report, workbook, PartRequirement.Optional, static reader =>
+        {
+            while (reader.Read())
+            {
+                if (reader.NodeType == XmlNodeType.Element && reader.Depth == 1)
+                {
+                    return string.Equals(reader.LocalName, "fileVersion", StringComparison.Ordinal)
+                        ? reader.GetAttribute("lastEdited") ?? string.Empty
+                        : string.Empty;
+                }
+            }
+
+            return string.Empty;
+        }) == "4";
+    }
+
+    /// <summary>Whether a chart part states a <c>c14:style</c>, read past FS-01 §2.3's filter.</summary>
+    private static bool StatesStyle2010(
+        GuardedPackage package,
+        ResourceGovernor governor,
+        ReportBuilder report,
+        OpcPart part)
+    {
+        // It stands before c:chart: nothing from there on is read.
+        return PartReader.Read(
+            package,
+            governor,
+            report,
+            part,
+            PartRequirement.Optional,
+            static reader =>
+            {
+                while (reader.Read())
+                {
+                    if (reader.NodeType != XmlNodeType.Element)
+                    {
+                        continue;
+                    }
+
+                    if (reader.Depth == 1 && string.Equals(reader.LocalName, "chart", StringComparison.Ordinal))
+                    {
+                        return "no";
+                    }
+
+                    if (string.Equals(reader.LocalName, "style", StringComparison.Ordinal)
+                        && string.Equals(reader.NamespaceURI, Chart2010Namespace, StringComparison.Ordinal))
+                    {
+                        return "yes";
+                    }
+                }
+
+                return "no";
+            },
+            applyMarkupCompatibility: false) == "yes";
+    }
+
     /// <summary>
     /// Whether the chart part declares a relationship to one of FS-01 §2.4's chart style parts.
     /// </summary>
@@ -269,6 +347,13 @@ public static class ChartReader
             return null;
         }
 
+        private bool _effects;
+        private double? _rotationY;
+
+        /// <summary>One <c>c:spPr</c>, remembering whether any of them states an effect.</summary>
+        private (FillStyle? Fill, LineStyle? Line) Shape(XmlReader reader) =>
+            ChartStyleReader.ReadShapeProperties(reader, theme, () => _effects = true);
+
         private static bool IsChart(XmlReader reader) =>
             string.Equals(reader.NamespaceURI, ChartParts.ChartNamespace, StringComparison.Ordinal);
 
@@ -287,7 +372,8 @@ public static class ChartReader
             DisplayBlanks? blanks = null;
             bool? rounded = null;
             bool statesRounded = false;
-            bool statesLanguage = false;
+            int? style = null;
+            bool userShapes = false;
 
             ChartXml.Children(reader, () =>
             {
@@ -303,7 +389,7 @@ public static class ChartReader
                         return true;
 
                     case "spPr":
-                        (fill, line) = ChartStyleReader.ReadShapeProperties(reader, theme);
+                        (fill, line) = Shape(reader);
                         return true;
 
                     case "txPr":
@@ -315,8 +401,12 @@ public static class ChartReader
                         statesRounded = true;
                         return false;
 
-                    case "lang":
-                        statesLanguage = true;
+                    case "style":
+                        style = ChartXml.Integer(reader) is { } number and >= 1 and <= 48 ? number : null;
+                        return false;
+
+                    case "userShapes":
+                        userShapes = true;
                         return false;
 
                     default:
@@ -337,8 +427,11 @@ public static class ChartReader
                 hasStylePart,
                 rounded ?? false)
             {
-                StatesRoundedCorners = statesRounded,
-                StatesLanguage = statesLanguage,
+                RoundedCornersUnstated = !statesRounded,
+                Style = style,
+                StatesEffects = _effects,
+                StatesUserShapes = userShapes,
+                RotationY = _rotationY,
             };
         }
 
@@ -362,6 +455,19 @@ public static class ChartReader
                 {
                     case "title":
                         title ??= ReadTitle(reader);
+                        return true;
+
+                    case "view3D":
+                        ChartXml.Children(reader, () =>
+                        {
+                            if (IsChart(reader) && Is(reader, "rotY"))
+                            {
+                                _rotationY = ChartXml.Number(reader);
+                            }
+
+                            return false;
+                        });
+
                         return true;
 
                     case "autoTitleDeleted":
@@ -395,6 +501,7 @@ public static class ChartReader
             List<ChartAxis> axes = [];
             FillStyle? fill = null;
             LineStyle? line = null;
+            bool dataTable = false;
 
             ChartXml.Children(reader, () =>
             {
@@ -429,8 +536,12 @@ public static class ChartReader
                         axes.Add(ReadAxis(reader, AxisKind.Date));
                         return true;
 
+                    case "dTable":
+                        dataTable = true;
+                        return false;
+
                     case "spPr":
-                        (fill, line) = ChartStyleReader.ReadShapeProperties(reader, theme);
+                        (fill, line) = Shape(reader);
                         return true;
 
                     default:
@@ -438,7 +549,7 @@ public static class ChartReader
                 }
             });
 
-            return new PlotArea(layout, plots, axes, fill, line);
+            return new PlotArea(layout, plots, axes, fill, line) { StatesDataTable = dataTable };
         }
 
         private ChartPlot ReadPlot(XmlReader reader, string element)
@@ -608,7 +719,7 @@ public static class ChartReader
                         return true;
 
                     case "spPr":
-                        (fill, line) = ChartStyleReader.ReadShapeProperties(reader, theme);
+                        (fill, line) = Shape(reader);
                         return true;
 
                     case "invertIfNegative":
@@ -746,7 +857,7 @@ public static class ChartReader
                         return false;
 
                     case "spPr":
-                        (fill, line) = ChartStyleReader.ReadShapeProperties(reader, theme);
+                        (fill, line) = Shape(reader);
                         return true;
 
                     case "marker":
@@ -790,7 +901,7 @@ public static class ChartReader
                         return false;
 
                     case "spPr":
-                        (fill, line) = ChartStyleReader.ReadShapeProperties(reader, theme);
+                        (fill, line) = Shape(reader);
                         return true;
 
                     default:
@@ -1020,9 +1131,11 @@ public static class ChartReader
             uint id = 0;
             uint crossAxis = 0;
             AxisPosition? position = null;
-            bool deleted = false;
+            bool? deleted = null;
             AxisScaling scaling = new(null, null, null, false);
             LineStyle? gridlineLine = null;
+            LineStyle? minorLine = null;
+            DisplayUnits? units = null;
             AxisCrossing? crosses = null;
             double? crossesAt = null;
             bool majorGridlines = false;
@@ -1076,7 +1189,8 @@ public static class ChartReader
                         return false;
 
                     case "delete":
-                        deleted = ChartXml.Flag(reader) ?? false;
+                        // CT_Boolean: an element with no @val says true.
+                        deleted = ChartXml.Flag(reader) ?? reader.GetAttribute("val") is null;
                         return false;
 
                     case "scaling":
@@ -1085,22 +1199,17 @@ public static class ChartReader
 
                     case "majorGridlines":
                         majorGridlines = true;
-                        ChartXml.Children(reader, () =>
-                        {
-                            if (!IsChart(reader) || !string.Equals(reader.LocalName, "spPr", StringComparison.Ordinal))
-                            {
-                                return false;
-                            }
-
-                            (_, gridlineLine) = ChartStyleReader.ReadShapeProperties(reader, theme);
-                            return true;
-                        });
-
+                        gridlineLine = ReadGridlines(reader);
                         return true;
 
                     case "minorGridlines":
                         minorGridlines = true;
-                        return false;
+                        minorLine = ReadGridlines(reader);
+                        return true;
+
+                    case "dispUnits":
+                        units = ReadDisplayUnits(reader);
+                        return true;
 
                     case "title":
                         title ??= ReadTitle(reader);
@@ -1143,7 +1252,7 @@ public static class ChartReader
                         return false;
 
                     case "spPr":
-                        (_, line) = ChartStyleReader.ReadShapeProperties(reader, theme);
+                        (_, line) = Shape(reader);
                         return true;
 
                     case "txPr":
@@ -1160,7 +1269,7 @@ public static class ChartReader
                 id,
                 crossAxis,
                 position,
-                deleted,
+                deleted ?? false,
                 scaling,
                 majorGridlines,
                 minorGridlines,
@@ -1180,7 +1289,76 @@ public static class ChartReader
                 MajorGridlineLine = gridlineLine,
                 Crosses = crosses,
                 CrossesAt = crossesAt,
+                MinorGridlineLine = minorLine,
+                DeletedUnstated = deleted is null,
+                DisplayUnits = units,
             };
+        }
+
+        /// <summary>The line a <c>c:majorGridlines</c> or a <c>c:minorGridlines</c> states.</summary>
+        private LineStyle? ReadGridlines(XmlReader reader)
+        {
+            LineStyle? line = null;
+            ChartXml.Children(reader, () =>
+            {
+                if (!IsChart(reader) || !Is(reader, "spPr"))
+                {
+                    return false;
+                }
+
+                (_, line) = Shape(reader);
+                return true;
+            });
+
+            return line;
+        }
+
+        /// <summary>A <c>c:dispUnits</c>, or <see langword="null"/> for one whose unit is no number to divide by.</summary>
+        private DisplayUnits? ReadDisplayUnits(XmlReader reader)
+        {
+            double divisor = 0.0;
+            string text = string.Empty;
+            ChartTitle? label = null;
+            ChartXml.Children(reader, () =>
+            {
+                if (!IsChart(reader))
+                {
+                    return false;
+                }
+
+                switch (reader.LocalName)
+                {
+                    case "builtInUnit":
+                        (divisor, text) = reader.GetAttribute("val") switch
+                        {
+                            "hundreds" => (1e2, "Hundreds"),
+                            null or "thousands" => (1e3, "Thousands"),
+                            "tenThousands" => (1e4, "x 10000"),
+                            "hundredThousands" => (1e5, "x 100000"),
+                            "millions" => (1e6, "Millions"),
+                            "tenMillions" => (1e7, "x 10000000"),
+                            "hundredMillions" => (1e8, "x 100000000"),
+                            "billions" => (1e9, "Billions"),
+                            "trillions" => (1e12, "Trillions"),
+                            _ => (0.0, string.Empty),
+                        };
+                        return false;
+
+                    case "custUnit":
+                        divisor = ChartXml.Number(reader) ?? 0.0;
+                        text = string.Create(CultureInfo.InvariantCulture, $"x {divisor}");
+                        return false;
+
+                    case "dispUnitsLbl":
+                        label = ReadTitle(reader);
+                        return true;
+
+                    default:
+                        return false;
+                }
+            });
+
+            return divisor > 0.0 ? new DisplayUnits(divisor, text, label) : null;
         }
 
         private static AxisScaling ReadScaling(XmlReader reader)
@@ -1233,7 +1411,9 @@ public static class ChartReader
         private ChartTitle ReadTitle(XmlReader reader)
         {
             IReadOnlyList<ChartTextRun>? runs = null;
-            bool overlay = false;
+            bool? overlay = null;
+            FillStyle? fill = null;
+            LineStyle? line = null;
             ManualLayout? layout = null;
             TextProps? txPr = null;
 
@@ -1251,11 +1431,15 @@ public static class ChartReader
                         return true;
 
                     case "overlay":
-                        overlay = ChartXml.Flag(reader) ?? false;
+                        overlay = ChartXml.Flag(reader) ?? reader.GetAttribute("val") is null;
                         return false;
 
                     case "layout":
                         layout ??= ReadLayout(reader);
+                        return true;
+
+                    case "spPr":
+                        (fill, line) = Shape(reader);
                         return true;
 
                     case "txPr":
@@ -1267,7 +1451,12 @@ public static class ChartReader
                 }
             });
 
-            return new ChartTitle(runs, overlay, layout, txPr);
+            return new ChartTitle(runs, overlay ?? false, layout, txPr)
+            {
+                OverlayUnstated = overlay is null,
+                Fill = fill,
+                Line = line,
+            };
         }
 
         /// <summary>
@@ -1313,7 +1502,8 @@ public static class ChartReader
         private ChartLegend ReadLegend(XmlReader reader)
         {
             LegendPosition? position = null;
-            bool overlay = false;
+            bool? overlay = null;
+            List<int> deleted = [];
             ManualLayout? layout = null;
             FillStyle? fill = null;
             LineStyle? line = null;
@@ -1333,15 +1523,23 @@ public static class ChartReader
                         return false;
 
                     case "overlay":
-                        overlay = ChartXml.Flag(reader) ?? false;
+                        overlay = ChartXml.Flag(reader) ?? reader.GetAttribute("val") is null;
                         return false;
+
+                    case "legendEntry":
+                        if (ReadDeletedEntry(reader) is { } entry)
+                        {
+                            deleted.Add(entry);
+                        }
+
+                        return true;
 
                     case "layout":
                         layout ??= ReadLayout(reader);
                         return true;
 
                     case "spPr":
-                        (fill, line) = ChartStyleReader.ReadShapeProperties(reader, theme);
+                        (fill, line) = Shape(reader);
                         return true;
 
                     case "txPr":
@@ -1353,7 +1551,33 @@ public static class ChartReader
                 }
             });
 
-            return new ChartLegend(position, overlay, layout, fill, line, txPr);
+            return new ChartLegend(position, overlay ?? false, layout, fill, line, txPr)
+            {
+                OverlayUnstated = overlay is null,
+                DeletedEntries = deleted,
+            };
+        }
+
+        /// <summary>The <c>c:idx</c> of a <c>c:legendEntry</c> that states <c>c:delete</c>, or <see langword="null"/>.</summary>
+        private static int? ReadDeletedEntry(XmlReader reader)
+        {
+            int? index = null;
+            bool deleted = false;
+            ChartXml.Children(reader, () =>
+            {
+                if (IsChart(reader) && Is(reader, "idx"))
+                {
+                    index = ChartXml.Integer(reader);
+                }
+                else if (IsChart(reader) && Is(reader, "delete"))
+                {
+                    deleted = ChartXml.Flag(reader) ?? reader.GetAttribute("val") is null;
+                }
+
+                return false;
+            });
+
+            return deleted ? index : null;
         }
 
         private DataLabels ReadDataLabels(XmlReader reader)

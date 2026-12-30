@@ -112,18 +112,18 @@ public sealed partial class ChartRendererTests
     }
 
     /// <summary>
-    /// §3.1 (5): a negative bar is hollow when its series says so, or says nothing in a part Excel did not
-    /// write — which is what a <c>c:lang</c> tells.
+    /// §3.1 (5): a negative bar is hollow when its series says so, or says nothing in a workbook that Excel
+    /// 2007 did not save last — which is what its <c>fileVersion/@lastEdited</c> tells (§4.9).
     /// </summary>
     [Theory]
     [InlineData(null, false, true)]
     [InlineData(null, true, false)]
     [InlineData(true, true, true)]
     [InlineData(false, false, false)]
-    public void A_negative_bar_is_hollow_when_the_part_says_so(bool? stated, bool excelWrote, bool hollow)
+    public void A_negative_bar_is_hollow_when_the_part_says_so(bool? stated, bool excel2007, bool hollow)
     {
         ChartSeries series = Series(0, "only", [10.0, -20.0]) with { InvertIfNegative = stated };
-        ChartSpace chart = Chart(ColumnPlot() with { Series = [series] }, Axes()) with { StatesLanguage = excelWrote };
+        ChartSpace chart = Chart(ColumnPlot() with { Series = [series] }, Axes()) with { LastEditedByExcel2007 = excel2007 };
 
         List<uint> bars =
         [
@@ -197,7 +197,7 @@ public sealed partial class ChartRendererTests
         IReadOnlyList<ChartAxis> axes = [Axes()[0], Axes()[1] with { Crosses = AxisCrossing.Maximum }];
 
         IReadOnlyList<IrOp> ops = Paint(Chart(ColumnPlot(), axes));
-        IrRect plot = SeriesClip(ops);
+        IrRect plot = PlotRect(ops);
 
         // Its labels, and the band they need, go with it.
         ops.OfType<IrTextOp>().Where(static op => IsNumber(op.Unicode)).ShouldAllBe(op => op.XPt > plot.X + plot.W);
@@ -205,21 +205,22 @@ public sealed partial class ChartRendererTests
     }
 
     /// <summary>
-    /// §7: an axis and a gridline that state no colour take the border's grey in a part Excel wrote and the
-    /// theme's dk1 in any other.
+    /// §7: an axis and a gridline that state no colour take the border's grey in a workbook Excel 2007 saved
+    /// last and in a part that states a <c>c14:style</c>, and the theme's dk1 in any other.
     /// </summary>
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void A_line_that_states_no_colour_depends_on_who_wrote_the_part(bool excelWrote)
+    [InlineData(true, false, true)]
+    [InlineData(false, true, true)]
+    [InlineData(false, false, false)]
+    public void A_line_that_states_no_colour_depends_on_who_wrote_the_part(bool excel2007, bool style2010, bool grey)
     {
-        IReadOnlyList<IrOp> ops = Paint(Chart(ColumnPlot(), Axes()) with { StatesLanguage = excelWrote });
+        IReadOnlyList<IrOp> ops = Paint(Chart(ColumnPlot(), Axes()) with { LastEditedByExcel2007 = excel2007, StatesStyle2010 = style2010 });
 
         uint border = ops.OfType<IrStrokePathOp>().First().Rgba;
         border.ShouldNotBe(Rgba.Black.Value);
         ops.OfType<IrLineOp>().Select(static op => op.Rgba).Distinct()
             .ShouldHaveSingleItem()
-            .ShouldBe(excelWrote ? border : Rgba.Black.Value);
+            .ShouldBe(grey ? border : Rgba.Black.Value);
     }
 
     /// <summary>

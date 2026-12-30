@@ -279,8 +279,9 @@ public sealed partial class ChartRendererTests
         IReadOnlyList<IrOp> ops = Ops(plan);
         IrRect plot = PlotRect(ops);
 
-        // No band: the plot starts at §4 step 1's 11 pt inset.
-        plot.X.ShouldBe(21.0, 0.001);
+        // No band: the plot starts at §4 step 1's 11 pt inset and half of the first label under it.
+        IrTextOp zero = ops.OfType<IrTextOp>().First(static op => op.Unicode == "0");
+        plot.X.ShouldBe(21.0 + (zero.Glyphs.Sum(static glyph => glyph.AdvPt) / 2.0), 0.001);
 
         // The explicit −100 … 50 still maps the point: −25 sits half-way up.
         (double _, double y) = MarkerCentres(plan).ShouldHaveSingleItem();
@@ -363,19 +364,19 @@ public sealed partial class ChartRendererTests
     }
 
     /// <summary>
-    /// §3.6: a series that says nothing of <c>c:smooth</c> is a curve in a part Excel did not write and
-    /// straight in one it did; one that states 0 is straight in both.
+    /// §3.6: a series that says nothing of <c>c:smooth</c> is straight in a workbook Excel 2007 saved last and
+    /// a curve in any other; one that states 0 is straight in both.
     /// </summary>
     [Theory]
     [InlineData(false, "MCC")]
     [InlineData(true, "MLL")]
-    public void A_series_that_states_no_smooth_depends_on_who_wrote_the_part(bool excelWrote, string drawn)
+    public void A_series_that_states_no_smooth_depends_on_who_wrote_the_part(bool excel2007, string drawn)
     {
         ChartPlot plot = ScatterPlotOf(
             ScatterStyle.LineMarker,
             ScatterSeriesOf(0, [1, 2, 3], [3, 4, 1], null) with { Smooth = null },
             ScatterSeriesOf(1, [1, 2, 3], [4, 3, 5], null));
-        ChartPlan plan = Plan(ScatterChart([plot]) with { StatesLanguage = excelWrote }).ShouldNotBeNull();
+        ChartPlan plan = Plan(ScatterChart([plot]) with { LastEditedByExcel2007 = excel2007 }).ShouldNotBeNull();
 
         SeriesPolylines(plan).Select(static op => string.Concat(op.Path.Select(static seg => seg.Cmd))).ShouldBe([drawn, "MLL"]);
     }
@@ -439,20 +440,26 @@ public sealed partial class ChartRendererTests
         sizes.ShouldBe([(9.0, 9.0), (4.0, 4.0), (9.0, 9.0)]);
     }
 
-    /// <summary>FS-05 OPEN-39(m) and (n): varyColors on one series, and a point restyling the line, are reported.</summary>
+    /// <summary>
+    /// §7: one scatter series whose colours vary takes the cycle point by point, and its legend lists the
+    /// points by their x.
+    /// </summary>
     [Fact]
-    public void Vary_colors_on_one_series_and_a_point_restyling_the_line_are_reported()
+    public void Varied_colours_on_one_scatter_series_run_the_cycle_over_its_points()
     {
-        ChartSeries series = ScatterSeriesOf(0, [1, 2, 3], [3, 4, 5], null) with
-        {
-            Points = [new DataPoint(1, null, new LineStyle(Rgba.FromRgb(255, 0, 0), 4.0, false, false, false), null, null)],
-        };
+        ChartSeries series = ScatterSeriesOf(0, [1, 2.5, 4], [3, 4, 5], null);
+        ChartSpace chart = ScatterChart([ScatterPlotOf(ScatterStyle.LineMarker, series) with { VaryColors = true }]) with { Legend = RightLegend() };
 
-        Plan(ScatterChart([ScatterPlotOf(ScatterStyle.LineMarker, series) with { VaryColors = true }])).ShouldNotBeNull();
+        IReadOnlyList<IrOp> ops = Ops(Plan(chart).ShouldNotBeNull());
 
+        double right = PlotRect(ops).X + PlotRect(ops).W;
+        ops.OfType<IrStrokePathOp>().Where(op => op.WidthPt == 2.25 && op.Path[0].Args[0] < right).Select(static op => op.Rgba)
+            .ShouldBe([Accent2, Accent3]);
+        string[] listed = [.. ops.OfType<IrTextOp>().Where(op => op.XPt > right).Select(static op => op.Unicode)];
+        listed.ShouldBe(["1", "2.5", "4"]);
         CompatibilityReport report = Report();
-        Status(report, Features.F_CHT_SeriesColors).ShouldBe(FeatureStatus.Approximated);
-        Status(report, Features.F_CHT_Scatter).ShouldBe(FeatureStatus.Approximated);
+        Status(report, Features.F_CHT_SeriesColors).ShouldBe(FeatureStatus.Rendered);
+        Status(report, Features.F_CHT_Scatter).ShouldBe(FeatureStatus.Rendered);
     }
 
     /// <summary>§2: a series with no y cache is a no-data series — W4001, nothing plotted, its slot kept.</summary>
@@ -488,8 +495,9 @@ public sealed partial class ChartRendererTests
     private static IReadOnlyList<IrOp> Ops(ChartPlan plan) =>
         plan.Paint(new ChartFrameTransform(0.0, 0.0, 1.0), new IrRect(0, 0, 1000, 1000));
 
+    /// <summary>The plot rectangle: what §4 step 6 fills, after the chart area.</summary>
     private static IrRect PlotRect(IReadOnlyList<IrOp> ops) =>
-        ops.OfType<IrClipRectOp>().ShouldHaveSingleItem("§4 step 7's one clip around the series").Rect;
+        ops.OfType<IrFillRectOp>().First(static op => op.Rect.W != 360.0 || op.Rect.H != 240.0).Rect;
 
     /// <summary>The series polylines — §3.5's 2.25 pt strokes — in paint order.</summary>
     private static List<IrStrokePathOp> SeriesPolylines(ChartPlan plan) =>
@@ -499,7 +507,7 @@ public sealed partial class ChartRendererTests
     private static List<(double X, double Y)> MarkerCentres(ChartPlan plan)
     {
         IReadOnlyList<IrOp> ops = Ops(plan);
-        IrRect plot = ops.OfType<IrClipRectOp>().Select(static op => op.Rect).DefaultIfEmpty(new IrRect(0, 0, 0, 0)).First();
+        IrRect plot = PlotRect(ops);
         return
         [
             .. ops.OfType<IrFillPathOp>()
@@ -532,16 +540,13 @@ public sealed partial class ChartRendererTests
         Legend: null,
         DispBlanksAs: null,
         HasStylePart: false,
-        RoundedCorners: false)
-    {
-        StatesRoundedCorners = true,
-    };
+        RoundedCorners: false);
 
     private static ChartPlot ScatterPlotOf(ScatterStyle? style, params ChartSeries[] series) => new(
         "scatterChart",
         BarDir: null,
         Grouping: null,
-        VaryColors: null,
+        VaryColors: false,
         GapWidth: null,
         Overlap: null,
         ScatterStyle: style,

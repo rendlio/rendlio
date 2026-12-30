@@ -219,10 +219,11 @@ public sealed class ChartFixtureTests
             run.Reports(id).ShouldBeFalse(id);
         }
 
-        // chart1's series explosion and chart4's smooth line and manual layout are drawn, so they are out
-        // of a convert report with the rest.
+        // chart1's series explosion and chart4's manual layout are drawn, so they are out of a convert
+        // report with the rest. chart4's smooth line is too, but chart7's second line plot is a curve that is
+        // left out: it states no c:smooth, and Excel then draws one (§3.6).
         run.Reports(Features.F_CHT_PieExplosion).ShouldBeFalse();
-        run.Reports(Features.F_CHT_Smooth).ShouldBeFalse();
+        run.Feature(Features.F_CHT_Smooth).Status.ShouldBe(FeatureStatus.Unsupported);
         run.Reports(Features.F_CHT_ManualLayout).ShouldBeFalse();
 
         // The labels are chart1's and chart6's, neither drawn at this milestone (W4013).

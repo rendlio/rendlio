@@ -197,11 +197,11 @@ whole registry at `unsupported`, exit 2. A **conversion** draws the families of 
 | `chart4` (line with markers) | drawn, §3.2, §3.6 and §8 — its smoothed curve, its markers, both axes, in the rectangle its manual layout states (§4.5) | nothing of its own; its deleted labels request nothing |
 | `chart5` (percent-stacked line) | its frame, axes and legend drawn, the series not | **W4003** and `F-CHT-stacked` `unsupported` — still M6 |
 | `chart6` (scatter) | drawn, §3.5 — its `smoothMarker` style's curve on two value axes, without markers, because its symbol is `none` | its live `c:dLbls` `approximated` with **W4013** |
-| `chart7` (area + line) | the area half drawn, on the pair its `c:areaChart` names | the line half, on the second pair, left out with `F-CHT-line` `unsupported`; the second axis group **W4019** and `F-CHT-secondary-axis` `unsupported`; its `c:dateAx`, laid out as a category axis, **W4017** and `F-CHT-date-axis` `approximated` |
+| `chart7` (area + line) | the area half drawn, on the pair its `c:areaChart` names | the line half, on the second pair, left out with `F-CHT-line` and `F-CHT-smooth` `unsupported` — it states no `c:smooth`, and Excel then draws a curve (§3.6); the second axis group **W4019** and `F-CHT-secondary-axis` `unsupported`; its `c:dateAx`, laid out as a category axis, **W4017** and `F-CHT-date-axis` `approximated` |
 | `chart8` (doughnut) | nothing drawn — §12 | W4021 |
 
-The package declares no theme, so every drawn chart also carries `F-CHT-series-colors`
-`approximated` — FS-05 `OPEN-32`(a)'s grey cycle. The run ends at exit 2.
+The package declares no theme, so every drawn chart is in the colours, the face and the lines of Excel's
+own of 2023 (FS-05 §7), and nothing is reported for it. The run ends at exit 2.
 
 That table is held part by part by
 `ChartFixtureTests.Every_chart_but_the_doughnut_renders_and_the_doughnut_keeps_section_12s_sentence`,

@@ -190,14 +190,14 @@ public sealed class DrawingMlColorsTests
 
     [Theory]
     [InlineData("""<a:satMod val="150000"/>""")]
-    [InlineData("""<a:alpha val="50000"/>""")]
+    [InlineData("""<a:alpha val="150000"/>""")]
     [InlineData("""<a:hueMod val="120000"/>""")]
     [InlineData("""<a:gray/>""")]
     public void A_transform_with_no_formula_is_carried_on_the_flag_and_never_applied(string transform)
     {
-        // §6.7 names satMod and alpha and gives neither a formula; it does not name the other two
-        // at all. All four leave the colour where it was AND say so, which is what lets the module
-        // that paints it report the deviation (FS-00 §3 R2, FS-01 OPEN-41 (a)).
+        // §6.7 names satMod and gives it no formula, an alpha above the whole is no share of it, and the
+        // other two it does not name at all. All four leave the colour where it was AND say so, which is
+        // what lets the module that paints it report the deviation (FS-00 §3 R2, FS-01 OPEN-41 (a)).
         DrawingMlColor color = Read($"""<a:srgbClr val="FF0000">{transform}</a:srgbClr>""");
 
         color.Color.ShouldBe(Rgba.FromRgb(0xFF_0000u));
@@ -256,14 +256,31 @@ public sealed class DrawingMlColorsTests
             .ShouldBe(DrawingMlColor.None);
     }
 
+    /// <summary>
+    /// §6.7: an <c>a:alpha</c> is the colour's own alpha, whatever stands beside it and in whichever order —
+    /// as Excel writes it into a PDF, where 40 % is an opacity of 0.4.
+    /// </summary>
+    [Theory]
+    [InlineData("""<a:alpha val="40000"/>""", 0xFF0000, 0x66)]
+    [InlineData("""<a:alpha val="0"/>""", 0xFF0000, 0x00)]
+    [InlineData("""<a:alpha val="50000"/><a:shade val="50000"/>""", 0xBA0000, 0x80)]
+    [InlineData("""<a:shade val="50000"/><a:alpha val="50000"/>""", 0xBA0000, 0x80)]
+    public void An_alpha_is_the_colours_own(string transforms, int rgb, int alpha)
+    {
+        DrawingMlColor color = Read($"""<a:srgbClr val="FF0000">{transforms}</a:srgbClr>""");
+
+        color.Color.ShouldBe(new Rgba(((uint)rgb << 8) | (uint)alpha));
+        color.UnappliedTransforms.ShouldBeFalse();
+    }
+
     [Fact]
     public void ReadFirst_on_a_colour_element_reads_that_colour()
     {
         ReadFirst("""<a:srgbClr val="00FF00"><a:alpha val="50000"/></a:srgbClr>""")
             .ShouldBe(
                 new DrawingMlColor(
-                    Rgba.FromRgb(0x00_FF00u),
-                    UnappliedTransforms: true,
+                    new Rgba(0x00FF_0080u),
+                    UnappliedTransforms: false,
                     SubstitutedSystemColor: false));
     }
 

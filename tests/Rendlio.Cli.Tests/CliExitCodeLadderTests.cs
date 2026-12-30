@@ -325,10 +325,10 @@ public sealed partial class CliExitCodeLadderTests
         // in this package carries leave no row at all. RE-1163's line family then drew `chart4` and
         // planned `chart5`'s stacked frame, and its area family drew `chart7`'s area half, which took
         // three more: `F-CHT-markers`, `F-CHT-area`, and `F-CHT-axis-category`, whose every carrier is
-        // now one of the planned charts; its pie drew `chart1`, the package's only pie, title and legend; and curves, manual layouts and a series'
-        // own explosion are drawn wherever they stand. `F-CHT-line` keeps its row: `chart7`'s line half sits on
-        // the second axis pair, which is §5.1's, and is reported `unsupported`. Everything still on
-        // §12's sentence keeps its row.
+        // now one of the planned charts; its pie drew `chart1`, the package's only pie, title and legend; and
+        // manual layouts and a series' own explosion are drawn wherever they stand. `F-CHT-line` and
+        // `F-CHT-smooth` keep their rows: `chart7`'s line half, a curve, sits on the second axis pair, which is
+        // §5.1's, and is reported `unsupported`. Everything still on §12's sentence keeps its row.
         //
         // The row this test is about is unmoved: exit 2 comes from the ids that still carry an
         // `unsupported` entry, and a family landing takes ids OFF that list one at a time without
@@ -341,7 +341,7 @@ public sealed partial class CliExitCodeLadderTests
             "an empty registry slice would satisfy the comparison below without measuring "
             + "anything. CliChartFlaggingTests owns the cardinal.");
 
-        // The fifteen the drawn families carry and nothing undrawn in this package does.
+        // The fourteen the drawn families carry and nothing undrawn in this package does.
         IReadOnlyList<string> drawnOnly =
         [
             Features.F_CHT_BarClustered,
@@ -356,7 +356,6 @@ public sealed partial class CliExitCodeLadderTests
             Features.F_CHT_Title,
             Features.F_CHT_Legend,
             Features.F_CHT_Scatter,
-            Features.F_CHT_Smooth,
             Features.F_CHT_ManualLayout,
             Features.F_CHT_PieExplosion,
         ];

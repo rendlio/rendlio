@@ -96,12 +96,12 @@ style of 0.5 pt (§7) — in the series' colour.
 
 **A run of one point draws no segment and keeps its marker** — `Gap`'s south on Mon and Wed — because
 §8's markers are per numeric point (FS-05 `OPEN-35`(b)). Under `zero` each substituted 0 is a point of
-value 0 and takes the marker any point takes (`OPEN-35`(h)); its vertex is on the plot's bottom edge, so
-half of each such marker is outside §4 step 7's clip.
+value 0 and takes the marker any point takes (`OPEN-35`(h)); its vertex is on the plot's bottom edge, and
+the marker is whole, over the axis: no marker is clipped (§8).
 
 ### §8 — the markers
 
-Drawn after the polyline of the same series, centred on each vertex, filled in the series' colour with an
+Drawn after the polyline of the same series and outside its clip, centred on each vertex, filled in the series' colour with an
 edge of the same colour at the theme's first line width, **0.5 pt**:
 
 - **`north`** — `circle` at size 5, four cubic Béziers at `k = 0.5523`. Its `Sat` point carries a `c:dPt`

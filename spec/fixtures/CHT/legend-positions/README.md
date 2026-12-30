@@ -52,7 +52,8 @@ No legend `c:txPr`, so every entry is §7's 10 pt; no `c:spPr` anywhere, so ever
 `Overflow`'s 10 … 70: → 73.5, `u = 10`, **0 … 80**.
 
 §9's sizes at 10 pt text (§4.9): a square sample of **5.5 pt**, **2.5 pt** to the text, a row pitch of
-**18.077 pt**, **8.3 pt** between entries in a row.
+**18.077 pt**, and between the three entries of a row **(0.2019·Σ + 3.5·3 + 3.2) / 4 pt**, Σ the width of
+the three.
 
 The plot's four margins inside its frame are the ones desktop Excel leaves (FS-05 §4.9, read from
 Excel's own plot area on 29 December 2026 at build 16.0.20625.20254), and `ChartFixtureCharts` holds
@@ -66,11 +67,12 @@ the engine to them within half a point.
 | `Rows 2` (`b`) | 25.9 | 40.8 | 11.0 | 49.1 |
 | `Corner 1` (`tr`) | 25.9 | 95.1 | 65.9 | 31.1 |
 | `Corner 2` (overlay) | 25.9 | 40.8 | 11.0 | 25.1 |
-| `Long 1` | 25.9 | 40.8 | 117.2 | 25.1 |
+| `Long 1` | 25.9 | 40.8 | 113.9 | 25.1 |
 | `Overflow 1` | 25.9 | 40.8 | 102.5 | 25.1 |
 
-`Long 1`'s right margin is the engine's own number. A legend whose names wrap takes a fraction of the
-chart's width, and Excel's frame is a little wider than this one: it keeps 122.9 of 312.5 pt.
+`Long 1`'s right margin is the engine's own number. A legend whose names wrap is as wide as its widest
+line (§9), and Excel's frame, a little wider than this one, breaks one name elsewhere: it keeps 124.2 of
+312.5 pt, and so does the engine at that width, to a point and a half.
 
 ### `r` — `Sides 1`
 
@@ -85,7 +87,7 @@ the plot moved right by the same reserve.
 
 ### `t` and `b` — `Rows 1` and `Rows 2`
 
-One row, left to right, centred on the chart: the first sample is at x **139.2385** in both. At `t` the
+One row, left to right, centred on the chart: the first sample is at x **139.186** in both. At `t` the
 row stands under the title, at y **185.9468**, and the plot starts below it. At `b` it ends 6.05 pt above
 the chart area's bottom edge, at y **621.1615**, under the category labels.
 
@@ -111,7 +113,8 @@ its break opportunities (§9):
 | `Southern region, retail only` | `Southern region,` / `retail only` |
 | `Eastern region, online and retail` | `Eastern region,` / `online and retail` |
 
-Each further line adds one line's height, and each sample stands beside its entry's **first** line.
+Every entry takes the height of the tallest, two lines, and each sample stands beside its entry's
+**first** line.
 Nothing is shortened and no `…` is drawn. The occurrence is `F-CHT-legend` `approximated`, because where
 exactly Excel breaks such a line is not settled (**Open 40**(b)).
 

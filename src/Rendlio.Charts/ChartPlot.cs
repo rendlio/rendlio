@@ -34,28 +34,28 @@ public enum Grouping
     PercentStacked,
 }
 
-/// <summary><c>c:scatterStyle/@val</c> — what an XY scatter draws (FS-05 §3.5).</summary>
+/// <summary><c>c:scatterStyle/@val</c> — by which Excel draws nothing differently: every series says for itself (FS-05 §3.5).</summary>
 public enum ScatterStyle
 {
     /// <summary>A token outside the five below. See <see cref="ChartSpace"/>'s remarks.</summary>
     Unknown,
 
-    /// <summary><c>none</c> — markers only.</summary>
+    /// <summary><c>none</c>.</summary>
     None,
 
-    /// <summary><c>marker</c> — markers only.</summary>
+    /// <summary><c>marker</c>.</summary>
     Marker,
 
-    /// <summary><c>line</c> — line only.</summary>
+    /// <summary><c>line</c>.</summary>
     Line,
 
-    /// <summary><c>lineMarker</c> — line and markers.</summary>
+    /// <summary><c>lineMarker</c>, which is what Excel writes for all of them.</summary>
     LineMarker,
 
-    /// <summary><c>smooth</c> — §3.6's curve, for a series that states no <c>c:smooth</c>.</summary>
+    /// <summary><c>smooth</c>.</summary>
     Smooth,
 
-    /// <summary><c>smoothMarker</c> — the same with markers.</summary>
+    /// <summary><c>smoothMarker</c>.</summary>
     SmoothMarker,
 }
 

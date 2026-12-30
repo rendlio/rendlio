@@ -895,6 +895,16 @@
           "widthPt": 0.5
         },
         {
+          "op": "fillRect",
+          "rect": {
+            "x": 71.2684,
+            "y": 214.7982,
+            "w": 194.8146,
+            "h": 174.1447
+          },
+          "rgba": "#ffffffff"
+        },
+        {
           "op": "line",
           "x1": 71.2684,
           "y1": 388.943,
@@ -967,6 +977,375 @@
           "widthPt": 0.5
         },
         {
+          "op": "line",
+          "x1": 71.2684,
+          "y1": 214.7982,
+          "x2": 71.2684,
+          "y2": 388.943,
+          "rgba": "#000000ff",
+          "widthPt": 0.5
+        },
+        {
+          "op": "line",
+          "x1": 68.1184,
+          "y1": 388.943,
+          "x2": 71.2684,
+          "y2": 388.943,
+          "rgba": "#000000ff",
+          "widthPt": 0.5
+        },
+        {
+          "op": "line",
+          "x1": 68.1184,
+          "y1": 364.0652,
+          "x2": 71.2684,
+          "y2": 364.0652,
+          "rgba": "#000000ff",
+          "widthPt": 0.5
+        },
+        {
+          "op": "line",
+          "x1": 68.1184,
+          "y1": 339.1873,
+          "x2": 71.2684,
+          "y2": 339.1873,
+          "rgba": "#000000ff",
+          "widthPt": 0.5
+        },
+        {
+          "op": "line",
+          "x1": 68.1184,
+          "y1": 314.3095,
+          "x2": 71.2684,
+          "y2": 314.3095,
+          "rgba": "#000000ff",
+          "widthPt": 0.5
+        },
+        {
+          "op": "line",
+          "x1": 68.1184,
+          "y1": 289.4317,
+          "x2": 71.2684,
+          "y2": 289.4317,
+          "rgba": "#000000ff",
+          "widthPt": 0.5
+        },
+        {
+          "op": "line",
+          "x1": 68.1184,
+          "y1": 264.5539,
+          "x2": 71.2684,
+          "y2": 264.5539,
+          "rgba": "#000000ff",
+          "widthPt": 0.5
+        },
+        {
+          "op": "line",
+          "x1": 68.1184,
+          "y1": 239.6761,
+          "x2": 71.2684,
+          "y2": 239.6761,
+          "rgba": "#000000ff",
+          "widthPt": 0.5
+        },
+        {
+          "op": "line",
+          "x1": 68.1184,
+          "y1": 214.7982,
+          "x2": 71.2684,
+          "y2": 214.7982,
+          "rgba": "#000000ff",
+          "widthPt": 0.5
+        },
+        {
+          "op": "text",
+          "fontId": 0,
+          "sizePt": 10,
+          "rgba": "#000000ff",
+          "xPt": 56.9,
+          "yBaselinePt": 391.6609,
+          "dir": "ltr",
+          "unicode": "0",
+          "glyphs": [
+            {
+              "gid": 399,
+              "advPt": 5.0684,
+              "dxPt": 0,
+              "dyPt": 0
+            }
+          ]
+        },
+        {
+          "op": "text",
+          "fontId": 0,
+          "sizePt": 10,
+          "rgba": "#000000ff",
+          "xPt": 56.9,
+          "yBaselinePt": 366.7831,
+          "dir": "ltr",
+          "unicode": "1",
+          "glyphs": [
+            {
+              "gid": 400,
+              "advPt": 5.0684,
+              "dxPt": 0,
+              "dyPt": 0
+            }
+          ]
+        },
+        {
+          "op": "text",
+          "fontId": 0,
+          "sizePt": 10,
+          "rgba": "#000000ff",
+          "xPt": 56.9,
+          "yBaselinePt": 341.9053,
+          "dir": "ltr",
+          "unicode": "2",
+          "glyphs": [
+            {
+              "gid": 401,
+              "advPt": 5.0684,
+              "dxPt": 0,
+              "dyPt": 0
+            }
+          ]
+        },
+        {
+          "op": "text",
+          "fontId": 0,
+          "sizePt": 10,
+          "rgba": "#000000ff",
+          "xPt": 56.9,
+          "yBaselinePt": 317.0275,
+          "dir": "ltr",
+          "unicode": "3",
+          "glyphs": [
+            {
+              "gid": 402,
+              "advPt": 5.0684,
+              "dxPt": 0,
+              "dyPt": 0
+            }
+          ]
+        },
+        {
+          "op": "text",
+          "fontId": 0,
+          "sizePt": 10,
+          "rgba": "#000000ff",
+          "xPt": 56.9,
+          "yBaselinePt": 292.1497,
+          "dir": "ltr",
+          "unicode": "4",
+          "glyphs": [
+            {
+              "gid": 403,
+              "advPt": 5.0684,
+              "dxPt": 0,
+              "dyPt": 0
+            }
+          ]
+        },
+        {
+          "op": "text",
+          "fontId": 0,
+          "sizePt": 10,
+          "rgba": "#000000ff",
+          "xPt": 56.9,
+          "yBaselinePt": 267.2718,
+          "dir": "ltr",
+          "unicode": "5",
+          "glyphs": [
+            {
+              "gid": 404,
+              "advPt": 5.0684,
+              "dxPt": 0,
+              "dyPt": 0
+            }
+          ]
+        },
+        {
+          "op": "text",
+          "fontId": 0,
+          "sizePt": 10,
+          "rgba": "#000000ff",
+          "xPt": 56.9,
+          "yBaselinePt": 242.394,
+          "dir": "ltr",
+          "unicode": "6",
+          "glyphs": [
+            {
+              "gid": 1141,
+              "advPt": 5.0684,
+              "dxPt": 0,
+              "dyPt": 0
+            }
+          ]
+        },
+        {
+          "op": "text",
+          "fontId": 0,
+          "sizePt": 10,
+          "rgba": "#000000ff",
+          "xPt": 56.9,
+          "yBaselinePt": 217.5162,
+          "dir": "ltr",
+          "unicode": "7",
+          "glyphs": [
+            {
+              "gid": 405,
+              "advPt": 5.0684,
+              "dxPt": 0,
+              "dyPt": 0
+            }
+          ]
+        },
+        {
+          "op": "line",
+          "x1": 71.2684,
+          "y1": 388.943,
+          "x2": 266.083,
+          "y2": 388.943,
+          "rgba": "#000000ff",
+          "widthPt": 0.5
+        },
+        {
+          "op": "line",
+          "x1": 71.2684,
+          "y1": 388.943,
+          "x2": 71.2684,
+          "y2": 392.093,
+          "rgba": "#000000ff",
+          "widthPt": 0.5
+        },
+        {
+          "op": "line",
+          "x1": 119.972,
+          "y1": 388.943,
+          "x2": 119.972,
+          "y2": 392.093,
+          "rgba": "#000000ff",
+          "widthPt": 0.5
+        },
+        {
+          "op": "line",
+          "x1": 168.6757,
+          "y1": 388.943,
+          "x2": 168.6757,
+          "y2": 392.093,
+          "rgba": "#000000ff",
+          "widthPt": 0.5
+        },
+        {
+          "op": "line",
+          "x1": 217.3793,
+          "y1": 388.943,
+          "x2": 217.3793,
+          "y2": 392.093,
+          "rgba": "#000000ff",
+          "widthPt": 0.5
+        },
+        {
+          "op": "line",
+          "x1": 266.083,
+          "y1": 388.943,
+          "x2": 266.083,
+          "y2": 392.093,
+          "rgba": "#000000ff",
+          "widthPt": 0.5
+        },
+        {
+          "op": "text",
+          "fontId": 0,
+          "sizePt": 10,
+          "rgba": "#000000ff",
+          "xPt": 68.7342,
+          "yBaselinePt": 404.6145,
+          "dir": "ltr",
+          "unicode": "0",
+          "glyphs": [
+            {
+              "gid": 399,
+              "advPt": 5.0684,
+              "dxPt": 0,
+              "dyPt": 0
+            }
+          ]
+        },
+        {
+          "op": "text",
+          "fontId": 0,
+          "sizePt": 10,
+          "rgba": "#000000ff",
+          "xPt": 117.4378,
+          "yBaselinePt": 404.6145,
+          "dir": "ltr",
+          "unicode": "2",
+          "glyphs": [
+            {
+              "gid": 401,
+              "advPt": 5.0684,
+              "dxPt": 0,
+              "dyPt": 0
+            }
+          ]
+        },
+        {
+          "op": "text",
+          "fontId": 0,
+          "sizePt": 10,
+          "rgba": "#000000ff",
+          "xPt": 166.1415,
+          "yBaselinePt": 404.6145,
+          "dir": "ltr",
+          "unicode": "4",
+          "glyphs": [
+            {
+              "gid": 403,
+              "advPt": 5.0684,
+              "dxPt": 0,
+              "dyPt": 0
+            }
+          ]
+        },
+        {
+          "op": "text",
+          "fontId": 0,
+          "sizePt": 10,
+          "rgba": "#000000ff",
+          "xPt": 214.8452,
+          "yBaselinePt": 404.6145,
+          "dir": "ltr",
+          "unicode": "6",
+          "glyphs": [
+            {
+              "gid": 1141,
+              "advPt": 5.0684,
+              "dxPt": 0,
+              "dyPt": 0
+            }
+          ]
+        },
+        {
+          "op": "text",
+          "fontId": 0,
+          "sizePt": 10,
+          "rgba": "#000000ff",
+          "xPt": 263.5488,
+          "yBaselinePt": 404.6145,
+          "dir": "ltr",
+          "unicode": "8",
+          "glyphs": [
+            {
+              "gid": 1142,
+              "advPt": 5.0684,
+              "dxPt": 0,
+              "dyPt": 0
+            }
+          ]
+        },
+        {
           "op": "save"
         },
         {
@@ -1021,6 +1400,9 @@
           "widthPt": 1.5
         },
         {
+          "op": "restore"
+        },
+        {
           "op": "fillPath",
           "path": [
             {
@@ -1639,6 +2021,18 @@
           ],
           "rgba": "#4472c4ff",
           "widthPt": 0.5
+        },
+        {
+          "op": "save"
+        },
+        {
+          "op": "clipRect",
+          "rect": {
+            "x": 71.2684,
+            "y": 214.7982,
+            "w": 194.8146,
+            "h": 174.1447
+          }
         },
         {
           "op": "strokePath",
@@ -1688,6 +2082,9 @@
           ],
           "rgba": "#ed7d31ff",
           "widthPt": 1.5
+        },
+        {
+          "op": "restore"
         },
         {
           "op": "strokePath",
@@ -1863,378 +2260,6 @@
           ],
           "rgba": "#ed7d31ff",
           "widthPt": 0.5
-        },
-        {
-          "op": "restore"
-        },
-        {
-          "op": "line",
-          "x1": 71.2684,
-          "y1": 388.943,
-          "x2": 266.083,
-          "y2": 388.943,
-          "rgba": "#000000ff",
-          "widthPt": 0.5
-        },
-        {
-          "op": "line",
-          "x1": 71.2684,
-          "y1": 388.943,
-          "x2": 71.2684,
-          "y2": 392.143,
-          "rgba": "#000000ff",
-          "widthPt": 0.5
-        },
-        {
-          "op": "text",
-          "fontId": 0,
-          "sizePt": 10,
-          "rgba": "#000000ff",
-          "xPt": 68.7342,
-          "yBaselinePt": 404.6145,
-          "dir": "ltr",
-          "unicode": "0",
-          "glyphs": [
-            {
-              "gid": 399,
-              "advPt": 5.0684,
-              "dxPt": 0,
-              "dyPt": 0
-            }
-          ]
-        },
-        {
-          "op": "line",
-          "x1": 119.972,
-          "y1": 388.943,
-          "x2": 119.972,
-          "y2": 392.143,
-          "rgba": "#000000ff",
-          "widthPt": 0.5
-        },
-        {
-          "op": "text",
-          "fontId": 0,
-          "sizePt": 10,
-          "rgba": "#000000ff",
-          "xPt": 117.4378,
-          "yBaselinePt": 404.6145,
-          "dir": "ltr",
-          "unicode": "2",
-          "glyphs": [
-            {
-              "gid": 401,
-              "advPt": 5.0684,
-              "dxPt": 0,
-              "dyPt": 0
-            }
-          ]
-        },
-        {
-          "op": "line",
-          "x1": 168.6757,
-          "y1": 388.943,
-          "x2": 168.6757,
-          "y2": 392.143,
-          "rgba": "#000000ff",
-          "widthPt": 0.5
-        },
-        {
-          "op": "text",
-          "fontId": 0,
-          "sizePt": 10,
-          "rgba": "#000000ff",
-          "xPt": 166.1415,
-          "yBaselinePt": 404.6145,
-          "dir": "ltr",
-          "unicode": "4",
-          "glyphs": [
-            {
-              "gid": 403,
-              "advPt": 5.0684,
-              "dxPt": 0,
-              "dyPt": 0
-            }
-          ]
-        },
-        {
-          "op": "line",
-          "x1": 217.3793,
-          "y1": 388.943,
-          "x2": 217.3793,
-          "y2": 392.143,
-          "rgba": "#000000ff",
-          "widthPt": 0.5
-        },
-        {
-          "op": "text",
-          "fontId": 0,
-          "sizePt": 10,
-          "rgba": "#000000ff",
-          "xPt": 214.8452,
-          "yBaselinePt": 404.6145,
-          "dir": "ltr",
-          "unicode": "6",
-          "glyphs": [
-            {
-              "gid": 1141,
-              "advPt": 5.0684,
-              "dxPt": 0,
-              "dyPt": 0
-            }
-          ]
-        },
-        {
-          "op": "line",
-          "x1": 266.083,
-          "y1": 388.943,
-          "x2": 266.083,
-          "y2": 392.143,
-          "rgba": "#000000ff",
-          "widthPt": 0.5
-        },
-        {
-          "op": "text",
-          "fontId": 0,
-          "sizePt": 10,
-          "rgba": "#000000ff",
-          "xPt": 263.5488,
-          "yBaselinePt": 404.6145,
-          "dir": "ltr",
-          "unicode": "8",
-          "glyphs": [
-            {
-              "gid": 1142,
-              "advPt": 5.0684,
-              "dxPt": 0,
-              "dyPt": 0
-            }
-          ]
-        },
-        {
-          "op": "line",
-          "x1": 71.2684,
-          "y1": 214.7982,
-          "x2": 71.2684,
-          "y2": 388.943,
-          "rgba": "#000000ff",
-          "widthPt": 0.5
-        },
-        {
-          "op": "line",
-          "x1": 68.0684,
-          "y1": 388.943,
-          "x2": 71.2684,
-          "y2": 388.943,
-          "rgba": "#000000ff",
-          "widthPt": 0.5
-        },
-        {
-          "op": "text",
-          "fontId": 0,
-          "sizePt": 10,
-          "rgba": "#000000ff",
-          "xPt": 56.9,
-          "yBaselinePt": 391.6609,
-          "dir": "ltr",
-          "unicode": "0",
-          "glyphs": [
-            {
-              "gid": 399,
-              "advPt": 5.0684,
-              "dxPt": 0,
-              "dyPt": 0
-            }
-          ]
-        },
-        {
-          "op": "line",
-          "x1": 68.0684,
-          "y1": 364.0652,
-          "x2": 71.2684,
-          "y2": 364.0652,
-          "rgba": "#000000ff",
-          "widthPt": 0.5
-        },
-        {
-          "op": "text",
-          "fontId": 0,
-          "sizePt": 10,
-          "rgba": "#000000ff",
-          "xPt": 56.9,
-          "yBaselinePt": 366.7831,
-          "dir": "ltr",
-          "unicode": "1",
-          "glyphs": [
-            {
-              "gid": 400,
-              "advPt": 5.0684,
-              "dxPt": 0,
-              "dyPt": 0
-            }
-          ]
-        },
-        {
-          "op": "line",
-          "x1": 68.0684,
-          "y1": 339.1873,
-          "x2": 71.2684,
-          "y2": 339.1873,
-          "rgba": "#000000ff",
-          "widthPt": 0.5
-        },
-        {
-          "op": "text",
-          "fontId": 0,
-          "sizePt": 10,
-          "rgba": "#000000ff",
-          "xPt": 56.9,
-          "yBaselinePt": 341.9053,
-          "dir": "ltr",
-          "unicode": "2",
-          "glyphs": [
-            {
-              "gid": 401,
-              "advPt": 5.0684,
-              "dxPt": 0,
-              "dyPt": 0
-            }
-          ]
-        },
-        {
-          "op": "line",
-          "x1": 68.0684,
-          "y1": 314.3095,
-          "x2": 71.2684,
-          "y2": 314.3095,
-          "rgba": "#000000ff",
-          "widthPt": 0.5
-        },
-        {
-          "op": "text",
-          "fontId": 0,
-          "sizePt": 10,
-          "rgba": "#000000ff",
-          "xPt": 56.9,
-          "yBaselinePt": 317.0275,
-          "dir": "ltr",
-          "unicode": "3",
-          "glyphs": [
-            {
-              "gid": 402,
-              "advPt": 5.0684,
-              "dxPt": 0,
-              "dyPt": 0
-            }
-          ]
-        },
-        {
-          "op": "line",
-          "x1": 68.0684,
-          "y1": 289.4317,
-          "x2": 71.2684,
-          "y2": 289.4317,
-          "rgba": "#000000ff",
-          "widthPt": 0.5
-        },
-        {
-          "op": "text",
-          "fontId": 0,
-          "sizePt": 10,
-          "rgba": "#000000ff",
-          "xPt": 56.9,
-          "yBaselinePt": 292.1497,
-          "dir": "ltr",
-          "unicode": "4",
-          "glyphs": [
-            {
-              "gid": 403,
-              "advPt": 5.0684,
-              "dxPt": 0,
-              "dyPt": 0
-            }
-          ]
-        },
-        {
-          "op": "line",
-          "x1": 68.0684,
-          "y1": 264.5539,
-          "x2": 71.2684,
-          "y2": 264.5539,
-          "rgba": "#000000ff",
-          "widthPt": 0.5
-        },
-        {
-          "op": "text",
-          "fontId": 0,
-          "sizePt": 10,
-          "rgba": "#000000ff",
-          "xPt": 56.9,
-          "yBaselinePt": 267.2718,
-          "dir": "ltr",
-          "unicode": "5",
-          "glyphs": [
-            {
-              "gid": 404,
-              "advPt": 5.0684,
-              "dxPt": 0,
-              "dyPt": 0
-            }
-          ]
-        },
-        {
-          "op": "line",
-          "x1": 68.0684,
-          "y1": 239.6761,
-          "x2": 71.2684,
-          "y2": 239.6761,
-          "rgba": "#000000ff",
-          "widthPt": 0.5
-        },
-        {
-          "op": "text",
-          "fontId": 0,
-          "sizePt": 10,
-          "rgba": "#000000ff",
-          "xPt": 56.9,
-          "yBaselinePt": 242.394,
-          "dir": "ltr",
-          "unicode": "6",
-          "glyphs": [
-            {
-              "gid": 1141,
-              "advPt": 5.0684,
-              "dxPt": 0,
-              "dyPt": 0
-            }
-          ]
-        },
-        {
-          "op": "line",
-          "x1": 68.0684,
-          "y1": 214.7982,
-          "x2": 71.2684,
-          "y2": 214.7982,
-          "rgba": "#000000ff",
-          "widthPt": 0.5
-        },
-        {
-          "op": "text",
-          "fontId": 0,
-          "sizePt": 10,
-          "rgba": "#000000ff",
-          "xPt": 56.9,
-          "yBaselinePt": 217.5162,
-          "dir": "ltr",
-          "unicode": "7",
-          "glyphs": [
-            {
-              "gid": 405,
-              "advPt": 5.0684,
-              "dxPt": 0,
-              "dyPt": 0
-            }
-          ]
         },
         {
           "op": "text",

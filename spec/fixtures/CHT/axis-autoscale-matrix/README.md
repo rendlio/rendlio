@@ -38,7 +38,8 @@ zero** either; `ValueScaleTests.Step_3_leaves_data_far_from_zero_where_it_stands
 step 3.
 
 `Negatives` and `Crossing` draw their negative bars **hollow**, white with a black edge: the parts state
-no `c:invertIfNegative` and no `c:lang`, and that is what Excel draws for such a part (§3.1).
+no `c:invertIfNegative`, and that is what Excel draws where Excel 2007 did not save the workbook last
+(§3.1, §4.9).
 
 ### The arithmetic, row by row
 

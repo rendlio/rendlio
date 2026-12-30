@@ -42,7 +42,7 @@ public enum FillKind
 /// </param>
 /// <param name="UnappliedTransforms">
 /// Whether the colour carried a DrawingML transform FS-01 §6.7 names without a formula
-/// (<c>a:satMod</c>, <c>a:alpha</c>) or does not name at all. The renderer owes that a report
+/// (<c>a:satMod</c>) or does not name at all. The renderer owes that a report
 /// entry at the moment it paints; carrying the flag is what makes the deviation reportable
 /// instead of silent (FS-00 §3 R2). See <see cref="Rendlio.Ooxml.DrawingMlColor"/>.
 /// </param>

@@ -126,8 +126,8 @@ from `y(clamp(0))` to `y(clamp(v))` with `y(v) = P.bottom − (v − axisMin)/(a
 
 `c:delete val="1"` omits the axis's line, ticks and labels and **drops its reserve**, and its scale is
 still computed — so the plot starts 11 pt inside the frame, at **61.4**, and the bars still stand on
-0 … 90. Its `c:majorGridlines` are still drawn: §4 step 4's list names the line, the ticks and the labels
-and not the gridlines (`OPEN-32`(o)). So the chart carries ten gridlines and no value label.
+0 … 90. Its `c:majorGridlines` are still drawn, and a title of its own would be: §4 step 4 drops the line,
+the ticks and the labels. So the chart carries ten gridlines and no value label.
 
 ### W4016 — and why it is the one `unsupported` here
 

@@ -5,7 +5,7 @@ namespace Rendlio.Charts;
 
 /// <summary>
 /// §3.4's area family: one filled polygon per contiguous run of numeric points, closed down to the
-/// value axis's zero baseline, the series painted over one another in document order.
+/// category axis, the series painted over one another in document order.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -20,29 +20,16 @@ namespace Rendlio.Charts;
 /// <para>
 /// <b>Nothing here needs trigonometry.</b> A vertex is §3.4's <c>x_i = P.left + (i + 0.5)·S</c>
 /// (<see cref="CategorySlots.Centre"/>) and §3's <c>y(v)</c>, and the baseline is
-/// <c>y(clamp(0, axisMin, axisMax))</c>; the polygon is straight segments between them.
+/// <c>y</c> of the value the category axis crosses at; the polygon is straight segments between them.
 /// </para>
 /// </remarks>
 internal sealed partial class ChartPlanBuilder
 {
-    /// <summary>The detail an area series' own outline carries — OPEN-37(a).</summary>
-    private const string AreaOutlineDetail =
-        "An area series states an outline of its own (a c:spPr/a:ln that is not a:noFill). FS-05 "
-        + "§3.4 gives an area no outline by default and says nothing of one the file asks for, where "
-        + "§3.1 honours a bar's, so no outline is drawn (FS-05 OPEN-37).";
-
     /// <summary>The detail a data point's own styling on an area series carries — OPEN-37(f).</summary>
     private const string AreaPointStyleDetail =
         "A data point (c:dPt) on an area series states a fill or an outline of its own. FS-05 §3.4 "
         + "draws one polygon per run of points and states no rule for what one point's styling "
         + "colours, so the series is drawn in its own colour throughout (FS-05 OPEN-37).";
-
-    /// <summary>The detail §7's varyColors arm carries on an area plot — OPEN-37(e).</summary>
-    private const string AreaVaryColorsDetail =
-        "This single-series area plot states c:varyColors val=\"1\", for which FS-05 §7 colours each "
-        + "point from the cycle and §9 gives the legend one entry per category. FS-05 states no rule "
-        + "for a polygon's colour per point, so the series is drawn in its own colour and its legend "
-        + "keeps one entry (FS-05 OPEN-37).";
 
     /// <summary>The detail a held area vertex carries — OPEN-37(d).</summary>
     private const string AreaVertexHeldDetail =
@@ -68,10 +55,8 @@ internal sealed partial class ChartPlanBuilder
     /// nothing here has to say it twice.
     /// </para>
     /// <para>
-    /// <b>An outline is not drawn, and is said.</b> §3.4 states "Outline: none by default" and
-    /// nothing about an outline the file states, where §3.1 says a bar's is "honoured when
-    /// explicit". An <c>a:ln</c> carrying <c>a:noFill</c> states no outline and agrees with §3.4's
-    /// default, so only a line that would draw something is the deviation (FS-05 <c>OPEN-37</c>(a)).
+    /// <b>One series in one colour</b>, whatever the plot's <c>c:varyColors</c> says: Excel varies nothing in
+    /// an area chart, and its legend keeps one entry (measured, FS-05 §7).
     /// </para>
     /// <para>
     /// <b>A fill of <c>a:noFill</c> paints nothing.</b> §7 states a solid fill's override and the
@@ -102,22 +87,9 @@ internal sealed partial class ChartPlanBuilder
             Record(ChartConstruct.PieExplosion, FeatureStatus.Unsupported, AreaForeignConstructDetail);
         }
 
-        if (!member.Stacked)
+        if (!member.Stacked && one.Points.Any(static point => point.Fill is not null || point.Line is not null))
         {
-            if (one.Line is { NoLine: false })
-            {
-                Record(ChartConstruct.Area, FeatureStatus.Approximated, AreaOutlineDetail);
-            }
-
-            if (one.Points.Any(static point => point.Fill is not null || point.Line is not null))
-            {
-                Record(ChartConstruct.SeriesColors, FeatureStatus.Approximated, AreaPointStyleDetail);
-            }
-
-            if (member.Plot.VaryColors == true && member.Plot.Series.Count == 1)
-            {
-                Record(ChartConstruct.SeriesColors, FeatureStatus.Approximated, AreaVaryColorsDetail);
-            }
+            Record(ChartConstruct.SeriesColors, FeatureStatus.Approximated, AreaPointStyleDetail);
         }
 
         ReportSeriesDecorations(member, one);
@@ -127,7 +99,7 @@ internal sealed partial class ChartPlanBuilder
             one.Name ?? PlottedData.FallbackName(index),
             PlottedData.Values(one.Values, categoryCount, Blanks),
             SeriesColor(index, one.Fill),
-            Outline: null,
+            OutlineOf(one.Line, index),
             hasCache)
         {
             NoFill = one.Fill is { Kind: FillKind.None },
@@ -169,27 +141,42 @@ internal sealed partial class ChartPlanBuilder
         CategorySlots slots,
         PlotSeries plot,
         ValueScale scale,
+        double crossing,
         List<IrOp> body)
     {
         // SelectPlots never plans an area plot on a barDir=bar pair (OPEN-37(g)), so its value axis
         // is the vertical one and the slots run along x.
-        double baseline = ValuePosition(plotRect, transposed: false, scale, Clamp(0.0, scale));
+        double baseline = ValuePosition(plotRect, transposed: false, scale, crossing);
         bool held = false;
 
         foreach (PlottedSeries one in plot.Series)
         {
-            // A series whose fill is a:noFill paints nothing, so it has no vertex to hold either
+            // A series with neither a fill nor an outline paints nothing, so it has no vertex to hold either
             // (OPEN-37(i)).
-            if (!one.HasCache || one.NoFill)
+            if (!one.HasCache || (one.NoFill && one.Outline is null))
             {
                 continue;
             }
 
             foreach (List<(int Slot, double Value)> run in AreaRuns(one.Values))
             {
-                if (Polygon(run) is { } path)
+                if (Polygon(run) is not { } path)
+                {
+                    continue;
+                }
+
+                if (!one.NoFill)
                 {
                     body.Add(new IrFillPathOp(path, one.Color.Value, IrFillRule.Nonzero));
+                }
+
+                // An outline goes round the whole polygon, down to the axis and along it.
+                if (one.Outline is { } outline)
+                {
+                    body.Add(new IrStrokePathOp(
+                        path,
+                        LineColorOf(outline, one.Color, ChartConstruct.SeriesColors).Value,
+                        Width(outline.WidthPt, SeriesLineWidthPt)));
                 }
             }
         }

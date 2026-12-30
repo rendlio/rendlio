@@ -1,4 +1,6 @@
 
+using Rendlio.Model;
+
 namespace Rendlio.Charts;
 
 /// <summary>
@@ -276,9 +278,14 @@ internal static class ChartDefaults
     /// <summary>§5: the room between two labels, in line heights, from which they are slanted rather than set upright.</summary>
     internal const double SlantedLineFactor = 1.4142135623730951;
 
-    /// <summary>§5: the most lines a category label wraps to before the labels turn instead.</summary>
-    /// <remarks>Two were seen; Excel's own limit was not reached (FS-05 <c>OPEN-40</c>).</remarks>
-    internal const int MaxLabelLines = 4;
+    /// <summary>
+    /// §5: how much of the height a chart has for the plot and its category labels the labels may take: a turned
+    /// one is cut to it, and wrapped ones that need more are not wrapped.
+    /// </summary>
+    internal const double CategoryLabelShare = 0.5;
+
+    /// <summary>§4.5: how many times the chart a layout's fraction may be before it is no layout.</summary>
+    internal const double LayoutReach = 100.0;
 
     /// <summary>§5: how much nearer a vertical axis's labels sit to the axis than their own font size.</summary>
     internal const double SideLabelGapTrimPt = 0.7;
@@ -289,38 +296,93 @@ internal static class ChartDefaults
     /// <summary>§5: how far above the middle of its line box a label's middle sits, in points.</summary>
     internal const double LabelRisePt = 0.7;
 
-    /// <summary>§5: the length of an <c>out</c> or <c>in</c> major tick mark, in points.</summary>
-    internal const double TickLengthPt = 3.2;
+    /// <summary>§5: the same over an axis, where the labels stand a little further off.</summary>
+    internal const double AboveLabelGapFactor = 0.735;
 
-    /// <summary>§5: the length of a <c>cross</c> major tick mark across the axis line, in points.</summary>
-    /// <remarks>
-    /// <c>cross</c> is what an axis that states no <c>c:majorTickMark</c> draws, not <c>out</c>. Half each
-    /// side is <c>OPEN-32</c>(d)'s reading.
-    /// </remarks>
-    internal const double CrossTickLengthPt = 5.4;
+    /// <summary>§5: how far a major tick mark reaches from the axis line on the side or sides it is on, in points.</summary>
+    internal const double TickLengthPt = 3.15;
+
+    /// <summary>§5: the same for a minor one.</summary>
+    internal const double MinorTickLengthPt = 2.35;
+
+    /// <summary>§5: how many minor units a major one has when the file states none.</summary>
+    internal const double MinorPerMajor = 5.0;
+
+    /// <summary>§5: the most lines a category beside a <c>barDir="bar"</c> plot is wrapped to.</summary>
+    /// <remarks>A bound on the work, not a measurement: Excel takes as many as the slot has room for.</remarks>
+    internal const int MaxSideLabelLines = 64;
+
+    /// <summary>§5: what ends a label that is cut.</summary>
+    internal const string Ellipsis = "\u2026";
+
+    /// <summary>§4: what a title's own box adds to its text at each end of the line, in points.</summary>
+    internal const double TitleBoxPadPt = 3.05;
+
+    /// <summary>§4: the same over the line and under it.</summary>
+    internal const double TitleBoxRisePt = 1.5;
 
     /// <summary>§7: the font size of every chart text that states none but the title, in points.</summary>
     internal const double TextSizePt = 10.0;
 
+    /// <summary>
+    /// §7: what Excel takes for the theme of a workbook that has none — its own Office theme of 2023: these
+    /// accents, Aptos Narrow, and a first line of 1 pt (measured, FS-05 §7).
+    /// </summary>
+    internal static ResolvedTheme ExcelTheme { get; } = new(
+        [
+            Rgba.Black,
+            Rgba.White,
+            Rgba.FromRgb(0x0E_2841u),
+            Rgba.FromRgb(0xE8_E8E8u),
+            Rgba.FromRgb(0x15_6082u),
+            Rgba.FromRgb(0xE9_7132u),
+            Rgba.FromRgb(0x19_6B24u),
+            Rgba.FromRgb(0x0F_9ED5u),
+            Rgba.FromRgb(0xA0_2B93u),
+            Rgba.FromRgb(0x4E_A72Eu),
+            Rgba.FromRgb(0x46_7886u),
+            Rgba.FromRgb(0x96_607Du),
+        ],
+        "Aptos Display",
+        "Aptos Narrow",
+        FormatScheme.Empty with { LineStyles = [ShapeLine.Empty with { Width = 12_700 }] });
+
     /// <summary>§7: the width of a line that states none, when the theme's format scheme states none either.</summary>
     internal const double ThemelessLineWidthPt = 0.75;
-
-    /// <summary>§7: a series line's default width as a multiple of the theme's first line style.</summary>
-    /// <remarks>
-    /// 2.25, 1.5 and 3.0 pt under the 2007, 2013 and 2023 Office themes, whose first line styles are
-    /// 0.75, 0.5 and 1.0 pt — which is what <b>Open 28</b>'s two routes had measured apart.
-    /// </remarks>
-    internal const double SeriesLineWidthFactor = 3.0;
 
     /// <summary>§7: the <c>a:tint</c> that takes the theme's dk1 to the default line colour, in thousandths of a percent.</summary>
     internal const int LineTint = 75_000;
 
-    /// <summary>§8: a marker's side when <c>c:size</c> is absent, beyond <see cref="MarkerSizePerLineWidth"/>, in points.</summary>
+    /// <summary>§7: the same for a minor gridline.</summary>
+    internal const int MinorLineTint = 50_000;
+
+    /// <summary>§8: a marker's side when <c>c:size</c> is absent, beyond what it takes from the theme's first line width, in points.</summary>
+    /// <remarks>5, 7 and 9 pt under the 2013, 2007 and 2023 Office themes, whose lines are 0.5, 0.75 and 1 pt.</remarks>
     internal const double MarkerSizeBasePt = 1.0;
 
-    /// <summary>§8: how much of the theme's first line width an automatic marker's side takes.</summary>
-    /// <remarks>5, 7 and 9 pt under the 2013, 2007 and 2023 Office themes, whose lines are 0.5, 0.75 and 1 pt.</remarks>
-    internal const double MarkerSizePerLineWidth = 8.0;
+    /// <summary>§9: from the edge of a side legend's own box to its samples, in points.</summary>
+    internal const double LegendBoxLeftPt = 5.0;
+
+    /// <summary>§9: how much wider than its widest entry that box is, in points.</summary>
+    internal const double LegendBoxPadPt = 9.0;
+
+    /// <summary>§9: how much further than the last entry the box of a top or bottom legend reaches, in points.</summary>
+    internal const double LegendRowBoxPadPt = 4.4;
+
+    /// <summary>§4.5: what a legend of a stated size has to share out beside its entries in one row, in points.</summary>
+    internal const double OwnLegendSparePt = 3.4;
+
+    /// <summary>§4.5: how much wider than the widest entry a column of such a legend must be, in points.</summary>
+    internal const double OwnLegendCellPadPt = 5.9;
+
+    /// <summary>§4.5: how far right of the middle of its column an entry stands, twice over, in points.</summary>
+    internal const double OwnLegendShiftPt = 2.6;
+
+    /// <summary>§4.5: what a legend of a stated width keeps free of text beside a sample and its gap, in points.</summary>
+    internal const double OwnLegendTextPadPt = 4.2;
+
+    /// <summary>§9: the widest line a legend's line sample carries, in points.</summary>
+    internal const double LegendLineCapPt = 4.0;
 
     /// <summary>§9: the largest marker a legend's line sample carries, in points.</summary>
     internal const double LegendMarkerCapPt = 6.0;
@@ -366,7 +428,7 @@ internal static class ChartDefaults
     /// <summary>§9: the widest text a side legend holds before it wraps, as a fraction of the chart area's width.</summary>
     internal const double LegendTextCap = 0.2935;
 
-    /// <summary>§9: how wide a side legend's text column is once an entry has wrapped, as a fraction of the chart area's width.</summary>
+    /// <summary>§9: the most a side legend's text column takes once an entry has wrapped, as a fraction of the chart area's width.</summary>
     internal const double LegendWrappedColumn = 0.2886;
 
     /// <summary>§9: from the last row of a bottom legend to the chart area's edge, in points.</summary>
@@ -378,14 +440,39 @@ internal static class ChartDefaults
     /// <summary>§9: what a top or bottom legend's reserve adds to its rows, in points.</summary>
     internal const double LegendRowPadPt = 5.98;
 
-    /// <summary>§9: the gap between entries in a top or bottom legend's row, beyond three quarters of the font size.</summary>
-    internal const double LegendRowGapPt = 0.8;
+    /// <summary>§9: what a top or bottom legend of one row has to share out, as a share of its entries' width.</summary>
+    internal const double LegendRowSpare = 0.2019;
+
+    /// <summary>§9: the same for each entry, in points.</summary>
+    internal const double LegendRowSparePerEntryPt = 3.5;
+
+    /// <summary>§9: the same for each point of the font size, less <see cref="LegendRowSpareTrimPt"/>.</summary>
+    internal const double LegendRowSparePerSize = 0.8;
+
+    /// <summary>§9: see <see cref="LegendRowSparePerSize"/>.</summary>
+    internal const double LegendRowSpareTrimPt = 4.8;
+
+    /// <summary>§9: how much of the chart's width such a legend may take.</summary>
+    internal const double LegendRowCap = 0.9;
+
+    /// <summary>§9: how much wider than the widest entry a column of a legend of several rows is, in points.</summary>
+    internal const double LegendCellPadPt = 3.15;
+
+    /// <summary>§9: from the left edge of such a column to the sample in it, in points.</summary>
+    internal const double LegendCellLeftPt = 3.5;
+
+    /// <summary>§9: from the last of several rows to the chart area's edge, in points.</summary>
+    internal const double LegendRowsEdgePt = 4.45;
+
+    /// <summary>§9: what the reserve of a legend of several rows adds to them, in points.</summary>
+    internal const double LegendRowsPadPt = 4.4;
 
     /// <summary>§9: how far right of the chart's middle a row's middle sits, in points.</summary>
     internal const double LegendRowShiftPt = 1.95;
 
     /// <summary>§9: the fraction of the inner height a top or bottom legend's rows may take.</summary>
-    internal const double LegendReserveCap = 0.30;
+    /// <remarks>A bound, not a measurement: Excel drew four rows on two fifths of it (FS-05 <c>OPEN-40</c>).</remarks>
+    internal const double LegendReserveCap = 0.5;
 
     // ----------------------------------------------------------------- §10 ---
 

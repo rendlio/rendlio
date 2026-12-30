@@ -200,10 +200,7 @@ internal static class ChartFixtureCharts
             Series = [new("measured", Accent[0], 3), new(ChartFixtureExpectations.NoCacheSeriesName, Accent[1], 0)],
             NoCacheSeries = [ChartFixtureExpectations.NoCacheSeriesName],
         },
-        new("Empty", "Empty 1", 1, Frame(50.4, 84.0), Inside(Frame(50.4, 84.0), 28.4, 11.1, 11.0, 25.1))
-        {
-            ValueAxis = new ValueAxisExpectation(0.0, 1.0, 0.1, ChartFixtureExpectations.EmptyChartLabels),
-        },
+        new("Empty", "Empty 1", 1, Frame(50.4, 84.0), new IrRect(0.0, 0.0, 0.0, 0.0)),
     ];
 
     // ------------------------------------------------- CHT/line-markers-gaps ---
@@ -454,7 +451,7 @@ internal static class ChartFixtureCharts
 
         // Ours on the right: a legend whose names wrap is a fraction of the frame's width, and Excel's
         // frame of 312.5 pt keeps 122.9 where this one of 288 keeps 117.2.
-        new("Long", "Long 1", 3, Frame(50.4, 144.0), Inside(Frame(50.4, 144.0), 25.9, 40.8, 117.2, 25.1))
+        new("Long", "Long 1", 3, Frame(50.4, 144.0), Inside(Frame(50.4, 144.0), 25.9, 40.8, 113.9, 25.1))
         {
             Title = Plain("long names"),
             Legend = new LegendExpectation(
@@ -561,7 +558,7 @@ internal static class ChartFixtureCharts
         new("Combo", "Combo 2", 0, Frame(50.4, 399.0), Inside(Frame(50.4, 399.0), 39.6, 40.8, 62.3, 25.1), Transposed: true)
         {
             Title = Plain("stacked bar"),
-            Legend = new LegendExpectation(LegendSide.Right, [new("Share", Accent[2]), new("Actual", Accent[1]), new("Plan", Accent[0])]),
+            Legend = new LegendExpectation(LegendSide.Right, [new("Plan", Accent[0]), new("Actual", Accent[1]), new("Share", Accent[2])]),
             ValueAxis = new ValueAxisExpectation(0.0, 1.0, 0.1, ChartFixtureExpectations.EmptyChartLabels),
             Gridlines = true,
             Series = [new("Plan", Accent[0], 0), new("Actual", Accent[1], 0), new("Share", Accent[2], 0)],

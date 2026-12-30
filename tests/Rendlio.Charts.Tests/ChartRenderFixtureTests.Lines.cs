@@ -379,41 +379,22 @@ public sealed partial class ChartRenderFixtureTests
     // ------------------------------------------------------------------ helpers ---
 
     /// <summary>
-    /// §4 step 7's series clip on one page: the rectangle, and the ops between its <c>clipRect</c>
-    /// and the matching <c>restore</c> — the only clipped body on the page made of paths alone.
+    /// The series of the one chart on a page: §4 step 7's clip, and the paths inside it with the markers after
+    /// it, whose middles are in the plot — the only paths there are in it.
     /// </summary>
     private static (IrRect Plot, List<IrOp> Body) SeriesBody(IReadOnlyList<IrOp> page)
     {
-        for (int at = 0; at + 1 < page.Count; at++)
+        int polyline = Enumerable.Range(1, page.Count - 1).First(at => page[at] is IrStrokePathOp && page[at - 1] is IrClipRectOp);
+        IrRect plot = ((IrClipRectOp)page[polyline - 1]).Rect;
+        return (plot, [.. page.Where(op => op is IrStrokePathOp or IrFillPathOp && InPlot(op))]);
+
+        bool InPlot(IrOp op)
         {
-            if (page[at] is not IrSaveOp || page[at + 1] is not IrClipRectOp clip)
-            {
-                continue;
-            }
-
-            var body = new List<IrOp>();
-            int depth = 1;
-            for (int next = at + 2; next < page.Count; next++)
-            {
-                if (page[next] is IrSaveOp)
-                {
-                    depth++;
-                }
-                else if (page[next] is IrRestoreOp && --depth == 0)
-                {
-                    break;
-                }
-
-                body.Add(page[next]);
-            }
-
-            if (body.Count > 0 && body.All(static op => op is IrStrokePathOp or IrFillPathOp))
-            {
-                return (clip.Rect, body);
-            }
+            (double left, double top, double right, double bottom) = Box(op);
+            double x = (left + right) / 2.0;
+            double y = (top + bottom) / 2.0;
+            return right - left <= plot.W && x >= plot.X && x <= plot.X + plot.W && y >= plot.Y && y <= plot.Y + plot.H;
         }
-
-        throw new ShouldAssertException("No series clip on the page.");
     }
 
     /// <summary>The chart area's border rectangle on a page that carries one chart.</summary>

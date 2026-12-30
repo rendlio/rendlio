@@ -716,8 +716,8 @@ public sealed class ChartReaderTests
         series.Fill.UnappliedTransforms.ShouldBeTrue();
 
         series.Line.ShouldNotBeNull();
-        series.Line.Color.ShouldBe(Rgba.FromRgb(0x00_FF00u));
-        series.Line.UnappliedTransforms.ShouldBeTrue();
+        series.Line.Color.ShouldBe(new Rgba(0x00FF_0080u), "an a:alpha is applied: it is the colour's own alpha");
+        series.Line.UnappliedTransforms.ShouldBeFalse();
 
         // @w is EMU in the file and points everywhere past the reader: 19050 / 12700 = 1.5 pt.
         series.Line.WidthPt.ShouldBe(1.5);
@@ -937,6 +937,88 @@ public sealed class ChartReaderTests
         axis.CrossBetween.ShouldBe(CrossBetween.MidCat);
         axis.TickLabelSkip.ShouldBe(3);
         axis.TickMarkSkip.ShouldBeNull();
+    }
+
+    /// <summary>
+    /// §4.9: the two marks a chart is completed by are read where they are — Excel 2007's in the workbook part,
+    /// and the <c>c14:style</c> in the <c>mc:Choice</c> that every other reading of the part passes over.
+    /// </summary>
+    [Theory]
+    [InlineData("""<fileVersion appName="xl" lastEdited="4" lowestEdited="4" rupBuild="4506"/>""", false, true)]
+    [InlineData("""<fileVersion appName="xl" lastEdited="7" lowestEdited="4" rupBuild="22228"/>""", true, false)]
+    [InlineData("", false, false)]
+    public void The_marks_a_chart_is_completed_by_are_read(string fileVersion, bool style2010, bool excel2007)
+    {
+        const string Styles = """
+            <mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">
+            <mc:Choice Requires="c14" xmlns:c14="http://schemas.microsoft.com/office/drawing/2007/8/2/chart"><c14:style val="104"/></mc:Choice>
+            <mc:Fallback><c:style val="4"/></mc:Fallback></mc:AlternateContent>
+            """;
+        string style = style2010 ? Styles : """<c:style val="4"/>""";
+        ChartSpace chart = ChartRun.PackageModel(
+            fileVersion,
+            Wrap("<c:chart><c:plotArea/></c:chart>").Replace("<c:chart>", style + "<c:chart>", StringComparison.Ordinal));
+
+        chart.LastEditedByExcel2007.ShouldBe(excel2007);
+        chart.StatesStyle2010.ShouldBe(style2010);
+        chart.Style.ShouldBe(4);
+    }
+
+    /// <summary>§4.9: an element that is not there and one that says no are told apart.</summary>
+    [Fact]
+    public void An_unstated_element_is_not_a_no()
+    {
+        ChartSpace bare = ChartRun.Model(Wrap("""
+            <c:chart><c:title/><c:plotArea><c:catAx><c:axId val="1"/></c:catAx></c:plotArea><c:legend/></c:chart>
+            """)).ShouldNotBeNull();
+        bare.RoundedCornersUnstated.ShouldBeTrue();
+        bare.Title.ShouldNotBeNull().OverlayUnstated.ShouldBeTrue();
+        bare.Legend.ShouldNotBeNull().OverlayUnstated.ShouldBeTrue();
+        bare.PlotArea.Axes[0].DeletedUnstated.ShouldBeTrue();
+
+        ChartSpace stated = ChartRun.Model(Wrap("""
+            <c:chart><c:title><c:overlay val="0"/></c:title>
+            <c:plotArea><c:catAx><c:axId val="1"/><c:delete/></c:catAx></c:plotArea>
+            <c:legend><c:legendEntry><c:idx val="2"/><c:delete val="1"/></c:legendEntry>
+            <c:legendEntry><c:idx val="3"/><c:txPr/></c:legendEntry><c:overlay val="0"/></c:legend></c:chart>
+            """)).ShouldNotBeNull();
+        stated.Title.ShouldNotBeNull().OverlayUnstated.ShouldBeFalse();
+        stated.Legend.ShouldNotBeNull().DeletedEntries.ShouldBe([2]);
+        stated.PlotArea.Axes[0].Deleted.ShouldBeTrue("an element with no value of its own says yes");
+        stated.PlotArea.Axes[0].DeletedUnstated.ShouldBeFalse();
+    }
+
+    /// <summary>What §5 and §7 draw or name besides: display units, minor gridlines, a view's turn, effects, a data table, shapes.</summary>
+    [Fact]
+    public void What_a_chart_states_beside_its_series_is_carried()
+    {
+        ChartSpace chart = ChartRun.Model(Wrap("""
+            <c:chart><c:title><c:tx><c:rich><a:p><a:r><a:t>One</a:t></a:r><a:br/><a:r><a:t>Two</a:t></a:r></a:p></c:rich></c:tx></c:title>
+            <c:view3D><c:rotX val="30"/><c:rotY val="75"/></c:view3D>
+            <c:plotArea><c:valAx><c:axId val="1"/>
+            <c:minorGridlines><c:spPr><a:ln w="12700"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:ln></c:spPr></c:minorGridlines>
+            <c:dispUnits><c:builtInUnit val="millions"/><c:dispUnitsLbl/></c:dispUnits></c:valAx>
+            <c:valAx><c:axId val="2"/><c:dispUnits><c:custUnit val="500"/></c:dispUnits></c:valAx>
+            <c:dTable/><c:spPr><a:effectLst><a:outerShdw/></a:effectLst></c:spPr></c:plotArea></c:chart><c:userShapes/>
+            """)).ShouldNotBeNull();
+
+        chart.Title.ShouldNotBeNull().Runs.ShouldNotBeNull().Select(static run => run.Text).ShouldBe(["One", "\n", "Two"]);
+        chart.RotationY.ShouldBe(75.0);
+        chart.PlotArea.Axes[0].MinorGridlineLine.ShouldNotBeNull().Color.ShouldBe(Rgba.FromRgb(0xFF_0000u));
+        DisplayUnits units = chart.PlotArea.Axes[0].DisplayUnits.ShouldNotBeNull();
+        (units.Divisor, units.Text, units.Label is null).ShouldBe((1e6, "Millions", false));
+        units = chart.PlotArea.Axes[1].DisplayUnits.ShouldNotBeNull();
+        (units.Divisor, units.Text, units.Label is null).ShouldBe((500.0, "x 500", true));
+        chart.PlotArea.StatesDataTable.ShouldBeTrue();
+        chart.StatesUserShapes.ShouldBeTrue();
+        chart.StatesEffects.ShouldBeTrue();
+
+        // An empty list of effects states that there is none, and a line that is wholly transparent is no line.
+        ChartSpace plain = ChartRun.Model(Wrap("""
+            <c:plotArea><c:spPr><a:ln><a:solidFill><a:srgbClr val="FF0000"><a:alpha val="0"/></a:srgbClr></a:solidFill></a:ln><a:effectLst/></c:spPr></c:plotArea>
+            """)).ShouldNotBeNull();
+        plain.StatesEffects.ShouldBeFalse();
+        plain.PlotArea.Line.ShouldNotBeNull().NoLine.ShouldBeTrue();
     }
 
     /// <summary>One model as a deep, order-sensitive string, for the determinism row.</summary>

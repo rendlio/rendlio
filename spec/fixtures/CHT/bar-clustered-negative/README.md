@@ -37,7 +37,7 @@ bar direction is untested.
 `c:barChart barDir="bar" grouping="clustered"` with **no `c:gapWidth` and no `c:overlap`**, two
 `c:ser`, a `c:title`, a `c:legend` at **`b`**, a `c:catAx` at `l` carrying a `c:title` of its own,
 and a `c:valAx` at `b` whose `c:scaling` states `c:orientation val="maxMin"`. No series states a
-`c:invertIfNegative`, and the part has no `c:lang`.
+`c:invertIfNegative`, and the workbook does not say that Excel 2007 saved it last (§4.9).
 
 ## What FS-05 says the output is
 
@@ -92,7 +92,8 @@ that moves the category axis's labels and its title to the other side (§4 step 
 row centred on the chart and the last one 6.05 pt above the chart area's bottom edge. Two entries fit one
 row, so nothing is clipped and no code fires.
 
-**`Actual` comes first.** A horizontal clustered bar plot reverses the legend's order (§9). Each sample is
+**`Actual` comes first.** A clustered plot of horizontal bars is listed from the last series, for its
+categories run upwards (§9). Each sample is
 a square of 5.5 pt.
 
 ### §10 — the category-axis title

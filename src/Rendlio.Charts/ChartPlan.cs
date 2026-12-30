@@ -30,8 +30,48 @@ public sealed class ChartPlan
     /// <param name="sheetOps">The ops, in paint order.</param>
     internal ChartPlan(IReadOnlyList<IrOp> sheetOps)
     {
-        _sheetOps = sheetOps;
+        _sheetOps = sheetOps.All(static op => Alpha(op) == Opaque) ? sheetOps : Isolated(sheetOps);
     }
+
+    private const byte Opaque = 0xFF;
+
+    /// <summary>
+    /// The ops with every translucent one in a <c>save</c>/<c>restore</c> of its own — FS-07 §4 gives the
+    /// opacity back no other way — and without those that nothing would be seen of.
+    /// </summary>
+    private static List<IrOp> Isolated(IReadOnlyList<IrOp> ops)
+    {
+        var isolated = new List<IrOp>(ops.Count + 2);
+        foreach (IrOp op in ops)
+        {
+            switch (Alpha(op))
+            {
+                case Opaque:
+                    isolated.Add(op);
+                    break;
+                case 0:
+                    break;
+                default:
+                    isolated.Add(new IrSaveOp());
+                    isolated.Add(op);
+                    isolated.Add(new IrRestoreOp());
+                    break;
+            }
+        }
+
+        return isolated;
+    }
+
+    /// <summary>How much of what an op paints is there: its colour's alpha.</summary>
+    private static byte Alpha(IrOp op) => (byte)(op switch
+    {
+        IrFillRectOp fill => fill.Rgba,
+        IrFillPathOp fill => fill.Rgba,
+        IrStrokePathOp stroke => stroke.Rgba,
+        IrLineOp line => line.Rgba,
+        IrTextOp text => text.Rgba,
+        _ => Opaque,
+    });
 
     /// <summary>How many ops this plan paints, before any page transform.</summary>
     /// <remarks>

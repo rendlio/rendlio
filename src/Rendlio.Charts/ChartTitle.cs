@@ -91,18 +91,14 @@ public sealed record ChartTextRun(string Text, TextProps? Props)
 /// <see langword="null"/> when the title states no rich text at all. <b>Null is not the same as
 /// empty</b>: null is §4.2's automatic title, whose text the renderer composes from the single
 /// series' name, and an empty list is a <c>c:rich</c> that the file wrote with no runs in it.
-/// Paragraph boundaries are not modelled: §4.2 wraps the title to the inner width and states no
-/// rule that a hard paragraph break would feed, so recording one would be model shape ahead of
-/// the section that states it (FS-00 §15 rule 2).
+/// A new paragraph and an <c>a:br</c> are a run of one line break.
 /// </param>
 /// <param name="Overlay">
-/// <c>c:overlay/@val</c>, defaulting to <see langword="false"/> when the element is absent, which
-/// is the schema's own default and the value §4.2's band reserve is written against.
+/// <c>c:overlay/@val</c>, and <see langword="false"/> when the element is absent, which
+/// <see cref="OverlayUnstated"/> then says.
 /// </param>
 /// <param name="Layout">
-/// <c>c:layout/c:manualLayout</c> on the title itself, or <see langword="null"/>. §4.5's W4005 is
-/// about the <em>plot area's</em> layout; a title's is a different element in a different place,
-/// and it is carried here so the renderer can tell them apart rather than conflate them.
+/// <c>c:layout/c:manualLayout</c> on the title itself — where it stands (§4.5) — or <see langword="null"/>.
 /// </param>
 /// <param name="TxPr">
 /// <c>c:txPr</c> on the title — the body-level text properties, distinct from the per-run ones in
@@ -112,4 +108,17 @@ public sealed record ChartTitle(
     IReadOnlyList<ChartTextRun>? Runs,
     bool Overlay,
     ManualLayout? Layout,
-    TextProps? TxPr);
+    TextProps? TxPr)
+{
+    /// <summary>
+    /// Whether the title has no <c>c:overlay</c>, so that <see cref="Overlay"/> is not the file's word
+    /// (FS-05 §4.9).
+    /// </summary>
+    public bool OverlayUnstated { get; init; }
+
+    /// <summary><c>c:spPr</c>'s fill, or <see langword="null"/> — a title has none by default.</summary>
+    public FillStyle? Fill { get; init; }
+
+    /// <summary><c>c:spPr/a:ln</c>, or <see langword="null"/> — and no border by default.</summary>
+    public LineStyle? Line { get; init; }
+}

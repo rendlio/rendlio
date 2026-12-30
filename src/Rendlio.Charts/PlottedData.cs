@@ -260,8 +260,11 @@ internal sealed record PlottedSeries(
     /// <summary>Whether the series' negative bars are drawn hollow (§3.1).</summary>
     internal bool InvertNegative { get; init; }
 
-    /// <summary>Whether each bar takes §7's cycle at its own point rather than the series' colour.</summary>
-    internal bool VaryColors { get; init; }
+    /// <summary>
+    /// What each point is drawn with where the series' colours vary by point (§7), which is what §9's legend
+    /// then lists; <see langword="null"/> for a series of one colour.
+    /// </summary>
+    internal Func<int, LegendItem>? Varied { get; init; }
 
     /// <summary>What a <c>c:dPt</c> states for its own bar, by point, or <see langword="null"/> for no such point.</summary>
     internal IReadOnlyDictionary<int, PointLook>? PointLooks { get; init; }
@@ -409,19 +412,39 @@ internal sealed record SeriesMarker(MarkerSymbol Symbol, double SizePt, MarkerPa
 /// points draw none — §3.2's "line-family default: none unless element present", or a
 /// <c>c:symbol val="none"</c>.
 /// </param>
-/// <param name="PointMarkers">
-/// The <c>c:dPt</c> overrides, keyed by the slot each names. A <see langword="null"/> value is a
-/// point whose override draws no marker; a slot with no key takes <paramref name="Marker"/>. Bounded
-/// by the <c>c:dPt</c> elements the series carries, never by its declared point count.
+/// <param name="Points">
+/// What a <c>c:dPt</c> changes, keyed by the point each names. Bounded by the <c>c:dPt</c> elements the
+/// series carries, never by its declared point count.
 /// </param>
 internal sealed record LineLook(
     LineStroke? Stroke,
     SeriesMarker? Marker,
-    IReadOnlyDictionary<int, SeriesMarker?> PointMarkers)
+    IReadOnlyDictionary<int, LinePointLook> Points)
 {
     /// <summary>Whether the stroke is §3.6's curve through the points rather than straight segments.</summary>
     internal bool Smooth { get; init; }
+
+    /// <summary>What each point of a series whose colours vary is drawn with (§7), or <see langword="null"/>.</summary>
+    internal Func<int, LinePointLook>? Varied { get; init; }
+
+    /// <summary>Whether any point has a marker.</summary>
+    internal bool HasMarkers => Marker is not null || Points.Values.Any(static point => point.Marker is not null);
+
+    /// <summary>Whether every segment is drawn with <see cref="Stroke"/>.</summary>
+    internal bool OneStroke => Varied is null && Points.Values.All(point => point.Stroke == Stroke);
+
+    /// <summary>What one point is drawn with: the segment that leads to it, and its marker.</summary>
+    /// <param name="point">The point's index.</param>
+    internal LinePointLook At(int point) =>
+        Points.TryGetValue(point, out LinePointLook own) ? own
+        : Varied is { } varied ? varied(point)
+        : new LinePointLook(Stroke, Marker);
 }
+
+/// <summary>One point of a line: the segment that leads to it from the point before, and its marker (FS-05 §7).</summary>
+/// <param name="Stroke">The segment's stroke, or <see langword="null"/> for none.</param>
+/// <param name="Marker">The marker, or <see langword="null"/> for none.</param>
+internal readonly record struct LinePointLook(LineStroke? Stroke, SeriesMarker? Marker);
 
 /// <summary>
 /// FS-05 §2's series extraction and §6's blank handling, over the model §1–§2 built.

@@ -116,7 +116,7 @@ public sealed partial class ChartRendererTests
             TxPr: null);
 
         IReadOnlyList<IrOp> ops = Paint(Chart(ColumnPlot(), Axes()) with { Title = title, AutoTitleDeleted = false });
-        IrRect plot = SeriesClip(ops);
+        IrRect plot = PlotRect(ops);
 
         // The chart has no legend and no axis title, so every text that is neither a category label
         // (`cat0` … `cat2`) nor a value label (a number) is the title's.

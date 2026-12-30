@@ -47,7 +47,7 @@ public sealed partial class ChartRendererTests : IDisposable
             "radarChart",
             BarDir: null,
             Grouping: null,
-            VaryColors: null,
+            VaryColors: false,
             GapWidth: null,
             Overlap: null,
             ScatterStyle: null,
@@ -258,32 +258,26 @@ public sealed partial class ChartRendererTests : IDisposable
     }
 
     /// <summary>
-    /// §4 step 4 drops a deleted axis's reserve, so its title is not drawn — and the report says so
-    /// rather than claiming it was.
+    /// §4 step 4: a deleted axis has no line, no marks and no labels, and keeps its title and the title's
+    /// room (measured).
     /// </summary>
-    /// <remarks>
-    /// The status is the whole point. A <c>rendered</c> here is invisible on a convert run, because
-    /// FS-09 §6 keeps <c>rendered</c> out of one — so a title the engine silently dropped would leave
-    /// the report with no row at all, which is FS-00 §7's silence. FS-05 OPEN-32(o) carries the
-    /// question of whether Excel keeps it.
-    /// </remarks>
     [Fact]
-    public void A_deleted_axis_draws_no_title_and_the_occurrence_says_so()
+    public void A_deleted_axis_keeps_its_title()
     {
         IReadOnlyList<ChartAxis> axes =
         [
-            Axes()[0],
-            Axes()[1] with { Deleted = true, Title = AxisTitleOf("revenue") },
+            Axes()[0] with { Deleted = true, Title = AxisTitleOf("quarter") },
+            Axes()[1],
         ];
 
-        ChartPlan plan = Plan(Chart(ColumnPlot(), axes)).ShouldNotBeNull();
+        IReadOnlyList<IrOp> ops = Paint(Chart(ColumnPlot(), axes));
 
-        plan.Paint(new ChartFrameTransform(0.0, 0.0, 1.0), new IrRect(0, 0, 400, 300))
-            .OfType<IrTextOp>()
-            .Select(static op => op.Unicode)
-            .ShouldNotContain("r", "§10's stack would draw the title one grapheme at a time");
-
-        Status(Report(), Features.F_CHT_Title).ShouldBe(FeatureStatus.Approximated);
+        IrTextOp title = Text(ops, "quarter");
+        IrRect plot = PlotRect(ops);
+        ops.OfType<IrTextOp>().ShouldNotContain(static op => op.Unicode.StartsWith("cat", StringComparison.Ordinal));
+        title.YBaselinePt.ShouldBeGreaterThan(plot.Y + plot.H, "its band is under the plot");
+        (plot.Y + plot.H).ShouldBeLessThan(260.0 - 11.0 - 10.0, "which gives way for it");
+        Status(Report(), Features.F_CHT_Title).ShouldBe(FeatureStatus.Rendered);
     }
 
     /// <summary>A construct on an axis outside the drawn pair is reported, not claimed drawn.</summary>
@@ -722,16 +716,13 @@ public sealed partial class ChartRendererTests : IDisposable
         Legend: null,
         DispBlanksAs: null,
         HasStylePart: false,
-        RoundedCorners: false)
-    {
-        StatesRoundedCorners = true,
-    };
+        RoundedCorners: false);
 
     private static ChartPlot ColumnPlot() => new(
         "barChart",
         BarDirection.Column,
         Grouping.Clustered,
-        VaryColors: null,
+        VaryColors: false,
         GapWidth: null,
         Overlap: null,
         ScatterStyle: null,

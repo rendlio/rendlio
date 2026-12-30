@@ -9,14 +9,13 @@ namespace Rendlio.Ooxml;
 /// One DrawingML colour, as FS-01 §6.7's transform paragraph leaves it.
 /// </summary>
 /// <param name="Color">
-/// The resolved opaque sRGB colour, or <see langword="null"/> when the element states no colour
+/// The resolved sRGB colour — opaque but for an <c>a:alpha</c>, which is its alpha — or <see langword="null"/> when the element states no colour
 /// FS-01 §6.7.2 gives a reading for — an absent theme slot, or one of the colour choices §6.7.2
 /// does not name (FS-01 <b>OPEN-41</b> (c)).
 /// </param>
 /// <param name="UnappliedTransforms">
-/// Whether a child transform was present and <em>not</em> applied: <c>a:satMod</c> and
-/// <c>a:alpha</c>, which §6.7 names but gives no formula for, and any transform element §6.7
-/// does not name at all. The flag travels with the colour so the module that paints it can
+/// Whether a child transform was present and <em>not</em> applied: <c>a:satMod</c>, which §6.7
+/// names but gives no formula for, and any transform element §6.7 does not name at all. The flag travels with the colour so the module that paints it can
 /// report the deviation at the moment it paints — never a silent drop (FS-00 §3 R2). It is
 /// <see langword="false"/> whenever <see cref="Color"/> is <see langword="null"/>: there is no
 /// colour for a transform to have been unapplied to.
@@ -61,11 +60,12 @@ public readonly record struct DrawingMlColor(
 /// paragraph puts the helper in <c>Rendlio.Model</c>): <c>a:tint</c> and <c>a:shade</c> in
 /// linearised light, <c>a:lumMod</c> and <c>a:lumOff</c> on HSL luminance as the single
 /// <c>L' = L·mod + off</c> the section writes.</para>
-/// <para><b>The two it names without a formula — <c>a:satMod</c> and <c>a:alpha</c> — are not
-/// applied and not dropped either.</b> Writing a saturation or an opacity formula the FS does not
-/// state would be inventing a rule (CONTRIBUTING.md's hard rule), and dropping the element silently
-/// would be the deviation FS-00 §3 R2 forbids. So the colour comes back with
-/// <see cref="DrawingMlColor.UnappliedTransforms"/> set, and the module that paints it owns the
+/// <para>An <c>a:alpha</c> is the finished colour's own alpha, whatever its order among the others.</para>
+/// <para><b>The one it names without a formula — <c>a:satMod</c> — is not applied and not dropped
+/// either.</b> Writing a saturation formula the FS does not state would be inventing a rule
+/// (CONTRIBUTING.md's hard rule), and dropping the element silently would be the deviation FS-00 §3 R2
+/// forbids. So the colour comes back with <see cref="DrawingMlColor.UnappliedTransforms"/> set, and the
+/// module that paints it owns the
 /// report entry. The same flag covers a transform element §6.7 does not name at all
 /// (<c>a:hueMod</c>, <c>a:gray</c>, <c>a:inv</c>, …) — FS-01 <b>OPEN-41</b>.</para>
 /// <para><b>An <c>a:sysClr</c> name §6.7.2 does not carry is substituted, and the substitution is
@@ -111,6 +111,7 @@ public static class DrawingMlColors
     private const string ShadeElement = "shade";
     private const string LuminanceModulationElement = "lumMod";
     private const string LuminanceOffsetElement = "lumOff";
+    private const string AlphaElement = "alpha";
 
     /// <summary>
     /// ECMA-376's <c>ST_SchemeColorVal</c> as FS-01 §6.7.2's twelve slots, both spellings of the
@@ -345,6 +346,7 @@ public static class DrawingMlColors
         int? luminanceModulation = null;
         int? luminanceOffset = null;
         bool luminancePending = false;
+        byte alpha = 0xFF;
 
         while (reader.Read())
         {
@@ -411,9 +413,15 @@ public static class DrawingMlColors
                         : color;
                     break;
 
+                // The share of the paint that is there: it changes no channel and composes with nothing, so
+                // it is kept aside and put on the finished colour.
+                case AlphaElement when percentage is >= 0 and <= DrawingMlColorTransforms.PercentageScale:
+                    alpha = (byte)Math.Round(255.0 * percentage.Value / DrawingMlColorTransforms.PercentageScale, MidpointRounding.AwayFromZero);
+                    break;
+
                 default:
-                    // a:satMod and a:alpha — named by §6.7 with no formula — and every transform
-                    // element it does not name at all. Carried on the flag, never applied and
+                    // a:satMod — named by §6.7 with no formula — an a:alpha that is no share, and every
+                    // transform element §6.7 does not name at all. Carried on the flag, never applied and
                     // never silently dropped (FS-01 OPEN-41 (a)).
                     unapplied = true;
                     break;
@@ -425,7 +433,9 @@ public static class DrawingMlColors
         // A colour that resolved to nothing has nothing for a transform to have been unapplied to,
         // and a caller reaching for either flag on an absent colour would be reading a claim about
         // a colour that is not there.
-        return color is null ? DrawingMlColor.None : new DrawingMlColor(color, unapplied, substituted);
+        return color is { } resolved
+            ? new DrawingMlColor(new Rgba((resolved.Value & 0xFFFF_FF00u) | alpha), unapplied, substituted)
+            : DrawingMlColor.None;
     }
 
     private static Rgba? Luminance(Rgba? color, int? modulation, int? offset, bool pending) =>

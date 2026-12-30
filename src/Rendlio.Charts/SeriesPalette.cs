@@ -66,20 +66,31 @@ internal static class SeriesPalette
     internal static Rgba Color(int index, int count, ResolvedTheme? theme)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(index);
+        return Step(Accent(index, theme), index / ChartDefaults.AccentCount, count / ChartDefaults.AccentCount);
+    }
 
-        Rgba accent = theme?.Color(Accents[index % ChartDefaults.AccentCount]) ?? Rgba.FromRgb(89, 89, 89);
-        int groups = count / ChartDefaults.AccentCount;
-        if (groups < 1)
-        {
-            return accent;
-        }
+    /// <summary>The accent index <paramref name="index"/> of the cycle takes, before it is made darker or lighter.</summary>
+    internal static Rgba Accent(int index, ResolvedTheme? theme) =>
+        theme?.Color(Accents[index % ChartDefaults.AccentCount]) ?? Rgba.FromRgb(89, 89, 89);
 
-        double group = Math.Min(index / ChartDefaults.AccentCount, groups);
-        double step = (ChartDefaults.CycleReach * 2.0 * (group + 1.0) / (groups + 2.0)) - ChartDefaults.CycleReach;
+    /// <summary>A colour of the cycle at the step its group of six stands at; the colour itself in a chart with no whole group.</summary>
+    /// <param name="color">The colour.</param>
+    /// <param name="group">The group, from 0.</param>
+    /// <param name="groups">How many whole groups the chart has.</param>
+    internal static Rgba Step(Rgba color, int group, int groups) =>
+        groups < 1 ? color : Shaded(color, Reach(Math.Min(group, groups), groups));
+
+    /// <summary>How far from its colour group <paramref name="group"/> of <paramref name="groups"/> and one stands: below zero darker, above it lighter.</summary>
+    internal static double Reach(double group, int groups) =>
+        (ChartDefaults.CycleReach * 2.0 * (group + 1.0) / (groups + 2.0)) - ChartDefaults.CycleReach;
+
+    /// <summary>A colour made darker or lighter by that much, by an <c>a:shade</c> or an <c>a:tint</c>.</summary>
+    internal static Rgba Shaded(Rgba color, double step)
+    {
         int kept = (int)Math.Round((1.0 - Math.Abs(step)) * DrawingMlColorTransforms.PercentageScale, MidpointRounding.AwayFromZero);
         return step < 0.0
-            ? DrawingMlColorTransforms.Shade(accent, kept)
-            : DrawingMlColorTransforms.Tint(accent, kept);
+            ? DrawingMlColorTransforms.Shade(color, kept)
+            : DrawingMlColorTransforms.Tint(color, kept);
     }
 
     /// <summary>

@@ -252,6 +252,33 @@ internal static class ChartRun
         return ChartReader.Parse(reader, ModelPart, theme, governor);
     }
 
+    /// <summary>The model of the one chart part of a whole package, whose workbook part starts with some markup.</summary>
+    /// <param name="workbook">What stands first in the workbook part.</param>
+    /// <param name="chart">The chart part.</param>
+    /// <returns>The model.</returns>
+    internal static ChartSpace PackageModel(string workbook, string chart)
+    {
+        byte[] container = Zip(
+        [
+            ("[Content_Types].xml", """<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/><Override PartName="/xl/charts/chart1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/></Types>"""),
+            ("_rels/.rels", Rels(("rId1", "officeDocument", "xl/workbook.xml"))),
+            ("xl/workbook.xml", $"""<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">{workbook}<sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets></workbook>"""),
+            ("xl/_rels/workbook.xml.rels", Rels(("rId1", "worksheet", "worksheets/sheet1.xml"))),
+            ("xl/worksheets/sheet1.xml", """<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData/></worksheet>"""),
+            ("xl/worksheets/_rels/sheet1.xml.rels", Rels(("rId1", "drawing", "../drawings/drawing1.xml"))),
+            ("xl/drawings/drawing1.xml", """<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"/>"""),
+            ("xl/drawings/_rels/drawing1.xml.rels", Rels(("rId1", "chart", "../charts/chart1.xml"))),
+            (ModelPart, chart),
+        ]);
+        var builder = new ReportBuilder(Messages);
+        using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
+        using var stream = new MemoryStream(container, writable: false);
+        using var package = GuardedPackage.Open(stream, governor);
+        var graph = OpcPartGraph.Build(package, governor, builder);
+
+        return ChartReader.Read(package, graph, governor, builder, theme: null).Values.ToList().ShouldHaveSingleItem();
+    }
+
     private static ReportEnvelope Envelope(byte[] container) => new(
         new EngineInfo("0.0.0", "1970-01-01"),
         new InputInfo(

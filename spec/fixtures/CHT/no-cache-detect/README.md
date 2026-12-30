@@ -2,7 +2,7 @@
 
 **Exercises:** FS-05 **§2**'s no-data series — *"A series with no value cache renders as no-data: it
 occupies a legend entry and a colour slot but plots nothing; W4001, feature occurrence
-approximated"* — and **§5 step 1**'s empty chart, one sheet each.
+approximated"* — and a chart with **no series** (§2), one sheet each.
 
 **Registered under:** `F-CHT-column-clustered`, `F-CHT-axis-value`, `F-CHT-legend`,
 `F-CHT-series-colors`.
@@ -13,9 +13,9 @@ approximated"* — and **§5 step 1**'s empty chart, one sheet each.
 
 - A series whose `c:val` carries a `c:f` and **no `c:numCache`** has nothing to plot *and something
   to say*: §2 keeps its legend entry and its colour slot, and W4001 is the sentence.
-- A chart with **no `c:ser` at all** has nothing to say about a series, because there is none. §5
-  step 1 gives its axes the empty default scale and its plot is empty. W4001 is **not** raised, and a
-  run that raised it would be inventing a series the file does not carry.
+- A chart with **no `c:ser` at all** has nothing to say about a series, because there is none: Excel
+  draws its chart area and nothing in it, no plot and no axes (§2, measured). W4001 is **not** raised,
+  and a run that raised it would be inventing a series the file does not carry.
 
 Keeping both in one fixture is what stops either being read as the other.
 
@@ -49,20 +49,13 @@ document is its 5.5 pt legend sample — it draws a swatch and no bars, which is
 rendered.
 
 **Where the plot is.** Its margins are the ones desktop Excel leaves (FS-05 §4.9), stated in
-`ChartFixtureCharts`: 31.0 left, 11.1 top, 74.6 right and 25.1 bottom here, and 28.4, 11.1, 11.0 and 25.1
-on `Empty`.
+`ChartFixtureCharts`: 31.0 left, 11.1 top, 74.6 right and 25.1 bottom.
 
-### Sheet `Empty` — §5 step 1
+### Sheet `Empty` — no series
 
 One `c:barChart` with **no `c:ser`**, a `c:catAx` and a `c:valAx`, and no legend (there is nothing to
-put in one). §5 step 1: `axisMin 0`, `axisMax 1`, `unit 0.1`, straight to step 8 — eleven ticks
-reading `0`, `0.1`, `0.2`, `0.3`, `0.4`, `0.5`, `0.6`, `0.7`, `0.8`, `0.9`, `1`. The unit is the one
-§5 step 1 measures ("data that is all zeros gives 0 … 1 at unit 0.1 on all three families"). The
-category axis has no slots, so no category tick and no category label is drawn, and the plot rectangle is
-empty.
-
-The frame, its fill, its border and both axes are still drawn: §4 steps 1–6 do not depend on there
-being a series.
+put in one). The frame, its fill and its border are drawn, and nothing else: no line, no label and no
+plot area, although the part declares both axes. That is Excel's own page of this sheet, pixel for pixel.
 
 ## Expected report
 
@@ -89,7 +82,7 @@ numbers rather than numbers the chart declines to plot.
 
 `spec/excel-verdicts.json` carries the row. Nothing here is meant to be refused. A `c:numRef` with no
 `c:numCache` is schema-valid — the cache is an optional performance record, not the data — and a
-chart with no series is an empty chart, which Excel draws as empty axes.
+chart with no series is an empty chart, which Excel draws as an empty frame.
 
 ## Assertions
 
@@ -99,7 +92,7 @@ chart with no series is an empty chart, which Excel draws as empty axes.
 - `S7_a_no_cache_series_keeps_its_legend_entry_and_its_colour_slot` — §11's S7, asserted in three
   parts: W4001 names the series, the plotted series draws its three bars, and the no-data one draws
   its legend sample and nothing else.
-- `An_empty_chart_takes_section_5_step_1s_zero_to_one_scale_and_plots_nothing`.
+- `A_chart_with_no_series_has_no_plot_and_no_axes`.
 
 ## Both verbs
 

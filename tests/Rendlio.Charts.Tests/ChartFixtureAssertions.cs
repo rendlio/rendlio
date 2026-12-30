@@ -96,8 +96,8 @@ internal sealed record ValueAxisExpectation(
 /// <param name="Name">The series' name.</param>
 /// <param name="Color">§7's colour for it.</param>
 /// <param name="Marks">
-/// How many ops it puts inside the plot's clip: one bar per numeric point for the bar family, and for
-/// a line one polyline per run plus one marker per point that carries one.
+/// How many ops it puts inside the plot: one bar per numeric point for the bar family, and for a line one
+/// polyline per run plus one marker per point that carries one.
 /// </param>
 internal readonly record struct SeriesExpectation(string Name, Rgba Color, int Marks);
 
@@ -307,7 +307,7 @@ internal static class ChartFixtureAssertions
         ChartBlock block = Block(run, chart);
         bool lineSamples = chart.Legend?.LineSamples ?? false;
         List<LegendSample> samples = chart.Legend is { MarkerSamples: true }
-            ? MarkerSamples(block)
+            ? MarkerSamples(block, chart.Plot)
             : Samples(block, lineSamples, chart.Legend?.SamplePt ?? ChartFixtureExpectations.LegendSamplePt);
 
         if (chart.Legend is not { } legend)
@@ -318,7 +318,7 @@ internal static class ChartFixtureAssertions
         }
 
         samples.Select(static sample => sample.Rgba)
-            .ShouldBe(legend.Entries.Select(static entry => entry.Color.Value), $"{Name(chart)}: §9's samples, in document order");
+            .ShouldBe(legend.Entries.Select(static entry => entry.Color.Value), $"{Name(chart)}: §9's samples, in the order §9 lists them");
 
         // Each entry's text follows its sample in paint order — after the marker a line sample
         // carries — and a wrapped one as several lines.
@@ -491,7 +491,7 @@ internal static class ChartFixtureAssertions
         ChartConversionRun.Convert(fixture).Canonical
             .ShouldBe(ChartConversionRun.Convert(fixture).Canonical, $"{fixture}: §11 S8");
 
-    /// <summary>The ops of one chart's frame block, and of the series clip inside it.</summary>
+    /// <summary>The ops of one chart's frame block, and those of its series: the clipped ones, and the markers after them.</summary>
     /// <param name="run">The conversion.</param>
     /// <param name="chart">The chart.</param>
     /// <returns>The block.</returns>
@@ -547,7 +547,7 @@ internal static class ChartFixtureAssertions
                 case IrClipRectOp:
                     break;
                 default:
-                    if (depth > 0)
+                    if (depth > 0 || IsMarkerIn(ops[at], chart.Plot))
                     {
                         series.Add(ops[at]);
                     }
@@ -557,6 +557,32 @@ internal static class ChartFixtureAssertions
         }
 
         return new ChartBlock(ops, series, plotClip);
+    }
+
+    /// <summary>Whether an op is a marker of a point in the plot: a small path, its middle inside the plot or on its edge.</summary>
+    private static bool IsMarkerIn(IrOp op, IrRect plot)
+    {
+        IReadOnlyList<IrPathSeg>? path = op switch
+        {
+            IrFillPathOp fill => fill.Path,
+            IrStrokePathOp stroke => stroke.Path,
+            _ => null,
+        };
+        if (path is null)
+        {
+            return false;
+        }
+
+        List<double[]> ends = [.. path.Where(static segment => segment.Args.Length > 0).Select(static segment => segment.Args[^2..])];
+        double left = ends.Min(static end => end[0]);
+        double right = ends.Max(static end => end[0]);
+        double top = ends.Min(static end => end[1]);
+        double bottom = ends.Max(static end => end[1]);
+        double x = (left + right) / 2.0;
+        double y = (top + bottom) / 2.0;
+        return right - left < 20.0 && bottom - top < 20.0
+            && x >= plot.X - Tolerance && x <= plot.X + plot.W + Tolerance
+            && y >= plot.Y - Tolerance && y <= plot.Y + plot.H + Tolerance;
     }
 
     /// <summary>
@@ -605,16 +631,16 @@ internal static class ChartFixtureAssertions
 
     /// <summary>
     /// §9's line/scatter samples of series drawn without a line: the marker alone, a filled path outside
-    /// the series clip, its box read as the 19.20 pt sample it is centred on.
+    /// the plot, its box read as the square it stands in the place of.
     /// </summary>
-    private static List<LegendSample> MarkerSamples(ChartBlock block)
+    private static List<LegendSample> MarkerSamples(ChartBlock block, IrRect plot)
     {
         List<LegendSample> samples = [];
         int depth = 0;
         for (int at = 0; at < block.Ops.Count; at++)
         {
             depth += block.Ops[at] switch { IrSaveOp => 1, IrRestoreOp => -1, _ => 0 };
-            if (depth != 0 || block.Ops[at] is not IrFillPathOp marker)
+            if (depth != 0 || block.Ops[at] is not IrFillPathOp marker || IsMarkerIn(marker, plot))
             {
                 continue;
             }
@@ -631,9 +657,9 @@ internal static class ChartFixtureAssertions
             samples.Add(new LegendSample(
                 at,
                 new IrRect(
-                    centreX - (ChartFixtureExpectations.LegendLineSamplePt / 2.0),
+                    centreX - (ChartFixtureExpectations.LegendSamplePt / 2.0),
                     centreY,
-                    ChartFixtureExpectations.LegendLineSamplePt,
+                    ChartFixtureExpectations.LegendSamplePt,
                     0.0),
                 marker.Rgba));
         }

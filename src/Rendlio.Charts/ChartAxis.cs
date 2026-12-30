@@ -143,7 +143,7 @@ public sealed record NumberFormat(string FormatCode, bool SourceLinked);
 /// </param>
 /// <param name="Scaling"><c>c:scaling</c>, never null: an absent element states no override, which is what an all-null <see cref="AxisScaling"/> says.</param>
 /// <param name="MajorGridlines">Whether <c>c:majorGridlines</c> is present (§5, F-CHT-gridlines).</param>
-/// <param name="MinorGridlines">Whether <c>c:minorGridlines</c> is present (§5's W4011).</param>
+/// <param name="MinorGridlines">Whether <c>c:minorGridlines</c> is present (§5).</param>
 /// <param name="Title">The axis title, or <see langword="null"/> when the axis states none (§4.4, §10).</param>
 /// <param name="NumberFormat"><c>c:numFmt</c>, or <see langword="null"/> when absent — §5 treats absence as <c>sourceLinked</c>.</param>
 /// <param name="MajorTickMark"><c>c:majorTickMark/@val</c>, or <see langword="null"/> when absent — which §5 measures as <c>cross</c>, so null is a token and not an absence the renderer invents one for.</param>
@@ -189,4 +189,25 @@ public sealed record ChartAxis(
 
     /// <summary><c>c:crossesAt/@val</c> — the same place as a value — or <see langword="null"/> when absent.</summary>
     public double? CrossesAt { get; init; }
+
+    /// <summary>As <see cref="MajorGridlineLine"/>, for <c>c:minorGridlines</c>.</summary>
+    public LineStyle? MinorGridlineLine { get; init; }
+
+    /// <summary>
+    /// Whether the axis has no <c>c:delete</c>, so that <see cref="Deleted"/> is not the file's word
+    /// (FS-05 §4.9).
+    /// </summary>
+    public bool DeletedUnstated { get; init; }
+
+    /// <summary><c>c:dispUnits</c> — the unit the labels are written in — or <see langword="null"/>.</summary>
+    public DisplayUnits? DisplayUnits { get; init; }
 }
+
+/// <summary>A value axis's <c>c:dispUnits</c> (FS-05 §5): its labels are the values divided by a unit.</summary>
+/// <param name="Divisor">The unit: 1,000 for <c>thousands</c>, or <c>c:custUnit</c>'s own number.</param>
+/// <param name="Text">What the label beside the axis says.</param>
+/// <param name="Label">
+/// <c>c:dispUnitsLbl</c>, or <see langword="null"/> when the axis states none and no label is drawn. Its
+/// runs are <see langword="null"/> when Excel is to write <paramref name="Text"/>.
+/// </param>
+public sealed record DisplayUnits(double Divisor, string Text, ChartTitle? Label);

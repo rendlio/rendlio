@@ -273,23 +273,16 @@ public sealed partial class ChartRenderFixtureTests
         run.Feature(Features.F_CHT_SeriesColors).Status.ShouldBe(FeatureStatus.Approximated);
     }
 
-    /// <summary>§5 step 1: a chart with no series at all takes the empty default scale.</summary>
+    /// <summary>§4: a chart with no series at all has a chart area and nothing in it, as in Excel (measured).</summary>
     [Fact]
-    public void An_empty_chart_takes_section_5_step_1s_zero_to_one_scale_and_plots_nothing()
+    public void A_chart_with_no_series_has_no_plot_and_no_axes()
     {
         ChartConversion run = ChartConversionRun.Convert(ChartRenderFixtures.NoCacheDetect);
 
-        // The second sheet is the empty chart's, and its axis labels are step 1's 0..1 at 0.1.
-        IReadOnlyList<string> drawn = [.. run.Page(1).OfType<IrTextOp>().Select(static op => op.Unicode)];
-        foreach (string label in ChartFixtureExpectations.EmptyChartLabels)
-        {
-            drawn.ShouldContain(label);
-        }
-
-        // Nothing was plotted: no fill on that page is one of the accents.
-        run.Page(1).OfType<IrFillRectOp>()
-            .Count(static op => op.Rgba == Accents[0].Value)
-            .ShouldBe(0);
+        // The second sheet is the empty chart's: the cell's text is all the text there is.
+        run.Page(1).OfType<IrTextOp>().Select(static op => op.Unicode).ShouldBe(["no series"]);
+        run.Page(1).OfType<IrLineOp>().ShouldBeEmpty();
+        run.Page(1).OfType<IrStrokePathOp>().ShouldHaveSingleItem("the chart area's border");
     }
 
     /// <summary>§11 column-clustered F1–F4 and F6: the bar rectangles, from §3.1's own formulas.</summary>
@@ -434,9 +427,9 @@ public sealed partial class ChartRenderFixtureTests
         pitch.ShouldBe(bars[0].H * 3.5, 0.001, "§3.1's defaults are gapWidth 150 and overlap 0");
     }
 
-    /// <summary>The horizontal bars of one colour — not the legend's squares and not the page.</summary>
+    /// <summary>The horizontal bars of one colour — not the legend's squares, the plot's own fill or the page.</summary>
     private static IEnumerable<IrRect> BarsOf(ChartConversion run, uint rgba) =>
-        run.FillsOf(rgba).Where(static rect => rect.W < 288.0
+        run.FillsOf(rgba).Where(static rect => rect.W < 288.0 && rect.H < 50.0
             && Math.Abs(rect.H - ChartFixtureExpectations.LegendSamplePt) > 0.001);
 
     /// <summary>W4016: a logarithmic axis is linear here, and the occurrence says so.</summary>

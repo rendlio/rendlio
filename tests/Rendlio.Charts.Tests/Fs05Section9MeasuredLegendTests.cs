@@ -31,8 +31,11 @@ public sealed class Fs05Section9MeasuredLegendTests
     /// <summary>§9's row pitch: the bundled face's 12.207 pt line at 10 pt, and 5.87.</summary>
     private const double RowPitchPt = 18.077;
 
-    /// <summary>§9's entry → entry gap in a <c>t</c>/<c>b</c> row: 0.75 × the text size, and 0.8.</summary>
-    private const double EntryGapPt = 8.3;
+    /// <summary>
+    /// §9's entry → entry gap in a <c>t</c>/<c>b</c> row: a share of the entries' width, 3.5 pt an entry and
+    /// 0.8 of the text size less 4.8 pt, shared out between the entries and the two ends.
+    /// </summary>
+    private static double EntryGapPt(int entries, double widthPt) => ((0.2019 * widthPt) + (3.5 * entries) + 8.0 - 4.8) / (entries + 1);
 
     /// <summary>§9's widest text → chart-area edge, at the right.</summary>
     private const double RightEdgePt = 10.1;
@@ -119,16 +122,19 @@ public sealed class Fs05Section9MeasuredLegendTests
         // The stride is the first entry's own width plus §9's gap, and the entry's width is its
         // swatch, its gap and its text — measured off the glyphs the shaper actually advanced by,
         // so nothing here re-derives a font metric.
-        double text = run.Ops.OfType<IrTextOp>()
-            .Where(op => Math.Abs(op.XPt - (samples[0].X + SamplePt + GapPt)) < Tolerance)
-            .ToList()
-            .ShouldHaveSingleItem("the first entry's text")
-            .Glyphs.Sum(static glyph => glyph.AdvPt);
+        double first = SamplePt + GapPt + Text(samples[0]);
+        double second = SamplePt + GapPt + Text(samples[1]);
 
         (samples[1].X - samples[0].X).ShouldBe(
-            SamplePt + GapPt + text + EntryGapPt,
+            first + EntryGapPt(2, first + second),
             Tolerance,
             "§9's row stride is one entry plus one entry gap");
+
+        double Text(IrRect sample) => run.Ops.OfType<IrTextOp>()
+            .Where(op => Math.Abs(op.XPt - (sample.X + SamplePt + GapPt)) < Tolerance)
+            .ToList()
+            .ShouldHaveSingleItem("the entry's text")
+            .Glyphs.Sum(static glyph => glyph.AdvPt);
     }
 
     /// <summary>

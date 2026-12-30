@@ -1,5 +1,4 @@
 using Rendlio.Ir;
-using Rendlio.Model;
 using Rendlio.Report;
 
 namespace Rendlio.Charts;
@@ -44,19 +43,6 @@ internal sealed partial class ChartPlanBuilder
         + "scatter's y on a value axis and states no rule for the pairing. The y values are plotted on "
         + "a value scale and the axis is drawn as a value axis (FS-05 OPEN-39).";
 
-    /// <summary>The detail a point's own line styling carries — OPEN-39(n).</summary>
-    private const string ScatterPointLineDetail =
-        "A data point (c:dPt) restyles the series' line through its own c:spPr. FS-05 states no rule "
-        + "for which segment that styles, so the line is drawn in the series' stroke throughout "
-        + "(FS-05 OPEN-39).";
-
-    /// <summary>The detail §7's varyColors arm carries on a scatter plot — OPEN-39(m).</summary>
-    private const string ScatterVaryColorsDetail =
-        "This single-series scatter plot states c:varyColors val=\"1\", for which FS-05 §7 colours "
-        + "each point from the cycle and §9 gives the legend one entry per category; a scatter has no "
-        + "categories. The series is drawn in its own colour throughout and its legend keeps one "
-        + "entry (FS-05 OPEN-39).";
-
     /// <summary>The detail a held scatter vertex carries — OPEN-39(j).</summary>
     private const string ScatterVertexClampedDetail =
         "A plotted value lies more than a million plot extents outside its axis, so its point is held "
@@ -75,57 +61,108 @@ internal sealed partial class ChartPlanBuilder
     {
         ScatterAxes axes = ResolveScatterAxes(group);
         IReadOnlyList<ScatterPlot> plots = ReadScatterSeries(group, axes);
-        IReadOnlyList<PlottedSeries> series = [.. plots.SelectMany(static plot => plot.Series)];
-        var pair = new ChartAxes(axes.Y, axes.X);
 
         // §4 steps 1–3 first, as for the other families: the room they leave decides how many labels an
         // axis has.
         IrRect inner = PaintFrameAndInner();
         inner = ReserveTitle(inner);
-        LegendPlan? legend = PlanLegend(
-            inner,
-            [.. series.Select(static one => new LegendItem(one.Name, one.Color, one.Line))]);
-        IrRect body = legend?.Remaining ?? inner;
+        LegendPlan? legend = PlanLegend(inner, ScatterItems(plots, inner));
+        if (plots.Any(static plot => plot.Series.Count > 0))
+        {
+            PaintScatterPlot(plots, axes, legend?.Remaining ?? inner);
+        }
+
+        PaintTitle(inner);
+        PaintLegend(legend);
+        ReportDataLabels(group.Members.Select(static member => member.Plot));
+    }
+
+    /// <summary>§9's entries: one a series, or one a point of the one series whose colours vary.</summary>
+    private List<LegendItem> ScatterItems(IReadOnlyList<ScatterPlot> plots, IrRect inner)
+    {
+        var items = new List<LegendItem>();
+        foreach (PlottedSeries one in plots.SelectMany(static plot => plot.Series))
+        {
+            if (one.Varied is { } varied && one.Scatter is { } values)
+            {
+                // A point of a scatter is named by its x.
+                int count = (int)Math.Min(values.Count, int.MaxValue);
+                var xs = values.Points.ToDictionary(static point => point.Idx, static point => point.X);
+                items.AddRange(PointItems(
+                    count,
+                    slot => FormatPointLabel(xs.TryGetValue(slot, out double x) ? x : slot + 1.0, null),
+                    inner,
+                    varied));
+            }
+            else
+            {
+                items.Add(new LegendItem(one.Name, one.Color, one.Line));
+            }
+        }
+
+        return items;
+    }
+
+    /// <summary>§4 steps 4–7 for §3.5: both scales, the plot rectangle, and everything in and beside it.</summary>
+    private void PaintScatterPlot(IReadOnlyList<ScatterPlot> plots, ScatterAxes axes, IrRect body)
+    {
+        List<PlottedSeries> series = [.. plots.SelectMany(static plot => plot.Series)];
 
         // §3.5: "Both axes are value axes scaled per §5 including its step-3 include-zero" — the
         // same steps 1–8 bars take, once per axis, over that axis's own values.
         ValueScale xScale = BuildScale(
             axes.X,
             DivisionsIn(body, axes.X, axes.Y, horizontal: true),
-            series.SelectMany(static one => one.Scatter!.PlottedX),
+            series.SelectMany(one => one.Scatter!.PlottedX.Concat(Reach(one, static vertex => vertex.X))),
             scatter: true);
         ValueScale yScale = BuildScale(
             axes.Y,
             DivisionsIn(body, axes.Y, axes.X, horizontal: false),
-            series.SelectMany(static one => one.Scatter!.PlottedY),
+            series.SelectMany(one => one.Scatter!.PlottedY.Concat(Reach(one, static vertex => vertex.Y))),
             scatter: true);
-        string[] xLabels = ValueLabels(ScatterFormatCode(axes.X, horizontal: true, plots, axes.OrdinalX), xScale);
-        string[] yLabels = ValueLabels(ScatterFormatCode(axes.Y, horizontal: false, plots, axes.OrdinalX), yScale);
+        string[] xLabels = ValueLabels(ScatterFormatCode(axes.X, horizontal: true, plots, axes.OrdinalX), xScale, axes.X);
+        string[] yLabels = ValueLabels(ScatterFormatCode(axes.Y, horizontal: false, plots, axes.OrdinalX), yScale, axes.Y);
 
-        // The pair takes the bands the other families' pair takes: the vertical axis's labels on the
-        // left, the horizontal axis's below. A scatter has no category label to measure.
-        IrRect plotRect = ReserveAxes(
-            body,
-            transposed: false,
-            pair,
-            SideLabelWidth(transposed: false, pair, CategoryLabels.None, yLabels),
-            axes.X is null ? 0.0 : yScale.Position(CrossingValue(axes.X, yScale)),
-            CategoryLabels.None,
-            onTicks: false,
-            ValueLabelWidths(axes.X, xLabels));
+        // §5's crossing, read both ways: each axis stands where the other's scale has the value it crosses at.
+        AxisPlan? x = PlanAxis(axes.X, yScale.Position(CrossingValue(axes.X, yScale)), yScale.MaxMin);
+        AxisPlan? y = PlanAxis(axes.Y, xScale.Position(CrossingValue(axes.Y, xScale)), xScale.MaxMin);
+        IrRect plotRect = LayOutAxes(body, y, x, default, CategoryLabels.None, yLabels, xLabels);
         if (plotRect.W <= 0.0 || plotRect.H <= 0.0)
         {
             ReportNoPlotRoom();
+            return;
         }
 
-        // §4 steps 6–8, in §4 step 7's paint order. The chart fill and border are already down.
+        // §4 steps 6–8, in §4 step 7's paint order: the points are over the axes, as a line's are.
         PaintPlotFill(plotRect);
-        PaintScatterGridlines(plotRect, axes, xScale, yScale);
+        if (axes.X is not null)
+        {
+            PaintValueGridlines(plotRect, horizontalAxis: true, axes.X, xScale);
+        }
+
+        if (axes.Y is not null)
+        {
+            PaintValueGridlines(plotRect, horizontalAxis: false, axes.Y, yScale);
+        }
+
+        PaintPlotBorder(plotRect);
+        if (y is not null)
+        {
+            PaintValueAxis(plotRect, horizontal: false, y, yScale, yLabels);
+        }
+
+        if (x is not null)
+        {
+            PaintValueAxis(plotRect, horizontal: true, x, xScale, xLabels);
+        }
+
         PaintScatterSeries(plotRect, plots, xScale, yScale);
-        PaintScatterAxes(plotRect, axes, xScale, yScale, xLabels, yLabels);
-        PaintTitle(inner);
-        PaintLegend(legend);
-        ReportDataLabels(group.Members.Select(static member => member.Plot));
+
+        // A curve counts with everything it passes through, as a line chart's does.
+        IEnumerable<double> Reach(PlottedSeries one, Func<LineVertex, double> of) =>
+            one is { Line: { Smooth: true, Stroke: not null }, Scatter: { } values }
+                ? CurveReach(ScatterRuns(values, smooth: true, static x => x, static y => y), of)
+                : [];
     }
 
     // ------------------------------------------------------------------ axes ---
@@ -260,11 +297,6 @@ internal sealed partial class ChartPlanBuilder
         foreach (PlannedPlot member in group.Members)
         {
             ChartPlot plot = member.Plot;
-            if (plot.VaryColors == true && plot.Series.Count == 1)
-            {
-                Record(ChartConstruct.SeriesColors, FeatureStatus.Approximated, ScatterVaryColorsDetail);
-            }
-
             var series = new List<PlottedSeries>(plot.Series.Count);
             foreach (ChartSeries one in plot.Series)
             {
@@ -281,12 +313,6 @@ internal sealed partial class ChartPlanBuilder
     /// One scatter series: §2's values, §3.5's x and y, §7's colour, its stroke and its markers.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>The series colour is the line's.</b> DrawingML draws a line with its <c>a:ln</c>, so a colour
-    /// the series' <c>c:spPr/a:ln</c> states is the colour the polyline, its legend sample and — by
-    /// §7's "marker fill = line colour" — its markers take. A series that states none falls back to
-    /// §7's own "explicit <c>c:spPr</c> solidFill overrides", and then to the cycle.
-    /// </para>
     /// <para>
     /// <b>The series decides, and <c>c:scatterStyle</c> does not</b> (FS-05 §3.5, measured): the line is
     /// drawn unless the series' <c>a:ln</c> states <c>a:noFill</c>, which is how Excel writes a scatter of
@@ -321,89 +347,40 @@ internal sealed partial class ChartPlanBuilder
             Record(ChartConstruct.Scatter, FeatureStatus.Approximated, OrdinalXDetail);
         }
 
-        Rgba color = one.Line is { NoLine: false, Color: { } stated } ? stated : SeriesColor(index, one.Fill);
-        LineStroke? stroke = one.Line is not { NoLine: true }
-            ? new LineStroke(color, Width(one.Line?.WidthPt, SeriesLineWidthPt))
-            : null;
-
-        var points = new Dictionary<int, SeriesMarker?>();
-        bool restyled = false;
-
-        WarnUnknownSymbol(one.Marker?.Symbol);
-        WarnNonSolidFill(one.Marker?.Fill);
-        SeriesMarker? marker = ResolveMarker(one.Marker, own: null, pointFill: null, index, color, absentDraws: true);
-
-        foreach (DataPoint point in one.Points)
+        LineLook look = ReadLook(
+            one,
+            index,
+            (int)Math.Min(values.Count, int.MaxValue),
+            Varies(member.Plot),
+            absentDraws: true) with
         {
-            if (point.Idx is not { } idx || idx < 0)
-            {
-                continue;
-            }
-
-            restyled |= Restyles(point.Line, stroke);
-
-            if (point.Marker is null && point.Fill is null)
-            {
-                continue;
-            }
-
-            WarnUnknownSymbol(point.Marker?.Symbol);
-            WarnNonSolidFill(point.Marker?.Fill ?? point.Fill);
-            points[idx] = ResolveMarker(one.Marker, point.Marker, point.Fill, index, color, absentDraws: true);
-        }
-
-        if (marker is not null || points.Values.Any(static point => point is not null))
+            Smooth = one.Smooth == true,
+        };
+        if (look.HasMarkers)
         {
             Record(ChartConstruct.Markers, FeatureStatus.Rendered);
         }
 
-        // §3.6's curve, unless the series says no — or says nothing in a part Excel wrote.
-        bool smooth = one.Smooth ?? !_chart.StatesLanguage;
-        if (smooth)
+        if (look.Smooth)
         {
             Record(ChartConstruct.Smooth, FeatureStatus.Rendered);
         }
 
-        if (restyled)
-        {
-            Record(ChartConstruct.Scatter, FeatureStatus.Approximated, ScatterPointLineDetail);
-        }
-
         ReportSeriesDecorations(member, one);
 
-        return new PlottedSeries(index, name, SeriesValues.None, color, Outline: null, hasCache)
+        return new PlottedSeries(index, name, SeriesValues.None, LineSeriesColor(index, one), Outline: null, hasCache)
         {
-            Line = new LineLook(stroke, marker, points) { Smooth = smooth },
+            Line = look,
+            Varied = PointsListed(look, one),
             Scatter = values,
         };
-    }
-
-    // ------------------------------------------------------------- §4 step 6 ---
-
-    /// <summary>§5's major gridlines on either axis: one line across the plot at every tick.</summary>
-    private void PaintScatterGridlines(IrRect plotRect, ScatterAxes axes, ValueScale xScale, ValueScale yScale)
-    {
-        if (plotRect.W <= 0.0 || plotRect.H <= 0.0)
-        {
-            return;
-        }
-
-        if (axes.X is { MajorGridlines: true })
-        {
-            PaintValueGridlines(plotRect, horizontalAxis: true, xScale, axes.X.MajorGridlineLine);
-        }
-
-        if (axes.Y is { MajorGridlines: true })
-        {
-            PaintValueGridlines(plotRect, horizontalAxis: false, yScale, axes.Y.MajorGridlineLine);
-        }
     }
 
     // ------------------------------------------------------------- §4 step 7 ---
 
     /// <summary>
-    /// §3.5 for every planned scatter plot: per series in document order, its polylines and then its
-    /// markers, all inside §4 step 7's <c>save</c>/<c>clipRect</c>/<c>restore</c>.
+    /// §3.5 for every planned scatter plot: per series in document order, its polylines inside §4 step 7's
+    /// clip and then its markers.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -421,14 +398,8 @@ internal sealed partial class ChartPlanBuilder
         ValueScale xScale,
         ValueScale yScale)
     {
-        if (plotRect.W <= 0.0 || plotRect.H <= 0.0)
-        {
-            return;
-        }
-
         bool clamped = false;
         bool thinned = false;
-        var body = new List<IrOp>();
 
         double X(double value) => plotRect.X + (Held(xScale.Position(value)) * plotRect.W);
 
@@ -455,27 +426,26 @@ internal sealed partial class ChartPlanBuilder
                     continue;
                 }
 
-                if (look.Stroke is { } stroke)
+                var strokes = new List<IrOp>();
+                foreach (List<LineVertex> run in ScatterRuns(values, look.Smooth, X, Y))
                 {
-                    foreach (List<IrPathSeg> run in ScatterRuns(values, X, Y))
-                    {
-                        body.Add(new IrStrokePathOp(look.Smooth ? Curve(run) : run, stroke.Color.Value, stroke.WidthPt));
-                    }
+                    StrokeRun(run, look, strokes);
                 }
 
-                if (look.Marker is null && look.PointMarkers.Count == 0)
+                Clipped(plotRect, strokes);
+                if (!look.HasMarkers)
                 {
                     continue;
                 }
 
                 foreach ((int idx, double x, double y) in values.Points)
                 {
-                    DrawMarker(look, idx, X(x), Y(y), body);
+                    PaintMarker(plotRect, look.At(idx).Marker, X(x), Y(y));
                 }
 
                 if (values.HasOrdinalZeros)
                 {
-                    thinned |= DrawOrdinalZeroMarkers(plotRect, xScale, values, look, X, Y, body);
+                    thinned |= DrawOrdinalZeroMarkers(plotRect, xScale, values, look, X, Y);
                 }
             }
         }
@@ -489,26 +459,6 @@ internal sealed partial class ChartPlanBuilder
         {
             Record(ChartConstruct.Markers, FeatureStatus.Approximated, ScatterZeroMarkersThinnedDetail);
         }
-
-        if (body.Count == 0)
-        {
-            return;
-        }
-
-        _ops.Add(new IrSaveOp());
-        _ops.Add(new IrClipRectOp(plotRect));
-        _ops.AddRange(body);
-        _ops.Add(new IrRestoreOp());
-    }
-
-    /// <summary>The marker one point draws: its <c>c:dPt</c>'s, or the series'.</summary>
-    private static void DrawMarker(LineLook look, int idx, double x, double y, List<IrOp> body)
-    {
-        SeriesMarker? marker = look.PointMarkers.TryGetValue(idx, out SeriesMarker? own) ? own : look.Marker;
-        if (marker is not null)
-        {
-            MarkerGeometry.Draw(marker.Symbol, x, y, marker.SizePt, marker.Paint, body);
-        }
     }
 
     /// <summary>
@@ -521,14 +471,13 @@ internal sealed partial class ChartPlanBuilder
     /// points are evenly spaced, one ordinal apart, and the walk visits one in every <c>step</c> of
     /// them while the explicit points are skipped by a cursor over the list that holds them.
     /// </remarks>
-    private static bool DrawOrdinalZeroMarkers(
+    private bool DrawOrdinalZeroMarkers(
         IrRect plotRect,
         ValueScale xScale,
         ScatterValues values,
         LineLook look,
         Func<double, double> x,
-        Func<double, double> y,
-        List<IrOp> body)
+        Func<double, double> y)
     {
         // One ordinal along the axis, in points: the plot's width over the scale's span.
         double pitch = Math.Abs(plotRect.W / (xScale.Max - xScale.Min));
@@ -554,15 +503,15 @@ internal sealed partial class ChartPlanBuilder
                 continue;
             }
 
-            DrawMarker(look, (int)Math.Min(idx, int.MaxValue), x(idx + 1.0), zero, body);
+            PaintMarker(plotRect, look.At((int)Math.Min(idx, int.MaxValue)).Marker, x(idx + 1.0), zero);
         }
 
         return step > 1;
     }
 
     /// <summary>
-    /// §6's runs for one scatter series, each already a path: <c>M</c> then one <c>L</c> per further
-    /// vertex, and only for runs of two vertices or more.
+    /// §6's runs for one scatter series, each the vertices of one polyline, and only runs of two vertices or
+    /// more.
     /// </summary>
     /// <remarks>
     /// <c>gap</c> breaks the polyline wherever an <c>idx</c> between two plotted points is blank, and
@@ -570,43 +519,38 @@ internal sealed partial class ChartPlanBuilder
     /// point. <c>span</c> joins the plotted neighbours across every blank, so a series is one run.
     /// <c>zero</c> over a numeric x has its substitutions in the list and breaks only where an x is
     /// blank; over an ordinal x every <c>idx</c> is plotted, so a series is one run, and a stretch of
-    /// substituted zeros is a straight line at <c>y(0)</c> whose two ends alone are written — the
-    /// ones between are collinear with them and change nothing a stroke draws (<c>OPEN-39</c>(l)).
+    /// substituted zeros is a straight line at <c>y(0)</c> (<see cref="AddZeros"/>, <c>OPEN-39</c>(l)).
     /// </remarks>
-    private IEnumerable<List<IrPathSeg>> ScatterRuns(
+    private IEnumerable<List<LineVertex>> ScatterRuns(
         ScatterValues values,
+        bool smooth,
         Func<double, double> x,
         Func<double, double> y)
     {
-        IReadOnlyList<(int Idx, double X, double Y)> points = values.Points;
-
+        var run = new List<LineVertex>();
         if (values.HasOrdinalZeros)
         {
-            var whole = new List<IrPathSeg>();
             long next = 0;
-            foreach ((int idx, double px, double py) in points)
+            foreach ((int idx, double px, double py) in values.Points)
             {
-                AddZeros(whole, next, idx - 1L);
-                Add(whole, x(px), y(py));
+                AddZeros(next, idx - 1L, smooth, Zero);
+                run.Add(new LineVertex(idx, x(px), y(py)));
                 next = idx + 1L;
             }
 
-            AddZeros(whole, next, values.Count - 1);
-            if (whole.Count >= 2)
+            AddZeros(next, values.Count - 1, smooth, Zero);
+            if (run.Count >= 2)
             {
-                yield return whole;
+                yield return run;
             }
 
             yield break;
         }
 
         bool span = Blanks == DisplayBlanks.Span;
-        var run = new List<IrPathSeg>();
-        int previous = -1;
-
-        foreach ((int idx, double px, double py) in points)
+        foreach ((int idx, double px, double py) in values.Points)
         {
-            if (!span && run.Count > 0 && idx != previous + 1)
+            if (!span && run.Count > 0 && idx != run[^1].Point + 1)
             {
                 if (run.Count >= 2)
                 {
@@ -616,8 +560,7 @@ internal sealed partial class ChartPlanBuilder
                 run = [];
             }
 
-            Add(run, x(px), y(py));
-            previous = idx;
+            run.Add(new LineVertex(idx, x(px), y(py)));
         }
 
         if (run.Count >= 2)
@@ -625,63 +568,7 @@ internal sealed partial class ChartPlanBuilder
             yield return run;
         }
 
-        void AddZeros(List<IrPathSeg> path, long from, long to)
-        {
-            if (to < from)
-            {
-                return;
-            }
-
-            Add(path, x(from + 1.0), y(0.0));
-            if (to > from)
-            {
-                Add(path, x(to + 1.0), y(0.0));
-            }
-        }
-
-        static void Add(List<IrPathSeg> path, double px, double py) =>
-            path.Add(new IrPathSeg(path.Count == 0 ? 'M' : 'L', [px, py]));
-    }
-
-    // ------------------------------------------------------- §5's furniture ---
-
-    /// <summary>
-    /// §5's two value axes: lines, ticks, labels and titles, after the series — FS-05
-    /// <c>OPEN-39</c>(i).
-    /// </summary>
-    /// <remarks>
-    /// §5 places an axis line "at the value-axis zero crossing (crosses autoZero; if 0 outside
-    /// [axisMin,axisMax], the edge nearest zero)" for a category axis and states nothing for two value
-    /// axes; the same rule is read both ways, which is what clamping zero onto the crossed scale is.
-    /// The labels stay in the band §4 step 4 reserved at the plot's edge, as §5 keeps an interior
-    /// category axis's labels there.
-    /// </remarks>
-    private void PaintScatterAxes(
-        IrRect plotRect,
-        ScatterAxes axes,
-        ValueScale xScale,
-        ValueScale yScale,
-        IReadOnlyList<string> xLabels,
-        IReadOnlyList<string> yLabels)
-    {
-        if (plotRect.W <= 0.0 || plotRect.H <= 0.0)
-        {
-            return;
-        }
-
-        if (axes.X is { Deleted: false } horizontal)
-        {
-            double lineAt = ValuePosition(plotRect, transposed: false, yScale, CrossingValue(horizontal, yScale));
-            PaintValueAxis(plotRect, horizontal: true, horizontal, xScale, xLabels, lineAt, far: yScale.MaxMin);
-            PaintAxisTitle(plotRect, _categoryTitle, horizontal: true);
-        }
-
-        if (axes.Y is { Deleted: false } vertical)
-        {
-            double lineAt = ValuePosition(plotRect, transposed: true, xScale, CrossingValue(vertical, xScale));
-            PaintValueAxis(plotRect, horizontal: false, vertical, yScale, yLabels, lineAt, far: xScale.MaxMin);
-            PaintAxisTitle(plotRect, _valueTitle, horizontal: false);
-        }
+        void Zero(long idx) => run.Add(new LineVertex((int)Math.Min(idx, int.MaxValue), x(idx + 1.0), y(0.0)));
     }
 }
 

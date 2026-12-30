@@ -21,7 +21,7 @@ internal static class ChartRenderFixtures
     /// <summary>§5 steps 1–8, one chart per case.</summary>
     internal const string AxisAutoscaleMatrix = "CHT/axis-autoscale-matrix";
 
-    /// <summary>§2's no-data series and §5 step 1's empty chart.</summary>
+    /// <summary>§2's no-data series and a chart with none at all.</summary>
     internal const string NoCacheDetect = "CHT/no-cache-detect";
 
     /// <summary>§3.2's line family over §6's three blank rules, with §8's markers.</summary>
@@ -227,7 +227,7 @@ internal static class ChartFixtureExpectations
     /// <summary>The name of the series §2 reads as no-data.</summary>
     internal const string NoCacheSeriesName = "forecast";
 
-    /// <summary>The empty chart's value-axis labels — §5 step 1's 0…1 at 0.1.</summary>
+    /// <summary>The value-axis labels of a chart with nothing to scale — §5 step 1's 0…1 at 0.1.</summary>
     internal static IReadOnlyList<string> EmptyChartLabels =>
         ["0", "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "1"];
 

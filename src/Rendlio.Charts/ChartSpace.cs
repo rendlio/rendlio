@@ -79,9 +79,8 @@ public enum DisplayBlanks
 /// the sentence they earn, so what the model carries is their presence and not their content.
 /// </param>
 /// <param name="RoundedCorners">
-/// <c>c:roundedCorners/@val</c>, defaulting to <see langword="false"/> when absent. §4.1 renders
-/// the chart area square whatever it says and reports the deviation; the flag is here so that
-/// report can be made from the model rather than from a second read.
+/// <c>c:roundedCorners/@val</c> (§4.1), and <see langword="false"/> when absent, which
+/// <see cref="RoundedCornersUnstated"/> then says.
 /// </param>
 public sealed record ChartSpace(
     string PartName,
@@ -96,16 +95,35 @@ public sealed record ChartSpace(
     bool HasStylePart,
     bool RoundedCorners)
 {
-    /// <summary>Whether the part carries a <c>c:roundedCorners</c> at all.</summary>
-    /// <remarks>
-    /// An absent element is not a <c>false</c> one: desktop Excel rounds a chart that leaves it out,
-    /// unless Excel 2007 wrote the part (FS-05 §4.9).
-    /// </remarks>
-    public bool StatesRoundedCorners { get; init; }
+    /// <summary>
+    /// Whether the part has no <c>c:roundedCorners</c>, so that <see cref="RoundedCorners"/> is not the
+    /// file's word: what Excel then draws depends on <see cref="LastEditedByExcel2007"/> (FS-05 §4.9).
+    /// </summary>
+    public bool RoundedCornersUnstated { get; init; }
 
     /// <summary>
-    /// Whether the part carries a <c>c:lang</c>, which every version of Excel writes and other writers
-    /// rarely do — FS-05 §4.9's evidence that Excel itself wrote the chart.
+    /// Whether the workbook's <c>fileVersion/@lastEdited</c> is <c>4</c> — Excel 2007's own mark, and what
+    /// Excel goes by when a chart part leaves an element out (FS-05 §4.9).
     /// </summary>
-    public bool StatesLanguage { get; init; }
+    public bool LastEditedByExcel2007 { get; init; }
+
+    /// <summary>
+    /// Whether the part states a <c>c14:style</c>, as every Excel since 2010 writes beside <c>c:style</c>:
+    /// the title's size and the colour of axes and gridlines go by it too (FS-05 §4.9).
+    /// </summary>
+    public bool StatesStyle2010 { get; init; }
+
+    /// <summary><c>c:style/@val</c>, 1 to 48, or <see langword="null"/> when the part states none.</summary>
+    public int? Style { get; init; }
+
+    /// <summary>
+    /// Whether a shape of the chart states an effect — a shadow, a glow, a bevel — which nothing here draws.
+    /// </summary>
+    public bool StatesEffects { get; init; }
+
+    /// <summary>Whether shapes are drawn inside the chart (<c>c:userShapes</c>), which nothing here draws.</summary>
+    public bool StatesUserShapes { get; init; }
+
+    /// <summary><c>c:view3D/c:rotY/@val</c> in degrees, or <see langword="null"/>: where a 3-D pie's first slice starts.</summary>
+    public double? RotationY { get; init; }
 }

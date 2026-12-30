@@ -1,0 +1,209 @@
+using Rendlio.Ir;
+using Rendlio.Model;
+using Rendlio.Report;
+
+namespace Rendlio.Charts.Tests;
+
+/// <summary>
+/// FS-05 §4.9 and §7 on hand-built charts: what an element a file leaves out means, what a <c>c:style</c>
+/// gives, and what is named in the report because it is not drawn.
+/// </summary>
+public sealed partial class ChartRendererTests
+{
+    // -------------------------------------------------- what is left out (§4.9) ---
+
+    /// <summary>
+    /// §4.9: an element the part leaves out is what Excel 2007 meant by it in a workbook Excel 2007 saved last,
+    /// and something else in any other; one the part states is what it states.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void What_a_part_leaves_out_depends_on_who_saved_the_workbook(bool excel2007)
+    {
+        ChartTitle title = StyledTitle("title") with { OverlayUnstated = true };
+        ChartAxis axis = Axes()[0] with { DeletedUnstated = true, MajorTickMark = null, MinorTickMark = null, Title = title };
+        ChartSeries series = Series(0, "only", [1.0]) with { Smooth = null };
+        ChartPlot plot = LinePlot(series) with { VaryColors = null };
+        ChartSpace unstated = Chart(plot, [axis]) with
+        {
+            LastEditedByExcel2007 = excel2007,
+            RoundedCornersUnstated = true,
+            Title = title,
+            Legend = RightLegend() with { OverlayUnstated = true },
+        };
+
+        ChartSpace complete = ChartUnstated.Complete(unstated);
+
+        complete.RoundedCorners.ShouldBe(!excel2007);
+        complete.Title!.Overlay.ShouldBe(!excel2007);
+        complete.Legend!.Overlay.ShouldBe(!excel2007);
+        ChartAxis drawn = complete.PlotArea.Axes[0];
+        drawn.Deleted.ShouldBe(!excel2007);
+        drawn.Title!.Overlay.ShouldBe(!excel2007);
+        drawn.MajorTickMark.ShouldBe(excel2007 ? TickMark.Outside : TickMark.Cross);
+        drawn.MinorTickMark.ShouldBe(excel2007 ? TickMark.None : TickMark.Cross);
+        complete.PlotArea.Plots[0].VaryColors.ShouldBe(!excel2007);
+        complete.PlotArea.Plots[0].Series[0].Smooth.ShouldBe(!excel2007);
+        complete.PlotArea.Plots[0].Series[0].InvertIfNegative.ShouldBe(!excel2007);
+
+        // A pie varies whoever wrote it, and nothing stated is changed.
+        ChartUnstated.Complete(unstated with { PlotArea = unstated.PlotArea with { Plots = [PiePlot(series) with { VaryColors = null }] } })
+            .PlotArea.Plots[0].VaryColors.ShouldBeNull();
+        ChartSpace stated = Chart(ColumnPlot(), Axes()) with { LastEditedByExcel2007 = excel2007 };
+        ChartUnstated.Complete(stated).PlotArea.Axes.ShouldBe(stated.PlotArea.Axes);
+    }
+
+    // ------------------------------------------------------------- c:style (§7) ---
+
+    /// <summary>
+    /// §7: a <c>c:style</c> is one of six looks in one of eight colourings: greys, the accents, or one accent
+    /// from dark to light.
+    /// </summary>
+    [Theory]
+    [InlineData(null, 0x4472C4, 0xED7D31)]
+    [InlineData(2, 0x4472C4, 0xED7D31)]
+    [InlineData(1, 0x5F5F5F, 0xB1B1B1)]
+    [InlineData(4, 0xD26F2B, 0xF1A789)]
+    public void A_style_colours_the_series(int? style, int first, int second)
+    {
+        IReadOnlyList<IrOp> ops = Paint(Chart(ColumnPlot(), Axes()) with { Style = style });
+
+        uint[] bars = [.. ops.OfType<IrFillRectOp>().Skip(2).Select(static op => op.Rgba).Distinct()];
+        bars.ShouldBe([Rgba.FromRgb((uint)first).Value, Rgba.FromRgb((uint)second).Value]);
+        Status(Report(), Features.F_CHT_SeriesColors).ShouldBe(FeatureStatus.Rendered);
+    }
+
+    /// <summary>
+    /// §7: the look is the outline, the plot area, the width of a line and the size of its marker — and in the
+    /// last row a black chart with white text and no border.
+    /// </summary>
+    [Fact]
+    public void A_style_gives_outlines_backgrounds_and_wider_lines()
+    {
+        IReadOnlyList<IrOp> white = Paint(Chart(ColumnPlot(), Axes()) with { Style = 10 });
+        white.OfType<IrStrokePathOp>().Count(static op => op.Rgba == Rgba.White.Value).ShouldBe(6, "an edge round every bar");
+
+        using var dark = new ChartRendererTests();
+        IReadOnlyList<IrOp> grey = dark.Paint(Chart(ColumnPlot(), Axes()) with { Style = 34 });
+        grey.OfType<IrFillRectOp>().Skip(1).First().Rgba.ShouldBe(Rgba.FromRgb(230, 230, 230).Value);
+        grey.OfType<IrStrokePathOp>().Count(static op => op.Rgba == Rgba.FromRgb(0x32, 0x53, 0x8F).Value).ShouldBe(3, "the accent at half shade");
+
+        using var one = new ChartRendererTests();
+        one.Paint(Chart(ColumnPlot(), Axes()) with { Style = 36 }).OfType<IrFillRectOp>().Skip(1).First().Rgba.ShouldBe(Accent2);
+
+        using var night = new ChartRendererTests();
+        IReadOnlyList<IrOp> black = night.Paint(Chart(ColumnPlot(), Axes()) with { Style = 42 });
+        black.OfType<IrFillRectOp>().First().Rgba.ShouldBe(Rgba.Black.Value);
+        black.OfType<IrStrokePathOp>().ShouldBeEmpty("no border");
+        Text(black, "cat0").Rgba.ShouldBe(Rgba.White.Value);
+        FeatureEntry colours = night.Report().Features.Single(static entry => entry.Id == Features.F_CHT_SeriesColors);
+        colours.Status.ShouldBe(FeatureStatus.Approximated, "its bars are gradients");
+        colours.Detail.ShouldNotBeNull().ShouldContain("c:style");
+
+        using var line = new ChartRendererTests();
+        ChartSeries series = Line(0, "line", [10.0, 20.0], new Marker("square", null, null, null));
+        IReadOnlyList<IrOp> wide = line.Paint(Chart(LinePlot(series), Axes()) with { Style = 26, Legend = RightLegend() });
+        List<IrStrokePathOp> strokes = Polylines(wide, Accent1);
+        strokes[0].WidthPt.ShouldBe(7.0 * 0.75, "seven times the theme's first line");
+        strokes[1].WidthPt.ShouldBe(4.0, "and at most 4 pt in the legend");
+        IrFillPathOp marker = Markers(wide, Accent1)[0];
+        (marker.Path[1].Args[0] - marker.Path[0].Args[0]).ShouldBe(1.0 + (16.0 * 0.75), 1e-9);
+    }
+
+    /// <summary>§7: a workbook with no theme is drawn in Excel's own: its accents, its face and its line of 1 pt.</summary>
+    [Fact]
+    public void A_workbook_without_a_theme_is_drawn_in_Excels_own()
+    {
+        ChartRenderContext context = Context() with { Theme = null };
+        ChartPlan plan = ChartRenderer.Plan(
+            Chart(ColumnPlot(), Axes()),
+            new IrRect(10.0, 20.0, 360.0, 240.0),
+            context,
+            ReportLocation.ForObject("Sheet1", "Chart 1")).ShouldNotBeNull();
+
+        IReadOnlyList<IrOp> ops = plan.Paint(new ChartFrameTransform(0.0, 0.0, 1.0), new IrRect(0, 0, 1000, 1000));
+
+        ops.OfType<IrFillRectOp>().First().Rgba.ShouldBe(Rgba.White.Value, "the chart area");
+        ops.OfType<IrFillRectOp>().Skip(2).Select(static op => op.Rgba).Distinct().ShouldBe([0x156082FFu, 0xE97132FFu]);
+        ops.OfType<IrStrokePathOp>().First().WidthPt.ShouldBe(1.0);
+        CompatibilityReport report = Report();
+        report.Fonts.Substitutions.ShouldContain(static one => one.Requested == "Aptos Narrow");
+        Status(report, Features.F_CHT_SeriesColors).ShouldBe(FeatureStatus.Rendered);
+    }
+
+    // --------------------------------------------------- what is only named (§7) ---
+
+    /// <summary>What a drawn chart states and is not drawn is in the report, each with its reason.</summary>
+    [Fact]
+    public void What_is_not_drawn_is_named()
+    {
+        ChartSpace chart = Chart(ColumnPlot(), Axes());
+        Plan(chart with
+        {
+            StatesEffects = true,
+            StatesUserShapes = true,
+            PlotArea = chart.PlotArea with { StatesDataTable = true },
+        }).ShouldNotBeNull();
+
+        CompatibilityReport report = Report();
+        report.Features.Single(static entry => entry.Id == Features.F_CHT_SeriesColors).Detail.ShouldNotBeNull().ShouldContain("shadow");
+        string other = report.Features.Single(static entry => entry.Id == Features.F_CHT_Other).Detail.ShouldNotBeNull();
+        other.ShouldContain("c:dTable");
+        other.ShouldContain("c:userShapes");
+    }
+
+    /// <summary>
+    /// §7: a colour's <c>a:alpha</c> is drawn, each such shape in a graphics state of its own, since a page gives
+    /// an opacity back no other way (FS-07 §4).
+    /// </summary>
+    [Fact]
+    public void A_translucent_colour_is_drawn_translucent_and_leaves_nothing_behind()
+    {
+        var glass = new Rgba(0xFF00_0066u);
+        ChartSeries series = Series(0, "glass", [10.0, 20.0]) with { Fill = new FillStyle(FillKind.Solid, glass, null, false, false) };
+
+        IReadOnlyList<IrOp> ops = Paint(Chart(ColumnPlot() with { Series = [series, Series(1, "solid", [5.0, 5.0])] }, Axes()));
+
+        int[] bars = [.. Enumerable.Range(0, ops.Count).Where(at => ops[at] is IrFillRectOp fill && fill.Rgba == glass.Value)];
+        bars.Length.ShouldBe(2);
+        bars.ShouldAllBe(at => ops[at - 1] is IrSaveOp && ops[at + 1] is IrRestoreOp);
+    }
+
+    // ------------------------------------------------------------- the pie (§3.3) ---
+
+    /// <summary>§3.3: an exploded pie's slices are smaller by what they are moved, so the whole of it fills the same circle.</summary>
+    [Fact]
+    public void An_exploded_pies_radius_gives_way_for_its_offset()
+    {
+        ChartSeries series = PieSeries(0, "share", [50.0, 50.0]) with { Explosion = 25 };
+
+        List<IrFillPathOp> slices = [.. Paint(Chart(PiePlot(series))).OfType<IrFillPathOp>()];
+
+        // The plot is 218 pt high: r · 1.25 = 109, and each half's apex stands r / 4 from the middle.
+        double radius = 109.0 / 1.25;
+        double apexRight = slices[0].Path[0].Args[0];
+        double apexLeft = slices[1].Path[0].Args[0];
+        (apexRight - apexLeft).ShouldBe(radius / 2.0, 0.001);
+        slices[0].Path.SelectMany(static segment => segment.Args.Where(static (_, at) => at % 2 == 0)).Max()
+            .ShouldBe(190.0 + 109.0, 0.001);
+    }
+
+    /// <summary>§3.10: a 3-D pie is turned by its view's <c>c:rotY</c>, and everything said about it is on the row of the families drawn as another.</summary>
+    [Fact]
+    public void A_3D_pie_starts_where_its_view_is_turned_to()
+    {
+        ChartPlot pie = PiePlot(PieSeries(0, "share", [30.0, 70.0])) with { Element = "pie3DChart" };
+
+        double[] turned = [.. Paint(Chart(pie) with { RotationY = 90.0 }).OfType<IrFillPathOp>().First().Path[1].Args];
+        using var flat = new ChartRendererTests();
+        double[] stated = [.. flat.Paint(Chart(pie with { Element = "pieChart", FirstSliceAng = 90 })).OfType<IrFillPathOp>().First().Path[1].Args];
+        turned.ShouldBe(stated);
+
+        using var empty = new ChartRendererTests();
+        empty.Plan(Chart(pie with { Series = [PieSeries(0, "none", [0.0])] })).ShouldNotBeNull();
+        CompatibilityReport report = empty.Report();
+        report.Features.ShouldNotContain(static entry => entry.Id == Features.F_CHT_Pie);
+        report.Features.Single(static entry => entry.Id == Features.F_CHT_Other).Detail.ShouldNotBeNull().ShouldContain("no slice");
+    }
+}

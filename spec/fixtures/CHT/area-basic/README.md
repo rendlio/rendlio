@@ -109,12 +109,12 @@ H`; the baseline is `yb = y(clamp(0, axisMin, axisMax))`.
 
 ### §1 — the combo, and the line half
 
-Both chart-type children name the same `c:axId` pair, so §1 renders both in document order on those
-axes: the area first, then the line over it. The line is §3.2's polyline through its five points, at
+Both chart-type children name the same `c:axId` pair, so §1 renders both on those axes: the area
+first, then the axes, then the line over both (§4 step 7). The line is §3.2's polyline through its five points, at
 the slot centres the area's vertices sit at and on the same scale, **1.5 pt** wide — three times the
 theme's first line style of 0.5 pt (§7) — in the second series' accent. Its `c:marker` states
 `c:symbol val="none"`, so it has no marker, although the plot's show-markers flag is set. It is painted
-after the area's polygon inside the same clip.
+in a clip of its own, to the same rectangle.
 
 ### §7 and §9
 

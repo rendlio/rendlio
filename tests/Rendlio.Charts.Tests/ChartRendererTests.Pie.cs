@@ -316,20 +316,24 @@ public sealed partial class ChartRendererTests
     }
 
     /// <summary>
-    /// A varied pie applies no series fill — §3.3 names the <c>c:dPt</c> override and no other — and
-    /// the occurrence is reported rather than passed over: FS-05 <c>OPEN-38</c>(e).
+    /// §3.3: a fill on the series colours every slice that has no <c>c:dPt</c> fill of its own, although the
+    /// pie varies its colours (measured) — and nothing is reported.
     /// </summary>
     [Fact]
-    public void A_series_fill_on_a_varied_pie_is_not_applied_and_the_occurrence_says_so()
+    public void A_series_fill_colours_every_slice_without_a_fill_of_its_own()
     {
-        ChartSeries series = PieSeries(0, "share", [30.0, 20.0]) with { Fill = Solid(0x112233) };
+        ChartSeries series = PieSeries(0, "share", [30.0, 20.0, 50.0]) with
+        {
+            Fill = Solid(0x112233),
+            Points = [new DataPoint(1, Solid(0xAA0000), null, null, null)],
+        };
 
         Paint(Chart(PiePlot(series)))
             .OfType<IrFillPathOp>()
             .Select(static wedge => wedge.Rgba)
-            .ShouldBe([0x4472C4FFu, 0xED7D31FFu]);
+            .ShouldBe([0x112233FFu, 0xAA0000FFu, 0x112233FFu]);
 
-        Status(Report(), Features.F_CHT_SeriesColors).ShouldBe(FeatureStatus.Approximated);
+        Status(Report(), Features.F_CHT_SeriesColors).ShouldBe(FeatureStatus.Rendered);
     }
 
     /// <summary>
@@ -527,10 +531,7 @@ public sealed partial class ChartRendererTests
             Legend: null,
             DispBlanksAs: null,
             HasStylePart: false,
-            RoundedCorners: false)
-        {
-            StatesRoundedCorners = true,
-        };
+            RoundedCorners: false);
 
         Plan(chart).ShouldNotBeNull();
 

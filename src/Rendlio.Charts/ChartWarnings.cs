@@ -35,8 +35,8 @@ internal sealed record ChartWarning(string Code, WarningSeverity Severity, strin
 /// first grows in the change that first warns, which is the one ordering that cannot be tested
 /// before it matters — <c>Rendlio.Engine.EngineWarnings</c> makes the same argument for FS-07's three
 /// unraised rows. §12 raised the first two (W4021 and W4020); the clustered bar families and the pie
-/// raise most of the rest, and what is left — W4004, W4009 and W4014 — is the line and scatter
-/// families' to raise when they land.</para>
+/// raise most of the rest, W4009 and W4014 are the line and scatter families', and W4004 is raised by nothing
+/// any more: a smoothed line is drawn as the curve it is.</para>
 /// <para><b>Templates are the FS text verbatim.</b> The only mechanical change is the placeholder
 /// spelling: FS-05 writes named holes (<c>{name}</c>, <c>{grouping}</c>) and
 /// <see cref="WarningMessageTable.Format"/> is
@@ -80,7 +80,7 @@ public static class ChartWarnings
     /// <summary>§10: rotated chart text rendered as an upright stack, or horizontally.</summary>
     public const string RotatedTextApproximated = "W4010";
 
-    /// <summary>§5: minor gridlines and minor ticks are not rendered.</summary>
+    /// <summary>§5: minor gridlines and minor ticks too close together to draw are not rendered.</summary>
     public const string MinorGridlinesNotRendered = "W4011";
 
     /// <summary>§9: legend entries clipped once the reserve is exhausted.</summary>

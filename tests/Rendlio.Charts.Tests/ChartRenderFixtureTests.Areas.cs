@@ -203,8 +203,8 @@ public sealed partial class ChartRenderFixtureTests
     }
 
     /// <summary>
-    /// §1's combo: the area plot and the line plot share one axis pair, so both are drawn in document
-    /// order — the area's polygon, then §3.2's polyline over it.
+    /// §1's combo: the area plot and the line plot share one axis pair, so both are drawn — the area's
+    /// polygon, the axes, and then §3.2's polyline over both (§4 step 7).
     /// </summary>
     [Fact]
     public void The_combo_draws_its_area_and_then_its_line_over_it()
@@ -237,11 +237,11 @@ public sealed partial class ChartRenderFixtureTests
 
         ops.OfType<IrFillPathOp>().Count(op => op.Rgba == Accents[1].Value).ShouldBe(0, "no marker");
 
-        // §4 step 7's series in document order, inside the one clip: the line after the polygon.
+        // Each in a clip of its own to the one plot, and the axes between them.
         int polygon = Index(ops, area);
         int polyline = Index(ops, line);
-        polyline.ShouldBeGreaterThan(polygon);
-        LastBefore<IrClipRectOp>(ops, polyline).ShouldBe(LastBefore<IrClipRectOp>(ops, polygon));
+        LastBefore<IrLineOp>(ops, polyline).ShouldBeGreaterThan(polygon);
+        ((IrClipRectOp)ops[LastBefore<IrClipRectOp>(ops, polyline)]).Rect.ShouldBe(plot);
         ops[polyline + 1].ShouldBeOfType<IrRestoreOp>();
 
         // Every construct both plots draw is `rendered`, and FS-09 §6 keeps those out of a convert

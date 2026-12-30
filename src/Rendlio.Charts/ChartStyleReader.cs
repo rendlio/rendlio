@@ -11,7 +11,7 @@ namespace Rendlio.Charts;
 /// <remarks>
 /// <para><b>Colours go through <see cref="DrawingMlColors"/> and nowhere else.</b> That type is
 /// FS-01 §6.7's ladder, kind-agnostic on purpose, and it is what carries the
-/// <c>UnappliedTransforms</c> flag out of a colour whose <c>a:satMod</c> or <c>a:alpha</c> §6.7
+/// <c>UnappliedTransforms</c> flag out of a colour whose <c>a:satMod</c> §6.7
 /// names without a formula, and the <c>SubstitutedSystemColor</c> flag out of an <c>a:sysClr</c>
 /// name §6.7.2 does not carry. Both travel onto the records this reader builds, because the module
 /// that paints a colour is the one that owes the report entry for it (FS-00 §3 R2). A second
@@ -36,13 +36,15 @@ internal static class ChartStyleReader
     /// <summary>Reads one <c>c:spPr</c>, leaving the reader on its end tag.</summary>
     /// <param name="reader">A reader positioned on the shape-properties element.</param>
     /// <param name="theme">The workbook's resolved theme, or <see langword="null"/>.</param>
+    /// <param name="onEffect">Told when the properties state an effect: a shadow, a glow, a bevel.</param>
     /// <returns>
     /// The fill and the outline the element states, each <see langword="null"/> when it states
     /// none.
     /// </returns>
     internal static (FillStyle? Fill, LineStyle? Line) ReadShapeProperties(
         XmlReader reader,
-        ResolvedTheme? theme)
+        ResolvedTheme? theme,
+        Action? onEffect = null)
     {
         FillStyle? fill = null;
         LineStyle? line = null;
@@ -57,6 +59,24 @@ internal static class ChartStyleReader
             if (string.Equals(reader.LocalName, "ln", StringComparison.Ordinal))
             {
                 line ??= ReadLine(reader, theme);
+                return true;
+            }
+
+            // An empty a:effectLst states that there is no effect; only what stands in it is one.
+            if (reader.LocalName is "effectLst" or "effectDag" or "scene3d" or "sp3d")
+            {
+                bool any = reader.LocalName is "sp3d" && !reader.IsEmptyElement;
+                ChartXml.Children(reader, () =>
+                {
+                    any |= reader.LocalName is not ("camera" or "lightRig");
+                    return false;
+                });
+
+                if (any)
+                {
+                    onEffect?.Invoke();
+                }
+
                 return true;
             }
 
@@ -119,6 +139,8 @@ internal static class ChartStyleReader
             }
         });
 
+        // A line whose colour is wholly transparent is no line: some writers turn one off that way.
+        noLine |= color.Color is { A: 0 };
         return new LineStyle(color.Color, width, noLine, color.UnappliedTransforms, color.SubstitutedSystemColor);
     }
 
@@ -268,6 +290,12 @@ internal static class ChartStyleReader
                     });
 
                     return true;
+                }
+
+                if (IsDrawingMl(reader) && string.Equals(reader.LocalName, "br", StringComparison.Ordinal))
+                {
+                    runs.Add((runs.Count > 0 ? runs[^1] : new ChartTextRun(string.Empty, null)) with { Text = "\n" });
+                    return false;
                 }
 
                 if (!IsDrawingMl(reader) || !string.Equals(reader.LocalName, "r", StringComparison.Ordinal))

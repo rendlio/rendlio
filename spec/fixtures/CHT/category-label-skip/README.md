@@ -69,7 +69,7 @@ They are drawn as outlines, which **W4022** says once for the chart (§10). `F-C
 `Category 16`, `Category 31`, `Category 46`** — four, level, each centred on its slot. And
 `c:tickMarkSkip val="6"` puts a tick mark at every sixth slot boundary — boundaries `0, 6, …, 60`,
 **eleven** marks — where the first chart, stating none, draws all **61** (§5: "tick marks at slot
-boundaries (crossBetween=between)"). Each is `out`, 3.2 pt below the category axis line, which lies
+boundaries (crossBetween=between)"). Each is `out`, 3.15 pt below the category axis line, which lies
 along the plot's bottom edge because 0 is `axisMin`. Neither skip moves a gridline: the value axis's
 gridlines are §5's, one per value tick.
 

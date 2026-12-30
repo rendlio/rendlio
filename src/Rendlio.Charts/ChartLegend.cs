@@ -30,13 +30,12 @@ public enum LegendPosition
 /// <c>r</c> is the renderer's to apply.
 /// </param>
 /// <param name="Overlay">
-/// <c>c:overlay/@val</c>, defaulting to <see langword="false"/> when absent, which is the schema's
-/// default and the value §4.3's reserve is written against.
+/// <c>c:overlay/@val</c>, and <see langword="false"/> when absent, which <see cref="OverlayUnstated"/>
+/// then says.
 /// </param>
 /// <param name="Layout">
-/// <c>c:layout/c:manualLayout</c> on the legend, or <see langword="null"/>. Carried for the same
-/// reason a title's is: §4.5's W4005 is about the plot area's layout and must not be raised for
-/// this one.
+/// <c>c:layout/c:manualLayout</c> on the legend — where it stands, and the size its entries are spread
+/// over (§4.5) — or <see langword="null"/>.
 /// </param>
 /// <param name="Fill"><c>c:spPr</c>'s fill, or <see langword="null"/> — §9's legend box has no fill by default.</param>
 /// <param name="Line"><c>c:spPr/a:ln</c>, or <see langword="null"/> — and no border by default.</param>
@@ -47,4 +46,14 @@ public sealed record ChartLegend(
     ManualLayout? Layout,
     FillStyle? Fill,
     LineStyle? Line,
-    TextProps? TxPr);
+    TextProps? TxPr)
+{
+    /// <summary>
+    /// Whether the legend has no <c>c:overlay</c>, so that <see cref="Overlay"/> is not the file's word
+    /// (FS-05 §4.9).
+    /// </summary>
+    public bool OverlayUnstated { get; init; }
+
+    /// <summary>The entries a <c>c:legendEntry/c:delete</c> takes out, by <c>c:idx</c>; empty for none.</summary>
+    public IReadOnlyList<int> DeletedEntries { get; init; } = [];
+}

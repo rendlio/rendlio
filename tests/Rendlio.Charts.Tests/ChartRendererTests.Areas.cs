@@ -244,9 +244,9 @@ public sealed partial class ChartRendererTests
         Status(report, Features.F_CHT_ColumnClustered).ShouldBe(FeatureStatus.Rendered);
     }
 
-    /// <summary>OPEN-37(a): an area series' own outline is not drawn, and is reported.</summary>
+    /// <summary>§3.4: an area series' own outline goes round its whole polygon, down to the axis and along it.</summary>
     [Fact]
-    public void An_explicit_outline_on_an_area_series_is_not_drawn_and_is_reported()
+    public void An_explicit_outline_goes_round_the_whole_area()
     {
         ChartSeries series = Sparse(0, "first", [10.0, 20.0, 30.0]) with
         {
@@ -255,12 +255,11 @@ public sealed partial class ChartRendererTests
 
         ChartPlan plan = Plan(Chart(AreaPlot(series), Axes())).ShouldNotBeNull();
 
-        Paint(plan).OfType<IrStrokePathOp>().Count(op => op.Rgba == ThemeAccent2.Value).ShouldBe(0);
-
-        FeatureEntry area = Report().Features.Single(static entry =>
-            string.Equals(entry.Id, Features.F_CHT_Area, StringComparison.Ordinal));
-        area.Status.ShouldBe(FeatureStatus.Approximated);
-        area.Detail.ShouldNotBeNull().ShouldContain("OPEN-37");
+        IrStrokePathOp outline = Paint(plan).OfType<IrStrokePathOp>().Where(op => op.Rgba == ThemeAccent2.Value).ToList().ShouldHaveSingleItem();
+        outline.WidthPt.ShouldBe(1.5);
+        outline.Path.SelectMany(static segment => segment.Args)
+            .ShouldBe(Polygons(plan).ShouldHaveSingleItem().Path.SelectMany(static segment => segment.Args));
+        Status(Report(), Features.F_CHT_Area).ShouldBe(FeatureStatus.Rendered);
     }
 
     /// <summary>An <c>a:ln</c> carrying <c>a:noFill</c> agrees with §3.4's default and owes nothing.</summary>
@@ -348,7 +347,7 @@ public sealed partial class ChartRendererTests
             .ShouldBe(4, "the second series' three bars and its square are untouched");
 
         List<IrStrokePathOp> edges = [.. ops.OfType<IrStrokePathOp>().Where(op => op.Rgba == edge.Value)];
-        edges.Count.ShouldBe(3, "§3.1: the explicit outline is honoured on every bar");
+        edges.Count.ShouldBe(4, "§3.1: the explicit outline is honoured on every bar, and on the legend's square");
 
         CompatibilityReport report = Report();
         Status(report, Features.F_CHT_ColumnClustered).ShouldBe(FeatureStatus.Rendered);
@@ -391,15 +390,15 @@ public sealed partial class ChartRendererTests
         Status(Report(), Features.F_CHT_SeriesColors).ShouldBe(FeatureStatus.Approximated);
     }
 
-    /// <summary>OPEN-37(e): varyColors on a single-series area plot is drawn in one colour and reported.</summary>
+    /// <summary>§7: an area has one colour whatever <c>c:varyColors</c> says, in Excel too, and nothing is reported.</summary>
     [Fact]
-    public void Vary_colors_on_a_single_series_area_plot_is_reported()
+    public void Vary_colors_changes_nothing_on_an_area_plot()
     {
         ChartPlot plot = AreaPlot(Sparse(0, "first", [10.0, 20.0, 30.0])) with { VaryColors = true };
 
         Polygons(Plan(Chart(plot, Axes())).ShouldNotBeNull()).ShouldHaveSingleItem().Rgba.ShouldBe(ThemeAccent1.Value);
 
-        Status(Report(), Features.F_CHT_SeriesColors).ShouldBe(FeatureStatus.Approximated);
+        Status(Report(), Features.F_CHT_SeriesColors).ShouldBe(FeatureStatus.Rendered);
     }
 
     /// <summary>
@@ -517,8 +516,8 @@ public sealed partial class ChartRendererTests
 
         // The value axis goes to the right with the first category, so the plot moves; the first
         // point's place from the right edge is what it was from the left.
-        IrRect was = SeriesClip(forward);
-        IrRect now = SeriesClip(mirrored);
+        IrRect was = PlotRect(forward);
+        IrRect now = PlotRect(mirrored);
         now.X.ShouldBeLessThan(was.X);
         (now.X + now.W - after.Path[1].Args[0]).ShouldBe(before.Path[1].Args[0] - was.X, 1e-9);
         (now.X + now.W - after.Path[3].Args[0]).ShouldBe(before.Path[3].Args[0] - was.X, 1e-9);
@@ -551,8 +550,8 @@ public sealed partial class ChartRendererTests
 
         // Painted in point order: the first category's bar is the leftmost forward and the
         // rightmost reversed, as far from the plot's edge, and with the same height.
-        IrRect was = SeriesClip(Paint(Plan(Chart(plot, Axes())).ShouldNotBeNull()));
-        IrRect now = SeriesClip(Paint(Plan(Chart(plot, reversed)).ShouldNotBeNull()));
+        IrRect was = PlotRect(Paint(Plan(Chart(plot, Axes())).ShouldNotBeNull()));
+        IrRect now = PlotRect(Paint(Plan(Chart(plot, reversed)).ShouldNotBeNull()));
         (now.X + now.W - mirrored[0].X - mirrored[0].W).ShouldBe(forward[0].X - was.X, 1e-9);
         mirrored[0].H.ShouldBe(forward[0].H, 1e-9);
 
@@ -585,10 +584,10 @@ public sealed partial class ChartRendererTests
         IrStrokePathOp after = Polylines(mirrored, Accent1).ShouldHaveSingleItem();
 
         // x_0 = P.left + (0 + 0.5)·S, read from the right-hand end of the reversed axis.
-        IrRect clip = SeriesClip(mirrored);
+        IrRect clip = PlotRect(mirrored);
         double slot = clip.W / 3.0;
         after.Path[0].Args[0].ShouldBe(clip.X + clip.W - (0.5 * slot), 1e-9, "the first category's vertex");
-        (after.Path[2].Args[0] - clip.X).ShouldBe(before.Path[0].Args[0] - SeriesClip(forward).X, 1e-9, "the last category takes the first's place");
+        (after.Path[2].Args[0] - clip.X).ShouldBe(before.Path[0].Args[0] - PlotRect(forward).X, 1e-9, "the last category takes the first's place");
         after.Path[0].Args[1].ShouldBe(before.Path[0].Args[1], 1e-9, "the values do not move");
 
         // §8's markers are drawn in slot order, so the first circle is the first category's.
@@ -626,8 +625,8 @@ public sealed partial class ChartRendererTests
         after[0].Y.ShouldBe(after.Min(static rect => rect.Y), "reversed, it is at the top");
 
         // As far from the plot's top as it was from its bottom, and the same length.
-        IrRect was = SeriesClip(forward);
-        IrRect now = SeriesClip(mirrored);
+        IrRect was = PlotRect(forward);
+        IrRect now = PlotRect(mirrored);
         (after[0].Y - now.Y).ShouldBe(was.Y + was.H - before[0].Y - before[0].H, 1e-9);
         after[0].W.ShouldBe(before[0].W, 1e-9);
 

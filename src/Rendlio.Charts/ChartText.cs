@@ -32,10 +32,12 @@ internal sealed class ChartText
     /// <summary>Creates the helper for one chart.</summary>
     /// <param name="context">The conversion's text pipeline and theme.</param>
     /// <param name="location">FS-09 §2's location for this chart — every shaping is reported there.</param>
-    internal ChartText(ChartRenderContext context, ReportLocation location)
+    /// <param name="color">The colour of text that states none (§7).</param>
+    internal ChartText(ChartRenderContext context, ReportLocation location, Rgba color)
     {
         _context = context;
         _location = location;
+        DefaultColor = color;
     }
 
     /// <summary>
@@ -53,8 +55,8 @@ internal sealed class ChartText
             ? typeface
             : FontResolver.LastResortFamily;
 
-    /// <summary>The colour of every chart text that states none: the theme's dk1, or black (§7).</summary>
-    internal Rgba DefaultColor => _context.Theme?.Color(ThemeColorSlot.Dark1) ?? Rgba.Black;
+    /// <summary>The colour of every chart text that states none: the theme's dk1, or its lt1 on a black chart (§7).</summary>
+    internal Rgba DefaultColor { get; }
 
     /// <summary>The font one <c>c:txPr</c> or run asks for, over §7's default.</summary>
     /// <param name="props">The properties, or <see langword="null"/> when nothing states any.</param>

@@ -93,4 +93,8 @@ public sealed record PlotArea(
     IReadOnlyList<ChartPlot> Plots,
     IReadOnlyList<ChartAxis> Axes,
     FillStyle? Fill,
-    LineStyle? Line);
+    LineStyle? Line)
+{
+    /// <summary>Whether the plot area states a <c>c:dTable</c> — a data table under the plot — which nothing here draws.</summary>
+    public bool StatesDataTable { get; init; }
+}

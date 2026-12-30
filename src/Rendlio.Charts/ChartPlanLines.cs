@@ -29,19 +29,6 @@ internal sealed partial class ChartPlanBuilder
         "A marker names a symbol outside FS-05 §8's vocabulary, so it is drawn as a circle "
         + "(FS-05 §8, W4014).";
 
-    /// <summary>The detail a point's own line styling carries — OPEN-35(e).</summary>
-    private const string PointLineDetail =
-        "A data point (c:dPt) restyles the line through its own c:spPr. FS-05 states no rule for "
-        + "which segment that styles, so the line is drawn in the series' stroke throughout "
-        + "(FS-05 OPEN-35).";
-
-    /// <summary>The detail §7's varyColors arm carries on a line plot — OPEN-35(k).</summary>
-    private const string LineVaryColorsDetail =
-        "This single-series line plot states c:varyColors val=\"1\", for which FS-05 §7 colours "
-        + "each point from the cycle and §9 gives the legend one entry per category. FS-05 states no "
-        + "rule for the line's segments under it, so the series is drawn in its own colour "
-        + "throughout and its legend keeps one entry (FS-05 OPEN-35).";
-
     /// <summary>The detail the substituted-zero marker thinning carries — OPEN-35(h).</summary>
     private const string ZeroMarkersThinnedDetail =
         "Blanks are shown as zero (FS-05 §6) on an axis with more category slots than it has "
@@ -59,95 +46,35 @@ internal sealed partial class ChartPlanBuilder
     /// One line series: §2's values, §7's colour, §3.2's stroke and smooth arm, §8's markers.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>The series colour is the line's.</b> DrawingML draws a line with its <c>a:ln</c>, so a colour
-    /// the series' <c>c:spPr/a:ln</c> states is the colour the polyline, its legend sample and — by
-    /// §7's "marker fill = line colour" — its markers take. A series that states none falls back to
-    /// §7's own "explicit <c>c:spPr</c> solidFill overrides", and then to the cycle. The
-    /// <c>a:ln</c>'s width and its <c>a:noFill</c> are honoured the way §3.1 honours a bar's explicit
-    /// outline; FS-05 <c>OPEN-35</c>(d) records that §3.2 does not state it.
-    /// </para>
-    /// <para>
     /// <b>A marker draws where a <c>c:marker</c> is present</b> — on the series, or on the
     /// <c>c:dPt</c> of the point — or where the plot's own show-markers flag is set, which is how Excel
-    /// 2007 and Excel's object model write a line chart with markers (measured, FS-05 §3.2). A point's own
-    /// <c>c:marker</c> overrides the series' field by field: a symbol, a size or a paint it does not state
-    /// is the series' (FS-05 <c>OPEN-35</c>(e)).
-    /// </para>
+    /// 2007 and Excel's object model write a line chart with markers (measured, FS-05 §3.2).
     /// </remarks>
     private PlottedSeries ReadLineSeries(PlannedPlot member, ChartSeries one, int index, int categoryCount)
     {
         bool hasCache = ReadCache(one, index);
-        Rgba color = LineSeriesColor(index, one);
-
-        LineStroke? stroke = one.Line is { NoLine: true }
-            ? null
-            : new LineStroke(color, Width(one.Line?.WidthPt, SeriesLineWidthPt));
-
-        WarnUnknownSymbol(one.Marker?.Symbol);
-        WarnNonSolidFill(one.Marker?.Fill);
-
-        // The plot's show-markers flag draws §8's cycle on every series that states no marker of its own.
-        bool flagged = member.Plot.ShowMarker == true;
-        SeriesMarker? marker = ResolveMarker(one.Marker, own: null, pointFill: null, index, color, absentDraws: flagged);
-
-        var points = new Dictionary<int, SeriesMarker?>();
-        bool restyled = false;
-        foreach (DataPoint point in one.Points)
+        LineLook look = ReadLook(
+            one,
+            index,
+            categoryCount,
+            Varies(member.Plot),
+            absentDraws: member.Plot.ShowMarker == true) with
         {
-            if (point.Idx is not { } slot || slot < 0 || slot >= categoryCount)
-            {
-                continue;
-            }
+            Smooth = one.Smooth == true,
+        };
 
-            restyled |= Restyles(point.Line, stroke);
-
-            if (point.Marker is null && point.Fill is null)
-            {
-                continue;
-            }
-
-            WarnUnknownSymbol(point.Marker?.Symbol);
-            WarnNonSolidFill(point.Marker?.Fill ?? point.Fill);
-            points[slot] = ResolveMarker(one.Marker, point.Marker, point.Fill, index, color, absentDraws: flagged);
+        // §3.2's stacked arm: the series are not drawn, so neither is anything that rides on them, and the
+        // stacked entry W4003 came with is the sentence.
+        FeatureStatus drawn = member.Stacked ? FeatureStatus.Unsupported : FeatureStatus.Rendered;
+        string? detail = member.Stacked ? StackedDetail : null;
+        if (look.HasMarkers)
+        {
+            Record(ChartConstruct.Markers, drawn, detail);
         }
 
-        bool anyMarker = marker is not null || points.Values.Any(static point => point is not null);
-        if (member.Stacked)
+        if (look.Smooth)
         {
-            // §3.2's stacked arm: the series are not drawn, so neither is anything that rides on
-            // them, and the stacked entry W4003 came with is the sentence.
-            if (anyMarker)
-            {
-                Record(ChartConstruct.Markers, FeatureStatus.Unsupported, StackedDetail);
-            }
-
-            if (one.Smooth == true)
-            {
-                Record(ChartConstruct.Smooth, FeatureStatus.Unsupported, StackedDetail);
-            }
-        }
-        else
-        {
-            if (anyMarker)
-            {
-                Record(ChartConstruct.Markers, FeatureStatus.Rendered);
-            }
-
-            if (Smoothed(member, one))
-            {
-                Record(ChartConstruct.Smooth, FeatureStatus.Rendered);
-            }
-
-            if (restyled)
-            {
-                Record(ChartConstruct.Line, FeatureStatus.Approximated, PointLineDetail);
-            }
-
-            if (member.Plot.VaryColors == true && member.Plot.Series.Count == 1)
-            {
-                Record(ChartConstruct.SeriesColors, FeatureStatus.Approximated, LineVaryColorsDetail);
-            }
+            Record(ChartConstruct.Smooth, drawn, detail);
         }
 
         ReportSeriesDecorations(member, one);
@@ -156,71 +83,107 @@ internal sealed partial class ChartPlanBuilder
             index,
             one.Name ?? PlottedData.FallbackName(index),
             PlottedData.Values(one.Values, categoryCount, Blanks),
-            color,
+            LineSeriesColor(index, one),
             Outline: null,
             hasCache)
         {
-            Line = new LineLook(stroke, marker, points) { Smooth = Smoothed(member, one) },
+            Line = look,
+            Varied = PointsListed(look, one),
         };
     }
 
     /// <summary>
-    /// Whether a line series is drawn as §3.6's curve: its own <c>c:smooth</c>, or the plot's where the
-    /// series states none (FS-05 <c>OPEN-35</c>(g)).
+    /// §9: the legend's entry for a point of a chart's one series where the points are not all alike, or
+    /// <see langword="null"/> for any other line.
     /// </summary>
-    private bool Smoothed(PlannedPlot member, ChartSeries one) => one.Smooth ?? member.Plot.Smooth ?? !_chart.StatesLanguage;
-
-    /// <summary>A stacked line plot's own <c>c:smooth</c>, which is not drawn any more than its series are.</summary>
-    private void ReportPlotSmooth(PlannedPlot member)
-    {
-        if (member.Plot.Smooth == true && member.Stacked)
-        {
-            Record(ChartConstruct.Smooth, FeatureStatus.Unsupported, StackedDetail);
-        }
-    }
+    private Func<int, LegendItem>? PointsListed(LineLook look, ChartSeries one) => look.Varied is null && !HasOwnPoints(one)
+        ? null
+        : slot => look.At(slot) is var point
+            ? new LegendItem(string.Empty, null, look with { Stroke = point.Stroke, Marker = point.Marker })
+            : default;
 
     /// <summary>
-    /// §3.6: a run of straight segments as the uniform Catmull-Rom curve through the same points, one
-    /// cubic Bézier per interval, the ends closed by reflection.
+    /// What a line or scatter series is drawn with: its stroke, its markers, and what its points change.
     /// </summary>
-    /// <param name="run">The run, <c>M</c> then <c>L</c>s.</param>
-    /// <returns>The curve; a run of two points is the straight line it already is.</returns>
-    private static List<IrPathSeg> Curve(List<IrPathSeg> run)
+    /// <param name="one">The series.</param>
+    /// <param name="index">§7's and §8's series index.</param>
+    /// <param name="count">How many points it has room for; a <c>c:dPt</c> past them is no point's.</param>
+    /// <param name="vary">Whether its points take the colours of §7's cycle one by one.</param>
+    /// <param name="absentDraws">Whether a series that states no marker draws §8's cycle.</param>
+    /// <remarks>
+    /// <para>
+    /// <b>The series colour is the line's.</b> DrawingML draws a line with its <c>a:ln</c>, so a colour
+    /// the series' <c>c:spPr/a:ln</c> states is the colour the polyline, its legend sample and — by
+    /// §7's "marker fill = line colour" — its markers take, and one that states none takes the cycle's: an
+    /// <c>a:solidFill</c> beside the <c>a:ln</c> fills nothing a line has (measured). The <c>a:ln</c>'s width
+    /// and its <c>a:noFill</c> are honoured the way §3.1 honours a bar's explicit outline.
+    /// </para>
+    /// <para>
+    /// <b>A point's line is the segment that leads to it</b> (measured, FS-05 §7): so a <c>c:dPt</c>'s
+    /// <c>a:ln</c> restyles that one segment, and in a series whose colours vary each segment has the colour
+    /// of the point it ends at. A point's own <c>c:marker</c> overrides the series' field by field: a
+    /// symbol, a size or a paint it does not state is the series'. The fill beside that <c>a:ln</c> is
+    /// nobody's: Excel leaves the marker as it is.
+    /// </para>
+    /// </remarks>
+    private LineLook ReadLook(ChartSeries one, int index, int count, bool vary, bool absentDraws)
     {
-        if (run.Count < 3)
+        Rgba color = LineSeriesColor(index, one);
+        LineStroke? stroke = StrokeOf(one.Line, color, SeriesLineWidthPt);
+
+        WarnUnknownSymbol(one.Marker?.Symbol);
+        ReportMarkerPaint(one.Marker?.Fill, one.Marker?.Line);
+        SeriesMarker? marker = ResolveMarker(one.Marker, own: null, index, color, absentDraws);
+
+        // A series that states its own colour keeps it, whatever the plot says about its points.
+        Func<int, LinePointLook>? varied = null;
+        if (vary && one.Line?.Color is null)
         {
-            return run;
+            varied = point =>
+            {
+                Rgba own = CycleColor(point, count);
+                return new LinePointLook(
+                    StrokeOf(one.Line, own, SeriesLineWidthPt),
+                    ResolveMarker(one.Marker, own: null, point, own, absentDraws));
+            };
         }
 
-        var curve = new List<IrPathSeg>(run.Count) { run[0] };
-        for (int at = 0; at + 1 < run.Count; at++)
+        var points = new Dictionary<int, LinePointLook>();
+        foreach (DataPoint point in one.Points)
         {
-            double[] from = run[at].Args;
-            double[] to = run[at + 1].Args;
-            double[] before = at > 0 ? run[at - 1].Args : [(2.0 * from[0]) - to[0], (2.0 * from[1]) - to[1]];
-            double[] after = at + 2 < run.Count ? run[at + 2].Args : [(2.0 * to[0]) - from[0], (2.0 * to[1]) - from[1]];
-            curve.Add(new IrPathSeg(
-                'C',
-                [
-                    from[0] + ((to[0] - before[0]) / 6.0),
-                    from[1] + ((to[1] - before[1]) / 6.0),
-                    to[0] - ((after[0] - from[0]) / 6.0),
-                    to[1] - ((after[1] - from[1]) / 6.0),
-                    to[0],
-                    to[1],
-                ]));
+            if (point.Idx is not { } slot || slot < 0 || slot >= count
+                || (point.Marker is null && point.Line is null))
+            {
+                continue;
+            }
+
+            WarnUnknownSymbol(point.Marker?.Symbol);
+            ReportMarkerPaint(point.Marker?.Fill, point.Marker?.Line);
+            LinePointLook series = varied?.Invoke(slot) ?? new LinePointLook(stroke, marker);
+            Rgba inherited = varied is null ? color : CycleColor(slot, count);
+            points[slot] = new LinePointLook(
+                point.Line is { } line
+                    ? StrokeOf(line, LineColorOf(line, series.Stroke?.Color ?? inherited, ChartConstruct.SeriesColors), series.Stroke?.WidthPt ?? SeriesLineWidthPt)
+                    : series.Stroke,
+                point.Marker is null
+                    ? series.Marker
+                    : ResolveMarker(one.Marker, point.Marker, varied is null ? index : slot, inherited, absentDraws));
         }
 
-        return curve;
+        return new LineLook(stroke, marker, points) { Varied = varied };
     }
 
-    /// <summary>§8: a marker's side when nothing states one, from the theme's line width.</summary>
-    private double AutomaticMarkerSizePt =>
-        ChartDefaults.MarkerSizeBasePt + (ChartDefaults.MarkerSizePerLineWidth * LineWidthPt);
+    /// <summary>The stroke an <c>a:ln</c> asks for, over a colour and a width of the series' own; <see langword="null"/> for <c>a:noFill</c>.</summary>
+    private static LineStroke? StrokeOf(LineStyle? line, Rgba color, double widthPt) =>
+        line is { NoLine: true } ? null : new LineStroke(color, Width(line?.WidthPt, widthPt));
 
-    /// <summary>§7's colour for one line series — see <see cref="ReadLineSeries"/>'s remarks.</summary>
-    private Rgba LineSeriesColor(int index, ChartSeries one) =>
-        one.Line is { NoLine: false, Color: { } stroke } ? stroke : SeriesColor(index, one.Fill);
+    /// <summary>§8: a marker's side when nothing states one, from the theme's line width.</summary>
+    private double AutomaticMarkerSizePt => _style.MarkerSizePt(LineWidthPt);
+
+    /// <summary>§7's colour for one line series — see <see cref="ReadLook"/>'s remarks.</summary>
+    private Rgba LineSeriesColor(int index, ChartSeries one) => one.Line is { NoLine: false, Color: not null } line
+        ? LineColorOf(line, default, ChartConstruct.SeriesColors)
+        : CycleColor(index, SeriesCount);
 
     /// <summary>
     /// A width the file states, when it is one: finite and not negative. Anything else is read as
@@ -239,32 +202,6 @@ internal sealed partial class ChartPlanBuilder
             ? size
             : null;
 
-    /// <summary>
-    /// Whether a point's own <c>a:ln</c> asks for a stroke the series' is not — the <c>OPEN-35</c>(e)
-    /// arm. A point that restates the series' stroke deviates from nothing, and Excel writes exactly
-    /// that on every <c>c:dPt</c> it emits for a line chart.
-    /// </summary>
-    private static bool Restyles(LineStyle? point, LineStroke? series)
-    {
-        if (point is null)
-        {
-            return false;
-        }
-
-        if (point.NoLine)
-        {
-            return series is not null;
-        }
-
-        if (series is not { } drawn)
-        {
-            return true;
-        }
-
-        return (point.Color is { } color && color != drawn.Color)
-            || (point.WidthPt is { } width && double.IsFinite(width) && width >= 0.0 && width != drawn.WidthPt);
-    }
-
     /// <summary>W4014 for one stated symbol §8 does not know — raised where it is stated, once.</summary>
     private void WarnUnknownSymbol(string? token)
     {
@@ -275,14 +212,21 @@ internal sealed partial class ChartPlanBuilder
         }
     }
 
-    /// <summary>§7's W4015 arm for a marker's own fill — raised where the fill is stated, once.</summary>
-    private void WarnNonSolidFill(FillStyle? fill)
+    /// <summary>§7's entries for a marker's own fill and outline — raised where they are stated, once.</summary>
+    private void ReportMarkerPaint(FillStyle? fill, LineStyle? line)
     {
         if (fill is { Kind: FillKind.Gradient or FillKind.Pattern or FillKind.Picture })
         {
             Warn(ChartWarnings.FillApproximatedAsSolid, []);
             Record(ChartConstruct.SeriesColors, FeatureStatus.Approximated, SolidFillDetail);
         }
+
+        if (fill is { } stated)
+        {
+            ReportColorTransforms(stated);
+        }
+
+        LineColorOf(line, default, ChartConstruct.SeriesColors);
     }
 
     /// <summary>
@@ -291,7 +235,6 @@ internal sealed partial class ChartPlanBuilder
     /// </summary>
     /// <param name="series">The series' <c>c:marker</c>, or <see langword="null"/>.</param>
     /// <param name="own">The point's own <c>c:marker</c>, or <see langword="null"/>.</param>
-    /// <param name="pointFill">The point's <c>c:dPt/c:spPr</c> fill — §7's "c:dPt/c:spPr solidFill overrides".</param>
     /// <param name="index">§8's series index, for the <c>auto</c> cycle.</param>
     /// <param name="color">§7's series colour — the marker's fill unless something overrides it.</param>
     /// <param name="absentDraws">
@@ -303,7 +246,6 @@ internal sealed partial class ChartPlanBuilder
     private SeriesMarker? ResolveMarker(
         Marker? series,
         Marker? own,
-        FillStyle? pointFill,
         int index,
         Rgba color,
         bool absentDraws)
@@ -320,7 +262,7 @@ internal sealed partial class ChartPlanBuilder
         }
 
         double size = Size(own?.SizePt) ?? Size(series?.SizePt) ?? AutomaticMarkerSizePt;
-        FillStyle? fill = own?.Fill ?? pointFill ?? series?.Fill;
+        FillStyle? fill = own?.Fill ?? series?.Fill;
         LineStyle? line = own?.Line ?? series?.Line;
 
         Rgba? fillColor = fill switch
@@ -332,11 +274,11 @@ internal sealed partial class ChartPlanBuilder
             _ => color,
         };
 
-        // Excel edges every marker in its series' colour. A marker that states its own fill or outline is
-        // drawn as stated.
+        // Excel edges every marker in its series' colour, one with a fill of its own too, unless the marker
+        // states its outline.
         Rgba? outline = line switch
         {
-            null => own?.Fill is null && pointFill is null && series?.Fill is null ? color : null,
+            null => color,
             { NoLine: true } => null,
             _ => line.Color ?? fillColor ?? color,
         };
@@ -348,8 +290,7 @@ internal sealed partial class ChartPlanBuilder
     }
 
     /// <summary>
-    /// §3.2 for one planned line plot: per series in document order, its polylines and then its
-    /// markers, appended to the plot's clipped body.
+    /// §3.2 for one planned line plot: per series in document order, its polylines and then its markers.
     /// </summary>
     /// <param name="plotRect">§4 step 5's <c>rect_plot</c>.</param>
     /// <param name="slots">
@@ -359,42 +300,30 @@ internal sealed partial class ChartPlanBuilder
     /// </param>
     /// <param name="plot">The line plot and its series.</param>
     /// <param name="scale">The value axis's scale.</param>
-    /// <param name="body">The ops §4 step 7 wraps in the plot's clip.</param>
     /// <remarks>
     /// <para>
     /// <b>Markers after the polyline of the same series</b>, and series in document order, so a later
     /// series' line paints over an earlier series' markers — §4 step 7's "series (document order)".
     /// </para>
     /// <para>
-    /// <b>§6, run by run.</b> <c>gap</c> breaks the polyline wherever a slot is blank and draws one
-    /// <c>strokePath</c> per run of two or more numeric points; a run of one draws no segment, and its
-    /// marker still draws, because §8's markers are per numeric point (FS-05 <c>OPEN-35</c>(b)).
-    /// <c>span</c> joins the numeric neighbours across a blank with one straight segment, so a series
-    /// is one run. <c>zero</c> substitutes 0 for every blank, so a series is one run over every slot;
-    /// a stretch of blanks is a straight line at <c>y(0)</c>, and only its two ends are written as
-    /// vertices — the ones between are collinear with them and change nothing a stroke draws, while a
-    /// declared <c>c:ptCount</c> nothing in the part pays for would otherwise be one vertex each
-    /// (FS-05 <c>OPEN-35</c>(h), the reasoning <see cref="SeriesValues"/>'s remarks give).
+    /// <b>§6, run by run.</b> <c>gap</c> breaks the polyline wherever a slot is blank and draws a run of two
+    /// or more numeric points; a run of one draws no segment, and its marker still draws, because §8's
+    /// markers are per numeric point (FS-05 <c>OPEN-35</c>(b)). <c>span</c> joins the numeric neighbours
+    /// across a blank with one straight segment, so a series is one run. <c>zero</c> substitutes 0 for every
+    /// blank, so a series is one run over every slot; a stretch of blanks is a straight line at <c>y(0)</c>,
+    /// and only the vertices that shape it are written — see <see cref="AddZeros"/>.
     /// </para>
     /// </remarks>
     private void PaintLines(
         IrRect plotRect,
         CategorySlots slots,
         PlotSeries plot,
-        ValueScale scale,
-        List<IrOp> body)
+        ValueScale scale)
     {
         int categoryCount = slots.Count;
-        if (plot.Plot.Stacked || categoryCount == 0)
-        {
-            return;
-        }
-
         int markerStep = BoundarySkip(slots);
         bool clamped = false;
         bool thinned = false;
-
-        double X(int index) => slots.Centre(index);
 
         double Y(double value)
         {
@@ -422,15 +351,14 @@ internal sealed partial class ChartPlanBuilder
                 continue;
             }
 
-            if (look.Stroke is { } stroke)
+            var strokes = new List<IrOp>();
+            foreach (List<LineVertex> run in Runs(one.Values, categoryCount, look.Smooth, slots.Centre, Y))
             {
-                foreach (List<IrPathSeg> run in Runs(one.Values, categoryCount, X, Y))
-                {
-                    body.Add(new IrStrokePathOp(look.Smooth ? Curve(run) : run, stroke.Color.Value, stroke.WidthPt));
-                }
+                StrokeRun(run, look, strokes);
             }
 
-            if (look.Marker is null && look.PointMarkers.Count == 0)
+            Clipped(plotRect, strokes);
+            if (!look.HasMarkers)
             {
                 continue;
             }
@@ -439,14 +367,7 @@ internal sealed partial class ChartPlanBuilder
             foreach ((int index, double value, bool zero) in MarkerPoints(one.Values, categoryCount, markerStep))
             {
                 substituted += zero ? 1 : 0;
-                SeriesMarker? marker = look.PointMarkers.TryGetValue(index, out SeriesMarker? own)
-                    ? own
-                    : look.Marker;
-
-                if (marker is not null)
-                {
-                    MarkerGeometry.Draw(marker.Symbol, X(index), Y(value), marker.SizePt, marker.Paint, body);
-                }
+                PaintMarker(plotRect, look.At(index).Marker, slots.Centre(index), Y(value));
             }
 
             thinned |= one.Values.BlanksAreZero
@@ -465,87 +386,194 @@ internal sealed partial class ChartPlanBuilder
     }
 
     /// <summary>
-    /// §6's runs for one series, each already a path: <c>M</c> then one <c>L</c> per further vertex,
-    /// and only for runs of two vertices or more.
+    /// One marker, outside §4 step 7's clip: a marker of a point on the plot's edge is drawn whole, over the
+    /// axis, and one of a point past the edge is not drawn at all (measured, FS-05 §8).
     /// </summary>
-    private IEnumerable<List<IrPathSeg>> Runs(
+    private void PaintMarker(IrRect plotRect, SeriesMarker? marker, double x, double y)
+    {
+        if (marker is not null
+            && x >= plotRect.X - EdgeSlack && x <= plotRect.X + plotRect.W + EdgeSlack
+            && y >= plotRect.Y - EdgeSlack && y <= plotRect.Y + plotRect.H + EdgeSlack)
+        {
+            MarkerGeometry.Draw(marker.Symbol, x, y, marker.SizePt, marker.Paint, _ops);
+        }
+    }
+
+    /// <summary>How far past the plot's edge a point may be computed and still be on it, in points.</summary>
+    private const double EdgeSlack = 1e-6;
+
+    /// <summary>
+    /// One run of a line as its strokes: one path, or — where points have looks of their own — one for every
+    /// stretch of segments of one look.
+    /// </summary>
+    private static void StrokeRun(List<LineVertex> run, LineLook look, List<IrOp> body)
+    {
+        bool one = look.OneStroke;
+        int from = 0;
+        while (from + 1 < run.Count)
+        {
+            LineStroke? stroke = one ? look.Stroke : look.At(run[from + 1].Point).Stroke;
+            int to = one ? run.Count - 1 : from + 1;
+            while (to + 1 < run.Count && look.At(run[to + 1].Point).Stroke == stroke)
+            {
+                to++;
+            }
+
+            if (stroke is { } pen)
+            {
+                body.Add(new IrStrokePathOp(Segments(run, from, to, look.Smooth), pen.Color.Value, pen.WidthPt));
+            }
+
+            from = to;
+        }
+    }
+
+    /// <summary>
+    /// The segments of a run between two of its vertices: straight, or §3.6's uniform Catmull-Rom curve
+    /// through the run's points, one cubic Bézier per interval, the ends closed by reflection.
+    /// </summary>
+    private static List<IrPathSeg> Segments(List<LineVertex> run, int from, int to, bool smooth)
+    {
+        var path = new List<IrPathSeg>(to - from + 1) { new('M', [run[from].X, run[from].Y]) };
+        bool curve = smooth && run.Count > 2;
+        for (int at = from; at < to; at++)
+        {
+            LineVertex start = run[at];
+            LineVertex end = run[at + 1];
+            if (!curve)
+            {
+                path.Add(new IrPathSeg('L', [end.X, end.Y]));
+                continue;
+            }
+
+            (double afterX, double beforeX) = Controls(run, at, static vertex => vertex.X);
+            (double afterY, double beforeY) = Controls(run, at, static vertex => vertex.Y);
+            path.Add(new IrPathSeg(
+                'C',
+                [
+                    afterX,
+                    afterY,
+                    beforeX,
+                    beforeY,
+                    end.X,
+                    end.Y,
+                ]));
+        }
+
+        return path;
+    }
+
+    /// <summary>The control point after a vertex of §3.6's curve and the one before the next, along one coordinate.</summary>
+    private static (double After, double Before) Controls(List<LineVertex> run, int at, Func<LineVertex, double> of)
+    {
+        double start = of(run[at]);
+        double end = of(run[at + 1]);
+        double before = at > 0 ? of(run[at - 1]) : (2.0 * start) - end;
+        double after = at + 2 < run.Count ? of(run[at + 2]) : (2.0 * end) - start;
+        return (start + ((end - before) / 6.0), end - ((after - start) / 6.0));
+    }
+
+    /// <summary>The turning points of the curves through some runs, along one coordinate, in its own units.</summary>
+    private static IEnumerable<double> CurveReach(IEnumerable<List<LineVertex>> runs, Func<LineVertex, double> of)
+    {
+        foreach (List<LineVertex> run in runs)
+        {
+            for (int at = 0; run.Count > 2 && at + 1 < run.Count; at++)
+            {
+                double p0 = of(run[at]);
+                double p3 = of(run[at + 1]);
+                (double p1, double p2) = Controls(run, at, of);
+
+                // Where the cubic Bézier's derivative a·t² + b·t + c is zero.
+                double a = p3 - p0 + (3.0 * (p1 - p2));
+                double b = 2.0 * (p0 - (2.0 * p1) + p2);
+                double c = p1 - p0;
+                double root = Math.Sqrt(Math.Max(0.0, (b * b) - (4.0 * a * c)));
+                foreach (double t in a == 0.0 ? [-c / b] : new[] { (-b + root) / (2.0 * a), (-b - root) / (2.0 * a) })
+                {
+                    double s = 1.0 - t;
+                    double value = (s * s * s * p0) + (3.0 * s * s * t * p1) + (3.0 * s * t * t * p2) + (t * t * t * p3);
+                    if (t > 0.0 && t < 1.0 && double.IsFinite(value))
+                    {
+                        yield return value;
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// §6's runs for one series, each the vertices of one polyline, and only runs of two vertices or more.
+    /// </summary>
+    private IEnumerable<List<LineVertex>> Runs(
         SeriesValues values,
         int categoryCount,
+        bool smooth,
         Func<int, double> x,
         Func<double, double> y)
     {
-        IReadOnlyList<(int Slot, double Value)> points = values.Points;
-        var vertices = new List<(int Slot, double Value)>();
-
+        var run = new List<LineVertex>();
         if (values.BlanksAreZero)
         {
-            // §6's `zero`: every slot has a value. Only the ends of a stretch of blanks are written —
-            // see PaintLines' remarks — so the run's length is bounded by the points the cache holds.
             int next = 0;
-            foreach ((int slot, double value) in points)
+            foreach ((int slot, double value) in values.Points)
             {
-                AddZeros(vertices, next, slot - 1);
-                vertices.Add((slot, value));
+                AddZeros(next, slot - 1, smooth, Zero);
+                run.Add(new LineVertex(slot, x(slot), y(value)));
                 next = slot + 1;
             }
 
-            AddZeros(vertices, next, categoryCount - 1);
-            if (Path(vertices) is { } whole)
+            AddZeros(next, categoryCount - 1, smooth, Zero);
+            if (run.Count >= 2)
             {
-                yield return whole;
+                yield return run;
             }
 
             yield break;
         }
 
         bool span = Blanks == DisplayBlanks.Span;
-        foreach ((int slot, double value) in points)
+        foreach ((int slot, double value) in values.Points)
         {
-            if (!span && vertices.Count > 0 && slot != vertices[^1].Slot + 1)
+            if (!span && run.Count > 0 && slot != run[^1].Point + 1)
             {
-                if (Path(vertices) is { } run)
+                if (run.Count >= 2)
                 {
                     yield return run;
                 }
 
-                vertices.Clear();
+                run = [];
             }
 
-            vertices.Add((slot, value));
+            run.Add(new LineVertex(slot, x(slot), y(value)));
         }
 
-        if (Path(vertices) is { } last)
+        if (run.Count >= 2)
         {
-            yield return last;
+            yield return run;
         }
 
-        List<IrPathSeg>? Path(List<(int Slot, double Value)> run)
+        void Zero(long slot) => run.Add(new LineVertex((int)slot, x((int)slot), y(0.0)));
+    }
+
+    /// <summary>
+    /// The vertices a stretch of substituted zeros needs, from one index to another: its two ends, and one
+    /// more inside each of them for a curve, whose tangent there is taken from the neighbours.
+    /// </summary>
+    /// <remarks>
+    /// The vertices between are on one line with them and change nothing a stroke draws, while a declared
+    /// <c>c:ptCount</c> nothing in the part pays for would otherwise be one vertex each (FS-05
+    /// <c>OPEN-35</c>(h), the reasoning <see cref="SeriesValues"/>'s remarks give).
+    /// </remarks>
+    private static void AddZeros(long from, long to, bool smooth, Action<long> add)
+    {
+        int inside = smooth ? 2 : 1;
+        for (long at = from; at <= to; at++)
         {
-            if (run.Count < 2)
+            add(at);
+            if (at - from == inside - 1 && to - at > inside)
             {
-                return null;
-            }
-
-            var path = new List<IrPathSeg>(run.Count);
-            foreach ((int slot, double value) in run)
-            {
-                path.Add(new IrPathSeg(path.Count == 0 ? 'M' : 'L', [x(slot), y(value)]));
-            }
-
-            return path;
-        }
-
-        static void AddZeros(List<(int Slot, double Value)> vertices, int from, int to)
-        {
-            if (to < from)
-            {
-                return;
-            }
-
-            vertices.Add((from, 0.0));
-            if (to > from)
-            {
-                vertices.Add((to, 0.0));
+                at = to - inside;
             }
         }
     }
@@ -601,3 +629,9 @@ internal sealed partial class ChartPlanBuilder
         }
     }
 }
+
+/// <summary>One vertex of a polyline and the point it is.</summary>
+/// <param name="Point">The point's index in its series.</param>
+/// <param name="X">Its x, in sheet points.</param>
+/// <param name="Y">Its y.</param>
+internal readonly record struct LineVertex(int Point, double X, double Y);

@@ -79,8 +79,8 @@ series geometry there is no series clip at all.
 the union is empty and step 1 gives **0 … 1 at 0.1**, labelled `0`, `0.1`, … `1` below the plot, each
 centred on its tick.
 
-The legend holds all three series — the stacked plot is a drawn plot whose series are not — in the
-reversed order §9 gives a horizontal bar plot and a stacked one: **`Share`, `Actual`, `Plan`**.
+The legend holds all three series — the stacked plot is a drawn plot whose series are not — from the
+first to the last, as §9 lists stacked horizontal bars: **`Plan`, `Actual`, `Share`**.
 
 ### `Families 1` — a plot area with no drawable plot keeps §12's sentence
 
