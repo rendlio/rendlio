@@ -190,18 +190,7 @@ public sealed class CfPageTests
     public void An_icon_moves_the_value_beside_it_unless_that_is_centred(HorizontalAlignment horizontal, double moved)
     {
         // Sheet IconAlone of the same workbook, its last row: the icon is 12 pt at 11 pt.
-        StyleTable plain = Styles();
-        var styles = new StyleTable(
-            [CellFormat.Default, CellFormat.Default with { Alignment = CellAlignment.Default with { Horizontal = horizontal } }],
-            plain.NamedFormats,
-            plain.NamedStyles,
-            plain.NumberFormats,
-            plain.Fonts,
-            plain.Fills,
-            plain.Borders,
-            plain.DifferentialFormats,
-            tableStyleCount: 0,
-            IndexedPalette.Default);
+        StyleTable styles = Second(CellFormat.Default with { Alignment = CellAlignment.Default with { Horizontal = horizontal } });
         Sheet sheet = Of([PlainRow(1, Number("A1", 5, style: 1))]);
         CfRule icon = Rule(CfRuleType.IconSet, "A1", "A1") with
         {
@@ -211,6 +200,103 @@ public sealed class CfPageTests
         double alone = Page(sheet, styles).Ops.OfType<IrTextOp>().ShouldHaveSingleItem().XPt;
         double beside = Page(With(sheet, icon), styles).Ops.OfType<IrTextOp>().ShouldHaveSingleItem().XPt;
         (beside - alone).ShouldBe(moved, 1e-6);
+    }
+
+    [Fact]
+    public void A_bar_and_an_icon_on_a_merged_range_end_where_the_page_cuts_it()
+    {
+        // Two columns with a page for each, and a bar and an icon over both, the icon alone in the middle and
+        // so on the cut itself. The first page shows what stands in the first column.
+        Sheet sheet = Of([PlainRow(1, Number("A1", 10, style: 1), Number("C1", 1))], columns: [ColumnsOfWidth(1, 2, 60)]) with
+        {
+            Merges = [Range("A1", "B1")],
+        };
+        CfRule icon = Rule(CfRuleType.IconSet, "A1", "B1", priority: 3) with
+        {
+            IconSet = new IconSetSpec("3TrafficLights1", [Percent(0), Percent(33), Percent(67)], ShowValue: false, Reverse: false),
+        };
+
+        IReadOnlyList<IrOp> ops = Page(
+            With(sheet, Positive("A1", "B1", 0), Rule(CfRuleType.DataBar, "A1", "B1", priority: 2) with { DataBar = Bar }, icon),
+            Second(CellFormat.Default with { Alignment = CellAlignment.Default with { Horizontal = HorizontalAlignment.Center } }, RedFill)).Ops;
+
+        IrFillRectOp fill = ops.OfType<IrFillRectOp>().Single(static op => op.Rgba == Rgba.FromRgb(255, 0, 0).Value);
+        double cut = fill.Rect.X + fill.Rect.W - CellFillLayer.OverlapPt;
+        IrFillRectOp bar = ops.OfType<IrFillRectOp>().Single(static op => op.Rgba == Bar.Fill.Value);
+
+        (bar.Rect.X + bar.Rect.W).ShouldBeGreaterThan(cut + 100);
+        ClipOver(bar).ShouldBe(cut, 0.01);
+        IrFillPathOp[] glyph = [.. ops.OfType<IrFillPathOp>()];
+        glyph.ShouldNotBeEmpty();
+        glyph.Select(ClipOver).ShouldAllBe(right => Math.Abs(right - cut) < 0.01);
+
+        // The right edge of what may be painted where one op stands.
+        double ClipOver(IrOp drawn)
+        {
+            var outer = new Stack<double>();
+            double right = double.PositiveInfinity;
+            foreach (IrOp op in ops.TakeWhile(op => !ReferenceEquals(op, drawn)))
+            {
+                switch (op)
+                {
+                    case IrSaveOp:
+                        outer.Push(right);
+                        break;
+                    case IrRestoreOp:
+                        right = outer.Pop();
+                        break;
+                    case IrClipRectOp clip:
+                        right = Math.Min(right, clip.Rect.X + clip.Rect.W);
+                        break;
+                }
+            }
+
+            return right;
+        }
+    }
+
+    [Theory]
+    [InlineData(CfFixtureNames.SparklineLine)]
+    [InlineData(CfFixtureNames.DataBarAutomaticAxis)]
+    public void The_pages_scale_makes_a_sparklines_lines_and_a_bars_axis_thinner(string fixture)
+    {
+        CfRunResult run = CfRun.Of(fixture);
+        double[] whole = Widths(100);
+
+        whole.ShouldNotBeEmpty();
+        Widths(50).ShouldBe([.. whole.Select(static width => width / 2)], 1e-9);
+
+        double[] Widths(int scale) =>
+        [
+            .. Page(
+                    run.Sheet with { Print = PageSetupRun.Print(PageSetupRun.EmptyPageSetup with { Scale = scale }) },
+                    run.Styles)
+                .Ops
+                .Select(static op => op switch
+                {
+                    IrStrokePathOp stroke => stroke.WidthPt,
+                    IrLineOp line => line.WidthPt,
+                    _ => 0,
+                })
+                .Where(static width => width > 0)
+                .Distinct()
+                .Order(),
+        ];
+    }
+
+    [Fact]
+    public void The_colour_of_a_rule_is_over_the_one_a_number_format_states()
+    {
+        // Excel's export of a negative number under "0.0;[Red]-0.0" is green where a rule says green.
+        StyleTable styles = Second(
+            CellFormat.Default with { NumberFormatId = 170 },
+            DxfRecord.None with { Font = DxfFont.None with { Color = Rgba.FromRgb(0, 128, 0) } });
+        Sheet sheet = Of([PlainRow(1, Number("A1", 5, style: 1), Number("B1", 5, style: 1))]);
+
+        IReadOnlyList<IrOp> ops = Page(With(sheet, Positive("B1", "B1", 0)), styles).Ops;
+
+        ops.OfType<IrTextOp>().Select(static op => op.Rgba).ShouldBe(
+            [Rgba.FromRgb(255, 0, 0).Value, Rgba.FromRgb(0, 128, 0).Value]);
     }
 
     [Fact]
@@ -296,6 +382,23 @@ public sealed class CfPageTests
 
         report.Warnings.Select(static warning => warning.Code).ShouldNotContain(CfWarnings.LimitExceeded);
         ops.OfType<IrFillRectOp>().Count(static op => op.Rgba == Rgba.FromRgb(255, 0, 0).Value).ShouldBe(16);
+    }
+
+    /// <summary>A style table with a second cell format, <c>[Red]0.0</c> as number format 170, and differential formats.</summary>
+    private static StyleTable Second(CellFormat format, params DxfRecord[] formats)
+    {
+        StyleTable plain = Styles();
+        return new StyleTable(
+            [CellFormat.Default, format],
+            plain.NamedFormats,
+            plain.NamedStyles,
+            new Dictionary<int, string> { [170] = "[Red]0.0" },
+            plain.Fonts,
+            plain.Fills,
+            plain.Borders,
+            formats,
+            tableStyleCount: 0,
+            IndexedPalette.Default);
     }
 
     private static Cfvo Percent(double value) => new(CfvoType.Percent, value, Gte: true, Formula: null);

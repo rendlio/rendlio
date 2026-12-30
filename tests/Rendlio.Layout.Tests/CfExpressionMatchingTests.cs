@@ -298,6 +298,20 @@ public sealed class CfExpressionMatchingTests
     }
 
     [Fact]
+    public void A_layer_that_asks_again_after_an_engine_fault_does_not_get_the_answer_from_before_it()
+    {
+        // The layers of a page share what was worked out for a cell, and the border layer asks about
+        // neighbours that are not printed: a rule can fault when the fill of an earlier cell is answered.
+        var facets = new CfSheetFacets(Evaluated(new CfFakeExpressionEvaluator()
+            .Defaulting(new CellValue.Boolean(true))
+            .FaultingAt(Condition, A1.Parse("A2"))));
+
+        facets.At(A1.Parse("A1")).Matched.Count.ShouldBe(1);
+        facets.At(A1.Parse("A2")).Matched.ShouldBeEmpty();
+        facets.At(A1.Parse("A1")).Matched.ShouldBeEmpty();
+    }
+
+    [Fact]
     public void An_engine_fault_posts_FS_04s_refusal_at_the_moment_it_happens()
     {
         // What this closes. FS-11 §2.7 (g) case 2 made the fault "a fact about the rule" and the
