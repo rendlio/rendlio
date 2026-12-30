@@ -506,6 +506,23 @@ public class TiffDecoderTests
         Assert.Contains("IFD", refusal.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(uint.MaxValue)]
+    [InlineData(uint.MaxValue - 1)]
+    [InlineData(int.MaxValue)]
+    public void A_next_directory_at_the_end_of_32_bits_is_refused(uint offset)
+    {
+        // The first directory is whole, so this is the second step of the walk, and the two bytes of
+        // the entry count begin where an offset plus two no longer fits in 32 bits.
+        byte[] tiff = Build();
+        BinaryPrimitives.WriteUInt32LittleEndian(tiff.AsSpan(NextDirectoryAt(tiff), 4), offset);
+
+        InvalidDataException refusal = Assert.Throws<InvalidDataException>(
+            () => TiffDecoder.Decode(tiff, SixtyFourMegapixels));
+
+        Assert.Contains("IFD", refusal.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void A_circular_IFD_chain_is_refused()
     {
@@ -556,6 +573,23 @@ public class TiffDecoderTests
 
         Assert.Contains("does not decode", refusal.Message, StringComparison.Ordinal);
         Assert.NotNull(refusal.InnerException);
+    }
+
+    [Fact]
+    public void A_deflate_strip_that_asks_for_a_preset_dictionary_is_refused_with_the_cause()
+    {
+        // RFC 1950 §2.2's FDICT: bit 5 of the second byte, and four bytes that name the dictionary. The
+        // runtime reports it as an IOException, which is not the type every other broken strip has.
+        byte[] tiff = TiffWriter.Write(
+            little: true,
+            Tags(2, 2, 8, 1, photometric: 1, compression: 8),
+            [[0x78, 0x20, 0x00, 0x00, 0x00, 0x01, 0x03, 0x00]]);
+
+        InvalidDataException refusal = Assert.Throws<InvalidDataException>(
+            () => TiffDecoder.Decode(tiff, SixtyFourMegapixels));
+
+        Assert.Contains("does not decode", refusal.Message, StringComparison.Ordinal);
+        Assert.IsAssignableFrom<IOException>(refusal.InnerException);
     }
 
     [Fact]

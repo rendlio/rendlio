@@ -469,6 +469,22 @@ public class PngDecoderHostileTests
     }
 
     [Fact]
+    public void A_zlib_stream_that_asks_for_a_preset_dictionary_is_refused_as_an_IDAT_that_does_not_decode()
+    {
+        // RFC 1950 §2.2's FDICT: bit 5 of the second byte, and four bytes that name the dictionary. The
+        // runtime reports it as an IOException, which is not the type every other broken stream has.
+        byte[] png = Assemble(
+            Ihdr(width: 1, height: 1),
+            PngWriter.Chunk("IDAT", [0x78, 0x20, 0x00, 0x00, 0x00, 0x01, 0x03, 0x00]),
+            PngWriter.Chunk("IEND", []));
+
+        InvalidDataException refusal = Assert.Throws<InvalidDataException>(() => PngDecoder.Decode(png, SixtyFourMegapixels));
+
+        Assert.Contains("IDAT", refusal.Message, StringComparison.Ordinal);
+        Assert.IsAssignableFrom<IOException>(refusal.InnerException);
+    }
+
+    [Fact]
     public void A_zlib_trailer_that_does_not_check_out_is_refused()
     {
         // The Adler-32 covers the samples, so unlike a chunk CRC it is not tolerated: reading to

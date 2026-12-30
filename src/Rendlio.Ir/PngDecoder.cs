@@ -617,11 +617,12 @@ public static class PngDecoder
         {
             throw;
         }
-        catch (InvalidDataException ex)
+        catch (Exception ex) when (ex is InvalidDataException or IOException)
         {
             // ZLibStream's own refusals — a bad zlib header, a broken deflate stream, a trailer
             // whose Adler-32 does not match — arrive with a message that names none of this, so
-            // they are restated against the chunk they came out of and carried as the cause.
+            // they are restated against the chunk they came out of and carried as the cause. A header
+            // that asks for a preset dictionary is an IOException and not an InvalidDataException.
             throw Refuse("IDAT", "its zlib stream does not decode: " + ex.Message, ex);
         }
 

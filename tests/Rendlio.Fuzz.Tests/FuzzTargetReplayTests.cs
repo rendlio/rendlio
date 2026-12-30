@@ -51,23 +51,27 @@ public class FuzzTargetReplayTests
     }
 
     [Theory]
-    // The three hostile seeds are not decoration: each one is the shortest input that reaches a
-    // specific guard, so if a refactor stopped the harness short of the guard these would be the
-    // first thing to notice.
+    // The hostile seeds are not decoration: each one is the shortest input that reaches a specific
+    // guard, so if a refactor stopped the harness short of the guard these would be the first thing to
+    // notice. The three images say it in the decoder's own words, because a broken picture has no code
+    // until the model stage meets it.
     [InlineData("OoxmlPackage", "traversal-part-names.xlsx", "W8005")]
     [InlineData("SheetXml", "deep-nesting-sheet1.xml", "W8010")]
     [InlineData("SheetXml", "doctype-sheet1.xml", "W8009")]
+    [InlineData("PngDecode", "idat-preset-dictionary.png", "its zlib stream does not decode")]
+    [InlineData("TiffDecode", "next-directory-at-4gib.tif", "IFD")]
+    [InlineData("TiffDecode", "deflate-preset-dictionary.tif", "a Deflate strip does not decode")]
     public void The_hostile_seeds_reach_the_guard_they_were_chosen_for(
         string targetName,
         string seed,
-        string warningCode)
+        string reason)
     {
         FuzzTarget target = Target(targetName);
 
         string outcome = Replay(target, RepoTree.Absolute($"{RepoTree.SeedsDirectory}/{targetName}/{seed}"));
 
         outcome.ShouldContain("refused as declared");
-        outcome.ShouldContain(warningCode);
+        outcome.ShouldContain(reason);
     }
 
     [Theory]
@@ -118,7 +122,7 @@ public class FuzzTargetReplayTests
         // completion" is the whole verdict and it differs per seed: each one is a colour type, a
         // bit depth, an interlace method, a compression or a JPEG frame shape no other seed
         // carries, so a single row would leave the rest reaching the target only through the
-        // mutation test below. None of them carries a hostile seed — the refusal paths are
+        // mutation test below. The three hostile image seeds are above; the other refusal paths are
         // asserted by name in tests/Rendlio.Ir.Tests, and reached here by truncating and flipping
         // these.
         string outcome = Replay(

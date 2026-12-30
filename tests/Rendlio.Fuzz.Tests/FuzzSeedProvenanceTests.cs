@@ -249,7 +249,8 @@ public class FuzzSeedProvenanceTests
     /// The same debt as <see cref="HandAuthored"/>, one tree over: a workbook holding a 16-bit
     /// interlaced PNG, a 4-bit palette or a CMYK JPEG would replace one of these with an extracted
     /// file, and none exists — there is no <c>.png</c> and no <c>.jpg</c> anywhere under
-    /// <c>spec/fixtures/</c>. Counted, so a ninth cannot arrive quietly.
+    /// <c>spec/fixtures/</c>. Counted, so a tenth cannot arrive quietly. <c>idat-preset-dictionary.png</c>
+    /// is no such debt: it is broken on purpose, and no workbook a person made will carry it.
     /// </remarks>
     private static readonly string[] GeneratedImages =
     [
@@ -257,6 +258,7 @@ public class FuzzSeedProvenanceTests
         "PngDecode/interlaced-grey16-paeth.png",
         "PngDecode/rgba8-average.png",
         "PngDecode/grey1-colourkey.png",
+        "PngDecode/idat-preset-dictionary.png",
         "ImageHeader/header-only-rgba16-interlaced.png",
         "ImageHeader/baseline-jfif-ycbcr.jpg",
         "ImageHeader/progressive-exif-orientation.jpg",
@@ -299,7 +301,8 @@ public class FuzzSeedProvenanceTests
     /// <remarks>
     /// The same countable debt <see cref="GeneratedImages"/> carries, one set of corpora over: a
     /// fixture workbook holding a run-length BMP, an interlaced GIF or an LZW TIFF would replace
-    /// one of these with an extracted part, and none exists.
+    /// one of these with an extracted part, and none exists. The last two are broken on purpose and
+    /// are no such debt.
     /// </remarks>
     private static readonly string[] GeneratedRasters =
     [
@@ -309,6 +312,8 @@ public class FuzzSeedProvenanceTests
         "GifDecode/two-frames-offset.gif",
         "TiffDecode/lzw-predictor-rgb.tif",
         "TiffDecode/packbits-palette-mm.tif",
+        "TiffDecode/next-directory-at-4gib.tif",
+        "TiffDecode/deflate-preset-dictionary.tif",
     ];
 
     /// <summary>
@@ -1102,11 +1107,11 @@ public class FuzzSeedProvenanceTests
     public void The_generated_image_seeds_are_still_the_only_image_seeds_without_a_fixture()
     {
         // The same countable debt HandAuthored carries, and for the same reason: nothing forces a
-        // fixture carrying these shapes to land, but a ninth generated seed should be a diff a
+        // fixture carrying these shapes to land, but a tenth generated seed should be a diff a
         // reviewer sees. The premise is checkable, so it is checked rather than left in prose —
         // spec/fixtures/** holds no encoded image as a FILE at all, which is why every non-derived
         // seed in these two corpora had to be written from the format specification.
-        GeneratedImages.Length.ShouldBe(8);
+        GeneratedImages.Length.ShouldBe(9);
         foreach (string seed in GeneratedImages)
         {
             File.Exists(SeedPath(seed)).ShouldBeTrue();
@@ -1178,8 +1183,9 @@ public class FuzzSeedProvenanceTests
         // supplies one part per format and each part carries exactly one shape — 24-bit
         // uncompressed, a two-colour LZW frame, an uncompressed greyscale strip — so the
         // compressions, the interlace, the channel masks and the second byte order all had to be
-        // written from the format specifications. A seventh should be visible in a diff.
-        GeneratedRasters.Length.ShouldBe(6);
+        // written from the format specifications, and two more are broken on purpose. A ninth should
+        // be visible in a diff.
+        GeneratedRasters.Length.ShouldBe(8);
         foreach (string seed in GeneratedRasters)
         {
             File.Exists(SeedPath(seed)).ShouldBeTrue();

@@ -289,7 +289,7 @@ public static class TiffDecoder
     /// <exception cref="InvalidDataException">It starts inside the header, or runs past the end.</exception>
     private static long LocateDirectory(ReadOnlySpan<byte> tiff, bool little, uint offset, out int count)
     {
-        if (offset < HeaderLength || offset + 2 > tiff.Length)
+        if (offset < HeaderLength || offset + 2L > tiff.Length)
         {
             throw Refuse(
                 "IFD",
@@ -740,11 +740,11 @@ public static class TiffDecoder
             using var inflater = new ZLibStream(source, CompressionMode.Decompress);
             return inflater.ReadAtLeast(raw, raw.Length, throwOnEndOfStream: false);
         }
-        catch (InvalidDataException ex)
+        catch (Exception ex) when (ex is InvalidDataException or IOException)
         {
             // ZLibStream's own refusals name none of this file's structure, so they are restated
             // against the strip they came out of and carried as the cause — PngDecoder does the
-            // same with an IDAT.
+            // same with an IDAT, and for the same two types.
             throw Refuse("Compression", "a Deflate strip does not decode: " + ex.Message, ex);
         }
     }

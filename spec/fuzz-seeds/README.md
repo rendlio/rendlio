@@ -262,6 +262,7 @@ one ratio-guard branch it reaches is worth. The guard has a fixture; it does not
 | `PngDecode` | `interlaced-grey16-paeth.png` | Generated (see *The two image corpora* below) | Adam7 over a 9 x 9 image, so five of the seven passes are one pixel wide or less; 16-bit samples reduced to 8; filter 4 (Paeth) |
 | `PngDecode` | `rgba8-average.png` | Generated (see *The two image corpora* below) | Colour type 6 — the four-channel filter distance — with filter 3 (Average) and an alpha plane that survives to the output |
 | `PngDecode` | `grey1-colourkey.png` | Generated (see *The two image corpora* below) | One bit per pixel over a 13-pixel row, so the last byte of every scanline is part padding, with a `tRNS` colour key on the source sample; filter 0 (None) |
+| `PngDecode` | `idat-preset-dictionary.png` | Generated (see *The two image corpora* below) | A zlib header with `FDICT` set, which the runtime reports as an `IOException` and the decoder has to restate — the one refused seed here |
 | `JpegDecode` | `baseline-420-colour.jpg` | `spec/jpeg-cases/baseline-420-colour.jpg`, byte-for-byte | `SOF0` with 4:2:0 subsampling over a 2 × 2 MCU grid — the interleave, the block geometry and the chroma replication map |
 | `JpegDecode` | `progressive-420-colour.jpg` | `spec/jpeg-cases/progressive-420-colour.jpg`, byte-for-byte | `SOF2` and ten scans: spectral selection, successive approximation, DC and AC refinement, end-of-band runs |
 | `JpegDecode` | `restart-420-colour.jpg` | `spec/jpeg-cases/restart-420-colour.jpg`, byte-for-byte | `DRI` with three `RSTn` markers — the DC-predictor reset and the marker-order check, which is where a resynchronising decoder goes wrong |
@@ -284,6 +285,8 @@ one ratio-guard branch it reaches is worth. The guard has a fixture; it does not
 | `TiffDecode` | `raster-transcode-image3.tif` | `xl/media/image3.tif` extracted from the same package | The 2 × 2 8-bit greyscale strip, written without `RowsPerStrip` so the one-strip default is what reads it |
 | `TiffDecode` | `lzw-predictor-rgb.tif` | Generated (see *The three raster corpora* below) | LZW with `Predictor` 2 over two strips of RGB — the early code-width change and the horizontal differencing |
 | `TiffDecode` | `packbits-palette-mm.tif` | Generated (see *The three raster corpora* below) | `MM` byte order, a palette photometric with a 16-bit `ColorMap`, four bits per pixel and PackBits |
+| `TiffDecode` | `next-directory-at-4gib.tif` | Generated (see *The three raster corpora* below) | A whole first directory whose next-directory offset is `0xFFFFFFFF` — the walk's second step, refused where an offset plus two passes 32 bits |
+| `TiffDecode` | `deflate-preset-dictionary.tif` | Generated (see *The three raster corpora* below) | Deflate, whose zlib header has `FDICT` set: the runtime's `IOException`, restated by the decoder |
 
 Reproduce any extracted seed with:
 
@@ -418,15 +421,16 @@ and `xl/media/image3.tif`. They are the only rasters in the fixture tree, they a
 rather than produced by an encoder (that fixture's README says why), and desktop Excel was measured
 opening the workbook they sit in.
 
-The other six are **generated**, and are the same countable debt the hand-authored part seeds
-are: each fixture part carries exactly one shape — 24-bit uncompressed, a two-colour LZW frame, an
+The other eight are **generated**, and six of them are the same countable debt the hand-authored
+part seeds are: each fixture part carries exactly one shape — 24-bit uncompressed, a two-colour LZW frame, an
 uncompressed greyscale strip — so the compressions, the run-length escapes, the interlace passes,
 the channel masks, the transparency index and the second byte order have no fixture behind them at
 all. They are assembled from the format specifications (Win32 `BITMAPINFOHEADER`/`BITMAPV4HEADER`,
 GIF89a, TIFF 6.0), from a generator written separately from `tests/Rendlio.Ir.Tests`' own writers so
 that a seed is not this repository's encoder handed back to its decoder. Each row above says which
 shape its seed is, and `tests/Rendlio.Fuzz.Tests` replays every one of them plus fixed truncations
-and byte flips.
+and byte flips. The last two are broken on purpose: each reaches a refusal that a flipped byte does not
+find soon, and that once came out as another type.
 
 They assert nothing and they are **not spec fixtures** — no Excel behaviour is claimed for them, and
 none is inferred from them. When a fixture workbook carrying a run-length BMP, an interlaced GIF or
