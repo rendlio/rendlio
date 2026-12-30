@@ -34,7 +34,7 @@ features:
   - { id: F-PARSE-external-links-detect,  area: PARSE, title: "External links detected; skipped/unsupported reporting (W1011)",    milestone: M1,  fs: FS-01, fixtures: [PARSE/detect-only-parts] }
   - { id: F-PARSE-external-links-refresh, area: PARSE, title: "external-link refresh",                                     milestone: OUT, fs: FS-01, fixtures: [PARSE/detect-only-parts] }
   - { id: F-PARSE-formula-cached,       area: PARSE, title: "cached formula values (normal/shared/array/dataTable)",       milestone: M1,  fs: FS-01, fixtures: [PARSE/formula-cached] }
-  - { id: F-PARSE-hyperlinks,           area: PARSE, title: "hyperlinks → PDF link annotations",                           milestone: M4,  fs: FS-01, fixtures: [LAY/links, PARSE/detect-only-parts, PDF/links] }
+  - { id: F-PARSE-hyperlinks,           area: PARSE, title: "links of cells, hyperlinks and HYPERLINK formulas, that can be clicked in the PDF", milestone: M1,  fs: FS-01, fixtures: [LAY/links, PARSE/detect-only-parts, PDF/links] }
   - { id: F-PARSE-inline-strings,       area: PARSE, title: "inline strings (is) incl. rich runs",                         milestone: M1,  fs: FS-01, fixtures: [PARSE/rich-text-escapes, PARSE/value-blanks] }
   - { id: F-PARSE-macros,               area: PARSE, title: "VBA/macro execution",              milestone: OUT, fs: FS-01, fixtures: [PARSE/detect-only-parts] }
   - { id: F-PARSE-mc-compat,            area: PARSE, title: "mc:AlternateContent Choice/Fallback selection",               milestone: M1,  fs: FS-01, fixtures: [PARSE/mc-alternatecontent, PARSE/plain-excel-exit-0] }
@@ -102,11 +102,12 @@ features:
   - { id: F-LAY-col-hidden,      area: LAY, title: "hidden columns & collapsed outline groups",         milestone: M1,  fs: FS-03, fixtures: [LAY/col-hidden-outline] }
   - { id: F-LAY-col-width,       area: LAY, title: "per-column widths (cols/col)",                      milestone: M1,  fs: FS-03, fixtures: [LAY/col-width-mdw, LAY/col-hidden-outline, LAY/printed-grid] }
   - { id: F-LAY-comments-print,  area: LAY, title: "printed cell comments (cellComments ≠ none)",       milestone: M6,  fs: FS-03 }
-  - { id: F-LAY-connector,       area: LAY, title: "DrawingML connector (xdr:cxnSp) drawn in its anchor rectangle", milestone: M1S, fs: FS-19, fixtures: [LAY/shapes-flagged, LAY/connectors, LAY/group-shapes] }
+  - { id: F-LAY-connector,       area: LAY, title: "DrawingML connector (xdr:cxnSp) drawn in its anchor rectangle", milestone: M1,  fs: FS-19, fixtures: [LAY/shapes-flagged, LAY/connectors, LAY/group-shapes] }
+  - { id: F-LAY-drawing-links,   area: LAY, title: "links of pictures and shapes in the PDF",           milestone: M4,  fs: FS-03 }
   - { id: F-LAY-fit,             area: LAY, title: "fit-to-width/height",                               milestone: M1,  fs: FS-03, fixtures: [LAY/fit-to-width, LAY/drawing-frame-pages] }
   - { id: F-LAY-form-control,    area: LAY, title: "form-control shapes in a worksheet drawing (button, checkbox, list box)", milestone: M1S, fs: FS-03, fixtures: [LAY/form-control-flagged] }
   - { id: F-LAY-gridlines,       area: LAY, title: "printed gridlines",                                 milestone: M1,  fs: FS-03, fixtures: [LAY/gridlines-print, LAY/grid-color, LAY/assembly-order] }
-  - { id: F-LAY-group-shape,     area: LAY, title: "DrawingML group shape (xdr:grpSp) and its child transform", milestone: M1S, fs: FS-19, fixtures: [LAY/shapes-flagged, LAY/group-shapes] }
+  - { id: F-LAY-group-shape,     area: LAY, title: "DrawingML group shape (xdr:grpSp) and its child transform", milestone: M1,  fs: FS-19, fixtures: [LAY/shapes-flagged, LAY/group-shapes] }
   - { id: F-LAY-halign,          area: LAY, title: "general/left/center/right alignment",               milestone: M1,  fs: FS-03, fixtures: [LAY/halign-general, LAY/indent-units] }
   - { id: F-LAY-halign-cc,       area: LAY, title: "center-continuous alignment",                       milestone: M1,  fs: FS-03, fixtures: [LAY/center-continuous] }
   - { id: F-LAY-halign-fill,     area: LAY, title: "fill alignment",                                    milestone: M1,  fs: FS-03, fixtures: [LAY/halign-fill] }
@@ -130,13 +131,13 @@ features:
   - { id: F-LAY-row-height,      area: LAY, title: "explicit & default row heights, zeroHeight",        milestone: M1,  fs: FS-03, fixtures: [LAY/row-heights, LAY/printed-grid] }
   - { id: F-LAY-row-hidden,      area: LAY, title: "hidden rows",                                       milestone: M1,  fs: FS-03, fixtures: [LAY/row-heights] }
   - { id: F-LAY-scale,           area: LAY, title: "fixed scale 10–400",                                milestone: M1,  fs: FS-03, fixtures: [LAY/scale-clamp] }
-  - { id: F-LAY-shape,           area: LAY, title: "DrawingML autoshape (xdr:sp) drawn in its anchor rectangle", milestone: M1S, fs: FS-19, fixtures: [LAY/drawing-extent, LAY/shapes-flagged, LAY/form-control-flagged, LAY/shapes-basic, LAY/connectors, LAY/shape-rotation] }
+  - { id: F-LAY-shape,           area: LAY, title: "DrawingML autoshape (xdr:sp) drawn in its anchor rectangle", milestone: M1,  fs: FS-19, fixtures: [LAY/drawing-extent, LAY/shapes-flagged, LAY/form-control-flagged, LAY/shapes-basic, LAY/connectors, LAY/shape-rotation] }
   - { id: F-LAY-shape-geometry-other, area: LAY, title: "DrawingML preset geometry outside the tier-1 table, reported and not drawn", milestone: M1S, fs: FS-19, fixtures: [LAY/shapes-basic] }
   - { id: F-LAY-shrink,          area: LAY, title: "shrink-to-fit",                                     milestone: M1,  fs: FS-03, fixtures: [LAY/shrink-to-fit] }
   - { id: F-LAY-smartart,        area: LAY, title: "SmartArt diagram frame (xdr:graphicFrame over diagram graphicData)", milestone: M1S, fs: FS-03, fixtures: [LAY/smartart-flagged] }
   - { id: F-LAY-spill,           area: LAY, title: "text overflow into neighbours",                     milestone: M1,  fs: FS-03, fixtures: [LAY/spill] }
   - { id: F-LAY-stacked,         area: LAY, title: "vertical stacked text (255)",                       milestone: M1,  fs: FS-03, fixtures: [LAY/rotation-stacked] }
-  - { id: F-LAY-textbox,         area: LAY, title: "DrawingML text box (xdr:sp with txBox) and its text body", milestone: M1S, fs: FS-19, fixtures: [LAY/shapes-flagged, LAY/textbox-rich, LAY/group-shapes, LAY/shape-rotation, LAY/shapes-basic] }
+  - { id: F-LAY-textbox,         area: LAY, title: "DrawingML text box (xdr:sp with txBox) and its text body", milestone: M1,  fs: FS-19, fixtures: [LAY/shapes-flagged, LAY/textbox-rich, LAY/group-shapes, LAY/shape-rotation, LAY/shapes-basic] }
   - { id: F-LAY-titles,          area: LAY, title: "print titles (repeat rows/cols)",                   milestone: M1,  fs: FS-03, fixtures: [LAY/titles-repeat] }
   - { id: F-LAY-used-range,      area: LAY, title: "used-range trimming",                               milestone: M1,  fs: FS-03, fixtures: [LAY/used-range-trim, LAY/used-range-cf, LAY/drawing-extent, LAY/hidden-row-extent] }
   - { id: F-LAY-valign,          area: LAY, title: "top/center/bottom vertical alignment",              milestone: M1,  fs: FS-03, fixtures: [LAY/halign-general] }
@@ -229,7 +230,7 @@ features:
   - { id: F-PDF-deterministic,  area: PDF, title: "deterministic output mode",                            milestone: M1,  fs: FS-07, fixtures: [NUM/cache-determinism, PDF/deterministic-double-run, PDF/workbook-to-pdf] }
   - { id: F-PDF-embed-subset,   area: PDF, title: "font embedding with deterministic subsets",            milestone: M1,  fs: FS-07, fixtures: [PDF/min-text, PDF/workbook-to-pdf] }
   - { id: F-PDF-encryption,     area: PDF, title: "PDF encryption",                                       milestone: OUT, fs: FS-07 }
-  - { id: F-PDF-images,         area: PDF, title: "images in both back-ends: PDF XObjects (DCT passthrough / Flate) and the raster draw", milestone: M1S, fs: FS-07, fixtures: [PDF/image-jpeg-passthrough, PDF/image-png-alpha, PNG/image-resample] }
+  - { id: F-PDF-images,         area: PDF, title: "images in both back-ends: PDF XObjects (DCT passthrough / Flate) and the raster draw", milestone: M1,  fs: FS-07, fixtures: [PDF/image-jpeg-passthrough, PDF/image-png-alpha, PNG/image-resample] }
   - { id: F-PDF-ir-emit,        area: PDF, title: "canonical IR emission (--emit-ir)",                    milestone: M1,  fs: FS-08, fixtures: [IR/roundtrip-minimal, IR/zorder-standard, PARSE/cli-deterministic] }
   # PDF/metadata-xml-escape is FS-07 §7 rows 1-2 over a title carrying the three characters XML text
   # content has to escape: PdfSharp writes DocInfo strings into its packet raw, so the packet of an
@@ -272,7 +273,7 @@ features:
   - { id: F-SEC-api-limits-options,  area: SEC, title: ".NET library: time and memory limits as options",           milestone: M4,  fs: FS-14 }
   - { id: F-SEC-cancellation,        area: SEC, title: "CancellationToken through all pipeline stages",              milestone: M1,  fs: FS-12, fixtures: [SEC/cancel] }
   - { id: F-SEC-encrypted,           area: SEC, title: "Encrypted / CFB workbook containers (detected M1, rejected; never decrypted)", milestone: OUT, fs: FS-12 }
-  - { id: F-SEC-hyperlink-scheme,    area: SEC, title: "hyperlink scheme allowlist in PDF output",                   milestone: M4,  fs: FS-12, fixtures: [LAY/links] }
+  - { id: F-SEC-hyperlink-scheme,    area: SEC, title: "hyperlink scheme allowlist in PDF output",                   milestone: M1,  fs: FS-12, fixtures: [LAY/links] }
   - { id: F-SEC-image-guard,         area: SEC, title: "pre-decode image bounds check and per-sheet count cap",      milestone: M1,  fs: FS-12, fixtures: [SEC/image-100mp, SEC/images-count] }
   - { id: F-SEC-limits,              area: SEC, title: "quantitative resource-limit registry with env/CLI overrides", milestone: M1,  fs: FS-12, fixtures: [SEC/deep-xml, SEC/sharedstrings-explosion, SEC/styles-overflow, SEC/merge-explosion, SEC/cells-cap, SEC/page-explosion, SEC/grid-explosion] }
   - { id: F-SEC-memory-cap,          area: SEC, title: "cooperative memory soft cap",                                milestone: M1,  fs: FS-12, fixtures: [SEC/memory-cap] }

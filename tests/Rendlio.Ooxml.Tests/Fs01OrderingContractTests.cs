@@ -301,12 +301,12 @@ public sealed class Fs01OrderingContractTests
     [Fact]
     public void The_multi_sheet_input_emits_its_warnings_in_this_exact_order()
     {
-        // Three W1009 (FS-01's fixture table: "exactly three W1009 (OPEN-17)") and FS-11 §2.3's
+        // Two W1009 (FS-01's fixture table: "exactly two W1009 (OPEN-17)") and FS-11 §2.3's
         // W6002 for the workbook's @fullCalcOnLoad, in code order within the warn band. The W1024
         // occurrences this fixture's sheet kinds also earn are UnrenderedSheets' and are pinned by
         // UnrenderedSheetsTests — no stage of this run calls that reporter (see
         // Fs01HonestFlaggingTests, which asserts the same thing on purpose).
-        Codes(MultiSheet).ShouldBe(["W1009", "W1009", "W1009", "W6002"]);
+        Codes(MultiSheet).ShouldBe(["W1009", "W1009", "W6002"]);
     }
 
     [Theory]

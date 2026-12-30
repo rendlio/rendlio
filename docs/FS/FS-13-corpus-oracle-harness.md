@@ -977,17 +977,15 @@ chart written into both branches yields two frames where the engine resolves to 
 probe's set is exactly the engine's reading of the part is the property, not a limitation of it.
 
 **What the residue costs, stated rather than left to be found.** The oracle's Excel understands `cx1`
-and draws the chart; the engine's resolved reading of that anchor is a shape, which FS-19 carries at
-`M1S` (`F-LAY-shape`, `F-LAY-textbox` — flagged, not drawn), so no ink of this engine's lands in that
-rectangle at M1 and the whole-frame difference falls into the unattributed residue rather than against
-CHT. It is not *lost*: the page's global SSIM carries it, step 5 records whatever text the chart drew
+and draws the chart; the engine's resolved reading of that anchor is a shape, which FS-19 draws
+(`F-LAY-shape`, `F-LAY-textbox`), so a placeholder's ink lands in that rectangle and the whole-frame
+difference falls into the unattributed residue rather than against CHT. It is not *lost*: the page's global SSIM carries it, step 5 records whatever text the chart drew
 as `C-TEXT-MISSING`, and the engine has already named the cause in the one place FS-09 requires —
 `F-CHT-other`, `unsupported`, W4002 (FS-05 §1). What the residue loses is the *area* attribution, and
 a chart probe box is the wrong way to buy it: §3.1 attributes every finding whose `Region` intersects
 a chart box to charts and makes it an `M-CHART-STRUCT` candidate for two reviewers, which would name
-chart structure over a rectangle where the engine's model holds no chart — and, once RE-1162 phase 6
-takes `F-LAY-shape` and `F-LAY-textbox` to `M1`, holds a *drawn* placeholder whose `xdr:sp` carries
-Excel's own "This chart isn't available in your version of Excel." prose, which the oracle never
+chart structure over a rectangle where the engine's model holds no chart but a *drawn* placeholder
+whose `xdr:sp` carries Excel's own "This chart isn't available in your version of Excel." prose, which the oracle never
 wrote and step 5 will read as `C-TEXT-EXTRA`. On the engine's reading that rectangle is a LAY region
 and on the oracle's it is a CHT one; step 4 has no drawing-region source, and inventing a chart one
 is the wrong half of the pair.

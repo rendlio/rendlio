@@ -159,6 +159,9 @@ public sealed class CorpusBatchTests
             + "first-party decoders and re-encoded as PNG — which took F-IMG-transcode, this entry's "
             + "only tag, from M1S to M1. Its workbook is one BMP picture in a worksheet drawing and "
             + "nothing else, so there is no second tag left beyond the release.",
+        ["PUB-0354"] =
+            "RE-1923 made the links of cells clickable, which took F-PARSE-hyperlinks, this entry's only tag, "
+            + "from M4 to M1. Its workbook is an external and an internal hyperlink and nothing else.",
         ["PUB-0358"] =
             "RE-1244 took six of its nine tags to M1 with FS-05 §3.1's bar families, RE-1163 two more, "
             + "F-CHT-line and F-CHT-markers, with §3.2's line family and §8's markers, and RE-1253 the "

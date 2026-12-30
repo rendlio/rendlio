@@ -43,17 +43,21 @@ public sealed class ChartDetectionLedger
     /// </summary>
     /// <param name="partName">The OPC part name.</param>
     /// <param name="detection">What the pass found.</param>
+    /// <param name="sheets">The part names of the sheets whose drawings hold the chart.</param>
     /// <exception cref="ArgumentException"><paramref name="partName"/> is null or empty.</exception>
-    /// <exception cref="ArgumentNullException"><paramref name="detection"/> is null.</exception>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="detection"/> or <paramref name="sheets"/> is null.
+    /// </exception>
     /// <remarks>
     /// A part recorded twice keeps its first reading, which is the same de-duplication
     /// <c>ChartParts.Report</c> applied before this type existed: one part is one chart however many
     /// arrows reach it.
     /// </remarks>
-    internal void Record(string partName, ChartDetection detection)
+    internal void Record(string partName, ChartDetection detection, IReadOnlyCollection<string> sheets)
     {
         ArgumentException.ThrowIfNullOrEmpty(partName);
         ArgumentNullException.ThrowIfNull(detection);
+        ArgumentNullException.ThrowIfNull(sheets);
 
         if (_byPart.ContainsKey(partName))
         {
@@ -61,7 +65,7 @@ public sealed class ChartDetectionLedger
         }
 
         _byPart.Add(partName, _entries.Count);
-        _entries.Add(new Entry(partName, detection));
+        _entries.Add(new Entry(partName, detection, sheets));
     }
 
     /// <summary>
@@ -100,13 +104,20 @@ public sealed class ChartDetectionLedger
     /// detail per (id, status); what differs between the rows is the id, which is the thing a reader
     /// filters on.
     /// </param>
-    /// <exception cref="ArgumentNullException">Either argument is null.</exception>
+    /// <param name="leftOut">
+    /// The part names of the chart sheets the run was not asked to print, or <see langword="null"/> for
+    /// none. A chart that stands on nothing else is <c>skipped</c>, as its sheet is (FS-01 §4.9): nothing
+    /// that would have printed is missing.
+    /// </param>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="report"/> or <paramref name="detail"/> is null.
+    /// </exception>
     /// <remarks>
     /// <b>Idempotent, deliberately.</b> Called once on the success path and once from the loader's
     /// failure path, and a part reported by either is settled for both — so a run that threw halfway
     /// still carries its chart rows exactly once.
     /// </remarks>
-    public void Report(ReportBuilder report, string detail)
+    public void Report(ReportBuilder report, string detail, IReadOnlySet<string>? leftOut = null)
     {
         ArgumentNullException.ThrowIfNull(report);
         ArgumentNullException.ThrowIfNull(detail);
@@ -137,13 +148,23 @@ public sealed class ChartDetectionLedger
                 [entry.PartName, entry.Detection.TypeList],
                 where);
 
+            bool asked = leftOut is null || entry.Sheets.Count == 0 || !entry.Sheets.All(leftOut.Contains);
             foreach (ChartConstruct construct in entry.Detection.Constructs)
             {
-                ChartParts.Add(report, where, construct, FeatureStatus.Unsupported, detail);
+                ChartParts.Add(
+                    report,
+                    where,
+                    construct,
+                    asked ? FeatureStatus.Unsupported : FeatureStatus.Skipped,
+                    asked ? detail : ChartParts.LeftOutDetail);
             }
         }
     }
 
     /// <summary>One part's reading, and whether anything has spoken for it yet.</summary>
-    private readonly record struct Entry(string PartName, ChartDetection Detection, bool Settled = false);
+    private readonly record struct Entry(
+        string PartName,
+        ChartDetection Detection,
+        IReadOnlyCollection<string> Sheets,
+        bool Settled = false);
 }

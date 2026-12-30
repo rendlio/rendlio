@@ -55,12 +55,12 @@ declares it *informative*.
 
 | construct | milestone | status | owner |
 |---|---|---|---|
-| `xdr:sp` — an autoshape with a tier-1 preset geometry (§2) | M1S → M1 | drawn | **this module**, `F-LAY-shape` |
+| `xdr:sp` — an autoshape with a tier-1 preset geometry (§2) | M1 | drawn | **this module**, `F-LAY-shape` |
 | `xdr:sp` — an autoshape with a preset outside the tier-1 table | M1S | honest flag: `unsupported`, the preset named | **this module**, `F-LAY-shape-geometry-other` |
-| `a:custGeom` — custom geometry | M1S → M1 | drawn, by §2's own machinery | **this module**, `F-LAY-shape` |
-| `xdr:sp` whose `cNvSpPr/@txBox` is set, and any non-empty `xdr:txBody` | M1S → M1 | drawn | **this module**, `F-LAY-textbox` |
-| `xdr:cxnSp` — a connector | M1S → M1 | drawn | **this module**, `F-LAY-connector` |
-| `xdr:grpSp` — a group, nested ones included | M1S → M1 | drawn | **this module**, `F-LAY-group-shape` |
+| `a:custGeom` — custom geometry | M1 | drawn, by §2's own machinery | **this module**, `F-LAY-shape` |
+| `xdr:sp` whose `cNvSpPr/@txBox` is set, and any non-empty `xdr:txBody` | M1 | drawn | **this module**, `F-LAY-textbox` |
+| `xdr:cxnSp` — a connector | M1 | drawn | **this module**, `F-LAY-connector` |
+| `xdr:grpSp` — a group, nested ones included | M1 | drawn | **this module**, `F-LAY-group-shape` |
 | fills, lines, effects, text bodies of any of the above | — | §4–§7 | **this module** — no row of their own; a deviation is counted against the frame's id |
 | `xdr:pic` — a picture, anchored or standing in a group (§9.3) | M1S | FS-01 §2.1's; the frame's rectangle is FS-03 §14's, a member's box §9.1's | **RE-1161**, `F-IMG-picture` (FS-01) |
 | a form control's shape | M1S | FS-03 §14's `ctrlProp` count, and **FS-03 OPEN-53**'s double reading | **RE-1157/RE-784**, `F-LAY-form-control` (FS-03) |
@@ -80,9 +80,8 @@ corpus would exercise either.
 **Tier 1 and tier 2 are a split inside `F-LAY-shape`, and only one half retags.** §2's tier-1 table
 is the preset set this module draws; a preset outside it is `F-LAY-shape-geometry-other`, whose
 *specified behaviour is the honest flag itself* — the preset is named, nothing is drawn in its
-outline, and its text body still draws. That row therefore **stays `M1S` at every HEAD this programme
-reaches**, while the other four rows move to `M1` at RE-1162 phase 6 (RE-1251). The registry table
-below carries that per row rather than in one sentence spanning five.
+outline, and its text body still draws. That row therefore **stays `M1S`**, while the other four are
+`M1` since RE-1933: what they name is drawn, and what a frame still lacks is in its own entry.
 
 ## 1. Source model
 
@@ -1482,29 +1481,20 @@ All ids live in `spec/features.yaml` before implementation (CONTRIBUTING.md rule
 **moved** here from FS-03 §14, which RE-784 minted them in; `F-LAY-shape-geometry-other` is minted by
 RE-1228, because RE-784's own result lists the six ids it created and this is not among them.
 
-| id | title | milestone | retag |
-|---|---|---|---|
-| F-LAY-connector | DrawingML connector (`xdr:cxnSp`) drawn in its anchor rectangle | M1S | → `M1` at RE-1162 phase 6 (RE-1251) |
-| F-LAY-group-shape | DrawingML group shape (`xdr:grpSp`) and its child transform | M1S | → `M1` at RE-1162 phase 6 (RE-1251) |
-| F-LAY-shape | DrawingML autoshape (`xdr:sp`) drawn in its anchor rectangle | M1S | → `M1` at RE-1162 phase 6 (RE-1251) |
-| F-LAY-shape-geometry-other | DrawingML preset geometry outside the tier-1 table, reported and not drawn | M1S | **stays `M1S`; the flag is the feature** |
-| F-LAY-textbox | DrawingML text box (`xdr:sp` with `txBox`) and its text body | M1S | → `M1` at RE-1162 phase 6 (RE-1251) |
+| id | title | milestone |
+|---|---|---|
+| F-LAY-connector | DrawingML connector (`xdr:cxnSp`) drawn in its anchor rectangle | M1 |
+| F-LAY-group-shape | DrawingML group shape (`xdr:grpSp`) and its child transform | M1 |
+| F-LAY-shape | DrawingML autoshape (`xdr:sp`) drawn in its anchor rectangle | M1 |
+| F-LAY-shape-geometry-other | DrawingML preset geometry outside the tier-1 table, reported and not drawn | M1S |
+| F-LAY-textbox | DrawingML text box (`xdr:sp` with `txBox`) and its text body | M1 |
 
-**Why `M1S` and not `M1` until RE-1162 phase 6, stated because the column is machinery rather than
-roadmap metadata.** The programme is not finished rendering until RE-1162 phase 6 (RE-1251) takes
-the final regeneration — §4's gradient banding landed at phase 4b and §7's text bodies at phase 5 —
-so a frame these fixtures hold can still reach the page short
-of what this document states. `docs/FEATURE-REGISTRY-TOOLING.md` §6.3
-reads `M1` as "Faithful rendering (golden IR / targeted assertions)" against `M1S` as "Honest flagging
-until implemented, fidelity after", and **both are due a fixture at G1** — so keeping `M1S` costs
-these five fixtures nothing. What it buys is correctness in two gates that read the token directly:
-`docs/RUBRIC.md` §8's *O(f)* (`tests/Rendlio.Harness.Pipeline/HonestFlagging.cs`) is the set of tags
-whose milestone is beyond the release under test, and FS-00 §7's order is
-`M1 | M1S | M2 | M4 | M5 | M6 | OUT` — so `M1S` puts every occurrence on the must-be-honestly-flagged
-side, where this module wants it, while `M1` would move it to the must-be-drawn side and drop
-`LAY/shapes-basic` — which carries a tier-2 preset precisely so the bucket has an occurrence — into
-`BenchmarkAggregate.InG1Denominator`'s G1 fidelity denominator, which a file enters only when
-**every** tag it carries is `M1`.
+**Four are `M1` and one is not (RE-1933).** `docs/FEATURE-REGISTRY-TOOLING.md` §6.3 reads `M1` as drawn
+and `M1S` as "honest flagging until implemented". `docs/RUBRIC.md` §8 asks for an entry, in every file that
+carries the tag, for what lies beyond the release. An autoshape, a text box, a connector and a group are on
+the page since RE-1162 phases 4a, 4b and 5, so an entry for each of them would name nothing that is missing.
+Where a rule of this module is not met, §11's entry says so at `approximated` or `unsupported`, whatever the
+milestone. `F-LAY-shape-geometry-other` is the entry for the outlines that are not drawn, and stays.
 
 **`OUT` is not the alternative** for the tier-2 row. RE-1162 phase 8 turns the presets it observes into
 this module's tier-2 candidate set, so the row is "until implemented", not out of scope forever.

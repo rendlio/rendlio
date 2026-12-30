@@ -78,8 +78,8 @@ declaration. `PARSE/worksheet-stream` is the precedent for the shape of this sec
 3. All three `SheetVisibility` values round-trip, with the absent `@state` reading `Visible`.
 4. `date1904="1"` gives `DateSystem.Date1904`.
 5. `calcMode="manual"` and `fullCalcOnLoad="1"` both land on `WorkbookDetections`.
-6. **Exactly three W1009s, and exit 1.** FS-01 §2.1/§2.2 list no relationship-type row for
-   `chartsheet`, `dialogsheet` or `xlMacrosheet`, so the part graph classifies all three as
+6. **Exactly two W1009s, and exit 1.** FS-01 §2.1/§2.2 list no relationship-type row for
+   `dialogsheet` or `xlMacrosheet` (`chartsheet` has one), so the part graph classifies both as
    unrecognised and warns — while the sheet's *kind* still resolves from the content type. This
    is pinned, not endorsed: it is the same shape as OPEN-14's housekeeping parts and is recorded
    as **OPEN-17**, and the assertion exists so that resolving it has to change this test on

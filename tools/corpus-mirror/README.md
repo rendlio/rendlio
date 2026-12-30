@@ -175,6 +175,12 @@ area family). `F-CHT-area` went M1S → M1, so its **2 file-tag pairs** — `PUB
 both POI entries, both already passing at `unsupported` — are in no *O(f)* any more, and
 `PUB-0247`'s is empty; the two artifacts were taken before it and still hold the pairs.
 
+**So are the promotions of 2026-12-30** (RE-1263, RE-1933): the pie and scatter charts, pictures
+(`F-PDF-images`) and the links of cells (`F-PARSE-hyperlinks`), which are drawn, and among those no corpus
+file carries, shapes, text boxes, connectors, groups and `F-SEC-hyperlink-scheme`. What the artifacts say of
+them was true on the day they were taken. The reading of today's engine is `harness score`, which runs
+`convert` and prints the line `honest flagging`: 93 of 95 files on that day, after 80 of 119 before it.
+
 The dates in the table are the dates the *readings* were
 taken; the artifacts on disk are reproducible from this tree today,
 and a reading that stops being reproducible is now caught without a mirror by
@@ -205,7 +211,8 @@ file under `src/` mentions the id", which is weaker than what the word says. `F-
 **not** a classification error: the id has a real emit site at `src/Rendlio.Charts/ChartParts.cs:233`,
 so `unreported` is the defensible word for it, and what the render's silence exposes is a product gap
 in the charts front (**RE-1267**, via §3.1's chartsheet census). Acting on 23 would move
-`F-CHT-stacked` to `unreferenced`, which its emit site makes false.
+`F-CHT-stacked` to `unreferenced`, which its emit site makes false. Both chart sheets have their entries since
+RE-1933, in `convert` and in `diagnose`.
 
 The unpublished corpus-intake record gap-batch-2-flagging.json is the 2026-08-30 reading and is
 `schemaVersion` 1, which has neither the `absence` split nor the `measured`/`notMeasured` fields; a

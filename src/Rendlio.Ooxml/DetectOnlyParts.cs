@@ -110,8 +110,19 @@ public static class DetectOnlyParts
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var said = new HashSet<string>(StringComparer.Ordinal);
 
+        // The workbook embedded in a chart that came from another program is the data the chart was made
+        // of. It stands nowhere on the sheet, so nothing of it is missing from a page.
+        HashSet<string> charts = new(
+            graph.OfRole(PartRole.Chart).Select(static part => part.Target),
+            OpcPartName.Comparer);
+
         foreach (GraphPart part in graph.Parts)
         {
+            if (part.Role == PartRole.EmbeddedObject && charts.Contains(part.Source))
+            {
+                continue;
+            }
+
             if (seen.Add(Key(part)))
             {
                 Detect(part, report, said);

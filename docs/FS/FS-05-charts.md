@@ -609,6 +609,12 @@ consumed. The ordering property Open 14 records is kept rather than promised: a 
 read reports the whole ledger before the exception travels on, so a workbook whose sheets do not
 parse still carries its chart rows.
 
+**A chart on a chart sheet is one of these parts (RE-1933).** No chart sheet has a page yet (FS-03 §4.3),
+so nothing draws its chart whatever the family, and Excel prints it. Its constructs are `unsupported` if
+the sheet is in the print selection. If it is not, they are `skipped`, as the sheet itself is (FS-01
+§4.9): nothing was asked of it. A `diagnose` has no selection and says `unsupported`. Until RE-1933 the
+relationship to a chart sheet was not followed, and the report named the sheet and not what was on it.
+
 **What is read.** For every part reached by a `chart` relationship, one forward-only pass over the
 part's **element names**, plus the seven attributes named below. Nothing else: no `c:numCache`, no
 `c:strCache`, no `c:pt`, no `c:f`, no `a:t` text. This pass on its own would read the part
@@ -633,7 +639,7 @@ something about a *rendering* ("plot omitted", "series not rendered"), and at M1
 whatever the grouping, so W4021 is the whole sentence and the `features[]` entries carry which
 constructs were in it.
 
-**Every occurrence is `unsupported`.** FS-01 §7's status policy puts "would change printed output and
+**Every occurrence is `unsupported`,** but for a chart sheet nobody asked for (above). FS-01 §7's status policy puts "would change printed output and
 is not rendered" at `unsupported` (exit 2), and there is nothing in a chart with no visual
 contribution, so no chart construct reaches §7's `skipped` band. An id whose milestone is M4 or M6 is
 `unsupported` here for the same reason a M1S one is: the chart it sits in is absent entirely.
@@ -657,7 +663,7 @@ decides at an element's end — the seven a chart-type element yields between th
 | `c:pieChart` | `F-CHT-pie` | §3.3 |
 | `c:areaChart`, grouping `standard` or absent | `F-CHT-area` | §3.4 |
 | `c:scatterChart` | `F-CHT-scatter` | §3.5 |
-| `c:grouping` `stacked` or `percentStacked` on a bar, line or area plot | `F-CHT-stacked` | W4003's own row |
+| `c:grouping` `stacked` or `percentStacked` on a bar, line or area plot, a 3-D one included, which is `F-CHT-other` as well | `F-CHT-stacked` | W4003's own row |
 | `c:doughnutChart`, `c:radarChart`, `c:bubbleChart`, `c:stockChart`, `c:surfaceChart`, `c:surface3DChart`, `c:ofPieChart`, `c:bar3DChart`, `c:line3DChart`, `c:pie3DChart`, `c:area3DChart`, **or a root element outside the ChartML namespace** — a `cx:chartSpace` chartEx part, or any later dialect | `F-CHT-other` | §1 and the scope table's last row. A chartEx part is reached by `http://schemas.microsoft.com/office/2014/relationships/chartEx`, not by the `chart` type (measured — see §1) |
 | `c:valAx` | `F-CHT-axis-value` | §5 |
 | `c:catAx` | `F-CHT-axis-category` | §5 |

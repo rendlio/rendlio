@@ -60,7 +60,10 @@ What does not work yet, or is not built:
   number formats that a rule sets. Still left out are the icon sets of stars, triangles and boxes, rules
   that look at another sheet, rules of a pivot table, and sparklines with an axis or a direction of their
   own. The report names each;
-- EMF and WMF pictures are not drawn; their place stays empty, and the report names them;
+- EMF and WMF pictures are not drawn; their place stays empty, and the report names them. The same goes
+  for embedded objects and controls, which nearly always show themselves by such a picture;
+- a chart sheet, which is a sheet that holds nothing but a chart, prints no page yet; the report names
+  the sheet and (after 1.0.2) what the chart is made of;
 - right-to-left text, such as Hebrew, is printed left to right; the report names it;
 - text in letters that no bundled font has, such as Arabic, Chinese, Japanese and Korean, prints as
   boxes, and so does a number or a date whose format asks for digits or month names in such letters.

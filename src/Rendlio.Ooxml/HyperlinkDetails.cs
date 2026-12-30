@@ -23,4 +23,9 @@ public static class HyperlinkDetails
         "The cell prints, but it cannot be clicked: its HYPERLINK formula calculates the address in a way "
         + "Rendlio Sheets does not follow (FS-01 §4.8), or the document already has as many links as it "
         + "can carry.";
+
+    /// <summary>For <c>F-LAY-drawing-links</c> <c>approximated</c>.</summary>
+    public const string OnADrawing =
+        "The picture or shape is a link in the workbook and cannot be clicked in the PDF: only the links of "
+        + "cells are written so far (FS-03 §15.3). How it prints does not depend on the link.";
 }

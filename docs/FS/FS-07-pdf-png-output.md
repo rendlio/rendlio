@@ -251,7 +251,7 @@ All IR colours are already sRGB RGBA (FS-08). Emission: `DeviceRGB` operands (co
 
 **An opaque op that follows a translucent one gives full opacity back** (RE-1857, OPEN-13). It would otherwise inherit the `ca`/`CA` the last `gs` established, because FS-08 §5 puts ops in array order without wrapping any of them. So an `ExtGState` for alpha 255 exists in a document that paints an opaque op — an image among them — after a translucent one in the same `q`/`Q` scope, named last like every other in ascending order, and that op is prefixed with its `gs`. A document without such a sequence has neither, and none of its bytes moved. An emitter has no `/BM`, no transparency-group and no soft-mask code path at all, which is §7 row 8's discipline applied to §7 row 9.
 
-## 6. Images (M1S stretch, GA at M4)
+## 6. Images
 
 **The PDF back-end draws it, and this table is what it draws — OPEN-7 is closed for that half (RE-1231).** `image` is one of FS-08 §3.1's frozen ops and `spec/fixtures/IR/zorder-standard` has carried one since before any row below was reachable; rows 1, 3 and 4 are now in force in `src/Rendlio.Render.Pdf/PdfImageXObject.cs`, which decides them once per `images[]` entry inside `RegisterImage` (§1) and hands the answer to the object layer. `RegisterImage` is called for every entry whether or not a row reaches it, which is what keeps the count below truthful.
 
@@ -635,7 +635,7 @@ After `EndDoc`, if the PDF byte length exceeds 50 MB (52,428,800 bytes) emit W70
 | F-PDF-outputintent | Embedded ICC sRGB OutputIntent | M1 |
 | F-PDF-embed-subset | Font embedding with deterministic subsets | M1 |
 | F-PDF-alpha | Alpha via shared ExtGStates, Normal blend only | M1 |
-| F-PDF-images | images in both back-ends: PDF XObjects (DCT passthrough / Flate) and the raster draw | M1S |
+| F-PDF-images | images in both back-ends: PDF XObjects (DCT passthrough / Flate) and the raster draw | M1 |
 | F-PDF-deterministic | Deterministic output mode | M1 |
 | F-PDF-metadata | DocInfo + XMP metadata rules | M1 |
 | F-PDF-size-budget | 50 MB output warning | M1 |

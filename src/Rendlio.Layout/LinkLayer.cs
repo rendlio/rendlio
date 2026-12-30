@@ -50,6 +50,7 @@ public sealed class LinkLayer
         ArgumentNullException.ThrowIfNull(workbook);
         ArgumentNullException.ThrowIfNull(report);
 
+        RecordDrawings(sheet, report);
         if (sheet.Hyperlinks.Count + sheet.LinkFormulas.Count > 0)
         {
             var targets = new LinkTargets(workbook.Sheets, workbook.DefinedNames);
@@ -70,6 +71,7 @@ public sealed class LinkLayer
     /// <returns>The links that can be clicked, or <see langword="null"/> for a sheet without any.</returns>
     internal SheetLinks? For(Sheet sheet)
     {
+        RecordDrawings(sheet, _report);
         if (sheet.Hyperlinks.Count + sheet.LinkFormulas.Count == 0)
         {
             return null;
@@ -132,6 +134,46 @@ public sealed class LinkLayer
     /// <summary>Records that links of a sheet found no room any more.</summary>
     /// <param name="sheet">The sheet.</param>
     internal void Full(Sheet sheet) => RecordFull(sheet, _report);
+
+    /// <summary>
+    /// One entry for every picture and shape that is a link and prints: the PDF has none of these yet
+    /// (§15.3).
+    /// </summary>
+    private static void RecordDrawings(Sheet sheet, ReportBuilder report)
+    {
+        foreach (DrawingFrame frame in sheet.Drawings)
+        {
+            if (frame is { Hidden: false, PrintsWithSheet: true })
+            {
+                Record(frame, frame.Linked);
+                Members(frame, frame.Content as GroupContent);
+            }
+        }
+
+        void Members(DrawingFrame frame, GroupContent? group)
+        {
+            foreach (GroupMember member in group?.Members ?? [])
+            {
+                if (!member.Hidden)
+                {
+                    Record(frame with { Name = member.Name ?? frame.Name }, member.Linked);
+                    Members(frame, member.Content as GroupContent);
+                }
+            }
+        }
+
+        void Record(DrawingFrame frame, bool linked)
+        {
+            if (linked)
+            {
+                report.Add(
+                    Features.F_LAY_DrawingLinks,
+                    FeatureStatus.Approximated,
+                    DrawingFrames.Locate(sheet, frame),
+                    HyperlinkDetails.OnADrawing);
+            }
+        }
+    }
 
     private static bool Overfull(Sheet sheet) =>
         sheet.LinkFormulas.Count > MaxAreas || sheet.Hyperlinks.Count > MaxAreas;

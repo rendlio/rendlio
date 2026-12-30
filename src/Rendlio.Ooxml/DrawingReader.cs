@@ -71,6 +71,7 @@ public static class DrawingReader
     private const string RowElement = "row";
     private const string RowOffsetElement = "rowOff";
     private const string NonVisualPropertiesElement = "cNvPr";
+    private const string HyperlinkClickElement = "hlinkClick";
     private const string ShapeNonVisualPropertiesElement = "cNvSpPr";
     private const string ConnectorNonVisualPropertiesElement = "cNvCxnSpPr";
     private const string NonVisualShapePropertiesElement = "nvSpPr";
@@ -354,6 +355,7 @@ public static class DrawingReader
         GraphicFrameContent graphic = GraphicFrameContent.None;
         string? name = null;
         bool hidden = false;
+        bool linked = false;
         string? chartPart = null;
         string? imagePart = null;
         PictureSource source = PictureSource.None;
@@ -449,6 +451,7 @@ public static class DrawingReader
                                 graphic = member.Graphic;
                                 name = member.Name;
                                 hidden = member.Hidden;
+                                linked = member.Linked;
                                 chartPart = member.ChartPartName;
                                 imagePart = member.ImagePartName;
                                 source = member.Source;
@@ -489,7 +492,10 @@ public static class DrawingReader
             tiled,
             constructs,
             svgSource,
-            svgPart);
+            svgPart)
+        {
+            Linked = linked,
+        };
     }
 
     /// <summary>
@@ -540,6 +546,7 @@ public static class DrawingReader
     {
         string? name = null;
         bool hidden = false;
+        bool linked = false;
         bool textBox = false;
         ShapeGeometry? geometry = null;
         ShapeTransform? transform = null;
@@ -559,7 +566,7 @@ public static class DrawingReader
             switch (reader.LocalName)
             {
                 case NonVisualShapePropertiesElement:
-                    (name, hidden, textBox, _, _) = ReadNonVisual(reader, report, where, drawingMl);
+                    (name, hidden, linked, textBox, _, _) = ReadNonVisual(reader, report, where, drawingMl);
                     return true;
 
                 case ShapePropertiesElement:
@@ -590,7 +597,10 @@ public static class DrawingReader
             new ShapeContent(geometry, transform, fill, line, effects, style, text),
             null,
             null,
-            PictureSource.None);
+            PictureSource.None)
+        {
+            Linked = linked,
+        };
     }
 
     /// <summary>Reads one <c>xdr:cxnSp</c> (FS-19 §8), leaving the reader on its end tag.</summary>
@@ -603,6 +613,7 @@ public static class DrawingReader
     {
         string? name = null;
         bool hidden = false;
+        bool linked = false;
         ShapeConnection? start = null;
         ShapeConnection? end = null;
         ShapeGeometry? geometry = null;
@@ -622,7 +633,7 @@ public static class DrawingReader
             switch (reader.LocalName)
             {
                 case NonVisualConnectorPropertiesElement:
-                    (name, hidden, _, start, end) = ReadNonVisual(reader, report, where, drawingMl);
+                    (name, hidden, linked, _, start, end) = ReadNonVisual(reader, report, where, drawingMl);
                     return true;
 
                 case ShapePropertiesElement:
@@ -649,7 +660,10 @@ public static class DrawingReader
             new ConnectorContent(geometry, transform, fill, line, effects, style, start, end),
             null,
             null,
-            PictureSource.None);
+            PictureSource.None)
+        {
+            Linked = linked,
+        };
     }
 
     /// <summary>Reads one <c>xdr:grpSp</c> (FS-19 §9), leaving the reader on its end tag.</summary>
@@ -670,6 +684,7 @@ public static class DrawingReader
     {
         string? name = null;
         bool hidden = false;
+        bool linked = false;
         ShapeTransform? transform = null;
         ShapeFill? fill = null;
         ShapeEffects effects = ShapeEffects.None;
@@ -685,7 +700,7 @@ public static class DrawingReader
             switch (reader.LocalName)
             {
                 case NonVisualGroupPropertiesElement:
-                    (name, hidden, _, _, _) = ReadNonVisual(reader, report, where, drawingMl);
+                    (name, hidden, linked, _, _, _) = ReadNonVisual(reader, report, where, drawingMl);
                     return true;
 
                 case GroupShapePropertiesElement:
@@ -723,7 +738,10 @@ public static class DrawingReader
             new GroupContent(transform, fill, effects, members),
             null,
             null,
-            PictureSource.None);
+            PictureSource.None)
+        {
+            Linked = linked,
+        };
     }
 
     /// <summary>
@@ -740,6 +758,7 @@ public static class DrawingReader
     private static (
         string? Name,
         bool Hidden,
+        bool Linked,
         bool TextBox,
         ShapeConnection? Start,
         ShapeConnection? End)
@@ -751,6 +770,7 @@ public static class DrawingReader
     {
         string? name = null;
         bool hidden = false;
+        bool linked = false;
         bool textBox = false;
         ShapeConnection? start = null;
         ShapeConnection? end = null;
@@ -771,7 +791,12 @@ public static class DrawingReader
                         "cNvPr/@hidden",
                         report,
                         where);
-                    return false;
+                    XmlSubtree.Children(reader, () =>
+                    {
+                        linked |= IsLink(reader);
+                        return false;
+                    });
+                    return true;
 
                 case ShapeNonVisualPropertiesElement:
                     textBox = XmlAttributes.ReadBoolean(
@@ -790,8 +815,17 @@ public static class DrawingReader
             }
         });
 
-        return (name, hidden, textBox, start, end);
+        return (name, hidden, linked, textBox, start, end);
     }
+
+    /// <summary>
+    /// Whether the element makes its frame a link (FS-03 §15.3): an <c>a:hlinkClick</c> that names a
+    /// relationship. One with an empty <c>@r:id</c> names no target.
+    /// </summary>
+    private static bool IsLink(XmlReader reader) =>
+        IsDrawingMl(reader)
+        && string.Equals(reader.LocalName, HyperlinkClickElement, StringComparison.Ordinal)
+        && reader.GetAttribute("id", OoxmlNamespaces.OfficeDocumentRelationships) is { Length: > 0 };
 
     /// <summary>Reads an <c>xdr:cNvCxnSpPr</c>'s two attachment elements (FS-19 §8).</summary>
     private static (ShapeConnection? Start, ShapeConnection? End) ReadConnections(
@@ -967,7 +1001,8 @@ public static class DrawingReader
         string? chart = null;
         string? image = null;
         PictureSource source = PictureSource.None;
-        bool named = false;
+        bool linked = false;
+        int? properties = null;
 
         PictureFacts? facts = frame == DrawingFrameKind.Picture
             ? new PictureFacts(reader.Depth, drawingMl, places: !anchored)
@@ -1000,12 +1035,12 @@ public static class DrawingReader
             // in DrawingML's, and the filter would drop it on the floor.
             svg?.Visit(reader);
 
-            if (!named
+            if (properties is null
                 && IsDrawing(reader)
                 && string.Equals(reader.LocalName, NonVisualPropertiesElement, StringComparison.Ordinal))
             {
                 // The FIRST one, which is this frame's own.
-                named = true;
+                properties = reader.Depth;
                 name = reader.GetAttribute(NameAttribute);
                 hidden = XmlAttributes.ReadBoolean(
                     reader.GetAttribute(HiddenAttribute),
@@ -1019,6 +1054,8 @@ public static class DrawingReader
             {
                 continue;
             }
+
+            linked |= reader.Depth == properties + 1 && IsLink(reader);
 
             if (graphic != GraphicFrameContent.None
                 && string.Equals(reader.LocalName, GraphicDataElement, StringComparison.Ordinal))
@@ -1080,7 +1117,7 @@ public static class DrawingReader
                     svg?.PartName);
 
             return new FrameContent(
-                new GroupMember(frame, graphic, name, hidden, grouped, chart, image, source),
+                new GroupMember(frame, graphic, name, hidden, grouped, chart, image, source) { Linked = linked },
                 facts?.Transform,
                 facts?.Crop,
                 facts?.Tiled ?? false,

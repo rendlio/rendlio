@@ -424,6 +424,52 @@ public sealed class MediaPartsTests
         result.Feature(Features.F_IMG_Metafile, FeatureStatus.Unsupported).Count.ShouldBe(1);
     }
 
+    /// <summary>What hangs on the sheet beside its legacy drawing, and how many metafiles are named.</summary>
+    [Theory]
+    [InlineData("oleObject", 1)]
+    [InlineData("control", 1)]
+    [InlineData("package", 1)]
+    [InlineData("comments", 0)]
+    public void The_metafile_an_embedded_object_shows_itself_by_is_named(string neighbour, int named)
+    {
+        // Excel prints it, and nothing of it is on our page. Without an object on the sheet the same
+        // picture is the background of a note or stands in a header, which have entries of their own.
+        WorksheetRunResult result = Run(WithLegacyDrawing(neighbour, "xl/media/image1.emf"));
+
+        result.Count(ParseWarnings.MetafileNotRendered).ShouldBe(named);
+        FeatureEntry[] entries = [.. result.Features.Where(static entry => entry.Id == Features.F_IMG_Metafile)];
+        entries.Sum(static entry => entry.Count).ShouldBe(named);
+        entries.ShouldAllBe(static entry => entry.Status == FeatureStatus.Unsupported
+            && entry.Locations.Single().ObjectId == "xl/media/image1.emf");
+    }
+
+    [Fact]
+    public void A_raster_an_embedded_object_shows_itself_by_is_not_called_a_metafile()
+    {
+        // The object's own entry says that it is not drawn.
+        WorksheetRunResult result = Run(WithLegacyDrawing("oleObject", "xl/media/image1.png"));
+
+        result.Features.ShouldNotContain(static entry =>
+            entry.Id == Features.F_IMG_Metafile || entry.Id == Features.F_IMG_Transcode);
+        result.Feature(Features.F_PARSE_EmbeddedObjects, FeatureStatus.Unsupported).Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public void A_metafile_that_is_a_picture_and_an_objects_too_is_named_once()
+    {
+        WorksheetRunResult result = Run(WithLegacyDrawing(
+            "oleObject",
+            "xl/media/image1.emf",
+            [Rel.Office("rId3", "drawing", "../drawings/drawing1.xml")],
+            ("xl/drawings/drawing1.xml", "<wsDr/>"),
+            (
+                "xl/drawings/_rels/drawing1.xml.rels",
+                TestPackage.Rels(Rel.Office("rId1", "image", "../media/image1.emf")))));
+
+        result.Count(ParseWarnings.MetafileNotRendered).ShouldBe(1);
+        result.Feature(Features.F_IMG_Metafile, FeatureStatus.Unsupported).Count.ShouldBe(1);
+    }
+
     [Fact]
     public void A_relationship_pointing_at_nothing_reports_no_picture()
     {
@@ -458,6 +504,29 @@ public sealed class MediaPartsTests
 
     private static byte[] Anchored(string partName, string? contentType, bool withMedia = true) =>
         TestPackage.WithAnchoredMedia(partName, contentType, withMedia);
+
+    /// <summary>A sheet with a legacy drawing that has a picture, and one other part beside it.</summary>
+    private static byte[] WithLegacyDrawing(
+        string neighbour,
+        string media,
+        IEnumerable<Rel>? more = null,
+        params (string Name, string Content)[] extra) =>
+        TestPackage.WithWorksheetBody(
+            """<sheetData/><legacyDrawing r:id="rId1"/>""",
+            [
+                Rel.Office("rId1", "vmlDrawing", "../drawings/vmlDrawing1.vml"),
+                Rel.Office("rId2", neighbour, "../neighbour1.bin"),
+                .. more ?? [],
+            ],
+            [
+                ("xl/drawings/vmlDrawing1.vml", "<xml/>"),
+                (
+                    "xl/drawings/_rels/vmlDrawing1.vml.rels",
+                    TestPackage.Rels(Rel.Office("rId1", "image", "../media/" + Path.GetFileName(media)))),
+                (media, NotAnImage),
+                ("xl/neighbour1.bin", NotAnImage),
+                .. extra,
+            ]);
 
     private static WorksheetRunResult Run(byte[] container) => WorksheetRun.Build(container);
 

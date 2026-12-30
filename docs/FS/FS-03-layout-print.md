@@ -862,7 +862,7 @@ One set of metrics serves every print area of a sheet, because a grown height is
 
 **What RE-1228 changed here.** `docs/FS/FS-19-drawing-shapes.md` states what is drawn *inside* a `frameRect` — the geometry, the fills, the lines, the text bodies and the groups — while this section keeps the anchor → rectangle maths the bullets above are, which FS-19 §3 and §10 are stated on top of. Its z-order is FS-19 §9.2, which is what §12 item 7 now carries. Nothing in the bullets above moved, and RE-1162's rendering phases are what fill the layer: phase 4a is the first of them to land, and which kinds it draws and which it still leaves to the report is "What this pass does today" below.
 
-**Worksheets only: a chartsheet's drawing is not read, and that is a narrowing rather than an oversight.** `Sheet.Drawings` is empty for every `SheetKind` other than `Worksheet`, because the drawing part is reached through the worksheet reader and a chartsheet does not go through it. Nothing at this milestone could consume one if it were read: §4.2(e) is a used-range rule and §4's used range is a worksheet's, `PrintRegions` returns no regions at all for a non-worksheet, and §4.3 gives a chartsheet its full page only from M1S. Reading it now would put frames on the model ahead of the section that states what they are for, which FS-00 §15 rule 2 forbids; the chartsheet arm therefore lands with §4.3's, and the one thing it needs from here — the anchor → rectangle maths — is already written and kind-agnostic.
+**Worksheets only: a chartsheet's drawing is not read, and that is a narrowing rather than an oversight.** `Sheet.Drawings` is empty for every `SheetKind` other than `Worksheet`, because the drawing part is reached through the worksheet reader and a chartsheet does not go through it. (The chart on it is found in the package and reported by FS-05 §12, without a frame.) Nothing at this milestone could consume one if it were read: §4.2(e) is a used-range rule and §4's used range is a worksheet's, `PrintRegions` returns no regions at all for a non-worksheet, and §4.3 gives a chartsheet its full page only from M1S. Reading it now would put frames on the model ahead of the section that states what they are for, which FS-00 §15 rule 2 forbids; the chartsheet arm therefore lands with §4.3's, and the one thing it needs from here — the anchor → rectangle maths — is already written and kind-agnostic.
 
 **`colX`/`rowY` are §2's and §3's metrics over the whole sheet**, and which heights they are taken at is the paragraph above: §3.1's *base* ones for §4.2(e), the paginated grid's grown ones for the page mapping (~~OPEN-51~~). What that distinction can move is bounded and worth restating: a `twoCellAnchor` — every frame Excel writes for a picture or a chart placed on the grid — names its corners as cells, so no height enters its *cell* coverage either way; its *rectangle* does differ, and that is the half the page mapping spends.
 
@@ -909,7 +909,7 @@ The two rows that could have gone the other way are `F-LAY-smartart` and `F-LAY-
 
 ## 15. Links
 
-A link of a cell becomes an area of the page that can be clicked (FS-08 §3.3); FS-07 §4.1 writes it. It changes nothing that is drawn. Links on pictures and shapes are not made (FS-19 OPEN-52 for the ones in their text). A run that makes pictures of its pages (`--format png`) has nothing to click and leaves this section out, report entries included.
+A link of a cell becomes an area of the page that can be clicked (FS-08 §3.3); FS-07 §4.1 writes it. It changes nothing that is drawn. A link on a picture or a shape is not made yet: §15.3. A run that makes pictures of its pages (`--format png`) has nothing to click and leaves this section out, report entries included.
 
 Everything about Excel here was read out of its own PDFs, 16.0.20625 on 2026-12-30: the workbook of `LAY/links`, five probe workbooks, and the nineteen public test workbooks whose PDF has links.
 
@@ -938,6 +938,10 @@ The area covers the cells of the link on every page that shows them, the repeate
 Excel's areas are smaller: one for each line of text, as long as the text, and one without any width for a cell that shows nothing. Ours is the whole cell, which is easier to hit and lets an empty one be clicked too. Of a link over several cells only the cells count, not a text that runs out of them.
 
 A document has at most 100,000 areas, and no more than that many links of a sheet are looked at; Excel allows a sheet 65,530. What finds no room is `F-PARSE-hyperlinks` `approximated`, once for its sheet.
+
+### 15.3 Links of pictures and shapes
+
+A picture or a shape is a link if its own `xdr:cNvPr` states an `a:hlinkClick` with an `@r:id` that is not empty; a member of a group is asked for itself. Excel writes an area over the whole of it, to a web address as well as to a place in the workbook (read out of its PDFs of three public test workbooks, 2026-12-30). We write none. Each one that prints is `F-LAY-drawing-links` `approximated`, located like the frame: the picture is on the page and cannot be clicked. One that is hidden or does not print with its sheet has nothing to click and no entry. A link in the text of a shape is FS-19 OPEN-52's.
 
 ## Feature registry entries
 
@@ -987,10 +991,11 @@ All ids live in `spec/features.yaml` before implementation (CONTRIBUTING.md rule
 | F-LAY-comments-print | Printed cell comments (`cellComments` ≠ none) | M6 |
 | F-LAY-background | Sheet background image (detected, never printed) | M1 |
 | F-LAY-chartsheet | Chartsheet single-page print | M1S |
-| F-LAY-shape | DrawingML autoshape (`xdr:sp`) drawn in its anchor rectangle (consumed; owned by FS-19) | M1S |
-| F-LAY-textbox | DrawingML text box (`xdr:sp` with `txBox`) and its text body (consumed; owned by FS-19) | M1S |
-| F-LAY-connector | DrawingML connector (`xdr:cxnSp`) drawn in its anchor rectangle (consumed; owned by FS-19) | M1S |
-| F-LAY-group-shape | DrawingML group shape (`xdr:grpSp`) and its child transform (consumed; owned by FS-19) | M1S |
+| F-LAY-drawing-links | Links of pictures and shapes in the PDF | M4 |
+| F-LAY-shape | DrawingML autoshape (`xdr:sp`) drawn in its anchor rectangle (consumed; owned by FS-19) | M1 |
+| F-LAY-textbox | DrawingML text box (`xdr:sp` with `txBox`) and its text body (consumed; owned by FS-19) | M1 |
+| F-LAY-connector | DrawingML connector (`xdr:cxnSp`) drawn in its anchor rectangle (consumed; owned by FS-19) | M1 |
+| F-LAY-group-shape | DrawingML group shape (`xdr:grpSp`) and its child transform (consumed; owned by FS-19) | M1 |
 | F-LAY-smartart | SmartArt diagram frame (`xdr:graphicFrame` over diagram `graphicData`) | M1S |
 | F-LAY-form-control | Form-control shapes in a worksheet drawing (button, checkbox, list box) | M1S |
 

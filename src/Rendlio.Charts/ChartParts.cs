@@ -61,10 +61,18 @@ public static class ChartParts
     /// <c>convert</c> run's unconsumed chart parts get.
     /// </summary>
     public const string NotRenderedDetail =
-        "A chart is present and nothing is drawn in its frame (FS-05 §12). Chart rendering arrives "
-        + "family by family; until a part's family lands, the area the chart occupies is left as "
-        + "the sheet beneath it renders, and each construct the chart part carries is reported "
-        + "separately so that a report read on ids alone names what was lost.";
+        "A chart is present and is not drawn (FS-05 §12): its family is not drawn yet, or its sheet is "
+        + "not printed, which no chart sheet is yet (FS-01 §4.9), or nothing places it on a page. Each "
+        + "construct the chart part carries is reported separately so that a report read on ids alone "
+        + "names what was lost.";
+
+    /// <summary>
+    /// The <c>detail</c> for a chart on a chart sheet the run was not asked to print. It is
+    /// <c>skipped</c>, as the sheet itself is.
+    /// </summary>
+    public const string LeftOutDetail =
+        "A chart stands on a chart sheet outside the print selection (FS-01 §4.9). Nothing was asked of "
+        + "the sheet, so nothing that would have printed is missing.";
 
     /// <summary>
     /// The <c>detail</c> §12's sentence carries under a verb that runs no LAYOUT stage.
@@ -191,6 +199,7 @@ public static class ChartParts
 
         var ledger = new ChartDetectionLedger();
         var seen = new HashSet<string>(OpcPartName.Comparer);
+        ILookup<string, string> sheets = SheetsOf(graph);
 
         foreach (GraphPart part in graph.OfRole(PartRole.Chart))
         {
@@ -215,10 +224,23 @@ public static class ChartParts
                 // NullReferenceException in a stage FS-12 §10.4 makes unconditional.
                 ?? ChartDetection.Empty;
 
-            ledger.Record(entry.Name, detection);
+            ledger.Record(entry.Name, detection, [.. sheets[entry.Name]]);
         }
 
         return ledger;
+    }
+
+    /// <summary>The sheets each chart stands on, all by part name: chart, drawing, sheet.</summary>
+    private static ILookup<string, string> SheetsOf(OpcPartGraph graph)
+    {
+        ILookup<string, string> drawings = graph.OfRole(PartRole.Drawing)
+            .Where(static part => part.Part is not null)
+            .ToLookup(static part => part.Part!.Name, static part => part.Source, OpcPartName.Comparer);
+
+        return graph.OfRole(PartRole.Chart)
+            .Where(static part => part.Part is not null)
+            .SelectMany(part => drawings[part.Source], static (part, sheet) => (Chart: part.Part!.Name, Sheet: sheet))
+            .ToLookup(static one => one.Chart, static one => one.Sheet, OpcPartName.Comparer);
     }
 
     /// <summary>
@@ -511,6 +533,12 @@ public static class ChartParts
 
                 case "grouping":
                     _grouping = reader.GetAttribute("val");
+                    if (_plot is null && IsStacked(_grouping))
+                    {
+                        // A 3-D bar or area chart: one of the other families, and stacked.
+                        Record(ChartConstruct.Stacked);
+                    }
+
                     break;
 
                 // ---- one element, one row ----
@@ -689,8 +717,7 @@ public static class ChartParts
         /// </remarks>
         private static ChartConstruct Family(string element, string? barDirection, string? grouping)
         {
-            bool stacked = string.Equals(grouping, "stacked", StringComparison.Ordinal)
-                || string.Equals(grouping, "percentStacked", StringComparison.Ordinal);
+            bool stacked = IsStacked(grouping);
 
             return element switch
             {
@@ -707,6 +734,8 @@ public static class ChartParts
                 _ => ChartConstruct.Other,
             };
         }
+
+        private static bool IsStacked(string? grouping) => grouping is "stacked" or "percentStacked";
 
         private void Axis(ChartConstruct construct)
         {

@@ -27,6 +27,8 @@ public sealed class OpcPartGraphTests
         { "table", PartRole.Table },
         { "oleObject", PartRole.EmbeddedObject },
         { "control", PartRole.EmbeddedObject },
+        { "package", PartRole.EmbeddedObject },
+        { "chartsheet", PartRole.Chartsheet },
         { "calcChain", PartRole.CalcChain },
     };
 

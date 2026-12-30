@@ -63,7 +63,14 @@ public enum MediaFormat
 /// commits to what each part is, and the extension is what a codec sniffer has before it opens a
 /// byte; both are read, in that order. Nothing here decompresses a media part — §1.2 rule 3, and
 /// the reason a hostile EMF cannot reach a decoder through this stage.</para>
-/// <para><b>Drawing-sourced parts only.</b> §2.1 reaches <c>xl/media/*</c> through
+/// <para><b>And the metafiles of embedded objects.</b> An embedded object and an ActiveX control show
+/// themselves by a picture, nearly always an EMF, which hangs on the sheet's legacy drawing and not on
+/// its <c>drawing</c> part. Excel prints it, so <see cref="Report"/> names it under the same code and id
+/// as an anchored one (RE-1933). The object has its own entry beside it
+/// (<see cref="DetectOnlyParts"/>), as an EMF picture has one for the frame and one for the bytes. A
+/// metafile on the legacy drawing of a sheet without any such object is a note's background or the
+/// picture of a header, which other sections own, and nothing is said about it here.</para>
+/// <para><b>Drawing-sourced parts only, for everything else.</b> §2.1 reaches <c>xl/media/*</c> through
 /// <c>xl/drawings/drawingN.xml</c>, and an <c>image</c> relationship declared by some other part is
 /// a different construct with a different owner: a worksheet's is the sheet background, reported by
 /// FS-03 §10 as <c>W3015</c> + <c>F-LAY-background</c> (and reporting it here as well would put two
@@ -76,7 +83,7 @@ public enum MediaFormat
 /// <see cref="PartReadMode.Detected"/> and <see cref="PartRole.Unknown"/>, so a chart's own
 /// <c>.rels</c> are read and its picture fill does arrive here. It is no longer a silence either:
 /// FS-05 §12 reports the chart it belongs to — <b>W4021</b> and a <c>features[]</c> entry per
-/// construct — so the hand-off has somewhere to land. <see cref="Report"/> therefore matches each image's
+/// construct — so the hand-off has somewhere to land. <see cref="FromDrawings"/> therefore matches each image's
 /// <see cref="GraphPart.Source"/> — a part <em>name</em> — against the names of the parts whose role
 /// is <see cref="PartRole.Drawing"/>. Both negative arms are pinned:
 /// <c>MediaPartsTests.A_worksheet_sourced_image_is_left_to_FS_03</c> and
@@ -104,9 +111,9 @@ public enum MediaFormat
 public static class MediaParts
 {
     private const string MetafileDetail =
-        "An EMF/WMF vector metafile is present and nothing is drawn in its anchor rectangle "
-        + "(FS-01 §2.1). Vector metafile rendering is out of scope permanently, so this is the "
-        + "final reading rather than a milestone gap.";
+        "An EMF/WMF vector metafile is present, as a picture or as what an embedded object or a control "
+        + "shows, and nothing is drawn in its anchor rectangle (FS-01 §2.1). Vector metafile rendering "
+        + "is out of scope permanently, so this is the final reading rather than a milestone gap.";
 
     private const string UnrecognisedDetail =
         "An anchored picture's media part is declared as a format FS-01 §2.1 names neither as a "
@@ -179,8 +186,9 @@ public static class MediaParts
         }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
-    /// Reports every drawing-anchored media part whose declared format no stage opens — a metafile,
-    /// or a format §2.1 does not name. A pass-through or raster part is the images module's.
+    /// Reports every media part whose declared format no stage opens: a drawing-anchored metafile or
+    /// format §2.1 does not name, and the metafile an embedded object or a control shows itself by. A
+    /// pass-through or raster part is the images module's.
     /// </summary>
     /// <param name="graph">The part graph, from <see cref="OpcPartGraph.Build"/>.</param>
     /// <param name="report">The run accumulator.</param>
@@ -195,7 +203,8 @@ public static class MediaParts
         ArgumentNullException.ThrowIfNull(graph);
         ArgumentNullException.ThrowIfNull(report);
 
-        foreach (string name in FromDrawings(graph))
+        IReadOnlyList<string> anchored = FromDrawings(graph);
+        foreach (string name in anchored)
         {
             var where = ReportLocation.ForObject(null, name);
             (MediaFormat format, string codec) = Classify(graph.ContentTypes.For(name), name);
@@ -214,12 +223,7 @@ public static class MediaParts
                     break;
 
                 case MediaFormat.Metafile:
-                    report.Warn(
-                        ParseWarnings.MetafileNotRendered,
-                        WarningSeverity.Warn,
-                        [name, codec],
-                        where);
-                    report.Add(Features.F_IMG_Metafile, FeatureStatus.Unsupported, where, MetafileDetail);
+                    ReportMetafile(name, codec, report);
                     break;
 
                 case MediaFormat.Unrecognised:
@@ -263,6 +267,22 @@ public static class MediaParts
                     break;
             }
         }
+
+        foreach (string name in OfObjects(graph).Except(anchored, OpcPartName.Comparer))
+        {
+            (MediaFormat format, string codec) = Classify(graph.ContentTypes.For(name), name);
+            if (format == MediaFormat.Metafile)
+            {
+                ReportMetafile(name, codec, report);
+            }
+        }
+    }
+
+    private static void ReportMetafile(string name, string codec, ReportBuilder report)
+    {
+        var where = ReportLocation.ForObject(null, name);
+        report.Warn(ParseWarnings.MetafileNotRendered, WarningSeverity.Warn, [name, codec], where);
+        report.Add(Features.F_IMG_Metafile, FeatureStatus.Unsupported, where, MetafileDetail);
     }
 
     /// <summary>
@@ -288,12 +308,28 @@ public static class MediaParts
     public static IReadOnlyList<string> FromDrawings(OpcPartGraph graph)
     {
         ArgumentNullException.ThrowIfNull(graph);
+        return ImagesOf(graph, graph.OfRole(PartRole.Drawing));
+    }
 
-        // The part names of every drawing in the package, so the source filter below is a lookup
-        // rather than a scan per image. A drawing whose own target the container does not hold has
-        // no name to embed anything by, so it contributes nothing.
-        var drawings = new HashSet<string>(OpcPartName.Comparer);
-        foreach (GraphPart part in graph.OfRole(PartRole.Drawing))
+    /// <summary>
+    /// The pictures of the embedded objects and controls: every <c>image</c> part that hangs on the legacy
+    /// drawing of a sheet which has such an object, once each.
+    /// </summary>
+    private static List<string> OfObjects(OpcPartGraph graph)
+    {
+        HashSet<string> sheets = new(
+            graph.OfRole(PartRole.EmbeddedObject).Select(static part => part.Source),
+            OpcPartName.Comparer);
+        return ImagesOf(graph, graph.OfRole(PartRole.VmlDrawing).Where(part => sheets.Contains(part.Source)));
+    }
+
+    private static List<string> ImagesOf(OpcPartGraph graph, IEnumerable<GraphPart> sources)
+    {
+        // The part names of the sources, so the filter below is a lookup rather than a scan per image. A
+        // drawing whose own target the container does not hold has no name to embed anything by, so it
+        // contributes nothing.
+        HashSet<string> drawings = new(OpcPartName.Comparer);
+        foreach (GraphPart part in sources)
         {
             if (part.Part is not null)
             {

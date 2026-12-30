@@ -80,6 +80,18 @@ public sealed class ChartPartsTests
         },
         { "doughnutChart", ChartConstruct.Other, Features.F_CHT_Other, Plot("<c:doughnutChart/>") },
         { "bar3DChart", ChartConstruct.Other, Features.F_CHT_Other, Plot("<c:bar3DChart/>") },
+        {
+            "bar3DChart with grouping stacked",
+            ChartConstruct.Stacked,
+            Features.F_CHT_Stacked,
+            Plot("""<c:bar3DChart><c:barDir val="col"/><c:grouping val="stacked"/></c:bar3DChart>""")
+        },
+        {
+            "area3DChart with grouping percentStacked, which is another family as well",
+            ChartConstruct.Other,
+            Features.F_CHT_Other,
+            Plot("""<c:area3DChart><c:grouping val="percentStacked"/></c:area3DChart>""")
+        },
         { "valAx", ChartConstruct.AxisValue, Features.F_CHT_AxisValue, Plot("<c:valAx/>") },
         { "catAx", ChartConstruct.AxisCategory, Features.F_CHT_AxisCategory, Plot("<c:catAx/>") },
         { "dateAx", ChartConstruct.DateAxis, Features.F_CHT_DateAxis, Plot("<c:dateAx/>") },

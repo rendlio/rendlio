@@ -21,6 +21,12 @@ public enum PartRole
     /// <summary>A worksheet part (§3 streams it).</summary>
     Worksheet,
 
+    /// <summary>
+    /// A chart sheet part (§4.9). Not opened, because the sheet prints no page yet; followed, so that the
+    /// chart on it is found and reported.
+    /// </summary>
+    Chartsheet,
+
     /// <summary>The shared-string table.</summary>
     SharedStrings,
 
@@ -80,7 +86,10 @@ public enum PartRole
     /// <summary>A comments or threaded-comments part (§2.2) — W1013.</summary>
     Comments,
 
-    /// <summary>A legacy VML drawing carrying note shapes (§2.2) — W1013.</summary>
+    /// <summary>
+    /// A legacy VML drawing carrying note shapes, and the pictures of embedded objects and controls
+    /// (§2.2) — W1013. Not opened, but its relationships are read: see <see cref="MediaParts"/>.
+    /// </summary>
     VmlDrawing,
 
     /// <summary>

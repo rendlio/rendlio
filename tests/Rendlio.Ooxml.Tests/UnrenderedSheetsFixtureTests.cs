@@ -32,7 +32,7 @@ public sealed class UnrenderedSheetsFixtureTests
         WorksheetRunResult result = Run(selection: null);
 
         result.Has(ParseWarnings.SheetNotRendered).ShouldBeFalse();
-        result.Count(ParseWarnings.UnknownPart).ShouldBe(3);
+        result.Count(ParseWarnings.UnknownPart).ShouldBe(2);
         result.ExitCode.ShouldBe(1);
         result.Status.ShouldBe(ReportStatus.Warnings);
     }

@@ -629,6 +629,55 @@ public sealed class DrawingReaderTests
     }
 
     /// <summary>One anchored picture over the resolvable relationship, for the cap assertions.</summary>
+    /// <summary>What an <c>xdr:cNvPr</c> holds, and whether the frame is a link by it (FS-03 §15.3).</summary>
+    [Theory]
+    [InlineData("""<a:hlinkClick r:id="rId9"/>""", true)]
+    [InlineData("""<a:extLst/><a:hlinkClick r:id="rId9" tooltip="x"/>""", true)]
+    [InlineData("""<a:hlinkClick r:id=""/>""", false)]
+    [InlineData("<a:hlinkClick/>", false)]
+    [InlineData("""<a:hlinkHover r:id="rId9"/>""", false)]
+    [InlineData("""<a:extLst><a:ext><a:hlinkClick r:id="rId9"/></a:ext></a:extLst>""", false)]
+    [InlineData("", false)]
+    public void A_picture_and_every_kind_of_shape_say_whether_they_are_a_link(string properties, bool linked)
+    {
+        string own = $"""<xdr:cNvPr id="2" name="N">{properties}</xdr:cNvPr>""";
+        string[] contents =
+        [
+            $"<xdr:pic><xdr:nvPicPr>{own}<xdr:cNvPicPr/></xdr:nvPicPr><xdr:blipFill><a:blip/></xdr:blipFill></xdr:pic>",
+            $"<xdr:sp><xdr:nvSpPr>{own}<xdr:cNvSpPr/></xdr:nvSpPr></xdr:sp>",
+            $"""<xdr:sp><xdr:nvSpPr>{own}<xdr:cNvSpPr txBox="1"/></xdr:nvSpPr></xdr:sp>""",
+            $"<xdr:cxnSp><xdr:nvCxnSpPr>{own}<xdr:cNvCxnSpPr/></xdr:nvCxnSpPr></xdr:cxnSp>",
+            $"<xdr:grpSp><xdr:nvGrpSpPr>{own}<xdr:cNvGrpSpPr/></xdr:nvGrpSpPr></xdr:grpSp>",
+        ];
+
+        foreach (string content in contents)
+        {
+            Read(Root(Anchor("oneCellAnchor", From(0, 0, 0, 0) + Ext(1, 1) + content)))
+                .Frames.ShouldHaveSingleItem().Linked.ShouldBe(linked, content);
+
+            // The same content in a group: the member is the link, and the group is not.
+            DrawingFrame group = Read(Root(Anchor(
+                    "oneCellAnchor",
+                    From(0, 0, 0, 0) + Ext(1, 1)
+                    + $"""<xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id="9" name="G"/></xdr:nvGrpSpPr>{content}</xdr:grpSp>""")))
+                .Frames.ShouldHaveSingleItem();
+            group.Linked.ShouldBeFalse(content);
+            group.Content.ShouldBeOfType<GroupContent>().Members.ShouldHaveSingleItem().Linked.ShouldBe(linked, content);
+        }
+    }
+
+    [Fact]
+    public void A_link_in_the_text_of_a_shape_does_not_make_the_shape_one()
+    {
+        // FS-19 OPEN-52 has that one.
+        Read(Root(Anchor(
+                "oneCellAnchor",
+                From(0, 0, 0, 0) + Ext(1, 1)
+                + """<xdr:sp><xdr:nvSpPr><xdr:cNvPr id="2" name="N"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:txBody><a:bodyPr/><a:p><a:r>"""
+                + """<a:rPr><a:hlinkClick r:id="rId9"/></a:rPr><a:t>x</a:t></a:r></a:p></xdr:txBody></xdr:sp>""")))
+            .Frames.ShouldHaveSingleItem().Linked.ShouldBeFalse();
+    }
+
     private static string PictureAnchor() => Anchor(
         "oneCellAnchor",
         From(0, 0, 0, 0) + Ext(1, 1)

@@ -506,17 +506,22 @@ public static class WorkbookConversion
         // consumed keeps the section's sentence — a chart on an unselected sheet, one whose anchor
         // states no rectangle, one no graphic frame embeds, and one whose family this milestone does
         // not draw. A part that WAS planned is silent here and carries the renderer's own
-        // occurrences instead, which is how W4021 retires one family at a time.
-        loaded.ChartDetections.Report(report, ChartParts.NotRenderedDetail);
+        // occurrences instead, which is how W4021 retires one family at a time. The chart of a chart
+        // sheet nobody asked for is `skipped`, as the sheet itself is below.
+        var considered = layout.PageMaps.Select(static map => map.SheetIndex).ToHashSet();
+        loaded.ChartDetections.Report(
+            report,
+            ChartParts.NotRenderedDetail,
+            loaded.Chartsheets
+                .Where(sheet => !considered.Contains(sheet.Key))
+                .Select(static sheet => sheet.Value)
+                .ToHashSet(OpcPartName.Comparer));
 
         // FS-01 §4.9, against the selection LAYOUT actually considered rather than a second reading
         // of --sheets: PageMaps carries one entry per sheet the stage walked, so a chartsheet inside
         // the selection is `unsupported` (exit 2) and one outside it is `skipped`. WorkbookInspection
         // passes the whole workbook here because a diagnose excludes nothing; a conversion does.
-        UnrenderedSheets.Report(
-            workbook.Sheets,
-            layout.PageMaps.Select(static map => map.SheetIndex).ToHashSet(),
-            report);
+        UnrenderedSheets.Report(workbook.Sheets, considered, report);
 
         // FS-10 §2's zero-page refusal, both sentences of it, raised here rather than inside
         // SelectPages so that the report it leaves behind can be assembled first. It is the only

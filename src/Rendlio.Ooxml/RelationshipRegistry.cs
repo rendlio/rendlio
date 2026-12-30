@@ -62,6 +62,10 @@ public static class RelationshipRegistry
         // §2.1 — parts read into the model.
         Office("officeDocument", PartRole.Workbook, PartReadMode.Streamed, PartRequirement.Required),
         Office("worksheet", PartRole.Worksheet, PartReadMode.Streamed, PartRequirement.RequiredWhenReferenced),
+
+        // A chart sheet prints no page yet (§4.9), and its part is not opened. Its relationships are
+        // followed, because the chart on it is reported like every other one (FS-05 §12).
+        Office("chartsheet", PartRole.Chartsheet, PartReadMode.Recorded, PartRequirement.Optional),
         Office(
             "sharedStrings",
             PartRole.SharedStrings,
@@ -109,8 +113,8 @@ public static class RelationshipRegistry
             PartRequirement.Optional),
 
         // §2.2 — detected and reported only. Never executed, never followed: the read mode is
-        // Detected for every row here, which is what makes "never followed" structural rather
-        // than a rule each reader has to remember.
+        // Detected for every row here but one, which is what makes "never followed" structural
+        // rather than a rule each reader has to remember.
         new(
             MicrosoftOfficePrefix + "2006/relationships/vbaProject",
             PartRole.VbaProject,
@@ -130,9 +134,15 @@ public static class RelationshipRegistry
             PartRole.Comments,
             PartReadMode.Detected,
             PartRequirement.Optional),
-        Office("vmlDrawing", PartRole.VmlDrawing, PartReadMode.Detected, PartRequirement.Optional),
+
+        // The one: a legacy drawing is not opened either, but its relationships name the pictures by
+        // which embedded objects and controls show themselves (§2.1, MediaParts).
+        Office("vmlDrawing", PartRole.VmlDrawing, PartReadMode.Recorded, PartRequirement.Optional),
         Office("oleObject", PartRole.EmbeddedObject, PartReadMode.Detected, PartRequirement.Optional),
         Office("control", PartRole.EmbeddedObject, PartReadMode.Detected, PartRequirement.Optional),
+
+        // An embedded workbook, document or presentation of Office 2007 and later has this one instead.
+        Office("package", PartRole.EmbeddedObject, PartReadMode.Detected, PartRequirement.Optional),
         Office("calcChain", PartRole.CalcChain, PartReadMode.Detected, PartRequirement.Optional),
 
         // §2.4 — housekeeping. Recorded so the walk accounts for every relationship, never

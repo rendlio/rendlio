@@ -188,8 +188,11 @@ public static class Features
     /// <summary>printed cell comments (cellComments ≠ none) (FS-03, milestone M6).</summary>
     public const string F_LAY_CommentsPrint = "F-LAY-comments-print";
 
-    /// <summary>DrawingML connector (xdr:cxnSp) drawn in its anchor rectangle (FS-19, milestone M1S).</summary>
+    /// <summary>DrawingML connector (xdr:cxnSp) drawn in its anchor rectangle (FS-19, milestone M1).</summary>
     public const string F_LAY_Connector = "F-LAY-connector";
+
+    /// <summary>links of pictures and shapes in the PDF (FS-03, milestone M4).</summary>
+    public const string F_LAY_DrawingLinks = "F-LAY-drawing-links";
 
     /// <summary>fit-to-width/height (FS-03, milestone M1).</summary>
     public const string F_LAY_Fit = "F-LAY-fit";
@@ -200,7 +203,7 @@ public static class Features
     /// <summary>printed gridlines (FS-03, milestone M1).</summary>
     public const string F_LAY_Gridlines = "F-LAY-gridlines";
 
-    /// <summary>DrawingML group shape (xdr:grpSp) and its child transform (FS-19, milestone M1S).</summary>
+    /// <summary>DrawingML group shape (xdr:grpSp) and its child transform (FS-19, milestone M1).</summary>
     public const string F_LAY_GroupShape = "F-LAY-group-shape";
 
     /// <summary>general/left/center/right alignment (FS-03, milestone M1).</summary>
@@ -272,7 +275,7 @@ public static class Features
     /// <summary>fixed scale 10–400 (FS-03, milestone M1).</summary>
     public const string F_LAY_Scale = "F-LAY-scale";
 
-    /// <summary>DrawingML autoshape (xdr:sp) drawn in its anchor rectangle (FS-19, milestone M1S).</summary>
+    /// <summary>DrawingML autoshape (xdr:sp) drawn in its anchor rectangle (FS-19, milestone M1).</summary>
     public const string F_LAY_Shape = "F-LAY-shape";
 
     /// <summary>DrawingML preset geometry outside the tier-1 table, reported and not drawn (FS-19, milestone M1S).</summary>
@@ -290,7 +293,7 @@ public static class Features
     /// <summary>vertical stacked text (255) (FS-03, milestone M1).</summary>
     public const string F_LAY_Stacked = "F-LAY-stacked";
 
-    /// <summary>DrawingML text box (xdr:sp with txBox) and its text body (FS-19, milestone M1S).</summary>
+    /// <summary>DrawingML text box (xdr:sp with txBox) and its text body (FS-19, milestone M1).</summary>
     public const string F_LAY_Textbox = "F-LAY-textbox";
 
     /// <summary>print titles (repeat rows/cols) (FS-03, milestone M1).</summary>
@@ -416,7 +419,7 @@ public static class Features
     /// <summary>cached formula values (normal/shared/array/dataTable) (FS-01, milestone M1).</summary>
     public const string F_PARSE_FormulaCached = "F-PARSE-formula-cached";
 
-    /// <summary>hyperlinks → PDF link annotations (FS-01, milestone M4).</summary>
+    /// <summary>links of cells, hyperlinks and HYPERLINK formulas, that can be clicked in the PDF (FS-01, milestone M1).</summary>
     public const string F_PARSE_Hyperlinks = "F-PARSE-hyperlinks";
 
     /// <summary>inline strings (is) incl. rich runs (FS-01, milestone M1).</summary>
@@ -491,7 +494,7 @@ public static class Features
     /// <summary>PDF encryption (FS-07, milestone OUT).</summary>
     public const string F_PDF_Encryption = "F-PDF-encryption";
 
-    /// <summary>images in both back-ends: PDF XObjects (DCT passthrough / Flate) and the raster draw (FS-07, milestone M1S).</summary>
+    /// <summary>images in both back-ends: PDF XObjects (DCT passthrough / Flate) and the raster draw (FS-07, milestone M1).</summary>
     public const string F_PDF_Images = "F-PDF-images";
 
     /// <summary>canonical IR emission (--emit-ir) (FS-08, milestone M1).</summary>
@@ -581,7 +584,7 @@ public static class Features
     /// <summary>Encrypted / CFB workbook containers (detected M1, rejected; never decrypted) (FS-12, milestone OUT).</summary>
     public const string F_SEC_Encrypted = "F-SEC-encrypted";
 
-    /// <summary>hyperlink scheme allowlist in PDF output (FS-12, milestone M4).</summary>
+    /// <summary>hyperlink scheme allowlist in PDF output (FS-12, milestone M1).</summary>
     public const string F_SEC_HyperlinkScheme = "F-SEC-hyperlink-scheme";
 
     /// <summary>pre-decode image bounds check and per-sheet count cap (FS-12, milestone M1).</summary>
@@ -747,6 +750,7 @@ public static class Features
         F_LAY_ColWidth,
         F_LAY_CommentsPrint,
         F_LAY_Connector,
+        F_LAY_DrawingLinks,
         F_LAY_Fit,
         F_LAY_FormControl,
         F_LAY_Gridlines,
@@ -973,11 +977,12 @@ public static class Features
         new(F_LAY_ColHidden, "M1"),
         new(F_LAY_ColWidth, "M1"),
         new(F_LAY_CommentsPrint, "M6"),
-        new(F_LAY_Connector, "M1S"),
+        new(F_LAY_Connector, "M1"),
+        new(F_LAY_DrawingLinks, "M4"),
         new(F_LAY_Fit, "M1"),
         new(F_LAY_FormControl, "M1S"),
         new(F_LAY_Gridlines, "M1"),
-        new(F_LAY_GroupShape, "M1S"),
+        new(F_LAY_GroupShape, "M1"),
         new(F_LAY_Halign, "M1"),
         new(F_LAY_HalignCc, "M1"),
         new(F_LAY_HalignFill, "M1"),
@@ -1001,13 +1006,13 @@ public static class Features
         new(F_LAY_RowHeight, "M1"),
         new(F_LAY_RowHidden, "M1"),
         new(F_LAY_Scale, "M1"),
-        new(F_LAY_Shape, "M1S"),
+        new(F_LAY_Shape, "M1"),
         new(F_LAY_ShapeGeometryOther, "M1S"),
         new(F_LAY_Shrink, "M1"),
         new(F_LAY_Smartart, "M1S"),
         new(F_LAY_Spill, "M1"),
         new(F_LAY_Stacked, "M1"),
-        new(F_LAY_Textbox, "M1S"),
+        new(F_LAY_Textbox, "M1"),
         new(F_LAY_Titles, "M1"),
         new(F_LAY_UsedRange, "M1"),
         new(F_LAY_Valign, "M1"),
@@ -1049,7 +1054,7 @@ public static class Features
         new(F_PARSE_ExternalLinksDetect, "M1"),
         new(F_PARSE_ExternalLinksRefresh, "OUT"),
         new(F_PARSE_FormulaCached, "M1"),
-        new(F_PARSE_Hyperlinks, "M4"),
+        new(F_PARSE_Hyperlinks, "M1"),
         new(F_PARSE_InlineStrings, "M1"),
         new(F_PARSE_Macros, "OUT"),
         new(F_PARSE_McCompat, "M1"),
@@ -1074,7 +1079,7 @@ public static class Features
         new(F_PDF_Deterministic, "M1"),
         new(F_PDF_EmbedSubset, "M1"),
         new(F_PDF_Encryption, "OUT"),
-        new(F_PDF_Images, "M1S"),
+        new(F_PDF_Images, "M1"),
         new(F_PDF_IrEmit, "M1"),
         new(F_PDF_Metadata, "M1"),
         new(F_PDF_Outputintent, "M1"),
@@ -1104,7 +1109,7 @@ public static class Features
         new(F_SEC_ApiLimitsOptions, "M4"),
         new(F_SEC_Cancellation, "M1"),
         new(F_SEC_Encrypted, "OUT"),
-        new(F_SEC_HyperlinkScheme, "M4"),
+        new(F_SEC_HyperlinkScheme, "M1"),
         new(F_SEC_ImageGuard, "M1"),
         new(F_SEC_Limits, "M1"),
         new(F_SEC_MemoryCap, "M1"),

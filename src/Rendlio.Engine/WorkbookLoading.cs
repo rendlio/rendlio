@@ -55,6 +55,7 @@ namespace Rendlio.Engine;
 /// that named no <c>deferredChartDetail</c> is handed one already settled, because
 /// <c>WorkbookLoading.Load</c> reported it before returning. See <see cref="ChartDetectionLedger"/>.
 /// </param>
+/// <param name="Chartsheets">The part name of every chart sheet, by the sheet's index.</param>
 public sealed record LoadedWorkbook(
     WorkbookModel Workbook,
     StyleTable Styles,
@@ -62,7 +63,8 @@ public sealed record LoadedWorkbook(
     IReadOnlyDictionary<string, ChartSpace> Charts,
     FormulaReport Formulas,
     string WorkbookPart,
-    ChartDetectionLedger ChartDetections);
+    ChartDetectionLedger ChartDetections,
+    IReadOnlyDictionary<int, string> Chartsheets);
 
 /// <summary>
 /// FS-00 §3 stages 1 and 2 — PARSE and MODEL — as the one call every pipeline makes to get from
@@ -308,6 +310,7 @@ public static class WorkbookLoading
             chartModels,
             formulas,
             intake.WorkbookPart,
-            detections);
+            detections,
+            intake.Chartsheets);
     }
 }

@@ -55,6 +55,7 @@ public sealed partial class Fs01HonestFlaggingTests
         { "table", Features.F_PARSE_Tables, FeatureStatus.Unsupported },
         { "oleObject", Features.F_PARSE_EmbeddedObjects, FeatureStatus.Unsupported },
         { "control", Features.F_PARSE_EmbeddedObjects, FeatureStatus.Unsupported },
+        { "package", Features.F_PARSE_EmbeddedObjects, FeatureStatus.Unsupported },
 
         // ---- §4.9, the content ----
         { "dataValidations", Features.F_PARSE_DataValidation, FeatureStatus.Skipped },
@@ -330,6 +331,7 @@ public sealed partial class Fs01HonestFlaggingTests
         "table" => PartRun("table", "xl/tables/table1.xml"),
         "oleObject" => PartRun("oleObject", "xl/embeddings/oleObject1.bin"),
         "control" => PartRun("control", "xl/activeX/activeX1.xml"),
+        "package" => PartRun("package", "xl/embeddings/Microsoft_Word_Document1.docx"),
 
         // §4.9's escalation: `c/@ph` on a cell that renders.
         "phonetic displayed" => WorksheetRun.Build(TestPackage.WithWorksheetBody(

@@ -120,6 +120,30 @@ public sealed class DetectOnlyPartsTests
         },
     };
 
+    [Fact]
+    public void An_embedded_document_is_an_embedded_object_and_the_data_of_a_chart_is_none()
+    {
+        const string Embedded = "xl/embeddings/Microsoft_Word_Document1.docx";
+        WorksheetRunResult onASheet = WorksheetRun.Build(TestPackage.WithWorksheetBody(
+            "<sheetData/>",
+            [Rel.Office("rId1", "package", "../embeddings/Microsoft_Word_Document1.docx")],
+            (Embedded, "x")));
+        onASheet.Feature(Features.F_PARSE_EmbeddedObjects, FeatureStatus.Unsupported)
+            .Locations.ShouldHaveSingleItem().ObjectId.ShouldBe(Embedded);
+        onASheet.Count(ParseWarnings.UnknownPart).ShouldBe(0);
+
+        WorksheetRunResult onAChart = WorksheetRun.Build(TestPackage.WithWorksheetBody(
+            """<sheetData/><drawing r:id="rId1"/>""",
+            [Rel.Office("rId1", "drawing", "../drawings/drawing1.xml")],
+            ("xl/drawings/drawing1.xml", "<wsDr/>"),
+            ("xl/drawings/_rels/drawing1.xml.rels", TestPackage.Rels(Rel.Office("rId1", "chart", "../charts/chart1.xml"))),
+            ("xl/charts/chart1.xml", "<chartSpace/>"),
+            ("xl/charts/_rels/chart1.xml.rels", TestPackage.Rels(Rel.Office("rId1", "package", "../embeddings/data.xlsx"))),
+            ("xl/embeddings/data.xlsx", "x")));
+        onAChart.Features.ShouldNotContain(static entry => entry.Id == Features.F_PARSE_EmbeddedObjects);
+        onAChart.Count(ParseWarnings.UnknownPart).ShouldBe(0);
+    }
+
     [Theory]
     [MemberData(nameof(Rows))]
     public void Each_row_of_the_part_table_warns_and_records_its_status(

@@ -203,6 +203,9 @@ public sealed record GroupMember(
     string? ImagePartName,
     PictureSource Source)
 {
+    /// <summary>Whether the member is a link by itself: <see cref="DrawingFrame.Linked"/> for a member.</summary>
+    public bool Linked { get; init; }
+
     /// <summary>
     /// A picture member as the frame FS-03 §14.1 and FS-01 §2.1 speak of, standing on its group's
     /// anchor: the one shape every stage that opens, grades or draws a picture takes.

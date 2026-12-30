@@ -65,7 +65,9 @@ public sealed record GraphPart(
 /// <para>Parts whose role is detect-only (§2.2) are recorded and never followed: their read
 /// mode is <see cref="PartReadMode.Detected"/> and the walk does not open a
 /// <c>.rels</c> part for them, so "never followed" is a property of the graph rather than a rule
-/// each reader has to observe. The warnings those parts carry (W1010–W1013, W1021, W1026) are
+/// each reader has to observe. A legacy drawing is the exception: it is not opened, but its
+/// relationships are read, for the pictures of embedded objects (<see cref="MediaParts"/>). The
+/// warnings those parts carry (W1010–W1013, W1021, W1026) are
 /// raised by <see cref="DetectOnlyParts"/>, which consumes the finished graph, not here — this
 /// type's own warnings are W1003, W1004, W1005, W1006, W1008 and W1009.</para>
 /// </remarks>

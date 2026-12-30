@@ -487,4 +487,11 @@ public sealed record DrawingFrame(
     bool Tiled = false,
     PictureConstructs? Constructs = null,
     PictureSource SvgSource = PictureSource.None,
-    string? SvgPartName = null);
+    string? SvgPartName = null)
+{
+    /// <summary>
+    /// Whether the frame's own <c>xdr:cNvPr</c> states an <c>a:hlinkClick</c>: the whole picture or shape is
+    /// a link (FS-03 §15.3). Of a group, the group's own; a member has <see cref="GroupMember.Linked"/>.
+    /// </summary>
+    public bool Linked { get; init; }
+}
