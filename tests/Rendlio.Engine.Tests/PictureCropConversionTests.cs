@@ -475,7 +475,7 @@ public sealed class PictureCropConversionTests
         static _ => { });
 
     /// <summary>One output file's SHA-256, for a comparison whose failure names files and not bytes.</summary>
-    private static string Digest(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
+    private static string Digest(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
 
     /// <summary>A page point as a device pixel at <see cref="Dpi"/>.</summary>
     private static int Px(double points) => (int)Math.Floor(points * Dpi / 72.0);

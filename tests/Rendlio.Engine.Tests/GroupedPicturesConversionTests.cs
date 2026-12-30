@@ -332,7 +332,7 @@ public sealed class GroupedPicturesConversionTests
     ];
 
     private static List<string> Digests(Run run) =>
-        [.. run.All().Select(static bytes => Convert.ToHexStringLower(SHA256.HashData(bytes)))];
+        [.. run.All().Select(static bytes => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant())];
 
     /// <summary>A page point as a device pixel at <see cref="Dpi"/>.</summary>
     private static int Px(double points) => (int)Math.Floor(points * Dpi / 72.0);
