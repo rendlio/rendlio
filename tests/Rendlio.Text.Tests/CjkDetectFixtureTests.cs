@@ -461,7 +461,7 @@ public sealed class CjkDetectFixtureTests
         File.ReadAllBytes(Path.Combine(FontsDirectory, TextFixtures.CjkRegular.FileName));
 
     private static string CommittedFaceSha256() =>
-        Convert.ToHexStringLower(SHA256.HashData(CommittedFaceBytes()));
+        Convert.ToHexString(SHA256.HashData(CommittedFaceBytes())).ToLowerInvariant();
 
     /// <summary>One cell of the fixture: where it is, what it says, and what it asks for.</summary>
     /// <param name="Location">The cell, as the report will name it.</param>

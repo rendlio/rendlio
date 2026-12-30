@@ -51,7 +51,7 @@ public sealed class LineBreakConformanceTests
     {
         byte[] bytes = File.ReadAllBytes(TextRepoPaths.FixtureFile(Fixture, "LineBreakTest.txt"));
 
-        Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes))
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)).ToLowerInvariant()
             .ShouldBe("ae7af38ceb2d34e8382b43f08abce0835b1d44aba3b98a1d17ea8f5252284376");
     }
 

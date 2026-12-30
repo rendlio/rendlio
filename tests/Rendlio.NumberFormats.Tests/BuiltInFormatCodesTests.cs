@@ -112,7 +112,7 @@ public sealed partial class BuiltInFormatCodesTests
         // §16.2's first alias row. These four are the half of the reserved block Excel's writer
         // renumbers onto id 0, and the only one that is NOT machine-composed — id 0 is `General`,
         // which no regional setting moves — so they owe W2103 and no W2112.
-        BuiltInFormatCodes.Pinned.ShouldNotContainKey(id);
+        BuiltInFormatCodes.Pinned.ContainsKey(id).ShouldBeFalse();
         BuiltInFormatCodes.ReservedAliases[id].ShouldBe(0);
         BuiltInFormatCodes.Resolve(null, id).ShouldBe(
             new EffectiveNumberFormat(id, BuiltInFormatCodes.General, NumberFormatOrigin.Approximated));
@@ -179,8 +179,8 @@ public sealed partial class BuiltInFormatCodesTests
         // An alias is never itself aliased, and never also pinned: §16 answers each id once.
         foreach ((int id, int alias) in BuiltInFormatCodes.ReservedAliases)
         {
-            BuiltInFormatCodes.Pinned.ShouldNotContainKey(id);
-            BuiltInFormatCodes.Pinned.ShouldContainKey(alias, Invariant(id));
+            BuiltInFormatCodes.Pinned.ContainsKey(id).ShouldBeFalse();
+            BuiltInFormatCodes.Pinned.ContainsKey(alias).ShouldBeTrue(Invariant(id));
         }
     }
 
@@ -204,7 +204,7 @@ public sealed partial class BuiltInFormatCodesTests
         // only through its alias (§16.2), never by being listed twice.
         foreach (int id in BuiltInFormatCodes.MachineComposedIds)
         {
-            BuiltInFormatCodes.Pinned.ShouldContainKey(id, Invariant(id));
+            BuiltInFormatCodes.Pinned.ContainsKey(id).ShouldBeTrue(Invariant(id));
         }
     }
 

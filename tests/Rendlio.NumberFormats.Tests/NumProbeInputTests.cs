@@ -402,7 +402,7 @@ public sealed class NumProbeInputTests
         return rows;
     }
 
-    private static string Sha256(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
+    private static string Sha256(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
 
     private static ZipArchive Open(string probe) =>
         new(new MemoryStream(NumFixtures.BuildProbeInput(probe)), ZipArchiveMode.Read);

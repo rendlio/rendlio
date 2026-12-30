@@ -736,7 +736,7 @@ public sealed class Fs02BatteryAuditTests
         {
             string fixture = row.Groups["fixture"].Value;
 
-            Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(RepoPaths.FixtureInput(fixture))))
+            Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(RepoPaths.FixtureInput(fixture)))).ToLowerInvariant()
                 .ShouldBe(
                     row.Groups["sha"].Value,
                     $"spec/fixtures/{fixture}/{NumFixtures.InputFileName}: the committed bytes are "

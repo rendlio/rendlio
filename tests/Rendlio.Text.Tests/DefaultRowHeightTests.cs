@@ -392,10 +392,12 @@ public sealed class DefaultRowHeightTests
 
         // The arithmetic the guard replaces, computed here rather than asserted as prose — the shape
         // Fs06SubsetContractTests uses for FS-06 §11.5's foreclosed operands. Every step is what the
-        // unguarded line did, and the last number is what a consumer would have received.
+        // unguarded line did, and the last number is what a consumer would have received. The numbers are
+        // those of .NET 9 and later; .NET 8 leaves the conversion of such a double to the processor.
         double unguardedPx = Math.Ceiling(carlito.LineHeightPt(1e30) * 96.0 / 72.0);
         unguardedPx.ShouldBe(1.6276041666666667E+30);
 
+#if NET9_0_OR_GREATER
         int saturated = (int)unguardedPx;
         saturated.ShouldBe(int.MaxValue, "the double -> int conversion saturates rather than throwing");
 
@@ -404,6 +406,7 @@ public sealed class DefaultRowHeightTests
 
         (wrapped * 0.75).ShouldBe(
             -1610612735.25, "which is the row height DefaultRowHeightPt would return without the guard");
+#endif
     }
 
     [Fact]
@@ -429,8 +432,10 @@ public sealed class DefaultRowHeightTests
         }
 
         // And the readings each of them used to produce, so "silently wrong" is a measurement here
-        // rather than a claim.
+        // rather than a claim. The first is .NET 9's and later; .NET 8 leaves it to the processor.
+#if NET9_0_OR_GREATER
         ((int)Math.Ceiling(double.NaN)).ShouldBe(0, "a NaN line height narrowed to a zero-height row");
+#endif
         ((int)Math.Ceiling(-100.0 * 11.0 * 96.0 / 72.0) + FontMeasurement.RowPaddingPx).ShouldBe(-1464);
     }
 

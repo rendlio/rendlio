@@ -169,7 +169,7 @@ public sealed class RegionalCompositionTests
     public void The_three_ids_the_probe_could_not_resolve_a_rule_for_are_not_composed(int id)
     {
         BuiltInFormatCodes.MachineComposedIds.ShouldContain(id);
-        BuiltInFormatCodes.Compose(ProbePassTwo).Codes.ShouldNotContainKey(id);
+        BuiltInFormatCodes.Compose(ProbePassTwo).Codes.ContainsKey(id).ShouldBeFalse();
 
         EffectiveNumberFormat resolved = BuiltInFormatCodes.Resolve(
             customFormats: null,

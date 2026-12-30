@@ -151,7 +151,7 @@ public sealed class BuiltinsFixtureTests
         // origin gives it away.
         foreach (int id in Enumerable.Range(41, 4))
         {
-            BuiltInFormatCodes.Pinned.ShouldContainKey(id);
+            BuiltInFormatCodes.Pinned.ContainsKey(id).ShouldBeTrue();
             NumBuiltinCase one = NumFixtures.BuiltinCases.Single(entry => entry.Id == id);
 
             one.Cell.Code.ShouldBe(BuiltInFormatCodes.Pinned[id], Invariant(id));
@@ -273,7 +273,7 @@ public sealed class BuiltinsFixtureTests
         // range a workbook may define for itself. The whole span is swept below; these four are
         // the boundaries worth naming in a failure message.
         BuiltInFormatCodes.Resolve(null, id).Origin.ShouldBe(NumberFormatOrigin.Unknown);
-        BuiltInFormatCodes.Pinned.ShouldNotContainKey(id);
+        BuiltInFormatCodes.Pinned.ContainsKey(id).ShouldBeFalse();
     }
 
     [Fact]

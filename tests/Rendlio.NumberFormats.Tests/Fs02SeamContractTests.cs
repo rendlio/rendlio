@@ -823,7 +823,7 @@ public sealed class Fs02SeamContractTests
         // only had to agree while the deferral existed.
         List<string> deferring =
         [
-            .. RepoPaths.Lines(Fs02).Index()
+            .. RepoPaths.Lines(Fs02).Select(static (line, index) => (Index: index, Item: line))
                 .Where(static entry => DeferredIdSite.IsMatch(entry.Item))
                 .Select(static entry => $"{Fs02}:{entry.Index + 1}"),
         ];
