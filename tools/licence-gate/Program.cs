@@ -190,7 +190,13 @@ internal static class Program
                     FromRoot(repoRoot, package),
                     package.Replace('\\', '/'),
                     [.. command.SelfContained.Select(one => (one.Rid, FromRoot(repoRoot, one.Path)))],
-                    command.ImageFiles is null ? null : FromRoot(repoRoot, command.ImageFiles));
+                    command.Image is { } image
+                        ? image with
+                        {
+                            Files = FromRoot(repoRoot, image.Files),
+                            Runtimes = FromRoot(repoRoot, image.Runtimes),
+                        }
+                        : null);
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException
                 or JsonException or KeyNotFoundException)
@@ -277,7 +283,7 @@ internal enum Verb
 /// Parsed command line:
 /// <c>licence-gate [check|self-test] [--repo-root path] [--require-nuspec] [--no-nuspec-check]</c>
 /// or <c>licence-gate sbom-merge --sbom path [--package nupkg [--self-contained rid=path]…
-/// [--image-files path]] [--repo-root path]</c>.
+/// [--image-files path --image-runtimes path --image-base reference]] [--repo-root path]</c>.
 /// </summary>
 internal sealed record CommandLine(
     Verb Verb,
@@ -292,8 +298,8 @@ internal sealed record CommandLine(
     /// <summary>The runtime configuration of each self-contained archive.</summary>
     internal IReadOnlyList<(string Rid, string Path)> SelfContained { get; init; } = [];
 
-    /// <summary>What <c>sha256sum</c> printed for the files of the container image.</summary>
-    internal string? ImageFiles { get; init; }
+    /// <summary>What the container image answered.</summary>
+    internal ImageAnswers? Image { get; init; }
 
     internal static bool TryParse(string[] args, out CommandLine command, out string? usageError)
     {
@@ -305,6 +311,8 @@ internal sealed record CommandLine(
         string? sbom = null;
         string? package = null;
         string? imageFiles = null;
+        string? imageRuntimes = null;
+        string? imageBase = null;
         var selfContained = new List<(string Rid, string Path)>();
         bool requireNuspec = false;
         bool noNuspecCheck = false;
@@ -337,6 +345,8 @@ internal sealed record CommandLine(
 
                 case "--package":
                 case "--image-files":
+                case "--image-runtimes":
+                case "--image-base":
                 case "--self-contained":
                     if (++i >= args.Length)
                     {
@@ -351,6 +361,14 @@ internal sealed record CommandLine(
                     else if (arg == "--image-files")
                     {
                         imageFiles = args[i];
+                    }
+                    else if (arg == "--image-runtimes")
+                    {
+                        imageRuntimes = args[i];
+                    }
+                    else if (arg == "--image-base")
+                    {
+                        imageBase = args[i];
                     }
                     else if (args[i].Split('=', 2) is [{ Length: > 0 } rid, { Length: > 0 } path])
                     {
@@ -404,10 +422,19 @@ internal sealed record CommandLine(
             return false;
         }
 
+        int imageAnswers = new[] { imageFiles, imageRuntimes, imageBase }.Count(static one => one is not null);
         if ((package is not null && verb != Verb.SbomMerge)
-            || (package is null && (imageFiles is not null || selfContained.Count > 0)))
+            || (package is null && (imageAnswers > 0 || selfContained.Count > 0)))
         {
             usageError = Message.UsageReleaseUnexpected();
+            return false;
+        }
+
+        // A list that knew the image's files and not its .NET would pass over the part a reader looks up
+        // first, and nothing in it would say so.
+        if (imageAnswers is 1 or 2)
+        {
+            usageError = Message.UsageImageIncomplete();
             return false;
         }
 
@@ -415,7 +442,7 @@ internal sealed record CommandLine(
         {
             Package = package,
             SelfContained = selfContained,
-            ImageFiles = imageFiles,
+            Image = imageAnswers == 3 ? new ImageAnswers(imageFiles!, imageRuntimes!, imageBase!) : null,
         };
         return true;
     }

@@ -221,8 +221,7 @@ and on which systems:
     SPIRV-Cross
         Copyright 2015-2021 Arm Limited, 2016-2021 Robert Konrad
 
-        MIT, under the text in section 2. The packages do not name these three,
-        nor Wuffs.
+        MIT, under the text in section 2.
 
     libgcc and libstdc++, Copyright Free Software Foundation, Inc.
 
@@ -230,10 +229,20 @@ and on which systems:
         Linux libraries only. The exception allows a program compiled with GCC
         to be passed on under any terms.
 
-The same file names eleven more projects, and no code of them is in either
-library: ANGLE, etc1, gif, ICU, imgui, jsoncpp, libmicrohttpd, sdl, sfntly,
-SPIR-V Headers and SPIR-V Tools. The text of the GNU Lesser General Public
-License in that file belongs to libmicrohttpd.
+    Microsoft C and C++ runtime, (c) Microsoft Corporation
+
+        Closed source, in the Windows libraries only. Microsoft's compiler
+        links it into them, and Microsoft publishes the packages.
+
+    LLVM compiler-rt, Copyright the LLVM Project contributors
+
+        Apache-2.0 with the LLVM exception, in the macOS libSkiaSharp only.
+
+The packages name neither Wuffs nor any of the parts below it. Their file names
+eleven more projects, and no code of them is in either library: ANGLE, etc1,
+gif, ICU, imgui, jsoncpp, libmicrohttpd, sdl, sfntly, SPIR-V Headers and SPIR-V
+Tools. The text of the GNU Lesser General Public License in that file belongs to
+libmicrohttpd.
 
 The third native library, rendlio_recalc_shim, is built here in Rust.
 licenses/RecalcShim-THIRD-PARTY-NOTICES.txt beside a built binary names its
@@ -249,6 +258,11 @@ The per-platform archives are self-contained single-file publishes, so each
 carries the .NET runtime and base class libraries (c) Microsoft Corporation
 inside the executable. Their licence and third-party notices are the ones
 published with .NET itself. The component list of a release says which version.
+
+The container image is built on Microsoft's ASP.NET image and has the .NET
+runtime of that image: its licence and notices are LICENSE.txt and
+ThirdPartyNotices.txt in /usr/share/dotnet. Under it is an Ubuntu system, whose
+packages keep their notices in /usr/share/doc/<package>/copyright.
 
 --------------------------------------------------------------------------------
 5. In this repository, not in the engine distribution

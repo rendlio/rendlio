@@ -84,20 +84,58 @@ public sealed class ReleaseListTests
             { "runtimeOptions": { "includedFrameworks": [{ "name": "Microsoft.NETCore.App", "version": "10.0.16" }] } }
             """);
         repo.Write("run/image.txt", $"{Hash("library")}  ./runtimes/linux-x64/native/libcontoso_shim.so\n");
+        repo.Write("run/dotnet.txt", """
+            Microsoft.AspNetCore.App 10.0.18 [/usr/share/dotnet/shared/Microsoft.AspNetCore.App]
+            Microsoft.NETCore.App 10.0.17 [/usr/share/dotnet/shared/Microsoft.NETCore.App]
+            """);
 
         ToolRun run = repo.Run(
-            "sbom-merge", "--sbom", Bom, "--package", Package,
-            "--self-contained", "linux-x64=run/linux-x64.json", "--image-files", "run/image.txt");
+            [.. WithImage(Base), "--self-contained", "linux-x64=run/linux-x64.json"]);
 
         run.ExitCode.ShouldBe(0, run.Stderr);
-        Component(repo, "self-contained-runtime:linux-x64").GetProperty("purl").GetString()
+        JsonElement archive = Component(repo, "self-contained-runtime:linux-x64");
+        archive.GetProperty("purl").GetString()
             .ShouldBe("pkg:nuget/Microsoft.NETCore.App.Runtime.linux-x64@10.0.16");
+        archive.GetProperty("description").GetString()
+            .ShouldBe("the .NET runtime inside the self-contained archive for linux-x64");
+
+        // The image brings its own .NET, and its version is not the archives'.
+        Component(repo, "container-image:Microsoft.NETCore.App").GetProperty("purl").GetString()
+            .ShouldBe("pkg:nuget/Microsoft.NETCore.App.Runtime.linux-x64@10.0.17");
+        Component(repo, "container-image:Microsoft.AspNetCore.App").GetProperty("version").GetString()
+            .ShouldBe("10.0.18");
+        JsonElement below = Component(repo, "container-image:base");
+        below.GetProperty("name").GetString().ShouldBe("registry.invalid:5000/contoso/base");
+        below.GetProperty("version").GetString().ShouldBe("1.0");
+        below.GetProperty("hashes")[0].GetProperty("content").GetString().ShouldBe(Digest);
+        below.GetProperty("purl").GetString().ShouldBe(
+            $"pkg:oci/base@sha256%3A{Digest}?repository_url=registry.invalid:5000/contoso/base&tag=1.0");
         InImage(repo).ShouldBe("linux-x64");
 
         repo.Write("run/image.txt", $"{Hash("something else")}  ./rendlio\n");
-        repo.Run("sbom-merge", "--sbom", Bom, "--package", Package, "--image-files", "run/image.txt")
-            .ExitCode.ShouldBe(0);
+        repo.Run(WithImage(Base)).ExitCode.ShouldBe(0);
         InImage(repo).ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData("", "Microsoft.NETCore.App 10.0.17 [/x]", Base, "names no file")]
+    [InlineData("rendlio", "", Base, "names no Microsoft.NETCore.App")]
+    [InlineData("rendlio", "Microsoft.NETCore.App 10.0.17 [/x]", "", "not a name with a tag and a digest")]
+    [InlineData("rendlio", "Microsoft.NETCore.App 10.0.17 [/x]", "contoso/base:1.0", "not a name with a tag and a digest")]
+    public void An_image_that_answered_nothing_is_DEP001_and_exit_2(
+        string file,
+        string runtimes,
+        string reference,
+        string says)
+    {
+        using TestRepo repo = Tree();
+        repo.Write("run/image.txt", file.Length == 0 ? "" : $"{Hash(file)}  ./{file}\n");
+        repo.Write("run/dotnet.txt", runtimes);
+
+        ToolRun run = repo.Run(WithImage(reference));
+
+        run.ExitCode.ShouldBe(2);
+        run.Findings.ShouldHaveSingleItem().ShouldContain(says);
     }
 
     [Theory]
@@ -133,6 +171,7 @@ public sealed class ReleaseListTests
     [Theory]
     [InlineData("check", "--package", "a.nupkg")]
     [InlineData("sbom-merge", "--sbom", "a.json", "--image-files", "a.txt")]
+    [InlineData("sbom-merge", "--sbom", "a.json", "--package", "a.nupkg", "--image-files", "a.txt")]
     [InlineData("sbom-merge", "--sbom", "a.json", "--package", "a.nupkg", "--self-contained", "linux-x64")]
     public void The_release_options_are_refused_where_they_mean_nothing(params string[] arguments)
     {
@@ -143,6 +182,15 @@ public sealed class ReleaseListTests
     }
 
     // ---- Fixtures ----
+
+    private const string Digest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    private const string Base = "registry.invalid:5000/contoso/base:1.0@sha256:" + Digest;
+
+    private static string[] WithImage(string reference) =>
+    [
+        "sbom-merge", "--sbom", Bom, "--package", Package,
+        "--image-files", "run/image.txt", "--image-runtimes", "run/dotnet.txt", "--image-base", reference,
+    ];
 
     /// <summary>
     /// A repository that resolves two packages, vendors four files and builds one library of two crates,

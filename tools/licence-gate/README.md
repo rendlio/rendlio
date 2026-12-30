@@ -130,7 +130,8 @@ with **no** lock file anywhere is a DEP001 failure rather than a vacuous pass.
 usage:
   licence-gate [check]     [--repo-root <path>] [--require-nuspec | --no-nuspec-check]
   licence-gate self-test   [--repo-root <path>]
-  licence-gate sbom-merge  --sbom <path> [--package <nupkg> [--self-contained <rid>=<path>]… [--image-files <path>]]
+  licence-gate sbom-merge  --sbom <path> [--package <nupkg> [--self-contained <rid>=<path>]…
+                           [--image-files <path> --image-runtimes <path> --image-base <reference>]]
                            [--repo-root <path>]
 ```
 
@@ -149,9 +150,10 @@ usage:
   **repo root**, not the current directory (CI runs from the root, so the two agree there), and
   every message quotes it exactly as given so no absolute path reaches a CI log.
 - `--package` hands `sbom-merge` a finished tool package, and the list is then cut to what is in it
-  (§10). `--self-contained` names the `.runtimeconfig.json` of one archive's publish and
-  `--image-files` what `sha256sum` printed for the files of the container image; both only beside
-  `--package`, and all three only with this verb.
+  (§10). `--self-contained` names the `.runtimeconfig.json` of one archive's publish. The three
+  `--image-…` options describe the container image and go together: what `sha256sum` printed for the
+  program's folder, what `dotnet --list-runtimes` printed, and the image it is built on with tag and
+  digest. All of them only beside `--package`, and `--package` only with this verb.
 - Findings → stderr, one per line, sorted by (file, code, text). Summary → stdout. All paths in
   output are repo-relative with forward slashes on every OS. No timestamps, durations or
   machine/user details in any output.
@@ -437,8 +439,10 @@ and then the list names what is in the finished tool package and nothing else (A
 - a crate marked `"linked": false` is left out: it is for another platform or only runs in the build;
 - each `--self-contained` archive adds the .NET runtime it carries, with the version read from its
   runtime configuration;
-- `--image-files` adds `rendlio:native:containerImage` to a native component, with the platforms whose
-  library the container image really holds.
+- the container image adds the shared frameworks of its own .NET and, as one `container` entry with its
+  digest, the image it is built on; that entry says that its Linux packages are not listed one by one.
+  Its files add `rendlio:native:containerImage` to a native component, with the platforms whose library
+  the image really holds.
 
 - **It refuses to write a BOM `check` would reject.** The §9 and §11 rules run first, and any
   finding stops the merge with the file untouched. FS-06's hard rule pointed at the artifact: a

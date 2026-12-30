@@ -43,6 +43,8 @@ that Skia has no such reader (Wuffs reads GIF), and its zlib has no `mozzconf.h`
 | libjpeg-turbo 2.1.5.1 | IJG, BSD-3-Clause and Zlib | yes | yes | yes | yes |
 | libpng 1.6.44 | libpng-2.0 | yes | yes | yes | yes |
 | libwebp 1.3.2 | BSD-3-Clause | yes | yes | yes | yes |
+| LLVM compiler-rt | Apache-2.0 with the LLVM exception | - | - | yes | **no** |
+| Microsoft C and C++ runtime | Microsoft's own, closed source | yes | - | - | **no** |
 | piex | Apache-2.0 | yes | yes | yes | yes |
 | SPIRV-Cross | MIT, out of `Apache-2.0 OR MIT` | yes | - | - | **no** |
 | Vulkan Memory Allocator 3.2.1 | MIT | yes | yes | - | **no** |
@@ -51,6 +53,7 @@ that Skia has no such reader (Wuffs reads GIF), and its zlib has no `mozzconf.h`
 | **libHarfBuzzSharp 8.3.1.1** | | | | | |
 | HarfBuzz 8.3.1 | MIT-Modern-Variant | yes | yes | yes | yes |
 | libgcc and libstdc++ | GPL-3.0 with the GCC exception 3.1 | - | yes | - | **no** |
+| Microsoft C and C++ runtime | Microsoft's own, closed source | yes | - | - | **no** |
 
 In neither library, although the notices name them: ANGLE, etc1, gif, ICU, imgui, jsoncpp, libmicrohttpd, sdl,
 sfntly, SPIR-V Headers and SPIR-V Tools. HarfBuzz is in its own library only.
@@ -61,15 +64,27 @@ names. The two allocators leave no text of their own, so for them the build file
 the policy says so. expat is absent on Linux because the linker drops what nothing calls: its error messages
 and its XML namespace are in the Windows and macOS images and in no Linux one.
 
-## The seven licences that are not on the list
+Three of the parts come from the compilers and not from Skia. The Linux builds pass `-static-libstdc++` and
+`-static-libgcc`. The Windows ones pass `/MT`: none of the six files imports `VCRUNTIME140.dll`, `MSVCP140.dll`
+or an `api-ms-win-crt-*`, and `CorExitProcess`, which only that runtime asks for, is in all six and in no other
+image. Of compiler-rt only the check of the system's version is there, in the x64 half of the macOS library.
 
-FS-00 §5 allows MIT, Apache-2.0, BSD, OFL, CC0 and `Unicode-3.0`. Seven licences in the table are none of these,
-and all seven are in 1.0.2. None is share-alike towards this product:
+## The nine licences that are not on the list
+
+FS-00 §5 allows MIT, Apache-2.0, BSD, OFL, CC0 and `Unicode-3.0`. Nine licences in the table are none of these,
+and all nine are in 1.0.2. None is share-alike towards this product:
 
 - **FTL, IJG, libpng-2.0, Zlib and MIT-Modern-Variant** ask that a notice stays with the copy. It does:
   `licenses/SkiaSharp-HarfBuzzSharp-THIRD-PARTY-NOTICES.txt` is in every download.
 - **The GCC runtime** is GPL code with an exception written for exactly this case: a program compiled with GCC
   may be passed on under any terms. Without the exception it would be banned, and the gate still bans it then.
+- **compiler-rt** is Apache-2.0, which is on the list, with an exception that takes duties away for what a
+  compiler puts into a program.
+- **The Microsoft C and C++ runtime** is closed source, which FS-00 §5 bans for libraries we would choose. Here
+  it is what every program built with that compiler and `/MT` holds; Microsoft links it in and publishes the
+  package itself, and [its guide](https://learn.microsoft.com/en-us/cpp/windows/deployment-in-visual-cpp) names
+  static linking as one of three ways to bring the runtime with a program. We found no clause of a licence that
+  says so in as many words.
 - **Adobe's licence for the DNG SDK** allows use, change, passing on and sublicensing without a fee. Its clause
   5 is unusual: whoever distributes the software in a commercial product agrees to answer for claims against
   Adobe that arise from that. The engine decodes every picture itself and gives none to Skia's readers, and
@@ -77,8 +92,8 @@ and all seven are in 1.0.2. None is share-alike towards this product:
 
 So the rule becomes: a part inside a prebuilt library may be under a licence outside the list only if the policy
 names the part and says why it is there. A plain GPL, AGPL or LGPL part fails whatever is written beside it.
-Staying strictly inside the list would mean building Skia ourselves, without the raw reader and with another
-C++ runtime. That is possible, and nothing here needs it today.
+Staying strictly inside the list would mean building Skia ourselves, without the raw reader and with other
+runtimes. That is possible, and nothing here needs it today.
 
 ## What was in the downloads and did not belong there
 
@@ -106,14 +121,22 @@ libraries of 14 more platforms. Its build now keeps the one.
   library is built. ADR-019 had already separated what links from what the lock file resolves; the two agree on
   the 87 that are left, and every crate a published library names in its own messages is among them.
 
-It also left out what is inside the prebuilt libraries, the .NET runtime of the self-contained archives and the
-Rust standard library.
+It also left out what is inside the prebuilt libraries, the Rust standard library, the .NET runtime of the
+self-contained archives, and the .NET and the Linux system of the container image.
 
 `licence-gate sbom-merge --package <nupkg>` now cuts the list to the finished tool package: a package counts when
 its `.deps.json` gives it a file, a vendored file when its SHA-256 is in the package or embedded in one of its
 assemblies. The build's list, which is for this repository and not for a user, still covers everything that is
-resolved. What only one download carries is said of that one: the .NET runtime by its archive, and the formula
-library by the platforms it ships for and, read out of the finished image, by whether the image holds it.
+resolved. What only some downloads carry is said of those:
+
+- each self-contained archive has the .NET runtime of the SDK that published it;
+- the container image has a .NET of its own, from Microsoft's ASP.NET image, and its version can be another one.
+  The finished image is asked for it. The image it is built on is one entry with its digest, and that entry says
+  that the packages of its Linux system are there and are not listed one by one;
+- the formula library says for which platforms it ships and, read out of the finished image, whether the image
+  holds it.
+
+The tool package has no .NET: it runs on the one that is installed.
 
 ## What keeps this true
 

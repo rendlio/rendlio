@@ -378,8 +378,11 @@ internal static class Message
         $"usage: --sbom is only meaningful with the sbom-merge verb (this run is {verb})";
 
     internal static string UsageReleaseUnexpected() =>
-        "usage: --package, --self-contained and --image-files describe a finished release and need "
-        + "sbom-merge, the last two only beside --package";
+        "usage: --package, --self-contained and the --image-… options describe a finished release and need "
+        + "sbom-merge, the others only beside --package";
+
+    internal static string UsageImageIncomplete() =>
+        "usage: --image-files, --image-runtimes and --image-base go together";
 
     internal static string UsageSelfContained(string value) =>
         $"usage: --self-contained takes <rid>=<path to its .runtimeconfig.json>, not '{value}'";

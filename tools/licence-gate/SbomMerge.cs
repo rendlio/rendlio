@@ -44,7 +44,15 @@ internal static class SbomMerge
 
     /// <summary>Every prefix the merge owns — removed wholesale before the current set is appended.</summary>
     private static readonly string[] OwnedPrefixes =
-        [RefPrefix, NativeRefPrefix, CrateRefPrefix, RustRefPrefix, PartRefPrefix, RuntimeRefPrefix];
+    [
+        RefPrefix,
+        NativeRefPrefix,
+        CrateRefPrefix,
+        RustRefPrefix,
+        PartRefPrefix,
+        RuntimeRefPrefix,
+        ImageRefPrefix,
+    ];
 
     /// <summary>The <c>bom-ref</c> prefix of the Rust standard library inside such a library.</summary>
     private const string RustRefPrefix = "native-rust-std:";
@@ -54,6 +62,9 @@ internal static class SbomMerge
 
     /// <summary>The <c>bom-ref</c> prefix of the .NET runtime inside one self-contained archive.</summary>
     private const string RuntimeRefPrefix = "self-contained-runtime:";
+
+    /// <summary>The <c>bom-ref</c> prefix of what only the container image brings.</summary>
+    private const string ImageRefPrefix = "container-image:";
 
     /// <summary>What the generator's own components are called.</summary>
     private const string NuGetRefPrefix = "pkg:nuget/";
@@ -228,6 +239,16 @@ internal static class SbomMerge
         foreach ((string rid, string version) in release?.Runtimes ?? [])
         {
             components.Add(Runtime(rid, version));
+        }
+
+        if (release?.Image is { } image)
+        {
+            foreach ((string name, string version) in image.Frameworks)
+            {
+                components.Add(ImageFramework(name, version));
+            }
+
+            components.Add(BaseImage(image));
         }
 
         try
@@ -522,7 +543,8 @@ internal static class SbomMerge
             string.Join(
                 " ",
                 release?.Libraries
-                    .Where(library => library.IsBuiltFrom(component.Id) && release.ImageHashes.Contains(library.Hash))
+                    .Where(library => library.IsBuiltFrom(component.Id)
+                        && release.Image?.Hashes.Contains(library.Hash) == true)
                     .Select(static library => library.Rid) ?? []));
         if (properties.Count > 0)
         {
@@ -621,10 +643,43 @@ internal static class SbomMerge
         ["bom-ref"] = RuntimeRefPrefix + rid,
         ["name"] = "Microsoft.NETCore.App.Runtime." + rid,
         ["version"] = version,
-        ["description"] = $"the .NET runtime, inside the self-contained archive for {rid} and in no other download",
+        ["description"] = $"the .NET runtime inside the self-contained archive for {rid}",
         ["purl"] = $"pkg:nuget/Microsoft.NETCore.App.Runtime.{rid}@{version}",
         ["scope"] = "required",
         ["licenses"] = Licences("MIT"),
+    };
+
+    /// <summary>One shared framework of the .NET inside the container image.</summary>
+    private static JsonObject ImageFramework(string name, string version) => new()
+    {
+        ["type"] = "framework",
+        ["bom-ref"] = ImageRefPrefix + name,
+        ["name"] = $"{name}.Runtime.{ReleaseImage.Rid}",
+        ["version"] = version,
+        ["description"] = $"{name} of the .NET inside the container image",
+        ["purl"] = $"pkg:nuget/{name}.Runtime.{ReleaseImage.Rid}@{version}",
+        ["scope"] = "required",
+        ["licenses"] = Licences("MIT"),
+    };
+
+    /// <summary>
+    /// What the container image is built on. Its Linux packages are not ours to list one by one, and the
+    /// entry says that they are there and are not listed; the digest is what a scanner looks them up by.
+    /// It carries no licence, because it has as many as it has packages.
+    /// </summary>
+    private static JsonObject BaseImage(ReleaseImage image) => new()
+    {
+        ["type"] = "container",
+        ["bom-ref"] = ImageRefPrefix + "base",
+        ["name"] = image.BaseName,
+        ["version"] = image.BaseTag,
+        ["description"] =
+            "what the container image is built on. The packages of its Linux system are in the image and are "
+            + "not listed here one by one",
+        ["hashes"] = new JsonArray { new JsonObject { ["alg"] = "SHA-256", ["content"] = image.BaseDigest } },
+        ["purl"] = $"pkg:oci/{image.BaseName.Split('/')[^1]}@sha256%3A{image.BaseDigest}"
+            + $"?repository_url={image.BaseName}&tag={image.BaseTag}",
+        ["scope"] = "required",
     };
 
     /// <summary>

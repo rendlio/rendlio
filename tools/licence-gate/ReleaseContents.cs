@@ -12,8 +12,8 @@ namespace Rendlio.Tools.LicenceGate;
 /// 1.0.2's list named one such package and six test files (<c>docs/adr/022</c>).
 /// <para>
 /// The tool package is the one that is read, because it is the whole: each archive and the container
-/// image are the same publish for one platform. What only they carry comes in beside it, the .NET runtime
-/// of the self-contained archives and the files of the image.
+/// image are the same publish for one platform. What only they carry comes in beside it: the .NET runtime
+/// of the self-contained archives, and what the image brings of its own.
 /// </para>
 /// </summary>
 /// <param name="Display">The package's path as the caller spelled it, for messages.</param>
@@ -21,26 +21,26 @@ namespace Rendlio.Tools.LicenceGate;
 /// <param name="Hashes">SHA-256 of every file in it and of every resource embedded in its assemblies.</param>
 /// <param name="Libraries">Every native library in it, with its runtime identifier.</param>
 /// <param name="Runtimes">The .NET runtime of each self-contained archive: identifier and version.</param>
-/// <param name="ImageHashes">SHA-256 of every file the container image carries, or empty when none was given.</param>
+/// <param name="Image">The container image, or null when none was given.</param>
 internal sealed record ReleaseContents(
     string Display,
     IReadOnlySet<string> Packages,
     IReadOnlySet<string> Hashes,
     IReadOnlyList<ReleaseLibrary> Libraries,
     IReadOnlyList<(string Rid, string Version)> Runtimes,
-    IReadOnlySet<string> ImageHashes)
+    ReleaseImage? Image)
 {
-    /// <summary>Reads the package, the runtime configurations and the image's file list.</summary>
+    /// <summary>Reads the package, the runtime configurations and what was asked of the image.</summary>
     /// <param name="package">The <c>.nupkg</c>.</param>
     /// <param name="display">Its path as the caller spelled it.</param>
     /// <param name="selfContained">One <c>rid</c> and <c>.runtimeconfig.json</c> per archive.</param>
-    /// <param name="imageFiles">What <c>sha256sum</c> printed for the files of the image, or null.</param>
+    /// <param name="image">Where the answers of the container image are, or null.</param>
     /// <exception cref="InvalidDataException">One of them is not what it should be.</exception>
     internal static ReleaseContents Read(
         string package,
         string display,
         IReadOnlyList<(string Rid, string Path)> selfContained,
-        string? imageFiles)
+        ImageAnswers? image)
     {
         var hashes = new HashSet<string>(StringComparer.Ordinal);
         var libraries = new List<ReleaseLibrary>();
@@ -73,7 +73,9 @@ internal sealed record ReleaseContents(
             hashes,
             libraries,
             [.. selfContained.Select(static one => (one.Rid, RuntimeVersion(one.Path)))],
-            imageFiles is null ? new HashSet<string>() : ListedHashes(File.ReadAllLines(imageFiles)));
+            image is null
+                ? null
+                : ReleaseImage.Read(File.ReadAllLines(image.Files), File.ReadAllLines(image.Runtimes), image.Base));
     }
 
     /// <summary>The packages of a <c>.deps.json</c> that have at least one file to load.</summary>
@@ -129,13 +131,6 @@ internal sealed record ReleaseContents(
             : throw new InvalidDataException("a runtime configuration that includes no Microsoft.NETCore.App is not of a self-contained publish");
     }
 
-    private static HashSet<string> ListedHashes(string[] lines)
-    {
-        HashSet<string> hashes =
-            [.. lines.Select(static line => line.Split(' ')[0]).Where(static word => word.Length == 64)];
-        return hashes.Count > 0 ? hashes : throw new InvalidDataException("the image's file list names no file");
-    }
-
     private static byte[] ReadAll(ZipArchiveEntry entry)
     {
         using Stream stream = entry.Open();
@@ -145,6 +140,62 @@ internal sealed record ReleaseContents(
     }
 
     private static string Sha256(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
+}
+
+/// <summary>The three things a release asks its container image, as the command line gives them.</summary>
+/// <param name="Files">The file with what <c>sha256sum</c> printed for the program's folder.</param>
+/// <param name="Runtimes">The file with what <c>dotnet --list-runtimes</c> printed.</param>
+/// <param name="Base">The image it is built on, <c>name:tag@sha256:digest</c>.</param>
+internal sealed record ImageAnswers(string Files, string Runtimes, string Base);
+
+/// <summary>
+/// The container image. It holds the same program as the other downloads and brings more: a .NET of its
+/// own, whose version is the base image's and not the SDK's, and a Linux system under it.
+/// </summary>
+/// <param name="Hashes">SHA-256 of every file in the program's folder.</param>
+/// <param name="Frameworks">The shared frameworks of its .NET, with their versions.</param>
+/// <param name="BaseName">The image it is built on, without tag and digest.</param>
+/// <param name="BaseTag">That image's tag.</param>
+/// <param name="BaseDigest">Its SHA-256 digest, in hex.</param>
+internal sealed record ReleaseImage(
+    IReadOnlySet<string> Hashes,
+    IReadOnlyList<(string Name, string Version)> Frameworks,
+    string BaseName,
+    string BaseTag,
+    string BaseDigest)
+{
+    /// <summary>The platform the image is published for, and the only one.</summary>
+    internal const string Rid = "linux-x64";
+
+    /// <summary>Reads the three answers.</summary>
+    /// <exception cref="InvalidDataException">One of them says nothing.</exception>
+    internal static ReleaseImage Read(string[] files, string[] runtimes, string reference)
+    {
+        HashSet<string> hashes =
+            [.. files.Select(static line => line.Split(' ')[0]).Where(static word => word.Length == 64)];
+        if (hashes.Count == 0)
+        {
+            throw new InvalidDataException("the image's file list names no file");
+        }
+
+        // Microsoft.NETCore.App 10.0.16 [/usr/share/dotnet/shared/Microsoft.NETCore.App]
+        (string Name, string Version)[] frameworks =
+        [
+            .. runtimes.Select(static line => line.Split(' '))
+                .Where(static words => words.Length > 2 && words[2].StartsWith('['))
+                .Select(static words => (words[0], words[1])),
+        ];
+        if (!frameworks.Any(static framework => framework.Name == "Microsoft.NETCore.App"))
+        {
+            throw new InvalidDataException("the image's list of runtimes names no Microsoft.NETCore.App");
+        }
+
+        string[] halves = reference.Split("@sha256:");
+        int colon = halves[0].LastIndexOf(':');
+        return halves.Length == 2 && halves[1].Length == 64 && colon > halves[0].LastIndexOf('/')
+            ? new ReleaseImage(hashes, frameworks, halves[0][..colon], halves[0][(colon + 1)..], halves[1])
+            : throw new InvalidDataException($"the image's base is not a name with a tag and a digest: '{reference}'");
+    }
 }
 
 /// <summary>One native library of a release.</summary>

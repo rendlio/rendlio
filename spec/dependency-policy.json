@@ -961,6 +961,13 @@
           "offListReason": "It asks for its notice to be kept, which licenses/SkiaSharp-HarfBuzzSharp-THIRD-PARTY-NOTICES.txt does in every download."
         },
         {
+          "name": "Microsoft C and C++ runtime",
+          "licence": "LicenseRef-Microsoft-C-Runtime",
+          "in": ["win"],
+          "probes": ["CorExitProcess"],
+          "offListReason": "The runtime of Microsoft's C and C++ compiler, closed source, which the Windows builds link statically. Microsoft links it in and publishes the package itself, and its deployment guide names static linking as one of the three ways to bring the runtime with a program. No clause of a licence that says so in as many words was found."
+        },
+        {
           "name": "libgcc and libstdc++",
           "licence": "GPL-3.0-or-later WITH GCC-exception-3.1",
           "in": ["linux"],
@@ -1025,6 +1032,20 @@
           "licence": "Unicode-3.0",
           "in": [],
           "probes": ["icudt", "ucnv_", "ubidi_"]
+        },
+        {
+          "name": "LLVM compiler-rt",
+          "licence": "Apache-2.0 WITH LLVM-exception",
+          "in": ["osx"],
+          "probes": ["/System/Library/CoreServices/SystemVersion.plist"],
+          "offListReason": "The runtime of Apple's compiler, of which the x64 half of the macOS library holds the check of the system's version. Apache-2.0 is on the list; the exception only takes duties away for what a compiler puts into a program."
+        },
+        {
+          "name": "Microsoft C and C++ runtime",
+          "licence": "LicenseRef-Microsoft-C-Runtime",
+          "in": ["win"],
+          "probes": ["CorExitProcess"],
+          "offListReason": "The runtime of Microsoft's C and C++ compiler, closed source, which the Windows builds link statically. Microsoft links it in and publishes the package itself, and its deployment guide names static linking as one of the three ways to bring the runtime with a program. No clause of a licence that says so in as many words was found."
         },
         {
           "name": "SDL",

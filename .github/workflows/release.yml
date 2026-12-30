@@ -813,8 +813,10 @@ jobs:
       # Skia and HarfBuzz libraries, and the .NET runtime of the self-contained archives. It stops
       # when the list and the package cannot be brought together.
       #
-      # After the image, because the list also says whether the image holds the formula library, and
-      # that is read out of the image. Before Checksums, so the signed SHA256SUMS.txt covers this file.
+      # After the image, because the image is a download too and is asked three things: its files, of
+      # which the formula library may be one; its .NET, which is the base image's and can be another
+      # version than the archives'; and what it is built on, which stands in its Dockerfile with a
+      # digest. Before Checksums, so the signed SHA256SUMS.txt covers this file.
       # `--set-name` and `--set-version` say which release it is; the tool's own default is 0.0.0.
       - name: Generate CycloneDX SBOM
         run: |
@@ -830,13 +832,17 @@ jobs:
           docker run --rm --entrypoint sh "$SHEETS_IMAGE:$VERSION" \
             -c 'cd /opt/rendlio && find . -type f -exec sha256sum {} +' > "$RUNNER_TEMP/image-files.txt" \
             || { echo "::error::could not list the files of the product image"; exit 1; }
+          docker run --rm --entrypoint dotnet "$SHEETS_IMAGE:$VERSION" --list-runtimes > "$RUNNER_TEMP/image-runtimes.txt" \
+            || { echo "::error::could not ask the product image for its .NET"; exit 1; }
+          base=$(sed -n 's/^FROM \(.*\) AS sheets$/\1/p' apps/converter-worker/Dockerfile.sheets)
           runtimes=()
           for rid in win-x64 linux-x64 linux-arm64 osx-arm64; do
             runtimes+=(--self-contained "$rid=src/Rendlio.Cli/bin/Release/net10.0/$rid/Rendlio.Cli.runtimeconfig.json")
           done
           dotnet run --project tools/licence-gate -c Release -- \
             sbom-merge --sbom "$sbom" --package "artifacts/dist/$TOOL_ID.$VERSION.nupkg" \
-            "${runtimes[@]}" --image-files "$RUNNER_TEMP/image-files.txt"
+            "${runtimes[@]}" --image-files "$RUNNER_TEMP/image-files.txt" \
+            --image-runtimes "$RUNNER_TEMP/image-runtimes.txt" --image-base "$base"
           jq -e '[.components[] | select((."bom-ref" // "") | startswith("vendored-asset:"))] | length > 0' \
             "$sbom" > /dev/null
           jq -e --arg version "$VERSION" '.metadata.component.version == $version' "$sbom" > /dev/null
