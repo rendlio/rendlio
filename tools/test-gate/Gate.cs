@@ -91,7 +91,7 @@ internal static class Gate
         //    one command is the whole verdict.
         foreach (TrxReport report in reports.Where(candidate => candidate.Failed > 0))
         {
-            findings.Add(Message.Failures(report.Subject, report.Failed));
+            findings.Add(Message.Failures(report));
         }
 
         return new Result(findings, bySubject.Count, reports.Sum(report => report.Executed));

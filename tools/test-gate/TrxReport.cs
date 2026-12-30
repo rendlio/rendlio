@@ -27,14 +27,19 @@ namespace Rendlio.Tools.TestGate;
 /// was lost to a crash or to a <c>Skip</c>.
 /// </param>
 /// <param name="Failed"><c>Counters/@failed</c>.</param>
+/// <param name="FailedTests">The first of the failed tests, at most <see cref="NamedFailures"/>.</param>
 internal sealed record TrxReport(
     string File,
     string Outcome,
     string? Assembly,
     string? OutputDirectory,
     int Executed,
-    int Failed)
+    int Failed,
+    IReadOnlyList<FailedTest> FailedTests)
 {
+    /// <summary>How many failed tests a finding names before it only counts them.</summary>
+    internal const int NamedFailures = 10;
+
     /// <summary>The only <c>ResultSummary/@outcome</c> that means the run finished.</summary>
     internal const string CompletedOutcome = "Completed";
 
@@ -82,6 +87,11 @@ internal sealed record TrxReport(
     internal string Subject => Assembly is null ? File : Assembly + " (" + (OutputDirectory ?? "?") + ")";
 }
 
+/// <summary>One failed test, as a finding names it.</summary>
+/// <param name="Name">The test, with its arguments.</param>
+/// <param name="Reason">The first line of its message, or empty when it left none.</param>
+internal sealed record FailedTest(string Name, string Reason);
+
 /// <summary>
 /// Reads the facts <see cref="TrxReport"/> holds out of a TRX file.
 /// </summary>
@@ -126,6 +136,10 @@ internal static class TrxReader
         string? outcome = null;
         int executed = 0;
         int failed = 0;
+        var failedTests = new List<FailedTest>();
+
+        // The failed test whose message has not been met yet.
+        string? unexplained = null;
 
         try
         {
@@ -139,6 +153,16 @@ internal static class TrxReader
 
                 switch (reader.LocalName)
                 {
+                    case "UnitTestResult":
+                        Name(failedTests, unexplained, string.Empty);
+                        unexplained = string.Equals(reader.GetAttribute("outcome"), "Failed", StringComparison.Ordinal)
+                            ? reader.GetAttribute("testName") ?? "?"
+                            : null;
+                        break;
+                    case "Message" when unexplained is not null:
+                        Name(failedTests, unexplained, FirstLine(reader));
+                        unexplained = null;
+                        break;
                     case "TestMethod":
                         codeBase ??= reader.GetAttribute("codeBase");
                         break;
@@ -167,6 +191,8 @@ internal static class TrxReader
             return new Result(null, Message.UnreadableTrx(displayPath, ex.Message));
         }
 
+        Name(failedTests, unexplained, string.Empty);
+
         if (outcome is null)
         {
             // No ResultSummary at all. Not a crash signature — a crashed run still writes one — so
@@ -176,8 +202,34 @@ internal static class TrxReader
         }
 
         return new Result(
-            new TrxReport(displayPath, outcome, AssemblyName(codeBase), OutputDirectory(codeBase), executed, failed),
+            new TrxReport(
+                displayPath, outcome, AssemblyName(codeBase), OutputDirectory(codeBase), executed, failed, failedTests),
             null);
+    }
+
+    /// <summary>Keeps a failed test, as long as a finding still names it.</summary>
+    /// <param name="failedTests">The failed tests so far.</param>
+    /// <param name="name">The test, or null when there is none to keep.</param>
+    /// <param name="reason">The first line of its message.</param>
+    private static void Name(List<FailedTest> failedTests, string? name, string reason)
+    {
+        if (name is not null && failedTests.Count < TrxReport.NamedFailures)
+        {
+            failedTests.Add(new FailedTest(name, reason));
+        }
+    }
+
+    /// <summary>The first line with text on it of the element the reader stands on.</summary>
+    /// <param name="reader">
+    /// The reader, on the element. It is left inside the element, so the loop goes on from there.
+    /// </param>
+    /// <returns>The line without the space around it, or empty.</returns>
+    private static string FirstLine(XmlReader reader)
+    {
+        string text = !reader.IsEmptyElement && reader.Read() && reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA
+            ? reader.Value
+            : string.Empty;
+        return text.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? string.Empty;
     }
 
     /// <summary>The assembly a <c>codeBase</c> names, without its extension.</summary>

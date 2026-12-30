@@ -229,6 +229,30 @@ public class GateTests
         run.Stderr.ShouldContain("reported 1 failing test.");
     }
 
+    [Theory]
+    [InlineData(1, 1, null)]
+    [InlineData(10, 10, null)]
+    [InlineData(13, 10, "  and 3 more")]
+    public void Failing_tests_are_named_with_the_first_line_of_their_message(int failed, int named, string? rest)
+    {
+        // The message in the fixture begins with an empty line and quotes a code of this tool: the first
+        // stays out, and the second must not become a finding of its own.
+        using var repo = TestRepo.Create();
+        repo.WriteManifest(("Rendlio.Cli.Tests", "net10.0", 20));
+        repo.WriteTrx("Rendlio.Cli.Tests", "net10.0", executed: 20, failed: failed);
+
+        ToolRun run = repo.Run("check");
+
+        run.Codes.ShouldBe(["TRN008"]);
+        string[] expected =
+        [
+            .. Enumerable.Range(0, named).Select(index => $"  T{index}: TRN003: line one of {index}"),
+            .. rest is null ? Array.Empty<string>() : [rest],
+        ];
+        run.Stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries).Skip(1).Select(line => line.TrimEnd('\r'))
+            .ShouldBe(expected);
+    }
+
     [Fact]
     public void A_run_that_covered_everything_passes_and_says_what_it_saw()
     {

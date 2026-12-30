@@ -281,9 +281,11 @@ internal sealed class TestRepo : IDisposable
         {
             builder.Append("    <UnitTestResult testName=\"T")
                 .Append(index.ToString(CultureInfo.InvariantCulture))
-                .Append("\" outcome=\"")
-                .Append(index < failed ? "Failed" : "Passed")
-                .Append("\" />\n");
+                .Append(index < failed
+                    ? "\" outcome=\"Failed\"><Output><ErrorInfo><Message>&#xD;\nTRN003: line one of "
+                        + index.ToString(CultureInfo.InvariantCulture)
+                        + "&#xD;\nline two</Message></ErrorInfo></Output></UnitTestResult>\n"
+                    : "\" outcome=\"Passed\" />\n");
         }
 
         for (int index = 0; index < skipped; index++)

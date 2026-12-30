@@ -262,7 +262,7 @@ internal static class Program
                 .Select(report => Message.DidNotComplete(report.Subject, report.Outcome, report.Executed)),
             .. derivation.Unusable.Select(Message.NamesNoRow),
             .. reports.Where(report => report.Failed > 0)
-                .Select(report => Message.Failures(report.Subject, report.Failed)),
+                .Select(Message.Failures),
         ];
 
         if (blocking.Length > 0)

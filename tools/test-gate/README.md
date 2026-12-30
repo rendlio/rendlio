@@ -68,14 +68,14 @@ Two things to know locally, neither of which can arise in CI's fresh workspace:
 
 | Code | |
 |---|---|
-| `TRN001` | No `.trx` under the results directory. A gate that passes on an empty directory is worse than no gate — it prints a green line saying the suite was covered. |
+| `TRN001` | No `.trx` under the results directory. `dotnet test --no-build` on a tree without a build prints nothing and exits 0, and this is what says so; where only some projects lack one, `TRN005` names them. |
 | `TRN002` | A results file is not readable XML, or carries no `<ResultSummary>`. |
 | `TRN003` | **A run did not complete and no failing test explains it** — `ResultSummary/@outcome` is not `Completed` while `failed` is `0`. The crash detector; see below for why both halves are needed. |
 | `TRN004` | A results file reported no test result, so nothing in it says which assembly it covers. What a host that dies before its first batch leaves. |
 | `TRN005` | A declared assembly produced no results at all. Nothing in the results directory can say so, which is why the expected set is committed rather than inferred. |
 | `TRN006` | An assembly executed fewer tests than the manifest records. |
 | `TRN007` | Results for an assembly the manifest does not declare — nothing floors it, and its absence from a later run would go unnoticed. |
-| `TRN008` | An assembly reported failing tests. Reported last, so one command is the whole verdict. |
+| `TRN008` | An assembly reported failing tests. The first ten are named under it, each with the first line of its message. Reported last, so one command is the whole verdict. |
 | `TRN009` | Two results files claim the same assembly, so the directory holds more than one run and no count in it belongs to a single one. |
 | `TRN010` | The manifest is missing, unparseable, empty, unsorted, or has a duplicate or malformed row. |
 | `TRN011` | An assembly that did not run out of a target framework directory — a RID-scoped or re-rooted run. There is no row it can be matched to, so neither command may quietly skip it. |

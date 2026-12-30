@@ -94,13 +94,20 @@ internal static class Message
             + ", so nothing floors it and its absence from a later run would go unnoticed."
             + " Add it with `test-gate update`.";
 
-    /// <summary>TRN008 — an assembly reported failures.</summary>
-    /// <param name="subject">The assembly.</param>
-    /// <param name="failed">How many failed.</param>
-    /// <returns>The finding.</returns>
-    internal static string Failures(string subject, int failed) =>
-        "TRN008: " + subject + " reported " + Number(failed) + " failing test"
-            + (failed == 1 ? string.Empty : "s") + ".";
+    /// <summary>TRN008 — an assembly reported failures, and which.</summary>
+    /// <param name="report">The assembly's results.</param>
+    /// <returns>
+    /// The finding, then one line for each of the first failed tests. Those lines are indented: build.yml
+    /// looks for codes at the start of a line, and a test's own message may quote one.
+    /// </returns>
+    internal static string Failures(TrxReport report) =>
+        "TRN008: " + report.Subject + " reported " + Number(report.Failed) + " failing test"
+            + (report.Failed == 1 ? string.Empty : "s") + "."
+            + string.Concat(report.FailedTests.Select(test =>
+                "\n  " + test.Name + (test.Reason.Length == 0 ? string.Empty : ": " + test.Reason)))
+            + (report.Failed > report.FailedTests.Count && report.FailedTests.Count > 0
+                ? "\n  and " + Number(report.Failed - report.FailedTests.Count) + " more"
+                : string.Empty);
 
     /// <summary>TRN009 — two results files claim the same assembly.</summary>
     /// <param name="subject">The assembly.</param>
