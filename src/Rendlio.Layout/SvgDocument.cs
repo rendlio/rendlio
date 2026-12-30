@@ -105,8 +105,8 @@ internal static class SvgDocumentReader
     /// <summary>Reads one part.</summary>
     /// <param name="reader">
     /// The guarded reader over the part's bytes. The caller owns and disposes it; its own refusals
-    /// — W8009 for a <c>DOCTYPE</c>, W8010 for the depth cap, W8102 for the string cap — propagate
-    /// out of here as the exceptions they are everywhere else.
+    /// propagate out of here as the exceptions they are everywhere else, and
+    /// <see cref="SvgTranslator"/> decides which of them are the picture's.
     /// </param>
     /// <param name="limits">The translator's caps.</param>
     /// <param name="document">The parsed part.</param>

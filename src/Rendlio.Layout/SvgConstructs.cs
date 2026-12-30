@@ -97,4 +97,10 @@ internal static class SvgConstructs
 
     /// <summary><see cref="SvgLimits.MaxUseInstantiations"/>.</summary>
     internal const string UseInstantiationLimit = "limit:use-instantiations";
+
+    /// <summary>A value longer than FS-12 §5's <c>RENDLIO_MAX_STRING_LENGTH</c>.</summary>
+    internal const string StringLimit = "limit:string-length";
+
+    /// <summary>An element deeper than FS-12 §5's <c>RENDLIO_MAX_XML_DEPTH</c>.</summary>
+    internal const string DepthLimit = "limit:xml-depth";
 }

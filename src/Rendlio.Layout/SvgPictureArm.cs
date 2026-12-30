@@ -32,10 +32,9 @@ namespace Rendlio.Layout;
 /// <b>One <c>F-IMG-svg</c> occurrence per picture, at the worst grade, and no <c>F-IMG-picture</c>
 /// beside it.</b> §2.1.1: "whatever a picture collects, it takes one <c>F-IMG-svg</c> entry, at the
 /// worst grade any construct in it took". That includes the picture's own frame: a turn, a mirror,
-/// a crop or any other construct FS-03 §14.1 lists is drawn by that section's documented fallback —
-/// the whole picture, untransformed, in its anchor rectangle — and earns its <b>W3023</b> exactly as
-/// a raster picture's does, while the occurrence it moves to <c>approximated</c> is this picture's
-/// <c>F-IMG-svg</c> one. A second, <c>F-IMG-picture</c> occurrence for the same frame would count
+/// a crop or any other construct is drawn or approximated as FS-03 §14.1 states for a raster, and one
+/// that is approximated earns the same <b>W3023</b>, while the occurrence it moves to
+/// <c>approximated</c> is this picture's <c>F-IMG-svg</c> one. A second, <c>F-IMG-picture</c> occurrence for the same frame would count
 /// one picture twice.
 /// </para>
 /// <para>
@@ -111,7 +110,7 @@ internal static class SvgPictureArm
     /// raster, or <see langword="null"/> when nothing is drawn.
     /// </returns>
     /// <exception cref="ResourceLimitException">
-    /// The SVG part states a value over a <c>GuardedXml</c> cap: FS-12 §4's refusal, the run's.
+    /// The run's deadline or its memory cap passed while the SVG part was read.
     /// </exception>
     /// <remarks>
     /// The frame's own constructs are asked about whichever payload is drawn: a mirror or a quarter turn
@@ -349,8 +348,8 @@ internal static class SvgPictureArm
 /// <see cref="DrawingLayer.Classify"/> are both asked one sheet at a time and each builds one of
 /// these, so nothing outlives the sheet it was made for. The theme and the governor are the run's:
 /// the theme because §2.1.1's <c>MsftOfcThm_*</c> rule resolves against it, the governor because the
-/// part is read through <c>GuardedXml</c> (FS-12 §4) — and a refusal there is the run's, not the
-/// picture's, so it is not caught here.
+/// part is read through <c>GuardedXml</c> (FS-12 §4), whose refusals <see cref="SvgTranslator"/> tells
+/// apart: those about the size of one picture, which it answers, and the run's, which travel on.
 /// </para>
 /// </remarks>
 internal sealed class SvgPictureTranslations
@@ -389,9 +388,8 @@ internal sealed class SvgPictureTranslations
     /// has composed its layout stage without the input FS-12 §4 reads the part under.
     /// </exception>
     /// <exception cref="ContainerGuardException">
-    /// <c>GuardedXml</c> refused the part — a <c>DOCTYPE</c> (W8009, exit 3), the depth cap (W8010,
-    /// exit 4) or the string cap a <c>path/@d</c> can reach (W8102, exit 4). FS-01 §2.1.1: the cap
-    /// "would refuse the whole conversion", so the refusal travels on as the run's.
+    /// <c>GuardedXml</c> refused the part for the run: a <c>DOCTYPE</c> (W8009, exit 3), the deadline or
+    /// the memory cap (<see cref="SvgTranslator.Translate"/>).
     /// </exception>
     internal SvgTranslation Translate(MediaImage svg, double width, double height)
     {

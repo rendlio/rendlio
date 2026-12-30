@@ -57,11 +57,10 @@ internal static class SvgTranslator
     /// <returns>The ops, the deviations, and what happened to the picture as a whole.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="governor"/> or <paramref name="partName"/> is null.</exception>
     /// <exception cref="ContainerGuardException">
-    /// <c>GuardedXml</c> refused the part, as it does everywhere else in the engine: a
-    /// <c>DOCTYPE</c> (W8009, exit 3), the XML depth cap (W8010, exit 4) or the 32 767-unit string
-    /// cap (W8102, exit 4) — the last of which a <c>path/@d</c> past the cap reaches, and which
-    /// §2.1.1 states applies as written. These are run-level refusals and are deliberately NOT
-    /// turned into a finding: a picture cannot decide that the conversion continues.
+    /// <c>GuardedXml</c> refused the part for the run: a <c>DOCTYPE</c> (W8009, exit 3), the deadline or
+    /// the memory cap. Its two size limits are not among them: a value past the string cap and an
+    /// element past the depth cap say how large one picture is, so they are findings like the
+    /// translator's own four.
     /// </exception>
     internal static SvgTranslation Translate(
         ReadOnlySpan<byte> svgUtf8,
@@ -93,9 +92,18 @@ internal static class SvgTranslator
             catch (XmlException)
             {
                 // Markup that is not well-formed is CONTENT, and content is never an exception out
-                // of this front. The guard's own refusals are a different kind and are not caught:
-                // they are ContainerGuardException, and they carry the run's exit code with them.
+                // of this front.
                 return NotCarried(SvgConstructs.MalformedXml, RootPath);
+            }
+            catch (ResourceLimitException limit) when (limit.Kind is LimitKind.StringLength or LimitKind.XmlDepth)
+            {
+                // Content too, and content Excel writes: a detailed outline is one path/@d of 40 000
+                // characters and a logo with a bitmap inside it one href of 140 000. The guard has
+                // stopped reading, which is all it is for, and the picture has a PNG beside it. Every
+                // other refusal is about the run and carries its exit code out of here.
+                return NotCarried(
+                    limit.Kind == LimitKind.StringLength ? SvgConstructs.StringLimit : SvgConstructs.DepthLimit,
+                    RootPath);
             }
         }
 

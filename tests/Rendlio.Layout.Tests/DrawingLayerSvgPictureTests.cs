@@ -455,12 +455,11 @@ public sealed class DrawingLayerSvgPictureTests
     }
 
     /// <summary>
-    /// FS-12 §4's string cap applies to an SVG part like any other: a <c>path/@d</c> past
-    /// <c>RENDLIO_MAX_STRING_LENGTH</c> refuses the run (W8102, exit 4) from LAYOUT, at the first
-    /// picture that reaches the part — FS-01 §2.1.1's "would refuse the whole conversion".
+    /// A value past FS-12 §5's string cap costs the picture its paths and nobody else anything: the PNG
+    /// blip is drawn in its place, with the one W4105 that names the limit (FS-01 §2.1.1).
     /// </summary>
     [Fact]
-    public void A_path_data_past_the_string_cap_refuses_the_run()
+    public void A_path_data_past_the_string_cap_draws_the_fallback()
     {
         string data = "M0 0" + string.Concat(Enumerable.Repeat(" L1 1", (ResourceLimits.Defaults.MaxStringLength / 5) + 1));
         data.Length.ShouldBeGreaterThan(ResourceLimits.Defaults.MaxStringLength);
@@ -469,13 +468,13 @@ public sealed class DrawingLayerSvgPictureTests
         Dictionary<string, MediaImage> media = Media();
         media[SquarePart] = Svg(SquarePart, oversize);
 
-        ResourceLimitException refusal = Should.Throw<ResourceLimitException>(() =>
-            Lay(Sheet([Cell("A1")], SvgPicture("Huge", SquarePart, column0: 1, row0: 1, widthPt: 40.0, heightPt: 40.0)), media));
+        Laid laid = Lay(Sheet([Cell("A1")], SvgPicture("Huge", SquarePart, column0: 1, row0: 1, widthPt: 40.0, heightPt: 40.0)), media);
 
-        refusal.Kind.ShouldBe(LimitKind.StringLength);
-        refusal.Fault.Code.ShouldBe(SecurityWarnings.StringTooLong);
-        refusal.Fault.Terminal.ShouldBe(TerminalCondition.ResourceLimit);
-        refusal.Message.ShouldContain(SquarePart);
+        laid.Result.Ir.Pages[0].Ops.OfType<IrImageOp>().ShouldHaveSingleItem();
+        laid.Report.Feature(Features.F_IMG_Svg, FeatureStatus.Approximated).ShouldNotBeNull().Count.ShouldBe(1);
+        laid.Report.Warnings(ParseWarnings.SvgConstructNotCarried).ShouldHaveSingleItem().Message
+            .ShouldContain("construct 'limit:string-length'");
+        laid.Report.Warnings(ParseWarnings.SvgNotRendered).ShouldBeEmpty();
     }
 
     /// <summary>

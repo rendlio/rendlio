@@ -451,22 +451,40 @@ public sealed class SvgConstructTableTests
     // ------------------------------------------------- limits and the guard
 
     /// <summary>
-    /// §2.1.1: the FS-12 §4 per-value string cap "applies to a <c>path/@d</c> like any other
-    /// attribute value and would refuse the whole conversion … A part past it is refused, loudly,
-    /// at exit 4."
+    /// The guard's two size limits are the picture's: a long outline, a bitmap inside a logo and a deep
+    /// tree each stop the read and are one finding, as the translator's own limits are. Excel writes the
+    /// first two.
     /// </summary>
-    [Fact]
-    public void A_path_past_the_string_cap_is_the_guards_refusal_and_not_a_finding()
+    /// <param name="kind">Which value is too large.</param>
+    /// <param name="construct">The finding.</param>
+    [Theory]
+    [InlineData("path", SvgConstructs.StringLimit)]
+    [InlineData("bitmap", SvgConstructs.StringLimit)]
+    [InlineData("style", SvgConstructs.StringLimit)]
+    [InlineData("depth", SvgConstructs.DepthLimit)]
+    public void A_value_past_the_guards_size_limits_is_a_finding(string kind, string construct)
     {
-        string d = "M0 0" + string.Concat(Enumerable.Repeat("L1 1", 300_000));
-        d.Length.ShouldBeGreaterThan(ResourceLimits.Defaults.MaxStringLength);
+        string body = kind switch
+        {
+            "path" => $"""<path d="M0 0{string.Concat(Enumerable.Repeat("L1 1", 300_000))}"/>""",
+            "bitmap" => $"""<image xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="data:image/png;base64,{new string('A', 141_358)}"/>""",
+            "style" => $"<style>{new string(' ', 40_000)}</style>",
+            _ => string.Concat(Enumerable.Repeat("<g>", 200)) + string.Concat(Enumerable.Repeat("</g>", 200)),
+        };
 
-        ResourceLimitException refusal = Should.Throw<ResourceLimitException>(
-            () => SvgHarness.Body($"""<path d="{d}"/>"""));
+        SvgTranslation translation = SvgHarness.Body(body);
 
-        refusal.Kind.ShouldBe(LimitKind.StringLength);
-        refusal.Message.ShouldContain(SvgHarness.PartName, Case.Sensitive);
+        translation.Outcome.ShouldBe(SvgOutcome.Unsupported);
+        translation.Ops.ShouldBeEmpty();
+        SvgHarness.OnlyFinding(translation).Construct.ShouldBe(construct);
     }
+
+    /// <summary>A <c>DOCTYPE</c> is no size: it stays the guard's refusal and the run's (FS-12 §4).</summary>
+    [Fact]
+    public void A_doctype_stays_the_runs_refusal() =>
+        Should.Throw<InvalidContainerException>(() => SvgHarness.Translate(
+            """<!DOCTYPE svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"/>"""))
+            .Fault.Code.ShouldBe(SecurityWarnings.DtdProhibited);
 
     /// <summary>Markup that is not well-formed is content, and content never throws out of here.</summary>
     [Fact]
@@ -503,13 +521,12 @@ public sealed class SvgConstructTableTests
             + """<rect width="10" height="10"/>"""
             + string.Concat(Enumerable.Repeat("</g>", Depth));
 
-        // The XML guard's own depth cap stands in front of this one and is the lower of the two by
-        // default, so its refusal is what a 10 000-deep part meets first. Both are bounded answers
-        // rather than a crash, which is the property this asserts.
-        ResourceLimitException refusal = Should.Throw<ResourceLimitException>(
-            () => SvgHarness.Body(body));
+        // The XML guard's own depth cap stands in front of the walk's and is the lower of the two by
+        // default, so it is the one a 10 000-deep part meets.
+        SvgTranslation translation = SvgHarness.Body(body);
 
-        refusal.Kind.ShouldBe(LimitKind.XmlDepth);
+        translation.Outcome.ShouldBe(SvgOutcome.Unsupported);
+        SvgHarness.OnlyFinding(translation).Construct.ShouldBe(SvgConstructs.DepthLimit);
     }
 
     /// <summary>The translator's own nesting cap, reached below the XML guard's.</summary>

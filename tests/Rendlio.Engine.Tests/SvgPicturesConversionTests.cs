@@ -207,12 +207,12 @@ public sealed partial class SvgPicturesConversionTests
     }
 
     /// <summary>
-    /// FS-01 §2.1.1's "the cap applies as written": a <c>path/@d</c> past
-    /// <c>RENDLIO_MAX_STRING_LENGTH</c> refuses the whole conversion at exit 4 with W8102, from
-    /// LAYOUT, and no document is written.
+    /// A <c>path/@d</c> past <c>RENDLIO_MAX_STRING_LENGTH</c>, which Excel writes for a detailed outline,
+    /// costs the picture its paths and not the user the document: both verbs end at exit 1 with one
+    /// W4105, and the PDF holds the PNG beside it (FS-01 §2.1.1).
     /// </summary>
     [Fact]
-    public void A_path_data_past_the_string_cap_refuses_the_conversion_at_exit_4()
+    public void A_path_data_past_the_string_cap_draws_the_png_and_keeps_the_document()
     {
         string data = "M0 0" + string.Concat(Enumerable.Repeat(" L1 1", (ResourceLimits.Defaults.MaxStringLength / 5) + 1));
         byte[] svg = Encoding.UTF8.GetBytes($"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="{data}"/></svg>""");
@@ -229,11 +229,15 @@ public sealed partial class SvgPicturesConversionTests
 
         using var run = new Run(path, OutputFormat.Pdf, isPath: true);
 
-        run.Outcome.ExitCode.ShouldBe(4);
-        run.Outcome.Status.ShouldBe(ReportStatus.ResourceLimit);
-        run.Outcome.Report.Warnings.Single(static warning => warning.Code == SecurityWarnings.StringTooLong)
-            .Message.ShouldContain("xl/media/image2.svg");
-        run.All().ShouldBeEmpty("FS-12 §10: no partial output");
+        foreach (ConversionOutcome outcome in new[] { run.Outcome, Inspect(path) })
+        {
+            outcome.ExitCode.ShouldBe(1);
+            ReportWarning warning = outcome.Report.Warnings.ShouldHaveSingleItem();
+            warning.Code.ShouldBe(ParseWarnings.SvgConstructNotCarried);
+            warning.Message.ShouldContain("'limit:string-length'");
+        }
+
+        run.All().ShouldNotBeEmpty();
     }
 
     private static string InputPath(string fixture) => Path.Combine(RepoPaths.Fixture(fixture), "input.xlsx");
