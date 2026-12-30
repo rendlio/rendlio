@@ -246,6 +246,7 @@ internal static class IrJsonParser
         double? widthPt = null;
         double? heightPt = null;
         IReadOnlyList<IrOp>? ops = null;
+        IReadOnlyList<IrLink>? links = null;
 
         foreach (JsonProperty property in element.EnumerateObject())
         {
@@ -266,6 +267,11 @@ internal static class IrJsonParser
                     ops = ReadList(property.Value, Member(path, property.Name), static (e, p) => ReadOp(e, p));
                     break;
 
+                case "links":
+                    RejectDuplicate(links is not null, path, property.Name);
+                    links = ReadList(property.Value, Member(path, property.Name), static (e, p) => ReadLink(e, p));
+                    break;
+
                 default:
                     throw UnknownMember(path, property.Name);
             }
@@ -274,7 +280,81 @@ internal static class IrJsonParser
         return new IrPage(
             Require(widthPt, path, "widthPt"),
             Require(heightPt, path, "heightPt"),
-            Require(ops, path, "ops"));
+            Require(ops, path, "ops"),
+            links);
+    }
+
+    private static IrLink ReadLink(JsonElement element, string path)
+    {
+        RequireObject(element, path);
+
+        IrRect? rect = null;
+        string? uri = null;
+        IrDestination? target = null;
+
+        foreach (JsonProperty property in element.EnumerateObject())
+        {
+            switch (property.Name)
+            {
+                case "rect":
+                    RejectDuplicate(rect.HasValue, path, property.Name);
+                    rect = ReadRect(property.Value, Member(path, property.Name));
+                    break;
+
+                case "uri":
+                    RejectDuplicate(uri is not null, path, property.Name);
+                    uri = ReadString(property.Value, Member(path, property.Name));
+                    break;
+
+                case "target":
+                    RejectDuplicate(target is not null, path, property.Name);
+                    target = ReadDestination(property.Value, Member(path, property.Name));
+                    break;
+
+                default:
+                    throw UnknownMember(path, property.Name);
+            }
+        }
+
+        return new IrLink(Require(rect, path, "rect"), uri, target);
+    }
+
+    private static IrDestination ReadDestination(JsonElement element, string path)
+    {
+        RequireObject(element, path);
+
+        int? page = null;
+        double? xPt = null;
+        double? yPt = null;
+
+        foreach (JsonProperty property in element.EnumerateObject())
+        {
+            switch (property.Name)
+            {
+                case "page":
+                    RejectDuplicate(page.HasValue, path, property.Name);
+                    page = ReadInt32(property.Value, Member(path, property.Name));
+                    break;
+
+                case "xPt":
+                    RejectDuplicate(xPt.HasValue, path, property.Name);
+                    xPt = ReadDouble(property.Value, Member(path, property.Name));
+                    break;
+
+                case "yPt":
+                    RejectDuplicate(yPt.HasValue, path, property.Name);
+                    yPt = ReadDouble(property.Value, Member(path, property.Name));
+                    break;
+
+                default:
+                    throw UnknownMember(path, property.Name);
+            }
+        }
+
+        return new IrDestination(
+            Require(page, path, "page"),
+            Require(xPt, path, "xPt"),
+            Require(yPt, path, "yPt"));
     }
 
     private static IrOp ReadOp(JsonElement element, string path)

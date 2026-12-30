@@ -332,17 +332,58 @@ public sealed class DetectOnlyContentTests
     }
 
     [Fact]
-    public void Hyperlinks_are_reported_skipped_per_occurrence_and_render_nothing()
+    public void Hyperlinks_that_land_in_the_model_are_the_layout_s_to_report()
     {
-        // §4.8: "at M1 hyperlinks have no visual effect … and are reported as F-PARSE-hyperlinks
-        // status skipped". Skipped and not unsupported is what keeps a linked workbook at exit 1.
+        // What becomes of a link turns on its address and on which pages there are (FS-03 §15), and an
+        // entry made here would say it twice.
         WorksheetRunResult run = Read(
             """<hyperlinks><hyperlink ref="A1" location="Sheet1!A9"/><hyperlink ref="B1" location="Sheet1!B9"/></hyperlinks>""");
 
-        FeatureEntry entry = run.Feature(Features.F_PARSE_Hyperlinks, FeatureStatus.Skipped);
-        entry.Count.ShouldBe(2);
-        entry.Locations.Select(static location => location.Ref).ShouldBe(["A1", "B1"], ignoreOrder: true);
+        run.Only.Sheet.Hyperlinks.Count.ShouldBe(2);
+        run.HasFeature(Features.F_PARSE_Hyperlinks, FeatureStatus.Skipped).ShouldBeFalse();
         run.ExitCode.ShouldBe(0);
+    }
+
+    [Fact]
+    public void A_formula_that_calls_HYPERLINK_is_kept_and_no_other()
+    {
+        WorksheetRunResult run = Read(
+            """
+            <sheetData>
+              <row r="1"><c r="A1" t="str"><f>HYPERLINK("https://shop.example/"&amp;B1,"open")</f><v>open</v></c><c r="B1"><f>1+1</f><v>2</v></c></row>
+              <row r="2"><c r="A2" t="str"><f t="shared" ref="A2:A4" si="0">Hyperlink(B2)</f><v>x</v></c><c r="B2"><f t="shared" ref="B2:B3" si="1">B1+1</f><v>3</v></c></row>
+              <row r="3"><c r="A3" t="str"><f t="shared" si="0"/><v>y</v></c><c r="B3"><f t="shared" si="1"/><v>4</v></c></row>
+              <row r="4"><c r="A4" t="str"><f t="shared" si="0"/><v>z</v></c></row>
+            </sheetData>
+            """);
+
+        run.Only.Sheet.LinkFormulas.ShouldBe(
+        [
+            new LinkFormula(new CellRef(1, 1), "HYPERLINK(\"https://shop.example/\"&B1,\"open\")", new CellRef(1, 1)),
+            new LinkFormula(new CellRef(2, 1), "Hyperlink(B2)", new CellRef(2, 1)),
+
+            // Filled down: the file has the text once, for A2.
+            new LinkFormula(new CellRef(3, 1), "Hyperlink(B2)", new CellRef(2, 1)),
+            new LinkFormula(new CellRef(4, 1), "Hyperlink(B2)", new CellRef(2, 1)),
+        ]);
+
+        // The values and the kinds are read as ever, and no text stays on the cell.
+        run.Only.Sheet.Rows[2].Cells[1].ShouldBe(new Cell(
+            new CellRef(3, 2),
+            new CellValue.Number(4),
+            XfIndex: null,
+            new CellFormula(FormulaKind.Shared, HasCachedValue: true, Text: null)));
+    }
+
+    [Fact]
+    public void A_formula_longer_than_Excel_saves_one_is_not_kept()
+    {
+        string longest = "HYPERLINK(\"https://shop.example/".PadRight(8_190, 'a') + "\")";
+
+        Read($"""<sheetData><row r="1"><c r="A1"><f>{longest}</f></c></row></sheetData>""")
+            .Only.Sheet.LinkFormulas.Count.ShouldBe(1);
+        Read($"""<sheetData><row r="1"><c r="A1"><f>{longest} </f></c></row></sheetData>""")
+            .Only.Sheet.LinkFormulas.ShouldBeEmpty();
     }
 
     [Fact]
@@ -362,8 +403,8 @@ public sealed class DetectOnlyContentTests
     public void A_hyperlink_r_id_the_sheet_never_declared_yields_no_uri()
     {
         // A dangling relationship reference. FS-01 OPEN-27 (c): the hyperlink still stands and
-        // still covers its range, and the occurrence above is what says the milestone rendered
-        // nothing for it — there is no FS-01 code for a broken r:id to raise.
+        // still covers its range, and the layout says that it leads nowhere — there is no FS-01 code
+        // for a broken r:id to raise.
         WorksheetRunResult run = Read("""<hyperlinks><hyperlink ref="A1" r:id="rIdMissing"/></hyperlinks>""");
 
         run.Only.Sheet.Hyperlinks.ShouldHaveSingleItem().ExternalUri.ShouldBeNull();
@@ -383,8 +424,6 @@ public sealed class DetectOnlyContentTests
         hyperlink.ExternalUri.ShouldBeNull();
         hyperlink.Location.ShouldBeNull();
         hyperlink.Tooltip.ShouldBe("Nowhere");
-
-        run.Feature(Features.F_PARSE_Hyperlinks, FeatureStatus.Skipped).Count.ShouldBe(1);
     }
 
     [Fact]

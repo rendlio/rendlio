@@ -36,7 +36,9 @@ namespace Rendlio.Cli;
 /// </remarks>
 public static class VersionBanner
 {
-    /// <summary>The <c>irVersion</c> label and JSON key (FS-10 §3, FS-08 §2).</summary>
+    /// <summary>
+    /// The <c>irVersion</c> label and JSON key (FS-10 §3, FS-08 §2): the newest version this build writes.
+    /// </summary>
     public const string IrVersionKey = "irVersion";
 
     /// <summary>The <c>reportSchemaVersion</c> label and JSON key (FS-10 §3, FS-09 §2).</summary>
@@ -79,7 +81,7 @@ public static class VersionBanner
     public static IReadOnlyList<string> Lines =>
     [
         Line,
-        $"{IrVersionKey}: {IrJson.IrVersion}",
+        $"{IrVersionKey}: {IrJson.IrVersionWithLinks}",
         $"{ReportSchemaVersionKey}: {CompatibilityReport.SchemaVersion}",
     ];
 
@@ -102,7 +104,7 @@ public static class VersionBanner
         new JsonObject
         {
             [CommitKey] = RendlioBuild.Commit,
-            [IrVersionKey] = IrJson.IrVersion,
+            [IrVersionKey] = IrJson.IrVersionWithLinks,
             [NameKey] = EngineInfo.Name,
             [ReleaseDateKey] = RendlioBuild.ReleaseDate,
             [ReportSchemaVersionKey] = CompatibilityReport.SchemaVersion,

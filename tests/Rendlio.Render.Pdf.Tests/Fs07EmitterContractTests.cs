@@ -49,6 +49,7 @@ public class Fs07EmitterContractTests
         nameof(IPdfEmitter.Line),
         nameof(IPdfEmitter.TextRun),
         nameof(IPdfEmitter.Image),
+        nameof(IPdfEmitter.Link),
         nameof(IPdfEmitter.EndPage),
         nameof(IPdfEmitter.EndDoc),
     ];

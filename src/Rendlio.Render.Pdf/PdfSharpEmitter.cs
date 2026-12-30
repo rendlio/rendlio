@@ -40,7 +40,7 @@ namespace Rendlio.Render.Pdf;
 /// a false statement about a conformance nothing validated it against), while §7 row 3's
 /// OutputIntent and §5's colour rule are common to both profiles and <see cref="BeginDoc"/> writes
 /// them for both. Every other row of §7 — fonts embedded and subset, the CIDSet, the absent
-/// encryption, the absent annotations and actions, the transparency restriction, the operator
+/// encryption, the link areas and nothing beside them, the transparency restriction, the operator
 /// hygiene — is already unconditional in this emitter, which is why the checklist needed no second
 /// code path. A profile outside the two declared members is refused before any object exists;
 /// <c>PdfOutputIntent.ForProfile</c> and <see cref="PdfXmp.Packet"/> each refuse it again on their
@@ -205,6 +205,18 @@ public sealed class PdfSharpEmitter : IPdfEmitter
     /// name. A page that draws one image twice names it once.
     /// </summary>
     private readonly List<RegisteredImage> _pageImages = [];
+
+    /// <summary>The link areas of the open page, in the order they were handed over (FS-07 §4.1).</summary>
+    private readonly List<IrLink> _pageLinks = [];
+
+    /// <summary>
+    /// The areas that lead to a page of this document. Their <c>/Dest</c> is written in
+    /// <see cref="EndDoc"/>, because the page they name may come after their own.
+    /// </summary>
+    private readonly List<(PdfDictionary Annotation, IrDestination Target)> _jumps = [];
+
+    /// <summary>Every page opened so far, with its height: what <see cref="_jumps"/> leads to.</summary>
+    private readonly List<(PdfPage Page, double HeightPt)> _pages = [];
 
     private PdfDocument? _document;
 
@@ -795,6 +807,7 @@ public sealed class PdfSharpEmitter : IPdfEmitter
         page.Height = XUnitFrom(heightPt, nameof(heightPt));
 
         _openPage = page;
+        _pages.Add((page, heightPt));
 
         // FS-07 §5's resource half, per page: /Resources /ExtGState maps each of the document's
         // names onto the object BeginDoc created for it, so the `gs` operands the writer puts in
@@ -827,6 +840,7 @@ public sealed class PdfSharpEmitter : IPdfEmitter
         _openContent = new PdfContentWriter(heightPt, _extGStates);
         _pageFonts.Clear();
         _pageImages.Clear();
+        _pageLinks.Clear();
         _pagesBegun++;
     }
 
@@ -947,7 +961,20 @@ public sealed class PdfSharpEmitter : IPdfEmitter
     }
 
     /// <inheritdoc/>
-    /// <exception cref="InvalidOperationException">No page is open, or the page's <c>q</c>/<c>Q</c> pairs do not balance.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="link"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">No page is open.</exception>
+    public void Link(IrLink link)
+    {
+        ArgumentNullException.ThrowIfNull(link);
+        _ = Content;
+        _pageLinks.Add(link);
+    }
+
+    /// <inheritdoc/>
+    /// <exception cref="InvalidOperationException">
+    /// No page is open, the page's <c>q</c>/<c>Q</c> pairs do not balance, or a link of the page names an
+    /// address <see cref="IrLinkUri.IsValid"/> refuses.
+    /// </exception>
     public void EndPage()
     {
         PdfPage page = _openPage ?? throw new InvalidOperationException(
@@ -994,6 +1021,13 @@ public sealed class PdfSharpEmitter : IPdfEmitter
             page.Resources.Elements["/XObject"] = xObjects;
         }
 
+        // FS-07 §4.1: one annotation per link, after the page's content stream (§8.3), and no entry at
+        // all on a page without links.
+        if (_pageLinks.Count > 0)
+        {
+            page.Elements["/Annots"] = LinkAreas(_pages[^1].HeightPt);
+        }
+
         // FS-07 §7 row 5's two counts, carried off the page before its writer is dropped: the
         // emitter is the only thing that outlives every page, and W7002 and W7004 are each one
         // entry for the document.
@@ -1004,6 +1038,66 @@ public sealed class PdfSharpEmitter : IPdfEmitter
         _openContent = null;
         _pageFonts.Clear();
         _pageImages.Clear();
+        _pageLinks.Clear();
+    }
+
+    /// <summary>The open page's <c>/Annots</c>: one link annotation (ISO 32000-1 §12.5.6.5) per link.</summary>
+    /// <param name="pageHeightPt">The page's height.</param>
+    /// <returns>The array, in the order of the links, so that the topmost is the last.</returns>
+    private PdfArray LinkAreas(double pageHeightPt)
+    {
+        var areas = new PdfArray(Document);
+        foreach (IrLink link in _pageLinks)
+        {
+            var annotation = new PdfDictionary(Document);
+            Document.Internals.AddObject(annotation);
+            annotation.Elements.SetName("/Type", "/Annot");
+            annotation.Elements.SetName("/Subtype", "/Link");
+            annotation.Elements["/Rect"] = new PdfLiteral(PdfLinkAnnotation.Rect(link.Rect, pageHeightPt));
+            annotation.Elements["/Border"] = new PdfLiteral(PdfLinkAnnotation.NoBorder);
+            annotation.Elements.SetInteger("/F", PdfLinkAnnotation.Flags);
+
+            if (link.Uri is { } uri)
+            {
+                annotation.Elements["/A"] = new PdfLiteral(PdfLinkAnnotation.UriAction(uri));
+            }
+            else if (link.Target is { } target)
+            {
+                _jumps.Add((annotation, target));
+            }
+
+            areas.Elements.Add(annotation.ReferenceNotNull);
+        }
+
+        return areas;
+    }
+
+    /// <summary>Writes the place every jump leads to, now that every page is there.</summary>
+    /// <exception cref="InvalidOperationException">A jump names a page this document does not have.</exception>
+    private void WriteDestinations()
+    {
+        foreach ((PdfDictionary annotation, IrDestination target) in _jumps)
+        {
+            if (target.Page < 0 || target.Page >= _pages.Count)
+            {
+                throw new InvalidOperationException(
+                    $"A link leads to page {target.Page.ToString(CultureInfo.InvariantCulture)} of a "
+                    + $"document with {_pages.Count.ToString(CultureInfo.InvariantCulture)}. FS-08 §7 makes "
+                    + "that a validation error (UnknownLinkPage), and IrLinks.WithPages takes such a link "
+                    + "away when pages are left out.");
+            }
+
+            // [page /XYZ left top zoom]: this place in the upper left corner of the window, and the size
+            // the reader has chosen stays (ISO 32000-1 table 151).
+            (PdfPage page, double heightPt) = _pages[target.Page];
+            var destination = new PdfArray(Document);
+            destination.Elements.Add(page.ReferenceNotNull);
+            destination.Elements.Add(new PdfName("/XYZ"));
+            destination.Elements.Add(new PdfLiteral(PdfOperands.Coordinate(target.XPt)));
+            destination.Elements.Add(new PdfLiteral(PdfOperands.Coordinate(heightPt - target.YPt)));
+            destination.Elements.Add(new PdfLiteral("null"));
+            annotation.Elements["/Dest"] = destination;
+        }
     }
 
     /// <inheritdoc/>
@@ -1024,6 +1118,8 @@ public sealed class PdfSharpEmitter : IPdfEmitter
                 "EndDoc was called with a page still open. Its content stream would be missing from "
                 + "the document, and the page object would reference nothing.");
         }
+
+        WriteDestinations();
 
         using var buffer = new MemoryStream();
 

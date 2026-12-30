@@ -810,6 +810,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/LAY/links/input.xlsx",
+      "sha256": "0b04b7f03587c9319fb6845d271988b3dcb79c900893244c09f446e1935d050b",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/links/README.md §\"Excel verdict\" — an ordinary readable workbook: seven worksheets, one of them hidden, with hyperlinks to web, mail, file and script addresses and to places in the workbook, and HYPERLINK formulas with stored results. A relationship target may be any URI reference, and a hyperlink without a target is allowed by the schema. Nothing in it is meant to be refused.",
+      "excelBuild": "16.0.20625"
+    },
+    {
       "path": "spec/fixtures/LAY/manual-breaks/input.xlsx",
       "sha256": "ec92adedbe0eda08b8f5bc44464732415526aaef8c5197b89b32692ece6163aa",
       "verdict": "opens",

@@ -4,7 +4,8 @@ namespace Rendlio.Ir;
 /// Writes a <see cref="DocumentIr"/> in the canonical form of FS-08 §6. Keys appear in the order
 /// the FS-08 §3 records and the §3.1 op table declare them; arrays keep emission order; the
 /// optional op fields (<c>dash</c>, <c>cap</c>, <c>join</c>) are written only when they differ
-/// from their documented default, so one document has exactly one canonical form.
+/// from their documented default and a page's <c>links</c> only when it has some, so one document has
+/// exactly one canonical form.
 /// </summary>
 internal static class IrCanonicalJsonWriter
 {
@@ -89,6 +90,39 @@ internal static class IrCanonicalJsonWriter
         json.Pt(page.HeightPt);
         json.Name("ops");
         WriteArray(json, page.Ops, WriteOp);
+        if (page.Links is { Count: > 0 } links)
+        {
+            json.Name("links");
+            WriteArray(json, links, WriteLink);
+        }
+
+        json.EndObject();
+    }
+
+    private static void WriteLink(CanonicalJsonBuilder json, IrLink link)
+    {
+        json.StartObject();
+        json.Name("rect");
+        WriteRect(json, link.Rect);
+        if (link.Uri is not null)
+        {
+            json.Name("uri");
+            json.String(link.Uri);
+        }
+
+        if (link.Target is { } target)
+        {
+            json.Name("target");
+            json.StartObject();
+            json.Name("page");
+            json.Integer(target.Page);
+            json.Name("xPt");
+            json.Pt(target.XPt);
+            json.Name("yPt");
+            json.Pt(target.YPt);
+            json.EndObject();
+        }
+
         json.EndObject();
     }
 

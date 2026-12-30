@@ -375,4 +375,10 @@ public sealed record RenderOptions
     /// that names one keeps it.
     /// </summary>
     public DefaultPaper DefaultPaper { get; }
+
+    /// <summary>
+    /// Whether the pages carry the workbook's links (§15). False for a run that makes pictures of them: a
+    /// picture has nothing to click, so there is nothing to lay out and nothing to report.
+    /// </summary>
+    public bool Links { get; init; } = true;
 }

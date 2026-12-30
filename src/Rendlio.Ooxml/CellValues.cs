@@ -15,7 +15,13 @@ namespace Rendlio.Ooxml;
 /// <c>DetectOnlyContent</c>. One channel, one read: a second one here would parse the same
 /// attribute twice and emit two identical W2010 for a malformed value.
 /// </remarks>
-internal readonly record struct CellContent(CellValue Value, CellFormula? Formula);
+/// <param name="LinkText">The formula's text if it calls <c>HYPERLINK</c> (FS-01 §4.8), else <see langword="null"/>.</param>
+/// <param name="SharedIndex">The <c>f/@si</c> of a shared formula: the cells it was filled into have it and no text.</param>
+internal readonly record struct CellContent(
+    CellValue Value,
+    CellFormula? Formula,
+    string? LinkText = null,
+    string? SharedIndex = null);
 
 /// <summary>
 /// The seam between the streamed worksheet pass (FS-01 §3) and the typed cell values of
@@ -58,9 +64,9 @@ internal interface ICellValueReader
 /// round-trip as a finite number, and W1022 for a <c>t="d"</c> value the §4.4 inverse refuses.
 /// Nothing is guessed and nothing is silent — FS-00 §3's R2 wants the entry recorded where the
 /// decision is made, which for a cell value is here.</para>
-/// <para>The formula side is §4.5 rules 1 and 2 in full: the kind is recorded, the text never is
-/// (M1 always stores <see langword="null"/>), the <c>@si</c> group and the master <c>@ref</c> of a
-/// shared or array formula are discarded, and the cell's <b>own</b> <c>v</c> — or its own
+/// <para>The formula side is §4.5 rules 1 and 2 in full: the kind is recorded, the text is not
+/// (M1 always stores <see langword="null"/>) unless it calls <c>HYPERLINK</c> (§4.8), the master
+/// <c>@ref</c> of a shared or array formula is discarded, and the cell's <b>own</b> <c>v</c> — or its own
 /// <c>is</c> — is the only value source. §4.5 rule 3's report side is FS-11 §2.2's and is raised
 /// over the finished model by <c>Rendlio.Recalc</c>; what this reader owes it is an accurate
 /// <see cref="CellFormula.HasCachedValue"/>.</para>
@@ -172,6 +178,8 @@ internal sealed class TypedCellValueReader : ICellValueReader
         string? raw = null;
         RichText? inline = null;
         FormulaKind? formula = null;
+        string? linkText = null;
+        string? sharedIndex = null;
 
         if (!reader.IsEmptyElement)
         {
@@ -197,11 +205,12 @@ internal sealed class TypedCellValueReader : ICellValueReader
                         break;
 
                     case FormulaElement:
-                        // §4.5 rule 1: the kind is the whole record. The element's text is the
-                        // formula, which M1 never retains, and its @si / @ref are discarded — so
-                        // the subtree is consumed rather than read.
+                        // §4.5 rule 1: the kind is the whole record. The text is let go unless it
+                        // makes a link of the cell (§4.8), and the @si is what a cell has in place
+                        // of the text when the formula was filled into it from another one.
                         formula = KindOf(reader.GetAttribute("t"));
-                        XmlSubtree.Skip(reader);
+                        sharedIndex = formula is FormulaKind.Shared ? reader.GetAttribute("si") : null;
+                        linkText = LinkTextOf(XmlText.Read(reader));
                         break;
 
                     // §4.3: "`is` element, same structure as `si` (§5)". Read only for the type
@@ -232,8 +241,20 @@ internal sealed class TypedCellValueReader : ICellValueReader
             raw = null;
         }
 
-        return new CellContent(ValueOf(type, raw, inline, location), FormulaOf(formula, raw, inline));
+        return new CellContent(
+            ValueOf(type, raw, inline, location),
+            FormulaOf(formula, raw, inline),
+            linkText,
+            sharedIndex);
     }
+
+    // Excel's own limit for a formula. A longer one is no formula Excel would have saved.
+    private const int MaxFormulaLength = 8_192;
+
+    private static string? LinkTextOf(string text) =>
+        text.Length <= MaxFormulaLength && text.Contains("HYPERLINK", StringComparison.OrdinalIgnoreCase)
+            ? text
+            : null;
 
     private static FormulaKind KindOf(string? type) => type switch
     {

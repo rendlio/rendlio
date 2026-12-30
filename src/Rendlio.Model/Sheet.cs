@@ -248,4 +248,7 @@ public sealed record Sheet(
 
     /// <summary>The sheet's pivot tables (FS-01 §4.11).</summary>
     public IReadOnlyList<SheetPivotTable> PivotTables { get; init; } = [];
+
+    /// <summary>The cells whose formula calls <c>HYPERLINK</c>, in document order (§4.8).</summary>
+    public IReadOnlyList<LinkFormula> LinkFormulas { get; init; } = [];
 }

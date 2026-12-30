@@ -31,13 +31,14 @@ public static class IrValidator
 
         List<IrValidationError> errors = [];
 
-        if (!string.Equals(document.IrVersion, IrJson.IrVersion, StringComparison.Ordinal))
+        string version = IrLinks.VersionOf(document.Pages);
+        if (!string.Equals(document.IrVersion, version, StringComparison.Ordinal))
         {
             Add(
                 errors,
                 IrValidationErrorCode.UnsupportedIrVersion,
                 "irVersion",
-                FormattableString.Invariant($"'{document.IrVersion}' is not IR {IrJson.IrVersion}, the version frozen for M1 (FS-08 §2)."));
+                FormattableString.Invariant($"'{document.IrVersion}' is not IR {version}: a document is {IrJson.IrVersionWithLinks} if a page of it carries links, else {IrJson.IrVersion} (FS-08 §2)."));
         }
 
         CheckSha256(errors, document.Meta.SourceSha256, "meta.sourceSha256");
@@ -213,6 +214,50 @@ public static class IrValidator
                 IrValidationErrorCode.UnbalancedSave,
                 path + ".ops",
                 FormattableString.Invariant($"the page ends with {saveDepth} unclosed save op(s): save and restore must balance within the page (FS-08 §7)."));
+        }
+
+        IReadOnlyList<IrLink> links = page.Links ?? [];
+        for (int l = 0; l < links.Count; l++)
+        {
+            CheckLink(errors, document, links[l], FormattableString.Invariant($"{path}.links[{l}]"));
+        }
+    }
+
+    private static void CheckLink(List<IrValidationError> errors, DocumentIr document, IrLink link, string linkPath)
+    {
+        CheckRect(errors, link.Rect, linkPath + ".rect");
+
+        if ((link.Uri is null) == (link.Target is null))
+        {
+            Add(
+                errors,
+                IrValidationErrorCode.LinkWithoutOneTarget,
+                linkPath,
+                "a link leads to one place: it has either a uri or a target (FS-08 §3.3).");
+        }
+
+        if (link.Uri is { } uri && !IrLinkUri.IsValid(uri))
+        {
+            Add(
+                errors,
+                IrValidationErrorCode.InvalidLinkUri,
+                linkPath + ".uri",
+                FormattableString.Invariant($"only an http, https or mailto address of at most {IrLinkUri.MaxLength} visible ASCII characters may stand in a document (FS-08 §3.3, FS-12 T16)."));
+        }
+
+        if (link.Target is { } target)
+        {
+            if (target.Page < 0 || target.Page >= document.Pages.Count)
+            {
+                Add(
+                    errors,
+                    IrValidationErrorCode.UnknownLinkPage,
+                    linkPath + ".target.page",
+                    FormattableString.Invariant($"page {target.Page} does not resolve: the document has {document.Pages.Count} page(s) (FS-08 §7)."));
+            }
+
+            CheckFinite(errors, target.XPt, linkPath + ".target.xPt");
+            CheckFinite(errors, target.YPt, linkPath + ".target.yPt");
         }
     }
 

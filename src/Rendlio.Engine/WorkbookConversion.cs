@@ -490,7 +490,10 @@ public static class WorkbookConversion
             options.Title,
             activeSheetIndex,
             printRanges,
-            options.DefaultPaper);
+            options.DefaultPaper)
+        {
+            Links = options.Format != OutputFormat.Png,
+        };
 
         // ---- FS-00 §3 stage 5. ----
         LayoutResult layout = governor.RunStage(
@@ -538,7 +541,7 @@ public static class WorkbookConversion
         // {pages} are the workbook's numbering under this pipeline's documented fallback (FS-07
         // OPEN-20), so the count the names are expanded over is this one and not the selection's.
         int documentPages = layout.Ir.Pages.Count;
-        DocumentIr document = SelectPages(layout.Ir, options, out IReadOnlyList<int> selectedPages);
+        DocumentIr document = SelectPages(layout, options, report, out IReadOnlyList<int> selectedPages);
 
         // ---- FS-00 §3 stage 7, and FS-12 §10's single write site. ----
         // Each arm prepares what only it needs before opening its bracket, and the bracket is taken
@@ -580,7 +583,7 @@ public static class WorkbookConversion
             // The `!` is RequireSplittableRun's: a split run with no input file name was refused
             // before PARSE, three screens up, because the names are built from its stem.
             string inputFileName = request.Input.FileName!;
-            List<SplitDocument> documents = SplitDocuments(layout, inputFileName, options.Format);
+            List<SplitDocument> documents = SplitDocuments(layout, inputFileName, options.Format, report);
 
             renderStartedAt = governor.Elapsed;
             pageCount = governor.RunStage(PipelineStage.Render, () => WriteSplit(
@@ -993,15 +996,16 @@ public static class WorkbookConversion
     /// <summary>
     /// FS-10 §2's <c>--pages</c>, applied where §2 says it applies: after pagination.
     /// </summary>
-    /// <param name="ir">The document LAYOUT produced.</param>
+    /// <param name="layout">The document LAYOUT produced, and which of its pages are whose.</param>
     /// <param name="options">The run's options.</param>
+    /// <param name="report">The run's accumulator, for the jumps to a page that is left out.</param>
     /// <param name="pageNumbers">
-    /// Which pages of <paramref name="ir"/> survived, 1-based and in the order they are returned in
+    /// Which pages of the document survived, 1-based and in the order they are returned in
     /// — the whole document for <c>all</c>. FS-07 §10.4's <c>{page}</c> is this number under the
     /// fallback FS-07 <b>OPEN-20</b> records, so the naming arm needs it and cannot recover it from
     /// the narrowed document, whose pages have lost their position.
     /// </param>
-    /// <returns><paramref name="ir"/> itself for <c>all</c>, or a copy carrying only the selected pages.</returns>
+    /// <returns>The document itself for <c>all</c>, or a copy carrying only the selected pages.</returns>
     /// <exception cref="PageSelectionOutOfRangeException">The selection names a page the document has not got (FS-10 OPEN-10).</exception>
     /// <remarks>
     /// <para>
@@ -1027,10 +1031,12 @@ public static class WorkbookConversion
     /// </para>
     /// </remarks>
     private static DocumentIr SelectPages(
-        DocumentIr ir,
+        LayoutResult layout,
         ConvertOptions options,
+        ReportBuilder report,
         out IReadOnlyList<int> pageNumbers)
     {
+        DocumentIr ir = layout.Ir;
         if (!PageSelection.TryParse(options.Pages, out PageSelection? selection, out string? error))
         {
             // Unreachable from a host that read its own options — FS-10 §2's reader refuses a
@@ -1058,7 +1064,31 @@ public static class WorkbookConversion
         }
 
         pageNumbers = pages;
-        return ir with { Pages = [.. pages.Select(page => ir.Pages[page - 1])] };
+        return KeepPages(layout, [.. pages.Select(static page => page - 1)], report);
+    }
+
+    /// <summary>
+    /// Some of a run's pages as a document. A link that jumps to a page which is not among them is taken
+    /// away and reported at the sheet it is on (FS-03 §15.1).
+    /// </summary>
+    /// <param name="layout">The run's document, and which of its pages are whose.</param>
+    /// <param name="pages">The pages to keep, as 0-based indexes.</param>
+    /// <param name="report">The run's accumulator.</param>
+    /// <returns>The document of those pages.</returns>
+    private static DocumentIr KeepPages(LayoutResult layout, IReadOnlyList<int> pages, ReportBuilder report)
+    {
+        DocumentIr kept = IrLinks.WithPages(layout.Ir, pages, out IReadOnlyList<int> lost);
+        foreach (int page in lost)
+        {
+            int next = 0;
+            report.Add(
+                Features.F_PARSE_Hyperlinks,
+                FeatureStatus.Skipped,
+                ReportLocation.ForSheet(layout.PageMaps.First(map => page < (next += map.PageCount)).SheetName),
+                HyperlinkDetails.LeadsNowhere);
+        }
+
+        return kept;
     }
 
     /// <summary>
@@ -1245,6 +1275,7 @@ public static class WorkbookConversion
     /// <param name="layout">What LAYOUT produced — the one page list and the page map per sheet.</param>
     /// <param name="inputFileName">The input's file name; the <c>{stem}</c> every document is named from.</param>
     /// <param name="format">The run's format, which decides whether the name carries an extension.</param>
+    /// <param name="report">The run's accumulator, for the jumps from one document into another.</param>
     /// <returns>One entry per document, in FS-03 §4.3's walk order — the workbook's.</returns>
     /// <remarks>
     /// <para>
@@ -1270,7 +1301,8 @@ public static class WorkbookConversion
     private static List<SplitDocument> SplitDocuments(
         LayoutResult layout,
         string inputFileName,
-        OutputFormat format)
+        OutputFormat format,
+        ReportBuilder report)
     {
         string stem = Path.GetFileNameWithoutExtension(inputFileName);
         List<SplitDocument> documents = [];
@@ -1284,10 +1316,7 @@ public static class WorkbookConversion
                     map.SheetIndex,
                     SplitName(stem, map),
                     format == OutputFormat.Png ? null : PdfExtension,
-                    layout.Ir with
-                    {
-                        Pages = [.. layout.Ir.Pages.Skip(offset).Take(map.PageCount)],
-                    }));
+                    KeepPages(layout, [.. Enumerable.Range(offset, map.PageCount)], report)));
             }
 
             offset += map.PageCount;

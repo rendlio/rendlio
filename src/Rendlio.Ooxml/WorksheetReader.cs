@@ -295,6 +295,10 @@ public static class WorksheetReader
         // `children`: that router holds the elements §3 hands to a *sibling* module, and these
         // are FS-01's own.
         private readonly DetectOnlyContent _detections = new(report, sheetName);
+        private readonly List<LinkFormula> _linkFormulas = [];
+
+        // The HYPERLINK formulas that were filled into other cells, by the @si those cells have (§4.8).
+        private readonly Dictionary<string, LinkFormula> _sharedLinkFormulas = new(StringComparer.Ordinal);
 
         private SheetFormat _format = SheetFormat.Unspecified;
         private bool _rightToLeft;
@@ -482,6 +486,7 @@ public static class WorksheetReader
                     ConditionalFormattingExtensions = _conditionalFormatting.Extensions,
                     SparklineGroups = _sparklines.Groups,
                     Hyperlinks = _detections.Hyperlinks,
+                    LinkFormulas = _linkFormulas,
                     Detections = detections,
                     Merges = children.Merges,
 
@@ -495,6 +500,25 @@ public static class WorksheetReader
                 _legacyDrawingRelationshipId,
                 Resolve(graph, partName, _legacyDrawingRelationshipId),
                 used);
+        }
+
+        /// <summary>Keeps a formula that makes a link of its cell (§4.8); every other one is let go.</summary>
+        private void RecordLinkFormula(CellRef cell, CellContent content)
+        {
+            if (content.LinkText is { } text)
+            {
+                var written = new LinkFormula(cell, text, cell);
+                _linkFormulas.Add(written);
+                if (content.SharedIndex is { } shared)
+                {
+                    _sharedLinkFormulas[shared] = written;
+                }
+            }
+            else if (content.SharedIndex is { } shared
+                && _sharedLinkFormulas.TryGetValue(shared, out LinkFormula? first))
+            {
+                _linkFormulas.Add(first with { Cell = cell });
+            }
         }
 
         private static GraphPart? Resolve(OpcPartGraph graph, string partName, string? relationshipId) =>
@@ -1131,6 +1155,7 @@ public static class WorksheetReader
 
             CellContent content = valueReader.Read(reader, cellLocation);
             var cell = new Cell(cellRef, content.Value, xf, content.Formula);
+            RecordLinkFormula(cellRef, content);
 
             if (column == lastColumn && draft.Cells.Count > 0)
             {

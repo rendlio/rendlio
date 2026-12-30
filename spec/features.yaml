@@ -34,7 +34,7 @@ features:
   - { id: F-PARSE-external-links-detect,  area: PARSE, title: "External links detected; skipped/unsupported reporting (W1011)",    milestone: M1,  fs: FS-01, fixtures: [PARSE/detect-only-parts] }
   - { id: F-PARSE-external-links-refresh, area: PARSE, title: "external-link refresh",                                     milestone: OUT, fs: FS-01, fixtures: [PARSE/detect-only-parts] }
   - { id: F-PARSE-formula-cached,       area: PARSE, title: "cached formula values (normal/shared/array/dataTable)",       milestone: M1,  fs: FS-01, fixtures: [PARSE/formula-cached] }
-  - { id: F-PARSE-hyperlinks,           area: PARSE, title: "hyperlinks → PDF link annotations",                           milestone: M4,  fs: FS-01, fixtures: [PARSE/detect-only-parts] }
+  - { id: F-PARSE-hyperlinks,           area: PARSE, title: "hyperlinks → PDF link annotations",                           milestone: M4,  fs: FS-01, fixtures: [LAY/links, PARSE/detect-only-parts, PDF/links] }
   - { id: F-PARSE-inline-strings,       area: PARSE, title: "inline strings (is) incl. rich runs",                         milestone: M1,  fs: FS-01, fixtures: [PARSE/rich-text-escapes] }
   - { id: F-PARSE-macros,               area: PARSE, title: "VBA/macro execution",              milestone: OUT, fs: FS-01, fixtures: [PARSE/detect-only-parts] }
   - { id: F-PARSE-mc-compat,            area: PARSE, title: "mc:AlternateContent Choice/Fallback selection",               milestone: M1,  fs: FS-01, fixtures: [PARSE/mc-alternatecontent, PARSE/plain-excel-exit-0] }
@@ -220,7 +220,7 @@ features:
   # produced rather than a hand-authored input.ir.json.
   - { id: F-PDF-a2b,            area: PDF, title: "PDF/A-2b profile, veraPDF-clean",                      milestone: M1,  fs: FS-07, fixtures: [PDF/a2b-verapdf, PDF/a2b-notdef-tofu, PDF/workbook-to-pdfa] }
   - { id: F-PDF-alpha,          area: PDF, title: "alpha via shared ExtGStates, Normal blend only",       milestone: M1,  fs: FS-07, fixtures: [PDF/alpha-extgstate] }
-  - { id: F-PDF-annotations,    area: PDF, title: "annotations/forms/JS/embedded files",                  milestone: OUT, fs: FS-07 }
+  - { id: F-PDF-annotations,    area: PDF, title: "annotations other than links, forms, JS, embedded files", milestone: OUT, fs: FS-07 }
   - { id: F-PDF-api-render,     area: PDF, title: ".NET library: PDF and PDF/A to a path or a stream",    milestone: M4,  fs: FS-14 }
   # NUM/cache-determinism is another module's fixture and is deliberately left standing: it is FS-04's
   # recalc-cache row, listed here since before this feature had one of its own, and removing it would
@@ -272,7 +272,7 @@ features:
   - { id: F-SEC-api-limits-options,  area: SEC, title: ".NET library: time and memory limits as options",           milestone: M4,  fs: FS-14 }
   - { id: F-SEC-cancellation,        area: SEC, title: "CancellationToken through all pipeline stages",              milestone: M1,  fs: FS-12, fixtures: [SEC/cancel] }
   - { id: F-SEC-encrypted,           area: SEC, title: "Encrypted / CFB workbook containers (detected M1, rejected; never decrypted)", milestone: OUT, fs: FS-12 }
-  - { id: F-SEC-hyperlink-scheme,    area: SEC, title: "hyperlink scheme allowlist in PDF output",                   milestone: M4,  fs: FS-12 }
+  - { id: F-SEC-hyperlink-scheme,    area: SEC, title: "hyperlink scheme allowlist in PDF output",                   milestone: M4,  fs: FS-12, fixtures: [LAY/links] }
   - { id: F-SEC-image-guard,         area: SEC, title: "pre-decode image bounds check and per-sheet count cap",      milestone: M1,  fs: FS-12, fixtures: [SEC/image-100mp, SEC/images-count] }
   - { id: F-SEC-limits,              area: SEC, title: "quantitative resource-limit registry with env/CLI overrides", milestone: M1,  fs: FS-12, fixtures: [SEC/deep-xml, SEC/sharedstrings-explosion, SEC/styles-overflow, SEC/merge-explosion, SEC/cells-cap, SEC/page-explosion, SEC/grid-explosion] }
   - { id: F-SEC-memory-cap,          area: SEC, title: "cooperative memory soft cap",                                milestone: M1,  fs: FS-12, fixtures: [SEC/memory-cap] }

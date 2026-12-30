@@ -46,7 +46,7 @@ public sealed partial class Fs01StatusPolicyTests
         (Features.F_PARSE_ExternalLinksDetect, [FeatureStatus.Skipped], "§2.2: cached values render; the refresh is what is skipped"),
         (Features.F_PARSE_DataValidation, [FeatureStatus.Skipped], "§7 names validations"),
         (Features.F_LAY_CommentsPrint, [FeatureStatus.Skipped], "§2.2: not printed at cellComments=none"),
-        (Features.F_PARSE_Hyperlinks, [FeatureStatus.Skipped], "§4.8: parsed always, no visual effect before the M4 annotations"),
+        (Features.F_PARSE_Hyperlinks, [FeatureStatus.Skipped], "§4.8: one that names no cells is no link; every other one is the layout's to report (FS-03 §15)"),
         (Features.F_PARSE_McCompat, [FeatureStatus.Skipped], "§2.3 + OPEN-15: an AlternateContent with no understood Choice and no Fallback"),
 
         // ---- §7 band 2: would change printed output, not rendered → unsupported ----

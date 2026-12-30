@@ -155,6 +155,9 @@ internal sealed class ContentStreamEmitter : IPdfEmitter
     public void FillRect(IrRect rect, uint rgba) => Current.FillRect(rect, rgba);
 
     /// <inheritdoc/>
+    public void Link(IrLink link) => _ = Current;
+
+    /// <inheritdoc/>
     public void EndPage()
     {
         // ToStreamText is what refuses an unmatched `q` (FS-08 §7), so it runs in both modes.

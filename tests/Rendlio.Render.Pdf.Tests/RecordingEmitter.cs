@@ -30,6 +30,7 @@ internal sealed class RecordingEmitter : IPdfEmitter
     private readonly List<EmbeddedFont> _fonts = [];
     private readonly List<IrImage> _images = [];
     private readonly List<PageSize> _pages = [];
+    private readonly List<IrLink> _links = [];
 
     /// <summary>Every member called, by name, in call order — including the non-paint ones.</summary>
     internal IReadOnlyList<string> Calls => _calls;
@@ -129,6 +130,16 @@ internal sealed class RecordingEmitter : IPdfEmitter
     /// <inheritdoc/>
     public void Image(int imageId, IrRect rect) =>
         Record(nameof(IPdfEmitter.Image), new IrImageOp(imageId, rect));
+
+    /// <summary>The links, in call order.</summary>
+    internal IReadOnlyList<IrLink> Links => _links;
+
+    /// <inheritdoc/>
+    public void Link(IrLink link)
+    {
+        _calls.Add(nameof(IPdfEmitter.Link));
+        _links.Add(link);
+    }
 
     /// <inheritdoc/>
     public void EndPage() => _calls.Add(nameof(IPdfEmitter.EndPage));

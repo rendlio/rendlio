@@ -315,6 +315,9 @@ public sealed class LayoutEngine : ILayoutEngine
             new CellFonts(_inputs.Styles, _inputs.Fonts, _inputs.NormalFace, _inputs.NormalSizePt),
             new TextDecorator(report));
 
+        // §15's links. After pass 1, because a jump leads to a page and all of them are known now.
+        LinkLayer? links = options.Links ? new LinkLayer(model, paginated, report) : null;
+
         List<IrPage> pages = new(physicalTotal);
         for (int index = 0; index < paginated.Count; index++)
         {
@@ -337,6 +340,10 @@ public sealed class LayoutEngine : ILayoutEngine
                 _inputs.Theme,
                 _inputs.Governor,
                 report);
+
+            // Before the guard for the same reason: what is said about a link does not turn on whether a
+            // page happens to hold its cell.
+            SheetLinks? sheetLinks = links?.For(sheet.Sheet);
 
             if (sheet.Setup is not ResolvedPageSetup setup || sheet.PageCount == 0)
             {
@@ -418,9 +425,12 @@ public sealed class LayoutEngine : ILayoutEngine
                         fills.Page(placement, frame),
                         formats.Page(placement, frame),
                         strokes,
-                        content.Paint(sheet, placement, merges, frame, facets),
+                        content.Paint(sheet, placement, merges, frame, facets, sheetLinks),
                         drawings?.Page(placement, area, titleWidthPt, titleHeightPt, setup) ?? [],
-                        composer.Compose(state, pageInSheet, page)));
+                        composer.Compose(state, pageInSheet, page)) with
+                    {
+                        Links = sheetLinks?.Page(placement, frame, PageGeometry.BodyRect(setup)),
+                    });
                 }
             }
 
@@ -441,7 +451,7 @@ public sealed class LayoutEngine : ILayoutEngine
         // fontId the document does not declare (FS-08 §7). images[] is read after the walk for the
         // same reason: an entry exists once a page's image op has named it, and not before.
         var document = new DocumentIr(
-            IrJson.IrVersion,
+            IrLinks.VersionOf(pages),
             // meta.title is FS-10's --title carried verbatim (FS-08 §3), null included: FS-07 §9's
             // rule 1 reads a non-null Title as the document's, and its later rules own the stem
             // fallback a null one asks for. Nothing is resolved here — the stem is a path fragment

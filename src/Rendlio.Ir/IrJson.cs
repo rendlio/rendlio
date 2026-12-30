@@ -19,8 +19,15 @@ namespace Rendlio.Ir;
 /// </remarks>
 public static class IrJson
 {
-    /// <summary>The IR version this library reads and writes; frozen for M1 (FS-08 §2 rule 4).</summary>
+    /// <summary>The IR version of a document without links; frozen for M1 (FS-08 §2 rule 4).</summary>
     public const string IrVersion = "1.0";
+
+    /// <summary>
+    /// The IR version of a document in which a page carries links (<see cref="IrPage.Links"/>), the one
+    /// addition since <see cref="IrVersion"/> (FS-08 §2 rule 4). Which of the two a document states follows
+    /// from its pages: <see cref="IrLinks.VersionOf"/>.
+    /// </summary>
+    public const string IrVersionWithLinks = "1.1";
 
     /// <summary>
     /// Prefix of the harness image externalization form, e.g. <c>"$file:images/0.png"</c>. Accepted

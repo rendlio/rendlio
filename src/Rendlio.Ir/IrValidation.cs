@@ -7,7 +7,7 @@ namespace Rendlio.Ir;
 /// </summary>
 public enum IrValidationErrorCode
 {
-    /// <summary><see cref="DocumentIr.IrVersion"/> is not the frozen <c>"1.0"</c>.</summary>
+    /// <summary><see cref="DocumentIr.IrVersion"/> is not the one its pages call for (<see cref="IrLinks.VersionOf"/>).</summary>
     UnsupportedIrVersion,
 
     /// <summary>A hash field is not 64 lowercase hex characters.</summary>
@@ -66,6 +66,15 @@ public enum IrValidationErrorCode
 
     /// <summary>An enum value outside the set IR 1.0 defines (a cast from an out-of-range integer).</summary>
     UndefinedEnumValue,
+
+    /// <summary>A link that has neither an address nor a target, or both.</summary>
+    LinkWithoutOneTarget,
+
+    /// <summary>A link's address is one <see cref="IrLinkUri.IsValid"/> refuses.</summary>
+    InvalidLinkUri,
+
+    /// <summary>A link's <see cref="IrDestination.Page"/> names no page of the document.</summary>
+    UnknownLinkPage,
 }
 
 /// <summary>One IR validation finding.</summary>

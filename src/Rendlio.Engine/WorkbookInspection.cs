@@ -485,6 +485,10 @@ public static class WorkbookInspection
                 // theme an SVG's MsftOfcThm_* hooks resolve against, and the governor its part is
                 // read under (RE-1254).
                 DrawingLayer.Classify(sheet, pictures, report);
+
+                // FS-03 §15's links, which layout reports as well: which address may be written and which
+                // place a jump names are facts about the file.
+                LinkLayer.Classify(sheet, workbook, report);
             }
         });
 

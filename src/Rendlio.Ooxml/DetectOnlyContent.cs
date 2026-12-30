@@ -6,7 +6,7 @@ namespace Rendlio.Ooxml;
 
 /// <summary>
 /// FS-01 §4.9's detect-only <b>content</b> rules, plus §4.8's hyperlinks — the worksheet children
-/// that are read for what they say about the sheet rather than for anything they put on the page.
+/// that are read for what they say about the sheet rather than for anything they draw on the page.
 /// </summary>
 /// <remarks>
 /// <para>One instance per worksheet pass. It accumulates the four facts §4.1's
@@ -26,15 +26,6 @@ namespace Rendlio.Ooxml;
 /// </remarks>
 internal sealed class DetectOnlyContent(ReportBuilder report, string sheetName)
 {
-    /// <summary>The one wording for every <c>F-PARSE-hyperlinks</c> occurrence (FS-09 §6).</summary>
-    private const string HyperlinksDetail =
-        "A hyperlink is present and produces nothing on the page (FS-01 §4.8). Link styling comes "
-        + "from the cell's own format like any other cell, so the text still renders as the file "
-        + "formats it; the clickable annotation is M4. Two shapes are dropped from the model as "
-        + "well and are still counted here: a @ref naming no rectangle this grid can address "
-        + "(FS-01 §4.2), which says so with its own W1016, and a hyperlink element carrying no "
-        + "@ref at all, which the schema requires and which names nothing for a warning to quote.";
-
     private const string ValidationsDetail =
         "Data-validation rules are present and skipped (FS-01 §4.9). Dropdown arrows, input "
         + "messages and error alerts are screen-only — Excel prints none of them — so the printed "
@@ -175,28 +166,21 @@ internal sealed class DetectOnlyContent(ReportBuilder report, string sheetName)
             "hyperlink",
             child =>
             {
-                string? raw = child.GetAttribute("ref");
-
-                // Every hyperlink is an occurrence whether or not it lands in the model: it is
-                // present in the file and this milestone renders nothing for it either way. The
-                // location is what the file said, so a dropped one still names where it claimed
-                // to be.
-                report.Add(
-                    Features.F_PARSE_Hyperlinks,
-                    FeatureStatus.Skipped,
-                    raw is { Length: > 0 }
-                        ? ReportLocation.ForCell(sheetName, raw)
-                        : ReportLocation.ForSheet(sheetName),
-                    HyperlinksDetail);
-
-                if (raw is not { Length: > 0 } declared)
+                // A hyperlink that lands in the model is the layout's to report, which decides what
+                // becomes of it (FS-03 §15). One that names no cells ends here.
+                if (child.GetAttribute("ref") is not { Length: > 0 } declared)
                 {
                     // @ref is required by the schema, so this element declares no range at all —
                     // a different fact from a range that cannot be placed, and one W1016 cannot
                     // state: its template quotes a reference and there is none to quote. FS-01
-                    // offers no code for schema-invalid markup, so the occurrence above is the
-                    // whole report entry — the same reading OPEN-20 takes for a `sheet` element
-                    // with no @name. FS-01 OPEN-27 (a).
+                    // offers no code for schema-invalid markup, so the occurrence is the whole
+                    // report entry — the same reading OPEN-20 takes for a `sheet` element with no
+                    // @name. FS-01 OPEN-27 (a).
+                    report.Add(
+                        Features.F_PARSE_Hyperlinks,
+                        FeatureStatus.Skipped,
+                        ReportLocation.ForSheet(sheetName),
+                        HyperlinkDetails.LeadsNowhere);
                     return;
                 }
 
@@ -209,6 +193,11 @@ internal sealed class DetectOnlyContent(ReportBuilder report, string sheetName)
                     // file never linked. Quoted and located exactly as WorksheetReader.ReadCell
                     // raises the same code — FS-09 §2's `ref` is free-form and already carries
                     // non-cell values. FS-01 OPEN-27 (a).
+                    report.Add(
+                        Features.F_PARSE_Hyperlinks,
+                        FeatureStatus.Skipped,
+                        ReportLocation.ForCell(sheetName, declared),
+                        HyperlinkDetails.LeadsNowhere);
                     report.Warn(
                         ParseWarnings.CellOutsideSheetLimits,
                         WarningSeverity.Warn,

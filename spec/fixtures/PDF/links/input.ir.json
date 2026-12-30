@@ -1,0 +1,128 @@
+{
+  "irVersion": "1.1",
+  "meta": {
+    "engineVersion": "0.0.0",
+    "sourceSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "deterministic": true,
+    "title": "Links"
+  },
+  "fonts": [],
+  "images": [],
+  "pages": [
+    {
+      "widthPt": 216,
+      "heightPt": 144,
+      "ops": [
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 216,
+            "h": 144
+          },
+          "rgba": "#ffffffff"
+        },
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 18,
+            "y": 18,
+            "w": 90,
+            "h": 15
+          },
+          "rgba": "#4472c4ff"
+        }
+      ],
+      "links": [
+        {
+          "rect": {
+            "x": 18,
+            "y": 18,
+            "w": 90,
+            "h": 15
+          },
+          "uri": "https://shop.example/offer?no=12&lang=de#top"
+        },
+        {
+          "rect": {
+            "x": 18,
+            "y": 33.25,
+            "w": 90,
+            "h": 15
+          },
+          "uri": "mailto:sales@shop.example?subject=Offer%20(new)"
+        },
+        {
+          "rect": {
+            "x": 18,
+            "y": 48.25,
+            "w": 90,
+            "h": 15
+          },
+          "target": {
+            "page": 1,
+            "xPt": 36,
+            "yPt": 54.5
+          }
+        },
+        {
+          "rect": {
+            "x": 18,
+            "y": 48.25,
+            "w": 45,
+            "h": 15
+          },
+          "uri": "http://shop.example/"
+        }
+      ]
+    },
+    {
+      "widthPt": 300,
+      "heightPt": 200,
+      "ops": [
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 300,
+            "h": 200
+          },
+          "rgba": "#ffffffff"
+        }
+      ],
+      "links": [
+        {
+          "rect": {
+            "x": 36,
+            "y": 54.5,
+            "w": 90,
+            "h": 15
+          },
+          "target": {
+            "page": 0,
+            "xPt": 0,
+            "yPt": 0
+          }
+        }
+      ]
+    },
+    {
+      "widthPt": 216,
+      "heightPt": 144,
+      "ops": [
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 216,
+            "h": 144
+          },
+          "rgba": "#ffffffff"
+        }
+      ]
+    }
+  ]
+}

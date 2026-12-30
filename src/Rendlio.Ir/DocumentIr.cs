@@ -11,9 +11,9 @@ namespace Rendlio.Ir;
 /// (<see cref="IrJson.Write(DocumentIr)"/>), never by record equality: every collection
 /// member below is compared by reference by the compiler-generated <c>Equals</c>.
 /// </para>
-/// <para>Frozen at <c>1.0</c> for M1 (FS-08 §2 rule 4).</para>
+/// <para>Frozen at <c>1.0</c> for M1 (FS-08 §2 rule 4); <c>1.1</c> adds <see cref="IrPage.Links"/>.</para>
 /// </remarks>
-/// <param name="IrVersion">IR semver, <c>"1.0"</c> for this contract.</param>
+/// <param name="IrVersion">IR semver: <c>"1.1"</c> if a page carries links, else <c>"1.0"</c>.</param>
 /// <param name="Meta">Provenance and determinism metadata.</param>
 /// <param name="Fonts">Font table; <see cref="IrTextOp.FontId"/> indexes it.</param>
 /// <param name="Images">Image table; <see cref="IrImageOp.ImageId"/> indexes it.</param>
@@ -64,7 +64,12 @@ public sealed record IrImage(
 /// <param name="WidthPt">Page width in points.</param>
 /// <param name="HeightPt">Page height in points.</param>
 /// <param name="Ops">Paint operations in paint order.</param>
+/// <param name="Links">
+/// The areas of the page that can be clicked, the topmost last; <see langword="null"/> for a page
+/// without any (FS-08 §3.3).
+/// </param>
 public sealed record IrPage(
     double WidthPt,
     double HeightPt,
-    IReadOnlyList<IrOp> Ops);
+    IReadOnlyList<IrOp> Ops,
+    IReadOnlyList<IrLink>? Links = null);

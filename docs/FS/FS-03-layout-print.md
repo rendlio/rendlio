@@ -860,6 +860,38 @@ The two rows that could have gone the other way are `F-LAY-smartart` and `F-LAY-
 
 **An anchor that does not state the elements its own kind is defined by yields no rectangle** — a `oneCellAnchor` with no `xdr:ext`, a `twoCellAnchor` missing a corner, an `absoluteAnchor` without both. This section states the maths over elements that are present and defines nothing for one that is not; substituting a zero would place the frame at the sheet origin, which is a position the file never gave it.
 
+## 15. Links
+
+A link of a cell becomes an area of the page that can be clicked (FS-08 §3.3); FS-07 §4.1 writes it. It changes nothing that is drawn. Links on pictures and shapes are not made (FS-19 OPEN-52 for the ones in their text). A run that makes pictures of its pages (`--format png`) has nothing to click and leaves this section out, report entries included.
+
+Everything about Excel here was read out of its own PDFs, 16.0.20625 on 2026-12-30: the workbook of `LAY/links`, five probe workbooks, and the nineteen public test workbooks whose PDF has links.
+
+### 15.1 What a link leads to
+
+A sheet's links are its hyperlinks and its cells with a `HYPERLINK` formula (FS-01 §4.8). Of several for the same cells the last one counts, and a hyperlink goes before a formula, both of which are Excel's answers too.
+
+**An address** is written if it begins with `http:`, `https:` or `mailto:`, in any case (FS-12 T16). Every other one — `ftp:`, `file:`, `javascript:`, a file beside the workbook, `www.` without a scheme — is left out and reported as `F-SEC-hyperlink-scheme` `skipped`; Excel writes all of them. The report names the cell and not the address.
+
+- White space round the address is no part of it.
+- What a PDF may not hold in an address is written as its UTF-8 bytes, `%C3%BC` for `ü` and `%20` for a space; so is a `%` that begins no such byte. What is written that way already stays as it is. (Excel writes the space and the `ü` as they are, and `a%20b` as `a b`.)
+- In a web address a backslash before the first `?` or `#` is a slash.
+- `@location` beside an address is what stands behind its `#`, in place of anything the address has there.
+- An address with nothing behind its scheme leads nowhere, below.
+
+**A place in the workbook** is `@location` without an address, or an address that begins with `#`, which is how `HYPERLINK` and several programs that make workbooks write it: a cell or a range with or without its sheet, of which the first cell counts, or a defined name, one of the sheet itself before one of the workbook. Sheets and names are found whatever the case. It becomes a jump to the first page that has the cell in its own rows and columns, not in the repeated titles; if none has it but the sheet is printed, to the beginning of the sheet's first page, because `A1` in a list of contents means the sheet. The jump puts the cell into the upper left corner of the window; in the first row or column of a page it counts from the edge of the paper, so that the header is seen. **This is not what Excel does:** it writes `Sheet1!A1` of a formula or a shape as a web address, which leads nowhere, and of a hyperlink nothing at all.
+
+**A link leads nowhere** if it names no target, a place the workbook does not have, or a sheet that is not printed. It is left out and reported as `F-PARSE-hyperlinks` `skipped`. So is a jump whose page is left out by `--pages`, or stands in another document of `--split-sheets`; that one is reported at its sheet.
+
+**The address of a formula is read, not calculated.** Read are a text, a cell, and both put together with `&` or `CONCATENATE`; a whole number is written with all of its up to 15 digits, whatever its format, and an empty cell is nothing. Without a second argument the cell shows the address, and that is taken. Of `IF` and `IFERROR` the cell shows one of two values: if it is not what the one gives, it is the other. A formula that shows something else than its link has none, and nothing is reported. Every other formula is `F-PARSE-hyperlinks` `approximated`, **OPEN-62**.
+
+### 15.2 Where the area lies
+
+The area covers the cells of the link on every page that shows them, the repeated titles included, and is cut at the printable body. The first cell of a merged range stands for all of it. Hidden rows and columns have no area. Where the text of a single linked cell runs over into its neighbours (§8.8), the area reaches as far as the text does.
+
+Excel's areas are smaller: one for each line of text, as long as the text, and one without any width for a cell that shows nothing. Ours is the whole cell, which is easier to hit and lets an empty one be clicked too. Of a link over several cells only the cells count, not a text that runs out of them.
+
+A document has at most 100,000 areas, and no more than that many links of a sheet are looked at; Excel allows a sheet 65,530. What finds no room is `F-PARSE-hyperlinks` `approximated`, once for its sheet.
+
 ## Feature registry entries
 
 All ids live in `spec/features.yaml` before implementation (CONTRIBUTING.md rule).
@@ -968,6 +1000,7 @@ That is a claim about every directory under `spec/fixtures/LAY/` — fifty of th
 | col-hidden-outline | §2.4, collapse | hidden + collapsed-group cols are 0 pt; pagination unaffected |
 | row-heights | §3.1 | ht honored; customHeight never grows; zeroHeight default-hidden |
 | row-auto-metrics *(assertions)* | §3.2, OPEN-3 discovery | wrapped 3-line cell grows row to 3×lineHeight+pad ±0.75 pt; merged cell does NOT grow; shrink-to-fit and spill move no row; `@customHeight` is used exactly; §8.6's `h′` and `clusters × lineHeight` reach §3.2; pagination is charged the grown heights. The golden is **waived**, not deferred: step 4 is provisional under OPEN-3 and this row's expectation is a tolerance, which a byte comparison cannot carry |
+| links *(assertions)* | §15 | every address and place comes out as the table in the test says, or is reported; an area covers its cells on each page that shows them, merged, repeated, across a page break, and as far as the text runs over |
 | show-zeros *(assertions)* | §10's `showZeros` | one zero under each kind of format on a sheet that hides them and on its twin; the texts are Excel's |
 | used-range-trim | §4.2 | the block starts at `A1`; a style-only fill and an empty text extend it; font-only styling does not |
 | hidden-row-extent *(assertions)* | §4.2's zero-extent rule, RE-1455 | four cells, each alone in a row stating `@hidden` — `PUB-0076`'s shape reduced to one sheet. Zero pages, `sheets[].printed=false`, one `W3021` at the sheet and `F-LAY-used-range` `rendered` at the sheet: the same report a sheet with no significant cell produces, because this is §4.2's own W3021 reached by a second road. Un-hiding row 3 makes it print, from `A1` to that row. Assertions rather than a golden because a sheet that emits no page has no display list to serialise; the oracle batch, its two must-print controls and the arms this workbook deliberately does not state are in the unpublished oracle-probe record FS-03-hidden-row-pagination |
@@ -1098,3 +1131,4 @@ That is a claim about every directory under `spec/fixtures/LAY/` — fifty of th
 | OPEN-58 | **A column whose stated width is above zero and comes to no pixel.** Excel prints no page for a sheet whose one value stands in a column of `width="0.03"` (measured 2026-12-29, RE-1890, the unpublished oracle-probe record FS-03-range-start), so for §4.2 such a column has no extent. This engine reads §2.4 step 2's two tests there, `@hidden` and a width written as `0`, which are facts of the file; how many pixels a small width comes to depends on the grid font, and §4.2 runs before the grid is built. So such a sheet prints one empty page here. The other three arms this row held are measured and closed: `zeroHeight` over rows the file does not state, `width="0"` and `ht="0"` all count as hidden. | Not an Excel question any more. Give `PrintRegions` the sheet's column widths (`SheetColumnWidths` answers for any column) and ask `NextShownColumn` of them instead of `ColumnIsHidden`. |
 | OPEN-59 | **Where a slanted cell stands and how far it reaches.** Printed from Excel 16.0.20625 on 2026-12-29 (numbers, dates, booleans and errors at ±90°, ±45°, 80° and 10°, columns of 3 and 20 characters, rows of 15 to 70 pt): a slanted value runs over the empty cells beside it, which §8.6 step 4 forbids here; under `general` a number or a date at a positive slant starts at the **left** edge of its cell and at a negative one ends at the right, a boolean and an error are centred; at −90° a number stands at the left. On paper a value at ±90° is already hashed with 4 to 6 pt to spare, here only when it would be cut. | The same workbook with the cells beside it filled, and with text; then §8.2, §8.6 step 4 and §8.8 move together |
 | OPEN-60 | ~~**An inset crop whose edges fall between source pixels: layer 7 drew the exact window, Excel's export a pixel-snapped one.**~~ **Resolved** (2026-12-29, RE-1857): layer 7 draws Excel's window. §14.1 states the rule with the three cells that were missing: a window of exactly one pixel is drawn, a width at an exact half pixel rounds up, and an inset beside an outset on one axis keeps the raster's visible part by the same rounding and ends inside the frame. | Done — `tools/oracle-probe/fs03-grouped-pictures.ps1 -Verb probe`, workbooks `windows` and `ties`, read back column by column; `PictureFramePainterTests.A_crop_keeps_the_columns_Excel_keeps` holds every row. An edge at an exact half pixel is the one cell left, and it is Excel's arithmetic that decides it, not a rule. |
+| OPEN-62 | **A `HYPERLINK` formula whose address takes calculating (§15.1).** Not followed are functions other than `CONCATENATE`, `IF` and `IFERROR`, a number with decimals or a truth value put into the address (Excel writes both in the language it runs in), a condition whose two values look alike, and a formula of more than 1,024 characters. The cell prints and cannot be clicked, `F-PARSE-hyperlinks` `approximated`. Excel calculates all of them: `HYPERLINK("https://shop.example/"&TEXT(C3,"0"),"x")` is a link in its PDF (measured 2026-12-30, `LAY/links`). Discovery task: none about Excel; ask the formula engine for the first argument when FS-11 evaluates cells. |

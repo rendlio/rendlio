@@ -10,7 +10,8 @@ namespace Rendlio.Render.Pdf;
 /// <para>
 /// The rules, verbatim: <c>EmbedFont</c> for every <c>fonts[]</c> entry in array order, then
 /// <c>RegisterImage</c> for <c>images[]</c> in array order, then pages in order; within a page, one
-/// emitter call per IR op in array order. Paint order <em>is</em> array order (FS-08 §3, §5).
+/// emitter call per IR op in array order, then one per link. Paint order <em>is</em> array order
+/// (FS-08 §3, §5).
 /// </para>
 /// <para>
 /// <b>What this deliberately does not do.</b> No clipping, no culling, no reordering, no coalescing
@@ -36,7 +37,7 @@ public static class IrPlayback
     /// <summary>
     /// Plays one document into one emitter, exactly once, in FS-07 §1's order:
     /// <c>BeginDoc</c> · <c>EmbedFont</c>* · <c>RegisterImage</c>* ·
-    /// (<c>BeginPage</c> · ops · <c>EndPage</c>)* · <c>EndDoc</c>.
+    /// (<c>BeginPage</c> · ops · <c>Link</c>* · <c>EndPage</c>)* · <c>EndDoc</c>.
     /// </summary>
     /// <param name="document">The display list to play.</param>
     /// <param name="emitter">The emitter to play it into. Its lifetime belongs to the caller; this method never disposes it.</param>
@@ -111,6 +112,11 @@ public static class IrPlayback
             foreach (IrOp op in page.Ops)
             {
                 PlayOp(emitter, op);
+            }
+
+            foreach (IrLink link in page.Links ?? [])
+            {
+                emitter.Link(link);
             }
 
             emitter.EndPage();

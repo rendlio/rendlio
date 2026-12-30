@@ -91,7 +91,7 @@ public class Fs07ContractSignatureTests
             Assert.Equal(Spell(method), declared);
         }
 
-        Assert.Equal(15, published.Count);
+        Assert.Equal(16, published.Count);
     }
 
     [Fact]

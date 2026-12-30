@@ -79,10 +79,10 @@ The sheet `Detect` carries, in schema order:
   unvalidated one and the count is the occurrence's `count`.
 - Three `hyperlink` elements — one external (through the sheet's rels, `TargetMode="External"`),
   one internal (`@location`), and one whose `@ref` is `1:3`, a row range rather than an
-  `ST_Ref`. The third is **dropped from the model with W1016** — quoted and located exactly as
-  `WorksheetReader.ReadCell` raises that code — and still counts as an `F-PARSE-hyperlinks`
-  occurrence: it is in the file and this milestone renders nothing for it either way
-  (FS-01 **OPEN-27 (a)**). The neighbouring shapes OPEN-27 covers — a `hyperlink` with no `@ref`
+  `ST_Ref`. The third is **dropped from the model with W1016** — quoted and located exactly
+  as `WorksheetReader.ReadCell` raises that code — and is an `F-PARSE-hyperlinks` occurrence: it is in
+  the file and is no link anywhere (FS-01 **OPEN-27 (a)**). The other two are in the model and not in
+  this report, because the layout says what becomes of them (FS-03 §15, fixture `LAY/links`). The neighbouring shapes OPEN-27 covers — a `hyperlink` with no `@ref`
   at all, and one whose `@r:id` is dangling or non-external — are not in this fixture: each is
   schema-invalid or broken markup that belongs in a targeted test rather than in a workbook whose
   job is to look like a real one. `DetectOnlyContentTests` holds them.
@@ -177,6 +177,6 @@ stay green if a construct is repaired and the workbook silently stops refusing.
 
 ## Expectation at this milestone
 
-No `expected.ir.json`: nothing here reaches the IR. Hyperlinks become PDF link annotations at M4
-(FS-01 §4.8), comment printing is FS-03's `F-LAY-comments-print` at M6, and phonetic layout is
+No `expected.ir.json`: what this fixture is for never reaches the IR. The two hyperlinks do, and
+`LAY/links` holds that; comment printing is FS-03's `F-LAY-comments-print` at M6, and phonetic layout is
 M5 — at which point this fixture gains an IR expectation or a sibling that has one.

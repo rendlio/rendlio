@@ -51,9 +51,9 @@ public sealed class DetectOnlyFixtureTests
 
         { Features.F_PARSE_DataValidation, ParseFixtures.DetectOnlyValidationCount },
 
-        // Three hyperlink elements — including the one whose @ref names no rectangle, which is
-        // still present in the file and still renders nothing.
-        { Features.F_PARSE_Hyperlinks, 3 },
+        // The one hyperlink whose @ref names no rectangle. The two others are in the model, and the
+        // layout says what becomes of them (FS-03 §15).
+        { Features.F_PARSE_Hyperlinks, 1 },
 
         { Features.F_PARSE_Phonetic, 1 },
     };

@@ -476,7 +476,7 @@ public static class Features
     /// <summary>alpha via shared ExtGStates, Normal blend only (FS-07, milestone M1).</summary>
     public const string F_PDF_Alpha = "F-PDF-alpha";
 
-    /// <summary>annotations/forms/JS/embedded files (FS-07, milestone OUT).</summary>
+    /// <summary>annotations other than links, forms, JS, embedded files (FS-07, milestone OUT).</summary>
     public const string F_PDF_Annotations = "F-PDF-annotations";
 
     /// <summary>.NET library: PDF and PDF/A to a path or a stream (FS-14, milestone M4).</summary>

@@ -52,7 +52,7 @@ internal enum Fs07ObjectSlot
     /// </summary>
     Images,
 
-    /// <summary>Per page, in page order: the page object, then its content stream.</summary>
+    /// <summary>Per page, in page order: the page object, its content stream, then its links (FS-07 §4.1).</summary>
     Pages,
 }
 

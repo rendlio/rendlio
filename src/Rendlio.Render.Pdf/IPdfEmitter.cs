@@ -321,6 +321,12 @@ public interface IPdfEmitter : IDisposable
     /// <param name="rect">Destination rectangle, pt; aspect was handled upstream.</param>
     public void Image(int imageId, IrRect rect);
 
+    /// <summary>Makes an area of the current page clickable. Called after the page's ops; it paints nothing.</summary>
+    /// <param name="link">
+    /// The IR link (FS-08 §3.3). Its target may be a page that has not been opened yet.
+    /// </param>
+    public void Link(IrLink link);
+
     /// <summary>Closes the current page.</summary>
     public void EndPage();
 

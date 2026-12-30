@@ -300,6 +300,7 @@ internal sealed class PageContent
     /// What the sheet's conditional formatting decided per cell; <see langword="null"/> for a sheet
     /// that states none.
     /// </param>
+    /// <param name="links">The sheet's links, told where the text of each cell came to stand (§15.2).</param>
     /// <returns>The ops; empty for a page whose cells draw nothing.</returns>
     /// <exception cref="ArgumentNullException">A required argument is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">The sheet was never laid out (§4.3: no page setup).</exception>
@@ -308,7 +309,8 @@ internal sealed class PageContent
         PagePlacement page,
         MergeLayout merges,
         PageFrame frame,
-        ICellFacets? facets = null)
+        ICellFacets? facets = null,
+        SheetLinks? links = null)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(page);
@@ -349,7 +351,7 @@ internal sealed class PageContent
                         && nextCell < cells.Count
                         && cells[nextCell].Ref.Col1 < placement.FirstDrawnColumn)
                     {
-                        PaintCell(sheet.Sheet, before, cells[nextCell++], grid, columns, merges, setup, page, rowY, height, trimmed, facets, ops);
+                        PaintCell(sheet.Sheet, before, cells[nextCell++], grid, columns, merges, setup, page, rowY, height, trimmed, facets, links, ops);
                     }
 
                     PaintMerge(sheet.Sheet, placement, grid, merges, setup, page, trimmed, facets, ops);
@@ -357,7 +359,7 @@ internal sealed class PageContent
 
                 while (drawn is Row after && nextCell < cells.Count)
                 {
-                    PaintCell(sheet.Sheet, after, cells[nextCell++], grid, columns, merges, setup, page, rowY, height, trimmed, facets, ops);
+                    PaintCell(sheet.Sheet, after, cells[nextCell++], grid, columns, merges, setup, page, rowY, height, trimmed, facets, links, ops);
                 }
             }
         }
@@ -395,6 +397,7 @@ internal sealed class PageContent
         double height,
         PageBand? trimmed,
         ICellFacets facets,
+        SheetLinks? links,
         List<IrOp> ops)
     {
         if (!columns.TryLocate(cell.Ref.Col1, out double columnX, out double width, out PageBand columnBand) || width <= 0.0)
@@ -436,7 +439,9 @@ internal sealed class PageContent
 
         if (content is not null)
         {
+            int first = ops.Count;
             Emit(content, page, columnX, rowY, ops);
+            links?.Drew(cell.Ref, ops, first);
         }
     }
 
@@ -730,7 +735,7 @@ internal sealed class PageContent
     }
 
     /// <summary>The <c>row</c> element a sheet states at an index, or <see langword="null"/> — rows ascend by index (FS-01 §4.1).</summary>
-    private static Row? RowAt(IReadOnlyList<Row> rows, int index)
+    internal static Row? RowAt(IReadOnlyList<Row> rows, int index)
     {
         int low = 0;
         int high = rows.Count - 1;

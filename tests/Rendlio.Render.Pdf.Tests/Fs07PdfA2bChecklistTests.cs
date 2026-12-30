@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using Rendlio.Ir;
 
 namespace Rendlio.Render.Pdf.Tests;
@@ -309,11 +310,11 @@ public sealed class Fs07PdfA2bChecklistTests
 
     [Theory]
     [MemberData(nameof(Fixtures))]
-    public void Row_8_no_produced_document_carries_an_action_an_annotation_or_an_embedded_file(string fixtureId)
+    public void Row_8_no_produced_document_carries_an_action_or_annotation_but_a_link_nor_an_embedded_file(string fixtureId)
     {
         // The output half of row 8. Every key here is the one ISO 32000-1 gives the feature: /JS
         // and /JavaScript (§12.6.4.16), /Launch (§12.6.4.5), /EmbeddedFiles and /Filespec
-        // (§7.11.4), /Annots and /Annot (§12.5), /AcroForm (§12.7.2), and /OpenAction and /AA
+        // (§7.11.4), /AcroForm (§12.7.2), and /OpenAction and /AA
         // (§12.6.4.1) because an action reaches a document through them without any of the words
         // above appearing.
         //
@@ -334,6 +335,15 @@ public sealed class Fs07PdfA2bChecklistTests
             {
                 Assert.DoesNotContain(forbidden, candidate.Dictionary, StringComparison.Ordinal);
             }
+        }
+
+        // The one annotation and the one action a document may carry (FS-07 §4.1).
+        foreach (PdfObject annotation in file.Objects.Where(static one => one.Type == "Annot"))
+        {
+            Assert.Equal("Link", annotation.Name("/Subtype"));
+            Assert.All(
+                Regex.Matches(annotation.Body, @"/S\s*/(\w+)"),
+                static action => Assert.Equal("URI", action.Groups[1].Value));
         }
 
         // ...and the raw file too, for the needles long enough that a chance spelling inside a
@@ -392,6 +402,9 @@ public sealed class Fs07PdfA2bChecklistTests
     [Fact]
     public void Row_8_the_IR_cannot_carry_any_of_it_either()
     {
+        // A link is no op: it is a list beside them (FS-08 §3.3), and an address or a page is all it
+        // can hold.
+        //
         // G1 criterion 2 requires an occurrence of an OUT feature to produce a features[] entry
         // with status unsupported/skipped and count >= 1, and no such entry is emitted for
         // F-PDF-encryption or F-PDF-annotations. The reason is this, and it is asserted rather than
@@ -668,7 +681,6 @@ public sealed class Fs07PdfA2bChecklistTests
         "/Launch",
         "/EmbeddedFiles",
         "/Filespec",
-        "/Annots",
         "/AcroForm",
         "/OpenAction",
         "/AA",

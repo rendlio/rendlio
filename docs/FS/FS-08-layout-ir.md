@@ -12,7 +12,7 @@
 1. **Flat and dumb.** No cell references, no styles, no fonts-by-name — only resolved geometry, resolved colors, resolved glyphs. If an emitter needs to make a decision, the IR is under-specified; fix the IR.
 2. **Deterministic.** Op order, ID assignment, and serialization are canonical (§6). Same input+options ⇒ byte-identical canonical JSON.
 3. **Complete for text extraction.** Every `TextRun` carries both shaped glyphs *and* the original Unicode string so the PDF emitter can build `ToUnicode` CMaps and the harness can text-diff.
-4. **Versioned.** `irVersion` is semver; additive fields bump minor; anything else bumps major and requires harness migration. Frozen at M1 (`1.0`). The freeze is in force from the `Rendlio.Ir` PR onward: the §3 type set, the §3.1 op table and the §6 canonical form now have golden fixtures under `spec/fixtures/IR/`, so touching any of them invalidates every `expected.ir.json` in the repo — a plan-level event, never a refactor. Any operation beyond the frozen nine requires an RFC demonstrating byte-canonical parity impact across **all** implementations, present and planned — a second implementation of this IR must always be able to emit identical bytes. This IR is a permanently internal contract: it is never published as an external spec, and `--emit-ir` output carries no compatibility promise beyond the engine version that produced it.
+4. **Versioned.** `irVersion` is semver; additive fields bump minor; anything else bumps major and requires harness migration. Frozen at M1 (`1.0`). **`1.1` adds `links` to a page (§3.3) and nothing else.** A document states the lowest version that has everything in it: `1.1` exactly when one of its pages carries a link, else `1.0`, so the addition changes no byte of a document without links. The freeze is in force from the `Rendlio.Ir` PR onward: the §3 type set, the §3.1 op table and the §6 canonical form now have golden fixtures under `spec/fixtures/IR/`, so touching any of them invalidates every `expected.ir.json` in the repo — a plan-level event, never a refactor. Any operation beyond the frozen nine requires an RFC demonstrating byte-canonical parity impact across **all** implementations, present and planned — a second implementation of this IR must always be able to emit identical bytes. This IR is a permanently internal contract: it is never published as an external spec, and `--emit-ir` output carries no compatibility promise beyond the engine version that produced it.
 
 ## 3. Types
 
@@ -20,7 +20,7 @@ C# records (in `Rendlio.Ir`); JSON field names camelCase, exactly as shown.
 
 ```csharp
 public sealed record DocumentIr(
-    string IrVersion,              // "1.0"
+    string IrVersion,              // "1.1" if a page carries links, else "1.0"
     IrMeta Meta,
     IReadOnlyList<IrFont> Fonts,
     IReadOnlyList<IrImage> Images,
@@ -48,7 +48,8 @@ public sealed record IrImage(
 public sealed record IrPage(
     double WidthPt,
     double HeightPt,
-    IReadOnlyList<IrOp> Ops);      // paint order = array order
+    IReadOnlyList<IrOp> Ops,       // paint order = array order
+    IReadOnlyList<IrLink>? Links); // §3.3; null for a page without any
 ```
 
 ### 3.1 Ops
@@ -85,6 +86,19 @@ C# shape of the op table (`Rendlio.Ir`): a **closed** hierarchy — `abstract re
 
 No transforms/rotation matrices (rotated cell text is pre-positioned glyph-by-glyph via `dxPt/dyPt`, or a rotated run is emitted as per-glyph placement — see FS-03 §rotation; charts pre-flatten). No transparency groups, no blend modes (flat alpha in `rgba` only). No gradients in 1.0 — gradient fills are producer-side banded into ≤32 `fillRect`/`fillPath` strips (FS-01 gradients are M4; the banding rule lives there). No layers/tags (PDF/UA is out of scope per URS).
 
+### 3.3 Links
+
+```csharp
+public sealed record IrLink(IrRect Rect, string? Uri, IrDestination? Target);  // exactly one of the two
+public sealed record IrDestination(int Page, double XPt, double YPt);          // page: 0-based index into pages[]
+```
+
+An area of the page that can be clicked, and where it leads: a web or mail address, or a place in the same document. It paints nothing, so it is a list beside the ops and not an op, and it has no place in §5's order. Of two areas that overlap, the later one is on top.
+
+`uri` begins with `http:`, `https:` or `mailto:` (FS-12 T16), holds visible ASCII characters only (`!` to `~`) and at most 32,767 of them, which is what a PDF/A file may hold in one string. `IrLinkUri` is the one place that says so.
+
+A document that keeps only some of its pages goes through `IrLinks.WithPages`, which gives each jump the new number of its page and takes away those whose page is gone.
+
 ## 4. Color
 
 `rgba` is `"#RRGGBBAA"` (lowercase hex) in JSON, `uint` in memory. All color resolution (theme slot → tint/shade → sRGB) happened in the MODEL stage. Alpha is used by: chart elements, and nothing else at M1.
@@ -117,10 +131,10 @@ Per page, producers append in this fixed order (FS-03 owns the assembly):
 The rules above leave a few choices open, and a golden-file format cannot afford choices: two producers of the same document must emit the same bytes, in .NET today and in any future port (ENG-60). The remaining rules, therefore, normatively:
 
 1. **Every object member and every array element sits on its own line**, including arrays of numbers (`args`, `dash`). Empty containers are written inline: `[]`, `{}`. The file ends with exactly **one** trailing `\n`.
-2. **Optional op fields are written only when they differ from their documented default** — `dash` when it is not absent/`null`, `cap` when it is not `butt`, `join` when it is not `miter`. Everything else declared in §3 / §3.1 is always written, including `"title": null`.
+2. **Optional op fields are written only when they differ from their documented default** — `dash` when it is not absent/`null`, `cap` when it is not `butt`, `join` when it is not `miter` — and a page's `links` only when it has some, a link's `uri` and `target` only the one that is there. Everything else declared in §3 / §3.1 is always written, including `"title": null`.
 3. **String escaping is the JSON minimum** (RFC 8785 §3.2.2.2): `"` and `\` escaped, C0 controls as `\b \f \n \r \t` or lowercase `\u00xx`; every other character, including all non-ASCII, is written verbatim as UTF-8, so text stays readable in diffs.
 4. **`rgba` is written lowercase**; the reader accepts either case. Hex hashes are content, not formatting — the serializer never re-cases them, and a non-lowercase digest is a §7 validation error.
-5. **Reading is strict** where the contract is closed and lenient only where §6 states two forms exist: member order is free, a leading BOM is tolerated, and an absent optional member takes its documented default (`title` → `null`, `dash` → solid, `cap` → `butt`, `join` → `miter`). Unknown members, duplicate members, unknown `op` tokens, unknown enum tokens, comments and trailing commas are hard failures. Version checking is the validator's job, not the reader's, so a foreign `irVersion` parses and is then reported by §7.
+5. **Reading is strict** where the contract is closed and lenient only where §6 states two forms exist: member order is free, a leading BOM is tolerated, and an absent optional member takes its documented default (`title` → `null`, `dash` → solid, `cap` → `butt`, `join` → `miter`, `links` → none). Unknown members, duplicate members, unknown `op` tokens, unknown enum tokens, comments and trailing commas are hard failures. Version checking is the validator's job, not the reader's, so a foreign `irVersion` parses and is then reported by §7.
 6. **Numbers are pinned as an algorithm, not an intent.** §6's "shortest round-trip, `-0` → `0`, rounded to 1e-4" does not say what happens at a midpoint or how a large magnitude is spelled, and neither is reproducible from prose. Both are fixed here:
 
    - **Rounding.** For `|x| < 1e16` the written value is `roundHalfToEven(x × 10⁴) ÷ 10⁴`, every step evaluated in IEEE-754 **binary64**. For `|x| ≥ 1e16` the value is written unchanged — every binary64 value that large is already an integer, hence already an exact multiple of 1e-4, so this is the correctly-rounded result and not a special case. (.NET: `Math.Round(x, 4, MidpointRounding.ToEven)`. Rust: `(x * 1e4).round_ties_even() / 1e4`. Go: `math.RoundToEven(x*1e4) / 1e4`. A port must **not** use a default `round()`: Rust's and Go's are half-away-from-zero and disagree.)
@@ -134,7 +148,7 @@ The rules above leave a few choices open, and a golden-file format cannot afford
 
 | Check | Finding |
 |---|---|
-| `irVersion` is the frozen `1.0` | `UnsupportedIrVersion` |
+| `irVersion` is `1.1` if a page carries links, else `1.0` (§2 rule 4) | `UnsupportedIrVersion` |
 | `meta.sourceSha256`, `fonts[*].sourceSha256`, `images[*].sha256` are 64 lowercase hex characters | `InvalidSha256` |
 | font/image `id` equals its index — dense, 0-based, order of first use (§3) | `NonDenseResourceId` |
 | font `weight` ∈ {400, 700} (§3) | `InvalidFontWeight` |
@@ -149,6 +163,9 @@ The rules above leave a few choices open, and a golden-file format cannot afford
 | a path is non-empty, starts with `M`, and every segment is `M`/`L`/`C`/`Z` with 2/2/6/0 arguments (§3.1) | `EmptyPath`, `PathMustStartWithMoveTo`, `InvalidPathCommand`, `InvalidPathArgumentCount` |
 | a present `dash` is non-empty — a solid stroke omits it | `EmptyDash` |
 | `fillRule`/`cap`/`join`/`dir` are defined enum values | `UndefinedEnumValue` |
+| a link has either a `uri` or a `target` (§3.3) | `LinkWithoutOneTarget` |
+| a link's `uri` is one §3.3 allows | `InvalidLinkUri` |
+| a link's `target.page` is a page of the document | `UnknownLinkPage` |
 
 Two clauses of this contract need no runtime check because the §3 types satisfy them structurally: **glyph counts == advances** (each `IrGlyph` carries its own `advPt`) and **ops after `restore` at depth 0 never rely on clip** (implied by the balance and clip-depth checks). Validation findings are *not* warning codes — an invalid IR document is an engine bug (exit 5), never something the user can act on.
 
