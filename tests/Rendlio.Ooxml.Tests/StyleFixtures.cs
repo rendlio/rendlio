@@ -1422,7 +1422,7 @@ internal static class StyleFixtures
             """<dxf><fill><patternFill><bgColor rgb="FFFFC7CE"/></patternFill></fill></dxf>""",
             DxfRecord.None with
             {
-                Fill = new Fill.Pattern(PatternType.None, Rgba.Black, Rgba.FromRgb(0xFFC7CEu)),
+                Fill = new Fill.Pattern(PatternType.Solid, Rgba.Black, Rgba.FromRgb(0xFFC7CEu)),
             }),
         new(
             "a non-solid pattern, which reports no M1 paint claim from here",

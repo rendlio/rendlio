@@ -82,10 +82,18 @@ two — and the second mechanism would also explain B's 15-digit equality, which
 
 ## Expectation at this milestone
 
-None. This directory holds no `expected.ir.json` and asserts no rendering: FS-04's evaluation front
-has not landed, and a probe input is not a specimen of anything. `CfProbeFixtureTests` pins the
+None. This directory holds no `expected.ir.json` and asserts no rendering of its own: a probe
+input is not a specimen of anything. `CfProbeFixtureTests` pins the
 markup — the values, the rules and the ranges — because a probe input whose rules drifted would
 answer a different question than the record claims it answered.
+
+## Against Excel's page
+
+Measured on 2026-12-29 against Excel's export of these bytes (build 16.0.20625): structural similarity
+of page 1, with Excel's own column widths and row heights put under this engine's page, because the
+grid is another module's. The whole page: **0.998**. The box round everything on it that is not text —
+fills, borders, bars, icons, sparklines: **0.990**. With the text the box is 0.951: the letters are
+Carlito's and not Calibri's.
 
 ## Rebuilding
 

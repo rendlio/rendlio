@@ -84,8 +84,8 @@ internal sealed class LayoutProbeGeometry : ISheetProbeGeometry
     /// </param>
     /// <param name="limits">The FS-12 §5 registry — the same two layout-stage caps a conversion is charged.</param>
     /// <param name="cfReferenceDate">
-    /// FS-04 §5.7's <b>R</b>, from <c>spec/harness-config.yaml</c> rather than a clock. §4.2(d)
-    /// paginates a CF sheet over its painted bounds, and a time-period rule's bounds move with it.
+    /// FS-04 §5.7's <b>R</b>, from <c>spec/harness-config.yaml</c> rather than a clock:
+    /// the day a time-period rule is asked about.
     /// </param>
     /// <exception cref="ArgumentNullException">A reference argument is null.</exception>
     internal LayoutProbeGeometry(

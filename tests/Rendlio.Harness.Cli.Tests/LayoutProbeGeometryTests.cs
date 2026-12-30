@@ -567,7 +567,7 @@ public sealed class LayoutProbeGeometryTests
     {
         // FS-03 §13.1 makes the font sources a parameter and not a default because the Normal face
         // decides §2.1's MDW and therefore every column width and every page boundary; the reference
-        // date reaches §4.2(d)'s painted bounds and the culture reaches FS-02's display formatting
+        // date is what a time-period rule is asked about and the culture reaches FS-02's display formatting
         // and through it §3.2's auto row heights. So the mapping is asserted field by field rather
         // than through its effect: on any one committed fixture a dropped pin produces identical
         // pages, which is precisely the mutation a behavioural row cannot see.

@@ -127,8 +127,18 @@ internal sealed class GridlineLayer
     /// <see cref="MergeLayout.Index"/>, so that this layer, the cell walk and §8.9's own records
     /// answer membership from one place.
     /// </param>
-    /// <exception cref="ArgumentNullException">A reference argument is <see langword="null"/>.</exception>
-    internal GridlineLayer(Sheet sheet, StyleTable styles, bool print, MergeIndex merges)
+    /// <param name="facets">
+    /// What the sheet's conditional formatting decided per cell, for rule (b): a fill a rule gives a
+    /// cell suppresses its gridlines like the cell's own. <see langword="null"/> for a sheet that
+    /// states none.
+    /// </param>
+    /// <exception cref="ArgumentNullException">A required reference argument is <see langword="null"/>.</exception>
+    internal GridlineLayer(
+        Sheet sheet,
+        StyleTable styles,
+        bool print,
+        MergeIndex merges,
+        ICellFacets? facets = null)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(styles);
@@ -138,7 +148,7 @@ internal sealed class GridlineLayer
 
         // One resolver for the sheet, not one per page: its memo is per column and every page of the
         // sheet asks about the same columns. The shape BorderLayer's SheetBorders already takes.
-        _fills = new SheetFills(sheet, styles);
+        _fills = new SheetFills(sheet, styles, facets);
         _merges = merges;
         _print = print;
     }

@@ -29,8 +29,8 @@ geometry, §3's transforms, §4's fills, §5's lines and §6's effects, so every
 outline FS-19 states is ink on the page. §7's text bodies, which RE-1162 phase 5 draws, are nowhere
 here — the twenty-two `xdr:cxnSp` cannot carry one (FS-19 §7) and the twenty `xdr:sp` state none —
 and neither is a gradient for phase 4b to band, so this golden did not move at phase 5, and
-**RE-1162 phase 6 (RE-1251) takes the final regeneration**. Layer 4 is the one the engine still
-emits nothing into.
+**RE-1162 phase 6 (RE-1251) takes the final regeneration**. Layer 4 holds data bars and sparklines,
+and this workbook states none.
 
 This sheet states no gridline option, no cell style and no border, so what the golden holds beside
 layer 7 is the page fill, the body clip and one cell of text.

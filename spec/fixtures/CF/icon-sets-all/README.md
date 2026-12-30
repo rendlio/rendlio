@@ -55,7 +55,7 @@ which the walk never reads because its `i == 0` clause answers true on its own.
 | 15 | `5ArrowsGray` | |
 | 16 | `5Rating` | |
 | 17 | `5Quarters` | |
-| 18 | `3Triangles` | an **x14 set name on a classic `@iconSet`** — §5.10's table "is the resolver domain" and lists all three, so these resolve and render like any other row rather than reaching W2508 |
+| 18 | `3Triangles` | an **x14 set name on a classic `@iconSet`**, where Excel does not know it: the traffic lights, and **W2508** |
 | 19 | `3Stars` | |
 | 20 | `5Boxes` | |
 | 21 | `3TrafficLights1` | `@gte` **at its default** over a value equal to a threshold |
@@ -64,8 +64,8 @@ which the walk never reads because its `i == 0` clause answers true on its own.
 | 24 | `3Flags` | `showValue="0"` |
 | 25 | `3Signs` | `showValue="1"`, the control for row 24 |
 | 26 | `3Symbols` | the value classes §5.10 gives no icon |
-| 27 | `7Bogus` | an unknown set name — **W2508**, rule not applied |
-| 28 | `4Rating` | three cfvos against four icons — **Open 32**, rule not applied, no warning code |
+| 27 | `7Bogus` | an unknown set name — the traffic lights, and **W2508** |
+| 28 | `4Rating` | three cfvos against four icons |
 | 29 | `3Symbols2` | an `x14:cfIcon` twin — **W2507**, `F-CF-icon-custom` approximated, classic set still rendered |
 
 ### Rows 21 and 22 — the `gte` boundary
@@ -94,20 +94,18 @@ indices, which is why the assertions state both.
 three resolve to no icon plan at all, while the same rule draws over `A` and `B`. The text is spelt
 as a number on purpose: a cell a reader sees as 50 still carries no numeric value.
 
-### Rows 27 and 28 — the two shapes §5.10 declines
+### Rows 18, 19, 20 and 27 — a name the classic element does not have
 
-`7Bogus` is spelt like a set rather than like a typo. W2508's subject is a name a file could
-plausibly carry — a set from a later Excel, or a producer's own — and a name no schema would admit
-would suggest the code is about malformed markup rather than about an unknown member of a known
-vocabulary.
+`3Triangles`, `3Stars` and `5Boxes` are the x14 element's, and `7Bogus` is nobody's; it is spelt like a set
+rather than like a typo, because W2508's subject is a name a file could plausibly carry. Excel draws
+`3TrafficLights1` for each. Row 20 states five thresholds, of which the two past the third light have no
+effect.
 
-Row 28 states three value objects against `4Rating`'s four icons. §5.10 requires `n` cfvos for `n`
-icons and says nothing about a rule that writes a different number, so its `idx` walk has an index
-it can neither bound nor dereference. **FS-04 Open 32's documented fallback** is that the rule is
-not applied, counted `unsupported` against `F-CF-icon-set` with a detail naming both counts, and
-that **no warning code is raised** — FS-04's Warning-codes table has no row for the shape and §5's
-ban on inventing a W25xx is absolute. Row 12 is the same set with the right number of cfvos, which
-is what makes row 28 about the count.
+### Row 28 — a threshold short
+
+Three value objects against `4Rating`'s four icons. The position without one is taken above zero, whatever
+the scale: one bar for the 0 in `A28`, four for every other cell. That is Excel's page for these bytes
+(FS-04 §5.10).
 
 ### Row 29 — the custom-icon twin
 
@@ -120,27 +118,13 @@ the report says, not what is drawn: `A29..E29` draw `3Symbols2` at `0, 0, 1, 2, 
 
 ## Ground truth
 
-FS-04 §5.10 — its built-in table, its semantics paragraph, its rendering paragraph — together with
-W2507's and W2508's rows in the Warning-codes table, Open 32, and the `F-CF-icon-set` and
-`F-CF-icon-custom` registry entries. The glyph geometry behind each id is
-`spec/icons/cf-icons.json`, whose provenance is `spec/icons/README.md`: original artwork, a faithful
-reading of each id's plain meaning rather than a copy of Excel's, with the calibration of shape and
-colour against the oracle rig recorded as FS-04 **Open 15**.
+FS-04 §5.10, W2507's and W2508's rows in the Warning-codes table, and the `F-CF-icon-set` and
+`F-CF-icon-custom` registry entries. The glyphs are `spec/icons/cf-icons.json`, whose `README.md` says how
+they were made. Targeted assertions in `tests/Rendlio.Layout.Tests/IconSetsAllFixtureTests.cs`; the
+semantics on their own in `CfIconSelectionTests` and the box in `CfIconBoxTests`.
 
-Targeted assertions in `tests/Rendlio.Layout.Tests/IconSetsAllFixtureTests.cs`; the semantics on
-their own in `CfIconSelectionTests` and the rendering constants in `CfIconBoxTests`. No golden IR:
-§5.10's box is a function of the cell rectangle, which FS-03 owns, so what this fixture pins is the
-resolved plan and the report.
-
-**RE-665 assembled §7's pipeline and still could not draw the page.** That child landed
-`CfSheetEvaluation`, the interval index, W2509 and `CfCellPaint` — which does place this fixture's
-glyphs, against a cell rectangle it is handed — but §7 iterates `sheet.RenderedCells`, which FS-03 §4
-and §6 decide, and FS-03's pagination has not landed: nothing in the tree can say which cells are on
-a printed page, so no rectangle exists to hand it. What RE-665 pins here instead is
-`CfSheetEvaluationTests.Two_pipelines_over_one_fixture_emit_and_report_identically`, and, in
-`CfCellPaintTests`, that a glyph is placed against the cell box rather than the interior and follows
-the cell's own `@vertical` — §5.10's two placement facts, checked in page coordinates for the first
-time.
+**`expected.ir.json`** is the canonical IR of this workbook's pages, written by `CfPageTests` and compared
+with them in three cultures.
 
 ## Provenance
 
@@ -166,26 +150,28 @@ this workbook's `@iconSet` values are outside the classic `ST_IconSetType` enume
 its set's, so the open is worth having recorded: desktop Excel loads the package without repairing
 it.
 
-That the file **loads** is all this verdict claims. What Excel *draws* for rows 18–20, 27 and 28 is
-not measured here and is not what this fixture asserts — Open 32's discovery task is the run that
-would answer it for row 28.
-
 ## Expectation at this milestone
 
-- Twenty-nine rules come back at priorities 1–29 in row order.
+- Twenty-nine rules come back at priorities 1–29 in row order, and all of them are drawn.
 - Each row's five cells select the `idx` its icon count's line of the table above gives, and the
   glyph id its set names at that position.
 - Rows 21/22 answer `0, 1, 1, 2, 2` and `0, 0, 1, 1, 2`; row 23's glyphs are row 1's mirrored.
 - Row 24's cells suppress the cell's text ops and row 25's do not.
 - `C26`, `D26` and `E26` render no icon; `A26` and `B26` do.
-- **W2508** fires once, at `Icons!A27:E27`, with FS-04's own wording and `7Bogus` in its `{name}`
-  hole; row 27's cells match no rule.
-- Row 28's cells match no rule and **nothing at all is raised** for it — the sheet carries exactly
-  two warnings, W2507 and W2508.
+- **W2508** (info) fires four times, for rows 18, 19, 20 and 27, each with the name the file states.
+- Nothing is raised for row 28.
 - **W2507** fires once, at `Icons!A29:E29`, naming `3Symbols2`; `F-CF-icon-custom` is recorded
   `approximated`, count 1; and row 29 still draws `3Symbols2`.
-- `F-CF-icon-set` is recorded `rendered`, count **27**, with no detail, and `unsupported`, count
-  **2**, with a detail naming FS-04 §5.10.
+- `F-CF-icon-set` is recorded `rendered`, count **29**, with no detail.
+
+## Against Excel's page
+
+Measured on 2026-12-29 against Excel's export of these bytes (build 16.0.20625): structural similarity
+of page 1, with Excel's own column widths and row heights put under this engine's page, because the
+grid is another module's. The whole page: **0.960**. The box round everything on it that is not text —
+fills, borders, bars, icons, sparklines: **0.944**. Every glyph is there, in its place, its shape and
+its colours. Excel prints them as small pictures whose edges are soft, and here they are outlines with
+sharp ones. With the text the box is 0.821: the letters are Carlito's and not Calibri's.
 
 ## Rebuilding
 

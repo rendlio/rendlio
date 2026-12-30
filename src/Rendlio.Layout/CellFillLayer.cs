@@ -62,14 +62,10 @@ namespace Rendlio.Layout;
 /// order or the order the file happened to list <c>mergeCell</c> elements in.
 /// </para>
 /// <para>
-/// <b>Where FS-04 slots in, and why this layer does not do it.</b> §12's layer 4 is "CF fills / data
-/// bars / colour scales … over cell fills", and FS-04 §7 composes a cell's background as "base or
-/// CF-claimed" in one op (<c>CfCellLayers.Background</c>) — so the child that lands layer 4 owns the
-/// interaction and must suppress <em>this</em> layer's rect for a cell whose composed background it
-/// emits, or the cell is painted twice. The seam it will arrive through is
-/// <see cref="ICellFacets"/>, which <see cref="LayoutEngine"/> wires to
-/// <see cref="NoCellFacets.Instance"/>: with no evaluation offered no rule claims anything, the base
-/// fill is the whole background, and this layer is the only producer of it.
+/// <b>A rule's fill is painted here, in the cell's own place.</b> FS-04 §7 composes a cell's background
+/// as "base or CF-claimed" in one op, and <see cref="SheetFills"/> answers with the composed colour —
+/// so a cell is painted once whichever of the two it is, and §12's layer 4 holds what lies over a fill
+/// (<see cref="ConditionalFormatLayer"/>).
 /// </para>
 /// <para>
 /// <b>No feature id and no report entry of its own.</b> The layer paints what FS-01 §6.5 resolved;
@@ -86,6 +82,14 @@ namespace Rendlio.Layout;
 /// </remarks>
 internal sealed class CellFillLayer
 {
+    /// <summary>How far a fill runs under the cells to its right and below it, in points on the page.</summary>
+    /// <remarks>
+    /// Excel's own fills do (measured, build 16.0.20625: every one is 0.12 pt wider and higher than the
+    /// distance to the next cell). Fills that only meet leave a line of the paper's colour between two
+    /// cells wherever the joint is not on a whole pixel, and a table of one colour is ruled with them.
+    /// </remarks>
+    internal const double OverlapPt = 0.12;
+
     private readonly SheetFills _fills;
     private readonly MergeIndex _merges;
 
@@ -93,14 +97,18 @@ internal sealed class CellFillLayer
     /// <param name="sheet">The sheet.</param>
     /// <param name="styles">The workbook's style table (FS-01 §6).</param>
     /// <param name="merges">The sheet's §8.9 membership index, so a member is not painted twice.</param>
-    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
-    internal CellFillLayer(Sheet sheet, StyleTable styles, MergeIndex merges)
+    /// <param name="facets">
+    /// What the sheet's conditional formatting decided per cell; <see langword="null"/> for a sheet
+    /// that states none.
+    /// </param>
+    /// <exception cref="ArgumentNullException">A required argument is <see langword="null"/>.</exception>
+    internal CellFillLayer(Sheet sheet, StyleTable styles, MergeIndex merges, ICellFacets? facets = null)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(styles);
         ArgumentNullException.ThrowIfNull(merges);
 
-        _fills = new SheetFills(sheet, styles);
+        _fills = new SheetFills(sheet, styles, facets);
         _merges = merges;
     }
 
@@ -283,7 +291,10 @@ internal sealed class CellFillLayer
         return new IrRect(x, y, Math.Max(0.0, right - x), Math.Max(0.0, bottom - y));
     }
 
-    /// <summary>A block-space rect at the page: §6.5's origin plus §5.3's scale, applied once.</summary>
+    /// <summary>
+    /// A block-space rect at the page: §6.5's origin plus §5.3's scale, applied once, and
+    /// <see cref="OverlapPt"/> further to the right and down.
+    /// </summary>
     private static IrFillRectOp Fill(IrRect rect, Rgba color, PagePlacement page)
     {
         double scale = page.ScaleFactor;
@@ -291,8 +302,8 @@ internal sealed class CellFillLayer
             new IrRect(
                 page.OriginXPt + (scale * rect.X),
                 page.OriginYPt + (scale * rect.Y),
-                scale * rect.W,
-                scale * rect.H),
+                (scale * rect.W) + OverlapPt,
+                (scale * rect.H) + OverlapPt),
             color.Value);
     }
 }

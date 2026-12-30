@@ -3,101 +3,108 @@ using Rendlio.Ir;
 namespace Rendlio.Layout;
 
 /// <summary>
-/// FS-04 §9.4's two frames — the plot box and the plot area inside it — and the five constants that
-/// shape a sparkline's marks.
+/// FS-04 §9.4's plot area and the constants that shape a sparkline's marks.
 /// </summary>
 /// <remarks>
-/// <para><b>Measured, and the ones that are not say so.</b> Every ratio here came off the Open
-/// probe's exported rasters (the unpublished oracle-probe record <c>FS-04-sparklines</c> §4.3):
-/// <see cref="GapDivisor"/> at four independent point counts, <see cref="MinColumnPt"/> as a floor
-/// the plot is compressed to make room for rather than clamped at. The two <b>insets</b> and
-/// <see cref="MarkerSidePt"/> are measured in the raster's own frame, whose mapping to a cell is
-/// FS-04 <b>Open 38</b> — which is exactly why §9.6 reports a sparkline <c>approximated</c> and why
-/// these are named constants rather than literals at a call site.</para>
-/// <para><b>Internal, like <see cref="CfIconBox"/>'s.</b> Same reason, and it applies harder here: a
-/// number that Open 38 may move is a number that must not be on a published surface. Every consumer
-/// is a sibling inside this assembly.</para>
-/// <para><b>What it does not decide.</b> The cell rectangle and its interior are FS-03's (FS-00 §6,
-/// FS-03 §8.1) and arrive as an argument; which marks are drawn, and in what colour, is
+/// <para><b>Measured</b> on Excel's own export (build 16.0.20625, workbook
+/// <c>tools/oracle-probe/fs04-cf-paint-author.py</c>): host cells of 56 × 15, 113 × 30, 225 × 90 and
+/// 338 × 159 pt, line, column and win/loss. Excel puts a sparkline on the page as a picture at 200
+/// dots per inch, whose place and pixels were both read; a pixel is 0.36 pt.</para>
+/// <para>Internal: every consumer is a sibling inside this assembly. The cell's rectangle is FS-03's
+/// and arrives as an argument; which marks are drawn, and in what colour, is
 /// <see cref="SparklinePlot"/>'s.</para>
 /// </remarks>
 internal static class SparklineBox
 {
-    /// <summary>FS-04 §9.4's horizontal plot-area inset, <b>0.72 pt</b> at each edge.</summary>
-    internal const double InsetXPt = 0.72;
+    /// <summary>§9.4's plot area inside the host cell: what stays free on the left, in points.</summary>
+    internal const double LeftInsetPt = 0.46;
 
-    /// <summary>FS-04 §9.4's vertical plot-area inset, <b>1.44 pt</b> at each edge.</summary>
-    internal const double InsetYPt = 1.44;
+    /// <summary>What stays free on the right, in points.</summary>
+    internal const double RightInsetPt = 1.34;
+
+    /// <summary>What stays free at the top, in points.</summary>
+    internal const double TopInsetPt = 1.32;
+
+    /// <summary>What stays free at the bottom, in points.</summary>
+    internal const double BottomInsetPt = 2.08;
 
     /// <summary>
     /// FS-04 §9.4's column and win/loss mark width as a divisor of the slot: the mark is
     /// <c>slot / 1.4</c> wide, centred in its slot — a gap width of 40 %.
     /// </summary>
-    /// <remarks>
-    /// A ratio rather than four measured widths because that is what the measurement supports: the
-    /// probe fitted it at n = 3, 4, 6 and 10 to within the one pixel of anti-aliased edge, and a
-    /// constant that reproduces four point counts is a rule where four widths are four samples.
-    /// </remarks>
     internal const double GapDivisor = 1.4;
 
     /// <summary>
-    /// FS-04 §9.4's minimum column height, <b>1.08 pt</b> — the floor a one-sign column chart gives
-    /// the value at its baseline.
+    /// The part of the plot area's height §9.4 keeps between the baseline and the value nearest to it
+    /// when all values have one sign: 1 %, for a column and for a line alike.
     /// </summary>
     /// <remarks>
-    /// <b>Not a clamp.</b> §9.4 compresses the span to make room for it —
-    /// <c>MinColumnPt + m × (H − MinColumnPt)</c> — which is what the measurement distinguishes: a
-    /// <c>max(floor, m × H)</c> reading predicts 18.4 px where 21 px was measured. The two are the
-    /// same for the extreme values and differ everywhere between them.
+    /// The axis is extended, not the mark: every value keeps its proportion on the longer axis. Read at
+    /// five heights from 32 to 433 pixels; an earlier reading at one height took it for a constant.
     /// </remarks>
-    internal const double MinColumnPt = 1.08;
+    internal const double FloorFraction = 0.01;
 
-    /// <summary>FS-04 §9.5's marker side, <b>2.4 pt</b>, centred on the vertex.</summary>
+    /// <summary>FS-04 §9.4's x-axis stroke width, in points.</summary>
+    internal const double AxisWidthPt = 0.96;
+
+    private static readonly (double WeightPt, double DiagonalPt)[] MarkerDiagonals =
+        [(1d, 2.88), (1.75, 5.2), (2.25, 5.9), (4.5, 7.9)];
+
+    /// <summary>§9.5's marker, a square on its corner: the length of its diagonal, in points.</summary>
+    /// <param name="lineWeightPt">The group's line weight.</param>
+    /// <returns>The diagonal.</returns>
     /// <remarks>
-    /// The size is measured and the <b>shape is not</b>: the probe bounded the mark at 9 × 8 px with
-    /// about 44 px of ink at 200 dpi, which is neither a filled square of that box nor a disc
-    /// inscribed in it. A square is §9.5's choice, recorded as FS-04 <b>Open 41</b> — the same
-    /// admission §5.10 makes for its glyph artwork under Open 15.
+    /// 2.88 pt up to a line of one point, and wider with the line above that: 5.2 at 1.75, 5.9 at 2.25 and
+    /// 7.9 at 4.5. Between two of those it is read off the straight line through them, and beyond the last
+    /// it goes on along the last one.
     /// </remarks>
-    internal const double MarkerSidePt = 2.4;
-
-    /// <summary>FS-04 §9.4's x-axis stroke width, <b>0.75 pt</b>.</summary>
-    internal const double AxisWidthPt = 0.75;
-
-    /// <summary>
-    /// FS-04 §9.4's plot area: the plot box inset by <see cref="InsetXPt"/> horizontally and
-    /// <see cref="InsetYPt"/> vertically.
-    /// </summary>
-    /// <param name="plotBox">
-    /// The host cell's <b>interior</b> rectangle in points, top-left origin — FS-03 §8.1's inner
-    /// box, which is the same <c>usable</c> box §5.9 measures a data bar in.
-    /// </param>
-    /// <returns>Where the marks are laid out, in points.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">
-    /// <paramref name="plotBox"/> has a non-finite corner or a negative or non-finite side.
-    /// </exception>
-    /// <remarks>
-    /// Both sides are floored at zero. That is geometry and not a reading of Excel: a rectangle has
-    /// no negative extent, and a cell interior narrower than twice an inset is the only input that
-    /// would ask for one. A caller who reaches it gets an empty plot area — and therefore no marks —
-    /// rather than an <see cref="IrRect"/> <see cref="IrValidator"/> refuses.
-    /// </remarks>
-    internal static IrRect PlotArea(IrRect plotBox)
+    internal static double MarkerDiagonalPt(double lineWeightPt)
     {
-        Finite(plotBox);
+        if (lineWeightPt <= MarkerDiagonals[0].WeightPt)
+        {
+            return MarkerDiagonals[0].DiagonalPt;
+        }
+
+        int upper = 1;
+        while (upper < MarkerDiagonals.Length - 1 && lineWeightPt > MarkerDiagonals[upper].WeightPt)
+        {
+            upper++;
+        }
+
+        (double fromWeight, double fromDiagonal) = MarkerDiagonals[upper - 1];
+        (double toWeight, double toDiagonal) = MarkerDiagonals[upper];
+        return fromDiagonal
+            + ((lineWeightPt - fromWeight) / (toWeight - fromWeight) * (toDiagonal - fromDiagonal));
+    }
+
+    /// <summary>FS-04 §9.4's plot area.</summary>
+    /// <param name="cell">The host cell's rectangle in points; the union of a merged range.</param>
+    /// <returns>Where the marks are laid out, in points; without extent in a cell too small for one.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="cell"/> has a non-finite corner or a negative or non-finite side.
+    /// </exception>
+    internal static IrRect PlotArea(IrRect cell)
+    {
+        if (!double.IsFinite(cell.X) || !double.IsFinite(cell.Y) || !double.IsFinite(cell.W)
+            || !double.IsFinite(cell.H) || cell.W < 0 || cell.H < 0)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(cell),
+                cell,
+                "A cell rectangle has finite corners and non-negative sides (FS-00 §6, FS-08 §3).");
+        }
 
         return new IrRect(
-            plotBox.X + InsetXPt,
-            plotBox.Y + InsetYPt,
-            Math.Max(0d, plotBox.W - (2d * InsetXPt)),
-            Math.Max(0d, plotBox.H - (2d * InsetYPt)));
+            cell.X + LeftInsetPt,
+            cell.Y + TopInsetPt,
+            Math.Max(0d, cell.W - LeftInsetPt - RightInsetPt),
+            Math.Max(0d, cell.H - TopInsetPt - BottomInsetPt));
     }
 
     /// <summary>FS-04 §9.4's slot width: the plot area divided by the point count.</summary>
     /// <param name="plotWidth">The plot area's width, pt.</param>
     /// <param name="points">
-    /// The number of points, <b>empty ones included</b> — §9.4: "a gap occupies its slot". Counting
-    /// only the numeric values would re-space every remaining point when one cell is blanked.
+    /// The number of points, <b>empty ones included</b> — §9.4: "a gap occupies its slot".
     /// </param>
     /// <returns>One slot's width, pt.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="points"/> is not positive.</exception>
@@ -105,22 +112,5 @@ internal static class SparklineBox
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(points);
         return plotWidth / points;
-    }
-
-    /// <summary>The finiteness <see cref="IrValidator"/> requires of every rectangle it sees.</summary>
-    private static void Finite(IrRect rect)
-    {
-        if (!double.IsFinite(rect.X)
-            || !double.IsFinite(rect.Y)
-            || !double.IsFinite(rect.W)
-            || !double.IsFinite(rect.H)
-            || rect.W < 0
-            || rect.H < 0)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(rect),
-                rect,
-                "A cell rectangle has finite corners and non-negative sides (FS-00 §6, FS-08 §3).");
-        }
     }
 }

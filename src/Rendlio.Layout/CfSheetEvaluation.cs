@@ -72,9 +72,7 @@ public sealed class CfSheetEvaluation
     /// </summary>
     /// <remarks>
     /// Published rather than hidden because the per-cell question is legitimately asked outside this
-    /// walk: FS-03 §4.2(d) has to know whether CF paints a cell <em>before</em> it knows which cells
-    /// are rendered, which is the mutual reference <see cref="IConditionalFormatFacets"/> records.
-    /// One evaluator answers both, so the caps meter one budget and the statistics are computed once.
+    /// walk. One evaluator answers both, so the caps meter one budget and the statistics are computed once.
     /// </remarks>
     public CfEvaluator Evaluator { get; }
 

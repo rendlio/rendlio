@@ -24,10 +24,8 @@ namespace Rendlio.Ooxml.Tests;
 /// <item>a row that is <b>queued to the FS-13 rig</b> quietly acquiring a dev-box answer — the one
 /// failure the RE-34 precedent exists to prevent, and the one nothing else in the tree would
 /// notice;</item>
-/// <item><b>FS-03 being reworded underneath §5.10's icon-clip exception</b>, which quotes it
-/// verbatim to say which of two modules an implementer follows — the only drift here whose cause
-/// lies in another module's document, and so the only one no edit to this front would ever
-/// reveal.</item>
+/// <item><b>FS-03 and FS-04 parting over whose the clip of an icon is</b>, which each says for a reader
+/// who arrives at that module.</item>
 /// </list>
 /// </summary>
 public sealed class Fs04ProbeEvidenceTests
@@ -117,58 +115,19 @@ public sealed class Fs04ProbeEvidenceTests
     ];
 
     /// <summary>
-    /// The FS-03 wording §5.10's closing paragraph rests on: the FS-03 section FS-04 names, the
-    /// sentence as FS-03 writes it, and the fragment as FS-04 quotes it.
+    /// The sentence each section states about an icon that reaches past its cell: FS-03's clip wrapper is
+    /// for text, and FS-04 §5.10 says what of the icon shows.
     /// </summary>
     /// <remarks>
-    /// The question these four settled — Open 20, now struck — never asked what Excel does; §8.3 of
-    /// the record measured that. It asked which of two FS modules an implementer follows for a glyph
-    /// that overhangs its cell, and it was answered by reading FS-03's own scope clauses narrowly:
-    /// all of them are about <i>text</i>, so none of them ever reached an icon. That reading is the
-    /// whole justification for §5.10's closing paragraph, and it is now normative in FS-03 as well
-    /// (pinned separately by
-    /// <see cref="FS_03_states_the_icon_clip_exception_where_both_kinds_of_reader_arrive"/>). Reword
-    /// any of these four in FS-03 and §5.10's argument silently describes a document that no longer
-    /// exists, while every other assertion in this file stays green — FS-03 is another front's file
-    /// and nothing on this one would be touched.
-    /// <para>
-    /// Both spellings are pinned because they legitimately differ: FS-04 quotes two of them
-    /// mid-sentence, lower-casing an initial capital and dropping list punctuation and bold. Holding
-    /// FS-04 to FS-03's exact bytes would fail on a faithful quotation; holding it to nothing would
-    /// let either side drift. So each side is pinned to its own spelling, and a reword of either
-    /// fails.
-    /// </para>
+    /// The shape Open 20 was filed for: a decision recorded in one module and invisible in the other. So
+    /// both ends are held.
     /// </remarks>
-    private static readonly (string Section, string InFs03, string InFs04)[] Fs03Citations =
+    private static readonly (string Document, string Section, string Sentence)[] IconClip =
     [
-        ("12", "CF icons, in row-major cell order; per-cell clip wrappers per §8.10",
-            "per-cell clip wrappers per §8.10"),
-        ("8.10", "text wider/taller than its allowed rect",
-            "text wider/taller than its allowed rect"),
-        ("8.8", "Vertically, text is always clipped to the cell rect",
-            "vertically, text is always clipped to the cell rect"),
-        ("8.8", "Applies only to: FS-02-classified **text**",
-            "applies only to FS-02-classified text"),
-    ];
-
-    /// <summary>
-    /// The sentence each FS-03 section must state for §5.10's "FS-03 now states the same rule" to be
-    /// true, and the sentence FS-04 §5.10 must state for an FS-03 reader sent here to find it.
-    /// </summary>
-    /// <remarks>
-    /// <see cref="Fs03Citations"/> pins the four quotations the <i>argument</i> is built from; this
-    /// pins the <i>conclusion</i>. They fail apart, which is why both exist: FS-03's scope clauses
-    /// could survive verbatim while the exception paragraph that acts on them was reworded away, and
-    /// §5.10 would go on claiming a reconciliation that no longer exists in the other module. That is
-    /// the shape Open 20 was filed for in the first place — a decision recorded in one module and
-    /// invisible in the other — so the guard that closed it has to hold both ends.
-    /// </remarks>
-    private static readonly (string Document, string Section, string Sentence)[] IconClipException =
-    [
-        (Fs03, "8.10", "A CF icon is never wrapped and is never clipped to the cell rect"),
         (Fs03, "8.10", "the wrapper is text-only"),
-        (Fs03, "12", "a CF icon is listed here for its z-order and is never wrapped"),
-        (Fs04, "5.10", "a CF icon is an explicit exception it does not cover"),
+        (Fs03, "8.10", "What a cell shows of a CF icon is FS-04 §5.10's"),
+        (Fs03, "12", "FS-04 §5.10 says how much of it shows"),
+        (Fs04, "5.10", "FS-03 §8.10's clip wrapper is for text and does not reach an icon"),
     ];
 
     /// <summary>The Excel build every reading in the probe record is stated against.</summary>
@@ -180,21 +139,18 @@ public sealed class Fs04ProbeEvidenceTests
     /// the record section that measured it, so editing either alone fails.
     /// </summary>
     /// <remarks>
-    /// Two rows carry two constants, because the probe settled two things about each. Row 5's
-    /// workbook cannot ask the rounding question without stating a rank of zero, so it measured the
-    /// <c>k ≤ 0</c> clause whether or not the row asked; row 7's two surviving constants turn out
-    /// not to fit inside a short row, which is a rule about clipping and not a detail about either
-    /// constant. A row whose second reading went unpinned is a reading with nothing holding it to
-    /// its evidence — which is the failure this whole class exists to prevent.
+    /// Row 5 carries two constants, because its workbook cannot ask the rounding question without
+    /// stating a rank of zero, so it measured the <c>k ≤ 0</c> clause whether or not the row asked. Row 7
+    /// lost its size on 2026-12-29: seven font sizes showed that 12 pt is the default font's.
     /// </remarks>
     private static readonly (string Row, string Section, string[] Constants)[] Settled =
     [
         ("1", "3", ["Number < Text < Boolean"]),
         ("2", "4", ["normalises a reversed pair"]),
-        ("4", "5", ["parses as a number under the invariant culture"]),
+        ("4", "5", ["15-significant-digit equality"]),
         ("5", "6", ["max(1, floor(n × rank / 100))", "matches every numeric cell in scope"]),
-        ("6", "7", ["99.02 %"]),
-        ("7", "8", ["min(12 pt, cellHeight − 0.72 pt)", "0.36 pt above the cell's top edge"]),
+        ("6", "7", ["no cap"]),
+        ("7", "8", ["0.36 pt above the cell's top edge"]),
         ("8", "9", ["the **maximum** colour"]),
     ];
 
@@ -381,70 +337,19 @@ public sealed class Fs04ProbeEvidenceTests
         }
     }
 
-    [Theory]
-    [MemberData(nameof(Fs03CitationRows))]
-    public void Every_FS_03_wording_the_icon_clip_exception_rests_on_is_still_FS_03s_wording(
-        string section, string inFs03, string inFs04)
-    {
-        // Scoped to the cited section, not the whole document, for the reason
-        // `Every_settled_rows_constant_is_stated_by_both_the_FS_and_the_record` scopes to the
-        // record's §N: "FS-03 §12 lists CF icons in layer 6" is a claim about WHERE, and a sentence
-        // that survived a reorganisation into a neighbouring section would keep a whole-document
-        // match green while the citation an implementer follows pointed at the wrong place.
-        NumberedSection(Doc(Fs03), section).ShouldContain(
-            inFs03,
-            Case.Sensitive,
-            $"FS-04 §5.10 quotes this out of FS-03 §{section}; FS-03 no longer says it there, so "
-                + "the reconciliation §5.10 states is now about a document that does not exist. "
-                + "Re-read FS-03 and restate both sides — do not edit this table to match.");
-
-        // Asserted on the prose with the Open-decisions table removed, so the struck row 20 — which
-        // records the same reconciliation for a reader of the table — cannot satisfy it on §5.10's
-        // behalf. A whole-document match would be satisfied by either copy alone, which is the same
-        // defect `Every_settled_rows_constant_is_stated_outside_the_open_decisions_table` exists to
-        // cover for the constants; measured on this test's first draft, when the row was still open:
-        // rewriting only §5.10's copy left all 34 tests in this file green.
-        NormativeProse(Doc(Fs04)).ShouldContain(
-            inFs04,
-            Case.Sensitive,
-            $"FS-04 §5.10 must keep quoting FS-03 §{section} in the prose an implementer follows, "
-                + $"not only in the struck row that records the decision: {inFs04}");
-    }
-
-    /// <summary>
-    /// The other end of the same reconciliation: FS-03 states the exception in both sections a
-    /// reader can arrive from, and FS-04 §5.10 states the conclusion those two now agree on.
-    /// </summary>
     [Fact]
-    public void FS_03_states_the_icon_clip_exception_where_both_kinds_of_reader_arrive()
+    public void Both_modules_say_whose_the_clip_of_an_icon_is()
     {
-        // Open 20's actual failure mode, and the reason its resolution is asserted in two places
-        // rather than one. The row was not "which behaviour is right" — §8.3 measured that — it was
-        // that FS-03 and FS-04 could each be internally coherent while telling an implementer
-        // opposite things, because neither module's text mentioned the other's. Restoring that state
-        // needs no contradiction: deleting §8.10's scope paragraph is enough, and every quotation
-        // `Every_FS_03_wording_the_icon_clip_exception_rests_on_is_still_FS_03s_wording` pins would
-        // still be present, verbatim, in the sections it reads.
-        foreach ((string document, string section, string sentence) in IconClipException)
+        foreach ((string document, string section, string sentence) in IconClip)
         {
-            NumberedSection(Doc(document), section).ShouldContain(
-                sentence,
-                Case.Sensitive,
-                $"{document} §{section} must state the icon-clip exception in its own words — a "
-                    + "decision recorded in one module is a decision the other module's reader "
-                    + $"never sees (FS-00 §15, rule 3): {sentence}");
+            NumberedSection(Doc(document), section).ShouldContain(sentence, Case.Sensitive, $"{document} §{section}");
         }
 
         // The row is settled, and settled rows in this table are struck rather than removed: the ids
-        // are asserted gapless 1..n by `Every_open_decision_row_states_an_id_no_other_row_states`, so
-        // deleting a row that is not the last renumbers every row above it — which is exactly how
-        // this row came to be numbered 20 after being filed as 15.
+        // are asserted gapless 1..n by `Every_open_decision_row_states_an_id_no_other_row_states`.
         string row = Flat(Row("20"));
         row.ShouldContain("~~20~~", Case.Sensitive, "Open 20 is settled and must read as struck.");
-        row.ShouldContain(
-            "**Resolved**",
-            Case.Sensitive,
-            "row 20 records a reconciliation that landed; it must say so where the open rows are read.");
+        row.ShouldContain("**Resolved**", Case.Sensitive, "row 20 records a reconciliation that landed.");
     }
 
     /// <summary>
@@ -478,7 +383,7 @@ public sealed class Fs04ProbeEvidenceTests
         // either the way this probe settled 1-8 is correct rather than a violation; 20 was a
         // reconciliation between two FS modules that its own row said needed no oracle probe, and is
         // now struck — its outcome is pinned by
-        // `FS_03_states_the_icon_clip_exception_where_both_kinds_of_reader_arrive`; 12 belongs to another
+        // `Both_modules_say_whose_the_clip_of_an_icon_is`; 12 belongs to another
         // front (the §5.1/§5.2/§5.4 case-folding divergence) and is guarded by its own owner's test
         // in `Rendlio.Layout.Tests`; 16 is §5.1's arity gap, which landed on the base while this
         // branch was in flight and is guarded by its own front's row test there; 13 and 14 are
@@ -487,7 +392,7 @@ public sealed class Fs04ProbeEvidenceTests
         // on the rig, not as a row queued in its own right. Enumerated rather than left implicit
         // because this list is the only place the exclusions are justified, and a row that quietly
         // joins the table with no entry here reads exactly like one that was considered.
-        foreach (string row in new[] { "3", "11", "17" })
+        foreach (string row in new[] { "3", "17" })
         {
             string text = Row(row);
 
@@ -557,8 +462,6 @@ public sealed class Fs04ProbeEvidenceTests
         CfProbeFixtures.QueuedToRig.ShouldBe(
         [
             CfProbeFixtures.TextRuleNumericSerialization,
-            CfProbeFixtures.NegativeBorderColorAbsent,
-            CfProbeFixtures.X14CfvoTwin,
         ]);
 
         // The driver is the enforcement: its display/export verbs must not name them. Asserted on
@@ -899,20 +802,6 @@ public sealed class Fs04ProbeEvidenceTests
     }
 
     public static TheoryData<string> SettledRows => [.. Settled.Select(static entry => entry.Row)];
-
-    public static TheoryData<string, string, string> Fs03CitationRows
-    {
-        get
-        {
-            TheoryData<string, string, string> rows = [];
-            foreach ((string section, string inFs03, string inFs04) in Fs03Citations)
-            {
-                rows.Add(section, inFs03, inFs04);
-            }
-
-            return rows;
-        }
-    }
 
     /// <summary>A top-level numbered list item — one read-out path in the record's §1.1.</summary>
     private static readonly Regex NumberedPath = new(@"^\d+\. \*\*", RegexOptions.Multiline);

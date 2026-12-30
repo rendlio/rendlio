@@ -73,9 +73,9 @@ internal sealed record CellDisplay(
 /// §1 states for this very caller. The compile memo is the engine instance's, keyed on
 /// <c>(formatCode, culture, date1904)</c> (§5), and this type holds one engine per conversion, so a
 /// sheet's cells share a handful of compiled programs however many cells carry each code.
-/// <see cref="CfDisplayFormat"/> is the same wiring for FS-04's claimed <c>numFmt</c>; the two
-/// share <see cref="CfCellText.Compose"/>, because two mappings from FS-01's five value kinds onto
-/// FS-02's flat value is how a cell would come to display one way under a rule and another without.
+/// The value mapping is <see cref="CfCellText.Compose"/>, which FS-04 §5.2's text rules read a cell
+/// through too, because two mappings from FS-01's five value kinds onto FS-02's flat value is how a
+/// cell would come to be matched as one text and displayed as another.
 /// </para>
 /// <para>
 /// <b>The format code is FS-01 §6.3's ladder, already reported.</b> A cell's <c>@numFmtId</c>
@@ -181,7 +181,7 @@ internal sealed class CellDisplayFormatter
     /// <param name="regional">The run's regional composition; see the other constructor.</param>
     /// <exception cref="ArgumentNullException">A reference argument is <see langword="null"/>.</exception>
     /// <remarks>
-    /// The seam exists for the reason <see cref="CfDisplayFormat"/>'s does: a test asserting which
+    /// The seam exists for the reason <see cref="CfCellText"/>'s does: a test asserting which
     /// code reached FS-02 has to see the code that was handed over. Production takes the other
     /// constructor.
     /// </remarks>
@@ -216,10 +216,14 @@ internal sealed class CellDisplayFormatter
     /// <param name="errors">The sheet's resolved <c>pageSetup/@errors</c> (§5.5).</param>
     /// <param name="location">The cell — where every diagnostic this call publishes is attributed.</param>
     /// <param name="showZeros">The sheet's <see cref="Sheet.ShowZeros"/> (§10).</param>
+    /// <param name="code">
+    /// The format code a conditional-formatting rule gives the cell (FS-04 §6 step 3), or
+    /// <see langword="null"/> for the code its own <c>@numFmtId</c> names.
+    /// </param>
     /// <returns>
     /// The display; <see cref="CellDisplay.Nothing"/> for a blank, a blanked error and a hidden zero.
     /// </returns>
-    /// <exception cref="ArgumentNullException">A reference argument is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentNullException">A required argument is <see langword="null"/>.</exception>
     /// <remarks>
     /// A blank value never reaches the engine: FS-02 §13 renders it as nothing whatever the code,
     /// and FS-02 §1 calls the engine "once per rendered cell occurrence", which a blank is not — so
@@ -231,7 +235,8 @@ internal sealed class CellDisplayFormatter
         CellFormat format,
         ErrorDisplay errors,
         ReportLocation location,
-        bool showZeros = true)
+        bool showZeros = true,
+        string? code = null)
     {
         ArgumentNullException.ThrowIfNull(value);
         ArgumentNullException.ThrowIfNull(format);
@@ -244,7 +249,7 @@ internal sealed class CellDisplayFormatter
 
         // FS-01 §6.3's ladder, whose reportable outcomes the style read has already published once
         // per id. Only the code is read here.
-        string code = BuiltInFormatCodes.Resolve(_styles.NumberFormats, format.NumberFormatId, _regional).Code;
+        code ??= BuiltInFormatCodes.Resolve(_styles.NumberFormats, format.NumberFormatId, _regional).Code;
 
         CompiledFormat compiled = _engine.Compile(code, _culture, _date1904, _palette);
         if (_reportedCodes.Add(code))

@@ -58,12 +58,14 @@ public sealed class CapFixtureTests
         skipped.Count.ShouldBe(1);
         skipped.Detail.ShouldBe(CfCaps.SkippedDetail);
 
-        // And the 65 536 rules inside the cap are untouched: none of them is reported at all,
-        // because `containsBlanks` earns no occurrence from its type and claims no dxf. A skip that
-        // had run away would show up here as a second entry rather than as a missing one. Only the
-        // FS-04 rows — the parse and style stages record their own `rendered` occurrences over the
-        // same builder, and those are not this front's.
-        ConditionalFormatting(run.Report).ShouldHaveSingleItem();
+        // And the 65 536 rules inside the cap are untouched: each is `rendered`, and nothing else is
+        // said of them. Only the FS-04 rows — the parse and style stages record their own occurrences
+        // over the same builder, and those are not this front's.
+        ConditionalFormatting(run.Report)
+            .Single(static entry => entry.Status != FeatureStatus.Skipped)
+            .ShouldSatisfyAllConditions(
+                entry => entry.Status.ShouldBe(FeatureStatus.Rendered),
+                entry => entry.Count.ShouldBe(Caps.MaxCfRulesPerSheet));
     }
 
     [Fact]
@@ -229,7 +231,7 @@ public sealed class CapFixtureTests
         CompatibilityReport report = run.Resealed();
 
         run.Evaluator.Caps.Tripped.ShouldBeFalse(fixture);
-        ConditionalFormatting(report).ShouldBeEmpty(fixture);
+        ConditionalFormatting(report).ShouldAllBe(static entry => entry.Status == FeatureStatus.Rendered);
 
         // "Untouched" means no cap was passed, not that the file earns no report line at all: one of
         // these three states a whole-row `@sqref` (`CF/cap-stats-domain`'s `A1:XFD300`, which is what

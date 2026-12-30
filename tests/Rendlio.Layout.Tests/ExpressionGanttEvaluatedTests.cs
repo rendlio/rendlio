@@ -283,13 +283,10 @@ public sealed class ExpressionGanttEvaluatedTests
     }
 
     [Fact]
-    public void The_used_range_sweep_asks_one_cell_at_a_time_and_each_pair_only_once()
+    public void Cells_asked_about_without_a_pass_reach_the_engine_one_at_a_time_and_only_once()
     {
-        // FS-03 §4.2(d)'s sweep — the second cap caller FS-11 §2.7 (f) admits, and the one the
-        // shipped conversion takes today, since §7's walk reaches no page yet. It asks whether CF
-        // paints a cell *before* the run knows which cells are rendered, so it cannot be served from
-        // a pass over the rendered set and asks one cell at a time. (b)'s batched shape is the test
-        // above; what these two share is §8's number, one unit per (rule, cell) pair.
+        // What a caller gets that asks about a cell the pass was not given. (b)'s batched shape is the
+        // test above; what the two share is §8's number, one unit per (rule, cell) pair.
         (CfRunResult run, CfFakeExpressionEvaluator fake) = Evaluated();
 
         for (int row = 0; row < TaskRows; row++)

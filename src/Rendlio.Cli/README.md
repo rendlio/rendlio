@@ -51,11 +51,11 @@ What the engine knows it did not reproduce is reported, with its location and a 
 a JSON document that follows the published schema (`compat-report.v1`). Read the report before you
 trust the PDF.
 
-The report does not name everything yet. **Conditional formatting is not drawn:** colour scales, data
-bars, icon sets, and the colours, fonts, borders and number formats that a rule sets are missing from
-every output. The cells appear in their ordinary format. The report says so for some rules only, and
-the exit code can still be `0`. Sparklines are not drawn either; the report names them. The other known
-limits are in the [release notes](https://github.com/rendlio/rendlio/releases/latest).
+Conditional formatting is drawn: colour scales, data bars, icon sets, sparklines, and the fills, fonts,
+borders and number formats that a rule sets. What of it is not drawn, or not exactly, is in the report:
+the rules of a pivot table, a sparkline with an axis or a direction of its own, a gradient that is drawn
+in strips. The other known limits are in the
+[release notes](https://github.com/rendlio/rendlio/releases/latest).
 
 ## Licence
 

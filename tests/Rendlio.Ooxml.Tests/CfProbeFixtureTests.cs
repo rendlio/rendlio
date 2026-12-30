@@ -63,6 +63,12 @@ public sealed class CfProbeFixtureTests
             return;
         }
 
+        if (CfProbeFixtures.AnsweredByThePaintProbe.Contains(fixture))
+        {
+            readme.ShouldContain("tools/oracle-probe/fs04-cf-paint-author.py", Case.Sensitive, fixture);
+            return;
+        }
+
         readme.ShouldContain("unpublished oracle-probe record FS-04-open-1-8", Case.Sensitive, fixture);
     }
 
@@ -384,8 +390,7 @@ public sealed class CfProbeFixtureTests
     public void Open_11_states_no_negative_border_colour_on_the_column_that_asks_about_it()
     {
         // The absence IS the fixture, the same way `CF/data-bar-classic-defaults`' absent extLst
-        // is. A colour creeping into column A would make the rig's eventual reading vacuous, and
-        // this row is queued — so there is no probe record yet whose numbers would stop matching.
+        // is. A colour creeping into column A would make another question of it.
         (DataBarSpec Bar, CfDataBarExtension Twin)[] bars =
             TwinnedBars(CfProbeFixtures.NegativeBorderColorAbsent);
 

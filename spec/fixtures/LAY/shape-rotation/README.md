@@ -32,7 +32,7 @@ case FS-19 has to guess about (the composition order) is real too.
 geometry, §3's transforms, §4's fills, §5's lines and §6's effects, and RE-1162 phase 5 adds §7's
 text bodies, so every frame below is ink on the page, its body included. No frame here states a
 gradient, so phase 4b's banding moves nothing in this golden, and **RE-1162 phase 6 (RE-1251) takes
-the final regeneration**. Layer 4 is the one the engine still emits nothing into.
+the final regeneration**. Layer 4 holds data bars and sparklines, and this workbook states none.
 
 ## The grid is stated, not measured
 

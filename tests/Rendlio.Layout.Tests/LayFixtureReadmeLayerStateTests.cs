@@ -63,28 +63,14 @@ namespace Rendlio.Layout.Tests;
 /// and 7 are not, in a single sentence joined by a semicolon. A sentence-wide check would read that
 /// implemented pair as pending and redden on prose that is true, so the text is cut at each semicolon
 /// and at each sentence end before the numbers beside a still-to-come phrase are read. The layers
-/// judged are <see cref="Emitted"/> — 1, 2, 3, 5, 6, 7 and 8, which <c>LayoutEngine</c>'s own
-/// remarks name as the ones it emits; 4 is the empty one and is free to be called so.</para>
-/// <para><b>And <see cref="Emitted"/> is pinned to the sentence it was transcribed from, because the
-/// next layer it is wrong about is one the census would then stop reading.</b> A transcribed list
-/// goes stale silently: when §12's CF-geometry or drawing child lands,
-/// <c>LayoutEngine</c>'s remarks change and this file does not, and the second census keeps letting
-/// every LAY README call that layer "still their own children's" long after it draws — the same
-/// wrong reason for a right emptiness, one layer over, which is how the sixteen sentences this class
-/// retires came to exist in the first place. So the third Fact reads the engine's own sentence and
-/// asserts that every layer from 1 to 8 it does not name is one <see cref="Emitted"/> holds. It
-/// reddens on the commit that lands the next layer, which is exactly when the READMEs have to be
-/// re-read — and it did, on the one that landed §12's layer 3 (RE-657), which is where the list
-/// below and every LAY README that had named layer 3 as pending moved together. No count is given
-/// here on purpose: the set is whatever the census finds, and a number in this comment would be one
-/// more transcription to go stale.</para>
+/// judged are <see cref="Emitted"/>: all eight, since §12's layer 4 is drawn.</para>
 /// </remarks>
 public sealed partial class LayFixtureReadmeLayerStateTests
 {
     /// <summary>
     /// FS-03 §12's layers this engine emits today, so that a LAY golden lacking one of them lacks it
     /// because its workbook declares nothing for it. <c>LayoutEngine</c>'s remarks name layer 1, the
-    /// body layers 2, 3, 5, 6 and 7, and layer 8, and call 4 the only empty one.
+    /// body layers 2 to 7, and layer 8.
     /// </summary>
     /// <remarks>
     /// <b>Layer 7 joined the list when RE-1163 wired §14's fourth bullet</b>, and "emitted" means
@@ -99,10 +85,7 @@ public sealed partial class LayFixtureReadmeLayerStateTests
     /// picture, which RE-1244 and RE-1248 made false (<see cref="No_LAY_fixture_README_claims_the_conversion_composes_no_chart_painter"/>
     /// is the chart half's guard) — nor that layer 7 itself is somebody's unlanded child.
     /// </remarks>
-    private static readonly int[] Emitted = [1, 2, 3, 5, 6, 7, 8];
-
-    /// <summary>The engine whose remarks <see cref="Emitted"/> is a transcription of.</summary>
-    private const string LayoutEngineSource = "src/Rendlio.Layout/LayoutEngine.cs";
+    private static readonly int[] Emitted = [1, 2, 3, 4, 5, 6, 7, 8];
 
     /// <summary>
     /// The conversion that composes FS-05's painter onto §12's layer-7 seam. Read by path rather
@@ -193,10 +176,10 @@ public sealed partial class LayFixtureReadmeLayerStateTests
 
     /// <summary>What to write instead, quoted in the failure so the fix does not need this file.</summary>
     private const string Remedy =
-        "Layers 2 (§7's gridlines), 3 (§12's cell fills), 5 (§9's borders) and 7 (§14's drawing "
-        + "frames) are implemented; this workbook declares no printed gridlines, no filled cell, no "
-        + "border and no frame a painter draws, so they contribute nothing here. Layer 4 — FS-04's "
-        + "CF geometry — is still its own child's, and it will regenerate this golden when it lands.";
+        "Layers 2 (§7's gridlines), 3 (§12's cell fills), 4 (FS-04's data bars and sparklines), 5 (§9's "
+        + "borders) and 7 (§14's drawing frames) are implemented; this workbook declares no printed "
+        + "gridlines, no filled cell, no data bar or sparkline, no border and no frame a painter draws, "
+        + "so they contribute nothing here.";
 
     [Fact]
     public void No_LAY_fixture_README_blames_an_empty_layer_on_an_unlanded_gridline_or_border_child()
@@ -233,15 +216,13 @@ public sealed partial class LayFixtureReadmeLayerStateTests
     {
         // Two claims about the control, and the second is the one the first cannot make: the three
         // phrasings do not reach this sentence, which is why this census exists, and the numbers
-        // read out of it are the emitted ones it names — 2, 3, 6 and 7, out of the 2, 3, 4, 6, 7 its
-        // two ranges expand to. A reader that stopped expanding ranges, stopped splitting on "and",
-        // or stopped recognising the still-to-come phrase would fail here rather than go quiet.
-        // The 7 arrived with RE-1163: the control sentence did not move, Emitted did, and this list
-        // is the one place that shows a layer changing state rather than merely being renamed.
+        // read out of it are the ones its two ranges expand to. A reader that stopped expanding ranges,
+        // stopped splitting on "and", or stopped recognising the still-to-come phrase would fail here
+        // rather than go quiet.
         Retired().IsMatch(Normalised(EmittedLayerControl)).ShouldBeFalse();
         EmittedLayersCalledPending(Normalised(EmittedLayerControl))
             .Select(finding => finding.Layer)
-            .ShouldBe([2, 3, 6, 7]);
+            .ShouldBe([2, 3, 4, 6, 7]);
 
         var stale = new List<string>();
 
@@ -254,12 +235,11 @@ public sealed partial class LayFixtureReadmeLayerStateTests
         }
 
         stale.ShouldBeEmpty(
-            "src/Rendlio.Layout/LayoutEngine.cs names FS-03 §12's layer 4 as the only empty one, "
-            + "so layers 1, 2, 3, 5, 6, 7 and 8 are emitted and a LAY golden without one "
-            + "of them is short because its workbook declares nothing for it — no printed "
-            + "gridlines, no fill, no styled edge, no cell value, no frame a composed painter "
-            + "draws — and not because the tree owes it. Name the declaration that is missing "
-            + $"instead, and leave the still-its-own-child's list to layer 4 — e.g. \"{Remedy}\"");
+            "src/Rendlio.Layout/LayoutEngine.cs emits every one of FS-03 §12's layers, and a LAY golden "
+            + "without one of them is short because its workbook declares nothing for it — no printed "
+            + "gridlines, no fill, no data bar or sparkline, no styled edge, no cell value, no frame a "
+            + "composed painter draws — and not because the tree owes it. Name the declaration that is "
+            + $"missing instead — e.g. \"{Remedy}\"");
     }
 
     /// <summary>
@@ -386,39 +366,6 @@ public sealed partial class LayFixtureReadmeLayerStateTests
             + "The true claim is about the golden: LayoutEngineRun defaults chartPainter to null "
             + "and Rendlio.Layout.Tests references no chart module, so a LAY golden's layer 7 holds "
             + "no chart. Say which run makes it, not which milestone it is.");
-    }
-
-    /// <summary>
-    /// Layers 1–8 are §12's whole list; this asserts only what has been measured.
-    /// </summary>
-    [Fact]
-    public void Emitted_is_every_layer_up_to_8_that_LayoutEngine_does_not_call_empty()
-    {
-        // The doc-comment markers first, so a sentence that wraps across two /// lines folds to one
-        // the way a wrapped README does — the engine's runs to the column these files all wrap at.
-        string remarks = Normalised(
-            LayoutRepoPaths.Doc(LayoutEngineSource).Replace("///", " ", StringComparison.Ordinal));
-
-        MatchCollection sentences = StillEmpty().Matches(remarks);
-
-        // One sentence, because the assertion below reads one. A second would be a layer list this
-        // Fact silently ignored, and the first thing to do with it is to look at it.
-        sentences.Count.ShouldBe(
-            1,
-            $"{LayoutEngineSource} states which of FS-03 §12's layers it still leaves empty exactly "
-            + "once, and that sentence is where Emitted comes from. If the wording moved, move "
-            + "StillEmpty() with it rather than leaving this Fact true of nothing.");
-
-        int[] empty = [.. LayerNumbers(sentences[0].Groups[1].Value).Order()];
-        int[] emitted = [.. Enumerable.Range(1, 8).Except(empty)];
-
-        emitted.ShouldBe(
-            Emitted,
-            $"{LayoutEngineSource} now calls layers {string.Join(", ", empty)} empty, so FS-03 §12's "
-            + "emitted layers are no longer the ones Emitted lists. Update Emitted, and then re-read "
-            + "every spec/fixtures/LAY/*/README.md that puts a newly emitted layer among the ones "
-            + "still to come — the census above could not see those while Emitted was stale, which "
-            + "is the whole failure this class exists to stop.");
     }
 
     /// <summary>
@@ -575,23 +522,6 @@ public sealed partial class LayFixtureReadmeLayerStateTests
         @"[Ll]ayers?\s+(\d+(?:\s*[-–]\s*\d+)?(?:\s*(?:,|and|&)\s*\d+(?:\s*[-–]\s*\d+)?)*)",
         RegexOptions.CultureInvariant)]
     private static partial Regex LayerList();
-
-    /// <summary>
-    /// <c>LayoutEngine</c>'s own statement of which of FS-03 §12's layers it leaves empty. Group 1
-    /// is the layer list and is read by <see cref="LayerNumbers"/> — the same reader the census
-    /// uses, so a range written with an en dash expands here too.
-    /// </summary>
-    /// <remarks>
-    /// <c>is|are</c>, because the list shrank to one layer when RE-1163 wired §12's layer 7 and the
-    /// engine's sentence became singular. The alternation is what the class remarks promised would
-    /// happen: the wording moved, and this pattern moved with it rather than being left true of
-    /// nothing.
-    /// </remarks>
-    [GeneratedRegex(
-        @"[Ll]ayers?\s+(\d+(?:\s*[-–]\s*\d+)?(?:\s*(?:,|and|&)\s*\d+(?:\s*[-–]\s*\d+)?)*)"
-        + @"\s+(?:is|are)\s+still\s+empty",
-        RegexOptions.CultureInvariant)]
-    private static partial Regex StillEmpty();
 
     /// <summary>The separators inside a layer reference.</summary>
     [GeneratedRegex(@"\s*(?:,|and|&)\s*", RegexOptions.CultureInvariant)]

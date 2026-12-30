@@ -179,7 +179,7 @@ public sealed class CfIntervalIndexTests
             index => Candidates(index, A1.Parse("A1")).ShouldBeEmpty(),
             index => Candidates(index, A1.Parse("XFD1048576")).ShouldBeEmpty());
 
-        CfIntervalIndex.Build([]).ShouldBeSameAs(CfIntervalIndex.Empty);
+        CfIntervalIndex.Build((IReadOnlyList<CfCompiledRule>)[]).ShouldBeSameAs(CfIntervalIndex.Empty);
         Candidates(CfIntervalIndex.Empty, A1.Parse("A1")).ShouldBeEmpty();
     }
 
@@ -227,17 +227,8 @@ public sealed class CfIntervalIndexTests
         }
     }
 
-    /// <summary>
-    /// The index's answer as an array, so an assertion can compare it to the scan's — and so the
-    /// buffer the index appends to is copied out rather than handed on, which is the ownership the
-    /// <c>ref</c> parameter states.
-    /// </summary>
-    private static int[] Candidates(CfIntervalIndex index, CellRef cell)
-    {
-        List<int>? into = null;
-        index.Candidates(cell, ref into);
-        return into is null ? [] : [.. into];
-    }
+    /// <summary>The index's answer as an array, so an assertion can compare it to the scan's.</summary>
+    private static int[] Candidates(CfIntervalIndex index, CellRef cell) => [.. index.Candidates(cell, out _)];
 
     private static CellRange Range(string from, string to) => new(A1.Parse(from), A1.Parse(to));
 

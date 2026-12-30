@@ -248,14 +248,28 @@ internal sealed class BorderLayer
     /// the row's height for a vertical one — and not the coalesced run's length, so a run that mixes
     /// hidden entries with visible ones records the visible ones and no others. Exactly zero is the
     /// hidden case (§2.4, §3.1), which is why the test needs no tolerance.
+    /// <para><b>An edge a rule gives a cell is drawn whatever the neighbour states for itself</b>, and the
+    /// ranks decide only between two edges of one kind (FS-04 §6): Excel draws a rule's hair line over the
+    /// neighbour's own double one, on either side of the edge.</para>
     /// </remarks>
     private BorderPaint? Resolve(
-        BorderEdge near,
-        BorderEdge far,
+        (BorderEdge Edge, bool Ruled) nearSide,
+        (BorderEdge Edge, bool Ruled) farSide,
         CellRef nearCell,
         CellRef farCell,
         double extentPt)
     {
+        (BorderEdge near, bool nearRuled) = nearSide;
+        (BorderEdge far, bool farRuled) = farSide;
+        if (nearRuled && !farRuled && near.Style != BorderStyle.None)
+        {
+            far = BorderEdge.None;
+        }
+        else if (farRuled && !nearRuled && far.Style != BorderStyle.None)
+        {
+            near = BorderEdge.None;
+        }
+
         BorderPaint? paint = BorderPrecedence.Winner(near, far);
         if (paint is not { } won || extentPt <= 0.0)
         {
@@ -413,8 +427,8 @@ internal sealed class BorderLayer
 
                 // §9.1's tie-break favours the upper cell, which is the near argument.
                 BorderPaint? paint = _layer.Resolve(
-                    _above[columnOffset].Bottom,
-                    _current[columnOffset].Top,
+                    (_above[columnOffset].Bottom, _above[columnOffset].Ruled.HasFlag(CellSides.Bottom)),
+                    (_current[columnOffset].Top, _current[columnOffset].Ruled.HasFlag(CellSides.Top)),
                     new CellRef(lowerRow - 1, column),
                     new CellRef(lowerRow, column),
                     width);
@@ -454,8 +468,8 @@ internal sealed class BorderLayer
 
                 // §9.1's tie-break favours the left cell, which is the near argument.
                 BorderPaint? paint = _layer.Resolve(
-                    left.Right,
-                    right.Left,
+                    (left.Right, left.Ruled.HasFlag(CellSides.Right)),
+                    (right.Left, right.Ruled.HasFlag(CellSides.Left)),
                     new CellRef(row, leftColumn),
                     new CellRef(row, rightColumn),
                     height);
@@ -644,7 +658,10 @@ internal sealed class BorderLayer
                 column == merge.From.Col1 ? _anchorEdges.Left : BorderEdge.None,
                 column == merge.To.Col1 ? _anchorEdges.Right : BorderEdge.None,
                 row == merge.From.Row1 ? _anchorEdges.Top : BorderEdge.None,
-                row == merge.To.Row1 ? _anchorEdges.Bottom : BorderEdge.None);
+                row == merge.To.Row1 ? _anchorEdges.Bottom : BorderEdge.None) with
+            {
+                Ruled = _anchorEdges.Ruled,
+            };
         }
 
         /// <summary>The merged range covering a column of the row the sweep stands on, if any.</summary>

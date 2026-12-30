@@ -1,0 +1,227 @@
+using System.Globalization;
+using Rendlio.Ir;
+using Rendlio.Model;
+using Rendlio.Ooxml;
+using Rendlio.Report;
+using static Rendlio.Layout.Tests.CfTestRules;
+using static Rendlio.Layout.Tests.TestSheets;
+
+namespace Rendlio.Layout.Tests;
+
+/// <summary>
+/// Conditional formatting and sparklines on the page: every workbook under <c>spec/fixtures/CF</c> through
+/// the layout engine, and what a rule does to a cell that the engine draws.
+/// </summary>
+public sealed class CfPageTests
+{
+    private const string OptIn = "RENDLIO_WRITE_FIXTURES";
+
+    private static readonly DxfRecord RedFill = DxfRecord.None with
+    {
+        Fill = new Fill.Pattern(PatternType.Solid, Rgba.Black, Rgba.FromRgb(255, 0, 0)),
+    };
+
+    /// <summary>The workbooks that show a format without an engine for formulas, and fit on few pages.</summary>
+    public static TheoryData<string> Golden { get; } =
+    [
+        CfFixtureNames.ColorScale,
+        CfFixtureNames.DataBarClassic,
+        CfFixtureNames.DataBarX14,
+        CfFixtureNames.IconSetsAll,
+        CfFixtureNames.DxfMerge,
+        CfFixtureNames.PriorityStop,
+        CfFixtureNames.TextRules,
+        CfFixtureNames.DupUnique,
+        CfFixtureNames.SparklineLine,
+        CfFixtureNames.SparklineColumn,
+        CfFixtureNames.SparklineWinLoss,
+    ];
+
+    [Theory]
+    [MemberData(nameof(Golden))]
+    public void The_pages_of_a_fixture_are_the_committed_ones(string fixture)
+    {
+        LayoutEngineRunResult run = LayoutEngineRun.Layout(fixture);
+        IrValidator.Validate(run.Result.Ir).Errors.ShouldBeEmpty();
+
+        if (string.Equals(Environment.GetEnvironmentVariable(OptIn), "1", StringComparison.Ordinal))
+        {
+            File.WriteAllBytes(LayoutEngineRun.GoldenPath(fixture), run.Canonical);
+        }
+
+        IrJson.Write(run.Result.Ir).ShouldBe(File.ReadAllText(LayoutEngineRun.GoldenPath(fixture)), fixture);
+    }
+
+    [Theory]
+    [MemberData(nameof(Golden))]
+    public void The_pages_of_a_fixture_do_not_depend_on_the_culture_of_the_computer(string fixture)
+    {
+        byte[] expected = LayoutEngineRun.Layout(fixture).Canonical;
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            foreach (string culture in new[] { "de-DE", "tr-TR", "ar-SA" })
+            {
+                CultureInfo.CurrentCulture = new CultureInfo(culture);
+                1.5.ToString(CultureInfo.CurrentCulture).ShouldNotBe("1.5", culture);
+                LayoutEngineRun.Layout(fixture).Canonical.ShouldBe(expected, culture);
+            }
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
+    }
+
+    [Fact]
+    public void A_rules_fill_is_painted_in_the_cells_place_and_ends_with_the_printed_block()
+    {
+        // The rule covers A1:H9 and the sheet ends at B2: Excel paints A1:B2 of it, blank cells included.
+        CfRule notSeven = Rule(CfRuleType.CellIs, "A1", "H9", dxfId: 0) with
+        {
+            Operator = CfOperator.NotEqual,
+            Operands = [new CfOperand(CfOperandKind.Number, 7, Str: null, Bool: null, Ref: null, false, false)],
+        };
+
+        IReadOnlyList<IrOp> ops = Page(With(Of([PlainRow(2, Number("B2", 5))]), notSeven), Styles(RedFill)).Ops;
+        ops.OfType<IrFillRectOp>().Count(static op => op.Rgba == Rgba.FromRgb(255, 0, 0).Value).ShouldBe(4);
+    }
+
+    [Fact]
+    public void A_rules_font_border_and_number_format_reach_the_page()
+    {
+        var edge = new BorderEdge(BorderStyle.Thin, Rgba.FromRgb(0, 128, 0));
+        DxfRecord format = DxfRecord.None with
+        {
+            Font = DxfFont.None with { Bold = true, Color = Rgba.FromRgb(0, 0, 255) },
+            NumberFormat = new DxfNumberFormat(170, "0.00\" kg\""),
+            Border = DxfBorder.None with { Bottom = edge },
+        };
+
+        IReadOnlyList<IrOp> ops = Page(With(Of([PlainRow(1, Number("A1", 5))]), Positive("A1", "A1", 0)), Styles(format)).Ops;
+
+        IrTextOp text = ops.OfType<IrTextOp>().ShouldHaveSingleItem();
+        text.Unicode.ShouldBe("5.00 kg");
+        text.Rgba.ShouldBe(Rgba.FromRgb(0, 0, 255).Value);
+        ops.OfType<IrLineOp>().ShouldHaveSingleItem().Rgba.ShouldBe(Rgba.FromRgb(0, 128, 0).Value);
+
+        IrTextOp plain = Page(Of([PlainRow(1, Number("A1", 5))]), Styles()).Ops.OfType<IrTextOp>().ShouldHaveSingleItem();
+        plain.Unicode.ShouldBe("5");
+        plain.FontId.ShouldNotBe(text.FontId);
+    }
+
+    [Theory]
+    [InlineData(true, 1)]
+    [InlineData(false, 0)]
+    public void The_value_a_bar_or_an_icon_hides_is_not_on_the_page(bool showValue, int texts)
+    {
+        Sheet sheet = Of([PlainRow(1, Number("A1", 5), Number("B1", 5))]);
+        CfRule bar = Rule(CfRuleType.DataBar, "A1", "A1") with { DataBar = Bar with { ShowValue = showValue } };
+        CfRule icon = Rule(CfRuleType.IconSet, "B1", "B1", priority: 2) with
+        {
+            IconSet = new IconSetSpec("3TrafficLights1", [Percent(0), Percent(33), Percent(67)], showValue, Reverse: false),
+        };
+
+        IReadOnlyList<IrOp> ops = Page(With(sheet, bar, icon), Styles()).Ops;
+        ops.OfType<IrTextOp>().Count().ShouldBe(2 * texts);
+        ops.OfType<IrFillPathOp>().ShouldNotBeEmpty();
+        ops.OfType<IrFillRectOp>().Any(static op => op.Rgba == Bar.Fill.Value).ShouldBeTrue();
+
+    }
+
+    [Theory]
+    [InlineData(5, "5")]
+    [InlineData(50, "#")]
+    public void A_number_with_no_room_beside_its_icon_is_hashes_in_the_middle_unless_it_is_one_digit(int value, string shown)
+    {
+        // Excel's page for sheet IconW of tools/oracle-probe/fs04-cf-paint-author.py: a column of two
+        // characters, 10.5 pt, which the icon alone fills.
+        Sheet narrow = Of([PlainRow(1, Number("A1", value))], columns: [ColumnsOfWidth(1, 1, 2)]);
+        CfRule icon = Rule(CfRuleType.IconSet, "A1", "A1") with
+        {
+            IconSet = new IconSetSpec("3TrafficLights1", [Percent(0), Percent(33), Percent(67)], ShowValue: true, Reverse: false),
+        };
+
+        IReadOnlyList<IrOp> ops = Page(With(narrow, icon), Styles()).Ops;
+        IrTextOp text = ops.OfType<IrTextOp>().ShouldHaveSingleItem();
+        text.Unicode.ShouldBe(shown);
+
+        IrRect body = ops.OfType<IrClipRectOp>().First().Rect;
+        double middle = text.XPt + (text.Glyphs.Sum(static glyph => glyph.AdvPt) / 2d);
+        middle.ShouldBe(body.X + 5.25, 0.01);
+    }
+
+    [Fact]
+    public void A_fill_a_rule_gives_suppresses_the_printed_gridlines_and_a_bar_does_not()
+    {
+        Sheet sheet = Of([PlainRow(1, Number("A1", 5), Number("B1", 5), Number("C1", 5))]) with
+        {
+            Print = PageSetupRun.Print() with { PrintOptions = PageSetupRun.EmptyPrintOptions with { Gridlines = true } },
+        };
+
+        int without = Lines(sheet);
+        Lines(With(sheet, Positive("B1", "B1", 0))).ShouldBeLessThan(without);
+        Lines(With(sheet, Rule(CfRuleType.DataBar, "B1", "B1") with { DataBar = Bar })).ShouldBe(without);
+
+        static int Lines(Sheet sheet) => Page(sheet, Styles(RedFill)).Ops.OfType<IrLineOp>().Count();
+    }
+
+    [Fact]
+    public void A_rule_list_written_to_cost_endless_time_ends_at_its_limit()
+    {
+        // Two thousand rules over the same million cells: without a limit, two thousand million
+        // evaluations. The rules past the limit are said to be skipped, and the page is printed.
+        CfRule[] rules = [.. Enumerable.Range(1, 2_000).Select(static at => Positive("A1", "Z40000", 0, at))];
+        Sheet sheet = Of([PlainRow(1, Number("A1", 5)), PlainRow(40_000, Number("Z40000", 5))]) with
+        {
+            ConditionalFormatting = [new CfBlock([Range("A1", "Z40000")], rules, Pivot: false)],
+        };
+
+        (IReadOnlyList<IrOp> ops, CompatibilityReport report) = Page(
+            sheet,
+            Styles(RedFill),
+            ResourceLimits.Defaults with { MaxCfEvaluations = 100_000 });
+
+        ops.ShouldNotBeEmpty();
+        report.Warnings.Count(static warning => warning.Code == CfWarnings.LimitExceeded).ShouldBe(1);
+        report.Features.Where(static entry => entry.Status == FeatureStatus.Skipped).ShouldNotBeEmpty();
+    }
+
+    [Fact]
+    public void A_cell_is_evaluated_once_for_all_the_layers_that_ask_about_it()
+    {
+        // Sixteen cells under one rule: sixteen evaluations are enough for the gridlines, the fills, the
+        // borders with their neighbours, the bars and the text, so a limit of sixteen skips nothing.
+        Sheet sheet = With(Of([.. Enumerable.Range(1, 4).Select(static row => PlainRow(
+            row,
+            [.. "ABCD".Select(column => Number(column + row.ToString(CultureInfo.InvariantCulture), 5))]))]), Positive("A1", "D4", 0));
+
+        (IReadOnlyList<IrOp> ops, CompatibilityReport report) = Page(
+            sheet,
+            Styles(RedFill),
+            ResourceLimits.Defaults with { MaxCfEvaluations = 16 });
+
+        report.Warnings.Select(static warning => warning.Code).ShouldNotContain(CfWarnings.LimitExceeded);
+        ops.OfType<IrFillRectOp>().Count(static op => op.Rgba == Rgba.FromRgb(255, 0, 0).Value).ShouldBe(16);
+    }
+
+    private static Cfvo Percent(double value) => new(CfvoType.Percent, value, Gte: true, Formula: null);
+
+    private static DataBarSpec Bar { get; } = new(
+        new Cfvo(CfvoType.Num, 0, Gte: true, Formula: null),
+        new Cfvo(CfvoType.Num, 10, Gte: true, Formula: null),
+        Rgba.FromRgb(0, 0, 255),
+        MinLength: 0,
+        MaxLength: 100,
+        ShowValue: true,
+        Gradient: false,
+        Border: false,
+        BorderColor: null,
+        NegativeFill: null,
+        NegativeBorderColor: null,
+        AxisColor: null,
+        DataBarDirection.Context,
+        DataBarAxisPosition.None,
+        NegativeSameAsPositive: true,
+        NegativeBorderSameAsPositive: true);
+}

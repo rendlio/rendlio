@@ -115,10 +115,9 @@ content) — five `text` ops for the workbook's five cells with a value, one on 
 decorations, over a four-face `fonts[]`. Layers 2 (§7's gridlines) and 5 (§9's borders) are
 implemented; this workbook declares neither printed gridlines nor a border, so they contribute
 nothing here. Layer 3 (§12's cell fills) is implemented as well, and this workbook declares no
-filled cell, so it contributes nothing here. Layer 4 — FS-04's CF geometry — is still its own
-child's and slots in between the `clipRect` and the `restore` without moving anything after them.
-Layer 7 — §14's drawing frames — is wired and sits in that same span, drawing nothing here: this
-workbook anchors no frame. This golden already pins glyphs, positions, sizes, colours and fonts:
+filled cell, so it contributes nothing here. Layer 4 holds data bars
+and sparklines, and this workbook states none. Layer 7 — §14's drawing frames — sits between the
+`clipRect` and the `restore` too and draws nothing here: this workbook anchors no frame. This golden already pins glyphs, positions, sizes, colours and fonts:
 layer 8's on every page, and layer 6's for the five valued cells.
 
 ## Both verbs

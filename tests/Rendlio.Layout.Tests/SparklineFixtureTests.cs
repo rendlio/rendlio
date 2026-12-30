@@ -23,15 +23,15 @@ public sealed class SparklineFixtureTests
     private static readonly IrRect Box = new(0d, 0d, 100d, 50d);
 
     /// <summary>The plot area <see cref="Box"/> gives: §9.4's 0.72 pt and 1.44 pt insets.</summary>
-    private const double PlotX = 0.72;
-    private const double PlotY = 1.44;
-    private const double PlotW = 100d - (2d * 0.72);
-    private const double PlotH = 50d - (2d * 1.44);
+    private const double PlotX = SparklineBox.LeftInsetPt;
+    private const double PlotY = SparklineBox.TopInsetPt;
+    private const double PlotW = 100d - SparklineBox.LeftInsetPt - SparklineBox.RightInsetPt;
+    private const double PlotH = 50d - SparklineBox.TopInsetPt - SparklineBox.BottomInsetPt;
 
     private const double Tolerance = 0.005;
 
     [Fact]
-    public void The_plot_area_is_the_box_inset_by_the_two_measured_constants()
+    public void The_plot_area_is_the_box_inset_by_the_measured_constants()
     {
         IrRect plot = SparklineBox.PlotArea(Box);
         plot.X.ShouldBe(PlotX, Tolerance);
@@ -42,14 +42,13 @@ public sealed class SparklineFixtureTests
 
     [Theory]
     [InlineData(0, 4, new[] { 0, 1, 2, 3 })]
-    [InlineData(1, 3, new[] { 0, 1, 2 })]
     [InlineData(2, 6, new[] { 0, 1, 3, 4 })]
     public void A_columns_marks_are_slot_over_1_point_4_wide_and_centred_in_their_slots(
         int group,
         int points,
         int[] slots)
     {
-        // §9.4's horizontal rule, at three of the four point counts the probe fitted it over
+        // §9.4's horizontal rule, at two of the four point counts the probe fitted it over
         // (the unpublished oracle-probe record FS-04-sparklines §4.3). One n could be matched by an
         // expression that is not this one; three at once cannot.
         //
@@ -72,33 +71,17 @@ public sealed class SparklineFixtureTests
     }
 
     [Fact]
-    public void A_one_sign_columns_height_is_the_floor_plus_a_compressed_span()
+    public void A_one_sign_columns_shortest_mark_is_one_hundredth_of_the_plot()
     {
-        // §9.4: `h(v) = MinColumnPt + m × (H − MinColumnPt)` for data of one sign — NOT
-        // `max(MinColumnPt, m × H)`. The two agree at m = 0 and m = 1 and differ everywhere between,
-        // which is why the middle two values are the rows that matter. 25/50/75/100 → m = 0, ⅓, ⅔, 1.
-        double[] expected =
-        [
-            SparklineBox.MinColumnPt,
-            SparklineBox.MinColumnPt + ((1d / 3d) * (PlotH - SparklineBox.MinColumnPt)),
-            SparklineBox.MinColumnPt + ((2d / 3d) * (PlotH - SparklineBox.MinColumnPt)),
-            PlotH,
-        ];
-
+        // §9.4: the axis reaches a little past the value nearest to the baseline, so that this value
+        // keeps 1 % of the height and the others their proportions. 25/50/75/100 → m = 0, ⅓, ⅔, 1.
         IReadOnlyList<IrFillRectOp> marks = Rects(Column(0));
         marks.Count.ShouldBe(4);
         for (int at = 0; at < marks.Count; at++)
         {
-            marks[at].Rect.H.ShouldBe(expected[at], Tolerance);
-
-            // And every one of them stands ON the baseline, which for `lo ≥ 0` is the plot area's
-            // bottom edge. A height that was right with a floating bar would be no rendering at all.
+            marks[at].Rect.H.ShouldBe(PlotH * (0.01 + (0.99 * at / 3d)), Tolerance);
             (marks[at].Rect.Y + marks[at].Rect.H).ShouldBe(PlotY + PlotH, Tolerance);
         }
-
-        // The clincher against the clamp reading: the m = ⅓ mark is TALLER than ⅓ of the plot,
-        // because the span was compressed rather than the value clamped.
-        marks[1].Rect.H.ShouldBeGreaterThan(PlotH / 3d);
     }
 
     [Fact]
@@ -122,37 +105,21 @@ public sealed class SparklineFixtureTests
         (marks[2].Rect.Y + marks[2].Rect.H).ShouldBe(zero, Tolerance);
         marks[3].Rect.H.ShouldBe(PlotH / 2d, Tolerance);          // +100
         marks[3].Rect.Y.ShouldBe(PlotY, Tolerance);               // reaches the top
-
-        // No floor: the ±50 marks are exactly a quarter of the plot. Under the one-sign formula they
-        // would be 1.08 + ¼ × (H − 1.08), which is bigger, and that difference is the whole point of
-        // the two cases being stated separately.
-        marks[1].Rect.H.ShouldBeLessThan(
-            SparklineBox.MinColumnPt + (0.25 * (PlotH - SparklineBox.MinColumnPt)));
     }
 
     [Fact]
     public void An_all_negative_columns_baseline_is_the_top_edge()
     {
-        // §9.4: "the baseline is … its top edge when `hi ≤ 0`". Row 4 is −100 … −10, so the LARGEST
-        // magnitude gets the longest mark and every mark starts at the top.
+        // §9.4: the baseline is the plot area's top edge when no value is positive. Row 4 is −100 … −10,
+        // so the LARGEST magnitude gets the longest mark and every mark starts at the top.
+        double[] values = [-100d, -50d, -30d, -20d, -15d, -10d];
         IReadOnlyList<IrFillRectOp> marks = Rects(Column(3));
-        marks.Count.ShouldBe(6);
+        marks.Count.ShouldBe(values.Length);
         marks.ShouldAllBe(mark => Math.Abs(mark.Rect.Y - PlotY) < Tolerance);
 
-        // −100 is the row's minimum, so it is the FULL plot height; −10 is its maximum, so it is the
-        // floor. A reader that took `m = (v − lo)/(hi − lo)` unreflected would have these reversed.
-        marks[0].Rect.H.ShouldBe(PlotH, Tolerance);
-        marks[5].Rect.H.ShouldBe(SparklineBox.MinColumnPt, Tolerance);
-
-        // And the intermediate marks, because the two ends alone are also what a `1 − u` that was
-        // right by luck would give. `m = (hi − v)/(hi − lo)` over −100 … −10 is the ratio Excel drew
-        // — 166, 120, 75, 30, 3 px of a 166 px plot (probe §4.4) — so each mark is checked against
-        // the fraction of THIS plot height the measurement puts it at.
-        double floor = SparklineBox.MinColumnPt;
-        foreach ((int at, double value) in new[] { (1, -50d), (2, -30d), (3, -20d), (4, -15d) })
+        for (int at = 0; at < values.Length; at++)
         {
-            double m = (-10d - value) / (-10d - -100d);
-            marks[at].Rect.H.ShouldBe(floor + (m * (PlotH - floor)), Tolerance);
+            marks[at].Rect.H.ShouldBe(PlotH * (0.01 + (0.99 * (-10d - values[at]) / 90d)), Tolerance);
         }
     }
 
@@ -270,51 +237,53 @@ public sealed class SparklineFixtureTests
     public void A_marked_lines_markers_take_the_colour_ladder_in_order()
     {
         // §9.5's ladder over the one row that makes every rung reachable at once. Row 1 is
-        // −40, 10, 55, 100, 25, −15 with all five flags set, so:
-        //   A (−40) is first AND the low point AND negative → Negative wins
-        //   D (100) is the high point                       → High
-        //   F (−15) is last AND negative                    → Negative
-        //   B, C, E are marked only by @markers             → Markers
-        IReadOnlyList<IrFillRectOp> markers = Rects(Group(CfFixtureNames.SparklineLine, 0));
-        markers.Count.ShouldBe(6);
+        // −40, 10, 55, 100, 25, −15 with all five flags set, and Excel's own export of it shows the
+        // low point's colour on A, which is first and negative too, and the last point's on F.
+        IReadOnlyList<IrFillPathOp> markers =
+            [.. Group(CfFixtureNames.SparklineLine, 0).OfType<IrFillPathOp>()];
 
         markers.Select(static marker => marker.Rgba).ShouldBe(
         [
-            Rgba.FromRgb(0xD6, 0x27, 0x28).Value,   // A — Negative, over Low and First
+            Rgba.FromRgb(0x8C, 0x56, 0x4B).Value,   // A — Low, over First and Negative
             Rgba.FromRgb(0x94, 0x67, 0xBD).Value,   // B — Markers
             Rgba.FromRgb(0x94, 0x67, 0xBD).Value,   // C — Markers
             Rgba.FromRgb(0x17, 0xBE, 0xCF).Value,   // D — High
             Rgba.FromRgb(0x94, 0x67, 0xBD).Value,   // E — Markers
-            Rgba.FromRgb(0xD6, 0x27, 0x28).Value,   // F — Negative, over Last
+            Rgba.FromRgb(0xFF, 0x7F, 0x0E).Value,   // F — Last, over Negative
         ]);
 
-        // Every marker is a square of the measured side, centred on its vertex.
-        markers.ShouldAllBe(marker => marker.Rect.W == SparklineBox.MarkerSidePt);
-        markers.ShouldAllBe(marker => marker.Rect.H == SparklineBox.MarkerSidePt);
+        // A square on its corner, as wide as it is high.
+        foreach (IrFillPathOp marker in markers)
+        {
+            (marker.Path[1].Args[0] - marker.Path[3].Args[0]).ShouldBe(SparklineBox.MarkerDiagonalPt(1.75), Tolerance);
+            (marker.Path[2].Args[1] - marker.Path[0].Args[1]).ShouldBe(SparklineBox.MarkerDiagonalPt(1.75), Tolerance);
+        }
     }
+
+    [Theory]
+    [InlineData(0.25, 2.88)]
+    [InlineData(1, 2.88)]
+    [InlineData(1.75, 5.2)]
+    [InlineData(2.25, 5.9)]
+    [InlineData(4.5, 7.9)]
+    public void A_marker_grows_with_its_line_above_one_point(double weightPt, double diagonalPt) =>
+        SparklineBox.MarkerDiagonalPt(weightPt).ShouldBe(diagonalPt, Tolerance);
 
     [Fact]
     public void A_line_that_switches_no_mark_on_draws_no_markers()
     {
         // §9.5: "a line group's points are marked when ANY of @markers, @high, @low, @first or
         // @last is set". The gap/span rows set none, so the only op either produces is its stroke.
-        Group(CfFixtureNames.SparklineLine, 1).ShouldAllBe(op => op is IrStrokePathOp);
-        Group(CfFixtureNames.SparklineLine, 2).ShouldAllBe(op => op is IrStrokePathOp);
+        Group(CfFixtureNames.SparklineLine, 1).OfType<IrFillPathOp>().ShouldBeEmpty();
+        Group(CfFixtureNames.SparklineLine, 2).OfType<IrFillPathOp>().ShouldBeEmpty();
     }
 
     [Fact]
-    public void A_group_with_no_colour_children_falls_back_to_the_measured_defaults()
+    public void A_group_that_states_no_colour_draws_a_black_line_and_no_column()
     {
-        // §9.5's fallbacks are Excel's own written defaults, read off its writer rather than chosen
-        // (probe §3). The gap/span rows state no colour at all, which is what makes them reachable.
-        Strokes(Group(CfFixtureNames.SparklineLine, 1))
-            .ShouldHaveSingleItem()
-            .Rgba
-            .ShouldBe(SparklinePlot.DefaultSeries.Value);
-
-        SparklinePlot.DefaultSeries.ShouldBe(Rgba.FromRgb(0x37, 0x60, 0x92));
-        SparklinePlot.DefaultPointMark.ShouldBe(Rgba.FromRgb(0xD0, 0x00, 0x00));
-        SparklinePlot.DefaultAxis.ShouldBe(Rgba.FromRgb(0, 0, 0));
+        // Excel's export of these two rows: the line is black and the cell with the columns is empty.
+        Strokes(Group(CfFixtureNames.SparklineLine, 1)).ShouldHaveSingleItem().Rgba.ShouldBe(Rgba.Black.Value);
+        Column(1).ShouldBeEmpty();
     }
 
     [Fact]

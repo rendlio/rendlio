@@ -82,6 +82,6 @@ internal static class SparklineProbe
         ShowNegative: false,
         DisplayXAxis: false,
         StatesUnreadOptions: false,
-        SparklineColors.None,
+        SparklineColors.None with { Series = Rgba.FromRgb(0x37, 0x60, 0x92) },
         [new Sparkline(new CellRef(1, 8), null, new CellRange(new CellRef(1, 1), new CellRef(1, 6)), "A1:F1")]);
 }

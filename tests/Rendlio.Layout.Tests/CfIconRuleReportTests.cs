@@ -5,24 +5,14 @@ using Rendlio.Report;
 namespace Rendlio.Layout.Tests;
 
 /// <summary>
-/// What the report owes for one <c>iconSet</c> rule, and how many times — FS-04 §5.10's two
-/// whole-rule decisions where they meet §4's, in <c>CfRuleCollection.Collect</c>.
+/// What the report owes for one <c>iconSet</c> rule, and how many times — FS-04 §5.10's occurrence
+/// where it meets §4's refusal, in <c>CfRuleCollection.Collect</c>.
 /// </summary>
 /// <remarks>
-/// <para><b>The gap this file closes.</b> <see cref="IconSetsAllFixtureTests"/> pins the cadence
-/// over a workbook whose twenty-nine rules are each refused by at most one section, and
-/// <see cref="CfCfvoRefusalTests.A_refused_icon_set_is_counted_against_its_own_feature"/> pins the
-/// <em>status</em> a §4-refused icon rule reports under. Neither pins the <em>count</em>, and a
-/// <see cref="FeatureEntry"/> aggregates by id and status — so a rule reported twice is a
-/// <c>Count</c> of 2 behind an entry that still reads as the single item both of those assert.
-/// That is the whole of what <c>Collect</c>'s <c>!refused</c> guard prevents, and with the guard
-/// deleted the Layout suite stays green.</para>
-/// <para><b>Two directions, and the second is the worse one.</b> A rule §4 refused that §5.10 would
-/// also refuse is counted <c>unsupported</c> twice — one rule, two occurrences of a number a
-/// consumer keys on. A rule §4 refused whose set and cfvo count are both fine is counted
-/// <c>rendered</c>, which says a rule drew something when it was withheld before any cell was
-/// looked at (FS-00 §7: the report is the contract, and a wrong entry is worse than a missing one).
-/// </para>
+/// <para>A <see cref="FeatureEntry"/> aggregates by id and status, so a rule reported twice is a
+/// <c>Count</c> of 2 behind an entry that still reads as one item. And a rule §4 refused whose set is
+/// fine must not be counted <c>rendered</c>: that says a rule drew something when it was withheld before
+/// any cell was looked at.</para>
 /// <para>The rules are <c>CF/priority-stop</c>'s own with one member changed, the shape
 /// <see cref="CfCfvoRefusalTests"/> uses and for the reason it gives: no committed workbook states a
 /// malformed cfvo, and the four CF fixtures carry a measured Excel verdict pinned to their bytes.
@@ -34,37 +24,19 @@ public sealed class CfIconRuleReportTests
     private static readonly CellRange Column = new(new CellRef(1, 2), new CellRef(3, 2));
 
     [Fact]
-    public void A_rule_both_sections_refuse_is_counted_once_and_not_once_per_section()
+    public void A_rule_section_4_refuses_is_counted_once_and_its_set_is_not_looked_at()
     {
-        // §4 refuses the `percentile 101` outright (W2505), and the single cfvo it leaves behind is
-        // also Open 32's shape against a three-icon set — so both sections have something to say
-        // about one rule. `Collect` runs §5.10's tests only when §4 has not already refused, because
-        // a rule that is not applied is not applied *once*: the count is what a consumer reads to
-        // learn how many rules this engine declined, and one rule appearing as two is a wrong
-        // answer to that question.
+        // §4 refuses the `percentile 101` outright (W2505). The name is one Excel does not know either,
+        // which would be W2508 on a rule that is drawn.
         (CompatibilityReport report, CfEvaluator evaluator) = Run(Icons(spec => spec with
         {
+            SetName = CfFixtureNames.UnknownIconSetName,
             Cfvos = [new Cfvo(CfvoType.Percentile, 101, Gte: true, Formula: null)],
         }));
 
         FeatureEntry entry = Occurrence(report, Features.F_CF_IconSet);
         entry.Status.ShouldBe(FeatureStatus.Unsupported);
         entry.Count.ShouldBe(1);
-
-        // §4's is the more specific fact — it is about the very value objects a §5.10 walk would
-        // read — so it is the one reported, and §5.10 stays silent rather than adding its own.
-        //
-        // Excluded by the section §5.10's detail names, never by that section's open-decision id.
-        // The id moves: authored 25, this row has been renumbered by every sibling front that
-        // reached `main` first, and an id left behind would name another front's row — a string §5.10
-        // cannot write — so the assertion would pass whatever `Collect` did. Both §4 details cite
-        // `FS-04 §4` (CfCfvo.MalformedDetail, CfCfvo.FormulaDetail), so the marker separates the
-        // two sections and not merely their two sentences. The four citations that do carry the
-        // number are pinned in
-        // Fs04FixtureWiringTests.The_cfvo_count_rows_number_is_the_one_every_document_citing_it_prints;
-        // this one deliberately carries none, and neither does this comment: a number written here
-        // is pinned by nothing and goes stale on the next renumber, which is how it got here.
-        entry.Detail.ShouldNotBeNull().ShouldNotContain("FS-04 §5.10", Case.Sensitive);
         Warnings(report, CfWarnings.MalformedCfvo).ShouldHaveSingleItem();
         Warnings(report, CfWarnings.UnknownIconSet).ShouldBeEmpty();
 
@@ -74,9 +46,8 @@ public sealed class CfIconRuleReportTests
     [Fact]
     public void A_rule_section_4_refused_is_never_counted_rendered()
     {
-        // The direction that matters more. This rule's set name and cfvo count are both fine — only
-        // one threshold is malformed — so §5.10 has no refusal of its own and would report it
-        // `rendered`, the status §5.10's applied arm hands out. But §4 already withheld it, and a
+        // The direction that matters more. This rule's set name is fine and one threshold is
+        // malformed, so §5.10 on its own would report it `rendered`. But §4 already withheld it, and a
         // withheld rule draws nothing: `rendered` here would be the report claiming ink that no cell
         // receives, with the `unsupported` entry beside it saying the opposite about the same rule.
         (CompatibilityReport report, CfEvaluator evaluator) = Run(Icons(spec => spec with
@@ -126,59 +97,34 @@ public sealed class CfIconRuleReportTests
     }
 
     [Fact]
-    public void An_unknown_set_leaves_the_icon_slot_to_a_well_formed_rule_below_it()
+    public void An_unknown_set_and_a_missing_threshold_are_rendered_as_Excel_draws_them()
     {
-        // FS-04 Open 32 and §5.10's W2508 sentence both say "not applied", and CfRuleCollection's
-        // `Refused` doc spells out what that is stronger than: "it does not take §3 step 5's
-        // one-bar/one-icon slot either, so a well-formed rule of the same kind below it still wins
-        // the cell". Nothing pinned that for §5.10's two refusals — the fixture gives every rule a
-        // row of its own precisely so glyph ids are not also asserting the claiming, and every
-        // other test in this file states one rule — so a §5.10 refusal that reported correctly and
-        // still held the slot would suppress the rule underneath with the whole suite green.
+        // Both rules draw, so the first of them has the cell (§3 step 5). W2508 names the set the file
+        // asked for; a threshold count is nobody's warning.
         (CompatibilityReport report, CfEvaluator evaluator) = Stack(
-            Withheld(static spec => spec with { SetName = CfFixtureNames.UnknownIconSetName }),
-            Applied());
+            Changed(static spec => spec with { SetName = CfFixtureNames.UnknownIconSetName }),
+            Changed(static spec => spec with { Cfvos = [.. spec.Cfvos.SkipLast(1)] }));
 
-        CfIconPlan plan = evaluator.Evaluate(A1.Parse("B2")).Icon.ShouldNotBeNull();
-        plan.Rule.Priority.ShouldBe(2);
-        Selection(plan).ShouldBe(Alone());
+        CfIconPlan plan = evaluator.Evaluate(A1.Parse("B3")).Icon.ShouldNotBeNull();
+        plan.Rule.Priority.ShouldBe(1);
+        plan.IconId.ShouldBe("circle-green");
 
-        Statuses(report).ShouldBe([FeatureStatus.Rendered, FeatureStatus.Unsupported]);
-        Warnings(report, CfWarnings.UnknownIconSet).ShouldHaveSingleItem();
+        FeatureEntry entry = Occurrence(report, Features.F_CF_IconSet);
+        entry.Status.ShouldBe(FeatureStatus.Rendered);
+        entry.Count.ShouldBe(2);
+        report.Warnings.ShouldHaveSingleItem().Code.ShouldBe(CfWarnings.UnknownIconSet);
     }
 
     [Fact]
-    public void A_cfvo_count_its_set_does_not_take_leaves_the_slot_the_same_way()
+    public void A_withheld_rule_leaves_the_slot_and_truncates_nothing()
     {
-        // The other half of the same sentence, and the one FS-04 Open 32 states in so many words:
-        // the withheld rule "matches no cell, claims no facet and takes no §3 step 5 slot, so a
-        // well-formed `iconSet` rule below it still wins the cell". Its cfvos are each well formed
-        // — one of them is simply missing — so §4 has nothing to say and this is §5.10's refusal
-        // alone.
+        // A rule §4 refuses matches no cell: it takes no §3 step 5 slot, so a well-formed `iconSet` rule
+        // below it still wins the cell, and its @stopIfTrue ends no walk.
         (CompatibilityReport report, CfEvaluator evaluator) = Stack(
-            Withheld(static spec => spec with { Cfvos = [.. spec.Cfvos.SkipLast(1)] }),
-            Applied());
-
-        CfIconPlan plan = evaluator.Evaluate(A1.Parse("B2")).Icon.ShouldNotBeNull();
-        plan.Rule.Priority.ShouldBe(2);
-        Selection(plan).ShouldBe(Alone());
-
-        Statuses(report).ShouldBe([FeatureStatus.Rendered, FeatureStatus.Unsupported]);
-
-        // Open 32's shape has no row in FS-04's Warning-codes table and inventing one is banned,
-        // so the stack raises nothing at all — including W2508, which is the other refusal's.
-        report.Warnings.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public void A_withheld_rule_stating_stopIfTrue_truncates_nothing()
-    {
-        // The third clause of the same skip, and the one @stopIfTrue makes visible: §3 truncates
-        // the matched list "after the first match with stopIfTrue", and a rule §5.10 withheld never
-        // matches — so it cannot end the walk either. A refusal applied after the match instead of
-        // before it would leave this rule matching, truncating, and drawing nothing.
-        (_, CfEvaluator evaluator) = Stack(
-            Withheld(static spec => spec with { SetName = CfFixtureNames.UnknownIconSetName }) with
+            Changed(static spec => spec with
+            {
+                Cfvos = [spec.Cfvos[0], new Cfvo(CfvoType.Num, null, Gte: true, Formula: null), spec.Cfvos[2]],
+            }) with
             {
                 StopIfTrue = true,
             },
@@ -187,13 +133,16 @@ public sealed class CfIconRuleReportTests
         CfResolvedFacets facets = evaluator.Evaluate(A1.Parse("B2"));
 
         facets.Matched.Select(static rule => rule.Priority).ShouldBe([2]);
-        facets.Icon.ShouldNotBeNull().Rule.Priority.ShouldBe(2);
+        CfIconPlan plan = facets.Icon.ShouldNotBeNull();
+        plan.Rule.Priority.ShouldBe(2);
+        Selection(plan).ShouldBe(Alone());
+        Statuses(report).ShouldBe([FeatureStatus.Rendered, FeatureStatus.Unsupported]);
     }
 
     [Fact]
     public void The_first_well_formed_rule_of_the_kind_still_wins_over_the_second()
     {
-        // The control the three above need. Their subject is the *withheld* rule releasing the
+        // The control the one above needs. Its subject is the *withheld* rule releasing the
         // slot, not the stack handing it to whichever rule comes last: §3 step 5's "the first
         // matching rule of each kind in priority order wins" is unchanged, so two rules with
         // nothing wrong with them leave the glyph with priority 1.
@@ -234,8 +183,8 @@ public sealed class CfIconRuleReportTests
     /// </summary>
     private static CfRule Applied() => Icons(static spec => spec) with { StopIfTrue = false };
 
-    /// <summary>The same rule with its <c>iconSet</c> changed into one §5.10 will not apply.</summary>
-    private static CfRule Withheld(Func<IconSetSpec, IconSetSpec> change) =>
+    /// <summary>The same rule with its <c>iconSet</c> changed.</summary>
+    private static CfRule Changed(Func<IconSetSpec, IconSetSpec> change) =>
         Icons(change) with { StopIfTrue = false };
 
     /// <summary>The statuses <c>F-CF-icon-set</c> is recorded under, in a stable order.</summary>

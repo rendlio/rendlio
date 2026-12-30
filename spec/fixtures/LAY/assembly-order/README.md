@@ -203,11 +203,10 @@ bytes.
 ## Expectation at this milestone
 
 `expected.ir.json` is the canonical IR (FS-08 §6) of the committed workbook: one A4 portrait page of
-68 ops, in §12's order, as tabulated above. Layer 4 is empty and will regenerate this golden when
-its child lands — which is the point at which the *slot* assertion in `LayoutEngineTests` stops
-being the only thing pinning where it goes. Layer 7 is empty for a reason no child changes: with
-no `drawing` part there is nothing anchored for its painters to draw, so this golden's layer-7
-slot stays pinned by that assertion alone.
+68 ops, in §12's order, as tabulated above. Layer 4 holds data bars and sparklines, and this
+workbook states none. Layer 7 is empty for a reason no child changes: with no `drawing` part there
+is nothing anchored for its painters to draw, so this golden's layer-7 slot stays pinned by that
+assertion alone.
 
 Exit **1**, and two `info` warnings: the `W3017` above, and the one `W5002` every LAY fixture raises
 because each declares Calibri, which is not bundled and which FS-06 §3's table maps to the bundled

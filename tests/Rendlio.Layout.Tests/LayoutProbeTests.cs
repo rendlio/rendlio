@@ -30,8 +30,8 @@ namespace Rendlio.Layout.Tests;
 public sealed class LayoutProbeTests
 {
     /// <summary>
-    /// Every committed CF fixture, for the front §4.2(d) reaches inside pass 1 — the path RE-1073
-    /// review round 1's missing W2001 row was measured on.
+    /// Every committed CF fixture: FS-04's warnings reach the probe's own accumulator, and a code missing
+    /// from its tables throws.
     /// </summary>
     public static TheoryData<string> CfFixtures => [.. CfFixtureNames.All];
 
@@ -371,8 +371,8 @@ public sealed class LayoutProbeTests
     {
         // The end-to-end half of the census above, over the input FS-13 §3 step 4 actually cares
         // about: its probe set is chart frames and CF RANGES, so a CF workbook is the intended
-        // subject and not an edge case. §4.2(d) sends every one of these through CfEvaluator.Create
-        // inside pass 1, which is the path the missing W2001 row was reached on.
+        // subject and not an edge case. Every one of these goes through CfEvaluator.Create inside
+        // pass 1.
         Probe(fixture).ShouldNotBeNull();
     }
 

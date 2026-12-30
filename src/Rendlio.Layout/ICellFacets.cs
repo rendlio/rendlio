@@ -16,19 +16,8 @@ namespace Rendlio.Layout;
 /// question, in the shape §9.1 consumes the answer.
 /// </para>
 /// <para>
-/// <b>Per cell, where <see cref="IConditionalFormatFacets"/> is per sheet</b> — two seams because
-/// they are two questions. §4.2(d) unions rectangles, so a rectangle is the whole of what it needs
-/// and that seam's own remarks argue against a per-cell predicate; §9.1 ranks one edge against its
-/// neighbour and can only do that cell by cell. Neither seam can answer the other's question.
-/// </para>
-/// <para>
-/// <b>The engine wires the fixed point, deliberately.</b> <see cref="NoCellFacets"/> is what
-/// <see cref="LayoutEngine"/> passes today. FS-04's evaluation is reachable —
-/// <see cref="CfEvaluator.Evaluate(CellRef)"/> answers exactly this — but calling it once per cell
-/// of every page would spend FS-04 §8's per-sheet evaluation budget a second time, on a pass that
-/// §12 runs per page, and which pass owns that spend is the §12 assembly child's to settle rather
-/// than this one's. So the seam ships real and empty: the composition below runs, and the only
-/// implementation in the assembly says "no rule claimed anything".
+/// <b>Two implementations.</b> <see cref="CfSheetFacets"/> is FS-04's evaluation of a sheet, answered
+/// once per cell for all of §12's layers; <see cref="NoCellFacets"/> is a sheet that states no rule.
 /// </para>
 /// </remarks>
 internal interface ICellFacets
@@ -51,10 +40,9 @@ internal interface ICellFacets
 /// every cell of every sheet.
 /// </summary>
 /// <remarks>
-/// The fixed point <see cref="NoConditionalFormatFacets"/> is for the sheet-level seam, for the same
-/// reason and with the same use: it is the honest answer for a caller that has no evaluation to
-/// offer, and it is the control arm an assertion about a CF border is taken against — a border that
-/// moves when the seam is swapped is a border conditional formatting is doing something to.
+/// The honest answer for a caller that has no evaluation to offer, and the control arm an assertion
+/// about a CF border is taken against — a border that moves when the seam is swapped is a border
+/// conditional formatting is doing something to.
 /// </remarks>
 internal sealed class NoCellFacets : ICellFacets
 {
@@ -70,7 +58,7 @@ internal sealed class NoCellFacets : ICellFacets
     {
         // Guarded even though the answer never depends on it: the argument contract is the
         // interface's, and a null tolerated here would fail inside a real implementation instead,
-        // in the child that did nothing wrong. NoConditionalFormatFacets says the same.
+        // in the child that did nothing wrong.
         ArgumentNullException.ThrowIfNull(sheet);
         return CfResolvedFacets.None;
     }

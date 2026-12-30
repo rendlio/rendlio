@@ -7,20 +7,17 @@ namespace Rendlio.Layout;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>One sheet, one used range, one derivation.</b> Two sections of FS-03 clip a whole-axis
-/// reference to it — §4.1's whole-column and whole-row print areas, and §4.2(d)'s conditional
-/// formatting through <see cref="CfDomain"/> — and they have to be clipping to the same rectangle.
+/// <b>One sheet, one used range, one derivation.</b> Two sections clip a whole-axis
+/// reference to it — FS-03 §4.1's whole-column and whole-row print areas, and FS-04 §4's rule ranges
+/// through <see cref="CfDomain"/> — and they have to be clipping to the same rectangle.
 /// FS-01 §3 makes <c>dimension</c> ignored and the used range "computed from actual cells", so a
 /// second spelling of the same paragraph is not a duplicate constant but a second answer that could
 /// drift; this is the one.
 /// </para>
 /// <para>
-/// <b>It is not FS-03 §4.2's trimmed range.</b> §4.2 asks which cells are <em>significant</em> —
-/// clause (b) reads a style table and clause (d) reads an evaluated CF rule — so its rectangle is
-/// a function of more than the sheet, and clipping (d) to it would define it in terms of its own
-/// output. FS-01 §3's is the extent the cells span, a function of the model alone, which is what
-/// both callers need: <see cref="CfDomain"/>'s remarks state the argument for §4.2(d) (FS-03
-/// <b>OPEN-23</b>) and §4.1's is <b>OPEN-48</b>.
+/// <b>It is not FS-03 §4.2's printed block.</b> §4.2 asks which cells are <em>significant</em>, and its
+/// clauses read the style table, the drawings and the sparklines beside the cells. FS-01 §3's is the
+/// extent the cells span, which is what both callers need: §4.1's argument is <b>OPEN-48</b>.
 /// </para>
 /// <para>
 /// <b>Derived from the rows' ends, not from every cell.</b> FS-01 §4.1 makes each row's cells sparse

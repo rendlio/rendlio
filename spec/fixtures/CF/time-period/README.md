@@ -134,6 +134,13 @@ what it highlights.
 - `F-CF-time-period` is recorded `approximated`, count 10, at that location, with a detail naming R.
 - Rows A21–A27 match nothing, and no warning is raised about them.
 
+## Against Excel's page
+
+Measured on 2026-12-29 against Excel's export of these bytes (build 16.0.20625): structural similarity
+of page 1, with Excel's own column widths and row heights put under this engine's page, because the
+grid is another module's. The whole page: **0.987**. The rules of this workbook paint nothing on the
+day the page was made.
+
 ## Rebuilding
 
 ```bash

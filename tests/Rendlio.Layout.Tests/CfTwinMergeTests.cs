@@ -76,282 +76,118 @@ public sealed class CfTwinMergeTests
     }
 
     [Fact]
-    public void An_attribute_the_twin_omits_overrides_nothing()
+    public void A_twin_that_leaves_an_attribute_out_means_x14s_default_and_not_the_classic_one()
     {
-        // The sentence this whole design exists for. A twin stating not one attribute leaves a spec
-        // byte-identical to the twinless one — so x14's own defaults (minLength 0, maxLength 100,
-        // axisPosition automatic, negativeBarColorSameAsPositive 0) reach nothing, and a bar with a
-        // silent twin renders exactly as the same bar with no twin at all.
-        MergedBar([Bar(1, TwinId, "C1:C10")], [Twin(TwinId, "C1:C10")]).ShouldBe(ClassicBar());
+        // Excel writes no attribute that equals x14's default, so this silent twin is the common one: a
+        // bar with an axis, whose negative values have a colour of their own.
+        DataBarSpec merged = MergedBar([Bar(1, TwinId, "C1:C10")], [Twin(TwinId, "C1:C10")]);
 
-        LayoutRepoPaths.Doc(Fs04).ShouldContain(
-            "an attribute the x14 element omits overrides nothing",
-            Case.Sensitive);
-    }
-
-    [Fact]
-    public void A_twin_stating_one_attribute_moves_that_attribute_and_no_other()
-    {
-        // The matrix, one cell at a time: for each overridable member, a twin stating only it. A
-        // merge reading a member off the wrong side, or writing a default for a member the twin
-        // left alone, fails on the row that names it rather than on a wall of values.
-        (string Member, CfDataBarExtension States, DataBarSpec Expected)[] rows =
-        [
-            ("MinLength", Unstated with { MinLength = 0 }, ClassicBar() with { MinLength = 0 }),
-            ("MaxLength", Unstated with { MaxLength = 100 }, ClassicBar() with { MaxLength = 100 }),
-            ("Border", Unstated with { Border = true }, ClassicBar() with { Border = true }),
-            ("Gradient", Unstated with { Gradient = false }, ClassicBar() with { Gradient = false }),
-            (
-                "Direction",
-                Unstated with { Direction = DataBarDirection.LeftToRight },
-                ClassicBar() with { Direction = DataBarDirection.LeftToRight }),
-            (
-                "AxisPosition",
-                Unstated with { AxisPosition = DataBarAxisPosition.Automatic },
-                ClassicBar() with { AxisPosition = DataBarAxisPosition.Automatic }),
-            (
-                "NegativeSameAsPositive",
-                Unstated with { NegativeBarColorSameAsPositive = false },
-                ClassicBar() with { NegativeSameAsPositive = false }),
-            (
-                "NegativeBorderSameAsPositive",
-                Unstated with { NegativeBarBorderColorSameAsPositive = false },
-                ClassicBar() with { NegativeBorderSameAsPositive = false }),
-            (
-                "BorderColor",
-                Unstated with { BorderColor = Rgba.FromRgb(0x112233u) },
-                ClassicBar() with { BorderColor = Rgba.FromRgb(0x112233u) }),
-            (
-                "NegativeFill",
-                Unstated with { NegativeFillColor = Rgba.FromRgb(0x445566u) },
-                ClassicBar() with { NegativeFill = Rgba.FromRgb(0x445566u) }),
-            (
-                "NegativeBorderColor",
-                Unstated with { NegativeBorderColor = Rgba.FromRgb(0x778899u) },
-                ClassicBar() with { NegativeBorderColor = Rgba.FromRgb(0x778899u) }),
-            (
-                "AxisColor",
-                Unstated with { AxisColor = Rgba.FromRgb(0xAABBCCu) },
-                ClassicBar() with { AxisColor = Rgba.FromRgb(0xAABBCCu) }),
-        ];
-
-        foreach ((string member, CfDataBarExtension states, DataBarSpec expected) in rows)
+        merged.ShouldBe(ClassicBar() with
         {
-            MergedBar([Bar(1, TwinId, "C1:C10")], [Twin(states, TwinId, "C1:C10")]).ShouldBe(expected, member);
-        }
-
-        // Twelve rows, and §1 names twelve overridable facts: the two lengths and the ten members
-        // with no classic source. A member added to DataBarSpec without a row here would be merged
-        // by nothing and asserted by nothing.
-        rows.Length.ShouldBe(12);
+            AxisPosition = DataBarAxisPosition.Automatic,
+            NegativeSameAsPositive = false,
+            NegativeFill = Rgba.White,
+            AxisColor = Rgba.White,
+        });
     }
 
-    [Fact]
-    public void An_x14_attribute_stating_its_own_default_still_overrides()
+    [Theory]
+    [InlineData(10, 90, null, null, 10, 90)]
+    [InlineData(10, 90, 0, 100, 0, 100)]
+    [InlineData(10, 90, 30, 70, 10, 90)]
+    [InlineData(0, 100, 30, 70, 0, 100)]
+    [InlineData(20, 60, 0, 100, 20, 60)]
+    [InlineData(20, 60, 30, 70, 20, 60)]
+    public void The_lengths_are_the_classic_ones_unless_the_twin_says_the_whole_room(
+        int classicLeast,
+        int classicMost,
+        int? twinLeast,
+        int? twinMost,
+        int least,
+        int most)
     {
-        // "Stated" is the test, not "different from the x14 default". `maxLength="100"` is x14's own
-        // default written out, and §1 makes it override the classic 90 — the distinction the
-        // nullable members exist to carry, and the one a default-materialising parse destroyed.
+        // Nine pairs of elements under three axis positions, sheets LenAuto to LenNone of the probe.
+        CfRule rule = Bar(1, TwinId, "C1:C10");
+        rule = rule with { DataBar = rule.DataBar! with { MinLength = classicLeast, MaxLength = classicMost } };
         DataBarSpec merged = MergedBar(
-            [Bar(1, TwinId, "C1:C10")],
-            [Twin(Unstated with { MinLength = 0, MaxLength = 100 }, TwinId, "C1:C10")]);
+            [rule],
+            [Twin(Unstated with { MinLength = twinLeast, MaxLength = twinMost }, TwinId, "C1:C10")]);
 
-        (merged.MinLength, merged.MaxLength).ShouldBe((0, 100));
+        (merged.MinLength, merged.MaxLength).ShouldBe((least, most));
     }
 
-    [Fact]
-    public void The_classic_cfvos_and_showValue_survive_the_merge()
+    [Theory]
+    [InlineData(CfvoType.AutoMin, CfvoType.AutoMax, CfvoType.AutoMin, CfvoType.AutoMax)]
+    [InlineData(CfvoType.AutoMin, CfvoType.Num, CfvoType.AutoMin, CfvoType.Max)]
+    [InlineData(CfvoType.Percent, CfvoType.Percentile, CfvoType.Min, CfvoType.Max)]
+    [InlineData(CfvoType.Formula, CfvoType.AutoMax, CfvoType.Min, CfvoType.AutoMax)]
+    public void The_thresholds_are_the_classic_ones_unless_the_twin_makes_them_automatic(
+        CfvoType twinLow,
+        CfvoType twinHigh,
+        CfvoType low,
+        CfvoType high)
     {
-        // Neither has an override rule in §1. `@showValue` is not on the x14 read list at all;
-        // whether the twin's two x14:cfvo children replace the classic pair is FS-04 Open 13, whose
-        // documented fallback is that they do not — so the twin's autoMin/autoMax are carried
-        // unread rather than resolved into a threshold the FS never said to use.
-        CfDataBarExtension withCfvos = Unstated with
-        {
-            Cfvos =
-            [
-                new Cfvo(CfvoType.AutoMin, Val: null, Gte: true, Formula: null),
-                new Cfvo(CfvoType.AutoMax, Val: null, Gte: true, Formula: null),
-            ],
-        };
-
-        DataBarSpec merged = MergedBar([Bar(1, TwinId, "C1:C10")], [Twin(withCfvos, TwinId, "C1:C10")]);
-
-        merged.Min.ShouldBe(new Cfvo(CfvoType.Min, Val: null, Gte: true, Formula: null));
-        merged.Max.ShouldBe(new Cfvo(CfvoType.Max, Val: null, Gte: true, Formula: null));
-        merged.ShowValue.ShouldBeTrue();
-    }
-
-    [Fact]
-    public void A_twin_stating_its_own_thresholds_is_an_approximation_against_the_rules_own_feature()
-    {
-        // The report half of the fallback above, and the reason it is not silent: §1's own bullet
-        // for it — "the bar renders from the CLASSIC pair, and the rule counts one approximated
-        // occurrence against the feature its type is registered under, with Open 13 named in the
-        // detail". Before `xm:f` was on §1's read list a twin stating formula thresholds was
-        // refused whole (W2501, unsupported), so the file at least heard about it; keeping the bar
-        // without this entry would trade a loud refusal for a silent substitution, which FS-00 §3
-        // forbids outright.
-        CfDataBarExtension withCfvos = Unstated with
-        {
-            Cfvos =
-            [
-                new Cfvo(CfvoType.AutoMin, Val: null, Gte: true, Formula: null),
-                new Cfvo(CfvoType.AutoMax, Val: null, Gte: true, Formula: null),
-            ],
-        };
+        CfDataBarExtension states = Unstated with { Cfvos = [Threshold(twinLow), Threshold(twinHigh)] };
         var report = new ReportBuilder(CfWarnings.Messages);
+        DataBarSpec merged = CfTwinMerge.Instance
+            .Merge([Bar(1, TwinId, "C1:C10")], [Twin(states, TwinId, "C1:C10")], "Sheet1", report)
+            .ShouldHaveSingleItem()
+            .DataBar.ShouldNotBeNull();
 
-        CfTwinMerge.Instance.Merge(
-            [Bar(1, TwinId, "C1:C10")],
-            [Twin(withCfvos, TwinId, "C1:C10")],
-            "Sheet1",
-            report);
+        (merged.Min.Type, merged.Max.Type).ShouldBe((low, high));
 
+        // Excel does not use the others either, so there is nothing to say about them.
         CompatibilityReport built = CfRun.Seal(report);
-        FeatureEntry entry = Feature(built, Features.F_CF_DataBar);
-
-        entry.Status.ShouldBe(FeatureStatus.Approximated);
-        entry.Count.ShouldBe(1);
-        entry.Detail.ShouldBe(CfTwinMerge.TwinThresholdsDetail);
-
-        // "with Open 13 named in the detail" — the row is the actionable half, since a reader who
-        // meets this entry can look up what is still unanswered about their bar.
-        CfTwinMerge.TwinThresholdsDetail.ShouldContain("Open 13", Case.Sensitive);
-
-        // FS-04's table has no warning code for the shape, and §1 mints none: the actionable text
-        // is the entry's detail, the way it is for every other x14 gap this merge reports.
         built.Warnings.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public void A_rule_that_draws_no_bar_records_no_approximation_for_the_twins_thresholds()
-    {
-        // §1's other scope half, and the shape that reaches it: the twin key matches on @id and on
-        // cells and never on type, and the parse attaches a <dataBar> child to whatever rule states
-        // one — so this merge is handed a `colorScale` rule carrying a classic DataBarSpec. §5
-        // draws a bar for a `dataBar` rule alone (CfRuleCollection's visual pass returns on any
-        // other type), so the pair this merge declined reached nothing that rendered:
-        // `approximated` is FS-09 §3's "rendered, but a documented deviation applies", and there is
-        // no inexact bar here to charge — against F-CF-color-scale, whose scale nothing touched,
-        // least of all. The refusal path below still dispatches on the rule's type, because
-        // withholding a rule withholds whatever that rule would have drawn.
-        CfRule rule = Rule(CfRuleType.ColorScale, 1, TwinId, Ranges("C1:C10"), bar: ClassicBar());
-        CfDataBarExtension withCfvos = Unstated with
-        {
-            Border = true,
-            Cfvos = [new Cfvo(CfvoType.AutoMin, Val: null, Gte: true, Formula: null)],
-        };
-        var report = new ReportBuilder(CfWarnings.Messages);
-
-        IReadOnlyList<CfRule> merged =
-            CfTwinMerge.Instance.Merge([rule], [Twin(withCfvos, TwinId, "C1:C10")], "Sheet1", report);
-
-        // The merge itself is untouched — the twin matched this rule and its @border overrode —
-        // so what the scope removed is the entry and not the match that would carry it.
-        merged.ShouldHaveSingleItem().DataBar.ShouldNotBeNull().Border.ShouldBeTrue();
-
-        CompatibilityReport built = CfRun.Seal(report);
         built.Features.ShouldBeEmpty();
-        built.Warnings.ShouldBeEmpty();
+
+        static Cfvo Threshold(CfvoType type) => new(type, Val: 50, Gte: true, Formula: null);
     }
 
     [Fact]
-    public void A_twin_restating_the_classic_pair_declines_nothing_and_reports_nothing()
+    public void A_twins_colours_are_handed_out_in_their_order_to_what_the_flags_ask_for()
     {
-        // The scope of the entry above, and the half that keeps it from firing on every x14 bar in
-        // the wild: §1's bullet is worded for a twin "stating formula, autoMin or autoMax cfvos
-        // over a classic min/max pair" — the shapes whose reading differs (Open 13: autoMin is
-        // min(0, min(V))). A twin that restates the classic pair asks for the thresholds the bar
-        // already renders from, so nothing was declined; `approximated` means "rendered inexactly"
-        // (FS-09 §3), and this bar is exact. CF/data-bar-x14 is fourteen rules of exactly this
-        // shape, which is what makes the distinction worth a test rather than a comment.
-        CfDataBarExtension restated = Unstated with
+        // Ten combinations are on the probe's sheet BarColour; these are the three that tell the rule.
+        CfDataBarExtension states = Unstated with { Border = true, NegativeBarBorderColorSameAsPositive = false };
+        var one = Rgba.FromRgb(0x111111u);
+        var two = Rgba.FromRgb(0x222222u);
+        var three = Rgba.FromRgb(0x333333u);
+
+        // The border colour is not stated: each of the others moves up by one, and the axis is white.
+        DataBarSpec shifted = Merge(states with { NegativeFillColor = one, NegativeBorderColor = two, AxisColor = three });
+        (shifted.BorderColor, shifted.NegativeFill, shifted.NegativeBorderColor, shifted.AxisColor)
+            .ShouldBe((one, two, three, Rgba.White));
+
+        // Without a border the negative border is not asked for, whatever its own flag says.
+        DataBarSpec plain = Merge(states with { Border = false, NegativeFillColor = one, AxisColor = two });
+        (plain.BorderColor, plain.NegativeFill, plain.NegativeBorderColor, plain.AxisColor).ShouldBe((null, one, null, two));
+
+        // No axis and no colour of its own for a negative value: nothing is asked for.
+        DataBarSpec none = Merge(Unstated with
         {
-            Cfvos =
-            [
-                new Cfvo(CfvoType.Min, Val: null, Gte: true, Formula: null),
-                new Cfvo(CfvoType.Max, Val: null, Gte: true, Formula: null),
-            ],
-        };
-        var report = new ReportBuilder(CfWarnings.Messages);
+            NegativeBarColorSameAsPositive = true,
+            AxisPosition = DataBarAxisPosition.None,
+            NegativeFillColor = one,
+        });
+        (none.BorderColor, none.NegativeFill, none.NegativeBorderColor, none.AxisColor).ShouldBe((null, null, null, null));
 
-        CfTwinMerge.Instance.Merge(
-            [Bar(1, TwinId, "C1:C10")],
-            [Twin(restated, TwinId, "C1:C10")],
-            "Sheet1",
-            report);
-
-        CompatibilityReport built = CfRun.Seal(report);
-
-        built.Features.ShouldBeEmpty();
-        built.Warnings.ShouldBeEmpty();
+        static DataBarSpec Merge(CfDataBarExtension states) =>
+            MergedBar([Bar(1, TwinId, "C1:C10")], [Twin(states, TwinId, "C1:C10")]);
     }
 
     [Fact]
-    public void A_twin_stating_one_threshold_of_the_classic_pair_and_not_the_other_is_reported()
+    public void The_id_alone_merges_and_the_rule_keeps_its_own_range()
     {
-        // The pair is compared as a pair: a twin that restates `min` and then states `autoMax` is
-        // declining half of what the file asked for, which is as much a substitution as declining
-        // both. Written because an equality test over the first element alone would pass here.
-        CfDataBarExtension half = Unstated with
-        {
-            Cfvos =
-            [
-                new Cfvo(CfvoType.Min, Val: null, Gte: true, Formula: null),
-                new Cfvo(CfvoType.AutoMax, Val: null, Gte: true, Formula: null),
-            ],
-        };
+        // Sheet TwinRange of the probe: a twin over A1:A3, and one over cells the rule does not touch.
+        // Excel draws both over the whole of the rule's own range.
         var report = new ReportBuilder(CfWarnings.Messages);
-
-        CfTwinMerge.Instance.Merge(
-            [Bar(1, TwinId, "C1:C10")],
-            [Twin(half, TwinId, "C1:C10")],
-            "Sheet1",
-            report);
-
-        Feature(CfRun.Seal(report), Features.F_CF_DataBar).Status.ShouldBe(FeatureStatus.Approximated);
-    }
-
-    [Fact]
-    public void A_twin_stating_formula_thresholds_is_reported_where_it_used_to_be_refused()
-    {
-        // §1's bullet names three shapes — "a twin stating `formula`, `autoMin` or `autoMax` cfvos
-        // over a classic min/max pair" — and the three tests above drive only the two `auto` ones.
-        // `formula` is the arm that changed hands: an x14:cfvo states it in an `xm:f` child, which
-        // was off §1's read list until RE-1177, so this twin used to carry unread content and this
-        // merge used to refuse the rule whole (W2501, unsupported, formatting stripped). Now the
-        // rule renders, and this entry is the whole difference between "renders from the classic
-        // pair" and a substitution the report never mentions.
-        CfDataBarExtension stated = Unstated with
-        {
-            Cfvos =
-            [
-                new Cfvo(CfvoType.Formula, Val: null, Gte: true, Formula: "MIN($B$1:$B$9)"),
-                new Cfvo(CfvoType.Formula, Val: null, Gte: true, Formula: "MAX($B$1:$B$9)*0.8"),
-            ],
-        };
-        var report = new ReportBuilder(CfWarnings.Messages);
-
         CfRule merged = CfTwinMerge.Instance
-            .Merge([Bar(1, TwinId, "C1:C10")], [Twin(stated, TwinId, "C1:C10")], "Sheet1", report)
+            .Merge([Bar(1, TwinId, "C1:C10")], [Twin(Unstated with { Gradient = false }, TwinId, "Z1:Z5")], "Sheet1", report)
             .ShouldHaveSingleItem();
 
-        // The rule survives whole, and the classic pair is what it renders from.
-        DataBarSpec bar = merged.DataBar.ShouldNotBeNull();
-
-        bar.Min.ShouldBe(new Cfvo(CfvoType.Min, Val: null, Gte: true, Formula: null));
-        bar.Max.ShouldBe(new Cfvo(CfvoType.Max, Val: null, Gte: true, Formula: null));
-        merged.DxfId.ShouldBe(Bar(1, TwinId, "C1:C10").DxfId);
-
-        CompatibilityReport built = CfRun.Seal(report);
-
-        Feature(built, Features.F_CF_DataBar).Status.ShouldBe(FeatureStatus.Approximated);
-
-        // And the refusal it replaced is gone — asserted as the absence of any warning, because
-        // W2501 arriving here again would mean the rule was withheld and the entry is describing a
-        // bar that was never drawn.
-        built.Warnings.ShouldBeEmpty();
+        merged.DataBar.ShouldNotBeNull().Gradient.ShouldBeFalse();
+        merged.Ranges.ShouldBe(Ranges("C1:C10"));
+        Warnings(report).ShouldBeEmpty();
     }
 
     [Fact]
@@ -379,30 +215,6 @@ public sealed class CfTwinMergeTests
             .Merge([rule], [Twin(Unstated with { Border = true }, TwinId, "C1:C10")], "Sheet1", report)
             .ShouldBe([rule]);
         Warnings(report).ShouldBeEmpty();
-    }
-
-    [Fact]
-    public void The_id_half_alone_does_not_merge()
-    {
-        // "Neither half decides alone." One GUID written into two blocks would otherwise merge
-        // across ranges — the id agrees here and the cells do not, and the classic rule keeps every
-        // attribute it stated.
-        CfRule rule = Bar(1, TwinId, "C1:C10");
-        var report = new ReportBuilder(CfWarnings.Messages);
-
-        CfTwinMerge.Instance
-            .Merge([rule], [Twin(Unstated with { Border = true }, TwinId, "E1:E5")], "Sheet1", report)
-            .ShouldBe([rule]);
-
-        ReportWarning warning = Warnings(report).ShouldHaveSingleItem();
-        warning.Code.ShouldBe(CfWarnings.UnmatchableTwin);
-        warning.Severity.ShouldBe(WarningSeverity.Warn);
-        warning.Message.ShouldContain(TwinId, Case.Sensitive);
-        warning.Message.ShouldContain("one classic rule states this id, over different cells", Case.Sensitive);
-
-        // W2514 is located at the twin, not at the rule it failed to select: the rule is not what
-        // went wrong, and E1:E5 is where a reader has to look.
-        warning.Location.ShouldNotBeNull().Ref.ShouldBe("E1:E5");
     }
 
     [Fact]
@@ -459,9 +271,7 @@ public sealed class CfTwinMergeTests
     [Fact]
     public void Several_rules_stating_the_id_over_other_cells_are_counted_in_the_detail()
     {
-        // The fourth detail arm, so all four are reachable: the id matches more than once and the
-        // cells match nowhere. Worth separating from "one classic rule … over different cells",
-        // because the two say different things about what a producer did wrong.
+        // The id matches more than once and the cells match nowhere, so nothing tells the rules apart.
         var report = new ReportBuilder(CfWarnings.Messages);
 
         CfTwinMerge.Instance.Merge(
@@ -603,24 +413,16 @@ public sealed class CfTwinMergeTests
     }
 
     [Fact]
-    public void Two_twins_selecting_one_rule_are_applied_in_document_order()
+    public void Of_two_twins_of_one_rule_the_later_one_stands()
     {
-        // The mirror of "more than one classic rule": two x14:cfRules stating one GUID over one
-        // block, which §1 says nothing about. Applying §1's override per twin is the only reading a
-        // rule-list pass has, so the later twin's attributes are what remain — and the order is the
-        // file's, not a hash's, which is what makes it deterministic rather than merely defined.
+        // Two x14:cfRules stating one GUID, which §1 says nothing about: the order is the file's and
+        // not a hash's, which is what makes the answer the same twice.
         DataBarSpec merged = MergedBar(
             [Bar(1, TwinId, "C1:C10")],
-            [
-                Twin(Unstated with { MinLength = 0, Border = true }, TwinId, "C1:C10"),
-                Twin(Unstated with { MinLength = 5 }, TwinId, "C1:C10"),
-            ]);
+            [Twin(Unstated with { Gradient = false }, TwinId, "C1:C10"), Twin(Unstated with { Border = true }, TwinId, "C1:C10")]);
 
-        merged.MinLength.ShouldBe(5);
-
-        // And the first twin's other attribute is still there: each twin overrides what it states,
-        // so the second does not reset the first back to the classic column.
         merged.Border.ShouldBeTrue();
+        merged.Gradient.ShouldBeTrue();
     }
 
     [Fact]
@@ -699,8 +501,7 @@ public sealed class CfTwinMergeTests
             .ShouldNotBeNull();
 
         // The classic element states no @minLength, @maxLength or @showValue and the twin states
-        // minLength="0" only — so 0/90/1 is §1's override rule in one triple, and the 90 is what a
-        // merge taking x14's own default would have destroyed.
+        // minLength="0" only — so 0/90/1 is §1's rule for the lengths in one triple.
         (merged.MinLength, merged.MaxLength, merged.ShowValue).ShouldBe((0, 90, true));
         merged.Border.ShouldBeTrue();
         merged.Gradient.ShouldBeFalse();
@@ -709,11 +510,11 @@ public sealed class CfTwinMergeTests
         merged.NegativeSameAsPositive.ShouldBeTrue();
         merged.NegativeBorderSameAsPositive.ShouldBeFalse();
         merged.BorderColor.ShouldBe(Rgba.FromRgb(0x638EC6u));
-        merged.NegativeFill.ShouldBe(Rgba.FromRgb(0xFF0000u));
 
-        // x14:negativeBorderColor is absent from the twin and §1 gives it no default (Open 11), so
-        // the merge stands in for it with nothing rather than with a colour.
-        merged.NegativeBorderColor.ShouldBeNull();
+        // The twin's flags ask for no negative fill and for a negative border, and it states the first and
+        // not the second: Excel takes the next colour there is for what is asked for.
+        merged.NegativeFill.ShouldBeNull();
+        merged.NegativeBorderColor.ShouldBe(Rgba.FromRgb(0xFF0000u));
 
         // The unmatchable twin and both of its reports. W2501 is pinned just below, by subject
         // rather than by a bare count, because three separate paths raise it on this workbook.
@@ -767,59 +568,6 @@ public sealed class CfTwinMergeTests
         run.Sheet.ConditionalFormattingExtensions[0].DataBar.ShouldNotBeNull().MinLength.ShouldBe(0);
         run.Sheet.ConditionalFormattingExtensions[1].UnreadContent
             .ShouldBe(CfUnreadX14Content.IconSet);
-    }
-
-    [Fact]
-    public void A_twin_stating_its_thresholds_in_xm_f_crosses_the_parse_seam_and_is_reported_once()
-    {
-        // Where the two halves of RE-1177 actually meet, and the only test in this assembly that
-        // makes them meet: the parse decides that an `xm:f` is read content and fills
-        // Cfvo.Formula, and this merge decides what a twin stating its own thresholds costs. Every
-        // other test on both sides hands its own side a model it wrote — so a parse that stopped
-        // clearing the unread flag, or one that never filled Formula, would leave both suites green
-        // while a real file went back to being refused whole. No committed workbook carries this
-        // shape (PARSE/cf-blocks-parse's only `xm:f` sits inside an x14:iconSet the walk never
-        // enters), so the bytes are built here.
-        CfRunResult run = CfRun.Of(FormulaTwinWorkbook(), CfRun.Limits);
-
-        // The parse half. `None` is the assertion that matters: before §1's read list reached
-        // `xm:f` this twin carried unread content, and Apply would have taken Refuse below.
-        CfRuleExtension twin = run.Sheet.ConditionalFormattingExtensions.ToList().ShouldHaveSingleItem();
-
-        twin.UnreadContent.ShouldBe(CfUnreadX14Content.None);
-        twin.DataBar.ShouldNotBeNull().Cfvos.ShouldBe([
-            new Cfvo(CfvoType.Formula, Val: null, Gte: true, Formula: "MIN($A$1:$A$4)"),
-            new Cfvo(CfvoType.AutoMax, Val: null, Gte: true, Formula: null),
-        ]);
-
-        // The merge half. The rule still renders, and it renders from the classic pair.
-        DataBarSpec bar = run.Rules.ToList().ShouldHaveSingleItem().DataBar.ShouldNotBeNull();
-
-        bar.Min.Type.ShouldBe(CfvoType.Min);
-        bar.Max.Type.ShouldBe(CfvoType.Max);
-
-        // The twin's other two attributes did override, so the match really happened — without this
-        // the two assertions above would also pass on a twin the key never selected.
-        bar.MinLength.ShouldBe(0);
-        bar.Gradient.ShouldBeFalse();
-
-        // And the bar did render: §5.9's visual pass records a solid bar `rendered`, which is what
-        // makes the entry below "rendered, but a documented deviation applies" (FS-09 §3) rather
-        // than a deviation charged to something that drew nothing.
-        run.HasFeature(Features.F_CF_DataBar, FeatureStatus.Rendered).ShouldBeTrue();
-
-        // The substitution is in the report exactly once, with Open 13's detail. The count is a
-        // real assertion only because the twin states `gradient="0"`: a gradient bar raises a
-        // second (F-CF-data-bar, approximated) of its own from §5.9's W2506, whose aggregation
-        // with this one is FS-09 OPEN-7 and not this test's subject.
-        FeatureEntry approximated = run.Feature(Features.F_CF_DataBar, FeatureStatus.Approximated);
-
-        approximated.Detail.ShouldBe(CfTwinMerge.TwinThresholdsDetail);
-        approximated.Count.ShouldBe(1);
-
-        // W2501 is the code this path used to raise; its absence is what "no longer refused" means.
-        run.Count(CfWarnings.OperandNotLiteralOrCellRef).ShouldBe(0);
-        run.Count(CfWarnings.UnmatchableTwin).ShouldBe(0);
     }
 
     /// <summary>

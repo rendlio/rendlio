@@ -24,6 +24,7 @@ namespace Rendlio.Layout;
 /// </param>
 /// <param name="DiagonalUp"><c>border/@diagonalUp</c> — bottom-left to top-right.</param>
 /// <param name="DiagonalDown"><c>border/@diagonalDown</c> — top-left to bottom-right.</param>
+/// <param name="Ruled">Which of the four edges a conditional-formatting rule gave the cell.</param>
 internal readonly record struct CellBorders(
     BorderEdge Left,
     BorderEdge Right,
@@ -31,7 +32,8 @@ internal readonly record struct CellBorders(
     BorderEdge Bottom,
     BorderEdge Diagonal,
     bool DiagonalUp,
-    bool DiagonalDown)
+    bool DiagonalDown,
+    CellSides Ruled = CellSides.None)
 {
     /// <summary>
     /// A cell declaring nothing — the value for a reference outside FS-01 §4.2's addressable grid,
@@ -60,6 +62,26 @@ internal readonly record struct CellBorders(
         this with { Left = left, Right = right, Top = top, Bottom = bottom };
 }
 
+/// <summary>The four edges of a cell.</summary>
+[Flags]
+internal enum CellSides
+{
+    /// <summary>No edge.</summary>
+    None = 0,
+
+    /// <summary>The left one.</summary>
+    Left = 1,
+
+    /// <summary>The right one.</summary>
+    Right = 2,
+
+    /// <summary>The top one.</summary>
+    Top = 4,
+
+    /// <summary>The bottom one.</summary>
+    Bottom = 8,
+}
+
 /// <summary>
 /// One sheet's effective border declarations, cell by cell: FS-01 §6.2's style ladder, §6.6's
 /// <c>border</c> record, and FS-04's CF border claims composed over it.
@@ -80,10 +102,9 @@ internal readonly record struct CellBorders(
 /// <para>
 /// <b>The CF path costs nothing when there is no CF.</b> <see cref="CfComposition.Base"/> resolves a
 /// font, a fill and a number format that a border pass has no use for, so it is reached only for a
-/// cell whose <see cref="CfResolvedFacets.Claims"/> is non-empty. With <see cref="NoCellFacets"/> —
-/// what <see cref="LayoutEngine"/> wires today — that is never, and the composed edges are the
-/// <c>border</c> record's own. When a claim does arrive, the composition is
-/// <see cref="CfComposition.Compose"/>'s and not a second spelling of it.
+/// cell whose <see cref="CfResolvedFacets.Claims"/> is non-empty; for every other the edges are the
+/// <c>border</c> record's own. The composition is <see cref="CfComposition.Compose"/>'s and not a second
+/// spelling of it.
 /// </para>
 /// </remarks>
 internal sealed class SheetBorders
@@ -145,6 +166,14 @@ internal sealed class SheetBorders
             CfComposition.Base(_styles, styleIndex),
             _styles);
 
-        return declared.WithEdges(composed.Left, composed.Right, composed.Top, composed.Bottom);
+        CellSides Side(CfFacet facet, CellSides side) => resolved.Claim(facet) is null ? CellSides.None : side;
+
+        return declared.WithEdges(composed.Left, composed.Right, composed.Top, composed.Bottom) with
+        {
+            Ruled = Side(CfFacet.BorderLeft, CellSides.Left)
+                | Side(CfFacet.BorderRight, CellSides.Right)
+                | Side(CfFacet.BorderTop, CellSides.Top)
+                | Side(CfFacet.BorderBottom, CellSides.Bottom),
+        };
     }
 }

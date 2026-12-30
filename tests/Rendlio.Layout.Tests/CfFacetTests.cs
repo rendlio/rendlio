@@ -108,36 +108,7 @@ public sealed class CfFacetTests
     {
         CfResolvedFacets.None.Claim(CfFacet.Fill).ShouldBeNull();
         CfResolvedFacets.None.IsEmpty.ShouldBeTrue();
-        CfResolvedFacets.None.AppliesVisibleFormatting.ShouldBeFalse();
         CfResolvedFacets.None.SuppressTextOps.ShouldBeFalse();
-    }
-
-    [Theory]
-    [InlineData(CfFacet.Fill, true)]
-    [InlineData(CfFacet.BorderLeft, true)]
-    [InlineData(CfFacet.BorderRight, true)]
-    [InlineData(CfFacet.BorderTop, true)]
-    [InlineData(CfFacet.BorderBottom, true)]
-    [InlineData(CfFacet.FontBold, false)]
-    [InlineData(CfFacet.FontItalic, false)]
-    [InlineData(CfFacet.FontStrike, false)]
-    [InlineData(CfFacet.FontUnderline, false)]
-    [InlineData(CfFacet.FontColor, false)]
-    [InlineData(CfFacet.NumberFormat, false)]
-    public void Only_a_fill_or_a_border_makes_a_cell_significant(CfFacet facet, bool significant)
-    {
-        // FS-03 §4.2(d) names "a fill, border, icon, or data bar" and no other facet, matching its
-        // own (b) for base styles: "font-only or number-format-only styling does not count". Every
-        // facet is a row, so a facet added to either side of that line has to be decided here.
-        var resolved = new CfResolvedFacets(
-            Matched: [Rule()],
-            Claims: [new CfFacetClaim(facet, Rule(), Dxf: null)],
-            DataBar: null,
-            Icon: null,
-            SuppressTextOps: false);
-
-        resolved.AppliesVisibleFormatting.ShouldBe(significant);
-        resolved.Claim(facet).ShouldNotBeNull().Priority.ShouldBe(1);
     }
 
     private static CfRule Rule() => new(

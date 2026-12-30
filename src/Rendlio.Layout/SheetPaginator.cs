@@ -153,7 +153,6 @@ internal static class SheetPaginator
     /// <param name="sheet">The sheet, as FS-10's selection handed it over.</param>
     /// <param name="definedNames">The workbook's defined names, for §4.1's area and §6.1's titles.</param>
     /// <param name="styles">The workbook's style table, for §4.2(b).</param>
-    /// <param name="facets">§4.2(d)'s conditional-formatting seam for this sheet.</param>
     /// <param name="normalFace">The Normal style's resolved font, for §2.1 (see <see cref="SheetGridBuilder.Build"/>).</param>
     /// <param name="normalSizePt">The Normal font record's size, in points.</param>
     /// <param name="report">The accumulator, written to at each decision.</param>
@@ -194,7 +193,6 @@ internal static class SheetPaginator
         Sheet sheet,
         IReadOnlyList<DefinedName> definedNames,
         StyleTable styles,
-        IConditionalFormatFacets facets,
         ResolvedFont normalFace,
         double normalSizePt,
         ReportBuilder report,
@@ -207,7 +205,6 @@ internal static class SheetPaginator
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(definedNames);
         ArgumentNullException.ThrowIfNull(styles);
-        ArgumentNullException.ThrowIfNull(facets);
         ArgumentNullException.ThrowIfNull(normalFace);
         ArgumentNullException.ThrowIfNull(report);
         ArgumentNullException.ThrowIfNull(pageBudget);
@@ -227,7 +224,6 @@ internal static class SheetPaginator
             sheet,
             definedNames,
             styles,
-            facets,
 
             // §4.2(e). Constructed unconditionally and cheap to construct: it measures nothing and
             // builds no metrics for a sheet that anchors no frame (DrawingAnchorBounds' own

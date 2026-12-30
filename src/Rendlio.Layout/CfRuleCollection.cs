@@ -1,5 +1,7 @@
 using Rendlio.Model;
+using Rendlio.NumberFormats;
 using Rendlio.Report;
+using CellValue = Rendlio.Model.CellValue;
 
 namespace Rendlio.Layout;
 
@@ -21,10 +23,9 @@ namespace Rendlio.Layout;
 /// range covers no rendered cell never pays for it.
 /// </param>
 /// <param name="Refused">
-/// Whether a section withheld the rule outright, already reported: §4's two <c>cfvo</c> refusals —
-/// "the whole rule is unsupported" (W2501) or "rule not applied" (W2505) — and §5.10's two, an
-/// <c>@iconSet</c> outside its table (W2508) and a cfvo count its set does not take (Open 32). One
-/// flag for all four, because "not applied" means the same thing however a rule earned it. A
+/// Whether a section withheld the rule outright, already reported — §4's <c>cfvo</c> refusals among
+/// them, W2501, W2502 and W2505. One flag for all, because "not applied" means the same thing however a
+/// rule earned it. A
 /// refused rule matches no cell at all, which is stronger than claiming no facet: it does not take
 /// §3 step 5's one-bar/one-icon slot either, so a well-formed rule of the same kind below it still
 /// wins the cell.
@@ -119,8 +120,7 @@ internal static class CfRuleCollection
     /// </remarks>
     internal const string ExpressionCoercionDetail =
         "the rule's condition answered with a Text or an Empty at one or more cells, and FS-04 "
-        + "§5.11 states no reading for either (Open 43); those cells are not matched. The format the "
-        + "rule sets is not drawn on any cell";
+        + "§5.11 states no reading for either (Open 43); those cells are not matched";
 
     /// <summary>
     /// FS-09 §3 detail for an <c>expression</c> rule stating no single condition (FS-04 §5.11).
@@ -161,10 +161,11 @@ internal static class CfRuleCollection
         "pivot-table conditional formatting (conditionalFormatting/@pivot) is out of scope until M6 "
         + "(FS-04 §Scope); the block's rules are skipped";
 
-    /// <summary>FS-09 §3 detail for a text rule that states no <c>@text</c> at all.</summary>
-    internal const string NeedleAbsentDetail =
-        "a text conditional-format rule states no @text, and FS-04 §5.2 defines the needle as that "
-        + "attribute (OPEN-23); the rule is not applied";
+    /// <summary>FS-09 §3 detail for a duplicate rule whose patterns ran out of work (§5.4).</summary>
+    internal const string PatternsCutDetail =
+        "the rule's range holds texts with * or ?, which Excel compares as patterns with every other text "
+        + "of the range (FS-04 §5.4), and there are too many of both; past the limit such a text was "
+        + "compared as it is written";
 
     /// <summary>FS-09 §3 detail for a <c>top10</c> rule that states no usable <c>@rank</c>.</summary>
     internal const string RankAbsentDetail =
@@ -190,7 +191,7 @@ internal static class CfRuleCollection
 
         return "timePeriod conditional formatting was evaluated against reference date "
             + context.ReferenceDateText
-            + " (FS-04 §5.7); the format the rule sets is not drawn on any cell";
+            + " (FS-04 §5.7), which is not in the file; Excel uses the day it opens the file on";
     }
 
     /// <summary>
@@ -220,6 +221,10 @@ internal static class CfRuleCollection
     /// prepared: one prepare call per rule, over an <c>expression</c> rule's own formula, over each
     /// computed <c>cellIs</c> operand (§5.1) and over each <c>formula</c> cfvo (§4)."
     /// </param>
+    /// <param name="regional">
+    /// The run's <c>--regional-profile</c> composition (FS-02 §16.4), for the code a dxf claims by
+    /// <c>@numFmtId</c> alone; <see langword="null"/> when the run stated none.
+    /// </param>
     /// <returns>The rules to evaluate, ascending by priority and stable in document order.</returns>
     /// <exception cref="ArgumentNullException">Any argument is null.</exception>
     internal static IReadOnlyList<CfCompiledRule> Collect(
@@ -230,7 +235,8 @@ internal static class CfRuleCollection
         ICfTwinMerge twinMerge,
         CfDomain domain,
         CfCaps caps,
-        ICfExpressionEvaluator evaluator)
+        ICfExpressionEvaluator evaluator,
+        RegionalComposition? regional = null)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(styles);
@@ -245,11 +251,13 @@ internal static class CfRuleCollection
         // one list" — document order, block by block, which is what step 2's tie-break is defined
         // over. The range union is already on each rule (FS-04 §2), so nothing is attached here.
         var collected = new List<CfRule>();
+        var skipped = new HashSet<string>(CfTwinKey.IdComparer);
         foreach (CfBlock block in sheet.ConditionalFormatting)
         {
             if (block.Pivot)
             {
                 ReportPivotBlock(sheet.Name, block, report);
+                skipped.UnionWith(block.Rules.Select(static rule => rule.TwinId).OfType<string>());
                 continue;
             }
 
@@ -261,7 +269,13 @@ internal static class CfRuleCollection
         // and keeps §5.9 reading one merged spec.
         IReadOnlyList<CfRule> merged = twinMerge.Merge(
             collected,
-            sheet.ConditionalFormattingExtensions,
+
+            // A twin of a rule in a pivot block is skipped with that rule, which W2513 has said. Handing
+            // it to the merge would draw W2514's "no classic rule states this id" about a file in
+            // which one does.
+            skipped.Count == 0
+                ? sheet.ConditionalFormattingExtensions
+                : [.. sheet.ConditionalFormattingExtensions.Where(twin => twin.Id is null || !skipped.Contains(twin.Id))],
             sheet.Name,
             report);
 
@@ -273,7 +287,7 @@ internal static class CfRuleCollection
         [
             .. merged
                 .OrderBy(static rule => rule.Priority)
-                .Select(rule => Compile(rule, styles, sheet, report, domain)),
+                .Select(rule => Compile(rule.Withheld ? rule : CfRuleFormula.Read(rule), styles, sheet, report, domain)),
         ];
 
         // §8's rule-count cap, decided before the reporting loop below and not after it: a rule past
@@ -290,6 +304,23 @@ internal static class CfRuleCollection
             CfCompiledRule compiled = sorted[at];
             CfRule rule = compiled.Rule;
 
+            // §1's refusal came first of all, in the merge, with its own code and its own occurrence:
+            // anything said about the rule here would count it a second time.
+            if (rule.Withheld)
+            {
+                sorted[at] = compiled with { Refused = true };
+                continue;
+            }
+
+            // §5.2 and §5.3: a rule of theirs without a formula paints nothing in Excel either, so the
+            // page is what the file asks for and there is nothing else to say about it.
+            if (!CfRuleFormula.Applies(rule))
+            {
+                CfFeatures.Report(report, rule.Type, FeatureStatus.Rendered, CfRanges.Locate(sheet.Name, rule.Ranges));
+                sorted[at] = compiled with { Refused = true };
+                continue;
+            }
+
             // §4's refusal is settled first because §5's per-rule status depends on it: a rule the
             // section will not apply is `unsupported`, and it has already been counted as such
             // here. Reporting it `rendered` on the strength of its type as well would put two
@@ -303,16 +334,6 @@ internal static class CfRuleCollection
             // engine for the ones that are.
             bool refused = ReportValueObjects(sheet, compiled, report, evaluator);
 
-            // §5.10's two whole-rule tests, and only where §4 has not already refused the rule: a
-            // rule that is not applied is not applied once, and a second occurrence against
-            // F-CF-icon-set would make the report count one rule twice. The other order would be
-            // wrong as well as redundant — §4's refusal is about the value objects a §5.10 walk
-            // would read, so it is the more specific fact.
-            if (!refused && ReportIconSetRule(sheet.Name, rule, report))
-            {
-                refused = true;
-            }
-
             if (refused)
             {
                 sorted[at] = compiled with { Refused = true };
@@ -320,19 +341,22 @@ internal static class CfRuleCollection
             }
 
             ReportWholeColumnRange(sheet.Name, rule, report);
+            ReportIconSetRule(sheet.Name, rule, report);
 
-            // §5.11's and §5.1's preflight, and the only other place a rule can be withheld before a
-            // cell: a formula the engine would not prepare refuses the rule whole, once, with the
-            // cause named (W2502). The three constructs share one preflight, so they share one
-            // refusal flag — and a rule that earns it takes the same `continue` §4's does, because
-            // everything below this line reports a rule as applied in some form.
+            // The refusals §5 decides from the rule alone: a formula the engine would not prepare
+            // (W2502), a `cellIs` whose operands do not pair with its operator, a text rule with no
+            // needle, a `top10` with no rank, a colour scale with a stop count §5.8 has no answer
+            // for. Each is reported `unsupported` there and takes the same `continue` §4's does,
+            // because everything below this line reports a rule as applied in some form — a dxf
+            // graded `rendered` for a rule that matches no cell is the report saying it twice, two
+            // ways.
             if (ReportPerRule(sheet, compiled, report, context, evaluator))
             {
                 sorted[at] = compiled with { Refused = true };
                 continue;
             }
 
-            CfDxfReport.Report(report, sheet.Name, rule, compiled.Dxf, styles);
+            CfDxfReport.Report(report, sheet.Name, rule, compiled.Dxf, styles, regional);
 
             // §5.9's arm, on the condition it has always had: only for a rule that survived §4's
             // check, because a rule §4 declined is already recorded `unsupported` and recording it
@@ -854,61 +878,38 @@ internal static class CfRuleCollection
     }
 
     /// <summary>
-    /// FS-04 §5.10's two whole-rule decisions: an <c>@iconSet</c> outside its table (W2508) and a
-    /// cfvo count its set does not take (Open 32). Either way the rule is not applied; otherwise it
-    /// renders.
+    /// FS-04 §5.10's occurrence: one for each rule, and W2508 for a set name Excel does not know.
     /// </summary>
     /// <param name="sheetName">The sheet the rule is on.</param>
     /// <param name="rule">The rule.</param>
     /// <param name="report">The run accumulator.</param>
-    /// <returns>Whether §5.10 withheld the rule.</returns>
     /// <remarks>
-    /// <para><b>Decided before any cell, like §3 step 6's and §4's.</b> Which set a rule names and
-    /// how many value objects it states are facts about the rule, true before the first cell is
-    /// looked at and unable to become false at one — so a rule covering ten thousand cells owes the
-    /// report one entry, and a rule whose range covers no rendered cell is still reported (FS-00
-    /// §7: silence is a defect). It also needs no statistics, which is what lets §7's lazy slot stay
-    /// unforced for a rule that is not going to be applied.</para>
-    /// <para><b>An applied rule is <c>rendered</c> here, not at the cell.</b> Same cadence as §5.2's
-    /// and §5.4's arms above, and deliberately not §5.1's: those two report on the strength of the
-    /// rule's own shape, and so does this — §5.10 renders every rule whose set it knows and whose
-    /// cfvo count that set takes, whatever any cell turns out to hold. A <c>rendered</c> entry
-    /// carries no detail (FS-09 §3): a detail names a documented deviation, and there is none.</para>
+    /// <para><b>An applied rule is <c>rendered</c> here, not at the cell.</b> Which set a rule names is a
+    /// fact about the rule, true before the first cell is looked at, so a rule covering ten thousand cells
+    /// owes the report one entry, and a rule whose range covers no rendered cell is still reported.</para>
+    /// <para><b>An unknown name is <c>rendered</c> too</b>, because the traffic lights in its place are
+    /// Excel's own (<see cref="CfIconSelection"/>); W2508 says whose choice they are.</para>
     /// <para><b>The <c>rendered</c> entry stands beside W2507's, it does not replace it.</b> An
     /// <c>x14:cfIcon</c> twin leaves the rule rendering from its built-in <c>@iconSet</c> — the
     /// merge says so — so such a rule is <c>rendered</c> against <c>F-CF-icon-set</c> here and
-    /// <c>approximated</c> against <c>F-CF-icon-custom</c> there. Two features, two facts: the
-    /// built-in set is drawn faithfully and the custom list is not drawn at all.</para>
-    /// <para><b>A rule with no <c>iconSet</c> child answers nothing.</b> §5.10 describes what an
-    /// <c>iconSet</c> rule renders and never what an empty one reserves — FS-04 §1 has the parse
-    /// drop a child it cannot read — so there is no set to look up, no count to compare, and no
-    /// occurrence to record against a rule that states no icons.</para>
+    /// <c>approximated</c> against <c>F-CF-icon-custom</c> there.</para>
+    /// <para><b>A rule with no <c>iconSet</c> child answers nothing.</b> FS-04 §1 has the parse drop a
+    /// child it cannot read, so there is no set to look up.</para>
     /// </remarks>
-    private static bool ReportIconSetRule(string sheetName, CfRule rule, ReportBuilder report)
+    private static void ReportIconSetRule(string sheetName, CfRule rule, ReportBuilder report)
     {
         if (rule.Type != CfRuleType.IconSet || rule.IconSet is not IconSetSpec icons)
         {
-            return false;
+            return;
         }
 
         ReportLocation location = CfRanges.Locate(sheetName, rule.Ranges);
-
-        if (CfIconSelection.Refusal(icons) is not CfIconRefusal refusal)
+        if (!CfIconSelection.Knows(icons.SetName))
         {
-            report.Add(Features.F_CF_IconSet, FeatureStatus.Rendered, location);
-            return false;
+            CfWarnings.Warn(report, CfWarnings.UnknownIconSet, [icons.SetName], location);
         }
 
-        // Open 32's shape has no row in FS-04's Warning-codes table and inventing a W25xx is
-        // banned, so it carries the feature occurrence alone — the arrangement Open 16 already uses
-        // for a `cellIs` whose operator and operand count do not pair (see ReportCellIsRule).
-        if (refusal.Code is string code)
-        {
-            CfWarnings.Warn(report, code, [refusal.MessageArgument], location);
-        }
-
-        report.Add(Features.F_CF_IconSet, FeatureStatus.Unsupported, location, refusal.Detail);
-        return true;
+        report.Add(Features.F_CF_IconSet, FeatureStatus.Rendered, location);
     }
 
     /// <summary>
@@ -1017,12 +1018,10 @@ internal static class CfRuleCollection
     /// whose §5 section has not landed records nothing, because this module cannot yet claim it is
     /// rendered — <see cref="CfMatcher.Matches"/> throws for those rather than answering, so no
     /// conversion reaches them. Each sibling adds its own arm as it lands.</para>
-    /// <para><b>Applied and approximated is a third answer, not a second.</b> An <c>expression</c>
-    /// rule is <em>not applied</em> and says so; §5.1's two whole-rule refusals are settled from the
-    /// rule alone (see <see cref="ReportCellIsRule"/>); §5.2's needle-less rule is refused on the
-    /// same footing (see <see cref="ReportTextRule"/>); but a <c>timePeriod</c> rule <em>is</em>
-    /// applied and is approximated whatever it matches, because §5.7 makes the answer depend on a
-    /// date that is not in the file.</para>
+    /// <para><b>Applied and approximated is a third answer, not a second.</b> An <c>expression</c> rule and
+    /// a <c>cellIs</c> one may be refused, by the engine or on their own shape; a <c>timePeriod</c> rule
+    /// <em>is</em> applied and is approximated whatever it matches, because §5.7 makes the answer depend
+    /// on a date that is not in the file.</para>
     /// <para><b>The <c>rendered</c> entries carry no detail</b> (FS-09 §3): a detail says which
     /// documented deviation applies, and there is none — the rule is rendered per FS-04 §5.2 or
     /// §5.4. They also appear in <c>diagnose</c> mode only, which is that section's reporting rule
@@ -1050,20 +1049,24 @@ internal static class CfRuleCollection
             case CfRuleType.CellIs:
                 return ReportCellIsRule(sheet, compiled, report, evaluator);
 
+            // Rendered on the strength of the type alone: §5.2, §5.3 and §5.4 answer for every cell
+            // once CfRuleFormula has read the rule's formula, and nothing about a rule of theirs is
+            // left to refuse.
             case CfRuleType.ContainsText
                 or CfRuleType.NotContainsText
                 or CfRuleType.BeginsWith
-                or CfRuleType.EndsWith:
-                ReportTextRule(sheetName, rule, report);
-                break;
-
-            case CfRuleType.DuplicateValues or CfRuleType.UniqueValues:
-                ReportDupUniqueRule(sheetName, rule, report);
+                or CfRuleType.EndsWith
+                or CfRuleType.ContainsBlanks
+                or CfRuleType.NotContainsBlanks
+                or CfRuleType.ContainsErrors
+                or CfRuleType.NotContainsErrors
+                or CfRuleType.DuplicateValues
+                or CfRuleType.UniqueValues:
+                CfFeatures.Report(report, rule.Type, FeatureStatus.Rendered, CfRanges.Locate(sheetName, rule.Ranges));
                 break;
 
             case CfRuleType.Top10:
-                ReportTop10Rule(sheetName, rule, report);
-                break;
+                return ReportTop10Rule(sheetName, rule, report);
 
             case CfRuleType.AboveAverage:
                 ReportAboveAverageRule(sheetName, rule, report);
@@ -1074,8 +1077,7 @@ internal static class CfRuleCollection
                 break;
 
             case CfRuleType.ColorScale:
-                ReportColorScaleRule(sheetName, rule, report);
-                break;
+                return ReportColorScaleRule(sheetName, rule, report);
 
             // dataBar and iconSet fall through here on purpose: they are reported by
             // ReportAppliedVisualRule, which the caller runs just after this method on the same
@@ -1086,8 +1088,6 @@ internal static class CfRuleCollection
                 break;
         }
 
-        // Only §5.11's and §5.1's preflight can withhold a rule here; every other arm above reports
-        // what the rule's own shape decided and leaves it in the run.
         return false;
     }
 
@@ -1135,6 +1135,29 @@ internal static class CfRuleCollection
     }
 
     /// <summary>
+    /// §5.9's bar whose bounds are further apart than a double holds: no cell of the rule has one, and
+    /// the rule's own occurrence, made before any value was read, said it would.
+    /// </summary>
+    /// <param name="report">The run accumulator.</param>
+    /// <param name="sheetName">The sheet the rule is on.</param>
+    /// <param name="rule">The rule.</param>
+    internal static void ReportBarSpan(ReportBuilder report, string sheetName, CfRule rule) => report.Add(
+        Features.F_CF_DataBar,
+        FeatureStatus.Unsupported,
+        CfRanges.Locate(sheetName, rule.Ranges),
+        CfDataBar.SpanOverflowDetail);
+
+    /// <summary>§5.4's rule that spent <see cref="CfDuplicateKeys.MaxPatternWork"/>, said once.</summary>
+    /// <param name="report">The run accumulator.</param>
+    /// <param name="sheetName">The sheet the rule is on.</param>
+    /// <param name="rule">The rule.</param>
+    internal static void ReportPatternsCut(ReportBuilder report, string sheetName, CfRule rule) => report.Add(
+        Features.F_CF_DupUnique,
+        FeatureStatus.Approximated,
+        CfRanges.Locate(sheetName, rule.Ranges),
+        PatternsCutDetail);
+
+    /// <summary>
     /// §5.8's <c>colorScale</c>, rendered on the strength of the type alone — unless the element
     /// states a cfvo/colour count the section has no <c>m</c> for (FS-04 OPEN-30).
     /// </summary>
@@ -1145,7 +1168,7 @@ internal static class CfRuleCollection
     /// file and not applied, which is what FS-09 §3 calls <c>unsupported</c>; reporting it
     /// <c>rendered</c> because of its type would be this module claiming a scale it declined.
     /// </remarks>
-    private static void ReportColorScaleRule(string sheetName, CfRule rule, ReportBuilder report)
+    private static bool ReportColorScaleRule(string sheetName, CfRule rule, ReportBuilder report)
     {
         ReportLocation location = CfRanges.Locate(sheetName, rule.Ranges);
 
@@ -1160,10 +1183,11 @@ internal static class CfRuleCollection
                 FeatureStatus.Unsupported,
                 location,
                 CfColorScaleRamp.ArityDetail);
-            return;
+            return true;
         }
 
         report.Add(Features.F_CF_ColorScale, FeatureStatus.Rendered, location);
+        return false;
     }
 
     /// <summary>
@@ -1238,35 +1262,6 @@ internal static class CfRuleCollection
         return false;
     }
 
-    /// <summary>§5.2's four text types, rendered unless the rule states no needle.</summary>
-    /// <remarks>
-    /// §5.2's four types. Rendered per that section — unless the rule states no @text at all,
-    /// which §5.2 gives no rule for and OPEN-23 refuses: that rule is present in the file and
-    /// not applied, which is what FS-09 §3 calls `unsupported`, and reporting it `rendered`
-    /// because of its type would be this module saying it had honoured a rule it had declined.
-    /// The needle is a fact about the rule, so the split belongs here with the rest of what §3
-    /// decides before any cell is looked at.
-    /// </remarks>
-    private static void ReportTextRule(string sheetName, CfRule rule, ReportBuilder report)
-    {
-        ReportLocation location = CfRanges.Locate(sheetName, rule.Ranges);
-
-        if (rule.Text is null)
-        {
-            report.Add(Features.F_CF_TextMatch, FeatureStatus.Unsupported, location, NeedleAbsentDetail);
-            return;
-        }
-
-        report.Add(Features.F_CF_TextMatch, FeatureStatus.Rendered, location);
-    }
-
-    /// <summary>§5.4's two duplicate types, rendered on the strength of the type alone.</summary>
-    private static void ReportDupUniqueRule(string sheetName, CfRule rule, ReportBuilder report)
-    {
-        ReportLocation location = CfRanges.Locate(sheetName, rule.Ranges);
-        report.Add(Features.F_CF_DupUnique, FeatureStatus.Rendered, location);
-    }
-
     /// <summary>§5.5's <c>top10</c>, rendered unless the rule states no usable <c>@rank</c>.</summary>
     /// <remarks>
     /// The split is §5.2's, for the same reason: <c>@rank</c> is what §5.5 defines <c>k</c> as, a
@@ -1275,17 +1270,18 @@ internal static class CfRuleCollection
     /// it had honoured a rule it had declined. It is a fact about the rule, so it is settled here
     /// with the rest of what §3 decides before any cell is looked at. FS-04 OPEN-26.
     /// </remarks>
-    private static void ReportTop10Rule(string sheetName, CfRule rule, ReportBuilder report)
+    private static bool ReportTop10Rule(string sheetName, CfRule rule, ReportBuilder report)
     {
         ReportLocation location = CfRanges.Locate(sheetName, rule.Ranges);
 
         if (CfTop10.RankOf(rule) is null)
         {
             report.Add(Features.F_CF_Top10, FeatureStatus.Unsupported, location, RankAbsentDetail);
-            return;
+            return true;
         }
 
         report.Add(Features.F_CF_Top10, FeatureStatus.Rendered, location);
+        return false;
     }
 
     /// <summary>§5.6's <c>aboveAverage</c>, rendered on the strength of the type alone.</summary>
@@ -1346,9 +1342,8 @@ internal static class CfRuleCollection
     /// that did not run for that reason — the same reading W2513's row gives <c>F-CF-pivot</c>.</para>
     /// <para><b>A rule with a computed operand that <em>did</em> run is <c>rendered</c> here.</b>
     /// §5.1: "one <c>rendered</c> occurrence per rule with a computed operand that did". A rule whose
-    /// operands are all literals or cell references asks no engine and owes this id nothing — its
-    /// own <c>F-CF-cellis</c> entry is FS-04 §7's pipeline child's, and recording one at collection
-    /// would claim a cell was formatted before any cell had been looked at.</para>
+    /// operands are all literals or cell references asks no engine, and is <c>rendered</c> against
+    /// <c>F-CF-cellis</c>.</para>
     /// </remarks>
     private static bool ReportCellIsRule(
         Sheet sheet,
@@ -1447,11 +1442,14 @@ internal static class CfRuleCollection
         }
 
         // §5.1: "one `rendered` occurrence per rule with a computed operand that did [run]". A rule
-        // whose operands are all literals or cell references reaches no engine and owes this id
-        // nothing — its own F-CF-cellis entry is FS-04 §7's pipeline child's, not this pass's.
+        // whose operands are all literals or cell references is the other feature's.
         if (computed)
         {
             report.Add(Features.F_CF_CellisExpr, FeatureStatus.Rendered, location);
+        }
+        else
+        {
+            report.Add(Features.F_CF_Cellis, FeatureStatus.Rendered, location);
         }
 
         return false;

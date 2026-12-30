@@ -13,12 +13,10 @@ namespace Rendlio.Layout;
 /// <para>A seam rather than a call, because the merge landed after the collection it runs inside;
 /// every call site — <see cref="CfRuleCollection"/> and through it <see cref="CfEvaluator"/> —
 /// threads an implementation, and <see cref="CfTwinMerge"/> is the one they take by default.</para>
-/// <para>What the implementation owes: §1's twin key on <em>both</em> halves
-/// (<c>x14:cfRule/@id</c> against <see cref="CfRule.TwinId"/>, ASCII case-insensitively, and
-/// <c>xm:sqref</c> against <see cref="CfRule.Ranges"/> compared as a cell set — see
-/// <see cref="CfTwinKey"/>), the override rule ("the x14 attributes it <em>states</em> override the
-/// classic ones … an attribute the x14 element omits overrides nothing"), and W2514 for a twin that
-/// selects no single classic rule.</para>
+/// <para>What the implementation owes: §1's twin key (<c>x14:cfRule/@id</c> against
+/// <see cref="CfRule.TwinId"/>, ASCII case-insensitively, and <c>xm:sqref</c> only between rules that
+/// share an id — see <see cref="CfTwinKey"/>), what the twin then decides about the bar, and W2514 for
+/// a twin that selects no single classic rule.</para>
 /// </remarks>
 public interface ICfTwinMerge
 {
@@ -52,12 +50,10 @@ public interface ICfTwinMerge
 /// <see cref="CfRule.TwinId"/> names no <c>x14:cfRule</c> — "a producer may keep the ext after the
 /// x14 half is deleted" — simply has no twin, so this pass walks the twins and never the rules
 /// looking for a missing partner.</para>
-/// <para><b>No default is written down here.</b> §1's classic default column for the five
-/// attributes with no classic source is applied by the parse when it builds the classic
-/// <see cref="DataBarSpec"/> (FS-04 Open 9, resolved), so "the twin's value where it states one,
-/// otherwise the value the file already resolved to" is the whole of the override — one place for
-/// those constants, and a merged bar with a twin that states nothing is byte-identical to the same
-/// bar with no twin at all.</para>
+/// <para><b>A bar with a twin has x14's defaults, not the classic ones.</b> §1's classic column —
+/// no axis, a negative bar in the positive colour — is a bar without a twin. Excel leaves out what
+/// equals x14's default, so an <c>x14:dataBar</c> that states no <c>@axisPosition</c> is every bar with
+/// an automatic axis Excel ever wrote.</para>
 /// </remarks>
 public sealed class CfTwinMerge : ICfTwinMerge
 {
@@ -68,17 +64,18 @@ public sealed class CfTwinMerge : ICfTwinMerge
 
     /// <summary>FS-09 §3 detail for a custom icon list on a matched iconSet twin.</summary>
     internal const string CustomIconDetail =
-        "x14 per-position custom icons are M4 (FS-04 §5.10); no icons are drawn, neither these nor "
-        + "those of the rule's built-in @iconSet";
+        "x14 per-position custom icons are M4 (FS-04 §5.10); the rule is drawn with the icons of its "
+        + "built-in @iconSet";
 
-    /// <summary>FS-09 §3 detail for a twin whose own cfvo thresholds §1 does not let it apply.</summary>
-    internal const string TwinThresholdsDetail =
-        "the rule's x14 twin states its own cfvo thresholds, and FS-04 §1 does not say whether they "
-        + "replace the classic min/max pair (Open 13); the bar is not drawn, so neither pair shows on "
-        + "the page";
-
-    /// <summary>W2501's <c>{formula}</c> hole on §1's x14-content path — see the remarks on <see cref="Refuse"/>.</summary>
+    /// <summary>What W2501's <c>{formula}</c> hole opens with on §1's x14-content path — see <see cref="Subject"/>.</summary>
     internal const string UnreadContentSubject = "x14:cfRule content";
+
+    /// <summary>
+    /// How many classic rules may state one id and still be told apart by their cells. Past it the id
+    /// is no key: a file that writes one GUID on every rule and every twin would otherwise buy their
+    /// product in range comparisons, outside every cap of §8.
+    /// </summary>
+    internal const int MaxRulesSharingAnId = 64;
 
     /// <summary>The shared instance; the type holds no state.</summary>
     public static CfTwinMerge Instance { get; } = new();
@@ -117,9 +114,25 @@ public sealed class CfTwinMerge : ICfTwinMerge
         // the order is the file's rather than a hash's.
         CfRule[]? merged = null;
 
+        // By id once and not by a scan per twin: FS-04 §8 admits 65 536 rules, and a sheet may state a
+        // twin for each of them.
+        var byId = new Dictionary<string, List<int>>(CfTwinKey.IdComparer);
+        for (int at = 0; at < rules.Count; at++)
+        {
+            if (rules[at].TwinId is string id)
+            {
+                if (!byId.TryGetValue(id, out List<int>? stating))
+                {
+                    byId[id] = stating = [];
+                }
+
+                stating.Add(at);
+            }
+        }
+
         foreach (CfRuleExtension twin in twins)
         {
-            int at = Select(rules, twin, sheetName, report);
+            int at = Select(rules, byId, twin, sheetName, report);
             if (at < 0)
             {
                 // §1's unmatchable twin: W2514 is already recorded, and "the block's classic rules
@@ -136,11 +149,17 @@ public sealed class CfTwinMerge : ICfTwinMerge
     }
 
     /// <summary>
-    /// §1's twin key: the index of the one classic rule both halves agree on, or −1 — with W2514
+    /// §1's twin key: the index of the one classic rule the twin belongs to, or −1 — with W2514
     /// recorded for every outcome that is not exactly one.
     /// </summary>
+    /// <remarks>
+    /// The id decides, and the classic rule's own range stays the rule's: Excel draws a twin's bar over
+    /// the whole classic range when its <c>xm:sqref</c> is shorter, and when it is elsewhere altogether
+    /// (measured, build 16.0.20625). The cells are looked at only where several rules state one id.
+    /// </remarks>
     private static int Select(
         IReadOnlyList<CfRule> rules,
+        Dictionary<string, List<int>> byId,
         CfRuleExtension twin,
         string sheetName,
         ReportBuilder report)
@@ -153,25 +172,21 @@ public sealed class CfTwinMerge : ICfTwinMerge
             return -1;
         }
 
+        List<int> stating = byId.GetValueOrDefault(twin.Id) ?? [];
+        if (stating.Count == 1)
+        {
+            return stating[0];
+        }
+
         int selected = -1;
         int matches = 0;
-        int idOnly = 0;
-
-        for (int at = 0; at < rules.Count; at++)
+        for (int on = 0; on < stating.Count && stating.Count <= MaxRulesSharingAnId; on++)
         {
-            if (!CfTwinKey.SameId(rules[at].TwinId, twin.Id))
+            if (CfTwinKey.SameCells(twin.Ranges, rules[stating[on]].Ranges))
             {
-                continue;
+                matches++;
+                selected = stating[on];
             }
-
-            idOnly++;
-            if (!CfTwinKey.SameCells(twin.Ranges, rules[at].Ranges))
-            {
-                continue;
-            }
-
-            matches++;
-            selected = at;
         }
 
         if (matches == 1)
@@ -179,22 +194,21 @@ public sealed class CfTwinMerge : ICfTwinMerge
             return selected;
         }
 
-        Unmatchable(twin, Detail(matches, idOnly), sheetName, report);
+        Unmatchable(twin, Detail(matches, stating.Count), sheetName, report);
         return -1;
     }
 
     /// <summary>
     /// W2514's <c>{detail}</c> hole: why the key selected no single rule, in the terms §1 states
-    /// the key in — so a reader can tell "no rule carries this GUID" from "one does, over other
-    /// cells" without opening the file.
+    /// the key in — so a reader can tell "no rule carries this GUID" from "several do" without opening
+    /// the file.
     /// </summary>
-    private static string Detail(int matches, int idOnly) => (matches, idOnly) switch
+    private static string Detail(int matches, int stating) => (matches, stating) switch
     {
-        (0, 0) => "no classic rule states this id",
-        (0, 1) => "one classic rule states this id, over different cells",
+        (_, 0) => "no classic rule states this id",
         (0, _) => string.Create(
             CultureInfo.InvariantCulture,
-            $"{idOnly} classic rules state this id, none over the same cells"),
+            $"{stating} classic rules state this id, none over the same cells"),
         _ => string.Create(
             CultureInfo.InvariantCulture,
             $"{matches} classic rules state this id over the same cells"),
@@ -223,7 +237,7 @@ public sealed class CfTwinMerge : ICfTwinMerge
     {
         if (twin.UnreadContent != CfUnreadX14Content.None)
         {
-            return Refuse(rule, sheetName, report);
+            return Refuse(rule, twin.UnreadContent, sheetName, report);
         }
 
         // "A merge replaces a rule's DataBar": a twin holding no x14:dataBar has no attribute to
@@ -234,104 +248,77 @@ public sealed class CfTwinMerge : ICfTwinMerge
             return rule;
         }
 
-        if (rule.Type == CfRuleType.DataBar && StatesOtherThresholds(classic, extension.Cfvos))
-        {
-            // §1's "a twin that states its own thresholds" bullet, which is the report half of
-            // Open 13's documented fallback: "the bar renders from the classic pair, and the rule
-            // counts one approximated occurrence against the feature its type is registered under,
-            // with Open 13 named in the detail". Raised here and not at the parse because the
-            // decision is here — Override below keeps the classic Min/Max, and until it runs the
-            // twin's pair is only carried, not yet declined.
-            //
-            // Gated on the rule's own @type, which is the other half of §1's scope: this pass
-            // reaches any rule carrying a classic DataBarSpec, because the twin key matches on id
-            // and cells and never on type and the parse attaches a <dataBar> child whatever @type
-            // says — but §5 draws a bar for a `dataBar` rule alone (CfRuleCollection's visual
-            // pass), so on any other type the declined pair reached nothing that rendered.
-            // `approximated` is FS-09 §3's "rendered, but a documented deviation applies", and a
-            // rule that draws no bar has no inexact bar to charge. Refuse's `unsupported` below
-            // still dispatches on the type, and the asymmetry is the status: it withholds the
-            // whole rule, so whatever that rule would have rendered is what went unrendered.
-            // With the gate the id is a constant — "the feature its type is registered under" is
-            // F-CF-data-bar for every rule that reaches this line.
-            report.Add(
-                Features.F_CF_DataBar,
-                FeatureStatus.Approximated,
-                CfRanges.Locate(sheetName, rule.Ranges),
-                TwinThresholdsDetail);
-        }
-
         return rule with { DataBar = Override(classic, extension) };
     }
 
-    /// <summary>
-    /// Whether the twin's own <c>x14:cfvo</c> children state a threshold pair this merge will not
-    /// render from — §1's "a twin that states its own thresholds", which is what Open 13's fallback
-    /// declines and therefore what the occurrence above is about.
-    /// </summary>
+    /// <summary>§1's twin-merge bullet, member by member, as Excel reads the pair of elements.</summary>
     /// <remarks>
-    /// <para><b>Why the pairs are compared rather than merely counted.</b> §1's bullet names the
-    /// shapes that make the gap visible — "a twin stating <c>formula</c>, <c>autoMin</c> or
-    /// <c>autoMax</c> cfvos over a classic <c>min</c>/<c>max</c> pair" — and those are exactly the
-    /// ones whose reading differs from the classic pair's (Open 13: "§4 makes the two readings
-    /// differ whenever min(V) &gt; 0 or max(V) &lt; 0 — <c>autoMin</c> is <c>min(0, min(V))</c>"). A twin
-    /// that restates the classic pair, which is what Excel writes for a bar with explicit
-    /// <c>min</c>/<c>max</c> thresholds, states nothing this merge declines: the bar renders the
-    /// thresholds the file asked for, so FS-09 §3's "rendered inexactly" is not true of it and an
-    /// occurrence would be the report asserting a deviation that did not happen.</para>
-    /// <para><see cref="Cfvo"/> is a record over four value members, so the comparison is the
-    /// file's own statement and needs no tolerance: <c>&lt;x14:cfvo type="min"/&gt;</c> and
-    /// <c>&lt;cfvo type="min"/&gt;</c> both read as <c>(Min, null, Gte: true, null)</c>.</para>
+    /// <para>All of it is measured (build 16.0.20625, <c>tools/oracle-probe/fs04-cf-paint-author.py</c>).
+    /// </para>
+    /// <para><b>Flags</b> are the twin's, with x14's defaults for the ones it leaves out.</para>
+    /// <para><b>Thresholds and lengths</b> are the classic element's, except where the twin says that the
+    /// classic one is only a stand-in: <c>autoMin</c> over <c>min</c> and <c>autoMax</c> over <c>max</c>,
+    /// a length of 0 over the classic default 10 and one of 100 over the classic default 90. That is the
+    /// pair Excel writes for every bar. Any other statement of the twin has no effect, so nothing is
+    /// reported for it.</para>
+    /// <para><b>Colours are taken by position and not by name</b>: Excel hands the stated ones, in the
+    /// order the schema puts them, to the members the flags ask for — the border, the negative fill, the
+    /// negative border, the axis — and a member that is left without one is white. A file that states
+    /// what its flags ask for reads the same either way.</para>
+    /// <para><c>ShowValue</c> is untouched: <c>@showValue</c> is not on §1's x14 read list.</para>
     /// </remarks>
-    private static bool StatesOtherThresholds(DataBarSpec classic, IReadOnlyList<Cfvo> twin) =>
-        twin.Count > 0
-        && (twin.Count != 2 || twin[0] != classic.Min || twin[1] != classic.Max);
-
-    /// <summary>
-    /// §1's twin-merge bullet, member by member: "the x14 attributes it <b>states</b> override the
-    /// classic ones (including minLength/maxLength); an attribute the x14 element omits overrides
-    /// nothing".
-    /// </summary>
-    /// <remarks>
-    /// <para>The five attributes with a <em>classic</em> default column and the two lengths read
-    /// the same way — <c>twin ?? classic</c> — because the parse has already put §1's no-twin value
-    /// on the classic spec. That is not a coincidence to be tidied away: it is what makes "x14's
-    /// own attribute defaults (automatic, 0, 0, 100) are never materialised into the merged spec"
-    /// true by construction rather than by a list of exceptions here.</para>
-    /// <para>The four colours and <c>NegativeBorderSameAsPositive</c> are taken from the twin
-    /// <em>unconditionally</em>, which is also §1: they "come from the twin where it states them",
-    /// and where it does not they take "this section's x14 defaults" — null and 1 — which is
-    /// exactly what <see cref="CfDataBarExtension"/> carries for an absent one.</para>
-    /// <para><c>Min</c>, <c>Max</c> and <c>ShowValue</c> are untouched. <c>@showValue</c> is not on
-    /// §1's x14 read list at all, and the <c>x14:cfvo</c> children are on it without §1 stating
-    /// whether they override the classic pair — <b>FS-04 Open 13</b>. The documented fallback is
-    /// this: the classic cfvos stand, and the twin's are carried unread on
-    /// <see cref="CfDataBarExtension.Cfvos"/> — <em>and reported</em>, by the caller, for every
-    /// twin that states any. Silence was only defensible while §1's read list could not reach a
-    /// twin's thresholds at all; it reaches <c>xm:f</c> now, so declining to apply what the file
-    /// stated is a deviation this module can see and therefore one it owes an entry for.</para>
-    /// </remarks>
-    private static DataBarSpec Override(DataBarSpec classic, CfDataBarExtension twin) => classic with
+    private static DataBarSpec Override(DataBarSpec classic, CfDataBarExtension twin)
     {
-        MinLength = twin.MinLength ?? classic.MinLength,
-        MaxLength = twin.MaxLength ?? classic.MaxLength,
-        Gradient = twin.Gradient ?? classic.Gradient,
-        Border = twin.Border ?? classic.Border,
-        Direction = twin.Direction ?? classic.Direction,
-        AxisPosition = twin.AxisPosition ?? classic.AxisPosition,
-        NegativeSameAsPositive = twin.NegativeBarColorSameAsPositive ?? classic.NegativeSameAsPositive,
-        NegativeBorderSameAsPositive = twin.NegativeBarBorderColorSameAsPositive,
-        BorderColor = twin.BorderColor,
-        NegativeFill = twin.NegativeFillColor,
-        NegativeBorderColor = twin.NegativeBorderColor,
-        AxisColor = twin.AxisColor,
-    };
+        bool border = twin.Border ?? false;
+        bool negativeSame = twin.NegativeBarColorSameAsPositive ?? false;
+        bool negativeBorderSame = twin.NegativeBarBorderColorSameAsPositive;
+        DataBarAxisPosition axis = twin.AxisPosition ?? DataBarAxisPosition.Automatic;
+
+        var stated = new Queue<Rgba>(
+            new[] { twin.BorderColor, twin.NegativeFillColor, twin.NegativeBorderColor, twin.AxisColor }.OfType<Rgba>());
+        Rgba? Next(bool asked) => !asked ? null : stated.TryDequeue(out Rgba color) ? color : Rgba.White;
+
+        // In this order: each call takes the next stated colour.
+        Rgba? borderColor = Next(border);
+        Rgba? negativeFill = Next(!negativeSame);
+        Rgba? negativeBorderColor = Next(border && !negativeBorderSame);
+        Rgba? axisColor = Next(axis != DataBarAxisPosition.None);
+
+        return classic with
+        {
+            Min = Automatic(classic.Min, CfvoType.Min, twin.Cfvos, 0, CfvoType.AutoMin),
+            Max = Automatic(classic.Max, CfvoType.Max, twin.Cfvos, 1, CfvoType.AutoMax),
+            MinLength = (classic.MinLength, twin.MinLength) is (10, 0) ? 0 : classic.MinLength,
+            MaxLength = (classic.MaxLength, twin.MaxLength) is (90, 100) ? 100 : classic.MaxLength,
+            Gradient = twin.Gradient ?? true,
+            Border = border,
+            Direction = twin.Direction ?? DataBarDirection.Context,
+            AxisPosition = axis,
+            NegativeSameAsPositive = negativeSame,
+            NegativeBorderSameAsPositive = negativeBorderSame,
+            BorderColor = borderColor,
+            NegativeFill = negativeFill,
+            NegativeBorderColor = negativeBorderColor,
+            AxisColor = axisColor,
+        };
+    }
+
+    /// <summary>One end of the bar: the twin's automatic threshold over a classic extreme, else the classic one.</summary>
+    private static Cfvo Automatic(
+        Cfvo classic,
+        CfvoType extreme,
+        IReadOnlyList<Cfvo> twin,
+        int position,
+        CfvoType automatic) =>
+        classic.Type == extreme && twin.Count == 2 && twin[position].Type == automatic
+            ? twin[position]
+            : classic;
 
     /// <summary>
     /// §1's content routing for a <b>matched</b> twin holding more than §1's read list names.
     /// </summary>
     /// <remarks>
-    /// <para>Two destinations, and the rule's own shape picks between them. A classic
+    /// <para>Two destinations. An <c>x14:iconSet</c> or an <c>x14:cfIcon</c> beside a classic
     /// <c>iconSet</c> is §5.10's case — "x14 per-position custom icons (<c>x14:cfIcon</c>) → M4; at
     /// M1 the built-in <c>@iconSet</c> set is used, status approximated, W2507" — so the rule keeps
     /// rendering and W2507 names the set it renders from. Everything else takes W2501, the code §1
@@ -345,26 +332,24 @@ public sealed class CfTwinMerge : ICfTwinMerge
     /// <para><b>W2504 does not also fire for the cleared <c>@dxfId</c></b>, and should not: §3 step
     /// 6's code says "formatting skipped", which W2501 has already said here with the reason. Two
     /// codes for one fact would make the report count a refusal twice.</para>
-    /// <para><b>W2501's <c>{formula}</c> hole is the known rough edge</b> — see FS-04 Open 14 (b),
-    /// whose template is worded for a <c>cellIs</c>/<c>cfvo</c> operand. The subject used is a
-    /// fixed one naming the subtree; the actionable text is the feature entry's detail. What the
-    /// carrier can supply has since widened: RE-1177 replaced its boolean with
-    /// <see cref="CfUnreadX14Content"/>, so <see cref="CfRuleExtension.UnreadContent"/> now names
-    /// the element this merge declined to read and the subject is printable. Spending it is the
-    /// front that owns the wording, not this one.</para>
     /// </remarks>
-    private static CfRule Refuse(CfRule rule, string sheetName, ReportBuilder report)
+    private static CfRule Refuse(
+        CfRule rule,
+        CfUnreadX14Content unread,
+        string sheetName,
+        ReportBuilder report)
     {
         ReportLocation location = CfRanges.Locate(sheetName, rule.Ranges);
 
-        if (rule.IconSet is IconSetSpec icons)
+        const CfUnreadX14Content iconContent = CfUnreadX14Content.IconSet | CfUnreadX14Content.CfIconList;
+        if (rule.IconSet is IconSetSpec icons && (unread & ~iconContent) == CfUnreadX14Content.None)
         {
             CfWarnings.Warn(report, CfWarnings.CustomIconsUnsupported, [icons.SetName], location);
             report.Add(Features.F_CF_IconCustom, FeatureStatus.Approximated, location, CustomIconDetail);
             return rule;
         }
 
-        CfWarnings.Warn(report, CfWarnings.OperandNotLiteralOrCellRef, [UnreadContentSubject], location);
+        CfWarnings.Warn(report, CfWarnings.OperandNotLiteralOrCellRef, [Subject(unread)], location);
         CfFeatures.Report(report, rule.Type, FeatureStatus.Unsupported, location, UnreadContentDetail);
 
         return rule with
@@ -374,7 +359,30 @@ public sealed class CfTwinMerge : ICfTwinMerge
             IconSet = null,
             DxfId = null,
             StopIfTrue = false,
+            Withheld = true,
         };
+    }
+
+    /// <summary>W2501's subject on this path: the elements the x14 rule holds and §1 does not read.</summary>
+    private static string Subject(CfUnreadX14Content unread)
+    {
+        List<string> names = [];
+        if (unread.HasFlag(CfUnreadX14Content.IconSet))
+        {
+            names.Add("x14:iconSet");
+        }
+
+        if (unread.HasFlag(CfUnreadX14Content.ColorScale))
+        {
+            names.Add("x14:colorScale");
+        }
+
+        if (unread.HasFlag(CfUnreadX14Content.CfIconList))
+        {
+            names.Add("x14:cfIcon");
+        }
+
+        return names.Count == 0 ? UnreadContentSubject : UnreadContentSubject + ": " + string.Join(", ", names);
     }
 
     /// <summary>
@@ -399,7 +407,7 @@ public sealed class CfTwinMerge : ICfTwinMerge
         CfWarnings.Warn(
             report,
             CfWarnings.OperandNotLiteralOrCellRef,
-            [UnreadContentSubject],
+            [Subject(twin.UnreadContent)],
             CfRanges.Locate(sheetName, twin.Ranges));
     }
 }

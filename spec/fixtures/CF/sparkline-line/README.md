@@ -38,6 +38,11 @@ nothing else, which is what `SparklineFixtureTests` asserts.
 B2, E2, B3 and E3 carry no `<c>` element at all rather than an empty one. FS-01 §4.1 makes the two
 the same thing, and the absent spelling is what a producer writes.
 
+## Expectation at this milestone
+
+**`expected.ir.json`** is the canonical IR of this workbook's pages, written by `CfPageTests` and compared
+with them in three cultures.
+
 ## Excel verdict
 
 **opens.** Probed with `tools/fixture-verdicts -- probe` on the committed bytes against desktop Excel
@@ -47,3 +52,11 @@ element and attribute is one Excel's own writer emits
 refuse a package — an `xm:f` that is a function — is deliberately in no fixture (§7 of that record,
 and `CF/sparkline-unsupported`'s README), and a group that states no `@type` is the shape Excel
 itself writes for a line group.
+
+## Against Excel's page
+
+Measured on 2026-12-29 against Excel's export of these bytes (build 16.0.20625): structural similarity
+of page 1, with Excel's own column widths and row heights put under this engine's page, because the
+grid is another module's. The whole page: **0.993**. The box round everything on it that is not text —
+fills, borders, bars, icons, sparklines: **0.987**. With the text the box is 0.966: the letters are
+Carlito's and not Calibri's.

@@ -63,7 +63,6 @@ public sealed class PrintAreaMultiFixtureTests
             LayoutFixtures.Worksheet(LayoutFixtures.PrintAreaMulti),
             [],
             LayoutFixtures.Styles(),
-            NoConditionalFormatFacets.Instance,
             NoDrawingFacets.Instance,
             LayoutReport.Builder());
 
@@ -117,7 +116,6 @@ public sealed class PrintAreaMultiFixtureTests
         LayoutFixtures.Worksheet(LayoutFixtures.PrintAreaMulti),
         LayoutFixtures.DefinedNames(LayoutFixtures.PrintAreaMulti),
         LayoutFixtures.Styles(),
-        NoConditionalFormatFacets.Instance,
         NoDrawingFacets.Instance,
         report);
 }

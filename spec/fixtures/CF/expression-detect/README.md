@@ -82,6 +82,16 @@ The same bytes through the whole conversion are asserted in
 2, and the report's `formulas.expressionEvaluator` object carries `refused: 1` with null identity
 fields — FS-11 §2.7 (h) rule 2's shape for a run that never produced a handle.
 
+## Against Excel's page
+
+Measured on 2026-12-29 against Excel's export of these bytes (build 16.0.20625): structural similarity
+of page 1, with Excel's own column widths and row heights put under this engine's page, because the
+grid is another module's. The whole page: **0.999**. The box round everything on it that is not text —
+fills, borders, bars, icons, sparklines: **0.912**. What is missing is the rules whose condition or
+threshold is a formula: a build from source has no native formula library (FS-11 §2.7), each such rule
+is reported as not evaluated, W2502, and nothing of it is drawn. With the text the box is 0.793: the
+letters are Carlito's and not Calibri's.
+
 ## Rebuilding
 
 ```bash

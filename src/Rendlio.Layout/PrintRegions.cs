@@ -109,12 +109,6 @@ internal static class PrintRegions
     /// reference union.
     /// </param>
     /// <param name="styles">The workbook's style tables, for §4.2(b)'s fills and borders.</param>
-    /// <param name="facets">
-    /// §4.2(d)'s conditional-formatting contribution: <see cref="CfPaintedBounds"/> over the
-    /// <see cref="CfEvaluator"/> built for this same sheet, or
-    /// <see cref="NoConditionalFormatFacets.Instance"/> for a sheet with no conditional formatting
-    /// to evaluate.
-    /// </param>
     /// <param name="drawings">
     /// §4.2(e)'s drawing contribution: <see cref="DrawingAnchorBounds"/> over FS-03 §14, or
     /// <see cref="NoDrawingFacets.Instance"/> for a caller with no grid metrics to resolve an
@@ -131,7 +125,6 @@ internal static class PrintRegions
         Sheet sheet,
         IReadOnlyList<DefinedName> definedNames,
         StyleTable styles,
-        IConditionalFormatFacets facets,
         IDrawingFacets drawings,
         ReportBuilder report,
         IReadOnlyList<NameArea>? printRanges = null)
@@ -139,7 +132,6 @@ internal static class PrintRegions
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(definedNames);
         ArgumentNullException.ThrowIfNull(styles);
-        ArgumentNullException.ThrowIfNull(facets);
         ArgumentNullException.ThrowIfNull(drawings);
         ArgumentNullException.ThrowIfNull(report);
 
@@ -213,7 +205,7 @@ internal static class PrintRegions
             return ExplicitAreas(sheet, names.Area, report);
         }
 
-        return UsedRange(sheet, styles, facets, drawings, report);
+        return UsedRange(sheet, styles, drawings, report);
     }
 
     /// <summary>
@@ -396,28 +388,25 @@ internal static class PrintRegions
     /// is scaled over the empty part too, and a centred one is centred with it. A sheet that runs from right
     /// to left and one that holds nothing but a picture begin there as well. What stands in a hidden row or
     /// column counts for nothing: the range ends before it, and a sheet that holds nothing else prints no page,
-    /// however many visible empty rows it has (all measured, build 16.0.20625).
+    /// however many visible empty rows it has. Conditional formatting does not move the end: a rule that fills
+    /// <c>A1:H9</c> round a value in <c>D4</c> is printed over <c>A1:D4</c> (all measured, build 16.0.20625).
     /// </remarks>
     private static SheetPrintRegions UsedRange(
         Sheet sheet,
         StyleTable styles,
-        IConditionalFormatFacets facets,
         IDrawingFacets drawings,
         ReportBuilder report)
     {
         int[] shown = NextShownColumn(sheet);
         CellRange? bounds = SignificantBounds(sheet, styles, shown);
 
-        // (d) "an evaluated CF rule (FS-04, from cached values) currently applies a fill, border,
-        // icon, or data bar to it". A union of one more rectangle, which is the whole of what (d)
-        // contributes — CfPaintedBounds is FS-04's evaluation behind this call, and FS-03 OPEN-23
-        // records which cells it is taken over and why that clip is not stated by §4.2 itself.
-        //
-        // Unioned *after* (a), (b) and (c) and not before: the two are order-independent — a
-        // bounding box is — but the seam's answer is a function of the model alone, so nothing
-        // here is a fixed point being iterated towards. FS-04 §4's statistics read FS-01 §3's used
-        // range rather than this one, which is what makes that true and is stated in §4's own text.
-        ExtendWhereShown(ref bounds, sheet, shown, facets.PaintedBounds(sheet));
+        // (d) A sparkline's host cell, whatever the group states: Excel prints a column that holds nothing
+        // but sparklines (measured, build 16.0.20625), and it prints it for a sparkline this engine
+        // refuses as well, so the page keeps its extent and only the marks are missing.
+        foreach (Sparkline sparkline in sheet.SparklineGroups.SelectMany(static group => group.Sparklines))
+        {
+            ExtendWhereShown(ref bounds, sheet, shown, new CellRange(sparkline.Host, sparkline.Host));
+        }
 
         // (e) "(M1S) a drawing anchor rectangle (FS-05) intersects it". The same shape as (d) and
         // for the same reason: the clause contributes a rectangle, so the rectangle joins the
@@ -596,32 +585,25 @@ internal static class PrintRegions
     }
 
     /// <summary>§4.2 (a) and (b) for one cell that exists in <c>sheetData</c>.</summary>
+    /// <remarks>
+    /// An empty text is a value here: Excel prints as far as a cell whose formula answers
+    /// <c>""</c>, and as far as one that states an empty text (measured, build 16.0.20625). A formula
+    /// counts also when the file carries no result of it: Excel has one as soon as it opens the file.
+    /// </remarks>
     private static bool IsSignificant(Cell cell, StyleTable styles) =>
-        HasContent(cell.Value) || StatesPaintedStyle(cell, styles);
+        cell.Value is not CellValue.Blank || cell.Formula is not null || StatesPaintedStyle(cell, styles);
 
     /// <summary>
-    /// §4.2(a): "it exists in <c>sheetData</c> with a cached value, inline string, or non-empty
-    /// rich text (whitespace-only counts)".
+    /// Whether a cell's value is something a neighbour's text has to stop at: any value but a text
+    /// without characters.
     /// </summary>
     /// <param name="value">The cell's cached value.</param>
-    /// <returns>Whether §4.2(a) counts the cell as carrying a value.</returns>
+    /// <returns>Whether it is.</returns>
     /// <remarks>
     /// <para>
-    /// <b>FS-03 OPEN-22 — a cached <em>empty</em> string.</b> §4.2(a) is three items and hangs
-    /// "non-empty" on the third, so a cached value with no characters is inside the first item's
-    /// words and outside the third's. The model cannot separate them — <c>CellValue.Text</c> is
-    /// what a shared string, an inline string and a formula's cached string all reach it as (FS-01
-    /// §4.3) — so one reading has to cover all three, and the one implemented applies "non-empty"
-    /// to every text cell. It decides a case real producers write constantly:
-    /// <c>=IF(A1="","",…)</c> caches <c>t="str"</c> with an empty <c>&lt;v&gt;</c>. The row's
-    /// discovery task is in FS-03's Open-decisions table.
-    /// </para>
-    /// <para>
-    /// <b>Internal because §4.2 is not the only section that asks.</b> §8.2's <c>centerContinuous</c>
-    /// row admits a cell to a run only if it "has no value", which is this question and not a second
-    /// one — and two spellings of "has a value" is how a cell a print area trims could nonetheless
-    /// stop a run, or the reverse. <see cref="CenterContinuousRuns"/> is the second caller, so
-    /// OPEN-22's reading is one reading for both sections.
+    /// §8.2's question and not §4.2's: whether a cell stops the run a <c>centerContinuous</c> text is
+    /// centred over (<see cref="CenterContinuousRuns"/>). A text with no characters does not stop it.
+    /// For the printed block it is a value like any other (<see cref="IsSignificant"/>).
     /// </para>
     /// </remarks>
     internal static bool HasContent(CellValue value) => value switch
@@ -781,7 +763,7 @@ internal static class PrintRegions
     /// <summary>Unions one rectangle into a running bounding box.</summary>
     /// <remarks>
     /// Both operands carry ordered corners — FS-01 §4.6 and §4.7 order theirs, a single cell is
-    /// trivially ordered, and <see cref="IConditionalFormatFacets.PaintedBounds"/> is declared to
+    /// trivially ordered, and <see cref="IDrawingFacets.AnchorBounds"/> is declared to
     /// return a bounding rectangle — so the union is a min of the tops and a max of the bottoms
     /// rather than a sort. Normalising here instead would hide a provider that answered with a
     /// rectangle inside out.

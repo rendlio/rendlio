@@ -138,8 +138,8 @@ public sealed record CfExpressionRefusal(string Reason, bool BelongsToTheWholeRu
 /// see <see cref="CfSheetEvaluation.Walk"/>, which runs that pass.</para>
 /// <para><b>Two evaluating members, because there are two callers and only one of them has a
 /// coverage list.</b> <see cref="Evaluate"/> is the pass's and is handed the rule's whole cell list;
-/// <see cref="EvaluateAt"/> is FS-03 §4.2(d)'s used-range sweep's and is handed one cell, because
-/// that sweep runs before the rendered set exists — it is what computes it. The split is not
+/// <see cref="EvaluateAt"/> is for a caller that asks about one cell and has no list of what the run
+/// renders. The split is not
 /// convenience: FS-11 §2.7 (h) rule 3 measures every disposition over that cell list, so an
 /// implementation reading a one-cell list as a rule's whole coverage would report it
 /// <c>evaluated</c>, and there would be nothing on the call to say otherwise. Each member states
@@ -249,8 +249,8 @@ public interface ICfExpressionEvaluator
         out CfExpressionRefusal? ruleRefusal);
 
     /// <summary>
-    /// Evaluates one prepared expression at <b>one</b> cell, outside the pass — FS-03 §4.2(d)'s
-    /// used-range sweep, the second caller FS-11 §2.7 (f) admits.
+    /// Evaluates one prepared expression at <b>one</b> cell, outside the pass — for a caller that asks
+    /// about a cell the pass was not given.
     /// </summary>
     /// <param name="expression">A <see cref="Prepare"/> result from <em>this</em> evaluator.</param>
     /// <param name="cell">The evaluated cell C, re-anchored from the origin by §5.1's Δ rule.</param>
@@ -278,19 +278,15 @@ public interface ICfExpressionEvaluator
     /// list.</b> FS-11 §2.7 (h) rule 3 measures every one of its four dispositions over <em>evaluation
     /// coverage</em> — "the cells of a rule's applied range the run renders, which is (b)'s cell list
     /// for it" — so an implementation that decides the rule's bucket from the list it was handed is
-    /// right for the pass and wrong for every other caller. This sweep asks whether CF paints a cell
-    /// <em>before</em> the run knows which cells are rendered — it is what decides that — so it has no
-    /// coverage list to hand over and never will. Two members is what makes that undeniable at the
-    /// call site: the shape of this one cannot be mistaken for coverage.</para>
+    /// right for the pass and wrong for a caller that asks about one cell, which has no coverage list
+    /// to hand over. Two members is what makes that undeniable at the call site: the shape of this one cannot be mistaken for coverage.</para>
     /// <para><b>It moves no disposition, with one exception, and a rule only ever asked about here is
-    /// counted in <c>prepared</c> and in none of the four.</b> That is the documented fallback for
-    /// FS-11 <b>OPEN-17</b>, which carries the reading the FS does not state. The exception is
+    /// counted in <c>prepared</c> and in none of the four</b> (FS-11 §2.7 (h)). The exception is
     /// <paramref name="ruleRefusal"/>: a fault posts <c>refused</c>, because (g) case 2 makes it a
     /// fact about the <em>rule</em> rather than about the cells it was asked about, and that is the
     /// one bucket a single cell can establish without a coverage list.</para>
     /// <para><b>It spends nothing through this seam.</b> FS-04 §8 charges this caller at the cell —
-    /// <see cref="CfCaps.MayEvaluate"/>, one unit before the rule is reached — which is the shape §8's
-    /// "Who spends the third cap" bullet already admits for the trimming sweep, so a second meter here
+    /// <see cref="CfCaps.MayEvaluate"/>, one unit before the rule is reached — so a second meter here
     /// would charge one pair twice.</para>
     /// </remarks>
     public CellValue? EvaluateAt(

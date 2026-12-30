@@ -76,19 +76,17 @@ public sealed class ColorScaleFixtureTests
 
     [Theory]
 
-    // §4 resolution, then §5.8's clamp. The two clamp columns are the rows that differ from what
-    // their cfvos state: F's mid 80 is pulled down onto its max 40, G's mid 5 pushed up onto its
-    // min 20. Everything else resolves and stays.
+    // §4 resolution, then §5.8's order: F states 0, 80, 40 and G 20, 5, 60.
     [InlineData(MinMax, new[] { 0d, 100d }, "min/max over 0..100")]
     [InlineData(Num, new[] { 20d, 60d }, "the literals, which the data reaches at neither end")]
     [InlineData(Percentile, new[] { 0d, 20d, 100d }, "percentile 50 of [0,10,20,30,100] is v[2]")]
     [InlineData(Percent, new[] { 20d, 30d, 60d }, "min + p/100 x (max - min) over 20..60")]
     [InlineData(FormulaLiteral, new[] { 0d, 2d }, "a formula cfvo whose @val is a bare literal")]
-    [InlineData(ClampDown, new[] { 0d, 40d, 40d }, "clamp(80, 0, 40) = 40")]
-    [InlineData(ClampUp, new[] { 20d, 20d, 60d }, "clamp(5, 20, 60) = 20")]
+    [InlineData(ClampDown, new[] { 0d, 40d, 80d }, "put in order")]
+    [InlineData(ClampUp, new[] { 5d, 20d, 60d }, "put in order")]
     [InlineData(DegenerateTwo, new[] { 7d, 7d }, "every value equal")]
     [InlineData(DegenerateThree, new[] { 7d, 7d, 7d }, "every value equal, three stops")]
-    public void The_thresholds_are_section_4s_resolution_clamped_monotone(
+    public void The_thresholds_are_section_4s_resolution_in_order(
         int priority,
         double[] expected,
         string what)
@@ -98,77 +96,41 @@ public sealed class ColorScaleFixtureTests
 
     [Theory]
 
-    // Column A — 2-colour min/max, red -> blue, over 0, 25, 50, 75, 100.
-    //   A1  v <= t0                                      -> c0
-    //   A2  f = 0.25  R 255-63.75 = 191.25 -> 191 | B 63.75 -> 64
-    //   A3  f = 0.50  R 127.5 -> 128       | B 127.5 -> 128
-    //   A4  f = 0.75  R 63.75 -> 64        | B 191.25 -> 191
-    //   A5  v >= t1                                      -> c1
-    [InlineData("A1", 255, 0, 0, "the minimum takes c0")]
-    [InlineData("A2", 191, 0, 64, "a quarter of the way")]
-    [InlineData("A3", 128, 0, 128, "the midpoint")]
+    // Every colour below is the one in Excel's own export of these bytes (build 16.0.20625). A step is
+    // cut off towards the lower colour: a quarter of 255 is 63, whichever way the channel goes.
+    [InlineData("A1", 255, 0, 0, "the minimum")]
+    [InlineData("A2", 192, 0, 63, "a quarter of the way")]
+    [InlineData("A3", 128, 0, 127, "the midpoint")]
     [InlineData("A4", 64, 0, 191, "three quarters")]
-    [InlineData("A5", 0, 0, 255, "the maximum takes c1")]
-
-    // Column B — 2-colour num 20 / num 60, over 0, 20, 40, 60, 80. Step 1 answers four of five.
-    [InlineData("B1", 255, 0, 0, "below t0")]
-    [InlineData("B2", 255, 0, 0, "exactly t0")]
-    [InlineData("B3", 128, 0, 128, "the midpoint of the stated interval")]
-    [InlineData("B4", 0, 0, 255, "exactly t1")]
-    [InlineData("B5", 0, 0, 255, "above t1")]
-
-    // Column C — 3-colour min / percentile 50 / max, red -> green -> blue, over 0, 10, 20, 30, 100.
-    //   C2  i = 0, f = 0.5    R 127.5 -> 128 | G 127.5 -> 128
-    //   C3  i = 0, f = 1                                 -> c1 exactly
-    //   C4  i = 1, f = 0.125  G 255-31.875 = 223.125 -> 223 | B 31.875 -> 32
+    [InlineData("A5", 0, 0, 255, "the maximum")]
+    [InlineData("B1", 255, 0, 0, "below the first threshold")]
+    [InlineData("B2", 255, 0, 0, "on it")]
+    [InlineData("B3", 128, 0, 127, "the midpoint of the stated interval")]
+    [InlineData("B4", 0, 0, 255, "on the second")]
+    [InlineData("B5", 0, 0, 255, "above it")]
     [InlineData("C1", 255, 0, 0, "the minimum")]
-    [InlineData("C2", 128, 128, 0, "halfway to the mid")]
+    [InlineData("C2", 128, 127, 0, "halfway to the mid")]
     [InlineData("C3", 0, 255, 0, "on the mid threshold")]
-    [InlineData("C4", 0, 223, 32, "an eighth past the mid")]
+    [InlineData("C4", 0, 224, 31, "an eighth past the mid")]
     [InlineData("C5", 0, 0, 255, "the maximum")]
-
-    // Column D — 3-colour percent 0 / 25 / 100 over 20..60, so t = 20, 30, 60.
-    //   D3  i = 1, f = 1/3    G 255-85 = 170 | B 85
-    //   D4  i = 1, f = 2/3    G 85           | B 170
     [InlineData("D1", 255, 0, 0, "percent 0 is the minimum, not zero")]
     [InlineData("D2", 0, 255, 0, "on the percent-25 threshold")]
     [InlineData("D3", 0, 170, 85, "a third past it")]
     [InlineData("D4", 0, 85, 170, "two thirds past it")]
     [InlineData("D5", 0, 0, 255, "percent 100 is the maximum")]
+    [InlineData("E1", 0, 0, 0, "black")]
+    [InlineData("E2", 126, 124, 127, "half of 253, 249 and 255")]
+    [InlineData("E3", 253, 249, 255, "the maximum")]
 
-    // Column F — the clamp pulls the mid down onto the max, so the whole scale is [0, 40].
-    //   Unclamped this cell would be f = 20/80 = 0.25 and sRGB(191, 64, 0).
-    [InlineData("F1", 255, 0, 0, "the minimum")]
-    [InlineData("F2", 128, 128, 0, "halfway to the CLAMPED mid, not to the stated 80")]
-    [InlineData("F3", 0, 0, 255, "on the collapsed mid/max pair")]
-    [InlineData("F4", 0, 0, 255, "above it")]
-
-    // Column G — the clamp pushes the mid up onto the min, so the whole scale is [20, 60].
-    //   Unclamped this cell would be i = 1 over [5, 60], f = 35/55, and sRGB(0, 93, 162).
-    [InlineData("G1", 255, 0, 0, "the minimum")]
-    [InlineData("G2", 0, 128, 128, "halfway from the CLAMPED mid to the max")]
-    [InlineData("G3", 0, 0, 255, "the maximum")]
+    // F states 0, 80, 40 and G 20, 5, 60: the lowest threshold has the first colour.
+    [InlineData("F1", 255, 0, 0, "the lowest")]
+    [InlineData("F2", 128, 127, 0, "halfway to 40")]
+    [InlineData("F3", 0, 255, 0, "on 40")]
+    [InlineData("F4", 0, 128, 127, "halfway to 80")]
+    [InlineData("G1", 0, 255, 0, "on 20, the middle one")]
+    [InlineData("G2", 0, 128, 127, "halfway to 60")]
+    [InlineData("G3", 0, 0, 255, "the highest")]
     public void A_numeric_cell_is_filled_with_section_5_8s_exact_sRGB(
-        string reference,
-        byte red,
-        byte green,
-        byte blue,
-        string what)
-    {
-        Run().ScaleFill(reference).ShouldBe(Rgba.FromRgb(red, green, blue), customMessage: what);
-    }
-
-    [Theory]
-
-    // §5.8 step 3 rounds, and the section states no midpoint mode; this child's clarification does.
-    // Against a black c0 at f = 0.5, column E's c1 puts two channels exactly on a half whose
-    // half-to-even answer differs -- 126.5 -> 126 and 124.5 -> 124 -- and a third, 127.5 -> 128,
-    // where the two modes agree. The third is the control: it fails too if the arithmetic is wrong
-    // rather than the rounding.
-    [InlineData("E1", 0, 0, 0, "c0, black")]
-    [InlineData("E2", 127, 125, 128, "126.5, 124.5 and 127.5 rounded half away from zero")]
-    [InlineData("E3", 253, 249, 255, "c1")]
-    public void A_channel_landing_on_a_half_rounds_away_from_zero(
         string reference,
         byte red,
         byte green,
@@ -238,7 +200,7 @@ public sealed class ColorScaleFixtureTests
         CfFacetClaim fill = resolved.Claim(CfFacet.Fill).ShouldNotBeNull();
         fill.Rule.Type.ShouldBe(CfRuleType.ColorScale);
         fill.Dxf.ShouldBeNull();
-        fill.ScaleFill.ShouldBe(Rgba.FromRgb(191, 0, 64));
+        fill.ScaleFill.ShouldBe(Rgba.FromRgb(192, 0, 63));
     }
 
     [Theory]
@@ -268,14 +230,14 @@ public sealed class ColorScaleFixtureTests
     [Fact]
     public void The_composed_cell_A2_takes_the_exact_colour_and_keeps_the_base_it_did_not_claim()
     {
-        // The one cell written out rather than compared against itself: sRGB(191, 0, 64) is §5.8's
+        // The one cell written out rather than compared against itself: sRGB(192, 0, 63) is §5.8's
         // answer for A2 and it has to reach the composed format as that number, not merely as
         // whatever the claim happened to hold. The bold beside it is the dxf's — the scale won
         // `fill` at priority 1 and the dxf at 20 kept `font.bold`, so composing proves the claim
         // SET rather than that both agreed.
         CfCellFormat composed = Run().ComposedAt("A2");
 
-        composed.Fill.ShouldBe(Rgba.FromRgb(191, 0, 64));
+        composed.Fill.ShouldBe(Rgba.FromRgb(192, 0, 63));
         composed.Bold.ShouldBe(true);
     }
 
@@ -284,12 +246,6 @@ public sealed class ColorScaleFixtureTests
     // §5.8 declines a non-numeric cell, so the dxf under it wins `fill` and the composed colour is
     // the dxf's own. The negative half of the theory above: a composer that painted a scale colour
     // here would be painting a cell §5.8 did not answer for.
-    //
-    // The colour is opaque BLACK, not the FFEB9C the dxf's markup shows. That dxf states a `solid`
-    // patternFill carrying only a `bgColor`, and FS-01 §6.5's own measured rule for that shape is
-    // that it paints black — the omitted `fgColor` takes §6.7 rule 1's text default and the
-    // background is never substituted for it (Fill.Pattern's remarks; OPEN-7 resolved). Asserted as
-    // the number rather than against the dxf, so this reads as the cross-module fact it is.
     [InlineData("A6", "an inline string")]
     [InlineData("A7", "a cached boolean")]
     [InlineData("A8", "a cached error")]
@@ -297,7 +253,7 @@ public sealed class ColorScaleFixtureTests
         string reference,
         string what)
     {
-        Run().ComposedAt(reference).Fill.ShouldBe(Rgba.Black, customMessage: what);
+        Run().ComposedAt(reference).Fill.ShouldBe(Rgba.FromRgb(0xFF, 0xEB, 0x9C), customMessage: what);
     }
 
     [Fact]

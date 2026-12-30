@@ -63,16 +63,12 @@ internal static class CfTwinKey
     /// <param name="right">The other side's.</param>
     /// <returns>Whether the two cover exactly the same cells.</returns>
     /// <remarks>
-    /// <para>§1's decomposition, verbatim: "let <c>L_row</c> be the sorted distinct values of every
-    /// range's <c>From.Row1</c> and <c>To.Row1 + 1</c> taken over <b>both</b> sides and
-    /// <c>L_col</c> the same for columns; each range covers a set of tiles of the grid those lines
-    /// cut, and the two sides are equal exactly when their tile sets are." So
-    /// <c>A1:A2 A3:A4</c> equals <c>A1:A4</c>, the order the ranges are written in never matters,
-    /// and overlap inside one side is absorbed.</para>
-    /// <para><b>No cell is materialised.</b> That is the whole reason §1 states the tiles: the
-    /// lines come from the corners, so at most <c>(2n)²</c> tiles exist for <c>n</c> ranges across
-    /// the two sides and a whole-column <c>xm:sqref</c> costs no more than a single-cell one. A
-    /// comparison over cell addresses would cost a million entries for one such range.</para>
+    /// <para>So <c>A1:A2 A3:A4</c> equals <c>A1:A4</c>, the order the ranges are written in never
+    /// matters, and overlap inside one side is absorbed.</para>
+    /// <para><b>No cell is materialised, and no grid either.</b> The comparison is made on the rows
+    /// where a range starts or ends, by counting columns (<see cref="CfRangeSweep"/>). §1 states the
+    /// same answer over the tiles the ranges' edges cut, which is <c>(2n)²</c> of them for <c>n</c>
+    /// ranges: a file can write enough ranges for a grid of that size to be gigabytes.</para>
     /// <para>Corners are read either way round, the same reading
     /// <see cref="CfRanges.Contains(CellRange, CellRef)"/> takes: FS-01 §4.1 orders them, but
     /// <see cref="CellRange"/> is a public struct a consumer can
@@ -93,31 +89,29 @@ internal static class CfTwinKey
             return left.Count == right.Count;
         }
 
-        Box[] leftBoxes = Boxes(left);
-        Box[] rightBoxes = Boxes(right);
-
-        long[] rowLines = Lines(leftBoxes, rightBoxes, rows: true);
-        long[] colLines = Lines(leftBoxes, rightBoxes, rows: false);
-
-        bool[,] leftTiles = Tiles(leftBoxes, rowLines, colLines);
-        bool[,] rightTiles = Tiles(rightBoxes, rowLines, colLines);
-
-        for (int row = 0; row < rowLines.Length - 1; row++)
+        // The two sides are equal exactly when, on every row, each covers as many columns as the two
+        // of them together do. All three counts change only where a range starts or ends, so the rows
+        // looked at are the ranges' own edges and never the cells between them.
+        CfRangeSweep[] sweeps = [new(left), new(right), new([.. left, .. right])];
+        while (sweeps[2].NextChange is long row)
         {
-            for (int column = 0; column < colLines.Length - 1; column++)
+            foreach (CfRangeSweep sweep in sweeps)
             {
-                if (leftTiles[row, column] != rightTiles[row, column])
-                {
-                    return false;
-                }
+                sweep.MoveTo(row);
+            }
+
+            if (sweeps[0].CoveredColumns != sweeps[2].CoveredColumns
+                || sweeps[1].CoveredColumns != sweeps[2].CoveredColumns)
+            {
+                return false;
             }
         }
 
         return true;
     }
 
-    /// <summary>One range with its corners ordered, and its two exclusive far edges.</summary>
-    private readonly record struct Box(long RowLo, long RowEnd, long ColLo, long ColEnd);
+    /// <summary><see cref="SameId"/> as the comparer a lookup by id takes.</summary>
+    internal static IEqualityComparer<string> IdComparer { get; } = new Ids();
 
     /// <summary>
     /// ASCII case folding: the twenty-six uppercase letters and nothing else. <c>char</c>
@@ -127,66 +121,21 @@ internal static class CfTwinKey
     private static char Fold(char character) =>
         character is >= 'A' and <= 'Z' ? (char)(character + ('a' - 'A')) : character;
 
-    private static Box[] Boxes(IReadOnlyList<CellRange> ranges)
+    private sealed class Ids : IEqualityComparer<string>
     {
-        var boxes = new Box[ranges.Count];
-        for (int at = 0; at < ranges.Count; at++)
+        public bool Equals(string? x, string? y) => SameId(x, y);
+
+        public int GetHashCode(string obj)
         {
-            CellRange range = ranges[at];
-
-            // long, so the exclusive far edge of a range ending at int.MaxValue is representable.
-            // FS-01 §4.2 refuses a token outside the sheet bounds, but CellRange is public.
-            long rowLo = Math.Min(range.From.Row1, range.To.Row1);
-            long rowHi = Math.Max(range.From.Row1, range.To.Row1);
-            long colLo = Math.Min(range.From.Col1, range.To.Col1);
-            long colHi = Math.Max(range.From.Col1, range.To.Col1);
-            boxes[at] = new Box(rowLo, rowHi + 1, colLo, colHi + 1);
-        }
-
-        return boxes;
-    }
-
-    /// <summary>§1's <c>L_row</c> or <c>L_col</c>: sorted distinct cut lines over both sides.</summary>
-    private static long[] Lines(Box[] left, Box[] right, bool rows)
-    {
-        var lines = new SortedSet<long>();
-        foreach (Box box in left)
-        {
-            lines.Add(rows ? box.RowLo : box.ColLo);
-            lines.Add(rows ? box.RowEnd : box.ColEnd);
-        }
-
-        foreach (Box box in right)
-        {
-            lines.Add(rows ? box.RowLo : box.ColLo);
-            lines.Add(rows ? box.RowEnd : box.ColEnd);
-        }
-
-        return [.. lines];
-    }
-
-    /// <summary>Which tiles of the shared grid one side covers.</summary>
-    private static bool[,] Tiles(Box[] boxes, long[] rowLines, long[] colLines)
-    {
-        bool[,] tiles = new bool[rowLines.Length - 1, colLines.Length - 1];
-        foreach (Box box in boxes)
-        {
-            // Every corner contributed a line, so each search finds one; the tiles between the two
-            // indices are the ones this range covers.
-            int rowFrom = Array.BinarySearch(rowLines, box.RowLo);
-            int rowTo = Array.BinarySearch(rowLines, box.RowEnd);
-            int colFrom = Array.BinarySearch(colLines, box.ColLo);
-            int colTo = Array.BinarySearch(colLines, box.ColEnd);
-
-            for (int row = rowFrom; row < rowTo; row++)
+            // A function of the characters alone, so that nothing about a run depends on the
+            // process's own string hash seed (FS-00 §3 R4).
+            int hash = obj.Length;
+            foreach (char character in obj)
             {
-                for (int column = colFrom; column < colTo; column++)
-                {
-                    tiles[row, column] = true;
-                }
+                hash = unchecked((hash * 31) + Fold(character));
             }
-        }
 
-        return tiles;
+            return hash;
+        }
     }
 }

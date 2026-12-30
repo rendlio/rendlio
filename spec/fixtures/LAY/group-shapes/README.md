@@ -24,10 +24,10 @@ the corpus half that looks like a real document, and it is never skipped.
 
 **What is drawn at this milestone.** RE-1162 phase 4a fills FS-03 §12's layer 7 with FS-19 §2's
 geometry, §3's transforms, §4's fills, §5's lines and §6's effects, and RE-1162 phase 5 adds §7's
-text bodies, so every member below whose outline or body FS-19 states is ink on the page —
-`Scaled Text`'s body included. No member states a gradient, so phase 4b's banding moves nothing in
-this golden, and **RE-1162 phase 6 (RE-1251) takes the final regeneration**. Layer 4 is the one the
-engine still emits nothing into.
+text bodies, so every member below whose outline or body FS-19 states is ink on the page — `Scaled
+Text`'s body included. No member states a gradient, so phase 4b's banding moves nothing in this
+golden, and **RE-1162 phase 6 (RE-1251) takes the final regeneration**. Layer 4 holds data bars and
+sparklines, and this workbook states none.
 
 ## The grid is stated, not measured
 

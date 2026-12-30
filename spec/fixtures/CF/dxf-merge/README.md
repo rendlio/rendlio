@@ -43,23 +43,16 @@ two readings cannot be confused for each other. **W2511**, and the occurrence is
 **D — dxf content outside the eleven facets (`D1`).** One dxf claiming `font.bold`,
 `font.underline`, `font.color` and `border.left` beside every kind of content §6 ignores: the font's
 `vertAlign`, `sz`, `name`, `family`, `charset` and `scheme`, the `alignment`, the `protection`, and
-the diagonal border. **Nine W2510s**, the claimed four still applied.
+the diagonal border. **Nine W2510s**, the claimed four still applied. Excel
+draws more of it than that: FS-04 Open 47.
 
 ## Ground truth
 
 FS-04 §6 in full, plus the W2510 and W2511 rows of the Warning-codes table and the `F-CF-dxf`
 registry entry. Targeted assertions in `tests/Rendlio.Layout.Tests/DxfMergeFixtureTests.cs`.
 
-**No golden IR yet, and RE-665 did not bring one.** That child assembled §7's pipeline —
-`CfSheetEvaluation`, the interval index, W2509, and `CfCellPaint`'s ops in §7's paint order — but §7
-iterates `sheet.RenderedCells`, which FS-03 §4 and §6 decide, and FS-03's pagination has not landed:
-nothing in the tree can say which cells of this sheet are on a printed page, so there is no page for
-the canonical serializer to write. What RE-665 pins here instead is
-`CfSheetEvaluationTests.Two_pipelines_over_one_fixture_emit_and_report_identically` (the determinism
-half, over the emitted facets rather than the ops) and `CfDisplayFormatTests`, which takes this
-workbook's `numFmt` claim through the wiring FS-03's cell pass will consume — including the two extra
-codes the parent named, a thousands code and a date code, each arriving as a real §6 claim on this
-file's own dxf.
+**`expected.ir.json`** is the canonical IR of this workbook's pages, written by `CfPageTests` and compared
+with them in three cultures.
 
 The `numFmt` claim is asserted end to end through `Rendlio.NumberFormats` — the base code and the
 claimed code are both compiled and both used to format `B1`'s cached value — rather than by
@@ -86,9 +79,9 @@ and the loud `cellXfs` entry is an ordinary style. Four of them were the ones wo
 than arguing, because Excel does not write any of them itself: the two cleared toggles, the gradient
 dxf, and the `scheme` element on a differential font in a package that has no theme part.
 
-That is also the whole of what was measured. The composed facet values were **not** read back out of
-Excel, and no assertion in this tree rests on Excel having agreed with them — FS-04 §6 is the
-requirement, and every expectation below is read off the section.
+Each rule states the formula Excel writes beside its type, and each solid fill its `bgColor`, which is
+where Excel reads it (FS-04 §6). The composed values of `A1`, `A2` and `C1`'s border were compared with
+Excel's own page on 2026-12-29 (*Against Excel's page*).
 
 ## Expectation at this milestone
 
@@ -102,6 +95,15 @@ requirement, and every expectation below is read off the section.
   times, one per ignored facet.
 - `F-CF-dxf` is recorded once per rule whose dxf states content — `rendered` for the four that
   compose faithfully, `approximated` for the gradient rule and the ignoring rule.
+
+## Against Excel's page
+
+Measured on 2026-12-29 against Excel's export of these bytes (build 16.0.20625): structural similarity
+of page 1, with Excel's own column widths and row heights put under this engine's page, because the
+grid is another module's. The whole page: **0.997**. The box round everything on it that is not text —
+fills, borders, bars, icons, sparklines: **0.905**. What is missing is `C1`'s gradient, which is one
+colour here (W2511), and what Excel draws of `D1`'s format beyond FS-04 §6 (W2510, Open 47); then the
+weight of the borders. With the text the box is 0.806: the letters are Carlito's and not Calibri's.
 
 ## Rebuilding
 

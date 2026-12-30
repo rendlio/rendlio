@@ -118,17 +118,16 @@ public sealed class CfCompositionTests
     }
 
     [Fact]
-    public void A_pattern_dxf_fill_takes_FS_01s_own_M1_reading_of_the_same_element()
+    public void A_solid_dxf_fill_is_its_background_colour_and_another_pattern_is_FS_01s_blend()
     {
-        // Only the gradient arm departs from FS-01 §6.5. A patternFill inside a dxf is the fills
-        // table's element read by the same reader, so §6.5's M1 treatment — the foreground for
-        // `solid`, the coverage blend for the other seventeen — is the value, and duplicating that
-        // arithmetic here would be a second copy of FS-01's table.
-        var solid = new Fill.Pattern(PatternType.Solid, Rgba.FromRgb(0x12, 0x34, 0x56), Rgba.White);
+        // Excel's own export of seven spellings of one dxf fill: `solid` paints bgColor, the other way
+        // round from a cell's own fill, and a pattern that is not solid blends the two as §6.5 does.
+        var solid = new Fill.Pattern(PatternType.Solid, Rgba.FromRgb(0x12, 0x34, 0x56), Rgba.FromRgb(0x65, 0x43, 0x21));
         var trellis = new Fill.Pattern(PatternType.DarkTrellis, Rgba.Black, Rgba.White);
 
-        CfComposition.SolidOf(solid).ShouldBe(solid.M1Solid);
+        CfComposition.SolidOf(solid).ShouldBe(solid.Background);
         CfComposition.SolidOf(trellis).ShouldBe(trellis.M1Solid);
+        CfComposition.SolidOf(Fill.None).ShouldBeNull();
     }
 
     [Fact]
@@ -236,7 +235,7 @@ public sealed class CfCompositionTests
         // ScaleFill is §5.8's member and nothing else. A winning fill claim that names a dxf takes
         // the dxf's colour — the two are exclusive by construction (CfEvaluator sets one or the
         // other), and a claim carrying both must not silently prefer the scale's.
-        DxfRecord dxf = Dxf() with { Fill = new Fill.Pattern(PatternType.Solid, Rgba.Black, Rgba.White) };
+        DxfRecord dxf = Dxf() with { Fill = new Fill.Pattern(PatternType.Solid, Rgba.White, Rgba.Black) };
         var claim = new CfFacetClaim(CfFacet.Fill, Rule(), dxf, Rgba.FromRgb(0xF8, 0x69, 0x6B));
 
         Compose(claim).Fill.ShouldBe(Rgba.Black);
@@ -405,7 +404,7 @@ public sealed class CfCompositionTests
                 Loud with { Underline = UnderlineKind.SingleAccounting }),
             (CfFacet.FontColor, WithFont(DxfFont.None with { Color = colour }), Loud with { FontColor = colour }),
             (CfFacet.Fill,
-                Dxf() with { Fill = new Fill.Pattern(PatternType.Solid, colour, Rgba.White) },
+                Dxf() with { Fill = new Fill.Pattern(PatternType.Solid, Rgba.White, colour) },
                 Loud with { Fill = colour }),
             (CfFacet.BorderLeft, WithBorder(DxfBorder.None with { Left = claimed }), Loud with { Left = claimed }),
             (CfFacet.BorderRight, WithBorder(DxfBorder.None with { Right = claimed }), Loud with { Right = claimed }),
@@ -434,7 +433,7 @@ public sealed class CfCompositionTests
             (CfFacet.FontStrike, WithFont(DxfFont.None with { Strike = true })),
             (CfFacet.FontUnderline, WithFont(DxfFont.None with { Underline = UnderlineKind.Single })),
             (CfFacet.FontColor, WithFont(DxfFont.None with { Color = colour })),
-            (CfFacet.Fill, Dxf() with { Fill = new Fill.Pattern(PatternType.Solid, colour, Rgba.White) }),
+            (CfFacet.Fill, Dxf() with { Fill = new Fill.Pattern(PatternType.Solid, Rgba.White, colour) }),
             (CfFacet.BorderLeft, WithBorder(DxfBorder.None with { Left = edge })),
             (CfFacet.BorderRight, WithBorder(DxfBorder.None with { Right = edge })),
             (CfFacet.BorderTop, WithBorder(DxfBorder.None with { Top = edge })),

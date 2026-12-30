@@ -164,7 +164,6 @@ public sealed class HiddenRowExtentFixtureTests
         sheet,
         LayoutFixtures.DefinedNames(LayoutFixtures.HiddenRowExtent),
         LayoutFixtures.Styles(LayoutFixtures.HiddenRowExtent),
-        NoConditionalFormatFacets.Instance,
         NoDrawingFacets.Instance,
         report);
 }

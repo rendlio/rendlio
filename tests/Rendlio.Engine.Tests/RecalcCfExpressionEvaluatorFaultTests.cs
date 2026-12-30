@@ -91,8 +91,8 @@ public sealed class RecalcCfExpressionEvaluatorFaultTests
     [Fact]
     public void A_fault_at_one_cell_travels_out_beside_a_null_value()
     {
-        // The same mapping through the member FS-03 §4.2(d)'s sweep calls, where the caller has one
-        // cell and no list to truncate. Both are needed: the two are separate `out` parameters
+        // The same mapping through the single-cell member, whose caller has one cell and no list to
+        // truncate. Both are needed: the two are separate `out` parameters
         // filled by separate statements, and FS-04 reaches the seam through both.
         using ResourceGovernor governor = Governor();
         using FaultingRecalcEngine engine = Faulting();

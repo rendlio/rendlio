@@ -95,8 +95,8 @@ having stopped working on the sheet.
 
 FS-04 §5.5 as Open 5 left it — `k = @rank` on the plain branch, `k = max(1, floor(n × rank / 100))`
 on the percent one, a stated zero taken literally on both — with OPEN-26 cited for the rank-less
-rule. Targeted assertions in `tests/Rendlio.Layout.Tests/Top10VariantsFixtureTests.cs`; no golden IR,
-because this front produces resolved facets rather than display-list ops. The arithmetic at
+rule. Targeted assertions in `tests/Rendlio.Layout.Tests/Top10VariantsFixtureTests.cs`; what a matched rule
+puts on a page is `CfPageTests`' subject, over other fixtures. The arithmetic at
 magnitudes no workbook can carry is in `tests/Rendlio.Layout.Tests/CfTop10Tests.cs`.
 
 ## Provenance
@@ -126,6 +126,14 @@ where one rule owns one column.
 - The other ten rules are reported `F-CF-top10` `rendered`, once per rule.
 - Evaluating the sheet raises no warning — §5.5 owns no warning code — and the run lands at FS-09
   §4's `unsupported-content` verdict, exit 2, on the strength of that one refused rule.
+
+## Against Excel's page
+
+Measured on 2026-12-29 against Excel's export of these bytes (build 16.0.20625): structural similarity
+of page 1, with Excel's own column widths and row heights put under this engine's page, because the
+grid is another module's. The whole page: **0.996**. The box round everything on it that is not text —
+fills, borders, bars, icons, sparklines: **0.989**. With the text the box is 0.925: the letters are
+Carlito's and not Calibri's.
 
 ## Rebuilding
 

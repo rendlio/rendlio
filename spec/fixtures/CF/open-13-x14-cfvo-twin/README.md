@@ -2,9 +2,9 @@
 
 **This is an oracle-probe input, not a render fixture.** Nothing asserts what Rendlio draws for it.
 
-**This one has not been run, and must not be run ad-hoc.** It is **authored and queued to the FS-13
-oracle rig** — see "Why this is queued" below. Until rig results land, FS-04 Open 13's documented
-fallback stands unchanged.
+**Answered on 2026-12-29** (Excel 16.0.20625, `tools/oracle-probe/fs04-cf-paint-author.py`): `autoMin` over a classic `min` and `autoMax` over a classic
+`max` count, and no other threshold of a twin does. FS-04 §1 states it. The sections below are the
+question as it was put.
 
 **Registered under:** `F-CF-cfvo-formula` (FS-04 — "formula-typed cfvo thresholds (external
 engine)"), which is the assignment FS-04's own *"Which fixtures `spec/features.yaml` lists, and
@@ -152,6 +152,14 @@ tracked deterministic packer — zip entries in fixed order, every entry timesta
 It is the only probe input in the `CF/open-*` family with two sheets. It has to be: the row names
 two twin shapes, and putting them on one sheet would make every bar on it answer two questions at
 once.
+
+## Against Excel's page
+
+Measured on 2026-12-29 against Excel's export of these bytes (build 16.0.20625): structural similarity
+of page 1, with Excel's own column widths and row heights put under this engine's page, because the
+grid is another module's. The whole page: **0.997**. The box round everything on it that is not text —
+fills, borders, bars, icons, sparklines: **0.998**. With the text the box is 0.939: the letters are
+Carlito's and not Calibri's.
 
 ## Rebuilding
 

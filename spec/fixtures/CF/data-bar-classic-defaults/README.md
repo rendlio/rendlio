@@ -64,10 +64,15 @@ side of the same pair.
 
 ## Expectation at this milestone
 
-Exit **0**. Every rule is representable and the parse is faithful, so there is no warning and no
-`F-CF-*` occurrence — CF *parsing* is report-invisible for the same reason
-`PARSE/cf-blocks-parse` is (that fixture's README §"Why that feature and not an `F-CF-*` one"):
-the `F-CF-*` ids belong to FS-04's evaluation front, which has not landed.
+The parse is faithful, and what these tests assert is its result. What the same bytes look like on a page
+is `CF/data-bar-classic`'s, whose workbook is this one.
+
+## Against Excel's page
+
+Measured on 2026-12-29 against Excel's export of these bytes (build 16.0.20625): structural similarity
+of page 1, with Excel's own column widths and row heights put under this engine's page, because the
+grid is another module's. The whole page: **0.996**. The box round everything on it that is not text —
+fills, borders, bars, icons, sparklines: **0.992**.
 
 ## Rebuilding
 

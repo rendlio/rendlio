@@ -155,9 +155,8 @@ public static class LayoutProbe
     /// </param>
     /// <param name="limits">The FS-12 §5 registry for the run — the same two caps a conversion is charged.</param>
     /// <param name="cfReferenceDate">
-    /// FS-04 §5.7's <b>R</b>. It reaches pagination, so it is a parameter rather than a constant:
-    /// §4.2(d) paginates a CF sheet over its painted bounds, and a time-period rule's bounds move
-    /// with R. <see cref="CfReferenceDate.DeterministicReferenceDate"/> is the value a deterministic
+    /// FS-04 §5.7's <b>R</b>, which a conversion takes as an input and a probe of the same run states
+    /// alike. <see cref="CfReferenceDate.DeterministicReferenceDate"/> is the value a deterministic
     /// run uses.
     /// </param>
     /// <returns>One record per printed page, ascending by <see cref="ProbePage.PageNumber"/>.</returns>

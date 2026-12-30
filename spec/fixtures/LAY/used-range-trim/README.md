@@ -1,20 +1,21 @@
 # LAY/used-range-trim
 
-**Exercises:** FS-03 §4.2 — used-range trimming when a sheet declares no print area: the
-significance predicate (a), (b) and (c), the normative row/column carve-out, and the range from
-`A1` that they end.
+**Exercises:** FS-03 §4.2 — the block that is printed when a sheet declares no print area: the
+significance predicate (a), (b) and (c), the normative row/column carve-out, and the block from `A1`
+to the last cell that counts.
 
 **Registered under:** `F-LAY-used-range` (FS-03 — "used-range trimming").
 
 ## Intent
 
-One sheet, `Used`. Every cell in it is there to fall on one side of §4.2's predicate. Those of
-columns H, J and K that must **not** count sit past the answer's edge, so a predicate that counted one
-would move it; the others are asked one by one (assertion 4).
+One sheet, `Used`. Every cell in it is there to fall on one side of §4.2's predicate. The block
+starts at `A1` whatever the first cell that counts is, so only the right and the bottom edge can say
+which cells counted: `J8` and `K3` lie outside both answers, and the cells further up and to the left
+are asserted one at a time (*Assertions* 3).
 
 | ref | what the cell is | significant? | why |
 |---|---|---|---|
-| — | row 1 is absent entirely | — | the range begins at `A1` all the same: Excel prints the empty rows and columns before the first cell |
+| — | row 1 is absent entirely | — | an empty first row, which is printed all the same |
 | `A2` | blank, `s="1"` — a font-only `xf` | **no** | (b): "font-only or number-format-only styling does not count" |
 | `B2` | blank, no `@s`; **row 2** carries `s="3" customFormat="1"` | **no** | the carve-out: a row default style never makes its cells significant |
 | `A3` | blank, `s="2"` — a number-format-only `xf` | **no** | (b), the other half of the same clause |
@@ -23,18 +24,21 @@ would move it; the others are asked one by one (assertion 4).
 | `D4` | inline string `Alpha` | yes | (a) |
 | `E4` | `<v>42</v>` | yes | (a), a cached value |
 | `C5` | blank, `s="3"` — solid fill, nothing else | yes | (b), fill `patternType ≠ none` |
-| `G6` | blank, `s="4"` — a thin bottom edge, nothing else | yes | (b), one of the four borders — the answer's **right** edge |
+| `G6` | blank, `s="4"` — a thin bottom edge, nothing else | yes | (b), one of the four borders |
 | `E7` | inline string of one space | yes | (a), "whitespace-only counts" |
-| `H8` | inline string with no characters (`<t/>`) | **no** | (a) asks for *non-empty* text |
+| `H8` | inline string with no characters (`<t/>`) | yes | (a), an empty text is a value — the answer's **right** edge |
 | `J8` | blank, `s="5"` — a **diagonal** stroke, nothing else | **no** | (b) says "any of its **four** borders"; the diagonal is a fifth side |
 | `D9` | inline string `Merged`, anchor of `D9:E10` | yes | (a); and (c) carries the merge's own extent, which is the answer's **bottom** edge |
 
-The sheet addresses `A2:K10`. **The used range is `A1:G10`**: it begins at `A1`, before the first
-cell, and leaves out columns H, J and K, which hold nothing that counts.
+The sheet addresses `A2:K10`. **The printed block is `A1:H10`**: columns J and K are left out, and the
+last row is the merge's.
 
-§4.2's remaining two clauses are not exercised by this workbook and cannot be: (d) needs FS-04's
-evaluated conditional-formatting facets, which the engine does not produce yet, and (e) is M1S
-drawing anchors. Both are asserted at the seam instead — see *Assertions*.
+That the block starts at `A1` and that an empty text counts are what Excel prints, measured on
+2026-12-29 with build 16.0.20625 (`tools/oracle-probe/fs04-cf-paint-author.py`, sheets `LeadValue`,
+`LeadFill`, `EndFormula` and `EndText`).
+
+§4.2's remaining two clauses are not exercised by this workbook: (d) is a cell that shows a sparkline
+and (e) a drawing anchor.
 
 ## Provenance
 
@@ -55,9 +59,8 @@ the fixture once, as `Rendlio.Model` records — the rows, the cells, the merge,
 the style table — and serialises those records to the package. Nothing is transcribed twice, so the
 workbook a reader opens and the model the assertions run over cannot come apart.
 
-**No Excel ground truth is claimed for the assertions and none is needed:** §4.2 states the
-predicate in full, clause by clause, and every assertion below is that predicate applied to this
-sheet. What desktop Excel does with the bytes is recorded separately in
+§4.2 states the predicate in full, clause by clause, and every assertion below is that predicate
+applied to this sheet. What desktop Excel does with the bytes is recorded separately in
 [`spec/excel-verdicts.json`](../../../excel-verdicts.json).
 
 The one place §4.2 is silent is a `gradientFill`, whose element states no `patternType` at all:
@@ -75,7 +78,7 @@ span with a `@style`, a row with `@customFormat`, inline strings, one `mergeCell
 theirs.
 
 An **empty** `<t/>` inside an `<is>` (cell `H8`) and a `<c>` element with a style and no value are
-both deliberate and both load cleanly — they are what §4.2(a)'s "non-empty" clause and §4.2(b)'s
+both deliberate and both load cleanly — they are what §4.2(a)'s empty text and §4.2(b)'s
 "cell-level `@s`" are asserted against, so a package Excel repaired would take the fixture's
 subject with it.
 
@@ -83,37 +86,25 @@ subject with it.
 
 `tests/Rendlio.Layout.Tests/UsedRangeTrimFixtureTests.cs`:
 
-1. The sheet's print rectangles are exactly one rectangle, `A1:G10`, sourced from §4.2 rather than
+1. The sheet's print rectangles are exactly one rectangle, `A1:H10`, sourced from §4.2 rather than
    §4.1.
-2. `F-LAY-used-range` is recorded `rendered` once, located at `A1:G10`; nothing else is recorded
+2. `F-LAY-used-range` is recorded `rendered` once, located at `A1:H10`; nothing else is recorded
    and no warning is raised.
-3. The answer begins above the first addressed row and ends before the last addressed column, and
-   the merge is what carries the bottom past the last addressed row.
-4. **A per-cell census**: each of the thirteen cells above, alone in its own row and with the
+3. **A per-cell census**: each of the thirteen cells above, alone in its own row and with the
    sheet's `cols` span still in place, is significant or not exactly as the table says. The census
    is compared to the sheet in both directions, so a cell the fixture gains without an expectation
    fails, and so does an expectation for a cell the fixture no longer carries.
-5. Removing the `mergeCells` element moves the bottom edge from row 10 to row 9 — (c) is
+4. Removing the `mergeCells` element moves the bottom edge from row 10 to row 9 — (c) is
    load-bearing rather than incidental.
 
 `tests/Rendlio.Layout.Tests/PrintRegionsTests.cs` carries the paired A/Bs underneath the census —
-for every exclusion, the same styling moved somewhere the rule *does* count — plus the two clauses
-this workbook cannot state: the conditional-formatting seam of (d), which extends the rectangle
-when a provider answers and is empty at this milestone, and the argument contract.
+for every exclusion, the same styling moved somewhere the rule *does* count — and the clause of the
+sparkline's cell.
 
 ## Expectation at this milestone
 
-**`expected.ir.json` is here** — both of the things it waited on have landed: FS-01 §6's style
-resolution over a parsed workbook, and §12's page assembly (RE-657), which turns a print rectangle
-into an IR page.
-
-**The style-only fill is now ink, which is what makes this golden say something the assertions
-cannot.** One US Letter page, and the last `fillRect` on it — `(146.4, 114)` sized
-`48 × 15`, `#fff2ccff` — is the cell that carries a fill and **no value**, the one whose whole job
-here is to extend §4.2's rectangle. Until §12's layer 3 landed, that cell's effect on the range was
-observable only as the range's own numbers; now the reason the range reaches it is drawn on the page.
-The six before it are row 2's: its default style makes no cell significant, and is painted all the
-same, because the row is on the page. Beside them the golden holds one `line` in the workbook's own
-border colour (layer 5), and four `text` ops — including the whitespace-only cell, which draws a
-single space rather than nothing. No row is grown by §3.2 (no `F-LAY-row-auto` occurrence), so **OPEN-3** cannot re-baseline
-it.
+**`expected.ir.json`** is one US Letter page. Row 2's own style fills `B2:H2`: seven `fillRect` ops in
+`#fff2ccff`, because those cells are inside the block now, although none of them made it. The eighth is
+`C5`, which carries a fill and **no value**. Beside them the golden holds one `line` in the workbook's
+own border colour (layer 5) and four `text` ops, the cell of one space among them. No row is grown by
+§3.2 (no `F-LAY-row-auto` occurrence), so **OPEN-3** cannot re-baseline it.

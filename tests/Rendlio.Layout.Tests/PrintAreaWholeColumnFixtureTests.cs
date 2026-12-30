@@ -115,7 +115,6 @@ public sealed class PrintAreaWholeColumnFixtureTests
                 LayoutFixtures.Worksheets(Fixture)[index],
                 [],
                 LayoutFixtures.Styles(),
-                NoConditionalFormatFacets.Instance,
                 NoDrawingFacets.Instance,
                 LayoutReport.Builder());
 
@@ -198,7 +197,6 @@ public sealed class PrintAreaWholeColumnFixtureTests
         LayoutFixtures.Worksheets(Fixture)[sheetIndex],
         LayoutFixtures.DefinedNames(Fixture),
         LayoutFixtures.Styles(),
-        NoConditionalFormatFacets.Instance,
         NoDrawingFacets.Instance,
         report);
 }

@@ -261,9 +261,9 @@ public sealed class CfExpressionMatchingTests
         // painted range reads as a rendering defect rather than as a refusal."
         //
         // The pass gets that for free — a 0-length return truncates its cell list to nothing — and
-        // FS-03 §4.2(d)'s sweep does not: it asks one cell at a time and memoises each answer as it
-        // goes, so the cells before the fault are already held and already painting. This is the one
-        // caller for which the unit rule has to be carried out rather than fall out.
+        // a caller that asks one cell at a time does not: each answer is memoised as it goes, so the cells
+        // before the fault are already held and already painting. There the unit rule has to be carried
+        // out rather than fall out.
         CfFakeExpressionEvaluator fake = new CfFakeExpressionEvaluator()
             .Defaulting(new CellValue.Boolean(true))
             .FaultingAt(Condition, A1.Parse("A2"));

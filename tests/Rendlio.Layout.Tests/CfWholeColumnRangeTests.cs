@@ -97,7 +97,7 @@ public sealed class CfWholeColumnRangeTests
         // rules, three entries — and the two rectangles interleaved with them contribute none, so the
         // count is the number of whole-column rules rather than the number of rules.
         CfRunResult run = Run();
-        CfRule rule = Applied(run);
+        CfRule rule = Applied();
 
         IReadOnlyList<ReportWarning> warnings = Collect(
             rule with { Priority = 1, Ranges = [WholeColumn] },
@@ -113,13 +113,13 @@ public sealed class CfWholeColumnRangeTests
     public void A_rule_the_module_does_not_apply_raises_nothing_which_is_Open_33s_documented_fallback()
     {
         // FS-04 Open 33. The row's "when" column names a property of the @sqref alone, while W2509's
-        // own template says the range was "EVALUATED over rendered cells only" — and a rule §5.10
+        // own template says the range was "EVALUATED over rendered cells only" — and a rule §4
         // withheld is not evaluated over anything. The fallback implemented is the template's reading:
         // the rule is already recorded `unsupported` under its own feature, and a second entry saying
         // where it was evaluated would describe a walk that did not happen.
         //
-        // The refusal used is §5.10's unknown-set arm, because it is settled from the rule alone and
-        // needs no cell: an @iconSet outside §5.10's table is W2508 and "rule not applied".
+        // The refusal used is a threshold without a value, because it is settled from the rule alone and
+        // needs no cell: W2505 and "rule not applied".
         CfRunResult run = Run();
         CfRule icons = run.Rules.First(static rule => rule.Type == CfRuleType.IconSet);
         IconSetSpec set = icons.IconSet.ShouldNotBeNull();
@@ -128,10 +128,10 @@ public sealed class CfWholeColumnRangeTests
         {
             Priority = 1,
             Ranges = [WholeColumn],
-            IconSet = set with { SetName = "9NotASet" },
+            IconSet = set with { Cfvos = [set.Cfvos[0], new Cfvo(CfvoType.Num, null, Gte: true, Formula: null), set.Cfvos[2]] },
         });
 
-        Codes(refused).ShouldBe([CfWarnings.UnknownIconSet]);
+        Codes(refused).ShouldBe([CfWarnings.MalformedCfvo]);
 
         // And its control, which is what makes the silence above the refusal rather than the range:
         // the same rule over the same whole column, with the set it came out of the parse with.
@@ -174,14 +174,14 @@ public sealed class CfWholeColumnRangeTests
     private static CfRunResult Run() => CfRun.Of(CfFixtureNames.PriorityStop);
 
     /// <summary>
-    /// A rule the module applies — <c>notContainsBlanks</c> with a resolvable dxf — so a silence in
-    /// the tests above is about the range and not about a refusal.
+    /// A rule the module applies — a <c>cellIs</c> with a resolvable dxf — so a silence in
+    /// the tests above is about the range and not about a refusal. It names no cell of its own, so it is
+    /// the same rule over every range.
     /// </summary>
-    private static CfRule Applied(CfRunResult run) =>
-        run.Rules.First(static rule => rule.Type == CfRuleType.NotContainsBlanks && rule.DxfId == 0);
+    private static CfRule Applied() => CfTestRules.Positive("A1", "A1", dxfId: 0);
 
     private static CfRule[] Ranged(params CellRange[] ranges) =>
-        [Applied(Run()) with { Priority = 1, Ranges = ranges }];
+        [Applied() with { Priority = 1, Ranges = ranges }];
 
     /// <summary>
     /// The warnings collecting one sheet's rules records — FS-04 §3's pass, over a sheet whose only

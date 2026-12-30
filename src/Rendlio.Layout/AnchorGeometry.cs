@@ -258,8 +258,7 @@ internal static class AnchorGeometry
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>A seam, shaped exactly like <see cref="IConditionalFormatFacets"/>'s</b> and for the same
-/// reason: §4.2 unions rectangles, so a rectangle is the whole of what a clause contributes, and
+/// <b>A seam</b>: §4.2 unions rectangles, so a rectangle is the whole of what a clause contributes, and
 /// the two implementations are the A/B that shows the clause doing something.
 /// <see cref="DrawingAnchorBounds"/> is §14 applied to the sheet's frames;
 /// <see cref="NoDrawingFacets"/> is the fixed point a workbook whose drawings were never opened
@@ -302,7 +301,7 @@ internal sealed class NoDrawingFacets : IDrawingFacets
     public CellRange? AnchorBounds(Sheet sheet)
     {
         // Guarded even though the answer never depends on it — the argument contract is the
-        // interface's, for the reason NoConditionalFormatFacets gives.
+        // interface's, and a null tolerated here would fail inside a real implementation instead.
         ArgumentNullException.ThrowIfNull(sheet);
         return null;
     }

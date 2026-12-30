@@ -114,9 +114,8 @@ measured one. OPEN-48's discovery task is written against exactly these two shee
    and no `approximated` occurrence: the clip shrank both areas and shrinking is not a deviation.
 4. No `W3021` and no warning at all beyond FS-06 §3's metric substitution, which every LAY fixture
    raises once.
-5. The same two sheets with their names taken away print `B4:D43` and `C5:F6` — §4.2's trimmed
-   rectangles — so neither expected rectangle above could have come from a trim, and each differs
-   from its used range on both axes.
+5. The same two sheets with their names taken away print `A1:D43` and `A1:F6` — §4.2's blocks — so
+   neither expected rectangle above could have come from the automatic range.
 6. The un-intersected area — `A1:H1048576`, what FS-01 §4.6 hands §4.1 — paginates past
    `RENDLIO_MAX_PAGES`, which is why the clip is what makes this fixture's golden exist.
 7. The names' texts and their parsed `NameArea`s say the same thing, kind included: this test project

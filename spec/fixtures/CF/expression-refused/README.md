@@ -195,6 +195,17 @@ reaches exit 2. **Eleven of the twelve, on the build measured at the seam** — 
 answers" below records the twelfth, row 6, which this build does not refuse; it changes neither the
 `unsupported` occurrences nor the exit code, and it is filed.
 
+## Against Excel's page
+
+Measured on 2026-12-29 against Excel's export of these bytes (build 16.0.20625): structural similarity
+of page 1, with Excel's own column widths and row heights put under this engine's page, because the
+grid is another module's. The whole page: **0.994**. The box round everything on it that is not text —
+fills, borders, bars, icons, sparklines: **0.888**. What is missing is the rules whose condition or
+threshold is a formula: a build from source has no native formula library (FS-11 §2.7), each such rule
+is reported as not evaluated, W2502, and nothing of it is drawn. Some of them stay refused with the
+library: that is this fixture's subject. With the text the box is 0.855: the letters are Carlito's and
+not Calibri's.
+
 ## Rebuilding
 
 ```bash

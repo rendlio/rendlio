@@ -4,157 +4,142 @@ using Rendlio.Model;
 namespace Rendlio.Layout;
 
 /// <summary>
-/// FS-04 §5.10's rendering paragraph: the box one CF icon is drawn into, and the four constants
-/// that place it.
+/// FS-04 §5.10's rendering paragraph: how large one CF icon is, where it sits in its cell, how much of
+/// it the cell shows, and how far it moves the value beside it.
 /// </summary>
 /// <remarks>
-/// <para><b>Measured, not provisional.</b> Every number here came off the Open 7 probe's exported
-/// page (the unpublished oracle-probe record <c>FS-04-open-1-8</c> §8) except the 1.5 pt gap in
-/// <see cref="TextGapPt"/>, which that probe could not reach and which §5.10 carries forward as
-/// Open 18. They are spelled digit for digit as §5.10 spells them rather than derived from one
-/// another, for the reason <see cref="LayoutConstants"/> gives about two spellings of one constant
-/// — and they live here rather than there because that type is FS-03's table and these are FS-04's.
-/// </para>
-/// <para><b>Internal, like FS-03's own constants.</b> Open 7's resolution records a residual — the
-/// clamp is 0.96 device pixels at 96 dpi and Excel snapped every row pitch to whole pixels in that
-/// export, so these may yet turn out to be display-dependent. A number that may move is a number
-/// that must not be on a published surface. Every consumer is a sibling inside this assembly:
-/// FS-03 §12's layer 6 paints the glyph and FS-03 §8's text placement reads
-/// <see cref="TextShiftPt"/>.</para>
-/// <para><b>What it does not decide.</b> The cell rectangle is FS-03's (FS-00 §6, FS-03 §9) and
-/// arrives as an argument; whether the glyph is drawn at all, and which one, is
-/// <see cref="CfIconSelection"/>'s.</para>
+/// <para><b>Measured</b>, on Excel's own export (build 16.0.20625, workbook
+/// <c>tools/oracle-probe/fs04-cf-paint-author.py</c>): seven font sizes from 6 to 36 pt, four row
+/// heights, four vertical alignments, nine column widths. Excel places the glyph on a grid of 0.12 pt,
+/// which is the accuracy of every number here.</para>
+/// <para><b>The glyph grows with the font.</b> 12 pt, which earlier readings took for a constant, is
+/// what the default 11 pt font gives.</para>
+/// <para>Internal: every consumer is a sibling in this assembly.</para>
 /// </remarks>
 internal static class CfIconBox
 {
+    /// <summary>What §5.10 adds to the font size to get the side of the glyph's square box: 1 pt.</summary>
+    internal const double SideOverFontPt = 1.0;
+
+    /// <summary>§5.10's <c>top</c> inset: the box's top edge below the cell's, in points.</summary>
+    internal const double TopInsetPt = 2.04;
+
+    /// <summary>How far below the exact middle §5.10's <c>center</c> puts the box, in points.</summary>
+    internal const double CenterDropPt = 0.72;
+
+    /// <summary>How far above the cell's top edge the glyph may still show, in points.</summary>
+    internal const double ShownAbovePt = 0.36;
+
+    /// <summary>What §5.10 cuts off before the cell's right and bottom edges, in points.</summary>
+    internal const double ShownInsetPt = 0.48;
+
     /// <summary>
-    /// FS-04 §5.10's icon side, <b>12 pt</b> — the box's width outright, and the ceiling on its
-    /// height.
+    /// §5.10's <c>bottom</c> inset by font size: the box's bottom edge above the cell's. No line runs
+    /// through the seven readings, so the table is the rule and a size between two of them is
+    /// interpolated.
     /// </summary>
+    private static readonly (double FontPt, double InsetPt)[] BottomInsets =
+        [(6, 2.40), (8, 1.80), (11, 0.96), (14, 1.20), (18, 1.08), (24, 1.44), (36, 2.16)];
+
+    /// <summary>The side of the glyph's box — and how far the glyph moves left-aligned text.</summary>
+    /// <param name="fontSizePt">The size of the cell's font.</param>
+    /// <returns>The side in points.</returns>
     /// <remarks>
-    /// One constant for both because §5.10 states one number for both: "a box <b>12 pt wide</b> and
-    /// <c>min(12 pt, cellHeight − 0.72 pt)</c> <b>tall</b>". The box is therefore not a square in a
-    /// row too short for it — the width does not clamp, and Excel re-rasterises the glyph into the
-    /// reduced height rather than shrinking it, which the probe read off the placed image's own
-    /// pixel dimensions (22×22 of 24×24 tall against 22×17 of 24×17 short).
+    /// One number for both, because Excel leaves no gap of its own between the two: the value starts
+    /// where it would have started, plus the box (Open 18, resolved).
     /// </remarks>
-    internal const double SidePt = 12.0;
+    internal static double SidePt(double fontSizePt) => fontSizePt + SideOverFontPt;
 
-    /// <summary>
-    /// FS-04 §5.10's height clamp, <b>0.72 pt</b>: the box is <c>cellHeight − 0.72 pt</c> tall
-    /// wherever that is under <see cref="SidePt"/>.
-    /// </summary>
-    internal const double HeightClampPt = 0.72;
+    /// <summary>§5.10's leading inset: the box's left edge from the cell's.</summary>
+    /// <param name="fontSizePt">The size of the cell's font.</param>
+    /// <returns>The inset in points — 0.96 at the default 11 pt.</returns>
+    internal static double LeadingInsetPt(double fontSizePt) => Math.Max(0d, (0.12 * fontSizePt) - 0.36);
 
-    /// <summary>FS-04 §5.10's leading inset, <b>0.9 pt</b> from the cell's leading edge.</summary>
-    internal const double LeadingInsetPt = 0.9;
+    /// <summary>§5.10's <c>bottom</c> inset for a font size.</summary>
+    /// <param name="fontSizePt">The size of the cell's font.</param>
+    /// <returns>The inset in points — 0.96 at the default 11 pt.</returns>
+    internal static double BottomInsetPt(double fontSizePt)
+    {
+        (double font, double inset) = BottomInsets[0];
+        foreach ((double nextFont, double nextInset) in BottomInsets)
+        {
+            if (fontSizePt <= nextFont)
+            {
+                return nextFont == font
+                    ? nextInset
+                    : inset + ((nextInset - inset) * (fontSizePt - font) / (nextFont - font));
+            }
 
-    /// <summary>
-    /// FS-04 §5.10's <c>bottom</c> inset, <b>1.08 pt</b>: the box's bottom edge sits that far above
-    /// the cell's.
-    /// </summary>
-    /// <remarks>
-    /// Constant at every row height while <see cref="HeightClampPt"/> frees only 0.72 pt, so the
-    /// two do not fit in a short row and the box overhangs the cell's top edge. §5.10 measured that
-    /// overhang at 0.36 pt at both 9 pt and 12 pt and states it is drawn whole; <see cref="Of"/>
-    /// reproduces it from the arithmetic rather than special-casing it, and nothing here clips.
-    /// </remarks>
-    internal const double BottomInsetPt = 1.08;
+            (font, inset) = (nextFont, nextInset);
+        }
 
-    /// <summary>
-    /// FS-04 §5.10's <c>top</c> inset, <b>2.03 pt</b>: the box's top edge sits that far below the
-    /// cell's.
-    /// </summary>
-    internal const double TopInsetPt = 2.03;
+        return inset;
+    }
 
-    /// <summary>
-    /// The gap FS-04 §5.10 puts between the icon box and left-aligned text, <b>1.5 pt</b>.
-    /// </summary>
-    /// <remarks>
-    /// <b>The one number in §5.10 that is not measured.</b> Open 7's probe suppressed the value in
-    /// every cell so the glyph would be the only ink in the box, so this is carried forward as
-    /// FS-04 <b>Open 18</b> and is the section's documented fallback rather than a reading. It must
-    /// not be tuned: §5.10's own words are "carried forward as Open 18 rather than presented as a
-    /// reading", and moving it for any reason short of that probe would replace a documented
-    /// provisional number with an undocumented invented one.
-    /// </remarks>
-    internal const double TextGapPt = 1.5;
-
-    /// <summary>
-    /// How far FS-04 §5.10 shifts <b>left-aligned</b> text right when an icon shares the cell:
-    /// the box width plus <see cref="TextGapPt"/>. Centre and right alignment are unchanged.
-    /// </summary>
-    /// <remarks>
-    /// A function of <see cref="SidePt"/> and not of the cell, because §5.10's width does not
-    /// clamp — a row too short for the glyph still holds the text out by the full 13.5 pt.
-    /// </remarks>
-    internal const double TextShiftPt = SidePt + TextGapPt;
-
-    /// <summary>
-    /// The box FS-04 §5.10 draws one glyph into, for a cell of a given rectangle and vertical
-    /// alignment.
-    /// </summary>
+    /// <summary>The box FS-04 §5.10 draws one glyph into.</summary>
     /// <param name="cell">The cell's rectangle in points, top-left origin (FS-00 §6, FS-03 §9).</param>
     /// <param name="vertical">
-    /// The cell's <c>alignment/@vertical</c>. §5.10 places the glyph by the cell's own alignment
-    /// rather than by a rule of its own, so this is the resolved style's value and not a default
-    /// chosen here.
+    /// The cell's <c>alignment/@vertical</c>: §5.10 places the glyph by the cell's own alignment.
     /// </param>
-    /// <returns>Where to draw the glyph, in points.</returns>
+    /// <param name="fontSizePt">The size of the cell's font.</param>
+    /// <returns>The box, a square, which may reach past the cell — see <see cref="Shown"/>.</returns>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// <paramref name="cell"/> has a non-finite corner or a negative or non-finite side, or
-    /// <paramref name="vertical"/> is not one of <see cref="VerticalAlignment"/>'s five values.
+    /// <paramref name="cell"/> has a non-finite corner or a negative or non-finite side,
+    /// <paramref name="fontSizePt"/> is not finite and above zero, or <paramref name="vertical"/> is not
+    /// one of <see cref="VerticalAlignment"/>'s five values.
     /// </exception>
     /// <remarks>
-    /// <para><b>Nothing clips.</b> §5.10: "Render it unclipped and let it overhang. The overhang is
-    /// faithful rendering, not an approximation, and carries no report entry." The returned
-    /// rectangle can therefore start above <paramref name="cell"/>'s top edge, by design and by
-    /// measurement. The module boundary §5.10 once filed as Open 20 is settled and agrees: FS-03
-    /// §8.10's per-cell clip wrapper is <b>text-only</b>, and a CF icon is an explicit exception it
-    /// does not cover, so no caller in §12's layer 6 may wrap this rectangle to the cell.</para>
-    /// <para><b>The overhang is arithmetic, not a branch.</b> Under <c>bottom</c> the box's top is
-    /// <c>cell.Y + cell.H − 1.08 − height</c>, which for any <c>cell.H</c> below 12.72 pt lands
-    /// exactly 0.36 pt above the cell — the figure §5.10 measured at 9 pt and at 12 pt — and
-    /// between 12.72 and 13.08 pt overhangs by <c>13.08 − cell.H</c>, which is the other sentence
-    /// of the same paragraph. One expression states both; a special case for the clamped row would
-    /// be two places for them to disagree.</para>
-    /// <para><b><c>justify</c> and <c>distributed</c> are <c>top</c></b>, per §5.10's sentence
-    /// citing FS-03 §8.2: both are M4 there and are rendered as <c>top</c> until then, so a cell
-    /// stating either has <c>top</c> as its rendered vertical alignment and the glyph sits where
-    /// that cell's text does. Not an inference — the two sections say it between them.</para>
+    /// The box does not shrink with the row: a row too short for it shows a part of it. <c>justify</c>
+    /// is drawn where <c>bottom</c> is, measured, although the cell's text stands at the top;
+    /// <c>distributed</c> was not measured and is read the same way, as FS-03 §8.2 reads the two alike.
     /// </remarks>
-    internal static IrRect Of(IrRect cell, VerticalAlignment vertical)
+    internal static IrRect Of(IrRect cell, VerticalAlignment vertical, double fontSizePt)
     {
-        ArgumentOutOfRangeException.ThrowIfEqual(double.IsFinite(cell.X), false);
-        ArgumentOutOfRangeException.ThrowIfEqual(double.IsFinite(cell.Y), false);
-        ArgumentOutOfRangeException.ThrowIfNegative(cell.W);
-        ArgumentOutOfRangeException.ThrowIfNegative(cell.H);
-        ArgumentOutOfRangeException.ThrowIfEqual(double.IsFinite(cell.W), false);
-        ArgumentOutOfRangeException.ThrowIfEqual(double.IsFinite(cell.H), false);
+        if (!double.IsFinite(cell.X) || !double.IsFinite(cell.Y) || !double.IsFinite(cell.W)
+            || !double.IsFinite(cell.H) || cell.W < 0 || cell.H < 0)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(cell),
+                cell,
+                "A cell rectangle has finite corners and non-negative sides (FS-00 §6, FS-08 §3).");
+        }
 
-        // §5.10's `min(12 pt, cellHeight − 0.72 pt)`, floored at zero. The floor is geometry and
-        // not a reading of Excel: a rectangle has no negative extent, and `cellHeight < 0.72 pt` is
-        // the only input that would ask for one. FS-03 excludes hidden rows from rendering, so no
-        // conversion reaches it; the floor is here so that a caller who does gets an empty box
-        // rather than an IrRect that CfIcon.ToFillPathOps refuses.
-        double height = Math.Max(0d, Math.Min(SidePt, cell.H - HeightClampPt));
+        if (!double.IsFinite(fontSizePt) || fontSizePt <= 0)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(fontSizePt),
+                fontSizePt,
+                "A font size is finite and above zero (FS-01 §6.4).");
+        }
 
+        double side = SidePt(fontSizePt);
         double top = vertical switch
         {
-            VerticalAlignment.Bottom => cell.Y + cell.H - BottomInsetPt - height,
-            VerticalAlignment.Center => cell.Y + ((cell.H - height) / 2d),
-            VerticalAlignment.Top
+            VerticalAlignment.Top => cell.Y + TopInsetPt,
+            VerticalAlignment.Center => cell.Y + ((cell.H - side) / 2d) + CenterDropPt,
+            VerticalAlignment.Bottom
                 or VerticalAlignment.Justify
-                or VerticalAlignment.Distributed => cell.Y + TopInsetPt,
+                or VerticalAlignment.Distributed => cell.Y + cell.H - BottomInsetPt(fontSizePt) - side,
             _ => throw new ArgumentOutOfRangeException(
                 nameof(vertical),
                 vertical,
                 "Not one of FS-01 §6.8's five ST_VerticalAlignment values."),
         };
 
-        // The leading edge is the left one at M1. FS-04 §5.9 states the same restriction for a data
-        // bar's direction in so many words — "context → LTR at M1 (RTL M5)" — and §5.10 states no
-        // rule of its own, so mirroring here would be this module deciding an M5 question early.
-        return new IrRect(cell.X + LeadingInsetPt, top, SidePt, height);
+        // The leading edge is the left one at M1, the restriction FS-04 §5.9 states for a data bar.
+        return new IrRect(cell.X + LeadingInsetPt(fontSizePt), top, side, side);
     }
+
+    /// <summary>The part of a cell an icon shows in; what of the box lies outside it is cut off.</summary>
+    /// <param name="cell">The cell's rectangle in points.</param>
+    /// <returns>The part, which starts a little above the cell and ends a little inside it.</returns>
+    /// <remarks>
+    /// Cut and not squeezed: the glyph in a 9 pt row is a circle with its top missing (Open 19,
+    /// resolved).
+    /// </remarks>
+    internal static IrRect Shown(IrRect cell) => new(
+        cell.X,
+        cell.Y - ShownAbovePt,
+        Math.Max(0d, cell.W - ShownInsetPt),
+        Math.Max(0d, cell.H - ShownInsetPt + ShownAbovePt));
 }

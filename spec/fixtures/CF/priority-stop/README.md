@@ -20,16 +20,13 @@ three spaces, `#DIV/0!`, a number and a letter.
 ## Ground truth
 
 FS-04 §3 (steps 1–6 and §3.4), §5.3, §6 step 2, and §5.9/§5.10's `showValue`. Every expectation is a
-targeted assertion in `tests/Rendlio.Layout.Tests/PriorityStopFixtureTests.cs`; there is no golden IR
-because this front produces resolved facets, not display-list ops — FS-03 owns the paint.
+targeted assertion in `tests/Rendlio.Layout.Tests/PriorityStopFixtureTests.cs`.
+**`expected.ir.json`** is the canonical IR of this workbook's pages, written by `CfPageTests` and compared
+with them in three cultures.
 
-**RE-665 assembled §7's pipeline over this workbook and still brought no golden IR:** §7 iterates
-`sheet.RenderedCells`, which FS-03 §4 and §6 decide, and FS-03's pagination has not landed. This is
-the file that child's integration assertion runs on —
 `CfSheetEvaluationTests.Every_FS04_occurrence_of_a_multi_rule_workbook_survives_the_pipeline_unchanged`
 drives every covered cell through §7's loop and re-censuses the report, because the several rule
-types, four warning codes and merged region here are what make "each sibling's reporting survives
-integration" a claim with something to lose.
+types, four warning codes and merged region here are what give that claim something to lose.
 
 ## Provenance
 
@@ -63,6 +60,10 @@ FS-01 §3's W1030 for unordered `sheetData`.
 - `stopIfTrue` on the `dataBar` and the `iconSet` truncates nothing.
 - The `D` column matches one rule, claims nothing, and reports **W2504 once** — not once per cell.
 - The `expression` rule reports **W2502** and `F-CF-expression` `unsupported`, and never matches.
+
+## Against Excel's page
+
+Excel refuses these bytes, so there is no page of its own to compare with.
 
 ## Rebuilding
 

@@ -53,6 +53,15 @@ would reject — and it is not: Excel loads the package without a repair prompt.
 - `F-CF-pivot` is recorded `unsupported`, count 2, with a detail and that location.
 - Nothing else is reported.
 
+## Against Excel's page
+
+Measured on 2026-12-29 against Excel's export of these bytes (build 16.0.20625): structural similarity
+of page 1, with Excel's own column widths and row heights put under this engine's page, because the
+grid is another module's. The whole page: **0.999**. The box round everything on it that is not text —
+fills, borders, bars, icons, sparklines: **0.963**. What is missing is the two rules of the pivot
+table, which are not drawn (W2513). With the text the box is 0.884: the letters are Carlito's and not
+Calibri's.
+
 ## Rebuilding
 
 ```bash

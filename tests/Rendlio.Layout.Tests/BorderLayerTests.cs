@@ -607,8 +607,7 @@ public sealed class BorderLayerTests
     {
         // §9.1 resolves an edge "after FS-01 style resolution, FS-04 CF borders, and merge perimeter
         // mapping". The seam ships with the fixed point wired (NoCellFacets), so the control arm is
-        // the base record and the test arm is a claim — and the claim has to reach the ranking, not
-        // just the record: here it turns a losing thin edge into a winning thick one.
+        // the base record and the test arm is a claim, which wins over the neighbour's own edge.
         Sheet sheet = Of([PlainRow(1, Blank("A1", 1), Blank("B1", 2))]);
         StyleTable styles = Styles(
             [Xf(), Xf(borderId: 1), Xf(borderId: 2)],
@@ -626,7 +625,38 @@ public sealed class BorderLayerTests
         var facets = new ClaimsBorderRight(Ref("A1"), Edge(BorderStyle.Thick, 0x00AA00));
         Paint(sheet, styles, Slice(1, 1, 1, 2), grid: Grid(1, 2), facets: facets)
             .Single()
-            .Rgba.ShouldBe(Rgba.FromRgb(0x00AA00u).Value, "the claimed thick edge outranks medium");
+            .Rgba.ShouldBe(Rgba.FromRgb(0x00AA00u).Value, "the claimed edge stands");
+    }
+
+    [Theory]
+    [InlineData(BorderStyle.Hair, BorderStyle.Double)]
+    [InlineData(BorderStyle.Dotted, BorderStyle.Medium)]
+    [InlineData(BorderStyle.Medium, BorderStyle.Hair)]
+    public void A_rules_edge_is_drawn_over_the_neighbours_own_whatever_their_ranks(BorderStyle ruled, BorderStyle own)
+    {
+        // Excel's page for sheet RuleEdge of tools/oracle-probe/fs04-cf-paint-author.py.
+        Sheet sheet = Of([PlainRow(1, Blank("A1", 0), Blank("B1", 1))]);
+        StyleTable styles = Styles(
+            [Xf(), Xf(borderId: 1)],
+            borders: [BorderRecord.None, BorderRecord.None with { Left = Edge(own, 0xAA0000) }]);
+        var facets = new ClaimsBorderRight(Ref("A1"), Edge(ruled, 0x00AA00));
+
+        List<IrLineOp> ops = Paint(sheet, styles, Slice(1, 1, 1, 2), grid: Grid(1, 2), facets: facets);
+        ops.ShouldNotBeEmpty();
+        ops.ShouldAllBe(static op => op.Rgba == Rgba.FromRgb(0x00AA00u).Value);
+    }
+
+    [Fact]
+    public void A_rules_edge_without_a_style_leaves_the_neighbours_own()
+    {
+        Sheet sheet = Of([PlainRow(1, Blank("A1", 0), Blank("B1", 1))]);
+        StyleTable styles = Styles(
+            [Xf(), Xf(borderId: 1)],
+            borders: [BorderRecord.None, BorderRecord.None with { Left = Edge(BorderStyle.Thin, 0xAA0000) }]);
+
+        Paint(sheet, styles, Slice(1, 1, 1, 2), grid: Grid(1, 2), facets: new ClaimsBorderRight(Ref("A1"), BorderEdge.None))
+            .Single()
+            .Rgba.ShouldBe(Rgba.FromRgb(0xAA0000u).Value);
     }
 
     [Fact]

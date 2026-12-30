@@ -65,7 +65,7 @@ internal interface IAutoHeightCells
 /// </summary>
 /// <remarks>
 /// The control the §2/§3.1 and §4–§6 assertions are taken with, on the same footing as
-/// <see cref="NoConditionalFormatFacets"/>: a page count that moves when the seam is swapped for
+/// <see cref="NoDrawingFacets"/>: a page count that moves when the seam is swapped for
 /// <see cref="AutoHeightCells"/> is a page count §3.2 changed, and that A/B is what
 /// <c>RowAutoMetricsFixtureTests.Pagination_is_charged_the_grown_heights_and_not_the_base_ones</c>
 /// asserts. It is <b>not</b> a production configuration — the

@@ -67,15 +67,14 @@ internal static class CfFixtureNames
     /// committed workbook whose x14 data bars desktop Excel has actually rendered.
     /// </summary>
     /// <remarks>
-    /// Read by this module in <c>DataBarX14ProbeFixtureTests</c>, which is where §5.9's axis
-    /// arithmetic is compared with what the OPEN-6 export measured for these very bytes — the one
-    /// corroboration the render fixture cannot offer for any of the shapes it states.
+    /// Read by <c>DataBarExportTests</c>, which compares §5.9's axis with what the export measured for
+    /// these very bytes.
     /// </remarks>
     internal const string DataBarAutomaticAxis = "CF/open-6-data-bar-automatic-axis";
 
     /// <summary>
-    /// FS-04 §5.9's <c>Border</c> bullet and OPEN-11's absent <c>x14:negativeBorderColor</c>, whose
-    /// documented fallback this module pins on the committed bytes while the rig reading is queued.
+    /// FS-04 §5.9's <c>Border</c> bullet and OPEN-11's absent <c>x14:negativeBorderColor</c>, which
+    /// is drawn as Excel draws it.
     /// </summary>
     internal const string NegativeBorderColorAbsent = "CF/open-11-negative-border-color-absent";
 
@@ -333,7 +332,7 @@ internal static class CfFixtureNames
     /// is what keeps a second appearing by accident from silently making an assertion about an
     /// arbitrary half of a workbook.</para>
     /// <para>Read by <c>CfRun.Of</c> as the default, so the whole-set walks —
-    /// <c>CfPipelineIrTests</c>, <c>CfEvaluatorTests</c> and the two culture-invariance classes —
+    /// <c>CfEvaluatorTests</c> and <c>CfCompositionCultureInvarianceTests</c> —
     /// evaluate this fixture's rule sheet without each of them having to know it has two.</para>
     /// </remarks>
     internal static string? EvaluatedSheetOf(string fixture) =>

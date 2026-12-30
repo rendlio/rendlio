@@ -49,12 +49,18 @@ internal sealed record SparklineCell(
 public static class SparklineLayer
 {
     /// <summary>
-    /// The detail §9.6 gives every sparkline <see cref="Plan"/> would draw. FS-03 §12's layer 4 is
-    /// still empty, so no page carries one and the sentence says so. One string for the whole
-    /// aggregate, because FS-09 keeps the first non-null detail per (feature, status) and a per-site
-    /// wording would make which one the report shows depend on read order.
+    /// The detail §9.6 gives every sparkline <see cref="Plan"/> hands to the page. One string for the
+    /// whole aggregate, because FS-09 keeps the first non-null detail per (feature, status) and a
+    /// per-site wording would make which one the report shows depend on read order.
     /// </summary>
-    internal const string ApproximatedDetail = "Sparkline not drawn; its cell appears without it.";
+    internal const string ApproximatedDetail =
+        "Sparkline drawn as lines and shapes, where Excel prints a picture at 200 dots per inch "
+        + "(FS-04 §9.4): the marks are Excel's to within one of those dots, and their edges are sharper.";
+
+    /// <summary>The detail §9.6 gives a sparkline whose values are too far apart to be subtracted.</summary>
+    internal const string SpanOverflowDetail =
+        "Sparkline not drawn: its lowest and its highest value are further apart than a number can hold, "
+        + "so no mark can be placed (FS-04 §9.4).";
 
     /// <summary>The detail §9.6 gives a sparkline whose <c>xm:f</c> does not resolve.</summary>
     internal const string UnresolvedRangeDetail =
@@ -132,6 +138,12 @@ public static class SparklineLayer
                 if (values is null)
                 {
                     Report(report, group.Type, FeatureStatus.Unsupported, location, UnresolvedRangeDetail);
+                    continue;
+                }
+
+                if (!SparklinePlot.Fits(group, values))
+                {
+                    Report(report, group.Type, FeatureStatus.Unsupported, location, SpanOverflowDetail);
                     continue;
                 }
 

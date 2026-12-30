@@ -19,13 +19,10 @@ public sealed class CfTwinKeyTests
     [Fact]
     public void Two_spellings_of_one_area_are_the_same_twin_range()
     {
-        // §1's own worked example: "A1:A2 A3:A4 is the same twin range as A1:A4". List equality —
-        // what §2's document-order list of corner-equality CellRanges gives for free — would refuse
-        // the second spelling with W2514 and drop the twin's styling, which is the reason §1 spells
-        // the tile decomposition out at all.
-        LayoutRepoPaths.Doc(Fs04).ShouldContain(
-            "`A1:A2 A3:A4` is the same twin range as `A1:A4`",
-            Case.Sensitive);
+        // §1's own worked example. List equality — what §2's document-order list of corner-equality
+        // CellRanges gives for free — would take the second spelling for another area, where two rules
+        // share an id and only their cells tell them apart.
+        LayoutRepoPaths.Doc(Fs04).ShouldContain("`A1:A2 A3:A4` is the same range as `A1:A4`", Case.Sensitive);
 
         CfTwinKey.SameCells(Ranges("A1:A2", "A3:A4"), Ranges("A1:A4")).ShouldBeTrue();
         CfTwinKey.SameCells(Ranges("A1:A4"), Ranges("A1:A2", "A3:A4")).ShouldBeTrue();

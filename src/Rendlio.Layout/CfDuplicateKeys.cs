@@ -4,30 +4,41 @@ using Rendlio.Model;
 namespace Rendlio.Layout;
 
 /// <summary>
-/// FS-04 §5.4's key counts for one rule: how often each cached value occurs in that rule's own
-/// range union.
+/// FS-04 §5.4's question for one rule: whether another cell of the rule's own range union holds the same
+/// value.
 /// </summary>
 /// <remarks>
-/// <para><b>Per rule, because the scope is per rule.</b> §5.4 says "scope: the rule's own range
-/// union" — two <c>duplicateValues</c> rules over different unions count differently over the same
-/// sheet, so the counts belong to the rule and not to the sheet.</para>
-/// <para><b>Built on first use.</b> FS-04 §7's pipeline holds a rule's statistics as
-/// <c>Lazy(ComputeStats(r))</c> and this is the same bargain: a rule whose range covers no rendered
-/// cell never pays for the scan, and a sheet with no <c>duplicateValues</c> rule never builds an
-/// index at all. <see cref="Lazy{T}"/> rather than a null check, so the map is published safely
-/// however many threads share an evaluator.</para>
-/// <para><b>Determinism.</b> The counts are a pure function of the sheet's cached values and the
-/// rule's ranges; nothing here reads a clock, the network or the ambient culture (FS-00 §3 R4).
-/// The one culture-sensitive conversion, <c>G15</c>, is pinned to
-/// <see cref="CultureInfo.InvariantCulture"/> by §5.4 itself.</para>
+/// <para><b>A cell is a duplicate when a <c>COUNTIF</c> over the range with its value counts more than
+/// one</b>, measured on twenty-six pairs (build 16.0.20625,
+/// <c>tools/oracle-probe/fs04-cf-paint-author.py</c>): a text that writes a number is that number, a text
+/// with <c>*</c> or <c>?</c> is a pattern, an empty text finds a blank cell, an error finds the same error,
+/// and a boolean nothing but its like. So the relation is not the same both ways round: beside <c>ab</c>
+/// the cell <c>a*</c> is a duplicate and <c>ab</c> is not. And a cell counts itself only when it finds
+/// itself: <c>a~*</c> looks for <c>a*</c>, so beside one of those it has counted one.</para>
+/// <para><b>Per rule, because the scope is per rule.</b> Two <c>duplicateValues</c> rules over different
+/// unions answer differently over the same sheet.</para>
+/// <para><b>Built on first use</b>, like the statistics of FS-04 §7: a rule whose range covers no rendered
+/// cell never pays for the scan. <see cref="Lazy{T}"/>, so that several threads may share an
+/// evaluator.</para>
+/// <para><b>Determinism.</b> A pure function of the sheet's cached values and the rule's ranges; nothing
+/// here reads a clock, the network or the ambient culture (FS-00 §3 R4).</para>
 /// </remarks>
 internal sealed class CfDuplicateKeys
 {
+    /// <summary>
+    /// How many characters a rule's patterns may be compared with. Patterns are compared with every
+    /// distinct text of the range, and a file can make both as many as §8 allows cells.
+    /// </summary>
+    internal const long MaxPatternWork = 200_000_000;
+
     /// <summary>§5.4's prefix for a Text cell's key.</summary>
     private const string TextPrefix = "T:";
 
     /// <summary>§5.4's prefix for a Number cell's key.</summary>
     private const string NumberPrefix = "N:";
+
+    /// <summary>§5.4's prefix for an Error cell's key.</summary>
+    private const string ErrorPrefix = "E:";
 
     /// <summary>§5.4's whole key for a Boolean cell — the prefix and the literal together.</summary>
     private const string TrueKey = "B:TRUE";
@@ -41,7 +52,7 @@ internal sealed class CfDuplicateKeys
     /// </summary>
     private const string NumberFormat = "G15";
 
-    private readonly Lazy<Dictionary<string, int>> _counts;
+    private readonly Lazy<Scope> _scope;
 
     /// <summary>Creates the index for one rule.</summary>
     /// <param name="sheet">The sheet the rule is on.</param>
@@ -51,44 +62,38 @@ internal sealed class CfDuplicateKeys
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(ranges);
-        _counts = new Lazy<Dictionary<string, int>>(() => Count(sheet, ranges));
-    }
-
-    /// <summary>How many cells of the scope carry a value keying alike (§5.4).</summary>
-    /// <param name="value">The cell's cached value — the anchor cell's, for a merged region (§3).</param>
-    /// <returns>
-    /// The count, or zero for a value §5.4 never counts. A cell inside the scope counts itself, so
-    /// a countable value is never answered zero.
-    /// </returns>
-    /// <exception cref="ArgumentNullException"><paramref name="value"/> is null.</exception>
-    internal int CountOf(CellValue value)
-    {
-        ArgumentNullException.ThrowIfNull(value);
-        return KeyOf(value) is string key && _counts.Value.TryGetValue(key, out int count) ? count : 0;
+        _scope = new Lazy<Scope>(() => new Scope(sheet, ranges));
     }
 
     /// <summary>
-    /// §5.4's key for one cached value, or <see langword="null"/> for a value the section never
-    /// counts.
+    /// Whether <see cref="MaxPatternWork"/> has been spent, so that a pattern was taken for a text like
+    /// any other.
     /// </summary>
+    internal bool PatternsCut => _scope.IsValueCreated && _scope.Value.PatternsCut;
+
+    /// <summary>Whether another cell of the scope holds the value of this one (§5.4).</summary>
+    /// <param name="value">The cell's cached value — the anchor cell's, for a merged region (§3).</param>
+    /// <returns>
+    /// Whether one does, or <see langword="null"/> for a blank cell: it is neither a duplicate nor unique.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="value"/> is null.</exception>
+    internal bool? HasAnother(CellValue value) =>
+        KeyOf(value) is string key ? _scope.Value.HasAnother(key) : null;
+
+    /// <summary>§5.4's key for one cached value, or <see langword="null"/> for a blank one.</summary>
     /// <param name="value">The cached value.</param>
-    /// <returns>The key, or <see langword="null"/> for Blank and Error.</returns>
+    /// <returns>The key.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="value"/> is null.</exception>
     /// <remarks>
-    /// <para><b>The prefixes are how "Number never equals Text" is enforced</b> — Open 4's
-    /// documented fallback, which §5.4 states as <c>"1" ≠ 1</c>. They are §5.4's own spelling, kept
-    /// rather than replaced by three separate maps so that the code and the section read alike.</para>
-    /// <para><b>The text key is <em>not</em> folded here.</b> §5.4: "the text key is a sketch of
-    /// 'group case-insensitively', not an instruction to materialise a folded string — group
-    /// through the shared comparer instead". The map below is built with
-    /// <see cref="CfTextFold.Comparer"/>, which does the folding at lookup time; materialising it
-    /// with <c>ToUpperInvariant</c> would make duplicate detection depend on whether the host
-    /// runtime was built with ICU or globalization-invariant, against FS-00 §3 R4 (FS-04 OPEN-12).
-    /// Folding the whole key rather than its tail is harmless: the three prefixes are ASCII and
-    /// distinct under the fold, and <c>G15</c> writes an exponent's <c>E</c> in one case only.</para>
-    /// <para><b>Blank and Error key to nothing</b>, because §5.4 says they "are never counted and
-    /// never match" — the two halves of one sentence, and both fall out of a null key: the value is
-    /// not counted into the map, and a lookup for it is not attempted.</para>
+    /// <para><b>The prefixes keep the kinds apart</b>: <c>TRUE</c> is no duplicate of the text
+    /// <c>TRUE</c>, nor <c>#N/A</c> of its text. A text that writes a number has the number's
+    /// (<see cref="CfNumberText"/>).</para>
+    /// <para><b>The text key is <em>not</em> folded here.</b> The scope is grouped with
+    /// <see cref="CfTextFold.Comparer"/>, which folds at lookup time; materialising a fold with
+    /// <c>ToUpperInvariant</c> would make duplicate detection depend on whether the host runtime was
+    /// built with ICU or globalization-invariant, against FS-00 §3 R4 (FS-04 OPEN-12). Folding the
+    /// whole key rather than its tail is harmless: the prefixes are ASCII and distinct under the
+    /// fold, and <c>G15</c> writes an exponent's <c>E</c> in one case only.</para>
     /// </remarks>
     internal static string? KeyOf(CellValue value)
     {
@@ -96,43 +101,104 @@ internal sealed class CfDuplicateKeys
 
         return value switch
         {
-            CellValue.Text text => TextPrefix + CfCellText.Flatten(text.Value),
-            CellValue.Number number => NumberPrefix
-                + number.Value.ToString(NumberFormat, CultureInfo.InvariantCulture),
+            CellValue.Text text => Flat(CfCellText.Flatten(text.Value)),
+            CellValue.Number number => Of(number.Value),
             CellValue.Boolean boolean => boolean.Value ? TrueKey : FalseKey,
+            CellValue.Error error => ErrorPrefix + (error.Literal ?? error.Value.ToString()),
             _ => null,
         };
+
+        static string Flat(string text) => CfNumberText.Read(text) is double number ? Of(number) : TextPrefix + text;
+        static string Of(double number) => NumberPrefix + number.ToString(NumberFormat, CultureInfo.InvariantCulture);
     }
 
-    /// <summary>
-    /// Counts the scope's keys.
-    /// </summary>
-    /// <remarks>
-    /// <para><b>Walks the sheet's cells, not the union's addresses.</b> A <c>@sqref</c> may name a
-    /// whole column, so enumerating the union would visit a million addresses to find ten values.
-    /// §5.4 licenses the other direction outright — "Blank and Error cells are never counted and
-    /// never match, so intersecting with the used range is an optimisation, not semantics" — and a
-    /// cell FS-01 §4.1 did not materialise is Blank. Hidden rows and columns are still here, which
-    /// is what §3's "their cached values ARE included" asks for: nothing in the model marks a cell
-    /// hidden, only its row or column, and neither is consulted.</para>
-    /// <para>§8 caps a rule's domain at four million cells and names duplicates in its buffering
-    /// exception, so the map is bounded by that cap: at most one entry per distinct key, and a
-    /// distinct key needs a cell.</para>
-    /// </remarks>
-    private static Dictionary<string, int> Count(Sheet sheet, IReadOnlyList<CellRange> ranges)
+    /// <summary>The rule's cells, grouped.</summary>
+    private sealed class Scope
     {
-        var counts = new Dictionary<string, int>(CfTextFold.Comparer);
-        foreach (Row row in sheet.Rows)
+        private readonly Dictionary<string, int> _counts = new(CfTextFold.Comparer);
+        private readonly Dictionary<string, bool> _patterns = new(CfTextFold.Comparer);
+        private readonly bool _hasBlank;
+        private long _work;
+
+        /// <remarks>
+        /// Walks the sheet's cells and not the union's addresses: a <c>@sqref</c> may name a whole
+        /// column. Whether a cell of the union is blank follows from the two counts. Hidden rows and
+        /// columns are here, which is what §3 asks for.
+        /// </remarks>
+        internal Scope(Sheet sheet, IReadOnlyList<CellRange> ranges)
         {
-            foreach (Cell cell in row.Cells)
+            long filled = 0;
+            foreach (Cell cell in CfRangeCells.In(sheet, ranges))
             {
-                if (CfRanges.Contains(ranges, cell.Ref) && KeyOf(cell.Value) is string key)
+                if (KeyOf(cell.Value) is string key)
                 {
-                    counts[key] = counts.GetValueOrDefault(key) + 1;
+                    _counts[key] = _counts.GetValueOrDefault(key) + 1;
+                    filled++;
                 }
+            }
+
+            _hasBlank = CfRangeSweep.Cells(ranges) > filled;
+        }
+
+        internal bool PatternsCut { get; private set; }
+
+        internal bool HasAnother(string key)
+        {
+            bool another = _counts.GetValueOrDefault(key) >= 2;
+            if (!key.StartsWith(TextPrefix, StringComparison.Ordinal))
+            {
+                return another;
+            }
+
+            string text = key[TextPrefix.Length..];
+            if (text.Length == 0)
+            {
+                return another || _hasBlank;
+            }
+
+            if (!CfWildcard.IsPattern(text))
+            {
+                return another;
+            }
+
+            lock (_patterns)
+            {
+                if (!_patterns.TryGetValue(key, out bool found))
+                {
+                    _patterns[key] = found = FindsTwo(text) ?? another;
+                }
+
+                return found;
             }
         }
 
-        return counts;
+        /// <summary>Whether a pattern describes two cells, its own counted like any other.</summary>
+        /// <returns>Whether it does, or <see langword="null"/> when <see cref="MaxPatternWork"/> is spent.</returns>
+        private bool? FindsTwo(string pattern)
+        {
+            long found = 0;
+            foreach ((string other, int count) in _counts)
+            {
+                if (!other.StartsWith(TextPrefix, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                string text = other[TextPrefix.Length..];
+                _work += 1 + ((long)text.Length * pattern.Length);
+                if (_work > MaxPatternWork)
+                {
+                    PatternsCut = true;
+                    return null;
+                }
+
+                if (CfWildcard.Matches(text, pattern, anywhere: false) && (found += count) >= 2)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
     }
 }

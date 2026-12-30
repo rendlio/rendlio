@@ -161,14 +161,13 @@ section states.
   native adapter has to satisfy, stated here where it can be held before an adapter exists — asks
   **five** `ICfExpressionEvaluator.Evaluate` requests, one per rule, each naming that rule's whole
   twenty-cell list in FS-04 §7's order and each granted twenty units; the list is deliberately not
-  pruned by `stopIfTrue` (FS-11 **OPEN-14**). FS-03 §4.2(d)'s used-range sweep is the second cap
-  caller (f) admits and asks one cell at a time — **100** `EvaluateAt` asks, one unit each — because
-  it decides *which* cells are rendered and so cannot be served from a pass over them. Either way §8
+  pruned by `stopIfTrue` (FS-11 **OPEN-14**). A caller that asks
+  without a pass asks one cell at a time — **100** `EvaluateAt` asks, one unit each. Either way §8
   charges the same 100 pairs, and a pair the pass answered costs the walk after it nothing.
   **The member and not the cell count is what separates them**, because FS-11 §2.7 (h) rule 3
-  measures every disposition over the pass's cell list: a sweep ask spelled as a one-cell `Evaluate`
+  measures every disposition over the pass's cell list: a single ask spelled as a one-cell `Evaluate`
   would read as a rule answered at every cell it covers and report it `evaluated` on one cell of
-  twenty (FS-11 **OPEN-17**).
+  twenty.
 - Under `RENDLIO_MAX_CF_EVALUATIONS` = 60: **W2512** once at `error`, reading
   `CF limit exceeded (61 rule-by-cell evaluations on the sheet; limit is 60
   (RENDLIO_MAX_CF_EVALUATIONS)); remaining rules skipped`.

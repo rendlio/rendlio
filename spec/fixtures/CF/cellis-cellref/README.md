@@ -96,6 +96,14 @@ literals this Excel loads (`spec/fixtures/CF/blanks-errors/README.md` records th
 - `row-wrap.xlsx`: B1, B2, D3, D2 and F3 match their block's priority; **C2 and F2 match nothing**.
 - Neither workbook reports `F-CF-cellis` or `F-CF-cellis-expr`, and neither raises any warning.
 
+## Against Excel's page
+
+Measured on 2026-12-29 against Excel's export of these bytes (build 16.0.20625): structural similarity
+of page 1, with Excel's own column widths and row heights put under this engine's page, because the
+grid is another module's. The whole page: **0.997**. The box round everything on it that is not text —
+fills, borders, bars, icons, sparklines: **0.996**. With the text the box is 0.945: the letters are
+Carlito's and not Calibri's.
+
 ## Rebuilding
 
 ```bash

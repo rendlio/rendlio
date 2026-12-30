@@ -47,6 +47,10 @@ namespace Rendlio.Layout;
 /// <see cref="CellSpill"/>'s remarks carry the reasoning. Never the page segment's edges, which
 /// <see cref="FirstColumn"/> and <see cref="LastColumn"/> already are.
 /// </param>
+/// <param name="Look">
+/// What conditional formatting changes about the cell's text, or <see langword="null"/> for a cell no
+/// rule claims anything of.
+/// </param>
 internal sealed record CellSite(
     Sheet Sheet,
     Row Row,
@@ -61,7 +65,38 @@ internal sealed record CellSite(
     ErrorDisplay Errors,
     CellRange? Merge = null,
     IrRect? PaintLimit = null,
-    PageBand? TrimmedColumns = null);
+    PageBand? TrimmedColumns = null,
+    CfTextLook? Look = null);
+
+/// <summary>What a cell's conditional formatting does to its text (FS-04 §6 step 3, §5.9, §5.10).</summary>
+/// <param name="Format">The cell's format after the claimed facets were put over its own.</param>
+/// <param name="ClaimsColor">Whether a rule gave the text its colour.</param>
+/// <param name="ClaimsCode">Whether a rule gave the number its format.</param>
+/// <param name="Hidden">Whether a bar or an icon that shows no value is the cell's.</param>
+/// <param name="IconSidePt">The side of the icon beside the text; zero for a cell with none.</param>
+internal sealed record CfTextLook(
+    CfCellFormat Format,
+    bool ClaimsColor,
+    bool ClaimsCode,
+    bool Hidden,
+    double IconSidePt)
+{
+    /// <summary>A cell font with the claimed facets over it.</summary>
+    /// <param name="font">The cell's own font.</param>
+    /// <returns>The font.</returns>
+    /// <remarks>
+    /// Family and size stay: §6 has no facet for either. A rich run still overrides what comes out of
+    /// here member by member — in Excel's export a run that states its own colour keeps it under a
+    /// rule that colours the cell, and takes the rule's bold when it states none.
+    /// </remarks>
+    internal CellFont Over(CellFont font) => font with
+    {
+        Key = font.Key with { Bold = Format.Bold, Italic = Format.Italic },
+        Color = Format.FontColor,
+        Underline = Format.Underline,
+        Strike = Format.Strike,
+    };
+}
 
 /// <summary>
 /// What one cell puts in FS-03 §12's layer 6, in cell-local sheet space: its text ops, and the clip
@@ -735,7 +770,26 @@ internal sealed class CellContentLayout
             return null;
         }
 
-        CellDisplay display = _display.Display(cell.Value, site.Format, site.Errors, location, site.Sheet.ShowZeros);
+        // §5.9's and §5.10's showValue="0": the bar or the icon is the whole of what the cell shows.
+        if (site.Look is { Hidden: true })
+        {
+            return null;
+        }
+
+        CellDisplay display = _display.Display(
+            cell.Value,
+            site.Format,
+            site.Errors,
+            location,
+            site.Sheet.ShowZeros,
+            site.Look is { ClaimsCode: true } coded ? coded.Format.NumberFormatCode : null);
+
+        // A rule's colour outranks FS-02 §14's section colour, which outranks the cell's own: a
+        // negative under `0.0;[Red]-0.0` is green in Excel's export where a rule says green.
+        if (site.Look is { ClaimsColor: true })
+        {
+            display = display with { ColorOverride = null };
+        }
 
         // §5.5's application point: an error cell laid out under a stated non-default @errors is
         // the occurrence — including `blank`, whose whole effect is that nothing is drawn. The
@@ -752,15 +806,35 @@ internal sealed class CellContentLayout
 
         CellAlignment alignment = site.Format.Alignment;
         CellFont font = _fonts.Of(site.Format.FontId);
+        if (site.Look is CfTextLook look)
+        {
+            font = look.Over(font);
+        }
+
         FontMetrics metrics = _fonts.MetricsOf(_fonts.Resolve(font.Key, location));
 
         double innerLeft = LayoutConstants.HorizontalTextInsetPt;
         double innerWidth = ContentGeometry.InnerWidth(site.WidthPt);
         double innerTop = LayoutConstants.VerticalTextInsetPt;
         double innerHeight = ContentGeometry.InnerHeight(site.HeightPt);
-        var inner = new InnerBox(innerLeft, innerWidth, innerTop, innerHeight);
-
         var horizontal = HorizontalRule.Of(alignment.Horizontal, display.Class);
+
+        // FS-04 §5.10: an icon takes its box off the cell's left side, and the value has the rest — a
+        // number that fits the cell but not beside the icon becomes `#`. Centred text alone is still
+        // centred in the whole cell, so there the icon narrows what may fit and moves nothing.
+        double iconPt = site.Look?.IconSidePt ?? 0.0;
+        double besidePt = 0.0;
+        if (horizontal is { Kind: HorizontalKind.Edge, Edge: ContentEdge.Center })
+        {
+            besidePt = iconPt;
+        }
+        else
+        {
+            innerLeft += iconPt;
+            innerWidth -= iconPt;
+        }
+
+        var inner = new InnerBox(innerLeft, innerWidth, innerTop, innerHeight);
         var advances = new CellAdvances(_shaper, font, display.ColorOverride, location);
 
         // §8.4: applies to left, right and distributed only; the count is clamped before it is
@@ -818,13 +892,13 @@ internal sealed class CellContentLayout
             Func<double, LineMeasure> fixedWidth = FixedWidth(segments, cell.Value, display, font, advances, location);
             LineMeasure measured = fixedWidth(font.SizePt);
             double formattedWidth = measured.AdvancePt;
-            if (formattedWidth > innerWidth + LayoutConstants.Eps)
+            if (formattedWidth > innerWidth - besidePt + LayoutConstants.Eps)
             {
                 hashes = HashRuleApplies(
                     alignment,
                     shrinks && ShrinkFit.AnyFittingSize(
                         font.SizePt,
-                        innerWidth - indentPt,
+                        innerWidth - besidePt - indentPt,
                         sizePt => fixedWidth(sizePt).AdvancePt));
 
                 // §8.1's hinting budget (OPEN-57), asked of the cells the trigger actually chose and
@@ -876,7 +950,7 @@ internal sealed class CellContentLayout
                 // box wherever one `#` does, and the row draws them.
                 if (hashes
                     && horizontal.Kind != HorizontalKind.Fill
-                    && formattedWidth <= innerWidth - indentPt
+                    && formattedWidth <= innerWidth - besidePt - indentPt
                         + HintingBudgetPt(measured.Advances, measured.NarrowestAdvancePt)
                         + LayoutConstants.Eps)
                 {
@@ -911,7 +985,7 @@ internal sealed class CellContentLayout
                 // step 4 cuts it. A word stays readable cut; a number that lost a digit is another one.
                 if (Math.Abs(angle) != 90
                     && display.Class is ValueClass.Number or ValueClass.Date
-                    && box.WidthPt > innerWidth + LayoutConstants.Eps)
+                    && box.WidthPt > innerWidth - besidePt + LayoutConstants.Eps)
                 {
                     hashes = true;
                     record.Arm(CellRecordArm.SlantedHash).Add(
@@ -922,7 +996,20 @@ internal sealed class CellContentLayout
             }
         }
 
-        segments = WidthRules(segments, hashes, innerWidth, advances.Of);
+        // FS-04 §5.10: a value of one character beside an icon stays, in the place of the `#`.
+        bool stays = hashes && iconPt > 0.0 && segments is [OutText { Text.Length: 1 }];
+        segments = WidthRules(segments, hashes && !stays, Math.Max(0.0, innerWidth - besidePt), advances.Of);
+
+        // FS-04 §5.10: the `#` of a cell with an icon stand in the middle of the whole cell, whatever its
+        // alignment is. Measured at seven font sizes under five alignments, and at nine widths.
+        if (hashes && iconPt > 0.0 && besidePt == 0.0)
+        {
+            innerLeft -= iconPt;
+            innerWidth += iconPt;
+            inner = new InnerBox(innerLeft, innerWidth, innerTop, innerHeight);
+            horizontal = new HorizontalRule(HorizontalKind.Edge, ContentEdge.Center, TakesIndent: false, horizontal.Approximated);
+            indentPt = 0.0;
+        }
 
         if (!Visible(segments, display))
         {
@@ -964,7 +1051,7 @@ internal sealed class CellContentLayout
         {
             shrink = ShrinkFit.Search(
                 font.SizePt,
-                innerWidth - indentPt,
+                innerWidth - besidePt - indentPt,
                 size => pieces.WidestAt(size, Measurer(location)));
             sizePt = shrink.SizePt;
         }

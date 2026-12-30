@@ -149,9 +149,8 @@ three `text` ops outside it**. The path is `A1`'s single turned run; the three o
 lines, which need no clip. Layers 2 (§7's gridlines) and 5 (§9's borders) are implemented; this
 workbook declares neither printed gridlines nor a border, so they contribute nothing here. Layer 3
 (§12's cell fills) is implemented as well, and this workbook declares no filled cell, so it
-contributes nothing here. Layer 4 — FS-04's CF geometry — is still its own child's, and it will
-regenerate this golden when it lands. Layer 7 — §14's drawing frames — is wired, and draws nothing
-here: this workbook anchors no frame.
+contributes nothing here. Layer 4 holds data bars and sparklines, and this workbook states none.
+Layer 7 — §14's drawing frames — is wired, and draws nothing here: this workbook anchors no frame.
 
 **Both halves of this fixture's anticipated regeneration have now been spent.** §8.5 step 2 landed
 while this child was in review and `B1`'s one op became three; §8.6 step 5 landed after it and

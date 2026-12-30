@@ -118,18 +118,27 @@ internal sealed class CfCellText
     {
         ArgumentNullException.ThrowIfNull(value);
 
-        // Only the OutText segments: a fill (`*x`) or a skip (`_x`) draws no glyph a needle could
-        // match, and General emits neither — one text segment for a number, none for a blank.
-        return string.Concat(
-            _engine.Format(Compose(value), _general)
-                .Segments
-                .OfType<OutText>()
-                .Select(static segment => segment.Text));
+        // General emits no fill and no skip, so the fixed characters are the whole of it.
+        return FixedText(_engine.Format(Compose(value), _general));
+    }
+
+    /// <summary>A formatted display's fixed characters — every <see cref="OutText"/> segment, in order.</summary>
+    /// <param name="result">What FS-02 rendered.</param>
+    /// <returns>The characters.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="result"/> is null.</exception>
+    /// <remarks>
+    /// Fixed, not final: a code's <c>*</c> fills and <c>_</c> skips are resolved against a cell's width
+    /// (FS-02 §17), and a caller that has one asks FS-02 for that.
+    /// </remarks>
+    internal static string FixedText(FormatResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        return string.Concat(result.Segments.OfType<OutText>().Select(static segment => segment.Text));
     }
 
     /// <summary>FS-01 §4.3's five kinds as FS-02 §1's flat value.</summary>
     /// <remarks>
-    /// <para><b>Shared with <see cref="CfDisplayFormat"/>, which is §6 step 3's other route into the
+    /// <para><b>Shared with <see cref="CellDisplayFormatter"/>, which is the page's route into the
     /// same engine.</b> §5.2's <c>S</c> and the cell's rendered display are two format codes over one
     /// mapping, and a second copy of it is how a <c>#GETTING_DATA</c> cell would come to serialise one
     /// way for a text match and another way on the page.</para>

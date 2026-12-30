@@ -35,7 +35,7 @@ workbook needs around them. Grouped:
 | §6.7's ladder from a dxf | `@rgb`, `@indexed`, `@auto` on a font colour; `@indexed` on a border side |
 | the font content FS-04 §6 ignores (W2510) | `name`, `sz`, `family`, `charset`, `vertAlign`, `scheme` — carried, because a warning about content the model discards cannot be raised |
 | the numFmt pair | `numFmtId` + `formatCode`, carried verbatim; semantics are FS-02's |
-| fills | a `solid`; the shape a CF highlight is written as (a `patternFill` stating only a `bgColor`); a `darkGrid`, which reports **no** M1 paint claim from here |
+| fills | a `solid`; the shape a CF highlight is written as (a `patternFill` stating only a `bgColor`), which is `solid` in a dxf (FS-01 §6.2); a `darkGrid`, which reports **no** M1 paint claim from here |
 | borders, per edge | one edge claimed and the other four left alone; an edge present stating no `@style` (claims "no edge"); the diagonal and its flag; `<border/>` |
 | the two properties §6.2 lists as one | `alignment`, and the `protection` child FS-04 §6 also ignores with W2510 |
 | composition | one dxf claiming all six properties at once |

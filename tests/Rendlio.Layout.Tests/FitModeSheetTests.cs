@@ -281,7 +281,6 @@ public sealed class FitModeSheetTests
                 sheet,
                 names ?? [],
                 Styles([Xf()]),
-                NoConditionalFormatFacets.Instance,
                 Face,
                 11.0,
                 builder,

@@ -1,4 +1,3 @@
-using Rendlio.Ir;
 using Rendlio.Model;
 
 namespace Rendlio.Layout;
@@ -26,14 +25,14 @@ namespace Rendlio.Layout;
 /// </param>
 /// <remarks>
 /// <para><b>What to paint, not where.</b> FS-03 owns cell geometry (FS-00 §6, FS-03 §9), so
-/// <c>usable</c>, the 0.75 pt band inset, the axis x and the sixteen gradient strips are computed
-/// at paint time from this plus the cell rectangle (<see cref="CfDataBar.Build"/>). Putting a point
+/// the bar's room, the axis x and the gradient strips are computed at paint time from this plus the
+/// cell rectangle (<see cref="CfDataBar.Build"/>). Putting a point
 /// value here would fix a geometry against a cell size this module does not know.</para>
 /// <para><b>Why the bounds are members and the rest is not.</b> §4 resolves them against the rule's
 /// range statistics, which the paint site does not hold and could not obtain without a walk of the
 /// sheet behind a geometry call — so they are resolved once, here, where §7's lazy slot already is.
-/// Everything else §5.9 decides is a pure function of this record and the interior's size: the
-/// fraction, the length, the negative-fill ladder and the sixteen band colours all live on
+/// Everything else §5.9 decides is a pure function of this record and the cell's size: the
+/// fraction, the length, the negative-fill ladder and the band colours all live on
 /// <see cref="CfDataBar"/> and are recomputable, so storing any of them would be a second copy that
 /// a later edit could move on its own.</para>
 /// <para>W2506 is neither: whether a bar is banded follows from <c>Gradient</c> alone, which makes
@@ -49,8 +48,7 @@ public sealed record CfDataBarPlan(
     double BarMax);
 
 /// <summary>
-/// The icon one cell renders (FS-04 §5.10, FS-03 §12 layer 6): which glyph, and the constants
-/// §5.10 places it by.
+/// The icon one cell renders (FS-04 §5.10, FS-03 §12 layer 6): which glyph.
 /// </summary>
 /// <param name="Rule">The <c>iconSet</c> rule that won the cell (§3 step 5).</param>
 /// <param name="Icons">The set as the file states it — <c>@iconSet</c>, its cfvos, and the flags.</param>
@@ -66,77 +64,21 @@ public sealed record CfDataBarPlan(
 /// <see cref="Index"/>th icon, or its <c>n−1−idx</c>th when the rule states <c>@reverse</c>.
 /// </param>
 /// <remarks>
-/// <para><b>What to paint, and how big — but not where.</b> FS-03 owns the cell rectangle (FS-00
-/// §6, FS-03 §9), so the box is a function of it rather than a value here: call
-/// <see cref="BoxIn"/> with the cell's rect and its resolved <c>@vertical</c>. The three constants
-/// below are on the plan because §5.10 states them for the glyph, and the paint site holds the
-/// plan — reading them off a second table is how one of them comes to move in only one place.</para>
-/// <para><b>W2508 and Open 32's count mismatch never reach here.</b> Both are facts about the rule,
-/// settled when the sheet's rules are collected, and both leave it not applied — so a plan exists
-/// only for a rule §5.10 does apply. W2507's <c>x14:cfIcon</c> is the opposite case and does reach
-/// here: FS-04 §1's twin merge reports it and the rule renders from its built-in <c>@iconSet</c>
-/// unchanged, which is why nothing on this record marks it.</para>
+/// <para><b>What to paint, not where or how big.</b> The size follows the cell's font and the place its
+/// rectangle and its alignment, none of which a rule knows (<see cref="CfIconBox"/>).</para>
+/// <para><b>W2507 leaves no mark here.</b> FS-04 §1's twin merge reports the <c>x14:cfIcon</c> list and
+/// the rule renders from its built-in <c>@iconSet</c> unchanged.</para>
 /// </remarks>
 public sealed record CfIconPlan(
     CfRule Rule,
     IconSetSpec Icons,
     double Value,
     int Index,
-    string IconId)
-{
-    /// <summary>
-    /// FS-04 §5.10's icon box width in points, <b>12 pt</b> — it does not clamp, so a row too short
-    /// for the glyph compresses it vertically rather than narrowing it.
-    /// </summary>
-    internal static double BoxWidthPt => CfIconBox.SidePt;
-
-    /// <summary>FS-04 §5.10's leading inset in points, <b>0.9 pt</b> from the cell's leading edge.</summary>
-    internal static double LeadingInsetPt => CfIconBox.LeadingInsetPt;
-
-    /// <summary>
-    /// How far FS-04 §5.10 shifts <b>left-aligned</b> cell text right in points when an icon shares
-    /// the cell — the box width plus 1.5 pt. Centre and right alignment are unchanged, and a cell
-    /// whose rule clears <c>@showValue</c> has no text to shift
-    /// (<see cref="CfResolvedFacets.SuppressTextOps"/>).
-    /// </summary>
-    /// <remarks>
-    /// That 1.5 pt gap is the one constant of §5.10's rendering paragraph the Open 7 probe did not
-    /// measure — it suppressed the value in every cell — so it is the section's documented fallback
-    /// under <b>Open 18</b> rather than a reading.
-    /// </remarks>
-    internal static double TextShiftPt => CfIconBox.TextShiftPt;
-
-    /// <summary>Where this glyph is drawn in a cell of a given rectangle and vertical alignment.</summary>
-    /// <param name="cell">The cell's rectangle in points, top-left origin.</param>
-    /// <param name="vertical">The cell's resolved <c>alignment/@vertical</c>.</param>
-    /// <returns>The box, which §5.10 draws unclipped and which may overhang a short cell.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">
-    /// <paramref name="cell"/> has a non-finite corner or a negative or non-finite side, or
-    /// <paramref name="vertical"/> is not one of FS-01 §6.8's five values.
-    /// </exception>
-    internal static IrRect BoxIn(IrRect cell, VerticalAlignment vertical) => CfIconBox.Of(cell, vertical);
-
-    /// <summary>The fill ops that draw this plan's glyph in a cell, in paint order.</summary>
-    /// <param name="cell">The cell's rectangle in points, top-left origin.</param>
-    /// <param name="vertical">The cell's resolved <c>alignment/@vertical</c>.</param>
-    /// <returns>One <see cref="IrFillPathOp"/> per layer of the glyph.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">
-    /// <paramref name="cell"/> has a non-finite corner or a negative or non-finite side, or
-    /// <paramref name="vertical"/> is not one of FS-01 §6.8's five values.
-    /// </exception>
-    /// <remarks>
-    /// The one call FS-03 §12's layer 6 needs: <see cref="BoxIn"/> composed with the asset's own
-    /// placement of the glyph in it. Both halves stay reachable on their own because the box is
-    /// also what FS-03's text placement measures its shift against, and a paint site that wanted
-    /// the ops would otherwise have to spell the composition itself.
-    /// </remarks>
-    internal IReadOnlyList<IrFillPathOp> FillOps(IrRect cell, VerticalAlignment vertical) =>
-        CfIconSelection.Glyph(IconId).ToFillPathOps(BoxIn(cell, vertical));
-}
+    string IconId);
 
 /// <summary>
 /// Everything conditional formatting decides about one cell (FS-04 §7's <c>EmitResolved</c>) —
-/// the record FS-03 consumes at §4.2(d), §9.1 and §12 layers 4 and 6.
+/// the record FS-03 consumes at §7, §9.1 and §12 layers 3, 4 and 6.
 /// </summary>
 /// <param name="Matched">
 /// §6 step 1's <c>matched</c>: the rules that matched the cell, in priority order, truncated after
@@ -174,21 +116,6 @@ public sealed record CfResolvedFacets(
 
     /// <summary>Whether any rule matched the cell at all.</summary>
     public bool IsEmpty => Matched.Count == 0;
-
-    /// <summary>
-    /// FS-03 §4.2(d)'s question: does an evaluated CF rule "currently apply a fill, border, icon,
-    /// or data bar" to this cell, making it significant for used-range trimming?
-    /// </summary>
-    /// <remarks>
-    /// Exactly §4.2(d)'s four, and deliberately not the other seven facets: a cell whose only CF
-    /// claim is <c>font.bold</c> or <c>numFmt</c> has nothing to show while it is empty, and §4.2's
-    /// own (b) makes the same distinction for a cell's base style ("font-only or
-    /// number-format-only styling does <b>not</b> count").
-    /// </remarks>
-    public bool AppliesVisibleFormatting =>
-        DataBar is not null
-        || Icon is not null
-        || Claims.Any(static claim => CfDxfFacets.PaintsUnderUsedRangeTrimming(claim.Facet));
 
     /// <summary>The claim on one facet, or <see langword="null"/> when no rule claimed it.</summary>
     /// <param name="facet">The facet to look up.</param>

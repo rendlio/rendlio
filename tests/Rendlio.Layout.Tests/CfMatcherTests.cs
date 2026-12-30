@@ -105,34 +105,6 @@ public sealed class CfMatcherTests
 
     [Theory]
     [InlineData(CfRuleType.ContainsText)]
-    [InlineData(CfRuleType.BeginsWith)]
-    [InlineData(CfRuleType.EndsWith)]
-    public void An_empty_needle_matches_every_cell_including_Blank(CfRuleType type)
-    {
-        // §5.2: "empty T: contains/beginsWith/endsWith match every cell including Blank". Blank is
-        // the case worth stating — its S is "", so the sentence is only true if the three
-        // comparisons are made rather than short-circuited on an empty cell.
-        foreach (CellValue value in EveryValueClass())
-        {
-            Match(Compiled(type, needle: string.Empty), value)
-                .ShouldBeTrue(value.ToString());
-        }
-    }
-
-    [Fact]
-    public void An_empty_needle_leaves_notContainsText_matching_none()
-    {
-        // The other half of the same sentence, and the one a negation implemented as anything but
-        // `!contains` gets wrong.
-        foreach (CellValue value in EveryValueClass())
-        {
-            Match(Compiled(CfRuleType.NotContainsText, needle: string.Empty), value)
-                .ShouldBeFalse(value.ToString());
-        }
-    }
-
-    [Theory]
-    [InlineData(CfRuleType.ContainsText)]
     [InlineData(CfRuleType.NotContainsText)]
     [InlineData(CfRuleType.BeginsWith)]
     [InlineData(CfRuleType.EndsWith)]

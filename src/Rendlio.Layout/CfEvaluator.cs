@@ -1,6 +1,8 @@
 using Rendlio.Model;
+using Rendlio.NumberFormats;
 using Rendlio.Ooxml;
 using Rendlio.Report;
+using CellValue = Rendlio.Model.CellValue;
 
 namespace Rendlio.Layout;
 
@@ -29,7 +31,7 @@ namespace Rendlio.Layout;
 /// sheet's <c>RenderedCells</c> — "cells on any printed page", which FS-03 §4 decides — and hidden
 /// rows and columns are excluded from rendering while their values still count in §4's statistics.
 /// This type answers for whatever address it is handed, which is what lets
-/// <see cref="CfSheetEvaluation"/> and FS-03 §4.2(d)'s used-range trimming both use it.</para>
+/// <see cref="CfSheetEvaluation"/> and <see cref="CfSheetFacets"/> both use it.</para>
 /// <para><b>§7's interval index is what makes that per-cell.</b> <see cref="Candidates"/> and
 /// <see cref="Evaluate(CellRef)"/> both go through <see cref="CfIntervalIndex"/> rather than scanning the
 /// sheet's rules, because §8's rule cap is 65 536 and a containment scan is outside every one of its
@@ -37,6 +39,9 @@ namespace Rendlio.Layout;
 /// </remarks>
 public sealed class CfEvaluator
 {
+    /// <summary>How many character comparisons of a text rule count as one look-up of §8's.</summary>
+    private const int CharactersPerLookUp = 1024;
+
     private readonly Sheet _sheet;
     private readonly CfDomain _domain;
     private readonly CfCaps _caps;
@@ -45,6 +50,8 @@ public sealed class CfEvaluator
     private readonly CfMatchContext _context;
     private readonly Lazy<Dictionary<CfRule, int>> _byRule;
     private readonly Lazy<CfIntervalIndex> _index;
+    private readonly Lazy<CfIntervalIndex> _merges;
+    private int _faults;
     private bool _passed;
 
     private CfEvaluator(
@@ -88,11 +95,19 @@ public sealed class CfEvaluator
         });
 
         // §7's `index = IntervalIndex(rules)`, lazy for the reason the map above is: §8 admits 65 536
-        // rules, and a sheet whose cells are never asked about — FS-03 §4.2(d) holds one, and so does
-        // a caller that only wants StatisticsFor — must not pay to build a structure for them. Once
+        // rules, and a sheet whose cells are never asked about — a caller that only wants StatisticsFor
+        // holds one — must not pay to build a structure for them. Once
         // built it is immutable, so the two per-cell paths share it and a multi-threaded caller
         // (see CfCaps) reads it without a lock.
         _index = new Lazy<CfIntervalIndex>(() => CfIntervalIndex.Build(rules));
+        _merges = new Lazy<CfIntervalIndex>(() => CfIntervalIndex.Build(sheet.Merges));
+
+        foreach (CfCompiledRule compiled in rules)
+        {
+            compiled.Prepared.OnFault = OnFault;
+        }
+
+        void OnFault() => Interlocked.Increment(ref _faults);
     }
 
     /// <summary>
@@ -136,6 +151,11 @@ public sealed class CfEvaluator
     /// composes no engine is a supported state rather than a degraded one: FS-03 §13.1's probe host
     /// and this module's own tests are both in it.
     /// </param>
+    /// <param name="regional">
+    /// The run's <c>--regional-profile</c> composition (FS-02 §16.4), or <see langword="null"/> when
+    /// the run stated none. A dxf that names a <c>numFmt</c> by id alone resolves through it, so the
+    /// code the report names here is the one <see cref="CfComposition.Compose"/> puts in the cell.
+    /// </param>
     /// <returns>The evaluator.</returns>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="sheet"/>, <paramref name="styles"/>, <paramref name="report"/>,
@@ -148,7 +168,8 @@ public sealed class CfEvaluator
         CfEvaluationContext context,
         ResourceLimits limits,
         ICfTwinMerge? twinMerge = null,
-        ICfExpressionEvaluator? expressions = null)
+        ICfExpressionEvaluator? expressions = null,
+        RegionalComposition? regional = null)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(styles);
@@ -166,7 +187,8 @@ public sealed class CfEvaluator
             twinMerge ?? CfTwinMerge.Instance,
             domain,
             caps,
-            expressions ?? CfUnavailableExpressionEvaluator.Instance);
+            expressions ?? CfUnavailableExpressionEvaluator.Instance,
+            regional);
 
         // §5.2's cell text, built once per sheet: it compiles the General program the section's
         // Number row goes through, and FS-02 §5's memo then lives for this evaluation and no
@@ -191,12 +213,7 @@ public sealed class CfEvaluator
     /// </remarks>
     public IReadOnlyList<CfRule> Candidates(CellRef cell)
     {
-        List<int>? candidates = null;
-        _index.Value.Candidates(cell, ref candidates);
-
-        return candidates is null
-            ? []
-            : [.. candidates.Select(at => _rules[at].Rule)];
+        return [.. _index.Value.Candidates(cell, out _).Select(at => _rules[at].Rule)];
     }
 
     /// <summary>
@@ -224,24 +241,22 @@ public sealed class CfEvaluator
     /// <returns>The resolved facets.</returns>
     internal CfResolvedFacets Evaluate(CellRef cell, out bool covered)
     {
+        // §7's `cand = index.RulesContaining(cell.Ref)` followed by `if cand.IsEmpty: continue` — the
+        // candidates ascending, which is §3 step 2's priority order, and each rule once however many
+        // of its ranges hold the cell.
+        IReadOnlyList<int> candidates = _index.Value.Candidates(cell, out long read);
+
+        covered = candidates.Count > 0;
+        if (!covered || !_caps.MayLookUp(read))
+        {
+            return CfResolvedFacets.None;
+        }
+
         // §3: "Merged cells: the rule is evaluated against the anchor cell's cached value" — the
         // formatting then applies to the whole region, which is FS-03's paint and not this
         // module's. A cell inside a merge holds no value of its own, so testing it directly would
         // make every merged region past its anchor read as blank.
         CellValue value = ValueAt(AnchorOf(cell));
-
-        // §7's `cand = index.RulesContaining(cell.Ref)` followed by `if cand.IsEmpty: continue` — the
-        // candidates ascending, which is §3 step 2's priority order, and each rule once however many
-        // of its ranges hold the cell. Null is the empty list: the great majority of a sheet's cells
-        // are inside no rule, and that case allocates nothing.
-        List<int>? candidates = null;
-        _index.Value.Candidates(cell, ref candidates);
-
-        covered = candidates is not null;
-        if (candidates is null)
-        {
-            return CfResolvedFacets.None;
-        }
 
         List<CfRule>? matched = null;
         List<CfFacetClaim>? claims = null;
@@ -296,7 +311,23 @@ public sealed class CfEvaluator
                 break;
             }
 
-            if (!CfMatcher.Matches(compiled, value, cell, _context))
+            // Looking for a text in a text is one evaluation however long the two are, and a file may state
+            // both at the length of a part. What is beyond a cell's ordinary reading is charged as looking.
+            if (rule.Text is string needle
+                && value is CellValue.Text searched
+                && (long)CfCellText.Flatten(searched.Value).Length * needle.Length / CharactersPerLookUp is > 0 and long extra
+                && !_caps.MayLookUp(extra))
+            {
+                break;
+            }
+
+            bool matches = CfMatcher.Matches(compiled, value, cell, _context);
+            if (compiled.Duplicates is { PatternsCut: true } && compiled.Prepared.MarkReported())
+            {
+                CfRuleCollection.ReportPatternsCut(_context.Report, _context.SheetName, rule);
+            }
+
+            if (!matches)
             {
                 continue;
             }
@@ -322,7 +353,13 @@ public sealed class CfEvaluator
                         // this branch has already tested. A null therefore leaves the slot open for
                         // the same reason an absent <dataBar> child does: there is no bar to paint,
                         // and holding the slot for one would silence a well-formed rule below it.
+                        // One more null, for bounds a double cannot hold the distance of, is said once
+                        // per rule here: it depends on the values, so collection could not know it.
                         bar = CfDataBar.Plan(rule, spec, v, compiled.Statistics.Value, compiled.Prepared);
+                        if (bar is null && compiled.Prepared.MarkReported())
+                        {
+                            CfRuleCollection.ReportBarSpan(_context.Report, _context.SheetName, rule);
+                        }
                     }
 
                     break;
@@ -440,7 +477,7 @@ public sealed class CfEvaluator
     /// <para><b>Once per sheet.</b> A second call does nothing: §7 describes one pass per sheet, and
     /// asking again could only re-charge pairs (f) charges once.</para>
     /// </remarks>
-    internal void RunFormattingPass(IReadOnlyList<CellRef> renderedCells)
+    internal void RunFormattingPass(IEnumerable<CellRef> renderedCells)
     {
         ArgumentNullException.ThrowIfNull(renderedCells);
 
@@ -451,46 +488,69 @@ public sealed class CfEvaluator
 
         _passed = true;
 
-        Dictionary<int, List<CellRef>>? byRule = null;
+        // How many cells each rule has, before any list of them exists: a rule's list is as long as the
+        // sheet it covers, and §8 admits more rules than such lists would fit in memory.
+        long[] covered = new long[_rules.Count];
+        var firsts = new CellRef[_rules.Count];
+        bool within = true;
         foreach (CellRef cell in renderedCells)
         {
-            List<int>? candidates = null;
-            _index.Value.Candidates(cell, ref candidates);
-            if (candidates is null)
+            IReadOnlyList<int> candidates = _index.Value.Candidates(cell, out long read);
+            if (candidates.Count == 0)
             {
                 continue;
             }
 
             foreach (int at in candidates)
             {
-                if (!NeedsPass(_rules[at]))
+                if (covered[at]++ == 0)
                 {
-                    continue;
+                    firsts[at] = cell;
                 }
+            }
 
-                byRule ??= [];
-                if (!byRule.TryGetValue(at, out List<CellRef>? cells))
+            if (!_caps.MayLookUp(read + candidates.Count))
+            {
+                within = false;
+                break;
+            }
+        }
+
+        // Rules in priority order, for as far as the budget can reach. A rule it cannot reach is passed
+        // the first of its cells alone: the meter refuses that one, which is what counts it as skipped.
+        var lists = new List<CellRef>?[_rules.Count];
+        long room = _caps.Room;
+        for (int at = 0; at < _rules.Count && within && room >= 0; at++)
+        {
+            if (covered[at] > 0 && NeedsPass(_rules[at]))
+            {
+                lists[at] = new List<CellRef>((int)Math.Min(covered[at], room + 1));
+                room -= covered[at];
+            }
+        }
+
+        foreach (CellRef cell in within ? renderedCells : [])
+        {
+            foreach (int at in _index.Value.Candidates(cell, out _))
+            {
+                // One more than fits, so that the breach is met and reported at the rule it happens in.
+                if (lists[at] is { } cells && cells.Count < cells.Capacity)
                 {
-                    cells = [];
-                    byRule[at] = cells;
+                    cells.Add(cell);
                 }
-
-                cells.Add(cell);
             }
         }
 
         for (int at = 0; at < _rules.Count; at++)
         {
-            if (!NeedsPass(_rules[at]))
+            if (NeedsPass(_rules[at]))
             {
-                continue;
+                int rule = at;
+                _rules[at].Prepared.Pass(
+                    lists[at] ?? (covered[at] > 0 ? [firsts[at]] : (IReadOnlyList<CellRef>)[]),
+                    units => Spend(rule, units),
+                    CancellationToken.None);
             }
-
-            List<CellRef>? cells = null;
-            byRule?.TryGetValue(at, out cells);
-
-            int rule = at;
-            _rules[at].Prepared.Pass(cells ?? [], units => Spend(rule, units), CancellationToken.None);
         }
     }
 
@@ -612,10 +672,8 @@ public sealed class CfEvaluator
     /// The sheet this evaluator was built for — the grid every address it answers about is on.
     /// </summary>
     /// <remarks>
-    /// Published so a consumer holding both can check they hold the same one:
-    /// <see cref="CfPaintedBounds"/> is handed a sheet by FS-03 §4.2's own signature and would
-    /// otherwise answer for whichever sheet it was constructed over, which is a rectangle on the
-    /// wrong grid rather than a wrong rectangle.
+    /// Published so a consumer holding both can check they hold the same one: <see cref="CfSheetFacets"/>
+    /// is handed a sheet by each layer and would otherwise answer from another sheet's rules.
     /// </remarks>
     internal Sheet Sheet => _sheet;
 
@@ -630,6 +688,15 @@ public sealed class CfEvaluator
     /// and what the sheet has cost so far.
     /// </summary>
     internal CfCaps Caps => _caps;
+
+    /// <summary>
+    /// How many of the sheet's rules the engine has faulted on so far (FS-11 §2.7 (g) case 2).
+    /// </summary>
+    /// <remarks>
+    /// A fault takes back what the rule had painted before it, so an answer kept from an earlier cell
+    /// is good only while this number stands (<see cref="CfSheetFacets"/>).
+    /// </remarks>
+    internal int Faults => Volatile.Read(ref _faults);
 
     /// <summary>Whether §3.4 ignores <c>stopIfTrue</c> on this rule type.</summary>
     private static bool IsVisualKind(CfRuleType type) =>
@@ -658,22 +725,20 @@ public sealed class CfEvaluator
     /// range containing <paramref name="cell"/>, or the cell itself (§3).
     /// </summary>
     /// <remarks>
-    /// A linear scan of <see cref="Sheet.Merges"/>, which FS-01 §4.7 has already made
-    /// non-overlapping — so at most one range answers, and the first match is the answer. Scanned
-    /// rather than indexed because a merge may span a whole column, and materialising a cell → anchor
-    /// map would cost a million entries for one range.
+    /// Through the same index the rules are found by: a merge may span a whole column, so a cell → anchor
+    /// map could cost a million entries for one range, and a sheet of many merges asked cell by cell
+    /// would cost their product. FS-01 §4.7 has already made the ranges non-overlapping, so at most one
+    /// answers.
     /// </remarks>
     private CellRef AnchorOf(CellRef cell)
     {
-        foreach (CellRange merge in _sheet.Merges)
+        if (_sheet.Merges.Count == 0)
         {
-            if (CfRanges.Contains(merge, cell))
-            {
-                return merge.From;
-            }
+            return cell;
         }
 
-        return cell;
+        IReadOnlyList<int> merges = _merges.Value.Candidates(cell, out _);
+        return merges.Count == 0 ? cell : _sheet.Merges[merges[0]].From;
     }
 
     /// <summary>

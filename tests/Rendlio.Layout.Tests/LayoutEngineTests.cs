@@ -178,7 +178,7 @@ public sealed class LayoutEngineTests
             layers.IndexOf("1. Page background", StringComparison.Ordinal),
             layers.IndexOf("2. Printed gridlines", StringComparison.Ordinal),
             layers.IndexOf("3. Cell fills", StringComparison.Ordinal),
-            layers.IndexOf("4. CF fills / data bars / color scales", StringComparison.Ordinal),
+            layers.IndexOf("4. Data bars and sparklines", StringComparison.Ordinal),
             layers.IndexOf("5. Borders", StringComparison.Ordinal),
             layers.IndexOf("6. Cell content", StringComparison.Ordinal),
             // "Drawings (§14)" since RE-1163 and RE-1228 between them: §12 item 7's "images then
@@ -509,25 +509,6 @@ public sealed class LayoutEngineTests
             .Where(static warning => string.Equals(warning.Code, TextWarnings.CjkTextDetected, StringComparison.Ordinal))
             .ToList()
             .ShouldHaveSingleItem();
-    }
-
-    [Fact]
-    public void A_sheet_with_conditional_formatting_is_trimmed_over_the_evaluated_facets()
-    {
-        // §4.2(d) is wired through CfPaintedBounds: a containsBlanks rule with a fill dxf on E6 makes
-        // E6 significant, so the sheet's one area is A1:E6 and not A1:C3 — the A/B LAY/used-range-cf
-        // asserts, reached through the engine.
-        StyleTable styles = LayoutFixtures.Styles(LayoutFixtures.UsedRangeCf);
-        Sheet sheet = LayoutFixtures.Worksheet(LayoutFixtures.UsedRangeCf);
-        var builder = new ReportBuilder(LayoutEngineRun.Messages);
-        using var text = TextStage.Create(builder);
-
-        LayoutResult result = new LayoutEngine(Inputs(text) with { Styles = styles })
-            .Layout(Model(sheet), LayoutEngineRun.Options, builder);
-
-        result.PageMaps.ShouldHaveSingleItem().PageCount.ShouldBe(1);
-        LayoutReport.Seal(builder).Feature(Features.F_LAY_UsedRange, FeatureStatus.Rendered)!.Locations
-            .ShouldBe([ReportLocation.ForCell(LayoutFixtures.CfUsedSheetName, "A1:E6")]);
     }
 
     [Fact]

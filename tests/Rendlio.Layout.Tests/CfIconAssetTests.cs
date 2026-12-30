@@ -133,7 +133,7 @@ public sealed class CfIconAssetTests
                     $"{gray}[{i}] '{grayIcon.Id}' is the same shape as {coloured}[{i}] '{colouredIcon.Id}'");
 
                 grayIcon.Layers.Select(layer => layer.Rgba).Distinct().ShouldBe(
-                    [0x808080FFu],
+                    [0x646262FFu, 0x808080FFu],
                     $"{gray}[{i}] '{grayIcon.Id}' is drawn in the asset's gray");
             }
         }
@@ -204,20 +204,23 @@ public sealed class CfIconAssetTests
     [Fact]
     public void The_asset_paints_from_one_small_named_palette()
     {
-        // Every colour in spec/icons/README.md's table, and nothing else. The point is not the
-        // particular values — FS-04 states none, which is what OPEN-15 records — but that a glyph
-        // cannot acquire a fifty-third near-red that reads as a different signal at 12 pt.
+        // Every colour in spec/icons/README.md's table, and nothing else: a glyph cannot acquire
+        // another near-red that reads as a different signal at 12 pt.
         uint[] palette =
         [
-            0x262626FFu, // black
-            0x595959FFu, // grayDark
-            0x808080FFu, // gray
-            0xA6A6A6FFu, // grayLight
-            0xC00000FFu, // red
-            0xE87C6CFFu, // lightRed
-            0xF0B000FFu, // yellow
-            0x008A3EFFu, // green
-            0xFFFFFFFFu, // white — the knockout symbol inside a circled glyph
+            0xD65532FFu, 0x9E381CFFu, // red and its rim
+            0xD86344FFu, 0xAC4226FFu, // the red of the plain cross
+            0xEDB2A3FFu, 0xB9877AFFu, // light red
+            0xEAC282FFu, 0xA4802BFFu, // yellow
+            0xEDC87EFFu,              // the yellow of the plain exclamation mark
+            0x68A490FFu, 0x326F5BFFu, // green
+            0x76A797FFu, 0x38705DFFu, // the green of the plain tick
+            0x4A7DB1FFu, 0x335F8CFFu, // blue, the bars that are on
+            0xB3B3B3FFu, 0x727272FFu, // gray, the bars that are off; flag poles
+            0xB1B1B1FFu, 0x7B7B7BFFu, // the gray disc
+            0x808080FFu, 0x646262FFu, // the gray arrows
+            0x505050FFu, 0x303030FFu, // black
+            0xFFFFFFFFu,              // white
         ];
 
         Asset.Icons
@@ -336,68 +339,32 @@ public sealed class CfIconAssetTests
         }
 
         cubics.ShouldBe(
-            94,
+            166,
             "the number of cubics the Extent() docstring quotes — if the artwork moved, re-read it");
-    }
-
-    [Fact]
-    public void Placing_a_glyph_maps_the_unit_box_onto_the_square_it_is_given()
-    {
-        Asset.TryGetIcon("dash-yellow", out CfIcon? dash).ShouldBeTrue();
-
-        // dash-yellow is the one glyph whose geometry is four points of plain arithmetic, so the
-        // affine map can be asserted against numbers a reader can check by hand:
-        // "M 0.08 0.42 L 0.92 0.42 L 0.92 0.58 L 0.08 0.58 Z" in a 12 pt square at (100, 50).
-        IReadOnlyList<IrFillPathOp> ops = dash!.ToFillPathOps(new IrRect(100.0, 50.0, 12.0, 12.0));
-
-        ops.Count.ShouldBe(1);
-        ops[0].Rgba.ShouldBe(0xF0B000FFu);
-        ops[0].FillRule.ShouldBe(IrFillRule.Nonzero);
-        ops[0].Path.Select(segment => segment.Cmd).ShouldBe(['M', 'L', 'L', 'L', 'Z']);
-        ops[0].Path[0].Args.ShouldBe([100.96, 55.04], 1e-9);
-        ops[0].Path[1].Args.ShouldBe([111.04, 55.04], 1e-9);
-        ops[0].Path[2].Args.ShouldBe([111.04, 56.96], 1e-9);
-        ops[0].Path[3].Args.ShouldBe([100.96, 56.96], 1e-9);
-        ops[0].Path[4].Args.ShouldBeEmpty();
     }
 
     [Fact]
     public void Placing_a_glyph_scales_x_by_the_width_and_y_by_the_height()
     {
-        // Every other placement assertion here uses FS-04 §5.10's icon SQUARE, where box.W and
-        // box.H are the same number — so a width-for-height slip in the affine map is invisible to
-        // all of them and to the view-box and extent checks as well. ToFillPathOps takes an IrRect
-        // and is the seam the CF paint site calls, so the two axes are pinned on a rectangle where
-        // they differ, over an origin that is neither zero nor square.
-        Asset.TryGetIcon("dash-yellow", out CfIcon? dash).ShouldBeTrue();
-
-        // "M 0.08 0.42 L 0.92 0.42 L 0.92 0.58 L 0.08 0.58 Z" in a 200 × 20 rect at (100, 50):
-        // x = 100 + u·200, y = 50 + v·20, and neither coordinate borrows the other's scale.
-        IReadOnlyList<IrFillPathOp> ops = dash!.ToFillPathOps(new IrRect(100.0, 50.0, 200.0, 20.0));
-
-        ops.Count.ShouldBe(1);
-        ops[0].Path[0].Args.ShouldBe([116.0, 58.4], 1e-9);
-        ops[0].Path[1].Args.ShouldBe([284.0, 58.4], 1e-9);
-        ops[0].Path[2].Args.ShouldBe([284.0, 61.6], 1e-9);
-        ops[0].Path[3].Args.ShouldBe([116.0, 61.6], 1e-9);
-    }
-
-    [Fact]
-    public void A_curves_six_arguments_alternate_x_and_y_like_every_other_command()
-    {
-        // Eighteen of the fifty-one glyphs are drawn with C, whose six arguments are three points.
-        // An argument-order slip there produces a different shape that is still perfectly valid IR,
-        // so neither the grammar check nor IrValidator would see it — and on a square box a
-        // width/height confusion inside the curve would not show either. Both are pinned here.
+        // On a rectangle where the two differ, over an origin that is neither zero nor square: a disc's
+        // C has three points of two coordinates each, and every one of them has to keep its own scale.
         Asset.TryGetIcon("circle-red", out CfIcon? circle).ShouldBeTrue();
+        IReadOnlyList<IrFillPathOp> ops = circle!.ToFillPathOps(new IrRect(100.0, 50.0, 200.0, 20.0));
 
-        // "M 0.94 0.5 C 0.94 0.743 0.743 0.94 0.5 0.94 …" in a 200 × 20 rect at (0, 0).
-        IReadOnlyList<IrFillPathOp> ops = circle!.ToFillPathOps(new IrRect(0.0, 0.0, 200.0, 20.0));
-
-        ops[0].Path[0].Cmd.ShouldBe('M');
-        ops[0].Path[0].Args.ShouldBe([188.0, 10.0], 1e-9);
-        ops[0].Path[1].Cmd.ShouldBe('C');
-        ops[0].Path[1].Args.ShouldBe([188.0, 14.86, 148.6, 18.8, 100.0, 18.8], 1e-9);
+        ops.Count.ShouldBe(circle.Layers.Count);
+        for (int layer = 0; layer < ops.Count; layer++)
+        {
+            ops[layer].Rgba.ShouldBe(circle.Layers[layer].Rgba);
+            ops[layer].FillRule.ShouldBe(IrFillRule.Nonzero);
+            for (int at = 0; at < ops[layer].Path.Count; at++)
+            {
+                IrPathSeg unit = circle.Layers[layer].Path[at];
+                ops[layer].Path[at].Cmd.ShouldBe(unit.Cmd);
+                ops[layer].Path[at].Args.ShouldBe(
+                    [.. unit.Args.Select(static (value, arg) => arg % 2 == 0 ? 100.0 + (200.0 * value) : 50.0 + (20.0 * value))],
+                    1e-9);
+            }
+        }
     }
 
     [Fact]
@@ -437,8 +404,7 @@ public sealed class CfIconAssetTests
     [InlineData("NoSuchSet")]
     public void An_unknown_set_name_does_not_resolve(string name)
     {
-        // FS-04 §5.10: "Unknown set name → rule not applied, W2508". The refusal is this method's;
-        // raising the warning is the evaluation front's.
+        // What an unknown name is drawn as is CfIconSelection's, and so is W2508.
         Asset.TryGetSet(name, out CfIconSet? set).ShouldBeFalse();
         set.ShouldBeNull();
     }
@@ -822,10 +788,10 @@ public sealed class CfIconAssetTests
     /// is the conservative direction for the under-0.5 thin list above (a glyph this call calls thin
     /// really is one) and the permissive direction for the over-0.7 bound (control points a curve
     /// stays inside could in principle satisfy it on their own). For this asset the gap is nil, and
-    /// measured rather than assumed: solving the derivative of each of its 94 cubics gives back the
+    /// measured rather than assumed: solving the derivative of each of its 166 cubics gives back the
     /// control hull exactly, in both axes, for all 51 glyphs — the curves here are circle quadrants,
     /// whose control points sit on the arc's own bounding box. That is not left as an observation:
-    /// <c>No_curve_in_the_asset_reaches_past_the_shape_it_draws</c> holds all 94 of them to it, so a
+    /// <c>No_curve_in_the_asset_reaches_past_the_shape_it_draws</c> holds all 166 of them to it, so a
     /// glyph that bulges reddens there rather than quietly weakening the bound here.
     /// </summary>
     private static (double Width, double Height) Extent(CfIcon icon)

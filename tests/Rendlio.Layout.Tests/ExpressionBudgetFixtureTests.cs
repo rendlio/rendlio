@@ -116,21 +116,14 @@ public sealed class ExpressionBudgetFixtureTests
         run.Evaluator.Caps.Evaluations.ShouldBe(CfExpressionBudgetFixture.Pairs);
         run.Evaluator.Caps.Tripped.ShouldBeFalse();
 
-        // And the engine saw the same hundred, one ask per pair. **Which shape that is, and why it
-        // is not the one the adapter's contract is stated in:** `Sweep` is FS-03 §4.2(d)'s sweep,
-        // the second cap caller FS-11 §2.7 (f) admits — it asks whether CF paints a cell *before*
-        // the run knows which cells are rendered, so it cannot be served from a pass over the
-        // rendered set and asks one cell at a time, through `EvaluateAt`. FS-11 §2.7 (b)'s pass is
-        // the batched one and goes through `Evaluate`; its shape is asserted in
-        // The_pass_asks_the_engine_once_per_rule_with_that_rules_whole_cell_list below, and that is
-        // the request shape 2a-ii has to satisfy. What both shapes share is the number: §8 charges
-        // the pair once, however the pair was asked for.
+        // And the engine saw the same hundred, one ask per pair: `Sweep` asks cell by cell, without a
+        // pass, through `EvaluateAt`. FS-11 §2.7 (b)'s pass is the batched one and goes through
+        // `Evaluate`; its shape is asserted below. What both share is the number: §8 charges the pair
+        // once, however the pair was asked for.
         //
-        // The empty `Evaluations` is the half of this that (h) rule 3 needs. Its four dispositions
-        // are measured over evaluation coverage — "the cells of a rule's applied range the run
-        // renders" — so a sweep ask reaching the member the pass uses, with a one-cell list, would
-        // satisfy `values.Count == cells.Count` inside an implementation and report a rule
-        // `evaluated` on the strength of one cell of twenty.
+        // The empty `Evaluations` is the half of this that (h) rule 3 needs: a single ask reaching the
+        // member the pass uses, with a one-cell list, would report a rule `evaluated` on the strength of
+        // one cell of twenty.
         fake.SingleAsks.Count.ShouldBe(CfExpressionBudgetFixture.Pairs);
         fake.AnsweredPairs.ShouldBe(CfExpressionBudgetFixture.Pairs);
         fake.Evaluations.ShouldBeEmpty();
@@ -154,7 +147,7 @@ public sealed class ExpressionBudgetFixtureTests
         // `A1:A20` — while the cell moves down the column. A front that had shifted the ORIGIN per
         // cell would produce a Δ of zero everywhere and a picture that looked plausible.
         //
-        // **Both members, on two runs.** The seam states the pass and FS-03 §4.2(d)'s sweep as two
+        // **Both members, on two runs.** The seam states the pass and the single ask as two
         // members precisely because they are different contracts, and the anchor is the one thing
         // they must agree about — so it is asserted of each. Two runs and not one: a pass that had
         // already answered every pair would serve the sweep from its own memo and leave the second
@@ -193,7 +186,7 @@ public sealed class ExpressionBudgetFixtureTests
         // So five requests and not a hundred — one per rule, each naming that rule's twenty cells —
         // while the metered quantity is the same hundred pairs. The two numbers together are the
         // claim: five requests with a hundred pairs is the batched shape; a hundred requests is the
-        // per-cell one (which FS-03 §4.2(d)'s sweep still is, and says so above); five requests with
+        // per-cell one, above; five requests with
         // five pairs would be a per-rule meter.
         CfFakeExpressionEvaluator fake = Accepting();
         CfRunResult run = Run(Raised(), fake);

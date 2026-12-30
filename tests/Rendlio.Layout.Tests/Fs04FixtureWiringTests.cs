@@ -1,5 +1,4 @@
 using System.Globalization;
-using Rendlio.Model;
 using Rendlio.Report;
 
 namespace Rendlio.Layout.Tests;
@@ -415,78 +414,6 @@ public sealed class Fs04FixtureWiringTests
     }
 
     [Fact]
-    public void FS_04s_open_decision_13_records_the_unstated_rule_for_a_twins_cfvos()
-    {
-        // §1's twin-merge bullet states the override for the x14 attributes and for the ten members
-        // with no classic source, and says nothing about the twin's two x14:cfvo children — while
-        // §1's read list and §5.9 both name autoMin/autoMax. `CfTwinMerge.Override` implements the
-        // documented fallback (the classic pair stands) and this row is what says so out loud; a
-        // row that quietly disappeared would leave the merge silently answering an open question.
-        OpenRow(13).ShouldContain("autoMin", Case.Sensitive);
-        OpenRow(13).ShouldContain("x14:cfvo", Case.Sensitive);
-    }
-
-    [Fact]
-    public void FS_04s_open_decision_31_records_the_end_5_9s_gradient_does_not_name()
-    {
-        // §5.9 puts the gradient's strip 0 "at the axis/leading end", and `automatic`'s
-        // `barMax ≤ 0` arm has neither — no Line, and a bar that does not reach the leading edge.
-        // `CfDataBar.Extent` implements the documented fallback and this row is what says so out
-        // loud; without it the builder would be quietly answering an open question, and the reading
-        // is byte-visible on any gradient bar over all-negative data.
-        string row = OpenRow(31);
-
-        row.ShouldContain("barMax ≤ 0", Case.Sensitive);
-        row.ShouldContain("CfDataBar.Extent", Case.Sensitive);
-        row.ShouldContain("CF/data-bar-x14", Case.Sensitive);
-
-        // The half that keeps the golden fixture honest: the block for this arm is solid, so
-        // nothing asserted against committed bytes rests on the unmeasured reading.
-        row.ShouldContain("deliberately solid", Case.Sensitive);
-
-        // And §5.9 itself has to point at it, or the row is a note in a table no implementer of that
-        // section reads — the same pin row 28 carries, for the same reason.
-        Section("\n### 5.9 dataBar", "\n### 5.10").ShouldContain("Open 31", Case.Sensitive);
-    }
-
-    [Fact]
-    public void FS_04s_open_decision_14_records_what_the_unread_content_flag_cannot_carry()
-    {
-        // §1 routes "any other x14-only rule content" to W2507/W2501 and §2 recorded the fact as
-        // one boolean, which could not separate §5.10's custom icons (approximated, still
-        // rendered) from §4's formula cfvo (unsupported, not applied). The routing shipped keys on
-        // the matched classic rule instead, and W2501's operand-shaped template takes a fixed
-        // subject — both inferences, so both are written down here rather than left in a code
-        // comment.
-        string row = OpenRow(14);
-
-        row.ShouldContain("CarriesUnreadContent", Case.Sensitive);
-        row.ShouldContain("W2507", Case.Sensitive);
-        row.ShouldContain("W2501", Case.Sensitive);
-
-        // The carrier half landed with the parse front, and the row has to say so or it reads as a
-        // request for something the tree already has. What it must NOT say is that the row is
-        // closed: `CfTwinMerge` still routes on the classic rule's type and still passes
-        // `UnreadContentSubject`, so the two inferences above are live and this file's other
-        // assertions about them are the ones that would go quiet.
-        row.ShouldContain("CfUnreadX14Content", Case.Sensitive);
-        row.ShouldContain("RE-1177", Case.Sensitive);
-        CfTwinMerge.UnreadContentSubject.ShouldBe("x14:cfRule content");
-    }
-
-    [Fact]
-    public void FS_04s_open_decision_15_records_that_5_10s_artwork_is_the_assets_own()
-    {
-        // §5.10 makes `spec/icons/cf-icons.json` normative for geometry and states no shape for any
-        // of its ids and no colour anywhere, so the committed glyphs are original artwork read off
-        // each id's name rather than a reading of anything Excel draws. That gap is the row's whole
-        // subject: without it the asset would be tacitly claiming a fidelity nothing has measured,
-        // which is the "never guess Excel behaviour" rule in its quietest form.
-        OpenRow(15).ShouldContain("spec/icons/cf-icons.json", Case.Sensitive);
-        OpenRow(15).ShouldContain("clean room", Case.Sensitive);
-    }
-
-    [Fact]
     public void FS_04s_open_decision_21_records_what_5_7_states_no_rule_for()
     {
         // §5.7's table is keyed on a `d` and on a `@timePeriod`, and three shapes reach the matcher
@@ -542,25 +469,6 @@ public sealed class Fs04FixtureWiringTests
             RowNumbersCited(LayoutRepoPaths.Doc(document)).Count(number => number == inFs)
                 .ShouldBe(citations, $"{document} cites §5.7's open row {citations}×");
         }
-    }
-
-    [Fact]
-    public void The_glyph_rows_number_is_the_one_every_document_citing_it_prints()
-    {
-        // That row has been renumbered twice already, both times because two branches off one base
-        // each picked "the next number" and git merged both rows with no conflict — after which the
-        // pins above began reading the other branch's question. The row above catches the collision;
-        // this one catches its aftermath, which is the half a renumber misses: §5.10's prose and
-        // `spec/icons/README.md` cite the number twice over, and a citation left behind points a
-        // reader at somebody else's open question while every other assertion here stays green.
-        // Both sides are read out of the documents, so the next renumber passes and only a
-        // half-finished one reddens.
-        int inFs = CitedNumber(LayoutRepoPaths.Doc(Fs04), "the oracle rig is **Open ");
-        int[] inReadme = [.. CitedNumbers(LayoutRepoPaths.Doc(IconsReadme), "OPEN-")];
-
-        inReadme.Length.ShouldBe(2, $"{IconsReadme} cites the row twice — its provenance and its palette");
-        inReadme.ShouldAllBe(number => number == inFs);
-        OpenRow(inFs).ShouldContain("spec/icons/cf-icons.json", Case.Sensitive);
     }
 
     [Fact]
@@ -624,26 +532,6 @@ public sealed class Fs04FixtureWiringTests
     }
 
     [Fact]
-    public void FS_04s_open_decision_28_records_the_unstated_gradient_rounding()
-    {
-        // §5.9 gives two per-channel expressions and no rounding for either, while an IR colour is
-        // 8-bit — so a mode had to be chosen, and a chosen mode with no row is an inference nobody
-        // can find. The row names the reachable tie case and the primitive the fallback goes
-        // through; a row that quietly disappeared would leave `CfDataBar.GradientTip` answering an
-        // open question in silence.
-        string row = OpenRow(28);
-
-        row.ShouldContain("0.85", Case.Sensitive);
-        row.ShouldContain("half away from zero", Case.Sensitive);
-        row.ShouldContain("GradientFills.Interpolate", Case.Sensitive);
-        row.ShouldContain("CfDataBar", Case.Sensitive);
-
-        // And §5.9 itself has to point at it, or the row is a note in a table no implementer of that
-        // section reads.
-        Section("\n### 5.9 dataBar", "\n### 5.10").ShouldContain("Open 28", Case.Sensitive);
-    }
-
-    [Fact]
     public void Every_open_decision_row_of_FS_04_carries_a_number_no_other_row_carries()
     {
         // Two branches off one base both pick "the next number" and git merges both rows with no
@@ -671,7 +559,7 @@ public sealed class Fs04FixtureWiringTests
         // front's row has taken a new id at nearly every base it has been replayed onto, so a
         // comment naming one episode sends the next reader to a collision that is no longer the
         // current one — and being prose, it would go stale with the whole suite still green.
-        ids.Length.ShouldBe(45);
+        ids.Length.ShouldBe(47);
     }
 
     [Fact]
@@ -813,118 +701,6 @@ public sealed class Fs04FixtureWiringTests
             .ShouldBe(inFs, "the fixture README heads its exit-code section with the row");
         CitedNumber(readme, "**Open ")
             .ShouldBe(inFs, "the fixture README names the row this run's exit code waits on");
-    }
-
-    [Fact]
-    public void FS_04s_open_decision_for_a_cfvo_count_its_set_does_not_take_records_it()
-    {
-        // §5.10 requires n cfvos for n icons and says nothing about a rule stating a different
-        // number, which leaves its `idx` walk with an index it can neither bound nor dereference.
-        // CfIconSelection.Refusal implements the documented fallback — the rule is not applied — and
-        // this row is what says so out loud; a row that quietly disappeared would leave the module
-        // declining a rule with no question attached to it. The absence of a warning code is pinned
-        // as hard as the refusal, because inventing a W25xx is the thing the fallback is avoiding.
-        //
-        // Found by a marker its own text carries rather than by its number, for the reason §5.2's
-        // row gives: ids are picked by appending "the next number", so a sibling reaching `main`
-        // first renumbers this one and every assertion addressing it by id would then read whichever
-        // row took the old id.
-        string row = OpenRow(OpenRowNumberNaming(nameof(CfIconSelectionTests)));
-
-        row.ShouldContain("not applied", Case.Sensitive);
-        row.ShouldContain("No warning code", Case.Sensitive);
-        row.ShouldContain("F-CF-icon-set", Case.Sensitive);
-        row.ShouldContain(CfFixtureNames.IconSetsAll, Case.Sensitive);
-    }
-
-    [Fact]
-    public void The_cfvo_count_rows_number_is_the_one_every_document_citing_it_prints()
-    {
-        // The row above pins the row; this pins its aftermath, which is the half a renumber misses.
-        // Four documents carry the number and one of them is a string an operator reads at runtime,
-        // so a citation left behind sends them to somebody else's open question with the whole suite
-        // green. Every number is read out of the thing that prints it, so a renumber that moves all
-        // four passes and a half-finished one reddens.
-        int inSection = CitedNumber(LayoutRepoPaths.Doc(Fs04), "That is **Open ");
-        int inFixtureTable = CitedNumber(LayoutRepoPaths.Doc(Fs04), "the count mismatch of Open ");
-        int inReadme = CitedNumber(
-            File.ReadAllText(Path.Combine(LayoutRepoPaths.Fixture(CfFixtureNames.IconSetsAll), "README.md")),
-            "**FS-04 Open ");
-
-        // The report detail, built rather than transcribed: this is the sentence an operator meets
-        // when a workbook carries the shape, and it is the one citation no document census reaches.
-        int inReport = CitedNumber(CountMismatchDetail(), "(FS-04 §5.10, OPEN-");
-
-        inFixtureTable.ShouldBe(inSection, "FS-04's Fixtures table cites the row §5.10 raises");
-        inReadme.ShouldBe(inSection, "the fixture README's row 28 cites the row its rule carries");
-        inReport.ShouldBe(inSection, "the report detail is where a reader meets the row at runtime");
-        OpenRow(inSection).ShouldContain(nameof(CfIconSelectionTests), Case.Sensitive);
-    }
-
-    /// <summary>The FS-09 §3 detail §5.10's count mismatch reports, as the engine builds it.</summary>
-    private static string CountMismatchDetail()
-    {
-        Cfvo cfvo = new(CfvoType.Percent, 0, Gte: true, Formula: null);
-        IconSetSpec threeAgainstFour = new("4Rating", [cfvo, cfvo, cfvo], ShowValue: true, Reverse: false);
-
-        return CfIconSelection.Refusal(threeAgainstFour).ShouldNotBeNull().Detail;
-    }
-
-    [Fact]
-    public void FS_04s_open_decision_for_an_absent_text_attribute_records_it()
-    {
-        // §5.2 says T = @text and what an EMPTY T does, and says nothing about an absent one. The
-        // code refuses such a rule outright (CfMatcher.MatchesText) and reports it unsupported,
-        // which is a documented fallback only while this row is here to document it — a row that
-        // quietly disappeared would leave a refusal with no question attached to it. The row also
-        // names the fixture that carries the shape, which is what makes it answerable by opening a
-        // committed workbook rather than by authoring one.
-        //
-        // Found by the marker its own text carries rather than by its number, using the helper
-        // §5.7 landed for the same job. Open-decision ids are picked by appending "the next
-        // number", so this row has been renumbered six times by siblings reaching `main` first —
-        // 13, 15, 16, 17, 21, and now 23 — and every one of those was a chance to leave an
-        // assertion addressing whichever row took the old id. OpenRowNumberNaming carries the
-        // duplicate guard too: it requires exactly one row to name the marker.
-        int number = OpenRowNumberNaming("MatchesText");
-        string row = Array.Find(
-                LayoutRepoPaths.Doc(Fs04).Split('\n'),
-                line => line.StartsWith($"| {number} |", StringComparison.Ordinal))
-            ?? throw new InvalidOperationException($"FS-04 has no open-decision row {number}.");
-
-        row.ShouldContain("not applied", Case.Sensitive);
-        row.ShouldContain(CfFixtureNames.TextRules, Case.Sensitive);
-
-        // One row, not two. Two branches off one base both choose the same id and git merges both
-        // rows with no conflict — and an assertion addressing a row BY id would then read whichever
-        // copy came first.
-        LayoutRepoPaths.Doc(Fs04).Split('\n')
-            .Count(line => line.StartsWith($"| {number} |", StringComparison.Ordinal))
-            .ShouldBe(1);
-    }
-
-    [Fact]
-    public void The_absent_needle_rows_number_is_the_one_every_document_citing_it_prints()
-    {
-        // The row above pins the row; this pins its aftermath, which is the half a renumber misses.
-        // This row has been renumbered twice — authored 13, moved to 15, then to 16 — each time
-        // because another FS-04 front appended "the next number" to the same base and reached `main`
-        // first. Each time a citation was left behind, because a marker conflict only covers the
-        // commit that raises it and the rest replay clean; the second time one survived to HEAD,
-        // where §7's Fixtures table still read `(Open 15)` — by then §5.10's glyph question, so the
-        // sentence sent a reader to a row about artwork. Every number below is read out of the thing
-        // that prints it, so a renumber that moves all four passes and a half-finished one reddens.
-        int inSection = CitedNumber(LayoutRepoPaths.Doc(Fs04), "this section states no rule for it (Open ");
-        int inFixtureTable = CitedNumber(LayoutRepoPaths.Doc(Fs04), "counted `unsupported` (Open ");
-        int inReadme = CitedNumber(
-            File.ReadAllText(Path.Combine(LayoutRepoPaths.Fixture(CfFixtureNames.TextRules), "README.md")),
-            "the absent needle — FS-04 Open ");
-        int inReport = CitedNumber(CfRuleCollection.NeedleAbsentDetail, "(OPEN-");
-
-        inFixtureTable.ShouldBe(inSection, "FS-04 §7's Fixtures table cites the row §5.2 raises");
-        inReadme.ShouldBe(inSection, "the fixture README's column D cites the row its rules carry");
-        inReport.ShouldBe(inSection, "the report detail is where a reader meets the row at runtime");
-        OpenRow(inSection).ShouldContain("MatchesText", Case.Sensitive);
     }
 
     /// <summary>The number of the open-decisions row whose text names a marker.</summary>

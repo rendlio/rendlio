@@ -402,7 +402,6 @@ public sealed class AnchorGeometryCollapsedAxisTests
         sheet,
         [],
         LayoutFixtures.Styles(),
-        NoConditionalFormatFacets.Instance,
         LayoutEngineRun.NormalFace,
         LayoutEngineRun.NormalSizePt,
         report,

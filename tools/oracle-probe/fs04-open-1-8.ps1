@@ -10,7 +10,7 @@
 
       verdicts — opens every one of the ten under the FS-13 §2.2 pinned settings and reports the
                  verdict. This is the row `spec/excel-verdicts.json` carries, and it is the only
-                 verb that touches the three workbooks queued to the FS-13 rig: a file-level "Excel
+                 verb that touches the three workbooks that are not measured here: a file-level "Excel
                  loads these bytes" is not an answer to their open decision.
       display  — Range.DisplayFormat.Interior for every cell of the matching-semantics probes
                  (Open 1, 2, 4, 5, 8). DisplayFormat is Excel's own resolved formatting WITH
@@ -31,15 +31,12 @@
     runs on the dev workstation and records the Excel build instead of pinning a channel. Every
     §2.2 setting IS applied, verbatim, below.
 
-    `display` and `export` deliberately cover only the SEVEN dev-box-eligible probes. The other
-    three — Open 3 (a text rule over a numeric cell), Open 11 (a negative bar's border) and
-    Open 13 (a twinned bar's zero anchor) — are queued to the FS-13 oracle rig: Open 3 because
-    both candidate serializations carry locale-dependent separators, Open 11 because its own FS
-    row names the rig for the export, Open 13 because its answer is read off an exported PDF,
-    which FS-13 §2.2 makes a rig reading. Settling any of the three on one dev box is the thing
-    the RE-34 precedent forbids. Opens 3 and 11 were dispatched together with Open 17 and refused
-    (the unpublished oracle-probe record FS-04-open-3-11-17); Open 13's input was authored later
-    (RE-1179) and no run has ever been dispatched for it, so it is in no refusal record.
+    `display` and `export` deliberately cover only seven of the ten. Open 3 (a text rule over a numeric
+    cell) is queued to the FS-13 oracle rig, because both candidate serializations carry
+    locale-dependent separators; it was dispatched with Open 17 and refused (the unpublished
+    oracle-probe record FS-04-open-3-11-17). Open 11 (a negative bar's border) and Open 13 (a twinned
+    bar's zero anchor) were answered by `fs04-cf-paint.ps1`, from a workbook that asks them beside a
+    dozen others about a bar's colours and thresholds.
 
 .EXAMPLE
     pwsh -File tools/oracle-probe/fs04-open-1-8.ps1 -Verb verdicts
@@ -87,13 +84,8 @@ $Probes = @(
     @{ Open = '6'; Fixture = 'CF/open-6-data-bar-automatic-axis'; Kind = 'export'; Cells = @() }
     @{ Open = '7'; Fixture = 'CF/open-7-icon-glyph-metrics'; Kind = 'export'; Cells = @() }
     @{ Open = '8'; Fixture = 'CF/open-8-color-scale-degenerate'; Kind = 'display'; Cells = (Block 'ABCD' 2 6) }
-    @{ Open = '11'; Fixture = 'CF/open-11-negative-border-color-absent'; Kind = 'queued'; Cells = @() }
-
-    # Queued like 3 and 11, and for the row's own reason rather than for theirs: Open 13's answer
-    # is a bar's zero anchor read off an exported PDF, which is a rig reading under FS-13 §2.2 and
-    # not something a dev box may settle. Its `verdicts` verb still opens it, which is how the
-    # ledger row and the README's "opens" were observed.
-    @{ Open = '13'; Fixture = 'CF/open-13-x14-cfvo-twin'; Kind = 'queued'; Cells = @() }
+    @{ Open = '11'; Fixture = 'CF/open-11-negative-border-color-absent'; Kind = 'answered'; Cells = @() }
+    @{ Open = '13'; Fixture = 'CF/open-13-x14-cfvo-twin'; Kind = 'answered'; Cells = @() }
 )
 
 # PIDs of every EXCEL.EXE that was already running when New-Excel last ran. Anything outside this
@@ -471,9 +463,9 @@ function Invoke-Export {
     finally { Stop-Excel $null $excel }
 }
 
-# The queued probes, said out loud. `display` and `export` filter them out by `Kind`, and an
-# omission is not a statement: a reader of a `-Verb all` transcript would see seven inputs measured
-# out of ten and have nothing telling them the other three were skipped on purpose. Printed rather
+# The queued probe, said out loud. `display` and `export` filter by `Kind`, and an omission is not a
+# statement: a reader of a `-Verb all` transcript would have nothing telling them it was skipped on
+# purpose. Printed rather
 # than merely commented because the transcript is what gets pasted into a record.
 function Show-Queued {
     $queued = @($Probes | Where-Object { $_.Kind -eq 'queued' })
@@ -481,14 +473,10 @@ function Show-Queued {
 
     ''
     "=== NOT MEASURED: $($queued.Count) input(s) queued to the FS-13 oracle rig ==="
-    'These are skipped by design, not by accident. FS-04 Opens 3 and 11 are locale- or'
-    'export-dependent and their rows name the rig; settling either on a dev box is what the RE-34'
-    'precedent forbids. FS-04 Open 17 is queued with them and has no input authored yet.'
+    'Skipped by design, not by accident. FS-04 Open 3 is locale-dependent and its row names the rig;'
+    'settling it on a dev box is what the RE-34 precedent forbids. FS-04 Open 17 is queued with it and'
+    'has no input authored yet.'
     'Refusal and blocker: the unpublished oracle-probe record FS-04-open-3-11-17'
-    ''
-    'FS-04 Open 13 is queued for its own reason and is NOT in that refusal: its answer is a bar''s'
-    'zero anchor read off an exported PDF, which FS-13 §2.2 makes a rig reading, and no run was ever'
-    'dispatched for it. Its question and read-out: spec/fixtures/CF/open-13-x14-cfvo-twin/README.md'
     foreach ($probe in $queued) {
         "  Open $($probe.Open): $($probe.Fixture) -- see its README, 'How ground truth will be obtained'"
     }

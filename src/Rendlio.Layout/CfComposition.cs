@@ -85,6 +85,11 @@ public static class CfComposition
     /// The cell's style index, as FS-01 §6.2's <c>s(cell)</c> selects it
     /// (<see cref="StyleTable.StyleIndexFor"/>).
     /// </param>
+    /// <param name="regional">
+    /// The run's <c>--regional-profile</c> composition (FS-02 §16.4), or <see langword="null"/> for
+    /// FS-02 §16's pinned codes — the same value the style read resolved every referenced id through,
+    /// so a cell whose <c>numFmt</c> no rule claims keeps the code it had.
+    /// </param>
     /// <returns>The base format.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="styles"/> is null.</exception>
     /// <remarks>
@@ -96,7 +101,7 @@ public static class CfComposition
     /// warning code (OPEN-28, OPEN-32), and inventing one here would put an FS-04 code on an FS-01
     /// reading.
     /// </remarks>
-    public static CfCellFormat Base(StyleTable styles, int styleIndex)
+    public static CfCellFormat Base(StyleTable styles, int styleIndex, RegionalComposition? regional = null)
     {
         ArgumentNullException.ThrowIfNull(styles);
 
@@ -118,7 +123,7 @@ public static class CfComposition
             border.Right,
             border.Top,
             border.Bottom,
-            BuiltInFormatCodes.Resolve(styles.NumberFormats, format.NumberFormatId).Code);
+            BuiltInFormatCodes.Resolve(styles.NumberFormats, format.NumberFormatId, regional).Code);
     }
 
     /// <summary>
@@ -134,6 +139,11 @@ public static class CfComposition
     /// The workbook's style table, for the one claim whose value is not written out in the dxf: a
     /// <c>numFmt</c> stating a <c>@numFmtId</c> and no <c>@formatCode</c> resolves through FS-01
     /// §6.3's ladder, which is where the workbook's own <c>numFmts</c> table is consulted.
+    /// </param>
+    /// <param name="regional">
+    /// The run's <c>--regional-profile</c> composition, for that same claim: FS-02 §16.3 states its
+    /// rule over id → code resolution and not over one caller, so a dxf's id and a cell's own id
+    /// name one code in one run.
     /// </param>
     /// <returns>The composed format.</returns>
     /// <exception cref="ArgumentNullException">
@@ -153,7 +163,8 @@ public static class CfComposition
     public static CfCellFormat Compose(
         CfResolvedFacets resolved,
         CfCellFormat baseFormat,
-        StyleTable styles)
+        StyleTable styles,
+        RegionalComposition? regional = null)
     {
         ArgumentNullException.ThrowIfNull(resolved);
         ArgumentNullException.ThrowIfNull(baseFormat);
@@ -176,7 +187,7 @@ public static class CfComposition
             }
 
             applied |= facet;
-            composed = Apply(composed, claim, styles);
+            composed = Apply(composed, claim, styles, regional);
         }
 
         return composed;
@@ -184,7 +195,7 @@ public static class CfComposition
 
     /// <summary>
     /// The colour a dxf's <c>fill</c> paints under §6 — which is <b>not</b> FS-01 §6.5's reading of
-    /// the same element whenever it is a gradient.
+    /// the same element when it is a gradient or a solid pattern.
     /// </summary>
     /// <param name="fill">The dxf's fill.</param>
     /// <returns>The colour, or <see langword="null"/> when the fill paints nothing.</returns>
@@ -200,6 +211,10 @@ public static class CfComposition
     /// "the first gradient stop" is a question about the sequence, and answering it by position
     /// would make a producer that wrote its stops descending get a colour §6 does not name. The two
     /// readings agree for every ascending gradient, which is every gradient a producer writes.</para>
+    /// <para><b>A solid pattern in a dxf is its <c>bgColor</c></b>, and white when it states none —
+    /// the other way round from a cell's own fill, which paints its <c>fgColor</c>. Measured on seven
+    /// spellings: Excel paints a dxf that states both colours in the second, and one that states only
+    /// <c>fgColor</c> white. Every other pattern blends the two as §6.5 does.</para>
     /// <para>A gradient with no usable stop names no colour and so paints nothing — FS-01 §6.5's
     /// own answer for the same shape (OPEN-29), reached here by the same reasoning rather than by a
     /// separate rule.</para>
@@ -208,9 +223,26 @@ public static class CfComposition
     {
         ArgumentNullException.ThrowIfNull(fill);
 
-        return fill is Fill.Gradient gradient
-            ? gradient.Stops.Count == 0 ? null : gradient.Stops[0].Color
-            : fill.M1Solid;
+        return fill switch
+        {
+            Fill.Gradient gradient => gradient.Stops.Count == 0 ? null : gradient.Stops[0].Color,
+            Fill.Pattern { Type: PatternType.Solid } solid => solid.Background,
+            _ => fill.M1Solid,
+        };
+    }
+
+    /// <summary>The colour a claim on the <c>fill</c> facet gives a cell, or <see langword="null"/> when it clears it.</summary>
+    /// <param name="claim">A claim on <see cref="CfFacet.Fill"/>.</param>
+    /// <returns>§5.8's colour for a colour scale, else the dxf's fill as <see cref="SolidOf"/> reads it.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="claim"/> is null.</exception>
+    /// <remarks>
+    /// The one facet a layer asks for without the other ten: a page asks every cell for its fill, and
+    /// composing the font and the number format of each to answer would cost a page its walk again.
+    /// </remarks>
+    internal static Rgba? FillOf(CfFacetClaim claim)
+    {
+        ArgumentNullException.ThrowIfNull(claim);
+        return claim.ScaleFill ?? (claim.Dxf?.Fill is Fill fill ? SolidOf(fill) : null);
     }
 
     /// <summary>
@@ -218,6 +250,7 @@ public static class CfComposition
     /// </summary>
     /// <param name="numberFormat">The dxf's <c>numFmt</c>, or null when it states no such child.</param>
     /// <param name="styles">The workbook's style table, for FS-01 §6.3's ladder.</param>
+    /// <param name="regional">The run's regional composition, for the ladder's built-in arm.</param>
     /// <returns>The code, or <see langword="null"/>.</returns>
     /// <remarks>
     /// <b>FS-04 §6 names the facet and never says what a <c>numFmt</c> without a
@@ -230,7 +263,10 @@ public static class CfComposition
     /// conservative arm, since the alternative is to reset a cell to <c>General</c> on the strength
     /// of an element that named nothing.
     /// </remarks>
-    internal static string? CodeOf(DxfNumberFormat? numberFormat, StyleTable styles)
+    internal static string? CodeOf(
+        DxfNumberFormat? numberFormat,
+        StyleTable styles,
+        RegionalComposition? regional = null)
     {
         ArgumentNullException.ThrowIfNull(styles);
 
@@ -241,7 +277,7 @@ public static class CfComposition
 
         return numberFormat.Code
             ?? (numberFormat.Id is int id
-                ? BuiltInFormatCodes.Resolve(styles.NumberFormats, id).Code
+                ? BuiltInFormatCodes.Resolve(styles.NumberFormats, id, regional).Code
                 : null);
     }
 
@@ -256,7 +292,11 @@ public static class CfComposition
     /// replace a base fill rather than fall back to it, and a <c>numFmt</c>'s may legitimately be
     /// absent (see <see cref="CodeOf"/>).
     /// </remarks>
-    private static CfCellFormat Apply(CfCellFormat format, CfFacetClaim claim, StyleTable styles)
+    private static CfCellFormat Apply(
+        CfCellFormat format,
+        CfFacetClaim claim,
+        StyleTable styles,
+        RegionalComposition? regional)
     {
         // §6: "a matched colorScale claims the fill facet at its rule's priority". Such a claim
         // carries no dxf — its colour is §5.8's interpolation of the rule's own cfvos against the
@@ -285,7 +325,7 @@ public static class CfComposition
             CfFacet.BorderRight => format with { Right = dxf.Border?.Right ?? format.Right },
             CfFacet.BorderTop => format with { Top = dxf.Border?.Top ?? format.Top },
             CfFacet.BorderBottom => format with { Bottom = dxf.Border?.Bottom ?? format.Bottom },
-            CfFacet.NumberFormat => CodeOf(dxf.NumberFormat, styles) is string code
+            CfFacet.NumberFormat => CodeOf(dxf.NumberFormat, styles, regional) is string code
                 ? format with { NumberFormatCode = code }
                 : format,
             _ => throw new ArgumentOutOfRangeException(nameof(claim), claim.Facet, "Not an FS-04 §6 facet."),

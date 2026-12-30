@@ -351,7 +351,6 @@ public sealed class RowAutoMetricsFixtureTests
             sheet,
             parse.Workbook.DefinedNames,
             parse.Styles,
-            NoConditionalFormatFacets.Instance,
             LayoutEngineRun.NormalFace,
             LayoutEngineRun.NormalSizePt,
             new ReportBuilder(LayoutEngineRun.Messages),

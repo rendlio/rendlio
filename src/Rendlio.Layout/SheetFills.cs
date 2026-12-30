@@ -51,30 +51,42 @@ namespace Rendlio.Layout;
 /// range has not already taken out.
 /// </para>
 /// <para>
-/// <b>No conditional formatting.</b> §7's rule (a) says "incl. CF borders" in so many words and its
-/// rule (b) says no such thing, so the CF seam <see cref="SheetBorders"/> reads a border through
-/// (<see cref="ICellFacets"/>) is not read here. FS-04's fills are §12's <em>layer 4</em>, painted
-/// over the cell fills of layer 3 and over the gridlines of layer 2 either way.
+/// <b>A rule's fill is the cell's fill.</b> FS-04 §6 composes a claimed fill over the cell's own, and a
+/// claim may also clear it (<c>patternType="none"</c>); a colour scale claims the same facet. So the
+/// colour here is the composed one, layer 3 paints it once, and §7's rule (b) follows it: Excel's own
+/// export draws no gridline round a cell a rule fills or a colour scale colours, and draws the ones
+/// round a cell that holds a data bar. A merged range has the facets of its anchor, for that is the
+/// cell whose fill is asked for.
 /// </para>
 /// </remarks>
 internal sealed class SheetFills
 {
+    private readonly Sheet _sheet;
     private readonly StyleTable _styles;
+    private readonly ICellFacets _facets;
     private readonly CellStyleLadder _ladder;
 
     /// <summary>Builds the resolver over one sheet.</summary>
     /// <param name="sheet">The sheet.</param>
     /// <param name="styles">The workbook's style table (FS-01 §6).</param>
-    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
-    internal SheetFills(Sheet sheet, StyleTable styles)
+    /// <param name="facets">
+    /// What the sheet's conditional formatting decided per cell; <see langword="null"/> for a sheet
+    /// that states none.
+    /// </param>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="sheet"/> or <paramref name="styles"/> is <see langword="null"/>.
+    /// </exception>
+    internal SheetFills(Sheet sheet, StyleTable styles, ICellFacets? facets = null)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(styles);
+        _sheet = sheet;
         _styles = styles;
+        _facets = facets ?? NoCellFacets.Instance;
         _ladder = new CellStyleLadder(sheet);
     }
 
-    /// <summary>Whether one cell's effective format states a fill that paints something.</summary>
+    /// <summary>Whether one cell's effective format, or a rule over it, states a fill that paints something.</summary>
     /// <param name="cell">The cell; may name a cell the sheet states nothing for, or none at all.</param>
     /// <returns>
     /// <see langword="true"/> when the fill FS-01 §6.2 resolves for the cell paints at M1;
@@ -118,6 +130,11 @@ internal sealed class SheetFills
         if (!cell.IsAddressable)
         {
             return null;
+        }
+
+        if (_facets.For(_sheet, cell).Claim(CfFacet.Fill) is CfFacetClaim claim)
+        {
+            return CfComposition.FillOf(claim);
         }
 
         int fillId = _styles.Resolve(_ladder.IndexAt(cell)).FillId;

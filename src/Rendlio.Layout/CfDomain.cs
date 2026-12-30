@@ -71,7 +71,7 @@ internal sealed class CfDomain
     {
         ArgumentNullException.ThrowIfNull(ranges);
 
-        return UsedRange is CellRange used ? UnionCells(ranges, used) : 0;
+        return UsedRange is CellRange used ? CfRangeSweep.Cells(ranges, used) : 0;
     }
 
     /// <summary>Computes one rule's statistics over this sheet (FS-04 §4).</summary>
@@ -80,94 +80,4 @@ internal sealed class CfDomain
     /// <exception cref="ArgumentNullException"><paramref name="ranges"/> is null.</exception>
     internal CfRangeStatistics StatisticsFor(IReadOnlyList<CellRange> ranges) =>
         CfRangeStatistics.Compute(_sheet, ranges, CellsFor(ranges));
-
-    /// <summary>
-    /// How many cells the union of <paramref name="ranges"/> covers inside <paramref name="used"/>.
-    /// </summary>
-    /// <remarks>
-    /// A sweep over the row bands the clipped rectangles induce, merging each band's column spans —
-    /// so a cell two <c>@sqref</c> tokens both name is counted once, which is what makes this the
-    /// size of §4's <em>union</em> rather than the sum of its parts. Every count is a
-    /// <see cref="long"/>: a whole sheet is 17 179 869 184 cells and an <see cref="int"/> would
-    /// wrap on the way to §8's cap rather than trip it.
-    /// </remarks>
-    private static long UnionCells(IReadOnlyList<CellRange> ranges, CellRange used)
-    {
-        List<(int Top, int Bottom, int Left, int Right)> rectangles = [];
-        foreach (CellRange range in ranges)
-        {
-            // Corners either way round, for the reason CfRanges.Contains compares them that way:
-            // CellRange is a public struct a consumer can construct inverted, and a domain that
-            // read From as the smaller corner would silently report an empty one.
-            int top = Math.Max(Math.Min(range.From.Row1, range.To.Row1), used.From.Row1);
-            int bottom = Math.Min(Math.Max(range.From.Row1, range.To.Row1), used.To.Row1);
-            int left = Math.Max(Math.Min(range.From.Col1, range.To.Col1), used.From.Col1);
-            int right = Math.Min(Math.Max(range.From.Col1, range.To.Col1), used.To.Col1);
-
-            if (top <= bottom && left <= right)
-            {
-                rectangles.Add((top, bottom, left, right));
-            }
-        }
-
-        if (rectangles.Count == 0)
-        {
-            return 0;
-        }
-
-        int[] bands =
-        [
-            .. rectangles.SelectMany(static rectangle => new[] { rectangle.Top, rectangle.Bottom + 1 })
-                .Distinct()
-                .Order(),
-        ];
-
-        long total = 0;
-        for (int at = 0; at + 1 < bands.Length; at++)
-        {
-            total += (bands[at + 1] - bands[at]) * CoveredColumns(rectangles, bands[at]);
-        }
-
-        return total;
-    }
-
-    /// <summary>How many columns of one row the rectangles covering it span between them.</summary>
-    private static long CoveredColumns(
-        List<(int Top, int Bottom, int Left, int Right)> rectangles,
-        int row)
-    {
-        List<(int Left, int Right)> spans =
-        [
-            .. rectangles.Where(rectangle => rectangle.Top <= row && row <= rectangle.Bottom)
-                .Select(static rectangle => (rectangle.Left, rectangle.Right))
-                .OrderBy(static span => span.Left),
-        ];
-
-        long covered = 0;
-        int openLeft = 0;
-        int openRight = 0;
-        bool open = false;
-
-        foreach ((int left, int right) in spans)
-        {
-            if (!open)
-            {
-                openLeft = left;
-                openRight = right;
-                open = true;
-            }
-            else if (left <= openRight + 1)
-            {
-                openRight = Math.Max(openRight, right);
-            }
-            else
-            {
-                covered += openRight - openLeft + 1;
-                openLeft = left;
-                openRight = right;
-            }
-        }
-
-        return open ? covered + openRight - openLeft + 1 : covered;
-    }
 }

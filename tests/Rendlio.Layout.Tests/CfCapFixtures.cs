@@ -274,7 +274,7 @@ internal static class CfCapFixtures
         {
             xml.Append(string.Create(
                 CultureInfo.InvariantCulture,
-                $"""<cfRule type="{RuleType}" priority="{priority}"/>"""));
+                $"""<cfRule type="{RuleType}" priority="{priority}"><formula>LEN(TRIM(A1))=0</formula></cfRule>"""));
         }
 
         xml.Append("</conditionalFormatting>");
@@ -293,7 +293,7 @@ internal static class CfCapFixtures
     /// <summary>One rule over the whole rectangle those two cells span.</summary>
     private static string StatsDomainBlock() => string.Create(
         CultureInfo.InvariantCulture,
-        $"""<conditionalFormatting sqref="{SqrefOf(CapStats)}"><cfRule type="{RuleType}" priority="1"/></conditionalFormatting>""");
+        $"""<conditionalFormatting sqref="{SqrefOf(CapStats)}"><cfRule type="{RuleType}" priority="1"><formula>LEN(TRIM(A1))=0</formula></cfRule></conditionalFormatting>""");
 
     /// <summary><see cref="EvaluationRows"/> rows of <see cref="EvaluationColumns"/> numbers.</summary>
     private static string EvaluationCells()
@@ -326,7 +326,7 @@ internal static class CfCapFixtures
         {
             xml.Append(string.Create(
                 CultureInfo.InvariantCulture,
-                $"""<cfRule type="{RuleType}" priority="{priority}"/>"""));
+                $"""<cfRule type="{RuleType}" priority="{priority}"><formula>LEN(TRIM(A1))=0</formula></cfRule>"""));
         }
 
         xml.Append("</conditionalFormatting>");

@@ -25,8 +25,8 @@ construct anywhere this project can reach, and they are here because FS-19 state
 geometry, §3's transforms, §4's fills, §5's lines and §6's effects, and RE-1162 phase 5 adds §7's
 text bodies, so every frame below is ink on the page — its outline and, but for `Empty Body`, its
 body. No frame here states a gradient, so phase 4b's banding moves nothing in this golden, and
-**RE-1162 phase 6 (RE-1251) takes the final regeneration**. Layer 4 is the one the engine still
-emits nothing into.
+**RE-1162 phase 6 (RE-1251) takes the final regeneration**. Layer 4 holds data bars and sparklines,
+and this workbook states none.
 
 This sheet states no gridline option, no cell style and no border, so beside layer 7 the golden holds
 the page fill, the body clip and one cell of text per page that carries one.

@@ -23,8 +23,8 @@ public sealed class SparklineFlatDataTests
 {
     private static readonly IrRect Box = new(0d, 0d, 100d, 50d);
 
-    private const double PlotY = 1.44;
-    private const double PlotH = 50d - (2d * 1.44);
+    private const double PlotY = SparklineBox.TopInsetPt;
+    private const double PlotH = 50d - SparklineBox.TopInsetPt - SparklineBox.BottomInsetPt;
     private const double Tolerance = 0.005;
 
     [Theory]
@@ -37,13 +37,12 @@ public sealed class SparklineFlatDataTests
         // Probe §4.4 rows 4 and 5 of `geom-sign`: Excel emitted ONE raster for the constant −30 row
         // and the constant +30 row and placed it twice, six bars of the full 166 px plot height in
         // both. §9.4's axis `[min(c,0), max(c,0)]` gives that on either sign; `hi = lo + 1` gives
-        // the full height on the negative arm and the 1.08 pt floor on the positive one.
+        // the full height on the negative arm and the least height on the positive one.
         IReadOnlyList<IrFillRectOp> marks = Marks(SparklineType.Column, value);
 
         marks.Count.ShouldBe(6);
         marks.ShouldAllBe(mark => Math.Abs(mark.Rect.H - PlotH) < Tolerance);
         marks.ShouldAllBe(mark => Math.Abs(mark.Rect.Y - PlotY) < Tolerance);
-        marks.ShouldAllBe(mark => mark.Rect.H > SparklineBox.MinColumnPt);
     }
 
     [Fact]
@@ -113,8 +112,8 @@ public sealed class SparklineFlatDataTests
                 Low: Rgba.FromRgb(0x44, 0x55, 0x66)),
         };
 
-        IReadOnlyList<IrFillRectOp> markers =
-            [.. SparklinePlot.Build(group, Values(42d), Box).OfType<IrFillRectOp>()];
+        IReadOnlyList<IrFillPathOp> markers =
+            [.. SparklinePlot.Build(group, Values(42d), Box).OfType<IrFillPathOp>()];
 
         markers.Count.ShouldBe(6);
         markers.ShouldAllBe(marker => marker.Rgba == Rgba.FromRgb(0x44, 0x55, 0x66).Value);
@@ -135,7 +134,7 @@ public sealed class SparklineFlatDataTests
         ShowNegative: false,
         DisplayXAxis: false,
         StatesUnreadOptions: false,
-        SparklineColors.None,
+        SparklineColors.None with { Series = Rgba.FromRgb(0x37, 0x60, 0x92) },
         [new Sparkline(new CellRef(1, 8), null, new CellRange(new CellRef(1, 1), new CellRef(1, 6)), "A1:F1")]);
 
     private static IReadOnlyList<IrOp> Ops(SparklineType type, double value) =>

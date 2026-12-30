@@ -71,13 +71,13 @@ public static class CfWarnings
     /// <summary>A <c>cfvo</c> with a missing or non-numeric <c>@val</c> where one is required (§4).</summary>
     public const string MalformedCfvo = "W2505";
 
-    /// <summary>A gradient data bar. §5.9's sixteen bands are not on the page yet, and the message says so.</summary>
+    /// <summary>A gradient data bar, drawn in strips of one colour each (§5.9).</summary>
     public const string GradientBarBanded = "W2506";
 
-    /// <summary>An <c>x14:cfIcon</c> custom icon list (§5.10); no icon is on the page yet, and the message says so.</summary>
+    /// <summary>An <c>x14:cfIcon</c> custom icon list, drawn with the icons of the rule's built-in set (§5.10).</summary>
     public const string CustomIconsUnsupported = "W2507";
 
-    /// <summary>An <c>@iconSet</c> outside §5.10's table; the rule is not applied.</summary>
+    /// <summary>An <c>@iconSet</c> Excel does not know, which has its default set, as in Excel (§5.10).</summary>
     public const string UnknownIconSet = "W2508";
 
     /// <summary>A whole-row or whole-column <c>@sqref</c>, evaluated over the rendered cells (§8).</summary>
@@ -86,7 +86,7 @@ public static class CfWarnings
     /// <summary>dxf content outside §6's eleven facets; it is ignored.</summary>
     public const string DxfFacetNotApplicable = "W2510";
 
-    /// <summary>A <c>gradientFill</c> inside a dxf (§6); no dxf fill is on the page yet, and the message says so.</summary>
+    /// <summary>A <c>gradientFill</c> inside a dxf, drawn in its first stop's colour (§6).</summary>
     public const string DxfGradientFillApproximated = "W2511";
 
     /// <summary>One of §8's hostile-file caps was passed; the remaining rules are skipped.</summary>
@@ -115,15 +115,15 @@ public static class CfWarnings
         new(
             GradientBarBanded,
             WarningSeverity.Info,
-            "Data bar not drawn; the cell shows its value in its ordinary format"),
+            "Data bar gradient drawn in up to 64 strips of one colour each"),
         new(
             CustomIconsUnsupported,
             WarningSeverity.Warn,
-            "Custom icon entries not supported; no icons are drawn (the rule's built-in set is {0})"),
-        new(UnknownIconSet, WarningSeverity.Warn, "Unknown icon set '{0}'; rule not applied"),
+            "Custom icon entries not supported; built-in set {0} used"),
+        new(UnknownIconSet, WarningSeverity.Info, "Unknown icon set '{0}'; drawn as 3TrafficLights1, as in Excel"),
         new(WholeColumnRange, WarningSeverity.Info, "Whole-column CF range evaluated over rendered cells only"),
-        new(DxfFacetNotApplicable, WarningSeverity.Info, "dxf facet '{0}' not applicable in CF; ignored"),
-        new(DxfGradientFillApproximated, WarningSeverity.Info, "dxf gradient fill not drawn; the cell keeps its own fill"),
+        new(DxfFacetNotApplicable, WarningSeverity.Info, "dxf facet '{0}' of a conditional format not drawn"),
+        new(DxfGradientFillApproximated, WarningSeverity.Info, "dxf gradient fill drawn in the colour of its first stop"),
         new(LimitExceeded, WarningSeverity.Error, "CF limit exceeded ({0}); remaining rules skipped"),
         new(PivotUnsupported, WarningSeverity.Warn, "Pivot-table CF not supported; rule skipped"),
         new(

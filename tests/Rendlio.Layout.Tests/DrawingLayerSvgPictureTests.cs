@@ -754,7 +754,6 @@ public sealed class DrawingLayerSvgPictureTests
             sheet,
             [],
             TestSheets.Styles([TestSheets.Xf()]),
-            NoConditionalFormatFacets.Instance,
             LayoutEngineRun.NormalFace,
             LayoutEngineRun.NormalSizePt,
             builder,

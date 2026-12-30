@@ -280,7 +280,6 @@ internal static class LayoutEngineRun
             target,
             parse.Workbook.DefinedNames,
             parse.Styles,
-            NoConditionalFormatFacets.Instance,
             NormalFace,
             NormalSizePt,
             builder,

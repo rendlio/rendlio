@@ -852,7 +852,7 @@ public static class StyleTableReader
                         break;
 
                     case FillElement:
-                        fill ??= FillReader.Read(reader, report, _location);
+                        fill ??= FillReader.Read(reader, report, _location, differential: true);
                         break;
 
                     case BorderElement:

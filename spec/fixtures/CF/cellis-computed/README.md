@@ -197,8 +197,7 @@ helper block and never parses or computes a formula:
 - the **request shape** §5.1's Δ rests on — one prepare per computed operand at its rule's own
   anchor, and an evaluation naming the cell being asked about with the origin unmoved, so the
   re-anchoring is the engine's and never a rewrite of this module's. The shape asserted here is the
-  single-cell one — `ICfExpressionEvaluator.EvaluateAt`, the member FS-03 §4.2(d)'s sweep asks
-  through, that sweep being the second cap caller FS-11 §2.7 (f) admits; (b)'s pass asks through
+  single-cell one — `ICfExpressionEvaluator.EvaluateAt`; FS-11 §2.7 (b)'s pass asks through
   `Evaluate`, once per rule with the rule's whole cell list, and `CF/expression-budget` is where both
   shapes are measured side by side. Column `D`'s operand is the one that makes it
   measurable: `B1*2` is relative on both parts and the helper block records six different values for
@@ -213,6 +212,16 @@ The refusals are gone for the six rules whose functions the profile certifies, t
 the ones the table above records for desktop Excel, and `F-CF-cellis-expr` counts `rendered` once
 per rule that ran. Column `I` stays refused, with the profile named in `{reason}` — see the reading
 above.
+
+## Against Excel's page
+
+Measured on 2026-12-29 against Excel's export of these bytes (build 16.0.20625): structural similarity
+of page 1, with Excel's own column widths and row heights put under this engine's page, because the
+grid is another module's. The whole page: **0.993**. The box round everything on it that is not text —
+fills, borders, bars, icons, sparklines: **0.863**. What is missing is the rules whose condition or
+threshold is a formula: a build from source has no native formula library (FS-11 §2.7), each such rule
+is reported as not evaluated, W2502, and nothing of it is drawn. With the text the box is 0.963: the
+letters are Carlito's and not Calibri's.
 
 ## Rebuilding
 

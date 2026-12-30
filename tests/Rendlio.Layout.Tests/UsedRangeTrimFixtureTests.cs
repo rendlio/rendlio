@@ -34,7 +34,7 @@ public sealed class UsedRangeTrimFixtureTests
         new("C5", true, "(b) — fill patternType ≠ none"),
         new("G6", true, "(b) — one of the four borders ≠ none"),
         new("E7", true, "(a) — non-empty rich text; whitespace-only counts"),
-        new("H8", false, "(a) — text with no characters at all"),
+        new("H8", true, "(a) — text with no characters at all, which Excel prints as far as"),
         new("J8", false, "(b) — a diagonal is not one of the four borders"),
         new("D9", true, "(a) — the merge anchor's own inline string"),
     ];
@@ -47,7 +47,7 @@ public sealed class UsedRangeTrimFixtureTests
     }
 
     [Fact]
-    public void The_used_range_runs_from_A1_to_the_last_significant_cell_and_the_report_says_so()
+    public void The_printed_block_runs_from_A1_to_the_last_cell_that_counts_and_the_report_says_so()
     {
         ReportBuilder builder = LayoutReport.Builder();
         SheetPrintRegions regions = Run(builder);
@@ -59,7 +59,7 @@ public sealed class UsedRangeTrimFixtureTests
         CompatibilityReport report = LayoutReport.Seal(builder);
         FeatureEntry entry = report.Feature(Features.F_LAY_UsedRange, FeatureStatus.Rendered).ShouldNotBeNull();
         entry.Count.ShouldBe(1);
-        entry.Locations.ShouldBe([ReportLocation.ForCell(LayoutFixtures.UsedRangeSheetName, "A1:G10")]);
+        entry.Locations.ShouldBe([ReportLocation.ForCell(LayoutFixtures.UsedRangeSheetName, "A1:H10")]);
 
         // The sheet declares no print area, so nothing about §4.1 is recorded, and it prints, so
         // W3021 is not.
@@ -116,12 +116,11 @@ public sealed class UsedRangeTrimFixtureTests
                     TestSheets.Of([row with { Cells = [cell] }], columns: sheet.Columns),
                     [],
                     LayoutFixtures.Styles(),
-                    NoConditionalFormatFacets.Instance,
                     NoDrawingFacets.Instance,
                     LayoutReport.Builder());
 
                 alone.Areas.ShouldBe(
-                    significant ? [new CellRange(new CellRef(1, 1), cell.Ref)] : [],
+                    significant ? [new CellRange(TestSheets.Ref("A1"), cell.Ref)] : [],
                     $"{reference}: {why}");
                 swept.Add(reference);
             }
@@ -144,19 +143,17 @@ public sealed class UsedRangeTrimFixtureTests
             sheet with { Merges = [] },
             [],
             LayoutFixtures.Styles(),
-            NoConditionalFormatFacets.Instance,
             NoDrawingFacets.Instance,
             LayoutReport.Builder());
 
         without.Areas.ShouldHaveSingleItem()
-            .ShouldBe(TestSheets.Range("A1", "G9"));
+            .ShouldBe(new CellRange(TestSheets.Ref("A1"), TestSheets.Ref("H9")));
     }
 
     private static SheetPrintRegions Run(ReportBuilder report) => PrintRegions.For(
         LayoutFixtures.Worksheet(LayoutFixtures.UsedRangeTrim),
         LayoutFixtures.DefinedNames(LayoutFixtures.UsedRangeTrim),
         LayoutFixtures.Styles(),
-        NoConditionalFormatFacets.Instance,
         NoDrawingFacets.Instance,
         report);
 

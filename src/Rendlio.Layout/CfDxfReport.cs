@@ -9,7 +9,7 @@ namespace Rendlio.Layout;
 /// What FS-04 §6 owes the compat report about one rule's differential format: the content it does
 /// not compose (<b>W2510</b>), the gradient it folds to a solid (<b>W2511</b>), what FS-01 §6.3's
 /// ladder made of a format code it claims by <c>@numFmtId</c> alone (<b>W2001</b> / <b>W2103</b> /
-/// <b>W2112</b>), and the <c>F-CF-dxf</c> occurrence that grades the composition.
+/// <b>W2112</b> / <b>W2113</b>), and the <c>F-CF-dxf</c> occurrence that grades the composition.
 /// </summary>
 /// <remarks>
 /// <para><b>Once per rule, not once per cell.</b> "This dxf carries an alignment" and "this dxf's
@@ -39,13 +39,11 @@ internal static class CfDxfReport
     /// <summary>
     /// FS-09 §3 detail for a dxf whose composition deviates from the file — §6's three admitted
     /// deviations, which their warnings name one by one because the entry aggregates over all of
-    /// them. The composed format is not on the page yet (FS-04 §Scope, "State of the build"), so the
-    /// sentence says that first.
+    /// them.
     /// </summary>
     internal const string DeviationDetail =
-        "the format a conditional-formatting rule sets is not drawn; its cells appear in their "
-        + "ordinary format. The W2510/W2511/W2001/W2103 warnings name the parts of the format that "
-        + "FS-04 §6 does not read faithfully";
+        "a part of the format a conditional-formatting rule sets is not drawn as the file states it; "
+        + "the W2510/W2511/W2001/W2103 warnings name the parts (FS-04 §6)";
 
     /// <summary>
     /// The dxf font's <c>name</c> — §6's "font name". The names are spelt the way §6 spells the
@@ -182,6 +180,10 @@ internal static class CfDxfReport
     /// The workbook's style table, for the <c>numFmts</c> half of FS-01 §6.3's ladder — the same
     /// table, and so the same answer, <see cref="CfComposition.CodeOf"/> takes the value from.
     /// </param>
+    /// <param name="regional">
+    /// The run's <c>--regional-profile</c> composition (FS-02 §16.4): the ladder's other input, and
+    /// the same value <see cref="CfComposition.CodeOf"/> is given.
+    /// </param>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="report"/>, <paramref name="rule"/> or <paramref name="styles"/> is null.
     /// </exception>
@@ -200,7 +202,7 @@ internal static class CfDxfReport
     /// pass for a rule the preflight refused, so a dxf beside an <c>F-CF-expression</c>
     /// <c>unsupported</c> is still never graded.</para>
     /// <para><b>The test is the kind, and the per-rule refusals are the caller's.</b> §5.1's and
-    /// §5.4's per-<em>rule</em> refusals (W2501, W2505, W2508, and now W2502's three constructs) do
+    /// §5.4's per-<em>rule</em> refusals (W2501, W2505 and W2502's three constructs) do
     /// not belong in a predicate over kinds — a <c>cellIs</c> whose operand the preflight refused is
     /// withheld while its neighbour of the same kind is applied — so they are settled on the rule's
     /// own resolution before this is called, not here.</para>
@@ -215,7 +217,8 @@ internal static class CfDxfReport
         string sheetName,
         CfRule rule,
         DxfRecord? dxf,
-        StyleTable styles)
+        StyleTable styles,
+        RegionalComposition? regional = null)
     {
         ArgumentNullException.ThrowIfNull(report);
         ArgumentNullException.ThrowIfNull(rule);
@@ -241,7 +244,7 @@ internal static class CfDxfReport
             deviates = true;
         }
 
-        if (ReportableNumberFormat(dxf, styles) is EffectiveNumberFormat reportable)
+        if (ReportableNumberFormat(dxf, styles, regional) is EffectiveNumberFormat reportable)
         {
             WarnReportableNumberFormat(report, reportable, location);
 
@@ -285,6 +288,7 @@ internal static class CfDxfReport
     /// </summary>
     /// <param name="dxf">A differential format.</param>
     /// <param name="styles">The workbook's style table.</param>
+    /// <param name="regional">The run's regional composition.</param>
     /// <returns>The reportable resolution, or <see langword="null"/>.</returns>
     /// <remarks>
     /// <para>The guard is <see cref="CfComposition.CodeOf"/>'s, member for member: a stated
@@ -304,7 +308,10 @@ internal static class CfDxfReport
     /// <see cref="NumberFormatOrigin.Custom"/>: the workbook's own table answering (§6.3 step 1,
     /// valid per ECMA-376 and warning-free even where it redefines a built-in id).</para>
     /// </remarks>
-    private static EffectiveNumberFormat? ReportableNumberFormat(DxfRecord dxf, StyleTable styles)
+    private static EffectiveNumberFormat? ReportableNumberFormat(
+        DxfRecord dxf,
+        StyleTable styles,
+        RegionalComposition? regional)
     {
         if (dxf.NumberFormat is not DxfNumberFormat numberFormat
             || numberFormat.Code is not null
@@ -313,7 +320,7 @@ internal static class CfDxfReport
             return null;
         }
 
-        EffectiveNumberFormat effective = BuiltInFormatCodes.Resolve(styles.NumberFormats, id);
+        EffectiveNumberFormat effective = BuiltInFormatCodes.Resolve(styles.NumberFormats, id, regional);
 
         return effective.Origin is NumberFormatOrigin.Approximated or NumberFormatOrigin.Unknown
             || effective.MachineComposed
@@ -369,7 +376,19 @@ internal static class CfDxfReport
         // machine-composed one earns both. This front resolves ids the style read cannot reach
         // (see the remarks above), so leaving W2112 out here would make §16.3's rule — stated over
         // id → code resolution, not over one caller — false about a dxf's numFmtId.
-        if (effective.MachineComposed)
+        //
+        // §16.4 answers the same question the other way when the run states a profile: the code came
+        // from the profile, W2113 says so and names it, and W2112 — which says a pin was taken for
+        // want of the machine's answer — would be false. The two are exclusive (FS-02 §5).
+        if (effective.ComposedFrom is string profile)
+        {
+            report.Warn(
+                NumberFormatWarnings.BuiltInProfileComposed,
+                NumberFormatMessages.Severity(NumberFormatWarnings.BuiltInProfileComposed),
+                [effective.Id, profile, effective.Code],
+                location);
+        }
+        else if (effective.MachineComposed)
         {
             report.Warn(
                 NumberFormatWarnings.BuiltInMachineComposed,

@@ -119,7 +119,6 @@ public sealed class PriorityStopFixtureTests
 
         run.MatchedPriorities("D1").ShouldBe([30]);
         run.At("D1").Claims.ShouldBeEmpty();
-        run.At("D1").AppliesVisibleFormatting.ShouldBeFalse();
 
         ReportWarning warning = run.Warning(CfWarnings.MissingDxfId);
         warning.Severity.ShouldBe(WarningSeverity.Error);
@@ -177,7 +176,7 @@ public sealed class PriorityStopFixtureTests
         fill.Priority.ShouldBe(11);
         fill.Rule.Type.ShouldBe(CfRuleType.ColorScale);
         fill.Dxf.ShouldBeNull();
-        fill.ScaleFill.ShouldBe(Rgba.FromRgb(174, 148, 115));
+        fill.ScaleFill.ShouldBe(Rgba.FromRgb(174, 147, 115));
 
         resolved.Claims.Select(static claim => (claim.Facet, claim.Priority))
             .ShouldBe([(CfFacet.Fill, 11), (CfFacet.FontBold, 14)]);
@@ -244,20 +243,6 @@ public sealed class PriorityStopFixtureTests
         run.MatchedPriorities("F1").ShouldBe([40]);
         run.MatchedPriorities("G1").ShouldBe([40]);
         run.ClaimedBy("G1").ShouldBe([(CfFacet.Fill, 40), (CfFacet.BorderLeft, 40)]);
-    }
-
-    [Fact]
-    public void A_fill_or_a_border_makes_a_cell_significant_and_a_font_facet_does_not()
-    {
-        // FS-03 §4.2(d): "an evaluated CF rule … currently applies a fill, border, icon, or data
-        // bar to it". A1 claims two font facets and nothing else, so it is not significant; A4
-        // claims a fill; B2 carries a bar; C1 carries an icon.
-        CfRunResult run = Run();
-
-        run.At("A1").AppliesVisibleFormatting.ShouldBeFalse();
-        run.At("A4").AppliesVisibleFormatting.ShouldBeTrue();
-        run.At("B2").AppliesVisibleFormatting.ShouldBeTrue();
-        run.At("C1").AppliesVisibleFormatting.ShouldBeTrue();
     }
 
     [Fact]

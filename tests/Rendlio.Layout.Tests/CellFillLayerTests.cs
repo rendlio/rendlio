@@ -62,9 +62,9 @@ public sealed class CellFillLayerTests
 
         ops.Select(static op => op.Rect).ShouldBe(
         [
-            new IrRect(10.0, 0.0, ColumnPt, RowPt),   // B1
-            new IrRect(30.0, 0.0, ColumnPt, RowPt),   // D1
-            new IrRect(30.0, 20.0, ColumnPt, RowPt),  // D2, which the sheet never mentions
+            Filled(10.0, 0.0, ColumnPt, RowPt),   // B1
+            Filled(30.0, 0.0, ColumnPt, RowPt),   // D1
+            Filled(30.0, 20.0, ColumnPt, RowPt),  // D2, which the sheet never mentions
         ]);
         ops.ShouldAllBe(op => op.Rgba == Green.Value);
     }
@@ -84,7 +84,7 @@ public sealed class CellFillLayerTests
             page,
             Frame(sheet, page, hiddenRows: [2], hiddenColumns: [1]));
 
-        ops.Select(static op => op.Rect).ShouldBe([new IrRect(0.0, 0.0, ColumnPt, RowPt)]);
+        ops.Select(static op => op.Rect).ShouldBe([Filled(0.0, 0.0, ColumnPt, RowPt)]);
     }
 
     [Fact]
@@ -102,7 +102,7 @@ public sealed class CellFillLayerTests
         List<IrFillRectOp> ops = Draw(sheet, Styled(), page, Frame(sheet, page));
 
         ops.Count.ShouldBe(1);
-        ops[0].Rect.ShouldBe(new IrRect(10.0, 0.0, 2 * ColumnPt, 2 * RowPt));
+        ops[0].Rect.ShouldBe(Filled(10.0, 0.0, 2 * ColumnPt, 2 * RowPt));
         ops[0].Rgba.ShouldBe(Green.Value);
     }
 
@@ -121,9 +121,9 @@ public sealed class CellFillLayerTests
 
         ops.Select(static op => op.Rect).ShouldBe(
         [
-            new IrRect(0.0, 0.0, ColumnPt, RowPt),        // A1, the row's own cell
-            new IrRect(10.0, 0.0, 2 * ColumnPt, RowPt),   // B1:C1, at B1's place
-            new IrRect(30.0, 0.0, ColumnPt, RowPt),       // D1, after it
+            Filled(0.0, 0.0, ColumnPt, RowPt),        // A1, the row's own cell
+            Filled(10.0, 0.0, 2 * ColumnPt, RowPt),   // B1:C1, at B1's place
+            Filled(30.0, 0.0, ColumnPt, RowPt),       // D1, after it
         ]);
     }
 
@@ -147,8 +147,8 @@ public sealed class CellFillLayerTests
         List<IrFillRectOp> left = Draw(sheet, Styled(), first, Frame(sheet, first));
         List<IrFillRectOp> right = Draw(sheet, Styled(), second, Frame(sheet, second));
 
-        left.Select(static op => op.Rect).ShouldBe([new IrRect(100.0, 200.0, 2 * ColumnPt, RowPt)]);
-        right.Select(static op => op.Rect).ShouldBe([new IrRect(100.0, 200.0, 2 * ColumnPt, RowPt)]);
+        left.Select(static op => op.Rect).ShouldBe([Filled(100.0, 200.0, 2 * ColumnPt, RowPt)]);
+        right.Select(static op => op.Rect).ShouldBe([Filled(100.0, 200.0, 2 * ColumnPt, RowPt)]);
         right[0].Rgba.ShouldBe(Green.Value);
     }
 
@@ -171,7 +171,7 @@ public sealed class CellFillLayerTests
 
         Draw(sheet, Styled(), page, frame)
             .Select(static op => op.Rect)
-            .ShouldBe([new IrRect(0.0, RowPt, ColumnPt, RowPt)]);
+            .ShouldBe([Filled(0.0, RowPt, ColumnPt, RowPt)]);
     }
 
     [Fact]
@@ -188,8 +188,8 @@ public sealed class CellFillLayerTests
 
         ops.Select(static op => op.Rect).ShouldBe(
         [
-            new IrRect(100.0, 200.0, 10.0, 10.0),  // A1:B1's union, 20 × 20 pt at the block origin
-            new IrRect(105.0, 210.0, 5.0, 10.0),   // B2, at (10, 20) in the block
+            Filled(100.0, 200.0, 10.0, 10.0),  // A1:B1's union, 20 × 20 pt at the block origin
+            Filled(105.0, 210.0, 5.0, 10.0),   // B2, at (10, 20) in the block
         ]);
     }
 
@@ -261,4 +261,8 @@ public sealed class CellFillLayerTests
         BlockHeightPt: 0.0,
         originX,
         originY);
+
+    /// <summary>The rect a cell of this rectangle is filled with: <see cref="CellFillLayer.OverlapPt"/> further on two sides.</summary>
+    private static IrRect Filled(double x, double y, double width, double height) =>
+        new(x, y, width + CellFillLayer.OverlapPt, height + CellFillLayer.OverlapPt);
 }

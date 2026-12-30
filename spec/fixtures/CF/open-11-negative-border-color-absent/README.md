@@ -2,9 +2,8 @@
 
 **This is an oracle-probe input, not a render fixture.** Nothing asserts what Rendlio draws for it.
 
-**This one has not been run, and must not be run ad-hoc.** It is **authored and queued to the FS-13
-oracle rig (RE-12 family)** — see "Why this is queued" below. Until rig results land, FS-04 §5.9's
-documented fallback stands unchanged.
+**Answered on 2026-12-29** (Excel 16.0.20625, `tools/oracle-probe/fs04-cf-paint-author.py`): the colours of a twin are taken by position, and what is
+left without one is white. FS-04 §1 states it. The sections below are the question as it was put.
 
 **Registered under:** `F-CF-data-bar` (FS-04 — "data bars incl. x14 attributes").
 
@@ -87,12 +86,20 @@ bands.
 
 ## Expectation at this milestone
 
-None. This directory holds no `expected.ir.json` and asserts no rendering: FS-04's evaluation front
-has not landed, and a probe input is not a specimen of anything. `CfProbeFixtureTests` pins the
+None. This directory holds no `expected.ir.json` and asserts no rendering of its own: a probe
+input is not a specimen of anything. `CfProbeFixtureTests` pins the
 markup — and here it pins one thing above all: that column A's `x14:dataBar` states
 `negativeBarBorderColorSameAsPositive="0"` and **no `x14:negativeBorderColor`**. That absence *is*
 the fixture, the same way `CF/data-bar-classic-defaults`' absent `extLst` is; a colour creeping in
 would make the rig's eventual reading vacuous.
+
+## Against Excel's page
+
+Measured on 2026-12-29 against Excel's export of these bytes (build 16.0.20625): structural similarity
+of page 1, with Excel's own column widths and row heights put under this engine's page, because the
+grid is another module's. The whole page: **0.998**. The box round everything on it that is not text —
+fills, borders, bars, icons, sparklines: **0.997**. With the text the box is 0.934: the letters are
+Carlito's and not Calibri's.
 
 ## Rebuilding
 

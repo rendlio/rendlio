@@ -71,9 +71,8 @@ public sealed class CfSheetEvaluationTests
     [Fact]
     public void The_walk_answers_cell_for_cell_what_the_evaluator_answers_on_its_own()
     {
-        // The pipeline adds the loop and the emission and must add nothing else: FS-03 §4.2(d) asks
-        // the evaluator directly, before it knows which cells are rendered, so the two routes have to
-        // agree on every cell or the used-range trim and the paint would disagree about a sheet.
+        // The pipeline adds the loop and the emission and must add nothing else: a
+        // caller may ask the evaluator directly, and the two routes have to agree on every cell.
         CfBench walked = Bench(CfFixtureNames.DxfMerge);
         CellRef[] cells = [.. walked.Covered];
 

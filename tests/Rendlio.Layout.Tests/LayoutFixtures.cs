@@ -56,9 +56,8 @@ internal static class LayoutFixtures
     internal const string UsedRangeTrim = "LAY/used-range-trim";
 
     /// <summary>
-    /// FS-03 §4.2(d) — the clause the sibling fixture cannot state: a sheet whose trimmed rectangle
-    /// is larger with FS-04's evaluation wired in than without it, because its only content past the
-    /// data block is a cell conditional formatting paints and nothing else does.
+    /// FS-03 §4.2 on a sheet whose only content past the data block is a cell conditional formatting
+    /// paints and nothing else does: the printed block does not reach it.
     /// </summary>
     internal const string UsedRangeCf = "LAY/used-range-cf";
 
@@ -210,13 +209,12 @@ internal static class LayoutFixtures
     internal const int StyledColumn = 11;
 
     /// <summary>
-    /// The <c>dxfs</c> record that claims FS-04 §6's <b>fill</b> facet — one of §4.2(d)'s four.
+    /// The <c>dxfs</c> record that claims FS-04 §6's <b>fill</b> facet.
     /// </summary>
     internal const int CfFillDxf = 0;
 
     /// <summary>
-    /// The <c>dxfs</c> record that claims a font facet and none of §4.2(d)'s four — (d)'s
-    /// counterpart to §4.2(b)'s "font-only … styling does not count".
+    /// The <c>dxfs</c> record that claims a font facet alone.
     /// </summary>
     internal const int CfFontOnlyDxf = 1;
 
@@ -397,8 +395,7 @@ internal static class LayoutFixtures
 
     /// <summary>
     /// <see cref="UsedRangeCf"/>'s <c>dxfs</c>, record beside markup — the two a CF rule's
-    /// <c>@dxfId</c> reaches, and the pair FS-03 §4.2(d)'s "fill, border, icon, or data bar" is read
-    /// against.
+    /// <c>@dxfId</c> reaches.
     /// </summary>
     /// <remarks>
     /// Only this fixture's package carries a <c>dxfs</c> group. The other two share
@@ -500,16 +497,15 @@ internal static class LayoutFixtures
     }
 
     /// <summary>
-    /// §4.2's answer for <see cref="UsedRangeTrim"/>: <c>A1:G10</c>.
+    /// §4.2's answer for <see cref="UsedRangeTrim"/>: <c>A1:H10</c>.
     /// </summary>
     /// <remarks>
-    /// The range begins at <c>A1</c>, before the sheet's first cell. Its other two edges are somebody's:
-    /// column G is the border-only <c>G6</c>'s and row 10 is the merge's. The insignificant cells of
-    /// columns H, J and K sit past them, so a predicate that counted one would move an edge; those of rows
-    /// 2 and 3 are asked one by one in <see cref="UsedRangeTrimFixtureTests"/>.
+    /// The block begins at <c>A1</c> and ends where the last cell that counts does: row 10 is the merge's
+    /// and column H the empty text's in <c>H8</c>. Everything past it — <c>J8</c>'s diagonal and column
+    /// K — is a cell that does not count.
     /// </remarks>
     internal static CellRange UsedRangeTrimExpected { get; } =
-        new(new CellRef(Row1: 1, Col1: 1), new CellRef(Row1: 10, Col1: 7));
+        new(new CellRef(Row1: 1, Col1: 1), new CellRef(Row1: 10, Col1: 8));
 
     /// <summary>
     /// §4.1's answer for <see cref="PrintAreaMulti"/>: <c>H1:M40</c> then <c>A1:F40</c>, in the
@@ -555,30 +551,13 @@ internal static class LayoutFixtures
         new(new CellRef(Row1: 5, Col1: 3), new CellRef(Row1: 6, Col1: 6)),
     ];
 
-    /// <summary>
-    /// §4.2's answer for <see cref="UsedRangeCf"/> with clause (d) left at
-    /// <see cref="NoConditionalFormatFacets"/>: <c>A1:C3</c>, up to the end of the data block.
-    /// </summary>
+    /// <summary>§4.2's answer for <see cref="UsedRangeCf"/>: <c>A1:C3</c>, up to the last cell of the data.</summary>
     /// <remarks>
-    /// The <b>control</b> arm of the fixture's A/B. Every other cell of the sheet is a bare
-    /// <c>c</c> element with no value and no <c>@s</c>, which (a) and (b) both decline, so this is
-    /// the whole of what §4.2 can say before FS-04 is asked.
-    /// </remarks>
-    internal static CellRange UsedRangeCfWithoutFacets { get; } =
-        new(new CellRef(Row1: 1, Col1: 1), new CellRef(Row1: 3, Col1: 3));
-
-    /// <summary>
-    /// §4.2's answer for <see cref="UsedRangeCf"/> with clause (d) answered by
-    /// <see cref="CfPaintedBounds"/>: <c>A1:E6</c>.
-    /// </summary>
-    /// <remarks>
-    /// <c>E6</c> is the cell CF alone makes significant — the rectangle's bottom edge and its right
-    /// edge, both moved by (d) and by nothing else. <c>G8</c> is the negative and sits outside both:
-    /// its rule matches too, and claims a font facet, which §4.2(d)'s "fill, border, icon, or data
-    /// bar" excludes — so counting it would move two edges rather than pass unnoticed.
+    /// <c>E6</c> is filled by a rule and <c>G8</c> is made bold by one, and neither cell is anything else.
+    /// Excel ends the printed block before both (measured on the same shape, build 16.0.20625).
     /// </remarks>
     internal static CellRange UsedRangeCfExpected { get; } =
-        new(new CellRef(Row1: 1, Col1: 1), new CellRef(Row1: 6, Col1: 5));
+        new(new CellRef(Row1: 1, Col1: 1), new CellRef(Row1: 3, Col1: 3));
 
     /// <summary>
     /// §4.2's answer for <see cref="DrawingExtent"/> with clause (e) left at
@@ -1382,24 +1361,10 @@ internal static class LayoutFixtures
     /// <c>sheetData</c> holding nothing at all.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>Every cell past <c>C3</c> is a bare <c>&lt;c/&gt;</c>.</b> That is what makes the A/B
-    /// legible: (a) declines a cell with no cached value, (b) declines one with no cell-level
-    /// <c>@s</c>, and (c) has no merge to work from — so §4.2 without clause (d) can only answer
-    /// <c>B2:C3</c>, and any larger rectangle is (d)'s doing and nobody else's.
-    /// </para>
-    /// <para>
-    /// <b>They are <em>present</em> rather than absent</b>, which is the point FS-03 OPEN-23 turns
-    /// on: FS-01 §3's used range is the extent the sheet's cells span, so writing <c>E6</c> and
-    /// <c>G8</c> into <c>sheetData</c> puts them inside the clip (d) is taken over. A fixture whose
-    /// painted cell was outside that extent would assert the clip rather than the clause.
-    /// </para>
-    /// <para>
-    /// <b>Two rules, one matching kind, two dxfs.</b> Both are <c>containsBlanks</c> and both match
-    /// — the difference between the cells is entirely which facets their <c>@dxfId</c> claims, so
-    /// the fixture separates "a CF rule applies to it" from "a CF rule applies <em>one of §4.2(d)'s
-    /// four</em> to it" and nothing else varies with it.
-    /// </para>
+    /// <b>Every cell past <c>C3</c> is a bare <c>&lt;c/&gt;</c></b> under a rule that matches it: (a) declines
+    /// a cell with no cached value and (b) one with no cell-level <c>@s</c>, so the sheet ends at
+    /// <c>C3</c> unless a rule's format counts. <c>E6</c>'s rule fills it and <c>G8</c>'s makes it bold;
+    /// neither moves the printed block.
     /// </remarks>
     private static Sheet CfUsedWorksheet() => new(
         Index: 0,
@@ -1458,7 +1423,17 @@ internal static class LayoutFixtures
         AboveAverage: false,
         EqualAverage: false,
         StdDev: null,
-        Operands: [],
+        Operands:
+        [
+            new CfOperand(
+                CfOperandKind.Expression,
+                Number: null,
+                Str: "LEN(TRIM(" + range.From.ToA1() + "))=0",
+                Bool: null,
+                Ref: null,
+                ColAbsolute: false,
+                RowAbsolute: false),
+        ],
         ColorScale: null,
         DataBar: null,
         IconSet: null,
@@ -1911,7 +1886,7 @@ internal static class LayoutFixtures
     {
         CfRuleType.ContainsBlanks => string.Create(
             CultureInfo.InvariantCulture,
-            $"<cfRule type=\"containsBlanks\" dxfId=\"{rule.DxfId}\" priority=\"{rule.Priority}\"/>"),
+            $"<cfRule type=\"containsBlanks\" dxfId=\"{rule.DxfId}\" priority=\"{rule.Priority}\"><formula>{rule.Operands[0].Str}</formula></cfRule>"),
         _ => throw new NotSupportedException(
             $"LayoutFixtures writes no markup for a {rule.Type} rule; add the arm with the fixture."),
     };

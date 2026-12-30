@@ -64,13 +64,21 @@ public sealed class SparklineIrContractTests
                 switch (op)
                 {
                     case IrFillRectOp fill:
-                        // The marker family is centred ON its vertex, so half of a 2.4 pt marker
-                        // hangs outside a vertex at the plot's edge by construction (§9.5). That is
-                        // the geometry the section states; the allowance is exactly that half.
-                        Inside(fill.Rect.X, plot.X, plot.X + plot.W, SparklineBox.MarkerSidePt / 2d, host);
-                        Inside(fill.Rect.X + fill.Rect.W, plot.X, plot.X + plot.W, SparklineBox.MarkerSidePt / 2d, host);
-                        Inside(fill.Rect.Y, plot.Y, plot.Y + plot.H, SparklineBox.MarkerSidePt / 2d, host);
-                        Inside(fill.Rect.Y + fill.Rect.H, plot.Y, plot.Y + plot.H, SparklineBox.MarkerSidePt / 2d, host);
+                        Inside(fill.Rect.X, plot.X, plot.X + plot.W, 0d, host);
+                        Inside(fill.Rect.X + fill.Rect.W, plot.X, plot.X + plot.W, 0d, host);
+                        Inside(fill.Rect.Y, plot.Y, plot.Y + plot.H, 0d, host);
+                        Inside(fill.Rect.Y + fill.Rect.H, plot.Y, plot.Y + plot.H, 0d, host);
+                        break;
+
+                    // A marker is centred ON its vertex, so half of it hangs over a vertex at the
+                    // plot's edge (§9.5). The allowance is exactly that half.
+                    case IrFillPathOp marker:
+                        double half = (marker.Path[1].Args[0] - marker.Path[3].Args[0]) / 2d;
+                        Inside(marker.Path[0].Args[0], plot.X, plot.X + plot.W, 0d, host);
+                        Inside(marker.Path[0].Args[1], plot.Y, plot.Y + plot.H, half, host);
+                        break;
+
+                    case IrSaveOp or IrRestoreOp or IrClipRectOp:
                         break;
 
                     case IrStrokePathOp stroke:
@@ -91,7 +99,7 @@ public sealed class SparklineIrContractTests
 
                     default:
                         throw new Xunit.Sdk.XunitException(
-                            $"{host}: FS-04 §9.7 states three op kinds and this is a {op.GetType().Name}.");
+                            $"{host}: FS-04 §9.7 has no place for a {op.GetType().Name}.");
                 }
             }
         }
@@ -105,9 +113,8 @@ public sealed class SparklineIrContractTests
     [InlineData(0.001d, 0.001d)]
     public void A_cell_interior_smaller_than_the_insets_draws_valid_ops_or_none(double width, double height)
     {
-        // FS-03 §8.1 hands over whatever the grid resolved, and §9.4 states no minimum interior. A
-        // zero-width column and a hidden row are both ordinary, and 1.43 x 2.87 is the largest box
-        // that still collapses BOTH insets (2 x 0.72 and 2 x 1.44). `PlotArea`'s floor at zero is
+        // FS-03 hands over whatever the grid resolved, and §9.4 states no smallest cell. A zero-width
+        // column and a hidden row are both ordinary. `PlotArea`'s floor at zero is
         // what keeps this from becoming an IrRect the validator refuses — the remark on it says so,
         // and this is the case that reads it.
         var box = new IrRect(10d, 20d, width, height);

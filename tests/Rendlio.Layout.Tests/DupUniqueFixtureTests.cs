@@ -81,13 +81,8 @@ public sealed class DupUniqueFixtureTests
     [Theory]
     [InlineData("A2", "the number 1")]
     [InlineData("A3", "the text \"1\"")]
-    public void A_number_never_equals_a_text_that_looks_like_it(string reference, string what)
-    {
-        // FS-04 Open 4's documented fallback, which §5.4 states as "1" ≠ 1: the two cells key
-        // N:1 and T:1, so each occurs once and each matches uniqueValues. A keying that let them
-        // meet would make both duplicates — the opposite answer on two cells.
-        Run().MatchedPriorities(reference).ShouldBe([UniqueOverUnion], customMessage: what);
-    }
+    public void A_number_equals_a_text_that_writes_it(string reference, string what) =>
+        Run().MatchedPriorities(reference).ShouldBe([DuplicatesOverUnion, DuplicatesOverColumn], customMessage: what);
 
     [Fact]
     public void A_boolean_with_no_partner_is_unique()
@@ -97,31 +92,13 @@ public sealed class DupUniqueFixtureTests
         Run().MatchedPriorities("C4").ShouldBe([UniqueOverUnion]);
     }
 
-    [Theory]
-    [InlineData("A6", "an absent cell — Blank")]
-    [InlineData("A7", "#N/A")]
-    [InlineData("C2", "#N/A again, in the other range")]
-    public void Blank_and_error_cells_are_counted_by_neither_rule(string reference, string what)
-    {
-        // §5.4: "Blank and Error cells are never counted and never match". Both halves are visible
-        // here: A7 and C2 hold the SAME literal in the SAME scope, so a keying that counted errors
-        // would make them a duplicate pair, and a Blank counted at all would pair with nothing and
-        // come back unique.
-        Run().MatchedPriorities(reference).ShouldBeEmpty(customMessage: what);
-    }
-
     [Fact]
-    public void A_matching_value_outside_the_union_does_not_change_a_count_inside_it()
+    public void A_blank_cell_is_neither_and_an_error_is_a_duplicate_of_its_like()
     {
-        // B1 holds 1, which A2 also holds, and no rule covers B1. A scope read as "the sheet" — or
-        // as a used range never intersected with the rule's own ranges — turns A2 from unique into
-        // a duplicate, so this is the control in the direction an optimisation would drift.
-        CfRunResult run = Run();
-
-        ValueAt(run, "B1").ShouldBe(new CellValue.Number(1));
-        run.Evaluator.Candidates(A1.Parse("B1")).ShouldBeEmpty();
-        run.MatchedPriorities("B1").ShouldBeEmpty();
-        run.MatchedPriorities("A2").ShouldBe([UniqueOverUnion]);
+        // A7 and C2 hold the same #N/A, one in each range. The rule over column A alone has only one.
+        Run().MatchedPriorities("A6").ShouldBeEmpty();
+        Run().MatchedPriorities("A7").ShouldBe([DuplicatesOverUnion]);
+        Run().MatchedPriorities("C2").ShouldBe([DuplicatesOverUnion]);
     }
 
     [Fact]
@@ -222,9 +199,8 @@ public sealed class DupUniqueFixtureTests
             .Concat(Enumerable.Range(1, 4)
                 .Select(static row => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"C{row}")));
 
-    /// <summary>Whether §5.4 counts the cell's value at all — Text, Number and Boolean, and no more.</summary>
-    private static bool Countable(CfRunResult run, string reference) =>
-        ValueAt(run, reference) is CellValue.Text or CellValue.Number or CellValue.Boolean;
+    /// <summary>Whether §5.4 answers for the cell: every one but a blank.</summary>
+    private static bool Countable(CfRunResult run, string reference) => ValueAt(run, reference) is not CellValue.Blank;
 
     /// <summary>The scope's matched sets as one string — the determinism check's subject.</summary>
     private static string Describe()

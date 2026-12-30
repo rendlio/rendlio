@@ -128,7 +128,7 @@ public sealed class CfEvaluatorRuleShapeTests
         CfResolvedFacets resolved = Over(run, At(1, scale with { ColorScale = null }), At(2, dxf))
             .Evaluate(A1.Parse("B2"));
 
-        Priorities(resolved).ShouldBe([1, 2]);
+        Priorities(resolved).ShouldBe([2]);
         Claims(resolved).ShouldBe([(CfFacet.FontBold, 2), (CfFacet.Fill, 2)]);
         resolved.Claim(CfFacet.Fill).ShouldNotBeNull().Dxf.ShouldNotBeNull();
     }
@@ -149,7 +149,7 @@ public sealed class CfEvaluatorRuleShapeTests
     }
 
     [Theory]
-    [InlineData(0, 1, 174, 148, 115, "the F8696B->63BE7B scale first")]
+    [InlineData(0, 1, 174, 147, 115, "the F8696B->63BE7B scale first")]
     [InlineData(1, 0, 128, 128, 128, "the FFFFFF->000000 scale first")]
     public void At_most_one_colour_scale_fills_a_cell_and_it_is_the_first_in_priority_order(
         int first,
@@ -170,8 +170,8 @@ public sealed class CfEvaluatorRuleShapeTests
         // wrong rule of the pair, gives the same colour to both rows.
         //
         // B2 holds 5 over B1:B3's 0, 5, 10, so both scales are at f = 0.5 of their own min/max:
-        // 248 + (99-248)/2 = 173.5 -> 174, 105 + (190-105)/2 = 147.5 -> 148, 107 + (123-107)/2 =
-        // 115; and 255 + (0-255)/2 = 127.5 -> 128 on all three channels.
+        // 248 less 74 of 74.5, 105 and 42 of 42.5, 107 and 8; and 255 less 127 of 127.5 on all three
+        // channels.
         CfRunResult run = Run();
         IReadOnlyList<CfRule> scales = Scales(run);
 
@@ -241,11 +241,11 @@ public sealed class CfEvaluatorRuleShapeTests
         CfResolvedFacets resolved = Over(run, At(1, refused), At(2, scales[1]))
             .Evaluate(A1.Parse("B2"));
 
-        Priorities(resolved).ShouldBe([1, 2], customMessage: what);
+        Priorities(resolved).ShouldBe([2], customMessage: what);
         Claims(resolved).ShouldBe([(CfFacet.Fill, 2)], customMessage: what);
 
         // The second scale's own interpolation, not merely "some colour": 255 + (0-255)/2 = 127.5
-        // -> 128 per channel, which is what a cell filled by the FIRST rule could not be.
+        // cut off after the half per channel, which is what a cell filled by the FIRST rule could not be.
         resolved.Claim(CfFacet.Fill).ShouldNotBeNull(what)
             .ScaleFill.ShouldBe(Rgba.FromRgb(128, 128, 128), customMessage: what);
     }
@@ -459,7 +459,13 @@ public sealed class CfEvaluatorRuleShapeTests
 
     /// <summary>The fixture's rule claiming dxf 0, which defines <c>font.bold</c> and <c>fill</c>.</summary>
     private static CfRule FillAndBold(CfRunResult run) =>
-        run.Rules.First(static rule => rule.Type == CfRuleType.NotContainsBlanks && rule.DxfId == 0);
+        run.Rules.First(static rule => rule.Type == CfRuleType.NotContainsBlanks && rule.DxfId == 0) with
+        {
+            // Over column B like the scales it stands beside, and therefore a rule that names no cell.
+            Type = CfRuleType.CellIs,
+            Operator = CfOperator.GreaterThan,
+            Operands = [new CfOperand(CfOperandKind.Number, 0, Str: null, Bool: null, Ref: null, false, false)],
+        };
 
     /// <summary>
     /// FS-04 OPEN-30 for one <c>colorScale</c> shape §5.8 has no <c>m</c> for: the rule matches,
@@ -495,10 +501,10 @@ public sealed class CfEvaluatorRuleShapeTests
             CfRun.Limits);
 
         // B2 holds 5, so a scale §5.8 had an `m` for would take `fill` at priority 1 — which is
-        // what the control above does with the same two rules. This one matches and claims
+        // what the control above does with the same two rules. This one is refused and matches
         // nothing, so the dxf below it keeps both of the facets it defines.
         CfResolvedFacets resolved = evaluator.Evaluate(A1.Parse("B2"));
-        Priorities(resolved).ShouldBe([1, 2]);
+        Priorities(resolved).ShouldBe([2]);
         Claims(resolved).ShouldBe([(CfFacet.FontBold, 2), (CfFacet.Fill, 2)]);
 
         CompatibilityReport built = report.Build(Envelope());

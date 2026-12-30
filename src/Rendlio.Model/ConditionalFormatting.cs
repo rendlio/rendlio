@@ -487,7 +487,15 @@ public sealed record CfRule(
     ColorScaleSpec? ColorScale,
     DataBarSpec? DataBar,
     IconSetSpec? IconSet,
-    string? TwinId);
+    string? TwinId)
+{
+    /// <summary>
+    /// Whether FS-04 §1's twin merge took the rule out of the run: its x14 half holds content this
+    /// engine does not read, which is reported there. A withheld rule keeps its place, its priority
+    /// and its ranges, matches no cell, and owes the report nothing further. Never set by the parse.
+    /// </summary>
+    public bool Withheld { get; init; }
+}
 
 /// <summary>
 /// One <c>conditionalFormatting</c> block of a worksheet (FS-01 §3, §4.1; FS-04 §1).

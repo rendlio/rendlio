@@ -252,7 +252,9 @@ internal sealed class PageAxis
 internal sealed class PageContent
 {
     private readonly CellContentLayout _cells;
+    private readonly CellFonts _fonts;
     private readonly StyleTable _styles;
+    private readonly RegionalComposition? _regional;
 
     /// <summary>Binds the layer to one conversion's inputs, shaper, culture, date system and report.</summary>
     /// <param name="inputs">The engine's inputs — styles, the Normal face and size, the font resolver.</param>
@@ -274,9 +276,11 @@ internal sealed class PageContent
         ArgumentNullException.ThrowIfNull(report);
 
         _styles = inputs.Styles;
+        _regional = inputs.Regional;
+        _fonts = new CellFonts(inputs.Styles, inputs.Fonts, inputs.NormalFace, inputs.NormalSizePt);
         _cells = new CellContentLayout(
             shaper,
-            new CellFonts(inputs.Styles, inputs.Fonts, inputs.NormalFace, inputs.NormalSizePt),
+            _fonts,
             new CellDisplayFormatter(inputs.Styles, culture, dateSystem, report, inputs.Regional),
             inputs.Styles,
             report);
@@ -292,10 +296,19 @@ internal sealed class PageContent
     /// so that layer 3's fill and this layer's content cannot be placed against two rectangles
     /// (<see cref="PageFrame"/>).
     /// </param>
+    /// <param name="facets">
+    /// What the sheet's conditional formatting decided per cell; <see langword="null"/> for a sheet
+    /// that states none.
+    /// </param>
     /// <returns>The ops; empty for a page whose cells draw nothing.</returns>
-    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentNullException">A required argument is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">The sheet was never laid out (§4.3: no page setup).</exception>
-    internal IReadOnlyList<IrOp> Paint(SheetPages sheet, PagePlacement page, MergeLayout merges, PageFrame frame)
+    internal IReadOnlyList<IrOp> Paint(
+        SheetPages sheet,
+        PagePlacement page,
+        MergeLayout merges,
+        PageFrame frame,
+        ICellFacets? facets = null)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(page);
@@ -306,6 +319,7 @@ internal sealed class PageContent
             ?? throw new InvalidOperationException("A page exists for a sheet §4.3 never laid out.");
         SheetGrid grid = sheet.Areas[page.Slice.AreaIndex].Grid;
 
+        facets ??= NoCellFacets.Instance;
         PageAxis columns = frame.Columns;
         PageAxis rows = frame.Rows;
         PageBand? trimmed = frame.TrimmedColumns;
@@ -335,15 +349,15 @@ internal sealed class PageContent
                         && nextCell < cells.Count
                         && cells[nextCell].Ref.Col1 < placement.FirstDrawnColumn)
                     {
-                        PaintCell(sheet.Sheet, before, cells[nextCell++], grid, columns, merges, setup, page, rowY, height, trimmed, ops);
+                        PaintCell(sheet.Sheet, before, cells[nextCell++], grid, columns, merges, setup, page, rowY, height, trimmed, facets, ops);
                     }
 
-                    PaintMerge(sheet.Sheet, placement, grid, merges, setup, page, trimmed, ops);
+                    PaintMerge(sheet.Sheet, placement, grid, merges, setup, page, trimmed, facets, ops);
                 }
 
                 while (drawn is Row after && nextCell < cells.Count)
                 {
-                    PaintCell(sheet.Sheet, after, cells[nextCell++], grid, columns, merges, setup, page, rowY, height, trimmed, ops);
+                    PaintCell(sheet.Sheet, after, cells[nextCell++], grid, columns, merges, setup, page, rowY, height, trimmed, facets, ops);
                 }
             }
         }
@@ -380,6 +394,7 @@ internal sealed class PageContent
         double rowY,
         double height,
         PageBand? trimmed,
+        ICellFacets facets,
         List<IrOp> ops)
     {
         if (!columns.TryLocate(cell.Ref.Col1, out double columnX, out double width, out PageBand columnBand) || width <= 0.0)
@@ -394,7 +409,16 @@ internal sealed class PageContent
             return;
         }
 
-        CellFormat format = _styles.Resolve(StyleTable.StyleIndexFor(cell, row, sheet.Columns));
+        int style = StyleTable.StyleIndexFor(cell, row, sheet.Columns);
+        CellFormat format = _styles.Resolve(style);
+        CfTextLook? look = Conditional(
+            facets.For(sheet, cell.Ref),
+            style,
+            format,
+            new IrRect(columnX, rowY, width, height),
+            page,
+            limit: null,
+            ops);
         CellContent? content = _cells.Layout(new CellSite(
             sheet,
             row,
@@ -407,7 +431,8 @@ internal sealed class PageContent
             grid,
             merges.Index,
             setup.Errors,
-            TrimmedColumns: trimmed));
+            TrimmedColumns: trimmed,
+            Look: look));
 
         if (content is not null)
         {
@@ -431,6 +456,7 @@ internal sealed class PageContent
         ResolvedPageSetup setup,
         PagePlacement page,
         PageBand? trimmed,
+        ICellFacets facets,
         List<IrOp> ops)
     {
         Row? anchorRow = RowAt(sheet.Rows, placement.Merge.From.Row1);
@@ -440,7 +466,18 @@ internal sealed class PageContent
             return;
         }
 
-        CellFormat format = _styles.Resolve(StyleTable.StyleIndexFor(anchor, anchorRow, sheet.Columns));
+        int style = StyleTable.StyleIndexFor(anchor, anchorRow, sheet.Columns);
+        CellFormat format = _styles.Resolve(style);
+        CfTextLook? look = Conditional(
+            facets.For(sheet, anchor.Ref),
+            style,
+            format,
+            placement.UnionRect,
+            page,
+            placement.PaintLimit is IrRect limit
+                ? new IrRect(placement.XPt + limit.X, placement.YPt + limit.Y, limit.W, limit.H)
+                : null,
+            ops);
         CellContent? content = _cells.Layout(new CellSite(
             sheet,
             anchorRow,
@@ -455,12 +492,59 @@ internal sealed class PageContent
             setup.Errors,
             placement.Merge,
             placement.PaintLimit,
-            trimmed));
+            trimmed,
+            look));
 
         if (content is not null)
         {
             Emit(content, page, placement.XPt, placement.YPt, ops);
         }
+    }
+
+    /// <summary>
+    /// What a cell's rules do to its text, with the icon they give it drawn on the way: FS-04 §7 puts
+    /// the icon under the text.
+    /// </summary>
+    /// <param name="resolved">What the rules decided for the cell.</param>
+    /// <param name="style">The cell's style index.</param>
+    /// <param name="format">The format it selects.</param>
+    /// <param name="rect">The cell's rectangle in sheet space, or its merged range's.</param>
+    /// <param name="page">The page.</param>
+    /// <param name="limit">The part of a merged range this page shows, or <see langword="null"/>.</param>
+    /// <param name="ops">The page's layer-6 ops.</param>
+    /// <returns>The look, or <see langword="null"/> when the rules change nothing about the text.</returns>
+    private CfTextLook? Conditional(
+        CfResolvedFacets resolved,
+        int style,
+        CellFormat format,
+        IrRect rect,
+        PagePlacement page,
+        IrRect? limit,
+        List<IrOp> ops)
+    {
+        if (resolved.IsEmpty)
+        {
+            return null;
+        }
+
+        double sizePt = _fonts.Of(format.FontId).SizePt;
+        if (resolved.Icon is CfIconPlan icon)
+        {
+            IReadOnlyList<IrOp> glyph = CfCellPaint.Icon(rect, icon, format.Alignment.Vertical, sizePt);
+            if (limit is IrRect clip && glyph.Count > 0)
+            {
+                glyph = [new IrSaveOp(), new IrClipRectOp(clip), .. glyph, new IrRestoreOp()];
+            }
+
+            ops.AddRange(glyph.Select(op => Place(op, page.OriginXPt, page.OriginYPt, page.ScaleFactor)));
+        }
+
+        return new CfTextLook(
+            CfComposition.Compose(resolved, CfComposition.Base(_styles, style, _regional), _styles, _regional),
+            resolved.Claim(CfFacet.FontColor) is not null,
+            resolved.Claim(CfFacet.NumberFormat) is not null,
+            resolved.SuppressTextOps,
+            resolved.Icon is null ? 0.0 : CfIconBox.SidePt(sizePt));
     }
 
     /// <summary>One cell's content through §6.5's translation and §5.3's scale, wrapped per §8.10.</summary>
@@ -494,7 +578,8 @@ internal sealed class PageContent
     /// <summary>A cell-local op at the page: translated, and every length multiplied by §5.3's scale.</summary>
     /// <param name="op">
     /// One op of <see cref="CellContent.Ops"/> — §8.5's <c>text</c>, one of FS-06 §8's decoration
-    /// <c>fillRect</c>s, or §8.6 step 5's flattened <c>fillPath</c>.
+    /// <c>fillRect</c>s, or §8.6 step 5's flattened <c>fillPath</c> — or one of an icon or a sparkline
+    /// (FS-04 §5.10, §9.4), which are laid out in sheet space as a cell's text is.
     /// </param>
     /// <param name="originX">The page x the cell rect's left edge sits at.</param>
     /// <param name="originY">The page y its top edge sits at.</param>
@@ -526,7 +611,7 @@ internal sealed class PageContent
     /// method's caller's, and every other layer of §12 is assembled elsewhere.
     /// </para>
     /// </remarks>
-    /// <exception cref="InvalidOperationException">The op is a kind text content does not produce.</exception>
+    /// <exception cref="InvalidOperationException">The op is a kind none of them produces.</exception>
     internal static IrOp Place(IrOp op, double originX, double originY, double scale) => op switch
     {
         IrTextOp text => Place(text, originX, originY, scale),
@@ -539,9 +624,34 @@ internal sealed class PageContent
                 scale * rect.Rect.H),
         },
         IrFillPathOp path => path with { Path = Place(path.Path, originX, originY, scale) },
+        IrStrokePathOp stroke => stroke with
+        {
+            Path = Place(stroke.Path, originX, originY, scale),
+            WidthPt = scale * stroke.WidthPt,
+            Dash = Place(stroke.Dash, scale),
+        },
+        IrLineOp line => line with
+        {
+            X1 = originX + (scale * line.X1),
+            Y1 = originY + (scale * line.Y1),
+            X2 = originX + (scale * line.X2),
+            Y2 = originY + (scale * line.Y2),
+            WidthPt = scale * line.WidthPt,
+            Dash = Place(line.Dash, scale),
+        },
+        IrClipRectOp clip => new IrClipRectOp(new IrRect(
+            originX + (scale * clip.Rect.X),
+            originY + (scale * clip.Rect.Y),
+            scale * clip.Rect.W,
+            scale * clip.Rect.H)),
+        IrSaveOp or IrRestoreOp => op,
         _ => throw new InvalidOperationException(
-            $"Text content is text, FS-06 §8's decoration rects and turned runs' outlines (FS-03 §8.6 step 5, FS-19 §7.5); {op.Op} is none of them."),
+            $"No layer that lays a cell or a text body out in sheet space draws a {op.Op}."),
     };
+
+    /// <summary>A dash pattern at the page's scale; the list itself where the scale changes nothing.</summary>
+    private static IReadOnlyList<double>? Place(IReadOnlyList<double>? dash, double scale) =>
+        dash is null || scale == 1.0 ? dash : [.. dash.Select(length => scale * length)];
 
     /// <summary>
     /// §8.6 step 5's flattened outline at the page — <see cref="Place(IrOp, double, double, double)"/>'s

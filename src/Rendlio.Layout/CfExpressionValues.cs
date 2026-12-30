@@ -55,16 +55,14 @@ internal enum CfExpressionConstruct
 /// is decided once, over its whole cell list, which is what makes (h) rule 3's four buckets a
 /// partition. And a rule the walk never reaches is still evaluated — with an empty cell list where
 /// it covers none — so it lands in a bucket instead of falling out of the counts.</para>
-/// <para><b>A cell the pass did not answer for is asked about singly, and that is the second
-/// caller (f) admits.</b> FS-03 §4.2(d)'s used-range trimming asks whether CF paints a cell
-/// <em>before</em> the run knows which cells are rendered — it is what decides that — so it cannot
-/// be served from a pass over the rendered set, and (f) names it in so many words as the shape this
-/// section's second cap caller takes. Those asks go through
-/// <see cref="ICfExpressionEvaluator.EvaluateAt"/> rather than through the pass's member, are
-/// charged by their own caller through <see cref="CfCaps.MayEvaluate"/> at the cell, they do not
-/// move the rule's disposition — which is that member's contract and FS-11 <b>OPEN-17</b>'s
-/// documented fallback, not a hope about how an implementation reads a one-cell list — and they are
-/// memoised so one pair is never asked twice. <b>A fault is the one exception</b>, and it is the
+/// <para><b>A cell the pass did not answer for is asked about singly.</b> The pass is over the cells of
+/// the sheet's pages; the border pass also asks about the ones just outside a printed area, whose edges
+/// the area shares, and a caller of <see cref="CfEvaluator.Evaluate(CellRef)"/> may ask about any.
+/// Those asks go through <see cref="ICfExpressionEvaluator.EvaluateAt"/> rather than
+/// through the pass's member, are charged by their own caller through <see cref="CfCaps.MayEvaluate"/>
+/// at the cell, they do not move the rule's disposition — which is that member's contract, not a hope
+/// about how an implementation reads a one-cell list — and they are memoised so one pair is never asked
+/// twice. <b>A fault is the one exception</b>, and it is the
 /// exception in every document that states this rule: (g) case 2 makes an engine fault a fact about
 /// the rule, so such an ask does post <c>refused</c> and does end the rule here — see
 /// <see cref="CfPreparedRule.Fault"/>.</para>
@@ -203,10 +201,8 @@ internal sealed class CfExpressionValues
     /// value one the rule does not match, which is the same disposition it gives an Error result.
     /// </returns>
     /// <remarks>
-    /// <para>Served from the pass wherever the pass reached the cell. Where it did not — FS-03
-    /// §4.2(d)'s sweep, or a caller walking cells outside the list the pass was given — one cell is
-    /// asked for through <see cref="ICfExpressionEvaluator.EvaluateAt"/> and memoised, which is the
-    /// second caller this type's remarks describe. That member and not
+    /// <para>Served from the pass wherever the pass reached the cell. Where it did not — a caller
+    /// walking cells outside the list the pass was given — one cell is asked for through <see cref="ICfExpressionEvaluator.EvaluateAt"/> and memoised. That member and not
     /// <see cref="ICfExpressionEvaluator.Evaluate"/>: a one-cell list handed to the pass's member
     /// tells an implementation deciding FS-11 §2.7 (h) rule 3's buckets from the list it was given
     /// that the rule was answered at every cell it covers.</para>
@@ -232,8 +228,7 @@ internal sealed class CfExpressionValues
     /// <para><b>A fault <em>inside the pass</em> no longer arrives here</b>, because the seam now
     /// distinguishes it: <see cref="ICfExpressionEvaluator.Evaluate"/> hands the refusal back beside
     /// the short list and <see cref="Pass"/> latches and reports on it there. This member still
-    /// carries the same two lines, for the caller the pass never ran for — FS-03 §4.2(d)'s sweep,
-    /// which asks before the rendered set exists and so has no pass behind it — and that is the
+    /// carries the same two lines, for the caller the pass never ran for, and that is the
     /// caller the unit rule has to be carried out for rather than fall out of a truncated list.</para>
     /// </remarks>
     internal CellValue? At(CellRef cell)
@@ -326,8 +321,8 @@ internal sealed class CfExpressionValues
     /// <em>is</em> the coverage.</b> §4 evaluates a <c>formula</c> cfvo once, at the rule's anchor,
     /// and never at a second address — so a rule whose only formulas are cfvos was answered at every
     /// cell it covers when this returns, which is exactly what FS-11 §2.7 (h) rule 3's
-    /// <c>evaluated</c> says. The single-cell asks that must NOT be read that way are FS-03
-    /// §4.2(d)'s, where the rule covers a range and one cell of it is being asked about.</para>
+    /// <c>evaluated</c> says. The single-cell asks that must NOT be read that way are
+    /// <see cref="At"/>'s, where the rule covers a range and one cell of it is being asked about.</para>
     /// </remarks>
     internal static CellValue? Once(
         ICfExpressionEvaluator evaluator,
@@ -369,7 +364,7 @@ internal sealed class CfPreparedRule
     private CfExpressionValues?[] _operands = [];
     private double?[] _thresholds = [];
     private CfExpressionAsk? _ask;
-    private bool _coerced;
+    private bool _reported;
     private bool _needsPass;
     private bool _passed;
     private bool _faulted;
@@ -422,6 +417,9 @@ internal sealed class CfPreparedRule
     /// </remarks>
     internal bool Faulted => _faulted;
 
+    /// <summary>Called once, when the rule faults, by whoever keeps answers the fault takes back.</summary>
+    internal Action? OnFault { get; set; }
+
     /// <summary>
     /// Ends this rule on an engine fault: FS-11 §2.7 (g) case 2's "refuses the whole rule and paints
     /// none of its cells — the first batch's answers included".
@@ -429,7 +427,7 @@ internal sealed class CfPreparedRule
     /// <returns>
     /// <see langword="true"/> for the fault that ended the rule, <see langword="false"/> for every
     /// one after — so the caller that saw it writes FS-04 §5.11's refusal once, whichever of the
-    /// rule's formulas the engine faulted on. The same latch shape as <see cref="MarkCoerced"/>, and
+    /// rule's formulas the engine faulted on. The same latch shape as <see cref="MarkReported"/>, and
     /// for the same reason: a fact about the rule discovered at a cell owes the report one entry.
     /// </returns>
     /// <remarks>
@@ -457,6 +455,7 @@ internal sealed class CfPreparedRule
         }
 
         _faulted = true;
+        OnFault?.Invoke();
         return true;
     }
 
@@ -483,14 +482,14 @@ internal sealed class CfPreparedRule
     /// FS-04 §7 describes one single-threaded walk per sheet, which is the only caller that reaches
     /// it (<see cref="CfCaps"/> states what a multi-threaded caller does and does not get).
     /// </remarks>
-    internal bool MarkCoerced()
+    internal bool MarkReported()
     {
-        if (_coerced)
+        if (_reported)
         {
             return false;
         }
 
-        _coerced = true;
+        _reported = true;
         return true;
     }
 

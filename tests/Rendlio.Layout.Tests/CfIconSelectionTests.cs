@@ -3,8 +3,8 @@ using Rendlio.Model;
 namespace Rendlio.Layout.Tests;
 
 /// <summary>
-/// FS-04 §5.10's semantics on their own: the two whole-rule refusals, the threshold walk, the
-/// first cfvo's literal reading, <c>@gte</c> and <c>@reverse</c>.
+/// FS-04 §5.10's semantics on their own: which set a name stands for, the threshold walk, the first
+/// cfvo's literal reading, a threshold count the set does not have, <c>@gte</c> and <c>@reverse</c>.
 /// </summary>
 /// <remarks>
 /// Hand-built specs, for the reason <see cref="CfSheet"/> gives about §4's arithmetic: <c>idx</c> is
@@ -21,72 +21,43 @@ public sealed class CfIconSelectionTests
     private static CfRangeStatistics ZeroToHundred =>
         CfSheet.Over(CfSheet.OfColumn("A", 0, 25, 50, 75, 100), "A1", "A9");
 
-    [Fact]
-    public void A_set_name_outside_the_table_is_W2508_and_the_rule_is_not_applied()
-    {
-        // §5.10: "Unknown set name → rule not applied, W2508". The refusal carries the code and the
-        // name, because W2508's template has a {name} hole and the report has to print the spelling
-        // the file used rather than a description of it.
-        CfIconRefusal refusal = CfIconSelection.Refusal(Spec("7Bogus", 33, 67)).ShouldNotBeNull();
-
-        refusal.Code.ShouldBe(CfWarnings.UnknownIconSet);
-        refusal.MessageArgument.ShouldBe("7Bogus");
-        refusal.Detail.ShouldBe(CfIconSelection.UnknownSetDetail);
-    }
-
-    [Fact]
-    public void The_set_lookup_is_case_sensitive()
-    {
-        // CfIconAsset.TryGetSet's documented rule, reached from here: @iconSet is an XSD
-        // enumeration, so `3trafficlights1` is not one of its values — a producer that writes it has
-        // written something this module cannot interpret rather than a differently-cased spelling of
-        // something it can. The correctly-cased name beside it is what makes this about the case and
-        // not about the name.
-        CfIconSelection.Refusal(Spec("3trafficlights1", 33, 67)).ShouldNotBeNull();
-        CfIconSelection.Refusal(Spec("3TrafficLights1", 33, 67)).ShouldBeNull();
-    }
-
     [Theory]
-    [InlineData("3TrafficLights1", 3)]
-    [InlineData("4Rating", 4)]
-    [InlineData("5Quarters", 5)]
-    [InlineData("3Triangles", 3)]
-    [InlineData("3Stars", 3)]
-    [InlineData("5Boxes", 5)]
-    public void A_rule_stating_its_sets_own_cfvo_count_is_applied(string set, int count)
-    {
-        // §5.10: "n icons require n cfvos". The three x14 names are in the theory because §5.10's
-        // table "is the resolver domain" and lists them as rows of its own, so a classic @iconSet
-        // naming one resolves here rather than reaching W2508.
-        CfIconSelection.Refusal(Spec(set, Thresholds(count))).ShouldBeNull();
-    }
+    [InlineData("3TrafficLights1", true)]
+    [InlineData("5Quarters", true)]
+    [InlineData("3trafficlights1", false)]
+    [InlineData("7Bogus", false)]
+    [InlineData("3Triangles", false)]
+    [InlineData("3Stars", false)]
+    [InlineData("5Boxes", false)]
+    public void A_classic_rule_knows_the_seventeen_classic_names(string set, bool known) =>
+        CfIconSelection.Knows(set).ShouldBe(known);
 
+    /// <summary>
+    /// Excel's own answers: sheet <c>IconCount</c> of <c>tools/oracle-probe/fs04-cf-paint-author.py</c>,
+    /// whose range holds −100 to 100. A position without a threshold is one the value takes above zero,
+    /// a threshold past the set's last position is not read, and an unknown name is the traffic lights.
+    /// </summary>
     [Theory]
-    [InlineData("4Rating", 3, "states 3 conditional-format value objects and '4Rating' takes 4")]
-    [InlineData("4Rating", 5, "states 5 conditional-format value objects and '4Rating' takes 4")]
-    [InlineData("3Flags", 2, "states 2 conditional-format value objects and '3Flags' takes 3")]
-    [InlineData("5Boxes", 3, "states 3 conditional-format value objects and '5Boxes' takes 5")]
-    public void A_cfvo_count_its_set_does_not_take_is_refused_with_no_code(
-        string set,
-        int count,
-        string detail)
+    [InlineData("4Rating", new[] { 0, 33, 67 }, "bars-1 bars-1 bars-2 bars-2 bars-4 bars-4 bars-4 bars-4")]
+    [InlineData("4Rating", new[] { 0 }, "bars-1 bars-1 bars-1 bars-1 bars-4 bars-4 bars-4 bars-4")]
+    [InlineData("5Arrows", new[] { 0, 33, 67 }, "arrow-down-red arrow-down-red arrow-downincline-yellow arrow-downincline-yellow arrow-up-green arrow-up-green arrow-up-green arrow-up-green")]
+    [InlineData("3Arrows", new[] { 0, 25, 50, 75 }, "arrow-down-red arrow-side-yellow arrow-side-yellow arrow-up-green arrow-up-green arrow-up-green arrow-up-green arrow-up-green")]
+    [InlineData("3Triangles", new[] { 0, 33, 67 }, "circle-red circle-red circle-yellow circle-yellow circle-yellow circle-yellow circle-green circle-green")]
+    [InlineData("5Boxes", new[] { 0, 20, 40, 60, 80 }, "circle-red circle-yellow circle-green circle-green circle-green circle-green circle-green circle-green")]
+    [InlineData("7Bogus", new[] { 0, 25, 50, 75 }, "circle-red circle-yellow circle-yellow circle-green circle-green circle-green circle-green circle-green")]
+    [InlineData("3Stars", new[] { 0, 50 }, "circle-red circle-red circle-red circle-yellow circle-green circle-green circle-green circle-green")]
+    [InlineData("5Quarters", new[] { 0, 20, 40, 60 }, "quarter-0 quarter-1 quarter-2 quarter-2 quarter-4 quarter-4 quarter-4 quarter-4")]
+    public void A_set_with_another_number_of_thresholds_draws_what_Excel_draws(string set, int[] percents, string expected)
     {
-        // FS-04 Open 32, both directions — too few thresholds and too many. The documented fallback
-        // is the row's: the rule is not applied, and no warning code is raised because FS-04's table
-        // has no row for the shape and inventing a W25xx is banned. The detail names both counts,
-        // because "the rule was declined" is not actionable and "it states three where its set takes
-        // four" is.
-        CfIconRefusal refusal = CfIconSelection.Refusal(Spec(set, Thresholds(count))).ShouldNotBeNull();
+        double[] values = [-100, -50, -1, 0, 1, 25, 50, 100];
+        CfRangeStatistics statistics = CfSheet.Over(CfSheet.OfColumn("A", values), "A1", "A8");
+        IconSetSpec icons = new(
+            set,
+            [.. percents.Select(static percent => Cfvo(CfvoType.Percent, percent))],
+            ShowValue: true,
+            Reverse: false);
 
-        refusal.Code.ShouldBeNull();
-        refusal.MessageArgument.ShouldBeEmpty();
-        refusal.Detail.ShouldContain(detail, Case.Sensitive);
-
-        // The row's own number is not written here: it is picked by appending "the next number", so
-        // a sibling reaching `main` first moves it. Fs04FixtureWiringTests holds the number against
-        // every document that cites it, including this very string; what belongs here is that the
-        // detail cites the row at all, which is what makes the refusal a documented fallback.
-        refusal.Detail.ShouldContain("OPEN-", Case.Sensitive);
+        string.Join(' ', values.Select(value => CfIconSelection.Select(icons, statistics, value).IconId)).ShouldBe(expected);
     }
 
     [Theory]
@@ -244,24 +215,9 @@ public sealed class CfIconSelectionTests
     }
 
     [Fact]
-    public void The_walk_refuses_a_rule_the_collector_would_have_withheld()
-    {
-        // Both refusals again, from the other side. CfRuleCollection tests Refusal before any cell,
-        // so neither shape can reach Select — and if one ever did, the contradiction is named rather
-        // than silently drawing the wrong glyph or stepping off the set.
-        Should.Throw<InvalidOperationException>(
-            () => CfIconSelection.Select(Spec("7Bogus", 33, 67), ZeroToHundred, 50))
-            .Message.ShouldContain("W2508", Case.Sensitive);
-
-        Should.Throw<InvalidOperationException>(
-            () => CfIconSelection.Select(Spec("4Rating", 33, 67), ZeroToHundred, 50))
-            .Message.ShouldContain("Open 32", Case.Sensitive);
-    }
-
-    [Fact]
     public void Every_argument_is_guarded()
     {
-        Should.Throw<ArgumentNullException>(() => CfIconSelection.Refusal(null!));
+        Should.Throw<ArgumentNullException>(() => CfIconSelection.Knows(null!));
         Should.Throw<ArgumentNullException>(() => CfIconSelection.Glyph(null!));
         Should.Throw<ArgumentNullException>(
             () => CfIconSelection.Select(null!, ZeroToHundred, 1));

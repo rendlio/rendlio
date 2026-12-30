@@ -7,7 +7,7 @@ question the section asks.
 
 ### A: the fold and the needle's position
 
-`A1:A13`, all four types at priorities 1–4, needle `AL`, and **none of them carries `stopIfTrue`** —
+`A1:A13`, all four types at priorities 1–4, needle `AL`, each with the formula Excel writes beside it, and **none of them carries `stopIfTrue`** —
 so every cell runs the whole list and its matched set answers all four questions at once. That is
 what makes "`notContainsText` is the exact negation of `containsText`" a property the fixture can
 falsify rather than two assertions that happen to agree. Same shape, and the same reason, as
@@ -26,17 +26,16 @@ falsify rather than two assertions that happen to agree. Same shape, and the sam
 | `A9` | `12` | `12` | — | — | — |
 | `A10` | `FALSE` | `FALSE` | ✓ | — | — |
 | `A11` | `TRUE` | `TRUE` | — | — | — |
-| `A12` | `#VALUE!` | `#VALUE!` | ✓ | — | — |
-| `A13` | `#DIV/0!` | `#DIV/0!` | — | — | — |
+| `A12` | `#VALUE!` | an error | — | — | — |
+| `A13` | `#DIV/0!` | an error | — | — | — |
 
 `A3` is the whole of the case fold: it differs from `A2` in nothing else. `A4`/`A5`/`A6` put the
 needle at the start, at the end and in the middle, so `beginsWith` and `endsWith` are separable from
 `containsText` in both directions; `A7` is the near miss that keeps the comparison ordinal.
 
-The needle is two characters and is **`AL` rather than something only a text cell could hold**, so
-every value class §5.2's table names reaches a verdict on it: `FALSE` holds it and `TRUE` does not,
-`#VALUE!` holds it and `#DIV/0!` does not. A needle no boolean and no error could match would leave
-those two rows of the table asserted only by cells that answer "no".
+The needle is two characters and is **`AL` rather than something only a text cell could hold**:
+`FALSE` holds it and `TRUE` does not, and `#VALUE!` holds it as a text and is an error all the same,
+which `notContainsText` alone matches.
 
 ### B: the Number row, which §5.2 derives rather than reads
 
@@ -65,32 +64,25 @@ only while the decimal separator is a point: under any comma-decimal culture Gen
 
 ### C: the empty needle
 
-`C1:C4`, all four types again at priorities 20–23, each with `text=""`. §5.2 gives this its own
-sentence — "empty T: contains/beginsWith/endsWith match every cell including Blank; notContainsText
-matches none" — so the block holds a blank (`C1`, absent), a text (`C2`), a number (`C3`) and an
-error (`C4`), and the expectation is the same for all four cells.
+`C1:C4`, all four types again at priorities 20–23, each with `text=""` and the formula that goes with it.
+The block holds a blank (`C1`, absent), a text (`C2`), a number (`C3`) and an error (`C4`). §5.2:
+`beginsWith` and `endsWith` match all but the error, `containsText` the text and the number, and
+`notContainsText` the blank and the error.
 
-### D: the absent needle — FS-04 Open 23
+### D: a rule without a formula
 
-`D1:D4`, the same four types at priorities 30–33 with **no `@text` attribute at all**, over the same
-four values column C holds. The attribute is optional in ECMA-376's `CT_CfRule` but Excel writes it
-for every text rule it authors, so the shape only exists in a hand-authored file — which is why the
-row's discovery task asked for one and why this block is it.
-
-§5.2 defines `T = @text` and then says only what an *empty* `T` does. Reading absent as empty is not
-a small inference: it would make three of these four rules match **every** cell of `D1:D4`. So the
-documented fallback refuses the rule — it matches nothing, `notContainsText` included — and says so,
-counting `F-CF-text-match` `unsupported` once per rule.
-
-**C and D are deliberately identical but for the attribute**, which is what makes the open row
-answerable by inspection rather than by authoring a new workbook: whatever Excel highlights in one
-and not the other *is* the difference between an absent needle and an empty one.
+`D1:D4`, the same four types at priorities 30–33 with neither `@text` nor a `<formula>`, over the same
+four values column C holds. Excel paints nothing for a text rule without its formula (§5.2), so no cell
+matches, and the four rules count `rendered`: the page is Excel's.
 
 ## Ground truth
 
-FS-04 §5.2, and FS-02 §11/§13 for the cell text of a number, a boolean and an error. Targeted
-assertions in `tests/Rendlio.Layout.Tests/TextRulesFixtureTests.cs`; no golden IR, because this front
-produces resolved facets rather than display-list ops.
+FS-04 §5.2, and FS-02 §11/§13 for the cell text of a number and a boolean. The matches are asserted in
+`tests/Rendlio.Layout.Tests/CfRuleFormulaTests.cs`, over one cell of every kind and Excel's own answers,
+and the page of this workbook in `CfPageTests`.
+
+**`expected.ir.json`** is the canonical IR of this workbook's pages, written by `CfPageTests` and compared
+with them in three cultures.
 
 The fold itself is `Rendlio.Layout.CfTextFold`, whose pinned divergence set is FS-04 OPEN-12; this
 fixture uses only ASCII, so none of the five code points in that row is reachable here.
@@ -100,10 +92,7 @@ fixture uses only ASCII, so none of the five code points in that row is reachabl
 Hand-authored bytes, generated by `tests/Rendlio.Ooxml.Tests/CfFixtures.cs`
 (`CfFixtures.TextRules`). No theme part, for the reason `spec/fixtures/README.md` §3 gives.
 
-No `<formula>` child on any rule, though Excel writes a derived one
-(`NOT(ISERROR(SEARCH("AL",A1)))`) beside every text rule it authors. FS-04 §5 ignores those children
-for every type but `cellIs` and `expression`, so their absence changes nothing asserted here — and
-their presence would make the file's semantics turn on a child §5 says is not read.
+Blocks A to C state the formula Excel writes beside each type, over the first cell of the rule's range.
 
 ## Excel verdict: opens
 
@@ -114,20 +103,24 @@ applying built-in `numFmtId` 14, `cfRule/@text=""` (block C), and a text rule wi
 (block D).
 
 That run answers only whether Excel *loads* these bytes. Whether Excel *matches* the same cells is
-FS-04 Open 3, Open 12 and Open 23, and all three are still open.
+FS-04 §5.2; Open 3 and Open 12 are still open.
 
 ## Expectation at this milestone
 
 - Column A's matched set is the table above, with `notContainsText` matching exactly the cells
-  `containsText` does not.
+  `containsText` does not, the two errors among them.
 - `B1`, `B2`, `B3` and `B6` match `containsText "2024"`; `B4` and `B5` do not.
 - `B6` alone matches `containsText "4.5"`.
-- Every cell of `C1:C4` matches `containsText`, `beginsWith` and `endsWith`, and none matches
-  `notContainsText`.
-- No cell of `D1:D4` matches anything.
-- Evaluating the sheet raises no warning and reports `F-CF-text-match` twice over: `rendered` ten
-  times, once per rule that states a needle, and `unsupported` four times, once per rule in block D.
-  The count is the number of *rules*, not of the cells they matched.
+- Block C is as described above; no cell of `D1:D4` matches anything.
+- The sheet raises no warning and reports `F-CF-text-match` `rendered` fourteen times, once per rule.
+
+## Against Excel's page
+
+Measured on 2026-12-29 against Excel's export of these bytes (build 16.0.20625): structural similarity
+of page 1, with Excel's own column widths and row heights put under this engine's page, because the
+grid is another module's. The whole page: **0.992**. The box round everything on it that is not text —
+fills, borders, bars, icons, sparklines: **0.974**. With the text the box is 0.900: the letters are
+Carlito's and not Calibri's.
 
 ## Rebuilding
 

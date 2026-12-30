@@ -91,6 +91,6 @@ public sealed class CfSparseListTests
 
         // The `(` is what makes this a census of calls rather than of `<see cref="…"/>` mentions,
         // of which CfStatistics carries one more.
-        callers.ShouldBe(["CfStatistics.cs"]);
+        callers.ShouldBe(["CfRangeCells.cs"]);
     }
 }

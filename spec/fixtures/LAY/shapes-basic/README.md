@@ -24,9 +24,9 @@ FS-19 §2's geometry, §3's transforms, §4's fills, §5's lines and §6's effec
 adds §7's text bodies, so thirteen of the fifteen frames are ink on the page — `Cube Tier Two` by its
 body alone — and the other two are absent for §10.2's two reasons, which the table below names.
 RE-1162 phase 4b replaced the one row of §4 phase 4a drew as an interim: `Gradient Rect` is §4's 32
-bands now. **RE-1162 phase 6 (RE-1251) takes the final regeneration**. Layer 4 is the one the engine
-still emits nothing into; this sheet states no gridline option, no cell style and no border, so
-beside layer 7 the golden holds the page fill, the body clip and four cells of text.
+bands now. **RE-1162 phase 6 (RE-1251) takes the final regeneration**. This sheet states no gridline
+option, no cell style, no border, no data bar and no sparkline, so beside layer 7 the golden holds the
+page fill, the body clip and four cells of text.
 
 ## The sheet
 

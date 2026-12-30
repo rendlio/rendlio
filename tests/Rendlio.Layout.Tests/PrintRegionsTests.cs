@@ -75,35 +75,18 @@ public sealed class PrintRegionsTests
         [FontRecord.Default, Bold]);
 
     [Fact]
-    public void A_cell_with_a_cached_value_or_characters_is_significant_and_an_empty_one_is_not()
+    public void A_cell_with_a_value_is_significant_and_an_empty_one_is_not()
     {
-        // §4.2(a). The four kinds a `c` element can arrive as, and the two texts that separate
-        // "non-empty rich text (whitespace-only counts)" from a cell holding no characters at all.
+        // §4.2(a). The four kinds a `c` element can arrive as. A text without characters counts: Excel
+        // prints as far as a cell whose formula answers "" (measured).
         Box(Of([PlainRow(2, Number("B2", 0))])).ShouldBe(Range("A1", "B2"));
         Box(Of([PlainRow(2, TestSheets.Text("B2", "x"))])).ShouldBe(Range("A1", "B2"));
         Box(Of([PlainRow(2, TestSheets.Text("B2", "   "))])).ShouldBe(Range("A1", "B2"), "whitespace-only counts");
-        Box(Of([PlainRow(2, TestSheets.Text("B2", string.Empty))])).ShouldBeNull("text with no characters");
+        Box(Of([PlainRow(2, TestSheets.Text("B2", string.Empty))])).ShouldBe(Range("A1", "B2"), "text with no characters");
         Box(Of([PlainRow(2, Blank("B2", style: null))])).ShouldBeNull("an empty c element");
-    }
 
-    [Fact]
-    public void Rich_text_is_non_empty_when_any_run_carries_a_character()
-    {
-        // §4.2(a) says "non-empty rich text", and rich text is a SEQUENCE of runs (FS-01 §5) — so
-        // the predicate is over all of them, not over the first. Every other case on this class
-        // spells its text with one run, which is the one length at which "read run 0", "read the
-        // last run" and "read them all" are the same function.
-        Box(Of([PlainRow(2, RichCell("B2", string.Empty, "x"))]))
-            .ShouldBe(Range("A1", "B2"), "the characters are in a later run");
-        Box(Of([PlainRow(2, RichCell("B2", "x", string.Empty))]))
-            .ShouldBe(Range("A1", "B2"), "the characters are in the first run");
-        Box(Of([PlainRow(2, RichCell("B2", string.Empty, " "))]))
-            .ShouldBe(Range("A1", "B2"), "whitespace-only counts wherever it sits");
-
-        // The control, without which every assertion above would pass on a predicate that says
-        // "yes" to any text cell: runs are present, and not one of them has a character.
-        Box(Of([PlainRow(2, RichCell("B2", string.Empty, string.Empty, string.Empty))]))
-            .ShouldBeNull("no run carries a character");
+        Cell formula = new(Ref("B2"), CellValue.Blank.Instance, XfIndex: null, new CellFormula(FormulaKind.Normal, HasCachedValue: false, Text: null));
+        Box(Of([PlainRow(2, formula)])).ShouldBe(Range("A1", "B2"), "a formula without a stored result");
     }
 
     [Fact]
@@ -184,7 +167,7 @@ public sealed class PrintRegionsTests
 
         // A merge whose only occupant is insignificant does not qualify either — the test is
         // (a)/(b) inside the rectangle, not "the rectangle was declared".
-        Box(Of([PlainRow(2, TestSheets.Text("B2", string.Empty)), PlainRow(6, TestSheets.Text("A6", "x"))], merges: [Range("B2", "D4")]))
+        Box(Of([PlainRow(2, Blank("B2", style: null)), PlainRow(6, TestSheets.Text("A6", "x"))], merges: [Range("B2", "D4")]))
             .ShouldBe(Range("A1", "A6"));
     }
 
@@ -228,7 +211,7 @@ public sealed class PrintRegionsTests
         // "No significant cells → the sheet emits zero pages, sheets[].printed=false, W3021."
         ReportBuilder builder = LayoutReport.Builder();
         SheetPrintRegions regions = Run(
-            Of([PlainRow(2, Blank("B2", FontOnlyXf), TestSheets.Text("C2", string.Empty))], name: "Empty"),
+            Of([PlainRow(2, Blank("B2", FontOnlyXf), Blank("C2", style: null))], name: "Empty"),
             builder);
 
         regions.Areas.ShouldBeEmpty();
@@ -642,19 +625,29 @@ public sealed class PrintRegionsTests
     }
 
     [Fact]
-    public void The_conditional_formatting_seam_is_read_and_defaults_to_nothing()
+    public void The_printed_block_begins_at_A1_however_far_away_the_first_cell_is()
     {
-        // §4.2(d) ships against an empty facet set, so what has to be shown is that the seam is
-        // wired rather than that it is empty: the same sheet, twice, with the only difference a
-        // provider that paints one cell outside the (a)/(b) box.
-        Sheet sheet = Of([PlainRow(4, TestSheets.Text("C4", "x"))]);
+        // Measured on Excel's own export: a value alone in D4 is printed three columns and three rows
+        // into the page.
+        Box(Of([PlainRow(4, TestSheets.Text("D4", "x"))])).ShouldBe(Range("A1", "D4"));
+    }
 
-        Box(sheet).ShouldBe(Range("A1", "C4"));
-        Box(sheet, new PaintedRange(Range("E2", "E2"))).ShouldBe(Range("A1", "E4"));
+    [Fact]
+    public void A_sparkline_is_printed_with_the_cell_it_stands_in()
+    {
+        // The sheet states no cell in H9: the sparkline is the only thing there, and Excel prints it.
+        Sheet sheet = Of([PlainRow(4, Number("C4", 1))]) with
+        {
+            SparklineGroups =
+            [
+                SparklineProbe.Group(SparklineType.Column) with
+                {
+                    Sparklines = [new Sparkline(Ref("H9"), null, Range("A4", "C4"), "A4:C4")],
+                },
+            ],
+        };
 
-        // And a sheet with nothing but a CF facet still prints — (d) is a source of significance,
-        // not a modifier of one.
-        Box(Of([]), new PaintedRange(Range("B2", "D5"))).ShouldBe(Range("A1", "D5"));
+        Box(sheet).ShouldBe(Range("A1", "H9"));
     }
 
     [Fact]
@@ -777,9 +770,9 @@ public sealed class PrintRegionsTests
         ReportBuilder second = LayoutReport.Builder();
 
         SheetPrintRegions one = PrintRegions.For(
-            sheet, names, LayoutFixtures.Styles(), NoConditionalFormatFacets.Instance, NoDrawingFacets.Instance, first);
+            sheet, names, LayoutFixtures.Styles(), NoDrawingFacets.Instance, first);
         SheetPrintRegions two = PrintRegions.For(
-            sheet, names, LayoutFixtures.Styles(), NoConditionalFormatFacets.Instance, NoDrawingFacets.Instance, second);
+            sheet, names, LayoutFixtures.Styles(), NoDrawingFacets.Instance, second);
 
         one.Areas.ShouldBe(two.Areas);
         one.Source.ShouldBe(two.Source);
@@ -794,17 +787,15 @@ public sealed class PrintRegionsTests
         ReportBuilder report = LayoutReport.Builder();
 
         Should.Throw<ArgumentNullException>(() =>
-            PrintRegions.For(null!, [], Table, NoConditionalFormatFacets.Instance, NoDrawingFacets.Instance, report));
+            PrintRegions.For(null!, [], Table, NoDrawingFacets.Instance, report));
         Should.Throw<ArgumentNullException>(() =>
-            PrintRegions.For(sheet, null!, Table, NoConditionalFormatFacets.Instance, NoDrawingFacets.Instance, report));
+            PrintRegions.For(sheet, null!, Table, NoDrawingFacets.Instance, report));
         Should.Throw<ArgumentNullException>(() =>
-            PrintRegions.For(sheet, [], null!, NoConditionalFormatFacets.Instance, NoDrawingFacets.Instance, report));
-        Should.Throw<ArgumentNullException>(() => PrintRegions.For(sheet, [], Table, null!, NoDrawingFacets.Instance, report));
+            PrintRegions.For(sheet, [], null!, NoDrawingFacets.Instance, report));
         Should.Throw<ArgumentNullException>(() =>
-            PrintRegions.For(sheet, [], Table, NoConditionalFormatFacets.Instance, null!, report));
+            PrintRegions.For(sheet, [], Table, null!, report));
         Should.Throw<ArgumentNullException>(() =>
-            PrintRegions.For(sheet, [], Table, NoConditionalFormatFacets.Instance, NoDrawingFacets.Instance, null!));
-        Should.Throw<ArgumentNullException>(() => NoConditionalFormatFacets.Instance.PaintedBounds(null!));
+            PrintRegions.For(sheet, [], Table, NoDrawingFacets.Instance, null!));
         Should.Throw<ArgumentNullException>(() => NoDrawingFacets.Instance.AnchorBounds(null!));
     }
 
@@ -1191,7 +1182,6 @@ public sealed class PrintRegionsTests
                     sheet,
                     LayoutFixtures.DefinedNames(fixture),
                     LayoutFixtures.Styles(),
-                    NoConditionalFormatFacets.Instance,
                     NoDrawingFacets.Instance,
                     report);
 
@@ -1216,22 +1206,17 @@ public sealed class PrintRegionsTests
     /// <summary>The §4.2 rectangle for a sheet, or <see langword="null"/> when it prints nothing.</summary>
     private static CellRange? Box(
         Sheet sheet,
-        IConditionalFormatFacets? facets = null,
         StyleTable? styles = null)
     {
         SheetPrintRegions regions = PrintRegions.For(
             sheet,
             [],
             styles ?? Table,
-            facets ?? NoConditionalFormatFacets.Instance,
             NoDrawingFacets.Instance,
             LayoutReport.Builder());
 
         return regions.Areas.Count == 0 ? null : regions.Areas.ShouldHaveSingleItem();
     }
-
-    /// <summary>The §4.2 rectangle for a sheet resolved against a table the test supplies.</summary>
-    private static CellRange? Box(Sheet sheet, StyleTable styles) => Box(sheet, facets: null, styles);
 
     private static SheetPrintRegions Run(
         Sheet sheet,
@@ -1242,19 +1227,8 @@ public sealed class PrintRegionsTests
             sheet,
             names ?? [],
             Table,
-            NoConditionalFormatFacets.Instance,
             drawings ?? NoDrawingFacets.Instance,
             report);
-
-    /// <summary>A conditional-formatting seam that paints one fixed rectangle.</summary>
-    private sealed class PaintedRange(CellRange painted) : IConditionalFormatFacets
-    {
-        public CellRange? PaintedBounds(Sheet sheet)
-        {
-            ArgumentNullException.ThrowIfNull(sheet);
-            return painted;
-        }
-    }
 
     /// <summary>A §4.2(e) seam that anchors one fixed rectangle.</summary>
     private sealed class AnchoredRange(CellRange anchored) : IDrawingFacets

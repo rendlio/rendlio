@@ -20,9 +20,7 @@ paragraph under **Expectation** below states why the bytes as they stand emit no
 
 ## Intent
 
-One sheet, `Frames`. The sibling fixture [`LAY/used-range-cf`](../used-range-cf/README.md) states
-clause (d) the same way and says outright that it cannot state (e); this is the workbook that can,
-and it states nothing else. Its whole subject is one difference:
+One sheet, `Frames`. Its whole subject is one difference:
 
 | §4.2(e) answered by | print rectangle | pages |
 |---|---|---|
@@ -196,8 +194,7 @@ as one frame, `mc:AlternateContent`, a malformed coordinate, and the two relatio
 `tests/Rendlio.Engine.Tests/DrawingExtentConversionTests.cs` carries the same claim through
 `ConversionEngine.Convert` instead of through the layout stage: two pages off the protocol's own
 report, the two text ops at the golden's `164.4` and `268.3248`, and — as the control — this
-package with its drawing removed at one page and every op exactly 112.5 pt (columns `A` and `B`) to
-the left. It is a second arm and not a duplicate. The assertions above close over a Normal face the
+package with its drawing removed at one page with the same text in the same place. It is a second arm and not a duplicate. The assertions above close over a Normal face the
 layout suite calibrates for itself; a conversion closes over the FS-06 §1 resolver's face and
 `NormalFont.SizePtOf` of these styles, and §14 resolves every anchor against grid metrics built
 from that face — so a rectangle certified under one of them is not certified under the other.

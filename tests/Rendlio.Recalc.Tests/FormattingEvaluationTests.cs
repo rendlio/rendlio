@@ -471,8 +471,8 @@ public sealed class FormattingEvaluationTests
     /// <summary>
     /// FS-11 §2.7 (h) rule 3 measures all four dispositions over <b>evaluation coverage</b> — "the
     /// cells of a rule's applied range the run renders, which is (b)'s cell list for it" — so an ask
-    /// that is not over that list decides nothing about the rule's bucket. FS-03 §4.2(d)'s sweep is
-    /// that ask: it runs before the rendered set exists, which is what it computes.
+    /// that is not over that list decides nothing about the rule's bucket. A caller that asks
+    /// about one cell makes that ask.
     /// </summary>
     [Fact]
     public void A_single_cell_ask_answers_without_moving_the_rules_disposition()
@@ -493,8 +493,8 @@ public sealed class FormattingEvaluationTests
         // The rule was asked about and answered, so `prepared` counts it — and NONE of the four
         // does. `evaluated` is the one this guards: a rule covering twenty cells that answered at
         // one of them has not "returned a value at every cell it covers", and a member deciding the
-        // bucket from the list it was handed would read 1 == 1 and say it had. FS-11 OPEN-17 carries
-        // what such a rule should eventually be counted as; undisposed is the documented fallback.
+        // bucket from the list it was handed would read 1 == 1 and say it had. FS-11 §2.7 (h) rule 3
+        // states that such a rule is counted in none of the four.
         ExpressionEvaluatorReport probed = evaluation.ExpressionEvaluator!;
         probed.Prepared.ShouldBe(1);
         probed.Evaluated.ShouldBe(0);

@@ -92,7 +92,7 @@ internal sealed class CfFakeExpressionEvaluator : ICfExpressionEvaluator
     /// <summary>Every <see cref="Evaluate"/> call, in order.</summary>
     internal IReadOnlyList<CfEvaluateRequest> Evaluations => _evaluations;
 
-    /// <summary>Every <see cref="EvaluateAt"/> call, in order — FS-03 §4.2(d)'s sweep's asks.</summary>
+    /// <summary>Every <see cref="EvaluateAt"/> call, in order.</summary>
     internal IReadOnlyList<CfEvaluateAtRequest> SingleAsks => _singleAsks;
 
     /// <summary>
@@ -100,7 +100,7 @@ internal sealed class CfFakeExpressionEvaluator : ICfExpressionEvaluator
     /// </summary>
     /// <remarks>
     /// FS-04 §8 charges the pair once however it was asked for — a batch of (b)'s pass or a single
-    /// ask of FS-03 §4.2(d)'s sweep — so the quantity the cap counts is one number across both, and
+    /// ask — so the quantity the cap counts is one number across both, and
     /// a test comparing it with <c>CfCaps.Evaluations</c> has to read it as one.
     /// </remarks>
     internal int AnsweredPairs => _evaluations.Sum(static request => request.Granted) + _answeredSingly;
@@ -295,7 +295,7 @@ internal sealed class CfFakeExpressionEvaluator : ICfExpressionEvaluator
     /// <remarks>
     /// Recorded in <see cref="SingleAsks"/> rather than in <see cref="Evaluations"/>, because the two
     /// are different contracts and a test that means "the pass asked for this list" must not be
-    /// satisfiable by FS-03 §4.2(d)'s sweep asking for one of its cells.
+    /// satisfiable by an ask for one of its cells.
     /// </remarks>
     public CellValue? EvaluateAt(
         CfPreparedExpression expression,

@@ -152,6 +152,16 @@ taken down §7's `default` arm like any other non-visual kind and its dxf is com
 "that kind composes nothing by construction" stopped being true the moment §5.11 gained an engine
 seam. The guard now pins the absence on both sheets.
 
+## Against Excel's page
+
+Measured on 2026-12-29 against Excel's export of these bytes (build 16.0.20625): structural similarity
+of page 1, with Excel's own column widths and row heights put under this engine's page, because the
+grid is another module's. The whole page: **0.972**. The box round everything on it that is not text —
+fills, borders, bars, icons, sparklines: **0.361**. What is missing is the rules whose condition or
+threshold is a formula: a build from source has no native formula library (FS-11 §2.7), each such rule
+is reported as not evaluated, W2502, and nothing of it is drawn. With the text the box is 0.530: the
+letters are Carlito's and not Calibri's.
+
 ## Rebuilding
 
 ```bash

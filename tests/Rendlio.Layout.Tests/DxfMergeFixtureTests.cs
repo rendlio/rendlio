@@ -159,7 +159,7 @@ public sealed class DxfMergeFixtureTests
         ReportWarning warning = run.Warning(CfWarnings.DxfGradientFillApproximated);
 
         warning.Severity.ShouldBe(WarningSeverity.Info);
-        warning.Message.ShouldBe("dxf gradient fill not drawn; the cell keeps its own fill");
+        warning.Message.ShouldBe("dxf gradient fill drawn in the colour of its first stop");
 
         ReportLocation location = warning.Location.ShouldNotBeNull();
         location.Ref.ShouldBe("C1");
@@ -181,15 +181,15 @@ public sealed class DxfMergeFixtureTests
             .Select(static warning => warning.Message)
             .ShouldBe(
             [
-                "dxf facet 'font.name' not applicable in CF; ignored",
-                "dxf facet 'font.size' not applicable in CF; ignored",
-                "dxf facet 'font.family' not applicable in CF; ignored",
-                "dxf facet 'font.scheme' not applicable in CF; ignored",
-                "dxf facet 'font.vertAlign' not applicable in CF; ignored",
-                "dxf facet 'font.charset' not applicable in CF; ignored",
-                "dxf facet 'alignment' not applicable in CF; ignored",
-                "dxf facet 'protection' not applicable in CF; ignored",
-                "dxf facet 'border.diagonal' not applicable in CF; ignored",
+                "dxf facet 'font.name' of a conditional format not drawn",
+                "dxf facet 'font.size' of a conditional format not drawn",
+                "dxf facet 'font.family' of a conditional format not drawn",
+                "dxf facet 'font.scheme' of a conditional format not drawn",
+                "dxf facet 'font.vertAlign' of a conditional format not drawn",
+                "dxf facet 'font.charset' of a conditional format not drawn",
+                "dxf facet 'alignment' of a conditional format not drawn",
+                "dxf facet 'protection' of a conditional format not drawn",
+                "dxf facet 'border.diagonal' of a conditional format not drawn",
             ],
             ignoreOrder: true);
     }

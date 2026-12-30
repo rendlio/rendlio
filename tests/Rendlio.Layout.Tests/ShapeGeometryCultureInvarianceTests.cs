@@ -231,7 +231,7 @@ public sealed class ShapeGeometryCultureInvarianceTests
     /// <remarks>
     /// Written with an explicit invariant format throughout, so the description itself can never be
     /// the thing that varies — the same precaution, for the same reason, as
-    /// <see cref="CfDataBarCultureInvarianceTests"/>'s. <c>a:rect</c> is walked as well as
+    /// <see cref="CfPageTests"/>'s. <c>a:rect</c> is walked as well as
     /// <c>pathLst</c> because §20.1.9.22's four edges are guide expressions no path walk reaches, so
     /// a literal only a rectangle states would be outside everything else here.
     /// </remarks>

@@ -71,6 +71,9 @@ internal static class FillReader
     /// <param name="reader">A reader positioned on a <c>fills/fill</c> element.</param>
     /// <param name="report">The run accumulator; the markup's own W2010s land here.</param>
     /// <param name="location">Where the record was — the style part (FS-01 OPEN-12's spelling).</param>
+    /// <param name="differential">
+    /// Whether the fill is a dxf's, where an absent <c>@patternType</c> means <c>solid</c> (§6.2).
+    /// </param>
     /// <returns>The draft, with colours still unresolved.</returns>
     /// <remarks>
     /// <para>A <c>fill</c> with <b>no child</b> states no pattern and no gradient, and reads as
@@ -83,7 +86,11 @@ internal static class FillReader
     /// already uses for a slot the format admits exactly once (§6.1's <em>Normal</em> style,
     /// §6.7.1's <c>indexedColors</c>). OPEN-29 records it.</para>
     /// </remarks>
-    internal static FillDraft Read(XmlReader reader, ReportBuilder report, ReportLocation location)
+    internal static FillDraft Read(
+        XmlReader reader,
+        ReportBuilder report,
+        ReportLocation location,
+        bool differential = false)
     {
         FillDraft? draft = null;
 
@@ -106,7 +113,7 @@ internal static class FillReader
                 // consumed whole rather than adopted — §2.3, the reading FS-01 OPEN-23 (f) records.
                 if (draft is null && Ours(reader) && reader.LocalName is PatternFillElement)
                 {
-                    draft = ReadPattern(reader, report, location);
+                    draft = ReadPattern(reader, report, location, differential);
                     continue;
                 }
 
@@ -132,10 +139,20 @@ internal static class FillReader
     /// nothing §6.5 defines. An <em>omitted</em> element and one present carrying none of §6.7's
     /// five attributes are the same document and both take <see cref="ColorAttributes.None"/>, which
     /// is why absence is tracked as a null draft rather than as an empty attribute set.
+    /// <para><b>In a dxf the attribute's default is <c>solid</c></b>, measured on Excel 16.0.20625
+    /// (<c>tools/oracle-probe/fs04-cf-paint-author.py</c>): a <c>patternFill</c> that states a colour and
+    /// no type paints as one that states <c>solid</c> does. Excel writes every highlight rule that way,
+    /// so the <c>fills</c> table's default would lose the fill of nearly every rule there is. One that
+    /// states neither a type nor a colour was not measured and keeps the table's default.</para>
     /// </remarks>
-    private static FillDraft.Pattern ReadPattern(XmlReader reader, ReportBuilder report, ReportLocation location)
+    private static FillDraft.Pattern ReadPattern(
+        XmlReader reader,
+        ReportBuilder report,
+        ReportLocation location,
+        bool differential)
     {
-        PatternType pattern = PatternTypeOf(reader.GetAttribute(PatternTypeAttribute), report, location);
+        string? stated = reader.GetAttribute(PatternTypeAttribute);
+        PatternType pattern = PatternTypeOf(stated, report, location);
         ColorAttributes? foreground = null;
         ColorAttributes? background = null;
 
@@ -176,6 +193,11 @@ internal static class FillReader
 
                 XmlSubtree.Skip(reader);
             }
+        }
+
+        if (differential && stated is null && (foreground is not null || background is not null))
+        {
+            pattern = PatternType.Solid;
         }
 
         return new FillDraft.Pattern(

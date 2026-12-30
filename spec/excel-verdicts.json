@@ -11,11 +11,11 @@
     },
     {
       "path": "spec/fixtures/CF/blanks-errors/input.xlsx",
-      "sha256": "6b24797e2f50068def2d39f2d72de09ab30192328456c861e002ca81dec3e40a",
+      "sha256": "34da9c38bc02555e4e55ab9f90ba961dd6a252692c6d9166bbde2f5a33e676e4",
       "verdict": "refuses-by-design",
       "unsafeToProbe": false,
       "evidence": "the unpublished oracle-probe record FS-04-cf-evaluation-fixture-load §4 and spec/fixtures/CF/blanks-errors/README.md §\"Excel verdict\" — two of the nine error kinds FS-04 §2 lists are literals this Excel will not load from a cached t=\"e\" cell (#SPILL!, #CALC!), each isolated by probing it alone against the other seven; every other construct in the package opens on its own, including the U+00A0 and tab inline strings the §5.3 blank test turns on. §5.3's error test is \"any Error kind\", so a fixture that dropped them would assert it against seven of the nine. Same trade, and the same two literals, as spec/fixtures/NUM/bool-error.",
-      "excelBuild": "16.0.20326"
+      "excelBuild": "16.0.20625"
     },
     {
       "path": "spec/fixtures/CF/cellis-cellref/input.xlsx",
@@ -67,11 +67,11 @@
     },
     {
       "path": "spec/fixtures/CF/color-scale/input.xlsx",
-      "sha256": "363a549080b85f616cf52bcd802f578ae5b465338465af0f82ecdaf298bb109c",
+      "sha256": "d56aa4435a563ae4ee37d58007e2d98c0a8e6dc6065033b8ef517c1119c09828",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "the unpublished oracle-probe record FS-04-cf-evaluation-fixture-load §9 and spec/fixtures/CF/color-scale/README.md §\"Excel verdict\" — an ordinary hand-authored workbook for FS-04 §5.8: nine colour scales, one per column, over all six cfvo types. Nothing in it is meant to be refused, and Excel loads it without a repair prompt. Every construct it carries but one had already been shown innocent one at a time by §4 of that record — inline strings, cached booleans, and t=\"e\" cells holding only literals from its opening seven (#DIV/0!). The one that had not is the point of the file: a colorScale whose mid cfvo lies outside the interval its other two state, in both directions, which is the shape §5.8's monotone clamp exists for and which Excel's own UI will not author. The run says only that Excel LOADS these bytes; what it paints for them is FS-04-open-1-8.md §9.2.",
-      "excelBuild": "16.0.20326"
+      "evidence": "the unpublished oracle-probe record FS-04-cf-evaluation-fixture-load §9 and spec/fixtures/CF/color-scale/README.md §\"Excel verdict\" — an ordinary hand-authored workbook for FS-04 §5.8: nine colour scales, one per column, over all six cfvo types. Nothing in it is meant to be refused, and Excel loads it without a repair prompt. Every construct it carries but one had already been shown innocent one at a time by §4 of that record — inline strings, cached booleans, and t=\"e\" cells holding only literals from its opening seven (#DIV/0!). The one that had not is the point of the file: a colorScale whose mid cfvo lies outside the interval its other two state, in both directions, which §5.8 puts in order and which Excel's own UI will not author.",
+      "excelBuild": "16.0.20625"
     },
     {
       "path": "spec/fixtures/CF/data-bar-classic-defaults/input.xlsx",
@@ -94,7 +94,7 @@
       "sha256": "1525f46bf81feb32b044cf92b6cf7c2d8f19eed5469f4627be5a073c5c6da54b",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/CF/data-bar-x14/README.md §\"Excel verdict\" — the FS-04 §5.9 x14 render fixture: fourteen classic dataBar rules, each twinned with an x14:dataBar in the sheet's {78C0D931-…} ext, over the three axis positions, both gradient arms, the negative-fill and border colour ladders and the rightToLeft mirror. Nothing in it is meant to be refused — every cfRule states a @type and a @priority, no @dxfId is used, every colour is an explicit @rgb so the package carries no theme part, and CT_DataBar's child sequence is written in order. The one unusual construct is column L's twin, whose xm:sqref names a subrange of its classic block's so that FS-04 §1's unmatchable-twin case (W2514) is reachable from committed bytes; Excel loads it and simply does not apply it. Hand-authored rather than Excel-written, because Excel's own writer would not emit that twin and would replace the min/max x14:cfvo pair FS-04 Open 13 requires here. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
+      "evidence": "spec/fixtures/CF/data-bar-x14/README.md §\"Excel verdict\" — the FS-04 §5.9 x14 render fixture: fourteen classic dataBar rules, each twinned with an x14:dataBar in the sheet's {78C0D931-…} ext, over the three axis positions, both gradient arms, the negative-fill and border colour ladders and the rightToLeft mirror. Nothing in it is meant to be refused — every cfRule states a @type and a @priority, no @dxfId is used, every colour is an explicit @rgb so the package carries no theme part, and CT_DataBar's child sequence is written in order. The one unusual construct is column L's twin, whose xm:sqref names a subrange of its classic block's ; Excel loads it and draws the twin's bar over the whole range of its rule. Hand-authored rather than Excel-written, because Excel's own writer would not emit that twin. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -115,19 +115,19 @@
     },
     {
       "path": "spec/fixtures/CF/dxf-merge/input.xlsx",
-      "sha256": "3c31adef432a112349e8fdc5f0593ced6df04ef58f629aa9b4bf1a91ce6eae3d",
+      "sha256": "535f16dc6f692a260d05b38034051b97896e522b26fc0d25934c159b0a3352fc",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/CF/dxf-merge/README.md §\"Excel verdict\" — an ordinary hand-authored six-part package whose subject is what a dxf may claim; nothing in it is meant to be refused. Every construct is legal CT_Dxf content: a differential font stating <b val=\"0\"/> and <i val=\"0\"/> (FS-04 §6's \"claimed facets replace\" turns on a facet claimed false), a gradientFill inside a dxf (§6 folds it to its first stop, W2511), and a dxf carrying alignment, protection, a diagonal border and the six font members §6 ignores with W2510. Observed, not argued: tools/fixture-verdicts probe opened the committed bytes in desktop Excel 16.0.20326 under FS-13 §2.2's settings and the package loaded with no repair prompt, which is the whole of the opens verdict and the whole of what was measured — the composed facet values themselves were NOT read back out of Excel, and no assertion in this tree rests on Excel having agreed with them.",
-      "excelBuild": "16.0.20326"
+      "evidence": "spec/fixtures/CF/dxf-merge/README.md §\"Excel verdict\" — an ordinary hand-authored six-part package whose subject is what a dxf may claim; nothing in it is meant to be refused. Every construct is legal CT_Dxf content: a differential font stating <b val=\"0\"/> and <i val=\"0\"/> (FS-04 §6's \"claimed facets replace\" turns on a facet claimed false), a gradientFill inside a dxf (§6 folds it to its first stop, W2511), and a dxf carrying alignment, protection, a diagonal border and the six font members §6 ignores with W2510. Observed, not argued: tools/fixture-verdicts probe opened the committed bytes in desktop Excel 16.0.20326 under FS-13 §2.2's settings and the package loaded with no repair prompt.",
+      "excelBuild": "16.0.20625"
     },
     {
       "path": "spec/fixtures/CF/expression-detect/input.xlsx",
-      "sha256": "88f3fbceb2b5df48762be31b98727fa139e496ac8f8f26181b16fe83a33bad27",
+      "sha256": "be95cd47d5f47c5cf57cc9b68a3b50cf34cebae3d94674dda43a6b0e5d8148ea",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "the unpublished oracle-probe record FS-04-cf-evaluation-fixture-load §1 and spec/fixtures/CF/expression-detect/README.md §\"Excel verdict\" — an ordinary hand-authored workbook whose only unusual property is an expression CF rule Rendlio does not evaluate at M1; nothing in it is meant to be refused, and Excel loads it without a repair prompt. It is also one of the two controls that exonerate the shared generator, package shape and styles.xml of the two CF fixtures Excel does refuse.",
-      "excelBuild": "16.0.20326"
+      "excelBuild": "16.0.20625"
     },
     {
       "path": "spec/fixtures/CF/expression-gantt/input.xlsx",
@@ -139,26 +139,26 @@
     },
     {
       "path": "spec/fixtures/CF/expression-refused/excel-refused.xlsx",
-      "sha256": "189cad03c4a6c5d37cc5af1ad74eb7e953baef5e0f7b16490e018b0ac9e2f7ab",
+      "sha256": "3f3c5b7f55962bad814a2654fb19d8327399fdf42580d06b6a144e7ca3a20f4f",
       "verdict": "refuses-by-design",
       "unsafeToProbe": false,
       "evidence": "the unpublished oracle-probe record FS-04-cf-evaluation-fixture-load §10.1 and spec/fixtures/CF/expression-refused/README.md §\"Excel verdict\" — the four causes on FS-11 §3.3's preflight list that desktop Excel itself will not load: a structured reference (Table1[@Col]), a formula one character past FS-11 §3.2's 8,192, CHOOSE with 256 arguments, and the parser rejection $A1>>2. Each was isolated by packaging it alone against a control built from an empty cause list, which differs from every probed package by exactly one cfRule and opens; the other eight causes open on their own and live in this fixture's input.xlsx, which is why there are two workbooks. Correcting any of the four would delete the row's own subject matter — the same trade spec/fixtures/CF/blanks-errors and spec/fixtures/STY/fonts-theme-scheme record.",
-      "excelBuild": "16.0.20326"
+      "excelBuild": "16.0.20625"
     },
     {
       "path": "spec/fixtures/CF/expression-refused/input.xlsx",
-      "sha256": "a2d68e377c490df7093b851250f7f078d1e47cc3746194c4b0d53eaa8b14f86c",
+      "sha256": "29e32d1f992e61dcabb9c2d6dc0cc8c503223d95ce68f5602bc73b2da7eabac7",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "the unpublished oracle-probe record FS-04-cf-evaluation-fixture-load §10.1 and spec/fixtures/CF/expression-refused/README.md §\"Excel verdict\" — the eight causes on FS-11 §3.3's preflight list that desktop Excel does load, beside the rule the formatting profile accepts and a notContainsBlanks control. Nothing in this package is meant to be refused: the formulas Rendlio will decline are ordinary formula text to Excel, and its externalLinks part carries a cached value rather than a live link. The four shapes Excel does refuse are kept out of it, in this fixture's excel-refused.xlsx, so this row's verdict is a statement about these eight and not about them.",
-      "excelBuild": "16.0.20326"
+      "excelBuild": "16.0.20625"
     },
     {
       "path": "spec/fixtures/CF/icon-sets-all/input.xlsx",
       "sha256": "4f52f3950b78177c54ae6285a2d7cb8e862fefd2004445e29411110281837ceb",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "Observed by tools/fixture-verdicts probe against local desktop Excel over COM, on the build recorded beside this row. Worth having recorded rather than assumed: four of the workbook's @iconSet values are outside the classic ST_IconSetType enumeration (3Triangles, 3Stars and 5Boxes are the x14 extension's; 7Bogus is nobody's) and one rule states a cfvo count its set does not take, so this row is the measurement that Excel loads the package without repairing it. Declared in spec/fixtures/CF/icon-sets-all/README.md § Excel verdict, which also states what the verdict does not claim — that the file loads, not what Excel draws for those five rules. An ordinary workbook otherwise: numbers under iconSet rules, one x14 twin, no dxfs and no theme part.",
+      "evidence": "Observed by tools/fixture-verdicts probe against local desktop Excel over COM, on the build recorded beside this row. Worth having recorded rather than assumed: four of the workbook's @iconSet values are outside the classic ST_IconSetType enumeration (3Triangles, 3Stars and 5Boxes are the x14 extension's; 7Bogus is nobody's) and one rule states a cfvo count its set does not take, so this row is the measurement that Excel loads the package without repairing it. Declared in spec/fixtures/CF/icon-sets-all/README.md § Excel verdict. An ordinary workbook otherwise: numbers under iconSet rules, one x14 twin, no dxfs and no theme part.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -243,26 +243,26 @@
     },
     {
       "path": "spec/fixtures/CF/pivot-detect/input.xlsx",
-      "sha256": "de272172523de2840b863b3f95a9252a916ab2a7a657d7247b940d98e7c98ebe",
+      "sha256": "fc366797a09397a78dd49c7b56fc6b74683770c32a660e6240ac2da9b99655c1",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "the unpublished oracle-probe record FS-04-cf-evaluation-fixture-load §1 and spec/fixtures/CF/pivot-detect/README.md §\"Excel verdict\" — a conditionalFormatting block declaring @pivot=\"1\" on a sheet carrying no pivot table; nothing in it is meant to be refused, and Excel loads it without a repair prompt. The second of the two controls exonerating the shared scaffolding.",
-      "excelBuild": "16.0.20326"
+      "excelBuild": "16.0.20625"
     },
     {
       "path": "spec/fixtures/CF/priority-stop/input.xlsx",
-      "sha256": "dd54618b1b0ac2f2661799bf927f6c22be64988292b3e5b1bb5d2486a610b112",
+      "sha256": "7af16e4353b21f416652031ed9672a32072bca090ecf061a317ceb26f73b71ac",
       "verdict": "refuses-by-design",
       "unsafeToProbe": false,
       "evidence": "the unpublished oracle-probe record FS-04-cf-evaluation-fixture-load §3 and spec/fixtures/CF/priority-stop/README.md §\"Excel verdict\" — leave-one-out over every construct in the package isolates one cause in both directions: the cfRule/@dxfId=99 that addresses no dxfs record. Correcting the index opens the file and removing the dxfs table opens it too, while removing the merged region, the tied priority, the dataBar/iconSet/colorScale rules, the expression rule, the error cell and the inline strings each leave the refusal standing. That index is FS-04 §3 step 6's own subject (W2504), so the refusal is declared rather than corrected.",
-      "excelBuild": "16.0.20326"
+      "excelBuild": "16.0.20625"
     },
     {
       "path": "spec/fixtures/CF/sparkline-column/input.xlsx",
       "sha256": "5bd2afcc5e4ee287232a9c60b9cfaf83ba50d0742d5d52798c1c98b6618a80bd",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/CF/sparkline-column/README.md §\"Excel verdict\" — the FS-04 §9.4 column workbook: four groups covering both sign cases (the 1.08 pt floor the plot is compressed to make room for, and the zero-anchored branch that has none) at three point counts, plus the exact zeros that draw nothing. type=\"column\" is Excel's own spelling, read off its writer in the unpublished oracle-probe record FS-04-sparklines §3. Nothing in it is meant to be refused. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
+      "evidence": "spec/fixtures/CF/sparkline-column/README.md §\"Excel verdict\" — the FS-04 §9.4 column workbook: four groups covering both sign cases (values of one sign, and values round zero) at three point counts, plus the exact zeros that draw nothing. type=\"column\" is Excel's own spelling, read off its writer in the unpublished oracle-probe record FS-04-sparklines §3. Nothing in it is meant to be refused. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -291,11 +291,11 @@
     },
     {
       "path": "spec/fixtures/CF/text-rules/input.xlsx",
-      "sha256": "b7bfd387d1183eaad6fdb2acd36485c00479f09f6797b4e067d78cbf7156f7c5",
+      "sha256": "573892d288a33deee5485cd4010cd13edb5d9a044bb9516ba877ef751ed04eaf",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "the unpublished oracle-probe record FS-04-cf-evaluation-fixture-load §7 and spec/fixtures/CF/text-rules/README.md §\"Excel verdict\" — an ordinary hand-authored workbook for FS-04 §5.2: fourteen text rules over four columns. Nothing in it is meant to be refused, and Excel loads it without a repair prompt. Three constructs in it are new to the CF fixtures and all three load — a second cellXf applying built-in numFmtId 14, which is the date-formatted serial FS-04 Open 3 turns on; cfRule/@text=\"\", the empty needle §5.2 gives a sentence of its own; and a cfRule of a text type with no @text attribute at all, which is Open 23's own shape and which Excel writes for no rule it authors.",
-      "excelBuild": "16.0.20326"
+      "evidence": "the unpublished oracle-probe record FS-04-cf-evaluation-fixture-load §7 and spec/fixtures/CF/text-rules/README.md §\"Excel verdict\" — an ordinary hand-authored workbook for FS-04 §5.2: fourteen text rules over four columns. Nothing in it is meant to be refused, and Excel loads it without a repair prompt. Three constructs in it are new to the CF fixtures and all three load — a second cellXf applying built-in numFmtId 14, which is the date-formatted serial FS-04 Open 3 turns on; cfRule/@text=\"\", the empty needle §5.2 gives a sentence of its own; and a cfRule of a text type with neither @text nor a formula, which Excel writes for no rule it authors.",
+      "excelBuild": "16.0.20625"
     },
     {
       "path": "spec/fixtures/CF/time-period/input.xlsx",
@@ -1059,18 +1059,18 @@
     },
     {
       "path": "spec/fixtures/LAY/used-range-cf/input.xlsx",
-      "sha256": "c4fb0c11026a41c07242ad69e6c462a418c3f58fd50f3bd3382c3cf4ca950747",
+      "sha256": "22c9452ed9a155f0bfbec9c59d3e4e2783a074e8216c4289ec8c8e05e75ab238",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/LAY/used-range-cf/README.md — \"Excel verdict\" — one ordinary worksheet: a two-cell data block, two <c> elements with no value and no @s, two conditionalFormatting blocks written after sheetData where CT_Worksheet's sequence puts them, and a styleSheet carrying a dxfs group of two after cellStyles where CT_Stylesheet's puts it. Observed opening in desktop Excel by a tools/fixture-verdicts probe run on the build named below, which is what settles that the construct the fixture is made of — a <c> element holding nothing at all, painted only by a containsBlanks rule — really loads, since a package Excel repaired would take FS-03 §4.2(d)'s subject with it. The expected rectangles come from §4.2 and FS-04 §5.3, not from Excel; the one thing §4.2 does not state is which cells (d) is evaluated over, and that is FS-03 OPEN-23 rather than an assertion.",
-      "excelBuild": "16.0.20326"
+      "evidence": "spec/fixtures/LAY/used-range-cf/README.md — \"Excel verdict\" — one ordinary worksheet: a two-cell data block, two <c> elements with no value and no @s, two conditionalFormatting blocks written after sheetData where CT_Worksheet's sequence puts them, and a styleSheet carrying a dxfs group of two after cellStyles where CT_Stylesheet's puts it. Observed opening in desktop Excel by a tools/fixture-verdicts probe run on the build named below, which is what settles that the construct the fixture is made of — a <c> element holding nothing at all, painted only by a containsBlanks rule — really loads, since a package Excel repaired would take the fixture's subject with it.",
+      "excelBuild": "16.0.20625"
     },
     {
       "path": "spec/fixtures/LAY/used-range-trim/input.xlsx",
       "sha256": "6eef7caebac227c637dbdf6e7782cb39a4b711bb88ac090b777e741327767180",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/LAY/used-range-trim/README.md §\"Excel verdict\" — one ordinary worksheet: a cols span with a @style, a row with @customFormat, inline strings (one of them empty), styled cells with no value, one mergeCells, and a styleSheet whose groups and CT_Border sides are both in sequence. Observed opening in desktop Excel by a tools/fixture-verdicts probe run on the build named below, which is what settles that the two constructs a reader would doubt — an empty <t/> inside an <is>, and a <c> element with a style and no value — really load, since those are what FS-03 §4.2(a) and §4.2(b) are asserted against; the expected rectangle comes from §4.2, not from Excel.",
+      "evidence": "spec/fixtures/LAY/used-range-trim/README.md §\"Excel verdict\" — one ordinary worksheet: a cols span with a @style, a row with @customFormat, inline strings (one of them empty), styled cells with no value, one mergeCells, and a styleSheet whose groups and CT_Border sides are both in sequence. Observed opening in desktop Excel by a tools/fixture-verdicts probe run on the build named below, which is what settles that the two constructs a reader would doubt — an empty <t/> inside an <is>, and a <c> element with a style and no value — really load, since those are what FS-03 §4.2(a) and §4.2(b) are asserted against.",
       "excelBuild": "16.0.20326"
     },
     {

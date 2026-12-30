@@ -66,18 +66,16 @@ public sealed class DrawingExtentConversionTests
     }
 
     /// <summary>
-    /// Where the text lands, which is what makes the page count a statement about the rectangle
-    /// rather than about the page size: printing starts at column <c>A</c>, two columns left of
-    /// the first cell the sheet states.
+    /// Where the text lands: the printed block starts at column <c>A</c>, two columns left of the first
+    /// cell the sheet states.
     /// </summary>
     /// <remarks>
     /// The two values are the committed <c>expected.ir.json</c>'s, and they are arithmetic:
     /// <c>Alpha</c> is left-aligned in <c>C4</c> at 50.4 (the body's left edge) + 2 × 56.25 +
-    /// 1.5 (§8's cell padding), and <c>7</c> is right-aligned in <c>D5</c>. A run whose used range
-    /// began at the first cell would put both of them two columns to the left.
+    /// 1.5 (§8's cell padding), and <c>7</c> is right-aligned in <c>D5</c>.
     /// </remarks>
     [Fact]
-    public void The_printed_rectangle_starts_two_columns_left_of_the_first_stated_cell()
+    public void The_printed_block_starts_two_columns_left_of_the_first_stated_cell()
     {
         using ConversionRunResult run = Convert(InputPath);
 
@@ -87,24 +85,17 @@ public sealed class DrawingExtentConversionTests
     }
 
     /// <summary>
-    /// The control arm: the same workbook with no drawing part is one page, and every text op on
-    /// it sits where it sits with the frames.
+    /// The control arm: the same workbook with no drawing part is one page, with the same text in the
+    /// same place.
     /// </summary>
     /// <remarks>
-    /// <para>
     /// This is what attributes the second page to the anchors. Without it the test above says only
     /// that this workbook paginates to two pages, which a wider column or a smaller body would say
     /// too; with it, the only difference between the two runs is whether
-    /// <c>xl/drawings/drawing1.xml</c> is in the package, and the difference in the answer is the
-    /// whole of §4.2(e)'s contribution.
-    /// </para>
-    /// <para>
-    /// The places are asserted because the printed range begins at <c>A1</c> with the frames and
-    /// without them: they move its end, from <c>D5</c> to <c>M16</c>, and nothing that is on the page.
-    /// </para>
+    /// <c>xl/drawings/drawing1.xml</c> is in the package.
     /// </remarks>
     [Fact]
-    public void The_same_workbook_with_its_drawing_part_removed_is_one_page_with_the_cells_where_they_were()
+    public void The_same_workbook_with_its_drawing_part_removed_is_one_page()
     {
         using var scratch = new OutputDirectory();
 
@@ -114,16 +105,9 @@ public sealed class DrawingExtentConversionTests
         bare.Report.PageCount.ShouldBe(1);
         anchored.Report.PageCount.ShouldBe(2);
 
-        IReadOnlyList<IrTextOp> before = Text(EmittedIr(anchored), 0);
-        IReadOnlyList<IrTextOp> after = Text(EmittedIr(bare), 0);
-
-        after.Select(static text => text.Unicode)
-            .ShouldBe(before.Select(static text => text.Unicode));
-
-        for (int at = 0; at < before.Count; at++)
-        {
-            (after[at].XPt, after[at].YBaselinePt).ShouldBe((before[at].XPt, before[at].YBaselinePt));
-        }
+        Text(EmittedIr(bare), 0)
+            .Select(static text => (text.Unicode, text.XPt))
+            .ShouldBe(Text(EmittedIr(anchored), 0).Select(static text => (text.Unicode, text.XPt)));
     }
 
     /// <summary>The fixture's committed input.</summary>

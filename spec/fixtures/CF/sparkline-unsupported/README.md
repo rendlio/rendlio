@@ -51,3 +51,13 @@ removed, and each remaining group was separately shown to open on its own in the
 Nothing left in the package is meant to be refused *by Excel*: a defined name, a reference to an
 absent sheet, `rightToLeft`, `dateAxis` and `manualMin` are all ordinary markup that Excel loads; what
 refuses them is FS-04 §9.1, and that is the point of the fixture.
+
+## Against Excel's page
+
+Measured on 2026-12-29 against Excel's export of these bytes (build 16.0.20625): structural similarity
+of page 1, with Excel's own column widths and row heights put under this engine's page, because the
+grid is another module's. The whole page: **0.997**. The box round everything on it that is not text —
+fills, borders, bars, icons, sparklines: **0.885**. What is missing is the two sparklines this fixture
+is about: Excel draws the one from right to left and the one with its own axis, and here both are
+reported as not drawn (FS-04 §9.6). With the text the box is 0.957: the letters are Carlito's and not
+Calibri's.

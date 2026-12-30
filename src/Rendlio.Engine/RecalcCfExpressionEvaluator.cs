@@ -364,9 +364,8 @@ public sealed class RecalcCfExpressionEvaluator : ICfExpressionEvaluator, IDispo
 
     /// <inheritdoc />
     /// <remarks>
-    /// <para><b>The hook is left alone.</b> FS-11 §2.7 (f) makes FS-03 §4.2(d)'s sweep a caller of
-    /// FS-04 §8's third cap in its own right, charged at the cell by that caller, so this ask must
-    /// not reach the sheet meter a second time — and <see cref="FormattingEvaluation.EvaluateAt"/>
+    /// <para><b>The hook is left alone.</b> A caller that asks about one cell is charged for it at the
+    /// cell, against FS-04 §8's third cap, so this ask must not reach the sheet meter a second time — and <see cref="FormattingEvaluation.EvaluateAt"/>
     /// asks for no units, which is what makes leaving <see cref="SpendHook.Current"/> null correct
     /// rather than merely harmless.</para>
     /// <para><b>No token.</b> FS-12 §9's stop reaches this implementation through the run's own

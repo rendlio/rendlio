@@ -195,7 +195,6 @@ public sealed class DrawingExtentFixtureTests
                 bare,
                 [],
                 LayoutFixtures.Styles(),
-                NoConditionalFormatFacets.Instance,
                 Bounds(),
                 LayoutReport.Builder())
             .Areas.ShouldHaveSingleItem()
@@ -261,7 +260,6 @@ public sealed class DrawingExtentFixtureTests
                 bare,
                 [],
                 LayoutFixtures.Styles(),
-                NoConditionalFormatFacets.Instance,
                 LayoutEngineRun.NormalFace,
                 LayoutEngineRun.NormalSizePt,
                 LayoutReport.Builder(),
@@ -285,7 +283,6 @@ public sealed class DrawingExtentFixtureTests
             Parsed,
             [],
             LayoutFixtures.Styles(),
-            NoConditionalFormatFacets.Instance,
             drawings,
             report ?? LayoutReport.Builder());
 }

@@ -641,18 +641,18 @@ internal static partial class CfFixtures
         // order and must therefore win every facet the two contest (§3 step 2's tie-break).
         xml.Append("""<conditionalFormatting sqref="A1:A6">""");
         xml.Append("""<cfRule type="expression" dxfId="4" priority="1"><formula>$A1&gt;0</formula></cfRule>""");
-        xml.Append("""<cfRule type="notContainsBlanks" dxfId="1" priority="2"/>""");
-        xml.Append("""<cfRule type="containsErrors" dxfId="0" priority="7"/>""");
+        xml.Append("""<cfRule type="notContainsBlanks" dxfId="1" priority="2"><formula>LEN(TRIM(A1))&gt;0</formula></cfRule>""");
+        xml.Append("""<cfRule type="containsErrors" dxfId="0" priority="7"><formula>ISERROR(A1)</formula></cfRule>""");
         xml.Append("</conditionalFormatting>");
 
         xml.Append("""<conditionalFormatting sqref="A1:A6">""");
-        xml.Append("""<cfRule type="containsBlanks" dxfId="2" priority="3" stopIfTrue="1"/>""");
-        xml.Append("""<cfRule type="notContainsErrors" dxfId="4" priority="6"/>""");
+        xml.Append("""<cfRule type="containsBlanks" dxfId="2" priority="3" stopIfTrue="1"><formula>LEN(TRIM(A1))=0</formula></cfRule>""");
+        xml.Append("""<cfRule type="notContainsErrors" dxfId="4" priority="6"><formula>NOT(ISERROR(A1))</formula></cfRule>""");
         xml.Append("</conditionalFormatting>");
 
         xml.Append("""<conditionalFormatting sqref="A1:A6">""");
-        xml.Append("""<cfRule type="notContainsBlanks" dxfId="0" priority="2"/>""");
-        xml.Append("""<cfRule type="notContainsBlanks" dxfId="3" priority="4"/>""");
+        xml.Append("""<cfRule type="notContainsBlanks" dxfId="0" priority="2"><formula>LEN(TRIM(A1))&gt;0</formula></cfRule>""");
+        xml.Append("""<cfRule type="notContainsBlanks" dxfId="3" priority="4"><formula>LEN(TRIM(A1))&gt;0</formula></cfRule>""");
         xml.Append("</conditionalFormatting>");
 
         xml.Append("""<conditionalFormatting sqref="B1:B4">""");
@@ -664,7 +664,7 @@ internal static partial class CfFixtures
             """<cfRule type="dataBar" priority="12" stopIfTrue="1"><dataBar showValue="1"><cfvo type="min"/><cfvo type="max"/><color rgb="FFFF0000"/></dataBar></cfRule>""");
         xml.Append(
             """<cfRule type="colorScale" priority="13"><colorScale><cfvo type="min"/><cfvo type="max"/><color rgb="FFFFFFFF"/><color rgb="FF000000"/></colorScale></cfRule>""");
-        xml.Append("""<cfRule type="notContainsBlanks" dxfId="0" priority="14"/>""");
+        xml.Append("""<cfRule type="notContainsBlanks" dxfId="0" priority="14"><formula>LEN(TRIM(B1))&gt;0</formula></cfRule>""");
         xml.Append("</conditionalFormatting>");
 
         xml.Append("""<conditionalFormatting sqref="C1:C3">""");
@@ -672,17 +672,17 @@ internal static partial class CfFixtures
             """<cfRule type="iconSet" priority="20" stopIfTrue="1"><iconSet showValue="1"><cfvo type="percent" val="0"/><cfvo type="percent" val="33"/><cfvo type="percent" val="67"/></iconSet></cfRule>""");
         xml.Append(
             """<cfRule type="iconSet" priority="21"><iconSet iconSet="3Flags" showValue="0"><cfvo type="percent" val="0"/><cfvo type="percent" val="33"/><cfvo type="percent" val="67"/></iconSet></cfRule>""");
-        xml.Append("""<cfRule type="notContainsBlanks" dxfId="3" priority="22"/>""");
+        xml.Append("""<cfRule type="notContainsBlanks" dxfId="3" priority="22"><formula>LEN(TRIM(C1))&gt;0</formula></cfRule>""");
         xml.Append("</conditionalFormatting>");
 
         xml.Append("""<conditionalFormatting sqref="D1:D2">""");
         xml.Append(MissingDxfRule);
-        xml.Append("""<cfRule type="notContainsBlanks" dxfId="0" priority="31"/>""");
+        xml.Append("""<cfRule type="notContainsBlanks" dxfId="0" priority="31"><formula>LEN(TRIM(D1))&gt;0</formula></cfRule>""");
         xml.Append("</conditionalFormatting>");
 
         xml.Append("""<conditionalFormatting sqref="F1:G1">""");
-        xml.Append("""<cfRule type="notContainsBlanks" dxfId="1" priority="40"/>""");
-        xml.Append("""<cfRule type="containsBlanks" dxfId="2" priority="41"/>""");
+        xml.Append("""<cfRule type="notContainsBlanks" dxfId="1" priority="40"><formula>LEN(TRIM(F1))&gt;0</formula></cfRule>""");
+        xml.Append("""<cfRule type="containsBlanks" dxfId="2" priority="41"><formula>LEN(TRIM(F1))=0</formula></cfRule>""");
         xml.Append("</conditionalFormatting>");
 
         xml.Append("</worksheet>");
@@ -694,7 +694,7 @@ internal static partial class CfFixtures
     /// five, so 99 is out of range by a margin no later edit will close.
     /// </summary>
     private const string MissingDxfRule =
-        """<cfRule type="notContainsBlanks" dxfId="99" priority="30" stopIfTrue="1"/>""";
+        """<cfRule type="notContainsBlanks" dxfId="99" priority="30" stopIfTrue="1"><formula>LEN(TRIM(D1))&gt;0</formula></cfRule>""";
 
     /// <summary>
     /// <see cref="BlanksErrors"/> — FS-04 §5.3's four rule types over one column holding every
@@ -748,10 +748,10 @@ internal static partial class CfFixtures
         // One block per type, in §5.3's own order, each at its own priority and its own dxf — so
         // the matched list for a cell reads directly as which of the four fired.
         xml.Append("""<conditionalFormatting sqref="A1:A21">""");
-        xml.Append("""<cfRule type="containsBlanks" dxfId="0" priority="1"/>""");
-        xml.Append("""<cfRule type="notContainsBlanks" dxfId="2" priority="2"/>""");
-        xml.Append("""<cfRule type="containsErrors" dxfId="3" priority="3"/>""");
-        xml.Append("""<cfRule type="notContainsErrors" dxfId="1" priority="4"/>""");
+        xml.Append("""<cfRule type="containsBlanks" dxfId="0" priority="1"><formula>LEN(TRIM(A1))=0</formula></cfRule>""");
+        xml.Append("""<cfRule type="notContainsBlanks" dxfId="2" priority="2"><formula>LEN(TRIM(A1))&gt;0</formula></cfRule>""");
+        xml.Append("""<cfRule type="containsErrors" dxfId="3" priority="3"><formula>ISERROR(A1)</formula></cfRule>""");
+        xml.Append("""<cfRule type="notContainsErrors" dxfId="1" priority="4"><formula>NOT(ISERROR(A1))</formula></cfRule>""");
         xml.Append("</conditionalFormatting>");
 
         xml.Append("</worksheet>");
@@ -817,8 +817,8 @@ internal static partial class CfFixtures
     /// rendering does not (Open 3). Its second rule, <c>containsText "4.5"</c>, is the invariant
     /// locale: only <c>B6</c> can match it, and only while the decimal point is a point.</para>
     /// <para><b>C</b> is the empty needle, which §5.2 gives a sentence of its own: all four types
-    /// again, each with <c>text=""</c>, over a blank, a text, a number and an error — so "match
-    /// every cell including Blank" and "notContainsText matches none" are both falsifiable.</para>
+    /// again, each with <c>text=""</c>, over a blank, a text, a number and an error. <b>D</b> is the
+    /// same without the formulas, and shows nothing.</para>
     /// </remarks>
     private static byte[] BuildTextRules()
     {
@@ -855,71 +855,65 @@ internal static partial class CfFixtures
 
         // Block A — the four types, in §5.2's own order, one priority and one dxf each.
         xml.Append("""<conditionalFormatting sqref="A1:A13">""");
-        xml.Append(TextRule("containsText", TextNeedle, dxfId: 0, priority: 1));
-        xml.Append(TextRule("notContainsText", TextNeedle, dxfId: 1, priority: 2));
-        xml.Append(TextRule("beginsWith", TextNeedle, dxfId: 2, priority: 3));
-        xml.Append(TextRule("endsWith", TextNeedle, dxfId: 4, priority: 4));
+        xml.Append(TextRule("containsText", TextNeedle, "A1", dxfId: 0, priority: 1));
+        xml.Append(TextRule("notContainsText", TextNeedle, "A1", dxfId: 1, priority: 2));
+        xml.Append(TextRule("beginsWith", TextNeedle, "A1", dxfId: 2, priority: 3));
+        xml.Append(TextRule("endsWith", TextNeedle, "A1", dxfId: 4, priority: 4));
         xml.Append("</conditionalFormatting>");
 
         // Block B — the Number row: the year needle over plain serials and over the date-formatted
         // one, then the decimal point that only the invariant locale writes.
         xml.Append("""<conditionalFormatting sqref="B1:B6">""");
-        xml.Append(TextRule("containsText", YearNeedle, dxfId: 0, priority: 10));
-        xml.Append(TextRule("containsText", DecimalNeedle, dxfId: 1, priority: 11));
+        xml.Append(TextRule("containsText", YearNeedle, "B1", dxfId: 0, priority: 10));
+        xml.Append(TextRule("containsText", DecimalNeedle, "B1", dxfId: 1, priority: 11));
         xml.Append("</conditionalFormatting>");
 
         // Block C — the empty needle, all four types again.
         xml.Append("""<conditionalFormatting sqref="C1:C4">""");
-        xml.Append(TextRule("containsText", string.Empty, dxfId: 0, priority: 20));
-        xml.Append(TextRule("notContainsText", string.Empty, dxfId: 1, priority: 21));
-        xml.Append(TextRule("beginsWith", string.Empty, dxfId: 2, priority: 22));
-        xml.Append(TextRule("endsWith", string.Empty, dxfId: 4, priority: 23));
+        xml.Append(TextRule("containsText", string.Empty, "C1", dxfId: 0, priority: 20));
+        xml.Append(TextRule("notContainsText", string.Empty, "C1", dxfId: 1, priority: 21));
+        xml.Append(TextRule("beginsWith", string.Empty, "C1", dxfId: 2, priority: 22));
+        xml.Append(TextRule("endsWith", string.Empty, "C1", dxfId: 4, priority: 23));
         xml.Append("</conditionalFormatting>");
 
-        // Block D — FS-04 OPEN-23: the same four types over the same values as block C, with no
-        // @text attribute at all. Excel writes the attribute for every text rule it authors, so
-        // this is the row's own hand-authored shape, and the two blocks side by side are what makes
-        // the answer readable in one glance: whatever Excel highlights in D and not in C — or the
-        // reverse — is the difference between an absent needle and an empty one.
+        // Block D — the same four rules over the same values as block C, without the formula. Excel
+        // writes one for every text rule it authors and applies nothing else (FS-04 §5.2), so the two
+        // blocks side by side show in one glance that these four do nothing.
         xml.Append("""<conditionalFormatting sqref="D1:D4">""");
-        xml.Append(TextRule("containsText", needle: null, dxfId: 0, priority: 30));
-        xml.Append(TextRule("notContainsText", needle: null, dxfId: 1, priority: 31));
-        xml.Append(TextRule("beginsWith", needle: null, dxfId: 2, priority: 32));
-        xml.Append(TextRule("endsWith", needle: null, dxfId: 4, priority: 33));
+        xml.Append(TextRule("containsText", string.Empty, cell: null, dxfId: 0, priority: 30));
+        xml.Append(TextRule("notContainsText", string.Empty, cell: null, dxfId: 1, priority: 31));
+        xml.Append(TextRule("beginsWith", string.Empty, cell: null, dxfId: 2, priority: 32));
+        xml.Append(TextRule("endsWith", string.Empty, cell: null, dxfId: 4, priority: 33));
         xml.Append("</conditionalFormatting>");
 
         xml.Append("</worksheet>");
         return Package(TextRulesSheet, xml.ToString(), Styles([GeneralCellXf, ShortDateCellXf], FacetDxfs));
     }
 
-    /// <summary>One §5.2 <c>cfRule</c>, with its needle on <c>@text</c>.</summary>
+    /// <summary>One §5.2 <c>cfRule</c> as Excel writes it: the needle on <c>@text</c> and in the formula.</summary>
     /// <param name="type">The <c>ST_CfType</c> value.</param>
-    /// <param name="needle">
-    /// The needle; the empty string writes <c>text=""</c> and <see langword="null"/> writes no
-    /// <c>@text</c> attribute at all, which is FS-04 OPEN-23's shape.
+    /// <param name="needle">The needle; the empty string writes <c>text=""</c>.</param>
+    /// <param name="cell">
+    /// The first cell of the rule's range, which the formula names; <see langword="null"/> for a rule
+    /// without a formula.
     /// </param>
     /// <param name="dxfId">The <see cref="FacetDxfs"/> index it claims through.</param>
     /// <param name="priority">Its <c>@priority</c>.</param>
     /// <returns>The element's text.</returns>
-    /// <remarks>
-    /// No <c>&lt;formula&gt;</c> child, though Excel writes a derived one
-    /// (<c>NOT(ISERROR(SEARCH(…)))</c>) beside every text rule it authors. §5 ignores those children
-    /// for every type but <c>cellIs</c> and <c>expression</c>, so their absence changes nothing this
-    /// fixture asserts — and their presence would make the file's semantics depend on a child §5
-    /// says is not read.
-    /// </remarks>
-    private static string TextRule(string type, string? needle, int dxfId, int priority) => string.Create(
-        CultureInfo.InvariantCulture,
-        $"""<cfRule type="{type}" dxfId="{dxfId}" priority="{priority}"{Needle(needle)}/>""");
+    private static string TextRule(string type, string needle, string? cell, int dxfId, int priority)
+    {
+        string? formula = cell is null ? null : type switch
+        {
+            "containsText" => $"NOT(ISERROR(SEARCH(\"{needle}\",{cell})))",
+            "notContainsText" => $"ISERROR(SEARCH(\"{needle}\",{cell}))",
+            "beginsWith" => $"LEFT({cell},LEN(\"{needle}\"))=\"{needle}\"",
+            _ => $"RIGHT({cell},LEN(\"{needle}\"))=\"{needle}\"",
+        };
 
-    /// <summary>A rule's <c>@text</c> as attribute text, or nothing at all when it states none.</summary>
-    /// <remarks>
-    /// Escaped rather than a raw string: the fragment ends on a quote character, which a
-    /// single-line raw string cannot carry as content. Same shape as <see cref="RowHeight"/>.
-    /// </remarks>
-    private static string Needle(string? needle) => needle is null
-        ? string.Empty
-        : string.Create(CultureInfo.InvariantCulture, $" text=\"{needle}\"");
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"""<cfRule type="{type}" dxfId="{dxfId}" priority="{priority}" text="{needle}">{(formula is null ? string.Empty : "<formula>" + formula + "</formula>")}</cfRule>""");
+    }
 
     /// <summary>
     /// The two ranges <see cref="DupUnique"/>'s first block states, as one space-separated
@@ -1019,7 +1013,7 @@ internal static partial class CfFixtures
         xml.Append("""<cfRule type="expression" dxfId="0" priority="1"><formula>$A1&gt;1</formula></cfRule>""");
         xml.Append("</conditionalFormatting>");
         xml.Append("""<conditionalFormatting sqref="A1:A3">""");
-        xml.Append("""<cfRule type="notContainsBlanks" dxfId="2" priority="2"/>""");
+        xml.Append("""<cfRule type="notContainsBlanks" dxfId="2" priority="2"><formula>LEN(TRIM(A1))&gt;0</formula></cfRule>""");
         xml.Append("</conditionalFormatting>");
 
         xml.Append("</worksheet>");
@@ -1285,7 +1279,7 @@ internal static partial class CfFixtures
         xml.Append(CultureInfo.InvariantCulture, $"""<conditionalFormatting sqref="{ExpressionRefusedColumn}">""");
         xml.Append(
             CultureInfo.InvariantCulture,
-            $"""<cfRule type="notContainsBlanks" dxfId="2" priority="{ExpressionRefusedControlPriority}"/>""");
+            $"""<cfRule type="notContainsBlanks" dxfId="2" priority="{ExpressionRefusedControlPriority}"><formula>LEN(TRIM(A1))&gt;0</formula></cfRule>""");
         xml.Append("</conditionalFormatting>");
 
         // CT_Worksheet puts tableParts after conditionalFormatting.
@@ -1505,12 +1499,12 @@ internal static partial class CfFixtures
             """<sheetData><row r="1"><c r="A1"><v>1</v></c><c r="B1"><v>1</v></c></row><row r="2"><c r="A2"><v>2</v></c><c r="B2"><v>2</v></c></row><row r="3"><c r="A3"><v>3</v></c><c r="B3"><v>3</v></c></row></sheetData>""");
 
         xml.Append("""<conditionalFormatting pivot="1" sqref="A1:A3">""");
-        xml.Append("""<cfRule type="notContainsBlanks" dxfId="0" priority="1"/>""");
-        xml.Append("""<cfRule type="containsBlanks" dxfId="2" priority="2"/>""");
+        xml.Append("""<cfRule type="notContainsBlanks" dxfId="0" priority="1"><formula>LEN(TRIM(A1))&gt;0</formula></cfRule>""");
+        xml.Append("""<cfRule type="containsBlanks" dxfId="2" priority="2"><formula>LEN(TRIM(A1))=0</formula></cfRule>""");
         xml.Append("</conditionalFormatting>");
 
         xml.Append("""<conditionalFormatting sqref="B1:B3">""");
-        xml.Append("""<cfRule type="notContainsBlanks" dxfId="1" priority="3"/>""");
+        xml.Append("""<cfRule type="notContainsBlanks" dxfId="1" priority="3"><formula>LEN(TRIM(B1))&gt;0</formula></cfRule>""");
         xml.Append("</conditionalFormatting>");
 
         xml.Append("</worksheet>");
@@ -2370,7 +2364,7 @@ internal static partial class CfFixtures
         // The dxf that competes with column A's scale for §6's one `fill` facet. Priority 20, so
         // the scale claims first and this rule is left with the bold on every numeric cell.
         xml.Append("""<conditionalFormatting sqref="A1:A9">""");
-        xml.Append("""<cfRule type="notContainsBlanks" dxfId="0" priority="20"/>""");
+        xml.Append("""<cfRule type="notContainsBlanks" dxfId="0" priority="20"><formula>LEN(TRIM(A1))&gt;0</formula></cfRule>""");
         xml.Append("</conditionalFormatting>");
 
         xml.Append("</worksheet>");
@@ -2433,11 +2427,11 @@ internal static partial class CfFixtures
         """<dxf><font><b val="0"/></font><border><left style="thin"><color rgb="FFFF0000"/></left></border></dxf>""",
 
         // 1 — priority 2: font.bold (loses) + font.color + fill.
-        """<dxf><font><b val="1"/><color rgb="FF7030A0"/></font><fill><patternFill patternType="solid"><fgColor rgb="FF00B0F0"/></patternFill></fill></dxf>""",
+        """<dxf><font><b val="1"/><color rgb="FF7030A0"/></font><fill><patternFill patternType="solid"><bgColor rgb="FF00B0F0"/></patternFill></fill></dxf>""",
 
         // 2 — priority 3: font.italic (cleared) + numFmt + fill (loses) + border.left (loses)
         // + border.bottom.
-        """<dxf><font><i val="0"/></font><numFmt numFmtId="165" formatCode="#,##0.00"/><fill><patternFill patternType="solid"><fgColor rgb="FF00FF00"/></patternFill></fill><border><left style="thick"/><bottom style="dotted"/></border></dxf>""",
+        """<dxf><font><i val="0"/></font><numFmt numFmtId="165" formatCode="#,##0.00"/><fill><patternFill patternType="solid"><bgColor rgb="FF00FF00"/></patternFill></fill><border><left style="thick"/><bottom style="dotted"/></border></dxf>""",
 
         // 3 — column B: numFmt alone, over a cell whose base format is General.
         """<dxf><numFmt numFmtId="166" formatCode="0.00%"/></dxf>""",
@@ -2500,19 +2494,19 @@ internal static partial class CfFixtures
         // Document order 3, 1, then 2 — so priority order and document order disagree on every
         // pair, and the tie-break of §3 step 2 is never what decides a winner here.
         xml.Append("""<conditionalFormatting sqref="A1:A2">""");
-        xml.Append("""<cfRule type="notContainsBlanks" dxfId="2" priority="3"/>""");
-        xml.Append("""<cfRule type="notContainsBlanks" dxfId="0" priority="1"/>""");
+        xml.Append("""<cfRule type="notContainsBlanks" dxfId="2" priority="3"><formula>LEN(TRIM(A1))&gt;0</formula></cfRule>""");
+        xml.Append("""<cfRule type="notContainsBlanks" dxfId="0" priority="1"><formula>LEN(TRIM(A1))&gt;0</formula></cfRule>""");
         xml.Append("</conditionalFormatting>");
         xml.Append("""<conditionalFormatting sqref="A1:A2">""");
-        xml.Append("""<cfRule type="notContainsBlanks" dxfId="1" priority="2"/>""");
+        xml.Append("""<cfRule type="notContainsBlanks" dxfId="1" priority="2"><formula>LEN(TRIM(A1))&gt;0</formula></cfRule>""");
         xml.Append("</conditionalFormatting>");
 
         xml.Append(
-            """<conditionalFormatting sqref="B1"><cfRule type="notContainsBlanks" dxfId="3" priority="10"/></conditionalFormatting>""");
+            """<conditionalFormatting sqref="B1"><cfRule type="notContainsBlanks" dxfId="3" priority="10"><formula>LEN(TRIM(B1))&gt;0</formula></cfRule></conditionalFormatting>""");
         xml.Append(
-            """<conditionalFormatting sqref="C1"><cfRule type="notContainsBlanks" dxfId="4" priority="20"/></conditionalFormatting>""");
+            """<conditionalFormatting sqref="C1"><cfRule type="notContainsBlanks" dxfId="4" priority="20"><formula>LEN(TRIM(C1))&gt;0</formula></cfRule></conditionalFormatting>""");
         xml.Append(
-            """<conditionalFormatting sqref="D1"><cfRule type="notContainsBlanks" dxfId="5" priority="30"/></conditionalFormatting>""");
+            """<conditionalFormatting sqref="D1"><cfRule type="notContainsBlanks" dxfId="5" priority="30"><formula>LEN(TRIM(D1))&gt;0</formula></cfRule></conditionalFormatting>""");
 
         xml.Append("</worksheet>");
         return Package(DxfMergeSheet, xml.ToString(), DxfMergeStyles());
@@ -3034,7 +3028,7 @@ internal static partial class CfFixtures
     /// leave that position of §5.10's table unasserted.</para>
     /// <para>Rows 21–29 are one shape each: the <c>@gte</c> boundary set and clear over a value
     /// equal to a threshold, <c>@reverse</c>, <c>@showValue</c> clear and set, a row of the value
-    /// classes §5.10 gives no icon, the unknown name W2508 refuses, Open 32's count mismatch, and
+    /// classes §5.10 gives no icon, the unknown name of W2508, a cfvo count the set does not have, and
     /// the <c>x14:cfIcon</c> twin whose classic half still renders (W2507).</para>
     /// </remarks>
     private static readonly IconRule[] IconRules =

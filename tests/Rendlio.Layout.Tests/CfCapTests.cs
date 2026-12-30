@@ -317,12 +317,22 @@ public sealed class CfCapTests
         .. CfRun.Of(CfFixtureNames.TextRules).Rules
             .Where(static rule => rule.Type == CfRuleType.ContainsText && rule.Text is not null)
             .Take(count)
-            .Select((rule, at) => rule with { Priority = at + 1, Ranges = [Pair], StopIfTrue = false }),
+            .Select((rule, at) => Needle(rule, "2024") with { Priority = at + 1, Ranges = [Pair], StopIfTrue = false }),
     ];
 
     /// <summary>The same rules with §5.2's empty needle, which matches every cell.</summary>
     private static CfRule[] Matching(int count) =>
-        [.. Rules(count).Select(static rule => rule with { Text = string.Empty })];
+        [.. Rules(count).Select(static rule => rule with
+        {
+            Type = CfRuleType.BeginsWith,
+            Operands = [CfTestRules.Formula("LEFT(" + Pair.From.ToA1() + ",0)=\"\"")],
+        })];
+
+    /// <summary>The rule looking for a text in the first cell of <see cref="Pair"/>, as Excel writes it.</summary>
+    private static CfRule Needle(CfRule rule, string text) => rule with
+    {
+        Operands = [CfTestRules.Formula("NOT(ISERROR(SEARCH(\"" + text + "\"," + Pair.From.ToA1() + ")))")],
+    };
 
     private static CfEvaluator Over(ReportBuilder report, ResourceLimits limits, params CfRule[] rules) =>
         CfEvaluator.Create(

@@ -97,10 +97,9 @@ internal static class CfMatcher
             // engine answers. See CfCellIs.
             CfRuleType.CellIs => CfCellIs.Matches(rule.Rule, value, cell, context.Values, rule.Prepared),
 
-            // §5.3, this child's: the four blank/error types, with the `not…` variants as exact
-            // negations. An Error cell IS matched by notContainsBlanks — §5.3 says so in the same
-            // breath, and it is the one place where reading "not blank" as "has content a user
-            // would call content" would silently differ.
+            // §5.3: the four blank and error types, with the `not…` variants as exact negations. An Error
+            // cell IS matched by notContainsBlanks, although its formula, LEN(TRIM(…))>0, answers an
+            // error with an error (measured).
             CfRuleType.ContainsBlanks => IsBlank(value),
             CfRuleType.NotContainsBlanks => !IsBlank(value),
             CfRuleType.ContainsErrors => IsError(value),
@@ -124,14 +123,13 @@ internal static class CfMatcher
             // the maths after it is a sibling's. See MatchesVisual.
             CfRuleType.ColorScale or CfRuleType.DataBar or CfRuleType.IconSet => MatchesVisual(value),
 
-            // §5.2, this child's: the needle against the cell's text, both folded. See MatchesText.
+            // §5.2: the needle against the cell's text, both folded. See MatchesText.
             CfRuleType.ContainsText
                 or CfRuleType.NotContainsText
                 or CfRuleType.BeginsWith
                 or CfRuleType.EndsWith => MatchesText(rule.Rule, value, context.Text),
 
-            // §5.4, this child's: the cell's key counted over the rule's own range union. See
-            // MatchesDuplicate.
+            // §5.4: the cell's value looked for in the rule's own range union. See MatchesDuplicate.
             CfRuleType.DuplicateValues or CfRuleType.UniqueValues => MatchesDuplicate(rule, value),
 
             // §5.5, this child's: the k-th element of the rule's own §4 domain, sorted the way
@@ -195,7 +193,7 @@ internal static class CfMatcher
     /// <summary>FS-04 Open 43's Text and Empty sub-items: no match, and one occurrence per rule.</summary>
     private static bool Open43(CfCompiledRule rule, CfMatchContext context)
     {
-        if (rule.Prepared.MarkCoerced())
+        if (rule.Prepared.MarkReported())
         {
             context.Report.Add(
                 Features.F_CF_Expression,
@@ -208,33 +206,24 @@ internal static class CfMatcher
     }
 
     /// <summary>
-    /// §5.2's four text types: the cell's text <c>S</c> against the rule's needle <c>T</c>, both
-    /// case-folded, compared ordinally.
+    /// §5.2's four text types: the cell's text <c>S</c> against the needle <c>T</c> of the rule's own
+    /// formula, compared through <see cref="CfTextFold"/>'s fold.
     /// </summary>
-    /// <param name="rule">The rule; its <c>@text</c> is <c>T</c>.</param>
+    /// <param name="rule">The rule; its <c>Text</c> is <c>T</c> (<see cref="CfRuleFormula"/>).</param>
     /// <param name="value">The cell's cached value.</param>
     /// <param name="text">The sheet's cell-text derivation.</param>
     /// <returns>Whether the rule matches.</returns>
     /// <remarks>
-    /// <para><b>The empty needle needs no arm of its own.</b> §5.2: "empty T:
-    /// contains/beginsWith/endsWith match every cell including Blank; notContainsText matches
-    /// none". Every string — a Blank cell's <c>""</c> included — contains, starts with and ends
-    /// with the empty string, so the three positives answer true and the negation answers false
-    /// without a special case. A special case is how those four sentences would come to disagree
-    /// with the three below.</para>
-    /// <para><b>An <em>absent</em> <c>@text</c> is a different thing from an empty one, and §5.2
-    /// does not say what it means — FS-04 OPEN-23.</b> The attribute is optional in ECMA-376's
-    /// <c>CT_CfRule</c>, so a producer can write a <c>containsText</c> rule that states no needle
-    /// at all, and FS-01's reader keeps the two apart: absent reaches
-    /// <see cref="CfRule.Text"/> as null, <c>text=""</c> as the empty string. §5.2 defines
-    /// <c>T = @text</c> and then says only what an empty <c>T</c> does, so reading the absent case
-    /// as empty — which would make such a rule match every cell of its range — is an inference
-    /// this module is not allowed to make. The documented fallback is the row's: the rule is not
-    /// applied, so it matches nothing, and <c>notContainsText</c> matches nothing either, since
-    /// "not applied" is not the same as "its negation fired". It is not silent — the rule is
-    /// counted <c>unsupported</c> against <c>F-CF-text-match</c> when the sheet's rules are
-    /// collected, with a detail naming the row — but no FS-04 <em>warning</em> code covers the
-    /// shape, and whether one is owed is part of OPEN-23's discovery task.</para>
+    /// <para>The answers are the formulas', measured on cells of every kind (§5.2):</para>
+    /// <list type="bullet">
+    /// <item><description><c>containsText</c> is a <c>SEARCH</c>. It reads <c>*</c>, <c>?</c> and
+    /// <c>~</c> as Excel's search does, and an empty needle finds something in every cell that is not
+    /// empty.</description></item>
+    /// <item><description><c>notContainsText</c> is its negation, an Error cell included: the search in
+    /// one fails like any other.</description></item>
+    /// <item><description><c>beginsWith</c> and <c>endsWith</c> compare, so no character is special and an
+    /// empty needle holds for an empty cell too. An Error cell matches neither.</description></item>
+    /// </list>
     /// </remarks>
     private static bool MatchesText(CfRule rule, CellValue value, CfCellText text)
     {
@@ -243,29 +232,34 @@ internal static class CfMatcher
             return false;
         }
 
+        if (IsError(value))
+        {
+            return rule.Type == CfRuleType.NotContainsText;
+        }
+
         string cell = text.Of(value);
         return rule.Type switch
         {
-            CfRuleType.ContainsText => CfTextFold.Contains(cell, needle),
-            CfRuleType.NotContainsText => !CfTextFold.Contains(cell, needle),
+            CfRuleType.ContainsText => Contains(cell, needle),
+            CfRuleType.NotContainsText => !Contains(cell, needle),
             CfRuleType.BeginsWith => CfTextFold.StartsWith(cell, needle),
             CfRuleType.EndsWith => CfTextFold.EndsWith(cell, needle),
             _ => throw new ArgumentOutOfRangeException(nameof(rule), rule.Type, "Not an FS-04 §5.2 rule type."),
         };
+
+        static bool Contains(string cell, string needle) => cell.Length > 0
+            && (CfWildcard.IsPattern(needle)
+                ? CfWildcard.Matches(cell, needle, anywhere: true)
+                : CfTextFold.Contains(cell, needle));
     }
 
     /// <summary>
-    /// §5.4's two types: <c>duplicateValues</c> matches a key occurring at least twice in the
-    /// rule's own range union, <c>uniqueValues</c> a key occurring exactly once.
+    /// §5.4's two types: <c>duplicateValues</c> matches a cell whose value another cell of the rule's own
+    /// range union holds, <c>uniqueValues</c> one whose value none does.
     /// </summary>
     /// <param name="rule">The rule, carrying the key index the collector built for it.</param>
     /// <param name="value">The cell's cached value.</param>
-    /// <returns>Whether the rule matches.</returns>
-    /// <remarks>
-    /// A Blank or Error cell keys to nothing and so counts zero, which answers false for both types
-    /// — §5.4's "never counted and never match", with no arm of its own here for the same reason
-    /// the empty needle has none above.
-    /// </remarks>
+    /// <returns>Whether the rule matches; a blank cell matches neither.</returns>
     private static bool MatchesDuplicate(CfCompiledRule rule, CellValue value)
     {
         CfDuplicateKeys keys = rule.Duplicates ?? throw new InvalidOperationException(
@@ -273,8 +267,7 @@ internal static class CfMatcher
             + "CfRuleCollection builds one for exactly these two types, so the two decisions are "
             + "the same test and cannot disagree.");
 
-        int count = keys.CountOf(value);
-        return rule.Rule.Type == CfRuleType.DuplicateValues ? count >= 2 : count == 1;
+        return keys.HasAnother(value) == (rule.Rule.Type == CfRuleType.DuplicateValues);
     }
 
     /// <summary>
@@ -328,11 +321,8 @@ internal static class CfMatcher
     /// <c>stopIfTrue</c> on it is ignored.</para>
     /// <para><b>The maths after the predicate is not here.</b> §4's cfvo resolution and its
     /// W2505/W2501, §5.8's interpolation, §5.9's bar arithmetic and W2506, §5.10's threshold walk
-    /// and W2507/W2508 all belong to their own children of the front. A rule those sections would
-    /// refuse — a malformed cfvo, an unknown icon set — therefore still matches here and will stop
-    /// matching when the section that refuses it lands. Nothing downstream is misled in the
-    /// meantime: the plan slots this produces carry the rule and the value only, and no colour,
-    /// glyph or geometry is invented for them.</para>
+    /// and W2507/W2508 all belong to their own children of the front. A rule one
+    /// of those sections refuses, for a malformed cfvo say, is out before this is asked.</para>
     /// </remarks>
     internal static bool MatchesVisual(CellValue value)
     {

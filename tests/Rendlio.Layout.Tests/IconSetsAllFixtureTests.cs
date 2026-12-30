@@ -40,7 +40,8 @@ public sealed class IconSetsAllFixtureTests
         int[] four = [0, 1, 2, 3, 3];
         int[] five = [0, 1, 2, 3, 4];
 
-        foreach ((int row, string set) in Sets)
+        // Rows 18 to 20 name x14 sets, which are the traffic lights on a classic rule: the test below.
+        foreach ((int row, string set) in Sets.Where(static entry => entry.Row <= 17))
         {
             string[] icons = Fs0410Table.Rows.Single(entry =>
                 string.Equals(entry.Set, set, StringComparison.Ordinal)).Icons;
@@ -106,13 +107,6 @@ public sealed class IconSetsAllFixtureTests
         // document by `CfIconAssetTests.The_transcribed_table_is_the_one_FS_04_5_10_actually_prints`
         // — so tying the two makes the completeness claim falsifiable rather than editorial.
         //
-        // Nothing did. Measured: with `(11, "4RedToBlack")` dropped from `Sets`, this assembly ran
-        // green — the theory quietly lost a row, `4RedToBlack` was left exercised by nothing in the
-        // fixture, and no gate saw it: the whole-assembly floor is 1 101, and the report counts
-        // below key on the twenty-nine rules the sheet declares and not on which of §5.10's sets
-        // they name. The shape that reaches this in the other direction is a set added to §5.10 and
-        // to the asset with no fixture row for it, which is what Open 15's calibration or a further
-        // x14 row would be.
         Fs0410Table.SetCount.ShouldBeGreaterThan(0);
 
         Sets.Select(static entry => entry.Set)
@@ -124,22 +118,40 @@ public sealed class IconSetsAllFixtureTests
     }
 
     [Fact]
-    public void The_three_x14_set_names_resolve_on_a_classic_rule()
+    public void A_set_name_the_classic_element_does_not_have_is_the_traffic_lights()
     {
-        // §5.10: "the §5.10 table is the resolver domain", and it holds `3Triangles`, `3Stars` and
-        // `5Boxes` as rows of its own. A classic `@iconSet` naming one is therefore rendered like
-        // any other row rather than being W2508's case — which is only visible from the report:
-        // rows 18–20 draw glyphs, and no warning is raised about them.
+        // Excel's page for the same bytes: rows 18, 19 and 27 state three thresholds, row 20 states five,
+        // of which the two past the third light have no effect.
         CfRunResult run = Run();
 
-        Icon(run, "A18").IconId.ShouldBe("triangle-down-red");
-        Icon(run, "E19").IconId.ShouldBe("star-full");
-        Icon(run, "C20").IconId.ShouldBe("boxes-2");
+        foreach (int row in new[] { 18, 19, 27 })
+        {
+            Ids(run, row).ShouldBe(["circle-red", "circle-red", "circle-yellow", "circle-green", "circle-green"]);
+        }
 
-        string[] located = [.. run.Warnings.Select(static warning => warning.Location?.Ref ?? string.Empty)];
-        located.ShouldNotContain("A18:E18");
-        located.ShouldNotContain("A19:E19");
-        located.ShouldNotContain("A20:E20");
+        Ids(run, 20).ShouldBe(["circle-red", "circle-yellow", "circle-green", "circle-green", "circle-green"]);
+
+        run.Warnings.Where(static warning => warning.Code == CfWarnings.UnknownIconSet)
+            .Select(static warning => (warning.Severity, warning.Message, warning.Location?.Ref))
+            .ShouldBe(
+                [
+                    (WarningSeverity.Info, "Unknown icon set '3Triangles'; drawn as 3TrafficLights1, as in Excel", "A18:E18"),
+                    (WarningSeverity.Info, "Unknown icon set '3Stars'; drawn as 3TrafficLights1, as in Excel", "A19:E19"),
+                    (WarningSeverity.Info, "Unknown icon set '5Boxes'; drawn as 3TrafficLights1, as in Excel", "A20:E20"),
+                    (WarningSeverity.Info, "Unknown icon set '7Bogus'; drawn as 3TrafficLights1, as in Excel", "A27:E27"),
+                ],
+                ignoreOrder: true);
+    }
+
+    [Fact]
+    public void A_position_without_a_threshold_is_taken_above_zero()
+    {
+        // Row 28 states three thresholds against `4Rating`'s four icons. Excel draws one bar for the
+        // lowest value, 0, and all four for every other.
+        CfRunResult run = Run();
+
+        Ids(run, 28).ShouldBe(["bars-1", "bars-4", "bars-4", "bars-4", "bars-4"]);
+        run.Warnings.ShouldAllBe(static warning => warning.Location!.Ref != "A28:E28");
     }
 
     [Theory]
@@ -198,23 +210,6 @@ public sealed class IconSetsAllFixtureTests
         }
     }
 
-    [Fact]
-    public void The_metrics_the_plan_carries_are_section_5_10s_constants()
-    {
-        // §5.10's rendering paragraph, read off the record FS-03 consumes: the box is 12 pt wide,
-        // the leading inset is 0.9 pt, and left-aligned text shifts by the two together — 12 + 1.5.
-        // The plan is where the paint site reads them, so this asserts them there rather than at the
-        // constants they forward to. Row 1 is asked for its plan first because these numbers are
-        // only §5.10's while there is a glyph they place; what the shift is *worth* end to end is
-        // FS-03's text placement, and the §7 pipeline sibling's to assert.
-        CfIconPlan plan = Icon(Run(), "A1");
-
-        plan.IconId.ShouldBe("arrow-down-red");
-        CfIconPlan.BoxWidthPt.ShouldBe(12.0);
-        CfIconPlan.LeadingInsetPt.ShouldBe(0.9);
-        CfIconPlan.TextShiftPt.ShouldBe(13.5);
-    }
-
     [Theory]
     [InlineData("C26")]
     [InlineData("D26")]
@@ -240,47 +235,6 @@ public sealed class IconSetsAllFixtureTests
     }
 
     [Fact]
-    public void An_unknown_set_name_raises_W2508_and_the_rule_is_not_applied()
-    {
-        // §5.10: "Unknown set name → rule not applied, W2508". Row 27 names a set outside the
-        // section's table, so no cell of it draws and the rule matched none — "not applied" is
-        // stronger than "claimed nothing", which is what the empty match list shows.
-        CfRunResult run = Run();
-
-        ReportWarning warning = run.Warning(CfWarnings.UnknownIconSet);
-        warning.Severity.ShouldBe(WarningSeverity.Warn);
-        warning.Message.ShouldBe($"Unknown icon set '{CfFixtureNames.UnknownIconSetName}'; rule not applied");
-        warning.Location?.Sheet.ShouldBe(CfFixtureNames.IconSetsAllSheet);
-        warning.Location?.Ref.ShouldBe("A27:E27");
-
-        foreach (string column in Columns)
-        {
-            run.At(column + "27").Matched.ShouldBeEmpty(column + "27");
-        }
-    }
-
-    [Fact]
-    public void A_cfvo_count_the_set_does_not_take_is_not_applied_and_raises_no_code()
-    {
-        // FS-04 Open 32. Row 28 states three value objects against `4Rating`'s four icons, so
-        // §5.10's `n` names two numbers and the walk is undefined. The documented fallback is the
-        // row's — the rule is not applied — and FS-04's Warning-codes table has no row for the
-        // shape, so nothing is raised: the whole of what the report says about it is the feature
-        // occurrence asserted below.
-        CfRunResult run = Run();
-
-        foreach (string column in Columns)
-        {
-            run.At(column + "28").Matched.ShouldBeEmpty(column + "28");
-        }
-
-        // Two warnings on the sheet, and they belong to rows 27 and 29. A third would mean this row
-        // had invented a code for itself.
-        run.Warnings.Select(static warning => warning.Code).Order(StringComparer.Ordinal).ShouldBe(
-            [CfWarnings.CustomIconsUnsupported, CfWarnings.UnknownIconSet]);
-    }
-
-    [Fact]
     public void The_custom_icon_twin_is_approximated_and_its_classic_set_still_renders()
     {
         // §5.10: "x14 per-position custom icons (`x14:cfIcon`) → M4; at M1 the built-in `@iconSet`
@@ -290,7 +244,7 @@ public sealed class IconSetsAllFixtureTests
         CfRunResult run = Run();
 
         ReportWarning warning = run.Warning(CfWarnings.CustomIconsUnsupported);
-        warning.Message.ShouldBe("Custom icon entries not supported; no icons are drawn (the rule's built-in set is 3Symbols2)");
+        warning.Message.ShouldBe("Custom icon entries not supported; built-in set 3Symbols2 used");
         warning.Location?.Ref.ShouldBe("A29:E29");
 
         FeatureEntry custom = run.Feature(Features.F_CF_IconCustom, FeatureStatus.Approximated);
@@ -301,23 +255,14 @@ public sealed class IconSetsAllFixtureTests
     }
 
     [Fact]
-    public void The_report_counts_every_applied_rule_rendered_and_every_withheld_one_unsupported()
+    public void The_report_counts_every_rule_rendered()
     {
-        // FS-00 §7's "silence is a defect", at §5.2's and §5.4's cadence: the status is a fact about
-        // the rule, so the count is the number of rules in the file — twenty-seven applied and the
-        // two §5.10 withheld. Gate G1's second criterion is the pair below: the two rules this
-        // engine declines are both flagged, and neither is quietly counted as drawn.
         CfRunResult run = Run();
 
-        run.Feature(Features.F_CF_IconSet, FeatureStatus.Rendered).Count.ShouldBe(27);
-
-        FeatureEntry withheld = run.Feature(Features.F_CF_IconSet, FeatureStatus.Unsupported);
-        withheld.Count.ShouldBe(2);
-        withheld.Detail.ShouldNotBeNull().ShouldContain("FS-04 §5.10", Case.Sensitive);
-
-        // A `rendered` entry carries no detail (FS-09 §3): a detail names a documented deviation,
-        // and a rule §5.10 renders faithfully has none.
-        run.Feature(Features.F_CF_IconSet, FeatureStatus.Rendered).Detail.ShouldBeNull();
+        FeatureEntry rendered = run.Features.Where(static entry => entry.Id == Features.F_CF_IconSet).ShouldHaveSingleItem();
+        rendered.Status.ShouldBe(FeatureStatus.Rendered);
+        rendered.Count.ShouldBe(29);
+        rendered.Detail.ShouldBeNull();
     }
 
     [Fact]
@@ -368,6 +313,10 @@ public sealed class IconSetsAllFixtureTests
 
     private static System.Globalization.CultureInfo Invariant =>
         System.Globalization.CultureInfo.InvariantCulture;
+
+    /// <summary>The five glyphs of a row.</summary>
+    private static string[] Ids(CfRunResult run, int row) =>
+        [.. Columns.Select(column => Icon(run, column + row.ToString(Invariant)).IconId)];
 
     /// <summary>The icon one cell renders, failing the test when the cell renders none.</summary>
     private static CfIconPlan Icon(CfRunResult run, string reference) =>

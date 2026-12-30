@@ -67,6 +67,18 @@ internal sealed class CfCaps
         "an FS-04 §8 hostile-file cap was exceeded on this sheet (W2512); this rule was not "
         + "evaluated and the conversion continued";
 
+    /// <summary>
+    /// How many spans of the sheet's rules may be read to find the candidates of its cells, for each
+    /// evaluation §8's third cap allows.
+    /// </summary>
+    /// <remarks>
+    /// Finding a cell's rules is not evaluating them, so §8's counter does not see it, and a rule list
+    /// can be written whose cost is all in the finding: many ranges round every cell, and a first rule
+    /// that stops there. Ten is far above what a workbook spends — a tile's rules are looked up once,
+    /// however many cells are in it (<see cref="CfIntervalIndex.Candidates"/>).
+    /// </remarks>
+    internal const int LookUpsPerEvaluation = 10;
+
     private readonly ResourceLimits _limits;
     private readonly ReportBuilder _report;
     private readonly string _sheetName;
@@ -78,6 +90,7 @@ internal sealed class CfCaps
     private bool[] _domainMetered = [];
     private bool _bound;
     private long _evaluations;
+    private long _lookUps;
     private int _skipFrom = int.MaxValue;
 
     /// <summary>Binds the caps to one sheet.</summary>
@@ -121,9 +134,7 @@ internal sealed class CfCaps
     /// <remarks>
     /// The third cap is the one that outlives <see cref="SkipFrom"/>: the other two lower the index
     /// and leave every rule above it live, while a spent budget refuses <see cref="MayEvaluate"/>
-    /// for all of them. A caller that decides which cells to ask about — FS-03 §4.2(d)'s pass,
-    /// which sweeps rectangles rather than following §7's cell list — needs to know the difference,
-    /// because "some rules are still live" is a reason to keep walking and "the budget is gone" is
+    /// for all of them. "Some rules are still live" is a reason to keep walking and "the budget is gone" is
     /// the end of the sheet. Derived rather than stored: the counter is the state, and a second
     /// flag beside it could disagree with it.
     /// </remarks>
@@ -193,6 +204,33 @@ internal sealed class CfCaps
         }
 
         return true;
+    }
+
+    /// <summary>How many evaluations the sheet's budget still holds; negative once it is passed.</summary>
+    internal long Room => _limits.MaxCfEvaluations - Evaluations;
+
+    /// <summary>
+    /// Charges the reading of the rule list to the sheet: whether its cells may still be looked up.
+    /// </summary>
+    /// <param name="read">How many spans, or (rule, cell) pairs, were read.</param>
+    /// <returns>
+    /// Whether the sheet is within <see cref="LookUpsPerEvaluation"/> times §8's evaluation cap. When
+    /// it is not, the whole priority order is skipped and W2512 has said so.
+    /// </returns>
+    internal bool MayLookUp(long read)
+    {
+        if (read == 0)
+        {
+            return SkipFrom > 0;
+        }
+
+        long lookUps = Interlocked.Add(ref _lookUps, read);
+        if (lookUps / LookUpsPerEvaluation > _limits.MaxCfEvaluations)
+        {
+            Trip(LimitKind.CfEvaluations, lookUps / LookUpsPerEvaluation, 0);
+        }
+
+        return SkipFrom > 0;
     }
 
     /// <summary>
@@ -267,7 +305,7 @@ internal sealed class CfCaps
     /// <c>docs/rfc/0003-cf-cap-status-fs04-vs-fs09.md</c> (RE-797) puts that row's exit-code half in
     /// front of the FS-09 owner and recommends that §8's status become <c>unsupported</c>: FS-01 §7's
     /// status policy sends "anything that would change printed output and is not rendered" there, and
-    /// this is the only <see cref="FeatureStatus.Skipped"/> in the CF front against eighteen
+    /// this is the only <see cref="FeatureStatus.Skipped"/> in the CF front against seventeen
     /// <see cref="FeatureStatus.Unsupported"/> sites for a rule that did not run. Nothing is applied
     /// until the ruling lands; if it lands that way, this call and
     /// <see cref="SkippedDetail"/> are edit (d) of that document's §2.7.</para>

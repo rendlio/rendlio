@@ -31,7 +31,7 @@ namespace Rendlio.Layout;
 /// in the change that first warns, which is the one ordering that cannot be tested before it
 /// matters — FS-19's "Warning codes" section makes that argument and <c>EngineWarnings</c> takes
 /// the same one. <c>ConversionEngineTests</c>' census is what holds both.</description></item>
-/// <item><description><c>CfWarnings</c> — FS-04's W25xx, through §4.2(d)'s evaluation. FS-00 §4 puts
+/// <item><description><c>CfWarnings</c> — FS-04's W25xx, through the evaluation of the sheets' rules. FS-00 §4 puts
 /// conditional-format evaluation in this stage.</description></item>
 /// <item><description><c>TextWarnings</c> — FS-06's W5xxx, through the faces §3.2's measurement and
 /// §8's cell pass resolve and the runs §11 shapes. Every workbook that declares Calibri raises one,

@@ -419,7 +419,6 @@ public sealed class GridCapTests
             sheet,
             names,
             Styles([Xf()]),
-            NoConditionalFormatFacets.Instance,
             LayoutEngineRun.NormalFace,
             11.0,
             report,

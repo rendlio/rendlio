@@ -39,8 +39,7 @@ namespace Rendlio.Recalc.Native.Tests;
 /// <see cref="CfEvaluator.Create"/> — is what a wired host would compose, so these tests measure the
 /// join of the programme's phases and not the CLI.</para>
 /// <para><b>The walk is the per-cell one.</b> Each rule's own ranges are visited cell by cell
-/// through <see cref="CfEvaluator.Evaluate(CellRef)"/>, which is FS-03 §4.2(d)'s used-range shape
-/// and the second cap caller FS-11 §2.7 (f) admits. It is used here because it needs no layout
+/// through <see cref="CfEvaluator.Evaluate(CellRef)"/>. It is used here because it needs no layout
 /// stage behind it; §2.7 (b)'s per-rule pass is a different request shape and
 /// <c>ExpressionBudgetFixtureTests</c> is where the two are held side by side.</para>
 /// </remarks>

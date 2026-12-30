@@ -160,6 +160,6 @@ internal sealed class HeaderFooterFields
 
         // The fixed segments are the whole display: neither code carries a fill or a skip, so
         // FS-02 §17 has nothing to expand against a width — and a header has no cell width anyway.
-        return CfDisplayFormat.FixedText(_engine.Format(Rendlio.NumberFormats.CellValue.ForNumber(serial), format));
+        return CfCellText.FixedText(_engine.Format(Rendlio.NumberFormats.CellValue.ForNumber(serial), format));
     }
 }

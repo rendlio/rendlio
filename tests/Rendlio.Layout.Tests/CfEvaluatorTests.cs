@@ -189,8 +189,7 @@ public sealed class CfEvaluatorTests
     public void An_address_outside_every_range_answers_without_touching_the_sheet()
     {
         // §3 step 3's "if cand.IsEmpty: continue", reachable for an address far outside the used
-        // range — which is what FS-03 §4.2(d) will ask about while it is still deciding what the
-        // used range is.
+        // range.
         CfRunResult run = CfRun.Of(CfFixtureNames.PriorityStop);
 
         run.Evaluator.Evaluate(new CellRef(CellRef.MaxRow, CellRef.MaxColumn)).IsEmpty.ShouldBeTrue();
@@ -284,8 +283,7 @@ public sealed class CfEvaluatorTests
                 // `idx` is the one number a reordered set table would leave standing.
                 text.Append(CultureInfo.InvariantCulture, $"iconIdx={resolved.Icon?.Index} ");
                 text.Append(CultureInfo.InvariantCulture, $"iconId={resolved.Icon?.IconId} ");
-                text.Append(CultureInfo.InvariantCulture, $"suppress={resolved.SuppressTextOps} ");
-                text.Append(CultureInfo.InvariantCulture, $"visible={resolved.AppliesVisibleFormatting}\n");
+                text.Append(CultureInfo.InvariantCulture, $"suppress={resolved.SuppressTextOps}\n");
             }
         }
 

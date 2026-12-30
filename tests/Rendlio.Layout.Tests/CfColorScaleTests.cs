@@ -61,34 +61,16 @@ public sealed class CfColorScaleTests
     }
 
     [Theory]
-
-    // §5.8: t_i = clamp(t_i, t_{i−1}, t_{m−1}), ascending. The mid is the only threshold it can
-    // move: a 2-colour scale's only clamped index IS m−1, whose clamp is an identity.
-    [InlineData(0d, 50d, 100d, new[] { 0d, 50d, 100d }, "already monotone")]
-    [InlineData(0d, 500d, 100d, new[] { 0d, 100d, 100d }, "a mid above the max is pulled onto it")]
-    [InlineData(10d, -5d, 100d, new[] { 10d, 10d, 100d }, "a mid below the min is pushed onto it")]
-    [InlineData(100d, 50d, 10d, new[] { 100d, 10d, 10d }, "a reversed scale leaves the mid on the last")]
-    [InlineData(100d, 200d, 10d, new[] { 100d, 10d, 10d }, "reversed, mid above both")]
-    public void The_clamp_is_monotone_in_ascending_index(
-        double first,
-        double second,
-        double third,
-        double[] expected,
-        string what)
+    [InlineData(0d, 50d, 100d, new[] { 0d, 50d, 100d })]
+    [InlineData(0d, 80d, 40d, new[] { 0d, 40d, 80d })]
+    [InlineData(20d, 5d, 60d, new[] { 5d, 20d, 60d })]
+    [InlineData(90d, 50d, 10d, new[] { 10d, 50d, 90d })]
+    public void The_thresholds_are_put_in_order_and_the_colours_are_not(double first, double second, double third, double[] expected)
     {
-        Ramp(first, second, third).Thresholds.ShouldBe(expected, customMessage: what);
-    }
-
-    [Fact]
-    public void A_two_colour_scale_is_left_alone_by_the_clamp()
-    {
-        // clamp(t1, t0, t1) is t1 whatever t0 is, so a reversed 2-colour scale keeps both
-        // thresholds — and step 1 then answers every value from the max test.
-        CfColorScaleRamp ramp = Ramp(100d, 0d);
-
-        ramp.Thresholds.ShouldBe([100d, 0d]);
-        ramp.ColorFor(50d).ShouldBe(High, "50 >= t1 = 0");
-        ramp.ColorFor(-1d).ShouldBe(Low, "below both");
+        CfColorScaleRamp ramp = Ramp(first, second, third);
+        ramp.Thresholds.ShouldBe(expected);
+        ramp.ColorFor(expected[0]).ShouldBe(Low);
+        ramp.ColorFor(expected[2]).ShouldBe(High);
     }
 
     [Theory]
@@ -127,44 +109,21 @@ public sealed class CfColorScaleTests
     }
 
     [Theory]
-
-    // §5.8 step 3, one channel at a time over a black-to-white ramp so the fraction IS the channel
-    // value. The three midpoints are where the mode shows: 0.5 lands on 127.5 for a 0..255 pair,
-    // which both modes send to 128, so the discriminating pairs are the odd-width ones below.
-    [InlineData(0d, 0, "f = 0")]
-    [InlineData(1d, 255, "f = 1")]
-    [InlineData(0.5d, 128, "127.5, where the two modes agree")]
-    [InlineData(0.2d, 51, "51 exactly")]
-    [InlineData(0.001d, 0, "rounds down to nothing")]
-    [InlineData(0.999d, 255, "rounds up to everything")]
-    public void The_interpolation_is_per_channel_in_8_bit_sRGB(double fraction, byte expected, string what)
+    [InlineData(0d, 0)]
+    [InlineData(0.001d, 0)]
+    [InlineData(0.2d, 51)]
+    [InlineData(0.5d, 127)]
+    [InlineData(0.999d, 254)]
+    [InlineData(1d, 255)]
+    public void A_channels_step_is_cut_off_towards_the_lower_colour(double fraction, byte step)
     {
-        // A 0..1 ramp between black and white, so v IS f and the expected channel is the whole
-        // answer; all three channels move together, which is what makes a per-channel mistake a
-        // difference in one of them.
-        Build([0d, 1d], [Rgba.FromRgb(0, 0, 0), Rgba.FromRgb(255, 255, 255)])
-            .Between(0, fraction)
-            .ShouldBe(Rgba.FromRgb(expected, expected, expected), customMessage: what);
-    }
+        // Measured: the step is cut off and not rounded, whichever way the channel goes.
+        CfColorScaleRamp up = Build([0d, 1d], [Rgba.FromRgb(0, 0, 0), Rgba.FromRgb(255, 255, 255)]);
+        CfColorScaleRamp down = Build([0d, 1d], [Rgba.FromRgb(255, 255, 255), Rgba.FromRgb(0, 0, 0)]);
 
-    [Theory]
-
-    // The midpoint mode, isolated: an odd-width channel pair puts f = 0.5 on x.5 with an EVEN
-    // floor, which is exactly where half-to-even — .NET's default — and half-away-from-zero part.
-    [InlineData(0, 253, 127, "126.5")]
-    [InlineData(0, 249, 125, "124.5")]
-    [InlineData(2, 255, 129, "128.5")]
-    [InlineData(0, 1, 1, "0.5")]
-    public void A_channel_landing_on_a_half_rounds_away_from_zero(
-        byte from,
-        byte to,
-        byte expected,
-        string what)
-    {
-        Build([0d, 2d], [Rgba.FromRgb(from, 0, 0), Rgba.FromRgb(to, 0, 0)])
-            .Between(0, 1d)
-            .R
-            .ShouldBe(expected, customMessage: what);
+        up.Between(0, fraction).ShouldBe(Rgba.FromRgb(step, step, step));
+        byte rest = (byte)(255 - step);
+        down.Between(0, fraction).ShouldBe(Rgba.FromRgb(rest, rest, rest));
     }
 
     [Fact]

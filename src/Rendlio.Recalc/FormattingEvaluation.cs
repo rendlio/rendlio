@@ -237,10 +237,9 @@ public sealed class PreparedRuleExpression
 /// <see cref="ExpressionDisposition.Skipped"/> bucket rather than falling out of the counts
 /// altogether, and the four buckets are a partition of the rules that needed the engine only if it
 /// holds.</para>
-/// <para><b><see cref="EvaluateAt"/> is the other ask, and it is not that one.</b> FS-03 §4.2(d)'s
-/// used-range sweep asks about a cell before the run knows which cells are rendered, so it has no
-/// coverage list to hand over; (h) rule 3 measures every disposition over that list, so that ask
-/// answers a value and posts nothing (FS-11 <b>OPEN-17</b>). A caller with a coverage list must not
+/// <para><b><see cref="EvaluateAt"/> is the other ask, and it is not that one.</b> A
+/// caller that asks about one cell has no coverage list to hand over; (h) rule 3 measures every
+/// disposition over that list, so that ask answers a value and posts nothing. A caller with a coverage list must not
 /// reach the engine through it, and a caller without one must not reach <see cref="Evaluate"/> with
 /// a one-cell list, which would read as a rule answered at every cell it covers.</para>
 /// <para><b>The report feed is <see cref="ExpressionEvaluator"/></b>, FS-11 §2.7 (h)'s optional
@@ -838,21 +837,16 @@ public sealed class FormattingEvaluation : IDisposable
     /// <em>evaluation coverage</em> — "the cells of a rule's applied range the run renders, which is
     /// (b)'s cell list for it" — and <see cref="Evaluate"/> decides the rule's bucket by comparing
     /// what the engine returned against the list it was handed, which is the same set only for the
-    /// pass. FS-04's second caller is FS-03 §4.2(d)'s used-range sweep, which asks about a cell
-    /// <em>before</em> the run knows which cells are rendered and therefore cannot hand over a
-    /// coverage list at all; a one-cell list through <see cref="Evaluate"/> satisfies
+    /// pass. A caller that asks about one cell has no coverage list at all; a one-cell list through <see cref="Evaluate"/> satisfies
     /// <c>values.Count == cells.Count</c> and would report a rule <c>evaluated</c> on the strength of
     /// one cell of five hundred. So the two callers are two members, and the ask that is not coverage
     /// cannot be spelled as one.</para>
     /// <para><b>What a rule asked about only here is counted as.</b> <c>prepared</c>, and none of the
-    /// four: no bucket's definition is true of it, and FS-11 <b>OPEN-17</b> carries the question of
-    /// what it should be, with this — leaving it undisposed until the pass runs — as the documented
-    /// fallback.</para>
+    /// four: no bucket's definition is true of it (FS-11 §2.7 (h) rule 3).</para>
     /// <para><b>A fault still refuses the rule</b> ((g) case 2), because that is a fact about the
     /// rule and not about the cells it was asked about. The caller is told, and FS-11 §2.7 (g) case 2
     /// requires it to paint none of the rule's cells — "the first batch's answers included".</para>
-    /// <para><b>It spends nothing.</b> FS-11 §2.7 (f) makes FS-03 §4.2(d)'s sweep a caller of FS-04
-    /// §8's third cap in its own right, metered by that caller at the cell (<c>CfCaps.MayEvaluate</c>)
+    /// <para><b>It spends nothing.</b> Such a caller is charged against FS-04 §8's third cap at the cell (<c>CfCaps.MayEvaluate</c>)
     /// rather than through this instance's hook, which is the sheet meter the pass charges.</para>
     /// </remarks>
     public ExpressionAnswer EvaluateAt(

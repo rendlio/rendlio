@@ -88,8 +88,8 @@ halves of §7 separable.
 - **No merged range.** §7 states no rule for one and `SheetFills` reads each member's own effective
   format; that reading is FS-03 **OPEN-33** and belongs with the fixture the row's discovery task
   asks for, not here.
-- **No conditional formatting.** §7's rule (a) says "incl. CF borders" and the CF seam
-  `LayoutEngine` wires today is `NoCellFacets`, so a CF border on this fixture would assert nothing.
+- **No conditional formatting.** §7's rule (a) says "incl. CF borders"; what a rule's fill does to the
+  gridlines is `Rendlio.Layout.Tests.CfPageTests`' subject.
 - **No `gray125` cell.** The pattern is in the `fills` table because Excel always writes it, and it
   *paints* under FS-01 §6.5 — a cell using it would suppress a gridline for a reason this fixture is
   not about.
@@ -167,13 +167,14 @@ FS-03 §12's layer 1 — the white page background — then the `save`/`clipRect
 `restore` frame, holding layer 2 (§7's gridlines), layer 3 (§12's cell fills), layer 5 (§9's
 borders) and layer 6 (§8's cell content), and nothing else. The cells' `x` contents are drawn: 89
 `text` ops for the workbook's 96 content cells, sixteen on every page but the `Hidden` sheet's,
-whose hidden row and hidden column account for the other seven. Layer 4 — FS-04's CF geometry — is
-still its own child's, and it will regenerate this golden when it lands. Layer 7 — §14's drawing
-frames — is wired, and draws nothing here: this workbook anchors no frame.
+whose hidden row and hidden column account for the other seven. Layer 4 holds data bars and
+sparklines, and this workbook states none. Layer 7 — §14's drawing frames — is wired, and draws
+nothing here: this workbook anchors no frame.
 
 **Layer 3 is one op here, and where it is not is the point.** Since RE-657 the `Fills` sheet's amber
-appears: a single `fillRect` at `(146.4, 84)` sized `48 × 15`, `#fff2ccff` — `C3`'s own cell rect, the
-sheet's only cell whose effective fill paints. It sits after that page's last gridline and before its
+appears: a single `fillRect` at `(146.4, 84)` sized `48.12 × 15.12`, `#fff2ccff` — `C3`'s own cell
+rect and the 0.12 pt Excel's fills run on to the right and down (FS-03 §12), the sheet's only cell
+whose effective fill paints. It sits after that page's last gridline and before its
 first `text` op, which is §12's layers 2, 3, 6 in order over a page that carries all three, and the
 four gridlines the fill suppresses are still missing beside it: rule (b) and layer 3 read one
 resolution (`SheetFills`), so the ink and the suppression cannot disagree. The `Hidden` sheet fills

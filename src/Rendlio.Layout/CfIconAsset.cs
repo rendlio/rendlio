@@ -134,7 +134,7 @@ internal sealed class CfIconAsset
     /// <summary>Looks up a built-in set by its <c>@iconSet</c> name.</summary>
     /// <param name="name">The <c>ST_IconSetType</c> value read from the file.</param>
     /// <param name="set">The set, or <see langword="null"/> when the name is not a built-in one.</param>
-    /// <returns><see langword="false"/> for an unknown set — FS-04 §5.10's W2508 case.</returns>
+    /// <returns><see langword="false"/> for an unknown set.</returns>
     /// <remarks>
     /// Ordinal, case-SENSITIVE: <c>@iconSet</c> is an XSD enumeration and <c>3trafficlights1</c> is
     /// not one of its values, so a producer that writes it has written something this module cannot

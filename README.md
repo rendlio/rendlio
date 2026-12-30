@@ -53,12 +53,10 @@ What works in 1.0.2:
 
 What does not work yet, or is not built:
 
-- **conditional formatting is not drawn.** Colour scales, data bars, icon sets, and the colours,
-  fonts, borders and number formats that a rule sets are missing from every output. The cells appear
-  in their ordinary format, and numbers that a data bar or icon rule would hide are shown. The report
-  says so for some rules only: a workbook with a colour scale can end with exit code 0 and no word
-  about it. A rule that formats empty cells can add empty pages;
-- sparklines are not drawn; the report names them;
+- **1.0.2 does not draw conditional formatting or sparklines.** The current source draws them: colour
+  scales, data bars, icon sets, line, column and win/loss sparklines, and the fills, fonts, borders and
+  number formats that a rule sets. Rules of a pivot table and sparklines with an axis or a direction of
+  their own are still left out, and the report names each;
 - EMF and WMF pictures are not drawn; their place stays empty, and the report names them;
 - right-to-left text, such as Hebrew, is printed left to right; the report names it;
 - text in letters that no bundled font has, such as Arabic, Chinese, Japanese and Korean, prints as
@@ -77,7 +75,7 @@ What does not work yet, or is not built:
   and `--recalculate=strict-v1` is not available yet;
 - a plain `dotnet build` does not produce the native library that evaluates the formulas in
   conditional-formatting rules. The releases carry it. Without it those rules are reported as not
-  evaluated, and the printed range can differ;
+  evaluated;
 - the `Rendlio.Sheets` .NET library API (M4) and the local HTTP service (M5) are specified, not built;
 - shapes the engine does not know are left out and reported, and more chart types come later (`M1S`,
   `M4`, `M6`);

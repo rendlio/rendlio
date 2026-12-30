@@ -4,8 +4,8 @@ using Rendlio.Model;
 namespace Rendlio.Layout;
 
 /// <summary>
-/// What one sparkline draws — FS-04 §9.4's geometry and §9.5's colours, in the page coordinates
-/// FS-03 gives the host cell.
+/// What one sparkline draws — FS-04 §9.4's geometry and §9.5's colours, inside the rectangle FS-03
+/// gives the host cell.
 /// </summary>
 /// <remarks>
 /// <para><b>Pure, and no clock, culture or randomness</b> (FS-00 §3 R3/R4): every op is a function
@@ -14,52 +14,41 @@ namespace Rendlio.Layout;
 /// <para><b>One sparkline, not one group.</b> §9.1's attributes and colours are stated per group and
 /// every sparkline in it draws its own range in its own cell, which is why the group and the values
 /// are separate arguments rather than one plan. It is also §9.6's reporting unit.</para>
-/// <para><b>§9.7's order, and it is normative.</b> The axis first, then the marks in point order,
-/// then the markers — so a marker is never buried by the mark after it, and the axis never buries a
-/// mark that starts on it.</para>
+/// <para><b>§9.7's order, and it is normative.</b> The x axis lies under a line and over columns, as
+/// in Excel; the markers lie over the line, so none is buried by the segment after it.</para>
+/// <para><b>A colour the group does not state is a mark that is not drawn</b>, but for the line, which is
+/// then black (measured, build 16.0.20625: a line, a column and a win/loss group that state none, and
+/// that state the series colour alone). Excel writes all eight.</para>
 /// <para><b>Internal, on the line this module already draws</b> for <see cref="CfCellPaint"/>: what
 /// a rule or a group decided is published, the geometry and the ops derived from it are not.</para>
 /// </remarks>
 internal static class SparklinePlot
 {
-    /// <summary>FS-04 §9.5's fallback for <see cref="SparklineColors.Series"/> — <c>#376092</c>.</summary>
-    /// <remarks>
-    /// Excel's own written default, read off its writer rather than chosen
-    /// (the unpublished oracle-probe record <c>FS-04-sparklines</c> §3). Same for the two below.
-    /// </remarks>
-    internal static Rgba DefaultSeries { get; } = Rgba.FromRgb(0x37, 0x60, 0x92);
-
-    /// <summary>FS-04 §9.5's fallback for every point-mark colour — <c>#D00000</c>.</summary>
-    internal static Rgba DefaultPointMark { get; } = Rgba.FromRgb(0xD0, 0x00, 0x00);
-
-    /// <summary>FS-04 §9.5's fallback for <see cref="SparklineColors.Axis"/> — black.</summary>
-    internal static Rgba DefaultAxis { get; } = Rgba.FromRgb(0, 0, 0);
-
     /// <summary>
-    /// The ops one sparkline draws, in FS-04 §9.7's order and in page coordinates.
+    /// The ops one sparkline draws, in FS-04 §9.7's order.
     /// </summary>
     /// <param name="group">The group whose options and colours the sparkline shares.</param>
     /// <param name="values">
     /// The sparkline's points in reading order, <see langword="null"/> for an empty one (§9.3). The
     /// list's length is §9.4's <c>n</c> — empty points included, because a gap occupies its slot.
     /// </param>
-    /// <param name="plotBox">
-    /// The host cell's <b>interior</b> rectangle in points, top-left origin (FS-03 §8.1).
+    /// <param name="cell">
+    /// The host cell's rectangle in points, top-left origin; the union of a merged range.
     /// </param>
     /// <returns>The ops, or an empty list when the sparkline draws nothing.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="group"/> or <paramref name="values"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// <paramref name="plotBox"/> has a non-finite corner or a negative or non-finite side.
+    /// <paramref name="cell"/> has a non-finite corner or a negative or non-finite side.
     /// </exception>
     internal static IReadOnlyList<IrOp> Build(
         SparklineGroup group,
         IReadOnlyList<double?> values,
-        IrRect plotBox)
+        IrRect cell)
     {
         ArgumentNullException.ThrowIfNull(group);
         ArgumentNullException.ThrowIfNull(values);
 
-        IrRect plot = SparklineBox.PlotArea(plotBox);
+        IrRect plot = SparklineBox.PlotArea(cell);
         double?[] points = Points(group, values);
 
         // §9.3: "A group whose every value is empty draws nothing and is still reported." The
@@ -72,33 +61,42 @@ internal static class SparklinePlot
         }
 
         double slot = SparklineBox.Slot(plot.W, points.Length);
-        var ops = new List<IrOp>();
+        IReadOnlyList<IrOp> axis = [];
 
-        if (group.DisplayXAxis)
+        // §9.4, measured: at zero, across the whole plot area, and only where the axis reaches zero —
+        // values of both signs, a zero among values of one, or values that are all equal. A win/loss
+        // group has it in the middle, always.
+        if (group.DisplayXAxis
+            && group.Colors.Axis is Rgba color
+            && (group.Type == SparklineType.Stacked || scale.ReachesZero))
         {
-            // §9.4: across the plot area's full width at the baseline the marks use, so the axis and
-            // the marks agree by construction (FS-04 Open 39).
             double y = plot.Y + scale.BaselineY(group, plot.H);
-            ops.Add(new IrLineOp(
-                plot.X,
-                y,
-                plot.X + plot.W,
-                y,
-                (group.Colors.Axis ?? DefaultAxis).Value,
-                SparklineBox.AxisWidthPt));
+            axis =
+            [
+                new IrLineOp(
+                    plot.X,
+                    y,
+                    plot.X + plot.W,
+                    y,
+                    color.Value,
+                    SparklineBox.AxisWidthPt),
+            ];
         }
 
-        if (group.Type == SparklineType.Line)
-        {
-            ops.AddRange(Line(group, points, scale, plot, slot));
-        }
-        else
-        {
-            ops.AddRange(Bars(group, points, scale, plot, slot));
-        }
-
-        return ops;
+        return group.Type == SparklineType.Line
+            ? [.. axis, .. Line(group, points, scale, plot, slot)]
+            : [.. Bars(group, points, scale, plot, slot), .. axis];
     }
+
+    /// <summary>
+    /// Whether §9.4 can place a sparkline's values: whether the distance between the lowest and the
+    /// highest is a number.
+    /// </summary>
+    /// <param name="group">The group; a win/loss one reads only signs and always can.</param>
+    /// <param name="values">The sparkline's points, as <see cref="Build"/> takes them.</param>
+    /// <returns>Whether <see cref="Build"/> gives finite coordinates.</returns>
+    internal static bool Fits(SparklineGroup group, IReadOnlyList<double?> values) =>
+        group.Type == SparklineType.Stacked || Scale.Of(Points(group, values)) is null or { IsFinite: true };
 
     /// <summary>FS-04 §9.3's <c>@displayEmptyCellsAs</c>, applied to the raw values.</summary>
     /// <remarks>
@@ -154,13 +152,18 @@ internal static class SparklinePlot
         // point visible, which is also what Excel's own one-point sparkline shows.
         if (segments.Any(static segment => segment.Cmd == 'L'))
         {
+            // Cut at the plot area's edges, where Excel cuts it: the highest point of a line shows the
+            // lower half of its stroke. The markers are not cut.
+            ops.Add(new IrSaveOp());
+            ops.Add(new IrClipRectOp(plot));
             ops.Add(new IrStrokePathOp(
                 segments,
-                (group.Colors.Series ?? DefaultSeries).Value,
+                (group.Colors.Series ?? Rgba.Black).Value,
                 Weight(group),
                 Dash: null,
                 IrLineCap.Round,
                 IrLineJoin.Round));
+            ops.Add(new IrRestoreOp());
         }
 
         if (!group.HasPointMarks)
@@ -170,17 +173,26 @@ internal static class SparklinePlot
 
         for (int at = 0; at < points.Length; at++)
         {
-            if (points[at] is not double value || !scale.IsMarked(group, points, at))
+            if (points[at] is not double value
+                || !scale.IsMarked(group, points, at)
+                || scale.PointColor(group, points, at, null) is not Rgba color)
             {
                 continue;
             }
 
             double x = plot.X + ((at + 0.5) * slot);
             double y = plot.Y + scale.ValueY(value, plot.H);
-            double half = SparklineBox.MarkerSidePt / 2d;
-            ops.Add(new IrFillRectOp(
-                new IrRect(x - half, y - half, SparklineBox.MarkerSidePt, SparklineBox.MarkerSidePt),
-                scale.PointColor(group, points, at, DefaultPointMark).Value));
+            double half = SparklineBox.MarkerDiagonalPt(Weight(group)) / 2d;
+            ops.Add(new IrFillPathOp(
+                [
+                    new IrPathSeg('M', [x, y - half]),
+                    new IrPathSeg('L', [x + half, y]),
+                    new IrPathSeg('L', [x, y + half]),
+                    new IrPathSeg('L', [x - half, y]),
+                    new IrPathSeg('Z', []),
+                ],
+                color.Value,
+                IrFillRule.Nonzero));
         }
 
         return ops;
@@ -205,10 +217,8 @@ internal static class SparklinePlot
                 continue;
             }
 
-            // §9.4: "A value of exactly zero draws no column, in both cases" — measured twice, and
-            // an override of the arithmetic rather than a consequence of it: a one-sign chart's
-            // floor would otherwise give a zero at its own baseline a 1.08 pt stub.
-            if (value == 0d)
+            // §9.4: "A value of exactly zero draws no column, in every case".
+            if (value == 0d || scale.PointColor(group, points, at, group.Colors.Series) is not Rgba color)
             {
                 continue;
             }
@@ -223,7 +233,7 @@ internal static class SparklinePlot
                     plot.Y + top,
                     width,
                     bottom - top),
-                scale.PointColor(group, points, at, group.Colors.Series ?? DefaultSeries).Value));
+                color.Value));
         }
 
         return ops;
@@ -258,8 +268,11 @@ internal static class SparklinePlot
 
             if (high > low)
             {
-                Low = low;
-                High = high;
+                // §9.4's 1 % between the baseline and the value nearest to it, taken by an axis that
+                // reaches a little past that value. A zero among the values is the baseline itself.
+                double room = (high - low) * SparklineBox.FloorFraction / (1d - SparklineBox.FloorFraction);
+                Low = low > 0d ? low - room : low;
+                High = high < 0d ? high + room : high;
                 return;
             }
 
@@ -281,10 +294,10 @@ internal static class SparklinePlot
             High = 1d;
         }
 
-        /// <summary>§9.4's resolved <c>lo</c>: the data's own minimum, except where the span is zero.</summary>
+        /// <summary>§9.4's resolved <c>lo</c>: the lower end of the axis.</summary>
         private double Low { get; }
 
-        /// <summary>§9.4's resolved <c>hi</c>: the data's own maximum, except where the span is zero.</summary>
+        /// <summary>§9.4's resolved <c>hi</c>: its upper end.</summary>
         private double High { get; }
 
         /// <summary>The smallest value the sparkline actually holds, for §9.5's <c>@low</c>.</summary>
@@ -293,8 +306,11 @@ internal static class SparklinePlot
         /// <summary>The largest value the sparkline actually holds, for §9.5's <c>@high</c>.</summary>
         private double DataMax { get; }
 
-        /// <summary>Whether §9.4's data-spans-zero branch applies.</summary>
-        private bool SpansZero => Low < 0d && High > 0d;
+        /// <summary>Whether zero is on the axis, which is where §9.4 draws the x axis.</summary>
+        internal bool ReachesZero => Low <= 0d && High >= 0d;
+
+        /// <summary>Whether every value has a finite place on the axis.</summary>
+        internal bool IsFinite => double.IsFinite(High - Low);
 
         /// <summary>The scale for a sparkline's points, or null when none of them is numeric.</summary>
         internal static Scale? Of(double?[] points)
@@ -323,8 +339,8 @@ internal static class SparklinePlot
             // §9.4's `stacked` reads only each value's sign, so its baseline is the plot's own
             // centre whatever the data — `lo`/`hi` never enter it.
             SparklineType.Stacked => height / 2d,
-            _ when SpansZero => height * (High / (High - Low)),
-            _ when Low >= 0d => height,
+            _ when ReachesZero => height * (High / (High - Low)),
+            _ when Low > 0d => height,
             _ => 0d,
         };
 
@@ -336,33 +352,8 @@ internal static class SparklinePlot
         internal (double Top, double Bottom) ColumnSpan(SparklineGroup group, double value, double height)
         {
             double baseline = BaselineY(group, height);
-            if (SpansZero)
-            {
-                // The zero-anchored branch: no floor, measured. Compressing it would predict 43 px
-                // where 41 px was measured (probe §4.3).
-                double y = ValueY(value, height);
-                return (Math.Min(baseline, y), Math.Max(baseline, y));
-            }
-
-            // The one-sign branch. `m` is the distance from the value AT the baseline, so it runs
-            // the same way whichever edge the baseline is — `lo` at the bottom, `hi` at the top.
-            // Both arms are measured (probe §4.3 for `lo ≥ 0`, §4.4 for `hi ≤ 0`): the all-negative
-            // row −100 … −10 drew 166, 120, 75, 30, 3 px against this expression's 166, 120.7,
-            // 75.4, 30.2, 3, and against a `(v − lo)/(hi − lo)` that predicts every one of them
-            // reversed.
-            double span = High - Low;
-            double m = Low >= 0d ? (value - Low) / span : (High - value) / span;
-            double length = SparklineBox.MinColumnPt
-                + (m * Math.Max(0d, height - SparklineBox.MinColumnPt));
-            // Geometry, not a reading of Excel: reachable only where the plot area is shorter than
-            // MinColumnPt itself, and the alternative there is a mark drawn outside its own plot
-            // area. §9.4 states no clamp because no cell Excel can host a sparkline in is that
-            // short — this keeps the ops inside the box on one that is.
-            length = Math.Min(length, height);
-
-            return Low >= 0d
-                ? (baseline - length, baseline)
-                : (baseline, baseline + length);
+            double y = ValueY(value, height);
+            return (Math.Min(baseline, y), Math.Max(baseline, y));
         }
 
         /// <summary>§9.4's <c>stacked</c> span: a fixed half-height block on the value's own side.</summary>
@@ -381,35 +372,34 @@ internal static class SparklinePlot
             || (group.ShowLast && at == LastNumeric(points));
 
         /// <summary>§9.5's colour ladder for point <paramref name="at"/>, highest rung first.</summary>
-        internal Rgba PointColor(SparklineGroup group, double?[] points, int at, Rgba fallback)
+        internal Rgba? PointColor(SparklineGroup group, double?[] points, int at, Rgba? fallback)
         {
-            double value = points[at]!.Value;
-            if (group.ShowNegative && value < 0d)
-            {
-                return group.Colors.Negative ?? DefaultPointMark;
-            }
-
             if (group.ShowLow && IsExtreme(points, at, DataMin))
             {
-                return group.Colors.Low ?? DefaultPointMark;
+                return group.Colors.Low;
             }
 
             if (group.ShowHigh && IsExtreme(points, at, DataMax))
             {
-                return group.Colors.High ?? DefaultPointMark;
+                return group.Colors.High;
             }
 
             if (group.ShowLast && at == LastNumeric(points))
             {
-                return group.Colors.Last ?? DefaultPointMark;
+                return group.Colors.Last;
             }
 
             if (group.ShowFirst && at == FirstNumeric(points))
             {
-                return group.Colors.First ?? DefaultPointMark;
+                return group.Colors.First;
             }
 
-            return group.ShowMarkers ? group.Colors.Markers ?? DefaultPointMark : fallback;
+            if (group.ShowNegative && points[at] < 0d)
+            {
+                return group.Colors.Negative;
+            }
+
+            return group.ShowMarkers ? group.Colors.Markers : fallback;
         }
 
         /// <summary>

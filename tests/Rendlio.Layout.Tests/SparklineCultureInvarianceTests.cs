@@ -19,7 +19,7 @@ namespace Rendlio.Layout.Tests;
 /// values §9.3 plots come through FS-01's own parse, so this file's claim covers all three by
 /// asserting the drawn bytes rather than the attribute.</para>
 /// <para><b>Against the invariant run, not against written-out numbers.</b> The pattern
-/// <see cref="CfDataBarCultureInvarianceTests"/> gives: this file states one thing — "the culture
+/// <see cref="CfPageTests"/> gives: this file states one thing — "the culture
 /// changes nothing" — and never a second copy of §9.4's formulas, which
 /// <see cref="SparklineFixtureTests"/> and <see cref="SparklineFlatDataTests"/> own.</para>
 /// <para><b>The cultures are the three the CF suites carry</b>, for their reasons: de-DE reads and

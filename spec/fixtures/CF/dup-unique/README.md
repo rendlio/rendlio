@@ -16,16 +16,16 @@ Two blocks, three rules, none carrying `stopIfTrue`:
 | cell | value | key (§5.4) | count in block 1 | matches |
 |---|---|---|---|---|
 | `A1` | `alpha` | `T:alpha` | 2 | 1 |
-| `A2` | `1` (number) | `N:1` | 1 | 2 |
-| `A3` | `1` (text) | `T:1` | 1 | 2 |
+| `A2` | `1` (number) | `N:1` | 2 | 1, 3 |
+| `A3` | `1` (text) | `N:1` | 2 | 1, 3 |
 | `A4` | `0.30000000000000004` | `N:0.3` | 2 | 1, 3 |
 | `A5` | `0.3` | `N:0.3` | 2 | 1, 3 |
 | `A6` | absent | — | — | none |
-| `A7` | `#N/A` | — | — | none |
+| `A7` | `#N/A` | `E:#N/A` | 2 | 1 |
 | `A8` | `TRUE` | `B:TRUE` | 2 | 1 |
 | `B1` | `1` (number) | — | outside every rule | none |
 | `C1` | `ALPHA` | `T:alpha` | 2 | 1 |
-| `C2` | `#N/A` | — | — | none |
+| `C2` | `#N/A` | `E:#N/A` | 2 | 1 |
 | `C3` | `TRUE` | `B:TRUE` | 2 | 1 |
 | `C4` | `FALSE` | `B:FALSE` | 1 | 2 |
 
@@ -34,9 +34,8 @@ ranges are one scope, and only because §5.4 groups case-insensitively — `alph
 `A8`/`C3` are the same pair for the boolean key, and `C4` is the unique boolean beside them, so
 `B:TRUE` and `B:FALSE` cannot both be read off one cell.
 
-**`A2` and `A3` are Open 4.** The number `1` and the text `"1"` key `N:1` and `T:1`, so each occurs
-once and each matches `uniqueValues`. A keying that let them meet would make both duplicates, which
-is the opposite answer on two cells rather than an edge case on one.
+**`A2` and `A3` are Open 4.** The number `1` and the text `"1"` have one key, `N:1`, and are each other's
+duplicates: Excel reads the text as the number it writes.
 
 **`A4` and `A5` are the 15-significant-digit rule.** `A4` is the double `0.1 + 0.2`, written to the
 file as the literal `0.30000000000000004`; `A5` is `0.3`. They are not equal as doubles and they key
@@ -44,26 +43,21 @@ alike under `G15`, which is exactly what §5.4 asks for. The test asserts the pa
 `0.1 + 0.2` bit for bit, so a fixture edit that rounded the literal fails as a fact about the file
 rather than as a mysterious change of match.
 
-**`B1` is the control, and it is outside every rule.** It holds `1`, which `A2` also holds. A scope
-read as "the sheet" — or as a used range never intersected with the rule's own — turns `A2` from
-unique into a duplicate, so the control fails the fixture in the direction an optimisation would
-drift. `B1` itself is covered by no rule and matches nothing.
+**`B1` is outside every rule.** It holds `1` too, is covered by no rule and matches nothing.
 
-**Block 2 re-asks block 1's question with a smaller scope.** Within `A1:A8` alone, `alpha` and `TRUE`
-each occur once and the two thirds do not, so `A1` and `A8` match the union's `duplicateValues` and
-not this one, while `A4` and `A5` match both. That is "the rule's own range union" stated as a
+**Block 2 re-asks block 1's question with a smaller scope.** Within `A1:A8` alone, `alpha`, `TRUE` and
+`#N/A` each occur once and the ones and the thirds do not, so `A1`, `A7` and `A8` match the union's
+`duplicateValues` and not this one, while `A2` to `A5` match both. That is "the rule's own range union" stated as a
 disagreement between two rules over the same cell.
 
-**Blank and Error are here twice over.** `A6` is absent — FS-01 §4.1 makes that the same thing as an
-empty cell — and `A7` and `C2` both hold `#N/A`: the same literal in the same scope. §5.4's "never
-counted and never match" is therefore falsifiable in the way that matters, because a keying that
-counted errors would make those two a duplicate pair.
+**A blank and an error.** `A6` is absent and answers neither rule. `A7` and `C2` both hold `#N/A`, and
+an error is the duplicate of the same error.
 
 ## Ground truth
 
 FS-04 §5.4, with Open 4 cited for the number-versus-text rule. Targeted assertions in
-`tests/Rendlio.Layout.Tests/DupUniqueFixtureTests.cs`; no golden IR, because this front produces
-resolved facets rather than display-list ops.
+`tests/Rendlio.Layout.Tests/DupUniqueFixtureTests.cs` and, for the pairs a workbook of this size cannot
+hold, `CfDuplicateKeysTests.cs`. **`expected.ir.json`** is the canonical IR of this workbook's pages, written by `CfPageTests` and compared with them in three cultures.
 
 The case-insensitive grouping goes through `Rendlio.Layout.CfTextFold.Comparer` rather than through a
 materialised folded key — §5.4 says so, and FS-04 OPEN-12 records the measurement behind it.
@@ -80,17 +74,25 @@ the run at **Excel 16.0.20326** with FS-13 §2.2's settings. Nothing in this wor
 refused — its inline strings, cached booleans and `#N/A` cells were each shown innocent by that
 document's §4, and its space-separated `@sqref` is the shape `PARSE/cf-blocks-parse` already carries.
 
-That run answers only whether Excel *loads* these bytes; whether Excel groups the same cells is Open
-4 and Open 12, and both are still open.
+That run answers only whether Excel *loads* these bytes. That it groups the same cells is on its page,
+exported on 2026-12-29 (*Against Excel's page*).
 
 ## Expectation at this milestone
 
-- `A1`, `A8`, `C1`, `C3` match the union's `duplicateValues` and nothing else.
-- `A4` and `A5` match the union's `duplicateValues` **and** block 2's.
-- `A2`, `A3` and `C4` match `uniqueValues` and nothing else.
-- `A6`, `A7`, `C2` and `B1` match nothing.
+- `A1`, `A7`, `A8`, `C1`, `C2`, `C3` match the union's `duplicateValues` and nothing else.
+- `A2` to `A5` match the union's `duplicateValues` **and** block 2's.
+- `C4` matches `uniqueValues` and nothing else.
+- `A6` and `B1` match nothing.
 - Evaluating the sheet raises no warning, and reports `F-CF-dup-unique` as `rendered` once per rule
   — three occurrences, which is the number of rules in the file.
+
+## Against Excel's page
+
+Measured on 2026-12-29 against Excel's export of these bytes (build 16.0.20625): structural similarity
+of page 1, with Excel's own column widths and row heights put under this engine's page, because the
+grid is another module's. The whole page: **0.997**. The box round everything on it that is not text —
+fills, borders, bars, icons, sparklines: **0.996**. With the text the box is 0.909: the letters are
+Carlito's and not Calibri's.
 
 ## Rebuilding
 

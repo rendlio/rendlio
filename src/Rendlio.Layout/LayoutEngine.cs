@@ -157,12 +157,12 @@ public sealed record LayoutInputs(
 /// autoshapes, connectors and groups through <see cref="ShapeFramePainter"/>, every anchored picture
 /// whose bytes the model's media table holds through <see cref="PictureFramePainter"/> (FS-03
 /// §14.1), plus whatever a composed painter gives it for a chart frame — FS-05's, which a
-/// conversion composes (RE-1244), and nothing at all on a host that composes none. Layer 4 is
-/// still empty: FS-04's CF geometry is its own child's, and it slots in beside these six in the
-/// same list — each is a positioned
-/// parameter of
-/// <see cref="PageAssembly.Page"/> rather than an omission, so an empty one is a page
-/// with nothing of that layer to draw. So the page <em>count</em>, <em>size</em> and
+/// conversion composes (RE-1244), and nothing at all on a host that composes none. Layer 4
+/// (<see cref="ConditionalFormatLayer"/>) is FS-04's data bars and sparklines; what else a rule sets
+/// is drawn by the layer the cell itself is drawn by — its fill in layer 3, its borders in layer 5,
+/// its font, number format and icon in layer 6 (<see cref="CfSheetFacets"/>). Each layer is a
+/// positioned parameter of <see cref="PageAssembly.Page"/>, so an empty one is a page with nothing of
+/// that layer to draw. So the page <em>count</em>, <em>size</em> and
 /// <em>order</em> a full-IR golden already pinned are joined by every printed gridline, every cell
 /// fill and every shared edge of every page, by the glyphs, their font ids and their baselines, by
 /// the page's header and footer, and by a <see cref="LayoutResult"/> whose
@@ -204,12 +204,6 @@ public sealed record LayoutInputs(
 /// <c>_xlnm.Print_Area</c> for the run (FS-03 §4.1), and it changes no sheet's membership of the
 /// selection — a sheet with an override the selection excludes prints nothing, exactly as it would
 /// without one.
-/// </para>
-/// <para>
-/// <b>§4.2(d) is wired</b>, per sheet: a worksheet that states conditional formatting is paginated
-/// over <see cref="CfPaintedBounds"/> built on <see cref="CfEvaluator.Create"/>, one that states none
-/// over <see cref="NoConditionalFormatFacets"/> — the honest answer for a sheet with nothing to
-/// evaluate, and one that spends none of FS-04 §8's budget.
 /// </para>
 /// <para>
 /// <b>FS-12 §5's page cap and grid cap are spent here</b>, and its cap on edited pictures in
@@ -290,7 +284,8 @@ public sealed class LayoutEngine : ILayoutEngine
         ArgumentNullException.ThrowIfNull(report);
 
         // Pass 1: §4–§6 over the selection.
-        List<SheetPages> paginated = Paginate(model, options, report);
+        List<LaidSheet> laid = Paginate(model, options, report);
+        List<SheetPages> paginated = [.. laid.Select(static sheet => sheet.Pages)];
         List<SheetPageMap> maps = [.. paginated.Select(static sheet => sheet.Map)];
 
         // Pass 2: §11.3's numbering over the whole job, then §12 per page.
@@ -350,6 +345,12 @@ public sealed class LayoutEngine : ILayoutEngine
                 continue;
             }
 
+            // FS-04's answers, for every layer below. One instance per sheet: a cell is asked about by
+            // each of them and evaluated once.
+            CfSheetFacets? rules = laid[index].Rules;
+            ICellFacets facets = rules is null ? NoCellFacets.Instance : rules;
+            rules?.Prepare(sheet.Areas);
+
             // §7's and §9's layers are per sheet and drawn per page: a shared edge on a strip
             // boundary is drawn on both adjacent pages (§9.3 step 5) and is still one occurrence, so
             // each record is written once, after the sheet's last page.
@@ -357,14 +358,23 @@ public sealed class LayoutEngine : ILayoutEngine
             // F-LAY-merge and W3013 — are once per merged range however many pages draw it, and one
             // MergeIndex then serves the cell walk and §7's interior-edge rule.
             var merges = new MergeLayout(sheet.Sheet, sheet.Areas);
-            var borders = new BorderLayer(sheet.Sheet, _inputs.Styles, NoCellFacets.Instance);
-            var gridlines = new GridlineLayer(sheet.Sheet, _inputs.Styles, setup.PrintGridlines, merges.Index);
+            var borders = new BorderLayer(sheet.Sheet, _inputs.Styles, facets);
+            var gridlines = new GridlineLayer(
+                sheet.Sheet,
+                _inputs.Styles,
+                setup.PrintGridlines,
+                merges.Index,
+                facets);
 
             // §12's layer 3. Per sheet like the three above, and for the plainest of their reasons:
             // FS-01 §6.2's ladder memoises the covering `cols` span per column, which is the same
             // answer on every page of the sheet. It records nothing — the fills' own feature ids and
             // W2003/W2004 belong to the reader that resolved them (CellFillLayer's remarks).
-            var fills = new CellFillLayer(sheet.Sheet, _inputs.Styles, merges.Index);
+            var fills = new CellFillLayer(sheet.Sheet, _inputs.Styles, merges.Index, facets);
+
+            // §12's layer 4. It records nothing either: FS-04 reports a rule when it is collected and a
+            // sparkline when it is planned, whether or not a page happens to show the cell.
+            var formats = new ConditionalFormatLayer(sheet.Sheet, facets, laid[index].Sparklines, merges.Index);
 
             HeaderFooterSheetState state = HeaderFooterComposer.Begin(sheet.Sheet, setup);
             int pageInSheet = 0;
@@ -402,9 +412,9 @@ public sealed class LayoutEngine : ILayoutEngine
                         placement,
                         grid.Ops,
                         fills.Page(placement, frame),
-                        conditionalFormatting: [],
+                        formats.Page(placement, frame),
                         strokes,
-                        content.Paint(sheet, placement, merges, frame),
+                        content.Paint(sheet, placement, merges, frame, facets),
                         drawings?.Page(placement, area, titleWidthPt, titleHeightPt, setup) ?? [],
                         composer.Compose(state, pageInSheet, page)));
                 }
@@ -483,7 +493,7 @@ public sealed class LayoutEngine : ILayoutEngine
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(report);
 
-        return LayoutProbe.Flatten(Paginate(model, options, report));
+        return LayoutProbe.Flatten([.. Paginate(model, options, report).Select(static sheet => sheet.Pages)]);
     }
 
     /// <summary>
@@ -500,7 +510,7 @@ public sealed class LayoutEngine : ILayoutEngine
     /// same sheets, paginate them with the same inputs and visit them in the same order. Sharing the
     /// pass is what makes that a property of the code rather than of two comments agreeing.
     /// </remarks>
-    private List<SheetPages> Paginate(WorkbookModel model, RenderOptions options, ReportBuilder report)
+    private List<LaidSheet> Paginate(WorkbookModel model, RenderOptions options, ReportBuilder report)
     {
         // FS-12 §5's two layout caps are workbook totals — §6.4 concatenates every sheet's areas into
         // one document — so each budget is one per call, not one per sheet and not one per engine: an
@@ -513,7 +523,7 @@ public sealed class LayoutEngine : ILayoutEngine
         // returns — including on the ResourceLimitException FS-12 §5's two caps throw from here.
         using var autoHeightCells = new AutoHeightCells(_inputs, options.Culture, model.DateSystem, report);
 
-        List<SheetPages> paginated = [];
+        List<LaidSheet> paginated = [];
         foreach (Sheet sheet in model.Sheets)
         {
             // §4.3's selection, as one ladder with three arms and never two filters in a row. An
@@ -531,18 +541,15 @@ public sealed class LayoutEngine : ILayoutEngine
 
             // FS-04 §9.6, before the sheet is cut into pages and whether or not it ever is: the
             // decision to draw a sparkline or refuse it is made from its group and its values
-            // alone, so the occurrence is owed here and not from a paint site (FS-00 §3 R2). The
-            // drawable list IS discarded — FS-03 §12's layer 4 is empty, so there is no paint site
-            // to hand it to yet — and that is the whole of what layer 4 will change: the report a
-            // reader gets for a sparkline does not depend on whether a page happened to hold its
-            // cell, and must not start to.
-            _ = SparklineLayer.Plan(sheet, model.Sheets, report);
+            // alone, so the occurrence is owed here and not from a paint site (FS-00 §3 R2). The report
+            // a reader gets for a sparkline does not depend on whether a page happened to hold its cell.
+            IReadOnlyList<SparklineCell> sparklines = SparklineLayer.Plan(sheet, model.Sheets, report);
+            CfSheetFacets? rules = Rules(sheet, model.DateSystem, report);
 
             SheetPages paginatedSheet = SheetPaginator.Paginate(
                 sheet,
                 model.DefinedNames,
                 _inputs.Styles,
-                Facets(sheet, model.DateSystem, report),
                 _inputs.NormalFace,
                 _inputs.NormalSizePt,
                 report,
@@ -566,7 +573,7 @@ public sealed class LayoutEngine : ILayoutEngine
                 PrintHeadings.Report(sheet, headingsSetup, report);
             }
 
-            paginated.Add(paginatedSheet);
+            paginated.Add(new LaidSheet(paginatedSheet, rules, sparklines));
         }
 
         return paginated;
@@ -612,25 +619,36 @@ public sealed class LayoutEngine : ILayoutEngine
         return sheet.Visibility == SheetVisibility.Visible;
     }
 
-    /// <summary>§4.2(d)'s seam for one sheet: FS-04's evaluation where the sheet states rules, the fixed point where it states none.</summary>
-    private IConditionalFormatFacets Facets(Sheet sheet, DateSystem dateSystem, ReportBuilder report)
+    /// <summary>One sheet after pass 1: its pages, and what pass 2 draws in them from FS-04.</summary>
+    /// <param name="Pages">§4–§6's answer.</param>
+    /// <param name="Rules">The sheet's conditional formatting, or <see langword="null"/> when it states none.</param>
+    /// <param name="Sparklines">The sheet's sparklines that are drawn.</param>
+    private sealed record LaidSheet(
+        SheetPages Pages,
+        CfSheetFacets? Rules,
+        IReadOnlyList<SparklineCell> Sparklines);
+
+    /// <summary>
+    /// One sheet's conditional formatting, for every layer that draws a cell, or <see langword="null"/>
+    /// for a sheet that states none, which spends nothing of FS-04 §8's budget.
+    /// </summary>
+    private CfSheetFacets? Rules(Sheet sheet, DateSystem dateSystem, ReportBuilder report)
     {
         if (sheet.Kind != SheetKind.Worksheet
             || (sheet.ConditionalFormatting.Count == 0 && sheet.ConditionalFormattingExtensions.Count == 0))
         {
-            return NoConditionalFormatFacets.Instance;
+            return null;
         }
 
-        var evaluator = CfEvaluator.Create(
+        return new CfSheetFacets(CfEvaluator.Create(
             sheet,
             _inputs.Styles,
             report,
             new CfEvaluationContext(_inputs.CfReferenceDate, dateSystem),
             _inputs.Limits,
             twinMerge: null,
-            _inputs.CfExpressions);
-
-        return new CfPaintedBounds(evaluator);
+            _inputs.CfExpressions,
+            _inputs.Regional));
     }
 }
 
@@ -649,10 +667,7 @@ public sealed class LayoutEngine : ILayoutEngine
 /// <para>
 /// <b>Every body layer is a parameter, and the order is this method's alone.</b> Six lists arrive in
 /// §12's order and are concatenated in it; nothing decides an order downstream and no layer can
-/// append to another's. One of the six is empty today — layer 4's FS-04 geometry is its own
-/// child's — and an empty list is a page with nothing of that layer to draw rather than a layer
-/// that has not been implemented, which is why it is a positioned parameter rather than an absent
-/// one: the child that lands it fills its slot and moves no other call site.
+/// append to another's. An empty list is a page with nothing of that layer to draw.
 /// </para>
 /// <para>
 /// The ops are passed in rather than produced here: §7 and §9.3 need the sheet, the style table and
@@ -693,11 +708,8 @@ internal static class PageAssembly
     /// including §8.9's merged unions; empty for a page no cell of which states an effective fill.
     /// </param>
     /// <param name="conditionalFormatting">
-    /// §12's layer 4 for this page — FS-04's CF fills, data bars and colour scales, over the cell
-    /// fills. Empty today: the geometry is FS-04's and its child has not landed, and the seam it
-    /// arrives through is <see cref="ICellFacets"/>, which <see cref="LayoutEngine"/> wires to
-    /// <see cref="NoCellFacets.Instance"/>. The parameter is positioned so that landing it moves this
-    /// method and no ordering.
+    /// §12's layer 4 for this page (<see cref="ConditionalFormatLayer"/>): FS-04's data bars and
+    /// sparklines, over the cell fills.
     /// </param>
     /// <param name="borders">
     /// §12's layer 5 for this page (§9.3), in paint order; an empty list is a page with no border

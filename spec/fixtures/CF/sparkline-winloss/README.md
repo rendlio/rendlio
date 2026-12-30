@@ -33,9 +33,22 @@ drew six blocks all exactly `166/2` px tall
 `lo` and `hi` never enter this branch, which is why the row's spread is irrelevant and why the
 fixture does not vary it.
 
+## Expectation at this milestone
+
+**`expected.ir.json`** is the canonical IR of this workbook's pages, written by `CfPageTests` and compared
+with them in three cultures.
+
 ## Excel verdict
 
 **opens.** Probed with `tools/fixture-verdicts -- probe` on the committed bytes against desktop Excel
 16.0.20326; Excel opened it without a repair prompt. `type="stacked"` is Excel's own spelling for a
 win/loss group, read off its writer (the unpublished oracle-probe record FS-04-sparklines §3), and
 nothing else in the package is unusual.
+
+## Against Excel's page
+
+Measured on 2026-12-29 against Excel's export of these bytes (build 16.0.20625): structural similarity
+of page 1, with Excel's own column widths and row heights put under this engine's page, because the
+grid is another module's. The whole page: **0.998**. The box round everything on it that is not text —
+fills, borders, bars, icons, sparklines: **0.975**. With the text the box is 0.962: the letters are
+Carlito's and not Calibri's.

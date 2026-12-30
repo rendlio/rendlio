@@ -28,7 +28,7 @@ internal static class CfFeatures
     /// <param name="type">The rule's <c>@type</c>.</param>
     /// <param name="status">The status to record.</param>
     /// <param name="location">Where the rule is.</param>
-    /// <param name="detail">FS-09 §3's detail text.</param>
+    /// <param name="detail">FS-09 §3's detail text; none for a rule that is rendered as it is stated.</param>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="type"/> is not one of §5's eighteen values.
     /// </exception>
@@ -37,7 +37,7 @@ internal static class CfFeatures
         CfRuleType type,
         FeatureStatus status,
         ReportLocation location,
-        string detail)
+        string? detail = null)
     {
         switch (type)
         {

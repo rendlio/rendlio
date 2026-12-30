@@ -195,10 +195,9 @@ public sealed class CfRangeStatistics
     /// is what makes §8's caps hold for a file that states 65 536 rules of a one-cell domain over a
     /// four-million cell sheet: each of those caps passes, and the walks behind them must not
     /// multiply.</para>
-    /// <para>The bounding rectangle is a superset of the union, so
-    /// <see cref="CfRanges.Contains(IReadOnlyList{CellRange}, CellRef)"/> still decides every cell —
-    /// the bound moves no value into or out of <c>V</c>, and the order the values arrive in is
-    /// unchanged.</para>
+    /// <para>The bounding rectangle is a superset of the union, so <see cref="CfRangeSweep"/> still
+    /// decides every cell inside it (<see cref="CfRangeCells"/>): the bound moves no value into or out
+    /// of <c>V</c>, and the order the values arrive in is unchanged.</para>
     /// <para><b>The intersection with the used range is
     /// <paramref name="domainCells"/>' business alone.</b> A cell that holds a cached value is
     /// inside the used range by construction, so clipping cannot drop a value — which is why the
@@ -219,53 +218,34 @@ public sealed class CfRangeStatistics
         double mean = 0;
         double sumOfSquares = 0;
 
-        if (CfRanges.BoundingBox(ranges) is CellRange span)
+        // Model order — FS-01 §4.1 makes the rows sparse and ascending and each row's cells sparse
+        // and ascending by column — which is what makes the Welford result a function of the input
+        // bytes alone (FS-00 §3 R4). Summation in a different order would answer differently in the
+        // last bits.
+        foreach (Cell cell in CfRangeCells.In(sheet, ranges))
         {
-            // Model order — FS-01 §4.1 makes the rows sparse and ascending and each row's cells
-            // sparse and ascending by column — which is what makes the Welford result a function of
-            // the input bytes alone (FS-00 §3 R4). Summation in a different order would answer
-            // differently in the last bits.
-            IReadOnlyList<Row> rows = sheet.Rows;
-            int firstRow = CfSparseList.LowerBound(
-                rows.Count,
-                index => rows[index].Index1.CompareTo(span.From.Row1));
-
-            for (int at = firstRow; at < rows.Count && rows[at].Index1 <= span.To.Row1; at++)
+            // §4: "using numeric cached values only (Text/Boolean/Error/Blank excluded)".
+            if (cell.Value is not CellValue.Number number)
             {
-                IReadOnlyList<Cell> cells = rows[at].Cells;
-                int firstCell = CfSparseList.LowerBound(
-                    cells.Count,
-                    index => cells[index].Ref.Col1.CompareTo(span.From.Col1));
-
-                for (int on = firstCell; on < cells.Count && cells[on].Ref.Col1 <= span.To.Col1; on++)
-                {
-                    Cell cell = cells[on];
-
-                    // §4: "using numeric cached values only (Text/Boolean/Error/Blank excluded)".
-                    if (cell.Value is not CellValue.Number number
-                        || !CfRanges.Contains(ranges, cell.Ref))
-                    {
-                        continue;
-                    }
-
-                    double value = number.Value;
-                    values.Add(value);
-
-                    // IEEE-754 min/max, §4's own words. Every cached value is finite — FS-01 §4.3
-                    // refuses a <v> that does not round-trip as one — so neither the NaN nor the
-                    // infinity arm of the IEEE rules is reachable from a parsed workbook.
-                    min = count == 0 ? value : Math.Min(min, value);
-                    max = count == 0 ? value : Math.Max(max, value);
-
-                    // Welford. `delta * (value - mean)` after the mean has moved is the update that
-                    // keeps the accumulator non-negative and bounded by the data, where Σv and Σv²
-                    // would both overflow well inside §8's four-million-cell cap.
-                    count++;
-                    double delta = value - mean;
-                    mean += delta / count;
-                    sumOfSquares += delta * (value - mean);
-                }
+                continue;
             }
+
+            double value = number.Value;
+            values.Add(value);
+
+            // IEEE-754 min/max, §4's own words. Every cached value is finite — FS-01 §4.3 refuses a
+            // <v> that does not round-trip as one — so neither the NaN nor the infinity arm of the
+            // IEEE rules is reachable from a parsed workbook.
+            min = count == 0 ? value : Math.Min(min, value);
+            max = count == 0 ? value : Math.Max(max, value);
+
+            // Welford. `delta * (value - mean)` after the mean has moved is the update that keeps the
+            // accumulator non-negative and bounded by the data, where Σv and Σv² would both overflow
+            // well inside §8's four-million-cell cap.
+            count++;
+            double delta = value - mean;
+            mean += delta / count;
+            sumOfSquares += delta * (value - mean);
         }
 
         return new CfRangeStatistics(domainCells, values, min, max, mean, sumOfSquares);

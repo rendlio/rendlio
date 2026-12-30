@@ -154,12 +154,16 @@ internal static class CfProbeFixtures
     /// <summary>
     /// The subset that is <b>queued to the FS-13 oracle rig</b> rather than observed on a dev box.
     /// Open 3's answer has a locale surface (both candidate serializations carry locale-dependent
-    /// separators) and Open 11's and Open 13's own FS rows each name the rig for their export, so
-    /// none of them may be settled ad-hoc — the RE-34 precedent. Their workbooks are authored all
+    /// separators), so it may not be settled ad-hoc — the RE-34 precedent. Its workbook is authored all
     /// the same, because a queue entry with no input is a wish.
     /// </summary>
-    internal static IReadOnlyList<string> QueuedToRig =>
-        [TextRuleNumericSerialization, NegativeBorderColorAbsent, X14CfvoTwin];
+    internal static IReadOnlyList<string> QueuedToRig => [TextRuleNumericSerialization];
+
+    /// <summary>
+    /// The two whose rows were answered from another workbook, <c>fs04-cf-paint-author.py</c>'s, on
+    /// 2026-12-29, beside a dozen more of a bar's colours and thresholds (FS-04 §1).
+    /// </summary>
+    internal static IReadOnlyList<string> AnsweredByThePaintProbe => [NegativeBorderColorAbsent, X14CfvoTwin];
 
     /// <summary>Builds a fixture's <c>input.xlsx</c>.</summary>
     /// <param name="fixture">The <c>AREA/name</c> id of one of <see cref="All"/>.</param>
@@ -718,7 +722,7 @@ internal static class CfProbeFixtures
     }
 
     // ---------------------------------------------------------------------------------------
-    // Open 11 — an absent x14:negativeBorderColor. QUEUED to the FS-13 rig.
+    // Open 11 — an absent x14:negativeBorderColor.
     // ---------------------------------------------------------------------------------------
 
     /// <summary>
@@ -730,8 +734,8 @@ internal static class CfProbeFixtures
     /// Column B states the colour column A omits, and is the control: the answer to A is a colour,
     /// and a colour reading is only admissible if the same read-out path reproduces a colour the
     /// file actually states. The four candidates are four distinct sRGB triples — the negative
-    /// bar's own fill (magenta, §5.9's documented fallback), the positive border (green), the
-    /// positive fill (blue), and §5.9's hard sRGB(255,0,0) — so no two can be confused in a page's
+    /// bar's own fill (magenta), the positive border (green), the
+    /// positive fill (blue), and sRGB(255,0,0) — so no two can be confused in a page's
     /// operands.
     /// </remarks>
     private static byte[] BuildNegativeBorderColorAbsent()
@@ -759,7 +763,7 @@ internal static class CfProbeFixtures
     }
 
     // ---------------------------------------------------------------------------------------
-    // Open 13 — does a twin's x14:cfvo pair replace the classic pair? QUEUED to the FS-13 rig.
+    // Open 13 — does a twin's x14:cfvo pair replace the classic pair?
     // ---------------------------------------------------------------------------------------
 
     /// <summary>The twin ids of the three <c>autoMin</c>/<c>autoMax</c> bars, in column order.</summary>

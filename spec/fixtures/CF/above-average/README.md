@@ -88,8 +88,8 @@ FS-04 §5.6 and §4's definitions of `mean(V)` and the sample `stddev(V)`, inclu
 n<2 → rule matches nothing". OPEN-27 is cited for the one reading in §5.6 that is not measured —
 that its `(1–3)` describes the attribute rather than guarding the branch — and this fixture does not
 exercise it, because Excel's dialog cannot author such a rule and the row's discovery task owns the
-probe. Targeted assertions in `tests/Rendlio.Layout.Tests/AboveAverageFixtureTests.cs`; no golden IR,
-because this front produces resolved facets rather than display-list ops. The boundary sweeps are in
+probe. Targeted assertions in `tests/Rendlio.Layout.Tests/AboveAverageFixtureTests.cs`; what a matched rule
+puts on a page is `CfPageTests`' subject, over other fixtures. The boundary sweeps are in
 `tests/Rendlio.Layout.Tests/CfAboveAverageTests.cs`.
 
 ## Provenance
@@ -119,6 +119,14 @@ no single rule.
 - Evaluating the sheet raises no warning — §5.6 owns no warning code — and the run lands at FS-09
   §4's success verdict, exit 0. That is the control for `CF/top10-variants`, which declines its one
   rank-less rule and reaches exit 2.
+
+## Against Excel's page
+
+Measured on 2026-12-29 against Excel's export of these bytes (build 16.0.20625): structural similarity
+of page 1, with Excel's own column widths and row heights put under this engine's page, because the
+grid is another module's. The whole page: **0.995**. The box round everything on it that is not text —
+fills, borders, bars, icons, sparklines: **0.989**. With the text the box is 0.955: the letters are
+Carlito's and not Calibri's.
 
 ## Rebuilding
 

@@ -51,7 +51,7 @@ public sealed class CfTwinMergeEffectTests
         // The truncation is released, and what appears below is exactly what §3 steps 3-4 leave:
         // notContainsErrors at 6 matches an absent cell, the three notContainsBlanks rules (2, 2, 4)
         // do not, containsErrors at 7 does not, and the expression rule at 1 never matches (W2502).
-        refused.MatchedPriorities("A1").ShouldBe([3, 6]);
+        refused.MatchedPriorities("A1").ShouldBe([6]);
 
         // And the refused rule claims nothing: every facet on the cell now comes from priority 6's
         // dxf 4, and priority 3's italic and colour are gone rather than merely outranked.
@@ -89,9 +89,8 @@ public sealed class CfTwinMergeEffectTests
         refused.At("B3").DataBar.ShouldNotBeNull().Bar.ShowValue.ShouldBeTrue();
         refused.At("B3").SuppressTextOps.ShouldBeFalse();
 
-        // The refused rule is still in the sorted list and still matches — a pre-pass cannot stop a
-        // rule matching, and §3 step 2's order is not a thing §1 is allowed to change.
-        refused.MatchedPriorities("B3").ShouldBe([10, 11, 12, 13, 14]);
+        // The refused rule keeps its place in the list and matches no cell.
+        refused.MatchedPriorities("B3").ShouldBe([11, 12, 13, 14]);
         refused.Feature(Features.F_CF_DataBar, FeatureStatus.Unsupported).ShouldNotBeNull();
     }
 

@@ -4,7 +4,7 @@ namespace Rendlio.Layout;
 
 /// <summary>
 /// FS-04 §5.8's colour ramp for one <c>colorScale</c> rule: the thresholds its <c>cfvo</c>s resolve
-/// to, clamped monotone, and the colour any numeric cell of the rule's range takes from them.
+/// to, in ascending order, and the colour any numeric cell of the rule's range takes from them.
 /// </summary>
 /// <remarks>
 /// <para><b>Built per rule, read per cell.</b> The thresholds are a function of the rule's
@@ -39,8 +39,7 @@ internal sealed class CfColorScaleRamp
     }
 
     /// <summary>
-    /// §5.8's <c>t0..t(m−1)</c> — resolved through §4 and clamped monotone, in the order the rule's
-    /// <c>cfvo</c>s state them.
+    /// §5.8's <c>t0..t(m−1)</c> — resolved through §4, ascending.
     /// </summary>
     internal IReadOnlyList<double> Thresholds => _thresholds;
 
@@ -74,7 +73,7 @@ internal sealed class CfColorScaleRamp
         && scale.Colors.Count == scale.Cfvos.Count;
 
     /// <summary>
-    /// §5.8's first sentence: resolve the rule's <c>cfvo</c>s through §4, then clamp them monotone.
+    /// §5.8's first sentence: resolve the rule's <c>cfvo</c>s through §4, then put them in order.
     /// </summary>
     /// <param name="scale">The rule's <c>colorScale</c> child.</param>
     /// <param name="statistics">The rule's §4 statistics, over its own range union.</param>
@@ -89,17 +88,10 @@ internal sealed class CfColorScaleRamp
     /// silent wrong colour: a colour scale fills numeric cells only, and a numeric cell the rule
     /// covers is inside the rule's own domain by construction. So a ramp that will not build is one
     /// no cell was going to read.</para>
-    /// <para><b>The clamp is written as §5.8 writes it</b> — <c>t_i = clamp(t_i, t_{i−1},
-    /// t_{m−1})</c>, in ascending <c>i</c>, over the whole range the formula is stated for. Its last
-    /// iteration is an identity (<c>min(max(t, prev), t)</c> is <c>t</c>), and stopping the loop one
-    /// short to skip it would be this file's arithmetic standing in for the section's. What the
-    /// clamp actually moves is the 3-colour mid: a 2-colour scale has no <c>i</c> between 1 and
-    /// <c>m−1</c> that is not <c>m−1</c>, so the clamp cannot change it.</para>
-    /// <para><b><see cref="Math.Clamp(double, double, double)"/> is not used</b>, and not as a
-    /// stylistic choice: it throws when its low bound exceeds its high one, which is exactly the
-    /// reversed-scale case this expression has to survive — a file may state <c>t0</c> above
-    /// <c>t(m−1)</c>, and <c>min(max(…))</c> is the total reading of "clamp" that leaves the mid on
-    /// the last threshold there.</para>
+    /// <para><b>The thresholds are put in order and the colours are not.</b> Excel gives the first colour
+    /// to the lowest threshold whichever stop stated it: measured on a two-colour scale from 100 down to
+    /// 0 and on three-colour ones stated 0/80/40, 20/5/60 and 90/50/10 (build 16.0.20625). A scale stated
+    /// in order, which is every scale Excel writes, is not touched by it.</para>
     /// </remarks>
     /// <param name="prepared">
     /// The rule's §4 <c>formula</c> thresholds, resolved once through the external engine and
@@ -130,12 +122,7 @@ internal sealed class CfColorScaleRamp
             thresholds[at] = threshold;
         }
 
-        int last = thresholds.Length - 1;
-        for (int at = 1; at <= last; at++)
-        {
-            thresholds[at] = Math.Min(Math.Max(thresholds[at], thresholds[at - 1]), thresholds[last]);
-        }
-
+        Array.Sort(thresholds);
         return new CfColorScaleRamp(thresholds, scale.Colors);
     }
 
@@ -145,7 +132,7 @@ internal sealed class CfColorScaleRamp
     /// <remarks>
     /// <para><b>Step 1's two tests are in the order §5.8 states, and that order is normative.</b>
     /// "<c>v ≥ t(m−1)</c> → colour <c>c(m−1)</c>; else <c>v ≤ t0</c> → colour <c>c0</c>" — when
-    /// every value in scope is equal the clamp collapses every threshold onto one and both tests
+    /// every value in scope is equal every threshold is the same number and both tests
     /// hold, and the measured answer is the <em>maximum</em> colour (FS-04 Open 8, resolved;
     /// the unpublished oracle-probe record <c>FS-04-open-1-8</c> §9). Swapping the two lines
     /// below is not a refactor: it is the reading the probe falsified, for 2- and 3-colour scales
@@ -228,28 +215,22 @@ internal sealed class CfColorScaleRamp
     }
 
     /// <summary>
-    /// §5.8's <c>out.ch = round(c_i.ch + f × (c_{i+1}.ch − c_i.ch))</c> for one channel.
+    /// §5.8's <c>out.ch = c_i.ch + trunc(f × (c_{i+1}.ch − c_i.ch))</c> for one channel.
     /// </summary>
     /// <param name="from">The interval's low colour's channel.</param>
     /// <param name="to">The interval's high colour's channel.</param>
     /// <param name="fraction">§5.8's <c>f</c>, in 0–1.</param>
     /// <returns>The interpolated channel.</returns>
     /// <remarks>
-    /// <para><b>The midpoint mode is stated by §5.8 as this module implements it.</b> The section
-    /// says "round" and, until the clarification this child landed, said nothing about a value
-    /// landing exactly on a half. The two candidates differ by one 8-bit step on such a value and
-    /// on nothing else, which is inside FS-13's colour tolerance by two orders of magnitude — so it
-    /// is a precision of the FS's own formula and not a reading of Excel. The measurement that
-    /// confirmed §5.8's arithmetic to the channel does not separate them either: probe §9.2's one
-    /// half-value, 127.5, rounds to 128 under both. <see cref="MidpointRounding.AwayFromZero"/> is
-    /// the mode; .NET's default is <see cref="MidpointRounding.ToEven"/>, so the argument is
-    /// written out rather than left off.</para>
+    /// <para><b>The step is cut off, not rounded</b>, so a channel stays on the lower colour's side
+    /// whether it rises or falls. Measured on Excel 16.0.20625: 123 channels of two-colour scales
+    /// exactly, and 121 of 123 on three-colour ones, the other two one step off.</para>
     /// <para><b>No clamp back into 0–255, because the arithmetic cannot leave it.</b> <c>f</c> is
     /// in 0–1 — <see cref="ColorFor"/> reaches this only for <c>t_i &lt; v ≤ t_{i+1}</c> — and IEEE
     /// subtraction is monotonic, so <c>from + f × (to − from)</c> lies between the two channels
-    /// inclusive and rounds inside them. A clamp here would be dead code that quietly licensed a
+    /// inclusive. A clamp here would be dead code that quietly licensed a
     /// caller to pass an <c>f</c> the section does not produce.</para>
     /// </remarks>
     private static byte Channel(byte from, byte to, double fraction) =>
-        (byte)Math.Round(from + (fraction * (to - from)), MidpointRounding.AwayFromZero);
+        (byte)(from + (int)(fraction * (to - from)));
 }

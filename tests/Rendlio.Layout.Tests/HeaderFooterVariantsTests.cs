@@ -159,7 +159,6 @@ public sealed class HeaderFooterVariantsTests
         sheet,
         [],
         Styles([Xf()]),
-        NoConditionalFormatFacets.Instance,
         Face,
         11.0,
         new ReportBuilder(LayoutEngineRun.Messages),

@@ -170,7 +170,7 @@ public sealed class AssemblyOrderFixtureTests
             .. Page().InsideTheBodyClip()
                 .OfType<IrFillRectOp>()
                 .Where(static op => op.Rgba == AssemblyOrderFixtures.FillColor.Value)
-                .Select(static op => op.Rect),
+                .Select(static op => Cell(op.Rect)),
         ];
 
         double column(int index) => LeftMarginPt + (index * AssemblyOrderFixtures.TenCharsPt);
@@ -202,6 +202,13 @@ public sealed class AssemblyOrderFixtureTests
         ]);
     }
 
+    /// <summary>The cells a fill is painted for, without the <see cref="CellFillLayer.OverlapPt"/> it runs on.</summary>
+    private static IrRect Cell(IrRect fill) => new(
+        fill.X,
+        fill.Y,
+        Math.Round(fill.W - CellFillLayer.OverlapPt, 9),
+        Math.Round(fill.H - CellFillLayer.OverlapPt, 9));
+
     /// <summary>
     /// §7's rule (b) and layer 3 name the same cells: no gridline is drawn on an edge either of whose
     /// cells layer 3 filled.
@@ -222,7 +229,7 @@ public sealed class AssemblyOrderFixtureTests
         [
             .. body.OfType<IrFillRectOp>()
                 .Where(static op => op.Rgba == AssemblyOrderFixtures.FillColor.Value)
-                .Select(static op => op.Rect),
+                .Select(static op => Cell(op.Rect)),
         ];
 
         IReadOnlyList<IrLineOp> gridlines =
