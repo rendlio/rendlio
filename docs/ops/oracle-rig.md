@@ -1038,12 +1038,12 @@ each with `HRN002` ("oracle baseline missing … queued") and scores everything 
 open fails in seconds; the one that timed out cost 300 s twice plus two Excel restarts, about ten
 minutes on its own — roughly an eighth of the whole run for one file out of 360.
 
-### 7.6 Running FS-13 §4.1's smoke gate by hand, until the runner exists
+### 7.6 Running the smoke set by hand
 
-§4.1 puts a smoke run on every PR. It does not run: that needs the self-hosted Windows runner with
-Excel on it (RE-80, the operator's), and GitHub's hosted runners have no licensed Excel. Until then
-the gate is available **here**, by hand, and this is the invocation — recorded so that "the PR gate
-does not run" never has to mean "nobody can run it".
+`harness run --smoke` holds the thirty-one `smoke: true` files against the committed bands, under both font
+profiles (FS-13 §4.1). No workflow runs it: what holds a change on GitHub since RE-1910 is every page of our own
+workbooks against Excel's, which needs no Excel. The smoke set is available **here**, by hand, and this is the
+invocation.
 
 ```powershell
 # 1. The mirror. Git-ignored (FS-13 §1.1), so a fresh checkout has none.
@@ -1058,15 +1058,15 @@ pwsh -File tools/font-profiles/fetch.ps1 -ProfileName ofl-only
 # 3. The oracles, if this build has none. Needs the rig and the lock; ~80 minutes for 360.
 dotnet run --project tests/Rendlio.Harness.OracleRunner -- export
 
-# 4. The gate itself: the `smoke: true` set, both profiles, against the committed baseline.
+# 4. The run itself: the `smoke: true` set, both profiles, against the committed baseline.
 dotnet run --project tests/Rendlio.Harness.Cli -- run --smoke
 ```
 
-Step 4 is the one that is §4.1. Steps 1–3 are preconditions a hosted runner would also have to meet,
-and they are why the gate is not simply "turn the workflow on": the corpus has to arrive, the fonts
-have to arrive, and the oracles need a licensed Excel. For §4.1's "both profiles" bind `ms-fonts` as
-well, which is possible since 2026-12-30 (`spec/font-profiles/ms-fonts/README.md`); without its fonts
-`--smoke` refuses that half (`FNT001`, exit 2) rather than reporting a pass.
+Steps 1–3 are what step 4 needs. Steps 1 and 3 are one download as well: `tools/real-workbooks/fetch.ps1`
+brings the workbooks and Excel's PDFs of them for the pinned build. For §4.1's
+"both profiles" bind `ms-fonts` as well, which is possible since 2026-12-30
+(`spec/font-profiles/ms-fonts/README.md`); without its fonts `--smoke` refuses that half (`FNT001`,
+exit 2) rather than reporting a pass.
 
 ### 7.7 Result — the whole public corpus under `16.0.20625.20254`, 2026-12-29
 

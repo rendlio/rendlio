@@ -40,10 +40,9 @@ an otherwise byte-comparable ordered baseline:
 
 ## Why this resolves OPEN-9 without the corpus scan
 
-**The corpus scan OPEN-9 asks for was not run — there is no corpus.** No `corpus/` checkout exists;
-it is git-ignored and arrives only through the blob fetch of `.github/workflows/corpus-nightly.yml`,
-a job still disabled behind `NIGHTLY_ENABLED`. *(The three committed FS-13 files this paragraph used
-to list as absent — `spec/corpus-baseline.json`, `spec/corpus-waivers.yaml` and
+**The corpus scan OPEN-9 asks for was not run — there was no corpus when this was decided.** It is
+git-ignored; since RE-1910 `tools/real-workbooks/fetch.ps1` brings the 360 public workbooks. *(The
+three committed FS-13 files this paragraph used to list as absent — `spec/corpus-baseline.json`, `spec/corpus-waivers.yaml` and
 `spec/corpus-confidential-index.yaml` — now exist and are empty, which says the same thing about the
 population and no longer says it by their absence. Corrected 2026-11-22, RE-650.)*
 
@@ -54,8 +53,9 @@ admitted, FS-13 §2.2 exports it by opening the file in Excel, and Excel refuses
 unordered `sheetData`. No such file can ever hold a corpus slot. That is the "add a warn code"
 branch, reached from the intake rules plus the probe rather than from a frequency count.
 
-The empirical scan is still filed as a follow-up for when the corpus lands. If intake is ever
-relaxed to admit files Excel refuses, this row should be revisited.
+A scan of 7,434 other workbooks on 2026-10-07 found no such file (FS-01 `OPEN-9`); the one over the
+corpus is still owed. If intake is ever relaxed to admit files Excel refuses, this row should be
+revisited.
 
 ## Assertions
 

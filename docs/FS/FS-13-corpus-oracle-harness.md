@@ -102,9 +102,8 @@ spec/
                               # under test that RUBRIC §8's honest-flagging boundary is computed
                               # from, and the rubric version + signature date the scoring verbs
                               # check before emitting a score. No secret, SAS token or storage key,
-                              # ever: the containers are reached with the workflow's federated OIDC
-                              # identity.
-oracle/                       # oracle PDFs, keyed by Excel build (§2.3) — blob container `corpus-public`, prefix oracle/ (git-ignored locally)
+                              # ever: the file is public, and the public corpus needs none (§1.1).
+oracle/                       # oracle PDFs, keyed by Excel build (§2.3) — in one file with the public corpus (§1.1; until 2026-12-30 planned as blob container `corpus-public`, prefix oracle/), git-ignored locally
   16.0.19029.20144-MEC/
     PUB-0001.pdf
     PUB-0001.oracle.json

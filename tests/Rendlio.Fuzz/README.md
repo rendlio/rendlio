@@ -221,8 +221,8 @@ the unpublished fuzzing-ops note.
 
 ## Tests
 
-`tests/Rendlio.Fuzz.Tests` runs on every PR, because the nightly job is armed by a repo variable
-and until it is on, nothing else would notice this harness rotting. It asserts the
+`tests/Rendlio.Fuzz.Tests` runs on every PR, because `fuzz-nightly.yml` runs once a week and
+between two runs nothing else would notice this harness rotting. It asserts the
 registry ↔ matrix ↔ seed-directory agreement, replays every committed seed and every committed
 crash, pins the W-code each hostile seed was chosen to reach, and sweeps fixed truncations and
 byte flips of every seed through its target looking for an undeclared escape.
