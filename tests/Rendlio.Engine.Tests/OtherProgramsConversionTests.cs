@@ -261,7 +261,7 @@ public sealed class OtherProgramsConversionTests
         }
 
         drawn["Welcome"].ShouldBe((700, "5F325A"));
-        drawn["more than a third of the members are present."].ShouldBe((400, "000000"));
+        drawn["third of the members are present."].ShouldBe((400, "000000"));
     }
 
     /// <summary>
