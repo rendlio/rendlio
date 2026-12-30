@@ -23,8 +23,8 @@
 name: corpus-nightly
 
 on:
-  # Every night at 02:30 UTC again (`schedule:` with `- cron: '30 2 * * *'`) as soon as the file that tools/real-workbooks/stored.json
-  # names can be fetched.
+  schedule:
+    - cron: '30 2 * * *'   # every night, 02:30 UTC
   workflow_dispatch: {}
 
 permissions:
