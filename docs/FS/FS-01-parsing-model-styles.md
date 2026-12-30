@@ -370,7 +370,7 @@ costs the reader nothing and the report owes it no sentence:
 | `xl/xmlMaps.xml` | `xmlMaps` | `xl/workbook.xml` |
 | `xl/slicerCaches/*` | `…microsoft.com/office/2007/relationships/slicerCache` | `xl/workbook.xml` |
 | `xl/persons/person.xml` | `…microsoft.com/office/2017/10/relationships/person` | `xl/workbook.xml` |
-| `xl/queryTables/*` | `queryTable` | worksheet |
+| `xl/queryTables/*` | `queryTable` | worksheet, table |
 | `xl/tables/tableSingleCellsN.xml` | `tableSingleCells` | worksheet |
 
 **Recorded and handed on** — the part *does* change what prints, and the module that will render it
@@ -396,9 +396,9 @@ authoring probe, recorded with each row's observed count in
 the unpublished discovery note FS-01-open-14-relationship-population.
 A type the measurement did not produce got **no row**, because a misspelled relationship type never
 matches and a row for one would claim coverage it does not have. The "declared by" column is load
-bearing for the same reason: §2.2's parts are never followed, so a type only *they* declare —
-`customXmlProps`, `pivotCacheRecords`, `externalLinkPath` — is unreachable and is deliberately
-absent here rather than listed for completeness. What still takes W1009 by decision is **OPEN-39**
+bearing for the same reason: §2.2's parts are never followed, the table (§4.11) aside, so a type only
+*they* declare — `customXmlProps`, `pivotCacheRecords`, `externalLinkPath` — is unreachable and is
+deliberately absent here rather than listed for completeness. What still takes W1009 by decision is **OPEN-39**
 (the rich-value family, `revisionHeaders`, `volatileDependencies`) and **OPEN-17** (the three
 non-worksheet sheet kinds).
 
@@ -777,7 +777,7 @@ off when absent. Its cells are cells of the sheet and print from there.
 
 - No element, no `@name`, an empty one, or a name that no style has: the table has no style.
   `tableStyles/@defaultTableStyle` is for new tables and does not step in. A pivot table without
-  `pivotTableStyleInfo` has no style either; that was read in a workbook that states no `@defaultPivotStyle`.
+  `pivotTableStyleInfo` has no style either, and `@defaultPivotStyle` does not step in (read on 2026-12-30).
 - Upper and lower case do not count.
 - Between one of Excel's own styles (§6.9) and a style of the workbook with the same name, Excel's own wins.
 - A style of the workbook that says `@table="0"` is still applied to a table that names it.
@@ -786,7 +786,8 @@ off when absent. Its cells are cells of the sheet and print from there.
 
 A `@ref` that names no rectangle of the grid, or a part with another root, gives no table; W1026 has named the part
 already. A malformed part is **W1005**, and a flag or a count outside its lexical space is **W2010** and the
-default.
+default. One difference from Excel is known: it reads a `@ref` in lower case (`a1:b4`, read on 2026-12-30), and here
+such a table is dropped, because §4.2's letters are upper case (OPEN-18 (b)). None of the 360 files has one.
 
 Measured on 2026-12-29 in Excel 16.0.20625 with `tools/oracle-probe/fs01-table-styles.ps1`. Of the 360 public
 test workbooks 31 hold a table, 63 in all, and 7 hold a pivot table, 12 in all. Excel refuses one of these files,
