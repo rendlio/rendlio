@@ -95,13 +95,35 @@
     beginning of a line, because namespaces are file-scoped and dotnet format holds the indentation. The comments for
     documentation go, so that the documentation of the package is the documentation of its public types. And the #line
     keeps messages, stack traces and the debugger on the file in the repository.
+
+    A task of our own writes it. Outside Windows, MSBuild turns every backslash of what it hands to WriteLinesToFile
+    into a slash, and '\'' is no C# any more.
   -->
+  <UsingTask TaskName="WriteEngineCopies" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Sources ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.Text.RegularExpressions" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        foreach (ITaskItem source in Sources)
+        {
+            string file = source.GetMetadata("FullPath");
+            string copy = source.GetMetadata("Copy");
+            string text = Regex.Replace(File.ReadAllText(file), @"(?m)^ *///.*$", "");
+            text = Regex.Replace(text, @"(?m)^public\b", "internal");
+            Directory.CreateDirectory(Path.GetDirectoryName(copy));
+            File.WriteAllText(copy, "#nullable enable\n#line 1 \"" + file + "\"\n" + text + "\n");
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
   <Target Name="CopyEngineSource"
           Inputs="@(EngineSource);$(MSBuildThisFileFullPath)"
           Outputs="@(EngineSource->'%(Copy)')">
-    <WriteLinesToFile File="%(EngineSource.Copy)"
-                      Lines="#nullable enable;#line 1 &quot;%(EngineSource.FullPath)&quot;;$([MSBuild]::Escape($([System.Text.RegularExpressions.Regex]::Replace($([System.Text.RegularExpressions.Regex]::Replace($([System.IO.File]::ReadAllText('%(EngineSource.FullPath)')), '(?m)^ *///.*$', '')), '(?m)^public\b', 'internal'))))"
-                      Overwrite="true" />
+    <WriteEngineCopies Sources="@(EngineSource)" />
   </Target>
 
   <Target Name="CompileEngineSource" DependsOnTargets="CopyEngineSource" BeforeTargets="CoreCompile">

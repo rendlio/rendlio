@@ -41,6 +41,10 @@
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
     <PackageReference Include="Shouldly" />
+    <!-- The two native libraries a conversion loads on Linux (ConversionTests). HarfBuzzSharp and SkiaSharp bring
+         those for Windows and macOS only; tests/Rendlio.Engine.Tests says why they stand in a test project. -->
+    <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />
   </ItemGroup>
 
   <ItemGroup>
