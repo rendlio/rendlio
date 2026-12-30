@@ -46,20 +46,6 @@ namespace Rendlio.Layout;
 /// </remarks>
 internal static class SvgPictureArm
 {
-    /// <summary>
-    /// The smallest letterbox reported, pt: FS-08 §6's own quantum, below which the IR cannot tell a
-    /// letterboxed fit from a stretched one.
-    /// </summary>
-    internal const double LetterboxQuantumPt = 1e-4;
-
-    /// <summary>
-    /// The W4105 rule for a picture whose frame is out of its viewBox's aspect, fitted by the initial
-    /// <c>xMidYMid meet</c> (FS-01 §2.1.1's viewport rule).
-    /// </summary>
-    internal const string LetterboxRule =
-        "the frame's aspect is not the viewBox's, and the initial xMidYMid meet keeps the viewBox's, so the "
-        + "picture is letterboxed inside the frame rather than stretched onto it (FS-01 §2.1.1's viewport rule)";
-
     internal const string RenderedDetail =
         "§2.1.1: the SVG picture is translated to vector paths inside its anchor rectangle, every "
         + "construct it carries drawn exactly.";
@@ -115,7 +101,7 @@ internal static class SvgPictureArm
     /// <param name="extentKnown">
     /// Whether the box is a size the picture has — always for a conversion, and for a diagnose wherever
     /// the markup states one (<see cref="ShapeFramePainter.StatedBox"/>), but not in the one-point
-    /// square FS-09 §5 grades a picture in that states none. The letterbox is judged only then.
+    /// square FS-09 §5 grades a picture in that states none. A stroke's two widths are judged only then.
     /// </param>
     /// <param name="where">FS-09 §2's location for the picture.</param>
     /// <param name="sources">Where its two payloads come from.</param>
@@ -180,7 +166,13 @@ internal static class SvgPictureArm
             return FallBack(refused, NotCarriedReason(refused));
         }
 
-        foreach (SvgFinding finding in translation.Findings)
+        // The square stands in for a size the file does not give, so it says nothing about how far apart
+        // the two scales of a stroke are.
+        SvgFinding[] findings = extentKnown
+            ? [.. translation.Findings]
+            : [.. translation.Findings.Where(static finding => finding.Construct != SvgConstructs.StrokeWidth)];
+
+        foreach (SvgFinding finding in findings)
         {
             report.Warn(
                 ParseWarnings.SvgConstructNotCarried,
@@ -189,21 +181,11 @@ internal static class SvgPictureArm
                 where);
         }
 
-        bool letterboxed = extentKnown && translation.Letterbox >= LetterboxQuantumPt;
-        if (letterboxed)
-        {
-            report.Warn(
-                ParseWarnings.SvgConstructNotCarried,
-                WarningSeverity.Info,
-                [name, SvgConstructs.PreserveAspectRatio, LetterboxRule],
-                where);
-        }
-
         Record(
             report,
             where,
             name,
-            translation.Outcome == SvgOutcome.Rendered && !letterboxed ? FeatureStatus.Rendered : FeatureStatus.Approximated,
+            findings.Length == 0 ? FeatureStatus.Rendered : FeatureStatus.Approximated,
             constructs);
 
         return new SvgPicturePlan(translation, box);
@@ -281,9 +263,9 @@ internal static class SvgPictureArm
         SvgConstructs.StrokeWidth =>
             "one width is drawn under a non-uniform scale, the geometric mean of the two axis scales",
         SvgConstructs.PreserveAspectRatio =>
-            "the viewBox is fitted to the frame as the SVG specification states (FS-01 §2.1.1's viewport rule)",
+            "a nested viewport is fitted as the SVG specification states (FS-01 §2.1.1's viewport rule)",
         SvgConstructs.Overflow =>
-            "content outside the viewBox is drawn as the SVG specification states, inside the frame's clip (FS-01 §2.1.1's viewport rule)",
+            "content outside a nested viewport's viewBox is drawn as the SVG specification states, inside the frame's clip (FS-01 §2.1.1's viewport rule)",
         _ when construct.StartsWith("MsftOfcThm_", StringComparison.Ordinal) =>
             "the theme hook names a colour transform this release does not resolve, so the colour the file declares is painted (FS-01 OPEN-40)",
         _ => "it is approximated as FS-01 §2.1.1's table states",

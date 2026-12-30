@@ -38,12 +38,12 @@ internal static class SvgConstructs
     internal const string ViewBox = "viewBox";
 
     /// <summary>
-    /// <c>preserveAspectRatio</c> other than the default — carried per the specification, which is
-    /// not what Excel's exporter draws (§2.1.1's viewport paragraph).
+    /// <c>preserveAspectRatio</c> other than the default on a nested viewport — carried per the
+    /// specification (§2.1.1's viewport paragraph).
     /// </summary>
     internal const string PreserveAspectRatio = "preserveAspectRatio";
 
-    /// <summary><c>overflow: visible</c> — honoured here, ignored by Excel's exporter.</summary>
+    /// <summary><c>overflow: visible</c> on a nested viewport — honoured as written.</summary>
     internal const string Overflow = "overflow";
 
     /// <summary>

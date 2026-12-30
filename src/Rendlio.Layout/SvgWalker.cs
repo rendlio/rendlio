@@ -55,6 +55,12 @@ internal sealed partial class SvgWalker
     /// </summary>
     private const int MaximumOverlapComparisons = 100_000;
 
+    /// <summary>
+    /// FS-08 §6's quantum, pt: two widths closer than this are one width in the IR, so a stroke under
+    /// two such scales loses nothing.
+    /// </summary>
+    private const double LengthQuantumPt = 1e-4;
+
     private readonly SvgDocument _document;
     private readonly SvgLimits _limits;
     private readonly ResolvedTheme? _theme;
@@ -67,7 +73,6 @@ internal sealed partial class SvgWalker
     private int _useInstantiations;
     private string _refusedConstruct = string.Empty;
     private string _refusedPath = string.Empty;
-    private double _letterbox;
 
     /// <summary>Creates a walker for one picture.</summary>
     /// <param name="document">The parsed part.</param>
@@ -112,13 +117,13 @@ internal sealed partial class SvgWalker
             return new SvgTranslation([], [], SvgOutcome.Rendered);
         }
 
-        if (!TryRootViewport(root, frame, out SvgAffine ctm, out IrRect clip, out double viewportWidth, out double viewportHeight))
+        if (!TryRootViewport(frame, out SvgAffine ctm, out double viewportWidth, out double viewportHeight))
         {
             return Refused ? Fallback() : new SvgTranslation([], [], SvgOutcome.Rendered);
         }
 
         _ops.Add(new IrSaveOp());
-        _ops.Add(new IrClipRectOp(clip));
+        _ops.Add(new IrClipRectOp(frame));
 
         // The root carries `clip-path` like any other container, and it does not pass through
         // Visit -- see TryPushClipPath's remarks, and FS-01 OPEN-45 for the space it resolves in.
@@ -144,8 +149,7 @@ internal sealed partial class SvgWalker
         return new SvgTranslation(
             _ops,
             _findings,
-            _findings.Count == 0 ? SvgOutcome.Rendered : SvgOutcome.Approximated,
-            _letterbox);
+            _findings.Count == 0 ? SvgOutcome.Rendered : SvgOutcome.Approximated);
     }
 
     private SvgTranslation Fallback() => SvgTranslator.NotCarried(_refusedConstruct, _refusedPath);
@@ -175,16 +179,18 @@ internal sealed partial class SvgWalker
 
     // ---------------------------------------------------------------- viewport
 
+    /// <summary>
+    /// The map from the root's user space onto the picture's frame: the viewBox stretched to fill it,
+    /// and the frame as the clip, whatever the root's <c>preserveAspectRatio</c> and <c>overflow</c>
+    /// say. Excel reads neither (FS-01 §2.1.1's viewport rule).
+    /// </summary>
     private bool TryRootViewport(
-        SvgComputedStyle style,
         IrRect frame,
         out SvgAffine ctm,
-        out IrRect clip,
         out double viewportWidth,
         out double viewportHeight)
     {
         ctm = SvgAffine.Identity;
-        clip = frame;
         viewportWidth = 0;
         viewportHeight = 0;
 
@@ -202,21 +208,8 @@ internal sealed partial class SvgWalker
             return false;
         }
 
-        if (!TryAspectRatio(root, out SvgAspectRatio ratio))
-        {
-            return false;
-        }
-
         SvgViewportFit fit = SvgViewport.Fit(
-            boxX, boxY, boxWidth, boxHeight, frame.X, frame.Y, frame.W, frame.H, ratio);
-
-        if (ratio == SvgAspectRatio.Default && root.Attribute("viewBox") is not null)
-        {
-            // Measured, not graded: SvgTranslation.Letterbox says why the caller decides.
-            double scale = Math.Min(frame.W / boxWidth, frame.H / boxHeight);
-            double letterbox = Math.Max(frame.W - (scale * boxWidth), frame.H - (scale * boxHeight));
-            _letterbox = double.IsFinite(letterbox) && letterbox > 0 ? letterbox : 0;
-        }
+            boxX, boxY, boxWidth, boxHeight, frame.X, frame.Y, frame.W, frame.H, SvgAspectRatio.Stretched);
 
         ctm = fit.Transform;
         if (!TryOwnTransform(root, ref ctm))
@@ -226,24 +219,7 @@ internal sealed partial class SvgWalker
 
         viewportWidth = fit.ContentWidth;
         viewportHeight = fit.ContentHeight;
-
-        if (style.OverflowVisible)
-        {
-            // Honoured as written, which Excel's exporter does not do — section 2.1.1 grades the
-            // divergence rather than hiding it. The frame clip stays unconditional.
-            Approximate(SvgConstructs.Overflow, root.Path);
-            clip = frame;
-            return true;
-        }
-
-        if (!TryAxisAlignedRect(fit.Transform, fit.ContentX, fit.ContentY, fit.ContentWidth, fit.ContentHeight, out IrRect viewport))
-        {
-            Refuse(SvgConstructs.Viewport, root.Path);
-            return false;
-        }
-
-        clip = Intersect(frame, viewport);
-        return clip is { W: > 0, H: > 0 };
+        return true;
     }
 
     /// <summary>
@@ -320,9 +296,8 @@ internal sealed partial class SvgWalker
 
         if (ratio != SvgAspectRatio.Default)
         {
-            // Carried per the specification, which is not what Excel's exporter draws: it ignores
-            // preserveAspectRatio entirely and stretches the viewBox onto the frame. Reported so
-            // the divergence from a side-by-side Excel export is on the record.
+            // Carried per the specification. What Excel does with a nested viewport's value is not
+            // measured, and it ignores the root's, so the reading is reported.
             Approximate(SvgConstructs.PreserveAspectRatio, element.Path);
         }
 
@@ -858,7 +833,7 @@ internal sealed partial class SvgWalker
         double opacity,
         IrPathSeg[] path)
     {
-        (double maxScale, _) = ctm.SingularValues();
+        (double maxScale, double minScale) = ctm.SingularValues();
 
         // The scale is tested BEFORE it is classified, and that ordering is the point. At a CTM
         // near 1e302 the sums of squares inside SingularValues overflow, so `difference` becomes
@@ -893,7 +868,7 @@ internal sealed partial class SvgWalker
             return;
         }
 
-        if (!uniform)
+        if (!uniform && style.StrokeWidth * (maxScale - minScale) >= LengthQuantumPt)
         {
             // "One IR width cannot be two; the geometric mean of the two axis scales is used."
             Approximate(SvgConstructs.StrokeWidth, element.Path);

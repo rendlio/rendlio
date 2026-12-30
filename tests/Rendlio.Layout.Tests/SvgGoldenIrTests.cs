@@ -621,11 +621,22 @@ public sealed class SvgGoldenIrTests
     /// The translated ops as one page of canonical IR. The document wrapper is the smallest one
     /// FS-08 §3 admits: what is being pinned is the op list, and everything around it is constant.
     /// </summary>
+    /// <remarks>
+    /// The frame is 96 pt wide, in the icon's own aspect and centred on a 96 pt square page, so the
+    /// picture fills it at one scale (FS-01 §2.1.1's viewport rule).
+    /// </remarks>
     private static string Canonical(string source)
     {
+        double height = source switch
+        {
+            Badge => 64,
+            Repeat => 48,
+            _ => 96,
+        };
+
         SvgTranslation translation = SvgHarness.Translate(
             source,
-            frame: new IrRect(0, 0, 96, 96),
+            frame: new IrRect(0, (96 - height) / 2, 96, height),
             theme: SvgHarness.Theme());
 
         var document = new DocumentIr(

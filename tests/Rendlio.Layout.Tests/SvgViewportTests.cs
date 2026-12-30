@@ -3,9 +3,9 @@ using Rendlio.Ir;
 namespace Rendlio.Layout.Tests;
 
 /// <summary>
-/// FS-01 §2.1.1's viewport paragraph: "<c>viewBox</c> maps onto the anchor rectangle under
-/// <c>preserveAspectRatio</c>, default <c>xMidYMid meet</c>", clipped to the frame unconditionally
-/// and additionally to the viewBox unless <c>overflow: visible</c>.
+/// FS-01 §2.1.1's viewport paragraph: the root's <c>viewBox</c> fills the picture's frame, each axis
+/// on its own scale and the frame its clip, whatever the root states; a viewport nested in it is
+/// fitted and clipped as SVG 1.1 states.
 /// </summary>
 /// <remarks>
 /// A 100×50 viewBox in a 60×60 frame is the shape every alignment keyword can be read off: the
@@ -16,7 +16,54 @@ public sealed class SvgViewportTests
 {
     private static readonly IrRect SixtySquare = new(0, 0, 60, 60);
 
-    /// <summary>Every alignment keyword places the viewBox where SVG 1.1 §7.8 says it does.</summary>
+    /// <summary>
+    /// The picture fills its frame, whatever its root states: Excel's export stretches the viewBox onto
+    /// the frame, ignores <c>preserveAspectRatio</c>, and cuts the picture at the frame whatever
+    /// <c>overflow</c> says. Nothing is lost by it, so nothing is reported.
+    /// </summary>
+    /// <param name="viewBox">The root's viewBox, in the 60 pt square frame.</param>
+    /// <param name="rootAttributes">Extra root markup.</param>
+    [Theory]
+    [InlineData("0 0 100 50", "")]
+    [InlineData("0 0 50 100", "")]
+    [InlineData("0 0 100 50", """ preserveAspectRatio="xMidYMid meet" """)]
+    [InlineData("0 0 100 50", """ preserveAspectRatio="xMinYMin meet" """)]
+    [InlineData("0 0 100 50", """ preserveAspectRatio="xMidYMid slice" """)]
+    [InlineData("0 0 100 50", """ preserveAspectRatio="none" """)]
+    [InlineData("0 0 100 50", """ preserveAspectRatio="XMIDYMID SLICE" """)]
+    [InlineData("0 0 100 50", """ style="overflow:visible" """)]
+    public void The_picture_fills_its_frame_whatever_its_root_states(string viewBox, string rootAttributes)
+    {
+        string[] box = viewBox.Split(' ');
+        SvgTranslation translation = SvgHarness.Translate(
+            SvgHarness.Document($"""<rect width="{box[2]}" height="{box[3]}"/>""", viewBox, rootAttributes),
+            frame: SixtySquare);
+
+        List<(double X, double Y)> corners = SvgGeometry.Endpoints(SvgHarness.OneFill(translation));
+        corners[0].ShouldBe((0.0, 0.0));
+        corners[2].X.ShouldBe(60.0, tolerance: 1e-12);
+        corners[2].Y.ShouldBe(60.0, tolerance: 1e-12);
+
+        translation.Ops.OfType<IrClipRectOp>().Single().Rect.ShouldBe(SixtySquare);
+        translation.Findings.ShouldBeEmpty();
+        translation.Outcome.ShouldBe(SvgOutcome.Rendered);
+    }
+
+    /// <summary>
+    /// A root with no <c>viewBox</c> is fitted by its intrinsic size, and fills the frame the same way.
+    /// </summary>
+    [Fact]
+    public void An_intrinsic_size_fills_the_frame_as_a_viewbox_does()
+    {
+        SvgTranslation translation = SvgHarness.Translate(
+            """<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50"><rect width="100" height="50"/></svg>""",
+            frame: SixtySquare);
+
+        translation.Outcome.ShouldBe(SvgOutcome.Rendered);
+        SvgGeometry.Endpoints(SvgHarness.OneFill(translation))[2].ShouldBe((60.0, 60.0));
+    }
+
+    /// <summary>Every alignment keyword places a nested viewBox where SVG 1.1 §7.8 says it does.</summary>
     [Theory]
     // meet: the box scales by 0.6 to 60x30, and the keyword distributes the 30 pt left over in y.
     [InlineData("xMinYMin meet", 0.0, 0.0, 60.0, 30.0)]
@@ -30,7 +77,7 @@ public sealed class SvgViewportTests
     [InlineData("xMinYMin slice", 0.0, 0.0, 120.0, 60.0)]
     [InlineData("xMidYMid slice", -30.0, 0.0, 90.0, 60.0)]
     [InlineData("xMaxYMax slice", -60.0, 0.0, 60.0, 60.0)]
-    // none: both axes scale independently and fill the frame exactly.
+    // none: both axes scale independently and fill the viewport exactly.
     [InlineData("none", 0.0, 0.0, 60.0, 60.0)]
     public void Each_aspect_ratio_places_the_viewbox_where_the_specification_says(
         string ratio,
@@ -39,12 +86,7 @@ public sealed class SvgViewportTests
         double x1,
         double y1)
     {
-        SvgTranslation translation = SvgHarness.Translate(
-            SvgHarness.Document(
-                """<rect x="0" y="0" width="100" height="50"/>""",
-                viewBox: "0 0 100 50",
-                rootAttributes: $""" preserveAspectRatio="{ratio}" """),
-            frame: SixtySquare);
+        SvgTranslation translation = Nested(ratio);
 
         List<(double X, double Y)> corners = SvgGeometry.Endpoints(SvgHarness.OneFill(translation));
 
@@ -55,96 +97,27 @@ public sealed class SvgViewportTests
     }
 
     /// <summary>
-    /// One <c>clipRect</c>, and it is the frame intersected with the viewBox's image: under
-    /// <c>meet</c> that is the letterboxed inner rectangle, under <c>slice</c> it is the frame.
+    /// A nested viewport's own clip is the viewBox's image: under <c>meet</c> the inner rectangle it
+    /// fits, under <c>slice</c> a rectangle larger than the viewport, inside the frame's clip.
     /// </summary>
     [Theory]
     [InlineData("xMidYMid meet", 0.0, 15.0, 60.0, 30.0)]
     [InlineData("xMinYMin meet", 0.0, 0.0, 60.0, 30.0)]
-    [InlineData("xMidYMid slice", 0.0, 0.0, 60.0, 60.0)]
+    [InlineData("xMidYMid slice", -30.0, 0.0, 120.0, 60.0)]
     [InlineData("none", 0.0, 0.0, 60.0, 60.0)]
-    public void The_overflow_clip_is_the_viewbox_intersected_with_the_frame(
+    public void A_nested_viewports_overflow_clip_is_its_viewbox(
         string ratio,
         double x,
         double y,
         double width,
         double height)
     {
-        SvgTranslation translation = SvgHarness.Translate(
-            SvgHarness.Document(
-                """<rect x="0" y="0" width="100" height="50"/>""",
-                viewBox: "0 0 100 50",
-                rootAttributes: $""" preserveAspectRatio="{ratio}" """),
-            frame: SixtySquare);
-
-        IrClipRectOp clip = translation.Ops.OfType<IrClipRectOp>().Single();
+        IrClipRectOp clip = Nested(ratio).Ops.OfType<IrClipRectOp>().Last();
 
         clip.Rect.X.ShouldBe(x, tolerance: 1e-12);
         clip.Rect.Y.ShouldBe(y, tolerance: 1e-12);
         clip.Rect.W.ShouldBe(width, tolerance: 1e-12);
         clip.Rect.H.ShouldBe(height, tolerance: 1e-12);
-    }
-
-    /// <summary>
-    /// The initial fit measures the letterbox it leaves and grades nothing: whether a letterbox is a
-    /// deviation needs the frame to be the picture's own, which only the caller knows
-    /// (<see cref="SvgTranslation.Letterbox"/>). Spelling the initial value out changes nothing.
-    /// </summary>
-    /// <param name="viewBox">The root's viewBox, in the 60 pt square frame.</param>
-    /// <param name="rootAttributes">Extra root markup.</param>
-    /// <param name="letterbox">The frame left unfilled, pt.</param>
-    [Theory]
-    [InlineData("0 0 100 50", "", 30.0)]
-    [InlineData("0 0 50 100", "", 30.0)]
-    [InlineData("0 0 100 100", "", 0.0)]
-    [InlineData("0 0 100 50", """ preserveAspectRatio="xMidYMid meet" """, 30.0)]
-    [InlineData("0 0 100 50", """ preserveAspectRatio="xMidYMid" """, 30.0)]
-    public void The_initial_fit_measures_its_letterbox_and_grades_nothing(string viewBox, string rootAttributes, double letterbox)
-    {
-        SvgTranslation translation = SvgHarness.Translate(
-            SvgHarness.Document("""<rect width="10" height="10"/>""", viewBox, rootAttributes),
-            frame: SixtySquare);
-
-        translation.Letterbox.ShouldBe(letterbox, tolerance: 1e-12);
-        translation.Findings.ShouldBeEmpty();
-        translation.Outcome.ShouldBe(SvgOutcome.Rendered);
-    }
-
-    /// <summary>
-    /// Any other stated fit is the construct table's row — a finding — and measures no letterbox, so
-    /// a caller that reports both never names the construct twice.
-    /// </summary>
-    /// <param name="ratio">The stated <c>preserveAspectRatio</c>.</param>
-    [Theory]
-    [InlineData("xMinYMin meet")]
-    [InlineData("xMidYMid slice")]
-    [InlineData("none")]
-    public void Any_other_stated_fit_is_a_finding_and_measures_no_letterbox(string ratio)
-    {
-        SvgTranslation translation = SvgHarness.Translate(
-            SvgHarness.Document(
-                """<rect width="10" height="10"/>""",
-                viewBox: "0 0 100 50",
-                rootAttributes: $""" preserveAspectRatio="{ratio}" """),
-            frame: SixtySquare);
-
-        SvgHarness.OnlyFinding(translation).Construct.ShouldBe(SvgConstructs.PreserveAspectRatio);
-        translation.Letterbox.ShouldBe(0.0);
-    }
-
-    /// <summary>
-    /// A root with no <c>viewBox</c> fits its intrinsic size and measures no letterbox: the viewport
-    /// rule's letterbox is about a stated viewBox, the case the oracle measured.
-    /// </summary>
-    [Fact]
-    public void A_root_without_a_viewbox_measures_no_letterbox()
-    {
-        SvgTranslation translation = SvgHarness.Translate(
-            """<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50"><rect width="10" height="10"/></svg>""",
-            frame: SixtySquare);
-
-        translation.Outcome.ShouldBe(SvgOutcome.Rendered);
-        translation.Letterbox.ShouldBe(0.0);
     }
 
     /// <summary>The ops are wrapped <c>save</c> / <c>clipRect</c> / … / <c>restore</c>, balanced.</summary>
@@ -299,10 +272,7 @@ public sealed class SvgViewportTests
     [InlineData("XMinYMax")]
     public void An_aspect_ratio_keyword_in_the_wrong_case_is_not_carried(string value)
     {
-        SvgTranslation translation = SvgHarness.Translate(
-            SvgHarness.Document(
-                """<rect width="10" height="10"/>""",
-                rootAttributes: $""" preserveAspectRatio="{value}" """));
+        SvgTranslation translation = Nested(value);
 
         translation.Outcome.ShouldBe(SvgOutcome.Unsupported);
         SvgHarness.OnlyFinding(translation).Construct.ShouldBe(
@@ -325,12 +295,14 @@ public sealed class SvgViewportTests
     {
         foreach (string value in new[] { align, $"{align} meet", $"{align} slice" })
         {
-            SvgTranslation translation = SvgHarness.Translate(
-                SvgHarness.Document(
-                    """<rect width="10" height="10"/>""",
-                    rootAttributes: $""" preserveAspectRatio="{value}" """));
-
-            translation.Outcome.ShouldNotBe(SvgOutcome.Unsupported, value);
+            Nested(value).Outcome.ShouldNotBe(SvgOutcome.Unsupported, value);
         }
     }
+
+    /// <summary>A 100 × 50 viewBox in a 60 unit square viewport of its own, one unit to the point.</summary>
+    private static SvgTranslation Nested(string ratio) => SvgHarness.Translate(
+        SvgHarness.Document(
+            $"""<svg width="60" height="60" viewBox="0 0 100 50" preserveAspectRatio="{ratio}"><rect width="100" height="50"/></svg>""",
+            viewBox: "0 0 60 60"),
+        frame: SixtySquare);
 }

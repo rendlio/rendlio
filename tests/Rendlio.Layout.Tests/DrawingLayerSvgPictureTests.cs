@@ -22,8 +22,8 @@ namespace Rendlio.Layout.Tests;
 /// <para>
 /// <b>The SVGs are minimal on purpose.</b> What the translator does with each construct is its own
 /// suite's subject (<c>SvgConstructTableTests</c>); what is under test here is what layer 7 does with
-/// the translator's answer. A 10 × 10 viewBox holding one red square maps onto a frame by
-/// <c>xMidYMid meet</c>, so where its path lands is arithmetic too.
+/// the translator's answer. A 10 × 10 viewBox holding one red square fills its frame, so where its
+/// path lands is arithmetic too.
 /// </para>
 /// </remarks>
 public sealed class DrawingLayerSvgPictureTests
@@ -50,6 +50,10 @@ public sealed class DrawingLayerSvgPictureTests
     internal const string SquareSvg =
         """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#FF0000"/></svg>""";
 
+    /// <summary>A square outline that loses nothing while its two scales agree.</summary>
+    private const string MitredSvg =
+        """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect x="1" y="1" width="8" height="8" fill="none" stroke="#0000FF" stroke-miterlimit="10"/></svg>""";
+
     /// <summary>
     /// A square outline at SVG's initial miter limit of 4 — §2.1.1's miter-limit row, approximated in
     /// place, the picture staying vector.
@@ -65,8 +69,8 @@ public sealed class DrawingLayerSvgPictureTests
     /// A carried SVG is drawn as its paths: the translator's own frame clip and fill, moved to the
     /// frame on the page, inside the page's block clip — and no <c>image</c> op, no <c>images[]</c>
     /// entry, though the picture carries a PNG fallback too. The frame is out of the viewBox's aspect,
-    /// so the initial fit letterboxes the square inside it, and that is the picture's one deviation:
-    /// one W4105 naming it, and the occurrence approximated (FS-01 §2.1.1's viewport rule).
+    /// and the square is stretched to fill it, as Excel's export stretches it (FS-01 §2.1.1's viewport
+    /// rule), so nothing is lost and nothing reported.
     /// </summary>
     [Fact]
     public void A_carried_svg_is_drawn_as_paths_inside_the_frame_and_block_clips()
@@ -81,33 +85,26 @@ public sealed class DrawingLayerSvgPictureTests
         ops[2].ShouldBeOfType<IrSaveOp>();
 
         // The frame is (56.25, 20, 112.5, 40) in sheet points, so (106.65, 74, 112.5, 40) on the page;
-        // §2.1.1's frame clip is unconditional, and with the default overflow the viewport — 40 pt
-        // square, centred: (112.5 - 40) / 2 = 36.25 in — clips inside it.
+        // and the frame is the picture's one clip.
         IrRect clip = ops[3].ShouldBeOfType<IrClipRectOp>().Rect;
-        clip.X.ShouldBe(BodyLeftPt + ColumnPt + 36.25, 1e-9);
+        clip.X.ShouldBe(BodyLeftPt + ColumnPt, 1e-9);
         clip.Y.ShouldBe(BodyTopPt + RowPt, 1e-9);
-        clip.W.ShouldBe(40.0, 1e-9);
+        clip.W.ShouldBe(112.5, 1e-9);
         clip.H.ShouldBe(40.0, 1e-9);
 
         IrFillPathOp fill = ops[4].ShouldBeOfType<IrFillPathOp>();
         fill.Rgba.ShouldBe(0xFF0000FFu);
-        Bounds(fill.Path).ShouldBe((clip.X, clip.Y, clip.X + 40.0, clip.Y + 40.0), new BoundsComparer(1e-9));
+        Bounds(fill.Path).ShouldBe((clip.X, clip.Y, clip.X + 112.5, clip.Y + 40.0), new BoundsComparer(1e-9));
 
         laid.Result.Ir.Pages[0].Ops.OfType<IrImageOp>().ShouldBeEmpty();
         laid.Result.Ir.Images.ShouldBeEmpty();
         IrValidator.Validate(laid.Result.Ir).Errors.ShouldBeEmpty();
 
-        FeatureEntry entry = laid.Report.Feature(Features.F_IMG_Svg, FeatureStatus.Approximated).ShouldNotBeNull();
+        FeatureEntry entry = laid.Report.Feature(Features.F_IMG_Svg, FeatureStatus.Rendered).ShouldNotBeNull();
         entry.Count.ShouldBe(1);
         entry.Locations.ShouldHaveSingleItem().ObjectId.ShouldBe("Icon");
         OnlyOccurrence(laid.Report).ShouldBe(Features.F_IMG_Svg);
-        laid.Report.Warnings
-            .Where(static warning => warning.Code.StartsWith("W41", StringComparison.Ordinal))
-            .ShouldHaveSingleItem()
-            .Message.ShouldBe(
-                "SVG picture 'Icon': construct 'preserveAspectRatio' not carried as written; the frame's aspect is "
-                + "not the viewBox's, and the initial xMidYMid meet keeps the viewBox's, so the picture is "
-                + "letterboxed inside the frame rather than stretched onto it (FS-01 §2.1.1's viewport rule).");
+        laid.Report.Warnings.ShouldNotContain(static warning => warning.Code.StartsWith("W41", StringComparison.Ordinal));
     }
 
     /// <summary>
@@ -147,102 +144,62 @@ public sealed class DrawingLayerSvgPictureTests
             two[at + 1].ShouldBe(one[at + 1] - 680.0, 1e-9);
         }
 
-        // The frame is 112.5 × 80 against a square viewBox, so the initial fit letterboxes it: the
-        // picture's one deviation, reported once although two pages draw it.
-        laid.Report.Feature(Features.F_IMG_Svg, FeatureStatus.Approximated).ShouldNotBeNull().Count.ShouldBe(1);
-        laid.Report.Warnings(ParseWarnings.SvgConstructNotCarried).ShouldHaveSingleItem().Message
-            .ShouldContain("construct 'preserveAspectRatio'");
+        // One occurrence, although two pages draw it.
+        laid.Report.Feature(Features.F_IMG_Svg, FeatureStatus.Rendered).ShouldNotBeNull().Count.ShouldBe(1);
         laid.Report.Warnings(ShapeWarnings.FrameCutByPageBreak).ShouldHaveSingleItem();
     }
 
     /// <summary>
-    /// The viewport rule's letterbox is reported from FS-08 §6's quantum up, 1e-4 pt — the smallest
-    /// difference the IR itself can hold between a letterboxed fit and a stretched one. A one-cell
-    /// anchor states its extent in EMU, 1/12 700 pt, so one EMU of difference falls under the quantum
-    /// and two clear it.
+    /// One width cannot be two: a stroke in a frame out of the viewBox's aspect has one width per axis,
+    /// and the picture says so once they are further apart than FS-08 §6's quantum, 1e-4 pt, the
+    /// smallest difference the IR can hold. A one-cell anchor states its extent in EMU, 1/12 700 pt.
     /// </summary>
     /// <param name="extraEmu">How much taller than wide the frame is, EMU.</param>
-    /// <param name="reported">Whether the letterbox is reported.</param>
+    /// <param name="reported">Whether the stroke's width is reported.</param>
     [Theory]
     [InlineData(0, false)]
-    [InlineData(1, false)]
-    [InlineData(2, true)]
-    public void A_letterbox_is_reported_from_the_irs_own_quantum_up(int extraEmu, bool reported)
+    [InlineData(12, false)]
+    [InlineData(13, true)]
+    [InlineData(127_000, true)]
+    public void A_stretched_strokes_width_is_reported_from_the_irs_own_quantum_up(int extraEmu, bool reported)
     {
+        Dictionary<string, MediaImage> media = Media();
+        media[SquarePart] = Svg(SquarePart, MitredSvg);
         DrawingFrame frame = SvgPicture("Icon", SquarePart, column0: 1, row0: 1, widthPt: 40.0, heightPt: 40.0);
         frame = frame with { Anchor = frame.Anchor with { Extent = new EmuVector(Emu(40.0), Emu(40.0) + extraEmu) } };
 
-        Laid laid = Lay(Sheet([Cell("A1")], frame));
+        Laid laid = Lay(Sheet([Cell("A1")], frame), media);
 
         laid.Report.Feature(Features.F_IMG_Svg, reported ? FeatureStatus.Approximated : FeatureStatus.Rendered)
             .ShouldNotBeNull().Count.ShouldBe(1);
-        laid.Report.Warnings(ParseWarnings.SvgConstructNotCarried).Count.ShouldBe(reported ? 1 : 0);
+        laid.Report.Warnings(ParseWarnings.SvgConstructNotCarried)
+            .Select(static warning => warning.Message.Contains("'stroke-width'", StringComparison.Ordinal))
+            .ShouldBe(reported ? [true] : []);
     }
 
     /// <summary>
-    /// A root that states its own <c>preserveAspectRatio</c> is the construct table's row, which the
-    /// translator reports — and it measures no letterbox, so the construct is named once and not twice,
-    /// however far the frame is from the viewBox's aspect.
+    /// A diagnose asks in FS-09 §5's box, the size the markup states: a one-cell picture at its
+    /// <c>xdr:ext</c> and a two-cell one at its own <c>a:xfrm/a:ext</c>. Authored at the size its span
+    /// lays out at, a stroked picture out of the viewBox's aspect earns the conversion's rows.
     /// </summary>
     [Fact]
-    public void A_stated_aspect_ratio_is_named_once_whatever_the_frame()
+    public void A_diagnose_judges_a_stroke_in_the_box_the_markup_states()
     {
-        Dictionary<string, MediaImage> media = Media();
-        media[SquarePart] = Svg(
-            SquarePart,
-            """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10" preserveAspectRatio="xMinYMin meet"><rect width="10" height="10" fill="#FF0000"/></svg>""");
+        Dictionary<string, MediaImage> media = StrokedMedia();
 
-        Laid laid = Lay(Sheet([Cell("A1")], SvgPicture("Icon", SquarePart, column0: 1, row0: 1, widthPt: 112.5, heightPt: 40.0)), media);
-
-        laid.Report.Feature(Features.F_IMG_Svg, FeatureStatus.Approximated).ShouldNotBeNull().Count.ShouldBe(1);
-        laid.Report.Warnings(ParseWarnings.SvgConstructNotCarried).ShouldHaveSingleItem().Message.ShouldBe(
-            "SVG picture 'Icon': construct 'preserveAspectRatio' not carried as written; the viewBox is fitted "
-            + "to the frame as the SVG specification states (FS-01 §2.1.1's viewport rule).");
-    }
-
-    /// <summary>
-    /// A root with no <c>viewBox</c> fits its intrinsic size the same way and is not judged: the
-    /// viewport rule's letterbox is about a stated viewBox, the case the oracle measured.
-    /// </summary>
-    [Fact]
-    public void An_svg_without_a_viewbox_is_not_judged_for_its_letterbox()
-    {
-        Dictionary<string, MediaImage> media = Media();
-        media[SquarePart] = Svg(
-            SquarePart,
-            """<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="#FF0000"/></svg>""");
-
-        Laid laid = Lay(Sheet([Cell("A1")], SvgPicture("Icon", SquarePart, column0: 1, row0: 1, widthPt: 112.5, heightPt: 40.0)), media);
-
-        laid.Report.Feature(Features.F_IMG_Svg, FeatureStatus.Rendered).ShouldNotBeNull().Count.ShouldBe(1);
-        laid.Report.Warnings(ParseWarnings.SvgConstructNotCarried).ShouldBeEmpty();
-    }
-
-    /// <summary>
-    /// A diagnose judges the letterbox in FS-09 §5's box, the size the markup states: a one-cell
-    /// picture at its <c>xdr:ext</c> and a two-cell one at its own <c>a:xfrm/a:ext</c>. Authored at
-    /// the size its span lays out at, a two-cell picture out of the viewBox's aspect earns the
-    /// conversion's rows, W4105 and all — the case every census picture is.
-    /// </summary>
-    [Fact]
-    public void A_diagnose_judges_the_letterbox_in_the_box_the_markup_states()
-    {
-        Dictionary<string, MediaImage> media = WideMedia();
-
-        Sheet oneCell = Sheet([Cell("A1")], SvgPicture("Wide", SquarePart, column0: 1, row0: 1, widthPt: 40.0, heightPt: 40.0));
+        Sheet oneCell = Sheet([Cell("A1")], SvgPicture("Tall", SquarePart, column0: 1, row0: 1, widthPt: 40.0, heightPt: 80.0));
         CompatibilityReport oneCellDiagnosis = Classified(oneCell, media);
         oneCellDiagnosis.Feature(Features.F_IMG_Svg, FeatureStatus.Approximated).ShouldNotBeNull().Count.ShouldBe(1);
         Rows(oneCellDiagnosis).ShouldBe(Rows(Lay(oneCell, media).Report));
 
-        // The span lays out at 112.5 × 80, which is where the picture was authored, and the 2 : 1
-        // viewBox fills 112.5 × 56.25 of it on both verbs.
+        // The span lays out at 112.5 × 80, which is where the picture was authored.
         Sheet twoCell = Sheet(
             [Cell("A1")],
             TwoCellSvg("Spanned", SquarePart, fromColumn0: 1, fromRow0: 1, toColumn0: 3, toRow0: 5, authored: (112.5, 80.0)));
         CompatibilityReport twoCellDiagnosis = Classified(twoCell, media);
         twoCellDiagnosis.Feature(Features.F_IMG_Svg, FeatureStatus.Approximated).ShouldNotBeNull().Count.ShouldBe(1);
-        twoCellDiagnosis.Warnings(ParseWarnings.SvgConstructNotCarried).ShouldHaveSingleItem().Message.ShouldContain(
-            "construct 'preserveAspectRatio' not carried as written; " + SvgPictureArm.LetterboxRule);
+        twoCellDiagnosis.Warnings(ParseWarnings.SvgConstructNotCarried).ShouldHaveSingleItem().Message
+            .ShouldContain("construct 'stroke-width'");
         Rows(twoCellDiagnosis).ShouldBe(Rows(Lay(twoCell, media).Report));
     }
 
@@ -250,13 +207,13 @@ public sealed class DrawingLayerSvgPictureTests
     /// The box is the authored extent and nothing else: a two-cell picture authored in the viewBox's
     /// aspect is graded <c>rendered</c> by a diagnose, though its span lays out out of aspect — FS-09
     /// §5's "the box either way", where the two verbs part — and one that states no extent is
-    /// translated in the one-point square and not judged, though the square would letterbox the 2 : 1
-    /// viewBox: a square that stands in for a size the file does not give states no aspect.
+    /// translated in the one-point square and its stroke not judged, though the square is out of the
+    /// 2 : 1 viewBox's aspect: a square that stands in for a size the file does not give states none.
     /// </summary>
     [Fact]
     public void A_diagnose_reads_the_authored_extent_and_judges_no_square()
     {
-        Dictionary<string, MediaImage> media = WideMedia();
+        Dictionary<string, MediaImage> media = StrokedMedia();
 
         Sheet inAspect = Sheet(
             [Cell("A1")],
@@ -674,15 +631,15 @@ public sealed class DrawingLayerSvgPictureTests
     }
 
     /// <summary>
-    /// <see cref="Media()"/> with the square's part holding a 2 : 1 viewBox instead, which every frame
-    /// not twice as wide as tall letterboxes.
+    /// <see cref="Media()"/> with the square's part holding a stroke in a 2 : 1 viewBox instead, which
+    /// every frame not twice as wide as tall draws at two widths.
     /// </summary>
-    private static Dictionary<string, MediaImage> WideMedia()
+    private static Dictionary<string, MediaImage> StrokedMedia()
     {
         Dictionary<string, MediaImage> media = Media();
         media[SquarePart] = Svg(
             SquarePart,
-            """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 5"><rect width="10" height="5" fill="#FF0000"/></svg>""");
+            """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 5"><rect x="1" y="1" width="8" height="3" fill="none" stroke="#0000FF" stroke-miterlimit="10"/></svg>""");
 
         return media;
     }

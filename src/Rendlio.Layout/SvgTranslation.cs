@@ -66,25 +66,7 @@ internal sealed record SvgFinding(string Construct, string ElementPath, FeatureS
 /// </param>
 /// <param name="Findings">The deviations, de-duplicated by construct, in first-met order.</param>
 /// <param name="Outcome">What happened to the picture as a whole.</param>
-/// <param name="Letterbox">
-/// How much of the frame the root's fit leaves unfilled, pt, when that fit is the initial
-/// <c>xMidYMid meet</c> of a stated <c>viewBox</c>: the frame's extent minus the viewBox's scaled
-/// extent, along the axis the uniform scale does not fill — whether the root leaves
-/// <c>preserveAspectRatio</c> to its initial value or spells that value out. <c>0</c> when the two
-/// aspects agree, when the root states any other <c>preserveAspectRatio</c> (which is a finding
-/// instead), when it has no <c>viewBox</c>, and when nothing is drawn.
-/// </param>
-/// <remarks>
-/// <para><b><paramref name="Letterbox"/> is a fact, not a finding</b>, because whether it is a
-/// deviation depends on the frame being the picture's own. FS-01 §2.1.1 keeps the specification's
-/// fit where Excel's exporter stretches the viewBox onto the frame, so a letterbox is exactly what a
-/// side-by-side export would show differently — but only against the picture's real frame, which the
-/// caller knows and the translator does not: a diagnose translates a picture whose markup states no
-/// extent into FS-09 §5's one-point square, whose aspect is no picture's. The caller grades it; the
-/// translator only measures it.</para>
-/// </remarks>
 internal sealed record SvgTranslation(
     IReadOnlyList<IrOp> Ops,
     IReadOnlyList<SvgFinding> Findings,
-    SvgOutcome Outcome,
-    double Letterbox = 0);
+    SvgOutcome Outcome);

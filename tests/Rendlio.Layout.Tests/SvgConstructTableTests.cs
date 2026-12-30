@@ -183,16 +183,14 @@ public sealed class SvgConstructTableTests
     }
 
     /// <summary>
-    /// <c>preserveAspectRatio</c> other than the default is carried per the specification, which is
-    /// not what Excel's exporter draws — so it is reported.
+    /// <c>preserveAspectRatio</c> other than the default, on a nested viewport, is carried per the
+    /// specification. Excel ignores the root's and nobody has measured a nested one, so it is reported.
     /// </summary>
     [Fact]
     public void A_non_default_aspect_ratio_is_approximated()
     {
-        SvgTranslation translation = SvgHarness.Translate(
-            SvgHarness.Document(
-                """<rect width="10" height="10"/>""",
-                rootAttributes: """ preserveAspectRatio="none" """));
+        SvgTranslation translation = SvgHarness.Body(
+            """<svg width="40" height="40" viewBox="0 0 10 5" preserveAspectRatio="none"><rect width="10" height="5"/></svg>""");
 
         translation.Outcome.ShouldBe(SvgOutcome.Approximated);
         SvgHarness.OnlyFinding(translation).Construct.ShouldBe(SvgConstructs.PreserveAspectRatio);
@@ -204,20 +202,18 @@ public sealed class SvgConstructTableTests
     [InlineData("xMidYMid")]
     public void The_default_aspect_ratio_spelled_out_is_rendered(string value)
     {
-        SvgTranslation translation = SvgHarness.Translate(
-            SvgHarness.Document("""<rect width="10" height="10"/>""", rootAttributes: $""" preserveAspectRatio="{value}" """));
+        SvgTranslation translation = SvgHarness.Body(
+            $"""<svg width="40" height="40" viewBox="0 0 10 5" preserveAspectRatio="{value}"><rect width="10" height="5"/></svg>""");
 
         translation.Outcome.ShouldBe(SvgOutcome.Rendered);
     }
 
-    /// <summary><c>overflow: visible</c> is honoured here and ignored by Excel's exporter.</summary>
+    /// <summary><c>overflow: visible</c> is honoured on a nested viewport, and reported.</summary>
     [Fact]
     public void Overflow_visible_is_honoured_and_reported()
     {
-        SvgTranslation translation = SvgHarness.Translate(
-            SvgHarness.Document(
-                """<rect x="-50" y="-50" width="10" height="10"/>""",
-                rootAttributes: """ style="overflow:visible" """));
+        SvgTranslation translation = SvgHarness.Body(
+            """<svg width="40" height="40" style="overflow:visible"><rect x="-50" y="-50" width="10" height="10"/></svg>""");
 
         translation.Outcome.ShouldBe(SvgOutcome.Approximated);
         SvgHarness.OnlyFinding(translation).Construct.ShouldBe(SvgConstructs.Overflow);

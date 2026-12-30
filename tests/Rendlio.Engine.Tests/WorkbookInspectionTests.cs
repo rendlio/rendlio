@@ -591,10 +591,9 @@ public sealed class WorkbookInspectionTests
 
     /// <summary>
     /// A two-cell SVG picture — the anchor every SVG picture of the template census has — reaches the
-    /// same rows and the same rung from both verbs when it is out of its viewBox's aspect: the
-    /// diagnose grades it in its own <c>a:xfrm/a:ext</c> (FS-09 §5's box), so it judges the
-    /// letterbox the conversion judges in the span, and both verbs report the picture
-    /// <c>approximated</c> with the same W4105 (RE-1254).
+    /// same rows and the same rung from both verbs when it is out of its viewBox's aspect: it fills its
+    /// frame as in Excel's own export (FS-01 §2.1.1's viewport rule), so a diagnose grades it
+    /// <c>rendered</c>, a conversion says nothing, and neither raises a W4105 (RE-1254).
     /// </summary>
     /// <remarks>
     /// Both fixtures anchor every picture one-cell, where the box is the anchor's own
@@ -615,21 +614,19 @@ public sealed class WorkbookInspectionTests
 
             Frames(diagnosed.Report).ShouldBe(Frames(converted.Report));
 
+            diagnosed.Report.Features
+                .Where(static entry => entry.Id == Features.F_IMG_Svg)
+                .ShouldHaveSingleItem()
+                .Status.ShouldBe(FeatureStatus.Rendered);
+            converted.Report.Features.ShouldNotContain(static entry => entry.Id == Features.F_IMG_Svg);
+
             foreach (CompatibilityReport report in new[] { diagnosed.Report, converted.Report })
             {
-                report.Features
-                    .Where(static entry => entry.Id == Features.F_IMG_Svg && entry.Status == FeatureStatus.Approximated)
-                    .ShouldHaveSingleItem()
-                    .Locations.ShouldHaveSingleItem().ObjectId.ShouldBe("Theme Leaf");
-
-                report.Warnings
-                    .Where(static warning => warning.Code == Rendlio.Ooxml.ParseWarnings.SvgConstructNotCarried)
-                    .ShouldHaveSingleItem()
-                    .Message.ShouldContain("construct 'preserveAspectRatio' not carried as written");
+                report.Warnings.ShouldNotContain(static warning => warning.Code == Rendlio.Ooxml.ParseWarnings.SvgConstructNotCarried);
             }
 
             ReportStatus file = converted.Outcome.Status;
-            file.ShouldBe(ReportStatus.Warnings);
+            file.ShouldBe(ReportStatus.Success);
             diagnosed.Status.ShouldBe(file);
             diagnosed.ExitCode.ShouldBe(file.ToExitCode());
         }

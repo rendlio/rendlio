@@ -188,7 +188,7 @@ internal static class PictureFramePainter
     /// <para>
     /// <b>An SVG picture is graded in the box FS-09 §5 gives every frame</b>
     /// (<see cref="ShapeFramePainter.StatedBox"/>), or in its one-point square when the picture states
-    /// no extent, whose aspect cannot be judged. The letterbox and the stroke-width grade read the
+    /// no extent, whose aspect cannot be judged. The stroke-width grade reads the
     /// box's proportions and the path-segment limit its size, so the two verbs differ over an SVG
     /// picture only where a two-cell anchor's span disagrees with the extent the picture was authored
     /// at, or where the picture states no extent at all.

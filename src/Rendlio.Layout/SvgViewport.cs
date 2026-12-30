@@ -7,10 +7,14 @@ namespace Rendlio.Layout;
 /// <param name="Slice">Whether the fit covers rather than fits; meaningless when not uniform.</param>
 internal readonly record struct SvgAspectRatio(int AlignX, int AlignY, bool Uniform, bool Slice)
 {
-    /// <summary>
-    /// <c>xMidYMid meet</c> — the initial value, and the one FS-01 §2.1.1 grades <c>rendered</c>.
-    /// </summary>
+    /// <summary><c>xMidYMid meet</c> — the initial value, which a nested viewport takes.</summary>
     internal static SvgAspectRatio Default { get; } = new(1, 1, true, false);
+
+    /// <summary>
+    /// Each axis on its own scale, so the viewBox fills the rectangle: what a picture's own root takes,
+    /// whatever it states (FS-01 §2.1.1's viewport rule).
+    /// </summary>
+    internal static SvgAspectRatio Stretched { get; } = new(1, 1, false, false);
 }
 
 /// <summary>
@@ -34,24 +38,14 @@ internal readonly record struct SvgViewportFit(
 /// given, under <c>preserveAspectRatio</c>.
 /// </summary>
 /// <remarks>
-/// <para><b>This is the one place FS-01 §2.1.1 chooses the specification over the oracle, and it
-/// says so.</b> Excel's exporter ignores <c>preserveAspectRatio</c> entirely — it always stretches
-/// the viewBox onto the frame in x and y independently, and clips to the viewport whatever
-/// <c>overflow</c> says. Following that would mean deforming every icon whose frame a user has
-/// since dragged out of square, to reproduce what reads as a defect rather than a rule. Both rows
-/// are graded <c>approximated</c> and report the deviation, so the choice is recorded rather than
-/// silent — and the construct is absent from real files in any case:
-/// <c>preserveAspectRatio</c> appears in none of the 35 census parts and <c>overflow</c> is
-/// <c>hidden</c> in all 35. What real files do carry is the initial value in a frame out of the
-/// viewBox's aspect, which this fit letterboxes; the walker measures that letterbox
-/// (<see cref="SvgTranslation.Letterbox"/>) and layer 7 reports it, because only layer 7 knows the
-/// frame is the picture's own (RE-1254).</para>
-/// <para><b>The clip rectangle is the viewBox's, not the viewport's.</b> §2.1.1's viewport
-/// paragraph says what <c>overflow: visible</c> buys in so many words — "content outside the
-/// viewBox is drawn" — so the rectangle <c>hidden</c> withholds is the viewBox, which under
-/// <c>meet</c> is the letterboxed inner rectangle and under <c>slice</c> is larger than the frame.
-/// Intersecting it with the frame gives the single <c>clipRect</c> the translator emits either
-/// way.</para>
+/// <para><b>The specification's fit is a nested viewport's, not the picture's.</b> Excel stretches a
+/// picture's viewBox onto the frame, whatever <c>preserveAspectRatio</c> says and whatever the frame's
+/// aspect is (FS-01 §2.1.1's viewport rule), so the root takes <see cref="SvgAspectRatio.Stretched"/>
+/// and its attribute is not read. A nested <c>svg</c> and a <c>symbol</c> take what they state.</para>
+/// <para><b>The clip rectangle is the viewBox's, not the viewport's</b>: what <c>overflow: visible</c>
+/// buys a nested viewport is the content outside its viewBox, so the rectangle <c>hidden</c> withholds
+/// is the viewBox, which under <c>meet</c> is smaller than the viewport and under <c>slice</c>
+/// larger.</para>
 /// </remarks>
 internal static class SvgViewport
 {
