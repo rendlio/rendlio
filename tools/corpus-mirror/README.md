@@ -1,13 +1,14 @@
 # corpus-mirror — putting the local corpus mirror back
 
 FS-13 §1.1 keeps `corpus/` out of git: the public corpus is real-world workbooks and authored ones,
-backed by blob storage with its own regime, and the local tree under `corpus/` is a working mirror.
+and the local tree under `corpus/` is a working mirror.
 That is the right call and it has one consequence nobody can work around — **a mirror exists only in
 the working copy that last wrote it, and a removed worktree takes it.** The gates FS-13 defines
 (`harness validate`, `harness intake`, `harness coverage`) are meaningless without one.
 
-These scripts put it back from what *is* committed. Neither ships anything, neither is referenced
-from `src/`, and no gate depends on either.
+**To have it back, `tools/real-workbooks/fetch.ps1` is enough**: the 360 workbooks with their records and Excel's
+PDFs of them are one file (RE-1910). The scripts here make them again from where they come from and from what *is*
+committed. Neither ships anything, neither is referenced from `src/`, and no gate depends on either.
 
 ## 0. `picture-transform-census.ps1` — how often a real file transforms a picture
 

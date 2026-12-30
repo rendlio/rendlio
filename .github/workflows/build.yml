@@ -19,11 +19,11 @@
 #   9. PDF/A-2b conformance (FS-07 §7): veraPDF over every PdfA2b fixture the suite emitted, at
 #      ZERO failed rules, with its report and failed-rule count uploaded as the `verapdf` artifact.
 #      veraPDF is GPL and Java and never becomes a dependency — `tools/verapdf-gate/README.md`.
-#  10. Merge freeze (FS-13 §4.2 rule 3): spec/merge-freeze.json says whether the last nightly corpus
-#      run left a band regression on main. This workflow is what ENFORCES it — a frozen marker fails
-#      the build, which blocks every pull request whose checks are required and reddens the next
-#      build of main. It cannot block a local fast-forward push, and neither the FS nor the harness
-#      README claims it can.
+#  10. Merge freeze (FS-13 §4.2 rule 3): spec/merge-freeze.json says whether a run of
+#      `harness run --nightly` left a band regression on main. Nothing on GitHub writes it: whoever
+#      takes that run commits it. This workflow is what ENFORCES it — a frozen marker fails the
+#      build. It cannot block a local fast-forward push, and neither the FS nor the harness README
+#      claims it can.
 #  11. The native recalc shim (FS-11 §5, ADR-019): the Rust crate under native/ is formatted,
 #      lint-clean, its own tests pass, the four engine features ADR-019 decision 2 disables are
 #      still off, and it links — built from the COMMITTED Cargo.lock with
@@ -35,9 +35,13 @@
 #      format-checked and run in a job of its own — `native/native.sln`, outside rendlio.sln
 #      because it FAILS rather than skips without the library. CONTRIBUTING.md "Build & test" carries
 #      the rule; the `native-lane` job carries it out.
+#  13. Likeness to Excel: every page of our own workbooks (spec/fixtures/REAL) against the PDF Excel
+#      printed of it, which lies beside it. Red when a page is worse than data/benchmarks/real-files.md
+#      says; the page of the run says which. The public test workbooks are measured every night
+#      (corpus-nightly.yml).
 #
-# This workflow needs NO secrets and NO cloud access. Keep it that way: anything that
-# needs Azure belongs in corpus-nightly.yml, anything that needs signing in release.yml.
+# This workflow needs NO secrets and NO cloud access. Keep it that way: anything that needs signing
+# belongs in release.yml.
 
 name: build
 
@@ -416,14 +420,14 @@ jobs:
           dotnet restore native/native.sln
 
       # FS-13 §4.2 rule 3's merge freeze, and the one thing in this repository that ENFORCES it.
-      # The nightly corpus run commits spec/merge-freeze.json when a file drops a band; while it says
-      # frozen, main is meant to be closed to merges until the regression is fixed, the baseline is
-      # legitimately re-approved (§2.4) or a waiver is recorded in spec/corpus-waivers.yaml.
+      # `harness run --nightly` writes spec/merge-freeze.json when a file drops a band; while the
+      # committed one says frozen, main is meant to be closed to merges until the regression is fixed,
+      # the baseline is legitimately re-approved (§2.4) or a waiver is recorded in
+      # spec/corpus-waivers.yaml.
       #
-      # First, and deliberately: a frozen main should cost seconds, not a full Release build. The
-      # marker is committed at `frozen: false` and no nightly has ever run — the job is disarmed
-      # behind NIGHTLY_ENABLED — so this step is inert today and is here so that it is already
-      # correct the day the freeze can be written.
+      # First, and deliberately: a frozen main should cost seconds, not a full Release build. No
+      # workflow writes the marker (corpus-nightly.yml writes nothing back), so it is a person's
+      # switch: the `likeness` job below is what stops a page from getting worse.
       #
       # THE READ IS ON ITS OWN LINE, AND THAT IS THE WHOLE OF WHETHER THIS GATE FAILS CLOSED.
       # `if [ "$(jq …)" = "true" ]` is FAIL-OPEN: jq's exit status is swallowed because the
@@ -452,7 +456,7 @@ jobs:
             echo "::error::main is FROZEN by FS-13 §4.2 rule 3: $(jq -r '.reason // "no reason recorded"' spec/merge-freeze.json)"
             jq -r '.files[]? | "  frozen by: \(.fileId) (\(.profile))"' spec/merge-freeze.json
             jq -r 'if (.confidentialFiles // 0) > 0 then "  and \(.confidentialFiles) confidential-tier regression(s), named only on the registered confidential store (FS-13 §1.6)" else empty end' spec/merge-freeze.json
-            echo "Fix the regression, re-approve the baseline through an oracle re-baseline (FS-13 §2.4), or record a waiver in spec/corpus-waivers.yaml; then set frozen to false in spec/merge-freeze.json. A nightly that re-measures every frozen pair and finds them clean does it by itself."
+            echo "Fix the regression, re-approve the baseline through an oracle re-baseline (FS-13 §2.4), or record a waiver in spec/corpus-waivers.yaml; then set frozen to false in spec/merge-freeze.json."
             exit 1
           fi
           echo "merge freeze: off."
@@ -742,7 +746,7 @@ jobs:
       # is checked against the digest committed in the fixture's own expected.pdf.sha256 — one
       # constant that THIS Linux job and the Windows gate assert against identically, which is what
       # a cross-OS compare has to be. §8's acceptance also names the corpus sample; the corpus is
-      # not in this repository (see corpus-nightly.yml's header), so the compare runs over this
+      # not in this repository (corpus-nightly.yml fetches it), so the compare runs over this
       # front's own fixtures and the suite asserts that §8's corpus half is NOT claimed.
       #
       # DO NOT READ THAT AS "nothing consumes the sample". It has been defined since 2026-12-04 —
@@ -768,12 +772,8 @@ jobs:
           if-no-files-found: warn
           retention-days: 90
 
-      # A filtered re-run of one assembly, so it gets its own directory: dropped into
-      # artifacts/test-results it would be a second result for Rendlio.Cli.Tests, and the gate
-      # above refuses a directory holding two runs (TRN009) precisely because no count in such a
-      # directory belongs to a single one. artifacts/test-results-retry is there for the same
-      # reason and exists only on the runs the RE-197 crash hit — it is the evidence that the
-      # retry happened, next to the results of the run that needed it.
+      # artifacts/test-results-retry exists only on the runs the RE-197 crash hit: it is the evidence
+      # that the retry happened, next to the results of the run that needed it.
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -783,3 +783,45 @@ jobs:
             artifacts/test-results
             artifacts/test-results-retry
           retention-days: 30
+
+  # What a change does to the pages, on every change: fifteen whole workbooks as people have them, all
+  # of their pages, against Excel's. The table in data/benchmarks is what the change says it prints; a
+  # page that is worse than that is red, and named, however little it moves the number of its workbook.
+  # A change that is meant to move pages publishes the table with it (tools/real-workbooks/README.md).
+  #
+  # No Excel and nothing to fetch: Excel's PDFs of these fifteen lie in the repository. Ours are made with
+  # the fonts the program brings along, so the numbers are the same here as on the computer that published.
+  likeness:
+    name: likeness
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          global-json-file: global.json
+
+      - name: Likeness — every page of our own workbooks against Excel's
+        run: |
+          mkdir -p artifacts/measure
+          echo '{}' > artifacts/measure/groups.json
+          pwsh tools/real-workbooks/run.ps1 -Store artifacts/measure -NoWorse
+
+      - name: Likeness — say it on the page of this run
+        if: ${{ !cancelled() }}
+        run: |
+          cat artifacts/real-workbooks/summary.md >> "$GITHUB_STEP_SUMMARY" \
+            || echo 'Nothing was measured: the step that failed says why.' >> "$GITHUB_STEP_SUMMARY"
+
+      # index.html: Excel's page on the left, ours on the right, the worst workbook first.
+      - name: Likeness — upload the pages side by side
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: likeness
+          path: |
+            artifacts/real-workbooks/index.html
+            artifacts/real-workbooks/summary.md
+            artifacts/real-workbooks/ours/**/*.webp
+          retention-days: 14

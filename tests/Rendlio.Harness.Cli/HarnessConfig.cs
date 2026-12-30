@@ -157,8 +157,7 @@ internal sealed record HarnessConfig(
 /// rejected. A config is the one file where a typo is silent by construction: every field here is a
 /// pin, and a pin nothing reads is a pin nobody moved.</para>
 /// <para><strong>No secret ever lives here.</strong> Not a storage key, not a SAS token, not a
-/// connection string. The corpus containers are reached with the workflow's federated OIDC identity
-/// (see <c>.github/workflows/corpus-nightly.yml</c>), and this file is committed.</para>
+/// connection string: this file is committed, and the public corpus needs none.</para>
 /// <para><strong><see cref="Load"/> checks one thing <see cref="Read"/> cannot.</strong> FS-13 §2.4
 /// step 5's pin-move guard resolves <c>oracle.reviewRef</c> against
 /// <c>docs/ops/rebaseline-log.md</c>, which is a second document and therefore needs a repo rather

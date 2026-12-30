@@ -125,33 +125,19 @@ artefact directory's contents rather than assuming them.
 counts below are what let the script tell the two apart. A FIXTURE run validates none of the
 declared ids, which is not a shortfall, and exits 0.
 
-## Both halves of §7's sentence, and which of them has actually run
+## Both halves of §7's sentence
 
 §7 names "every PdfA2b fixture **and the corpus sample**". One script answers either half; the
 difference is `-Documents` and nothing else.
 
-| Half | Documents | Who runs it | Has it run? |
-|---|---|---|---|
-| fixture | `artifacts/pdf-a2b` (the default) | `build.yml`, every push and pull request | yes, on every push |
-| corpus sample | `artifacts/pdf-a2b-corpus`, written by `harness pdfa-sample` | `corpus-nightly.yml`, after the blob fetch | **not in CI — that job is disabled**; taken locally once, 2026-12-09, 0 failed rules |
+| Half | Documents | Who runs it |
+|---|---|---|
+| fixture | `artifacts/pdf-a2b` (the default) | `build.yml`, every push and pull request |
+| corpus sample | `artifacts/pdf-a2b-corpus`, written by `harness pdfa-sample` | `corpus-nightly.yml`, every night |
 
-**The corpus half is wired in CI and unexecuted there, and those are different claims.** FS-13 `OPEN-20` was
-ruled on 2026-12-04 (RE-1155) and `spec/corpus-sample.json` is the sample: thirty-one public ids.
-FS-13 §7's twelfth verb renders them under `PdfProfile.PdfA2b` (RE-980) and
-`.github/workflows/corpus-nightly.yml` hands the directory to this script at the same
-zero-failed-rules bar. What has not happened is a run *in CI*: that job is disabled behind the repo
-variable `NIGHTLY_ENABLED` and still names a self-hosted `corpus` runner and a
-`CORPUS_STORAGE_ACCOUNT` that do not exist (FS-13 §4.2 — an operator lane, not a gap in this tree).
-It is in `corpus-nightly.yml` and never in `build.yml` because the corpus is git-ignored and a job
-has to fetch the mirror before it can render anything from it.
-
-**The bar itself has been taken once, locally, and that is a weaker claim than a gate.** On
-2026-12-09 (RE-980) the mirror was rebuilt from its committed record
-(`tools/corpus-mirror/rebuild-poi-batch-1.ps1` plus `CorpusBatchRegeneration`), `harness
-pdfa-sample` rendered all thirty-one ids under `ofl-only`, and this script validated them:
-**31 documents, 31 compliant, 0 failed rules, veraPDF 1.30.2**, `corpusSample.note` reading
-`CORPUS`. One operator's Windows box on one day is not a gate — nothing re-takes it when the engine
-changes, which is exactly what arming `NIGHTLY_ENABLED` would buy.
+`spec/corpus-sample.json` is the sample: thirty-one public ids (FS-13 `OPEN-20`, RE-1155). It is in
+`corpus-nightly.yml` and never in `build.yml` because the corpus is git-ignored, and a job has to fetch
+it before it can render anything from it.
 
 **`summary.json` says which half a run was, and counts rather than guesses.** Its `corpusSample`
 object carries the declaration's path, how many ids it declares, how many of them this run

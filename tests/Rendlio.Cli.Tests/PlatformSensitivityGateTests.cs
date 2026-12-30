@@ -224,11 +224,6 @@ public sealed class PlatformSensitivityGateTests
         // be re-read against the new topology, and `NonLinuxLegs` is where the re-reading is
         // recorded once it has happened.
         //
-        // Only the hosted-runner half is assertable. `corpus-nightly` runs on
-        // `[self-hosted, corpus]`, and no label in the YAML says what that box runs, so its OS is
-        // documented in §6 rather than pinned here — the same line Fs12Open4Tests draws around
-        // throughput.
-        //
         // EVERY `runs-on:` IS RESOLVED TO LITERALS, and one that cannot be resolved fails. Reading
         // the `runs-on:` line alone was this assertion's shape until RE-1182, and it is blind
         // exactly where it matters: `runs-on: ${{ matrix.os }}` puts the operating system in

@@ -432,9 +432,11 @@ paragraph's own reason: a schedule that goes red on its first run and every run 
 to ignore it. **Flipping it to blocking is the ruling's change and nothing else's.** The verb's exit
 code is already the blocking one; what that change moves is the flag.
 
-FS-13 §1.7 carries the same amendment. Its cadence word is still "weekly" in the row itself, which
-this section's last recommendation asks to become the nightly corpus workflow — that wording is
-part of §3's ruling and is not taken here.
+**Update 2026-12-30 (RE-1910): preconditions 2 and 3 are gone, and so is the step.** The nightly runs
+on GitHub's machines now and fetches the corpus without a runner or an account of ours. Precondition 1
+has not moved, and a step that says the same every night and can turn nothing red tests nothing, so it
+is out of `corpus-nightly.yml` until §3 is ruled. With the ruling it is one step after `validate`, and a
+blocking one.
 
 ## 5. What the steward is asked to return
 

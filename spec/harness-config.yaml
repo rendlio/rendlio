@@ -1,9 +1,8 @@
 # Rendlio Sheets differential harness — the pins a run is not allowed to choose for itself.
 # Read by `harness <verb>` (tests/Rendlio.Harness.Cli). Normative source: docs/FS/FS-13.
 #
-# NO SECRET EVER GOES IN THIS FILE. Not a storage key, not a SAS token, not a connection string.
-# The corpus containers are private and are reached with the workflow's federated OIDC identity
-# (.github/workflows/corpus-nightly.yml); this file is committed and the repo goes public at M2.
+# NO SECRET EVER GOES IN THIS FILE. Not a storage key, not a SAS token, not a connection string: it is
+# public, and the public corpus needs none (tools/real-workbooks/fetch.ps1).
 #
 # YAML rather than JSON for one reason: every value below is a pin whose movement is a reviewed
 # procedure, and the comment saying so has to travel with the value.

@@ -55,15 +55,8 @@
         entries that did render on disk. A FIXTURE run validates none of the declared ids and is not
         a shortfall; it exits 0.
 
-    WIRED IN CI IS NOT EXECUTED IN CI, and the corpus half has not been. That job is disabled behind
-    the repo variable NIGHTLY_ENABLED and still names a self-hosted `corpus` runner and a
-    CORPUS_STORAGE_ACCOUNT that do not exist (FS-13 §4.2, an operator lane). So no nightly has ever
-    taken the corpus half's bar. It HAS been taken locally, once, on 2026-12-09 (RE-980): the
-    mirror rebuilt from its committed record, all thirty-one ids rendered by `harness pdfa-sample`
-    under the `ofl-only` profile, and this script over them — 31 documents, 31 compliant, 0 failed
-    rules, veraPDF 1.30.2. That is one operator's box and not a gate, which is the whole reason
-    `summary.json` states which half a run was, and the README's
-    "What this gate does not cover" states what is left.
+    `summary.json` states which half a run was, and the README's "What this gate does not cover" states
+    what is left.
 
 .PARAMETER Documents
     The directory of PDF/A-2b documents to validate, searched recursively. Defaults to
@@ -386,10 +379,7 @@ $validatedIds = @($sampleIds | Where-Object {
         @($validated | Where-Object { $_.file.Contains($id, [StringComparison]::Ordinal) }).Count -gt 0
     })
 
-# Never "the nightly has verified this". `.github/workflows/corpus-nightly.yml` carries the corpus
-# half and is disabled behind NIGHTLY_ENABLED, with a self-hosted `corpus` runner and a
-# CORPUS_STORAGE_ACCOUNT that do not exist (FS-13 §4.2, an operator lane) — so a reader of this
-# field is told what THIS run measured and nothing about a run that has never happened.
+# What THIS run measured, and nothing about another one.
 #
 # A shortfall is a FAILURE and not just a note — see the exit below. The absent-declaration case is
 # deliberately NOT one: there is then no declared population to fall short OF, and failing the
@@ -402,7 +392,7 @@ if ($sampleIds.Count -eq 0) {
     $note = "$declarationPath is absent or declares no id, so this run cannot say which half of FS-07 section 7 it took"
 }
 elseif ($validatedIds.Count -eq 0) {
-    $note = 'the FIXTURE half of FS-07 section 7: no document in this run is rendered from the corpus sample. The corpus half runs in corpus-nightly.yml over artifacts/pdf-a2b-corpus, and that job is disabled'
+    $note = 'the FIXTURE half of FS-07 section 7: no document in this run is rendered from the corpus sample. The corpus half runs in corpus-nightly.yml over artifacts/pdf-a2b-corpus'
 }
 elseif ($validatedIds.Count -eq $sampleIds.Count) {
     $note = 'the CORPUS half of FS-07 section 7: every id the sample declares was validated in this run'

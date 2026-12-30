@@ -17,8 +17,27 @@ is there has workbooks that were not measured now; `-Fewer` says that they are m
 Only the first run needs Excel, and with it Windows. Excel's PDFs of our own workbooks are in the
 repository; those of the others stay in the store.
 
-The largest workbook, `PUB-0207` with 4,156 pages, takes 10 to 12 GB of memory to compare. Where there is less, it is
-named as not measured, and then there is no total.
+The largest workbook, `PUB-0207` with 4,156 pages, takes up to 12 GB of memory to compare on a computer with 64
+processors, and 5 GB on one with four. Where there is less, it is named as not measured, and then there is no total.
+
+`-NoWorse` ends with exit code 1 when a page is worse than the published table says: less alike by more than 0.5, or
+missing, or one too many, or when a word more is missing or too many. It goes by the page, since one spoiled page of a
+long workbook does not move the workbook's number. `summary.md` beside `index.html` says what is worse and what moved.
+
+## Without Excel, and on GitHub
+
+```
+pwsh tools/real-workbooks/fetch.ps1 -Store <a new folder outside the repository>
+pwsh tools/real-workbooks/run.ps1 -Store <the same folder>
+```
+
+`fetch.ps1` takes the public test workbooks and the PDFs Excel printed of them, one file of 280 MB, from the address in
+`stored.json`, and refuses another file than the one named there. That is enough for the number, on Windows and on
+Linux. For our own workbooks alone nothing has to be fetched: a folder with a `groups.json` that holds `{}` will do.
+
+GitHub does the second on every change (`.github/workflows/build.yml`, the job `likeness`) and the first every night
+(`corpus-nightly.yml`), both with `-NoWorse`. The page of the run says what is worse, and `index.html` with the pages
+side by side is in its artefact.
 
 ## Which workbooks
 
@@ -33,7 +52,8 @@ named as not measured, and then there is no total.
 The first two make the number, so that anybody can repeat it. The others stand beside it, each group by itself.
 
 `groups.json` in the store says where they lie, and has to be there; each folder may be left out, and `{}` means:
-only our own. A folder it names has to be there too. Otherwise the number would be one over fewer workbooks.
+only our own. A folder that is no whole path is one inside the store. A folder it names has to be there too. Otherwise
+the number would be one over fewer workbooks.
 
 ```json
 { "corpus": "<the folder with PUB-0001, PUB-0002, ...>", "gallery": "<a folder>", "private": "<a folder>" }

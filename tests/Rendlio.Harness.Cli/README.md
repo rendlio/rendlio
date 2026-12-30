@@ -155,7 +155,7 @@ All twelve verbs of FS-13 §7 parse, route and are implemented.
 | `harness coverage [--report <path>]` | implemented |
 | `harness oracle-export [--build <b>]` | implemented |
 | `harness rebaseline --old <b1> --new <b2>` | implemented — and refuses a corpus while RUBRIC §12 is unsigned (§9 below) |
-| `harness score --profile <p> [--ids …] [--jobs <n>] [--table <dir>]` | implemented — and refuses a corpus while RUBRIC §12 is unsigned (§10 below) |
+| `harness score --profile <p> [--ids …] [--jobs <n>] [--table <dir>] [--no-worse]` | implemented — and refuses a corpus while RUBRIC §12 is unsigned (§10 below) |
 | `harness pagecount [--ids …] [--profile <p>]` | implemented — step 1 and step 3's per-sheet compare only, and refuses a corpus while RUBRIC §12 is unsigned (§16 below) |
 | `harness run (--nightly or --smoke)` | implemented — and refuses a corpus while RUBRIC §12 is unsigned, through the scoring legs it is made of (§15 below) |
 | `harness competitors [--name <n>]` | implemented — and refuses while `tools/competitors.lock.json` pins nothing (§11 below) |
@@ -633,6 +633,12 @@ line of numbers on stdout, and "before -> after" against the table in `data/benc
 writes a second copy; `--table data/benchmarks` publishes. `--jobs <n>` files are measured side by side, an
 eighth of the processors unless given, and what is written does not depend on it.
 
+`--no-worse` asks one question of the exit code: 1 when a file is worse than in the table in
+`data/benchmarks/` (less alike by more than 0.5, more pages or words wrong, a worse band, or not measured any
+more), 0 when none is, 2 when there is no such table for the profile or a file could not be measured. What
+the rubric says about a single file is in the log and the table, and gives no 1. `corpus-nightly.yml` asks
+this every night.
+
 `RENDLIO_HARNESS_DATA=<dir>` takes `corpus/`, `oracle/` and `fonts/` from one place outside the checkout, so
 that several checkouts measure against the same files. `runs/` stays in the checkout.
 
@@ -1012,7 +1018,7 @@ scoring output may exist before the signatures. §12 was signed on 2026-11-27 (R
 was recorded; the file's comment there now states the signature and what nulling it again would do.
 
 **No secret ever goes in that file** — not a storage key, not a SAS token, not a connection string.
-The corpus containers are reached with the nightly workflow's federated OIDC identity.
+The public corpus is fetched without one (`tools/real-workbooks/fetch.ps1`).
 
 ## 14. Fixtures
 
@@ -1042,7 +1048,9 @@ directory under it validates clean.
 
 ## 15. `harness run` — FS-13 §4.1, §4.2, §7
 
-FS-13 §4's two CI gates, as one verb with two mutually exclusive modes.
+FS-13 §4's two band gates, as one verb with two mutually exclusive modes. No workflow runs either: both
+measure under both font profiles, and Microsoft's fonts are on no machine of GitHub's. What runs there on
+every change and every night holds the pages against the published tables (FS-13 §4).
 
 | | `--nightly` (§4.2) | `--smoke` (§4.1 rule 2) |
 |---|---|---|
@@ -1051,7 +1059,6 @@ FS-13 §4's two CI gates, as one verb with two mutually exclusive modes.
 | comparison | §4.2 rules 2–3 against `spec/corpus-baseline.json` | identical |
 | budget | none | under 10 minutes, `HRN018` past it |
 | writes back | the baseline (rule 4), `spec/merge-freeze.json`, `runs/nightly/issue.md` | nothing outside `runs/smoke/` |
-| workflow | `corpus-nightly.yml` | `corpus-smoke.yml` |
 
 **One comparison, deliberately.** A PR gate judging bands by a different rule than the nightly would
 fail what the nightly passes, so `NightlyGate` is the arithmetic in both and the mode decides only
@@ -1084,9 +1091,9 @@ ordinal, so the auto-update diff a reviewer reads shows the bands that moved and
   **fail-closed**: a marker that is missing, malformed or carries a non-boolean `frozen` fails the
   build too, because a freeze state nobody can parse is not a state anybody may build past. That is a
   property of *how* the value is read — jq's exit status has to reach `set -e`, which it does not
-  when the read sits inside a `[` test — so `SmokeWorkflowTests` pins the shape and not merely the
-  presence of the step.
-- **Signals:** the auto-filed issue, and the marker itself in a reviewer's diff.
+  when the read sits inside a `[` test — so `MergeFreezeStepTests` pins the shape and not merely
+  the presence of the step.
+- **Signals:** the marker itself in a reviewer's diff.
 - **Does not touch:** a local fast-forward push. That is how `main` is merged today, and no file in
   this repository can intercept one. Written down because a freeze believed to be stronger than it
   is is worse than one nobody claims.
@@ -1388,14 +1395,9 @@ typed, so deleting it wholesale would make a mistyped one destructive.
 
 ### Where it runs
 
-`.github/workflows/corpus-nightly.yml`, after the blob fetch — never `build.yml`, which has no
-corpus checkout. **That job is disabled and the step has therefore never executed:**
-`NIGHTLY_ENABLED` is unset and it still names a self-hosted `corpus` runner and a
-`CORPUS_STORAGE_ACCOUNT` that do not exist (FS-13 §4.2, an operator lane). The step is *written* —
-`NightlyWorkflowTests` replays its command line through this project's own parser, so it is a line
-this build can carry out — and FS-07 §7, this gate's README and the gate's own `summary.json` all say
-"wired, unexecuted in CI" rather than claiming a nightly has taken the bar.
+`.github/workflows/corpus-nightly.yml`, every night, after the corpus is fetched — never `build.yml`,
+which has no corpus. `NightlyWorkflowTests` replays its command line through this project's own parser, so it
+is a line this build can carry out.
 
 Two further preconditions are the runner's and are worth stating because they are invisible from
-here: the job needs `pwsh` 7 and a `java` on `PATH` for the gate step, neither of which a
-self-hosted runner has by default.
+here: the job needs `pwsh` 7 and a `java` on `PATH` for the gate step. GitHub's Linux machines have both.

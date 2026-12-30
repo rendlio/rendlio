@@ -43,8 +43,8 @@ existing issues for "OPEN-" before picking one).
 
 <!-- Render the probe on the Excel-oracle rig (FS-13). Record the exact Excel
      build/version — behaviour can differ between builds — and capture the print output
-     (PDF and/or screenshots). Reference renders are stored with the corpus in Azure
-     Blob (see .github/workflows/corpus-nightly.yml), not in this repo. -->
+     (PDF and/or screenshots). Excel's PDFs of the public test workbooks are one file
+     beside this repo (tools/real-workbooks/stored.json), not in it. -->
 
 - Excel build/version used:
 - [ ] Reference output captured and stored with the corpus

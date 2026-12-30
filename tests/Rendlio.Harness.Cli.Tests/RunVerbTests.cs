@@ -914,17 +914,13 @@ public sealed class RunVerbTests
     }
 
     [Theory]
-    [InlineData(".github/workflows/corpus-nightly.yml", "run --nightly")]
-    [InlineData(".github/workflows/corpus-smoke.yml", "run --smoke")]
-    public void The_command_line_the_workflow_writes_reaches_the_gate_through_the_real_entry_point(
-        string workflow,
-        string invocation)
+    [InlineData("--nightly")]
+    [InlineData("--smoke")]
+    public void A_typed_command_line_reaches_the_gate_through_the_real_entry_point(string mode)
     {
-        // The argv comes OUT OF THE WORKFLOW, not out of this file. NightlyWorkflowTests and
-        // SmokeWorkflowTests prove those lines parse; the rows above prove the verb behaves. What
-        // neither says is that `Program.Run` composes the two — the dispatcher, the corpus
-        // resolution, the config load and the verb — for the exact line a scheduled job will type.
-        string[] args = [.. WorkflowInvocation(workflow, invocation)];
+        // The rows above prove the verb behaves. What none of them says is that `Program.Run` composes
+        // the dispatcher, the corpus resolution, the config load and the verb.
+        string[] args = [Verbs.RunVerb, mode];
 
         using var repo = new SyntheticRepo(signed: false);
         repo.WriteEntry(Smoke, SyntheticRepo.IdenticalPair);
@@ -940,28 +936,6 @@ public sealed class RunVerbTests
         run.Stderr.ShouldContain("RUBRIC §12 is unsigned as far as this repository records it");
         run.Stderr.ShouldContain("no band was produced");
         run.Stdout.ShouldBeEmpty();
-    }
-
-    /// <summary>The named invocation's arguments, confirmed against the workflow that writes them.</summary>
-    /// <param name="workflow">The workflow, repo-relative.</param>
-    /// <param name="invocation">The command line, as the workflow writes it after the <c>--</c>.</param>
-    /// <returns>Its arguments, verb first.</returns>
-    /// <remarks>
-    /// The confirmation is what makes this the workflow's line rather than a copy of it: the theory
-    /// data is only a locator, and a workflow that stopped writing that exact line reddens here
-    /// instead of leaving this row exercising an invocation nothing runs.
-    /// </remarks>
-    private static string[] WorkflowInvocation(string workflow, string invocation)
-    {
-        File.ReadAllText(
-                Path.Combine(TestCorpus.RepoRoot, workflow.Replace('/', Path.DirectorySeparatorChar)))
-            .Replace("\r\n", "\n", StringComparison.Ordinal)
-            .ShouldContain(
-                "-- \\\n            " + invocation + "\n",
-                customMessage: $"{workflow} no longer runs `harness {invocation}` as its own "
-                    + "continuation line, so this row is no longer replaying what it runs.");
-
-        return [.. invocation.Split(' ', StringSplitOptions.RemoveEmptyEntries)];
     }
 
     [Theory]

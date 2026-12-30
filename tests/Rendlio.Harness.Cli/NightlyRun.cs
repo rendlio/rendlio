@@ -30,11 +30,10 @@ internal enum RunMode
 /// <c>spec/corpus-baseline.json</c> nor <c>spec/merge-freeze.json</c>: a PR branch that ratcheted
 /// the baseline would be a PR that raised its own bar, and one that froze main would let any branch
 /// stop the queue.</para>
-/// <para><strong>It files no issue and pushes no commit.</strong> Both are the workflow's, through
-/// the <c>gh</c> CLI and <c>git</c>. This project starts no process (its csproj states it), so what
-/// it does is write the documents those steps read: the gate verdict, the issue body, the job
-/// summary, the updated baseline and the freeze marker. Everything a reader of a red nightly needs
-/// is in a file on disk rather than in a shell line inside a YAML.</para>
+/// <para><strong>It files no issue and pushes no commit.</strong> This project starts no process (its
+/// csproj states it), so what it does is write documents: the gate verdict, the issue body, the summary,
+/// the updated baseline and the freeze marker. Whoever takes the run commits what is to stay. No workflow
+/// takes it: the one that runs every night asks <c>harness score --no-worse</c> (FS-13 §4.2).</para>
 /// <para><strong>What it answers today.</strong> <see cref="ScoreRun"/> refuses every corpus file
 /// with exit 2 before rendering anything — on RUBRIC §12's signature until 2026-11-27 (RE-1144), on
 /// the unpinned oracle build until the rig was commissioned the same day (RE-1143), and on FS-13

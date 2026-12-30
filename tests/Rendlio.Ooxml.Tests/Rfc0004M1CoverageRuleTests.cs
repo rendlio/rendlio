@@ -39,7 +39,6 @@ public sealed partial class Rfc0004M1CoverageRuleTests
     private const string Fs13 = "docs/FS/FS-13-corpus-oracle-harness.md";
     private const string Rfc0004 = "docs/rfc/0004-fs13-m1-coverage-rule.md";
     private const string FeaturesYaml = "spec/features.yaml";
-    private const string Workflows = ".github/workflows";
 
     private const string AppendixA = "## Appendix A";
 
@@ -82,9 +81,6 @@ public sealed partial class Rfc0004M1CoverageRuleTests
     /// suite has no business reddening on grammar — the list that follows the colon is what it reads.
     /// </remarks>
     private const string Fs13NoFixtureLead = "no fixture to be pointed at:";
-
-    /// <summary>The harness verb FS-13 §1.7 names as the enforcement of its own rule.</summary>
-    private const string CoverageVerb = "coverage";
 
     /// <summary>
     /// The prefix Appendix A's Class column gives its output-side rows — the PDF and PNG areas,
@@ -408,85 +404,6 @@ public sealed partial class Rfc0004M1CoverageRuleTests
     }
 
     /// <summary>
-    /// FS-13 §1.7's second finding, as this section's recommendation once it is carried out
-    /// (RE-650): the verb is a step in the nightly corpus workflow, after <c>validate</c>, and in no
-    /// other workflow.
-    /// </summary>
-    /// <remarks>
-    /// <para>Until RE-650 this row asserted the opposite — that no workflow invoked the verb at all —
-    /// as a tripwire that would red the day the schedule landed and point at the two paragraphs that
-    /// then stopped being true. It has fired and both were amended, so what it holds now is the shape
-    /// §4 recommended rather than the absence it recorded.</para>
-    /// <para><strong>Three claims, and the third is the one worth having.</strong> A second scheduled
-    /// workflow would have to duplicate the OIDC login and the two-container fetch to obtain the same
-    /// corpus, and would inherit the same preconditions — so "nowhere else" is §4's recommendation
-    /// and not a stylistic preference.</para>
-    /// </remarks>
-    [Fact]
-    public void The_coverage_verb_is_a_step_of_the_nightly_workflow_and_of_no_other()
-    {
-        string[] files = [.. Directory.EnumerateFiles(
-            Path.Combine(RepoPaths.Root, Workflows.Replace('/', Path.DirectorySeparatorChar)),
-            "*.yml")];
-        files.ShouldNotBeEmpty($"No workflows found under {Workflows}/ to scan.");
-
-        string nightlyPath = files.Single(static path =>
-            Path.GetFileName(path).Equals("corpus-nightly.yml", StringComparison.Ordinal));
-        string nightly = File.ReadAllText(nightlyPath);
-
-        // Positive control, kept from the tripwire this row replaces: a detector that had stopped
-        // matching anything would satisfy the "nowhere else" half by finding nothing anywhere.
-        foreach (string control in new[] { "validate", "run" })
-        {
-            Invocations(nightly, control).ShouldNotBeEmpty(
-                $"The verb detector no longer finds '{control}' in corpus-nightly.yml, so its "
-                + $"verdict on '{CoverageVerb}' is worth nothing. Fix the detector, not the count.");
-        }
-
-        Invocations(nightly, CoverageVerb).ShouldNotBeEmpty(
-            $"corpus-nightly.yml no longer invokes 'harness {CoverageVerb}'. {Fs13} §1.7 and "
-            + $"{Rfc0004} §4 both state that it does, and §1.7 names that check as the enforcement "
-            + "of its own rule.");
-
-        // After `validate`, which is where §4's recommendation puts it: the coverage matrix is
-        // computed from the sidecars, so a tree whose metadata does not describe it produces a gap
-        // report attributed to ids nobody can trust.
-        nightly.IndexOf("validate", StringComparison.Ordinal).ShouldBeLessThan(
-            nightly.IndexOf(CoverageVerb, StringComparison.Ordinal),
-            $"{Rfc0004} §4 puts the coverage step after `validate`.");
-
-        foreach (string path in files.Where(path => !string.Equals(path, nightlyPath, StringComparison.Ordinal)))
-        {
-            Invocations(File.ReadAllText(path), CoverageVerb).ShouldBeEmpty(
-                $"{Path.GetFileName(path)} invokes 'harness {CoverageVerb}'. {Rfc0004} §4 puts that "
-                + "step in corpus-nightly.yml and nowhere else: a second scheduled workflow would "
-                + "duplicate the OIDC login and the two-container fetch to obtain the same corpus.");
-        }
-    }
-
-    /// <summary>
-    /// Neither document still records the absence the row above used to assert.
-    /// </summary>
-    /// <remarks>
-    /// The half a wiring change gets wrong: the step lands, the tripwire is inverted, and two
-    /// paragraphs go on saying no workflow runs the verb. Both sentences are load-bearing — §1.7's is
-    /// the reason its own rule has never been enforced, and §4's is the whole of Ask B — so a stale
-    /// one is not a stale aside.
-    /// </remarks>
-    [Fact]
-    public void Neither_document_still_says_no_workflow_runs_the_verb()
-    {
-        Doc(Fs13).ShouldNotContain(
-            "No workflow runs it",
-            customMessage: $"{Fs13} §1.7 still records that no workflow runs `harness "
-                + $"{CoverageVerb}`; corpus-nightly.yml does.");
-
-        Doc(Rfc0004).ShouldNotContain(
-            "**No workflow in the tree invokes the verb.**",
-            customMessage: $"{Rfc0004} §4 still records Ask B's finding as live; the step exists.");
-    }
-
-    /// <summary>
     /// Self-check for the registry reader: every entry line must be understood, because each of
     /// the tests above answers "no disagreement" for an ID the reader silently dropped.
     /// </summary>
@@ -745,35 +662,6 @@ public sealed partial class Rfc0004M1CoverageRuleTests
         BacktickedId().Matches(text)
             .Where(static m => m.Groups["mark"].Success)
             .Select(static m => m.Groups["id"].Value);
-
-    /// <summary>
-    /// Every line of <paramref name="yaml"/> that invokes <paramref name="verb"/> as a command
-    /// word — the shape corpus-nightly.yml writes its own verbs in, either alone on a continued
-    /// line or straight after the <c>--</c> that ends dotnet's own arguments. Comments are skipped:
-    /// several workflows discuss "coverage" in prose, and none of that is an invocation.
-    /// </summary>
-    private static List<string> Invocations(string yaml, string verb)
-    {
-        List<string> found = [];
-
-        foreach (string line in yaml.Split('\n'))
-        {
-            string trimmed = line.Trim().TrimEnd('\r').TrimEnd('\\').TrimEnd();
-            if (trimmed.Length == 0 || trimmed.StartsWith('#'))
-            {
-                continue;
-            }
-
-            if (trimmed.Equals(verb, StringComparison.Ordinal)
-                || trimmed.StartsWith(verb + " ", StringComparison.Ordinal)
-                || trimmed.Contains("-- " + verb, StringComparison.Ordinal))
-            {
-                found.Add(trimmed);
-            }
-        }
-
-        return found;
-    }
 
     /// <summary>
     /// Asserts that <paramref name="pattern"/> matches <paramref name="text"/> at least once and

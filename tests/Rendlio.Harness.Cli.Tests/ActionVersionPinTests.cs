@@ -14,7 +14,7 @@ namespace Rendlio.Harness.Cli.Tests;
 /// merge-blocking build, and no gate here can see it coming: this repository has no dependency pull
 /// requests to try it on, so the automation's own run is the first one.</para>
 /// <para>Which is exactly how RE-1107 happened. An <c>azure/login</c> version literal in
-/// <see cref="SmokeWorkflowTests"/> failed the actions group's Test step; the test gate read
+/// one of this suite's classes failed the actions group's Test step; the test gate read
 /// <c>TRN008</c>, correctly refused to retry a genuine failure, and every step behind the suite —
 /// the CLI spec snapshot, the SBOM, veraPDF — was skipped. The shape that holds instead is the
 /// step's <em>presence</em>, <c>uses: owner/action@</c>, which

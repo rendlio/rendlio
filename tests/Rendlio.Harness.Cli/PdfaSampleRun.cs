@@ -132,8 +132,8 @@ internal static class PdfaSampleRun
                     + CorpusScanner.ConfidentialTierDirectory + "/<id>/ entry, so not one of the "
                     + sample.Ids.Count.ToString(CultureInfo.InvariantCulture) + " ids "
                     + CorpusSample.RelativePath + " names is here. FS-13 §1.1 keeps the corpus out"
-                    + " of git; a CI job fetches the mirror first"
-                    + " (.github/workflows/corpus-nightly.yml).");
+                    + " of git; tools/real-workbooks/fetch.ps1 fetches it, as"
+                    + " .github/workflows/corpus-nightly.yml does.");
             return Refused();
         }
 

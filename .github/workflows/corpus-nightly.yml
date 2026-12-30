@@ -1,416 +1,178 @@
-# corpus-nightly.yml — nightly corpus scoring against the RUBRIC bands
+# corpus-nightly.yml — every night, everything that can be held beside Excel's own PDFs
 #
-# DISABLED BY DEFAULT. Enable by setting the repository variable NIGHTLY_ENABLED=true
-# ONLY once (a) the self-hosted runner exists (MANAGER-TODO M1 row) — nightly volume
-# exhausts the private-repo free minutes in days, and (b) for corpus-nightly, because
-# the CONFIDENTIAL corpus must never land on GitHub-hosted runners.
+# build.yml measures our own workbooks on every change (its job `likeness`). This is the rest: the public test
+# workbooks too, every page of them, and page 1 of all 360. No Excel, no secret and no computer of ours is needed.
+# Excel printed the workbooks once; they and its PDFs are one file on GitHub, tools/real-workbooks/stored.json says
+# which, and GitHub's standard machines are free for a public repository.
 #
-# WHY THE CORPUS IS NOT IN THIS REPO
-# The corpus is real-world workbooks plus the Excel-oracle reference renders produced by
-# the oracle rig (FS-13). It cannot live in the repo: this repo is PUBLIC, the corpus
-# contains files we have no right to publish, and it is far
-# too large for git. It lives in a private Azure Blob container and is fetched at run
-# time using OIDC — no storage key, no SAS token, no secret of any kind is stored in
-# GitHub.
+# RED when a page is worse than data/benchmarks says, when something was not measured, or when a PDF/A document of the
+# corpus sample breaks a rule. The page of the run names the workbook, the page and what it lost. A red night opens one
+# issue; while that one is open the next red nights add none.
 #
-# HOW AUTHENTICATION WORKS (no secrets, by design)
-# The Entra app rendlio-github-oidc has NO client secret. azure/login exchanges this
-# job's GitHub OIDC token for an Azure token via the federated credential
-# gh-engine-main (subject repo:Rendlio/rendlio:ref:refs/heads/main), which ALREADY
-# EXISTS — the engine repo is pre-wired. Scheduled runs always execute on the default
-# branch, so the subject matches; running this workflow from any other branch fails
-# azure/login by design.
+# A page is better, and nobody published it? Then the night is green, says so, and guards the old number. Publish
+# (tools/real-workbooks/run.ps1 -Publish, harness score --table data/benchmarks), and it guards the new one.
 #
-# REQUIRED GITHUB REPOSITORY VARIABLES (Settings → Secrets and variables → Actions →
-# Variables). These are IDs, not secrets — they go in Variables, never in Secrets:
-#   AZURE_CLIENT_ID        = 00000000-0000-0000-0000-000000000000   (app rendlio-github-oidc)
-#   AZURE_TENANT_ID        = 00000000-0000-0000-0000-000000000000
-#   AZURE_SUBSCRIPTION_ID  = 00000000-0000-0000-0000-000000000000
-#   CORPUS_STORAGE_ACCOUNT = (not yet known — see below)
-#   NIGHTLY_ENABLED        = 'true' to arm this workflow (see the header note)
-# The operator sets the first three when creating the repo. The corpus storage account
-# does not exist yet: the operator creates it in <resource-group> (Switzerland North),
-# creates the two private containers `corpus-public` and `corpus-confidential`, uploads
-# the corpus + oracle renders, grants the CI service principal (object
-# 00000000-0000-0000-0000-000000000000) the "Storage Blob Data Reader" role on that
-# account — note: its existing Contributor role is control-plane only and does NOT
-# grant blob data read — and then sets CORPUS_STORAGE_ACCOUNT. Tracked in ops
-# docs/MANAGER-TODO.md.
-#
-# SCORING CONTRACT
-# The harness renders every corpus file, diffs it against the Excel-oracle reference
-# (FS-13), and assigns each file a band as defined in RUBRIC.md. It compares each
-# file's band against spec/corpus-baseline.json (committed), honouring the
-# steering-reviewed waivers in spec/corpus-waivers.yaml (also committed and reviewable).
-# Exit code 0 = no file below its baseline band; non-zero = at least one file dropped a
-# band, which fails this workflow. score.json (per-file bands + diff metrics; schema
-# owned by the harness) is always uploaded as an artifact.
-#
-# WRITE-BACK: A DIRECT COMMIT, NOT A PULL REQUEST (RE-650, FS-13 §4.2's amendment)
-# This header used to say the baseline was "ratcheted upwards by PR". It is not, and the
-# two FS rules are why. Rule 3 freezes merges to main NOW; rule 4 says band improvements
-# update the baseline AUTOMATICALLY. Both become "whenever somebody merges a bot's pull
-# request" under any other arrangement — a freeze that waits to be merged is not a
-# freeze. So this job commits spec/corpus-baseline.json and spec/merge-freeze.json
-# straight to main, which is what `contents: write` below is for, and which needs a
-# ruleset that admits the GitHub Actions app. If the push is refused the step fails
-# LOUDLY and the issue step still runs, so a freeze that could not be recorded is still
-# signalled. Nothing here can block a local fast-forward push — this repo's merges are
-# exactly that today, and FS-13 §4.2 and the harness README §15 both say so rather than
-# claiming an enforcement that is not real. What DOES enforce the marker is build.yml,
-# which reads it on every pull request and every push to main and fails while it is on.
-#
-# The paths and pins the two harness steps below need are NOT flags on the command line:
-# they live in spec/harness-config.yaml (FS-13 §1.2) so a reviewer can see the pinned
-# oracle build, the active font profiles, the baseline paths and the fixed
-# --reference-date in a committed, commented file rather than in a shell line. Exit codes
-# are FS-13 §4.2 — 0 pass, 1 gate failure, 2 infrastructure error — and are deliberately
-# NOT the engine's FS-10 §4 ladder, which collides with them on 1 and 2.
-#
-# score.json is per file, at runs/<engineVersion>/<profile>/<id>/score.json (FS-13 §1.2);
-# the single aggregate under data/benchmarks/ is a separate verb, `export-benchmarks`
-# (FS-13 §5), and is committed rather than uploaded. So the whole runs/ tree is what this
-# workflow archives.
+# NOTHING IS WRITTEN BACK. The tables change with the change that moves the pages, by the person who makes it.
+# Confidential workbooks are in none of this: they stay on their owner's computer (FS-13 §1.6), and the file that is
+# fetched holds public ones only.
 
 name: corpus-nightly
 
-# No schedule while the machine and the storage account it needs do not exist: a schedule would only
-# record one skipped run a day. Put it back (02:30 UTC) together with both.
 on:
+  schedule:
+    - cron: '30 2 * * *'   # every night, 02:30 UTC
   workflow_dispatch: {}
 
 permissions:
-  id-token: write   # mint the GitHub OIDC token that azure/login exchanges — no stored Azure credential exists
-  contents: write   # FS-13 §4.2 rules 3 and 4: commit the freeze marker and the ratcheted baseline to main
-  issues: write     # FS-13 §4.2 rule 3: auto-file the regression issue carrying the worstFindings
+  contents: read
 
 concurrency:
   group: corpus-nightly
   cancel-in-progress: false
 
 env:
-  AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
-  AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
-  AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-  CORPUS_STORAGE_ACCOUNT: ${{ vars.CORPUS_STORAGE_ACCOUNT }}
-  # Locked-mode restore. The switch is this repo's OWN, never the ambient GITHUB_ACTIONS:
-  # Dependabot's updater is a GitHub Actions run too, and a bump's restore has to be free to
-  # regenerate the lock files it just invalidated. Directory.Build.props carries the argument.
+  # Locked-mode restore, by this repository's own switch (Directory.Build.props says why).
   RENDLIO_LOCKED_RESTORE: 'true'
+  # Where the workbooks, Excel's PDFs and the fonts go, and where both measures read them.
+  RENDLIO_HARNESS_DATA: ${{ github.workspace }}/artifacts/measure
 
 jobs:
-  score:
-    # Armed only via repo variable NIGHTLY_ENABLED — see the header note for the two
-    # preconditions before flipping it.
-    if: ${{ vars.NIGHTLY_ENABLED == 'true' }}
-    # Must run on the trusted self-hosted runner (MANAGER-TODO M1 row): the
-    # confidential corpus must never land on GitHub-hosted runners.
-    runs-on: [self-hosted, corpus]
-    timeout-minutes: 180
+  # The number that counts: 56 whole workbooks, all of their pages. One workbook at a time: its pages are compared side by
+  # side already, so a second one would only take memory. Half an hour with four processors (measured on 2026-12-30).
+  every-page:
+    name: every page
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
     steps:
-      - name: Preflight — required repository variables
-        run: |
-          missing=0
-          for v in AZURE_CLIENT_ID AZURE_TENANT_ID AZURE_SUBSCRIPTION_ID CORPUS_STORAGE_ACCOUNT; do
-            if [ -z "${!v}" ]; then
-              echo "::error::Repository variable $v is not set — see the header comment of this workflow for who provides it and the exact values."
-              missing=1
-            fi
-          done
-          exit "$missing"
-
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           global-json-file: global.json
 
-      - name: Azure login (OIDC — no secret)
-        uses: azure/login@514eba5804f0f7e4d1ff10eb33856fe14bc5f3f2 # v2.3.2
+      - name: Fetch the public workbooks and Excel's PDFs of them
+        run: pwsh tools/real-workbooks/fetch.ps1 -Store "$RENDLIO_HARNESS_DATA"
+
+      - name: Every page of the real workbooks against Excel's
+        run: pwsh tools/real-workbooks/run.ps1 -Store "$RENDLIO_HARNESS_DATA" -Parallel 1 -NoWorse
+
+      - name: Say it on the page of this run
+        if: ${{ !cancelled() }}
+        run: |
+          cat artifacts/real-workbooks/summary.md >> "$GITHUB_STEP_SUMMARY" \
+            || echo 'Nothing was measured: the step that failed says why.' >> "$GITHUB_STEP_SUMMARY"
+
+      # index.html: Excel's page on the left, ours on the right, the worst workbook first. Public workbooks only.
+      - name: Upload the pages side by side
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          client-id: ${{ vars.AZURE_CLIENT_ID }}
-          tenant-id: ${{ vars.AZURE_TENANT_ID }}
-          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          name: every-page
+          path: |
+            artifacts/real-workbooks/index.html
+            artifacts/real-workbooks/summary.md
+            artifacts/real-workbooks/ours/**/*.webp
+          retention-days: 14
 
-      # Two containers: `corpus-public` (publishable tier; additionally released as a
-      # separate repository at M5) and
-      # `corpus-confidential` (permissioned user/partner files — this is why the
-      # job requires the trusted self-hosted runner).
-      #
-      # NEITHER CONTAINER EXISTS, and the confidential half is now doubly inert. FS-13 §1.6's
-      # confidential tier lives in the registered STORE (docs/CORPUS-INTAKE.md) — one
-      # directory on the operator's workstation, which no runner is — and a `confidential/`
-      # directory inside a checkout is never that tier on any machine: every entry in it takes
-      # HRN008 (RE-1274). So the fetch below would place files where nothing will score them, and
-      # `run --nightly` reads no store on any machine anyway, because a confidential file has no
-      # band baseline (FS-13 OPEN-34). Rewriting this step is the work of whichever change first
-      # has a container to fetch from; the whole job is still disabled behind NIGHTLY_ENABLED, the
-      # self-hosted `corpus` runner and a CORPUS_STORAGE_ACCOUNT that does not exist.
-      - name: Fetch corpus from Azure Blob (public + confidential)
+  # The second measure: page 1 of all 360, and the PDF/A half of the same workbooks.
+  first-page:
+    name: page 1 and PDF/A
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          global-json-file: global.json
+
+      - name: Fetch the public workbooks and Excel's PDFs of them
+        run: pwsh tools/real-workbooks/fetch.ps1 -Store "$RENDLIO_HARNESS_DATA"
+
+      # 51 MB from where each font is published; the script holds every file against the committed list.
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: fonts/.cache
+          key: ofl-only-${{ hashFiles('spec/font-profiles/ofl-only/*.lock.json') }}
+
+      - name: Fetch the open fonts page 1 is measured with
+        run: pwsh tools/font-profiles/fetch.ps1 -Destination "$RENDLIO_HARNESS_DATA/fonts/ofl-only"
+
+      # The harness starts the shipped program and is not built with it: two builds.
+      - name: Build the program and the harness
         run: |
-          mkdir -p corpus/public corpus/confidential
-          az storage blob download-batch \
-            --account-name "$CORPUS_STORAGE_ACCOUNT" \
-            --source corpus-public \
-            --destination corpus/public \
-            --auth-mode login \
-            --output none
-          az storage blob download-batch \
-            --account-name "$CORPUS_STORAGE_ACCOUNT" \
-            --source corpus-confidential \
-            --destination corpus/confidential \
-            --auth-mode login \
-            --output none
-          count=$(find corpus -type f | wc -l)
-          echo "Fetched $count corpus files."
-          if [ "$count" -eq 0 ]; then
-            echo "::error::Both corpus containers are empty — nothing to score."
-            exit 1
-          fi
+          dotnet build src/Rendlio.Cli -c Release
+          dotnet build tests/Rendlio.Harness.Cli -c Release
 
-      - name: Build harness
-        run: dotnet build tests/Rendlio.Harness.Cli -c Release
-
-      # AND the shipped CLI, which the step above does NOT produce. Every verb that renders a
-      # candidate starts `rendlio` as a process (FS-13 §3 step 1, §6.2's ICandidateAdapter), and
-      # tests/Rendlio.Harness.Pipeline deliberately carries no ProjectReference to src/Rendlio.Cli —
-      # RendlioSheetsCli.Binary states why: a byte factory that followed the code under test could
-      # not falsify it, so the binary is LOCATED rather than referenced and its absence is a named
-      # failure pointing at a build. That named failure is what this job would have hit the first
-      # time it got past the gates ahead of scoring, and it is what `pdfa-sample` below would hit
-      # today. One project rather than the solution: this job needs that binary and nothing else a
-      # solution build would produce.
-      - name: Build the CLI the candidate renders start
-        run: dotnet build src/Rendlio.Cli -c Release
-
-      # FS-13 §1.3: a missing or invalid sidecar is HRN005, the file is excluded and the run fails.
-      # Before scoring, not after: a corpus whose metadata does not describe it produces bands nobody
-      # can attribute, and the fetch above is exactly where a partial download shows up.
-      - name: Validate corpus sidecars
+      # FS-13 §1.3: before anything is measured, each workbook is the one its record describes.
+      - name: Validate the records of the workbooks
         run: |
           dotnet run --project tests/Rendlio.Harness.Cli -c Release --no-build -- \
-            validate \
-            --corpus corpus
+            validate
 
-      # FS-13 §1.7's coverage gate, and the weekly cadence that section plans. A nightly satisfies a
-      # weekly one a fortiori, which is why it is a step here rather than a second scheduled job —
-      # and it has to be here in any case, because the verb needs the corpus tree the fetch above
-      # produced and nothing else in CI has one.
-      #
-      # INFORMATIONAL, and that is FS-13 OPEN-18 rather than a softening. The M1 coverage row cannot
-      # be satisfied by any corpus — 39 of its 41 unreachable ids name behaviour no workbook can
-      # select — so `harness coverage` reports every gap and exits 1 today, and a gate that cannot
-      # pass must not be the thing that reddens a run whose job is to find fidelity regressions.
-      # Same arrangement, and same reason, as build.yml's "Fixture backlog toward G1". Flipping this
-      # to blocking is OPEN-18's change and moves this one line; the verb's exit code is already the
-      # blocking one.
-      - name: Feature-tag coverage (informational until FS-13 OPEN-18)
-        id: coverage
-        continue-on-error: true
+      - name: Page 1 of all 360 against Excel's (FS-13 §3.2)
+        id: score
         run: |
+          mkdir -p artifacts/page-1
+          set -o pipefail
           dotnet run --project tests/Rendlio.Harness.Cli -c Release --no-build -- \
-            coverage \
-            --corpus corpus \
-            --report artifacts/coverage.json
+            score --profile ofl-only --jobs 2 --no-worse --table artifacts/page-1 2>&1 \
+            | tee artifacts/page-1/score.log
 
-      # The FS-13 §7 grammar, verbatim. Exit codes are FS-13 §4.2 and NOT the engine's FS-10 §4
-      # ladder: 0 pass, 1 gate failure (a file dropped a band), 2 infrastructure error.
-      #
-      # `run --nightly` is the whole of §4.2 — full corpus, both font profiles, baseline comparison
-      # against spec/corpus-baseline.json honouring spec/corpus-waivers.yaml. It reads those paths
-      # from spec/harness-config.yaml rather than taking them as flags, which is what keeps the pins
-      # reviewable in a committed file.
-      #
-      # `continue-on-error` is NOT a licence for a red gate: this step's outcome is re-asserted as
-      # the job's verdict in the last step, and everything between the two exists to make a failure
-      # actionable — the freeze marker, the baseline write-back and the auto-filed issue. Without it
-      # a regression would fail the job here and none of §4.2 rule 3's consequences would run, which
-      # is the one failure mode the whole section is written to prevent.
-      #
-      # Exit 2 is the answer today and is the intended one. Which gate gives it has moved twice and
-      # the ordering has not: the rubric-signature gate answered until RUBRIC §12 was signed on
-      # 2026-11-27 (RE-1144), the oracle pin until the rig was commissioned the same day (RE-1143),
-      # and what refuses now is the gate behind both — FS-13 §2.5's font profile, whose fonts are not
-      # on this runner (FNT001). All three refuse every corpus
-      # file before anything is rendered and the verb says so in one line. The steps below all read
-      # the verb's own documents, and on a refusal it writes none — so a blocked run touches neither
-      # the baseline nor the marker.
-      - name: Score corpus against RUBRIC bands
-        id: gate
-        continue-on-error: true
+      - name: Say it on the page of this run
+        if: ${{ !cancelled() && steps.score.outcome != 'skipped' }}
         run: |
-          dotnet run --project tests/Rendlio.Harness.Cli -c Release --no-build -- \
-            run --nightly
-
-      # FS-07 §7's OTHER half. That section's checklist closes with "veraPDF (approved, CI only)
-      # runs on every PdfA2b fixture AND ON THE CORPUS SAMPLE; zero failed rules is the acceptance
-      # bar", and until FS-13 OPEN-20 was ruled (RE-1155) the second half had no operand — nothing
-      # in the tree said which files "the corpus sample" was. It is spec/corpus-sample.json now,
-      # thirty-one public ids, and these two steps are the emission and the verdict.
-      #
-      # HERE AND NOT IN build.yml, which has no corpus checkout, and after the fetch above for the
-      # same reason. The verb refuses a tree that does not hold every id the sample names, so a
-      # partial download is an exit 2 naming the missing ones rather than a zero-failed-rules pass
-      # over fewer documents than the bar is set over.
-      #
-      # NOT continue-on-error, and that costs nothing: every CONSEQUENCE step below is
-      # `if: always()`, so a hard failure here still runs FS-13 §4.2 rule 3's consequences — the
-      # summary, the baseline write-back, the auto-filed issue and all three uploads.
-      #
-      # The one step below that is NOT `if: always()` is the validator immediately after this one,
-      # and that is deliberate rather than an omission: a failed emission has written fewer
-      # documents than the sample declares, and §7's bar is set over the whole of it. The two agree
-      # instead of one leaning on the other — were the validator pointed at that directory anyway,
-      # verapdf-gate.ps1 counts the documents against spec/corpus-sample.json and exits 1 on the
-      # shortfall (note `PARTIAL`) rather than passing over a population nobody declared.
-      - name: Emit the corpus sample under PdfProfile.PdfA2b (FS-07 §7)
-        run: |
-          dotnet run --project tests/Rendlio.Harness.Cli -c Release --no-build -- \
-            pdfa-sample \
-            --corpus corpus \
-            --out artifacts/pdf-a2b-corpus
-
-      # The verdict is the validator's and never this repository's: veraPDF is GPL and Java,
-      # spec/dependency-policy.json records it as never-a-dependency, FS-00 §5 admits Java in CI
-      # only, and RENDLIO001 forbids Process.Start from src/Rendlio.*. Its own -Output, separate
-      # from build.yml's fixture-half run, so the two halves of §7's one sentence are two artefacts
-      # a reviewer can tell apart instead of one directory whose contents depend on which job wrote
-      # it last. An empty input directory is a FAILURE in that script rather than a pass.
-      #
-      # Two preconditions this job does not provide and the runner must: pwsh 7 and a java on PATH.
-      # Both are present on ubuntu-latest, where build.yml runs the same script; a self-hosted
-      # runner has neither by default. See the header note — this job has never executed.
-      - name: PDF/A-2b conformance — the corpus sample (FS-07 §7)
-        run: pwsh -File tools/verapdf-gate/verapdf-gate.ps1 -Documents artifacts/pdf-a2b-corpus -Output artifacts/verapdf-corpus
-
-      # Counts only, never a file's contents. This job scores the confidential tier too, and
-      # FS-13 §1.6 keeps those files out of public CI logs, artefacts and the scoreboard —
-      # aggregates may include them as counts and nothing else. The gate's own summary is written by
-      # the verb (runs/nightly/summary.md) and obeys the same rule at the row level.
-      - name: Job summary
-        if: always()
-        run: |
-          public=$(find runs -path '*/PUB-*/score.json' -type f 2>/dev/null | wc -l)
-          confidential=$(find runs -path '*/CNF-*/score.json' -type f 2>/dev/null | wc -l)
           {
-            echo '## Corpus nightly'
+            echo '## Page 1 of the 360 public test workbooks'
             echo
-            echo "Per-file score.json written: $public public, $confidential confidential."
-            echo
-            echo 'Bands and regressions are in the artefact below; the aggregate the scoreboard'
-            echo 'reads is a separate verb (`export-benchmarks`, FS-13 §5) and is committed.'
-            echo
-            if [ -f runs/nightly/summary.md ]; then
-              cat runs/nightly/summary.md
-            else
-              echo '_The gate wrote no summary: it judged nothing. Its own line above says why: one'
-              echo 'of the gates FS-13 puts ahead of a corpus run refused it, and that line names'
-              echo 'which. Deliberately not named here — it has moved twice already._'
-            fi
-            echo
-            echo "Coverage step (FS-13 §1.7, informational — OPEN-18): ${{ steps.coverage.outcome }}"
+            echo '```text'
+            sed -n '/^page 1: /,$p' artifacts/page-1/score.log
+            echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      # FS-13 §4.2 rules 3 and 4, made durable. The verb writes both files; this commits them.
-      # Nothing is committed on a run that judged nothing, because the verb writes nothing then —
-      # `git diff --quiet` is what makes that structural rather than a claim about the verb.
-      #
-      # The identity is the Actions bot, so a machine-authored commit says so by its author
-      # field alone.
-      - name: Commit the freeze marker and the ratcheted baseline (FS-13 §4.2)
-        id: writeback
-        if: always()
+      # FS-07 §7: veraPDF runs on every PDF/A document of the test suite, which build.yml does, and on the corpus
+      # sample, thirty-one of these workbooks (spec/corpus-sample.json). Zero failed rules in both.
+      - name: Emit the corpus sample as PDF/A-2b (FS-07 §7)
+        if: ${{ !cancelled() && steps.score.outcome != 'skipped' }}
         run: |
-          if git diff --quiet -- spec/corpus-baseline.json spec/merge-freeze.json; then
-            echo "no baseline movement and no change of freeze state; nothing to commit."
-            exit 0
-          fi
-          git config user.name  'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add spec/corpus-baseline.json spec/merge-freeze.json
-          git commit -m 'corpus nightly: FS-13 §4.2 baseline ratchet and freeze state'
-          if ! git push origin HEAD:main; then
-            echo "::error::the nightly could not push its FS-13 §4.2 write-back to main. The freeze is NOT recorded in the repository; the issue below is the only signal. Check that the main ruleset admits the GitHub Actions app."
-            exit 1
-          fi
+          dotnet run --project tests/Rendlio.Harness.Cli -c Release --no-build -- \
+            pdfa-sample --out artifacts/pdf-a2b-corpus
 
-      # FS-13 §4.2 rule 3's auto-filed issue, carrying the worstFindings. The body is a file the verb
-      # wrote — this project starts no process and formats no markdown in YAML — and it exists only
-      # on a run that froze, so the `-f` test is the condition rather than a second reading of the
-      # gate's exit code.
-      - name: File the regression issue (FS-13 §4.2)
-        if: always()
+      - name: PDF/A-2b conformance — the corpus sample (FS-07 §7)
+        if: ${{ !cancelled() && steps.score.outcome != 'skipped' }}
+        run: pwsh -File tools/verapdf-gate/verapdf-gate.ps1 -Documents artifacts/pdf-a2b-corpus -Output artifacts/verapdf-corpus
+
+      - name: Upload the table and the PDF/A report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: page-1-and-pdfa
+          path: |
+            artifacts/page-1
+            artifacts/verapdf-corpus
+          retention-days: 90
+
+  # Nobody looks at a scheduled run that nobody started. No label: `gh issue create` fails on one the repository does
+  # not have, and it has GitHub's own only.
+  say-it:
+    name: a red night opens an issue
+    needs: [every-page, first-page]
+    if: ${{ always() && github.event_name == 'schedule' && !(needs.every-page.result == 'success' && needs.first-page.result == 'success') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open the issue, unless it is open
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: The nightly comparison with Excel is red
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          if [ ! -f runs/nightly/issue.md ]; then
-            echo "the gate froze nothing, so there is no issue to file."
+          open=$(gh issue list --state open --limit 200 --json title --jq '[.[] | select(.title == env.TITLE)] | length')
+          if [ "$open" -gt 0 ]; then
+            echo 'the issue is open already.'
             exit 0
           fi
-          gh issue create \
-            --title "Corpus nightly: band regression (FS-13 §4.2)" \
-            --body-file runs/nightly/issue.md \
-            --label corpus-regression
-
-      # The verb's own gate verdict, as data. Public-tier rows only by construction (FS-13 §1.6) —
-      # the verb refuses to write a confidential id into any of these three and aborts under HRN008
-      # rather than producing an artefact nobody can recall.
-      - name: Upload the gate verdict
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: corpus-gate
-          path: |
-            runs/nightly/gate.json
-            runs/nightly/summary.md
-            runs/nightly/issue.md
-            artifacts/coverage.json
-          if-no-files-found: warn
-          retention-days: 90
-
-      # Public tier only, and only the score documents — never a candidate render. FS-13 §1.6:
-      # a confidential file may never appear in an artefact, and `runs/` holds both tiers side
-      # by side, so the glob and not the directory is what enforces it.
-      - name: Upload per-file scores (public tier)
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: corpus-score
-          path: runs/*/*/PUB-*/score.json
-          if-no-files-found: warn
-          retention-days: 90
-
-      # FS-07 §7's evidence pack for the corpus half: veraPDF's own machine-readable report and the
-      # failed-rule count as data. The documents themselves are NOT uploaded — the report names each
-      # one and the count is the verdict, so an artefact carrying thirty-one renders would be
-      # megabytes nobody reads. Public tier by construction (FS-13 §1.6): the sample states
-      # `"tier": "public"`, the verb refuses any other, and CorpusSmokeSetTests asserts every id.
-      - name: Upload the PDF/A-2b conformance report (corpus sample)
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: verapdf-corpus
-          path: artifacts/verapdf-corpus/
-          if-no-files-found: warn
-          retention-days: 90
-
-      # The gate's verdict IS the job's verdict, re-asserted after every consequence of a failure has
-      # been carried out. `continue-on-error` on the scoring step above is what let the freeze, the
-      # write-back and the issue run; without this step it would also let a regression pass as green,
-      # which is the hole the flag would otherwise open. Last, so nothing is skipped by it.
-      - name: The gate's verdict is the job's verdict
-        if: always()
-        env:
-          GATE_OUTCOME: ${{ steps.gate.outcome }}
-          WRITEBACK_OUTCOME: ${{ steps.writeback.outcome }}
-        run: |
-          rc=0
-          if [ "$GATE_OUTCOME" != "success" ]; then
-            echo "::error::harness run --nightly came back '$GATE_OUTCOME' (FS-13 §4.2: 1 = a band regressed, 2 = nothing was judged). The job summary and the corpus-gate artefact carry the detail."
-            rc=1
-          fi
-          if [ "$WRITEBACK_OUTCOME" != "success" ]; then
-            echo "::error::the FS-13 §4.2 write-back step came back '$WRITEBACK_OUTCOME'; the committed freeze state may not reflect this run."
-            rc=1
-          fi
-          exit "$rc"
+          gh issue create --title "$TITLE" --body "$RUN names the workbooks that are worse than \`data/benchmarks\` says, or what could not be measured. While this issue is open, further red nights add nothing here."

@@ -10,9 +10,8 @@ namespace Rendlio.Harness.Cli.Tests;
 /// <para><strong>Why this is not hypothetical for this binary.</strong> The rest of the tree builds
 /// with <c>InvariantGlobalization=true</c>; this project deliberately does not (its csproj says why
 /// — FS-13 §3 step 5a asks for Unicode NFC, which invariant mode does not perform), so
-/// <see cref="CultureInfo.CurrentCulture"/> here is live ICU data. §4.2's nightly runs on the
-/// self-hosted <c>[self-hosted, corpus]</c> runner, whose locale is not pinned by
-/// <c>corpus-nightly.yml</c>, by <c>spec/harness-config.yaml</c> or by anything else — and the whole
+/// <see cref="CultureInfo.CurrentCulture"/> here is live ICU data. §4.2's band gate runs on the
+/// computer of whoever takes it, whose locale nothing pins — and the whole
 /// vocabulary of §4.2 is dates: a waiver's expiry decides whether a regression fails the run, and
 /// the day the run executes on is written into the freeze marker and the auto-filed issue.</para>
 /// <para><strong>Why a real culture and not the clone <see cref="OracleCultureInvarianceTests"/>

@@ -7,20 +7,10 @@ namespace Rendlio.Harness.Cli.Tests;
 /// FS-13 §7 grammar.
 /// </summary>
 /// <remarks>
-/// <para>The rest of this suite proves the grammar behaves; nothing proved the one workflow that
-/// invokes it speaks that grammar. That gap is not hypothetical here: before this change the job ran
-/// <c>score --corpus … --baseline … --out …</c> against <c>tests/Rendlio.Harness</c> — three options
-/// §7 does not define, without the <c>--profile</c> it requires, against a project that has no entry
-/// point to run. Every part of it was impossible, and it survived because the job is disarmed
-/// (<c>NIGHTLY_ENABLED</c>) and because the two files were only ever read one at a time.</para>
-/// <para>So the invocation is replayed through <see cref="CommandLine.Parse"/> rather than matched as
-/// a string: a string match pins the spelling that happens to be committed, while a parse pins the
-/// property that matters — that the workflow's command line is one this build can carry out. The
-/// same arrangement <c>tools/sec-status.Tests/WeeklyWorkflowTests</c> and
-/// <c>tests/Rendlio.Fuzz.Tests/FuzzNightlyMatrixTests</c> use for their own workflows.</para>
-/// <para>Deliberately not asserted: the cron expression, the <c>NIGHTLY_ENABLED</c> arming, the
-/// missing <c>[self-hosted, corpus]</c> runner and the az-CLI OIDC fetch. Those are operator matters
-/// (FS-13 §4.2), and a test that pinned them would make an ops decision need a code change.</para>
+/// The rest of this suite proves the grammar behaves; nothing else proves that the workflow speaks it. The
+/// invocation is replayed through <see cref="CommandLine.Parse"/> and not matched as a string: what is pinned is
+/// that its command line is one this build can carry out. An earlier form of the job ran options the grammar does not
+/// define, against a project with no entry point, and nobody saw it because the job had never run.
 /// </remarks>
 public sealed class NightlyWorkflowTests
 {
@@ -59,9 +49,6 @@ public sealed class NightlyWorkflowTests
                     + "nothing, and the failure would name the command line rather than the corpus.");
             parsed.Invocation.ShouldNotBeNull($"`harness {line}` did not parse.");
 
-            // A verb that routes to exit 2 today is fine and expected — `run --nightly` lands with
-            // the FS-13 §3/§4 children. A verb §7 does not define is not: it would mean the workflow
-            // and the FS have diverged, which is the state this class exists to make loud.
             Verbs.Find(step.Arguments[0]).ShouldNotBeNull(
                 $"{Workflow} names verb '{step.Arguments[0]}', which FS-13 §7 does not define.");
         }
@@ -167,18 +154,16 @@ public sealed class NightlyWorkflowTests
     public void The_corpus_is_validated_before_it_is_scored()
     {
         // FS-13 §1.3: an invalid sidecar excludes the file and fails the run. Scored first, a corpus
-        // whose metadata does not describe it produces bands attributed to ids nobody can trust —
-        // and a partial blob fetch, which is what the step above these two does, shows up as exactly
-        // that. The order is the check; the workflow's own comment states it.
+        // whose metadata does not describe it produces numbers attributed to ids nobody can trust.
         List<HarnessStep> steps = HarnessSteps();
 
         int validate = IndexOfVerb(steps, "validate");
-        int nightly = IndexOfVerb(steps, "run");
+        int score = IndexOfVerb(steps, Verbs.ScoreVerb);
 
         validate.ShouldBeGreaterThanOrEqualTo(0, $"{Workflow} no longer validates the corpus at all.");
-        nightly.ShouldBeGreaterThanOrEqualTo(0, $"{Workflow} no longer scores the corpus at all.");
+        score.ShouldBeGreaterThanOrEqualTo(0, $"{Workflow} no longer scores the corpus at all.");
         validate.ShouldBeLessThan(
-            nightly,
+            score,
             $"{Workflow} must validate the sidecars before it scores against them.");
     }
 
@@ -243,162 +228,22 @@ public sealed class NightlyWorkflowTests
     }
 
     /// <summary>
-    /// The documents under <c>runs/</c> that may be uploaded whole, and the reason each may.
+    /// The measures are run so that a page worse than the published table ends the run red, on every change and every
+    /// night, and on GitHub's own machines: without a secret, a cloud, or a right to write into the repository.
     /// </summary>
-    /// <remarks>
-    /// FS-13 §1.6's rule is about what a confidential file's ROW may reach, and there are two ways to
-    /// satisfy it. A per-file tree like <c>runs/&lt;version&gt;/&lt;profile&gt;/&lt;id&gt;/</c> is
-    /// satisfied by the glob, because the id is in the path. The §4 gate documents are not: they are
-    /// one file per run, and what makes them safe is that <see cref="NightlyRun"/> composes them with
-    /// public rows and confidential COUNTS and writes every one of them through
-    /// <see cref="HarnessReports.Write(string, string)"/> — the public-mode overload, which refuses a
-    /// document carrying a confidential reference on every machine, registered store or not, because
-    /// a nightly reads no store (FS-13 <c>OPEN-34</c>). So they are listed here by name and the list
-    /// is the writer's own constants — a
-    /// fourth document appearing in an upload has to be added here deliberately, and the reason above
-    /// has to be true of it.
-    /// </remarks>
-    private static readonly string[] GuardedGateDocuments =
-    [
-        NightlyRun.GateFileName,
-        NightlyRun.SummaryFileName,
-        NightlyRun.IssueFileName,
-    ];
-
-    [Fact]
-    public void The_uploaded_artefact_names_the_public_tier_only()
+    [Theory]
+    [InlineData(".github/workflows/build.yml", "run.ps1 -Store artifacts/measure -NoWorse")]
+    [InlineData(Workflow, "run.ps1 -Store \"$RENDLIO_HARNESS_DATA\" -Parallel 1 -NoWorse")]
+    [InlineData(Workflow, "score --profile ofl-only --jobs 2 --no-worse")]
+    public void A_worse_page_ends_the_run_red_and_nothing_but_github_is_needed(string workflow, string asked)
     {
-        // FS-13 §1.6: a confidential file may never reach a public CI log, artefact or scoreboard,
-        // and `runs/` holds both tiers side by side. So the glob is what enforces the isolation, not
-        // the directory — HRN008 is the code for getting this wrong, and an upload is the one step
-        // that gets it wrong irreversibly.
-        string[] artefacts =
-        [
-            .. UploadedPaths(Read()).Where(path => path.Contains("runs", StringComparison.Ordinal)),
-        ];
+        string yaml = File.ReadAllText(Absolute(workflow));
 
-        // Self-check: no upload of the runs tree at all would make the assertion below pass over
-        // nothing, and this workflow's whole output is that tree.
-        artefacts.ShouldNotBeEmpty($"{Workflow} uploads nothing from the runs/ tree.");
-
-        foreach (string artefact in artefacts)
+        yaml.ShouldContain(asked);
+        foreach (string needed in (string[])["self-hosted", "secrets.", "azure/login", "contents: write"])
         {
-            bool guarded = GuardedGateDocuments.Any(name =>
-                artefact.EndsWith("runs/nightly/" + name, StringComparison.Ordinal));
-
-            (artefact.Contains("PUB-", StringComparison.Ordinal) || guarded).ShouldBeTrue(
-                $"{Workflow} uploads '{artefact}', which neither restricts itself to the public tier "
-                    + "nor is one of the §4 gate documents the harness writes through the isolation "
-                    + "guard. FS-13 §1.6 keeps confidential files out of artefacts.");
+            yaml.ShouldNotContain(needed);
         }
-    }
-
-    [Fact]
-    public void The_workflow_runs_the_section_1_7_coverage_verb()
-    {
-        // FS-13 §1.7 plans its weekly cadence as a step in THIS workflow rather than a second
-        // scheduled job, because the verb needs the corpus tree this job's blob fetch produces and
-        // nothing else in CI has one. Informational until OPEN-18 — which is a `continue-on-error`
-        // on the step and not a property of the verb, whose own exit code is already blocking.
-        List<HarnessStep> steps = HarnessSteps();
-
-        IndexOfVerb(steps, "coverage").ShouldBeGreaterThanOrEqualTo(
-            0,
-            $"{Workflow} no longer runs `harness coverage`; FS-13 §1.7 names this workflow as where "
-                + "that check is scheduled.");
-
-        Read().ShouldContain(
-            "continue-on-error: true",
-            customMessage: $"{Workflow}'s coverage step must not block while FS-13 OPEN-18 leaves the "
-                + "M1 row unsatisfiable by any corpus.");
-    }
-
-    [Fact]
-    public void The_write_back_and_the_issue_have_the_permissions_they_need()
-    {
-        // FS-13 §4.2 rules 3 and 4 commit two files and file an issue. A workflow that did the work
-        // and could not record it would leave a freeze nobody can see, which is worse than no freeze:
-        // the run would be red for a reason the repository does not carry.
-        string yaml = Read();
-
-        yaml.ShouldContain("contents: write");
-        yaml.ShouldContain("issues: write");
-        yaml.ShouldContain("git push origin HEAD:main");
-        yaml.ShouldContain(BandBaseline.RelativePath);
-        yaml.ShouldContain(MergeFreeze.RelativePath);
-        yaml.ShouldContain("gh issue create");
-        yaml.ShouldContain(
-            "runs/nightly/" + NightlyRun.IssueFileName,
-            customMessage: "the issue body is a document the verb wrote, not markdown built in YAML");
-    }
-
-    [Fact]
-    public void The_gates_exit_code_is_still_the_jobs_verdict()
-    {
-        // The scoring step carries `continue-on-error` so that FS-13 §4.2 rule 3's consequences — the
-        // freeze, the write-back, the issue — run at all on the run that needs them. That flag is a
-        // hole unless something re-asserts the outcome afterwards, and this pins that something does.
-        string yaml = Read();
-
-        yaml.ShouldContain("id: gate");
-        yaml.ShouldContain("steps.gate.outcome");
-        yaml.ShouldContain(
-            "The gate's verdict is the job's verdict",
-            customMessage: "a `continue-on-error` scoring step with nothing re-asserting its outcome "
-                + "is a nightly that reports a band regression as green.");
-    }
-
-    /// <summary>
-    /// Every <c>path:</c> an <c>upload-artifact</c> step names, block scalars included.
-    /// </summary>
-    /// <param name="yaml">The workflow.</param>
-    /// <returns>One entry per path.</returns>
-    /// <remarks>
-    /// A single-line <c>path:</c> and a <c>path: |</c> block are the same declaration to Actions and
-    /// have to be the same declaration here: a scan that read only the first would report an
-    /// unrestricted upload as absent the moment somebody added a second line to the step.
-    /// </remarks>
-    internal static IReadOnlyList<string> UploadedPaths(string yaml)
-    {
-        ArgumentNullException.ThrowIfNull(yaml);
-
-        var paths = new List<string>();
-        string[] lines = yaml.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
-
-        for (int index = 0; index < lines.Length; index++)
-        {
-            Match declaration = Regex.Match(lines[index], @"^(?<indent>\s*)path:\s*(?<value>.*)$");
-            if (!declaration.Success)
-            {
-                continue;
-            }
-
-            string value = declaration.Groups["value"].Value.Trim();
-            if (value.Length > 0 && !string.Equals(value, "|", StringComparison.Ordinal))
-            {
-                paths.Add(value);
-                continue;
-            }
-
-            int indent = declaration.Groups["indent"].Value.Length;
-            for (int item = index + 1; item < lines.Length; item++)
-            {
-                string line = lines[item];
-                if (line.Trim().Length == 0)
-                {
-                    continue;
-                }
-
-                if (line.Length - line.TrimStart().Length <= indent)
-                {
-                    break;
-                }
-
-                paths.Add(line.Trim());
-            }
-        }
-
-        return paths;
     }
 
     /// <summary>Every harness invocation in the workflow, in file order.</summary>
@@ -414,7 +259,7 @@ public sealed class NightlyWorkflowTests
         var steps = new List<HarnessStep>();
         foreach (Match match in Regex.Matches(
             joined,
-            @"dotnet run --project (?<project>\S+)(?<options>[^\n]*?) -- (?<args>[^\n]+)"))
+            @"dotnet run --project (?<project>\S+)(?<options>[^\n]*?) -- (?<args>[^\n]+?)(?: 2>&1.*)?\n"))
         {
             steps.Add(new HarnessStep(
                 match.Groups["project"].Value,

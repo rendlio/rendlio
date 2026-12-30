@@ -98,7 +98,7 @@ visual: merged header band, negative currency in red
 
 | `publishable` | Outcome |
 |---|---|
-| `yes` | **corpus-public candidate.** The public tier is published as a separate repository at M5 and must alone satisfy FS-13 §1.7's M1 coverage rule, so only files you may genuinely publish go here. |
+| `yes` | **corpus-public candidate.** The public tier is published with Excel's PDFs of it and must alone satisfy FS-13 §1.7's M1 coverage rule, so only files you may genuinely publish go here. |
 | `no` | **confidential hold — parked**, on every machine. A sweep allocates no id and moves no bytes, so there is nothing it can do with a confidential-tier candidate except say where it has to go: FS-13 §1.6's registered store, by hand, per `docs/CORPUS-INTAKE.md`. There is no shortcut for a friendly contributor. Its `permissionRef` is read differently on the registered machine — see §5. |
 
 A hold is still screened. A hostile file is worth knowing about whichever tier it was headed for.

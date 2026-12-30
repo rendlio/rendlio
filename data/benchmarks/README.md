@@ -89,30 +89,38 @@ measured beside the real workbooks and only counted there.
 
 ## Measuring it yourself
 
-The scores can be repeated from what is published, except for Excel's own PDFs, which need an Excel:
+No Excel is needed: the workbooks and the PDFs Excel printed of them are one file, which `fetch.ps1` puts into a
+folder outside the repository.
 
 ```bash
-pwsh -File tools/corpus-mirror/rebuild-poi-batch-1.ps1 -PoiPath <poi>/test-data/spreadsheet
-RENDLIO_WRITE_CORPUS=1 dotnet test tests/Rendlio.Harness --filter FullyQualifiedName~CorpusBatchRegeneration
-pwsh -File tools/font-profiles/fetch.ps1 -ProfileName ofl-only
-
-# Windows with a licensed Excel; into oracle/<build>/
-dotnet run --project tests/Rendlio.Harness.OracleRunner -- export
+export RENDLIO_HARNESS_DATA=<a new folder>
+pwsh tools/real-workbooks/fetch.ps1 -Store "$RENDLIO_HARNESS_DATA"
+pwsh tools/font-profiles/fetch.ps1 -Destination "$RENDLIO_HARNESS_DATA/fonts/ofl-only"
 
 dotnet build src/Rendlio.Cli
 dotnet run --project tests/Rendlio.Harness.Cli -- score --profile ofl-only
 ```
 
-The last command takes about a minute and a half and ends with one line of numbers and one line "before ->
-after" against the table here. Two runs over the same files give the same table, byte for byte. Each of the
-332 Excel documents we compared with itself came out at 100.
+The last command ends with one line of numbers and one line "before -> after" against the table here, and with
+`--no-worse` it fails when a file is worse than in it. Two runs over the same files give the same table, byte for
+byte. Each of the 332 Excel documents we compared with itself came out at 100.
+
+Excel's PDFs can be made anew on Windows with a licensed Excel
+(`dotnet run --project tests/Rendlio.Harness.OracleRunner -- export`), and the workbooks from where they come from
+([`tools/corpus-mirror`](../../tools/corpus-mirror/README.md)).
 
 The scoring survives the whole set. Two sentences that stood here said otherwise; a page too large to
 rasterise is refused by name (`HRN023`), and a file that takes longer than a quarter of an hour is given up
 by name (`HRN024`). In this run neither happened.
 
-It is not run every night yet: GitHub's machines have no Excel, and the comparison under Microsoft's fonts
-stops at the missing Aptos (`FNT003`).
+## On every change, and every night
+
+GitHub's own machines hold every change against [`real-files.md`](real-files.md), over our own fifteen workbooks
+(`.github/workflows/build.yml`, the job `likeness`), and every night over all 56 real workbooks and page 1 of the 360
+(`corpus-nightly.yml`). A run is red when a page is worse than the table says, and names it. So a change that is meant
+to make a page worse publishes the table with it.
+
+The comparison under Microsoft's fonts stops at the missing Aptos (`FNT003`).
 
 ## Confidential files
 

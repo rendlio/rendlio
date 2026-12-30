@@ -233,10 +233,6 @@ jobs:
       #
       # The names below are the contract: LockedRestoreSwitchTests derives the set of workflows that
       # restore on a pull request out of this directory and holds this step to naming exactly them.
-      # corpus-smoke.yml is the third `on: pull_request` file here and is deliberately not among
-      # them: it runs no restore of its own, its one building job is [self-hosted, corpus] behind a
-      # SMOKE_ENABLED nobody has set, and its arming step reads a pull_request payload a dispatch
-      # does not carry — so starting it would buy nothing today and misreport once armed.
       - name: Restart the checks
         if: steps.push.outputs.pushed == 'true'
         env:

@@ -67,8 +67,10 @@ dotnet test rendlio.sln               # unit + fixture tests
 dotnet format rendlio.sln --verify-no-changes   # .editorconfig gate; CI blocks on it
 ```
 
-`dotnet test tests/Rendlio.Harness` runs the corpus harness, which needs a local `corpus/` checkout
-that is not part of this repository (FS-13); CI runs it nightly where a corpus runner exists.
+**Likeness to Excel.** Every change is held against Excel's own PDFs of fifteen workbooks, page by page, and
+is red when a page is worse than `data/benchmarks/real-files.md` says. The same on your computer, without an
+Excel: `tools/real-workbooks/README.md`, "Without Excel". A change that is meant to move pages publishes that
+table with it.
 
 **SDK band.** `global.json` (`10.0.100`, `rollForward: latestFeature`) resolves to the newest 10.0.x
 feature band installed on the machine. SDK 10.0.3xx reports CA1825 on the test projects' collection
