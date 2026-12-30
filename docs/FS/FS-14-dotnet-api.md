@@ -75,7 +75,9 @@ public sealed class SheetsConversionResult
 fonts, as `SheetsReport…` types with the field names of FS-09 §2 written out. `ToJson()` gives the whole report, the
 bytes the command line writes with `--report`.
 
-`src/Rendlio.Sheets/PublicAPI.Unshipped.txt` is the full list. The build fails on a public member that is not in it.
+`src/Rendlio.Sheets/PublicAPI.Unshipped.txt` lists every public member that is written in the source, and the build fails
+on one that is not in it. The members the compiler writes for the record `SheetsConvertOptions` are not listed: its
+constructor, `with`, `==` and `Equals`.
 
 ## 4. Options
 

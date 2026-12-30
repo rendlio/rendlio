@@ -81,7 +81,8 @@ What does not work yet, or is not built:
 - a plain `dotnet build` does not produce the native library that evaluates the formulas in
   conditional-formatting rules. The releases carry it. Without it those rules are reported as not
   evaluated;
-- the `Rendlio.Sheets` .NET library API (M4) and the local HTTP service (M5) are specified, not built;
+- the `Rendlio.Sheets` .NET library (M4) is not published yet, and the local HTTP service (M5) is
+  specified, not built;
 - shapes the engine does not know are left out and reported, and more chart types come later (`M1S`,
   `M4`, `M6`);
 - macros, external-link refresh and other items marked `OUT` in `spec/features.yaml` are out of scope
