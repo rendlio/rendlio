@@ -1063,10 +1063,9 @@ dotnet run --project tests/Rendlio.Harness.Cli -- run --smoke
 ```
 
 Steps 1–3 are what step 4 needs. Steps 1 and 3 are one download as well: `tools/real-workbooks/fetch.ps1`
-brings the workbooks and Excel's PDFs of them for the pinned build. For §4.1's
-"both profiles" bind `ms-fonts` as well, which is possible since 2026-12-30
-(`spec/font-profiles/ms-fonts/README.md`); without its fonts `--smoke` refuses that half (`FNT001`,
-exit 2) rather than reporting a pass.
+brings the workbooks and Excel's PDFs of them for the pinned build. For the second profile bind `ms-fonts` as
+well, which is possible since 2026-12-30 (`spec/font-profiles/ms-fonts/README.md`); without its fonts
+`--smoke` refuses that half (`FNT001`, exit 2) rather than reporting a pass.
 
 ### 7.7 Result — the whole public corpus under `16.0.20625.20254`, 2026-12-29
 

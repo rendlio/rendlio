@@ -74,7 +74,8 @@ on another computer, and the measuring itself was corrected. From here on they a
 - **Excel's side.** Microsoft Excel 16.0.20625.20254, exported on 29 December 2026.
 - **Our side.** The command line of this repository with a fixed set of open fonts (`ofl-only`), as on a
   server without Microsoft's. Part of every difference is therefore the shape of the letters. The other
-  profile, with Microsoft's fonts, has never been measured: Aptos is missing on the computer.
+  profile, with Microsoft's fonts, has not been measured yet: which fonts it is made of is recorded only since
+  30 December 2026 ([`spec/font-profiles/ms-fonts`](../../spec/font-profiles/ms-fonts/README.md)).
 - **The conditions are the same on both sides.** Excel's numbers and dates are in the format of the United
   States, and so are ours. Both print 29 December 2026 where a page asks for the date. A cell that
   calculates today's date keeps the value it was saved with. A sheet that names no paper is on Letter.
@@ -120,7 +121,7 @@ GitHub's own machines hold every change against [`real-files.md`](real-files.md)
 (`corpus-nightly.yml`). A run is red when a page is worse than the table says, and names it. So a change that is meant
 to make a page worse publishes the table with it.
 
-The comparison under Microsoft's fonts stops at the missing Aptos (`FNT003`).
+The comparison under Microsoft's fonts does not run there: those fonts are on no machine of GitHub's (`FNT001`).
 
 ## Confidential files
 
