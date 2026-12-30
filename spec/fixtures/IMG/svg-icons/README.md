@@ -54,19 +54,20 @@ its own SVG part.
 
 ## The page
 
-No `cols` are stated, so every column is the default 8.43 characters — 64 px under the Calibri 11
-Normal font, **48 pt** — and every row is the default **15 pt**. Picture *n* (0-based) has
-`frameRect` `(96n, 0, 72, 72)` in sheet points and covers two columns and five rows; the printed
-rectangle is **`A1:J5`**, 480 × 75 pt, one US Letter portrait page with §5.4's Normal margins, its
-content block at **(50.4, 54)**.
+No `cols` are stated, so every column is the default one of the grid font Calibri 11, **52.08 pt** on
+paper (FS-03 §2.3), and every row one line of it, **14.52 pt** (§3.2). Picture *n* (0-based) has
+`frameRect` `(104.16n, 0, 72, 72)` in sheet points and covers two columns and five rows; the printed
+rectangle is **`A1:J5`**, 520.8 × 72.6 pt. A US Letter portrait page with §5.4's Normal margins holds nine
+of the ten columns, so column J is a **second page** and picture e, which stands over I and J, is cut by
+the break. The content block begins at **(50.4, 54)** on both pages.
 
 | # | page rectangle (pt) | clip around it |
 |---|---|---|
-| a | (50.4, 54, 72, 72) | the content block ∩ the body, (50.4, 54, 480, 75) |
-| b | (146.4, 54, 72, 72) | the same |
-| c | (242.4, 54, 72, 72) | the same |
-| d | (338.4, 54, 72, 72) | the same |
-| e | (434.4, 54, 72, 72) | the same |
+| a | (50.4, 54, 72, 72) | page 1's content block ∩ the body, (50.4, 54, 468.72, 72.6) |
+| b | (154.56, 54, 72, 72) | the same |
+| c | (258.72, 54, 72, 72) | the same |
+| d | (362.88, 54, 72, 72) | the same |
+| e | (467.04, 54, 72, 72), and on page 2 the same rectangle 468.72 pt further left, (−1.68, 54, 72, 72) | the same, and page 2's, (50.4, 54, 52.08, 72.6) |
 
 Each frame is a `save`/`clipRect(block ∩ body)`/…/`restore` of the layer's own, and inside it the
 translator's `save`/`clipRect(frame)`/…/`restore` — §2.1.1's unconditional frame clip. The viewBox
@@ -118,7 +119,7 @@ A conversion — deterministic, unlicensed — writes **no** `F-IMG-svg` entry: 
 `rendered`, which FS-09 §3 drops from a conversion's report. No W41xx, no `F-IMG-picture`, and no
 `F-IMG-transcode` for the SVG parts — §2.1's graph stage says nothing about an SVG part an anchored
 picture embeds. The file's own rows reach exit **0**; W9001's evaluation notice and W5002's metric
-substitution sit beside them on an unlicensed run. A diagnose writes `F-IMG-svg` `rendered` count
+substitution sit beside them on an unlicensed run, and one **W4212** (info) for the picture the break cuts. A diagnose writes `F-IMG-svg` `rendered` count
 **5**, one per picture, located `(Icons, A1, "Theme Leaf")` … `(Icons, I1, "Even-Odd Ring")`.
 
 ## Assertions
@@ -127,7 +128,7 @@ substitution sit beside them on an unlicensed run. A diagnose writes `F-IMG-svg`
   conversion of the committed bytes, is its own canonical form, and validates (FS-08 §6, §7).
 - `tests/Rendlio.Engine.Tests/SvgPicturesConversionTests` — through `ConversionEngine.Convert`: path
   operators inside every icon rectangle and no image XObject in the PDF; the 150 dpi PNG's colours at
-  the device pixels the rectangles above put them at, and no magenta anywhere in them; two runs
+  the device pixels the rectangles above put them at, on both pages, and no magenta in page 1's; two runs
   byte-identical; the same bytes under `de-DE` and `tr-TR`; both verbs' rows.
 - `tests/Rendlio.Ooxml.Tests/SvgPictureFixtureTests` — the committed bytes are the generator's, every
   part is where this README says, and the reader puts each picture's `asvg:svgBlip` on its frame.

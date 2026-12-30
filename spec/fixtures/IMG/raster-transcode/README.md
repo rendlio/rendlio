@@ -183,18 +183,17 @@ says about it:
 
 **The golden, and the grid it is laid out on.** `expected.ir.json` is a deterministic product
 conversion's canonical IR (FS-01's Fixtures preamble, FS-08 §6), written by
-`ImgGoldenTests`' opt-in. The package states no styles part, so the Normal font FS-03 §2.1 measures
-is FS-01 OPEN-32 (e)'s fallback — FS-06 §1 step 6's last-resort family at 11 pt — which §2.1's
-calibration table does not list, so its MDW is shaped: 8 px. §2.3's default column is then
-`8 × 8 + 5 = 69 → 72 px = 54 pt`, and the default row FS-03 §3.2's 15 pt. The three anchors sit at
+`ImgGoldenTests`' opt-in. The package states no styles part, so the grid font of FS-03 §2.1 is FS-01
+OPEN-32 (e)'s fallback — FS-06 §1 step 6's last-resort family at 11 pt — whose default column is printed
+52.08 pt wide (FS-03 §2.3) and whose rows are 14.52 pt high (§3.2). The three anchors sit at
 columns A, C and E of row 1, each 72 pt square, so on a US Letter page with Normal margins
 (content block at `(50.4, 54)`) the three `image` ops are:
 
 | op | `imageId` | rectangle (pt) |
 |---|---|---|
 | Bitmap | 0 | `(50.4, 54, 72, 72)` |
-| Gif | 1 | `(158.4, 54, 72, 72)` |
-| Tiff | 2 | `(266.4, 54, 72, 72)` |
+| Gif | 1 | `(154.56, 54, 72, 72)` |
+| Tiff | 2 | `(258.72, 54, 72, 72)` |
 
 `images[]` holds the three PNGs in that order — FS-08 §3's first use — and every op sits inside the
 page's own `save`/`clipRect`/`restore`.

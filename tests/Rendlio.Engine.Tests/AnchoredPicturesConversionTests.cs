@@ -129,42 +129,41 @@ public sealed class AnchoredPicturesConversionTests
 
         using SKBitmap first = Decode(pages[0]);
 
-        // Alpha PNG at (106.65, 74, 112.5, 40): its four source pixels' centres, a quarter of the
+        // Alpha PNG at (110.76, 73.92, 112.5, 40): its four source pixels' centres, a quarter of the
         // frame in from each edge. Top-right is fully transparent over the yellow B2:C3 fill.
-        Dominant(first.GetPixel(Px(134.775), Px(84))).ShouldBe("red");
-        Dominant(first.GetPixel(Px(191.025), Px(84))).ShouldBe("yellow");
-        Dominant(first.GetPixel(Px(134.775), Px(104))).ShouldBe("blue");
-        Dominant(first.GetPixel(Px(191.025), Px(104))).ShouldBe("green");
+        Dominant(first.GetPixel(Px(138.885), Px(83.92))).ShouldBe("red");
+        Dominant(first.GetPixel(Px(195.135), Px(83.92))).ShouldBe("yellow");
+        Dominant(first.GetPixel(Px(138.885), Px(103.92))).ShouldBe("blue");
+        Dominant(first.GetPixel(Px(195.135), Px(103.92))).ShouldBe("green");
 
-        // Grey JPEG at (275.4, 74, 112.5, 40), and the JPEG again, unturned, at (50.4, 234, …).
-        first.GetPixel(Px(331.65), Px(94)).ShouldBe(new SKColor(128, 128, 128));
-        first.GetPixel(Px(106.65), Px(254)).ShouldBe(new SKColor(128, 128, 128));
+        // Grey JPEG at (291.84, 73.92, 120.72, 39.84), and the JPEG again, unturned, at (50.4, 233.28, …).
+        first.GetPixel(Px(352.2), Px(93.84)).ShouldBe(new SKColor(128, 128, 128));
+        first.GetPixel(Px(110.76), Px(253.2)).ShouldBe(new SKColor(128, 128, 128));
 
         // The absolute-anchored PNG at (50.4, 154, …): its top-left pixel is red over no fill.
         Dominant(first.GetPixel(Px(78.525), Px(164))).ShouldBe("red");
 
         // Neither absence painted: the hidden picture's and the unprinted one's rectangles are paper.
-        IsWhite(first.GetPixel(Px(219.15), Px(174))).ShouldBeTrue("the hidden picture is on no page");
-        IsWhite(first.GetPixel(Px(331.65), Px(174))).ShouldBeTrue("the unprinted picture is on no page");
+        IsWhite(first.GetPixel(Px(231.48), Px(173.52))).ShouldBeTrue("the hidden picture is on no page");
+        IsWhite(first.GetPixel(Px(352.2), Px(173.52))).ShouldBeTrue("the unprinted picture is on no page");
 
-        // Cropped PNG (RE-1298): the 2 x 2 source is drawn over (181.65, 234, 150, 40) and clipped to
-        // its frame (219.15, 234, 112.5, 40), so the frame opens at the CENTRE of the left column —
-        // red over blue just inside its left edge, green at the bottom of the right column — and the
-        // quarter of the source left of the frame is cut away: paper, though the image op covers it.
-        Dominant(first.GetPixel(Px(221), Px(244))).ShouldBe("red");
-        Dominant(first.GetPixel(Px(221), Px(264))).ShouldBe("blue");
-        Dominant(first.GetPixel(Px(294.15), Px(264))).ShouldBe("green");
-        IsWhite(first.GetPixel(Px(200), Px(254))).ShouldBeTrue("the crop's own clip cuts the source left of the frame");
+        // Cropped PNG (RE-1298) at (231.48, 233.28, 120.72, 39.84): FS-03 §14.1 rounds the 1.5 columns
+        // the crop leaves to both, so the frame shows the whole 2 x 2 source — red over blue just inside
+        // its left edge, green at the bottom of the right column — and nothing is drawn left of it.
+        Dominant(first.GetPixel(Px(233.33), Px(243.24))).ShouldBe("red");
+        Dominant(first.GetPixel(Px(233.33), Px(263.16))).ShouldBe("blue");
+        Dominant(first.GetPixel(Px(311.96), Px(263.16))).ShouldBe("green");
+        IsWhite(first.GetPixel(Px(212.33), Px(253.2))).ShouldBeTrue("a cropped picture paints nothing beside its frame");
 
         // Split PNG: the same rectangle on two pages, cut twice. Page 2 shows its top row (red) down
-        // to the clip at y 254 and nothing below; page 3 its bottom row (blue) from the clip at y 54.
+        // to the clip at y 253.2 and nothing below; page 3 its bottom row (blue) from the clip at y 54.
         using SKBitmap second = Decode(pages[1]);
-        Dominant(second.GetPixel(Px(162.9), Px(234))).ShouldBe("red");
-        IsWhite(second.GetPixel(Px(162.9), Px(262))).ShouldBeTrue("page 2's clip ends at the break");
+        Dominant(second.GetPixel(Px(171.12), Px(233.28))).ShouldBe("red");
+        IsWhite(second.GetPixel(Px(171.12), Px(262))).ShouldBeTrue("page 2's clip ends at the break");
 
         using SKBitmap third = Decode(pages[2]);
-        Dominant(third.GetPixel(Px(162.9), Px(74))).ShouldBe("blue");
-        IsWhite(third.GetPixel(Px(162.9), Px(46))).ShouldBeTrue("page 3's clip starts at the break");
+        Dominant(third.GetPixel(Px(171.12), Px(73.92))).ShouldBe("blue");
+        IsWhite(third.GetPixel(Px(171.12), Px(46))).ShouldBeTrue("page 3's clip starts at the break");
     }
 
     [Theory]

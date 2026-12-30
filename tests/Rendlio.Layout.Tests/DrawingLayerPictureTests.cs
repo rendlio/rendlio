@@ -191,7 +191,7 @@ public sealed class DrawingLayerPictureTests
     [Fact]
     public void A_cropped_picture_cut_by_a_page_break_is_drawn_whole_on_each_page()
     {
-        // B33:C36 again (sheet y 640 to 720, cut at 680), cropped to the left half of its two columns.
+        // B33:C36 again (sheet y 637.44 to 717.12, cut at 677.28), cropped to the left half of its two columns.
         DrawingFrame split = TwoCell("Split", PngPart, fromColumn0: 1, fromRow0: 32, toColumn0: 3, toRow0: 36) with
         {
             Crop = new PictureCrop(0, 0, 50_000, 0),
@@ -202,13 +202,13 @@ public sealed class DrawingLayerPictureTests
         laid.Result.Ir.Pages.Count.ShouldBe(2);
 
         (IrRect clip, IrImageOp op) = Drawn(laid, page: 0).ShouldHaveSingleItem();
-        clip.ShouldBe(new IrRect(BodyLeftPt, BodyTopPt, 3 * ColumnPt, 34 * RowPt));
-        op.ShouldBe(new IrImageOp(0, new IrRect(BodyLeftPt + ColumnPt, BodyTopPt + 640.0, 2 * ColumnPt, 4 * RowPt)));
+        clip.ShouldBe(Rounded(new IrRect(BodyLeftPt, BodyTopPt, 3 * ColumnPt, 34 * RowPt)));
+        op.ShouldBe(new IrImageOp(0, Rounded(new IrRect(BodyLeftPt + ColumnPt, BodyTopPt + (32 * RowPt), 2 * ColumnPt, 4 * RowPt))));
 
-        // Page 2's slice starts at sheet y 680: the rectangle moves up by it and does not shrink.
+        // Page 2's slice starts at sheet y 677.28: the rectangle moves up by it and does not shrink.
         (clip, op) = Drawn(laid, page: 1).ShouldHaveSingleItem();
-        clip.ShouldBe(new IrRect(BodyLeftPt, BodyTopPt, 3 * ColumnPt, 6 * RowPt));
-        op.ShouldBe(new IrImageOp(0, new IrRect(BodyLeftPt + ColumnPt, BodyTopPt - 40.0, 2 * ColumnPt, 4 * RowPt)));
+        clip.ShouldBe(Rounded(new IrRect(BodyLeftPt, BodyTopPt, 3 * ColumnPt, 6 * RowPt)));
+        op.ShouldBe(new IrImageOp(0, Rounded(new IrRect(BodyLeftPt + ColumnPt, BodyTopPt - (2 * RowPt), 2 * ColumnPt, 4 * RowPt))));
 
         // One payload for the two pages, and only the half that shows.
         IrImage payload = laid.Result.Ir.Images.ShouldHaveSingleItem();

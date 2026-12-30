@@ -42,26 +42,26 @@ and a grey 20 × 60 pt box 10 pt to its right; `<name> picture` and `<name> box`
 
 ## What is drawn
 
-The printed rectangle is `A1:I41`: `A1:I39` on page 1 and `A40:I41` on page 2, A4 portrait. Every group
+The printed rectangle is `A1:I42`: `A1:I39` on page 1 and `A40:I42` on page 2, A4 portrait. Every group
 draws its picture and then its box, inside the page's clip. In points on page 1:
 
 | group | the picture | its payload |
 |---|---|---|
-| `Stretched` | (70.4, 74.0286, 169.0286, 60.1143) | the part |
-| `Upside down` | (341.2, 74.0286, 111.7714, 60.1143), right of its box | turned by 180° |
-| `Mirrored` | (98.3429, 164.2, 111.7714, 60.1143), right of its box | left and right exchanged |
-| `Quarter turn` | (328.2572, 159.2, 56.5714, 120.2286), above its box | turned by 90° |
-| `Cropped member` | (100.4, 261.8857, 27.4286, 30.0572) | columns 16–31, rows 4–19 |
-| `Nested` | (70.4, 344.5428, 113.1428, 60.1429) | top and bottom exchanged |
-| `Vector` | (286.6857, 344.5428, 111.7714, 60.1429) | two paths, filling the frame |
-| `Tilted` | (92.2718, 447.7857, 111.7714, 60.1143), **not turned**; its box is | the part |
+| `Stretched` | (70.4, 74.6686, 182.0846, 62.6743) | the part |
+| `Upside down` | (364.048, 74.6686, 121.5634, 62.6743), right of its box | turned by 180° |
+| `Mirrored` | (100.7909, 168.68, 121.5634, 62.6743), right of its box | left and right exchanged |
+| `Quarter turn` | (348.6572, 163.68, 60.6514, 125.3486), above its box | turned by 90° |
+| `Cropped member` | (100.4, 270.5257, 30.4886, 31.3372) | columns 16–31, rows 4–19 |
+| `Nested` | (70.4, 356.7028, 121.3028, 63.3429) | top and bottom exchanged |
+| `Vector` | (303.0057, 356.7028, 121.5634, 63.3429) | two paths, filling the frame |
+| `Tilted` | (92.4358, 464.4537, 121.5634, 62.6743), **not turned**; its box is | the part |
 | `Half hidden` | nothing; its box is drawn | — |
-| `Across the break` | (106.9714, 598.3428, 111.7715, 60.1143), cut at y 623.4, and on page 2 the same rectangle 569.4 pt higher | the part |
+| `Across the break` | (111.0514, 622.0228, 121.5635, 62.6743), cut at y 648.36, and on page 2 the same rectangle 594.36 pt higher | the part |
 
 Excel's own export of this workbook has every one of them the same way round and in the same place in its
 group, `Tilted` alone excepted: the display list has no operator that turns a raster by 30°
-(`docs/ir-rfc/002-image-transform.md`). The widths differ from Excel's by the grid, as
-`IMG/picture-crop` explains: Excel laid this sheet out at 168 dpi.
+(`docs/ir-rfc/002-image-transform.md`). The sizes differ from those asked for on
+Excel's screen by the printed grid, as `IMG/picture-crop` explains.
 
 ## Report
 

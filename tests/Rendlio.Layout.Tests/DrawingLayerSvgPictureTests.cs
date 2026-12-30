@@ -16,7 +16,7 @@ namespace Rendlio.Layout.Tests;
 /// <para>
 /// <b>Synthetic sheets over a supplied media table</b>, for <see cref="DrawingLayerPictureTests"/>'
 /// reason: a parse admits no media, and the media table is the one input the arm reads that the frame
-/// does not carry. The grid is that suite's too — every column 56.25 pt, every row 20 pt, US Letter
+/// does not carry. The grid is that suite's too — every column 60.36 pt, every row 19.92 pt, US Letter
 /// portrait with §5.4's default margins — so every rectangle below is arithmetic.
 /// </para>
 /// <para>
@@ -28,9 +28,10 @@ namespace Rendlio.Layout.Tests;
 /// </remarks>
 public sealed class DrawingLayerSvgPictureTests
 {
-    private const double RowPt = 20.0;
+    /// <summary>A stated default height of 20 pt on paper.</summary>
+    private const double RowPt = 19.92;
 
-    private const double ColumnPt = 56.25;
+    private const double ColumnPt = OnPaper.TenCharsPt;
 
     private const double ColumnWidthChars = 10.7109375;
 
@@ -81,10 +82,11 @@ public sealed class DrawingLayerSvgPictureTests
 
         // save, clipRect(block), [save, clipRect(frame), fillPath, restore], restore.
         ops.Count.ShouldBe(7);
-        ops[1].ShouldBeOfType<IrClipRectOp>().Rect.ShouldBe(new IrRect(BodyLeftPt, BodyTopPt, 3 * ColumnPt, 3 * RowPt));
+        Rounded(ops[1].ShouldBeOfType<IrClipRectOp>().Rect).ShouldBe(Rounded(new IrRect(BodyLeftPt, BodyTopPt, 3 * ColumnPt, 4 * RowPt)));
         ops[2].ShouldBeOfType<IrSaveOp>();
 
-        // The frame is (56.25, 20, 112.5, 40) in sheet points, so (106.65, 74, 112.5, 40) on the page;
+        // The frame is (60.36, 19.92, 112.5, 40) in sheet points, a little into row 4, so
+        // (110.76, 73.92, 112.5, 40) on the page;
         // and the frame is the picture's one clip.
         IrRect clip = ops[3].ShouldBeOfType<IrClipRectOp>().Rect;
         clip.X.ShouldBe(BodyLeftPt + ColumnPt, 1e-9);
@@ -114,8 +116,8 @@ public sealed class DrawingLayerSvgPictureTests
     [Fact]
     public void An_svg_picture_cut_by_a_page_break_is_drawn_whole_on_each_page_under_its_clip()
     {
-        // Rows 1–34 fill page 1's body; the picture spans rows 33–36 (sheet y 640 to 720), so the
-        // break after row 34 (sheet y 680) cuts it — DrawingLayerPictureTests' raster case, as vector.
+        // Rows 1–34 fill page 1's body; the picture spans rows 33–36 (sheet y 637.44 to 717.12), so the
+        // break after row 34 (sheet y 677.28) cuts it — DrawingLayerPictureTests' raster case, as vector.
         Laid laid = Lay(Sheet(
             [Cell("A1"), Cell("A40")],
             TwoCellSvg("Split", SquarePart, fromColumn0: 1, fromRow0: 32, toColumn0: 3, toRow0: 36)));
@@ -124,15 +126,15 @@ public sealed class DrawingLayerSvgPictureTests
         IReadOnlyList<IrOp> first = Frames(laid.Result.Ir.Pages[0]).ShouldHaveSingleItem();
         IReadOnlyList<IrOp> second = Frames(laid.Result.Ir.Pages[1]).ShouldHaveSingleItem();
 
-        first[1].ShouldBeOfType<IrClipRectOp>().Rect.ShouldBe(new IrRect(BodyLeftPt, BodyTopPt, 3 * ColumnPt, 34 * RowPt));
-        second[1].ShouldBeOfType<IrClipRectOp>().Rect.ShouldBe(new IrRect(BodyLeftPt, BodyTopPt, 3 * ColumnPt, 6 * RowPt));
+        Rounded(first[1].ShouldBeOfType<IrClipRectOp>().Rect).ShouldBe(Rounded(new IrRect(BodyLeftPt, BodyTopPt, 3 * ColumnPt, 34 * RowPt)));
+        Rounded(second[1].ShouldBeOfType<IrClipRectOp>().Rect).ShouldBe(Rounded(new IrRect(BodyLeftPt, BodyTopPt, 3 * ColumnPt, 6 * RowPt)));
 
-        // Page 2's slice starts at sheet y 680, so everything the frame draws lands 680 pt higher —
+        // Page 2's slice starts at sheet y 677.28, so everything the frame draws lands 677.28 pt higher —
         // every coordinate of the clip and the path, and nothing else about them.
         IrRect clipOne = first[3].ShouldBeOfType<IrClipRectOp>().Rect;
         IrRect clipTwo = second[3].ShouldBeOfType<IrClipRectOp>().Rect;
         clipTwo.X.ShouldBe(clipOne.X, 1e-9);
-        clipTwo.Y.ShouldBe(clipOne.Y - 680.0, 1e-9);
+        clipTwo.Y.ShouldBe(clipOne.Y - (34 * RowPt), 1e-9);
         (clipTwo.W, clipTwo.H).ShouldBe((clipOne.W, clipOne.H));
 
         double[] one = first[4].ShouldBeOfType<IrFillPathOp>().Path.SelectMany(static segment => segment.Args).ToArray();
@@ -141,7 +143,7 @@ public sealed class DrawingLayerSvgPictureTests
         for (int at = 0; at < one.Length; at += 2)
         {
             two[at].ShouldBe(one[at], 1e-9);
-            two[at + 1].ShouldBe(one[at + 1] - 680.0, 1e-9);
+            two[at + 1].ShouldBe(one[at + 1] - (34 * RowPt), 1e-9);
         }
 
         // One occurrence, although two pages draw it.
@@ -192,10 +194,10 @@ public sealed class DrawingLayerSvgPictureTests
         oneCellDiagnosis.Feature(Features.F_IMG_Svg, FeatureStatus.Approximated).ShouldNotBeNull().Count.ShouldBe(1);
         Rows(oneCellDiagnosis).ShouldBe(Rows(Lay(oneCell, media).Report));
 
-        // The span lays out at 112.5 × 80, which is where the picture was authored.
+        // The span lays out at 120.72 × 79.68, which is where the picture was authored.
         Sheet twoCell = Sheet(
             [Cell("A1")],
-            TwoCellSvg("Spanned", SquarePart, fromColumn0: 1, fromRow0: 1, toColumn0: 3, toRow0: 5, authored: (112.5, 80.0)));
+            TwoCellSvg("Spanned", SquarePart, fromColumn0: 1, fromRow0: 1, toColumn0: 3, toRow0: 5, authored: (120.72, 79.68)));
         CompatibilityReport twoCellDiagnosis = Classified(twoCell, media);
         twoCellDiagnosis.Feature(Features.F_IMG_Svg, FeatureStatus.Approximated).ShouldNotBeNull().Count.ShouldBe(1);
         twoCellDiagnosis.Warnings(ParseWarnings.SvgConstructNotCarried).ShouldHaveSingleItem().Message
@@ -312,8 +314,9 @@ public sealed class DrawingLayerSvgPictureTests
     {
         Laid laid = Lay(Sheet([Cell("A1")], SvgPicture("Sunrise", GradientPart, column0: 1, row0: 1, widthPt: 40.0, heightPt: 40.0)));
 
-        laid.Result.Ir.Pages[0].Ops.OfType<IrImageOp>().ShouldHaveSingleItem()
-            .ShouldBe(new IrImageOp(0, new IrRect(BodyLeftPt + ColumnPt, BodyTopPt + RowPt, 40.0, 40.0)));
+        IrImageOp blip = laid.Result.Ir.Pages[0].Ops.OfType<IrImageOp>().ShouldHaveSingleItem();
+        blip.ImageId.ShouldBe(0);
+        Rounded(blip.Rect).ShouldBe(Rounded(new IrRect(BodyLeftPt + ColumnPt, BodyTopPt + RowPt, 40.0, 40.0)));
         laid.Result.Ir.Pages[0].Ops.OfType<IrFillPathOp>().ShouldBeEmpty("the whole picture is replaced, not drawn in pieces");
         laid.Result.Ir.Images.ShouldHaveSingleItem().Codec.ShouldBe("png");
 
@@ -677,7 +680,7 @@ public sealed class DrawingLayerSvgPictureTests
     private static Sheet Sheet(IReadOnlyList<Cell> cells, params DrawingFrame[] frames) =>
         TestSheets.Of([.. cells.Select(static cell => TestSheets.PlainRow(cell.Ref.Row1, cell))]) with
         {
-            Format = new SheetFormat(RowPt, CustomHeight: true, BaseColumnWidth: null, DefaultColumnWidthChars: null, ZeroHeight: false),
+            Format = new SheetFormat(20.0, CustomHeight: true, BaseColumnWidth: null, DefaultColumnWidthChars: null, ZeroHeight: false),
             Columns = [new ColumnSpan(1, 40, ColumnWidthChars, Hidden: false, CustomWidth: true, StyleXf: null, OutlineLevel: 0)],
             Drawings = frames,
         };
@@ -778,6 +781,10 @@ public sealed class DrawingLayerSvgPictureTests
 
         return new Laid(result, LayoutReport.Seal(builder));
     }
+
+    /// <summary>The rectangle to a ten-thousandth of a point: offsets are sums of printed rows and columns.</summary>
+    private static IrRect Rounded(IrRect rect) =>
+        new(Math.Round(rect.X, 4), Math.Round(rect.Y, 4), Math.Round(rect.W, 4), Math.Round(rect.H, 4));
 
     private sealed record Laid(LayoutResult Result, CompatibilityReport Report);
 

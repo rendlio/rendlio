@@ -30,17 +30,17 @@ the `asvg:svgBlip` lives inside it, and it names no part.
 
 ## The page
 
-As in `IMG/svg-icons`: default 48 pt columns and 15 pt rows, picture *n* at `frameRect`
-`(96n, 0, 72, 72)`, the printed rectangle **`A1:F5`** (288 × 75 pt), one US Letter portrait page with
+As in `IMG/svg-icons`: default 52.08 pt columns and 14.52 pt rows, picture *n* at `frameRect`
+`(104.16n, 0, 72, 72)`, the printed rectangle **`A1:F5`** (312.48 × 72.6 pt), one US Letter portrait page with
 §5.4's Normal margins, its content block at (50.4, 54).
 
 | # | page rectangle (pt) | op |
 |---|---|---|
 | a | (50.4, 54, 72, 72) | `image`, `imageId` 0 — the teal PNG, first used here |
-| b | (146.4, 54, 72, 72) | none — no `save`/`clipRect`/`restore` either |
-| c | (242.4, 54, 72, 72) | `image`, `imageId` 1 — the orange PNG |
+| b | (154.56, 54, 72, 72) | none — no `save`/`clipRect`/`restore` either |
+| c | (258.72, 54, 72, 72) | `image`, `imageId` 1 — the orange PNG |
 
-Each op sits in a `save`/`clipRect(block ∩ body)`/`restore` of its own, `(50.4, 54, 288, 75)`, exactly
+Each op sits in a `save`/`clipRect(block ∩ body)`/`restore` of its own, `(50.4, 54, 312.48, 72.6)`, exactly
 as an ordinary raster picture's does; `images[]` holds the two PNGs in that order.
 
 ## The parts — every byte hand-written

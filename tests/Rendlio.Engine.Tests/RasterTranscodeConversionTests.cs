@@ -135,19 +135,19 @@ public sealed class RasterTranscodeConversionTests
         Dominant(page.GetPixel(Px(68.4), Px(108))).ShouldBe("blue");
         Dominant(page.GetPixel(Px(104.4), Px(108))).ShouldBe("blue");
 
-        // Gif at (158.4, 54, 72, 72): indices 0 1 / 1 0 over black and white.
-        Dominant(page.GetPixel(Px(176.4), Px(72))).ShouldBe("black");
-        Dominant(page.GetPixel(Px(212.4), Px(72))).ShouldBe("white");
-        Dominant(page.GetPixel(Px(176.4), Px(108))).ShouldBe("white");
-        Dominant(page.GetPixel(Px(212.4), Px(108))).ShouldBe("black");
+        // Gif at (154.56, 54, 72, 72): indices 0 1 / 1 0 over black and white.
+        Dominant(page.GetPixel(Px(172.56), Px(72))).ShouldBe("black");
+        Dominant(page.GetPixel(Px(208.56), Px(72))).ShouldBe("white");
+        Dominant(page.GetPixel(Px(172.56), Px(108))).ShouldBe("white");
+        Dominant(page.GetPixel(Px(208.56), Px(108))).ShouldBe("black");
 
-        // Tiff at (266.4, 54, 72, 72): the ramp 00 40 80 FF, grey, rising in reading order.
+        // Tiff at (258.72, 54, 72, 72): the ramp 00 40 80 FF, grey, rising in reading order.
         int[] ramp =
         [
-            Grey(page.GetPixel(Px(284.4), Px(72))),
-            Grey(page.GetPixel(Px(320.4), Px(72))),
-            Grey(page.GetPixel(Px(284.4), Px(108))),
-            Grey(page.GetPixel(Px(320.4), Px(108))),
+            Grey(page.GetPixel(Px(276.72), Px(72))),
+            Grey(page.GetPixel(Px(312.72), Px(72))),
+            Grey(page.GetPixel(Px(276.72), Px(108))),
+            Grey(page.GetPixel(Px(312.72), Px(108))),
         ];
 
         ramp.ShouldBeInOrder(SortDirection.Ascending);

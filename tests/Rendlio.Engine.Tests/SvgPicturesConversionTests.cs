@@ -36,14 +36,17 @@ public sealed partial class SvgPicturesConversionTests
 
     private const int Dpi = 150;
 
-    /// <summary>The five icons' page rectangles, in drawing order: x, y, w, h in points.</summary>
+    /// <summary>
+    /// The five icons' page rectangles on page 1, in drawing order: x, y, w, h in points. Column J is a
+    /// page of its own, so the fifth, over I and J, is cut at x = 519.12 and goes on on page 2.
+    /// </summary>
     private static readonly (double X, double Y, double W, double H)[] IconRects =
     [
         (50.4, 54, 72, 72),
-        (146.4, 54, 72, 72),
-        (242.4, 54, 72, 72),
-        (338.4, 54, 72, 72),
-        (434.4, 54, 72, 72),
+        (154.56, 54, 72, 72),
+        (258.72, 54, 72, 72),
+        (362.88, 54, 72, 72),
+        (467.04, 54, 72, 72),
     ];
 
     [Fact]
@@ -92,9 +95,14 @@ public sealed partial class SvgPicturesConversionTests
 
         pdf.Objects.ShouldNotContain(static candidate => candidate.Name("/Subtype") == "Image");
 
-        string content = PdfStreams.InflateToText(PdfStreams.StreamBytes(pdf, PdfStreams.PageContents(pdf).ShouldHaveSingleItem()));
-        Regex.Count(content, @"/[A-Za-z0-9]+\s+Do\b").ShouldBe(0);
+        List<string> pages = [.. PdfStreams.PageContents(pdf).Select(page => PdfStreams.InflateToText(PdfStreams.StreamBytes(pdf, page)))];
+        pages.Count.ShouldBe(2);
+        pages.ShouldAllBe(static page => Regex.Count(page, @"/[A-Za-z0-9]+\s+Do\b") == 0);
 
+        // Page 2 draws the fifth icon again, one page's width further left.
+        PathPoints(pages[1]).Count(static point => Inside(point, (-1.68, 54, 72, 72))).ShouldBeGreaterThan(0);
+
+        string content = pages[0];
         List<(double X, double Y)> points = PathPoints(content);
         int[] perIcon = [.. IconRects.Select(rect => points.Count(point => Inside(point, rect)))];
         perIcon.ShouldAllBe(static count => count > 0, "every icon frame holds path geometry");
@@ -115,16 +123,21 @@ public sealed partial class SvgPicturesConversionTests
     public void The_icons_PNG_shows_each_icons_colours_and_no_fallback()
     {
         using var run = new Run(Icons, OutputFormat.Png);
-        using SKBitmap page = Decode(run.All().ShouldHaveSingleItem());
+        List<byte[]> pages = run.All();
+        pages.Count.ShouldBe(2);
+        using SKBitmap page = Decode(pages[0]);
 
         Near(page.GetPixel(Px(72.9), Px(99)), 0x4472C4).ShouldBeTrue("the leaf is the theme's accent1");
         Near(page.GetPixel(Px(86.4), Px(95)), 0xF4B183).ShouldBeTrue("the vein is accent2 at lumMod 60 / lumOff 40");
-        Near(page.GetPixel(Px(205), Px(100)), 0x2E7D32).ShouldBeTrue("the steps");
-        Near(page.GetPixel(Px(255), Px(70)), 0xFFC107).ShouldBeTrue("the badge");
-        Near(page.GetPixel(Px(278.4), Px(82.5)), 0x6D4C41).ShouldBeTrue("the badge's circle");
-        Near(page.GetPixel(Px(350.4), Px(64.5)), 0xC62828).ShouldBeTrue("the first dash of the frame");
-        Near(page.GetPixel(Px(447.9), Px(90)), 0x8AB2DF).ShouldBeTrue("the ring, half-opaque over paper");
-        IsWhite(page.GetPixel(Px(470.4), Px(90))).ShouldBeTrue("the ring's hole is left open by evenodd");
+        Near(page.GetPixel(Px(213.16), Px(100)), 0x2E7D32).ShouldBeTrue("the steps");
+        Near(page.GetPixel(Px(271.32), Px(70)), 0xFFC107).ShouldBeTrue("the badge");
+        Near(page.GetPixel(Px(294.72), Px(82.5)), 0x6D4C41).ShouldBeTrue("the badge's circle");
+        Near(page.GetPixel(Px(374.88), Px(64.5)), 0xC62828).ShouldBeTrue("the first dash of the frame");
+        Near(page.GetPixel(Px(480.54), Px(90)), 0x8AB2DF).ShouldBeTrue("the ring, half-opaque over paper");
+        IsWhite(page.GetPixel(Px(503.04), Px(90))).ShouldBeTrue("the ring's hole is left open by evenodd");
+
+        using SKBitmap rest = Decode(pages[1]);
+        Near(rest.GetPixel(Px(56.82), Px(90)), 0x8AB2DF).ShouldBeTrue("the ring's right side, on the page of column J");
 
         foreach ((double x, double y, double w, double h) in IconRects)
         {
@@ -173,8 +186,8 @@ public sealed partial class SvgPicturesConversionTests
         using SKBitmap page = Decode(png.All().ShouldHaveSingleItem());
 
         Near(page.GetPixel(Px(86.4), Px(90)), ImageFixturesColour.Teal).ShouldBeTrue("the gradient picture's teal blip");
-        IsWhite(page.GetPixel(Px(182.4), Px(90))).ShouldBeTrue("the text picture has no blip and draws nothing");
-        Near(page.GetPixel(Px(278.4), Px(90)), ImageFixturesColour.Orange).ShouldBeTrue("the dangling picture's orange blip");
+        IsWhite(page.GetPixel(Px(190.56), Px(90))).ShouldBeTrue("the text picture has no blip and draws nothing");
+        Near(page.GetPixel(Px(294.72), Px(90)), ImageFixturesColour.Orange).ShouldBeTrue("the dangling picture's orange blip");
     }
 
     [Theory]

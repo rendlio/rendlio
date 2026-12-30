@@ -33,7 +33,7 @@ bottom-right `f0dc14`) with an 8 × 4 black notch in the top-left corner.
 One sheet, `Crop`: `A1` holds the shared string `Cropped pictures`, the Normal font is Aptos Narrow
 11, `sheetFormatPr defaultRowHeight="14.6"` — what Excel stores for that font on the 168-dpi display it
 was authored on — and `rowBreaks` states one manual break, `brk id="19"`, so page 1 ends with row 19.
-No column is sized, so every column takes FS-03 §2.3's default: **48 pt** in this engine. Five
+No column is sized, so every column takes FS-03 §2.3's default: **52.08 pt** on paper. Five
 pictures of the one part, each asked for at 120 × 60 pt before its crop:
 
 | `cNvPr/@name` | asked of the object model | Excel's `a:srcRect` | other markup |
@@ -48,33 +48,32 @@ Every crop falls on source pixels — 12 pt of the 48 pt original is 16 of 64 pi
 Excel's export re-encodes and the window §14.1's inverse recovers are the same pixels, and nothing
 here depends on how §14.1 rounds a window that does not.
 
-**The rectangles are this engine's grid, not Excel's screen.** Every anchor is a `twoCellAnchor`
-whose offsets Excel took on its own grid at 168 dpi, where a default column is 51.43 pt; FS-03 §14
-resolves the same cells and offsets on 48 pt columns, so each frame is a little narrower here than
-Excel drew it — the control is 113.1428 × 60.1143 pt rather than 120 × 60. That difference is the
-authoring display's: at 168 dpi Excel's default column is 120 device pixels, where FS-03 §2.3's model,
-which is Excel's own at 96 dpi, gives 64 pixels — 48 pt. It is §2's grid and not the crop arm's
-subject, which is the ratio between a frame and its whole raster, and the grid does not move that.
+**The rectangles are the printed grid, not Excel's screen.** Every anchor is a `twoCellAnchor` whose
+offsets Excel took on its screen at 168 dpi, where a default column is 120 pixels, 51.43 pt; FS-03 §14
+resolves the same cells and offsets on the columns and rows that are printed, 52.08 pt wide and
+15.24 pt high, so each frame is a little larger here than it was asked for — the control is
+121.3028 × 62.6743 pt rather than 120 × 60. It is §2's and §3's grid and not the crop arm's subject,
+which is the ratio between a frame and its whole raster, and the grid does not move that.
 
 ## Page 1
 
 The printed rectangle is `A1:F21` — the frames reach column F and row 21 — so page 1's block is
-`A1:F19`, 6 × 48 by 19 × 14.6 pt at the body's origin: the page clip `(50.4, 54, 288, 277.4)` around
-every frame. Each picture is one `image` op inside it:
+`A1:F19`, 6 × 52.08 by 19 × 15.24 pt at the body's origin: the page clip `(50.4, 54, 312.48, 289.56)`
+around every frame. Each picture is one `image` op inside it:
 
 | picture | the `image` op | its payload |
 |---|---|---|
-| `Control` | (80.4, 94.0572, 113.1428, 60.1143) | the part itself: 64 × 32 |
-| `Inset crop` | (286.6857, 101.5857, 26.5714, 30.0571) | columns 16–31, rows 4–19: 16 × 16 |
-| `Outset crop` | (79.0286, 214.2914, 114.5143, 60.1371) | the part itself, inside a frame a quarter wider and higher than it: 143.1428 / 1.25 wide from a quarter of that right of the frame's edge, and the same down |
-| `Flipped crop` | (286.6857, 221.8143, 26.5714, 30.0572) | the inset's sixteen columns, left and right exchanged |
-| `Straddling crop` | (193.5428, 313.8429, 83.1429, 45.0857) | columns 16–63, rows 4–27: 48 × 24; cut by the page clip at y 331.4 |
+| `Control` | (80.4, 95.3372, 121.3028, 62.6743) | the part itself: 64 × 32 |
+| `Inset crop` | (303.0057, 103.5057, 30.6514, 31.3371) | columns 16–31, rows 4–19: 16 × 16 |
+| `Outset crop` | (80.6606, 220.8194, 121.0423, 63.2091) | the part itself, inside a frame a quarter wider and higher than it: 151.3029 / 1.25 wide from a quarter of that right of the frame's edge, and the same down |
+| `Flipped crop` | (303.0057, 228.8543, 30.6514, 31.3372) | the inset's sixteen columns, left and right exchanged |
+| `Straddling crop` | (201.7028, 324.7229, 91.3029, 47.0057) | columns 16–63, rows 4–27: 48 × 24; cut by the page clip at y 343.56 |
 
 ## Page 2
 
-Rows 20 and 21: the block is `(50.4, 54, 288, 29.2)`, and `Straddling crop` is drawn again with the
-**same sheet-relative rectangle**, moved up by page 2's slice origin to y 36.4429 — so page 1 shows
-its top 17.56 pt (source rows 4 to 13, red and green) and page 2 the rest. Six `image` ops in all over
+Rows 20 and 21: the block is `(50.4, 54, 312.48, 30.48)`, and `Straddling crop` is drawn again with the
+**same sheet-relative rectangle**, moved up by page 2's slice origin to y 35.1629 — so page 1 shows
+its top 18.84 pt (source rows 4 to 13, red and green) and page 2 the rest. Six `image` ops in all over
 four `images[]` entries: the part, and one payload for each of the three edits.
 
 ## Excel verdict
