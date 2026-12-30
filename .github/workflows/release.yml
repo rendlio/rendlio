@@ -24,8 +24,8 @@
 # Until then a tag yields a draft release with the same artefacts attached and nothing published.
 #
 # CREDENTIAL MAP — read before running:
-#   * cosign signing: NO secret. Keyless via this job's GitHub OIDC token
-#     (permissions: id-token: write). Nothing to provision.
+#   * cosign signing, of the files and of the pushed image: NO secret. Keyless via this job's GitHub
+#     OIDC token (permissions: id-token: write). Nothing to provision.
 #   * GitHub Release: the built-in GITHUB_TOKEN (permissions: contents: write).
 #   * NuGet push: NO API KEY, EVER. Trusted Publishing: `NuGet/login` exchanges this job's OIDC
 #     token for a nuget.org key that expires in an hour, and `dotnet nuget push` uses that.
@@ -368,10 +368,24 @@ jobs:
       # shapes FS-10 §3 prints, to stderr (FS-10 §1). Three claims: the tool resolves and runs,
       # its version is the tag's, and its release date is the tag's and not the development
       # fallback. --tool-path keeps the runner's global tool store out of it.
+      #
+      # AND IT IS THE PACKAGE THIS RUN BUILT. A version number does not say which build it is: an
+      # install that may also ask nuget.org or a filled package cache can answer with an older copy of
+      # the same version, and every check below would then be about that one. So the install gets one
+      # source and an empty cache, and the package it unpacked is compared with the one that ships.
       - name: Prove the tool installs and answers `rendlio --version`
         run: |
-          dotnet tool install "$TOOL_ID" --version "$VERSION" \
-            --tool-path artifacts/toolcheck --add-source artifacts/dist
+          mkdir -p "$RUNNER_TEMP/toolcheck"
+          cat > "$RUNNER_TEMP/toolcheck/nuget.config" <<EOF
+          <configuration><packageSources><clear /><add key="built" value="$PWD/artifacts/dist" /></packageSources></configuration>
+          EOF
+          NUGET_PACKAGES="$RUNNER_TEMP/toolcheck/cache" dotnet tool install "$TOOL_ID" --version "$VERSION" \
+            --tool-path artifacts/toolcheck --configfile "$RUNNER_TEMP/toolcheck/nuget.config"
+          installed=$(find artifacts/toolcheck/.store -iname "$TOOL_ID.$VERSION.nupkg" | head -1)
+          if [ -z "$installed" ] || ! cmp "$installed" "artifacts/dist/$TOOL_ID.$VERSION.nupkg"; then
+            echo "::error::the tool that was installed ('$installed') is not the package this run built"
+            exit 1
+          fi
           banner=$(artifacts/toolcheck/rendlio --version 2>&1) \
             || { echo "::error::\`rendlio --version\` failed from the installed tool: $banner"; exit 1; }
           echo "banner: $banner"
@@ -383,7 +397,7 @@ jobs:
             || { echo "::error::\`rendlio sheets version\` failed from the installed tool: $full"; exit 1; }
           printf '%s' "$full" | grep -Eq 'reportSchemaVersion[[:space:]]*:?[[:space:]]*1\.' \
             || { echo "::error::\`rendlio sheets version\` did not announce reportSchemaVersion 1.x: $full"; exit 1; }
-          rm -rf artifacts/toolcheck
+          rm -rf artifacts/toolcheck "$RUNNER_TEMP/toolcheck"
 
       # Self-contained CLI per RID (FS-00). Windows archives are .zip, everything else
       # .tar.gz. Cross-publishing all four RIDs from Linux is fine: nothing here needs
@@ -576,40 +590,6 @@ jobs:
             done
           done
           exit "$status"
-
-      # ADR-006 records the tool and its licence (Apache-2.0). The version is pinned for the
-      # same reason every package is: an unpinned install in a release path is unreviewed code.
-      # The previous invocation passed `-j`, which CycloneDX 6.x rejects outright
-      # ("Unrecognized command or argument '-j'") — `--json` and `--out` are deprecated in
-      # favour of `--output-format` and `--output`. Nothing caught it because there has been no
-      # release to run this job.
-      #
-      # A release SBOM describes what ships, so it is read off the shipped project and the projects it
-      # references, not off the solution: the solution's graph also holds what only the tests and
-      # tools use (1.0.1's listed SharpFuzz, PDFtoImage and YamlDotNet). `--set-name` and
-      # `--set-version` say which release it is; the tool's own default is 0.0.0.
-      # The vendored non-NuGet components get merged in here too, and they
-      # matter most in this BOM: the eight OFL font faces and their two licence texts are
-      # embedded in Rendlio.Text, so they are exactly the kind of thing "a release SBOM describes
-      # what ships" means — and CycloneDX, which enumerates the NuGet graph, cannot see one of them
-      # (docs/DEVELOPMENT.md §5, FS-06 §2, ADR-011). This runs before the Checksums step, so the
-      # signed SHA256SUMS.txt covers the merged file rather than the generator's intermediate.
-      - name: Generate CycloneDX SBOM
-        run: |
-          dotnet tool install --global CycloneDX --version 6.2.0
-          dotnet-CycloneDX src/Rendlio.Cli/Rendlio.Cli.csproj --recursive \
-            --set-name "$TOOL_ID" \
-            --set-version "$VERSION" \
-            --output artifacts/dist \
-            --filename "rendlio-$VERSION.sbom.json" \
-            --output-format Json \
-            --exclude-dev
-          dotnet run --project tools/licence-gate -c Release -- \
-            sbom-merge --sbom "artifacts/dist/rendlio-$VERSION.sbom.json"
-          jq -e '[.components[] | select((."bom-ref" // "") | startswith("vendored-asset:"))] | length > 0' \
-            "artifacts/dist/rendlio-$VERSION.sbom.json" > /dev/null
-          jq -e --arg version "$VERSION" '.metadata.component.version == $version' \
-            "artifacts/dist/rendlio-$VERSION.sbom.json" > /dev/null
 
       # PDF/A conformance gate (FS-07 §7), over two sets. The SHIPPED linux-x64 binary from the
       # archive step converts every workbook of the PDF fixture family (spec/fixtures/PDF/*/
@@ -823,6 +803,44 @@ jobs:
 
           rm -rf "$work"
 
+      # ADR-006 records the tool and its licence (Apache-2.0). The version is pinned for the same reason
+      # every package is: an unpinned install in a release path is unreviewed code.
+      #
+      # A release SBOM names what is in the downloads, so it is held to the finished files (ADR-022).
+      # The generator reads the shipped project and the projects it references, which is what is
+      # RESOLVED; sbom-merge then takes out what left no file in the tool package and puts in what no
+      # package graph can see: the fonts, the crates of the formula library, what is compiled into the
+      # Skia and HarfBuzz libraries, and the .NET runtime of the self-contained archives. It stops
+      # when the list and the package cannot be brought together.
+      #
+      # After the image, because the list also says whether the image holds the formula library, and
+      # that is read out of the image. Before Checksums, so the signed SHA256SUMS.txt covers this file.
+      # `--set-name` and `--set-version` say which release it is; the tool's own default is 0.0.0.
+      - name: Generate CycloneDX SBOM
+        run: |
+          sbom="artifacts/dist/rendlio-$VERSION.sbom.json"
+          dotnet tool install --global CycloneDX --version 6.2.0
+          dotnet-CycloneDX src/Rendlio.Cli/Rendlio.Cli.csproj --recursive \
+            --set-name "$TOOL_ID" \
+            --set-version "$VERSION" \
+            --output artifacts/dist \
+            --filename "rendlio-$VERSION.sbom.json" \
+            --output-format Json \
+            --exclude-dev
+          docker run --rm --entrypoint sh "$SHEETS_IMAGE:$VERSION" \
+            -c 'cd /opt/rendlio && find . -type f -exec sha256sum {} +' > "$RUNNER_TEMP/image-files.txt" \
+            || { echo "::error::could not list the files of the product image"; exit 1; }
+          runtimes=()
+          for rid in win-x64 linux-x64 linux-arm64 osx-arm64; do
+            runtimes+=(--self-contained "$rid=src/Rendlio.Cli/bin/Release/net10.0/$rid/Rendlio.Cli.runtimeconfig.json")
+          done
+          dotnet run --project tools/licence-gate -c Release -- \
+            sbom-merge --sbom "$sbom" --package "artifacts/dist/$TOOL_ID.$VERSION.nupkg" \
+            "${runtimes[@]}" --image-files "$RUNNER_TEMP/image-files.txt"
+          jq -e '[.components[] | select((."bom-ref" // "") | startswith("vendored-asset:"))] | length > 0' \
+            "$sbom" > /dev/null
+          jq -e --arg version "$VERSION" '.metadata.component.version == $version' "$sbom" > /dev/null
+
       - name: Checksums
         run: (cd artifacts/dist && sha256sum * > SHA256SUMS.txt)
 
@@ -936,6 +954,24 @@ jobs:
           else
             echo "prerelease — :latest left where it is"
           fi
+
+      # The same keyless signature the files get, on the digest and not on a tag: a tag can be moved, and
+      # the three tags above all name this digest. The registry keeps it beside the image. It is read back
+      # as a user reads it, so an unsigned image ends this job red. Anyone can check one with:
+      #   cosign verify ghcr.io/rendlio/sheets:<version> \
+      #     --certificate-identity https://github.com/rendlio/rendlio/.github/workflows/release.yml@refs/tags/v<version> \
+      #     --certificate-oidc-issuer https://token.actions.githubusercontent.com
+      - name: Sign ghcr.io/rendlio/sheets (cosign, keyless OIDC)
+        if: ${{ vars.RELEASE_PACK_ENABLED == 'true' }}
+        run: |
+          pushed=$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$SHEETS_IMAGE:$VERSION" \
+            | grep -m1 "^$SHEETS_IMAGE@sha256:") \
+            || { echo "::error::the pushed image has no digest in $SHEETS_IMAGE"; exit 1; }
+          cosign sign --yes "$pushed"
+          cosign verify "$pushed" \
+            --certificate-identity-regexp "(?i)^https://github.com/$GITHUB_REPOSITORY/.github/workflows/release.yml@$GITHUB_REF\$" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null
+          echo "signed $pushed"
 
       - name: Log out of GHCR
         if: ${{ always() && vars.RELEASE_PACK_ENABLED == 'true' }}

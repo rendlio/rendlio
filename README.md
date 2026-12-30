@@ -140,7 +140,7 @@ folder:
 
 ```bash
 dotnet pack src/Rendlio.Cli -c Release -o artifacts/pkg
-dotnet tool install --global --add-source artifacts/pkg Rendlio.Sheets.Tool
+dotnet tool install --global --source artifacts/pkg Rendlio.Sheets.Tool
 rendlio --version
 ```
 

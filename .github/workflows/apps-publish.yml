@@ -93,11 +93,12 @@ on:
       - 'apps/.editorconfig'
   workflow_dispatch:
 
-# Least privilege. `packages: write` is the only addition to apps-ci.yml's permissions, and it is
-# what the GHCR push authenticates with — no secret, nothing to provision.
+# Least privilege. Two additions to apps-ci.yml's permissions, and no secret in either: `packages: write`
+# is what the GHCR push authenticates with, and `id-token: write` is what cosign signs the image with.
 permissions:
   contents: read
   packages: write
+  id-token: write
 
 # Never cancel a publish in flight: a half-pushed manifest is worse than a queued run.
 concurrency:
@@ -416,6 +417,21 @@ jobs:
           else
             echo "not on main — :latest left where it is"
           fi
+
+      # Signed by digest and read back, exactly as release.yml signs the product image: one convention
+      # for every image this repository publishes. No secret; the certificate names this workflow.
+      - uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac # v3.9.1
+
+      - name: Sign the image (cosign, keyless OIDC)
+        run: |
+          pushed=$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$IMAGE:$GITHUB_SHA" \
+            | grep -m1 "^$IMAGE@sha256:") \
+            || { echo "::error::the pushed image has no digest in $IMAGE"; exit 1; }
+          cosign sign --yes "$pushed"
+          cosign verify "$pushed" \
+            --certificate-identity-regexp "(?i)^https://github.com/$GITHUB_REPOSITORY/.github/workflows/apps-publish.yml@$GITHUB_REF\$" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null
+          echo "signed $pushed"
 
       - name: Log out of GHCR
         if: always()
