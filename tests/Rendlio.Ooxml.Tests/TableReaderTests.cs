@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Rendlio.Model;
 using Rendlio.Report;
@@ -248,17 +249,132 @@ public sealed class TableReaderTests
         run.Only.Sheet.PivotTables.ShouldBeEmpty();
     }
 
+    [Theory]
+    [InlineData("showFirstColumn", true, false, false, false)]
+    [InlineData("showLastColumn", false, true, false, false)]
+    [InlineData("showRowStripes", false, false, true, false)]
+    [InlineData("showColumnStripes", false, false, false, true)]
+    public void Each_switch_of_a_table_moves_its_own_part_and_no_other(
+        string attribute,
+        bool firstColumn,
+        bool lastColumn,
+        bool rowStripes,
+        bool columnStripes)
+    {
+        Only(Read(Part(string.Empty, $"""<tableStyleInfo name="S" {attribute}="1"/>"""))).Style
+            .ShouldBe(new TableStyleInfo("S", firstColumn, lastColumn, rowStripes, columnStripes));
+    }
+
+    [Theory]
+    [InlineData("showRowHeaders", true, false, false, false, false)]
+    [InlineData("showColHeaders", false, true, false, false, false)]
+    [InlineData("showRowStripes", false, false, true, false, false)]
+    [InlineData("showColStripes", false, false, false, true, false)]
+    [InlineData("showLastColumn", false, false, false, false, true)]
+    public void Each_switch_of_a_pivot_table_moves_its_own_part_and_no_other(
+        string attribute,
+        bool rowHeaders,
+        bool columnHeaders,
+        bool rowStripes,
+        bool columnStripes,
+        bool lastColumn)
+    {
+        Pivot($"""<location ref="A1:F7"/><pivotTableStyleInfo name="S" {attribute}="1"/>""")
+            .Only.Sheet.PivotTables.ShouldHaveSingleItem().Style
+            .ShouldBe(new PivotTableStyleInfo("S", rowHeaders, columnHeaders, rowStripes, columnStripes, lastColumn));
+    }
+
+    [Fact]
+    public void The_three_numbers_of_a_pivot_table_are_told_apart_and_none_is_zero()
+    {
+        SheetPivotTable stated = Pivot("""<location ref="A1:F9" firstHeaderRow="1" firstDataRow="2" firstDataCol="3"/>""")
+            .Only.Sheet.PivotTables.ShouldHaveSingleItem();
+        (stated.FirstHeaderRow, stated.FirstDataRow, stated.FirstDataColumn).ShouldBe((1, 2, 3));
+
+        SheetPivotTable silent = Pivot("""<location ref="A1:F9"/>""").Only.Sheet.PivotTables.ShouldHaveSingleItem();
+        (silent.FirstHeaderRow, silent.FirstDataRow, silent.FirstDataColumn).ShouldBe((0, 0, 0));
+    }
+
+    [Fact]
+    public void The_name_is_the_one_that_formulas_use_with_its_escapes_undone()
+    {
+        // Read from Excel on 2026-12-30: a pivot table named a_x0062_c is abc, and of a table's two names the
+        // one it shows is @displayName.
+        string part = Part(string.Empty, Info);
+
+        Only(Read(part.Replace("displayName=\"T\"", "displayName=\"Shown\"", StringComparison.Ordinal))).Name
+            .ShouldBe("Shown");
+        Only(Read(part.Replace("displayName=\"T\"", "displayName=\"a_x0062_c\"", StringComparison.Ordinal))).Name
+            .ShouldBe("abc");
+        Pivot("""<location ref="A1:F7"/>""", name: "a_x0062_c").Only.Sheet.PivotTables.ShouldHaveSingleItem().Name
+            .ShouldBe("abc");
+    }
+
+    [Theory]
+    [InlineData("table", "xl/tables/table1.xml")]
+    [InlineData("pivotTable", "xl/pivotTables/pivotTable1.xml")]
+    public void A_DOCTYPE_in_the_part_refuses_the_workbook_as_in_every_part_that_is_read(string type, string part)
+    {
+        // Until these parts were read nobody saw one there. FS-01 §1.4: this is FS-12's refusal, not a part to skip.
+        WorksheetRunResult run = Run(
+            """<sheetData/><tableParts count="1"><tablePart r:id="rId1"/></tableParts>""",
+            [Rel.Office("rId1", type, "../" + part["xl/".Length..])],
+            (part, $"""<!DOCTYPE x [<!ENTITY e "e">]><x xmlns="{Main}">&e;</x>"""));
+
+        run.FaultCode.ShouldBe(SecurityWarnings.DtdProhibited);
+        run.ExitCode.ShouldBe(3);
+    }
+
+    [Theory]
+    [InlineData("table")]
+    [InlineData("pivotTable")]
+    public void A_relationship_that_leads_out_of_the_file_gives_no_table(string type)
+    {
+        WorksheetRunResult run = Run(
+            """<sheetData/><tableParts count="1"><tablePart r:id="rId1"/></tableParts>""",
+            [Rel.Office("rId1", type, "https://example.com/table1.xml") with { External = true }]);
+
+        run.Fault.ShouldBeNull();
+        run.Only.Sheet.Tables.ShouldBeEmpty();
+        run.Only.Sheet.PivotTables.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("tr-TR")]
+    [InlineData("fa-IR")]
+    public void The_language_of_the_computer_changes_nothing(string culture)
+    {
+        const string location = """<location ref="I1:BI12" firstHeaderRow="1" firstDataRow="2" firstDataCol="3"/>""";
+        string part = Part("""headerRowCount="0" totalsRowCount="1" """, Info)
+            .Replace("A1:B4", "I1:BI12", StringComparison.Ordinal);
+        SheetTable table = Only(Read(part));
+        SheetPivotTable pivot = Pivot(location).Only.Sheet.PivotTables.ShouldHaveSingleItem();
+
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo(culture);
+            Only(Read(part)).ShouldBe(table);
+            Pivot(location).Only.Sheet.PivotTables.ShouldHaveSingleItem().ShouldBe(pivot);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
+    }
+
     private static WorksheetRunResult Read(string part) => Run(
         """<sheetData/><tableParts count="1"><tablePart r:id="rId1"/></tableParts>""",
         [Rel.Office("rId1", "table", "../tables/table1.xml")],
         ("xl/tables/table1.xml", part));
 
-    private static WorksheetRunResult Pivot(string children) => Run(
+    private static WorksheetRunResult Pivot(string children, string name = "P") => Run(
         "<sheetData/>",
         [Rel.Office("rId1", "pivotTable", "../pivotTables/pivotTable1.xml")],
         (
             "xl/pivotTables/pivotTable1.xml",
-            $"""<pivotTableDefinition xmlns="{Main}" name="P" cacheId="1">{children}</pivotTableDefinition>"""));
+            $"""<pivotTableDefinition xmlns="{Main}" name="{name}" cacheId="1">{children}</pivotTableDefinition>"""));
 
     private static WorksheetRunResult Run(
         string body,
