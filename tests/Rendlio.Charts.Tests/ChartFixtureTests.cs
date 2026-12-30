@@ -113,7 +113,7 @@ public sealed class ChartFixtureTests
     /// §12's read is unchanged by a family landing — it reports what a part <em>carries</em> — so
     /// every assertion below stands exactly as it did before FS-05 §3.1 was implemented. What did
     /// change is what a <c>convert</c> of the same package produces, and that is the per-part table
-    /// of <see cref="Six_charts_render_and_the_scatter_and_the_doughnut_keep_section_12s_sentence"/>.
+    /// of <see cref="Every_chart_but_the_doughnut_renders_and_the_doughnut_keeps_section_12s_sentence"/>.
     /// </remarks>
     [Fact]
     public void One_workbook_covers_the_whole_F_CHT_registry_at_unsupported()
@@ -157,18 +157,20 @@ public sealed class ChartFixtureTests
     /// date/value pair its <c>c:axId</c>s name — the first drawable plot in the part, so its pair is
     /// the one drawn — while the line plot beside it, on the second pair, is §5.1's secondary group:
     /// not drawn, and W4019 saying so. Its pie (§3.3) takes <c>chart1</c> — exploded, labelled, titled,
-    /// with a legend and a picture-filled chart area. The scatter and the doughnut keep §12's sentence.
+    /// with a legend and a picture-filled chart area. And its scatter family (§3.5) takes <c>chart6</c>,
+    /// a <c>smoothMarker</c> scatter whose one series states <c>c:symbol val="none"</c>: drawn straight
+    /// with W4004 and without markers. The doughnut alone keeps §12's sentence.
     /// </para>
     /// <para>
     /// A per-part table rather than a count, because a count cannot see two parts swapping sides.
     /// </para>
     /// </remarks>
     [Fact]
-    public void Six_charts_render_and_the_scatter_and_the_doughnut_keep_section_12s_sentence()
+    public void Every_chart_but_the_doughnut_renders_and_the_doughnut_keeps_section_12s_sentence()
     {
         ChartConversion run = ChartConversionRun.ConvertFile(RepoPaths.FixtureFile(Fixture, Main));
 
-        // The §3.1 to §3.4 draws. None earns W4021 any more: something IS drawn in their frames.
+        // The §3.1 to §3.5 draws. None earns W4021 any more: something IS drawn in their frames.
         string[] drawn =
         [
             Chart1,
@@ -176,11 +178,12 @@ public sealed class ChartFixtureTests
             "xl/charts/chart3.xml",
             "xl/charts/chart4.xml",
             "xl/charts/chart5.xml",
+            "xl/charts/chart6.xml",
             "xl/charts/chart7.xml",
         ];
 
-        // The two still on §12's sentence.
-        string[] undrawn = ["xl/charts/chart6.xml", Chart8];
+        // The one still on §12's sentence.
+        string[] undrawn = [Chart8];
 
         IReadOnlyList<string> raised =
         [
@@ -210,6 +213,7 @@ public sealed class ChartFixtureTests
             Features.F_CHT_Pie,
             Features.F_CHT_Title,
             Features.F_CHT_Legend,
+            Features.F_CHT_Scatter,
         })
         {
             run.Reports(id).ShouldBeFalse(id);
@@ -222,23 +226,18 @@ public sealed class ChartFixtureTests
         explosion.Count.ShouldBe(1);
         run.All(ChartWarnings.PieExplosionIgnored).ShouldHaveSingleItem();
 
-        // The labels are two entries: chart1's `approximated` and chart6's — a scatter, still §12's —
-        // `unsupported`. ReportBuilder aggregates by (id, status), so the split is the honest one.
-        run.Report.Features
-            .Where(static entry => string.Equals(entry.Id, Features.F_CHT_DataLabels, StringComparison.Ordinal))
-            .Select(static entry => entry.Status)
-            .Order()
-            .ShouldBe([FeatureStatus.Approximated, FeatureStatus.Unsupported]);
-        run.All(ChartWarnings.DataLabelsNotRendered).ShouldHaveSingleItem();
+        // The labels are chart1's and chart6's, neither drawn at this milestone (W4013).
+        run.Feature(Features.F_CHT_DataLabels).Status.ShouldBe(FeatureStatus.Approximated);
+        run.All(ChartWarnings.DataLabelsNotRendered).Select(static warning => warning.Location?.ObjectId)
+            .ShouldBe(["Pie 1", "Scatter 6"], ignoreOrder: true);
 
         // chart4's two deviations, each at the code FS-05's table gives it: the smooth flag drawn
         // straight (W4004) and the manual layout replaced by the automatic one (W4005). chart6's
-        // smoothMarker scatter is still §12's, so F-CHT-smooth carries both statuses.
-        Statuses(run, Features.F_CHT_Smooth)
-            .ShouldBe([FeatureStatus.Approximated, FeatureStatus.Unsupported], ignoreOrder: true);
+        // smoothMarker scatter takes the same W4004.
+        run.Feature(Features.F_CHT_Smooth).Status.ShouldBe(FeatureStatus.Approximated);
         run.Feature(Features.F_CHT_ManualLayout).Status.ShouldBe(FeatureStatus.Approximated);
         run.All(ChartWarnings.SmoothRenderedStraight).Select(static warning => warning.Location?.ObjectId)
-            .ShouldBe(["Line 4"], "the frame chart4 is drawn in");
+            .ShouldBe(["Line 4", "Scatter 6"], ignoreOrder: true);
         run.All(ChartWarnings.ManualLayoutIgnored).ShouldHaveSingleItem();
 
         // chart5's stacked line plot: its frame drawn, W4003 for the series it does not draw.
@@ -254,13 +253,12 @@ public sealed class ChartFixtureTests
         run.All(ChartWarnings.DateAxisTreatedAsCategory).ShouldHaveSingleItem();
         run.Feature(Features.F_CHT_DateAxis).Status.ShouldBe(FeatureStatus.Approximated);
 
-        // And the ids the undrawn two — and chart7's omitted line half — still carry are
+        // And the ids the undrawn doughnut — and chart7's omitted line half — still carry are
         // `unsupported`, which is what keeps the run at exit 2: RUBRIC §8 is unmoved for every tag
         // that is still beyond the release.
         foreach (string id in new[]
         {
             Features.F_CHT_Line,
-            Features.F_CHT_Scatter,
             Features.F_CHT_Other,
             Features.F_CHT_Stacked,
             Features.F_CHT_SecondaryAxis,
@@ -271,7 +269,6 @@ public sealed class ChartFixtureTests
 
         run.Report.Result.ExitCode.ShouldBe(2);
     }
-
     [Fact]
     public void One_chart_part_two_graphic_frames_embed_is_one_chart()
     {

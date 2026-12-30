@@ -498,6 +498,22 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/CHT/scatter-styles/input.xlsx",
+      "sha256": "54c92b29e02aaf06d20f95da69eeee0fc8ec52963a0a0b04a93a500674681688",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/CHT/scatter-styles/README.md §\"Desktop Excel verdicts\" — the FS-05 §3.5 render fixture: seven XY scatter charts, one per sheet — five of §3.5's six c:scatterStyle values over the same two series (alpha's x values doubling back, beta with a blank point), a sheet whose x is a string cache and a missing c:xVal (§3.5's ordinal fallback) beside a series with no y cache, and a date-valued x axis on a workbook stating workbookPr date1904=\"1\" — with §8 markers including a c:size other than 5, a c:dPt override and c:symbol val=\"picture\". Hand-authored OPC package, not produced by Excel: the render fixtures' shared package shape (a complete theme, a minimal style table, a twoCellAnchor frame under each sheet's grid) with every chart element in its CT_* sequence order. Nothing in it is meant to be refused. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
+      "excelBuild": "16.0.20430"
+    },
+    {
+      "path": "spec/fixtures/CHT/scatter-styles/none.xlsx",
+      "sha256": "dd34288e783a14b97bd46413e8ad75691f514f145ae96c04be32a946d610ae47",
+      "verdict": "refuses-by-design",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/CHT/scatter-styles/README.md §\"Desktop Excel verdicts\" — REFUSED BY DESIGN. The one chart is §3.5's sixth style, <c:scatterStyle val=\"none\"/>, which ECMA-376 Part 1 §21.2.3.40 enumerates and desktop Excel refuses outright: measured on the probe of this fixture's first draft, where the style sheets shared one workbook and the whole workbook was refused, and bisected by swapping one chart part at a time for a known-good one — only the none chart reproduced the refusal, and the same part with marker in place of none opens. So an Excel that opened this file would mean the token had stopped being refused, which is what FS-05 OPEN-39(a) wants to know; it is a separate workbook from input.xlsx so the seven charts Excel does open are not refused with it — the trade CHT/detect-families' malformed.xlsx makes. Probed with the probe verb on the committed bytes.",
+      "excelBuild": "16.0.20430"
+    },
+    {
       "path": "spec/fixtures/CHT/secondary-axis/input.xlsx",
       "sha256": "69fc90372cffa1cefbe7eccc0ff1ee0ad13e42d7d08333207a59d908f54a526e",
       "verdict": "opens",

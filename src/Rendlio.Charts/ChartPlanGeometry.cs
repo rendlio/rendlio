@@ -439,7 +439,7 @@ internal sealed partial class ChartPlanBuilder
     /// </summary>
     private IrRect ReserveAxes(
         IrRect inner,
-        PlotGroup group,
+        bool transposed,
         ChartAxes axes,
         CategoryLabels categories,
         IReadOnlyList<string> valueLabels)
@@ -447,7 +447,6 @@ internal sealed partial class ChartPlanBuilder
         AxisText value = LabelTextOf(axes.Value);
         AxisText category = LabelTextOf(axes.Category);
         AxisText title = AxisTitleTextOf();
-        bool transposed = group.Transposed;
         double tick = ChartDefaults.AxisLabelGapPt + ChartDefaults.TickLengthPt;
 
         double widestValue = 0.0;
@@ -597,15 +596,7 @@ internal sealed partial class ChartPlanBuilder
 
         if (axes.Value is { MajorGridlines: true })
         {
-            // Bounded by the scale's own ticks, which is the same count §5's labels and marks run
-            // to: ChartPlanBuilder.BuildScale returns no scale whose span is not finite and none
-            // whose ticks the frame cannot draw apart. A second bound here — the frame's capacity,
-            // say — would draw lines at values past axisMax rather than fewer lines.
-            for (int index = 0; index < scale.TickCount; index++)
-            {
-                double at = ValuePosition(plotRect, slots.Transposed, scale, scale.Tick(index));
-                _ops.Add(Across(plotRect, slots.Transposed, at));
-            }
+            PaintValueGridlines(plotRect, slots.Transposed, scale);
         }
 
         if (axes.Category is { MajorGridlines: true } && slots.Count > 0)
@@ -632,11 +623,27 @@ internal sealed partial class ChartPlanBuilder
                 _ops.Add(Across(plotRect, !slots.Transposed, slots.Boundary(index)));
             }
         }
-
-        static IrLineOp Across(IrRect plotRect, bool vertical, double at) => vertical
-            ? new IrLineOp(at, plotRect.Y, at, plotRect.Y + plotRect.H, ChartDefaults.Gridline.Value, ChartDefaults.GridlineWidthPt)
-            : new IrLineOp(plotRect.X, at, plotRect.X + plotRect.W, at, ChartDefaults.Gridline.Value, ChartDefaults.GridlineWidthPt);
     }
+
+    /// <summary>One value axis's major gridlines: a line across the plot at each of its ticks.</summary>
+    /// <remarks>
+    /// Bounded by the scale's own ticks, which is the same count §5's labels and marks run to:
+    /// <see cref="BuildScale(ChartAxis?, IEnumerable{double})"/> returns no scale whose span is not
+    /// finite and none whose ticks the frame cannot draw apart. A second bound here — the frame's
+    /// capacity, say — would draw lines at values past axisMax rather than fewer lines.
+    /// </remarks>
+    private void PaintValueGridlines(IrRect plotRect, bool horizontalAxis, ValueScale scale)
+    {
+        for (int index = 0; index < scale.TickCount; index++)
+        {
+            _ops.Add(Across(plotRect, horizontalAxis, ValuePosition(plotRect, horizontalAxis, scale, scale.Tick(index))));
+        }
+    }
+
+    /// <summary>One gridline across the plot, at <paramref name="at"/> along the axis it belongs to.</summary>
+    private static IrLineOp Across(IrRect plotRect, bool vertical, double at) => vertical
+        ? new IrLineOp(at, plotRect.Y, at, plotRect.Y + plotRect.H, ChartDefaults.Gridline.Value, ChartDefaults.GridlineWidthPt)
+        : new IrLineOp(plotRect.X, at, plotRect.X + plotRect.W, at, ChartDefaults.Gridline.Value, ChartDefaults.GridlineWidthPt);
 
     // ------------------------------------------------------------- §4 step 7 ---
 
@@ -862,7 +869,15 @@ internal sealed partial class ChartPlanBuilder
 
         if (axes.Value is { Deleted: false } valueAxis)
         {
-            PaintValueAxis(plotRect, slots.Transposed, valueAxis, scale, valueLabels, LabelTextOf(valueAxis), title);
+            // A column chart's value axis runs up the left edge; a bar chart's runs along the bottom.
+            PaintValueAxis(
+                plotRect,
+                slots.Transposed,
+                valueAxis,
+                scale,
+                valueLabels,
+                slots.Transposed ? plotRect.Y + plotRect.H : plotRect.X);
+            PaintAxisTitle(plotRect, slots.Transposed, _valueTitle, onValueAxis: true, title.Font, title.SizePt, title.Color);
         }
 
         if (axes.Category is { Deleted: false } categoryAxis)
@@ -922,29 +937,40 @@ internal sealed partial class ChartPlanBuilder
         }
     }
 
-    /// <summary>§5's value axis: the line at the plot's edge, its ticks and its labels.</summary>
+    /// <summary>§5's value axis: its line, its ticks on the line, and its labels at the plot's edge.</summary>
+    /// <param name="plotRect">§4 step 5's <c>rect_plot</c>.</param>
+    /// <param name="horizontal">
+    /// Whether the axis runs along the plot's bottom — a <c>barDir="bar"</c> chart's value axis, or a
+    /// scatter's x axis — rather than up its left side.
+    /// </param>
+    /// <param name="axis">The axis.</param>
+    /// <param name="scale">Its scale.</param>
+    /// <param name="labels">One label per major tick.</param>
+    /// <param name="lineAt">
+    /// Where the line sits on the axis it crosses: the plot's edge for §3.1–§3.4's families, and the
+    /// crossed axis's zero for a scatter's pair (FS-05 <c>OPEN-39</c>(i)). The labels stay in the band
+    /// §4 step 4 reserved at the plot's edge wherever the line is.
+    /// </param>
     private void PaintValueAxis(
         IrRect plotRect,
-        bool transposed,
+        bool horizontal,
         ChartAxis axis,
         ValueScale scale,
         IReadOnlyList<string> labels,
-        AxisText text,
-        AxisText title)
+        double lineAt)
     {
+        AxisText text = LabelTextOf(axis);
         FontKey font = text.Font;
         double sizePt = text.SizePt;
         Rgba color = text.Color;
         ReportRotatedLabels(text, ChartConstruct.AxisValue);
 
-        // A column chart's value axis runs up the left edge; a bar chart's runs along the bottom.
-        double lineAt = transposed ? plotRect.Y + plotRect.H : plotRect.X;
         uint line = (axis.Line?.Color ?? ChartDefaults.AxisLine).Value;
-        double width = axis.Line?.WidthPt ?? ChartDefaults.AxisLineWidthPt;
+        double width = Width(axis.Line?.WidthPt, ChartDefaults.AxisLineWidthPt);
 
         if (axis.Line is not { NoLine: true })
         {
-            _ops.Add(transposed
+            _ops.Add(horizontal
                 ? new IrLineOp(plotRect.X, lineAt, plotRect.X + plotRect.W, lineAt, line, width)
                 : new IrLineOp(lineAt, plotRect.Y, lineAt, plotRect.Y + plotRect.H, line, width));
         }
@@ -954,11 +980,11 @@ internal sealed partial class ChartPlanBuilder
 
         for (int index = 0; index < scale.TickCount && index < labels.Count; index++)
         {
-            double at = ValuePosition(plotRect, transposed, scale, scale.Tick(index));
+            double at = ValuePosition(plotRect, horizontal, scale, scale.Tick(index));
 
             if (outward > 0.0 || inward > 0.0)
             {
-                _ops.Add(transposed
+                _ops.Add(horizontal
                     ? new IrLineOp(at, lineAt - inward, at, lineAt + outward, line, width)
                     : new IrLineOp(lineAt - outward, at, lineAt + inward, at, line, width));
             }
@@ -966,7 +992,7 @@ internal sealed partial class ChartPlanBuilder
             string label = labels[index];
             double advance = _text.Measure(label, font, sizePt);
 
-            if (transposed)
+            if (horizontal)
             {
                 // §5: "or below for horizontal value axis". Centred on the tick, which is the only
                 // reading that makes a horizontal label belong to the tick it names — FS-05 OPEN-32.
@@ -979,7 +1005,7 @@ internal sealed partial class ChartPlanBuilder
                     _text.CentredBaseline(
                         font,
                         sizePt,
-                        lineAt + labelBand + (ChartDefaults.LineHeightFactor * sizePt / 2.0))));
+                        plotRect.Y + plotRect.H + labelBand + (ChartDefaults.LineHeightFactor * sizePt / 2.0))));
             }
             else
             {
@@ -989,12 +1015,10 @@ internal sealed partial class ChartPlanBuilder
                     font,
                     sizePt,
                     color,
-                    lineAt - labelBand - advance,
+                    plotRect.X - labelBand - advance,
                     _text.CentredBaseline(font, sizePt, at)));
             }
         }
-
-        PaintAxisTitle(plotRect, transposed, _valueTitle, onValueAxis: true, title.Font, title.SizePt, title.Color);
     }
 
     /// <summary>§5's category axis: the line at the value axis's zero crossing, its ticks and labels.</summary>
@@ -1018,7 +1042,7 @@ internal sealed partial class ChartPlanBuilder
         Rgba color = text.Color;
         bool transposed = slots.Transposed;
         uint line = (axis.Line?.Color ?? ChartDefaults.AxisLine).Value;
-        double width = axis.Line?.WidthPt ?? ChartDefaults.AxisLineWidthPt;
+        double width = Width(axis.Line?.WidthPt, ChartDefaults.AxisLineWidthPt);
 
         // §5: "line along the plot edge at the value-axis zero crossing (crosses autoZero; if 0
         // outside [axisMin,axisMax], the edge nearest zero)". Clamping zero onto the scale is that

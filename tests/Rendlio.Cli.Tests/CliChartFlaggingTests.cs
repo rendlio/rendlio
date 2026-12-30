@@ -202,8 +202,8 @@ public sealed class CliChartFlaggingTests : IDisposable
         // constant. `diagnose` stops after MODEL (FS-09 §5) and offers no chart to a renderer, so it
         // defers §12's sentence and settles it itself — with a detail that names the verb and points
         // at `convert --report`, instead of the generic one, which says the part's family has not
-        // landed. For `chart1`, `chart2`, `chart3`, `chart4` and `chart7`'s area half that generic sentence is
-        // now false: `convert` draws all five.
+        // landed. For `chart1` to `chart4`, `chart6` and `chart7`'s area half that generic sentence is
+        // now false: `convert` draws all six.
         //
         // The deferral costs a parameter on the loader and buys nothing unless the payload survives
         // the trip, and nothing else in the tree reads it: `ChartDetectionLedger.Report` took
@@ -239,6 +239,7 @@ public sealed class CliChartFlaggingTests : IDisposable
         charted.ShouldContain(Features.F_CHT_Line);
         charted.ShouldContain(Features.F_CHT_Area);
         charted.ShouldContain(Features.F_CHT_Pie);
+        charted.ShouldContain(Features.F_CHT_Scatter);
 
         // And the text that was shipped in its place reaches no row of a `diagnose` report at all.
         report.GetProperty("features").EnumerateArray()
@@ -287,6 +288,7 @@ public sealed class CliChartFlaggingTests : IDisposable
         charted.ShouldContain(Features.F_CHT_Line);
         charted.ShouldContain(Features.F_CHT_Area);
         charted.ShouldContain(Features.F_CHT_Pie);
+        charted.ShouldContain(Features.F_CHT_Scatter);
 
         foreach (string id in charted)
         {
@@ -339,6 +341,7 @@ public sealed class CliChartFlaggingTests : IDisposable
         charted.ShouldContain(Features.F_CHT_Line);
         charted.ShouldContain(Features.F_CHT_Area);
         charted.ShouldContain(Features.F_CHT_Pie);
+        charted.ShouldContain(Features.F_CHT_Scatter);
 
         foreach (string id in charted)
         {

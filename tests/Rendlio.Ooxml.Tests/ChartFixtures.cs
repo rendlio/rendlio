@@ -97,7 +97,7 @@ internal static partial class ChartFixtures
     /// <remarks>
     /// <see cref="DetectFamilies"/> is FS-05 §12's detection package; the four after it are §3.1's
     /// render fixtures, the next two §3.2's, the next six the cross-family render fixtures, then
-    /// §3.4's and §3.3's (RE-1163), each in its own partial file. They share this type's <c>ZipBuilder</c>, its fixed
+    /// §3.4's, §3.3's and §3.5's (RE-1163), each in its own partial file. They share this type's <c>ZipBuilder</c>, its fixed
     /// entry order and its 1980-01-01 timestamps, and nothing else: a render fixture is assembled by
     /// <see cref="BuildRenderPackage"/>, which writes a theme and a style table the detection
     /// package deliberately has not got.
@@ -119,6 +119,7 @@ internal static partial class ChartFixtures
         UnsupportedDetect,
         AreaBasic,
         PieFirstSliceAng,
+        ScatterStyles,
     ];
 
     /// <summary>
@@ -200,6 +201,11 @@ internal static partial class ChartFixtures
         ],
         AreaBasic => [(MainWorkbook, BuildRenderPackage(AreaBasicSheets))],
         PieFirstSliceAng => [(MainWorkbook, BuildRenderPackage(PieFirstSliceAngSheets))],
+        ScatterStyles =>
+        [
+            (MainWorkbook, BuildRenderPackage(ScatterStylesSheets, date1904: true)),
+            (ScatterNoneWorkbook, BuildRenderPackage(ScatterNoneSheets)),
+        ],
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown CHT fixture."),
     };
 

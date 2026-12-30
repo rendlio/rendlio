@@ -1,0 +1,598 @@
+using Rendlio.Ir;
+using Rendlio.Model;
+using Rendlio.Report;
+
+namespace Rendlio.Charts.Tests;
+
+/// <summary>
+/// FS-05 §3.5's scatter family through <see cref="ChartRenderer.Plan"/> directly: the statuses the
+/// report carries, the readings FS-05 <c>OPEN-39</c> records, and the bounds a hostile cache meets.
+/// </summary>
+public sealed partial class ChartRendererTests
+{
+    private const uint ScatterX = 3;
+
+    private const uint ScatterY = 4;
+
+    /// <summary>A scatter chart draws, and every construct it carries is <c>rendered</c>.</summary>
+    [Fact]
+    public void A_scatter_chart_is_planned_and_reports_each_construct_at_the_status_it_was_drawn_at()
+    {
+        ChartPlan plan = Plan(ScatterChart([ScatterPlotOf(ScatterStyle.LineMarker, ScatterSeriesOf(0, [1, 2, 3], [4, 5, 6], Symbol("square")))])).ShouldNotBeNull();
+        plan.OpCount.ShouldBeGreaterThan(0);
+
+        CompatibilityReport report = Report();
+        Status(report, Features.F_CHT_Scatter).ShouldBe(FeatureStatus.Rendered);
+        Status(report, Features.F_CHT_AxisValue).ShouldBe(FeatureStatus.Rendered);
+        Status(report, Features.F_CHT_Markers).ShouldBe(FeatureStatus.Rendered);
+        Status(report, Features.F_CHT_SeriesColors).ShouldBe(FeatureStatus.Rendered);
+
+        report.Warnings.Where(static warning => warning.Code.StartsWith("W40", StringComparison.Ordinal)).ShouldBeEmpty();
+
+        // Two value axes are the plot's own pair: §12's secondary-axis proxy counts axis elements,
+        // and two is not more than two.
+        report.Features.Any(static entry => entry.Id == Features.F_CHT_SecondaryAxis).ShouldBeFalse();
+    }
+
+    /// <summary>FS-05 OPEN-39(f): the pair's first <c>c:axId</c> is the horizontal axis, the second the vertical.</summary>
+    [Fact]
+    public void The_first_axis_of_the_pair_is_x_and_the_second_is_y()
+    {
+        ChartSeries point = ScatterSeriesOf(0, [2], [8], Symbol("square"));
+        IReadOnlyList<ChartAxis> axes = [ValueAxisOf(ScatterX, ScatterY, min: 0, max: 10), ValueAxisOf(ScatterY, ScatterX, min: 0, max: 100)];
+
+        (double X, double Y) normal = SingleMarkerCentre(ScatterChart([ScatterPlotOf(ScatterStyle.Marker, point)], axes));
+        (double X, double Y) swapped = SingleMarkerCentre(ScatterChart([ScatterPlotOf(ScatterStyle.Marker, point) with { AxisIds = [ScatterY, ScatterX] }], axes));
+
+        // In the file's order x = 2 is on the 0 … 10 axis, a fifth of the way across, and y = 8 on
+        // the 0 … 100 one, near the bottom. Reversed, the 0 … 100 axis is horizontal and the
+        // 0 … 10 one vertical: the same point sits near the left and four fifths of the way up.
+        normal.X.ShouldBeGreaterThan(swapped.X);
+        normal.Y.ShouldBeGreaterThan(swapped.Y);
+    }
+
+    /// <summary>
+    /// FS-05 OPEN-39(g): a scatter whose horizontal axis is a category axis takes the ordinals, and
+    /// the axis and the family both say so.
+    /// </summary>
+    [Fact]
+    public void A_category_x_axis_places_the_points_at_the_ordinals_and_reports_the_reading()
+    {
+        ChartSpace chart = ScatterChart(
+            [ScatterPlotOf(ScatterStyle.Marker, ScatterSeriesOf(0, [500, 100, 300], [1, 2, 3], Symbol("square")))],
+            [CategoryAxisOf(ScatterX, ScatterY, AxisKind.Category), ValueAxisOf(ScatterY, ScatterX)]);
+
+        ChartPlan plan = Plan(chart).ShouldNotBeNull();
+        CompatibilityReport report = Report();
+
+        FeatureEntry scatter = report.Features.Single(static entry => entry.Id == Features.F_CHT_Scatter);
+        scatter.Status.ShouldBe(FeatureStatus.Approximated);
+        scatter.Detail.ShouldNotBeNull().ShouldContain("OPEN-39");
+        Status(report, Features.F_CHT_AxisCategory).ShouldBe(FeatureStatus.Approximated);
+
+        // The numeric cache is not read: three points at x = 1, 2, 3, evenly spaced and in order.
+        List<double> xs = [.. MarkerCentres(plan).Select(static centre => centre.X)];
+        xs.Count.ShouldBe(3);
+        (xs[1] - xs[0]).ShouldBe(xs[2] - xs[1], 0.001);
+        xs[1].ShouldBeGreaterThan(xs[0]);
+    }
+
+    /// <summary>The same reading for a date axis, and §5.2's M1S W4017 beside it.</summary>
+    [Fact]
+    public void A_date_x_axis_takes_the_ordinals_and_raises_W4017()
+    {
+        Plan(ScatterChart(
+            [ScatterPlotOf(ScatterStyle.Marker, ScatterSeriesOf(0, [45000, 45001], [1, 2], null))],
+            [CategoryAxisOf(ScatterX, ScatterY, AxisKind.Date), ValueAxisOf(ScatterY, ScatterX)])).ShouldNotBeNull();
+
+        CompatibilityReport report = Report();
+        report.Warnings.Count(static warning => warning.Code == ChartWarnings.DateAxisTreatedAsCategory).ShouldBe(1);
+        Status(report, Features.F_CHT_DateAxis).ShouldBe(FeatureStatus.Approximated);
+        Status(report, Features.F_CHT_Scatter).ShouldBe(FeatureStatus.Approximated);
+    }
+
+    /// <summary>§3.5's string <c>c:xVal</c>: ordinals and W4009, once per series that asks.</summary>
+    [Fact]
+    public void A_string_x_cache_and_a_missing_one_each_raise_W4009_once()
+    {
+        ChartSeries text = ScatterSeriesOf(0, null, [1, 2, 3], null) with
+        {
+            XValues = new DataRef(true, false, false, 3, null, [new CachePoint(0, null, "a", null), new CachePoint(1, null, "b", null), new CachePoint(2, null, "c", null)]),
+        };
+        ChartSeries missing = ScatterSeriesOf(1, null, [3, 2, 1], null);
+
+        Plan(ScatterChart([ScatterPlotOf(ScatterStyle.Marker, text, missing)])).ShouldNotBeNull();
+
+        CompatibilityReport report = Report();
+        report.Warnings.Count(static warning => warning.Code == ChartWarnings.CategoriesCoercedToOrdinals).ShouldBe(2);
+        Status(report, Features.F_CHT_Scatter).ShouldBe(FeatureStatus.Approximated);
+    }
+
+    /// <summary>
+    /// FS-05 OPEN-39(c): an absent style is ECMA-376's default <c>marker</c> and reports nothing; a
+    /// token outside §3.5's six is drawn the same way and reported.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void An_absent_style_is_marker_and_an_unknown_one_is_marker_reported(bool unknown)
+    {
+        ScatterStyle? style = unknown ? ScatterStyle.Unknown : null;
+        ChartPlan plan = Plan(ScatterChart([ScatterPlotOf(style, ScatterSeriesOf(0, [1, 2, 3], [3, 1, 2], null))])).ShouldNotBeNull();
+
+        // Markers — the series states none, so §3.5's cycle at index 0 — and no polyline.
+        MarkerCentres(plan).Count.ShouldBe(3);
+        SeriesPolylines(plan).ShouldBeEmpty();
+
+        CompatibilityReport report = Report();
+        Status(report, Features.F_CHT_Scatter).ShouldBe(unknown ? FeatureStatus.Approximated : FeatureStatus.Rendered);
+    }
+
+    /// <summary>FS-05 OPEN-39(d): a marker the series states under a style that draws none is not drawn, and is reported.</summary>
+    [Fact]
+    public void A_marker_under_a_line_style_is_not_drawn_and_the_entry_says_so()
+    {
+        ChartPlan plan = Plan(ScatterChart([ScatterPlotOf(ScatterStyle.Line, ScatterSeriesOf(0, [1, 2, 3], [3, 1, 2], Symbol("circle")))])).ShouldNotBeNull();
+
+        SeriesPolylines(plan).ShouldHaveSingleItem();
+        MarkerCentres(plan).ShouldBeEmpty();
+
+        FeatureEntry markers = Report().Features.Single(static entry => entry.Id == Features.F_CHT_Markers);
+        markers.Status.ShouldBe(FeatureStatus.Approximated);
+        markers.Detail.ShouldNotBeNull().ShouldContain("OPEN-39");
+    }
+
+    /// <summary>
+    /// FS-05 OPEN-39(d): the style decides whether, the series how — a line style whose series
+    /// switches its line off with <c>a:noFill</c> draws markers alone.
+    /// </summary>
+    [Fact]
+    public void A_series_whose_line_is_switched_off_draws_markers_alone()
+    {
+        ChartSeries series = ScatterSeriesOf(0, [1, 2, 3], [3, 1, 2], Symbol("diamond")) with
+        {
+            Line = new LineStyle(null, 2.0, NoLine: true, UnappliedTransforms: false, SubstitutedSystemColor: false),
+        };
+
+        ChartPlan plan = Plan(ScatterChart([ScatterPlotOf(ScatterStyle.LineMarker, series)])).ShouldNotBeNull();
+
+        SeriesPolylines(plan).ShouldBeEmpty();
+        MarkerCentres(plan).Count.ShouldBe(3);
+        Status(Report(), Features.F_CHT_Scatter).ShouldBe(FeatureStatus.Rendered);
+    }
+
+    /// <summary>FS-05 OPEN-33 and OPEN-34: error bars and a trendline are not drawn, and the scatter row says so.</summary>
+    [Fact]
+    public void Error_bars_and_trendlines_are_reported_on_the_scatter_row()
+    {
+        ChartSeries series = ScatterSeriesOf(0, [1, 2], [2, 1], null) with { Decorations = ["errBars", "errBars", "trendline"] };
+
+        Plan(ScatterChart([ScatterPlotOf(ScatterStyle.LineMarker, series)])).ShouldNotBeNull();
+
+        CompatibilityReport report = Report();
+        FeatureEntry scatter = report.Features.Single(static entry => entry.Id == Features.F_CHT_Scatter);
+        scatter.Status.ShouldBe(FeatureStatus.Approximated);
+        scatter.Detail.ShouldNotBeNull().ShouldContain("OPEN-33");
+
+        // FS-05's table has no code for either, and none is invented.
+        report.Warnings.Where(static warning => warning.Code.StartsWith("W40", StringComparison.Ordinal)).ShouldBeEmpty();
+    }
+
+    /// <summary>§6's <c>span</c>: the plotted neighbours are joined across a blank point.</summary>
+    [Fact]
+    public void Span_joins_the_neighbours_across_a_blank_point()
+    {
+        ChartSpace gap = ScatterChart([ScatterPlotOf(ScatterStyle.Line, ScatterSeriesOf(0, [1, 2, 3, 4], [1, null, 3, 4], null))]);
+
+        SeriesPolylines(Plan(gap).ShouldNotBeNull()).Select(static op => op.Path.Count).ShouldBe([2], "gap: idx 0 is a run of one and draws no segment");
+        SeriesPolylines(Plan(gap with { DispBlanksAs = DisplayBlanks.Span }).ShouldNotBeNull())
+            .Select(static op => op.Path.Count)
+            .ShouldBe([3], "span: one run through the three plotted points");
+    }
+
+    /// <summary>
+    /// FS-05 OPEN-39(l): §6's <c>zero</c> substitutes 0 for a blank y where the point has an x, and a
+    /// blank x stays a gap — it has no position to substitute at.
+    /// </summary>
+    [Fact]
+    public void Zero_substitutes_a_blank_y_and_leaves_a_blank_x_a_gap()
+    {
+        ChartSeries series = ScatterSeriesOf(0, [1, 2, null, 4, 5], [1, null, 3, 4, 5], null);
+        ChartSpace chart = ScatterChart([ScatterPlotOf(ScatterStyle.Line, series)]) with { DispBlanksAs = DisplayBlanks.Zero };
+
+        // idx 1 (x 2, blank y) plots at y = 0; idx 2 (blank x) is no point, so the line breaks there.
+        SeriesPolylines(Plan(chart).ShouldNotBeNull()).Select(static op => op.Path.Count).ShouldBe([2, 2]);
+    }
+
+    /// <summary>
+    /// FS-05 OPEN-39(l): over an ordinal x, §6's <c>zero</c> substitutes every blank below the
+    /// declared count — written as a stretch's two ends, its markers thinned to the plot's width.
+    /// </summary>
+    [Fact]
+    public void Zero_over_a_declared_count_costs_the_cache_and_the_plot_width_and_no_more()
+    {
+        // Two hundred million points declared, three cached, no c:xVal: ordinal x.
+        ChartSeries series = ScatterSeriesOf(0, null, [], Symbol("square")) with
+        {
+            YValues = new DataRef(true, true, false, 200_000_000, null, [new CachePoint(0, 5, null, null), new CachePoint(1_000, 7, null, null), new CachePoint(199_999_999, 2, null, null)]),
+        };
+        ChartSpace chart = ScatterChart([ScatterPlotOf(ScatterStyle.LineMarker, series)]) with { DispBlanksAs = DisplayBlanks.Zero };
+
+        ChartPlan plan = Plan(chart).ShouldNotBeNull();
+
+        // One polyline: the three cached points and the two ends of each stretch of zeros.
+        IrStrokePathOp line = SeriesPolylines(plan).ShouldHaveSingleItem();
+        line.Path.Count.ShouldBeLessThanOrEqualTo(9);
+
+        // The markers are bounded by the frame, not by the count: two closer than a point are one.
+        MarkerCentres(plan).Count.ShouldBeLessThan(1_000);
+
+        FeatureEntry markers = Report().Features.Single(static entry => entry.Id == Features.F_CHT_Markers);
+        markers.Status.ShouldBe(FeatureStatus.Approximated);
+        markers.Detail.ShouldNotBeNull().ShouldContain("OPEN-39");
+    }
+
+    /// <summary>FS-05 OPEN-39(j): a value far outside an explicit scale is held, and the hold is reported.</summary>
+    [Fact]
+    public void A_value_far_outside_an_explicit_scale_is_held_and_reported()
+    {
+        ChartSpace chart = ScatterChart(
+            [ScatterPlotOf(ScatterStyle.Line, ScatterSeriesOf(0, [1, 2, 3], [5, 1e300, 5], null))],
+            [ValueAxisOf(ScatterX, ScatterY, min: 0, max: 10), ValueAxisOf(ScatterY, ScatterX, min: 0, max: 10)]);
+
+        IrStrokePathOp line = SeriesPolylines(Plan(chart).ShouldNotBeNull()).ShouldHaveSingleItem();
+        line.Path.SelectMany(static segment => segment.Args).ShouldAllBe(static value => double.IsFinite(value));
+
+        FeatureEntry scatter = Report().Features.Single(static entry => entry.Id == Features.F_CHT_Scatter);
+        scatter.Status.ShouldBe(FeatureStatus.Approximated);
+        scatter.Detail.ShouldNotBeNull().ShouldContain("OPEN-39");
+    }
+
+    /// <summary>
+    /// FS-05 OPEN-39(i): the horizontal axis crosses the vertical at its zero — interior when zero
+    /// is inside the scale — and its labels stay in the band below the plot.
+    /// </summary>
+    [Fact]
+    public void The_horizontal_axis_line_crosses_at_the_vertical_scales_zero()
+    {
+        ChartPlan plan = Plan(ScatterChart([ScatterPlotOf(ScatterStyle.Marker, ScatterSeriesOf(0, [1, 2, 3], [-5, 5, 2], null))])).ShouldNotBeNull();
+        IReadOnlyList<IrOp> ops = Ops(plan);
+        IrRect plot = PlotRect(ops);
+
+        // −5 … 5 snaps to −6 … 6, so y(0) is the plot's middle — and the axis line is drawn there,
+        // across the whole plot, in §7's axis grey.
+        double middle = plot.Y + (plot.H / 2.0);
+        ops.OfType<IrLineOp>()
+            .Count(op => Math.Abs(op.Y1 - middle) < 0.001 && Math.Abs(op.Y2 - middle) < 0.001
+                && Math.Abs(op.X1 - plot.X) < 0.001 && Math.Abs(op.X2 - (plot.X + plot.W)) < 0.001)
+            .ShouldBe(1);
+
+        // The labels are below the plot, not beside the interior line.
+        // (The horizontal axis runs 0 … 3.5 at 0.5 and the vertical −6 … 6 at 2, so these three are
+        // the horizontal axis's alone.)
+        List<IrTextOp> horizontal = [.. ops.OfType<IrTextOp>().Where(static op => op.Unicode is "0.5" or "1" or "3")];
+        horizontal.Count.ShouldBe(3);
+        horizontal.ShouldAllBe(op => op.YBaselinePt > plot.Y + plot.H);
+    }
+
+    /// <summary>§4.4: a deleted axis draws no line and no labels, keeps no band and keeps its scale.</summary>
+    [Fact]
+    public void A_deleted_vertical_axis_drops_its_band_and_keeps_its_scale()
+    {
+        IReadOnlyList<ChartAxis> axes = [ValueAxisOf(ScatterX, ScatterY), ValueAxisOf(ScatterY, ScatterX, min: -100, max: 50, deleted: true)];
+        ChartPlan plan = Plan(ScatterChart([ScatterPlotOf(ScatterStyle.Marker, ScatterSeriesOf(0, [1], [-25], Symbol("square")))], axes)).ShouldNotBeNull();
+        IReadOnlyList<IrOp> ops = Ops(plan);
+        IrRect plot = PlotRect(ops);
+
+        // No band: the plot starts where the inner rect does, at the frame's 6 pt inset.
+        plot.X.ShouldBe(16.0, 0.001);
+
+        // The explicit −100 … 50 still maps the point: −25 sits half-way up.
+        (double _, double y) = MarkerCentres(plan).ShouldHaveSingleItem();
+        y.ShouldBe(plot.Y + (plot.H / 2.0), 0.001);
+    }
+
+    /// <summary>FS-05 OPEN-39(h): one family per chart — a bar plot on the scatter's pair is reported, not drawn.</summary>
+    [Fact]
+    public void A_bar_plot_on_the_scatter_plots_pair_is_reported_and_not_drawn()
+    {
+        ChartPlot bars = ColumnPlot() with { AxisIds = [ScatterX, ScatterY] };
+        ChartPlot scatter = ScatterPlotOf(ScatterStyle.Marker, ScatterSeriesOf(0, [1, 2], [3, 4], null));
+
+        ChartPlan plan = Plan(ScatterChart([scatter, bars])).ShouldNotBeNull();
+        plan.Paint(new ChartFrameTransform(0.0, 0.0, 1.0), new IrRect(0, 0, 1000, 1000))
+            .OfType<IrFillRectOp>()
+            .Count(static op => op.Rect.W > 5.0 && op.Rgba != Rgba.White.Value)
+            .ShouldBe(0, "no bar is drawn");
+
+        CompatibilityReport report = Report();
+        Status(report, Features.F_CHT_Scatter).ShouldBe(FeatureStatus.Rendered);
+        FeatureEntry column = report.Features.Single(static entry => entry.Id == Features.F_CHT_ColumnClustered);
+        column.Status.ShouldBe(FeatureStatus.Unsupported);
+        column.Detail.ShouldNotBeNull().ShouldContain("OPEN-39");
+
+        // Not W4002: the family is supported, and the omission is the pairing's.
+        report.Warnings.Any(static warning => warning.Code == ChartWarnings.ChartTypeNotSupported).ShouldBeFalse();
+    }
+
+    /// <summary>The same rule the other way round: a bar chart's scatter plot on the bars' pair is reported.</summary>
+    [Fact]
+    public void A_scatter_plot_on_the_bar_plots_pair_is_reported_and_the_bars_are_drawn()
+    {
+        ChartPlot scatter = ScatterPlotOf(ScatterStyle.Marker, ScatterSeriesOf(0, [1, 2], [3, 4], Symbol("circle"))) with { AxisIds = [1, 2] };
+
+        Plan(Chart(ColumnPlot(), Axes()) with { PlotArea = new PlotArea(null, [ColumnPlot(), scatter], Axes(), null, null) }).ShouldNotBeNull();
+
+        CompatibilityReport report = Report();
+        Status(report, Features.F_CHT_ColumnClustered).ShouldBe(FeatureStatus.Rendered);
+        Status(report, Features.F_CHT_Scatter).ShouldBe(FeatureStatus.Unsupported);
+
+        // The omitted plot's own constructs go with it rather than vanishing (§1's fourth bullet).
+        Status(report, Features.F_CHT_Markers).ShouldBe(FeatureStatus.Unsupported);
+    }
+
+    /// <summary>§5.1: a scatter plot on a second pair is the secondary group — W4019, and not drawn.</summary>
+    [Fact]
+    public void A_scatter_plot_on_a_second_pair_is_the_secondary_group()
+    {
+        ChartPlot first = ScatterPlotOf(ScatterStyle.Marker, ScatterSeriesOf(0, [1, 2], [3, 4], null));
+        ChartPlot second = ScatterPlotOf(ScatterStyle.LineMarker, ScatterSeriesOf(1, [1, 2], [300, 400], null) with { Smooth = true }) with { AxisIds = [5, 6] };
+        IReadOnlyList<ChartAxis> axes =
+        [
+            ValueAxisOf(ScatterX, ScatterY),
+            ValueAxisOf(ScatterY, ScatterX),
+            ValueAxisOf(5, 6, deleted: true),
+            ValueAxisOf(6, 5),
+        ];
+
+        Plan(ScatterChart([first, second], axes)).ShouldNotBeNull();
+
+        CompatibilityReport report = Report();
+        report.Warnings.Count(static warning => warning.Code == ChartWarnings.SecondaryAxisSeriesNotRendered).ShouldBe(1);
+        Status(report, Features.F_CHT_SecondaryAxis).ShouldBe(FeatureStatus.Unsupported);
+        Status(report, Features.F_CHT_Scatter).ShouldBe(FeatureStatus.Unsupported);
+        Status(report, Features.F_CHT_Smooth).ShouldBe(FeatureStatus.Unsupported);
+    }
+
+    /// <summary>Two scatter plots on one pair are both drawn, each axis scaled over the two.</summary>
+    [Fact]
+    public void A_second_scatter_plot_on_the_same_pair_is_drawn_beside_the_first()
+    {
+        ChartPlot first = ScatterPlotOf(ScatterStyle.Marker, ScatterSeriesOf(0, [1, 2], [3, 4], Symbol("square")));
+        ChartPlot second = ScatterPlotOf(ScatterStyle.Marker, ScatterSeriesOf(1, [5, 6], [7, 8], Symbol("square")));
+
+        ChartPlan plan = Plan(ScatterChart([first, second])).ShouldNotBeNull();
+
+        MarkerCentres(plan).Count.ShouldBe(4);
+        Status(Report(), Features.F_CHT_Scatter).ShouldBe(FeatureStatus.Rendered);
+    }
+
+    /// <summary>§3.5's M1S smooth arm: a smooth style raises W4004 once for its plot, whatever its series count.</summary>
+    [Fact]
+    public void A_smooth_style_raises_W4004_once_for_the_plot()
+    {
+        ChartPlot smooth = ScatterPlotOf(ScatterStyle.SmoothMarker, ScatterSeriesOf(0, [1, 2], [3, 4], null), ScatterSeriesOf(1, [1, 2], [4, 3], null));
+        ChartPlan plan = Plan(ScatterChart([smooth])).ShouldNotBeNull();
+
+        SeriesPolylines(plan).Count.ShouldBe(2, "straight segments, one polyline a series");
+        CompatibilityReport report = Report();
+        report.Warnings.Count(static warning => warning.Code == ChartWarnings.SmoothRenderedStraight).ShouldBe(1);
+        Status(report, Features.F_CHT_Smooth).ShouldBe(FeatureStatus.Approximated);
+    }
+
+    /// <summary>§3.5's M1S smooth arm for a series' own <c>c:smooth</c> under a straight style: once for the series.</summary>
+    [Fact]
+    public void A_smooth_series_under_a_straight_style_raises_W4004_once()
+    {
+        ChartPlot flagged = ScatterPlotOf(ScatterStyle.LineMarker, ScatterSeriesOf(0, [1, 2], [3, 4], null) with { Smooth = true }, ScatterSeriesOf(1, [1, 2], [4, 3], null));
+        Plan(ScatterChart([flagged])).ShouldNotBeNull();
+
+        CompatibilityReport report = Report();
+        report.Warnings.Count(static warning => warning.Code == ChartWarnings.SmoothRenderedStraight).ShouldBe(1);
+        Status(report, Features.F_CHT_Smooth).ShouldBe(FeatureStatus.Approximated);
+    }
+
+    /// <summary>
+    /// §8's unknown name → circle + W4014, raised once where the name is stated; FS-05 OPEN-39(k): a
+    /// <c>c:size</c> outside <c>ST_MarkerSize</c> is read as absent.
+    /// </summary>
+    [Fact]
+    public void An_unknown_symbol_is_a_circle_with_W4014_and_an_impossible_size_is_the_default()
+    {
+        ChartSeries series = ScatterSeriesOf(0, [1, 2], [3, 4], new Marker("picture", 100, null, null));
+
+        ChartPlan plan = Plan(ScatterChart([ScatterPlotOf(ScatterStyle.Marker, series)])).ShouldNotBeNull();
+
+        List<IrFillPathOp> circles = [.. Ops(plan).OfType<IrFillPathOp>().Where(static op => op.Path.Count == 6)];
+        circles.Count.ShouldBe(2);
+        foreach (IrFillPathOp circle in circles)
+        {
+            (circle.Path[0].Args[0] - circle.Path[2].Args[4]).ShouldBe(5.0, 0.001, "§8's default size");
+        }
+
+        CompatibilityReport report = Report();
+        report.Warnings.Single(static warning => warning.Code == ChartWarnings.UnknownMarkerSymbol).Message.ShouldContain("'picture'");
+        Status(report, Features.F_CHT_Markers).ShouldBe(FeatureStatus.Approximated);
+    }
+
+    /// <summary>A point's own marker overrides the series' field by field.</summary>
+    [Fact]
+    public void A_points_own_marker_overrides_the_series_field_by_field()
+    {
+        ChartSeries series = ScatterSeriesOf(0, [1, 2, 3], [3, 4, 5], new Marker("square", 9, null, null)) with
+        {
+            Points = [new DataPoint(1, null, null, new Marker(null, 4, null, null), null)],
+        };
+
+        List<(double W, double H)> sizes =
+        [
+            .. Ops(Plan(ScatterChart([ScatterPlotOf(ScatterStyle.Marker, series)])).ShouldNotBeNull())
+                .OfType<IrFillPathOp>()
+                .Select(static op => (Math.Round(op.Path[1].Args[0] - op.Path[0].Args[0], 4), Math.Round(op.Path[2].Args[1] - op.Path[1].Args[1], 4))),
+        ];
+
+        // idx 1 keeps the series' square and takes its own size; the others are the series' 9.
+        sizes.ShouldBe([(9.0, 9.0), (4.0, 4.0), (9.0, 9.0)]);
+    }
+
+    /// <summary>FS-05 OPEN-39(m) and (n): varyColors on one series, and a point restyling the line, are reported.</summary>
+    [Fact]
+    public void Vary_colors_on_one_series_and_a_point_restyling_the_line_are_reported()
+    {
+        ChartSeries series = ScatterSeriesOf(0, [1, 2, 3], [3, 4, 5], null) with
+        {
+            Points = [new DataPoint(1, null, new LineStyle(Rgba.FromRgb(255, 0, 0), 4.0, false, false, false), null, null)],
+        };
+
+        Plan(ScatterChart([ScatterPlotOf(ScatterStyle.LineMarker, series) with { VaryColors = true }])).ShouldNotBeNull();
+
+        CompatibilityReport report = Report();
+        Status(report, Features.F_CHT_SeriesColors).ShouldBe(FeatureStatus.Approximated);
+        Status(report, Features.F_CHT_Scatter).ShouldBe(FeatureStatus.Approximated);
+    }
+
+    /// <summary>§2: a series with no y cache is a no-data series — W4001, nothing plotted, its slot kept.</summary>
+    [Fact]
+    public void A_series_with_no_y_cache_is_no_data()
+    {
+        ChartSeries empty = ScatterSeriesOf(1, [1, 2], [], null) with { YValues = new DataRef(false, true, false, null, null, []) };
+
+        ChartPlan plan = Plan(ScatterChart([ScatterPlotOf(ScatterStyle.LineMarker, ScatterSeriesOf(0, [1, 2], [3, 4], null), empty)])).ShouldNotBeNull();
+
+        CompatibilityReport report = Report();
+        report.Warnings.Single(static warning => warning.Code == ChartWarnings.SeriesHasNoCache).Message.ShouldContain("Series 2");
+        Status(report, Features.F_CHT_SeriesColors).ShouldBe(FeatureStatus.Approximated);
+        SeriesPolylines(plan).ShouldHaveSingleItem("only the cached series plots");
+    }
+
+    /// <summary>A frame with no room for a plot draws its frame and reports what it did not draw.</summary>
+    [Fact]
+    public void A_frame_with_no_room_for_the_plot_reports_the_scatter_and_its_markers_approximated()
+    {
+        ChartPlan? plan = ChartRenderer.Plan(
+            ScatterChart([ScatterPlotOf(ScatterStyle.LineMarker, ScatterSeriesOf(0, [1, 2], [3, 4], Symbol("square")))]),
+            new IrRect(0.0, 0.0, 14.0, 14.0),
+            Context(),
+            ReportLocation.ForObject("Sheet1", "Chart 1"));
+
+        plan.ShouldNotBeNull();
+        CompatibilityReport report = Report();
+        Status(report, Features.F_CHT_Scatter).ShouldBe(FeatureStatus.Approximated);
+        Status(report, Features.F_CHT_Markers).ShouldBe(FeatureStatus.Approximated);
+    }
+
+    private static IReadOnlyList<IrOp> Ops(ChartPlan plan) =>
+        plan.Paint(new ChartFrameTransform(0.0, 0.0, 1.0), new IrRect(0, 0, 1000, 1000));
+
+    private static IrRect PlotRect(IReadOnlyList<IrOp> ops) =>
+        ops.OfType<IrClipRectOp>().ShouldHaveSingleItem("§4 step 7's one clip around the series").Rect;
+
+    /// <summary>The series polylines — §3.5's 2.25 pt strokes — in paint order.</summary>
+    private static List<IrStrokePathOp> SeriesPolylines(ChartPlan plan) =>
+        [.. Ops(plan).OfType<IrStrokePathOp>().Where(static op => op.WidthPt == 2.25)];
+
+    /// <summary>The centres of the filled markers inside the plot, in paint order.</summary>
+    private static List<(double X, double Y)> MarkerCentres(ChartPlan plan)
+    {
+        IReadOnlyList<IrOp> ops = Ops(plan);
+        IrRect plot = ops.OfType<IrClipRectOp>().Select(static op => op.Rect).DefaultIfEmpty(new IrRect(0, 0, 0, 0)).First();
+        return
+        [
+            .. ops.OfType<IrFillPathOp>()
+                .Select(static op => Box(op.Path))
+                .Where(box => box.CentreX >= plot.X - 10.0 && box.CentreX <= plot.X + plot.W + 0.5)
+                .Select(static box => (box.CentreX, box.CentreY)),
+        ];
+    }
+
+    private (double X, double Y) SingleMarkerCentre(ChartSpace chart) =>
+        MarkerCentres(Plan(chart).ShouldNotBeNull()).ShouldHaveSingleItem();
+
+    private static (double CentreX, double CentreY) Box(IReadOnlyList<IrPathSeg> path)
+    {
+        double[] xs = [.. path.SelectMany(static segment => segment.Args.Where(static (_, at) => at % 2 == 0))];
+        double[] ys = [.. path.SelectMany(static segment => segment.Args.Where(static (_, at) => at % 2 == 1))];
+        return ((xs.Min() + xs.Max()) / 2.0, (ys.Min() + ys.Max()) / 2.0);
+    }
+
+    private static Marker Symbol(string symbol) => new(symbol, null, null, null);
+
+    private static ChartSpace ScatterChart(IReadOnlyList<ChartPlot> plots, IReadOnlyList<ChartAxis>? axes = null) => new(
+        "xl/charts/chart1.xml",
+        AreaFill: null,
+        AreaLine: null,
+        TxPr: null,
+        Title: null,
+        AutoTitleDeleted: true,
+        new PlotArea(Layout: null, plots, axes ?? [ValueAxisOf(ScatterX, ScatterY), ValueAxisOf(ScatterY, ScatterX)], Fill: null, Line: null),
+        Legend: null,
+        DispBlanksAs: null,
+        HasStylePart: false,
+        RoundedCorners: false);
+
+    private static ChartPlot ScatterPlotOf(ScatterStyle? style, params ChartSeries[] series) => new(
+        "scatterChart",
+        BarDir: null,
+        Grouping: null,
+        VaryColors: null,
+        GapWidth: null,
+        Overlap: null,
+        ScatterStyle: style,
+        FirstSliceAng: null,
+        ShowMarker: null,
+        Labels: null,
+        series,
+        [ScatterX, ScatterY],
+        Decorations: [],
+        Smooth: null);
+
+    /// <summary>A scatter series: x from a numeric cache (or none for <see langword="null"/>), y likewise; nulls are sparse gaps.</summary>
+    private static ChartSeries ScatterSeriesOf(int index, double?[]? x, double?[] y, Marker? marker) => new(
+        index,
+        index,
+        Name: null,
+        Fill: null,
+        Line: null,
+        marker,
+        Points: [],
+        Labels: null,
+        Categories: null,
+        Values: null,
+        XValues: x is null ? null : NumericCache(x),
+        YValues: NumericCache(y),
+        Smooth: null,
+        Explosion: null,
+        Decorations: []);
+
+    private static DataRef NumericCache(double?[] values) => new(
+        true,
+        true,
+        false,
+        values.Length,
+        null,
+        [.. values.Select(static (value, at) => (value, at)).Where(static pair => pair.value is not null).Select(static pair => new CachePoint(pair.at, pair.value, null, null))]);
+
+    private static ChartAxis ValueAxisOf(uint id, uint cross, double? min = null, double? max = null, bool deleted = false) => new(
+        AxisKind.Value,
+        id,
+        cross,
+        AxisPosition.Left,
+        deleted,
+        new AxisScaling(min, max, null, false),
+        MajorGridlines: false,
+        MinorGridlines: false,
+        Title: null,
+        NumberFormat: null,
+        TickMark.Outside,
+        TickMark.None,
+        TickLabelPosition.NextTo,
+        CrossBetween.MidCat,
+        MajorUnit: null,
+        MinorUnit: null,
+        TickLabelSkip: null,
+        TickMarkSkip: null,
+        Line: null,
+        TxPr: null);
+
+    private static ChartAxis CategoryAxisOf(uint id, uint cross, AxisKind kind) => ValueAxisOf(id, cross) with { Kind = kind };
+}

@@ -105,7 +105,7 @@ internal sealed partial class ChartPlanBuilder
         WarnUnknownSymbol(one.Marker?.Symbol);
         WarnNonSolidFill(one.Marker?.Fill);
 
-        SeriesMarker? marker = ResolveMarker(one.Marker, own: null, pointFill: null, index, color);
+        SeriesMarker? marker = ResolveMarker(one.Marker, own: null, pointFill: null, index, color, absentDraws: false);
 
         var points = new Dictionary<int, SeriesMarker?>();
         bool restyled = false;
@@ -125,7 +125,7 @@ internal sealed partial class ChartPlanBuilder
 
             WarnUnknownSymbol(point.Marker?.Symbol);
             WarnNonSolidFill(point.Marker?.Fill ?? point.Fill);
-            points[slot] = ResolveMarker(one.Marker, point.Marker, point.Fill, index, color);
+            points[slot] = ResolveMarker(one.Marker, point.Marker, point.Fill, index, color, absentDraws: false);
         }
 
         // The flag's open arm. The series states no c:marker anywhere and the plot's flag asks for
@@ -296,15 +296,21 @@ internal sealed partial class ChartPlanBuilder
     /// <param name="pointFill">The point's <c>c:dPt/c:spPr</c> fill — §7's "c:dPt/c:spPr solidFill overrides".</param>
     /// <param name="index">§8's series index, for the <c>auto</c> cycle.</param>
     /// <param name="color">§7's series colour — the marker's fill unless something overrides it.</param>
+    /// <param name="absentDraws">
+    /// Whether a series and point that state no <c>c:marker</c> at all still draw one: §3.5 takes the
+    /// <c>auto</c> cycle for a scatter series "whose symbol is auto/absent" (FS-05 <c>OPEN-39</c>(e)),
+    /// where §3.2's line family draws nothing "unless element present".
+    /// </param>
     /// <returns>The marker, or <see langword="null"/> when the point draws none.</returns>
     private static SeriesMarker? ResolveMarker(
         Marker? series,
         Marker? own,
         FillStyle? pointFill,
         int index,
-        Rgba color)
+        Rgba color,
+        bool absentDraws)
     {
-        if (series is null && own is null)
+        if (series is null && own is null && !absentDraws)
         {
             return null;
         }

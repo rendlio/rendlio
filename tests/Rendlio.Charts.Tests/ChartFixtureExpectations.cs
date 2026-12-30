@@ -53,6 +53,9 @@ internal static class ChartRenderFixtures
 
     /// <summary>§3.3's pie: sweeps, start angle, point colours, the explosion arm, the full circle.</summary>
     internal const string PieFirstSliceAng = "CHT/pie-firstsliceang";
+
+    /// <summary>FS-05 §3.5's XY scatter — the style matrix, the ordinal fallback, §8's markers, a date x axis.</summary>
+    internal const string ScatterStyles = "CHT/scatter-styles";
 }
 
 /// <summary>
@@ -61,7 +64,7 @@ internal static class ChartRenderFixtures
 /// </summary>
 /// <remarks>
 /// <b>Hand-computed, not read back.</b> Every number here is derived in the fixture's own README
-/// from §3.1 steps 1–4, §3.2, §3.3, §3.4, §5 steps 1–8, §7 and §9, and copied here; nothing in this file is produced by
+/// from §3.1 steps 1–4, §3.2 to §3.5, §5 steps 1–8, §7 and §9, and copied here; nothing in this file is produced by
 /// running the engine. A value that disagrees with the engine is a defect in one of them, and which
 /// one is a question the README's arithmetic answers.
 /// </remarks>
@@ -368,4 +371,49 @@ internal static class ChartFixtureExpectations
 
     /// <summary>Chart C's radius: <c>228/2 − 11</c>.</summary>
     internal const double PieWholeRadius = 103.0;
+
+    // ------------------------------------------------- CHT/scatter-styles ---
+
+    /// <summary>The workbook carrying §3.5's <c>none</c> style alone, which desktop Excel refuses.</summary>
+    internal const string ScatterNoneWorkbook = "none.xlsx";
+
+    /// <summary>Its golden, beside <c>expected.ir.json</c>.</summary>
+    internal const string ScatterNoneGolden = "none.expected.ir.json";
+
+    /// <summary><c>input.xlsx</c>'s sheets, one chart and one page each, in workbook order.</summary>
+    internal static IReadOnlyList<string> ScatterSheets =>
+        ["Marker", "Line", "LineMarker", "Smooth", "SmoothMarker", "TextX", "Dates"];
+
+    /// <summary><c>alpha</c>'s points on the style sheets, in <c>idx</c> order — x doubles back.</summary>
+    internal static IReadOnlyList<(double X, double Y)> Alpha => [(1, 2), (3, 3), (2, 5), (5, 4), (4, 6)];
+
+    /// <summary><c>beta</c>'s plotted points on the style sheets — <c>idx</c> 3 has no y and is not one.</summary>
+    internal static IReadOnlyList<(double X, double Y)> Beta => [(1.5, 1), (2.5, 2.5), (3.5, 1.5), (5.5, 3.5), (6.5, 2)];
+
+    /// <summary>
+    /// The style sheets' <c>rect_plot</c>: §4 steps 1–5 over a 288 × 240 pt frame at (50.4, 174) — the
+    /// README's arithmetic, band by band.
+    /// </summary>
+    internal static (double X, double Y, double W, double H) StylePlot => (65.2115, 202.8, 217.6939, 190.15);
+
+    /// <summary>
+    /// The style sheets' scales: §5 over x 1 … 6.5 and y 1 … 6 — step 3 pulls both floors to 0, step 4
+    /// pads the tops to 6.825 and 6.3, step 5 gives u = 1, step 6 snaps to 0 … 7.
+    /// </summary>
+    internal static (double Min, double Max) StyleScale => (0.0, 7.0);
+
+    /// <summary>The style sheets' labels on both axes.</summary>
+    internal static IReadOnlyList<string> StyleLabels => ["0", "1", "2", "3", "4", "5", "6", "7"];
+
+    /// <summary>The <c>TextX</c> sheet's <c>rect_plot</c> — narrower: its legend holds <c>gamma</c>.</summary>
+    internal static (double X, double Y, double W, double H) TextXPlot => (65.2115, 202.8, 210.7682, 190.15);
+
+    /// <summary>The <c>Dates</c> sheet's <c>rect_plot</c> — both axis titles take a band.</summary>
+    internal static (double X, double Y, double W, double H) DatesPlot => (78.0115, 202.8, 204.8939, 177.35);
+
+    /// <summary>
+    /// The <c>Dates</c> sheet's horizontal labels: §5 over 2 … 22 gives 0 … 25 at 5, formatted
+    /// <c>d-mmm</c> through FS-02 on the workbook's 1904 date system, whose serial 0 is 1 January 1904.
+    /// </summary>
+    internal static IReadOnlyList<string> DateLabels => ["1-Jan", "6-Jan", "11-Jan", "16-Jan", "21-Jan", "26-Jan"];
 }

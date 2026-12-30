@@ -3,7 +3,7 @@ using Rendlio.Model;
 namespace Rendlio.Charts;
 
 /// <summary>
-/// Every number FS-05 §3.1, §3.2, §3.3, §3.4, §4, §5, §7, §8, §9 and §10 state as a default, in one place.
+/// Every number FS-05 §3.1 to §3.5, §4, §5, §7, §8, §9 and §10 state as a default, in one place.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -299,6 +299,14 @@ internal static class ChartDefaults
     /// points — and the occurrence is reported when the hold bites.
     /// </remarks>
     internal const double AreaVertexReach = 1_000_000.0;
+
+    // ------------------------------------------------------------------ §3.5 ---
+
+    /// <summary>
+    /// How far beyond the plot, as a multiple of its extent, a scatter vertex may sit before it is
+    /// held there — FS-05 <c>OPEN-39</c>(j), the bound <see cref="LineVertexReach"/> gives a line's.
+    /// </summary>
+    internal const double ScatterVertexReach = 1_000_000.0;
 
     // ------------------------------------------------------------------ §8 ---
 

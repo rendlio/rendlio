@@ -9,7 +9,7 @@ package, two readers, and the second one owes the first nothing: §12's sentence
 **Registered under:** all **22** `F-CHT-*` rows (FS-05). Milestones M1, M1S, M4 and M6 — nine of the
 twenty-two reached **M1** when RE-1244 landed the clustered bar families, two more, `F-CHT-line`
 and `F-CHT-markers`, when RE-1163 landed the line family, a twelfth, `F-CHT-area`, when it
-landed the area family, and a thirteenth, `F-CHT-pie`, with the pie; the other nine
+landed the area family, and a thirteenth, `F-CHT-pie`, with the pie, and a fourteenth, `F-CHT-scatter`, with the scatter; the other eight
 are still beyond the release under test, which makes detection and honest flagging mandatory
 rather than optional for them: `docs/RUBRIC.md` §8 forbids a beyond-release tag from being absent or `rendered`, and
 FS-00 §7's "silence is a defect".
@@ -245,16 +245,16 @@ secondary group, which is M4, so the line plot is left out with **W4019** and `F
 | `chart3` (bar) | drawn, §3.1's transposed half | nothing of its own |
 | `chart4` (line with markers) | drawn, §3.2 and §8 — the line, its markers, its colours, both axes | `F-CHT-smooth` `approximated` with **W4004**, its smoothed series drawn straight; `F-CHT-manual-layout` `approximated` with **W4005**, §4.5's arm; its deleted labels request nothing |
 | `chart5` (percent-stacked line) | planned as a stacked bar plot is: frame, axes and legend drawn, the series not | **W4003** and `F-CHT-stacked` `unsupported` — still M6 |
-| `chart6` (scatter) | nothing drawn — §12 | W4021 |
+| `chart6` (scatter) | drawn, §3.5 — its line, without markers, on its own two value axes | `F-CHT-smooth` `approximated` with **W4004**, its `smoothMarker` style drawn straight; its live `c:dLbls` `approximated` with **W4013** |
 | `chart7` (area + line) | the area half drawn, on the pair its `c:areaChart` names | the line half, on the second pair, left out with `F-CHT-line` `unsupported`; the second axis group **W4019** and `F-CHT-secondary-axis` `unsupported`; its `c:dateAx`, laid out as a category axis, **W4017** and `F-CHT-date-axis` `approximated` |
 | `chart8` (doughnut) | nothing drawn — §12 | W4021 |
 
 The package declares no theme, so every planned chart also carries `F-CHT-series-colors`
-`approximated` — FS-05 `OPEN-32`(a)'s grey cycle. The scatter and the doughnut wait for their
-own children.
+`approximated` — FS-05 `OPEN-32`(a)'s grey cycle. The doughnut waits for its own
+milestone.
 
 That split is a **per-part table** rather than one sentence, and it lives in
-`ChartFixtureTests.Six_charts_render_and_the_scatter_and_the_doughnut_keep_section_12s_sentence`,
+`ChartFixtureTests.Every_chart_but_the_doughnut_renders_and_the_doughnut_keeps_section_12s_sentence`,
 which drives the package through a whole conversion. A count could not see two parts swapping sides.
 
 **§12's own stage did not move, and that is why assertions 1–8 above did not either.** The detection
@@ -263,15 +263,14 @@ on opposite sides of the intake by design (**Open 14**), and RE-1244 split §12'
 sentence rather than moving either: the read stays ahead of the intake, and the sentence is written
 after LAYOUT for the parts no plan consumed. So this package still produces, through
 `ChartRun.Fixture`, exactly what it produced before — eight W4021s and the whole registry at
-`unsupported` — and through `rendlio sheets convert` it produces two of the eight.
+`unsupported` — and through `rendlio sheets convert` it produces one of the eight.
 
-**What is still owed.** Fourteen of FS-05's fifteen render fixtures have landed beside this package —
+**Every one of FS-05's fifteen render fixtures has landed beside this package**, each with a golden IR:
 `CHT/column-clustered-basic`, `CHT/bar-clustered-negative`, `CHT/axis-autoscale-matrix`,
-`CHT/no-cache-detect`, `CHT/line-markers-gaps`, `CHT/series-color-cycle`, `CHT/area-basic`, `CHT/pie-firstsliceang` and the six cross-family
-ones, `CHT/axis-explicit`, `CHT/category-label-skip`, `CHT/legend-positions`,
-`CHT/numfmt-sourcelinked`, `CHT/title-legend-text` and `CHT/unsupported-detect`, each with a golden
-IR — so **one** is still owed, `CHT/scatter-styles`, the scatter family with its smooth curves and its data
-labels. Each family takes its rows out of the table above.
+`CHT/no-cache-detect`, `CHT/line-markers-gaps`, `CHT/series-color-cycle`, `CHT/area-basic`,
+`CHT/pie-firstsliceang`, `CHT/scatter-styles` and the six cross-family ones, `CHT/axis-explicit`,
+`CHT/category-label-skip`, `CHT/legend-positions`, `CHT/numfmt-sourcelinked`, `CHT/title-legend-text`
+and `CHT/unsupported-detect`.
 
 `CHT/unsupported-detect` is this package's render-time counterpart rather than a second copy of it:
 where every part here is §12's, that one shows what a *conversion* reports for the constructs this

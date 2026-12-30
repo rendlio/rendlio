@@ -8,7 +8,7 @@ namespace Rendlio.Charts;
 
 /// <summary>
 /// FS-05 §3.1–§10 for one chart frame: the frame-to-plot pipeline, with the two clustered bar
-/// families, the line family, the area family and the pie as the geometry it draws.
+/// families, the line family, the area family, the pie and the XY scatter as the geometry it draws.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -20,7 +20,8 @@ namespace Rendlio.Charts;
 /// <para>
 /// <b>Which charts this renders.</b> A part with at least one <c>c:barChart</c>, <c>c:lineChart</c>
 /// or <c>c:areaChart</c> child — §3.1's, §3.2's and §3.4's families, alone or side by side on one
-/// axis pair — and otherwise a part with at least one <c>c:pieChart</c> child (§3.3). Everything
+/// axis pair — or a <c>c:scatterChart</c> child (§3.5), whichever of the two kinds comes first in the
+/// part; and otherwise a part with at least one <c>c:pieChart</c> child (§3.3). Everything
 /// else returns <see langword="null"/>, which means "nothing is painted and §12's sentence
 /// stands": its part keeps W4021 and its constructs stay <c>unsupported</c>. A part this renders
 /// gets one occurrence per §12-table id at the status the renderer decided and <b>no W4021</b>.
@@ -82,11 +83,12 @@ public static class ChartRenderer
 
 /// <summary>The §4 pipeline for one chart, and the state it carries between its eight steps.</summary>
 /// <remarks>
-/// Split across five files: this one is §1's plot selection, §4's frame, title and reporting;
+/// Split across six files: this one is §1's plot selection, §4's frame, title and reporting;
 /// <c>ChartPlanGeometry.cs</c> is §3.1's bars, §5's axes and §9's legend; <c>ChartPlanLines.cs</c>
 /// is §3.2's polylines and §8's markers; <c>ChartPlanAreas.cs</c> is §3.4's area polygons; and
-/// <c>ChartPlanPie.cs</c> is §3.3's pie, which takes §4 steps 1–3 and 7–8 and skips the axis steps.
-/// One class rather than five because every step reads the rectangle the step before it left, and a
+/// <c>ChartPlanPie.cs</c> is §3.3's pie, which takes §4 steps 1–3 and 7–8 and skips the axis steps;
+/// and <c>ChartPlanScatter.cs</c> is §3.5's scatter, on two value axes the others' axis code draws.
+/// One class rather than six because every step reads the rectangle the step before it left, and a
 /// seam between them would be a rectangle handed over rather than a pipeline.
 /// </remarks>
 internal sealed partial class ChartPlanBuilder
@@ -111,6 +113,13 @@ internal sealed partial class ChartPlanBuilder
         "This plot is bound to a second c:axId pair, which makes it a secondary axis group, and "
         + "that group is not drawn at this milestone (FS-05 §1, §5.1, W4019); the plots on the "
         + "first pair are.";
+
+    /// <summary>The detail a scatter plot and a category-axis plot on one axis pair carry — OPEN-39(h).</summary>
+    private const string OtherFamilyDetail =
+        "This plot shares its c:axId pair with a plot of the other kind — an XY scatter, whose two axes "
+        + "are both value axes, beside a bar, line or area plot, whose points sit in category slots. "
+        + "FS-05 states no rule for the two on one pair, so the chart draws the kind of its first plot "
+        + "and this one is not drawn (FS-05 OPEN-39).";
 
     /// <summary>The detail a line plot sharing a horizontal bar plot's axes carries — OPEN-35(m).</summary>
     private const string LineOnBarAxesDetail =
@@ -298,13 +307,20 @@ internal sealed partial class ChartPlanBuilder
             Record(ChartConstruct.SeriesColors, FeatureStatus.Approximated, NoThemeDetail);
         }
 
+        if (group.Primary.Family == PlotFamily.Scatter)
+        {
+            BuildScatter(group);
+            Flush();
+            return new ChartPlan(_ops);
+        }
+
         ChartAxes axes = ResolveAxes(group);
         IReadOnlyList<PlotSeries> plots = ReadSeries(group);
         IReadOnlyList<PlottedSeries> series = [.. plots.SelectMany(static plot => plot.Series)];
         CategoryLabels categories = ReadCategories(group);
 
         ValueScale scale = BuildScale(axes, plots);
-        IReadOnlyList<string> valueLabels = ValueLabels(axes, scale);
+        IReadOnlyList<string> valueLabels = ValueLabels(AxisFormatCode(axes.Value), scale);
 
         // §4 steps 1–5. The scale is settled first because step 4's left band is "max formatted
         // value-label width" and a label cannot be formatted before its tick value exists; §5's
@@ -313,7 +329,7 @@ internal sealed partial class ChartPlanBuilder
         inner = ReserveTitle(inner);
         LegendPlan? legend = PlanLegend(inner, [.. series.Select(static one => new LegendItem(one.Name, one.NoFill ? null : one.Color, one.Line))]);
         IrRect body = legend?.Remaining ?? inner;
-        IrRect plotRect = ReserveAxes(body, group, axes, categories, valueLabels);
+        IrRect plotRect = ReserveAxes(body, group.Transposed, axes, categories, valueLabels);
 
         // §4 steps 1-4's bands can take the whole inner rect — a small frame with wide value labels,
         // a title that wraps to several lines, a legend at its 0.30 cap. Every paint below then
@@ -330,15 +346,7 @@ internal sealed partial class ChartPlanBuilder
                 }
             }
 
-            // §8's markers are series geometry too, and ReadSeries has already claimed them drawn.
-            if (_occurrences.ContainsKey(ChartConstruct.Markers))
-            {
-                Record(ChartConstruct.Markers, FeatureStatus.Approximated, NoPlotRoomDetail);
-            }
-
-            Record(ChartConstruct.AxisValue, FeatureStatus.Approximated, NoPlotRoomDetail);
-            Record(ChartConstruct.AxisCategory, FeatureStatus.Approximated, NoPlotRoomDetail);
-            Record(ChartConstruct.Gridlines, FeatureStatus.Approximated, NoPlotRoomDetail);
+            ReportNoPlotRoom();
         }
 
         // §4 steps 6–8, in §4 step 7's paint order. The chart fill and border are already down.
@@ -353,6 +361,29 @@ internal sealed partial class ChartPlanBuilder
 
         Flush();
         return new ChartPlan(_ops);
+    }
+
+    /// <summary>
+    /// The entries §4 steps 1–4 owe when they leave no plot rectangle: every construct already claimed
+    /// drawn that only the plot could have held, and none the chart does not carry.
+    /// </summary>
+    private void ReportNoPlotRoom()
+    {
+        foreach (ChartConstruct claimed in new[]
+        {
+            ChartConstruct.Scatter,
+            ChartConstruct.Markers,
+            ChartConstruct.AxisValue,
+            ChartConstruct.AxisCategory,
+            ChartConstruct.DateAxis,
+            ChartConstruct.Gridlines,
+        })
+        {
+            if (_occurrences.ContainsKey(claimed))
+            {
+                Record(claimed, FeatureStatus.Approximated, NoPlotRoomDetail);
+            }
+        }
     }
 
     // ------------------------------------------------------------- selection ---
@@ -380,6 +411,13 @@ internal sealed partial class ChartPlanBuilder
     /// the corpus census found on real files (a clustered column plot and a line plot on one
     /// <c>c:catAx</c>/<c>c:valAx</c> pair) is that rule, bars first and the line over them because
     /// that is their document order.
+    /// </para>
+    /// <para>
+    /// <b>A scatter plot and a category-axis plot do not share a pair</b> (FS-05 <c>OPEN-39</c>(h)). A
+    /// scatter scales both of its axes as values and the other families slot one of theirs, and FS-05
+    /// states no rule for the two on one pair — so the kind of the first drawable plot is what the
+    /// chart draws, every plot of that kind on its pair with it, and a plot of the other kind is
+    /// reported with the constructs inside it.
     /// </para>
     /// <para>
     /// <b>A line or area plot on a <c>barDir="bar"</c> pair is not drawn.</b> That pair's category axis
@@ -424,6 +462,13 @@ internal sealed partial class ChartPlanBuilder
                 _secondaryPlot = true;
                 Record(ConstructOf(plot), FeatureStatus.Unsupported, SecondaryGroupDetail);
                 ReportOmittedConstructs(plot, SecondaryGroupDetail);
+                continue;
+            }
+
+            if ((family == PlotFamily.Scatter) != (FamilyOf(first) == PlotFamily.Scatter))
+            {
+                Record(ConstructOf(plot), FeatureStatus.Unsupported, OtherFamilyDetail);
+                ReportOmittedConstructs(plot, OtherFamilyDetail);
                 continue;
             }
 
@@ -536,6 +581,7 @@ internal sealed partial class ChartPlanBuilder
         "barChart" => PlotFamily.Bar,
         "lineChart" => PlotFamily.Line,
         "areaChart" => PlotFamily.Area,
+        "scatterChart" => PlotFamily.Scatter,
         _ => null,
     };
 
@@ -551,6 +597,7 @@ internal sealed partial class ChartPlanBuilder
     {
         PlotFamily.Line => ChartConstruct.Line,
         PlotFamily.Area => ChartConstruct.Area,
+        PlotFamily.Scatter => ChartConstruct.Scatter,
         _ => plot.Plot.BarDir == BarDirection.Bar
             ? ChartConstruct.BarClustered
             : ChartConstruct.ColumnClustered,
@@ -696,30 +743,10 @@ internal sealed partial class ChartPlanBuilder
             }
         }
 
-        // §12's own proxy for a secondary group — "more than two axis elements in one c:plotArea",
-        // Open 9 — so this renderer and the detection pass agree on which charts have one. At M1S
-        // §5.1 is not implemented, so the second group's series are not drawn and W4019 says so.
-        // A drawable plot SelectPlots found on a second pair is the same fact reached from the
-        // plot's side, and it owes the same sentence however few axis elements the part declares.
-        if (_chart.PlotArea.Axes.Count > 2 || _secondaryPlot)
-        {
-            Warn(ChartWarnings.SecondaryAxisSeriesNotRendered, []);
-            Record(ChartConstruct.SecondaryAxis, FeatureStatus.Unsupported, SecondaryAxisDetail);
-        }
-
+        ReportSecondaryGroup();
         if (value is not null)
         {
-            Record(ChartConstruct.AxisValue, FeatureStatus.Rendered);
-            if (value.NumberFormat is not null)
-            {
-                Record(ChartConstruct.AxisNumberFormat, FeatureStatus.Rendered);
-            }
-
-            if (value.Scaling.LogBase is { } logBase && logBase > 0.0)
-            {
-                Warn(ChartWarnings.LogarithmicAxisUnsupported, []);
-                Record(ChartConstruct.AxisValue, FeatureStatus.Unsupported, LogarithmicDetail);
-            }
+            RecordValueAxis(value);
         }
 
         if (category is not null)
@@ -740,6 +767,57 @@ internal sealed partial class ChartPlanBuilder
             }
         }
 
+        RecordAxisFurniture(value, category);
+        return new ChartAxes(value, category);
+    }
+
+    /// <summary>
+    /// §12's own proxy for a secondary group, and the plot-side fact that reaches the same sentence:
+    /// W4019 and <c>F-CHT-secondary-axis</c> at <c>unsupported</c>.
+    /// </summary>
+    /// <remarks>
+    /// "More than two axis elements in one <c>c:plotArea</c>", Open 9 — so this renderer and the
+    /// detection pass agree on which charts have one. At M1S §5.1 is not implemented, so the second
+    /// group's series are not drawn and W4019 says so. A drawable plot <see cref="SelectPlots"/>
+    /// found on a second pair is the same fact reached from the plot's side, and it owes the same
+    /// sentence however few axis elements the part declares.
+    /// </remarks>
+    private void ReportSecondaryGroup()
+    {
+        if (_chart.PlotArea.Axes.Count > 2 || _secondaryPlot)
+        {
+            Warn(ChartWarnings.SecondaryAxisSeriesNotRendered, []);
+            Record(ChartConstruct.SecondaryAxis, FeatureStatus.Unsupported, SecondaryAxisDetail);
+        }
+    }
+
+    /// <summary>
+    /// One drawn <c>c:valAx</c>'s occurrences: the axis, its number format, and §5 step 8's
+    /// logarithmic arm (W4016).
+    /// </summary>
+    private void RecordValueAxis(ChartAxis value)
+    {
+        Record(ChartConstruct.AxisValue, FeatureStatus.Rendered);
+        if (value.NumberFormat is not null)
+        {
+            Record(ChartConstruct.AxisNumberFormat, FeatureStatus.Rendered);
+        }
+
+        if (value.Scaling.LogBase is { } logBase && logBase > 0.0)
+        {
+            Warn(ChartWarnings.LogarithmicAxisUnsupported, []);
+            Record(ChartConstruct.AxisValue, FeatureStatus.Unsupported, LogarithmicDetail);
+        }
+    }
+
+    /// <summary>
+    /// The gridlines and titles of every axis in the plot area, split on whether the axis is one of
+    /// the two the drawn plots' pair names.
+    /// </summary>
+    /// <param name="first">One axis of the drawn pair, or <see langword="null"/>.</param>
+    /// <param name="second">The other, or <see langword="null"/>.</param>
+    private void RecordAxisFurniture(ChartAxis? first, ChartAxis? second)
+    {
         // The two loops below are split on whether the axis is one this plot's c:axId pair names,
         // because only that pair is painted. An axis outside it carries its gridlines and its title
         // into a group §5.1 does not draw at this milestone, and recording those `rendered` would
@@ -747,7 +825,7 @@ internal sealed partial class ChartPlanBuilder
         // convert report, would be an omission with no entry at all rather than a wrong one.
         foreach (ChartAxis axis in _chart.PlotArea.Axes)
         {
-            bool bound = ReferenceEquals(axis, value) || ReferenceEquals(axis, category);
+            bool bound = ReferenceEquals(axis, first) || ReferenceEquals(axis, second);
 
             if (axis.MinorGridlines)
             {
@@ -798,8 +876,6 @@ internal sealed partial class ChartPlanBuilder
                     axis.Deleted ? DeletedAxisTitleDetail : null);
             }
         }
-
-        return new ChartAxes(value, category);
     }
 
     // --------------------------------------------------------------- series ---
@@ -1009,29 +1085,24 @@ internal sealed partial class ChartPlanBuilder
     /// not state.
     /// </para>
     /// </remarks>
-    private ValueScale BuildScale(ChartAxes axes, IReadOnlyList<PlotSeries> plots)
+    private ValueScale BuildScale(ChartAxes axes, IReadOnlyList<PlotSeries> plots) => BuildScale(
+        axes.Value,
+        plots.Where(static plot => !plot.Plot.Stacked)
+            .SelectMany(static plot => plot.Series)
+            .SelectMany(static one => one.Values.Plotted));
+
+    /// <summary>§5 steps 1–8 over the values plotted on one value axis.</summary>
+    /// <param name="axis">The axis, or <see langword="null"/> when the part declares none.</param>
+    /// <param name="plotted">Every number the drawn series plot on it.</param>
+    private ValueScale BuildScale(ChartAxis? axis, IEnumerable<double> plotted)
     {
-        var plotted = new List<double>();
-        foreach (PlotSeries plot in plots)
-        {
-            if (plot.Plot.Stacked)
-            {
-                continue;
-            }
-
-            foreach (PlottedSeries one in plot.Series)
-            {
-                plotted.AddRange(one.Values.Plotted);
-            }
-        }
-
         // §5 step 3's include-zero applies on every family, so there is no family argument to pass
         // it: the measurement that struck the bar/column/area-only reading is in ValueScaleFactory's
         // own comment, where the next family will read it.
         (ValueScale scale, bool spanNotFinite) = ValueScaleFactory.Create(
             ValueRange.Of(plotted),
-            axes.Value?.Scaling,
-            axes.Value?.MajorUnit);
+            axis?.Scaling,
+            axis?.MajorUnit);
 
         // Recorded before the coarsening below, because Record keeps the FIRST of two equally bad
         // statuses and this is the stronger claim: the file's bounds were dropped, not stepped.
@@ -1065,10 +1136,8 @@ internal sealed partial class ChartPlanBuilder
     /// <summary>
     /// §5's axis number-format paragraph: one label per major tick, through FS-02's engine.
     /// </summary>
-    private string[] ValueLabels(ChartAxes axes, ValueScale scale)
+    private string[] ValueLabels(string? code, ValueScale scale)
     {
-        string? code = AxisFormatCode(axes.Value);
-
         // One label per tick the axis HAS. That is not the frame's capacity and may not be replaced
         // by it: Tick(i) past the last tick is axisMin + i·u beyond axisMax, which for a scale at
         // the top of the double range is an infinity FS-02 rejects by contract — a crash reached by
@@ -1089,34 +1158,40 @@ internal sealed partial class ChartPlanBuilder
     /// §5: <c>@sourceLinked=1</c> or no <c>c:numFmt</c> at all → the first cached point's
     /// <c>formatCode</c>, else General; an explicit <c>@formatCode</c> is used directly.
     /// </summary>
-    private string? AxisFormatCode(ChartAxis? axis)
+    private string? AxisFormatCode(ChartAxis? axis) => AxisFormatCode(
+        axis,
+        _chart.PlotArea.Plots.SelectMany(static plot => plot.Series).Select(static series => series.Values));
+
+    /// <summary>§5's rule over the caches whose values the axis carries, in document order.</summary>
+    /// <remarks>
+    /// "The first cached point that has one": a point's own <c>@formatCode</c> is asked before the
+    /// cache's <c>c:formatCode</c>, which is what a point that states none inherits.
+    /// </remarks>
+    private static string? AxisFormatCode(ChartAxis? axis, IEnumerable<DataRef?> caches)
     {
         if (axis?.NumberFormat is { SourceLinked: false, FormatCode: { Length: > 0 } stated })
         {
             return stated;
         }
 
-        foreach (ChartPlot plot in _chart.PlotArea.Plots)
+        foreach (DataRef? cache in caches)
         {
-            foreach (ChartSeries series in plot.Series)
+            if (cache is not { HasCache: true } values)
             {
-                if (series.Values is not { HasCache: true } values)
-                {
-                    continue;
-                }
+                continue;
+            }
 
-                if (values.FormatCode is { Length: > 0 } cacheCode)
+            foreach (CachePoint point in values.Points)
+            {
+                if ((point.FormatCode ?? values.FormatCode) is { Length: > 0 } code)
                 {
-                    return cacheCode;
+                    return code;
                 }
+            }
 
-                foreach (CachePoint point in values.Points)
-                {
-                    if (point.FormatCode is { Length: > 0 } pointCode)
-                    {
-                        return pointCode;
-                    }
-                }
+            if (values.FormatCode is { Length: > 0 } cacheCode)
+            {
+                return cacheCode;
             }
         }
 
@@ -1514,6 +1589,9 @@ internal enum PlotFamily
 
     /// <summary>§3.4 — <c>c:areaChart</c>, standard grouping.</summary>
     Area,
+
+    /// <summary>§3.5 — <c>c:scatterChart</c>, on two value axes.</summary>
+    Scatter,
 }
 
 /// <summary>One chart-type child §1 plans, as its family needs it.</summary>

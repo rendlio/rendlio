@@ -256,6 +256,121 @@ internal sealed record PlottedSeries(
     /// an explicit outline that states no colour of its own still takes.
     /// </summary>
     internal bool NoFill { get; init; }
+
+    /// <summary>
+    /// A scatter series' (x, y) points, or <see langword="null"/> for a series of a family §3.5 does
+    /// not draw — whose values are <see cref="Values"/>, one per category slot.
+    /// </summary>
+    internal ScatterValues? Scatter { get; init; }
+}
+
+/// <summary>
+/// One scatter series' plotted points, (x, y) pairs in document <c>idx</c> order, held as the sparse
+/// set FS-05 §2 describes rather than one entry per declared point.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Points in <c>idx</c> order, not x order.</b> §3.5 says so in as many words — "points sorted by
+/// document idx (not by x)" — and it is what makes a series whose x values double back draw a line
+/// that doubles back with them.
+/// </para>
+/// <para>
+/// <b>A blank on either side is a blank point</b> (FS-05 <c>OPEN-39</c>(l)). §6 states what a blank
+/// does to "line/scatter polylines" in terms of a point's value, and a scatter point has two: a
+/// point is plotted only where both its x and its y are numbers, and every other <c>idx</c> below
+/// <see cref="Count"/> is a blank that §6's rule then answers for.
+/// </para>
+/// <para>
+/// <b>§6's <c>zero</c> over an ordinal x is a flag rather than a fill</b>, for the reason
+/// <see cref="SeriesValues"/>' remarks give: a declared <c>c:ptCount</c> nothing in the part pays
+/// for would otherwise be one substituted point each. Over a numeric x the substitutions are bounded
+/// by the x cache's own points, so they are held like any other.
+/// </para>
+/// </remarks>
+internal sealed class ScatterValues
+{
+    private readonly (int Idx, double X, double Y)[] _points;
+
+    /// <summary>Creates one series' points.</summary>
+    /// <param name="points">The plotted points, ascending by <c>idx</c> and each <c>idx</c> once.</param>
+    /// <param name="count">§2's <c>n</c> for this series — how many points its caches declare.</param>
+    /// <param name="ordinal">Whether x is §3.5's ordinal fallback, <c>idx + 1</c>.</param>
+    /// <param name="ordinalZeros">
+    /// §6's <c>zero</c> over an ordinal x: every <c>idx</c> below <paramref name="count"/> that
+    /// <paramref name="points"/> does not hold plots at <c>(idx + 1, 0)</c>.
+    /// </param>
+    internal ScatterValues(
+        (int Idx, double X, double Y)[] points,
+        long count,
+        bool ordinal,
+        bool ordinalZeros)
+    {
+        _points = points;
+        Count = count;
+        Ordinal = ordinal;
+        OrdinalZeros = ordinalZeros;
+    }
+
+    /// <summary>An empty series, for one whose y cache is absent (§2's no-data series).</summary>
+    internal static ScatterValues None { get; } = new([], 0, false, false);
+
+    /// <summary>§2's <c>n</c>: the larger of the two caches' declared counts.</summary>
+    internal long Count { get; }
+
+    /// <summary>Whether x is §3.5's ordinal fallback — <c>idx + 1</c> — rather than the x cache.</summary>
+    internal bool Ordinal { get; }
+
+    /// <summary>
+    /// §6's <c>zero</c> over an ordinal x: every <c>idx</c> below <see cref="Count"/> that
+    /// <see cref="Points"/> does not hold plots at <c>(idx + 1, 0)</c>.
+    /// </summary>
+    internal bool OrdinalZeros { get; }
+
+    /// <summary>The plotted points held explicitly, ascending by <c>idx</c>.</summary>
+    internal IReadOnlyList<(int Idx, double X, double Y)> Points => _points;
+
+    /// <summary>Whether §6's <c>zero</c> substitutes a point the explicit list does not hold.</summary>
+    internal bool HasOrdinalZeros => OrdinalZeros && _points.Length < Count;
+
+    /// <summary>Every x §5 scales the horizontal axis to.</summary>
+    /// <remarks>
+    /// Under <see cref="OrdinalZeros"/> every <c>idx</c> below <see cref="Count"/> is plotted, held or
+    /// substituted, so the x values run exactly from 1 to <see cref="Count"/>: the two ends are all §5
+    /// needs, and yielding them alone keeps the scale's cost off the declared count.
+    /// </remarks>
+    internal IEnumerable<double> PlottedX
+    {
+        get
+        {
+            foreach ((int _, double x, double _) in _points)
+            {
+                yield return x;
+            }
+
+            if (HasOrdinalZeros)
+            {
+                yield return 1.0;
+                yield return Count;
+            }
+        }
+    }
+
+    /// <summary>Every y §5 scales the vertical axis to: the points', plus a zero §6 substituted.</summary>
+    internal IEnumerable<double> PlottedY
+    {
+        get
+        {
+            foreach ((int _, double _, double y) in _points)
+            {
+                yield return y;
+            }
+
+            if (HasOrdinalZeros)
+            {
+                yield return 0.0;
+            }
+        }
+    }
 }
 
 /// <summary>§3.2's stroke for one line series.</summary>
@@ -415,5 +530,108 @@ internal static class PlottedData
         }
 
         return count;
+    }
+
+    /// <summary>
+    /// §3.5's reading of one scatter series: x from <c>c:xVal</c>, y from <c>c:yVal</c>, paired by
+    /// <c>idx</c>, with §6's blank rule applied.
+    /// </summary>
+    /// <param name="xValues">The series' <c>c:xVal</c>, or <see langword="null"/> when absent.</param>
+    /// <param name="yValues">The series' <c>c:yVal</c>, or <see langword="null"/> when absent.</param>
+    /// <param name="blanks">The chart's <c>c:dispBlanksAs</c>, already defaulted by the caller.</param>
+    /// <param name="ordinalAxis">
+    /// Whether the plot's horizontal axis is a category or date axis, whose x is the ordinal
+    /// <c>1 … n</c> whatever the cache holds — FS-05 <c>OPEN-39</c>(g).
+    /// </param>
+    /// <returns>The points, and §6's blank rule; <see cref="ScatterValues.None"/> for no y cache.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>The y cache is the value cache.</b> §2's no-data series is "a series with no value cache",
+    /// and a scatter series' plotted value is its y — its x is a position. So a series whose
+    /// <c>c:yVal</c> carries no cache is §2's no-data series (the caller's W4001), and one whose
+    /// <c>c:xVal</c> carries none is §3.5's "missing" arm instead: ordinal x, W4009.
+    /// </para>
+    /// <para>
+    /// <b>§3.5's ordinal fallback.</b> "X from <c>c:xVal</c> numCache; strCache or missing → ordinal
+    /// 1..n" — so a string cache, a multi-level one (whose leaf is strings, §2), a reference with no
+    /// cache and an absent element all give point <c>idx</c> the x <c>idx + 1</c>. A numeric cache
+    /// (<c>c:numRef</c>, and <c>c:numLit</c> per FS-05 Open 16(c)) gives each point its own cached
+    /// value, and a point whose x did not parse is a blank, as §6's last sentence makes an error value.
+    /// </para>
+    /// <para>
+    /// <b>§6's three arms</b> (FS-05 <c>OPEN-39</c>(l)). <c>gap</c> and <c>span</c> plot exactly the
+    /// points with both sides numeric and leave the joining to the painter. <c>zero</c> substitutes 0
+    /// for a blank y wherever the point has an x: over a numeric x that is every cached x with no y
+    /// beside it, held here; over an ordinal x it is every <c>idx</c> below <c>n</c>, carried as
+    /// <see cref="ScatterValues.OrdinalZeros"/>. A blank x has no position to substitute at, so it
+    /// stays a blank under every arm.
+    /// </para>
+    /// </remarks>
+    internal static ScatterValues ScatterPoints(
+        DataRef? xValues,
+        DataRef? yValues,
+        DisplayBlanks blanks,
+        bool ordinalAxis)
+    {
+        if (yValues is not { HasCache: true } yCache)
+        {
+            return ScatterValues.None;
+        }
+
+        long count = Math.Max(Length(xValues), Length(yValues));
+        SortedDictionary<int, double> ys = Numbers(yCache);
+        bool zero = blanks == DisplayBlanks.Zero;
+
+        if (ordinalAxis || !IsNumericX(xValues))
+        {
+            var ordinal = new (int Idx, double X, double Y)[ys.Count];
+            int at = 0;
+            foreach ((int idx, double y) in ys)
+            {
+                ordinal[at++] = (idx, idx + 1.0, y);
+            }
+
+            return new ScatterValues(ordinal, count, ordinal: true, ordinalZeros: zero);
+        }
+
+        SortedDictionary<int, double> xs = Numbers(xValues!);
+        var points = new List<(int Idx, double X, double Y)>(Math.Min(xs.Count, ys.Count));
+        foreach ((int idx, double x) in xs)
+        {
+            if (ys.TryGetValue(idx, out double y))
+            {
+                points.Add((idx, x, y));
+            }
+            else if (zero)
+            {
+                points.Add((idx, x, 0.0));
+            }
+        }
+
+        return new ScatterValues([.. points], count, ordinal: false, ordinalZeros: false);
+    }
+
+    /// <summary>
+    /// Whether a series' x is its own cache rather than §3.5's ordinal fallback: a numeric cache that
+    /// is present.
+    /// </summary>
+    /// <param name="xValues">The series' <c>c:xVal</c>, or <see langword="null"/>.</param>
+    /// <returns><see langword="true"/> for a present <c>c:numCache</c> or <c>c:numLit</c>.</returns>
+    internal static bool IsNumericX(DataRef? xValues) =>
+        xValues is { HasCache: true, IsNumeric: true, MultiLevel: false };
+
+    /// <summary>The finite numbers one cache states, by <c>idx</c>; the last of two for one index wins.</summary>
+    private static SortedDictionary<int, double> Numbers(DataRef cache)
+    {
+        var numbers = new SortedDictionary<int, double>();
+        foreach (CachePoint point in cache.Points)
+        {
+            if (point.Idx is { } index && index >= 0 && point.Number is { } number && double.IsFinite(number))
+            {
+                numbers[index] = number;
+            }
+        }
+
+        return numbers;
     }
 }

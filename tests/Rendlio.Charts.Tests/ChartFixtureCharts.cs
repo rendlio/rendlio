@@ -41,6 +41,7 @@ internal static class ChartFixtureCharts
         ChartRenderFixtures.UnsupportedDetect,
         ChartRenderFixtures.AreaBasic,
         ChartRenderFixtures.PieFirstSliceAng,
+        ChartRenderFixtures.ScatterStyles,
     ];
 
     /// <summary>§7's chart text colour, which every title here is drawn in unless a run says otherwise.</summary>
@@ -108,6 +109,7 @@ internal static class ChartFixtureCharts
         ChartRenderFixtures.UnsupportedDetect => UnsupportedDetect,
         ChartRenderFixtures.AreaBasic => AreaBasic,
         ChartRenderFixtures.PieFirstSliceAng => PieFirstSliceAng,
+        ChartRenderFixtures.ScatterStyles => ScatterStyles,
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "No README expectations for this fixture."),
     };
 
@@ -278,6 +280,56 @@ internal static class ChartFixtureCharts
             Series = [new("Only", Accent[0], 1)],
         },
     ];
+
+    // --------------------------------------------------- CHT/scatter-styles ---
+
+    /// <summary>
+    /// Seven scatters over two series: a line style draws alpha one polyline and beta two (its blank
+    /// at idx 3), a marker style draws each of them five markers.
+    /// </summary>
+    private static IReadOnlyList<ChartExpectation> ScatterStyles =>
+    [
+        ScatterStyle(0, "Marker", line: false, markers: true),
+        ScatterStyle(1, "Line", line: true, markers: false),
+        ScatterStyle(2, "LineMarker", line: true, markers: true),
+        ScatterStyle(3, "Smooth", line: true, markers: false),
+        ScatterStyle(4, "SmoothMarker", line: true, markers: true),
+        Scatter(5, "TextX", ChartFixtureExpectations.TextXPlot, line: true, markers: true) with
+        {
+            Legend = new LegendExpectation(
+                LegendSide.Right,
+                [new("alpha", Accent[0]), new("beta", Accent[1]), new("gamma", Accent[2])],
+                LineSamples: true),
+            NoCacheSeries = ["gamma"],
+        },
+        Scatter(6, "Dates", ChartFixtureExpectations.DatesPlot, line: true, markers: true),
+    ];
+
+    private static ChartExpectation ScatterStyle(int page, string sheet, bool line, bool markers) =>
+        Scatter(page, sheet, ChartFixtureExpectations.StylePlot, line, markers);
+
+    private static ChartExpectation Scatter(
+        int page,
+        string sheet,
+        (double X, double Y, double W, double H) plot,
+        bool line,
+        bool markers) =>
+        new(sheet, sheet + " 1", page, Frame(50.4, 174.0), new IrRect(plot.X, plot.Y, plot.W, plot.H))
+        {
+            Title = Plain(sheet),
+            Legend = new LegendExpectation(
+                LegendSide.Right,
+                [new("alpha", Accent[0]), new("beta", Accent[1])],
+                LineSamples: line,
+                MarkerSamples: !line),
+            ValueAxis = new ValueAxisExpectation(0.0, 7.0, 1.0, [.. ChartFixtureExpectations.StyleLabels]),
+            Gridlines = true,
+            Series =
+            [
+                new("alpha", Accent[0], (line ? 1 : 0) + (markers ? 5 : 0)),
+                new("beta", Accent[1], (line ? 2 : 0) + (markers ? 5 : 0)),
+            ],
+        };
 
     // ------------------------------------------------ CHT/series-color-cycle ---
 

@@ -45,11 +45,15 @@ internal readonly record struct LegendEntryExpectation(string Text, Rgba Color);
 /// marker centred on it — rather than the bar/area/pie family's 4.94 pt square.
 /// </param>
 /// <param name="Columns">How many columns §9's <c>r</c>/<c>l</c>/<c>tr</c> arm packs the entries into.</param>
+/// <param name="MarkerSamples">
+/// Whether §9's line/scatter sample is its marker alone, for series drawn without a line (OPEN-35(j)).
+/// </param>
 internal sealed record LegendExpectation(
     LegendSide Side,
     IReadOnlyList<LegendEntryExpectation> Entries,
     bool LineSamples = false,
-    int Columns = 1);
+    int Columns = 1,
+    bool MarkerSamples = false);
 
 /// <summary>A value axis, as the README computes it from FS-05 §5 steps 1–8.</summary>
 /// <param name="Min">§5's <c>axisMin</c>.</param>
@@ -289,7 +293,9 @@ internal static class ChartFixtureAssertions
 
         ChartBlock block = Block(run, chart);
         bool lineSamples = chart.Legend?.LineSamples ?? false;
-        List<LegendSample> samples = Samples(block, lineSamples);
+        List<LegendSample> samples = chart.Legend is { MarkerSamples: true }
+            ? MarkerSamples(block)
+            : Samples(block, lineSamples);
 
         if (chart.Legend is not { } legend)
         {
@@ -576,6 +582,38 @@ internal static class ChartFixtureAssertions
                         stroke.Rgba));
                     break;
             }
+        }
+
+        return samples;
+    }
+
+    /// <summary>
+    /// §9's line/scatter samples of series drawn without a line: the marker alone, a filled path outside
+    /// the series clip, its box read as the 19.20 pt sample it is centred on.
+    /// </summary>
+    private static List<LegendSample> MarkerSamples(ChartBlock block)
+    {
+        List<LegendSample> samples = [];
+        int depth = 0;
+        for (int at = 0; at < block.Ops.Count; at++)
+        {
+            depth += block.Ops[at] switch { IrSaveOp => 1, IrRestoreOp => -1, _ => 0 };
+            if (depth != 0 || block.Ops[at] is not IrFillPathOp marker)
+            {
+                continue;
+            }
+
+            List<double[]> ends = [.. marker.Path.Where(static segment => segment.Args.Length > 0).Select(static segment => segment.Args[^2..])];
+            double centreX = (ends.Min(static end => end[0]) + ends.Max(static end => end[0])) / 2.0;
+            double centreY = (ends.Min(static end => end[1]) + ends.Max(static end => end[1])) / 2.0;
+            samples.Add(new LegendSample(
+                at,
+                new IrRect(
+                    centreX - (ChartFixtureExpectations.LegendLineSamplePt / 2.0),
+                    centreY,
+                    ChartFixtureExpectations.LegendLineSamplePt,
+                    0.0),
+                marker.Rgba));
         }
 
         return samples;

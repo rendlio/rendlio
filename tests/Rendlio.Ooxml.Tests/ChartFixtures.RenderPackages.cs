@@ -120,14 +120,18 @@ internal static partial class ChartFixtures
 
     /// <summary>One render fixture's <c>input.xlsx</c>.</summary>
     /// <param name="sheets">The sheets, in workbook order.</param>
+    /// <param name="date1904">
+    /// Whether the workbook is on the 1904 date system — <c>workbookPr/@date1904</c>, which FS-02
+    /// formats every date serial through, chart labels included.
+    /// </param>
     /// <returns>The container bytes, packed stored (<c>spec/fixtures/README.md</c> §4).</returns>
-    private static byte[] BuildRenderPackage(IReadOnlyList<RenderSheet> sheets)
+    private static byte[] BuildRenderPackage(IReadOnlyList<RenderSheet> sheets, bool date1904 = false)
     {
         var entries = new List<ZipEntrySpec>
         {
             ZipEntrySpec.Text("[Content_Types].xml", RenderContentTypes(sheets)),
             ZipEntrySpec.Text("_rels/.rels", PackageRels()),
-            ZipEntrySpec.Text("xl/workbook.xml", RenderWorkbook(sheets)),
+            ZipEntrySpec.Text("xl/workbook.xml", RenderWorkbook(sheets, date1904)),
             ZipEntrySpec.Text("xl/_rels/workbook.xml.rels", RenderWorkbookRels(sheets.Count)),
         };
 
@@ -199,13 +203,21 @@ internal static partial class ChartFixtures
         return xml.ToString();
     }
 
-    private static string RenderWorkbook(IReadOnlyList<RenderSheet> sheets)
+    private static string RenderWorkbook(IReadOnlyList<RenderSheet> sheets, bool date1904)
     {
         var xml = new StringBuilder();
         xml.Append(Prologue);
         xml.Append(
             CultureInfo.InvariantCulture,
-            $"""<workbook xmlns="{OoxmlNamespaces.SpreadsheetMl}" xmlns:r="{OoxmlNamespaces.OfficeDocumentRelationships}"><sheets>""");
+            $"""<workbook xmlns="{OoxmlNamespaces.SpreadsheetMl}" xmlns:r="{OoxmlNamespaces.OfficeDocumentRelationships}">""");
+
+        // CT_Workbook puts workbookPr ahead of sheets.
+        if (date1904)
+        {
+            xml.Append("""<workbookPr date1904="1"/>""");
+        }
+
+        xml.Append("<sheets>");
 
         for (int at = 0; at < sheets.Count; at++)
         {

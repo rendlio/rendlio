@@ -80,7 +80,7 @@ public sealed class DiagnoseConvertRungTests
     /// <b>OPEN-6</b>'s text half: the only unsupported ids are FS-06's two text readings, which FS-09
     /// §5 rules outside a diagnose — one turns on this host's fonts rather than on the file, the other
     /// on which cells a run shapes. And FS-05's chart sentence: a <c>c:barChart</c>, <c>c:lineChart</c>,
-    /// <c>c:areaChart</c> or <c>c:pieChart</c> a conversion draws and grades, which a verb that runs no LAYOUT offers to no
+    /// <c>c:areaChart</c>, <c>c:pieChart</c> or <c>c:scatterChart</c> a conversion draws and grades, which a verb that runs no LAYOUT offers to no
     /// renderer and so leaves at §12's <c>W4021</c> with every construct of the part
     /// <c>unsupported</c> — FS-05 Open 32 (l)'s documented fallback.
     /// </para>
@@ -122,6 +122,9 @@ public sealed class DiagnoseConvertRungTests
         ["CHT/column-clustered-basic"] =
             "same: a clustered column chart the conversion draws and a diagnose leaves at FS-05 §12's "
             + "sentence.",
+        ["CHT/data-labels-defaults"] =
+            "same, over eighteen charts of the five drawn families, each converted with its labels "
+            + "approximated (W4013) and left by a diagnose at FS-05 §12's sentence.",
         ["CHT/date-axis"] =
             "same, for a c:lineChart: three line charts on a c:dateAx, which the conversion draws with "
             + "the date axis as a category axis (W4017) and a diagnose leaves at FS-05 §12's sentence.",
@@ -141,9 +144,15 @@ public sealed class DiagnoseConvertRungTests
             "same, over four clustered column charts whose axis labels FS-05 §5 formats through FS-02 "
             + "— linked, explicit, absent, and dates — which the conversion draws and a diagnose "
             + "leaves at FS-05 §12's sentence.",
+        ["CHT/scatter-styles"] =
+            "the same sentence for FS-05 §3.5's family: seven c:scatterChart parts the conversion draws "
+            + "and grades — W4004, W4009, W4014, W4001 and W4010 at info and warn, nothing unsupported "
+            + "— which a diagnose offers to no renderer and leaves at FS-05 §12's sentence.",
         ["CHT/series-color-cycle"] =
             "same: an eighteen-series line chart the conversion draws, clipping its legend with W4012, "
             + "and a diagnose leaves at FS-05 §12's sentence.",
+        ["CHT/smooth-curves"] =
+            "same, over two line and two scatter charts the conversion draws straight (W4004).",
         ["CHT/title-legend-text"] =
             "same, over one clustered column chart with a two-run rich title and its own text "
             + "properties on both axes and the legend, which the conversion draws with two W4010s and "
@@ -412,19 +421,20 @@ public sealed class DiagnoseConvertRungTests
     {
         // A speed bump rather than a proof, and it is the one thing the theory above cannot be: that
         // theory already fails a row that stops disagreeing (ShouldNotBe), so a row cannot outlive
-        // its reason — but it would pass a TWENTY-THIRD row added to silence a real gap, because
+        // its reason — but it would pass a TWENTY-SIXTH row added to silence a real gap, because
         // silencing is exactly what a row does. This number is what makes that edit visible, and the
         // sentence beside it is what the next author has to answer before moving it. The eleventh
         // and twelfth answered it with FS-09 §5's own sentence: "A chart a conversion draws" is
         // stated for a family FS-05 draws, and since RE-1163 the pie is one.
         Stated.Count.ShouldBe(
-            22,
-            "twenty-two stated exceptions: three FS-10 §2 pre-flight refusals, where a conversion never "
+            25,
+            "twenty-five stated exceptions: three FS-10 §2 pre-flight refusals, where a conversion never "
             + "reaches FS-09 §4's ladder; the three FS-06 text-shaping workbooks FS-09 §5 rules "
-            + "outside a diagnose; and sixteen fixtures whose charts a conversion draws and a diagnose "
+            + "outside a diagnose; and nineteen fixtures whose charts a conversion draws and a diagnose "
             + "leaves at FS-05 §12's sentence (FS-05 Open 32 (l)) — eight of bar charts, four of "
             + "line charts, two of the line ones the same bytes under two paths, one of an area chart "
-            + "beside an area-and-line combo, two of pies, and one whole workbook. A twenty-third is an "
+            + "beside an area-and-line combo, two of pies, one of scatters, "
+            + "two of several families, and one whole workbook. A twenty-sixth is an "
             + "FS-09 §5 decision — either the refusal is knowable without a page and §5 owes it a "
             + "pass, or §5 owes it a sentence — and not a table edit.");
     }

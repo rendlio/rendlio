@@ -70,15 +70,22 @@ an assumption.
 
 ## Expectation at this milestone
 
-**Drawn without their labels where the family is drawn.** Seventeen of the eighteen charts are of
-families `ChartRenderer` draws — clustered column, clustered bar, line, area and pie — so a conversion
-draws each and reports `F-CHT-data-labels` at `approximated` with **W4013** per chart, the labels not
-drawn at this milestone; the five line charts also report `F-CHT-markers` `approximated` (each plot
-sets the show-markers flag and its series states no `c:marker`, FS-05 `OPEN-35`(a)). The scatter chart
-keeps FS-05 §12's W4021, `F-CHT-data-labels` at `unsupported` among every construct.
+**Drawn without their labels.** All eighteen charts are of families `ChartRenderer` draws — clustered
+column, clustered bar, line, area, pie and XY scatter — so a conversion draws each and reports
+`F-CHT-data-labels` at `approximated` with **W4013** per chart, the labels not drawn at this milestone;
+the five line charts also report `F-CHT-markers` `approximated` (each plot sets the show-markers flag
+and its series states no `c:marker`, FS-05 `OPEN-35`(a)).
 The package carries no golden IR. It is committed **ahead of** the implementation, which is the order CONTRIBUTING.md
 requires: the numbers above are what the M4 data-label assertions will pin, and they were measured
 before any of it was built.
+
+## Both verbs
+
+`rendlio sheets diagnose` over these bytes answers **exit 2** where a conversion answers **exit 1**, and
+the difference is stated rather than accidental (FS-09 §5): a diagnose runs no LAYOUT, so it offers no
+chart part to a renderer and each keeps FS-05 §12's sentence — **W4021**, one per part, and every
+construct `unsupported` — which is FS-05 Open 32 (l)'s documented fallback. The row is
+`tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs`', and it asserts that the two verbs differ.
 
 ## Do not re-pack this file
 

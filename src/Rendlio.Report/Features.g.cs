@@ -125,7 +125,7 @@ public static class Features
     /// <summary>exploded pie slices (FS-05, milestone M4).</summary>
     public const string F_CHT_PieExplosion = "F-CHT-pie-explosion";
 
-    /// <summary>XY scatter charts (FS-05, milestone M1S).</summary>
+    /// <summary>XY scatter charts (FS-05, milestone M1).</summary>
     public const string F_CHT_Scatter = "F-CHT-scatter";
 
     /// <summary>secondary value axes (FS-05, milestone M4).</summary>
@@ -952,7 +952,7 @@ public static class Features
         new(F_CHT_Other, "M6"),
         new(F_CHT_Pie, "M1"),
         new(F_CHT_PieExplosion, "M4"),
-        new(F_CHT_Scatter, "M1S"),
+        new(F_CHT_Scatter, "M1"),
         new(F_CHT_SecondaryAxis, "M4"),
         new(F_CHT_SeriesColors, "M1"),
         new(F_CHT_Smooth, "M4"),

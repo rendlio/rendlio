@@ -409,6 +409,33 @@ public sealed class ChartReaderTests
     }
 
     [Fact]
+    public void A_series_error_bars_and_trendline_are_recorded_by_name_and_skipped_whole()
+    {
+        // FS-05 names neither element, so neither is drawn (OPEN-39(p)): the renderer owes each a
+        // report entry, and presence is all that takes. Skipped whole, so the c:numCache inside an
+        // error bar's c:plus is not mistaken for the series' own values — the yVal still is.
+        ChartSpace? model = ChartRun.Model(Wrap("""
+            <c:plotArea><c:scatterChart><c:scatterStyle val="lineMarker"/><c:ser><c:idx val="0"/><c:order val="0"/>
+            <c:trendline><c:trendlineType val="linear"/></c:trendline>
+            <c:errBars><c:errDir val="x"/><c:errBarType val="plus"/><c:errValType val="cust"/>
+            <c:plus><c:numRef><c:numCache><c:ptCount val="1"/><c:pt idx="0"><c:v>15</c:v></c:pt></c:numCache></c:numRef></c:plus>
+            </c:errBars>
+            <c:errBars><c:errDir val="y"/><c:errBarType val="minus"/><c:errValType val="percentage"/><c:val val="100"/></c:errBars>
+            <c:yVal><c:numRef><c:numCache><c:ptCount val="1"/><c:pt idx="0"><c:v>3</c:v></c:pt></c:numCache></c:numRef></c:yVal>
+            </c:ser></c:scatterChart></c:plotArea>
+            """));
+
+        ChartSeries series = model.ShouldNotBeNull().PlotArea.Plots[0].Series[0];
+        series.Decorations.ShouldBe(["trendline", "errBars", "errBars"]);
+        series.YValues.ShouldNotBeNull().Points.Select(static point => point.Number).ShouldBe([3.0]);
+        series.Values.ShouldBeNull();
+
+        // A series that carries neither has none — the member's default, not a null.
+        ChartRun.Model(Wrap("<c:plotArea><c:scatterChart><c:ser/></c:scatterChart></c:plotArea>"))
+            .ShouldNotBeNull().PlotArea.Plots[0].Series[0].Decorations.ShouldBeEmpty();
+    }
+
+    [Fact]
     public void A_sparse_cache_is_kept_sparse()
     {
         // §2: the cache is sparse and a missing index is a blank point. Materialising the gaps

@@ -79,15 +79,23 @@ An ordinary workbook — four charts over two small tables.
 
 ## Expectation at this milestone
 
-**The two line charts drawn straight, the two scatter charts not drawn.** `line-smooth` and
+**All four charts drawn straight.** `line-smooth` and
 `line-straight` are line charts, which `ChartRenderer` draws, so a conversion draws `line-smooth`
 through its points with straight segments and reports `F-CHT-smooth` at `approximated` with **W4004**
 (`info`) — §3.2's M1S arm — and both charts' `F-CHT-data-labels` at `approximated` with W4013 and
 `F-CHT-markers` at `approximated` (each plot sets the show-markers flag and its series states no
-`c:marker`, FS-05 `OPEN-35`(a)). `scatter-smooth` and `scatter-uneven` keep FS-05 §12's W4021, with
-`F-CHT-smooth` among every construct at `unsupported`. No golden IR. When §3.6 lands, W4004 is
+`c:marker`, FS-05 `OPEN-35`(a)). `scatter-smooth` and `scatter-uneven` are drawn through their
+points the same way, each with its own W4004 (§3.5's M1S arm). No golden IR. When §3.6 lands, W4004 is
 retired to the M1S arm and the control points above are what the assertions pin — including the
 `line-straight` control, which is what keeps "the curve passes through the points" honest.
+
+## Both verbs
+
+`rendlio sheets diagnose` over these bytes answers **exit 2** where a conversion answers **exit 1**, and
+the difference is stated rather than accidental (FS-09 §5): a diagnose runs no LAYOUT, so it offers no
+chart part to a renderer and each keeps FS-05 §12's sentence — **W4021**, one per part, and every
+construct `unsupported` — which is FS-05 Open 32 (l)'s documented fallback. The row is
+`tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs`', and it asserts that the two verbs differ.
 
 ## Do not re-pack this file
 
