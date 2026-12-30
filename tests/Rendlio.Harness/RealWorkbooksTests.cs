@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Reflection;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Rendlio.Harness.RealWorkbooks;
@@ -305,6 +306,46 @@ public sealed partial class RealWorkbooksTests
         }
 
         static WorkbookResult One(string id, double likeness) => Result(id, Group.Corpus) with { Pages = [Page(likeness)] };
+    }
+
+    /// <summary>
+    /// The page of a run names what the file from GitHub goes without. A run over some workbooks by name does not: there
+    /// everything else is not compared either.
+    /// </summary>
+    [Theory]
+    [InlineData(true, false, true)]
+    [InlineData(false, false, false)]
+    [InlineData(true, true, false)]
+    public void The_page_of_a_run_names_the_workbooks_that_were_left_out(bool list, bool byName, bool named)
+    {
+        string[] ids =
+        [
+            .. Store.Read<PublishedTable>(Path.Combine(Store.Benchmarks, "real-files.json"))!.Workbooks
+                .Select(static workbook => workbook.Id)
+                .Where(static id => id.StartsWith("PUB-", StringComparison.Ordinal)),
+        ];
+        string folder = Directory.CreateTempSubdirectory("left-out-").FullName;
+        try
+        {
+            if (list)
+            {
+                File.WriteAllText(Path.Combine(folder, LeftOut.FileName), JsonSerializer.Serialize(ids));
+            }
+
+            var store = new Store(folder, Path.Combine(folder, "out"));
+            Dictionary<string, string> options = byName ? new() { ["--only"] = "invoice" } : [];
+            typeof(Program).GetMethod("Report", BindingFlags.Static | BindingFlags.NonPublic)!
+                .Invoke(null, [store, Array.Empty<Workbook>(), Array.Empty<Workbook>(), !byName, options]);
+
+            ids.ShouldNotBeEmpty();
+            string page = File.ReadAllText(store.Summary);
+            page.Contains(LeftOut.Said(ids), StringComparison.Ordinal).ShouldBe(named, page);
+            page.Contains("Not compared here", StringComparison.Ordinal).ShouldBe(named, page);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
     }
 
     /// <summary>What is counted out of the rows is what the published table says over all of them.</summary>
