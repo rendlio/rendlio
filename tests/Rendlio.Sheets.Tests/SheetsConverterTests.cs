@@ -52,6 +52,47 @@ public sealed class SheetsConverterTests
     }
 
     [Fact]
+    public void A_relative_path_counts_from_the_current_folder_and_the_files_are_named_in_full()
+    {
+        using var folder = new Folder();
+        string workbook = Path.GetRelativePath(Environment.CurrentDirectory, folder.Workbook());
+
+        SheetsConverter.Convert(workbook, Path.GetRelativePath(Environment.CurrentDirectory, folder.At("out.pdf")))
+            .Files.ShouldBe([folder.At("out.pdf")]);
+        SheetsConverter.Convert(
+                workbook,
+                Path.GetRelativePath(Environment.CurrentDirectory, folder.Path),
+                new() { Format = SheetsOutputFormat.Png, Dpi = 96, Pages = "1" })
+            .Files.ShouldBe([folder.At("book-1.png")]);
+
+        folder.FileNames.ShouldBe(["book-1.png", "book.xlsx", "out.pdf"]);
+    }
+
+    [Fact]
+    public void An_older_and_longer_document_is_replaced_and_nothing_of_it_stays()
+    {
+        using var folder = new Folder();
+        using var fresh = new MemoryStream();
+        File.WriteAllBytes(folder.At("out.pdf"), new byte[2_000_000]);
+
+        SheetsConverter.Convert(folder.Workbook(), folder.At("out.pdf"), Repeatable);
+        SheetsConverter.Convert(folder.At("book.xlsx"), fresh, Repeatable);
+
+        File.ReadAllBytes(folder.At("out.pdf")).AsSpan().SequenceEqual(fresh.ToArray()).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void A_list_the_caller_changes_later_does_not_change_a_conversion_that_runs()
+    {
+        List<string> sheets = ["First"];
+        using var input = new ForwardOnly(TestWorkbook.Bytes()) { OnRead = sheets.Clear };
+
+        SheetsConverter.Convert(input, new MemoryStream(), new() { Sheets = sheets }).PageCount.ShouldBe(TestWorkbook.PagesPerSheet);
+
+        sheets.ShouldBeEmpty();
+    }
+
+    [Fact]
     public void The_report_says_what_a_program_acts_on()
     {
         using var folder = new Folder();
@@ -138,6 +179,24 @@ public sealed class SheetsConverterTests
         refused.Message.ShouldContain(word);
         refused.Report.Status.ShouldBe(SheetsConversionStatus.InvalidInput);
         folder.FileNames.ShouldNotContain("out.pdf");
+    }
+
+    [Fact]
+    public void An_upload_that_is_empty_or_cut_short_is_refused_like_any_other_file()
+    {
+        // What a web server gets from a form without a file, and from a connection that broke.
+        byte[] workbook = TestWorkbook.Bytes();
+        foreach (byte[] received in new[] { [], workbook[..1], workbook[..(workbook.Length / 2)], workbook[..^1] })
+        {
+            using var output = new MemoryStream();
+
+            SheetsInvalidInputException refused =
+                Should.Throw<SheetsInvalidInputException>(() => SheetsConverter.Convert(new ForwardOnly(received), output));
+
+            refused.Code.ShouldNotBeNull();
+            refused.Report.Warnings.Select(static warning => warning.Code).ShouldContain(refused.Code);
+            output.Length.ShouldBe(0);
+        }
     }
 
     [Fact]
@@ -236,6 +295,17 @@ public sealed class SheetsConverterTests
     }
 
     [Fact]
+    public void A_workbook_another_program_holds_is_an_exception_of_the_file_system()
+    {
+        using var folder = new Folder();
+        using FileStream held = new(folder.Workbook(), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+
+        Should.Throw<IOException>(() => SheetsConverter.Convert(folder.At("book.xlsx"), folder.At("out.pdf")));
+
+        folder.FileNames.ShouldBe(["book.xlsx"]);
+    }
+
+    [Fact]
     public void The_workbook_is_never_the_output()
     {
         using var folder = new Folder();
@@ -269,7 +339,23 @@ public sealed class SheetsConverterTests
         {
             Should.Throw<Exception>(() => SheetsConverter.Convert(new MemoryStream(TestWorkbook.Bytes()), new Refusing(failure)))
                 .ShouldBeSameAs(failure);
+            Should.Throw<Exception>(() => SheetsConverter.Convert(new Refusing(failure), new MemoryStream()))
+                .ShouldBeSameAs(failure);
         }
+    }
+
+    [Fact]
+    public void A_stream_that_is_closed_or_goes_the_other_way_is_named()
+    {
+        byte[] workbook = TestWorkbook.Bytes();
+        var closed = new MemoryStream(workbook);
+        closed.Dispose();
+
+        Should.Throw<ArgumentException>(() => SheetsConverter.Convert(closed, new MemoryStream())).ParamName.ShouldBe("input");
+        Should.Throw<ArgumentException>(() => SheetsConverter.Convert(new MemoryStream(workbook), closed)).ParamName.ShouldBe("output");
+        Should.Throw<ArgumentException>(
+                () => SheetsConverter.Convert(new MemoryStream(workbook), new MemoryStream(new byte[9], writable: false)))
+            .ParamName.ShouldBe("output");
     }
 
     [Fact]
@@ -301,6 +387,20 @@ public sealed class SheetsConverterTests
         ended.Report.Status.ShouldBe(SheetsConversionStatus.ResourceLimit);
         clock.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(20));
         folder.FileNames.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void The_memory_limit_is_an_exception_and_leaves_the_program_running()
+    {
+        using var folder = new Folder();
+
+        // The process of these tests has more than that before it begins.
+        SheetsResourceLimitException ended = Should.Throw<SheetsResourceLimitException>(
+            () => SheetsConverter.Convert(folder.Workbook(), folder.At("out.pdf"), new() { MaxMemoryMegabytes = 1 }));
+
+        ended.Code.ShouldBe("W8110");
+        ended.Report.Status.ShouldBe(SheetsConversionStatus.ResourceLimit);
+        folder.FileNames.ShouldBe(["book.xlsx"]);
     }
 
     [Fact]
@@ -369,6 +469,8 @@ public sealed class SheetsConverterTests
 
         internal bool IsDisposed { get; private set; }
 
+        internal Action? OnRead { get; init; }
+
         public override bool CanSeek => false;
 
         public override long Length => throw new NotSupportedException();
@@ -382,6 +484,7 @@ public sealed class SheetsConverterTests
         public override int Read(byte[] buffer, int offset, int count)
         {
             WasRead = true;
+            OnRead?.Invoke();
             return base.Read(buffer, offset, Math.Min(count, 1000));
         }
 
@@ -394,6 +497,8 @@ public sealed class SheetsConverterTests
 
     private sealed class Refusing(Exception failure) : MemoryStream
     {
+        public override int Read(byte[] buffer, int offset, int count) => throw failure;
+
         public override void Write(byte[] buffer, int offset, int count) => throw failure;
 
         public override void Write(ReadOnlySpan<byte> buffer) => throw failure;

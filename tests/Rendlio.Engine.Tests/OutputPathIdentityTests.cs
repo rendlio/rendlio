@@ -76,12 +76,11 @@ public sealed class OutputPathIdentityTests : IDisposable
     [Fact]
     public void A_substituted_drive_is_the_folder_it_stands_for()
     {
-        if (!OperatingSystem.IsWindows() || FreeDrive() is not { } drive)
+        if (!OperatingSystem.IsWindows() || SubstitutedDrive(_directory.FullPath) is not { } drive)
         {
             return;
         }
 
-        Shell.Command("subst", drive, _directory.FullPath);
         try
         {
             OutputPathIdentity.Same(drive + @"\Book.xlsx", _book).ShouldBeTrue();
@@ -233,7 +232,8 @@ public sealed class OutputPathIdentityTests : IDisposable
     [Fact]
     public void Without_an_answer_from_the_system_the_text_is_compared()
     {
-        if (!OperatingSystem.IsWindows() || FreeDrive() is not { } drive)
+        // From the other end than the substituted drives, so that none of them comes and goes here.
+        if (!OperatingSystem.IsWindows() || FreeDrives().LastOrDefault() is not { } drive)
         {
             return;
         }
@@ -315,9 +315,31 @@ public sealed class OutputPathIdentityTests : IDisposable
     /// <summary><c>\\?\Volume{…}\</c> for a drive such as <c>C:</c>.</summary>
     private static string Volume(string drive) => Shell.Command("mountvol", drive + @"\", "/L").Trim();
 
-    private static string? FreeDrive()
+    /// <summary>
+    /// Gives a folder a drive letter and returns it. A letter belongs to the whole computer, and these tests
+    /// run on two frameworks at once: when another run took one in between, the next is tried.
+    /// </summary>
+    private static string? SubstitutedDrive(string folder)
+    {
+        foreach (string drive in FreeDrives())
+        {
+            try
+            {
+                Shell.Command("subst", drive, folder);
+                return drive;
+            }
+            catch (ShouldAssertException)
+            {
+                // Taken since the list was made.
+            }
+        }
+
+        return null;
+    }
+
+    private static string[] FreeDrives()
     {
         string[] taken = [.. Directory.GetLogicalDrives().Select(static drive => drive[..2].ToUpperInvariant())];
-        return "WVUTSRQPONM".Select(static letter => $"{letter}:").FirstOrDefault(drive => !taken.Contains(drive));
+        return [.. "WVUTSRQPONM".Select(static letter => $"{letter}:").Where(drive => !taken.Contains(drive))];
     }
 }

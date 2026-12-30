@@ -103,6 +103,24 @@ public sealed class PackageTests(PackedLibrary package) : IClassFixture<PackedLi
     }
 
     [Fact]
+    public void It_asks_for_the_packages_a_program_needs_to_run_and_for_no_tool_of_this_repository()
+    {
+        using var nuspec = new MemoryStream(package.Entries["Rendlio.Sheets.nuspec"]);
+        XElement[] groups = [.. XDocument.Load(nuspec).Descendants().Where(static element => element.Name.LocalName == "group")];
+        groups.Select(static group => group.Attribute("targetFramework")!.Value).ShouldBe(Frameworks, ignoreOrder: true);
+
+        foreach (XElement group in groups)
+        {
+            string[] ids = [.. group.Elements().Select(static dependency => dependency.Attribute("id")!.Value)];
+
+            // No other package brings these two, and on Windows nobody would notice that they are gone.
+            ids.ShouldContain("SkiaSharp.NativeAssets.Linux.NoDependencies");
+            ids.ShouldContain("HarfBuzzSharp.NativeAssets.Linux");
+            ids.ShouldAllBe(static id => !id.StartsWith("Rendlio", StringComparison.Ordinal) && !id.Contains("Analyzers", StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
     public void A_new_program_with_only_this_package_converts_a_workbook()
     {
         using var folder = new Folder();
@@ -129,6 +147,19 @@ public sealed class PackageTests(PackedLibrary package) : IClassFixture<PackedLi
             (int closed, string sandbox) = Programs.Dotnet(program, [assembly, workbook, pdf, "system fonts"], ("RENDLIO_SANDBOX", "1"));
             closed.ShouldNotBe(0);
             sandbox.ShouldContain("RENDLIO_SANDBOX=1 is set for this process");
+            (closed, sandbox) = Programs.Dotnet(program, [assembly, workbook, pdf, "folder", folder.Path], ("RENDLIO_SANDBOX", "1"));
+            closed.ShouldNotBe(0);
+            sandbox.ShouldContain("RENDLIO_SANDBOX=1 is set for this process");
+
+            // A limit that cannot be read is no reason to go on without it.
+            (int mistyped, string timeout) = Programs.Dotnet(program, [assembly, workbook, pdf], ("RENDLIO_TIMEOUT", "soon"));
+            mistyped.ShouldNotBe(0);
+            timeout.ShouldContain("InvalidOperationException");
+            timeout.ShouldContain("RENDLIO_TIMEOUT");
+
+            // Those that decide how a document looks are the command's alone, which refuses these values.
+            Programs.Dotnet(program, [assembly, workbook, pdf], ("RENDLIO_CULTURE", "nowhere"), ("RENDLIO_RECALCULATE", "nowhere"))
+                .ShouldBe((0, "6 pages" + Environment.NewLine));
         }
     }
 
@@ -152,7 +183,11 @@ public sealed class PackageTests(PackedLibrary package) : IClassFixture<PackedLi
             """);
         File.WriteAllText(Path.Combine(program, "Program.cs"), """
             using Rendlio.Sheets;
-            SheetsConversionResult result = SheetsConverter.Convert(args[0], args[1], new() { UseSystemFonts = args.Length > 2 });
+            SheetsConversionResult result = SheetsConverter.Convert(args[0], args[1], new()
+            {
+                UseSystemFonts = args is [_, _, "system fonts"],
+                FontDirectories = args is [_, _, "folder", var fonts] ? [fonts] : [],
+            });
             Console.WriteLine($"{result.PageCount} pages");
             """);
 
