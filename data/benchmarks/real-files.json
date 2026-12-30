@@ -4,41 +4,41 @@
   "excel": "16.0.20625",
   "together": {
     "workbooks": 56,
-    "likeness": 44.2,
+    "likeness": 44.7,
     "alike": 0,
     "samePages": 27,
     "allWords": 23,
     "pages": 11854,
     "pagesAlike": 272,
-    "pagesClose": 28,
-    "pagesDifferent": 8894,
+    "pagesClose": 35,
+    "pagesDifferent": 8887,
     "pagesMissing": 2157,
     "pagesExtra": 503
   },
   "groups": {
     "ours": {
       "workbooks": 15,
-      "likeness": 52.1,
+      "likeness": 53,
       "alike": 0,
       "samePages": 14,
-      "allWords": 11,
+      "allWords": 10,
       "pages": 87,
       "pagesAlike": 0,
-      "pagesClose": 1,
-      "pagesDifferent": 78,
+      "pagesClose": 2,
+      "pagesDifferent": 77,
       "pagesMissing": 8,
       "pagesExtra": 0
     },
     "corpus": {
       "workbooks": 41,
-      "likeness": 41.4,
+      "likeness": 41.7,
       "alike": 0,
       "samePages": 13,
-      "allWords": 12,
+      "allWords": 13,
       "pages": 11767,
       "pagesAlike": 272,
-      "pagesClose": 27,
-      "pagesDifferent": 8816,
+      "pagesClose": 33,
+      "pagesDifferent": 8810,
       "pagesMissing": 2149,
       "pagesExtra": 503
     },
@@ -57,14 +57,14 @@
     },
     "gallery": {
       "workbooks": 35,
-      "likeness": 41.9,
+      "likeness": 43.5,
       "alike": 0,
       "samePages": 27,
-      "allWords": 11,
+      "allWords": 14,
       "pages": 268,
       "pagesAlike": 6,
-      "pagesClose": 39,
-      "pagesDifferent": 181,
+      "pagesClose": 38,
+      "pagesDifferent": 182,
       "pagesMissing": 34,
       "pagesExtra": 8
     },
@@ -85,7 +85,7 @@
     {
       "id": "invoice",
       "title": "invoice",
-      "likeness": 42.8,
+      "likeness": 43.3,
       "excelPages": 1,
       "ourPages": 1,
       "wordsMissing": 0,
@@ -93,28 +93,28 @@
       "first": "The table of positions has no header band, no stripes and no borders",
       "area": "table and pivot styles",
       "pages": {
-        "Invoice": "42.8"
+        "Invoice": "43.3"
       }
     },
     {
       "id": "loan-plan-fr",
       "title": "loan-plan-fr",
-      "likeness": 52.8,
+      "likeness": 54.5,
       "excelPages": 5,
       "ourPages": 5,
-      "wordsMissing": 0,
-      "wordsExtra": 0,
-      "first": "Every twelfth line has no blue band and is not bold",
+      "wordsMissing": 9,
+      "wordsExtra": 10,
+      "first": "Every twelfth line has no blue band and is not bold (seen at 52.8, look again)",
       "area": "conditional formatting",
       "pages": {
-        "Prêt": "63.1 60.0 60.1 44.6",
-        "Par année": "36.0"
+        "Prêt": "65.9 62.7 62.7 44.9",
+        "Par année": "36.2"
       }
     },
     {
       "id": "meeting-minutes",
       "title": "meeting-minutes",
-      "likeness": 54.3,
+      "likeness": 54.4,
       "excelPages": 2,
       "ourPages": 2,
       "wordsMissing": 0,
@@ -122,13 +122,13 @@
       "first": "The font is a wider one than Garamond, so the lines of the items break elsewhere and the rows are taller",
       "area": "text in cells",
       "pages": {
-        "Minutes": "49.5 59.1"
+        "Minutes": "49.4 59.4"
       }
     },
     {
       "id": "price-list",
       "title": "price-list",
-      "likeness": 32.7,
+      "likeness": 34.6,
       "excelPages": 33,
       "ourPages": 25,
       "wordsMissing": 264,
@@ -136,45 +136,45 @@
       "first": "Page breaks set by hand are left out on a sheet fitted to one page wide: the groups run into each other, 25 pages instead of 33",
       "area": "page breaks and page setup",
       "pages": {
-        "Cover": "36.3",
-        "Price list": "57.2 55.2 55.7 56.3 10.9 56.2 12.0 51.1 55.2 50.6 56.8 11.8 51.6 56.2 15.0 55.3 56.2 15.8 54.8 52.3 54.6 57.3 7.1 38.7 - - - - - - - -"
+        "Cover": "40.1",
+        "Price list": "59.6 59.0 59.9 59.2 11.4 59.9 12.3 53.8 59.1 53.4 60.5 12.1 54.1 59.3 15.2 58.6 60.0 16.1 57.1 55.0 57.7 61.4 7.1 41.3 - - - - - - - -"
       }
     },
     {
       "id": "profit-and-loss-de",
       "title": "profit-and-loss-de",
-      "likeness": 57.3,
+      "likeness": 57.8,
       "excelPages": 3,
       "ourPages": 3,
       "wordsMissing": 0,
       "wordsExtra": 0,
-      "first": "The lines between the rows are grey dots; Excel prints them solid and black",
-      "area": "cell formats",
+      "first": "The columns are too narrow: the last letter of the longest line is cut off",
+      "area": "column widths and row heights",
       "pages": {
-        "GuV": "63.5",
-        "Bilanz": "60.5",
+        "GuV": "63.9",
+        "Bilanz": "61.6",
         "Erläuterungen": "47.8"
       }
     },
     {
       "id": "project-plan",
       "title": "project-plan",
-      "likeness": 43.6,
+      "likeness": 46.4,
       "excelPages": 2,
       "ourPages": 2,
       "wordsMissing": 0,
       "wordsExtra": 0,
-      "first": "The bars, the weekends and the red line for the day are missing",
+      "first": "The bars of the plan, the weekends and the red line for the day are missing",
       "area": "conditional formatting",
       "pages": {
-        "Plan": "31.1",
-        "Risks": "56.0"
+        "Plan": "36.4",
+        "Risks": "56.4"
       }
     },
     {
       "id": "registration-form",
       "title": "registration-form",
-      "likeness": 56.6,
+      "likeness": 56.8,
       "excelPages": 1,
       "ourPages": 1,
       "wordsMissing": 57,
@@ -182,21 +182,21 @@
       "first": "The check boxes are missing",
       "area": "shapes and controls",
       "pages": {
-        "Registration": "56.6"
+        "Registration": "56.8"
       }
     },
     {
       "id": "sales-report",
       "title": "sales-report",
-      "likeness": 53.6,
+      "likeness": 54.6,
       "excelPages": 11,
       "ourPages": 11,
-      "wordsMissing": 18,
-      "wordsExtra": 2,
-      "first": "The pie chart is missing",
+      "wordsMissing": 4,
+      "wordsExtra": 13,
+      "first": "The pie chart is missing (seen at 53.6, look again)",
       "area": "charts",
       "pages": {
-        "Report": "62.9",
+        "Report": "73.8",
         "Data": "59.1 58.4 58.7 58.8 58.7 58.7 58.7 33.0",
         "Pivot": "45.6 36.6"
       }
@@ -204,7 +204,7 @@
     {
       "id": "school-timetable-de",
       "title": "school-timetable-de",
-      "likeness": 52.5,
+      "likeness": 52.7,
       "excelPages": 4,
       "ourPages": 4,
       "wordsMissing": 0,
@@ -212,16 +212,16 @@
       "first": "The timetable is smaller: the columns are narrower, and the page is fitted to them",
       "area": "column widths and row heights",
       "pages": {
-        "Klasse 7a": "52.6",
-        "Klasse 8b": "52.2",
-        "Klasse 9c": "52.2",
-        "Termine": "53.0"
+        "Klasse 7a": "52.9",
+        "Klasse 8b": "52.4",
+        "Klasse 9c": "52.4",
+        "Termine": "53.2"
       }
     },
     {
       "id": "stock-list",
       "title": "stock-list",
-      "likeness": 50.5,
+      "likeness": 50.9,
       "excelPages": 3,
       "ourPages": 3,
       "wordsMissing": 0,
@@ -230,7 +230,7 @@
       "area": "table and pivot styles",
       "pages": {
         "Stock": "58.1 55.2",
-        "By place": "38.2"
+        "By place": "39.5"
       }
     },
     {
@@ -239,19 +239,19 @@
       "likeness": 47.9,
       "excelPages": 5,
       "ourPages": 5,
-      "wordsMissing": 64,
+      "wordsMissing": 30,
       "wordsExtra": 0,
-      "first": "The chart is empty: stacked bars are not drawn (seen at 43.7, look again)",
+      "first": "The chart is empty: stacked bars are not drawn (seen at 48.0, look again)",
       "area": "charts",
       "pages": {
-        "Results": "48.3",
+        "Results": "48.6",
         "Answers": "51.7 47.5 47.9 44.0"
       }
     },
     {
       "id": "technical-data-sheet",
       "title": "technical-data-sheet",
-      "likeness": 64.7,
+      "likeness": 64.8,
       "excelPages": 1,
       "ourPages": 1,
       "wordsMissing": 0,
@@ -259,13 +259,13 @@
       "first": "The borders of the headings turned by 60 degrees are upright; Excel slants them with the text",
       "area": "text in cells",
       "pages": {
-        "GP 40": "64.7"
+        "GP 40": "64.8"
       }
     },
     {
       "id": "time-sheet",
       "title": "time-sheet",
-      "likeness": 59.2,
+      "likeness": 59.3,
       "excelPages": 2,
       "ourPages": 2,
       "wordsMissing": 0,
@@ -273,14 +273,14 @@
       "first": "Weekends and holidays are not shaded",
       "area": "conditional formatting",
       "pages": {
-        "October": "57.8",
-        "November": "60.6"
+        "October": "57.9",
+        "November": "60.7"
       }
     },
     {
       "id": "wall-plan",
       "title": "wall-plan",
-      "likeness": 54.3,
+      "likeness": 57.9,
       "excelPages": 1,
       "ourPages": 1,
       "wordsMissing": 0,
@@ -288,13 +288,13 @@
       "first": "Weekends, holidays and duties have no colour",
       "area": "conditional formatting",
       "pages": {
-        "Year 2027": "54.3"
+        "Year 2027": "57.9"
       }
     },
     {
       "id": "yearly-budget",
       "title": "yearly-budget",
-      "likeness": 58.5,
+      "likeness": 59.4,
       "excelPages": 13,
       "ourPages": 13,
       "wordsMissing": 0,
@@ -302,19 +302,19 @@
       "first": "The colour scale in the last line of the summary is missing",
       "area": "conditional formatting",
       "pages": {
-        "Summary": "73.7",
-        "January": "57.3",
-        "February": "57.4",
-        "March": "57.0",
-        "April": "57.2",
-        "May": "57.2",
-        "June": "57.1",
-        "July": "57.0",
-        "August": "57.5",
-        "September": "57.5",
-        "October": "57.5",
-        "November": "57.5",
-        "December": "56.4"
+        "Summary": "71.5",
+        "January": "58.5",
+        "February": "58.6",
+        "March": "58.2",
+        "April": "58.4",
+        "May": "58.3",
+        "June": "58.2",
+        "July": "58.2",
+        "August": "58.7",
+        "September": "58.7",
+        "October": "58.6",
+        "November": "58.6",
+        "December": "57.7"
       }
     },
     {
@@ -330,60 +330,46 @@
     {
       "id": "PUB-0006",
       "title": "45540_classic_Footer",
-      "likeness": 36.4,
+      "likeness": 36.9,
       "excelPages": 11,
       "ourPages": 12,
-      "wordsMissing": 75,
-      "wordsExtra": 11,
-      "first": "The columns are too narrow, so the centred page begins further right",
+      "wordsMissing": 63,
+      "wordsExtra": 19,
+      "first": "The columns are too narrow, so the centred page begins further right (seen at 36.6, look again)",
       "area": "column widths and row heights",
       "pages": {
-        "Profile of Class": "52.4 34.4 81.3 -",
-        "Hires by Function": "55.2",
-        "Top Six Functions": "40.2 15.5",
+        "Profile of Class": "52.5 34.4 81.3 -",
+        "Hires by Function": "55.1",
+        "Top Six Functions": "44.3 10.6",
         "Hires by Industry": "61.1",
-        "Top Five Industries": "33.6 -",
-        "Hires by Location": "47.5 -",
-        "Job Source": "52.5"
+        "Top Five Industries": "39.0 -",
+        "Hires by Location": "47.8 -",
+        "Job Source": "53.1"
       }
     },
     {
       "id": "PUB-0007",
       "title": "45540_classic_Header",
-      "likeness": 37.1,
+      "likeness": 37.5,
       "excelPages": 11,
       "ourPages": 12,
-      "wordsMissing": 75,
-      "wordsExtra": 11,
-      "first": "The columns are too narrow, so the centred page begins further right",
+      "wordsMissing": 63,
+      "wordsExtra": 19,
+      "first": "The columns are too narrow, so the centred page begins further right (seen at 37.2, look again)",
       "area": "column widths and row heights",
       "pages": {
-        "Profile of Class": "52.5 36.4 87.9 -",
-        "Hires by Function": "55.2",
-        "Top Six Functions": "40.2 15.5",
+        "Profile of Class": "52.6 36.4 87.9 -",
+        "Hires by Function": "55.1",
+        "Top Six Functions": "44.3 10.6",
         "Hires by Industry": "61.1",
-        "Top Five Industries": "33.6 -",
-        "Hires by Location": "47.5 -",
-        "Job Source": "52.5"
+        "Top Five Industries": "39.0 -",
+        "Hires by Location": "47.8 -",
+        "Job Source": "53.1"
       }
     },
     {
       "id": "PUB-0008",
       "title": "45540_form_Footer",
-      "likeness": 16.6,
-      "excelPages": 2,
-      "ourPages": 4,
-      "wordsMissing": 0,
-      "wordsExtra": 122,
-      "first": "The columns are too wide here, and the title is cut off at the right edge",
-      "area": "column widths and row heights",
-      "pages": {
-        "Application Form (CEP)": "41.0 25.4 - -"
-      }
-    },
-    {
-      "id": "PUB-0009",
-      "title": "45540_form_Header",
       "likeness": 16.8,
       "excelPages": 2,
       "ourPages": 4,
@@ -392,27 +378,41 @@
       "first": "The columns are too wide here, and the title is cut off at the right edge",
       "area": "column widths and row heights",
       "pages": {
-        "Application Form (CEP)": "41.4 25.8 - -"
+        "Application Form (CEP)": "41.4 25.7 - -"
+      }
+    },
+    {
+      "id": "PUB-0009",
+      "title": "45540_form_Header",
+      "likeness": 17,
+      "excelPages": 2,
+      "ourPages": 4,
+      "wordsMissing": 0,
+      "wordsExtra": 122,
+      "first": "The columns are too wide here, and the title is cut off at the right edge",
+      "area": "column widths and row heights",
+      "pages": {
+        "Application Form (CEP)": "41.7 26.1 - -"
       }
     },
     {
       "id": "PUB-0010",
       "title": "45544",
-      "likeness": 38.8,
+      "likeness": 39.3,
       "excelPages": 10,
       "ourPages": 10,
-      "wordsMissing": 77,
-      "wordsExtra": 10,
-      "first": "The columns are too narrow, so the centred page begins further right",
+      "wordsMissing": 65,
+      "wordsExtra": 18,
+      "first": "The columns are too narrow, so the centred page begins further right (seen at 38.9, look again)",
       "area": "column widths and row heights",
       "pages": {
-        "Profile of Class": "52.0 68.7",
-        "Hires by Function": "55.2",
-        "Top Six Functions": "40.2 15.5",
+        "Profile of Class": "52.1 68.7",
+        "Hires by Function": "55.1",
+        "Top Six Functions": "44.3 10.6",
         "Hires by Industry": "61.1",
-        "Top Five Industries": "33.6 -",
-        "Hires by Location": "47.5 -",
-        "Job Source": "52.5"
+        "Top Five Industries": "39.0 -",
+        "Hires by Location": "47.8 -",
+        "Job Source": "53.1"
       }
     },
     {
@@ -426,7 +426,7 @@
       "first": "The first sheet is printed in full size; Excel shrinks it until it fits the page",
       "area": "page breaks and page setup",
       "pages": {
-        "Test": "19.4",
+        "Test": "19.0",
         "CodeLists": "55.6 50.1 50.8 51.6 50.6 50.8 50.6 53.1 50.1 52.5 49.3 49.9 48.4 50.0 49.3 53.1 50.6 49.7 48.2 50.4 50.4 46.8 54.6 49.4 52.4 47.8 49.0 46.5 51.1 50.6 50.3 49.8 53.3 50.9 51.1 50.2 50.1 50.9 51.6 50.1 50.0 52.6 54.7 37.1 - -"
       }
     },
@@ -454,8 +454,8 @@
       "ourPages": 2,
       "wordsMissing": 1,
       "wordsExtra": 1,
-      "first": "The red boxes in the column Pass/Fail are missing (seen at 18.9, look again)",
-      "area": "conditional formatting",
+      "first": "The columns are too narrow: a number is printed as #########",
+      "area": "column widths and row heights",
       "pages": {
         "Instance1": "44.6 -"
       }
@@ -463,15 +463,15 @@
     {
       "id": "PUB-0029",
       "title": "49156",
-      "likeness": 53,
+      "likeness": 53.7,
       "excelPages": 2,
       "ourPages": 2,
       "wordsMissing": 30,
       "wordsExtra": 0,
-      "first": "The right edge of the frames round merged cells is missing",
-      "area": "cell formats",
+      "first": "The columns are too narrow",
+      "area": "column widths and row heights",
       "pages": {
-        "1": "48.1 57.9"
+        "1": "48.2 59.1"
       }
     },
     {
@@ -513,9 +513,9 @@
       "first": "The columns are too narrow",
       "area": "column widths and row heights",
       "pages": {
-        "MIDCON-PJM": "60.3 63.4 59.8 65.4 49.7 51.8",
-        "SOCO-ENT": "68.5 74.4 68.2 70.5 50.4 49.0",
-        "Midmarks": "65.9 66.0"
+        "MIDCON-PJM": "60.2 63.5 59.8 65.7 49.6 51.8",
+        "SOCO-ENT": "68.5 74.4 68.2 70.5 50.6 49.3",
+        "Midmarks": "66.0 66.3"
       }
     },
     {
@@ -529,15 +529,15 @@
       "first": "The columns are too narrow",
       "area": "column widths and row heights",
       "pages": {
-        "MIDCON-PJM": "60.3 63.4 59.8 65.4 49.7 51.8",
-        "SOCO-ENT": "68.5 74.4 68.2 70.5 50.4 49.0",
-        "Midmarks": "65.9 66.0"
+        "MIDCON-PJM": "60.2 63.5 59.8 65.7 49.6 51.8",
+        "SOCO-ENT": "68.5 74.4 68.2 70.5 50.6 49.3",
+        "Midmarks": "66.0 66.3"
       }
     },
     {
       "id": "PUB-0100",
       "title": "56644",
-      "likeness": 40.8,
+      "likeness": 40.9,
       "excelPages": 5,
       "ourPages": 6,
       "wordsMissing": 4,
@@ -545,7 +545,7 @@
       "first": "The columns are too narrow, and one more is on page 1",
       "area": "column widths and row heights",
       "pages": {
-        "samplelist": "52.6 44.6",
+        "samplelist": "52.9 45.1",
         "lists": "45.8 46.7 54.8 -"
       }
     },
@@ -566,7 +566,7 @@
     {
       "id": "PUB-0111",
       "title": "57181",
-      "likeness": 33.9,
+      "likeness": 34.5,
       "excelPages": 84,
       "ourPages": 85,
       "wordsMissing": 279,
@@ -574,9 +574,9 @@
       "first": "The columns are too narrow, and one more is on page 1",
       "area": "column widths and row heights",
       "pages": {
-        "General": "48.0 45.8 44.9 46.9 47.9 46.2 45.5 47.4 46.5 47.7 48.9 46.1 43.1 44.4 44.2 45.5 46.4 45.0 46.6 47.1 47.1 48.4 46.6 46.1 46.5 42.9 31.9 30.6 39.8 41.1 42.6 40.8 44.9 41.9 43.9 41.7 43.2 42.4 36.4 0.0 0.0 0.0 26.2 26.2 26.2 26.2 26.2 26.2 26.2 26.2 26.2 26.2 26.2 26.2 26.2 26.2 26.2 26.2 26.2 26.2 26.2 26.2 26.2 26.2 26.2 26.2 26.2 26.2 26.2 26.2 26.2 26.2 26.2 26.2 - - - -",
-        "Detailed_report": "68.4 69.4 69.4 50.1 50.0 50.7",
-        "Summary_report": "66.0 -",
+        "General": "49.1 47.2 46.2 48.0 49.6 47.5 47.0 49.0 48.0 49.2 50.4 47.6 44.7 45.6 45.2 46.9 47.8 46.4 48.1 48.7 48.9 50.0 48.1 47.7 48.2 44.5 32.2 30.8 40.8 42.1 43.9 41.7 46.3 43.0 45.3 42.9 44.3 43.7 37.7 0.0 0.0 0.0 26.2 26.2 26.2 26.2 26.2 26.2 26.2 26.2 26.2 26.2 26.2 26.2 26.2 26.2 26.2 26.2 26.2 26.2 26.2 26.2 26.2 26.2 26.2 26.2 26.2 26.2 26.2 26.2 26.2 26.2 26.2 26.2 - - - -",
+        "Detailed_report": "68.8 69.8 69.8 50.1 50.0 50.7",
+        "Summary_report": "65.9 -",
         "Detailed_graph": "-",
         "Summary_graph": "-"
       }
@@ -584,7 +584,7 @@
     {
       "id": "PUB-0117",
       "title": "57523",
-      "likeness": 57.1,
+      "likeness": 59.1,
       "excelPages": 27,
       "ourPages": 24,
       "wordsMissing": 89,
@@ -592,8 +592,8 @@
       "first": "The columns are too narrow, and one more is on page 2",
       "area": "column widths and row heights",
       "pages": {
-        "Node Master": "75.8 80.3 75.3 65.8 76.8 62.5 -",
-        "Attribute Master": "69.4 73.2 58.9 59.5 71.7 76.4 52.7 55.5 64.9 66.7 61.7 66.6 53.7 59.0 47.4 53.6 55.9 58.6 - -"
+        "Node Master": "76.4 81.2 76.0 66.5 77.8 63.8 -",
+        "Attribute Master": "71.8 76.6 59.8 61.0 74.2 80.1 55.1 59.0 67.7 70.8 63.9 69.3 56.5 62.3 50.3 57.2 57.9 61.1 - -"
       }
     },
     {
@@ -613,7 +613,7 @@
     {
       "id": "PUB-0148",
       "title": "60512",
-      "likeness": 42.6,
+      "likeness": 44.4,
       "excelPages": 4,
       "ourPages": 4,
       "wordsMissing": 2,
@@ -621,7 +621,7 @@
       "first": "The columns are too narrow, and one more is on page 1",
       "area": "column widths and row heights",
       "pages": {
-        "Distribution Rome": "47.9 41.8 41.9 38.8"
+        "Distribution Rome": "49.2 44.2 44.1 40.2"
       }
     },
     {
@@ -637,7 +637,7 @@
     {
       "id": "PUB-0172",
       "title": "AverageTaxRates",
-      "likeness": 53.1,
+      "likeness": 52.7,
       "excelPages": 3,
       "ourPages": 3,
       "wordsMissing": 0,
@@ -645,15 +645,15 @@
       "first": "The rows are too high and the columns too narrow, so the centred page begins elsewhere",
       "area": "column widths and row heights",
       "pages": {
-        "Avgtxfull": "52.8",
-        "Avgtxmod": "53.5",
-        "Avgselemp": "53.0"
+        "Avgtxfull": "52.4",
+        "Avgtxmod": "53.1",
+        "Avgselemp": "52.7"
       }
     },
     {
       "id": "PUB-0175",
       "title": "CVLKRA-KYC_Download_File_Structure_V3.1",
-      "likeness": 44,
+      "likeness": 45.6,
       "excelPages": 67,
       "ourPages": 63,
       "wordsMissing": 334,
@@ -661,35 +661,35 @@
       "first": "The columns are too narrow",
       "area": "column widths and row heights",
       "pages": {
-        "KYC HEADER": "67.1",
-        "KYC": "43.0 29.4 30.7 31.1 34.9 33.2 36.2 35.6 28.0 31.0 30.5 29.7 31.6 26.9 28.0 24.9 29.2 24.8 28.6 - -",
-        "ADDL INFO": "63.4",
-        "KYC TRAILER": "75.0",
-        "KYC Update Type": "66.9",
-        "Addtl KYC Update Type": "68.9",
-        "Entity Type": "77.4",
-        "Document & EXEMPTED &  PAN COPY": "69.9",
-        "IPV Status": "60.0 -",
-        "Identity Proof": "62.5 -",
-        "Address Proof": "56.2",
-        "Gender": "79.9",
-        "Marital Status": "80.3",
-        "Exempt Category": "60.2 60.8",
-        "Company Type": "58.0 35.2",
-        "Nationality": "80.0",
-        "Residential Status": "70.9 75.1",
-        "NRI Residential Status Proof": "74.6",
-        "Occupation": "62.9 59.6",
-        "Income Slab": "54.6",
-        "PEP Status": "55.3 -",
-        "KYC Status": "57.2 -",
-        "Rejection Reasons": "58.9 58.7 54.0 52.0 46.0 41.9 - - -",
-        "Relationship Status": "61.8",
-        "Document submission Details": "71.8",
-        "State Master": "53.7",
-        "Country Master": "49.8 47.2 48.0 49.1 48.1 -",
-        "Dump Type": "73.6",
-        "KYC_MODE": "47.9"
+        "KYC HEADER": "67.2",
+        "KYC": "42.9 33.3 34.3 35.1 38.6 36.5 38.9 38.9 32.9 34.7 34.3 33.9 35.2 32.0 32.5 29.4 33.1 29.3 32.5 - -",
+        "ADDL INFO": "64.6",
+        "KYC TRAILER": "76.2",
+        "KYC Update Type": "67.8",
+        "Addtl KYC Update Type": "69.7",
+        "Entity Type": "79.3",
+        "Document & EXEMPTED &  PAN COPY": "72.0",
+        "IPV Status": "60.9 -",
+        "Identity Proof": "62.4 -",
+        "Address Proof": "56.3",
+        "Gender": "81.6",
+        "Marital Status": "81.7",
+        "Exempt Category": "60.9 62.5",
+        "Company Type": "58.5 39.5",
+        "Nationality": "81.6",
+        "Residential Status": "72.0 77.8",
+        "NRI Residential Status Proof": "76.0",
+        "Occupation": "63.7 61.0",
+        "Income Slab": "54.8",
+        "PEP Status": "55.9 -",
+        "KYC Status": "57.9 -",
+        "Rejection Reasons": "59.7 59.6 54.8 52.6 46.8 42.4 - - -",
+        "Relationship Status": "62.3",
+        "Document submission Details": "73.2",
+        "State Master": "54.3",
+        "Country Master": "50.6 48.2 48.9 49.9 48.8 -",
+        "Dump Type": "74.4",
+        "KYC_MODE": "48.2"
       }
     },
     {
@@ -700,14 +700,14 @@
       "ourPages": 38,
       "wordsMissing": 49,
       "wordsExtra": 42,
-      "first": "The blue box with soft edges behind the title is missing (seen at 44.1, look again)",
+      "first": "The blue box with soft edges behind the title is missing",
       "area": "shapes and controls",
       "pages": {
-        "Home": "53.7 56.3",
+        "Home": "53.7 56.5",
         "Products1": "59.8",
         "Products2": "60.2",
-        "Book tour": "58.6",
-        "Grades": "50.7 42.6",
+        "Book tour": "58.5",
+        "Grades": "50.9 42.6",
         "Customers1": "45.7 46.7",
         "Quarters": "50.8 54.5 50.7 52.4 61.0 61.0",
         "Bike rating": "45.9 47.5",
@@ -726,15 +726,15 @@
     {
       "id": "PUB-0181",
       "title": "DataTableCities",
-      "likeness": 43.6,
+      "likeness": 43,
       "excelPages": 4,
       "ourPages": 4,
-      "wordsMissing": 15,
+      "wordsMissing": 0,
       "wordsExtra": 0,
-      "first": "The scatter chart is missing",
+      "first": "The scatter chart is missing (seen at 43.6, look again)",
       "area": "charts",
       "pages": {
-        "Formula": "47.1",
+        "Formula": "45.0",
         "Table": "40.3 46.2",
         "PivotTable": "40.6"
       }
@@ -766,7 +766,7 @@
       "first": "The columns are too narrow",
       "area": "column widths and row heights",
       "pages": {
-        "Teams": "46.6 50.6 46.5 45.3 46.9 44.2 43.4 46.4 47.3 49.5 46.4 47.1 47.2 45.2 38.5 12.0 30.8 27.0 27.2 25.5 25.6 32.6 25.0 28.9 26.5 26.1 24.4 31.3 32.3 24.0 - -"
+        "Teams": "46.6 50.6 46.5 45.3 47.0 44.2 43.4 46.4 47.3 49.5 46.4 47.1 47.2 45.2 38.5 12.0 30.8 27.1 27.1 25.5 25.6 32.6 25.2 29.0 26.5 26.1 24.4 31.3 32.3 23.9 - -"
       }
     },
     {
@@ -780,7 +780,7 @@
       "first": "The columns are too narrow, and one more is on page 1",
       "area": "column widths and row heights",
       "pages": {
-        "EverythingTests": "39.8 21.4 40.9 36.7 16.6 22.1 37.8 34.2 16.8 24.7 39.9 34.7 19.1 24.2 41.4 31.0 17.2 22.4 38.1 29.9 17.5 23.0 39.2 28.9 17.3 21.7 41.7 28.4 16.0 23.3 15.5 11.9 1.1 10.1 8.2 0.1 1.1 0.2 1.4 0.0 100.0 0.0 4.2 8.8 11.8 1.1 15.5 1.6 6.2 2.2 1.4 6.6 21.3 14.8 16.7 1.3 19.8 2.4 0.1 0.4 100.0 100.0 100.0 100.0 100.0 0.0 100.0 0.0 100.0 100.0 0.0 0.0 0.0 100.0 100.0 100.0 100.0 0.0 100.0 0.0 0.0 100.0 0.0 100.0 0.0 100.0 100.0 0.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 - - - - - - -",
+        "EverythingTests": "40.0 21.4 40.9 36.7 16.6 22.1 37.8 34.2 16.8 24.7 39.9 34.7 19.1 24.2 41.4 31.0 17.2 22.4 38.1 29.9 17.5 23.0 39.2 28.9 17.3 21.7 41.7 28.4 16.0 23.4 15.5 11.9 1.1 10.1 8.2 0.1 1.1 0.2 1.4 0.0 100.0 0.0 4.2 8.8 11.8 1.1 15.5 1.6 6.2 2.2 1.4 6.6 21.3 14.8 16.7 1.3 19.8 2.4 0.1 0.4 100.0 100.0 100.0 100.0 100.0 0.0 100.0 0.0 100.0 100.0 0.0 0.0 0.0 100.0 100.0 100.0 100.0 0.0 100.0 0.0 0.0 100.0 0.0 100.0 0.0 100.0 100.0 0.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 - - - - - - -",
         "FinanceLibTests": "42.2 37.1 45.4 -",
         "StatsLibTests": "50.7 31.6",
         "misc": "58.2"
@@ -797,22 +797,22 @@
       "first": "The columns are too narrow: 3,826 pages instead of 4,156",
       "area": "column widths and row heights",
       "pages": {
-        "Documents Per Project": "50.3 46.4 45.4 46.4 44.5 46.8 42.6 41.1 47.8 44.2 47.3 47.7 46.6 46.8 40.6 43.7 37.1 40.4 41.7 37.3 28.5 25.9 37.4 38.0 26.2 34.7 33.8 38.4 44.9 39.6 34.1 29.8 31.0 28.8 27.0 28.4 34.5 32.6 30.8 32.0 41.0 44.5 39.0 38.2 35.6 34.3 31.6 31.7 29.8 25.6 25.8 29.2 28.9 41.0 41.5 44.3 43.7 40.9 45.8 42.6 44.6 33.2 33.0 33.1 34.8 31.2 29.1 28.4 39.1 40.8 44.6 39.8 35.6 38.8 45.0 41.8 37.0 30.1 29.1 32.1 31.8 22.9 23.0 26.2 20.1 25.1 21.9 27.9 33.5 25.8 22.7 27.6 27.8 34.5 33.3 36.9 43.6 45.0 40.1 44.4 35.4 26.2 34.0 41.3 41.7 36.7 29.7 30.7 34.9 42.3 44.1 44.0 45.1 44.7 44.0 43.4 45.8 43.1 48.3 48.2 48.0 44.6 37.7 29.5 38.9 40.0 43.9 45.1 46.9 30.0 35.3 38.6 42.5 45.6 42.3 38.3 37.8 45.5 45.7 47.6 44.2 23.9 35.4 24.0 35.7 26.7 41.4 36.5 19.6 20.0 19.1 12.5 12.3 12.4 9.0 9.8 10.3 15.4 9.9 9.5 5.2 5.1 5.4 10.2 31.0 31.2 38.8 17.9 9.2 6.4 11.0 5.9 7.2 3.1 3.8 3.2 12.2 16.8 12.0 10.7 21.2 20.5 34.9 41.5 39.7 41.2 37.8 37.8 33.5 28.2 37.4 31.1 33.2 21.4 31.9 34.1 33.6 32.7 33.0 31.0 38.5 34.5 29.1 17.1 29.6 27.2 30.6 29.8 27.5 31.7 30.4 37.6 29.8 27.0 28.9 28.6 22.5 23.7 28.6 29.4 23.2 16.5 24.8 34.3 37.0 40.7 35.1 29.3 31.9 34.1 34.0 23.9 20.7 24.4 24.4 24.7 25.7 28.9 37.9 35.9 34.8 36.5 36.3 40.1 36.1 32.1 26.2 21.8 19.6 18.1 24.2 21.6 28.0 22.4 18.9 21.3 26.6 18.8 17.5 22.6 24.1 28.4 23.7 24.4 20.2 27.2 23.3 20.8 17.5 25.2 24.7 16.6 17.9 24.0 13.9 29.5 25.0 28.6 40.0 40.7 43.5 43.3 35.2 34.7 34.9 34.9 34.3 28.6 24.7 25.5 30.8 37.3 36.9 36.0 40.0 34.4 22.2 32.4 31.0 26.5 34.1 26.4 25.5 38.8 46.3 42.3 41.0 29.0 25.8 28.1 45.2 24.6 32.3 32.2 16.0 23.5 18.6 28.9 17.0 29.1 31.0 16.8 13.7 8.7 6.5 1.8 5.7 5.2 3.5 3.0 6.0 2.5 1.7 0.9 1.6 4.7 3.4 3.3 17.8 1.1 3.6 2.6 3.6 8.9 5.1 4.8 0.5 1.9 1.9 2.0 2.2 1.9 2.5 2.3 1.4 1.5 1.6 1.5 7.2 9.3 6.2 3.7 13.1 8.1 12.0 17.2 11.3 17.5 18.1 19.7 17.3 17.1 18.3 20.4 19.6 16.1 15.0 15.4 13.3 15.3 16.9 13.0 13.1 12.3 16.9 13.6 21.1 22.2 16.0 16.1 13.0 14.5 19.4 13.0 11.5 11.7 15.5 13.1 14.4 13.5 13.7 14.8 14.6 14.6 21.8 19.9 15.4 11.0 11.6 11.2 12.6 14.5 18.5 9.9 8.5 9.5 8.9 17.6 16.9 20.3 19.1 18.5 19.7 10.9 9.3 11.9 11.2 8.7 8.4 11.4 5.4 5.6 10.7 11.4 13.3 8.9 14.0 14.7 16.4 19.4 16.6 18.4 17.0 16.3 13.1 10.0 8.6 6.4 9.7 9.2 8.8 11.1 8.9 6.8 7.6 12.7 11.7 10.9 12.5 15.8 18.5 17.6 16.8 16.9 17.5 17.5 17.5 15.7 9.4 6.6 10.8 12.0 13.1 15.9 17.4 17.2 16.5 15.6 16.1 16.3 16.5 9.4 11.9 17.6 15.9 16.6 14.7 6.1 11.9 9.8 12.5 10.2 17.3 6.0 5.8 5.2 3.7 3.7 2.3 2.3 2.6 1.4 1.3 1.4 1.4 1.4 0.6 0.7 1.4 1.4 1.4 1.5 2.8 6.8 5.4 4.4 4.0 7.3 7.9 3.4 2.0 1.7 1.4 1.3 1.0 1.0 1.0 0.6 0.5 0.5 0.6 0.6 0.6 0.6 0.7 0.6 0.4 0.5 0.5 0.4 2.3 2.2 1.5 1.5 2.5 2.7 17.8 16.5 13.2 12.7 12.2 11.8 12.2 10.9 12.2 12.1 11.7 16.9 16.7 15.3 16.4 14.3 12.5 11.4 14.4 11.7 7.4 5.7 9.0 13.5 13.8 13.2 15.7 13.0 15.9 15.6 13.5 12.7 12.3 12.4 9.6 9.1 8.3 9.9 12.8 12.0 12.8 13.1 13.7 15.0 13.2 11.0 13.2 14.5 15.3 10.6 5.9 7.9 7.6 9.1 6.1 7.1 8.5 5.6 5.8 9.1 8.9 10.8 10.5 12.9 11.2 10.9 10.1 10.2 15.3 16.8 15.3 10.5 14.0 9.3 7.5 12.4 14.0 16.8 16.6 16.6 16.5 9.6 8.1 10.7 8.8 8.8 7.8 9.4 8.2 6.4 6.4 10.6 9.0 11.9 12.1 13.8 8.9 14.2 14.8 16.4 16.2 16.8 16.7 15.7 13.8 13.0 10.2 11.0 10.0 12.7 17.3 16.7 17.2 15.4 5.7 13.0 9.9 10.6 9.5 15.4 11.2 5.9 4.5 3.5 3.5 2.0 2.2 2.5 1.2 2.7 1.9 0.4 1.5 1.2 1.3 1.2 0.5 1.2 1.2 1.2 4.3 5.1 3.3 5.2 7.4 6.7 13.8 9.2 6.4 6.8 5.8 7.6 5.9 7.3 8.5 4.3 3.6 2.8 2.5 2.2 1.8 1.5 1.9 1.0 1.2 0.7 1.8 1.5 1.2 1.2 0.8 1.2 0.9 0.8 0.8 1.1 2.8 3.2 2.3 2.6 4.9 4.8 7.1 5.3 7.3 7.1 6.7 7.6 6.8 5.4 5.8 6.8 6.4 4.5 3.8 4.5 6.2 6.8 6.7 6.6 6.4 5.7 4.7 4.5 5.9 5.7 5.2 3.9 4.8 3.8 5.8 7.2 5.6 4.7 5.5 5.0 5.4 5.3 5.0 5.7 5.8 5.7 6.4 3.6 3.4 5.4 4.4 3.7 3.9 4.4 3.4 2.5 2.7 3.3 4.1 4.0 6.1 7.5 7.3 6.7 6.9 6.4 7.1 7.0 6.2 6.5 3.3 4.4 3.8 4.8 6.7 7.1 6.7 5.7 6.8 6.7 6.5 5.5 6.3 7.5 7.4 7.3 7.6 4.2 3.6 5.1 5.6 4.9 3.7 3.2 4.4 3.3 3.5 5.7 4.9 5.4 5.4 6.3 7.5 7.5 7.6 6.0 5.6 7.4 7.1 6.9 6.0 2.2 4.2 3.2 5.0 4.5 7.1 5.3 3.1 2.3 1.7 1.7 0.9 0.5 1.2 0.6 0.6 0.6 0.6 0.6 0.6 0.6 0.6 0.6 0.6 1.2 0.9 2.0 2.3 1.5 2.1 3.6 3.3 16.1 15.9 15.9 15.8 15.0 13.3 8.0 14.5 15.7 15.3 15.9 9.1 10.8 7.9 12.5 10.7 11.7 14.7 5.6 4.0 3.7 2.2 3.1 1.8 2.5 1.3 0.9 1.2 1.3 0.5 2.1 1.1 1.1 1.2 1.1 0.7 0.8 0.5 1.1 3.9 4.7 3.3 2.7 6.7 7.2 14.4 14.6 10.4 8.9 9.5 14.9 14.5 14.6 17.2 15.6 16.6 17.1 17.0 16.5 15.1 16.1 8.8 8.7 9.8 12.3 12.6 10.5 12.4 13.3 13.4 12.2 15.1 11.6 16.9 15.8 14.1 11.6 7.1 5.7 10.8 11.6 8.3 7.7 10.1 6.3 7.1 10.6 11.2 12.5 10.2 13.2 14.0 15.8 15.4 11.4 8.7 10.0 10.2 13.3 16.0 9.8 8.6 12.7 15.4 16.5 17.3 17.3 16.3 16.7 11.5 11.1 8.8 10.3 16.0 17.2 16.3 13.8 15.4 15.3 15.8 16.4 15.3 15.0 8.5 13.8 14.8 9.6 8.1 11.6 12.5 10.7 9.5 11.3 10.0 7.9 9.4 10.6 11.0 13.0 12.5 14.1 6.1 13.1 10.0 14.2 9.6 16.0 11.4 5.7 3.7 3.9 3.6 2.3 2.2 2.5 1.2 1.2 1.2 1.3 1.2 1.2 1.2 1.8 1.2 1.2 1.2 1.2 4.3 5.1 3.4 4.3 7.4 6.7 17.6 9.9 13.1 13.5 14.9 16.3 14.5 15.1 16.1 15.7 16.3 16.3 16.3 15.7 13.1 9.3 14.2 15.6 13.7 12.2 7.2 10.6 7.6 10.6 8.9 10.7 12.8 8.1 5.7 4.9 4.5 3.0 2.0 2.9 2.4 1.7 2.2 1.3 1.5 1.5 1.8 1.5 0.8 0.6 1.9 1.4 1.7 0.8 4.2 4.5 4.7 4.5 7.6 7.9 13.8 13.9 14.2 14.6 13.9 14.1 12.8 8.7 9.4 9.4 11.5 14.6 13.7 11.6 11.6 13.0 11.3 11.8 11.3 12.1 10.2 8.2 11.3 7.2 6.5 7.7 10.3 6.2 8.3 9.2 7.8 5.8 7.7 9.3 8.1 8.2 10.6 10.6 10.6 11.2 14.3 13.9 13.4 14.9 10.6 10.0 7.5 7.7 11.0 8.8 6.7 7.7 7.9 12.5 14.2 14.9 14.7 10.6 13.9 13.6 14.4 14.2 14.3 13.7 9.5 9.1 8.2 8.4 10.8 7.6 11.6 9.1 13.3 13.0 13.1 13.0 12.3 14.6 14.4 14.3 14.8 7.0 6.8 9.5 10.0 8.5 7.6 4.6 8.2 5.7 5.9 7.7 8.3 8.4 5.0 3.7 3.3 3.2 1.9 2.1 2.3 1.2 1.2 1.4 1.9 0.4 0.6 2.1 1.1 1.2 1.2 1.2 1.2 4.4 4.9 3.2 4.1 8.1 6.1 16.2 15.8 15.9 15.8 15.0 15.8 14.1 14.5 15.9 15.3 9.2 12.7 13.0 13.2 15.1 14.2 13.8 15.2 13.1 12.1 8.9 12.7 13.6 10.9 7.7 14.5 13.1 15.8 15.2 8.1 8.4 7.6 9.2 8.5 9.0 10.7 6.2 4.8 3.6 3.0 2.2 2.2 1.4 3.0 1.1 1.3 0.4 1.3 1.7 2.7 1.7 1.5 1.3 1.0 1.2 1.2 1.0 4.2 4.6 2.8 3.1 6.1 8.5 11.7 15.7 21.0 20.5 16.4 17.9 17.2 15.2 20.2 16.9 20.5 20.1 21.0 18.3 9.3 8.3 12.6 13.2 10.7 11.5 11.1 8.1 8.8 11.7 11.1 12.3 13.6 16.7 21.1 20.1 17.0 15.5 15.6 14.6 15.4 13.7 14.3 10.5 8.8 13.7 19.6 20.8 19.6 21.0 18.5 16.4 16.9 19.0 13.4 13.3 10.1 11.5 11.8 19.0 20.3 20.9 21.1 19.7 21.0 18.3 12.1 18.3 18.3 20.2 13.7 13.2 11.7 12.2 20.0 21.4 20.2 16.4 17.3 15.9 19.4 20.4 18.6 20.2 6.9 16.0 12.1 9.0 5.6 14.6 9.4 5.8 2.2 4.4 6.3 0.8 1.0 5.0 1.4 2.5 0.5 0.8 1.5 1.5 1.5 1.5 1.5 1.5 1.4 1.7 6.2 5.1 4.3 5.7 8.4 8.3 14.6 14.6 14.6 13.7 13.8 14.6 12.9 11.5 14.5 14.0 14.5 14.5 14.5 14.0 13.9 13.3 12.7 14.6 12.4 6.5 7.9 9.1 11.5 12.8 11.3 13.3 12.0 14.5 14.0 11.2 10.7 10.7 8.8 7.9 10.3 10.8 10.5 10.2 9.0 9.7 7.2 11.1 9.1 9.1 10.8 6.8 3.8 1.3 2.0 3.2 2.8 2.4 1.9 1.2 1.2 1.2 1.2 1.2 1.2 1.3 1.4 1.3 0.7 0.3 1.1 1.0 4.1 3.9 2.8 1.7 4.9 7.2 16.2 21.4 20.9 22.1 17.6 10.1 9.3 13.6 15.2 10.7 11.9 14.0 10.2 9.3 12.9 14.6 16.1 13.4 18.9 18.4 16.2 13.6 20.4 20.7 19.8 18.4 17.5 17.7 12.6 10.3 14.5 17.0 16.3 15.3 16.1 15.1 16.4 16.1 15.9 14.4 22.3 21.9 20.7 22.2 18.4 17.3 17.7 20.1 19.7 14.1 10.6 8.5 11.7 16.9 20.8 21.6 21.7 19.9 22.6 21.8 22.4 22.6 22.1 16.2 9.6 13.7 12.5 12.8 19.8 8.7 17.2 10.4 15.5 12.6 18.7 13.2 7.4 6.5 4.3 5.0 2.9 2.2 1.8 1.7 1.6 1.2 0.8 3.8 1.3 2.6 1.8 1.6 1.8 3.2 0.7 4.1 7.5 4.9 5.9 10.2 8.9 19.4 21.8 20.5 17.7 15.1 12.7 13.0 14.9 21.9 21.1 22.1 22.1 21.1 21.1 20.9 19.7 15.1 21.2 18.6 16.2 12.0 16.9 18.3 18.0 16.5 19.7 18.1 21.4 13.5 13.3 13.3 15.3 15.3 16.1 16.4 16.5 16.1 15.4 21.4 21.4 19.4 18.8 13.1 16.6 17.2 20.2 18.2 9.9 9.9 10.8 17.1 15.1 15.8 20.3 10.7 6.6 5.2 4.7 3.6 3.6 3.8 4.3 1.9 1.9 2.6 1.9 1.9 1.2 2.5 2.2 2.1 1.8 2.2 1.7 1.7 6.2 7.6 3.9 6.8 9.2 9.7 6.7 7.9 9.2 6.6 5.9 8.9 8.9 9.0 9.3 12.9 14.6 14.6 14.7 14.7 13.7 14.7 13.5 9.4 13.3 6.9 4.9 6.5 12.5 13.3 12.4 11.4 12.7 11.6 14.2 13.6 11.1 10.4 10.3 9.7 10.4 10.0 10.4 10.3 10.5 10.9 14.6 12.8 6.9 11.7 11.0 11.2 11.5 13.0 12.6 8.9 6.2 7.7 8.0 12.2 10.5 10.8 14.8 12.9 14.2 13.1 5.0 11.0 8.8 12.0 5.8 8.9 6.5 4.2 4.3 3.1 3.0 0.8 2.2 2.4 1.1 1.1 1.4 1.2 1.1 1.2 1.1 0.3 0.9 2.4 1.2 0.7 2.6 5.6 3.2 7.9 7.7 6.1 9.2 10.9 10.8 13.4 14.0 15.2 13.7 14.1 15.3 15.0 15.8 14.8 12.4 12.2 7.8 7.5 10.1 15.5 13.2 11.4 8.0 12.1 13.1 13.0 11.1 11.8 12.9 15.6 14.8 11.8 11.2 9.5 10.2 11.2 10.8 10.0 11.1 6.9 12.1 12.1 12.1 14.8 13.2 11.3 10.7 14.6 12.8 8.6 7.5 8.2 10.0 9.6 15.8 14.8 14.5 14.0 8.2 10.0 7.8 10.0 9.9 8.7 9.3 6.7 5.6 3.6 3.3 2.3 1.7 2.7 1.7 1.5 1.5 1.1 1.3 1.3 1.9 0.7 0.7 1.2 1.3 0.5 0.8 0.6 3.1 4.7 3.8 2.6 7.1 4.5 16.3 15.1 15.3 15.7 14.8 15.3 14.8 13.3 13.3 13.9 8.3 6.8 11.0 14.6 14.8 15.6 14.2 13.5 15.1 13.5 11.2 6.3 14.0 14.5 13.4 12.5 14.7 12.8 15.9 15.2 12.7 11.4 10.2 6.2 9.8 10.2 11.4 11.3 11.1 11.6 15.7 15.5 14.7 15.9 13.3 10.2 12.4 14.4 13.2 9.9 7.8 5.3 8.3 8.1 13.7 8.8 14.7 9.6 6.1 4.6 3.3 3.3 2.0 2.3 3.5 0.8 1.0 0.3 1.4 1.1 1.3 1.9 0.4 0.2 1.3 1.3 1.5 3.5 4.7 3.3 3.8 4.3 3.9 8.1 10.5 9.1 8.1 9.6 8.4 6.1 6.7 10.9 9.4 11.2 11.2 13.9 15.3 15.2 14.6 13.8 15.6 13.7 12.2 9.4 12.7 11.3 7.4 9.4 9.9 12.9 15.6 15.3 12.2 11.1 11.7 10.9 11.5 8.8 11.6 11.5 11.1 15.5 15.5 14.1 15.8 13.5 12.2 12.2 14.9 8.2 7.4 6.5 8.1 13.6 14.3 15.9 15.3 14.7 14.5 15.3 15.5 15.6 13.1 8.4 8.7 9.5 9.1 12.1 9.2 11.0 7.4 10.0 8.6 9.4 13.5 8.9 4.6 3.6 3.2 3.3 2.4 1.0 1.7 1.1 3.1 2.8 2.5 3.6 1.0 1.3 1.2 0.5 0.4 0.4 1.0 1.1 4.2 4.8 3.5 3.3 6.7 7.1 17.2 8.6 7.2 10.9 13.5 15.4 14.7 13.2 15.1 15.1 15.8 15.7 13.0 15.9 15.1 15.8 14.5 13.6 15.3 13.7 11.3 9.3 14.0 13.1 7.3 9.5 12.7 12.7 15.8 15.2 12.3 11.2 11.4 10.7 11.4 10.7 9.3 9.1 11.3 11.7 15.7 15.1 4.8 12.0 10.0 8.2 9.1 14.5 8.4 8.5 1.7 3.1 3.0 1.9 2.2 2.3 1.1 1.3 1.2 1.2 1.1 1.2 1.1 1.3 2.2 2.3 0.7 0.3 4.8 4.8 3.5 3.7 5.5 6.6 15.0 15.0 13.9 15.5 14.4 15.2 14.2 8.0 6.7 10.0 10.6 9.1 8.1 9.4 8.4 7.0 6.5 11.0 9.4 9.4 6.2 10.0 14.0 13.7 12.2 14.5 13.1 15.8 15.2 11.6 10.7 10.3 7.5 8.1 8.9 11.6 11.4 11.0 15.7 14.9 14.4 15.8 13.4 9.4 12.3 14.9 13.4 9.3 8.2 8.9 13.8 14.4 15.9 15.8 14.9 8.6 12.6 13.0 13.8 15.1 14.8 8.7 9.5 9.0 12.1 15.8 15.5 13.2 12.2 9.2 14.8 14.8 13.8 15.5 9.9 10.9 7.6 7.2 5.1 9.9 10.7 3.9 5.0 3.0 2.4 4.4 2.2 2.1 2.6 0.4 1.2 1.2 1.3 1.3 1.3 1.3 1.3 1.3 0.2 1.1 1.9 0.9 3.5 5.1 3.4 3.3 6.8 6.0 17.0 15.8 15.8 12.9 15.0 15.9 14.9 13.3 15.9 15.2 15.9 15.9 15.9 15.9 13.2 8.7 11.6 11.5 15.3 13.7 11.3 9.7 14.0 14.5 13.5 12.1 14.7 10.9 11.7 15.1 12.4 11.4 11.2 4.2 9.8 8.8 10.6 7.5 10.9 6.9 5.4 3.7 2.9 3.2 1.4 3.2 1.9 1.4 1.4 1.1 0.4 0.6 0.1 1.4 0.2 1.1 1.2 1.3 1.2 4.3 4.7 3.1 3.5 6.8 4.7 7.5 8.8 8.9 14.9 14.8 14.9 11.4 12.5 13.9 13.9 15.0 14.0 15.3 16.5 16.0 14.6 8.0 6.9 9.3 9.8 5.7 8.5 9.4 8.4 6.6 6.5 9.0 9.4 10.5 8.9 9.4 11.6 10.6 11.4 11.2 11.6 11.4 11.2 16.9 13.1 10.5 8.6 8.6 10.5 12.4 15.6 13.7 10.8 9.7 10.3 14.9 14.8 13.0 16.4 14.7 15.4 15.9 16.1 15.6 14.8 14.7 8.7 9.6 8.9 6.2 12.9 13.7 12.8 13.6 14.4 15.5 15.0 14.1 15.5 15.2 15.9 14.0 6.7 5.2 11.1 10.8 7.6 8.4 8.3 6.1 6.5 8.6 8.0 9.2 8.1 6.3 4.8 3.6 3.2 2.5 2.2 2.1 2.1 1.8 1.1 0.6 3.1 0.8 1.4 1.3 1.3 1.3 1.1 1.0 1.1 1.1 4.7 4.7 3.3 3.3 6.9 7.2 17.5 15.8 15.8 15.7 14.9 14.0 9.7 9.9 13.5 15.5 15.9 15.4 15.2 15.8 15.0 15.8 14.3 13.6 12.3 10.3 11.2 9.1 13.8 13.5 6.1 9.1 8.8 12.3 8.8 13.9 10.6 5.2 3.9 3.8 2.5 2.2 1.6 2.3 2.2 1.7 1.2 1.2 1.2 1.2 0.5 1.8 0.8 1.4 1.5 1.1 3.4 2.6 4.8 3.9 6.5 6.3 16.2 14.6 14.9 15.1 14.9 15.7 13.7 14.4 10.0 10.1 8.7 8.8 14.4 15.5 14.8 11.7 14.1 13.7 13.5 11.6 9.2 12.8 13.6 13.2 12.3 7.5 6.7 10.1 10.1 7.9 8.5 9.0 7.7 6.1 7.6 9.8 6.6 10.6 11.6 14.1 14.9 15.8 13.7 12.5 12.5 15.2 13.7 9.8 9.5 8.4 7.7 10.7 11.0 15.7 14.8 15.5 15.9 15.2 15.8 15.1 14.9 8.6 9.6 9.1 12.2 15.9 15.7 13.2 13.6 14.1 15.2 15.3 14.1 9.9 11.7 12.9 11.1 7.3 6.4 11.4 10.7 7.7 8.5 9.9 7.1 6.5 8.0 7.5 11.6 10.3 13.9 15.9 9.5 10.9 8.1 12.1 10.5 11.3 13.6 5.3 3.5 1.7 4.7 2.9 2.2 2.1 2.1 0.2 1.2 1.1 1.3 1.7 1.3 1.3 1.3 1.3 1.0 1.0 1.1 1.1 4.2 4.7 2.9 2.0 4.6 5.1 17.2 15.9 15.8 15.3 15.0 15.9 14.9 13.3 15.9 12.0 11.7 15.9 15.8 15.9 14.2 5.6 10.4 8.7 12.3 8.0 10.9 5.6 6.6 3.5 3.0 2.0 1.3 1.6 2.3 1.2 0.8 1.1 1.1 1.0 0.8 0.7 1.9 0.9 0.8 0.8 1.1 4.2 4.6 3.1 4.0 6.4 5.0 12.6 13.9 10.0 7.6 8.1 8.7 12.2 13.9 15.9 15.3 14.8 15.4 15.4 15.5 15.2 14.1 13.8 10.2 10.6 8.1 7.7 12.9 13.8 13.1 9.6 14.7 12.6 14.7 14.5 11.5 11.7 11.6 10.8 11.5 6.5 7.4 9.2 8.6 9.4 7.9 9.0 8.5 6.3 5.4 9.6 9.6 10.2 8.6 7.9 9.2 13.8 14.4 15.9 15.8 14.8 15.0 14.2 12.3 12.1 9.0 8.2 6.6 9.6 9.0 12.1 15.7 14.8 13.2 13.4 14.0 12.9 15.0 13.9 15.5 15.0 15.7 13.5 6.9 5.9 11.3 10.9 7.7 6.2 9.0 6.4 6.2 9.7 10.1 11.6 10.3 13.9 15.8 15.8 15.8 15.8 13.2 9.9 15.9 13.3 15.0 8.9 6.6 8.4 7.8 12.0 10.5 11.3 13.8 7.5 4.8 3.6 3.7 2.5 2.2 2.1 2.1 1.3 1.1 1.1 1.3 1.3 1.3 1.6 0.0 1.7 0.4 1.0 1.1 1.0 3.6 4.8 3.3 3.3 6.8 7.2 15.6 11.7 15.9 15.8 15.0 15.1 6.1 8.4 9.2 12.0 8.8 14.7 10.5 5.6 4.6 3.2 3.1 1.4 2.2 2.9 2.1 0.2 1.5 0.4 0.8 0.5 1.3 0.2 1.1 1.3 1.7 1.1 3.5 5.1 3.6 3.7 5.6 5.8 10.7 11.9 15.7 15.5 14.3 15.9 11.9 11.6 12.6 13.7 14.1 9.9 7.6 8.7 8.5 13.3 13.6 15.8 13.7 11.1 9.4 13.4 14.2 13.8 12.6 14.2 8.9 9.6 8.7 8.0 11.2 11.7 10.2 9.0 10.3 11.1 10.9 10.8 14.0 15.4 14.0 15.2 13.5 6.1 6.1 10.4 8.9 8.4 7.8 8.2 7.1 6.6 6.7 11.0 9.2 11.7 11.2 13.9 15.9 15.3 14.9 8.7 9.6 9.1 12.3 14.8 12.7 10.8 9.3 10.1 10.5 15.2 13.9 15.5 15.2 15.2 13.9 7.4 6.6 9.7 10.9 7.7 8.5 9.9 7.1 6.5 9.8 10.2 11.7 10.3 13.9 9.2 12.7 13.0 13.9 15.9 15.9 15.9 13.7 15.0 9.1 7.9 11.5 14.8 13.3 9.9 15.9 15.2 15.9 15.9 9.5 9.7 8.0 12.2 10.5 11.3 14.6 7.5 4.8 3.6 3.2 2.5 1.7 4.6 2.7 0.2 1.2 1.1 1.3 1.3 1.3 1.3 1.3 1.3 1.0 0.2 1.2 1.1 4.2 4.7 3.7 1.0 6.0 4.1 12.5 8.9 14.7 10.5 6.1 4.2 3.0 2.3 1.9 2.2 2.3 1.1 1.1 1.1 0.1 1.1 0.4 0.8 1.2 1.5 0.8 0.1 1.5 3.0 6.2 3.8 4.5 6.9 6.3 15.7 12.8 11.4 11.5 10.3 11.4 10.2 11.0 11.3 11.1 11.9 15.9 15.5 14.1 15.3 12.5 13.4 12.5 12.6 12.1 11.1 8.8 8.3 6.8 10.2 13.9 13.2 15.9 14.1 12.0 11.6 11.6 10.8 11.4 11.5 7.4 9.1 6.7 8.9 14.4 14.4 15.1 10.9 12.8 11.6 13.7 12.5 7.8 8.5 8.8 14.2 14.4 8.1 6.7 9.4 10.8 9.1 8.1 9.7 8.9 6.7 5.8 8.7 6.4 10.4 11.2 13.7 13.3 13.6 14.0 15.0 15.3 14.0 15.5 14.3 12.6 12.3 5.9 4.2 8.1 11.0 7.8 8.5 10.0 7.2 6.5 9.8 10.2 9.1 10.3 13.9 15.9 15.9 15.9 15.9 15.9 15.9 15.9 13.3 15.0 5.7 7.4 8.7 13.5 15.9 15.9 15.9 14.8 15.9 15.9 15.9 13.0 15.9 13.4 9.9 15.9 15.9 15.9 15.9 9.5 10.9 8.0 9.5 4.2 9.6 12.0 7.5 4.8 3.6 3.4 2.5 2.2 2.1 2.1 1.3 0.8 0.2 1.3 1.3 1.3 1.4 0.8 0.7 0.4 0.5 0.5 1.2 4.6 0.5 4.7 10.5 1.8 0.2 0.7 1.2 0.6 0.6 0.7 0.6 0.2 0.3 0.6 0.7 0.6 0.6 0.6 0.6 1.7 2.5 1.6 2.1 3.7 3.5 8.5 4.6 6.5 7.0 6.1 6.4 6.4 5.6 7.6 7.4 6.2 5.9 5.9 5.6 5.9 5.5 5.6 5.9 5.6 5.1 4.7 6.3 6.7 6.9 6.1 5.7 5.4 7.0 6.7 5.6 3.5 3.7 4.0 5.5 5.6 6.0 5.9 5.6 7.1 7.1 7.0 7.5 6.7 6.1 4.1 5.2 4.8 3.6 4.6 4.8 6.8 5.9 6.9 6.8 7.0 6.8 6.9 7.4 7.4 6.8 7.2 3.3 3.0 4.1 4.6 4.8 4.2 4.7 4.5 3.4 3.3 5.9 4.6 5.8 5.2 7.0 6.8 3.9 3.4 5.8 5.6 4.0 4.5 5.2 3.8 2.8 3.1 4.5 4.9 5.1 6.8 7.6 7.5 7.4 7.7 7.7 7.7 6.5 6.6 7.3 4.8 4.2 5.9 7.3 7.7 7.7 7.7 7.4 7.7 4.5 6.1 6.3 6.9 7.7 7.7 7.4 7.3 7.7 7.7 7.7 7.7 7.7 6.3 4.0 6.5 6.7 7.7 7.7 4.9 5.1 4.3 6.1 5.4 5.7 7.1 2.9 2.2 2.0 1.8 1.4 1.0 0.3 1.4 0.3 0.1 0.3 0.8 0.1 0.1 0.1 1.1 2.2 0.0 0.0 0.0 0.1 0.0 1.5 0.2 1.0 0.0 2.1 0.4 1.1 1.0 1.1 1.3 3.9 4.6 2.0 4.0 6.6 6.3 16.0 15.4 15.4 14.4 14.3 13.4 11.9 13.7 13.2 10.5 9.1 13.3 14.0 12.2 12.0 12.7 11.6 15.2 12.6 11.4 8.1 10.2 9.9 10.4 8.2 9.3 10.4 10.8 10.5 11.6 10.9 10.5 10.7 9.6 8.8 10.8 11.0 9.7 9.7 7.3 8.2 8.5 10.9 12.2 12.3 14.5 12.1 9.2 8.3 9.4 13.5 13.6 14.8 9.6 9.6 8.1 8.5 13.5 14.9 13.9 10.9 8.0 8.3 9.2 12.3 13.5 15.0 12.4 13.7 13.5 7.3 7.0 9.8 10.3 9.3 8.0 8.8 4.7 4.9 6.8 9.0 6.7 8.3 8.3 6.7 6.7 9.8 10.3 11.7 10.2 13.6 15.5 14.5 12.3 11.9 8.5 9.8 11.1 13.0 14.7 9.1 8.0 10.3 14.5 15.5 15.5 12.8 14.9 15.5 15.5 15.5 12.8 15.5 15.5 15.5 15.5 15.5 15.5 9.1 12.4 12.8 13.6 13.9 8.7 13.0 13.2 15.5 15.5 15.5 15.1 15.5 12.9 9.6 15.5 15.5 12.2 11.6 9.4 10.7 8.0 11.3 5.3 9.4 8.0 7.3 3.0 4.0 3.2 1.9 1.4 0.2 3.3 0.2 0.0 0.3 2.4 5.2 13.9 13.9 13.4 13.9 3.1 3.1 0.6 0.6 0.1 2.4 1.6 2.8 4.0 3.8 6.5 6.1 16.3 15.4 14.6 15.8 13.8 13.0 14.0 13.7 15.9 15.5 15.9 15.8 14.9 15.0 13.5 11.6 14.2 13.7 10.1 8.5 8.8 11.6 12.2 11.5 12.4 11.1 13.0 14.9 12.7 10.2 10.3 10.8 9.1 10.4 8.1 8.4 9.3 10.7 15.3 14.8 13.2 15.6 15.3 10.0 10.8 14.9 12.3 7.2 6.0 5.6 8.5 13.5 15.3 15.7 14.7 13.8 14.9 14.9 15.6 14.6 14.3 9.2 5.4 7.7 7.8 8.6 13.8 12.9 13.0 10.4 12.9 12.9 12.3 14.3 13.1 15.0 14.0 7.2 6.3 7.3 6.3 5.6 6.3 7.4 6.7 5.9 5.5 7.6 5.9 7.2 9.3 11.6 11.2 13.9 15.8 15.8 15.9 15.9 13.3 15.0 9.0 7.3 10.1 10.4 8.6 9.7 11.1 15.2 15.9 15.9 15.9 13.2 15.9 15.9 15.9 13.0 15.9 15.9 15.9 15.9 15.9 15.9 14.1 8.8 13.5 13.6 15.9 9.2 12.1 12.2 13.9 15.9 15.9 15.9 15.5 11.9 11.6 15.9 15.9 15.9 13.5 3.0 12.0 9.2 13.1 8.8 7.5 8.6 4.5 5.3 3.2 2.4 1.4 4.8 0.5 0.9 0.2 0.8 0.0 0.0 0.1 0.3 13.5 13.5 14.4 14.4 14.4 6.5 1.9 0.1 3.3 0.4 0.0 0.8 4.0 4.9 3.3 3.6 6.7 7.7 13.2 16.9 16.6 17.0 15.8 16.9 15.0 12.5 15.5 15.1 16.9 15.3 14.1 10.9 12.8 15.3 12.9 12.1 14.8 12.5 10.9 7.9 13.7 12.7 12.3 11.2 12.6 8.9 12.9 12.5 9.6 10.6 11.0 9.5 10.8 10.3 8.8 10.9 10.8 9.9 11.3 10.1 10.2 15.2 11.6 12.1 12.3 14.2 14.3 9.2 6.6 7.9 7.7 13.6 9.7 11.5 10.5 13.2 15.6 16.1 14.7 14.4 15.2 15.2 8.1 8.7 8.1 7.8 15.1 15.2 9.1 7.8 12.1 11.0 8.5 10.4 11.0 9.4 8.3 12.2 12.1 7.1 6.5 7.5 10.0 8.2 7.2 8.9 7.7 5.7 5.8 10.0 8.6 8.3 6.5 11.4 16.2 17.0 17.0 17.0 16.5 17.0 17.0 15.5 12.4 12.0 8.0 9.2 10.7 17.0 17.0 17.0 17.0 16.0 17.0 15.7 10.9 11.4 15.2 17.0 17.0 16.5 16.2 17.0 17.0 17.0 17.0 17.0 13.9 6.4 12.7 13.0 14.1 16.5 7.4 13.9 11.6 14.7 10.8 16.1 12.5 7.1 5.7 5.8 4.3 2.8 2.9 3.2 0.6 2.7 0.5 0.1 0.3 2.6 1.9 1.3 6.9 0.1 0.6 0.7 0.8 0.4 6.4 0.0 1.2 0.0 0.2 1.0 1.0 1.0 1.1 1.0 1.1 1.0 0.9 0.9 3.5 4.1 2.8 2.6 6.1 7.5 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -",
+        "Documents Per Project": "50.7 46.4 45.4 46.4 44.5 46.8 42.6 41.1 47.8 44.2 47.3 47.7 46.6 46.8 40.6 43.7 37.1 40.4 41.7 37.3 28.5 25.9 37.4 38.0 26.2 34.7 33.8 38.4 44.9 39.6 34.1 29.8 31.0 28.8 27.0 28.4 34.5 32.6 30.8 32.0 41.0 44.5 39.0 38.2 35.6 34.3 31.6 31.7 29.8 25.6 25.8 29.2 28.9 41.0 41.5 44.3 43.7 40.9 45.8 42.6 44.6 33.2 33.0 33.1 34.8 31.2 29.1 28.4 39.1 40.8 44.6 39.8 35.6 38.8 45.0 41.8 37.0 30.1 29.1 32.1 31.8 22.9 23.0 26.2 20.1 25.1 21.9 27.9 33.5 25.8 22.7 27.6 27.8 34.5 33.3 36.9 43.6 45.0 40.1 44.4 35.4 26.2 34.0 41.3 41.7 36.7 29.7 30.7 34.9 42.3 44.1 44.0 45.1 44.7 44.0 43.4 45.8 43.1 48.3 48.2 48.0 44.6 37.7 29.5 38.9 40.0 43.9 45.1 46.9 30.0 35.3 38.6 42.5 45.6 42.3 38.3 37.8 45.5 45.7 47.6 44.2 23.9 35.4 24.0 35.7 26.7 41.4 36.5 19.6 20.0 19.1 12.5 12.3 12.4 9.0 9.8 10.3 15.4 9.9 9.5 5.2 5.1 5.4 10.2 31.0 31.2 38.8 17.9 9.2 6.4 11.0 5.9 7.2 3.1 3.8 3.2 12.2 16.8 12.0 10.7 21.2 20.5 35.2 41.5 39.7 41.2 37.8 37.8 33.5 28.2 37.4 31.1 33.2 21.4 31.9 34.1 33.6 32.7 33.0 31.0 38.5 34.5 29.1 17.1 29.6 27.2 30.6 29.8 27.5 31.7 30.4 37.6 29.8 27.0 28.9 28.6 22.5 23.7 28.6 29.4 23.2 16.5 24.8 34.3 37.0 40.7 35.1 29.3 31.9 34.1 34.0 23.9 20.7 24.4 24.4 24.7 25.7 28.9 37.9 35.9 34.8 36.5 36.3 40.1 36.1 32.1 26.2 21.8 19.6 18.1 24.2 21.6 28.0 22.4 18.9 21.3 26.6 18.8 17.5 22.6 24.1 28.4 23.7 24.4 20.2 27.2 23.3 20.8 17.5 25.2 24.7 16.6 17.9 24.0 13.9 29.5 25.0 28.6 40.0 40.7 43.5 43.3 35.2 34.7 34.9 34.9 34.3 28.6 24.7 25.5 30.8 37.3 36.9 36.0 40.0 34.4 22.2 32.4 31.0 26.5 34.1 26.4 25.5 38.8 46.3 42.3 41.0 29.0 25.8 28.1 45.2 24.6 32.3 32.2 16.0 23.5 18.6 28.9 17.0 29.1 31.0 16.8 13.7 8.7 6.5 1.8 5.7 5.2 3.5 3.0 6.0 2.5 1.7 0.9 1.6 4.7 3.4 3.3 17.8 1.1 3.6 2.6 3.6 8.9 5.1 4.8 0.5 1.9 1.9 2.0 2.2 1.9 2.5 2.3 1.4 1.5 1.6 1.5 7.2 9.3 6.2 3.7 13.1 8.1 12.0 17.2 11.3 17.5 18.1 19.7 17.3 17.1 18.3 20.4 19.6 16.1 15.0 15.4 13.3 15.3 16.9 13.0 13.1 12.3 16.9 13.6 21.1 22.2 16.0 16.1 13.0 14.5 19.4 13.0 11.5 11.7 15.5 13.1 14.4 13.5 13.7 14.8 14.6 14.6 21.8 19.9 15.4 11.0 11.6 11.2 12.6 14.5 18.5 9.9 8.5 9.5 8.9 17.6 16.9 20.3 19.1 18.5 19.7 10.9 9.3 11.9 11.2 8.7 8.4 11.4 5.4 5.6 10.7 11.4 13.3 8.9 14.0 14.7 16.4 19.4 16.6 18.4 17.0 16.3 13.1 10.0 8.6 6.4 9.7 9.2 8.8 11.1 8.9 6.8 7.6 12.7 11.7 10.9 12.5 15.8 18.5 17.6 16.8 16.9 17.5 17.5 17.5 15.7 9.4 6.6 10.8 12.0 13.1 15.9 17.4 17.2 16.5 15.6 16.1 16.3 16.5 9.4 11.9 17.6 15.9 16.6 14.7 6.1 11.9 9.8 12.5 10.2 17.3 6.0 5.8 5.2 3.7 3.7 2.3 2.3 2.6 1.4 1.3 1.4 1.4 1.4 0.6 0.7 1.4 1.4 1.4 1.5 2.8 6.8 5.4 4.4 4.0 7.3 7.9 3.4 2.0 1.7 1.4 1.3 1.0 1.0 1.0 0.6 0.5 0.5 0.6 0.6 0.6 0.6 0.7 0.6 0.4 0.5 0.5 0.4 2.3 2.2 1.5 1.5 2.5 2.7 18.0 16.5 13.2 12.7 12.2 11.8 12.2 10.9 12.2 12.1 11.7 16.9 16.7 15.3 16.4 14.3 12.5 11.4 14.4 11.7 7.4 5.7 9.0 13.5 13.8 13.2 15.7 13.0 15.9 15.6 13.5 12.7 12.3 12.4 9.6 9.1 8.3 9.9 12.8 12.0 12.8 13.1 13.7 15.0 13.2 11.0 13.2 14.5 15.3 10.6 5.9 7.9 7.6 9.1 6.1 7.1 8.5 5.6 5.8 9.1 8.9 10.8 10.5 12.9 11.2 10.9 10.1 10.2 15.3 16.8 15.3 10.5 14.0 9.3 7.5 12.4 14.0 16.8 16.6 16.6 16.5 9.6 8.1 10.7 8.8 8.8 7.8 9.4 8.2 6.4 6.4 10.6 9.0 11.9 12.1 13.8 8.9 14.2 14.8 16.4 16.2 16.8 16.7 15.7 13.8 13.0 10.2 11.0 10.0 12.7 17.3 16.7 17.2 15.4 5.7 13.0 9.9 10.6 9.5 15.4 11.2 5.9 4.5 3.5 3.5 2.0 2.2 2.5 1.2 2.7 1.9 0.4 1.5 1.2 1.3 1.2 0.5 1.2 1.2 1.2 4.3 5.1 3.3 5.2 7.4 6.7 13.8 9.2 6.4 6.8 5.8 7.6 5.9 7.3 8.5 4.3 3.6 2.8 2.5 2.2 1.8 1.5 1.9 1.0 1.2 0.7 1.8 1.5 1.2 1.2 0.8 1.2 0.9 0.8 0.8 1.1 2.8 3.2 2.3 2.6 4.9 4.8 7.1 5.3 7.3 7.1 6.7 7.6 6.8 5.4 5.8 6.8 6.4 4.5 3.8 4.5 6.2 6.8 6.7 6.6 6.4 5.7 4.7 4.5 5.9 5.7 5.2 3.9 4.8 3.8 5.8 7.2 5.6 4.7 5.5 5.0 5.4 5.3 5.0 5.7 5.8 5.7 6.4 3.6 3.4 5.4 4.4 3.7 3.9 4.4 3.4 2.5 2.7 3.3 4.1 4.0 6.1 7.5 7.3 6.7 6.9 6.4 7.1 7.0 6.2 6.5 3.3 4.4 3.8 4.8 6.7 7.1 6.7 5.7 6.8 6.7 6.5 5.5 6.3 7.5 7.4 7.3 7.6 4.2 3.6 5.1 5.6 4.9 3.7 3.2 4.4 3.3 3.5 5.7 4.9 5.4 5.4 6.3 7.5 7.5 7.6 6.0 5.6 7.4 7.1 6.9 6.0 2.2 4.2 3.2 5.0 4.5 7.1 5.3 3.1 2.3 1.7 1.7 0.9 0.5 1.2 0.6 0.6 0.6 0.6 0.6 0.6 0.6 0.6 0.6 0.6 1.2 0.9 2.0 2.3 1.5 2.1 3.6 3.3 16.1 15.9 15.9 15.8 15.0 13.3 8.0 14.5 15.7 15.3 15.9 9.1 10.8 7.9 12.5 10.7 11.7 14.7 5.6 4.0 3.7 2.2 3.1 1.8 2.5 1.3 0.9 1.2 1.3 0.5 2.1 1.1 1.1 1.2 1.1 0.7 0.8 0.5 1.1 3.9 4.7 3.3 2.7 6.7 7.2 14.5 14.6 10.4 8.9 9.5 14.9 14.5 14.6 17.2 15.6 16.6 17.1 17.0 16.5 15.1 16.1 8.8 8.7 9.8 12.3 12.6 10.5 12.4 13.3 13.4 12.2 15.1 11.6 16.9 15.8 14.1 11.6 7.1 5.7 10.8 11.6 8.3 7.7 10.1 6.3 7.1 10.6 11.2 12.5 10.2 13.2 14.0 15.8 15.4 11.4 8.7 10.0 10.2 13.3 16.0 9.8 8.6 12.7 15.4 16.5 17.3 17.3 16.3 16.7 11.5 11.1 8.8 10.3 16.0 17.2 16.3 13.8 15.4 15.3 15.8 16.4 15.3 15.0 8.5 13.8 14.8 9.6 8.1 11.6 12.5 10.7 9.5 11.3 10.0 7.9 9.4 10.6 11.0 13.0 12.5 14.1 6.1 13.1 10.0 14.2 9.6 16.0 11.4 5.7 3.7 3.9 3.6 2.3 2.2 2.5 1.2 1.2 1.2 1.3 1.2 1.2 1.2 1.8 1.2 1.2 1.2 1.2 4.3 5.1 3.4 4.3 7.4 6.7 17.6 9.9 13.1 13.5 14.9 16.3 14.5 15.1 16.1 15.7 16.3 16.3 16.3 15.7 13.1 9.3 14.2 15.6 13.7 12.2 7.2 10.6 7.6 10.6 8.9 10.7 12.8 8.1 5.7 4.9 4.5 3.0 2.0 2.9 2.4 1.7 2.2 1.3 1.5 1.5 1.8 1.5 0.8 0.6 1.9 1.4 1.7 0.8 4.2 4.5 4.7 4.5 7.6 7.9 13.9 13.9 14.2 14.6 13.9 14.1 12.8 8.7 9.4 9.4 11.5 14.6 13.7 11.6 11.6 13.0 11.3 11.8 11.3 12.1 10.2 8.2 11.3 7.2 6.5 7.7 10.3 6.2 8.3 9.2 7.8 5.8 7.7 9.3 8.1 8.2 10.6 10.6 10.6 11.2 14.3 13.9 13.4 14.9 10.6 10.0 7.5 7.7 11.0 8.8 6.7 7.7 7.9 12.5 14.2 14.9 14.7 10.6 13.9 13.6 14.4 14.2 14.3 13.7 9.5 9.1 8.2 8.4 10.8 7.6 11.6 9.1 13.3 13.0 13.1 13.0 12.3 14.6 14.4 14.3 14.8 7.0 6.8 9.5 10.0 8.5 7.6 4.6 8.2 5.7 5.9 7.7 8.3 8.4 5.0 3.7 3.3 3.2 1.9 2.1 2.3 1.2 1.2 1.4 1.9 0.4 0.6 2.1 1.1 1.2 1.2 1.2 1.2 4.4 4.9 3.2 4.1 8.1 6.1 16.2 15.8 15.9 15.8 15.0 15.8 14.1 14.5 15.9 15.3 9.2 12.7 13.0 13.2 15.1 14.2 13.8 15.2 13.1 12.1 8.9 12.7 13.6 10.9 7.7 14.5 13.1 15.8 15.2 8.1 8.4 7.6 9.2 8.5 9.0 10.7 6.2 4.8 3.6 3.0 2.2 2.2 1.4 3.0 1.1 1.3 0.4 1.3 1.7 2.7 1.7 1.5 1.3 1.0 1.2 1.2 1.0 4.2 4.6 2.8 3.1 6.1 8.5 11.8 15.7 21.0 20.5 16.4 17.9 17.2 15.2 20.2 16.9 20.5 20.1 21.0 18.3 9.3 8.3 12.6 13.2 10.7 11.5 11.1 8.1 8.8 11.7 11.1 12.3 13.6 16.7 21.1 20.1 17.0 15.5 15.6 14.6 15.4 13.7 14.3 10.5 8.8 13.7 19.6 20.8 19.6 21.0 18.5 16.4 16.9 19.0 13.4 13.3 10.1 11.5 11.8 19.0 20.3 20.9 21.1 19.7 21.0 18.3 12.1 18.3 18.3 20.2 13.7 13.2 11.7 12.2 20.0 21.4 20.2 16.4 17.3 15.9 19.4 20.4 18.6 20.2 6.9 16.0 12.1 9.0 5.6 14.6 9.4 5.8 2.2 4.4 6.3 0.8 1.0 5.0 1.4 2.5 0.5 0.8 1.5 1.5 1.5 1.5 1.5 1.5 1.4 1.7 6.2 5.1 4.3 5.7 8.4 8.3 14.6 14.6 14.6 13.7 13.8 14.6 12.9 11.5 14.5 14.0 14.5 14.5 14.5 14.0 13.9 13.3 12.7 14.6 12.4 6.5 7.9 9.1 11.5 12.8 11.3 13.3 12.0 14.5 14.0 11.2 10.7 10.7 8.8 7.9 10.3 10.8 10.5 10.2 9.0 9.7 7.2 11.1 9.1 9.1 10.8 6.8 3.8 1.3 2.0 3.2 2.8 2.4 1.9 1.2 1.2 1.2 1.2 1.2 1.2 1.3 1.4 1.3 0.7 0.3 1.1 1.0 4.1 3.9 2.8 1.7 4.9 7.2 16.2 21.4 20.9 22.1 17.6 10.1 9.3 13.6 15.2 10.7 11.9 14.0 10.2 9.3 12.9 14.6 16.1 13.4 18.9 18.4 16.2 13.6 20.4 20.7 19.8 18.4 17.5 17.7 12.6 10.3 14.5 17.0 16.3 15.3 16.1 15.1 16.4 16.1 15.9 14.4 22.3 21.9 20.7 22.2 18.4 17.3 17.7 20.1 19.7 14.1 10.6 8.5 11.7 16.9 20.8 21.6 21.7 19.9 22.6 21.8 22.4 22.6 22.1 16.2 9.6 13.7 12.5 12.8 19.8 8.7 17.2 10.4 15.5 12.6 18.7 13.2 7.4 6.5 4.3 5.0 2.9 2.2 1.8 1.7 1.6 1.2 0.8 3.8 1.3 2.6 1.8 1.6 1.8 3.2 0.7 4.1 7.5 4.9 5.9 10.2 8.9 19.4 21.8 20.5 17.7 15.1 12.7 13.0 14.9 21.9 21.1 22.1 22.1 21.1 21.1 20.9 19.7 15.1 21.2 18.6 16.2 12.0 16.9 18.3 18.0 16.5 19.7 18.1 21.4 13.5 13.3 13.3 15.3 15.3 16.1 16.4 16.5 16.1 15.4 21.4 21.4 19.4 18.8 13.1 16.6 17.2 20.2 18.2 9.9 9.9 10.8 17.1 15.1 15.8 20.3 10.7 6.6 5.2 4.7 3.6 3.6 3.8 4.3 1.9 1.9 2.6 1.9 1.9 1.2 2.5 2.2 2.1 1.8 2.2 1.7 1.7 6.2 7.6 3.9 6.8 9.2 9.7 6.7 7.9 9.2 6.6 5.9 8.9 8.9 9.0 9.3 12.9 14.6 14.6 14.7 14.7 13.7 14.7 13.5 9.4 13.3 6.9 4.9 6.5 12.5 13.3 12.4 11.4 12.7 11.6 14.2 13.6 11.1 10.4 10.3 9.7 10.4 10.0 10.4 10.3 10.5 10.9 14.6 12.8 6.9 11.7 11.0 11.2 11.5 13.0 12.6 8.9 6.2 7.7 8.0 12.2 10.5 10.8 14.8 12.9 14.2 13.1 5.0 11.0 8.8 12.0 5.8 8.9 6.5 4.2 4.3 3.1 3.0 0.8 2.2 2.4 1.1 1.1 1.4 1.2 1.1 1.2 1.1 0.3 0.9 2.4 1.2 0.7 2.6 5.6 3.2 7.9 7.7 6.1 9.2 10.9 10.8 13.4 14.0 15.2 13.7 14.1 15.3 15.0 15.8 14.8 12.4 12.2 7.8 7.5 10.1 15.5 13.2 11.4 8.0 12.1 13.1 13.0 11.1 11.8 12.9 15.6 14.8 11.8 11.2 9.5 10.2 11.2 10.8 10.0 11.1 6.9 12.1 12.1 12.1 14.8 13.2 11.3 10.7 14.6 12.8 8.6 7.5 8.2 10.0 9.6 15.8 14.8 14.5 14.0 8.2 10.0 7.8 10.0 9.9 8.7 9.3 6.7 5.6 3.6 3.3 2.3 1.7 2.7 1.7 1.5 1.5 1.1 1.3 1.3 1.9 0.7 0.7 1.2 1.3 0.5 0.8 0.6 3.1 4.7 3.8 2.6 7.1 4.5 16.5 15.1 15.3 15.7 14.8 15.3 14.8 13.3 13.3 13.9 8.3 6.8 11.0 14.6 14.8 15.6 14.2 13.5 15.1 13.5 11.2 6.3 14.0 14.5 13.4 12.5 14.7 12.8 15.9 15.2 12.7 11.4 10.2 6.2 9.8 10.2 11.4 11.3 11.1 11.6 15.7 15.5 14.7 15.9 13.3 10.2 12.4 14.4 13.2 9.9 7.8 5.3 8.3 8.1 13.7 8.8 14.7 9.6 6.1 4.6 3.3 3.3 2.0 2.3 3.5 0.8 1.0 0.3 1.4 1.1 1.3 1.9 0.4 0.2 1.3 1.3 1.5 3.5 4.7 3.3 3.8 4.3 3.9 8.1 10.5 9.1 8.1 9.6 8.4 6.1 6.7 10.9 9.4 11.2 11.2 13.9 15.3 15.2 14.6 13.8 15.6 13.7 12.2 9.4 12.7 11.3 7.4 9.4 9.9 12.9 15.6 15.3 12.2 11.1 11.7 10.9 11.5 8.8 11.6 11.5 11.1 15.5 15.5 14.1 15.8 13.5 12.2 12.2 14.9 8.2 7.4 6.5 8.1 13.6 14.3 15.9 15.3 14.7 14.5 15.3 15.5 15.6 13.1 8.4 8.7 9.5 9.1 12.1 9.2 11.0 7.4 10.0 8.6 9.4 13.5 8.9 4.6 3.6 3.2 3.3 2.4 1.0 1.7 1.1 3.1 2.8 2.5 3.6 1.0 1.3 1.2 0.5 0.4 0.4 1.0 1.1 4.2 4.8 3.5 3.3 6.7 7.1 17.4 8.6 7.2 10.9 13.5 15.4 14.7 13.2 15.1 15.1 15.8 15.7 13.0 15.9 15.1 15.8 14.5 13.6 15.3 13.7 11.3 9.3 14.0 13.1 7.3 9.5 12.7 12.7 15.8 15.2 12.3 11.2 11.4 10.7 11.4 10.7 9.3 9.1 11.3 11.7 15.7 15.1 4.8 12.0 10.0 8.2 9.1 14.5 8.4 8.5 1.7 3.1 3.0 1.9 2.2 2.3 1.1 1.3 1.2 1.2 1.1 1.2 1.1 1.3 2.2 2.3 0.7 0.3 4.8 4.8 3.5 3.7 5.5 6.6 15.0 15.0 13.9 15.5 14.4 15.2 14.2 8.0 6.7 10.0 10.6 9.1 8.1 9.4 8.4 7.0 6.5 11.0 9.4 9.4 6.2 10.0 14.0 13.7 12.2 14.5 13.1 15.8 15.2 11.6 10.7 10.3 7.5 8.1 8.9 11.6 11.4 11.0 15.7 14.9 14.4 15.8 13.4 9.4 12.3 14.9 13.4 9.3 8.2 8.9 13.8 14.4 15.9 15.8 14.9 8.6 12.6 13.0 13.8 15.1 14.8 8.7 9.5 9.0 12.1 15.8 15.5 13.2 12.2 9.2 14.8 14.8 13.8 15.5 9.9 10.9 7.6 7.2 5.1 9.9 10.7 3.9 5.0 3.0 2.4 4.4 2.2 2.1 2.6 0.4 1.2 1.2 1.3 1.3 1.3 1.3 1.3 1.3 0.2 1.1 1.9 0.9 3.5 5.1 3.4 3.3 6.8 6.0 17.2 15.8 15.8 12.9 15.0 15.9 14.9 13.3 15.9 15.2 15.9 15.9 15.9 15.9 13.2 8.7 11.6 11.5 15.3 13.7 11.3 9.7 14.0 14.5 13.5 12.1 14.7 10.9 11.7 15.1 12.4 11.4 11.2 4.2 9.8 8.8 10.6 7.5 10.9 6.9 5.4 3.7 2.9 3.2 1.4 3.2 1.9 1.4 1.4 1.1 0.4 0.6 0.1 1.4 0.2 1.1 1.2 1.3 1.2 4.3 4.7 3.1 3.5 6.8 4.7 7.5 8.8 8.9 14.9 14.8 14.9 11.4 12.5 13.9 13.9 15.0 14.0 15.3 16.5 16.0 14.6 8.0 6.9 9.3 9.8 5.7 8.5 9.4 8.4 6.6 6.5 9.0 9.4 10.5 8.9 9.4 11.6 10.6 11.4 11.2 11.6 11.4 11.2 16.9 13.1 10.5 8.6 8.6 10.5 12.4 15.6 13.7 10.8 9.7 10.3 14.9 14.8 13.0 16.4 14.7 15.4 15.9 16.1 15.6 14.8 14.7 8.7 9.6 8.9 6.2 12.9 13.7 12.8 13.6 14.4 15.5 15.0 14.1 15.5 15.2 15.9 14.0 6.7 5.2 11.1 10.8 7.6 8.4 8.3 6.1 6.5 8.6 8.0 9.2 8.1 6.3 4.8 3.6 3.2 2.5 2.2 2.1 2.1 1.8 1.1 0.6 3.1 0.8 1.4 1.3 1.3 1.3 1.1 1.0 1.1 1.1 4.7 4.7 3.3 3.3 6.9 7.2 17.6 15.8 15.8 15.7 14.9 14.0 9.7 9.9 13.5 15.5 15.9 15.4 15.2 15.8 15.0 15.8 14.3 13.6 12.3 10.3 11.2 9.1 13.8 13.5 6.1 9.1 8.8 12.3 8.8 13.9 10.6 5.2 3.9 3.8 2.5 2.2 1.6 2.3 2.2 1.7 1.2 1.2 1.2 1.2 0.5 1.8 0.8 1.4 1.5 1.1 3.4 2.6 4.8 3.9 6.5 6.3 16.2 14.6 14.9 15.1 14.9 15.7 13.7 14.4 10.0 10.1 8.7 8.8 14.4 15.5 14.8 11.7 14.1 13.7 13.5 11.6 9.2 12.8 13.6 13.2 12.3 7.5 6.7 10.1 10.1 7.9 8.5 9.0 7.7 6.1 7.6 9.8 6.6 10.6 11.6 14.1 14.9 15.8 13.7 12.5 12.5 15.2 13.7 9.8 9.5 8.4 7.7 10.7 11.0 15.7 14.8 15.5 15.9 15.2 15.8 15.1 14.9 8.6 9.6 9.1 12.2 15.9 15.7 13.2 13.6 14.1 15.2 15.3 14.1 9.9 11.7 12.9 11.1 7.3 6.4 11.4 10.7 7.7 8.5 9.9 7.1 6.5 8.0 7.5 11.6 10.3 13.9 15.9 9.5 10.9 8.1 12.1 10.5 11.3 13.6 5.3 3.5 1.7 4.7 2.9 2.2 2.1 2.1 0.2 1.2 1.1 1.3 1.7 1.3 1.3 1.3 1.3 1.0 1.0 1.1 1.1 4.2 4.7 2.9 2.0 4.6 5.1 17.4 15.9 15.8 15.3 15.0 15.9 14.9 13.3 15.9 12.0 11.7 15.9 15.8 15.9 14.2 5.6 10.4 8.7 12.3 8.0 10.9 5.6 6.6 3.5 3.0 2.0 1.3 1.6 2.3 1.2 0.8 1.1 1.1 1.0 0.8 0.7 1.9 0.9 0.8 0.8 1.1 4.2 4.6 3.1 4.0 6.4 5.0 12.6 13.9 10.0 7.6 8.1 8.7 12.2 13.9 15.9 15.3 14.8 15.4 15.4 15.5 15.2 14.1 13.8 10.2 10.6 8.1 7.7 12.9 13.8 13.1 9.6 14.7 12.6 14.7 14.5 11.5 11.7 11.6 10.8 11.5 6.5 7.4 9.2 8.6 9.4 7.9 9.0 8.5 6.3 5.4 9.6 9.6 10.2 8.6 7.9 9.2 13.8 14.4 15.9 15.8 14.8 15.0 14.2 12.3 12.1 9.0 8.2 6.6 9.6 9.0 12.1 15.7 14.8 13.2 13.4 14.0 12.9 15.0 13.9 15.5 15.0 15.7 13.5 6.9 5.9 11.3 10.9 7.7 6.2 9.0 6.4 6.2 9.7 10.1 11.6 10.3 13.9 15.8 15.8 15.8 15.8 13.2 9.9 15.9 13.3 15.0 8.9 6.6 8.4 7.8 12.0 10.5 11.3 13.8 7.5 4.8 3.6 3.7 2.5 2.2 2.1 2.1 1.3 1.1 1.1 1.3 1.3 1.3 1.6 0.0 1.7 0.4 1.0 1.1 1.0 3.6 4.8 3.3 3.3 6.8 7.2 15.8 11.7 15.9 15.8 15.0 15.1 6.1 8.4 9.2 12.0 8.8 14.7 10.5 5.6 4.6 3.2 3.1 1.4 2.2 2.9 2.1 0.2 1.5 0.4 0.8 0.5 1.3 0.2 1.1 1.3 1.7 1.1 3.5 5.1 3.6 3.7 5.6 5.8 10.7 11.9 15.7 15.5 14.3 15.9 11.9 11.6 12.6 13.7 14.1 9.9 7.6 8.7 8.5 13.3 13.6 15.8 13.7 11.1 9.4 13.4 14.2 13.8 12.6 14.2 8.9 9.6 8.7 8.0 11.2 11.7 10.2 9.0 10.3 11.1 10.9 10.8 14.0 15.4 14.0 15.2 13.5 6.1 6.1 10.4 8.9 8.4 7.8 8.2 7.1 6.6 6.7 11.0 9.2 11.7 11.2 13.9 15.9 15.3 14.9 8.7 9.6 9.1 12.3 14.8 12.7 10.8 9.3 10.1 10.5 15.2 13.9 15.5 15.2 15.2 13.9 7.4 6.6 9.7 10.9 7.7 8.5 9.9 7.1 6.5 9.8 10.2 11.7 10.3 13.9 9.2 12.7 13.0 13.9 15.9 15.9 15.9 13.7 15.0 9.1 7.9 11.5 14.8 13.3 9.9 15.9 15.2 15.9 15.9 9.5 9.7 8.0 12.2 10.5 11.3 14.6 7.5 4.8 3.6 3.2 2.5 1.7 4.6 2.7 0.2 1.2 1.1 1.3 1.3 1.3 1.3 1.3 1.3 1.0 0.2 1.2 1.1 4.2 4.7 3.7 1.0 6.0 4.1 12.6 8.9 14.7 10.5 6.1 4.2 3.0 2.3 1.9 2.2 2.3 1.1 1.1 1.1 0.1 1.1 0.4 0.8 1.2 1.5 0.8 0.1 1.5 3.0 6.2 3.8 4.5 6.9 6.3 15.7 12.8 11.4 11.5 10.3 11.4 10.2 11.0 11.3 11.1 11.9 15.9 15.5 14.1 15.3 12.5 13.4 12.5 12.6 12.1 11.1 8.8 8.3 6.8 10.2 13.9 13.2 15.9 14.1 12.0 11.6 11.6 10.8 11.4 11.5 7.4 9.1 6.7 8.9 14.4 14.4 15.1 10.9 12.8 11.6 13.7 12.5 7.8 8.5 8.8 14.2 14.4 8.1 6.7 9.4 10.8 9.1 8.1 9.7 8.9 6.7 5.8 8.7 6.4 10.4 11.2 13.7 13.3 13.6 14.0 15.0 15.3 14.0 15.5 14.3 12.6 12.3 5.9 4.2 8.1 11.0 7.8 8.5 10.0 7.2 6.5 9.8 10.2 9.1 10.3 13.9 15.9 15.9 15.9 15.9 15.9 15.9 15.9 13.3 15.0 5.7 7.4 8.7 13.5 15.9 15.9 15.9 14.8 15.9 15.9 15.9 13.0 15.9 13.4 9.9 15.9 15.9 15.9 15.9 9.5 10.9 8.0 9.5 4.2 9.6 12.0 7.5 4.8 3.6 3.4 2.5 2.2 2.1 2.1 1.3 0.8 0.2 1.3 1.3 1.3 1.4 0.8 0.7 0.4 0.5 0.5 1.2 4.6 0.5 4.7 10.5 1.8 0.2 0.7 1.2 0.6 0.6 0.7 0.6 0.2 0.3 0.6 0.7 0.6 0.6 0.6 0.6 1.7 2.5 1.6 2.1 3.7 3.5 8.5 4.6 6.5 7.0 6.1 6.4 6.4 5.6 7.6 7.4 6.2 5.9 5.9 5.6 5.9 5.5 5.6 5.9 5.6 5.1 4.7 6.3 6.7 6.9 6.1 5.7 5.4 7.0 6.7 5.6 3.5 3.7 4.0 5.5 5.6 6.0 5.9 5.6 7.1 7.1 7.0 7.5 6.7 6.1 4.1 5.2 4.8 3.6 4.6 4.8 6.8 5.9 6.9 6.8 7.0 6.8 6.9 7.4 7.4 6.8 7.2 3.3 3.0 4.1 4.6 4.8 4.2 4.7 4.5 3.4 3.3 5.9 4.6 5.8 5.2 7.0 6.8 3.9 3.4 5.8 5.6 4.0 4.5 5.2 3.8 2.8 3.1 4.5 4.9 5.1 6.8 7.6 7.5 7.4 7.7 7.7 7.7 6.5 6.6 7.3 4.8 4.2 5.9 7.3 7.7 7.7 7.7 7.4 7.7 4.5 6.1 6.3 6.9 7.7 7.7 7.4 7.3 7.7 7.7 7.7 7.7 7.7 6.3 4.0 6.5 6.7 7.7 7.7 4.9 5.1 4.3 6.1 5.4 5.7 7.1 2.9 2.2 2.0 1.8 1.4 1.0 0.3 1.4 0.3 0.1 0.3 0.8 0.1 0.1 0.1 1.1 2.2 0.0 0.0 0.0 0.1 0.0 1.5 0.2 1.0 0.0 2.1 0.4 1.1 1.0 1.1 1.3 3.9 4.6 2.0 4.0 6.6 6.3 16.0 15.4 15.4 14.4 14.3 13.4 11.9 13.7 13.2 10.5 9.1 13.3 14.0 12.2 12.0 12.7 11.6 15.2 12.6 11.4 8.1 10.2 9.9 10.4 8.2 9.3 10.4 10.8 10.5 11.6 10.9 10.5 10.7 9.6 8.8 10.8 11.0 9.7 9.7 7.3 8.2 8.5 10.9 12.2 12.3 14.5 12.1 9.2 8.3 9.4 13.5 13.6 14.8 9.6 9.6 8.1 8.5 13.5 14.9 13.9 10.9 8.0 8.3 9.2 12.3 13.5 15.0 12.4 13.7 13.5 7.3 7.0 9.8 10.3 9.3 8.0 8.8 4.7 4.9 6.8 9.0 6.7 8.3 8.3 6.7 6.7 9.8 10.3 11.7 10.2 13.6 15.5 14.5 12.3 11.9 8.5 9.8 11.1 13.0 14.7 9.1 8.0 10.3 14.5 15.5 15.5 12.8 14.9 15.5 15.5 15.5 12.8 15.5 15.5 15.5 15.5 15.5 15.5 9.1 12.4 12.8 13.6 13.9 8.7 13.0 13.2 15.5 15.5 15.5 15.1 15.5 12.9 9.6 15.5 15.5 12.2 11.6 9.4 10.7 8.0 11.3 5.3 9.4 8.0 7.3 3.0 4.0 3.2 1.9 1.4 0.2 3.3 0.2 0.0 0.3 2.4 5.2 13.9 13.9 13.4 13.9 3.1 3.1 0.6 0.6 0.1 2.4 1.6 2.8 4.0 3.8 6.5 6.1 16.3 15.4 14.6 15.8 13.8 13.0 14.0 13.7 15.9 15.5 15.9 15.8 14.9 15.0 13.5 11.6 14.2 13.7 10.1 8.5 8.8 11.6 12.2 11.5 12.4 11.1 13.0 14.9 12.7 10.2 10.3 10.8 9.1 10.4 8.1 8.4 9.3 10.7 15.3 14.8 13.2 15.6 15.3 10.0 10.8 14.9 12.3 7.2 6.0 5.6 8.5 13.5 15.3 15.7 14.7 13.8 14.9 14.9 15.6 14.6 14.3 9.2 5.4 7.7 7.8 8.6 13.8 12.9 13.0 10.4 12.9 12.9 12.3 14.3 13.1 15.0 14.0 7.2 6.3 7.3 6.3 5.6 6.3 7.4 6.7 5.9 5.5 7.6 5.9 7.2 9.3 11.6 11.2 13.9 15.8 15.8 15.9 15.9 13.3 15.0 9.0 7.3 10.1 10.4 8.6 9.7 11.1 15.2 15.9 15.9 15.9 13.2 15.9 15.9 15.9 13.0 15.9 15.9 15.9 15.9 15.9 15.9 14.1 8.8 13.5 13.6 15.9 9.2 12.1 12.2 13.9 15.9 15.9 15.9 15.5 11.9 11.6 15.9 15.9 15.9 13.5 3.0 12.0 9.2 13.1 8.8 7.5 8.6 4.5 5.3 3.2 2.4 1.4 4.8 0.5 0.9 0.2 0.8 0.0 0.0 0.1 0.3 13.5 13.5 14.4 14.4 14.4 6.5 1.9 0.1 3.3 0.4 0.0 0.8 4.0 4.9 3.3 3.6 6.7 7.7 13.2 16.9 16.6 17.0 15.8 16.9 15.0 12.5 15.5 15.1 16.9 15.3 14.1 10.9 12.8 15.3 12.9 12.1 14.8 12.5 10.9 7.9 13.7 12.7 12.3 11.2 12.6 8.9 12.9 12.5 9.6 10.6 11.0 9.5 10.8 10.3 8.8 10.9 10.8 9.9 11.3 10.1 10.2 15.2 11.6 12.1 12.3 14.2 14.3 9.2 6.6 7.9 7.7 13.6 9.7 11.5 10.5 13.2 15.6 16.1 14.7 14.4 15.2 15.2 8.1 8.7 8.1 7.8 15.1 15.2 9.1 7.8 12.1 11.0 8.5 10.4 11.0 9.4 8.3 12.2 12.1 7.1 6.5 7.5 10.0 8.2 7.2 8.9 7.7 5.7 5.8 10.0 8.6 8.3 6.5 11.4 16.2 17.0 17.0 17.0 16.5 17.0 17.0 15.5 12.4 12.0 8.0 9.2 10.7 17.0 17.0 17.0 17.0 16.0 17.0 15.7 10.9 11.4 15.2 17.0 17.0 16.5 16.2 17.0 17.0 17.0 17.0 17.0 13.9 6.4 12.7 13.0 14.1 16.5 7.4 13.9 11.6 14.7 10.8 16.1 12.5 7.1 5.7 5.8 4.3 2.8 2.9 3.2 0.6 2.7 0.5 0.1 0.3 2.6 1.9 1.3 6.9 0.1 0.6 0.7 0.8 0.4 6.4 0.0 1.2 0.0 0.2 1.0 1.0 1.0 1.1 1.0 1.1 1.0 0.9 0.9 3.5 4.1 2.8 2.6 6.1 7.5 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -",
         "Documents Analysis": "35.6 21.4 30.4 21.4"
       }
     },
     {
       "id": "PUB-0208",
       "title": "LIBRE_OFFICE-128382-0",
-      "likeness": 37.7,
+      "likeness": 38.4,
       "excelPages": 5,
       "ourPages": 4,
-      "wordsMissing": 94,
+      "wordsMissing": 85,
       "wordsExtra": 33,
-      "first": "The table has no stripes",
+      "first": "The table has no stripes (seen at 37.6, look again)",
       "area": "table and pivot styles",
       "pages": {
-        "Basic features": "47.9 33.6",
+        "Basic features": "51.6 33.7",
         "Advanced features": "52.3 54.6 -"
       }
     },
@@ -824,8 +824,8 @@
       "ourPages": 3,
       "wordsMissing": 0,
       "wordsExtra": 0,
-      "first": "None of the colours, bars and icons is there (seen at 31.9, look again)",
-      "area": "conditional formatting",
+      "first": "The columns are too narrow: the icons are on page 1, and Excel prints them on page 2",
+      "area": "column widths and row heights",
       "pages": {
         "CF": "49.4 39.2 35.8"
       }
@@ -867,12 +867,12 @@
       "excelPages": 281,
       "ourPages": 311,
       "wordsMissing": 3,
-      "wordsExtra": 118,
+      "wordsExtra": 117,
       "first": "The columns are too narrow, and the page fitted to them is larger (seen at 33.9, look again)",
       "area": "column widths and row heights",
       "pages": {
-        "Profile": "54.7",
-        "List": "60.7 53.1",
+        "Profile": "55.5",
+        "List": "62.3 54.6",
         "Query": "45.6 46.8 45.3 43.0 43.7 44.4 44.9 44.6 44.9 44.6 44.9 44.6 44.9 45.1 43.6 44.8 41.7 43.4 43.7 43.4 45.4 41.6 41.7 41.2 41.6 44.1 43.2 39.3 40.3 39.9 44.5 44.4 44.8 38.5 43.6 46.2 45.3 42.4 43.7 44.9 46.5 47.2 45.6 43.5 44.8 40.7 40.7 47.7 44.6 41.3 41.5 42.3 41.9 36.7 36.5 41.9 45.7 42.5 39.5 43.9 47.1 47.2 44.0 43.4 47.9 45.0 43.2 43.8 42.3 41.2 41.5 41.2 41.5 41.2 42.1 40.9 39.1 37.7 35.2 41.6 40.3 15.4 15.6 15.3 8.0 26.2 26.0 27.8 28.3 28.6 28.8 29.7 29.6 30.1 28.6 29.1 28.2 28.5 28.5 28.8 29.0 28.8 26.7 26.4 26.4 27.4 27.8 30.3 30.1 30.6 29.8 30.1 31.0 30.3 30.1 30.1 29.9 30.5 30.1 30.6 30.6 31.2 30.3 31.1 30.2 30.8 30.0 30.6 30.5 30.4 30.0 30.4 30.3 31.1 30.3 30.9 31.0 30.5 30.2 30.4 30.4 31.5 30.3 30.5 31.2 30.4 30.3 30.1 30.3 30.5 30.2 30.7 31.1 31.7 31.4 30.8 31.3 30.5 30.6 30.4 30.1 30.2 28.1 28.2 28.4 27.5 28.0 27.7 27.9 21.8 41.8 40.0 39.3 38.3 36.6 39.4 43.8 43.0 42.5 43.7 40.3 36.6 36.9 39.6 42.4 41.4 44.8 44.5 42.7 39.5 38.3 41.3 42.1 38.5 41.5 44.5 42.5 41.3 38.5 38.4 42.7 39.1 39.0 38.0 38.7 39.1 41.7 42.8 40.6 38.0 44.1 40.4 43.2 40.3 38.5 38.7 36.8 39.7 39.3 42.3 44.0 42.2 38.0 41.8 42.2 37.1 39.8 37.0 41.2 43.7 41.5 39.8 39.2 36.6 37.1 36.6 40.0 38.1 43.6 39.3 44.2 41.9 36.7 - - - - - - - - - - - -",
         "dropdowns": "50.0 49.6",
         "query2": "41.0 39.8 39.2 39.2 39.9 39.6 39.1 39.8 40.1 39.8 39.8 39.2 39.3 38.8 39.9 27.0 16.8 36.4 40.6 41.0 41.4 41.4 41.4 41.4 41.9 41.6 41.8 41.9 42.5 42.1 42.1 29.8 19.9 - - - - - - - - - - - - - - - - - -"
@@ -881,7 +881,7 @@
     {
       "id": "PUB-0226",
       "title": "Tables",
-      "likeness": 54,
+      "likeness": 54.1,
       "excelPages": 12,
       "ourPages": 12,
       "wordsMissing": 0,
@@ -889,24 +889,24 @@
       "first": "The rows are too high and the columns too narrow, so the centred page begins elsewhere",
       "area": "column widths and row heights",
       "pages": {
-        "Exp1": "53.8",
-        "Exp2 (2)": "53.9",
-        "Exp3 (2)": "54.8",
+        "Exp1": "53.9",
+        "Exp2 (2)": "54.0",
+        "Exp3 (2)": "55.1",
         "Exp4": "49.7",
-        "Exp5": "55.0",
-        "Exp6 (2)": "57.0",
-        "Exp7 (2)": "57.2",
-        "Exp8": "50.6",
-        "Exp9": "52.9",
+        "Exp5": "55.4",
+        "Exp6 (2)": "56.7",
+        "Exp7 (2)": "56.7",
+        "Exp8": "50.7",
+        "Exp9": "53.3",
         "Exp10 (2)": "51.5",
         "Exp11 (2)": "50.9",
-        "Exp12": "60.9"
+        "Exp12": "61.2"
       }
     },
     {
       "id": "PUB-0238",
       "title": "WithChartSheet",
-      "likeness": 48.8,
+      "likeness": 49,
       "excelPages": 9,
       "ourPages": 8,
       "wordsMissing": 31,
@@ -918,15 +918,15 @@
         "Sheet6": "47.5 58.4",
         "Sheet5": "48.7 63.1",
         "Sheet4": "45.4",
-        "Sheet3": "58.6",
-        "Sheet2": "61.3",
+        "Sheet3": "59.5",
+        "Sheet2": "61.9",
         "Chart2": "-"
       }
     },
     {
       "id": "PUB-0255",
       "title": "bug62181",
-      "likeness": 20.8,
+      "likeness": 21,
       "excelPages": 550,
       "ourPages": 974,
       "wordsMissing": 0,
@@ -934,13 +934,13 @@
       "first": "The rows are almost twice as high: 974 pages instead of 550",
       "area": "column widths and row heights",
       "pages": {
-        "List 2": "46.8 47.0 47.2 47.7 47.6 47.6 47.6 47.8 47.8 47.3 47.6 47.9 47.7 47.7 47.8 47.9 48.1 47.9 47.6 47.2 47.9 48.3 48.7 48.2 48.4 48.2 48.0 47.8 48.2 48.2 48.3 47.9 47.7 48.2 47.9 48.2 48.2 47.8 47.9 48.2 48.5 48.5 48.3 47.7 47.9 48.5 48.5 48.6 48.4 48.5 48.9 49.1 48.8 48.5 48.0 48.2 48.2 48.5 48.4 48.2 48.8 48.6 48.6 48.9 48.7 48.6 48.5 48.3 48.3 48.3 48.3 48.5 48.4 48.6 48.1 48.2 48.3 48.5 48.4 48.4 48.3 48.5 48.2 48.6 48.6 48.6 48.1 48.0 48.3 48.3 48.2 48.3 48.5 48.3 48.2 48.4 48.7 48.7 48.3 48.3 48.2 48.2 48.2 48.1 48.2 48.4 48.3 48.4 48.1 48.3 48.3 48.2 48.4 48.6 48.9 49.0 49.1 49.1 48.9 49.0 48.6 48.5 48.7 48.6 48.4 48.1 48.0 47.9 47.7 48.1 48.4 48.5 48.4 48.2 48.4 48.4 48.1 48.1 48.1 48.5 48.6 48.9 48.3 48.1 48.3 48.5 48.4 48.4 48.3 48.6 48.5 48.7 48.5 48.4 48.5 48.8 48.4 48.5 48.4 48.5 48.7 48.8 48.7 48.7 48.5 47.9 47.9 47.8 48.2 48.0 48.2 48.5 48.6 48.8 48.8 48.5 48.6 48.7 48.3 48.2 48.1 48.2 48.2 48.3 48.0 48.0 48.4 48.5 48.6 48.4 48.1 48.1 48.4 48.1 47.8 48.0 48.4 48.3 48.3 48.0 48.1 48.2 47.7 47.8 47.5 48.2 48.3 48.2 48.3 48.4 48.1 48.3 48.2 48.4 48.7 48.7 48.6 48.4 48.3 48.9 49.0 48.7 48.8 49.1 49.0 49.0 48.9 49.0 48.8 48.8 48.1 48.1 48.3 48.3 48.5 48.9 48.9 48.9 48.6 48.3 48.3 48.5 48.6 48.7 48.8 48.8 48.6 48.3 48.1 48.2 48.2 48.2 48.6 48.7 48.8 48.6 48.0 48.0 48.1 48.3 48.6 48.6 48.6 48.4 48.2 48.1 48.3 48.1 48.1 48.2 48.5 48.6 48.5 48.5 4.8 12.7 12.5 12.6 12.6 12.6 12.6 12.5 12.7 12.7 12.7 12.6 12.6 12.7 12.7 12.7 12.7 12.7 12.7 12.6 12.5 12.7 12.8 12.7 12.8 12.8 12.8 12.8 12.7 12.7 12.7 12.7 12.8 12.8 12.8 12.8 12.8 12.9 12.8 12.5 12.7 12.8 12.8 12.7 12.6 12.6 12.8 12.8 12.8 12.8 12.8 12.7 12.8 12.8 12.6 12.9 12.7 12.7 12.7 12.8 12.8 12.7 12.7 12.8 12.8 12.9 12.8 12.8 12.8 12.7 12.7 12.8 12.8 12.8 12.8 12.9 12.8 12.8 12.8 12.7 12.8 12.7 12.6 12.8 12.8 12.8 12.6 12.6 12.8 12.7 12.8 12.8 12.8 12.8 12.7 12.7 12.8 12.8 12.8 12.8 12.8 12.8 12.7 12.8 12.6 12.7 12.6 12.7 12.8 12.8 12.8 12.7 12.7 12.7 12.7 12.8 12.8 12.8 12.8 12.7 12.5 12.7 12.8 12.8 12.7 12.8 12.7 12.8 12.7 12.7 12.7 12.8 12.7 12.8 12.6 12.8 12.8 12.7 12.7 12.8 12.7 12.7 12.8 12.8 12.7 12.7 12.8 12.9 12.9 12.6 12.7 12.7 12.5 12.7 12.6 12.5 12.7 12.7 12.6 12.6 12.7 12.6 12.5 12.7 12.5 12.4 12.7 12.5 12.5 12.6 12.6 12.6 12.7 12.7 12.7 12.8 12.8 12.8 12.8 12.8 12.6 12.6 12.8 12.9 12.7 12.8 12.9 12.8 12.8 12.8 12.9 12.9 12.8 12.8 12.8 12.8 12.9 12.9 12.9 12.9 12.7 12.9 12.9 12.8 12.7 12.8 12.8 12.8 12.9 12.9 12.9 12.9 9.9 68.8 68.8 68.8 68.8 68.8 68.8 68.8 68.8 68.8 68.8 68.8 68.8 68.8 68.8 68.8 68.8 68.8 68.8 68.8 68.8 68.8 68.8 68.8 68.8 68.8 68.8 68.8 68.8 68.8 68.8 68.8 68.8 68.8 68.8 68.8 68.8 68.8 68.8 68.8 68.8 68.8 68.8 68.8 68.8 68.8 68.8 68.8 68.8 68.8 68.8 68.8 68.8 68.8 68.8 68.8 68.8 68.8 68.8 68.8 68.8 68.8 68.8 5.1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -"
+        "List 2": "47.6 47.8 48.0 48.4 48.3 48.3 48.4 48.5 48.5 48.0 48.3 48.6 48.4 48.4 48.5 48.6 48.8 48.6 48.3 47.9 48.6 48.9 49.3 48.9 49.0 48.8 48.6 48.4 48.9 48.9 48.9 48.5 48.3 48.8 48.5 48.8 48.8 48.4 48.5 48.8 49.1 49.1 49.0 48.3 48.6 49.1 49.1 49.2 49.0 49.1 49.6 49.7 49.5 49.1 48.6 48.8 48.9 49.1 49.0 48.8 49.5 49.3 49.2 49.5 49.4 49.2 49.1 49.0 48.9 48.9 48.9 49.1 49.0 49.3 48.7 48.8 48.9 49.1 49.0 49.0 49.0 49.1 48.8 49.3 49.2 49.3 48.8 48.7 49.0 49.0 48.8 49.0 49.1 48.9 48.8 49.1 49.4 49.3 48.9 48.9 48.9 48.8 48.9 48.7 48.8 49.1 49.0 49.0 48.7 48.9 49.0 48.8 49.0 49.3 49.5 49.7 49.7 49.7 49.5 49.6 49.2 49.2 49.4 49.2 49.1 48.7 48.6 48.6 48.3 48.8 49.0 49.1 49.1 48.8 49.0 49.0 48.7 48.8 48.7 49.1 49.3 49.5 48.9 48.7 48.9 49.2 49.0 49.0 49.0 49.2 49.2 49.3 49.1 49.0 49.1 49.4 49.1 49.2 49.1 49.1 49.3 49.4 49.4 49.3 49.2 48.5 48.5 48.5 48.8 48.6 48.9 49.1 49.2 49.4 49.4 49.1 49.2 49.3 49.0 48.9 48.8 48.8 48.8 48.9 48.7 48.7 49.0 49.1 49.3 49.0 48.7 48.7 49.0 48.7 48.5 48.7 49.1 49.0 48.9 48.6 48.8 48.8 48.4 48.4 48.1 48.8 49.0 48.8 48.9 49.0 48.8 49.0 48.9 49.0 49.3 49.4 49.2 49.0 48.9 49.5 49.6 49.4 49.4 49.7 49.6 49.6 49.5 49.6 49.5 49.4 48.7 48.7 48.9 48.9 49.2 49.5 49.5 49.5 49.2 48.9 49.0 49.1 49.2 49.3 49.4 49.4 49.3 49.0 48.7 48.8 48.8 48.8 49.2 49.3 49.4 49.2 48.7 48.6 48.8 48.9 49.2 49.2 49.2 49.0 48.8 48.8 48.9 48.7 48.7 48.9 49.1 49.2 49.1 49.1 4.8 12.8 12.7 12.8 12.8 12.8 12.8 12.7 12.9 12.9 12.9 12.8 12.8 12.8 12.8 12.8 12.9 12.9 12.9 12.8 12.7 12.8 12.9 12.9 12.9 13.0 12.9 13.0 12.9 12.9 12.9 12.8 12.9 12.9 12.9 13.0 12.9 13.0 13.0 12.7 12.8 12.9 12.9 12.9 12.8 12.8 12.9 13.0 13.0 13.0 12.9 12.9 12.9 12.9 12.8 13.0 12.9 12.9 12.9 12.9 12.9 12.9 12.8 12.9 13.0 13.0 13.0 13.0 12.9 12.8 12.8 13.0 13.0 13.0 13.0 13.0 12.9 13.0 13.0 12.9 12.9 12.9 12.8 13.0 13.0 13.0 12.8 12.7 13.0 12.9 13.0 12.9 13.0 12.9 12.8 12.9 13.0 13.0 13.0 13.0 13.0 12.9 12.9 12.9 12.8 12.9 12.8 12.9 13.0 13.0 13.0 12.9 12.9 12.9 12.9 13.0 13.0 13.0 12.9 12.8 12.7 12.9 13.0 13.0 12.8 13.0 12.9 12.9 12.9 12.9 12.9 12.9 12.9 13.0 12.8 13.0 13.0 12.9 12.9 13.0 12.9 12.8 13.0 12.9 12.8 12.9 13.0 13.0 13.0 12.7 12.8 12.9 12.7 12.9 12.8 12.6 12.8 12.9 12.8 12.8 12.9 12.8 12.7 12.9 12.7 12.6 12.9 12.7 12.6 12.8 12.8 12.7 12.9 12.9 12.9 12.9 12.9 13.0 12.9 12.9 12.8 12.8 12.9 13.0 12.9 13.0 13.0 13.0 13.0 13.0 13.0 13.0 13.0 13.0 12.9 13.0 13.0 13.1 13.1 13.1 12.9 13.0 13.0 13.0 12.9 13.0 12.9 13.0 13.0 13.0 13.0 13.1 10.1 69.4 69.4 69.4 69.4 69.4 69.4 69.4 69.4 69.4 69.4 69.4 69.4 69.4 69.4 69.4 69.4 69.4 69.4 69.4 69.4 69.4 69.4 69.4 69.4 69.4 69.4 69.4 69.4 69.4 69.4 69.4 69.4 69.4 69.4 69.4 69.4 69.4 69.4 69.4 69.4 69.4 69.4 69.4 69.4 69.4 69.4 69.4 69.4 69.4 69.4 69.4 69.4 69.4 69.4 69.4 69.4 69.4 69.4 69.4 69.4 69.4 69.4 5.1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -"
       }
     },
     {
       "id": "PUB-0261",
       "title": "bug66675",
-      "likeness": 58,
+      "likeness": 58.4,
       "excelPages": 40,
       "ourPages": 44,
       "wordsMissing": 0,
@@ -948,8 +948,8 @@
       "first": "The rows are too high, and the columns too narrow",
       "area": "column widths and row heights",
       "pages": {
-        "WGT-D01 By Production Day": "46.4 45.0 44.0 47.0 44.8 45.3 42.3 45.9 44.6 42.5 47.4 32.7 2.1 92.8 92.8 92.8 92.8 92.8 92.8 92.8 92.8 92.8 92.8 92.8 - -",
-        "WGT-D01 by Nomination Point": "47.2 47.0 47.0 45.7 46.6 46.7 46.1 21.7 2.4 92.8 92.8 92.8 92.8 92.8 92.8 92.8 - -"
+        "WGT-D01 By Production Day": "47.1 45.4 44.8 47.8 45.7 46.1 43.3 46.4 45.4 43.5 48.0 33.0 2.2 92.8 92.8 92.8 92.8 92.8 92.8 92.8 92.8 92.8 92.8 92.8 - -",
+        "WGT-D01 by Nomination Point": "48.3 48.2 48.1 46.7 47.8 47.9 47.4 21.9 2.3 92.8 92.8 92.8 92.8 92.8 92.8 92.8 - -"
       }
     },
     {
@@ -965,7 +965,7 @@
     {
       "id": "PUB-0271",
       "title": "clusterfuzz-testcase-minimized-POIXSSFFuzzer-5937385319563264",
-      "likeness": 54,
+      "likeness": 54.1,
       "excelPages": 12,
       "ourPages": 12,
       "wordsMissing": 0,
@@ -973,18 +973,18 @@
       "first": "The rows are too high and the columns too narrow, so the centred page begins elsewhere",
       "area": "column widths and row heights",
       "pages": {
-        "Exp1": "53.8",
-        "Exp2 (2)": "53.9",
-        "Exp3 (2)": "54.8",
+        "Exp1": "53.9",
+        "Exp2 (2)": "54.0",
+        "Exp3 (2)": "55.1",
         "Exp4": "49.7",
-        "Exp5": "55.0",
-        "Exp6 (2)": "57.0",
-        "Exp7 (2)": "57.2",
-        "Exp8": "50.6",
-        "Exp9": "52.9",
+        "Exp5": "55.4",
+        "Exp6 (2)": "56.7",
+        "Exp7 (2)": "56.7",
+        "Exp8": "50.7",
+        "Exp9": "53.3",
         "Exp10 (2)": "51.5",
         "Exp11 (2)": "50.9",
-        "Exp12": "60.9"
+        "Exp12": "61.2"
       }
     },
     {
@@ -993,19 +993,19 @@
       "likeness": 79.4,
       "excelPages": 270,
       "ourPages": 281,
-      "wordsMissing": 73,
+      "wordsMissing": 40,
       "wordsExtra": 40,
-      "first": "The table has no header band, no stripes and no borders",
+      "first": "The table has no header band, no stripes and no borders (seen at 79.4, look again)",
       "area": "table and pivot styles",
       "pages": {
-        "County Ranking": "46.5",
+        "County Ranking": "49.7",
         "xdropdown": "41.3 44.9 46.1 45.7 45.3 46.0 44.7 44.8 45.0 44.6 45.0 43.5 44.5 44.2 43.9 44.8 43.9 42.9 41.5 42.9 44.1 44.4 45.9 44.4 44.7 43.7 44.9 44.6 45.7 46.3 46.3 44.3 45.2 44.6 44.4 45.9 42.5 42.9 45.9 42.5 44.0 47.5 43.0 42.1 39.3 41.6 43.4 41.7 45.1 45.9 44.4 44.6 44.5 42.9 42.1 42.6 44.1 43.3 44.2 41.4 41.4 40.6 44.1 43.1 43.9 45.8 26.0 29.9 0.0 0.0 0.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 0.0 100.0 100.0 100.0 100.0 100.0 0.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 0.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 0.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 0.0 - - - - - - - - - - -"
       }
     },
     {
       "id": "PUB-0287",
       "title": "mv-calculator-final-2-20-2013",
-      "likeness": 44.8,
+      "likeness": 48.5,
       "excelPages": 84,
       "ourPages": 82,
       "wordsMissing": 322,
@@ -1013,17 +1013,17 @@
       "first": "The columns are too narrow, and the last sheet has two pages fewer",
       "area": "column widths and row heights",
       "pages": {
-        "User Guide": "0.0 100.0 0.0 0.0 75.2 63.5 42.3 39.5",
-        "MV Calculator": "61.4 64.6 53.5 100.0 33.3 100.0",
-        "MV Cont. Table - Medical": "44.8 40.3 38.7 34.0 37.6 32.6 40.9 36.6 39.4 35.6 40.1 37.6 40.2 36.6 39.2 34.4 38.4 34.2 44.8 40.7 39.8 36.9 37.4 34.7 21.9 21.2",
-        "MV Cont. Table - Rx Only": "45.0 40.4 44.4 40.2 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0",
-        "MV Cont. Table - Combined": "44.7 40.5 38.9 34.0 37.6 32.6 40.7 36.6 39.3 35.5 39.9 37.4 40.7 37.0 39.5 35.6 39.2 33.8 38.3 33.1 43.9 39.4 52.6 47.9 38.8 36.0 36.8 31.3 14.8 3.1 - -"
+        "User Guide": "100.0 100.0 100.0 100.0 75.8 63.7 42.4 39.5",
+        "MV Calculator": "61.5 66.3 55.1 100.0 33.9 100.0",
+        "MV Cont. Table - Medical": "45.2 40.7 38.9 34.1 37.7 32.7 41.0 36.6 39.5 35.6 40.4 37.7 40.3 36.7 39.3 34.5 39.3 34.9 44.8 40.6 39.8 36.7 37.6 34.7 21.8 21.3",
+        "MV Cont. Table - Rx Only": "45.3 40.7 44.6 40.4 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0",
+        "MV Cont. Table - Combined": "45.1 40.8 39.0 34.1 37.8 32.7 40.9 36.6 39.4 35.5 40.1 37.5 39.4 35.8 39.6 35.7 39.3 33.8 39.1 33.8 43.9 39.3 52.7 48.0 38.9 36.0 37.3 31.6 15.4 3.7 - -"
       }
     },
     {
       "id": "PUB-0289",
       "title": "no_drawing_patriarch",
-      "likeness": 16.6,
+      "likeness": 17,
       "excelPages": 3321,
       "ourPages": 1714,
       "wordsMissing": 47107,
@@ -1031,22 +1031,22 @@
       "first": "The columns are too narrow: another column fits on each page, 1,714 pages instead of 3,321",
       "area": "column widths and row heights",
       "pages": {
-        "Лист 1": "52.6 32.2 33.4 34.9 32.4 33.0 31.5 34.1 32.7 33.6 34.7 34.6 35.9 35.3 34.1 38.3 34.7 34.3 34.5 33.9 33.1 34.0 31.8 34.6 36.3 33.4 34.2 33.3 40.2 35.6 34.3 34.6 37.0 36.7 35.5 35.2 32.5 32.3 34.9 34.0 34.7 34.9 34.5 36.2 34.0 33.7 33.0 33.3 34.2 34.5 32.5 35.1 33.1 35.3 33.1 37.5 33.7 35.1 33.0 33.4 32.1 33.2 32.8 34.2 31.3 32.2 34.9 29.7 33.1 33.7 33.2 33.1 32.4 32.6 34.1 32.9 29.4 32.2 39.9 29.6 36.8 29.9 31.2 32.4 35.5 38.7 40.6 40.5 31.1 42.4 36.5 32.6 28.5 31.1 30.8 30.9 29.4 30.8 31.6 30.7 31.4 33.1 33.8 32.5 31.8 31.2 32.1 30.1 30.2 31.2 30.7 32.1 31.2 30.3 33.8 35.3 32.1 31.4 30.6 31.3 31.0 31.3 31.3 28.6 30.7 29.5 29.9 30.8 31.1 32.4 29.6 31.1 32.4 31.6 30.4 31.2 31.8 31.6 33.6 31.6 30.7 32.5 31.9 30.2 31.4 30.8 31.9 31.5 29.9 31.1 32.7 31.0 31.3 32.8 33.1 31.3 30.6 31.2 31.8 31.3 31.6 30.2 32.3 32.5 31.0 31.7 32.7 30.9 31.2 31.4 30.8 29.1 31.3 31.6 32.2 32.6 29.4 31.1 31.9 29.8 31.8 32.0 31.5 31.2 30.2 34.0 34.4 32.4 31.1 32.4 31.0 30.7 29.6 28.1 34.1 30.5 30.7 32.3 31.1 30.7 30.1 27.9 30.1 29.9 31.6 30.8 30.3 31.2 34.0 32.0 34.3 31.1 33.4 32.7 33.3 32.6 34.3 31.5 32.3 33.8 32.2 33.9 32.3 33.7 33.1 34.0 33.3 33.3 31.3 30.1 30.5 31.5 33.0 33.8 30.8 29.0 29.3 34.9 31.6 31.6 32.0 30.2 30.5 32.4 30.1 30.1 30.8 30.5 32.7 32.0 30.4 31.0 31.5 30.4 32.6 32.7 30.7 30.4 30.9 30.6 32.6 32.6 33.0 29.9 33.3 28.4 29.8 30.8 29.3 33.5 28.9 30.2 29.6 28.4 28.8 29.7 36.9 35.8 38.9 34.7 37.0 28.1 32.0 32.5 30.5 34.2 41.1 32.8 35.3 43.4 42.4 30.9 39.7 30.1 40.9 30.8 30.5 31.3 32.0 30.3 31.0 30.7 31.3 29.4 30.3 30.0 31.3 30.0 31.4 30.7 30.5 30.3 30.4 31.5 30.6 29.5 30.9 32.4 32.2 30.1 32.3 31.5 30.5 30.6 30.3 31.3 30.6 31.9 30.7 30.5 30.2 31.4 28.8 29.9 28.5 31.0 28.5 28.7 30.2 30.8 29.8 31.5 31.4 31.3 31.2 31.1 31.0 30.1 30.0 31.0 33.9 30.1 30.6 32.0 31.6 29.7 30.0 30.9 32.5 32.5 31.8 31.2 33.4 33.7 32.2 31.4 31.7 31.0 30.3 29.1 31.8 33.9 30.8 31.3 32.8 30.5 29.3 30.2 31.4 31.6 30.9 29.8 29.8 31.4 31.1 31.8 30.4 32.7 33.2 30.6 30.4 28.6 30.6 29.3 29.8 31.2 28.7 30.2 33.2 31.4 30.8 29.4 30.2 28.4 29.3 32.4 29.7 28.4 32.3 32.5 31.9 32.6 33.2 32.4 30.6 31.7 31.4 31.2 31.0 29.8 30.9 32.3 31.9 32.4 31.3 32.1 31.5 31.6 33.0 32.8 33.3 30.7 31.0 32.3 31.4 32.0 31.9 32.3 31.5 32.3 29.6 28.1 31.8 31.4 29.4 29.9 33.3 34.9 31.1 30.1 30.4 31.6 32.1 31.7 34.3 30.6 31.7 32.7 29.7 31.6 30.8 30.4 32.1 30.2 29.8 30.6 35.0 31.4 35.6 30.9 30.9 26.7 34.0 31.6 30.3 32.6 32.0 31.3 30.5 33.9 29.2 30.7 30.4 31.1 30.9 30.6 29.0 31.7 30.7 30.9 30.4 29.2 32.8 30.6 29.5 32.1 33.5 32.4 31.7 31.6 33.0 31.2 32.5 31.3 31.2 29.8 31.6 30.9 32.0 30.8 30.5 31.7 31.7 31.6 32.4 30.7 30.1 31.5 31.0 31.7 31.6 31.0 30.3 31.3 30.0 31.0 31.5 30.1 31.1 30.3 30.4 31.8 30.1 31.6 33.0 30.3 31.4 33.1 34.6 36.6 35.0 32.2 30.8 30.9 31.0 31.3 34.2 32.7 30.8 33.9 30.7 31.9 30.0 29.9 32.0 30.0 33.7 36.5 34.5 34.9 34.7 29.5 31.0 34.0 31.0 33.3 31.2 32.2 32.4 35.4 34.2 32.8 34.2 34.5 34.9 29.4 32.8 30.6 30.9 32.3 31.4 33.5 39.8 36.0 30.3 34.3 31.5 29.4 31.6 34.1 30.9 31.3 32.9 31.9 30.4 30.7 29.5 31.9 31.1 30.6 31.0 30.6 30.9 31.6 36.0 29.5 36.3 36.3 28.8 27.9 28.8 27.8 32.1 33.1 27.0 28.3 29.7 28.5 31.1 29.0 28.9 28.6 28.1 28.7 29.8 29.7 30.1 32.8 29.3 30.1 30.1 31.9 31.5 30.9 31.0 31.7 31.7 32.0 30.9 33.0 30.9 32.9 31.1 31.3 37.5 31.4 31.3 30.7 33.7 31.8 33.7 30.6 32.9 30.9 31.1 31.4 33.3 32.0 31.3 27.7 33.9 31.6 30.0 30.5 30.1 30.7 27.8 29.9 30.2 32.8 32.1 30.9 31.0 31.7 30.9 29.7 29.0 32.7 30.7 31.9 31.5 30.3 28.8 29.6 31.1 29.9 30.6 34.4 32.6 30.4 31.9 32.8 27.9 30.9 33.8 32.4 31.1 30.7 30.7 31.2 30.4 29.5 30.7 27.5 29.9 30.7 35.0 30.4 30.7 31.7 31.7 32.1 32.6 33.5 35.3 30.1 34.2 30.5 29.8 30.2 32.1 31.5 31.0 30.0 32.2 33.8 32.7 34.1 34.2 34.3 35.2 33.9 33.7 33.0 32.9 30.6 34.7 33.9 31.6 36.6 35.5 32.3 33.3 36.7 30.0 35.0 30.9 34.6 31.5 34.8 37.6 33.2 36.3 33.1 32.8 32.1 33.8 30.7 31.1 33.4 31.4 31.6 33.3 32.1 33.0 32.3 32.1 32.4 33.0 33.3 31.5 33.1 34.4 32.7 33.0 34.6 30.2 32.6 32.3 31.9 32.4 31.8 31.5 33.7 31.2 32.2 31.5 32.8 31.2 30.4 30.5 33.0 31.1 32.3 32.3 30.5 29.4 30.7 33.1 30.9 31.0 31.1 31.4 29.6 30.9 30.1 30.6 29.1 30.5 31.1 33.9 29.0 28.0 33.1 31.2 29.2 31.4 29.4 30.2 31.7 32.8 32.8 29.5 31.3 32.7 32.4 35.6 31.3 30.9 32.4 32.2 33.6 33.7 32.7 33.6 33.0 33.6 33.0 32.1 33.7 35.0 31.6 31.8 31.2 31.6 31.6 33.5 32.4 33.2 33.3 33.3 30.6 32.1 30.2 33.1 32.2 28.1 29.9 31.0 34.6 33.7 32.4 29.5 31.9 31.9 32.6 33.5 32.4 32.1 30.6 32.9 32.1 32.8 33.3 30.0 32.7 30.6 32.4 31.9 30.2 31.2 34.6 32.9 31.4 32.4 33.4 33.5 33.8 33.4 33.5 34.0 33.6 33.6 33.7 32.2 33.7 31.0 33.9 33.6 33.6 33.8 32.6 35.5 33.2 30.1 33.4 30.9 32.5 31.9 33.6 35.1 32.9 32.9 33.9 33.7 32.6 33.7 32.6 33.6 33.7 32.4 31.8 31.3 33.6 33.6 33.6 32.1 33.5 32.4 33.0 30.9 32.4 32.8 31.1 28.5 34.0 31.1 31.8 31.1 28.0 26.9 30.0 27.6 31.1 32.3 32.9 26.9 33.2 28.7 27.2 32.7 32.7 28.0 29.2 32.7 33.6 33.1 28.8 31.9 30.3 30.8 28.3 33.6 35.7 30.5 33.5 36.4 30.2 30.3 28.2 29.0 28.8 30.8 33.0 33.0 31.3 28.9 28.9 28.5 32.4 29.9 29.5 32.6 33.9 31.9 28.4 27.8 27.9 28.4 37.5 33.2 28.8 27.6 28.6 28.1 29.0 27.8 28.1 28.1 28.0 28.2 28.3 28.0 30.0 31.0 29.8 30.7 28.1 28.1 28.0 27.9 28.5 30.1 34.6 31.5 32.4 31.0 31.0 33.9 31.6 33.8 35.1 33.5 32.6 31.8 29.6 31.7 31.5 33.4 32.8 35.9 36.0 29.7 30.3 30.7 35.1 31.6 30.5 33.0 33.5 31.7 33.9 30.8 31.8 30.4 33.7 30.6 32.2 29.2 29.8 30.7 31.7 31.9 31.0 33.9 33.2 33.2 31.8 30.7 31.3 32.2 32.3 31.6 33.5 30.1 34.7 36.3 32.7 35.4 33.1 32.1 38.0 33.6 31.5 33.7 33.8 30.4 32.5 32.9 32.1 36.9 30.9 31.9 30.1 29.7 34.4 30.3 29.9 30.5 32.0 34.4 28.1 26.4 34.4 29.6 31.0 30.6 32.1 32.2 32.6 31.7 31.3 30.4 33.0 33.5 30.9 17.4 32.2 30.7 31.5 30.4 31.8 29.9 29.4 31.3 31.7 29.7 29.8 29.6 29.5 29.5 29.7 32.0 30.9 34.0 29.5 29.6 30.9 32.5 31.3 32.3 33.6 37.0 32.0 35.1 31.5 29.1 30.4 31.5 31.3 35.6 29.6 31.2 30.6 34.2 32.1 29.7 30.1 32.3 32.0 32.5 29.8 29.6 30.0 34.3 32.0 30.5 33.2 35.1 30.1 34.3 31.5 32.4 34.3 31.5 31.5 29.6 32.4 32.6 31.3 32.9 31.0 31.7 34.5 31.9 33.4 36.6 34.1 35.1 35.3 29.5 36.8 31.9 31.7 32.9 36.5 30.9 33.5 30.4 30.3 34.4 34.8 33.1 35.1 36.1 30.6 36.2 34.0 32.0 31.3 31.2 30.9 31.7 31.3 31.6 33.3 31.4 32.1 31.5 32.3 32.0 31.6 31.6 31.8 30.7 31.6 31.6 32.0 31.5 31.2 31.9 32.5 33.5 31.4 32.0 31.2 30.9 31.6 31.3 31.6 34.4 31.2 31.3 31.4 31.1 31.2 32.1 32.0 31.4 31.4 31.1 31.2 30.7 31.3 31.5 32.7 31.4 30.5 31.9 30.9 31.1 32.8 30.5 32.0 31.3 30.2 30.2 32.3 31.0 31.8 33.0 31.4 31.8 32.7 34.3 34.3 34.6 34.0 31.1 34.0 33.8 32.1 33.5 30.9 32.3 30.9 32.4 31.8 34.3 33.6 31.8 31.9 31.9 33.3 32.2 33.3 34.4 33.6 32.3 32.6 31.9 34.7 32.6 34.7 32.0 31.8 32.3 30.4 31.9 32.3 29.8 32.7 31.9 30.6 32.5 32.1 31.9 31.8 30.1 30.4 32.8 31.8 33.7 28.1 31.7 31.1 31.6 29.8 31.2 31.2 33.7 32.4 32.0 32.0 32.0 30.7 32.9 32.3 31.1 32.1 31.5 30.6 30.9 32.1 31.2 29.7 34.0 30.6 30.7 32.6 31.7 30.2 29.6 29.5 30.9 31.6 31.1 31.9 30.0 30.3 32.3 31.3 30.4 33.2 34.2 32.3 34.0 35.3 35.0 35.0 34.7 32.6 33.7 34.2 35.3 35.2 35.1 31.9 31.7 36.6 31.4 32.5 31.3 32.9 34.6 32.0 32.4 33.5 32.3 32.7 32.3 32.6 32.6 32.9 33.4 32.1 33.5 32.7 32.0 31.3 32.2 32.7 33.2 34.5 32.5 30.3 32.3 32.3 34.6 32.7 32.2 31.4 30.8 31.7 33.8 33.5 30.9 31.9 34.1 31.6 32.5 33.2 30.9 34.7 34.0 32.5 33.0 32.7 32.9 33.4 34.2 32.7 34.1 32.2 33.2 32.6 33.2 34.6 36.6 32.7 35.2 32.7 31.7 31.8 34.7 32.6 31.3 30.9 32.3 30.8 32.4 31.4 30.7 31.0 31.6 32.5 31.6 31.6 32.2 32.7 31.7 32.9 32.6 30.7 31.5 31.2 32.7 33.8 32.3 31.3 33.1 31.4 30.1 32.1 31.6 32.6 32.2 31.8 31.6 33.5 31.6 31.4 31.7 31.6 31.6 30.4 31.8 31.3 32.6 31.4 31.7 31.4 31.2 31.5 31.7 31.8 33.2 32.5 31.4 30.4 32.4 31.5 31.6 32.6 33.1 33.0 31.5 32.5 34.7 31.6 33.3 31.9 32.1 31.1 32.9 32.6 33.5 32.6 34.5 33.3 34.7 33.4 34.3 34.3 34.3 34.1 31.7 32.7 32.5 31.0 31.3 30.8 32.0 30.7 31.0 31.7 32.8 31.1 31.4 33.7 31.6 31.9 31.0 30.9 31.0 31.8 30.6 31.4 31.8 32.1 30.4 31.1 30.4 31.1 32.9 31.9 32.6 31.1 30.0 30.7 32.8 31.4 31.6 30.2 30.9 31.3 30.5 30.6 30.5 32.0 33.2 31.9 31.0 30.9 31.8 30.6 31.1 32.0 31.7 31.2 31.7 31.7 30.8 32.8 31.8 33.1 32.3 31.6 29.4 32.5 31.0 31.2 32.0 32.1 30.9 31.7 32.4 33.2 34.7 33.9 34.5 34.2 34.1 35.0 34.7 34.2 34.1 34.2 35.1 32.4 35.3 33.6 34.1 35.4 34.1 33.7 34.3 34.5 34.0 34.7 33.4 34.5 35.2 34.1 34.9 34.8 34.4 34.0 33.5 33.9 33.0 35.0 34.8 34.4 35.0 34.3 34.9 35.0 34.6 35.2 34.4 33.1 34.8 35.1 34.7 35.0 33.5 35.0 33.5 35.1 34.0 34.7 33.8 34.4 35.3 34.6 33.7 38.2 33.2 33.0 33.7 33.9 32.4 35.4 33.9 33.5 32.9 33.6 33.8 33.9 34.0 34.8 34.1 35.0 35.2 35.0 34.9 33.7 34.5 31.9 34.2 34.4 33.9 34.3 35.4 35.4 36.4 35.3 33.7 34.9 34.8 34.9 33.1 35.8 32.8 34.6 33.6 31.9 33.7 35.6 35.3 34.9 35.1 34.5 34.2 35.5 34.1 33.2 33.3 34.4 35.9 34.7 34.4 34.0 36.8 33.4 32.3 36.2 34.6 33.1 35.3 33.8 33.8 29.4 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -"
+        "Лист 1": "53.6 32.8 33.9 35.3 32.6 33.6 32.0 34.5 33.0 34.1 35.2 35.1 36.2 35.8 34.6 38.9 35.3 34.6 34.9 34.4 33.5 34.3 32.3 34.9 36.6 33.8 34.8 33.8 40.8 36.2 34.7 35.2 37.4 36.9 35.9 35.9 33.0 32.8 35.2 34.4 35.1 35.6 35.0 36.6 34.5 34.1 33.5 33.6 34.5 35.0 33.0 35.7 33.7 35.8 33.5 38.0 34.2 35.8 33.6 33.9 32.9 33.7 33.3 34.7 31.8 32.6 35.3 30.3 33.6 34.2 33.7 33.4 32.8 33.1 34.5 33.2 30.1 32.9 40.7 30.0 37.5 30.3 31.7 33.0 36.1 39.2 41.3 41.4 31.9 43.1 37.1 33.4 29.1 31.7 31.3 31.3 30.1 31.5 32.4 31.3 32.0 33.5 34.2 33.0 32.1 31.6 32.6 30.6 30.8 31.8 31.4 32.6 31.6 30.8 34.4 36.0 32.5 31.9 31.0 31.8 31.4 31.7 31.8 29.0 31.1 30.1 30.5 31.3 31.7 32.9 30.2 31.5 32.8 32.0 30.9 31.6 32.1 32.1 34.1 32.0 31.2 33.0 32.3 30.8 32.0 31.5 32.5 31.8 30.4 31.6 33.3 31.4 31.9 33.5 33.6 31.8 31.0 31.6 32.3 32.0 31.9 30.7 32.8 32.9 31.5 32.5 32.9 31.3 31.5 31.8 31.1 29.5 31.7 31.9 32.5 32.9 29.8 31.6 32.6 30.2 32.4 32.7 32.1 31.6 30.7 34.7 35.3 32.9 31.8 33.1 31.5 31.4 30.3 28.6 34.8 31.2 31.3 33.0 31.6 31.4 30.7 28.3 30.8 30.4 31.9 31.3 30.9 31.6 34.6 32.7 35.0 31.4 34.0 33.1 34.0 33.2 35.0 31.9 32.8 34.2 32.7 34.6 32.7 34.1 33.7 34.7 33.8 33.8 31.8 30.7 31.1 32.0 33.7 34.3 31.5 29.3 29.7 35.5 32.1 32.0 32.5 30.7 31.1 32.9 30.7 30.7 31.3 31.2 33.5 32.5 30.9 31.4 32.0 30.8 33.2 33.4 31.1 30.9 31.3 31.1 33.2 33.2 33.7 30.5 34.0 28.8 30.1 31.3 29.7 34.2 29.3 30.5 30.0 28.7 29.2 30.1 37.5 36.2 39.5 35.3 37.5 28.5 32.3 32.9 30.8 34.7 41.8 33.2 35.7 44.2 43.0 31.4 40.3 30.3 41.3 31.3 31.0 31.9 32.4 30.7 31.5 31.2 31.7 30.0 31.1 30.6 31.7 30.6 32.0 31.3 31.1 30.9 31.0 31.9 31.0 30.3 31.4 32.7 32.8 30.6 32.9 32.1 31.0 31.2 30.9 31.9 31.3 32.6 31.3 30.9 30.8 32.1 29.3 30.7 29.0 31.7 29.1 29.3 31.0 31.4 30.5 32.3 32.0 31.9 32.2 31.8 31.7 30.8 30.5 31.7 34.9 30.7 31.2 32.5 31.8 30.0 30.5 31.3 33.1 33.1 32.5 31.7 33.8 34.3 32.8 32.1 32.4 31.5 30.9 29.9 32.4 34.6 31.3 32.1 33.5 31.0 29.9 30.9 32.0 32.3 31.6 30.2 30.3 32.1 31.8 32.5 31.0 33.7 33.9 31.2 31.2 29.4 31.4 30.1 30.3 31.8 29.3 30.9 34.1 32.1 31.5 30.0 30.8 29.0 29.9 33.0 30.1 28.8 32.7 33.1 32.7 33.0 33.8 32.8 31.0 32.1 32.1 31.7 31.5 30.2 31.3 32.8 32.3 33.0 31.8 32.6 31.7 32.1 33.5 33.4 33.9 31.0 31.7 32.9 31.8 32.5 32.5 32.8 31.9 33.0 29.9 28.5 32.3 32.0 30.1 30.3 33.9 35.3 31.7 30.5 30.9 32.0 32.6 32.3 34.8 31.1 32.3 33.2 30.2 32.0 31.5 30.7 32.9 30.8 30.5 31.0 35.8 32.1 36.4 31.6 31.4 27.2 34.9 32.2 30.9 33.4 32.6 31.8 31.1 34.9 29.7 31.2 30.9 31.5 31.4 31.3 29.4 32.2 31.1 31.3 30.8 29.8 33.5 31.1 30.2 32.8 34.4 32.7 32.1 32.0 33.5 31.7 33.0 31.7 31.7 30.4 32.2 31.3 32.5 31.4 31.0 32.1 32.0 32.1 33.0 31.3 30.6 32.1 31.5 32.2 32.0 31.6 30.9 31.9 30.5 31.6 32.1 30.6 31.7 30.7 30.7 32.0 30.6 32.1 33.1 30.9 31.8 33.6 35.1 37.5 35.8 32.9 31.3 31.5 31.5 31.7 34.8 33.4 31.4 34.1 31.2 32.4 30.5 30.4 32.6 30.4 34.2 36.9 34.7 35.3 34.8 29.9 31.1 34.2 31.1 33.4 31.4 32.8 33.0 35.9 34.5 33.0 34.6 34.9 35.3 29.8 33.0 31.0 31.3 33.0 32.1 34.1 40.6 36.7 30.7 34.8 32.0 30.0 32.2 34.8 31.5 31.7 33.5 32.5 30.7 31.3 29.8 32.4 31.5 31.2 31.4 31.1 31.5 32.0 36.8 29.8 36.8 36.9 29.1 28.3 29.2 28.2 32.8 33.8 27.5 28.7 30.1 28.9 31.6 29.6 29.3 29.0 28.6 29.0 30.1 30.0 30.3 33.4 29.8 30.5 30.5 32.3 32.1 31.5 31.3 32.1 32.2 32.7 31.6 33.6 31.4 33.5 31.6 32.0 38.1 31.6 31.8 31.3 34.0 32.3 34.2 31.0 33.7 31.4 31.7 31.9 33.6 32.6 31.9 28.1 34.5 32.1 30.6 30.8 30.5 31.4 28.1 30.2 30.5 33.3 32.6 31.1 31.4 32.0 31.2 30.0 29.4 33.2 31.3 32.2 32.1 30.6 29.3 30.0 31.5 30.2 31.0 35.0 33.2 30.8 32.2 33.4 28.6 31.4 34.3 33.1 31.7 31.1 31.2 32.1 30.8 29.9 31.4 27.9 30.2 31.0 35.6 30.7 31.0 32.0 32.2 32.7 33.2 34.2 36.1 30.6 34.6 31.3 30.2 30.6 32.6 31.9 31.5 30.4 32.6 34.5 33.2 34.8 34.9 34.8 35.9 34.5 34.2 33.4 33.4 31.1 35.3 34.4 32.2 37.1 36.0 33.2 33.7 37.2 30.2 35.5 31.4 35.2 31.9 35.2 38.0 33.7 36.8 33.7 33.3 32.3 34.5 31.5 31.5 33.8 31.9 32.0 34.0 32.6 33.5 33.0 32.9 33.1 33.3 33.7 31.9 33.6 35.0 33.2 33.7 34.9 30.8 33.1 32.8 32.5 32.9 32.2 31.9 34.2 31.6 32.6 32.0 33.4 31.5 30.7 31.1 33.4 31.4 32.6 32.7 31.2 29.9 31.3 33.2 31.2 31.6 31.6 32.0 30.0 31.4 31.1 30.6 30.4 30.8 31.2 33.7 30.3 28.3 33.1 31.2 29.3 31.6 29.6 30.4 32.3 33.0 33.2 29.6 31.5 32.6 32.8 35.4 31.9 31.8 32.5 32.5 33.9 34.0 33.0 33.9 33.3 33.7 33.5 32.5 33.7 34.9 31.9 31.7 31.5 31.8 31.7 33.5 32.8 33.3 33.9 33.4 31.2 32.3 30.6 33.5 32.7 28.5 31.0 32.3 35.6 34.6 33.3 30.5 32.7 32.9 33.7 34.5 33.4 33.2 31.6 33.9 33.1 33.8 34.7 31.0 33.7 31.6 33.5 32.6 31.3 32.1 35.8 33.8 32.4 33.3 34.4 34.5 34.7 34.4 34.5 35.0 34.6 34.6 34.7 33.3 34.7 31.7 35.2 34.6 34.6 34.7 33.7 36.5 34.2 31.1 34.4 31.9 33.6 32.9 34.6 36.3 34.0 34.0 35.0 34.8 33.5 34.7 33.5 34.6 34.7 33.3 32.8 32.3 34.7 34.6 34.6 33.0 34.4 33.3 34.2 31.8 33.5 33.7 32.1 29.6 34.9 32.1 32.8 32.2 29.1 27.9 31.2 28.6 32.3 33.4 34.0 27.9 34.4 29.9 28.4 34.1 34.0 29.0 30.5 34.0 34.9 34.3 29.9 33.1 31.4 32.1 29.3 34.7 37.1 31.7 34.8 37.9 31.6 31.5 29.4 30.0 29.9 31.9 34.2 34.3 32.6 29.9 29.9 29.5 33.7 30.9 30.8 34.0 35.3 33.2 29.5 28.9 29.0 29.5 38.8 34.5 29.8 28.7 29.6 29.2 30.0 28.8 29.2 29.1 29.0 29.4 29.3 29.1 31.2 32.2 31.2 31.9 29.1 29.1 29.0 29.0 29.6 31.2 35.8 32.5 33.5 32.2 32.1 35.1 32.7 35.3 36.4 34.8 33.8 32.8 30.8 32.8 32.6 34.4 34.1 37.0 37.2 30.8 31.3 31.8 36.3 33.0 31.8 34.3 34.8 33.2 35.3 32.2 33.2 31.8 35.3 32.0 33.6 30.2 30.9 32.1 33.0 33.1 32.2 35.5 34.5 34.5 33.2 32.1 32.4 33.4 33.6 32.8 34.6 31.2 35.8 37.5 33.8 36.6 34.4 33.4 39.4 34.8 32.8 34.9 34.8 31.6 33.7 34.2 33.4 38.1 32.0 33.1 31.2 30.8 35.4 31.5 31.1 32.0 33.2 35.6 29.2 27.7 35.6 30.8 32.2 32.0 33.3 33.6 34.1 32.9 32.5 31.7 34.5 34.8 32.2 18.0 33.6 31.8 32.8 31.6 33.0 31.0 30.5 32.5 33.1 30.8 30.9 30.6 30.6 30.6 30.8 33.4 32.2 35.3 30.7 30.7 32.0 33.6 32.7 33.5 34.7 38.5 33.2 36.3 32.9 30.2 31.6 32.6 32.5 36.8 30.8 32.4 31.8 35.6 33.4 30.8 31.2 33.4 33.1 33.7 30.9 30.7 31.1 35.6 33.1 31.6 34.4 36.7 31.3 35.8 32.9 33.5 35.9 32.8 32.8 30.6 33.7 34.0 32.6 34.2 32.2 32.9 36.0 33.0 34.7 38.0 35.4 36.5 36.5 30.6 38.3 33.1 32.9 34.2 37.8 32.2 34.9 31.5 31.5 35.6 36.3 34.3 36.5 37.6 31.9 37.6 35.3 33.4 32.4 32.5 32.0 32.8 32.6 32.8 34.6 32.6 33.3 32.7 33.3 33.2 32.7 32.7 32.9 31.8 32.7 32.8 33.3 32.5 32.3 32.9 33.6 34.8 32.5 33.1 32.4 32.2 32.8 32.5 32.7 35.8 32.3 32.5 32.5 32.3 32.4 33.3 33.2 32.6 32.6 32.3 32.3 31.8 32.5 32.7 34.0 32.6 31.7 33.2 32.2 32.3 34.1 31.9 33.1 32.5 31.4 31.4 33.5 32.2 33.1 34.4 32.5 33.1 33.9 35.4 35.5 35.8 34.8 32.2 35.1 35.0 33.2 34.8 32.1 33.4 32.0 33.6 32.8 35.5 34.8 32.8 32.8 32.8 34.2 33.5 34.5 35.5 34.9 33.6 33.9 33.2 36.0 33.7 36.0 33.1 33.0 33.6 31.7 33.3 33.7 30.9 34.0 33.2 31.7 33.9 33.3 33.3 33.0 31.1 31.6 34.0 32.9 34.9 29.4 32.8 32.4 32.7 31.0 32.4 32.5 35.1 33.7 33.2 33.2 33.3 31.9 34.1 33.7 32.3 33.2 32.9 31.8 32.3 33.4 32.5 30.8 35.5 31.8 31.8 34.0 32.9 31.5 30.6 30.6 32.0 32.7 32.2 33.0 31.2 31.5 33.6 32.6 31.6 34.2 35.5 33.4 35.2 36.3 36.1 36.1 35.8 33.7 34.6 35.3 36.3 36.3 36.2 33.0 32.8 37.9 32.6 33.6 32.5 34.0 35.9 33.4 33.5 34.7 33.4 33.9 33.5 33.8 33.8 34.0 34.7 33.2 34.6 33.7 33.0 32.6 33.5 33.8 34.4 35.6 33.7 31.6 33.4 33.4 35.6 33.8 33.5 32.4 31.8 32.8 35.3 34.7 32.0 32.9 35.4 32.8 33.6 34.4 32.1 35.9 35.1 33.3 33.8 33.4 33.6 34.2 35.3 33.6 35.4 33.4 34.3 33.7 34.4 35.5 38.0 33.4 36.6 33.6 32.5 32.6 36.0 33.9 32.5 32.1 33.7 32.2 33.6 32.9 31.9 32.3 33.0 33.8 32.7 33.0 33.5 34.0 32.9 34.3 34.0 31.7 32.7 32.4 34.0 35.3 33.6 32.6 34.3 32.5 31.3 33.3 32.9 34.0 33.4 33.0 32.8 34.8 33.0 32.6 32.9 32.9 32.7 31.7 33.3 32.7 33.9 32.6 32.9 32.6 32.5 32.8 32.8 32.9 34.4 33.8 32.6 31.7 33.7 32.9 32.9 33.8 34.3 34.2 32.5 33.6 35.6 32.8 34.5 33.1 33.2 32.1 34.1 33.7 34.6 33.6 35.6 34.5 35.8 34.2 35.5 35.4 35.4 35.3 32.8 34.1 33.6 32.2 32.5 32.1 33.3 31.9 32.2 32.9 34.1 32.4 32.6 35.2 32.8 33.1 32.1 32.0 32.2 33.2 31.8 32.6 33.0 33.2 31.6 32.2 31.8 32.3 34.1 33.2 33.9 32.3 31.3 32.0 34.1 32.7 32.6 31.4 32.0 32.5 31.6 31.8 31.7 33.3 34.5 33.1 32.3 32.1 33.0 31.7 32.4 33.4 33.0 32.5 32.9 32.9 32.0 34.2 33.1 34.4 33.6 32.8 30.5 33.9 32.2 32.3 33.1 33.0 32.2 32.8 33.4 34.2 35.8 35.0 35.6 35.4 34.9 36.0 35.7 35.3 35.3 35.3 36.2 33.3 36.5 34.6 35.0 36.6 35.1 34.8 35.4 35.6 35.1 35.7 34.4 35.6 36.2 35.2 36.0 35.8 35.2 35.0 34.5 34.8 33.9 36.0 35.8 35.4 35.9 35.3 35.9 36.0 35.6 36.1 35.4 34.1 35.8 36.0 35.6 35.9 34.5 35.9 34.3 36.1 34.9 35.7 34.8 35.4 36.5 35.5 34.8 39.1 34.3 34.0 34.7 35.0 33.5 36.4 34.8 34.5 34.0 34.6 34.8 34.9 35.1 35.8 35.3 35.9 36.2 36.0 35.9 34.6 35.6 32.6 35.1 35.3 35.0 35.2 36.3 36.1 37.4 36.2 34.7 35.8 35.8 35.9 34.0 36.8 33.8 35.6 34.7 32.8 34.6 36.6 36.2 36.0 36.1 35.4 35.1 36.3 35.0 34.2 34.2 35.3 36.9 35.7 35.4 34.7 37.7 34.4 33.3 37.2 35.6 33.9 36.2 34.7 34.6 30.6 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -"
       }
     },
     {
       "id": "PUB-0331",
       "title": "cf-gap-rules-multisheet",
-      "likeness": 70,
+      "likeness": 70.1,
       "excelPages": 3,
       "ourPages": 3,
       "wordsMissing": 0,
       "wordsExtra": 0,
-      "first": "The green and red cells are missing (seen at 61.1, look again)",
-      "area": "conditional formatting",
+      "first": "The columns are too narrow and the rows too high",
+      "area": "column widths and row heights",
       "pages": {
-        "Text": "71.6",
-        "Numbers": "71.3",
+        "Text": "71.7",
+        "Numbers": "71.4",
         "Dates": "67.1"
       }
     }

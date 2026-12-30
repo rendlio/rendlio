@@ -6,10 +6,10 @@
   "summary": {
     "files": 360,
     "compared": 336,
-    "likeness": 56.9,
+    "likeness": 57.7,
     "samePages": 278,
-    "everyWord": 214,
-    "acceptable": 176,
+    "everyWord": 216,
+    "acceptable": 178,
     "nothingToPrint": 15,
     "notInExcel": 9,
     "notMeasured": 0
@@ -18,11 +18,11 @@
   "reasons": [
     {
       "kind": "columns",
-      "files": 227
+      "files": 226
     },
     {
       "kind": "word",
-      "files": 32
+      "files": 33
     },
     {
       "kind": "start",
@@ -57,7 +57,7 @@
     {
       "id": "PUB-0001",
       "outcome": "compared",
-      "likeness": 70,
+      "likeness": 70.8,
       "excelPages": 3,
       "pages": 2,
       "wordsMissing": 66,
@@ -81,14 +81,14 @@
     {
       "id": "PUB-0003",
       "outcome": "compared",
-      "likeness": 54,
+      "likeness": 54.4,
       "excelPages": 2,
       "pages": 2,
       "wordsMissing": 38,
       "wordsExtra": 36,
       "band": "D",
       "reasonKind": "word",
-      "reason": "\u0027\uAC00\uB098\uB2E4\u0027 reads \u0027\uAC00\uAC00\uAC00\u0027"
+      "reason": "\u0027\uAC00\uB098\uB2E4\u0027 reads \u0027\u0000\u0000\u0000\u0027"
     },
     {
       "id": "PUB-0004",
@@ -117,11 +117,11 @@
     {
       "id": "PUB-0006",
       "outcome": "compared",
-      "likeness": 52.4,
+      "likeness": 52.5,
       "excelPages": 11,
       "pages": 12,
-      "wordsMissing": 75,
-      "wordsExtra": 11,
+      "wordsMissing": 63,
+      "wordsExtra": 19,
       "band": "D",
       "reasonKind": "columns",
       "reason": "the first word, \u0027The\u0027, stands 10 pt too far right"
@@ -129,11 +129,11 @@
     {
       "id": "PUB-0007",
       "outcome": "compared",
-      "likeness": 52.5,
+      "likeness": 52.6,
       "excelPages": 11,
       "pages": 12,
-      "wordsMissing": 75,
-      "wordsExtra": 11,
+      "wordsMissing": 63,
+      "wordsExtra": 19,
       "band": "D",
       "reasonKind": "columns",
       "reason": "from \u0027The\u0027 on, words stand 10 pt too far right"
@@ -141,7 +141,7 @@
     {
       "id": "PUB-0008",
       "outcome": "compared",
-      "likeness": 41,
+      "likeness": 41.4,
       "excelPages": 2,
       "pages": 4,
       "wordsMissing": 4,
@@ -153,7 +153,7 @@
     {
       "id": "PUB-0009",
       "outcome": "compared",
-      "likeness": 41.4,
+      "likeness": 41.7,
       "excelPages": 2,
       "pages": 4,
       "wordsMissing": 4,
@@ -165,11 +165,11 @@
     {
       "id": "PUB-0010",
       "outcome": "compared",
-      "likeness": 52,
+      "likeness": 52.1,
       "excelPages": 10,
       "pages": 10,
-      "wordsMissing": 77,
-      "wordsExtra": 10,
+      "wordsMissing": 65,
+      "wordsExtra": 18,
       "band": "D",
       "reasonKind": "columns",
       "reason": "the first word, \u0027The\u0027, stands 10 pt too far right"
@@ -177,7 +177,7 @@
     {
       "id": "PUB-0011",
       "outcome": "compared",
-      "likeness": 19.4,
+      "likeness": 19,
       "excelPages": 45,
       "pages": 47,
       "wordsMissing": 0,
@@ -261,7 +261,7 @@
     {
       "id": "PUB-0018",
       "outcome": "compared",
-      "likeness": 55.5,
+      "likeness": 54.3,
       "excelPages": 4,
       "pages": 4,
       "wordsMissing": 126,
@@ -321,7 +321,7 @@
     {
       "id": "PUB-0023",
       "outcome": "compared",
-      "likeness": 85.8,
+      "likeness": 87.1,
       "excelPages": 2,
       "pages": 1,
       "wordsMissing": 0,
@@ -393,7 +393,7 @@
     {
       "id": "PUB-0029",
       "outcome": "compared",
-      "likeness": 48.1,
+      "likeness": 48.2,
       "excelPages": 2,
       "pages": 2,
       "wordsMissing": 30,
@@ -549,7 +549,7 @@
     {
       "id": "PUB-0042",
       "outcome": "compared",
-      "likeness": 84.3,
+      "likeness": 85.8,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
@@ -801,7 +801,7 @@
     {
       "id": "PUB-0063",
       "outcome": "compared",
-      "likeness": 88.8,
+      "likeness": 90.1,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
@@ -813,7 +813,7 @@
     {
       "id": "PUB-0064",
       "outcome": "compared",
-      "likeness": 55.5,
+      "likeness": 55.6,
       "excelPages": 2,
       "pages": 2,
       "wordsMissing": 0,
@@ -856,12 +856,12 @@
       "wordsExtra": 1,
       "band": "D",
       "reasonKind": "word",
-      "reason": "\u0027\uD835\uDF4A\uD835\uDF4B\uD835\uDF4C\uD835\uDF4D\uD835\uDF4E\uD835\uDF4F\uD835\uDF50\uD835\uDF51\uD835\uDF52\uD835\uDF53\uD835\uDF54\uD835\uDF55\uD835\uDF56\uD835\uDF57\uD835\uDF58\uD835\uDF59\uD835\uDF5A\uD835\uDF5B\uD835\uDF5C\uD835\uDF5D...\u0027 reads \u0027\uD835\uDF4A\uD835\uDF4A\uD835\uDF4A\uD835\uDF4A\uD835\uDF4A\uD835\uDF4A\uD835\uDF4A\uD835\uDF4A\uD835\uDF4A\uD835\uDF4A\uD835\uDF4A\uD835\uDF4A\uD835\uDF4A\uD835\uDF4A\uD835\uDF4A\uD835\uDF4A\uD835\uDF4A\uD835\uDF4A\uD835\uDF4A\uD835\uDF4A...\u0027"
+      "reason": "\u0027\uD835\uDF4A\uD835\uDF4B\uD835\uDF4C\uD835\uDF4D\uD835\uDF4E\uD835\uDF4F\uD835\uDF50\uD835\uDF51\uD835\uDF52\uD835\uDF53\uD835\uDF54\uD835\uDF55\uD835\uDF56\uD835\uDF57\uD835\uDF58\uD835\uDF59\uD835\uDF5A\uD835\uDF5B\uD835\uDF5C\uD835\uDF5D...\u0027 reads \u0027\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000...\u0027"
     },
     {
       "id": "PUB-0068",
       "outcome": "compared",
-      "likeness": 43.7,
+      "likeness": 47.8,
       "excelPages": 4,
       "pages": 4,
       "wordsMissing": 6,
@@ -873,7 +873,7 @@
     {
       "id": "PUB-0069",
       "outcome": "compared",
-      "likeness": 60.3,
+      "likeness": 60.2,
       "excelPages": 14,
       "pages": 14,
       "wordsMissing": 10,
@@ -885,7 +885,7 @@
     {
       "id": "PUB-0070",
       "outcome": "compared",
-      "likeness": 60.3,
+      "likeness": 60.2,
       "excelPages": 14,
       "pages": 14,
       "wordsMissing": 10,
@@ -924,8 +924,8 @@
       "likeness": 40.8,
       "excelPages": 3,
       "pages": 3,
-      "wordsMissing": 1,
-      "wordsExtra": 1,
+      "wordsMissing": 2,
+      "wordsExtra": 2,
       "band": "D",
       "reasonKind": "columns",
       "reason": "the first word, \u00271.\u0027, stands 5 pt too far left"
@@ -1125,7 +1125,7 @@
     {
       "id": "PUB-0090",
       "outcome": "compared",
-      "likeness": 72.1,
+      "likeness": 72.2,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
@@ -1149,7 +1149,7 @@
     {
       "id": "PUB-0092",
       "outcome": "compared",
-      "likeness": 82.5,
+      "likeness": 84.1,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
@@ -1245,7 +1245,7 @@
     {
       "id": "PUB-0100",
       "outcome": "compared",
-      "likeness": 52.6,
+      "likeness": 52.9,
       "excelPages": 5,
       "pages": 6,
       "wordsMissing": 4,
@@ -1377,7 +1377,7 @@
     {
       "id": "PUB-0111",
       "outcome": "compared",
-      "likeness": 48,
+      "likeness": 49.2,
       "excelPages": 84,
       "pages": 85,
       "wordsMissing": 20762,
@@ -1416,7 +1416,7 @@
       "likeness": 61.4,
       "excelPages": 3,
       "pages": 2,
-      "wordsMissing": 38,
+      "wordsMissing": 36,
       "wordsExtra": 0,
       "band": "D",
       "reasonKind": "columns",
@@ -1425,7 +1425,7 @@
     {
       "id": "PUB-0115",
       "outcome": "compared",
-      "likeness": 59,
+      "likeness": 59.4,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
@@ -1449,7 +1449,7 @@
     {
       "id": "PUB-0117",
       "outcome": "compared",
-      "likeness": 75.8,
+      "likeness": 76.4,
       "excelPages": 27,
       "pages": 24,
       "wordsMissing": 89,
@@ -1677,7 +1677,7 @@
     {
       "id": "PUB-0136",
       "outcome": "compared",
-      "likeness": 70.9,
+      "likeness": 71.3,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
@@ -1701,7 +1701,7 @@
     {
       "id": "PUB-0138",
       "outcome": "compared",
-      "likeness": 47.4,
+      "likeness": 48.6,
       "excelPages": 2,
       "pages": 2,
       "wordsMissing": 1,
@@ -1797,7 +1797,7 @@
     {
       "id": "PUB-0146",
       "outcome": "compared",
-      "likeness": 70.3,
+      "likeness": 70.6,
       "excelPages": 2,
       "pages": 2,
       "wordsMissing": 0,
@@ -1809,7 +1809,7 @@
     {
       "id": "PUB-0147",
       "outcome": "compared",
-      "likeness": 51.9,
+      "likeness": 56.7,
       "excelPages": 2,
       "pages": 2,
       "wordsMissing": 6,
@@ -1821,7 +1821,7 @@
     {
       "id": "PUB-0148",
       "outcome": "compared",
-      "likeness": 47.9,
+      "likeness": 49.2,
       "excelPages": 4,
       "pages": 4,
       "wordsMissing": 2,
@@ -1881,7 +1881,7 @@
     {
       "id": "PUB-0153",
       "outcome": "compared",
-      "likeness": 57.1,
+      "likeness": 56.9,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
@@ -1893,7 +1893,7 @@
     {
       "id": "PUB-0154",
       "outcome": "compared",
-      "likeness": 78.5,
+      "likeness": 80,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 2,
@@ -1905,7 +1905,7 @@
     {
       "id": "PUB-0155",
       "outcome": "compared",
-      "likeness": 54.2,
+      "likeness": 54.5,
       "excelPages": 2,
       "pages": 1,
       "wordsMissing": 0,
@@ -1917,7 +1917,7 @@
     {
       "id": "PUB-0156",
       "outcome": "compared",
-      "likeness": 76.5,
+      "likeness": 78.6,
       "excelPages": 11,
       "pages": 17,
       "wordsMissing": 0,
@@ -1989,7 +1989,7 @@
     {
       "id": "PUB-0162",
       "outcome": "compared",
-      "likeness": 86.6,
+      "likeness": 87.5,
       "excelPages": 2,
       "pages": 2,
       "wordsMissing": 1,
@@ -2016,8 +2016,8 @@
       "likeness": 44.3,
       "excelPages": 4,
       "pages": 4,
-      "wordsMissing": 9,
-      "wordsExtra": 44,
+      "wordsMissing": 16,
+      "wordsExtra": 35,
       "band": "D",
       "reasonKind": "columns",
       "reason": "from \u0027dos\u0027 on, words stand 5 pt too far left"
@@ -2109,7 +2109,7 @@
     {
       "id": "PUB-0172",
       "outcome": "compared",
-      "likeness": 52.8,
+      "likeness": 52.4,
       "excelPages": 3,
       "pages": 3,
       "wordsMissing": 0,
@@ -2145,7 +2145,7 @@
     {
       "id": "PUB-0175",
       "outcome": "compared",
-      "likeness": 67.1,
+      "likeness": 67.2,
       "excelPages": 67,
       "pages": 63,
       "wordsMissing": 334,
@@ -2217,10 +2217,10 @@
     {
       "id": "PUB-0181",
       "outcome": "compared",
-      "likeness": 47.1,
+      "likeness": 45,
       "excelPages": 4,
       "pages": 4,
-      "wordsMissing": 23,
+      "wordsMissing": 8,
       "wordsExtra": 0,
       "band": "D",
       "reasonKind": "columns",
@@ -2325,7 +2325,7 @@
     {
       "id": "PUB-0190",
       "outcome": "compared",
-      "likeness": 39.5,
+      "likeness": 40.7,
       "excelPages": 2,
       "pages": 2,
       "wordsMissing": 43,
@@ -2349,7 +2349,7 @@
     {
       "id": "PUB-0192",
       "outcome": "compared",
-      "likeness": 46.3,
+      "likeness": 46.7,
       "excelPages": 12,
       "pages": 12,
       "wordsMissing": 10,
@@ -2421,7 +2421,7 @@
     {
       "id": "PUB-0198",
       "outcome": "compared",
-      "likeness": 39.8,
+      "likeness": 40,
       "excelPages": 116,
       "pages": 122,
       "wordsMissing": 251,
@@ -2481,7 +2481,7 @@
     {
       "id": "PUB-0203",
       "outcome": "compared",
-      "likeness": 70.2,
+      "likeness": 71.3,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 2,
@@ -2529,7 +2529,7 @@
     {
       "id": "PUB-0207",
       "outcome": "compared",
-      "likeness": 50.4,
+      "likeness": 50.8,
       "excelPages": 4180,
       "pages": 3826,
       "wordsMissing": 43359,
@@ -2541,10 +2541,10 @@
     {
       "id": "PUB-0208",
       "outcome": "compared",
-      "likeness": 47.9,
+      "likeness": 51.6,
       "excelPages": 5,
       "pages": 4,
-      "wordsMissing": 138,
+      "wordsMissing": 129,
       "wordsExtra": 22,
       "band": "D",
       "reasonKind": "columns",
@@ -2697,10 +2697,10 @@
     {
       "id": "PUB-0221",
       "outcome": "compared",
-      "likeness": 15.7,
+      "likeness": 30.6,
       "excelPages": 2,
       "pages": 1,
-      "wordsMissing": 36,
+      "wordsMissing": 18,
       "wordsExtra": 0,
       "band": "D",
       "reasonKind": "columns",
@@ -2745,11 +2745,11 @@
     {
       "id": "PUB-0225",
       "outcome": "compared",
-      "likeness": 54.7,
+      "likeness": 55.5,
       "excelPages": 281,
       "pages": 311,
       "wordsMissing": 3,
-      "wordsExtra": 118,
+      "wordsExtra": 117,
       "band": "D",
       "reasonKind": "columns",
       "reason": "from \u0027by\u0027 on, words stand 7 pt too far right"
@@ -2757,7 +2757,7 @@
     {
       "id": "PUB-0226",
       "outcome": "compared",
-      "likeness": 53.8,
+      "likeness": 53.9,
       "excelPages": 12,
       "pages": 12,
       "wordsMissing": 0,
@@ -3000,7 +3000,7 @@
       "likeness": 29.9,
       "excelPages": 4,
       "pages": 3,
-      "wordsMissing": 34,
+      "wordsMissing": 3,
       "wordsExtra": 0,
       "band": "D",
       "reasonKind": "columns",
@@ -3012,7 +3012,7 @@
       "likeness": 29.9,
       "excelPages": 4,
       "pages": 3,
-      "wordsMissing": 19,
+      "wordsMissing": 3,
       "wordsExtra": 0,
       "band": "D",
       "reasonKind": "columns",
@@ -3105,7 +3105,7 @@
     {
       "id": "PUB-0255",
       "outcome": "compared",
-      "likeness": 46.8,
+      "likeness": 47.6,
       "excelPages": 550,
       "pages": 974,
       "wordsMissing": 0,
@@ -3177,7 +3177,7 @@
     {
       "id": "PUB-0261",
       "outcome": "compared",
-      "likeness": 46.4,
+      "likeness": 47.1,
       "excelPages": 40,
       "pages": 44,
       "wordsMissing": 0,
@@ -3189,7 +3189,7 @@
     {
       "id": "PUB-0262",
       "outcome": "compared",
-      "likeness": 82.4,
+      "likeness": 82.6,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
@@ -3237,11 +3237,11 @@
     {
       "id": "PUB-0266",
       "outcome": "compared",
-      "likeness": 15.6,
+      "likeness": 24.2,
       "excelPages": 2,
       "pages": 2,
-      "wordsMissing": 16,
-      "wordsExtra": 0,
+      "wordsMissing": 0,
+      "wordsExtra": 16,
       "band": "D",
       "reasonKind": "columns",
       "reason": "the first word, \u00271\u0027, stands 4 pt too far left"
@@ -3249,24 +3249,24 @@
     {
       "id": "PUB-0267",
       "outcome": "compared",
-      "likeness": 11.6,
+      "likeness": 34.5,
       "excelPages": 1,
       "pages": 1,
-      "wordsMissing": 22,
+      "wordsMissing": 0,
       "wordsExtra": 0,
-      "band": "D",
+      "band": "B",
       "reasonKind": "columns",
       "reason": "the first word, \u00271\u0027, stands 4 pt too far left"
     },
     {
       "id": "PUB-0268",
       "outcome": "compared",
-      "likeness": 23.3,
+      "likeness": 38.3,
       "excelPages": 1,
       "pages": 1,
-      "wordsMissing": 21,
+      "wordsMissing": 0,
       "wordsExtra": 0,
-      "band": "D",
+      "band": "B",
       "reasonKind": "columns",
       "reason": "the first word, \u00271\u0027, stands 4 pt too far left"
     },
@@ -3297,7 +3297,7 @@
     {
       "id": "PUB-0271",
       "outcome": "compared",
-      "likeness": 53.8,
+      "likeness": 53.9,
       "excelPages": 12,
       "pages": 12,
       "wordsMissing": 0,
@@ -3357,7 +3357,7 @@
     {
       "id": "PUB-0276",
       "outcome": "compared",
-      "likeness": 83.5,
+      "likeness": 85,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
@@ -3381,7 +3381,7 @@
     {
       "id": "PUB-0278",
       "outcome": "compared",
-      "likeness": 83.2,
+      "likeness": 83.5,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 3,
@@ -3393,14 +3393,14 @@
     {
       "id": "PUB-0279",
       "outcome": "compared",
-      "likeness": 46.5,
+      "likeness": 49.7,
       "excelPages": 270,
       "pages": 281,
-      "wordsMissing": 75,
+      "wordsMissing": 43,
       "wordsExtra": 40,
       "band": "D",
-      "reasonKind": "columns",
-      "reason": "from \u0027Counties\u0027 on, words stand 5 pt too far right"
+      "reasonKind": "word",
+      "reason": "\u0027501523\u0027 is on the page and cannot be seen"
     },
     {
       "id": "PUB-0280",
@@ -3489,7 +3489,7 @@
     {
       "id": "PUB-0287",
       "outcome": "compared",
-      "likeness": 0,
+      "likeness": 100,
       "excelPages": 84,
       "pages": 82,
       "wordsMissing": 322,
@@ -3513,7 +3513,7 @@
     {
       "id": "PUB-0289",
       "outcome": "compared",
-      "likeness": 52.6,
+      "likeness": 53.6,
       "excelPages": 3321,
       "pages": 1714,
       "wordsMissing": 47107,
@@ -3693,7 +3693,7 @@
     {
       "id": "PUB-0304",
       "outcome": "compared",
-      "likeness": 48.7,
+      "likeness": 50.5,
       "excelPages": 2,
       "pages": 2,
       "wordsMissing": 2,
@@ -3717,14 +3717,14 @@
     {
       "id": "PUB-0306",
       "outcome": "compared",
-      "likeness": 48.7,
+      "likeness": 50.4,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 48,
       "wordsExtra": 48,
       "band": "D",
       "reasonKind": "word",
-      "reason": "\u0027\uC0AC\uC774\uBC84\uC11C\uB2F9\u0027 reads \u0027\uAC00\uAC00\uAC00\uAC00\uAC00\u0027"
+      "reason": "\u0027\uC0AC\uC774\uBC84\uC11C\uB2F9\u0027 reads \u0027\u0000\u0000\u0000\u0000\u0000\u0027"
     },
     {
       "id": "PUB-0307",
@@ -3765,7 +3765,7 @@
     {
       "id": "PUB-0310",
       "outcome": "compared",
-      "likeness": 88.5,
+      "likeness": 94.7,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
@@ -3981,7 +3981,7 @@
     {
       "id": "PUB-0328",
       "outcome": "compared",
-      "likeness": 57.1,
+      "likeness": 56.9,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
@@ -3993,7 +3993,7 @@
     {
       "id": "PUB-0329",
       "outcome": "compared",
-      "likeness": 73.1,
+      "likeness": 73.3,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
@@ -4005,7 +4005,7 @@
     {
       "id": "PUB-0330",
       "outcome": "compared",
-      "likeness": 71.4,
+      "likeness": 71.7,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
@@ -4017,7 +4017,7 @@
     {
       "id": "PUB-0331",
       "outcome": "compared",
-      "likeness": 71.6,
+      "likeness": 71.7,
       "excelPages": 3,
       "pages": 3,
       "wordsMissing": 0,
@@ -4257,7 +4257,7 @@
     {
       "id": "PUB-0351",
       "outcome": "compared",
-      "likeness": 2.3,
+      "likeness": 51.1,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
@@ -4269,12 +4269,12 @@
     {
       "id": "PUB-0352",
       "outcome": "compared",
-      "likeness": 39.8,
+      "likeness": 45.4,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
-      "band": "D",
+      "band": "C",
       "reasonKind": "columns",
       "reason": "the first word, \u0027region\u0027, stands 44 pt too far right"
     },
@@ -4336,12 +4336,12 @@
       "wordsExtra": 3,
       "band": "D",
       "reasonKind": "word",
-      "reason": "\u0027\u90FD\u5E02\u0027 reads \u0027\u4EAC\u4EAC\u0027"
+      "reason": "\u0027\u90FD\u5E02\u0027 reads \u0027\u0000\u0000\u0027"
     },
     {
       "id": "PUB-0358",
       "outcome": "compared",
-      "likeness": 34.3,
+      "likeness": 47.4,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
