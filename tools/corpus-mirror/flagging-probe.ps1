@@ -45,10 +45,8 @@
     is weaker than the word says, until this scan can tell a call from a string.
 
     It is a MEASUREMENT, not a gate, and it is not scoring: a fidelity number comes out of
-    `harness score`, which still refuses every corpus file — RUBRIC §12 was signed on 2026-11-27
-    (RE-1144) and the oracle build pinned the same day (RE-1143), so the refusal is now FS-13 §2.5's
-    font-profile lock, `ms-fonts` being unregistered — and this probe produces nothing of the kind
-    either way. What this produces is the per-tag verdict table the honest-flagging
+    `harness score`, and this probe produces nothing of the kind. What this produces is the per-tag
+    verdict table the honest-flagging
     population was authored to produce, and it exits 0 whatever it finds — the finding is the output.
 
 .PARAMETER Report

@@ -15,16 +15,14 @@ namespace Rendlio.Harness.Cli.Tests;
 /// both, FS-13 §2.5's font-profile lock, and the rows that used to assert the signature now assert
 /// that one and assert that the signature is gone. That is the same fact the old rows carried and
 /// not a weaker one: what they were really pinning is that a corpus run gets no further than a gate,
-/// and which gate it is has moved twice without the rows' subject changing. The ordering the
+/// and which gate it is has moved without the rows' subject changing. The ordering the
 /// signature gate is built for — signature ahead of oracle pin — survives on a synthetic repository
 /// where both are missing at once, because that is the only place it is still observable.</para>
-/// <para><strong>The committed-config rows ask for <c>ms-fonts</c>, and that choice is load-bearing.</strong>
-/// Its refusal is a committed fact — <c>spec/font-profiles/ms-fonts/fonts.lock.json</c> records
-/// <c>"state": "unregistered"</c> and an empty <c>fonts</c> array, so the answer is the same on every
-/// machine. <c>ofl-only</c>'s is not: its lock is recorded, and whether the run then stops at
-/// <c>FNT001</c> depends on whether that box has fetched the git-ignored ~51 MB under
-/// <c>fonts/ofl-only</c> (ADR-014). A row keyed on the second would pass here and fail on a
-/// developer's box that had run <c>fetch.ps1</c>.</para>
+/// <para><strong>The committed-config rows run where no profile is materialised.</strong> Both locks are
+/// recorded, <c>ms-fonts</c> since 2026-12-30, so what stops a run is that the fonts themselves are not
+/// there (<c>FNT001</c>), and <c>fonts/</c> is git-ignored: on a machine that has bound or fetched a
+/// profile the same run goes on. <see cref="TestCorpus.CheckoutWithoutFonts"/> is the committed files
+/// without that folder, and there the answer is the same on every machine.</para>
 /// <para>The pass-through rows run against a
 /// <em>synthetic repository</em> built in a temp directory: a two-PDF pair copied out of
 /// <c>spec/fixtures/HARNESS/</c>, an attestation that is true of nothing outside that directory,
@@ -44,9 +42,8 @@ public sealed class ScoreVerbTests
     /// The profile the rows driven against the <em>committed</em> configuration ask for.
     /// </summary>
     /// <remarks>
-    /// <c>ms-fonts</c> rather than <see cref="Profile"/>, because its FS-13 §2.5 refusal is a
-    /// committed fact and <c>ofl-only</c>'s is not — the class remarks give the reasoning. It is
-    /// also the profile the release threshold is read on (RUBRIC §12, Profile binding).
+    /// <c>ms-fonts</c> rather than <see cref="Profile"/>: it is the profile the release threshold is
+    /// read on (RUBRIC §12, Profile binding).
     /// </remarks>
     private const string CommittedProfile = FontProfile.MsFonts;
 
@@ -127,7 +124,7 @@ public sealed class ScoreVerbTests
             "--corpus",
             corpus.Root,
             "--repo-root",
-            TestCorpus.RepoRoot);
+            corpus.CheckoutWithoutFonts());
 
         // 2, not 1: FS-13 §4.2's gate failure means the corpus said no, and it was never asked.
         // Still 2 after the signature and after the pin, because the reason moved rather than lifted.
@@ -145,10 +142,10 @@ public sealed class ScoreVerbTests
         // the row's actual subject — that a corpus run gets no further than a gate — changing.
         run.Stderr.ShouldNotContain("pins no oracle build", Case.Sensitive);
 
-        // What answers today is the gate behind both: FS-13 §2.5's font-profile lock. `ms-fonts` is
-        // unregistered — its committed lock records no font, because `font-profiles record` refused
-        // on a rig with no Aptos — so nothing may be scored under it.
-        run.Stderr.ShouldContain("FNT003");
+        // What answers today is the gate behind both: FS-13 §2.5's font profile. The committed lock
+        // of `ms-fonts` records its fonts; the fonts are Microsoft's and are in no clone, so until
+        // they are bound nothing may be scored under it.
+        run.Stderr.ShouldContain("FNT001");
         run.Stderr.ShouldContain(CommittedProfile);
     }
 
@@ -165,10 +162,11 @@ public sealed class ScoreVerbTests
         using var stdout = new StringWriter();
         using var stderr = new StringWriter();
 
+        string checkout = corpus.CheckoutWithoutFonts();
         ScoreRun.Outcome outcome = await ScoreRun.ExecuteAsync(
-            TestCorpus.RepoRoot,
+            checkout,
             Committed,
-            TierRoots.PublicOnly(TestCorpus.RepoRoot, Committed, corpus.Root, "temp-corpus"),
+            TierRoots.PublicOnly(checkout, Committed, corpus.Root, "temp-corpus"),
             IsolationPolicy.Public,
             new ScoreRun.Options(CommittedProfile, null),
             stdout,
@@ -181,10 +179,10 @@ public sealed class ScoreVerbTests
         stdout.ToString().ShouldBeEmpty();
 
         // Which gate stops it has moved twice — the signature until RE-1144, the oracle pin until
-        // RE-1143, FS-13 §2.5's profile lock now. What this row is about is unchanged by any of
+        // RE-1143, FS-13 §2.5's font profile now. What this row is about is unchanged by any of
         // that, because all three sit ahead of the first render and the assertion that matters is
         // the counting adapter above.
-        stderr.ToString().ShouldContain("FNT003");
+        stderr.ToString().ShouldContain("FNT001");
         stderr.ToString().ShouldNotContain("rubric.signedDate", Case.Sensitive);
     }
 

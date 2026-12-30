@@ -7,7 +7,7 @@ verified against it. The mechanism — reader, verifier, recorder, font-list has
 
 ```
 ms-fonts/
-  fonts.lock.json      (family, file, sha256) — committed UNREGISTERED, see below
+  fonts.lock.json      (family, file, sha256) for all 39 files — locked, measured
   README.md
 ofl-only/
   fonts.lock.json      (family, file, sha256) for all 32 faces — locked, measured
@@ -28,23 +28,14 @@ face committed here is a red build rather than a surprise in a clone.
 hand-edit that reordered rows or reflowed the indentation is a failure here rather than a diff on
 the next recording that is entirely formatting.
 
-**`ms-fonts` is committed unregistered on purpose.** Its rows are recorded on the licensed Windows
-rig at commissioning (FS-13 §2.1) and only then. Writing plausible file names and hashes into it
-now would make a fabricated record indistinguishable from a measured one — and the lock exists
-precisely so that a font set nobody checked cannot produce a score. A run under it is an
-infrastructure error (§4.2 exit 2), which is the correct state for a rig that has not been
-commissioned.
-
-**It is still unregistered after commissioning, and that is now a measurement.** The rig was
-commissioned on 2026-11-25 (`docs/ops/oracle-rig.md` §1) and the `record` command below was run on
-it. It refused: **`FNT007` — the machine has no `Aptos`**, one of the six families this profile
-requires, and the command writes nothing rather than locking a set that is short of one. That is
-the refusal working as designed; a rig missing a required family would substitute for it in every
-score, and the substitution would be read as an engine result. Registering this profile therefore
-needs the family installed first, and then a re-run of `record` — see `ms-fonts/README.md`. Nothing
-about the rig's own registration depends on it: FS-13 §2.1's font-list hash is over the machine's
-font *directory* and is recorded in `docs/ops/oracle-rig.md` §1, which is a different artefact from
-this per-file lock.
+**`ms-fonts` was recorded on 2026-12-30**, on the licensed Windows rig (FS-13 §2.1) and nowhere else.
+Before that the command refused, because the rig of November had no `Aptos`, one of the six families
+this profile requires: a set that is short of a family would substitute for it in every score, and the
+substitution would be read as an engine result. Office has downloaded that family since, so the lock is
+whole — see `ms-fonts/README.md`. Until somebody binds the fonts on a machine that has them, a run under
+the profile is an infrastructure error (`FNT001`, §4.2 exit 2). The rig's own registration is a
+different record: FS-13 §2.1's font-list hash is over the machine's font *directory* and stands in
+`docs/ops/oracle-rig.md` §1.
 
 **Moving anything here is a procedure, not an edit.** A new face, a re-vendored one, a moved
 upstream pin: re-record on the machine that has the bytes, re-run the fetch, and let the tests say

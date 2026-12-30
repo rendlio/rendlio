@@ -5,7 +5,7 @@ rig. Required families, verbatim from §2.5:
 
 | Family | Typical file names on Windows |
 |---|---|
-| Aptos | `Aptos.ttf`, `Aptos-Bold.ttf`, `Aptos-Italic.ttf`, `Aptos-BoldItalic.ttf` |
+| Aptos | `30153066857.ttf`, `32483553004.ttf`, `26395700251.ttf`, `26205970649.ttf`: Office downloads it and names the files by numbers |
 | Arial | `arial.ttf`, `arialbd.ttf`, `ariali.ttf`, `arialbi.ttf` |
 | Calibri | `calibri.ttf`, `calibrib.ttf`, `calibrii.ttf`, `calibriz.ttf` |
 | Cambria | `cambria.ttc`, `cambriab.ttf`, `cambriai.ttf`, `cambriaz.ttf` |
@@ -13,13 +13,11 @@ rig. Required families, verbatim from §2.5:
 | Times New Roman | `times.ttf`, `timesbd.ttf`, `timesi.ttf`, `timesbi.ttf` |
 
 The file names are what to expect, not what is asserted: the recorder selects by the family each
-file *declares* in its OpenType `name` table (ID 16, else ID 1 — FS-06 §1). The two faces that show
-what that means point opposite ways. `ARIALN.TTF` declares Arial Narrow, which §2.5 does not ask
-for, so it is left out however much the file name looks like Arial's. `seguisb.ttf` declares ID 1
-"Segoe UI Semibold" and ID 16 "Segoe UI", and ID 16 is read first — so **expect it in the lock,
-recorded under Segoe UI**, alongside the four faces the table above names. That is the rule working
-rather than misfiring: ID 16 is the family the engine matches a workbook's request against. Whatever
-the recorder finds is what the lock records, and the lock is not hand-edited afterwards.
+file *declares* in its OpenType `name` table (ID 16, else ID 1 — FS-06 §1). So the lock holds more than
+the four faces the table names: `seguisb.ttf` declares ID 1 "Segoe UI Semibold" and ID 16 "Segoe UI",
+and `ARIALN.TTF` declares "Arial Narrow" and "Arial", and ID 16 is read first. ID 16 is the family the
+engine matches a workbook's request against. Whatever the recorder finds is what the lock records, and
+the lock is not hand-edited afterwards.
 
 ## No Microsoft font binary is ever committed here
 
@@ -28,44 +26,30 @@ permits neither redistribution nor vendoring, and they are already installed on 
 (FS-13 §2.1). What this directory carries is the **record**: file names, sizes and SHA-256s measured
 on that machine.
 
-## State: `unregistered`
+## State: `locked`
 
-`fonts.lock.json` is committed with `"state": "unregistered"` and an empty `fonts` array, and stays
-that way until the rig registration of FS-13 §2.1 has actually happened. That is the honest state,
-not a placeholder: a hash written now would be a fabrication, and a fabricated hash is
-indistinguishable from a measured one to everything downstream. Every attempt to verify or score
-under an unregistered profile is `FNT003`, harness exit 2.
+Recorded on 2026-12-30 on the rig of FS-13 §2.1 (`docs/ops/oracle-rig.md` §1), the computer whose Excel
+prints the PDFs the engine is measured against: 39 files, all six families, `fontListHash`
+`0895639f91c34a1feba4cca12da78c9f79cae362f0047c8cd05965a17edd72e2`. Bound and verified there the same
+day.
 
-**Attempted on the commissioned rig, 2026-11-25 (RE-1143), and refused — so the state stands.**
-The rig of FS-13 §2.1 was registered that day (`docs/ops/oracle-rig.md` §1) and the `record`
-command below was run on it, from both directories, in the documented order. It exited 2 with:
+**Aptos is where the first attempt stopped.** On 2026-11-25 the rig had no file of it, and the command
+refused with `FNT007`. Aptos is not in the Windows font folder on the rig of today either. Office
+downloads it when a workbook asks for it and keeps it in its own folder, one file for each of the four
+styles, version 2.01. So that folder is a third one to record from. It is Office's cache: when Office
+replaces a file there, `bind` says so (`FNT004` or `FNT005`), and the profile is recorded again.
 
-```
-font-profiles: skipped mstmc.ttf (the table directory runs past the end of the file)
-FNT007: profile 'ms-fonts' requires family 'Aptos' and no locked file provides it
-```
+A clone holds none of these fonts. Until they are bound, a run under the profile is `FNT001`, harness
+exit 2.
 
-**`Aptos` is not installed on that machine** — no file in either font directory, no entry under
-either `Fonts` registry key, nothing in Office's private font area. It is the Microsoft 365 default
-face, so its absence is a real gap in the rig's set rather than a quirk of this profile's family
-list, and the command refusing to write is the behaviour described below working exactly as
-intended.
-
-Two things were learned in passing and are recorded rather than acted on here. `mstmc.ttf` in the
-machine-wide directory is unreadable to the table parser and is skipped, which is a warning and not
-a refusal. And the per-user directory holds exactly one file, `Chococooky.ttf`, which is not part of
-a stock Windows 11 + Office install — §2 rule 9 of the rig runbook asks for a stock set audited
-against a clean install of both, so that file is a drift to resolve before this profile is locked.
-Neither affects `docs/ops/oracle-rig.md` §1's registered `fontListHash`, which is taken over the
-machine-wide directory alone.
-
-## Commissioning (the step the rig runbook references)
+## Recording (the step the rig runbook references)
 
 On the rig, in the run profile, with the machine in the state a run will use:
 
 ```powershell
 dotnet run --project tools/font-profiles -- record --profile ms-fonts `
-    --from "$env:LOCALAPPDATA\Microsoft\Windows\Fonts" --from "$env:WINDIR\Fonts"
+    --from "$env:LOCALAPPDATA\Microsoft\Windows\Fonts" --from "$env:WINDIR\Fonts" `
+    --from "$env:LOCALAPPDATA\Microsoft\FontCache\4\CloudFonts\Aptos"
 ```
 
 The per-user directory goes first: a per-user install shadows a machine-wide one on Windows, and
@@ -77,14 +61,14 @@ would be read as an engine result.
 Then:
 
 1. Commit the rewritten `fonts.lock.json` (this file's sibling). The diff IS the registration.
-2. Copy the `fontListHash` the command printed into the machine's row in `docs/ops/oracle-rig.md`,
-   alongside its name, Windows build, Excel build + channel, operator and date. FS-13 §2.1 requires
-   that row and §2.2's `oracle.json` sidecars cross-check against it.
+2. Write the date and the `fontListHash` the command printed into the section above. It is not the
+   font-list hash of `docs/ops/oracle-rig.md` §1, which is over the machine's whole font directory.
 3. Before each run, materialise and check the closed set:
 
 ```powershell
 dotnet run --project tools/font-profiles -- bind --profile ms-fonts `
-    --from "$env:LOCALAPPDATA\Microsoft\Windows\Fonts" --from "$env:WINDIR\Fonts"
+    --from "$env:LOCALAPPDATA\Microsoft\Windows\Fonts" --from "$env:WINDIR\Fonts" `
+    --from "$env:LOCALAPPDATA\Microsoft\FontCache\4\CloudFonts\Aptos"
 dotnet run --project tools/font-profiles -- verify --profile ms-fonts
 ```
 

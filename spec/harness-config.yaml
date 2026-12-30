@@ -37,16 +37,12 @@ oracle:
 #
 # A profile is a named, hash-locked font DIRECTORY: spec/font-profiles/<name>/fonts.lock.json
 # records (family, file, sha256) and tools/font-profiles verifies the materialised directory against
-# it before a run may score. Naming a profile here does NOT make it scorable — ms-fonts is
-# committed `unregistered` until the rig registration of §2.1 records it, and a run under an
-# unverified profile is an infrastructure error (§4.2 exit 2), never a band.
+# it before a run may score. Naming a profile here does NOT make it scorable: a run under a profile
+# whose fonts are not there or do not verify is an infrastructure error (§4.2 exit 2), never a band.
 #
-# ms-fonts IS STILL UNREGISTERED after the 2026-11-27 rig commissioning (RE-1143), and that is a
-# measurement rather than an omission: `font-profiles record` was run on the registered rig and
-# refused with FNT007 — the machine has no `Aptos`, a family §2.5's profile requires. The refusal is
-# the tool working. docs/ops/oracle-rig.md §1 registers the rig's font DIRECTORY and its font-list
-# hash, which is FS-13 §2.1's field and a different thing from this profile's per-file lock; a run
-# under ms-fonts stays an infrastructure error until the family is installed and the lock recorded.
+# Both locks are recorded, ms-fonts since 2026-12-30, and no clone holds the fonts of either.
+# docs/ops/oracle-rig.md §1 registers the rig's font DIRECTORY and its font-list hash, which is FS-13
+# §2.1's field and a different thing from a profile's per-file lock.
 fontProfiles:
   - ms-fonts
   - ofl-only
@@ -101,9 +97,8 @@ release: M1
 # RE-631 that was enforced rather than asked for. It is no longer null, so the rubric-signature
 # gate PASSES. The oracle pin it used to stand in front of is set too — `oracle.build` above,
 # registered at the 2026-11-27 commissioning (RE-1143) — so the next refusal a corpus run meets is
-# the one behind both: the profile lock of §2.5. Under `ms-fonts` that is FNT003, the profile
-# being unregistered; its lock is empty because `font-profiles record` itself refused with FNT007
-# on a rig with no `Aptos` (see the fontProfiles comment above). That order is unchanged and is
+# the one behind both: the font profile of §2.5, FNT001 where its fonts have not been bound or
+# fetched (see the fontProfiles comment above). That order is unchanged and is
 # the point: the signature gate was always ahead of the oracle pin so that an operator could never
 # fix the second and pass the first without anyone reading §12.
 #

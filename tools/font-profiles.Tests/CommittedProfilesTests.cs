@@ -62,27 +62,36 @@ public sealed class CommittedProfilesTests
     }
 
     /// <summary>
-    /// FS-13 §2.5's stock Microsoft set. The lock is committed UNREGISTERED and stays that way in
-    /// this repository: those faces are Microsoft's, they are already on the licensed Windows rig
-    /// (§2.1), and no Microsoft font binary is ever added here. What is committed is the shape of
-    /// the record and the list of families the rig must be able to satisfy.
+    /// FS-13 §2.5's stock Microsoft set, as the licensed Windows rig (§2.1) has it. What is committed
+    /// is the record: names, sizes and hashes. Those faces are Microsoft's, and no Microsoft font
+    /// binary is ever added here.
     /// </summary>
     [Fact]
-    public void Ms_fonts_is_committed_unregistered_and_names_the_2_5_stock_set()
+    public void Ms_fonts_is_locked_and_provides_every_family_2_5_asks_for()
     {
         FontLock msFonts = Load(FontProfile.MsFonts);
 
-        msFonts.State.ShouldBe(FontProfileState.Unregistered);
-        msFonts.Fonts.ShouldBeEmpty();
+        msFonts.State.ShouldBe(FontProfileState.Locked);
         msFonts.RequiredFamilies.ShouldBe(
             ["Aptos", "Arial", "Calibri", "Cambria", "Segoe UI", "Times New Roman"]);
+        msFonts.MissingRequiredFamilies().ShouldBeEmpty();
+        FontLockVerifier.VerifyLock(msFonts).ShouldBeEmpty();
     }
 
+    /// <summary>
+    /// Regular, bold, italic and bold italic of every family. Office downloads the four files of Aptos
+    /// one by one, so a machine can have the family and not its bold.
+    /// </summary>
     [Fact]
-    public void An_unregistered_ms_fonts_may_not_be_scored_under()
+    public void Ms_fonts_locks_at_least_the_four_faces_of_every_family()
     {
-        FontLockVerifier.VerifyLock(Load(FontProfile.MsFonts))
-            .ShouldContain(finding => finding.Code == "FNT003");
+        FontLock msFonts = Load(FontProfile.MsFonts);
+
+        foreach (string family in msFonts.RequiredFamilies)
+        {
+            msFonts.Fonts.Count(font => string.Equals(font.Family, family, StringComparison.Ordinal))
+                .ShouldBeGreaterThanOrEqualTo(4, family);
+        }
     }
 
     /// <summary>

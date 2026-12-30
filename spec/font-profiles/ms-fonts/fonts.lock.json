@@ -1,7 +1,243 @@
 {
   "schemaVersion": 1,
   "profile": "ms-fonts",
-  "state": "unregistered",
+  "state": "locked",
   "requiredFamilies": ["Aptos", "Arial", "Calibri", "Cambria", "Segoe UI", "Times New Roman"],
-  "fonts": []
+  "fonts": [
+    {
+      "family": "Aptos",
+      "file": "26205970649.ttf",
+      "sha256": "7d7ba35b867c5873274466c743a9812c7bca1a0828f137f7697ae311664f41b9",
+      "sizeBytes": 228648
+    },
+    {
+      "family": "Aptos",
+      "file": "26395700251.ttf",
+      "sha256": "888909eceb9acd84157078cc097c11f8a94a34ff3bd3fe08194ce7866f5998d1",
+      "sizeBytes": 227828
+    },
+    {
+      "family": "Aptos",
+      "file": "30153066857.ttf",
+      "sha256": "95980114fcfd42f2f9c446dae429b70582bf2f03097d68433ea9e7d85a49da0b",
+      "sizeBytes": 220792
+    },
+    {
+      "family": "Aptos",
+      "file": "32483553004.ttf",
+      "sha256": "cf4b35ac6d81e0eb42ffa44c3829b710c058de6fa3cf2c7cdad0407e22538877",
+      "sizeBytes": 221372
+    },
+    {
+      "family": "Arial",
+      "file": "ARIALN.TTF",
+      "sha256": "cad552553cf2a75afca01955751aaa115e2a64fd6c6eea42e1fbd236630b7e0a",
+      "sizeBytes": 175956
+    },
+    {
+      "family": "Arial",
+      "file": "ARIALNB.TTF",
+      "sha256": "6c4a4b643461def5411e0217b74a625dcf2fb681252ef5da1db0af4eae80aa7e",
+      "sizeBytes": 180740
+    },
+    {
+      "family": "Arial",
+      "file": "ARIALNBI.TTF",
+      "sha256": "161b859efd20c69ddebb23012a49f4f2030d56a0c1b9bcfd4df753217ce3e358",
+      "sizeBytes": 180084
+    },
+    {
+      "family": "Arial",
+      "file": "ARIALNI.TTF",
+      "sha256": "faf73aa7ce40b77ad19c09507a2263fe3f3ce9fa5642e8a1cd54fb3c9f52d599",
+      "sizeBytes": 181124
+    },
+    {
+      "family": "Arial",
+      "file": "arial.ttf",
+      "sha256": "edfbd22a3d088fc2f5d7c79b8c9c732df6dc878a60f0a80be0f92a3c7a634404",
+      "sizeBytes": 1045956
+    },
+    {
+      "family": "Arial",
+      "file": "arialbd.ttf",
+      "sha256": "4d59199834e7439c67ea4949407639961060b21b173833f566eb60ac6fd8f5af",
+      "sizeBytes": 990008
+    },
+    {
+      "family": "Arial",
+      "file": "arialbi.ttf",
+      "sha256": "d68bdf8ebfe67a72e6db02b104e8062de5e75c358ba9bb7ef5d0e5c70272a1c5",
+      "sizeBytes": 725204
+    },
+    {
+      "family": "Arial",
+      "file": "ariali.ttf",
+      "sha256": "4487a06c1b8de98deb0cab2c04a876cbc8f31b7e397dc1f2b2021c0746321d7c",
+      "sizeBytes": 721916
+    },
+    {
+      "family": "Arial",
+      "file": "ariblk.ttf",
+      "sha256": "10df702864b1f89cb29ba0d6b97c04228338d16807e13e8d8c74b91aba5e5f23",
+      "sizeBytes": 167592
+    },
+    {
+      "family": "Calibri",
+      "file": "calibri.ttf",
+      "sha256": "57e93ff143572bcc092c1f56202d43ddc07bb119aa104c6d7af163470fb551f6",
+      "sizeBytes": 1650632
+    },
+    {
+      "family": "Calibri",
+      "file": "calibrib.ttf",
+      "sha256": "0a8296747536ead27d5f48f67e911cc3b207742b3f704e66995251d12fd422e5",
+      "sizeBytes": 1615616
+    },
+    {
+      "family": "Calibri",
+      "file": "calibrii.ttf",
+      "sha256": "7f150e9eabe5db3e1b0f9469dca5c96176bc2fbb306dc9d48b7029dc69c52763",
+      "sizeBytes": 1202512
+    },
+    {
+      "family": "Calibri",
+      "file": "calibril.ttf",
+      "sha256": "2db491080305b349588b9851fb6fe960eee04cd7c1097784a987287d782f0a54",
+      "sizeBytes": 1441448
+    },
+    {
+      "family": "Calibri",
+      "file": "calibrili.ttf",
+      "sha256": "64ca9b15ca79927c3c4c69094bb41f78e5f0d79e9501d9d381a8794b220eead1",
+      "sizeBytes": 1065868
+    },
+    {
+      "family": "Calibri",
+      "file": "calibriz.ttf",
+      "sha256": "760539bfedbe24e7853ca8a621d9cb1f3de52036c116e81aae36b33c4ab60a7c",
+      "sizeBytes": 1163904
+    },
+    {
+      "family": "Cambria",
+      "file": "cambria.ttc",
+      "sha256": "84e70ccc1664482f4a960442c7a166c91a1b2cf98ff88c33cb73f79403f66d7b",
+      "sizeBytes": 1792664,
+      "collectionFamilies": ["Cambria", "Cambria Math"]
+    },
+    {
+      "family": "Cambria",
+      "file": "cambriab.ttf",
+      "sha256": "6685c657a7e292083e28f19bbf1a1e90509ce3e1130dbc4ed1c62ba3f9140543",
+      "sizeBytes": 841440
+    },
+    {
+      "family": "Cambria",
+      "file": "cambriai.ttf",
+      "sha256": "6905f0ac846d1ec4326cd14a46cb7379204940aa293b098ee4c1a69723bbd165",
+      "sizeBytes": 892620
+    },
+    {
+      "family": "Cambria",
+      "file": "cambriaz.ttf",
+      "sha256": "fa90f376ad37f308a819b341c8185f788d30a1012829278592eab45a41818d1a",
+      "sizeBytes": 856672
+    },
+    {
+      "family": "Segoe UI",
+      "file": "segoeui.ttf",
+      "sha256": "704eada12961a27fd271f7d3b09e2066520e758390c1776744eff430fee30f6e",
+      "sizeBytes": 960076
+    },
+    {
+      "family": "Segoe UI",
+      "file": "segoeuib.ttf",
+      "sha256": "b169e636719880976a97e94e3b1cb3dbe5f4a38eabc037bf9f2a9165154c3ad2",
+      "sizeBytes": 947364
+    },
+    {
+      "family": "Segoe UI",
+      "file": "segoeuii.ttf",
+      "sha256": "f9feaeee8b20751c15700b4fb03571b335f52e91edece7fb7aa1ceaa6eeb0db7",
+      "sizeBytes": 530916
+    },
+    {
+      "family": "Segoe UI",
+      "file": "segoeuil.ttf",
+      "sha256": "0dbddf9e20b2dc0facd568c877aa1155b3597c09a7ca41d00ca580af25d1cc51",
+      "sizeBytes": 910408
+    },
+    {
+      "family": "Segoe UI",
+      "file": "segoeuisl.ttf",
+      "sha256": "288a8e3fcd0f6090881dcc469b557f55e0a85864abe1cc24330bb4f08105f69b",
+      "sizeBytes": 848476
+    },
+    {
+      "family": "Segoe UI",
+      "file": "segoeuiz.ttf",
+      "sha256": "f2ecff1a943929f07a7b872c948b1de57fe688ac7d0bab6fc9f624c95a97dbfe",
+      "sizeBytes": 542460
+    },
+    {
+      "family": "Segoe UI",
+      "file": "seguibl.ttf",
+      "sha256": "bdf29c9b7484c631f19d6ef436a63d15f8a1a82bc856f1a0f6906c41a097d2b1",
+      "sizeBytes": 318948
+    },
+    {
+      "family": "Segoe UI",
+      "file": "seguibli.ttf",
+      "sha256": "6efcb158b0093bdeb6c308a93e10c2240e6510b99b756d9583cb59b7e219aaf9",
+      "sizeBytes": 350732
+    },
+    {
+      "family": "Segoe UI",
+      "file": "seguili.ttf",
+      "sha256": "07bbf002d8dccb6bf7db8e31207076bf357fe92b1e5f82a20d2c941d59ebeb96",
+      "sizeBytes": 458648
+    },
+    {
+      "family": "Segoe UI",
+      "file": "seguisb.ttf",
+      "sha256": "6c3fd894b19950b10c34bf64069ef821eaf2f58f959146306fee5b367472e501",
+      "sizeBytes": 974760
+    },
+    {
+      "family": "Segoe UI",
+      "file": "seguisbi.ttf",
+      "sha256": "16847ed882097cd1c0d45c63b6d75c3021f2133c64db03796f57dac198d0b2ad",
+      "sizeBytes": 456372
+    },
+    {
+      "family": "Segoe UI",
+      "file": "seguisli.ttf",
+      "sha256": "032eb41f836c3d6fd765dc4c287ea87f7f0c392a454ffc58d7e5fbe29d1fee86",
+      "sizeBytes": 465904
+    },
+    {
+      "family": "Times New Roman",
+      "file": "times.ttf",
+      "sha256": "0bf1b21b27b370039b60eca23d532c3fe3fb308750d8f13816db70a6cb666804",
+      "sizeBytes": 1190952
+    },
+    {
+      "family": "Times New Roman",
+      "file": "timesbd.ttf",
+      "sha256": "cb8f85dedb0ab01792baad20da28d26773485ac9c21e112bb5c511a8b2001eee",
+      "sizeBytes": 1170312
+    },
+    {
+      "family": "Times New Roman",
+      "file": "timesbi.ttf",
+      "sha256": "5d78b5c66ac8e9c3fc94bd4ead792e1127f5f3faa29f768ff9b599339afe95bf",
+      "sizeBytes": 904428
+    },
+    {
+      "family": "Times New Roman",
+      "file": "timesi.ttf",
+      "sha256": "11e6aae7436a5f2442eada66493d1767c78dde02acedc0afa6e7d0afeb0f3a14",
+      "sizeBytes": 963084
+    }
+  ]
 }

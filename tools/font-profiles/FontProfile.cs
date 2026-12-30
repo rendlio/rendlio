@@ -14,9 +14,8 @@ internal enum FontProfileState
     Locked,
 
     /// <summary>
-    /// The lock exists, states what the profile must provide, and records no file — the
-    /// <c>ms-fonts</c> case, whose faces are the licensed Windows rig's own installs and are never
-    /// committed here. A run under an unregistered profile is an infrastructure error, never a
+    /// The lock exists, states what the profile must provide, and records no file: nobody has recorded
+    /// it on a machine that has the fonts. A run under an unregistered profile is an infrastructure error, never a
     /// score: an empty closed set renders every workbook in the last-resort font and would report
     /// that as a fidelity result.
     /// </summary>

@@ -230,8 +230,8 @@ jobs:
       # Exit 2 is the answer today and is the intended one. Which gate gives it has moved twice and
       # the ordering has not: the rubric-signature gate answered until RUBRIC §12 was signed on
       # 2026-11-27 (RE-1144), the oracle pin until the rig was commissioned the same day (RE-1143),
-      # and what refuses now is the gate behind both — FS-13 §2.5's font-profile lock, with
-      # `ms-fonts` unregistered (FNT003, its lock records no font). All three refuse every corpus
+      # and what refuses now is the gate behind both — FS-13 §2.5's font profile, whose fonts are not
+      # on this runner (FNT001). All three refuse every corpus
       # file before anything is rendered and the verb says so in one line. The steps below all read
       # the verb's own documents, and on a refusal it writes none — so a blocked run touches neither
       # the baseline nor the marker.

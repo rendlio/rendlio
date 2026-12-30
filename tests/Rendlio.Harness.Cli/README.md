@@ -167,8 +167,8 @@ Eight of the twelve answer a refusal today and that is not the same as being uni
 parse, route and carry their FS section out to the end, and what stops them is a rule or a missing
 precondition rather than a gap. RUBRIC §12's blank signatures were that rule for five of them until
 2026-11-27. §12 is signed now (RE-1144) and FS-13 §2.3's oracle build is pinned (RE-1143), so what
-stops `score`, `pagecount` and both modes of `run` is the gate behind both — FS-13 §2.5's
-font-profile lock, `ms-fonts` being unregistered and its lock recording no font. `rebaseline` has no
+stops `score`, `pagecount` and both modes of `run` in a clone is the gate behind both — FS-13 §2.5's
+font profile, whose fonts are in no clone and have to be bound or fetched first. `rebaseline` has no
 gate behind the signature at all: it compares two exported oracle trees and renders nothing, so what
 it needs is two of them under `oracle/`. `export-benchmarks` refuses an empty run tree for a reason
 of its own (§12 below), `competitors` stops on FS-13 `OPEN-6`'s undecided competitor list, and
@@ -1070,12 +1070,10 @@ carries a threshold.
 
 ### The baseline, and how it gets its first row
 
-`spec/corpus-baseline.json` is committed empty, and that is the honest state rather than a stub: no
-corpus file has ever been scored, because the `ms-fonts` font profile is unregistered (FS-13 §2.5) —
-and before 2026-11-27, because RUBRIC §12 was unsigned and no oracle build was pinned. The first
-population is the first clean run after that lock is recorded — every file comes back `Introduced`,
-every band is recorded, and no row is a regression. Rows are one per `(fileId, profile)`, ordinal, so
-the auto-update diff a reviewer reads shows the bands that moved and not a reshuffle.
+`spec/corpus-baseline.json` holds the rows of `ofl-only`. `ms-fonts` has none yet: its fonts are recorded
+since 2026-12-30, and the first population is the first clean run under them — every file comes back
+`Introduced`, every band is recorded, and no row is a regression. Rows are one per `(fileId, profile)`,
+ordinal, so the auto-update diff a reviewer reads shows the bands that moved and not a reshuffle.
 
 ### The freeze: what enforces it, and what only signals it
 
@@ -1229,9 +1227,9 @@ the moment a workbook has a chart sheet. A hidden oracle sheet is excluded rathe
 
 **What it refuses.** An unsigned RUBRIC §12, before the oracle pin and before any render — the gate
 §10 describes, for the same reason: a `C-SHEET-PAGE-COUNT` is a RUBRIC §3.1 CRITICAL about a corpus
-file. §12 has been signed since 2026-11-27 (RE-1144), so what this verb answers a corpus today is
-the refusal two gates further on, FS-13 §2.5's font-profile lock — `--profile` defaults to
-`ms-fonts` here, which is unregistered. A v1 sidecar (no `sheetPages`) is an `HRN005` and the file is not counted: this verb's
+file. §12 has been signed since 2026-11-27 (RE-1144), so what this verb answers a corpus in a clone
+today is the refusal two gates further on, FS-13 §2.5's font profile — `--profile` defaults to
+`ms-fonts` here, whose fonts have to be bound first. A v1 sidecar (no `sheetPages`) is an `HRN005` and the file is not counted: this verb's
 whole output is the per-sheet comparison, and a file with nothing on the oracle side would otherwise
 print as a file whose sheets all agreed. Exit codes are FS-13 §4.2's — 0 when every compared sheet
 agreed, 1 when one did not or an error-severity diagnostic was recorded, 2 for the refusals that

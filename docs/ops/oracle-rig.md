@@ -16,9 +16,9 @@ workstation, `DEV-PC` — see the workstation ruling in §1. §1 is complete, th
 pinned (FS-13 §2.3), and `oracle.json` sidecars now have something to cross-check against.
 **Registered is not qualified**, in §3's own words: the 72-hour soak (§4) has not been run, in-app
 update suppression (§2 rule 7) has not been applied, the ja-JP proofing pack is not installed (§3
-item 5), the `ms-fonts` profile could not be locked because the machine has no `Aptos`
-(`spec/font-profiles/ms-fonts/README.md`), and profile isolation (§2 rule 4) is met by an exclusive
-lock rather than by a separate profile.
+item 5), and profile isolation (§2 rule 4) is met by an exclusive lock rather than by a separate
+profile. The `ms-fonts` profile, which the first rig could not lock for want of `Aptos`, is locked since
+2026-12-30 (`spec/font-profiles/ms-fonts/README.md`).
 Every one of those is recorded where it belongs rather than waived, and the five unticked boxes in
 §3 are the list.
 
@@ -175,7 +175,7 @@ both last changed on 2026-10-27, before commissioning. Two independent readers a
 or modified**: of the 802 entries in `C:\WINDOWS\Fonts` (hidden and system included), not one carries
 a `LastWriteTime` or a `CreationTime` on or after 2026-11-27; the two newest of either are
 `seguiemj.ttf` and `SegoeIcons.ttf`, both 2026-11-22. And it is not an `Aptos` install — that family,
-whose absence is why `ms-fonts` is unregistered, is still absent. A **removal** is the one shape that
+for want of which `ms-fonts` could not be locked then, was still absent. A **removal** is the one shape that
 would leave no timestamp behind, and it is named here as the shape that has not been excluded rather
 than as what happened. It cannot be settled from this machine as it stands, because what this record
 registers is a *hash* and not a list, so there is no prior list to diff against — a gap worth closing
@@ -1064,10 +1064,9 @@ dotnet run --project tests/Rendlio.Harness.Cli -- run --smoke
 
 Step 4 is the one that is §4.1. Steps 1–3 are preconditions a hosted runner would also have to meet,
 and they are why the gate is not simply "turn the workflow on": the corpus has to arrive, the fonts
-have to arrive, and the oracles need a licensed Excel. **`--smoke` refuses under `ms-fonts` today**
-(`FNT003`, exit 2 — §1's `fontListHash` row and `spec/font-profiles/ms-fonts/README.md` say why
-`Aptos` is the blocker), so a hand run gives the `ofl-only` half of §4.1's "both profiles" and says
-so rather than reporting a pass.
+have to arrive, and the oracles need a licensed Excel. For §4.1's "both profiles" bind `ms-fonts` as
+well, which is possible since 2026-12-30 (`spec/font-profiles/ms-fonts/README.md`); without its fonts
+`--smoke` refuses that half (`FNT001`, exit 2) rather than reporting a pass.
 
 ### 7.7 Result — the whole public corpus under `16.0.20625.20254`, 2026-12-29
 

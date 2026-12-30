@@ -22,9 +22,8 @@ public sealed class CommissioningTests
     private static byte[] Face(string family) => SfntBuilder.Font(SfntBuilder.Windows(16, family));
 
     /// <summary>
-    /// The rig's whole commissioning path. The lock starts in the state this repository commits it
-    /// in — <c>unregistered</c>, no rows — and nothing may be scored under it until a machine has
-    /// been measured.
+    /// The rig's whole commissioning path. The lock starts <c>unregistered</c>, without rows, and nothing
+    /// may be scored under it until a machine has been measured.
     /// </summary>
     [Fact]
     public void The_commissioning_sequence_is_refuse_then_record_bind_and_verify()

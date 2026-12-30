@@ -67,13 +67,10 @@ internal sealed partial class BandBaselineJson : JsonSerializerContext
 /// <see cref="ConfidentialIndex"/> on the YAML side — undeclared keys refused, one finding per
 /// problem — because a field nobody declared in a committed gate input is a field nobody decided
 /// belonged there.</para>
-/// <para><strong>An empty baseline is valid, and is what is committed.</strong> No corpus file has
-/// ever been scored: the <c>ms-fonts</c> font profile is unregistered, so <c>harness score</c>
-/// refuses every corpus file with exit 2 (FS-13 §2.5) and there is no band to record. (Until
-/// 2026-11-27 it refused two gates earlier, on RUBRIC §12's signature and then on the unpinned
-/// oracle build; both were cleared that day.) A reader that treated <c>entries: []</c> as "not configured yet" would
-/// make the first real population indistinguishable from a bug — and the first population is
-/// exactly what the first clean run writes here.</para>
+/// <para><strong>An empty baseline is valid.</strong> It is what a repository starts with. A reader that
+/// treated <c>entries: []</c> as "not configured yet" would make the first real population
+/// indistinguishable from a bug — and the first population is exactly what the first clean run writes
+/// here.</para>
 /// <para><strong>Rows are ordinal by <c>(fileId, profile)</c> on the way out</strong>, whatever order
 /// they arrived in, so that two runs that reach the same conclusion write the same bytes and a
 /// reviewer of the auto-update diff sees the bands that moved rather than a reshuffle.</para>

@@ -21,10 +21,9 @@ namespace Rendlio.Harness.Cli.Tests;
 /// <para><strong>The waiver file and the freeze marker are still empty, and still for their own
 /// reasons</strong> — a waiver today would be two maintainers' signatures for a regression nobody
 /// has seen, and the marker is what a nightly sets. A first population is not a regression.</para>
-/// <para><strong>`ms-fonts` remains unscorable</strong>, so every row here is `ofl-only` and there is
-/// no second column: the profile's lock records no font, `harness score` stops at `FNT003` without
-/// opening a workbook, and registering it needs `Aptos` on the rig (FS-13 §2.5,
-/// <c>spec/font-profiles/ms-fonts/README.md</c>).</para>
+/// <para><strong>Every row here is `ofl-only`</strong> and there is no second column: the fonts of
+/// `ms-fonts` are recorded since 2026-12-30 (<c>spec/font-profiles/ms-fonts/README.md</c>), and no run
+/// has been made with them yet.</para>
 /// </remarks>
 public sealed class GateInputTests
 {
@@ -61,8 +60,8 @@ public sealed class GateInputTests
             .Distinct(StringComparer.Ordinal)
             .ShouldBe(
                 ["ofl-only"],
-                "`ms-fonts` is unregistered, so `harness score` refuses every file under it "
-                    + "(FS-13 §2.5) and there is no second column to record");
+                "no corpus file has been scored under `ms-fonts` (FS-13 §2.5), so there is no "
+                    + "second column to record");
 
         document.Entries
             .Select(entry => entry.RubricVersion)

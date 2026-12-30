@@ -198,25 +198,25 @@ public sealed class PageCountVerbTests
         // dropped the outcome's exit code — would leave this whole file green while
         // `harness pagecount` did nothing at all. ScoreVerbTests holds `score` the same way.
         //
-        // No --profile, so this also runs on DefaultPageCountProfile — `ms-fonts`, whose FS-13 §2.5
-        // lock is committed unregistered, which is why the refusal below is the same on every box.
+        // No --profile, so this also runs on DefaultPageCountProfile — `ms-fonts`, whose fonts are in no
+        // clone. The checkout below has none either, so the refusal is the same on every machine.
         using var corpus = new TestCorpus();
         corpus.WriteValidPublicEntry(Id);
 
         ToolRun run = TestCorpus.Run(
-            "pagecount", "--corpus", corpus.Root, "--repo-root", TestCorpus.RepoRoot);
+            "pagecount", "--corpus", corpus.Root, "--repo-root", corpus.CheckoutWithoutFonts());
 
         run.ExitCode.ShouldBe(Program.ExitInfrastructure);
         run.Stdout.ShouldBeEmpty("a refused run prints no table");
 
         // It refused on the signature until 2026-11-27 and this row asserted that. RUBRIC §12 was
         // signed (RE-1144) and the oracle build pinned at the rig's commissioning (RE-1143), so
-        // what refuses now is the profile lock behind both — asserted together with the absence of
+        // what refuses now is the font profile behind both — asserted together with the absence of
         // the two cleared gates, because the exit code alone cannot tell the three apart.
         run.Stderr.ShouldNotContain("RUBRIC §12", Case.Sensitive);
         run.Stderr.ShouldNotContain("rubric.signedDate", Case.Sensitive);
         run.Stderr.ShouldNotContain("pins no oracle build", Case.Sensitive);
-        run.Stderr.ShouldContain("FNT003");
+        run.Stderr.ShouldContain("FNT001");
         run.Stderr.ShouldContain(Program.DefaultPageCountProfile);
     }
 

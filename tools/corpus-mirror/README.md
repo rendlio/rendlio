@@ -104,10 +104,7 @@ pwsh -File tools/corpus-mirror/flagging-probe.ps1
 ```
 
 It is a **measurement, not a gate**, and it is not scoring: a fidelity number comes out of
-`harness score`, which still refuses every corpus file — RUBRIC §12 was signed on 2026-11-27
-(RE-1144) and the oracle build pinned the same day (RE-1143), so the refusal is now FS-13 §2.5's
-font-profile lock, `ms-fonts` being unregistered — and this probe produces nothing of the kind
-either way. It exits 0 whatever it finds — the
+`harness score`, and this probe produces nothing of the kind. It exits 0 whatever it finds — the
 finding is the output, and every reading it has given is in
 the unpublished corpus-intake record gap-batch-2 §3.1:
 

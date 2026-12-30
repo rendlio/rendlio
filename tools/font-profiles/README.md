@@ -56,10 +56,10 @@ grammar and exits 0.
   where there is one, then reads the materialised directory, and reports every disagreement. Exit 0
   or 2.
 - **`record`** — writes the lock from font files already on this machine. Selects by the family each
-  file *declares* (OpenType `name` ID 16, else ID 1 — FS-06 §1), never by its file name, and the two
-  faces that show why point opposite ways: `ARIALN.TTF` declares Arial Narrow and is left out, while
-  `seguisb.ttf` declares ID 1 "Segoe UI Semibold" and ID 16 "Segoe UI" and so is recorded, under
-  Segoe UI. Refuses to write when the machine lacks a family the profile requires.
+  file *declares* (OpenType `name` ID 16, else ID 1 — FS-06 §1), never by its file name:
+  `seguisb.ttf` declares ID 1 "Segoe UI Semibold" and ID 16 "Segoe UI" and is recorded under
+  Segoe UI, and `ARIALN.TTF` under Arial for the same reason. Refuses to write when the machine lacks
+  a family the profile requires.
 - **`bind`** — resolves the locked files out of local directories, checks every one against the
   lock, and only then copies the set in. Nothing is copied unless everything resolves — including
   the destination, which is refused (`FNT006`) when it still holds a face the lock has since
@@ -108,7 +108,7 @@ opened a workbook.
 ```
 
 - `state` is `locked` or `unregistered`. An unregistered lock states what the profile must provide
-  and records no file — the `ms-fonts` case until the rig registration of FS-13 §2.1. Verifying one
+  and records no file, which `ms-fonts` was until 2026-12-30. Verifying one
   is `FNT003`, whatever its directory holds, because a lock with no rows would otherwise let an
   *empty* directory verify and a run proceed with no font at all.
 - `requiredFamilies` is the FS-13 §2.5 contract, stated separately from the rows because the two
@@ -157,24 +157,25 @@ hash and downloads nothing. `-Force` re-downloads anyway.
 **`ms-fonts`** — recorded on the rig, then bound. The faces never enter this repository.
 
 ```powershell
-# 1. On the licensed Windows rig, at commissioning (FS-13 §2.1):
+# 1. On the licensed Windows rig (FS-13 §2.1). Done on 2026-12-30:
 dotnet run --project tools/font-profiles -- record --profile ms-fonts `
-    --from "$env:LOCALAPPDATA\Microsoft\Windows\Fonts" --from "$env:WINDIR\Fonts"
-# -> writes spec/font-profiles/ms-fonts/fonts.lock.json, state "locked". Commit it, and copy the
-#    printed fontListHash into the machine's row in docs/ops/oracle-rig.md.
+    --from "$env:LOCALAPPDATA\Microsoft\Windows\Fonts" --from "$env:WINDIR\Fonts" `
+    --from "$env:LOCALAPPDATA\Microsoft\FontCache\4\CloudFonts\Aptos"
+# -> writes spec/font-profiles/ms-fonts/fonts.lock.json, state "locked". Commit it, with the printed
+#    fontListHash in spec/font-profiles/ms-fonts/README.md.
 
 # 2. On any machine that carries the same installs, before a run:
 dotnet run --project tools/font-profiles -- bind --profile ms-fonts `
-    --from "$env:LOCALAPPDATA\Microsoft\Windows\Fonts" --from "$env:WINDIR\Fonts"
+    --from "$env:LOCALAPPDATA\Microsoft\Windows\Fonts" --from "$env:WINDIR\Fonts" `
+    --from "$env:LOCALAPPDATA\Microsoft\FontCache\4\CloudFonts\Aptos"
 dotnet run --project tools/font-profiles -- verify --profile ms-fonts
 ```
 
 The per-user directory is passed first deliberately: on Windows a per-user install shadows a
-machine-wide one, and which of the two a run used has to be the operator's decision.
+machine-wide one, and which of the two a run used has to be the operator's decision. The last folder is
+where Office keeps the Aptos it downloads.
 
-Until step 1 has happened on a real machine, `spec/font-profiles/ms-fonts/fonts.lock.json` stays
-committed as `"state": "unregistered"` with an empty `fonts` array. That is not a placeholder to be
-filled in with plausible values — a fabricated hash would be indistinguishable from a measured one,
+The lock is never filled in by hand: a fabricated hash would be indistinguishable from a measured one,
 and the lock exists precisely so that a font set nobody checked cannot produce a score.
 
 ## What this tool does not do

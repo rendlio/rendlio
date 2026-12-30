@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using Rendlio.Tools.FontProfiles;
 
 namespace Rendlio.Harness.Cli.Tests;
 
@@ -67,6 +68,32 @@ internal sealed class TestCorpus : IDisposable
     /// stand-ins for them.
     /// </summary>
     internal static string RepoRoot { get; } = LocateRepoRoot();
+
+    /// <summary>
+    /// The committed files the harness reads before it needs a font, in a folder without the fonts.
+    /// </summary>
+    /// <remarks>
+    /// <c>fonts/</c> is git-ignored, and a machine that has bound a profile passes the gate at which a
+    /// fresh clone stops. A row about what the committed files answer asks here, where the answer is the
+    /// same on every machine.
+    /// </remarks>
+    /// <returns>The folder, inside this corpus' own.</returns>
+    internal string CheckoutWithoutFonts()
+    {
+        string checkout = Path.Combine(Root, "checkout");
+        foreach (string file in (string[])
+        [
+            "spec/harness-config.yaml", "spec/features.yaml", "docs/RUBRIC.md", "docs/ops/rebaseline-log.md",
+            .. FontProfile.All.Select(FontProfile.LockPath),
+        ])
+        {
+            string target = Path.Combine(checkout, file);
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Copy(Path.Combine(RepoRoot, file), target);
+        }
+
+        return checkout;
+    }
 
     /// <summary>A sidecar that satisfies every rule of §1.3, for the caller to break one field of.</summary>
     /// <param name="id">The corpus id, which must equal the entry directory's name.</param>
