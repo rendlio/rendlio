@@ -215,27 +215,6 @@ public sealed class FirstPageTableTests
     }
 
     /// <summary>
-    /// The nightly measures a checkout, which is without the formula library. A table taken with it would make every
-    /// night red, so such a run is refused before it measures anything.
-    /// </summary>
-    [Theory]
-    [InlineData("data/benchmarks", true, Program.ExitInfrastructure)]
-    [InlineData("data/benchmarks", false, Program.ExitPass)]
-    [InlineData("artifacts/page-1", true, Program.ExitPass)]
-    public async Task The_published_table_is_taken_without_the_formula_library(string folder, bool library, int expected)
-    {
-        using var repo = new SyntheticRepo(signed: true);
-        repo.WriteEntry(Id, SyntheticRepo.IdenticalPair);
-        string table = Path.Combine(repo.Root, folder.Replace('/', Path.DirectorySeparatorChar));
-
-        (int exit, _, string stderr) = await repo.Score(table: table, formulaLibrary: library);
-
-        exit.ShouldBe(expected, stderr);
-        File.Exists(Path.Combine(table, FirstPageTable.JsonFileName)).ShouldBe(expected == Program.ExitPass);
-        stderr.Contains("formula library", StringComparison.Ordinal).ShouldBe(expected != Program.ExitPass);
-    }
-
-    /// <summary>
     /// The file from GitHub goes without a few of the workbooks, and names them. A run over it says which ones it leaves
     /// out and compares the rest; one that is missing and not named makes it red, and so does one that is named, there
     /// and worse.
@@ -282,6 +261,27 @@ public sealed class FirstPageTableTests
         stderr.ShouldContain("has a row for every public test workbook");
         Directory.Exists(published).ShouldBeFalse();
         (await repo.Score(table: Path.Combine(repo.Root, "artifacts", "page-1"))).Exit.ShouldBe(Program.ExitPass);
+    }
+
+    /// <summary>
+    /// The nightly measures a checkout, which is without the formula library. A table taken with it would make every
+    /// night red, so such a run is refused before it measures anything.
+    /// </summary>
+    [Theory]
+    [InlineData("data/benchmarks", true, Program.ExitInfrastructure)]
+    [InlineData("data/benchmarks", false, Program.ExitPass)]
+    [InlineData("artifacts/page-1", true, Program.ExitPass)]
+    public async Task The_published_table_is_taken_without_the_formula_library(string folder, bool library, int expected)
+    {
+        using var repo = new SyntheticRepo(signed: true);
+        repo.WriteEntry(Id, SyntheticRepo.IdenticalPair);
+        string table = Path.Combine(repo.Root, folder.Replace('/', Path.DirectorySeparatorChar));
+
+        (int exit, _, string stderr) = await repo.Score(table: table, formulaLibrary: library);
+
+        exit.ShouldBe(expected, stderr);
+        File.Exists(Path.Combine(table, FirstPageTable.JsonFileName)).ShouldBe(expected == Program.ExitPass);
+        stderr.Contains("formula library", StringComparison.Ordinal).ShouldBe(expected != Program.ExitPass);
     }
 
     /// <summary>
