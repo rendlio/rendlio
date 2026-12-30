@@ -7,7 +7,10 @@ using Rendlio.Harness.Pipeline;
 
 namespace Rendlio.Harness.RealWorkbooks;
 
-/// <summary>Where the workbooks lie that are not in the repository; <c>groups.json</c> in the store.</summary>
+/// <summary>
+/// Where the workbooks lie that are not in the repository; <c>groups.json</c> in the store. A folder that is not a
+/// whole path is one inside the store.
+/// </summary>
 /// <param name="Corpus">The public test workbooks: a folder each, with <c>workbook.*</c> and <c>meta.yaml</c>.</param>
 /// <param name="Gallery">Templates saved from Excel's gallery, or null. They become counts and nothing else.</param>
 /// <param name="Private">Somebody's own workbooks, or null. Counts as well.</param>
@@ -51,6 +54,9 @@ internal sealed record Store(string Root, string Output)
 
     internal string LookPage => Path.Combine(Output, "index.html");
 
+    /// <summary>What a run says, as a page: a run on GitHub shows it.</summary>
+    internal string Summary => Path.Combine(Output, "summary.md");
+
     internal string ExcelFolder(string id) => Path.Combine(Root, "excel", id);
 
     internal string OurFolder(string id) => Path.Combine(Output, "ours", id);
@@ -68,6 +74,7 @@ internal sealed record Store(string Root, string Output)
         string file = Path.Combine(Root, "groups.json");
         GroupFolders folders = Read<GroupFolders>(file)
             ?? throw new StoreException("There is no " + file + ". It says where the workbooks lie; {} in it means: only our own.");
+        folders = new GroupFolders(Whole(folders.Corpus), Whole(folders.Gallery), Whole(folders.Private));
         foreach (string folder in new[] { folders.Corpus, folders.Gallery, folders.Private }.OfType<string>())
         {
             if (!Directory.Exists(folder))
@@ -77,6 +84,8 @@ internal sealed record Store(string Root, string Output)
         }
 
         return folders;
+
+        string? Whole(string? folder) => folder is null ? null : Path.Combine(Root, folder);
     }
 
     /// <summary>

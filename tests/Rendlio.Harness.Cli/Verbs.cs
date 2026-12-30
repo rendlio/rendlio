@@ -180,6 +180,11 @@ internal static class Verbs
     /// <summary>A second directory for <c>score</c>'s page-1 table, e.g. <c>data/benchmarks</c>.</summary>
     internal const string TableOption = "--table";
 
+    /// <summary>
+    /// Makes one question of <c>score</c>'s exit code: is a file worse than in the published page-1 table?
+    /// </summary>
+    internal const string NoWorseOption = "--no-worse";
+
     /// <summary>FS-13 §3 step 3's per-sheet page-count comparison, with no rasterisation.</summary>
     internal const string PageCountVerb = "pagecount";
 
@@ -287,9 +292,10 @@ internal static class Verbs
                 new(IdsOption, OptionArity.List, Required: false),
                 new(JobsOption, OptionArity.Single, Required: false),
                 new(TableOption, OptionArity.Single, Required: false),
+                new(NoWorseOption, OptionArity.Flag, Required: false),
             ],
             "Steps 1-6 for the given files (FS-13 §3) and the page-1 table (§3.2); --table also writes it to a"
-                + " directory.",
+                + " directory, --no-worse fails only when a file is worse than in the published table.",
             Implemented: true),
         new(
             PageCountVerb,

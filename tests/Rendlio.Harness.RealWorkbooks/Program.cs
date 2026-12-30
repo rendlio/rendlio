@@ -12,7 +12,7 @@ internal static class Program
 {
     private const string Usage = """
         real-workbooks plan    --store <dir> --out <dir> [--only <id>,...]
-        real-workbooks measure --store <dir> --out <dir> [--only <id>,...] [--parallel <n>] [--publish [--fewer]]
+        real-workbooks measure --store <dir> --out <dir> [--only <id>,...] [--parallel <n>] [--publish [--fewer]] [--no-worse]
         """;
 
     /// <summary>A workbook that takes longer is not measured, and said to be so.</summary>
@@ -24,7 +24,7 @@ internal static class Program
         var options = new Dictionary<string, string>(StringComparer.Ordinal);
         for (int at = 1; at < args.Length; at++)
         {
-            bool isSwitch = args[at] is "--publish" or "--fewer";
+            bool isSwitch = args[at] is "--publish" or "--fewer" or "--no-worse";
             if (!isSwitch && (at + 1 >= args.Length || args[at] is not ("--store" or "--out" or "--only" or "--parallel" or "--id")))
             {
                 Console.Error.WriteLine(Usage);
@@ -142,13 +142,14 @@ internal static class Program
         }
 
         // One that has no PDF or fails takes the total away if the number is made of it, and nothing else.
-        bool complete = HasWhatIsAskedFor(workbooks, only, [.. waiting, .. failed]);
+        string[] missing = [.. waiting, .. failed];
+        bool complete = HasWhatIsAskedFor(workbooks, only, missing);
         bool said = Report(
             store,
-            [.. chosen.Where(workbook => !failed.Contains(workbook.Id, StringComparer.Ordinal))],
+            [.. chosen.Where(workbook => !missing.Contains(workbook.Id, StringComparer.Ordinal))],
+            [.. workbooks.Where(workbook => Workbook.IsPublic(workbook.Group) && missing.Contains(workbook.Id, StringComparer.Ordinal))],
             only is null && complete,
-            options.ContainsKey("--publish"),
-            options.ContainsKey("--fewer"));
+            options);
         return said && complete ? 0 : 1;
     }
 
@@ -213,8 +214,16 @@ internal static class Program
     }
 
     /// <summary>Writes the page to look at and says what moved.</summary>
-    /// <returns>Whether everything that was asked for was done: the publishing, too.</returns>
-    private static bool Report(Store store, IReadOnlyList<Workbook> measured, bool whole, bool publish, bool fewer)
+    /// <returns>
+    /// Whether everything that was asked for was done: the publishing, too, and that nothing is worse than the
+    /// published table.
+    /// </returns>
+    private static bool Report(
+        Store store,
+        IReadOnlyList<Workbook> measured,
+        IReadOnlyList<Workbook> missing,
+        bool whole,
+        Dictionary<string, string> options)
     {
         List<WorkbookResult> results =
             [.. measured.Select(workbook => Store.Read<WorkbookResult>(ResultFile(store, workbook.Id))!)];
@@ -228,8 +237,17 @@ internal static class Program
         PublishedTable? before = Store.Read<PublishedTable>(Path.Combine(Store.Benchmarks, "real-files.json"));
         Store.WriteText(store.LookPage, LookPage.Html(store, results, seen, day, whole));
 
+        IReadOnlyList<string> moved = Movement.Of(before, table, whole);
+        bool noWorse = options.ContainsKey("--no-worse");
+        IReadOnlyList<string> worse =
+        [
+            .. Movement.Worse(before, table, everything: !options.ContainsKey("--only")),
+            .. missing.Select(static workbook => workbook.Id + ": not measured"),
+            .. (string[])(noWorse && before is null ? ["there is no published table to be measured by"] : []),
+        ];
+        Store.WriteText(store.Summary, Movement.Markdown(moved, worse));
         Console.WriteLine();
-        foreach (string line in Movement.Of(before, table, whole))
+        foreach (string line in moved.Concat(Movement.Said(worse)))
         {
             Console.WriteLine(line);
         }
@@ -246,13 +264,13 @@ internal static class Program
         }
 
         Console.WriteLine("The page to look at: " + store.LookPage);
-        if (!publish)
+        if (!options.ContainsKey("--publish"))
         {
-            return true;
+            return worse.Count == 0 || !noWorse;
         }
 
         IReadOnlyList<string> gone = Movement.Gone(before, table);
-        if (!whole || (gone.Count > 0 && !fewer))
+        if (!whole || (gone.Count > 0 && !options.ContainsKey("--fewer")))
         {
             Console.Error.WriteLine("Not published: " + (whole
                 ? "the table that is there has more than was measured now (" + string.Join(", ", gone) + "). If they are meant to be gone: --fewer."

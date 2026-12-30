@@ -1,10 +1,86 @@
 using System.Globalization;
+using Rendlio.Harness.Pipeline;
 
 namespace Rendlio.Harness.RealWorkbooks;
 
 /// <summary>What a run says beside the published table: the number before and after, and what moved it.</summary>
 internal static class Movement
 {
+    private const string Meant =
+        "If that is meant, publish the table with the change: tools/real-workbooks/run.ps1 -Store <folder> -Publish";
+
+    /// <summary>
+    /// What is worse than the published table, a line for each workbook. It is what makes a run with
+    /// <c>--no-worse</c> red.
+    /// </summary>
+    /// <remarks>
+    /// Page by page: one spoiled page among a thousand does not move the number of its workbook. A page may lose
+    /// what nobody sees (<see cref="PageLikeness.Unseen"/>), a word may not be lost at all. A workbook that the
+    /// table does not have, or that Excel does not print, cannot be worse than it.
+    /// </remarks>
+    /// <param name="before">The published table, or null when there is none yet.</param>
+    /// <param name="now">What was measured.</param>
+    /// <param name="everything">Whether that was meant to be everything in the store, and not some workbooks by name.</param>
+    /// <returns>The lines, in the order of the table; none when nothing is worse.</returns>
+    internal static IReadOnlyList<string> Worse(PublishedTable? before, PublishedTable now, bool everything)
+    {
+        ArgumentNullException.ThrowIfNull(now);
+        if (before is null)
+        {
+            return [];
+        }
+
+        var old = before.Workbooks
+            .Where(static workbook => workbook.Likeness is not null)
+            .ToDictionary(static workbook => workbook.Id, StringComparer.Ordinal);
+        List<string> lines = [];
+        foreach (PublishedWorkbook workbook in now.Workbooks.Where(static workbook => workbook.Likeness is not null))
+        {
+            if (old.TryGetValue(workbook.Id, out PublishedWorkbook? was) && Losses(was, workbook) is { Count: > 0 } losses)
+            {
+                lines.Add(workbook.Id + ": " + string.Join(", ", losses));
+            }
+        }
+
+        // Nothing measured is nothing worse, and must not pass for that. A store without the public ones is one
+        // with ours only.
+        lines.AddRange(((Group[])[Group.Ours, Group.Corpus])
+            .Where(group => everything && Count(now, group) < Count(before, group) && (group == Group.Ours || Count(now, group) > 0))
+            .Select(group => Table.Name(group) + ": " + Count(before, group) + " in the table, " + Count(now, group) + " now"));
+        return lines;
+    }
+
+    /// <summary>What is worse, for whoever ran it.</summary>
+    /// <param name="worse">The lines of <see cref="Worse"/>.</param>
+    /// <returns>Nothing when nothing is.</returns>
+    internal static IReadOnlyList<string> Said(IReadOnlyList<string> worse)
+    {
+        ArgumentNullException.ThrowIfNull(worse);
+
+        return worse.Count == 0
+            ? []
+            : ["Worse than the published table:", .. worse.Select(static line => "  " + line), Meant];
+    }
+
+    /// <summary>The same as a page of Markdown: what is worse first, then the numbers and what moved.</summary>
+    /// <param name="moved">The lines of <see cref="Of"/>.</param>
+    /// <param name="worse">The lines of <see cref="Worse"/>.</param>
+    /// <returns>The page.</returns>
+    internal static string Markdown(IReadOnlyList<string> moved, IReadOnlyList<string> worse)
+    {
+        ArgumentNullException.ThrowIfNull(moved);
+        ArgumentNullException.ThrowIfNull(worse);
+
+        return "## How alike the pages are to Excel's\n\n"
+            + (worse.Count == 0
+                ? "No page is worse than in the published table.\n"
+                : "**Worse than the published table: " + worse.Count + ".**\n\n" + Block(worse) + "\n" + Meant + "\n")
+            + "\n" + Block(moved);
+
+        // As it stands: the lines hold names of sheets, and Markdown would act on what is in them.
+        static string Block(IEnumerable<string> lines) => "```text\n" + string.Join('\n', lines) + "\n```\n";
+    }
+
     /// <summary>The lines a run ends with.</summary>
     /// <param name="before">The published table, or null when there is none yet.</param>
     /// <param name="now">What was measured.</param>
@@ -34,7 +110,13 @@ internal static class Movement
                 .OrderBy(static one => one.workbook.Likeness - one.Item1.Likeness)
                 .ThenBy(static one => one.workbook.Id, StringComparer.Ordinal),
         ];
-        lines.AddRange(moved.Select(static one => Line(one.Was, one.Is)));
+        lines.AddRange(moved.Where(static one => !HasSameNumbers(one.Was, one.Is)).Select(static one => Line(one.Was, one.Is)));
+        string[] pages = [.. moved.Where(static one => HasSameNumbers(one.Was, one.Is)).Select(static one => one.Is.Id)];
+        if (pages.Length > 0)
+        {
+            lines.Add("  moved   single pages of " + string.Join(", ", pages));
+        }
+
         if (moved.Count == 0)
         {
             lines.Add(whole && Compared(before).All(Compared(now).Contains)
@@ -73,8 +155,11 @@ internal static class Movement
         string[] added = before is null ? [] : [.. Compared(now).Except(Compared(before), StringComparer.Ordinal)];
         if (missing.Length > 0)
         {
-            lines.Add("No total, because these are in the published table and were not measured now: "
-                + string.Join(", ", missing));
+            // A store without the public ones is one with ours only: 41 names would say less.
+            lines.Add(Count(now, Group.Corpus) == 0 && Count(before!, Group.Corpus) == missing.Length
+                ? "No total, because the public test workbooks were not measured now."
+                : "No total, because these are in the published table and were not measured now: "
+                    + string.Join(", ", missing));
         }
         else
         {
@@ -110,6 +195,11 @@ internal static class Movement
         table.Workbooks.Where(static workbook => workbook.Likeness is not null).Select(static workbook => workbook.Id);
 
     private static bool IsSame(PublishedWorkbook was, PublishedWorkbook now) =>
+        HasSameNumbers(was, now)
+        && was.Pages.Count == now.Pages.Count
+        && was.Pages.All(sheet => now.Pages.TryGetValue(sheet.Key, out string? pages) && pages == sheet.Value);
+
+    private static bool HasSameNumbers(PublishedWorkbook was, PublishedWorkbook now) =>
         was.Likeness == now.Likeness
         && was.ExcelPages == now.ExcelPages
         && was.OurPages == now.OurPages
@@ -141,6 +231,63 @@ internal static class Movement
 
         return "  " + kind + "  " + now.Id + "  " + string.Join(", ", parts);
     }
+
+    private static List<string> Losses(PublishedWorkbook was, PublishedWorkbook now)
+    {
+        List<string> losses = [];
+        if (was.Pages.Count == now.Pages.Count && was.Pages.Keys.All(now.Pages.ContainsKey))
+        {
+            (string Sheet, int Page, double Was, double? Is)[] pages =
+                [.. was.Pages.SelectMany(sheet => Pages(sheet.Key, sheet.Value, now.Pages[sheet.Key]))];
+            if (pages.Length > 0)
+            {
+                (string sheet, int page, double before, double? after) = pages.MaxBy(static page => page.Was - (page.Is ?? 0.0));
+                losses.Add("page " + page + " of '" + sheet + "' " + Table.Number(before) + " -> "
+                    + (after is null ? "missing" : Table.Number(after))
+                    + (pages.Length > 1 ? " and " + (pages.Length - 1) + " more pages" : string.Empty));
+            }
+        }
+        else if (PageLikeness.IsWorse(was.Likeness ?? 0.0, now.Likeness ?? 0.0))
+        {
+            // The pages could be told apart by sheet in one of the two and not in the other.
+            losses.Add(Table.Number(was.Likeness) + " -> " + Table.Number(now.Likeness));
+        }
+
+        int unpaired = Unpaired(now);
+        if (unpaired > Unpaired(was))
+        {
+            losses.Add("pages missing or too many " + Unpaired(was) + " -> " + unpaired);
+        }
+
+        int words = now.WordsMissing + now.WordsExtra;
+        if (words > was.WordsMissing + was.WordsExtra)
+        {
+            losses.Add("words missing or too many " + (was.WordsMissing + was.WordsExtra) + " -> " + words);
+        }
+
+        return losses;
+    }
+
+    // The pages of one sheet that were beside Excel's in the table and are less alike now, or gone.
+    private static IEnumerable<(string Sheet, int Page, double Was, double? Is)> Pages(string sheet, string was, string now)
+    {
+        double?[] before = Likenesses(was);
+        double?[] after = Likenesses(now);
+        for (int at = 0; at < before.Length; at++)
+        {
+            double? left = at < after.Length ? after[at] : null;
+            if (before[at] is { } then && PageLikeness.IsWorse(then, left ?? 0.0))
+            {
+                yield return (sheet, at + 1, then, left);
+            }
+        }
+    }
+
+    private static double?[] Likenesses(string pages) =>
+        [.. pages.Split(' ').Select(static page => page == "-" ? (double?)null : double.Parse(page, CultureInfo.InvariantCulture))];
+
+    private static int Unpaired(PublishedWorkbook workbook) =>
+        workbook.Pages.Values.Sum(static pages => pages.Split(' ').Count(static page => page == "-"));
 
     private static int Wrong(PublishedWorkbook workbook) =>
         Math.Abs(workbook.OurPages - workbook.ExcelPages) + workbook.WordsMissing + workbook.WordsExtra;

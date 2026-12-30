@@ -173,6 +173,101 @@ public sealed partial class RealWorkbooksTests
             .ShouldBe(["  worse   loan-plan-fr  50.0 -> 50.0, pages 1 -> 2 (Excel 1)"]);
     }
 
+    /// <summary>What a run on GitHub ends red for: the number of a long workbook does not show one page of it.</summary>
+    [Fact]
+    public void One_spoiled_page_is_worse_where_the_number_of_its_workbook_stands_still()
+    {
+        WorkbookResult result = Result("price-list", Group.Ours) with { Pages = [.. Enumerable.Range(1, 2000).Select(At)] };
+        PublishedTable before = Published(result);
+        PublishedTable spoiled = Published(result with { Pages = [.. result.Pages.Select(static page => page.Page == 17 ? page with { Likeness = 3.0 } : page)] });
+        PublishedTable gone = Published(result with { Pages = [.. result.Pages.Select(static page => page.Page > 1998 ? page with { Ours = null, Likeness = 0.0 } : page)] });
+
+        spoiled.Workbooks[0].Likeness.ShouldBe(before.Workbooks[0].Likeness, "or this says nothing");
+        Movement.Worse(before, spoiled, everything: true).ShouldBe(["price-list: page 17 of 'S' 50.0 -> 3.0"]);
+        Movement.Of(before, spoiled, whole: false).ShouldBe(["  moved   single pages of price-list"]);
+        Movement.Worse(before, gone, everything: true)
+            .ShouldBe(["price-list: page 1999 of 'S' 50.0 -> missing and 1 more pages, pages missing or too many 0 -> 2"]);
+        Movement.Worse(before, before, everything: true).ShouldBeEmpty();
+        Movement.Worse(spoiled, before, everything: true).ShouldBeEmpty("better is not worse");
+        Movement.Worse(null, spoiled, everything: true).ShouldBeEmpty("there is nothing to be worse than");
+
+        static PageResult At(int page) => new("S", page, page, page, 50.0, 0, 0);
+    }
+
+    [Theory]
+    [InlineData(49.5, 0, 0, null)]
+    [InlineData(49.4, 0, 0, "page 1 of 'S' 50.0 -> 49.4")]
+    [InlineData(50.0, 1, 0, "words missing or too many 0 -> 1")]
+    [InlineData(60.0, 0, 2, "words missing or too many 0 -> 2")]
+    public void A_page_may_lose_what_nobody_sees_and_no_word(double likeness, int missing, int extra, string? said)
+    {
+        WorkbookResult result = Result("invoice", Group.Ours) with { Pages = [Page(50.0)] };
+
+        IReadOnlyList<string> worse = Movement.Worse(
+            Published(result),
+            Published(result with { Pages = [Page(likeness)], WordsMissing = missing, WordsExtra = extra }),
+            everything: true);
+
+        worse.ShouldBe(said is null ? [] : ["invoice: " + said]);
+    }
+
+    [Fact]
+    public void A_page_too_many_is_worse_and_a_sheet_under_another_name_is_not()
+    {
+        WorkbookResult result = Result("invoice", Group.Ours) with { Pages = [Page(50.0)] };
+        PublishedTable before = Published(result);
+
+        Movement.Worse(before, Published(result with { Pages = [Page(50.0), Page(0.0) with { Page = 2, Excel = null }] }), everything: true)
+            .ShouldBe(["invoice: pages missing or too many 0 -> 1"]);
+        Movement.Worse(before, Published(result with { Pages = [Page(50.0) with { Sheet = null }] }), everything: true).ShouldBeEmpty();
+        Movement.Worse(before, Published(result with { Pages = [Page(20.0) with { Sheet = null }] }), everything: true)
+            .ShouldBe(["invoice: 50.0 -> 20.0"]);
+    }
+
+    /// <summary>A run that finds no workbook ends red, and one over some of them by name is asked about those only.</summary>
+    [Fact]
+    public void Nothing_measured_does_not_pass_for_nothing_worse()
+    {
+        PublishedTable table = Published(
+            Result("invoice", Group.Ours), Result("survey", Group.Ours), Result("PUB-0001", Group.Corpus), Result("PUB-0002", Group.Corpus));
+
+        Movement.Worse(table, Published(), everything: true).ShouldBe(["Our own, made in Excel: 2 in the table, 0 now"]);
+        Movement.Worse(table, Published(Result("invoice", Group.Ours), Result("survey", Group.Ours)), everything: true)
+            .ShouldBeEmpty("a store may be without the public ones");
+        Movement.Worse(table, Published(Result("invoice", Group.Ours), Result("survey", Group.Ours), Result("PUB-0002", Group.Corpus)), everything: true)
+            .ShouldBe(["Public test workbooks with something on them: 2 in the table, 1 now"]);
+        Movement.Worse(table, Published(Result("invoice", Group.Ours)), everything: false).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_store_without_the_public_ones_says_so_and_does_not_name_them()
+    {
+        PublishedTable table = Published(Result("invoice", Group.Ours), Result("PUB-0001", Group.Corpus), Result("PUB-0002", Group.Corpus));
+
+        Movement.Of(table, Published(Result("invoice", Group.Ours)), whole: true).ShouldBe(
+        [
+            "No total, because the public test workbooks were not measured now.",
+            "  Our own, made in Excel: 50.0 -> 50.0 over 1",
+            "  Public test workbooks with something on them: - over 0 (the published table has 2)",
+            "None of those that were measured differs from the published table.",
+        ]);
+    }
+
+    [Fact]
+    public void The_page_of_a_run_says_first_what_is_worse()
+    {
+        string[] moved = ["Likeness 50.0 -> 49.0 over 2 workbooks"];
+
+        Movement.Markdown(moved, []).ShouldBe(
+            "## How alike the pages are to Excel's\n\nNo page is worse than in the published table.\n\n```text\n" + moved[0] + "\n```\n");
+        string red = Movement.Markdown(moved, ["invoice: page 1 of 'S' 50.0 -> 3.0"]);
+        red.ShouldContain("**Worse than the published table: 1.**\n\n```text\ninvoice: page 1 of 'S' 50.0 -> 3.0\n```\n");
+        red.IndexOf("invoice", StringComparison.Ordinal).ShouldBeLessThan(red.IndexOf(moved[0], StringComparison.Ordinal));
+        red.ShouldContain("-Publish");
+        Movement.Said([]).ShouldBeEmpty();
+        Movement.Said(["invoice: x"]).Take(2).ShouldBe(["Worse than the published table:", "  invoice: x"]);
+    }
+
     [Fact]
     public void Two_means_over_different_workbooks_are_not_put_beside_each_other()
     {
@@ -233,6 +328,12 @@ public sealed partial class RealWorkbooksTests
 
             File.WriteAllText(Path.Combine(folder, "groups.json"), "{ \"corpus\": \"/no/such/folder\" }");
             Should.Throw<StoreException>(store.Folders).Message.ShouldContain("/no/such/folder");
+
+            // What fetch.ps1 puts there: the workbooks lie in the store itself, wherever that is.
+            File.WriteAllText(Path.Combine(folder, "groups.json"), "{ \"corpus\": \"public\" }");
+            Should.Throw<StoreException>(store.Folders).Message.ShouldContain(Path.Combine(folder, "public"));
+            Directory.CreateDirectory(Path.Combine(folder, "public"));
+            store.Folders().ShouldBe(new GroupFolders(Path.Combine(folder, "public"), null, null));
 
             File.WriteAllText(Path.Combine(folder, "groups.json"), "{}");
             store.Folders().ShouldBe(new GroupFolders(null, null, null));

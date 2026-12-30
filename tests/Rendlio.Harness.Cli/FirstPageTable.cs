@@ -321,6 +321,39 @@ internal sealed record FirstPageTable(
         return lines;
     }
 
+    /// <summary>What is worse than in another table, a line for each file; what makes <c>--no-worse</c> red.</summary>
+    /// <remarks>
+    /// Page 1 may lose what nobody sees (<see cref="PageLikeness.Unseen"/>). A page, a word or a band may not be
+    /// lost at all, and a file that was compared has to be compared again.
+    /// </remarks>
+    /// <param name="before">The other table.</param>
+    /// <param name="everything">Whether this run was asked about all files, so that one it does not have is missing.</param>
+    /// <returns>The lines, by id; none when nothing is worse.</returns>
+    internal IReadOnlyList<string> Worse(FirstPageTable before, bool everything)
+    {
+        ArgumentNullException.ThrowIfNull(before);
+
+        var earlier = before.Files
+            .Where(static row => row.Outcome == FirstPageOutcomes.Compared)
+            .ToDictionary(static row => row.Id, StringComparer.Ordinal);
+        List<string> lines = [];
+        foreach (FirstPageRow row in Files)
+        {
+            if (earlier.TryGetValue(row.Id, out FirstPageRow? was) && Losses(was, row) is { Count: > 0 } losses)
+            {
+                lines.Add(row.Id + ": " + string.Join(", ", losses));
+            }
+        }
+
+        if (everything)
+        {
+            lines.AddRange(earlier.Keys.Except(Files.Select(static row => row.Id), StringComparer.Ordinal)
+                .Select(static id => id + ": is in the table and was not there to be measured"));
+        }
+
+        return lines;
+    }
+
     /// <summary>The numbers in one line.</summary>
     /// <param name="counts">The numbers.</param>
     /// <returns>The line, without a full stop.</returns>
@@ -330,6 +363,40 @@ internal sealed record FirstPageTable(
             + Number(counts.EveryWord) + " with every word and no other, " + Number(counts.Acceptable)
             + " acceptable; " + Number(counts.NothingToPrint) + " with nothing to print, "
             + Number(counts.NotInExcel) + " not opened by Excel, " + Number(counts.NotMeasured) + " not measured";
+
+    private static List<string> Losses(FirstPageRow was, FirstPageRow now)
+    {
+        if (now.Outcome != FirstPageOutcomes.Compared)
+        {
+            return [now.Outcome + ", and the table has a number"];
+        }
+
+        List<string> losses = [];
+        if (PageLikeness.IsWorse(was.Likeness ?? 0.0, now.Likeness ?? 0.0))
+        {
+            losses.Add("page 1 " + Decimal(was.Likeness) + " -> " + Decimal(now.Likeness));
+        }
+
+        if (Off(now) > Off(was))
+        {
+            losses.Add("pages " + Number(was.Pages) + " -> " + Number(now.Pages) + " (Excel " + Number(now.ExcelPages) + ")");
+        }
+
+        if (now.WordsMissing + now.WordsExtra > was.WordsMissing + was.WordsExtra)
+        {
+            losses.Add("words missing or too many " + Number(was.WordsMissing + was.WordsExtra) + " -> "
+                + Number(now.WordsMissing + now.WordsExtra));
+        }
+
+        if (string.CompareOrdinal(now.Band, was.Band) > 0)
+        {
+            losses.Add("band " + was.Band + " -> " + now.Band);
+        }
+
+        return losses;
+
+        static int Off(FirstPageRow row) => Math.Abs((row.Pages ?? 0) - (row.ExcelPages ?? 0));
+    }
 
     private static void Moved(List<string> lines, string word, (FirstPageRow Was, FirstPageRow Is)[] pairs)
     {

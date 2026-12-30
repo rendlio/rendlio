@@ -47,6 +47,12 @@ internal static class ScoreRun
 
         /// <summary>A directory the page-1 table is written to besides the run's own, or null.</summary>
         internal string? Table { get; init; }
+
+        /// <summary>
+        /// Whether the verdict is the published page-1 table's: 1 when a file is worse than in it, and not for what
+        /// the rubric says about a single file, which is in the table.
+        /// </summary>
+        internal bool NoWorse { get; init; }
     }
 
     /// <summary>What one file's run produced, for the verdict line and for FS-13 §4.2's gate.</summary>
@@ -233,8 +239,7 @@ internal static class ScoreRun
                 stderr,
                 adapters,
                 fileBudget ?? RunBudget.PerFile,
-                options.Jobs,
-                options.Table,
+                options,
                 ct)
             .ConfigureAwait(false);
     }
@@ -268,7 +273,8 @@ internal static class ScoreRun
     /// A confidential file adds to the numbers and has no row, wherever the run is: the table is the one
     /// document of a run that is meant to be published.
     /// </remarks>
-    private static void WriteTable(
+    /// <returns>What is worse than in the published table, or null when there is none of this profile.</returns>
+    private static IReadOnlyList<string>? WriteTable(
         string repoRoot,
         TierRoots roots,
         IsolationPolicy isolation,
@@ -276,7 +282,7 @@ internal static class ScoreRun
         ActiveFontProfile profile,
         string engineVersion,
         IReadOnlyList<(CorpusEntry Entry, FirstPageRow Row)> rows,
-        string? directory,
+        Options options,
         TextWriter stdout)
     {
         var composed = FirstPageTable.Compose(
@@ -293,7 +299,7 @@ internal static class ScoreRun
             : null;
 
         string own = Path.Combine(roots.Runs, engineVersion, profile.Name);
-        foreach (string target in directory is null ? [own] : new[] { own, directory })
+        foreach (string target in options.Table is null ? [own] : new[] { own, options.Table })
         {
             HarnessReports.Write(isolation, Path.Combine(target, FirstPageTable.JsonFileName), composed.ToJson());
             HarnessReports.Write(isolation, Path.Combine(target, FirstPageTable.MarkdownFileName), composed.ToMarkdown());
@@ -306,15 +312,19 @@ internal static class ScoreRun
             stdout.WriteLine("page 1, confidential files: " + FirstPageTable.Sentence(counts) + ".");
         }
 
+        IReadOnlyList<string>? worse = null;
         if (before is not null && string.Equals(before.FontProfile, profile.Name, StringComparison.Ordinal))
         {
-            foreach (string line in composed.Against(before))
+            worse = composed.Worse(before, everything: options.Ids is null);
+            string[] red = worse.Count == 0 ? [] : ["Worse than the published table:", .. worse.Select(static line => "  " + line)];
+            foreach (string line in composed.Against(before).Concat(red))
             {
                 stdout.WriteLine(line);
             }
         }
 
         stdout.WriteLine("table: " + RepoLocator.Display(repoRoot, Path.Combine(own, FirstPageTable.MarkdownFileName)));
+        return worse;
     }
 
     private static bool IsPublic(CorpusEntry entry) =>
@@ -340,8 +350,7 @@ internal static class ScoreRun
         TextWriter stderr,
         Func<CandidateRenderOptions, ICandidateAdapter>? adapters,
         TimeSpan budget,
-        int jobs,
-        string? table,
+        Options options,
         CancellationToken ct)
     {
         string corpusName = roots.CorpusName;
@@ -349,12 +358,13 @@ internal static class ScoreRun
         List<string> unmeasured = [];
         List<(CorpusEntry Entry, FirstPageRow Row)> rows = [];
         bool failed = false;
+        bool refused = false;
         int skipped = 0;
         string? engineVersion = null;
 
         // Files are measured side by side and reported in tree order, each with its own lines: what a run
         // writes is the same whatever order the files finish in.
-        using var gate = new SemaphoreSlim(Math.Max(1, jobs));
+        using var gate = new SemaphoreSlim(Math.Max(1, options.Jobs));
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var started = new List<(CorpusEntry Entry, Task<Measured> Work)>();
 
@@ -396,7 +406,7 @@ internal static class ScoreRun
                 case OracleState.Refused:
                     stderr.WriteLine(Hrn.ConfidentialBreach(state.Id).Line);
                     stderr.WriteLine("  " + state.Reason);
-                    failed = true;
+                    failed = refused = true;
                     continue;
 
                 case OracleState.Exported:
@@ -514,10 +524,9 @@ internal static class ScoreRun
             stdout,
             [.. Lines(scored, corpusName, baseline, profile, policy, skipped)]);
 
-        if (engineVersion is not null)
-        {
-            WriteTable(repoRoot, roots, isolation, baseline, profile, engineVersion, rows, table, stdout);
-        }
+        IReadOnlyList<string>? worse = engineVersion is null
+            ? null
+            : WriteTable(repoRoot, roots, isolation, baseline, profile, engineVersion, rows, options, stdout);
 
         // Three outcomes, in the order this repo's own rule ranks them — FS-13 §4.2 lists its three
         // codes and does not order them, exactly as `NightlyRun` and `CompetitorRun` say where they
@@ -529,6 +538,19 @@ internal static class ScoreRun
         if (unmeasured.Count > 0)
         {
             return new Outcome(Program.ExitInfrastructure, scored, unmeasured);
+        }
+
+        if (options.NoWorse)
+        {
+            if (worse is null)
+            {
+                stderr.WriteLine(
+                    "harness score: " + Verbs.NoWorseOption + " needs " + FirstPageTable.PublishedDirectory + "/"
+                        + FirstPageTable.JsonFileName + " with the numbers of '" + profile.Name + "', and there is none.");
+                return new Outcome(Program.ExitInfrastructure, scored, unmeasured);
+            }
+
+            failed = refused || worse.Count > 0;
         }
 
         return new Outcome(failed ? Program.ExitGateFailure : Program.ExitPass, scored, unmeasured);

@@ -699,8 +699,12 @@ internal sealed class SyntheticRepo : IDisposable
     /// <see cref="BlockOnRenderOf"/> passes a short one; nothing else has a reason to.
     /// </param>
     /// <param name="jobs">How many files are measured at the same time.</param>
+    /// <param name="noWorse">Whether the published page-1 table gives the verdict.</param>
     /// <returns>The exit code and both streams, LF-normalised.</returns>
-    internal async Task<(int Exit, string Stdout, string Stderr)> Score(TimeSpan? fileBudget = null, int jobs = 1)
+    internal async Task<(int Exit, string Stdout, string Stderr)> Score(
+        TimeSpan? fileBudget = null,
+        int jobs = 1,
+        bool noWorse = false)
     {
         using var stdout = new StringWriter();
         using var stderr = new StringWriter();
@@ -710,7 +714,7 @@ internal sealed class SyntheticRepo : IDisposable
             Config(),
             Roots(),
             Policy(),
-            new ScoreRun.Options(Profile, null) { Jobs = jobs },
+            new ScoreRun.Options(Profile, null) { Jobs = jobs, NoWorse = noWorse },
             stdout,
             stderr,
             Adapter,

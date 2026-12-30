@@ -57,6 +57,32 @@ public sealed class RealWorkbooksRunTests : IDisposable
         File.ReadAllText(file).ShouldBe(first);
     }
 
+    /// <summary>
+    /// A spoiled page, from the file to the exit code: beside Excel's page of another workbook nothing on ours is in
+    /// its place, and the published table says 40 and more for this one.
+    /// </summary>
+    [Fact]
+    public void A_page_that_is_worse_than_the_table_says_ends_a_run_red_when_that_is_asked()
+    {
+        const string Id = "PUB-0279";
+        string entry = Directory.CreateDirectory(Path.Combine(_folder, "public", Id)).FullName;
+        File.WriteAllText(Path.Combine(_folder, "groups.json"), "{ \"corpus\": \"public\" }");
+        File.WriteAllText(Path.Combine(entry, "meta.yaml"), "title: \"Spoiled\"\n");
+        File.Copy(Path.Combine(Store.Fixtures, "invoice", "input.xlsx"), Path.Combine(entry, "workbook.xlsx"));
+        Workbook workbook = Workbooks.Collect(Store).Single(static workbook => workbook.Id == Id);
+        (string pdf, string answer) = Workbooks.ExcelFiles(Store, workbook);
+        Store.Write(answer, Store.Read<ExcelRecord>(Path.Combine(Store.Fixtures, "invoice", "excel.json"))!);
+        File.Copy(Path.Combine(Store.Fixtures, "meeting-minutes", "excel.pdf"), pdf);
+
+        (int exit, string output) = Program("measure", "--store", _folder, "--out", Store.Output, "--only", Id, "--no-worse");
+
+        exit.ShouldBe(1, output);
+        output.ShouldContain("Worse than the published table:");
+        output.ShouldContain("  " + Id + ": ");
+        File.ReadAllText(Store.Summary).ShouldContain("**Worse than the published table: 1.**");
+        Program("measure", "--store", _folder, "--out", Store.Output, "--only", Id).Exit.ShouldBe(0, "nobody asked");
+    }
+
     [Theory]
     [InlineData("--only", "no-such-workbook", "No such workbook: no-such-workbook")]
     [InlineData("--publish", null, "Not published")]

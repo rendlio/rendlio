@@ -580,6 +580,7 @@ internal static class Program
                 {
                     Jobs = jobs,
                     Table = invocation.Value(Verbs.TableOption),
+                    NoWorse = invocation.Given(Verbs.NoWorseOption),
                 },
                 stdout,
                 stderr)

@@ -26,9 +26,22 @@ internal static class PageLikeness
     /// <summary>The highest number two pages get that are not the same picture.</summary>
     internal const double HighestUnequal = 99.9;
 
+    /// <summary>
+    /// What a page may lose without being called worse. Half a point off costs about 5, so this is what a page
+    /// loses that moves by a twentieth of a point, which nobody sees.
+    /// </summary>
+    internal const double Unseen = 0.5;
+
     // The coarsest size needs a window's worth of pixels on both axes: 11 windows of 11 pixels at a
     // thirty-second of the raster. Pages are padded with paper up to it, which weighs nothing.
     private const int LeastPixels = 700;
+
+    /// <summary>Whether a page is worse than it was, by more than <see cref="Unseen"/>.</summary>
+    /// <param name="was">Its number before.</param>
+    /// <param name="now">Its number now.</param>
+    /// <returns>True when somebody could see the difference.</returns>
+    internal static bool IsWorse(double was, double now) =>
+        Math.Round(was - now, 1, MidpointRounding.AwayFromZero) > Unseen;
 
     /// <summary>Compares two rasters of one resolution.</summary>
     /// <param name="excel">Excel's page.</param>
@@ -52,20 +65,28 @@ internal static class PageLikeness
 
         double[] apart = new double[Sizes];
         double[] most = new double[Sizes];
+        var found = new (double Between, double FromPaper)[Sizes];
 
         for (int channel = 0; channel < RasterConstants.RgbBytesPerPixel; channel++)
         {
-            var left = Plane.Of(excel, channel, width, height);
-            var right = Plane.Of(ours, channel, width, height);
+            // Black on white, as most pages are, is one picture three times: it is looked at once and counted thrice.
+            if (channel == 0 || !Repeats(excel, channel) || !Repeats(ours, channel))
+            {
+                var left = Plane.Of(excel, channel, width, height);
+                var right = Plane.Of(ours, channel, width, height);
+                for (int size = 0; size < Sizes; size++)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    left = left.Half();
+                    right = right.Half();
+                    found[size] = Differences(left, right);
+                }
+            }
 
             for (int size = 0; size < Sizes; size++)
             {
-                ct.ThrowIfCancellationRequested();
-                left = left.Half();
-                right = right.Half();
-                (double between, double fromPaper) = Differences(left, right);
-                apart[size] += between;
-                most[size] += fromPaper;
+                apart[size] += found[size].Between;
+                most[size] += found[size].FromPaper;
             }
         }
 
@@ -78,6 +99,20 @@ internal static class PageLikeness
 
         double likeness = Math.Round(100.0 * total / Sizes, 1, MidpointRounding.AwayFromZero);
         return Math.Min(likeness, HighestUnequal);
+    }
+
+    private static bool Repeats(RasterPage page, int channel)
+    {
+        ReadOnlySpan<byte> rgb = page.Rgb.Span;
+        for (int at = channel; at < rgb.Length; at += RasterConstants.RgbBytesPerPixel)
+        {
+            if (rgb[at] != rgb[at - 1])
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     // Per window, one minus SSIM: between the two pages, and of each page from an empty sheet. The

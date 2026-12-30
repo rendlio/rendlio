@@ -155,6 +155,53 @@ public sealed class FirstPageTableTests
     }
 
     [Fact]
+    public void What_is_worse_is_named_with_what_was_lost()
+    {
+        FirstPageTable before = Of(Row(Id, 50.0), Row(SecondId, 70.0), FirstPageRow.Without(ThirdId, FirstPageOutcomes.NotInExcel, null));
+
+        Of(Row(Id, 49.5), Row(SecondId, 90.0), Row(ThirdId, 1.0)).Worse(before, everything: false).ShouldBeEmpty();
+        Of(Row(Id, 49.4)).Worse(before, everything: false).ShouldBe([Id + ": page 1 50.0 -> 49.4"]);
+        Of(Row(Id, 50.0) with { Pages = 3 }).Worse(before, everything: false).ShouldBe([Id + ": pages 1 -> 3 (Excel 1)"]);
+        Of(Row(Id, 80.0) with { WordsMissing = 1, WordsExtra = 2 }).Worse(before, everything: false).ShouldBe([Id + ": words missing or too many 0 -> 3"]);
+        Of(Row(Id, 50.0) with { Band = "D" }, Row(SecondId, 70.0) with { Band = "A" }).Worse(before, everything: false).ShouldBe([Id + ": band B -> D"]);
+        Of(FirstPageRow.Without(Id, FirstPageOutcomes.NotMeasured, "see the run's log"), Row(SecondId, 1.0)).Worse(before, everything: false)
+            .ShouldBe([Id + ": not measured, and the table has a number", SecondId + ": page 1 70.0 -> 1.0"]);
+        Of(Row(Id, 50.0)).Worse(before, everything: true)
+            .ShouldBe([SecondId + ": is in the table and was not there to be measured"]);
+    }
+
+    /// <summary>
+    /// The verdict of <c>--no-worse</c> is the published table's alone: a file the rubric rejects is no reason, as
+    /// long as the table says the same of it.
+    /// </summary>
+    [Fact]
+    public async Task The_published_table_gives_the_verdict_when_it_is_asked()
+    {
+        using var repo = new SyntheticRepo(signed: true);
+        repo.WriteEntry(Id, SyntheticRepo.IdenticalPair);
+        repo.WriteEntry(SecondId, SyntheticRepo.NumberTypoPair);
+
+        (int without, _, string stderr) = await repo.Score(noWorse: true);
+        without.ShouldBe(Program.ExitInfrastructure, "there is no table to be worse than");
+        stderr.ShouldContain("--no-worse needs data/benchmarks/page-1.json");
+
+        FirstPageTable measured = Table(repo);
+        Publish(repo, measured);
+        (int same, string stdout, _) = await repo.Score(noWorse: true);
+        same.ShouldBe(Program.ExitPass, stdout);
+        stdout.ShouldNotContain("Worse than the published table");
+
+        Publish(repo, measured with { Files = [measured.Files[0], measured.Files[1] with { Likeness = 100.0, Band = "A" }] });
+        (int worse, string said, _) = await repo.Score(noWorse: true);
+        worse.ShouldBe(Program.ExitGateFailure);
+        said.ShouldContain("Worse than the published table:\n  " + SecondId + ": ", customMessage: said);
+        said.ShouldContain("band A -> D");
+
+        Publish(repo, measured with { FontProfile = "another" });
+        (await repo.Score(noWorse: true)).Exit.ShouldBe(Program.ExitInfrastructure, "a table of other fonts says nothing");
+    }
+
+    [Fact]
     public void A_word_out_of_a_workbook_cannot_break_the_table()
     {
         FirstPageTable table = Of(Row(Id, 1.0) with { ReasonKind = FirstReasons.Word, Reason = "'a|<b>`\u0007' is missing" });
@@ -191,6 +238,12 @@ public sealed class FirstPageTableTests
 
     private static FirstPageTable Table(SyntheticRepo repo) =>
         FirstPageTable.Read(File.ReadAllText(TableFile(repo, FirstPageTable.JsonFileName))).ShouldNotBeNull();
+
+    private static void Publish(SyntheticRepo repo, FirstPageTable table)
+    {
+        string folder = Directory.CreateDirectory(Path.Combine(repo.Root, "data", "benchmarks")).FullName;
+        File.WriteAllText(Path.Combine(folder, FirstPageTable.JsonFileName), table.ToJson());
+    }
 
     private static string TableFile(SyntheticRepo repo, string name) =>
         Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(repo.RunFile(Id, name))!)!, name);

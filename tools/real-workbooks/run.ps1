@@ -18,6 +18,8 @@
     if the table that is there has workbooks that were not measured now.
 .PARAMETER Fewer
     With -Publish: those workbooks are meant to be gone.
+.PARAMETER NoWorse
+    Ends with exit code 1 when a page is worse than the published table says. This is what a run on GitHub asks.
 #>
 param(
     [Parameter(Mandatory)] [string] $Store,
@@ -25,7 +27,8 @@ param(
     [string[]] $Only,
     [int] $Parallel = 3,
     [switch] $Publish,
-    [switch] $Fewer
+    [switch] $Fewer,
+    [switch] $NoWorse
 )
 $ErrorActionPreference = 'Stop'
 $engine = (Resolve-Path (Join-Path $PSScriptRoot '..' '..')).Path
@@ -80,6 +83,7 @@ try {
     $arguments = @('measure', '--store', $Store, '--out', $Out, '--parallel', $Parallel) + $some
     if ($Publish) { $arguments += '--publish' }
     if ($Fewer) { $arguments += '--fewer' }
+    if ($NoWorse) { $arguments += '--no-worse' }
     dotnet $tool @arguments
     exit $LASTEXITCODE
 }
