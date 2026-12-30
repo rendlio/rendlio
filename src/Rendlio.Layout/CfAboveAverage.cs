@@ -4,23 +4,16 @@ namespace Rendlio.Layout;
 
 /// <summary>
 /// FS-04 §5.6's <c>aboveAverage</c>: is a cell's cached value on the far side of its rule's mean —
-/// or of a whole number of sample standard deviations from it?
+/// or a whole number of standard deviations from it?
 /// </summary>
 /// <remarks>
-/// <para><b>Two shapes, and <c>@equalAverage</c> belongs to one of them.</b> §5.6: "If
-/// <c>@stdDev</c> s present (1–3): match <c>v &gt; m + s×stddev(V)</c> when <c>@aboveAverage=1</c>,
-/// <c>v &lt; m − s×stddev(V)</c> when 0; <c>@equalAverage</c> ignored." So the attribute is not a
-/// fifth variant of the standard-deviation branch — it is read on the plain branch only, where it
-/// turns each strict comparison into its non-strict twin.</para>
-/// <para><b>Undefined is answered, not approximated.</b> §4 makes the sample standard deviation
-/// "undefined for n&lt;2 → rule matches nothing", and the mean undefined for an empty domain;
-/// <see cref="CfRangeStatistics"/> reports both as <see langword="null"/> rather than as
-/// <see cref="double.NaN"/> precisely so that this section can answer the sentence rather than
-/// stumble into it. A NaN threshold would make every comparison false as well — the same answer
-/// today, by accident, and a wrong one the moment a caller wanted to know why.</para>
+/// <para><b>Two shapes, and <c>@equalAverage</c> belongs to one of them.</b> With a <c>@stdDev</c> a
+/// value that stands on the bound itself matches, whatever <c>@equalAverage</c> says; without one the
+/// attribute decides it. And an error anywhere in the range takes the rule with a <c>@stdDev</c> out,
+/// while the plain average leaves errors out of the sum (all measured, sheets <c>Average</c>,
+/// <c>AverageFew</c> and <c>AverageEdge</c>).</para>
 /// <para><b>No epsilon.</b> §5.6's comparisons are stated over IEEE-754 doubles, as §5.1's are
-/// ("IEEE-754 comparison, no epsilon"), so a value that lands exactly on <c>m</c> is decided by
-/// <c>@equalAverage</c> and by nothing else.</para>
+/// ("IEEE-754 comparison, no epsilon").</para>
 /// <para><b>The branch is "<c>@stdDev</c> present", and its <c>(1–3)</c> is read as a note on the
 /// attribute rather than as a guard — FS-04 OPEN-27.</b> §5.6's arithmetic is total in <c>s</c>,
 /// so <c>stdDev="5"</c> has an answer under it, and the section states no other; the two
@@ -69,18 +62,13 @@ internal static class CfAboveAverage
                 : (orEqual ? number <= mean : number < mean);
         }
 
-        // §4: "stddev(V) … (sample; undefined for n<2 → rule matches nothing)", which §5.6 inherits
-        // — with a standard deviation stated, a domain of one number states no threshold and the
-        // rule matches no cell of it. Not the same as falling back to the plain branch: that would
-        // silently render a rule the file did not write.
-        if (statistics.StandardDeviation is not double deviation)
+        if (statistics.StandardDeviation is not double deviation || statistics.HoldsAnError)
         {
             return false;
         }
 
-        // "match v > m + s×stddev(V) when @aboveAverage=1, v < m − s×stddev(V) when 0;
-        // @equalAverage is IGNORED" — so EqualAverage is not read on this branch at all.
+        // The bound itself is in, and @equalAverage is not read.
         double offset = deviations * deviation;
-        return above ? number > mean + offset : number < mean - offset;
+        return above ? number >= mean + offset : number <= mean - offset;
     }
 }

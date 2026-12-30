@@ -151,7 +151,7 @@ public sealed class CfDxfReportTests
     }
 
     [Fact]
-    public void A_dxf_whose_content_is_all_inside_the_eleven_is_graded_rendered_with_no_warning()
+    public void A_dxf_whose_content_is_all_inside_the_facets_is_graded_rendered_with_no_warning()
     {
         CompatibilityReport report = Report(
             Rule(CfRuleType.NotContainsBlanks),
@@ -169,7 +169,7 @@ public sealed class CfDxfReportTests
     [Fact]
     public void A_dxf_that_only_ignores_content_is_still_one_approximated_occurrence()
     {
-        // The dxf claims no facet at all — every member it states is outside §6's eleven — so there
+        // The dxf claims no facet at all — every member it states is outside §6's facets — so there
         // is no composition to grade and there is still a deviation to report: the file said
         // something about these cells that the render does not carry.
         CompatibilityReport report = Report(Rule(CfRuleType.NotContainsBlanks), Everything());
@@ -340,7 +340,7 @@ public sealed class CfDxfReportTests
         // between them would name one range and say nothing about the other — which is the same
         // reason §3 step 6 fires W2504 once per rule rather than once per dxfs slot.
         var report = new ReportBuilder(CfRun.Messages);
-        DxfRecord shared = DxfRecord.None with { Fill = Gradient() };
+        DxfRecord shared = DxfRecord.None with { Fill = DxfFill.None with { Gradient = Gradient() } };
 
         CfDxfReport.Report(report, "S", Rule(CfRuleType.NotContainsBlanks, "A1:A9"), shared, Styles());
         CfDxfReport.Report(report, "S", Rule(CfRuleType.NotContainsBlanks, "C1:C9"), shared, Styles());
@@ -368,7 +368,7 @@ public sealed class CfDxfReportTests
         // per-rule summary would describe whichever rule happened to be reported first.
         CompatibilityReport report = Report(
             Rule(CfRuleType.NotContainsBlanks),
-            Everything() with { Fill = Gradient() });
+            Everything() with { Fill = DxfFill.None with { Gradient = Gradient() } });
 
         Count(report, CfWarnings.DxfFacetNotApplicable).ShouldBe(9);
         Count(report, CfWarnings.DxfGradientFillApproximated).ShouldBe(1);

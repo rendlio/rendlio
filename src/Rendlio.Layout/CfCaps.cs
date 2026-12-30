@@ -67,17 +67,23 @@ internal sealed class CfCaps
         "an FS-04 §8 hostile-file cap was exceeded on this sheet (W2512); this rule was not "
         + "evaluated and the conversion continued";
 
-    /// <summary>
-    /// How many spans of the sheet's rules may be read to find the candidates of its cells, for each
-    /// evaluation §8's third cap allows.
-    /// </summary>
+    /// <summary>How many look-ups a sheet has for each evaluation §8's third cap allows.</summary>
     /// <remarks>
-    /// Finding a cell's rules is not evaluating them, so §8's counter does not see it, and a rule list
-    /// can be written whose cost is all in the finding: many ranges round every cell, and a first rule
-    /// that stops there. Ten is far above what a workbook spends — a tile's rules are looked up once,
-    /// however many cells are in it (<see cref="CfIntervalIndex.Candidates"/>).
+    /// <para>What an evaluation needs around it is not an evaluation, so §8's counter does not see it, and
+    /// a rule list can be written whose cost is all there: many ranges round every cell, patterns that are
+    /// compared for minutes, one id on every rule and every twin. All of it is charged to this one budget
+    /// of the sheet, in a unit that takes about a tenth of a microsecond: a range read to find the rules
+    /// of a cell or to compare two unions, a cell read into a rule's statistics,
+    /// <see cref="StepsPerLookUp"/> steps of a pattern, <see cref="CharactersPerLookUp"/> characters of a
+    /// long text.</para>
     /// </remarks>
-    internal const int LookUpsPerEvaluation = 10;
+    internal const int LookUpsPerEvaluation = 5;
+
+    /// <summary>How many steps of a pattern along a text cost one look-up.</summary>
+    internal const int StepsPerLookUp = 32;
+
+    /// <summary>How many characters of a text cost one look-up when a rule reads it from end to end.</summary>
+    internal const int CharactersPerLookUp = 256;
 
     private readonly ResourceLimits _limits;
     private readonly ReportBuilder _report;
@@ -88,6 +94,7 @@ internal sealed class CfCaps
 
     private IReadOnlyList<CfCompiledRule> _rules = [];
     private bool[] _domainMetered = [];
+    private bool[] _walked = [];
     private bool _bound;
     private long _evaluations;
     private long _lookUps;
@@ -123,6 +130,22 @@ internal sealed class CfCaps
 
     /// <summary>How many (rule × cell) evaluations this sheet has cost so far.</summary>
     internal long Evaluations => Interlocked.Read(ref _evaluations);
+
+    /// <summary>How many look-ups this sheet has cost so far.</summary>
+    internal long LookUps => Interlocked.Read(ref _lookUps);
+
+    /// <summary>How many steps along a pattern the sheet still has.</summary>
+    internal long StepsLeft => Math.Max(0L, MaxLookUps - LookUps) * StepsPerLookUp;
+
+    /// <summary>Whether the sheet's look-ups are spent, so that not even a cell's rules are looked for.</summary>
+    internal bool LookUpsSpent => LookUps > MaxLookUps;
+
+    /// <summary>
+    /// How many look-ups the sheet may cost: enough for a small sheet however low the cap is set, and
+    /// a number that <see cref="StepsLeft"/> can multiply however high.
+    /// </summary>
+    private long MaxLookUps =>
+        Math.Clamp(_limits.MaxCfEvaluations, 200L, long.MaxValue / LookUpsPerEvaluation / StepsPerLookUp) * LookUpsPerEvaluation;
 
     /// <summary>Whether a cap was passed at all — the fact a fixture asserts and a test reads.</summary>
     internal bool Tripped => SkipFrom != int.MaxValue;
@@ -162,6 +185,7 @@ internal sealed class CfCaps
         _bound = true;
         _rules = rules;
         _domainMetered = new bool[rules.Count];
+        _walked = new bool[rules.Count];
 
         // §8's first cap, decided here because the count is a fact about the sheet: `at` is the cap
         // itself, so the rules kept are exactly the first `cap` of the priority order and the rest
@@ -169,6 +193,12 @@ internal sealed class CfCaps
         if (rules.Count > _limits.MaxCfRulesPerSheet)
         {
             Trip(LimitKind.CfRulesPerSheet, rules.Count, _limits.MaxCfRulesPerSheet);
+        }
+
+        // Spent while the twins were merged, when there was no list to skip yet.
+        if (rules.Count > 0 && LookUpsSpent)
+        {
+            TripLookUps();
         }
     }
 
@@ -210,27 +240,53 @@ internal sealed class CfCaps
     internal long Room => _limits.MaxCfEvaluations - Evaluations;
 
     /// <summary>
-    /// Charges the reading of the rule list to the sheet: whether its cells may still be looked up.
+    /// Charges look-ups to the sheet (<see cref="LookUpsPerEvaluation"/>): whether it may go on.
     /// </summary>
-    /// <param name="read">How many spans, or (rule, cell) pairs, were read.</param>
+    /// <param name="read">How many.</param>
     /// <returns>
-    /// Whether the sheet is within <see cref="LookUpsPerEvaluation"/> times §8's evaluation cap. When
-    /// it is not, the whole priority order is skipped and W2512 has said so.
+    /// Whether the sheet is within its budget. When it is not, the whole priority order is skipped and
+    /// W2512 says so: at once, or, while the twins are merged, when the rules are bound.
     /// </returns>
     internal bool MayLookUp(long read)
     {
-        if (read == 0)
+        if (read > 0 && Interlocked.Add(ref _lookUps, read) > MaxLookUps)
         {
-            return SkipFrom > 0;
-        }
+            if (_bound)
+            {
+                TripLookUps();
+            }
 
-        long lookUps = Interlocked.Add(ref _lookUps, read);
-        if (lookUps / LookUpsPerEvaluation > _limits.MaxCfEvaluations)
-        {
-            Trip(LimitKind.CfEvaluations, lookUps / LookUpsPerEvaluation, 0);
+            return false;
         }
 
         return SkipFrom > 0;
+    }
+
+    /// <summary>Charges steps along a pattern to the sheet.</summary>
+    /// <param name="steps">How many (<see cref="CfWildcard.Matches"/>).</param>
+    /// <returns>As <see cref="MayLookUp"/>.</returns>
+    internal bool MayStep(long steps) => MayLookUp((steps + StepsPerLookUp - 1) / StepsPerLookUp);
+
+    /// <summary>
+    /// Whether §8 lets a rule read the cells of its statistics domain. It reads them once, and once for
+    /// each rule: a list may name the same four million cells in all of them.
+    /// </summary>
+    /// <param name="at">The rule's index in §3 step 2's order.</param>
+    /// <returns>Whether it may. The domain is charged at the first call.</returns>
+    internal bool MayWalk(int at)
+    {
+        if (!MeterDomain(at))
+        {
+            return false;
+        }
+
+        if (_walked[at])
+        {
+            return true;
+        }
+
+        _walked[at] = true;
+        return MayLookUp(_domain.CellsFor(_rules[at].Rule.Ranges));
     }
 
     /// <summary>
@@ -310,13 +366,23 @@ internal sealed class CfCaps
     /// until the ruling lands; if it lands that way, this call and
     /// <see cref="SkippedDetail"/> are edit (d) of that document's §2.7.</para>
     /// </remarks>
-    private void Trip(LimitKind kind, long measured, int at)
+    private void Trip(LimitKind kind, long measured, int at) => Trip(kind, What(kind, measured), at);
+
+    /// <summary>The look-ups are spent: no rule of the sheet is looked for any more, so none is evaluated.</summary>
+    private void TripLookUps() => Trip(
+        LimitKind.CfEvaluations,
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"{LookUps} look-ups of rules, ranges and texts on the sheet; limit is {MaxLookUps}, {LookUpsPerEvaluation} for each evaluation ({ResourceLimitRegistry.For(LimitKind.CfEvaluations).EnvironmentVariable} is {_limits.MaxCfEvaluations})"),
+        0);
+
+    private void Trip(LimitKind kind, string what, int at)
     {
         lock (_gate)
         {
             if (_reported.Add(kind))
             {
-                CfWarnings.Warn(_report, CfWarnings.LimitExceeded, [What(kind, measured)], LocationOf(at));
+                CfWarnings.Warn(_report, CfWarnings.LimitExceeded, [what], LocationOf(at));
             }
 
             if (at >= _skipFrom)

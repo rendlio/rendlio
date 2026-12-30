@@ -139,7 +139,7 @@ public sealed class DxfRecordTests
     [
         DxfRecord.None with { Font = DxfFont.None with { Bold = true } },
         DxfRecord.None with { NumberFormat = new DxfNumberFormat(null, null) },
-        DxfRecord.None with { Fill = Fill.None },
+        DxfRecord.None with { Fill = DxfFill.None },
         DxfRecord.None with { Border = DxfBorder.None with { Left = BorderEdge.None } },
         DxfRecord.None with { Alignment = CellAlignment.Default },
         DxfRecord.None with { Protection = CellProtection.Default },

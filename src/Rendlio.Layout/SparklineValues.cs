@@ -15,8 +15,8 @@ namespace Rendlio.Layout;
 /// <em>empty</em>, which is what <see cref="SparklineEmptyCells"/> then decides the meaning of. A
 /// boolean read as 1 or a numeric string read as its digits would be this module inventing a
 /// coercion §9.3 does not state.</para>
-/// <para><b>Reading order is row-major</b>, which §9.3 states and which matters only for a
-/// rectangle taller and wider than one cell — Excel's own UI authors 1×n and n×1 sources.</para>
+/// <para><b>In reading order</b>, along the one row or down the one column that §9.1 takes for a
+/// source.</para>
 /// </remarks>
 internal static class SparklineValues
 {

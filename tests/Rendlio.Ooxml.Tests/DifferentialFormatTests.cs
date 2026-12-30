@@ -215,10 +215,10 @@ public sealed class DifferentialFormatTests
 
         // §6.7 rule 2's other half, per context: a malformed foreground takes the text/border
         // default and a malformed background the fill default (§6.5's two omitted-colour values).
-        var pattern = (Fill.Pattern)run.Table.DifferentialFormats[1].Fill.ShouldNotBeNull();
+        DxfFill pattern = run.Table.DifferentialFormats[1].Fill.ShouldNotBeNull();
         pattern.Foreground.ShouldBe(Rgba.Black);
         pattern.Background.ShouldBe(Rgba.White);
-        ((Fill.Gradient)run.Table.DifferentialFormats[2].Fill.ShouldNotBeNull())
+        run.Table.DifferentialFormats[2].Fill.ShouldNotBeNull().Gradient.ShouldNotBeNull()
             .Stops[0].Color.ShouldBe(Rgba.Black);
 
         // And the gradient arm of OPEN-33 (e): no `xf` can select a dxf, so §6.5's M1 midpoint

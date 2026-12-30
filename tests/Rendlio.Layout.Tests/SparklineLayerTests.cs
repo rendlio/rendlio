@@ -223,6 +223,41 @@ public sealed class SparklineLayerTests
     }
 
     [Fact]
+    public void A_block_of_cells_is_no_sparklines_range()
+    {
+        // Excel does not open a workbook that states one, and takes a whole column.
+        Sheet sheet = SheetWith(
+            CfSheet.OfNumbers(("A1", 1d)),
+            Line(new Sparkline(new CellRef(1, 8), null, Range(1, 1, 3, 4), "A1:D3")));
+        var builder = new ReportBuilder(CfRun.Messages);
+
+        SparklineLayer.Plan(sheet, [sheet], builder).ShouldBeEmpty();
+        Sparklines(CfRun.Seal(builder)).ShouldHaveSingleItem().Detail.ShouldBe(SparklineLayer.BlockRangeDetail);
+    }
+
+    [Fact]
+    public void The_sparklines_of_a_sheet_read_no_more_cells_than_a_column_has()
+    {
+        // Three ranges of 500,000 cells: the first two are read and the third is not, and a row still fits.
+        Sheet sheet = SheetWith(
+            CfSheet.OfNumbers(("A1", 1d)),
+            Line(
+                new Sparkline(new CellRef(1, 8), null, Range(1, 1, 500_000, 1), "A1:A500000"),
+                new Sparkline(new CellRef(2, 8), null, Range(1, 2, 500_000, 2), "B1:B500000"),
+                new Sparkline(new CellRef(3, 8), null, Range(1, 3, 500_000, 3), "C1:C500000"),
+                new Sparkline(new CellRef(4, 8), null, Range(1, 1, 1, 20), "A1:T1")));
+        var builder = new ReportBuilder(CfRun.Messages);
+
+        IReadOnlyList<SparklineCell> drawn = SparklineLayer.Plan(sheet, [sheet], builder);
+
+        drawn.Select(static cell => cell.Host.Row1).ShouldBe([1, 2, 4]);
+        drawn.Sum(static cell => cell.Values.Count).ShouldBe(1_000_020);
+        FeatureEntry refused = Sparklines(CfRun.Seal(builder)).Single(static entry => entry.Status == FeatureStatus.Unsupported);
+        refused.Detail.ShouldBe(SparklineLayer.TooManyCellsDetail);
+        refused.Count.ShouldBe(1);
+    }
+
+    [Fact]
     public void Classify_reports_exactly_what_Plan_reports_and_hands_nothing_back()
     {
         // The one member of this front a project outside Rendlio.Layout can reach — FS-09 §5's

@@ -52,6 +52,32 @@ public sealed class CfRuleFormulaTests
     }
 
     [Theory]
+    [InlineData("A~L", "X....")]
+    [InlineData("x~", "....X")]
+    [InlineData("~x", "....X")]
+    [InlineData("A~~L", ".X...")]
+    [InlineData("~", "XXXXX")]
+    [InlineData("~~", ".XX.X")]
+    [InlineData("A~*L", "...X.")]
+    [InlineData("~A~L", "X....")]
+    [InlineData("A~", "XXXX.")]
+    public void A_search_does_not_see_a_tilde_before_an_ordinary_character(string needle, string expected)
+    {
+        // Sheet Tilde of the same workbook, over these five texts.
+        string[] texts = ["AL", "A~L", "A~~L", "A*L", "x~"];
+        Sheet sheet = CfTestRules.With(
+            CfSheet.Of([.. texts.Select(static (text, at) => ("A" + (at + 1), Text(text)))]),
+            CfTestRules.Rule(CfRuleType.ContainsText, "A1", "A5", dxfId: 0) with
+            {
+                Operands = [CfTestRules.Formula("NOT(ISERROR(SEARCH(\"" + needle + "\",A1)))")],
+            });
+        CfEvaluator evaluator = Evaluate(sheet, out _);
+
+        string.Concat(Enumerable.Range(1, 5).Select(row => evaluator.Evaluate(new CellRef(row, 1)).IsEmpty ? '.' : 'X'))
+            .ShouldBe(expected);
+    }
+
+    [Theory]
     [InlineData(CfRuleType.BeginsWith, "left( a1 , 2 ) = \"AL\"", "AL")]
     [InlineData(CfRuleType.EndsWith, "RIGHT(A1,2)=\"HA\"", "HA")]
     [InlineData(CfRuleType.ContainsText, "NOT(ISERROR(SEARCH(\"a \"\"b\"\"\",A1)))", "a \"b\"")]
@@ -98,7 +124,7 @@ public sealed class CfRuleFormulaTests
         report = new ReportBuilder(LayoutEngineRun.Messages);
         return CfEvaluator.Create(
             sheet,
-            CfTestRules.Styles(DxfRecord.None with { Fill = new Fill.Pattern(PatternType.Solid, Rgba.Black, Rgba.White) }),
+            CfTestRules.Styles(DxfRecord.None with { Fill = new DxfFill(null, null, Rgba.White) }),
             report,
             CfRun.Context,
             CfRun.Limits);

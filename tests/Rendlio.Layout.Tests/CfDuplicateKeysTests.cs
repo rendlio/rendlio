@@ -5,7 +5,7 @@ namespace Rendlio.Layout.Tests;
 
 /// <summary>
 /// FS-04 §5.4: which cells hold the same value. The pairs are the ones Excel was shown in
-/// <c>tools/oracle-probe/fs04-cf-paint-author.py</c>, sheet <c>Same</c>, with its answer for each of the
+/// <c>tools/oracle-probe/fs04-cf-paint-author.py</c>, sheets <c>Same</c> and <c>TildeSame</c>, with its answer for each of the
 /// two cells.
 /// </summary>
 public sealed class CfDuplicateKeysTests
@@ -30,6 +30,12 @@ public sealed class CfDuplicateKeysTests
     [InlineData("'a*", "'ab", true, false)]
     [InlineData("'a?", "'ab", true, false)]
     [InlineData("'a~*", "'a*", false, true)]
+    [InlineData("'~10", "'~10", true, true)]
+    [InlineData("'~a", "'a", false, false)]
+    [InlineData("'a~", "'a~", true, true)]
+    [InlineData("'~", "'~", true, true)]
+    [InlineData("'a~b", "'a~b", true, true)]
+    [InlineData("'a~b", "'ab", false, false)]
     [InlineData("'<5", "3", false, false)]
     [InlineData("'=a", "'a", false, false)]
     [InlineData("'", "'", true, true)]
@@ -99,20 +105,19 @@ public sealed class CfDuplicateKeysTests
     }
 
     [Fact]
-    public void Patterns_stop_at_their_limit_and_say_so()
+    public void Patterns_without_a_budget_are_compared_to_the_end()
     {
-        // Twenty thousand patterns that match nothing, each beside as many other texts.
+        // Two thousand patterns that match themselves alone, each beside as many other texts.
         CellValue[] values =
         [
-            .. Enumerable.Range(1, 20_000).Select(static at =>
+            .. Enumerable.Range(1, 2_000).Select(static at =>
                 new CellValue.Text(RichText.Plain("x?" + at.ToString("D8", CultureInfo.InvariantCulture)))),
         ];
         var keys = new CfDuplicateKeys(
             CfSheet.Of([.. values.Select(static (value, at) => ("A" + (at + 1).ToString(CultureInfo.InvariantCulture), value))]),
-            [CfSheet.Range("A1", "A20000")]);
+            [CfSheet.Range("A1", "A2000")]);
 
         values.ShouldAllBe(value => keys.HasAnother(value) == false);
-        keys.PatternsCut.ShouldBeTrue();
     }
 
     private static CellValue Of(string text) => text switch

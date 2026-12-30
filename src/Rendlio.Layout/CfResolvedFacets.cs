@@ -15,13 +15,12 @@ namespace Rendlio.Layout;
 /// </param>
 /// <param name="Value">The cell's cached numeric value — §5.9's <c>v</c>.</param>
 /// <param name="BarMin">
-/// §5.9's <c>barMin</c>: the spec's lower <c>cfvo</c> resolved through §4 against the rule's own
+/// §5.9's <c>barMin</c>: the spec's first <c>cfvo</c> resolved through §4 against the rule's own
 /// statistics.
 /// </param>
 /// <param name="BarMax">
-/// §5.9's <c>barMax</c>, resolved the same way and then guarded — "if <c>barMax ≤ barMin</c> →
-/// <c>barMax = barMin + 1</c>" — so it is always strictly above <see cref="BarMin"/> and
-/// <c>u(v)</c>'s divisor is never zero.
+/// §5.9's <c>barMax</c>, resolved the same way. It may be <see cref="BarMin"/> or below it: §5.9 says what
+/// a bar is then.
 /// </param>
 /// <remarks>
 /// <para><b>What to paint, not where.</b> FS-03 owns cell geometry (FS-00 §6, FS-03 §9), so

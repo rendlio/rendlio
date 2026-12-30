@@ -51,9 +51,9 @@ namespace Rendlio.Layout;
 /// range has not already taken out.
 /// </para>
 /// <para>
-/// <b>A rule's fill is the cell's fill.</b> FS-04 §6 composes a claimed fill over the cell's own, and a
-/// claim may also clear it (<c>patternType="none"</c>); a colour scale claims the same facet. So the
-/// colour here is the composed one, layer 3 paints it once, and §7's rule (b) follows it: Excel's own
+/// <b>A rule's fill is the cell's fill.</b> FS-04 §6 composes what the rules state of a fill over the
+/// cell's own (<see cref="CfComposition.FillOver"/>); a colour scale states the colour. So the colour
+/// here is the composed one, layer 3 paints it once, and §7's rule (b) follows it: Excel's own
 /// export draws no gridline round a cell a rule fills or a colour scale colours, and draws the ones
 /// round a cell that holds a data bar. A merged range has the facets of its anchor, for that is the
 /// cell whose fill is asked for.
@@ -132,12 +132,8 @@ internal sealed class SheetFills
             return null;
         }
 
-        if (_facets.For(_sheet, cell).Claim(CfFacet.Fill) is CfFacetClaim claim)
-        {
-            return CfComposition.FillOf(claim);
-        }
-
         int fillId = _styles.Resolve(_ladder.IndexAt(cell)).FillId;
-        return PrintRegions.StatesAFill(_styles, fillId) ? _styles.Fills[fillId].M1Solid : null;
+        Fill own = PrintRegions.StatesAFill(_styles, fillId) ? _styles.Fills[fillId] : Fill.None;
+        return CfComposition.FillOver(own, _facets.For(_sheet, cell)).M1Solid;
     }
 }

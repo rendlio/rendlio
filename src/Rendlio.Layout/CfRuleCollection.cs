@@ -161,12 +161,6 @@ internal static class CfRuleCollection
         "pivot-table conditional formatting (conditionalFormatting/@pivot) is out of scope until M6 "
         + "(FS-04 §Scope); the block's rules are skipped";
 
-    /// <summary>FS-09 §3 detail for a duplicate rule whose patterns ran out of work (§5.4).</summary>
-    internal const string PatternsCutDetail =
-        "the rule's range holds texts with * or ?, which Excel compares as patterns with every other text "
-        + "of the range (FS-04 §5.4), and there are too many of both; past the limit such a text was "
-        + "compared as it is written";
-
     /// <summary>FS-09 §3 detail for a <c>top10</c> rule that states no usable <c>@rank</c>.</summary>
     internal const string RankAbsentDetail =
         "a top10 conditional-format rule states no usable @rank, and FS-04 §5.5 defines k as that "
@@ -232,7 +226,7 @@ internal static class CfRuleCollection
         StyleTable styles,
         ReportBuilder report,
         CfEvaluationContext context,
-        ICfTwinMerge twinMerge,
+        ICfTwinMerge? twinMerge,
         CfDomain domain,
         CfCaps caps,
         ICfExpressionEvaluator evaluator,
@@ -242,7 +236,6 @@ internal static class CfRuleCollection
         ArgumentNullException.ThrowIfNull(styles);
         ArgumentNullException.ThrowIfNull(report);
         ArgumentNullException.ThrowIfNull(context);
-        ArgumentNullException.ThrowIfNull(twinMerge);
         ArgumentNullException.ThrowIfNull(domain);
         ArgumentNullException.ThrowIfNull(caps);
         ArgumentNullException.ThrowIfNull(evaluator);
@@ -267,7 +260,7 @@ internal static class CfRuleCollection
         // FS-04 §1's twin merge, between collection and the sort: it rewrites a rule's DataBar and
         // never changes which rules there are, so running it before step 2 costs the sort nothing
         // and keeps §5.9 reading one merged spec.
-        IReadOnlyList<CfRule> merged = twinMerge.Merge(
+        IReadOnlyList<CfRule> merged = (twinMerge ?? new CfTwinMerge(caps.MayLookUp)).Merge(
             collected,
 
             // A twin of a rule in a pivot block is skipped with that rule, which W2513 has said. Handing
@@ -287,7 +280,7 @@ internal static class CfRuleCollection
         [
             .. merged
                 .OrderBy(static rule => rule.Priority)
-                .Select(rule => Compile(rule.Withheld ? rule : CfRuleFormula.Read(rule), styles, sheet, report, domain)),
+                .Select(rule => Compile(rule.Withheld ? rule : CfRuleFormula.Read(rule), styles, sheet, report, domain, caps)),
         ];
 
         // §8's rule-count cap, decided before the reporting loop below and not after it: a rule past
@@ -385,7 +378,8 @@ internal static class CfRuleCollection
         StyleTable styles,
         Sheet sheet,
         ReportBuilder report,
-        CfDomain domain)
+        CfDomain domain,
+        CfCaps caps)
     {
         // §7: "for r in rules: r.Stats = Lazy(ComputeStats(r))".
         var statistics = new Lazy<CfRangeStatistics>(() => domain.StatisticsFor(rule.Ranges));
@@ -399,7 +393,7 @@ internal static class CfRuleCollection
         return new CfCompiledRule(
             rule,
             ResolveDxf(rule, styles, sheet.Name, report),
-            DuplicateKeys(rule, sheet),
+            DuplicateKeys(rule, sheet, caps),
             Refused: false,
             statistics,
             ColorScaleRamp(rule, statistics, prepared),
@@ -435,9 +429,9 @@ internal static class CfRuleCollection
     /// the same test written once each, which is why the matcher treats a missing index as a
     /// contradiction rather than as "no duplicates".
     /// </remarks>
-    private static CfDuplicateKeys? DuplicateKeys(CfRule rule, Sheet sheet) =>
+    private static CfDuplicateKeys? DuplicateKeys(CfRule rule, Sheet sheet, CfCaps caps) =>
         rule.Type is CfRuleType.DuplicateValues or CfRuleType.UniqueValues
-            ? new CfDuplicateKeys(sheet, rule.Ranges)
+            ? new CfDuplicateKeys(sheet, rule.Ranges, caps)
             : null;
 
     /// <summary>
@@ -1126,7 +1120,12 @@ internal static class CfRuleCollection
         // carries no detail, the way §5.2's and §5.4's rendered entries do not.
         if (!bar.Gradient)
         {
-            report.Add(Features.F_CF_DataBar, FeatureStatus.Rendered, location);
+            bool odd = bar.AxisPosition == DataBarAxisPosition.Middle && bar.MinLength > bar.MaxLength;
+            report.Add(
+                Features.F_CF_DataBar,
+                odd ? FeatureStatus.Approximated : FeatureStatus.Rendered,
+                location,
+                odd ? CfDataBar.LengthsOutOfOrderDetail : null);
             return;
         }
 
@@ -1146,16 +1145,6 @@ internal static class CfRuleCollection
         FeatureStatus.Unsupported,
         CfRanges.Locate(sheetName, rule.Ranges),
         CfDataBar.SpanOverflowDetail);
-
-    /// <summary>§5.4's rule that spent <see cref="CfDuplicateKeys.MaxPatternWork"/>, said once.</summary>
-    /// <param name="report">The run accumulator.</param>
-    /// <param name="sheetName">The sheet the rule is on.</param>
-    /// <param name="rule">The rule.</param>
-    internal static void ReportPatternsCut(ReportBuilder report, string sheetName, CfRule rule) => report.Add(
-        Features.F_CF_DupUnique,
-        FeatureStatus.Approximated,
-        CfRanges.Locate(sheetName, rule.Ranges),
-        PatternsCutDetail);
 
     /// <summary>
     /// §5.8's <c>colorScale</c>, rendered on the strength of the type alone — unless the element

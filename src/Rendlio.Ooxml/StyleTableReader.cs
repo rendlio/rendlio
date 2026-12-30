@@ -852,7 +852,7 @@ public static class StyleTableReader
                         break;
 
                     case FillElement:
-                        fill ??= FillReader.Read(reader, report, _location, differential: true);
+                        fill ??= FillReader.Read(reader, report, _location);
                         break;
 
                     case BorderElement:
@@ -905,8 +905,8 @@ public static class StyleTableReader
         /// part decided.
         /// </summary>
         /// <remarks>
-        /// <para><b>A dxf's fill reports nothing about how M1 paints it</b> (the
-        /// <c>selectable: false</c> below). §6.5's W2003 and W2004 are claims about a fill the
+        /// <para><b>A dxf's fill reports nothing about how M1 paints it</b>
+        /// (<see cref="FillDraft.ResolveDifferential"/>). §6.5's W2003 and W2004 are claims about a fill the
         /// <em>cell format table</em> can select, and no <c>xf</c> can select a dxf: a differential
         /// fill is reached through a CF rule's <c>@dxfId</c>, and whether one reaches it, and what
         /// it then paints, are FS-04 §6's — which gives a dxf gradient its own <b>W2511</b>
@@ -926,13 +926,12 @@ public static class StyleTableReader
                 records.Add(new DxfRecord(
                     draft.Font is FontDraft font ? DifferentialFont(font, record, palette) : null,
                     draft.NumberFormat,
-                    draft.Fill?.Resolve(
+                    draft.Fill?.ResolveDifferential(
                         theme,
                         palette,
                         report,
                         _location,
-                        FormattableString.Invariant($"{record}/fill/"),
-                        selectable: false),
+                        FormattableString.Invariant($"{record}/fill/")),
                     draft.Border is BorderDraft border ? DifferentialBorder(border, record, palette) : null,
                     draft.Alignment,
                     draft.Protection));

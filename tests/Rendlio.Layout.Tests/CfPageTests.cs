@@ -18,7 +18,7 @@ public sealed class CfPageTests
 
     private static readonly DxfRecord RedFill = DxfRecord.None with
     {
-        Fill = new Fill.Pattern(PatternType.Solid, Rgba.Black, Rgba.FromRgb(255, 0, 0)),
+        Fill = new DxfFill(null, null, Rgba.FromRgb(255, 0, 0)),
     };
 
     /// <summary>The workbooks that show a format without an engine for formulas, and fit on few pages.</summary>
@@ -149,6 +149,67 @@ public sealed class CfPageTests
         IrRect body = ops.OfType<IrClipRectOp>().First().Rect;
         double middle = text.XPt + (text.Glyphs.Sum(static glyph => glyph.AdvPt) / 2d);
         middle.ShouldBe(body.X + 5.25, 0.01);
+    }
+
+    [Theory]
+    [InlineData(HorizontalAlignment.Center, 0)]
+    [InlineData(HorizontalAlignment.CenterContinuous, 0)]
+    [InlineData(HorizontalAlignment.Left, 12)]
+    public void An_icon_moves_the_value_beside_it_unless_that_is_centred(HorizontalAlignment horizontal, double moved)
+    {
+        // Sheet IconAlone of the same workbook, its last row: the icon is 12 pt at 11 pt.
+        StyleTable plain = Styles();
+        var styles = new StyleTable(
+            [CellFormat.Default, CellFormat.Default with { Alignment = CellAlignment.Default with { Horizontal = horizontal } }],
+            plain.NamedFormats,
+            plain.NamedStyles,
+            plain.NumberFormats,
+            plain.Fonts,
+            plain.Fills,
+            plain.Borders,
+            plain.DifferentialFormats,
+            tableStyleCount: 0,
+            IndexedPalette.Default);
+        Sheet sheet = Of([PlainRow(1, Number("A1", 5, style: 1))]);
+        CfRule icon = Rule(CfRuleType.IconSet, "A1", "A1") with
+        {
+            IconSet = new IconSetSpec("3TrafficLights1", [Percent(0), Percent(33), Percent(67)], ShowValue: true, Reverse: false),
+        };
+
+        double alone = Page(sheet, styles).Ops.OfType<IrTextOp>().ShouldHaveSingleItem().XPt;
+        double beside = Page(With(sheet, icon), styles).Ops.OfType<IrTextOp>().ShouldHaveSingleItem().XPt;
+        (beside - alone).ShouldBe(moved, 1e-6);
+    }
+
+    [Fact]
+    public void A_hatched_fill_of_a_rule_is_a_blend_over_the_cells_own_colour_and_the_report_says_so()
+    {
+        // Page 3 of a workbook of Microsoft's: a pattern without a colour over cells that are blue and green.
+        var blue = Rgba.FromRgb(0, 0, 200);
+        StyleTable plain = Styles();
+        var styles = new StyleTable(
+            [CellFormat.Default, CellFormat.Default with { FillId = 1 }],
+            plain.NamedFormats,
+            plain.NamedStyles,
+            plain.NumberFormats,
+            plain.Fonts,
+            [Fill.None, new Fill.Pattern(PatternType.Solid, blue, Rgba.White)],
+            plain.Borders,
+            [DxfRecord.None with { Fill = new DxfFill(PatternType.LightUp, null, null) }],
+            tableStyleCount: 0,
+            IndexedPalette.Default);
+        Sheet sheet = With(
+            Of([PlainRow(1, Number("A1", 5, style: 1))]),
+            Positive("A1", "A1", dxfId: 0));
+
+        (IReadOnlyList<IrOp> ops, CompatibilityReport report) = Page(sheet, styles);
+
+        ops.OfType<IrFillRectOp>().Last().Rgba.ShouldBe(Rgba.FromRgb(0, 0, 150).Value);
+        FeatureEntry entry = report.Features.Single(static entry => entry.Id == Features.F_CF_Dxf);
+        entry.Status.ShouldBe(FeatureStatus.Approximated);
+        entry.Detail.ShouldBe(CfDxfReport.DeviationDetail);
+        report.Warnings.Single(static warning => warning.Code == ParseWarnings.PatternFillApproximated)
+            .Message.ShouldContain("lightUp");
     }
 
     [Fact]

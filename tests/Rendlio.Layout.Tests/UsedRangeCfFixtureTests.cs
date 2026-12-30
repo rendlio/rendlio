@@ -18,7 +18,7 @@ public sealed class UsedRangeCfFixtureTests
         CfRunResult run = CfRun.Of(LayoutFixtures.UsedRangeCf);
 
         // The rule does match and does claim the fill: it is the cell that does not count.
-        run.ClaimedBy("E6").ShouldBe([(CfFacet.Fill, 1)]);
+        run.ClaimedBy("E6").ShouldBe([(CfFacet.Fill, 1), (CfFacet.FillPattern, 1), (CfFacet.FillPatternColor, 1)]);
         run.ClaimedBy("G8").ShouldBe([(CfFacet.FontBold, 2)]);
 
         ReportBuilder report = LayoutReport.Builder();

@@ -24,7 +24,7 @@ public sealed class CfCompositionTests
         Strike: true,
         UnderlineKind.Double,
         Rgba.FromRgb(0x00, 0x80, 0x00),
-        Rgba.FromRgb(0xFF, 0xFF, 0x00),
+        Solid(Rgba.FromRgb(0xFF, 0xFF, 0x00)),
         new BorderEdge(BorderStyle.Medium, Rgba.FromRgb(0x00, 0x00, 0xFF)),
         new BorderEdge(BorderStyle.Medium, Rgba.FromRgb(0x00, 0x00, 0xFF)),
         new BorderEdge(BorderStyle.Medium, Rgba.FromRgb(0x00, 0x00, 0xFF)),
@@ -32,7 +32,7 @@ public sealed class CfCompositionTests
         "0.000");
 
     /// <summary>
-    /// The eleven facets as every group's "states nothing" default composes them — FS-01 §6.1's
+    /// The facets as every group's "states nothing" default composes them — FS-01 §6.1's
     /// synthetic defaults read out one facet at a time.
     /// </summary>
     private static readonly CfCellFormat SchemaDefault = new(
@@ -41,7 +41,7 @@ public sealed class CfCompositionTests
         Strike: false,
         UnderlineKind.None,
         FontColor: null,
-        Fill: null,
+        Fill.None,
         BorderEdge.None,
         BorderEdge.None,
         BorderEdge.None,
@@ -49,9 +49,9 @@ public sealed class CfCompositionTests
         BuiltInFormatCodes.General);
 
     [Fact]
-    public void A_claim_on_one_facet_replaces_that_facet_and_leaves_the_other_ten()
+    public void A_claim_on_one_facet_replaces_that_facet_and_leaves_the_others()
     {
-        // §6 step 3, one facet at a time and over the whole of the eleven: the facet a rule claims
+        // §6 step 3, one facet at a time and over all of them: the facet a rule claims
         // takes the dxf's value and the record is otherwise the base, member for member. Asserting
         // the whole record rather than the one member is what catches a `with` expression that
         // writes the right value into the wrong slot — every pair of same-typed members here
@@ -63,7 +63,7 @@ public sealed class CfCompositionTests
     }
 
     [Fact]
-    public void The_eleven_cases_above_cover_every_facet_FS_04_6_declares()
+    public void The_cases_above_cover_every_facet_FS_04_6_declares()
     {
         // The loop only proves what it enumerates. This is the enumeration's own check: a facet
         // added to CfFacet without a case here would otherwise be silently untested.
@@ -73,61 +73,11 @@ public sealed class CfCompositionTests
     [Fact]
     public void A_claimed_fill_that_paints_nothing_clears_the_base_fill()
     {
-        // The one facet whose value can legitimately be "no colour": FS-01 §6.5 makes
-        // patternType="none" paint nothing and ignore both colours, so a rule claiming it CLEARS
-        // a base fill. A composition that treated null as "the dxf said nothing" would leave the
-        // base yellow standing and silently disagree with §6's "claimed facets replace".
-        DxfRecord dxf = Dxf() with { Fill = Fill.None };
+        // patternType="none" paints nothing, so a rule claiming it CLEARS a base fill. The other shapes
+        // of a claimed fill are CfFillOverTests'.
+        DxfRecord dxf = Dxf() with { Fill = new DxfFill(PatternType.None, null, null) };
 
-        Compose(dxf, CfFacet.Fill).Fill.ShouldBeNull();
-        Fill.None.M1Solid.ShouldBeNull();
-    }
-
-    [Fact]
-    public void A_gradient_dxf_fill_is_the_first_stop_child_and_not_the_lowest_position()
-    {
-        // §6 says "the first gradient stop", and Fill.Gradient.Stops is documented to hold the
-        // stop children in DOCUMENT order — so the answer is the first of that sequence. The two
-        // readings only differ for a producer that wrote its stops descending, which is exactly
-        // what this gradient is: position 1 first, position 0 second. FS-01 §6.5 sorts by position
-        // for its own midpoint because "the two stops SURROUNDING position 0.5" is a question about
-        // positions; "the first" is a question about the sequence.
-        var descending = new Fill.Gradient(
-            GradientType.Linear,
-            Degree: 0,
-            Left: 0,
-            Right: 0,
-            Top: 0,
-            Bottom: 0,
-            [new GradientStop(1.0, Rgba.FromRgb(0x00, 0x00, 0xFF)), new GradientStop(0.0, Rgba.FromRgb(0xFF, 0x00, 0x00))]);
-
-        CfComposition.SolidOf(descending).ShouldBe(Rgba.FromRgb(0x00, 0x00, 0xFF));
-    }
-
-    [Fact]
-    public void A_gradient_dxf_fill_with_no_usable_stop_paints_nothing()
-    {
-        // FS-04 §6 names a first stop and there is none. FS-01 §6.5 answers the same shape for the
-        // same element — "a gradientFill with no usable stop names no colour, so there is nothing
-        // to paint" (OPEN-29) — and this is that answer reached by that reasoning rather than by a
-        // second rule invented here. Both readings agree, which is what the second line pins.
-        var empty = new Fill.Gradient(GradientType.Linear, 0, 0, 0, 0, 0, []);
-
-        CfComposition.SolidOf(empty).ShouldBeNull();
-        empty.M1Solid.ShouldBeNull();
-    }
-
-    [Fact]
-    public void A_solid_dxf_fill_is_its_background_colour_and_another_pattern_is_FS_01s_blend()
-    {
-        // Excel's own export of seven spellings of one dxf fill: `solid` paints bgColor, the other way
-        // round from a cell's own fill, and a pattern that is not solid blends the two as §6.5 does.
-        var solid = new Fill.Pattern(PatternType.Solid, Rgba.FromRgb(0x12, 0x34, 0x56), Rgba.FromRgb(0x65, 0x43, 0x21));
-        var trellis = new Fill.Pattern(PatternType.DarkTrellis, Rgba.Black, Rgba.White);
-
-        CfComposition.SolidOf(solid).ShouldBe(solid.Background);
-        CfComposition.SolidOf(trellis).ShouldBe(trellis.M1Solid);
-        CfComposition.SolidOf(Fill.None).ShouldBeNull();
+        Compose(dxf, CfFacet.FillPattern).Fill.M1Solid.ShouldBeNull();
     }
 
     [Fact]
@@ -216,7 +166,7 @@ public sealed class CfCompositionTests
         var interpolated = Rgba.FromRgb(0xF8, 0x69, 0x6B);
         var claim = new CfFacetClaim(CfFacet.Fill, Rule(), Dxf: null, interpolated);
 
-        Compose(claim).ShouldBe(Loud with { Fill = interpolated });
+        Compose(claim).ShouldBe(Loud with { Fill = Solid(interpolated) });
     }
 
     [Fact]
@@ -230,15 +180,13 @@ public sealed class CfCompositionTests
     }
 
     [Fact]
-    public void A_dxf_claim_ignores_a_colour_scale_colour_on_the_same_claim()
+    public void A_claim_with_a_colour_scale_colour_and_a_dxf_has_the_colour()
     {
-        // ScaleFill is §5.8's member and nothing else. A winning fill claim that names a dxf takes
-        // the dxf's colour — the two are exclusive by construction (CfEvaluator sets one or the
-        // other), and a claim carrying both must not silently prefer the scale's.
-        DxfRecord dxf = Dxf() with { Fill = new Fill.Pattern(PatternType.Solid, Rgba.White, Rgba.Black) };
+        // The two are exclusive by construction: CfEvaluator sets one or the other.
+        DxfRecord dxf = Dxf() with { Fill = new DxfFill(null, null, Rgba.Black) };
         var claim = new CfFacetClaim(CfFacet.Fill, Rule(), dxf, Rgba.FromRgb(0xF8, 0x69, 0x6B));
 
-        Compose(claim).Fill.ShouldBe(Rgba.Black);
+        Compose(claim).Fill.M1Solid.ShouldBe(Rgba.FromRgb(0xF8, 0x69, 0x6B));
     }
 
     [Fact]
@@ -319,11 +267,11 @@ public sealed class CfCompositionTests
     [Fact]
     public void Every_facet_contested_at_once_still_takes_its_own_first_claim()
     {
-        // The eleven contests run together rather than one at a time, because `Compose` settles
+        // The contests run together rather than one at a time, because `Compose` settles
         // first-claim-wins through a bit mask — `1 << (int)claim.Facet` — and a mask is only a set
         // while every facet owns a bit no other facet owns. Two facets sharing one would make the
         // second one's WINNING claim look already-applied and skip it, and no single-facet case can
-        // see that: each of those only ever lights one bit. Here all eleven are lit, and every
+        // see that: each of those only ever lights one bit. Here all are lit, and every
         // facet is claimed twice.
         List<CfFacetClaim> claims =
         [
@@ -337,7 +285,7 @@ public sealed class CfCompositionTests
             Strike: false,
             UnderlineKind.SingleAccounting,
             Rgba.FromRgb(0x70, 0x30, 0xA0),
-            Rgba.FromRgb(0x70, 0x30, 0xA0),
+            new Fill.Pattern(PatternType.DarkUp, Rgba.FromRgb(0x01, 0x02, 0x03), Rgba.FromRgb(0x70, 0x30, 0xA0)),
             ClaimedEdge,
             ClaimedEdge,
             ClaimedEdge,
@@ -351,8 +299,7 @@ public sealed class CfCompositionTests
         // The same claim as the test above, stated over the enum rather than over one composition,
         // because that is where it can be broken without touching §6: `1 << n` masks n to its low
         // five bits, so a facet given an explicit value of 32 or more would silently share a bit
-        // with the one numbered 32 lower. Eleven contiguous facets fit; the day a twelfth arrives
-        // this says whether it still does.
+        // with the one numbered 32 lower.
         CfFacet[] facets = Enum.GetValues<CfFacet>();
 
         foreach (CfFacet facet in facets)
@@ -368,7 +315,7 @@ public sealed class CfCompositionTests
     public void A_claim_naming_a_facet_FS_04_6_does_not_have_is_refused_rather_than_composed()
     {
         // Step 3's `_ =>` arm. Unreachable from an evaluated sheet — CfDxfFacets.Of only ever
-        // yields the eleven — and reachable by a caller building a claim, where a refusal is the
+        // yields the thirteen — and reachable by a caller building a claim, where a refusal is the
         // honest answer: quietly returning the base would let a facet added to CfFacet without a
         // case beside it compose as "no claim" for as long as nobody noticed.
         var claim = new CfFacetClaim((CfFacet)Enum.GetValues<CfFacet>().Length, Rule(), DxfRecord.None);
@@ -383,7 +330,8 @@ public sealed class CfCompositionTests
         Should.Throw<ArgumentNullException>(() => CfComposition.Compose(CfResolvedFacets.None, null!, Styles()));
         Should.Throw<ArgumentNullException>(() => CfComposition.Compose(CfResolvedFacets.None, Loud, null!));
         Should.Throw<ArgumentNullException>(() => CfComposition.Base(null!, 0));
-        Should.Throw<ArgumentNullException>(() => CfComposition.SolidOf(null!));
+        Should.Throw<ArgumentNullException>(() => CfComposition.FillOver(null!, CfResolvedFacets.None));
+        Should.Throw<ArgumentNullException>(() => CfComposition.FillOver(Fill.None, null!));
     }
 
     /// <summary>
@@ -404,8 +352,14 @@ public sealed class CfCompositionTests
                 Loud with { Underline = UnderlineKind.SingleAccounting }),
             (CfFacet.FontColor, WithFont(DxfFont.None with { Color = colour }), Loud with { FontColor = colour }),
             (CfFacet.Fill,
-                Dxf() with { Fill = new Fill.Pattern(PatternType.Solid, Rgba.White, colour) },
-                Loud with { Fill = colour }),
+                Dxf() with { Fill = new DxfFill(null, null, colour) },
+                Loud with { Fill = Solid(colour) }),
+            (CfFacet.FillPattern,
+                Dxf() with { Fill = new DxfFill(PatternType.DarkUp, null, null) },
+                Loud with { Fill = new Fill.Pattern(PatternType.DarkUp, Rgba.Black, Rgba.FromRgb(0xFF, 0xFF, 0x00)) }),
+
+            // A solid fill has no lines to colour: what this one does is seen where a pattern is claimed too.
+            (CfFacet.FillPatternColor, Dxf() with { Fill = new DxfFill(null, Rgba.FromRgb(0x01, 0x02, 0x03), null) }, Loud),
             (CfFacet.BorderLeft, WithBorder(DxfBorder.None with { Left = claimed }), Loud with { Left = claimed }),
             (CfFacet.BorderRight, WithBorder(DxfBorder.None with { Right = claimed }), Loud with { Right = claimed }),
             (CfFacet.BorderTop, WithBorder(DxfBorder.None with { Top = claimed }), Loud with { Top = claimed }),
@@ -433,7 +387,9 @@ public sealed class CfCompositionTests
             (CfFacet.FontStrike, WithFont(DxfFont.None with { Strike = true })),
             (CfFacet.FontUnderline, WithFont(DxfFont.None with { Underline = UnderlineKind.Single })),
             (CfFacet.FontColor, WithFont(DxfFont.None with { Color = colour })),
-            (CfFacet.Fill, Dxf() with { Fill = new Fill.Pattern(PatternType.Solid, Rgba.White, colour) }),
+            (CfFacet.Fill, Dxf() with { Fill = new DxfFill(null, null, colour) }),
+            (CfFacet.FillPattern, Dxf() with { Fill = new DxfFill(PatternType.LightGrid, null, null) }),
+            (CfFacet.FillPatternColor, Dxf() with { Fill = new DxfFill(null, colour, null) }),
             (CfFacet.BorderLeft, WithBorder(DxfBorder.None with { Left = edge })),
             (CfFacet.BorderRight, WithBorder(DxfBorder.None with { Right = edge })),
             (CfFacet.BorderTop, WithBorder(DxfBorder.None with { Top = edge })),
@@ -446,6 +402,8 @@ public sealed class CfCompositionTests
     private static BorderEdge ClaimedEdge => new(BorderStyle.Hair, Rgba.FromRgb(0xFF, 0x00, 0x00));
 
     private static DxfRecord Dxf() => DxfRecord.None;
+
+    private static Fill.Pattern Solid(Rgba colour) => new(PatternType.Solid, colour, Rgba.White);
 
     private static DxfRecord WithFont(DxfFont font) => DxfRecord.None with { Font = font };
 

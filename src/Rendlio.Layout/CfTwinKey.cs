@@ -3,13 +3,10 @@ using Rendlio.Model;
 namespace Rendlio.Layout;
 
 /// <summary>
-/// FS-04 §1's twin key: the two halves an <c>x14:cfRule</c> and a classic <c>cfRule</c> both have
-/// to agree on before <see cref="CfTwinMerge"/> will merge them.
+/// FS-04 §1's twin key: the comparison of ids that finds the classic <c>cfRule</c> of an
+/// <c>x14:cfRule</c>, and the comparison of cells that chooses between several that state one id.
 /// </summary>
 /// <remarks>
-/// <para>"Neither half decides alone — every rule in a block carries the block's <c>@sqref</c>, so
-/// <c>xm:sqref</c> cannot choose between them, and one GUID written into two blocks would
-/// otherwise merge across ranges."</para>
 /// <para>Both comparisons are deliberately free of the host's globalization data. §1 asks for an
 /// <b>ASCII</b> case-insensitive id comparison and a <b>set</b> comparison of cells, and FS-00 §3
 /// R4 makes "the same input gives the same answer on any host" a product rule — the module has
@@ -89,6 +86,11 @@ internal static class CfTwinKey
             return left.Count == right.Count;
         }
 
+        if (left.Count == 1 && right.Count == 1)
+        {
+            return CfRanges.BoundingBox(left) == CfRanges.BoundingBox(right);
+        }
+
         // The two sides are equal exactly when, on every row, each covers as many columns as the two
         // of them together do. All three counts change only where a range starts or ends, so the rows
         // looked at are the ranges' own edges and never the cells between them.
@@ -109,6 +111,13 @@ internal static class CfTwinKey
 
         return true;
     }
+
+    /// <summary>What <see cref="SameCells"/> costs, in the look-ups of <see cref="CfCaps"/>.</summary>
+    /// <param name="left">One side's ranges.</param>
+    /// <param name="right">The other side's.</param>
+    /// <returns>The cost. Every range is in two of three sweeps.</returns>
+    internal static long CostOf(IReadOnlyList<CellRange> left, IReadOnlyList<CellRange> right) =>
+        left.Count <= 1 && right.Count <= 1 ? 1L : 16L + (4L * (left.Count + right.Count));
 
     /// <summary><see cref="SameId"/> as the comparer a lookup by id takes.</summary>
     internal static IEqualityComparer<string> IdComparer { get; } = new Ids();

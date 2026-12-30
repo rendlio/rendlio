@@ -418,7 +418,7 @@ public sealed class GridlineSeamCoverageTests
     {
         Sheet sheet = Of([PlainRow(1, Blank("A1", 0), Blank("B1", 0))]);
         StyleTable styles = Styles([Xf()]);
-        var claimed = new ClaimsBorderRightAndFill(Ref("A1"), Thin, Painting);
+        var claimed = new ClaimsBorderRightAndFill(Ref("A1"), Thin, Rgba.FromRgb(0x00FF00));
 
         List<IrLineOp> ops = Draw(sheet, styles, Slice(1, 1, 1, 2), claimed);
 
@@ -623,7 +623,7 @@ public sealed class GridlineSeamCoverageTests
     /// the arm which must not are the same object consulted in the same call: a source
     /// <see cref="SheetBorders"/> never reached would answer both halves at once and say nothing.
     /// </remarks>
-    private sealed class ClaimsBorderRightAndFill(CellRef cell, BorderEdge edge, Fill fill) : ICellFacets
+    private sealed class ClaimsBorderRightAndFill(CellRef cell, BorderEdge edge, Rgba fill) : ICellFacets
     {
         public CfResolvedFacets For(Sheet sheet, CellRef at)
         {
@@ -641,7 +641,7 @@ public sealed class GridlineSeamCoverageTests
                         CfFacet.BorderRight,
                         rule,
                         DxfRecord.None with { Border = DxfBorder.None with { Right = edge } }),
-                    new CfFacetClaim(CfFacet.Fill, rule, DxfRecord.None with { Fill = fill }),
+                    new CfFacetClaim(CfFacet.Fill, rule, DxfRecord.None with { Fill = new DxfFill(null, null, fill) }),
                 ],
                 DataBar: null,
                 Icon: null,

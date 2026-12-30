@@ -45,7 +45,8 @@ public sealed class PivotDetectFixtureTests
         CfRunResult run = Run();
 
         run.MatchedPriorities("B2").ShouldBe([3]);
-        run.ClaimedBy("B2").ShouldBe([(CfFacet.Fill, 3), (CfFacet.BorderLeft, 3)]);
+        run.ClaimedBy("B2").ShouldBe(
+            [(CfFacet.Fill, 3), (CfFacet.FillPattern, 3), (CfFacet.FillPatternColor, 3), (CfFacet.BorderLeft, 3)]);
     }
 
     [Fact]

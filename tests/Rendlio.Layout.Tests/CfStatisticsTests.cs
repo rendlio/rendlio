@@ -59,34 +59,19 @@ public sealed class CfStatisticsTests
     }
 
     [Fact]
-    public void The_standard_deviation_is_undefined_below_two_values()
+    public void The_standard_deviation_is_the_populations_and_zero_over_one_value()
     {
-        // §4: "(sample; undefined for n<2 → rule matches nothing)". Undefined is a null, not a NaN
-        // — §5.6's `v > m + s×stddev(V)` with a NaN threshold is false for every cell, which is the
-        // same visible outcome reached without the caller ever being told the threshold is not a
-        // number.
+        // Σ(v−mean)² is 2 over [2, 4]: 1 when it is divided by n, and √2 by n − 1.
+        CfSheet.Over(CfSheet.OfColumn("A", 2, 4), "A1", "A9").StandardDeviation.ShouldBe(1);
+        CfSheet.Over(CfSheet.OfColumn("A", 7), "A1", "A9").StandardDeviation.ShouldBe(0);
         CfSheet.Over(CfSheet.OfColumn("A"), "A1", "A9").StandardDeviation.ShouldBeNull();
-        CfSheet.Over(CfSheet.OfColumn("A", 7), "A1", "A9").StandardDeviation.ShouldBeNull();
-        CfSheet.Over(CfSheet.OfColumn("A", 7, 7), "A1", "A9").StandardDeviation.ShouldBe(0);
-    }
-
-    [Fact]
-    public void The_standard_deviation_divides_by_n_minus_one_and_not_by_n()
-    {
-        // The sample/population distinction §4 spells out, on a pair chosen so the two answers are
-        // far apart: Σ(v−mean)² is 2 over [2, 4], so the sample value is √(2/1) = √2 and the
-        // population value would be √(2/2) = 1. A divisor of n gives exactly 1.0 here.
-        CfRangeStatistics statistics = CfSheet.Over(CfSheet.OfColumn("A", 2, 4), "A1", "A9");
-
-        statistics.StandardDeviation.ShouldNotBeNull().ShouldBe(Math.Sqrt(2), 1e-12);
-        statistics.StandardDeviation.ShouldNotBeNull().ShouldBeGreaterThan(1.4);
     }
 
     [Fact]
     public void The_standard_deviation_matches_the_section_4_formula_worked_out_by_hand()
     {
         // [2,4,4,4,5,5,7,9]: mean 40/8 = 5, Σ(v−mean)² = 9+1+1+1+0+0+4+16 = 32, so §4's
-        // sqrt(32/(8−1)). Welford is an algebraic rearrangement of that sum, not an approximation
+        // sqrt(32/8). Welford is an algebraic rearrangement of that sum, not an approximation
         // of it, so the two agree to the last bits a tolerance of 1e−12 leaves.
         CfRangeStatistics statistics = CfSheet.Over(
             CfSheet.OfColumn("A", 2, 4, 4, 4, 5, 5, 7, 9),
@@ -94,16 +79,16 @@ public sealed class CfStatisticsTests
             "A9");
 
         statistics.Mean.ShouldNotBeNull().ShouldBe(5);
-        statistics.StandardDeviation.ShouldNotBeNull().ShouldBe(Math.Sqrt(32d / 7d), 1e-12);
+        statistics.StandardDeviation.ShouldNotBeNull().ShouldBe(2, 1e-12);
     }
 
     [Fact]
     public void The_standard_deviation_of_a_domain_far_from_zero_is_still_section_4s_own_sum()
     {
-        // §4 defines the deviation as sqrt(Σ(v−mean)²/(n−1)), and §8 asks only that the pass be
+        // §4 defines the deviation as sqrt(Σ(v−mean)²/n), and §8 asks only that the pass be
         // streaming — which the textbook single-pass rearrangement Σv² − (Σv)²/n also is, while being
         // a different computation in floating point. [1e9+4, 1e9+7, 1e9+13, 1e9+16] is where the two
-        // part company: mean = 1e9+10, Σ(v−mean)² = 36+9+9+36 = 90, so §4's answer is sqrt(90/3).
+        // part company: mean = 1e9+10, Σ(v−mean)² = 36+9+9+36 = 90, so §4's answer is sqrt(90/4).
         // The rearrangement subtracts two quantities near 4e18, where consecutive doubles are 512
         // apart — it cannot resolve 90 at all, and answers zero or a negative radicand, which is the
         // NaN this type's remarks say it never hands back.
@@ -112,7 +97,7 @@ public sealed class CfStatisticsTests
         // the two computations agree to the last bit, so this is the case that pins Compute's
         // Welford update to something more than its comment. Both the values and every Welford
         // intermediate over them are exact doubles — the running mean lands on 1e9+4, 1e9+5.5,
-        // 1e9+8, 1e9+10 and the accumulator on 0, 4.5, 42, 90 — so the expectation is sqrt(30)
+        // 1e9+8, 1e9+10 and the accumulator on 0, 4.5, 42, 90 — so the expectation is sqrt(22.5)
         // itself rather than a neighbourhood of it.
         CfRangeStatistics statistics = CfSheet.Over(
             CfSheet.OfColumn("A", 1e9 + 4, 1e9 + 7, 1e9 + 13, 1e9 + 16),
@@ -123,7 +108,7 @@ public sealed class CfStatisticsTests
 
         double deviation = statistics.StandardDeviation.ShouldNotBeNull();
         double.IsNaN(deviation).ShouldBeFalse();
-        deviation.ShouldBe(Math.Sqrt(30d), 1e-12);
+        deviation.ShouldBe(Math.Sqrt(22.5), 1e-12);
     }
 
     [Theory]

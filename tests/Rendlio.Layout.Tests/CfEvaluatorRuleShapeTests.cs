@@ -29,6 +29,10 @@ namespace Rendlio.Layout.Tests;
 public sealed class CfEvaluatorRuleShapeTests
 {
     /// <summary>B1:B3 of the fixture sheet, which holds the numbers 0, 5 and 10.</summary>
+    /// <summary>The three facets the solid fill of <see cref="FillAndBold"/>'s dxf claims.</summary>
+    private static IEnumerable<(CfFacet Facet, int Priority)> Fill(int priority) =>
+        [(CfFacet.Fill, priority), (CfFacet.FillPattern, priority), (CfFacet.FillPatternColor, priority)];
+
     private static readonly CellRange Column = new(new CellRef(1, 2), new CellRef(3, 2));
 
     [Fact]
@@ -129,7 +133,7 @@ public sealed class CfEvaluatorRuleShapeTests
             .Evaluate(A1.Parse("B2"));
 
         Priorities(resolved).ShouldBe([2]);
-        Claims(resolved).ShouldBe([(CfFacet.FontBold, 2), (CfFacet.Fill, 2)]);
+        Claims(resolved).ShouldBe([(CfFacet.FontBold, 2), .. Fill(2)]);
         resolved.Claim(CfFacet.Fill).ShouldNotBeNull().Dxf.ShouldNotBeNull();
     }
 
@@ -144,7 +148,7 @@ public sealed class CfEvaluatorRuleShapeTests
         CfResolvedFacets resolved = Over(run, At(1, Scales(run)[0]), At(2, FillAndBold(run)))
             .Evaluate(A1.Parse("B2"));
 
-        Claims(resolved).ShouldBe([(CfFacet.Fill, 1), (CfFacet.FontBold, 2)]);
+        Claims(resolved).ShouldBe([(CfFacet.Fill, 1), (CfFacet.FontBold, 2), .. Fill(2).Skip(1)]);
         resolved.Claim(CfFacet.Fill).ShouldNotBeNull().Dxf.ShouldBeNull();
     }
 
@@ -204,7 +208,7 @@ public sealed class CfEvaluatorRuleShapeTests
             .Evaluate(A1.Parse("B2"));
 
         Priorities(resolved).ShouldBe([1, 2]);
-        Claims(resolved).ShouldBe([(CfFacet.FontBold, 1), (CfFacet.Fill, 1)]);
+        Claims(resolved).ShouldBe([(CfFacet.FontBold, 1), .. Fill(1)]);
 
         CfFacetClaim fill = resolved.Claim(CfFacet.Fill).ShouldNotBeNull();
         fill.Dxf.ShouldNotBeNull();
@@ -270,7 +274,7 @@ public sealed class CfEvaluatorRuleShapeTests
 
         flagged.StopIfTrue.ShouldBeTrue("the flag has to survive the re-ranging to mean anything");
         Priorities(resolved).ShouldBe([1, 2]);
-        Claims(resolved).ShouldBe([(CfFacet.Fill, 1), (CfFacet.FontBold, 2)]);
+        Claims(resolved).ShouldBe([(CfFacet.Fill, 1), (CfFacet.FontBold, 2), .. Fill(2).Skip(1)]);
     }
 
     [Theory]
@@ -505,7 +509,7 @@ public sealed class CfEvaluatorRuleShapeTests
         // nothing, so the dxf below it keeps both of the facets it defines.
         CfResolvedFacets resolved = evaluator.Evaluate(A1.Parse("B2"));
         Priorities(resolved).ShouldBe([2]);
-        Claims(resolved).ShouldBe([(CfFacet.FontBold, 2), (CfFacet.Fill, 2)]);
+        Claims(resolved).ShouldBe([(CfFacet.FontBold, 2), .. Fill(2)]);
 
         CompatibilityReport built = report.Build(Envelope());
         FeatureEntry entry = built.Features

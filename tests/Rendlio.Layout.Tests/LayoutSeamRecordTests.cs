@@ -100,9 +100,7 @@ public sealed class LayoutSeamRecordTests
         // FS-04 §5.8's colour is on the vector rather than left to its default: a member the
         // canonical instance never states is a member the equality sweep below cannot perturb.
         (typeof(CfFacetClaim), [CfFacet.Fill, Rule(2), DxfRecord.None, Rgba.FromRgb(1, 2, 3)]),
-        // Five arguments since FS-04 §5.9 landed: the two bounds are §4's resolutions with the
-        // barMax ≤ barMin guard already applied, so a vector states them apart from the value and
-        // apart from each other.
+        // The two bounds are §4's resolutions, stated apart from the value and from each other.
         (typeof(CfDataBarPlan), [Rule(3), Bar(), 12.5, -3.5, 47.5]),
 
         // §5.10's `idx` and the glyph it names are two of this record's five members, and the
@@ -133,9 +131,8 @@ public sealed class LayoutSeamRecordTests
                 SuppressTextOps: false),
         ]),
 
-        // FS-04 §6's composed format. Its eleven members are §6's eleven facets in CfFacet order,
-        // and eight of them come in same-typed groups — three booleans, two colours, four edges —
-        // which is exactly the shape a `with` expression can write into the wrong slot. No two
+        // FS-04 §6's composed format. Its members are §6's facets in CfFacet order, the three of a fill
+        // as one, and some of them come in same-typed groups — three booleans, four edges — which is exactly the shape a `with` expression can write into the wrong slot. No two
         // members of a group share a value here, apart from the booleans, where only two values
         // exist.
         (typeof(CfCellFormat),
@@ -145,7 +142,7 @@ public sealed class LayoutSeamRecordTests
             true,
             UnderlineKind.SingleAccounting,
             Rgba.FromRgb(0x11, 0x22, 0x33),
-            Rgba.FromRgb(0x44, 0x55, 0x66),
+            new Fill.Pattern(PatternType.DarkUp, Rgba.FromRgb(0x44, 0x55, 0x66), Rgba.White),
             new BorderEdge(BorderStyle.Hair, Rgba.FromRgb(0x77, 0x88, 0x99)),
             new BorderEdge(BorderStyle.Thin, Rgba.FromRgb(0xAA, 0xBB, 0xCC)),
             new BorderEdge(BorderStyle.Medium, Rgba.FromRgb(0xDD, 0xEE, 0xFF)),
@@ -1029,8 +1026,10 @@ public sealed class LayoutSeamRecordTests
         CellRef cell => new CellRef(cell.Row1 + 1, cell.Col1),
         CfResolvedFacets facets => facets with { SuppressTextOps = !facets.SuppressTextOps },
 
-        // A boxed Rgba reaches here for a nullable Rgba? member too, which is what both of
-        // CfCellFormat's colours are — flipping one channel is enough and keeps the value opaque.
+        Fill.Pattern fill => fill with { Background = Rgba.Black },
+
+        // A boxed Rgba reaches here for a nullable Rgba? member too, which is what CfCellFormat's
+        // font colour is — flipping one channel is enough and keeps the value opaque.
         Rgba colour => Rgba.FromRgb((byte)(colour.R ^ 0xFF), colour.G, colour.B),
         BorderEdge edge => edge with
         {

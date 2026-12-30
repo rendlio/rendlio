@@ -238,7 +238,7 @@ public sealed class CfCompositionCultureInvarianceTests
     private static CfRunResult Run() => CfRun.Of(CfFixtureNames.DxfMerge);
 
     /// <summary>
-    /// The whole of what §6 produced for the fixture, flattened to text — every cell's eleven
+    /// The whole of what §6 produced for the fixture, flattened to text — every cell's
     /// composed facets and every warning, each scalar written with an explicit invariant format so
     /// the description itself can never be what varies.
     /// </summary>

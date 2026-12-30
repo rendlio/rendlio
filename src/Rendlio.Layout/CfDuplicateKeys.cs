@@ -25,11 +25,8 @@ namespace Rendlio.Layout;
 /// </remarks>
 internal sealed class CfDuplicateKeys
 {
-    /// <summary>
-    /// How many characters a rule's patterns may be compared with. Patterns are compared with every
-    /// distinct text of the range, and a file can make both as many as §8 allows cells.
-    /// </summary>
-    internal const long MaxPatternWork = 200_000_000;
+    /// <summary>What one pattern costs beside one text before the first character, in steps of a comparison.</summary>
+    private const int StepsPerText = 4;
 
     /// <summary>§5.4's prefix for a Text cell's key.</summary>
     private const string TextPrefix = "T:";
@@ -57,19 +54,17 @@ internal sealed class CfDuplicateKeys
     /// <summary>Creates the index for one rule.</summary>
     /// <param name="sheet">The sheet the rule is on.</param>
     /// <param name="ranges">The rule's range union, in document order.</param>
-    /// <exception cref="ArgumentNullException">Either argument is null.</exception>
-    internal CfDuplicateKeys(Sheet sheet, IReadOnlyList<CellRange> ranges)
+    /// <param name="caps">
+    /// FS-04 §8's caps of the sheet, or <see langword="null"/> for none. A pattern is compared with every
+    /// distinct text of the range, and a file can make both as many as §8 allows cells, in every rule.
+    /// </param>
+    /// <exception cref="ArgumentNullException"><paramref name="sheet"/> or <paramref name="ranges"/> is null.</exception>
+    internal CfDuplicateKeys(Sheet sheet, IReadOnlyList<CellRange> ranges, CfCaps? caps = null)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(ranges);
-        _scope = new Lazy<Scope>(() => new Scope(sheet, ranges));
+        _scope = new Lazy<Scope>(() => new Scope(sheet, ranges, caps));
     }
-
-    /// <summary>
-    /// Whether <see cref="MaxPatternWork"/> has been spent, so that a pattern was taken for a text like
-    /// any other.
-    /// </summary>
-    internal bool PatternsCut => _scope.IsValueCreated && _scope.Value.PatternsCut;
 
     /// <summary>Whether another cell of the scope holds the value of this one (§5.4).</summary>
     /// <param name="value">The cell's cached value — the anchor cell's, for a merged region (§3).</param>
@@ -118,15 +113,17 @@ internal sealed class CfDuplicateKeys
         private readonly Dictionary<string, int> _counts = new(CfTextFold.Comparer);
         private readonly Dictionary<string, bool> _patterns = new(CfTextFold.Comparer);
         private readonly bool _hasBlank;
-        private long _work;
+        private readonly CfCaps? _caps;
+        private (string Text, int Count)[]? _texts;
 
         /// <remarks>
         /// Walks the sheet's cells and not the union's addresses: a <c>@sqref</c> may name a whole
         /// column. Whether a cell of the union is blank follows from the two counts. Hidden rows and
         /// columns are here, which is what §3 asks for.
         /// </remarks>
-        internal Scope(Sheet sheet, IReadOnlyList<CellRange> ranges)
+        internal Scope(Sheet sheet, IReadOnlyList<CellRange> ranges, CfCaps? caps)
         {
+            _caps = caps;
             long filled = 0;
             foreach (Cell cell in CfRangeCells.In(sheet, ranges))
             {
@@ -139,8 +136,6 @@ internal sealed class CfDuplicateKeys
 
             _hasBlank = CfRangeSweep.Cells(ranges) > filled;
         }
-
-        internal bool PatternsCut { get; private set; }
 
         internal bool HasAnother(string key)
         {
@@ -165,7 +160,7 @@ internal sealed class CfDuplicateKeys
             {
                 if (!_patterns.TryGetValue(key, out bool found))
                 {
-                    _patterns[key] = found = FindsTwo(text) ?? another;
+                    _patterns[key] = found = FindsTwo(text);
                 }
 
                 return found;
@@ -173,32 +168,30 @@ internal sealed class CfDuplicateKeys
         }
 
         /// <summary>Whether a pattern describes two cells, its own counted like any other.</summary>
-        /// <returns>Whether it does, or <see langword="null"/> when <see cref="MaxPatternWork"/> is spent.</returns>
-        private bool? FindsTwo(string pattern)
+        /// <returns>Whether it does; not, when the sheet's budget ends before it is known.</returns>
+        private bool FindsTwo(string pattern)
         {
+            _texts ??=
+            [
+                .. _counts
+                    .Where(static entry => entry.Key.StartsWith(TextPrefix, StringComparison.Ordinal))
+                    .Select(static entry => (entry.Key[TextPrefix.Length..], entry.Value)),
+            ];
+
+            long left = _caps?.StepsLeft ?? long.MaxValue;
+            long steps = 0;
             long found = 0;
-            foreach ((string other, int count) in _counts)
+            for (int at = 0; at < _texts.Length && found < 2 && steps <= left; at++)
             {
-                if (!other.StartsWith(TextPrefix, StringComparison.Ordinal))
+                (string text, int count) = _texts[at];
+                steps += StepsPerText;
+                if (CfWildcard.Matches(text, pattern, anywhere: false, ref steps, left))
                 {
-                    continue;
-                }
-
-                string text = other[TextPrefix.Length..];
-                _work += 1 + ((long)text.Length * pattern.Length);
-                if (_work > MaxPatternWork)
-                {
-                    PatternsCut = true;
-                    return null;
-                }
-
-                if (CfWildcard.Matches(text, pattern, anywhere: false) && (found += count) >= 2)
-                {
-                    return true;
+                    found += count;
                 }
             }
 
-            return false;
+            return _caps?.MayStep(steps) != false && found >= 2;
         }
     }
 }

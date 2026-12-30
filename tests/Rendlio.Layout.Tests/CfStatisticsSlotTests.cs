@@ -247,8 +247,8 @@ public sealed class CfStatisticsSlotTests
         statistics.Max.ShouldBe(10);
         statistics.Mean.ShouldBe(5);
 
-        // Σ(v−5)² = 25 + 0 + 25 = 50 over n−1 = 2, so §4's sample stddev is exactly 5.
-        statistics.StandardDeviation.ShouldBe(5);
+        // Σ(v−5)² = 25 + 0 + 25 = 50 over n = 3.
+        statistics.StandardDeviation.ShouldNotBeNull().ShouldBe(Math.Sqrt(50d / 3d), 1e-12);
     }
 
     [Fact]

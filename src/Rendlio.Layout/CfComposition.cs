@@ -4,16 +4,16 @@ using Rendlio.NumberFormats;
 namespace Rendlio.Layout;
 
 /// <summary>
-/// One cell's values for FS-04 §6's eleven facets — the cell's base resolved style before
+/// One cell's values for FS-04 §6's facets — the cell's base resolved style before
 /// conditional formatting, and the composed result after it.
 /// </summary>
 /// <remarks>
 /// <para><b>One type for both ends of §6 step 3</b> ("apply the claimed facets over the cell's base
-/// resolved style"), because the step's input and its output are the same eleven values: a base is
+/// resolved style"), because the step's input and its output are the same values: a base is
 /// a composition no rule claimed anything from. A second record would carry the same members under
 /// different names and let the two drift.</para>
-/// <para><b>The members are in <see cref="CfFacet"/> order</b>, so the correspondence between §6's
-/// facet list and this record is positional and checkable rather than remembered.</para>
+/// <para><b>The members are in <see cref="CfFacet"/> order</b>, and <paramref name="Fill"/> stands for
+/// the three facets of a fill, which paint one colour.</para>
 /// <para><b>Which facets conditional formatting replaced is not a member here.</b>
 /// <see cref="CfResolvedFacets.Claims"/> is that answer and every caller of
 /// <see cref="CfComposition.Compose"/> is holding it — a copy on this record would be a second
@@ -29,10 +29,8 @@ namespace Rendlio.Layout;
 /// and this record keeps FS-01's distinction between a stated colour and none.
 /// </param>
 /// <param name="Fill">
-/// <c>fill</c> — the single opaque sRGB colour the cell's background paints, or
-/// <see langword="null"/> when it paints nothing. <see langword="null"/> is a value and not an
-/// absence: a <c>patternType="none"</c> fill claimed by a rule <em>clears</em> a base fill, which
-/// is what §6's "claimed facets replace" means for the one facet whose value can be "no colour".
+/// <c>fill</c> — the cell's own, or what the rules make of it (<see cref="CfComposition.FillOver"/>). What
+/// it paints is its <see cref="Rendlio.Model.Fill.M1Solid"/>.
 /// </param>
 /// <param name="Left"><c>border.left</c> — the edge FS-03 §9.1's conflict pass ranks for this cell.</param>
 /// <param name="Right"><c>border.right</c>.</param>
@@ -50,7 +48,7 @@ public sealed record CfCellFormat(
     bool Strike,
     UnderlineKind Underline,
     Rgba? FontColor,
-    Rgba? Fill,
+    Fill Fill,
     BorderEdge Left,
     BorderEdge Right,
     BorderEdge Top,
@@ -68,7 +66,7 @@ public sealed record CfCellFormat(
 /// type is §6 step 3 alone: read each winning claim's value off the dxf it names, and put it over
 /// the base.</para>
 /// <para><b>Nothing here reports.</b> The two deviations §6 admits — a <c>gradientFill</c> folded
-/// to its first stop (W2511) and dxf content outside the eleven facets (W2510) — are facts about a
+/// to its first stop (W2511) and dxf content outside the facets (W2510) — are facts about a
 /// <em>rule's dxf</em>, true before any cell is looked at, so they are raised once per rule while
 /// the sheet's rules are collected (see <see cref="CfDxfReport"/>). Raising them here would
 /// multiply one sentence about one dxf by the number of cells the rule covers.</para>
@@ -77,7 +75,7 @@ public sealed record CfCellFormat(
 public static class CfComposition
 {
     /// <summary>
-    /// The cell's base values for the eleven facets — FS-01 §6.2's effective format, read out one
+    /// The cell's base values for the facets — FS-01 §6.2's effective format, read out one
     /// facet at a time.
     /// </summary>
     /// <param name="styles">The workbook's style table.</param>
@@ -108,9 +106,6 @@ public static class CfComposition
         CellFormat format = styles.Resolve(styleIndex);
         FontRecord font = styles.ResolveFont(format.FontId);
         BorderRecord border = styles.ResolveBorder(format.BorderId);
-        Fill fill = format.FillId >= 0 && format.FillId < styles.Fills.Count
-            ? styles.Fills[format.FillId]
-            : Fill.None;
 
         return new CfCellFormat(
             font.Bold,
@@ -118,7 +113,7 @@ public static class CfComposition
             font.Strike,
             font.Underline,
             font.Color,
-            fill.M1Solid,
+            format.FillId >= 0 && format.FillId < styles.Fills.Count ? styles.Fills[format.FillId] : Fill.None,
             border.Left,
             border.Right,
             border.Top,
@@ -151,14 +146,8 @@ public static class CfComposition
     /// null.
     /// </exception>
     /// <remarks>
-    /// <b>§5.8's colour arrives on the claim, and there is nowhere else it can come from.</b> A
-    /// matched <c>colorScale</c> claims <c>fill</c> at its rule's priority (§6) and the colour is
-    /// §5.8's interpolation of that rule's own thresholds against <em>this cell's</em> cached value,
-    /// so <see cref="CfFacetClaim.ScaleFill"/> is the only member that can hold it and this method
-    /// reads it from there. It used to arrive as a parameter of its own, because the claim could not
-    /// carry a value until §5.8 landed; a parameter that outlived that would be a second source of
-    /// truth for one fact, and a caller passing a colour that disagreed with the claim it was
-    /// composing would be composing a cell no rule decided.
+    /// The three facets of a fill are composed together, because what one of them paints depends on the
+    /// other two; every other facet stands alone.
     /// </remarks>
     public static CfCellFormat Compose(
         CfResolvedFacets resolved,
@@ -190,59 +179,86 @@ public static class CfComposition
             composed = Apply(composed, claim, styles, regional);
         }
 
-        return composed;
+        return composed with { Fill = FillOver(baseFormat.Fill, resolved) };
     }
 
-    /// <summary>
-    /// The colour a dxf's <c>fill</c> paints under §6 — which is <b>not</b> FS-01 §6.5's reading of
-    /// the same element when it is a gradient or a solid pattern.
-    /// </summary>
-    /// <param name="fill">The dxf's fill.</param>
-    /// <returns>The colour, or <see langword="null"/> when the fill paints nothing.</returns>
+    /// <summary>What a cell is filled with once its rules have said what they state of a fill (§6).</summary>
+    /// <param name="own">The cell's own fill; <see cref="Fill.None"/> for none.</param>
+    /// <param name="resolved">What the rules decided for the cell.</param>
+    /// <returns>
+    /// The fill, spelled as a cell's own: a solid one is its foreground. <paramref name="own"/> itself when
+    /// no rule states any part of a fill.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">Either argument is null.</exception>
     /// <remarks>
-    /// <para>§6: "<c>gradientFill</c> in a dxf → solid fill of the <b>first</b> gradient stop,
-    /// W2511". FS-01 §6.5's <see cref="Fill.M1Solid"/> gives the same element its own M1 treatment
-    /// — the interpolation of the two stops surrounding position 0.5 — so the two sections answer
-    /// differently for every gradient whose first stop is not its midpoint, and this method exists
-    /// to keep §6's answer out of §6.5's property.</para>
-    /// <para><b>"First" is the first <c>stop</c> child</b>, which is the order
-    /// <see cref="Fill.Gradient.Stops"/> is documented to hold. FS-01 §6.5 sorts by position for
-    /// its midpoint because "the two stops surrounding position 0.5" is a question about positions;
-    /// "the first gradient stop" is a question about the sequence, and answering it by position
-    /// would make a producer that wrote its stops descending get a colour §6 does not name. The two
-    /// readings agree for every ascending gradient, which is every gradient a producer writes.</para>
-    /// <para><b>A solid pattern in a dxf is its <c>bgColor</c></b>, and white when it states none —
-    /// the other way round from a cell's own fill, which paints its <c>fgColor</c>. Measured on seven
-    /// spellings: Excel paints a dxf that states both colours in the second, and one that states only
-    /// <c>fgColor</c> white. Every other pattern blends the two as §6.5 does.</para>
-    /// <para>A gradient with no usable stop names no colour and so paints nothing — FS-01 §6.5's
-    /// own answer for the same shape (OPEN-29), reached here by the same reasoning rather than by a
-    /// separate rule.</para>
+    /// <para><b>The pattern, its colour and the colour behind it are claimed one at a time</b>, and each
+    /// that no rule states is the cell's own. Measured over five fills of a cell's own, thirteen spellings
+    /// of a dxf's and forty-three lists of rules (build 16.0.20625, sheets <c>HatchOwn</c>,
+    /// <c>HatchTwo</c>, <c>HatchMore</c> and <c>HatchNone</c>).</para>
+    /// <para>Two shapes do not follow from that. A rule's <c>none</c> clears the cell, but not where another
+    /// rule states the colour alone; and it does clear a colour scale, unless it states a colour of its own.
+    /// And a gradient gives way to a colour scale that came before it.</para>
+    /// <para>§6: "<c>gradientFill</c> in a dxf → solid fill of the <b>first</b> gradient stop, W2511" — the
+    /// first <c>stop</c> child, which is not FS-01 §6.5's midpoint. A gradient without a usable stop paints
+    /// nothing, as there (OPEN-29).</para>
     /// </remarks>
-    internal static Rgba? SolidOf(Fill fill)
+    internal static Fill FillOver(Fill own, CfResolvedFacets resolved)
     {
-        ArgumentNullException.ThrowIfNull(fill);
+        ArgumentNullException.ThrowIfNull(own);
+        ArgumentNullException.ThrowIfNull(resolved);
 
-        return fill switch
+        CfFacetClaim? colour = resolved.Claim(CfFacet.Fill);
+        CfFacetClaim? pattern = resolved.Claim(CfFacet.FillPattern);
+        CfFacetClaim? lines = resolved.Claim(CfFacet.FillPatternColor);
+        if (colour is null && pattern is null && lines is null)
         {
-            Fill.Gradient gradient => gradient.Stops.Count == 0 ? null : gradient.Stops[0].Color,
-            Fill.Pattern { Type: PatternType.Solid } solid => solid.Background,
-            _ => fill.M1Solid,
-        };
-    }
+            return own;
+        }
 
-    /// <summary>The colour a claim on the <c>fill</c> facet gives a cell, or <see langword="null"/> when it clears it.</summary>
-    /// <param name="claim">A claim on <see cref="CfFacet.Fill"/>.</param>
-    /// <returns>§5.8's colour for a colour scale, else the dxf's fill as <see cref="SolidOf"/> reads it.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="claim"/> is null.</exception>
-    /// <remarks>
-    /// The one facet a layer asks for without the other ten: a page asks every cell for its fill, and
-    /// composing the font and the number format of each to answer would cost a page its walk again.
-    /// </remarks>
-    internal static Rgba? FillOf(CfFacetClaim claim)
-    {
-        ArgumentNullException.ThrowIfNull(claim);
-        return claim.ScaleFill ?? (claim.Dxf?.Fill is Fill fill ? SolidOf(fill) : null);
+        bool scale = colour?.ScaleFill is not null;
+        DxfFill? stated = pattern?.Dxf?.Fill;
+        if (stated?.Gradient is Fill.Gradient gradient)
+        {
+            if (!scale)
+            {
+                return gradient.Stops.Count == 0 ? Fill.None : Solid(gradient.Stops[0].Color);
+            }
+
+            stated = null;
+        }
+
+        if (stated?.Pattern is PatternType.None)
+        {
+            bool scaled = resolved.Matched.Any(static rule => rule.Type == CfRuleType.ColorScale);
+            bool colourAlone = scale || colour?.Dxf?.Fill is { Pattern: null, Gradient: null };
+            if (!colourAlone || (scaled && stated.Background is null))
+            {
+                return Fill.None;
+            }
+
+            stated = null;
+        }
+
+        // The cell's own three parts. A solid fill is its foreground, and a gradient has none of them.
+        (PatternType type, Rgba line, Rgba? behind) = own switch
+        {
+            Fill.Pattern { Type: PatternType.None } => (PatternType.Solid, Rgba.Black, Rgba.White),
+            Fill.Pattern { Type: PatternType.Solid } solid => (PatternType.Solid, Rgba.Black, solid.Foreground),
+            Fill.Pattern hatch => (hatch.Type, hatch.Foreground, hatch.Background),
+            _ => (PatternType.Solid, Rgba.Black, (Rgba?)null),
+        };
+
+        type = stated?.Pattern ?? type;
+        line = (lines?.Dxf?.Fill is { Pattern: not PatternType.None } drawn ? drawn.Foreground : null)
+            ?? (stated is null ? line : Rgba.Black);
+        Rgba back = colour?.ScaleFill
+            ?? colour?.Dxf?.Fill?.Background
+            ?? behind
+            ?? (type == PatternType.Solid ? Rgba.Black : Rgba.White);
+
+        return type == PatternType.Solid ? Solid(back) : new Fill.Pattern(type, line, back);
+
+        static Fill.Pattern Solid(Rgba colour) => new(PatternType.Solid, colour, Rgba.White);
     }
 
     /// <summary>
@@ -287,10 +303,8 @@ public static class CfComposition
     /// facet it claims: the base stands. <see cref="CfDxfFacets.Of"/> cannot produce such a claim —
     /// it yields a facet exactly when the member holding its value is non-null — so they are
     /// unreachable from an evaluated sheet and are the right answer for a claim built by hand.
-    /// <see cref="CfFacet.Fill"/> and <see cref="CfFacet.NumberFormat"/> are the two that do
-    /// <b>not</b> take that shape: a fill's value may legitimately be "no colour", which must
-    /// replace a base fill rather than fall back to it, and a <c>numFmt</c>'s may legitimately be
-    /// absent (see <see cref="CodeOf"/>).
+    /// <see cref="CfFacet.NumberFormat"/> does <b>not</b> take that shape: a <c>numFmt</c> may
+    /// legitimately state no code (see <see cref="CodeOf"/>).
     /// </remarks>
     private static CfCellFormat Apply(
         CfCellFormat format,
@@ -298,19 +312,10 @@ public static class CfComposition
         StyleTable styles,
         RegionalComposition? regional)
     {
-        // §6: "a matched colorScale claims the fill facet at its rule's priority". Such a claim
-        // carries no dxf — its colour is §5.8's interpolation of the rule's own cfvos against the
-        // cell's value — so this is the one claim that reads its value off itself.
-        //
-        // A `fill` claim with no dxf AND no colour leaves the base standing. That shape cannot come
-        // out of CfEvaluator, which claims for a colour scale only once its ramp has produced a
-        // colour, so it is the answer for a claim built by hand rather than a state this pass has
-        // to recover from.
+        // A colour scale's claim carries no dxf, and is a fill's.
         if (claim.Dxf is not DxfRecord dxf)
         {
-            return claim is { Facet: CfFacet.Fill, ScaleFill: Rgba scale }
-                ? format with { Fill = scale }
-                : format;
+            return format;
         }
 
         return claim.Facet switch
@@ -320,7 +325,7 @@ public static class CfComposition
             CfFacet.FontStrike => format with { Strike = dxf.Font?.Strike ?? format.Strike },
             CfFacet.FontUnderline => format with { Underline = dxf.Font?.Underline ?? format.Underline },
             CfFacet.FontColor => format with { FontColor = dxf.Font?.Color ?? format.FontColor },
-            CfFacet.Fill => dxf.Fill is Fill fill ? format with { Fill = SolidOf(fill) } : format,
+            CfFacet.Fill or CfFacet.FillPattern or CfFacet.FillPatternColor => format,
             CfFacet.BorderLeft => format with { Left = dxf.Border?.Left ?? format.Left },
             CfFacet.BorderRight => format with { Right = dxf.Border?.Right ?? format.Right },
             CfFacet.BorderTop => format with { Top = dxf.Border?.Top ?? format.Top },

@@ -9,21 +9,21 @@ namespace Rendlio.Layout.Tests;
 /// </summary>
 /// <remarks>
 /// The fixture <c>CF/above-average</c> owns the section's answers over a real workbook. What is
-/// here is the boundary itself — a domain whose mean and sample standard deviation are exact, so
+/// here is the boundary itself — a domain whose mean and standard deviation are exact, so
 /// <c>&gt;</c> against <c>≥</c> is decided by the comparison and not by a rounding — and the
 /// attribute values no dialog writes.
 /// </remarks>
 public sealed class CfAboveAverageTests
 {
-    /// <summary>The domain every row below is taken over: mean 10, sample standard deviation 4.</summary>
+    /// <summary>The domain every row below is taken over: mean 10, standard deviation 4.</summary>
     /// <remarks>
-    /// The fixture's own seventeen values in the fixture's own order — the mean, then symmetric
-    /// pairs — because that order is what makes §4's Welford pass land on <c>10.0</c> exactly. The
+    /// The fixture's own symmetric pairs in the fixture's own order, without the mean before them —
+    /// sixteen values with a sum of squares of 256 — because that order is what makes §4's Welford pass land on <c>10.0</c> exactly. The
     /// ascending spelling of the same multiset gives <c>10.000000000000002</c>, and every
     /// <c>@equalAverage</c> row here would then answer the same as its strict twin.
     /// </remarks>
     private static readonly double[] Domain =
-        [10, 9, 11, 9, 11, 9, 11, 9, 11, 7, 13, 7, 13, 5, 15, 1, 19];
+        [9, 11, 9, 11, 9, 11, 9, 11, 7, 13, 7, 13, 5, 15, 1, 19];
 
     [Fact]
     public void The_domain_this_class_asserts_over_has_an_exact_mean_and_deviation()
@@ -32,7 +32,7 @@ public sealed class CfAboveAverageTests
         // and a domain that drifted would make the rows pass or fail for a reason no row names.
         CfRangeStatistics statistics = Statistics(Domain);
 
-        statistics.Count.ShouldBe(17);
+        statistics.Count.ShouldBe(16);
         statistics.Mean.ShouldBe(10d);
         statistics.StandardDeviation.ShouldBe(4d);
     }
@@ -63,28 +63,28 @@ public sealed class CfAboveAverageTests
 
     [Theory]
 
-    // m + s×4 for s = 1, 2, 3 is 14, 18 and 22 — asserted AT each threshold, where the strict `>`
-    // decides, and just past it.
-    [InlineData(14d, 1, false)]
-    [InlineData(15d, 1, true)]
-    [InlineData(18d, 2, false)]
-    [InlineData(19d, 2, true)]
-    [InlineData(22d, 3, false)]
-    [InlineData(23d, 3, true)]
-    public void The_stdDev_branch_is_strictly_above_m_plus_s_deviations(
+    // m + s×4 for s = 1, 2, 3 is 14, 18 and 22, and the bound itself is in: Excel marks the 7 of 2, 4,
+    // 4, 4, 5, 5, 7, 9, whose mean is 5 and whose deviation is 2 (sheet AverageEdge of the probe).
+    [InlineData(14d, 1, true)]
+    [InlineData(13d, 1, false)]
+    [InlineData(18d, 2, true)]
+    [InlineData(17d, 2, false)]
+    [InlineData(22d, 3, true)]
+    [InlineData(21d, 3, false)]
+    public void The_stdDev_branch_is_m_plus_s_deviations_and_above(
         double value,
         int deviations,
         bool expected) =>
         Matches(value, above: true, equal: false, deviations).ShouldBe(expected);
 
     [Theory]
-    [InlineData(6d, 1, false)]
-    [InlineData(5d, 1, true)]
-    [InlineData(2d, 2, false)]
-    [InlineData(1d, 2, true)]
-    [InlineData(-2d, 3, false)]
-    [InlineData(-3d, 3, true)]
-    public void The_stdDev_branch_is_strictly_below_m_minus_s_deviations(
+    [InlineData(6d, 1, true)]
+    [InlineData(7d, 1, false)]
+    [InlineData(2d, 2, true)]
+    [InlineData(3d, 2, false)]
+    [InlineData(-2d, 3, true)]
+    [InlineData(-1d, 3, false)]
+    public void The_stdDev_branch_is_m_minus_s_deviations_and_below(
         double value,
         int deviations,
         bool expected) =>
@@ -93,10 +93,7 @@ public sealed class CfAboveAverageTests
     [Fact]
     public void An_equalAverage_beside_a_stdDev_changes_no_answer_at_any_value()
     {
-        // §5.6: "@equalAverage is IGNORED when stdDev is present". Asserted as the property over
-        // every threshold and every side — including AT the threshold, which is the only value a
-        // widened comparison would move and the one an assertion over the fixture's column cannot
-        // reach, because no cell of it holds 14, 18, 6 or 2.
+        // §5.6: "@equalAverage is IGNORED when stdDev is present", on both sides and at the bounds too.
         foreach (int deviations in new[] { 1, 2, 3 })
         {
             foreach (double value in new[] { -3d, -2d, 1d, 2d, 5d, 6d, 10d, 14d, 15d, 18d, 19d, 22d, 23d })
@@ -118,12 +115,12 @@ public sealed class CfAboveAverageTests
     // value outside the (1–3) its parenthetical names is computed rather than refused or dropped
     // to the plain branch. s = 0 collapses the threshold onto the mean — and is still NOT the
     // plain branch, because @equalAverage stays ignored.
-    [InlineData(0, 10d, false)]
-    [InlineData(0, 11d, true)]
+    [InlineData(0, 10d, true)]
+    [InlineData(0, 9d, false)]
+    [InlineData(4, 26d, true)]
     [InlineData(4, 25d, false)]
-    [InlineData(4, 27d, true)]
-    [InlineData(1000, 4010d, false)]
-    [InlineData(1000, 4011d, true)]
+    [InlineData(1000, 4010d, true)]
+    [InlineData(1000, 4009d, false)]
     public void A_stdDev_outside_one_to_three_is_computed_as_the_section_states_it(
         int deviations,
         double value,
@@ -131,54 +128,20 @@ public sealed class CfAboveAverageTests
     {
         Matches(value, above: true, equal: false, deviations).ShouldBe(expected);
 
-        // The half that separates s = 0 from "no @stdDev at all": with the attribute present,
-        // @equalAverage cannot widen the comparison, so the cell holding the mean stays out.
         Matches(value, above: true, equal: true, deviations).ShouldBe(expected);
     }
 
     [Fact]
-    public void A_domain_of_one_number_leaves_the_deviation_undefined_and_matches_nothing()
+    public void One_number_is_on_both_bounds()
     {
-        // §4: "undefined for n<2 → rule matches nothing", inherited by §5.6. The plain branch over
-        // the SAME domain is the control: the mean of one number is that number, so a rule with no
-        // @stdDev still matches it — which is what makes the first assertion a statement about the
-        // standard deviation rather than about the domain.
-        Statistics([42]).StandardDeviation.ShouldBeNull();
+        // Its deviation is zero, and Excel marks it on either side (sheet AverageFew).
+        Statistics([42]).StandardDeviation.ShouldBe(0);
 
-        foreach (int deviations in new[] { 1, 2, 3 })
+        foreach (bool above in new[] { true, false })
         {
-            Matches(42, above: true, equal: true, deviations, [42]).ShouldBeFalse($"s={deviations}");
-            Matches(42, above: false, equal: true, deviations, [42]).ShouldBeFalse($"s={deviations}");
+            Matches(42, above, equal: false, stdDev: 1, [42]).ShouldBeTrue();
+            Matches(42, above, equal: false, stdDev: null, [42]).ShouldBeFalse();
         }
-
-        Matches(42, above: true, equal: true, stdDev: null, [42]).ShouldBeTrue();
-    }
-
-    [Fact]
-    public void An_undefined_deviation_matches_nothing_at_a_value_the_mean_would_have_answered_for()
-    {
-        // "undefined for n<2 → rule matches nothing" is unconditional in the value, and the row
-        // above cannot say so: over the domain [42] it probes 42, where the section's answer (there
-        // is no threshold, so nothing matches) and the one alternative reading — falling through to
-        // the plain branch — are both false, because 42 > 42 and 42 < 42 are. A value off the mean
-        // separates them, and it is the separation §5.6's own text turns on: a rule stating a
-        // @stdDev that silently answered as though it had stated none would render a rule the file
-        // did not write. Reachable at this seam because §3 hands a merged region its ANCHOR's
-        // value, which the rule's own union need not hold.
-        Statistics([42]).StandardDeviation.ShouldBeNull();
-
-        foreach (int deviations in new[] { 1, 2, 3 })
-        {
-            Matches(50, above: true, equal: false, deviations, [42]).ShouldBeFalse($"s={deviations}");
-            Matches(50, above: true, equal: true, deviations, [42]).ShouldBeFalse($"s={deviations}");
-            Matches(30, above: false, equal: false, deviations, [42]).ShouldBeFalse($"s={deviations}");
-            Matches(30, above: false, equal: true, deviations, [42]).ShouldBeFalse($"s={deviations}");
-        }
-
-        // The control, and the whole reason the four rows above are about the deviation: with no
-        // @stdDev stated, the second branch answers for exactly those two values off the mean.
-        Matches(50, above: true, equal: false, stdDev: null, [42]).ShouldBeTrue();
-        Matches(30, above: false, equal: false, stdDev: null, [42]).ShouldBeTrue();
     }
 
     [Fact]

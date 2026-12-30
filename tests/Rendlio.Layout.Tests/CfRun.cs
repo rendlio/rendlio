@@ -101,7 +101,7 @@ internal sealed record CfRunResult(
         [.. At(reference).Claims.Select(static claim => (claim.Facet, claim.Priority))];
 
     /// <summary>
-    /// The cell's own values for FS-04 §6's eleven facets, before conditional formatting — its
+    /// The cell's own values for FS-04 §6's facets, before conditional formatting — its
     /// style index selected by FS-01 §6.2's own rule rather than read off the cell's <c>@s</c>.
     /// </summary>
     internal CfCellFormat BaseAt(string reference)

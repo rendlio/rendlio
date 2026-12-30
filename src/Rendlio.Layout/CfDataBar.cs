@@ -135,6 +135,11 @@ internal static class CfDataBar
         "the data bar is not drawn: its lowest and its highest value are further apart than a number "
         + "can hold, so no length can be computed (FS-04 §5.9)";
 
+    /// <summary>FS-09 §3 detail for a bar in the middle whose shortest length is above its longest.</summary>
+    internal const string LengthsOutOfOrderDetail =
+        "the data bar states a minLength above its maxLength beside an axis in the middle; its bars have "
+        + "the lengths FS-04 §5.9 computes, and Excel's follow no rule that could be measured";
+
     /// <summary>§5.9's axis stroke width, in points.</summary>
     internal const double AxisWidthPt = 0.96;
 
@@ -175,9 +180,8 @@ internal static class CfDataBar
     /// is inside its statistics domain by construction, so a rule that paints a bar somewhere always
     /// has a non-empty <c>V</c>. It is returned rather than thrown because "unreachable" is an
     /// argument about the caller and this method is not the place to enforce it.</para>
-    /// <para><b>Two bounds that coincide or cross are not moved here.</b> §5.9 gives every bar of such a
-    /// rule half its room, whatever the values are; <see cref="Plan"/> puts the value in the middle of a
-    /// span of its own, so that nothing downstream has a case for it.</para>
+    /// <para><b>Two bounds that coincide or cross are handed on as they are</b>:
+    /// <see cref="Fraction"/> has an answer for each.</para>
     /// </remarks>
     /// <param name="prepared">
     /// The rule's §4 <c>formula</c> thresholds, resolved once through the external engine —
@@ -228,66 +232,32 @@ internal static class CfDataBar
     {
         ArgumentNullException.ThrowIfNull(rule);
 
-        if (Bounds(bar, statistics, prepared) is not (double barMin, double barMax))
-        {
-            return null;
-        }
-
-        if (barMax <= barMin)
-        {
-            // §5.9: a scale with no extent gives every bar half its room — measured where all values are
-            // equal, where both bounds are one number, and where the lower one is above the higher. A
-            // span from half the value to one and a half times it says so and keeps the value's sign,
-            // which the axis is placed by; a zero has none and gets a span of either sign.
-            double half = value == 0d ? 1d : Math.Abs(value) / 2d;
-            (barMin, barMax) = (value - half, value + half);
-            if (!double.IsFinite(barMax - barMin) || barMax <= barMin)
-            {
-                return null;
-            }
-        }
-
-        return new CfDataBarPlan(rule, bar, value, barMin, barMax);
+        return Bounds(bar, statistics, prepared) is (double barMin, double barMax)
+            ? new CfDataBarPlan(rule, bar, value, barMin, barMax)
+            : null;
     }
 
     /// <summary>
-    /// §5.9's <c>u(v) = (clamp(v, barMin, barMax) − barMin) / (barMax − barMin)</c>.
+    /// §5.9's <c>u(v)</c>: where a value stands between the two bounds, from 0 at the first to 1 at the
+    /// second, and never outside them.
     /// </summary>
     /// <param name="value">The cell's cached numeric value.</param>
-    /// <param name="barMin">The lower bound, as <see cref="Bounds"/> resolved it.</param>
-    /// <param name="barMax">The upper bound, above <paramref name="barMin"/>.</param>
+    /// <param name="barMin">The first bound.</param>
+    /// <param name="barMax">The second.</param>
     /// <returns>The fraction, in <c>[0, 1]</c>.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">
-    /// <paramref name="barMax"/> is not above <paramref name="barMin"/>. That is
-    /// <see cref="Plan"/>'s guard, which every caller has already been through; a zero span here
-    /// would divide by zero and hand back a NaN nothing downstream could tell from a coordinate.
-    /// </exception>
+    /// <remarks>
+    /// Where the first bound is above the second the scale runs backwards. Where the two are one number, a
+    /// value below it is 0, one above it is 1, and that number itself is a half (all measured).
+    /// </remarks>
     internal static double Fraction(double value, double barMin, double barMax)
     {
-        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(barMax, barMin);
+        if (barMin == barMax)
+        {
+            return value < barMin ? 0d : value > barMin ? 1d : 0.5;
+        }
 
-        return (Math.Clamp(value, barMin, barMax) - barMin) / (barMax - barMin);
+        return Math.Clamp((value - barMin) / (barMax - barMin), 0d, 1d);
     }
-
-    /// <summary>
-    /// §5.9's <c>p(v) = (MinLength + u(v) × (MaxLength − MinLength)) / 100 × usable</c>.
-    /// </summary>
-    /// <param name="minLength">§2's <c>MinLength</c>, as §1's twin merge left it.</param>
-    /// <param name="maxLength">§2's <c>MaxLength</c>, likewise.</param>
-    /// <param name="fraction"><c>u(v)</c>, from <see cref="Fraction"/>.</param>
-    /// <param name="usable">The cell interior's width in points, inside the grid borders.</param>
-    /// <returns>The bar's length in points.</returns>
-    /// <remarks>
-    /// <para>The two lengths are the file's, taken as §1 left them and not defaulted here. For a
-    /// twinless bar that is the classic <b>10/90</b>, which is why <c>u = 0</c> gives a bar a tenth
-    /// of <paramref name="usable"/> wide instead of nothing. x14's 0/100 are its element's own
-    /// defaults and never reach a spec that has no twin.</para>
-    /// <para>Spelled in §5.9's own order — the percentage first, scaled by <paramref name="usable"/>
-    /// last — rather than algebraically rearranged, so a reader comparing this line with the section
-    /// is comparing the same expression.</para>
-    /// </remarks>
-    internal static double Length(int minLength, int maxLength, double fraction, double usable) =>
-        (minLength + (fraction * (maxLength - minLength))) / 100d * usable;
 
     /// <summary>§5.9's gradient tip: <c>tip.ch = fill.ch + ⌊(255 − fill.ch) × 0.85⌋</c>, per channel.</summary>
     /// <param name="fill">The bar's own fill colour.</param>
@@ -449,10 +419,13 @@ internal static class CfDataBar
     /// not, which is what Excel's rectangles show. The line itself moves by its own width over the
     /// room: its left edge would stand at the left end for a zero there, less the line, and stands at the
     /// right end for a zero at the other.</para>
-    /// <para><b>Beside an axis half of <c>MinLength</c> goes to each side</b>: a bar is
-    /// <c>MinLength ÷ 2</c> long and the value's share of <c>MaxLength − MinLength</c> longer, and the
-    /// axis keeps the same distance from both ends. Measured at 0/100, 10/90 and 20/60 for each axis
-    /// position; a zero has a bar as soon as <c>MinLength</c> is not zero.</para>
+    /// <para><b>Where the scale reaches both sides of zero, or ends at it, half of <c>MinLength</c> goes to
+    /// each side</b>: a bar is <c>MinLength ÷ 2</c> long and the value's share of
+    /// <c>MaxLength − MinLength</c> longer, and the axis keeps the same distance from both ends. A scale on
+    /// one side of zero gives its bars the whole of <c>MinLength</c>. Measured at 0/100, 10/90 and 20/60; a
+    /// zero has a bar as soon as <c>MinLength</c> is not zero.</para>
+    /// <para><b>The bounds are put in order here, and not under <c>none</c></b>, whose scale runs backwards
+    /// when the first is above the second (measured).</para>
     /// <para><b>The all-negative arm grows from the far end</b> (Open 31, resolved): its bar is
     /// <c>[p(v), room]</c> and the undiluted end of its gradient is the room's end. It has an axis only
     /// when the lengths leave room for one.</para>
@@ -460,48 +433,72 @@ internal static class CfDataBar
     private static (double Anchor, double Tip, double? AxisX) Extent(CfDataBarPlan plan, double room)
     {
         DataBarSpec bar = plan.Bar;
-        double value = Math.Clamp(plan.Value, plan.BarMin, plan.BarMax);
-        double share = Fraction(value, plan.BarMin, plan.BarMax);
-
-        // The two lengths beside an axis, as parts of the room.
-        double least = bar.MinLength / 200d;
+        double least = bar.MinLength / 100d;
         double range = (bar.MaxLength - bar.MinLength) / 100d;
 
-        switch (bar.AxisPosition)
+        if (bar.AxisPosition == DataBarAxisPosition.None)
         {
-            case DataBarAxisPosition.Middle:
-
-                // "M = max(barMax, −barMin)", and each side has half the room.
-                double magnitude = Math.Max(plan.BarMax, -plan.BarMin);
-                return FromAxis(0.5, least + (Math.Abs(value) / magnitude * 0.5 * range));
-
-            case DataBarAxisPosition.Automatic when plan.BarMin >= 0:
-                return (0d, (least + (share * range)) * room, null);
-
-            case DataBarAxisPosition.Automatic when plan.BarMax <= 0:
-                double axis = 0.5 + (0.5 * range);
-                return axis >= 1d
-                    ? (room, share * room, null)
-                    : FromAxis(axis, least + ((1d - share) * range));
-
-            case DataBarAxisPosition.Automatic:
-
-                // Purely proportional and not capped — measured, Open 6 resolved.
-                return FromAxis(
-                    0.5 + ((Fraction(0d, plan.BarMin, plan.BarMax) - 0.5) * range),
-                    least + (Math.Abs(value) / (plan.BarMax - plan.BarMin) * range));
-
-            default:
-
-                // "AxisPosition = none: bar = [0, p(v)] from the leading end … no axis line", which is
-                // also §1's classic default column and so every twinless bar's branch.
-                return (0d, Length(bar.MinLength, bar.MaxLength, share, room), null);
+            return FromTheStart(least, Fraction(plan.Value, plan.BarMin, plan.BarMax));
         }
 
-        (double, double, double?) FromAxis(double at, double length)
+        double low = Math.Min(plan.BarMin, plan.BarMax);
+        double high = Math.Max(plan.BarMin, plan.BarMax);
+        double value = Math.Clamp(plan.Value, low, high);
+        double share = Fraction(plan.Value, low, high);
+
+        if (bar.AxisPosition == DataBarAxisPosition.Middle)
+        {
+            // "M = max(barMax, −barMin)", and each side has half the room.
+            double magnitude = Math.Max(high, -low);
+            return FromAxis(0.5, (least / 2d) + (magnitude == 0d ? 0d : Math.Abs(value) / magnitude * 0.5 * range), value < 0d);
+        }
+
+        if (low >= 0d && high > 0d)
+        {
+            return FromTheStart(low == 0d ? least / 2d : least, share);
+        }
+
+        // Beside an axis Excel draws nothing, the axis neither, for lengths out of their order or their range.
+        if (range < 0d || (high > 0d && bar.MaxLength > 100))
+        {
+            return (0d, 0d, null);
+        }
+
+        if (high <= 0d && low < 0d)
+        {
+            double end = 0.5 + (0.5 * range);
+            double length = (high == 0d ? least / 2d : least) + ((1d - share) * range);
+
+            // A zero at the end of the scale is not below it: its bar is on the right of the line.
+            return end >= 1d
+                ? (room, (1d - Math.Min(length, 1d)) * room, null)
+                : FromAxis(end, length, leftward: high < 0d || value < 0d);
+        }
+
+        if (low == 0d)
+        {
+            // Both bounds are zero: the axis is in the middle, and a value beside it takes its whole side.
+            // The lesser length is taken off on the left, where it is added on the right (measured).
+            return plan.Value < 0d
+                ? FromAxis(0.5, (0.5 * range) - (least / 2d), leftward: true)
+                : FromAxis(0.5, (least / 2d) + (plan.Value > 0d ? 0.5 * range : 0d), leftward: false);
+        }
+
+        // Purely proportional and not capped — measured, Open 6 resolved.
+        return FromAxis(
+            0.5 + ((Fraction(0d, low, high) - 0.5) * range),
+            (least / 2d) + (Math.Abs(value) / (high - low) * range),
+            value < 0d);
+
+        // From the leading edge, with no axis line. Lengths out of their order leave a bar to the lowest value alone.
+        (double, double, double?) FromTheStart(double shortest, double at) => range < 0d && at > 0d
+            ? (0d, 0d, null)
+            : (0d, Math.Min(shortest + (at * range), 1d) * room, null);
+
+        (double, double, double?) FromAxis(double at, double length, bool leftward)
         {
             double line = (at * room) + (AxisWidthPt * (at - 0.5));
-            double side = length <= 0d ? 0d : value < 0d ? -1d : 1d;
+            double side = length <= 0d ? 0d : leftward ? -1d : 1d;
             double anchor = Math.Clamp(line + (side * AxisWidthPt / 2d), 0d, room);
             return (anchor, Math.Clamp(anchor + (side * length * room), 0d, room), line);
         }

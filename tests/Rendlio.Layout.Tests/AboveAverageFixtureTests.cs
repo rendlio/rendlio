@@ -5,17 +5,17 @@ namespace Rendlio.Layout.Tests;
 
 /// <summary>
 /// <c>spec/fixtures/CF/above-average</c> — FS-04 §5.6 asserted against the committed bytes: the
-/// four attribute variants, <c>@stdDev</c> 1–3 on both sides of the mean, and the two domains §4
-/// leaves undefined.
+/// four attribute variants, <c>@stdDev</c> 1–3 on both sides of the mean, a domain of one number and one
+/// of none, and the values Excel was asked about.
 /// </summary>
 /// <remarks>
-/// Fourteen rules over three scopes, none carrying <c>stopIfTrue</c>. Column A is the mean followed
+/// Seventeen rules over six scopes, none carrying <c>stopIfTrue</c>. Column A is the mean followed
 /// by symmetric pairs, so §4's Welford pass lands on <c>m = 10</c> exactly and the cell holding 10
-/// is where <c>@equalAverage</c> is decided; the sample standard deviation over it is exactly 4.
+/// is where <c>@equalAverage</c> is decided.
 /// </remarks>
 public sealed class AboveAverageFixtureTests
 {
-    /// <summary>The fourteen rules, by the priority each states.</summary>
+    /// <summary>The rules, by the priority each states.</summary>
     private const int Above = 1;
     private const int AboveOrEqual = 2;
     private const int Below = 3;
@@ -30,12 +30,12 @@ public sealed class AboveAverageFixtureTests
     private const int OverOneNumber = 12;
     private const int OverOneNumberPlain = 13;
     private const int OverNoNumber = 14;
+    private const int MeasuredAbove = 15;
+    private const int MeasuredBelow = 16;
+    private const int BesideAnError = 17;
 
     /// <summary>§4's <c>m</c> for column A — the value <c>A1</c> itself holds.</summary>
     private const double Mean = 10;
-
-    /// <summary>§4's sample <c>stddev(V)</c> for column A.</summary>
-    private const double Deviation = 4;
 
     /// <summary>
     /// The seventeen numeric cells of column A, in the order the sheet writes them: the mean, then
@@ -58,17 +58,20 @@ public sealed class AboveAverageFixtureTests
     private static readonly string[] NonNumeric = ["A18", "A19", "A20", "A21"];
 
     [Fact]
-    public void The_sheet_states_fourteen_aboveAverage_rules_over_three_scopes()
+    public void The_sheet_states_seventeen_aboveAverage_rules_over_six_scopes()
     {
         CfRunResult run = Run();
 
         run.Rules.Select(static rule => rule.Priority).ShouldBe(
-            [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
+            [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]);
         run.Rules.ShouldAllBe(static rule => rule.Type == CfRuleType.AboveAverage);
 
         Ranges(run, Above).ShouldBe(["A1:A21"]);
+        Ranges(run, AboveOneDeviation).ShouldBe(["A1:A19"]);
         Ranges(run, OverOneNumber).ShouldBe(["C1:C3"]);
         Ranges(run, OverNoNumber).ShouldBe(["D1:D2"]);
+        Ranges(run, MeasuredAbove).ShouldBe(["E1:E7"]);
+        Ranges(run, BesideAnError).ShouldBe(["F1:F8"]);
     }
 
     [Fact]
@@ -85,10 +88,9 @@ public sealed class AboveAverageFixtureTests
     }
 
     [Fact]
-    public void The_column_has_an_exact_mean_of_ten_and_an_exact_sample_deviation_of_four()
+    public void The_column_has_an_exact_mean_of_ten()
     {
-        // Everything below is arithmetic over these two, so they are asserted from §4 rather than
-        // trusted. Exactness is the fixture's own design: the column is the mean followed by
+        // Everything below is arithmetic over it, so it is asserted rather than trusted. Exactness is the fixture's own design: the column is the mean followed by
         // symmetric pairs precisely so that the Welford pass returns to 10 after each pair, and the
         // ascending spelling of the same seventeen values comes out at 10.000000000000002 — which
         // would make A1 fail BOTH readings of @equalAverage and leave the attribute untestable.
@@ -97,7 +99,7 @@ public sealed class AboveAverageFixtureTests
 
         statistics.Count.ShouldBe(17);
         statistics.Mean.ShouldBe(Mean);
-        statistics.StandardDeviation.ShouldBe(Deviation);
+        statistics.StandardDeviation.ShouldNotBeNull().ShouldBe(Math.Sqrt(256d / 17d), 1e-12);
 
         foreach ((string reference, double value) in Numbers)
         {
@@ -133,8 +135,8 @@ public sealed class AboveAverageFixtureTests
     [Fact]
     public void The_stdDev_rules_count_whole_deviations_off_the_mean_and_nest()
     {
-        // §5.6: "match v > m + s×stddev(V) when @aboveAverage=1". With m = 10 and stddev = 4 the
-        // three thresholds are 14, 18 and 22, so the answers nest strictly — two cells, then one of
+        // With m = 10 and a deviation of 3.88 the three thresholds are 13.9, 17.8 and 21.6, so the
+        // answers nest strictly — two cells, then one of
         // those two, then none. Three rules differing in one digit that answer three different
         // ways is what pins the multiplication rather than the mere presence of the attribute.
         Matching(AboveOneDeviation).ShouldBe(["A15", "A17"]);
@@ -145,7 +147,7 @@ public sealed class AboveAverageFixtureTests
     [Fact]
     public void The_stdDev_rules_mirror_below_the_mean()
     {
-        // "v < m − s×stddev(V) when 0" — thresholds 6, 2 and −2. The third is below every value in
+        // Thresholds 6.1, 2.2 and −1.6. The third is below every value in
         // the column and matches nothing, which is the sign the subtraction is real: a rule that
         // added where it should subtract would match the whole lower half instead.
         Matching(BelowOneDeviation).ShouldBe(["A14", "A16"]);
@@ -157,11 +159,7 @@ public sealed class AboveAverageFixtureTests
     public void An_equalAverage_beside_a_stdDev_is_ignored()
     {
         // §5.6: "@equalAverage is ignored" when @stdDev is present. The rule at priority 11 states
-        // both and must answer exactly as priority 5 does. It is not a vacuous check: 15 and 19 are
-        // strictly above 14, so an implementation that let the attribute through would still have
-        // to widen `>` to `≥` — and the ONE value that would then join is not in the column, which
-        // is why this row also asserts that the two answers are the same LIST rather than the same
-        // count.
+        // both and must answer exactly as priority 5 does.
         CfRunResult run = Run();
 
         run.Rules[AboveOneDeviationEqualAverage - 1].EqualAverage.ShouldBeTrue();
@@ -172,12 +170,12 @@ public sealed class AboveAverageFixtureTests
     [Theory]
     [InlineData("A18", "the text 100, which would move the mean from 10 to 15")]
     [InlineData("A19", "TRUE, which coerces to 1 and would move it to 9.5")]
-    [InlineData("A20", "#DIV/0!")]
+    [InlineData("A20", "#DIV/0!, which the four rules that reach it leave out of the sum")]
     [InlineData("A21", "an absent cell — Blank")]
     public void Non_numeric_cells_never_match_and_never_reach_the_mean(string reference, string what)
     {
         // §5.6: "Non-numeric cells never match" — and the numbers above already prove the second
-        // half, because a mean of 15 or 9.5 would move every one of the eleven answers in this
+        // half, because a mean of 15 or 9.5 would move every one of column A's answers in this
         // class rather than this cell alone.
         Run().MatchedPriorities(reference).ShouldBeEmpty(customMessage: what);
     }
@@ -196,22 +194,39 @@ public sealed class AboveAverageFixtureTests
     }
 
     [Fact]
-    public void A_domain_of_one_number_leaves_the_deviation_undefined_and_the_stdDev_rule_matches_nothing()
+    public void One_number_is_the_mean_and_stands_on_both_bounds()
     {
-        // §4: "stddev(V) … undefined for n<2 → rule matches nothing", which §5.6 inherits. C1:C3
-        // holds one number, so the rule at priority 12 matches no cell — and the rule at priority
-        // 13 over the SAME range matches C1, which is what separates "the deviation is undefined"
-        // from "the range was never evaluated". Without that control the first assertion is also
-        // what a wiring mistake looks like.
+        // The deviation of one number is zero, and a value on the bound is in: Excel marks it.
         CfRunResult run = Run();
         CfRangeStatistics statistics = run.Evaluator.StatisticsFor(run.Rules[OverOneNumber - 1]);
 
         statistics.Count.ShouldBe(1);
         statistics.Mean.ShouldBe(42);
-        statistics.StandardDeviation.ShouldBeNull();
+        statistics.StandardDeviation.ShouldBe(0);
 
-        run.MatchedPriorities("C1").ShouldBe([OverOneNumberPlain]);
-        Matching(OverOneNumber).ShouldBeEmpty();
+        run.MatchedPriorities("C1").ShouldBe([OverOneNumber, OverOneNumberPlain]);
+    }
+
+    [Fact]
+    public void Excel_marks_what_is_a_deviation_of_the_population_from_the_mean()
+    {
+        // 10, 19, 30, 40, 50, 61, 70: the mean is 40, and the deviation 20.4 over n and 22.0 over n − 1.
+        // So 19 and 61 are out at the second, and Excel marks both.
+        Matching(MeasuredAbove).ShouldBe(["E6", "E7"]);
+        Matching(MeasuredBelow).ShouldBe(["E1", "E2"]);
+    }
+
+    [Fact]
+    public void An_error_in_the_range_takes_a_rule_with_deviations_out()
+    {
+        CfRunResult run = Run();
+
+        run.Evaluator.StatisticsFor(run.Rules[BesideAnError - 1]).HoldsAnError.ShouldBeTrue();
+        Matching(BesideAnError).ShouldBeEmpty();
+
+        // The plain average leaves the error of column A out of its sum, and goes on.
+        run.Evaluator.StatisticsFor(run.Rules[Above - 1]).HoldsAnError.ShouldBeTrue();
+        Matching(Above).ShouldNotBeEmpty();
     }
 
     [Fact]
@@ -233,15 +248,15 @@ public sealed class AboveAverageFixtureTests
     }
 
     [Fact]
-    public void Evaluating_the_sheet_reports_fourteen_rendered_rules_and_warns_about_nothing()
+    public void Evaluating_the_sheet_reports_every_rule_rendered_and_warns_about_nothing()
     {
         // FS-09 §3, at the cadence §3 step 6 and W2503 already use: the occurrence count is the
-        // number of RULES. Every one of the fourteen is rendered — §5.6 is total over the
+        // number of RULES. Every one of them is rendered — §5.6 is total over the
         // attributes §2 can carry, and a domain §4 leaves undefined is a rule that ran and matched
         // nothing rather than a rule that was declined. §5.6 owns no warning code.
         CfRunResult run = Run();
 
-        run.Feature(Features.F_CF_AboveAvg, FeatureStatus.Rendered).Count.ShouldBe(14);
+        run.Feature(Features.F_CF_AboveAvg, FeatureStatus.Rendered).Count.ShouldBe(17);
         run.HasFeature(Features.F_CF_AboveAvg, FeatureStatus.Unsupported).ShouldBeFalse();
         run.Warnings.ShouldBeEmpty();
     }
@@ -263,7 +278,7 @@ public sealed class AboveAverageFixtureTests
     public void The_same_sheet_evaluates_the_same_way_twice()
     {
         // FS-00 §3 R4. §4's Welford pass runs on the first cell that asks, so the mean these
-        // fourteen rules compare against is built inside the evaluation rather than before it.
+        // rules compare against is built inside the evaluation rather than before it.
         Describe().ShouldBe(Describe());
     }
 
@@ -296,7 +311,9 @@ public sealed class AboveAverageFixtureTests
     private static IEnumerable<string> Scope() =>
         Numbers.Select(static cell => cell.Reference)
             .Concat(NonNumeric)
-            .Concat(["B1", "C1", "C2", "C3", "D1", "D2"]);
+            .Concat(["B1", "C1", "C2", "C3", "D1", "D2"])
+            .Concat(Enumerable.Range(1, 7).Select(static row => FormattableString.Invariant($"E{row}")))
+            .Concat(Enumerable.Range(1, 8).Select(static row => FormattableString.Invariant($"F{row}")));
 
     /// <summary>The scope's matched sets as one string — the determinism check's subject.</summary>
     private static string Describe()

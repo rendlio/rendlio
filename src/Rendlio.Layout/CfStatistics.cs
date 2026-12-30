@@ -30,11 +30,10 @@ namespace Rendlio.Layout;
 /// filled by the same pass and sorted only when a percentile is asked for, so a rule that reads only
 /// the streaming members never pays an <c>n log n</c> sort — it does still pay the buffer, which is
 /// the shape §8 sanctions rather than an oversight.</para>
-/// <para><b>Undefined is <see langword="null"/>, never <see cref="double.NaN"/>.</b> §4 makes the
-/// sample standard deviation "undefined for n&lt;2 → rule matches nothing", and a NaN returned in
-/// its place would flow through §5.6's comparison as a silent false rather than as a fact a caller
-/// can see. The same goes for an empty domain, where §4's min, max and mean have no value at all.
-/// </para>
+/// <para><b>Undefined is <see langword="null"/>, never <see cref="double.NaN"/>.</b> Over an empty
+/// domain §4's min, max, mean and standard deviation have no value at all, and a NaN returned in
+/// their place would flow through §5.6's comparison as a silent false rather than as a fact a caller
+/// can see.</para>
 /// </remarks>
 public sealed class CfRangeStatistics
 {
@@ -47,9 +46,11 @@ public sealed class CfRangeStatistics
         double min,
         double max,
         double mean,
-        double sumOfSquares)
+        double sumOfSquares,
+        bool holdsAnError)
     {
         DomainCells = domainCells;
+        HoldsAnError = holdsAnError;
         _values = values;
 
         // Sorted in place. The model order §8 asks the streaming pass to consume has been consumed
@@ -71,7 +72,7 @@ public sealed class CfRangeStatistics
         Min = min;
         Max = max;
         Mean = mean;
-        StandardDeviation = values.Count >= 2 ? Math.Sqrt(sumOfSquares / (values.Count - 1)) : null;
+        StandardDeviation = Math.Sqrt(sumOfSquares / values.Count);
     }
 
     /// <summary>
@@ -100,15 +101,17 @@ public sealed class CfRangeStatistics
     public double? Mean { get; }
 
     /// <summary>
-    /// §4's <c>stddev(V) = sqrt(Σ(v−mean)² / (n−1))</c> — the <b>sample</b> standard deviation — or
-    /// <see langword="null"/> where §4 calls it undefined.
+    /// §4's <c>stddev(V) = sqrt(Σ(v−mean)² / n)</c> — the standard deviation of the <b>population</b>,
+    /// zero over one value — or <see langword="null"/> when the domain holds no number.
     /// </summary>
     /// <remarks>
-    /// "Undefined for n&lt;2 → rule matches nothing". The null is that sentence: §5.6's
-    /// <c>aboveAverage</c> with a <c>@stdDev</c> has no threshold to compare against and matches no
-    /// cell, which a caller can only do if it is told rather than handed a number.
+    /// Measured (build 16.0.20625): over 10, 19, 30, 40, 50, 61, 70 Excel marks 19 and 61 as more than
+    /// one deviation from the average, which they are not when the sum is divided by <c>n − 1</c>.
     /// </remarks>
     public double? StandardDeviation { get; }
+
+    /// <summary>Whether a cell of the domain holds an error, which §5.6 asks before it counts deviations.</summary>
+    internal bool HoldsAnError { get; }
 
     /// <summary>
     /// §4's <c>V</c> sorted ascending — the buffer §8's exception allows, handed to the one section
@@ -217,6 +220,7 @@ public sealed class CfRangeStatistics
         double max = 0;
         double mean = 0;
         double sumOfSquares = 0;
+        bool holdsAnError = false;
 
         // Model order — FS-01 §4.1 makes the rows sparse and ascending and each row's cells sparse
         // and ascending by column — which is what makes the Welford result a function of the input
@@ -227,6 +231,7 @@ public sealed class CfRangeStatistics
             // §4: "using numeric cached values only (Text/Boolean/Error/Blank excluded)".
             if (cell.Value is not CellValue.Number number)
             {
+                holdsAnError |= cell.Value is CellValue.Error;
                 continue;
             }
 
@@ -248,6 +253,6 @@ public sealed class CfRangeStatistics
             sumOfSquares += delta * (value - mean);
         }
 
-        return new CfRangeStatistics(domainCells, values, min, max, mean, sumOfSquares);
+        return new CfRangeStatistics(domainCells, values, min, max, mean, sumOfSquares, holdsAnError);
     }
 }

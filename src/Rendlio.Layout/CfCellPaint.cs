@@ -106,7 +106,7 @@ internal static class CfCellPaint
     /// <summary>§5.10's glyph in one cell, cut off where the cell ends.</summary>
     /// <param name="cell">The cell's rectangle in points.</param>
     /// <param name="plan">The icon the cell has.</param>
-    /// <param name="vertical">The cell's resolved <c>alignment/@vertical</c>.</param>
+    /// <param name="alignment">The cell's resolved alignment.</param>
     /// <param name="fontSizePt">The size of the cell's font, which §5.10 sizes the glyph by.</param>
     /// <returns>
     /// One fill per layer of the glyph, inside a clip when the box reaches past what the cell shows of
@@ -116,12 +116,12 @@ internal static class CfCellPaint
     internal static IReadOnlyList<IrOp> Icon(
         IrRect cell,
         CfIconPlan plan,
-        VerticalAlignment vertical,
+        CellAlignment alignment,
         double fontSizePt)
     {
         ArgumentNullException.ThrowIfNull(plan);
 
-        IrRect box = CfIconBox.Of(cell, vertical, fontSizePt);
+        IrRect box = CfIconBox.Of(cell, alignment, !plan.Icons.ShowValue, fontSizePt);
         IrRect shown = CfIconBox.Shown(cell);
         double left = Math.Max(box.X, shown.X);
         double top = Math.Max(box.Y, shown.Y);

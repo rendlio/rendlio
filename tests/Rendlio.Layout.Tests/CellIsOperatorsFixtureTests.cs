@@ -238,13 +238,15 @@ public sealed class CellIsOperatorsFixtureTests
     public void A_matched_cell_claims_the_facets_of_the_rules_that_matched_it_in_priority_order()
     {
         // §6 step 2's first-claim-wins, over a cell whose four matching rules between them define
-        // six facets and contest one. A1 matches priorities 1 (font.bold + fill), 2 (fill +
-        // border.left), 4 (numFmt) and 8 (font.italic + font.color): `fill` is claimed by 1 and
-        // must not be re-claimed by 2, and the facets of one dxf arrive in CfFacet order.
+        // eight facets and contest three. A1 matches priorities 1 (font.bold + a solid fill), 2 (a solid
+        // fill + border.left), 4 (numFmt) and 8 (font.italic + font.color): the fill's three are claimed
+        // by 1 and must not be re-claimed by 2, and the facets of one dxf arrive in CfFacet order.
         Run().ClaimedBy("A1").ShouldBe(
         [
             (CfFacet.FontBold, 1),
             (CfFacet.Fill, 1),
+            (CfFacet.FillPattern, 1),
+            (CfFacet.FillPatternColor, 1),
             (CfFacet.BorderLeft, 2),
             (CfFacet.NumberFormat, 4),
             (CfFacet.FontItalic, 8),

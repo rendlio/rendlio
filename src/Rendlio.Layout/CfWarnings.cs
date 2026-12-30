@@ -83,7 +83,7 @@ public static class CfWarnings
     /// <summary>A whole-row or whole-column <c>@sqref</c>, evaluated over the rendered cells (§8).</summary>
     public const string WholeColumnRange = "W2509";
 
-    /// <summary>dxf content outside §6's eleven facets; it is ignored.</summary>
+    /// <summary>dxf content outside §6's facets; it is ignored.</summary>
     public const string DxfFacetNotApplicable = "W2510";
 
     /// <summary>A <c>gradientFill</c> inside a dxf, drawn in its first stop's colour (§6).</summary>

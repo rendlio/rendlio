@@ -3,7 +3,7 @@ using Rendlio.Model;
 namespace Rendlio.Layout;
 
 /// <summary>
-/// The eleven properties a conditional-format rule may claim from a cell (FS-04 §6). dxf content
+/// The thirteen properties a conditional-format rule may claim from a cell (FS-04 §6). dxf content
 /// outside this list — font name, size, family and scheme, alignment, protection, the diagonal
 /// border — is ignored with FS-04's W2510, which is the §6 composition child's to raise.
 /// </summary>
@@ -32,11 +32,20 @@ public enum CfFacet
     FontColor,
 
     /// <summary>
-    /// <c>fill</c> — the dxf's <c>fill</c>, or the interpolated colour of a matched
-    /// <c>colorScale</c>: §6's "a matched colorScale claims the <c>fill</c> facet at its rule's
-    /// priority", which is why the two sources compete for one facet rather than for two.
+    /// <c>fill</c> — the colour of the cell: the dxf's <c>bgColor</c>, or the interpolated colour of a
+    /// matched <c>colorScale</c>, so the two compete for one facet.
     /// </summary>
     Fill,
+
+    /// <summary><c>fill.pattern</c> — the dxf's <c>@patternType</c>, or its <c>gradientFill</c>.</summary>
+    FillPattern,
+
+    /// <summary>
+    /// <c>fill.patternColor</c> — the colour of a hatch's lines, the dxf's <c>fgColor</c>. A dxf that
+    /// states a pattern claims it with or without a colour: the lines are then black, whatever a later
+    /// rule or the cell itself says.
+    /// </summary>
+    FillPatternColor,
 
     /// <summary><c>border.left</c> — the dxf's <c>border/left</c>.</summary>
     BorderLeft,
@@ -61,7 +70,7 @@ public enum CfFacet
 /// One facet claimed for one cell, and the rule that claimed it — FS-04 §6 step 2's
 /// <c>claimed</c> set, recorded rather than applied.
 /// </summary>
-/// <param name="Facet">Which of §6's eleven properties this claim covers.</param>
+/// <param name="Facet">Which of §6's thirteen properties this claim covers.</param>
 /// <param name="Rule">
 /// The rule that claimed it: the first matching rule in priority order that defines the facet, so
 /// <see cref="CfRule.Priority"/> is §6's "at its rule's priority" and the record needs no separate
@@ -82,12 +91,12 @@ public enum CfFacet
 /// <para><b>A dxf claim carries no value; a colour-scale claim carries the only one it can.</b> §3
 /// settles <em>which</em> rule owns a facet, and §6 settles what a dxf-sourced facet's value is —
 /// reading a <c>font/u</c> into an underline kind, folding a <c>gradientFill</c> to its first stop
-/// (W2511), ignoring the dxf content outside the eleven (W2510) and composing the result over the
+/// (W2511), ignoring the dxf content outside the thirteen (W2510) and composing the result over the
 /// cell's own resolved style. All of that is a function of the dxf, so naming the record is enough.
 /// §5.8's colour is not: it is a function of the cell's own cached value, so the one thing a later
 /// stage could not recover from <see cref="Rule"/> is the thing that travels here.</para>
-/// <para><b>Why the colour is not a general "value" member.</b> It would be null on ten of the
-/// eleven facets and on every dxf-sourced <see cref="CfFacet.Fill"/> — a shape consumers compile
+/// <para><b>Why the colour is not a general "value" member.</b> It would be null on twelve of the
+/// thirteen facets and on every dxf-sourced <see cref="CfFacet.Fill"/> — a shape consumers compile
 /// against and then have to have broken to correct. <see cref="ScaleFill"/> is typed as the one
 /// thing it ever holds, so a call site that reads it has already said which source it means.</para>
 /// </remarks>
@@ -147,9 +156,22 @@ internal static class CfDxfFacets
             }
         }
 
-        if (dxf.Fill is not null)
+        if (dxf.Fill is DxfFill fill)
         {
-            yield return CfFacet.Fill;
+            if (fill.Background is not null || fill.Gradient is not null)
+            {
+                yield return CfFacet.Fill;
+            }
+
+            if (fill.Pattern is not null || fill.Gradient is not null)
+            {
+                yield return CfFacet.FillPattern;
+            }
+
+            if (fill.Pattern is not null || fill.Foreground is not null || fill.Gradient is not null)
+            {
+                yield return CfFacet.FillPatternColor;
+            }
         }
 
         if (dxf.Border is DxfBorder border)

@@ -70,18 +70,23 @@ public sealed class CfTwinMerge : ICfTwinMerge
     /// <summary>What W2501's <c>{formula}</c> hole opens with on §1's x14-content path — see <see cref="Subject"/>.</summary>
     internal const string UnreadContentSubject = "x14:cfRule content";
 
-    /// <summary>
-    /// How many classic rules may state one id and still be told apart by their cells. Past it the id
-    /// is no key: a file that writes one GUID on every rule and every twin would otherwise buy their
-    /// product in range comparisons, outside every cap of §8.
-    /// </summary>
-    internal const int MaxRulesSharingAnId = 64;
+    /// <summary><see cref="Select"/>'s answer when the sheet's budget is spent.</summary>
+    private const int Spent = -2;
 
-    /// <summary>The shared instance; the type holds no state.</summary>
-    public static CfTwinMerge Instance { get; } = new();
+    private readonly Func<long, bool> _mayLookUp;
 
-    private CfTwinMerge()
+    /// <summary>The merge without a budget, for a caller that has none.</summary>
+    public static CfTwinMerge Instance { get; } = new(static _ => true);
+
+    /// <summary>The merge for one sheet.</summary>
+    /// <param name="mayLookUp">
+    /// FS-04 §8's budget of the sheet, <see cref="CfCaps.MayLookUp"/>: one id on every rule and on every
+    /// twin asks for the product of the two in comparisons of ranges.
+    /// </param>
+    internal CfTwinMerge(Func<long, bool> mayLookUp)
     {
+        ArgumentNullException.ThrowIfNull(mayLookUp);
+        _mayLookUp = mayLookUp;
     }
 
     /// <inheritdoc/>
@@ -133,6 +138,12 @@ public sealed class CfTwinMerge : ICfTwinMerge
         foreach (CfRuleExtension twin in twins)
         {
             int at = Select(rules, byId, twin, sheetName, report);
+            if (at == Spent)
+            {
+                // The sheet's whole rule list is skipped, and W2512 says so when it is bound.
+                break;
+            }
+
             if (at < 0)
             {
                 // §1's unmatchable twin: W2514 is already recorded, and "the block's classic rules
@@ -150,14 +161,14 @@ public sealed class CfTwinMerge : ICfTwinMerge
 
     /// <summary>
     /// §1's twin key: the index of the one classic rule the twin belongs to, or −1 — with W2514
-    /// recorded for every outcome that is not exactly one.
+    /// recorded for every outcome that is not exactly one — or <see cref="Spent"/>.
     /// </summary>
     /// <remarks>
     /// The id decides, and the classic rule's own range stays the rule's: Excel draws a twin's bar over
     /// the whole classic range when its <c>xm:sqref</c> is shorter, and when it is elsewhere altogether
     /// (measured, build 16.0.20625). The cells are looked at only where several rules state one id.
     /// </remarks>
-    private static int Select(
+    private int Select(
         IReadOnlyList<CfRule> rules,
         Dictionary<string, List<int>> byId,
         CfRuleExtension twin,
@@ -180,8 +191,13 @@ public sealed class CfTwinMerge : ICfTwinMerge
 
         int selected = -1;
         int matches = 0;
-        for (int on = 0; on < stating.Count && stating.Count <= MaxRulesSharingAnId; on++)
+        for (int on = 0; on < stating.Count; on++)
         {
+            if (!_mayLookUp(CfTwinKey.CostOf(twin.Ranges, rules[stating[on]].Ranges)))
+            {
+                return Spent;
+            }
+
             if (CfTwinKey.SameCells(twin.Ranges, rules[stating[on]].Ranges))
             {
                 matches++;

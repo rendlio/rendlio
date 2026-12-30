@@ -7,7 +7,8 @@ namespace Rendlio.Layout;
 
 /// <summary>
 /// What FS-04 §6 owes the compat report about one rule's differential format: the content it does
-/// not compose (<b>W2510</b>), the gradient it folds to a solid (<b>W2511</b>), what FS-01 §6.3's
+/// not compose (<b>W2510</b>), the gradient it folds to a solid (<b>W2511</b>), the hatch it blends to one
+/// colour (FS-01's <b>W2003</b>), what FS-01 §6.3's
 /// ladder made of a format code it claims by <c>@numFmtId</c> alone (<b>W2001</b> / <b>W2103</b> /
 /// <b>W2112</b> / <b>W2113</b>), and the <c>F-CF-dxf</c> occurrence that grades the composition.
 /// </summary>
@@ -23,7 +24,7 @@ namespace Rendlio.Layout;
 /// about the other. Locations are what separate the occurrences (FS-09 §6), which is why the
 /// <c>approximated</c> detail below is one fixed sentence rather than a per-rule summary:
 /// <see cref="ReportBuilder.Add"/> keeps the first detail of an aggregate and drops the rest.</para>
-/// <para><b>Three of the five codes are not FS-04's.</b> A <c>numFmt</c> claiming a facet by
+/// <para><b>Some of the codes are not FS-04's.</b> A <c>numFmt</c> claiming a facet by
 /// <c>@numFmtId</c> alone is resolved through FS-01 §6.3's ladder (see
 /// <see cref="CfComposition.CodeOf"/>), and that ladder's own reporting arms are FS-01's
 /// <b>W2001</b>, FS-02 §16's <b>W2103</b> and FS-02 §16.3's <b>W2112</b> — what
@@ -43,11 +44,11 @@ internal static class CfDxfReport
     /// </summary>
     internal const string DeviationDetail =
         "a part of the format a conditional-formatting rule sets is not drawn as the file states it; "
-        + "the W2510/W2511/W2001/W2103 warnings name the parts (FS-04 §6)";
+        + "the W2003/W2510/W2511/W2001/W2103 warnings name the parts (FS-04 §6)";
 
     /// <summary>
     /// The dxf font's <c>name</c> — §6's "font name". The names are spelt the way §6 spells the
-    /// eleven facets it <em>does</em> claim, dotted and group-first, so that W2510's "dxf facet
+    /// facets it <em>does</em> claim, dotted and group-first, so that W2510's "dxf facet
     /// '{facet}'" and §6's own facet list read in one vocabulary.
     /// </summary>
     internal const string FontName = "font.name";
@@ -61,10 +62,10 @@ internal static class CfDxfReport
     /// <summary>The dxf font's <c>scheme</c>.</summary>
     internal const string FontScheme = "font.scheme";
 
-    /// <summary>The dxf font's <c>vertAlign</c> — outside §6's eleven; see the remarks on <see cref="FontName"/>.</summary>
+    /// <summary>The dxf font's <c>vertAlign</c> — outside §6's facets; see the remarks on <see cref="FontName"/>.</summary>
     internal const string FontVertAlign = "font.vertAlign";
 
-    /// <summary>The dxf font's <c>charset</c> — outside §6's eleven, likewise.</summary>
+    /// <summary>The dxf font's <c>charset</c> — outside §6's facets, likewise.</summary>
     internal const string FontCharset = "font.charset";
 
     /// <summary>The dxf's <c>alignment</c> child.</summary>
@@ -81,14 +82,14 @@ internal static class CfDxfReport
     /// own order.
     /// </summary>
     /// <param name="dxf">A differential format.</param>
-    /// <returns>The ignored facet names; empty for a dxf whose content is all inside the eleven.</returns>
+    /// <returns>The ignored facet names; empty for a dxf whose content is all inside the facets.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="dxf"/> is null.</exception>
     /// <remarks>
     /// <para><b>Two of these are not in §6's parenthetical, and belong here anyway.</b> The rule is
     /// "dxf content outside these is ignored with W2510"; the parenthetical that follows it — "font
     /// name/size/family/scheme, alignment, protection, diagonal borders" — enumerates the content
     /// §6.4 makes prominent rather than everything a <c>CT_Font</c> admits. A <c>vertAlign</c> and
-    /// a <c>charset</c> are outside the eleven facets exactly as a <c>name</c> is, and passing over
+    /// a <c>charset</c> are outside the facets exactly as a <c>name</c> is, and passing over
     /// them would drop file content in silence, which FS-00 §3 R2 forbids more clearly than §6's
     /// list admits them.</para>
     /// <para><b>The diagonal is one name for three members.</b> §6 ignores "diagonal borders" as
@@ -161,11 +162,31 @@ internal static class CfDxfReport
     internal static bool FoldsAGradient(DxfRecord dxf)
     {
         ArgumentNullException.ThrowIfNull(dxf);
-        return dxf.Fill is Fill.Gradient;
+        return dxf.Fill?.Gradient is not null;
     }
 
     /// <summary>
-    /// Reports one rule's differential format: W2510 per ignored facet, W2511 for a gradient fill,
+    /// The <c>@patternType</c> of a dxf's hatched fill, which FS-01 §6.5 blends to one colour, or
+    /// <see langword="null"/> when its fill is solid, none or a gradient.
+    /// </summary>
+    /// <param name="dxf">A differential format.</param>
+    /// <returns>The type as the file spells it.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="dxf"/> is null.</exception>
+    /// <remarks>
+    /// The same hatch as a cell's own is the reader's W2003. A dxf's is said here, for the reason the
+    /// gradient's is: only this front knows that a rule reaches it.
+    /// </remarks>
+    internal static string? HatchOf(DxfRecord dxf)
+    {
+        ArgumentNullException.ThrowIfNull(dxf);
+        return dxf.Fill?.Pattern is PatternType type && PatternFills.IsApproximated(type)
+            ? char.ToLowerInvariant(type.ToString()[0]) + type.ToString()[1..]
+            : null;
+    }
+
+    /// <summary>
+    /// Reports one rule's differential format: W2510 per ignored facet, W2511 for a gradient fill, W2003
+    /// for a hatched one,
     /// W2001 or W2103 for a format code §6.3's ladder substituted, and the <c>F-CF-dxf</c>
     /// occurrence that says whether §6 composed it faithfully.
     /// </summary>
@@ -241,6 +262,12 @@ internal static class CfDxfReport
         if (FoldsAGradient(dxf))
         {
             CfWarnings.Warn(report, CfWarnings.DxfGradientFillApproximated, [], location);
+            deviates = true;
+        }
+
+        if (HatchOf(dxf) is string hatch)
+        {
+            report.Warn(ParseWarnings.PatternFillApproximated, WarningSeverity.Info, [hatch], location);
             deviates = true;
         }
 

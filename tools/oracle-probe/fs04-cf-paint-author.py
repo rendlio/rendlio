@@ -137,6 +137,14 @@ class Sheet:
 
 FONTS = ['<font><sz val="11"/><name val="Calibri"/><family val="2"/></font>']
 XFS = [(0, 0, 0, 0, ''), (0, 2, 0, 0, '')]  # 0 plain, 1 grey
+FILLS = ['<patternFill patternType="none"/>', '<patternFill patternType="gray125"/>',
+         '<patternFill patternType="solid"><fgColor rgb="FFD9D9D9"/></patternFill>']
+
+
+def fill(content):
+    if content not in FILLS:
+        FILLS.append(content)
+    return FILLS.index(content)
 
 
 def xf(font=0, fill=2, border=0, fmt=0, align=''):
@@ -672,11 +680,165 @@ for n, (ruled, own) in enumerate((a, b) for a in STYLES for b in STYLES):
     s.always('G%d' % r, RED_EDGE(ruled, 'left'))
 s.put(40, 52, 1)
 
+# Bars over values that are all one number, at each axis, with Excel's lengths and with the classic ones.
+SIGNED = '<x14:negativeFillColor rgb="FFFF0000"/><x14:axisColor rgb="FF000000"/>'
+AXES = ('none', 'automatic', 'middle')
+s = Sheet('BarEqual')
+for c, (v, lengths, axis) in enumerate([(v, n, a) for v in (0, 7, -7) for n in ((0, 100), (10, 90)) for a in AXES], 1):
+    s.widths[c] = 7
+    for r in (1, 2):
+        s.put(r, c, v, 1)
+    s.bar('%s1:%s2' % (col(c), col(c)), ('min',), ('max',), classic=lengths, show=0, extra=SIGNED,
+          x='minLength="%d" maxLength="%d" gradient="0" axisPosition="%s"' % (lengths + (axis,)))
+
+# Bars whose two bounds are one number, or stand the wrong way round. Three axes to each pair.
+CROSSED = [(5, 5), (8, 2), (-5, -5), (-2, -8), (8, -2), (0, 0)]
+for name, lengths in (('BarCross', (0, 100)), ('BarCrossShort', (10, 90))):
+    s = Sheet(name)
+    for c, (lo, hi, axis) in enumerate([pair + (a,) for pair in CROSSED for a in AXES], 1):
+        s.widths[c] = 7
+        for r, v in enumerate((-10, -8, -5, -2, 0, 2, 5, 8, 10), 1):
+            s.put(r, c, v, 1)
+        s.bar('%s1:%s9' % (col(c), col(c)), ('num', lo), ('num', hi), classic=lengths, show=0, extra=SIGNED,
+              x='minLength="%d" maxLength="%d" gradient="0" axisPosition="%s"' % (lengths + (axis,)))
+
+# Bars whose greatest length is more than the cell, and whose least is more than their greatest.
+s = Sheet('BarLong')
+LONGS = [((0, 150), 'none', -100), ((0, 150), 'automatic', -100), ((0, 150), 'automatic', 0), ((0, 150), 'automatic', 20), ((0, 150), 'middle', -100),
+         ((90, 10), 'none', -100), ((90, 10), 'automatic', -100), ((90, 10), 'automatic', 0), ((90, 10), 'automatic', 20), ((90, 10), 'middle', -100)]
+for c, (lengths, axis, lo) in enumerate(LONGS, 1):
+    s.widths[2 * c - 1], s.widths[2 * c] = 7, 4
+    for r, v in enumerate([-100, -50, 0, 20, 50, 100], 1):
+        s.put(r, 2 * c - 1, v, 1)
+    s.bar('%s1:%s6' % (col(2 * c - 1), col(2 * c - 1)), ('num', lo), classic=lengths, show=0, extra=SIGNED,
+          x='minLength="%d" maxLength="%d" gradient="0" axisPosition="%s"' % (lengths + (axis,)))
+
+# The hatched fills of a dxf, red on white.
+HATCHES = ('gray0625', 'gray125', 'lightGray', 'mediumGray', 'darkGray', 'lightHorizontal', 'lightVertical', 'lightDown', 'lightUp',
+           'lightGrid', 'lightTrellis', 'darkHorizontal', 'darkVertical', 'darkDown', 'darkUp', 'darkGrid', 'darkTrellis')
+PATTERN = lambda kind, colours='': dxf('<fill><patternFill%s>%s</patternFill></fill>' % (kind and ' patternType="%s"' % kind, colours))
+YELLOW = '<bgColor rgb="FFFFFF00"/>'
+s = Sheet('Hatch')
+for c, kind in enumerate(HATCHES, 1):
+    s.widths[c] = 7
+    s.put(1, c, 7)
+    s.always('%s1' % col(c), PATTERN(kind, FG + '<bgColor rgb="FFFFFFFF"/>'))
+
+# ... and over a cell that has a fill of its own: none, solid, solid with a second colour, hatched, a gradient.
+s = Sheet('HatchOwn')
+OWNED = (0, fill('<patternFill patternType="solid"><fgColor rgb="FF00B0F0"/></patternFill>'),
+         fill('<patternFill patternType="solid"><fgColor rgb="FF00B0F0"/><bgColor rgb="FFFFC000"/></patternFill>'),
+         fill('<patternFill patternType="lightVertical"><fgColor rgb="FF00B050"/><bgColor rgb="FFFFC000"/></patternFill>'),
+         fill('<gradientFill><stop position="0"><color rgb="FF00B0F0"/></stop><stop position="1"><color rgb="FF00B050"/></stop></gradientFill>'))
+STATED = [('lightUp', ''), ('lightUp', FG), ('lightUp', YELLOW), ('lightUp', FG + YELLOW), ('darkGray', ''), ('solid', ''), ('solid', FG),
+          ('solid', YELLOW), ('', ''), ('', FG), ('', YELLOW), ('none', ''), ('none', YELLOW)]
+for c, (kind, colours) in enumerate(STATED, 1):
+    s.widths[c] = 8
+    for r, own in enumerate(OWNED, 1):
+        s.put(r, c, 7, xf(fill=own))
+    s.always('%s1:%s%d' % (col(c), col(c), len(OWNED)), PATTERN(kind, colours))
+
+# Two rules that state a part of a fill each, the first of a pair before the second; and a hatch and a colour scale.
+s = Sheet('HatchTwo')
+PAIRS = [(('lightUp', ''), ('', YELLOW)), (('', YELLOW), ('lightUp', FG)), (('lightUp', FG), ('', YELLOW)), (('', FG), ('lightUp', '')),
+         (('lightUp', ''), ('darkGrid', FG + YELLOW)), (('solid', ''), ('lightUp', FG + YELLOW)),
+         (('', YELLOW), ('darkGrid', FG + '<bgColor rgb="FF00B0F0"/>')), (('lightUp', ''), None), (None, ('lightUp', ''))]
+for c, pair in enumerate(PAIRS, 1):
+    s.widths[c] = 8
+    s.put(1, c, 7)
+    for part in pair:
+        if part is None:
+            s.scale('%s1' % col(c), [('num', 0, 'FFFFFF00'), ('num', 10, 'FFFFFF00')])
+        else:
+            s.always('%s1' % col(c), PATTERN(*part))
+
+# ... and a rule that clears a fill, a colour scale and a gradient among them, over no fill, a solid one and a hatched one.
+BLUE = '<bgColor rgb="FF00B0F0"/>'
+STOPS = dxf('<fill><gradientFill><stop position="0"><color rgb="FFFF99CC"/></stop><stop position="1"><color rgb="FFFF99CC"/></stop></gradientFill></fill>')
+MORE = [(('', YELLOW), ('none', '')), (('', YELLOW), ('none', FG + BLUE)), (('none', ''), ('', YELLOW)), (('lightUp', ''), ('none', '')),
+        (None, ('none', '')), (('none', ''), None), (None, ('', BLUE)), (None, ('solid', BLUE)), (('', BLUE), None), (('solid', ''), None),
+        (None,), (STOPS, ('lightUp', '')), (('lightUp', ''), STOPS), (STOPS, ('', YELLOW)), (('', YELLOW), STOPS), (STOPS,)]
+CLEAR = [(('none', ''), ('lightUp', '')), (('none', ''), ('lightUp', FG + YELLOW)), (('none', ''), ('lightUp', FG)), (('none', ''), ('', FG)),
+         (('none', ''), ('solid', BLUE)), (('none', ''), ('solid', '')), (('none', ''), STOPS), (('', FG), ('none', '')),
+         (None, ('none', ''), ('', BLUE)), (('none', ''), None, ('', BLUE)), (('', BLUE), ('none', ''), None), (None, STOPS), (STOPS, None),
+         (None, ('none', YELLOW)), (('', YELLOW), ('solid', '')), (('', YELLOW), ('solid', BLUE)), (('none', ''),), (('none', BLUE), ('', YELLOW))]
+for name, cases in (('HatchMore', MORE), ('HatchNone', CLEAR)):
+    s = Sheet(name)
+    for c, rules in enumerate(cases, 1):
+        s.widths[c] = 7
+        for r in range(3):
+            s.put(r + 1, c, 7, xf(fill=OWNED[(0, 1, 3)[r]]))
+        where = '%s1:%s3' % (col(c), col(c))
+        for part in rules:
+            if part is None:
+                s.scale(where, [('num', 0, 'FFFFFF00'), ('num', 10, 'FFFFFF00')])
+            else:
+                s.always(where, part if isinstance(part, int) else PATTERN(*part))
+
+# An icon that stands alone, under eleven alignments and three font sizes, and in narrow columns; row 4 has its value.
+ALIGNED = ['', align('left'), align('center'), align('right'), align('centerContinuous'), align('fill'), align('justify'),
+           align('distributed'), align('left', '', 1), align('right', '', 1), align('center', 'center')]
+ALONE = '<iconSet%s>' + ''.join('<cfvo type="percent" val="%d"/>' % v for v in (0, 33, 67)) + '</iconSet>'
+s = Sheet('IconAlone')
+for c in range(1, len(ALIGNED) + 1):
+    s.widths[c] = 10
+for r, size in enumerate((8, 11, 18, 11), 1):
+    s.heights[r] = 30
+    for c, a in enumerate(ALIGNED, 1):
+        s.put(r, c, 50, xf(font(size), 2, 0, 0, a))
+s.rule('A1:K3', ALONE % ' showValue="0"', 'type="iconSet"')
+s.rule('A4:K4', ALONE % '', 'type="iconSet"')
+s = Sheet('IconAloneW')
+for c, w in enumerate((1, 1.5, 2, 3, 5), 1):
+    s.widths[c] = w
+    for r, a in enumerate(('center', 'right'), 1):
+        s.put(r, c, 50, xf(0, 2, 0, 0, align(a)))
+s.rule('A1:E2', ALONE % ' showValue="0"', 'type="iconSet"')
+
+# Which cells an average, a standard deviation and a top ten mark, with an error, a text or a boolean among the values.
+s = Sheet('Average')
+MARKS = ['', 'aboveAverage="0" stdDev="1"', 'stdDev="1"', 'aboveAverage="0"', 'rank="3"', 'rank="30" percent="1"']
+for c, (attrs, more) in enumerate([(a, m) for a in MARKS for m in (None, ('e', '#N/A'), 'text', ('b', 1))], 1):
+    s.widths[c] = 5
+    for r, v in enumerate([10, 19, 30, 40, 50, 61, 70, more], 1):
+        if v is not None:
+            s.put(r, c, v)
+    s.rule('%s1:%s8' % (col(c), col(c)), '', 'type="%s" dxfId="1" %s' % ('top10' if 'rank' in attrs else 'aboveAverage', attrs))
+# ... and over one value, and over values that are all equal.
+s = Sheet('AverageFew')
+FEW = ['stdDev="1" equalAverage="1"', 'aboveAverage="0" stdDev="1" equalAverage="1"', 'stdDev="1"', 'aboveAverage="0" stdDev="1"', 'equalAverage="1"', '']
+for c, (attrs, values) in enumerate([(a, v) for a in FEW for v in ([5], [5, 5, 5])], 1):
+    s.widths[c] = 5
+    for r, v in enumerate(values, 1):
+        s.put(r, c, v)
+    s.rule('%s1:%s4' % (col(c), col(c)), '', 'type="aboveAverage" dxfId="1" ' + attrs)
+
+# ... and where a value stands on the bound itself: the mean is 5 and the deviation 2, or 0 and 1.
+s = Sheet('AverageEdge')
+for c, (attrs, values) in enumerate([('stdDev="1"', [2, 4, 4, 4, 5, 5, 7, 9]), ('stdDev="2"', [2, 4, 4, 4, 5, 5, 7, 9]),
+                                     ('aboveAverage="0" stdDev="1"', [8, 6, 6, 6, 5, 5, 3, 1]), ('aboveAverage="0" stdDev="2"', [8, 6, 6, 6, 5, 5, 3, 1]),
+                                     ('stdDev="1"', [-1, 1]), ('aboveAverage="0" stdDev="1"', [-1, 1])], 1):
+    s.widths[c] = 5
+    for r, v in enumerate(values, 1):
+        s.put(r, c, v)
+    s.rule('%s1:%s8' % (col(c), col(c)), '', 'type="aboveAverage" dxfId="1" ' + attrs)
+
+# A tilde before an ordinary character: in a text rule, and in the duplicates.
+s = Sheet('Tilde')
+for c, t in enumerate(('A~L', 'x~', '~x', 'A~~L', '~', '~~', 'A~*L', '~A~L', 'A~'), 1):
+    for r, v in enumerate(('AL', 'A~L', 'A~~L', 'A*L', 'x~'), 1):
+        s.put(r, c, v)
+    s.rule('%s1:%s5' % (col(c), col(c)), '<formula>NOT(ISERROR(SEARCH("%s",%s1)))</formula>' % (t, col(c)),
+           'type="containsText" dxfId="1" operator="containsText" text="%s"' % t)
+s = Sheet('TildeSame')
+for c, (a, b) in enumerate([('~10', '~10'), ('~a', 'a'), ('a~', 'a~'), ('a~', 'a'), ('~', '~'), ('a~b', 'a~b'), ('a~b', 'ab')], 1):
+    s.put(1, c, a)
+    s.put(2, c, b)
+    s.put(3, c, 'q')
+    s.rule('%s1:%s3' % (col(c), col(c)), '', 'type="duplicateValues" dxfId="1"')
+
 
 def styles():
-    fill = '<fill><patternFill patternType="%s"%s</fill>'
-    fills = [fill % ('none', '/>'), fill % ('gray125', '/>'),
-             fill % ('solid', '><fgColor rgb="FFD9D9D9"/></patternFill>')]
     xfs = ''.join('<xf numFmtId="%d" fontId="%d" fillId="%d" borderId="%d" xfId="0" applyNumberFormat="1" applyFont="1" '
                   'applyFill="1" applyBorder="1"%s' % (n, f, i, b, ' applyAlignment="1">%s</xf>' % a if a else '/>')
                   for f, i, b, n, a in XFS)
@@ -684,7 +846,7 @@ def styles():
         XML, '<styleSheet %s>' % NS,
         '<numFmts count="1"><numFmt numFmtId="165" formatCode="0.0;[Red]-0.0"/></numFmts>',
         '<fonts count="%d">%s</fonts>' % (len(FONTS), ''.join(FONTS)),
-        '<fills count="%d">%s</fills>' % (len(fills), ''.join(fills)),
+        '<fills count="%d">%s</fills>' % (len(FILLS), ''.join('<fill>%s</fill>' % f for f in FILLS)),
         '<borders count="%d">%s</borders>' % (len(BORDERS), ''.join('<border>%s<diagonal/></border>' % (
             b or '<left/><right/><top/><bottom/>') for b in BORDERS)),
         '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>',

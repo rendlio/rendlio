@@ -342,9 +342,7 @@ public sealed class StyleRecordFixtureTests
         StyleRunResult run = Run(StyleFixtures.DxfRecords);
 
         run.Table.DifferentialFormats
-            .Select(static dxf => dxf.Fill)
-            .OfType<Fill.Pattern>()
-            .Select(static pattern => pattern.Type)
+            .Select(static dxf => dxf.Fill?.Pattern)
             .ShouldContain(PatternType.DarkGrid);
         run.Count(ParseWarnings.PatternFillApproximated).ShouldBe(0);
         run.Count(ParseWarnings.GradientFillApproximated).ShouldBe(0);

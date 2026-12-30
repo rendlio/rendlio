@@ -77,13 +77,15 @@ public sealed class PriorityStopFixtureTests
     public void The_first_rule_to_define_a_facet_claims_it_and_later_rules_do_not()
     {
         // §6 step 2: "for each facet its dxf defines: if facet ∉ claimed → record the value and add
-        // facet to claimed". Both priority-2 rules define `fill`; the first in document order takes
+        // facet to claimed". Both priority-2 rules define a solid fill; the first in document order takes
         // it and the second is left with `font.bold` alone. Asserted with the claiming rule's own
         // @dxfId beside the facet, because both claims are at priority 2 — the priority cannot tell
         // the two apart and the dxf can.
         Run().At("A4").Claims.Select(static claim => (claim.Facet, claim.Rule.DxfId)).ShouldBe(
         [
             (CfFacet.Fill, 1),
+            (CfFacet.FillPattern, 1),
+            (CfFacet.FillPatternColor, 1),
             (CfFacet.BorderLeft, 1),
             (CfFacet.FontBold, 0),
             (CfFacet.NumberFormat, 3),
@@ -91,9 +93,9 @@ public sealed class PriorityStopFixtureTests
     }
 
     [Fact]
-    public void All_eleven_facets_of_FS_04_6_are_reachable_through_the_claim_set()
+    public void All_the_facets_of_FS_04_6_are_reachable_through_the_claim_set()
     {
-        // The fixture's five dxfs cover §6's eleven facets exactly once between them, so a facet
+        // The fixture's five dxfs cover §6's facets between them, so a facet
         // read off the wrong member of DxfRecord shows up as a missing or a doubled entry rather
         // than hiding behind a second dxf that also claims it. A5 and A4 between them match every
         // one of the five.
@@ -179,7 +181,7 @@ public sealed class PriorityStopFixtureTests
         fill.ScaleFill.ShouldBe(Rgba.FromRgb(174, 147, 115));
 
         resolved.Claims.Select(static claim => (claim.Facet, claim.Priority))
-            .ShouldBe([(CfFacet.Fill, 11), (CfFacet.FontBold, 14)]);
+            .ShouldBe([(CfFacet.Fill, 11), (CfFacet.FontBold, 14), (CfFacet.FillPattern, 14), (CfFacet.FillPatternColor, 14)]);
     }
 
     [Fact]
@@ -242,7 +244,8 @@ public sealed class PriorityStopFixtureTests
 
         run.MatchedPriorities("F1").ShouldBe([40]);
         run.MatchedPriorities("G1").ShouldBe([40]);
-        run.ClaimedBy("G1").ShouldBe([(CfFacet.Fill, 40), (CfFacet.BorderLeft, 40)]);
+        run.ClaimedBy("G1").ShouldBe(
+            [(CfFacet.Fill, 40), (CfFacet.FillPattern, 40), (CfFacet.FillPatternColor, 40), (CfFacet.BorderLeft, 40)]);
     }
 
     [Fact]

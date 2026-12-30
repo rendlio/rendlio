@@ -3,11 +3,11 @@
   "workbooks": [
     {
       "path": "spec/fixtures/CF/above-average/input.xlsx",
-      "sha256": "3ffe91430809b0cfcaa157d9100fed7e97f62ca18f29eb5bed4754c740c48a5b",
+      "sha256": "994ec053211eaf7360cb073d36b94848ef4efa9748519f491785ae727732f603",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "the unpublished oracle-probe record FS-04-cf-evaluation-fixture-load §8 and spec/fixtures/CF/above-average/README.md §\"Excel verdict\" — an ordinary hand-authored workbook for FS-04 §5.6: fourteen aboveAverage cfRules over three scopes. Nothing in it is meant to be refused, and Excel loads it without a repair prompt. Its one #DIV/0! is from the seven cached t=\"e\" literals §4 of that record measured as loadable, and the constructs new to the CF tree are the aboveAverage attribute family (@stdDev, @equalAverage), probed in the same run.",
-      "excelBuild": "16.0.20326"
+      "evidence": "spec/fixtures/CF/above-average/README.md §\"Excel verdict\" — an ordinary hand-authored workbook for FS-04 §5.6: seventeen aboveAverage cfRules over six scopes. Nothing in it is meant to be refused, and Excel loads it without a repair prompt.",
+      "excelBuild": "16.0.20625"
     },
     {
       "path": "spec/fixtures/CF/blanks-errors/input.xlsx",

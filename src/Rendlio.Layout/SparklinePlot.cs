@@ -261,10 +261,12 @@ internal static class SparklinePlot
     /// </remarks>
     private sealed class Scale
     {
-        private Scale(double low, double high)
+        private Scale(double low, double high, int first, int last)
         {
             DataMin = low;
             DataMax = high;
+            First = first;
+            Last = last;
 
             if (high > low)
             {
@@ -306,6 +308,12 @@ internal static class SparklinePlot
         /// <summary>The largest value the sparkline actually holds, for §9.5's <c>@high</c>.</summary>
         private double DataMax { get; }
 
+        /// <summary>Which point is the first that holds a value, for §9.5's <c>@first</c>.</summary>
+        private int First { get; }
+
+        /// <summary>Which is the last, for <c>@last</c>.</summary>
+        private int Last { get; }
+
         /// <summary>Whether zero is on the axis, which is where §9.4 draws the x axis.</summary>
         internal bool ReachesZero => Low <= 0d && High >= 0d;
 
@@ -317,20 +325,22 @@ internal static class SparklinePlot
         {
             double low = double.PositiveInfinity;
             double high = double.NegativeInfinity;
-            bool any = false;
-            foreach (double? point in points)
+            int first = -1;
+            int last = -1;
+            for (int at = 0; at < points.Length; at++)
             {
-                if (point is not double value)
+                if (points[at] is not double value)
                 {
                     continue;
                 }
 
-                any = true;
+                first = first < 0 ? at : first;
+                last = at;
                 low = Math.Min(low, value);
                 high = Math.Max(high, value);
             }
 
-            return any ? new Scale(low, high) : null;
+            return first < 0 ? null : new Scale(low, high, first, last);
         }
 
         /// <summary>§9.4's baseline, as a distance below the plot area's top edge.</summary>
@@ -368,8 +378,8 @@ internal static class SparklinePlot
             group.ShowMarkers
             || (group.ShowHigh && IsExtreme(points, at, DataMax))
             || (group.ShowLow && IsExtreme(points, at, DataMin))
-            || (group.ShowFirst && at == FirstNumeric(points))
-            || (group.ShowLast && at == LastNumeric(points));
+            || (group.ShowFirst && at == First)
+            || (group.ShowLast && at == Last);
 
         /// <summary>§9.5's colour ladder for point <paramref name="at"/>, highest rung first.</summary>
         internal Rgba? PointColor(SparklineGroup group, double?[] points, int at, Rgba? fallback)
@@ -384,12 +394,12 @@ internal static class SparklinePlot
                 return group.Colors.High;
             }
 
-            if (group.ShowLast && at == LastNumeric(points))
+            if (group.ShowLast && at == Last)
             {
                 return group.Colors.Last;
             }
 
-            if (group.ShowFirst && at == FirstNumeric(points))
+            if (group.ShowFirst && at == First)
             {
                 return group.Colors.First;
             }
@@ -416,31 +426,5 @@ internal static class SparklinePlot
         /// </remarks>
         private static bool IsExtreme(double?[] points, int at, double extreme) =>
             points[at] is double value && value == extreme;
-
-        private static int FirstNumeric(double?[] points)
-        {
-            for (int at = 0; at < points.Length; at++)
-            {
-                if (points[at] is not null)
-                {
-                    return at;
-                }
-            }
-
-            return -1;
-        }
-
-        private static int LastNumeric(double?[] points)
-        {
-            for (int at = points.Length - 1; at >= 0; at--)
-            {
-                if (points[at] is not null)
-                {
-                    return at;
-                }
-            }
-
-            return -1;
-        }
     }
 }

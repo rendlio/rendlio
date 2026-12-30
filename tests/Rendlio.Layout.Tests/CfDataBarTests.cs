@@ -1,3 +1,4 @@
+using System.Globalization;
 using Rendlio.Model;
 
 namespace Rendlio.Layout.Tests;
@@ -137,6 +138,11 @@ public sealed class CfDataBarTests
         CfDataBarGeometry shorter = Build(spec with { MinLength = 10, MaxLength = 90 }, -100, -100, 0);
         Span(shorter).ShouldBe((Math.Round(5 + (0.4 * CfDataBar.AxisWidthPt) - Edge, 9), Math.Round(90 + (0.4 * CfDataBar.AxisWidthPt) - Edge, 9)));
         shorter.Axis.ShouldNotBeNull().X.ShouldBe(CfDataBar.InsetPt + 90 + (0.4 * CfDataBar.AxisWidthPt), 1e-9);
+
+        // Sheet LenMinus: the zero there has its half of the least length on the other side of the line.
+        CfDataBarGeometry zero = Build(spec with { MinLength = 10, MaxLength = 90 }, 0, -100, 0);
+        zero.Start.ShouldBe(shorter.End + CfDataBar.AxisWidthPt, 1e-9);
+        (zero.End - zero.Start).ShouldBe(5, 1e-9);
     }
 
     [Fact]
@@ -156,18 +162,95 @@ public sealed class CfDataBarTests
         bar.Bands[0].Right.ShouldBe(bar.End);
     }
 
+    /// <summary>
+    /// The bounds of a scale that is a point or stands the wrong way round, sheets <c>BarCross</c> and
+    /// <c>BarCrossShort</c>: the bar of −10, −8, −5, −2, 0, 2, 5, 8 and 10, as hundredths of the room and
+    /// below zero when it lies to the left of its axis or grows from the right end. A bar beside an axis in
+    /// the middle ends half a line short of half the room.
+    /// </summary>
     [Theory]
-    [InlineData(5, 5, 5)]
-    [InlineData(5, 10, 0)]
-    [InlineData(-5, -5, -5)]
-    [InlineData(0, 0, 0)]
-    public void Bounds_that_coincide_or_cross_give_every_bar_half_its_room(double value, double low, double high)
-    {
-        DataBarSpec spec = Written(DataBarAxisPosition.None) with { Min = Number(low), Max = Number(high) };
-        CfDataBarPlan plan = CfDataBar.Plan(CfTestRules.DataBar(spec), spec, value, CfTestRules.Statistics(value)).ShouldNotBeNull();
+    [InlineData(5, 5, DataBarAxisPosition.None, 100, "0 0 0 0 0 0 50 100 100")]
+    [InlineData(5, 5, DataBarAxisPosition.Automatic, 100, "0 0 0 0 0 0 50 100 100")]
+    [InlineData(5, 5, DataBarAxisPosition.Middle, 100, "49.5 49.5 49.5 49.5 49.5 49.5 49.5 49.5 49.5")]
+    [InlineData(8, 2, DataBarAxisPosition.None, 100, "100 100 100 100 100 100 50 0 0")]
+    [InlineData(8, 2, DataBarAxisPosition.Automatic, 100, "0 0 0 0 0 0 50 100 100")]
+    [InlineData(8, 2, DataBarAxisPosition.Middle, 100, "12.5 12.5 12.5 12.5 12.5 12.5 31 49.5 49.5")]
+    [InlineData(-5, -5, DataBarAxisPosition.None, 100, "0 0 50 100 100 100 100 100 100")]
+    [InlineData(-5, -5, DataBarAxisPosition.Automatic, 100, "100 100 -50 0 0 0 0 0 0")]
+    [InlineData(-5, -5, DataBarAxisPosition.Middle, 100, "-49.5 -49.5 -49.5 -49.5 -49.5 -49.5 -49.5 -49.5 -49.5")]
+    [InlineData(-2, -8, DataBarAxisPosition.None, 100, "100 100 50 0 0 0 0 0 0")]
+    [InlineData(-2, -8, DataBarAxisPosition.Automatic, 100, "100 100 -50 0 0 0 0 0 0")]
+    [InlineData(-2, -8, DataBarAxisPosition.Middle, 100, "-49.5 -49.5 -31 -12.5 -12.5 -12.5 -12.5 -12.5 -12.5")]
+    [InlineData(8, -2, DataBarAxisPosition.None, 100, "100 100 100 100 80 60 30 0 0")]
+    [InlineData(8, -2, DataBarAxisPosition.Automatic, 100, "-19 -19 -19 -19 0 20 50 80 80")]
+    [InlineData(8, -2, DataBarAxisPosition.Middle, 100, "-12.5 -12.5 -12.5 -12.5 0 12.5 31 49.5 49.5")]
+    [InlineData(0, 0, DataBarAxisPosition.None, 100, "0 0 0 0 50 100 100 100 100")]
+    [InlineData(0, 0, DataBarAxisPosition.Automatic, 100, "-49.5 -49.5 -49.5 -49.5 0 49.5 49.5 49.5 49.5")]
+    [InlineData(0, 0, DataBarAxisPosition.Middle, 100, "0 0 0 0 0 0 0 0 0")]
+    [InlineData(5, 5, DataBarAxisPosition.None, 90, "10 10 10 10 10 10 50 90 90")]
+    [InlineData(5, 5, DataBarAxisPosition.Automatic, 90, "10 10 10 10 10 10 50 90 90")]
+    [InlineData(5, 5, DataBarAxisPosition.Middle, 90, "45 45 45 45 45 45 45 45 45")]
+    [InlineData(8, 2, DataBarAxisPosition.None, 90, "90 90 90 90 90 90 50 10 10")]
+    [InlineData(8, 2, DataBarAxisPosition.Automatic, 90, "10 10 10 10 10 10 50 90 90")]
+    [InlineData(8, 2, DataBarAxisPosition.Middle, 90, "15 15 15 15 15 15 30 45 45")]
+    [InlineData(-5, -5, DataBarAxisPosition.None, 90, "10 10 50 90 90 90 90 90 90")]
+    [InlineData(-5, -5, DataBarAxisPosition.Automatic, 90, "-90 -90 -50 -10 -10 -10 -10 -10 -10")]
+    [InlineData(-5, -5, DataBarAxisPosition.Middle, 90, "-45 -45 -45 -45 -45 -45 -45 -45 -45")]
+    [InlineData(-2, -8, DataBarAxisPosition.None, 90, "90 90 50 10 10 10 10 10 10")]
+    [InlineData(-2, -8, DataBarAxisPosition.Automatic, 90, "-90 -90 -50 -10 -10 -10 -10 -10 -10")]
+    [InlineData(-2, -8, DataBarAxisPosition.Middle, 90, "-45 -45 -30 -15 -15 -15 -15 -15 -15")]
+    [InlineData(8, -2, DataBarAxisPosition.None, 90, "90 90 90 90 74 58 34 10 10")]
+    [InlineData(8, -2, DataBarAxisPosition.Automatic, 90, "-21 -21 -21 -21 5 21 45 69 69")]
+    [InlineData(8, -2, DataBarAxisPosition.Middle, 90, "-15 -15 -15 -15 5 15 30 45 45")]
+    [InlineData(0, 0, DataBarAxisPosition.None, 90, "10 10 10 10 50 90 90 90 90")]
+    [InlineData(0, 0, DataBarAxisPosition.Automatic, 90, "-35 -35 -35 -35 5 45 45 45 45")]
+    [InlineData(0, 0, DataBarAxisPosition.Middle, 90, "5 5 5 5 5 5 5 5 5")]
+    public void Bounds_that_coincide_or_cross_have_the_bars_Excel_draws(
+        double low,
+        double high,
+        DataBarAxisPosition axis,
+        int longest,
+        string bars) => Bars([-10, -8, -5, -2, 0, 2, 5, 8, 10], low, high, axis, 100 - longest, longest).ShouldBe(bars);
 
-        CfDataBarGeometry bar = CfDataBar.Build(plan, Width, 15);
-        (bar.End - bar.Start).ShouldBe(50, 1e-9);
+    /// <summary>
+    /// Lengths past the cell and lengths out of their order, sheet <c>BarLong</c>: the bar of −100, −50, 0,
+    /// 20, 50 and 100.
+    /// </summary>
+    [Theory]
+    [InlineData(0, 150, DataBarAxisPosition.None, -100, "0 37.5 75 90 100 100")]
+    [InlineData(0, 150, DataBarAxisPosition.Automatic, -100, "0 0 0 0 0 0")]
+    [InlineData(0, 150, DataBarAxisPosition.Automatic, 0, "0 0 0 30 75 100")]
+    [InlineData(0, 150, DataBarAxisPosition.Automatic, 20, "0 0 0 0 56 100")]
+    [InlineData(0, 150, DataBarAxisPosition.Middle, -100, "-49.5 -37.5 0 15 37.5 49.5")]
+    [InlineData(90, 10, DataBarAxisPosition.None, -100, "90 0 0 0 0 0")]
+    [InlineData(90, 10, DataBarAxisPosition.Automatic, -100, "0 0 0 0 0 0")]
+    [InlineData(90, 10, DataBarAxisPosition.Automatic, 0, "45 45 45 0 0 0")]
+    [InlineData(90, 10, DataBarAxisPosition.Automatic, 20, "90 90 90 90 0 0")]
+    public void A_bar_does_not_leave_its_cell_whatever_its_lengths_are(
+        int shortest,
+        int longest,
+        DataBarAxisPosition axis,
+        double low,
+        string bars)
+    {
+        Bars([-100, -50, 0, 20, 50, 100], low, 100, axis, shortest, longest).ShouldBe(bars);
+
+        // Excel leaves the line out with the bars.
+        bool drawn = axis == DataBarAxisPosition.Middle;
+        DataBarSpec spec = Written(axis) with { MinLength = shortest, MaxLength = longest };
+        (Build(spec, 50, low, 100).Axis is not null).ShouldBe(drawn);
+    }
+
+    [Fact]
+    public void A_scale_on_one_side_of_zero_gives_its_bars_the_whole_of_the_least_length()
+    {
+        // All values equal, sheet BarEqual: half the room under every axis, whatever the lengths are.
+        foreach (int longest in new[] { 100, 90 })
+        {
+            Bars([7], 7, 7, DataBarAxisPosition.None, 100 - longest, longest).ShouldBe("50");
+            Bars([7], 7, 7, DataBarAxisPosition.Automatic, 100 - longest, longest).ShouldBe("50");
+            Bars([-7], -7, -7, DataBarAxisPosition.Automatic, 100 - longest, longest).ShouldBe("-50");
+        }
     }
 
     [Fact]
@@ -231,6 +314,29 @@ public sealed class CfDataBarTests
         bar.Bands.ShouldBeEmpty();
         bar.Outline.ShouldBeNull();
         bar.Axis.ShouldBeNull();
+    }
+
+    /// <summary>
+    /// The length of each value's bar in hundredths of the room, rounded as Excel's grid of 0.12 pt lets one
+    /// read it, and below zero for a bar that grows to the left. One that fills the room has no side.
+    /// </summary>
+    private static string Bars(
+        double[] values,
+        double low,
+        double high,
+        DataBarAxisPosition axis,
+        int shortest,
+        int longest)
+    {
+        DataBarSpec spec = Written(axis) with { MinLength = shortest, MaxLength = longest };
+        return string.Join(' ', values.Select(value =>
+        {
+            CfDataBarGeometry bar = Build(spec, value, low, high);
+            double length = bar.End - bar.Start;
+            double from = bar.Axis is CfBarAxis line ? line.X : CfDataBar.InsetPt + (bar.Start > CfDataBar.InsetPt ? 100 : 0);
+            double shown = Math.Abs(length - Math.Round(length)) < 0.4 ? Math.Round(length) : Math.Round(length * 2) / 2;
+            return (bar.Start < from - Edge ? -shown : shown).ToString(CultureInfo.InvariantCulture);
+        }));
     }
 
     private static Cfvo Number(double value) => new(CfvoType.Num, value, Gte: true, Formula: null);

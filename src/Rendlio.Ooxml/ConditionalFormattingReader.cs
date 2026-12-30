@@ -1386,6 +1386,9 @@ internal sealed class ConditionalFormattingReader
         "greaterThan" => CfOperator.GreaterThan,
         "between" => CfOperator.Between,
         "notBetween" => CfOperator.NotBetween,
+
+        // Excel writes one of these on every text rule. The rule is its formula, so there is nothing to keep.
+        "containsText" or "notContains" or "beginsWith" or "endsWith" => null,
         _ => OutOfSet<CfOperator?>(value, attribute, location, null),
     };
 

@@ -23,6 +23,7 @@ namespace Rendlio.Layout;
 /// §8's W2512 and is now two.
 /// </param>
 /// <param name="SheetName">The sheet, for that occurrence's location.</param>
+/// <param name="Caps">§8's caps of the sheet, which a long search is charged to; none outside an evaluator.</param>
 /// <remarks>
 /// One object rather than one parameter each, because the sections that share this dispatch keep
 /// asking for more of the same kind, and a positional parameter per section changes this signature
@@ -37,7 +38,8 @@ internal sealed record CfMatchContext(
     CfCellText Text,
     CfEvaluationContext Evaluation,
     ReportBuilder Report,
-    string SheetName);
+    string SheetName,
+    CfCaps? Caps = null);
 
 /// <summary>
 /// FS-04 §5's dispatch: does one rule match one cell's cached value?
@@ -60,14 +62,15 @@ internal sealed record CfMatchContext(
 /// reference date from it — FS-00 §3 R4 bars reading a clock here, so a caller supplies it. All are
 /// required rather than defaulted so that a caller cannot reach any of those sections without
 /// them.</para>
-/// <para><b>§5's global rule holds for every type here except <c>cellIs</c>.</b> "For types other
-/// than <c>cellIs</c> and <c>expression</c>, any <c>&lt;formula&gt;</c> children … are IGNORED;
-/// semantics come from attributes only" — so no section below other than §5.1 reads
-/// <see cref="CfRule.Operands"/>, and the derived <c>NOT(ISERROR(SEARCH(…)))</c> Excel writes beside
-/// a <c>containsText</c> rule cannot change what it matches.</para>
+/// <para><b>The formula beside a text, blank or error rule was read before this.</b> Such a rule is its
+/// formula (§5.2): <see cref="CfRuleFormula"/> takes the needle from it, and one that is not the formula
+/// Excel writes for the type reaches this dispatch as an <c>expression</c> rule.</para>
 /// </remarks>
 internal static class CfMatcher
 {
+    /// <summary>How many characters a plain search compares in the time of one step of a pattern.</summary>
+    private const int CharactersPerStep = 32;
+
     /// <summary>Whether <paramref name="rule"/> matches a cell holding <paramref name="value"/>.</summary>
     /// <param name="rule">The rule, with everything §3 and §5 decide about it before any cell.</param>
     /// <param name="value">The cell's cached value — the anchor cell's, for a merged region (§3).</param>
@@ -127,7 +130,7 @@ internal static class CfMatcher
             CfRuleType.ContainsText
                 or CfRuleType.NotContainsText
                 or CfRuleType.BeginsWith
-                or CfRuleType.EndsWith => MatchesText(rule.Rule, value, context.Text),
+                or CfRuleType.EndsWith => MatchesText(rule.Rule, value, context),
 
             // §5.4: the cell's value looked for in the rule's own range union. See MatchesDuplicate.
             CfRuleType.DuplicateValues or CfRuleType.UniqueValues => MatchesDuplicate(rule, value),
@@ -211,8 +214,8 @@ internal static class CfMatcher
     /// </summary>
     /// <param name="rule">The rule; its <c>Text</c> is <c>T</c> (<see cref="CfRuleFormula"/>).</param>
     /// <param name="value">The cell's cached value.</param>
-    /// <param name="text">The sheet's cell-text derivation.</param>
-    /// <returns>Whether the rule matches.</returns>
+    /// <param name="context">The sheet's services: its cell-text derivation, and §8's budget.</param>
+    /// <returns>Whether the rule matches; not, when the budget ended first.</returns>
     /// <remarks>
     /// <para>The answers are the formulas', measured on cells of every kind (§5.2):</para>
     /// <list type="bullet">
@@ -225,7 +228,7 @@ internal static class CfMatcher
     /// empty needle holds for an empty cell too. An Error cell matches neither.</description></item>
     /// </list>
     /// </remarks>
-    private static bool MatchesText(CfRule rule, CellValue value, CfCellText text)
+    private static bool MatchesText(CfRule rule, CellValue value, CfMatchContext context)
     {
         if (rule.Text is not string needle)
         {
@@ -237,20 +240,36 @@ internal static class CfMatcher
             return rule.Type == CfRuleType.NotContainsText;
         }
 
-        string cell = text.Of(value);
+        string cell = context.Text.Of(value);
         return rule.Type switch
         {
-            CfRuleType.ContainsText => Contains(cell, needle),
-            CfRuleType.NotContainsText => !Contains(cell, needle),
+            CfRuleType.ContainsText => Contains(cell, needle, context.Caps) == true,
+            CfRuleType.NotContainsText => Contains(cell, needle, context.Caps) == false,
             CfRuleType.BeginsWith => CfTextFold.StartsWith(cell, needle),
             CfRuleType.EndsWith => CfTextFold.EndsWith(cell, needle),
             _ => throw new ArgumentOutOfRangeException(nameof(rule), rule.Type, "Not an FS-04 §5.2 rule type."),
         };
 
-        static bool Contains(string cell, string needle) => cell.Length > 0
-            && (CfWildcard.IsPattern(needle)
-                ? CfWildcard.Matches(cell, needle, anywhere: true)
-                : CfTextFold.Contains(cell, needle));
+        static bool? Contains(string cell, string needle, CfCaps? caps)
+        {
+            if (cell.Length == 0)
+            {
+                return false;
+            }
+
+            if (CfWildcard.IsPattern(needle))
+            {
+                long steps = 0;
+                bool found = CfWildcard.Matches(cell, needle, anywhere: true, ref steps, caps?.StepsLeft ?? long.MaxValue);
+                return caps?.MayStep(steps) == false ? null : found;
+            }
+
+            // The most a plain search can cost is the product of the two lengths, and many characters go
+            // into one step of it.
+            return caps?.MayStep((long)cell.Length * needle.Length / CharactersPerStep) == false
+                ? null
+                : CfTextFold.Contains(cell, needle);
+        }
     }
 
     /// <summary>
@@ -362,12 +381,9 @@ internal static class CfMatcher
     {
         foreach (RichRun run in text.Runs)
         {
-            foreach (char character in run.Text)
+            if (run.Text.AsSpan().IndexOfAnyExcept(' ') >= 0)
             {
-                if (character != ' ')
-                {
-                    return false;
-                }
+                return false;
             }
         }
 

@@ -39,8 +39,8 @@ namespace Rendlio.Layout;
 /// </remarks>
 public sealed class CfEvaluator
 {
-    /// <summary>How many character comparisons of a text rule count as one look-up of §8's.</summary>
-    private const int CharactersPerLookUp = 1024;
+    /// <summary>How many refused rules a cell may pass over for one look-up of §8's.</summary>
+    private const int RefusalsPerLookUp = 64;
 
     private readonly Sheet _sheet;
     private readonly CfDomain _domain;
@@ -74,7 +74,7 @@ public sealed class CfEvaluator
         // §5.1's grid, §5.2's cell text, §5.7's reference date, and the accumulator FS-04 Open 43's
         // one per-cell occurrence lands in. `Context` stays a property of its own because it is this
         // type's published surface and a caller reads it back.
-        _context = new CfMatchContext(_values, text, context, report, sheet.Name);
+        _context = new CfMatchContext(_values, text, context, report, sheet.Name, caps);
         Rules = [.. rules.Select(static compiled => compiled.Rule)];
 
         // Lazy, because §8 admits 65 536 rules per sheet and a sheet whose rules need no statistic
@@ -184,7 +184,7 @@ public sealed class CfEvaluator
             styles,
             report,
             context,
-            twinMerge ?? CfTwinMerge.Instance,
+            twinMerge,
             domain,
             caps,
             expressions ?? CfUnavailableExpressionEvaluator.Instance,
@@ -241,13 +241,22 @@ public sealed class CfEvaluator
     /// <returns>The resolved facets.</returns>
     internal CfResolvedFacets Evaluate(CellRef cell, out bool covered)
     {
+        // §8 is asked first: once the look-ups are spent, nothing is looked for any more.
+        covered = false;
+        if (_caps.LookUpsSpent)
+        {
+            return CfResolvedFacets.None;
+        }
+
         // §7's `cand = index.RulesContaining(cell.Ref)` followed by `if cand.IsEmpty: continue` — the
         // candidates ascending, which is §3 step 2's priority order, and each rule once however many
         // of its ranges hold the cell.
         IReadOnlyList<int> candidates = _index.Value.Candidates(cell, out long read);
 
+        // Charged whether or not it found a rule: a file may put all its ranges where no cell is.
+        bool within = _caps.MayLookUp(read);
         covered = candidates.Count > 0;
-        if (!covered || !_caps.MayLookUp(read))
+        if (!covered || !within)
         {
             return CfResolvedFacets.None;
         }
@@ -257,6 +266,8 @@ public sealed class CfEvaluator
         // module's. A cell inside a merge holds no value of its own, so testing it directly would
         // make every merged region past its anchor read as blank.
         CellValue value = ValueAt(AnchorOf(cell));
+        long reading = value is CellValue.Text stated ? CfCellText.LengthOf(stated.Value) / CfCaps.CharactersPerLookUp : 0L;
+        int refused = 0;
 
         List<CfRule>? matched = null;
         List<CfFacetClaim>? claims = null;
@@ -294,6 +305,11 @@ public sealed class CfEvaluator
             // included — which is this same skip, taken before the match and before §8's meter.
             if (compiled.Refused || compiled.Prepared.Faulted)
             {
+                if (++refused % RefusalsPerLookUp == 0 && !_caps.MayLookUp(1))
+                {
+                    break;
+                }
+
                 continue;
             }
 
@@ -311,23 +327,14 @@ public sealed class CfEvaluator
                 break;
             }
 
-            // Looking for a text in a text is one evaluation however long the two are, and a file may state
-            // both at the length of a part. What is beyond a cell's ordinary reading is charged as looking.
-            if (rule.Text is string needle
-                && value is CellValue.Text searched
-                && (long)CfCellText.Flatten(searched.Value).Length * needle.Length / CharactersPerLookUp is > 0 and long extra
-                && !_caps.MayLookUp(extra))
+            // One evaluation is one whatever it reads. A text longer than an ordinary cell's is charged as
+            // looking, and so are the cells of the rule's domain, which it reads once.
+            if ((reading > 0 && !_caps.MayLookUp(reading)) || (ReadsItsDomain(rule.Type) && !_caps.MayWalk(at)))
             {
                 break;
             }
 
-            bool matches = CfMatcher.Matches(compiled, value, cell, _context);
-            if (compiled.Duplicates is { PatternsCut: true } && compiled.Prepared.MarkReported())
-            {
-                CfRuleCollection.ReportPatternsCut(_context.Report, _context.SheetName, rule);
-            }
-
-            if (!matches)
+            if (!CfMatcher.Matches(compiled, value, cell, _context))
             {
                 continue;
             }
@@ -496,11 +503,6 @@ public sealed class CfEvaluator
         foreach (CellRef cell in renderedCells)
         {
             IReadOnlyList<int> candidates = _index.Value.Candidates(cell, out long read);
-            if (candidates.Count == 0)
-            {
-                continue;
-            }
-
             foreach (int at in candidates)
             {
                 if (covered[at]++ == 0)
@@ -698,6 +700,11 @@ public sealed class CfEvaluator
     /// </remarks>
     internal int Faults => Volatile.Read(ref _faults);
 
+    /// <summary>Whether a rule of this type asks about the other cells of its range (§4, §5.4).</summary>
+    private static bool ReadsItsDomain(CfRuleType type) =>
+        type is CfRuleType.Top10 or CfRuleType.AboveAverage or CfRuleType.DuplicateValues or CfRuleType.UniqueValues
+        || IsVisualKind(type);
+
     /// <summary>Whether §3.4 ignores <c>stopIfTrue</c> on this rule type.</summary>
     private static bool IsVisualKind(CfRuleType type) =>
         type is CfRuleType.ColorScale or CfRuleType.DataBar or CfRuleType.IconSet;
@@ -737,7 +744,8 @@ public sealed class CfEvaluator
             return cell;
         }
 
-        IReadOnlyList<int> merges = _merges.Value.Candidates(cell, out _);
+        IReadOnlyList<int> merges = _merges.Value.Candidates(cell, out long read);
+        _caps.MayLookUp(read);
         return merges.Count == 0 ? cell : _sheet.Merges[merges[0]].From;
     }
 

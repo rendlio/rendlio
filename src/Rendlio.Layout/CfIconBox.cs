@@ -30,6 +30,14 @@ internal static class CfIconBox
     /// <summary>How far above the cell's top edge the glyph may still show, in points.</summary>
     internal const double ShownAbovePt = 0.36;
 
+    /// <summary>How far left of the exact middle a centred box stands when the value is hidden, in points.</summary>
+    internal const double CenterShiftPt = 0.48;
+
+    /// <summary>
+    /// What a box at the right keeps from the cell's edge beyond <see cref="LeadingInsetPt"/>, in points.
+    /// </summary>
+    internal const double TrailingExtraPt = 1.09;
+
     /// <summary>What §5.10 cuts off before the cell's right and bottom edges, in points.</summary>
     internal const double ShownInsetPt = 0.48;
 
@@ -78,23 +86,29 @@ internal static class CfIconBox
 
     /// <summary>The box FS-04 §5.10 draws one glyph into.</summary>
     /// <param name="cell">The cell's rectangle in points, top-left origin (FS-00 §6, FS-03 §9).</param>
-    /// <param name="vertical">
-    /// The cell's <c>alignment/@vertical</c>: §5.10 places the glyph by the cell's own alignment.
+    /// <param name="alignment">The cell's alignment: §5.10 places the glyph by it.</param>
+    /// <param name="alone">
+    /// Whether the rule hides the value. The glyph then stands where the value would; beside a value it
+    /// is always at the left.
     /// </param>
     /// <param name="fontSizePt">The size of the cell's font.</param>
     /// <returns>The box, a square, which may reach past the cell — see <see cref="Shown"/>.</returns>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="cell"/> has a non-finite corner or a negative or non-finite side,
-    /// <paramref name="fontSizePt"/> is not finite and above zero, or <paramref name="vertical"/> is not
-    /// one of <see cref="VerticalAlignment"/>'s five values.
+    /// <paramref name="fontSizePt"/> is not finite and above zero, or the vertical alignment is not one
+    /// of <see cref="VerticalAlignment"/>'s five values.
     /// </exception>
     /// <remarks>
-    /// The box does not shrink with the row: a row too short for it shows a part of it. <c>justify</c>
+    /// The box shrinks with neither the row nor the column: one too small for it shows a part of it.
+    /// <c>center</c> and <c>right</c> are the only horizontal alignments that move it, and an indent does
+    /// not (measured at 8, 11 and 18 pt under eleven alignments). Of the vertical ones <c>justify</c>
     /// is drawn where <c>bottom</c> is, measured, although the cell's text stands at the top;
     /// <c>distributed</c> was not measured and is read the same way, as FS-03 §8.2 reads the two alike.
     /// </remarks>
-    internal static IrRect Of(IrRect cell, VerticalAlignment vertical, double fontSizePt)
+    internal static IrRect Of(IrRect cell, CellAlignment alignment, bool alone, double fontSizePt)
     {
+        ArgumentNullException.ThrowIfNull(alignment);
+
         if (!double.IsFinite(cell.X) || !double.IsFinite(cell.Y) || !double.IsFinite(cell.W)
             || !double.IsFinite(cell.H) || cell.W < 0 || cell.H < 0)
         {
@@ -113,7 +127,7 @@ internal static class CfIconBox
         }
 
         double side = SidePt(fontSizePt);
-        double top = vertical switch
+        double top = alignment.Vertical switch
         {
             VerticalAlignment.Top => cell.Y + TopInsetPt,
             VerticalAlignment.Center => cell.Y + ((cell.H - side) / 2d) + CenterDropPt,
@@ -121,13 +135,21 @@ internal static class CfIconBox
                 or VerticalAlignment.Justify
                 or VerticalAlignment.Distributed => cell.Y + cell.H - BottomInsetPt(fontSizePt) - side,
             _ => throw new ArgumentOutOfRangeException(
-                nameof(vertical),
-                vertical,
+                nameof(alignment),
+                alignment.Vertical,
                 "Not one of FS-01 §6.8's five ST_VerticalAlignment values."),
         };
 
         // The leading edge is the left one at M1, the restriction FS-04 §5.9 states for a data bar.
-        return new IrRect(cell.X + LeadingInsetPt(fontSizePt), top, side, side);
+        double inset = LeadingInsetPt(fontSizePt);
+        double left = alone ? alignment.Horizontal switch
+        {
+            HorizontalAlignment.Center => ((cell.W - side) / 2d) - CenterShiftPt,
+            HorizontalAlignment.Right => cell.W - side - inset - TrailingExtraPt,
+            _ => inset,
+        } : inset;
+
+        return new IrRect(cell.X + left, top, side, side);
     }
 
     /// <summary>The part of a cell an icon shows in; what of the box lies outside it is cut off.</summary>

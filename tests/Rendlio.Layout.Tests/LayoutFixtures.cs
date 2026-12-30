@@ -408,7 +408,7 @@ internal static class LayoutFixtures
             new DxfRecord(
                 Font: null,
                 NumberFormat: null,
-                new Fill.Pattern(PatternType.Solid, Rgba.Black, Rgba.FromRgb(0xC6, 0xEF, 0xCE)),
+                new DxfFill(PatternType.Solid, Foreground: null, Rgba.FromRgb(0xC6, 0xEF, 0xCE)),
                 Border: null,
                 Alignment: null,
                 Protection: null),

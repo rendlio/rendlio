@@ -9,7 +9,7 @@ namespace Rendlio.Layout.Tests;
 /// over the cell's FS-01 resolved base style, and the two deviations §6 admits.
 /// </summary>
 /// <remarks>
-/// <para>The fixture's own README states the expected winner for every one of §6's eleven facets
+/// <para>The fixture's own README states the expected winner for every one of §6's facets
 /// and why each is falsifiable; this class is that table, asserted. The composition is read through
 /// the real parse — <see cref="CfRun"/> builds the model FS-01 §3 produces and the style table the
 /// <c>@dxfId</c>s address — so nothing here asserts FS-04 against a <see cref="Sheet"/> the reader
@@ -28,7 +28,7 @@ public sealed class DxfMergeFixtureTests
     /// <summary>The base style's own colours, as <c>styles.xml</c> states them.</summary>
     private static readonly Rgba BaseFontColor = Rgba.FromRgb(0x00, 0x80, 0x00);
 
-    private static readonly Rgba BaseFill = Rgba.FromRgb(0xFF, 0xFF, 0x00);
+    private static readonly Fill BaseFill = new Fill.Pattern(PatternType.Solid, Rgba.FromRgb(0xFF, 0xFF, 0x00), Rgba.White);
 
     private static readonly Rgba BaseBorderColor = Rgba.FromRgb(0x00, 0x00, 0xFF);
 
@@ -36,7 +36,7 @@ public sealed class DxfMergeFixtureTests
     private static readonly BorderEdge BaseEdge = new(BorderStyle.Medium, BaseBorderColor);
 
     [Fact]
-    public void The_loud_base_style_states_all_eleven_facets_so_composition_over_it_is_falsifiable()
+    public void The_loud_base_style_states_every_facet_so_composition_over_it_is_falsifiable()
     {
         // Asserted before any composition, because every "keeps its base value" claim below is
         // vacuous against a default style: an unclaimed facet would read as its schema default
@@ -82,7 +82,7 @@ public sealed class DxfMergeFixtureTests
             Rgba.FromRgb(0x70, 0x30, 0xA0),
 
             // priority 2 wins the fill over priority 3's green.
-            Rgba.FromRgb(0x00, 0xB0, 0xF0),
+            new Fill.Pattern(PatternType.Solid, Rgba.FromRgb(0x00, 0xB0, 0xF0), Rgba.White),
 
             // priority 1 wins the left edge over priority 3's `thick`.
             new BorderEdge(BorderStyle.Thin, Rgba.FromRgb(0xFF, 0x00, 0x00)),
@@ -145,7 +145,7 @@ public sealed class DxfMergeFixtureTests
         // fails rather than merely painting an odd colour.
         CfRunResult run = Run();
 
-        run.ComposedAt("C1").Fill.ShouldBe(Rgba.FromRgb(0xFF, 0x00, 0x00));
+        run.ComposedAt("C1").Fill.M1Solid.ShouldBe(Rgba.FromRgb(0xFF, 0x00, 0x00));
         GradientOfTheRuleOver(run, "C1").M1Solid.ShouldBe(Rgba.FromRgb(0x80, 0x00, 0x80));
     }
 
@@ -167,11 +167,11 @@ public sealed class DxfMergeFixtureTests
     }
 
     [Fact]
-    public void Every_kind_of_dxf_content_outside_the_eleven_facets_reports_W2510_by_name()
+    public void Every_kind_of_dxf_content_outside_the_facets_reports_W2510_by_name()
     {
         // §6: "dxf content outside these (font name/size/family/scheme, alignment, protection,
         // diagonal borders) is ignored with W2510". The fixture's D-column dxf states all of them
-        // plus the vertAlign and charset a CT_Font also admits, which are outside the eleven for
+        // plus the vertAlign and charset a CT_Font also admits, which are outside them for
         // the same reason and which §6's parenthetical does not enumerate.
         CfRunResult run = Run();
 
@@ -197,7 +197,7 @@ public sealed class DxfMergeFixtureTests
     [Fact]
     public void The_ignoring_rules_own_claimed_facets_are_still_applied()
     {
-        // "Ignored with W2510" is about the content outside the eleven and nothing else: the same
+        // "Ignored with W2510" is about the content outside the facets and nothing else: the same
         // dxf claims font.bold, font.underline, font.color and border.left, and a composition that
         // refused the whole record on meeting an alignment would drop all four in silence.
         CfCellFormat composed = Run().ComposedAt("D1");
@@ -209,11 +209,11 @@ public sealed class DxfMergeFixtureTests
 
         // ... and nothing the ignored content named reached the cell. D1's base is the default
         // style, so a `sz` or a `name` that had been composed would have to show up somewhere —
-        // there is nowhere on this record for it to be, which is the point of the eleven-member
+        // there is nowhere on this record for it to be, which is the point of the
         // shape and is asserted as the four untouched facets.
         composed.Italic.ShouldBeFalse();
         composed.Strike.ShouldBeFalse();
-        composed.Fill.ShouldBeNull();
+        composed.Fill.ShouldBe(Fill.None);
         composed.NumberFormatCode.ShouldBe("General");
     }
 
@@ -271,7 +271,7 @@ public sealed class DxfMergeFixtureTests
     private static Fill.Gradient GradientOfTheRuleOver(CfRunResult run, string reference)
     {
         CfFacetClaim claim = run.At(reference).Claim(CfFacet.Fill).ShouldNotBeNull();
-        return (Fill.Gradient)claim.Dxf.ShouldNotBeNull().Fill.ShouldNotBeNull();
+        return claim.Dxf.ShouldNotBeNull().Fill.ShouldNotBeNull().Gradient.ShouldNotBeNull();
     }
 
     /// <summary>

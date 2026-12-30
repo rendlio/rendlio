@@ -2097,32 +2097,35 @@ internal static partial class CfFixtures
 
     /// <summary>
     /// <see cref="AboveAverage"/> — FS-04 §5.6's four attribute variants and its <c>@stdDev</c>
-    /// 1–3 on both sides, over a column whose mean and sample standard deviation are exact.
+    /// 1–3 on both sides, over a column whose mean is exact.
     /// </summary>
     /// <remarks>
     /// <para><b>The column is the mean followed by symmetric pairs, and that is load-bearing.</b>
     /// <c>A1</c> is 10 and rows 2–17 are the pairs <c>9/11</c> four times, <c>7/13</c> twice, then
     /// <c>5/15</c> and <c>1/19</c> — seventeen values summing to 170, so <c>m = 10</c>, and
-    /// <c>Σ(v−m)² = 256</c> over <c>n−1 = 16</c>, so the sample standard deviation is <b>4</b>.
+    /// <c>Σ(v−m)² = 256</c> over <c>n = 17</c>, so the standard deviation is 3.88.
     /// §4 computes the mean by a Welford pass in model order, and a pass that returns to the mean
     /// after every pair lands on <c>10.0</c> <em>exactly</em> — the ascending spelling of the same
     /// multiset gives <c>10.000000000000002</c>. That matters because <c>A1</c> holds the mean
     /// itself, and <c>@equalAverage</c> is the difference between <c>v &gt; m</c> and
     /// <c>v ≥ m</c> <em>at that cell and nowhere else</em>: a mean a fraction above 10 would make
     /// both readings exclude it and leave the attribute untestable.</para>
-    /// <para><b>The <c>@stdDev</c> rules nest, on both sides.</b> With <c>m = 10</c> and
-    /// <c>s = 4</c> the thresholds are 14, 18 and 22 above and 6, 2 and −2 below, so
+    /// <para><b>The <c>@stdDev</c> rules nest, on both sides</b>, and stop a row before the error of
+    /// column A, which would take them out. The thresholds are 13.9, 17.8 and 21.6 above and 6.1, 2.2 and
+    /// −1.6 below, so
     /// <c>@stdDev="1"</c> matches two cells, <c>"2"</c> matches one of those two, and <c>"3"</c>
     /// matches none — three different answers from three rules that differ in one digit. The
     /// eleventh rule is <c>@stdDev="1"</c> with <c>@equalAverage="1"</c> beside it, which §5.6 says
     /// is ignored when a standard deviation is present: it must match the same two cells, and an
     /// implementation that let the attribute through would answer with a fourth set.</para>
-    /// <para><b>Columns C and D are the two domains §4 leaves undefined.</b> <c>C1:C3</c> holds one
-    /// number, so the sample standard deviation is undefined and §5.6's <c>@stdDev</c> rule over it
-    /// matches nothing — beside a plain rule over the <em>same</em> range that matches <c>C1</c>,
-    /// which is what separates "the standard deviation is undefined" from "the rule was never
-    /// evaluated". <c>D1:D2</c> holds no number at all, so the mean is undefined too and every
-    /// variant is vacuous.</para>
+    /// <para><b>Columns C and D are the two smallest domains.</b> <c>C1:C3</c> holds one number: it is
+    /// the mean and the deviation is zero, so it is on both bounds and every rule that takes a bound in
+    /// matches it. <c>D1:D2</c> holds no number at all, so the mean is undefined and every variant is
+    /// vacuous.</para>
+    /// <para><b>Columns E and F are the ones Excel was asked about</b> (sheet <c>Average</c> of
+    /// <c>tools/oracle-probe/fs04-cf-paint-author.py</c>). 19 and 61 are more than one deviation from the
+    /// mean when the sum is divided by <c>n</c> and not when it is divided by <c>n − 1</c>; and the
+    /// <c>#N/A</c> of column F leaves its rule without a match.</para>
     /// <para><b>Rows 18–21 and <c>B1</c> are the controls.</b> The text is <c>100</c>, which would
     /// move the mean from 10 to 15 if a matcher coerced it, and <c>B1</c>'s 1000 — outside every
     /// rule — would move it to 65: both change every one of the fourteen answers rather than an
@@ -2132,19 +2135,30 @@ internal static partial class CfFixtures
     private static byte[] BuildAboveAverage()
     {
         var xml = new StringBuilder();
-        xml.Append(SheetOpen("A1:D20"));
+        xml.Append(SheetOpen("A1:F20"));
         xml.Append("<sheetData>");
 
-        // A1 is the mean; C and D open beside it, so row 1 is written by hand and the pairs follow.
+        // A1 is the mean; the other columns open beside it, so the first rows are written by hand.
         xml.Append(
-            """<row r="1"><c r="A1"><v>10</v></c><c r="B1"><v>1000</v></c><c r="C1"><v>42</v></c><c r="D1" t="inlineStr"><is><t>y</t></is></c></row>""");
+            """<row r="1"><c r="A1"><v>10</v></c><c r="B1"><v>1000</v></c><c r="C1"><v>42</v></c><c r="D1" t="inlineStr"><is><t>y</t></is></c><c r="E1"><v>10</v></c><c r="F1"><v>10</v></c></row>""");
         xml.Append(
-            """<row r="2"><c r="A2"><v>9</v></c><c r="C2" t="inlineStr"><is><t>x</t></is></c><c r="D2" t="e"><v>#N/A</v></c></row>""");
+            """<row r="2"><c r="A2"><v>9</v></c><c r="C2" t="inlineStr"><is><t>x</t></is></c><c r="D2" t="e"><v>#N/A</v></c><c r="E2"><v>19</v></c><c r="F2"><v>19</v></c></row>""");
 
-        // Rows 3–17. The first two are above, because they share their rows with columns B, C and D.
+        // Rows 3–17: columns E and F end at rows 7 and 8.
         for (int index = 2; index < AboveAverageColumn.Length; index++)
         {
-            xml.Append(NumberRow(index + 1, AboveAverageColumn[index]));
+            int row = index + 1;
+            xml.Append(CultureInfo.InvariantCulture, $"""<row r="{row}"><c r="A{row}"><v>{AboveAverageColumn[index]}</v></c>""");
+            if (index < AboveAverageMeasured.Length)
+            {
+                xml.Append(CultureInfo.InvariantCulture, $"""<c r="E{row}"><v>{AboveAverageMeasured[index]}</v></c><c r="F{row}"><v>{AboveAverageMeasured[index]}</v></c>""");
+            }
+            else if (index == AboveAverageMeasured.Length)
+            {
+                xml.Append(CultureInfo.InvariantCulture, $"""<c r="F{row}" t="e"><v>#N/A</v></c>""");
+            }
+
+            xml.Append("</row>");
         }
 
         xml.Append("""<row r="18"><c r="A18" t="inlineStr"><is><t>100</t></is></c></row>""");
@@ -2163,6 +2177,9 @@ internal static partial class CfFixtures
         xml.Append("""<cfRule type="aboveAverage" dxfId="0" priority="2" equalAverage="1"/>""");
         xml.Append("""<cfRule type="aboveAverage" dxfId="0" priority="3" aboveAverage="0"/>""");
         xml.Append("""<cfRule type="aboveAverage" dxfId="0" priority="4" aboveAverage="0" equalAverage="1"/>""");
+
+        xml.Append("</conditionalFormatting>");
+        xml.Append(CultureInfo.InvariantCulture, $"""<conditionalFormatting sqref="{AboveAverageDeviationSqref}">""");
 
         // @stdDev 1–3 above the mean, then the same three below it.
         xml.Append("""<cfRule type="aboveAverage" dxfId="0" priority="5" stdDev="1"/>""");
@@ -2186,6 +2203,15 @@ internal static partial class CfFixtures
         xml.Append("""<cfRule type="aboveAverage" dxfId="2" priority="14" equalAverage="1"/>""");
         xml.Append("</conditionalFormatting>");
 
+        xml.Append(CultureInfo.InvariantCulture, $"""<conditionalFormatting sqref="{AboveAverageMeasuredSqref}">""");
+        xml.Append("""<cfRule type="aboveAverage" dxfId="0" priority="15" stdDev="1"/>""");
+        xml.Append("""<cfRule type="aboveAverage" dxfId="1" priority="16" aboveAverage="0" stdDev="1"/>""");
+        xml.Append("</conditionalFormatting>");
+
+        xml.Append(CultureInfo.InvariantCulture, $"""<conditionalFormatting sqref="{AboveAverageErrorSqref}">""");
+        xml.Append("""<cfRule type="aboveAverage" dxfId="0" priority="17" stdDev="1"/>""");
+        xml.Append("</conditionalFormatting>");
+
         xml.Append("</worksheet>");
         return Package(AboveAverageSheet, xml.ToString(), MinimalStyles(FacetDxfs));
     }
@@ -2203,10 +2229,22 @@ internal static partial class CfFixtures
     private static readonly double[] AboveAverageColumn =
         [10, 9, 11, 9, 11, 9, 11, 9, 11, 7, 13, 7, 13, 5, 15, 1, 19];
 
-    /// <summary>The range <see cref="AboveAverage"/>'s eleven column rules state.</summary>
+    /// <summary>Columns E and F of <see cref="AboveAverage"/>, as Excel was asked about them.</summary>
+    private static readonly double[] AboveAverageMeasured = [10, 19, 30, 40, 50, 61, 70];
+
+    /// <summary>The range <see cref="AboveAverage"/>'s four rules without a <c>@stdDev</c> state.</summary>
     internal const string AboveAverageColumnSqref = "A1:A21";
 
-    /// <summary>The range holding one number, where §4's sample standard deviation is undefined.</summary>
+    /// <summary>The range of the seven with one: the same numbers, and not the error in row 20.</summary>
+    internal const string AboveAverageDeviationSqref = "A1:A19";
+
+    /// <summary>The seven values Excel was asked about.</summary>
+    internal const string AboveAverageMeasuredSqref = "E1:E7";
+
+    /// <summary>The same with an error behind them.</summary>
+    internal const string AboveAverageErrorSqref = "F1:F8";
+
+    /// <summary>The range holding one number, where the standard deviation is zero.</summary>
     internal const string AboveAverageSingleSqref = "C1:C3";
 
     /// <summary>The range holding no number at all, where §4's mean is undefined too.</summary>

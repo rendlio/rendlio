@@ -44,10 +44,12 @@ internal sealed class CfIntervalIndex
     private readonly Node? _root;
     private readonly int[] _boundaries;
 
-    // The band the last cell was in. Cells are asked about in row order, so the next one is nearly
-    // always in it too. Replaced whole, so a caller asking from several threads (CfCaps' remarks)
-    // reads one band or the other and never half of one.
-    private Band? _band;
+    // The bands of the last cells. They are asked about in row order, and a border asks about the rows
+    // above and below its own, so the next cell is nearly always in one of these. Each is replaced whole,
+    // so a caller asking from several threads (CfCaps' remarks) reads one band or the other and never
+    // half of one.
+    private readonly Band?[] _bands = new Band?[4];
+    private int _oldest;
 
     private CfIntervalIndex(Node? root, int[] boundaries)
     {
@@ -107,8 +109,9 @@ internal sealed class CfIntervalIndex
     /// </summary>
     /// <param name="cell">The address.</param>
     /// <param name="read">
-    /// How many spans were read to answer: zero for a cell between the same boundaries as an earlier
-    /// one. FS-04 §8 bounds the sum of these (<see cref="CfCaps.MayLookUp"/>).
+    /// What was read to answer: the spans that reach the row, and one for every eight of them the cell's
+    /// column was held against. Zero for a cell between the same boundaries as an earlier one. FS-04 §8
+    /// bounds the sum of these (<see cref="CfCaps.MayLookUp"/>).
     /// </param>
     /// <returns>
     /// The indices, empty when the cell is inside no rule's range. One list serves every cell of a
@@ -128,14 +131,17 @@ internal sealed class CfIntervalIndex
             return [];
         }
 
-        Band? band = Volatile.Read(ref _band);
-        if (band is null || cell.Row1 < band.First || cell.Row1 >= band.End)
+        for (int at = 0; at < _bands.Length; at++)
         {
-            band = BandAt(cell.Row1);
-            read = band.Spans.Length;
-            Volatile.Write(ref _band, band);
+            if (Volatile.Read(ref _bands[at]) is Band known && cell.Row1 >= known.First && cell.Row1 < known.End)
+            {
+                return known.At(cell.Col1, ref read);
+            }
         }
 
+        Band band = BandAt(cell.Row1);
+        read = band.Spans.Length;
+        Volatile.Write(ref _bands[(uint)Interlocked.Increment(ref _oldest) % _bands.Length], band);
         return band.At(cell.Col1, ref read);
     }
 
@@ -285,6 +291,9 @@ internal sealed class CfIntervalIndex
     /// <summary>A run of rows every one of which the same spans reach, and the lists asked for in it.</summary>
     private sealed class Band
     {
+        /// <summary>Holding a column against a span costs about an eighth of putting the span into a band.</summary>
+        private const int SpansPerRead = 8;
+
         private readonly int[] _columns;
         private readonly int[]?[] _lists;
 
@@ -293,7 +302,7 @@ internal sealed class CfIntervalIndex
             First = first;
             End = end;
             Spans = spans;
-            _columns = [.. spans.SelectMany(static span => new[] { span.ColLo, span.ColHi + 1 }).Distinct().Order()];
+            _columns = Columns(spans);
             _lists = new int[]?[_columns.Length + 1];
         }
 
@@ -319,16 +328,48 @@ internal sealed class CfIntervalIndex
                 return made;
             }
 
-            read += Spans.Length;
-            int[] list =
-            [
-                .. Spans.Where(span => span.ColLo <= column && column <= span.ColHi)
-                    .Select(static span => span.Rule)
-                    .Distinct()
-                    .Order(),
-            ];
+            read += 1 + (Spans.Length / SpansPerRead);
+            var rules = new List<int>();
+            foreach (Span span in Spans)
+            {
+                if (span.ColLo <= column && column <= span.ColHi)
+                {
+                    rules.Add(span.Rule);
+                }
+            }
+
+            int[] list = Ascending([.. rules]);
             _lists[tile] = list;
             return list;
+        }
+
+        /// <summary>Where the answer may change along the row: each span's first column and the one after its last.</summary>
+        private static int[] Columns(Span[] spans)
+        {
+            int[] edges = new int[spans.Length * 2];
+            for (int at = 0; at < spans.Length; at++)
+            {
+                edges[at * 2] = spans[at].ColLo;
+                edges[(at * 2) + 1] = spans[at].ColHi + 1;
+            }
+
+            return Ascending(edges);
+        }
+
+        /// <summary>The numbers ascending, each once. An array and not a set: §8 counts ten million of these.</summary>
+        private static int[] Ascending(int[] numbers)
+        {
+            Array.Sort(numbers);
+            int kept = 0;
+            for (int at = 0; at < numbers.Length; at++)
+            {
+                if (at == 0 || numbers[at] != numbers[at - 1])
+                {
+                    numbers[kept++] = numbers[at];
+                }
+            }
+
+            return kept == numbers.Length ? numbers : numbers[..kept];
         }
     }
 

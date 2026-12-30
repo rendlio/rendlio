@@ -820,11 +820,11 @@ internal sealed class CellContentLayout
         var horizontal = HorizontalRule.Of(alignment.Horizontal, display.Class);
 
         // FS-04 §5.10: an icon takes its box off the cell's left side, and the value has the rest — a
-        // number that fits the cell but not beside the icon becomes `#`. Centred text alone is still
-        // centred in the whole cell, so there the icon narrows what may fit and moves nothing.
+        // number that fits the cell but not beside the icon becomes `#`. Centred text, across a selection
+        // too, is still centred in the whole cell, so there the icon narrows what may fit and moves nothing.
         double iconPt = site.Look?.IconSidePt ?? 0.0;
         double besidePt = 0.0;
-        if (horizontal is { Kind: HorizontalKind.Edge, Edge: ContentEdge.Center })
+        if (horizontal is { Kind: HorizontalKind.Edge or HorizontalKind.CenterContinuous, Edge: ContentEdge.Center })
         {
             besidePt = iconPt;
         }

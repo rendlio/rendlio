@@ -7,7 +7,7 @@ so a failure names the step rather than the workbook.
 
 | where | what it exercises |
 |---|---|
-| `A1:A6` | §3 steps 1–2: seven rules across three blocks whose priorities interleave, **two of them tied at 2** so the document-order tie-break is falsifiable. §3 step 4: the `containsBlanks` at priority 3 carries `stopIfTrue`, so a blank cell truncates after it and a non-blank one runs the whole list. §6 step 2: five `dxf` records claiming all eleven facets between them, one facet each, and two rules contesting `fill`. |
+| `A1:A6` | §3 steps 1–2: seven rules across three blocks whose priorities interleave, **two of them tied at 2** so the document-order tie-break is falsifiable. §3 step 4: the `containsBlanks` at priority 3 carries `stopIfTrue`, so a blank cell truncates after it and a non-blank one runs the whole list. §6 step 2: five `dxf` records claiming all of §6's facets between them, and two rules contesting a solid fill. |
 | `B1:B4` | §3 step 5 and §3.4: two `dataBar` rules and two `colorScale` rules over the same cells; the second bar carries `stopIfTrue`, which ECMA-376 forbids there. The winning bar states `showValue="0"` and the bar it beat states `"1"`. |
 | `C1:C3` | The same for icons: two `iconSet` rules, the first carrying `stopIfTrue`, the winner stating `showValue="1"` and the loser `"0"` — the inverse of column B, so a flag read off the wrong rule of a pair shows up in both columns at once. |
 | `D1:D2` | §3 step 6: a matching rule whose `@dxfId` is `99` and addresses no record, carrying `stopIfTrue`, above a rule that would have claimed two facets. "Still evaluated for stopIfTrue purposes but applies no formatting" in one cell. |

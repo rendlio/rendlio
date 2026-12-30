@@ -9,10 +9,10 @@ namespace Rendlio.Layout.Tests;
 public sealed class CfFacetTests
 {
     [Fact]
-    public void The_enum_is_exactly_the_eleven_facets_FS_04_6_names()
+    public void The_enum_is_exactly_the_facets_FS_04_6_names()
     {
         // §6: "facets a dxf may claim: font.bold, font.italic, font.strike, font.underline,
-        // font.color, fill, border.left, border.right, border.top, border.bottom, numFmt".
+        // font.color, fill, fill.pattern, fill.patternColor, border.left, border.right, border.top, border.bottom, numFmt".
         Enum.GetValues<CfFacet>().ShouldBe(
         [
             CfFacet.FontBold,
@@ -21,6 +21,8 @@ public sealed class CfFacetTests
             CfFacet.FontUnderline,
             CfFacet.FontColor,
             CfFacet.Fill,
+            CfFacet.FillPattern,
+            CfFacet.FillPatternColor,
             CfFacet.BorderLeft,
             CfFacet.BorderRight,
             CfFacet.BorderTop,

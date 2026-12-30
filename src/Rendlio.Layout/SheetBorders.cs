@@ -18,7 +18,7 @@ namespace Rendlio.Layout;
 /// <param name="Bottom"><c>border/bottom</c>.</param>
 /// <param name="Diagonal">
 /// <c>border/diagonal</c> — the style and colour both diagonals share, from the <c>border</c> record
-/// alone. FS-04 §6's eleven facets do not include it (<see cref="CfFacet"/>'s remarks list "the
+/// alone. FS-04 §6's facets do not include it (<see cref="CfFacet"/>'s remarks list "the
 /// diagonal border" among the dxf content ignored with FS-04's W2510), so composing a claim over it
 /// would claim a facet FS-04 declines.
 /// </param>

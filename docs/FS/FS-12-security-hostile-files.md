@@ -166,6 +166,7 @@ This table is the single source of truth for every quantitative limit in Rendlio
 | CF rules per sheet (FS-04) | `RENDLIO_MAX_CF_RULES` | — | 65,536 | W2512 error; remaining rules skipped; conversion continues (defined in FS-04 §8) |
 | Cells in one CF rule's statistics domain (FS-04) | `RENDLIO_MAX_CF_STATS_CELLS` | — | 4,000,000 | W2512 error; remaining rules skipped; conversion continues (defined in FS-04 §8) |
 | CF (rule × cell) evaluations per sheet (FS-04) | `RENDLIO_MAX_CF_EVALUATIONS` | — | 10,000,000 | W2512 error; remaining rules skipped; conversion continues (defined in FS-04 §8) |
+| Cells the sparklines of a sheet name (FS-04) | — (deliberate: the format's own length of a column) | — | 1,048,576 | none — the sparkline is not drawn and counts `unsupported`; conversion continues (defined in FS-04 §9.7) |
 | Recalc closure cells (FS-11) | `RENDLIO_MAX_RECALC_CELLS` | — | 10,000,000 | W6108, exit 4 (defined in FS-11) |
 | Formula length / depth / args (FS-11, strict-v1 only) | — | — | 8,192 chars / 64 / 255 | W6109, exit 3 (defined in FS-11) |
 | Number-format code length (FS-02) | — (deliberate, see below) | — | 255 UTF-16 units | W2109 warn; the code is rejected and `General` renders in its place; conversion continues; exit ≥ 1 (FS-10 §4) (defined in FS-02 §4) |

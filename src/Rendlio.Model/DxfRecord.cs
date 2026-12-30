@@ -140,6 +140,36 @@ public sealed record DxfBorder(
 }
 
 /// <summary>
+/// The <c>fill</c> child of a <c>dxfs/dxf</c> record: a pattern, the colour of its lines and the colour
+/// behind them, each of which the differential format either claims or leaves alone.
+/// </summary>
+/// <remarks>
+/// <para><b>Why this is not a <see cref="Fill"/>.</b> A <c>fills/fill</c> inherits from nothing, so a
+/// colour it leaves out is black or white. A differential fill inherits from the cell: a pattern without
+/// colours is a black hatch over the cell's own colour, and a colour without a pattern keeps the cell's
+/// hatch (measured, build 16.0.20625, <c>tools/oracle-probe/fs04-cf-paint-author.py</c>, sheet
+/// <c>HatchOwn</c>).</para>
+/// <para><b>The solid colour is <paramref name="Background"/></b>, the other way round from a
+/// <see cref="Fill.Pattern"/>. That is the element Excel writes for a highlight rule.</para>
+/// </remarks>
+/// <param name="Pattern"><c>patternFill/@patternType</c>, or <see langword="null"/> when the attribute is absent.</param>
+/// <param name="Foreground"><c>fgColor</c>, resolved, or <see langword="null"/> when the fill states none.</param>
+/// <param name="Background"><c>bgColor</c>, resolved, or <see langword="null"/> when the fill states none.</param>
+/// <param name="Gradient">The <c>gradientFill</c>, which then is the whole of the fill, or <see langword="null"/>.</param>
+public sealed record DxfFill(
+    PatternType? Pattern,
+    Rgba? Foreground,
+    Rgba? Background,
+    Fill.Gradient? Gradient = null)
+{
+    /// <summary>The reading of <c>&lt;fill/&gt;</c> — an element present and claiming nothing.</summary>
+    public static DxfFill None { get; } = new(Pattern: null, Foreground: null, Background: null);
+
+    /// <summary>Whether the element claimed no part of a fill.</summary>
+    public bool ClaimsNothing => this == None;
+}
+
+/// <summary>
 /// One <c>dxfs/dxf</c> record — a differential format (FS-01 §6.2): the five properties §6.2 names
 /// plus the <c>protection</c> child, each <see langword="null"/> when the dxf states no override
 /// for it.
@@ -165,10 +195,9 @@ public sealed record DxfBorder(
 /// <param name="Font"><c>font</c>, or <see langword="null"/> when the dxf states no font override.</param>
 /// <param name="NumberFormat"><c>numFmt</c>, or <see langword="null"/>.</param>
 /// <param name="Fill">
-/// <c>fill</c> — FS-01 §6.5's record, read by the same reader the <c>fills</c> table is read by —
-/// or <see langword="null"/> when the dxf states no fill override. FS-04 §6 claims the fill as one
-/// facet, so there is no per-colour nullability inside it, and what a dxf's <c>gradientFill</c>
-/// paints is FS-04's own rule (its W2511) rather than §6.5's M1 midpoint.
+/// <c>fill</c>, or <see langword="null"/> when the dxf states no fill override. FS-04 §6 claims its
+/// pattern and its two colours one at a time, and what a dxf's <c>gradientFill</c> paints is FS-04's own
+/// rule (its W2511) rather than §6.5's M1 midpoint.
 /// </param>
 /// <param name="Border"><c>border</c>, or <see langword="null"/>.</param>
 /// <param name="Alignment">
@@ -181,7 +210,7 @@ public sealed record DxfBorder(
 public sealed record DxfRecord(
     DxfFont? Font,
     DxfNumberFormat? NumberFormat,
-    Fill? Fill,
+    DxfFill? Fill,
     DxfBorder? Border,
     CellAlignment? Alignment,
     CellProtection? Protection)

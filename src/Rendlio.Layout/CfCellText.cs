@@ -185,4 +185,9 @@ internal sealed class CfCellText
     internal static string Flatten(RichText text) => text.Runs.Count == 1
         ? text.Runs[0].Text
         : string.Concat(text.Runs.Select(static run => run.Text));
+
+    /// <summary>How much reading a text costs, in characters: its own, and sixteen for each of its runs.</summary>
+    /// <param name="text">The runs.</param>
+    /// <returns>The number, for FS-04 §8's budget (<see cref="CfCaps.CharactersPerLookUp"/>).</returns>
+    internal static long LengthOf(RichText text) => text.Runs.Sum(static run => 16L + run.Text.Length);
 }

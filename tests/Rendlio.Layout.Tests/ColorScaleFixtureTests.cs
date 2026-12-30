@@ -195,7 +195,13 @@ public sealed class ColorScaleFixtureTests
         CfResolvedFacets resolved = Run().At("A2");
 
         resolved.Claims.Select(static claim => (claim.Facet, claim.Priority))
-            .ShouldBe([(CfFacet.Fill, MinMax), (CfFacet.FontBold, CompetingDxf)]);
+            .ShouldBe(
+            [
+                (CfFacet.Fill, MinMax),
+                (CfFacet.FontBold, CompetingDxf),
+                (CfFacet.FillPattern, CompetingDxf),
+                (CfFacet.FillPatternColor, CompetingDxf),
+            ]);
 
         CfFacetClaim fill = resolved.Claim(CfFacet.Fill).ShouldNotBeNull();
         fill.Rule.Type.ShouldBe(CfRuleType.ColorScale);
@@ -224,7 +230,7 @@ public sealed class ColorScaleFixtureTests
         CfRunResult run = Run();
         Rgba scale = run.ScaleFill(reference).ShouldNotBeNull(reference);
 
-        run.ComposedAt(reference).Fill.ShouldBe(scale, customMessage: reference);
+        run.ComposedAt(reference).Fill.M1Solid.ShouldBe(scale, customMessage: reference);
     }
 
     [Fact]
@@ -237,7 +243,7 @@ public sealed class ColorScaleFixtureTests
         // SET rather than that both agreed.
         CfCellFormat composed = Run().ComposedAt("A2");
 
-        composed.Fill.ShouldBe(Rgba.FromRgb(192, 0, 63));
+        composed.Fill.M1Solid.ShouldBe(Rgba.FromRgb(192, 0, 63));
         composed.Bold.ShouldBe(true);
     }
 
@@ -253,7 +259,7 @@ public sealed class ColorScaleFixtureTests
         string reference,
         string what)
     {
-        Run().ComposedAt(reference).Fill.ShouldBe(Rgba.FromRgb(0xFF, 0xEB, 0x9C), customMessage: what);
+        Run().ComposedAt(reference).Fill.M1Solid.ShouldBe(Rgba.FromRgb(0xFF, 0xEB, 0x9C), customMessage: what);
     }
 
     [Fact]

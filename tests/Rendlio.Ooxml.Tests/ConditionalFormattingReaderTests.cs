@@ -308,6 +308,22 @@ public sealed class ConditionalFormattingReaderTests
         Blocks(run).ShouldHaveSingleItem().Rules.ShouldHaveSingleItem().Operator.ShouldBeNull();
     }
 
+    [Theory]
+    [InlineData("containsText", "containsText")]
+    [InlineData("notContainsText", "notContains")]
+    [InlineData("beginsWith", "beginsWith")]
+    [InlineData("endsWith", "endsWith")]
+    public void The_operator_Excel_writes_on_a_text_rule_is_no_unknown_value(string type, string written)
+    {
+        // The other four values of ST_ConditionalFormattingOperator. A text rule is its formula (FS-04
+        // §5.2), so the model has nothing to keep of one.
+        WorksheetRunResult run = Run(
+            $"""<conditionalFormatting sqref="A1:A2"><cfRule type="{type}" priority="1" operator="{written}" text="AL"><formula>LEFT(A1,2)="AL"</formula></cfRule></conditionalFormatting>""");
+
+        run.Warnings.ShouldBeEmpty();
+        Blocks(run).ShouldHaveSingleItem().Rules.ShouldHaveSingleItem().Operator.ShouldBeNull();
+    }
+
     [Fact]
     public void A_cfvo_type_outside_its_set_falls_back_to_num_so_a_missing_val_still_reports()
     {

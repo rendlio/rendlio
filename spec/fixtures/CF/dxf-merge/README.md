@@ -5,7 +5,7 @@
 FS-04 §6 — the facet *values* a dxf claims, and the composition of those claims over the cell's
 FS-01 resolved base style. One column per thing the section decides.
 
-**A — composition (`A1`, base style loud in all eleven facets).** Three `notContainsBlanks` rules
+**A — composition (`A1`, base style loud in every facet).** Three `notContainsBlanks` rules
 claim seven facets between them, and three of the seven are contested:
 
 | facet | priority 1 (`dxf 0`) | priority 2 (`dxf 1`) | priority 3 (`dxf 2`) | winner |
@@ -40,7 +40,7 @@ so row heights and page breaks with it.
 red; FS-01 §6.5's own M1 treatment of the *same* two stops is the midpoint sRGB(128,0,128), so the
 two readings cannot be confused for each other. **W2511**, and the occurrence is `approximated`.
 
-**D — dxf content outside the eleven facets (`D1`).** One dxf claiming `font.bold`,
+**D — dxf content outside the facets (`D1`).** One dxf claiming `font.bold`,
 `font.underline`, `font.color` and `border.left` beside every kind of content §6 ignores: the font's
 `vertAlign`, `sz`, `name`, `family`, `charset` and `scheme`, the `alignment`, the `protection`, and
 the diagonal border. **Nine W2510s**, the claimed four still applied. Excel

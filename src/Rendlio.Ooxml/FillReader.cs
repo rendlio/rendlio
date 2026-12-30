@@ -71,9 +71,6 @@ internal static class FillReader
     /// <param name="reader">A reader positioned on a <c>fills/fill</c> element.</param>
     /// <param name="report">The run accumulator; the markup's own W2010s land here.</param>
     /// <param name="location">Where the record was — the style part (FS-01 OPEN-12's spelling).</param>
-    /// <param name="differential">
-    /// Whether the fill is a dxf's, where an absent <c>@patternType</c> means <c>solid</c> (§6.2).
-    /// </param>
     /// <returns>The draft, with colours still unresolved.</returns>
     /// <remarks>
     /// <para>A <c>fill</c> with <b>no child</b> states no pattern and no gradient, and reads as
@@ -89,8 +86,7 @@ internal static class FillReader
     internal static FillDraft Read(
         XmlReader reader,
         ReportBuilder report,
-        ReportLocation location,
-        bool differential = false)
+        ReportLocation location)
     {
         FillDraft? draft = null;
 
@@ -113,7 +109,7 @@ internal static class FillReader
                 // consumed whole rather than adopted — §2.3, the reading FS-01 OPEN-23 (f) records.
                 if (draft is null && Ours(reader) && reader.LocalName is PatternFillElement)
                 {
-                    draft = ReadPattern(reader, report, location, differential);
+                    draft = ReadPattern(reader, report, location);
                     continue;
                 }
 
@@ -139,17 +135,11 @@ internal static class FillReader
     /// nothing §6.5 defines. An <em>omitted</em> element and one present carrying none of §6.7's
     /// five attributes are the same document and both take <see cref="ColorAttributes.None"/>, which
     /// is why absence is tracked as a null draft rather than as an empty attribute set.
-    /// <para><b>In a dxf the attribute's default is <c>solid</c></b>, measured on Excel 16.0.20625
-    /// (<c>tools/oracle-probe/fs04-cf-paint-author.py</c>): a <c>patternFill</c> that states a colour and
-    /// no type paints as one that states <c>solid</c> does. Excel writes every highlight rule that way,
-    /// so the <c>fills</c> table's default would lose the fill of nearly every rule there is. One that
-    /// states neither a type nor a colour was not measured and keeps the table's default.</para>
     /// </remarks>
     private static FillDraft.Pattern ReadPattern(
         XmlReader reader,
         ReportBuilder report,
-        ReportLocation location,
-        bool differential)
+        ReportLocation location)
     {
         string? stated = reader.GetAttribute(PatternTypeAttribute);
         PatternType pattern = PatternTypeOf(stated, report, location);
@@ -195,15 +185,11 @@ internal static class FillReader
             }
         }
 
-        if (differential && stated is null && (foreground is not null || background is not null))
-        {
-            pattern = PatternType.Solid;
-        }
-
         return new FillDraft.Pattern(
             pattern,
             foreground ?? ColorAttributes.None,
-            background ?? ColorAttributes.None);
+            background ?? ColorAttributes.None,
+            StatesType: stated is not null);
     }
 
     /// <summary>One <c>gradientFill</c>, left on its end tag.</summary>
@@ -484,7 +470,7 @@ internal abstract record FillDraft
     /// omitted-colour defaults, with nothing reported.
     /// </summary>
     internal static FillDraft Empty { get; } =
-        new Pattern(PatternType.None, ColorAttributes.None, ColorAttributes.None);
+        new Pattern(PatternType.None, ColorAttributes.None, ColorAttributes.None, StatesType: false);
 
     /// <summary>
     /// Resolves the record's colours through §6.7 and records what painting it at M1 costs.
@@ -534,15 +520,50 @@ internal abstract record FillDraft
         string colorPathPrefix,
         bool selectable);
 
+    /// <summary>The record as the <c>fill</c> of a differential format: what it states and no default.</summary>
+    /// <param name="theme">The workbook's theme, or <see langword="null"/>.</param>
+    /// <param name="palette">The workbook's legacy palette.</param>
+    /// <param name="report">The run accumulator, for a colour that does not resolve.</param>
+    /// <param name="location">Where the record was.</param>
+    /// <param name="colorPathPrefix">As <see cref="Resolve"/> takes it.</param>
+    /// <returns>The model record.</returns>
+    /// <remarks>
+    /// Nothing is said about how the fill is painted: that is FS-04 §6's, which knows whether a rule
+    /// reaches this format at all.
+    /// </remarks>
+    internal abstract DxfFill ResolveDifferential(
+        ResolvedTheme? theme,
+        IndexedPalette palette,
+        ReportBuilder report,
+        ReportLocation location,
+        string colorPathPrefix);
+
     /// <summary>A <c>patternFill</c> as read.</summary>
     /// <param name="Type"><c>@patternType</c>.</param>
     /// <param name="Foreground"><c>fgColor</c>'s attributes, or none.</param>
     /// <param name="Background"><c>bgColor</c>'s attributes, or none.</param>
+    /// <param name="StatesType">Whether the attribute was there, which a differential fill asks.</param>
     internal sealed record Pattern(
         PatternType Type,
         ColorAttributes Foreground,
-        ColorAttributes Background) : FillDraft
+        ColorAttributes Background,
+        bool StatesType) : FillDraft
     {
+        /// <inheritdoc/>
+        internal override DxfFill ResolveDifferential(
+            ResolvedTheme? theme,
+            IndexedPalette palette,
+            ReportBuilder report,
+            ReportLocation location,
+            string colorPathPrefix)
+        {
+            var resolved = (Fill.Pattern)Resolve(theme, palette, report, location, colorPathPrefix, selectable: false);
+            return new DxfFill(
+                StatesType ? Type : null,
+                Foreground == ColorAttributes.None ? null : resolved.Foreground,
+                Background == ColorAttributes.None ? null : resolved.Background);
+        }
+
         /// <inheritdoc/>
         /// <remarks>
         /// <para><b>Both colours are resolved, including a <c>solid</c> fill's ignored
@@ -636,6 +657,18 @@ internal abstract record FillDraft
         double Bottom,
         IReadOnlyList<StopDraft> Stops) : FillDraft
     {
+        /// <inheritdoc/>
+        internal override DxfFill ResolveDifferential(
+            ResolvedTheme? theme,
+            IndexedPalette palette,
+            ReportBuilder report,
+            ReportLocation location,
+            string colorPathPrefix)
+        {
+            var resolved = (Fill.Gradient)Resolve(theme, palette, report, location, colorPathPrefix, selectable: false);
+            return DxfFill.None with { Gradient = resolved };
+        }
+
         /// <inheritdoc/>
         /// <remarks>
         /// Every gradient is an <c>approximated</c> occurrence of <c>F-STY-fills-gradient</c> with a

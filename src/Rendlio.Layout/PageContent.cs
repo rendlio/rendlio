@@ -530,7 +530,7 @@ internal sealed class PageContent
         double sizePt = _fonts.Of(format.FontId).SizePt;
         if (resolved.Icon is CfIconPlan icon)
         {
-            IReadOnlyList<IrOp> glyph = CfCellPaint.Icon(rect, icon, format.Alignment.Vertical, sizePt);
+            IReadOnlyList<IrOp> glyph = CfCellPaint.Icon(rect, icon, format.Alignment, sizePt);
             if (limit is IrRect clip && glyph.Count > 0)
             {
                 glyph = [new IrSaveOp(), new IrClipRectOp(clip), .. glyph, new IrRestoreOp()];

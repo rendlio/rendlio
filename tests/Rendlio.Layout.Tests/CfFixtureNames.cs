@@ -289,7 +289,7 @@ internal static class CfFixtureNames
 
     /// <summary>
     /// FS-04 §6 — facet values, composition over a loud base style, the <c>numFmt</c> facet, a
-    /// gradient dxf (W2511) and dxf content outside the eleven facets (W2510).
+    /// gradient dxf (W2511) and dxf content outside the facets (W2510).
     /// </summary>
     internal const string DxfMerge = "CF/dxf-merge";
 

@@ -68,6 +68,23 @@ public static class SparklineLayer
         + "names a sheet this workbook does not hold, so FS-04 §9.1 does not resolve it to a range. "
         + "The formula is parsed as a reference and never evaluated (ADR-002).";
 
+    /// <summary>The detail §9.6 gives a sparkline whose range is more than one row and one column.</summary>
+    internal const string BlockRangeDetail =
+        "Sparkline not drawn: its data range is several rows and several columns. Excel does not open a "
+        + "workbook that states one (FS-04 §9.1).";
+
+    /// <summary>How many cells the sparklines of one sheet may name together: as many as one column has.</summary>
+    /// <remarks>
+    /// The longest range Excel takes is a column, and a file states it in twelve characters. Every point is
+    /// a mark on the page, of up to a kilobyte while the page is made.
+    /// </remarks>
+    internal const int MaxCells = 1_048_576;
+
+    /// <summary>The detail §9.6 gives a sparkline past <see cref="MaxCells"/>.</summary>
+    internal const string TooManyCellsDetail =
+        "Sparkline not drawn: with its data range the sparklines of the sheet name more than 1,048,576 "
+        + "cells, which is as many as one column has (FS-04 §9.7).";
+
     /// <summary>The detail §9.6 gives a sparkline whose group states an option this milestone does not read.</summary>
     internal const string UnreadOptionsDetail =
         "Sparkline not drawn: its group states an axis or direction option FS-04 §9.1 does not read "
@@ -119,6 +136,7 @@ public static class SparklineLayer
         ArgumentNullException.ThrowIfNull(report);
 
         var drawn = new List<SparklineCell>();
+        long read = 0;
         foreach (SparklineGroup group in sheet.SparklineGroups)
         {
             foreach (Sparkline sparkline in group.Sparklines)
@@ -132,6 +150,26 @@ public static class SparklineLayer
                 {
                     Report(report, group.Type, FeatureStatus.Unsupported, location, UnreadOptionsDetail);
                     continue;
+                }
+
+                // Before a cell of the range is read: a whole column costs the file twelve characters.
+                if (sparkline.Source is CellRange source)
+                {
+                    long rows = 1L + source.To.Row1 - source.From.Row1;
+                    long columns = 1L + source.To.Col1 - source.From.Col1;
+                    if (rows > 1 && columns > 1)
+                    {
+                        Report(report, group.Type, FeatureStatus.Unsupported, location, BlockRangeDetail);
+                        continue;
+                    }
+
+                    if (read + (rows * columns) > MaxCells)
+                    {
+                        Report(report, group.Type, FeatureStatus.Unsupported, location, TooManyCellsDetail);
+                        continue;
+                    }
+
+                    read += rows * columns;
                 }
 
                 IReadOnlyList<double?>? values = SparklineValues.Of(sparkline, sheet, sheets);

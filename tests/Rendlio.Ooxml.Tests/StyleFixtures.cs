@@ -1415,14 +1415,14 @@ internal static class StyleFixtures
             """<dxf><fill><patternFill patternType="solid"><fgColor rgb="FF00B050"/></patternFill></fill></dxf>""",
             DxfRecord.None with
             {
-                Fill = new Fill.Pattern(PatternType.Solid, Rgba.FromRgb(0x00B050u), Rgba.White),
+                Fill = new DxfFill(PatternType.Solid, Rgba.FromRgb(0x00B050u), Background: null),
             }),
         new(
             "the shape a CF highlight is written as: a patternFill stating only a bgColor",
             """<dxf><fill><patternFill><bgColor rgb="FFFFC7CE"/></patternFill></fill></dxf>""",
             DxfRecord.None with
             {
-                Fill = new Fill.Pattern(PatternType.Solid, Rgba.Black, Rgba.FromRgb(0xFFC7CEu)),
+                Fill = new DxfFill(Pattern: null, Foreground: null, Rgba.FromRgb(0xFFC7CEu)),
             }),
         new(
             "a non-solid pattern, which reports no M1 paint claim from here",
@@ -1430,7 +1430,7 @@ internal static class StyleFixtures
                 + """<bgColor rgb="FF0040FF"/></patternFill></fill></dxf>""",
             DxfRecord.None with
             {
-                Fill = new Fill.Pattern(PatternType.DarkGrid, Rgba.FromRgb(0xFF8000u), Rgba.FromRgb(0x0040FFu)),
+                Fill = new DxfFill(PatternType.DarkGrid, Rgba.FromRgb(0xFF8000u), Rgba.FromRgb(0x0040FFu)),
             }),
         new(
             "one border edge claimed, the other four left alone",
@@ -1484,7 +1484,7 @@ internal static class StyleFixtures
             new DxfRecord(
                 DxfFont.None with { Bold = true, Color = Rgba.FromRgb(0x9C0006u) },
                 new DxfNumberFormat(9, "0%"),
-                new Fill.Pattern(PatternType.Solid, Rgba.FromRgb(0xFFC7CEu), Rgba.White),
+                new DxfFill(PatternType.Solid, Rgba.FromRgb(0xFFC7CEu), Background: null),
                 DxfBorder.None with { Bottom = new BorderEdge(BorderStyle.Double, null) },
                 CellAlignment.Default with { Horizontal = HorizontalAlignment.Right },
                 new CellProtection(Locked: true, Hidden: true))),
