@@ -21,16 +21,17 @@ namespace Rendlio.Layout.Tests;
 /// closes the loop over the committed workbook with the table filled from its own parts.
 /// </para>
 /// <para>
-/// <b>The grid is stated, not measured</b>: every column 56.25 pt and every row 20 pt, on a US Letter
+/// <b>The grid is stated, not measured</b>: every column 60.36 pt and every row 19.92 pt, on a US Letter
 /// portrait page with §5.4's default margins, so the body is <c>x ∈ [50.4, 561.6]</c>,
 /// <c>y ∈ [54, 738]</c> — 684 pt, thirty-four rows a page — and every number below is arithmetic.
 /// </para>
 /// </remarks>
 public sealed class DrawingLayerPictureTests
 {
-    private const double RowPt = 20.0;
+    /// <summary>A stated default height of 20 pt on paper.</summary>
+    private const double RowPt = 19.92;
 
-    private const double ColumnPt = 56.25;
+    private const double ColumnPt = OnPaper.TenCharsPt;
 
     private const double ColumnWidthChars = 10.7109375;
 
@@ -60,14 +61,14 @@ public sealed class DrawingLayerPictureTests
 
         laid.Result.Ir.Pages.Count.ShouldBe(1);
 
-        // The printed rectangle is A1:F7 — the cell and the three frames' cells — so the block is
-        // 6 × 56.25 by 7 × 20 at the body's origin, and every frame is clipped to it.
-        var block = new IrRect(BodyLeftPt, BodyTopPt, 6 * ColumnPt, 7 * RowPt);
+        // The printed rectangle is A1:F8 — the cell and the three frames' cells, the last of which ends
+        // half a point into row 8 — and every frame is clipped to it.
+        IrRect block = Rounded(new IrRect(BodyLeftPt, BodyTopPt, 6 * ColumnPt, 8 * RowPt));
 
         Drawn(laid, page: 0).ShouldBe(
         [
-            (block, new IrImageOp(0, new IrRect(BodyLeftPt + ColumnPt, BodyTopPt + RowPt, 112.5, 40.0))),
-            (block, new IrImageOp(1, new IrRect(BodyLeftPt + (4 * ColumnPt), BodyTopPt + RowPt, 2 * ColumnPt, 2 * RowPt))),
+            (block, new IrImageOp(0, Rounded(new IrRect(BodyLeftPt + ColumnPt, BodyTopPt + RowPt, 112.5, 40.0)))),
+            (block, new IrImageOp(1, Rounded(new IrRect(BodyLeftPt + (4 * ColumnPt), BodyTopPt + RowPt, 2 * ColumnPt, 2 * RowPt)))),
             (block, new IrImageOp(0, new IrRect(BodyLeftPt, BodyTopPt + 100.0, 112.5, 40.0))),
         ]);
 
@@ -128,8 +129,7 @@ public sealed class DrawingLayerPictureTests
     [Fact]
     public void A_picture_cut_by_a_page_break_is_drawn_whole_on_each_page_and_graded_once()
     {
-        // Rows 1–34 fill page 1's 684 pt body exactly; the picture spans rows 33–36 (sheet y 640 to
-        // 720), so the break after row 34 (sheet y 680) cuts it in half.
+        // Rows 1–34 fill page 1; the picture spans rows 33–36, so the break after row 34 cuts it in half.
         Laid laid = Lay(Sheet(
             [Cell("A1"), Cell("A40")],
             TwoCell("Split", PngPart, fromColumn0: 1, fromRow0: 32, toColumn0: 3, toRow0: 36)));
@@ -137,16 +137,16 @@ public sealed class DrawingLayerPictureTests
         laid.Result.Ir.Pages.Count.ShouldBe(2);
 
         // The frame covers B33:C36 (OPEN-49: it stops where column D and row 37 begin), so the
-        // printed rectangle is A1:C40 — three columns, 168.75 pt.
+        // printed rectangle is A1:C40 — three columns.
         (IrRect Clip, IrImageOp Op) first = Drawn(laid, page: 0).ShouldHaveSingleItem();
         (IrRect Clip, IrImageOp Op) second = Drawn(laid, page: 1).ShouldHaveSingleItem();
 
-        first.Op.ShouldBe(new IrImageOp(0, new IrRect(BodyLeftPt + ColumnPt, BodyTopPt + 640.0, 2 * ColumnPt, 4 * RowPt)));
-        first.Clip.ShouldBe(new IrRect(BodyLeftPt, BodyTopPt, 3 * ColumnPt, 34 * RowPt));
+        first.Op.ShouldBe(new IrImageOp(0, Rounded(new IrRect(BodyLeftPt + ColumnPt, BodyTopPt + (32 * RowPt), 2 * ColumnPt, 4 * RowPt))));
+        first.Clip.ShouldBe(Rounded(new IrRect(BodyLeftPt, BodyTopPt, 3 * ColumnPt, 34 * RowPt)));
 
-        // Page 2's slice starts at sheet y 680, so the frame's y 640 lands 40 pt above the body.
-        second.Op.ShouldBe(new IrImageOp(0, new IrRect(BodyLeftPt + ColumnPt, BodyTopPt - 40.0, 2 * ColumnPt, 4 * RowPt)));
-        second.Clip.ShouldBe(new IrRect(BodyLeftPt, BodyTopPt, 3 * ColumnPt, 6 * RowPt));
+        // Page 2's slice starts with row 35, so the frame's two first rows land above the body.
+        second.Op.ShouldBe(new IrImageOp(0, Rounded(new IrRect(BodyLeftPt + ColumnPt, BodyTopPt - (2 * RowPt), 2 * ColumnPt, 4 * RowPt))));
+        second.Clip.ShouldBe(Rounded(new IrRect(BodyLeftPt, BodyTopPt, 3 * ColumnPt, 6 * RowPt)));
 
         laid.Result.Ir.Images.ShouldHaveSingleItem();
         laid.Report.Feature(Features.F_IMG_Picture, FeatureStatus.Rendered).ShouldNotBeNull().Count.ShouldBe(1);
@@ -169,14 +169,14 @@ public sealed class DrawingLayerPictureTests
 
         laid.Result.Ir.Pages.Count.ShouldBe(2);
 
-        var logo = new IrImageOp(0, new IrRect(BodyLeftPt + ColumnPt, BodyTopPt, 112.5, 40.0));
+        var logo = new IrImageOp(0, Rounded(new IrRect(BodyLeftPt + ColumnPt, BodyTopPt, 112.5, 40.0)));
 
         // Page 1 shows rows 1–34 in its body, the band's rows among them. The printed rectangle is
         // A1:C60, three columns wide.
-        Drawn(laid, page: 0).ShouldBe([(new IrRect(BodyLeftPt, BodyTopPt, 3 * ColumnPt, 34 * RowPt), logo)]);
+        Drawn(laid, page: 0).ShouldBe([(Rounded(new IrRect(BodyLeftPt, BodyTopPt, 3 * ColumnPt, 34 * RowPt)), logo)]);
 
         // Page 2 repeats rows 1–2 above its body, and the picture is drawn there, cut to the band.
-        Drawn(laid, page: 1).ShouldBe([(new IrRect(BodyLeftPt, BodyTopPt, 3 * ColumnPt, 2 * RowPt), logo)]);
+        Drawn(laid, page: 1).ShouldBe([(Rounded(new IrRect(BodyLeftPt, BodyTopPt, 3 * ColumnPt, 2 * RowPt)), logo)]);
 
         laid.Report.Warnings(ShapeWarnings.FrameOverTitleBand).ShouldHaveSingleItem().Location.ShouldNotBeNull().ObjectId.ShouldBe("Logo");
         laid.Report.Warnings(ShapeWarnings.FrameCutByPageBreak).ShouldBeEmpty();
@@ -322,11 +322,15 @@ public sealed class DrawingLayerPictureTests
             // a picture's one op is all it holds, cropped or not.
             ops[at - 2].ShouldBeOfType<IrSaveOp>();
             ops[at + 1].ShouldBeOfType<IrRestoreOp>();
-            drawn.Add((ops[at - 1].ShouldBeOfType<IrClipRectOp>().Rect, image));
+            drawn.Add((Rounded(ops[at - 1].ShouldBeOfType<IrClipRectOp>().Rect), image with { Rect = Rounded(image.Rect) }));
         }
 
         return drawn;
     }
+
+    /// <summary>The rectangle to a ten-thousandth of a point: offsets are sums of printed rows and columns.</summary>
+    private static IrRect Rounded(IrRect rect) =>
+        new(Math.Round(rect.X, 4), Math.Round(rect.Y, 4), Math.Round(rect.W, 4), Math.Round(rect.H, 4));
 
     /// <summary>The media table <c>WorkbookModel.Media</c> would hold for a package: its parts, verbatim.</summary>
     /// <remarks>
@@ -360,7 +364,7 @@ public sealed class DrawingLayerPictureTests
     private static Sheet Sheet(IReadOnlyList<Cell> cells, params DrawingFrame[] frames) =>
         TestSheets.Of([.. cells.Select(static cell => TestSheets.PlainRow(cell.Ref.Row1, cell))]) with
         {
-            Format = new SheetFormat(RowPt, CustomHeight: true, BaseColumnWidth: null, DefaultColumnWidthChars: null, ZeroHeight: false),
+            Format = new SheetFormat(20.0, CustomHeight: true, BaseColumnWidth: null, DefaultColumnWidthChars: null, ZeroHeight: false),
             Columns = [new ColumnSpan(1, 40, ColumnWidthChars, Hidden: false, CustomWidth: true, StyleXf: null, OutlineLevel: 0)],
             Drawings = frames,
         };

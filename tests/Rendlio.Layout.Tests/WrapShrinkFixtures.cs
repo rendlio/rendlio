@@ -79,7 +79,7 @@ internal static class WrapShrinkFixtures
     internal const double TwentyChars = 20.7109375;
 
     /// <summary>What <see cref="TwentyChars"/> resolves to in points.</summary>
-    internal const double TwentyCharsPt = 108.75;
+    internal const double TwentyCharsPt = OnPaper.TwentyCharsPt;
 
     /// <summary>
     /// The three column widths FS-03 OPEN-4's discovery task names — <b>30, 20 and 10 px</b> — as a
@@ -98,15 +98,12 @@ internal static class WrapShrinkFixtures
     /// arithmetic in this comment.
     /// </para>
     /// <para>
-    /// In points: 22.5, 15 and 7.5, so §8.1's inner widths are <b>19.5, 12 and 4.5 pt</b>. Those
+    /// On paper: 23.88, 16.08 and 7.8 pt, so §8.1's inner widths are <b>20.88, 13.08 and 4.8 pt</b>. Those
     /// three are what make one cell shrink and fit, one land on the floor and still fit, and one
     /// land on the floor and not — the three outcomes §8.7 has.
     /// </para>
     /// </remarks>
     internal static IReadOnlyList<double> ShrinkColumnChars => [4.25, 2.875, 1.375];
-
-    /// <summary>The pixel widths <see cref="ShrinkColumnChars"/> resolves to, in the same order.</summary>
-    internal static IReadOnlyList<int> ShrinkColumnPixels => [30, 20, 10];
 
     /// <summary>The <c>@defaultRowHeight</c> every sheet states.</summary>
     internal const double DefaultRowHeightPt = 15.0;
@@ -425,21 +422,19 @@ internal static class WrapShrinkFixtures
                         1,
                         TallRowHeightPt,
 
-                        // A1 — OPEN-7's probe cell: Alt+Enter text with wrap CLEARED. FS-03's
-                        // provisional answer is that it still breaks, and this is the cell an Excel
-                        // print settles the row against.
+                        // A1 — OPEN-7's probe cell: Alt+Enter text with wrap CLEARED. Excel prints it
+                        // on one line.
                         Text("A1", TwoLines, TopXf),
 
-                        // B1 — the same text with wrap set. Same division, which is the point: step
-                        // 1 does not read the flag.
+                        // B1 — the same text with wrap set: two lines.
                         Text("B1", TwoLines, WrapTopXf),
 
                         // C1 — a wrapped line no hard break divides and no soft break can, in this
                         // release. Drawn whole, clipped by §8.10, and recorded `unsupported`.
                         Text("C1", LongLine, WrapTopXf),
 
-                        // D1 — text opening with a break: an empty first line that draws nothing and
-                        // still occupies §8.3's block, which moves the line that does draw.
+                        // D1 — text opening with a break in a cell that does not wrap: the break is
+                        // nothing there, so the text stands on the first line.
                         Text("D1", LeadingBreak, TopXf)),
                 ]),
         ],

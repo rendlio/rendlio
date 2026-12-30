@@ -4,8 +4,9 @@
 over §2.1's MDW and §2.4 step 3's per-column resolution.
 
 ```
-px(w)  = Truncate(((256 * w + Truncate(128 / MDW)) / 256) * MDW)
-pt(px) = px * 0.75
+px(w)      = Truncate(((Truncate(256 * w) + Truncate(128 / MDW)) / 256) * MDW)
+printed(w) = Floor(px(w) * MDWp / MDW + 0.5)
+pt(w)      = printed(w) * 0.12
 ```
 
 **Registered under:** `F-LAY-mdw` and `F-LAY-col-width` (FS-03, **M1**).
@@ -16,7 +17,7 @@ One workbook carrying the FS's own example width and nothing that could shadow i
 
 | what the package says | why |
 |---|---|
-| Normal cell style → font 0 → `<name val="Calibri"/>`, `<sz val="11"/>` | the Calibri 11 regular row of FS-03 §2.1 step 2's calibration table, so the sheet's MDW is **7 px** and the arithmetic below is the document's rather than this fixture's |
+| Normal cell style → font 0 → `<name val="Calibri"/>`, `<sz val="11"/>` | the grid font of FS-03 §2.1: MDW 13 on the display and 47 on the printer |
 | `<col min="1" max="1" width="10.7109375" customWidth="1"/>` | §2.2's worked example, spelled exactly as the FS spells it |
 | **no `col` entry for column B** | so the same sheet also shows §2.3's default beside the stated width — two of §2.4's steps in one file |
 | no `@defaultColWidth` on `sheetFormatPr` | column B's width has to come from §2.3's *derivation*; an attribute would make it a second stated width |
@@ -29,37 +30,24 @@ make.
 
 ## Ground truth
 
-**FS-03 §2.2's own arithmetic, at FS-03 §2.1 step 2's own MDW. Not an observation of Excel.** This
-is the important caveat for this whole area: the *formula* is the FS's, and the *one* constant it
-needs — Excel's MDW for Calibri 11 — is one row of the calibration table FS-03 §2.1 step 2 states.
-That table was a single row when this fixture was written and is 126 since RE-1158's rig sweep; the
-row this fixture spends is unchanged at 7 px, which is why nothing below moved. Everything below
-follows from those two by arithmetic that a reader can check by hand.
+**Excel's own print.** FS-03 §2.2 was fitted to Excel's PDF exports, and this workbook's own export (Excel
+16.0.20625) has both columns at the widths below. The arithmetic is short enough to check by hand:
 
 ```
 256 × 10.7109375   = 2742
-Truncate(128 / 7)  = 18
-(2742 + 18) / 256  = 10.78125
-10.78125 × 7       = 75.46875     → Truncate → 75 px
-75 × 0.75          = 56.25 pt
+Truncate(128 / 13) = 9
+(2742 + 9) / 256   = 10.74609375
+10.74609375 × 13   = 139.7      → Truncate → 139 px on the display
+139 × 47 / 13      = 502.5      → 503 px on the printer
+503 × 0.12         = 60.36 pt
 ```
 
 Column B takes §2.3 branch 2, since the sheet states neither `@defaultColWidth` nor `@baseColWidth`:
 
 ```
-rawPx      = 8 × 7 + 5 = 61
-defaultPx  = RoundUpToMultipleOf(61, 8) = 64 px
-                                        = 48 pt
+rawPx      = 8 × 13 + 9 = 113
+defaultPx  = RoundUpToMultipleOf(113, 8) = 120 px   → 434 px on the printer = 52.08 pt
 ```
-
-**What is *not* ground truth here: the MDW itself, for any font the table does not hold.** FS-03
-OPEN-1's sweep closed that for nine families at 8–14 pt in both slopes, and its readings *are* §2.1
-step 2's table; for anything outside it §2.1 step 3 still stands, on the unhinted measurement FS-06
-§4 takes, and §2.1 warns that GDI hinting can shift MDW by ±1 px against it. This repo can show the gap
-rather than assert it — the metric substitute Rendlio actually draws, Carlito 11, measures
-7.43359375 px, which ceils to **8** — so without the calibrated row this column would come out 86 px
-wide instead of 75. What the rig collected, and how, is
-the unpublished oracle-probe record FS-03-open-1-mdw.
 
 ## Provenance
 
@@ -83,10 +71,7 @@ than only Rendlio's forward read, so the parts are written in order: `dimension`
 
 Recorded in [`spec/excel-verdicts.json`](../../../excel-verdicts.json) against the committed bytes.
 **What was observed, and only that:** `fixture-verdicts probe` opened these bytes in desktop Excel
-16.0.20326 and the package loaded with no repair prompt. Nothing was read back out of Excel — every
-width and height in this file is FS-03's arithmetic rather than an Excel reading, and deriving
-Excel's MDW from stored widths is FS-03 OPEN-1's rig work, tabled in
-the unpublished oracle-probe record FS-03-open-1-mdw.
+16.0.20326 and the package loaded with no repair prompt.
 
 Nothing in the package is out of contract: the sheet carries one `sheetView` and a `sheetData` (an
 empty `sheetViews` and a missing `sheetData` are each on their own enough for Excel to refuse a
@@ -95,19 +80,12 @@ opens with.
 
 ## Assertions
 
-`tests/Rendlio.Layout.Tests/SheetGridTests.cs` — `ColWidthMdw_turns_the_documents_worked_example_into_56_25_points`:
+`tests/Rendlio.Layout.Tests/SheetGridTests.cs`: the committed workbook states the input the arithmetic assumes,
+walked as markup rather than searched as text (one `col` span, `min`/`max` 1, `@width` exactly `10.7109375`, and
+no `@defaultColWidth`), and its grid has column 1 at 60.36 pt and column 2 at 52.08 pt, neither hidden.
 
-1. **The committed workbook states the input the arithmetic assumes**, walked as markup rather than
-   searched as text: one `col` span, `min`/`max` 1, `@width` exactly `10.7109375`, and no
-   `@defaultColWidth` on `sheetFormatPr`.
-2. The grid's `MdwPx` is 7 — the calibrated row, not a measurement of the substituted face.
-3. Column 1 is `56.25` pt and column 2 is `48.0` pt, as `ColMetric` records, neither hidden.
-4. The intermediate: `px(10.7109375)` is `75`, so a failure says which half of `pt(px(w))` moved.
-
-`tests/Rendlio.Layout.Tests/GridMathTests.cs` — `The_section_2_2_worked_example_reproduces_exactly`
-checks every intermediate the FS prints (`2742`, `18`, `10.78125`) and re-reads the FS's own
-"→ **75 px** → **56.25 pt**" sentence, so the document and the code cannot drift in either
-direction.
+`tests/Rendlio.Layout.Tests/GridMathTests.cs` checks every intermediate the FS prints and re-reads the FS's own
+sentence, so the document and the code cannot drift in either direction.
 
 `tests/Rendlio.Ooxml.Tests/LayoutFixtureTests.cs` — the committed bytes are the generator's output,
 under any current culture; the package carries the Normal font this area's arithmetic is keyed to;
@@ -121,17 +99,10 @@ display list, and no producer existed that could emit one. §8's cell content an
 assembly (RE-657) changed that, and RE-657 backfilled the golden for this row and the four others
 FS-03's Fixtures section deferred alongside it.
 
-**What the golden pins that the assertions above cannot.** One US Letter page of 12 ops: §12's
-layer 1, the body clip frame, and layer 6's two cells — each inside §8.10's wrapper, because each
-states more text than its column holds. The second cell's `xPt` is **108.15**, which is the left
-margin (50.4) plus this column's resolved width plus §8.1's 1.5 pt inset — so `56.25` appears in the
-golden as a *distance between two drawn things* rather than as a number a test transcribed, and the
-`53.25` and `45` pt clip widths beside it are the same two columns measured a second way (inner
-width = full width − 2 × inset). A build that dropped §2.2's quantization would move that `x`.
-
-Nothing here is height-fragile. Neither row is grown by §3.2 — the run records no `F-LAY-row-auto`
-occurrence at all — so every `y` in this golden is a stated `@ht` or §3.1's default, and §3.2 step
-4's provisional padding (**OPEN-3**) cannot re-baseline it when that row closes.
+**What the golden pins that the assertions above cannot.** One US Letter page: §12's layer 1, the body clip
+frame, and layer 6's two cells — each inside §8.10's wrapper, because each states more text than its column
+holds. The second cell stands one column to the right of the first, so 60.36 appears in the golden as a
+*distance between two drawn things*, and the two clip widths beside it are the same columns less two insets.
 
 No W-code. FS-03 §2 defines no `W3xxx` row: a column width resolved by the rule is not an
 approximation of anything, so there is nothing to report at the moment of decision beyond the

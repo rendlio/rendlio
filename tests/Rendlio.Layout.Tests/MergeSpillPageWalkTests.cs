@@ -53,13 +53,13 @@ public sealed class MergeSpillPageWalkTests
     private const double ColumnPt = MergeSpillFixtures.TenCharsPt;
 
     /// <summary>The height of every row — the default, since none of them states one.</summary>
-    private const double RowPt = MergeSpillFixtures.DefaultRowHeightPt;
+    private const double RowPt = OnPaper.LinePt;
 
     /// <summary>The Normal preset's left margin (§5.4), which is the body's left edge on Letter.</summary>
-    private const double BodyLeftPt = 50.4;
+    private const double BodyLeftPt = 50.4 + OnPaper.InsetPt;
 
     /// <summary>Its top margin — the body's top edge.</summary>
-    private const double BodyTopPt = 54.0;
+    private const double BodyTopPt = 54.0 + OnPaper.InsetPt;
 
     /// <summary>§8.1's horizontal inset, spelled once.</summary>
     private const double Inset = LayoutConstants.HorizontalTextInsetPt;
@@ -249,13 +249,13 @@ public sealed class MergeSpillPageWalkTests
     public void An_interior_edge_of_a_range_crossing_a_strip_boundary_loses_its_gridline_on_both_pages()
     {
         // §8.9: "interior edges have no borders and no gridlines." An edge is interior on whichever
-        // page draws it, so the boundary between I and J — which is also the strip boundary — is
-        // interior to G1:J1 from both sides, and on each page one of the two cells it separates is
+        // page draws it, so the boundary between H and I — which is also the strip boundary — is
+        // interior to G1:I1 from both sides, and on each page one of the two cells it separates is
         // off the slice. Nothing but this rule can take it away: the range carries no border, so
         // §7's own rule (a) has nothing to suppress it with.
         Sheet sheet = Of(
             [PlainRow(1, TestSheets.Text("A1", "a"), TestSheets.Text("G1", "g"), TestSheets.Text("L1", "l"))],
-            merges: [TestSheets.Range("G1", "J1")],
+            merges: [TestSheets.Range("G1", "I1")],
             columns: 12) with
         {
             Print = Gridlined(),
@@ -270,17 +270,17 @@ public sealed class MergeSpillPageWalkTests
         run.Verticals(0).ShouldContain(x => Math.Abs(x - (BodyLeftPt + ColumnPt)) <= Eps);
         run.Verticals(0).ShouldContain(x => Math.Abs(x - (BodyLeftPt + (6.0 * ColumnPt))) <= Eps);
 
-        // The three interior boundaries of G1:J1 that the first strip draws — G|H, H|I and I|J, the
-        // last being the strip's own right edge, where J is off the page and still a member.
-        foreach (int boundary in (int[])[7, 8, 9])
+        // The two interior boundaries of G1:I1 that the first strip draws — G|H and H|I, the last
+        // being the strip's own right edge, where I is off the page and still a member.
+        foreach (int boundary in (int[])[7, 8])
         {
             run.Verticals(0).ShouldNotContain(
                 x => Math.Abs(x - (BodyLeftPt + (boundary * ColumnPt))) <= Eps,
-                $"boundary after column {boundary} is interior to G1:J1");
+                $"boundary after column {boundary} is interior to G1:I1");
         }
 
-        // The second strip's left edge is the same sheet edge seen from the other side: I is off
-        // this page and still a member, so the edge is still interior. J's right edge is not.
+        // The second strip's left edge is the same sheet edge seen from the other side: H is off
+        // this page and still a member, so the edge is still interior. I's right edge is not.
         run.Verticals(1).ShouldNotContain(x => Math.Abs(x - BodyLeftPt) <= Eps);
         run.Verticals(1).ShouldContain(x => Math.Abs(x - (BodyLeftPt + ColumnPt)) <= Eps);
     }
@@ -406,7 +406,9 @@ public sealed class MergeSpillPageWalkTests
         /// <param name="page">The 0-based page index.</param>
         /// <returns>The pen positions.</returns>
         internal IReadOnlyList<double> Verticals(int page) =>
-            [.. Ops.LinesOn(page).Where(static line => Math.Abs(line.X1 - line.X2) <= Eps).Select(static line => line.X1)];
+            [.. Ops.LinesOn(page)
+                .Where(static line => line.WidthPt == LayoutConstants.GridlineWidthPt && Math.Abs(line.X1 - line.X2) <= Eps)
+                .Select(static line => line.X1)];
     }
 
     /// <summary>Lays one sheet out through the real engine, under the standing deterministic options.</summary>

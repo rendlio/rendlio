@@ -32,7 +32,7 @@ either: desktop Excel plots a text as zero.
 | 7 | Sat | 20 | 11 | 10 |
 
 Each sheet's chart is anchored below the grid, from column A row 8 to column G row 24 (zero-based
-anchor rows) — six default columns by sixteen default rows, 288 × 240 pt, one page each. Only the
+anchor rows) — six default columns by sixteen default rows, 312.48 × 232.32 pt, one page each. Only the
 caches are rendered from; FS-05 §2's `c:f` is never evaluated.
 
 ### The chart part
@@ -55,7 +55,7 @@ symbols — and the axis pair; a `c:catAx` at `b`, a `c:valAx` at `l` with `c:ma
 
 ### §4 steps 1–5 — the rectangles
 
-`rect_chart` is **(50.4, 174) → (338.4, 414)**, 288 × 240 pt. There is no title — `c:autoTitleDeleted` is
+`rect_chart` is **(50.4, 170.16) → (362.88, 402.48)**, 312.48 × 232.32 pt. There is no title — `c:autoTitleDeleted` is
 1, and three named series would not give an auto-title anyway.
 
 The plot's four margins inside its frame are the ones desktop Excel leaves (FS-05 §4.9, read from
@@ -64,7 +64,7 @@ the engine to them within half a point.
 
 On all three pages they are **25.9** left, **11.1** top, **70.0** right and **25.1** bottom, so
 
-    rect_plot = (76.3367, 185) 191.6213 × 203.943 pt
+    rect_plot = (76.3367, 181.16) 216.4513 × 196.263 pt
 
 which is the `clipRect` §4 step 7 wraps the series in.
 
@@ -83,7 +83,7 @@ The same on every page: six gridlines, and `y(v) = P.bottom − v/25 × H`.
 
 ### §3.2 — the vertices
 
-`n = 6`, `S = W / 6 =` **31.9369**, `x_i = P.left + (i + 0.5) × S`. Every straight polyline is a
+`n = 6`, `S = W / 6 =` **36.0752**, `x_i = P.left + (i + 0.5) × S`. Every straight polyline is a
 `strokePath` of `M` then one `L` per further vertex, **1.5 pt** wide — three times the theme's first line
 style of 0.5 pt (§7) — in the series' colour.
 

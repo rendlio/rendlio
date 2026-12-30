@@ -69,7 +69,7 @@ vertical one.
 
 ### §4 steps 1–5 — the rectangles
 
-Every frame is the anchor's **(50.4, 174) → (338.4, 414)**, 288 × 240 pt: six default columns by
+Every frame is the anchor's **(50.4, 170.16) → (362.88, 402.48)**, 312.48 × 232.32 pt: six default columns by
 sixteen default rows, anchored one row below each sheet's seven-row grid (a header row and up to six
 points), which a Letter page holds whole.
 
@@ -79,9 +79,9 @@ the engine to them within half a point.
 
 | sheet | left | top | right | bottom | `rect_plot` |
 |---|---|---|---|---|---|
-| the five style sheets and `None` | 20.8 | 40.8 | 71.6 | 25.1 | (71.2684, 214.7982) 195.1646 × 174.1447 |
-| `TextX` | 20.8 | 40.8 | 79.5 | 25.1 | (71.2684, 214.7982) 187.4693 × 174.1447 |
-| `Dates` | 50.5 | 40.8 | 82.7 | 54.8 | (101.0166, 214.7982) 154.7353 × 144.3965 |
+| the five style sheets and `None` | 20.8 | 40.8 | 71.6 | 25.1 | (71.2684, 210.9582) 219.6446 × 166.4647 |
+| `TextX` | 20.8 | 40.8 | 79.5 | 25.1 | (71.2684, 210.9582) 211.9493 × 166.4647 |
+| `Dates` | 50.5 | 40.8 | 82.7 | 54.8 | (101.0166, 210.9582) 179.2153 × 136.7165 |
 
 `TextX`'s legend holds a wider name, `gamma`. `Dates` carries an axis title on each axis. Its right margin
 is the engine's own number: Excel labels that axis from the cells, which carry no date format, and half
@@ -166,18 +166,20 @@ entry — a line sample and §8's cycle at index 2, a triangle, in accent3 — a
 The x cache carries `c:formatCode` `d-mmm` and the axis `c:numFmt formatCode="d-mmm"
 sourceLinked="1"`, so §5's `sourceLinked` arm takes the cache's code (FS-05 OPEN-39(q)) and FS-02
 formats each tick with it — on the **1904** date system, because the workbook says so. The data
-2 … 22 (beta's `idx` 3, 16, is not plotted) runs 0 … 25 at 5 — `rough = 2.31`, `u = 5` — but beside the legend and
-the upright axis's title there is room for four divisions and not five (§5 step 7), so 0 … 30 at 10:
+2 … 22 (beta's `idx` 3, 16, is not plotted) runs 0 … 25 at 5 — `rough = 2.31`, `u = 5` — and beside the legend and
+the upright axis's title there is room for the five divisions (§5 step 7):
 
 | tick | serial | label |
 |---:|---:|---|
 | 0 | 0 | `1-Jan` |
-| 1 | 10 | `11-Jan` |
-| 2 | 20 | `21-Jan` |
-| 3 | 30 | `31-Jan` |
+| 1 | 5 | `6-Jan` |
+| 2 | 10 | `11-Jan` |
+| 3 | 15 | `16-Jan` |
+| 4 | 20 | `21-Jan` |
+| 5 | 25 | `26-Jan` |
 
 On the 1900 system the same ticks would read `0-Jan` — FS-02 §10.1 rule 2's fictitious 1900-01-00 —
-then `10-Jan`, `20-Jan`, …, so the labels are what says the workbook's epoch reached the chart. The
+then `5-Jan`, `10-Jan`, …, so the labels are what says the workbook's epoch reached the chart. The
 vertical axis's title is drawn turned, as an outline, with **W4022** (§10).
 
 ### §9 — the legends

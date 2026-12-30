@@ -98,16 +98,19 @@ public sealed class CfPageTests
             Border = DxfBorder.None with { Bottom = edge },
         };
 
-        IReadOnlyList<IrOp> ops = Page(With(Of([PlainRow(1, Number("A1", 5))]), Positive("A1", "A1", 0)), Styles(format)).Ops;
+        (IReadOnlyList<IrOp> ops, _, IReadOnlyList<IrFont> fonts) =
+            Page(With(Of([PlainRow(1, Number("A1", 5))]), Positive("A1", "A1", 0)), Styles(format));
 
         IrTextOp text = ops.OfType<IrTextOp>().ShouldHaveSingleItem();
         text.Unicode.ShouldBe("5.00 kg");
+        fonts.Single(font => font.Id == text.FontId).Weight.ShouldBe(700);
         text.Rgba.ShouldBe(Rgba.FromRgb(0, 0, 255).Value);
         ops.OfType<IrLineOp>().ShouldHaveSingleItem().Rgba.ShouldBe(Rgba.FromRgb(0, 128, 0).Value);
 
-        IrTextOp plain = Page(Of([PlainRow(1, Number("A1", 5))]), Styles()).Ops.OfType<IrTextOp>().ShouldHaveSingleItem();
+        (ops, _, fonts) = Page(Of([PlainRow(1, Number("A1", 5))]), Styles());
+        IrTextOp plain = ops.OfType<IrTextOp>().ShouldHaveSingleItem();
         plain.Unicode.ShouldBe("5");
-        plain.FontId.ShouldNotBe(text.FontId);
+        fonts.Single(font => font.Id == plain.FontId).Weight.ShouldBe(400);
     }
 
     [Theory]
@@ -135,7 +138,7 @@ public sealed class CfPageTests
     public void A_number_with_no_room_beside_its_icon_is_hashes_in_the_middle_unless_it_is_one_digit(int value, string shown)
     {
         // Excel's page for sheet IconW of tools/oracle-probe/fs04-cf-paint-author.py: a column of two
-        // characters, 10.5 pt, which the icon alone fills.
+        // characters, which the icon alone fills. Hashes stand 4 printer pixels right of the middle (FS-03 §8.1).
         Sheet narrow = Of([PlainRow(1, Number("A1", value))], columns: [ColumnsOfWidth(1, 1, 2)]);
         CfRule icon = Rule(CfRuleType.IconSet, "A1", "A1") with
         {
@@ -148,7 +151,7 @@ public sealed class CfPageTests
 
         IrRect body = ops.OfType<IrClipRectOp>().First().Rect;
         double middle = text.XPt + (text.Glyphs.Sum(static glyph => glyph.AdvPt) / 2d);
-        middle.ShouldBe(body.X + 5.25, 0.01);
+        middle.ShouldBe(body.X + OnPaper.InsetPt + (OnPaper.Column(2) / 2d) + 0.48, 0.01);
     }
 
     [Theory]
@@ -336,7 +339,7 @@ public sealed class CfPageTests
             Of([PlainRow(1, Number("A1", 5, style: 1))]),
             Positive("A1", "A1", dxfId: 0));
 
-        (IReadOnlyList<IrOp> ops, CompatibilityReport report) = Page(sheet, styles);
+        (IReadOnlyList<IrOp> ops, CompatibilityReport report, _) = Page(sheet, styles);
 
         ops.OfType<IrFillRectOp>().Last().Rgba.ShouldBe(Rgba.FromRgb(0, 0, 150).Value);
         FeatureEntry entry = report.Features.Single(static entry => entry.Id == Features.F_CF_Dxf);
@@ -372,7 +375,7 @@ public sealed class CfPageTests
             ConditionalFormatting = [new CfBlock([Range("A1", "Z40000")], rules, Pivot: false)],
         };
 
-        (IReadOnlyList<IrOp> ops, CompatibilityReport report) = Page(
+        (IReadOnlyList<IrOp> ops, CompatibilityReport report, _) = Page(
             sheet,
             Styles(RedFill),
             ResourceLimits.Defaults with { MaxCfEvaluations = 100_000 });
@@ -391,7 +394,7 @@ public sealed class CfPageTests
             row,
             [.. "ABCD".Select(column => Number(column + row.ToString(CultureInfo.InvariantCulture), 5))]))]), Positive("A1", "D4", 0));
 
-        (IReadOnlyList<IrOp> ops, CompatibilityReport report) = Page(
+        (IReadOnlyList<IrOp> ops, CompatibilityReport report, _) = Page(
             sheet,
             Styles(RedFill),
             ResourceLimits.Defaults with { MaxCfEvaluations = 16 });

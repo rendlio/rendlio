@@ -58,7 +58,6 @@ public sealed class WorkbookLoadingTests
         loaded.Fonts.ShouldBe(layout.Fonts);
         loaded.NormalStyle.ShouldBe(layout.NormalStyle);
         loaded.NormalStyle.ShouldBe(new NamedCellStyle("Normal", 0, StyleTable.NormalBuiltInId));
-        loaded.DefaultFontId.ShouldBe(layout.DefaultFontId);
         loaded.CellFormats.Count.ShouldBe(layout.CellFormats.Count);
     }
 

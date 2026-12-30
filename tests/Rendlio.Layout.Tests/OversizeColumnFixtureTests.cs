@@ -21,23 +21,23 @@ public sealed class OversizeColumnFixtureTests
         area.Grid.Cols.Single(static column => column.Index == 2).WidthPt.ShouldBe(PaginationFixtures.OversizeWidthPt);
         (PaginationFixtures.OversizeWidthPt > PaginationFixtures.PrintableWidthPt).ShouldBeTrue();
         area.ColStrips.ShouldBe([new PageBand(1, 1), new PageBand(2, 2), new PageBand(3, 3)]);
-        area.RowBands.ShouldBe([new PageBand(1, 48), new PageBand(49, 96), new PageBand(97, 100)]);
+        area.RowBands.ShouldBe([new PageBand(1, 50), new PageBand(51, 100)]);
     }
 
     [Fact]
-    public void The_column_is_on_three_pages_and_W3003_is_raised_once()
+    public void The_column_is_on_two_pages_and_W3003_is_raised_once()
     {
         // §6.6: "the warning (W3003/W3004) is emitted once per column/row, not per page".
         LayoutEngineRunResult run = LayoutEngineRun.Layout(Fixture);
 
         AreaPages area = LayoutEngineRun.Paginate(run.Parse, "Wide").Areas[0];
-        area.Pages.Count(static page => page.Slice.C1 == 2).ShouldBe(3);
-        area.Pages.Count.ShouldBe(9);
+        area.Pages.Count(static page => page.Slice.C1 == 2).ShouldBe(2);
+        area.Pages.Count.ShouldBe(6);
 
         ReportWarning warning = run.WarningsBeyondMetricSubstitution.ShouldHaveSingleItem();
         warning.Code.ShouldBe(LayoutWarnings.ColumnExceedsPrintableWidth);
         warning.Severity.ShouldBe(WarningSeverity.Warn);
-        warning.Message.ShouldBe("Column B (800.25 pt) exceeds printable width; clipped");
+        warning.Message.ShouldBe("Column B (859.44 pt) exceeds printable width; clipped");
         warning.Location.ShouldBe(ReportLocation.ForCell("Wide", "B1:B100"));
     }
 
@@ -66,21 +66,21 @@ public sealed class OversizeColumnFixtureTests
         foreach (PagePlacement page in area.Pages.Where(static page => page.Slice.C1 == 2))
         {
             page.BlockWidthPt.ShouldBe(PaginationFixtures.OversizeWidthPt);
-            page.OriginXPt.ShouldBe(50.4);
+            page.OriginXPt.ShouldBe(50.4 + OnPaper.InsetPt);
         }
     }
 
     [Fact]
-    public void Nine_pages_come_out_strip_by_strip()
+    public void Six_pages_come_out_strip_by_strip()
     {
         LayoutEngineRunResult run = LayoutEngineRun.Layout(Fixture);
 
         run.Parse.ParseReport.Warnings.ShouldBeEmpty();
-        run.Result.PageMaps.ShouldHaveSingleItem().ShouldBe(new SheetPageMap(0, "Wide", Printed: true, PageCount: 9));
-        run.Result.Ir.Pages.Count.ShouldBe(9);
+        run.Result.PageMaps.ShouldHaveSingleItem().ShouldBe(new SheetPageMap(0, "Wide", Printed: true, PageCount: 6));
+        run.Result.Ir.Pages.Count.ShouldBe(6);
 
         AreaPages area = LayoutEngineRun.Paginate(run.Parse, "Wide").Areas[0];
         area.Pages.Select(static page => (page.Slice.ColStrip, page.Slice.RowBand))
-            .ShouldBe([(0, 0), (0, 1), (0, 2), (1, 0), (1, 1), (1, 2), (2, 0), (2, 1), (2, 2)]);
+            .ShouldBe([(0, 0), (0, 1), (1, 0), (1, 1), (2, 0), (2, 1)]);
     }
 }

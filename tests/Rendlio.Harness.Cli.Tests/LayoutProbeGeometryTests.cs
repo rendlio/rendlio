@@ -60,25 +60,16 @@ public sealed class LayoutProbeGeometryTests
     private const int GapColumn = 7;
 
     /// <summary>
-    /// Sixteen rows of one to four hard-LF lines under a <c>defaultRowHeight</c> of 6 pt — the one
-    /// committed fixture in these rows whose pagination actually reaches FS-03 §3.2's measurement.
+    /// Wrapped, merged, turned and stacked text in rows whose height the file does not fix: the one
+    /// committed fixture in these rows whose pagination reaches FS-03 §3.2's measurement.
     /// </summary>
     private const string RowAutoWorkbook = "spec/fixtures/LAY/row-auto-metrics/input.xlsx";
 
-    /// <summary>
-    /// Its first sheet: a (family, size) × line-count grid, four families crossed with one to four
-    /// hard-LF lines. The fixture's own README says which row is which; nothing here depends on
-    /// that beyond the line counts rising across each band of four.
-    /// </summary>
-    private const string RowAutoSheet = "Probe";
+    /// <summary>The sheet of it that holds one row to a case. Its first row is wrapped prose, its last one short line.</summary>
+    private const string RowAutoSheet = "Cases";
 
-    /// <summary>That sheet's stated <c>sheetFormatPr/@defaultRowHeight</c>, in points.</summary>
-    /// <remarks>
-    /// Deliberately tiny in the fixture, which is what makes it a usable floor here: every one of
-    /// its sixteen rows carries text, so §3.2 grows every one of them well past this and a
-    /// pagination that skipped the measurement would come back at exactly this on all sixteen.
-    /// </remarks>
-    private const double RowAutoDefaultHeightPt = 6.0;
+    /// <summary>The number of rows <see cref="RowAutoSheet"/> states.</summary>
+    private const int RowAutoCases = 9;
 
     /// <summary>
     /// The <c>referenceDate</c> pin a run scores under — <c>spec/harness-config.yaml</c>'s in a real
@@ -289,7 +280,8 @@ public sealed class LayoutProbeGeometryTests
 
             region.Bounds.LeftPt.ShouldBe(page.BodyOriginXPt);
             region.Bounds.WidthPt.ShouldBe(
-                Extent(page.Grid.Cols, page.Slice.C1, page.Slice.C2) * page.ScaleFactor);
+                Extent(page.Grid.Cols, page.Slice.C1, page.Slice.C2) * page.ScaleFactor,
+                1e-9);
         }
     }
 
@@ -464,26 +456,15 @@ public sealed class LayoutProbeGeometryTests
 
         IReadOnlyList<double> heights = probe.Grid.RowHeightsPt;
 
-        // The fixture's sixteen rows, all of them present in the flattened per-sheet array.
-        heights.Count.ShouldBeGreaterThanOrEqualTo(16);
+        // All of the sheet's rows are present in the flattened per-sheet array.
+        heights.Count.ShouldBeGreaterThanOrEqualTo(RowAutoCases);
 
-        // Every one of them grew. The floor is the sheet's own stated default, so this fails as a
-        // whole if §3.2 stopped being reached rather than only for the row that changed.
-        heights.Take(16).ShouldAllBe(height => height > RowAutoDefaultHeightPt);
-
-        // And it grew BY LINE COUNT, which a measurement that merely returned some constant could
-        // not do. The fixture's four bands are (Calibri 8, Calibri 11, Arial 10, Times New Roman 12)
-        // × 1..4 hard-LF lines, so within each band the height is strictly increasing.
-        foreach (int band in new[] { 0, 4, 8, 12 })
-        {
-            for (int line = 1; line < 4; line++)
-            {
-                heights[band + line].ShouldBeGreaterThan(
-                    heights[band + line - 1],
-                    $"rows {band + 1}..{band + 4} carry 1..4 hard-LF lines, so row {band + line + 1} "
-                        + "must be taller than the one above it");
-            }
-        }
+        // The last row holds one short line at the grid font, the first one wrapped prose in the same font: as
+        // many whole lines higher as the text divides into, which only a shaped text can say.
+        double line = heights[RowAutoCases - 1];
+        double lines = heights[0] / line;
+        lines.ShouldBeGreaterThan(1.5);
+        lines.ShouldBe(Math.Round(lines), 0.05);
 
         // The control the rest of this suite gives from the other side, restated here so this row
         // carries its own: the fixtures the other rows use do NOT reach the measurement, which is

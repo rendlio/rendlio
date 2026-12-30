@@ -625,10 +625,8 @@ public sealed class StyleTableReaderTests
     }
 
     [Fact]
-    public void The_default_font_comes_from_the_builtinId_zero_style()
+    public void The_Normal_style_is_the_entry_of_builtinId_zero()
     {
-        // §6.1: the cellStyles entry with @builtinId="0" (Normal) identifies the workbook default
-        // font, which FS-03 §2 measures MDW column metrics in.
         string body = MinimalTables
             + """<cellStyleXfs count="2"><xf fontId="4"/><xf fontId="9"/></cellStyleXfs>"""
             + StylePackage.CellFormats(1)
@@ -638,26 +636,11 @@ public sealed class StyleTableReaderTests
         StyleRunResult run = StyleRun.Build(StylePackage.With(body));
 
         run.Table.NormalStyle.ShouldBe(new NamedCellStyle("Normal", 1, 0));
-        run.Table.DefaultFontId.ShouldBe(9);
         run.Table.NamedStyles.Select(static style => style.Name).ShouldBe(["Heading 1", "Normal"]);
     }
 
     [Fact]
-    public void Without_a_Normal_style_the_default_font_is_cellStyleXfs_zeros()
-    {
-        string body = MinimalTables
-            + """<cellStyleXfs count="2"><xf fontId="4"/><xf fontId="9"/></cellStyleXfs>"""
-            + StylePackage.CellFormats(1)
-            + """<cellStyles count="1"><cellStyle name="Heading 1" xfId="1" builtinId="16"/></cellStyles>""";
-
-        StyleRunResult run = StyleRun.Build(StylePackage.With(body));
-
-        run.Table.NormalStyle.ShouldBeNull();
-        run.Table.DefaultFontId.ShouldBe(4);
-    }
-
-    [Fact]
-    public void A_Normal_style_whose_xfId_addresses_nothing_is_W2007_and_the_absent_branch()
+    public void A_Normal_style_whose_xfId_addresses_nothing_is_W2007()
     {
         string body = MinimalTables
             + """<cellStyleXfs count="1"><xf fontId="4"/></cellStyleXfs>"""
@@ -667,16 +650,12 @@ public sealed class StyleTableReaderTests
         StyleRunResult run = StyleRun.Build(StylePackage.With(body));
 
         run.Warning(ParseWarnings.XfIdOutOfRange).Message.ShouldStartWith("xfId 42 out of range");
-        run.Table.DefaultFontId.ShouldBe(4);
     }
 
     [Fact]
     public void A_cellStyle_with_no_name_is_still_the_Normal_style_if_it_says_so()
     {
-        // §6.1's rule keys on @builtinId, not on @name, so a nameless entry serves it. Dropping the
-        // entry would send the rule down its "if absent" branch — cellStyleXfs[0], font 4 — and
-        // silently change the MDW column metrics FS-03 §2 measures. The two records and the loud
-        // xfId="1" are what make that falsifiable: "kept" and "dropped" predict different fonts.
+        // §6.1's rule keys on @builtinId, not on @name, so a nameless entry serves it.
         string body = MinimalTables
             + """<cellStyleXfs count="2"><xf fontId="4"/><xf fontId="9"/></cellStyleXfs>"""
             + StylePackage.CellFormats(1)
@@ -686,7 +665,6 @@ public sealed class StyleTableReaderTests
 
         run.Table.NamedStyles.ShouldHaveSingleItem().ShouldBe(new NamedCellStyle(null, 1, 0));
         run.Table.NormalStyle.ShouldNotBeNull().Name.ShouldBeNull();
-        run.Table.DefaultFontId.ShouldBe(9);
         run.Warnings.ShouldBeEmpty();
     }
 
@@ -695,8 +673,7 @@ public sealed class StyleTableReaderTests
     {
         // The same attribute name reads the same way on both tables: `xf/@xfId` outside its lexical
         // space is "states none" (W2010 + null), and so is `cellStyle/@xfId`. Reading it as 0 would
-        // let a malformed value silently address a real record — here, making Normal resolve to
-        // cellStyleXfs[0] and its font 4 (FS-01 OPEN-28).
+        // let a malformed value silently address a real record (FS-01 OPEN-28).
         string body = MinimalTables
             + """<cellStyleXfs count="2"><xf fontId="4"/><xf fontId="9"/></cellStyleXfs>"""
             + StylePackage.CellFormats(1)
@@ -708,9 +685,7 @@ public sealed class StyleTableReaderTests
             .ShouldBe("Unknown enum value 'one' on cellStyle/@xfId; default used.");
         run.Table.NormalStyle.ShouldNotBeNull().StyleXfId.ShouldBeNull();
 
-        // §6.1's absent branch, not record 0 by accident — and no W2007, because the attribute
-        // addresses nothing rather than addressing something out of range.
-        run.Table.DefaultFontId.ShouldBe(4);
+        // And no W2007, because the attribute addresses nothing rather than something out of range.
         run.Has(ParseWarnings.XfIdOutOfRange).ShouldBeFalse();
     }
 
@@ -1057,7 +1032,6 @@ public sealed class StyleTableReaderTests
             run.Table.NumberFormats.OrderBy(static entry => entry.Key)
                 .ShouldBe(invariant.Table.NumberFormats.OrderBy(static entry => entry.Key));
             run.Table.Palette.Table.ShouldBe(invariant.Table.Palette.Table);
-            run.Table.DefaultFontId.ShouldBe(invariant.Table.DefaultFontId);
 
             run.Warnings.Select(static warning => (warning.Code, warning.Message))
                 .ShouldBe(invariant.Warnings.Select(static warning => (warning.Code, warning.Message)));

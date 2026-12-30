@@ -48,8 +48,56 @@
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 51.9,
-          "yBaselinePt": 65.2236,
+          "xPt": 52.38,
+          "yBaselinePt": 65.7036,
+          "dir": "ltr",
+          "unicode": "onetwo",
+          "glyphs": [
+            {
+              "gid": 111,
+              "advPt": 5.8008,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 109,
+              "advPt": 5.7793,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 59,
+              "advPt": 5.4141,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 124,
+              "advPt": 3.6846,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 137,
+              "advPt": 7.7612,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 111,
+              "advPt": 5.8008,
+              "dxPt": 0,
+              "dyPt": 0
+            }
+          ]
+        },
+        {
+          "op": "text",
+          "fontId": 0,
+          "sizePt": 11,
+          "rgba": "#000000ff",
+          "xPt": 169.14,
+          "yBaselinePt": 65.7036,
           "dir": "ltr",
           "unicode": "one",
           "glyphs": [
@@ -78,8 +126,8 @@
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 51.9,
-          "yBaselinePt": 78.6514,
+          "xPt": 169.14,
+          "yBaselinePt": 80.2236,
           "dir": "ltr",
           "unicode": "two",
           "glyphs": [
@@ -108,68 +156,8 @@
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 160.65,
-          "yBaselinePt": 65.2236,
-          "dir": "ltr",
-          "unicode": "one",
-          "glyphs": [
-            {
-              "gid": 111,
-              "advPt": 5.8008,
-              "dxPt": 0,
-              "dyPt": 0
-            },
-            {
-              "gid": 109,
-              "advPt": 5.7793,
-              "dxPt": 0,
-              "dyPt": 0
-            },
-            {
-              "gid": 59,
-              "advPt": 5.4731,
-              "dxPt": 0,
-              "dyPt": 0
-            }
-          ]
-        },
-        {
-          "op": "text",
-          "fontId": 0,
-          "sizePt": 11,
-          "rgba": "#000000ff",
-          "xPt": 160.65,
-          "yBaselinePt": 78.6514,
-          "dir": "ltr",
-          "unicode": "two",
-          "glyphs": [
-            {
-              "gid": 124,
-              "advPt": 3.6846,
-              "dxPt": 0,
-              "dyPt": 0
-            },
-            {
-              "gid": 137,
-              "advPt": 7.7612,
-              "dxPt": 0,
-              "dyPt": 0
-            },
-            {
-              "gid": 111,
-              "advPt": 5.8008,
-              "dxPt": 0,
-              "dyPt": 0
-            }
-          ]
-        },
-        {
-          "op": "text",
-          "fontId": 0,
-          "sizePt": 11,
-          "rgba": "#000000ff",
-          "xPt": 269.4,
-          "yBaselinePt": 65.2236,
+          "xPt": 285.9,
+          "yBaselinePt": 65.7036,
           "dir": "ltr",
           "unicode": "a single line far wider ",
           "glyphs": [
@@ -324,10 +312,10 @@
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 269.4,
-          "yBaselinePt": 78.6514,
+          "xPt": 285.9,
+          "yBaselinePt": 80.2236,
           "dir": "ltr",
-          "unicode": "than any column in ",
+          "unicode": "than any column in this ",
           "glyphs": [
             {
               "gid": 124,
@@ -442,19 +430,7 @@
               "advPt": 2.4868,
               "dxPt": 0,
               "dyPt": 0
-            }
-          ]
-        },
-        {
-          "op": "text",
-          "fontId": 0,
-          "sizePt": 11,
-          "rgba": "#000000ff",
-          "xPt": 269.4,
-          "yBaselinePt": 92.0791,
-          "dir": "ltr",
-          "unicode": "this workbook",
-          "glyphs": [
+            },
             {
               "gid": 124,
               "advPt": 3.6846,
@@ -484,7 +460,19 @@
               "advPt": 2.4868,
               "dxPt": 0,
               "dyPt": 0
-            },
+            }
+          ]
+        },
+        {
+          "op": "text",
+          "fontId": 0,
+          "sizePt": 11,
+          "rgba": "#000000ff",
+          "xPt": 285.9,
+          "yBaselinePt": 94.7436,
+          "dir": "ltr",
+          "unicode": "workbook",
+          "glyphs": [
             {
               "gid": 137,
               "advPt": 7.7612,
@@ -540,8 +528,8 @@
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 378.15,
-          "yBaselinePt": 78.6514,
+          "xPt": 402.66,
+          "yBaselinePt": 65.7036,
           "dir": "ltr",
           "unicode": "second line only",
           "glyphs": [

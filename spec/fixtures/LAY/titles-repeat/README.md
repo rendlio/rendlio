@@ -19,20 +19,19 @@ Two sheets, each with its own `_xlnm.Print_Area` and its own sheet-scoped `_xlnm
 ```
 
 Both sheets are A4 portrait with the Normal margins, so the printable body is 494.48 pt wide and
-733.89 pt tall (FS-03 §5.1, §5.4). Every default row is 15 pt and every stated column is 20 characters,
-which is 108.75 pt at MDW 7 (FS-03 §2.2).
+733.89 pt tall (FS-03 §5.1, §5.4), of which §6.3 uses all but 0.84 pt each way. Every default row is
+14.52 pt and every stated column is 20 characters, which is 116.76 pt (FS-03 §2.2).
 
-**`Rows`.** Rows 1–2 are the titles at 30 pt each (60 pt); the body is rows 3–120. Band 1 starts at
-row 1 — inside the titles — so §6.3 step 2 deducts nothing and it holds 60 + 44 × 15 = 720 ≤ 733.89:
-rows 1–46. Band 2 starts at row 47, after the titles, so it pays the 60 pt and has 673.89 left: 44
-rows (660) fit and a 45th (675) would not, so it is rows 47–90. Band 3 is rows 91–120. The point of the
-arithmetic: **without the deduction band 2 would have reached row 94** (48 rows, 720 ≤ 733.89), so the
-boundary at 90 is §6.1's budget rule and nothing else. Page 1 repeats no titles (it naturally holds
-them); pages 2 and 3 do.
+**`Rows`.** Rows 1–2 are the titles at 29.88 pt each (59.76 pt); the body is rows 3–120. Band 1 starts at
+row 1 — inside the titles — so §6.3 step 2 deducts nothing and it holds 59.76 + 46 × 14.52 = 727.68 ≤ 733.05:
+rows 1–48. Band 2 starts at row 49, after the titles, so it pays the 59.76 pt and has 673.29 left: 46
+rows (667.92) fit and a 47th would not, so it is rows 49–94. Band 3 is rows 95–120. The point of the
+arithmetic: **without the deduction band 2 would have held 50 rows**, so the boundary at 94 is §6.1's budget
+rule and nothing else. Page 1 repeats no titles (it naturally holds them); pages 2 and 3 do.
 
-**`Cols`.** Column A is the title column; B–J are body. Strip 1 starts at A and holds A–D (435 ≤
-494.48). Strip 2 starts at E, after the title column, pays 108.75 and has 385.73 left: E–G (326.25)
-fit and H would make 435. Strip 3 is H–J. Without the deduction strip 2 would have reached H. Strip 1
+**`Cols`.** Column A is the title column; B–J are body. Strip 1 starts at A and holds A–D (467.04 ≤
+493.64). Strip 2 starts at E, after the title column, pays 116.76 and has 376.88 left: E–G (350.28)
+fit and H would make 467.04. Strip 3 is H–J. Without the deduction strip 2 would have reached H. Strip 1
 repeats no title column; strips 2 and 3 do.
 
 The invalid-titles half of §6.1 — `W3012` — is not in this workbook: a `_xlnm.Print_Titles` that is
@@ -48,8 +47,7 @@ the package is written from those records, so the workbook a reader opens and th
 assertions run over cannot come apart. Seven parts: `[Content_Types].xml`, `_rels/.rels`,
 `xl/workbook.xml`, `xl/_rels/workbook.xml.rels`, `xl/worksheets/sheet1.xml`,
 `xl/worksheets/sheet2.xml` and `xl/styles.xml`. There is deliberately **no theme part**
-(`spec/fixtures/README.md` §3), and the styles part states the Normal font as Calibri 11, which
-FS-03 §2.1 step 2's calibration table reads at MDW 7 px.
+(`spec/fixtures/README.md` §3), and the styles part states the Normal font as Calibri 11.
 
 The package is packed **stored** (`spec/fixtures/README.md` §4), so its bytes are a function of the
 declaration alone; `PaginationFixtureRegeneration.The_committed_bytes_are_what_the_generator_produces`
@@ -80,12 +78,12 @@ column-range shapes Excel itself writes for repeated rows and columns.
 `tests/Rendlio.Layout.Tests/TitlesRepeatFixtureTests.cs`, over the model FS-01 builds from the
 committed bytes:
 
-1. `Rows` cuts one strip (A–D) and three bands — rows 1–46, 47–90, 91–120 — and repeats its titles on
+1. `Rows` cuts one strip (A–D) and three bands — rows 1–48, 49–94, 95–120 — and repeats its titles on
    pages 2 and 3 only.
-2. Band 2 closed because of the title deduction: 44 rows (660 pt) fit the 673.89 left, a 45th (675)
-   would not, while 675 fits the undeducted 733.89. The three pages' blocks are 720, 720 and 510 pt.
+2. Band 2 closed because of the title deduction: 46 rows (667.92 pt) fit the 673.29 left, a 47th
+   would not. The three pages' blocks are 727.68, 727.68 and 437.28 pt.
 3. `Cols` cuts one band and three strips — A–D, E–G, H–J — and repeats its title column on strips 2
-   and 3 only; strip 2 closed because 435 fits 494.48 but not the 385.73 left after the deduction.
+   and 3 only; strip 2 closed because 467.04 fits 493.64 but not the 376.88 left after the deduction.
 4. The engine emits six A4 pages, three per sheet, and records `F-LAY-titles` `rendered` twice — once
    per title range — with no warning.
 5. The declared names and the parsed `PrintNames` agree, range by range.

@@ -25,10 +25,10 @@ Two sheets, two charts each.
 
 - **`Linked`** — a header row and three regions, `North`, `South`, `East`; `revenue` holds
   **1250.5, 2875.25, 1980.75** and `share` **0.12, 0.45, 0.83**. Frames anchored at rows 6 and 23
-  (0-based 5 and 22): **(50.4, 129) → (338.4, 369)** and **(50.4, 384) → (338.4, 624)**.
+  (0-based 5 and 22): **(50.4, 126.6) → (362.88, 358.92)** and **(50.4, 373.44) → (362.88, 605.76)**.
 - **`Dates`** — a header row and four months written as their serials, **45292, 45323, 45352, 45383**;
   `ratio` holds **0.35, 1.2, 0.8, 0.65** and `orders` **120, 95, 140, 110**. Frames at rows 7 and 24:
-  **(50.4, 144) → (338.4, 384)** and **(50.4, 399) → (338.4, 639)**. The grid's cells carry no number
+  **(50.4, 141.12) → (362.88, 373.44)** and **(50.4, 387.96) → (362.88, 620.28)**. The grid's cells carry no number
   format, so the sheet shows the serials; the chart's caches are what say they are dates.
 
 The package states no `workbookPr/@date1904`, so FS-02 reads every serial in the **1900** system.
@@ -98,7 +98,7 @@ carry none, and Excel labels this axis from the cells.
 ### §3.1 — the bars
 
 `m = 1`, `g = 1.5`: `b = S / 2.5`, each bar centred in its slot. One series each, no `c:spPr`: every bar
-is accent 1, `4472C4`. `Linked 1`'s bar of 1250.5 is `1250.5 / 3500` of the plot, **62.2194** pt.
+is accent 1, `4472C4`. `Linked 1`'s bar of 1250.5 is `1250.5 / 3500` of the plot, **59.4755** pt.
 
 ## Expected report
 

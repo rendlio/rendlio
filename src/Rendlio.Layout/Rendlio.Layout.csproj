@@ -119,6 +119,11 @@
          the standard it claims to transcribe. -->
     <EmbeddedResource Include="..\..\spec\drawing\preset-geometries.json"
                       LogicalName="Rendlio.Layout.preset-geometries.json" />
+
+    <!-- FS-03 §2.1's font measures, on the terms of the two assets above. Written from Excel's own
+         readings by tools/oracle-probe/fs03-printed-grid.py and never edited by hand. -->
+    <EmbeddedResource Include="..\..\spec\fonts\excel-line-metrics.txt"
+                      LogicalName="Rendlio.Layout.excel-line-metrics.txt" />
   </ItemGroup>
 
   <ItemGroup>

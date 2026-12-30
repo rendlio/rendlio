@@ -16,7 +16,7 @@ public sealed class ManualBreaksFixtureTests
     public void The_manual_break_after_row_10_ends_page_one_at_row_10()
     {
         // The fixture table's row: "brk id=10 → last row of page 1 is row 10". Forty default rows
-        // would be one band of 600 pt; the break is the only thing that cuts them.
+        // would be one band of 580.8 pt; the break is the only thing that cuts them.
         AreaPages area = LayoutEngineRun.Paginate(LayoutFixtureRun.Read(Fixture), "Breaks").Areas.ShouldHaveSingleItem();
 
         area.RowBands.ShouldBe([new PageBand(1, 10), new PageBand(11, 40)]);
@@ -46,8 +46,8 @@ public sealed class ManualBreaksFixtureTests
         AreaPages area = LayoutEngineRun.Paginate(LayoutFixtureRun.Read(Fixture), "Breaks").Areas[0];
 
         area.ColStrips.ShouldBe([new PageBand(1, 3), new PageBand(4, 6)]);
-        area.Columns.Extent(new PageBand(1, 6)).ShouldBe(288.0);
-        (288.0 <= PaginationFixtures.PrintableWidthPt).ShouldBeTrue();
+        area.Columns.Extent(new PageBand(1, 6)).ShouldBe(312.48, tolerance: 1e-9);
+        (312.48 <= PaginationFixtures.PrintableWidthPt).ShouldBeTrue();
     }
 
     [Fact]
@@ -58,8 +58,8 @@ public sealed class ManualBreaksFixtureTests
         AreaPages area = LayoutEngineRun.Paginate(LayoutFixtureRun.Read(Fixture), "Breaks").Areas[0];
 
         area.Grid.Rows.Single(static row => row.Index == 10).Hidden.ShouldBeTrue();
-        area.Rows.Extent(new PageBand(1, 10)).ShouldBe(135.0, tolerance: 1e-9);
-        area.Pages[0].BlockHeightPt.ShouldBe(135.0, tolerance: 1e-9);
+        area.Rows.Extent(new PageBand(1, 10)).ShouldBe(130.68, tolerance: 1e-9);
+        area.Pages[0].BlockHeightPt.ShouldBe(130.68, tolerance: 1e-9);
     }
 
     [Fact]

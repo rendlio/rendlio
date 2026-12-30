@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Reflection;
 using System.Text.RegularExpressions;
 using Rendlio.Model;
 
@@ -10,9 +9,7 @@ namespace Rendlio.Layout.Tests;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Some of them are provisional under an FS-03 OPEN row and must not be tuned — how many is
-/// <see cref="ProvisionalMembers"/>'s census below rather than a number in this paragraph, which was
-/// stale — and that makes the
+/// Some of them are provisional under an FS-03 OPEN row and must not be tuned, and that makes the
 /// direction of these tests unusual and deliberate: they are not asserting that the values are
 /// <em>right</em> — nobody knows that yet, which is what the OPEN rows are for — but that they are
 /// the values FS-03 currently publishes. A constant nudged to make a golden IR or a rendered page
@@ -31,19 +28,6 @@ public sealed class LayoutConstantsTests
     private const string Fs03 = "docs/FS/FS-03-layout-print.md";
     private const string ConstantsSource = "src/Rendlio.Layout/LayoutConstants.cs";
 
-    /// <summary>How many members of the class are provisional under an OPEN row.</summary>
-    private const int ProvisionalMembers = 4;
-
-    /// <summary>How many are FS-stated with no row questioning them.</summary>
-    private const int SettledMembers = 9;
-
-    /// <summary>
-    /// How many were provisional and have since been read off the oracle rig. A third category and
-    /// not a merge into <see cref="SettledMembers"/>, because what a later change owes them differs:
-    /// an FS-stated number moves by amending FS-03, a measured one only by taking another reading.
-    /// </summary>
-    private const int MeasuredMembers = 4;
-
     /// <summary>
     /// The marker each provisional member's remarks carry, with the OPEN number it cites. Both halves
     /// are read: the count is a census of the class, and the numbers are checked against FS-03's own
@@ -60,11 +44,6 @@ public sealed class LayoutConstantsTests
     /// </summary>
     private static readonly Regex MeasuredMarker = new(
         @"Measured under FS-03 OPEN-(?<number>[0-9]+), and may not be tuned without a further reading",
-        RegexOptions.None);
-
-    /// <summary>The marker the FS-stated members carry instead.</summary>
-    private static readonly Regex SettledMarker = new(
-        @"FS-stated, not provisional",
         RegexOptions.None);
 
     /// <summary>
@@ -194,21 +173,6 @@ public sealed class LayoutConstantsTests
     }
 
     [Fact]
-    public void The_auto_row_height_padding_and_quantum_come_out_of_section_3_2s_formula()
-    {
-        // §3.2 step 4 is one expression carrying both numbers, and OPEN-3 settles both, so they are
-        // read out of the expression itself rather than out of the prose gloss beside it.
-        Match formula = Regex.Match(
-            Section(RepoPaths.Text(Fs03), "### 3.2 ", "### 3.3 "),
-            @"RoundUpToMultipleOf\(\(contentH \+ (?<padding>[0-9.]+)\), (?<quantum>[0-9.]+)\)",
-            RegexOptions.None);
-
-        formula.Success.ShouldBeTrue();
-        LayoutConstants.AutoRowHeightPaddingPt.ShouldBe(Number(formula.Groups["padding"].Value));
-        LayoutConstants.AutoRowHeightQuantumPt.ShouldBe(Number(formula.Groups["quantum"].Value));
-    }
-
-    [Fact]
     public void The_shrink_to_fit_floor_and_quantum_come_out_of_section_8_7_step_3()
     {
         // Both provisional under OPEN-4, both in the same step, and the floor is stated as a size
@@ -233,26 +197,19 @@ public sealed class LayoutConstantsTests
     }
 
     [Fact]
-    public void The_four_grid_metric_constants_of_section_2_3_and_2_4_are_the_numbers_it_prints()
+    public void The_grid_metric_constants_of_section_2_3_and_2_4_are_the_numbers_it_prints()
     {
-        // §2.3 step 2 is one sentence carrying three of them, and they are read out of it rather
-        // than out of the worked example beside it: the example (8×7+5 = 61 → 64) would be
+        // §2.3 step 2 is one sentence carrying two of them, and they are read out of it rather
+        // than out of the worked example beside it: the example would be
         // satisfied by several wrong triples, and it is the RULE that has to be encoded.
         string defaults = Section(RepoPaths.Text(Fs03), "### 2.3 ", "### 2.4 ");
 
         Match basis = Regex.Match(
             defaults,
-            @"`base = sheetFormatPr/@baseColWidth` \(default \*\*(?<value>[0-9]+)\*\*\)",
+            @"`base = sheetFormatPr/@baseColWidth` \(default \*\*(?<value>[0-9]+)\*\*,",
             RegexOptions.None);
         basis.Success.ShouldBeTrue();
         LayoutConstants.DefaultBaseColumnWidthChars.ShouldBe(Integer(basis.Groups["value"].Value));
-
-        Match padding = Regex.Match(
-            defaults,
-            @"`rawPx = base \* MDW \+ (?<value>[0-9]+)`",
-            RegexOptions.None);
-        padding.Success.ShouldBeTrue();
-        LayoutConstants.ColumnPaddingPx.ShouldBe(Integer(padding.Groups["value"].Value));
 
         Match quantum = Regex.Match(
             defaults,
@@ -261,12 +218,8 @@ public sealed class LayoutConstantsTests
         quantum.Success.ShouldBeTrue();
         LayoutConstants.DefaultColumnWidthQuantumPx.ShouldBe(Integer(quantum.Groups["value"].Value));
 
-        // And the asymmetry the two branches carry, which is the thing a later tidy-up would erase:
-        // §2.3 step 1 states that its path has neither the rounding nor the padding, and says the
-        // asymmetry belongs to the file format. If that sentence goes, the constants above stop
-        // meaning what GridMath.DefaultColumnWidthPx does with them.
+        // And the asymmetry the two branches carry, which is the thing a later tidy-up would erase.
         defaults.ShouldContain("**No** multiple-of-8 rounding on this path");
-        defaults.ShouldContain("deliberately contains no +5 padding");
 
         Match clamp = Regex.Match(
             Section(RepoPaths.Text(Fs03), "### 2.4 ", "## 3. "),
@@ -292,32 +245,21 @@ public sealed class LayoutConstantsTests
     }
 
     [Fact]
-    public void The_class_holds_seventeen_members_and_says_which_four_are_still_provisional()
+    public void The_page_and_outline_lengths_are_whole_printer_pixels_and_the_numbers_FS_03_prints()
     {
-        // The class documents its own arithmetic ("Four of these seventeen values are provisional…"),
-        // and prose that counts is prose that goes stale the moment a member is added. So the counts
-        // are read off the type and off the file, and the sentence has to agree with both — which
-        // also makes it impossible to add a constant here without classifying it.
-        FieldInfo[] literals =
-        [
-            .. typeof(LayoutConstants)
-                .GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
-                .Where(static field => field.IsLiteral),
-        ];
-        PropertyInfo[] properties = typeof(LayoutConstants)
-            .GetProperties(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+        string fs = RepoPaths.Text(Fs03);
 
-        int members = literals.Length + properties.Length;
-        members.ShouldBe(ProvisionalMembers + MeasuredMembers + SettledMembers);
+        LayoutConstants.PageReservePt.ShouldBe(0.84, LayoutConstants.Eps);
+        Section(fs, "### 6.3 ", "### 6.4 ").ShouldContain("`budgetW = (printableW − 0.84)/(s/100)`");
 
-        string source = RepoPaths.Text(ConstantsSource);
-        ProvisionalMarker.Count(source).ShouldBe(ProvisionalMembers);
-        MeasuredMarker.Count(source).ShouldBe(MeasuredMembers);
-        SettledMarker.Count(source).ShouldBe(SettledMembers);
+        string centering = Section(fs, "### 6.5 ", "### 6.6 ");
+        LayoutConstants.BlockInsetPt.ShouldBe(0.48, LayoutConstants.Eps);
+        centering.ShouldContain("**0.48 pt**");
+        LayoutConstants.CentredBlockExtraPt.ShouldBe(1.8, LayoutConstants.Eps);
+        centering.ShouldContain("**1.8 pt**");
 
-        source.ShouldContain("Four of these seventeen values are still provisional");
-        source.ShouldContain("Four more were provisional and are now measured");
-        source.ShouldContain("The other nine");
+        LayoutConstants.BlockOutlineWidthPt.ShouldBe(0.96, LayoutConstants.Eps);
+        Section(fs, "## 7. ", "## 8. ").ShouldContain("**0.96 pt**");
     }
 
     [Fact]
@@ -350,9 +292,8 @@ public sealed class LayoutConstantsTests
                 .Order(),
         ];
 
-        // OPEN-3 (both auto-height members), OPEN-4 (the floor) and OPEN-57 (§8.1's hinting budget)
-        // are what is still open here.
-        cited.ShouldBe([3, 4, 57]);
+        // OPEN-4 (the floor) is what is still open here.
+        cited.ShouldBe([4]);
         cited.Except(numbers).ShouldBeEmpty();
 
         // A measured member's citation has to resolve too, and against the same register — a row

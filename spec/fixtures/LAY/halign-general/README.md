@@ -9,8 +9,8 @@ by FS-02's value classification, the three M1 edge rows, and the two M4 values o
 
 ## Intent
 
-Three A4 portrait sheets of five 20-character columns (108.75 pt at MDW 7). Five columns are
-543.75 pt against 494.48 pt of printable body, so every sheet is two strips and column E is alone on
+Three A4 portrait sheets of five 20-character columns (116.76 pt on paper). Five columns are
+583.8 pt against 494.48 pt of printable body, so every sheet is two strips and column E is alone on
 the second — which is why E's inner box below starts at the body's left edge rather than four columns
 into it.
 

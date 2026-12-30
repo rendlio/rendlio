@@ -46,15 +46,14 @@ and a `c:valAx` at `b` whose `c:scaling` states `c:orientation val="maxMin"`. No
 Plotted data spans **−400 … 600**. Step 3's include-zero changes nothing (the data already crosses
 zero). Step 4 pads both ends, `pad = 0.05 × 1000 = 50` → **[−450, 650]**. Step 5: `span = 1100`,
 `rough = span/10 = 110`, `k = 2`, `f = 1.1 ≤ 2`, so `u = 2 × 10² =` **200**. Step 6 snaps to
-`[−600, 800]` — `floor(−450/200) = −3` and `ceil(650/200) = 4` — at `d = 7`. **Step 7 takes it one rung on**: the
-266 pt between the frame's insets, less the line of the axis title, hold six labels 37.7 pt apart and not seven, so `u = 500` and the axis runs `[−500, 1000]`. Desktop Excel prints this frame 24 pt wider,
-where the seven do fit, and labels it every 200.
+`[−600, 800]` — `floor(−450/200) = −3` and `ceil(650/200) = 4` — at `d = 7`. Step 7 leaves it:
+the seven divisions fit between the frame's insets, less the line of the axis title.
 
 | axisMin | axisMax | unit | ticks |
 |---|---|---|---|
-| −500 | 1000 | 500 | −500, 0, 500, 1000 |
+| −600 | 800 | 200 | −600, −400, −200, 0, 200, 400, 600, 800 |
 
-`c:orientation val="maxMin"` mirrors §3's mapping, so **1000 is at the plot's left edge and −500 at
+`c:orientation val="maxMin"` mirrors §3's mapping, so **800 is at the plot's left edge and −600 at
 its right**, and the labels read left to right in that order under the plot — §11's F8.
 
 ### §3.1 — the bars, transposed
@@ -63,17 +62,17 @@ The plot's four margins inside its frame are the ones desktop Excel leaves (FS-0
 Excel's own plot area on 29 December 2026 at build 16.0.20625.20254), and `ChartFixtureCharts` holds
 the engine to them within half a point.
 
-Here they are **21.1** left — half of the label `1000` stands outside the plot — **40.7** top, **34.7** right and
-**49.1** bottom, which is `rect_plot` = (71.5367, 184.7982) 232.1650 × 150.0877 pt.
+Here they are **18.6** left — half of the label `800` stands outside the plot — **40.8** top, **34.7** right and
+**49.1** bottom, which is `rect_plot` = (69.0025, 181.9182) 259.1792 × 142.4077 pt.
 
 The category axis is the vertical one, so `S = H/n`, and with `m = 2`, `g = 1.5`, `o = 0`:
 
-1. `b = S / (m − (m−1)·o + g) = S / 3.5 =` **10.7205** — the bar's **height**
+1. `b = S / (m − (m−1)·o + g) = S / 3.5 =` **10.172** — the bar's **height**
 2. the group of two starts `(S − 2b)/2` into its slot
 3. the two series step by `b·(1−o)`, one bar height, along the slot
-4. the bar runs from `x(0)` to `x(v)`, `x(v) = P.left + (1 − (v + 500)/1500) × W`
+4. the bar runs from `x(0)` to `x(v)`, `x(v) = P.left + (1 − (v + 600)/1400) × W`
 
-`x(0)` is **226.3134**. Q1's `Plan` of −400 runs from there **to the right**, because the axis is
+`x(0)` is **217.1049**. Q1's `Plan` of −400 runs from there **to the right**, because the axis is
 mirrored, and Q3's `Plan` of +600 to the **left**. That sign flip is §11's F5 and F7 together.
 
 **The four negative bars are hollow** — filled white with a 0.5 pt black edge — because the series say

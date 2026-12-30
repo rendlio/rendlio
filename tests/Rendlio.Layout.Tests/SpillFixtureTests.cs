@@ -57,7 +57,7 @@ public sealed class SpillFixtureTests
 
         // Nothing to clip: the block is inside the widened rect, so §8.10 skips the wrapper. Without
         // §8.8 the rect would be A's own inner box, which the block is wider than — so this row's
-        // wrapper would exist and would be 53.25 pt wide.
+        // wrapper would exist and would be 57.36 pt wide.
         ClipsInRow(run, Directions, 0).ShouldBeEmpty();
         anchor.RightPt.ShouldBeLessThan(MergeSpillRun.ColumnLeft(3));
         anchor.RightPt.ShouldBeGreaterThan(MergeSpillRun.ColumnLeft(1));
@@ -74,7 +74,7 @@ public sealed class SpillFixtureTests
 
         clip.XPt.ShouldBe(MergeSpillRun.ColumnLeft(2), Eps);
         clip.RightPt.ShouldBe(MergeSpillRun.InnerLeft(4) + MergeSpillRun.InnerWidth(1), Eps);
-        clip.HeightPt.ShouldBe(MergeSpillFixtures.DefaultRowHeightPt, Eps);
+        clip.HeightPt.ShouldBe(OnPaper.LinePt, Eps);
 
         // "Vertically, text is always clipped to the cell rect" — the row, not the inner box.
         clip.YPt.ShouldBe(MergeSpillRun.RowTop(2), Eps);
@@ -108,21 +108,7 @@ public sealed class SpillFixtureTests
         // (never numbers/dates — §8.1 hash rule)" — excludes it, and the two admitting neighbours
         // stay empty however wide the number is drawn.
         //
-        // **What the cell draws moved twice, and it is a `#` display again.** Its General display is
-        // 58.228 pt in a 53.25 pt inner box — over by 4.978 pt across eleven advances. RE-1368's
-        // hinting budget was `11 × 0.75 = 8.25 pt`, so §8.1 declined FS-02 §17 rule 4 and drew the
-        // digits; RE-1435 bounded that budget by one whole advance of the display (OPEN-57's second
-        // bound, 2.7769 pt here — the `.`), because 4.978 pt of leading clip removed the whole of the
-        // `1` and the page read `.23457E+14`. So rule 4 applies again, and with it rule 4's silence.
-        //
-        // That costs this row the *stronger* witness it briefly carried — a number genuinely wider
-        // than its box, beside two cells that would admit it, taking neither — because a hash display
-        // fits its box by construction and so was never asking to spill. The strong witness is now
-        // `HashHintingBudgetFixtureTests`
-        // `.A_rescued_number_is_drawn_wider_than_its_box_and_still_takes_no_neighbour`, over a cell
-        // the bound still rescues. What this row asserts is the precondition itself, which is a
-        // statement about the FS-02 CLASS and not about the width: a numeric cell takes no neighbour
-        // however it is drawn, and the two empty neighbours beside it stay empty.
+        // Too wide for its column, the number prints as hashes (§8.1).
         var run = MergeSpillRun.Of(Fixture);
         PageText number = TextsInRow(run, Directions, 6).ShouldHaveSingleItem();
 
@@ -130,16 +116,8 @@ public sealed class SpillFixtureTests
         number.Text.ShouldAllBe(static character => character == '#');
         number.AdvancePt.ShouldBeLessThanOrEqualTo(MergeSpillRun.InnerWidth(1) + Eps);
 
-        // Right-aligned by §8.2's `general` row over a number: its right edge is A's own inner right
-        // edge. The hash display fits, so there is no overhang to cut and §8.10 needs no wrapper —
-        // and B and C are untouched either way, which is the clause under test.
-        number.RightPt.ShouldBe(MergeSpillRun.InnerLeft(0) + MergeSpillRun.InnerWidth(1), Eps);
-        number.XPt.ShouldBeGreaterThanOrEqualTo(MergeSpillRun.InnerLeft(0) - Eps);
-
-        // And no wrapper on the row at all, which is the geometric reading of "a hash display fits
-        // its box by construction": §8.10 wraps a drawing whose ink leaves the allowed rect, and
-        // rule 4's repeats are counted to fit it. The wrapper this row asserted while the budget
-        // rescued the cell is the one the golden lost with it.
+        // In the middle of A, 0.48 pt to the right as Excel prints them, and nothing for §8.10 to cut.
+        (number.XPt + (number.AdvancePt / 2.0)).ShouldBe(MergeSpillRun.ColumnLeft(0) + (MergeSpillFixtures.TenCharsPt / 2.0) + 0.48, Eps);
         ClipsInRow(run, Directions, 6).ShouldBeEmpty();
     }
 
@@ -341,24 +319,10 @@ public sealed class SpillFixtureTests
     {
         // §8.8 has no W3xxx row in FS-03's table and none may be invented (FS-00 §15 rule 2). The
         // one merged range on `Admission` does not cross a page break either, so not even W3013.
-        //
-        // Nor does §8.1 raise one any more. Between RE-1368 and RE-1435 this workbook carried
-        // exactly one code — W3022 at `Directions!A7`, the number the hinting budget drew clipped
-        // rather than hashed — and OPEN-57's whole-advance bound sends that cell back to FS-02 §17
-        // rule 4, whose own sentence keeps the report silent. So the sheet's warnings are still
-        // accounted for one by one; there are none, which is asserted over the whole run rather than
-        // over §8.8's codes, so an invented code anywhere in this path would red this row.
         var run = MergeSpillRun.Of(Fixture);
 
         run.Run.LayoutWarnings.ShouldBeEmpty();
         run.Run.WarningsBeyondMetricSubstitution.ShouldBeEmpty();
-
-        // And the id the rescue would have carried has no occurrence either — the entry and the code
-        // are one arm's two writes (FS-03 §8.1), so a report carrying one without the other would be
-        // the defect this asserts the absence of.
-        run.Run.Report.Features
-            .Any(static feature => string.Equals(feature.Id, Features.F_NUM_HashFill, StringComparison.Ordinal))
-            .ShouldBeFalse();
     }
 
     /// <summary>

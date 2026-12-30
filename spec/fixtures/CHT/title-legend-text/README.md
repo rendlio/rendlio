@@ -20,7 +20,7 @@ below are the golden's.
 
 One sheet, `Text`: a header row and four quarters, `Q1` … `Q4`, over **`Plan`** (120, 135, 150, 160)
 and **`Actual`** (110, 140, 145, 170). One frame, anchored at row 7 (0-based 6), six default columns by
-sixteen default rows: **(50.4, 144) → (338.4, 384)**.
+sixteen default rows: **(50.4, 141.12) → (362.88, 373.44)**.
 
 ### The chart part
 
@@ -44,7 +44,7 @@ regular, Arial, in black (§7).
 
 Each run keeps its own properties. The two are one line, centred on the chart area: `Quarterly ` at 18 pt
 bold in `C00000`, its trailing space included, then `results` at 12 pt regular in `2E75B6`. The line is as
-tall as its tallest run, and both runs sit on one baseline, **168.2338**. Both are Arial, for the reason
+tall as its tallest run, and both runs sit on one baseline, **165.3538**. Both are Arial, for the reason
 the axis titles are.
 
 ### §4 step 3 and §9 — the legend at 11 pt italic
@@ -64,7 +64,7 @@ the engine to them within half a point.
 
 Here they are **60.7** left, **40.8** top, **63.5** right and **54.9** bottom, so
 
-    rect_plot = (111.1533, 184.7982) 163.7853 × 144.2549
+    rect_plot = (111.1533, 181.9182) 188.2653 × 136.5749
 
 The left band holds the turned title and the value labels, the bottom one the slanted category labels and
 `quarter` under them.
@@ -89,7 +89,7 @@ The category-axis title `quarter` is level: 18 pt, centred under the plot, below
 
 ### §3.1 and §7 — the bars
 
-`m = 2`, `g = 1.5`, `o = 0`: `b = S / 3.5 =` **11.6989**; `Plan` in accent 1 `4472C4` and `Actual` in accent
+`m = 2`, `g = 1.5`, `o = 0`: `b = S / 3.5 =` **13.4475**; `Plan` in accent 1 `4472C4` and `Actual` in accent
 2 `ED7D31`, four bars each.
 
 ### What this fixture caught

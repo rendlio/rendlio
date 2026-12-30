@@ -1,23 +1,21 @@
 # LAY/wrap-hard-lf
 
-**Exercises:** FS-03 §8.5 **step 1** — "literal LF (U+000A) in the string always ends a line" — with
-`wrapText` set and cleared, and the block §8.3 builds out of the division. This is also the probe
-fixture for **FS-03 OPEN-7**. Step 2's greedy fill has its own workbook, `wrap-greedy`.
+**Exercises:** FS-03 §8.5 **step 1** — a line feed ends a line in a cell that wraps and is nothing in one that
+does not — and the block §8.3 builds out of the division. Step 2's greedy fill has its own workbook, `wrap-greedy`.
 
 **Registered under:** `F-LAY-wrap` (FS-03 — "wrap text").
 
 ## Intent
 
-One A4 portrait sheet, four twenty-character columns (108.75 pt, `wIn` = 105.75 pt) and one 60 pt
-row — four default rows, so a two-line block at 11 pt sits inside its cell with room to spare and
-only the cell that overflows carries §8.10's wrapper.
+One A4 portrait sheet, four twenty-character columns (116.76 pt, `wIn` = 113.76 pt) and one 60 pt
+row — four default rows, so every block here sits inside its cell.
 
 | cell | states | text | what it pins |
 |---|---|---|---|
-| `A1` | `vertical="top"` only — **no wrap** | `one` + U+000A + `two` | **OPEN-7's probe.** The row's own words: "Alt+Enter text, wrap cleared". |
-| `B1` | `wrapText="1"`, `vertical="top"` | the same | step 1 does not read the flag: same division, same two baselines |
+| `A1` | `vertical="top"` only — **no wrap** | `one` + U+000A + `two` | one line, `onetwo`: without `wrapText` the line feed ends nothing and takes no width |
+| `B1` | `wrapText="1"`, `vertical="top"` | the same | step 1: two lines, `one` and `two` |
 | `C1` | `wrapText="1"`, `vertical="top"` | one long line, spaces in it | step 2 running after step 1 found nothing: divided at its UAX #14 opportunities, every piece inside the column |
-| `D1` | `vertical="top"` only | U+000A + `second line only` | an empty first line draws nothing and still occupies its line height |
+| `D1` | `vertical="top"` only | U+000A + `second line only` | one line, on the first baseline: the line feed the text opens with is nothing either |
 
 The hard break is written as the numeric character reference `&#10;` rather than as a literal
 newline byte. A literal U+000A inside an element is subject to XML's own line-ending normalization,
@@ -30,40 +28,17 @@ default `bottom` the block's *last* line would be pinned and adding a line would
 which makes "the second line is one line height below the first" a harder sentence to read off the
 golden than it needs to be.
 
-## Open decision
+## Measured
 
-**FS-03 OPEN-7** — "Hard LF when `wrapText=0` — does Excel break the line?". Discovery task, verbatim:
-*"Fixture: Alt+Enter text, wrap cleared; observe Excel print; encode"*. `A1` is that cell.
-
-**The rig task, for whoever runs it.** Open these bytes in desktop Excel, print the sheet to PDF, and
-look at `A1`:
-
-1. **Does it break at all?** FS-03's provisional answer is that it does. If Excel draws
-   `onetwo` on one line, or draws only `one`, the provisional is wrong and §8.5's closing paragraph
-   changes.
-2. **If it breaks, does it spill?** FS-03 says such a cell "doesn't spill and is clipped to its cell
-   rect". `A1`'s neighbour `B1` is occupied, so a spill would be visible as ink over `B1`.
-3. **Where is the block?** `A1` and `B1` carry the same text under different `wrapText`; if Excel
-   places them differently, the flag does more than this release thinks it does.
-
-**Only the discovery PR amends FS-03's OPEN-7 row.** This fixture is the probe and the documented
-fallback; nothing here encodes a measured answer, and
-`A_hard_break_divides_a_cell_the_same_way_whether_or_not_it_asked_to_wrap` pins what the engine does
-meanwhile so that the rig's finding lands as a diff rather than as a rediscovery.
+FS-03 OPEN-7 asked whether Excel breaks such a line. It does not (Excel 16.0.20625, the unpublished oracle-probe
+record FS-03-printed-grid): the cell is one line, and its row is one line high.
 
 ## What this fixture does *not* exercise, and why
 
-**§8.5 step 2's own shapes.** The greedy fill runs here — it runs in every cell that wraps, `C1`
-included — but nothing on this sheet is *about* it: there is no unbreakable token, no indent, and
-neither of §8.2's M4 rows. Those are `wrap-greedy`'s, and they are a separate workbook because
-OPEN-7's rig task below is stated over a whole file ("observe Excel print"), and because a step-1
-golden that moved every time the fill changed would stop being evidence about step 1.
+**§8.5 step 2's own shapes.** The greedy fill runs here, in `C1`, but nothing on this sheet is *about* it: there
+is no word wider than its line, no indent, and neither of §8.2's M4 rows. Those are `wrap-greedy`'s.
 
-**§8.10's wrapper.** No cell of this page carries one any more. `C1` used to: before the fill
-landed, its one line was drawn whole and clipped, and it was the page's only clip. Now it is divided
-into pieces that each fit the column and a block that fits the 60 pt row, so the page has none — and
-the clipped arm moved to `wrap-greedy`, where FS-03's fixture row puts it ("long unbreakable token
-overflows+clips").
+**§8.10's wrapper.** No cell of this page carries one.
 
 ## Provenance
 
@@ -93,12 +68,10 @@ the package is out of contract.
 
 `tests/Rendlio.Layout.Tests/WrapShrinkFixtureTests.cs`:
 
-1. `A1` and `B1` draw the same two lines — `one`, `two` — on the same two baselines, one line height
-   apart, so the division does not read `wrapText`. This is OPEN-7's provisional, pinned.
+1. `A1` draws one line, `onetwo`; `B1` draws `one` and `two`, one line height apart, the first on `A1`'s baseline.
 2. Nothing on the page is clipped at all: every cell fits its box, `C1` included, now that the fill
    divides it.
-3. `D1` draws one op and it sits on the **second** baseline, so the empty first line emitted nothing
-   and still occupied §8.3's block.
+3. `D1` draws one op on the first baseline.
 4. `C1` is several ops, not one; their concatenation is still the stored string, none of them is
    wider than the inner box, they share an x and each sits one line height below the last. Every
    `F-LAY-wrap` row is `rendered` with no detail, and the run raises no `W3xxx` at all.
@@ -106,13 +79,9 @@ the package is out of contract.
 ## Expectation at this milestone
 
 `expected.ir.json` is the canonical IR (FS-08 §6) of the workbook as laid out today: one page
-holding §12's layer 1, its body clip frame, and layer 6 — eight `text` ops, being `2 + 2 + 3 + 1`,
+holding §12's layer 1, its body clip frame, and layer 6 — seven `text` ops, being `1 + 2 + 3 + 1`,
 and no cell clip. Layers 2 (§7's gridlines) and 5 (§9's borders) are implemented; this workbook
 declares neither printed gridlines nor a border, so they contribute nothing here. Layer 3 (§12's
 cell fills) is implemented as well, and this workbook declares no filled cell, so it contributes
 nothing here. Layer 4 holds data bars and sparklines, and this workbook states none. Layer 7 — §14's
 drawing frames — is wired, and draws nothing here: this workbook anchors no frame.
-
-`A1`, `B1` and `D1` are at the division step 1 gives them and step 2 leaves alone, because no soft
-break divides a line that already fits; `C1` is the one cell here the fill has anything to do, and
-it is three ops rather than the one it was before step 2 landed.

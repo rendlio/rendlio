@@ -13,7 +13,7 @@ public sealed class HeaderFooterVariantsTests
 {
     private const string Fs03 = "docs/FS/FS-03-layout-print.md";
 
-    private static ResolvedFont Face => MdwCalibrationTests.Font(requested: "Calibri", used: "Carlito");
+    private static ResolvedFont Face => GridFonts.Font(requested: "Calibri", used: "Carlito");
 
     [Fact]
     public void Logical_numbers_run_1_to_N_across_every_printed_sheet_in_order()

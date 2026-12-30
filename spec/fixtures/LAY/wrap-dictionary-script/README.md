@@ -17,13 +17,12 @@ shape owes no warning". The occurrence is the whole of what FS-00 §3 R2 asks fo
 
 ## Intent
 
-One A4 portrait sheet, four twenty-character columns (108.75 pt, `wIn` = 105.75 pt) and one 60 pt row
-— four default rows, so the tallest block here sits inside its cell and only the run no fill can
-narrow carries §8.10's wrapper.
+One A4 portrait sheet, four twenty-character columns (116.76 pt, `wIn` = 113.76 pt) and one 60 pt row
+— four default rows, so every block here sits inside its cell.
 
 | cell | text | what it pins |
 |---|---|---|
-| `A1` | four Thai words, **no space** | the arm the entry exists for: one break unit, placed alone, overflowing and clipped — a break **needed** and not available |
+| `A1` | four Thai words, **no space** | the arm the entry exists for: one break unit, cut between two characters where the line is full — a break **needed** and no dictionary to say where |
 | `B1` | the same four words, **spaces between them** | the other arm: the fill divides and every line fits, and the division is still only at the spaces |
 | `C1` | one Thai word, narrower than the column | **the control for "needed, not took"** — same script, no break needed, nothing reported |
 | `D1` | `wrap-greedy`'s Latin prose | the ordinary control — the fill divided it three ways and it carries no dictionary script, so nothing is reported |
@@ -67,24 +66,23 @@ FS-06's rows and are expected; no `W3xxx` is raised by anything on this sheet.
 **The deviation this fixture is about is not a glyph deviation.** Where a line may break is a
 property of the *characters*, which `LineBreaker` reads from committed tables and answers correctly
 whether or not a face can draw them — `LineBreaker.DictionaryScripts` is asked of the string. What
-the missing face does affect is the *widths*, and those are what decide whether `A1` overflows: at
+the missing face does affect is the *widths*, and those are what decide whether `A1` needs a break: at
 Carlito's `.notdef` advance of 5.5751953125 pt each, `A1`'s 28 code points are **156.106 pt** in a
-105.75 pt box. That number is deterministic (a committed face, a fixed size) and it is an outcome,
+113.76 pt box. That number is deterministic (a committed face, a fixed size) and it is an outcome,
 not an input — this README states it as measured, and it moves if the bundled faces do.
 
 `TXT/cjk-detect` is the standing precedent for a fixture whose subject is reached through gid 0.
 
 ## What the page came out as
 
-| cell | lines | advance(s), pt | inside `wIn` = 105.75? |
+| cell | lines | advance(s), pt | inside `wIn` = 113.76? |
 |---|---|---|---|
-| `A1` | 1 | 156.106 | **no** — clipped by §8.10 |
-| `B1` | 2 | 71.876, 91.690 | yes |
+| `A1` | 2 | 111.504, 44.602 | yes: cut between two letters, where Excel cuts a word longer than its line |
+| `B1` | 2 | 113.389, 50.177 | yes |
 | `C1` | 1 | 33.451 | yes |
 | `D1` | 3 | 94.058, 105.407, 23.241 | yes |
 
-`A1`'s clip is the page's **only** cell clip, which is the same sentence as "B1, C1 and D1 all
-provably fit" (§8.10 wraps only what does not). `B1`'s two lines each end at a space and never inside
+No cell of the page carries a clip (§8.10 wraps only what does not fit). `B1`'s two lines each end at a space and never inside
 a word — that is the assertion, rather than the line count, because *where* the fill broke is the
 fact a count cannot carry.
 
@@ -105,7 +103,7 @@ Three reasons, in this order.
 ## Open decision
 
 **FS-06 OPEN-16 (b)** — "a Thai run offers no interior opportunity at all, so a wrapped Thai cell
-overflows where Excel — which ships a dictionary — very likely wraps. Same rig, a Thai sentence in a
+is not divided between its words, where Excel — which ships a dictionary — very likely divides it. Same rig, a Thai sentence in a
 narrow column." `A1` is that sentence in that column.
 
 Whatever the rig returns, this engine will not follow it by reading the host's ICU (FS-00 §3 R4).
@@ -156,7 +154,7 @@ ordinary XML and ordinary UTF-8. Nothing in it is out of contract.
 
 1. `F-TXT-linebreak` is one aggregate, `approximated`, count **2**, at `Dictionary!A1` and
    `Dictionary!B1` and nowhere else — and its `detail` names `Thai`. No `W3xxx` anywhere on the page.
-2. `A1` is one op wider than `wIn`, and its cell is the page's only clip.
+2. `A1` is two ops, each inside `wIn`, that reassemble to the stored string; no cell of the page is clipped.
 3. `B1`'s lines reassemble to the stored string, each fits `wIn`, and each but the last ends at a
    space.
 4. `C1` is one op inside `wIn`; `D1` is three ops inside it that reassemble to the stored prose — and
@@ -166,8 +164,7 @@ ordinary XML and ordinary UTF-8. Nothing in it is out of contract.
 ## Expectation at this milestone
 
 `expected.ir.json` is the canonical IR (FS-08 §6) of the workbook as laid out today: one page
-holding §12's layer 1, its body clip frame, layer 6 — seven `text` ops, being `1 + 2 + 1 + 3` — and
-one `save`/`clipRect`/`restore` around `A1`. Layers 2 (§7's gridlines) and 5 (§9's borders) are
+holding §12's layer 1, its body clip frame, and layer 6 — eight `text` ops, being `2 + 2 + 1 + 3`. Layers 2 (§7's gridlines) and 5 (§9's borders) are
 implemented; this workbook declares neither printed gridlines nor a border, so they contribute
 nothing here. Layer 3 (§12's cell fills) is implemented as well, and this workbook declares no
 filled cell, so it contributes nothing here. Layer 4 holds data bars and sparklines, and this

@@ -27,8 +27,9 @@ public sealed class HalignFillFixtureTests
 
     private const double Eps = LayoutConstants.Eps;
 
-    /// <summary>The four stated column widths, in points, in column order (§2.2 at MDW 7).</summary>
-    private static readonly double[] ColumnWidthsPt = [108.75, 56.25, 33.75, 11.25];
+    /// <summary>The four stated column widths on paper, in column order (§2.2).</summary>
+    private static readonly double[] ColumnWidthsPt =
+        [.. new[] { 20.7109375, 10.7109375, 5.7109375, 1.7109375 }.Select(OnPaper.Column)];
 
     [Fact]
     public void Each_column_draws_the_whole_copies_the_floor_formula_admits_and_no_partial_one()

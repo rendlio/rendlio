@@ -3,7 +3,6 @@ using System.IO.Compression;
 using System.Xml.Linq;
 using Rendlio.Model;
 using Rendlio.Report;
-using Rendlio.Text;
 
 namespace Rendlio.Layout.Tests;
 
@@ -49,25 +48,26 @@ public sealed class SheetGridTests
     /// <summary>The SpreadsheetML main namespace the fixtures' parts are written in.</summary>
     private static readonly XNamespace Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 
-    /// <summary>The Normal font every LAY fixture declares, and the MDW it calibrates to.</summary>
+    /// <summary>The grid font every LAY fixture declares.</summary>
     private const string NormalFamily = "Calibri";
 
     /// <summary>The Normal size every LAY fixture declares.</summary>
     private const double NormalSizePt = 11.0;
 
-    /// <summary>
-    /// Excel's MDW for that font — the Calibri 11 row of FS-03 §2.1 step 2's calibration table.
-    /// </summary>
-    private const int MdwPx = 7;
+    /// <summary>Excel's MDW for that font on the display every reading was taken on (FS-03 §2.1).</summary>
+    private const int MdwPx = 13;
 
     /// <summary>
-    /// §2.3 branch 2's default at MDW 7: <c>8×7+5 = 61 → 64 px → 48 pt</c>. The width every column
-    /// of every LAY fixture that states nothing takes.
+    /// §2.3 branch 2's default at MDW 13: <c>8×13+9 = 113 → 120 px → 434 printer px → 52.08 pt</c>. The
+    /// width every column of every LAY fixture that states nothing takes.
     /// </summary>
-    private const double DerivedDefaultWidthPt = 48.0;
+    private const double DerivedDefaultWidthPt = 52.08;
+
+    /// <summary>One row of Calibri 11 on paper: 121 printer pixels.</summary>
+    private const double LinePt = 14.52;
 
     [Fact]
-    public void ColWidthMdw_turns_the_documents_worked_example_into_56_25_points()
+    public void ColWidthMdw_turns_the_documents_worked_example_into_60_36_points()
     {
         const string fixture = "LAY/col-width-mdw";
 
@@ -92,18 +92,18 @@ public sealed class SheetGridTests
 
         grid.MdwPx.ShouldBe(MdwPx);
         grid.Cols.ShouldBe([
-            new ColMetric(1, 56.25, Hidden: false),
+            new ColMetric(1, 60.36, Hidden: false),
             new ColMetric(2, DerivedDefaultWidthPt, Hidden: false),
         ]);
 
-        // 75 px is the number FS-03 §2.2 prints, and 56.25 is 75 × 0.75. Both are asserted so a
-        // failure says which half moved.
-        GridMath.PixelsFromCharacters(10.7109375, grid.MdwPx).ShouldBe(75.0);
+        // 139 px is the number FS-03 §2.2 prints, and 60.36 is what they are on paper. Both are
+        // asserted so a failure says which half moved.
+        GridMath.PixelsFromCharacters(10.7109375, grid.MdwPx).ShouldBe(139.0);
         grid.DefaultColWidthPt.ShouldBe(DerivedDefaultWidthPt);
     }
 
     [Fact]
-    public void ColDefaultBase_derives_64_pixels_from_baseColWidth_8()
+    public void ColDefaultBase_derives_120_pixels_from_baseColWidth_8()
     {
         const string fixture = "LAY/col-default-base";
 
@@ -126,8 +126,7 @@ public sealed class SheetGridTests
             new ColMetric(2, DerivedDefaultWidthPt, Hidden: false),
         ]);
 
-        // 64 px, which §2.3 says the result "must be" — and which Excel displays as 8.43.
-        GridMath.DefaultColumnWidthPx(null, null, grid.MdwPx).ShouldBe(64.0);
+        GridMath.DefaultColumnWidthPx(null, null, grid.MdwPx).ShouldBe(120.0);
     }
 
     [Fact]
@@ -146,10 +145,10 @@ public sealed class SheetGridTests
             columns: 2,
             rows: 1);
 
-        // 70 px → 52.5 pt: no +5 padding and no rounding to 8, which are the two things branch 2
-        // does and this branch must not. 72 and 75 are the wrong answers those would give.
-        grid.DefaultColWidthPt.ShouldBe(52.5);
-        grid.Cols.ShouldAllBe(column => column.WidthPt == 52.5);
+        // 130 px → 56.4 pt: no padding and no rounding to 8, which are the two things branch 2 does and
+        // this branch must not.
+        grid.DefaultColWidthPt.ShouldBe(56.4);
+        grid.Cols.ShouldAllBe(column => column.WidthPt == 56.4);
         grid.Cols.ShouldAllBe(column => !column.Hidden);
     }
 
@@ -200,21 +199,19 @@ public sealed class SheetGridTests
             columns: 6,
             rows: 1);
 
-        // px(12) at MDW 7 is 84, so 63 pt; px(255) is 1785, so 1338.75 pt. Three answers that
-        // cannot be confused for one another.
+        // 12 characters are 67.68 pt and 255 are 1438.2 pt: answers that cannot be confused.
         grid.Cols.ShouldBe([
-            new ColMetric(1, 63.0, Hidden: false),
+            new ColMetric(1, 67.68, Hidden: false),
             new ColMetric(2, 0.0, Hidden: true),
             new ColMetric(3, 0.0, Hidden: true),
-            new ColMetric(4, 63.0, Hidden: false),
+            new ColMetric(4, 67.68, Hidden: false),
             new ColMetric(5, 0.0, Hidden: true),
-            new ColMetric(6, 63.0, Hidden: false),
+            new ColMetric(6, 67.68, Hidden: false),
         ]);
 
         // The tie-break, stated as the thing it is not: neither overlapped column may take the
         // width of the span that covers both of them first.
-        GridMath.PointsFromPixels(GridMath.PixelsFromCharacters(255.0, MdwPx)).ShouldBe(1338.75);
-        grid.Cols.ShouldAllBe(column => column.WidthPt != 1338.75);
+        grid.Cols.ShouldAllBe(column => column.WidthPt != 1438.2);
 
         // §2.4's closing paragraph, and the reason there is nothing to implement for @collapsed:
         // the model carries no such flag, so column 4 can only be wrong by the builder inventing
@@ -261,17 +258,18 @@ public sealed class SheetGridTests
             columns: 1,
             rows: 6);
 
-        grid.DefaultRowHeightPt.ShouldBe(15.0);
+        // The sheet states no @customHeight, so the stored 15 is not read: a row is one line of the font.
+        grid.DefaultRowHeightPt.ShouldBe(LinePt);
         grid.Rows.ShouldBe([
-            // @customHeight: used exactly.
-            new RowMetric(1, 30.0, Hidden: false, AutoGrown: false),
+            // @customHeight: 30 pt on the printer's own pixels, 249 of them.
+            new RowMetric(1, 29.88, Hidden: false, AutoGrown: false),
 
-            // @ht with no @customHeight: the same number, as a BASE §3.2 may later grow above.
-            new RowMetric(2, 24.0, Hidden: false, AutoGrown: false),
+            // @ht with no @customHeight: what stands until §3.2 fits the row.
+            new RowMetric(2, 23.88, Hidden: false, AutoGrown: false),
 
             // An entry stating no height: the sheet default. Its existence is what keeps
             // @zeroHeight off it, which is the distinction rows 4 and 6 make visible.
-            new RowMetric(3, 15.0, Hidden: false, AutoGrown: false),
+            new RowMetric(3, LinePt, Hidden: false, AutoGrown: false),
 
             // No entry at all, and @zeroHeight="1": height 0, hidden (§3.1, §3.3).
             new RowMetric(4, 0.0, Hidden: true, AutoGrown: false),
@@ -281,8 +279,7 @@ public sealed class SheetGridTests
             new RowMetric(6, 0.0, Hidden: true, AutoGrown: false),
         ]);
 
-        // §3.2's seam, left open on purpose: nothing here grows a row, so no metric may claim to
-        // have been grown. The auto-height child is what sets it.
+        // §3.2's seam, left open on purpose: nothing here fits a row.
         grid.Rows.ShouldAllBe(row => !row.AutoGrown);
     }
 
@@ -301,10 +298,10 @@ public sealed class SheetGridTests
             rows: 4);
 
         grid.Rows.ShouldBe([
-            new RowMetric(1, 15.0, Hidden: false, AutoGrown: false),
-            new RowMetric(2, 15.0, Hidden: false, AutoGrown: false),
-            new RowMetric(3, 15.0, Hidden: false, AutoGrown: false),
-            new RowMetric(4, 15.0, Hidden: false, AutoGrown: false),
+            new RowMetric(1, LinePt, Hidden: false, AutoGrown: false),
+            new RowMetric(2, LinePt, Hidden: false, AutoGrown: false),
+            new RowMetric(3, LinePt, Hidden: false, AutoGrown: false),
+            new RowMetric(4, LinePt, Hidden: false, AutoGrown: false),
         ]);
     }
 
@@ -335,7 +332,7 @@ public sealed class SheetGridTests
             .Cols.ShouldHaveSingleItem().ShouldBe(new ColMetric(1, 0.0, Hidden: true));
 
         // A width that merely converts to zero is the third case, and it is neither: 0.001
-        // characters is 0 px at MDW 7 but is not the width="0" §2.4 step 2 names.
+        // characters is 0 px but is not the width="0" §2.4 step 2 names.
         Build(Sheet(
             Format(defaultRowHeightPt: 15.0),
             columns: [new ColumnSpan(1, 1, 0.001, Hidden: false, CustomWidth: false, StyleXf: null, OutlineLevel: 0)],
@@ -345,60 +342,29 @@ public sealed class SheetGridTests
             .Cols.ShouldHaveSingleItem().ShouldBe(new ColMetric(1, 0.0, Hidden: false));
     }
 
-    [Fact]
-    public void A_sheet_with_no_sheetFormatPr_derives_its_default_row_height_from_the_Normal_font()
-    {
-        // §3.1's last default: "If sheetFormatPr is absent entirely, use AutoHeight of an empty
-        // single line of the Normal font (§3.2 step 4 with lines=1)." The model spells that absence
-        // as a null DefaultRowHeightPt, because the schema makes the attribute required once the
-        // element exists.
-        //
-        // Measured against FS-06 §5's own method rather than against a literal: that is where the
-        // derivation lives, its padding is provisional under FS-06 OPEN-2, and a literal here would
-        // be the second place the number had to move.
-        ResolvedFont face = MdwCalibrationTests.Font(requested: "Carlito", used: "Carlito");
-        double expected = FontMeasurement.DefaultRowHeightPt(FontMeasurement.ReadMetrics(face), NormalSizePt);
-
-        SheetGrid grid = SheetGridBuilder.Build(
-            Sheet(SheetFormat.Unspecified, columns: [], rows: []),
-            Range(columns: 1, rows: 2),
-            face,
-            NormalSizePt,
-            Builder());
-
-        grid.DefaultRowHeightPt.ShouldBe(expected);
-        grid.Rows.ShouldAllBe(row => row.HeightPt == expected);
-
-        // Carlito 11 is the acceptance anchor FS-06 §5 states, and 15.0 pt is what it derives —
-        // quoted so a change to the provisional padding shows up here as well as there.
-        expected.ShouldBe(15.0);
-    }
-
     [Theory]
 
-    // The floor §3.1 states for a stored height, applied to the default because RowMetric's
-    // "never negative" is an invariant of the seam and xsd:double admits this.
-    [InlineData(-1.0, 0.0)]
+    // Without @customHeight Excel reads no default height, stated or not (§3.1, measured).
+    [InlineData(null, false, LinePt)]
+    [InlineData(30.0, false, LinePt)]
 
-    // NaN and the infinities take the same exit. Math.Max(0.0, NaN) is NaN and NaN compares false
-    // to everything, so it would reach EVERY RowMetric of the grid and make every comparison
-    // downstream quietly false — the hole GridMath's two clamps already special-case, in the one
-    // place that was still taking Math.Max on its own.
-    [InlineData(double.NaN, 0.0)]
-    [InlineData(double.PositiveInfinity, 0.0)]
-    [InlineData(double.NegativeInfinity, 0.0)]
+    // With it the default is a stated height like any other: on the printer's pixels.
+    [InlineData(30.0, true, 29.88)]
+    [InlineData(0.0, true, 0.0)]
 
-    // And the ordinary values are untouched — including one past the 409.5 pt ceiling §3.1 states
-    // for row/@ht, which is NOT imported onto an attribute the FS does not name.
-    [InlineData(15.0, 15.0)]
-    [InlineData(0.0, 0.0)]
-    [InlineData(500.0, 500.0)]
-    public void A_stated_default_row_height_reaches_the_grid_finite_and_non_negative(
-        double stated,
+    // And finite and never negative, whatever a caller builds: NaN compares false to everything, so it
+    // would reach every row of the grid and make every comparison downstream quietly false.
+    [InlineData(-1.0, true, 0.0)]
+    [InlineData(double.NaN, true, 0.0)]
+    [InlineData(double.PositiveInfinity, true, 0.0)]
+    [InlineData(double.NegativeInfinity, true, 0.0)]
+    public void The_default_row_height_is_one_line_of_the_grid_font_unless_the_sheet_fixes_it(
+        double? stated,
+        bool customHeight,
         double expected)
     {
         SheetGrid grid = Build(
-            Sheet(Format(defaultRowHeightPt: stated), columns: [], rows: []), columns: 1, rows: 2);
+            Sheet(Format(defaultRowHeightPt: stated, customHeight: customHeight), columns: [], rows: []), columns: 1, rows: 2);
 
         grid.DefaultRowHeightPt.ShouldBe(expected);
         grid.Rows.ShouldAllBe(row => row.HeightPt == expected);
@@ -410,7 +376,7 @@ public sealed class SheetGridTests
         // §2.4 step 1's tie-break, over the shapes a per-column search and a stamping pass could
         // disagree on: a later span that covers strictly less than an earlier one, a later span
         // that covers strictly more, and a chain of three where only the last may be seen. The
-        // widths are 12, 20 and 30 characters — 63, 105 and 157.5 pt at MDW 7 — so no two readings
+        // widths are 12, 20 and 30 characters — 67.68, 112.8 and 169.2 pt — so no two readings
         // can produce the same answer.
         SheetGrid grid = Build(Sheet(
             Format(defaultRowHeightPt: 15.0),
@@ -426,10 +392,10 @@ public sealed class SheetGridTests
 
         grid.Cols.Select(column => column.WidthPt).ShouldBe(
         [
-            157.5,                   // 1: the third span, which is last and covers it
-            157.5,                   // 2: the third span again — it beats the narrower second one
-            157.5,                   // 3: the third span
-            63.0,                    // 4: only the first span reaches this far
+            169.2,                   // 1: the third span, which is last and covers it
+            169.2,                   // 2: the third span again — it beats the narrower second one
+            169.2,                   // 3: the third span
+            67.68,                    // 4: only the first span reaches this far
             DerivedDefaultWidthPt,   // 5: no span at all
         ]);
     }
@@ -471,7 +437,7 @@ public sealed class SheetGridTests
     public void The_grid_is_the_same_under_any_current_culture(string culture)
     {
         // The other half of determinism, and the one a comma-decimal machine finds first. Nothing
-        // in the module formats a number, but the calibration table folds a family name — and the
+        // in the module formats a number, but the font table folds a family name — and the
         // Turkish dotted/dotless i is the pair a culture-aware comparer folds differently, which
         // would silently drop "CALIBRI" out of the table and change every column in the sheet.
         SheetGrid invariant = Build(
@@ -485,7 +451,7 @@ public sealed class SheetGridTests
             SheetGrid localised = SheetGridBuilder.Build(
                 Sheet(Format(defaultRowHeightPt: 15.0), [], []),
                 Range(2, 2),
-                MdwCalibrationTests.Font(requested: "CALIBRI", used: "Carlito"),
+                GridFonts.Font(requested: "CALIBRI", used: "Carlito"),
                 NormalSizePt,
                 Builder());
 
@@ -518,7 +484,7 @@ public sealed class SheetGridTests
                 ],
                 rows: [new Row(1, 20.0, Hidden: false, CustomHeight: false, StyleXf: 0, CustomFormat: false, OutlineLevel: 0, Cells: [])]),
             Range(columns: 4, rows: 3),
-            MdwCalibrationTests.Font(NormalFamily, "Carlito"),
+            GridFonts.Font(NormalFamily, "Carlito"),
             NormalSizePt,
             report);
 
@@ -597,7 +563,7 @@ public sealed class SheetGridTests
                     SheetDetections.None,
                     Drawings: []),
                 Range(columns: 1, rows: 1),
-                MdwCalibrationTests.Font(NormalFamily, "Carlito"),
+                GridFonts.Font(NormalFamily, "Carlito"),
                 NormalSizePt,
                 report);
         }
@@ -628,7 +594,7 @@ public sealed class SheetGridTests
         {
             Should.Throw<ArgumentOutOfRangeException>(
                     () => SheetGridBuilder.Build(
-                        sheet, bad, MdwCalibrationTests.Font(NormalFamily, "Carlito"), NormalSizePt, Builder()))
+                        sheet, bad, GridFonts.Font(NormalFamily, "Carlito"), NormalSizePt, Builder()))
                 .ParamName.ShouldBe("range");
         }
     }
@@ -646,14 +612,14 @@ public sealed class SheetGridTests
                 columns: [new ColumnSpan(3, 3, 12.0, Hidden: false, CustomWidth: true, StyleXf: null, OutlineLevel: 0)],
                 rows: [new Row(7, 33.0, Hidden: false, CustomHeight: true, StyleXf: 0, CustomFormat: false, OutlineLevel: 0, Cells: [])]),
             new CellRange(new CellRef(6, 3), new CellRef(8, 5)),
-            MdwCalibrationTests.Font(NormalFamily, "Carlito"),
+            GridFonts.Font(NormalFamily, "Carlito"),
             NormalSizePt,
             Builder());
 
         grid.Cols.Select(column => column.Index).ShouldBe([3, 4, 5]);
         grid.Rows.Select(row => row.Index).ShouldBe([6, 7, 8]);
-        grid.Cols[0].WidthPt.ShouldBe(63.0);
-        grid.Rows[1].HeightPt.ShouldBe(33.0);
+        grid.Cols[0].WidthPt.ShouldBe(67.68);
+        grid.Rows[1].HeightPt.ShouldBe(32.88);
     }
 
     /// <summary>Builds a grid over columns <c>1..columns</c> and rows <c>1..rows</c>.</summary>
@@ -664,7 +630,7 @@ public sealed class SheetGridTests
     private static SheetGrid Build(Sheet sheet, int columns, int rows) => SheetGridBuilder.Build(
         sheet,
         Range(columns, rows),
-        MdwCalibrationTests.Font(requested: NormalFamily, used: "Carlito"),
+        GridFonts.Font(requested: NormalFamily, used: "Carlito"),
         NormalSizePt,
         Builder());
 
@@ -706,13 +672,15 @@ public sealed class SheetGridTests
     /// <param name="defaultRowHeightPt"><c>@defaultRowHeight</c>.</param>
     /// <param name="defaultColumnWidthChars"><c>@defaultColWidth</c>.</param>
     /// <param name="zeroHeight"><c>@zeroHeight</c>.</param>
+    /// <param name="customHeight"><c>@customHeight</c>, which fixes the default height.</param>
     /// <returns>The format.</returns>
     private static SheetFormat Format(
         double? defaultRowHeightPt,
         double? defaultColumnWidthChars = null,
-        bool zeroHeight = false) => new(
+        bool zeroHeight = false,
+        bool customHeight = false) => new(
         defaultRowHeightPt,
-        CustomHeight: false,
+        customHeight,
         BaseColumnWidth: null,
         defaultColumnWidthChars,
         zeroHeight);

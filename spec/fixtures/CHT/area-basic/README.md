@@ -54,8 +54,8 @@ rectangle does not depend on whether the line plot is drawn.
 ### §4 steps 1–5 — the rectangles
 
 The frames are anchored below each sheet's grid, six default columns by sixteen default rows
-(`ChartFixtures.RenderPackages.cs`): **288 × 240 pt**, at **(50.4, 189)** on the first page and
-**(50.4, 159)** on the second (the second grid is two rows shorter).
+(`ChartFixtures.RenderPackages.cs`): **312.48 × 232.32 pt**, at **(50.4, 184.68)** on the first page and
+**(50.4, 155.64)** on the second (the second grid is two rows shorter).
 
 The plot's four margins inside its frame are the ones desktop Excel leaves (FS-05 §4.9, read from
 Excel's own plot area on 29 December 2026 at build 16.0.20625.20254), and `ChartFixtureCharts` holds
@@ -63,8 +63,8 @@ the engine to them within half a point.
 
 | chart | left | top | right | bottom | `rect_plot` |
 |---|---|---|---|---|---|
-| 1 | 29.0 | 40.8 | 59.7 | 11.1 | (79.3982, 229.7982) 199.1986 × 188.2018 |
-| 2 | 25.9 | 40.8 | 11.0 | 25.1 | (76.3367, 199.7982) 251.0633 × 174.1447 |
+| 1 | 29.0 | 40.8 | 59.7 | 11.1 | (79.3982, 225.4782) 223.6786 × 180.5218 |
+| 2 | 25.9 | 40.8 | 11.0 | 25.1 | (76.3367, 196.4382) 275.5433 × 166.4647 |
 
 Chart 1 has no band under its plot: its category axis lies at zero, inside the plot, and the month
 labels stand under that line (§4 step 4).
@@ -90,7 +90,7 @@ union with the line's 18 … 34 gives the same axis.
 `x_i = P.left + (i + 0.5)·S` with `S = W/n`; `y(v) = P.bottom − (v − axisMin)/(axisMax − axisMin) ×
 H`; the baseline is `yb = y(clamp(0, axisMin, axisMax))`.
 
-**Chart 1.** `n = 7`, `S = 28.4569`, and `yb = y(0) =` **370.9496**, a quarter of the way up the plot —
+**Chart 1.** `n = 7`, `S = 31.9541`, and `yb = y(0) =` **360.8696**, a quarter of the way up the plot —
 **F4**: 0 is a quarter of −20 … 60.
 
 - **F1 / F6 — Plan is one polygon**: from the baseline under January, through the seven points, each at
@@ -104,7 +104,7 @@ H`; the baseline is `yb = y(clamp(0, axisMin, axisMax))`.
 - **F3 — overpaint.** Plan's polygon is painted first and Actual's two after it, all inside §4 step 7's
   one clip: where they overlap, Actual is what shows.
 
-**Chart 2.** `n = 5`, `S = 50.2127`, and `yb` is the plot's bottom edge, **373.943**, because 0 is
+**Chart 2.** `n = 5`, `S = 55.1087`, and `yb` is the plot's bottom edge, **362.9029**, because 0 is
 `axisMin`. The highest point, 36, stands at nine tenths of the plot's height.
 
 ### §1 — the combo, and the line half

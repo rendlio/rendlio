@@ -59,7 +59,7 @@ internal static class StackedFixtures
     internal const double TwentyChars = 20.7109375;
 
     /// <summary>What <see cref="TwentyChars"/> resolves to in points.</summary>
-    internal const double TwentyCharsPt = 108.75;
+    internal const double TwentyCharsPt = OnPaper.TwentyCharsPt;
 
     /// <summary>The width of a column no <c>cols</c> span covers, in points — §2.3's absence path, 64 px.</summary>
     /// <remarks>
@@ -67,7 +67,7 @@ internal static class StackedFixtures
     /// wide, so a narrow column is what makes §8.2's three edges visibly different, and four default
     /// columns are 192 pt against an A4 portrait body of 494.48 pt.
     /// </remarks>
-    internal const double DefaultColumnWidthPt = 48.0;
+    internal const double DefaultColumnWidthPt = OnPaper.DefaultColumnPt;
 
     /// <summary>
     /// The stacked subject: four grapheme clusters, one code unit each, so the op count and the

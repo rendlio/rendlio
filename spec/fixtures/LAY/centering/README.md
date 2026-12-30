@@ -8,21 +8,21 @@ neither.
 
 ## Intent
 
-Four A4 portrait sheets over the same block — three 20-character columns (326.25 pt at MDW 7) by ten
-default rows (150 pt), each with `_xlnm.Print_Area` `<sheet>!$A$1:$C$10` — that differ only in their
+Four A4 portrait sheets over the same block — three 20-character columns (350.28 pt) by ten
+default rows (145.2 pt), each with `_xlnm.Print_Area` `<sheet>!$A$1:$C$10` — that differ only in their
 `printOptions`:
 
 | sheet | `printOptions` | block origin (x, y) in points |
 |---|---|---|
-| `HCentered` | `horizontalCentered="1"` | 50.4 + (494.48 − 326.25) / 2 = **134.51**, 54 |
-| `VCentered` | `verticalCentered="1"` | 50.4, 54 + (733.89 − 150) / 2 = **345.94** |
-| `Both` | both | 134.51, 345.94 |
-| `Neither` | no element | 50.4, 54 |
+| `HCentered` | `horizontalCentered="1"` | 50.4 + (494.48 − 350.28) / 2 − 0.42 = **122.08**, 54.48 |
+| `VCentered` | `verticalCentered="1"` | 50.88, 54 + (733.89 − 145.2) / 2 − 0.42 = **347.92** |
+| `Both` | both | 122.08, 347.92 |
+| `Neither` | no element | 50.88, 54.48 |
 
 §6.5: "translate the block so its width is centered inside `[left, pageW−right]`" — the fixture
 table's row spells it as `x-offset = (printableW − blockW)/2` — "otherwise the block is anchored
-top-left at `(left, top)`". The body is 494.48 × 733.89 pt (FS-03 §5.1, §5.4), so the offsets are
-84.11 pt and 291.94 pt.
+top-left at `(left, top)`". The body is 494.48 × 733.89 pt (FS-03 §5.1, §5.4). The 0.42 pt are Excel's own:
+it centers the block with 1.8 pt more and sets it 0.48 pt in.
 
 ## Provenance
 
@@ -55,10 +55,9 @@ bytes to `tools/fixture-verdicts -- probe`. `printOptions` sits in `CT_Worksheet
 `tests/Rendlio.Layout.Tests/CenteringFixtureTests.cs`, over the model FS-01 builds from the committed
 bytes:
 
-1. `HCentered`'s one page has a 326.25 × 150 pt block whose origin is
-   `50.4 + (494.48 − 326.25) / 2` along x and 54 along y.
-2. `VCentered`'s is at 50.4 along x and `54 + (733.89 − 150) / 2` along y.
-3. `Both` moves both coordinates; `Neither` stays at (50.4, 54).
+1. `HCentered`'s one page has a 350.28 × 145.2 pt block whose origin is the table's.
+2. `VCentered`'s is the table's.
+3. `Both` moves both coordinates; `Neither` stays at (50.88, 54.48).
 4. The engine records `F-LAY-centering` `rendered` on the three sheets that state a flag and not on
    `Neither`; every sheet is one page and no warning is raised.
 5. The four pages no longer serialize identically, and the difference between any two is exactly the

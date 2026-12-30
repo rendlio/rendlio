@@ -105,9 +105,6 @@ public static class LayoutWarnings
     /// <summary>§4.2: a sheet with nothing to print; skipped.</summary>
     public const string SheetHasNoPrintableContent = "W3021";
 
-    /// <summary>§8.1: a numeric cell inside the hinting budget, drawn clipped rather than hashed.</summary>
-    public const string NumericDrawnInsideHintingBudget = "W3022";
-
     /// <summary>
     /// §14.1: a picture construct layer 7 does not reproduce yet — a turn that is no multiple of 90°, a
     /// tile, a blip effect, an outline, a fill, a geometry or an effect — drawn by the documented
@@ -174,11 +171,6 @@ public static class LayoutWarnings
             "Unparseable header/footer sequence '{0}' rendered literally"),
         new(PathFieldEmpty, WarningSeverity.Warn, "&Z path field rendered empty until M4"),
         new(SheetHasNoPrintableContent, WarningSeverity.Info, "Sheet '{0}' has no printable content; skipped"),
-        new(
-            NumericDrawnInsideHintingBudget,
-            WarningSeverity.Warn,
-            "Numeric cell {0} measures {1} pt and has {2} pt of room; drawn clipped inside the hinting "
-                + "budget rather than hashed (OPEN-57)"),
         new(
             PictureConstructNotApplied,
             WarningSeverity.Info,

@@ -92,7 +92,7 @@ public sealed class GridlineSeamCoverageTests
     /// </summary>
     private static LayoutInputs Inputs(TextStage text) => new(
         Styles([Xf()]),
-        MdwCalibrationTests.Font(requested: "Calibri", used: "Carlito"),
+        GridFonts.Font(requested: "Calibri", used: "Carlito"),
         11.0,
         text.Fonts,
         text.Shaper,
@@ -192,16 +192,18 @@ public sealed class GridlineSeamCoverageTests
         // Both blocks are placed at the page's body origin — §6.5 places the block, not the sheet —
         // so what the region decides is the block's extent. Stated as a ratio rather than in points
         // because the column's width is §2.3's absence path and this clause does not turn on it.
-        whole.Select(static op => op.X1).Min().ShouldBe(50.4);
-        whole.Select(static op => op.Y1).Min().ShouldBe(54.0);
-        trimmed.Select(static op => op.X1).Min().ShouldBe(50.4);
-        trimmed.Select(static op => op.Y1).Min().ShouldBe(54.0);
+        const double Left = 50.4 + OnPaper.InsetPt;
+        const double Top = 54.0 + OnPaper.InsetPt;
+        whole.Select(static op => op.X1).Min().ShouldBe(Left);
+        whole.Select(static op => op.Y1).Min().ShouldBe(Top);
+        trimmed.Select(static op => op.X1).Min().ShouldBe(Left);
+        trimmed.Select(static op => op.Y1).Min().ShouldBe(Top);
 
-        double column = (trimmed.Select(static op => op.X2).Max() - 50.4) / 3;
+        double column = (trimmed.Select(static op => op.X2).Max() - Left) / 3;
         column.ShouldBeGreaterThan(0.0);
-        whole.Select(static op => op.X2).Max().ShouldBe(50.4 + (5 * column), tolerance: LayoutConstants.Eps);
-        trimmed.Select(static op => op.Y2).Max().ShouldBe(54.0 + (3 * 15.0), tolerance: LayoutConstants.Eps);
-        whole.Select(static op => op.Y2).Max().ShouldBe(54.0 + (5 * 15.0), tolerance: LayoutConstants.Eps);
+        whole.Select(static op => op.X2).Max().ShouldBe(Left + (5 * column), tolerance: LayoutConstants.Eps);
+        trimmed.Select(static op => op.Y2).Max().ShouldBe(Top + (3 * OnPaper.LinePt), tolerance: LayoutConstants.Eps);
+        whole.Select(static op => op.Y2).Max().ShouldBe(Top + (5 * OnPaper.LinePt), tolerance: LayoutConstants.Eps);
     }
 
     /// <summary>Every page of a paginated sheet carries its own slice's grid, and none carries another's.</summary>
@@ -245,10 +247,10 @@ public sealed class GridlineSeamCoverageTests
         // starts at the top of the body and not where the first page's left off.
         foreach (IrPage page in result.Ir.Pages)
         {
-            List<IrLineOp> lines = [.. page.Ops.OfType<IrLineOp>()];
+            List<IrLineOp> lines = [.. Gridlines(page)];
             lines.ShouldNotBeEmpty();
-            lines.Select(static op => op.Y1).Min().ShouldBe(54.0);
-            lines.Select(static op => op.X1).Min().ShouldBe(50.4);
+            lines.Select(static op => op.Y1).Min().ShouldBe(54.0 + OnPaper.InsetPt);
+            lines.Select(static op => op.X1).Min().ShouldBe(50.4 + OnPaper.InsetPt);
         }
 
         // Rule (b) is scoped by the page's own slice, so a fill in the sheet's last row suppresses
@@ -661,7 +663,11 @@ public sealed class GridlineSeamCoverageTests
 
     /// <summary>Every <c>line</c> op of every page of a run, in page order.</summary>
     private static List<IrLineOp> Gridlines(LayoutResult result) =>
-        [.. result.Ir.Pages.SelectMany(static page => page.Ops.OfType<IrLineOp>())];
+        [.. result.Ir.Pages.SelectMany(Gridlines)];
+
+    /// <summary>The page's gridlines, without the heavier outline round the block.</summary>
+    private static IEnumerable<IrLineOp> Gridlines(IrPage page) =>
+        page.Ops.OfType<IrLineOp>().Where(static line => line.WidthPt == LayoutConstants.GridlineWidthPt);
 
     private static LayoutResult Layout(WorkbookModel model)
     {

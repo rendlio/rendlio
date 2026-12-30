@@ -19,11 +19,11 @@ never shortened: Excel draws no ellipsis (§9).
 Five sheets. `Sides`, `Rows` and `Corner` share one grid — a header row and four regions, `North` …
 `West` — over three series, **`Alpha`** (30, 45, 25, 50), **`Beta`** (40, 20, 35, 30) and **`Gamma`**
 (15, 30, 45, 40), and carry two charts each, anchored at rows 7 and 24 (0-based 6 and 23): frames
-**(50.4, 144) → (338.4, 384)** and **(50.4, 399) → (338.4, 639)**. `Long` carries the same values under
+**(50.4, 141.12) → (362.88, 373.44)** and **(50.4, 387.96) → (362.88, 620.28)**. `Long` carries the same values under
 names too wide for the reserve, in one chart at row 7. `Overflow` carries sixteen series,
 `Store number 01` … `Store number 16`, series `s` holding `10 + 3s + 5c` in category `c` — its grid runs
 the other way, a row per series, so that seventeen columns do not carry it onto a second page across —
-and one chart at row 19: **(50.4, 324) → (338.4, 564)**.
+and one chart at row 19: **(50.4, 315.36) → (362.88, 547.68)**.
 
 ### The chart parts
 
@@ -67,18 +67,17 @@ the engine to them within half a point.
 | `Rows 2` (`b`) | 25.9 | 40.8 | 11.0 | 49.1 |
 | `Corner 1` (`tr`) | 25.9 | 95.1 | 65.9 | 31.1 |
 | `Corner 2` (overlay) | 25.9 | 40.8 | 11.0 | 25.1 |
-| `Long 1` | 25.9 | 40.8 | 113.9 | 25.1 |
+| `Long 1` | 25.9 | 40.8 | 124.3 | 25.1 |
 | `Overflow 1` | 25.9 | 40.8 | 102.5 | 25.1 |
 
 `Long 1`'s right margin is the engine's own number. A legend whose names wrap is as wide as its widest
-line (§9), and Excel's frame, a little wider than this one, breaks one name elsewhere: it keeps 124.2 of
-312.5 pt, and so does the engine at that width, to a point and a half.
+line (§9), and Excel keeps 122.9 pt of the same frame, a point and a half less.
 
 ### `r` — `Sides 1`
 
 One column on the right. Its widest text, `Gamma`, ends **10.1 pt** inside the chart area's right edge, and
 the plot gives way by the widest entry and 15.1 pt. The column is centred between the title's band and
-the chart area's bottom edge: the first sample is at **(288.4348, 258.0221)**.
+the chart area's bottom edge: the first sample is at **(312.9148, 251.3021)**.
 
 ### `l` — `Sides 2`
 
@@ -87,13 +86,13 @@ the plot moved right by the same reserve.
 
 ### `t` and `b` — `Rows 1` and `Rows 2`
 
-One row, left to right, centred on the chart: the first sample is at x **139.186** in both. At `t` the
-row stands under the title, at y **185.9468**, and the plot starts below it. At `b` it ends 6.05 pt above
-the chart area's bottom edge, at y **621.1615**, under the category labels.
+One row, left to right, centred on the chart: the first sample is at x **151.426** in both. At `t` the
+row stands under the title, at y **183.0668**, and the plot starts below it. At `b` it ends 6.05 pt above
+the chart area's bottom edge, at y **602.4415**, under the category labels.
 
 ### `tr` — `Corner 1`
 
-The column of `r`, starting right under the title: the first sample is at **(288.4348, 185.9468)**. The
+The column of `r`, starting right under the title: the first sample is at **(312.9148, 183.0668)**. The
 plot gives way in **height as well as in width**, as Excel's does.
 
 ### overlay — `Corner 2`
@@ -104,14 +103,14 @@ frame: the last op of the chart is `Gamma`'s text.
 
 ### Long names — `Long 1`
 
-A side legend's text may be **0.2935** of the chart area's width, 84.5 pt here, and a wider name wraps at
+A side legend's text may be **0.2935** of the chart area's width, 91.7 pt here, and a wider name wraps at
 its break opportunities (§9):
 
 | entry | lines |
 |---|---|
 | `Northern region, all channels` | `Northern region, all` / `channels` |
-| `Southern region, retail only` | `Southern region,` / `retail only` |
-| `Eastern region, online and retail` | `Eastern region,` / `online and retail` |
+| `Southern region, retail only` | `Southern region, retail` / `only` |
+| `Eastern region, online and retail` | `Eastern region, online` / `and retail` |
 
 Every entry takes the height of the tallest, two lines, and each sample stands beside its entry's
 **first** line.

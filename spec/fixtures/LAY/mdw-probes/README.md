@@ -53,12 +53,9 @@ typed. It is `0.000000` on all eight files.
 | `input.xlsx` | Calibri 11 | 177 | 13 |
 | `input-calibri-11-bold.xlsx` | Calibri 11 bold | 177 | 13 |
 
-**"device px" is the load-bearing word, and it is why these files are evidence for the calibration
-leg rather than for the table itself.** Excel measures the Normal font at the *display's* dpi, not at
-the 96 dpi FS-03 §2.1 defines MDW in; the rig's panel is 168 dpi, so Calibri 11 reads 13 here where
-§2.1's table says 7. 13 is not 7 scaled and no arithmetic makes it so — GDI hints per ppem. What
-these eight bytes prove is what **Excel** answered, on a machine whose dpi is recorded; §3 of the
-record is how that was turned into a 96-dpi table, and it is not by dividing.
+**"device px" is the load-bearing word.** Excel measures the grid font at the *display's* dpi. The rig's panel is
+168 dpi, so Calibri 11 reads 13 here, and these are the digits FS-03 §2.1 computes with; on a 96-dpi display it is
+7. What these eight files prove is what **Excel** answered, on a machine whose dpi is recorded.
 
 ## Excel verdict
 
@@ -74,8 +71,7 @@ reason, beside the FS-06 OPEN-2 sweep's eight). Re-packing one changes its `sha2
 and destroys the only thing it is for. The one legitimate way to change them is
 `-Verb author` on a rig, followed by re-promoting and re-pinning — and **re-authoring is not
 idempotent**: a run on a display at another dpi legitimately changes both the bytes and the readings
-in the table above, and the 96-dpi table those readings qualify would have to be re-derived with
-them.
+in the table above.
 
 **Author them somewhere neutral, which is what `-OutputDirectory` is for.** Excel writes the saving
 directory into `xl/workbook.xml` as an `x15ac:absPath`, so a workbook authored into the repo's own
@@ -95,8 +91,8 @@ to something, and — through `meta.sourceSha256` — exactly which bytes did.
 
 **The seven widths are asserted by a test, not by the golden.**
 `LayFixtureGridTests.MdwProbes_reaches_the_seven_widths_from_bytes_desktop_Excel_wrote` runs them
-through the real reader and the real grid builder and lands column 5 on **56.25 pt** — §2.2's worked
-example at §2.1's MDW 7, reached from a width **Excel** chose rather than from one this repository
+through the real reader and the real grid builder and lands column 5 on **60.36 pt** — §2.2's worked
+example, reached from a width **Excel** chose rather than from one this repository
 wrote down. That provenance is the whole reason these bytes are committed: `LAY/col-width-mdw` pins
 the same arithmetic on a hand-authored workbook, where the chain is checked against its own input.
 
@@ -107,6 +103,5 @@ width, which is already asserted, against an expectation that would have to be w
 Three of the seven would also assert it under a Normal font FS-06 §3 substitutes loudly, which is a
 different fixture's question.
 
-Neither the golden nor `-Verb read` can say the **96-dpi** table is right — the readings in these
-bytes are 168-dpi device pixels, and §3 of the record is the step that bridges the two. That step is
-held by `MdwCalibrationTests.The_table_is_exactly_the_rows_FS03_prints` against FS-03 §2.1 itself.
+The readings in these bytes are 168-dpi device pixels, which is what FS-03 §2.1 computes with; how wide Excel prints
+such a column is `LAY/printed-grid`'s question.

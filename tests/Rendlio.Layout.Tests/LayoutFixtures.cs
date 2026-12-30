@@ -99,7 +99,7 @@ internal static class LayoutFixtures
     internal const double DrawingColumnWidthChars = 10.7109375;
 
     /// <summary>Every column of <see cref="DrawingExtent"/> is this wide, in points.</summary>
-    internal const double DrawingColumnWidthPt = 56.25;
+    internal const double DrawingColumnWidthPt = OnPaper.TenCharsPt;
 
     /// <summary>
     /// <see cref="DrawingExtent"/>'s <c>sheetFormatPr/@defaultRowHeight</c>, in points — a stated
@@ -112,8 +112,8 @@ internal static class LayoutFixtures
     /// stops short of: a frame mapped through pagination (§6) onto the pages that hold it.
     /// </summary>
     /// <remarks>
-    /// Its grid is <see cref="DrawingExtent"/>'s, stated in the file for the same reason — 56.25 pt
-    /// columns and 20 pt rows, so every page rectangle below is arithmetic a reader can check
+    /// Its grid is <see cref="DrawingExtent"/>'s, stated in the file for the same reason — 60.36 pt
+    /// columns and 19.92 pt rows, so every page rectangle below is arithmetic a reader can check
     /// rather than a font measurement.
     /// </remarks>
     internal const string DrawingFramePages = "LAY/drawing-frame-pages";
@@ -129,10 +129,9 @@ internal static class LayoutFixtures
     /// it.
     /// </summary>
     /// <remarks>
-    /// Eighteen columns wide is not a round number picked for looks: at 56.25 pt each the area is
-    /// 1 012.5 pt, and FS-03 §5.3 step 5's largest integer <c>s</c> with one column strip on a
-    /// 511.2 pt printable body is <b>50</b> exactly — 511.2 / 0.50 = 1 022.4 pt admits the area and
-    /// 511.2 / 0.51 = 1 002.35 pt does not. So the sheet's scale is a consequence of its own
+    /// Eighteen columns of 60.36 pt are 1 086.48 pt, and FS-03 §5.3 step 5's largest integer <c>s</c>
+    /// with one column strip on a 510.36 pt page is <b>46</b> — 510.36 / 0.46 = 1 109.48 pt admits the
+    /// area and 510.36 / 0.47 = 1 085.87 pt does not. So the sheet's scale is a consequence of its own
     /// numbers and not an <c>@scale</c> this fixture asked for, which is what makes it evidence
     /// that §5.3's search reached layer 7.
     /// </remarks>
@@ -457,42 +456,42 @@ internal static class LayoutFixtures
     /// </para>
     /// <para>
     /// <b>Straddle.</b> The two-cell frame is <c>C30</c> → <c>E38</c> with every offset zero, so
-    /// its sheet rectangle is <c>(112.5, 580, 112.5, 160)</c>: x from column C's left edge
-    /// (2 × 56.25), y from row 30's top (29 × 20), two columns wide and eight rows tall. Row band 1
-    /// is rows 1–34 (680 pt fits the 684 pt body; 35 rows would be 700) and band 2 is rows 35–37,
-    /// so the frame is cut at sheet y = 680 — 100 pt of it on page 1 and the remaining 60 pt at the
-    /// top of page 2. The absolute frame is <c>(0, 40, 56.25, 40)</c>, wholly inside page 1's band
-    /// and outside page 2's.
+    /// its sheet rectangle is <c>(120.72, 577.68, 120.72, 159.36)</c>: x from column C's left edge
+    /// (2 × 60.36), y from row 30's top (29 × 19.92), two columns wide and eight rows tall. Row band 1
+    /// is rows 1–34 (677.28 pt fits the 683.16 pt page; 35 rows would be 697.2) and band 2 is rows
+    /// 35–37, so the frame is cut at sheet y = 677.28 — 99.6 pt of it on page 1 and the remaining
+    /// 59.76 pt at the top of page 2. The absolute frame is <c>(0, 40, 56.25, 40)</c>, as the file
+    /// states it, wholly inside page 1's band and outside page 2's.
     /// </para>
     /// <para>
-    /// <b>Scaled.</b> §5.3's fit search lands on <b>50</b> (<see cref="ScaledPrintAreaText"/>), so
-    /// the one-cell frame's sheet rectangle <c>(56.25, 20, 168.75, 80)</c> paints at half size,
-    /// offset from the block origin by half of its own sheet offset: x = 50.4 + 56.25/2, y = 54 +
-    /// 20/2.
+    /// <b>Scaled.</b> §5.3's fit search lands on <b>46</b> (<see cref="ScaledPrintAreaText"/>), so
+    /// the one-cell frame's sheet rectangle <c>(60.36, 19.92, 168.75, 80)</c> paints at that size,
+    /// offset from the page origin by as much of its own sheet offset: x = 50.4 + 0.46 × 60.36,
+    /// y = 54 + 0.46 × 19.92.
     /// </para>
     /// </remarks>
     internal static class FramePageRects
     {
-        /// <summary>The straddling frame on page 1 — its first 100 pt, ending at the break.</summary>
-        internal static IrRect StraddleFirstPage { get; } = new(162.9, 634.0, 112.5, 100.0);
+        /// <summary>The straddling frame on page 1 — its first five rows, ending at the break.</summary>
+        internal static IrRect StraddleFirstPage { get; } = new(171.12, 631.68, 120.72, 99.6);
 
         /// <summary>
         /// The same frame as its painter lays it out on page 1: FS-19 §10.1's "at full size", which
         /// the page's own block then cuts to <see cref="StraddleFirstPage"/>.
         /// </summary>
-        internal static IrRect StraddleFirstPageWhole { get; } = new(162.9, 634.0, 112.5, 160.0);
+        internal static IrRect StraddleFirstPageWhole { get; } = new(171.12, 631.68, 120.72, 159.36);
 
         /// <summary>Its twin on page 2, whose block cuts it to <see cref="StraddleSecondPage"/>.</summary>
-        internal static IrRect StraddleSecondPageWhole { get; } = new(162.9, -46.0, 112.5, 160.0);
+        internal static IrRect StraddleSecondPageWhole { get; } = new(171.12, -45.6, 120.72, 159.36);
 
-        /// <summary>The straddling frame on page 2 — its remaining 60 pt, at the body's top edge.</summary>
-        internal static IrRect StraddleSecondPage { get; } = new(162.9, 54.0, 112.5, 60.0);
+        /// <summary>The straddling frame on page 2 — its remaining three rows, at the body's top edge.</summary>
+        internal static IrRect StraddleSecondPage { get; } = new(171.12, 54.0, 120.72, 59.76);
 
         /// <summary>The absolute-anchored frame, whole, on page 1 and on no other page.</summary>
         internal static IrRect AbsoluteFirstPage { get; } = new(50.4, 94.0, 56.25, 40.0);
 
-        /// <summary>The one-cell frame on the fit-to-page sheet, at §5.3's <c>s = 50</c>.</summary>
-        internal static IrRect ScaledPage { get; } = new(78.525, 64.0, 84.375, 40.0);
+        /// <summary>The one-cell frame on the fit-to-page sheet, at §5.3's <c>s = 46</c>.</summary>
+        internal static IrRect ScaledPage { get; } = new(78.1656, 63.1632, 77.625, 36.8);
     }
 
     /// <summary>
@@ -569,15 +568,15 @@ internal static class LayoutFixtures
 
     /// <summary>
     /// §4.2's answer for <see cref="DrawingExtent"/> with clause (e) answered by
-    /// <see cref="DrawingAnchorBounds"/>: <c>A1:M16</c>.
+    /// <see cref="DrawingAnchorBounds"/>: <c>A1:M17</c>.
     /// </summary>
     /// <remarks>
     /// Both far edges are a frame's, and two different ones: the two-cell anchor owns column M, and the
-    /// absolute anchor owns row 16. The data block sits strictly inside, so neither edge can be produced
+    /// absolute anchor owns row 17, into which it reaches by a point. The data block sits strictly inside, so neither edge can be produced
     /// by (a).
     /// </remarks>
     internal static CellRange DrawingExtentExpected { get; } =
-        new(new CellRef(Row1: 1, Col1: 1), new CellRef(Row1: 16, Col1: 13));
+        new(new CellRef(Row1: 1, Col1: 1), new CellRef(Row1: 17, Col1: 13));
 
     /// <summary>The sheet a fixture declares.</summary>
     /// <param name="fixture">One of <see cref="All"/>.</param>
@@ -916,7 +915,7 @@ internal static class LayoutFixtures
                 PrintsWithSheet: true),
 
             // cNvPr/@hidden — FS-03 OPEN-50. Anchored Z30:AE40, so counting it would put the
-            // printed rectangle at A1:AD39 instead of A1:M16.
+            // printed rectangle at A1:AD39 instead of A1:M17.
             new DrawingFrame(
                 DrawingFrameKind.Picture,
                 GraphicFrameContent.None,
@@ -1032,14 +1031,14 @@ internal static class LayoutFixtures
         ]);
 
     /// <summary>
-    /// <see cref="DrawingFramePages"/>' second sheet: §5.3's fit search at <c>s = 50</c>, and a
+    /// <see cref="DrawingFramePages"/>' second sheet: §5.3's fit search at <c>s = 46</c>, and a
     /// frame no page holds.
     /// </summary>
     /// <remarks>
     /// <para>
     /// <c>fitToWidth="1"</c> with <c>fitToHeight="0"</c> — the height axis unconstrained, so
     /// <c>sY</c> is 100 and <c>s</c> is the width axis's answer alone. Eighteen 56.25 pt columns
-    /// against a 511.2 pt body make that answer <b>50</b> (<see cref="ScaledPrintAreaText"/>), and
+    /// against a 510.36 pt page make that answer <b>46</b> (<see cref="ScaledPrintAreaText"/>), and
     /// every coordinate of the one frame is halved by §5.3's closing paragraph.
     /// </para>
     /// <para>

@@ -29,7 +29,7 @@ namespace Rendlio.Layout.Tests;
 /// </remarks>
 public sealed class PaginationCultureInvarianceTests
 {
-    private static ResolvedFont Face => MdwCalibrationTests.Font(requested: "Calibri", used: "Carlito");
+    private static ResolvedFont Face => GridFonts.Font(requested: "Calibri", used: "Carlito");
 
     [Theory]
     [InlineData("tr-TR")]
@@ -53,9 +53,9 @@ public sealed class PaginationCultureInvarianceTests
         // Not vacuous: the two holes a culture-sensitive format would move are in the messages, and
         // the sheet really did reach every rule it was built to reach.
         invariant.Report.Warnings(LayoutWarnings.ColumnExceedsPrintableWidth).ShouldHaveSingleItem().Message
-            .ShouldBe("Column B (800.25 pt) exceeds printable width; clipped");
+            .ShouldBe("Column B (859.44 pt) exceeds printable width; clipped");
         invariant.Report.Warnings(LayoutWarnings.RowExceedsPrintableHeight).ShouldHaveSingleItem().Message
-            .ShouldBe("Row 1 (400 pt) exceeds printable height; clipped");
+            .ShouldBe("Row 1 (398.52 pt) exceeds printable height; clipped");
         invariant.Pages.Count.ShouldBe(21);
         invariant.Pages.ShouldAllBe(static page => page.Scale == 2.0);
         invariant.Report.Feature(Features.F_LAY_Breaks, FeatureStatus.Rendered).ShouldNotBeNull();

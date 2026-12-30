@@ -38,9 +38,9 @@ page fill, the body clip and four cells of text.
 ## The grid is stated, not measured
 
 `cols` covers columns 1–40 at `width="10.7109375"`, the number
-[`LAY/col-width-mdw`](../col-width-mdw/README.md) pins: with the Normal face's MDW at 7 px, FS-03 §2.2
-takes it to 75 px and then to **56.25 pt exactly**. `sheetFormatPr/@defaultRowHeight="20"` makes every
-row 20 pt (FS-03 §3.1). So `colX(n) = (n − 1) × 56.25` and `rowY(n) = (n − 1) × 20`, and every
+[`LAY/col-width-mdw`](../col-width-mdw/README.md) pins: FS-03 §2.2
+takes it to **60.36 pt** on paper. `sheetFormatPr/@defaultRowHeight="20"` with `customHeight="1"` makes every
+row 19.92 pt (FS-03 §3.1). So `colX(n) = (n − 1) × 60.36` and `rowY(n) = (n − 1) × 19.92`, and every
 rectangle below is arithmetic — the same reason
 [`LAY/drawing-extent`](../drawing-extent/README.md) states its grid.
 
@@ -58,17 +58,17 @@ word on one line, at §7.1's 7.2 pt left inset.
 
 | # | name | anchor | preset | fill | line | text | FS-19 | at phase 5 |
 |---|---|---|---|---|---|---|---|---|
-| 1 | `Rect Solid` | two-cell `A2:C5` | `rect` | `a:solidFill` 4472C4 | 12700 EMU, 1F3864 | `Rect` | §2, §4, §7 | drawn, body on top: one line, first baseline 74 + 3.6 + 10.4736 = **88.0736** on page 1; `F-LAY-shape` and `F-LAY-textbox` `rendered` |
+| 1 | `Rect Solid` | two-cell `A2:C5` | `rect` | `a:solidFill` 4472C4 | 12700 EMU, 1F3864 | `Rect` | §2, §4, §7 | drawn, body on top: one line, first baseline 73.92 + 3.6 + 10.4736 = **87.9936** on page 1; `F-LAY-shape` and `F-LAY-textbox` `rendered` |
 | 2 | `RoundRect Adjusted` | two-cell `D2:F5` | `roundRect`, `adj` 30000 | solid ED7D31 | 9525 EMU | — | §2.3 rule 2 | drawn at the stated adjust; `rendered` |
 | 3 | `Ellipse Dashed` | two-cell `G2:I5` | `ellipse` | `a:noFill` | 19050 EMU, `prstDash="dash"` | — | §4, §5 | stroke only, dash `[6 4.5]` = §5.1's `[4w 3w]`; `approximated` + **W4206** |
 | 4 | `Triangle` | two-cell `J2:L5` | `triangle` | solid 70AD47 | `a:noFill` inside `a:ln` | — | §5 | fill only — §5's "no stroke, whatever `@w` says"; `rendered` |
 | 5 | `RightArrow Adjusted` | two-cell `M2:O5` | `rightArrow`, `adj1` 40000 + `adj2` 60000 | solid FFC000 | — | — | §2.3 rule 2 | drawn at both adjusts; `rendered` |
 | 6 | `Star5` | **one-cell** at `A7`, `ext` 2143125 × 1016000 — `A7:C10` | `star5` | solid FF0000 | — | — | FS-03 §14 bullet 1 | drawn; `rendered`. The one outline here that does not touch all four edges of its box |
-| 7 | `Gradient Rect` | two-cell `D7:F10` | `rect` | `a:gradFill`, two stops `FFFFFF` → `4472C4`, `a:lin/@ang="5400000"` | — | — | §4's banding | **banded**: 32 horizontal strips, 2.5 pt each, `FCFDFE` at the top to `4774C5` at the bottom — each the stops at its band's centre, and each strip's `fillPath` reaching over the strip below it, which the next band then covers (§4: no page between two bands); `approximated` + **W4202** at 32 strips. Phase 4a drew it as one interim `A2B9E2` solid |
+| 7 | `Gradient Rect` | two-cell `D7:F10` | `rect` | `a:gradFill`, two stops `FFFFFF` → `4472C4`, `a:lin/@ang="5400000"` | — | — | §4's banding | **banded**: 32 horizontal strips, 2.49 pt each, `FCFDFE` at the top to `4774C5` at the bottom — each the stops at its band's centre, and each strip's `fillPath` reaching over the strip below it, which the next band then covers (§4: no page between two bands); `approximated` + **W4202** at 32 strips. Phase 4a drew it as one interim `A2B9E2` solid |
 | 8 | `Pattern Rect` | two-cell `G7:I10` | `rect` | `a:pattFill prst="pct50"` | — | — | §4's `pctN` arm | blended flat at §4.1's measured 32/64 → `808080`; `approximated` + **W4203** |
 | 9 | `Alpha Rect` | **absolute** `pos` (6429375, 1524000), `ext` 2143125 × 1016000 — `J7:L10` | `rect` | solid 4472C4 with `a:alpha val="50000"` | — | — | FS-03 §14 bullet 3, §4 | drawn `4472C480` — the alpha is the rgba's own byte; `rendered` |
-| 10 | `Styled Only` | two-cell `M7:O10` | `rect` | **no fill element at all** | **no `a:ln` at all** | `Styled` | §4's style matrix, §7.3's colour ladder | drawn from `fillStyleLst[2]` and `lnStyleLst[1]` at 0.5 pt, both at the reference's `accent1` (this theme's `windowText`, black); its body is white — the run states no colour, so §7.3's second rung, `fontRef idx="minor"`'s `lt1`, is the one that draws — one line, first baseline 174 + 3.6 + 10.4736 = **188.0736** on page 2; `F-LAY-shape` and `F-LAY-textbox` `rendered` |
-| 11 | `Cube Tier Two` | two-cell `A12:C15` | **`cube`** — outside §2.2's table | solid A5A5A5 | — | `Tier 2` | §2.1, §7 | outline **not drawn**; `F-LAY-shape` `unsupported` **and** `F-LAY-shape-geometry-other` `unsupported` + **W4201**. Its body still draws, in the box §7.1 gives a preset with no text rectangle: one line, first baseline 274 + 3.6 + 10.4736 = **288.0736** on page 1; `F-LAY-textbox` `rendered` |
+| 10 | `Styled Only` | two-cell `M7:O10` | `rect` | **no fill element at all** | **no `a:ln` at all** | `Styled` | §4's style matrix, §7.3's colour ladder | drawn from `fillStyleLst[2]` and `lnStyleLst[1]` at 0.5 pt, both at the reference's `accent1` (this theme's `windowText`, black); its body is white — the run states no colour, so §7.3's second rung, `fontRef idx="minor"`'s `lt1`, is the one that draws — one line, first baseline 173.92 + 3.6 + 10.4736 = **187.5936** on page 2; `F-LAY-shape` and `F-LAY-textbox` `rendered` |
+| 11 | `Cube Tier Two` | two-cell `A12:C15` | **`cube`** — outside §2.2's table | solid A5A5A5 | — | `Tier 2` | §2.1, §7 | outline **not drawn**; `F-LAY-shape` `unsupported` **and** `F-LAY-shape-geometry-other` `unsupported` + **W4201**. Its body still draws, in the box §7.1 gives a preset with no text rectangle: one line, first baseline 273.92 + 3.6 + 10.4736 = **287.1936** on page 1; `F-LAY-textbox` `rendered` |
 | 12 | `Hidden Rect` | two-cell `D12:F15`, `cNvPr/@hidden="1"` | `rect` | solid 000000 | — | — | §10.2 | **not drawn**; `F-LAY-shape` **`skipped`** |
 | 13 | `Unprinted Rect` | two-cell `G12:I15`, `clientData/@fPrintsWithSheet="0"` | `rect` | solid 7030A0 | — | — | §10.2 | **not drawn**; `F-LAY-shape` **`rendered`** with a `detail` — the standard says it does not print |
 | 14 | `Alternate Rect` | two-cell `J12:L15`, inside an `mc:AlternateContent` | `rect` | solid 00B0F0 | — | — | §1 | drawn, from the Fallback branch; `rendered` |
@@ -196,7 +196,7 @@ holding FS-03 §12's layer 1 (the page fill), the body clip frame, layer 6's fou
 **layer 7's thirteen drawn frames** — twelve outlines, and three text bodies on top of them, one of
 them on a frame whose outline is not drawn.
 
-The printed rectangle is **`A1:O15`** — fifteen columns of 56.25 pt is 843.75 pt, wider than a US
+The printed rectangle is **`A1:O15`** — fifteen columns of 60.36 pt is 905.4 pt, wider than a US
 Letter portrait body, so FS-03 §6.3 cuts it into two column strips — and every edge of it bar row 1
 belongs to a frame. Seven frames land on the first strip and six on the second, at the rectangles the
 table above states; `tests/Rendlio.Layout.Tests/ShapeRenderFixtureTests.cs` derives each of those

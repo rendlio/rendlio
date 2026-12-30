@@ -9,30 +9,29 @@ the footer trips, `F-LAY-hf-path` (`&Z`) and `F-LAY-hf-picture` (`&G`).
 
 ## Intent
 
-Two A4 portrait sheets with the Normal margins, one column, 15 pt rows (48 to a band):
+Two A4 portrait sheets with the Normal margins, one column, rows of one line (50 to a band):
 
 | sheet | pages | `oddHeader` | `oddFooter` |
 |---|---|---|---|
-| `Codes` | 3 (`A1:A100`) | `&L&"Cambria,Bold"&14Serif 14&"-,Regular"&11 &BB&B&II&I&C&P of &N (&P+1/&P-10)&R&D &T` | `&L&&&&literal⏎second line&C&UU&U &EE&E &SS&S &X2&X&Y2&Y&R&KFF0000red&K000000 &K01+000 &Qq &F &A&Z&G` |
+| `Codes` | 2 (`A1:A100`) | `&L&"Cambria,Bold"&14Serif 14&"-,Regular"&11 &BB&B&II&I&C&P of &N (&P+1/&P-10)&R&D &T` | `&L&&&&literal⏎second line&C&UU&U &EE&E &SS&S &X2&X&Y2&Y&R&KFF0000red&K000000 &K01+000 &Qq &F &A&Z&G` |
 | `Second` | 1 (`A1:A5`) | `&CSheet &A page &P of &N` | — |
 
 (⏎ is a literal LF, written `&#10;` in the part.) The second sheet exists so that `&N` — the
-document's physical four — can be told apart from a sheet's own page count, and so that `&A` changes.
+document's physical three — can be told apart from a sheet's own page count, and so that `&A` changes.
 
 What the first page of `Codes` prints, section by section, is the whole of §11.1 and §11.2 at M1:
 
 | section | runs | rules |
 |---|---|---|
 | header L | `Serif 14` in Caladea Bold 14 (FS-06 §3's Cambria substitute); ` ` in the default face at 11; `B` bold; `I` italic | rule 3 (`&"Family,Style"`, and `-` for the default family), rule 4 (`&14`, `&11`), rule 5 (`&B`, `&I` flip) |
-| header C | `1 of 4 (2/-9)` | `&P`, `&N`, `&P+1`, `&P-10` (digits greedy) |
+| header C | `1 of 3 (2/-9)` | `&P`, `&N`, `&P+1`, `&P-10` (digits greedy) |
 | header R | `1/1/2000 00:00:00` | `&D` and `&T` under `--deterministic`: the pinned 2000-01-01 through FS-02's short date (id 14), and 00:00:00 |
 | footer L | `&&literal` then `second line` on a second line | rule 2 (`&&`), rule 9 (LF) |
 | footer C | `U` underlined, `E` double-underlined, `S` struck, `2` superscript, `2` subscript, with spaces between | rule 5's other five toggles; FS-06 §7 for X/Y, FS-06 §8 for the rules drawn |
 | footer R | `red` in `FF0000`, then black ` K01+000 Qq input.xlsx Codes` | rule 6 (`&KFF0000`, `&K000000`; `&K01+000` is unparseable → literal minus `&`, **W3019**), rule 8 (`&Q` → `Qq`), `&F` (FS-09 `input.fileName`), `&A`, `&Z` (empty, **W3020**, `F-LAY-hf-path` unsupported), `&G` (nothing, **W3008**, `F-LAY-hf-picture` unsupported) |
 
-Pages 2 and 3 differ only in the center header — `2 of 4 (3/-8)`, `3 of 4 (4/-7)` — and the three
-warnings are raised **once for the sheet**, when its strings are tokenised, not once per page.
-`Second`'s one page prints `Sheet Second page 4 of 4`.
+Page 2 differs only in the center header — `2 of 3 (3/-8)` — and the three warnings are raised **once for the sheet**, when its strings are tokenised, not once per page.
+`Second`'s one page prints `Sheet Second page 3 of 3`.
 
 ## Provenance
 
@@ -90,9 +89,9 @@ nothing in the package is out of contract.
 `tests/Rendlio.Layout.Tests/HfFieldCodesFixtureTests.cs`, over the model FS-01 builds from the
 committed bytes:
 
-1. Four pages (3 + 1), every one carrying layer 8, and a valid IR 1.0 document.
+1. Three pages (2 + 1), every one carrying layer 8, and a valid IR 1.0 document.
 2. Page 1's layer-8 runs are the eighteen strings of the table above, in §11.4's order.
-3. Pages 2 and 3 count on; page 4 reads `Sheet Second page 4 of 4`.
+3. Page 2 counts on; page 3 reads `Sheet Second page 3 of 3`.
 4. Sizes (14, 11, 2/3 × 11 for X/Y), faces (Caladea 700; Carlito 400, 700, 400 italic, dense in
    first-use order), colours (`FF0000`, then black), the super/subscript baselines and the four
    decoration rectangles.
@@ -108,10 +107,10 @@ committed bytes:
 
 ## Expectation at this milestone
 
-`expected.ir.json` is the canonical IR (FS-08 §6) of the workbook as laid out today: four pages,
+`expected.ir.json` is the canonical IR (FS-08 §6) of the workbook as laid out today: three pages,
 each FS-03 §12's layer 1, the `save`/`clipRect`/`restore` frame holding **layer 6** (§8's cell
-content) — five `text` ops for the workbook's five cells with a value, one on each of pages 1, 2 and
-4 and two on page 3 — and layer 8 outside that frame, the runs above with their `fillRect`
+content) — five `text` ops for the workbook's five cells with a value, two on each of pages 1 and 2
+and one on page 3 — and layer 8 outside that frame, the runs above with their `fillRect`
 decorations, over a four-face `fonts[]`. Layers 2 (§7's gridlines) and 5 (§9's borders) are
 implemented; this workbook declares neither printed gridlines nor a border, so they contribute
 nothing here. Layer 3 (§12's cell fills) is implemented as well, and this workbook declares no

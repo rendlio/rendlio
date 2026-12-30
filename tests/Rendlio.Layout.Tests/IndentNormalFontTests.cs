@@ -7,27 +7,11 @@ using static Rendlio.Layout.Tests.TestSheets;
 namespace Rendlio.Layout.Tests;
 
 /// <summary>
-/// FS-03 §8.4's indent unit at the seam OPEN-2's rig run moved it to: the advance is the workbook's
-/// <c>Normal</c> font's, and the <c>Normal</c> font is the record <c>cellStyleXfs</c> names through
-/// <see cref="StyleTable.DefaultFontId"/> — not font slot 0, and not the cell's own.
+/// FS-03 §8.4's indent unit is three spaces of the workbook's own font, the first of its list, and not of the
+/// cell's.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>A workbook of this shape rather than a fixture, because no fixture can separate the three
-/// readings.</b> Every committed LAY package states <c>Normal</c> = font 0, so on all of them "the
-/// Normal font", "font slot 0" and — wherever the cells are in Normal — "the cell's own font" name
-/// one record and an implementation reading any of the three passes.
-/// <c>LAY/indent-units</c> separates the last (its rows carry three different cell fonts and the
-/// rig measured one unit across them, which is what
-/// <c>IndentUnitsFixtureTests.The_three_rows_measure_ONE_unit_although_their_three_advances_differ</c>
-/// holds), and nothing in this tree separates the first two. This class is that workbook: the cells
-/// carry font slot 0 at twice the Normal size, and the <c>Normal</c> style names slot 1.
-/// </para>
-/// <para>
-/// Driven at <see cref="CellContentLayout"/>'s own boundary, on the model of
-/// <see cref="CellContentLinesTests"/> — the pass takes the rect §2 and §3 resolved, so a case here
-/// can state a wide cell without a grid that produces one.
-/// </para>
+/// A workbook of this shape rather than a fixture: the cells carry a font of twice the size, in another slot.
 /// </remarks>
 public sealed class IndentNormalFontTests
 {
@@ -37,11 +21,8 @@ public sealed class IndentNormalFontTests
     /// <summary>Tall enough for one line of the larger of the two fonts.</summary>
     private const double HeightPt = 60.0;
 
-    /// <summary>The <c>fonts</c> slot the cells carry — deliberately not the one <c>Normal</c> names.</summary>
-    private const int CellFontId = 0;
-
-    /// <summary>The slot <c>Normal</c> names, through the <c>cellStyleXfs</c> record its style is.</summary>
-    private const int NormalFontId = 1;
+    /// <summary>The <c>fonts</c> slot the cells carry: not the first.</summary>
+    private const int CellFontId = 1;
 
     /// <summary>The Normal size every LAY fixture declares, so the advance measured here is theirs.</summary>
     private const double NormalSizePt = LayoutEngineRun.NormalSizePt;
@@ -51,26 +32,6 @@ public sealed class IndentNormalFontTests
 
     /// <summary>The indent the measured cell states; two units, so a factor error shows as one.</summary>
     private const int IndentUnits = 2;
-
-    [Fact]
-    public void The_normal_cell_font_is_the_one_the_default_font_id_names_and_not_slot_zero()
-    {
-        // CellFonts.Normal reaches the record through StyleTable.DefaultFontId — the id the Normal
-        // style's cellStyleXf carries — rather than through the literal 0, because a workbook may
-        // order its font records however it likes. That distinction is invisible on every fixture
-        // in the tree, so it is made here.
-        var report = new ReportBuilder(LayoutEngineRun.Messages);
-        using var text = TextStage.Create(report);
-
-        StyleTable styles = Table(Indented(IndentUnits));
-        var fonts = new CellFonts(styles, text.Fonts, LayoutEngineRun.NormalFace, NormalSizePt);
-
-        // Not vacuous: the two ids address two different records, and the route under test is the
-        // one thing that tells them apart.
-        styles.DefaultFontId.ShouldBe(NormalFontId);
-        fonts.Normal.SizePt.ShouldBe(NormalSizePt);
-        fonts.Of(CellFontId).SizePt.ShouldBe(CellSizePt);
-    }
 
     [Fact]
     public void One_indent_unit_is_measured_on_the_normal_font_and_not_on_the_cells()
@@ -84,7 +45,8 @@ public sealed class IndentNormalFontTests
         // Not vacuous: an indent of no width would leave the two pens equal and say nothing.
         indentPt.ShouldBeGreaterThan(0.0);
 
-        double normalUnit = LayoutConstants.IndentSpaceAdvances * SpaceAdvanceAt(NormalSizePt);
+        double normalUnit = LayoutConstants.IndentSpaceAdvances
+            * Math.Round(SpaceAdvanceAt(NormalSizePt) / PrintedGrid.PrinterPixelPt) * PrintedGrid.PrinterPixelPt;
         double cellUnit = LayoutConstants.IndentSpaceAdvances * SpaceAdvanceAt(CellSizePt);
 
         // The control that gives the line below its force: the two units really are different
@@ -178,26 +140,23 @@ public sealed class IndentNormalFontTests
         };
 
     /// <summary>
-    /// A workbook whose <c>Normal</c> style names font slot <see cref="NormalFontId"/> while its one
-    /// <c>xf</c> names slot <see cref="CellFontId"/>.
+    /// A workbook whose one <c>xf</c> names slot <see cref="CellFontId"/>.
     /// </summary>
     /// <param name="format">The <c>cellXfs</c> entry the cell carries.</param>
     /// <returns>The table.</returns>
     /// <remarks>
-    /// The <c>cellStyleXfs</c> record is where the default font id comes from (FS-01 §6.1), so it is
-    /// the half that has to name slot 1 for <see cref="StyleTable.DefaultFontId"/> to be 1. Both
-    /// records state a size and no face, so the two fonts differ in exactly one property and the
+    /// Both records state a size and no face, so the two fonts differ in exactly one property and the
     /// advance is the only thing that can separate them.
     /// </remarks>
     private static StyleTable Table(CellFormat format) => new(
         [format],
-        namedFormats: [CellFormat.Default with { FontId = NormalFontId }],
+        namedFormats: [CellFormat.Default],
         namedStyles: [new NamedCellStyle("Normal", StyleXfId: 0, BuiltInId: StyleTable.NormalBuiltInId)],
         numberFormats: new Dictionary<int, string>(),
         fonts:
         [
-            FontRecord.Default with { SizePt = CellSizePt },
             FontRecord.Default with { SizePt = NormalSizePt },
+            FontRecord.Default with { SizePt = CellSizePt },
         ],
         fills: [Fill.None],
         borders: [BorderRecord.None],

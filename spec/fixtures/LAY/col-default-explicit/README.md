@@ -2,7 +2,7 @@
 
 **Exercises:** FS-03 §2.3 **branch 1** — the default column width a sheet gets when it *does* state
 `@defaultColWidth`: `px(w)` per §2.2, taken verbatim, with **no** multiple-of-8 rounding and **no**
-`+5` padding.
+padding.
 
 **Registered under:** `F-LAY-col-default` (FS-03, **M1**).
 
@@ -13,7 +13,7 @@ branches of §2.3 do different arithmetic on purpose:
 
 | what the package says | why |
 |---|---|
-| Normal cell style → font 0 → `<name val="Calibri"/>`, `<sz val="11"/>` | MDW 7, so both branches are computed at the same MDW and only the branch differs |
+| Normal cell style → font 0 → `<name val="Calibri"/>`, `<sz val="11"/>` | the grid font of `col-default-base`, so that only the branch differs |
 | `<sheetFormatPr defaultRowHeight="15" defaultColWidth="10"/>` | branch 1's trigger, and a round number chosen so that both of the omitted operations are visible in the answer |
 | **no `cols` element at all** | a stated width would shadow the default, and §2.4 step 4 would never be reached |
 | two inline-string cells on one row | so a human opening the file sees two default-width columns |
@@ -23,33 +23,19 @@ visible:
 
 | reading | result | which rule it would be following |
 |---|---|---|
-| `px(10)` — correct | **70 px** | §2.3 step 1 |
-| `px(10)` then round up to a multiple of 8 | 72 px | branch 2's quantization, wrongly applied here |
-| stored width of a 10-character column, then `px` | 75 px | branch 2's `+5` padding, wrongly applied here |
+| `px(10)` — correct | **130 px** | §2.3 step 1 |
+| `px(10)` then round up to a multiple of 8 | 136 px | branch 2's quantization, wrongly applied here |
+| stored width of a 10-character column, then `px` | 139 px | branch 2's padding, wrongly applied here |
 
 Three answers, none within a rounding of another. A fixture whose default happened to be a multiple
 of 8 would pass all three readings.
 
 ## Ground truth
 
-**FS-03 §2.2's formula, at FS-03 §2.1 step 2's own MDW. Not an observation of Excel.**
-
-```
-256 × 10           = 2560
-Truncate(128 / 7)  = 18
-(2560 + 18) / 256  = 10.0703125
-10.0703125 × 7     = 70.4921875   → Truncate → 70 px
-70 × 0.75          = 52.5 pt
-```
-
-§2.3 step 1 is explicit about the two omissions, and the FS says why: *"the stored value is used
-verbatim; note it deliberately contains no +5 padding — this asymmetry is the file format's, not
-ours."* So a `@defaultColWidth` is **not** in the same units as a `col/@width`: a stored `col/@width`
-already has the writer's 5 px folded in (§2.2), and this attribute does not. Reconciling the two
-would widen every column of every workbook that states the attribute.
-
-MDW 7 is the Calibri 11 row of FS-03 §2.1 step 2's calibration table; the ground-truth caveat in
-[`col-width-mdw/README.md`](../col-width-mdw/README.md#ground-truth) applies here too.
+**Excel's own print** (16.0.20625): 130 px on the display, 470 on the printer, **56.4 pt**. FS-03 §2.3 step 1
+is explicit about the two omissions, and says why: the stored value is used verbatim, and the asymmetry is the
+file format's, not ours. A stored `col/@width` already has the writer's padding folded in (§2.2), and this
+attribute does not. Reconciling the two would widen every column of every workbook that states the attribute.
 
 ## Provenance
 
@@ -62,11 +48,8 @@ Six parts, no theme part, `CT_Worksheet`'s required sequence — see
 ### Desktop Excel's verdict
 
 Recorded in [`spec/excel-verdicts.json`](../../../excel-verdicts.json) against the committed bytes.
-**What was observed, and only that:** `fixture-verdicts probe` opened these bytes in desktop Excel
-16.0.20326 and the package loaded with no repair prompt. Nothing was read back out of Excel — every
-width and height in this file is FS-03's arithmetic rather than an Excel reading, and deriving
-Excel's MDW from stored widths is FS-03 OPEN-1's rig work, tabled in
-the unpublished oracle-probe record FS-03-open-1-mdw.
+`fixture-verdicts probe` opened these bytes in desktop Excel 16.0.20326 and the package loaded with no
+repair prompt.
 
 Nothing in the package is out of contract.
 
@@ -75,24 +58,19 @@ Nothing in the package is out of contract.
 `tests/Rendlio.Layout.Tests/SheetGridTests.cs` — `ColDefaultExplicit_takes_defaultColWidth_verbatim_through_px`:
 
 1. The committed markup states `@defaultColWidth="10"` and no `cols` element.
-2. `SheetGrid.DefaultColWidthPt` is `52.5`, and every column of the grid carries it, none hidden.
+2. `SheetGrid.DefaultColWidthPt` is 56.4, and every column of the grid carries it, none hidden.
 
 `tests/Rendlio.Layout.Tests/GridMathTests.cs` — `An_explicit_default_column_width_takes_section_2_2_verbatim`
-is where the fixture's choice of `10` pays off: it asserts `70`, and then **computes the two wrong
-answers** (`72` through the quantization, `75` through the padding) so a failure names which rule
-leaked across the branch. `An_explicit_default_column_width_beats_a_stated_baseColWidth` pins the
-ordering of §2.3's two steps by giving one sheet both attributes.
+is where the fixture's choice of `10` pays off: it computes the two wrong answers beside the right one, so a
+failure names which rule leaked across the branch.
 
 ## Expectation at this milestone
 
 **`expected.ir.json` is here** — the deferral this section used to record was closed by §12's page
 assembly (RE-657), which backfilled the golden for this row and the four others FS-03's Fixtures
 section deferred with it. One US Letter page of 12 ops: §12's layer 1, the body clip frame, and layer
-6's two cells inside §8.10's wrappers. The second cell's `xPt` is **104.4** — the left margin (50.4)
-plus one presence-path column (52.5) plus §8.1's 1.5 pt inset — which is what makes the golden
-disagree, visibly and by 4.5 pt, with the absence path `LAY/col-default-base` pins at 99.9. The 49.5
-pt clip widths are the same column measured again as `52.5 − 2 × 1.5`. Neither row is grown by §3.2
-(no `F-LAY-row-auto` occurrence), so **OPEN-3** cannot re-baseline it.
+6's two cells inside §8.10's wrappers. The second cell stands one column of 56.4 pt to
+the right of the first, where `LAY/col-default-base` has 52.08.
 See [`col-width-mdw/README.md`](../col-width-mdw/README.md#expectation-at-this-milestone).
 
 No W-code: FS-03 §2 defines no `W3xxx` row. The occurrence is `F-LAY-col-default`, `rendered`, once

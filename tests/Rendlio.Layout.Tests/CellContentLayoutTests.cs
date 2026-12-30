@@ -1,6 +1,5 @@
 using Rendlio.Ir;
 using Rendlio.Model;
-using Rendlio.NumberFormats;
 using Rendlio.Ooxml;
 using Rendlio.Report;
 using Rendlio.Text;
@@ -31,10 +30,10 @@ public sealed class CellContentLayoutTests
     private const string OpenRow = "OPEN-46";
 
     /// <summary>A column narrow enough that a five-digit number's formatted width exceeds it.</summary>
-    private const double NarrowChars = 3.7109375;
+    private const double NarrowChars = 3.45;
 
     /// <summary>What <see cref="NarrowChars"/> resolves to at MDW 7: 26 px, 19.5 pt.</summary>
-    private const double NarrowWidthPt = 19.5;
+    private const double NarrowWidthPt = 19.56;
 
     /// <summary>§8.1's <c>wIn</c> for that column — 16.5 pt, read off the section's own arithmetic.</summary>
     private static readonly double NarrowInnerWidth = ContentGeometry.InnerWidth(NarrowWidthPt);
@@ -104,21 +103,6 @@ public sealed class CellContentLayoutTests
     private const double ShrinkIndentProbe = 1234.0;
 
     /// <summary>
-    /// The value the §8.1 budget-plus-indent pair puts in the narrow column: three digits, 16.726 pt
-    /// against a 16.5 pt box. That is 0.226 pt over on a 5.5752 pt digit, so §8.1's budget rescues it
-    /// flush — and the same cell one indent unit in would be clipped past a whole digit, which is the
-    /// pair.
-    /// </summary>
-    private const double BudgetIndentProbe = 123.0;
-
-    /// <summary>
-    /// The indent that pair states — <b>one</b> unit, which at 7.460 pt is already wider than the
-    /// 5.5752 pt digit §8.10 would take off the leading edge, so a second unit would add nothing to
-    /// what the test says.
-    /// </summary>
-    private const int BudgetIndentUnits = 1;
-
-    /// <summary>
     /// A code whose display is <b>two</b> stretches of text with an FS-02 §17 skip between them — the
     /// one shape that makes §8.5 step 2 run twice on one cell.
     /// </summary>
@@ -129,13 +113,13 @@ public sealed class CellContentLayoutTests
     /// </remarks>
     private static readonly IReadOnlyDictionary<int, string> DividedByASkip = new Dictionary<int, string>
     {
-        [SkipFormatId] = "\"a b c d e f \"_" + SkipSubject + "\"g h i j k l \"0",
+        [SkipFormatId] = "\"a b c d e f \"_" + SkipSubject + "\"g h i j k l \"@",
     };
 
     /// <summary>The same characters in one stretch — <see cref="DividedByASkip"/>'s control.</summary>
     private static readonly IReadOnlyDictionary<int, string> UndividedBySkip = new Dictionary<int, string>
     {
-        [SkipFormatId] = "\"a b c d e f g h i j k l \"0",
+        [SkipFormatId] = "\"a b c d e f g h i j k l \"@",
     };
 
     [Fact]
@@ -177,39 +161,17 @@ public sealed class CellContentLayoutTests
     }
 
     [Fact]
-    public void A_wrapped_or_turned_cell_is_never_hashed_and_a_shrink_cell_is_hashed_only_when_no_size_fits()
+    public void A_wrapped_number_is_hashed_like_any_other_and_a_shrunk_one_is_not()
     {
-        // §8.1's preconditions: "not wrapped, upright, no shrink-that-fits". The last is an answer §8.7
-        // supplies and not a flag on the alignment — a cell whose number the shrink search can size
-        // down is drawn small, and one whose number will not fit at any size §8.7 will draw is
-        // hashed like any other. Both arms of that clause, at the seam:
-        CellContentLayout.HashRuleApplies(CellAlignment.Default, shrinkThatFits: false).ShouldBeTrue();
-        CellContentLayout
-            .HashRuleApplies(CellAlignment.Default with { WrapText = true }, shrinkThatFits: false)
-            .ShouldBeFalse();
-        foreach (int rotation in (int[])[1, 45, 90, 91, 180, CellAlignment.StackedRotation])
-        {
-            CellContentLayout
-                .HashRuleApplies(CellAlignment.Default with { TextRotation = rotation }, shrinkThatFits: false)
-                .ShouldBeFalse(FormattableString.Invariant($"@textRotation={rotation}"));
-        }
-
-        CellContentLayout
-            .HashRuleApplies(CellAlignment.Default with { ShrinkToFit = true }, shrinkThatFits: true)
-            .ShouldBeFalse();
-        CellContentLayout
-            .HashRuleApplies(CellAlignment.Default with { ShrinkToFit = true }, shrinkThatFits: false)
-            .ShouldBeTrue();
-
+        // Measured: Excel divides no number, and one too wide for a wrapping cell prints as hashes.
         (IrTextOp wrapped, _) = OneOp(
             Number("A1", 123456789012345.0),
             Xf() with { Alignment = CellAlignment.Default with { WrapText = true } });
 
-        wrapped.Unicode.ShouldNotContain("#");
+        wrapped.Unicode.ShouldAllBe(static character => character == '#');
 
-        // And through the engine: the same fifteen digits in the same narrow column, now with
-        // shrinkToFit. §8.7 finds a size that carries them, so the cell keeps its digits — the arm
-        // that hashed before §8.7 could be asked.
+        // The same fifteen digits in the same narrow column, now with shrinkToFit. §8.7 finds a size
+        // that carries them, so the cell keeps its digits.
         (IrTextOp shrunk, _) = OneOp(Number("A1", 123456789012345.0), ShrinkXf());
 
         shrunk.Unicode.ShouldNotContain("#");
@@ -512,40 +474,6 @@ public sealed class CellContentLayoutTests
             OneOp(Wide(), Xf(numberFormatId: 164), numberFormats: codes).Op.Unicode;
     }
 
-    [Theory]
-    [InlineData(false, 4.0, "7---")]
-    [InlineData(true, 4.0, "####")]
-    [InlineData(true, 0.0, "7---")]
-    public void The_fill_expands_over_whatever_the_hash_rule_left(bool hashes, double hashAdvance, string expected)
-    {
-        // §17's own order over a display that carries both a fill and a fixed segment: rules 1–4
-        // first, then the Fill paragraph (which §17 does not number — there is no rule 5). The third
-        // row is the one that needs stating: rule 4 divides by adv('#'), and the hash step refuses a
-        // non-positive advance rather than hand the resolver a contract violation, so it answers
-        // with the display it was given — which still carries its `*` fill. `Pieces.Of` refuses an
-        // unresolved fill, so that answer is only safe because the fill expands over whatever rule 4
-        // left rather than as its alternative.
-        //
-        // Stated as arithmetic and not as a workbook because no workbook reaches the third row: `#`
-        // measures 5.478 pt on Carlito and 6.809 pt on Caladea, every family resolves to one of the
-        // two, and both cover it — so only a --fonts-dir face could get there. That is the premise
-        // the hash step's own remarks assert, and this is where it is checked.
-        IReadOnlyList<OutSegment> display = [new OutText("7"), new OutFill('-')];
-
-        IReadOnlyList<OutSegment> resolved = CellContentLayout.WidthRules(
-            display,
-            hashes,
-            NarrowInnerWidth,
-            character => character == '#' ? hashAdvance : 4.0);
-
-        // Nothing unresolved survives on any row, whichever way the guard went.
-        resolved.ShouldNotContain(static segment => segment is OutFill);
-
-        // `7---`: W = 4 for the digit, so floor((16.505 − 4) / 4) = 3 copies. `####`: rule 4's
-        // max(1, floor(16.5 / 4)) = 4 repeats, replacing the display and its fill with it.
-        string.Concat(resolved.OfType<OutText>().Select(static text => text.Text)).ShouldBe(expected);
-    }
-
     [Fact]
     public void A_zero_advance_character_is_measured_as_zero_which_is_what_makes_dropping_the_fill_exact()
     {
@@ -602,8 +530,8 @@ public sealed class CellContentLayoutTests
     public void An_error_and_a_boolean_too_wide_for_their_column_are_hashed_like_a_number()
     {
         // FS-02 §17 rule 1: Excel prints `##` for #DIV/0! and for TRUE in a column of three characters.
-        OneOp(Error("A1"), Xf()).Op.Unicode.ShouldBe("###");
-        OneOp(new Cell(Ref("A1"), new ModelValue.Boolean(true), XfIndex: 0, Formula: null), Xf()).Op.Unicode.ShouldBe("###");
+        OneOp(Error("A1"), Xf()).Op.Unicode.ShouldBe("##");
+        OneOp(new Cell(Ref("A1"), new ModelValue.Boolean(true), XfIndex: 0, Formula: null), Xf()).Op.Unicode.ShouldBe("##");
     }
 
     [Fact]
@@ -617,7 +545,7 @@ public sealed class CellContentLayoutTests
         Turned(45, Number("A1", 1234567)).ShouldBeLessThan(Turned(45, TestSheets.Text("A1", "1234567")));
         CompatibilityReport slanted = Report(Number("A1", 1234567), Format(45));
         slanted.Feature(Features.F_NUM_HashFill, FeatureStatus.Approximated).ShouldNotBeNull()
-            .Detail.ShouldBe(CellContentLayout.HashApproximatedDetail);
+            .Detail.ShouldBe(CellContentLayout.SlantedHashDetail);
 
         static CellFormat Format(int rotation) => Xf() with
         {
@@ -642,16 +570,11 @@ public sealed class CellContentLayoutTests
     }
 
     [Fact]
-    public void A_hard_break_records_F_LAY_wrap_even_where_the_cell_never_asked_to_wrap()
+    public void A_hard_break_in_a_cell_that_does_not_wrap_is_nothing()
     {
-        // §8.5 is "Wrapping and line breaking" and its step 1 is the hard break, so the id covers a
-        // cell divided at an LF with wrapText=0. That division is provisional under OPEN-7 and is
-        // `rendered` all the same — the disposition F-LAY-indent already takes under OPEN-2, because
-        // what the row leaves open is which behaviour Excel has and not whether this one is faithful.
-        Status(TestSheets.Text("A1", "a\nb"), Xf(), Features.F_LAY_Wrap).ShouldBe(FeatureStatus.Rendered);
-
-        // The control: an undivided cell that never asked to wrap has no §8.5 decision to record.
-        Status(TestSheets.Text("A1", "ab"), Xf(), Features.F_LAY_Wrap).ShouldBeNull();
+        // Measured: it ends no line and takes no width (§8.5), so there is no decision to record.
+        OneOp(TestSheets.Text("A1", "a\nb"), Xf()).Op.Unicode.ShouldBe("ab");
+        Status(TestSheets.Text("A1", "a\nb"), Xf(), Features.F_LAY_Wrap).ShouldBeNull();
     }
 
     [Fact]
@@ -961,17 +884,17 @@ public sealed class CellContentLayoutTests
         IReadOnlyList<IrTextOp> divided =
         [
             .. Ops(
-                TestSheets.Text("A1", "one\ntwo"),
+                TestSheets.Text("A1", "a\nb"),
                 Xf(numberFormatId: SkipFormatId) with
                 {
-                    Alignment = CellAlignment.Default with { Horizontal = HorizontalAlignment.Right },
+                    Alignment = CellAlignment.Default with { Horizontal = HorizontalAlignment.Right, WrapText = true },
                 },
                 numberFormats: code)
                 .OfType<IrTextOp>(),
         ];
 
         // The skip draws nothing, so the division is the two lines the text states and no more.
-        divided.Select(static op => op.Unicode).ShouldBe(["one", "two"]);
+        divided.Select(static op => op.Unicode).ShouldBe(["a", "b"]);
 
         (Right(divided[0]) - Right(divided[1])).ShouldBe(subject, LayoutConstants.Eps);
     }
@@ -1018,7 +941,7 @@ public sealed class CellContentLayoutTests
         // final unit puts the line outside the box with no division able to take it back — the
         // companion theory below is that case, and it is `approximated`.
         CompatibilityReport report = Report(
-            Number("A1", 7.0),
+            TestSheets.Text("A1", "7"),
             Xf(numberFormatId: SkipFormatId) with
             {
                 Alignment = CellAlignment.Default with { WrapText = true },
@@ -1031,11 +954,10 @@ public sealed class CellContentLayoutTests
 
     [Theory]
     // Trailing — the skips glue onto the line the stretch's last break opened.
-    [InlineData("\"a b c ab\"_" + SkipSubjectText + "\"g h\"0")]
-    [InlineData("\"a b c d e f \"_" + SkipSubjectText + "_" + SkipSubjectText + "\"g h i j k l \"0")]
+    [InlineData("\"a b c ab\"_" + SkipSubjectText + "\"g h\"@")]
+    [InlineData("\"a b c d e f \"_" + SkipSubjectText + "_" + SkipSubjectText + "\"g h i j k l \"@")]
     // Leading — the skips are already on the line the stretch's first unit is placed on.
-    [InlineData("_" + SkipSubjectText + "\"c\"0")]
-    [InlineData("_" + SkipSubjectText + "\"a b c ab\"0")]
+    [InlineData("_" + SkipSubjectText + "_" + SkipSubjectText + "\"c\"@")]
     public void A_skip_that_puts_the_line_it_shares_with_text_over_the_box_is_approximated(string code)
     {
         // FS-03 OPEN-41 arm (d), and the one deviation §8.5 owns. BOTH ENDS OF A STRETCH ARE HERE,
@@ -1064,27 +986,20 @@ public sealed class CellContentLayoutTests
         // mapped row by row, which would only be this comment restated as data.
         IReadOnlyList<(double Left, double Right)> spilled =
         [
-            .. new[] { HorizontalAlignment.General, HorizontalAlignment.Left }
+            .. new[] { HorizontalAlignment.Right, HorizontalAlignment.Left }
                 .SelectMany(horizontal => WrappedLines(codes, horizontal))
                 .Where(line =>
                     line.Left < innerLeft - LayoutConstants.Eps
                     || line.Right > innerLeft + NarrowInnerWidth + LayoutConstants.Eps),
         ];
 
-        // And this is what separates it from §8.5 step 2's own overflow clause, which licenses "a
-        // single break-unit WIDER THAN THE LINE". At least one spilled line's GLYPHS span less than
-        // the box — measured from the drawn ops, not transcribed — and a §17 skip draws nothing, so
-        // on that line the only thing that can have carried it out of the cell is a skip's pen
-        // movement. Nothing in §8.5 licenses that.
-        //
-        // At least one and not every one, deliberately: a display may hold both kinds at once. The
-        // last row's final line is 16.62 pt of text in a 16.50 pt box with no skip on it at all —
-        // genuinely step 2's clause, genuinely `rendered`'s business — and demanding that every
-        // spilled line be skip-caused would make this theory fail on a licensed overflow.
+        // A spilled line's GLYPHS span less than the box — measured from the drawn ops, not transcribed —
+        // and a §17 skip draws nothing, so the only thing that can have carried it out of the cell is a
+        // skip's pen movement. Nothing in §8.5 licenses that.
         spilled.ShouldContain(line => line.Right - line.Left < NarrowInnerWidth);
 
         CompatibilityReport report = Report(
-            Number("A1", 7.0),
+            TestSheets.Text("A1", "7"),
             Xf(numberFormatId: SkipFormatId) with
             {
                 Alignment = CellAlignment.Default with { WrapText = true, Horizontal = HorizontalAlignment.Left },
@@ -1107,7 +1022,7 @@ public sealed class CellContentLayoutTests
         // the alignment would be a defect in this check rather than a fact about the cell.
         Status(
             Report(
-                Number("A1", 7.0),
+                TestSheets.Text("A1", "7"),
                 Xf(numberFormatId: SkipFormatId) with
                 {
                     Alignment = CellAlignment.Default with { WrapText = true },
@@ -1115,37 +1030,6 @@ public sealed class CellContentLayoutTests
                 codes: codes),
             Features.F_LAY_Wrap)
             .ShouldBe(FeatureStatus.Approximated);
-    }
-
-    [Fact]
-    public void A_skip_behind_a_unit_already_wider_than_the_box_is_still_rendered()
-    {
-        // The other side of the boundary the theory above sits on, and the reason the deviation is
-        // detected by TWO comparisons rather than one.
-        //
-        // Here the line the skip stands on is over the box already, before the skip is on it: its
-        // text is one break-unit wider than any line, which is exactly what §8.5 step 2 says to place
-        // "alone and overflow (clipped by §8.10)". A faithful rendering of a stated rule earns no
-        // entry (FS-00 §3 R2), and the skip riding along on a line the section already licensed does
-        // not turn the licence off — so this cell stays `rendered` while the theory's are not.
-        var code = new Dictionary<int, string> { [SkipFormatId] = "\"elephantine\"_" + SkipSubjectText + "0" };
-
-        // Not vacuous in either direction: the unit really is wider than the box on its own (so the
-        // first comparison is what rejects it), and a skip really does follow it (so the reservation
-        // is non-zero and the check is actually reached).
-        Advance(TestSheets.Text("A1", "elephantine"), Xf()).ShouldBeGreaterThan(NarrowInnerWidth);
-        Advance(TestSheets.Text("A1", SkipSubject.ToString()), Xf()).ShouldBeGreaterThan(0.0);
-
-        CompatibilityReport report = Report(
-            Number("A1", 7.0),
-            Xf(numberFormatId: SkipFormatId) with
-            {
-                Alignment = CellAlignment.Default with { WrapText = true },
-            },
-            codes: code);
-
-        Status(report, Features.F_LAY_Wrap).ShouldBe(FeatureStatus.Rendered);
-        LayoutCodes(report).ShouldBeEmpty();
     }
 
     [Fact]
@@ -1158,8 +1042,8 @@ public sealed class CellContentLayoutTests
         //
         // The subject is a wide capital and the stretch is one unbreakable word far wider than the
         // room the skip leaves, so this is the arm that would produce one.
-        var leading = new Dictionary<int, string> { [SkipFormatId] = "_" + SkipSubject + "\"elephantine\"0" };
-        var plain = new Dictionary<int, string> { [SkipFormatId] = "\"elephantine\"0" };
+        var leading = new Dictionary<int, string> { [SkipFormatId] = "_" + SkipSubject + "\"elephantine\"@" };
+        var plain = new Dictionary<int, string> { [SkipFormatId] = "\"elephantine\"@" };
 
         // Not vacuous: the word does not fit what the skip leaves, which is the condition the seam
         // rule fires on.
@@ -1464,163 +1348,6 @@ public sealed class CellContentLayoutTests
         // §8.10 skips the wrapper for a cell whose content provably fits, so the page's only clip is
         // §12's page-body frame — the second thing either divergence would break.
         ops.OfType<IrClipRectOp>().Count().ShouldBe(1);
-    }
-
-    /// <summary>
-    /// §8.1's budget and §8.4's indent spend one quantity too, and the budget is bounded by what
-    /// §8.10 <em>removes</em>.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// The pair above, one rule back. §8.2 places the line against <c>wIn − indent</c> while §8.10's
-    /// wrapper is the inner box and carries no indent, so the clip takes <c>W − (wIn − indent)</c> —
-    /// one whole indent unit more than the <c>W − wIn</c> §8.1's trigger compares. A budget measured
-    /// against <c>wIn</c> alone therefore promises what it cannot deliver as soon as a cell states an
-    /// indent, and the promise is §8.1's own words: that the overhang it admits is "strictly narrower
-    /// than every advance the display draws". Measured through <see cref="LayoutEngine"/> before this
-    /// subtraction, <c>12345678</c> in a column whose <c>@width</c> is <b>stated</b> as 8.43 — §2.2's
-    /// <c>wIn</c> 41.25 pt, and <b>not</b> the default column §2.3 derives at 64 px for <c>wIn</c>
-    /// 45 pt, where the same cell is inside its box and is OPEN-39's silent case instead — at
-    /// <c>right</c> with one indent unit was rescued by the budget and then clipped by 10.812 pt,
-    /// the whole of its 5.5752 pt leading digit and most of the next, with a W3022 in the report and
-    /// the page reading <c>345678</c>. That is the symptom class §8.1's second bound exists to
-    /// remove, surviving in the one configuration the sentence stating it did not enumerate.
-    /// </para>
-    /// <para>
-    /// Both indentable edges are run, because §8.2 puts the overhang on a different side of each —
-    /// <c>right</c> ends at the inner edge minus the indent and runs off the left, <c>left</c> starts
-    /// at the inner edge plus it and runs off the right. The rows §8.4 withholds the indent from are
-    /// the controls, and they are
-    /// <see cref="Only_left_right_and_distributed_are_moved_by_a_stated_indent"/>'s: a <c>general</c>
-    /// numeric cell — which is every cell the <c>NUM</c> fixtures draw — takes no indent at all and
-    /// so compares exactly as it did.
-    /// </para>
-    /// <para>
-    /// This is <b>not</b> OPEN-39. That row is about the trigger's <c>A</c>, which stays <c>wIn</c>
-    /// alone on §8.1's reading; what the subtraction moves is the width the bound is measured
-    /// against, which §8.2 and §8.10 fix between them. A cell whose <c>W</c> is inside <c>wIn</c>
-    /// never reaches this arm and is clipped by the indent with nothing in the report — OPEN-39's
-    /// case, measured on that row and not reachable from here.
-    /// </para>
-    /// </remarks>
-    /// <param name="horizontal">The §8.2 row — one of the two edges §8.4's list gives an indent to.</param>
-    [Theory]
-    [InlineData(HorizontalAlignment.Left)]
-    [InlineData(HorizontalAlignment.Right)]
-    public void A_numeric_cell_that_states_an_indent_is_never_rescued_into_a_clip_that_removes_a_glyph(
-        HorizontalAlignment horizontal)
-    {
-        // The inner box's left edge and §8.4's displacement, both measured off pages this rig draws
-        // rather than transcribed — the reading the §8.4 theory and the §8.7 pair above take.
-        double innerLeft = OneOp(TestSheets.Text("A1", "x"), Xf()).Op.XPt;
-        double indentPt = FirstPen(HorizontalAlignment.Left, BudgetIndentUnits) - FirstPen(HorizontalAlignment.Left, indent: 0);
-
-        // Not vacuous: an indent of no width leaves the two comparisons equal and the pair says nothing.
-        indentPt.ShouldBeGreaterThan(0.0);
-
-        // Flush — the control, and the half that fails if the bound is ever tightened past the arm's
-        // own purpose. 0.226 pt over its box on a 5.5752 pt digit, so §8.1 rescues it, §8.10 takes a
-        // quarter of a point off the leading edge, and every digit keeps ink.
-        IrTextOp flush = OneOp(Number("A1", BudgetIndentProbe), Indented(horizontal, indent: 0)).Op;
-
-        flush.Unicode.ShouldBe("123");
-        Codes(Report(Number("A1", BudgetIndentProbe), Indented(horizontal, indent: 0)))
-            .ShouldContain(LayoutWarnings.NumericDrawnInsideHintingBudget);
-        Outside(flush, innerLeft).ShouldBeLessThan(Narrowest(flush));
-
-        // And the reason the indented cell may not take the same arm, from the same measurement:
-        // §8.10 would remove more than a whole advance of the display it drew.
-        double display = flush.Glyphs.Sum(static glyph => glyph.AdvPt);
-        (display - (NarrowInnerWidth - indentPt)).ShouldBeGreaterThan(Narrowest(flush));
-
-        // So FS-02 §17 rule 4 wins instead — the outcome that at least announces itself — and the
-        // cell that hashes reports nothing, which is rule 4's own sentence.
-        IrTextOp indented = OneOp(Number("A1", BudgetIndentProbe), Indented(horizontal, BudgetIndentUnits)).Op;
-
-        indented.Unicode.ShouldAllBe(static character => character == '#');
-        Codes(Report(Number("A1", BudgetIndentProbe), Indented(horizontal, BudgetIndentUnits)))
-            .ShouldNotContain(LayoutWarnings.NumericDrawnInsideHintingBudget);
-    }
-
-    /// <summary>
-    /// §8.1's budget is offered only where the cell then draws the number it rescued — every row of
-    /// §8.2 but <c>fill</c>, whose whole-copies rule draws no copy of a display wider than its box.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// The promise is §8.1's: an overhang the budget admits is strictly narrower than every advance,
-    /// so §8.10 cannot remove the whole of any of them. That is a sentence about a display that is
-    /// <em>drawn</em>, and §8.2's <c>fill</c> row does not draw one: it repeats
-    /// <c>k = Floor((wIn + EPS) / textW)</c> whole copies (OPEN-8), a display the arm rescues is wider
-    /// than its box by construction, so <c>k</c> is 0. Measured through <see cref="LayoutEngine"/>
-    /// before the arm declined the row, this value under <c>fill</c> drew no text op at all, while
-    /// W3022 said it was drawn clipped and <c>F-NUM-hash-fill</c> recorded <c>approximated</c> — two
-    /// records of a draw that never happened, and an empty box where FS-02 §17 rule 4 puts its
-    /// hashes. Declined, the cell reaches rule 4, whose hashes fit the box, so the row draws them and
-    /// nothing is reported, which is rule 4's own sentence.
-    /// </para>
-    /// <para>
-    /// <b>Every row, and not only the one that failed</b>, because the promise is quantified over
-    /// them and the argument for it has twice skipped one: §8.4's indent on the three rows that take
-    /// one, then this. The value is the indent pair's, 0.226 pt over a 16.5 pt box on 5.5752 pt
-    /// digits, so it is inside both of §8.1's bounds. <c>justify</c> and <c>distributed</c> reach the
-    /// arm by the wrap they imply rather than state (the trigger reads the stated <c>wrapText</c>),
-    /// and draw left.
-    /// </para>
-    /// </remarks>
-    /// <param name="horizontal">The §8.2 row the cell states.</param>
-    /// <param name="rescued">Whether §8.1's budget is offered to it.</param>
-    [Theory]
-    [InlineData(HorizontalAlignment.General, true)]
-    [InlineData(HorizontalAlignment.Left, true)]
-    [InlineData(HorizontalAlignment.Center, true)]
-    [InlineData(HorizontalAlignment.Right, true)]
-    [InlineData(HorizontalAlignment.Fill, false)]
-    [InlineData(HorizontalAlignment.CenterContinuous, true)]
-    [InlineData(HorizontalAlignment.Justify, true)]
-    [InlineData(HorizontalAlignment.Distributed, true)]
-    public void The_hinting_budget_is_offered_only_where_the_row_draws_the_number_it_rescues(
-        HorizontalAlignment horizontal,
-        bool rescued)
-    {
-        double innerLeft = OneOp(TestSheets.Text("A1", "x"), Xf()).Op.XPt;
-        CellFormat format = Xf() with
-        {
-            Alignment = CellAlignment.Default with { Horizontal = horizontal },
-        };
-
-        IReadOnlyList<IrTextOp> drawn = [.. Ops(Number("A1", BudgetIndentProbe), format).OfType<IrTextOp>()];
-        CompatibilityReport report = Report(Number("A1", BudgetIndentProbe), format);
-        string shown = string.Concat(drawn.Select(static op => op.Unicode));
-
-        if (rescued)
-        {
-            // The number, and every advance of it with some extent inside the box §8.10 clips to.
-            shown.ShouldBe("123");
-            foreach (IrTextOp op in drawn)
-            {
-                double pen = op.XPt;
-                foreach (IrGlyph glyph in op.Glyphs)
-                {
-                    (Math.Min(pen + glyph.AdvPt, innerLeft + NarrowInnerWidth) - Math.Max(pen, innerLeft))
-                        .ShouldBeGreaterThan(0.0);
-                    pen += glyph.AdvPt;
-                }
-            }
-
-            Codes(report).ShouldContain(LayoutWarnings.NumericDrawnInsideHintingBudget);
-            Status(report, Features.F_NUM_HashFill).ShouldBe(FeatureStatus.Approximated);
-        }
-        else
-        {
-            // Rule 4's display, `max(1, Floor(wIn / adv('#')))` hashes, drawn exactly once — they fit
-            // this box, so §8.2's row repeats them once — and a report that is unaffected by it.
-            shown.ShouldNotBeEmpty();
-            shown.ShouldAllBe(static character => character == '#');
-            shown.Length.ShouldBe(Math.Max(1, (int)Math.Floor(NarrowInnerWidth / drawn[0].Glyphs[0].AdvPt)));
-            Codes(report).ShouldNotContain(LayoutWarnings.NumericDrawnInsideHintingBudget);
-            Status(report, Features.F_NUM_HashFill).ShouldBeNull();
-        }
     }
 
     [Fact]
@@ -1965,16 +1692,15 @@ public sealed class CellContentLayoutTests
     }
 
     [Fact]
-    public void A_stacked_number_too_wide_for_its_column_is_printed_digit_by_digit()
+    public void A_stacked_number_is_drawn_in_full_however_narrow_its_column_is()
     {
-        // §8.1 asks the width of an upright cell alone: Excel stacks the digits, not a row of hashes.
-        Cell wide = Number("A1", 1234567.0);
+        // Measured: the width of the column decides for an upright number alone.
+        Cell wide = Number("A1", 123456789012345.0);
+        CellFormat format = Xf() with { Alignment = CellAlignment.Default with { TextRotation = CellAlignment.StackedRotation } };
 
-        string.Concat(CellOps.Text(Body(wide, StackedXf())).Select(static op => op.Unicode)).ShouldBe("1234567");
-        OneOp(wide, Xf()).Op.Unicode.ShouldAllBe(static character => character == '#', "the same cell upright");
-
-        Status(wide, StackedXf(), Features.F_LAY_Stacked).ShouldBe(FeatureStatus.Rendered);
-        LayoutCodes(Report(wide, StackedXf())).ShouldBeEmpty();
+        Ops(wide, format).OfType<IrTextOp>().ShouldNotContain(static op => op.Unicode.Contains('#', StringComparison.Ordinal));
+        Ops(wide, format).Count.ShouldBeGreaterThan(Ops(TestSheets.Text("A1", "1"), format).Count);
+        OneOp(wide, Xf()).Op.Unicode.ShouldAllBe(static character => character == '#');
     }
 
     /// <summary>Rich-run properties that override the cell font in at most one member (FS-01 §5).</summary>
@@ -2068,13 +1794,13 @@ public sealed class CellContentLayoutTests
         return (
             ops.OfType<IrTextOp>().ToList().ShouldHaveSingleItem(),
             Body(sheet, styles).OfType<IrFillRectOp>().ToList().ShouldHaveSingleItem(),
-            frame.X,
-            frame.Y);
+            frame.X + OnPaper.InsetPt,
+            frame.Y + OnPaper.InsetPt);
     }
 
     /// <summary>The body block's top edge in page points, at a stated §5.3 scale.</summary>
     private static double OriginY(Cell cell, StyleTable styles, int scale) =>
-        Ops(Sheet(cell, scale), styles).OfType<IrClipRectOp>().First().Rect.Y;
+        Ops(Sheet(cell, scale), styles).OfType<IrClipRectOp>().First().Rect.Y + OnPaper.InsetPt;
 
     /// <summary>The text ops a rule was emitted for — each rect's immediate predecessor.</summary>
     /// <param name="ops">One cell's layer-6 ops, in paint order.</param>
@@ -2344,18 +2070,18 @@ public sealed class CellContentLayoutTests
     /// this able to see a blank line ahead of the text.
     /// </remarks>
     private static double FirstBaseline(CellFormat format, IReadOnlyDictionary<int, string> code) =>
-        Ops(Number("A1", 7.0), format, numberFormats: code)
+        Ops(TestSheets.Text("A1", "7"), format, numberFormats: code)
             .OfType<IrTextOp>()
             .First()
             .YBaselinePt;
 
     /// <summary>
-    /// Each line a wrapped numeric cell draws in <see cref="NarrowChars"/>'s column, as the span its
+    /// Each line a wrapped text cell draws in <see cref="NarrowChars"/>'s column, as the span its
     /// ops occupy — so a test can ask §8.5 step 2's question of the line and not of one piece of it.
     /// </summary>
     /// <param name="code">The code the workbook declares for <see cref="SkipFormatId"/>.</param>
     /// <param name="horizontal">
-    /// The alignment the cell states. The default is <c>general</c>, which places a numeric block
+    /// The alignment the cell states. The default is <c>right</c>, which places a block
     /// from the cell's RIGHT edge — so a line wider than the box hangs off the <b>left</b>, and a
     /// leading FS-02 §17 skip's overflow then falls where the skip draws nothing and no glyph is
     /// outside. Pass <c>left</c> to see that arm.
@@ -2368,10 +2094,10 @@ public sealed class CellContentLayoutTests
     /// </remarks>
     private static IReadOnlyList<(double Left, double Right)> WrappedLines(
         IReadOnlyDictionary<int, string> code,
-        HorizontalAlignment horizontal = HorizontalAlignment.General) =>
+        HorizontalAlignment horizontal = HorizontalAlignment.Right) =>
     [
         .. Ops(
-            Number("A1", 7.0),
+            TestSheets.Text("A1", "7"),
             Xf(numberFormatId: SkipFormatId) with
             {
                 Alignment = CellAlignment.Default with { WrapText = true, Horizontal = horizontal },
@@ -2380,8 +2106,12 @@ public sealed class CellContentLayoutTests
             .OfType<IrTextOp>()
             .GroupBy(static op => op.YBaselinePt)
             .OrderBy(static line => line.Key)
-            .Select(static line => (line.Min(static op => op.XPt), line.Max(Right))),
+            .Select(static line => (line.Min(static op => op.XPt), line.Max(VisibleRight))),
     ];
+
+    /// <summary>Where the visible text of an op ends: the space a line is broken at hangs over the edge (§8.5).</summary>
+    private static double VisibleRight(IrTextOp op) =>
+        Right(op) - op.Glyphs.TakeLast(op.Unicode.Length - op.Unicode.TrimEnd(' ').Length).Sum(static glyph => glyph.AdvPt);
 
     /// <summary>An xf that meets §8.7's three preconditions and states nothing else.</summary>
     /// <param name="numberFormatId">The <c>@numFmtId</c>, for a display wider than the default code's.</param>
@@ -2425,26 +2155,6 @@ public sealed class CellContentLayoutTests
     /// <param name="op">The op.</param>
     /// <returns>The right edge, in the page's points.</returns>
     private static double Right(IrTextOp op) => op.XPt + op.Glyphs.Sum(static glyph => glyph.AdvPt);
-
-    /// <summary>
-    /// How far outside <see cref="NarrowChars"/>' inner box an op falls, on whichever side §8.2 put
-    /// the overhang — which is what §8.10's wrapper, drawn at that same box, then removes.
-    /// </summary>
-    /// <param name="op">The op.</param>
-    /// <param name="innerLeft">The inner box's left edge in page coordinates.</param>
-    /// <returns>The larger of the two sides' overhangs; negative where the op is inside at both.</returns>
-    private static double Outside(IrTextOp op, double innerLeft) => Math.Max(
-        innerLeft - op.XPt,
-        Right(op) - (innerLeft + NarrowInnerWidth));
-
-    /// <summary>The narrowest advance an op draws that carries extent — §8.1's second bound.</summary>
-    /// <param name="op">The op.</param>
-    /// <returns>The advance, in points; zero where no glyph of it has one.</returns>
-    private static double Narrowest(IrTextOp op) => op.Glyphs
-        .Where(static glyph => glyph.AdvPt > 0.0)
-        .Select(static glyph => glyph.AdvPt)
-        .DefaultIfEmpty(0.0)
-        .Min();
 
     /// <summary>
     /// A Thai run with no space in it — one UAX #14 break-unit however long it grows, because the
@@ -2495,7 +2205,7 @@ public sealed class CellContentLayoutTests
             .OfType<IrTextOp>()
             .GroupBy(static op => op.YBaselinePt)
             .OrderBy(static line => line.Key)
-            .Select(static line => (line.Min(static op => op.XPt), line.Max(Right))),
+            .Select(static line => (line.Min(static op => op.XPt), line.Max(VisibleRight))),
     ];
 
     /// <summary>

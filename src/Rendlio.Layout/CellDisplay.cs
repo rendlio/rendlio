@@ -27,12 +27,17 @@ namespace Rendlio.Layout;
 /// </param>
 /// <param name="Class">What the cell counts as for §8.2's <c>general</c> row (FS-02 §17).</param>
 /// <param name="NumericHashEligible">Whether FS-02 §17 rule 1 admits the display to the hash rule.</param>
+/// <param name="IsGeneral">Whether the cell's whole code is <c>General</c>, which Excel prints in any column (§8.1).</param>
 internal sealed record CellDisplay(
     IReadOnlyList<OutSegment> Segments,
     uint? ColorOverride,
     ValueClass Class,
-    bool NumericHashEligible)
+    bool NumericHashEligible,
+    bool IsGeneral = false)
 {
+    /// <summary>A single character under <c>General</c>: Excel prints it however narrow the column is (measured).</summary>
+    internal bool IsGeneralCharacter => IsGeneral && Segments is [OutText { Text.Length: 1 }];
+
     /// <summary>A cell that displays nothing: FS-02 §13's blank, and §5.5's <c>blank</c> error display.</summary>
     internal static CellDisplay Nothing { get; } = new([], null, ValueClass.Blank, NumericHashEligible: false);
 
@@ -271,7 +276,12 @@ internal sealed class CellDisplayFormatter
             ? ApplyErrorDisplay(result.Segments, errors)
             : result.Segments;
 
-        return new CellDisplay(segments, result.ColorOverride, result.Class, result.NumericHashEligible);
+        return new CellDisplay(
+            segments,
+            result.ColorOverride,
+            result.Class,
+            result.NumericHashEligible,
+            string.Equals(code, "General", StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>

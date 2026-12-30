@@ -23,4 +23,11 @@ public sealed record Row(
     int StyleXf,
     bool CustomFormat,
     int OutlineLevel,
-    IReadOnlyList<Cell> Cells);
+    IReadOnlyList<Cell> Cells)
+{
+    /// <summary>
+    /// How many of <c>row/@thickTop</c> and <c>row/@thickBot</c> are set: the medium, thick or double lines
+    /// above and below the row that Excel made room for.
+    /// </summary>
+    public int ThickEdges { get; init; }
+}

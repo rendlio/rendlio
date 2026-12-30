@@ -49,10 +49,10 @@
         {
           "op": "clipRect",
           "rect": {
-            "x": 51.9,
-            "y": 54,
-            "w": 45,
-            "h": 15
+            "x": 52.38,
+            "y": 54.48,
+            "w": 49.08,
+            "h": 14.52
           }
         },
         {
@@ -60,7 +60,7 @@
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 51.9,
+          "xPt": 52.38,
           "yBaselinePt": 65.2959,
           "dir": "ltr",
           "unicode": "no defaultColWidth",
@@ -184,10 +184,10 @@
         {
           "op": "clipRect",
           "rect": {
-            "x": 99.9,
-            "y": 54,
-            "w": 45,
-            "h": 15
+            "x": 104.46,
+            "y": 54.48,
+            "w": 49.08,
+            "h": 14.52
           }
         },
         {
@@ -195,7 +195,7 @@
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 99.9,
+          "xPt": 104.46,
           "yBaselinePt": 65.2959,
           "dir": "ltr",
           "unicode": "no baseColWidth either",

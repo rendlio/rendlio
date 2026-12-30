@@ -90,26 +90,23 @@ public sealed class ShapeRenderFixtureTests
         IReadOnlyList<IReadOnlyList<Painted>> pages = Ink(ShapeFixtures.ShapesBasic);
         pages.Count.ShouldBe(2);
 
-        // Page 1 — columns A-I, so the sheet origin and the page origin differ by the margin alone.
-        Frames(
-            pages[0],
+        OnEveryPage(
+            pages,
             new Expect("Rect Solid", Rect(1, 2, 3, 5), 1, 1, Texts: 1),
             new Expect("RoundRect Adjusted", Rect(4, 2, 6, 5), 1, 1),
             new Expect("Ellipse Dashed", Rect(7, 2, 9, 5), 0, 1),
-            new Expect("Star5", Rect(1, 7, 3, 10), 1, 0, Spans: false),
+            new Expect("Triangle", Rect(10, 2, 12, 5), 1, 0),
+            new Expect("RightArrow Adjusted", Rect(13, 2, 15, 5), 1, 0),
+
+            // The two frames that state their own size keep it: 168.75 by 80 pt, whatever the grid is.
+            new Expect("Star5", Rect(1, 7, 3, 10) with { W = 168.75, H = 80.0 }, 1, 0, Spans: false),
             new Expect("Gradient Rect", Rect(4, 7, 6, 10), 32, 0),
             new Expect("Pattern Rect", Rect(7, 7, 9, 10), 1, 0),
-            new Expect("Cube Tier Two", Rect(1, 12, 3, 15), 0, 0, Texts: 1));
-
-        // Page 2 — columns J-O, so the slice's own origin is subtracted: nine columns of 56.25.
-        Frames(
-            pages[1],
-            new Expect("Triangle", Rect(10, 2, 12, 5, strip: 9), 1, 0),
-            new Expect("RightArrow Adjusted", Rect(13, 2, 15, 5, strip: 9), 1, 0),
-            new Expect("Alpha Rect", Rect(10, 7, 12, 10, strip: 9), 1, 0),
-            new Expect("Styled Only", Rect(13, 7, 15, 10, strip: 9), 1, 1, Texts: 1),
-            new Expect("Alternate Rect", Rect(10, 12, 12, 15, strip: 9), 1, 0),
-            new Expect("Shadowed Rect", Rect(13, 12, 15, 15, strip: 9), 1, 1));
+            new Expect("Alpha Rect", new IrRect(BodyLeftPt + 506.25, BodyTopPt + 120.0, 168.75, 80.0), 1, 0),
+            new Expect("Styled Only", Rect(13, 7, 15, 10), 1, 1, Texts: 1),
+            new Expect("Cube Tier Two", Rect(1, 12, 3, 15), 0, 0, Texts: 1),
+            new Expect("Alternate Rect", Rect(10, 12, 12, 15), 1, 0),
+            new Expect("Shadowed Rect", Rect(13, 12, 15, 15), 1, 1));
     }
 
     /// <summary>
@@ -212,23 +209,21 @@ public sealed class ShapeRenderFixtureTests
             }
         }
 
-        // `Vertical 270` (I20:L24) is cut by the column break, so its one outlined run is on two
-        // pieces of ink, and nothing else on the sheet is a fill.
-        pages.Sum(static page => page.Sum(static frame => frame.Fills)).ShouldBe(2);
+        // `Vertical 270` has the sheet's one outlined run, and nothing else on the sheet is a fill.
+        pages.Sum(static page => page.Sum(static frame => frame.Fills)).ShouldBe(1);
 
-        // The first band of the first page is the first three boxes of the declaration, at the
-        // three rectangles A2:D6, E2:H6 and I2:L6, with their bodies' runs: one, eight — §7.3's
-        // three paragraphs of mixed runs — and §7.2's three aligned paragraphs.
+        // The first band is the first three boxes of the declaration, at the three rectangles A2:D6,
+        // E2:H6 and I2:L6, with their bodies' runs: one, eight — §7.3's three paragraphs of mixed
+        // runs — and §7.2's three aligned paragraphs. The third stands on the second strip.
         Frames(
-            [.. pages[0].Take(3)],
+            [.. pages[0].Take(2)],
             new Expect("Single Run", Rect(1, 2, 4, 6), 0, 1, Texts: 1),
-            new Expect("Mixed Runs", Rect(5, 2, 8, 6), 0, 1, Texts: 8),
-            new Expect("Aligned", Rect(9, 2, 12, 6), 0, 1, Texts: 3));
+            new Expect("Mixed Runs", Rect(5, 2, 8, 6), 0, 1, Texts: 8));
+        Frames([.. pages[2].Take(1)], new Expect("Aligned", Rect(9, 2, 12, 6, strip: StripColumns), 0, 1, Texts: 3));
 
-        // Eighteen boxes become twenty-eight pieces of ink, which is FS-19 §10.1's "drawn on every
-        // page it reaches" counted: the twelve boxes the column break cuts are drawn twice and the
-        // three the row break cuts are too, with one box cut by both.
-        pages.Sum(static page => page.Count).ShouldBe(28);
+        // Eighteen boxes become twenty-one pieces of ink, which is FS-19 §10.1's "drawn on every page
+        // it reaches" counted: the three the row break cuts are drawn twice.
+        pages.Sum(static page => page.Count).ShouldBe(21);
     }
 
     /// <summary>
@@ -239,17 +234,16 @@ public sealed class ShapeRenderFixtureTests
     /// <remarks>
     /// <para>
     /// <b>Every number is the README's derivation, not the golden's.</b> A box's top edge on page 1 is
-    /// <c>54 + (row − 1) × 20</c> and its left edge <c>50.4 + (column − 1) × 56.25</c>; §7.1's default
+    /// <c>54 + (row − 1) × 19.92</c> and its left edge <c>50.4 + (column − 1) × 60.36</c>; §7.1's default
     /// insets put the body rect 7.2 pt in and 3.6 pt down; FS-06 §5 over Carlito's 1950 / −550 / 0 over
     /// 2048 puts an 11 pt first baseline one ascent, 10.4736328125 pt, below the body's top and the
     /// next one a line height, 13.427734375 pt, further. <c>@anchor</c> moves the block by FS-03
-    /// §8.3's arithmetic over the 92.8 pt the body is tall.
+    /// §8.3's arithmetic over the 92.4 pt the body is tall.
     /// </para>
     /// <para>
     /// <b>The wrapped line counts are counted, not read.</b> <c>Wrap Square</c>'s paragraph takes four
-    /// lines at 11 pt and <c>Norm Autofit</c>'s the same paragraph three at 7.7 pt over 210.6 pt; the
-    /// README states the widths the division rests on, each at least 3.6 pt clear of the edge, so
-    /// no rounding of an advance can move a break.
+    /// lines at 11 pt and <c>Norm Autofit</c>'s the same paragraph three at 7.7 pt; the README states the
+    /// widths the division rests on.
     /// </para>
     /// </remarks>
     [Fact]
@@ -257,9 +251,16 @@ public sealed class ShapeRenderFixtureTests
     {
         const double Ascent11 = 1950.0 / 2048.0 * 11.0;
         const double Line11 = 2500.0 / 2048.0 * 11.0;
-        const double BodyHeight = (5.0 * 20.0) - 3.6 - 3.6;
+        const double BodyHeight = (5.0 * ShapeFixtures.RowHeightPt) - 3.6 - 3.6;
 
-        IrTextOp[] page = [.. LayoutEngineRun.Layout(ShapeFixtures.TextboxRich).Result.Ir.Pages[0].Ops.OfType<IrTextOp>()];
+        // The first band's two pages side by side, as the sheet has them.
+        IReadOnlyList<IrPage> pages = LayoutEngineRun.Layout(ShapeFixtures.TextboxRich).Result.Ir.Pages;
+        IrTextOp[] page =
+        [
+            .. pages[0].Ops.OfType<IrTextOp>(),
+            .. pages[2].Ops.OfType<IrTextOp>()
+                .Select(static op => op with { XPt = op.XPt + (StripColumns * ShapeFixtures.ColumnWidthPt) }),
+        ];
 
         static double Left(int column) => 50.4 + ((column - 1) * ShapeFixtures.ColumnWidthPt);
         static double Top(int row) => 54.0 + ((row - 1) * ShapeFixtures.RowHeightPt);
@@ -292,7 +293,7 @@ public sealed class ShapeRenderFixtureTests
         At("Struck", Left(5) + 7.2, mixed + Line11 + 6.0 + (1.5 * Ascent11));
         At("Large", Left(5) + 7.2, mixed + Line11 + 6.0 + (1.5 * Line11) + 3.0 + (1950.0 / 2048.0 * 24.0));
 
-        // `@anchor` ctr and b over the 92.8 pt body.
+        // `@anchor` ctr and b over the 92.4 pt body.
         At("Centre", Left(5) + 7.2, Top(8) + 3.6 + ((BodyHeight - Line11) / 2.0) + Ascent11);
         At("Bottom", Left(9) + 7.2, Top(8) + 3.6 + BodyHeight - Line11 + Ascent11);
 
@@ -306,15 +307,15 @@ public sealed class ShapeRenderFixtureTests
         At("Numbered", Left(1) + 7.2 + 22.5, Top(26) + 3.6 + Line11 + Ascent11);
 
         // The wrapped and the broken bodies: their first lines, and their line counts.
-        At("A paragraph long enough that a square wrap ", Left(5) + 7.2, Top(14) + 3.6 + Ascent11);
+        At("A paragraph long enough that a square wrap has ", Left(5) + 7.2, Top(14) + 3.6 + Ascent11);
         Lines(5, 14).ShouldBe(4, "Wrap Square");
-        At("A paragraph long enough that a square wrap has to divide it into ", Left(5) + 7.2, Top(20) + 3.6 + (1950.0 / 2048.0 * 7.7));
+        At("A paragraph long enough that a square wrap has to divide it into several ", Left(5) + 7.2, Top(20) + 3.6 + (1950.0 / 2048.0 * 7.7));
         Lines(5, 20).ShouldBe(3, "Norm Autofit");
         At("First line, which is long enough to overrun its box", Left(9) + 7.2, Top(14) + 3.6 + Ascent11);
         At("Second line", Left(9) + 7.2, Top(14) + 3.6 + Line11 + Ascent11);
         Lines(9, 14).ShouldBe(2, "Wrap None");
 
-        // The seven-paragraph pair: seven lines each, one more than the 92.8 pt body holds.
+        // The seven-paragraph pair: seven lines each, one more than the 92.4 pt body holds.
         At("Seven", Left(9) + 7.2, Top(26) + 3.6 + (6.0 * Line11) + Ascent11);
         Lines(9, 26).ShouldBe(7, "Overflowing");
         At("One", Left(1) + 7.2, Top(32) + 3.6 + Ascent11);
@@ -360,21 +361,18 @@ public sealed class ShapeRenderFixtureTests
 
         // FS-19 §7.5: a turned body is a fillPath per run, inside the turned box — so the four turned
         // bodies each add one fill and move no edge — and the upright one is a level text op.
-        Frames(
-            pages[0],
+        OnEveryPage(
+            pages,
             new Expect("Rect 45", Turned(Rect(1, 2, 3, 5), 2700000), 1, 0),
             new Expect("Ellipse FlipV", Rect(4, 2, 6, 5), 1, 0),
             new Expect("Arrow FlipH", Rect(7, 2, 9, 5), 1, 0),
+            new Expect("Arrow FlipH Rot90", Rect(10, 2, 12, 5), 1, 0),
             new Expect("Text Rot90", Rect(1, 7, 3, 10), 1, 1),
             new Expect("Text Rot270", Rect(4, 7, 6, 10), 1, 1),
             new Expect("Body Rot90", Rect(7, 7, 9, 10), 1, 1),
+            new Expect("Upright Rotated", Rect(10, 7, 12, 10), 0, 1, Texts: 1),
             new Expect("Across The Break", Turned(Rect(1, 13, 13, 16), 1200000), 2, 1));
 
-        Frames(
-            pages[1],
-            new Expect("Arrow FlipH Rot90", Rect(10, 2, 12, 5, strip: 9), 1, 0),
-            new Expect("Upright Rotated", Rect(10, 7, 12, 10, strip: 9), 0, 1, Texts: 1),
-            new Expect("Across The Break", Turned(Rect(1, 13, 13, 16, strip: 9), 1200000), 2, 1));
 
         // §10.1's "drawn clipped on each page it reaches", and the frame the fixture carries for it:
         // the two halves are the same ink at the same sheet position, one page apart.
@@ -383,13 +381,13 @@ public sealed class ShapeRenderFixtureTests
         second.Bounds.W.ShouldBe(first.Bounds.W, TolerancePt);
         second.Bounds.H.ShouldBe(first.Bounds.H, TolerancePt);
         second.Bounds.Y.ShouldBe(first.Bounds.Y, TolerancePt);
-        (first.Bounds.X - second.Bounds.X).ShouldBe(9.0 * ShapeFixtures.ColumnWidthPt, TolerancePt);
+        (first.Bounds.X - second.Bounds.X).ShouldBe(StripColumns * ShapeFixtures.ColumnWidthPt, TolerancePt);
 
         // And each half is cut by that page's own block rather than by the frame: the clip is the
         // page's, so both halves carry the block and neither carries the frame's own rectangle.
         first.Clip.ShouldBe(second.Clip with { X = first.Clip.X, W = first.Clip.W });
-        first.Clip.W.ShouldBe(9.0 * ShapeFixtures.ColumnWidthPt, TolerancePt);
-        second.Clip.W.ShouldBe(4.0 * ShapeFixtures.ColumnWidthPt, TolerancePt);
+        first.Clip.W.ShouldBe(StripColumns * ShapeFixtures.ColumnWidthPt, TolerancePt);
+        second.Clip.W.ShouldBe(5.0 * ShapeFixtures.ColumnWidthPt, TolerancePt);
     }
 
     /// <summary>
@@ -449,14 +447,13 @@ public sealed class ShapeRenderFixtureTests
 
         // Each preset's frame is two columns by two rows, the six of a band side by side, and the
         // stroke it draws runs corner to corner — so the stroke is found by the page point its own
-        // anchor puts its first vertex at, and not by a position in the walk. That matters here:
-        // three of the eleven straddle the column break and are drawn twice.
+        // anchor puts its first vertex at, and not by a position in the walk.
         for (int at = 0; at < expected.Length; at++)
         {
             int fromCol = 1 + (2 * (at % 6));
             int fromRow = at < 6 ? 2 : 5;
-            int page = fromCol <= 9 ? 0 : 1;
-            int strip = page == 0 ? 0 : 9;
+            int page = fromCol <= StripColumns ? 0 : 1;
+            int strip = page == 0 ? 0 : StripColumns;
 
             IrRect where = Rect(fromCol, fromRow, fromCol + 1, fromRow + 1, strip);
             IrStrokePathOp stroke = Starting(ir.Pages[page], where.X, where.Y);
@@ -555,9 +552,8 @@ public sealed class ShapeRenderFixtureTests
     {
         IReadOnlyList<IReadOnlyList<Painted>> pages = Ink(ShapeFixtures.GroupShapes);
 
-        // Five groups; the third is cut by the column break, so its ink lands on both pages and the
-        // page-one walk carries four of them.
-        pages[0].Count.ShouldBe(5);
+        // Five groups; the third stands on the second strip.
+        pages[0].Count.ShouldBe(4);
         pages[1].Count.ShouldBe(1);
 
         // Each group's ink is inside the rectangle its own anchor states — the members are mapped
@@ -576,7 +572,7 @@ public sealed class ShapeRenderFixtureTests
 
         // §4's `a:grpFill` and §3's hidden member, in one frame: three members, one of them hidden,
         // and the connector's two line ends beside its shaft.
-        Painted filled = pages[0][4];
+        Painted filled = pages[0][3];
         filled.Fills.ShouldBe(3);
         filled.Strokes.ShouldBe(1);
 
@@ -665,19 +661,19 @@ public sealed class ShapeRenderFixtureTests
     /// fail here rather than quietly inflate the report.
     /// </para>
     /// <para>
-    /// <b>W4212's count is the sheet's pagination, read off the grid.</b> A page's slice is nine
-    /// columns of 56.25 pt (506.25 against §5.4's 511.2 pt body) and thirty-four rows of 20 pt (680
-    /// against 684), so a frame is cut exactly when its own span crosses column 9/10 or row 34/35.
+    /// <b>W4212's count is the sheet's pagination, read off the grid.</b> A page's slice is eight
+    /// columns of 60.36 pt and thirty-four rows of 19.92 pt, so a frame is cut exactly when its own span
+    /// crosses column 8/9 or row 34/35.
     /// </para>
     /// </remarks>
     /// <param name="fixture">The <c>LAY/name</c> id.</param>
     /// <param name="cutByABreak">How many of the sheet's frames a page break cuts (W4212's count).</param>
     [Theory]
-    [InlineData(ShapeFixtures.ShapesBasic, 0)]
-    [InlineData(ShapeFixtures.Connectors, 7)]
-    [InlineData(ShapeFixtures.GroupShapes, 1)]
-    [InlineData(ShapeFixtures.ShapeRotation, 1)]
-    [InlineData(ShapeFixtures.TextboxRich, 8)]
+    [InlineData(ShapeFixtures.ShapesBasic, 2)]
+    [InlineData(ShapeFixtures.Connectors, 0)]
+    [InlineData(ShapeFixtures.GroupShapes, 0)]
+    [InlineData(ShapeFixtures.ShapeRotation, 3)]
+    [InlineData(ShapeFixtures.TextboxRich, 3)]
     public void Layer_7_raises_the_W42xx_rows_its_rules_state(string fixture, int cutByABreak)
     {
         CompatibilityReport report = LayoutEngineRun.Layout(fixture).Report;
@@ -1290,6 +1286,24 @@ public sealed class ShapeRenderFixtureTests
             box.Y + ((box.H - height) / 2.0),
             width,
             height);
+    }
+
+    /// <summary>How many columns the first page holds: a ninth would end 543.24 pt from the margin.</summary>
+    private const int StripColumns = 8;
+
+    /// <summary>
+    /// The frames of a sheet of two column strips, each given by its rectangle on the sheet: every page holds the
+    /// ones that reach into its strip, moved by the strip's first column.
+    /// </summary>
+    private static void OnEveryPage(IReadOnlyList<IReadOnlyList<Painted>> pages, params Expect[] sheet)
+    {
+        const double Cut = BodyLeftPt + (StripColumns * ShapeFixtures.ColumnWidthPt);
+
+        pages.Count.ShouldBe(2);
+        Frames(pages[0], [.. sheet.Where(static frame => frame.Bounds.X < Cut - TolerancePt)]);
+        Frames(pages[1], [.. sheet
+            .Where(static frame => frame.Bounds.X + frame.Bounds.W > Cut + TolerancePt)
+            .Select(static frame => frame with { Bounds = frame.Bounds with { X = frame.Bounds.X - (StripColumns * ShapeFixtures.ColumnWidthPt) } })]);
     }
 
     /// <summary>Every frame of one page, in order, against its name, rectangle and op counts.</summary>

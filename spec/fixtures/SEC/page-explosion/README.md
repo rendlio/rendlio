@@ -32,11 +32,11 @@ What it asks for is the product:
 
 | quantity | value | why |
 |---|---|---|
-| columns per strip | 10 | Letter portrait with FS-03 §5.4's default margins is 511.2 pt wide; a column with no `cols` entry is §2.3's 64 px = 48 pt |
-| strips | 1,639 | `ceil(16 384 / 10)` |
-| rows per band | 45 | 684 pt of printable height; the sheet states `defaultRowHeight="15"` |
-| bands | 23,302 | `ceil(1 048 576 / 45)` |
-| **pages** | **38,191,978** | strips × bands; at 400 % scale it would be hundreds of millions |
+| columns per strip | 9 | Letter portrait with FS-03 §5.4's default margins has 510.36 pt for columns; one with no `cols` entry is §2.3's 52.08 pt |
+| strips | 1,821 | `ceil(16 384 / 9)` |
+| rows per band | 47 | 683.16 pt for rows; one that no entry fixes is a line high, 14.52 pt (§3.1) |
+| bands | 22,311 | `ceil(1 048 576 / 47)` |
+| **pages** | **40,628,331** | strips × bands; at 400 % scale it would be hundreds of millions |
 
 Each page is an `IrPage` of four ops before any emitter runs, so an engine that paginated this area would
 allocate gigabytes on an input of a few kilobytes — and FS-12 §5's timeout and memory rows are neither consulted
@@ -91,7 +91,7 @@ dotnet test tests/Rendlio.Layout.Tests --filter FullyQualifiedName~PageExplosion
   to one rectangle from `A1` to `XFD1048576`. Hostile in exactly one way.
 - `The_fixture_is_refused_with_W8113_at_exit_4_before_a_page_exists` — the trip itself, through
   `LayoutEngine` at the published cap: `ResourceLimitException` with `LimitKind.Pages`, **W8113** at
-  error severity, `resource-limit`, exit 4, and a message quoting **38,191,978** — derived in the test
+  error severity, `resource-limit`, exit 4, and a message quoting **40,628,331** — derived in the test
   from FS-03's defaults, not read back from the engine — the 10,000 cap and `RENDLIO_MAX_PAGES` (§10.4).
   And *when* it stopped: FS-03 §4's `F-LAY-print-area` occurrence is on the record and §6's
   `F-LAY-pagination` and `F-LAY-page-order` are not, so the area was decided and never paginated.
@@ -128,6 +128,6 @@ cap throws, and `OutputProtocol.Run` already turns that into the report entry an
 
 The fixture becomes end-to-end: build the workbook at test run, convert it, assert W8113, exit 4,
 `result.status = "resource-limit"`, and an output directory holding neither the document nor a
-`.rendlio-partial`. The number the report quotes stays 38,191,978 for as long as FS-03 §2.3's default
+`.rendlio-partial`. The number the report quotes stays 40,628,331 for as long as FS-03 §2.3's default
 column width, §5.1's default paper and §5.4's default margins stay what they are; the test derives it
 from those constants so a change to any of them moves the expectation and the README together.

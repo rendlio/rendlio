@@ -179,7 +179,7 @@ public sealed partial class Fs03WarningTableTests
             using var text = TextStage.Create(builder);
             new LayoutEngine(new LayoutInputs(
                     Styles([Xf()]),
-                    MdwCalibrationTests.Font(requested: "Calibri", used: "Carlito"),
+                    GridFonts.Font(requested: "Calibri", used: "Carlito"),
                     11.0,
                     text.Fonts,
                     text.Shaper,
@@ -250,7 +250,7 @@ public sealed partial class Fs03WarningTableTests
                 sheet,
                 names,
                 Styles([Xf()]),
-                MdwCalibrationTests.Font(requested: "Calibri", used: "Carlito"),
+                GridFonts.Font(requested: "Calibri", used: "Carlito"),
                 normalSizePt: 11.0,
                 builder,
                 LayoutReport.Budget(),

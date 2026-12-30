@@ -16,7 +16,7 @@ this fixture was the row's own discovery task, and both halves of the provisiona
 wrong — the multiplier and the font it is measured on. The Open-decision section below is the
 reading; what follows immediately is the grid that took it.
 
-One A4 portrait sheet of five 20-character columns (108.75 pt each). Five columns are 543.75 pt
+One A4 portrait sheet of five 20-character columns (116.76 pt each). Five columns are 583.8 pt
 against 494.48 pt of body, so the sheet is two strips: A–D, then E alone. Indent 1..5 sit in columns
 A..E, so the same offset rule is read against five different inner edges; three rows, one per
 (face, size) pair, each holding a single-glyph string so the pen's x *is* the indent:

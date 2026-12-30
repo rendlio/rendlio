@@ -269,10 +269,11 @@ internal static class SheetPaginator
         // search and §6.3's split are both charged row heights, and a grown row is taller than the
         // one §3.1 handed over. §5.5's resolved @errors reaches it because an error cell's display
         // is what §8.5 divides.
-        var autoHeight = new RowAutoHeight(sheet, styles, autoHeightCells, setup.Errors, report);
+        var autoHeight = new RowAutoHeight(
+            sheet, styles, autoHeightCells, setup.Errors, PrintedGrid.For(normalFace, normalSizePt), report);
 
-        double printableWidth = PageGeometry.PrintableWidthPt(setup);
-        double printableHeight = PageGeometry.PrintableHeightPt(setup);
+        double printableWidth = PageGeometry.BudgetWidthPt(setup);
+        double printableHeight = PageGeometry.BudgetHeightPt(setup);
         var reportedColumns = new HashSet<int>();
         var reportedRows = new HashSet<int>();
         var sheetLocation = ReportLocation.ForSheet(sheet.Name);

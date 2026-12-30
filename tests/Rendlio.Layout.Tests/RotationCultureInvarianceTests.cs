@@ -73,7 +73,7 @@ public sealed class RotationCultureInvarianceTests
         // `ı` — anything on this path that cased a code or a token under the ambient culture would
         // diverge there and nowhere else.
         foreign.Warning(Rendlio.Layout.LayoutWarnings.RotatedRunsOutlined).Message
-            .ShouldBe("6 rotated text runs emitted as outlines; not text-extractable");
+            .ShouldBe("5 rotated text runs emitted as outlines; not text-extractable");
     }
 
     [Theory]

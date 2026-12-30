@@ -27,24 +27,8 @@ namespace Rendlio.Layout.Tests;
 /// </remarks>
 public sealed partial class WrapShrinkFixtureTests
 {
-    /// <summary>§8.1's inner widths of the three OPEN-4 columns — 22.5, 15 and 7.5 pt less 3.</summary>
-    private static readonly double[] ShrinkInnerWidths = [19.5, 12.0, 4.5];
-
-    [Fact]
-    public void The_shrink_columns_are_the_pixel_widths_OPEN_4s_task_names()
-    {
-        // OPEN-4's discovery task is stated in pixels — "very long strings in 30/20/10 px cells" —
-        // and the generator has to store character units. This is that conversion checked through
-        // §2.2's own forward formula rather than through the arithmetic in the generator's comment.
-        for (int at = 0; at < WrapShrinkFixtures.ShrinkColumnChars.Count; at++)
-        {
-            GridMath.PixelsFromCharacters(WrapShrinkFixtures.ShrinkColumnChars[at], mdwPx: 7)
-                .ShouldBe(WrapShrinkFixtures.ShrinkColumnPixels[at], $"column {at + 1}");
-
-            GridMath.PointsFromPixels(WrapShrinkFixtures.ShrinkColumnPixels[at])
-                .ShouldBe(ShrinkInnerWidths[at] + (2.0 * LayoutConstants.HorizontalTextInsetPt), $"column {at + 1}");
-        }
-    }
+    /// <summary>§8.1's inner widths of the three OPEN-4 columns: 23.88, 16.08 and 7.8 pt less 3.</summary>
+    private static readonly double[] ShrinkInnerWidths = [20.88, 13.08, 4.8];
 
     [Fact]
     public void One_string_in_three_columns_takes_three_sizes_each_on_a_whole_percent()
@@ -56,7 +40,7 @@ public sealed partial class WrapShrinkFixtureTests
 
         ops.Count.ShouldBe(3);
         ops.ShouldAllBe(op => op.Unicode == WrapShrinkFixtures.ShrinkProbe);
-        ops.Select(static op => op.SizePt).ShouldBe([2.53, 1.54, 1.0]);
+        ops.Select(static op => op.SizePt).ShouldBe([2.75, 1.65, 1.0]);
 
         // Each size is either a whole percent of the cell's own 11 pt or exactly the floor, and the
         // two are different things: C1 is the floor cell (§8.7 step 4's W3011, asserted below), so a
@@ -125,27 +109,26 @@ public sealed partial class WrapShrinkFixtureTests
     [Fact]
     public void Section_8_7_sizes_the_widest_line_and_leaves_a_cell_it_excludes_alone()
     {
-        // The Cases sheet, cell by cell: step 1's early exit, the widest-line rule over a hard-LF
-        // pair, and the precondition that takes a wrapped cell out of the section entirely.
+        // The Cases sheet, cell by cell: step 1's early exit, a text with a hard break in it, which
+        // is one line because the cell does not wrap, and the precondition that takes a wrapped cell
+        // out of the section entirely.
         IReadOnlyList<IrTextOp> ops = Texts(WrapShrinkFixtures.ShrinkToFit, page: 1);
 
         // A1 — short enough at 11 pt, so step 1 is satisfied and nothing is searched.
         ops[0].Unicode.ShouldBe(WrapShrinkFixtures.ShrinkFits);
         ops[0].SizePt.ShouldBe(11.0);
 
-        // B1 — two lines, one size, and it is the size the LONGER line needed.
-        ops[1].Unicode.ShouldBe("i");
-        ops[2].Unicode.ShouldBe("a much longer second line");
-        ops[1].SizePt.ShouldBe(ops[2].SizePt);
+        // B1 — one line, sized down whole (Excel prints it so).
+        ops[1].Unicode.ShouldBe("ia much longer second line");
         ops[1].SizePt.ShouldBeLessThan(11.0);
-        Advance(ops[2]).ShouldBeLessThanOrEqualTo(
+        Advance(ops[1]).ShouldBeLessThanOrEqualTo(
             ContentGeometry.InnerWidth(WrapShrinkFixtures.TwentyCharsPt) + LayoutConstants.Eps);
 
         // C1 — shrinkToFit AND wrapText, which §8.7's preconditions exclude. It is drawn at its own
         // size, unshrunk, and it is §8.5 rather than §8.7 that makes it fit: the fill divides it
         // into pieces that are still 11 pt each, which is exactly what "the section left this cell
         // alone" looks like once the other section has been implemented.
-        IReadOnlyList<IrTextOp> wrapped = [.. ops.Skip(3).Take(ops.Count - 4)];
+        IReadOnlyList<IrTextOp> wrapped = [.. ops.Skip(2).Take(ops.Count - 3)];
         string.Concat(wrapped.Select(static op => op.Unicode)).ShouldBe(WrapShrinkFixtures.LongLine);
         wrapped.Count.ShouldBeGreaterThan(1);
         wrapped.ShouldAllBe(static op => op.SizePt == 11.0);
@@ -165,23 +148,17 @@ public sealed partial class WrapShrinkFixtureTests
     }
 
     [Fact]
-    public void A_hard_break_divides_a_cell_the_same_way_whether_or_not_it_asked_to_wrap()
+    public void A_hard_break_divides_a_cell_that_wraps_and_is_nothing_in_another()
     {
-        // FS-03 OPEN-7's probe, as the engine answers it today: A1 states no wrap and B1 states
-        // wrap, both carry "one" + U+000A + "two", and the two cells draw the same two lines at the
-        // same two baselines. An Excel print of A1 is what settles the row; this pins what the
-        // engine does meanwhile, so the answer is a diff rather than a rediscovery.
+        // FS-03 OPEN-7, as Excel prints it: A1 states no wrap and B1 states wrap, both carry "one" +
+        // U+000A + "two", and A1 is one line and B1 two.
         IReadOnlyList<IrTextOp> ops = Texts(WrapShrinkFixtures.WrapHardLf, page: 0);
 
-        ops[0].Unicode.ShouldBe("one");
-        ops[1].Unicode.ShouldBe("two");
-        ops[2].Unicode.ShouldBe("one");
-        ops[3].Unicode.ShouldBe("two");
-
-        // Same baselines, and the second is exactly one line height below the first.
-        ops[2].YBaselinePt.ShouldBe(ops[0].YBaselinePt);
-        ops[3].YBaselinePt.ShouldBe(ops[1].YBaselinePt);
-        (ops[1].YBaselinePt - ops[0].YBaselinePt).ShouldBeGreaterThan(0.0);
+        ops[0].Unicode.ShouldBe("onetwo");
+        ops[1].Unicode.ShouldBe("one");
+        ops[2].Unicode.ShouldBe("two");
+        ops[1].YBaselinePt.ShouldBe(ops[0].YBaselinePt);
+        (ops[2].YBaselinePt - ops[1].YBaselinePt).ShouldBe(OnPaper.LinePt, LayoutConstants.Eps);
 
         // Nothing on the page is clipped at all. A 60 pt row carries a two-line block at 11 pt with
         // room to spare, and C1's long line — the page's one wrapper before §8.5 step 2 landed — is
@@ -192,18 +169,12 @@ public sealed partial class WrapShrinkFixtureTests
     }
 
     [Fact]
-    public void An_empty_first_line_moves_the_line_that_draws_and_emits_nothing_itself()
+    public void A_break_the_text_opens_with_is_nothing_in_a_cell_that_does_not_wrap()
     {
-        // D1's text opens with the break, so line 1 is empty. It draws no op — an op with no glyphs
-        // is one the IR would carry for nothing — and it still occupies its line height, which is
-        // why the text that does draw sits on the SECOND baseline and not the first.
+        // D1 states no wrap, so its text stands on the first line, beside A1's.
         IReadOnlyList<IrTextOp> ops = Texts(WrapShrinkFixtures.WrapHardLf, page: 0);
 
-        ops.Count(static op => op.Unicode == "second line only").ShouldBe(1);
-        IrTextOp only = ops.Single(static op => op.Unicode == "second line only");
-
-        only.YBaselinePt.ShouldBe(ops[1].YBaselinePt);
-        only.YBaselinePt.ShouldBeGreaterThan(ops[0].YBaselinePt);
+        ops.Single(static op => op.Unicode == "second line only").YBaselinePt.ShouldBe(ops[0].YBaselinePt);
     }
 
     [Fact]
@@ -270,34 +241,25 @@ public sealed partial class WrapShrinkFixtureTests
     public void A_hard_break_ends_its_line_and_each_half_is_then_filled_on_its_own()
     {
         // Step 1 before step 2, over one string. B1's LF ends line 1 with room to spare — "first
-        // half of the text" is well inside `wIn` — and the second half, which is not, is filled.
+        // half of the text" is well inside `wIn` — and the second half fills the next one.
         // The first line carries no trailing space: the LF is dropped rather than shaped, and the
         // fill added nothing to a line step 1 had already closed.
         Column("B", row: 1).ShouldBe(
-            ["first half of the text", "and the second half of ", "it"]);
+            ["first half of the text", "and the second half of it"]);
 
         Advance(Cell("B", row: 1)[0]).ShouldBeLessThan(Greedy.Inner);
         Cell("B", row: 1).ShouldAllBe(op => Advance(op) <= Greedy.Inner + LayoutConstants.Eps);
     }
 
     [Fact]
-    public void The_unit_no_fill_can_narrow_is_placed_alone_and_clipped()
+    public void A_word_wider_than_the_column_is_cut_where_the_line_is_full()
     {
-        // §8.5 step 2's own sentence about C1: "a single break-unit wider than the line is placed
-        // alone and overflows (clipped by §8.10)". One op, wider than the box, and the workbook's
-        // only cell wrapper — whose rect is §8.8 step 3's with no admitted neighbours horizontally
-        // and step 4's cell rect vertically.
-        IrTextOp alone = Cell("C", row: 1).ShouldHaveSingleItem();
-        alone.Unicode.ShouldBe(WrapShrinkFixtures.UnbreakableToken);
-        Advance(alone).ShouldBeGreaterThan(Greedy.Inner);
+        // §8.5 step 2's own sentence about C1, and the two lines are Excel's.
+        Column("C", row: 1).ShouldBe(["unbreakabletokenwidert", "hanthiscolumnis"]);
+        Cell("C", row: 1).ShouldAllBe(op => Advance(op) <= Greedy.Inner + LayoutConstants.Eps);
+        CellClips(WrapShrinkFixtures.WrapGreedy, page: 0).ShouldBeEmpty();
 
-        IrRect clip = CellClips(WrapShrinkFixtures.WrapGreedy, page: 0).ShouldHaveSingleItem();
-        clip.W.ShouldBe(Greedy.Inner);
-        clip.H.ShouldBe(WrapShrinkFixtures.GreedyRowHeightPt);
-
-        // And it is still `rendered`. Drawing it whole is what the step says to do with it, so
-        // nothing deviated and no W3xxx is owed — FS-03's table has no row for one and this release
-        // invents none (CONTRIBUTING.md's warning-codes rule).
+        // Nothing deviated, so it is `rendered` and no W3xxx is owed.
         LayoutEngineRunResult run = LayoutEngineRun.Layout(WrapShrinkFixtures.WrapGreedy);
         Statuses(run, Features.F_LAY_Wrap).ShouldBe([FeatureStatus.Rendered]);
         run.Report.Features
@@ -347,12 +309,10 @@ public sealed partial class WrapShrinkFixtureTests
         Cell("A", row: 2).ShouldAllBe(op => Advance(op) <= Greedy.Inner - indented + LayoutConstants.Eps);
 
         // And the arithmetic is §8.4's own measured unit, not a number this fixture invented: one
-        // unit is 3 × the advance of U+0020 in the WORKBOOK'S NORMAL font (OPEN-2, resolved). This
-        // fixture states Normal = Calibri 11 and its cells are in it, so the advance the helper
-        // measures on the cell is the Normal one — which is why the expectation reads the same here
-        // and would not on a workbook whose cells departed from Normal.
+        // unit is 3 × the advance of U+0020 in the WORKBOOK'S NORMAL font (OPEN-2, resolved), and a
+        // space of Calibri 11 is 21 of the printer's pixels.
         indented.ShouldBe(
-            WrapShrinkFixtures.GreedyIndent * LayoutConstants.IndentSpaceAdvances * SpaceAdvance(),
+            WrapShrinkFixtures.GreedyIndent * LayoutConstants.IndentSpaceAdvances * 21 * PrintedGrid.PrinterPixelPt,
             tolerance: LayoutConstants.Eps);
     }
 
@@ -421,22 +381,17 @@ public sealed partial class WrapShrinkFixtureTests
     }
 
     [Fact]
-    public void A_dictionary_script_run_is_one_break_unit_placed_alone_and_clipped()
+    public void A_dictionary_script_run_is_one_break_unit_and_is_cut_where_the_line_is_full()
     {
         // A1 — the second arm, and the cell the entry exists for. The run is one break unit however
-        // long it grows, so §8.5 step 2 places it alone and lets it overflow; §8.10 clips it. That
-        // outcome is what step 2 SAYS to do with such a unit, so §8.5 itself is faithful — what is
-        // approximated is where a dictionary would have divided the run, and nothing here did.
+        // long it grows, so §8.5 step 2 cuts it where the line is full. Excel divides it between two
+        // of its words, a few letters earlier, and that is what the entry says.
         IReadOnlyList<IrTextOp> a1 = Dictionary("A");
 
-        a1.ShouldHaveSingleItem().Unicode.ShouldBe(WrapShrinkFixtures.DictionaryRun);
-        Advance(a1[0]).ShouldBeGreaterThan(DictionaryInner);
-
-        // The page's only cell clip is this cell's box — so A1 is the one cell of the sheet §8.10
-        // wrapped, and B1, C1 and D1 all provably fit.
-        CellClips(WrapShrinkFixtures.WrapDictionaryScript, page: 0)
-            .ShouldHaveSingleItem()
-            .W.ShouldBe(DictionaryInner, LayoutConstants.Eps);
+        a1.Count.ShouldBe(2);
+        string.Concat(a1.Select(static op => op.Unicode)).ShouldBe(WrapShrinkFixtures.DictionaryRun);
+        a1.ShouldAllBe(op => Advance(op) <= DictionaryInner + LayoutConstants.Eps);
+        CellClips(WrapShrinkFixtures.WrapDictionaryScript, page: 0).ShouldBeEmpty();
     }
 
     [Fact]
@@ -634,10 +589,10 @@ public sealed partial class WrapShrinkFixtureTests
     }
 
     /// <summary>The page body's left edge — §5.4's Normal left margin, 0.7 in.</summary>
-    private const double BodyLeft = 50.4;
+    private const double BodyLeft = 50.4 + OnPaper.InsetPt;
 
     /// <summary>The page body's top edge — §5.4's Normal top margin, 0.75 in.</summary>
-    private const double BodyTop = 54.0;
+    private const double BodyTop = 54.0 + OnPaper.InsetPt;
 
     /// <summary>One page's text ops, in paint order.</summary>
     private static IReadOnlyList<IrTextOp> Texts(string fixture, int page) =>

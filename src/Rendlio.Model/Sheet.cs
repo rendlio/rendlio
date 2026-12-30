@@ -238,6 +238,12 @@ public sealed record Sheet(
     IReadOnlyList<DrawingFrame> Drawings)
 {
     /// <summary>
+    /// Whether the part holds a <c>sheetView</c> (§3). Excel counts the row heights of a sheet that holds none in
+    /// larger pixels (FS-03 §3.1).
+    /// </summary>
+    public bool HasView { get; init; } = true;
+
+    /// <summary>
     /// <c>sheetView/@showZeros</c> of the sheet's first view: whether a cell that holds 0 shows it. The
     /// one thing a view states that a printed page follows (FS-03 §10).
     /// </summary>

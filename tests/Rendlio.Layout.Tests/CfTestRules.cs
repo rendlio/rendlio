@@ -70,7 +70,7 @@ internal static class CfTestRules
         IndexedPalette.Default);
 
     /// <summary>The first page of a workbook of one sheet, and the report of the run.</summary>
-    internal static (IReadOnlyList<IrOp> Ops, CompatibilityReport Report) Page(
+    internal static (IReadOnlyList<IrOp> Ops, CompatibilityReport Report, IReadOnlyList<IrFont> Fonts) Page(
         Sheet sheet,
         StyleTable styles,
         ResourceLimits? limits = null)
@@ -91,6 +91,6 @@ internal static class CfTestRules
 
         LayoutResult result = new LayoutEngine(inputs).Layout(model, LayoutEngineRun.Options, report);
         IrValidator.Validate(result.Ir).Errors.ShouldBeEmpty();
-        return (result.Ir.Pages[0].Ops, LayoutReport.Seal(report));
+        return (result.Ir.Pages[0].Ops, LayoutReport.Seal(report), result.Ir.Fonts);
     }
 }

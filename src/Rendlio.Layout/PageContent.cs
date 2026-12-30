@@ -435,6 +435,7 @@ internal sealed class PageContent
             merges.Index,
             setup.Errors,
             TrimmedColumns: trimmed,
+            Scale: page.ScaleFactor,
             Look: look));
 
         if (content is not null)
@@ -498,7 +499,8 @@ internal sealed class PageContent
             placement.Merge,
             placement.PaintLimit,
             trimmed,
-            look));
+            Scale: page.ScaleFactor,
+            Look: look));
 
         if (content is not null)
         {

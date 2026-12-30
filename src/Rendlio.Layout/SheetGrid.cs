@@ -5,7 +5,7 @@ namespace Rendlio.Layout;
 /// </summary>
 /// <remarks>
 /// The width is already through the whole of §2: the file's character units have been turned into
-/// whole 96-dpi pixels by §2.2's <c>px(w)</c> and then into points by <c>pt = px * 0.75</c>. Nothing
+/// whole display pixels by §2.2's <c>px(w)</c> and then into whole printer pixels. Nothing
 /// downstream re-derives it, and nothing downstream sees the stored <c>col/@width</c> — which is the
 /// point of the type: MDW arithmetic happens once, in one place, per sheet.
 /// </remarks>
@@ -34,8 +34,8 @@ public sealed record ColMetric(int Index, double WidthPt, bool Hidden);
 /// </summary>
 /// <param name="Index">The row's 1-based number, as §3 counts them.</param>
 /// <param name="HeightPt">
-/// The height in points — the unit the file itself stores rows in (§3.1), so no conversion has
-/// happened, only precedence and the §3.2 auto-height maximum. <b>Zero when
+/// The height in points as Excel prints it: §3.1's stated height or §3.2's fitted one, on the printer's
+/// own pixels. <b>Zero when
 /// <paramref name="Hidden"/> is set</b> (§3.1's <c>row/@hidden="1"</c>, §3.3). Never negative.
 /// </param>
 /// <param name="Hidden">
@@ -45,12 +45,8 @@ public sealed record ColMetric(int Index, double WidthPt, bool Hidden);
 /// its cells neither spill nor receive spill.
 /// </param>
 /// <param name="AutoGrown">
-/// Whether §3.2 grew the row above its base height. This is the fact the report needs to grade
-/// <c>F-LAY-row-auto</c>, and it is not recoverable from <paramref name="HeightPt"/>: a row whose
-/// computed need happens to equal its stored <c>@ht</c> is indistinguishable from one that was never
-/// a candidate. §3.1's precedence rules mean it is always <see langword="false"/> for a row with
-/// <c>@customHeight="1"</c> ("use it exactly, never auto-grow or shrink"), and §3.2 only ever grows
-/// — never shrinks below the base.
+/// Whether §3.2 fitted the row to a height other than the one §3.1 gave it. Always
+/// <see langword="false"/> for a row with <c>@customHeight="1"</c>, which keeps its stated height.
 /// </param>
 public sealed record RowMetric(int Index, double HeightPt, bool Hidden, bool AutoGrown);
 
@@ -88,14 +84,12 @@ public sealed record RowMetric(int Index, double HeightPt, bool Hidden, bool Aut
 /// one and because it is what §2.3's two branches produced.
 /// </param>
 /// <param name="DefaultRowHeightPt">
-/// The sheet's default row height in points (§3.1) — <c>sheetFormatPr/@defaultRowHeight</c>, or
-/// §3.2's single-line auto height when <c>sheetFormatPr</c> is absent entirely.
+/// The sheet's default row height in points (§3.1): <c>sheetFormatPr/@defaultRowHeight</c> where
+/// <c>@customHeight</c> fixes it, else one line of the grid font.
 /// </param>
 /// <param name="MdwPx">
-/// The Maximum Digit Width of the Normal style's font, in whole pixels at 96 dpi (§2.1). Every width
-/// above was computed from it, and it is carried so the report and the fixtures can say which
-/// calibration was in force: §2.1 warns that GDI-versus-HarfBuzz hinting can shift it by ±1 px,
-/// which shifts every column, and that is what OPEN-1 exists to settle.
+/// The Maximum Digit Width of the grid font, in whole pixels of the reference display (§2.1). Every width
+/// above was computed from it.
 /// </param>
 public sealed record SheetGrid(
     IReadOnlyList<ColMetric> Cols,

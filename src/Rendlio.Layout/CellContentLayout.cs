@@ -1,4 +1,4 @@
-using System.Globalization;
+using System.Text;
 using Rendlio.Ir;
 using Rendlio.Model;
 using Rendlio.NumberFormats;
@@ -47,6 +47,11 @@ namespace Rendlio.Layout;
 /// <see cref="CellSpill"/>'s remarks carry the reasoning. Never the page segment's edges, which
 /// <see cref="FirstColumn"/> and <see cref="LastColumn"/> already are.
 /// </param>
+/// <param name="DisplayFill">
+/// §3.2's fill, in display pixels, for a cell that is measured to fit its row; <see langword="null"/> for one that
+/// is drawn, whose text is divided in the width it has on the page.
+/// </param>
+/// <param name="Scale">The page's scale (§5.3): a number has to fit its column at the size it is printed in (§8.1).</param>
 /// <param name="Look">
 /// What conditional formatting changes about the cell's text, or <see langword="null"/> for a cell no
 /// rule claims anything of.
@@ -66,6 +71,8 @@ internal sealed record CellSite(
     CellRange? Merge = null,
     IrRect? PaintLimit = null,
     PageBand? TrimmedColumns = null,
+    LineFill? DisplayFill = null,
+    double Scale = 1.0,
     CfTextLook? Look = null);
 
 /// <summary>What a cell's conditional formatting does to its text (FS-04 §6 step 3, §5.9, §5.10).</summary>
@@ -316,9 +323,7 @@ internal sealed record CellContent(
 /// axis that took its M4 fallback, <c>F-LAY-rotation</c> <c>unsupported</c> for an angled cell whose
 /// face carries no outlines, and <c>F-LAY-shrink</c> <c>approximated</c> with <b>W3011</b>
 /// for §8.7 step 4's floor — plus <c>F-TXT-linebreak</c> <c>approximated</c>, which is FS-06 §12's
-/// entry recorded from §8.5's own step 2 and carries no warning code, and <c>F-NUM-hash-fill</c>
-/// <c>approximated</c> with <b>W3022</b> for a number §8.1's hinting budget drew clipped rather than
-/// hashed, which is FS-02 §17 rule 4's arm decided here. FS-09 §6 aggregates the
+/// entry recorded from §8.5's own step 2 and carries no warning code. FS-09 §6 aggregates the
 /// occurrences with locations, so the cadence is the cell;
 /// FS-02's diagnostics are the formatter's and FS-06's are the shaper's and the resolver's.
 /// <b>The one record here whose cadence is not the cell is W3017</b>, which FS-03 §16 words over the
@@ -336,10 +341,10 @@ internal sealed record CellContent(
 /// at the top of <see cref="Layout"/>, and one drawing's records are admitted or dropped together.
 /// That is §8's own opening paragraph and FS-00 §3 R2's "at the moment of decision" — a second page
 /// re-executes the decision rather than taking a new one — applied to the class rather than to the
-/// two records whose cadence was noticed first. <b>Seven records are asked a question of their own</b>
+/// two records whose cadence was noticed first. <b>Five records are asked a question of their own</b>
 /// — the ones whose trigger or status reads what the page handed the drawing rather than what the
-/// cell states. Five read this drawing's box, which OPEN-43's rect can make differ between two
-/// drawings of one anchor cell: §8.1's rescue and its slanted number, §8.7's floor, §8.5's forced spill and §8.5's
+/// cell states. Three read this drawing's box, which OPEN-43's rect can make differ between two
+/// drawings of one anchor cell: §8.7's floor, §8.5's forced spill and §8.5's
 /// dictionary break. Two read the page <em>segment</em>, which §6.1's repeated title columns can make
 /// differ between two drawings of one ordinary cell: §8.8's overflow into a neighbour and OPEN-46's
 /// loss at a trimmed edge. <see cref="CellRecordArm"/> lists them and carries the argument; each
@@ -443,29 +448,11 @@ internal sealed class CellContentLayout
         + "neighbour that holds a value, or by a page break inside the range, is clipped the same way "
         + "and is faithful; neither is counted here.";
 
-    /// <summary>
-    /// The detail every <c>F-NUM-hash-fill</c> <c>approximated</c> occurrence carries: §8.1's hinting
-    /// budget declined FS-02 §17 rule 4 for this cell, beside the <b>W3022</b> that names it and both
-    /// lengths, or a slanted number was replaced by <c>#</c> where Excel prints it.
-    /// </summary>
-    /// <remarks>
-    /// It is <c>F-NUM-hash-fill</c> and not a new id because the behaviour that deviates is rule 4's:
-    /// the cell would have hashed and does not. That id has never carried an occurrence — rule 4's
-    /// own sentence keeps a faithful hash out of the report — so these entries are the whole of its
-    /// count, and a cell past the budget still hashes and still records nothing.
-    /// <para>
-    /// A slanted number (<see cref="CellRecordArm.SlantedHash"/>) takes the same sentence, which
-    /// therefore names both: the report keeps one detail for an id and a status (FS-09 §6), whichever
-    /// cell comes first. <b>W3022</b> says which cells were drawn clipped.
-    /// </para>
-    /// </remarks>
-    internal const string HashApproximatedDetail =
-        "This number is too long for its cell, and this release does not decide about '#' as Excel does. "
-        + "Where a W3022 names the cell, the number is over by less than 1 px per character and is drawn "
-        + "clipped: the two lengths are not measured the same way, and Excel may print it or a row of '#' "
-        + "(FS-03 §2.1, OPEN-57). Any other cell counted here holds a number written at a slant: Excel "
-        + "prints it in full, over the cells beside it, and this release prints '#' repeats, because it "
-        + "draws a turned cell inside its own cell only and would cut digits off (FS-03 §8.1, OPEN-59).";
+    /// <summary>The detail every <c>F-NUM-hash-fill</c> <c>approximated</c> occurrence carries.</summary>
+    internal const string SlantedHashDetail =
+        "This number is written at a slant and is wider than its cell. Excel prints it in full, over the cells beside "
+        + "it; this release draws a turned cell inside its own cell only and would cut digits off, so it prints '#' "
+        + "repeats instead (FS-03 §8.1, OPEN-59).";
 
     /// <summary>
     /// The <c>detail</c> an <c>F-TXT-linebreak</c> <c>approximated</c> occurrence carries, naming
@@ -558,7 +545,7 @@ internal sealed class CellContentLayout
     /// <para>
     /// <b>It also drops the sheet's per-cell ledger</b>, which is bookkeeping rather than a record:
     /// every entry <see cref="CellRecordLedger"/> gates is written at the cell it belongs to —
-    /// <see cref="CellRecordArm"/>'s seven among them, which the ledger answers a question of its own
+    /// <see cref="CellRecordArm"/>'s among them, which the ledger answers a question of its own
     /// for (<see cref="CellRecordLedger.FirstArm"/>) — so there is nothing to flush for it here,
     /// only the sheet's references to forget.
     /// </para>
@@ -569,59 +556,6 @@ internal sealed class CellContentLayout
 
         _rotatedRuns.Report(_report, sheetName);
         _cellRecords.Forget(sheetName);
-    }
-
-    /// <summary>
-    /// §8.1's hash-rule precondition: "not wrapped, upright, no shrink-that-fits".
-    /// </summary>
-    /// <param name="alignment">The cell's alignment.</param>
-    /// <param name="shrinkThatFits">
-    /// Whether §8.7 has a size that carries this display — <see cref="ShrinkFit.AnyFittingSize"/>,
-    /// asked of FS-02 §17 rule 2's fill-less width, which is the width §8.1's own trigger is defined
-    /// over. Always <see langword="false"/> for a cell §8.7's preconditions exclude.
-    /// </param>
-    /// <returns>Whether a numeric display wider than the inner box is replaced by <c>#</c> repeats.</returns>
-    /// <remarks>
-    /// <para>
-    /// <b>The shrink half is the answer and not the question.</b> §8.1 does not say "no shrink asked
-    /// for"; it says no shrink <em>that fits</em>, so a cell whose number §8.7 can size down is
-    /// drawn small rather than hashed, and one whose number will not fit at any size §8.7 will draw
-    /// is hashed like any other — the shrink having been tried and failed is precisely the condition
-    /// the clause describes. The two orders compose without circling: where the shrink fits there is
-    /// no hash, and where it does not the hash display replaces the number and fits the box by
-    /// construction (FS-02 §17 rule 4's count), so the search that then runs over the resolved
-    /// display exits at §8.7 step 1.
-    /// </para>
-    /// <para>
-    /// <b>The column's width is asked of an upright cell alone.</b> Excel prints a turned and a stacked
-    /// value in full, however narrow the column; what a turned one has to fit is the height of its row
-    /// (<see cref="TurnedHashCount"/>).
-    /// </para>
-    /// <para>
-    /// Whether the display is numeric is FS-02's (<see cref="CellDisplay.NumericHashEligible"/>) and
-    /// is tested beside this.
-    /// </para>
-    /// </remarks>
-    internal static bool HashRuleApplies(CellAlignment alignment, bool shrinkThatFits)
-    {
-        ArgumentNullException.ThrowIfNull(alignment);
-        return !alignment.WrapText && alignment.TextRotation == 0 && !shrinkThatFits;
-    }
-
-    /// <summary>How many <c>#</c> stand in a row too low for a turned value (§8.1).</summary>
-    /// <param name="rowHeightPt">The height of the row, or of the merged range.</param>
-    /// <param name="textHeightPt">The height of a line of the font with its insets.</param>
-    /// <param name="hashAdvancePt">The advance of a <c>#</c>.</param>
-    /// <param name="thetaDegrees">§8.6's angle, not 0.</param>
-    /// <returns>The count; 0 when not one has room, and then nothing is drawn.</returns>
-    /// <remarks>Read in Excel at 10, 45, 80 and 90 degrees in rows of 15 to 46 points.</remarks>
-    internal static int TurnedHashCount(double rowHeightPt, double textHeightPt, double hashAdvancePt, int thetaDegrees)
-    {
-        double insets = Math.Abs(thetaDegrees) == 90 ? 2 * LayoutConstants.HorizontalTextInsetPt : 0;
-        double room = rowHeightPt - insets - (textHeightPt * Math.Abs(DegreeTrig.Cos(thetaDegrees)));
-        return hashAdvancePt > 0
-            ? Math.Max(0, (int)Math.Floor((room + LayoutConstants.Eps) / (hashAdvancePt * Math.Abs(DegreeTrig.Sin(thetaDegrees)))))
-            : 0;
     }
 
     /// <summary>
@@ -650,9 +584,8 @@ internal sealed class CellContentLayout
     /// <returns>Whether the cell's lines are filled to the inner width as well as divided at its hard breaks.</returns>
     /// <remarks>
     /// <para>
-    /// The horizontal axis only: §8.2's <c>justify</c> row says "wraps (implies wrap even if
-    /// wrapText=0)" and <c>distributed</c> is "like justify", while §8.3's two same-named vertical
-    /// values distribute leading between lines and say nothing about breaking them.
+    /// <c>justify</c> and <c>distributed</c> wrap on either axis, whatever <c>wrapText</c> says; Excel makes
+    /// the row as high for the vertical pair as for the horizontal one.
     /// </para>
     /// <para>
     /// <b>An angled cell is out, whatever it states.</b> §8.6 step 1 lays rotated text out as
@@ -687,7 +620,8 @@ internal sealed class CellContentLayout
         ArgumentNullException.ThrowIfNull(alignment);
         return alignment.TextRotation == 0
             && (alignment.WrapText
-                || alignment.Horizontal is HorizontalAlignment.Justify or HorizontalAlignment.Distributed);
+                || alignment.Horizontal is HorizontalAlignment.Justify or HorizontalAlignment.Distributed
+                || alignment.Vertical is VerticalAlignment.Justify or VerticalAlignment.Distributed);
     }
 
     /// <summary>
@@ -715,13 +649,9 @@ internal sealed class CellContentLayout
 
     /// <summary>Lays out one cell's content, or answers that the cell draws nothing.</summary>
     /// <param name="site">The cell and what the rules read.</param>
-    /// <param name="measuresRow">
-    /// Whether §3.2 asks, to learn how high the row has to be. A turned value is then laid out in full:
-    /// §8.1 decides about its <c>#</c> on the page, where the row has its height.
-    /// </param>
     /// <returns>The ops and clip in cell-local sheet space, or <see langword="null"/> for a cell with nothing to draw.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="site"/> is <see langword="null"/>.</exception>
-    internal CellContent? Layout(CellSite site, bool measuresRow = false)
+    internal CellContent? Layout(CellSite site)
     {
         ArgumentNullException.ThrowIfNull(site);
 
@@ -734,7 +664,7 @@ internal sealed class CellContentLayout
         // §3 R2). The drawing's question is asked once, here, so that the records one drawing owes
         // as one are admitted or dropped as one — see CellRecord. W3017 is the one record the pass
         // writes past it, its cadence being the sheet's (§16, RotatedRunLedger); CellRecordArm's
-        // seven are the ones that ask the ledger a question of their own, further down, where the arm
+        // are the ones that ask the ledger a question of their own, further down, where the arm
         // is taken (`record.Arm(…)`).
         var record = new CellRecord(_report, location, _cellRecords, site.Sheet.Name, cellRef);
 
@@ -797,7 +727,8 @@ internal sealed class CellContentLayout
             font = look.Over(font);
         }
 
-        FontMetrics metrics = _fonts.MetricsOf(_fonts.Resolve(font.Key, location));
+        ResolvedFont face = _fonts.Resolve(font.Key, location);
+        FontMetrics metrics = _fonts.MetricsOf(face);
 
         double innerLeft = LayoutConstants.HorizontalTextInsetPt;
         double innerWidth = ContentGeometry.InnerWidth(site.WidthPt);
@@ -828,174 +759,70 @@ internal sealed class CellContentLayout
         // the rig for OPEN-2, and the font is the half of that reading worth being careful about.
         // The cell's own advance is deliberately NOT used: nine cells across three families and
         // three sizes gave one indent step in one workbook, and holding the cell font fixed while
-        // varying only the Normal style moved it (probe record §2).
-        double indentPt = horizontal.TakesIndent && alignment.Indent > 0
-            ? ContentGeometry.IndentPt(
-                alignment.Indent,
-                new CellAdvances(_shaper, _fonts.Normal, display.ColorOverride, location).Of(' '))
-            : 0.0;
+        // varying only the Normal style moved it (probe record §2). Excel counts the space in whole
+        // pixels: 21 of the printer's for Calibri 11, so a unit is 63 of them.
+        bool indented = horizontal.TakesIndent && alignment.Indent > 0;
+        double indentPt = indented ? ContentGeometry.IndentPt(alignment.Indent, SpaceAdvancePt(location)) : 0.0;
 
-        // FS-02 §17, in its numbered order: rule 2's W is the fixed segments' width, fills at 0;
-        // rules 3 and 4 replace the whole display when a numeric one is wider than the inner box;
-        // only a display that survives has the Fill paragraph expand its copies against the width
-        // the fixed text left. (§17 numbers four rules; the fill is its own paragraph, not a fifth.)
+        // §8.1: a number that does not fit prints as hashes, and then the fill of whatever is left is expanded
+        // (FS-02 §17). An upright one has to fit its column, a turned one the height of its row; a stacked one is
+        // printed in full, and one §8.7 can size down is drawn small (all measured).
         //
-        // §17 rule 2's A is "column width minus padding and indent (FS-03)", where §8.1 words both
-        // triggers against wIn alone — `> wIn + EPS` for the hash, `(wIn − otherContentW + EPS)` for
-        // the fill — and §8.4 gives the indent a narrower job: it "reduces wIn for wrapping and
-        // shrink-to-fit purposes". The two sentences disagree for a left- or right-aligned numeric
-        // cell that states an indent, which hashes under one reading and renders under the other.
-        // §8.1's is implemented, because §8 is the section that owns this decision and states it
-        // twice in its own arithmetic; FS-03 OPEN-39 carries the reconciliation.
-        //
-        // What the row now records, and what this site cannot fix: under §8.1's reading the cell
-        // does not merely render, it renders PAST THE CLIP. §8.2 places it at `wIn − indent` while
-        // §8.10's wrapper is the whole inner box, so a cell that clears this trigger by fitting
-        // `wIn` can still lose a whole advance off its leading edge with nothing in the report —
-        // measured, `12345678` at `right indent="1"` in a 9.2-character column is cut by 7.062 pt
-        // against a 5.5752 pt digit and no warning of any code is raised. §8.1's budget cannot
-        // reach it: that arm is offered only to the cells this trigger chose. Closing it means
-        // moving `A` itself, which is OPEN-39's ruling to make in both modules at once (FS-00 §15).
-        IReadOnlyList<OutSegment> segments = display.Segments;
-
-        // Rule 3's trigger, and nothing shaped for the page yet: a width decides what a numeric
-        // cell draws, so that width is measured through TextShaper.Measure, which records none of
-        // FS-06 §6.7's per-cell entries (§1's per-family ones still fire — RE-970, in FixedWidth).
-        // Reading it off a shaping of the display instead would publish FS-06 §6.7's per-cell
-        // entries for text a hashed cell then discards — and rule 4's own sentence is that "the
-        // compat report is unaffected" by hashing. The measurement is asked for only where it can
-        // change what is drawn, so a text cell and a wrapped or turned number are
-        // shaped once and never measured (see FixedWidth's remarks).
-        //
-        // §8.7's own available width is `wIn − indent` and §8.1's hash trigger is `> wIn + EPS`;
-        // both are asked here of the same fill-less display, so the "no shrink-that-fits" clause is
-        // answered in the terms its own section states.
-        bool wraps = WrapApplies(alignment);
+        // Only text is divided: a number in a cell that wraps is hashed like any other.
+        bool wraps = WrapApplies(alignment) && !display.NumericHashEligible;
         bool shrinks = ShrinkApplies(alignment);
-        bool hashes = false;
-        if (display.NumericHashEligible && HashRuleApplies(alignment, shrinkThatFits: false))
+        double hashShiftPt = 0.0;
+        IReadOnlyList<OutSegment> segments = display.Segments;
+        int? angle = AngledRotation(alignment);
+        if (display.NumericHashEligible && (alignment.TextRotation == 0 || (angle is not null && !alignment.WrapText)))
         {
-            Func<double, LineMeasure> fixedWidth = FixedWidth(segments, cell.Value, display, font, advances, location);
-            LineMeasure measured = fixedWidth(font.SizePt);
-            double formattedWidth = measured.AdvancePt;
-            if (formattedWidth > innerWidth - besidePt + LayoutConstants.Eps)
-            {
-                hashes = HashRuleApplies(
-                    alignment,
-                    shrinks && ShrinkFit.AnyFittingSize(
-                        font.SizePt,
-                        innerWidth - besidePt - indentPt,
-                        sizePt => fixedWidth(sizePt).AdvancePt));
+            NumberRoom room = angle is int turned
+                ? NumberRoom.OfTurned(_fonts.ExcelOf(face), font.Key.Italic, font.SizePt, site.HeightPt, turned, site.Scale)
+                : NumberRoom.Of(_fonts.ExcelOf(face), font.Key.Italic, font.SizePt, site.WidthPt - iconPt, site.Scale);
+            Func<IReadOnlyList<StyledRun>, double> measure = Measurer(location);
+            double Advance(Rune character) => measure([CellFonts.Run(character.ToString(), font, display.ColorOverride, props: null)]);
 
-                // §8.1's hinting budget (OPEN-57), asked of the cells the trigger actually chose and
-                // of no others: a shrink that fits has already answered, and a cell §8.7 can size
-                // down is not one this arm has anything to say about. The budget is where the two
-                // sides of the comparison stop being the same measurement — see
-                // LayoutConstants.HintingBudgetPtPerAdvance — so a cell inside it is drawn, §8.10
-                // clips it, and the deviation from FS-02 §17 rule 4 is recorded where it is decided.
-                //
-                // `measured.Advances` and not a count over `segments`: the budget bounds the width
-                // this very call produced, and that width is the WIDEST LINE's, shaped. See
-                // HintingBudgetPt's remarks for the two ways the segment count diverged from it.
-                // `measured.NarrowestAdvancePt` is the second bound OPEN-57 asks for — what stops
-                // §8.10's clip from removing a whole advance and printing a number this cell does not
-                // hold. It is the WHOLE DISPLAY'S narrowest rather than the compared line's, because
-                // §8.10 clips every line the cell draws; WidestMeasureAt's remarks give that argument
-                // and the shape that breaks the narrower reading.
-                //
-                // `innerWidth - indentPt` and not `innerWidth`: the bound is about what §8.10
-                // REMOVES, and §8.2 places the line against `wIn − indent` (ContentGeometry
-                // .HorizontalStart, below) while §8.10's wrapper is the inner box and carries no
-                // indent — so the clip takes `W − (wIn − indent)`, one whole indent unit more than
-                // the trigger's own `W − wIn`, on the same side §8.2 put the overhang. Without the
-                // subtraction the promise below is false by 7.460 pt per indent step at Carlito 11,
-                // which is wider than any digit: measured through LayoutEngine, `12345678` in a
-                // column whose `@width` is STATED as 8.43 — §2.2's `wIn` 41.25 pt, and NOT the
-                // default column §2.3 derives at 64 px for `wIn` 45 pt, where this same cell is
-                // inside its box, never reaches this arm, and is OPEN-39's silent case below — at
-                // `horizontal="right" indent="1"` was rescued and then clipped by 10.812 pt, the
-                // whole of its 5.5752 pt leading digit and most of the next, with a W3022 in the
-                // report and the page reading `345678`. `indentPt` is already zero wherever §8.4
-                // withholds the indent (`horizontal.TakesIndent`, above), so every other row is
-                // untouched by this — `general`, `center`, `centerContinuous`, `fill` and `justify`
-                // alike, which is HorizontalRule.Of's table exhausted — and the numeric cells the
-                // NUM fixtures draw, all of them `general`, compare as before.
-                //
-                // This does NOT move OPEN-39. That row is about the TRIGGER's `A`, which stays
-                // `wIn` alone on §8.1's reading; what changes here is the width the BOUND is
-                // measured against, which §8.2 and §8.10 already fix between them. The two are
-                // independent, and a cell below the trigger is still OPEN-39's — see that row for
-                // the silent case this subtraction cannot reach.
-                //
-                // Not offered to `fill` at all, because the promise is about a number that is DRAWN
-                // and §8.2's `fill` row draws only whole copies (ContentGeometry.FillCopies, below;
-                // OPEN-8). Every display this arm rescues is wider than its box by construction, so
-                // it would draw none: an empty box where rule 4 puts its hashes, under a W3022 that
-                // says the number was drawn clipped — measured before this condition, `123` in a
-                // 16.5 pt box drew no text op. Declined, the cell takes rule 4, whose hashes fit the
-                // box wherever one `#` does, and the row draws them.
-                if (hashes
-                    && horizontal.Kind != HorizontalKind.Fill
-                    && formattedWidth <= innerWidth - besidePt - indentPt
-                        + HintingBudgetPt(measured.Advances, measured.NarrowestAdvancePt)
-                        + LayoutConstants.Eps)
-                {
-                    hashes = false;
-                    ReportHintingBudget(formattedWidth, innerWidth, cellRef, record);
-                }
-            }
-        }
-        else if (!measuresRow
-            && display.NumericHashEligible
-            && !alignment.WrapText
-            && AngledRotation(alignment) is int angle)
-        {
-            LineMeasure measured = FixedWidth(segments, cell.Value, display, font, advances, location)(font.SizePt);
-            double textHeight = metrics.LineHeightPt(font.SizePt) + (2 * LayoutConstants.VerticalTextInsetPt);
-            var box = RotatedBlock.Of(measured.AdvancePt, textHeight, angle);
-            double budget = HintingBudgetPt(measured.Advances, measured.NarrowestAdvancePt) * Math.Abs(box.SinTheta);
-            if (measured.AdvancePt > 0 && box.HeightPt > site.HeightPt + budget + LayoutConstants.Eps)
+            bool holds = (iconPt == 0.0 && display.IsGeneralCharacter) || room.Holds(segments, angle is null ? indentPt : 0.0, Advance);
+
+            // FS-04 §5.10: a value of one character beside an icon stays, in the place of the `#`.
+            bool stays = !holds && iconPt > 0.0 && segments is [OutText { Text.Length: 1 }];
+            if (!holds && angle is not null)
             {
-                // Longer than its row: as many `#` as the row has room for, which may be none.
-                int count = TurnedHashCount(site.HeightPt, textHeight, advances.Of('#'), angle);
-                segments = count > 0 ? [new OutText(new string('#', count))] : [];
+                segments = stays ? segments : room.Hashes(segments, display.IsGeneral, Advance);
             }
-            else
+            else if (!holds
+                && !(shrinks && ShrinkFit.AnyFittingSize(font.SizePt, innerWidth - besidePt - indentPt, FixedWidth(segments, cell.Value, display, font, advances, location))))
             {
-                if (box.HeightPt > site.HeightPt + LayoutConstants.Eps)
+                // In the middle of the column, whatever alignment and indent the cell states, and whatever icon
+                // stands in it (FS-04 §5.10).
+                if (besidePt == 0.0)
                 {
-                    ReportHintingBudget(box.HeightPt, site.HeightPt, cellRef, record);
+                    innerLeft -= iconPt;
+                    innerWidth += iconPt;
+                    inner = new InnerBox(innerLeft, innerWidth, innerTop, innerHeight);
                 }
 
+                hashShiftPt = room.HashShiftPt;
+                segments = stays ? segments : room.Hashes(segments, display.IsGeneral, Advance);
+                horizontal = new HorizontalRule(HorizontalKind.Edge, ContentEdge.Center, TakesIndent: false, horizontal.Approximated);
+                indentPt = 0.0;
+            }
+            else if (angle is int slant
+                && Math.Abs(slant) != 90
+                && display.Class is ValueClass.Number or ValueClass.Date
+                && RotatedBlock.Of(
+                    FixedWidth(segments, cell.Value, display, font, advances, location)(font.SizePt),
+                    metrics.LineHeightPt(font.SizePt) + (2 * LayoutConstants.VerticalTextInsetPt),
+                    slant).WidthPt > innerWidth - besidePt + LayoutConstants.Eps)
+            {
                 // A slanted value wider than its cell: Excel draws it over the cells beside it, §8.6
                 // step 4 cuts it. A word stays readable cut; a number that lost a digit is another one.
-                if (Math.Abs(angle) != 90
-                    && display.Class is ValueClass.Number or ValueClass.Date
-                    && box.WidthPt > innerWidth - besidePt + LayoutConstants.Eps)
-                {
-                    hashes = true;
-                    record.Arm(CellRecordArm.SlantedHash).Add(
-                        Features.F_NUM_HashFill,
-                        FeatureStatus.Approximated,
-                        HashApproximatedDetail);
-                }
+                segments = SegmentFillResolver.HashFill(Math.Max(0.0, innerWidth - besidePt), advances.Of);
+                record.Arm(CellRecordArm.SlantedHash).Add(Features.F_NUM_HashFill, FeatureStatus.Approximated, SlantedHashDetail);
             }
         }
 
-        // FS-04 §5.10: a value of one character beside an icon stays, in the place of the `#`.
-        bool stays = hashes && iconPt > 0.0 && segments is [OutText { Text.Length: 1 }];
-        segments = WidthRules(segments, hashes && !stays, Math.Max(0.0, innerWidth - besidePt), advances.Of);
-
-        // FS-04 §5.10: the `#` of a cell with an icon stand in the middle of the whole cell, whatever its
-        // alignment is. Measured at seven font sizes under five alignments, and at nine widths.
-        if (hashes && iconPt > 0.0 && besidePt == 0.0)
-        {
-            innerLeft -= iconPt;
-            innerWidth += iconPt;
-            inner = new InnerBox(innerLeft, innerWidth, innerTop, innerHeight);
-            horizontal = new HorizontalRule(HorizontalKind.Edge, ContentEdge.Center, TakesIndent: false, horizontal.Approximated);
-            indentPt = 0.0;
-        }
+        segments = Filled(segments, Math.Max(0.0, innerWidth - besidePt), advances.Of);
 
         if (!Visible(segments, display))
         {
@@ -1026,8 +853,10 @@ internal sealed class CellContentLayout
         // §8.5's trigger decides whether step 2 runs, and its width is step 2's own — `wIn − indentPt`
         // and not the allowed rect, so a centerContinuous anchor fills to its own box and the run it
         // is centred across is §8.2's question about where the filled block lands.
-        LineFill? fill = wraps ? new LineFill(innerWidth - indentPt, Measurer(location)) : null;
-        var pieces = Pieces.Of(segments, cell.Value, display, font, advances, fill);
+        LineFill? fill = !wraps ? null
+            : site.DisplayFill is { } fitting ? fitting with { AvailablePt = fitting.AvailablePt - Math.Round(indentPt * PrintedGrid.DisplayDpi / 72.0) }
+            : new LineFill(innerWidth - indentPt, Measurer(location), Cell: true);
+        var pieces = Pieces.Of(segments, cell.Value, display, font, advances, fill, feeds: wraps || alignment.WrapText);
 
         // §8.7 steps 1–4. The size is settled before anything is shaped for the page, because every
         // measurement after this one — the line height, the ascent, each line's advance — is of it.
@@ -1044,10 +873,11 @@ internal sealed class CellContentLayout
 
         ShapedCell shaped = _shaper.ShapeCell(pieces.SegmentsAt(sizePt / font.SizePt), location, record.Occasion);
 
-        // §8.3: "Content block height = lines × lineHeightPt"; justify and distributed take the top
-        // fallback (M4). The line height is the drawn size's, so a shrunk cell's lines close up with
-        // its glyphs — §8.7's "never changes row height" is about the row, which §3.2 sets from the
-        // natural size, and not about the block inside it.
+        // §8.3: the block is one line of the font and a pitch for every further one; justify and distributed
+        // take the top fallback (M4). Both are the drawn size's, so a shrunk cell's lines close up with its
+        // glyphs — §8.7's "never changes row height" is about the row, which §3.2 sets from the natural
+        // size, and not about the block inside it. The pitch is Excel's and not the font's: the lines of a
+        // cell stand as far apart as the empty rows of its font are high, which is what §3.2 made room for.
         VerticalAlignment vertical = alignment.Vertical;
         bool verticalApproximated = vertical is VerticalAlignment.Justify or VerticalAlignment.Distributed;
         if (verticalApproximated)
@@ -1056,7 +886,10 @@ internal sealed class CellContentLayout
         }
 
         double lineHeight = metrics.LineHeightPt(sizePt);
-        double blockHeight = pieces.LineCount * lineHeight;
+        double linePitch = pieces.LineCount > 1 && alignment.TextRotation == 0
+            ? _fonts.ExcelOf(face).PrintedLinePx(sizePt) * PrintedGrid.PrinterPixelPt
+            : lineHeight;
+        double blockHeight = lineHeight + ((pieces.LineCount - 1) * linePitch);
         double blockTop = ContentGeometry.BlockTop(vertical, innerTop, innerHeight, blockHeight);
 
         // §8.2, line by line. The allowed rect is §8.8 step 3's with no admitted neighbours — the
@@ -1095,9 +928,12 @@ internal sealed class CellContentLayout
 
         for (int line = 0; line < pieces.LineCount; line++)
         {
-            double lineWidth = pieces.Width(shaped, line, sizePt);
+            // The space a wrapped line ends in hangs over the edge the line is set against: Excel puts the
+            // visible text there, on the right and in the middle too.
+            double lineWidth = pieces.Width(shaped, line, sizePt)
+                - (wraps && line < pieces.LineCount - 1 ? pieces.HangingSpaces(shaped, line) : 0.0);
             widestLinePt = Math.Max(widestLinePt, lineWidth);
-            double baseline = ContentGeometry.Baseline(blockTop + (line * lineHeight), metrics, sizePt);
+            double baseline = ContentGeometry.Baseline(blockTop + (line * linePitch), metrics, sizePt);
 
             // §8.5 step 4's "wrapped cells never spill", asked of every line that is drawn and at the
             // size it is drawn at — which is the only place all of §8.5's decisions have landed. See
@@ -1121,7 +957,8 @@ internal sealed class CellContentLayout
             switch (horizontal.Kind)
             {
                 case HorizontalKind.Edge:
-                    left = ContentGeometry.HorizontalStart(horizontal.Edge, innerLeft, innerWidth, lineWidth, indentPt);
+                    left = ContentGeometry.HorizontalStart(horizontal.Edge, innerLeft, innerWidth, lineWidth, indentPt)
+                        + hashShiftPt;
                     right = left + lineWidth;
                     pieces.Place(shaped, line, left, baseline, sizePt, placements);
                     break;
@@ -1854,7 +1691,7 @@ internal sealed class CellContentLayout
     /// pitch per cluster rather than rightwards by an advance — so a horizontal pen movement has
     /// nothing in a stack to move and contributes no cluster. That is the reading FS-03 <b>OPEN-44</b>
     /// records; §17 states the skip's effect in horizontal terms and §8.6 says nothing about it.
-    /// A fill has been expanded into ordinary characters by <see cref="WidthRules"/> already, and an
+    /// A fill has been expanded into ordinary characters by <see cref="Filled"/> already, and an
     /// unresolved one is the same programming error <see cref="Pieces.Of"/> refuses.
     /// </remarks>
     private static string StackedText(IReadOnlyList<OutSegment> segments)
@@ -2245,69 +2082,25 @@ internal sealed class CellContentLayout
         _ => throw new ArgumentOutOfRangeException(nameof(alignment), alignment, "Only the two M4 values take W3010."),
     };
 
+    /// <summary>The advance of a space in the workbook's own font, as Excel counts it for an indent (§8.4).</summary>
+    /// <param name="location">The cell.</param>
+    /// <returns>The advance in points: a whole number of printer pixels.</returns>
+    private double SpaceAdvancePt(ReportLocation location)
+    {
+        CellFont font = _fonts.Normal;
+        return _fonts.ExcelOf(_fonts.Resolve(font.Key, location)).PrintedAdvancePx(' ', font.SizePt) is int px
+            ? px * PrintedGrid.PrinterPixelPt
+            : new CellAdvances(_shaper, font, null, location).Of(' ');
+    }
+
     /// <summary>
-    /// FS-02 §17 rule 2's <c>W</c> as a function of the font size: the display's fixed segments'
-    /// width, fills counted at 0, measured through <see cref="TextShaper.Measure"/> — which records
-    /// none of FS-06 §6.7's per-cell entries, and is not silent altogether (see below).
+    /// The width of a number at a size, its fill at zero: what §8.7 tries before §8.1 replaces the number.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>A function of the size, because two rules ask it at two sizes.</b> §8.1's hash trigger
-    /// asks at the cell font's own size and §8.7's "no shrink-that-fits" clause asks at the floor;
-    /// both are the same width of the same display, so they are one expression evaluated twice
-    /// rather than two spellings that could drift. The display is divided into lines first (§8.5),
-    /// and the answer is the <em>widest</em> line — which for a display with no hard break, the case
-    /// every number a format code produces is, is that one line's width and the number this returned
-    /// before §8.5 landed. Summing across a line break would be a width no line has.
-    /// </para>
-    /// <para>
-    /// "Fills at 0" is why the fill is dropped before the display is divided rather than measured and
-    /// discarded: <see cref="Pieces"/> is the shape §6 shapes and an unresolved fill has no width to
-    /// give it — the copies do not exist until the <b>Fill</b> paragraph has expanded them against a
-    /// width this very number is an input to. A numeric cell whose code carries a <c>*</c> reaches
-    /// here — rule 2 counts fills at 0, so the hash trigger is asked of a display whose copies do not
-    /// exist yet — so this is a path a workbook takes and not a defensive one.
-    /// </para>
-    /// <para>
-    /// <b>Measured and not read off the shaping that draws, even where the two are the same number.</b>
-    /// For a display with no fill this width is the display's own, and <see cref="TextShaper"/>'s
-    /// contract makes <c>Measure</c> and <c>Shape</c> agree over the same runs — so reading it off
-    /// the pass's own <see cref="TextShaper.ShapeCell"/> call would save a shaping. It would also
-    /// mean shaping a display before knowing whether the cell draws it, and <c>ShapeCell</c> writes
-    /// FS-06 §6.7's three per-cell entries on every call: a hashed cell would then carry W5004's
-    /// "rendered as placeholder", §6.3's W5005 and an <c>F-TXT-rtl</c> <c>Unsupported</c> earned by
-    /// characters the page never shows. §17 rule 4 states the opposite outright ("the compat report
-    /// is unaffected"). So the pass measures once and shapes once, for the page.
-    /// </para>
-    /// <para>
-    /// <b>"Measures once" is not "reports nothing" — RE-970.</b> <see cref="TextShaper.Measure"/>
-    /// withholds §6.7's <i>per-cell</i> entries and not FS-06 §1's <i>per-family</i> resolution
-    /// reporting, which fires for any family a run needs — including one needed only by a
-    /// format-code literal inside the display the <c>#</c> repeats then replace. So a hashed cell
-    /// under such a code carries a second <c>fonts.substitutions[]</c> row whose only new content is
-    /// a <c>Fallback</c> reason, its W5010 ("drawn with") and one more <c>F-TXT-resolution</c>
-    /// occurrence, where the same value under a literal-free code draws the identical page and
-    /// carries none of the three. That is the half of §17 rule 4 this call site does not yet meet,
-    /// and it is recorded rather than claimed away: <c>CellContentLayoutTests</c>'
-    /// <c>The_measurement_that_decides_the_hash_still_reports_the_families_the_page_never_shows</c>
-    /// pins both arms, and <b>RE-970</b> owns the fix. It is not this section's to make: suppressing
-    /// §1's report for a measurement without also suppressing <c>FontResolver</c>'s memo would lose
-    /// the row for a later cell that <i>does</i> draw the family, so the change is FS-06's, in the
-    /// same way §6.7's entries are.
-    /// </para>
-    /// <para>
-    /// The cost is bounded by asking only where the answer can change what is drawn: the caller's
-    /// trigger short-circuits on <see cref="CellDisplay.NumericHashEligible"/> and on
-    /// <c>wrapText</c>, so text and wrapped numbers never reach here, and a
-    /// shrink-to-fit number costs one more probe than a plain one — the floor, which
-    /// <see cref="ShrinkFit.AnyFittingSize"/> asks once instead of searching. §8.7's own search adds
-    /// its twenty to the same arrangement, over the resolved display, which is what <c>Measure</c>
-    /// exists for; deferring §6.7's entries instead would need a report-later call on
-    /// <see cref="TextShaper"/> that a caller can forget, which is the one thing <c>ShapeCell</c>'s
-    /// remarks say its signature exists to prevent — an FS-06 change, not this section's.
-    /// </para>
+    /// Measured through <see cref="TextShaper.Measure"/>, which records none of FS-06 §6.7's per-cell entries: the
+    /// cell may yet show something else.
     /// </remarks>
-    private Func<double, LineMeasure> FixedWidth(
+    private Func<double, double> FixedWidth(
         IReadOnlyList<OutSegment> segments,
         ModelValue value,
         CellDisplay display,
@@ -2315,343 +2108,25 @@ internal sealed class CellContentLayout
         CellAdvances advances,
         ReportLocation location)
     {
-        // `fill: null` — §8.1's hash trigger is worded against the "formatted width", which is the
-        // width of the display undivided, and its own precondition is a cell that is "not wrapped".
-        // Handing §8.5's fill to the probe would answer a different question: how wide the widest
-        // line of a *filled* block is, which is never above `wIn` and so would make the trigger
-        // unreachable for exactly the numeric cells §8.1 wrote it for.
-        //
-        // `fill: null` does NOT mean one line: CellLines step 1 divides on a hard LF whatever the
-        // fill is, so a numeric display carrying one is measured as the widest of its lines. That is
-        // why the probe answers with a LineMeasure — §8.1's budget has to be the won line's `n` and
-        // not the display's, or it bounds a width nobody measured (see WidestMeasureAt).
-        var pieces = Pieces.Of(WithoutFill(segments), value, display, font, advances, fill: null);
-        Func<IReadOnlyList<StyledRun>, SegmentMeasure> measure = ProbeMeasurer(location);
-
-        return sizePt => pieces.WidestMeasureAt(sizePt, measure);
+        var pieces = Pieces.Of(WithoutFill(segments), value, display, font, advances, fill: null, feeds: false);
+        return sizePt => pieces.WidestAt(sizePt, Measurer(location));
     }
 
-    /// <summary>
-    /// <see cref="Measurer"/>'s answer with the glyph count beside it — the shape §8.1's budget needs
-    /// and the one §8.7's search does not.
-    /// </summary>
-    /// <param name="location">The cell, for the entries <see cref="TextShaper.Measure"/> may record.</param>
-    /// <returns>A measurer over one segment's styled runs.</returns>
-    /// <remarks>
-    /// <para>
-    /// The glyph count is read off the ops the measurement already produced
-    /// (<c>ShapedLine.Ops</c> → <c>IrTextOp.Glyphs</c>), so it costs a walk of a list this call has in
-    /// hand and no second shaping. It is the number of advances <c>ShapedLine.AdvancePt</c> is the sum
-    /// of, which is the only count §8.1's derivation is about.
-    /// </para>
-    /// <para>
-    /// <b>The narrowest advance comes off the same walk</b>, for the same reason and out of the same
-    /// list: §8.1's whole-advance bound is a statement about the advances <em>this</em> width is made
-    /// of, so a number arrived at any other way would bound something else. <b>Advances of zero are
-    /// skipped</b> — a combining mark contributes no horizontal extent, so there is none of it for
-    /// §8.10's clip to remove and a literal minimum would answer <c>0</c> and collapse the bound for
-    /// every display carrying one.
-    /// </para>
-    /// </remarks>
-    private Func<IReadOnlyList<StyledRun>, SegmentMeasure> ProbeMeasurer(ReportLocation location) =>
-        runs =>
-        {
-            ShapedLine line = _shaper.Measure(runs, location);
-            int glyphs = 0;
-            double narrowest = 0.0;
-            foreach (IrTextOp op in line.Ops)
-            {
-                glyphs += op.Glyphs.Count;
-                foreach (IrGlyph glyph in op.Glyphs)
-                {
-                    if (glyph.AdvPt > 0.0 && (narrowest == 0.0 || glyph.AdvPt < narrowest))
-                    {
-                        narrowest = glyph.AdvPt;
-                    }
-                }
-            }
-
-            return new SegmentMeasure(line.AdvancePt, glyphs, narrowest);
-        };
-
-    /// <summary>
-    /// §8.1's hinting budget: the lesser of <c>n × 0.75 pt</c> and one whole advance of the display,
-    /// where <c>n</c> is the number of advances <c>W</c> was summed from.
-    /// </summary>
-    /// <param name="advances">
-    /// §8.1's <c>n</c> — <see cref="Pieces.WidestMeasureAt"/>'s count for the line whose width is
-    /// <c>W</c>, which is one per shaped glyph plus one per FS-02 §17 skip.
-    /// </param>
-    /// <param name="narrowestAdvancePt">
-    /// The narrowest advance of the <b>whole display</b> carrying extent, in points; <c>0</c> where
-    /// none of them does. The display's and not the compared line's, because §8.10 clips every line
-    /// the cell draws — <see cref="Pieces.WidestMeasureAt"/>'s remarks give the argument.
-    /// </param>
-    /// <returns>
-    /// The budget in points; <c>0</c> for a measurement summed from no advances, and never negative.
-    /// </returns>
-    /// <exception cref="ArgumentOutOfRangeException">
-    /// <paramref name="advances"/> or <paramref name="narrowestAdvancePt"/> is negative.
-    /// </exception>
-    /// <remarks>
-    /// <para>
-    /// <b>The second bound is what keeps the arm from printing a different number, and it is
-    /// OPEN-57's own.</b> The per-advance bound scales with <c>n</c> while the divergence it models is
-    /// per advance, so on a ten- or thirteen-glyph display it admits an overhang of more than one
-    /// whole glyph — and §8.10 cuts that overhang off the <em>leading</em> side for the right
-    /// alignment §8.2's <c>general</c> row gives a numeric class. The rescued cell then draws a
-    /// value the page does not show: measured on this tree at <c>0bfed5a13</c>,
-    /// <c>NUM/builtins</c>'s <c>8:42:27 AM</c> lost its <c>8</c> (7.019 pt clipped off a 5.5752 pt
-    /// digit) and seven NUM fixtures printed an ISO date as <c>023-01-01</c>. A hash box is a
-    /// deviation the reader can see; a wrong date is not, so the trade this arm makes against
-    /// <c>########</c> is only available while the value survives the clip.
-    /// </para>
-    /// <para>
-    /// <b>What the bound promises, exactly.</b> With the caller's comparison adding one
-    /// <see cref="LayoutConstants.Eps"/> back, an overhang this budget admits is at most
-    /// <c>narrowest − EPS</c>, so it is strictly narrower than every advance the display draws —
-    /// which makes it impossible for §8.10 to remove the whole of any of them, on whichever side §8.2
-    /// put the overhang (and on both, halved, for a <c>center</c>), <b>on every line</b> rather than
-    /// only on the compared one: each line's own overhang is at most what the clip takes from the
-    /// widest, so the one bound covers all of them once it is taken over all of them. It does <b>not</b> promise that every
-    /// glyph is drawn whole: a wide leading digit can still lose the narrowest advance's worth of its
-    /// left edge. It promises that no advance disappears, which is the clause FS-03 OPEN-57 asks for
-    /// in those words ("the clip may not remove a whole advance"), and the alternative for a cell
-    /// that fails it is the hash rather than the draw — also that row's.
-    /// </para>
-    /// <para>
-    /// <b>It promises that only because the CALLER compares against <c>wIn − indent</c>.</b> This
-    /// method returns a width and knows nothing about where §8.2 put the line; what makes the
-    /// paragraph above true is that the arm subtracts §8.4's indent before adding this budget, since
-    /// §8.10's wrapper is the inner box while §8.2 placed the line an indent inside it. Handed
-    /// <c>wIn</c> instead, the same number admits an overhang a whole indent unit past its own bound
-    /// — 7.460 pt at Carlito 11, wider than any digit — and the promise is simply false for the three
-    /// rows §8.4 grants an indent to. That is a property of the comparison and not of the budget, so
-    /// it is stated at the arm too; changing either without the other reopens it.
-    /// </para>
-    /// <para>
-    /// <b>And only because the caller does not offer the arm to a <c>fill</c> cell.</b> A bound on
-    /// the overhang is a statement about a display that is drawn, and §8.2's <c>fill</c> row draws
-    /// only whole copies (<see cref="ContentGeometry.FillCopies"/>, OPEN-8), so a display wider than
-    /// its box — which every display this arm rescues is — draws no copy at all. That row places
-    /// neither an edge nor an overhang, so the list of sides above does not reach it; the caller's
-    /// exclusion is what keeps "no advance disappears" true there, by sending the cell to the hash.
-    /// </para>
-    /// <para>
-    /// <b>And it is a promise about rescued cells only.</b> A cell whose <c>W</c> is inside
-    /// <c>wIn</c> is never offered to this arm, so no bound here is asked of it — and an indented one
-    /// is still placed past the clip, losing a whole advance with nothing in the report. FS-03
-    /// OPEN-39 owns that case, has the measurement, and is the row that can close it, because closing
-    /// it means moving the trigger's own <c>A</c>.
-    /// </para>
-    /// <para>
-    /// <b>The narrowest advance and not the leading one</b>, though the leading one is what the clip
-    /// reaches for a right-aligned number. Three reasons, and the first is the deciding one:
-    /// <c>LAY/spill</c>'s <c>Directions!A7</c> is 4.978 pt over on a 5.5752 pt leading digit, so a
-    /// leading-advance bound would rescue the very cell OPEN-57 records as reading <c>.23457E+14</c>
-    /// — a wrong number — and would have fixed nothing. The narrowest advance also needs no case
-    /// analysis on §8.2 (<c>left</c> clips the trailing edge, <c>center</c> both), and it errs
-    /// towards FS-02 §17 rule 4, which is the faithful behaviour this arm declines rather than a
-    /// second deviation.
-    /// </para>
-    /// <para>
-    /// Both bounds stay <b>provisional under OPEN-57</b> and neither may be tuned: what replaces
-    /// them is a reading of Excel's own text-side measure on the FS-13 §2.1 rig, and moving either
-    /// for any other reason is the guess about Excel's behaviour CONTRIBUTING.md's first hard rule forbids.
-    /// </para>
-    /// <para>
-    /// <b>The count is the measured one, and it has to be.</b> §8.1's derivation is that a
-    /// whole-pixel advance differs from the unhinted one by under 1 px, so <c>n</c> advances differ
-    /// by under <c>n</c> px — an argument about the advances the compared width is <em>made of</em>.
-    /// Any other <c>n</c> yields a number with no derivation behind it, so this takes its count from
-    /// the same walk that produced <c>W</c> (<see cref="FixedWidth"/> → <see cref="ProbeMeasurer"/>)
-    /// rather than from the segment list.
-    /// </para>
-    /// <para>
-    /// <b>That is a correction, and both halves of it mattered.</b> Counting <c>OutText.Text.Length</c>
-    /// over every segment — what this did until RE-1368 review round 1 — diverged from <c>W</c> twice,
-    /// each time in the direction that rescues a cell that should hash: a display divided by a hard
-    /// LF got a budget for every line while <c>W</c> was one line's, and a ligature, combining cluster
-    /// or surrogate pair counted two or three <see langword="char"/>s where the shaped run carries one
-    /// advance. Neither reaches the digits, hyphens and separators OPEN-57 is about — which is
-    /// precisely why the invariant had to be made true rather than left to the fixture to catch.
-    /// </para>
-    /// <para>
-    /// A fill contributes nothing on either side: rule 2's <c>W</c> counts fills at 0 and the trigger
-    /// measures the fill-less display (<see cref="FixedWidth"/>), so a <c>*</c> that
-    /// <see cref="WidthRules"/> has not expanded yet is in neither the width nor the count — and it
-    /// is no candidate for the narrowest advance either, for the same reason.
-    /// </para>
-    /// </remarks>
-    internal static double HintingBudgetPt(int advances, double narrowestAdvancePt)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegative(advances);
-        ArgumentOutOfRangeException.ThrowIfNegative(narrowestAdvancePt);
-
-        double perAdvance = advances * LayoutConstants.HintingBudgetPtPerAdvance;
-
-        // Twice EPS below the advance, because the caller's comparison is `W <= wIn + budget + EPS`:
-        // one EPS is given back there, and what has to be left over is a strict shortfall against the
-        // advance rather than an equality the clip could satisfy by removing the whole of it.
-        double wholeAdvance = narrowestAdvancePt - (2.0 * LayoutConstants.Eps);
-
-        return Math.Max(0.0, Math.Min(perAdvance, wholeAdvance));
-    }
-
-    /// <summary>
-    /// The entry and the warning §8.1's budget owes the cell it rescued — <b>once per cell</b>,
-    /// however many pages draw it (FS-00 §3 R2, FS-03 §16's W3022 row).
-    /// </summary>
-    /// <param name="formattedWidth">Rule 2's <c>W</c> — the display's width at the cell font's size.</param>
+    /// <summary>The display with its fill expanded over what the fixed text leaves of the width (FS-02 §17).</summary>
+    /// <param name="segments">The display FS-02 rendered, or the hashes in its place.</param>
     /// <param name="innerWidth">§8.1's <c>wIn</c>.</param>
-    /// <param name="cellRef">The cell's A1 reference — W3022's <c>{ref}</c>.</param>
-    /// <param name="record">The cell's share of the report, for this drawing of it.</param>
-    /// <remarks>
-    /// <para>
-    /// <b>Guarded, because this site is reached once per <em>(cell × page that draws it)</em>.</b>
-    /// §6.1's repeated title band lays one sheet row out again on every page that repeats it, and
-    /// §8.9's merged range is drawn by every page its union reaches — so an unguarded write here
-    /// would make the <c>F-NUM-hash-fill</c> count and the number of W3022 rows a function of how
-    /// the sheet paginated, and the same workbook at another paper size or <c>@scale</c> would carry
-    /// a different report for identical ink. That is the reading <see cref="PageContent.Report"/> and
-    /// <see cref="RotatedRunLedger"/> already carry for W3017, and the one FS-03's W3022 row states
-    /// ("once per cell it rescues"). RE-1368 review round 1 found this written per page.
-    /// </para>
-    /// <para>
-    /// <b>Where the repeat is the same decision, dropping it loses nothing.</b> The pass is pure
-    /// over its <see cref="CellSite"/>, so the only question is whether a second page hands it the
-    /// same site. A repeated title row's cells do: <c>PageContent.PaintCell</c> takes the width from
-    /// the column, which is a §2 sheet property and not a page one. A merged range that does not
-    /// span §6.1's title seam does too: <c>MergePlacement.WidthPt</c> is its union's member columns,
-    /// and what narrows per page is <c>PaintLimit</c>, which reaches §8.10's clip rather than the
-    /// trigger.
-    /// </para>
-    /// <para>
-    /// <b>One shape is the exception, and FS-03 OPEN-43 owns it.</b> A merged range spanning
-    /// the seam — §6.1 repeating <em>columns</em>, with members of the range on both sides of them —
-    /// has no rect that is both its sheet-space union and the box its drawn members occupy, and
-    /// <see cref="PageAxis.TryProject"/> answers with the second (<see cref="MergeLayout"/>'s class
-    /// remarks state that reading and name the row). That width reaches <c>wIn</c> unbroken, through
-    /// <c>MergePlacement.WidthPt</c> and <c>CellSite.WidthPt</c>, so two pages of one anchor cell can
-    /// land on opposite sides of <c>wIn + budget + EPS</c>: one draws the number and the other hashes
-    /// it. The one record is then the <b>first drawing that takes this arm, in §6.4's page emission
-    /// order</b>, and both the widths in its message are that drawing's — FS-03 §8.1 states that
-    /// tie-break and this guard is what implements it, since a ruling on OPEN-43's rect is what would
-    /// remove the tie rather than anything here. RE-1368 review round 2 found this paragraph claiming
-    /// no such page existed; its round 3 found the citation reading §12, which orders ops within one
-    /// page and so cannot order two pages' drawings, and left the correction to this fold.
-    /// </para>
-    /// <para>
-    /// Both widths ride in the message because the reader's question is how close the call was: the
-    /// difference against <see cref="LayoutConstants.HintingBudgetPtPerAdvance"/> is what says
-    /// whether this cell was a pixel over or most of the budget over, and a one-sided message would
-    /// leave that to be re-derived from the workbook.
-    /// </para>
-    /// <para>
-    /// <b>Scope.</b> Every per-cell record this pass writes is guarded now, through one
-    /// <see cref="CellRecordLedger"/> — RE-1368 guarded this one, RE-1401 generalised it to the class
-    /// that shared the site and the property.
-    /// <b>What is not shared is the question.</b> Most of those records are owed by a drawing and are
-    /// admitted or dropped as one, because their triggers read the cell's format and its value.
-    /// This one is not: it is owed by the drawings that take <em>this</em> arm, since OPEN-43's rect
-    /// can hand one anchor cell a different <c>wIn</c> per page and a page whose box fits the number
-    /// records nothing while a later, narrower one is rescued. So it asks
-    /// <see cref="CellRecordLedger.FirstArm"/> rather than riding the drawing's gate, which is
-    /// FS-03's W3022 row read literally: "once per cell it rescues". Answering it from the drawing's
-    /// gate would drop that later rescue altogether and leave a clipped number unreported.
-    /// <see cref="CellRecordArm"/> holds the same argument for the three other records keyed on
-    /// <c>wIn</c> — §8.7's floor, §8.5's forced spill and §8.5's dictionary break — which RE-1401
-    /// review round 1 found riding this one's gate and being silenced by it, and for §8.8's two,
-    /// which are keyed on the page <em>segment</em> rather than on the box and which round 2 found
-    /// the same way.
-    /// </para>
-    /// </remarks>
-    private static void ReportHintingBudget(
-        double formattedWidth,
-        double innerWidth,
-        string cellRef,
-        CellRecord record)
-    {
-        // Through a CellRecord like every other per-cell entry, so that nothing in this pass reaches
-        // `_report` directly — but over this ARM's question, for the reason the remarks give: the
-        // drawing this record belongs to is the first that takes this arm, which under OPEN-43's
-        // rect need not be the first that drew the cell. Asked once and held: the entry and its
-        // W3022 are one arm's two writes.
-        CellRecord rescue = record.Arm(CellRecordArm.HintingBudget);
-
-        rescue.Add(Features.F_NUM_HashFill, FeatureStatus.Approximated, HashApproximatedDetail);
-        rescue.Warn(
-            LayoutWarnings.NumericDrawnInsideHintingBudget,
-            LayoutWarnings.Severity(LayoutWarnings.NumericDrawnInsideHintingBudget),
-            [cellRef, Points(formattedWidth), Points(innerWidth)]);
-    }
-
-    /// <summary>A point value as W3022's holes print it: invariant, no trailing zeros.</summary>
-    /// <param name="value">The width in points.</param>
-    /// <returns>The rendered number.</returns>
-    /// <remarks>
-    /// <para>
-    /// <c>SheetPaginator.Points</c>'s spelling, and for its reason: a warning argument formatted in
-    /// the ambient culture would put a comma in the report on a German host, which FS-00 §3 R4's
-    /// determinism contract forbids.
-    /// </para>
-    /// <para>
-    /// <b>The assertion that stands behind that sentence is one test, and it is named because it is
-    /// one.</b> W3022 is the only warning this module raises whose message holes are <em>numbers</em>
-    /// rather than a reference or a name, so this expression is the whole of the culture surface.
-    /// <em>Every</em> committed workbook that still raises a W3022 reaches it, since each such
-    /// warning carries two of these holes — <c>HintingBudgetClipBoundTests</c>' <c>ReachedRows</c>
-    /// and <c>BestFit</c> are the two tables that enumerate them, and the count is deliberately left
-    /// to those rather than restated here. What one workbook holds <em>alone</em> is the culture
-    /// coverage: <c>spec/fixtures/LAY/hash-hinting-budget</c> is the only one whose message is read
-    /// back under a foreign culture, by
-    /// <c>HashHintingBudgetFixtureTests.Both_widths_are_spelled_with_a_point_under_a_real_foreign_culture</c>.
-    /// This used to cite "this module's culture-invariance suites" in the plural: the one that read
-    /// the message was <c>MergeSpillCultureInvarianceTests</c>, whose cell OPEN-57's second bound now
-    /// hashes, so that suite asserts W3022's <em>absence</em> and no <c>*CultureInvarianceTests</c>
-    /// file reaches a raising fixture. RE-1435 review round 1 found the plural pointing at a set that
-    /// no longer covered this; round 2 found its replacement narrowing "reaches" to the one fixture
-    /// that reads the message back, which is a claim about coverage and not about reach.
-    /// </para>
-    /// </remarks>
-    private static string Points(double value) => value.ToString("0.####", CultureInfo.InvariantCulture);
-
-    /// <summary>
-    /// FS-02 §17's two width-derived replacements over one display: rule 4's <c>#</c> repeats where
-    /// rule 3's trigger fired, then the <b>Fill</b> paragraph's expansion of whatever rule 4 left.
-    /// </summary>
-    /// <param name="segments">The display FS-02 rendered.</param>
-    /// <param name="hashes">Whether rule 3's trigger fired — the caller's, since it owns the width.</param>
-    /// <param name="innerWidth">§8.1's <c>wIn</c>.</param>
-    /// <param name="advance">
-    /// The advance of one character in the cell font, in points — shaped, and memoised per character
-    /// by the caller.
-    /// </param>
+    /// <param name="advance">The advance of one character in the cell font, in points.</param>
     /// <returns>The display the cell draws: nothing here is unresolved.</returns>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="segments"/> or <paramref name="advance"/> is <see langword="null"/>.
     /// </exception>
-    /// <remarks>
-    /// <b>The fill expands over what rule 4 left, and not as its alternative.</b> Both replacements can
-    /// decline — <see cref="Hashed"/> where <c>#</c> has no advance, <see cref="Expanded"/> where a
-    /// character of the display has none — and a hash rule that declines hands back a display that
-    /// still carries its <c>*</c>. <see cref="Pieces.Of"/> refuses an unresolved fill, so the two
-    /// steps are sequenced rather than exclusive: whatever survives rule 4 goes through the fill
-    /// expansion, and what comes out of here is drawable on every arm of both guards.
-    /// </remarks>
-    internal static IReadOnlyList<OutSegment> WidthRules(
+    internal static IReadOnlyList<OutSegment> Filled(
         IReadOnlyList<OutSegment> segments,
-        bool hashes,
         double innerWidth,
         Func<char, double> advance)
     {
         ArgumentNullException.ThrowIfNull(segments);
         ArgumentNullException.ThrowIfNull(advance);
-
-        if (hashes)
-        {
-            segments = Hashed(segments, innerWidth, advance);
-        }
 
         return HasFill(segments) ? Expanded(segments, innerWidth, advance) : segments;
     }
@@ -2700,29 +2175,6 @@ internal sealed class CellContentLayout
             : WithoutFill(segments);
 
     /// <summary>
-    /// FS-02 §17 rule 4's replacement display — <c>#</c> repeated to
-    /// <c>max(1, Floor(wIn / adv('#')))</c> — or the display unchanged where <c>#</c> has no width.
-    /// </summary>
-    /// <param name="segments">The display the hash would replace.</param>
-    /// <param name="innerWidth">§8.1's <c>wIn</c>.</param>
-    /// <param name="advance">The cell font's shaped advance of one character.</param>
-    /// <returns>The hash display, or <paramref name="segments"/> itself when the rule cannot be applied.</returns>
-    /// <remarks>
-    /// <c>HashFill</c> divides by <c>adv('#')</c> under the same argument contract
-    /// <see cref="Expanded"/> describes, and a face whose <c>#</c> resolves to a zero-advance glyph
-    /// would end the conversion in it. Returning the display unchanged renders the number and lets
-    /// §8.10 clip it, which is what a cell too narrow for one <c>#</c> comes to anyway — rule 4's own
-    /// <c>max(1, …)</c> says a single clipped <c>#</c> is the answer there, and a <c>#</c> of no
-    /// width is a single <c>#</c> nobody can see. That display may still carry a fill, which is why
-    /// <see cref="WidthRules"/> sequences the fill expansion after this rather than beside it.
-    /// </remarks>
-    private static IReadOnlyList<OutSegment> Hashed(
-        IReadOnlyList<OutSegment> segments,
-        double innerWidth,
-        Func<char, double> advance) =>
-        advance('#') > 0.0 ? SegmentFillResolver.HashFill(innerWidth, advance) : segments;
-
-    /// <summary>
     /// Whether every character <c>SegmentFillResolver.Resolve</c> would measure has a positive
     /// advance — the resolver's argument contract, checked before it is handed the delegate.
     /// </summary>
@@ -2769,7 +2221,7 @@ internal sealed class CellContentLayout
     /// <param name="display">The display it came from, for the members the resolution does not change.</param>
     /// <returns>Whether anything is drawn.</returns>
     /// <remarks>
-    /// Asked of the display <see cref="WidthRules"/> answered with and not of the one FS-02 rendered:
+    /// Asked of the display <see cref="Filled"/> answered with and not of the one FS-02 rendered:
     /// zero copies of a fill that was the cell's only content is a display with nothing left in it,
     /// and an op with no glyphs is an op the IR would carry for nothing.
     /// </remarks>
@@ -2976,33 +2428,6 @@ internal sealed class CellContentLayout
     }
 
     /// <summary>
-    /// One shaped segment as §8.1's budget has to see it: its advance width, how many glyph
-    /// advances that width is the sum of, and the narrowest of them.
-    /// </summary>
-    /// <param name="AdvancePt">The segment's advance width in points — <c>ShapedLine.AdvancePt</c>.</param>
-    /// <param name="Advances">
-    /// How many glyph advances were summed to reach it. <b>Shaped</b>, so a ligature, a combining
-    /// cluster or a surrogate pair is the one advance the width actually carries rather than the two
-    /// or three <see langword="char"/>s behind it.
-    /// </param>
-    /// <param name="NarrowestAdvancePt">
-    /// The narrowest of those advances that carries extent, in points — §8.1's whole-advance bound.
-    /// <c>0</c> for a segment none of whose advances does.
-    /// </param>
-    private readonly record struct SegmentMeasure(double AdvancePt, int Advances, double NarrowestAdvancePt);
-
-    /// <summary>One line's measurement: its advance width, the number of advances it is summed from, and the display's narrowest.</summary>
-    /// <param name="AdvancePt">The line's advance width in points — FS-02 §17 rule 2's <c>W</c> when it is the widest.</param>
-    /// <param name="Advances">§8.1's <c>n</c> for that same line.</param>
-    /// <param name="NarrowestAdvancePt">
-    /// The narrowest advance carrying extent in the <b>whole display</b> — not only in the line the
-    /// other two members describe, because §8.10 clips every line the cell draws
-    /// (<see cref="Pieces.WidestMeasureAt"/>'s remarks give the argument). The width §8.10's clip may
-    /// not remove the whole of; <c>0</c> for a display none of whose advances carries any extent.
-    /// </param>
-    private readonly record struct LineMeasure(double AdvancePt, int Advances, double NarrowestAdvancePt);
-
-    /// <summary>
     /// The display divided the way FS-06 §6 shapes it: one segment of styled runs per stretch of
     /// text, and the skips between them as pen movements with no glyphs (FS-02 §17 "Skip").
     /// </summary>
@@ -3093,6 +2518,10 @@ internal sealed class CellContentLayout
         /// </remarks>
         internal string Text() => string.Concat(Segments.SelectMany(static segment => segment).Select(static run => run.Text));
 
+        /// <summary>Text as the page shows it: a line feed ends a line in a cell that wraps, and is nothing in another.</summary>
+        private static string Drawn(string text, bool feeds) =>
+            feeds ? text : text.Replace(CellLines.HardBreakText, string.Empty, StringComparison.Ordinal);
+
         /// <summary>Divides a display into lines, and each line into pieces.</summary>
         /// <remarks>
         /// <para>
@@ -3167,7 +2596,8 @@ internal sealed class CellContentLayout
             CellDisplay display,
             CellFont font,
             CellAdvances advances,
-            LineFill? fill)
+            LineFill? fill,
+            bool feeds)
         {
             List<List<Piece>> lines = [];
             List<Piece> current = [];
@@ -3184,8 +2614,8 @@ internal sealed class CellContentLayout
                 {
                     case OutText outText:
                         IReadOnlyList<StyledRun> runs = rich is null
-                            ? [CellFonts.Run(outText.Text, font, display.ColorOverride, props: null)]
-                            : [.. rich.Runs.Select(run => CellFonts.Run(run.Text, font, display.ColorOverride, run.Props))];
+                            ? [CellFonts.Run(Drawn(outText.Text, feeds), font, display.ColorOverride, props: null)]
+                            : [.. rich.Runs.Select(run => CellFonts.Run(Drawn(run.Text, feeds), font, display.ColorOverride, run.Props))];
 
                         // FS-06 §8's half of the same runs, from the same overrides and in the same
                         // order, so that a slice's source index addresses both alike.
@@ -3418,6 +2848,36 @@ internal sealed class CellContentLayout
             return width;
         }
 
+        /// <summary>The advance of the spaces one line of text from left to right ends in.</summary>
+        /// <param name="shaped">The cell as FS-06 shaped it, one entry per <see cref="Segments"/> member.</param>
+        /// <param name="line">The line's index, below <see cref="LineCount"/>.</param>
+        /// <returns>The advance, in points; zero for a line that ends in anything else.</returns>
+        internal double HangingSpaces(ShapedCell shaped, int line)
+        {
+            if (_lines[line] is not [.., { Segment: >= 0 } last])
+            {
+                return 0.0;
+            }
+
+            double width = 0.0;
+            foreach (IrTextOp op in shaped.Lines[last.Segment].Ops.Reverse())
+            {
+                int spaces = op.Unicode.Length - op.Unicode.TrimEnd(' ').Length;
+                if (op.Dir != IrTextDirection.Ltr || spaces == 0)
+                {
+                    break;
+                }
+
+                width += op.Glyphs.TakeLast(spaces).Sum(static glyph => glyph.AdvPt);
+                if (spaces < op.Unicode.Length)
+                {
+                    break;
+                }
+            }
+
+            return width;
+        }
+
         /// <summary>
         /// How much of one line's advance is FS-02 §17 skips rather than text — what
         /// <see cref="Width"/> would not have spent if the display had none.
@@ -3470,132 +2930,22 @@ internal sealed class CellContentLayout
         internal double WidestAt(double sizePt, Func<IReadOnlyList<StyledRun>, double> measure)
         {
             ArgumentNullException.ThrowIfNull(measure);
-            return WidestMeasureAt(
-                sizePt,
-                runs => new SegmentMeasure(measure(runs), Advances: 0, NarrowestAdvancePt: 0.0)).AdvancePt;
-        }
 
-        /// <summary>
-        /// <see cref="WidestAt"/>'s walk, answering with the widest line's advance <em>and</em> with
-        /// how many advances that one line's width was summed from — §8.1's <c>n</c>.
-        /// </summary>
-        /// <param name="sizePt">The size to measure at, in points.</param>
-        /// <param name="measure">One segment's advance width and glyph count.</param>
-        /// <returns>The widest line's measurement; <c>(0, 0)</c> for a display with no lines that draw.</returns>
-        /// <remarks>
-        /// <para>
-        /// <b>The count belongs to the line that won, not to the display.</b> A display divided by a
-        /// hard LF (<c>CellLines</c> step 1, which runs whatever <c>fill</c> the probe passed) has a
-        /// <c>W</c> that is <em>one</em> line's, so a budget counted over every line would bound a
-        /// width nobody measured — over-generously, and in the direction that rescues a cell that
-        /// should hash. The two numbers are returned together for that reason: they cannot be taken
-        /// from different lines.
-        /// </para>
-        /// <para>
-        /// <b>A tie keeps the earlier line.</b> The comparison is a strict <c>&gt;</c>, so two lines
-        /// of <em>exactly</em> equal advance leave the first one's count in place. <c>W</c> is
-        /// unaffected — the widths are equal, which is what makes it a tie — but the budget is not,
-        /// since equal-width lines may be built from different numbers of advances (three wide glyphs
-        /// against five narrow ones), and then <c>n</c> is decided by <see cref="CellLines"/>' order
-        /// rather than by the width. That order is the display's own and is deterministic, so this is
-        /// a stated tie-break and not a race; FS-03 §8.1's <c>n</c> bullet states the same one.
-        /// RE-1368 review round 2 raised it as unstated.
-        /// </para>
-        /// <para>
-        /// <b>A skip is one advance</b> — FS-02 §17 "Skip" moves the pen by one character's width and
-        /// draws no glyph, and <see cref="SkipWidth"/> is that one advance, so it contributes one to
-        /// the count exactly as it contributes its width to the sum.
-        /// </para>
-        /// <para>
-        /// <b>The narrowest advance is the DISPLAY'S, not the compared line's</b>, and that is the one
-        /// asymmetry between the two numbers this walk returns. §8.1's second bound is what §8.10's
-        /// clip may remove without losing a whole advance — and §8.10 clips <em>every</em> line the
-        /// cell draws, not only the widest. §8.2 right-aligns each line at
-        /// <c>innerLeft + (wIn − indent − lineWidth)</c> — the indent is zero for a <c>general</c>
-        /// cell, which is what this paragraph is about, and the arm's own comment is where it is
-        /// not — so a line narrower than <c>W</c> but still wider than <c>wIn</c> is clipped by its
-        /// own smaller overhang, and it loses a whole advance whenever that overhang reaches its
-        /// own narrowest one. A bound taken from the widest line alone does not cover it: with
-        /// Carlito 11 an <c>M</c> is 9.404785 pt and a comma 2.744629 pt — six places, because
-        /// Carlito's em is 2048 units and the figures below do not reproduce from
-        /// four — so thirteen <c>M</c>s against forty-two commas and a <c>0</c> placeholder
-        /// (5.575195 pt) is a display whose second line is only 1.4126 pt narrower than <c>W</c>, and
-        /// in a 120 pt column (<c>wIn</c> 117 pt) the two overhangs are 5.2622 pt and 3.8496 pt. The
-        /// first is inside the 9.3948 pt a bound from line 1 allows — so the compared-line reading
-        /// draws the cell — and the second is past a whole comma, so §8.10 takes commas off line 2
-        /// entirely. The narrowness of the second line is what makes
-        /// it reachable: <c>n = 13</c> leaves the per-advance bound loose enough to rescue line 1 at
-        /// all. Taking the minimum over every line makes the promise hold for all of them, and errs
-        /// towards FS-02 §17 rule 4 — the faithful behaviour this arm declines — for the displays
-        /// where the lines disagree. <c>HashHintingBudgetFixtureTests</c>'
-        /// <c>The_whole_advance_bound_is_the_displays_narrowest_and_not_the_compared_lines</c> is
-        /// that display, with a wider column beside it as the control.
-        /// </para>
-        /// <para>
-        /// <b>So the tie-break below governs <c>n</c> and not this.</b> Two lines of exactly equal
-        /// width both draw and both take the same clip, so a narrowest read off whichever of them the
-        /// walk kept would be a property of <see cref="CellLines"/>' order rather than of the ink;
-        /// RE-1435 review round 1 raised that case, and taking the minimum over every line answers it
-        /// and the strictly-narrower one together. A skip is one of the candidates, since it moves the
-        /// pen exactly as a glyph does and a clip wider than one takes the whole of the pen movement
-        /// the display needed. A zero advance is no candidate (see <see cref="ProbeMeasurer"/>), which
-        /// is why the accumulator is seeded at <c>0</c> and read as "none seen yet" rather than as a
-        /// minimum.
-        /// </para>
-        /// </remarks>
-        internal LineMeasure WidestMeasureAt(double sizePt, Func<IReadOnlyList<StyledRun>, SegmentMeasure> measure)
-        {
-            ArgumentNullException.ThrowIfNull(measure);
-
-            double scale = sizePt / _sizePt;
-            var widest = new LineMeasure(0.0, 0, 0.0);
-            double narrowestOfDisplay = 0.0;
-
+            double widest = 0.0;
             foreach (List<Piece> line in _lines)
             {
                 double width = 0.0;
-                int advances = 0;
                 foreach (Piece piece in line)
                 {
-                    if (piece.Segment < 0)
-                    {
-                        double skip = SkipWidth(piece, sizePt);
-                        width += skip;
-                        advances++;
-                        narrowestOfDisplay = Narrower(narrowestOfDisplay, skip);
-                        continue;
-                    }
-
-                    SegmentMeasure segment = measure(Scaled(Segments[piece.Segment], scale));
-                    width += segment.AdvancePt;
-                    advances += segment.Advances;
-                    narrowestOfDisplay = Narrower(narrowestOfDisplay, segment.NarrowestAdvancePt);
+                    width += piece.Segment < 0
+                        ? SkipWidth(piece, sizePt)
+                        : measure(Scaled(Segments[piece.Segment], sizePt / _sizePt));
                 }
 
-                if (width > widest.AdvancePt)
-                {
-                    widest = new LineMeasure(width, advances, NarrowestAdvancePt: 0.0);
-                }
+                widest = Math.Max(widest, width);
             }
 
-            return widest with { NarrowestAdvancePt = narrowestOfDisplay };
-        }
-
-        /// <summary>
-        /// The narrower of two advances, where <c>0</c> on either side means "no advance carrying
-        /// extent" rather than the narrowest possible one.
-        /// </summary>
-        /// <param name="running">What the line has seen so far.</param>
-        /// <param name="candidate">The next piece's narrowest.</param>
-        /// <returns>The narrower of the two, or <c>0</c> when neither carries extent.</returns>
-        private static double Narrower(double running, double candidate)
-        {
-            if (candidate <= 0.0)
-            {
-                return running;
-            }
-
-            return running <= 0.0 ? candidate : Math.Min(running, candidate);
+            return widest;
         }
 
         /// <summary>

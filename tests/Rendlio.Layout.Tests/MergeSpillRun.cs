@@ -57,10 +57,10 @@ internal sealed class MergeSpillRun
     }
 
     /// <summary>The A4 portrait left margin every LAY fixture states — the body's left edge.</summary>
-    internal const double BodyLeftPt = 50.4;
+    internal const double BodyLeftPt = 50.4 + OnPaper.InsetPt;
 
     /// <summary>The A4 portrait top margin — the body's top edge.</summary>
-    internal const double BodyTopPt = 54.0;
+    internal const double BodyTopPt = 54.0 + OnPaper.InsetPt;
 
     /// <summary>The whole engine run, for its report and its page maps.</summary>
     internal LayoutEngineRunResult Run { get; }
@@ -133,5 +133,5 @@ internal sealed class MergeSpillRun
     /// <summary>The top edge of the <paramref name="row"/>th row of a page, counting from 0.</summary>
     /// <param name="row">How many whole rows precede it on the page.</param>
     /// <returns>The y.</returns>
-    internal static double RowTop(int row) => BodyTopPt + (row * MergeSpillFixtures.DefaultRowHeightPt);
+    internal static double RowTop(int row) => BodyTopPt + (row * OnPaper.LinePt);
 }

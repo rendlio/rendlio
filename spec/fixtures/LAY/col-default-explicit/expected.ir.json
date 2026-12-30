@@ -49,10 +49,10 @@
         {
           "op": "clipRect",
           "rect": {
-            "x": 51.9,
-            "y": 54,
-            "w": 49.5,
-            "h": 15
+            "x": 52.38,
+            "y": 54.48,
+            "w": 53.4,
+            "h": 14.52
           }
         },
         {
@@ -60,7 +60,7 @@
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 51.9,
+          "xPt": 52.38,
           "yBaselinePt": 65.2959,
           "dir": "ltr",
           "unicode": "defaultColWidth is 10",
@@ -202,10 +202,10 @@
         {
           "op": "clipRect",
           "rect": {
-            "x": 104.4,
-            "y": 54,
-            "w": 49.5,
-            "h": 15
+            "x": 108.78,
+            "y": 54.48,
+            "w": 53.4,
+            "h": 14.52
           }
         },
         {
@@ -213,7 +213,7 @@
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 104.4,
+          "xPt": 108.78,
           "yBaselinePt": 65.2959,
           "dir": "ltr",
           "unicode": "70 px, not rounded to 8",

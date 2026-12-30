@@ -12,8 +12,8 @@ with count **6** (six runs over five cells; `A2`'s hard break makes it two).
 ## Intent
 
 One A4 portrait sheet. **No `cols` span at all**, so every column is §2.3's absence-path default —
-64 px, 48 pt, `wIn` = 45 pt. That is not decoration: the sheet needs five columns on one page, and
-five 20-character columns are 543.75 pt against an A4 portrait body of 494.48 pt, so the fifth angle
+52.08 pt, `wIn` = 49.08 pt. That is not decoration: the sheet needs five columns on one page, and
+five 20-character columns are 583.8 pt against an A4 portrait body of 494.48 pt, so the fifth angle
 would land on page 2 and the row would stop being a comparison. Five default columns are 240 pt.
 Both rows are 60 pt with `customHeight="1"`, four default rows, so an upright two-line block at 11 pt
 sits inside its cell with room to spare and §8.10's wrapper is owed by nothing here.

@@ -13,16 +13,16 @@ public sealed class PaginationBasicFixtureTests
     [Fact]
     public void The_break_falls_before_the_overflowing_column()
     {
-        // The fixture table's row: "break falls before overflowing column". A–E is 435 pt and F would
-        // make it 543.75 against a 494.48 pt body, so the strip closes before F, never splitting it.
+        // The fixture table's row: "break falls before overflowing column". A–E is 467.04 pt and F would
+        // make it 583.8 on a page of 493.64 pt, so the strip closes before F, never splitting it.
         AreaPages area = LayoutEngineRun.Paginate(LayoutFixtureRun.Read(Fixture), "Strips").Areas.ShouldHaveSingleItem();
 
         area.ColStrips.ShouldBe([new PageBand(1, 5), new PageBand(6, 7)]);
         area.RowBands.ShouldBe([new PageBand(1, 30)]);
-        area.Columns.Extent(new PageBand(1, 5)).ShouldBe(435.0, tolerance: 1e-9);
-        area.Columns.Extent(new PageBand(1, 6)).ShouldBe(543.75, tolerance: 1e-9);
-        (435.0 <= PaginationFixtures.PrintableWidthPt).ShouldBeTrue();
-        (543.75 > PaginationFixtures.PrintableWidthPt).ShouldBeTrue();
+        area.Columns.Extent(new PageBand(1, 5)).ShouldBe(467.04, tolerance: 1e-9);
+        area.Columns.Extent(new PageBand(1, 6)).ShouldBe(583.8, tolerance: 1e-9);
+        (467.04 <= PaginationFixtures.PrintableWidthPt).ShouldBeTrue();
+        (583.8 > PaginationFixtures.PrintableWidthPt).ShouldBeTrue();
     }
 
     [Fact]

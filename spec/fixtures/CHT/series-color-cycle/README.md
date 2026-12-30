@@ -22,7 +22,7 @@ apart per series, so the eighteen lines stack without crossing. The grid is nine
 the sheet prints a second page carrying the cells the first could not hold; the chart is on the first.
 
 The chart is anchored below the grid, from column A row 6 to column G row 16 (zero-based anchor
-rows): six default columns by **ten** default rows, 288 × 150 pt. Ten rather than the sixteen every
+rows): six default columns by **ten** default rows, 312.48 × 145.2 pt. Ten rather than the sixteen every
 other render fixture takes — a shorter column is what makes §9 reach its overflow arm.
 
 ### The chart part
@@ -68,7 +68,7 @@ its own colour; x, star and plus are strokes alone. Edge and pen are the theme's
 
 ### §4 steps 1–5 — the rectangles
 
-`rect_chart` is **(50.4, 144) → (338.4, 294)**, 288 × 150 pt. No title.
+`rect_chart` is **(50.4, 141.12) → (362.88, 286.32)**, 312.48 × 145.2 pt. No title.
 
 The plot's four margins inside its frame are the ones desktop Excel leaves (FS-05 §4.9, read from
 Excel's own plot area on 29 December 2026 at build 16.0.20625.20254), and `ChartFixtureCharts` holds
@@ -76,7 +76,7 @@ the engine to them within half a point.
 
 Here they are **25.9** left, **11.1** top, **57.1** right and **25.1** bottom, which leaves
 
-    rect_plot = (76.3367, 155) 204.5266 × 113.943 pt
+    rect_plot = (76.3367, 152.12) 229.3566 × 109.143 pt
 
 ### §9 — the legend, past one column
 

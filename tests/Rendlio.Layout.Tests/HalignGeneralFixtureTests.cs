@@ -116,8 +116,8 @@ public sealed class HalignGeneralFixtureTests
     {
         // §8.3 names `bottom` the default, and the General and Explicit sheets state no `vertical`
         // at all — so their baselines have to be the Vertical sheet's `bottom`, adjusted for the
-        // row height. On a 15 pt row the block's bottom is the inner box's bottom, which is
-        // `rowTop + rowHeight − inset`; on the 60 pt row it is 45 pt lower.
+        // row height. On a default row the block's bottom is the inner box's bottom, which is
+        // `rowTop + rowHeight − inset`; on the tall row it is lower by the difference.
         var run = AlignmentRun.Of(Fixture);
 
         double unstated = run.Drawing("text").BaselinePt;
@@ -125,7 +125,7 @@ public sealed class HalignGeneralFixtureTests
         double stated = tall[2].BaselinePt;
 
         (stated - unstated).ShouldBe(
-            AlignmentFixtures.TallRowHeightPt - AlignmentFixtures.DefaultRowHeightPt,
+            OnPaper.Row(AlignmentFixtures.TallRowHeightPt) - OnPaper.LinePt,
             tolerance: Eps);
     }
 

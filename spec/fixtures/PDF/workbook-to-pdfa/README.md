@@ -10,7 +10,7 @@ workbook** — `PDF/a2b-verapdf` and `PDF/a2b-notdef-tofu` state a hand-authored
 assert what the emitter writes, and neither has an `input.xlsx` to show that a *workbook* reaches the
 profile at all.
 
-**Expected outcome:** one PDF/A-2b file of **13 425 bytes**, one page, `result.status = "warnings"`
+**Expected outcome:** one PDF/A-2b file of **13 438 bytes**, one page, `result.status = "warnings"`
 with no warning at all — the status is the one `approximated` entry's, below — and `pages.count = 1`.
 
 ## Why this fixture exists
@@ -57,8 +57,8 @@ or by the named test in the right-hand column; none is a transcription that noth
 | fact | value | where it comes from |
 |---|---|---|
 | PDF header | `%PDF-1.7` | **not a mistake** — see below |
-| file size | 13 425 bytes | well under FS-07 §12's 52 428 800, so no W7001 |
-| the same workbook as PDF 1.7 | 13 236 bytes | `PDF/workbook-to-pdf`'s own pinned size |
+| file size | 13 438 bytes | well under FS-07 §12's 52 428 800, so no W7001 |
+| the same workbook as PDF 1.7 | 13 249 bytes | `PDF/workbook-to-pdf`'s own pinned size |
 | **what the profile costs this document** | **+189 bytes** | one `rdf:Description` in the XMP packet, and nothing on the page |
 | XMP packet | 1 287 characters | FS-07 §9's packet, spliced in by `PdfBytes.ReplaceMetadataPacket` |
 | `pdfaid:part` / `pdfaid:conformance` | `2` / `B` | FS-07 §7 row 1, ISO 19005-2 §6.6.4 |
@@ -92,7 +92,7 @@ those rows was being satisfied only when asked for, and that is the failure this
 ### The deterministic digest
 
 ```
-sha256(out.pdf) = c5dc9ef6275ab4fec7c65b9752b94c40186f8c133c57ee6f22c8f094313c8a5b
+sha256(out.pdf) = a0f22a624cdfca1e94421870b16f9938288ca6a8ddc6b33b175e34c1f2f03ce4
 ```
 
 **One constant, asserted by the Windows run and by the Ubuntu run** — `PDF/workbook-to-pdf`'s

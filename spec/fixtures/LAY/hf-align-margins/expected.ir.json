@@ -49,10 +49,10 @@
         {
           "op": "clipRect",
           "rect": {
-            "x": 23.1,
-            "y": 54,
-            "w": 45,
-            "h": 15
+            "x": 23.58,
+            "y": 54.48,
+            "w": 49.08,
+            "h": 14.52
           }
         },
         {
@@ -60,7 +60,7 @@
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 23.1,
+          "xPt": 23.58,
           "yBaselinePt": 65.2959,
           "dir": "ltr",
           "unicode": "alignWithMargins=1",
@@ -184,10 +184,10 @@
         {
           "op": "clipRect",
           "rect": {
-            "x": 23.1,
+            "x": 23.58,
             "y": 69,
-            "w": 45,
-            "h": 15
+            "w": 49.08,
+            "h": 14.52
           }
         },
         {
@@ -195,8 +195,8 @@
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 23.1,
-          "yBaselinePt": 80.2959,
+          "xPt": 23.58,
+          "yBaselinePt": 79.8159,
           "dir": "ltr",
           "unicode": "left margin 0.3 in, right margin 1.5 in",
           "glyphs": [
@@ -710,10 +710,10 @@
         {
           "op": "clipRect",
           "rect": {
-            "x": 23.1,
-            "y": 54,
-            "w": 45,
-            "h": 15
+            "x": 23.58,
+            "y": 54.48,
+            "w": 49.08,
+            "h": 14.52
           }
         },
         {
@@ -721,7 +721,7 @@
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 23.1,
+          "xPt": 23.58,
           "yBaselinePt": 65.2959,
           "dir": "ltr",
           "unicode": "alignWithMargins=0",
@@ -845,10 +845,10 @@
         {
           "op": "clipRect",
           "rect": {
-            "x": 23.1,
+            "x": 23.58,
             "y": 69,
-            "w": 45,
-            "h": 15
+            "w": 49.08,
+            "h": 14.52
           }
         },
         {
@@ -856,8 +856,8 @@
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 23.1,
-          "yBaselinePt": 80.2959,
+          "xPt": 23.58,
+          "yBaselinePt": 79.8159,
           "dir": "ltr",
           "unicode": "left margin 0.3 in, right margin 1.5 in",
           "glyphs": [

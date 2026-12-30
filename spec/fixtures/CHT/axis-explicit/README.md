@@ -21,9 +21,9 @@ visibly different axis, which is what makes step 8's "others recomputed around t
 Four sheets — `Bounds`, `Units`, `Stated`, `Furniture` — each a header row and three category rows,
 `A`, `B`, `C`, holding **20, 55, 80**. `Furniture` carries a second column, `log value`, holding
 **5, 50, 500** for its logarithmic chart. Two frames per sheet, each six default columns by sixteen
-default rows (288 × 240 pt): the first anchored at row 6 (0-based 5, one row clear of the grid), the
-second seventeen rows further down, so on every page the frames are **(50.4, 129) → (338.4, 369)** and
-**(50.4, 384) → (338.4, 624)** — the page's 0.7 in and 0.75 in margins plus `5 × 15` and `22 × 15` pt
+default rows (312.48 × 232.32 pt): the first anchored at row 6 (0-based 5, one row clear of the grid), the
+second seventeen rows further down, so on every page the frames are **(50.4, 126.6) → (362.88, 358.92)** and
+**(50.4, 373.44) → (362.88, 605.76)** — the page's 0.7 in and 0.75 in margins plus `5 × 14.52` and `22 × 14.52` pt
 of default rows.
 
 ### The chart parts
@@ -50,7 +50,7 @@ No `c:spPr` anywhere, so every bar is §7's first accent, `4472C4`.
 
 ### §4 steps 1–5 — what every chart shares
 
-The upper frame is `(50.4, 129) 288 × 240` and the lower one `(50.4, 384) 288 × 240`. There is no legend.
+The upper frame is `(50.4, 126.6) 312.48 × 232.32` and the lower one `(50.4, 373.44) 312.48 × 232.32`. There is no legend.
 
 The title is 18 pt regular Arial: its run's paragraph states no `a:defRPr`, which leaves it on
 DrawingML's own defaults (§7). Every other text of the chart is 10 pt.
@@ -111,15 +111,15 @@ there. `logBase 10` is the engine's own number: Excel draws that axis logarithmi
 `m = 1`, `g = 1.5`, `o = 0`: `b = S / 2.5` with `S = W / 3`, each bar centred in its slot. The extent runs
 from `y(clamp(0))` to `y(clamp(v))` with `y(v) = P.bottom − (v − axisMin)/(axisMax − axisMin) × H`:
 
-- **`min -40`** — the zero line is a gridline in mid-plot, at y 304.2281. The category axis's own line
+- **`min -40`** — the zero line is a gridline in mid-plot, at y 296.3423. The category axis's own line
   lies on it (§5, "at the value-axis zero crossing") and the bars stand on it.
 - **`min 10, max 95, majorUnit 15`** — zero is below `axisMin`, so `clamp(0) = 10` and every bar stands
-  on the plot's bottom edge: the bar of 20 is `10/85` of the plot, **20.4876** pt.
+  on the plot's bottom edge: the bar of 20 is `10/85` of the plot, **19.5841** pt.
 - **`maxMin`** — §3's preamble, "orientation maxMin mirrors": `y(0)` is the plot's **top** edge and each
-  bar hangs down from it, the bar of 80 `80/90` of the plot, **154.7953** pt long.
+  bar hangs down from it, the bar of 80 `80/90` of the plot, **147.9686** pt long.
 - **`deleted value axis`** — the same 0 … 90 scale as `maxMin`, over a wider plot: the bar of 80 is again
-  154.7953 pt.
-- **`logBase 10`** — linear: the bars of 5, 50 and 500 are 1.4512, 14.5121 and 145.1206 pt, each ten
+  147.9686 pt.
+- **`logBase 10`** — linear: the bars of 5, 50 and 500 are 1.3872, 13.8721 and 138.7206 pt, each ten
   times the last, where a logarithmic axis would have put them one decade apart.
 
 ### §4 step 4 — the deleted value axis

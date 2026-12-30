@@ -5,278 +5,187 @@ using static Rendlio.Layout.Tests.TestSheets;
 namespace Rendlio.Layout.Tests;
 
 /// <summary>
-/// FS-03 §3.2's rule alone — which rows the pass touches, which cells it measures, and what step 5
-/// makes of the answers — over a measurement stated by the test rather than shaped from a font.
+/// FS-03 §3.2's rule alone — which rows Excel fits, which columns take part and how their lines come
+/// together — over fonts and texts whose heights the test states.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>The seam is why these can be written at all.</b> <see cref="RowAutoMetricsFixtureTests"/>
-/// covers the section end to end over a committed workbook, and every number in it comes out of
-/// FS-06's metrics and §8.5's fill — which is right for the fixture and useless for pinning the
-/// rule's edges: a hidden row, a row the file does not state, a cell in a column of no width. Those
-/// are answers about the walk, and a walk is testable when the per-cell measurement is an
-/// <see cref="IAutoHeightCells"/> the test writes.
-/// </para>
-/// <para>
-/// <see cref="Measured"/> is that measurement: it answers a stated pair for every cell it is asked
-/// about and records which cells those were, so an assertion can be about the cells the pass
-/// <em>skipped</em> as easily as about the height it produced.
-/// </para>
+/// The measurement itself is <see cref="RowAutoMetricsFixtureTests"/>' and <see cref="PrintedGridFixtureTests"/>',
+/// both against heights Excel gave. Here a font is a number of pixels: font 0 is 20 high, font 1 is 34 and
+/// font 2 is 26 with a deep descent, so a row's height says which of them it was made for.
 /// </remarks>
 public sealed class RowAutoHeightTests
 {
-    /// <summary>The base height every grid below is built with, in points.</summary>
-    private const double BasePt = 15.0;
+    private const int SmallXf = 0;
+    private const int LargeXf = 1;
+    private const int DeepXf = 2;
+    private const int LargeAtTheTopXf = 3;
+    private const int WrappedXf = 4;
 
-    /// <summary>A line height inside <see cref="BasePt"/> — a cell that cannot trigger arm four.</summary>
-    private const double ShortLinePt = 12.0;
+    private static readonly ExcelLine[] Lines = [new(20, 4), new(34, 7), new(26, 12)];
 
-    /// <summary>A line height above <see cref="BasePt"/> — arm four on its own.</summary>
-    private const double TallLinePt = 20.0;
-
-    [Fact]
-    public void A_cell_that_divides_grows_its_row_to_the_padded_content_height()
-    {
-        // Steps 3, 4 and 5 in one: three lines of a short font, padded and rounded up, against a
-        // base it clears. `Divides` is the trigger's first two arms — a soft break the fill took or
-        // a hard LF — and without it the row would keep its base however tall the content is.
-        Sheet sheet = Of([PlainRow(1, TestSheets.Text("A1", "x"))]);
-        var cells = new Measured(new AutoHeightCell(ShortLinePt, 3.0 * ShortLinePt, Divides: true));
-
-        RowMetric row = Grow(sheet, cells).Rows.ShouldHaveSingleItem();
-
-        row.HeightPt.ShouldBe(GridMath.AutoHeightNeedPt(3.0 * ShortLinePt));
-        row.HeightPt.ShouldBeGreaterThan(BasePt);
-        row.AutoGrown.ShouldBeTrue();
-    }
-
-    [Fact]
-    public void A_font_taller_than_the_base_triggers_on_its_own()
-    {
-        // The fourth arm, alone: one line, no division, no rotation. §3.2's opening sentence lists
-        // "a font whose single-line height exceeds the base height" beside the other three, and this
-        // is the only cell shape that reaches the section through it.
-        Sheet sheet = Of([PlainRow(1, TestSheets.Text("A1", "x"))]);
-        var cells = new Measured(new AutoHeightCell(TallLinePt, TallLinePt, Divides: false));
-
-        RowMetric row = Grow(sheet, cells).Rows.ShouldHaveSingleItem();
-
-        row.HeightPt.ShouldBe(GridMath.AutoHeightNeedPt(TallLinePt));
-        row.AutoGrown.ShouldBeTrue();
-    }
-
-    [Fact]
-    public void A_row_nothing_triggers_keeps_its_base_however_tall_its_content_would_need()
-    {
-        // The gate is load-bearing and this is what says so. A one-line cell in a font that fits the
-        // base needs `RoundUpToMultipleOf(lineHeight + 1.5, 0.75)`, which is ABOVE the base whenever
-        // the line height is within 1.5 pt of it — so a pass that took the maximum without asking
-        // §3.2's opening question would lift almost every row of almost every workbook by a pixel or
-        // two. The trigger is what stops it.
-        Sheet sheet = Of([PlainRow(1, TestSheets.Text("A1", "x"))]);
-        var cells = new Measured(new AutoHeightCell(BasePt, BasePt, Divides: false));
-
-        GridMath.AutoHeightNeedPt(BasePt).ShouldBeGreaterThan(BasePt, "the premise: the need alone would grow it");
-
-        RowMetric row = Grow(sheet, cells).Rows.ShouldHaveSingleItem();
-        row.HeightPt.ShouldBe(BasePt);
-        row.AutoGrown.ShouldBeFalse();
-    }
-
-    [Fact]
-    public void Step_5s_maximum_is_over_every_candidate_and_not_only_the_ones_that_triggered()
-    {
-        // "Row height = max(baseHeight, max(need over cells))". B1 is what opens the section — it
-        // divides — and A1 is the taller cell that never would have. A pass that maximised over the
-        // triggering cells alone would answer with B1's need and cut A1 off.
-        Sheet sheet = Of([PlainRow(1, TestSheets.Text("A1", "a"), TestSheets.Text("B1", "b"))]);
-        var cells = new Measured(
-            (Ref("A1"), new AutoHeightCell(ShortLinePt, 4.0 * ShortLinePt, Divides: false)),
-            (Ref("B1"), new AutoHeightCell(ShortLinePt, 2.0 * ShortLinePt, Divides: true)));
-
-        Grow(sheet, cells, columns: 2).Rows.ShouldHaveSingleItem()
-            .HeightPt.ShouldBe(GridMath.AutoHeightNeedPt(4.0 * ShortLinePt));
-    }
-
-    [Fact]
-    public void A_merged_cell_is_never_measured_at_all()
-    {
-        // §3.2 step 1's parenthesis reaches the trigger as well as the maximum: a merged member is
-        // not a candidate, so the section never asks about it. Asserted as an absence — the pass
-        // did not measure A1 — rather than as a height, because a height only says the answer was
-        // not used.
-        Sheet sheet = Of([PlainRow(1, TestSheets.Text("A1", "x"))], merges: [Range("A1", "B1")]);
-        var cells = new Measured(new AutoHeightCell(TallLinePt, 4.0 * TallLinePt, Divides: true));
-
-        RowMetric row = Grow(sheet, cells, columns: 2).Rows.ShouldHaveSingleItem();
-
-        cells.Asked.ShouldBeEmpty();
-        row.HeightPt.ShouldBe(BasePt);
-        row.AutoGrown.ShouldBeFalse();
-    }
-
-    [Fact]
-    public void A_hidden_row_and_a_row_the_file_does_not_state_are_left_alone()
-    {
-        // §3.3's hidden row is 0 pt and paints nothing; a row with no entry has no cells for step 1
-        // to measure. Neither is a candidate, and neither is measured — the second matters because a
-        // grid materialises every row of its range, hidden ones and absent ones included.
-        Sheet sheet = Of(
+    private static readonly StyleTable Table = Styles(
         [
-            new Row(1, HeightPt: null, Hidden: true, CustomHeight: false, StyleXf: 0, CustomFormat: false, OutlineLevel: 0, [TestSheets.Text("A1", "x")]),
-        ]);
-        var cells = new Measured(new AutoHeightCell(TallLinePt, 4.0 * TallLinePt, Divides: true));
+            Xf(),
+            Xf(fontId: 1),
+            Xf(fontId: 2),
+            Xf(fontId: 1) with { Alignment = CellAlignment.Default with { Vertical = VerticalAlignment.Top } },
+            Xf() with { Alignment = CellAlignment.Default with { WrapText = true } },
+        ],
+        fonts: [FontRecord.Default, FontRecord.Default, FontRecord.Default]);
 
-        SheetGrid grown = Grow(
-            sheet,
-            cells,
-            rows: [new RowMetric(1, 0.0, Hidden: true, AutoGrown: false), new RowMetric(2, BasePt, Hidden: false, AutoGrown: false)]);
+    [Fact]
+    public void A_row_is_one_line_of_its_highest_font_and_an_empty_cell_counts()
+    {
+        Height(Row(1, Number("A1", 1))).ShouldBe(20);
+        Height(Row(1, Number("A1", 1), Blank("B1", LargeXf))).ShouldBe(34);
+    }
 
+    [Fact]
+    public void Text_on_the_bottom_shares_a_baseline_and_text_at_the_top_does_not()
+    {
+        // 34 - 7 above the line and 12 below it: neither cell alone is that high.
+        Height(Row(1, Blank("A1", LargeXf), Blank("B1", DeepXf))).ShouldBe(27 + 12);
+        Height(Row(1, Blank("A1", LargeAtTheTopXf), Blank("B1", DeepXf))).ShouldBe(34);
+    }
+
+    [Fact]
+    public void A_column_counts_in_its_own_format_wherever_the_row_states_no_cell()
+    {
+        ColumnSpan[] large = [StyledColumns(2, 3, LargeXf)];
+
+        Height(Row(1, Number("A1", 1)), large).ShouldBe(34, "column C has no cell and B's is not all of the span");
+        Height(Row(1, Number("A1", 1), Blank("B1", SmallXf)), large).ShouldBe(34);
+        Height(Row(1, Blank("B1", SmallXf), Blank("C1", SmallXf)), large).ShouldBe(20, "both cells say otherwise");
+        Height(null, large).ShouldBe(34, "a row the file does not list has the columns' formats alone");
+    }
+
+    [Fact]
+    public void A_row_format_takes_the_place_of_the_columns()
+    {
+        ColumnSpan[] large = [StyledColumns(1, 3, LargeXf)];
+
+        Height(Row(1) with { StyleXf = DeepXf, CustomFormat = true }, large).ShouldBe(26);
+        Height(Row(1) with { StyleXf = DeepXf }, large).ShouldBe(34, "without @customFormat the row states nothing");
+    }
+
+    [Fact]
+    public void Columns_formatted_over_the_whole_sheet_leave_nothing_of_the_default_font()
+    {
+        ColumnSpan[] all = [StyledColumns(1, CellRef.MaxColumn, SmallXf)];
+        StyleTable largeDefault = Styles(
+            [Xf(fontId: 1), Xf()], fonts: [FontRecord.Default, FontRecord.Default, FontRecord.Default]);
+
+        Height(Row(1), [StyledColumns(1, CellRef.MaxColumn, 1)], largeDefault).ShouldBe(20);
+        Height(Row(1), [StyledColumns(1, CellRef.MaxColumn - 1, 1)], largeDefault).ShouldBe(34);
+        Height(Row(1), all).ShouldBe(20);
+    }
+
+    [Fact]
+    public void Text_asks_for_what_it_was_measured_at_and_a_merged_cell_for_one_line()
+    {
+        Sheet sheet = Of([Row(1, TestSheets.Text("A1", "x", WrappedXf))]);
+        var cells = new Measured(new AutoHeightCell(60, 4, OnBaseline: true));
+
+        Fit(sheet, cells).ShouldBe(60);
+        Fit(sheet with { Merges = [Range("A1", "B1")] }, cells).ShouldBe(20);
+    }
+
+    [Fact]
+    public void Text_that_can_be_no_more_than_a_line_of_its_font_is_not_measured()
+    {
+        // Laying a cell out is what costs time, and most cells of most workbooks are one plain line.
+        var cells = new Measured(new AutoHeightCell(60, 4, OnBaseline: true));
+
+        Fit(Of([Row(1, TestSheets.Text("A1", "x"), Number("B1", 1))]), cells).ShouldBe(20);
         cells.Asked.ShouldBeEmpty();
-        grown.Rows.Select(static row => (row.HeightPt, row.AutoGrown)).ShouldBe([(0.0, false), (BasePt, false)]);
     }
 
     [Fact]
-    public void A_custom_height_row_is_left_alone()
+    public void Thick_lines_above_and_below_a_row_take_a_pixel_each()
     {
-        // §3.1: "@customHeight="1" → @ht is user-fixed: use it exactly, never auto-grow or shrink".
-        // The flag is read here rather than in the grid builder, which takes the stated @ht either
-        // way — that is the whole difference between a base and a fixed height.
-        Sheet sheet = Of(
-        [
-            new Row(1, 30.0, Hidden: false, CustomHeight: true, StyleXf: 0, CustomFormat: false, OutlineLevel: 0, [TestSheets.Text("A1", "x")]),
-        ]);
-        var cells = new Measured(new AutoHeightCell(TallLinePt, 4.0 * TallLinePt, Divides: true));
-
-        SheetGrid grown = Grow(
-            sheet,
-            cells,
-            rows: [new RowMetric(1, 30.0, Hidden: false, AutoGrown: false)]);
-
-        cells.Asked.ShouldBeEmpty();
-        grown.Rows.ShouldHaveSingleItem().HeightPt.ShouldBe(30.0);
+        Height(Row(1, Number("A1", 1)) with { ThickEdges = 2 }).ShouldBe(22);
     }
 
     [Fact]
-    public void A_cell_in_a_hidden_or_zero_width_column_is_not_visible()
+    public void A_row_is_never_higher_than_Excels_highest()
     {
-        // §3.2 step 1's "visible cell", read as §12's paint pass reads it: §2.4 step 2's flag, and a
-        // column §2.2 converts to no width at all, which PageContent.PaintCell skips on the same
-        // `width <= 0.0` test. FS-03 states no rule for the second and this reading is the
-        // documented fallback.
-        //
-        // The two are stated as `cols` SPANS and not as the grid's metrics, because §3.2 now resolves
-        // its own widths over the whole sheet (SheetColumnWidths) — §2.4's own input is what decides
-        // this, and B's 0.001 characters is how a column reaches zero points without §2.4 step 2
-        // calling it hidden: at MDW 7, `Truncate(((256 × 0.001 + 18) / 256) × 7)` is 0 px.
-        Sheet sheet = Of(
-            [PlainRow(1, TestSheets.Text("A1", "a"), TestSheets.Text("B1", "b"), TestSheets.Text("C1", "c"))],
-            columns:
-            [
-                new ColumnSpan(1, 1, WidthChars: null, Hidden: true, CustomWidth: false, StyleXf: null, OutlineLevel: 0),
-                new ColumnSpan(2, 2, WidthChars: 0.001, Hidden: false, CustomWidth: true, StyleXf: null, OutlineLevel: 0),
-            ]);
-        var cells = new Measured(new AutoHeightCell(TallLinePt, 4.0 * TallLinePt, Divides: true));
-
-        SheetGrid grown = Grow(sheet, cells, columns: 3);
-
-        // C is the control: it states no span, so it takes §2.3's default width and IS measured.
-        // Without it, an implementation that skipped every cell would pass the two claims above.
-        cells.Asked.ShouldBe([Ref("C1")]);
-        grown.Rows.ShouldHaveSingleItem().AutoGrown.ShouldBeTrue();
+        Fit(Of([Row(1, TestSheets.Text("A1", "x", WrappedXf))]), new Measured(new AutoHeightCell(5000, 4, true))).ShouldBe(956);
     }
 
     [Fact]
-    public void A_cell_outside_the_grids_range_still_counts_because_a_row_height_is_the_sheets()
+    public void A_stored_height_is_kept_only_where_customHeight_says_so()
     {
-        // A grid may describe a print area rather than the whole sheet (§4.1), and a row of the sheet
-        // reaches past it. §3.2 step 1 says "for each visible cell IN THE ROW" and step 5 takes the
-        // maximum "over cells", neither with an area qualifier, and §3.1's two sources are one number
-        // per row each — so the cell outside is still the row's, and skipping it would print the row
-        // shorter than it is because of where a print area happens to end.
-        Sheet sheet = Of([PlainRow(1, TestSheets.Text("A1", "a"), TestSheets.Text("C1", "c"))]);
-        var cells = new Measured(
-            (Ref("A1"), new AutoHeightCell(ShortLinePt, ShortLinePt, Divides: false)),
-            (Ref("C1"), new AutoHeightCell(TallLinePt, 4.0 * TallLinePt, Divides: true)));
+        // Measured: Excel fits a row anew on open, larger or smaller, whatever `ht` it was stored with.
+        Row stored = Row(1, Number("A1", 1)) with { HeightPt = 60.0 };
 
-        // The grid is columns 1–2; C1 is outside it and has no ColMetric there.
-        SheetGrid grown = Grow(sheet, cells, columns: 2);
-
-        cells.Asked.ShouldBe([Ref("A1"), Ref("C1")]);
-        grown.Rows.ShouldHaveSingleItem().HeightPt.ShouldBe(GridMath.AutoHeightNeedPt(4.0 * TallLinePt));
+        Height(stored).ShouldBe(20);
+        IsFitted(stored with { CustomHeight = true }).ShouldBeFalse();
+        IsFitted(Row(1, Number("A1", 1)) with { CustomHeight = true }).ShouldBeTrue("it states no height to keep");
     }
 
     [Fact]
-    public void Two_areas_over_one_row_answer_with_one_height()
+    public void A_sheet_that_fixes_its_default_height_fixes_it_for_the_rows_that_state_none()
     {
-        // The consequence that makes the area-local reading untenable rather than merely narrow:
-        // `_xlnm.Print_Area` may name several ranges (§4.1, and `LAY/print-area-multi` is that
-        // shape), each paginated separately over a grid of its own. `row/@ht` is one number per row
-        // and nothing in FS-03 licenses two, so both grids have to come out at the same height —
-        // including the one whose columns hold nothing that could have grown it.
-        Sheet sheet = Of([PlainRow(1, TestSheets.Text("A1", "a"), TestSheets.Text("D1", "d"))]);
-        var cells = new Measured(
-            (Ref("A1"), new AutoHeightCell(ShortLinePt, ShortLinePt, Divides: false)),
-            (Ref("D1"), new AutoHeightCell(ShortLinePt, 3.0 * ShortLinePt, Divides: true)));
-        RowAutoHeight pass = RowAutoHeight(sheet, cells);
-        double expected = GridMath.AutoHeightNeedPt(3.0 * ShortLinePt);
+        SheetFormat custom = SheetFormat.Unspecified with { DefaultRowHeightPt = 30.0, CustomHeight = true };
+        Row plain = Row(1, Number("A1", 1));
 
-        SheetGrid left = pass.Grow(Grid(columns: 2), Range("A1", "B1"));
-        SheetGrid right = pass.Grow(Grid(columns: 2, first: 3), Range("C1", "D1"));
+        IsFitted(null, custom).ShouldBeFalse();
+        IsFitted(plain, custom).ShouldBeFalse();
 
-        left.Rows.ShouldHaveSingleItem().HeightPt.ShouldBe(expected);
-        right.Rows.ShouldHaveSingleItem().HeightPt.ShouldBe(expected);
-
-        // And the row was measured once, not once per area: both inputs are sheet-level, so a second
-        // walk could only spend a second §8 layout on every cell to reach the same number.
-        cells.Asked.ShouldBe([Ref("A1"), Ref("D1")]);
+        // One row that states a height, and Excel fits the listed ones again; those the file does not
+        // list keep the default.
+        Row other = Row(2, Number("A2", 1)) with { HeightPt = 40.0 };
+        Grow(Of([plain, other], format: custom), Fonts).Rows.Select(static row => row.AutoGrown).ShouldBe([true, true, false]);
     }
 
     [Fact]
-    public void A_grid_no_row_grew_is_the_grid_that_was_handed_over()
+    public void A_hidden_row_stays_hidden()
     {
-        // Not an optimisation: SheetGrid's own remarks say its lists are compared by reference, and
-        // the fit-mode measuring pass hands the same instance to the pagination loop. A pass that
-        // rebuilt an unchanged grid would make two grids of one area.
-        Sheet sheet = Of([PlainRow(1, TestSheets.Text("A1", "x"))]);
-        var cells = new Measured(new AutoHeightCell(ShortLinePt, ShortLinePt, Divides: false));
-        SheetGrid grid = Grid();
+        Sheet sheet = Of([Row(1, Number("A1", 1)) with { Hidden = true }]);
+        SheetGrid grid = Grid([new RowMetric(1, 0.0, Hidden: true, AutoGrown: false)]);
 
-        RowAutoHeight(sheet, cells).Grow(grid, Range("A1", "A1")).ShouldBeSameAs(grid);
+        Pass(sheet, Fonts).Grow(grid, Range("A1", "C1")).ShouldBeSameAs(grid);
     }
 
     [Fact]
-    public void Each_grown_row_is_recorded_once_at_its_own_range()
+    public void Two_areas_over_one_row_answer_with_one_height_measured_once()
     {
-        // FS-00 §3 R2, and FS-09's location contract: the fact is about the row rather than about any
-        // cell in it, so the location is the row's own range within the grid — and it carries the
-        // sheet, without which two sheets growing row 1 would emit two indistinguishable locations.
-        Sheet sheet = Of([PlainRow(1, TestSheets.Text("A1", "a")), PlainRow(2, TestSheets.Text("A2", "b"))]);
-        var cells = new Measured(
-            (Ref("A1"), new AutoHeightCell(ShortLinePt, 3.0 * ShortLinePt, Divides: true)),
-            (Ref("A2"), new AutoHeightCell(ShortLinePt, ShortLinePt, Divides: false)));
+        // `_xlnm.Print_Area` may name several ranges, each paginated over a grid of its own, and a row has
+        // one height: D1 decides it for the area it is not in, too.
+        Sheet sheet = Of([Row(1, TestSheets.Text("D1", "x", WrappedXf))]);
+        var cells = new Measured(new AutoHeightCell(60, 4, OnBaseline: true));
+        RowAutoHeight pass = Pass(sheet, cells);
+
+        double left = pass.Grow(Grid(), Range("A1", "B1")).Rows[0].HeightPt;
+        double right = pass.Grow(Grid(), Range("C1", "D1")).Rows[0].HeightPt;
+
+        left.ShouldBe(Printed.FittedRowHeightPt(60));
+        right.ShouldBe(left);
+        cells.Asked.ShouldBe([Ref("D1")]);
+    }
+
+    [Fact]
+    public void Each_listed_row_that_changes_is_recorded_once_at_its_own_range()
+    {
         ReportBuilder report = LayoutReport.Builder();
+        Sheet sheet = Of([Row(1, Number("A1", 1)), Row(2, Blank("A2", LargeXf))]);
+        double small = Printed.FittedRowHeightPt(20);
 
-        RowAutoHeight(sheet, cells, report).Grow(
-            Grid(rows: [new RowMetric(1, BasePt, Hidden: false, AutoGrown: false), new RowMetric(2, BasePt, Hidden: false, AutoGrown: false)], columns: 2),
-            Range("A1", "B2"));
+        Pass(sheet, Fonts, report: report).Grow(
+            Grid([.. Enumerable.Range(1, 3).Select(row => new RowMetric(row, small, Hidden: false, AutoGrown: false))]),
+            Range("A1", "B3"));
 
         FeatureEntry entry = LayoutReport.Seal(report).Feature(Features.F_LAY_RowAuto, FeatureStatus.Rendered)!;
         entry.Count.ShouldBe(1);
-        entry.Locations.ShouldHaveSingleItem().Ref.ShouldBe("A1:B1");
+        entry.Locations.ShouldHaveSingleItem().ShouldBe(ReportLocation.ForCell("Sheet1", "A2:B2"));
     }
 
     [Fact]
-    public void The_measurement_that_measures_nothing_grows_nothing()
+    public void A_caller_that_measures_nothing_changes_nothing()
     {
-        // NoAutoHeightCells is the control arm every §2/§3.1 and §4–§6 assertion is taken with, and
-        // the A/B `RowAutoMetricsFixtureTests` pins a page count through. It is not a production
-        // configuration and it is not the shape of a cell that draws nothing either.
-        Sheet sheet = Of([PlainRow(1, TestSheets.Text("A1", "x"))]);
+        SheetGrid grid = Grid();
 
-        Grow(sheet, NoAutoHeightCells.Instance).Rows.ShouldHaveSingleItem()
-            .ShouldBe(new RowMetric(1, BasePt, Hidden: false, AutoGrown: false));
-
+        Pass(Of([Row(1, TestSheets.Text("A1", "x"))]), NoAutoHeightCells.Instance).Grow(grid, Range("A1", "A1")).ShouldBeSameAs(grid);
         Should.Throw<ArgumentNullException>(() => NoAutoHeightCells.Instance.Of(null!));
     }
 
@@ -284,88 +193,61 @@ public sealed class RowAutoHeightTests
     public void Null_arguments_are_refused()
     {
         Sheet sheet = Of();
-        StyleTable styles = Styles([Xf()]);
         ReportBuilder report = LayoutReport.Builder();
 
-        Should.Throw<ArgumentNullException>(() => new RowAutoHeight(null!, styles, NoAutoHeightCells.Instance, ErrorDisplay.Displayed, report));
-        Should.Throw<ArgumentNullException>(() => new RowAutoHeight(sheet, null!, NoAutoHeightCells.Instance, ErrorDisplay.Displayed, report));
-        Should.Throw<ArgumentNullException>(() => new RowAutoHeight(sheet, styles, null!, ErrorDisplay.Displayed, report));
-        Should.Throw<ArgumentNullException>(() => new RowAutoHeight(sheet, styles, NoAutoHeightCells.Instance, ErrorDisplay.Displayed, null!));
-        Should.Throw<ArgumentNullException>(() =>
-            new RowAutoHeight(sheet, styles, NoAutoHeightCells.Instance, ErrorDisplay.Displayed, report).Grow(null!, Range("A1", "A1")));
+        Should.Throw<ArgumentNullException>(() => new RowAutoHeight(null!, Table, Fonts, ErrorDisplay.Displayed, Printed, report));
+        Should.Throw<ArgumentNullException>(() => new RowAutoHeight(sheet, null!, Fonts, ErrorDisplay.Displayed, Printed, report));
+        Should.Throw<ArgumentNullException>(() => new RowAutoHeight(sheet, Table, null!, ErrorDisplay.Displayed, Printed, report));
+        Should.Throw<ArgumentNullException>(() => new RowAutoHeight(sheet, Table, Fonts, ErrorDisplay.Displayed, null!, report));
+        Should.Throw<ArgumentNullException>(() => new RowAutoHeight(sheet, Table, Fonts, ErrorDisplay.Displayed, Printed, null!));
+        Should.Throw<ArgumentNullException>(() => Pass(sheet, Fonts).Grow(null!, Range("A1", "A1")));
     }
 
-    private static SheetGrid Grow(
-        Sheet sheet,
-        IAutoHeightCells cells,
-        int columns = 1,
-        IReadOnlyList<RowMetric>? rows = null,
-        IReadOnlyList<ColMetric>? cols = null) =>
-        RowAutoHeight(sheet, cells).Grow(
-            Grid(rows, columns, cols),
-            new CellRange(new CellRef(1, 1), new CellRef((rows ?? [new RowMetric(1, BasePt, false, false)]).Count, (cols?.Count ?? columns))));
+    /// <summary>A display and a printer with one pixel size, so that a height in points says its pixels.</summary>
+    private static PrintedGrid Printed { get; } = new(DisplayDigitPx: 10, PrintedDigitPx: 10, DisplayLinePx: 20, PrintedLinePx: 20);
 
-    private static RowAutoHeight RowAutoHeight(Sheet sheet, IAutoHeightCells cells, ReportBuilder? report = null) =>
-        new(sheet, Styles([Xf()]), cells, ErrorDisplay.Displayed, report ?? LayoutReport.Builder());
+    /// <summary>The three fonts, and no text that needs more than a line.</summary>
+    private static Measured Fonts => new(null);
 
-    /// <summary>
-    /// A grid over <paramref name="columns"/> columns from <paramref name="first"/>, at §2.3's
-    /// 48 pt default and the MDW 7 of (Calibri, 11, regular).
-    /// </summary>
-    /// <remarks>
-    /// Its <see cref="SheetGrid.Cols"/> are what an AREA describes; §3.2 reads only the three
-    /// sheet-level constants off it and resolves its own widths over the whole sheet, which is why
-    /// a test can hand it a grid narrower than the row it is about.
-    /// </remarks>
-    private static SheetGrid Grid(
-        IReadOnlyList<RowMetric>? rows = null,
-        int columns = 1,
-        IReadOnlyList<ColMetric>? cols = null,
-        int first = 1) => new(
-        cols ?? [.. Enumerable.Range(first, columns).Select(static index => new ColMetric(index, 48.0, Hidden: false))],
-        rows ?? [new RowMetric(1, BasePt, Hidden: false, AutoGrown: false)],
+    /// <summary>The height in pixels the pass gives row 1.</summary>
+    private static int Height(Row? row, IReadOnlyList<ColumnSpan>? columns = null, StyleTable? styles = null) =>
+        Fit(Of(row is null ? [] : [row], columns: columns), Fonts, styles);
+
+    private static int Fit(Sheet sheet, IAutoHeightCells cells, StyleTable? styles = null) =>
+        (int)Math.Round(Pass(sheet, cells, styles).Grow(Grid(), Range("A1", "C1")).Rows[0].HeightPt / PrintedGrid.PrinterPixelPt);
+
+    private static bool IsFitted(Row? row, SheetFormat? format = null) =>
+        Grow(Of(row is null ? [] : [row], format: format), Fonts).Rows[0].AutoGrown;
+
+    /// <summary>Three rows at a height no font here has, so that every row the pass fits shows it.</summary>
+    private static SheetGrid Grow(Sheet sheet, IAutoHeightCells cells) => Pass(sheet, cells).Grow(
+        Grid([.. Enumerable.Range(1, 3).Select(static row => new RowMetric(row, 99.0, Hidden: false, AutoGrown: false))]),
+        Range("A1", "C3"));
+
+    private static RowAutoHeight Pass(Sheet sheet, IAutoHeightCells cells, StyleTable? styles = null, ReportBuilder? report = null) =>
+        new(sheet, styles ?? Table, cells, ErrorDisplay.Displayed, Printed, report ?? LayoutReport.Builder());
+
+    private static SheetGrid Grid(IReadOnlyList<RowMetric>? rows = null) => new(
+        [.. Enumerable.Range(1, 3).Select(static column => new ColMetric(column, 48.0, Hidden: false))],
+        rows ?? [new RowMetric(1, 99.0, Hidden: false, AutoGrown: false)],
         DefaultColWidthPt: 48.0,
-        DefaultRowHeightPt: BasePt,
-        MdwPx: 7);
+        DefaultRowHeightPt: 99.0,
+        MdwPx: 10);
 
-    /// <summary>
-    /// A measurement the test states: one answer for every cell, or one per address, and a record of
-    /// which cells the pass actually asked about.
-    /// </summary>
-    /// <remarks>
-    /// The record is what makes an assertion about a <em>skip</em> possible. A merged member and a
-    /// cell in a hidden column both leave the row at its base, and a height alone cannot tell "the
-    /// section refused to look" from "the section looked and the answer did not matter" — which are
-    /// different rules and fail differently. It is also how the memo is asserted: a row two areas
-    /// share is measured once, which is a claim about the calls and not about the number.
-    /// </remarks>
-    private sealed class Measured : IAutoHeightCells
+    private static Row Row(int index1, params Cell[] cells) => PlainRow(index1, cells);
+
+    /// <summary>A measurement the test states, and a record of the cells the pass asked about.</summary>
+    private sealed class Measured(AutoHeightCell? text) : IAutoHeightCells
     {
-        private readonly Dictionary<CellRef, AutoHeightCell> _answers;
-        private readonly AutoHeightCell? _everyCell;
-        private readonly List<CellRef> _asked = [];
+        internal List<CellRef> Asked { get; } = [];
 
-        internal Measured(AutoHeightCell everyCell)
-        {
-            _answers = [];
-            _everyCell = everyCell;
-        }
-
-        internal Measured(params (CellRef Cell, AutoHeightCell Answer)[] answers)
-        {
-            _answers = answers.ToDictionary(static answer => answer.Cell, static answer => answer.Answer);
-            _everyCell = null;
-        }
-
-        /// <summary>The cells the pass measured, in the order it measured them.</summary>
-        internal IReadOnlyList<CellRef> Asked => _asked;
+        public ExcelLine? Line(int fontId) => Lines[fontId];
 
         public AutoHeightCell? Of(CellSite site)
         {
             ArgumentNullException.ThrowIfNull(site);
-            _asked.Add(site.Cell.Ref);
-
-            return _everyCell ?? (_answers.TryGetValue(site.Cell.Ref, out AutoHeightCell answer) ? answer : null);
+            Asked.Add(site.Cell.Ref);
+            return text;
         }
     }
 }

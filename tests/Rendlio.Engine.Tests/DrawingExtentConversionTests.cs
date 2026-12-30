@@ -71,8 +71,8 @@ public sealed class DrawingExtentConversionTests
     /// </summary>
     /// <remarks>
     /// The two values are the committed <c>expected.ir.json</c>'s, and they are arithmetic:
-    /// <c>Alpha</c> is left-aligned in <c>C4</c> at 50.4 (the body's left edge) + 2 × 56.25 +
-    /// 1.5 (§8's cell padding), and <c>7</c> is right-aligned in <c>D5</c>.
+    /// <c>Alpha</c> is left-aligned in <c>C4</c> at 50.88 (where the first cell of a page
+    /// begins) + 2 × 60.36 + 1.5 (§8's cell padding), and <c>7</c> is right-aligned in <c>D5</c>.
     /// </remarks>
     [Fact]
     public void The_printed_block_starts_two_columns_left_of_the_first_stated_cell()
@@ -81,7 +81,7 @@ public sealed class DrawingExtentConversionTests
 
         Text(EmittedIr(run), 0)
             .Select(static text => (text.Unicode, text.XPt))
-            .ShouldBe([("Alpha", 164.4), ("7", 268.3248)]);
+            .ShouldBe([("Alpha", 173.1), ("7", 285.2448)]);
     }
 
     /// <summary>

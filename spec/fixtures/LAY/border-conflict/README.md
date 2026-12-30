@@ -38,10 +38,10 @@ The rows run `none`, `hair`, `dotted`, `dashDotDot`, `dashDot`, `dashed`, `thin`
 
 ### The strip boundary is deliberate
 
-MDW 7 makes every column 48 pt and A4's Normal margins leave a 494.48 pt printable body, so ten columns fit a strip
-(480 pt) and eleven do not (528 pt): the fifteen columns are **two strips, A–J and K–O**, and the boundary between J and
-K is a page break. The first page draws there what J states and the second what K states. Fourteen rows at 15 pt are
-210 pt and one band, so the sheet is exactly two pages.
+Every column is 52.08 pt and A4's Normal margins leave a 494.48 pt printable body, so nine columns fit a strip
+(468.72 pt) and ten do not (520.8 pt): the fifteen columns are **two strips, A–I and J–O**, and the boundary between I
+and J is a page break. The first page draws there what I states and the second what J states. Fourteen rows at 14.52 pt
+are 203.28 pt and one band, so the sheet is exactly two pages.
 
 ### What is deliberately absent
 
@@ -77,7 +77,7 @@ package outright rather than repairing it. Nothing else here is out of contract.
 `tests/Rendlio.Layout.Tests/BorderConflictFixtureTests.cs`, over the model FS-01 builds from the
 committed bytes:
 
-1. The sheet is **two strips of one band** and the strip boundary falls between **J and K**.
+1. The sheet is **two strips of one band** and the strip boundary falls between **I and J**.
 2. On every edge of every row of both pages there is **the one colour §9.1 picks** and no other, from the ranks written
    down in the test by hand; on the two sides of the page break each page has its own cell's.
 3. `F-LAY-borders` is one `rendered` occurrence for the sheet, and nothing is reported beside it.

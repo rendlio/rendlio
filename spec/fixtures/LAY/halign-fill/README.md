@@ -13,8 +13,8 @@ two-character string, in four columns of different stated widths:
 
 | cell | stated width | inner width `wIn` |
 |---|---|---|
-| `A1` | 20 chars → 108.75 pt | 105.75 pt |
-| `B1` | 10 chars → 56.25 pt | 53.25 pt |
+| `A1` | 20 chars → 116.76 pt | 113.76 pt |
+| `B1` | 10 chars → 60.36 pt | 57.36 pt |
 | `C1` | 5 chars → 33.75 pt | 30.75 pt |
 | `D1` | 1 char → 11.25 pt | 8.25 pt |
 

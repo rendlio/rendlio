@@ -17,14 +17,14 @@ triggered by merged cells (§3.2). A merge crossing a strip/band boundary is lai
 space; every page draws it clipped to that page's slice (`W3013` info, once per merge). Content may
 therefore appear partially on two pages — this is faithful."
 
-Three A4 portrait sheets of 10-character columns (56.25 pt each), so eight of them are 450 pt against
-494.4756 pt of printable body and nine are 506.25 pt — which makes `Break`'s nine columns exactly two
+Three A4 portrait sheets of 10-character columns (60.36 pt each), so eight of them are 482.88 pt against
+494.4756 pt of printable body and nine are 543.24 pt — which makes `Break`'s nine columns exactly two
 strips with the boundary between H and I.
 
 | sheet | range | what it probes |
 |---|---|---|
 | `Union` | `B2:C3` | the union rect two columns by two rows; the anchor centred in it both ways; `C2` and `C3` hold values §8.9 ignores; a `thin` box written as Excel writes one, each corner stating the two sides that are its own: the box is whole and its interior edges draw nothing |
-| `Union` | `B5:D5` | wrapping width = union inner width (165.75 pt, not 53.25); the row does not grow for it (§3.2); its interior edges lose their gridlines although it carries no border |
+| `Union` | `B5:D5` | wrapping width = union inner width (178.08 pt, not 57.36); the row does not grow for it (§3.2); its interior edges lose their gridlines although it carries no border |
 | `Break` | `G1:I1` | a range crossing the H\|I strip boundary: laid out once in sheet space, drawn on both pages clipped to each page's slice, `W3013` once |
 | `Break` | `A3:B3` | the control — a range inside the first strip whole, which raises no `W3013` |
 | `Hidden` | `B1:D1` | "including hidden members' zero sizes": column C is hidden, so the union is two columns wide and the anchor centres on the B\|D boundary |
@@ -78,7 +78,7 @@ repair prompt rather than an open (`spec/fixtures/README.md` §3).
    centre of its own cell.
 2. Values stored in non-anchor members reach no page, and the anchor still does.
 3. §8.5 fills to the union's inner width — two lines, each wider than the anchor's own box, each
-   centred across the union — and the row is still the stated 15 pt with `AutoGrown` clear, which is
+   centred across the union — and the row is still one line high with `AutoGrown` clear, which is
    §3.2's "merged cells never trigger auto-height" read off the grid.
 4. The box is four strokes round the union, closed at the corners, although no cell states all four
    sides; the interior vertical and the interior horizontal carry no ink at all.

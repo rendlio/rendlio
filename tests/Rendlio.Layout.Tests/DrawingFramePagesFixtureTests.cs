@@ -100,9 +100,9 @@ public sealed class DrawingFramePagesFixtureTests
     /// <summary>The two sheets paginate to the page counts the fixture's geometry was chosen for.</summary>
     /// <remarks>
     /// Every rectangle below is stated relative to a page, so which page is which has to be pinned
-    /// first: <c>Straddle</c> is two pages because its §4.2(e) rectangle is 740 pt of rows against a
-    /// 684 pt body, and <c>Scaled</c> is one because §5.3's fit search took its eighteen columns to
-    /// 50 %. Either number moving would silently re-index the assertions.
+    /// first: <c>Straddle</c> is two pages because its §4.2(e) rectangle is 737.04 pt of rows against a
+    /// 683.16 pt page, and <c>Scaled</c> is one because §5.3's fit search took its eighteen columns to
+    /// 46 %. Either number moving would silently re-index the assertions.
     /// </remarks>
     [Fact]
     public void The_two_sheets_paginate_to_two_pages_and_one()
@@ -120,11 +120,11 @@ public sealed class DrawingFramePagesFixtureTests
     /// </summary>
     /// <remarks>
     /// <para>
-    /// This is the assertion the fixture exists for. The frame is 160 pt tall in sheet space and the
-    /// break falls 100 pt into it, so page 1 shows 100 pt ending at the body slice's bottom edge
-    /// and page 2 the remaining 60 pt from the body's top edge. A layer that clipped only to §5.4's
-    /// printable body — which is 684 pt tall against the slice's 680 — would show 104 pt on page 1
-    /// and repeat those last 4 pt at the top of page 2.
+    /// This is the assertion the fixture exists for. The frame is eight rows tall in sheet space and the
+    /// break falls five rows into it, so page 1 shows five rows ending at the body slice's bottom edge
+    /// and page 2 the remaining three from the body's top edge. A layer that clipped only to §5.4's
+    /// printable body — which is 684 pt tall against the slice's 677.28 — would show more on page 1
+    /// and repeat it at the top of page 2.
     /// </para>
     /// <para>
     /// <b>The painter draws the whole frame on each page and the clip is what cuts it</b>, which is
@@ -150,10 +150,10 @@ public sealed class DrawingFramePagesFixtureTests
         Visible(run, page: 1, LayoutFixtures.FramePageRects.StraddleSecondPageWhole)
             .ShouldBe(LayoutFixtures.FramePageRects.StraddleSecondPage);
 
-        // The halves are a partition of the frame's height, not two copies of it: 100 + 60 = 160,
-        // which is the eight 20 pt rows C30:E38 spans.
+        // The halves are a partition of the frame's height, not two copies of it: the eight rows
+        // C30:E38 spans.
         (LayoutFixtures.FramePageRects.StraddleFirstPage.H + LayoutFixtures.FramePageRects.StraddleSecondPage.H)
-            .ShouldBe(160.0);
+            .ShouldBe(159.36, tolerance: 1e-9);
     }
 
     /// <summary>What one page shows of one painted rectangle: the clip the layer opened around it.</summary>
@@ -163,27 +163,30 @@ public sealed class DrawingFramePagesFixtureTests
 
         for (int at = 2; at < ops.Count; at++)
         {
-            if (ops[at] is IrFillRectOp { Rgba: FillClipChartPainter.Rgba } fill && fill.Rect == painted)
+            if (ops[at] is IrFillRectOp { Rgba: FillClipChartPainter.Rgba } fill && Rounded(fill.Rect) == painted)
             {
                 IrRect clip = ops[at - 1].ShouldBeOfType<IrClipRectOp>().Rect;
 
-                return new IrRect(
+                return Rounded(new IrRect(
                     Math.Max(clip.X, painted.X),
                     Math.Max(clip.Y, painted.Y),
                     Overlap(painted.X, painted.W, clip.X, clip.W),
-                    Overlap(painted.Y, painted.H, clip.Y, clip.H));
+                    Overlap(painted.Y, painted.H, clip.Y, clip.H)));
             }
         }
 
         throw new InvalidOperationException($"page {page} paints no frame at {painted}.");
     }
 
+    /// <summary>The rectangle to a ten-thousandth of a point: offsets are sums of printed rows and columns.</summary>
+    private static IrRect Rounded(IrRect rect) =>
+        new(Math.Round(rect.X, 4), Math.Round(rect.Y, 4), Math.Round(rect.W, 4), Math.Round(rect.H, 4));
+
     /// <summary>One axis of a painted rectangle's overlap with the clip around it.</summary>
     /// <remarks>
     /// <b>An extent one of the two already has is not recomputed</b>, which is the rule
-    /// <c>DrawingLayer.Overlap</c> states and the reason it states it: a 112.5 pt frame at page
-    /// x 162.9 has far edge 275.4, and neither number is exact in binary, so <c>275.4 − 162.9</c> is
-    /// 112.49999999999997. The device applying this clip would show the frame's own width, so a
+    /// <c>DrawingLayer.Overlap</c> states and the reason it states it: neither edge of a frame
+    /// is exact in binary, so their difference is not its width to the last digit. The device applying this clip would show the frame's own width, so a
     /// helper that derived it would be measuring its own subtraction rather than the layer.
     /// </remarks>
     private static double Overlap(double paintedStart, double paintedExtent, double clipStart, double clipExtent)
@@ -219,10 +222,10 @@ public sealed class DrawingFramePagesFixtureTests
 
     /// <summary>
     /// FS-03 §5.3's scale reaches layer 7: on the fit-to-page sheet every coordinate and every
-    /// extent of the frame is halved.
+    /// extent of the frame is scaled.
     /// </summary>
     [Fact]
-    public void The_fit_to_page_sheets_frame_is_painted_at_half_size()
+    public void The_fit_to_page_sheets_frame_is_painted_at_the_sheets_scale()
     {
         var painter = new FillClipChartPainter();
         LayoutEngineRunResult run = LayoutEngineRun.Layout(Fixture, LayoutEngineRun.Options, painter);
@@ -234,7 +237,7 @@ public sealed class DrawingFramePagesFixtureTests
         painter.Paints
             .Where(paint => string.Equals(paint.Request.Sheet.Name, LayoutFixtures.ScaledSheetName, StringComparison.Ordinal))
             .ShouldHaveSingleItem()
-            .Transform.Scale.ShouldBe(0.5);
+            .Transform.Scale.ShouldBe(0.46);
     }
 
     /// <summary>
@@ -250,7 +253,7 @@ public sealed class DrawingFramePagesFixtureTests
     /// without sharing a graphics state with it.
     /// </para>
     /// <para>
-    /// This page's block is the eight 56.25 pt columns and the thirty-four 20 pt rows its slice
+    /// This page's block is the columns and the thirty-four rows its slice
     /// carries, which is inside the body on both axes — so the intersection is the block itself and
     /// every frame on the page opens the same rectangle.
     /// </para>
@@ -276,7 +279,7 @@ public sealed class DrawingFramePagesFixtureTests
             (at + 1).ShouldBeLessThan(ops.Count, "a frame paint with no room after it for restore");
 
             ops[at - 2].ShouldBeOfType<IrSaveOp>();
-            ops[at - 1].ShouldBeOfType<IrClipRectOp>().Rect.ShouldBe(Block);
+            Rounded(ops[at - 1].ShouldBeOfType<IrClipRectOp>().Rect).ShouldBe(Block);
             ops[at + 1].ShouldBeOfType<IrRestoreOp>();
 
             // The fill is the frame, and the clip is not: this page holds a frame the break cuts,
@@ -291,10 +294,10 @@ public sealed class DrawingFramePagesFixtureTests
     }
 
     /// <summary>
-    /// <c>Straddle</c>'s first page's content block: four columns of 56.25 pt and thirty-four rows
-    /// of 20 pt, from §5.4's body origin. Inside the 511.2 × 684 pt body on both axes.
+    /// <c>Straddle</c>'s first page's content block: four columns of 60.36 pt and thirty-four rows
+    /// of 19.92 pt, from §5.4's body origin. Inside the 511.2 × 684 pt body on both axes.
     /// </summary>
-    private static IrRect Block { get; } = new(50.4, 54.0, 225.0, 680.0);
+    private static IrRect Block { get; } = new(50.4, 54.0, 241.44, 677.28);
 
     /// <summary>
     /// Layer 7 is painted after layer 6, and its frames are in the drawing part's document order.
@@ -326,7 +329,7 @@ public sealed class DrawingFramePagesFixtureTests
         firstFrame.ShouldBeLessThan(bodyRestore);
 
         // The drawing part lists the straddling frame first and the absolute one second, and page 1
-        // holds both — so document order is observable on this page as x 162.9 before x 50.4, which
+        // holds both — so document order is observable on this page as x 171.12 before x 50.4, which
         // no other ordering (by anchor, by rectangle, by name) would produce.
         Filled(run, page: 0).ShouldBe(
             [
@@ -410,7 +413,7 @@ public sealed class DrawingFramePagesFixtureTests
         ChartFramePlanRequest straddle = painter.Requests.Single(
             static request => string.Equals(request.Frame.Name, "Chart Straddle", StringComparison.Ordinal));
 
-        straddle.SheetRect.ShouldBe(new IrRect(112.5, 580.0, 112.5, 160.0));
+        Rounded(straddle.SheetRect).ShouldBe(new IrRect(120.72, 577.68, 120.72, 159.36));
         straddle.Location.Ref.ShouldBe("C30");
     }
 
@@ -438,7 +441,7 @@ public sealed class DrawingFramePagesFixtureTests
     private static IReadOnlyList<IrRect> Filled(LayoutEngineRunResult run, int page) =>
         [.. run.Result.Ir.Pages[page].Ops.OfType<IrFillRectOp>()
             .Where(static op => op.Rgba == FillClipChartPainter.Rgba)
-            .Select(static op => op.Rect)];
+            .Select(static op => Rounded(op.Rect))];
 
     /// <summary>
     /// Where the page's body clip is closed: the <c>restore</c> that matches the first <c>save</c>.

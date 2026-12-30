@@ -2,7 +2,6 @@ using Rendlio.Ir;
 using Rendlio.Model;
 using Rendlio.NumberFormats;
 using Rendlio.Report;
-using Rendlio.Text;
 using static Rendlio.Layout.Tests.TestSheets;
 
 namespace Rendlio.Layout.Tests;
@@ -36,27 +35,25 @@ public sealed class CellContentLinesTests
     private const double TallPt = 60.0;
 
     [Fact]
-    public void A_hard_break_makes_two_lines_one_line_height_apart()
+    public void A_hard_break_makes_two_lines_one_printed_row_apart()
     {
-        // §8.5 step 1 and §8.3 together: two lines, each shaped separately (step 3), stacked by the
-        // cell font's line height with the first baseline at block top plus ascent.
-        Laid laid = Lay(TestSheets.Text("A1", "one\ntwo"), Xf());
+        // §8.5 step 1 and §8.3 together: two lines, each shaped separately (step 3), as far apart as an
+        // empty printed row of the font is high.
+        Laid laid = Lay(TestSheets.Text("A1", "one\ntwo"), Wrapped());
 
         laid.Content.LineCount.ShouldBe(2);
         laid.Texts.ShouldBe(["one", "two"]);
-        (laid.Baselines[1] - laid.Baselines[0]).ShouldBe(laid.LineHeightPt, tolerance: 1e-9);
+        (laid.Baselines[1] - laid.Baselines[0]).ShouldBe(OnPaper.LinePt, tolerance: 1e-9);
     }
 
     [Fact]
-    public void The_block_is_lines_times_line_height_and_section_8_3_places_all_of_it()
+    public void A_block_is_placed_whole_by_section_8_3()
     {
-        // §8.3: "Content block height = lines × lineHeightPt". A two-line block bottom-aligned in a
-        // 60 pt cell starts one line height higher than a one-line block does — which is the whole
-        // observable difference between dividing the text and not.
+        // A two-line block bottom-aligned in a 60 pt cell starts one line higher than a one-line block.
         Laid two = Lay(TestSheets.Text("A1", "one\ntwo"), Bottom());
         Laid one = Lay(TestSheets.Text("A1", "one"), Bottom());
 
-        (one.Baselines[0] - two.Baselines[0]).ShouldBe(two.LineHeightPt, tolerance: 1e-9);
+        (one.Baselines[0] - two.Baselines[0]).ShouldBe(OnPaper.LinePt, tolerance: 1e-9);
 
         // And the last line of the two-line block sits where the single line does: both blocks end
         // at the inner box's bottom edge, which is what "bottom" means for a block of any height.
@@ -78,20 +75,25 @@ public sealed class CellContentLinesTests
 
         left.Lefts[0].ShouldBe(left.Lefts[1], tolerance: 1e-9);
         left.Rights[0].ShouldBeLessThan(left.Rights[1]);
+
+        // The space a line ends in does not count: the visible text stands against the edge (measured).
+        Laid spaced = Lay(TestSheets.Text("A1", "wide words wrap"), Aligned(HorizontalAlignment.Right));
+
+        spaced.Texts.ShouldBe(["wide words ", "wrap"]);
+        double space = spaced.Ops[0].Glyphs[^1].AdvPt;
+        (spaced.Rights[0] - space).ShouldBe(spaced.Rights[1], tolerance: 1e-9);
     }
 
-    [Fact]
-    public void A_hard_break_divides_a_cell_that_never_asked_to_wrap()
+    [Theory]
+    [InlineData("one\ntwo", "onetwo")]
+    [InlineData("\none", "one")]
+    public void A_hard_break_is_nothing_in_a_cell_that_does_not_wrap(string text, string drawn)
     {
-        // §8.5's closing paragraph, provisionally (OPEN-7): "Hard LF with wrapText=0: provisionally
-        // still breaks lines". The alignment states no wrap and the cell is divided anyway — and it
-        // is the same division a wrapText=1 cell of the same text gets.
-        Laid off = Lay(TestSheets.Text("A1", "one\ntwo"), Xf());
-        Laid on = Lay(TestSheets.Text("A1", "one\ntwo"), Wrapped());
+        // Measured (§8.5, OPEN-7): it ends no line and takes no width.
+        Laid laid = Lay(TestSheets.Text("A1", text), Xf());
 
-        off.Content.LineCount.ShouldBe(2);
-        off.Texts.ShouldBe(on.Texts);
-        off.Baselines.ShouldBe(on.Baselines);
+        laid.Content.LineCount.ShouldBe(1);
+        laid.Texts.ShouldBe([drawn]);
     }
 
     [Theory]
@@ -103,7 +105,7 @@ public sealed class CellContentLinesTests
         // A line the division left empty is a line all the same: it takes its line height in §8.3's
         // block and puts no op on the page. A cell whose text is nothing but breaks therefore moves
         // the lines that do draw, which is the only way the empty ones are visible at all.
-        Laid laid = Lay(TestSheets.Text("A1", text), Xf());
+        Laid laid = Lay(TestSheets.Text("A1", text), Wrapped());
 
         laid.Content.LineCount.ShouldBe(lines);
         laid.Texts.Count.ShouldBeLessThan(lines);
@@ -123,21 +125,6 @@ public sealed class CellContentLinesTests
         double steps = laid.Ops[0].SizePt / (LayoutConstants.ShrinkToFitQuantumFraction * LayoutEngineRun.NormalSizePt);
         Math.Abs(steps - Math.Round(steps)).ShouldBeLessThan(1e-6);
         laid.Widths[0].ShouldBeLessThanOrEqualTo(
-            ContentGeometry.InnerWidth(WidthPt) + LayoutConstants.Eps);
-    }
-
-    [Fact]
-    public void Shrink_to_fit_sizes_the_widest_line_and_leaves_the_others_at_that_size()
-    {
-        // §8.7: "Multi-line (hard LF) content shrinks so the WIDEST line fits." The short line is not
-        // sized on its own — one cell has one size — so the test is that the wide line fits and the
-        // narrow one shrank with it.
-        Laid laid = Lay(TestSheets.Text("A1", "i\na string much too wide for sixty points"), Shrink());
-
-        laid.Content.LineCount.ShouldBe(2);
-        laid.Ops.Select(static op => op.SizePt).Distinct().ShouldHaveSingleItem()
-            .ShouldBeLessThan(LayoutEngineRun.NormalSizePt);
-        laid.Widths.Max().ShouldBeLessThanOrEqualTo(
             ContentGeometry.InnerWidth(WidthPt) + LayoutConstants.Eps);
     }
 
@@ -174,8 +161,7 @@ public sealed class CellContentLinesTests
     public void Section_8_5s_trigger_is_wrapText_or_an_alignment_that_implies_it()
     {
         // §8.2's justify row: "wraps (implies wrap even if wrapText=0)", and distributed is "like
-        // justify". The vertical values of the same names are §8.3's leading and imply nothing about
-        // breaking a line, which is why only the horizontal axis is read.
+        // justify"; the vertical values of the same names wrap as well (measured).
         CellContentLayout.WrapApplies(CellAlignment.Default).ShouldBeFalse();
         CellContentLayout.WrapApplies(CellAlignment.Default with { WrapText = true }).ShouldBeTrue();
         CellContentLayout
@@ -186,30 +172,26 @@ public sealed class CellContentLinesTests
             .ShouldBeTrue();
         CellContentLayout
             .WrapApplies(CellAlignment.Default with { Vertical = VerticalAlignment.Justify })
-            .ShouldBeFalse();
+            .ShouldBeTrue();
     }
 
     [Fact]
-    public void A_wrapped_cell_never_spills_and_takes_section_8_10s_wrapper_instead()
+    public void A_wrapped_cell_divides_every_word_that_is_wider_than_its_box()
     {
-        // §8.5 step 4: "Wrapped cells never spill". The subject has to be a line the fill cannot
-        // narrow, because every other one now fits: one break-unit wider than the box, which step 2
-        // says "is placed alone and overflows (clipped by §8.10)". The allowed rect is the cell's
-        // own inner box, so it is clipped rather than admitted into a neighbour — the same rect §8.8
-        // would compute for it with no admitted neighbours.
-        Laid laid = Lay(TestSheets.Text("A1", "astringmuchtoowideforsixtypoints"), Wrapped());
+        // §8.5 steps 2 and 4: a word wider than the box is cut wherever the line is full, so a wrapped
+        // cell has no line that is wider than its box, and nothing of it is clipped at the side.
+        Laid cut = Lay(TestSheets.Text("A1", "astringmuchtoowideforsixtypoints"), Wrapped());
 
-        laid.Content.LineCount.ShouldBe(1);
-        laid.Content.Clip.ShouldNotBeNull();
-        laid.Content.Clip!.Value.X.ShouldBe(LayoutConstants.HorizontalTextInsetPt);
-        laid.Content.Clip!.Value.W.ShouldBe(ContentGeometry.InnerWidth(WidthPt));
+        cut.Content.LineCount.ShouldBeGreaterThan(1);
+        string.Concat(cut.Texts).ShouldBe("astringmuchtoowideforsixtypoints");
+        cut.Widths.ShouldAllBe(width => width <= ContentGeometry.InnerWidth(WidthPt) + LayoutConstants.Eps);
+        cut.Content.Clip.ShouldBeNull();
 
-        // And the control the section's other half needs: the same characters with the spaces put
-        // back are divided instead, and no line of the division is wider than the box it fits in.
+        // Between words it breaks at the spaces, and the space a line ends in may hang over the edge.
         Laid filled = Lay(TestSheets.Text("A1", "a string much too wide for sixty points"), Wrapped());
 
         filled.Content.LineCount.ShouldBeGreaterThan(1);
-        filled.Content.Clip.ShouldBeNull();
+        filled.Texts.SkipLast(1).ShouldAllBe(line => line.EndsWith(' '));
     }
 
     [Fact]
@@ -218,14 +200,14 @@ public sealed class CellContentLinesTests
         // §8.10's "provably fits" is a question about the block and not about any one line, so a
         // divided cell whose lines are all inside the box carries no wrapper — the op-count economy
         // the section asks for, kept across the division.
-        Lay(TestSheets.Text("A1", "one\ntwo"), Xf()).Content.Clip.ShouldBeNull();
+        Lay(TestSheets.Text("A1", "one\ntwo"), Wrapped()).Content.Clip.ShouldBeNull();
 
         // And the control: the same two lines in a cell too short for two of them is clipped.
-        Lay(TestSheets.Text("A1", "one\ntwo"), Xf(), heightPt: 15.0).Content.Clip.ShouldNotBeNull();
+        Lay(TestSheets.Text("A1", "one\ntwo"), Wrapped(), heightPt: 15.0).Content.Clip.ShouldNotBeNull();
     }
 
     /// <summary>One cell laid out, and the numbers the assertions above read off it.</summary>
-    private sealed record Laid(CellContent Content, double LineHeightPt)
+    private sealed record Laid(CellContent Content)
     {
         internal IReadOnlyList<IrTextOp> Ops => CellOps.Text(Content);
 
@@ -273,10 +255,7 @@ public sealed class CellContentLinesTests
 
         content.ShouldNotBeNull();
 
-        CellFont font = fonts.Of(format.FontId);
-        FontMetrics metrics = fonts.MetricsOf(fonts.Resolve(font.Key, ReportLocation.ForSheet(sheet.Name)));
-
-        return new Laid(content, metrics.LineHeightPt(font.SizePt));
+        return new Laid(content);
     }
 
     private static CellFormat Xf() => TestSheets.Xf();
@@ -288,10 +267,10 @@ public sealed class CellContentLinesTests
         Xf() with { Alignment = CellAlignment.Default with { ShrinkToFit = true } };
 
     private static CellFormat Bottom() =>
-        Xf() with { Alignment = CellAlignment.Default with { Vertical = VerticalAlignment.Bottom } };
+        Xf() with { Alignment = CellAlignment.Default with { Vertical = VerticalAlignment.Bottom, WrapText = true } };
 
     private static CellFormat Aligned(HorizontalAlignment horizontal) =>
-        Xf() with { Alignment = CellAlignment.Default with { Horizontal = horizontal } };
+        Xf() with { Alignment = CellAlignment.Default with { Horizontal = horizontal, WrapText = true } };
 
     private static StyleTable Table(CellFormat format) => new(
         [format],

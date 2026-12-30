@@ -84,7 +84,7 @@ internal static class GridlineFixtures
     internal const double DefaultRowHeightPt = 15.0;
 
     /// <summary>The width of every column that is not hidden, in points: §2.3's absence path at MDW 7.</summary>
-    internal const double ColumnWidthPt = 48.0;
+    internal const double ColumnWidthPt = OnPaper.DefaultColumnPt;
 
     /// <summary>The first row of the block, 1-based.</summary>
     internal const int FirstRow = 2;
@@ -117,10 +117,10 @@ internal static class GridlineFixtures
     internal const int GridColorLastColumn = 3;
 
     /// <summary>The A4 body origin every sheet places its block at: the Normal left margin, in points.</summary>
-    internal const double OriginXPt = 50.4;
+    internal const double OriginXPt = 50.4 + OnPaper.InsetPt;
 
     /// <summary>The Normal top margin, in points.</summary>
-    internal const double OriginYPt = 54.0;
+    internal const double OriginYPt = 54.0 + OnPaper.InsetPt;
 
     /// <summary>The <c>cellXfs</c> index of a cell that states neither a fill nor a border.</summary>
     internal const int PlainXf = 0;

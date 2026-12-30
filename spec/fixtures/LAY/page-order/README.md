@@ -8,9 +8,9 @@ and the sets do not.
 
 ## Intent
 
-Two A4 portrait sheets over the same grid — eight 20-character columns (108.75 pt each at MDW 7) and
+Two A4 portrait sheets over the same grid — eight 20-character columns (116.76 pt each) and
 sixty default rows, each with `_xlnm.Print_Area` `<sheet>!$A$1:$H$60`. Against the 494.48 × 733.89 pt
-body the strips are A–D (435 pt) and E–H, and the bands are rows 1–48 (720 pt) and 49–60: two strips,
+body the strips are A–D (467.04 pt) and E–H, and the bands are rows 1–50 (726 pt) and 51–60: two strips,
 two bands, four pages per sheet.
 
 `DownThenOver` states no `@pageOrder`, which is the schema's and §6.4's default; `OverThenDown`

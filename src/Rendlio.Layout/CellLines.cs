@@ -1,3 +1,4 @@
+using System.Globalization;
 using Rendlio.Text;
 
 namespace Rendlio.Layout;
@@ -23,7 +24,15 @@ namespace Rendlio.Layout;
 /// and FS-06 §6.7's per-cell entries belong to the one shaping that does. The same route §8.1's
 /// width rules and §8.7's search already probe through.
 /// </param>
-internal readonly record struct LineFill(double AvailablePt, Func<IReadOnlyList<StyledRun>, double> Measure);
+/// <param name="Cell">
+/// Whether this is the text of a cell, which Excel divides in a way of its own (<see cref="CellLines"/>):
+/// between words only at a space or behind a hyphen, and inside a word that is longer than a whole line.
+/// </param>
+/// <remarks>The unit is the caller's: points for a line on a page, display pixels for §3.2's fit.</remarks>
+internal readonly record struct LineFill(
+    double AvailablePt,
+    Func<IReadOnlyList<StyledRun>, double> Measure,
+    bool Cell = false);
 
 /// <summary>
 /// What the line a stretch of text is placed on carries <em>besides</em> that stretch — the width
@@ -106,6 +115,9 @@ internal static class CellLines
     /// <summary>§8.5 step 1's break character — "literal LF (U+000A) in the string always ends a line".</summary>
     internal const char HardBreak = '\n';
 
+    /// <summary><see cref="HardBreak"/> as a string.</summary>
+    internal const string HardBreakText = "\n";
+
     /// <summary>
     /// Divides one stretch of styled runs at its hard breaks (§8.5 step 1).
     /// </summary>
@@ -160,6 +172,153 @@ internal static class CellLines
         lines.Add(current);
         return lines;
     }
+
+    /// <summary>
+    /// §8.5 step 2 for a cell: the greedy fill as Excel makes it.
+    /// </summary>
+    /// <remarks>
+    /// Read off sixteen texts in five column widths. Spaces at the end of a line hang over its edge and weigh
+    /// nothing. A word that is longer than a whole line starts a line of its own and is cut wherever the line
+    /// ends, between two characters; what is left of it shares its last line with the words that follow.
+    /// </remarks>
+    private static void FillCell(
+        Divided line,
+        string logical,
+        LineFill fill,
+        double consumedPt,
+        double reservedPt,
+        List<Divided> into)
+    {
+        double available = fill.AvailablePt - consumedPt;
+        int start = 0;
+        foreach (LineBreakUnit word in Words(logical))
+        {
+            int end = word.Start + word.Length;
+            double Width(int from, int to) =>
+                fill.Measure(Slice(line, from, Trimmed(logical, from, to)).Runs) + (to == logical.Length ? reservedPt : 0.0);
+
+            if (Width(start, end) <= available + LayoutConstants.Eps)
+            {
+                continue;
+            }
+
+            if (word.Start > start)
+            {
+                into.Add(Slice(line, start, word.Start));
+                start = word.Start;
+                available = fill.AvailablePt;
+            }
+
+            foreach (int cut in Cuts(line, logical, start, Trimmed(logical, start, end), fill, available))
+            {
+                into.Add(Slice(line, start, cut));
+                start = cut;
+                available = fill.AvailablePt;
+            }
+        }
+
+        into.Add(start == 0 ? line : Slice(line, start, logical.Length));
+    }
+
+    /// <summary>
+    /// Where a word that is longer than a line is cut: each part is the longest that fits, and at least one
+    /// character. Nothing when the word fits whole.
+    /// </summary>
+    /// <remarks>
+    /// A part is looked for from its first character on, in steps that double: what is measured is a few times
+    /// what a line holds, however long the word is.
+    /// </remarks>
+    private static IEnumerable<int> Cuts(Divided line, string logical, int start, int end, LineFill fill, double available)
+    {
+        int[] characters = StringInfo.ParseCombiningCharacters(logical[start..end]);
+        bool Fits(int from, int to) =>
+            fill.Measure(Slice(
+                line,
+                start + characters[from],
+                to == characters.Length ? end : start + characters[to]).Runs) <= available + LayoutConstants.Eps;
+
+        int at = 0;
+        while (characters.Length - at > 1)
+        {
+            // The first `fits` characters fit, or are the one that a line must take; `fails` do not, or are
+            // more than the word has left.
+            int left = characters.Length - at;
+            int fits = 1;
+            int fails = 2;
+            while (fails <= left && Fits(at, at + fails))
+            {
+                fits = fails;
+                fails *= 2;
+            }
+
+            fails = Math.Min(fails, left + 1);
+            while (fails - fits > 1)
+            {
+                int middle = fits + ((fails - fits) / 2);
+                if (Fits(at, at + middle))
+                {
+                    fits = middle;
+                }
+                else
+                {
+                    fails = middle;
+                }
+            }
+
+            if (fits == left)
+            {
+                yield break;
+            }
+
+            at += fits;
+            yield return start + characters[at];
+            available = fill.AvailablePt;
+        }
+    }
+
+    /// <summary>The end of a stretch without the spaces it closes with; the whole of it when it is all spaces.</summary>
+    private static int Trimmed(string logical, int start, int end)
+    {
+        int trimmed = end;
+        while (trimmed > start && logical[trimmed - 1] == ' ')
+        {
+            trimmed--;
+        }
+
+        return trimmed == start ? end : trimmed;
+    }
+
+    /// <summary>
+    /// The pieces of a cell's text a line may end between: FS-06 §12's units, joined where Excel does not
+    /// break. A slash, a comma or an at-sign ends no line there.
+    /// </summary>
+    private static List<LineBreakUnit> Words(string logical)
+    {
+        List<LineBreakUnit> words = [];
+        foreach (LineBreakUnit unit in LineBreaker.Segment(logical))
+        {
+            if (words.Count > 0 && !EndsWord(logical, unit.Start))
+            {
+                LineBreakUnit last = words[^1];
+                words[^1] = last with { Length = unit.Start + unit.Length - last.Start };
+            }
+            else
+            {
+                words.Add(unit);
+            }
+        }
+
+        return words;
+    }
+
+    private static bool EndsWord(string logical, int at) =>
+        char.IsWhiteSpace(logical[at - 1])
+        || logical[at - 1] is '-' or '\u00AD' or (>= '\u2010' and <= '\u2014')
+        || logical[at - 1] >= FirstWithoutSpaces
+        || logical[at] >= FirstWithoutSpaces;
+
+    /// <summary>The first code unit of the scripts that are written without spaces between words.</summary>
+    private const char FirstWithoutSpaces = '\u2E80';
 
     /// <summary>
     /// Divides one stretch of styled runs the way §8.5 asks for the cell: at its hard breaks
@@ -444,6 +603,12 @@ internal static class CellLines
         List<Divided> into)
     {
         string logical = Logical(line.Runs);
+        if (fill.Cell)
+        {
+            FillCell(line, logical, fill, consumedPt, reservedPt, into);
+            return;
+        }
+
         IReadOnlyList<LineBreakUnit> units = LineBreaker.Segment(logical);
         if (units.Count <= 1)
         {

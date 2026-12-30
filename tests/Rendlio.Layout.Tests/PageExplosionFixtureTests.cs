@@ -30,15 +30,15 @@ public sealed class PageExplosionFixtureTests
     /// left and right, 0.75 in top and bottom): the printable body <c>LayoutEngineTests</c> pins at
     /// (50.4, 54.0).
     /// </summary>
-    private const double PrintableWidthPt = 612.0 - (2 * 50.4);
+    private const double PrintableWidthPt = 612.0 - (2 * 50.4) - OnPaper.ReservePt;
 
-    private const double PrintableHeightPt = 792.0 - (2 * 54.0);
+    private const double PrintableHeightPt = 792.0 - (2 * 54.0) - OnPaper.ReservePt;
 
     /// <summary>
-    /// FS-03 §2.3: a sheet stating neither <c>defaultColWidth</c> nor <c>baseColWidth</c> gets 64 px,
-    /// which is 48 pt (<c>LAY/col-default-base</c>).
+    /// FS-03 §2.3: what a sheet stating neither <c>defaultColWidth</c> nor <c>baseColWidth</c> gets
+    /// (<c>LAY/col-default-base</c>).
     /// </summary>
-    private const double DefaultColumnWidthPt = 48.0;
+    private const double DefaultColumnWidthPt = OnPaper.DefaultColumnPt;
 
     [Fact]
     public void The_fixture_directory_carries_the_generated_shape()
@@ -136,7 +136,7 @@ public sealed class PageExplosionFixtureTests
         // own defaults rather than read back from the engine: ten 48-pt columns to a strip and
         // forty-five 15-pt rows to a band on Letter, over the whole addressable sheet.
         long expected = ExpectedPages();
-        expected.ShouldBe(38_191_978L);
+        expected.ShouldBe(40_628_331L);
         refusal.Message.ShouldBe(string.Create(
             CultureInfo.InvariantCulture,
             $"W8113: Pagination reached {expected} pages; limit is {ResourceLimits.Defaults.MaxPages} (RENDLIO_MAX_PAGES)"));
@@ -166,7 +166,7 @@ public sealed class PageExplosionFixtureTests
         json.ShouldContain("\"severity\": \"error\"");
         json.ShouldContain("\"status\": \"resource-limit\"");
         json.ShouldContain("\"exitCode\": 4");
-        json.ShouldContain("Pagination reached 38191978 pages; limit is 10000 (RENDLIO_MAX_PAGES)");
+        json.ShouldContain("Pagination reached 40628331 pages; limit is 10000 (RENDLIO_MAX_PAGES)");
     }
 
     [Fact]
@@ -235,16 +235,16 @@ public sealed class PageExplosionFixtureTests
     private static long ExpectedPages()
     {
         int columnsPerStrip = (int)Math.Floor(PrintableWidthPt / DefaultColumnWidthPt);
-        int rowsPerBand = (int)Math.Floor(PrintableHeightPt / PageExplosionFixture.DefaultRowHeightPt);
+        int rowsPerBand = (int)Math.Floor(PrintableHeightPt / OnPaper.LinePt);
 
-        columnsPerStrip.ShouldBe(10);
-        rowsPerBand.ShouldBe(45);
+        columnsPerStrip.ShouldBe(9);
+        rowsPerBand.ShouldBe(47);
 
         long strips = CeilingDivide(PageExplosionFixture.PrintAreaColumns, columnsPerStrip);
         long bands = CeilingDivide(PageExplosionFixture.PrintAreaRows, rowsPerBand);
 
-        strips.ShouldBe(1_639L);
-        bands.ShouldBe(23_302L);
+        strips.ShouldBe(1_821L);
+        bands.ShouldBe(22_311L);
         return strips * bands;
     }
 

@@ -260,29 +260,6 @@ public sealed class RotationCellPassTests
         Entries(wide, Features.F_NUM_HashFill).ShouldBeEmpty();
     }
 
-    /// <summary>
-    /// What a turned value has to fit is the height of its row, and in a lower one it is a row of
-    /// <c>#</c>, as many as have room. The counts are Excel's, for Calibri 11.
-    /// </summary>
-    /// <param name="theta">§8.6's angle.</param>
-    /// <param name="rowHeightPt">The height of the row, as Excel had it.</param>
-    /// <param name="count">How many <c>#</c> Excel shows.</param>
-    [Theory]
-    [InlineData(90, 15, 2)]
-    [InlineData(90, 21.857, 3)]
-    [InlineData(90, 30, 4)]
-    [InlineData(-90, 37.714, 6)]
-    [InlineData(45, 15, 1)]
-    [InlineData(45, 21.857, 2)]
-    [InlineData(-45, 30, 5)]
-    [InlineData(80, 15, 2)]
-    [InlineData(80, 21.857, 3)]
-    [InlineData(80, 30, 5)]
-    [InlineData(80, 37.714, 6)]
-    [InlineData(10, 15, 0)]
-    public void A_row_too_low_for_a_turned_value_holds_as_many_hashes_as_Excel_shows(int theta, double rowHeightPt, int count) =>
-        CellContentLayout.TurnedHashCount(rowHeightPt, textHeightPt: 14.93, hashAdvancePt: 5.479, theta).ShouldBe(count);
-
     [Fact]
     public void A_turned_number_longer_than_its_row_is_hashed_and_a_turned_text_is_not()
     {

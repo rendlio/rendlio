@@ -44,10 +44,10 @@ namespace Rendlio.Layout.Tests;
 /// </para>
 /// <para>
 /// <b>Calibri 11, A4 portrait, Normal margins, default widths</b> — the terms every LAY fixture is
-/// stated under (<see cref="PaginationFixtures"/>' remarks). MDW 7 makes every column 48 pt and the
-/// printable width 494.48 pt, so ten columns fit a strip (480) and eleven do not (528): the fifteen
-/// columns are two strips, A–J and K–O, and the boundary between J and K is a page break: each page draws
-/// there what its own cell states. Fourteen rows at 15 pt are 210 pt and one band.
+/// stated under (<see cref="PaginationFixtures"/>' remarks). Every column is 52.08 pt and the printable
+/// width 494.48 pt, so nine columns fit a strip (468.72) and ten do not (520.8): the fifteen columns are
+/// two strips, A–I and J–O, and the boundary between I and J is a page break: each page draws there what
+/// its own cell states. Fourteen rows at 14.52 pt are 203.28 pt and one band.
 /// </para>
 /// <para><b>No theme part</b>, for the reason the sibling generators give
 /// (<c>spec/fixtures/README.md</c> §3): no colour here is a theme colour.</para>
@@ -75,14 +75,14 @@ internal static class BorderFixtures
     /// <summary>The <c>@defaultRowHeight</c> the sheet states, in points.</summary>
     internal const double DefaultRowHeightPt = 15.0;
 
-    /// <summary>The width of every column, in points: §2.3's absence path at MDW 7 (64 px).</summary>
-    internal const double ColumnWidthPt = 48.0;
+    /// <summary>The width of every column on paper: §2.3's absence path.</summary>
+    internal const double ColumnWidthPt = OnPaper.DefaultColumnPt;
 
     /// <summary>The A4 printable width the sheet paginates against: 595.28 − 2 × 50.4.</summary>
     internal const double PrintableWidthPt = 595.2755905511811 - 100.8;
 
-    /// <summary>The last column of the first strip: ten columns are 480 pt and eleven would be 528.</summary>
-    internal const int FirstStripLastColumn = 10;
+    /// <summary>The last column of the first strip: nine columns are 468.72 pt and ten would be 520.8.</summary>
+    internal const int FirstStripLastColumn = 9;
 
     /// <summary>
     /// The fourteen <c>ST_BorderStyle</c> tokens in the order the grid's rows carry them, <c>none</c>

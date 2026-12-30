@@ -1,0 +1,144 @@
+using System.Text;
+using Rendlio.NumberFormats;
+
+namespace Rendlio.Layout;
+
+/// <summary>
+/// FS-03 §8.1: the room a column leaves a number, or its row a turned one, and whether the number fits it or
+/// prints as <c>####</c>.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Excel decides on the printer, in whole pixels: the column without a margin that follows the cell's own
+/// font, against the advance of each character rounded to a pixel, and the indent. Read off numbers in
+/// columns one display pixel apart, in seven fonts, upright and at 60 % scale: at full size not one of 9,000
+/// numbers falls on the other side, and scaled the edge is within one pixel.
+/// </para>
+/// <para>
+/// An italic number needs more, for the overhang of its last character. Excel's share of the em differs a little by
+/// font, from 0.17 to 0.21 in seven of them; one share for all puts the edge within two printer pixels.
+/// </para>
+/// </remarks>
+/// <param name="Font">The cell's font as Excel measures it.</param>
+/// <param name="SizePt">Its size on paper: the font's, times the page's scale.</param>
+/// <param name="Scale">The page's scale.</param>
+/// <param name="WidthPx">What a number may take, in printer pixels; negative for a column narrower than the margin.</param>
+/// <param name="OverhangPx">What the margin holds for italic text.</param>
+internal readonly record struct NumberRoom(ExcelFont Font, double SizePt, double Scale, int WidthPx, int OverhangPx)
+{
+    private const double OverhangShareOfEm = 0.188;
+
+    /// <summary>
+    /// How far right of the middle of its column a row of hashes stands: 4 printer pixels, less half of the overhang.
+    /// </summary>
+    internal double HashShiftPt => (4 - (OverhangPx / 2.0)) * PrintedGrid.PrinterPixelPt / Scale;
+
+    /// <summary>The room of one cell.</summary>
+    /// <param name="font">The cell's font as Excel measures it.</param>
+    /// <param name="italic">Whether the cell's font is italic.</param>
+    /// <param name="sizePt">The size the workbook states.</param>
+    /// <param name="cellWidthPt">The width of the cell or of the merged range.</param>
+    /// <param name="scale">The page's scale.</param>
+    /// <returns>The room.</returns>
+    internal static NumberRoom Of(ExcelFont font, bool italic, double sizePt, double cellWidthPt, double scale)
+    {
+        ArgumentNullException.ThrowIfNull(font);
+
+        double printed = sizePt * scale;
+        int margin = 2 * (((font.PrintedDigitPx(printed) + 3) / 4) + 2);
+        int overhang = italic ? (int)(OverhangShareOfEm * ExcelFont.EmPx(printed, PrintedGrid.PrinterDpi)) : 0;
+        return new NumberRoom(font, printed, scale, Pixels(cellWidthPt * scale) - margin - overhang, overhang);
+    }
+
+    /// <summary>The room of a turned cell: the height of its row, along the text.</summary>
+    /// <param name="font">The cell's font as Excel measures it.</param>
+    /// <param name="italic">Whether the cell's font is italic.</param>
+    /// <param name="sizePt">The size the workbook states.</param>
+    /// <param name="cellHeightPt">The height of the row or of the merged range.</param>
+    /// <param name="degrees">The angle, from -90 to 90 and not 0.</param>
+    /// <param name="scale">The page's scale.</param>
+    /// <returns>The room.</returns>
+    /// <remarks>
+    /// Standing upright the number leaves the margins of a column. At any other angle there are none, and the height of
+    /// an empty row of the font is what the slant takes away. Read off numbers of seven digits at 30, 45, 60 and 90
+    /// degrees, both ways, in 40 rows from 12 to 70 points: each of the 240 prints as Excel has it, the count of the
+    /// hashes too.
+    /// </remarks>
+    internal static NumberRoom OfTurned(ExcelFont font, bool italic, double sizePt, double cellHeightPt, int degrees, double scale)
+    {
+        if (Math.Abs(degrees) == 90)
+        {
+            return Of(font, italic, sizePt, cellHeightPt, scale);
+        }
+
+        double printed = sizePt * scale;
+        double line = font.PrintedLinePx(printed) * DegreeTrig.Cos(degrees);
+        return new NumberRoom(font, printed, scale, (int)Math.Floor((Pixels(cellHeightPt * scale) - line) / Math.Abs(DegreeTrig.Sin(degrees))), 0);
+    }
+
+    /// <summary>Whether a display fits; a fill in it takes no room.</summary>
+    /// <param name="display">The display, on one line: a line feed in it is nothing.</param>
+    /// <param name="indentPt">§8.4's indent, zero where the alignment has none.</param>
+    /// <param name="advancePt">The advance of a character the table does not hold, at the size the workbook states.</param>
+    /// <returns><see langword="true"/> when the number prints as it is.</returns>
+    internal bool Holds(IReadOnlyList<OutSegment> display, double indentPt, Func<Rune, double> advancePt)
+    {
+        ArgumentNullException.ThrowIfNull(display);
+
+        int width = Pixels(indentPt * Scale);
+        foreach (OutSegment segment in display)
+        {
+            switch (segment)
+            {
+                case OutText text:
+                    foreach (Rune character in text.Text.EnumerateRunes())
+                    {
+                        width += character.Value == CellLines.HardBreak ? 0 : AdvancePx(character, advancePt);
+                    }
+
+                    break;
+
+                case OutSkip skip:
+                    width += AdvancePx(Rune.IsValid(skip.Ch) ? new Rune(skip.Ch) : Rune.ReplacementChar, advancePt);
+                    break;
+
+                default:
+                    break;
+            }
+        }
+
+        return width <= WidthPx;
+    }
+
+    /// <summary>What stands in the cell instead of a number that does not fit (FS-02 §17 rule 4).</summary>
+    /// <param name="display">
+    /// The number. For one that begins with a skip Excel leaves the first <c>#</c> out and its place empty (measured).
+    /// </param>
+    /// <param name="general">
+    /// Whether the cell's code is <c>General</c>. Such a cell shows at least one <c>#</c>; under any other code a
+    /// column with no room for one stays empty (measured).
+    /// </param>
+    /// <param name="advancePt">As for <see cref="Holds"/>.</param>
+    /// <returns>The hashes, or nothing.</returns>
+    internal IReadOnlyList<OutSegment> Hashes(IReadOnlyList<OutSegment> display, bool general, Func<Rune, double> advancePt)
+    {
+        ArgumentNullException.ThrowIfNull(display);
+
+        int hash = Math.Max(1, AdvancePx(new Rune('#'), advancePt));
+        if (!general && WidthPx < hash)
+        {
+            return [];
+        }
+
+        IReadOnlyList<OutSegment> hashes = SegmentFillResolver.HashFill(WidthPx, _ => hash);
+        return display is [OutSkip, ..] && hashes is [OutText all]
+            ? [new OutSkip('#'), new OutText(all.Text[1..])]
+            : hashes;
+    }
+
+    private int AdvancePx(Rune character, Func<Rune, double> advancePt) =>
+        Font.PrintedAdvancePx(character.Value, SizePt) ?? Pixels(advancePt(character) * Scale);
+
+    private static int Pixels(double lengthPt) =>
+        (int)Math.Clamp(Math.Floor((lengthPt * PrintedGrid.PrinterDpi / 72.0) + 0.5), int.MinValue / 2, int.MaxValue / 2);
+}

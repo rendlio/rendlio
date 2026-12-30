@@ -44,7 +44,7 @@ namespace Rendlio.Layout.Tests;
 /// </remarks>
 public sealed class RotationPageWalkTests
 {
-    /// <summary>The height every row of these models states.</summary>
+    /// <summary>The height every row of these models states; <c>OnPaper.Row</c> has the printed one.</summary>
     private const double RowPt = 60.0;
 
     /// <summary>The <c>cellXfs</c> index of the one rotated format these models use.</summary>
@@ -55,10 +55,10 @@ public sealed class RotationPageWalkTests
     {
         // §6.1's band is the cheapest way to draw one sheet cell on two pages: row 1 is repeated at
         // the top of every page, so A1 is laid out — and flattened — once per page. A ledger that
-        // counted where the ops are emitted would report five runs for a sheet holding three.
+        // counted where the ops are emitted would report three runs for a sheet holding two.
         Sheet sheet = Of(
             [
-                Row(1, TestSheets.Text("A1", RotationFixtures.TwoLines, AngledXf)),
+                Row(1, TestSheets.Text("A1", RotationFixtures.ShortWord, AngledXf)),
                 Row(2, TestSheets.Text("A2", "body")),
                 Row(3, TestSheets.Text("A3", "body")),
                 Row(4, TestSheets.Text("A4", "body")),
@@ -74,21 +74,20 @@ public sealed class RotationPageWalkTests
         run.Pages.ShouldBe(2);
 
         // The precondition the claim rests on: A1's outlines really are on both pages, and A5's are
-        // on the second alone. Two paths per drawing of A1 because its hard break makes it two runs
-        // (§8.6 step 1), one for A5 — so the page holding the band and the body draws three.
-        run.Paths(0).Count.ShouldBe(2);
-        run.Paths(1).Count.ShouldBe(3);
+        // on the second alone.
+        run.Paths(0).Count.ShouldBe(1);
+        run.Paths(1).Count.ShouldBe(2);
 
-        // The claim. Three runs, not the five that were drawn: A1 is one cell of this sheet however
+        // The claim. Two runs, not the three that were drawn: A1 is one cell of this sheet however
         // many pages repeat it, and §16 words the row over the sheet.
         ReportWarning outlined = run.Report.Warnings(LayoutWarnings.RotatedRunsOutlined).ShouldHaveSingleItem();
-        outlined.Message.ShouldBe("3 rotated text runs emitted as outlines; not text-extractable");
+        outlined.Message.ShouldBe("2 rotated text runs emitted as outlines; not text-extractable");
         outlined.Location!.Sheet.ShouldBe("Sheet1");
         outlined.Location.Ref.ShouldBeNull();
 
         // And the drawing count really is the larger number, so the two readings are told apart here
         // rather than agreeing by accident the way they do on a one-page fixture.
-        (run.Paths(0).Count + run.Paths(1).Count).ShouldBe(5);
+        (run.Paths(0).Count + run.Paths(1).Count).ShouldBe(3);
     }
 
     [Fact]
@@ -122,7 +121,7 @@ public sealed class RotationPageWalkTests
         // have produced this pair.
         IrFillPathOp first = run.Paths(0).ShouldHaveSingleItem();
         IrFillPathOp second = run.Paths(1).ShouldHaveSingleItem();
-        (CellOps.Bounds(first.Path).Y - CellOps.Bounds(second.Path).Y).ShouldBe(3.0 * RowPt, LayoutConstants.Eps);
+        (CellOps.Bounds(first.Path).Y - CellOps.Bounds(second.Path).Y).ShouldBe(3.0 * OnPaper.Row(RowPt), LayoutConstants.Eps);
 
         // One run for the sheet, not one per page that drew it.
         ReportWarning outlined = run.Report.Warnings(LayoutWarnings.RotatedRunsOutlined).ShouldHaveSingleItem();
@@ -138,9 +137,11 @@ public sealed class RotationPageWalkTests
         // §16 words the row over the sheet, so a workbook of two owes two — each with its own count
         // and its own location. A1 is rotated on both, which is the shape a ledger keyed on the cell
         // reference alone would lose: the second sheet's A1 would read as a cell already counted.
-        // The two counts differ (a hard break on the first, one line on the second) so that a single
+        // The two counts differ (two cells on the first, one on the second) so that a single
         // bucket for the workbook could not produce this pair by any reading.
-        Sheet first = Of([Row(1, TestSheets.Text("A1", RotationFixtures.TwoLines, AngledXf))], columns: 2);
+        Sheet first = Of(
+            [Row(1, TestSheets.Text("A1", RotationFixtures.ShortWord, AngledXf), TestSheets.Text("B1", RotationFixtures.ShortWord, AngledXf))],
+            columns: 2);
         Sheet second = Of(
             [Row(1, TestSheets.Text("A1", RotationFixtures.ShortWord, AngledXf))],
             columns: 2,

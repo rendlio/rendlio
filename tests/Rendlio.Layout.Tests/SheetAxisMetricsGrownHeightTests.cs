@@ -17,7 +17,7 @@ namespace Rendlio.Layout.Tests;
 /// </para>
 /// <para>
 /// <b>The ladder these are measured against.</b> One sheet, <c>defaultRowHeight="20"</c>, row 2
-/// stated at 30 pt and row 5 hidden: the offsets are 0, 20, 50, 70, 90, 90, 110 for rows 1 to 7,
+/// stated at 30 pt and row 5 hidden: the offsets are 0, 14.52, 44.4, 58.92, 73.44, 73.44, 87.96 for rows 1 to 7,
 /// which every case below starts from and perturbs by one entry.
 /// </para>
 /// </remarks>
@@ -29,8 +29,8 @@ public sealed class SheetAxisMetricsGrownHeightTests
     /// <summary>What row 2 states as <c>@ht</c>, in points.</summary>
     private const double StatedRowHeightPt = 30.0;
 
-    /// <summary>§3.1's own answer for rows 1 to 7 of <see cref="Ladder"/>, in points.</summary>
-    private static readonly double[] BaseOffsetsPt = [0.0, 20.0, 50.0, 70.0, 90.0, 90.0, 110.0];
+    /// <summary>§3.1's own answer for rows 1 to 7 of <see cref="Ladder"/>, in points: 14.52 a row, 29.88 for row 2.</summary>
+    private static readonly double[] BaseOffsetsPt = [0.0, 14.52, 44.4, 58.92, 73.44, 73.44, 87.96];
 
     /// <summary>
     /// No map and an empty map are §3.1's ladder exactly — the reading §4.2(e) keeps.
@@ -43,8 +43,8 @@ public sealed class SheetAxisMetricsGrownHeightTests
     [Fact]
     public void No_map_and_an_empty_map_are_section_3_1s_own_ladder()
     {
-        Offsets(Metrics(grownHeightsPt: null)).ShouldBe(BaseOffsetsPt);
-        Offsets(Metrics(new Dictionary<int, double>())).ShouldBe(BaseOffsetsPt);
+        Offsets(Metrics(grownHeightsPt: null)).ShouldBe(BaseOffsetsPt, tolerance: 1e-9);
+        Offsets(Metrics(new Dictionary<int, double>())).ShouldBe(BaseOffsetsPt, tolerance: 1e-9);
     }
 
     /// <summary>
@@ -63,8 +63,8 @@ public sealed class SheetAxisMetricsGrownHeightTests
     {
         SheetAxisMetrics grown = Metrics(new Dictionary<int, double> { [2] = 45.0 });
 
-        Offsets(grown).ShouldBe([0.0, 20.0, 65.0, 85.0, 105.0, 105.0, 125.0]);
-        (SheetHeightPt(grown) - SheetHeightPt(Metrics(grownHeightsPt: null))).ShouldBe(15.0);
+        Offsets(grown).ShouldBe([0.0, 14.52, 59.52, 74.04, 88.56, 88.56, 103.08], tolerance: 1e-9);
+        (SheetHeightPt(grown) - SheetHeightPt(Metrics(grownHeightsPt: null))).ShouldBe(15.12, tolerance: 1e-6);
     }
 
     /// <summary>
@@ -81,7 +81,7 @@ public sealed class SheetAxisMetricsGrownHeightTests
     public void An_override_on_a_row_the_sheet_does_not_state_splits_the_gap_run()
     {
         Offsets(Metrics(new Dictionary<int, double> { [4] = 33.0 }))
-            .ShouldBe([0.0, 20.0, 50.0, 70.0, 103.0, 103.0, 123.0]);
+            .ShouldBe([0.0, 14.52, 44.4, 58.92, 91.92, 91.92, 106.44], tolerance: 1e-9);
     }
 
     /// <summary>
@@ -97,7 +97,7 @@ public sealed class SheetAxisMetricsGrownHeightTests
     public void An_override_replaces_a_hidden_rows_zero()
     {
         Offsets(Metrics(new Dictionary<int, double> { [5] = 25.0 }))
-            .ShouldBe([0.0, 20.0, 50.0, 70.0, 90.0, 115.0, 135.0]);
+            .ShouldBe([0.0, 14.52, 44.4, 58.92, 73.44, 98.44, 112.96], tolerance: 1e-9);
     }
 
     /// <summary>The sheet's full height, which <c>RowOffsetPt</c> answers past the last row.</summary>

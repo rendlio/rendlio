@@ -31,7 +31,7 @@ sparklines, and this workbook states none.
 
 ## The grid is stated, not measured
 
-`cols` covers columns 1–40 at `width="10.7109375"` → **56.25 pt** exactly (FS-03 §2.2), and
+`cols` covers columns 1–40 at `width="10.7109375"` → **60.36 pt** on paper (FS-03 §2.2), and
 `sheetFormatPr/@defaultRowHeight="20"` → 20 pt rows (FS-03 §3.1). Every group box below is three
 columns by four rows — 2143125 × 1016000 EMU — so the child-space arithmetic is exact.
 
@@ -57,10 +57,10 @@ half-open reading).
 mapping, so the two readings differ by a factor of two on every coordinate.
 
 **`Scaled Text` is the body a scaled group holds.** Its child box, `a:off` (0, 254000) and `a:ext`
-1071562 × 254000 EMU, maps at 2 onto `A4:C5` — the group's lower half, 168.75 × 40 pt — and FS-19
+1071562 × 254000 EMU, maps at 2 onto `A4:C5` — the group's lower half, 181.08 × 39.84 pt — and FS-19
 §7 lays its one 11 pt line out in that box at the size and insets its markup states, which neither
 §7 nor §9.1 scales (OPEN-49). Its first baseline is therefore arithmetic: the member's top on page 1,
-54 + 60, plus §7.1's 3.6 pt inset, plus Carlito's 11 pt ascent of 10.4736 — **128.0736** — at
+54 + 59.76, plus §7.1's 3.6 pt inset, plus Carlito's 11 pt ascent of 10.4736 — **127.8336** — at
 50.4 + 7.2 = 57.6. A reading that scaled the text with the box would put a 22 pt line 7.2 pt down.
 
 **`Rotated Group`'s members carry no rotation of their own.** What turns them is the group's
@@ -144,7 +144,7 @@ and that two runs serialize alike.
 ## Expectation at this milestone
 
 **`expected.ir.json` is here**, and it is the current engine's output: **two pages**, US Letter
-portrait. Eleven columns of 56.25 pt is 618.75 pt, wider than the portrait body, so FS-03 §6.3 cuts
+portrait. Eleven columns of 60.36 pt is 663.96 pt, wider than the portrait body, so FS-03 §6.3 cuts
 the sheet into two column strips.
 
 The printed rectangle is **`A1:K11`**, and every edge of it bar row 1 belongs to a group's anchor —
@@ -152,7 +152,7 @@ not to a member, because a member has no anchor.
 
 **Every member is drawn inside its group's box**, mapped through §9.1's child space: `Scaled Group`'s
 `chExt` is half its `ext`, so its two shape members come out at twice their child-space extent and
-its text box's body is one 11 pt line at the baseline worked out above, 128.0736;
+its text box's body is one 11 pt line at the baseline worked out above, 127.8336;
 `Nested Outer` draws three members through two levels of the recursion; `Rotated Group` and
 `Flipped Group` turn theirs about the group box's centre, and their ink leaves the group's rectangle
 where the rotation takes it. `Filled Group` draws its `a:grpFill` member in the group's own

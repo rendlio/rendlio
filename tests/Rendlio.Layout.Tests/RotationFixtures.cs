@@ -78,7 +78,7 @@ internal static class RotationFixtures
     internal const double TwentyChars = 20.7109375;
 
     /// <summary>What <see cref="TwentyChars"/> resolves to in points.</summary>
-    internal const double TwentyCharsPt = 108.75;
+    internal const double TwentyCharsPt = OnPaper.TwentyCharsPt;
 
     /// <summary>
     /// The width of a column no <c>cols</c> span covers, in points — §2.3's absence path, 64 px.
@@ -91,7 +91,7 @@ internal static class RotationFixtures
     /// own <c>col-default-base</c> fixture is where §2.3's absence path is pinned; this is that
     /// fixture's result reused, and <c>RotationFixtureTests</c> reads it back off the page.
     /// </remarks>
-    internal const double DefaultColumnWidthPt = 48.0;
+    internal const double DefaultColumnWidthPt = OnPaper.DefaultColumnPt;
 
     /// <summary>The <c>@defaultRowHeight</c> every sheet states.</summary>
     internal const double DefaultRowHeightPt = 15.0;

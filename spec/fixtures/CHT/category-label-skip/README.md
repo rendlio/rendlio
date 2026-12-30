@@ -21,9 +21,10 @@ One sheet, `Labels`: a header row (`category`, `units`) and sixty category rows,
 45 in a scrambled order, so neighbouring bars differ and the data spans **5 … 49**. Sixty-one grid rows
 are more than a Letter page holds, so the two frames are anchored **beside** the grid rather than below
 it: from column **E** (0-based 4), the first at row 2 and the second seventeen rows further down, six
-default columns by sixteen default rows each. On the page that is **(242.4, 69) → (530.4, 309)** and
-**(242.4, 324) → (530.4, 564)** — `50.4 + 4 × 48` and `54 + 1 × 15`. The grid runs on to a second page,
-which is sheet content and not the subject; both charts are on the first.
+default columns by sixteen default rows each. On the page that is **(258.72, 68.52) → (571.2, 300.84)** and
+**(258.72, 315.36) → (571.2, 547.68)** — `50.4 + 4 × 52.08` and `54 + 1 × 14.52`. Nine columns fit across a
+Letter page and the frames end with the tenth, so each chart is cut at the page's edge and goes on on another
+page; the grid runs on below. What is asserted is read off the first page, whose ops hold both charts whole.
 
 ### The chart parts
 
@@ -46,17 +47,17 @@ the engine to them within half a point.
 
 | chart | left | top | right | bottom | `rect_plot` |
 |---|---|---|---|---|---|
-| `Labels 1` | 25.9 | 40.8 | 11.0 | 61.7 | (268.3367, 109.7982) 251.0633 × 137.7336 |
-| `Labels 2` | 32.9 | 40.8 | 32.9 | 25.1 | (275.6169, 364.7982) 221.5662 × 174.1447 |
+| `Labels 1` | 25.9 | 40.8 | 11.0 | 61.7 | (284.6567, 109.3182) 275.5433 × 130.0536 |
+| `Labels 2` | 32.9 | 40.8 | 32.9 | 25.1 | (291.7329, 356.1582) 246.4542 × 166.4647 |
 
 The first chart's bottom band holds upright labels. The second's labels are level and far wider than a
 slot, and the plot gives way for them on both sides, as Excel's does.
 
 ### §5 — the computed skip
 
-A slot is `251.0633 / 60 =` **4.1844** pt. A label, `Category ` and two digits, is 48.6 pt wide at 10 pt, and
+A slot is `275.5433 / 60 =` **4.5924** pt. A label, `Category ` and two digits, is 48.6 pt wide at 10 pt, and
 its longest word is wider than a slot too. So neither a level label nor a wrapped one fits, and the
-labels turn. A line of the text is 12.2 pt high. Three slots, 12.6 pt, are the fewest that hold one, and
+labels turn. A line of the text is 12.2 pt high. Three slots, 13.8 pt, are the fewest that hold one, and
 they do not hold √2 of it, so the labels stand **upright** (−90°) and **every third** is drawn:
 `Category 01`, `Category 04`, … `Category 58`, **twenty** of sixty. Each ends at its tick.
 

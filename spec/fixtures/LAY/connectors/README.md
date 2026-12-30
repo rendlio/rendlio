@@ -37,7 +37,7 @@ layer 7 is the page fill, the body clip and one cell of text.
 
 ## The grid is stated, not measured
 
-`cols` covers columns 1–40 at `width="10.7109375"` → **56.25 pt** exactly (FS-03 §2.2), and
+`cols` covers columns 1–40 at `width="10.7109375"` → **60.36 pt** on paper (FS-03 §2.2), and
 `sheetFormatPr/@defaultRowHeight="20"` → 20 pt rows (FS-03 §3.1).
 
 ## The frames
@@ -156,7 +156,7 @@ and that two runs serialize alike.
 ## Expectation at this milestone
 
 **`expected.ir.json` is here**, and it is the current engine's output: **two pages**, US Letter
-portrait. Twelve columns of 56.25 pt is 675 pt, wider than the portrait body, so FS-03 §6.3 cuts the
+portrait. Twelve columns of 60.36 pt is 724.32 pt, wider than the portrait body, so FS-03 §6.3 cuts the
 sheet into two column strips.
 
 The printed rectangle is **`A1:L21`**, and every edge of it bar row 1 belongs to a frame.

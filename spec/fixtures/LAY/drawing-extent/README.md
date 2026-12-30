@@ -25,12 +25,12 @@ One sheet, `Frames`. Its whole subject is one difference:
 | §4.2(e) answered by | print rectangle | pages |
 |---|---|---|
 | `NoDrawingFacets` — the fixed point, before any drawing part is opened | **`A1:D5`** | 1 |
-| `DrawingAnchorBounds` — FS-03 §14 over the sheet's frames | **`A1:M16`** | 2 |
+| `DrawingAnchorBounds` — FS-03 §14 over the sheet's frames | **`A1:M17`** | 2 |
 
 That A/B *is* the assertion. §4.2(e) is not a rectangle a reader can derive from `sheetData` — it is
 whatever §14 resolves the anchors to — so the claim worth making is that swapping the seam, and
 nothing else, moves the answer. The committed `expected.ir.json` is the **wired** arm, so the page
-count is in the golden too: `A1:M16` is 13 columns of 56.25 pt = 731.25 pt, wider than a US Letter
+count is in the golden too: `A1:M17` is 13 columns of 60.36 pt = 784.68 pt, wider than a US Letter
 portrait body, so §6.3 cuts it into two column strips. A run that dropped clause (e) would emit one
 page.
 
@@ -48,15 +48,15 @@ wider rectangle belong to a frame.
 ## The grid is stated, not measured
 
 `cols` covers columns 1–40 at `width="10.7109375"`, which is the number
-[`LAY/col-width-mdw`](../col-width-mdw/README.md) pins: with the Normal face's MDW at 7 px, FS-03
-§2.2 takes it to 75 px and then to **56.25 pt exactly**. `sheetFormatPr/@defaultRowHeight="20"` makes
+[`LAY/col-width-mdw`](../col-width-mdw/README.md) pins: FS-03
+§2.2 takes it to **60.36 pt** on paper. `sheetFormatPr/@defaultRowHeight="20"` makes
 every row 20 pt (§3.1).
 
 That is deliberate and it is what makes the fixture an assertion about §14 rather than about a font.
 An `xdr:ext` is an absolute size in EMU, so which cells a one-cell or absolute anchor covers is a
 function of the column widths and row heights it is resolved against; a fixture that left those to
 the Normal font's metrics would re-baseline on any change to FS-06 §5 and would be asserting a
-measurement wearing an anchor's clothes. With the grid stated, `colX(n) = (n − 1) × 56.25` and
+measurement wearing an anchor's clothes. With the grid stated, `colX(n) = (n − 1) × 60.36` and
 `rowY(n) = (n − 1) × 20`, and every number below is arithmetic.
 
 ## The frames
@@ -69,7 +69,7 @@ them can cover for each other:
 |---|---|---|---|---|---|
 | 1 | `xdr:twoCellAnchor` | from `col=10 row=7`, to `col=13 row=11`, all four offsets `0` | x ∈ [562.5, 731.25), y ∈ [140, 220) | **K8:M11** | the right edge (column M) |
 | 2 | `xdr:oneCellAnchor` | from `col=9 row=1`, `ext cx="1428750" cy="762000"` (112.5 × 60 pt) | x ∈ [506.25, 618.75), y ∈ [20, 80) | **J2:K4** | the top edge (row 2) |
-| 3 | `xdr:absoluteAnchor` | `pos x="0" y="3556000"`, `ext cx="714375" cy="508000"` (0, 280 pt; 56.25 × 40 pt) | x ∈ [0, 56.25), y ∈ [280, 320) | **A15:A16** | the left edge (column A) and the bottom edge (row 16) |
+| 3 | `xdr:absoluteAnchor` | `pos x="0" y="3556000"`, `ext cx="714375" cy="508000"` (0, 280 pt; 56.25 × 40 pt) | x ∈ [0, 56.25), y ∈ [280, 320) | **A15:A17** | the left edge (column A) and the bottom edge (row 17, by a point) |
 | 4 | `xdr:twoCellAnchor`, `cNvPr/@hidden="1"` | from `col=25 row=29`, to `col=30 row=39` | x ∈ [1406.25, 1687.5), y ∈ [580, 780) | **Z30:AD39** | nothing — see *Hidden frames* |
 
 `xdr:col` and `xdr:row` are 0-based in the markup and 1-based in the model, which is the `+ 1` the
@@ -154,7 +154,7 @@ two `xdr:pic` elements sharing one media part are exactly the shapes a repair wo
 repaired package would take §4.2(e)'s whole subject with it.
 
 **That verdict is a load observation and nothing more — no Excel page count is stated anywhere in
-this directory.** The "pages" column above is *this engine's*, derived from `A1:M16` and US Letter
+this directory.** The "pages" column above is *this engine's*, derived from `A1:M17` and US Letter
 portrait, and is an assertion about FS-03 §6.3 rather than about Excel. **The oracle export is still
 pending:** a printed-page baseline is FS-13 §2's pinned rig, and the probe above ran on a dev
 workstation, which FS-13 OPEN-2 already records is not a rig pin. When that export lands it states
@@ -167,7 +167,7 @@ OPEN-50.
 `tests/Rendlio.Layout.Tests/DrawingExtentFixtureTests.cs`:
 
 1. **The A/B.** The same parsed sheet, styles and report through `PrintRegions.For` twice: with
-   `NoDrawingFacets` the one rectangle is `A1:D5`, with `DrawingAnchorBounds` it is `A1:M16`, and
+   `NoDrawingFacets` the one rectangle is `A1:D5`, with `DrawingAnchorBounds` it is `A1:M17`, and
    both are `PrintRegionSource.UsedRange`. The difference is asserted as a difference, so a fixture
    edit that moved both arms together cannot leave it green.
 2. **The model A/B.** The same sheet with `Drawings` emptied, through the *wired* seam, is trimmed
@@ -182,7 +182,7 @@ OPEN-50.
 6. Both pictures' `a:blip/@r:embed` resolves to `xl/media/image1.png` through the **drawing part's**
    own relationships, and the two shapes resolve to nothing; no frame of this fixture holds a chart.
 7. The wired run records `F-LAY-used-range` `rendered` once, located at the rectangle it actually
-   produced (`A1:M16`) rather than at the one the control arm would have given.
+   produced (`A1:M17`) rather than at the one the control arm would have given.
 8. Two independent parses produce the same rectangle (FS-03 §1, FS-00 §3 R4).
 
 `tests/Rendlio.Layout.Tests/AnchorGeometryTests.cs` carries §14's arithmetic underneath it — the
@@ -193,7 +193,7 @@ as one frame, `mc:AlternateContent`, a malformed coordinate, and the two relatio
 
 `tests/Rendlio.Engine.Tests/DrawingExtentConversionTests.cs` carries the same claim through
 `ConversionEngine.Convert` instead of through the layout stage: two pages off the protocol's own
-report, the two text ops at the golden's `164.4` and `268.3248`, and — as the control — this
+report, the two text ops at the golden's `173.1` and `285.2448`, and — as the control — this
 package with its drawing removed at one page with the same text in the same place. It is a second arm and not a duplicate. The assertions above close over a Normal face the
 layout suite calibrates for itself; a conversion closes over the FS-06 §1 resolver's face and
 `NormalFont.SizePtOf` of these styles, and §14 resolves every anchor against grid metrics built

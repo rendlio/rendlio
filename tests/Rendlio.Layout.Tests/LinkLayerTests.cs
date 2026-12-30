@@ -32,8 +32,8 @@ public sealed class LinkLayerTests
         IrRect cell = links[0].Rect;
 
         links.Length.ShouldBe(2);
-        cell.X.ShouldBe(36.0);
-        cell.Y.ShouldBe(36.0);
+        cell.X.ShouldBe(36.0 + LayoutConstants.BlockInsetPt, 1e-9);
+        cell.Y.ShouldBe(36.0 + LayoutConstants.BlockInsetPt, 1e-9);
         links[1].Rect.X.ShouldBe(cell.X + cell.W, 1e-9);
         links[1].Rect.Y.ShouldBe(cell.Y + cell.H, 1e-9);
         links[1].Rect.H.ShouldBe(cell.H, 1e-9);

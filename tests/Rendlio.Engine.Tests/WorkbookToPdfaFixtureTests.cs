@@ -67,7 +67,7 @@ public sealed class WorkbookToPdfaFixtureTests
     /// whole of the difference.
     /// </remarks>
     private const string DeterministicPdfaSha256 =
-        "c5dc9ef6275ab4fec7c65b9752b94c40186f8c133c57ee6f22c8f094313c8a5b";
+        "a0f22a624cdfca1e94421870b16f9938288ca6a8ddc6b33b175e34c1f2f03ce4";
 
     /// <summary>
     /// The engine version <see cref="DeterministicPdfaSha256"/> and the byte counts below were
@@ -92,13 +92,13 @@ public sealed class WorkbookToPdfaFixtureTests
     private const string Header = "%PDF-1.7";
 
     /// <summary>The produced PDF/A-2b document's size, at <see cref="MeasuredEngineVersion"/>.</summary>
-    private const int PdfaByteCount = 13_425;
+    private const int PdfaByteCount = 13_438;
 
     /// <summary>
     /// The PDF 1.7 emission of the same workbook, which is <c>PDF/workbook-to-pdf</c>'s own pinned
     /// size — repeated here because the difference between the two is what this fixture publishes.
     /// </summary>
-    private const int Pdf17ByteCount = 13_236;
+    private const int Pdf17ByteCount = 13_249;
 
     /// <summary>This fixture's committed workbook.</summary>
     private static string InputPath => Path.Combine(RepoPaths.Fixture(Fixture), "input.xlsx");
@@ -466,7 +466,7 @@ public sealed class WorkbookToPdfaFixtureTests
         run.Pdf.Length.ShouldBe(Pdf17ByteCount);
         Convert.ToHexString(SHA256.HashData(run.Pdf)).ToLowerInvariant()
             .ShouldBe(
-                "949bce510f3f15929cb405879a6d235532aced44d6cf148915ff1a76ee5e1143",
+                "c6f98f3ade80f0d22ba41a19217a9d124b0be0ea036967e0f4437ed32416de2a",
                 "PDF/workbook-to-pdf's pinned digest, over the same bytes: the two fixtures' inputs "
                 + "are one file and `--format pdf` is unchanged by this fixture's existence.");
     }

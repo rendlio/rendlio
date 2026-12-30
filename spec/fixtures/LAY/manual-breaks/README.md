@@ -79,7 +79,7 @@ committed bytes:
 1. The bands are rows 1–10 and 11–40: the manual break ends page 1 at row 10.
 2. The parse reads four `brk` children with manual flags `true, false, true, true`, and the cached
    break at 20, the edge break at 40 and the outside break at 60 cut nothing.
-3. The strips are A–C and D–F, although all six columns (288 pt) fit the 494.48 pt body.
+3. The strips are A–C and D–F, although all six columns (312.48 pt) fit the 494.48 pt body.
 4. Row 10 is hidden in the grid and band 1 is 135 pt tall — nine visible rows — so the break was
    honoured by position.
 5. Four pages come out `downThenOver`: (rows 1–10, A–C), (11–40, A–C), (1–10, D–F), (11–40, D–F).

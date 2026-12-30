@@ -27,7 +27,7 @@ public sealed class FitModeSheetTests
 
     private const double BodyHeight = 792.0 - 108.0;
 
-    private static ResolvedFont Face => MdwCalibrationTests.Font(requested: "Calibri", used: "Carlito");
+    private static ResolvedFont Face => GridFonts.Font(requested: "Calibri", used: "Carlito");
 
     [Fact]
     public void Only_a_break_that_fit_mode_is_what_stops_from_being_honoured_is_reported_as_dropped()
@@ -103,10 +103,10 @@ public sealed class FitModeSheetTests
     public void The_scale_meets_the_target_the_sheets_areas_add_up_to_and_not_the_one_each_reaches_alone()
     {
         // §6.4: "Fit-mode strip/band counting (§5.3) sums across all ranges." Two rectangles of five
-        // 108.75 pt columns — 543.75 pt each — with fitToWidth = 2. Alone, either is two strips at
+        // 116.76 pt columns — 583.8 pt each — with fitToWidth = 2. Alone, either is two strips at
         // 100 % and already inside a target of two, so a search that measured one area would stop at
         // 100 and emit four pages. Summed, 100 % is four strips and the largest scale holding both
-        // rectangles to one strip apiece is 94: 511.2 / 0.94 is 543.83 pt and 511.2 / 0.95 is 538.11,
+        // rectangles to one strip apiece is 87: 510.36 / 0.87 is 586.62 pt and 510.36 / 0.88 is 579.95,
         // which column E of each rectangle no longer fits.
         var run = Run.Of(
             Sheet15([PlainRow(1, TestSheets.Text("A1", "x")), PlainRow(10, TestSheets.Text("K10", "x"))]) with
@@ -116,16 +116,16 @@ public sealed class FitModeSheetTests
             },
             [PrintAreas(("A1", "E10"), ("G1", "K10"))]);
 
-        run.Pages.Setup!.ScalePercent.ShouldBe(94);
+        run.Pages.Setup!.ScalePercent.ShouldBe(87);
         run.Pages.Areas.Count.ShouldBe(2);
         run.Pages.Areas.ShouldAllBe(area => area.ColStrips.Count == 1 && area.RowBands.Count == 1);
-        run.Pages.Areas[0].Columns.Extent(new PageBand(1, 5)).ShouldBe(543.75, tolerance: 1e-9);
+        run.Pages.Areas[0].Columns.Extent(new PageBand(1, 5)).ShouldBe(583.8, tolerance: 1e-9);
         run.Pages.Pages.Count().ShouldBe(2);
 
-        // Not vacuous at either end: 94 is where the sum crosses the target, and one area alone
+        // Not vacuous at either end: 87 is where the sum crosses the target, and one area alone
         // would have answered 100.
-        FitScale.Total([run.Pages.Areas[0].Columns, run.Pages.Areas[1].Columns], BodyWidth, 94).ShouldBe(2);
-        FitScale.Total([run.Pages.Areas[0].Columns, run.Pages.Areas[1].Columns], BodyWidth, 95).ShouldBe(4);
+        FitScale.Total([run.Pages.Areas[0].Columns, run.Pages.Areas[1].Columns], BodyWidth, 87).ShouldBe(2);
+        FitScale.Total([run.Pages.Areas[0].Columns, run.Pages.Areas[1].Columns], BodyWidth, 88).ShouldBe(4);
         FitScale.LargestFitting([run.Pages.Areas[0].Columns], BodyWidth, 2).ShouldBe(100);
 
         // The measuring pass hands its grid to the pagination loop rather than building a second
@@ -140,9 +140,9 @@ public sealed class FitModeSheetTests
     {
         // Step 2: "fw = @fitToWidth (default 1), fh = @fitToHeight (default 1)". An absent attribute
         // is one page on that axis and not an unconstrained one — the two readings are six pages
-        // apart on this sheet. Six 108.75 pt columns (652.5 pt) by a hundred 15 pt rows (1500 pt):
-        // width alone allows 78 (511.2 / 0.78 = 655.38, and 0.79 gives 647.09), height alone 45
-        // (684 / 0.45 = 1520, and 0.46 gives 1486.96), so step 7 takes 45 and the sheet is one page.
+        // apart on this sheet. Six 116.76 pt columns (700.56 pt) by a hundred 14.52 pt rows (1452 pt):
+        // width alone allows 72 (510.36 / 0.72 = 708.83, and 0.73 gives 699.12), height alone 47
+        // (683.16 / 0.47 = 1453.53, and 0.48 gives 1423.25), so step 7 takes 47 and the sheet is one page.
         Sheet sheet = Sheet15([PlainRow(1, TestSheets.Text("A1", "x")), PlainRow(100, TestSheets.Text("F100", "x"))]) with
         {
             Columns = [Wide(1, 6)],
@@ -152,7 +152,7 @@ public sealed class FitModeSheetTests
 
         defaulted.Pages.Setup!.FitToWidth.ShouldBe(1);
         defaulted.Pages.Setup.FitToHeight.ShouldBe(1);
-        defaulted.Pages.Setup.ScalePercent.ShouldBe(45);
+        defaulted.Pages.Setup.ScalePercent.ShouldBe(47);
         defaulted.Area.ColStrips.ShouldBe([new PageBand(1, 6)]);
         defaulted.Area.RowBands.ShouldBe([new PageBand(1, 100)]);
         defaulted.Report.Feature(Features.F_LAY_Fit, FeatureStatus.Rendered).ShouldNotBeNull();
@@ -167,7 +167,7 @@ public sealed class FitModeSheetTests
         var fixedScale = Run.Of(sheet with { Print = PageSetupRun.Print() });
         fixedScale.Pages.Setup!.ScalePercent.ShouldBe(100);
         fixedScale.Area.ColStrips.ShouldBe([new PageBand(1, 4), new PageBand(5, 6)]);
-        fixedScale.Area.RowBands.ShouldBe([new PageBand(1, 45), new PageBand(46, 90), new PageBand(91, 100)]);
+        fixedScale.Area.RowBands.ShouldBe([new PageBand(1, 47), new PageBand(48, 94), new PageBand(95, 100)]);
     }
 
     [Fact]
@@ -178,8 +178,8 @@ public sealed class FitModeSheetTests
         // be the page count itself — charge it twice and a workbook the cap admits is refused;
         // charge only the floor and a workbook past the cap converts.
         //
-        // Six 108.75 pt columns with fitToWidth = 1 and the height unconstrained: the search settles
-        // at 78, where 684 / 0.78 = 876.92 pt holds 58 rows and the hundred rows are two bands. Two
+        // Six 116.76 pt columns with fitToWidth = 1 and the height unconstrained: the search settles
+        // at 72, where 683.16 / 0.72 = 948.83 pt holds 65 rows and the hundred rows are two bands. Two
         // pages, of which FitScale.PageFloor can promise only one — at the 10 % floor the whole
         // sheet is a single page — so the instalments here are genuinely 1 and 1.
         WorkbookModel model = Workbook(Sheet15([PlainRow(1, TestSheets.Text("A1", "x")), PlainRow(100, TestSheets.Text("F100", "x"))]) with
@@ -189,8 +189,8 @@ public sealed class FitModeSheetTests
         });
 
         var measured = Run.Of(model.Sheets[0]);
-        measured.Pages.Setup!.ScalePercent.ShouldBe(78);
-        measured.Area.RowBands.ShouldBe([new PageBand(1, 58), new PageBand(59, 100)]);
+        measured.Pages.Setup!.ScalePercent.ShouldBe(72);
+        measured.Area.RowBands.ShouldBe([new PageBand(1, 65), new PageBand(66, 100)]);
         FitScale.PageFloor(measured.Area.Columns, BodyWidth, measured.Area.Rows, BodyHeight).ShouldBe(1L);
 
         // Exactly at the truth: converts, and the document is the two pages the search chose.
@@ -219,10 +219,10 @@ public sealed class FitModeSheetTests
         // §9's own scale arm (BorderLayerTests.Every_coordinate_is_multiplied_by_the_pages_scale)
         // hands the layer a factor of its own making, and every arm above stops at the placement.
         // A Fit that narrowed the setup after Emit — or an Emit passed the pre-search setup — would
-        // draw every border of a 78 % page at 100 % and leave the whole suite green.
+        // draw every border of a 72 % page at 100 % and leave the whole suite green.
         //
-        // The sheet is the page-cap arm's, one band tall: six 108.75 pt columns against the
-        // 511.2 pt body settle at 78, because 652.5 × 0.78 = 508.95 fits and 652.5 × 0.79 = 515.48
+        // The sheet is the page-cap arm's, one band tall: six 116.76 pt columns against the
+        // 511.2 pt body settle at 72, because 700.56 × 0.72 = 504.4 fits and 700.56 × 0.73 = 511.41
         // does not. A1 carries a box, so both axes are measured — a factor that reaches one of them
         // only is a shape no single-page test of §9's can see.
         BorderEdge thin = new(BorderStyle.Thin, Rgba.FromRgb(0xAA0000u));
@@ -240,7 +240,7 @@ public sealed class FitModeSheetTests
             Print = PageSetupRun.Print(FitTargets(1, 0), fitToPage: true),
         });
 
-        Run.Of(model.Sheets[0]).Pages.Setup!.ScalePercent.ShouldBe(78);
+        Run.Of(model.Sheets[0]).Pages.Setup!.ScalePercent.ShouldBe(72);
 
         using var text = TextStage.Create();
 
@@ -256,12 +256,12 @@ public sealed class FitModeSheetTests
         verticals.Length.ShouldBe(2);
         horizontals.Length.ShouldBe(2);
 
-        // The box is the cell at 78 % on both axes — 84.825 × 11.7 pt, not sheet space's
-        // 108.75 × 15. Coordinates only: §5.3 scales "every coordinate, font size and glyph
+        // The box is the cell at 72 % on both axes — 84.07 × 10.45 pt, not sheet space's
+        // 116.76 × 14.52. Coordinates only: §5.3 scales "every coordinate, font size and glyph
         // advance", and §9 states its widths absolutely (1 px = 0.75 pt), so IrLineOp.WidthPt is
         // deliberately not asserted here.
-        (verticals[1] - verticals[0]).ShouldBe(108.75 * 0.78, LayoutConstants.Eps);
-        (horizontals[1] - horizontals[0]).ShouldBe(15.0 * 0.78, LayoutConstants.Eps);
+        (verticals[1] - verticals[0]).ShouldBe(OnPaper.TwentyCharsPt * 0.72, LayoutConstants.Eps);
+        (horizontals[1] - horizontals[0]).ShouldBe(OnPaper.LinePt * 0.72, LayoutConstants.Eps);
     }
 
     /// <summary>One sheet through <see cref="SheetPaginator"/>, with the report it wrote.</summary>

@@ -23,7 +23,7 @@ Two sheets, five chart frames, and one question each:
 | sheet | pages | what it states |
 |---|---|---|
 | `Straddle` | 2 | a frame cut in two by a horizontal page break, painted on both and clipped on each to **that page's part**; a second frame page 1 holds whole and page 2 does not hold at all; a third with `cNvPr/@hidden` |
-| `Scaled` | 1 | §5.3's fit search at **`s = 50`**, so every coordinate and every extent of the frame is halved; and a frame **no page holds**, which is still planned once |
+| `Scaled` | 1 | §5.3's fit search at **`s = 46`**, which scales every coordinate and every extent of the frame; and a frame **no page holds**, which is still planned once |
 
 Every rectangle below is arithmetic over a grid the file states, so nothing here is a font
 measurement — see *The grid is stated, not measured*.
@@ -31,14 +31,15 @@ measurement — see *The grid is stated, not measured*.
 ## The grid is stated, not measured
 
 Both sheets declare `cols` over columns 1–40 at `width="10.7109375"`, the number
-[`LAY/col-width-mdw`](../col-width-mdw/README.md) pins: with the Normal face's MDW at 7 px, FS-03
-§2.2 takes it to 75 px and then to **56.25 pt exactly**. `sheetFormatPr/@defaultRowHeight="20"` makes
-every row 20 pt (§3.1). So `colX(n) = (n − 1) × 56.25` and `rowY(n) = (n − 1) × 20`.
+[`LAY/col-width-mdw`](../col-width-mdw/README.md) pins: **60.36 pt** on paper (FS-03 §2.2).
+`sheetFormatPr/@defaultRowHeight="20"` with `customHeight="1"` makes every row **19.92 pt** (§3.1). So
+`colX(n) = (n − 1) × 60.36` and `rowY(n) = (n − 1) × 19.92`.
 
 Neither sheet states `pageSetup/@paperSize` or `pageMargins`, so §5.1 gives US Letter (612 × 792 pt)
 and §5.4's Normal preset gives margins 50.4/50.4/54/54 — a **printable body of
-`(50.4, 54, 511.2, 684)`**. Neither states `printOptions`, so §6.5 anchors the content block at the
-body's top-left corner `(50.4, 54)` and centers nothing.
+`(50.4, 54, 511.2, 684)`**, of which §6.3 uses all but 0.84 pt each way. Neither states
+`printOptions`, so §6.5 centers nothing. The cells stand 0.48 pt in from the body's corner; a frame is
+anchored to the corner `(50.4, 54)` itself.
 
 No row is grown by §3.2 on either sheet (every cell is one short line in a row of 20 pt), so this
 fixture records no `F-LAY-row-auto` occurrence and **OPEN-3's provisional padding cannot re-baseline
@@ -51,11 +52,11 @@ the rectangle is **`A1:D37`**.
 
 §6.3 over that rectangle:
 
-- **columns** 1–4 = 225 pt ≤ 511.2 → **one strip**;
-- **rows** 1–37 = 740 pt > 684 → band 1 is rows 1–34 (680 pt; 35 rows would be 700) and band 2 is
-  rows 35–37 (60 pt) → **two bands**.
+- **columns** 1–4 = 241.44 pt ≤ 510.36 → **one strip**;
+- **rows** 1–37 = 737.04 pt > 683.16 → band 1 is rows 1–34 (677.28 pt) and band 2 is rows 35–37 → **two
+  bands**.
 
-So the horizontal break falls at sheet y = **680**, and it is one §6.3 put there rather than one the
+So the horizontal break falls at sheet y = **677.28**, and it is one §6.3 put there rather than one the
 file asked for — there is no `rowBreaks` element in this package.
 
 ### The frames
@@ -64,7 +65,7 @@ file asked for — there is no `rowBreaks` element in this package.
 
 | # | anchor | markup | `frameRect` (sheet pt) |
 |---|---|---|---|
-| 1 | `xdr:twoCellAnchor` | from `col=2 row=29`, to `col=4 row=37`, all four offsets `0` | `(112.5, 580, 112.5, 160)` |
+| 1 | `xdr:twoCellAnchor` | from `col=2 row=29`, to `col=4 row=37`, all four offsets `0` | `(120.72, 577.68, 120.72, 159.36)` |
 | 2 | `xdr:absoluteAnchor` | `pos x="0" y="508000"`, `ext cx="714375" cy="508000"` | `(0, 40, 56.25, 40)` |
 | 3 | `xdr:twoCellAnchor`, `cNvPr/@hidden="1"` | from `col=25 row=59`, to `col=30 row=69` | — not resolved; see *Hidden frames* |
 
@@ -85,27 +86,19 @@ the frame's own rectangle (FS-19 §10.1). Neither page of this sheet repeats a t
 page opens exactly one region whose block **is** its body slice — the two readings give the same
 rectangle in every row below — and `bodyOrigin` is the block origin `(50.4, 54)` with `s/100` at 1.
 
-**Page 1** — slice rows 1–34, columns 1–4. `sliceOrigin = (0, 0)`; the slice is 225 × 680 pt at
-`(50.4, 54)`, i.e. y ∈ [54, 734).
+**Page 1** — slice rows 1–34, columns 1–4. `sliceOrigin = (0, 0)`; the slice is 241.44 × 677.28 pt at
+`(50.4, 54)`. Frame 1 is mapped to `(171.12, 631.68, 120.72, 159.36)` and cut by the slice's end to
+**`(171.12, 631.68, 120.72, 99.6)`**; frame 2 lies wholly inside at **`(50.4, 94, 56.25, 40)`**.
 
-| frame | mapped | ∩ slice ∩ body | painted |
-|---|---|---|---|
-| 1 | `(162.9, 634, 112.5, 160)` → y ∈ [634, 794) | y clipped at the slice's 734 | **`(162.9, 634, 112.5, 100)`** |
-| 2 | `(50.4, 94, 56.25, 40)` | wholly inside | **`(50.4, 94, 56.25, 40)`** |
+**Page 2** — slice rows 35–37, columns 1–4. `sliceOrigin = (0, 677.28)`; the slice is 59.76 pt high. Frame 1
+is mapped to `(171.12, −45.6, 120.72, 159.36)` and cut by the slice's start to
+**`(171.12, 54, 120.72, 59.76)`**; frame 2 does not reach the page.
 
-**Page 2** — slice rows 35–37, columns 1–4. `sliceOrigin = (0, 680)`; the slice is 225 × 60 pt at
-`(50.4, 54)`, i.e. y ∈ [54, 114).
-
-| frame | mapped | ∩ slice ∩ body | painted |
-|---|---|---|---|
-| 1 | `(162.9, −626, 112.5, 160)` → y ∈ [−626, 114) | y clipped at the slice's 54 | **`(162.9, 54, 112.5, 60)`** |
-| 2 | y ∈ [−586, −546) | no overlap | **nothing** |
-
-**100 + 60 = 160**, which is the frame's whole height — so the two pages *partition* it rather than
+**99.6 + 59.76 = 159.36**, which is the frame's whole height — so the two pages *partition* it rather than
 each carrying a copy of the overlap. That is the assertion this fixture exists for, and it is exactly
 what distinguishes clipping to the page's own slice from clipping to the printable body alone: the
-body is 684 pt tall and the block is 680, so a layer that clipped only to §5.4's rectangle would
-paint 104 pt on page 1 and repeat its last 4 pt at the top of page 2.
+body is 684 pt tall and the block is 677.28, so a layer that clipped only to §5.4's rectangle would
+paint more of the frame on page 1 and repeat it at the top of page 2.
 
 ## Sheet `Scaled` — fit to page, and a frame no page holds
 
@@ -113,32 +106,20 @@ This sheet **states** `_xlnm.Print_Area` = `Scaled!$A$1:$R$5`, so §4.2 does not
 rectangle is exactly eighteen columns by five rows.
 
 `sheetPr/pageSetUpPr/@fitToPage="1"` with `pageSetup fitToWidth="1" fitToHeight="0"`. §5.3 step 5:
-the largest integer `s` in [10, 100] whose one column strip holds 18 × 56.25 = **1 012.5 pt**
-against the inflated budget `511.2 / (s/100)`:
-
-- at `s = 50` the budget is 1 022.4 pt — the area fits, one strip;
-- at `s = 51` it is 1 002.35 pt — it does not, two strips.
-
-So **`s = 50`**. `fitToHeight="0"` leaves that axis unconstrained (`sY = 100`), and `s = min(50, 100)`
-is the width axis's answer alone. Five rows at 20 pt is 100 pt against a budget of 1 368 pt → one
-band. **One page.**
+the largest integer `s` in [10, 100] whose one column strip holds 18 × 60.36 = **1 086.48 pt**
+against the inflated budget `510.36 / (s/100)`: 1 109.48 pt at 46 and 1 085.87 pt at 47. So **`s = 46`**.
+`fitToHeight="0"` leaves the other axis unconstrained, and five rows are one band. **One page.**
 
 `xl/drawings/drawing2.xml`, in document order:
 
 | # | anchor | markup | `frameRect` (sheet pt) |
 |---|---|---|---|
-| 4 | `xdr:oneCellAnchor` | from `col=1 row=1`, `ext cx="2143125" cy="1016000"` (168.75 × 80 pt) | `(56.25, 20, 168.75, 80)` |
-| 5 | `xdr:twoCellAnchor` | from `col=25 row=39`, to `col=27 row=43` | `(1406.25, 780, 112.5, 80)` |
+| 4 | `xdr:oneCellAnchor` | from `col=1 row=1`, `ext cx="2143125" cy="1016000"` (168.75 × 80 pt) | `(60.36, 19.92, 168.75, 80)` |
+| 5 | `xdr:twoCellAnchor` | from `col=25 row=39`, to `col=27 row=43` | `(1509, 776.88, 120.72, 79.68)` |
 
-Frame 4 is `B2` plus exactly three columns and four rows of this grid, so it covers `B2:D5`. Mapped
-at `s/100 = 0.5` from `sliceOrigin = (0, 0)` and `bodyOrigin = (50.4, 54)`:
-
-```
-x = 50.4 + 56.25 × 0.5 = 78.525     w = 168.75 × 0.5 = 84.375
-y = 54   + 20    × 0.5 = 64         h = 80     × 0.5 = 40
-```
-
-→ **`(78.525, 64, 84.375, 40)`**, and the transform the painter is handed reports `Scale = 0.5`
+Frame 4 starts at `B2` and states its own size. Mapped at `s/100 = 0.46` from `sliceOrigin = (0, 0)` and
+`bodyOrigin = (50.4, 54)` it is **`(78.1656, 63.1632, 77.625, 36.8)`**, and the transform the painter is
+handed reports `Scale = 0.46`
 itself, which is what a real painter multiplies its font sizes and stroke widths by (§5.3's closing
 paragraph).
 
@@ -159,8 +140,7 @@ hidden test rather than the switch falling through to its default arm. It is als
 If OPEN-50's reading inverted, the sheet would not lose a rectangle by a column. Clause (e) would
 take the range out to the cells that frame covers — `A1:AD69`, because its offsets are zero and so
 its `to` anchor is a boundary rather than a covered cell, the same reading frame 1 gets above — and
-§6.3 over `A1:AD69` is **four column strips** (30 columns at nine a strip: 9 × 56.25 = 506.25 ≤
-511.2, where ten would be 562.5) and **three row bands** (69 rows at 34 a band: 34 + 34 + 1) against
+§6.3 over `A1:AD69` is **four column strips** (30 columns at eight a strip) and **three row bands** (69 rows at 34 a band: 34 + 34 + 1) against
 today's one strip and two bands. The page count would say so before any rectangle was compared.
 
 ## Base versus grown row heights — FS-03 ~~OPEN-51~~
@@ -238,13 +218,13 @@ computed is readable off the IR as a rectangle rather than inferred from a chart
 1. **The page counts.** `Straddle` 2, `Scaled` 1, three pages in the document. Every rectangle below
    is stated per page, so this is pinned first.
 2. **The straddling frame on both pages**, at the two rectangles derived above, and their heights sum
-   to the frame's own 160 pt.
+   to the frame's own 159.36 pt.
 3. **The absolute frame on page 1 and on no other**, by rectangle and by count.
-4. **Half size on the fit sheet**, and `FrameTransform.Scale` is `0.5`.
+4. **The fit sheet's scale**, and `FrameTransform.Scale` is `0.46`.
 5. **Each painted frame is wrapped in its own `save`/`clipRect`/`restore`**, and the clip is the
    rectangle the frame was painted into.
 6. **Layer 7 follows layer 6**, and the two frames of page 1 appear in the drawing part's document
-   order — observable here as x 162.9 before x 50.4, which no ordering by anchor, rectangle or name
+   order — observable here as x 171.12 before x 50.4, which no ordering by anchor, rectangle or name
    would produce.
 7. **The hidden frame is neither planned nor painted**, and it is really there to have been skipped.
 8. **Planned once per frame, including the one no page holds**; the straddling frame is *painted*

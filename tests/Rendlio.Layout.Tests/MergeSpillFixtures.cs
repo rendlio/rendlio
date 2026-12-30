@@ -56,7 +56,7 @@ internal static class MergeSpillFixtures
     internal const double TenChars = 10.7109375;
 
     /// <summary>What <see cref="TenChars"/> resolves to in points.</summary>
-    internal const double TenCharsPt = 56.25;
+    internal const double TenCharsPt = OnPaper.TenCharsPt;
 
     /// <summary>The <c>@defaultRowHeight</c> every sheet states, in points.</summary>
     internal const double DefaultRowHeightPt = 15.0;

@@ -56,7 +56,7 @@ internal static class AlignmentFixtures
     internal const double TwentyChars = 20.7109375;
 
     /// <summary>What <see cref="TwentyChars"/> resolves to in points.</summary>
-    internal const double TwentyCharsPt = 108.75;
+    internal const double TwentyCharsPt = OnPaper.TwentyCharsPt;
 
     /// <summary>The <c>@defaultRowHeight</c> every sheet states.</summary>
     internal const double DefaultRowHeightPt = 15.0;

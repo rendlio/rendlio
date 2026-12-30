@@ -36,7 +36,7 @@ public sealed class DrawingLayerPageMappingTests
     private const double ColumnWidthChars = 10.7109375;
 
     /// <summary>What that width resolves to under FS-03 §2.2, in points.</summary>
-    private const double ColumnWidthPt = 56.25;
+    private const double ColumnWidthPt = OnPaper.TenCharsPt;
 
     /// <summary>§5.4's printable body on the default page setup: <c>612 − 50.4 − 50.4</c>.</summary>
     private const double PrintableWidthPt = 511.2;
@@ -63,17 +63,16 @@ public sealed class DrawingLayerPageMappingTests
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Ten columns of 56.25 pt are 562.5 pt against a 511.2 pt body, so §6.3 cuts after column 9 at
-    /// sheet x = 506.25. The frame spans columns 9 and 10 — sheet x ∈ [450, 562.5) — so page 1
-    /// carries 56.25 pt ending at its slice's right edge and page 2 carries the remaining 56.25 pt
-    /// from its own body origin.
+    /// Nine columns of 60.36 pt are 543.24 pt against a 510.36 pt page, so §6.3 cuts after column 8.
+    /// The frame spans columns 8 and 9, so page 1 carries one of them ending at its slice's right edge
+    /// and page 2 carries the other from its own body origin.
     /// </para>
     /// <para>
     /// <b>Both extents are the cut's, and page 2's is the interesting one.</b> The slice is
     /// mathematically inside the frame there, which is the case <c>DrawingLayer.Overlap</c> keeps an
     /// exact-extent branch for — but the frame's mapped edges carry the rounding of an origin folded
     /// through <see cref="FrameTransform"/>, so <c>sliceEnd &lt;= frameEnd</c> misses by one ULP and
-    /// the extent is derived. Measured on this sheet: 56.249999999999986 rather than 56.25. That is
+    /// the extent is derived. That is
     /// determinism-safe (IEEE, and identical on both target platforms) and is why the widths here
     /// are compared within <see cref="CutTolerancePt"/> while the positions, which take no
     /// subtraction, are compared exactly.
@@ -89,7 +88,7 @@ public sealed class DrawingLayerPageMappingTests
         painter.Requests.ShouldHaveSingleItem();
         painter.Paints.Count.ShouldBe(2);
 
-        // FS-19 §10.1: the painter draws the whole frame on each page — 112.5 pt of it, twice — and
+        // FS-19 §10.1: the painter draws the whole frame on each page — two columns of it, twice — and
         // the clip is what each page shows of it.
         IrRect firstPaint = Filled(result, page: 0).ShouldHaveSingleItem();
         IrRect secondPaint = Filled(result, page: 1).ShouldHaveSingleItem();
@@ -101,11 +100,11 @@ public sealed class DrawingLayerPageMappingTests
         IrRect second = Visible(result, page: 1, secondPaint);
 
         // Page 1: the frame's left edge is where the sheet puts it, and the cut is the slice's own
-        // right edge — nine columns of body, not the 511.2 pt the body would have allowed.
-        first.X.ShouldBe(BodyLeftPt + 450.0);
-        (first.X + first.W).ShouldBe(BodyLeftPt + (9.0 * ColumnWidthPt), CutTolerancePt);
+        // right edge — eight columns of body, not the 511.2 pt the body would have allowed.
+        first.X.ShouldBe(BodyLeftPt + (7.0 * ColumnWidthPt), CutTolerancePt);
+        (first.X + first.W).ShouldBe(BodyLeftPt + (8.0 * ColumnWidthPt), CutTolerancePt);
 
-        // Page 2: the frame starts at this page's own body origin — the sheet's 450 pt maps to a
+        // Page 2: the frame starts at this page's own body origin — the frame's left edge maps to a
         // negative page x and is clipped away — and runs for the column the page carries.
         second.X.ShouldBe(BodyLeftPt);
         second.W.ShouldBe(ColumnWidthPt, CutTolerancePt);
@@ -265,11 +264,11 @@ public sealed class DrawingLayerPageMappingTests
             .Select(static op => op.Rect)];
 
     /// <summary>
-    /// Ten columns of 56.25 pt, and a chart frame spanning columns 9 and 10 — so §6.3's column cut
+    /// Nine columns, and a chart frame spanning columns 8 and 9 — so §6.3's column cut
     /// falls inside the frame.
     /// </summary>
     private static Sheet ColumnStraddleSheet() => SheetWith(
-        Frame(column1: 9, widthPt: 2.0 * ColumnWidthPt),
+        Frame(column1: 8, widthPt: 2.0 * ColumnWidthPt),
         ColumnWidthChars,
         lastColumn: 16);
 

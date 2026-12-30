@@ -14,13 +14,13 @@ public sealed class HfFieldCodesFixtureTests
     private const string Fixture = HeaderFooterFixtures.FieldCodes;
 
     [Fact]
-    public void The_job_is_four_pages_and_every_page_carries_layer_8()
+    public void The_job_is_three_pages_and_every_page_carries_layer_8()
     {
         LayoutEngineRunResult run = LayoutEngineRun.Layout(Fixture);
 
         run.Parse.ParseReport.Warnings.ShouldBeEmpty();
-        run.Result.PageMaps.Select(static map => (map.SheetName, map.PageCount)).ShouldBe([("Codes", 3), ("Second", 1)]);
-        run.Result.Ir.Pages.Count.ShouldBe(4);
+        run.Result.PageMaps.Select(static map => (map.SheetName, map.PageCount)).ShouldBe([("Codes", 2), ("Second", 1)]);
+        run.Result.Ir.Pages.Count.ShouldBe(3);
         run.Result.Ir.Pages.ShouldAllBe(static page => page.Ops.Count > PageAssembly.FrameOpCount);
         IrValidator.Validate(run.Result.Ir).Errors.ShouldBeEmpty();
     }
@@ -39,8 +39,8 @@ public sealed class HfFieldCodesFixtureTests
             // for one character.
             "Serif 14", " ", "B", "I",
 
-            // Header, center: &P of &N (&P+1/&P-10) on logical page 1 of a physical four.
-            "1 of 4 (2/-9)",
+            // Header, center: &P of &N (&P+1/&P-10) on logical page 1 of a physical three.
+            "1 of 3 (2/-9)",
 
             // Header, right: &D &T under --deterministic.
             "1/1/2000 00:00:00",
@@ -62,9 +62,8 @@ public sealed class HfFieldCodesFixtureTests
     {
         LayoutEngineRunResult run = LayoutEngineRun.Layout(Fixture);
 
-        Center(run.Result.Ir.Pages[1]).ShouldBe("2 of 4 (3/-8)");
-        Center(run.Result.Ir.Pages[2]).ShouldBe("3 of 4 (4/-7)");
-        Text(run.Result.Ir.Pages[3]).Select(static op => op.Unicode).ShouldBe(["Sheet Second page 4 of 4"]);
+        Center(run.Result.Ir.Pages[1]).ShouldBe("2 of 3 (3/-8)");
+        Text(run.Result.Ir.Pages[2]).Select(static op => op.Unicode).ShouldBe(["Sheet Second page 3 of 3"]);
     }
 
     [Fact]

@@ -131,7 +131,7 @@ internal sealed class TextStage : IDisposable
 /// The parse is <see cref="LayoutFixtureRun"/>'s — one runner, so that a second reader of the same
 /// bytes cannot drift from the first — and this composes only what the
 /// engine adds on top of a parsed workbook: the resolved Normal face (Carlito, the face FS-06 §3
-/// substitutes for the Calibri every fixture declares; <see cref="MdwCalibrationTests.Font"/>), the
+/// substitutes for the Calibri every fixture declares; <see cref="GridFonts.Font"/>), the
 /// FS-06 resolver and shaper §11's headers and footers go through, the FS-12 §5 defaults, the
 /// deterministic reference date, and a report builder of the engine's own.
 /// </para>
@@ -158,7 +158,7 @@ internal static class LayoutEngineRun
         inputFileName: "input.xlsx");
 
     /// <summary>The resolved Normal face every fixture is measured with.</summary>
-    internal static ResolvedFont NormalFace => MdwCalibrationTests.Font(requested: "Calibri", used: "Carlito");
+    internal static ResolvedFont NormalFace => GridFonts.Font(requested: "Calibri", used: "Carlito");
 
     /// <summary>
     /// The five tables a layout run can write to — <see cref="LayoutStageMessages.Messages"/>, which

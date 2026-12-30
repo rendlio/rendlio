@@ -28,10 +28,10 @@ One workbook, two sheets, and the whole of §14.1's picture arm between them:
 ## The grid is stated, not measured
 
 Both sheets state what [`LAY/drawing-extent`](../../LAY/drawing-extent/README.md) states: `cols` 1–40
-at `width="10.7109375"` — 75 px under the Calibri 11 Normal font's MDW of 7 px, so **56.25 pt
-exactly** (FS-03 §2.2) — and `sheetFormatPr defaultRowHeight="20" customHeight="1"`, so every row is
-**20 pt** and §3.2 may not grow one. So `colX(n) = (n − 1) × 56.25` and `rowY(n) = (n − 1) × 20`, and
-every number below is arithmetic. In EMU a column is 714 375 and a row 254 000.
+at `width="10.7109375"`, which Excel prints **60.36 pt** wide with Calibri 11 as the grid font (FS-03 §2.2),
+and `sheetFormatPr defaultRowHeight="20" customHeight="1"`, so every row is printed **19.92 pt** high (§3.1)
+and §3.2 may not grow one. So `colX(n) = (n − 1) × 60.36` and `rowY(n) = (n − 1) × 19.92`, and every number
+below is arithmetic. A two-cell anchor follows the printed cells; a stated `ext` or `pos` keeps its size.
 
 The page is US Letter portrait (612 × 792 pt) with §5.4's Normal margins — the workbook states no
 `pageMargins` — so the printable body is `x ∈ [50.4, 561.6]`, `y ∈ [54, 738]` and §6.5 places each
@@ -44,36 +44,36 @@ value. `xl/drawings/drawing1.xml` anchors seven pictures, in this document order
 
 | # | `cNvPr/@name` | anchor | markup | `frameRect` (pt) | cells | part | disposition |
 |---|---|---|---|---|---|---|---|
-| a | `Alpha PNG` | `oneCellAnchor` | from `col=1 row=1`, `ext 1428750 × 508000` | (56.25, 20, 112.5, 40) | `B2:C3` | `image1.png` | drawn |
-| b | `Grey JPEG` | `twoCellAnchor` | `col=4 row=1` → `col=6 row=3`, offsets 0 | (225, 20, 112.5, 40) | `E2:F3` | `image2.jpeg` | drawn |
+| a | `Alpha PNG` | `oneCellAnchor` | from `col=1 row=1`, `ext 1428750 × 508000` | (60.36, 19.92, 112.5, 40) | `B2:C3` | `image1.png` | drawn |
+| b | `Grey JPEG` | `twoCellAnchor` | `col=4 row=1` → `col=6 row=3`, offsets 0 | (241.44, 19.92, 120.72, 39.84) | `E2:F3` | `image2.jpeg` | drawn |
 | c | `Alpha PNG again` | `absoluteAnchor` | `pos 0, 1270000`, `ext 1428750 × 508000` | (0, 100, 112.5, 40) | `A6:B7` | `image1.png` | drawn |
-| d | `Hidden picture` | `twoCellAnchor` | `col=2 row=5` → `col=4 row=7`, `cNvPr/@hidden="1"` | (112.5, 100, 112.5, 40) | `C6:D7` | `image1.png` | **not drawn**, `skipped` |
-| e | `Unprinted picture` | `twoCellAnchor` | `col=4 row=5` → `col=6 row=7`, `clientData/@fPrintsWithSheet="0"` | (225, 100, 112.5, 40) | `E6:F7` | `image1.png` | **not drawn**, `skipped` |
-| f | `Turned JPEG` | `twoCellAnchor` | `col=0 row=9` → `col=2 row=11`, `a:xfrm rot="1800000"` | (0, 180, 112.5, 40) | `A10:B11` | `image2.jpeg` | drawn unturned, `approximated` |
-| g | `Cropped PNG` | `twoCellAnchor` | `col=3 row=9` → `col=5 row=11`, `a:srcRect l="25000"` | (168.75, 180, 112.5, 40) | `D10:E11` | `image1.png` | drawn cropped (RE-1298) |
+| d | `Hidden picture` | `twoCellAnchor` | `col=2 row=5` → `col=4 row=7`, `cNvPr/@hidden="1"` | (120.72, 99.6, 120.72, 39.84) | `C6:D7` | `image1.png` | **not drawn**, `skipped` |
+| e | `Unprinted picture` | `twoCellAnchor` | `col=4 row=5` → `col=6 row=7`, `clientData/@fPrintsWithSheet="0"` | (241.44, 99.6, 120.72, 39.84) | `E6:F7` | `image1.png` | **not drawn**, `skipped` |
+| f | `Turned JPEG` | `twoCellAnchor` | `col=0 row=9` → `col=2 row=11`, `a:xfrm rot="1800000"` | (0, 179.28, 120.72, 39.84) | `A10:B11` | `image2.jpeg` | drawn unturned, `approximated` |
+| g | `Cropped PNG` | `twoCellAnchor` | `col=3 row=9` → `col=5 row=11`, `a:srcRect l="25000"` | (181.08, 179.28, 120.72, 39.84) | `D10:E11` | `image1.png` | drawn cropped (RE-1298) |
 
 `xdr:col`/`xdr:row` are 0-based in the markup and 1-based in the model; a `twoCellAnchor` whose
 `xdr:to` states offset 0 stops where that column and row begin (FS-03 **OPEN-49**'s half-open
-reading). Each picture's own `xdr:spPr/a:xfrm` agrees with its anchor in sheet EMU, as Excel's writer
+reading). Each picture's own `xdr:spPr/a:xfrm` states the box the anchor has on screen, as Excel's writer
 leaves it; §14 reads the anchor and never that box.
 
 **The printed rectangle is `A1:F11`.** FS-03 §4.2's union of `A1`, the filled `B2:C3` and every
 non-hidden frame's cells; the hidden frame extends nothing (**OPEN-50**, measured) and the
 unprinted one sits inside the union either way, so the answer does not turn on whether
-`@fPrintsWithSheet` reaches §4.2(e). Six columns (337.5 pt) and eleven rows (220 pt) are one page.
+`@fPrintsWithSheet` reaches §4.2(e). Six columns (362.16 pt) and eleven rows (219.12 pt) are one page.
 
 **Page 1.** Each drawn frame's page rectangle is `(50.4 + x, 54 + y, w, h)` at scale 1, and each sits
 in a `save`/`clipRect`/`restore` of its own whose rectangle is the page's content block ∩ the body —
-`(50.4, 54, 337.5, 220)` for all five, because the block is the same for every frame of one region and
+`(50.4, 54, 362.16, 219.12)` for all five, because the block is the same for every frame of one region and
 never the frame's own rectangle (FS-03 §12 item 7):
 
 | # | `image` op | `imageId` | why that id |
 |---|---|---|---|
-| a | (106.65, 74, 112.5, 40) | 0 | the first op of the document names `image1.png` |
-| b | (275.4, 74, 112.5, 40) | 1 | the second names `image2.jpeg` |
+| a | (110.76, 73.92, 112.5, 40) | 0 | the first op of the document names `image1.png` |
+| b | (291.84, 73.92, 120.72, 39.84) | 1 | the second names `image2.jpeg` |
 | c | (50.4, 154, 112.5, 40) | 0 | `image1.png` again: one entry, a second op |
-| f | (50.4, 234, 112.5, 40) | 1 | `image2.jpeg` again |
-| g | (219.15, 234, 112.5, 40) | 0 | `image1.png` a third time |
+| f | (50.4, 233.28, 120.72, 39.84) | 1 | `image2.jpeg` again |
+| g | (231.48, 233.28, 120.72, 39.84) | 0 | `image1.png` a third time |
 
 The cropped picture (g) states a quarter off the left of a source two pixels wide. FS-03 §14.1 keeps
 whole pixels, as Excel's export does: 1.5 columns round to two, which is the whole source, so the op
@@ -88,16 +88,16 @@ draws before layer 7, and its top-right pixel is transparent — so the top-righ
 `A1` holds the inline string `Break`, and `rowBreaks` states one manual break, `brk id="10" man="1"`
 — FS-03 §6.2's "last row of page 1 is row 10". `xl/drawings/drawing2.xml` anchors one picture,
 `Split PNG`: `twoCellAnchor` from `col=1 row=8` to `col=3 row=12`, so `frameRect` is
-**(56.25, 160, 112.5, 80)**, cells `B9:C12` — rows 9 and 10 above the break, 11 and 12 below it. The
-printed rectangle is `A1:C12` (168.75 × 240 pt), cut by the break into two pages.
+**(60.36, 159.36, 120.72, 79.68)**, cells `B9:C12` — rows 9 and 10 above the break, 11 and 12 below it. The
+printed rectangle is `A1:C12` (181.08 × 239.04 pt), cut by the break into two pages.
 
 | page | slice | content block ∩ body (the clip) | `image` op | what the clip leaves |
 |---|---|---|---|---|
-| 2 | `A1:C10` | (50.4, 54, 168.75, 200) | (106.65, **214**, 112.5, 80), `imageId` 2 | the top half, sheet y 160–200 |
-| 3 | `A11:C12` | (50.4, 54, 168.75, 40) | (106.65, **14**, 112.5, 80), `imageId` 2 | the bottom half, sheet y 200–240 |
+| 2 | `A1:C10` | (50.4, 54, 181.08, 199.2) | (110.76, **213.36**, 120.72, 79.68), `imageId` 2 | the top half, sheet y 159.36–199.2 |
+| 3 | `A11:C12` | (50.4, 54, 181.08, 39.84) | (110.76, **14.16**, 120.72, 79.68), `imageId` 2 | the bottom half, sheet y 199.2–239.04 |
 
 The two ops carry the **same rectangle relative to the sheet** — page 3's slice starts at sheet
-y 200, so the frame's y 160 lands at `54 + (160 − 200) = 14` — and two clips; neither is rescaled to
+y 199.2, so the frame's y 159.36 lands at `54 + (159.36 − 199.2) = 14.16` — and two clips; neither is rescaled to
 the part its page shows. `image3.png`'s top row is red and its bottom row blue, and the break falls
 exactly between them, so a renderer that split the picture into two sub-images, or rescaled it to
 each page's part, is visibly wrong. `image3.png` is first used on page 2, so it is entry 2. FS-19

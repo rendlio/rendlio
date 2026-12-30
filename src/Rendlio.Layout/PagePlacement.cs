@@ -33,7 +33,18 @@ internal sealed record PagePlacement(
     double BlockWidthPt,
     double BlockHeightPt,
     double OriginXPt,
-    double OriginYPt);
+    double OriginYPt)
+{
+    /// <summary>
+    /// The same page for its drawings: Excel sets the cells <see cref="LayoutConstants.BlockInsetPt"/> in
+    /// from the margin and anchors a picture or a shape to the margin itself.
+    /// </summary>
+    internal PagePlacement ForDrawings => this with
+    {
+        OriginXPt = OriginXPt - LayoutConstants.BlockInsetPt,
+        OriginYPt = OriginYPt - LayoutConstants.BlockInsetPt,
+    };
+}
 
 /// <summary>
 /// FS-03 §5.4's printable body and §6.5's centering, as arithmetic over a
@@ -81,6 +92,18 @@ internal static class PageGeometry
         return Math.Max(0.0, setup.PaperHPt - setup.Margins.Top - setup.Margins.Bottom);
     }
 
+    /// <summary>What §6.3 may fill of the printable width: Excel keeps a fixed strip of it free.</summary>
+    /// <param name="setup">The resolved page setup.</param>
+    /// <returns>The width in points, floored at zero.</returns>
+    internal static double BudgetWidthPt(ResolvedPageSetup setup) =>
+        Math.Max(0.0, PrintableWidthPt(setup) - LayoutConstants.PageReservePt);
+
+    /// <summary>What §6.3 may fill of the printable height, on the same terms.</summary>
+    /// <param name="setup">The resolved page setup.</param>
+    /// <returns>The height in points, floored at zero.</returns>
+    internal static double BudgetHeightPt(ResolvedPageSetup setup) =>
+        Math.Max(0.0, PrintableHeightPt(setup) - LayoutConstants.PageReservePt);
+
     /// <summary>
     /// §5.4's printable body rect — §12's clip for layers 2–7 — top-left origin, in points.
     /// </summary>
@@ -125,16 +148,17 @@ internal static class PageGeometry
 
         // Centered inside [left, pageW − right]: the translation is half of what the body has to
         // spare, and never negative (OPEN-27).
-        double dx = setup.HCenter ? Math.Max(0.0, (PrintableWidthPt(setup) - width) / 2.0) : 0.0;
-        double dy = setup.VCenter ? Math.Max(0.0, (PrintableHeightPt(setup) - height) / 2.0) : 0.0;
+        const double extra = LayoutConstants.CentredBlockExtraPt;
+        double dx = setup.HCenter ? Math.Max(0.0, (PrintableWidthPt(setup) - width - extra) / 2.0) : 0.0;
+        double dy = setup.VCenter ? Math.Max(0.0, (PrintableHeightPt(setup) - height - extra) / 2.0) : 0.0;
 
         return new PagePlacement(
             slice,
             factor,
             width,
             height,
-            setup.Margins.Left + dx,
-            setup.Margins.Top + dy);
+            setup.Margins.Left + dx + LayoutConstants.BlockInsetPt,
+            setup.Margins.Top + dy + LayoutConstants.BlockInsetPt);
     }
 
     private static void Length(double value, string name)

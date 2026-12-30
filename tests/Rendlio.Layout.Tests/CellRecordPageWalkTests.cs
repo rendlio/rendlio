@@ -89,7 +89,7 @@ public sealed class CellRecordPageWalkTests
     private const int SkipFormatId = 165;
 
     /// <summary>That code. <c>W</c> is the skip subject <c>CellContentLayoutTests</c> also uses.</summary>
-    private const string SkipCode = "0_W_W_W_W_W_W_W_W_W_W";
+    private const string SkipCode = "@_W_W_W_W_W_W_W_W_W_W";
 
     /// <summary>The script <c>LineBreaker</c> names for <see cref="ThaiRun"/>.</summary>
     private const string ThaiScript = "Thai";
@@ -313,7 +313,7 @@ public sealed class CellRecordPageWalkTests
         // `rendered` from the wide drawing and drop the narrow one's `approximated`, so the report
         // would say a cell whose line was pushed out of its box was wrapped faithfully.
         CompatibilityReport two = TwoWidths(
-            new ModelValue.Number(7.0),
+            Skipped(),
             Wrapped(SkipFormatId),
             WideWidthPt,
             NarrowWidthPt,
@@ -350,7 +350,7 @@ public sealed class CellRecordPageWalkTests
         dictionary.Feature(Features.F_TXT_Linebreak, FeatureStatus.Approximated).ShouldNotBeNull().Count.ShouldBe(1);
 
         CompatibilityReport skips = TwoWidths(
-            new ModelValue.Number(7.0),
+            Skipped(),
             Wrapped(SkipFormatId),
             NarrowWidthPt,
             NarrowWidthPt,
@@ -505,8 +505,7 @@ public sealed class CellRecordPageWalkTests
     /// <returns>The sealed report both drawings wrote into.</returns>
     /// <remarks>
     /// <para>
-    /// Through <see cref="CellContentLayout"/> directly rather than through the engine, for
-    /// <c>HashHintingBudgetFixtureTests.TwoDrawings</c>' reason and in its shape: what has to differ
+    /// Through <see cref="CellContentLayout"/> directly rather than through the engine: what has to differ
     /// between the two calls is <c>CellSite.WidthPt</c> and nothing else, and driving it from a
     /// paginating workbook would need a paper size chosen to cut FS-03 <b>OPEN-43</b>'s title-column
     /// seam — which would assert the pagination as much as the record. The site is
@@ -616,6 +615,9 @@ public sealed class CellRecordPageWalkTests
 
     /// <summary>A Thai run UAX&#160;#14 offers no interior break opportunity inside.</summary>
     /// <returns>The value.</returns>
+    /// <summary>One digit of text, which <see cref="SkipCode"/> gives nine skips.</summary>
+    private static ModelValue.Text Skipped() => new ModelValue.Text(RichText.Plain("7"));
+
     private static ModelValue.Text Thai() => new ModelValue.Text(RichText.Plain(ThaiRun));
 
     /// <summary>One laid-out hand-built workbook: the document, its pages' ops and the stage's report.</summary>

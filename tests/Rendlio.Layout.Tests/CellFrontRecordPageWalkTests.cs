@@ -173,7 +173,6 @@ public sealed class CellFrontRecordPageWalkTests
                     "? _decorator.DecorateStack(",
                     "IReadOnlyList<IReadOnlyList<IrOp>> painted = _decorator.DecorateCell(decorated, location, occasion);",
                     "runs => _shaper.Measure(runs, location).AdvancePt;",
-                    "ShapedLine line = _shaper.Measure(runs, location);",
                     "advance = _shaper.Measure(",
                 ],
                 "This pass reaches FS-06's fronts somewhere new, or one of the reaches changed shape. "

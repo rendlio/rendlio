@@ -13,26 +13,21 @@ Two A4 portrait sheets, one row each.
 ### Sheet `Widths` — OPEN-4's own geometry
 
 One twenty-character string (`shrink to fit please`) in three columns, every cell stating
-`shrinkToFit="1"` and nothing else. The widths are the ones OPEN-4's discovery task names:
+`shrinkToFit="1"` and nothing else:
 
-| cell | stated width | px | pt | inner width `wIn` | size §8.7 chose | outcome |
-|---|---|---|---|---|---|---|
-| `A1` | `4.25` | 30 | 22.5 | 19.5 pt | **2.53 pt** (23 %) | shrank and fits |
-| `B1` | `2.875` | 20 | 15 | 12 pt | **1.54 pt** (14 %) | shrank and fits |
-| `C1` | `1.375` | 10 | 7.5 | 4.5 pt | **1 pt** (the floor) | floor reached, still too wide → clipped, `W3011` |
+| cell | stated width | printed | inner width `wIn` | size §8.7 chose | outcome |
+|---|---|---|---|---|---|
+| `A1` | `4.25` | 23.88 pt | 20.88 pt | **2.75 pt** (25 %) | shrank and fits |
+| `B1` | `2.875` | 16.08 pt | 13.08 pt | **1.65 pt** (15 %) | shrank and fits |
+| `C1` | `1.375` | 7.8 pt | 4.8 pt | **1 pt** (the floor) | floor reached, still too wide → clipped, `W3011` |
 
-The stored widths are not round character counts, and could not be: §2.2's forward formula is
-`Truncate((256·w + Truncate(128/MDW)) / 256 · MDW)`, so at MDW 7 an integer character count lands on
-`7n + 5` px — 12, 19, 26, 33 — and misses all three of 30/20/10. They are the formula solved for the
-pixel value instead, and `The_shrink_columns_are_the_pixel_widths_OPEN_4s_task_names` checks each one
-back through the real `GridMath` rather than trusting that sentence.
+The three widths are 30, 20 and 10 px on a display where Calibri 11's widest digit is 7 px, which is how
+OPEN-4's discovery task names them.
 
-**The three sizes are outcomes, not inputs.** Nothing in the generator states 2.53, 1.54 or 1 — the
+**The three sizes are outcomes, not inputs.** Nothing in the generator states 2.75, 1.65 or 1 — the
 workbook states three widths and one string, and §8.7's twenty-iteration search chooses. They are
 therefore a joint statement about this release's Carlito advances *and* this release's OPEN-4
-constants, and they move when either does — as they did on **2026-11-28**, when OPEN-4's rig run
-replaced step 3's 0.25 pt quantum with 1 % of the cell's own size and the first two sizes moved from
-2.5 and 1.5 pt onto the percent grid. The two that shrank are whole percents of 11 pt (23 % and 14 %);
+constants, and they move when either does. The two that shrank are whole percents of 11 pt (25 % and 15 %);
 the third is the floor, which is a different kind of number and is still provisional.
 
 ### Sheet `Cases` — the rules around the search
@@ -40,9 +35,9 @@ the third is the floor, which is a different kind of number and is still provisi
 | cell | states | text | what it pins |
 |---|---|---|---|
 | `A1` | `shrinkToFit` | `ok` | §8.7 step 1's early exit: already fits at 11 pt, nothing searched, size unchanged |
-| `B1` | `shrinkToFit` | two lines split by U+000A | "shrinks so the **widest** line fits" — one size for the cell, chosen by the longer line |
+| `B1` | `shrinkToFit` | two lines split by U+000A | without `wrapText` a line feed ends no line (§8.5): one line, one size |
 | `C1` | `shrinkToFit` **and** `wrapText` | one long line | §8.7's precondition `wrapText=0`, failed: not shrunk and not reported. It is §8.5's fill that makes it fit — the pieces are still 11 pt, which is what "§8.7 left this cell alone" looks like now the other section is implemented |
-| `D1` | `shrinkToFit` | the number `123456789012345` in the 30 px column | §8.1's "no shrink-that-fits": the number is **sized down instead of hashed** |
+| `D1` | `shrinkToFit` | the number `123456789012345` in the `4.25` column | §8.1's "no shrink-that-fits": the number is **sized down instead of hashed** |
 
 `D1` is the one cell whose behaviour changed when §8.7 landed. Before it, §8.1's clause was read as
 "no shrink *asked for*" and such a cell rendered its number unshrunk; the clause as FS-03 writes it
@@ -111,14 +106,14 @@ attribute, the `col/@width`s are ordinary doubles, and nothing in the package is
 
 `tests/Rendlio.Layout.Tests/WrapShrinkFixtureTests.cs`:
 
-1. The three columns are the pixel widths OPEN-4's task names, checked through `GridMath`.
+1. The three columns are printed as wide as the table says.
 2. One string in three columns takes three sizes, each a whole percent of the cell's own 11 pt
    except the floor cell, none below the floor, all below the stated 11 pt.
 3. `A1` and `B1`'s advances are inside their inner boxes; `C1`'s is not, and `C1` is the only cell on
    the page carrying §8.10's clip wrapper.
 4. Exactly one `W3011`, `info`, naming `C1` — not one per shrunk cell — with `F-LAY-shrink` carrying
    a `rendered` row for the cells that shrank cleanly and an `approximated` row for that one.
-5. `Cases` cell by cell: `A1` unchanged at 11 pt, `B1` two lines at one size chosen by the longer,
+5. `Cases` cell by cell: `A1` unchanged at 11 pt, `B1` one line, shrunk,
    `C1` excluded by §8.7's preconditions — several ops, every one of them still 11 pt, concatenating
    back to the stored string.
 6. `D1` draws digits rather than `#` repeats, at a size whose advance fits the inner box.
@@ -126,7 +121,7 @@ attribute, the `col/@width`s are ordinary doubles, and nothing in the package is
 ## Expectation at this milestone
 
 `expected.ir.json` is the canonical IR (FS-08 §6) of the workbook as laid out today: two pages, each
-holding §12's layer 1, its body clip frame, and layer 6 — three `text` ops on `Widths` and seven on
+holding §12's layer 1, its body clip frame, and layer 6 — three `text` ops on `Widths` and six on
 `Cases`, `C1` being three of them since §8.5 step 2 divides it. Layers 2 (§7's gridlines) and 5
 (§9's borders) are implemented; this workbook declares neither printed gridlines nor a border, so
 they contribute nothing here. Layer 3 (§12's cell fills) is implemented as well, and this workbook

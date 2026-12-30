@@ -60,10 +60,10 @@ internal sealed class AlignmentRun
     internal IReadOnlyList<PageText> Texts { get; }
 
     /// <summary>The A4 portrait left margin every alignment fixture states — the body's left edge.</summary>
-    internal const double BodyLeftPt = 50.4;
+    internal const double BodyLeftPt = 50.4 + OnPaper.InsetPt;
 
     /// <summary>The A4 portrait top margin — the body's top edge.</summary>
-    internal const double BodyTopPt = 54.0;
+    internal const double BodyTopPt = 54.0 + OnPaper.InsetPt;
 
     /// <summary>Lays out one of <see cref="AlignmentFixtures.All"/> and indexes its text ops.</summary>
     /// <param name="fixture">The fixture id.</param>

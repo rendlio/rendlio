@@ -18,13 +18,12 @@ One A4 portrait sheet, `Wide`, with no print area, so §4.2 trims to the cells: 
 </cols>
 ```
 
-Column B's stored width of 152.4 characters is 1067 px at MDW 7 — FS-03 §2.2's `px(w)` —
-and **800.25 pt**, the nearest whole-pixel width above the 800 pt FS-03's fixture table names. The
-printable body is 494.48 pt wide, so B alone exceeds `avail` and §6.3 step 4 gives it a strip of its
-own between A (56.25 pt) and C (56.25 pt): three strips.
+Column B's stored width of 152.4 characters is **859.44 pt** on paper (FS-03 §2.2). The printable body is
+494.48 pt wide, so B alone exceeds `avail` and §6.3 step 4 gives it a strip of its own between A and C
+(60.36 pt each): three strips.
 
-One hundred default rows are three bands — rows 1–48 (720 pt ≤ 733.89), 49–96 and 97–100 — so column
-B is on **three pages**. §6.6 says the warning "is emitted once per column/row, not per page", and
+One hundred default rows are two bands — rows 1–50 (726 pt ≤ 733.05) and 51–100 — so column B is on **two
+pages**. §6.6 says the warning "is emitted once per column/row, not per page", and
 that is the cardinality this fixture pins: one `W3003` for the sheet.
 
 ## Provenance
@@ -59,21 +58,21 @@ contract; a column wider than a page is ordinary markup to Excel.
 `tests/Rendlio.Layout.Tests/OversizeColumnFixtureTests.cs`, over the model FS-01 builds from the
 committed bytes:
 
-1. The area is `A1:C100`; column B resolves to 800.25 pt, wider than the 494.48 pt body; the strips
-   are A, B and C and the bands 1–48, 49–96, 97–100.
-2. Column B is on three pages and exactly **one** `W3003` is raised — `Column B (800.25 pt) exceeds
+1. The area is `A1:C100`; column B resolves to 859.44 pt, wider than the 494.48 pt body; the strips
+   are A, B and C and the bands 1–50, 51–100.
+2. Column B is on two pages and exactly **one** `W3003` is raised — `Column B (859.44 pt) exceeds
    printable width; clipped`, severity `warn`, located at `B1:B100`.
 3. `F-LAY-pagination` is recorded `approximated` once, at `B1:B100`, with the clip detail, and
    `rendered` once for the area; the run's exit code is 1.
-4. The oversized strip's block is 800.25 pt wide and anchored at the left margin — §6.6's "clipped at
+4. The oversized strip's block is 859.44 pt wide and anchored at the left margin — §6.6's "clipped at
    the page edge", with §6.5 having nothing to center (FS-03 OPEN-27).
-5. Nine pages come out strip by strip: A's three bands, then B's, then C's.
+5. Six pages come out strip by strip: A's two bands, then B's, then C's.
 
 ## Expectation at this milestone
 
-`expected.ir.json` is the canonical IR (FS-08 §6) of the workbook as laid out today: nine pages,
+`expected.ir.json` is the canonical IR (FS-08 §6) of the workbook as laid out today: six pages,
 each FS-03 §12's layer 1, the `save`/`clipRect`/`restore` frame, and **layer 6** inside it — the
-cell text of §8.1–§8.4 (RE-622). It pins the page count and size — nine A4 pages, where a pagination
+cell text of §8.1–§8.4 (RE-622). It pins the page count and size — six A4 pages, where a pagination
 that split or dropped the wide column would give another number — and now the content the frame
 clips, so the §6.6 claim that an oversized column's text is cut at the page edge is a fact of the
 golden rather than of the assertions alone. Layers 2 (§7's gridlines) and 5 (§9's borders) are

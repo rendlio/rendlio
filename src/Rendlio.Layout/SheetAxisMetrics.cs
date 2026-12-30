@@ -77,7 +77,7 @@ internal sealed class SheetAxisMetrics
     /// every addressable row.
     /// </summary>
     /// <param name="sheet">The sheet, as FS-01 §4.1 produced it.</param>
-    /// <param name="normalFace">The Normal cell style's resolved font (see <see cref="SheetGridBuilder.MeasureMdw"/>).</param>
+    /// <param name="normalFace">The workbook's resolved grid font (<see cref="NormalFont"/>).</param>
     /// <param name="normalSizePt">The size the Normal font record states, in points.</param>
     /// <param name="grownHeightsPt">
     /// FS-03 ~~OPEN-51~~'s page-mapping reading: the heights §3.2 grew, by 1-based row index, or
@@ -97,19 +97,15 @@ internal sealed class SheetAxisMetrics
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(normalFace);
 
-        int mdwPx = SheetGridBuilder.MeasureMdw(normalFace, normalSizePt);
-        double defaultColumnWidthPt = GridMath.PointsFromPixels(GridMath.DefaultColumnWidthPx(
+        PrintedGrid printed = PrintedGrid.For(normalFace, normalSizePt).On(sheet);
+        double defaultColumnWidthPt = printed.DefaultColumnWidthPt(
             sheet.Format.DefaultColumnWidthChars,
-            sheet.Format.BaseColumnWidth,
-            mdwPx));
-        double defaultRowHeightPt = SheetGridBuilder.DefaultRowHeightPt(
-            sheet.Format,
-            normalFace,
-            normalSizePt);
+            sheet.Format.BaseColumnWidth);
+        double defaultRowHeightPt = SheetGridBuilder.DefaultRowHeightPt(sheet.Format, printed);
 
         return new SheetAxisMetrics(
-            ColumnOffsets(sheet, mdwPx, defaultColumnWidthPt),
-            RowRuns(sheet, defaultRowHeightPt, grownHeightsPt, out double sheetHeightPt),
+            ColumnOffsets(sheet, printed, defaultColumnWidthPt),
+            RowRuns(sheet, printed, defaultRowHeightPt, grownHeightsPt, out double sheetHeightPt),
             sheetHeightPt);
     }
 
@@ -264,7 +260,7 @@ internal sealed class SheetAxisMetrics
     /// §2.4 for every addressable column, as a prefix sum: entry <c>i</c> is the left edge of
     /// column <c>i + 1</c>, and the last entry is the sheet's full width.
     /// </summary>
-    private static double[] ColumnOffsets(Sheet sheet, int mdwPx, double defaultWidthPt)
+    private static double[] ColumnOffsets(Sheet sheet, PrintedGrid printed, double defaultWidthPt)
     {
         ColumnSpan?[] winners = SheetGridBuilder.WinningSpans(
             sheet.Columns,
@@ -275,7 +271,7 @@ internal sealed class SheetAxisMetrics
         for (int index = 1; index <= CellRef.MaxColumn; index++)
         {
             offsets[index - 1] = running;
-            running += SheetGridBuilder.ColumnMetric(index, winners[index - 1], mdwPx, defaultWidthPt).WidthPt;
+            running += SheetGridBuilder.ColumnMetric(index, winners[index - 1], printed, defaultWidthPt).WidthPt;
         }
 
         offsets[CellRef.MaxColumn] = running;
@@ -334,6 +330,7 @@ internal sealed class SheetAxisMetrics
     /// </summary>
     private static RowRun[] RowRuns(
         Sheet sheet,
+        PrintedGrid printed,
         double defaultHeightPt,
         IReadOnlyDictionary<int, double>? grownHeightsPt,
         out double sheetHeightPt)
@@ -367,7 +364,7 @@ internal sealed class SheetAxisMetrics
             // §3.1's precedence and §3.2's growth over it.
             double heightPt = grownHeightsPt is not null && grownHeightsPt.TryGetValue(index1, out double grown)
                 ? grown
-                : row is { } stated ? RowHeightPt(stated, defaultHeightPt) : gapHeightPt;
+                : row is { } stated ? RowHeightPt(stated, printed, defaultHeightPt) : gapHeightPt;
 
             runs.Add(new RowRun(index1, index1, heightPt, offset));
             offset += heightPt;
@@ -442,7 +439,7 @@ internal sealed class SheetAxisMetrics
     /// §3.1 for one stated row — the same ladder <see cref="SheetGridBuilder"/> applies, minus
     /// §3.2's growth and minus the occurrences, which that builder owns.
     /// </summary>
-    private static double RowHeightPt(Row row, double defaultHeightPt) => row switch
+    private static double RowHeightPt(Row row, PrintedGrid printed, double defaultHeightPt) => row switch
     {
         // @hidden wins over every height the entry states (§3.1, §3.3).
         { Hidden: true } => 0.0,
@@ -450,7 +447,7 @@ internal sealed class SheetAxisMetrics
         // A row that sets @customHeight but no @ht has no height to use exactly and falls to the
         // default, exactly as it does in the grid builder. A stated ht="0" is NOT hidden — §3.1
         // gives rows no counterpart to §2.4's width="0" rule.
-        { HeightPt: double stated } => GridMath.ClampStoredHeight(stated),
+        { HeightPt: double stated } => printed.RowHeightPt(GridMath.ClampStoredHeight(stated)),
         _ => defaultHeightPt,
     };
 

@@ -27,7 +27,7 @@ public sealed partial class PageCapTests
     /// </summary>
     private static LayoutInputs Inputs(TextStage text) => new(
         Styles([Xf()]),
-        MdwCalibrationTests.Font(requested: "Calibri", used: "Carlito"),
+        GridFonts.Font(requested: "Calibri", used: "Carlito"),
         11.0,
         text.Fonts,
         text.Shaper,

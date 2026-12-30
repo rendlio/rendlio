@@ -208,8 +208,8 @@ public sealed class ChartCrossFamilyFixtureTests
         lines.ShouldBe(
         [
             "Northern region, all", "channels",
-            "Southern region,", "retail only",
-            "Eastern region,", "online and retail",
+            "Southern region, retail", "only",
+            "Eastern region, online", "and retail",
         ]);
         run.Texts.ShouldAllBe(static text => !text.Contains('…', StringComparison.Ordinal));
 
@@ -224,12 +224,12 @@ public sealed class ChartCrossFamilyFixtureTests
     /// overlay — where the first sample of each lands.
     /// </summary>
     [Theory]
-    [InlineData(0, 288.4348, 258.0221)]
-    [InlineData(1, 61.4, 513.0221)]
-    [InlineData(2, 139.2385, 185.9468)]
-    [InlineData(3, 139.2385, 621.1615)]
-    [InlineData(4, 288.4348, 185.9468)]
-    [InlineData(5, 288.4348, 513.0221)]
+    [InlineData(0, 312.9148, 251.3021)]
+    [InlineData(1, 61.4, 498.1421)]
+    [InlineData(2, 151.426, 183.0668)]
+    [InlineData(3, 151.426, 602.4415)]
+    [InlineData(4, 312.9148, 183.0668)]
+    [InlineData(5, 312.9148, 498.1421)]
     public void Each_position_puts_its_first_sample_on_its_own_side(int chart, double x, double y)
     {
         ChartConversion run = ChartConversionRun.Cached(ChartRenderFixtures.LegendPositions);

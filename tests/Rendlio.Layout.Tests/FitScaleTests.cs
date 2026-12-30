@@ -61,13 +61,13 @@ public sealed class FitScaleTests
 
     [Theory]
     [InlineData(0, 100)]
-    [InlineData(1, 75)]
+    [InlineData(1, 70)]
     [InlineData(2, 100)]
     [InlineData(int.MaxValue, 100)]
     public void An_axis_takes_the_largest_scale_its_target_admits(int target, int expected)
     {
-        // Six 108.75 pt columns: 652.5 pt. One strip needs 75 (659.3 pt of budget) and not 76
-        // (650.63); two strips and an unconstrained axis are both met at 100 outright.
+        // Six 116.76 pt columns: 700.56 pt. One strip needs 70 (705.19 pt of budget) and not 71
+        // (695.26); two strips and an unconstrained axis are both met at 100 outright.
         PaginationAxis six = Axis(Enumerable.Repeat(PaginationFixtures.TwentyCharsPt, 6));
 
         int? found = target == 0 ? FitScale.MaxScalePercent : FitScale.LargestFitting([six], Printable, target);
@@ -78,7 +78,7 @@ public sealed class FitScaleTests
     [Fact]
     public void A_target_no_scale_in_the_range_reaches_is_null_and_becomes_ten_with_the_flag()
     {
-        // 46 columns are 5002.5 pt against 4944.76 at the floor — the fixture's second sheet.
+        // 46 columns are 5370.96 pt against 4936.36 at the floor — the fixture's second sheet.
         PaginationAxis tooWide = Axis(Enumerable.Repeat(PaginationFixtures.TwentyCharsPt, 46));
 
         FitScale.LargestFitting([tooWide], Printable, 1).ShouldBeNull();
@@ -147,7 +147,7 @@ public sealed class FitScaleTests
     public void The_counting_sums_across_every_print_area()
     {
         // §6.4: "Fit-mode strip/band counting (§5.3) sums across all ranges." Two areas of four
-        // 108.75 pt columns each are one strip apiece at 100 %, so the sheet is two — a search that
+        // 116.76 pt columns each are one strip apiece at 100 %, so the sheet is two — a search that
         // counted only the first area would answer 100 for a target of 1.
         PaginationAxis area = Axis(Enumerable.Repeat(PaginationFixtures.TwentyCharsPt, 4));
 
@@ -162,18 +162,18 @@ public sealed class FitScaleTests
     public void Titles_count_inside_the_budget_the_search_measures()
     {
         // §6.1: titles "therefore also count inside the fit-mode strip/band counting (§5.3)". Six
-        // 108.75 pt columns at C–H, with A–B repeated as titles on every strip that starts after
+        // 116.76 pt columns at C–H, with A–B repeated as titles on every strip that starts after
         // them — which here is every strip, since the area begins at C. One strip then needs
-        // budget − 217.5 ≥ 652.5, so the search settles at 56 (665.49 pt of room) where the same
-        // columns without titles reach 75.
+        // budget − 233.52 ≥ 700.56, so the search settles at 52 (715.78 pt of room) where the same
+        // columns without titles reach 70.
         IReadOnlyList<double> extents = [.. Enumerable.Repeat(PaginationFixtures.TwentyCharsPt, 6)];
         double[] band = [PaginationFixtures.TwentyCharsPt, PaginationFixtures.TwentyCharsPt];
         var bare = PaginationAxis.Of(extents, first: 3);
         var titled = PaginationAxis.Of(extents, first: 3, titles: new PageBand(1, 2), titleExtents: band);
 
         titled.TitleExtent.ShouldBe(2 * PaginationFixtures.TwentyCharsPt);
-        FitScale.LargestFitting([bare], Printable, 1).ShouldBe(75);
-        FitScale.LargestFitting([titled], Printable, 1).ShouldBe(56);
+        FitScale.LargestFitting([bare], Printable, 1).ShouldBe(70);
+        FitScale.LargestFitting([titled], Printable, 1).ShouldBe(52);
     }
 
     [Fact]

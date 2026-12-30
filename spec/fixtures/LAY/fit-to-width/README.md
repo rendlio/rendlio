@@ -11,7 +11,7 @@ reach with `W3014`.
 
 Two A4 portrait sheets with the Normal margins stated in full, so the printable body is
 595.2755905511811 − 100.8 = **494.4755905511811 pt** wide and 841.8897637795276 − 108 =
-**733.8897637795276 pt** tall. Both state the fit flag where the format puts it — as a grandchild of
+**733.8897637795276 pt** tall; §6.3 uses all but 0.84 pt each way. Both state the fit flag where the format puts it — as a grandchild of
 the sheet's own properties, not on `pageSetup`:
 
 ```
@@ -21,23 +21,21 @@ the sheet's own properties, not on `pageSetup`:
 ```
 
 Every column is 20 characters, which §2.2's reverse formula stores as `20.7109375` and resolves to
-145 px = **108.75 pt** at MDW 7; every row is the sheet's `defaultRowHeight="15"`.
+**116.76 pt**; every row is one line of the grid font, **14.52 pt**.
 
 ### Sheet `Reached` — the ledger row's case
 
-Six columns (**652.5 pt**) by a hundred rows (1500 pt), `_xlnm.Print_Area` `Reached!$A$1:$F$100`,
+Six columns (**700.56 pt**) by a hundred rows (1452 pt), `_xlnm.Print_Area` `Reached!$A$1:$F$100`,
 `fitToWidth="1"` and `fitToHeight="0"`.
 
-- **Step 5, the width.** §5.3 runs pagination against the inflated budget `printable / (s/100)`. One
-  strip needs that budget to hold all 652.5 pt. At **s = 75** it is 494.4755905511811 / 0.75 =
-  **659.30 pt** — enough; at s = 76 it is **650.63 pt** — not. So 75 is the largest integer in
-  [10, 100] with `CountColStrips(s) ≤ 1`, and it is the *exact* integer this fixture asserts: the
-  count is 1 at 75 and 2 at 76, so an off-by-one at either end shows up as a different number.
+- **Step 5, the width.** §5.3 runs pagination against the inflated budget `(printable − 0.84) / (s/100)`. One
+  strip needs that budget to hold all 700.56 pt. At **s = 70** it is **705.19 pt** — enough; at s = 71 it is
+  **695.26 pt** — not. So 70 is the largest integer in [10, 100] with `CountColStrips(s) ≤ 1`: the count is 1
+  at 70 and 2 at 71, so an off-by-one at either end shows up as a different number.
 - **Step 6, the height.** `fitToHeight="0"`, so §5.3 step 2's "0 means that axis is unconstrained"
-  applies and `sY = 100`. Step 7's `min(sX, sY)` is therefore 75.
-- **The bands that follow.** At 75 the height budget is 733.8897637795276 / 0.75 = **978.52 pt**,
-  which holds 65 default rows (975 pt) and not 66 (990 pt): bands **1–65** and **66–100**. Two pages,
-  one strip wide — which is what an unconstrained height axis is *for*.
+  applies and `sY = 100`. Step 7's `min(sX, sY)` is therefore 70.
+- **The bands that follow.** At 70 the height budget is **1047.21 pt**, which holds 72 default rows: bands
+  **1–72** and **73–100**. Two pages, one strip wide — which is what an unconstrained height axis is *for*.
 - **Step 3, the breaks.** The file states both
 
   ```
@@ -45,33 +43,27 @@ Six columns (**652.5 pt**) by a hundred rows (1500 pt), `_xlnm.Print_Area` `Reac
   <colBreaks count="1" manualBreakCount="1"><brk id="3" min="0" max="1048575" man="1"/></colBreaks>
   ```
 
-  and fit mode ignores both. Honoured they would give three bands (1–50, 51–65, 66–100) and two
+  and fit mode ignores both. Honoured they would give two bands (1–50, 51–100) and two
   strips (A–C, D–F); the fixture asserts the two bands and the one strip above, so a build that
   forgot §5.3 step 3 cannot pass. `W3005` (info) is raised **once for the sheet** — not once per
   break and not once per print area.
 
 ### Sheet `Unreachable` — step 7
 
-Forty-six columns (**5002.5 pt**) by 490 rows (**7350 pt**), `_xlnm.Print_Area`
+Forty-six columns (**5370.96 pt**) by 490 rows (**7114.8 pt**), `_xlnm.Print_Area`
 `Unreachable!$A$1:$AT$490`, `fitToWidth="1"` and `fitToHeight="1"` — the schema's own defaults,
 stated explicitly.
 
-At the 10 % floor the budgets are the largest the search can offer — 494.4755905511811 / 0.1 =
-**4944.76 pt** and 733.8897637795276 / 0.1 = **7338.90 pt** — and each is short by exactly one entry:
-45 columns are 4893.75 pt and the 46th takes it to 5002.5; 489 rows are 7335 pt and the 490th takes it
-to 7350. So neither axis reaches its target anywhere in [10, 100], step 7 emits
+At the 10 % floor the budgets are the largest the search can offer — **4936.36 pt** by **7330.5 pt**. The rows
+fit and the columns do not, so step 7 emits
 
 ```
-W3014  warn  Fit-to-page target 1x1 unreachable at 10%; emitting 2x2 pages
+W3014  warn  Fit-to-page target 1x1 unreachable at 10%; emitting 2x1 pages
 ```
 
-and the sheet proceeds at s = 10 on strips **A–AS** and **AT**, bands **1–489** and **490** — four
-pages. The two counts in the message are read at the scale the sheet is actually emitted at, so the
-warning and the page map cannot drift apart.
-
-**Why "1 pt short" on purpose.** The margin is one column and one row rather than an order of
-magnitude, so the fixture also pins the floor itself: a search that clamped to 9 %, or that rounded
-the budget, would fit both axes and raise no warning at all.
+and the sheet proceeds at s = 10 on strips **A–AP** and **AQ–AT** — two pages. The two counts in the message
+are read at the scale the sheet is actually emitted at, so the warning and the page map cannot drift apart.
+The texts in this sheet's cells still speak of an older width of the columns; the file is the input and stays.
 
 ## Provenance
 
@@ -115,29 +107,24 @@ like after a user with manual breaks switches Page Setup to "Fit to".
 `tests/Rendlio.Layout.Tests/FitToWidthFixtureTests.cs`, over the model FS-01 builds from the
 committed bytes:
 
-1. `Reached` resolves to scale **75**, one strip A–F, and the count really is 1 at 75 and 2 at 76.
-2. Its bands are rows 1–65 and 66–100 — the unconstrained height axis taking the pages it needs.
+1. `Reached` resolves to scale **70**, one strip A–F, and the count really is 1 at 70 and 2 at 71.
+2. Its bands are rows 1–72 and 73–100 — the unconstrained height axis taking the pages it needs.
 3. `W3005` is raised once, `info`, at the sheet, with FS-03's wording verbatim; no
    `F-LAY-breaks` occurrence is recorded, and neither break cut anything.
-4. `Unreachable` resolves to **10** with strips A–AS, AT and bands 1–489, 490.
-5. `W3014` is raised once, `warn`, with the message above, and the sheet's page map says 4.
+4. `Unreachable` resolves to **10** with strips A–AP, AQ–AT and one band.
+5. `W3014` is raised once, `warn`, with the message above, and the sheet's page map says 2.
 6. `F-LAY-fit` is `rendered` on the first sheet and `approximated` on the second — the two ways
    §5.3 can end — and neither sheet records `F-LAY-scale`, whose branch is step 1's.
-7. Every page carries the search's scale as its emission factor: 0.75 and 0.1. The first sheet's
-   block is 652.5 × 0.75 = 489.375 pt, inside the 494.48 pt body.
+7. Every page carries the search's scale as its emission factor: 0.70 and 0.1. The first sheet's
+   block is 700.56 × 0.70 = 490.392 pt, inside the 494.48 pt body.
 8. The fixture raises exactly those two warnings across both sheets, and the parse raises none.
 
 ## Expectation at this milestone
 
-`expected.ir.json` is the canonical IR (FS-08 §6) of the workbook as laid out today: six pages, each
+`expected.ir.json` is the canonical IR (FS-08 §6) of the workbook as laid out today: four pages, each
 FS-03 §12's layer 1 and the `save`/`clipRect`/`restore` frame, holding **layer 6** (§8's cell
-content) — nine `text` ops for the workbook's nine cells with a value, three on page 1, two each on
-pages 2 and 3 and one each on pages 5 and 6, two of them inside their own §8.10 per-cell clip and
-the other seven provably fitting the rect §8.8 allows them. That split moved when RE-644 landed
-§8.8: a cell whose neighbours hold nothing now paints into their columns, so most of these cells'
-text fits the allowed rect where it used to overrun the cell's own inner box. The fixture declares
-no header and no footer, so layer 8 emits nothing and page 4 — the one page whose slice carries no
-valued cell — is the only body clip here that really is empty. Layers 2 (§7's gridlines) and 5 (§9's
+content): the `text` ops of the workbook's nine cells with a value. The fixture declares no header and no
+footer, so layer 8 emits nothing. Layers 2 (§7's gridlines) and 5 (§9's
 borders) are implemented; this workbook declares neither printed gridlines nor a border, so they
 contribute nothing either. Layer 3 (§12's cell fills) is implemented as well, and this workbook
 declares no filled cell, so it contributes nothing here. Layer 4 holds data bars and sparklines, and

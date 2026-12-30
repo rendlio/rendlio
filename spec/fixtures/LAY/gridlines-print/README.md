@@ -13,8 +13,8 @@ Six A4 portrait sheets over the same block — `B2:E5`, four 48-pt columns by fo
 No sheet states a print area, so §7's body region is §4.2's used range, `A1:E5`: it begins at `A1`,
 and Excel's lines run round the empty first row and column too.
 
-The body origin is the Normal margin corner `(50.4, 54)` pt, so the range's boundaries are
-`x ∈ {50.4, 98.4, 146.4, 194.4, 242.4, 290.4}` and `y ∈ {54, 69, 84, 99, 114, 129}` — every number
+The block stands 0.48 pt in from the margin corner `(50.4, 54)`, so the range's boundaries are
+`x ∈ {50.88, 102.96, 155.04, 207.12, 259.2, 311.28}` and `y ∈ {54.48, 69, 83.52, 98.04, 112.56, 127.08}` — every number
 below is a prefix sum a reader can check by hand.
 
 | sheet | `printOptions` | styling | `line` ops |
@@ -30,8 +30,8 @@ below is a prefix sum a reader can check by hand.
 
 §7 suppresses a gridline "(a) where a border (any style ≠ none, incl. CF borders) paints that edge,
 or (b) where either adjacent cell has an effective fill". `C3`'s four edges are the horizontal edges
-at `y = 84` and `y = 99` over `x ∈ [146.4, 194.4]` and the vertical edges at `x = 146.4` and
-`x = 194.4` over `y ∈ [84, 99]`. Both sheets lose exactly those four, so their **gridline** sets are
+at `y = 83.52` and `y = 98.04` over `x ∈ [155.04, 207.12]` and the vertical edges at `x = 155.04` and
+`x = 207.12` over `y ∈ [83.52, 98.04]`. Both sheets lose exactly those four, so their **gridline** sets are
 identical and only layer 5 tells them apart — which is the point: the two rules are separate
 sentences in §7 and either one alone must be enough.
 
@@ -48,12 +48,12 @@ cell suppresses nothing. This sheet pins both halves at once, and the row and th
 **filled** so that the second half cannot pass by accident:
 
 - Column D is hidden, so the six horizontal edges over it are gone: **24** horizontal ops
-  (6 edge-rows × 4 columns), and D's zero width puts its two boundaries onto `x = 194.4`.
+  (6 edge-rows × 4 columns), and D's zero width puts its two boundaries onto `x = 207.12`.
 - Row 4 is hidden, so the six vertical edges over it are gone: **24** vertical ops
   (4 rows × 6 boundaries).
-- The two horizontal edge-rows that now coincide at `y = 99` — row 3's bottom and row 4's bottom —
+- The two horizontal edge-rows that now coincide at `y = 98.04` — row 3's bottom and row 4's bottom —
   are **both** drawn, four ops each, although row 4 is filled. The two vertical boundaries that
-  coincide at `x = 194.4` are both drawn, although column D is filled.
+  coincide at `x = 207.12` are both drawn, although column D is filled.
 
 The other reading — that an edge *adjacent to* a hidden entry does not exist — would delete both
 members of each coincident pair and leave a gap in the grid where two visible entries meet. A border
@@ -97,7 +97,7 @@ halves of §7 separable.
 
 **None of the geometry is an Excel measurement, and none is needed.** §7 states which edges are
 drawn and §4.2 states the region; the coordinates are those rules over this block, and every number
-in the table above is a prefix sum of 48 pt columns and 15 pt rows from `(50.4, 54)`.
+in the table above is a prefix sum of 52.08 pt columns and 14.52 pt rows from `(50.88, 54.48)`.
 
 **The colour and the width are FS-03 OPEN-5's**, not this fixture's: `LayoutConstants.GridlineRgba`
 = sRGB (0, 0, 0) and `LayoutConstants.GridlineWidthPt` = 0.75 pt. The measurement that settles them
@@ -169,7 +169,7 @@ sparklines, and this workbook states none. Layer 7 — §14's drawing frames —
 nothing here: this workbook anchors no frame.
 
 **Layer 3 is one op here, and where it is not is the point.** Since RE-657 the `Fills` sheet's amber
-appears: a single `fillRect` at `(146.4, 84)` sized `48.12 × 15.12`, `#fff2ccff` — `C3`'s own cell
+appears: a single `fillRect` at `(155.04, 83.52)` sized `52.2 × 14.64`, `#fff2ccff` — `C3`'s own cell
 rect and the 0.12 pt Excel's fills run on to the right and down (FS-03 §12), the sheet's only cell
 whose effective fill paints. It sits after that page's last gridline and before its
 first `text` op, which is §12's layers 2, 3, 6 in order over a page that carries all three, and the

@@ -103,7 +103,7 @@ internal static class RowAutoFixtures
     internal const double TwentyChars = 20.7109375;
 
     /// <summary>What <see cref="TwentyChars"/> resolves to in points.</summary>
-    internal const double TwentyCharsPt = 108.75;
+    internal const double TwentyCharsPt = OnPaper.TwentyCharsPt;
 
     /// <summary>A 40-character column: wide enough that no probe cell wraps at any size in the grid.</summary>
     /// <remarks>

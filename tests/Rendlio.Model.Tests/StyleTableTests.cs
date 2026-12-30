@@ -132,7 +132,6 @@ public sealed class StyleTableTests
         table.Resolve(0).FontId.ShouldBe(0);
         table.Resolve(0).FillId.ShouldBe(0);
         table.Resolve(0).BorderId.ShouldBe(0);
-        table.DefaultFontId.ShouldBe(0);
         table.NormalStyle.ShouldBeNull();
         table.NamedFormats.ShouldBeEmpty();
         table.NumberFormats.ShouldBeEmpty();
@@ -148,90 +147,29 @@ public sealed class StyleTableTests
     }
 
     [Fact]
-    public void The_default_font_is_the_one_the_Normal_style_names()
+    public void The_Normal_style_is_the_first_entry_of_builtinId_zero_whatever_its_name()
     {
-        // §6.1: the cellStyles entry with @builtinId="0" identifies the workbook default font.
+        // §6.1 keys on @builtinId alone, and the schema does not stop a producer writing two.
         StyleTable table = Table(
             [Format()],
             namedFormats: [Format(fontId: 4), Format(fontId: 9)],
-            namedStyles: [new NamedCellStyle("Heading 1", 0, 16), new NamedCellStyle("Normal", 1, 0)]);
-
-        table.NormalStyle.ShouldBe(new NamedCellStyle("Normal", 1, 0));
-        table.DefaultFontId.ShouldBe(9);
-    }
-
-    [Fact]
-    public void Without_a_Normal_style_the_default_font_is_cellStyleXfs_zeros()
-    {
-        // §6.1's own fallback: "if absent, cellStyleXfs[0]'s font is the default".
-        StyleTable table = Table(
-            [Format()],
-            namedFormats: [Format(fontId: 4), Format(fontId: 9)],
-            namedStyles: [new NamedCellStyle("Heading 1", 1, 16)]);
-
-        table.NormalStyle.ShouldBeNull();
-        table.DefaultFontId.ShouldBe(4);
-    }
-
-    [Fact]
-    public void A_Normal_style_pointing_at_nothing_takes_the_absent_branch()
-    {
-        // The reference resolves to no record, so §6.1's "if absent" arm is the honest reading;
-        // the reader reports the dangling @xfId with W2007 (FS-01 OPEN-28).
-        StyleTable table = Table(
-            [Format()],
-            namedFormats: [Format(fontId: 4)],
-            namedStyles: [new NamedCellStyle("Normal", 99, 0)]);
-
-        table.DefaultFontId.ShouldBe(4);
-    }
-
-    [Fact]
-    public void A_workbook_with_no_cellStyleXfs_defaults_to_font_zero()
-    {
-        Table([Format()], namedStyles: [new NamedCellStyle("Normal", 0, 0)]).DefaultFontId.ShouldBe(0);
-    }
-
-    [Fact]
-    public void The_Normal_style_is_matched_on_builtinId_and_not_on_having_a_name()
-    {
-        // §6.1's rule keys on @builtinId alone. A nameless entry is still Normal, and dropping it
-        // for want of a name would take cellStyleXfs[0]'s font instead of the one it names —
-        // silently changing the MDW metrics FS-03 §2 measures (FS-01 OPEN-28).
-        StyleTable table = Table(
-            [Format()],
-            namedFormats: [Format(fontId: 4), Format(fontId: 9)],
-            namedStyles: [new NamedCellStyle(Name: null, 1, 0)]);
+            namedStyles:
+            [
+                new NamedCellStyle("Heading 1", 0, 16),
+                new NamedCellStyle(Name: null, 1, 0),
+                new NamedCellStyle("Normal again", 0, 0),
+            ]);
 
         table.NormalStyle.ShouldBe(new NamedCellStyle(null, 1, 0));
-        table.DefaultFontId.ShouldBe(9);
+        Table([Format()], namedStyles: [new NamedCellStyle("Heading 1", 1, 16)]).NormalStyle.ShouldBeNull();
     }
 
     [Fact]
-    public void A_Normal_style_that_names_no_record_takes_the_absent_branch()
+    public void The_grid_font_is_the_first_font_and_not_the_Normal_styles()
     {
-        // StyleXfId is nullable because "states nothing readable" and "states record 0" are
-        // different documents: reading a malformed cellStyle/@xfId as 0 would silently make Normal
-        // resolve to cellStyleXfs[0] (FS-01 OPEN-28).
-        StyleTable table = Table(
-            [Format()],
-            namedFormats: [Format(fontId: 4), Format(fontId: 9)],
-            namedStyles: [new NamedCellStyle("Normal", StyleXfId: null, 0)]);
-
-        table.NormalStyle.ShouldNotBeNull().StyleXfId.ShouldBeNull();
-        table.DefaultFontId.ShouldBe(4);
-    }
-
-    [Fact]
-    public void The_first_builtinId_zero_entry_is_the_Normal_style()
-    {
-        // §6.1 speaks of "the" Normal style and the schema does not stop a producer writing two.
-        StyleTable table = Table(
-            [Format()],
-            namedFormats: [Format(fontId: 1), Format(fontId: 2)],
-            namedStyles: [new NamedCellStyle("Normal", 0, 0), new NamedCellStyle("Normal again", 1, 0)]);
-
-        table.DefaultFontId.ShouldBe(1);
+        // Measured with workbooks whose first font, Normal style and default cell format name three
+        // different fonts: Excel makes every column as wide as the first font asks (FS-01 §6.1).
+        StyleTable.DefaultFontId.ShouldBe(0);
     }
 
     [Fact]

@@ -245,6 +245,35 @@ public static class FontMeasurement
             StrikeThickness: design.StrikeoutSize / unitsPerEm);
     }
 
+    /// <summary>The measures GDI answers for one resolved font, read from its own tables.</summary>
+    /// <param name="font">The resolved font to measure, as FS-06 §1 produced it.</param>
+    /// <returns>The measures, as ratios of the em.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="font"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="font"/> carries no font bytes.</exception>
+    /// <exception cref="FormatException">The font bytes cannot be read as an sfnt.</exception>
+    public static WindowsFontMetrics ReadWindowsMetrics(ResolvedFont font)
+    {
+        SfntFont face = ReadFace(font);
+        var design = SfntDesignMetrics.Read(face);
+        var widths = SfntHorizontalMetrics.Read(face);
+        var characterMap = SfntCharacterMap.Read(face);
+        double unitsPerEm = design.UnitsPerEm;
+
+        int widest = 0;
+        for (int digit = FirstDigit; digit <= LastDigit; digit++)
+        {
+            widest = Math.Max(widest, widths.AdvanceWidth(characterMap.GlyphId(digit)));
+        }
+
+        int hhea = design.HheaAscender - design.HheaDescender;
+        int leading = Math.Max(0, design.HheaLineGap - (design.WindowsAscent + design.WindowsDescent - hhea));
+        return new WindowsFontMetrics(
+            widest / unitsPerEm,
+            design.WindowsAscent / unitsPerEm,
+            design.WindowsDescent / unitsPerEm,
+            leading / unitsPerEm);
+    }
+
     /// <summary>
     /// The first line of FS-06 §5's default-row-height derivation:
     /// <c>lineHeightPx = ceil(lineHeightPt(normalFontSizePt) × 96 / 72)</c>.
@@ -408,7 +437,7 @@ public static class FontMeasurement
     /// <exception cref="ArgumentNullException"><paramref name="font"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="font"/> carries no font bytes.</exception>
     /// <exception cref="FormatException">The bytes cannot be read as an sfnt.</exception>
-    private static SfntFont ReadFace(ResolvedFont font)
+    internal static SfntFont ReadFace(ResolvedFont font)
     {
         ArgumentNullException.ThrowIfNull(font);
 

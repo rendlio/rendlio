@@ -43,7 +43,7 @@ the wrong way round is unmistakable rather than off by a rounding.
 
 **`@width="0"` is a separate route into step 2 from `@hidden`**, and the FS names both in one
 sentence. It also has to be distinguished from a width that merely *converts* to zero pixels: a
-`@width` of 0.001 is 0 px at MDW 7 but is not the `width="0"` step 2 names, so it is a legitimately
+`@width` of 0.001 is 0 px but is not the `width="0"` step 2 names, so it is a legitimately
 zero-width column and not an occurrence of `F-LAY-col-hidden`. That third case has no column in this
 workbook — it is asserted in `SheetGridTests.A_row_stating_height_zero_is_short_rather_than_hidden`,
 where it sits beside the row-side asymmetry it belongs with.
@@ -119,7 +119,7 @@ assembly (RE-657). See
 [`col-width-mdw/README.md`](../col-width-mdw/README.md#expectation-at-this-milestone).
 
 **The golden states §2.4's zero extent as a gap that is not there.** One US Letter page of 13 ops,
-whose three `text` ops sit at `xPt` **51.9**, **114.9** and **177.9** — columns A, D and F, the three
+whose three `text` ops sit at `xPt` **52.38**, **120.06** and **187.74** — columns A, D and F, the three
 the sheet does not hide. Each step is **63 pt**, exactly one column's width, even though B and C lie
 between the first pair and E between the second: a hidden column occupies an index and no space, so
 the drawn columns close up rather than leaving a gap for it. That is the same fact as assertion 2

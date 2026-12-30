@@ -52,8 +52,8 @@
     `-FailOnOverflow` — is the reading such a sheet does answer.
 
     `-SelfTest` is the control, and it needs no argument and no corpus: `LAY/col-width-mdw` is the
-    fixture whose README works FS-03 §2.2's own example through by hand to 56.25 pt for its stated
-    column and §2.3's derivation to 48 pt for its defaulted one, and both of its cells overflow, so
+    fixture whose README works FS-03 §2.2's own example through by hand to 60.36 pt for its stated
+    column and §2.3's derivation to 52.08 pt for its defaulted one, and both of its cells overflow, so
     both carry a clip. The run either reproduces those two numbers or says which band disagreed.
 
 .NOTES
@@ -271,8 +271,8 @@ if ($SelfTest) {
         $clips = @($ir.pages[0].ops | Where-Object { $_.op -eq 'clipRect' } | Select-Object -Skip 1)
         $widths = @($clips | ForEach-Object { [math]::Round([double] $_.rect.w + (2 * $InsetPt), 4) })
 
-        # LAY/col-width-mdw's README: FS-03 §2.2's worked example is 56.25 pt, §2.3's derivation 48 pt.
-        $expected = @(56.25, 48.0)
+        # LAY/col-width-mdw's README: FS-03 §2.2's worked example is 60.36 pt, §2.3's derivation 52.08 pt.
+        $expected = @(60.36, 52.08)
         if ($widths.Count -ne $expected.Count) {
             Write-Host "FAIL: expected $($expected.Count) clipped cells, read $($widths.Count)"
             exit 1
@@ -283,7 +283,7 @@ if ($SelfTest) {
                 exit 1
             }
         }
-        Write-Host "PASS: LAY/col-width-mdw reads 56.25 pt and 48.00 pt, which is FS-03 §2.2 and §2.3."
+        Write-Host "PASS: LAY/col-width-mdw reads 60.36 pt and 52.08 pt, which is FS-03 §2.2 and §2.3."
         exit 0
     }
     finally {

@@ -48,7 +48,7 @@ namespace Rendlio.Layout.Tests;
 /// </remarks>
 public sealed class LayFixtureGridTests
 {
-    /// <summary>The Normal font every LAY fixture declares (the Calibri row of FS-03 §2.1 step 2).</summary>
+    /// <summary>The grid font every LAY fixture declares.</summary>
     /// <remarks>
     /// That every committed package really declares it is not assumed here: it is pinned per fixture
     /// by <c>Rendlio.Ooxml.Tests.LayoutFixtureTests</c>, which reads <c>cellStyles</c> through to
@@ -59,24 +59,24 @@ public sealed class LayFixtureGridTests
     /// <summary>The Normal size every LAY fixture declares, in points.</summary>
     private const double NormalSizePt = 11.0;
 
-    /// <summary>Excel's MDW for (Calibri, 11, regular) — one row of FS-03 §2.1 step 2's table.</summary>
-    private const int MdwPx = 7;
+    /// <summary>Excel's MDW for (Calibri, 11, regular) on the display of the readings (FS-03 §2.1).</summary>
+    private const int MdwPx = 13;
 
-    /// <summary>§2.3 branch 2's default at MDW 7: <c>8×7+5 = 61 → 64 px → 48 pt</c>.</summary>
-    private const double DerivedDefaultWidthPt = 48.0;
+    /// <summary>§2.3 branch 2's default at MDW 13: <c>8×13+9 = 113 → 120 px → 52.08 pt</c>.</summary>
+    private const double DerivedDefaultWidthPt = 52.08;
 
     [Fact]
-    public void ColWidthMdw_reaches_56_25_points_from_the_committed_bytes()
+    public void ColWidthMdw_reaches_60_36_points_from_the_committed_bytes()
     {
         // §2.2's worked example, end to end: the stored width 10.7109375 is read off the package by
-        // WorksheetReader and lands as 75 px → 56.25 pt. Column B states nothing, so it takes
+        // WorksheetReader and lands as 139 px → 60.36 pt. Column B states nothing, so it takes
         // §2.3 branch 2's derived default in the same grid.
         SheetGrid grid = Measure("LAY/col-width-mdw", columns: 2, rows: 1).Grid;
 
         grid.MdwPx.ShouldBe(MdwPx);
         grid.DefaultColWidthPt.ShouldBe(DerivedDefaultWidthPt);
         grid.Cols.ShouldBe([
-            new ColMetric(1, 56.25, Hidden: false),
+            new ColMetric(1, 60.36, Hidden: false),
             new ColMetric(2, DerivedDefaultWidthPt, Hidden: false),
         ]);
     }
@@ -93,7 +93,7 @@ public sealed class LayFixtureGridTests
         // That provenance is the whole point of asserting it a second time. Every other width in
         // this class comes from a package this project generated to a width this project chose, so
         // the chain is checked against its own input; here the input is Excel's answer, and column 5
-        // lands on **56.25 pt** — §2.2's worked example, reproduced from a width Excel stored rather
+        // lands on **60.36 pt** — §2.2's worked example, reproduced from a width Excel stored rather
         // than from the number the FS prints beside it.
         //
         // There is a golden beside these bytes and it cannot make this assertion: the sheet has no
@@ -104,22 +104,22 @@ public sealed class LayFixtureGridTests
         grid.MdwPx.ShouldBe(MdwPx);
 
         // No @defaultColWidth and no @baseColWidth in Excel's own save, so §2.3 branch 2 derives the
-        // default — the same 48 pt the hand-authored `col-default-base` fixture reaches.
+        // default — the same 52.08 pt the hand-authored `col-default-base` fixture reaches.
         grid.DefaultColWidthPt.ShouldBe(DerivedDefaultWidthPt);
 
         grid.Cols.ShouldBe([
-            new ColMetric(1, 9.0, Hidden: false),
-            new ColMetric(2, 14.25, Hidden: false),
-            new ColMetric(3, 30.0, Hidden: false),
-            new ColMetric(4, 45.75, Hidden: false),
-            new ColMetric(5, 56.25, Hidden: false),
-            new ColMetric(6, 108.75, Hidden: false),
-            new ColMetric(7, 266.25, Hidden: false),
+            new ColMetric(1, 9.6, Hidden: false),
+            new ColMetric(2, 15.24, Hidden: false),
+            new ColMetric(3, 32.16, Hidden: false),
+            new ColMetric(4, 49.08, Hidden: false),
+            new ColMetric(5, 60.36, Hidden: false),
+            new ColMetric(6, 116.76, Hidden: false),
+            new ColMetric(7, 285.96, Hidden: false),
         ]);
     }
 
     [Fact]
-    public void ColDefaultBase_reaches_48_points_from_the_committed_bytes()
+    public void ColDefaultBase_reaches_52_08_points_from_the_committed_bytes()
     {
         // §2.3 branch 2, end to end. The fixture is two absences — no @defaultColWidth, no
         // @baseColWidth — so what is being measured is that the reader hands the builder a
@@ -134,18 +134,18 @@ public sealed class LayFixtureGridTests
     }
 
     [Fact]
-    public void ColDefaultExplicit_reaches_52_5_points_from_the_committed_bytes()
+    public void ColDefaultExplicit_reaches_56_4_points_from_the_committed_bytes()
     {
-        // §2.3 branch 1, end to end: @defaultColWidth="10" → px(10) = 70 → 52.5 pt, with neither
-        // the +5 padding nor the rounding to a multiple of 8 that branch 2 applies. 48 and 52.5
+        // §2.3 branch 1, end to end: @defaultColWidth="10" → px(10) = 130 → 56.4 pt, with neither
+        // the padding nor the rounding to a multiple of 8 that branch 2 applies. 52.08 and 56.4
         // are the two branches' answers, and this fixture and the one above separate them across
         // the whole chain rather than only inside the arithmetic.
         SheetGrid grid = Measure("LAY/col-default-explicit", columns: 2, rows: 1).Grid;
 
-        grid.DefaultColWidthPt.ShouldBe(52.5);
+        grid.DefaultColWidthPt.ShouldBe(56.4);
         grid.Cols.ShouldBe([
-            new ColMetric(1, 52.5, Hidden: false),
-            new ColMetric(2, 52.5, Hidden: false),
+            new ColMetric(1, 56.4, Hidden: false),
+            new ColMetric(2, 56.4, Hidden: false),
         ]);
     }
 
@@ -155,21 +155,21 @@ public sealed class LayFixtureGridTests
         // §2.4, end to end, and the one fixture whose answer depends on the ORDER the reader
         // returns the spans in. The package states a span covering E:F at width 255 and then two
         // narrower spans, one per column, that must win; a reader that sorted or de-duplicated the
-        // spans would give column 6 the width 1338.75 pt instead of 63 pt, and column 5 a width
+        // spans would give column 6 the width 1438.2 pt instead of 67.68 pt, and column 5 a width
         // instead of 0. That is exactly what a hand-built model cannot catch.
         SheetGrid grid = Measure("LAY/col-hidden-outline", columns: 6, rows: 1).Grid;
 
         grid.Cols.ShouldBe([
-            new ColMetric(1, 63.0, Hidden: false),
+            new ColMetric(1, 67.68, Hidden: false),
             new ColMetric(2, 0.0, Hidden: true),
             new ColMetric(3, 0.0, Hidden: true),
-            new ColMetric(4, 63.0, Hidden: false),
+            new ColMetric(4, 67.68, Hidden: false),
             new ColMetric(5, 0.0, Hidden: true),
-            new ColMetric(6, 63.0, Hidden: false),
+            new ColMetric(6, 67.68, Hidden: false),
         ]);
 
         // Stated as the thing it is not, so the tie-break cannot pass by coincidence.
-        grid.Cols.ShouldAllBe(column => column.WidthPt != 1338.75);
+        grid.Cols.ShouldAllBe(column => column.WidthPt != 1438.2);
     }
 
     [Fact]
@@ -182,11 +182,11 @@ public sealed class LayFixtureGridTests
         // that @hidden was read.
         (Sheet sheet, SheetGrid grid) = Measure("LAY/row-heights", columns: 1, rows: 6);
 
-        grid.DefaultRowHeightPt.ShouldBe(15.0);
+        grid.DefaultRowHeightPt.ShouldBe(14.52);
         grid.Rows.ShouldBe([
-            new RowMetric(1, 30.0, Hidden: false, AutoGrown: false),
-            new RowMetric(2, 24.0, Hidden: false, AutoGrown: false),
-            new RowMetric(3, 15.0, Hidden: false, AutoGrown: false),
+            new RowMetric(1, 29.88, Hidden: false, AutoGrown: false),
+            new RowMetric(2, 23.88, Hidden: false, AutoGrown: false),
+            new RowMetric(3, 14.52, Hidden: false, AutoGrown: false),
             new RowMetric(4, 0.0, Hidden: true, AutoGrown: false),
             new RowMetric(5, 0.0, Hidden: true, AutoGrown: false),
             new RowMetric(6, 0.0, Hidden: true, AutoGrown: false),
@@ -215,11 +215,11 @@ public sealed class LayFixtureGridTests
         // The resolved face is handed in rather than resolved from the parsed styles because
         // SheetGridBuilder takes it as a parameter: FS-06 owns resolution and FS-03 §2.1 consumes
         // the result. Carlito is what FS-06 §3 substitutes for Calibri, and it is the face every
-        // measured expectation in this project is taken over (MdwCalibrationTests).
+        // measured expectation in this project is taken over.
         SheetGrid grid = SheetGridBuilder.Build(
             sheet,
             new CellRange(new CellRef(1, 1), new CellRef(rows, columns)),
-            MdwCalibrationTests.Font(requested: NormalFamily, used: "Carlito"),
+            GridFonts.Font(requested: NormalFamily, used: "Carlito"),
             NormalSizePt,
             new ReportBuilder(WarningMessageTable.Empty));
 

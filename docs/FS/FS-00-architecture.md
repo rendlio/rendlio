@@ -138,7 +138,7 @@ compares the declaration against the tree rather than against a number. Second, 
 |---|---|
 | Canonical length unit | **points** (`double`), 1 pt = 1/72 in. All IR geometry, page sizes, font sizes in pt. |
 | EMU conversion | `pt = emu / 12700.0` (drawings, chart positions) |
-| Pixel math | Column-width (MDW) math is defined at **96 dpi**; convert `pt = px * 0.75` at the last step (FS-03) |
+| Pixel math | Columns and rows are whole pixels of a **600 dpi** printer, 0.12 pt each, as Excel's PDF export has them (FS-03 §2, §3) |
 | Excel column width | stored as 1/256 of Normal-font MDW characters — formulas in FS-03 §2 |
 | Row height | stored directly in points |
 | Page coordinates | origin **top-left**, +x right, +y down, in pt |

@@ -46,8 +46,6 @@ public sealed class Fs06Open2ProbeEvidenceTests
 
     private const string Fs06 = "docs/FS/FS-06-fonts-text.md";
 
-    private const string Fs03 = "docs/FS/FS-03-layout-print.md";
-
     private const string FixtureReadme = "spec/fixtures/TXT/default-row-height-excel-sweep/README.md";
 
     private const string Driver = "tools/oracle-probe/fs06-open-2.ps1";
@@ -350,16 +348,15 @@ public sealed class Fs06Open2ProbeEvidenceTests
     }
 
     [Fact]
-    public void Both_FS_modules_and_the_probe_README_point_at_the_evidence()
+    public void FS06_and_the_probe_README_point_at_the_evidence()
     {
         // A record nothing links to is a record nobody reads. FS-06 §5 and its OPEN-2 row are what
-        // sent a reader here; FS-03's OPEN-3 shares the padding and therefore the evidence; and
-        // `tools/oracle-probe/README.md` is the index of which decisions have been measured at all.
+        // sent a reader here, and `tools/oracle-probe/README.md` is the index of which decisions have been measured at all.
         Normalised(TextRepoPaths.Doc(Fs06)).ShouldContain(
             Fixture,
             customMessage: $"{Fs06} no longer names the fixture the OPEN-2 sweep is committed as.");
 
-        foreach (string document in new[] { Fs06, Fs03, "tools/oracle-probe/README.md", FixtureReadme })
+        foreach (string document in new[] { Fs06, "tools/oracle-probe/README.md", FixtureReadme })
         {
             Normalised(TextRepoPaths.Doc(document)).ShouldContain(
                 "FS-06-open-2-row-padding",

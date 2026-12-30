@@ -73,10 +73,10 @@ internal static class PaginationFixtures
     internal static IReadOnlyList<string> All =>
         [Centering, FitToWidth, ManualBreaks, OversizeColumn, PageOrder, PaginationBasic, TitlesRepeat];
 
-    /// <summary>A 20-character column as §2.2's reverse formula stores it: 145 px, 108.75 pt at MDW 7.</summary>
+    /// <summary>A 20-character column as §2.2's reverse formula stores it: 116.76 pt on paper.</summary>
     internal const double TwentyChars = 20.7109375;
 
-    /// <summary>A 10-character column — FS-03 §2.2's own worked example: 75 px, 56.25 pt.</summary>
+    /// <summary>A 10-character column — FS-03 §2.2's own worked example: 60.36 pt on paper.</summary>
     internal const double TenChars = 10.7109375;
 
     /// <summary>
@@ -86,11 +86,11 @@ internal static class PaginationFixtures
     /// </summary>
     internal const double OversizeChars = 152.4;
 
-    /// <summary>What <see cref="OversizeChars"/> resolves to in points at MDW 7.</summary>
-    internal const double OversizeWidthPt = 800.25;
+    /// <summary>What <see cref="OversizeChars"/> is on paper.</summary>
+    internal const double OversizeWidthPt = 859.44;
 
-    /// <summary>What <see cref="TwentyChars"/> resolves to in points at MDW 7.</summary>
-    internal const double TwentyCharsPt = 108.75;
+    /// <summary>What <see cref="TwentyChars"/> is on paper.</summary>
+    internal const double TwentyCharsPt = OnPaper.TwentyCharsPt;
 
     /// <summary>The <c>@defaultRowHeight</c> every sheet states.</summary>
     internal const double DefaultRowHeightPt = 15.0;
@@ -119,11 +119,11 @@ internal static class PaginationFixtures
 
     /// <summary>The scale FS-03 §5.3 step 5 settles on for <see cref="FitToWidth"/>'s first sheet.</summary>
     /// <remarks>
-    /// Six 108.75 pt columns are 652.5 pt. At <b>75</b> the budget is 494.4755905511811 / 0.75 =
-    /// 659.3 pt and they are one strip; at 76 it is 650.63 pt and column F opens a second. So 75 is
+    /// Six 116.76 pt columns are 700.56 pt. At <b>70</b> the budget is (494.476 − 0.84) / 0.70 =
+    /// 705.19 pt and they are one strip; at 71 it is 695.26 pt and column F opens a second. So 70 is
     /// the largest integer in [10, 100] with <c>CountColStrips(s) ≤ 1</c>, and there is no other.
     /// </remarks>
-    internal const int ReachedScalePercent = 75;
+    internal const int ReachedScalePercent = 70;
 
     /// <summary>The sheets a fixture declares, in workbook order, as FS-01 would build them.</summary>
     /// <param name="fixture">One of <see cref="All"/>.</param>
@@ -252,7 +252,7 @@ internal static class PaginationFixtures
 
         Centering =>
         [
-            // Three 108.75 pt columns (326.25 pt) and ten default rows (150 pt): one page per sheet,
+            // Three 116.76 pt columns and ten default rows (145.2 pt): one page per sheet,
             // and the block's offset is the only thing that differs between the four.
             CenteringSheet("HCentered", 0, horizontal: true, vertical: false),
             CenteringSheet("VCentered", 1, horizontal: false, vertical: true),
@@ -262,11 +262,12 @@ internal static class PaginationFixtures
 
         FitToWidth =>
         [
-            // Six 108.75 pt columns (652.5 pt) and a hundred default rows (1500 pt), fitToWidth=1 and
-            // fitToHeight=0. Step 5 searches the width alone: 75 is the largest integer whose budget
-            // (659.3 pt) holds all six, and 76's (650.63) does not — one strip. Step 6 leaves the
-            // height unconstrained, so the 978.52 pt budget at 75 cuts rows 1–65 (975 pt; 66 rows
-            // would be 990) and 66–100: two bands, two pages. Both manual breaks are in the file and
+            // Six 116.76 pt columns (700.56 pt) and a hundred default rows (1452 pt), fitToWidth=1 and
+            // fitToHeight=0. Step 5 searches the width alone: 70 is the largest integer whose budget
+            // (705.19 pt) holds all six, and 71's (695.26) does not — one strip. Step 6 leaves the
+            // height unconstrained, so the 1047.21 pt budget at 70 cuts rows 1–72 (1045.44 pt) and
+            // 73–100: two bands, two pages. The cells' own texts tell of an older reading of the grid
+            // and stay, because the file is the input. Both manual breaks are in the file and
             // both are dropped (step 3, W3005) — honoured they would give two strips and three bands.
             Worksheet(
                 "Reached",
@@ -287,10 +288,10 @@ internal static class PaginationFixtures
                     ColumnBreaks = [new PageBreak(Id: 3, Min: 0, Max: 1048575, Manual: true)],
                 }),
 
-            // 46 columns (5002.5 pt) by 490 rows (7350 pt), fitToWidth=1 and fitToHeight=1. At the
-            // 10 % floor the budgets are their largest — 4944.76 × 7338.9 pt — and both are still
-            // short by one entry: columns A-AS then AT, rows 1-489 then 490. So step 7 emits W3014
-            // and proceeds at 10 on 2 × 2 = four pages.
+            // 46 columns (5370.96 pt) by 490 rows (7114.8 pt), fitToWidth=1 and fitToHeight=1. At the
+            // 10 % floor the budgets are their largest — 4936.36 × 7330.5 pt — and the columns are
+            // still too many: A-AP, then the last four. So step 7 emits W3014 and proceeds at 10 on
+            // two pages.
             Worksheet(
                 "Unreachable",
                 index: 1,

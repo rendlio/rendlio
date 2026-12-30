@@ -9,8 +9,8 @@ namespace Rendlio.Layout.Tests;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>One synthetic grid, stated here and nowhere else.</b> Twenty columns of 56.25 pt and rows of
-/// 20 pt, the same numbers <c>LAY/drawing-extent</c>'s package states — so the fixture and this
+/// <b>One synthetic grid, stated here and nowhere else.</b> Twenty columns of 60.36 pt and rows of
+/// 19.92 pt, the same numbers <c>LAY/drawing-extent</c>'s package states — so the fixture and this
 /// class agree by construction on what <c>colX</c> and <c>rowY</c> are, and the fixture's
 /// assertions are this arithmetic applied to real markup rather than a second copy of it.
 /// </para>
@@ -22,8 +22,8 @@ namespace Rendlio.Layout.Tests;
 /// </remarks>
 public sealed class AnchorGeometryTests
 {
-    private const double ColumnPt = 56.25;
-    private const double RowPt = 20.0;
+    private const double ColumnPt = OnPaper.TenCharsPt;
+    private const double RowPt = 19.92;
     private const double Emu = 12700.0;
 
     /// <summary>FS-00 §6's conversion, at the two ends and at a value with no exact quotient.</summary>
@@ -61,11 +61,11 @@ public sealed class AnchorGeometryTests
             Position: null,
             new EmuVector(1_428_750, 762_000)));
 
-        // colX(3) = 2 x 56.25 = 112.5, plus 9525/12700 = 0.75.
-        rect.X.ShouldBe(113.25, 1e-9);
+        // colX(3) = 2 x 60.36 = 120.72, plus 9525/12700 = 0.75.
+        rect.X.ShouldBe(121.47, 1e-9);
 
-        // rowY(4) = 3 x 20 = 60, plus 19050/12700 = 1.5.
-        rect.Y.ShouldBe(61.5, 1e-9);
+        // rowY(4) = 3 x 19.92 = 59.76, plus 19050/12700 = 1.5.
+        rect.Y.ShouldBe(61.26, 1e-9);
         rect.W.ShouldBe(112.5, 1e-9);
         rect.H.ShouldBe(60.0, 1e-9);
     }
@@ -425,7 +425,7 @@ public sealed class AnchorGeometryTests
             LayoutEngineRun.NormalSizePt);
 
     /// <summary>
-    /// The synthetic grid: every column <paramref name="widthChars"/> wide, every row 20 pt, with
+    /// The synthetic grid: every column <paramref name="widthChars"/> wide, every row a stated 20 pt, with
     /// at most one of each hidden.
     /// </summary>
     private static Sheet Sheet(double widthChars = 10.7109375, int hiddenColumn = 0, int hiddenRow = 0)
@@ -446,12 +446,12 @@ public sealed class AnchorGeometryTests
         }
 
         List<Row> rows = hiddenRow > 0
-            ? [new Row(hiddenRow, RowPt, Hidden: true, CustomHeight: false, StyleXf: 0, CustomFormat: false, OutlineLevel: 0, Cells: [])]
+            ? [new Row(hiddenRow, 20.0, Hidden: true, CustomHeight: false, StyleXf: 0, CustomFormat: false, OutlineLevel: 0, Cells: [])]
             : [];
 
         return TestSheets.Of(rows) with
         {
-            Format = new SheetFormat(RowPt, CustomHeight: true, null, null, ZeroHeight: false),
+            Format = new SheetFormat(20.0, CustomHeight: true, null, null, ZeroHeight: false),
             Columns = columns,
         };
     }

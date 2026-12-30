@@ -1,88 +1,55 @@
+using System.Text;
 using Rendlio.Model;
 using Rendlio.NumberFormats;
 using Rendlio.Ooxml;
 using Rendlio.Report;
 using Rendlio.Text;
+using CellValue = Rendlio.Model.CellValue;
 
 namespace Rendlio.Layout;
 
 /// <summary>
-/// FS-03 §3.2 steps 2 and 3 over the §8 cell pass itself — one cell laid out as the page will lay
-/// it out, and the three numbers §3.2 reads off the result.
+/// FS-03 §3.2's measurement over the workbook's own fonts and over the §8 cell pass: how high one line of
+/// a font is, and how many lines a cell's text is divided into.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>The §8 pass and not a second measurement of it.</b> Step 3's <c>contentH</c> is stated in
-/// three sections' terms — §8.5's line count "at the cell's inner width", §8.6 step 2's <c>h′</c>,
-/// and §8.6's <c>clusters × lineHeight</c> for a stacked cell — and every one of those is a
-/// consequence of decisions §8 makes on the way to drawing the cell: FS-02's display, §17's width
-/// rules, §8.4's indent, §8.5's fill. A pass that re-derived them would be a second arithmetic free
-/// to disagree with the one the page draws, and the row height and the block inside it would drift
-/// apart. So this asks <see cref="CellContentLayout"/> and reads <see cref="CellContent.LineCount"/>,
-/// <see cref="CellContent.RotatedHeightPt"/> and <see cref="CellContent.StackedHeightPt"/> — the
-/// three members that record already exists to publish, each documented as §3.2's.
+/// <b>The lines are §8's and the heights are Excel's.</b> The division into lines comes from
+/// <see cref="CellContentLayout"/>, the pass that draws the cell, so a row and the text in it cannot
+/// disagree about the number of lines. A line's height comes from <see cref="ExcelFonts"/>, in whole pixels
+/// of the display Excel fitted the row on.
 /// </para>
 /// <para>
-/// <b>Its own accumulator, and its own shaper over the conversion's resolver.</b> Every cell this
-/// measures is a cell §12's layer 6 lays out again, per page, on the run's own report — so a
-/// measuring pass sharing that report would double every FS-02 diagnostic, every §8.2 alignment
-/// occurrence and every FS-06 §6.7 missing-glyph entry the cells earn. The duplicates go to a
-/// second <see cref="ReportBuilder"/> over the run's own <see cref="ReportBuilder.Messages"/> and
-/// are dropped; what this pass alone decides — <c>F-LAY-row-auto</c> — is recorded by
-/// <see cref="RowAutoHeight"/> on the run's.
+/// <b>Its own accumulator and its own shaper.</b> Every cell measured here is laid out again on its page, on
+/// the run's own report; the entries of the measurement are dropped, or each would be there twice. The
+/// resolver is the conversion's, so the faces keep one numbering.
 /// </para>
 /// <para>
-/// <b>The resolver is shared and the shaper is not.</b> FS-06 §1's resolver memoises, so a face is
-/// resolved once for the conversion however many passes ask for it: its substitutions and its
-/// <c>IrFontId</c>s stay one numbering, which is what keeps the IR's <c>fonts[]</c> the table
-/// FS-08 §3 defines. The shaper is per-report — it writes §6.7's per-cell entries at the moment it
-/// shapes — so this pass owns one of its own, and that one's
-/// <see cref="TextShaper.Usage"/> is discarded on purpose: FS-06 §11.1's union is over the gids the
-/// document <em>draws</em>, and a row measurement draws nothing. <see cref="TextShaper.Measure"/>'s
-/// own remarks make the same point for the same reason.
-/// </para>
-/// <para>
-/// <b>The ordinary cell never reaches that layout, and that is a proof rather than an
-/// optimisation.</b> <see cref="CannotRaise"/> decides it from the alignment, the font and FS-02's
-/// display alone — no shaping, no §8 pass — and the cells it excludes are exactly the ones that can
-/// neither trigger §3.2 nor raise its maximum. It matters twice over: a §8 layout per cell of every
-/// auto-height row would lay a workbook out twice, and FS-06 §1's script-fallback reporting is per
-/// <em>hop</em> rather than per face (the resolver is shared, so those occurrences reach the run's
-/// report from either pass), so a measurement of a cell that cannot matter would inflate
-/// <c>F-TXT-resolution</c> for a page that shapes the same text once. What is left measured is
-/// §3.2's own subject: wrapped cells, rotated cells, cells with a hard LF, and cells whose font is
-/// taller than the row. For those — and only where the text needs a §6.4 hop at all — the fallback
-/// occurrences <em>are</em> counted twice. That is the same deviation FS-02 §17 rule 2's own width
-/// measurement already carries, which
-/// <c>CellContentLayoutTests.The_measurement_that_decides_the_hash_still_reports_the_families_the_page_never_shows</c>
-/// documents and which RE-970 owns; the fix is <c>FontResolver</c>'s, because suppressing §1's
-/// report for a measurement without also suppressing the memo would lose the row for a later cell
-/// that <em>does</em> draw the family.
-/// </para>
-/// <para>
-/// <b>Disposable</b>, because the shaper it owns holds HarfBuzz faces. One instance per
-/// <see cref="ILayoutEngine.Layout"/> call, used by the single-threaded pagination walk; the caller
-/// that builds it disposes it.
+/// Disposable, because the shaper holds HarfBuzz faces. One instance per <see cref="ILayoutEngine.Layout"/>.
 /// </para>
 /// </remarks>
 internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
 {
+    /// <summary>What Excel adds to the height of text turned by an angle, in display pixels.</summary>
+    private const int TurnedPaddingPx = 11;
+
+    /// <summary>What Excel adds to the height of stacked text, in display pixels.</summary>
+    private const int StackedPaddingPx = 2;
+
     private readonly TextShaper _shaper;
     private readonly CellFonts _fonts;
     private readonly CellDisplayFormatter _display;
     private readonly CellContentLayout _cells;
     private readonly CheckpointCounter? _checkpoints;
+    private readonly PrintedGrid _printed;
+    private readonly Dictionary<int, (WindowsTextWidths Text, double Digit)> _widths = [];
     private bool _disposed;
 
     /// <summary>Builds the seam over one conversion's inputs, culture and date system.</summary>
-    /// <param name="inputs">The engine's inputs — styles, the Normal face and size, and the FS-06 §1 resolver.</param>
+    /// <param name="inputs">The engine's inputs: styles, the grid font, and the FS-06 §1 resolver.</param>
     /// <param name="culture">The render culture (<see cref="RenderOptions.Culture"/>).</param>
     /// <param name="dateSystem">The workbook's date system.</param>
-    /// <param name="report">
-    /// The run's accumulator. It is read for its <see cref="ReportBuilder.Messages"/> and never
-    /// written to: what this pass records goes to the second accumulator built here, and
-    /// <c>F-LAY-row-auto</c> is <see cref="RowAutoHeight"/>'s to write on the run's own.
-    /// </param>
+    /// <param name="report">The run's accumulator; read for its <see cref="ReportBuilder.Messages"/> and never written to.</param>
     /// <exception cref="ArgumentNullException">A reference argument is <see langword="null"/>.</exception>
     internal AutoHeightCells(
         LayoutInputs inputs,
@@ -102,6 +69,18 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
         _checkpoints = inputs.Governor is { } governor
             ? CheckpointCounter.PerRow(governor, PipelineStage.Layout)
             : null;
+        _printed = PrintedGrid.For(inputs.NormalFace, inputs.NormalSizePt);
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// By the family's name and without resolving it: an empty cell's font decides a row height too, and a
+    /// face resolved for it would stand in the document's <c>fonts[]</c> with nothing drawn in it.
+    /// </remarks>
+    public ExcelLine? Line(int fontId)
+    {
+        CellFont font = _fonts.Of(fontId);
+        return LineOf(font.Key, font.SizePt, font.VertAlign);
     }
 
     /// <inheritdoc/>
@@ -111,114 +90,173 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         _checkpoints?.Advance();
 
-        var location = ReportLocation.ForCell(site.Sheet.Name, site.Cell.Ref.ToA1());
+        CellAlignment alignment = site.Format.Alignment;
+        if ((site.Cell.Value as CellValue.Text)?.Value is not RichText text)
+        {
+            // Of everything that is no text, only what is turned asks for more than a line of its font.
+            string shown = alignment.TextRotation == 0 ? string.Empty : Shown(site);
+            if (shown.Length == 0)
+            {
+                return null;
+            }
 
-        // FS-02 before FS-06, and not only for the pruning below: a cell that displays nothing
-        // resolves no font in the §8 pass either, and resolving one here would put a family in the
-        // IR's fonts[] (FS-08 §3) that no op on any page addresses.
-        //
-        // A cell that survives CannotRaise has its display formatted a SECOND time inside
-        // CellContentLayout.Layout, because that pass takes a cell and not a display. Both writes
-        // go to the dropped accumulator so the report is unaffected, and it is one number format
-        // on a path that is already laying the cell out twice — but it is a real cost and is
-        // stated rather than left to be rediscovered. Threading the display through Layout would
-        // widen §8's signature for §3.2's benefit alone.
+            text = RichText.Plain(shown);
+        }
+
+        CellFont font = _fonts.Of(site.Format.FontId);
+        bool wraps = CellContentLayout.WrapApplies(alignment);
+
+        // The tallest font of each stretch between two line feeds; without wrapping there is one stretch.
+        List<ExcelLine> stretches = Stretches(text, font, wraps);
+        ExcelLine tallest = stretches.MaxBy(static line => line.HeightPx);
+
+        if (alignment.TextRotation != 0)
+        {
+            return Turned(site, font, text, stretches.Count, tallest);
+        }
+
+        // A column with no width divides nothing: only the text's own line feeds count there.
+        int lines = wraps && site.WidthPt > 0.0
+            ? Math.Max(stretches.Count, _cells.Layout(Fitting(site))?.LineCount ?? 1)
+            : stretches.Count;
+
+        return new AutoHeightCell(
+            stretches.Sum(static line => line.HeightPx) + ((lines - stretches.Count) * tallest.HeightPx),
+            stretches.Max(static line => line.DescentPx),
+            OnBaseline: alignment.Vertical == VerticalAlignment.Bottom);
+    }
+
+    /// <summary>The characters a number, a date, a boolean or an error shows.</summary>
+    private string Shown(CellSite site)
+    {
         CellDisplay display = _display.Display(
             site.Cell.Value,
             site.Format,
             site.Errors,
-            location,
+            ReportLocation.ForCell(site.Sheet.Name, site.Cell.Ref.ToA1()),
             site.Sheet.ShowZeros);
-        if (!display.IsVisible)
+        return string.Concat(display.Segments.OfType<OutText>().Select(static segment => segment.Text));
+    }
+
+    /// <summary>The cell with the fill Excel divides its text by when it fits the row.</summary>
+    private CellSite Fitting(CellSite site)
+    {
+        var location = ReportLocation.ForCell(site.Sheet.Name, site.Cell.Ref.ToA1());
+        return site with
         {
-            return null;
-        }
-
-        // Step 2, at the cell font's own size. Not the size §8.7 may have shrunk to: §8.7's own
-        // sentence is that shrink-to-fit "never changes row height", and §3.2's closing paragraph
-        // says it from this side.
-        CellFont font = _fonts.Of(site.Format.FontId);
-        double lineHeightPt = _fonts.MetricsOf(_fonts.Resolve(font.Key, location)).LineHeightPt(font.SizePt);
-
-        if (CannotRaise(site, display, lineHeightPt))
-        {
-            return null;
-        }
-
-        // Step 1's "has a display string" in full — a display §17's width rules emptied, and a
-        // stacked cell whose text FS-06 §6.1 filtered away, both lay out to nothing.
-        // The row grows to the whole of a turned value, so it is measured before §8.1 may replace it.
-        CellContent? content = _cells.Layout(site, measuresRow: true);
-        if (content is null)
-        {
-            return null;
-        }
-
-        // Step 3's three readings of contentH, in the order that makes each one's condition its own:
-        // a stacked cell is not divided into lines at all (§8.6), an angled one is measured by its
-        // rotated bounding box, and everything else is `lines × lineHeightPt` — which is also the
-        // plain cell's `1 × lineHeightPt`, since §8.5 always yields at least one line.
-        double contentHeightPt = content.StackedHeightPt
-            ?? content.RotatedHeightPt
-            ?? (content.LineCount * lineHeightPt);
-
-        return new AutoHeightCell(
-            lineHeightPt,
-            contentHeightPt,
-            Divides: content.StackedHeightPt is null && content.LineCount > 1);
+            DisplayFill = new LineFill(
+                _printed.FittingWidthPx(site.WidthPt),
+                runs => runs.Sum(run => WidthPx(run, location)),
+                Cell: true),
+        };
     }
 
     /// <summary>
-    /// Whether this cell can neither trigger §3.2 nor raise its maximum — so that measuring it
-    /// could not change the row's height whatever the answer came out as.
+    /// A run's width as Excel counts it on the display: the advance of each character in whole pixels, one
+    /// after the other.
     /// </summary>
-    /// <param name="site">The cell, with the row's base height.</param>
-    /// <param name="display">FS-02's display for it.</param>
-    /// <param name="lineHeightPt">Step 2's line height for its font.</param>
-    /// <returns>Whether the cell can be skipped.</returns>
     /// <remarks>
-    /// <para>
-    /// <b>The four trigger arms, and step 5's maximum, taken together.</b> A cell that does not
-    /// wrap (§8.5's trigger, <see cref="CellContentLayout.WrapApplies"/>), states no rotation and
-    /// carries no hard LF is divided into exactly one line by §8.5, so step 3 gives it
-    /// <c>contentH = 1 × lineHeightPt</c> and step 4 gives it
-    /// <c>need = RoundUpToMultipleOf(lineHeightPt + 1.5, 0.75)</c>. When that need is already
-    /// inside the base, step 5's maximum cannot move — and the fourth trigger arm ("a font whose
-    /// single-line height exceeds the base height") cannot fire either, since
-    /// <c>lineHeightPt &lt; lineHeightPt + 1.5 ≤ need ≤ base</c>. So the cell is provably inert and
-    /// the section's answer is the same with it and without it.
-    /// </para>
-    /// <para>
-    /// <b>The LF test is on FS-02's display and is deliberately one-sided.</b> §17's width rules
-    /// run after this and can only <em>remove</em> a break — rule 3's <c>#</c> repeats and the fill
-    /// paragraph's copies carry none — so a display with an LF is measured in full and may turn out
-    /// to be one line, while a display without one cannot become two. Rich text needs no separate
-    /// test: FS-02 §12 rule 3 makes the display exactly the concatenation of the runs, which is
-    /// what these segments are.
-    /// </para>
+    /// The advances are the named font's (<see cref="ExcelFont.AdvancePx"/>), whatever font is drawn, so that the
+    /// row gets the lines Excel gives it. A character outside the table is taken from the drawn font, in the size
+    /// at which its digits are as wide as the named font's.
     /// </remarks>
-    private static bool CannotRaise(CellSite site, CellDisplay display, double lineHeightPt)
+    private double WidthPx(StyledRun run, ReportLocation location)
     {
-        CellAlignment alignment = site.Format.Alignment;
-        if (CellContentLayout.WrapApplies(alignment) || alignment.TextRotation != 0)
+        ResolvedFont face = _fonts.Resolve(run.Font, location);
+        ExcelFont named = ExcelFonts.Of(face);
+        if (!_widths.TryGetValue(face.IrFontId, out (WindowsTextWidths Text, double Digit) drawn))
         {
-            return false;
+            drawn = (WindowsTextWidths.Read(face), FontMeasurement.ReadWindowsMetrics(face).MaxDigitAdvance);
+            _widths.Add(face.IrFontId, drawn);
         }
 
-        if (GridMath.AutoHeightNeedPt(lineHeightPt) > site.HeightPt + LayoutConstants.Eps)
+        double em = ExcelFont.EmPx(run.SizePt, PrintedGrid.DisplayDpi);
+        double scaled = drawn.Digit > 0.0 ? em * named.Digit / drawn.Digit : em;
+        int width = 0;
+        foreach (Rune character in run.Text.EnumerateRunes())
         {
-            return false;
+            width += named.AdvancePx(character.Value, run.SizePt) ?? drawn.Text.AdvancePx(character.Value, scaled);
         }
 
-        foreach (OutSegment segment in display.Segments)
+        return width;
+    }
+
+    /// <summary>Angled text by the box around it, stacked text by the number of its characters.</summary>
+    private AutoHeightCell? Turned(CellSite site, CellFont font, RichText text, int lines, ExcelLine line)
+    {
+        if (CellContentLayout.AngledRotation(site.Format.Alignment) is not int angle)
         {
-            if (segment is OutText text && text.Text.Contains(CellLines.HardBreak, StringComparison.Ordinal))
+            return _cells.Layout(site) is { StackedHeightPt: not null } stacked
+                ? new AutoHeightCell((stacked.LineCount * line.HeightPx) + StackedPaddingPx, 0, OnBaseline: false)
+                : null;
+        }
+
+        // The longest stretch between two line feeds; an angled cell is divided nowhere else (§8.6 step 1).
+        var location = ReportLocation.ForCell(site.Sheet.Name, site.Cell.Ref.ToA1());
+        double widest = 0.0;
+        double width = 0.0;
+        foreach (RichRun run in text.Runs)
+        {
+            string[] parts = run.Text.Split(CellLines.HardBreak);
+            for (int part = 0; part < parts.Length; part++)
             {
-                return false;
+                width = (part == 0 ? width : 0.0) + WidthPx(CellFonts.Run(parts[part], font, null, run.Props), location);
+                widest = Math.Max(widest, width);
             }
         }
 
-        return true;
+        double radians = Math.Abs(angle) * Math.PI / 180.0;
+        double heightPx = (widest * Math.Sin(radians))
+            + (lines * (ExcelFont.EmPx(font.SizePt, PrintedGrid.DisplayDpi) + 1) * Math.Cos(radians))
+            + TurnedPaddingPx;
+        return new AutoHeightCell((int)Math.Min(int.MaxValue, Math.Floor(heightPx + 0.5)), 0, OnBaseline: false);
+    }
+
+    private static List<ExcelLine> Stretches(RichText text, CellFont font, bool wraps)
+    {
+        ExcelLine own = LineOf(font.Key, font.SizePt, font.VertAlign);
+        List<ExcelLine> stretches = [own];
+        foreach (RichRun run in text.Runs)
+        {
+            ExcelLine line = run.Props is null ? own : LineOf(run, font);
+            string[] parts = wraps ? run.Text.Split(CellLines.HardBreak) : [run.Text];
+            for (int part = 0; part < parts.Length; part++)
+            {
+                if (part > 0)
+                {
+                    stretches.Add(own);
+                }
+
+                if (parts[part].Length > 0 && line.HeightPx > stretches[^1].HeightPx)
+                {
+                    stretches[^1] = line;
+                }
+            }
+        }
+
+        return stretches;
+    }
+
+    private static ExcelLine LineOf(RichRun run, CellFont font)
+    {
+        StyledRun styled = CellFonts.Run(run.Text, font, null, run.Props);
+        return LineOf(styled.Font, styled.SizePt, styled.VertAlign);
+    }
+
+    /// <summary>One line of a font; raised text makes it higher and lowered text deeper.</summary>
+    /// <remarks>The two shares of the em are within a pixel or two of Excel over eight fonts and sizes.</remarks>
+    private static ExcelLine LineOf(FontKey key, double sizePt, VertAlignKind raised)
+    {
+        ExcelLine line = ExcelFonts.Of(key).Line(sizePt);
+        int em = ExcelFont.EmPx(sizePt, PrintedGrid.DisplayDpi);
+        return raised switch
+        {
+            VertAlignKind.Superscript => line with { HeightPx = line.HeightPx + (int)Math.Floor((em * 0.17) + 0.5) },
+            VertAlignKind.Subscript => Lower(line, (int)Math.Floor((em * 0.21) + 0.5)),
+            _ => line,
+        };
+
+        static ExcelLine Lower(ExcelLine line, int px) => new(line.HeightPx + px, line.DescentPx + px);
     }
 
     /// <inheritdoc/>

@@ -27,7 +27,7 @@ public sealed class SheetPaginatorCompositionTests
 
     private const double BodyHeight = 792.0 - 108.0;
 
-    private static ResolvedFont Face => MdwCalibrationTests.Font(requested: "Calibri", used: "Carlito");
+    private static ResolvedFont Face => GridFonts.Font(requested: "Calibri", used: "Carlito");
 
     [Fact]
     public void Title_rows_and_title_columns_together_flag_and_size_each_of_nine_pages_by_its_strip_and_band()
@@ -53,9 +53,9 @@ public sealed class SheetPaginatorCompositionTests
         AreaPages area = pages.Areas.ShouldHaveSingleItem();
 
         area.ColStrips.ShouldBe([new PageBand(1, 4), new PageBand(5, 7), new PageBand(8, 8)]);
-        area.RowBands.ShouldBe([new PageBand(1, 45), new PageBand(46, 88), new PageBand(89, 100)]);
-        area.Columns.TitleExtent.ShouldBe(108.75);
-        area.Rows.TitleExtent.ShouldBe(30.0, tolerance: 1e-9);
+        area.RowBands.ShouldBe([new PageBand(1, 47), new PageBand(48, 92), new PageBand(93, 100)]);
+        area.Columns.TitleExtent.ShouldBe(OnPaper.TwentyCharsPt);
+        area.Rows.TitleExtent.ShouldBe(29.04, tolerance: 1e-9);
 
         // downThenOver: strip 0's three bands, then strip 1's, then strip 2's — and the flags follow
         // the strip and the band independently.
@@ -64,16 +64,16 @@ public sealed class SheetPaginatorCompositionTests
         area.Pages.Select(static page => (page.Slice.TitleCols, page.Slice.TitleRows))
             .ShouldBe([(false, false), (false, true), (false, true), (true, false), (true, true), (true, true), (true, false), (true, true), (true, true)]);
 
-        // Widths per strip: 435, 108.75 + 326.25, 108.75 + 108.75. Heights per band: 675, 30 + 645, 30 + 180.
+        // Widths per strip: four columns, one and three, one and one. Heights per band: 47 rows, 2 + 45, 2 + 8.
         area.Pages.Select(static page => page.BlockWidthPt)
-            .ShouldBe([435.0, 435.0, 435.0, 435.0, 435.0, 435.0, 217.5, 217.5, 217.5], tolerance: 1e-9);
+            .ShouldBe([467.04, 467.04, 467.04, 467.04, 467.04, 467.04, 233.52, 233.52, 233.52], tolerance: 1e-9);
         area.Pages.Select(static page => page.BlockHeightPt)
-            .ShouldBe([675.0, 675.0, 210.0, 675.0, 675.0, 210.0, 675.0, 675.0, 210.0], tolerance: 1e-9);
+            .ShouldBe([682.44, 682.44, 145.2, 682.44, 682.44, 145.2, 682.44, 682.44, 145.2], tolerance: 1e-9);
 
-        // §6.5 centres the block WITH its titles: the last page's block is 217.5 × 210.
+        // §6.5 centres the block WITH its titles: the last page's block is 233.52 × 145.2.
         PagePlacement last = area.Pages[8];
-        last.OriginXPt.ShouldBe(50.4 + ((BodyWidth - 217.5) / 2.0), tolerance: 1e-9);
-        last.OriginYPt.ShouldBe(54.0 + ((BodyHeight - 210.0) / 2.0), tolerance: 1e-9);
+        last.OriginXPt.ShouldBe(50.4 + ((BodyWidth - 233.52) / 2.0) + OnPaper.CentredShiftPt, tolerance: 1e-9);
+        last.OriginYPt.ShouldBe(54.0 + ((BodyHeight - 145.2) / 2.0) + OnPaper.CentredShiftPt, tolerance: 1e-9);
 
         CompatibilityReport report = LayoutReport.Seal(builder);
         report.Feature(Features.F_LAY_Titles, FeatureStatus.Rendered)!.Count.ShouldBe(2);
@@ -85,8 +85,8 @@ public sealed class SheetPaginatorCompositionTests
     public void Title_rows_in_the_middle_of_the_area_are_body_on_the_page_that_holds_them_and_repeat_after_it()
     {
         // Rows 20–21 are the titles inside an area of rows 1–100 in one default column. Band 1
-        // starts at row 1 and naturally holds them: no repeat, no deduction, 45 rows. Band 2 starts
-        // at 46 > 21: repeats them, pays 30, holds 43. The grid is not widened, because the titles
+        // starts at row 1 and naturally holds them: no repeat, no deduction, 47 rows. Band 2 starts
+        // at 48 > 21: repeats them, pays 29.04, holds 45. The grid is not widened, because the titles
         // are inside the area already — and rows 20–21 are counted once in band 1's block.
         Sheet sheet = Sheet15([PlainRow(1, TestSheets.Text("A1", "x")), PlainRow(100, TestSheets.Text("A100", "x"))]);
 
@@ -95,20 +95,20 @@ public sealed class SheetPaginatorCompositionTests
 
         area.Grid.Rows[0].Index.ShouldBe(1);
         area.Rows.LastTitleIndex.ShouldBe(21);
-        area.Rows.TitleExtent.ShouldBe(30.0);
-        area.RowBands.ShouldBe([new PageBand(1, 45), new PageBand(46, 88), new PageBand(89, 100)]);
+        area.Rows.TitleExtent.ShouldBe(29.04);
+        area.RowBands.ShouldBe([new PageBand(1, 47), new PageBand(48, 92), new PageBand(93, 100)]);
         area.Pages.Select(static page => page.Slice.TitleRows).ShouldBe([false, true, true]);
-        area.Pages.Select(static page => page.BlockHeightPt).ShouldBe([675.0, 675.0, 210.0], tolerance: 1e-9);
+        area.Pages.Select(static page => page.BlockHeightPt).ShouldBe([682.44, 682.44, 145.2], tolerance: 1e-9);
     }
 
     [Fact]
     public void An_area_that_starts_inside_the_title_band_repeats_the_whole_band_from_the_sheet_on_its_later_pages()
     {
-        // Titles are rows 1–5 (75 pt); the area is rows 3–200. Band 1 starts at row 3, inside the
-        // titles, so it repeats nothing and pays nothing: 45 rows, 3–47. Band 2 starts at 48 > 5 and
+        // Titles are rows 1–5 (72.6 pt); the area is rows 3–200. Band 1 starts at row 3, inside the
+        // titles, so it repeats nothing and pays nothing: 47 rows, 3–49. Band 2 starts at 50 > 5 and
         // repeats all five title rows — rows 1 and 2 included, which the area excludes and §6.1 takes
-        // from the sheet anyway — so it pays 75, has 609 left and holds 40 rows (600; a 41st would
-        // make 615). Then 88–127, 128–167 and the last 33 rows.
+        // from the sheet anyway — so it pays 72.6, has 610.56 left and holds 42 rows
+        // (609.84). Then 92–133, 134–175 and the last 25 rows.
         Sheet sheet = Sheet15([PlainRow(1, TestSheets.Text("A1", "t")), PlainRow(200, TestSheets.Text("A200", "x"))]);
 
         SheetPages pages = Paginate(sheet, [PrintArea("A3", "A200"), Titles(rows: (1, 5))], LayoutReport.Builder());
@@ -118,13 +118,13 @@ public sealed class SheetPaginatorCompositionTests
         area.Grid.Rows[0].Index.ShouldBe(1);
         area.Rows.First.ShouldBe(3);
         area.Rows.LastTitleIndex.ShouldBe(5);
-        area.Rows.TitleExtent.ShouldBe(75.0);
+        area.Rows.TitleExtent.ShouldBe(72.6);
         area.RowBands.ShouldBe(
-            [new PageBand(3, 47), new PageBand(48, 87), new PageBand(88, 127), new PageBand(128, 167), new PageBand(168, 200)]);
+            [new PageBand(3, 49), new PageBand(50, 91), new PageBand(92, 133), new PageBand(134, 175), new PageBand(176, 200)]);
         area.Pages.Select(static page => page.Slice.TitleRows).ShouldBe([false, true, true, true, true]);
-        area.Pages[0].BlockHeightPt.ShouldBe(675.0, tolerance: 1e-9);
-        area.Pages[1].BlockHeightPt.ShouldBe(75.0 + 600.0, tolerance: 1e-9);
-        area.Pages[4].BlockHeightPt.ShouldBe(75.0 + (33 * 15.0), tolerance: 1e-9);
+        area.Pages[0].BlockHeightPt.ShouldBe(682.44, tolerance: 1e-9);
+        area.Pages[1].BlockHeightPt.ShouldBe(72.6 + 609.84, tolerance: 1e-9);
+        area.Pages[4].BlockHeightPt.ShouldBe(72.6 + (25 * OnPaper.LinePt), tolerance: 1e-9);
     }
 
     [Fact]
@@ -147,7 +147,7 @@ public sealed class SheetPaginatorCompositionTests
         area.ColStrips.ShouldBe([new PageBand(1, 3)]);
         PagePlacement page = area.Pages.ShouldHaveSingleItem();
         page.BlockHeightPt.ShouldBe(0.0);
-        page.BlockWidthPt.ShouldBe(144.0);
+        page.BlockWidthPt.ShouldBe(3 * OnPaper.DefaultColumnPt, tolerance: 1e-9);
         pages.Map.ShouldBe(new SheetPageMap(0, "Sheet1", Printed: true, PageCount: 1));
 
         CompatibilityReport report = LayoutReport.Seal(builder);
@@ -171,17 +171,16 @@ public sealed class SheetPaginatorCompositionTests
         area.ColStrips.ShouldBe([new PageBand(1, 3)]);
         PagePlacement page = area.Pages.ShouldHaveSingleItem();
         page.BlockWidthPt.ShouldBe(0.0);
-        page.BlockHeightPt.ShouldBe(150.0, tolerance: 1e-9);
+        page.BlockHeightPt.ShouldBe(10 * OnPaper.LinePt, tolerance: 1e-9);
         LayoutReport.Seal(builder).Warnings.ShouldBeEmpty();
     }
 
     [Fact]
     public void The_budget_is_inflated_by_the_scale_and_the_block_is_shrunk_by_it()
     {
-        // Eight 108.75 pt columns are 870 pt. At 100 % they are two strips of Letter's 511.2 pt
-        // body; at 50 % the budget is 1022.4 and they are one strip whose block is 435 pt on the
-        // page; at 200 % the budget is 255.6 and each strip holds two (217.5; a third would make
-        // 326.25).
+        // Eight 116.76 pt columns are 934.08 pt. At 100 % they are two strips of Letter's 510.36 pt;
+        // at 50 % the budget is 1020.72 and they are one strip whose block is 467.04 pt on the page;
+        // at 200 % the budget is 255.18 and each strip holds two.
         Sheet sheet = Sheet15([PlainRow(1, TestSheets.Text("A1", "x")), PlainRow(10, TestSheets.Text("H10", "x"))]) with { Columns = [Wide(1, 8)] };
 
         AreaPages full = Paginate(sheet, [], LayoutReport.Builder()).Areas[0];
@@ -193,12 +192,12 @@ public sealed class SheetPaginatorCompositionTests
         half.ColStrips.ShouldBe([new PageBand(1, 8)]);
         PagePlacement page = half.Pages.ShouldHaveSingleItem();
         page.ScaleFactor.ShouldBe(0.5);
-        page.BlockWidthPt.ShouldBe(435.0, tolerance: 1e-9);
-        page.BlockHeightPt.ShouldBe(75.0, tolerance: 1e-9);
+        page.BlockWidthPt.ShouldBe(467.04, tolerance: 1e-9);
+        page.BlockHeightPt.ShouldBe(5 * OnPaper.LinePt, tolerance: 1e-9);
 
         twice.ColStrips.ShouldBe([new PageBand(1, 2), new PageBand(3, 4), new PageBand(5, 6), new PageBand(7, 8)]);
         twice.Pages[0].ScaleFactor.ShouldBe(2.0);
-        twice.Pages[0].BlockWidthPt.ShouldBe(435.0, tolerance: 1e-9);
+        twice.Pages[0].BlockWidthPt.ShouldBe(467.04, tolerance: 1e-9);
     }
 
     [Fact]
@@ -240,7 +239,7 @@ public sealed class SheetPaginatorCompositionTests
     [Fact]
     public void An_oversized_column_and_an_oversized_row_are_each_warned_once_across_two_ranges_and_every_band()
     {
-        // At 200 % the budgets are 255.6 × 342 pt. Column B is 800.25 pt and row 1 is 400 pt — the
+        // At 200 % the budgets are 255.18 × 341.58 pt. Column B is 859.44 pt and row 1 398.52 pt — the
         // tallest a row can be is §3.1's 409.5, so the scale is what puts it over — and both ranges
         // hold both; a hundred rows make six bands in the first range and four in the second. §6.6:
         // once per column and once per row — not per page, and not per range.
@@ -256,15 +255,15 @@ public sealed class SheetPaginatorCompositionTests
 
         pages.Areas[0].ColStrips.ShouldBe([new PageBand(1, 1), new PageBand(2, 2), new PageBand(3, 3)]);
         pages.Areas[0].RowBands.ShouldBe(
-            [new PageBand(1, 1), new PageBand(2, 23), new PageBand(24, 45), new PageBand(46, 67), new PageBand(68, 89), new PageBand(90, 100)]);
-        pages.Areas[1].RowBands.ShouldBe([new PageBand(1, 1), new PageBand(2, 23), new PageBand(24, 45), new PageBand(46, 50)]);
+            [new PageBand(1, 1), new PageBand(2, 24), new PageBand(25, 47), new PageBand(48, 70), new PageBand(71, 93), new PageBand(94, 100)]);
+        pages.Areas[1].RowBands.ShouldBe([new PageBand(1, 1), new PageBand(2, 24), new PageBand(25, 47), new PageBand(48, 50)]);
         pages.Pages.Count(static page => page.Slice.C1 == 2).ShouldBe(10);
 
         report.Warnings.Count.ShouldBe(2);
         report.Warnings(LayoutWarnings.ColumnExceedsPrintableWidth).ShouldHaveSingleItem().Message
-            .ShouldBe("Column B (800.25 pt) exceeds printable width; clipped");
+            .ShouldBe("Column B (859.44 pt) exceeds printable width; clipped");
         report.Warnings(LayoutWarnings.RowExceedsPrintableHeight).ShouldHaveSingleItem().Message
-            .ShouldBe("Row 1 (400 pt) exceeds printable height; clipped");
+            .ShouldBe("Row 1 (398.52 pt) exceeds printable height; clipped");
         report.Feature(Features.F_LAY_Pagination, FeatureStatus.Approximated)!.Count.ShouldBe(2);
         report.Feature(Features.F_LAY_Pagination, FeatureStatus.Rendered)!.Count.ShouldBe(2);
     }

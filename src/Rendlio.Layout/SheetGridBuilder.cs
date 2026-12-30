@@ -9,14 +9,11 @@ namespace Rendlio.Layout;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The whole of §2's MDW arithmetic happens here, once per sheet, and nothing downstream sees a
-/// stored <c>col/@width</c> again — which is what <see cref="ColMetric"/>'s own remarks say the type
-/// is for. §3's precedence happens here too; the one part of the row model that does <b>not</b> is
-/// §3.2's auto-height pass, which grows a row above the base this builder gives it and is
-/// <see cref="RowAutoHeight"/>, applied by <see cref="SheetPaginator"/> to every grid this method
-/// produces. It uses <see cref="GridMath.AutoHeightNeedPt"/> and sets
-/// <see cref="RowMetric.AutoGrown"/>, which this builder always leaves <see langword="false"/> —
-/// so the grid this method returns is §3.1's base and never a final row height.
+/// The whole of §2's arithmetic happens here, once per sheet, and nothing downstream sees a stored
+/// <c>col/@width</c> again. §3's precedence happens here too; the part of the row model that does
+/// <b>not</b> is §3.2's fit, which is <see cref="RowAutoHeight"/>, applied by <see cref="SheetPaginator"/>
+/// to every grid this method produces. The grid returned here holds §3.1's heights, which are final only
+/// for a row that states <c>@customHeight</c>.
 /// </para>
 /// <para>
 /// <b>Internal.</b> FS-03 §13's published surface is the records and <see cref="ILayoutEngine"/>;
@@ -33,69 +30,6 @@ namespace Rendlio.Layout;
 /// </remarks>
 internal static class SheetGridBuilder
 {
-    /// <summary>
-    /// FS-03 §2.1's <c>MeasureMdw(normalFont)</c>: the Maximum Digit Width of the Normal style's
-    /// font, in whole 96-dpi pixels.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// Step 1 — resolving <c>cellStyles/cellStyle[@builtinId="0"]</c> to a font record — is FS-01's
-    /// and has happened before this call: the caller passes what it produced. Steps 2 and 3 are
-    /// here:
-    /// </para>
-    /// <list type="number">
-    /// <item><description>
-    /// <see cref="MdwCalibration"/> first, keyed on the family the workbook <em>asked for</em> —
-    /// that type's remarks give the two reasons, and the probe record cited there is where OPEN-1's
-    /// rig settles it.
-    /// </description></item>
-    /// <item><description>
-    /// Otherwise FS-06 §4's measurement of the resolved physical face, floored at one pixel.
-    /// </description></item>
-    /// </list>
-    /// <para>
-    /// <b>The <c>max(1, …)</c> is this module's, not FS-06's.</b> §2.1 step 3 writes
-    /// <c>MDW = max(1, Ceiling(max(advPx)))</c>, while
-    /// <see cref="FontMeasurement.MeasureMaxDigitWidthPx"/> states and returns the ceiling alone —
-    /// and it can legitimately return 0, for a face whose digits carry zero advances
-    /// (<c>MaxDigitWidthTests.A_digit_in_the_trailing_advance_run_measures_the_last_advance</c>
-    /// describes exactly that font). Zero would divide by zero in §2.2's <c>Truncate(128 / MDW)</c>,
-    /// so the floor is load-bearing rather than defensive, and it belongs on this side of the seam
-    /// because it is the line FS-03 writes.
-    /// </para>
-    /// </remarks>
-    /// <param name="normalFace">
-    /// The Normal cell style's font as FS-06 §1 resolved it. Its <c>Requested</c> family and slopes
-    /// key the calibration table; its bytes are what step 3 measures, so a substituted face is
-    /// measured as the face that will actually be drawn.
-    /// </param>
-    /// <param name="normalSizePt">The size the Normal font record states, in points.</param>
-    /// <returns>The MDW in whole 96-dpi pixels; at least 1.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="normalFace"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">
-    /// <paramref name="normalSizePt"/> is not a finite number above zero.
-    /// </exception>
-    /// <exception cref="FormatException">
-    /// The face's bytes cannot be read as an sfnt. FS-06 §1 step 1 is the boundary that turns that
-    /// into W5007 and skips the file, so it cannot arise for a face that reached this stage.
-    /// </exception>
-    internal static int MeasureMdw(ResolvedFont normalFace, double normalSizePt)
-    {
-        ArgumentNullException.ThrowIfNull(normalFace);
-
-        if (MdwCalibration.TryLookup(
-            normalFace.Requested.Family,
-            normalSizePt,
-            normalFace.Requested.Bold,
-            normalFace.Requested.Italic,
-            out int calibrated))
-        {
-            return calibrated;
-        }
-
-        return Math.Max(1, FontMeasurement.MeasureMaxDigitWidthPx(normalFace, normalSizePt));
-    }
-
     /// <summary>
     /// Builds the grid for one sheet over one rectangular range.
     /// </summary>
@@ -119,8 +53,8 @@ internal static class SheetGridBuilder
     /// its bottom-right; both must be addressable and <c>From</c> must not be past <c>To</c> on
     /// either axis.
     /// </param>
-    /// <param name="normalFace">The Normal cell style's resolved font (see <see cref="MeasureMdw"/>).</param>
-    /// <param name="normalSizePt">The size the Normal font record states, in points.</param>
+    /// <param name="normalFace">The workbook's resolved grid font (<see cref="NormalFont"/>).</param>
+    /// <param name="normalSizePt">The size its record states, in points.</param>
     /// <param name="report">
     /// The accumulator. Every column and row this method resolves is recorded at the moment of
     /// decision (FS-00 §3 R2) — all of it <see cref="FeatureStatus.Rendered"/>, because §2 and §3
@@ -146,95 +80,58 @@ internal static class SheetGridBuilder
         ArgumentNullException.ThrowIfNull(report);
         ValidateRange(range);
 
-        int mdwPx = MeasureMdw(normalFace, normalSizePt);
+        PrintedGrid printed = PrintedGrid.For(normalFace, normalSizePt).On(sheet);
         var location = ReportLocation.ForSheet(sheet.Name);
 
         // Recorded before the widths that depend on it, and once for the sheet rather than once per
-        // column: the MDW is a single decision, and SheetGrid carries it so the report and the
-        // fixtures can say which calibration was in force (§2.1's ±1 px note, OPEN-1).
+        // column: the MDW is a single decision, and SheetGrid carries it so the fixtures can say which
+        // measure was in force.
         report.Add(Features.F_LAY_Mdw, FeatureStatus.Rendered, location);
 
-        double defaultColumnWidthPt = GridMath.PointsFromPixels(GridMath.DefaultColumnWidthPx(
+        double defaultColumnWidthPt = printed.DefaultColumnWidthPt(
             sheet.Format.DefaultColumnWidthChars,
-            sheet.Format.BaseColumnWidth,
-            mdwPx));
+            sheet.Format.BaseColumnWidth);
         report.Add(Features.F_LAY_ColDefault, FeatureStatus.Rendered, location);
 
-        double defaultRowHeightPt = DefaultRowHeightPt(sheet.Format, normalFace, normalSizePt);
+        double defaultRowHeightPt = DefaultRowHeightPt(sheet.Format, printed);
         report.Add(Features.F_LAY_RowHeight, FeatureStatus.Rendered, location);
 
         return new SheetGrid(
-            Columns(sheet, range, mdwPx, defaultColumnWidthPt, report),
-            Rows(sheet, range, defaultRowHeightPt, report),
+            Columns(sheet, range, printed, defaultColumnWidthPt, report),
+            Rows(sheet, range, printed, defaultRowHeightPt, report),
             defaultColumnWidthPt,
             defaultRowHeightPt,
-            mdwPx);
+            printed.DisplayDigitPx);
     }
 
     /// <summary>
-    /// §3.1's default row height: <c>sheetFormatPr/@defaultRowHeight</c> as stored, or — when the
-    /// element is absent entirely — the auto height of an empty single line of the Normal font.
+    /// §3.1's default row height: <c>sheetFormatPr/@defaultRowHeight</c> where <c>@customHeight</c> fixes
+    /// it, else one line of the grid font.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>Absence is read off <c>DefaultRowHeightPt</c> being null</b>, which is exactly the
-    /// question §3.1 asks: the schema makes the attribute required once the element exists, so a
-    /// sheet with a <c>sheetFormatPr</c> always states one and a null means the element was not
-    /// there. (A schema-invalid element that omits it, or states an unreadable value, is reported
-    /// as W2010 where it is read and arrives here as the same null — the derived height is then the
-    /// only defensible answer anyway.)
-    /// </para>
-    /// <para>
-    /// <b>The derived branch calls FS-06 §5 rather than re-deriving it.</b> §3.1 sends the case to
-    /// "§3.2 step 4 with lines=1", and that expression and FS-06 §5's three lines are the same
-    /// number — see <see cref="GridMath.AutoHeightNeedPt"/>, whose remarks carry the identity and
-    /// name the test that holds the two to each other. Calling the owner is what keeps the
-    /// provisional padding (OPEN-2 there, OPEN-3 here — the same physical 2 px, as FS-03's OPEN-3
-    /// row says) in one place when a rig finally moves it.
-    /// </para>
-    /// <para>
-    /// <b>Floored at zero, and non-finite values refused.</b> <see cref="RowMetric"/> states "never
-    /// negative" as an invariant of the seam, and <c>xsd:double</c> admits a negative
-    /// <c>@defaultRowHeight</c> that no reader rejects. §3.1's own floor for a stored height is 0,
-    /// so that is the floor applied — and only the floor: §3.1 says the stored number "is used as
-    /// stored", so the 409.5 pt ceiling it states for <c>row/@ht</c> is not imported onto an
-    /// attribute it does not name. Silent, because §3 defines no W3xxx row for it.
-    /// </para>
-    /// <para>
-    /// A <see cref="double.NaN"/> or an infinity takes the same exit, for the reason
-    /// <see cref="GridMath.ClampStoredWidth"/> and <see cref="GridMath.ClampStoredHeight"/> give for
-    /// the two clamps: <c>Math.Max(0.0, NaN)</c> is <c>NaN</c> and NaN compares false to
-    /// everything, so it would reach <em>every</em> <see cref="RowMetric"/> of the grid and make
-    /// every comparison downstream quietly false — and an infinity would be an infinitely tall row.
-    /// Not reachable from a file today (<c>XmlAttributes.ReadDouble</c> rejects a non-finite value,
-    /// reports W2010 and yields null, so the derived branch below runs instead), but
-    /// <see cref="SheetFormat"/> is public API in <c>Rendlio.Model</c> and a caller can construct
-    /// one — which is exactly the argument the two clamps already make one layer down.
-    /// </para>
+    /// Without <c>@customHeight</c> Excel does not read the stored number at all: a sheet stating 20 pt and
+    /// one stating none open with the same rows. A stated value that is not a finite number of points above
+    /// zero becomes zero, because <see cref="RowMetric"/> is never negative.
     /// </remarks>
     /// <param name="format">The sheet's <c>sheetFormatPr</c> defaults.</param>
-    /// <param name="normalFace">The Normal cell style's resolved font.</param>
-    /// <param name="normalSizePt">The size the Normal font record states, in points.</param>
+    /// <param name="printed">The workbook's printed grid.</param>
     /// <returns>The default row height in points; finite and never negative.</returns>
-    internal static double DefaultRowHeightPt(
-        SheetFormat format,
-        ResolvedFont normalFace,
-        double normalSizePt) =>
-        format.DefaultRowHeightPt is double stated
-            ? double.IsFinite(stated) ? Math.Max(0.0, stated) : 0.0
-            : FontMeasurement.DefaultRowHeightPt(FontMeasurement.ReadMetrics(normalFace), normalSizePt);
+    internal static double DefaultRowHeightPt(SheetFormat format, PrintedGrid printed) =>
+        format is { CustomHeight: true, DefaultRowHeightPt: double stated }
+            ? printed.RowHeightPt(double.IsFinite(stated) ? Math.Max(0.0, stated) : 0.0)
+            : printed.FittedRowHeightPt(printed.DisplayLinePx);
 
     /// <summary>§2.4, applied to every column of the range in ascending order.</summary>
     /// <param name="sheet">The sheet.</param>
     /// <param name="range">The range being described.</param>
-    /// <param name="mdwPx">The sheet's MDW.</param>
+    /// <param name="printed">The workbook's printed grid.</param>
     /// <param name="defaultWidthPt">§2.3's default column width, in points.</param>
     /// <param name="report">The accumulator.</param>
     /// <returns>The column metrics, left→right.</returns>
     private static List<ColMetric> Columns(
         Sheet sheet,
         CellRange range,
-        int mdwPx,
+        PrintedGrid printed,
         double defaultWidthPt,
         ReportBuilder report)
     {
@@ -244,7 +141,7 @@ internal static class SheetGridBuilder
         for (int index = range.From.Col1; index <= range.To.Col1; index++)
         {
             ColumnSpan? span = winners[index - range.From.Col1];
-            ColMetric metric = ColumnMetric(index, span, mdwPx, defaultWidthPt);
+            ColMetric metric = ColumnMetric(index, span, printed, defaultWidthPt);
             columns.Add(metric);
 
             // The report is this method's and not ColumnMetric's: a grid records a column once per
@@ -292,17 +189,17 @@ internal static class SheetGridBuilder
     /// </remarks>
     /// <param name="index">The column's 1-based number.</param>
     /// <param name="span">The <c>cols/col</c> entry §2.4 step 1 chose, or <see langword="null"/>.</param>
-    /// <param name="mdwPx">The sheet's MDW in whole pixels; at least 1.</param>
+    /// <param name="printed">The workbook's printed grid.</param>
     /// <param name="defaultWidthPt">§2.3's default column width, in points.</param>
     /// <returns>The column's metric.</returns>
-    internal static ColMetric ColumnMetric(int index, ColumnSpan? span, int mdwPx, double defaultWidthPt) =>
+    internal static ColMetric ColumnMetric(int index, ColumnSpan? span, PrintedGrid printed, double defaultWidthPt) =>
         ColumnIsHidden(span)
             ? new ColMetric(index, 0.0, Hidden: true)
             : span switch
             {
                 { WidthChars: double stated } => new ColMetric(
                     index,
-                    GridMath.PointsFromPixels(GridMath.PixelsFromCharacters(GridMath.ClampStoredWidth(stated), mdwPx)),
+                    printed.ColumnWidthPt(GridMath.ClampStoredWidth(stated)),
                     Hidden: false),
                 _ => new ColMetric(index, defaultWidthPt, Hidden: false),
             };
@@ -338,12 +235,14 @@ internal static class SheetGridBuilder
     /// <summary>§3.1 and §3.3, applied to every row of the range in ascending order.</summary>
     /// <param name="sheet">The sheet.</param>
     /// <param name="range">The range being described.</param>
+    /// <param name="printed">The workbook's printed grid.</param>
     /// <param name="defaultHeightPt">§3.1's default row height, in points.</param>
     /// <param name="report">The accumulator.</param>
     /// <returns>The row metrics, top→bottom.</returns>
     private static List<RowMetric> Rows(
         Sheet sheet,
         CellRange range,
+        PrintedGrid printed,
         double defaultHeightPt,
         ReportBuilder report)
     {
@@ -389,16 +288,11 @@ internal static class SheetGridBuilder
                 continue;
             }
 
-            // @customHeight="1" means "use @ht exactly, never auto-grow or shrink"; with it absent
-            // the same @ht is a BASE that §3.2 may later grow above. Both take the stated height
-            // here and differ only in what the auto-height child is allowed to do next, so the
-            // flag is not read at this step — it is read there, off the model, against the base
-            // this produced. AutoGrown is false either way: nothing has grown yet.
-            //
-            // A row that sets @customHeight but no @ht has no height to use exactly, so it falls to
-            // the default like any other row that states none.
+            // @customHeight="1" keeps the stated height; without it §3.2 fits the row and this number is
+            // only what stands until then. A row that sets @customHeight but no @ht has no height to keep
+            // and falls to the default like any other row that states none.
             double heightPt = entry.HeightPt is double stated
-                ? GridMath.ClampStoredHeight(stated)
+                ? printed.RowHeightPt(GridMath.ClampStoredHeight(stated))
                 : defaultHeightPt;
 
             // A stated ht="0" is NOT hidden. §3.1 gives columns an explicit width="0" → hidden rule

@@ -58,7 +58,8 @@ public sealed class GridColorFixtureTests
 
     /// <summary>Every stroke the fixture produces is the provisional pair, and nothing else is.</summary>
     /// <remarks>
-    /// A 3 × 3 block has 4 × 3 horizontal edges and 3 × 4 vertical ones, so 24 <c>line</c> ops —
+    /// A 3 × 3 block has 4 × 3 horizontal edges and 3 × 4 vertical ones, so 24 <c>line</c> ops, and then the four
+    /// of the outline —
     /// stated as a number because a fixture that silently stopped drawing would otherwise satisfy
     /// "every stroke is the constant" vacuously.
     /// </remarks>
@@ -69,9 +70,9 @@ public sealed class GridColorFixtureTests
         IrPage page = run.Result.Ir.Pages.ShouldHaveSingleItem();
 
         List<IrLineOp> lines = [.. page.Ops.OfType<IrLineOp>()];
-        lines.Count.ShouldBe(24);
+        lines.Count.ShouldBe(24 + 4);
         lines.ShouldAllBe(line => line.Rgba == LayoutConstants.GridlineRgba.Value);
-        lines.ShouldAllBe(line => line.WidthPt == LayoutConstants.GridlineWidthPt);
+        lines.Take(24).ShouldAllBe(line => line.WidthPt == LayoutConstants.GridlineWidthPt);
         lines.ShouldAllBe(line => line.Dash == null);
 
         FeatureEntry gridlines = run.Feature(Features.F_LAY_Gridlines, FeatureStatus.Rendered);

@@ -1,0 +1,123 @@
+using Rendlio.Model;
+using Rendlio.Text;
+
+namespace Rendlio.Layout;
+
+/// <summary>
+/// The grid Excel prints (FS-03 §2.2 and §3.1): what a stored width or height becomes on paper.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Excel sizes a grid twice. It first counts every column and row in whole pixels of the display, and then
+/// carries the sheet over to the printer by the size of the <b>grid font</b> on the two devices: a column by
+/// the ratio of its widest digit, a row by the ratio of its line. On paper every column and row is again a
+/// whole number of printer pixels. All of it was read off Excel's own PDF export; every column of 378
+/// workbooks and every one of 996 row heights comes out of these four expressions.
+/// </para>
+/// <para>
+/// <b>The display is part of the answer, and Excel's output differs with it.</b> A file does not say which
+/// display it was made on, so the engine takes one for all: the one the readings were made on.
+/// </para>
+/// </remarks>
+/// <param name="DisplayDigitPx">The grid font's widest digit on the display (§2.1's MDW).</param>
+/// <param name="PrintedDigitPx">The same digit on the printer.</param>
+/// <param name="DisplayLinePx">The height of an empty row of the grid font on the display.</param>
+/// <param name="PrintedLinePx">The height of the same row on the printer.</param>
+internal sealed record PrintedGrid(int DisplayDigitPx, int PrintedDigitPx, int DisplayLinePx, int PrintedLinePx)
+{
+    /// <summary>The display every reading was taken at: 175 % scaling.</summary>
+    internal const int DisplayDpi = 168;
+
+    /// <summary>The resolution Excel lays a PDF out at: that of "Microsoft Print to PDF".</summary>
+    internal const int PrinterDpi = 600;
+
+    /// <summary>One printer pixel in points: 72 / 600.</summary>
+    internal const double PrinterPixelPt = 0.12;
+
+    /// <summary>Quarters of a pixel, the unit Excel keeps a row height in.</summary>
+    private const int Quarters = 4;
+
+    /// <summary>The pixels to the inch Excel counts a stated row height in on a sheet without a view (§3.1).</summary>
+    private const int ViewlessDpi = 96;
+
+    /// <summary>The pixels to the inch a stated row height is counted in.</summary>
+    private int StatedDpi { get; init; } = DisplayDpi;
+
+    /// <summary>The grid of a workbook whose grid font is this one.</summary>
+    /// <param name="face">The resolved grid font (<see cref="NormalFont"/>).</param>
+    /// <param name="sizePt">Its size in points.</param>
+    /// <returns>The grid.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="face"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="sizePt"/> is not a finite number above zero.</exception>
+    internal static PrintedGrid For(ResolvedFont face, double sizePt)
+    {
+        ArgumentNullException.ThrowIfNull(face);
+        if (!double.IsFinite(sizePt) || sizePt <= 0.0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(sizePt), sizePt, "The font size must be a finite number of points above zero.");
+        }
+
+        ExcelFont font = ExcelFonts.Of(face);
+        return new PrintedGrid(
+            font.DigitPx(sizePt),
+            font.PrintedDigitPx(sizePt),
+            font.Line(sizePt).HeightPx,
+            font.PrintedLinePx(sizePt));
+    }
+
+    /// <summary>The grid of one sheet of the workbook: its stated row heights are counted as Excel counts them.</summary>
+    /// <param name="sheet">The sheet.</param>
+    /// <returns>This grid, or the one for a sheet without a <c>sheetView</c>.</returns>
+    internal PrintedGrid On(Sheet sheet) => sheet.HasView ? this : this with { StatedDpi = ViewlessDpi };
+
+    /// <summary>§2.2: a stored column width on paper.</summary>
+    /// <param name="widthChars">The width in character units, already clamped (<see cref="GridMath.ClampStoredWidth"/>).</param>
+    /// <returns>The width in points; a whole number of printer pixels.</returns>
+    internal double ColumnWidthPt(double widthChars) =>
+        PrintedColumnPt(GridMath.PixelsFromCharacters(widthChars, DisplayDigitPx));
+
+    /// <summary>§2.3: the width of a column the sheet states none for.</summary>
+    /// <param name="defaultColumnWidthChars"><c>@defaultColWidth</c>, or <see langword="null"/>.</param>
+    /// <param name="baseColumnWidth"><c>@baseColWidth</c>, or <see langword="null"/>.</param>
+    /// <returns>The width in points; a whole number of printer pixels.</returns>
+    internal double DefaultColumnWidthPt(double? defaultColumnWidthChars, int? baseColumnWidth) =>
+        PrintedColumnPt(GridMath.DefaultColumnWidthPx(defaultColumnWidthChars, baseColumnWidth, DisplayDigitPx));
+
+    /// <summary>
+    /// §3.2: the width a text has for its lines when Excel fits a row, in display pixels: the column's without
+    /// its padding, and without a further pixel for every four characters the column holds, at least two.
+    /// </summary>
+    /// <remarks>
+    /// Read off forty sentences in ten widths and six fonts: with Excel's own advances (§3.2 step 2) it gives
+    /// the number of lines of all 2,075 rows that are lower than Excel's highest.
+    /// </remarks>
+    /// <param name="columnWidthPt">The printed width of the column.</param>
+    /// <returns>The width; at least one pixel.</returns>
+    internal int FittingWidthPx(double columnWidthPt)
+    {
+        int column = (int)Math.Floor((columnWidthPt / PrinterPixelPt * DisplayDigitPx / PrintedDigitPx) + 0.5)
+            - GridMath.ColumnPaddingPx(DisplayDigitPx);
+        return Math.Max(1, column - Math.Max(2, column / DisplayDigitPx / 4));
+    }
+
+    /// <summary>§3.1: a stated row height on paper.</summary>
+    /// <param name="heightPt">The height in points; finite and never negative.</param>
+    /// <returns>The height in points; a whole number of printer pixels.</returns>
+    internal double RowHeightPt(double heightPt) =>
+        PrintedRowPt(Math.Floor((heightPt * StatedDpi * Quarters / 72.0) + 0.5));
+
+    /// <summary>§3.2: a row Excel fitted to its content, on paper.</summary>
+    /// <param name="heightPx">The height in whole display pixels.</param>
+    /// <returns>The height in points; a whole number of printer pixels.</returns>
+    internal double FittedRowHeightPt(int heightPx) => PrintedRowPt((double)heightPx * Quarters);
+
+    private double PrintedColumnPt(double displayPx) =>
+        Points(Math.Floor((displayPx * PrintedDigitPx / DisplayDigitPx) + 0.5));
+
+    // To the nearest quarter of a printer pixel, and then down to the whole one.
+    private double PrintedRowPt(double displayQuarters) =>
+        Points(Math.Floor(Math.Floor((displayQuarters * PrintedLinePx / DisplayLinePx) + 0.5) / Quarters));
+
+    // Multiplied first: the product is whole, so the length is the double nearest to it.
+    private static double Points(double printerPx) => printerPx * 72.0 / PrinterDpi;
+}

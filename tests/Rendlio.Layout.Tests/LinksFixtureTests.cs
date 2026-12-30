@@ -257,14 +257,15 @@ public sealed class LinksFixtureTests
     [Fact]
     public void An_area_reaches_as_far_as_the_text_of_its_cell()
     {
-        // B14 runs over C14 and is cut off by D14; B15 is cut off at once by C15; D16 is set to the right
+        // B14 runs over into C14 and ends there; B15 is cut off at once by C15; D16 is set to the right
         // and runs over to the left.
         LayoutEngineRunResult run = LayoutEngineRun.Layout(Fixture);
         IrRect Area(string name) => OnSheet(run, "Areas").Single(link => link.Link.Uri == Shop + name).Link.Rect;
 
         (double left, _, double right, _) = Edges(Area("textright"));
         left.ShouldBe(Edges(Cell("Areas", "B14", 1).Area).Left);
-        right.ShouldBe(Edges(Cell("Areas", "C14", 1).Area).Right, "D14 has a value and ends the text");
+        right.ShouldBeGreaterThan(Edges(Cell("Areas", "B14", 1).Area).Right);
+        right.ShouldBeLessThan(Edges(Cell("Areas", "C14", 1).Area).Right);
 
         Edges(Area("textcut")).ShouldBe(Edges(Cell("Areas", "B15", 1).Area));
 

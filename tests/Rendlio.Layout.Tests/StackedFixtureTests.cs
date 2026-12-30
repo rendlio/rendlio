@@ -153,7 +153,7 @@ public sealed class StackedFixtureTests
         // less two vertical insets, and §8.3 halves the slack for `center` and spends all of it for
         // `bottom`.
         double blockHeight = StackedFixtures.Stack.Length * LineHeightPt();
-        double slack = StackedFixtures.FixedRowHeightPt - 1.5 - blockHeight;
+        double slack = OnPaper.Row(StackedFixtures.FixedRowHeightPt) - 1.5 - blockHeight;
 
         (centre - top).ShouldBe(slack / 2.0, 1e-9);
         (bottom - top).ShouldBe(slack, 1e-9);
@@ -382,7 +382,7 @@ public sealed class StackedFixtureTests
         LayoutEngineRun.Layout(StackedFixtures.RotationStacked).Result.Ir.Pages[0].Ops
             .OfType<IrClipRectOp>()
             .First()
-            .Rect.X;
+            .Rect.X + OnPaper.InsetPt;
 
     /// <summary>The left edge of the <c>Stacked</c> sheet's <paramref name="column"/>th cell rect.</summary>
     /// <remarks>That sheet states no <c>cols</c> span, so every column is §2.3's absence-path default.</remarks>

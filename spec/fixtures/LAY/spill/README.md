@@ -17,8 +17,8 @@ not hidden (width 0 blocks nothing — skip over it, it contributes 0 width). Ex
 until the first non-admitting cell or the edge of the page strip. 3. Allowed paint rect = the union
 of the own inner box and the admitted neighbours' full widths, then clipped to the page body."
 
-Three A4 portrait sheets of 10-character columns (56.25 pt each), which makes eight of them 450 pt
-against 494.4756 pt of printable body and nine of them 506.25 pt — so a sheet whose used range is
+Three A4 portrait sheets of 10-character columns (60.36 pt each), which makes eight of them 482.88 pt
+against 494.4756 pt of printable body and nine of them 543.24 pt — so a sheet whose used range is
 nine columns of extent is exactly two strips. That is what makes the strip-edge probe on `Edges` a
 **page** boundary and not the used range's end.
 
@@ -27,7 +27,7 @@ nine columns of extent is exactly two strips. That is what makes the strip-edge 
 | `Directions` | 1 | `left-aligned → right`; B and C admit, D holds a value | A's inner left → D's left edge |
 | `Directions` | 3 | `right-aligned → left`; D and C admit, B holds a value | C's left edge → E's inner right |
 | `Directions` | 5 | `center → both`; D and F admit, C and G hold values | D's left edge → F's right edge |
-| `Directions` | 7 | a number: §8.8's first precondition excludes it, so it takes no neighbour however it is drawn (§8.1's hinting budget hashes it — see below) | A's own inner box, and the hash fits it |
+| `Directions` | 7 | a number: §8.8's first precondition excludes it, so it takes no neighbour however it is drawn (too wide, it prints as hashes) | A's own inner box, and the hash fits it |
 | `Admission` | 1 | "style-only cells admit spill": B has a style and no value, C has one | one column |
 | `Admission` | 3 | "is not part of a merged range": D3:E3 stops it although it holds nothing | two columns |
 | `Admission` | 5 | step 5's mutual stop: A and D both spill right and meet exactly | two columns each |
@@ -41,7 +41,7 @@ nine columns of extent is exactly two strips. That is what makes the strip-edge 
 that stopped one column early or late shows as a rect of a different width rather than as nothing at
 all. `Directions` row 1 is the deliberate exception: its text fits the widened rect, so §8.10's
 "cells whose content provably fits skip the clip" applies, and the evidence that the cell spilled is
-the **absence** of a wrapper that would otherwise be its own 53.25 pt box.
+the **absence** of a wrapper that would otherwise be its own 57.36 pt box.
 
 `Admission` row 3's merged range is `D3:E3` rather than `C3:D3` so that the merge clause admits two
 columns where the value clause of row 1 admits one: no two clauses of the walk are satisfied by the
@@ -109,30 +109,11 @@ repair prompt rather than an open.
 3. §8.8 raises no `W3xxx` at all — it has no warning row in FS-03's table and none may be
    invented (FS-00 §15 rule 2), and `Admission`'s range does not cross a page break. That holds
    **with** the entry above: FS-00 §15 rule 2 owes a feature occurrence and not a code. The workbook
-   raises **no W3xxx of any section's** — it carried exactly one, §8.1's, from RE-1368 until
-   RE-1435; see the note below.
+   raises **no W3xxx of any section's**.
 
-**`Directions!A7` hashes: it stopped hashing with RE-1368, and hashes again since RE-1435.** Its
-General display is 58.228 pt in a 53.25 pt inner box — over by 4.978 pt across
-eleven advances. RE-1368's hinting budget was `11 × 0.75 = 8.25 pt`, which admitted that overhang, so
-§8.1 declined FS-02 §17 rule 4, the digits were drawn, §8.10 clipped them at A's own inner edge, and
-one `F-NUM-hash-fill` `approximated` occurrence and one **W3022** recorded the deviation. RE-1435
-bounded the budget by **one whole advance of the display** — FS-03 **OPEN-57**'s own "second
-bound", 2.7769 pt here (the `.`) — because 4.978 pt of leading clip removed very nearly the whole of
-the leading `1` and the page read `.23457E+14`: a *wrong number*, where the hash it replaced at least
-announced itself. So rule 4 applies again, the box holds nine `#`, §8.10 needs no wrapper (a hash
-display fits by construction), and rule 4's own sentence keeps the report silent. OPEN-57 still owns
-the rig measurement that would replace both bounds.
-
-What this row exists to pin is §8.8's first precondition, which is a statement about the FS-02
-**class** and not about the width: a numeric cell takes no neighbour however it is drawn. Between
-those two changes the row could make a *stronger* claim as well — a number genuinely wider than its
-box, with two empty neighbours beside it, taking neither — and a hashed display cannot, because
-hashes fit their box and so are never asking to spill. That stronger witness now lives in
-`tests/Rendlio.Layout.Tests/HashHintingBudgetFixtureTests.cs`
-(`A_rescued_number_is_drawn_wider_than_its_box_and_still_takes_no_neighbour`), over a synthetic sheet
-whose cell the bound still rescues. The golden moved for this one cell and for nothing else, both
-times.
+**`Directions!A7` is a number too wide for its column**, so it prints as `#` (§8.1). What the row pins is
+§8.8's first precondition, which is a statement about the FS-02 **class** and not about the width: a number
+takes no neighbour, with two empty ones beside it.
 
 `tests/Rendlio.Layout.Tests/CellSpillTests.cs` carries the clauses no workbook here declares: the
 shrink, rotation and stacked preconditions, `justify`/`distributed` (which state no `wrapText` and

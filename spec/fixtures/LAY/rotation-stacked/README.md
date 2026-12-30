@@ -22,7 +22,7 @@ family would add a W5003 to the report without moving either.
 
 ### Sheet `Stacked` — §8.6's own paragraph
 
-**No `cols` span at all**, so every column is §2.3's absence-path default: 64 px, 48 pt, `wIn` = 45 pt.
+**No `cols` span at all**, so every column is §2.3's absence-path default: 52.08 pt, `wIn` = 49.08 pt.
 A narrow column is what makes §8.2's three edges visibly different for a block one cluster wide.
 
 | cell | alignment | text | what it pins |
@@ -50,7 +50,7 @@ them a change had left behind.
 
 ### Sheet `Decorated` — FS-06 §8 through §8.1–§8.5
 
-Four 20-character columns (145 px, 108.75 pt, `wIn` = 105.75 pt): `A2` has to divide into more than
+Four 20-character columns (116.76 pt, `wIn` = 113.76 pt): `A2` has to divide into more than
 one line, and `B1`'s accounting span has to be visibly wider than the run it is *not* measured from.
 
 | cell | font | alignment | what it pins |

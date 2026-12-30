@@ -48,7 +48,7 @@
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 51.9,
+          "xPt": 52.38,
           "yBaselinePt": 65.2959,
           "dir": "ltr",
           "unicode": "ordinary",
@@ -109,10 +109,10 @@
         {
           "op": "clipRect",
           "rect": {
-            "x": 114.9,
-            "y": 54,
-            "w": 60,
-            "h": 15
+            "x": 120.06,
+            "y": 54.48,
+            "w": 64.68,
+            "h": 14.52
           }
         },
         {
@@ -120,7 +120,7 @@
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 114.9,
+          "xPt": 120.06,
           "yBaselinePt": 65.2959,
           "dir": "ltr",
           "unicode": "summary column, not hidden",
@@ -292,10 +292,10 @@
         {
           "op": "clipRect",
           "rect": {
-            "x": 177.9,
-            "y": 54,
-            "w": 60,
-            "h": 15
+            "x": 187.74,
+            "y": 54.48,
+            "w": 64.68,
+            "h": 14.52
           }
         },
         {
@@ -303,7 +303,7 @@
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 177.9,
+          "xPt": 187.74,
           "yBaselinePt": 65.2959,
           "dir": "ltr",
           "unicode": "two spans cover me",

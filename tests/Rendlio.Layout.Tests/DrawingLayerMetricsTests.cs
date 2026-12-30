@@ -23,11 +23,11 @@ public sealed class DrawingLayerMetricsTests
     /// <summary>The sheet's stated default row height, in points — so §3.1's base is arithmetic.</summary>
     private const double BaseRowHeightPt = 20.0;
 
-    /// <summary>The one column's stated width in character units; FS-03 §2.2 takes it to 56.25 pt.</summary>
+    /// <summary>The one column's stated width in character units; FS-03 §2.2 takes it to 60.36 pt.</summary>
     private const double ColumnWidthChars = 10.7109375;
 
     /// <summary>What that width resolves to, in points.</summary>
-    private const double ColumnWidthPt = 56.25;
+    private const double ColumnWidthPt = OnPaper.TenCharsPt;
 
     /// <summary>
     /// The page mapping takes the frame at §3.2's <b>grown</b> row height; §4.2(e) takes the same
@@ -36,8 +36,8 @@ public sealed class DrawingLayerMetricsTests
     /// <remarks>
     /// <para>
     /// The sheet's row 1 states no <c>@ht</c> and holds one 30 pt cell, so §3.2 grows it above the
-    /// 20 pt <c>sheetFormatPr/@defaultRowHeight</c>. A <c>oneCellAnchor</c> at <c>A2</c> therefore
-    /// begins at sheet y = 20 under the base reading and at the grown height under the paginated
+    /// 14.52 pt of an empty row. A <c>oneCellAnchor</c> at <c>A2</c> therefore
+    /// begins at sheet y = 14.52 under the base reading and at the grown height under the paginated
     /// one, and the two are 20 pt apart at least — which makes this an inequality rather than a
     /// number that moves when OPEN-3 does.
     /// </para>
@@ -59,16 +59,16 @@ public sealed class DrawingLayerMetricsTests
         report.Features.ShouldContain(static entry => string.Equals(entry.Id, Features.F_LAY_RowAuto, StringComparison.Ordinal));
 
         double baseTopPt = BaseMetrics(sheet).RowOffsetPt(2);
-        baseTopPt.ShouldBe(BaseRowHeightPt);
+        baseTopPt.ShouldBe(OnPaper.LinePt);
 
         double paintedTopPt = painter.Requests.ShouldHaveSingleItem().SheetRect.Y;
         paintedTopPt.ShouldBeGreaterThan(baseTopPt);
 
         // §4.2(e)'s own answer is untouched, and it is a concrete range rather than a re-derivation:
-        // at the base heights the frame spans sheet y ∈ [20, 40), which is row 2 alone.
+        // at the base heights the frame spans sheet y ∈ [14.52, 34.52), which is rows 2 and 3.
         new DrawingAnchorBounds(LayoutEngineRun.NormalFace, LayoutEngineRun.NormalSizePt)
             .AnchoredBlocks(sheet)
-            .ShouldBe([new CellRange(new CellRef(2, 1), new CellRef(2, 1))]);
+            .ShouldBe([new CellRange(new CellRef(2, 1), new CellRef(3, 1))]);
     }
 
     /// <summary>

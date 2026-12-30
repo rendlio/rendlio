@@ -13,13 +13,13 @@ public sealed class HfVariantsFixtureTests
     private const string Fixture = HeaderFooterFixtures.Variants;
 
     [Fact]
-    public void The_job_is_seven_pages_across_three_sheets()
+    public void The_job_is_six_pages_across_three_sheets()
     {
         LayoutEngineRunResult run = LayoutEngineRun.Layout(Fixture);
 
         run.Parse.ParseReport.Warnings.ShouldBeEmpty();
         run.Result.PageMaps.Select(static map => (map.SheetName, map.PageCount))
-            .ShouldBe([("Variants", 3), ("Restart", 2), ("Continue", 2)]);
+            .ShouldBe([("Variants", 2), ("Restart", 2), ("Continue", 2)]);
         IrValidator.Validate(run.Result.Ir).Errors.ShouldBeEmpty();
     }
 
@@ -29,18 +29,17 @@ public sealed class HfVariantsFixtureTests
         // The fixture table's row: "differentFirst + differentOddEven selection by logical page
         // parity". Page 1 of the first sheet takes the first header and — its firstFooter being
         // absent — no footer; the restarted sheet's first page is logical 10 and takes the even
-        // header; the last sheet's plain header continues at 12 and prints the physical seven.
+        // header; the last sheet's plain header continues at 12 and prints the physical six.
         LayoutEngineRunResult run = LayoutEngineRun.Layout(Fixture);
 
         run.Result.Ir.Pages.Select(Texts).ShouldBe(
         [
             ["First 1"],
             ["Even 2", "even foot 2"],
-            ["Odd 3", "odd foot 3"],
             ["Even 10"],
             ["Odd 11"],
-            ["Plain 12 of 7"],
-            ["Plain 13 of 7"],
+            ["Plain 12 of 6"],
+            ["Plain 13 of 6"],
         ]);
     }
 

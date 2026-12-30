@@ -33,6 +33,17 @@ public sealed class StyleTable
     /// </summary>
     public const int DefaultStyleIndex = 0;
 
+    /// <summary>
+    /// The font the workbook's grid is measured in and a font record inherits from: the first of
+    /// <c>fonts</c>, whatever the Normal style says (FS-01 §6.1).
+    /// </summary>
+    /// <remarks>
+    /// Measured in Excel with workbooks whose first font, Normal style and default cell format name three
+    /// different fonts: every column is as wide as the first font makes it. In a file Excel wrote, the three
+    /// are one font.
+    /// </remarks>
+    public const int DefaultFontId = 0;
+
     private readonly ImmutableArray<CellFormat> _cellFormats;
     private readonly ImmutableArray<CellFormat> _namedFormats;
     private readonly ImmutableArray<NamedCellStyle> _namedStyles;
@@ -107,7 +118,6 @@ public sealed class StyleTable
         Palette = palette;
 
         NormalStyle = _namedStyles.FirstOrDefault(style => style.BuiltInId == NormalBuiltInId);
-        DefaultFontId = ResolveDefaultFontId(NormalStyle, _namedFormats);
     }
 
     /// <summary>
@@ -226,19 +236,6 @@ public sealed class StyleTable
     /// slot the format admits only once.
     /// </remarks>
     public NamedCellStyle? NormalStyle { get; }
-
-    /// <summary>
-    /// The workbook default font id (FS-01 §6.1) — the font the layout module measures
-    /// maximum-digit-width column metrics in (FS-03 §2).
-    /// </summary>
-    /// <remarks>
-    /// §6.1's rule: the <c>cellStyleXfs</c> record that <see cref="NormalStyle"/> names, "if
-    /// absent, <c>cellStyleXfs[0]</c>'s font". A <em>Normal</em> whose <c>@xfId</c> addresses no
-    /// record — or states none at all — takes the same absent branch; an out-of-range value is
-    /// reported with <b>W2007</b> where the part is read (FS-01 OPEN-28). A workbook with no
-    /// <c>cellStyleXfs</c> at all yields font 0.
-    /// </remarks>
-    public int DefaultFontId { get; }
 
     /// <summary>
     /// FS-01 §6.2's <c>s(cell)</c>: which <c>cellXfs</c> index applies to a cell, first match wins.
@@ -474,16 +471,4 @@ public sealed class StyleTable
     /// </returns>
     public bool IsKnownNumberFormatId(int id) =>
         _numberFormats.ContainsKey(id) || BuiltInNumberFormats.Contains(id);
-
-    private static int ResolveDefaultFontId(
-        NamedCellStyle? normal,
-        ImmutableArray<CellFormat> namedFormats)
-    {
-        if (normal is { StyleXfId: int xfId } && xfId >= 0 && xfId < namedFormats.Length)
-        {
-            return namedFormats[xfId].FontId;
-        }
-
-        return namedFormats.IsEmpty ? 0 : namedFormats[0].FontId;
-    }
 }

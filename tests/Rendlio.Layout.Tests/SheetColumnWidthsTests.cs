@@ -31,7 +31,7 @@ public sealed class SheetColumnWidthsTests
     /// </summary>
     /// <remarks>
     /// Columns 1–8. 1 hidden; 2 stated at ten characters; 3 <c>width="0"</c>, which §2.4 step 2 calls
-    /// hidden however the file spells it; 4 at 0.001 characters, which converts to 0 px at MDW 7 and
+    /// hidden however the file spells it; 4 at 0.001 characters, which converts to 0 px and
     /// is a legitimately zero-width column rather than a hidden one; 5–7 covered twice, the second
     /// span winning by document order; 8 covered by nothing, so §2.3's default.
     /// </remarks>
@@ -45,6 +45,9 @@ public sealed class SheetColumnWidthsTests
         Span(6, 6, width: 5.0),
     ];
 
+    private static PrintedGrid Printed { get; } =
+        PrintedGrid.For(GridFonts.Font(requested: "Calibri", used: "Carlito"), NormalSizePt);
+
     [Fact]
     public void Every_column_a_grid_describes_gets_the_grids_own_answer()
     {
@@ -54,7 +57,7 @@ public sealed class SheetColumnWidthsTests
         Sheet sheet = Of(columns: Spans);
         SheetGrid grid = Build(sheet, columns: 8);
 
-        var widths = new SheetColumnWidths(sheet, grid);
+        var widths = new SheetColumnWidths(sheet, grid, Printed);
 
         foreach (ColMetric expected in grid.Cols)
         {
@@ -79,7 +82,7 @@ public sealed class SheetColumnWidthsTests
         SheetGrid narrow = Build(sheet, columns: 2);
         SheetGrid wide = Build(sheet, columns: 8);
 
-        new SheetColumnWidths(sheet, narrow).At(5).ShouldBe(wide.Cols[4]);
+        new SheetColumnWidths(sheet, narrow, Printed).At(5).ShouldBe(wide.Cols[4]);
     }
 
     [Fact]
@@ -90,7 +93,7 @@ public sealed class SheetColumnWidthsTests
         // FIRST match would answer with the wider span and every row height over that column would
         // be measured against a box the page never draws.
         Sheet sheet = Of(columns: Spans);
-        var widths = new SheetColumnWidths(sheet, Build(sheet, columns: 8));
+        var widths = new SheetColumnWidths(sheet, Build(sheet, columns: 8), Printed);
 
         widths.At(6).WidthPt.ShouldBeLessThan(widths.At(5).WidthPt);
         widths.At(5).WidthPt.ShouldBe(widths.At(7).WidthPt);
@@ -102,7 +105,7 @@ public sealed class SheetColumnWidthsTests
         Sheet sheet = Of(columns: Spans);
         SheetGrid grid = Build(sheet, columns: 8);
 
-        new SheetColumnWidths(sheet, grid).At(8)
+        new SheetColumnWidths(sheet, grid, Printed).At(8)
             .ShouldBe(new ColMetric(8, grid.DefaultColWidthPt, Hidden: false));
     }
 
@@ -112,14 +115,14 @@ public sealed class SheetColumnWidthsTests
         // FS-01 §4.2's bound, and the one thing a caller can get wrong that an array index would
         // otherwise answer with a stale reference or a crash inside the type.
         Sheet sheet = Of(columns: Spans);
-        var widths = new SheetColumnWidths(sheet, Build(sheet, columns: 8));
+        var widths = new SheetColumnWidths(sheet, Build(sheet, columns: 8), Printed);
 
         Should.Throw<ArgumentOutOfRangeException>(() => widths.At(0));
         Should.Throw<ArgumentOutOfRangeException>(() => widths.At(CellRef.MaxColumn + 1));
         widths.At(CellRef.MaxColumn).Index.ShouldBe(CellRef.MaxColumn);
 
-        Should.Throw<ArgumentNullException>(() => new SheetColumnWidths(null!, Build(sheet, columns: 1)));
-        Should.Throw<ArgumentNullException>(() => new SheetColumnWidths(sheet, null!));
+        Should.Throw<ArgumentNullException>(() => new SheetColumnWidths(null!, Build(sheet, columns: 1), Printed));
+        Should.Throw<ArgumentNullException>(() => new SheetColumnWidths(sheet, null!, Printed));
     }
 
     private static ColumnSpan Span(int min, int max, double? width, bool hidden = false) =>
@@ -128,7 +131,7 @@ public sealed class SheetColumnWidthsTests
     private static SheetGrid Build(Sheet sheet, int columns) => SheetGridBuilder.Build(
         sheet,
         new CellRange(new CellRef(1, 1), new CellRef(1, columns)),
-        MdwCalibrationTests.Font(requested: "Calibri", used: "Carlito"),
+        GridFonts.Font(requested: "Calibri", used: "Carlito"),
         NormalSizePt,
         new ReportBuilder(LayoutEngineRun.Messages));
 }

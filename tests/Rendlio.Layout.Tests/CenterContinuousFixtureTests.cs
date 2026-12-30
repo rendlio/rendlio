@@ -144,7 +144,7 @@ public sealed class CenterContinuousFixtureTests
         // of that page owes the wrapper: its only clip is §12's page body frame.
         IrRect[] onRun = [.. run.Run.Result.Ir.Pages[RunStrip].Ops.OfType<IrClipRectOp>().Select(static op => op.Rect)];
         onRun.ShouldHaveSingleItem();
-        onRun[0].X.ShouldBe(AlignmentRun.BodyLeftPt, tolerance: Eps);
+        onRun[0].X.ShouldBe(AlignmentRun.BodyLeftPt - OnPaper.InsetPt, tolerance: Eps);
 
         // On the `Stops` page two runs are the anchor alone, so the text overhangs its union on both
         // sides and each owes a wrapper — clipped to the union, which for a run of one cell is that

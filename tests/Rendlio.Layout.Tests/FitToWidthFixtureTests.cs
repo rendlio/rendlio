@@ -15,8 +15,8 @@ public sealed class FitToWidthFixtureTests
     public void The_search_settles_on_the_largest_integer_scale_that_fits_the_width_target()
     {
         // The fixture table's row: "fitToWidth=1,fitToHeight=0 → 1 strip; scale = largest passing
-        // integer". Six 108.75 pt columns are 652.5 pt; 75 % inflates the 494.4755905511811 pt body
-        // to 659.3 pt and 76 % only to 650.63, so 75 is the answer and 76 is where it stops being.
+        // integer". Six 116.76 pt columns are 700.56 pt; 70 % inflates the page's 493.64 pt to
+        // 705.19 pt and 71 % only to 695.26, so 70 is the answer and 71 is where it stops being.
         SheetPages sheet = LayoutEngineRun.Paginate(LayoutFixtureRun.Read(Fixture), "Reached");
 
         sheet.Setup!.ScalePercent.ShouldBe(PaginationFixtures.ReachedScalePercent);
@@ -25,23 +25,23 @@ public sealed class FitToWidthFixtureTests
 
         AreaPages area = sheet.Areas.ShouldHaveSingleItem();
         area.ColStrips.ShouldBe([new PageBand(1, 6)]);
-        area.Columns.Extent(new PageBand(1, 6)).ShouldBe(652.5, tolerance: 1e-9);
+        area.Columns.Extent(new PageBand(1, 6)).ShouldBe(700.56, tolerance: 1e-9);
 
-        // Not vacuous, and not off by one: the count is 1 at 75 and 2 at 76, which is what "largest"
+        // Not vacuous, and not off by one: the count is 1 at 70 and 2 at 71, which is what "largest"
         // means here.
-        area.Columns.Count(PaginationFixtures.PrintableWidthPt, 75).ShouldBe(1);
-        area.Columns.Count(PaginationFixtures.PrintableWidthPt, 76).ShouldBe(2);
+        area.Columns.Count(PaginationFixtures.PrintableWidthPt, 70).ShouldBe(1);
+        area.Columns.Count(PaginationFixtures.PrintableWidthPt, 71).ShouldBe(2);
     }
 
     [Fact]
     public void The_unconstrained_height_axis_takes_as_many_bands_as_it_needs()
     {
         // Step 2: "0 means that axis is unconstrained." fitToHeight=0, so step 6 contributes 100 to
-        // the min and the sheet is two pages tall at the width's scale — 733.8897637795276 / 0.75 is
-        // 978.52 pt, which holds 65 default rows (975) and not 66 (990).
+        // the min and the sheet is two pages tall at the width's scale — 733.05 / 0.70 is
+        // 1047.21 pt, which holds 72 default rows (1045.44) and not 73.
         AreaPages area = LayoutEngineRun.Paginate(LayoutFixtureRun.Read(Fixture), "Reached").Areas[0];
 
-        area.RowBands.ShouldBe([new PageBand(1, 65), new PageBand(66, 100)]);
+        area.RowBands.ShouldBe([new PageBand(1, 72), new PageBand(73, 100)]);
     }
 
     [Fact]
@@ -71,15 +71,14 @@ public sealed class FitToWidthFixtureTests
     public void A_target_the_ten_percent_floor_cannot_reach_warns_and_proceeds_at_ten()
     {
         // Step 7: "If at final s either axis still exceeds its limit … emit W3014 and proceed at
-        // s = 10." 46 columns are 5002.5 pt against 4944.76 at the floor, and 490 rows are 7350
-        // against 7338.9 — each short by exactly one entry, so the sheet comes out 2 × 2.
+        // s = 10." 46 columns are 5370.96 pt against 4936.36 at the floor; the 490 rows fit.
         SheetPages sheet = LayoutEngineRun.Paginate(LayoutFixtureRun.Read(Fixture), "Unreachable");
 
         sheet.Setup!.ScalePercent.ShouldBe(10);
 
         AreaPages area = sheet.Areas.ShouldHaveSingleItem();
-        area.ColStrips.ShouldBe([new PageBand(1, 45), new PageBand(46, 46)]);
-        area.RowBands.ShouldBe([new PageBand(1, 489), new PageBand(490, 490)]);
+        area.ColStrips.ShouldBe([new PageBand(1, 42), new PageBand(43, 46)]);
+        area.RowBands.ShouldBe([new PageBand(1, 490)]);
     }
 
     [Fact]
@@ -88,7 +87,7 @@ public sealed class FitToWidthFixtureTests
         LayoutEngineRunResult run = LayoutEngineRun.Layout(Fixture);
 
         ReportWarning unreachable = run.Warning(LayoutWarnings.FitTargetUnreachable);
-        unreachable.Message.ShouldBe("Fit-to-page target 1x1 unreachable at 10%; emitting 2x2 pages");
+        unreachable.Message.ShouldBe("Fit-to-page target 1x1 unreachable at 10%; emitting 2x1 pages");
         unreachable.Severity.ShouldBe(WarningSeverity.Warn);
         unreachable.Location.ShouldBe(ReportLocation.ForSheet("Unreachable"));
 
@@ -97,7 +96,7 @@ public sealed class FitToWidthFixtureTests
         run.Result.PageMaps.ShouldBe(
         [
             new SheetPageMap(0, "Reached", Printed: true, PageCount: 2),
-            new SheetPageMap(1, "Unreachable", Printed: true, PageCount: 4),
+            new SheetPageMap(1, "Unreachable", Printed: true, PageCount: 2),
         ]);
     }
 
@@ -128,14 +127,14 @@ public sealed class FitToWidthFixtureTests
         LayoutFixtureRunResult parse = LayoutFixtureRun.Read(Fixture);
 
         LayoutEngineRun.Paginate(parse, "Reached").Pages
-            .ShouldAllBe(static page => page.ScaleFactor == 0.75);
+            .ShouldAllBe(static page => page.ScaleFactor == 0.70);
         LayoutEngineRun.Paginate(parse, "Unreachable").Pages
             .ShouldAllBe(static page => page.ScaleFactor == 0.1);
 
-        // The block is the strip's sheet-space extent times that factor: 652.5 × 0.75 = 489.375 pt,
+        // The block is the strip's sheet-space extent times that factor: 700.56 × 0.70 = 490.392 pt,
         // which is inside the 494.48 pt body — the point of fitting to width.
         PagePlacement first = LayoutEngineRun.Paginate(parse, "Reached").Pages.First();
-        first.BlockWidthPt.ShouldBe(489.375, tolerance: 1e-9);
+        first.BlockWidthPt.ShouldBe(490.392, tolerance: 1e-9);
         (first.BlockWidthPt <= PaginationFixtures.PrintableWidthPt).ShouldBeTrue();
     }
 
@@ -151,7 +150,7 @@ public sealed class FitToWidthFixtureTests
         // substitution, which every LAY fixture's Calibri raises once now that §8 resolves fonts.
         run.WarningsBeyondMetricSubstitution.Select(static warning => warning.Code)
             .ShouldBe([LayoutWarnings.FitTargetUnreachable, LayoutWarnings.ManualBreaksIgnoredInFitMode]);
-        run.Result.Ir.Pages.Count.ShouldBe(6);
+        run.Result.Ir.Pages.Count.ShouldBe(4);
     }
 
     [Fact]

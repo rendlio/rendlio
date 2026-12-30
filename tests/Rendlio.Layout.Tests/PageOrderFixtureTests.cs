@@ -19,7 +19,7 @@ public sealed class PageOrderFixtureTests
         {
             AreaPages area = LayoutEngineRun.Paginate(parse, sheet).Areas.ShouldHaveSingleItem();
             area.ColStrips.ShouldBe([new PageBand(1, 4), new PageBand(5, 8)], sheet);
-            area.RowBands.ShouldBe([new PageBand(1, 48), new PageBand(49, 60)], sheet);
+            area.RowBands.ShouldBe([new PageBand(1, 50), new PageBand(51, 60)], sheet);
         }
     }
 

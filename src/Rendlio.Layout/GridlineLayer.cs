@@ -327,6 +327,38 @@ internal sealed class GridlinePage : IEdgeWinners
     }
 
     /// <summary>
+    /// The heavier line Excel draws round the printed block of a sheet that prints its gridlines: four
+    /// strokes on the block's own edges, over the fills and the borders.
+    /// </summary>
+    /// <param name="placement">The page's placement.</param>
+    /// <returns>Top, bottom, left, right; empty for a sheet that prints no gridlines.</returns>
+    internal IReadOnlyList<IrOp> Outline(PagePlacement placement)
+    {
+        ArgumentNullException.ThrowIfNull(placement);
+        return _print && placement is { BlockWidthPt: > 0.0, BlockHeightPt: > 0.0 }
+            ? Frame(placement.OriginXPt, placement.OriginYPt, placement.BlockWidthPt, placement.BlockHeightPt)
+            : [];
+    }
+
+    /// <summary>Four strokes round a rectangle, each half a stroke longer than its edge so that the corners close.</summary>
+    private static IrOp[] Frame(double x, double y, double width, double height)
+    {
+        const double half = LayoutConstants.BlockOutlineWidthPt / 2.0;
+        double right = x + width;
+        double bottom = y + height;
+        return
+        [
+            Heavy(x - half, y, right + half, y),
+            Heavy(x - half, bottom, right + half, bottom),
+            Heavy(x, y - half, x, bottom + half),
+            Heavy(right, y - half, right, bottom + half),
+        ];
+    }
+
+    private static IrLineOp Heavy(double x1, double y1, double x2, double y2) =>
+        Stroke(x1, y1, x2, y2) with { WidthPt = LayoutConstants.BlockOutlineWidthPt };
+
+    /// <summary>
     /// §7's gridline stroke — measured under <b>OPEN-5</b> on 2026-11-28 and not tunable here: both
     /// halves of it live in <see cref="LayoutConstants"/>, which is where the reading is cited.
     /// </summary>

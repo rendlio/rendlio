@@ -126,11 +126,10 @@ internal static class ChartFixtureExpectations
     internal static IReadOnlyList<string> BarCategories => ["Q1", "Q2", "Q3", "Q4"];
 
     /// <summary>
-    /// Its value-axis labels: §5 over −400…600 gives −600 … 800 at 200, and step 7 has room for six divisions
-    /// of the seven between the frame's edges, less the line of the axis title — so −500 … 1000 at 500,
-    /// through General. Excel prints this frame 24 pt wider, where the seven fit.
+    /// Its value-axis labels: §5 over −400…600 gives −600 … 800 at 200, through General, and the seven divisions
+    /// fit between the frame's edges, less the line of the axis title.
     /// </summary>
-    internal static IReadOnlyList<string> BarValueLabels => ["-500", "0", "500", "1000"];
+    internal static IReadOnlyList<string> BarValueLabels => ["-600", "-400", "-200", "0", "200", "400", "600", "800"];
 
     // ------------------------------------------- CHT/axis-autoscale-matrix ---
 
@@ -359,14 +358,14 @@ internal static class ChartFixtureExpectations
     /// <summary>Chart A's segment count per slice: <c>⌈θ / 90°⌉</c> — 144° is two, 90° exactly is one.</summary>
     internal static IReadOnlyList<int> PieAngleSegments => [2, 1, 1, 1];
 
-    /// <summary>Chart A's plot top: the frame's 144 and the 40.8 pt the title takes.</summary>
-    internal const double PieAnglePlotTop = 184.7982;
+    /// <summary>Chart A's plot top: the frame's 141.12 and the 40.8 pt the title takes.</summary>
+    internal const double PieAnglePlotTop = 181.9182;
 
     /// <summary>Chart A's plot height: the frame's bottom edge less §4 step 1's 11 pt, less that top.</summary>
-    internal const double PieAnglePlotHeight = 188.2018;
+    internal const double PieAnglePlotHeight = 180.5218;
 
     /// <summary>Chart A's radius: half the plot's height, its shorter side.</summary>
-    internal const double PieAngleRadius = 94.1009;
+    internal const double PieAngleRadius = 90.2609;
 
     /// <summary>Chart B's categories, in point order.</summary>
     internal static IReadOnlyList<string> PieSignCategories => ["Alpha", "Beta", "Gamma", "Delta", "Epsilon"];
@@ -385,17 +384,17 @@ internal static class ChartFixtureExpectations
     /// <summary>Chart B's boundaries: <c>A0 = 0</c>, then 30, |−20| and 50 of 100 — 108°, 72° and 180°.</summary>
     internal static IReadOnlyList<double> PieSignBoundaries => [0.0, 108.0, 180.0, 0.0];
 
-    /// <summary>Chart B's centre: the plot <c>(61.4, 170) 266 × 193.943</c> over a one-row bottom legend.</summary>
-    internal static (double X, double Y) PieSignCentre => (194.4, 266.9715);
+    /// <summary>Chart B's centre: the plot <c>(61.4, 166.64) 290.48 × 186.263</c> over a one-row bottom legend.</summary>
+    internal static (double X, double Y) PieSignCentre => (206.64, 259.7715);
 
-    /// <summary>Chart B's radius: <c>193.943/2</c>.</summary>
-    internal const double PieSignRadius = 96.9715;
+    /// <summary>Chart B's radius: <c>186.263/2</c>.</summary>
+    internal const double PieSignRadius = 93.1315;
 
     /// <summary>Chart C's centre: no title and no legend, so the frame's own.</summary>
-    internal static (double X, double Y) PieWholeCentre => (194.4, 219.0);
+    internal static (double X, double Y) PieWholeCentre => (206.64, 213.72);
 
-    /// <summary>Chart C's radius: half the frame's 240 less §4 step 1's 11 pt on both sides.</summary>
-    internal const double PieWholeRadius = 109.0;
+    /// <summary>Chart C's radius: half the frame's 232.32 less §4 step 1's 11 pt on both sides.</summary>
+    internal const double PieWholeRadius = 105.16;
 
     // ------------------------------------------------- CHT/scatter-styles ---
 
@@ -416,14 +415,14 @@ internal static class ChartFixtureExpectations
     internal static IReadOnlyList<(double X, double Y)> Beta => [(1.5, 1), (2.5, 2.5), (3.5, 1.5), (5.5, 3.5), (6.5, 2)];
 
     /// <summary>
-    /// The style sheets' <c>rect_plot</c>: §4 steps 1–5 over a 288 × 240 pt frame at (50.4, 174) — the
+    /// The style sheets' <c>rect_plot</c>: §4 steps 1–5 over a 312.48 × 232.32 pt frame at (50.4, 170.16) — the
     /// four margins desktop Excel itself leaves, to a tenth of a point.
     /// </summary>
-    internal static (double X, double Y, double W, double H) StylePlot => (71.2684, 214.7982, 195.1646, 174.1447);
+    internal static (double X, double Y, double W, double H) StylePlot => (71.2684, 210.9582, 219.6446, 166.4647);
 
     /// <summary>
     /// The top of the style sheets' horizontal scale: §5 over x 1 … 6.5 pads to 6.825, and the room the
-    /// 195 pt wide plot has for its labels makes the unit 2 — 0 … 8.
+    /// 220 pt wide plot has for its labels makes the unit 2 — 0 … 8.
     /// </summary>
     internal const double StyleTopX = 8.0;
 
@@ -437,14 +436,14 @@ internal static class ChartFixtureExpectations
     internal static IReadOnlyList<string> StyleLabelsAcross => ["0", "2", "4", "6", "8"];
 
     /// <summary>The <c>TextX</c> sheet's <c>rect_plot</c> — narrower: its legend holds <c>gamma</c>.</summary>
-    internal static (double X, double Y, double W, double H) TextXPlot => (71.2684, 214.7982, 187.4693, 174.1447);
+    internal static (double X, double Y, double W, double H) TextXPlot => (71.2684, 210.9582, 211.9493, 166.4647);
 
     /// <summary>The <c>Dates</c> sheet's <c>rect_plot</c> — both axis titles take a band.</summary>
-    internal static (double X, double Y, double W, double H) DatesPlot => (101.0166, 214.7982, 154.7353, 144.3965);
+    internal static (double X, double Y, double W, double H) DatesPlot => (101.0166, 210.9582, 179.2153, 136.7165);
 
     /// <summary>
-    /// The <c>Dates</c> sheet's horizontal labels: §5 over 2 … 22 with room for four divisions gives 0 … 30 at
-    /// 10, formatted <c>d-mmm</c> through FS-02 on the workbook's 1904 date system, whose serial 0 is 1 January 1904.
+    /// The <c>Dates</c> sheet's horizontal labels: §5 over 2 … 22 with room for five divisions gives 0 … 25 at
+    /// 5, formatted <c>d-mmm</c> through FS-02 on the workbook's 1904 date system, whose serial 0 is 1 January 1904.
     /// </summary>
-    internal static IReadOnlyList<string> DateLabels => ["1-Jan", "11-Jan", "21-Jan", "31-Jan"];
+    internal static IReadOnlyList<string> DateLabels => ["1-Jan", "6-Jan", "11-Jan", "16-Jan", "21-Jan", "26-Jan"];
 }

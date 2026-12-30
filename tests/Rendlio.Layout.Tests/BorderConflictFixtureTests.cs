@@ -18,10 +18,10 @@ public sealed class BorderConflictFixtureTests
     private const string Fixture = BorderFixtures.BorderConflict;
 
     /// <summary>The page x of the content block's left edge: A4's Normal left margin, 0.7 in.</summary>
-    private const double OriginXPt = 50.4;
+    private const double OriginXPt = 50.4 + OnPaper.InsetPt;
 
     /// <summary>The page y of the content block's top edge: A4's Normal top margin, 0.75 in.</summary>
-    private const double OriginYPt = 54.0;
+    private const double OriginYPt = 54.0 + OnPaper.InsetPt;
 
     /// <summary>FS-03 §9.1's rank per <c>ST_BorderStyle</c> token, transcribed from the section's table.</summary>
     private static readonly Dictionary<string, int> Ranks = new(StringComparer.Ordinal)
@@ -43,10 +43,10 @@ public sealed class BorderConflictFixtureTests
     };
 
     [Fact]
-    public void The_sheet_is_two_strips_of_one_band_and_the_strip_boundary_falls_between_J_and_K()
+    public void The_sheet_is_two_strips_of_one_band_and_the_strip_boundary_falls_between_I_and_J()
     {
-        // The premise every assertion below stands on: ten 48-pt columns are 480 pt inside A4 portrait's
-        // 494.48 and eleven would be 528.
+        // The premise every assertion below stands on: nine 52.08-pt columns are 468.72 pt inside A4 portrait's
+        // 494.48 and ten would be 520.8.
         SheetPages pages = LayoutEngineRun.Paginate(LayoutFixtureRun.Read(Fixture), BorderFixtures.SheetName);
         AreaPages area = pages.Areas.ShouldHaveSingleItem();
 
@@ -68,17 +68,17 @@ public sealed class BorderConflictFixtureTests
         List<(int Boundary, double Top, double Bottom, uint Rgba)> ink = [.. Body(run.Result.Ir.Pages[page]).Select(Ink)];
 
         // On the page's own first and last edge there is one cell and not two: on the strip boundary the first
-        // page draws what J states and the second what K states (§9.3 step 2).
+        // page draws what I states and the second what J states (§9.3 step 2).
         for (int boundary = 0; boundary <= slice.C2 - slice.C1 + 1; boundary++)
         {
             int left = boundary == 0 ? 0 : slice.C1 + boundary - 1;
             int right = slice.C1 + boundary > slice.C2 ? 0 : slice.C1 + boundary;
             for (int row = 1; row <= BorderFixtures.Rows; row++)
             {
-                double top = OriginYPt + ((row - 1) * BorderFixtures.DefaultRowHeightPt);
+                double top = OriginYPt + ((row - 1) * OnPaper.LinePt);
                 IEnumerable<uint> drawn = ink
                     .Where(it => it.Boundary == boundary
-                        && it.Top < top + BorderFixtures.DefaultRowHeightPt - 0.5
+                        && it.Top < top + OnPaper.LinePt - 0.5
                         && it.Bottom > top + 0.5)
                     .Select(static it => it.Rgba)
                     .Distinct();

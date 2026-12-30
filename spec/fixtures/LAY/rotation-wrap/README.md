@@ -8,7 +8,7 @@ fixture for **FS-03 OPEN-11**.
 
 ## Intent
 
-One A4 portrait sheet, two twenty-character columns (108.75 pt, `wIn` = 105.75 pt) and one 60 pt row
+One A4 portrait sheet, two twenty-character columns (116.76 pt, `wIn` = 113.76 pt) and one 60 pt row
 with `customHeight="1"` — OPEN-11's own discovery task asks for a **fixed** row height, and a row
 that could grow would also make this workbook change shape underneath §8.6 when §3.2's auto-height
 child lands.

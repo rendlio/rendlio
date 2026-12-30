@@ -135,8 +135,8 @@ public sealed class LayoutProbeTests
     {
         // The one assertion that would still pass if BodyOrigin were the BLOCK origin is "it equals
         // the block origin", so this is the test that would fail: on LAY/titles-repeat the Rows
-        // sheet repeats its 60 pt of title rows on pages 2 and 3 and not on page 1, so the body
-        // origin is 60 pt lower on those two than on the first — at scale 100, where the factor is 1.
+        // sheet repeats its 59.76 pt of title rows on pages 2 and 3 and not on page 1, so the body
+        // origin is 59.76 pt lower on those two than on the first — at scale 100, where the factor is 1.
         IReadOnlyList<ProbePage> rows =
         [
             .. Probe("LAY/titles-repeat").Where(static page => page.SheetName == "Rows"),
@@ -146,17 +146,17 @@ public sealed class LayoutProbeTests
         rows.Select(static page => page.Slice.TitleRows).ShouldBe([false, true, true]);
 
         // Page 1 naturally contains the titles (§6.1: no duplication), so its slice starts at row 1
-        // and its body starts at the block origin. Fixed scale, so the factor is 1 and the 60 pt
+        // and its body starts at the block origin. Fixed scale, so the factor is 1 and the 59.76 pt
         // below is not scaled — which is what makes the subtraction readable as the band itself.
         rows[0].ScaleFactor.ShouldBe(1.0);
         rows[0].Slice.R1.ShouldBe(1);
-        rows[1].Slice.R1.ShouldBe(47);
+        rows[1].Slice.R1.ShouldBe(49);
 
         double band = rows[1].BodyOriginYPt - rows[0].BodyOriginYPt;
-        band.ShouldBe(60.0, LayoutConstants.Eps);
+        band.ShouldBe(59.76, LayoutConstants.Eps);
         rows[2].BodyOriginYPt.ShouldBe(rows[1].BodyOriginYPt, LayoutConstants.Eps);
 
-        // The band is rows 1–2 at 30 pt each, off the probe's own grid rather than off the README.
+        // The band is rows 1–2 at 29.88 pt each, off the probe's own grid rather than off the README.
         SheetGrid grid = rows[1].Grid;
         grid.Rows.Where(static row => row.Index <= 2).Sum(static row => row.HeightPt)
             .ShouldBe(band, LayoutConstants.Eps);
@@ -431,7 +431,11 @@ public sealed class LayoutProbeTests
         int joined = 0;
         for (int index = 0; index < probed.Count; index++)
         {
-            IReadOnlyList<IrLineOp> lines = [.. run.Result.Ir.Pages[index].Ops.OfType<IrLineOp>()];
+            IReadOnlyList<IrLineOp> lines =
+            [
+                .. run.Result.Ir.Pages[index].Ops.OfType<IrLineOp>()
+                    .Where(static line => line.WidthPt == LayoutConstants.GridlineWidthPt),
+            ];
             if (lines.Count == 0)
             {
                 // The fixture's `Off` and `Headings` sheets print no gridlines, so those two pages
@@ -457,8 +461,8 @@ public sealed class LayoutProbeTests
     public void Centering_moves_the_body_origin_inside_the_printable_body_the_document_clipped_to()
     {
         // The gridline join above cannot tell the body origin from the printable body's own corner:
-        // LAY/gridlines-print states the Normal margins and centres nothing, so the two coincide at
-        // (50.4, 54) and a probe publishing the CLIP rect's corner would pass it. LAY/centering is
+        // LAY/gridlines-print states the Normal margins and centres nothing, so the two are half a point
+        // apart. LAY/centering is
         // where they part — §6.5 translates the block on one axis, on the other, on both or on
         // neither, one sheet each — and it is the fixture that makes the origin a number no page
         // geometry hands out for free.
@@ -494,8 +498,8 @@ public sealed class LayoutProbeTests
                 .Where(row => row.Index >= page.Slice.R1 && row.Index <= page.Slice.R2)
                 .Sum(static row => row.HeightPt);
 
-            double centeredX = body.X + ((body.W - blockWidthPt) / 2.0);
-            double centeredY = body.Y + ((body.H - blockHeightPt) / 2.0);
+            double centeredX = body.X + ((body.W - blockWidthPt) / 2.0) + OnPaper.CentredShiftPt;
+            double centeredY = body.Y + ((body.H - blockHeightPt) / 2.0) + OnPaper.CentredShiftPt;
 
             // Self-check: the block is far enough inside the printable body on both axes that the
             // centred origin and the anchored one cannot be confused for each other, which is what
@@ -510,12 +514,12 @@ public sealed class LayoutProbeTests
             // page that is not centred on an axis is anchored at the printable body's edge on it.
             if (!centredX)
             {
-                page.BodyOriginXPt.ShouldBe(body.X, LayoutConstants.Eps, at);
+                page.BodyOriginXPt.ShouldBe(body.X + OnPaper.InsetPt, LayoutConstants.Eps, at);
             }
 
             if (!centredY)
             {
-                page.BodyOriginYPt.ShouldBe(body.Y, LayoutConstants.Eps, at);
+                page.BodyOriginYPt.ShouldBe(body.Y + OnPaper.InsetPt, LayoutConstants.Eps, at);
             }
 
             seen.Add((centredX, centredY));

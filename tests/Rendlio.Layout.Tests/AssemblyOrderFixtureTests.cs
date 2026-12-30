@@ -28,10 +28,10 @@ public sealed class AssemblyOrderFixtureTests
     private const double PageHeightPt = 841.8898;
 
     /// <summary>The Normal left margin in points — 0.7 in, and the block's x origin (§6.5, no centering).</summary>
-    private const double LeftMarginPt = 50.4;
+    private const double LeftMarginPt = 50.4 + OnPaper.InsetPt;
 
     /// <summary>The Normal top margin in points — 0.75 in, and the block's y origin.</summary>
-    private const double TopMarginPt = 54.0;
+    private const double TopMarginPt = 54.0 + OnPaper.InsetPt;
 
     [Fact]
     public void The_workbook_lays_out_as_one_page_of_one_sheet()
@@ -68,10 +68,10 @@ public sealed class AssemblyOrderFixtureTests
         background.Rect.H.ShouldBe(page.HeightPt);
         page.Ops[1].ShouldBeOfType<IrSaveOp>();
         IrRect clip = page.Ops[2].ShouldBeOfType<IrClipRectOp>().Rect;
-        clip.X.ShouldBe(LeftMarginPt);
-        clip.Y.ShouldBe(TopMarginPt);
-        clip.W.ShouldBe(page.WidthPt - (2.0 * LeftMarginPt), tolerance: LayoutConstants.Eps);
-        clip.H.ShouldBe(page.HeightPt - (2.0 * TopMarginPt), tolerance: LayoutConstants.Eps);
+        clip.X.ShouldBe(50.4);
+        clip.Y.ShouldBe(54.0);
+        clip.W.ShouldBe(page.WidthPt - (2.0 * 50.4), tolerance: LayoutConstants.Eps);
+        clip.H.ShouldBe(page.HeightPt - (2.0 * 54.0), tolerance: LayoutConstants.Eps);
 
         // §12: "Layers 8–9 emit outside that clip." The band is everything after the restore that
         // returns the nesting to zero — §8.10's per-cell wrappers are inside it and are not it.
@@ -115,8 +115,12 @@ public sealed class AssemblyOrderFixtureTests
         {
             switch (body[at])
             {
-                case IrLineOp line when line.Rgba == LayoutConstants.GridlineRgba.Value:
+                case IrLineOp line when IsGridline(line):
                     gridlines.Add(at);
+                    break;
+
+                // §7's outline, in the gridlines' colour, is drawn over the fills and the borders.
+                case IrLineOp line when line.Rgba == LayoutConstants.GridlineRgba.Value:
                     break;
 
                 case IrLineOp:
@@ -174,17 +178,16 @@ public sealed class AssemblyOrderFixtureTests
         ];
 
         double column(int index) => LeftMarginPt + (index * AssemblyOrderFixtures.TenCharsPt);
-        double row1 = TopMarginPt;
-        double row2 = row1 + AssemblyOrderFixtures.ContentRowHeightPt;
-        double row3 = row2 + AssemblyOrderFixtures.ContentRowHeightPt;
-        double row4 = row3 + AssemblyOrderFixtures.ContentRowHeightPt;
-        double row5 = row4 + AssemblyOrderFixtures.DefaultRowHeightPt;
-
         double styled = column(AssemblyOrderFixtures.StyledColumn - 1);
         double wide = AssemblyOrderFixtures.TenCharsPt;
-        double tall = AssemblyOrderFixtures.ContentRowHeightPt;
+        double tall = OnPaper.Row(AssemblyOrderFixtures.ContentRowHeightPt);
+        double row1 = TopMarginPt;
+        double row2 = row1 + tall;
+        double row3 = row2 + tall;
+        double row4 = row3 + tall;
+        double row5 = row4 + OnPaper.LinePt;
 
-        fills.ShouldBe(
+        Rounded(fills).ShouldBe(Rounded(
         [
             // Row 1, in column order: B1's own @s, then the styled column.
             new IrRect(column(1), row1, wide, tall),
@@ -197,9 +200,9 @@ public sealed class AssemblyOrderFixtureTests
             // Rows 3–5: the styled column alone. Row 4 states no cell of any kind, and row 5 is the
             // angled row, whose own cell states no fill.
             new IrRect(styled, row3, wide, tall),
-            new IrRect(styled, row4, wide, AssemblyOrderFixtures.DefaultRowHeightPt),
-            new IrRect(styled, row5, wide, AssemblyOrderFixtures.AngledRowHeightPt),
-        ]);
+            new IrRect(styled, row4, wide, OnPaper.LinePt),
+            new IrRect(styled, row5, wide, OnPaper.Row(AssemblyOrderFixtures.AngledRowHeightPt)),
+        ]));
     }
 
     /// <summary>The cells a fill is painted for, without the <see cref="CellFillLayer.OverlapPt"/> it runs on.</summary>
@@ -234,7 +237,7 @@ public sealed class AssemblyOrderFixtureTests
 
         IReadOnlyList<IrLineOp> gridlines =
         [
-            .. body.OfType<IrLineOp>().Where(static op => op.Rgba == LayoutConstants.GridlineRgba.Value),
+            .. body.OfType<IrLineOp>().Where(IsGridline),
         ];
 
         gridlines.ShouldNotBeEmpty();
@@ -250,13 +253,13 @@ public sealed class AssemblyOrderFixtureTests
     }
 
     /// <summary>
-    /// §8.10's wrapper is owed by the three cells whose content does not fit, and by no other — and
+    /// §8.10's wrapper is owed by the two cells whose content does not fit, and by no other — and
     /// it wraps a <c>fillPath</c> as readily as a <c>text</c> op, which is that section's scope
     /// paragraph's own claim ("it covers the cell's text runs <em>and</em> the <c>fillPath</c> ops of
     /// rotated text").
     /// </summary>
     /// <remarks>
-    /// Four of the sheet's seven drawn cells fit and carry no wrapper, which is the other half of
+    /// Five of the sheet's seven drawn cells fit and carry no wrapper, which is the other half of
     /// §8.10 — "cells whose content provably fits skip the clip (op-count economy)". A layer 6 that
     /// wrapped every cell would draw the same ink and would fail here.
     /// </remarks>
@@ -291,35 +294,34 @@ public sealed class AssemblyOrderFixtureTests
             wrapped.Add((clip.Rect, inside));
         }
 
-        // E1's label in the narrow column, A3's text — B3 holds a value, so §8.8 admits nothing —
-        // and E5's angled run, whose 45° box is wider than the column it sits in. In §12's row-major
-        // order, which is the order they are read in here.
-        wrapped.Select(static entry => entry.Ops.Count).ShouldBe([1, 1, 1]);
-        wrapped[0].Ops[0].ShouldBeOfType<IrTextOp>().Unicode.ShouldBe(AssemblyOrderFixtures.EdgeText);
-        wrapped[1].Ops[0].ShouldBeOfType<IrTextOp>().Unicode.ShouldBe(AssemblyOrderFixtures.OverflowingText);
-        IrFillPathOp turned = wrapped[2].Ops[0].ShouldBeOfType<IrFillPathOp>();
+        // A3's text — B3 holds a value, so §8.8 admits nothing — and E5's angled run, whose 45° box is
+        // wider than the column it sits in. In §12's row-major order, which is the order they are read
+        // in here.
+        wrapped.Select(static entry => entry.Ops.Count).ShouldBe([1, 1]);
+        wrapped[0].Ops[0].ShouldBeOfType<IrTextOp>().Unicode.ShouldBe(AssemblyOrderFixtures.OverflowingText);
+        IrFillPathOp turned = wrapped[1].Ops[0].ShouldBeOfType<IrFillPathOp>();
 
-        // A1, A2's merged anchor, B3 and A5 all fit, so they are drawn without one.
-        loose.ShouldBe(4);
+        // A1, E1, A2's merged anchor, B3 and A5 all fit, so they are drawn without one.
+        loose.ShouldBe(5);
 
         // The angled cell's clip is §8.1's inner box of its own cell — §8.6 step 4's "no spill, no
         // overhang" — which is what the narrow column was chosen to make smaller than the turned box.
-        wrapped[2].Clip.W.ShouldBe(
+        wrapped[1].Clip.W.ShouldBe(
             AssemblyOrderFixtures.FourCharsPt - (2.0 * LayoutConstants.HorizontalTextInsetPt),
             tolerance: LayoutConstants.Eps);
-        wrapped[2].Clip.H.ShouldBe(AssemblyOrderFixtures.AngledRowHeightPt, tolerance: LayoutConstants.Eps);
+        wrapped[1].Clip.H.ShouldBe(OnPaper.Row(AssemblyOrderFixtures.AngledRowHeightPt), tolerance: LayoutConstants.Eps);
 
         (double MinX, double MaxX, double MinY, double MaxY) ink = Extent(turned);
 
         // Wider than the box, which is why the wrapper is owed at all — a fixture whose angled cell
         // fitted would assert nothing about §8.10's other kind of ink.
-        ink.MaxX.ShouldBeGreaterThan(wrapped[2].Clip.X + wrapped[2].Clip.W);
+        ink.MaxX.ShouldBeGreaterThan(wrapped[1].Clip.X + wrapped[1].Clip.W);
 
         // And inside it vertically, which is what the fixed row height was chosen to guarantee: §3.2
         // is switched off for this row (`@customHeight`), so the height is the author's and it has to
         // be at least §8.6's h′ or the golden would be pinning ink the clip removed.
-        ink.MinY.ShouldBeGreaterThanOrEqualTo(wrapped[2].Clip.Y - LayoutConstants.Eps);
-        ink.MaxY.ShouldBeLessThanOrEqualTo(wrapped[2].Clip.Y + wrapped[2].Clip.H + LayoutConstants.Eps);
+        ink.MinY.ShouldBeGreaterThanOrEqualTo(wrapped[1].Clip.Y - LayoutConstants.Eps);
+        ink.MaxY.ShouldBeLessThanOrEqualTo(wrapped[1].Clip.Y + wrapped[1].Clip.H + LayoutConstants.Eps);
     }
 
     /// <summary>The bounding box of a flattened outline — FS-08 §3.1's path arguments are all points.</summary>
@@ -383,6 +385,12 @@ public sealed class AssemblyOrderFixtureTests
             && Math.Min(line.Y1, line.Y2) < rect.Y + rect.H - LayoutConstants.Eps
             && Math.Max(line.Y1, line.Y2) > rect.Y + LayoutConstants.Eps;
     }
+
+    private static IEnumerable<IrRect> Rounded(IEnumerable<IrRect> rects) =>
+        rects.Select(static rect => new IrRect(Math.Round(rect.X, 4), Math.Round(rect.Y, 4), Math.Round(rect.W, 4), Math.Round(rect.H, 4)));
+
+    private static bool IsGridline(IrLineOp line) =>
+        line.Rgba == LayoutConstants.GridlineRgba.Value && line.WidthPt == LayoutConstants.GridlineWidthPt;
 
     private static bool Near(double left, double right) => Math.Abs(left - right) <= LayoutConstants.Eps;
 

@@ -1,0 +1,101 @@
+<#
+.SYNOPSIS
+    Exports every workbook of a directory from desktop Excel to PDF, with a small sidecar beside each.
+    The authoring half and the reading half are `fs03-printed-grid.py`; its header says what for.
+
+.DESCRIPTION
+    One Excel instance of its own: never visible, no alerts, macros off, links not updated. It is ended by
+    its own process number, so an Excel that somebody else has open is never touched.
+    `Application.MapPaperSize` is cleared for the run and restored: left on, Excel rescales an A4 sheet
+    onto the printer's Letter, and every distance read off the page is then wrong by a few percent.
+
+    The sidecar <name>.json holds, per sheet, the number of printed pages (read after the export) and what
+    the object model says: `Columns(n).Width` and `Rows(n).Height` in points, the standard width, the
+    vertical and horizontal page breaks. With -NoPdf only the sidecar is written.
+
+    It stops after -Files workbooks, because an Excel that has lived for a minute may show a window, and says
+    how many are left. Call it again for the rest: a workbook that has its sidecar is passed over.
+
+.EXAMPLE
+    pwsh -File tools/oracle-probe/fs03-printed-grid.ps1 -Directory oracle-output/FS-03-printed-grid -Filter 'w-*'
+#>
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)] [string] $Directory,
+    [string[]] $Filter = @('*'),
+    [switch] $Again,
+    [switch] $NoPdf,
+    [int] $MaxRows = 80,
+    [int] $Files = 25
+)
+
+$ErrorActionPreference = 'Stop'
+$Directory = (Resolve-Path $Directory).Path
+
+Add-Type -Namespace Fs03 -Name Win -MemberDefinition @'
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+public static extern uint GetWindowThreadProcessId(System.IntPtr window, out uint process);
+'@
+
+$excel = New-Object -ComObject Excel.Application
+$own = [uint32]0
+[void][Fs03.Win]::GetWindowThreadProcessId([IntPtr]$excel.Hwnd, [ref]$own)
+$map = $null
+try {
+    $excel.Visible = $false
+    $excel.DisplayAlerts = $false
+    $excel.AutomationSecurity = 3
+    $excel.AskToUpdateLinks = $false
+    $excel.ScreenUpdating = $false
+    $map = $excel.MapPaperSize
+    $excel.MapPaperSize = $false
+    "Excel $($excel.Version).$($excel.Build), pid $own, printer $($excel.ActivePrinter), MapPaperSize was $map"
+
+    $todo = @($Filter | ForEach-Object { Get-ChildItem -LiteralPath $Directory -Filter "$_.xls?" } | Sort-Object Name |
+        Where-Object { $Again -or -not (Test-Path -LiteralPath ([IO.Path]::ChangeExtension($_.FullName, '.json'))) })
+    foreach ($file in $todo | Select-Object -First $Files) {
+        $pdf = [IO.Path]::ChangeExtension($file.FullName, '.pdf')
+        $books = $excel.Workbooks
+        $missing = [Type]::Missing
+        # A password that is not asked for is ignored; a file that has one is refused instead of asking.
+        $book = $null
+        try {
+            $book = $books.GetType().InvokeMember('Open', [Reflection.BindingFlags]::InvokeMethod, $null, $books,
+            @($file.FullName, 0, $true, $missing, 'no password', 'no password', $true, $missing, $missing, $missing,
+                $missing, $missing, $missing, $missing, 0))
+            if (-not $NoPdf) { $book.ExportAsFixedFormat(0, $pdf, 0, $true, $false) }
+            $sheets = foreach ($sheet in $book.Worksheets) {
+                $used = $sheet.UsedRange
+                $lastColumn = [Math]::Min(60, $used.Column + $used.Columns.Count - 1)
+                $lastRow = [Math]::Min($MaxRows, $used.Row + $used.Rows.Count - 1)
+                [ordered]@{
+                    name          = $sheet.Name
+                    pages         = $NoPdf ? 0 : $sheet.PageSetup.Pages.Count
+                    standardWidth = $sheet.StandardWidth
+                    columnWidths  = @(1..$lastColumn | ForEach-Object { $sheet.Columns.Item($_).Width })
+                    rowHeights    = @(1..$lastRow | ForEach-Object { $sheet.Rows.Item($_).Height })
+                    columnBreaks  = @($sheet.VPageBreaks | ForEach-Object { $_.Location.Column })
+                    rowBreaks     = @($sheet.HPageBreaks | ForEach-Object { $_.Location.Row })
+                }
+            }
+            [ordered]@{ build = "$($excel.Version).$($excel.Build)"; sheets = @($sheets) } |
+                ConvertTo-Json -Depth 5 |
+                Set-Content -LiteralPath ([IO.Path]::ChangeExtension($file.FullName, '.json')) -Encoding utf8NoBOM
+            "exported $($file.Name)"
+        }
+        catch { "REFUSED $($file.Name): $($_.Exception.InnerException.Message ?? $_.Exception.Message)" }
+        finally { if ($book) { $book.Close($false) } }
+    }
+
+    "left: $([Math]::Max(0, $todo.Count - $Files))"
+}
+finally {
+    if ($null -ne $map) { try { $excel.MapPaperSize = $map } catch { "map: $_" } }
+    try { $excel.Quit() } catch { "quit: $_" }
+    [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($excel)
+    [GC]::Collect(); [GC]::WaitForPendingFinalizers()
+    $process = Get-Process -Id $own -ErrorAction SilentlyContinue
+    if ($process -and $process.ProcessName -eq 'EXCEL' -and -not $process.WaitForExit(5000)) {
+        Stop-Process -Id $own -Force
+    }
+}

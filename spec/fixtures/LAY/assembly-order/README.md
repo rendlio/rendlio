@@ -47,13 +47,13 @@ them fails visibly:
 | where the fill is declared | cell | what it proves |
 |---|---|---|
 | the cell's own `@s` | `B1` | the ordinary rung — and `B1` states **no value**, so it is layer 3 with no layer 6 |
-| the merged anchor's `@s` | `A2`, range `A2:B2` | §8.9's "the anchor's effective fill paints the whole union rect" — **one** rect `112.5` wide, not one per member |
+| the merged anchor's `@s` | `A2`, range `A2:B2` | §8.9's "the anchor's effective fill paints the whole union rect" — **one** rect `120.84` wide, not one per member |
 | `cols/col/@style` | column **D** | the rung a stated-cell walk cannot see: column D declares a fill and **no `c` element anywhere**, so every drawn row of it is filled |
 
 Column D is the one that matters most, and **row 4 is why**. Selecting a whole column in Excel and
 giving it a fill writes no cell at all, so a layer that walked the stated cells the way §8's content
 pass does would paint `B1` and the union and miss column D entirely. Row 4 states no cell of any
-kind and is still filled — `(219.15, 114)` sized `56.25 × 15`, the `@defaultRowHeight` — which is
+kind and is still filled — `(231.96, 114.24)` sized `60.48 × 14.64`, one line of the grid font and the 0.12 pt a fill runs on (§12) — which is
 the same claim made where no markup at all is present to make it.
 
 The seven rects, in the golden's own order, are row-major over the slice: row 1's `B1` then column
@@ -100,7 +100,7 @@ Each height is at or above what its row lays out, so fixing it clips nothing lay
 — the 60 pt on row 5 is above §8.6's `h′` for the angled cell, which
 `Layer_6_wraps_the_overflowing_cells_and_only_those` measures rather than assumes. §3.2's own
 behaviour is pinned by `LAY/row-auto-metrics`, not by this fixture. Row 4 states no row element at
-all and takes §3.1's default 15 pt; a row with no cell has nothing for §3.2 to measure either.
+all and is one line high, 14.52 pt; a row with no cell has nothing for §3.2 to measure either.
 
 ### What is deliberately absent
 

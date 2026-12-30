@@ -77,8 +77,8 @@ public sealed partial class ChartRenderFixtureTests
         border.WidthPt.ShouldBe(ChartFixtureExpectations.ThemeLineWidthPt);
         string.Concat(border.Path.Select(static seg => seg.Cmd)).ShouldBe("MCLCLCLCZ");
         (double left, double top, double right, double bottom) = Box(border);
-        (right - left).ShouldBe(288.0, 0.001);
-        (bottom - top).ShouldBe(240.0, 0.001);
+        (right - left).ShouldBe(312.48, 0.001);
+        (bottom - top).ShouldBe(232.32, 0.001);
 
         // §4 step 1's chart-area fill is the theme's bg1 — lt1, which this theme states as the
         // a:sysClr `window`, FS-01 §6.7.2's pinned white. Exactly one fill covers the whole frame.

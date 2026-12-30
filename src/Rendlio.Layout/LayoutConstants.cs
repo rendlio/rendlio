@@ -8,33 +8,16 @@ namespace Rendlio.Layout;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Four of these seventeen values are still provisional under an FS-03 OPEN row, and none of those
-/// four may be tuned.</b> Each names its row below. The discovery tasks are measurements — an Excel
-/// print-to-PDF sampled on the oracle rig, glyph extents read off a rendered page — and no automated
-/// run can drive one. Until a row has reported, moving its value for any other reason is a guess
-/// about Excel's behaviour, which CONTRIBUTING.md's first hard rule forbids outright: nudging one to make a
-/// golden IR or a rendered page look better replaces a documented provisional number with an
-/// undocumented invented one, and the golden then encodes the guess. This is the arrangement
-/// <c>Rendlio.Text</c>'s <c>VertAlignGeometry</c> and <c>FontMeasurement</c> <c>RowPaddingPx</c>
-/// already hold FS-06's provisional factors under.
+/// <b>A value marked provisional names its OPEN row and may not be tuned.</b> The discovery tasks are
+/// measurements — an Excel print-to-PDF sampled on the oracle rig, glyph extents read off a rendered page.
+/// Until a row has reported, moving its value for any other reason is a guess about Excel's behaviour, which
+/// CONTRIBUTING.md's first hard rule forbids outright: nudging one to make a golden IR or a rendered page look
+/// better replaces a documented provisional number with an undocumented invented one, and the golden then
+/// encodes the guess.
 /// </para>
 /// <para>
-/// <b>Four more were provisional and are now measured</b> — OPEN-2, OPEN-4's quantization and both
-/// halves of OPEN-5 were run on the FS-13 §2.1 rig on 2026-11-28, and the readings are tabled in
-/// the unpublished oracle-probe record <c>FS-03-open-2-3-4-5</c>. They are a category of their own rather
-/// than being folded in with the FS-stated nine, because what a later change owes them is different:
-/// an FS-stated number is moved by amending FS-03, and a measured one is moved by taking another
-/// reading. Two of the four moved when the rig reported (<see cref="GridlineRgba"/>,
-/// <see cref="IndentSpaceAdvances"/>), one changed form rather than value
-/// (<see cref="ShrinkToFitQuantumFraction"/>, which used to be a length in points), and one did not
-/// move at all (<see cref="GridlineWidthPt"/>, whose stated decomposition turned out to be the rule).
-/// </para>
-/// <para>
-/// The other nine — <see cref="Eps"/>, the two §8.1 insets, §8.4's indent clamp, and the five §2/§3
-/// grid-metric values — are FS-stated and carry no OPEN row.
-/// They live here anyway because the reason for one home is the same either way: a constant with two
-/// spellings is a constant that a change can move in one of them (FS-06 OPEN-13's resolution, which
-/// says so).
+/// <b>A measured value moves by another reading</b>, and an FS-stated one by amending FS-03. They live here
+/// together because a constant with two spellings is a constant that a change can move in one of them.
 /// </para>
 /// <para>
 /// <b>Internal, and this type is why the assembly grants its test project access.</b> A provisional
@@ -74,39 +57,18 @@ internal static class LayoutConstants
     /// </summary>
     /// <remarks>
     /// FS-stated, not provisional: §2.3 step 2 prints it as the value to use when the attribute is
-    /// absent. Note it is <em>not</em> the 8.43 Excel displays — that figure is the same column read
-    /// back out through <see cref="ColumnPaddingPx"/>, <c>(64−5)/7</c>, and §2.3's worked example
-    /// says so. A default expressed in the displayed units would be a third encoding of one column.
+    /// absent. Note it is <em>not</em> the 8.43 Excel displays: that figure is the same column without its
+    /// padding.
     /// </remarks>
     internal const int DefaultBaseColumnWidthChars = 8;
-
-    /// <summary>
-    /// FS-03 §2.3 step 2's column padding, <b>5</b> pixels — 2 px each side plus the 1 px gridline.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// FS-stated, not provisional; §2.3 step 2 gives both the number and the decomposition.
-    /// </para>
-    /// <para>
-    /// <b>It belongs to exactly two expressions and must not spread to a third.</b> §2.3 step 2's
-    /// <c>rawPx = base × MDW + 5</c> adds it, and §2.2's reverse formula adds it again because a
-    /// stored width already has it folded in by the writer. §2.3 step 1 — the
-    /// <c>@defaultColWidth</c> branch — deliberately does <b>not</b>, and §2.3 says the asymmetry is
-    /// the file format's rather than ours. A "consistent" third use would silently widen every
-    /// column of every workbook that states the attribute.
-    /// </para>
-    /// </remarks>
-    internal const int ColumnPaddingPx = 5;
 
     /// <summary>
     /// FS-03 §2.3 step 2's quantization of the derived default column width: rounded <b>up</b> to a
     /// multiple of <b>8</b> pixels.
     /// </summary>
     /// <remarks>
-    /// FS-stated, not provisional. Its whole load-bearing effect is §2.3's worked example: Calibri
-    /// 11 gives <c>rawPx = 61</c>, which is 64 only because of this step, and 64 px is the width
-    /// Excel's familiar 8.43 default is a rendering of. On §2.3 step 1's branch there is no
-    /// rounding at all — see <see cref="ColumnPaddingPx"/>.
+    /// FS-stated, not provisional, and measured: display pixels, for every one of the font workbooks of the
+    /// printed-grid probe. On §2.3 step 1's branch there is no rounding at all.
     /// </remarks>
     internal const int DefaultColumnWidthQuantumPx = 8;
 
@@ -134,25 +96,38 @@ internal static class LayoutConstants
     internal const double MaxRowHeightPt = 409.5;
 
     /// <summary>
-    /// FS-03 §7's printed-gridline stroke width, <b>0.75 pt</b> (1 px).
+    /// FS-03 §7's printed gridline: one printer pixel, <b>0.12 pt</b>.
+    /// </summary>
+    /// <remarks>Measured in Excel's own PDF export: the same width in both axes, at every scale.</remarks>
+    internal const double GridlineWidthPt = PrintedGrid.PrinterPixelPt;
+
+    /// <summary>
+    /// FS-03 §7's heavier line round the printed block: eight printer pixels, <b>0.96 pt</b>, centred on the
+    /// outermost gridlines and joined at the corners.
+    /// </summary>
+    /// <remarks>Measured on every exported page that prints gridlines, at every scale.</remarks>
+    internal const double BlockOutlineWidthPt = 8 * PrintedGrid.PrinterPixelPt;
+
+    /// <summary>
+    /// FS-03 §6.5's gap between the margin and the first column or row, <b>0.48 pt</b>: half the outline's
+    /// width, and there whether or not an outline is printed. Drawings do not have it.
+    /// </summary>
+    internal const double BlockInsetPt = 4 * PrintedGrid.PrinterPixelPt;
+
+    /// <summary>
+    /// FS-03 §6.3: what Excel keeps free of the printable width and of the printable height, <b>0.84 pt</b>.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>Measured under FS-03 OPEN-5, and may not be tuned without a further reading.</b>
-    /// The value does not move — the discovery task has been run
-    /// (2026-11-28, the unpublished oracle-probe record <c>FS-03-open-2-3-4-5</c> §3.2). Excel's
-    /// printed gridline is <em>one device pixel</em>: the filled sliver under every stroke is
-    /// 0.12 pt thick in both axes, which is exactly 1/600 inch on the 600-dpi printer the export
-    /// went through. §7's "0.75 pt (1 px)" is that same rule on FS-00 §6's 96-dpi reference grid, so
-    /// the <b>parenthesis is the normative half of the sentence and the points are derived from it</b>.
-    /// </para>
-    /// <para>
-    /// The measurement did <em>not</em> leave <see cref="GridlineRgba"/> where it was: that half of
-    /// OPEN-5 moved, from grey to black. The two no longer "move together" — one reading settled
-    /// both, and it settled them differently.
-    /// </para>
+    /// Seven printer pixels: a column that ends 4,253 pixels into Letter's 4,260 stays on the page and one that
+    /// ends at 4,254 does not; on A4 it is 4,113 and 4,114 of 4,120. The same with gridlines and without.
     /// </remarks>
-    internal const double GridlineWidthPt = 0.75;
+    internal const double PageReservePt = 7 * PrintedGrid.PrinterPixelPt;
+
+    /// <summary>
+    /// FS-03 §6.5: what Excel adds to the block when it centres it, <b>1.8 pt</b>, on both axes and whether or
+    /// not the sheet prints gridlines.
+    /// </summary>
+    internal const double CentredBlockExtraPt = 15 * PrintedGrid.PrinterPixelPt;
 
     /// <summary>
     /// FS-03 §8.1's horizontal text inset, <b>1.5 pt</b> (2 px) on <em>each</em> side — so a cell's
@@ -224,32 +199,6 @@ internal static class LayoutConstants
     /// </para>
     /// </remarks>
     internal const int MaxIndentUnits = 250;
-
-    /// <summary>
-    /// FS-03 §3.2 step 4's auto-height padding, <b>1.5 pt</b> — 1 px top plus 1 px bottom, added to
-    /// the content height before quantization.
-    /// </summary>
-    /// <remarks>
-    /// <b>Provisional under FS-03 OPEN-3, and may not be tuned</b> — §3.2 step 4 marks the whole
-    /// expression provisional ("exact Excel padding/rounding is OPEN-3"). The row's discovery task is
-    /// fixture <c>LAY/row-auto-metrics</c>: a grid of fonts × sizes × 1–4 lines compared against
-    /// Excel-printed row extents, plus a run of the generator-written corpus (which omits
-    /// <c>@ht</c> entirely) through Excel to validate §3.1's "stored <c>ht</c> as minimum" trust rule.
-    /// This padding and <see cref="AutoRowHeightQuantumPt"/> are one formula and move together.
-    /// </remarks>
-    internal const double AutoRowHeightPaddingPt = 1.5;
-
-    /// <summary>
-    /// FS-03 §3.2 step 4's auto-height rounding step, <b>0.75 pt</b> — the padded content height is
-    /// rounded <em>up</em> to a whole 96-dpi pixel.
-    /// </summary>
-    /// <remarks>
-    /// <b>Provisional under FS-03 OPEN-3, and may not be tuned.</b> See
-    /// <see cref="AutoRowHeightPaddingPt"/> for the row's discovery task; the two are one formula.
-    /// §3.2's sanity anchor is what a change here breaks first: Calibri 11 must reach Excel's default
-    /// 15 pt, and fixture <c>LAY/row-auto-metrics</c> asserts it within ±0.75 pt until the row closes.
-    /// </remarks>
-    internal const double AutoRowHeightQuantumPt = 0.75;
 
     /// <summary>
     /// FS-03 §8.7 step 3's shrink-to-fit floor: the shrunk font size never goes below <b>1.0 pt</b>.
@@ -342,40 +291,4 @@ internal static class LayoutConstants
     /// </remarks>
     internal static Rgba GridlineRgba { get; } = Rgba.FromRgb(0, 0, 0);
 
-    /// <summary>
-    /// FS-03 §8.1's hinting budget, per advance rule 2's <c>W</c> sums: <b>0.75 pt</b> — 1 px at
-    /// 96 dpi.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Provisional under FS-03 OPEN-57, and may not be tuned.</b> §8.1's hash trigger compares a
-    /// <c>W</c> summed from unhinted HarfBuzz advances with a <c>wIn</c> that descends through §2.2
-    /// from a column width Excel computed with GDI-hinted, whole-pixel ones. §2.1 states the
-    /// divergence — "hinting differences between GDI (what Excel measured with) and unhinted
-    /// HarfBuzz metrics can shift MDW by ±1 px" — and OPEN-1's rig sweep calibrated only the
-    /// <em>column</em> side of it. The text side is uncalibrated, so a column Excel AutoFitted to a
-    /// numeric string is a fraction of a pixel per glyph too narrow for this module's measure of the
-    /// same string, and the trigger fires where Excel shows the value.
-    /// </para>
-    /// <para>
-    /// <b>1 px is the bound, not a taste.</b> A whole-pixel advance differs from the unhinted one by
-    /// less than 1 px by construction, so over <c>n</c> advances the two measures differ by less than
-    /// <c>n</c> px; a <c>W</c> inside that band carries no information about which side Excel's own
-    /// comparison would have landed on. It is deliberately the worst case, so it also spares cells
-    /// Excel may genuinely hash — which is why §8.1 makes the arm <c>approximated</c> with
-    /// <c>W3022</c> rather than silent. What would replace it is a reading of Excel's <em>text</em>
-    /// measure, which is OPEN-57's discovery task; moving it for any other reason is the guess about
-    /// Excel's behaviour CONTRIBUTING.md's first hard rule forbids.
-    /// </para>
-    /// <para>
-    /// <b>This rate is not the whole budget, and the other half is not a constant.</b> §8.1 takes the
-    /// lesser of <c>n ×</c> this and <b>one whole advance of the display</b> — see
-    /// <c>CellContentLayout.HintingBudgetPt</c> — because a rate multiplied by <c>n</c> admits an
-    /// overhang of more than one glyph on a ten-glyph display, and §8.10 cuts that off the
-    /// <em>leading</em> side of a right-aligned number, so the rescued cell draws a value the page
-    /// does not show. The second bound is a property of the measured line rather than of the grid, so
-    /// it has no constant here; it is provisional under OPEN-57 on exactly these terms.
-    /// </para>
-    /// </remarks>
-    internal const double HintingBudgetPtPerAdvance = 0.75;
 }

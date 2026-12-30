@@ -11,12 +11,12 @@ job, restarted where a sheet states `useFirstPageNumber`, with `&N` staying the 
 ## Intent
 
 A three-sheet job, so the logical counter is actually exercised rather than coinciding with each
-sheet's own page numbers. Every sheet is A4 portrait with the Normal margins, one column, 15 pt rows,
-so a band holds 48 rows and `A1:A100` is three pages while `A1:A60` is two:
+sheet's own page numbers. Every sheet is A4 portrait with the Normal margins, one column, rows of one line,
+so a band holds 50 rows and both `A1:A100` and `A1:A60` are two pages:
 
 | sheet | pages | `headerFooter` | strings |
 |---|---|---|---|
-| `Variants` | 3 (logical 1–3) | `differentFirst="1" differentOddEven="1"` | `firstHeader` `&CFirst &P`; `oddHeader` `&COdd &P`; `evenHeader` `&CEven &P`; `oddFooter` `&Codd foot &P`; `evenFooter` `&Ceven foot &P`; **no `firstFooter`** |
+| `Variants` | 2 (logical 1–2) | `differentFirst="1" differentOddEven="1"` | `firstHeader` `&CFirst &P`; `oddHeader` `&COdd &P`; `evenHeader` `&CEven &P`; `oddFooter` `&Codd foot &P`; `evenFooter` `&Ceven foot &P`; **no `firstFooter`** |
 | `Restart` | 2 (logical **10**–11) | `differentOddEven="1"`; `pageSetup firstPageNumber="10" useFirstPageNumber="1"` | `oddHeader` `&COdd &P`; `evenHeader` `&CEven &P` |
 | `Continue` | 2 (logical 12–13) | none | `oddHeader` `&CPlain &P of &N` |
 
@@ -26,13 +26,12 @@ What each page therefore prints, in §11.3's words:
 |---|---|---|---|---|---|
 | 1 | Variants | 1 | `First 1` | — | "page 1 of the sheet uses first header/footer when differentFirst=1"; the absent `firstFooter` is the empty string, "no footer" |
 | 2 | Variants | 2 | `Even 2` | `even foot 2` | even parity |
-| 3 | Variants | 3 | `Odd 3` | `odd foot 3` | odd parity |
-| 4 | Restart | 10 | `Even 10` | — | "restarts the counter at its firstPageNumber for its first page" — and the parity is the **logical** number's, so the sheet's first page is even |
-| 5 | Restart | 11 | `Odd 11` | — | |
-| 6 | Continue | 12 | `Plain 12 of 7` | — | "subsequent sheets continue from wherever the counter is"; `&N` "= the physical total page count" |
-| 7 | Continue | 13 | `Plain 13 of 7` | — | |
+| 3 | Restart | 10 | `Even 10` | — | "restarts the counter at its firstPageNumber for its first page" — and the parity is the **logical** number's, so the sheet's first page is even |
+| 4 | Restart | 11 | `Odd 11` | — | odd parity |
+| 5 | Continue | 12 | `Plain 12 of 6` | — | "subsequent sheets continue from wherever the counter is"; `&N` "= the physical total page count" |
+| 6 | Continue | 13 | `Plain 13 of 6` | — | |
 
-Page 4 is the row that makes the fixture: a numbering that were per sheet, or a parity read off the
+Page 3 is the row that makes the fixture: a numbering that were per sheet, or a parity read off the
 sheet-relative page, would print `Odd 10` there.
 
 ## Provenance
@@ -65,19 +64,19 @@ nothing in the package is out of contract.
 `tests/Rendlio.Layout.Tests/HfVariantsFixtureTests.cs`, over the model FS-01 builds from the committed
 bytes:
 
-1. Seven pages across the three sheets, 3 + 2 + 2, and a valid IR 1.0 document.
+1. Six pages across the three sheets, two each, and a valid IR 1.0 document.
 2. Each page's layer-8 text is exactly the header (and footer) the table above gives it.
 3. `F-LAY-hf-variants` `rendered` is recorded on `Restart` and `Variants` and not on `Continue`;
    `F-LAY-hf` `rendered` on all three; no W3xxx warning.
 
 ## Expectation at this milestone
 
-`expected.ir.json` is the canonical IR (FS-08 §6) of the workbook as laid out today: seven pages,
+`expected.ir.json` is the canonical IR (FS-08 §6) of the workbook as laid out today: six pages,
 each FS-03 §12's layer 1, the `save`/`clipRect`/`restore` frame holding **layer 6** (§8's cell
-content), and layer 8 outside that frame — one centered header run per page and, on pages 2 and 3,
-one centered footer run — in Carlito (FS-06 §3's Calibri substitute) at 11 pt. Those nine header and
-footer runs and layer 6's eight are the golden's 17 `text` ops: one for each of the workbook's eight
-cells with a value, one per page but page 3's two. Layers 2 (§7's gridlines) and 5 (§9's borders)
+content), and layer 8 outside that frame — one centered header run per page and, on page 2,
+one centered footer run — in Carlito (FS-06 §3's Calibri substitute) at 11 pt. Those seven header and
+footer runs and layer 6's eight are the golden's 15 `text` ops: one for each of the workbook's eight
+cells with a value. Layers 2 (§7's gridlines) and 5 (§9's borders)
 are implemented; this workbook declares neither printed gridlines nor a border, so they contribute
 nothing here. Layer 3 (§12's cell fills) is implemented as well, and this workbook declares no
 filled cell, so it contributes nothing here. Layer 4 holds data bars

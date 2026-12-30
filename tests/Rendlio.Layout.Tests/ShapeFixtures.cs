@@ -77,25 +77,27 @@ internal static class ShapeFixtures
 
     /// <summary>
     /// The stated column width in <c>@width</c>'s character units — the number
-    /// <c>LAY/col-width-mdw</c> pins, which FS-03 §2.2 takes to 75 px and then to
-    /// <see cref="ColumnWidthPt"/> exactly.
+    /// <c>LAY/col-width-mdw</c> pins, which FS-03 §2.2 takes to <see cref="ColumnWidthPt"/>.
     /// </summary>
     internal const double ColumnWidthChars = 10.7109375;
 
     /// <summary>Every column of every shape fixture is this wide, in points.</summary>
-    internal const double ColumnWidthPt = 56.25;
+    internal const double ColumnWidthPt = OnPaper.TenCharsPt;
 
-    /// <summary>Every row of every shape fixture is this tall, in points (FS-03 §3.1).</summary>
-    internal const double RowHeightPt = 20.0;
-
-    /// <summary>One column's width in EMU — <see cref="ColumnWidthPt"/> through FS-00 §6.</summary>
-    internal const long ColumnWidthEmu = (long)(ColumnWidthPt * ShapeDeclarations.EmuPerPoint);
-
-    /// <summary>One row's height in EMU.</summary>
-    internal const long RowHeightEmu = (long)(RowHeightPt * ShapeDeclarations.EmuPerPoint);
+    /// <summary>Every row of every shape fixture is this tall on paper, in points: a stated height of 20 (FS-03 §3.1).</summary>
+    internal const double RowHeightPt = 19.92;
 
     /// <summary>
-    /// <see cref="ShapeRotation"/>'s stated column count — thirteen 56.25 pt columns are 731.25 pt,
+    /// The width the workbooks state for a frame of one column, in EMU: 56.25 pt, a column of 75 pixels at 96 dpi.
+    /// The printed column is wider, and the files stay as they are.
+    /// </summary>
+    internal const long ColumnWidthEmu = (long)(56.25 * ShapeDeclarations.EmuPerPoint);
+
+    /// <summary>The height the workbooks state for a frame of one row, in EMU.</summary>
+    internal const long RowHeightEmu = (long)(20.0 * ShapeDeclarations.EmuPerPoint);
+
+    /// <summary>
+    /// <see cref="ShapeRotation"/>'s stated column count — thirteen columns are 784.68 pt,
     /// wider than a US Letter portrait body, so FS-03 §6.3 cuts the sheet into two column strips.
     /// The same arithmetic <c>LAY/drawing-extent</c> relies on for its own second page.
     /// </summary>
@@ -281,7 +283,7 @@ internal static class ShapeFixtures
         xml.Append("""<sheetViews><sheetView workbookViewId="0"/></sheetViews>""");
         xml.Append(string.Create(
             CultureInfo.InvariantCulture,
-            $"<sheetFormatPr defaultRowHeight=\"{RowHeightPt}\" customHeight=\"1\"/>"));
+            $"<sheetFormatPr defaultRowHeight=\"20\" customHeight=\"1\"/>"));
         xml.Append("<cols>");
         xml.Append(string.Create(
             CultureInfo.InvariantCulture,

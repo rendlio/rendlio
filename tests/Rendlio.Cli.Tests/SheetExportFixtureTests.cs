@@ -26,8 +26,7 @@ public sealed class SheetExportFixtureTests
     private const int InvalidUsage = 3;
 
     /// <summary>
-    /// FS-10 §4 row 1 — output written, and the report has warnings. What every converting row here
-    /// gets: the generated workbooks request Calibri (W5002, FS-06 §3).
+    /// FS-10 §4 row 1 — output written, and the report names something that is approximated or worse.
     /// </summary>
     private const int Warnings = 1;
 
@@ -54,16 +53,16 @@ public sealed class SheetExportFixtureTests
         using var output = new DocumentOutput(Prefix);
         CliRun run = Convert(SheetExportFixtures.HiddenSheetSelection, output);
 
-        run.ExitCode.ShouldBe(Warnings);
+        run.ExitCode.ShouldBe(Success);
         Pages(output).ShouldBe(2);
         Printed(output).ShouldBe(["Visible", "Second"]);
         Hidden(output).ShouldBe(["Hidden", "VeryHidden"]);
     }
 
     [Theory]
-    [InlineData("Hidden")]
-    [InlineData("VeryHidden")]
-    public void A_sheet_named_in_sheets_prints_even_when_the_workbook_hides_it(string sheet)
+    [InlineData("Hidden", Success)]
+    [InlineData("VeryHidden", Warnings)]
+    public void A_sheet_named_in_sheets_prints_even_when_the_workbook_hides_it(string sheet, int exitCode)
     {
         // Rows 2 and 3 — FS-10 §2's ruling on OPEN-18(a), and the reason FS-09 §2 gained `hidden`:
         // `hidden: true` WITH `printed: true` is the shape the ruling produces, and it is a shape no
@@ -75,7 +74,8 @@ public sealed class SheetExportFixtureTests
         using var output = new DocumentOutput(Prefix);
         CliRun run = Convert(SheetExportFixtures.HiddenSheetSelection, output, "--sheets", sheet);
 
-        run.ExitCode.ShouldBe(Warnings);
+        // The text of VeryHidden is wider than the columns of its print range, which is reported.
+        run.ExitCode.ShouldBe(exitCode);
         output.ShouldBeADocument();
         Pages(output).ShouldBe(1);
         Printed(output).ShouldBe([sheet]);
@@ -123,7 +123,7 @@ public sealed class SheetExportFixtureTests
             CliGrammar.EmitIrOption,
             forwards.IrPath,
             "--sheets",
-            "Visible,Second").ExitCode.ShouldBe(Warnings);
+            "Visible,Second").ExitCode.ShouldBe(Success);
 
         Convert(
             SheetExportFixtures.HiddenSheetSelection,
@@ -132,7 +132,7 @@ public sealed class SheetExportFixtureTests
             CliGrammar.EmitIrOption,
             backwards.IrPath,
             "--sheets",
-            "Second,Visible").ExitCode.ShouldBe(Warnings);
+            "Second,Visible").ExitCode.ShouldBe(Success);
 
         File.ReadAllBytes(backwards.IrPath).ShouldBe(
             File.ReadAllBytes(forwards.IrPath),
@@ -177,7 +177,7 @@ public sealed class SheetExportFixtureTests
         using var output = new DocumentOutput(Prefix);
         CliRun run = Convert(SheetExportFixtures.ActiveSheet, output);
 
-        run.ExitCode.ShouldBe(Warnings);
+        run.ExitCode.ShouldBe(Success);
         Pages(output).ShouldBe(3);
         Printed(output).ShouldBe(["First", "Middle", "Last"]);
     }
@@ -191,7 +191,7 @@ public sealed class SheetExportFixtureTests
         using var output = new DocumentOutput(Prefix);
         CliRun run = Convert(SheetExportFixtures.ActiveSheet, output, CliGrammar.ActiveSheetOption);
 
-        run.ExitCode.ShouldBe(Warnings);
+        run.ExitCode.ShouldBe(Success);
         output.ShouldBeADocument();
         Pages(output).ShouldBe(1);
         Printed(output).ShouldBe(["Middle"]);

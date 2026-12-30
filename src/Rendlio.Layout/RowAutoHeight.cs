@@ -3,79 +3,42 @@ using Rendlio.Report;
 
 namespace Rendlio.Layout;
 
-/// <summary>
-/// FS-03 §3.2 steps 2 and 3 for one cell — the two numbers the row's rule is a maximum over, and
-/// the one fact about the cell that only the §8.5 division knows.
-/// </summary>
-/// <param name="LineHeightPt">
-/// Step 2's <c>lineHeightPt(font)</c> — <c>(ascent + descent + lineGap) / unitsPerEm × sizePt</c>
-/// from FS-06 §5's hhea metrics, at the cell font's <b>natural</b> size. Never the size §8.7 shrank
-/// to: §3.2 sets the row and §8.7 "never changes row height", so the two are different questions
-/// about one cell and this is the first one's.
+/// <summary>What one cell asks of the height of its row, in whole display pixels (FS-03 §3.2 step 3).</summary>
+/// <param name="HeightPx">The height of the cell's text.</param>
+/// <param name="DescentPx">The part of it below the baseline of the last line.</param>
+/// <param name="OnBaseline">
+/// Whether the text stands on the row's common baseline: bottom-aligned text does, so a small font beside
+/// a large one still leaves room for the large one's descent. Text at the top or in the middle does not.
 /// </param>
-/// <param name="ContentHeightPt">
-/// Step 3's <c>contentH</c>: <c>lines × lineHeightPt</c> for wrapped or LF-divided text, §8.6 step
-/// 2's <c>h′</c> for angled text, <c>clusters × lineHeight</c> for a stacked cell (§8.6's own
-/// sentence), and <c>1 × lineHeightPt</c> for plain text — which is the same expression with one
-/// line.
-/// </param>
-/// <param name="Divides">
-/// Whether §8.5 divided this cell's display into more than one line — step 2's fill taking a break,
-/// or step 1's hard LF, which are the first two arms of §3.2's trigger and are one question once
-/// the division has run. <see langword="false"/> for a stacked cell, whose unit is the grapheme
-/// cluster rather than the line (§8.6): it reaches the trigger through its rotation instead.
-/// </param>
-internal readonly record struct AutoHeightCell(double LineHeightPt, double ContentHeightPt, bool Divides);
+internal readonly record struct AutoHeightCell(int HeightPx, int DescentPx, bool OnBaseline);
 
-/// <summary>
-/// FS-03 §3.2 step 1's per-cell measurement, as <see cref="RowAutoHeight"/> consumes it.
-/// </summary>
+/// <summary>FS-03 §3.2's per-cell measurement, as <see cref="RowAutoHeight"/> consumes it.</summary>
 /// <remarks>
-/// <para>
-/// An interface rather than a call into the §8 pass directly, because the two have different
-/// lifetimes and different reports: §3.2 runs while the grid is built and §8 runs per page, after
-/// pagination, and a measuring pass that ran §8's reporting sub-passes over cells §8 will run them
-/// over again would double every occurrence they record. <see cref="AutoHeightCells"/> is the
-/// implementation that keeps those two apart; a test supplies its own.
-/// </para>
+/// An interface because §3.2 runs while the grid is built and §8 per page, after pagination; the seam is
+/// also what lets the pagination tests state row heights without a font.
 /// </remarks>
 internal interface IAutoHeightCells
 {
-    /// <summary>Measures one candidate cell.</summary>
-    /// <param name="site">
-    /// The cell, with its column's §2 width and its row's <b>base</b> §3.1 height — the height this
-    /// pass is deciding whether to grow, which is what the §8 rules that read a cell rect are
-    /// entitled to see while it is being decided.
-    /// </param>
-    /// <returns>
-    /// The cell's numbers, or <see langword="null"/> for a cell that cannot change the row — one
-    /// that draws nothing (§3.2 step 1's "has a display string", answered by the pass that resolves
-    /// the display rather than by a second reading of FS-02), or one an implementation has
-    /// <em>proved</em> can neither trigger the section nor raise step 5's maximum above the base it
-    /// was handed. The two are one answer here because §3.2's outcome is the same either way, and
-    /// keeping them one is what lets the measurement skip the shaping an ordinary cell would
-    /// otherwise pay for (<see cref="AutoHeightCells"/>).
-    /// </returns>
+    /// <summary>One line of a font of the workbook, as Excel measures it on the display.</summary>
+    /// <param name="fontId">The index into <c>styles.xml</c>'s <c>fonts</c>.</param>
+    /// <returns>The line, or <see langword="null"/> from a caller that measures nothing.</returns>
+    public ExcelLine? Line(int fontId);
+
+    /// <summary>The text of one cell that may need more than one line of its font, or turns it.</summary>
+    /// <param name="site">The cell with the row's format and the column's width.</param>
+    /// <returns>What it asks for, or <see langword="null"/> when one line of its font is all.</returns>
     public AutoHeightCell? Of(CellSite site);
 }
 
-/// <summary>
-/// The measurement of a caller that has no §8 pass to offer: every cell answers "nothing to
-/// measure", so §3.2 grows no row and every <see cref="RowMetric"/> keeps §3.1's base.
-/// </summary>
-/// <remarks>
-/// The control the §2/§3.1 and §4–§6 assertions are taken with, on the same footing as
-/// <see cref="NoDrawingFacets"/>: a page count that moves when the seam is swapped for
-/// <see cref="AutoHeightCells"/> is a page count §3.2 changed, and that A/B is what
-/// <c>RowAutoMetricsFixtureTests.Pagination_is_charged_the_grown_heights_and_not_the_base_ones</c>
-/// asserts. It is <b>not</b> a production configuration — the
-/// engine always builds the real one — and it is not the shape of a cell that draws nothing either:
-/// that answer is the real seam's, from FS-02.
-/// </remarks>
+/// <summary>The seam of a caller with no fonts to offer: every row keeps the height §3.1 gave it.</summary>
+/// <remarks>The control the grid and pagination tests are taken with; the engine never builds it.</remarks>
 internal sealed class NoAutoHeightCells : IAutoHeightCells
 {
     /// <summary>The single instance; the type has no state.</summary>
     internal static NoAutoHeightCells Instance { get; } = new();
+
+    /// <inheritdoc/>
+    public ExcelLine? Line(int fontId) => null;
 
     /// <inheritdoc/>
     public AutoHeightCell? Of(CellSite site)
@@ -86,106 +49,72 @@ internal sealed class NoAutoHeightCells : IAutoHeightCells
 }
 
 /// <summary>
-/// FS-03 §3.2: a sheet's auto row heights, applied to each area's grid as FS-03 §3.1 produced it.
+/// FS-03 §3.2: the height of every row whose height the workbook does not fix, fitted to its content the
+/// way Excel fits it when it opens the file.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>A row height is a fact about the SHEET, and this pass is scoped to say so.</b> §3.2 step 1
-/// says "for each visible cell <em>in the row</em>" and step 5 takes the maximum "over cells", both
-/// without an area qualifier, and §3.1's two sources are <c>row/@ht</c> and
-/// <c>sheetFormatPr/@defaultRowHeight</c> — one number per row each. So the candidate set is the
-/// row's own cells, wherever in the sheet they sit, and the answer is memoised per row: a sheet
-/// whose <c>_xlnm.Print_Area</c> names two ranges over one row (<c>LAY/print-area-multi</c> is that
-/// shape) would otherwise print one <c>row</c> element at two heights in one document, which
-/// nothing in FS-03 licenses. It also means a cell outside every print area still counts, which is
-/// what §3.1's model says and is why <see cref="SheetColumnWidths"/> exists — the area's grid has
-/// no <see cref="ColMetric"/> for such a column.
+/// <b>A stored height is only kept where <c>@customHeight</c> says so.</b> Excel fits every other row anew
+/// on open, larger or smaller, whatever <c>row/@ht</c> says and whichever program wrote the file. So the
+/// stored number is not a minimum here either.
 /// </para>
 /// <para>
-/// <b>The price of that scope, stated rather than hidden.</b> A cell no area prints is still
-/// measured, so its font is resolved through the conversion's own FS-06 §1 resolver and lands in
-/// the IR's <c>fonts[]</c> even though no op addresses it. That is the same class of deviation
-/// FS-02 §17 rule 2's width measurement already carries on <c>main</c> — a measurement resolving a
-/// face the page never draws, which <c>CellContentLayoutTests</c> documents and RE-970 owns — and
-/// it is reachable here only for a sheet with an explicit print area whose excluded content uses a
-/// family nothing inside the area does. The alternative, a second resolver, would rescan the
-/// system font set mid-conversion for that one case.
+/// <b>Every column takes part, not only those with text.</b> A row is as high as the tallest font any of its
+/// columns is formatted in: the cell's, else the row's, else the column's, else the workbook's default. An
+/// empty cell counts, and so does one in a hidden column or in a merged range. What only text can do is ask
+/// for more lines, and a merged cell cannot do that. A row whose <c>@thickTop</c> or <c>@thickBot</c> is
+/// set gets a pixel more for each.
 /// </para>
 /// <para>
-/// <b>Grow-only, and above §3.1's base.</b> Step 5 is <c>max(baseHeight, max(need over cells))</c>,
-/// so a row this pass touches is never shorter than the one it was handed. §3.1's rationale is the
-/// whole of why the rule is a maximum rather than an assignment: an Excel-written file carries
-/// Excel's own computed heights in <c>@ht</c> and they are trusted as the minimum, while a
-/// generator-written file omits <c>@ht</c> entirely and wrapped content has to be able to grow the
-/// row. That trust rule is itself what FS-03 <b>OPEN-3</b> validates, together with step 4's
-/// padding and quantum — see <see cref="LayoutConstants.AutoRowHeightPaddingPt"/>; neither may be
-/// tuned here.
+/// <b>A sheet can fix its default height for the rows it lists, too.</b> With
+/// <c>sheetFormatPr/@customHeight</c> a listed row that states no height keeps the default one, whatever is
+/// in it — unless any row of the sheet states a height: then Excel fits the others.
 /// </para>
 /// <para>
-/// <b>Where it sits, and why it has to sit there.</b> Between <see cref="SheetGridBuilder"/> and
-/// <see cref="PaginationAxis"/>: §6.3 charges every row's height against the printable height, so
-/// the heights it is charged with must be the grown ones or a page would be filled with the row
-/// heights of a file that omitted them. <see cref="SheetPaginator"/> applies this to every grid it
-/// builds — the fixed-scale branch's and the fit-mode measuring pass's alike — which is what makes
-/// §5.3's search and §6.3's split read one set of numbers.
-/// </para>
-/// <para>
-/// <b>What it does not touch.</b> A hidden row (§3.3, height 0), a row stating
-/// <c>@customHeight="1"</c> (§3.1: "use it exactly, never auto-grow or shrink") and a row the file
-/// does not state at all — the last because §3.2 measures cells and a row with no entry has none.
-/// <c>sheetFormatPr/@customHeight</c> is <b>not</b> read: §3.1 names <c>row/@customHeight</c> and
-/// states no rule for the sheet-level flag, so none is invented here.
-/// </para>
-/// <para>
-/// <b>Shrink-to-fit and spill never reach it.</b> Neither is asked about and neither can be: a
-/// shrunk cell's <see cref="AutoHeightCell.LineHeightPt"/> is its natural size's, and §8.8's spill
-/// is a horizontal extent that no step of §3.2 reads. §3.2's closing two sentences say both
-/// outright and <c>RowAutoMetricsFixtureTests.Shrink_to_fit_never_affects_row_height</c> and
-/// <c>Spill_never_affects_row_height</c> hold them over a committed workbook.
-/// </para>
-/// <para>
-/// <b>A grown row is not clamped, and the absence is the document's.</b> §3.1 states
-/// <c>[0, 409.5]</c> for a <em>stored</em> <c>row/@ht</c> — <see cref="GridMath.ClampStoredHeight"/>
-/// applies it where the attribute is read — and §3.2 states no bound of its own on what a row may
-/// grow to. Importing §3.1's would be a rule this module invented; a row that grows past the
-/// printable height is a case §6.3 step 4 already owns, which gives it a band of its own, clips it
-/// at the page edge and says so with <b>W3004</b>. So the tall row is reported where the FS reports
-/// it rather than silently shortened here.
-/// </para>
-/// <para>
-/// Pure and ordered: rows ascending, and each row's cells in the column order
-/// <see cref="Row.Cells"/> carries (FS-01 §4.1: sparse and ascending), so the report entries and
-/// the heights are a function of the model (FS-00 §3 R4).
+/// A height is a fact of the sheet and not of the area being printed, so it is computed once per row and
+/// from all of the row's cells. A row past the printable height is §6.3 step 4's case.
 /// </para>
 /// </remarks>
 internal sealed class RowAutoHeight
 {
+    /// <summary>409.5 pt, the highest row Excel makes, in display pixels.</summary>
+    private const int MaxRowPx = 956;
+
     private readonly Sheet _sheet;
     private readonly StyleTable _styles;
     private readonly MergeIndex _merges;
     private readonly IAutoHeightCells _cells;
     private readonly ErrorDisplay _errors;
+    private readonly PrintedGrid _printed;
     private readonly ReportBuilder _report;
     private readonly Dictionary<int, double> _heights = [];
+    private readonly Dictionary<int, AutoHeightCell> _lines = [];
+    private readonly Dictionary<AutoHeightCell, List<ColumnSpan>> _columnLines = [];
+    private readonly bool _defaultFormatIsInUse;
+    private readonly bool _listedRowsKeepTheDefault;
     private SheetColumnWidths? _columns;
+    private double? _emptyRowPt;
 
     /// <summary>Binds the pass to one sheet's model, styles, merges and resolved <c>@errors</c>.</summary>
     /// <param name="sheet">The sheet.</param>
     /// <param name="styles">The workbook's style table, for FS-01 §6.2's ladder.</param>
-    /// <param name="cells">The per-cell measurement (§3.2 steps 2 and 3).</param>
+    /// <param name="cells">The font and text measurement.</param>
     /// <param name="errors">The sheet's resolved <c>pageSetup/@errors</c> (§5.5), which an error cell's display reads.</param>
-    /// <param name="report">The run's accumulator — where <c>F-LAY-row-auto</c> is recorded.</param>
+    /// <param name="printed">The workbook's printed grid (§2.2).</param>
+    /// <param name="report">The run's accumulator, where <c>F-LAY-row-auto</c> is recorded.</param>
     /// <exception cref="ArgumentNullException">Any argument is <see langword="null"/>.</exception>
     internal RowAutoHeight(
         Sheet sheet,
         StyleTable styles,
         IAutoHeightCells cells,
         ErrorDisplay errors,
+        PrintedGrid printed,
         ReportBuilder report)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(styles);
         ArgumentNullException.ThrowIfNull(cells);
+        ArgumentNullException.ThrowIfNull(printed);
         ArgumentNullException.ThrowIfNull(report);
 
         _sheet = sheet;
@@ -193,44 +122,51 @@ internal sealed class RowAutoHeight
         _merges = new MergeIndex(sheet.Merges);
         _cells = cells;
         _errors = errors;
+        _printed = printed;
         _report = report;
+
+        // The default format has a column left unless styled `col` spans cover the whole sheet. Counted as
+        // Excel writes them, without overlaps; one too many only leaves the workbook's own font in play.
+        long styled = sheet.Columns.Where(static span => span.StyleXf is not null).Sum(static span => (long)span.Max - span.Min + 1);
+        _defaultFormatIsInUse = styled < CellRef.MaxColumn;
+        foreach (ColumnSpan span in sheet.Columns)
+        {
+            if (span.StyleXf is int style)
+            {
+                AutoHeightCell line = LineOf(style);
+                if (!_columnLines.TryGetValue(line, out List<ColumnSpan>? spans))
+                {
+                    _columnLines.Add(line, spans = []);
+                }
+
+                spans.Add(span);
+            }
+        }
+
+        _listedRowsKeepTheDefault = sheet.Format.CustomHeight
+            && !sheet.Rows.Any(static row => row.HeightPt is not null);
     }
 
     /// <summary>Applies the sheet's §3.2 heights to one area's grid.</summary>
-    /// <param name="grid">
-    /// The grid <see cref="SheetGridBuilder.Build"/> produced for the area. Its
-    /// <see cref="SheetGrid.MdwPx"/>, <see cref="SheetGrid.DefaultColWidthPt"/> and
-    /// <see cref="SheetGrid.DefaultRowHeightPt"/> are read as the sheet-level constants they are —
-    /// every area's grid carries the same three.
-    /// </param>
-    /// <param name="range">
-    /// The range that grid describes — the same one it was built over. It bounds which rows this
-    /// call <em>writes</em> and where the report entries are located; it does <b>not</b> bound
-    /// which cells §3.2 measures, which is the row's own.
-    /// </param>
+    /// <param name="grid">The grid <see cref="SheetGridBuilder.Build"/> produced for the area.</param>
+    /// <param name="range">The range it describes; it locates the report entries and bounds no cell that is measured.</param>
     /// <returns>
-    /// The grid with every grown row's <see cref="RowMetric.HeightPt"/> raised and its
-    /// <see cref="RowMetric.AutoGrown"/> set; the same instance when no row grew, because a grid
-    /// nothing changed is the grid that was handed over.
+    /// The grid with every fitted row's height and <see cref="RowMetric.AutoGrown"/> set where they differ
+    /// from §3.1's; the same instance when none does.
     /// </returns>
-    /// <remarks>
-    /// <b>Call it for every area of one sheet, on one instance.</b> The heights are memoised across
-    /// calls, so a row two areas share is measured once and answered identically to both — which is
-    /// the whole of what makes §3.2 sheet-level rather than area-local. The
-    /// <c>F-LAY-row-auto</c> entry is still recorded once per grown row per <em>area</em>, at that
-    /// area's own row range, on the cadence <c>F-LAY-row-height</c> already uses one layer down: a
-    /// grid is what a location names, and two areas over one row are two locations.
-    /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="grid"/> is <see langword="null"/>.</exception>
     internal SheetGrid Grow(SheetGrid grid, CellRange range)
     {
         ArgumentNullException.ThrowIfNull(grid);
 
-        List<RowMetric>? grown = null;
+        if (_cells.Line(_styles.Resolve(StyleTable.DefaultStyleIndex).FontId) is null)
+        {
+            return grid;
+        }
 
-        // Sheet.Rows is sparse and ascending (FS-01 §4.1) and the grid's rows ascend too, so one
-        // forward cursor visits each entry once — the same walk Rows() makes one layer up, and for
-        // the same reason: a search per row is quadratic at a million of them.
+        List<RowMetric>? fitted = null;
+
+        // Sheet.Rows is sparse and ascending (FS-01 §4.1), and so are the grid's rows: one forward cursor.
         int cursor = 0;
         for (int index = 0; index < grid.Rows.Count; index++)
         {
@@ -244,165 +180,213 @@ internal sealed class RowAutoHeight
                 ? _sheet.Rows[cursor]
                 : null;
 
-            // §3.3's hidden row is 0 pt and paints nothing; §3.1's @customHeight="1" is used exactly;
-            // a row with no entry has no cells for step 1 to measure. None of the three is a
-            // candidate, and Hidden is tested off the metric rather than off the entry because
-            // @zeroHeight hides a row that has no entry at all (§3.1).
-            if (metric.Hidden || entry is null || entry.CustomHeight)
+            // Hidden is read off the metric, because @zeroHeight hides a row that has no entry at all.
+            if (metric.Hidden
+                || entry is { CustomHeight: true, HeightPt: not null }
+                || (entry is null ? _sheet.Format.CustomHeight : _listedRowsKeepTheDefault && entry.HeightPt is null))
             {
                 continue;
             }
 
-            // Measured once per sheet, however many of its areas contain the row. Both inputs are
-            // sheet-level — the candidate set is the row's cells and the base is §3.1's, which
-            // reads only `row/@ht` and `sheetFormatPr/@defaultRowHeight` — so the memo cannot hand
-            // a second area an answer computed for a different question, and the areas cannot
-            // disagree about how tall one `row` element is.
-            if (!_heights.TryGetValue(metric.Index, out double heightPt))
-            {
-                // The sheet's column axis is resolved here rather than at the top of the method, so
-                // that a sheet §3.2 never reaches — every row hidden, `@customHeight`, or absent —
-                // pays nothing for the stamping pass SheetColumnWidths makes.
-                _columns ??= new SheetColumnWidths(_sheet, grid);
-                heightPt = Needed(entry, _columns, grid, metric.HeightPt);
-                _heights.Add(metric.Index, heightPt);
-            }
-
-            if (heightPt <= metric.HeightPt + LayoutConstants.Eps)
+            double heightPt = entry is null ? EmptyRowPt() : HeightPt(entry, grid);
+            if (Math.Abs(heightPt - metric.HeightPt) <= LayoutConstants.Eps)
             {
                 continue;
             }
 
-            grown ??= [.. grid.Rows];
-            grown[index] = metric with { HeightPt = heightPt, AutoGrown = true };
-            _report.Add(Features.F_LAY_RowAuto, FeatureStatus.Rendered, RowAt(range, metric.Index));
+            fitted ??= [.. grid.Rows];
+            fitted[index] = metric with { HeightPt = heightPt, AutoGrown = true };
+
+            // A row the file says nothing about has made no decision to report.
+            if (entry is not null)
+            {
+                _report.Add(Features.F_LAY_RowAuto, FeatureStatus.Rendered, RowAt(range, metric.Index));
+            }
         }
 
-        return grown is null ? grid : grid with { Rows = grown };
+        return fitted is null ? grid : grid with { Rows = fitted };
     }
 
-    /// <summary>
-    /// §3.2's trigger and steps 1–5 for one row: the height it needs, or its base when nothing in it
-    /// triggers.
-    /// </summary>
-    /// <param name="entry">The row, as the file states it — every cell of it is a candidate.</param>
-    /// <param name="columns">§2.4 over the whole sheet, for each candidate column's width.</param>
-    /// <param name="grid">
-    /// Any area grid of the sheet, for the three sheet-level constants the per-cell site carries.
-    /// Its <see cref="SheetGrid.Cols"/> and <see cref="SheetGrid.Rows"/> are deliberately not read:
-    /// they are the area's, and this answer is the sheet's.
-    /// </param>
-    /// <param name="baseHeightPt">§3.1's base height for the row.</param>
-    /// <returns>Step 5's <c>max(baseHeight, max(need over cells))</c>, or the base.</returns>
-    /// <remarks>
-    /// <para>
-    /// <b>The trigger is evaluated over step 1's candidate set and no wider.</b> §3.2's opening
-    /// sentence says "any cell in the row" and step 1 then says which cells the section is about —
-    /// visible, not part of any merged range, with a display string — and states the middle one as
-    /// a rule about triggering: "merged cells never trigger auto-height". Read the other way round
-    /// a merged cell could trigger a row that then took its height from a different cell, which is
-    /// the one outcome that sentence forecloses.
-    /// </para>
-    /// <para>
-    /// <b>Both loops are one walk.</b> The trigger's four arms and step 3's <c>contentH</c> are
-    /// answered by the same measurement, so a row is measured once and the maximum is kept while the
-    /// trigger accumulates. That also fixes the order of the report entries and the font resolutions
-    /// the measurement makes to the model's own (FS-00 §3 R4).
-    /// </para>
-    /// </remarks>
-    private double Needed(Row entry, SheetColumnWidths columns, SheetGrid grid, double baseHeightPt)
+    /// <summary>The height of a row with no <c>row</c> element, under the sheet's column formats.</summary>
+    /// <returns>The height in points.</returns>
+    private double EmptyRowPt()
     {
-        bool triggered = false;
-        double needPt = baseHeightPt;
+        if (_emptyRowPt is not double heightPt)
+        {
+            Tallest row = default;
+            AddColumns(ref row, []);
+            _emptyRowPt = heightPt = _printed.FittedRowHeightPt(row.HeightPx);
+        }
 
+        return heightPt;
+    }
+
+    private double HeightPt(Row entry, SheetGrid grid)
+    {
+        // Once per sheet, however many of its areas contain the row: the areas of one sheet cannot
+        // disagree about how tall one `row` element is.
+        if (!_heights.TryGetValue(entry.Index1, out double heightPt))
+        {
+            heightPt = _printed.FittedRowHeightPt(Math.Min(MaxRowPx, RowPx(entry, grid)));
+            _heights.Add(entry.Index1, heightPt);
+        }
+
+        return heightPt;
+    }
+
+    private int RowPx(Row entry, SheetGrid grid)
+    {
+        Tallest row = default;
         foreach (Cell cell in entry.Cells)
         {
-            int column = cell.Ref.Col1;
+            int style = StyleTable.StyleIndexFor(cell, entry, _sheet.Columns);
+            row.Add(LineOf(style));
 
-            // "Visible", read as §12's paint pass reads it. §2.4 step 2's flag is the first half;
-            // the second is a column of no width, which PageContent.PaintCell skips on the same
-            // test (`width <= 0.0`), so what cannot make ink cannot make a row tall either. §8.1's
-            // wIn is non-positive for that column and for every width up to 3 pt besides, which is
-            // why the threshold is the paint pass's and not wIn's: a 2 pt column is narrow, not
-            // invisible, and §8.5 step 2 places its lone break-unit and lets §8.10 clip it exactly
-            // as it does in a wider one. FS-03 states no rule for the zero-width case; this reading
-            // is the documented fallback and the OPEN row for it is filed as a follow-up, to be
-            // raised in an FS doc PR of its own (CONTRIBUTING.md's first hard rule).
-            ColMetric col = columns.At(column);
-            if (col.Hidden || col.WidthPt <= 0.0)
+            // Only text is divided into lines, only what is turned stands higher than a line of its font, and a merged
+            // cell asks for one line whatever it holds.
+            CellFormat format = _styles.Resolve(style);
+            bool turned = format.Alignment.TextRotation != 0;
+            bool divided = cell.Value is CellValue.Text text
+                && (CellContentLayout.WrapApplies(format.Alignment) || text.Value.Runs is not ([{ Props: null }] or []));
+            if (cell.Value is CellValue.Blank
+                || (!turned && !divided)
+                || _merges.Covering(cell.Ref.Row1, cell.Ref.Col1) is not null)
             {
                 continue;
             }
 
-            // §8.9 through §3.2's own words: "merged cells never trigger auto-height". Every member
-            // of the range, the anchor included — the anchor is the one member §8.9 draws, and it
-            // draws it over the union rect, whose height is the sum of the members' rows.
-            if (_merges.Covering(cell.Ref.Row1, column) is not null)
-            {
-                continue;
-            }
+            _columns ??= new SheetColumnWidths(_sheet, grid, _printed);
+            ColMetric column = _columns.At(cell.Ref.Col1);
 
-            // The site is ONE COLUMN wide, and that is what makes the measurement a property of the
-            // cell rather than of whichever area asked. §8.2's centerContinuous run and §8.8's spill
-            // walk are the only rules that read the neighbourhood, both are bounded by these edges,
-            // and neither moves a line count: the fill's width is §8.1's own inner box (§8.5 step 2)
-            // and a spill is a horizontal extent no step of §3.2 reads. The height is the row's
-            // BASE, which is what the §8 rules that read a cell rect are entitled to see while the
-            // final one is being decided, and the merge is null by construction — a merged member
-            // never reaches here.
-            CellFormat format = _styles.Resolve(StyleTable.StyleIndexFor(cell, entry, _sheet.Columns));
-            AutoHeightCell? measured = _cells.Of(new CellSite(
-                _sheet,
-                entry,
-                cell,
-                format,
-                col.WidthPt,
-                baseHeightPt,
-                column,
-                column,
-                new SheetGrid(
-                    [col],
-                    [new RowMetric(entry.Index1, baseHeightPt, Hidden: false, AutoGrown: false)],
-                    grid.DefaultColWidthPt,
+            // The site is one column wide, which makes the measurement a property of the cell and not of
+            // the area that asked: §8.2's centerContinuous run and §8.8's spill are bounded by its edges.
+            if (_cells.Of(new CellSite(
+                    _sheet,
+                    entry,
+                    cell,
+                    format,
+                    column.WidthPt,
                     grid.DefaultRowHeightPt,
-                    grid.MdwPx),
-                _merges,
-                _errors));
-
-            if (measured is not AutoHeightCell content)
+                    cell.Ref.Col1,
+                    cell.Ref.Col1,
+                    grid with
+                    {
+                        Cols = [column],
+                        Rows = [new RowMetric(entry.Index1, grid.DefaultRowHeightPt, Hidden: false, AutoGrown: false)],
+                    },
+                    _merges,
+                    _errors)) is AutoHeightCell asked)
             {
-                continue;
+                row.Add(asked);
             }
-
-            // §3.2's four trigger arms. The first two are one question once §8.5 has divided the
-            // cell — a soft break the fill took and a hard LF both end a line, and step 1 runs
-            // whether or not the cell wraps. The third is read off the stored attribute rather than
-            // off an angle, so the stacked 255 is in it: §8.6 states that cell's need as
-            // `clusters × lineHeight`, which is what the measurement answered with.
-            triggered |= content.Divides
-                || format.Alignment.TextRotation != 0
-                || content.LineHeightPt > baseHeightPt + LayoutConstants.Eps;
-
-            // Step 4, over every candidate and not only the ones that triggered: step 5's maximum is
-            // "over cells", and the row that a tall neighbour opened is still as tall as its own
-            // widest content needs.
-            needPt = Math.Max(needPt, GridMath.AutoHeightNeedPt(content.ContentHeightPt));
         }
 
-        return triggered ? needPt : baseHeightPt;
+        if (entry.CustomFormat)
+        {
+            row.Add(LineOf(entry.StyleXf));
+        }
+        else
+        {
+            AddColumns(ref row, entry.Cells);
+        }
+
+        return row.HeightPx + entry.ThickEdges;
     }
 
-    /// <summary>A whole row of the range as a report location — <c>A5:F5</c>.</summary>
-    /// <remarks>
-    /// The same shape <see cref="SheetGridBuilder"/> locates a row metric at, and for the reasons
-    /// its own <c>ColumnAt</c> gives: the fact is about the row rather than about any cell in it,
-    /// and a grid location without a sheet name tells the reader nothing.
-    /// </remarks>
-    /// <param name="range">The range the grid describes.</param>
-    /// <param name="row">The 1-based row index.</param>
-    /// <returns>The location.</returns>
+    /// <summary>Adds the formats of the columns a row has no cell in.</summary>
+    /// <param name="row">The row so far.</param>
+    /// <param name="cells">The row's cells, ascending.</param>
+    private void AddColumns(ref Tallest row, IReadOnlyList<Cell> cells)
+    {
+        if (_defaultFormatIsInUse)
+        {
+            row.Add(LineOf(StyleTable.DefaultStyleIndex));
+        }
+
+        // By line and not by column: a sheet may format thousands of columns, in a handful of fonts.
+        foreach ((AutoHeightCell line, List<ColumnSpan> spans) in _columnLines)
+        {
+            if (row.Holds(line))
+            {
+                continue;
+            }
+
+            foreach (ColumnSpan span in spans)
+            {
+                if (FirstFrom(cells, span.Max + 1) - FirstFrom(cells, span.Min) <= span.Max - span.Min)
+                {
+                    row.Add(line);
+                    break;
+                }
+            }
+        }
+    }
+
+    /// <summary>The index of the first cell at or after a column; the cells are ascending (FS-01 §4.1).</summary>
+    private static int FirstFrom(IReadOnlyList<Cell> cells, int column)
+    {
+        int low = 0;
+        int high = cells.Count;
+        while (low < high)
+        {
+            int middle = low + ((high - low) / 2);
+            if (cells[middle].Ref.Col1 < column)
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle;
+            }
+        }
+
+        return low;
+    }
+
+    /// <summary>One line of a format's font, on the row's baseline where the format puts its text there.</summary>
+    private AutoHeightCell LineOf(int style)
+    {
+        if (!_lines.TryGetValue(style, out AutoHeightCell line))
+        {
+            CellFormat format = _styles.Resolve(style);
+            ExcelLine font = _cells.Line(format.FontId) ?? default;
+            line = new AutoHeightCell(font.HeightPx, font.DescentPx, format.Alignment.Vertical == VerticalAlignment.Bottom);
+            _lines.Add(style, line);
+        }
+
+        return line;
+    }
+
     private ReportLocation RowAt(CellRange range, int row) =>
         ReportLocation.ForCell(
             _sheet.Name,
             $"{new CellRef(row, range.From.Col1).ToA1()}:{new CellRef(row, range.To.Col1).ToA1()}");
+
+    /// <summary>The running maximum: the highest ascent and the deepest descent on the baseline, and the rest.</summary>
+    private struct Tallest
+    {
+        private int _above;
+        private int _below;
+        private int _free;
+
+        internal readonly int HeightPx => Math.Max(_above + _below, _free);
+
+        /// <summary>Whether a cell would leave the row as high as it is.</summary>
+        internal readonly bool Holds(AutoHeightCell cell) => cell.OnBaseline
+            ? cell.HeightPx - cell.DescentPx <= _above && cell.DescentPx <= _below
+            : cell.HeightPx <= _free;
+
+        internal void Add(AutoHeightCell cell)
+        {
+            if (cell.OnBaseline)
+            {
+                _above = Math.Max(_above, cell.HeightPx - cell.DescentPx);
+                _below = Math.Max(_below, cell.DescentPx);
+            }
+            else
+            {
+                _free = Math.Max(_free, cell.HeightPx);
+            }
+        }
+    }
 }

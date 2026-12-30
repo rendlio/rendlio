@@ -18,7 +18,7 @@ namespace Rendlio.Charts.Tests;
 /// </para>
 /// <para>
 /// <b>Page points.</b> Every fixture's frames are anchored where a Letter page holds them whole at
-/// scale 1, so a frame's page rectangle is its sheet rectangle moved by the page's 50.4 pt and 54 pt
+/// scale 1 — but those of <c>CHT/category-label-skip</c>, which end one column past it — so a frame's page rectangle is its sheet rectangle moved by the page's 50.4 pt and 54 pt
 /// margins.
 /// </para>
 /// </remarks>
@@ -81,7 +81,7 @@ internal static class ChartFixtureCharts
     /// A frame six default columns wide and — unless <paramref name="h"/> says otherwise — sixteen
     /// default rows tall, at a page origin.
     /// </summary>
-    private static IrRect Frame(double x, double y, double h = 240.0) => new(x, y, 288.0, h);
+    private static IrRect Frame(double x, double y, double h = 232.32) => new(x, y, 312.48, h);
 
     /// <summary>
     /// The plot rectangle a frame holds, from how far it stands from the frame's four sides.
@@ -90,8 +90,7 @@ internal static class ChartFixtureCharts
     /// <b>The four distances are Excel's, not this engine's.</b> They were read from desktop Excel itself at
     /// build 16.0.20625.20254 — <c>PlotArea.InsideLeft</c> and its three siblings, of these very workbooks,
     /// on the day the layout was calibrated — and they hold whatever the frame's own size is, which is why
-    /// they are stated instead of a rectangle: Excel's columns make its frame a little wider. Where a line
-    /// below says "ours", Excel's own number answers a different question and the line says which.
+    /// they are stated instead of a rectangle. Where a line below says "ours", Excel's own number answers a different question and the line says which.
     /// </remarks>
     private static IrRect Inside(IrRect frame, double left, double top, double right, double bottom) =>
         new(frame.X + left, frame.Y + top, frame.W - left - right, frame.H - top - bottom);
@@ -130,7 +129,7 @@ internal static class ChartFixtureCharts
 
     private static IReadOnlyList<ChartExpectation> ColumnClusteredBasic =>
     [
-        new("Revenue", "Revenue 1", 0, Frame(50.4, 144.0), Inside(Frame(50.4, 144.0), 68.3, 40.8, 54.3, 25.1))
+        new("Revenue", "Revenue 1", 0, Frame(50.4, 141.12), Inside(Frame(50.4, 141.12), 68.3, 40.8, 54.3, 25.1))
         {
             Title = Plain(ChartFixtureExpectations.ColumnTitle),
             Legend = new LegendExpectation(
@@ -146,11 +145,11 @@ internal static class ChartFixtureCharts
 
     private static IReadOnlyList<ChartExpectation> BarClusteredNegative =>
     [
-        new("Variance", "Variance 1", 0, Frame(50.4, 144.0), Inside(Frame(50.4, 144.0), 21.1, 40.7, 34.7, 49.1), Transposed: true)
+        new("Variance", "Variance 1", 0, Frame(50.4, 141.12), Inside(Frame(50.4, 141.12), 18.6, 40.8, 34.7, 49.1), Transposed: true)
         {
             Title = Plain(ChartFixtureExpectations.BarTitle),
             Legend = new LegendExpectation(LegendSide.Bottom, [new("Actual", Accent[1]), new("Plan", Accent[0])]),
-            ValueAxis = new ValueAxisExpectation(-500.0, 1000.0, 500.0, ChartFixtureExpectations.BarValueLabels, MaxMin: true),
+            ValueAxis = new ValueAxisExpectation(-600.0, 800.0, 200.0, ChartFixtureExpectations.BarValueLabels, MaxMin: true),
             Series = [new("Plan", Accent[0], 2), new("Actual", Accent[1], 2)],
             HollowBars = 4,
         },
@@ -170,7 +169,7 @@ internal static class ChartFixtureCharts
 
         // A cache stating ptCount 0 is a grid of one header row, so this frame sits three rows
         // higher than the others' and its plot is §4 step 1's empty scale's.
-        new("NoData", "NoData 1", 7, Frame(50.4, 84.0), Inside(Frame(50.4, 84.0), 28.4, 40.8, 11.0, 25.1))
+        new("NoData", "NoData 1", 7, Frame(50.4, 83.04), Inside(Frame(50.4, 83.04), 28.4, 40.8, 11.0, 25.1))
         {
             Title = Plain("NoData"),
             ValueAxis = new ValueAxisExpectation(0.0, 1.0, 0.1, ChartFixtureExpectations.EmptyChartLabels),
@@ -180,7 +179,7 @@ internal static class ChartFixtureCharts
     ];
 
     private static ChartExpectation Autoscale(int page, string sheet, double left, double bottom, ValueAxisExpectation axis, int bars, int hollow = 0) =>
-        new(sheet, sheet + " 1", page, Frame(50.4, 129.0), Inside(Frame(50.4, 129.0), left, 40.8, 11.0, bottom))
+        new(sheet, sheet + " 1", page, Frame(50.4, 126.60), Inside(Frame(50.4, 126.60), left, 40.8, 11.0, bottom))
         {
             Title = Plain(sheet),
             ValueAxis = axis,
@@ -193,14 +192,14 @@ internal static class ChartFixtureCharts
 
     private static IReadOnlyList<ChartExpectation> NoCacheDetect =>
     [
-        new("NoCache", "NoCache 1", 0, Frame(50.4, 129.0), Inside(Frame(50.4, 129.0), 31.0, 11.1, 74.6, 25.1))
+        new("NoCache", "NoCache 1", 0, Frame(50.4, 126.60), Inside(Frame(50.4, 126.60), 31.0, 11.1, 74.6, 25.1))
         {
             Legend = new LegendExpectation(LegendSide.Right, [new("measured", Accent[0]), new("forecast", Accent[1])]),
             ValueAxis = new ValueAxisExpectation(0.0, 250.0, 50.0, Labels("0", "50", "100", "150", "200", "250")),
             Series = [new("measured", Accent[0], 3), new(ChartFixtureExpectations.NoCacheSeriesName, Accent[1], 0)],
             NoCacheSeries = [ChartFixtureExpectations.NoCacheSeriesName],
         },
-        new("Empty", "Empty 1", 1, Frame(50.4, 84.0), new IrRect(0.0, 0.0, 0.0, 0.0)),
+        new("Empty", "Empty 1", 1, Frame(50.4, 83.04), new IrRect(0.0, 0.0, 0.0, 0.0)),
     ];
 
     // ------------------------------------------------- CHT/line-markers-gaps ---
@@ -224,7 +223,7 @@ internal static class ChartFixtureCharts
     ];
 
     private static ChartExpectation LineRule(int page, string sheet, int north, int south, int east) =>
-        new(sheet, sheet + " 1", page, Frame(50.4, 174.0), Inside(Frame(50.4, 174.0), 25.9, 11.1, 70.0, 25.1))
+        new(sheet, sheet + " 1", page, Frame(50.4, 170.16), Inside(Frame(50.4, 170.16), 25.9, 11.1, 70.0, 25.1))
         {
             Legend = new LegendExpectation(LegendSide.Right, NorthSouthEast, LineSamples: true),
             ValueAxis = new ValueAxisExpectation(0.0, 25.0, 5.0, ChartFixtureExpectations.LineValueLabels),
@@ -236,7 +235,7 @@ internal static class ChartFixtureCharts
 
     private static IReadOnlyList<ChartExpectation> AreaBasic =>
     [
-        new("Regions", "Regions 1", 0, Frame(50.4, 189.0), Inside(Frame(50.4, 189.0), 29.0, 40.8, 59.7, 11.1))
+        new("Regions", "Regions 1", 0, Frame(50.4, 184.68), Inside(Frame(50.4, 184.68), 29.0, 40.8, 59.7, 11.1))
         {
             Title = Plain("Plan and actual"),
             Legend = new LegendExpectation(LegendSide.Right, [new("Plan", Accent[0]), new("Actual", Accent[1])]),
@@ -246,7 +245,7 @@ internal static class ChartFixtureCharts
             // One polygon per run of numeric points: Plan's one, Actual's Jan-Feb and Apr-May.
             Series = [new("Plan", Accent[0], 1), new("Actual", Accent[1], 2)],
         },
-        new("Combo", "Combo 1", 1, Frame(50.4, 159.0), Inside(Frame(50.4, 159.0), 25.9, 40.8, 11.0, 25.1))
+        new("Combo", "Combo 1", 1, Frame(50.4, 155.64), Inside(Frame(50.4, 155.64), 25.9, 40.8, 11.0, 25.1))
         {
             Title = Plain("Capacity and demand"),
             ValueAxis = new ValueAxisExpectation(0.0, 40.0, 5.0, Labels("0", "5", "10", "15", "20", "25", "30", "35", "40")),
@@ -264,7 +263,7 @@ internal static class ChartFixtureCharts
     /// </summary>
     private static IReadOnlyList<ChartExpectation> PieFirstSliceAng =>
     [
-        new("Angles", "Angles 1", 0, Frame(50.4, 144.0), Inside(Frame(50.4, 144.0), 11.0, 40.7, 57.8, 11.0))
+        new("Angles", "Angles 1", 0, Frame(50.4, 141.12), Inside(Frame(50.4, 141.12), 11.0, 40.7, 57.8, 11.0))
         {
             Title = Plain(ChartFixtureExpectations.PieAngleTitle),
             Legend = new LegendExpectation(
@@ -279,7 +278,7 @@ internal static class ChartFixtureCharts
                     .Zip(ChartFixtureExpectations.PieAngleColours, static (name, color) => new SeriesExpectation(name, color, 1)),
             ],
         },
-        new("Signs", "Signs 1", 1, Frame(50.4, 159.0), Inside(Frame(50.4, 159.0), 11.0, 11.0, 11.0, 35.1))
+        new("Signs", "Signs 1", 1, Frame(50.4, 155.64), Inside(Frame(50.4, 155.64), 11.0, 11.0, 11.0, 35.1))
         {
             Legend = new LegendExpectation(
                 LegendSide.Bottom,
@@ -289,7 +288,7 @@ internal static class ChartFixtureCharts
                 ]),
             Series = [new("Alpha", Accent[0], 1), new("Beta", Accent[1], 1), new("Epsilon", Accent[4], 1)],
         },
-        new("Whole", "Whole 1", 2, Frame(50.4, 99.0), Inside(Frame(50.4, 99.0), 11.0, 11.0, 11.0, 11.0))
+        new("Whole", "Whole 1", 2, Frame(50.4, 97.56), Inside(Frame(50.4, 97.56), 11.0, 11.0, 11.0, 11.0))
         {
             Series = [new("Only", Accent[0], 1)],
         },
@@ -329,7 +328,7 @@ internal static class ChartFixtureCharts
         double right,
         double left = 20.8,
         double bottom = 25.1) =>
-        new(sheet, sheet + " 1", page, Frame(50.4, 174.0), Inside(Frame(50.4, 174.0), left, 40.8, right, bottom))
+        new(sheet, sheet + " 1", page, Frame(50.4, 170.16), Inside(Frame(50.4, 170.16), left, 40.8, right, bottom))
         {
             Title = Plain(sheet),
             Legend = new LegendExpectation(
@@ -353,7 +352,7 @@ internal static class ChartFixtureCharts
     /// </summary>
     private static IReadOnlyList<ChartExpectation> SeriesColorCycle =>
     [
-        new("Cycle", "Cycle 1", 0, Frame(50.4, 144.0, 150.0), Inside(Frame(50.4, 144.0, 150.0), 25.9, 11.1, 57.1, 25.1))
+        new("Cycle", "Cycle 1", 0, Frame(50.4, 141.12, 145.2), Inside(Frame(50.4, 141.12, 145.2), 25.9, 11.1, 57.1, 25.1))
         {
             Legend = new LegendExpectation(
                 LegendSide.Right,
@@ -384,16 +383,16 @@ internal static class ChartFixtureCharts
 
     private static IReadOnlyList<ChartExpectation> AxisExplicit =>
     [
-        Explicit(0, "Bounds", 1, 129.0, 31.0, 40.8, 11.1, "min -40", new(-40.0, 100.0, 20.0, Labels("-40", "-20", "0", "20", "40", "60", "80", "100"))),
-        Explicit(0, "Bounds", 2, 384.0, 31.0, 40.8, 25.1, "max 200", new(0.0, 200.0, 20.0, Labels("0", "20", "40", "60", "80", "100", "120", "140", "160", "180", "200"))),
-        Explicit(1, "Units", 1, 129.0, 31.0, 40.8, 25.1, "majorUnit 25", new(0.0, 100.0, 25.0, Labels("0", "25", "50", "75", "100"))),
-        Explicit(1, "Units", 2, 384.0, 34.0, 40.8, 11.1, "min -100, max 150", new(-100.0, 150.0, 50.0, Labels("-100", "-50", "0", "50", "100", "150"))),
-        Explicit(2, "Stated", 1, 129.0, 25.9, 40.8, 25.1, "min 10, max 95, majorUnit 15", new(10.0, 95.0, 15.0, Labels("10", "25", "40", "55", "70", "85"))),
-        Explicit(2, "Stated", 2, 384.0, 25.9, 54.8, 11.1, "maxMin", new(0.0, 90.0, 10.0, Labels("0", "10", "20", "30", "40", "50", "60", "70", "80", "90"), MaxMin: true)),
-        Explicit(3, "Furniture", 1, 129.0, 11.0, 40.7, 25.1, "deleted value axis", new(0.0, 90.0, 10.0, Labels("0", "10", "20", "30", "40", "50", "60", "70", "80", "90"), Deleted: true)),
+        Explicit(0, "Bounds", 1, 126.60, 31.0, 40.8, 11.1, "min -40", new(-40.0, 100.0, 20.0, Labels("-40", "-20", "0", "20", "40", "60", "80", "100"))),
+        Explicit(0, "Bounds", 2, 373.44, 31.0, 40.8, 25.1, "max 200", new(0.0, 200.0, 20.0, Labels("0", "20", "40", "60", "80", "100", "120", "140", "160", "180", "200"))),
+        Explicit(1, "Units", 1, 126.60, 31.0, 40.8, 25.1, "majorUnit 25", new(0.0, 100.0, 25.0, Labels("0", "25", "50", "75", "100"))),
+        Explicit(1, "Units", 2, 373.44, 34.0, 40.8, 11.1, "min -100, max 150", new(-100.0, 150.0, 50.0, Labels("-100", "-50", "0", "50", "100", "150"))),
+        Explicit(2, "Stated", 1, 126.60, 25.9, 40.8, 25.1, "min 10, max 95, majorUnit 15", new(10.0, 95.0, 15.0, Labels("10", "25", "40", "55", "70", "85"))),
+        Explicit(2, "Stated", 2, 373.44, 25.9, 54.8, 11.1, "maxMin", new(0.0, 90.0, 10.0, Labels("0", "10", "20", "30", "40", "50", "60", "70", "80", "90"), MaxMin: true)),
+        Explicit(3, "Furniture", 1, 126.60, 11.0, 40.7, 25.1, "deleted value axis", new(0.0, 90.0, 10.0, Labels("0", "10", "20", "30", "40", "50", "60", "70", "80", "90"), Deleted: true)),
 
         // Ours: Excel draws this axis logarithmic, so its labels are other ones and 5 pt wider.
-        Explicit(3, "Furniture", 2, 384.0, 31.0, 40.8, 25.1, "logBase 10", new(0.0, 600.0, 100.0, Labels("0", "100", "200", "300", "400", "500", "600")), series: "log value"),
+        Explicit(3, "Furniture", 2, 373.44, 31.0, 40.8, 25.1, "logBase 10", new(0.0, 600.0, 100.0, Labels("0", "100", "200", "300", "400", "500", "600")), series: "log value"),
     ];
 
     private static ChartExpectation Explicit(
@@ -419,12 +418,12 @@ internal static class ChartFixtureCharts
 
     private static IReadOnlyList<ChartExpectation> CategoryLabelSkip =>
     [
-        LabelSkip(1, 69.0, 25.9, 11.0, 61.7, "computed skip"),
-        LabelSkip(2, 324.0, 32.9, 32.9, 25.1, "tickLblSkip 15, tickMarkSkip 6"),
+        LabelSkip(1, 68.52, 25.9, 11.0, 61.7, "computed skip"),
+        LabelSkip(2, 315.36, 32.9, 32.9, 25.1, "tickLblSkip 15, tickMarkSkip 6"),
     ];
 
     private static ChartExpectation LabelSkip(int number, double frameY, double left, double right, double bottom, string title) =>
-        new("Labels", "Labels " + number.ToString(System.Globalization.CultureInfo.InvariantCulture), 0, Frame(242.4, frameY), Inside(Frame(242.4, frameY), left, 40.8, right, bottom))
+        new("Labels", "Labels " + number.ToString(System.Globalization.CultureInfo.InvariantCulture), 0, Frame(258.72, frameY), Inside(Frame(258.72, frameY), left, 40.8, right, bottom))
         {
             Title = Plain(title),
             ValueAxis = new ValueAxisExpectation(0.0, 60.0, 10.0, Labels("0", "10", "20", "30", "40", "50", "60")),
@@ -442,16 +441,15 @@ internal static class ChartFixtureCharts
 
     private static IReadOnlyList<ChartExpectation> LegendPositions =>
     [
-        Legend(0, "Sides", 1, 144.0, 25.9, 40.8, 65.9, 25.1, "legend r", LegendSide.Right),
-        Legend(0, "Sides", 2, 399.0, 80.8, 40.8, 11.0, 25.1, "legend l", LegendSide.Left),
-        Legend(1, "Rows", 1, 144.0, 25.9, 64.9, 11.0, 25.1, "legend t", LegendSide.Top),
-        Legend(1, "Rows", 2, 399.0, 25.9, 40.8, 11.0, 49.1, "legend b", LegendSide.Bottom),
-        Legend(2, "Corner", 1, 144.0, 25.9, 95.1, 65.9, 31.1, "legend tr", LegendSide.TopRight),
-        Legend(2, "Corner", 2, 399.0, 25.9, 40.8, 11.0, 25.1, "legend r, overlay", LegendSide.Overlay),
+        Legend(0, "Sides", 1, 141.12, 25.9, 40.8, 65.9, 25.1, "legend r", LegendSide.Right),
+        Legend(0, "Sides", 2, 387.96, 80.8, 40.8, 11.0, 25.1, "legend l", LegendSide.Left),
+        Legend(1, "Rows", 1, 141.12, 25.9, 64.9, 11.0, 25.1, "legend t", LegendSide.Top),
+        Legend(1, "Rows", 2, 387.96, 25.9, 40.8, 11.0, 49.1, "legend b", LegendSide.Bottom),
+        Legend(2, "Corner", 1, 141.12, 25.9, 95.1, 65.9, 31.1, "legend tr", LegendSide.TopRight),
+        Legend(2, "Corner", 2, 387.96, 25.9, 40.8, 11.0, 25.1, "legend r, overlay", LegendSide.Overlay),
 
-        // Ours on the right: a legend whose names wrap is a fraction of the frame's width, and Excel's
-        // frame of 312.5 pt keeps 122.9 where this one of 288 keeps 117.2.
-        new("Long", "Long 1", 3, Frame(50.4, 144.0), Inside(Frame(50.4, 144.0), 25.9, 40.8, 113.9, 25.1))
+        // Ours on the right, for a legend whose names wrap: Excel keeps 122.9.
+        new("Long", "Long 1", 3, Frame(50.4, 141.12), Inside(Frame(50.4, 141.12), 25.9, 40.8, 124.3, 25.1))
         {
             Title = Plain("long names"),
             Legend = new LegendExpectation(
@@ -470,7 +468,7 @@ internal static class ChartFixtureCharts
                 new("Eastern region, online and retail", Accent[2], 4),
             ],
         },
-        new("Overflow", "Overflow 1", 4, Frame(50.4, 324.0), Inside(Frame(50.4, 324.0), 25.9, 40.8, 102.5, 25.1))
+        new("Overflow", "Overflow 1", 4, Frame(50.4, 315.36), Inside(Frame(50.4, 315.36), 25.9, 40.8, 102.5, 25.1))
         {
             Title = Plain("sixteen entries"),
             Legend = new LegendExpectation(LegendSide.Right, [.. Enumerable.Range(0, 10).Select(at => new LegendEntryExpectation(Store(at), ChartFixtureExpectations.SixteenColors[at]))]),
@@ -507,10 +505,10 @@ internal static class ChartFixtureCharts
     private static IReadOnlyList<ChartExpectation> NumFmtSourceLinked =>
     [
         // Ours: the cached code is a currency one and the cells carry none, which is what Excel re-reads.
-        NumFmt(0, "Linked", 1, 129.0, 56.3, "linked to the cache", "revenue", 3, new(0.0, 3500.0, 500.0, Labels("$0.00", "$500.00", "$1,000.00", "$1,500.00", "$2,000.00", "$2,500.00", "$3,000.00", "$3,500.00"))),
-        NumFmt(0, "Linked", 2, 384.0, 40.7, "explicit 0.0%", "share", 3, new(0.0, 0.9, 0.1, Labels("0.0%", "10.0%", "20.0%", "30.0%", "40.0%", "50.0%", "60.0%", "70.0%", "80.0%", "90.0%"))),
-        NumFmt(1, "Dates", 1, 144.0, 28.4, "no numFmt anywhere", "ratio", 4, new(0.0, 1.4, 0.2, Labels("0", "0.2", "0.4", "0.6", "0.8", "1", "1.2", "1.4"))),
-        NumFmt(1, "Dates", 2, 399.0, 31.0, "dates on the category axis", "orders", 4, new(0.0, 160.0, 20.0, Labels("0", "20", "40", "60", "80", "100", "120", "140", "160"))),
+        NumFmt(0, "Linked", 1, 126.60, 56.3, "linked to the cache", "revenue", 3, new(0.0, 3500.0, 500.0, Labels("$0.00", "$500.00", "$1,000.00", "$1,500.00", "$2,000.00", "$2,500.00", "$3,000.00", "$3,500.00"))),
+        NumFmt(0, "Linked", 2, 373.44, 40.7, "explicit 0.0%", "share", 3, new(0.0, 0.9, 0.1, Labels("0.0%", "10.0%", "20.0%", "30.0%", "40.0%", "50.0%", "60.0%", "70.0%", "80.0%", "90.0%"))),
+        NumFmt(1, "Dates", 1, 141.12, 28.4, "no numFmt anywhere", "ratio", 4, new(0.0, 1.4, 0.2, Labels("0", "0.2", "0.4", "0.6", "0.8", "1", "1.2", "1.4"))),
+        NumFmt(1, "Dates", 2, 387.96, 31.0, "dates on the category axis", "orders", 4, new(0.0, 160.0, 20.0, Labels("0", "20", "40", "60", "80", "100", "120", "140", "160"))),
     ];
 
     private static ChartExpectation NumFmt(int page, string sheet, int number, double frameY, double left, string title, string series, int bars, ValueAxisExpectation axis) =>
@@ -526,7 +524,7 @@ internal static class ChartFixtureCharts
 
     private static IReadOnlyList<ChartExpectation> TitleLegendText =>
     [
-        new("Text", "Text 1", 0, Frame(50.4, 144.0), Inside(Frame(50.4, 144.0), 60.7, 40.8, 63.5, 54.9))
+        new("Text", "Text 1", 0, Frame(50.4, 141.12), Inside(Frame(50.4, 141.12), 60.7, 40.8, 63.5, 54.9))
         {
             Title =
             [
@@ -545,7 +543,7 @@ internal static class ChartFixtureCharts
     private static IReadOnlyList<ChartExpectation> UnsupportedDetect =>
     [
         // Ours in all three: Excel also draws the doughnut, the stacks and the second axis, and lays them out.
-        new("Combo", "Combo 1", 0, Frame(50.4, 144.0), Inside(Frame(50.4, 144.0), 25.9, 40.8, 59.8, 25.1))
+        new("Combo", "Combo 1", 0, Frame(50.4, 141.12), Inside(Frame(50.4, 141.12), 25.9, 40.8, 59.8, 25.1))
         {
             Title = Plain("column + doughnut"),
             Legend = new LegendExpectation(LegendSide.Right, [new("Plan", Accent[0]), new("Actual", Accent[1])]),
@@ -555,7 +553,7 @@ internal static class ChartFixtureCharts
         },
         // §5 scales "the union over all rendered series on the axis", and W4003's series are not
         // rendered — so a chart whose only plot is stacked takes step 1's empty scale.
-        new("Combo", "Combo 2", 0, Frame(50.4, 399.0), Inside(Frame(50.4, 399.0), 39.6, 40.8, 62.3, 25.1), Transposed: true)
+        new("Combo", "Combo 2", 0, Frame(50.4, 387.96), Inside(Frame(50.4, 387.96), 39.6, 40.8, 62.3, 25.1), Transposed: true)
         {
             Title = Plain("stacked bar"),
             Legend = new LegendExpectation(LegendSide.Right, [new("Plan", Accent[0]), new("Actual", Accent[1]), new("Share", Accent[2])]),
@@ -563,11 +561,11 @@ internal static class ChartFixtureCharts
             Gridlines = true,
             Series = [new("Plan", Accent[0], 0), new("Actual", Accent[1], 0), new("Share", Accent[2], 0)],
         },
-        new("Families", "Families 1", 1, Frame(50.4, 144.0), new IrRect(0.0, 0.0, 0.0, 0.0))
+        new("Families", "Families 1", 1, Frame(50.4, 141.12), new IrRect(0.0, 0.0, 0.0, 0.0))
         {
             Painted = false,
         },
-        new("Families", "Families 2", 1, Frame(50.4, 399.0), Inside(Frame(50.4, 399.0), 25.9, 40.8, 55.3, 25.1))
+        new("Families", "Families 2", 1, Frame(50.4, 387.96), Inside(Frame(50.4, 387.96), 25.9, 40.8, 55.3, 25.1))
         {
             Title = Plain("secondary axis"),
             Legend = new LegendExpectation(LegendSide.Right, [new("Units", Accent[0])]),

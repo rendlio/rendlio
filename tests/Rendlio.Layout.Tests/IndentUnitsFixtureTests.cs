@@ -44,7 +44,7 @@ public sealed class IndentUnitsFixtureTests
         // §8.4 over §8.2's `left` row: "left edge of inner box + indent". Indent 1..5 sit in columns
         // A..E, so the same offset rule is read five times against five different inner edges.
         var run = AlignmentRun.Of(Fixture);
-        double unit = LayoutConstants.IndentSpaceAdvances * NormalSpaceAdvance();
+        double unit = LayoutConstants.IndentSpaceAdvances * InPixels(NormalSpaceAdvance());
 
         for (int font = 0; font < AlignmentFixtures.IndentFonts.Count; font++)
         {
@@ -68,6 +68,10 @@ public sealed class IndentUnitsFixtureTests
         }
     }
 
+    /// <summary>The advance as Excel counts it: whole pixels of the printer (§8.4).</summary>
+    private static double InPixels(double advancePt) =>
+        Math.Round(advancePt / PrintedGrid.PrinterPixelPt) * PrintedGrid.PrinterPixelPt;
+
     [Fact]
     public void The_offset_grows_by_exactly_one_unit_per_step()
     {
@@ -75,7 +79,7 @@ public sealed class IndentUnitsFixtureTests
         // as differences between adjacent steps in one row, so it holds whatever one unit turns out
         // to be — which is the shape OPEN-2 can close without this test changing.
         var run = AlignmentRun.Of(Fixture);
-        double unit = LayoutConstants.IndentSpaceAdvances * NormalSpaceAdvance();
+        double unit = LayoutConstants.IndentSpaceAdvances * InPixels(NormalSpaceAdvance());
 
         for (int font = 0; font < AlignmentFixtures.IndentFonts.Count; font++)
         {
@@ -111,7 +115,7 @@ public sealed class IndentUnitsFixtureTests
         (spaces[1] / spaces[0]).ShouldBe(18.0 / 11.0, tolerance: 1e-6);
 
         var run = AlignmentRun.Of(Fixture);
-        double unit = LayoutConstants.IndentSpaceAdvances * NormalSpaceAdvance();
+        double unit = LayoutConstants.IndentSpaceAdvances * InPixels(NormalSpaceAdvance());
 
         double[] measured =
         [

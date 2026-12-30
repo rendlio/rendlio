@@ -11,9 +11,14 @@ public sealed class CenteringFixtureTests
 {
     private const string Fixture = PaginationFixtures.Centering;
 
+    /// <summary>Where a block that is not centred begins.</summary>
+    private const double Left = 50.4 + OnPaper.InsetPt;
+
+    private const double Top = 54.0 + OnPaper.InsetPt;
+
     private const double BlockWidth = 3 * PaginationFixtures.TwentyCharsPt;
 
-    private const double BlockHeight = 10 * PaginationFixtures.DefaultRowHeightPt;
+    private const double BlockHeight = 10 * OnPaper.LinePt;
 
     [Fact]
     public void A_horizontally_centered_block_is_offset_by_half_of_what_the_body_has_to_spare()
@@ -23,8 +28,8 @@ public sealed class CenteringFixtureTests
 
         page.BlockWidthPt.ShouldBe(BlockWidth, tolerance: 1e-9);
         page.BlockHeightPt.ShouldBe(BlockHeight, tolerance: 1e-9);
-        page.OriginXPt.ShouldBe(50.4 + ((PaginationFixtures.PrintableWidthPt - BlockWidth) / 2.0), tolerance: 1e-9);
-        page.OriginYPt.ShouldBe(54.0);
+        page.OriginXPt.ShouldBe(50.4 + ((PaginationFixtures.PrintableWidthPt - BlockWidth) / 2.0) + OnPaper.CentredShiftPt, tolerance: 1e-9);
+        page.OriginYPt.ShouldBe(Top);
     }
 
     [Fact]
@@ -32,8 +37,8 @@ public sealed class CenteringFixtureTests
     {
         PagePlacement page = Page("VCentered");
 
-        page.OriginXPt.ShouldBe(50.4);
-        page.OriginYPt.ShouldBe(54.0 + ((PaginationFixtures.PrintableHeightPt - BlockHeight) / 2.0), tolerance: 1e-9);
+        page.OriginXPt.ShouldBe(Left);
+        page.OriginYPt.ShouldBe(54.0 + ((PaginationFixtures.PrintableHeightPt - BlockHeight) / 2.0) + OnPaper.CentredShiftPt, tolerance: 1e-9);
     }
 
     [Fact]
@@ -42,10 +47,10 @@ public sealed class CenteringFixtureTests
         PagePlacement both = Page("Both");
         PagePlacement neither = Page("Neither");
 
-        both.OriginXPt.ShouldBe(50.4 + ((PaginationFixtures.PrintableWidthPt - BlockWidth) / 2.0), tolerance: 1e-9);
-        both.OriginYPt.ShouldBe(54.0 + ((PaginationFixtures.PrintableHeightPt - BlockHeight) / 2.0), tolerance: 1e-9);
-        neither.OriginXPt.ShouldBe(50.4);
-        neither.OriginYPt.ShouldBe(54.0);
+        both.OriginXPt.ShouldBe(50.4 + ((PaginationFixtures.PrintableWidthPt - BlockWidth) / 2.0) + OnPaper.CentredShiftPt, tolerance: 1e-9);
+        both.OriginYPt.ShouldBe(54.0 + ((PaginationFixtures.PrintableHeightPt - BlockHeight) / 2.0) + OnPaper.CentredShiftPt, tolerance: 1e-9);
+        neither.OriginXPt.ShouldBe(Left);
+        neither.OriginYPt.ShouldBe(Top);
     }
 
     [Fact]
@@ -90,8 +95,8 @@ public sealed class CenteringFixtureTests
         IrTextOp[] first = [.. run.Result.Ir.Pages.Select(static page => page.Ops.OfType<IrTextOp>().First())];
         IrTextOp neither = first[3];
 
-        double dx = (PaginationFixtures.PrintableWidthPt - BlockWidth) / 2.0;
-        double dy = (PaginationFixtures.PrintableHeightPt - BlockHeight) / 2.0;
+        double dx = ((PaginationFixtures.PrintableWidthPt - BlockWidth) / 2.0) + OnPaper.CentredShiftPt - OnPaper.InsetPt;
+        double dy = ((PaginationFixtures.PrintableHeightPt - BlockHeight) / 2.0) + OnPaper.CentredShiftPt - OnPaper.InsetPt;
 
         (first[0].XPt - neither.XPt).ShouldBe(dx, tolerance: 1e-9);
         (first[0].YBaselinePt - neither.YBaselinePt).ShouldBe(0.0, tolerance: 1e-9);

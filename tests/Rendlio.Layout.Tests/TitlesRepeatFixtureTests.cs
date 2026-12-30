@@ -23,11 +23,11 @@ public sealed class TitlesRepeatFixtureTests
 
         AreaPages area = pages.Areas.ShouldHaveSingleItem();
         area.Rows.LastTitleIndex.ShouldBe(2);
-        area.Rows.TitleExtent.ShouldBe(60.0);
+        area.Rows.TitleExtent.ShouldBe(59.76);
         area.ColStrips.ShouldBe([new PageBand(1, 4)]);
-        area.RowBands.ShouldBe([new PageBand(1, 46), new PageBand(47, 90), new PageBand(91, 120)]);
+        area.RowBands.ShouldBe([new PageBand(1, 48), new PageBand(49, 94), new PageBand(95, 120)]);
         area.Pages.Select(static page => page.Slice.TitleRows).ShouldBe([false, true, true]);
-        area.Pages.Select(static page => page.Slice.R1).ShouldBe([1, 47, 91]);
+        area.Pages.Select(static page => page.Slice.R1).ShouldBe([1, 49, 95]);
         pages.Titles.Rows.ShouldBe(new PageBand(1, 2));
         pages.Titles.Columns.ShouldBeNull();
     }
@@ -35,28 +35,28 @@ public sealed class TitlesRepeatFixtureTests
     [Fact]
     public void Titles_reduce_the_body_budget_of_the_pages_they_repeat_on()
     {
-        // "titles reduce body budget". Band 2 holds rows 47–90 (660 pt): row 91 would make 675,
-        // which fits the 733.89 pt body but not the 673.89 left after the 60 pt of titles. So the
-        // deduction, and nothing else, is what closed the band at row 90.
+        // "titles reduce body budget". Band 2 holds rows 49–94 (667.92 pt): row 95 would make 682.44,
+        // which fits the 733.05 pt page but not the 673.29 left after the 59.76 pt of titles. So the
+        // deduction, and nothing else, is what closed the band at row 94.
         AreaPages area = LayoutEngineRun.Paginate(LayoutFixtureRun.Read(Fixture), "Rows").Areas[0];
 
         double body = PaginationFixtures.PrintableHeightPt;
-        area.Rows.Extent(new PageBand(47, 90)).ShouldBe(660.0, tolerance: 1e-9);
-        area.Rows.Extent(new PageBand(47, 91)).ShouldBe(675.0, tolerance: 1e-9);
-        (675.0 <= body).ShouldBeTrue();
-        (675.0 > body - area.Rows.TitleExtent).ShouldBeTrue();
+        area.Rows.Extent(new PageBand(49, 94)).ShouldBe(667.92, tolerance: 1e-9);
+        area.Rows.Extent(new PageBand(49, 95)).ShouldBe(682.44, tolerance: 1e-9);
+        (682.44 <= body).ShouldBeTrue();
+        (682.44 > body - area.Rows.TitleExtent).ShouldBeTrue();
 
-        // Page 1 pays nothing — its titles are body — and holds 60 + 44 × 15 = 720; page 2's block
-        // is the same 720 as titles plus body; page 3 is titles plus the last 30 rows.
-        area.Pages.Select(static page => page.BlockHeightPt).ShouldBe([720.0, 720.0, 510.0], tolerance: 1e-9);
-        area.Pages.ShouldAllBe(static page => page.OriginXPt == 50.4 && page.OriginYPt == 54.0);
+        // Page 1 pays nothing — its titles are body — and holds 59.76 + 46 × 14.52 = 727.68; page 2's
+        // block is the same as titles plus body; page 3 is titles plus the last 26 rows.
+        area.Pages.Select(static page => page.BlockHeightPt).ShouldBe([727.68, 727.68, 437.28], tolerance: 1e-9);
+        area.Pages.ShouldAllBe(static page => page.OriginXPt == 50.4 + OnPaper.InsetPt && page.OriginYPt == 54.0 + OnPaper.InsetPt);
     }
 
     [Fact]
     public void Title_columns_repeat_on_strips_two_and_three_and_reduce_their_budget_symmetrically()
     {
-        // §6.1: "Title columns symmetrically for column strips". Strip 2 holds E–G (326.25): H would
-        // make 435, inside the 494.48 pt body and outside the 385.73 left after column A's 108.75.
+        // §6.1: "Title columns symmetrically for column strips". Strip 2 holds E–G (350.28): H would
+        // make 467.04, inside the 493.64 pt page and outside the 376.88 left after column A's 116.76.
         SheetPages pages = LayoutEngineRun.Paginate(LayoutFixtureRun.Read(Fixture), "Cols");
 
         AreaPages area = pages.Areas.ShouldHaveSingleItem();
@@ -65,11 +65,11 @@ public sealed class TitlesRepeatFixtureTests
         area.ColStrips.ShouldBe([new PageBand(1, 4), new PageBand(5, 7), new PageBand(8, 10)]);
         area.RowBands.ShouldBe([new PageBand(1, 3)]);
         area.Pages.Select(static page => page.Slice.TitleCols).ShouldBe([false, true, true]);
-        area.Pages.Select(static page => page.BlockWidthPt).ShouldBe([435.0, 435.0, 435.0], tolerance: 1e-9);
+        area.Pages.Select(static page => page.BlockWidthPt).ShouldBe([467.04, 467.04, 467.04], tolerance: 1e-9);
 
-        area.Columns.Extent(new PageBand(5, 8)).ShouldBe(435.0, tolerance: 1e-9);
-        (435.0 <= PaginationFixtures.PrintableWidthPt).ShouldBeTrue();
-        (435.0 > PaginationFixtures.PrintableWidthPt - area.Columns.TitleExtent).ShouldBeTrue();
+        area.Columns.Extent(new PageBand(5, 8)).ShouldBe(467.04, tolerance: 1e-9);
+        (467.04 <= PaginationFixtures.PrintableWidthPt).ShouldBeTrue();
+        (467.04 > PaginationFixtures.PrintableWidthPt - area.Columns.TitleExtent).ShouldBeTrue();
     }
 
     [Fact]

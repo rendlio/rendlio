@@ -211,19 +211,6 @@ public sealed class XfResolutionFixtureTests
         run.HasFeature(Features.F_STY_XfResolution, FeatureStatus.Approximated).ShouldBeFalse();
     }
 
-    [Fact]
-    public void The_workbook_default_font_is_the_one_the_Normal_style_names()
-    {
-        // §6.1's rule as written. input-loud-normal.xlsx is the interesting one: its Normal names
-        // cellStyleXfs[0], which declares fontId 1.
-        //
-        // The probe found Excel NOT honouring that declaration (Styles("Normal") came back
-        // Calibri 11). That is one incidental datapoint tracked on RE-43, not a resolution — §6.1
-        // still reads as it reads, and this asserts §6.1.
-        LoudNormal().Table.DefaultFontId.ShouldBe(MasterFontId);
-        ApplyFlagsRun().Table.DefaultFontId.ShouldBe(0);
-    }
-
     [Theory]
     [MemberData(nameof(PrecedenceCases))]
     public void The_style_index_of_a_cell_follows_section_6_2s_order(string reference, int expected, string markup)
@@ -529,7 +516,6 @@ public sealed class XfResolutionFixtureTests
         second.Table.CellFormats.ShouldBe(first.Table.CellFormats);
         second.Table.NamedFormats.ShouldBe(first.Table.NamedFormats);
         second.Table.NamedStyles.ShouldBe(first.Table.NamedStyles);
-        second.Table.DefaultFontId.ShouldBe(first.Table.DefaultFontId);
         second.Table.Palette.Table.ShouldBe(first.Table.Palette.Table);
 
         // Ordered, not set-equal: FS-09 §6 fixes the report's ordering, so a reordering is a

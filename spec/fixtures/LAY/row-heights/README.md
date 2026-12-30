@@ -11,9 +11,9 @@ Six rows, one per rule, and the two that carry the last rule are the two the fil
 
 | row | markup | rule (§3.1) | height | hidden |
 |---|---|---|---|---|
-| 1 | `<row r="1" ht="30" customHeight="1">` | `@customHeight="1"` → "use it exactly, never auto-grow or shrink" | 30 pt | no |
-| 2 | `<row r="2" ht="24">` | `@customHeight` absent → `@ht` is a **base** auto-height may grow above | 24 pt | no |
-| 3 | `<row r="3">` | an entry stating no height → the sheet default | 15 pt | no |
+| 1 | `<row r="1" ht="30" customHeight="1">` | `@customHeight="1"` → the stated height, as Excel prints it | 29.88 pt | no |
+| 2 | `<row r="2" ht="24">` | `@customHeight` absent → the stored height does not count; Excel fits the row to its text | 14.52 pt | no |
+| 3 | `<row r="3">` | an entry stating no height → fitted like row 2 | 14.52 pt | no |
 | 4 | *(absent)* | `@zeroHeight="1"`: rows **without** an entry have height 0 | 0 pt | **yes** |
 | 5 | `<row r="5" ht="40" hidden="1">` | `@hidden="1"` → 0 pt | 0 pt | **yes** |
 | 6 | *(absent)* | as row 4 | 0 pt | **yes** |
@@ -21,40 +21,25 @@ Six rows, one per rule, and the two that carry the last rule are the two the fil
 `<sheetFormatPr defaultRowHeight="15" zeroHeight="1"/>`.
 
 **Row 5 states `ht="40"` as well as `@hidden`.** Without a height to override, "hidden wins" would be
-satisfied by there being nothing to win against. 40 pt is far from both 0 and the 15 pt default, so a
+satisfied by there being nothing to win against. 40 pt is far from both 0 and one line, so a
 precedence taken the wrong way round is unmistakable.
 
 **Row 3 exists and states nothing.** That is the distinction rows 4 and 6 make visible: §3.1 scopes
-`@zeroHeight` to rows *without* an entry, so an entry that states no height at all takes the sheet
-default rather than 0. The two cases are one attribute apart in the file and 15 pt apart on the page.
+`@zeroHeight` to rows *without* an entry, so an entry that states no height at all is fitted
+rather than 0. The two cases are one attribute apart in the file and a line apart on the page.
 
 **Rows 4 and 6 are the reason `zeroHeight` had to reach the model at all.** Its whole effect is on
 rows that are not in the file, so nothing about the rows can carry it — a grid builder handed the
 sheet without the sheet-level flag cannot tell a `zeroHeight` sheet from an ordinary one. RE-609
 added `SheetFormat.ZeroHeight` and its read in `WorksheetReader` for exactly this row.
 
-**Row 2's flag is a seam, not a no-op.** `@customHeight` absent and present both take the stated
-`@ht` *here*; they differ only in what §3.2's auto-height pass — a sibling child of this front — is
-allowed to do next. So `RowMetric.AutoGrown` is `false` on every row of this fixture, and the
-fixture's FS table entry ("customHeight never grows") is half-owned by that child: what this front
-owes it is the base height and the flag, unmodified.
+**Row 2's missing flag decides everything.** A stored `@ht` counts only where `@customHeight="1"` says so: Excel
+fits every other row anew when it opens the file (measured, FS-03 §3.1), so row 2 is as high as row 3.
 
 ## Ground truth
 
-**FS-03 §3.1's own precedence, applied to the markup above. Not an observation of Excel**, and the
-only arithmetic involved is the absence of any: row heights are stored **directly in points**
-(§3.1), so unlike column widths nothing is converted. `@ht="30"` is 30 pt.
-
-Two things are worth stating because they are *not* what a reader might assume:
-
-**The `15` is this generator's round number, not evidence.** FS-03 §3.1 is careful here: Excel
-computes `@defaultRowHeight` as a whole number of *device* pixels at the authoring display's DPI, so
-an Excel-written file from a 168-dpi box stores **14.6** for Calibri 11 — measured, on eight
-Excel-authored workbooks, in
-the unpublished oracle-probe record FS-06-open-2-row-padding.
-The familiar 15 is that same model evaluated at 96 dpi and this repo holds no Excel reading of it.
-§3.1's rule is that the stored number is used **as stored**, which is what this fixture asserts — the
-value being 15 is incidental.
+**Excel's own print** (16.0.20625): the three visible rows of this very file are 249, 121 and 121 printer
+pixels high. A stated 30 pt is 70 pixels on the display and 249 on the printer, 29.88 pt (§3.1).
 
 **A row that states `ht="0"` is short, not hidden.** The two axes are asymmetric and the asymmetry is
 the document's: §2.4 step 2 gives columns an explicit `@width="0"` → hidden rule and §3.1 gives rows
@@ -94,11 +79,8 @@ holds all five to it.
 ### Desktop Excel's verdict
 
 Recorded in [`spec/excel-verdicts.json`](../../../excel-verdicts.json) against the committed bytes.
-**What was observed, and only that:** `fixture-verdicts probe` opened these bytes in desktop Excel
-16.0.20326 and the package loaded with no repair prompt. Nothing was read back out of Excel — every
-width and height in this file is FS-03's arithmetic rather than an Excel reading, and deriving
-Excel's MDW from stored widths is FS-03 OPEN-1's rig work, tabled in
-the unpublished oracle-probe record FS-03-open-1-mdw.
+`fixture-verdicts probe` opened these bytes in desktop Excel 16.0.20326 and the package loaded with no
+repair prompt.
 
 Nothing in the package is out of contract: `@zeroHeight` is an ordinary `CT_SheetFormatPr` attribute,
 sparse `sheetData` with absent row indices is the normal shape of a worksheet, and rows 4 and 6 are
@@ -116,18 +98,9 @@ absent rather than malformed.
    different rule.
 2. The whole six-entry grid, compared as `RowMetric` records — index, height, hidden and
    `AutoGrown` together — plus `SheetGrid.DefaultRowHeightPt`.
-3. No row claims to have been auto-grown, since nothing in this front grows one.
-
 `Without_zeroHeight_a_row_with_no_entry_takes_the_sheet_default` is the control: the same shape with
 the flag cleared, where rows 1, 2 and 4 all come out at the default. Without it, an implementation
 that ignored `@zeroHeight` entirely would have to be caught by rows 4 and 6 alone.
-
-`A_sheet_with_no_sheetFormatPr_derives_its_default_row_height_from_the_Normal_font` covers §3.1's
-remaining branch — the element absent entirely — against FS-06 §5's own method rather than a
-literal, because that is where the derivation lives and its padding is provisional under FS-06
-OPEN-2. `GridMathTests.The_auto_height_of_one_line_is_FS06s_default_row_height` holds §3.2 step 4's
-expression and FS-06 §5's three lines to each other across a spread of metrics and sizes, so the two
-provisional paddings cannot drift apart while they sit in two modules.
 
 ## Expectation at this milestone
 
@@ -135,20 +108,9 @@ provisional paddings cannot drift apart while they sit in two modules.
 assembly (RE-657). See
 [`col-width-mdw/README.md`](../col-width-mdw/README.md#expectation-at-this-milestone).
 
-**The golden pins §3.1's three answers as three stacked rects.** One US Letter page of 16 ops, whose
-three §8.10 wrapper clips run `(51.9, 54)` × 30 pt, `(51.9, 84)` × 24 pt and `(51.9, 108)` × 15 pt —
-so `54 + 30 = 84` and `84 + 24 = 108` are in the golden as adjacency rather than as arithmetic a test
-performed: the `customHeight` row is used exactly, the growable row's stated `@ht` is used exactly,
-and the row that states no `@ht` takes the sheet default. The three rows the sheet hides contribute
-no op at all, which is `zeroHeight` and `hidden` read off the ink.
-
-**And no row here is one §3.2 grew.** The run records no `F-LAY-row-auto` occurrence: the second and
-third rows leave `customHeight` false, so §3.2 does apply to them, and none of its four triggers
-fires — one laid-out line each, no hard LF, no rotation, and a Carlito 11 line that does not exceed
-the base height. So every `y` above is §3.1's, and §3.2 step 4's provisional padding (**OPEN-3**)
-cannot re-baseline this golden when that row closes. `LAY/row-auto-metrics` is the fixture that owns
-the grown case, and its expectation is a tolerance, which is why its golden is waived rather than
-written.
+**The golden pins the three answers as three stacked cells** on one US Letter page: the `customHeight` row as
+stated, and the two others one line high. The three rows the sheet hides contribute no op at all, which is
+`zeroHeight` and `hidden` read off the ink.
 
 No W-code: FS-03 §3.1 defines no `W3xxx` row, and the `[0, 409.5]` clamp is silent by specification.
 The occurrences are `F-LAY-row-height` (`rendered`: once for the sheet's default, then once for each

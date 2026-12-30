@@ -1,9 +1,9 @@
 namespace Rendlio.Layout;
 
 /// <summary>
-/// FS-03 §2.2's and §2.3's arithmetic, and the one line of §3.2 that §3.1 needs — the formulas
-/// alone, with no model and no report, so that the worked examples the FS prints can be asserted
-/// against them directly.
+/// FS-03 §2.2's and §2.3's arithmetic on the display: how many whole pixels Excel makes a column, before
+/// <see cref="PrintedGrid"/> carries it over to paper. The formulas alone, with no model and no report, so
+/// that the worked examples the FS prints can be asserted against them directly.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -44,27 +44,20 @@ internal static class GridMath
     /// </remarks>
     private const double HalfWidthUnitsPerMdw = 128.0;
 
-    /// <summary>Points in one 96-dpi pixel — the <c>0.75</c> of §2.2's <c>pt(px)</c> (FS-00 §6).</summary>
-    private const double PointsPerPixel = 0.75;
-
     /// <summary>
-    /// §2.2's <c>px(w)</c>: a stored character-unit width to whole 96-dpi pixels.
+    /// §2.2's <c>px(w)</c>: a stored character-unit width to whole display pixels.
     /// </summary>
     /// <remarks>
     /// <code>
-    /// px(w) = Truncate(((256 * w + Truncate(128 / MDW)) / 256) * MDW)
+    /// px(w) = Truncate(((Truncate(256 * w) + Truncate(128 / MDW)) / 256) * MDW)
     /// </code>
-    /// The FS's worked example, which
-    /// <c>GridMathTests.The_section_2_2_worked_example_reproduces_exactly</c> reproduces: Calibri 11
-    /// (MDW 7), <c>width="10.7109375"</c> → <c>256×w = 2742</c>, <c>Truncate(128/7) = 18</c>,
-    /// <c>(2742+18)/256 = 10.78125</c>, <c>×7 = 75.46…</c> → <b>75 px</b>.
     /// </remarks>
     /// <param name="widthChars">The stored width in character units; §2.4 step 5 has clamped it.</param>
-    /// <param name="mdwPx">The sheet's MDW in whole pixels; at least 1, per §2.1 step 3.</param>
-    /// <returns>The width in whole 96-dpi pixels.</returns>
+    /// <param name="mdwPx">The grid font's MDW in whole display pixels; at least 1.</param>
+    /// <returns>The width in whole display pixels.</returns>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// <paramref name="widthChars"/> is not finite, or <paramref name="mdwPx"/> is below 1 — which
-    /// §2.1 step 3's <c>max(1, …)</c> forecloses and which would divide by zero here.
+    /// <paramref name="widthChars"/> is not finite, or <paramref name="mdwPx"/> is below 1, which would
+    /// divide by zero here.
     /// </exception>
     internal static double PixelsFromCharacters(double widthChars, int mdwPx)
     {
@@ -80,21 +73,30 @@ internal static class GridMath
         ArgumentOutOfRangeException.ThrowIfLessThan(mdwPx, 1);
 
         return Math.Truncate(
-            ((WidthUnitsPerMdw * widthChars) + Math.Truncate(HalfWidthUnitsPerMdw / mdwPx))
+            (Math.Truncate(WidthUnitsPerMdw * widthChars) + Math.Truncate(HalfWidthUnitsPerMdw / mdwPx))
             / WidthUnitsPerMdw
             * mdwPx);
     }
 
     /// <summary>
-    /// §2.2's <c>pt(px)</c>: <c>px × 0.75</c>, exact, with no further rounding.
+    /// The pixels Excel adds to a column's digits: a quarter of a digit on each side, rounded up, and one
+    /// for the gridline.
     /// </summary>
-    /// <param name="px">A width or height in 96-dpi pixels.</param>
-    /// <returns>The same length in points.</returns>
-    internal static double PointsFromPixels(double px) => px * PointsPerPixel;
+    /// <remarks>
+    /// The familiar 5 is this expression for an MDW of 5 to 8. It is 9 for the 13 pixels Calibri 11 has on
+    /// the reference display. Read off 126 workbooks Excel wrote, one per family, size and slope.
+    /// </remarks>
+    /// <param name="mdwPx">The grid font's MDW in whole pixels; at least 1.</param>
+    /// <returns>The padding in the same pixels.</returns>
+    internal static int ColumnPaddingPx(int mdwPx)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(mdwPx, 1);
+        return (2 * ((mdwPx + 3) / 4)) + 1;
+    }
 
     /// <summary>
     /// §2.2's reverse formula — a character count to the width a writer would store for it:
-    /// <c>width = Truncate((chars * MDW + 5) / MDW * 256) / 256</c>.
+    /// <c>width = Truncate((chars * MDW + padding) / MDW * 256) / 256</c>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -104,10 +106,8 @@ internal static class GridMath
     /// this module owns, free to drift from the forward one it is supposed to invert.
     /// </para>
     /// <para>
-    /// The <c>+ 5</c> is the same padding §2.3 step 2 adds, and it is why a stored width "already
-    /// includes the 5 px padding folded in by the writer" (§2.2). Round-trip, at the FS's own
-    /// example: <c>chars = 10</c>, <c>MDW = 7</c> → <c>Truncate(75/7 × 256)/256 = 2742/256 =</c>
-    /// <b>10.7109375</b>, which <see cref="PixelsFromCharacters"/> turns back into 75 px.
+    /// The padding is why a stored width "already includes" it (§2.2). At an MDW of 7, <c>chars = 10</c>
+    /// is <c>Truncate(75/7 × 256)/256 = 2742/256 =</c> <b>10.7109375</b>, the width most files state.
     /// </para>
     /// </remarks>
     /// <param name="chars">The column's width in characters.</param>
@@ -122,20 +122,14 @@ internal static class GridMath
         ArgumentOutOfRangeException.ThrowIfLessThan(mdwPx, 1);
 
         return Math.Truncate(
-            (((chars * (double)mdwPx) + LayoutConstants.ColumnPaddingPx) / mdwPx) * WidthUnitsPerMdw)
+            (((chars * (double)mdwPx) + ColumnPaddingPx(mdwPx)) / mdwPx) * WidthUnitsPerMdw)
             / WidthUnitsPerMdw;
     }
 
     /// <summary>
-    /// Rounds <paramref name="value"/> <b>up</b> to a whole multiple of <paramref name="step"/> —
-    /// the <c>RoundUpToMultipleOf</c> §2.3 step 2 and §3.2 step 4 both name.
+    /// Rounds <paramref name="value"/> <b>up</b> to a whole multiple of <paramref name="step"/>, as §2.3
+    /// step 2 asks for the default column.
     /// </summary>
-    /// <remarks>
-    /// One spelling for both call sites on purpose: they are the same operation at two step sizes
-    /// (8 px of column width, 0.75 pt of row height), and §3.2 step 4's is provisional under OPEN-3
-    /// while §2.3's is not — so the <em>step</em> is what differs between them and the rounding is
-    /// not something either gets to define for itself.
-    /// </remarks>
     /// <param name="value">The value to round.</param>
     /// <param name="step">The multiple; must be finite and above zero.</param>
     /// <returns>The smallest multiple of <paramref name="step"/> that is at least <paramref name="value"/>.</returns>
@@ -164,24 +158,19 @@ internal static class GridMath
     /// </summary>
     /// <remarks>
     /// <para>
-    /// 1. <c>@defaultColWidth</c> present → <c>px(w)</c> per §2.2, and <b>no</b> multiple-of-8
-    ///    rounding on this path.
-    /// 2. Absent → <c>base = @baseColWidth</c> (default 8); <c>rawPx = base × MDW + 5</c> (2 px
-    ///    padding each side + 1 px gridline); <c>defaultPx = RoundUpToMultipleOf(rawPx, 8)</c>.
+    /// 1. <c>@defaultColWidth</c> present → <c>px(w)</c> per §2.2, and <b>no</b> multiple-of-8 rounding.
+    /// 2. Absent → <c>base = @baseColWidth</c> (default 8); <c>rawPx = base × MDW + padding</c>;
+    ///    <c>defaultPx = RoundUpToMultipleOf(rawPx, 8)</c>. Calibri 11 on the reference display:
+    ///    <c>8 × 13 + 9 = 113 → 120 px</c>.
     /// </para>
     /// <para>
-    /// <b>The asymmetry between the branches is the file format's, not ours</b>, and §2.3 says so:
-    /// a stored <c>@defaultColWidth</c> deliberately contains no <c>+5</c> padding, while the
-    /// <c>@baseColWidth</c> branch has to add it — so neither the padding nor the quantization may
-    /// be "tidied" onto the other path. Worked example (Calibri 11, MDW 7): <c>8×7+5 = 61 → 64 px →
-    /// 48 pt</c>, and Excel's displayed default of 8.43 is exactly <c>(64−5)/7</c> to 2 dp, so the
-    /// pixel result must be 64.
+    /// The asymmetry is the file format's: a stored <c>@defaultColWidth</c> already has the padding in it.
     /// </para>
     /// </remarks>
     /// <param name="defaultColumnWidthChars"><c>@defaultColWidth</c>, or <see langword="null"/>.</param>
     /// <param name="baseColumnWidth"><c>@baseColWidth</c>, or <see langword="null"/> for §2.3's 8.</param>
-    /// <param name="mdwPx">The sheet's MDW in whole pixels; at least 1.</param>
-    /// <returns>The default column width in whole 96-dpi pixels.</returns>
+    /// <param name="mdwPx">The grid font's MDW in whole display pixels; at least 1.</param>
+    /// <returns>The default column width in whole display pixels.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="mdwPx"/> is below 1.</exception>
     internal static double DefaultColumnWidthPx(
         double? defaultColumnWidthChars,
@@ -195,12 +184,11 @@ internal static class GridMath
             return PixelsFromCharacters(ClampStoredWidth(stated), mdwPx);
         }
 
-        // §2.4 step 5's clamp is stated for `col/@width`; `@baseColWidth` is a character COUNT
-        // rather than a stored width, so it is not what that step is about — but a negative one
-        // would make a negative default width, and the model admits any int the file states
-        // (FS-01 §4.1). Clamped at zero only, which is the floor §2.4 step 5 also states.
-        double basis = Math.Max(0, baseColumnWidth ?? LayoutConstants.DefaultBaseColumnWidthChars);
-        double rawPx = (basis * mdwPx) + LayoutConstants.ColumnPaddingPx;
+        // The model admits any int the file states (FS-01 §4.1). Excel opens a file up to 255 and refuses
+        // it from 256 on, so there is no page to match past that and the bound is only a bound.
+        double basis = Math.Clamp(
+            baseColumnWidth ?? LayoutConstants.DefaultBaseColumnWidthChars, 0, (int)LayoutConstants.MaxColumnWidthChars);
+        double rawPx = (basis * mdwPx) + ColumnPaddingPx(mdwPx);
 
         return RoundUpToMultipleOf(rawPx, LayoutConstants.DefaultColumnWidthQuantumPx);
     }
@@ -216,7 +204,7 @@ internal static class GridMath
     /// here and nothing may be invented.
     /// </remarks>
     /// <param name="widthChars">The stored width.</param>
-    /// <returns>The width clamped into the FS's range; a non-finite input clamps to zero.</returns>
+    /// <returns>The width clamped into the FS's range; NaN clamps to zero and an infinity to its bound.</returns>
     internal static double ClampStoredWidth(double widthChars) =>
         double.IsNaN(widthChars)
             ? 0.0
@@ -227,41 +215,9 @@ internal static class GridMath
     /// </summary>
     /// <remarks>Silent by specification, on the same terms as <see cref="ClampStoredWidth"/>.</remarks>
     /// <param name="heightPt">The stored height in points.</param>
-    /// <returns>The height clamped into the FS's range; a non-finite input clamps to zero.</returns>
+    /// <returns>The height clamped into the FS's range; NaN clamps to zero and an infinity to its bound.</returns>
     internal static double ClampStoredHeight(double heightPt) =>
         double.IsNaN(heightPt)
             ? 0.0
             : Math.Clamp(heightPt, 0.0, LayoutConstants.MaxRowHeightPt);
-
-    /// <summary>
-    /// §3.2 step 4, as a formula: <c>need = RoundUpToMultipleOf((contentH + 1.5), 0.75)</c> — 1 px
-    /// of padding top and bottom, rounded up to a whole 96-dpi pixel.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Provisional under FS-03 OPEN-3</b>, through both of the constants it reads; see
-    /// <see cref="LayoutConstants.AutoRowHeightPaddingPt"/>. The rest of the §3.2 pass — which
-    /// cells are candidates, the line count from §8.5, the rotated bounding box from §8.6 — is
-    /// <see cref="RowAutoHeight"/> and <see cref="AutoHeightCells"/>, which call this for step 4
-    /// and for <c>CannotRaise</c>'s proof. §3.1 is the third caller by way of the identity below:
-    /// the default row height of a sheet stating no <c>sheetFormatPr</c> is "AutoHeight of an empty
-    /// single line", which is this expression at <c>contentH = lineHeightPt</c>.
-    /// </para>
-    /// <para>
-    /// <b>Nothing in §3.1's own path calls it, deliberately.</b> That default is taken from FS-06
-    /// §5's <c>FontMeasurement.DefaultRowHeightPt</c> instead, which owns the derivation and the
-    /// provisional padding behind it — its own remarks say FS-03 "consumes this method and never
-    /// re-derives, so that when OPEN-2's rig moves the padding there is one place it moves". The two
-    /// are the same number by construction, since <c>0.75 × ceil(h/0.75 + 2) = 0.75 × (ceil(h × 96/72)
-    /// + 2)</c>, and <c>GridMathTests.The_auto_height_of_one_line_is_FS06s_default_row_height</c>
-    /// holds them to each other across a spread of metrics and sizes so the identity cannot rot
-    /// while the two padding constants sit in two modules.
-    /// </para>
-    /// </remarks>
-    /// <param name="contentHeightPt">§3.2 step 3's content height, in points.</param>
-    /// <returns>The height the row needs, in points.</returns>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="contentHeightPt"/> is not finite.</exception>
-    internal static double AutoHeightNeedPt(double contentHeightPt) => RoundUpToMultipleOf(
-        contentHeightPt + LayoutConstants.AutoRowHeightPaddingPt,
-        LayoutConstants.AutoRowHeightQuantumPt);
 }

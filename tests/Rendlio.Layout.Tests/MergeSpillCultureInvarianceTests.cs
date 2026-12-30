@@ -37,12 +37,9 @@ namespace Rendlio.Layout.Tests;
 public sealed class MergeSpillCultureInvarianceTests
 {
     /// <summary>
-    /// The <c>#</c> repeats FS-02 §17 rule 4 fills <c>Directions!A7</c>'s box with:
-    /// <c>Floor(53.25 / 5.4785)</c> at this face and size. A culture that moved a separator would
-    /// move the display's width and so which arm §8.1 takes, which is why the count is asserted and
-    /// not only the character.
+    /// The hashes that stand in <c>Directions!A7</c>: ten of 46 pixels in a column of 503 less its margin of 28.
     /// </summary>
-    private const int SpillHashRepeats = 9;
+    private const int SpillHashRepeats = 10;
 
     [Theory]
     [InlineData("tr-TR")]
@@ -92,15 +89,7 @@ public sealed class MergeSpillCultureInvarianceTests
         // numbers/dates — §8.1 hash rule". A group separator that a culture moved would change that
         // width, and with it which arm of §8.1 the cell takes.
         //
-        // RE-1368 made that arm §8.1's hinting budget rather than FS-02 §17 rule 4, and RE-1435 gave
-        // it back: the display is 4.978 pt over a 53.25 pt box across eleven advances, inside the old
-        // 8.25 pt per-advance budget but past OPEN-57's second bound, which is one whole advance of
-        // the line — 2.7769 pt here, the `.` — because a clip that wide removed the leading digit and
-        // the page read `.23457E+14`. So the cell hashes again, and rule 4's own sentence keeps the
-        // report silent about it. Which makes the culture question sharper rather than softer: the
-        // bound is a *threshold* in both directions, and a separator that narrowed or widened the
-        // display would move which side of it this cell lands on, so this asserts the drawn
-        // characters and the silence together.
+        // A number too wide for its column prints as hashes (§8.1), which is what Excel does and so is not reported.
         MergeSpillRun foreign = InCulture(culture, () => MergeSpillRun.Of(MergeSpillFixtures.Spill));
 
         foreign.Texts.ShouldAllBe(static text => !text.Text.Contains("E+", StringComparison.Ordinal));
@@ -142,47 +131,6 @@ public sealed class MergeSpillCultureInvarianceTests
         foreign.Feature(Features.F_LAY_Merge, FeatureStatus.Rendered).Count.ShouldBe(5);
         InCulture(culture, () => LayoutEngineRun.Layout(MergeSpillFixtures.Spill))
             .Feature(Features.F_LAY_Spill, FeatureStatus.Rendered).Count.ShouldBe(9);
-    }
-
-    [Theory]
-    [InlineData("tr-TR")]
-    [InlineData("de-DE")]
-    [InlineData("el-GR")]
-    public void Section_8_1s_silent_hash_leaves_this_workbook_reporting_nothing_in_every_culture(string culture)
-    {
-        // What this row used to pin, and where that pin went. Until RE-1435 `Directions!A7` was the
-        // one cell in either workbook that §8.1's hinting budget rescued, and W3022 — the only
-        // warning this module raises whose message holes are **numbers** rather than a reference or a
-        // name — was read here in full, because `CellContentLayout.Points` is the single expression
-        // standing between those numbers and the ambient culture and its own remarks cite "this
-        // module's culture-invariance suites" as what forbids a comma there. OPEN-57's second bound
-        // hashes that cell, so the message is no longer raised by either of these workbooks and the
-        // pin moved to the fixture that still rescues:
-        // `HashHintingBudgetFixtureTests.Both_widths_are_spelled_with_a_point_under_a_real_foreign_culture`,
-        // which is the assertion that sentence now rests on.
-        //
-        // What is left here is the other half, and it is not nothing: rule 4's silence is itself a
-        // culture-sensitive claim, because the arm that produces it is chosen by a measured width. So
-        // the whole report is compared — the reason the test above gives, the feature ids and the
-        // entry order being equally culture-comparable — and the absence of W3022 is asserted rather
-        // than assumed.
-        LayoutEngineRunResult invariant = LayoutEngineRun.Layout(MergeSpillFixtures.Spill);
-        LayoutEngineRunResult foreign = InCulture(culture, () => LayoutEngineRun.Layout(MergeSpillFixtures.Spill));
-
-        ReportShape.Of(foreign.Report).ShouldBe(ReportShape.Of(invariant.Report), culture);
-
-        // Not vacuous: the run really did take FS-02 §17 rule 4's arm rather than the budget's, which
-        // this module reports by reporting nothing — no W3022, and no occurrence on the id the
-        // rescue would have carried.
-        foreign.Report.Warnings
-            .Select(static warning => warning.Code)
-            .ShouldNotContain(LayoutWarnings.NumericDrawnInsideHintingBudget, customMessage: culture);
-        foreign.Report.Features
-            .Any(static feature => string.Equals(feature.Id, Features.F_NUM_HashFill, StringComparison.Ordinal))
-            .ShouldBeFalse(culture);
-
-        // And the report this workbook does carry is §8.8's, so the comparison above has a subject.
-        foreign.Feature(Features.F_LAY_Spill, FeatureStatus.Rendered).Count.ShouldBe(9);
     }
 
     /// <summary>Runs <paramref name="body"/> under a real named culture, then restores the previous one.</summary>

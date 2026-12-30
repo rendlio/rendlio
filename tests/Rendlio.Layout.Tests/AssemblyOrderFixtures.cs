@@ -61,20 +61,20 @@ internal static class AssemblyOrderFixtures
     /// <summary>The fixture's one sheet.</summary>
     internal const string SheetName = "Layers";
 
-    /// <summary>A ten-character column as §2.2's reverse formula stores it: 75 px, 56.25 pt at MDW 7.</summary>
+    /// <summary>A ten-character column as §2.2's reverse formula stores it.</summary>
     internal const double TenChars = 10.7109375;
 
     /// <summary>What <see cref="TenChars"/> resolves to in points.</summary>
-    internal const double TenCharsPt = 56.25;
+    internal const double TenCharsPt = OnPaper.TenCharsPt;
 
     /// <summary>
-    /// A four-character column, 33 px and 24.75 pt at MDW 7 — narrower than the angled cell's
+    /// A four-character column, 26.52 pt on paper — narrower than the angled cell's
     /// rotated bounding box, which is what obliges §8.10's wrapper around a <c>fillPath</c>.
     /// </summary>
     internal const double FourChars = 4.7109375;
 
     /// <summary>What <see cref="FourChars"/> resolves to in points.</summary>
-    internal const double FourCharsPt = 24.75;
+    internal const double FourCharsPt = 26.52;
 
     /// <summary>The <c>@defaultRowHeight</c> the sheet states, in points.</summary>
     internal const double DefaultRowHeightPt = 15.0;

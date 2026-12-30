@@ -57,7 +57,7 @@ public sealed class GridlineLayerTests
         ops.ShouldAllBe(op => op.Dash == null);
 
         LayoutConstants.GridlineRgba.ShouldBe(Rgba.FromRgb(0, 0, 0));
-        LayoutConstants.GridlineWidthPt.ShouldBe(0.75);
+        LayoutConstants.GridlineWidthPt.ShouldBe(0.12);
     }
 
     [Fact]

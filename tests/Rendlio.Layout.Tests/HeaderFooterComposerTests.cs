@@ -234,29 +234,29 @@ public sealed class HeaderFooterComposerTests
         // at a stated scale those two setups are the same object — which is why it cannot see this.
         //
         // The scale is §5.3's own arithmetic on this class's Letter portrait: the body is
-        // 612 - 100.8 = 511.2 pt wide and five 108.75 pt columns are 543.75 pt of sheet space. Step 5
-        // takes the largest integer s holding one column strip - 543.75 x 0.94 = 511.125 fits,
-        // 543.75 x 0.95 = 516.5625 does not - so sX = 94, and @fitToHeight=0 leaves the row axis
-        // unconstrained, so step 7's min is that 94. The single page is the other half of the
-        // bracket: at any scale above 94 these columns need a second strip, so a search that landed
+        // 612 - 100.8 = 511.2 pt wide and five 116.76 pt columns are 583.8 pt of sheet space. Step 5
+        // takes the largest integer s holding one column strip - 583.8 x 0.87 = 507.9 fits,
+        // 583.8 x 0.88 = 513.7 does not - so sX = 87, and @fitToHeight=0 leaves the row axis
+        // unconstrained, so step 7's min is that 87. The single page is the other half of the
+        // bracket: at any scale above 87 these columns need a second strip, so a search that landed
         // high would not produce one page at all.
         Sheet fitted = FiveColumns("&L&20Hi", fitMode: true);
         IrTextOp run = Text(Layout(fitted)).ShouldHaveSingleItem();
 
-        run.SizePt.ShouldBe(20.0 * 0.94, tolerance: 1e-9);
+        run.SizePt.ShouldBe(20.0 * 0.87, tolerance: 1e-9);
 
         // And what the factor does *not* reach. §11.4 gives the band its own geometry — the span is
         // "[leftMargin, pageW − rightMargin]", stated with no scale in it — and scales font sizes
         // alone; §5.3's "every coordinate" is the sheet-space-to-page-space mapping body content is
         // paginated in, which a header is never in. So the left section still starts at the margin
-        // itself, not at 47.376.
+        // itself, not at 43.848.
         run.XPt.ShouldBe(Left, tolerance: 1e-9);
 
-        // The two controls that make 18.8 mean "the computed scale reached the composer" rather than
+        // The two controls that make 17.4 mean "the computed scale reached the composer" rather than
         // "some factor did". The same five columns outside fit mode state no @scale at all, so step 1
         // gives 100 and the header is the stated size — and at 100 they need the second column strip
         // the search exists to avoid, so the page count is step 5's work stated from the other side:
-        // one page above is only reachable at s ≤ 94, and 18.8 pt only at exactly 94.
+        // one page above is only reachable at s ≤ 87, and 17.4 pt only at exactly 87.
         IReadOnlyList<IrPage> unfitted = Layout(FiveColumns("&L&20Hi", fitMode: false)).Result.Ir.Pages;
 
         unfitted.Count.ShouldBe(2);

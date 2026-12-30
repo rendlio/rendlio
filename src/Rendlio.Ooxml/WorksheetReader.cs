@@ -478,6 +478,7 @@ public static class WorksheetReader
                 sheet with
                 {
                     RightToLeft = _rightToLeft,
+                    HasView = _sawSheetView,
                     ShowZeros = _showZeros,
                     Format = _format,
                     Columns = _columns,
@@ -1028,7 +1029,12 @@ public static class WorksheetReader
             XmlAttributes.ReadBoolean(reader.GetAttribute("customHeight"), "row/@customHeight", report, location),
             XmlAttributes.ReadIndex(reader.GetAttribute("s"), "row/@s", report, location) ?? 0,
             XmlAttributes.ReadBoolean(reader.GetAttribute("customFormat"), "row/@customFormat", report, location),
-            XmlAttributes.ReadIndex(reader.GetAttribute("outlineLevel"), "row/@outlineLevel", report, location) ?? 0);
+            XmlAttributes.ReadIndex(reader.GetAttribute("outlineLevel"), "row/@outlineLevel", report, location) ?? 0)
+        {
+            ThickEdges =
+                (XmlAttributes.ReadBoolean(reader.GetAttribute("thickTop"), "row/@thickTop", report, location) ? 1 : 0)
+                + (XmlAttributes.ReadBoolean(reader.GetAttribute("thickBot"), "row/@thickBot", report, location) ? 1 : 0),
+        };
 
         private void ReadCells(XmlReader reader, RowDraft draft)
         {
@@ -1376,6 +1382,9 @@ public static class WorksheetReader
     {
         internal int Index1 { get; } = index1;
 
+        /// <summary><see cref="Row.ThickEdges"/>.</summary>
+        internal int ThickEdges { get; init; }
+
         internal List<Cell> Cells { get; } = [];
 
         /// <summary>Whether a <c>c/@r</c> in this row arrived earlier than a preceding one (§3).</summary>
@@ -1385,7 +1394,7 @@ public static class WorksheetReader
         internal bool Merged { get; set; }
 
         internal Row ToRow() =>
-            new(Index1, heightPt, hidden, customHeight, styleXf, customFormat, outlineLevel, Cells);
+            new(Index1, heightPt, hidden, customHeight, styleXf, customFormat, outlineLevel, Cells) { ThickEdges = ThickEdges };
 
         /// <summary>Stable-sorts the row's cells by column and keeps the last of any duplicates.</summary>
         internal List<CellRef> NormaliseCells()

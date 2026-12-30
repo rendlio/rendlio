@@ -414,9 +414,9 @@ public sealed class LayoutEngine : ILayoutEngine
                         grid.Ops,
                         fills.Page(placement, frame),
                         formats.Page(placement, frame),
-                        strokes,
+                        [.. strokes, .. grid.Outline(placement)],
                         content.Paint(sheet, placement, merges, frame, facets, sheetLinks),
-                        drawings?.Page(placement, area, titleWidthPt, titleHeightPt, setup) ?? [],
+                        drawings?.Page(placement.ForDrawings, area, titleWidthPt, titleHeightPt, setup) ?? [],
                         composer.Compose(state, pageInSheet, page)) with
                     {
                         Links = sheetLinks?.Page(placement, frame, PageGeometry.BodyRect(setup)),

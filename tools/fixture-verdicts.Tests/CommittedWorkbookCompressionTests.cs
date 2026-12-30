@@ -70,7 +70,7 @@ public sealed class CommittedWorkbookCompressionTests
     /// <c>tools/oracle-probe/fs05-charts.ps1 -Verb m6</c> is the driver that wrote them.</para>
     /// <para><c>spec/fixtures/LAY/hash-hinting-budget/input.xlsx</c> (RE-1368) is the sixth CHT
     /// probe's bytes exactly — same SHA-256, one Excel save, two committed paths — promoted to a
-    /// LAY fixture for FS-03 §8.1's hinting budget, which needs the <c>@bestFit</c> column width
+    /// LAY fixture for FS-03 §8.1, which needs the <c>@bestFit</c> column width
     /// Excel chose and which re-packing would destroy. Declared here for that reason and not
     /// because a second reading was taken.</para>
     /// <para>The seven under <c>spec/fixtures/REC/</c> are FS-11 §6 rule 1's formatting-profile

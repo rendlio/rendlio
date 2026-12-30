@@ -19,7 +19,7 @@ F1 to F7 — off the drawn paths.
 ### The workbook
 
 Three sheets. Each holds a small grid the chart's caches quote, and a chart frame anchored below it
-from column A to column G — six default columns by sixteen default rows, **288 × 240 pt** — which a
+from column A to column G — six default columns by sixteen default rows, **312.48 × 232.32 pt** — which a
 Letter page holds whole, so the golden carries one copy of each chart.
 
 | sheet | grid | the chart |
@@ -50,9 +50,9 @@ centred in.
 
 | chart | left | top | right | bottom | `rect_plot` | centre | radius |
 |---|---|---|---|---|---|---|---|
-| A | 11.0 | 40.7 | 57.8 | 11.0 | (61.4, 184.7982) 219.0816 × 188.2018 | (170.9408, 278.8991) | 94.1009 |
-| B | 11.0 | 11.0 | 11.0 | 35.1 | (61.4, 170) 266 × 193.943 | (194.4, 266.9715) | 96.9715 |
-| C | 11.0 | 11.0 | 11.0 | 11.0 | (61.4, 110) 266 × 218 | (194.4, 219) | 109 |
+| A | 11.0 | 40.7 | 57.8 | 11.0 | (61.4, 181.9182) 243.5616 × 180.5218 | (183.1808, 272.1791) | 90.2609 |
+| B | 11.0 | 11.0 | 11.0 | 35.1 | (61.4, 166.64) 290.48 × 186.263 | (206.64, 259.7715) | 93.1315 |
+| C | 11.0 | 11.0 | 11.0 | 11.0 | (61.4, 108.56) 290.48 × 210.32 | (206.64, 213.72) | 105.16 |
 
 Each radius is half the plot's shorter side, which is its height on all three.
 
@@ -105,18 +105,18 @@ under the pie, centred on the chart, left to right `4472C4`, `ED7D31`, `A5A5A5`,
 
 ### Chart C — `Whole`
 
-**One value is a 360° slice.** `⌈360/90⌉ = 4` quarter-turns, `k·r = 0.5522847498 × 109 = 60.199`,
+**One value is a 360° slice.** `⌈360/90⌉ = 4` quarter-turns, `k·r = 0.5522847498 × 105.16 = 58.0783`,
 and the path is exactly:
 
-    M 194.4 219
-    L 194.4 110
-    C 254.599 110        303.4 158.801       303.4 219
-    C 303.4 279.199      254.599 328         194.4 328
-    C 134.201 328        85.4 279.199        85.4 219
-    C 85.4 158.801       134.201 110         194.4 110
+    M 206.64 213.72
+    L 206.64 108.56
+    C 264.7183 108.56    311.8 155.6417      311.8 213.72
+    C 311.8 271.7983     264.7183 318.88     206.64 318.88
+    C 148.5617 318.88    101.48 271.7983     101.48 213.72
+    C 101.48 155.6417    148.5617 108.56     206.64 108.56
     Z
 
-The fourth cubic ends on `(194.4, 110)` — the arc start — to the last bit: its angle is 360°, which
+The fourth cubic ends on `(206.64, 108.56)` — the arc start — to the last bit: its angle is 360°, which
 ChartMath reduces to 0° exactly before taking its sine and cosine. The `L` from the centre lies inside
 the fill and draws nothing a filled path can show, so the disc has **no seam**. Its colour is
 accent 1, `4472C4`.

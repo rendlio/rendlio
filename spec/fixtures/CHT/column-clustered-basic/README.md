@@ -46,7 +46,7 @@ than the file's.
 
 ### §4 steps 1–5 — the rectangles
 
-`rect_chart` is the anchor's: **(50.4, 144) → (338.4, 384)**, 288 × 240 pt. Step 1 fills it with the
+`rect_chart` is the anchor's: **(50.4, 141.12) → (362.88, 373.44)**, 312.48 × 232.32 pt. Step 1 fills it with the
 theme's bg1 and strokes a grey border at the theme's first line width, **0.5 pt**. Its corners are
 rounded: the part states no `c:roundedCorners` and Excel did not write it.
 
@@ -56,7 +56,7 @@ the engine to them within half a point.
 
 Here they are **68.3** left, **40.8** top, **54.3** right and **25.1** bottom, which leaves
 
-    rect_plot = (118.7168, 184.7982) 165.3098 × 174.1447 pt
+    rect_plot = (118.7168, 181.9182) 189.7898 × 166.4647 pt
 
 — the `clipRect` §4 step 7 wraps the series in. The left margin holds the value axis's title and its
 labels, the right one the legend.
@@ -82,14 +82,14 @@ distinct tick positions.
 
 ### §3.1 — the bars
 
-`m = 3`, `g = gapWidth/100 = 0.5`, `o = overlap/100 = −0.2`, `S = W/n = 165.3098/4 =` **41.3275**.
+`m = 3`, `g = gapWidth/100 = 0.5`, `o = overlap/100 = −0.2`, `S = W/n = 189.7898/4 =` **47.4475**.
 
-1. `b = S / (m − (m−1)·o + g) = S / 3.9 =` **10.5968**
-2. `gw = b × (m − (m−1)·o) = b × 3.4`; `x0 = P.left + (S − gw)/2 =` **121.366**
-3. `x_j = x0 + j·b·(1−o) = x0 + j × 1.2·b` → **121.366, 134.0821, 146.7983** in slot 0
+1. `b = S / (m − (m−1)·o + g) = S / 3.9 =` **12.166**
+2. `gw = b × (m − (m−1)·o) = b × 3.4`; `x0 = P.left + (S − gw)/2 =` **121.7583**
+3. `x_j = x0 + j·b·(1−o) = x0 + j × 1.2·b` → **121.7583, 136.3575, 150.9567** in slot 0
 4. bar extent from `y(0)` to `y(v)`; `y(v) = P.bottom − v/1800 × H`
 
-So `2024`'s North bar is `1200/1800 × 174.1447 =` **116.0965** pt tall, which is what the golden holds.
+So `2024`'s North bar is `1200/1800 × 166.4647 =` **110.9765** pt tall, which is what the golden holds.
 
 ### §7 — the colours
 

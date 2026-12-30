@@ -5,7 +5,7 @@
 
 ```
 base      = sheetFormatPr/@baseColWidth   (default 8)
-rawPx     = base * MDW + 5                 // 2 px padding each side + 1 px gridline
+rawPx     = base * MDW + pad(MDW)          // a quarter of a digit each side + 1 px gridline
 defaultPx = RoundUpToMultipleOf(rawPx, 8)
 ```
 
@@ -17,7 +17,7 @@ defaultPx = RoundUpToMultipleOf(rawPx, 8)
 
 | what the package says | why |
 |---|---|
-| Normal cell style → font 0 → `<name val="Calibri"/>`, `<sz val="11"/>` | MDW 7, so the arithmetic is FS-03 §2.3's own worked example |
+| Normal cell style → font 0 → `<name val="Calibri"/>`, `<sz val="11"/>` | the grid font of FS-03 §2.3's own worked example |
 | `<sheetFormatPr defaultRowHeight="15"/>` — and **no `@defaultColWidth`** | its presence would take branch 1, which is `col-default-explicit`'s subject. This is the branch that derives |
 | **no `@baseColWidth`** | so the `8` being pinned is §2.3's stated default rather than a number in the file |
 | **no `cols` element at all** | a stated width would shadow the very default the fixture is about, and §2.4 step 4 would never be reached |
@@ -31,33 +31,16 @@ an ordinary workbook.
 
 ## Ground truth
 
-**FS-03 §2.3's own worked example, at FS-03 §2.1 step 2's own MDW. Not an observation of Excel.**
+**Excel's own print** (16.0.20625), and FS-03 §2.3's worked example:
 
 ```
-rawPx     = 8 × 7 + 5 = 61
-defaultPx = RoundUpToMultipleOf(61, 8) = 64 px
-                                       = 48 pt
+rawPx     = 8 × 13 + 9 = 113
+defaultPx = RoundUpToMultipleOf(113, 8) = 120 px on the display
+120 × 47 / 13 = 433.8 → 434 px on the printer = 52.08 pt
 ```
 
-§2.3 supplies its own cross-check, and it is the reason 64 rather than 61 is the answer: **Excel's
-displayed default column width of "8.43" is exactly `(64 − 5) / 7` rounded to 2 dp.**
-
-```
-(64 − 5) / 7 = 8.428571…  → 8.43
-(61 − 5) / 7 = 8.0        → 8.00, which is not what Excel displays
-```
-
-So the multiple-of-8 quantization is load-bearing, and the familiar 8.43 is a *rendering* of 64 px
-rather than a number stored anywhere. The FS states it as a requirement — "our pixel result must be
-64" — and `GridMathTests` asserts the sentence is still there.
-
-The `+ 5` and the rounding belong to **this branch only**. §2.3 step 1 has neither, and says the
+The padding and the rounding belong to **this branch only**. §2.3 step 1 has neither, and says the
 asymmetry is the file format's rather than ours. See `col-default-explicit`, which is the other half.
-
-MDW 7 is the Calibri 11 row of FS-03 §2.1 step 2's calibration table, and everything the
-ground-truth caveat in [`col-width-mdw/README.md`](../col-width-mdw/README.md#ground-truth) says
-applies here too — with a sharper edge, because this default seeds *every* column of the sheet: at
-the measured Carlito MDW of 8 the derivation would give `8 × 8 + 5 = 69 → 72 px → 54 pt`.
 
 ## Provenance
 
@@ -72,31 +55,25 @@ unchanged to all five LAY fixtures.
 ### Desktop Excel's verdict
 
 Recorded in [`spec/excel-verdicts.json`](../../../excel-verdicts.json) against the committed bytes.
-**What was observed, and only that:** `fixture-verdicts probe` opened these bytes in desktop Excel
-16.0.20326 and the package loaded with no repair prompt. Nothing was read back out of Excel — every
-width and height in this file is FS-03's arithmetic rather than an Excel reading, and deriving
-Excel's MDW from stored widths is FS-03 OPEN-1's rig work, tabled in
-the unpublished oracle-probe record FS-03-open-1-mdw.
+`fixture-verdicts probe` opened these bytes in desktop Excel 16.0.20326 and the package loaded with no
+repair prompt.
 
 Nothing in the package is out of contract.
 
 ## Assertions
 
-`tests/Rendlio.Layout.Tests/SheetGridTests.cs` — `ColDefaultBase_derives_64_pixels_from_baseColWidth_8`:
+`tests/Rendlio.Layout.Tests/SheetGridTests.cs` — `ColDefaultBase`:
 
 1. **The two absences are asserted on the committed markup**, because they are the fixture: neither
    `@defaultColWidth` nor `@baseColWidth` may appear on `sheetFormatPr`, and there may be no `cols`
    element. A fixture that quietly acquired either would still pass its arithmetic and would be
    testing a different rule.
-2. Both columns of the grid are `48.0` pt and neither is hidden, and `SheetGrid.DefaultColWidthPt`
+2. Both columns of the grid are 52.08 pt and neither is hidden, and `SheetGrid.DefaultColWidthPt`
    agrees — the per-column value and the sheet-level one are two facts, and a builder that only got
    one right is a builder that would disagree with itself on a column outside the grid's range.
-3. `DefaultColumnWidthPx(null, null, 7)` is `64.0`, which is the number §2.3 says the result "must
-   be".
 
-`tests/Rendlio.Layout.Tests/GridMathTests.cs` — `The_section_2_3_worked_example_reproduces_exactly`
-adds the un-rounded `61` and the `8.43` cross-check, so a build that dropped the quantization fails
-with both numbers named; and `An_explicit_default_column_width_beats_a_stated_baseColWidth` shows
+`tests/Rendlio.Layout.Tests/GridMathTests.cs` adds the un-rounded pixel count, so a build that dropped the
+rounding fails with both numbers named; and `An_explicit_default_column_width_beats_a_stated_baseColWidth` shows
 this branch is step 2 by giving a sheet both attributes.
 
 ## Expectation at this milestone
@@ -104,11 +81,9 @@ this branch is step 2 by giving a sheet both attributes.
 **`expected.ir.json` is here** — the deferral this section used to record was closed by §12's page
 assembly (RE-657), which backfilled the golden for this row and the four others FS-03's Fixtures
 section deferred with it. One US Letter page of 12 ops: §12's layer 1, the body clip frame, and layer
-6's two cells inside §8.10's wrappers. The second cell's `xPt` is **99.9** — the left margin (50.4)
-plus one absence-path column (48) plus §8.1's 1.5 pt inset — so the `48` this fixture exists for is
-in the golden as a distance between two drawn things, and each cell's 45 pt clip width is the same
-column measured again as `48 − 2 × 1.5`. Neither row is grown by §3.2 (no `F-LAY-row-auto`
-occurrence), so **OPEN-3** cannot re-baseline it.
+6's two cells inside §8.10's wrappers. The second cell stands one column of 52.08 pt to
+the right of the first, so the width this fixture exists for is in the golden as a distance between two drawn
+things.
 See [`col-width-mdw/README.md`](../col-width-mdw/README.md#expectation-at-this-milestone).
 
 No W-code: FS-03 §2 defines no `W3xxx` row. The occurrence is `F-LAY-col-default`, `rendered`, once

@@ -29,6 +29,9 @@ namespace Rendlio.Layout;
 /// </remarks>
 internal static class AnchorGeometry
 {
+    /// <summary>How far two edges may lie apart and still be one: a millionth of a point.</summary>
+    private const double Hairline = 1e-6;
+
     /// <summary>FS-00 §6: English Metric Units per point.</summary>
     internal const double EmuPerPoint = 12700.0;
 
@@ -206,8 +209,8 @@ internal static class AnchorGeometry
             return null;
         }
 
-        int firstColumn = metrics.ColumnAt(rect.X);
-        int firstRow = metrics.RowAt(rect.Y);
+        int firstColumn = metrics.ColumnAt(rect.X + Hairline);
+        int firstRow = metrics.RowAt(rect.Y + Hairline);
 
         if (firstColumn == 0 || firstRow == 0)
         {
@@ -216,11 +219,10 @@ internal static class AnchorGeometry
 
         // The last covered cell is the one holding the point just inside the far edge. Asking for
         // the edge itself would take the neighbour whenever the edge lands exactly on a boundary,
-        // which is the half-open rule stated as arithmetic: BoundaryBefore steps back by the
-        // smallest representable amount rather than by an invented epsilon, so a frame one ulp
-        // wider really does reach the next cell.
-        int lastColumn = Math.Max(firstColumn, metrics.ColumnAt(BoundaryBefore(rect.X + rect.W)));
-        int lastRow = Math.Max(firstRow, metrics.RowAt(BoundaryBefore(rect.Y + rect.H)));
+        // which is the half-open rule stated as arithmetic. The step is far below a pixel and far above
+        // what adding up a thousand rows loses.
+        int lastColumn = Math.Max(firstColumn, metrics.ColumnAt(rect.X + rect.W - Hairline));
+        int lastRow = Math.Max(firstRow, metrics.RowAt(rect.Y + rect.H - Hairline));
 
         return new CellRange(new CellRef(firstRow, firstColumn), new CellRef(lastRow, lastColumn));
     }
@@ -247,9 +249,6 @@ internal static class AnchorGeometry
         height < 0.0 ? y + height : y,
         Math.Abs(width),
         Math.Abs(height));
-
-    /// <summary>The largest value strictly below <paramref name="edge"/>.</summary>
-    private static double BoundaryBefore(double edge) => Math.BitDecrement(edge);
 }
 
 /// <summary>

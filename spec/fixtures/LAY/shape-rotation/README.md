@@ -15,7 +15,7 @@ columns. Five are `xdr:sp` with `cNvSpPr/@txBox` unset, four are text boxes — 
 it set, which is the only thing FS-03 §14's table splits them on — and the ninth of the nine spans the
 whole grid so that FS-03 §6.3's column-strip break runs through it.
 
-**Why thirteen columns.** 13 × 56.25 pt = **731.25 pt**, wider than a US Letter portrait body, so the
+**Why thirteen columns.** 13 × 60.36 pt = **784.68 pt**, wider than a US Letter portrait body, so the
 sheet paginates into two column strips — the same arithmetic
 [`LAY/drawing-extent`](../drawing-extent/README.md) relies on for *its* second page. `Across The
 Break` is anchored across all thirteen, so it is the fixture's own instance of FS-19 §10.1's "a frame
@@ -36,7 +36,7 @@ the final regeneration**. Layer 4 holds data bars and sparklines, and this workb
 
 ## The grid is stated, not measured
 
-`cols` covers columns 1–**13** at `width="10.7109375"` → **56.25 pt** exactly (FS-03 §2.2), and
+`cols` covers columns 1–**13** at `width="10.7109375"` → **60.36 pt** on paper (FS-03 §2.2), and
 `sheetFormatPr/@defaultRowHeight="20"` → 20 pt rows (FS-03 §3.1). Thirteen rather than the forty the
 other four shape fixtures state, because the column count is this fixture's subject.
 
@@ -60,7 +60,7 @@ half-open reading).
 **The anchor is the box Excel keeps, and that is not always the unturned one** (FS-03 §14.1,
 FS-19 §3; measured 2026-12-29). A frame turned by 45° up to but not including 135°, or by 225° up to
 but not including 315°, is anchored by the box a quarter turn makes of it: same centre, width and
-height exchanged. So the five frames at 45°, 90° and 270° are drawn as 80 × 168.75 pt boxes and then
+height exchanged. So the five frames at 45°, 90° and 270° are drawn as 79.68 × 181.08 pt boxes and then
 turned — frames 4, 5, 6 and 8 cover their cells exactly, and frame 1 leaves them at its corners only.
 Frame 9's 20° is outside the bands, and its anchor is its unturned box.
 
@@ -91,17 +91,17 @@ Five bodies, one line each, every run in Carlito at 11 pt. A turned body is `fil
 carries no baseline in the IR, so for those the table gives where the first glyph's origin lands and
 which way the line reads — the body rect's centre carried by the shape's transform, and the line
 turned about it by the net angle (FS-19 §7.6). All of it is arithmetic over the stated grid: a box's
-centre on page 1 is `50.4 + 84.375 + (column − 1) × 56.25` across and `54 + 40 + (row − 1) × 20`
-down, and Carlito's 11 pt ascent is 10.4736. §7.1's insets make the body rect of a level 168.75 × 80 pt
-box 154.35 × 72.8 pt, and that of a box a quarter turn exchanges (80 × 168.75 pt) 65.6 × 161.55 pt.
+centre on page 1 is `50.4 + 90.54 + (column − 1) × 60.36` across and `54 + 39.84 + (row − 1) × 19.92`
+down, and Carlito's 11 pt ascent is 10.4736. §7.1's insets make the body rect of a level 181.08 × 79.68 pt
+box 166.68 × 72.48 pt, and that of a box a quarter turn exchanges (79.68 × 181.08 pt) 65.28 × 173.88 pt.
 
 | # | name | net turn | laid out across | first line | earns |
 |---|---|---|---|---|---|
-| 5 | `Text Rot90` | 90°, the shape's | the body rect, 65.6 pt | one `fillPath`; first glyph at (205.0764, 181.2000) on page 1, reading down | `rendered` |
-| 6 | `Text Rot270` | 270°, the shape's | the body rect, 65.6 pt | one `fillPath`; first glyph at (233.2236, 246.8000) on page 1, reading up | `rendered` |
-| 7 | `Body Rot90` | 90°, the body's own `@rot` | the rect turned a quarter about its centre, 72.8 pt (OPEN-48) — so the line stays inside the box it is turned in | one `fillPath`; first glyph at (538.9764, 177.6000) on page 1, reading down | `rendered` |
-| 8 | `Upright Rotated` | 0°: `@upright` cancels the shape's 90° | the rect as it stands on the page, 161.55 pt (OPEN-48) | **`text`**: baseline at **191.6736** on page 2 — 54 + 160 − 32.8 + 10.4736 — from x = 54 | `rendered` |
-| 9 | `Across The Break` | 20°, the shape's | the body rect, 716.85 pt | one `fillPath` per page it reaches; first glyph at (88.0830, 187.0486) on page 1, reading along (cos 20°, sin 20°); page 2 draws the same ink 506.25 pt to the left | `rendered` |
+| 5 | `Text Rot90` | 90°, the shape's | the body rect, 65.28 pt | one `fillPath`; first glyph at (217.4064, 180.7200) on page 1, reading down | `rendered` |
+| 6 | `Text Rot270` | 270°, the shape's | the body rect, 65.28 pt | one `fillPath`; first glyph at (245.5536, 246.0000) on page 1, reading up | `rendered` |
+| 7 | `Body Rot90` | 90°, the body's own `@rot` | the rect turned a quarter about its centre, 72.48 pt (OPEN-48) — so the line stays inside the box it is turned in | one `fillPath`; first glyph at (93.0864, 177.1200) on page 2, reading down | `rendered` |
+| 8 | `Upright Rotated` | 0°: `@upright` cancels the shape's 90° | the rect as it stands on the page, 173.88 pt (OPEN-48) | **`text`**: baseline at **191.1936** on page 2 — 54 + 159.36 − 32.64 + 10.4736 — from x = 114.36 | `rendered` |
+| 9 | `Across The Break` | 20°, the shape's | the body rect, 770.28 pt | one `fillPath` per page it reaches; first glyph at (89.6394, 176.9419) on page 1, reading along (cos 20°, sin 20°); page 2 draws the same ink 482.88 pt to the left | `rendered` |
 
 **W4208 says 4**, once for the sheet: the four turned bodies' four runs. `Across The Break` is drawn
 on two pages and counted once, because the count is taken from the frames and not from the pages —
@@ -179,14 +179,14 @@ portrait, holding FS-03 §12's layer 1 (the page fill), the body clip frame, lay
 cell, and layer 7's nine frames with their five bodies — four of them `fillPath` outlines and
 `Upright Rotated`'s a `text` op, as the table above derives.
 
-The printed rectangle is **`A1:M16`** — thirteen columns of 56.25 pt is 731.25 pt, wider than a US
+The printed rectangle is **`A1:M16`** — thirteen columns of 60.36 pt is 784.68 pt, wider than a US
 Letter portrait body, so FS-03 §6.3 cuts it into two column strips — and the second page exists
 because of `Across The Break`'s anchor.
 
 **This is the fixture that shows the clip is the page's block and not the frame's rectangle.** Two
-frames here paint outside their own `frameRect`: a 168.75 × 80 pt `rect` at 45° has a 175.89 pt
-bounding box on both axes, and `Across The Break` at 20° spans 714.51 × 325.28 pt against a 731.25 ×
-80 pt anchor. FS-19 §10.1's third measured row clips to the content block, so all of that ink is
+frames here paint outside their own `frameRect`: a 181.08 × 79.68 pt `rect` at 45° has a 184.39 pt
+bounding box on both axes, and `Across The Break` at 20° spans 764.61 × 343.25 pt against a 784.68 ×
+79.68 pt anchor. FS-19 §10.1's third measured row clips to the content block, so all of that ink is
 drawn and only the page's own edge cuts it — an implementation that intersected the clip with
 `frameRect` would slice the corners off `Rect 45` and off both halves of `Across The Break`, which is
 drawn on both strips at full size.

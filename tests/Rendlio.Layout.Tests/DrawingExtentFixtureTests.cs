@@ -15,7 +15,7 @@ namespace Rendlio.Layout.Tests;
 /// <see cref="DrawingAnchorBounds"/>, and nothing else different. §4.2(e) is not a rectangle a
 /// reader can derive from <c>sheetData</c> — it is whatever §14 resolves the anchors to — so the
 /// claim worth making is that swapping the seam, and nothing else, moves the answer from
-/// <c>A1:D5</c> to <c>A1:M16</c>.
+/// <c>A1:D5</c> to <c>A1:M17</c>.
 /// </para>
 /// <para>
 /// <b>The run is a real parse.</b> <see cref="LayoutFixtureRun"/> opens the committed bytes through
@@ -52,7 +52,7 @@ public sealed class DrawingExtentFixtureTests
     {
         Bounds()
             .AnchoredBlocks(Parsed)
-            .ShouldBe([TestSheets.Range("K8", "M11"), TestSheets.Range("J2", "K4"), TestSheets.Range("A15", "A16")]);
+            .ShouldBe([TestSheets.Range("K8", "M11"), TestSheets.Range("J2", "K5"), TestSheets.Range("A15", "A17")]);
     }
 
     /// <summary>
@@ -61,13 +61,13 @@ public sealed class DrawingExtentFixtureTests
     /// <remarks>
     /// The union in the test above cannot see a frame that resolved to the wrong rectangle as long
     /// as another frame covers the same edge, so each is taken on its own. Every number here is the
-    /// fixture's stated grid — 56.25 pt per column, 20 pt per row — applied to the anchor the
+    /// fixture's printed grid — 60.36 pt per column, 19.92 pt per row — applied to the anchor the
     /// package writes, and is arithmetic rather than an observation of Excel.
     /// </remarks>
     [Theory]
     [InlineData(0, "K8", "M11")]
-    [InlineData(1, "J2", "K4")]
-    [InlineData(2, "A15", "A16")]
+    [InlineData(1, "J2", "K5")]
+    [InlineData(2, "A15", "A17")]
     public void Each_anchor_kind_resolves_to_the_cells_section_14_puts_it_over(
         int index,
         string from,
@@ -218,7 +218,7 @@ public sealed class DrawingExtentFixtureTests
 
         entry.Count.ShouldBe(1);
         entry.Locations.ShouldBe(
-            [ReportLocation.ForCell(LayoutFixtures.DrawingSheetName, "A1:M16")]);
+            [ReportLocation.ForCell(LayoutFixtures.DrawingSheetName, "A1:M17")]);
     }
 
     /// <summary>
@@ -235,8 +235,8 @@ public sealed class DrawingExtentFixtureTests
     }
 
     /// <summary>
-    /// The pages the engine really emits, and why there are two of them: <c>A1:M16</c> is 13
-    /// columns of 56.25 pt, wider than a US Letter portrait body, so §6.3 cuts it into two column
+    /// The pages the engine really emits, and why there are two of them: <c>A1:M17</c> is 13
+    /// columns of 60.36 pt, wider than a US Letter portrait body, so §6.3 cuts it into two column
     /// strips. The control arm's <c>A1:D5</c> is one page.
     /// </summary>
     /// <remarks>

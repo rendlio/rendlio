@@ -83,6 +83,7 @@ internal sealed class CellFonts
     private readonly double _normalSizePt;
     private readonly Dictionary<int, FontMetrics> _metrics = [];
     private readonly Dictionary<int, GlyphOutlineSource> _outlines = [];
+    private readonly Dictionary<FontKey, ExcelFont> _excel = [];
 
     /// <summary>Binds the resolution to one workbook's styles and one conversion's resolver.</summary>
     /// <param name="styles">The workbook's style table.</param>
@@ -105,10 +106,9 @@ internal sealed class CellFonts
         _styles = styles;
         _fonts = fonts;
 
-        // The Normal record's own statements first, the host's resolution of it second: FS-01 §6.1
-        // names the Normal cell style as the workbook default font, and the host's NormalFace is that
-        // style already resolved, so the two agree wherever the record states a value.
-        FontRecord normal = styles.ResolveFont(styles.DefaultFontId);
+        // The record's own statements first, the host's resolution of it second: the host's NormalFace is
+        // that record already resolved, so the two agree wherever it states a value.
+        FontRecord normal = styles.ResolveFont(StyleTable.DefaultFontId);
         _normalFamily = NonBlank(normal.Name) ?? normalFace.Requested.Family;
         _normalSizePt = Size(normal.SizePt) ?? normalSizePt;
     }
@@ -135,17 +135,14 @@ internal sealed class CellFonts
             record.Strike);
     }
 
-    /// <summary>The workbook's <c>Normal</c> cell style font, as a cell font.</summary>
+    /// <summary>The workbook's own font (<see cref="StyleTable.DefaultFontId"/>), as a cell font.</summary>
     /// <remarks>
     /// FS-03 §8.4's indent unit is measured on this font and not on the cell's — the OPEN-2 rig run
     /// of 2026-11-28 held the cell font fixed and varied only the <c>Normal</c> style, and the unit
     /// moved with it (the unpublished oracle-probe record <c>FS-03-open-2-3-4-5</c> §2.2). It is
-    /// the same font §2.1's MDW is measured on, reached the same way — through
-    /// <see cref="StyleTable.DefaultFontId"/> rather than through the literal id 0, because the
-    /// Normal style's <c>cellStyleXf</c> is what names it and a workbook may order its records
-    /// however it likes.
+    /// the same font §2.1's MDW is measured on.
     /// </remarks>
-    internal CellFont Normal => Of(_styles.DefaultFontId);
+    internal CellFont Normal => Of(StyleTable.DefaultFontId);
 
     /// <summary>One styled run for FS-06 §6: the cell font with a rich run's overrides applied.</summary>
     /// <param name="text">The run's text, as stored.</param>
@@ -265,6 +262,23 @@ internal sealed class CellFonts
         }
 
         return metrics;
+    }
+
+    /// <summary>The font as Excel measures it (<see cref="ExcelFonts.Of(ResolvedFont)"/>), read once per request.</summary>
+    /// <param name="face">The face, with the request it was resolved for.</param>
+    /// <returns>Its measures.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="face"/> is <see langword="null"/>.</exception>
+    internal ExcelFont ExcelOf(ResolvedFont face)
+    {
+        ArgumentNullException.ThrowIfNull(face);
+
+        if (!_excel.TryGetValue(face.Requested, out ExcelFont? font))
+        {
+            font = ExcelFonts.Of(face);
+            _excel.Add(face.Requested, font);
+        }
+
+        return font;
     }
 
     /// <summary>

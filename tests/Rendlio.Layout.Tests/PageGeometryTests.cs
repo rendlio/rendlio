@@ -36,19 +36,19 @@ public sealed class PageGeometryTests
         placement.ScaleFactor.ShouldBe(1.0);
         placement.BlockWidthPt.ShouldBe(326.25);
         placement.BlockHeightPt.ShouldBe(150.0);
-        placement.OriginXPt.ShouldBe(50.4);
-        placement.OriginYPt.ShouldBe(54.0);
+        placement.OriginXPt.ShouldBe(50.4 + OnPaper.InsetPt);
+        placement.OriginYPt.ShouldBe(54.0 + OnPaper.InsetPt);
         placement.Slice.ShouldBeSameAs(Slice);
     }
 
     [Fact]
     public void Horizontal_centering_moves_the_block_by_half_of_what_the_body_has_to_spare()
     {
-        // §6.5 and the fixture table's row: x-offset = (printableW − blockW)/2.
+        // §6.5 and the fixture table's row: x-offset = (printableW − blockW)/2, less 0.42 pt (measured).
         PagePlacement placement = PageGeometry.Place(Slice, Setup(hCenter: true, vCenter: false), 326.25, 150.0);
 
-        placement.OriginXPt.ShouldBe(50.4 + ((595.2755905511811 - 100.8 - 326.25) / 2.0), tolerance: 1e-9);
-        placement.OriginYPt.ShouldBe(54.0);
+        placement.OriginXPt.ShouldBe(50.4 + ((595.2755905511811 - 100.8 - 326.25) / 2.0) + OnPaper.CentredShiftPt, tolerance: 1e-9);
+        placement.OriginYPt.ShouldBe(54.0 + OnPaper.InsetPt);
     }
 
     [Fact]
@@ -57,10 +57,10 @@ public sealed class PageGeometryTests
         PagePlacement vertical = PageGeometry.Place(Slice, Setup(hCenter: false, vCenter: true), 326.25, 150.0);
         PagePlacement both = PageGeometry.Place(Slice, Setup(hCenter: true, vCenter: true), 326.25, 150.0);
 
-        vertical.OriginXPt.ShouldBe(50.4);
-        vertical.OriginYPt.ShouldBe(54.0 + ((841.8897637795276 - 108.0 - 150.0) / 2.0), tolerance: 1e-9);
-        both.OriginXPt.ShouldBe(50.4 + ((595.2755905511811 - 100.8 - 326.25) / 2.0), tolerance: 1e-9);
-        both.OriginYPt.ShouldBe(54.0 + ((841.8897637795276 - 108.0 - 150.0) / 2.0), tolerance: 1e-9);
+        vertical.OriginXPt.ShouldBe(50.4 + OnPaper.InsetPt);
+        vertical.OriginYPt.ShouldBe(54.0 + ((841.8897637795276 - 108.0 - 150.0) / 2.0) + OnPaper.CentredShiftPt, tolerance: 1e-9);
+        both.OriginXPt.ShouldBe(50.4 + ((595.2755905511811 - 100.8 - 326.25) / 2.0) + OnPaper.CentredShiftPt, tolerance: 1e-9);
+        both.OriginYPt.ShouldBe(54.0 + ((841.8897637795276 - 108.0 - 150.0) / 2.0) + OnPaper.CentredShiftPt, tolerance: 1e-9);
     }
 
     [Fact]
@@ -73,7 +73,7 @@ public sealed class PageGeometryTests
         placement.ScaleFactor.ShouldBe(0.5);
         placement.BlockWidthPt.ShouldBe(300.0);
         placement.BlockHeightPt.ShouldBe(75.0);
-        placement.OriginXPt.ShouldBe(50.4 + ((595.2755905511811 - 100.8 - 300.0) / 2.0), tolerance: 1e-9);
+        placement.OriginXPt.ShouldBe(50.4 + ((595.2755905511811 - 100.8 - 300.0) / 2.0) + OnPaper.CentredShiftPt, tolerance: 1e-9);
     }
 
     [Fact]
@@ -81,8 +81,8 @@ public sealed class PageGeometryTests
     {
         PagePlacement placement = PageGeometry.Place(Slice, Setup(hCenter: true, vCenter: true), 800.25, 900.0);
 
-        placement.OriginXPt.ShouldBe(50.4);
-        placement.OriginYPt.ShouldBe(54.0);
+        placement.OriginXPt.ShouldBe(50.4 + OnPaper.InsetPt);
+        placement.OriginYPt.ShouldBe(54.0 + OnPaper.InsetPt);
         RepoPaths.Text(Fs03).ShouldContain("| OPEN-27 |");
     }
 

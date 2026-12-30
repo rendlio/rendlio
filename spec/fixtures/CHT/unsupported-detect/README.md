@@ -24,7 +24,7 @@ sentence that owes them. The coordinates are the golden's.
 
 - **`Combo`** — a header row and four regions, `North` … `West`, over `Plan` (30, 45, 25, 50), `Actual`
   (40, 20, 35, 30) and `Share` (35, 25, 22, 18). Frames anchored at rows 7 and 24 (0-based 6 and 23):
-  **(50.4, 144) → (338.4, 384)** and **(50.4, 399) → (338.4, 639)**.
+  **(50.4, 141.12) → (362.88, 373.44)** and **(50.4, 387.96) → (362.88, 620.28)**.
 - **`Families`** — a header row and four quarters, `Q1` … `Q4`, over `Units` (12, 19, 7, 15) and
   `Revenue` (1400, 2100, 800, 1750) — an order of magnitude apart, as a secondary axis's series are.
   Frames at the same two positions.

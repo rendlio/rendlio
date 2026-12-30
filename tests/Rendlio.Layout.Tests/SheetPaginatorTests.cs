@@ -14,7 +14,7 @@ public sealed class SheetPaginatorTests
     /// <summary>Letter portrait with the Normal margins, which is what a sheet stating nothing resolves to: 511.2 × 684 pt of body.</summary>
     private const double LetterBodyWidth = 612.0 - 100.8;
 
-    private static ResolvedFont Face => MdwCalibrationTests.Font(requested: "Calibri", used: "Carlito");
+    private static ResolvedFont Face => GridFonts.Font(requested: "Calibri", used: "Carlito");
 
     [Fact]
     public void A_chartsheet_contributes_no_pages_no_setup_and_no_entry_of_this_module()
@@ -146,10 +146,10 @@ public sealed class SheetPaginatorTests
         area.RowBands.ShouldBe([new PageBand(1, 1)]);
         PagePlacement page = area.Pages.ShouldHaveSingleItem();
         page.Slice.ShouldBe(new PageSlice(0, 0, 0, 1, 1, 1, 1, false, false));
-        page.BlockWidthPt.ShouldBe(48.0);
-        page.BlockHeightPt.ShouldBe(15.0, tolerance: 1e-9);
-        page.OriginXPt.ShouldBe(50.4);
-        page.OriginYPt.ShouldBe(54.0);
+        page.BlockWidthPt.ShouldBe(OnPaper.DefaultColumnPt);
+        page.BlockHeightPt.ShouldBe(OnPaper.LinePt, tolerance: 1e-9);
+        page.OriginXPt.ShouldBe(50.4 + OnPaper.InsetPt);
+        page.OriginYPt.ShouldBe(54.0 + OnPaper.InsetPt);
         pages.Map.ShouldBe(new SheetPageMap(0, "Sheet1", Printed: true, PageCount: 1));
 
         report.Feature(Features.F_LAY_Pagination, FeatureStatus.Rendered)!.Locations
@@ -214,7 +214,7 @@ public sealed class SheetPaginatorTests
     public void An_oversized_column_on_three_bands_is_warned_once_and_approximated_once()
     {
         // §6.6: "the warning (W3003/W3004) is emitted once per column/row, not per page". Column B
-        // is 800.25 pt against 511.2; a hundred rows are three bands, so B is on three pages.
+        // is 859.44 pt against 510.36; a hundred rows are three bands, so B is on three pages.
         ReportBuilder builder = LayoutReport.Builder();
         Sheet sheet = Of([PlainRow(1, TestSheets.Text("A1", "x"), TestSheets.Text("C1", "x")), PlainRow(100, TestSheets.Text("C100", "x"))]) with
         {
@@ -231,7 +231,7 @@ public sealed class SheetPaginatorTests
         ReportWarning warning = report.Warnings.ShouldHaveSingleItem();
         warning.Code.ShouldBe(LayoutWarnings.ColumnExceedsPrintableWidth);
         warning.Severity.ShouldBe(WarningSeverity.Warn);
-        warning.Message.ShouldBe("Column B (800.25 pt) exceeds printable width; clipped");
+        warning.Message.ShouldBe("Column B (859.44 pt) exceeds printable width; clipped");
         warning.Location.ShouldBe(ReportLocation.ForCell("Sheet1", "B1:B100"));
 
         FeatureEntry approximated = report.Feature(Features.F_LAY_Pagination, FeatureStatus.Approximated).ShouldNotBeNull();
@@ -265,7 +265,7 @@ public sealed class SheetPaginatorTests
     [Fact]
     public void An_oversized_row_is_W3004_with_the_row_number_and_the_row_location()
     {
-        // 400 pt against Letter's 684 at 400 %, whose budget is 171.
+        // A stated 400 pt against Letter's 683.16 at 400 %, whose budget is 170.79.
         ReportBuilder builder = LayoutReport.Builder();
         Sheet sheet = Of([Tall(1, 400.0, TestSheets.Text("A1", "x")), PlainRow(2, TestSheets.Text("B2", "x"))]) with
         {
@@ -278,7 +278,7 @@ public sealed class SheetPaginatorTests
         pages.Areas[0].RowBands.ShouldBe([new PageBand(1, 1), new PageBand(2, 2)]);
         ReportWarning warning = report.Warnings.ShouldHaveSingleItem();
         warning.Code.ShouldBe(LayoutWarnings.RowExceedsPrintableHeight);
-        warning.Message.ShouldBe("Row 1 (400 pt) exceeds printable height; clipped");
+        warning.Message.ShouldBe("Row 1 (398.52 pt) exceeds printable height; clipped");
         warning.Location.ShouldBe(ReportLocation.ForCell("Sheet1", "A1:B1"));
         report.Feature(Features.F_LAY_Pagination, FeatureStatus.Approximated)!.Detail.ShouldBe(SheetPaginator.RowClippedDetail);
     }
@@ -308,7 +308,7 @@ public sealed class SheetPaginatorTests
     {
         // §6.1: "Titles are taken from the sheet even when the print area excludes them". Rows 1–2
         // are titles (30 pt each); the area is rows 10–100, so every band starts after row 2 and
-        // repeats them, and every band pays 60 of its 684 (Letter portrait).
+        // repeats them, and every band pays 59.76 of its 683.16 (Letter portrait).
         ReportBuilder builder = LayoutReport.Builder();
         Sheet sheet = Of([Tall(1, 30.0, TestSheets.Text("A1", "t")), Tall(2, 30.0, TestSheets.Text("A2", "t")), PlainRow(10, TestSheets.Text("A10", "x"))]);
         DefinedName[] names =
@@ -321,13 +321,13 @@ public sealed class SheetPaginatorTests
 
         AreaPages area = pages.Areas.ShouldHaveSingleItem();
         area.Grid.Rows[0].Index.ShouldBe(1);
-        area.Rows.TitleExtent.ShouldBe(60.0);
+        area.Rows.TitleExtent.ShouldBe(59.76);
         area.Rows.LastTitleIndex.ShouldBe(2);
 
-        // (684 − 60) / 15 = 41.6 → 41 rows per band: 10–50, 51–91, 92–100.
-        area.RowBands.ShouldBe([new PageBand(10, 50), new PageBand(51, 91), new PageBand(92, 100)]);
+        // (683.16 − 59.76) / 14.52 = 42.9 → 42 rows per band: 10–51, 52–93, 94–100.
+        area.RowBands.ShouldBe([new PageBand(10, 51), new PageBand(52, 93), new PageBand(94, 100)]);
         area.Pages.ShouldAllBe(static page => page.Slice.TitleRows);
-        area.Pages[0].BlockHeightPt.ShouldBe(60.0 + (41 * 15.0), tolerance: 1e-9);
+        area.Pages[0].BlockHeightPt.ShouldBe(59.76 + (42 * OnPaper.LinePt), tolerance: 1e-9);
         LayoutReport.Seal(builder).Feature(Features.F_LAY_Titles, FeatureStatus.Rendered)!.Count.ShouldBe(1);
     }
 
@@ -341,7 +341,7 @@ public sealed class SheetPaginatorTests
             sheet with { Print = PageSetupRun.Print() with { PrintOptions = new PrintOptions(HorizontalCentered: true, null, null, null) } },
             [],
             centered);
-        pages.Areas[0].Pages[0].OriginXPt.ShouldBe(50.4 + ((LetterBodyWidth - 48.0) / 2.0), tolerance: 1e-9);
+        pages.Areas[0].Pages[0].OriginXPt.ShouldBe(50.4 + ((LetterBodyWidth - OnPaper.DefaultColumnPt) / 2.0) + OnPaper.CentredShiftPt, tolerance: 1e-9);
         LayoutReport.Seal(centered).Feature(Features.F_LAY_Centering, FeatureStatus.Rendered)!.Count.ShouldBe(1);
 
         ReportBuilder anchored = LayoutReport.Builder();

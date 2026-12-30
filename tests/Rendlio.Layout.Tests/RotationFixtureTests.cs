@@ -2,6 +2,7 @@ using Rendlio.Ir;
 using Rendlio.Model;
 using Rendlio.NumberFormats;
 using Rendlio.Report;
+using Rendlio.Text;
 using ModelValue = Rendlio.Model.CellValue;
 
 namespace Rendlio.Layout.Tests;
@@ -57,11 +58,11 @@ public sealed class RotationFixtureTests
         upright.Unicode.ShouldBe(RotationFixtures.ShortWord);
         upright.SizePt.ShouldBe(LayoutEngineRun.NormalSizePt);
 
-        // Six paths for five cells: B1, C1, D1 and E1 draw one line each, and A2's hard break makes
-        // it two runs (§8.6 step 1 divides at U+000A whatever `wrapText` says). Each run is one
-        // `fillPath`, which is what W3017's count below is a count of.
+        // Five paths for five cells: A2's hard break divides nothing, because the cell does not wrap
+        // (§8.5 step 1; Excel prints it on one line). Each run is one `fillPath`, which is what
+        // W3017's count below is a count of.
         IReadOnlyList<IrFillPathOp> paths = [.. ops.OfType<IrFillPathOp>()];
-        paths.Count.ShouldBe(6);
+        paths.Count.ShouldBe(5);
 
         // Non-zero winding, every one of them: TrueType contours are wound so that an even-odd fill
         // hollows out every counter that overlaps its outer contour (GlyphOutlineSource's remarks).
@@ -102,7 +103,7 @@ public sealed class RotationFixtureTests
         // angled cell's ink spans §8.6 step 2's `w′` by `h′` for its own angle, against the same text
         // drawn upright — read from this workbook's own control cell rather than recomputed.
         double blockWidth = UprightAdvancePt(RotationFixtures.Rotation45, "Angles", "B1");
-        double lineHeight = UprightLineHeightPt(RotationFixtures.Rotation45, "Angles", "A2");
+        double lineHeight = LineHeightPt();
 
         IReadOnlyList<CellContent> cells =
             LayoutCells(RotationFixtures.Rotation45, "Angles", "B1", "C1", "D1", "E1");
@@ -160,7 +161,7 @@ public sealed class RotationFixtureTests
         // §8.6 step 2 over the block this workbook really produced: `wB` is the advance the same word
         // draws unrotated and `hB` is one line height, both taken off the cells rather than assumed.
         double blockWidth = UprightAdvancePt(RotationFixtures.Rotation45, "Angles", "B1");
-        double lineHeight = UprightLineHeightPt(RotationFixtures.Rotation45, "Angles", "A2");
+        double lineHeight = LineHeightPt();
 
         for (int at = 0; at < RotationFixtures.AngledRotations.Count; at++)
         {
@@ -193,29 +194,22 @@ public sealed class RotationFixtureTests
     }
 
     [Fact]
-    public void A_hard_break_divides_a_rotated_cell_and_doubles_the_block_it_rotates()
+    public void A_hard_break_divides_a_rotated_cell_that_wraps_and_no_other()
     {
-        // §8.6 step 1: "lay out the text as unrotated lines (hard LF only)". A2 carries one break, so
-        // it is two runs — two `fillPath` ops after step 5 — and its `hB` is two line heights, which
-        // changes both terms of step 2.
-        IReadOnlyList<IrTextOp> control = UprightOps(RotationFixtures.Rotation45, "Angles", "A2");
-        control.Select(static op => op.Unicode).ShouldBe(["one", "two"]);
+        // Measured: Excel prints A2 on one line, and the same text under `wrapText` on two.
+        CellContent whole = LayoutCells(RotationFixtures.Rotation45, "Angles", "A2")[0];
+        whole.LineCount.ShouldBe(1);
+        CellOps.Paths(whole).Count.ShouldBe(1);
 
-        double lineHeight = control[1].YBaselinePt - control[0].YBaselinePt;
-        lineHeight.ShouldBeGreaterThan(0.0);
+        CellFormat turned = TestSheets.Xf() with { Alignment = CellAlignment.Default with { TextRotation = 45, WrapText = true } };
+        CellFormat upright = TestSheets.Xf() with { Alignment = CellAlignment.Default with { WrapText = true } };
+        CellContent divided = LayoutCells(RotationFixtures.Rotation45, "Angles", turned, "A2")[0];
+        double widest = CellOps.Text(LayoutCells(RotationFixtures.Rotation45, "Angles", upright, "A2")[0]).Max(Advance);
 
-        double blockWidth = control.Max(Advance);
-        var two = RotatedBlock.Of(blockWidth, 2.0 * lineHeight, 45);
-        var one = RotatedBlock.Of(blockWidth, lineHeight, 45);
-
-        two.HeightPt.ShouldBeGreaterThan(one.HeightPt);
-        two.WidthPt.ShouldBeGreaterThan(one.WidthPt);
-
-        // The division survives the turn: the angled cell is two paths and not one, so a reader of
-        // the golden sees two runs where the FS says two lines. It is the same count the control has.
-        CellContent angled = LayoutCells(RotationFixtures.Rotation45, "Angles", "A2")[0];
-        angled.LineCount.ShouldBe(2);
-        CellOps.Paths(angled).Count.ShouldBe(2);
+        divided.LineCount.ShouldBe(2);
+        CellOps.Paths(divided).Count.ShouldBe(2);
+        divided.RotatedHeightPt.ShouldNotBeNull().ShouldBe(
+            RotatedBlock.ContentHeightPt(widest, 2.0 * LineHeightPt(), 45), LayoutConstants.Eps);
     }
 
     [Fact]
@@ -240,11 +234,10 @@ public sealed class RotationFixtureTests
         // cells resolved to a face that carries outlines and was flattened.
         Statuses(run, Features.F_LAY_Rotation).ShouldBe([FeatureStatus.Rendered]);
 
-        // W3017's cadence is the SHEET, and its count is the runs. Six, not five: A2's hard break
-        // makes it two runs of one cell, and the row is worded over runs.
+        // W3017's cadence is the SHEET, and its count is the runs: one a cell here.
         ReportWarning outlined = run.Warning(Rendlio.Layout.LayoutWarnings.RotatedRunsOutlined);
         outlined.Severity.ShouldBe(WarningSeverity.Info);
-        outlined.Message.ShouldBe("6 rotated text runs emitted as outlines; not text-extractable");
+        outlined.Message.ShouldBe("5 rotated text runs emitted as outlines; not text-extractable");
 
         // The sheet and not a cell: §16 words the row over the sheet, so its location names one.
         outlined.Location.ShouldNotBeNull();
@@ -253,7 +246,7 @@ public sealed class RotationFixtureTests
 
         // The count really is the page's, which is what makes it a reading rather than a tally: every
         // `fillPath` on the page came from a run, because no cell here is decorated.
-        run.Result.Ir.Pages[0].Ops.OfType<IrFillPathOp>().Count().ShouldBe(6);
+        run.Result.Ir.Pages[0].Ops.OfType<IrFillPathOp>().Count().ShouldBe(5);
 
         // And W3017 is the only W3xxx this workbook owes.
         run.LayoutWarnings.Select(static warning => warning.Code)
@@ -296,51 +289,6 @@ public sealed class RotationFixtureTests
         // §8.5 step 2 is a faithful rendering that owes no code, so W3017 is the only one raised.
         run.LayoutWarnings.Select(static warning => warning.Code)
             .ShouldBe([Rendlio.Layout.LayoutWarnings.RotatedRunsOutlined]);
-    }
-
-    [Fact]
-    public void An_angled_cell_divided_by_a_hard_break_still_earns_the_wrap_entry()
-    {
-        // The other half of the sentence above, and the half no assertion held until now. §8.6 step
-        // 1 takes an angled cell out of §8.5 step 2's SOFT fill and leaves §8.5 step 1's HARD-LF
-        // division exactly where it was — so an angled cell carrying a break is still a divided
-        // cell, and `ReportContent`'s second arm (`wraps || lineCount > 1`) files it `rendered`.
-        // That entry is faithful rather than a leak: the division really did happen, and FS-03's
-        // own sentence is careful to say a rotated cell is never a §8.5 step *2* occurrence, which
-        // stays true of it. What must not be read into "an angled cell earns no `F-LAY-wrap` entry
-        // at all" — true of every SINGLE-LINE angled cell, and of nothing else — is the general
-        // rule; this test is what stands between the two readings.
-        //
-        // Why THIS workbook can attribute the entry and no other assertion in the project can: A2
-        // and B1 are written with the same `cellXfs` index — the same angle, the same
-        // `vertical="top"`, the same absent `wrapText` — and differ only in that A2's text carries
-        // one U+000A. That index is read off the parse below rather than trusted, so the two cells
-        // cannot drift apart without this failing.
-        LayoutEngineRunResult run = LayoutEngineRun.Layout(RotationFixtures.Rotation45);
-
-        Cell a2 = CellOf(run, "A2");
-        Cell b1 = CellOf(run, "B1");
-        a2.XfIndex.ShouldNotBeNull();
-        a2.XfIndex.ShouldBe(b1.XfIndex);
-        PlainText(a2).ShouldBe(RotationFixtures.TwoLines);
-        PlainText(b1).ShouldBe(RotationFixtures.ShortWord);
-
-        // The exclusion held, on the very format the entry below is earned under: the cell is
-        // angled, and §8.5's fill does not apply to it.
-        CellAlignment alignment = run.Parse.Styles.Resolve(a2.XfIndex.Value).Alignment;
-        CellContentLayout.AngledRotation(alignment).ShouldBe(45);
-        CellContentLayout.WrapApplies(alignment).ShouldBeFalse();
-
-        // And the entry is earned anyway, at the one angled cell of the five that step 1 divided.
-        // B1, C1, D1 and E1 state the same four angles over one line each and are not among them.
-        Statuses(run, Features.F_LAY_Wrap).ShouldBe([FeatureStatus.Rendered]);
-        FeatureEntry wrap = run.Feature(Features.F_LAY_Wrap, FeatureStatus.Rendered);
-        wrap.Count.ShouldBe(1);
-        wrap.Locations.Select(static location => location.Ref).ShouldBe(["A2"]);
-
-        // `rendered` and not `approximated`: the approximated arm is §17's skip-overflow one, which
-        // carries a detail string with it, and this block fits the cell it is drawn in.
-        wrap.Detail.ShouldBeNull();
     }
 
     [Fact]
@@ -395,7 +343,7 @@ public sealed class RotationFixtureTests
         clips.ShouldAllBe(clip => clip.W == WrapInnerWidthPt);
 
         // The clip is the cell's own height, so nothing reaches the row above or below it.
-        clips.ShouldAllBe(clip => clip.H == RotationFixtures.FixedRowHeightPt);
+        clips.ShouldAllBe(clip => clip.H == OnPaper.Row(RotationFixtures.FixedRowHeightPt));
 
         // And it is the ROTATED cell's, not the control's: it opens at column A's inner edge and
         // closes before the leftmost of the three lines the fill produced in column B. The control
@@ -415,14 +363,14 @@ public sealed class RotationFixtureTests
         // claim about this cell is about the clip's RECT — its width, its height, where it closes —
         // and none of them says what is inside it, so "the extreme of step 4" has never been a
         // number here. It is one now, and the number is zero: the whole of the turned run is outside
-        // the rect that clips it, and the nearest it comes is 12.4 pt.
+        // the rect that clips it, and the nearest it comes is some seven points.
         //
         // Why it lands that way, which is not the picture "leaves the cell almost at once" gives:
         // step 3 anchors a 185 pt box at the inner box's top-left, and a +45° run occupies that
         // box's anti-diagonal from the BOTTOM-left corner to the top-right one. The bottom-left
         // corner is ~125 pt below a 60 pt row, so the run starts well outside the cell and PASSES it
         // rather than travelling away: `x + y` is constant along a +45° run, so it runs parallel
-        // to the cell's anti-diagonal frontier — nearest at about 12 pt, reached mid-run,
+        // to the cell's anti-diagonal frontier — nearest at about seven points, reached mid-run,
         // and crossing at no point. `The_turned_run_passes_this_cell_rather_than_receding_from_it`
         // reads that axis. It never enters. A cell whose row could grow (§3.2 step 3) carries the same
         // block whole; this workbook states `customHeight="1"` on every row precisely so it cannot.
@@ -453,7 +401,7 @@ public sealed class RotationFixtureTests
         IReadOnlyList<double> along = Diagonal(path, -1.0);
 
         (across.Max() - across.Min()).ShouldBeLessThan(0.1 * (along.Max() - along.Min()));
-        across.Min().ShouldBeGreaterThan(reach + 10.0);
+        across.Min().ShouldBeGreaterThan(reach + 5.0);
     }
 
     [Fact]
@@ -528,30 +476,18 @@ public sealed class RotationFixtureTests
         // through CellContentLayout rather than through the page, because the IR does not carry it.
         // This is what holds the pass's `wB` and `hB` the right way round: swapping them leaves the
         // page's op COUNT unchanged and every report assertion above passing.
-        // **Two arms, because no single cell can hold both halves of the claim.** The seam is called
-        // as `ContentHeightPt(widestLinePt, blockHeight, θ)`, and each argument fails differently:
-        //
-        //   C1 (θ = +90, one line) pins the ORDER. The table's cos is exactly 0 there, so `h′` is
-        //   exactly `wB` — no tolerance, and a swap turns the answer into the line height, which is
-        //   a fifth of it. It cannot pin `hB`'s value, precisely because that value is multiplied
-        //   by zero.
-        //
-        //   A2 (θ = +45, TWO lines) pins `hB`'s VALUE, which is the half C1 is blind to: the block
-        //   is two line heights and `cos 45°` is not zero, so a seam handed ONE line height instead
-        //   of the block's is short by `lineHeight·cos 45°` — about 9.5 pt here. It is in turn blind
-        //   to the order, since sin and cos are equal at 45°.
-        //
-        // Both cells go through one pass, as PageContent's does.
-        IReadOnlyList<CellContent> cells = LayoutCells(RotationFixtures.Rotation45, "Angles", "C1", "A1", "A2");
+        // C1 (θ = +90, one line) pins the order of the seam's two arguments: the table's cos is exactly 0
+        // there, so `h′` is exactly `wB`, and a swap turns the answer into the line height.
+        // `A_hard_break_divides_a_rotated_cell_that_wraps_and_no_other` pins `hB`'s value.
+        IReadOnlyList<CellContent> cells = LayoutCells(RotationFixtures.Rotation45, "Angles", "C1", "A1");
         CellContent rotated = cells[0];
         CellContent upright = cells[1];
-        CellContent twoLine = cells[2];
 
         upright.RotatedHeightPt.ShouldBeNull();
         rotated.LineCount.ShouldBe(1);
 
         double blockWidth = UprightAdvancePt(RotationFixtures.Rotation45, "Angles", "C1");
-        double lineHeight = UprightLineHeightPt(RotationFixtures.Rotation45, "Angles", "A2");
+        double lineHeight = LineHeightPt();
 
         rotated.RotatedHeightPt.ShouldNotBeNull();
         rotated.RotatedHeightPt.Value.ShouldBe(blockWidth);
@@ -562,29 +498,6 @@ public sealed class RotationFixtureTests
         // (RotationFixtures.ShortWord).
         blockWidth.ShouldBeGreaterThan(lineHeight);
         RotatedBlock.ContentHeightPt(lineHeight, blockWidth, 90).ShouldBe(lineHeight);
-
-        // A2's arm. Its `hB` is read off the ops its own unrotated twin produced — consecutive
-        // baselines are one line height apart (§8.3) — so the expectation is built from the cell's
-        // own numbers and not from a second reading of the workbook.
-        twoLine.LineCount.ShouldBe(2);
-        IReadOnlyList<IrTextOp> twoLineOps = UprightOps(RotationFixtures.Rotation45, "Angles", "A2");
-        twoLineOps.Count.ShouldBe(2);
-
-        double twoLineWidth = twoLineOps.Max(Advance);
-        double twoLineHeight = twoLineOps[1].YBaselinePt - twoLineOps[0].YBaselinePt;
-        twoLineHeight.ShouldBeGreaterThan(0.0);
-
-        // §8.6 step 2's h′ over this cell's own block, transcribed rather than delegated.
-        twoLine.RotatedHeightPt.ShouldNotBeNull();
-        twoLine.RotatedHeightPt.Value.ShouldBe(
-            (twoLineWidth * DegreeTrig.Sin(45)) + (2.0 * twoLineHeight * DegreeTrig.Cos(45)),
-            1e-9);
-
-        // And the defect that arm exists to kill, named: a seam handed one line height rather than
-        // the block's two is short by `lineHeight·cos 45°`, and is green in every other assertion in
-        // this file.
-        twoLine.RotatedHeightPt.Value.ShouldNotBe(
-            RotatedBlock.ContentHeightPt(twoLineWidth, twoLineHeight, 45));
     }
 
     /// <summary>
@@ -646,20 +559,9 @@ public sealed class RotationFixtureTests
     private static double UprightAdvancePt(string fixture, string sheetName, string a1Ref) =>
         UprightOps(fixture, sheetName, a1Ref).Max(Advance);
 
-    /// <summary>
-    /// The line height of the fixture's one font, measured on a cell §8.6 step 1 divided: the gap
-    /// between the two baselines its unrotated twin draws.
-    /// </summary>
-    /// <param name="fixture">The <c>AREA/name</c> id.</param>
-    /// <param name="sheetName">The sheet the cell is on.</param>
-    /// <param name="a1Ref">A cell whose text carries exactly one hard break.</param>
-    /// <returns>The line height, in points.</returns>
-    private static double UprightLineHeightPt(string fixture, string sheetName, string a1Ref)
-    {
-        IReadOnlyList<IrTextOp> ops = UprightOps(fixture, sheetName, a1Ref);
-        ops.Count.ShouldBe(2, $"{a1Ref} carries one hard break, so it draws two lines");
-        return ops[1].YBaselinePt - ops[0].YBaselinePt;
-    }
+    /// <summary>The height of a line of the fixture's one font.</summary>
+    private static double LineHeightPt() =>
+        FontMeasurement.ReadMetrics(LayoutEngineRun.NormalFace).LineHeightPt(LayoutEngineRun.NormalSizePt);
 
     /// <summary>Lays named cells out, optionally under a format other than the one the sheet states.</summary>
     /// <param name="fixture">The <c>AREA/name</c> id.</param>

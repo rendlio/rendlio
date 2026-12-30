@@ -12,7 +12,7 @@ the three conditions that stop it.
 `centerContinuous` **and** which have no value; center the anchor's text across the union of the
 run's inner boxes; clip to the union; never crosses a merge, a non-empty cell, or a page-strip edge."
 
-Two A4 portrait sheets of six 20-character columns (108.75 pt each). Six columns are 652.5 pt against
+Two A4 portrait sheets of six 20-character columns (116.76 pt each). Six columns are 700.56 pt against
 494.48 pt of printable body, so each sheet is **two strips**, the first being A–D — which is what
 makes the strip-edge probe below a strip edge and not a used-range edge. The cell in `F5` / `F7` is
 what widens the §4.2 used range far enough for the second strip to exist; it sits on a row of its own

@@ -24,10 +24,8 @@ namespace Rendlio.Layout;
 /// have to be the same number.
 /// </para>
 /// <para>
-/// <b>The MDW and the default width are taken from a grid rather than re-measured.</b> Both are
-/// sheet-level (<see cref="SheetGrid.MdwPx"/>, <see cref="SheetGrid.DefaultColWidthPt"/>), so every
-/// area's grid carries the same pair, and re-deriving them would measure the Normal font's digits a
-/// second time for a number the caller is already holding.
+/// <b>The default width is taken from a grid rather than computed again.</b> It is a sheet-level number, so
+/// every area's grid carries the same one.
 /// </para>
 /// <para>
 /// <b>Stamped once, not searched per column.</b> §2.4 step 1's tie-break is document order, so a
@@ -47,26 +45,26 @@ namespace Rendlio.Layout;
 internal sealed class SheetColumnWidths
 {
     private readonly ColumnSpan?[] _winners;
-    private readonly int _mdwPx;
+    private readonly PrintedGrid _printed;
     private readonly double _defaultWidthPt;
 
     /// <summary>Resolves the sheet's whole column axis under one grid's sheet-level constants.</summary>
     /// <param name="sheet">The sheet, for its <c>cols</c> spans in document order.</param>
     /// <param name="grid">
-    /// Any of the sheet's area grids, for <see cref="SheetGrid.MdwPx"/> and
-    /// <see cref="SheetGrid.DefaultColWidthPt"/> — both computed once per sheet by
-    /// <see cref="SheetGridBuilder.Build"/> and therefore the same on every one of them.
+    /// Any of the sheet's area grids, for <see cref="SheetGrid.DefaultColWidthPt"/>.
     /// </param>
-    /// <exception cref="ArgumentNullException">Either argument is <see langword="null"/>.</exception>
-    internal SheetColumnWidths(Sheet sheet, SheetGrid grid)
+    /// <param name="printed">The workbook's printed grid (§2.2).</param>
+    /// <exception cref="ArgumentNullException">Any argument is <see langword="null"/>.</exception>
+    internal SheetColumnWidths(Sheet sheet, SheetGrid grid, PrintedGrid printed)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(grid);
+        ArgumentNullException.ThrowIfNull(printed);
 
         _winners = SheetGridBuilder.WinningSpans(
             sheet.Columns,
             new CellRange(new CellRef(1, 1), new CellRef(1, CellRef.MaxColumn)));
-        _mdwPx = grid.MdwPx;
+        _printed = printed;
         _defaultWidthPt = grid.DefaultColWidthPt;
     }
 
@@ -79,6 +77,6 @@ internal sealed class SheetColumnWidths
         ArgumentOutOfRangeException.ThrowIfLessThan(column, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(column, CellRef.MaxColumn);
 
-        return SheetGridBuilder.ColumnMetric(column, _winners[column - 1], _mdwPx, _defaultWidthPt);
+        return SheetGridBuilder.ColumnMetric(column, _winners[column - 1], _printed, _defaultWidthPt);
     }
 }
