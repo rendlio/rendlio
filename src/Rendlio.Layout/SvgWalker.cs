@@ -851,7 +851,7 @@ internal sealed partial class SvgWalker
         // own stroke-width can be large enough that only the PRODUCT overflows, which is why this
         // is tested rather than inferred from the two guards above.
         double widthPt = style.StrokeWidth * scale;
-        if (!double.IsFinite(widthPt))
+        if (!PageReach.Holds(widthPt))
         {
             Refuse(SvgConstructs.NonFiniteValue, element.Path);
             return;
@@ -965,8 +965,8 @@ internal sealed partial class SvgWalker
             // The same third route as WidthPt above: a dash entry is an FS-08 length and reaches
             // IrValidator.CheckLength's CheckFinite. The caller has already proved `scale` finite,
             // so what is caught here is an entry the FILE wrote large enough that the product is
-            // not -- reachable with every coordinate of the path perfectly in range.
-            if (!double.IsFinite(points[i]))
+            // out of range -- reachable with every coordinate of the path perfectly in it.
+            if (!PageReach.Holds(points[i]))
             {
                 Refuse(SvgConstructs.NonFiniteValue, element.Path);
                 return null;

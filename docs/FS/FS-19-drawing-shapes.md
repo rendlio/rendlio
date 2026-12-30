@@ -918,7 +918,9 @@ value of 91440 or 0.1 inches is implied" for `@lIns` and `@rIns`, and 45720 for 
 `@bIns`). The text rectangle is §2.1's `rect` key: four guide expressions, evaluated by §2.3's
 machinery in the path coordinate space and scaled to the frame box exactly as a path is. A preset
 whose entry has no `rect` key uses the frame box itself, which is **OPEN-22**; `custGeom` is read the
-same way, from its own `a:rect`.
+same way, from its own `a:rect`. A rectangle that cannot be evaluated, or one with a side farther than
+the 10³⁰ pt of §9.1, gives way to the frame box too: `approximated` with W4209, unless the outline of the
+same shape has refused and W4210 has said so.
 
 | attribute | ECMA default |
 |---|---|
@@ -1522,7 +1524,7 @@ FS-01 W4101–W4199). That row is edited in the same change as this table.
 | W4206 | info | `Dash preset '{preset}' drawn with its measured array; phase and cap not re-derived` | §5.1, per frame |
 | W4207 | info | `Arrowhead '{type}' approximated: {detail}` | §5.2, per frame |
 | W4208 | info | `{count} shape text runs emitted as outlines; not text-extractable` | §7.5, once per sheet |
-| W4209 | info | `Text in '{objectId}' approximated: {detail}` | §7.2, §7.3, §7.4, §7.5 |
+| W4209 | info | `Text in '{objectId}' approximated: {detail}` | §7.1, §7.2, §7.3, §7.4, §7.5 |
 | W4210 | warn | `Custom geometry in '{objectId}' could not be evaluated: {detail}` | §2.3 rule 7 |
 | W4211 | warn | `Drawing frame '{objectId}' skipped: {detail}` | §9.1 |
 | W4212 | info | `{count} drawing frames cut by a page break; drawn clipped per page` | §10.1, once per sheet |

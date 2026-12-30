@@ -691,6 +691,30 @@ public sealed class SvgConstructTableTests
     }
 
     /// <summary>
+    /// A number that is finite and too large for any page takes the same path, on each of the routes
+    /// one reaches the IR by. The largest one that can be drawn is drawn.
+    /// </summary>
+    [Theory]
+    [InlineData("""<line x1="0" y1="0" x2="9" y2="0" stroke="#000" stroke-miterlimit="10" stroke-width="{0}"/>""")]
+    [InlineData("""<line x1="0" y1="0" x2="9" y2="0" stroke="#000" stroke-miterlimit="10" stroke-dasharray="{0}"/>""")]
+    [InlineData("""<line x1="0" y1="0" x2="{0}" y2="0" stroke="#000" stroke-miterlimit="10"/>""")]
+    [InlineData("""<path d="M0 0L9 9 -{0} 9Z"/>""")]
+    [InlineData("""<clipPath id="c"><rect width="{0}" height="9"/></clipPath><rect width="9" height="9" clip-path="url(#c)"/>""")]
+    public void A_number_too_large_for_any_page_is_not_carried(string markup)
+    {
+        // One user unit is one point here, so the number in the markup is the one on the page.
+        SvgTranslation far = SvgHarness.Body(string.Format(null, markup, "1e39"), viewBox: "0 0 100 100");
+
+        far.Outcome.ShouldBe(SvgOutcome.Unsupported);
+        far.Ops.ShouldBeEmpty();
+
+        SvgTranslation near = SvgHarness.Body(string.Format(null, markup, "1e29"), viewBox: "0 0 100 100");
+
+        near.Outcome.ShouldBe(SvgOutcome.Rendered);
+        IrProbe.Validate(near.Ops).ShouldBeEmpty();
+    }
+
+    /// <summary>
     /// The control for the two rows above: the same line, at the same 1e10 scale, with lengths
     /// whose products stay in range.
     /// </summary>

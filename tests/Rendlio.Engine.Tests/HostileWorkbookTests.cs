@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO.Compression;
 using System.Text;
 using Rendlio.Ir;
+using Rendlio.Layout;
 using Rendlio.Ooxml;
 using Rendlio.Report;
 
@@ -170,6 +171,56 @@ public sealed class HostileWorkbookTests
         run.Outcome.Failure.ShouldBeNull();
         IrValidator.Validate(IrJson.ReadUtf8(File.ReadAllBytes(run.Output.PathTo(ConversionRun.IrName))))
             .IsValid.ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData("IMG/svg-icons", "stroke-width=\"6\" stroke-linecap", "stroke-width=\"1e39\" stroke-linecap", ParseWarnings.SvgConstructNotCarried)]
+    [InlineData("CF/sparkline-line", "lineWeight=\"1.75\"", "lineWeight=\"1e39\"", ParseWarnings.UnknownEnumValue)]
+    [InlineData("LAY/textbox-rich", "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom>", FarTextRectangle, ShapeWarnings.TextApproximated)]
+    public void A_number_too_large_for_a_page_is_reported_and_ends_no_conversion(
+        string fixture, string from, string to, string code)
+    {
+        // Each reaches the page by a way of its own, and the number is finite: a stroke of a picture,
+        // a line of a sparkline, and the place of a shape's text. The PDF cannot hold it.
+        using var input = new OutputDirectory();
+        string path = input.PathTo("input.xlsx");
+        File.Copy(Path.Combine(RepoPaths.Fixture(fixture), "input.xlsx"), path);
+        Replace(path, from, to);
+
+        using ConversionRunResult run = ConversionRun.Run(path: path);
+
+        run.Outcome.Failure.ShouldBeNull();
+        run.Pdf.Length.ShouldBeGreaterThan(0);
+        run.Report.Warnings.ShouldContain(warning => warning.Code == code);
+    }
+
+    /// <summary>A rectangle whose text stands at 4 × 10^38 times the width of the shape.</summary>
+    private const string FarTextRectangle =
+        """<a:custGeom><a:avLst/><a:gdLst><a:gd name="a" fmla="*/ w 1000000000000000000 1"/><a:gd name="b" fmla="*/ a 1000000000000000000 1"/><a:gd name="c" fmla="*/ b 400 1"/></a:gdLst><a:rect l="c" t="t" r="c" b="b"/><a:pathLst><a:path w="1" h="1"><a:moveTo><a:pt x="0" y="0"/></a:moveTo><a:lnTo><a:pt x="1" y="0"/></a:lnTo><a:lnTo><a:pt x="1" y="1"/></a:lnTo><a:close/></a:path></a:pathLst></a:custGeom>""";
+
+    /// <summary>Changes the first place a text stands at in the parts of a workbook.</summary>
+    private static void Replace(string path, string from, string to)
+    {
+        using ZipArchive zip = ZipFile.Open(path, ZipArchiveMode.Update);
+        foreach (ZipArchiveEntry entry in zip.Entries)
+        {
+            string text;
+            using (var reader = new StreamReader(entry.Open()))
+            {
+                text = reader.ReadToEnd();
+            }
+
+            int at = text.IndexOf(from, StringComparison.Ordinal);
+            if (at >= 0)
+            {
+                using Stream part = entry.Open();
+                part.SetLength(0);
+                part.Write(Encoding.UTF8.GetBytes(text[..at] + to + text[(at + from.Length)..]));
+                return;
+            }
+        }
+
+        Assert.Fail($"'{from}' is in no part of {path}.");
     }
 
     private static void Refused(ConversionRunResult run, LimitKind limit, string code)

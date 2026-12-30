@@ -71,8 +71,9 @@ internal static class SvgConstructs
     internal const string StyleAttribute = "style/@style";
 
     /// <summary>
-    /// A number that is not finite once the CTM has been applied — ±∞ or NaN produced by the
-    /// mapping rather than written in the file, which a denormal <c>viewBox</c> reaches.
+    /// A number that no page can hold once the CTM has been applied: ±∞ or NaN produced by the
+    /// mapping, which a denormal <c>viewBox</c> reaches, or one farther than
+    /// <see cref="PageReach.FarthestPt"/>, which the file can simply state.
     /// </summary>
     /// <remarks>
     /// <para><b>A value and not specifically a coordinate</b>, because three different kinds of

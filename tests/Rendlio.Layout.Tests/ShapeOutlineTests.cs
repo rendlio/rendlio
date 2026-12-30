@@ -676,6 +676,27 @@ public sealed class ShapeOutlineTests
     }
 
     [Theory]
+    [InlineData("far", "t", "r", "b")]
+    [InlineData("l", "far", "r", "b")]
+    [InlineData("l", "t", "far", "b")]
+    [InlineData("l", "t", "r", "far")]
+    [InlineData("nobody", "t", "r", "b")]
+    public void A_text_rectangle_out_of_reach_or_of_no_known_guide_is_refused(
+        string left, string top, string right, string bottom)
+    {
+        // The guide itself is a finite number: 100 × 10^18 × 10^18.
+        PresetGeometryDefinition definition = CustomGeometry.ToDefinition(
+            [],
+            [new GeometryGuide("near", "*/ w 1000000000000000000 1"), new GeometryGuide("far", "*/ near 1000000000000000000 1")],
+            new GeometryTextRect(left, top, right, bottom),
+            []);
+
+        ShapeOutline.TryTextRect(definition, 100.0, 50.0, null, out _, out GeometryRefusal? refusal).ShouldBeFalse();
+
+        refusal.ShouldNotBeNull();
+    }
+
+    [Theory]
     [InlineData(0.0, 0)]
     [InlineData(5_400_000.0, 1)]
     [InlineData(-5_400_000.0, 1)]

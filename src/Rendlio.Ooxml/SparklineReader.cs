@@ -134,6 +134,16 @@ internal sealed class SparklineReader
         SparklineType type = TypeOf(reader.GetAttribute("type"), path + "/@type", location);
         double weight = XmlAttributes.ReadDouble(reader.GetAttribute("lineWeight"), path + "/@lineWeight", _report, location)
             ?? SparklineGroup.DefaultLineWeightPt;
+        if (weight > SparklineGroup.MaxLineWeightPt)
+        {
+            _report.Warn(
+                ParseWarnings.UnknownEnumValue,
+                WarningSeverity.Warn,
+                [reader.GetAttribute("lineWeight"), path + "/@lineWeight"],
+                location);
+            weight = SparklineGroup.DefaultLineWeightPt;
+        }
+
         SparklineEmptyCells empty = EmptyCellsOf(
             reader.GetAttribute("displayEmptyCellsAs"),
             path + "/@displayEmptyCellsAs",

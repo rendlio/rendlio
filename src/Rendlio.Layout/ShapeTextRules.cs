@@ -101,6 +101,9 @@ internal readonly record struct TextOrientation(long Angle, bool Mirrored)
 /// </remarks>
 internal enum ShapeTextRule
 {
+    /// <summary>§7.1: an <c>a:rect</c> that cannot be evaluated or lies out of reach; the whole box is used.</summary>
+    BodyRectangle,
+
     /// <summary>
     /// §7 and FS-19's scope table: WordArt text effects — a warp, a run's effects, the body's 3-D —
     /// not applied.
@@ -849,6 +852,9 @@ internal static class ShapeTextRules
     /// <returns>The sentence.</returns>
     internal static string Sentence(ShapeTextRule rule) => rule switch
     {
+        ShapeTextRule.BodyRectangle =>
+            "§7.1: the shape's text rectangle (a:rect) cannot be evaluated or lies out of reach of any page, "
+            + "so the text is laid out in the whole box of the shape, which is the standard's default.",
         ShapeTextRule.TextEffects =>
             "§7: WordArt text effects — an a:prstTxWarp other than textNoShape, a run's a:effectLst "
             + "or a:effectDag, or the body's a:scene3d or a:sp3d — are not applied, so the text is drawn "
@@ -913,6 +919,8 @@ internal static class ShapeTextRules
     /// </remarks>
     internal static string? Reading(ShapeTextRule rule) => rule switch
     {
+        ShapeTextRule.BodyRectangle =>
+            "the text rectangle (a:rect) cannot be evaluated or lies out of reach of any page; the whole box of the shape is used (FS-19 §7.1)",
         ShapeTextRule.TextEffects =>
             "WordArt text effects (a:prstTxWarp, a run's a:effectLst or a:effectDag, 3-D) not applied; the text is drawn flat (FS-19 §7)",
         ShapeTextRule.LayoutProperty =>

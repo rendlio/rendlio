@@ -590,7 +590,8 @@ internal sealed class ShapeFramePainter
             _ => null,
         };
 
-        if (Outline(geometry, box, adjusts, out ImmutableArray<ShapeSubpath> local, where))
+        bool outlined = Outline(geometry, box, adjusts, out ImmutableArray<ShapeSubpath> local, where);
+        if (outlined)
         {
             Paths(PathTransform.Apply(local, place), local, box, place, fill, line, inheritedFill, where);
         }
@@ -599,9 +600,16 @@ internal sealed class ShapeFramePainter
         // and §2.3 rule 7's refusal both leave "the frame's text body still drawing".
         if (ShapeTextRules.Draws(text))
         {
+            IrRect textRect = TextRect(geometry, box, adjusts, out bool refused);
+            if (refused && outlined)
+            {
+                // Where the outline refused as well, W4210 has said why already.
+                NoteText(ShapeTextRule.BodyRectangle, where);
+            }
+
             Text(
                 text!,
-                TextRect(geometry, box, adjusts),
+                textRect,
                 place,
                 outerTurn.Then(TextTurn(xfrm)),
                 fontColour,
@@ -709,11 +717,18 @@ internal sealed class ShapeFramePainter
     /// <remarks>
     /// The box is the answer for a definition that states no <c>a:rect</c> — §20.1.9.22's "the
     /// default for this rectangle is the bounding box for the shape" (FS-19 ~~OPEN-22~~) — and for a
-    /// shape that has no definition to ask: a preset outside the tier-1 table, a shape stating no
-    /// geometry, and one whose guides refused, whose refusal the outline has already reported.
+    /// shape that has no definition to ask: a preset outside the tier-1 table and a shape stating no
+    /// geometry. It is also what a rectangle that cannot be evaluated, or that lies out of reach of any
+    /// page, gives way to; <c>refused</c> tells that one from the others, because it owes the report a
+    /// sentence.
     /// </remarks>
-    private static IrRect TextRect(ShapeGeometry? geometry, IrRect box, Dictionary<string, double>? adjusts)
+    private static IrRect TextRect(
+        ShapeGeometry? geometry,
+        IrRect box,
+        Dictionary<string, double>? adjusts,
+        out bool refused)
     {
+        refused = false;
         PresetGeometryDefinition? definition = geometry switch
         {
             ShapeGeometry.Preset preset when PresetGeometryTable.TryGet(preset.Name, out PresetGeometryDefinition? found) => found,
@@ -721,10 +736,17 @@ internal sealed class ShapeFramePainter
             _ => null,
         };
 
-        return definition is not null
-            && ShapeOutline.TryTextRect(definition, box.W, box.H, adjusts, out IrRect rect, out _)
-                ? rect
-                : new IrRect(0.0, 0.0, box.W, box.H);
+        if (definition is not null)
+        {
+            if (ShapeOutline.TryTextRect(definition, box.W, box.H, adjusts, out IrRect rect, out GeometryRefusal? refusal))
+            {
+                return rect;
+            }
+
+            refused = refusal is not null;
+        }
+
+        return new IrRect(0.0, 0.0, box.W, box.H);
     }
 
     /// <summary>§3's flip and rotation of one shape or group as the turn they give a text body (§7.5).</summary>

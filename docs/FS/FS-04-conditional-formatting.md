@@ -633,8 +633,10 @@ and 7.9 at 4.5, on a straight line between two of them and past the last (Open 4
 
 For `column` and `stacked` the flags recolour the **mark itself** rather than adding one.
 
-The line is stroked at `@lineWeight` points with round joins and caps; `@lineWeight` ≤ 0 or non-finite
-falls back to the 0.75 pt default rather than emitting a degenerate stroke.
+The line is stroked at `@lineWeight` points with round joins and caps; `@lineWeight` ≤ 0, over 1584 or
+non-finite falls back to the 0.75 pt default rather than emitting a degenerate stroke. Excel opens a
+workbook with 1584 and refuses one with 1585 (measured 2026-12-30, 16.0.20625), so the larger ones are
+reported as well, with FS-01's **W2010**.
 
 ### 9.6 Reporting
 

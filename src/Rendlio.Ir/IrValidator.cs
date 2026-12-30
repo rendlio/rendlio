@@ -22,8 +22,8 @@ public static class IrValidator
     /// <summary>
     /// The largest geometry value an IR document may carry, in points: the largest real number a PDF reader can
     /// hold (ISO 32000-1 Annex C, table C.1: about 3.403 × 10^38), which is also the largest one the PNG
-    /// back-end's single-precision canvas can. No file reaches it by stating a length: the largest one
-    /// DrawingML can state is 7.3 × 10^14 pt.
+    /// back-end's single-precision canvas can. A file can state a larger one, in an SVG picture or in a
+    /// guide formula, so the layout refuses a number long before it comes here.
     /// </summary>
     public const double MaxMagnitudePt = float.MaxValue;
 

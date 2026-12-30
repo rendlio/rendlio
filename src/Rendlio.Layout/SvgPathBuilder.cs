@@ -258,8 +258,9 @@ internal sealed class SvgPathBuilder
             // NaN. Either would reach IrFillPathOp/IrStrokePathOp with outcome Rendered and an
             // empty findings list, leaving IrValidator.CheckPath to reject the whole document far
             // from the cause -- so the picture takes section 2.1.1's not-carried path here, where
-            // the element that produced it can still be named.
-            if (!double.IsFinite(x) || !double.IsFinite(y))
+            // the element that produced it can still be named. A number no page can hold (PageReach)
+            // is no better than an infinity: the validator refuses that as well, and so does the PDF.
+            if (!PageReach.Holds(x) || !PageReach.Holds(y))
             {
                 _nonFinite = true;
                 _segments.Clear();

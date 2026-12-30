@@ -196,6 +196,14 @@ public class FuzzTargetReplayTests
     }
 
     [Theory]
+    [InlineData("""<line x2="9" stroke="#000" stroke-width="1e39"/>""")]
+    [InlineData("""<line x2="1e39" stroke="#000"/>""")]
+    [InlineData("""<rect width="9" height="9"/>""")]
+    public void What_the_SVG_target_lets_through_is_a_page(string markup) =>
+        Replay("SvgTranslate", $"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9">{markup}</svg>""")
+            .ShouldContain("completed");
+
+    [Theory]
     [InlineData("")]
     [InlineData("@@ ")]
     [InlineData("@@ \n")]

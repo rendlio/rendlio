@@ -139,9 +139,9 @@ public sealed class SparklineIrContractTests
     {
         // §9.5's guard, read through the gate it names. `@lineWeight` is a plain double in the part,
         // so a file can state 0, a negative or a NaN; IrValidator refuses all three as a stroke
-        // width. Asserted as "no finding" AND as the fallback value, because a Build that returned
+        // width, and Excel refuses a workbook whose lines are heavier than 1584 pt. Asserted as "no finding" AND as the fallback value, because a Build that returned
         // no ops at all would also raise no finding.
-        foreach (double weight in new[] { 0d, -3d, double.NaN, double.PositiveInfinity })
+        foreach (double weight in new[] { 0d, -3d, double.NaN, double.PositiveInfinity, 1584.1, 1e39, 1e300 })
         {
             SparklineGroup group = SparklineProbe.Group(SparklineType.Line) with { LineWeightPt = weight };
             IReadOnlyList<IrOp> ops = SparklinePlot.Build(group, [1d, 2d, 3d], SparklineProbe.Box);

@@ -216,6 +216,20 @@ public sealed class SparklineReaderTests
             .Code.ShouldBe(ParseWarnings.UnknownEnumValue);
     }
 
+    [Theory]
+    [InlineData("1584", 1584.0, 0)]
+    [InlineData("1585", 0.75, 1)]
+    [InlineData("1e39", 0.75, 1)]
+    public void A_line_no_workbook_of_Excels_can_have_is_reported_and_takes_the_default(
+        string value, double points, int warnings)
+    {
+        WorksheetRunResult run = WorksheetRun.Build(Synthetic($""" lineWeight="{value}" """.TrimEnd()));
+
+        run.Only.Sheet.SparklineGroups.ShouldHaveSingleItem().LineWeightPt.ShouldBe(points);
+        run.Count(ParseWarnings.UnknownEnumValue).ShouldBe(warnings);
+        run.Report.Warnings.Count.ShouldBe(warnings);
+    }
+
     /// <summary>A one-group worksheet whose <c>x14:sparklineGroup</c> carries <paramref name="attributes"/>.</summary>
     /// <remarks>
     /// Built here rather than added to <c>CF/sparkline-unsupported</c>: a malformed attribute is a

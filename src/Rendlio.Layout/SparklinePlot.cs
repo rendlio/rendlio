@@ -241,12 +241,12 @@ internal static class SparklinePlot
 
     /// <summary>§9.1's <c>@lineWeight</c>, guarded.</summary>
     /// <remarks>
-    /// §9.5: "`@lineWeight` ≤ 0 or non-finite falls back to the 0.75 pt default rather than emitting
-    /// a degenerate stroke". The file can state either — the attribute is a plain double — and
-    /// <see cref="IrValidator"/> refuses both, so the guard is here rather than at the emitter.
+    /// §9.5: "`@lineWeight` ≤ 0, over 1584 or non-finite falls back to the 0.75 pt default rather than
+    /// emitting a degenerate stroke". The file can state any of them — the attribute is a plain double —
+    /// and <see cref="IrValidator"/> refuses them, so the guard is here rather than at the emitter.
     /// </remarks>
     private static double Weight(SparklineGroup group) =>
-        double.IsFinite(group.LineWeightPt) && group.LineWeightPt > 0d
+        group.LineWeightPt is > 0d and <= SparklineGroup.MaxLineWeightPt
             ? group.LineWeightPt
             : SparklineGroup.DefaultLineWeightPt;
 

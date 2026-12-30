@@ -631,10 +631,10 @@ internal sealed partial class SvgWalker
         (double x1, double y1) = ctm.Apply(x + width, y + height);
 
         // The same arithmetic hazard SvgPathBuilder.Emit guards, on the one other route a mapped
-        // coordinate reaches the IR by: a non-finite corner here would travel as an IrClipRectOp
+        // coordinate reaches the IR by: a corner out of range here would travel as an IrClipRectOp
         // rather than as a path segment. Refusing is the caller's not-carried path, which every
         // `false` from this method already takes.
-        if (!double.IsFinite(x0) || !double.IsFinite(y0) || !double.IsFinite(x1) || !double.IsFinite(y1))
+        if (!PageReach.Holds(x0) || !PageReach.Holds(y0) || !PageReach.Holds(x1) || !PageReach.Holds(y1))
         {
             return false;
         }

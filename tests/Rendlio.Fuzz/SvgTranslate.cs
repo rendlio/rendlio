@@ -54,21 +54,20 @@ internal static class SvgTranslate
             governor,
             PartName);
 
-        // Touched so the pass's own output cannot be optimised away, and because walking the ops is
-        // what a caller does next: a path whose segment count and command letters disagree would
-        // reach IrValidator rather than this target otherwise.
-        int segments = 0;
-        foreach (IrOp op in translation.Ops)
+        // What the translator gives out goes onto a page, and a conversion does not ask again: a number
+        // no page can hold, or a path whose segments and arguments disagree, would end it as an internal
+        // error. So it has to be a page here already.
+        IrValidationResult page = IrValidator.Validate(new DocumentIr(
+            IrJson.IrVersion,
+            new IrMeta("0.0.0", new string('0', 64), Deterministic: true, Title: null),
+            Fonts: [],
+            Images: [],
+            Pages: [new IrPage(612.0, 792.0, translation.Ops)]));
+        if (!page.IsValid)
         {
-            segments += op switch
-            {
-                IrFillPathOp fill => fill.Path.Count,
-                IrStrokePathOp stroke => stroke.Path.Count,
-                _ => 0,
-            };
+            throw new InvalidOperationException($"The translated picture is no page: {page.Errors[0]}");
         }
 
-        _ = segments;
         _ = translation.Findings.Count;
     }
 

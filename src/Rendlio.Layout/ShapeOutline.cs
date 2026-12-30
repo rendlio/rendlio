@@ -656,6 +656,13 @@ internal static class ShapeOutline
             return false;
         }
 
+        // The four sides are coordinates like the points of the outline, and held to the same reach.
+        if (!PageReach.Holds(l) || !PageReach.Holds(t) || !PageReach.Holds(r) || !PageReach.Holds(b))
+        {
+            refusal = GeometryRefusal.NotFinite(where);
+            return false;
+        }
+
         rect = new IrRect(l, t, r - l, b - t);
         return true;
     }

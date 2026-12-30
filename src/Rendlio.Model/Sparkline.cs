@@ -175,6 +175,10 @@ public sealed record SparklineGroup(
     /// </remarks>
     public const double DefaultLineWeightPt = 0.75;
 
+    /// <summary>The largest <c>@lineWeight</c> a workbook can state, in points.</summary>
+    /// <remarks>Measured with Excel 16.0.20625 on 30 December 2026: it opens 1584 and refuses 1585.</remarks>
+    public const double MaxLineWeightPt = 1584.0;
+
     /// <summary>Whether any of §9.5's five per-point marks is switched on.</summary>
     /// <remarks>
     /// The question §9.5 asks before it draws a marker at all: "a line group's points are marked
