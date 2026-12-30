@@ -104,6 +104,26 @@ namespace Rendlio.Layout;
 /// (W2502), and every other rule on the sheet renders. Optional and last, like
 /// <paramref name="ChartPainter"/>.</para>
 /// </param>
+/// <param name="Theme">
+/// <para>The workbook's resolved theme (FS-01 §6.7.2), or <see langword="null"/> when the package has
+/// none or the host passed none. FS-01 §2.1.1's <c>MsftOfcThm_*</c> rule resolves an SVG picture's
+/// theme hooks against it (RE-1254), and nothing else in this stage reads it.</para>
+/// <para>It travels beside <paramref name="Styles"/> for <paramref name="Styles"/>' own reason: FS-01
+/// §4.1 lists <c>Theme</c> on the model and the model does not carry it yet, so the host hands over
+/// the value its load produced — the same one every <c>@theme</c> colour of the style table was
+/// resolved against.</para>
+/// </param>
+/// <param name="Governor">
+/// <para>The run's FS-12 governor, or <see langword="null"/> for a host that composed none. FS-01
+/// §2.1.1 reads an SVG picture's part through <c>GuardedXml</c> (FS-12 §4, RENDLIO005), whose depth
+/// and string caps and checkpoints are the governor's — and a refusal there is the run's, at W8009,
+/// W8010 or W8102 (RE-1254).</para>
+/// <para>Optional because a host that lays a sheet out over a model with no SVG payload in its media
+/// table — every LAY golden, every run whose media FS-01 §2.1's images module did not fill — needs
+/// none. An SVG payload reaches the media table only through that module, which runs under the
+/// governor, so a host holding one and passing none is refused with an
+/// <see cref="InvalidOperationException"/> naming this member rather than drawing in silence.</para>
+/// </param>
 public sealed record LayoutInputs(
     StyleTable Styles,
     ResolvedFont NormalFace,
@@ -116,7 +136,9 @@ public sealed record LayoutInputs(
     string SourceSha256,
     RegionalComposition? Regional = null,
     IChartFramePainter? ChartPainter = null,
-    ICfExpressionEvaluator? CfExpressions = null);
+    ICfExpressionEvaluator? CfExpressions = null,
+    ResolvedTheme? Theme = null,
+    ResourceGovernor? Governor = null);
 
 /// <summary>
 /// The first implementation of FS-03 §13's <see cref="ILayoutEngine"/>: §4–§6 over every sheet in
@@ -315,6 +337,8 @@ public sealed class LayoutEngine : ILayoutEngine
                 _inputs.ChartPainter,
                 images,
                 shapeText,
+                _inputs.Theme,
+                _inputs.Governor,
                 report);
 
             if (sheet.Setup is not ResolvedPageSetup setup || sheet.PageCount == 0)
