@@ -444,18 +444,21 @@ and then the list names what is in the finished tool package and nothing else (A
   Its files add `rendlio:native:containerImage` to a native component, with the platforms whose library
   the image really holds.
 
-- **It refuses to write a BOM `check` would reject.** The §9 and §11 rules run first, and any
-  finding stops the merge with the file untouched. FS-06's hard rule pointed at the artifact: a
-  component that cannot be represented is reported, never dropped.
-- **Idempotent by `bom-ref`.** Every component it writes is prefixed `vendored-asset:`,
-  `native-component:` or `native-crate:`; a merge removes all three sets before appending the
-  current one, so re-running the step, or running it over a BOM that already carries an older
-  declaration, converges instead of doubling. The first prefix is also what CI counts.
+- **It refuses to write a BOM `check` would reject.** The rules of §9 and §11 and the licence rule of
+  §12 run first, and any finding stops the merge with the file untouched. FS-06's hard rule pointed at
+  the artifact: a component that cannot be represented is reported, never dropped.
+- **Idempotent by `bom-ref`.** Every component it writes has one of seven prefixes: `vendored-asset:`,
+  `native-component:`, `native-crate:`, `native-rust-std:`, `packaged-native:`,
+  `self-contained-runtime:` and `container-image:`. A merge removes everything under them before
+  appending the current set, so re-running the step, or running it over a BOM that already carries an
+  older declaration, converges instead of doubling. The first prefix is also what CI counts.
 - **Deterministic.** Components are appended in (component id, path) ordinal order, then the native
-  ones in (component id, crate name/version) ordinal order, and the file is rewritten with LF
-  endings, so two runs over one tree produce identical bytes. The BOM as a whole is still not
-  byte-reproducible — CycloneDX stamps `metadata.timestamp` and a random `serialNumber` (ADR-006) —
-  and re-serialising escapes non-ASCII as `\uXXXX`, which is the same string to every parser.
+  ones in (component id, crate name/version) ordinal order, then the parts of the prebuilt libraries in
+  the policy's order, then the runtimes and the image in the order they were given in. The file is
+  rewritten with LF endings, so two runs over one tree produce identical bytes. The BOM as a whole is
+  still not byte-reproducible — CycloneDX stamps `metadata.timestamp` and a random `serialNumber`
+  (ADR-006) — and re-serialising escapes non-ASCII as `\uXXXX`, which is the same string to every
+  parser.
 - **Both workflows run it**, `build.yml` and `release.yml`, each followed by a `jq -e` assertion
   that at least one vendored component is present. A merge step that silently stopped adding
   components would otherwise upload a BOM that reads as complete;
