@@ -18,12 +18,12 @@ namespace Rendlio.Harness.Cli.Tests;
 /// <c>spec/fixtures/CF/dup-unique/input.xlsx</c> holds two <c>conditionalFormatting</c> blocks, one
 /// of them a two-rectangle list. All three are already in <c>spec/excel-verdicts.json</c> with an
 /// observed verdict, so this change commits no new workbook and needs no new ledger row.</para>
-/// <para><strong>What an authored package is still for.</strong> No committed workbook has a
-/// non-zero <c>xdr:colOff</c>, <c>rowOff</c> or <c>xdr:ext</c> (measured 2026-11-21 over all seven
-/// that carry a drawing part), and none has a malformed <c>@sqref</c>. Those two cases are written
-/// into a temporary package: bytes under <c>%TEMP%</c> are not committed under <c>spec/</c>, so the
-/// verdict ledger does not reach them, and a fixture directory for them would owe an FS-13
-/// §Fixtures row — which that table gives to prepared PDF pairs.</para>
+/// <para><strong>What an authored package is still for.</strong> A stated non-zero
+/// <c>xdr:colOff</c>, <c>rowOff</c> or <c>xdr:ext</c>, and a malformed <c>@sqref</c>. Those two cases
+/// are written into a temporary package, where the markup stands beside the number the test expects
+/// of it: bytes under <c>%TEMP%</c> are not committed under <c>spec/</c>, so the verdict ledger does
+/// not reach them, and a fixture directory for them would owe an FS-13 §Fixtures row — which that
+/// table gives to prepared PDF pairs.</para>
 /// <para><strong>The expected rectangles here are hand-computed, and that is now a choice rather
 /// than the only option.</strong> The grid and the pagination below are stated — a small one whose
 /// every number is legible in the assertion — and the arithmetic from them to each rectangle is
@@ -488,8 +488,8 @@ public sealed class WorkbookProbeReaderTests
     [Fact]
     public void A_non_zero_emu_offset_becomes_points_at_the_parse_boundary()
     {
-        // No committed workbook has one, so the case is authored: 914 400 EMU is 72 pt exactly and
-        // 457 200 is 36 pt. FS-00 §6 puts the conversion here, so nothing downstream sees an EMU.
+        // Authored, so that the offsets are round: 914 400 EMU is 72 pt exactly and 457 200 is
+        // 36 pt. FS-00 §6 puts the conversion here, so nothing downstream sees an EMU.
         using var temp = new TempDirectory();
         string path = Package(
             temp,
@@ -1071,169 +1071,17 @@ public sealed class WorkbookProbeReaderTests
     public void Every_desktop_excel_save_in_the_tree_carries_the_drop_shape_in_its_workbook_part()
     {
         // FS-13 OPEN-26 asked for this measurement and told the front not to assume the answer, and
-        // the answer it gave is what keeps the row open: the refusal is no longer over "any
-        // wrapper", and it still reaches every workbook a real producer wrote.
+        // the answer is what keeps the row open: the refusal is no longer over "any wrapper", and it
+        // still reaches every workbook a real producer wrote. Read from the bytes on every run, and
+        // each save by itself, so one that answers differently fails here under its own name.
         //
-        // A census and not a sample. Three normative sentences rest on these cardinals — FS-13
-        // OPEN-26, tests/Rendlio.Harness.Pipeline/README.md §10.1, and WorkbookProbeReader.Dropped's
-        // remarks — so a forty-second Excel save, or an Excel build that starts writing an
-        // mc:Fallback, has to redden here rather than leave three files quietly false.
+        // No total stands here. Which workbooks there are, and with which bytes, is held by name in
+        // spec/excel-verdicts.json: tools/fixture-verdicts fails over a workbook without a row
+        // (XLV030), a row without a workbook (XLV031) and a workbook whose bytes changed (XLV032).
+        // What this test has to hold for itself is that its own walk found the saves at all.
         FixtureCensus census = Census.Value;
 
-        // Re-counted 2026-12-30, and the enumeration is now twenty-nine landings deep. Six of them
-        // moved the first two totals only: RE-1149's three hand-authored TXT fixtures, RE-1148's one
-        // authored package under PARSE/plain-excel-exit-0, RE-1151's four generator-authored
-        // sparkline workbooks under CF/, RE-1152's four generator-authored sheet-export workbooks
-        // under LAY/, RE-1147's one under LAY/drawing-extent and RE-1150's two under
-        // TXT/synthetic-bold and TXT/synthetic-oblique.
-        //
-        // Two of the next five moved the THIRD cardinal, which before them had not moved since the
-        // measurement. RE-1158 — the refresh this assertion was written for — promoted **eight
-        // desktop-Excel saves** into spec/fixtures/LAY/mdw-probes/; RE-1153's CF/expression-gantt
-        // and CF/defined-name-today are two more, authored by
-        // tools/oracle-probe/fs04-expression-fixtures.ps1 because each carries a helper block of
-        // Excel's own computed values. Between them the Excel-save count moves by ten and more
-        // than doubles.
-        //
-        // The other three of the next five left the third alone, every one because a generator
-        // wrote them rather than Excel. RE-1180's CF/expression-refused is one fixture directory holding TWO
-        // workbooks — `input.xlsx` and the `excel-refused.xlsx` that carries the four causes
-        // desktop Excel will not load — so the first two totals moved by two and the third stood
-        // still; that `excel-refused.xlsx` is also the tree's first committed workbook that desktop
-        // Excel refuses *by design* and that is not an `input.xlsx`, so it is worth saying
-        // explicitly that it is not an Excel save either — a file Excel declines is the opposite of
-        // a file Excel wrote. RE-1157's four drawing-flagging packages — IMG/anchored-picture-png-
-        // jpeg and the three LAY/*-flagged — moved the first two by four and left the third alone
-        // for the same reason: all four are written by tests/Rendlio.Ooxml.Tests generators and
-        // none is a save. RE-1179's three CF workbooks — CF/cellis-computed, CF/cfvo-formula and
-        // the CF/open-13-x14-cfvo-twin probe input — moved the first two by three and left the
-        // third alone for a reason worth stating precisely, because it is the one case here where
-        // the two could be confused: they are authored FROM readings taken in desktop Excel, but
-        // written by this tree's own generators through the deterministic stored packer, so no
-        // Excel build ever wrote these bytes and none of them is a save.
-        //
-        // The twelfth is RE-1163's LAY/drawing-frame-pages — one generator-authored workbook, so
-        // the first two totals move by one each and the Excel-save count again does not move. It is
-        // the first landing to hold TWO drawing parts in a single package, which moves the fourth
-        // cardinal by one rather than two: that one counts packages holding a drawing, not drawings.
-        //
-        // The thirteenth is RE-1228's five FS-19 shape fixtures under LAY/ — shapes-basic,
-        // textbox-rich, connectors, group-shapes and shape-rotation — which move the first two
-        // by five and leave the third alone for the same reason the seven before RE-1158 did:
-        // ShapeFixtures writes them stored, and none is a save.
-        //
-        // The fourteenth is RE-1163's six chart probes under spec/fixtures/CHT/ —
-        // data-labels-defaults, secondary-axis, date-axis, smooth-curves, manual-layout and
-        // pie-explosion, the workbooks FS-05's M4 sections were measured from. Every one was
-        // authored through Excel's object model and SAVED BY EXCEL, so unlike RE-1180's two,
-        // RE-1157's four and RE-1228's five they move all three totals, by six each. That is the
-        // third cardinal moving again, and it is the case this assertion exists to catch: the six
-        // arrived carrying the same x15ac:absPath wrapper — one mc:Choice Requires="x15", no
-        // mc:Fallback — so the OPEN-26 argument survives a further Excel authoring run rather
-        // than being assumed to.
-        //
-        // The fifteenth is RE-1233's two under IMG/dangling-blip and SEC/image-100mp, which move
-        // the first two by two and leave the third alone for the same reason RE-1228's five did:
-        // ImageFixtures and ImageGuardFixtures write them stored, and neither is a save.
-        //
-        // The sixteenth is RE-1240's **CHT/chartex**, which moves all three by one: it is a single
-        // workbook desktop Excel saved while the FS-13 §2 rig measured the chartEx relationship
-        // type (the unpublished oracle-probe record FS-05-open-1-13 §13). It carries the same
-        // x15ac:absPath wrapper every other save does — so the loop below covers it unchanged —
-        // and it is also the first save in the tree whose DRAWING part is wrapped, which is the
-        // sibling test's subject rather than this one's.
-        //
-        // The seventeenth is RE-1368's LAY/hash-hinting-budget, and it is the one landing here that
-        // moves all three totals WITHOUT being an authoring run: it is CHT/date-axis's bytes
-        // committed a second time — same SHA-256, one Excel save, two paths — because FS-03 §8.1's
-        // hinting budget needs the @bestFit column width Excel itself chose and re-packing the
-        // package through this tree's generators would replace it. So the third cardinal moves by
-        // one and OPEN-26 gains no chance at a counter-example from it, which is a different kind of
-        // move from the six above and is why the comment says so rather than only the number.
-        //
-        // The eighteenth is RE-1246's seven M6 family probes under spec/fixtures/CHT/ —
-        // stacked-groupings, doughnut-ofpie, radar, bubble, stock, surface and view3d, the
-        // workbooks FS-05's M6 sections were measured from
-        // (the unpublished oracle-probe record FS-05-m6-families). Like RE-1163's six, every one was
-        // authored through Excel's object model and SAVED BY EXCEL, so all three totals move by
-        // seven each. All seven carry the same x15ac:absPath wrapper — one mc:Choice
-        // Requires="x15", no mc:Fallback — so again the OPEN-26 argument survives an Excel
-        // authoring run rather than being assumed to. Their forty-four drawing parts are NOT
-        // wrapped, which is the sibling test's subject: they are ordinary chart frames, and it is
-        // a chartEx frame specifically that Excel wraps.
-        //
-        // The nineteenth is RE-1185's SEVEN under spec/fixtures/REC/format-eval-certify-* —
-        // six family workbooks and one 1904 date variant, all saved by desktop Excel because
-        // FS-11 §6 rule 1 certifies the formatting profile against the value Excel COMPUTED AND
-        // SAVED. They move all three totals by seven each: the second largest single move the third
-        // cardinal has taken, behind RE-1158's eight above. Every one of them arrived carrying the
-        // same x15ac:absPath wrapper — one mc:Choice Requires="x15", no mc:Fallback — so OPEN-26's
-        // argument survives a sixth authoring run rather than being assumed to. None carries a
-        // drawing part, so the fourth cardinal does not move.
-        //
-        // The twentieth is RE-1244's four FS-05 §3.1 render fixtures under spec/fixtures/CHT/ —
-        // column-clustered-basic, bar-clustered-negative, axis-autoscale-matrix and
-        // no-cache-detect — which move the first two by four and leave the third alone for the
-        // same reason RE-1233's two did: ChartFixtures writes them stored, and none is a save.
-        // They move the fourth by four rather than by twelve: axis-autoscale-matrix holds eight
-        // drawing parts and no-cache-detect two, and that cardinal counts packages holding a
-        // drawing, not drawings.
-        //
-        // The twenty-first is RE-1248's IMG/anchored-pictures, which moves the first two by one and
-        // leaves the third alone for the same reason RE-1233's two did: ImageFixtures writes it
-        // stored, and it is not a save. It holds two drawing parts, one per sheet, so it moves the
-        // fourth by one.
-        //
-        // The twenty-second is RE-1163's two FS-05 §3.2 render fixtures under spec/fixtures/CHT/ —
-        // line-markers-gaps and series-color-cycle — which move the first two by two and leave the
-        // third alone for the twentieth's reason: ChartFixtures writes them stored, and neither is
-        // a save. They move the fourth by two: line-markers-gaps holds three drawing parts, one per
-        // sheet, and series-color-cycle one.
-        //
-        // The twenty-third is RE-1342's LAY/show-zeros, which ShowZerosFixtureTests writes stored: the
-        // first two move by one.
-        //
-        // The twenty-fourth is RE-1922's LAY/default-paper, which LayoutFixtures writes stored: the
-        // first two move by one again.
-        //
-        // The twenty-fifth is RE-1921's PARSE/tables, and the first two move by one again. Excel made it,
-        // but it is no save any more: who made it and where, and fileVersion with it, are taken out, and
-        // the package is written again.
-        //
-        // The twenty-sixth is RE-1254's IMG/svg-icons and IMG/svg-fallback, which move the first
-        // two by two and leave the third alone for the same reason: ImageFixtures writes them
-        // stored, and neither is a save. Each holds one drawing part, so they move the fourth by two.
-        //
-        // The twenty-seventh is RE-1298's IMG/picture-crop, and it moves all three totals by one: it
-        // is a single workbook desktop Excel saved, authored through the object model by
-        // tools/oracle-probe/fs03-picture-crop.ps1 because its evidence is the crop markup Excel's
-        // own writer emits. It is the first save in the tree from a SECOND Excel build —
-        // 16.0.20430, rupBuild="30430" — and it carries the same x15ac:absPath wrapper, one
-        // mc:Choice Requires="x15" and no mc:Fallback, so OPEN-26's argument now survives two
-        // builds rather than seven runs on one. Its one drawing part is unwrapped and moves the
-        // fourth cardinal by one.
-        //
-        // The twenty-eighth is RE-1857's IMG/grouped-pictures, one more desktop save and the first
-        // from a THIRD build, 16.0.20625, rupBuild="30625"; it moves all three totals by one, carries
-        // the same wrapper, and its one drawing part is unwrapped.
-        //
-        // The twenty-ninth is RE-1920's SEC/damaged-part, which HostileFileFactory writes stored: the
-        // first two move by one again.
-        //
-        // So the first two totals stand seventy-nine above the 2026-11-22 measurement and the third
-        // stands thirty-four above it, at forty-two — of which thirty-three are new saves and one is
-        // a copy.
-        //
-        // Thirty-three more real Excel saves is thirty-three more chances for OPEN-26's
-        // counter-example, and not one of them is one: every one carries the same x15ac:absPath
-        // wrapper, one mc:Choice Requires="x15" and no mc:Fallback, and drops exactly one element
-        // — which is what the per-file assertions below walk. The OPEN-26 argument survives the
-        // quintupling rather than assuming it. That is why the three cardinals are asserted
-        // separately rather than as one tuple: which of them moved says what kind of change
-        // happened.
-        census.Workbooks.ShouldBe(269, RefreshTheProse);
-        census.Packages.ShouldBe(261, RefreshTheProse);
-        census.ExcelSaves.Count.ShouldBe(42, RefreshTheProse);
+        census.ExcelSaves.Count.ShouldBeGreaterThanOrEqualTo(42, TheWalkLostFiles);
 
         // `x15` is what every one of them requires, and it is outside the §2.3 set — so the Choice
         // cannot win, and with no Fallback beside it the element is dropped. Asserted here rather
@@ -1241,32 +1089,26 @@ public sealed class WorkbookProbeReaderTests
         OoxmlNamespaces.Understood.ShouldNotContain(
             "http://schemas.microsoft.com/office/spreadsheetml/2010/11/main");
 
-        List<string> laterBuild = [];
         foreach (ExcelSave save in census.ExcelSaves)
         {
-            save.WorkbookPart.ShouldContain("<mc:AlternateContent", Case.Sensitive, save.Path);
-            save.WorkbookPart.ShouldContain("Requires=\"x15\"", Case.Sensitive, save.Path);
-            save.WorkbookPart.ShouldNotContain("<mc:Fallback", Case.Sensitive, save.Path);
+            string anotherWrapper =
+                $"{save.Path} was saved by desktop Excel, and its workbook part does not carry the "
+                + "wrapper every other save carries: one mc:Choice Requires=\"x15\" and no "
+                + "mc:Fallback. If Excel wrote it so, FS-13 OPEN-26 wants to know. If a script took the "
+                + "saving folder out of the file, let it empty x15ac:absPath/@url and leave the wrapper.";
 
-            // Three builds, and no fourth. `Dropped`'s remarks say forty of these are seven authoring
-            // runs on Excel 16.0.20326 and the other two one run each on 16.0.20430 and 16.0.20625 —
-            // so it is held here rather than left as a memory of who authored what.
+            save.WorkbookPart.ShouldContain("<mc:AlternateContent", Case.Sensitive, anotherWrapper);
+            save.WorkbookPart.ShouldContain("Requires=\"x15\"", Case.Sensitive, anotherWrapper);
+            save.WorkbookPart.ShouldNotContain("<mc:Fallback", Case.Sensitive, anotherWrapper);
+
             // `fileVersion/@rupBuild` is the stamp the saving build writes into this very part.
-            if (save.WorkbookPart.Contains("rupBuild=\"30430\"", StringComparison.Ordinal)
-                || save.WorkbookPart.Contains("rupBuild=\"30625\"", StringComparison.Ordinal))
-            {
-                laterBuild.Add(save.Path);
-            }
-            else
-            {
-                save.WorkbookPart.ShouldContain(
-                    "rupBuild=\"30326\"",
-                    Case.Sensitive,
-                    $"{save.Path} came from a fourth Excel build. A fourth build is a fourth independent "
-                    + "chance at OPEN-26's counter-example, which is a STRONGER claim than the prose in "
-                    + "WorkbookProbeReader.Dropped makes — so refresh that paragraph, and the "
-                    + "`excelBuild` of this workbook's spec/excel-verdicts.json row with it.");
-            }
+            save.WorkbookPart.ShouldContain(
+                $"rupBuild=\"{LaterBuilds.GetValueOrDefault(save.Path, FirstBuild)}\"",
+                Case.Sensitive,
+                $"{save.Path} was saved by another Excel build than this test says. A save by a later "
+                + "build than the first is listed by name in LaterBuilds. A build no save here came "
+                + "from before is one more independent chance at FS-13 OPEN-26's counter-example, so "
+                + "that row names it as well.");
 
             // The bytes above are the shape; this is the consequence, taken through the engine's
             // own filter rather than inferred from them. Exactly one element dropped, per file.
@@ -1278,108 +1120,51 @@ public sealed class WorkbookProbeReaderTests
             WorkbookProbeOutcome outcome = new WorkbookProbeReader(Absolute(save.Path)).Read();
 
             outcome.Available.ShouldBeFalse(save.Path);
-            outcome.UnavailableReason.ShouldNotBeNull().ShouldContain("xl/workbook.xml");
-            outcome.UnavailableReason.ShouldContain("OPEN-26");
+            outcome.UnavailableReason.ShouldNotBeNull(save.Path)
+                .ShouldContain("xl/workbook.xml", Case.Sensitive, save.Path);
+            outcome.UnavailableReason.ShouldContain("OPEN-26", Case.Sensitive, save.Path);
         }
 
-        // The later builds are one save each, by name: a second save of either is a second run on
-        // that build, which `Dropped`'s remarks would then undercount.
-        laterBuild.ShouldBe(
-            ["spec/fixtures/IMG/grouped-pictures/input.xlsx", "spec/fixtures/IMG/picture-crop/input.xlsx"],
-            ignoreOrder: true,
-            RefreshTheProse);
+        LaterBuilds.Keys.ShouldBeSubsetOf(
+            census.ExcelSaves.Select(save => save.Path),
+            "LaterBuilds names a save the walk did not find. " + TheWalkLostFiles);
     }
 
     [Fact]
-    public void Exactly_two_drawing_parts_in_the_tree_carry_the_wrapper()
+    public void Only_the_drawing_parts_named_here_carry_the_wrapper()
     {
         // The other half of the same census, and the half that decides whether the refusal is
-        // narrow or wide: FS-13 OPEN-26 opened on what the probe does with a wrapped DRAWING, and
-        // the tree now holds two to be right or wrong about — one written by a generator, one by
-        // Excel itself. The 2026-11-21 measurement this row inherited found none; this is its
-        // successor by name rather than by count, and unlike that one it is observed on every run.
+        // narrow or wide: FS-13 OPEN-26 opened on what the probe does with a wrapped DRAWING. By name
+        // and not by count, because the ones below are not the same evidence. Neither answers the
+        // row: each wrapper has an mc:Fallback, so §2.3 RESOLVES it, and the row is about the drop.
+        //
+        // LAY/shapes-basic was written by a generator. It holds one anchor twice, in an
+        // mc:Choice Requires="a14" and in an mc:Fallback, because that is the shape FS-03 §14's
+        // form-control recognition row records Excel writing a form control in. Its own suite
+        // (Rendlio.Layout.Tests.ShapeFixtureTests) asserts the frame arrives once, from the
+        // Fallback, by name. It says nothing about what a producer writes.
+        //
+        // CHT/chartex is a desktop-Excel SAVE. Excel wraps each chartEx graphic frame in an
+        // mc:Choice Requires="cx1" (.../office/drawing/2015/9/8/chartex) with an mc:Fallback holding
+        // a placeholder xdr:sp; measured in the unpublished oracle-probe record FS-05-open-1-13 §13.
+        // The other saves hold ordinary chart frames and pictures, and Excel left those bare.
         //
         // A substring and not the filter: a wrapper the filter resolves leaves no trace in a drop
-        // count, so what this claims is WHICH drawing parts carry one at all. By name, because the
-        // two are not the same evidence and the paragraphs below say why.
+        // count, so what this claims is WHICH drawing parts carry one at all.
         FixtureCensus census = Census.Value;
 
-        // Twelve since RE-1157, whose four packages carry a drawing part each; thirteen since
-        // RE-1163's LAY/drawing-frame-pages, which carries two drawing parts and still counts once,
-        // because this cardinal counts packages holding a drawing rather than drawings; eighteen
-        // since RE-1228's five FS-19 fixtures, which carry one each; twenty-four since
-        // RE-1163's six chart probes under CHT/, which carry between three and eighteen parts each
-        // and still count once apiece — the largest single move this cardinal has taken, and the
-        // one that changes what the claim below is worth; twenty-six since RE-1233's
-        // IMG/dangling-blip and SEC/image-100mp, one drawing part each and neither of them
-        // wrapped, so the claim below is unchanged by them; twenty-seven since RE-1240's
-        // CHT/chartex; twenty-eight since RE-1368's LAY/hash-hinting-budget, which is the last
-        // of RE-1163's six committed a second time under a LAY README for FS-03 §8.1 — the same
-        // bytes, so the same answer, and the only increment this cardinal has taken that adds no
-        // evidence either way; thirty-five since RE-1246's seven M6 family probes under CHT/, which
-        // carry between three and fourteen drawing parts each and again count once apiece; and
-        // thirty-nine since RE-1244's four CHT/ render fixtures, which hold twelve drawing parts
-        // between them and none of those wrapped either, so the claim below is unchanged by that
-        // landing too; forty since RE-1248's IMG/anchored-pictures, generator-authored, two
-        // drawing parts and neither wrapped; forty-two since RE-1163's two line render fixtures,
-        // four drawing parts between them and none wrapped; and forty-four since RE-1254's
-        // IMG/svg-icons and IMG/svg-fallback, generator-authored, one drawing part each and neither
-        // wrapped; and forty-five since RE-1298's IMG/picture-crop, a desktop-Excel save whose one
-        // drawing part is not wrapped either, and forty-six since RE-1857's IMG/grouped-pictures,
-        // the same again. The first eighteen were generator-authored, so "no drawing part a producer wrote
-        // carries the wrapper" was a statement about our own writers. RE-1163's six are
-        // desktop-Excel saves, the tree's first drawing parts a real producer wrote, and not one
-        // carries an mc:AlternateContent. RE-1240's is a desktop-Excel save too, and it DOES carry
-        // one — so the sentence OPEN-26 rests on survives six packages whose drawing parts a
-        // producer wrote and stops at the seventh, which is what the allow-list below is for.
-        // RE-1246's seven are desktop-Excel saves as well, and not one of their forty-four drawing
-        // parts is wrapped — so the counter-example stays the single chartEx package, and what
-        // separates it is measured rather than assumed: Excel wraps a chartEx graphic frame and
-        // leaves an ordinary chart frame bare.
-        census.DrawingParts.ShouldBe(46, RefreshTheProse);
+        census.DrawingPackages.ShouldBeGreaterThanOrEqualTo(46, TheWalkLostFiles);
 
-        // **The tree now holds two wrapped drawing parts, and they are not the same evidence.**
-        //
-        // LAY/shapes-basic writes one anchor twice inside an mc:AlternateContent — an
-        // mc:Choice Requires="a14" carrying an a14:compatExt, and an mc:Fallback — because that is
-        // the shape FS-03 §14's form-control recognition row records Excel writing a form control in,
-        // and FS-19 §1 states that
-        // FS-01 §2.3 resolves it before the drawing pass sees the part. Its own suite
-        // (Rendlio.Layout.Tests.ShapeFixtureTests) asserts the frame arrives once, from the
-        // Fallback, by name. It is generator-authored, so **OPEN-26's sentence is untouched by
-        // it**: that row rests on "no drawing part a REAL PRODUCER wrote carries an
-        // mc:AlternateContent".
-        //
-        // CHT/chartex is the one that changes the claim rather than the count. It is a
-        // desktop-Excel SAVE — the first drawing part in this tree a real producer wrote that
-        // carries an mc:AlternateContent at all — so "not once here" is no longer what the tree
-        // says. Excel wraps a chartEx graphic frame in an mc:Choice Requires="cx1"
-        // (.../office/drawing/2015/9/8/chartex) with an mc:Fallback holding a placeholder xdr:sp,
-        // one per chart; measured in the unpublished oracle-probe record FS-05-open-1-13 §13.
-        //
-        // That is NOT the counter-example this assertion's own message asks for, and FS-13
-        // OPEN-26 rules on it by name; the paragraph below is the whole of the reason.
-        // What it does narrow is a different clause: OPEN-26's "a committed fixture carrying
-        // the wrapper over a drawing part is deliberately not added" was already narrowed on
-        // main by RE-1228's LAY/shapes-basic; this narrows it again and differently, because
-        // Excel — not a generator — wrote this one, and spec/excel-verdicts.json carries its
-        // observed `opens` row.
-        //
-        // Note what the wrapper is and is not: it has an mc:Fallback, so §2.3 RESOLVES it rather
-        // than dropping it, and OPEN-26 is about the drop. The count moves, the drop census does
-        // not, and the two are kept apart deliberately.
-        //
-        // The allow-list is what keeps the two apart: a file arriving here that is NOT on this
-        // list is either a third deliberate one — add it with its reason — or a second
-        // producer's save, and OPEN-26 wants that one only if its wrapper holds neither an
-        // understood mc:Choice nor an mc:Fallback; one with a Fallback belongs on this list
-        // and answers nothing.
         census.WrappedDrawingParts.ShouldBe(
             [
                 "spec/fixtures/CHT/chartex/input.xlsx :: xl/drawings/drawing1.xml",
                 "spec/fixtures/LAY/shapes-basic/input.xlsx :: xl/drawings/drawing1.xml",
             ],
-            RefreshTheProse);
+            "The drawing parts that carry an mc:AlternateContent are not the ones this test names. "
+                + "A new one belongs on the list, with its reason. FS-13 OPEN-26 has its "
+                + "counter-example only if desktop Excel saved the file and the wrapper holds neither "
+                + "an understood mc:Choice nor an mc:Fallback, so that FS-01 §2.3 DROPS it; one with "
+                + "an mc:Fallback is resolved and answers nothing.");
     }
 
     [Fact]
@@ -1467,18 +1252,35 @@ public sealed class WorkbookProbeReaderTests
     /// <summary>The SpreadsheetML main namespace, as the authored packages below declare it.</summary>
     private const string Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 
-    /// <summary>What a reader of a failed cardinal has to do about it.</summary>
+    /// <summary>What a reader of a floor that no longer holds has to do about it.</summary>
     /// <remarks>
-    /// Named rather than repeated, and it names the three sites: a census whose message says only
-    /// "expected 8, was 9" leaves the reader to find out for themselves which prose went false.
+    /// The floors keep a walk that finds nothing from passing. They are not a count of the tree, and
+    /// they send the reader to the list that says by name what is gone.
     /// </remarks>
-    private const string RefreshTheProse =
-        "FS-13 OPEN-26, tests/Rendlio.Harness.Pipeline/README.md §10.1 and "
-        + "WorkbookProbeReader.Dropped's remarks all state this measurement in prose. If the tree "
-        + "changed on purpose, re-measure and refresh all three in the same change; if a new "
-        + "workbook is a desktop-Excel save whose DRAWING part carries a wrapper FS-01 §2.3 "
-        + "DROPS — one holding neither an understood mc:Choice nor an mc:Fallback — OPEN-26's "
-        + "remaining question has its first counter-example and the row wants it.";
+    private const string TheWalkLostFiles =
+        "The walk over spec/fixtures/ no longer finds what it found on 2026-12-30: it has lost files. "
+        + "Which ones is said by name by spec/excel-verdicts.json, the list of every committed "
+        + "workbook with its hash: run `dotnet run --project tools/fixture-verdicts -- check`. "
+        + "This is a floor and not a total. A new workbook never raises it; only a change that takes "
+        + "such a workbook out on purpose lowers it.";
+
+    /// <summary>
+    /// The <c>fileVersion/@rupBuild</c> of Excel 16.0.20326, which wrote every save here that
+    /// <see cref="LaterBuilds"/> does not name.
+    /// </summary>
+    private const string FirstBuild = "30326";
+
+    /// <summary>The saves by a later Excel build, by name, each with its <c>rupBuild</c>.</summary>
+    /// <remarks>
+    /// By name because every build is an independent chance at FS-13 <c>OPEN-26</c>'s
+    /// counter-example, where a second save on one build is not. <c>30430</c> is Excel 16.0.20430 and
+    /// <c>30625</c> is 16.0.20625.
+    /// </remarks>
+    private static readonly Dictionary<string, string> LaterBuilds = new(StringComparer.Ordinal)
+    {
+        ["spec/fixtures/IMG/grouped-pictures/input.xlsx"] = "30625",
+        ["spec/fixtures/IMG/picture-crop/input.xlsx"] = "30430",
+    };
 
     /// <summary>
     /// The `spec/fixtures/` census FS-13 <c>OPEN-26</c> rests on, measured once per assembly.
@@ -1499,19 +1301,17 @@ public sealed class WorkbookProbeReaderTests
     private sealed record ExcelSave(string Path, string WorkbookPart, int Dropped);
 
     /// <summary>The measurement FS-13 <c>OPEN-26</c>'s discovery cell records.</summary>
-    /// <param name="Workbooks">Every <c>*.xlsx</c>/<c>*.xlsm</c> under <c>spec/fixtures/</c>.</param>
-    /// <param name="Packages">How many of them open as an OPC package.</param>
-    /// <param name="ExcelSaves">Those whose workbook part carries <c>fileVersion/@appName="xl"</c>.</param>
-    /// <param name="DrawingParts">How many packages hold at least one <c>xl/drawings/*.xml</c>.</param>
+    /// <param name="ExcelSaves">
+    /// The workbooks whose workbook part carries <c>fileVersion/@appName="xl"</c>.
+    /// </param>
+    /// <param name="DrawingPackages">How many packages hold at least one <c>xl/drawings/*.xml</c>.</param>
     /// <param name="WrappedDrawingParts">
-    /// The paths of any whose drawing part mentions <c>AlternateContent</c> — the claim that is
-    /// <em>empty</em>, carried as a list so a failure names the file rather than a number.
+    /// Every drawing part that mentions <c>AlternateContent</c>, as its package's path and its own
+    /// name, so a failure names the file rather than a number.
     /// </param>
     private sealed record FixtureCensus(
-        int Workbooks,
-        int Packages,
         IReadOnlyList<ExcelSave> ExcelSaves,
-        int DrawingParts,
+        int DrawingPackages,
         IReadOnlyList<string> WrappedDrawingParts);
 
     /// <summary>Walks <c>spec/fixtures/</c> and measures it.</summary>
@@ -1538,13 +1338,13 @@ public sealed class WorkbookProbeReaderTests
                     && (extension.Equals(".xlsx", StringComparison.OrdinalIgnoreCase)
                         || extension.Equals(".xlsm", StringComparison.OrdinalIgnoreCase)))
 
-                // The prose is about the fixtures that hold one question each, not about whole workbooks.
+                // The fixtures that hold one question each, not the whole workbooks: from those the
+                // wrapper was taken out, with the folder it names (tools/real-workbooks/make.ps1).
                 .Where(path => !path.StartsWith(Path.Combine(root, "REAL"), StringComparison.Ordinal))
                 .Order(StringComparer.Ordinal),
         ];
 
-        int packages = 0;
-        int drawingParts = 0;
+        int drawingPackages = 0;
         List<ExcelSave> excelSaves = [];
         List<string> wrapped = [];
 
@@ -1552,38 +1352,35 @@ public sealed class WorkbookProbeReaderTests
         {
             try
             {
-                Measure(path, excelSaves, wrapped, ref packages, ref drawingParts);
+                Measure(path, excelSaves, wrapped, ref drawingPackages);
             }
             catch (InvalidDataException)
             {
-                // A fixture that is deliberately not a zip — SEC/not-a-zip, the CFB rows — counted
-                // by its absence from `packages`, which is one of the asserted cardinals. Only the
-                // *open* can reach here: <see cref="Text"/> rethrows a part-level decompression
-                // failure as something else, so a part nobody could read can never be counted as a
-                // part that carries no wrapper.
+                // A fixture that is deliberately not a zip — SEC/not-a-zip, the CFB rows — and has
+                // nothing to measure. One that stops being a zip by accident is a workbook whose bytes
+                // changed, which spec/excel-verdicts.json's gate names (XLV032). Only the *open* can
+                // reach here: <see cref="Text"/> rethrows a part-level decompression failure as
+                // something else, so a part nobody could read can never pass for a part that carries
+                // no wrapper.
             }
         }
 
-        return new FixtureCensus(paths.Length, packages, excelSaves, drawingParts, wrapped);
+        return new FixtureCensus(excelSaves, drawingPackages, wrapped);
     }
 
     /// <summary>Measures one committed workbook into the census being built.</summary>
     /// <param name="path">The workbook's path.</param>
     /// <param name="excelSaves">Appended to when it is a desktop-Excel save.</param>
     /// <param name="wrapped">Appended to for each drawing part mentioning the wrapper.</param>
-    /// <param name="packages">Incremented once it has opened.</param>
-    /// <param name="drawingParts">Incremented when it holds at least one drawing part.</param>
+    /// <param name="drawingPackages">Incremented when it holds at least one drawing part.</param>
     /// <exception cref="InvalidDataException">It is not a zip container at all.</exception>
     private static void Measure(
         string path,
         List<ExcelSave> excelSaves,
         List<string> wrapped,
-        ref int packages,
-        ref int drawingParts)
+        ref int drawingPackages)
     {
         using ZipArchive archive = ZipFile.OpenRead(path);
-
-        packages++;
 
         string relative = HarnessRepoPaths.Relative(path).Replace(Path.DirectorySeparatorChar, '/');
 
@@ -1608,7 +1405,7 @@ public sealed class WorkbookProbeReaderTests
             return;
         }
 
-        drawingParts++;
+        drawingPackages++;
 
         foreach (string drawing in drawings)
         {
@@ -1654,8 +1451,8 @@ public sealed class WorkbookProbeReaderTests
         {
             throw new InvalidOperationException(
                 $"{workbook} :: {name} will not decompress, so the census could not read it. It is "
-                    + "neither present-and-clean nor absent, and counting it as either would make "
-                    + "one of FS-13 OPEN-26's cardinals a guess.",
+                    + "neither present-and-clean nor absent, and taking it for either would make "
+                    + "what FS-13 OPEN-26 says of it a guess.",
                 exception);
         }
         catch (NotSupportedException exception)

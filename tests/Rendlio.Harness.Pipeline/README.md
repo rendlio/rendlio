@@ -522,86 +522,18 @@ region set short by a chart frame reads exactly like a workbook that has none, s
 source unavailable with the part and the count in the `HRN013`. One test row per walk for the
 resolved case and one per walk for the drop, for exactly the reason the decorator exists.
 
-**Measured 2026-11-22, re-counted 2026-12-30 (RE-1149 added three fixtures, RE-1148 one, RE-1151
-four, RE-1152 four, RE-1147 one, RE-1150 two, RE-1158 eight desktop-Excel saves, RE-1180 two — one
-directory, `CF/expression-refused`, holding two generator-authored workbooks — RE-1157 four
-generator-authored drawing-flagging packages, RE-1179 three more generator-authored ones under
-`CF/`, RE-1153 two more, RE-1163 one, RE-1228 five, RE-1163 six desktop-Excel saves under
-`CHT/`, RE-1233 two generator-authored image fixtures under `IMG/` and `SEC/`, RE-1240 one more
-desktop-Excel save under `CHT/chartex`, RE-1368 one more committed copy of an existing save under
-`LAY/hash-hinting-budget`, RE-1246 seven more desktop-Excel saves under `CHT/`, RE-1185
-**seven** more under `REC/format-eval-certify-*` — the second, third, fourth, fifth and sixth
-landings to move all three cardinals, the fourth of those without a new Excel reading behind it
-and the last two second in size only to the first, RE-1158's eight — RE-1244 four
-generator-authored render fixtures under `CHT/`, which move the first two only, and RE-1298 and
-RE-1857 one more desktop-Excel save each under `IMG/picture-crop` and `IMG/grouped-pictures`, the
-seventh and eighth landings to move all three, from a second and a third Excel build), and it is why
-`OPEN-26` is narrowed rather than closed.** The cardinals below are gated rather than recorded —
-`WorkbookProbeReaderTests` walks the whole of `spec/fixtures/` and asserts each one, so a new Excel
-save or an unexpected wrapped drawing part reddens instead of leaving this paragraph quietly false.
-Of 269 workbooks under `spec/fixtures/`, 261 open as packages and **forty-two** are desktop-Excel
-saves — the third cardinal has moved seven times since the measurement, when RE-1158's eight and
-RE-1153's two landed, again when RE-1163's six did, again when RE-1240's one did and again when
-RE-1246's seven did and again when RE-1185's seven formatting-profile certification fixtures
-did, and again when RE-1298's one and RE-1857's one did, from Excel 16.0.20430 and 16.0.20625 where
-the forty before them are all 16.0.20326, and not one of
-those thirty-three is the counter-example the row is waiting for; one of the forty-two is not a
-move of that kind at all but a second *copy* of one of RE-1163's six (RE-1368 committed
-`CHT/date-axis`'s bytes again as `LAY/hash-hinting-budget`, for the `@bestFit` column width FS-03
-§8.1 needs and re-packing would destroy), so it is one more package carrying an Excel save's markup
-and no more Excel readings than before; RE-1233's two image fixtures, RE-1244's four `CHT/`
-render fixtures, RE-1248's `IMG/anchored-pictures`, RE-1163's two line render fixtures, RE-1342's
-`LAY/show-zeros`, RE-1922's `LAY/default-paper`, RE-1921's `PARSE/tables`, RE-1254's `IMG/svg-icons` and
-`IMG/svg-fallback` and RE-1920's `SEC/damaged-part` moved the first two and not the third: fourteen are
-generator-authored, and `PARSE/tables` was made in Excel and written again without its traces; all forty-two
-carry an `mc:AlternateContent` in `xl/workbook.xml` — the `x15ac:absPath` wrapper, one
-`mc:Choice Requires="x15"` and no `mc:Fallback` — and `x15` is not in `OoxmlNamespaces.Understood`.
-So every workbook desktop Excel saves lands on the drop branch, at the first walk. **Two of the
-forty-six** packages in the tree that hold a drawing part carry the wrapper, and only one of them
-leaves what the count is evidence for where it was: `LAY/shapes-basic` carries it because RE-1228
-wrote it in on purpose — FS-03 §14's form-control recognition row records Excel writing a control's
-shape inside an `mc:AlternateContent`, so FS-19's fixture carries one for the resolver to be
-asserted against — and it is generator-authored, so it says nothing about a *producer's* save. The
-eighth
-package arrived with `LAY/drawing-extent` (RE-1147), the ninth through twelfth with RE-1157's four
-drawing-flagging packages, the thirteenth with RE-1163's `LAY/drawing-frame-pages` and the
-fourteenth through eighteenth with RE-1228's five, every one of them generator-authored rather than
-saved by a producer, so they moved the count without touching what the count is evidence for. The
-nineteenth through twenty-fourth are RE-1163's six chart probes, and those *are* producer saves —
-the first drawing parts here Excel itself wrote. None carries the wrapper, so the count now says
-something it could not say while every drawing part was a generator's. The twenty-fifth and
-twenty-sixth are RE-1233's `IMG/dangling-blip` and `SEC/image-100mp`, generator-authored again and
-carrying one unwrapped drawing part each. The twenty-seventh is
-RE-1240's `CHT/chartex`, a producer's save too, and it **does** carry one: Excel wraps a chartEx
-graphic frame in an `mc:Choice Requires="cx1"` with an `mc:Fallback` holding a placeholder
-`xdr:sp`, one per chart (the unpublished oracle-probe record FS-05-open-1-13 §13). That wrapper has a
-Fallback, so §2.3 **resolves** it rather than dropping it, and the drop census this paragraph rests
-on is unmoved. The twenty-eighth is RE-1368's `LAY/hash-hinting-budget`, the last of RE-1163's six
-probes committed a second time; it is the same bytes and therefore the same answer, which is why it
-moves the cardinal and nothing the cardinal argues. What has moved is the claim that no real
-producer wraps a drawing — sixteen of the seventeen *packages* here whose drawing parts a producer
-wrote carry none, and the one carries it with a Fallback. The twenty-ninth through thirty-fifth are
-RE-1246's seven M6 family probes (the unpublished oracle-probe record FS-05-m6-families), producer
-saves every one, and not one of their forty-four drawing parts is wrapped — so what separates the
-single wrapped package is measured rather than assumed: it is the only one of the seventeen holding a
-*chartEx* frame, and Excel leaves an ordinary chart frame bare. The thirty-sixth through
-thirty-ninth are RE-1244's four `CHT/` render fixtures — `column-clustered-basic`,
-`bar-clustered-negative`, `axis-autoscale-matrix` and `no-cache-detect` — generator-authored too,
-and none carrying the wrapper either. The fortieth is RE-1248's `IMG/anchored-pictures`,
-generator-authored as well, with two unwrapped drawing parts; the forty-first and forty-second are
-RE-1163's two line render fixtures, `CHT/line-markers-gaps` and `CHT/series-color-cycle`,
-generator-authored too and carrying four unwrapped drawing parts between them; and the forty-third
-and forty-fourth are RE-1254's `IMG/svg-icons` and `IMG/svg-fallback`, generator-authored with one
-unwrapped drawing part each. The forty-fifth and forty-sixth are RE-1298's `IMG/picture-crop` and
-RE-1857's `IMG/grouped-pictures`, producer's saves from a second and a third Excel build, whose one
-drawing part each is unwrapped. The cardinal counts packages
-holding a drawing part rather than drawing parts, and since RE-1163 the two differ:
-`LAY/drawing-frame-pages` holds two, each chart probe holds between three and eighteen,
-`CHT/axis-autoscale-matrix` holds eight, `CHT/no-cache-detect` two and `IMG/anchored-pictures`
-two, and every part of each is read for the wrapper.
+**Every workbook lands on that drop as desktop Excel saves it, and it is why `OPEN-26` is narrowed
+rather than closed.** Excel writes one `mc:AlternateContent` into `xl/workbook.xml` — the
+`x15ac:absPath` wrapper, one `mc:Choice Requires="x15"` and no `mc:Fallback` — and `x15` is not in
+`OoxmlNamespaces.Understood`, so the probe refuses the file at the first walk. Measured 2026-11-22,
+and gated rather than recorded: `WorkbookProbeReaderTests` reads every such save under
+`spec/fixtures/`, `REAL/` apart, again on each run, so a save that answers differently, or a drawing
+part that carries a wrapper and is not named there, turns it red by name. How many workbooks there
+are is not said here or there: `spec/excel-verdicts.json` lists each one with its hash.
+
 The question `OPEN-26` now holds is whether a §2.3 drop — content the *engine* does not read
-either — is a short measurement or an agreement with the engine; answering it needs a `@Requires` or
-an `mc:Ignorable` the `Action` callback does not carry, which is an `Rendlio.Ooxml` change.
+either — is a short measurement or an agreement with the engine. The row says what the measurement
+found in the drawing parts, and which two things would close it.
 
 **The mapping — this front's own arithmetic.** `WorkbookProbeMapping`, over the metrics it is given:
 
