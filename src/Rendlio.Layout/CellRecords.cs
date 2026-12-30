@@ -12,7 +12,7 @@ namespace Rendlio.Layout;
 /// <b>What these have in common is that the page, and not the cell, decides them.</b> Each is a record whose trigger or
 /// whose status reads something one drawing was <em>handed</em>. Most read <c>wIn</c>, the inner width of this drawing's
 /// box: a range that spans a repeated title <em>column</em> has no rect that is both its union on the sheet and the box its
-/// drawn members occupy, so one anchor cell is measured against a different width on each page (FS-03 OPEN-43). The two of
+/// drawn members occupy, so one anchor cell is measured against a different width on each page (FS-03 OPEN-43). Those of
 /// §8.8 are asked wherever a text is drawn, and a text that runs over the edge of a page is drawn on every page it reaches.
 /// </para>
 /// <para>
@@ -78,6 +78,11 @@ internal enum CellRecordArm
     /// answer-and-remember, which is why that one is documented as once per arm taken.
     /// </summary>
     SpillTrimEdge,
+
+    /// <summary>
+    /// The same status for a text that goes on on the next page where Excel may leave the rest out (§8.8, <b>OPEN-61</b>).
+    /// </summary>
+    SpillNextPage,
 }
 
 /// <summary>
@@ -110,11 +115,11 @@ internal enum CellRecordArm
 /// fix.
 /// </para>
 /// <para>
-/// <b>Five records are owed by the drawings that take them rather than by all of them, and each is
+/// <b>Six records are owed by the drawings that take them rather than by all of them, and each is
 /// asked its own question.</b> <see cref="CellRecordArm"/> is the list and carries the argument:
 /// they are the records the page decides rather than the cell — three keyed on <c>wIn</c>, which
-/// OPEN-43's rect can hand one anchor cell two of, and §8.8's two. So "the first drawing" is "the first
-/// occasion" for every record but those five, and for each of those it is the first drawing that
+/// OPEN-43's rect can hand one anchor cell two of, and §8.8's three. So "the first drawing" is "the first
+/// occasion" for every record but those six, and for each of those it is the first drawing that
 /// <em>takes the arm</em>. A drawing is therefore admitted or dropped as one drawing <em>for the
 /// arms it takes as one</em> — the <b>W3010</b> pair above is still the pair, since neither axis
 /// reads the box.

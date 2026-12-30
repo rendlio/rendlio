@@ -424,26 +424,16 @@ internal sealed class CellContentLayout
         + "for a stack whose runs differ, so the runs are rendered as the concatenated characters "
         + "(FS-02 §12 rule 3) at the cell font. FS-03 OPEN-44 owns the rule.";
 
-    /// <summary>
-    /// The detail every <c>F-LAY-spill</c> <c>approximated</c> occurrence carries — §8.8 step 2's
-    /// walk stopped at the edge of a print range §4.2 trimmed, and the text is still wider than what
-    /// that leaves (FS-03 §4.2).
-    /// </summary>
+    /// <summary>The detail every <c>F-LAY-spill</c> <c>approximated</c> occurrence carries.</summary>
     /// <remarks>
-    /// No warning code beside it, for <see cref="WrapSkipOverflowApproximatedDetail"/>'s reason:
-    /// FS-03's §16 table has no row for a clipped overflow and FS-00 §15 rule 2 bans inventing one.
-    /// The entry is FS-00 §3 R2's "a <c>ReportBuilder</c> entry at the moment of decision", and it is
-    /// counted against <c>F-LAY-spill</c>, which is registered already — the id's own
-    /// <c>rendered</c> occurrences are the other arm of the same walk and aggregate separately
-    /// (FS-09 §6 keys on id <em>and</em> status).
+    /// One sentence for its two causes, because the report keeps one detail for an id and a status (FS-09 §6). No warning
+    /// code beside it: FS-03's §16 table has no row for either and FS-00 §15 rule 2 bans inventing one.
     /// </remarks>
-    internal const string SpillTrimEdgeApproximatedDetail =
-        "Text overflowing its column runs out of neighbours at the edge of the print range and is "
-        + "clipped there (FS-03 §8.8 step 2, §8.10). The range reaches to the last column the text "
-        + "touches in the width Excel gives it (FS-03 §4.2), and the text drawn here is wider, as "
-        + "with another font, so the rest of it is missing from the page. A text stopped by a neighbour that "
-        + "holds a value is cut in Excel too, and one that runs over the edge of a page goes on on the next; "
-        + "neither is counted here.";
+    internal const string SpillApproximatedDetail =
+        "This text is wider than its column and may stand on the page otherwise than in Excel. Either it is drawn wider "
+        + "than Excel counts it, as with another font, and is cut at the end of the print range (FS-03 §4.2). Or it runs "
+        + "over the edge of a page and goes on on the next one: Excel does so with a text that reaches the last printed "
+        + "column, and with any other in some sheets and not in others (FS-03 §8.8, OPEN-61).";
 
     /// <summary>The detail every <c>F-NUM-hash-fill</c> <c>approximated</c> occurrence carries.</summary>
     internal const string SlantedHashDetail =
@@ -518,6 +508,20 @@ internal sealed class CellContentLayout
         _styles = styles;
         _report = report;
     }
+
+    /// <summary>Records a text of which another page shows the rest where Excel may not (§8.8, OPEN-61).</summary>
+    /// <param name="site">The cell.</param>
+    internal void ReportRest(CellSite site)
+    {
+        ArgumentNullException.ThrowIfNull(site);
+        string cellRef = site.Cell.Ref.ToA1();
+        RecordOf(site.Sheet.Name, cellRef, ReportLocation.ForCell(site.Sheet.Name, cellRef))
+            .Arm(CellRecordArm.SpillNextPage)
+            .Add(Features.F_LAY_Spill, FeatureStatus.Approximated, SpillApproximatedDetail);
+    }
+
+    private CellRecord RecordOf(string sheet, string cellRef, ReportLocation location) =>
+        new(_report, location, _cellRecords, sheet, cellRef);
 
     /// <summary>
     /// The sheet's <b>W3017</b>, written after its last page — §16's "once per sheet, with the
@@ -663,7 +667,7 @@ internal sealed class CellContentLayout
         // writes past it, its cadence being the sheet's (§16, RotatedRunLedger); CellRecordArm's
         // are the ones that ask the ledger a question of their own, further down, where the arm
         // is taken (`record.Arm(…)`).
-        var record = new CellRecord(_report, location, _cellRecords, site.Sheet.Name, cellRef);
+        CellRecord record = RecordOf(site.Sheet.Name, cellRef, location);
 
         // §8.9: "values stored in non-anchor members are ignored", so a member that is not the
         // top-left anchor draws nothing whatever it holds. The anchor itself arrives with the union
@@ -1161,7 +1165,7 @@ internal sealed class CellContentLayout
             record.Arm(CellRecordArm.SpillTrimEdge).Add(
                 Features.F_LAY_Spill,
                 FeatureStatus.Approximated,
-                SpillTrimEdgeApproximatedDetail);
+                SpillApproximatedDetail);
         }
 
         return new CellContent(content, clip, pieces.LineCount, rotatedHeightPt, StackedHeightPt: null);

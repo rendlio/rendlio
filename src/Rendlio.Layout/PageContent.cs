@@ -344,6 +344,7 @@ internal sealed class PageContent : IDisposable
         ResolvedPageSetup setup = sheet.Setup
             ?? throw new InvalidOperationException("A page exists for a sheet §4.3 never laid out.");
         SheetGrid grid = sheet.Areas[page.Slice.AreaIndex].Grid;
+        CellRange area = sheet.Areas[page.Slice.AreaIndex].Area;
 
         facets ??= NoCellFacets.Instance;
         PageAxis columns = frame.Columns;
@@ -390,8 +391,8 @@ internal sealed class PageContent : IDisposable
                 {
                     foreach (PageBand window in columns.Bands)
                     {
-                        PaintBeside(sheet.Sheet, over, window, step: -1, grid, columns, merges, setup, page, rowY, height, trimmed, gridlines, facets, ops);
-                        PaintBeside(sheet.Sheet, over, window, step: 1, grid, columns, merges, setup, page, rowY, height, trimmed, gridlines, facets, ops);
+                        PaintBeside(sheet.Sheet, over, window, step: -1, grid, columns, merges, setup, page, rowY, height, trimmed, area, gridlines, facets, ops);
+                        PaintBeside(sheet.Sheet, over, window, step: 1, grid, columns, merges, setup, page, rowY, height, trimmed, area, gridlines, facets, ops);
                     }
                 }
             }
@@ -543,6 +544,7 @@ internal sealed class PageContent : IDisposable
         double rowY,
         double height,
         PageBand? trimmed,
+        CellRange area,
         GridlinePage gridlines,
         ICellFacets facets,
         List<IrOp> ops)
@@ -596,6 +598,11 @@ internal sealed class PageContent : IDisposable
         // Laid out once without a record first: a text that ends before the band is not printed here.
         if (_unrecorded.Layout(site) is { } probe && Shows(probe) && _cells.Layout(site) is { } content)
         {
+            if (step < 0 && !ReachesTheEnd(probe, row, cell, area, grid, merges.Index))
+            {
+                _cells.ReportRest(site);
+            }
+
             Emit(content, page, cellX, rowY, ops);
             RunOver(content, row.Index1, window, columns, cellX, gridlines);
         }
@@ -656,6 +663,29 @@ internal sealed class PageContent : IDisposable
 
         // A format may add characters of its own.
         return format.NumberFormatId == 0 ? longest : double.MaxValue;
+    }
+
+    /// <summary>Whether a text runs on, unstopped, into the last column that is printed.</summary>
+    /// <remarks>Excel goes on with every such text on the next page, and with others in some sheets only (OPEN-61).</remarks>
+    private static bool ReachesTheEnd(CellContent content, Row row, Cell cell, CellRange area, SheetGrid grid, MergeIndex merges)
+    {
+        int last = area.To.Col1;
+        double leftOfLast = 0.0;
+        for (int column = cell.Ref.Col1; column < last; column++)
+        {
+            leftOfLast += CellContentLayout.ColumnWidth(grid, column);
+        }
+
+        for (int column = cell.Ref.Col1 + 1; column <= last; column++)
+        {
+            if (merges.Covering(row.Index1, column) is not null
+                || (CenterContinuousRuns.CellAt(row, column) is { Value: not CellValue.Blank } && CellContentLayout.ColumnWidth(grid, column) > 0.0))
+            {
+                return false;
+            }
+        }
+
+        return content.Ops.OfType<IrTextOp>().Max(static text => text.XPt + text.Glyphs.Sum(static glyph => glyph.AdvPt)) > leftOfLast;
     }
 
     /// <summary>Whether a text shows in the part of it that is painted.</summary>

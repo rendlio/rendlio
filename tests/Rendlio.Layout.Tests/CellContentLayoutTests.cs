@@ -1870,7 +1870,7 @@ public sealed class CellContentLayoutTests
         Spill(narrow, FeatureStatus.Rendered).Locations.ShouldHaveSingleItem().Ref.ShouldBe("A1");
         FeatureEntry cut = Spill(narrow, FeatureStatus.Approximated);
         cut.Locations.ShouldHaveSingleItem().Ref.ShouldBe("A1");
-        cut.Detail.ShouldBe(CellContentLayout.SpillTrimEdgeApproximatedDetail);
+        cut.Detail.ShouldBe(CellContentLayout.SpillApproximatedDetail);
 
         // The same text in the workbook's own font reaches the end of the range and loses nothing.
         CompatibilityReport whole = Report(
@@ -1998,6 +1998,22 @@ public sealed class CellContentLayoutTests
 
         // A text that ends before the page is not on it.
         TextOnPages([TestSheets.Text("H1", "short"), Number("T1", 1.0)], HorizontalAlignment.General)[1].ShouldBeNull();
+    }
+
+    [Fact]
+    public void A_text_Excel_may_not_go_on_with_is_reported_at_its_cell()
+    {
+        // Excel goes on with every text that reaches the last printed column, and with others in some sheets only
+        // (FS-03 OPEN-61). The first of these is the last column's own, the second ends before the value in Z.
+        string words = new('x', 90);
+
+        NoApproximatedSpill(ReportOf(PlainRow(1, TestSheets.Text("H1", words))));
+        FeatureEntry rest = Spill(ReportOf(PlainRow(1, TestSheets.Text("H1", words)), PlainRow(3, Number("Z3", 1.0))), FeatureStatus.Approximated);
+        rest.Detail.ShouldBe(CellContentLayout.SpillApproximatedDetail);
+        rest.Count.ShouldBe(1);
+        rest.Locations.ShouldHaveSingleItem().Ref.ShouldBe("H1");
+
+        static CompatibilityReport ReportOf(params Row[] rows) => Report(Of(rows), Xf());
     }
 
     [Fact]

@@ -86,6 +86,10 @@ committed bytes:
 6. The engine records `F-LAY-breaks` `rendered` twice — at `A10:F10` and `C1:C40` — and nothing for
    the three breaks that cut nothing; no warning is raised.
 
+The texts of `A20` and `A40` are wider than A to C, so they go on on the page beside them. Excel prints a text on like
+this in most sheets and leaves the rest out in this one (FS-03 OPEN-61), so the report names both cells, `F-LAY-spill`
+`approximated`, exit 1.
+
 ## Expectation at this milestone
 
 `expected.ir.json` is the canonical IR (FS-08 §6) of the workbook as laid out today: four pages,

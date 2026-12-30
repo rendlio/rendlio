@@ -491,8 +491,8 @@ public sealed class CellRecordPageWalkTests
                 [
                     "private readonly ReportBuilder _report;",
                     "_report = report;",
+                    "new(_report, location, _cellRecords, sheet, cellRef);",
                     "_rotatedRuns.Report(_report, sheetName);",
-                    "var record = new CellRecord(_report, location, _cellRecords, site.Sheet.Name, cellRef);",
                 ],
                 "The pass reaches `ReportBuilder` somewhere new. The two sanctioned reaches are "
                 + "`RotatedRunLedger` (§16's W3017, whose cadence is the sheet) and the `CellRecord` "
